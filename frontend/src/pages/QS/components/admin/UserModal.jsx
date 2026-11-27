@@ -125,11 +125,18 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const [lsRes, setLsRes] = useState(false)
   const [lsSel, setLsSel] = useState(() => new Set())
   const lsOn = pqOn && (role === 'staff' || role === 'subadmin')
+  /* lsTry: tăng khi bấm Thử lại. Không đưa ls.phase vào deps: effect tự đặt phase 'loading' -> chạy lại -> hàm dọn
+     của lần đầu bỏ kết quả mà lần chạy lại thấy phase không còn 'idle' nên không tải -> đứng mãi ở "Đang tải…" */
+  const [lsTry, setLsTry] = useState(0)
+  const lsWant = lsOn && tab === 'pq'
+  const lsLoaded = useRef(-1)
   useEffect(() => {
-    if (!lsOn || tab !== 'pq' || ls.phase !== 'idle') return undefined
-    let live = true
+    if (!lsWant || lsLoaded.current === lsTry) return undefined
+    lsLoaded.current = lsTry
+    let live = true, done = false
     setLs(s => ({ ...s, phase: 'loading', err: '' }))
     Promise.all([kdApi.listLeads(), isEdit ? kdApi.getLeadScope(u.id) : null]).then(([leads, r]) => {
+      done = true
       if (!live) return
       const r0 = !!(r && r.restricted)
       const ids0 = r0 ? (r.leadIds || []).map(String) : []
@@ -137,12 +144,14 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       setLsRes(r0)
       setLsSel(new Set(ids0))
     }, e => {
+      done = true
       if (!live) return
       qsToast('Lỗi tải khách hàng: ' + e.message)
       setLs(s => ({ ...s, phase: 'error', err: e.message }))
     })
-    return () => { live = false }
-  }, [lsOn, tab, ls.phase])   // eslint-disable-line react-hooks/exhaustive-deps
+    // rời bước khi CHƯA tải xong: bỏ kết quả, lần sau mở bước thì tải lại (đã xong thì giữ, không mất phần đang tích)
+    return () => { live = false; if (!done && lsLoaded.current === lsTry) lsLoaded.current = -1 }
+  }, [lsWant, lsTry])   // eslint-disable-line react-hooks/exhaustive-deps
   // Chỉ gửi id khách có trong danh sách người sửa thấy được; không đổi so với bản đã lưu thì không ghi lại
   const lsIds = () => {
     const vis = new Set(ls.leads.map(l => String(l.id)))
@@ -476,7 +485,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
               ) : null}
               {lsOn ? (
                 <LeadScope st={ls} restricted={lsRes} sel={lsSel} onRestricted={setLsRes} onSel={setLsSel}
-                  onRetry={() => setLs(s => ({ ...s, phase: 'idle' }))}
+                  onRetry={() => setLsTry(n => n + 1)}
                   kdOn={!pqReady || !!((accEff || staffFallback || {}).kinhdoanh)}
                   allNote={isSubAdmin && !isEdit ? 'Bạn đang bị giới hạn khách thì tài khoản mới nhận đúng danh sách khách của bạn; không thì thấy mọi khách hàng mà quyền Kinh doanh cho phép.' : ''} />
               ) : null}
