@@ -27,7 +27,8 @@ const (
 	msgScopeNoPerm    = "Không có quyền"
 	msgScopeAdminOnly = "Quản trị công ty luôn thấy mọi khách hàng, không giới hạn được"
 	// msgScopeLiftDenied: người đặt đang bị giới hạn khách hàng gửi restricted=false
-	msgScopeLiftDenied = "Bạn đang bị giới hạn khách hàng nên không bỏ giới hạn khách hàng cho tài khoản khác được"
+	msgScopeTargetWider = "Bạn đang bị giới hạn khách hàng nên chỉ sửa được phạm vi của tài khoản có phạm vi nằm trong phạm vi của mình"
+	msgScopeLiftDenied  = "Bạn đang bị giới hạn khách hàng nên không bỏ giới hạn khách hàng cho tài khoản khác được"
 )
 
 var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -218,6 +219,17 @@ func (s *Service) SaveUserLeadScope(ctx context.Context, a *actor.Actor, uid str
 		return nil, err
 	}
 	defer reqcache.Forget(ctx, scopeCacheKey)
+	if mine != nil {
+		// người đặt đang bị giới hạn: chỉ sửa phạm vi của tài khoản có phạm vi nằm trong phạm vi của mình
+		// (không thu hẹp / sửa tài khoản thấy nhiều khách hơn mình)
+		ok, err := s.LeadScopeWithin(ctx, a, uid)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, apperr.Forbidden(msgScopeTargetWider)
+		}
+	}
 	if !restricted {
 		// người đặt đang bị giới hạn mà bỏ giới hạn cho người khác = cho người đó thấy khách ngoài phạm vi của mình
 		if mine != nil {

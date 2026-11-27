@@ -48,9 +48,10 @@ const (
 
 // Thông báo lỗi của vai trò subadmin (nhãn "Admin", M14.7).
 const (
-	msgSubTarget    = "Admin chỉ phân quyền được cho tài khoản nhân viên khác trong công ty"
-	msgSubNoDefault = "Admin phải chọn quyền cụ thể, không đặt được theo mặc định cũ"
-	msgTargetExceed = "Tài khoản này có quyền vượt quá quyền của bạn: "
+	msgSubTarget     = "Admin chỉ phân quyền được cho tài khoản nhân viên khác trong công ty"
+	msgSubScopeWider = "Admin bị giới hạn khách hàng chỉ quản lý được nhân viên có phạm vi khách nằm trong phạm vi của mình"
+	msgSubNoDefault  = "Admin phải chọn quyền cụ thể, không đặt được theo mặc định cũ"
+	msgTargetExceed  = "Tài khoản này có quyền vượt quá quyền của bạn: "
 )
 
 // maxGranterDepth: số cấp người cấp là subadmin tối đa khi tính quyền thực (sâu hơn = rỗng).
@@ -65,9 +66,13 @@ type Deps struct {
 
 // Service: nghiệp vụ phân quyền 3 cấp; cài contracts.AccessChecker.
 type Service struct {
-	repo Repository
-	now  func() string
+	repo   Repository
+	now    func() string
+	scopes contracts.LeadScopeManager // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
 }
+
+// SetLeadScopeManager (N25): nối sales sau khi dựng (access dựng trước sales trong routes.go).
+func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes = m }
 
 var (
 	_ contracts.AccessChecker = (*Service)(nil)
@@ -371,6 +376,16 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 			}
 			if err := s.CheckUserWithin(ctx, a, u.Val("id")); err != nil {
 				return nil, err
+			}
+			// N25: subadmin bị giới hạn khách hàng không phân quyền cho tài khoản thấy nhiều khách hơn mình
+			if s.scopes != nil {
+				ok, err := s.scopes.LeadScopeWithin(ctx, a, jsval.Str(u.Val("id")))
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					return nil, apperr.Forbidden(msgSubScopeWider)
+				}
 			}
 		}
 		var want Set

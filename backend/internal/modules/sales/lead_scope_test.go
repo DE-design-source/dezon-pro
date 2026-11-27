@@ -281,11 +281,20 @@ func TestLeadScopeEndpoints(t *testing.T) {
 	if got, _ := get(sub, uStaff); !strings.Contains(got, `"leadIds":[1]`) {
 		t.Errorf("subadmin GET: %s", got)
 	}
+	// nhân viên thấy khách 3 (ngoài phạm vi subadmin) = rộng hơn subadmin -> không sửa được
+	if _, err := put(sub, uStaff, omap.Of("restricted", true, "leadIds", []any{float64(2), float64(4)})); status(err) != 403 || err.Error() != msgScopeTargetWider {
+		t.Errorf("subadmin sửa tài khoản rộng hơn: %v", err)
+	}
+	if r, _ := f.GetLeadScope(context.Background(), uStaff); js(r.Val("khach_hang_ids")) != `[1,3]` {
+		t.Errorf("dòng sau PUT bị từ chối: %s", js(r.Val("khach_hang_ids")))
+	}
+	// phạm vi nhân viên nằm trong phạm vi subadmin -> sửa được, chỉ trong khách subadmin thấy
+	f.setScope(uStaff, 1)
 	got, err = put(sub, uStaff, omap.Of("restricted", true, "leadIds", []any{float64(2), float64(4)}))
 	if err != nil || !strings.Contains(got, `"leadIds":[2]`) {
 		t.Errorf("subadmin PUT: %s %v", got, err)
 	}
-	if r, _ := f.GetLeadScope(context.Background(), uStaff); js(r.Val("khach_hang_ids")) != `[2,3]` {
+	if r, _ := f.GetLeadScope(context.Background(), uStaff); js(r.Val("khach_hang_ids")) != `[2]` {
 		t.Errorf("dòng sau PUT subadmin: %s", js(r.Val("khach_hang_ids")))
 	}
 
