@@ -188,8 +188,11 @@ export default function ProjectGallery() {
           <b>{nCol}</b>
         </label>
       )}
-      <button type="button" className="qs-pg-new" title="Nhập thông tin một dự án vào danh sách" onClick={() => { setCreating(true); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }}><Icon name="plus" size={15} stroke={3} />Nhập dự án</button>
-      <DezonImportButton />
+      {/* cụm nút nhập: không tách dòng giữa "Nhập dự án" và "Dezon.vn" */}
+      <div className="qs-pg-acts">
+        <button type="button" className="qs-pg-new" title="Nhập thông tin một dự án vào danh sách" onClick={() => { setCreating(true); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }}><Icon name="plus" size={15} stroke={3} />Nhập dự án</button>
+        <DezonImportButton />
+      </div>
       <div className="qs-pg-search qs-pg-mod">
         <Icon name="search" size={16} />
         <input placeholder="Tìm kiếm dự án, khách hàng, khu vực, phân khúc…" value={q} onChange={e => setQ(e.target.value)} />
