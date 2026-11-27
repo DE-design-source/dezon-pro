@@ -1620,5 +1620,16 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "kd_pham_vi_khach": {
+  "table": "sales_lead_scopes",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "khach_hang_ids": "lead_ids",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
  }
 }

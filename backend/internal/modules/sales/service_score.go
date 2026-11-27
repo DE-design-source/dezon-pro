@@ -213,6 +213,9 @@ func (s *Service) GetScore(ctx context.Context, a *actor.Actor, id float64) (any
 	if err := s.allow(ctx, a, "view"); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
 		return nil, err
 	}
@@ -248,6 +251,9 @@ func withHistory(old *omap.Map, at string, score float64) []any {
 // 2 lần lưu đầu tiên cùng lúc: lần sau gặp trùng khoá chính (23505) thì đọc lại dòng vừa có rồi sửa.
 func (s *Service) SaveScore(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	checks, err := parseChecks(body.Val("checks"))

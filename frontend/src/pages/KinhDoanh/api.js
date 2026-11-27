@@ -26,5 +26,8 @@ export const setLeadCreatedAt = (id, day) => request('PATCH', '/sales/leads/' + 
 export const deleteLead = id => request('DELETE', '/sales/leads/' + enc(id))
 /* Tài khoản đang hoạt động của công ty để giao phụ trách: [{username, name, department, role, sales}] (sales = vào được Kinh doanh) */
 export const listStaff = () => request('GET', '/sales/staff').then(r => r.staff || [])
+/* Phạm vi khách được thấy của 1 tài khoản (N25): {userId, restricted, leadIds, updatedAt, updatedBy}; restricted=false = thấy tất cả */
+export const getLeadScope = (userId, signal, quiet) => request('GET', '/sales/lead-scopes/' + enc(userId), { signal, noLog: !!quiet })
+export const setLeadScope = (userId, d) => request('PUT', '/sales/lead-scopes/' + enc(userId), { body: d })
 export const listActivities =id => request('GET', '/sales/leads/' + enc(id) + '/activities')
 export const addActivity = (id, a) => request('POST', '/sales/leads/' + enc(id) + '/activities', { body: a })

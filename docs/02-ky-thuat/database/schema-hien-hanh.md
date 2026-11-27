@@ -20,6 +20,8 @@
 > + `media_id` (FK RESTRICT -> `chat_media`), `file_name`; `message_type` thêm `image` / `video` / `file` / `voice`. Theo catalog của `qspro_chattest`.
 > Cập nhật 2026-11-27 (0057, roadmap M14.7): `users.role` thêm giá trị `subadmin` (nhãn giao diện "Admin": quản lý tài khoản nhân viên
 > công ty mình trong phạm vi quyền của chính mình) - tạo lại `ck_users_role`, đổi chú thích cột. Theo catalog của `qspro_gotest`.
+> Cập nhật 2026-11-27 (0058, roadmap N25): bảng mới `sales_lead_scopes` (`kd_pham_vi_khach`, thuộc công ty, 1 dòng / tài khoản) - khách hàng
+> 1 tài khoản nhân viên / subadmin được thấy ở Kinh doanh (`lead_ids bigint[]`; không có dòng = thấy hết). Cột: [data-dictionary.md](data-dictionary.md).
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 

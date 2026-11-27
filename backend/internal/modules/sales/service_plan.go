@@ -141,6 +141,9 @@ func (s *Service) ListAppointments(ctx context.Context, a *actor.Actor, id float
 	if err := s.allow(ctx, a, "view"); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
 		return nil, err
 	}
@@ -158,6 +161,9 @@ func (s *Service) ListAppointments(ctx context.Context, a *actor.Actor, id float
 // AddAppointment: thêm lịch hẹn (date, title bắt buộc; status mặc định planned).
 func (s *Service) AddAppointment(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
@@ -192,8 +198,14 @@ func (s *Service) AddAppointment(ctx context.Context, a *actor.Actor, id float64
 	return apptOut(out), nil
 }
 
-// apptOr404: lịch hẹn + khách hàng cha thuộc công ty đang làm việc.
-func (s *Service) apptOr404(ctx context.Context, apptID float64) (*omap.Map, error) {
+// status404: err là lỗi not-found (leadVisible: khách ngoài phạm vi)
+func status404(err error) bool {
+	st, _ := apperr.Status(err)
+	return st == 404
+}
+
+// apptOr404: lịch hẹn + khách hàng cha thuộc công ty đang làm việc và trong phạm vi khách của a (N25).
+func (s *Service) apptOr404(ctx context.Context, a *actor.Actor, apptID float64) (*omap.Map, error) {
 	r, err := s.repo.GetAppointment(ctx, apptID)
 	if err != nil {
 		return nil, err
@@ -204,6 +216,12 @@ func (s *Service) apptOr404(ctx context.Context, apptID float64) (*omap.Map, err
 	if _, err := s.leadOr404(ctx, r.Val("khach_hang_id")); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, r.Val("khach_hang_id")); err != nil {
+		if status404(err) { // khách ngoài phạm vi: báo như lịch hẹn không có
+			return nil, apperr.NotFound("Không tìm thấy lịch hẹn")
+		}
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -212,7 +230,7 @@ func (s *Service) UpdateAppointment(ctx context.Context, a *actor.Actor, apptID 
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	old, err := s.apptOr404(ctx, apptID)
+	old, err := s.apptOr404(ctx, a, apptID)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +264,7 @@ func (s *Service) DeleteAppointment(ctx context.Context, a *actor.Actor, apptID 
 	if err := s.allow(ctx, a, "delete", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	if _, err := s.apptOr404(ctx, apptID); err != nil {
+	if _, err := s.apptOr404(ctx, a, apptID); err != nil {
 		return nil, err
 	}
 	n, err := s.repo.DeleteAppointment(ctx, apptID)
@@ -333,6 +351,9 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor, id float64) (an
 	if err := s.allow(ctx, a, "view"); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
 		return nil, err
 	}
@@ -350,6 +371,9 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor, id float64) (an
 // AddTask: thêm task (title bắt buộc; source 'ai' = tạo từ gợi ý của khối Phân tích AI).
 func (s *Service) AddTask(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
@@ -375,8 +399,8 @@ func (s *Service) AddTask(ctx context.Context, a *actor.Actor, id float64, body 
 	return taskOut(out), nil
 }
 
-// taskOr404: task + khách hàng cha thuộc công ty đang làm việc.
-func (s *Service) taskOr404(ctx context.Context, taskID float64) (*omap.Map, error) {
+// taskOr404: task + khách hàng cha thuộc công ty đang làm việc và trong phạm vi khách của a (N25).
+func (s *Service) taskOr404(ctx context.Context, a *actor.Actor, taskID float64) (*omap.Map, error) {
 	r, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -387,6 +411,12 @@ func (s *Service) taskOr404(ctx context.Context, taskID float64) (*omap.Map, err
 	if _, err := s.leadOr404(ctx, r.Val("khach_hang_id")); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, r.Val("khach_hang_id")); err != nil {
+		if status404(err) { // khách ngoài phạm vi: báo như task không có
+			return nil, apperr.NotFound("Không tìm thấy task")
+		}
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -395,7 +425,7 @@ func (s *Service) UpdateTask(ctx context.Context, a *actor.Actor, taskID float64
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	old, err := s.taskOr404(ctx, taskID)
+	old, err := s.taskOr404(ctx, a, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +453,7 @@ func (s *Service) DeleteTask(ctx context.Context, a *actor.Actor, taskID float64
 	if err := s.allow(ctx, a, "delete", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	if _, err := s.taskOr404(ctx, taskID); err != nil {
+	if _, err := s.taskOr404(ctx, a, taskID); err != nil {
 		return nil, err
 	}
 	n, err := s.repo.DeleteTask(ctx, taskID)

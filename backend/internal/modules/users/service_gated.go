@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 
+	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
@@ -100,7 +101,8 @@ func (s *Service) myPerms(ctx context.Context, a *actor.Actor) (any, error) {
 
 // subTargetGate (M14.7): subadmin quản lý tài khoản KHÁC u - quyền thực N21 của u phải nằm trong quyền của subadmin
 // (AccessGranter.CheckUserWithin), và u không giữ sp_duyet / da_duyet / mức sản phẩm "" mà subadmin không có
-// và vai trò HR cao hơn của subadmin (contracts.HRRoleReader) (không thì đặt lại mật khẩu rồi đăng nhập thay u là vượt quyền).
+// và vai trò HR cao hơn của subadmin (contracts.HRRoleReader), và subadmin bị giới hạn khách hàng (N25) thì phạm vi khách
+// của u nằm trong phạm vi của mình (contracts.LeadScopeManager) (không thì đặt lại mật khẩu rồi đăng nhập thay u là vượt quyền).
 // Không phải subadmin / đích là chính mình -> nil.
 func (s *Service) subTargetGate(ctx context.Context, a *actor.Actor, u *omap.Map) error {
 	if !a.IsSubAdmin() || u == nil || jsval.ToString(u.Val("id")) == jsval.ToString(a.UID) {
@@ -135,7 +137,42 @@ func (s *Service) subTargetGate(ctx context.Context, a *actor.Actor, u *omap.Map
 			return apperr.New(msgSubTargetHR)
 		}
 	}
+	// phạm vi khách hàng Kinh doanh (N25): subadmin bị giới hạn không quản lý (đặt mật khẩu rồi đăng nhập thay) tài khoản thấy
+	// khách ngoài phạm vi của mình
+	if s.scopes != nil {
+		ok, err := s.scopes.LeadScopeWithin(ctx, a, jsval.ToString(u.Val("id")))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperr.Forbidden(msgSubTargetScope)
+		}
+	}
 	return nil
+}
+
+// msgSubTargetScope (N25): subadmin bị giới hạn khách hàng quản lý tài khoản có phạm vi khách rộng hơn mình.
+const msgSubTargetScope = "Admin bị giới hạn khách hàng chỉ quản lý được nhân viên có phạm vi khách nằm trong phạm vi của mình"
+
+// inheritScope (N25): sau khi subadmin tạo tài khoản id - tài khoản mới nhận phạm vi khách hàng của subadmin (nếu subadmin bị
+// giới hạn). Lỗi -> xoá tài khoản vừa tạo (không để lại tài khoản thấy mọi khách); xoá không được thì khoá tài khoản.
+func (s *Service) inheritScope(ctx context.Context, a *actor.Actor, id any) error {
+	if s.scopes == nil || !a.IsSubAdmin() {
+		return nil
+	}
+	err := s.scopes.InheritLeadScope(ctx, a, jsval.ToString(id))
+	if err == nil {
+		return nil
+	}
+	if derr := s.repo.DeleteUser(ctx, id); derr != nil {
+		logger.Error("users", "huỷ tài khoản vừa tạo (không đặt được phạm vi khách hàng) lỗi:", jsval.ToString(id), derr.Error())
+		if _, uerr := s.repo.UpdateUser(ctx, id, omap.Of("active", false)); uerr != nil {
+			logger.Error("users", "khoá tài khoản vừa tạo (không đặt được phạm vi khách hàng) lỗi:", jsval.ToString(id), uerr.Error())
+		}
+		return apperr.Errorf("Không đặt được phạm vi khách hàng cho tài khoản mới nên đã khoá tài khoản: %w", err)
+	}
+	s.forgetSession(id)
+	return apperr.Errorf("Không đặt được phạm vi khách hàng cho tài khoản mới nên đã huỷ tạo tài khoản: %w", err)
 }
 
 // storedPerms: perms gửi lên -> giá trị lệnh lõi sẽ ghi (joinArr: không phải mảng thì ghi ""; nil giữ nil), để cửa ngõ kiểm
@@ -264,6 +301,10 @@ func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data
 	}
 	res, err := s.AdminCreateUser(ctx, a, data)
 	if err != nil {
+		return nil, err
+	}
+	// N25: trước khi ghim người cấp (huỷ tài khoản khi lỗi không vướng quyền đã ghim)
+	if err := s.inheritScope(ctx, a, res.Val("id")); err != nil {
 		return nil, err
 	}
 	if err := s.pinGrants(ctx, a, res.Val("id")); err != nil {

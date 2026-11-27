@@ -20,6 +20,7 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/reqcache"
 	"qspro-backend/internal/shared/tenant"
 )
 
@@ -260,9 +261,13 @@ func (s *Service) allow(ctx context.Context, a *actor.Actor, action string, tabs
 	return apperr.Forbidden("Tài khoản không có quyền vào Kinh doanh")
 }
 
-// ListLeads: mọi khách hàng của công ty + tổng báo giá QS (chưa VAT) của dự án đã gắn.
+// ListLeads: khách hàng của công ty (tài khoản bị giới hạn N25: chỉ khách được chọn) + tổng báo giá QS (chưa VAT) của dự án đã gắn.
 func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 	if err := s.allow(ctx, a, "view"); err != nil {
+		return nil, err
+	}
+	scope, err := s.leadScope(ctx, a)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := s.repo.ListLeads(ctx)
@@ -272,6 +277,9 @@ func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 	quotes := map[string]any{}
 	out := make([]any, 0, len(rows))
 	for _, r := range rows {
+		if scope != nil && !scope[int64(jsval.ToNumber(r.Val("id")))] {
+			continue
+		}
 		ma := jsval.Str(r.Val("ma_da"))
 		if ma != "" {
 			if _, ok := quotes[ma]; !ok {
@@ -341,7 +349,14 @@ func (s *Service) CreateLead(ctx context.Context, a *actor.Actor, body *omap.Map
 		row.Set("ngay_chot", won)
 	}
 	row.Set("nguoi_tao", a.UID).Set("ngay_tao", created).Set("cap_nhat", now).Set("ngay_doi_giai_doan", now)
-	out, q, err := s.saveAndDeliver(ctx, a, nil, func(ctx context.Context) (*omap.Map, error) { return s.repo.InsertLead(ctx, row) })
+	// tài khoản bị giới hạn khách (N25): khách vừa tạo vào phạm vi của người tạo, cùng transaction với lệnh chèn
+	out, q, err := s.saveAndDeliver(ctx, a, nil, func(ctx context.Context) (*omap.Map, error) {
+		out, err := s.repo.InsertLead(ctx, row)
+		if err == nil && out != nil {
+			err = s.addLeadToScope(ctx, a, out.Val("id"))
+		}
+		return out, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +367,9 @@ func (s *Service) CreateLead(ctx context.Context, a *actor.Actor, body *omap.Map
 // UpdateLead: sửa một phần (chỉ khoá có trong body) - dùng cho cả kéo-thả giai đoạn, bảng con, người phụ trách, sửa form.
 func (s *Service) UpdateLead(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	old, err := s.repo.GetLead(ctx, id)
@@ -404,6 +422,9 @@ func (s *Service) DeleteLead(ctx context.Context, a *actor.Actor, id float64) (a
 	if err := s.allow(ctx, a, "delete", tabsLeadDelete...); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	// gỡ dự án triển khai trước (khoá ngoại chỉ set null), cùng transaction với lệnh xoá
 	var audio []string // file ghi âm của các hội thoại (dòng tự xoá theo khoá ngoại) -> xoá khỏi kho sau khi commit
 	err := s.tx(ctx, func(ctx context.Context) error {
@@ -438,6 +459,9 @@ func (s *Service) DeleteLead(ctx context.Context, a *actor.Actor, id float64) (a
 // ListActivities: lịch sử chăm sóc, mới nhất trước.
 func (s *Service) ListActivities(ctx context.Context, a *actor.Actor, id float64) (any, error) {
 	if err := s.allow(ctx, a, "view"); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	if l, err := s.repo.GetLead(ctx, id); err != nil || l == nil {
@@ -481,8 +505,9 @@ func assigneeUsernames(l *omap.Map) []string {
 
 // notifyAssigned: sau khi lưu, báo (chuông thông báo, kind "kd_assign", refId = id khách) cho từng tài khoản VỪA được thêm
 // vào người phụ trách (có trong out, chưa có trong old); không báo cho chính người giao. Lỗi chỉ log, không làm hỏng lần lưu.
+// Tài khoản đang bị giới hạn phạm vi khách (N25) được thêm khách này vào phạm vi trước (được giao thì phải thấy khách).
 func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *omap.Map) {
-	if s.notifier == nil || out == nil {
+	if out == nil {
 		return
 	}
 	had := map[string]bool{}
@@ -508,6 +533,20 @@ func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *
 	for _, r := range rows {
 		ids[jsval.Str(r.Val("username"))] = r.Val("id")
 	}
+	by := ""
+	if a != nil {
+		by = a.U
+	}
+	for _, u := range added {
+		if id, ok := ids[u]; ok && jsval.Truthy(id) {
+			if err := s.addLeadToUserScope(ctx, jsval.Str(id), out.Val("id"), by); err != nil {
+				logger.Error("sales", "thêm khách vào phạm vi người phụ trách lỗi:", err.Error())
+			}
+		}
+	}
+	if s.notifier == nil {
+		return
+	}
 	who := ""
 	if a != nil {
 		who = a.U
@@ -531,6 +570,22 @@ func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *
 		}
 		s.notifier.Notify(ctx, id, "kd_assign", "Bạn được giao phụ trách khách hàng", body, jsval.Str(out.Val("id")))
 	}
+}
+
+// addLeadToUserScope: thêm id khách vào phạm vi của tài khoản uid nếu tài khoản đang bị giới hạn (có dòng phạm vi) và chưa
+// có khách này; không có dòng (không giới hạn) -> không làm gì. by = người sửa ghi vào dòng phạm vi.
+func (s *Service) addLeadToUserScope(ctx context.Context, uid string, leadID any, by string) error {
+	k, ok := leadKey(leadID)
+	if uid == "" || !ok {
+		return nil
+	}
+	row, err := s.repo.GetLeadScope(ctx, uid)
+	if err != nil || row == nil || idSet(row.Val("khach_hang_ids"))[k] {
+		return err
+	}
+	err = s.repo.AppendLeadScope(ctx, uid, k, by, s.nowISO())
+	reqcache.Forget(ctx, scopeCacheKey)
+	return err
 }
 
 // ListStaff: tài khoản của công ty để giao phụ trách khách hàng (phiếu "Nhân sự KD phụ trách").
@@ -586,6 +641,9 @@ func (s *Service) ListStaff(ctx context.Context, a *actor.Actor) (any, error) {
 // AddActivity: ghi 1 lần chăm sóc. Người viết lấy từ body.by (tên hiển thị), thiếu thì tên đăng nhập.
 func (s *Service) AddActivity(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	if l, err := s.repo.GetLead(ctx, id); err != nil || l == nil {

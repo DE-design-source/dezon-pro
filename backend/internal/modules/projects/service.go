@@ -34,6 +34,9 @@ type Deps struct {
 	// Files: kho file (*storage.Client) - ảnh nhập từ dezon.vn (service_dezonvn.go); để trống thì ảnh giữ link dezon.vn.
 	Files  ImageStore
 	Access contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	// LeadScope: phạm vi khách hàng Kinh doanh (N25, sales; kdoptions_scope.go) - lọc / gộp map theo id khách trong kdOptions.
+	// nil = không lọc. sales dựng sau projects nên routes.go nối bằng SetLeadScoper.
+	LeadScope contracts.LeadScoper
 }
 
 // Service: nghiệp vụ dự án.
@@ -48,11 +51,12 @@ type Service struct {
 	userFmt  contracts.UserFormatter
 	notifier contracts.Notifier
 	admins   contracts.AdminLister
-	now      func() string  // nowIso()
-	genMa    func() string  // genMaDA_()
-	random   func() float64 // Math.random()
-	dz       *dezonImporter // nhập dự án từ dezon.vn
-	dzOK     bool           // có database (hoặc repo giả của test) để chạy lượt nhập
+	now      func() string        // nowIso()
+	genMa    func() string        // genMaDA_()
+	random   func() float64       // Math.random()
+	dz       *dezonImporter       // nhập dự án từ dezon.vn
+	dzOK     bool                 // có database (hoặc repo giả của test) để chạy lượt nhập
+	leads    contracts.LeadScoper // N25: phạm vi khách hàng Kinh doanh (kdoptions_scope.go); nil = không lọc
 }
 
 var _ contracts.ProjectReader = (*Service)(nil)
@@ -65,7 +69,7 @@ func New(d Deps) *Service {
 	}
 	s := &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, catalog: d.Catalog, lines: d.Lines, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, now: jsval.NowISO, random: rand.Float64,
-		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil}
+		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope}
 	s.genMa = func() string { return genMaDA(time.Now(), s.random()) }
 	return s
 }

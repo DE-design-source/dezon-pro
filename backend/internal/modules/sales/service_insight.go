@@ -1104,6 +1104,9 @@ func (s *Service) GetInsights(ctx context.Context, a *actor.Actor, id float64) (
 	if err := s.allow(ctx, a, "view"); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
 		return nil, err
 	}
@@ -1127,6 +1130,9 @@ const stepHold = "\x00kd-step-hold"
 // Mảng risks / ideas / roadmap.steps gửi lên rỗng -> lưu rỗng.
 func (s *Service) UpdateInsight(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
@@ -1228,10 +1234,13 @@ func sameTime(a, b string) bool {
 	return ta.Equal(tb)
 }
 
-// gather: đọc dữ liệu khách hàng cho phân tích.
+// gather: đọc dữ liệu khách hàng cho phân tích (khách ngoài phạm vi của a -> 404, N25).
 func (s *Service) gather(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (*insightIn, error) {
 	lead, err := s.leadOr404(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	start := str(body, "start")

@@ -197,6 +197,19 @@ Bản phân tích khách hàng (khối "Phân tích AI": Gemini hoặc gợi ý 
 | `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | User who asked for the analysis; set null if the user is deleted. |  |
 | `generated_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Generation time. |  |
 
+## `sales_lead_scopes` (`kd_pham_vi_khach`)
+
+Khách hàng 1 tài khoản được thấy ở Kinh doanh (roadmap N25) - migration 0058 (2026-11-27), module `backend/internal/modules/sales` (`service_lead_scope.go`). **Tenant-owned, bảng gốc**, 1 dòng / tài khoản. Không có dòng = thấy mọi khách của công ty; có dòng = chỉ các khách trong `lead_ids` (rỗng = không thấy khách nào). Quản trị công ty / super / khoá API chỉ đọc không bao giờ bị giới hạn. Đặt qua `GET` / `PUT /api/v1/sales/lead-scopes/:userId`; nhân viên bị giới hạn tự tạo khách -> id nối vào `lead_ids`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE (`company_id`, `user_id`) | Owning company. |  |
+| `user_id` | `tai_khoan_id` | uuid | không |  | FK CASCADE | Restricted account (staff / subadmin); row deleted with the account. | Index `idx_sales_lead_scopes_user_id`. |
+| `lead_ids` | `khach_hang_ids` | bigint[] | không | '{}' |  | Ids of sales_leads the account may see (no foreign key: ids of deleted leads are ignored). Empty = sees no lead. | Mảng id, không FK (khách đã xoá còn là id thừa; `PUT` bỏ id không còn trong công ty). |
+| `updated_by` | `nguoi_sua` | text | không | '' |  | Username of the last editor (or of the account itself when a lead it created was appended). | B |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
+
 ## `delivery_projects` (`tk_du_an`)
 
 Dự án triển khai sau Kinh doanh: `kind = design` (trang Quản lý thiết kế, quyền tab `thietke`) / `construction` (Quản lý dự án, quyền `thicong`) - migration 0016, module `backend/internal/modules/delivery`. **Tenant-owned, bảng gốc**.

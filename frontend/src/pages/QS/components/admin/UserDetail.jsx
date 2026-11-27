@@ -7,6 +7,7 @@ import { PERM_TABS, WORK_TABS, PAGE_TABS } from '../../state/store'
 import { ROLE_LBL, roleCls_, fmtDateTime_ } from './adminUtil'
 import { expandGrants, countModules } from './accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
+import { getLeadScope } from '../../../KinhDoanh/api'
 
 /* Quyền con ngoài các nhóm trang (UserModal.jsx SUB_KEYS) */
 export const SUB_LBL = { sp_edit: 'SP: chỉ được sửa (chờ duyệt)', sp_duyet: 'SP: được sửa và duyệt', da_duyet: 'Duyệt sửa thông tin dự án' }
@@ -32,6 +33,14 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
       .then(([cat, r]) => setAcc({ cat, eff: expandGrants(r && r.effective, cat), custom: !!(r && r.grants) }), () => {})
     return () => ctl.abort()
   }, [u.id, u.role])
+  // Khách hàng được thấy trong Kinh doanh (N25): chỉ nhân viên / Admin (subadmin); không đọc được thì ẩn dòng
+  const [lsc, setLsc] = useState(null)
+  useEffect(() => {
+    if (u.role !== 'staff' && u.role !== 'subadmin') return undefined
+    const ctl = new AbortController()
+    getLeadScope(u.id, ctl.signal, true).then(r => setLsc(r || null), () => {})
+    return () => ctl.abort()
+  }, [u.id, u.role])
   const accMods = acc ? acc.cat.modules.filter(m => acc.eff[m.key]) : []
   const accNone = acc ? acc.cat.modules.filter(m => !acc.eff[m.key]) : []
   const actLbl = {}
@@ -55,6 +64,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
             {u.role === 'admin' ? <div><i>Duyệt sản phẩm</i>{approved ? <span className="qsa-st-ok">Được giao</span> : <span className="qsa-muted">Chưa giao</span>}</div> : null}
             <div><i>Trạng thái</i>{u.active ? <span className="qsa-st-ok">● Hoạt động</span> : <span className="qsa-st-lk">● Đã khóa</span>}</div>
             {aptKnown ? <div><i>Bổ nhiệm</i><b>{apt ? <>{apt.unit || '—'}{apt.position ? ' · ' + apt.position : ''}{apt.head ? ' (Trưởng)' : ''}</> : <span className="qsa-muted">Chưa bổ nhiệm</span>}</b></div> : null}
+            {lsc ? <div><i>Kinh doanh</i><b>{lsc.restricted ? (lsc.leadIds || []).length + ' khách được chọn' : 'Tất cả khách'}</b></div> : null}
             <div><i>Đăng nhập gần nhất</i><b>{u.lastLogin ? fmtDateTime_(u.lastLogin) : '—'}</b></div>
             <div><i>Ngày tạo</i><b>{u.createdAt ? fmtDateTime_(u.createdAt) : '—'}</b></div>
           </div>

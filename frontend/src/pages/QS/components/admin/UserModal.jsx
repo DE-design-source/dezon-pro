@@ -8,6 +8,8 @@ import { qsToast } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import AccessMatrix from './AccessMatrix'
+import LeadScope from './LeadScope'
+import * as kdApi from '../../../KinhDoanh/api'
 import { expandGrants, clipSet, sameSet, toGrants, legacyKeys, legacyStaffSet, setHas, countModules } from './accessUtil'
 import './admin.css'
 import '../congty/congty.css'
@@ -117,6 +119,44 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     }, () => {})
   }, [])
 
+  /* Khách hàng được thấy trong Kinh doanh (N25): chỉ cho nhân viên / Admin (subadmin), tải khi mở bước Phân quyền.
+     ls.r0 / ls.ids0 = phạm vi đã lưu; lsRes / lsSel = đang sửa (lsSel: Set id dạng chuỗi) */
+  const [ls, setLs] = useState({ phase: 'idle', leads: [], err: '', r0: false, ids0: [], updatedAt: '', updatedBy: '' })
+  const [lsRes, setLsRes] = useState(false)
+  const [lsSel, setLsSel] = useState(() => new Set())
+  const lsOn = pqOn && (role === 'staff' || role === 'subadmin')
+  useEffect(() => {
+    if (!lsOn || tab !== 'pq' || ls.phase !== 'idle') return undefined
+    let live = true
+    setLs(s => ({ ...s, phase: 'loading', err: '' }))
+    Promise.all([kdApi.listLeads(), isEdit ? kdApi.getLeadScope(u.id) : null]).then(([leads, r]) => {
+      if (!live) return
+      const r0 = !!(r && r.restricted)
+      const ids0 = r0 ? (r.leadIds || []).map(String) : []
+      setLs({ phase: 'ready', leads, err: '', r0, ids0, updatedAt: (r && r.updatedAt) || '', updatedBy: (r && r.updatedBy) || '' })
+      setLsRes(r0)
+      setLsSel(new Set(ids0))
+    }, e => {
+      if (!live) return
+      qsToast('Lỗi tải khách hàng: ' + e.message)
+      setLs(s => ({ ...s, phase: 'error', err: e.message }))
+    })
+    return () => { live = false }
+  }, [lsOn, tab, ls.phase])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Chỉ gửi id khách có trong danh sách người sửa thấy được; không đổi so với bản đã lưu thì không ghi lại
+  const lsIds = () => {
+    const vis = new Set(ls.leads.map(l => String(l.id)))
+    return [...lsSel].filter(id => vis.has(id))
+  }
+  const lsChanged = () => {
+    if (ls.phase !== 'ready') return false
+    if (lsRes !== ls.r0) return true
+    if (!lsRes) return false
+    const vis = new Set(ls.leads.map(l => String(l.id)))
+    const a = lsIds(), b = ls.ids0.filter(id => vis.has(id))
+    return a.length !== b.length || a.some(id => b.indexOf(id) < 0)
+  }
+
   // Trần ma trận: super -> trần công ty của tài khoản; admin / Admin (subadmin) -> quyền của chính mình (máy chủ chặn cấp vượt)
   const ceiling = isSuper ? (ctCeil.ct === ct ? ctCeil.set : null) : pq.mine
   const pqReady = pqOn && pq.phase === 'ready' && !!ceiling
@@ -163,6 +203,24 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       if (!pqStep || !accChanged || id == null || (acc == null && (!isEdit || pq.raw0 == null))) return Promise.resolve(msg)
       return api.setUserAccess(id, acc == null ? null : toGrants(accEff, pq.cat)).then(() => msg, e => msg + ' — lỗi lưu phân quyền: ' + e.message)
     }
+    // Lưu phạm vi khách được thấy (N25) sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
+    const setScope = (id, msg) => {
+      // Nhân viên / Admin (subadmin) chuyển thành quản trị công ty: xoá phạm vi cũ (quản trị luôn thấy mọi khách) để không còn dòng sót.
+      // Lỗi 4xx (tài khoản không có phạm vi, không đủ quyền...) bỏ qua; chỉ báo khi không kết nối được máy chủ
+      if (isEdit && role === 'admin' && (u.role === 'staff' || u.role === 'subadmin') && id != null) {
+        return kdApi.setLeadScope(id, { restricted: false, leadIds: [] }).then(() => msg, e => {
+          if (e && e.name === 'QsUnreachableError') qsToast('Lỗi xoá phạm vi khách hàng được thấy: ' + e.message)
+          else if (!(e && e.status >= 400 && e.status < 500)) return msg + ' — lỗi xoá phạm vi khách hàng được thấy: ' + e.message
+          return msg
+        })
+      }
+      // Tạo mới: chỉ gửi khi chọn "Chỉ khách được chọn". "Tất cả khách" không gửi: máy chủ tự chép phạm vi của Admin (subadmin)
+      // đang bị giới hạn sang tài khoản mới, gửi restricted:false từ Admin bị giới hạn sẽ bị chặn (403)
+      if (!isEdit && !lsRes) return Promise.resolve(msg)
+      if (!lsOn || id == null || !lsChanged()) return Promise.resolve(msg)
+      const leadIds = lsRes ? lsIds().map(x => (/^\d+$/.test(x) ? Number(x) : x)) : []
+      return kdApi.setLeadScope(id, { restricted: lsRes, leadIds }).then(() => msg, e => msg + ' — lỗi lưu khách hàng được thấy: ' + e.message)
+    }
     const done = msg => onSaved(msg)
     const fail = e => { qsToast('Lỗi: ' + e.message); setBusy(false) }
     if (isEdit) {
@@ -179,10 +237,10 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
         if (hrOld.current) await hrApi.setUserRole({ empId: hrOld.current, userId: '' })
         if (to) await hrApi.setUserRole({ empId: to, userId: u.id })
       }
-      api.adminUpdateUser(u.id, patch).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật').then(m => setAccess(u.id, m)).then(done), fail)
+      api.adminUpdateUser(u.id, patch).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật').then(m => setAccess(u.id, m)).then(m => setScope(u.id, m)).then(done), fail)
     } else {
       api.adminCreateUser({ username, hoTen, email: em, role, password: pw, perms: ps, phongBan, congTyId: (isSuper && ct) || undefined })
-        .then(r => setApproval(r && r.id, 'Đã tạo tài khoản').then(m => setAccess(r && r.id, m)).then(done), fail)
+        .then(r => setApproval(r && r.id, 'Đã tạo tài khoản').then(m => setAccess(r && r.id, m)).then(m => setScope(r && r.id, m)).then(done), fail)
     }
   }
 
@@ -415,6 +473,12 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                     </label>
                   </div>
                 </div>
+              ) : null}
+              {lsOn ? (
+                <LeadScope st={ls} restricted={lsRes} sel={lsSel} onRestricted={setLsRes} onSel={setLsSel}
+                  onRetry={() => setLs(s => ({ ...s, phase: 'idle' }))}
+                  kdOn={!pqReady || !!((accEff || staffFallback || {}).kinhdoanh)}
+                  allNote={isSubAdmin && !isEdit ? 'Bạn đang bị giới hạn khách thì tài khoản mới nhận đúng danh sách khách của bạn; không thì thấy mọi khách hàng mà quyền Kinh doanh cho phép.' : ''} />
               ) : null}
             </>
           ) : null}

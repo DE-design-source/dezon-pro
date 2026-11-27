@@ -321,3 +321,19 @@ type AccessGranter interface {
 type HRRoleReader interface {
 	HRRoleRank(ctx context.Context, userID any) (int, error)
 }
+
+// LeadScoper (N25, sales -> projects): phạm vi khách hàng Kinh doanh của tài khoản a ở công ty đang làm việc.
+// nil = không giới hạn (admin / super / chưa đặt phạm vi); khác nil = tập id khách được thấy (có thể rỗng).
+// projects dùng để lọc / gộp các map theo id khách trong cài đặt công ty kdOptions.
+type LeadScoper interface {
+	VisibleLeads(ctx context.Context, a *actor.Actor) (map[int64]bool, error)
+}
+
+// LeadScopeManager (N25, sales -> users): giữ phạm vi khách hàng khi quản trị cấp dưới (subadmin) bị giới hạn quản lý tài khoản.
+//   - InheritLeadScope: creator đang bị giới hạn -> tài khoản mới newUID nhận phạm vi = phạm vi của creator; không giới hạn -> không làm gì.
+//   - LeadScopeWithin: a không bị giới hạn -> true; a bị giới hạn -> chỉ true khi targetUID cũng bị giới hạn và mọi khách
+//     của targetUID nằm trong phạm vi của a.
+type LeadScopeManager interface {
+	InheritLeadScope(ctx context.Context, creator *actor.Actor, newUID string) error
+	LeadScopeWithin(ctx context.Context, a *actor.Actor, targetUID string) (bool, error)
+}

@@ -254,6 +254,9 @@ func (s *Service) ListRecordings(ctx context.Context, a *actor.Actor, id float64
 	if err := s.allow(ctx, a, "view"); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.leadOr404(ctx, id); err != nil {
 		return nil, err
 	}
@@ -271,6 +274,9 @@ func (s *Service) ListRecordings(ctx context.Context, a *actor.Actor, id float64
 // CreateRecording: lưu 1 hội thoại (file ghi âm tuỳ chọn + bản chép trực tiếp), tạo lần chăm sóc, rồi chạy AI nền nếu có.
 func (s *Service) CreateRecording(ctx context.Context, a *actor.Actor, id float64, up RecordingUpload) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
 	lead, err := s.leadOr404(ctx, id)
@@ -391,8 +397,8 @@ func randHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// recOr404: hội thoại + khách hàng cha thuộc công ty đang làm việc.
-func (s *Service) recOr404(ctx context.Context, recID float64) (*omap.Map, error) {
+// recOr404: hội thoại + khách hàng cha thuộc công ty đang làm việc và trong phạm vi khách của a (N25).
+func (s *Service) recOr404(ctx context.Context, a *actor.Actor, recID float64) (*omap.Map, error) {
 	r, err := s.repo.GetRecording(ctx, recID)
 	if err != nil {
 		return nil, err
@@ -403,6 +409,12 @@ func (s *Service) recOr404(ctx context.Context, recID float64) (*omap.Map, error
 	if _, err := s.leadOr404(ctx, r.Val("khach_hang_id")); err != nil {
 		return nil, err
 	}
+	if err := s.leadVisible(ctx, a, r.Val("khach_hang_id")); err != nil {
+		if status404(err) { // khách ngoài phạm vi: báo như hội thoại không có
+			return nil, apperr.NotFound("Không tìm thấy hội thoại")
+		}
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -411,7 +423,7 @@ func (s *Service) UpdateRecording(ctx context.Context, a *actor.Actor, recID flo
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	r, err := s.recOr404(ctx, recID)
+	r, err := s.recOr404(ctx, a, recID)
 	if err != nil {
 		return nil, err
 	}
@@ -463,7 +475,7 @@ func (s *Service) ReprocessRecording(ctx context.Context, a *actor.Actor, recID 
 	if err := s.allow(ctx, a, "edit", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	r, err := s.recOr404(ctx, recID)
+	r, err := s.recOr404(ctx, a, recID)
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +506,7 @@ func (s *Service) DeleteRecording(ctx context.Context, a *actor.Actor, recID flo
 	if err := s.allow(ctx, a, "delete", tabsLeadWrite...); err != nil {
 		return nil, err
 	}
-	r, err := s.recOr404(ctx, recID)
+	r, err := s.recOr404(ctx, a, recID)
 	if err != nil {
 		return nil, err
 	}

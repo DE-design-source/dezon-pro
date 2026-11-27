@@ -164,6 +164,17 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTestAiPrompt", Method: "POST", Path: "/sales/ai-config/test", Perm: rpc.Admin, Tag: tag,
 		Summary: "Chạy thử hướng dẫn / model nháp với 1 khách (không lưu phân tích): {content, engine, model, warning, ms, raw}; cùng người trong 5 giây -> 429",
 		Fields:  aiTest})
+
+	// phạm vi khách hàng được thấy theo tài khoản (N25, service_lead_scope.go, migration 0058)
+	userPath := rpc.GoField{Name: "userId", In: "path", Desc: "Mã tài khoản (uuid) thuộc công ty đang làm việc"}
+	scopeSum := " -> {userId, restricted, leadIds, updatedAt, updatedBy}"
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdGetLeadScope", Method: "GET", Path: "/sales/lead-scopes/:userId", Perm: rpc.Login, Tag: tag,
+		Summary: "Khách hàng 1 tài khoản được thấy (quản trị công ty / super đã chọn công ty: mọi tài khoản; subadmin: tài khoản nhân viên); restricted false = thấy mọi khách" + scopeSum,
+		Fields:  []rpc.GoField{userPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdSaveLeadScope", Method: "PUT", Path: "/sales/lead-scopes/:userId", Perm: rpc.Login, Tag: tag,
+		Summary: "Đặt khách hàng 1 tài khoản được thấy (quyền như GET); restricted false = bỏ giới hạn, id khách không có bị bỏ" + scopeSum,
+		Fields: []rpc.GoField{userPath, {Name: "restricted", In: "body", Type: "boolean", Required: true, Desc: "true = chỉ thấy khách trong leadIds"},
+			{Name: "leadIds", In: "body", Type: "array", Desc: "Mã khách hàng được thấy (số); subadmin chỉ đặt được khách chính mình thấy"}}})
 }
 
 // RegisterRoutes: REST /api/v1/sales, khớp từng GoRoute ở trên.
@@ -259,6 +270,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g.POST("/land-cert/read", withBody(s.ReadLandCert))
 	g.POST("/ai-config/preview", middleware.RequireAdmin(), withBody(s.PreviewAiPrompt))
 	g.POST("/ai-config/test", middleware.RequireAdmin(), withBody(s.TestAiPrompt))
+	g.GET("/lead-scopes/:userId", func(c *gin.Context) {
+		r, err := s.GetUserLeadScope(c.Request.Context(), actor.FromGin(c), c.Param("userId"))
+		response.Result(c, r, err)
+	})
+	g.PUT("/lead-scopes/:userId", func(c *gin.Context) {
+		body, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SaveUserLeadScope(c.Request.Context(), actor.FromGin(c), c.Param("userId"), body)
+		response.Result(c, r, err)
+	})
 	g.GET("/leads", func(c *gin.Context) {
 		r, err := s.ListLeads(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
