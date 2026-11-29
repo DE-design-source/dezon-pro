@@ -381,7 +381,7 @@ function ChannelForm({ ch, ctId, ctName, onClose, onSaved }) {
   function validate() {
     if (!name.trim()) return 'Nhập tên kênh'
     const u = url.trim()
-    if (!ch && !u) return 'Nhập Webhook URL của bot Lark'
+    if (!u) return 'Bắt buộc nhập Webhook URL của bot Lark'   // cả khi sửa kênh: máy chủ không trả lại link đầy đủ
     if (u && !HOOK_PREFIXES.some(p => u.indexOf(p) === 0 && u.length > p.length)) {
       return 'Webhook URL phải bắt đầu bằng ' + HOOK_PREFIXES[0] + ' hoặc ' + HOOK_PREFIXES[1]
     }
@@ -410,7 +410,7 @@ function ChannelForm({ ch, ctId, ctName, onClose, onSaved }) {
       schedule: sortSlots(slots).map(s => ({ dow: s.dow, time: s.time })),
       active,
     }
-    if (url.trim()) body.webhookUrl = url.trim()
+    body.webhookUrl = url.trim()
     setSaving(true)
     try {
       const r = ch ? await updateLarkChannel(ch.id, body) : await createLarkChannel({ companyId: ctId, ...body })
@@ -438,10 +438,9 @@ function ChannelForm({ ch, ctId, ctName, onClose, onSaved }) {
           <input type="text" value={name} maxLength={120} placeholder="Vd: Nhóm Kinh doanh" onChange={e => setName(e.target.value)} />
         </label>
         <label className="qslk-f">
-          <span>Webhook URL</span>
-          <input type="url" value={url} autoComplete="off" spellCheck={false}
+          <span>Webhook URL <b className="qslk-req" title="Bắt buộc">*</b></span>
+          <input type="url" value={url} required autoComplete="off" spellCheck={false}
             placeholder="https://open.larksuite.com/open-apis/bot/v2/hook/…" onChange={e => setUrl(e.target.value)} />
-          {ch ? <em className="qslk-fhint">Đang dùng: <code>{ch.webhookMasked || '—'}</code>. Để trống = giữ nguyên.</em> : null}
         </label>
       </div>
 

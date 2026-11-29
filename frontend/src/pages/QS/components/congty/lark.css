@@ -75,7 +75,7 @@
 .qslk-slots{display:flex; flex-direction:column; gap:6px;}
 .qslk-slot{display:flex; align-items:center; gap:6px;}
 .qslk-slot select{width:130px;}
-.qslk-slot input{width:128px;}   /* đủ chỗ cho "02:00 PM" khi trình duyệt dùng định dạng 12 giờ */
+.qslk-slot input{width:150px;}   /* đủ chỗ cho "02:00 PM" khi trình duyệt dùng định dạng 12 giờ */
 .qslk-slot-f{display:flex; align-items:center; gap:8px; margin-top:6px;}
 .qslk-summary{margin-top:8px; font-size:12.5px; font-weight:600; color:var(--text);}
 .qslk-form-f{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; padding-top:10px; border-top:1px dashed var(--border);}
@@ -88,3 +88,4 @@
   .qslk-slot select{flex:1; width:auto;}
   .qslk-acts .qsa-sp{display:none;}
 }
+.qslk-req{color:var(--danger); font-weight:700;}
