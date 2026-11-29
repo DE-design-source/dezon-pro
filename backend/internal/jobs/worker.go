@@ -11,7 +11,12 @@
 //     companies.NhacGiaHan): chạy lại, hay hai tiến trình cùng database, không gửi lại mốc cũ.
 //   - Không Lark, không email: chỉ thông báo trong chuông của admin.
 //
-// Công tắc REPORT_JOB (config.Config.ReportJob) chung cho CẢ HAI job: mặc định BẬT; đặt REPORT_JOB=0 để tắt.
+// Job 3 (CHỈ BẢN GO, roadmap N26): KÊNH THÔNG BÁO LARK THEO LỊCH của từng công ty, kiểm tra MỖI PHÚT (đúng giây 00).
+//   - Mỗi lượt gọi contracts.LarkScheduler.RunDueLarkChannels(now): module larkreport tự tìm buổi tới hạn (giờ VN, trễ
+//     tối đa 2 giờ vẫn gửi bù) và giành buổi bằng UPDATE có điều kiện trước khi gửi, nên chạy lại / hai tiến trình không gửi trùng.
+//   - Không chờ 70 giây lúc khởi động: lượt đầu ở đầu phút kế tiếp (buổi đã qua trong 2 giờ được gửi bù ngay lượt đó).
+//
+// Công tắc REPORT_JOB (config.Config.ReportJob) chung cho CẢ BA job: mặc định BẬT; đặt REPORT_JOB=0 để tắt.
 // Khi server Node và server Go chạy song song trên cùng database thì chỉ để MỘT bên gửi: hai bên kiểm tra
 // audit_log gần như cùng lúc nên chống trùng không chặn được, group Lark sẽ nhận hai báo cáo.
 package jobs
@@ -42,16 +47,19 @@ const (
 	nhacGioVN  = 8 // nhắc gia hạn: 8h05 giờ VN mỗi ngày
 	nhacPhutVN = 5
 	logTagNhac = "nhắc gia hạn"
+
+	logTagLark = "kênh Lark"
 )
 
 // baoCaoThu = BAO_CAO_THU: 3 = thứ 4, 6 = thứ 7.
 var baoCaoThu = [...]int{3, 6}
 
-// Deps: Reports cho job báo cáo, Expiry (module companies) cho job nhắc gia hạn; thiếu cái nào thì job đó không bật.
-// Cfg = cấu hình đã nạp (công tắc ReportJob); nil thì tự đọc REPORT_JOB.
+// Deps: Reports cho job báo cáo, Expiry (module companies) cho job nhắc gia hạn, Lark (module larkreport, N26) cho job
+// kênh Lark theo lịch; thiếu cái nào thì job đó không bật. Cfg = cấu hình đã nạp (công tắc ReportJob); nil thì tự đọc REPORT_JOB.
 type Deps struct {
 	Reports contracts.ReportRunner
 	Expiry  contracts.ExpiryReminder
+	Lark    contracts.LarkScheduler
 	Cfg     *config.Config
 }
 
@@ -59,6 +67,7 @@ type Deps struct {
 type Worker struct {
 	reports contracts.ReportRunner
 	expiry  contracts.ExpiryReminder
+	lark    contracts.LarkScheduler
 	now     func() time.Time                                // thay được trong test
 	sleep   func(ctx context.Context, d time.Duration) bool // false = ctx đã huỷ
 	logf    func(tag string, args ...any)
@@ -67,7 +76,7 @@ type Worker struct {
 }
 
 func newWorker(d Deps) *Worker {
-	return &Worker{reports: d.Reports, expiry: d.Expiry, now: time.Now, sleep: sleepCtx, logf: logger.Info}
+	return &Worker{reports: d.Reports, expiry: d.Expiry, lark: d.Lark, now: time.Now, sleep: sleepCtx, logf: logger.Info}
 }
 
 // Enabled: công tắc REPORT_JOB đọc thẳng từ môi trường - chỉ giá trị "0" mới tắt job.
@@ -81,12 +90,13 @@ func (d Deps) enabled() bool {
 }
 
 // Start bật job nền và trả về ngay. Job dừng khi ctx bị huỷ hoặc khi gọi Stop.
-// REPORT_JOB=0 hoặc thiếu cả Reports lẫn Expiry: không bật gì, Worker trả về vẫn dùng được (Stop không làm gì).
+// REPORT_JOB=0 hoặc thiếu cả Reports, Expiry lẫn Lark: không bật gì, Worker trả về vẫn dùng được (Stop không làm gì).
 func Start(ctx context.Context, d Deps) *Worker {
 	w := newWorker(d)
 	if !d.enabled() {
 		logger.Info(logTag, "job gửi tự động đang TẮT (REPORT_JOB=0)")
 		logger.Info(logTagNhac, "job nhắc gia hạn đang TẮT (REPORT_JOB=0)")
+		logger.Info(logTagLark, "job kênh Lark theo lịch đang TẮT (REPORT_JOB=0)")
 		return w
 	}
 	if d.Reports == nil {
@@ -95,7 +105,7 @@ func Start(ctx context.Context, d Deps) *Worker {
 	if d.Expiry == nil {
 		logger.Error(logTagNhac, "không bật được job nhắc gia hạn: thiếu module companies")
 	}
-	if d.Reports == nil && d.Expiry == nil {
+	if d.Reports == nil && d.Expiry == nil && d.Lark == nil {
 		return w
 	}
 	ctx, w.cancel = context.WithCancel(ctx)
@@ -111,6 +121,13 @@ func Start(ctx context.Context, d Deps) *Worker {
 		go func() {
 			defer w.wg.Done()
 			w.runNhac(ctx)
+		}()
+	}
+	if d.Lark != nil {
+		w.wg.Add(1)
+		go func() {
+			defer w.wg.Done()
+			w.runLark(ctx)
 		}()
 	}
 	return w
@@ -294,4 +311,36 @@ func (w *Worker) nhacGiaHan(ctx context.Context, lyDo string) {
 		return
 	}
 	w.logf("", dau, "đã gửi", jsval.ToString(r.Val("soThongBao")), "thông báo,", jsval.ToString(r.Val("soCongTy")), "công ty tới mốc nhắc")
+}
+
+// ═══════════════════ KÊNH LARK THEO LỊCH (N26, chỉ bản Go) ═══════════════════
+
+// runLark: đầu mỗi phút (giây 00) gọi một lượt kiểm tra kênh Lark tới hạn.
+func (w *Worker) runLark(ctx context.Context) {
+	w.logf(logTagLark, "job kênh Lark theo lịch: kiểm tra mỗi phút (giờ VN)")
+	for {
+		if !w.sleep(ctx, w.toNextMinute()) {
+			return
+		}
+		w.larkTick(ctx)
+	}
+}
+
+// toNextMinute: thời gian tới đầu phút kế tiếp (đang đúng giây 00 thì chờ trọn 1 phút).
+func (w *Worker) toNextMinute() time.Duration {
+	now := w.now()
+	return now.Truncate(time.Minute).Add(time.Minute).Sub(now)
+}
+
+// larkTick: một lượt. Đã bắt đầu thì chạy hết kể cả khi server đang tắt (buổi đã giành mà chưa gửi sẽ bị mất).
+func (w *Worker) larkTick(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Error(logTagLark, "lỗi:", fmt.Sprint(r))
+		}
+	}()
+	if err := w.lark.RunDueLarkChannels(ctx, w.now()); err != nil {
+		logger.Error(logTagLark, "lỗi:", err.Error())
+	}
 }

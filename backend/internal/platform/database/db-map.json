@@ -1631,5 +1631,24 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "kenh_lark": {
+  "table": "lark_report_channels",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "webhook_url": "webhook_url",
+   "noi_dung": "contents",
+   "lich": "schedule",
+   "active": "is_active",
+   "buoi_cuoi": "last_slot",
+   "gui_cuoi_luc": "last_sent_at",
+   "trang_thai_cuoi": "last_status",
+   "loi_cuoi": "last_error",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
  }
 }

@@ -366,3 +366,94 @@ func TestNhacStartSwitch(t *testing.T) {
 		t.Errorf("dừng trước 70 giây mà đã nhắc %d lần", n.n)
 	}
 }
+
+// ═══════════════════ KÊNH LARK THEO LỊCH (N26) ═══════════════════
+
+type larkGia struct {
+	mu    sync.Mutex
+	calls []time.Time
+	fail  bool
+	boom  bool
+}
+
+var _ contracts.LarkScheduler = (*larkGia)(nil)
+
+func (l *larkGia) RunDueLarkChannels(ctx context.Context, now time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	l.calls = append(l.calls, now)
+	if l.boom {
+		panic("hỏng")
+	}
+	if l.fail {
+		return fmt.Errorf("kênh 1: lỗi giả")
+	}
+	return nil
+}
+
+func TestLarkLoop(t *testing.T) {
+	for _, mode := range []string{"ok", "fail", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			clock := time.Date(2026, 11, 30, 2, 0, 30, 500, time.UTC) // 9h00:30 VN
+			end := clock.Add(3*time.Minute + 10*time.Second)
+			l := &larkGia{fail: mode == "fail", boom: mode == "panic"}
+			w := newWorker(Deps{Lark: l})
+			w.now = func() time.Time { return clock }
+			w.logf = func(string, ...any) {}
+			var waits []time.Duration
+			w.sleep = func(_ context.Context, d time.Duration) bool {
+				waits = append(waits, d)
+				if clock.Add(d).After(end) {
+					return false
+				}
+				clock = clock.Add(d)
+				return true
+			}
+			w.runLark(context.Background())
+			var got []string
+			for _, c := range l.calls {
+				got = append(got, c.In(time.FixedZone("ICT", 7*3600)).Format("15:04:05.000000000"))
+			}
+			want := "09:01:00.000000000|09:02:00.000000000|09:03:00.000000000"
+			if strings.Join(got, "|") != want {
+				t.Errorf("lượt kiểm tra\n có:  %s\n cần: %s", strings.Join(got, "|"), want)
+			}
+			if len(waits) != 4 || waits[0] != 29*time.Second+999999500 || waits[1] != time.Minute {
+				t.Errorf("thời gian chờ: %v", waits)
+			}
+		})
+	}
+	// đúng giây 00 thì chờ trọn 1 phút (không chạy 2 lần trong 1 phút)
+	w := newWorker(Deps{})
+	w.now = func() time.Time { return time.Date(2026, 11, 30, 2, 0, 0, 0, time.UTC) }
+	if d := w.toNextMinute(); d != time.Minute {
+		t.Errorf("giây 00: chờ %v, cần 1 phút", d)
+	}
+}
+
+func TestLarkStartSwitch(t *testing.T) {
+	t.Setenv("REPORT_JOB", "0")
+	l := &larkGia{}
+	if w := Start(context.Background(), Deps{Lark: l}); w.cancel != nil {
+		t.Error("REPORT_JOB=0 mà vẫn bật job kênh Lark")
+	}
+	if w := Start(context.Background(), Deps{Lark: l, Cfg: &config.Config{ReportJob: false}}); w.cancel != nil {
+		t.Error("Cfg.ReportJob = false mà vẫn bật job kênh Lark")
+	}
+	// chỉ có Lark: vẫn bật, Stop dừng được bộ hẹn giờ đang chờ tới đầu phút
+	t.Setenv("REPORT_JOB", "")
+	w := Start(context.Background(), Deps{Lark: l})
+	if w.cancel == nil {
+		t.Fatal("có Lark mà job không bật")
+	}
+	done := make(chan struct{})
+	go func() { w.Stop(context.Background()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop không dừng được job kênh Lark")
+	}
+}

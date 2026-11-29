@@ -11,6 +11,7 @@ package contracts
 import (
 	"context"
 	"io"
+	"time"
 
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/omap"
@@ -336,4 +337,11 @@ type LeadScoper interface {
 type LeadScopeManager interface {
 	InheritLeadScope(ctx context.Context, creator *actor.Actor, newUID string) error
 	LeadScopeWithin(ctx context.Context, a *actor.Actor, targetUID string) (bool, error)
+}
+
+// LarkScheduler (N26, larkreport -> jobs): job nền gọi mỗi phút với giờ hiện tại. Mỗi kênh Lark đang bật mà buổi gần nhất
+// trong lịch (giờ VN) đã tới và chưa gửi thì gửi đúng 1 lần (chống trùng ở database); lỗi của 1 kênh không chặn kênh khác,
+// trả về gộp các lỗi để job log. Không bao giờ đưa Webhook URL vào lỗi / log.
+type LarkScheduler interface {
+	RunDueLarkChannels(ctx context.Context, now time.Time) error
 }

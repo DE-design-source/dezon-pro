@@ -20,6 +20,7 @@ import (
 	"qspro-backend/internal/modules/files"
 	"qspro-backend/internal/modules/hr"
 	"qspro-backend/internal/modules/it"
+	"qspro-backend/internal/modules/larkreport"
 	"qspro-backend/internal/modules/materials"
 	"qspro-backend/internal/modules/notifications"
 	"qspro-backend/internal/modules/projects"
@@ -175,13 +176,17 @@ func (s *Server) modules() []Module {
 	settingsSvc := settings.New(settings.Deps{DB: d.DB, Cfg: d.Cfg})
 	// IT: yêu cầu hỗ trợ + thiết bị; báo người được giao qua Notifier, ảnh đính kèm lưu vào kho file
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
-	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry()
+	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
+	// qua database (ContentRepo), không gọi module khác
+	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB})
+	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc
+	s.lark = larkSvc
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc,
 	}
 }
 

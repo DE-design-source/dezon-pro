@@ -11,6 +11,7 @@ import QsIcon from '../common/QsIcon'
 import CongTyForm from './CongTyForm'
 import ReportCard from './ReportCard'
 import ExpiryCard from './ExpiryCard'
+import LarkChannelsCard from './LarkChannelsCard'
 import { CT_FEATURES, ngayConLai } from '../admin/adminUtil'
 import '../admin/admin.css'
 import './congty.css'
@@ -20,7 +21,8 @@ import './congty.css'
    Tải lại danh sách mỗi lần tab được mở (visibleSeq); "Xem dữ liệu" đổi công ty xem (x-view-company) qua setViewAs của phiên,
    phiên nạp lại dữ liệu rồi tăng visibleSeq nên danh sách tự tải lại.
    Thẻ báo cáo sản phẩm nhập mới (ReportCard, M18.1) là con thứ 4, nằm ngoài phần tải lại nên giữ kết quả chạy thử.
-   Thẻ nhắc gia hạn (ExpiryCard, M17.3 - giả định) là con thứ 5, cũng nằm ngoài phần tải lại. */
+   Thẻ nhắc gia hạn (ExpiryCard, M17.3 - giả định) là con thứ 5, cũng nằm ngoài phần tải lại.
+   Thẻ thông báo Lark theo lịch (LarkChannelsCard, N26) là con thứ 6, dùng lại danh sách công ty của tab (prop companies). */
 export default function CongTyTab() {
   const { visibleSeq, panelVisible } = useQs()
   const { isSuper, viewAs, setViewAs } = useQsSession()
@@ -70,6 +72,7 @@ export default function CongTyTab() {
       {formEl}
       {isSuper ? <ReportCard /> : null}
       {isSuper ? <ExpiryCard /> : null}
+      {isSuper ? <LarkChannelsCard companies={st.list} listPhase={st.phase} /> : null}
     </div>
   )
 }
