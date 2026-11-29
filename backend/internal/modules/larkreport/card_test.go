@@ -20,14 +20,15 @@ func contentT(s string) time.Time {
 func contentSampleReport() *Report {
 	many := []Item{}
 	for i := 0; i < maxItemsSection; i++ {
-		many = append(many, Item{Title: "SP " + strconv.Itoa(i), Sub: "Hãng", At: contentT("2026-11-30T02:00:00Z")})
+		many = append(many, Item{Title: "SP " + strconv.Itoa(i), Sub: "Hãng", Extra: "Hãng", Who: "Người Tạo", At: contentT("2026-11-30T02:00:00Z")})
 	}
 	return &Report{
 		CompanyName: "Công ty A", ChannelName: "",
 		From: contentT("2026-11-27T01:00:00Z"), To: contentT("2026-11-30T02:00:00Z"),
 		Sections: []Section{
 			{Key: KeyDuAnMoi, Label: ContentLabel[KeyDuAnMoi], Count: 1,
-				Items: []Item{{Title: "Nhà *phố* <at id=all></at>", Sub: "Khách [x](http://a) _b_\nxuống", At: contentT("2026-11-29T10:05:00Z")}}},
+				Items: []Item{{Title: "Nhà *phố* <at id=all></at>", Sub: "Khách [x](http://a) _b_\nxuống", Extra: "Khách [x](http://a) _b_\nxuống",
+					At: contentT("2026-11-29T10:05:00Z")}}},
 			{Key: KeySpMoi, Label: ContentLabel[KeySpMoi], Count: 25, Items: many},
 			{Key: KeyNccMoi, Label: ContentLabel[KeyNccMoi], Count: 0, Items: []Item{}},
 		},
@@ -46,18 +47,24 @@ func TestCardRender(t *testing.T) {
 	for _, want := range []string{
 		`"template":"blue"`, `"content":"Báo cáo Dezon Pro - Công ty A"`,
 		`27/11 08:00 – 30/11 09:00`,
-		`**Dự án mới: 1**\n• Nhà &#42;phố&#42; &lt;at id=all&gt;&lt;/at&gt; · Khách &#91;x&#93;(http://a) &#95;b&#95; xuống · 29/11 17:05`,
-		`**Sản phẩm mới: 25**`, `…và 15 mục khác`, `**Nhà cung ứng mới: 0**\nKhông có`,
-		`"tag":"hr"`, `"url":"https://pro.dezon.vn/qs"`, `"content":"Gửi tự động từ Dezon Pro"`,
+		`"content":"**Dự án mới**\nSố lượng: **1**"`,
+		// bảng: 4 cột theo mục, ô kiểu text (Lark hiện nguyên chữ, không hiểu markdown / @)
+		`"display_name":"Dự án"`, `"display_name":"Khách hàng"`, `"display_name":"Người tạo"`, `"display_name":"Ngày tạo"`,
+		`{"ten":"Nhà *phố* <at id=all></at>","phu":"Khách [x](http://a) _b_ xuống","nguoi":"—","ngay":"29/11/2026 17:05"}`,
+		`"content":"**Sản phẩm mới**\nSố lượng: **25**"`, `"display_name":"Nhà cung ứng"`,
+		`{"ten":"SP 0","phu":"Hãng","nguoi":"Người Tạo","ngay":"30/11/2026 09:00"}`,
+		`…và 15 mục khác`, `"content":"**Nhà cung ứng mới**\nSố lượng: **0**"`, `Không có`,
+		`"tag":"table"`, `"tag":"hr"`, `"url":"https://pro.dezon.vn/qs"`, `"content":"Gửi tự động từ Dezon Pro"`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("thẻ thiếu %q\n%s", want, b)
 		}
 	}
-	if strings.Contains(b, "<at") {
-		t.Errorf("dữ liệu người dùng chưa được thoát: %s", b)
+	// chỉ ô bảng (text) được giữ nguyên ký tự; phần lark_md không được có dữ liệu người dùng chưa thoát
+	if strings.Contains(b, `"lark_md","content":"<at`) || strings.Count(b, "<at id=all>") != 1 {
+		t.Errorf("dữ liệu người dùng lọt vào markdown: %s", b)
 	}
-	if n := strings.Count(b, "• SP "); n != maxItemsSection {
+	if n := strings.Count(b, `{"ten":"SP `); n != maxItemsSection {
 		t.Errorf("số dòng SP = %d, muốn %d", n, maxItemsSection)
 	}
 }

@@ -65,7 +65,9 @@ type Channel struct {
 // Item: 1 dòng chi tiết trong 1 mục của thẻ.
 type Item struct {
 	Title string    // tên dự án / sản phẩm / nhà cung ứng / báo giá
-	Sub   string    // thông tin phụ: người tạo / sửa, thương hiệu, dự án của báo giá...
+	Sub   string    // thông tin phụ dạng chữ (xem trước): người tạo / sửa, thương hiệu, dự án của báo giá...
+	Who   string    // cột Người tạo / Người sửa trên thẻ (họ tên); "" = không rõ
+	Extra string    // cột thứ 2 trên thẻ: khách hàng / nhà cung ứng / số sản phẩm / dự án + phiên bản báo giá
 	At    time.Time // thời điểm tạo / sửa (zero = không có)
 }
 
