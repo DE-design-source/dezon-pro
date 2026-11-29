@@ -177,9 +177,9 @@ func (r *Report) Card() *omap.Map {
 			el = append(el, omap.Of("tag", "hr"))
 		}
 		el = append(el, md("**"+cardEsc(sec.Label)+"**\nSố lượng: **"+strconv.Itoa(cardSectionCount(sec))+"**"))
-		items := sec.Items
-		if len(items) > maxItemsSection {
-			items = items[:maxItemsSection]
+		items := sec.Items // tối đa maxRowsSection dòng, Lark hiện maxItemsSection dòng / trang kèm nút chuyển trang
+		if len(items) > maxRowsSection {
+			items = items[:maxRowsSection]
 		}
 		if len(items) == 0 {
 			el = append(el, md("<font color='grey'>Không có</font>"))

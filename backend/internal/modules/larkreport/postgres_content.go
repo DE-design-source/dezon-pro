@@ -72,12 +72,12 @@ func contentJoin(parts ...string) string {
 	return strings.Join(out, " · ")
 }
 
-// contentTop: sắp mới nhất trước, cắt còn maxItemsSection, trả kèm tổng.
+// contentTop: sắp mới nhất trước, cắt còn maxRowsSection, trả kèm tổng.
 func contentTop(items []Item) ([]Item, int) {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].At.After(items[j].At) })
 	n := len(items)
-	if n > maxItemsSection {
-		items = items[:maxItemsSection]
+	if n > maxRowsSection {
+		items = items[:maxRowsSection]
 	}
 	return items, n
 }

@@ -102,13 +102,13 @@ func TestBuildReport(t *testing.T) {
 }
 
 func TestBuildReportCapsItems(t *testing.T) {
-	fc := &contentFakeContent{n: maxItemsSection + 4}
+	fc := &contentFakeContent{n: maxRowsSection + 4}
 	s := &Service{repo: &contentFakeRepo{names: map[string]string{"c1": "A"}}, content: fc}
 	rep, err := s.buildReport(context.Background(), &Channel{CompanyID: "c1", Contents: []string{KeySpCapNhat}}, time.Now().Add(-time.Hour), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Sections) != 1 || len(rep.Sections[0].Items) != maxItemsSection || rep.Sections[0].Count != maxItemsSection+7 {
+	if len(rep.Sections) != 1 || len(rep.Sections[0].Items) != maxRowsSection || rep.Sections[0].Count != maxRowsSection+7 {
 		t.Errorf("cắt dòng: %+v", rep.Sections)
 	}
 }

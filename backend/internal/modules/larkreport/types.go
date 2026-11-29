@@ -22,7 +22,8 @@ const (
 	KeyNccMoi       = "ncc_moi"        // Nhà cung ứng mới
 	KeyBaoGiaTuan   = "bao_gia_tuan"   // Báo giá khởi tạo trong tuần
 	maxSlots        = 14               // số buổi tối đa / tuần của 1 kênh
-	maxItemsSection = 10               // số dòng chi tiết tối đa / mục trên thẻ
+	maxItemsSection = 10               // số dòng / trang của bảng trên thẻ (Lark tự phân trang) và số dòng xem trước dạng chữ
+	maxRowsSection  = 50               // số dòng tối đa / mục lấy ra và đưa vào bảng; nhiều hơn -> "…và N mục khác"
 )
 
 // ContentKeys: mọi khoá hợp lệ, đúng thứ tự trên thẻ.
@@ -76,7 +77,7 @@ type Section struct {
 	Key   string // 1 khoá trong ContentKeys
 	Label string
 	Count int    // tổng số (có thể > len(Items))
-	Items []Item // tối đa maxItemsSection
+	Items []Item // tối đa maxRowsSection
 }
 
 // Report: nội dung 1 lần gửi của 1 kênh.

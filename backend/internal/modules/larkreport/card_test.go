@@ -139,3 +139,19 @@ func TestCardsSplitTables(t *testing.T) {
 		t.Errorf("5 bảng phải 1 thẻ, có %d", n)
 	}
 }
+
+// Bảng chứa tới maxRowsSection dòng, page_size maxItemsSection (Lark tự hiện nút chuyển trang); Text() vẫn 10 dòng.
+func TestCardTablePaging(t *testing.T) {
+	items := []Item{}
+	for i := 0; i < 23; i++ {
+		items = append(items, Item{Title: "DA " + strconv.Itoa(i)})
+	}
+	r := &Report{CompanyName: "Dezon", Sections: []Section{{Key: KeyDuAnMoi, Label: ContentLabel[KeyDuAnMoi], Count: 23, Items: items}}}
+	b, _ := omap.MarshalString(r.Card())
+	if n := strings.Count(b, `{"ten":"DA `); n != 23 || !strings.Contains(b, `"page_size":10`) || strings.Contains(b, "mục khác") {
+		t.Errorf("bảng phân trang: %d dòng\n%s", n, b)
+	}
+	if txt := r.Text(); strings.Count(txt, "• DA ") != maxItemsSection || !strings.Contains(txt, "…và 13 mục khác") {
+		t.Errorf("xem trước:\n%s", txt)
+	}
+}

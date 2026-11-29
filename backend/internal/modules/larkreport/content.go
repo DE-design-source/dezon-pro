@@ -48,8 +48,8 @@ func (s *Service) buildReport(ctx context.Context, ch *Channel, from, to time.Ti
 		if err != nil {
 			return nil, err
 		}
-		if len(items) > maxItemsSection {
-			items = items[:maxItemsSection]
+		if len(items) > maxRowsSection {
+			items = items[:maxRowsSection]
 		}
 		if n < len(items) {
 			n = len(items)
