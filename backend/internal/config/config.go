@@ -41,6 +41,7 @@ type Config struct {
 	RedisURL     string   // REDIS_URL; rỗng = không dùng Redis
 	Debug        bool     // DEBUG: bật gin debug mode
 	ReportJob    bool     // REPORT_JOB: chỉ "0" mới tắt job báo cáo tự động
+	LarkJob      bool     // LARK_JOB: "1" mới bật job kênh Lark theo lịch (N26, độc lập REPORT_JOB); mặc định TẮT
 	TokenTTLDays float64  // TOKEN_TTL_DAYS: hạn phiên đăng nhập (ngày); trống / <= 0 = 7 ngày như bản Node
 	// SALES_READ_KEYS: khoá API chỉ đọc Kinh doanh cho hệ thống ngoài, "ten:cong_ty_id:sha256hex" cách nhau dấu phẩy
 	// (modules/sales/apikey.go). Rỗng = không có khoá.
@@ -124,6 +125,7 @@ func Load() *Config {
 	}
 	c.ReportWebhook = env("REPORT_WEBHOOK", c.PurchaseWebhook) // chưa đặt thì dùng chung webhook mua hàng
 	c.ReportJob = os.Getenv("REPORT_JOB") != "0"
+	c.LarkJob = strings.TrimSpace(os.Getenv("LARK_JOB")) == "1"
 	c.TokenTTLDays, _ = strconv.ParseFloat(strings.TrimSpace(os.Getenv("TOKEN_TTL_DAYS")), 64)
 	c.CORSOrigins = list(os.Getenv("CORS_ORIGINS"))
 	c.SalesReadKeys = os.Getenv("SALES_READ_KEYS")

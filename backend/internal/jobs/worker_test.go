@@ -435,16 +435,25 @@ func TestLarkLoop(t *testing.T) {
 }
 
 func TestLarkStartSwitch(t *testing.T) {
-	t.Setenv("REPORT_JOB", "0")
 	l := &larkGia{}
+	// LARK_JOB khác 1 (mặc định): không bật, dù REPORT_JOB bật
+	t.Setenv("REPORT_JOB", "")
+	t.Setenv("LARK_JOB", "")
 	if w := Start(context.Background(), Deps{Lark: l}); w.cancel != nil {
-		t.Error("REPORT_JOB=0 mà vẫn bật job kênh Lark")
+		t.Error("LARK_JOB trống mà vẫn bật job kênh Lark")
 	}
-	if w := Start(context.Background(), Deps{Lark: l, Cfg: &config.Config{ReportJob: false}}); w.cancel != nil {
-		t.Error("Cfg.ReportJob = false mà vẫn bật job kênh Lark")
+	if w := Start(context.Background(), Deps{Lark: l, Cfg: &config.Config{ReportJob: true, LarkJob: false}}); w.cancel != nil {
+		t.Error("Cfg.LarkJob = false mà vẫn bật job kênh Lark")
+	}
+	// LARK_JOB=1 bật được cả khi REPORT_JOB=0 (công tắc riêng)
+	if w := Start(context.Background(), Deps{Lark: l, Cfg: &config.Config{ReportJob: false, LarkJob: true}}); w.cancel == nil {
+		t.Error("Cfg.LarkJob = true mà job kênh Lark không bật")
+	} else {
+		w.Stop(context.Background())
 	}
 	// chỉ có Lark: vẫn bật, Stop dừng được bộ hẹn giờ đang chờ tới đầu phút
-	t.Setenv("REPORT_JOB", "")
+	t.Setenv("REPORT_JOB", "0")
+	t.Setenv("LARK_JOB", "1")
 	w := Start(context.Background(), Deps{Lark: l})
 	if w.cancel == nil {
 		t.Fatal("có Lark mà job không bật")

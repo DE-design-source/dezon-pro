@@ -16,7 +16,9 @@
 //     tối đa 2 giờ vẫn gửi bù) và giành buổi bằng UPDATE có điều kiện trước khi gửi, nên chạy lại / hai tiến trình không gửi trùng.
 //   - Không chờ 70 giây lúc khởi động: lượt đầu ở đầu phút kế tiếp (buổi đã qua trong 2 giờ được gửi bù ngay lượt đó).
 //
-// Công tắc REPORT_JOB (config.Config.ReportJob) chung cho CẢ BA job: mặc định BẬT; đặt REPORT_JOB=0 để tắt.
+// Công tắc REPORT_JOB (config.Config.ReportJob) cho job 1 và 2: mặc định BẬT; đặt REPORT_JOB=0 để tắt.
+// Job 3 (kênh Lark theo lịch) dùng công tắc RIÊNG LARK_JOB (config.Config.LarkJob): chỉ "1" mới bật, mặc định TẮT
+// (máy dev không tự gửi vào group Lark thật).
 // Khi server Node và server Go chạy song song trên cùng database thì chỉ để MỘT bên gửi: hai bên kiểm tra
 // audit_log gần như cùng lúc nên chống trùng không chặn được, group Lark sẽ nhận hai báo cáo.
 package jobs
@@ -26,6 +28,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,41 +92,56 @@ func (d Deps) enabled() bool {
 	return Enabled()
 }
 
+// LarkEnabled: công tắc LARK_JOB đọc thẳng từ môi trường - chỉ "1" mới bật job kênh Lark theo lịch.
+func LarkEnabled() bool { return strings.TrimSpace(os.Getenv("LARK_JOB")) == "1" }
+
+func (d Deps) larkEnabled() bool {
+	if d.Cfg != nil {
+		return d.Cfg.LarkJob
+	}
+	return LarkEnabled()
+}
+
 // Start bật job nền và trả về ngay. Job dừng khi ctx bị huỷ hoặc khi gọi Stop.
-// REPORT_JOB=0 hoặc thiếu cả Reports, Expiry lẫn Lark: không bật gì, Worker trả về vẫn dùng được (Stop không làm gì).
+// REPORT_JOB=0 (job 1, 2) và LARK_JOB khác 1 (job 3), hoặc thiếu module tương ứng: job đó không bật; không job nào bật
+// thì Worker trả về vẫn dùng được (Stop không làm gì).
 func Start(ctx context.Context, d Deps) *Worker {
 	w := newWorker(d)
-	if !d.enabled() {
+	rep := d.enabled()
+	lark := d.larkEnabled() && d.Lark != nil
+	if !rep {
 		logger.Info(logTag, "job gửi tự động đang TẮT (REPORT_JOB=0)")
 		logger.Info(logTagNhac, "job nhắc gia hạn đang TẮT (REPORT_JOB=0)")
-		logger.Info(logTagLark, "job kênh Lark theo lịch đang TẮT (REPORT_JOB=0)")
-		return w
+	} else {
+		if d.Reports == nil {
+			logger.Error(logTag, "không bật được job gửi tự động: thiếu module reports")
+		}
+		if d.Expiry == nil {
+			logger.Error(logTagNhac, "không bật được job nhắc gia hạn: thiếu module companies")
+		}
 	}
-	if d.Reports == nil {
-		logger.Error(logTag, "không bật được job gửi tự động: thiếu module reports")
+	if !d.larkEnabled() {
+		logger.Info(logTagLark, "job kênh Lark theo lịch đang TẮT (LARK_JOB khác 1)")
 	}
-	if d.Expiry == nil {
-		logger.Error(logTagNhac, "không bật được job nhắc gia hạn: thiếu module companies")
-	}
-	if d.Reports == nil && d.Expiry == nil && d.Lark == nil {
+	if !lark && (!rep || (d.Reports == nil && d.Expiry == nil)) {
 		return w
 	}
 	ctx, w.cancel = context.WithCancel(ctx)
-	if d.Reports != nil {
+	if rep && d.Reports != nil {
 		w.wg.Add(1)
 		go func() {
 			defer w.wg.Done()
 			w.run(ctx)
 		}()
 	}
-	if d.Expiry != nil {
+	if rep && d.Expiry != nil {
 		w.wg.Add(1)
 		go func() {
 			defer w.wg.Done()
 			w.runNhac(ctx)
 		}()
 	}
-	if d.Lark != nil {
+	if lark {
 		w.wg.Add(1)
 		go func() {
 			defer w.wg.Done()
