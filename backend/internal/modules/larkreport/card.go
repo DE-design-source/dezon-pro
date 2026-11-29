@@ -38,7 +38,7 @@ func (r *Report) cardTitle() string {
 	if c := strings.TrimSpace(r.CompanyName); c != "" {
 		t += " - " + c
 	}
-	return t
+	return t + r.part
 }
 
 func (r *Report) cardWindow() string { return cardTime(r.From) + " – " + cardTime(r.To) }
@@ -130,6 +130,37 @@ func cardTable(sec Section, items []Item) *omap.Map {
 		"header_style", omap.Of("text_align", "left", "text_size", "normal", "background_style", "grey",
 			"text_color", "default", "bold", true, "lines", 1),
 		"columns", cols, "rows", rows)
+}
+
+// maxTablesCard: số bảng tối đa Lark nhận trong 1 thẻ (vượt -> ErrCode 11310 "card table number over limit").
+const maxTablesCard = 5
+
+// cardGroupProject: mục thuộc thẻ "dự án" khi phải tách (còn lại thuộc thẻ "sản phẩm").
+var cardGroupProject = map[string]bool{KeyDuAnMoi: true, KeyDuAnCapNhat: true, KeyBaoGiaTuan: true}
+
+// Cards: các thẻ cần gửi. Không quá maxTablesCard bảng -> 1 thẻ; nhiều hơn -> 2 thẻ (1/2: dự án + báo giá,
+// 2/2: sản phẩm + nhà cung ứng; mỗi thẻ tối đa 3 bảng), cùng khoảng thời gian.
+func (r *Report) Cards() []*omap.Map {
+	tables := 0
+	for _, sec := range r.Sections {
+		if len(sec.Items) > 0 {
+			tables++
+		}
+	}
+	if tables <= maxTablesCard {
+		return []*omap.Map{r.Card()}
+	}
+	a, b := *r, *r
+	a.Sections, b.Sections = nil, nil
+	for _, sec := range r.Sections {
+		if cardGroupProject[sec.Key] {
+			a.Sections = append(a.Sections, sec)
+		} else {
+			b.Sections = append(b.Sections, sec)
+		}
+	}
+	a.part, b.part = " (1/2)", " (2/2)"
+	return []*omap.Map{a.Card(), b.Card()}
 }
 
 // Card: thẻ interactive gửi vào Webhook bot Lark ({msg_type, card}); mỗi mục = tiêu đề + số lượng + bảng 4 cột.

@@ -110,3 +110,32 @@ func TestCardItemNoTime(t *testing.T) {
 		t.Errorf("mục lệch số: %v", cardSectionLines(sec, cardEsc))
 	}
 }
+
+// > 5 bảng (6 mục có dữ liệu): tách 2 thẻ (Lark giới hạn số bảng / thẻ), mỗi thẻ <= 3 bảng, tiêu đề (1/2) (2/2).
+func TestCardsSplitTables(t *testing.T) {
+	r := &Report{CompanyName: "Dezon", ChannelName: "demo", From: contentT("2026-11-29T00:00:00Z"), To: contentT("2026-11-30T00:00:00Z")}
+	for _, k := range ContentKeys {
+		r.Sections = append(r.Sections, Section{Key: k, Label: ContentLabel[k], Count: 1, Items: []Item{{Title: "x " + k}}})
+	}
+	cs := r.Cards()
+	if len(cs) != 2 {
+		t.Fatalf("số thẻ = %d, muốn 2", len(cs))
+	}
+	for i, c := range cs {
+		b, _ := omap.MarshalString(c)
+		if n := strings.Count(b, `"tag":"table"`); n > maxTablesCard || n != 3 {
+			t.Errorf("thẻ %d có %d bảng", i+1, n)
+		}
+		if !strings.Contains(b, "Báo cáo demo - Dezon ("+strconv.Itoa(i+1)+"/2)") {
+			t.Errorf("tiêu đề thẻ %d: %s", i+1, b)
+		}
+	}
+	b1, _ := omap.MarshalString(cs[0])
+	if !strings.Contains(b1, "x bao_gia_tuan") || strings.Contains(b1, "x sp_moi") {
+		t.Errorf("thẻ 1 phải là dự án + báo giá: %s", b1)
+	}
+	r.Sections = r.Sections[:5]
+	if n := len(r.Cards()); n != 1 {
+		t.Errorf("5 bảng phải 1 thẻ, có %d", n)
+	}
+}

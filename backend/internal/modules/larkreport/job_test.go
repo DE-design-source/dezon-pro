@@ -105,10 +105,13 @@ type schedHook struct {
 func newSchedHook(t *testing.T) *schedHook {
 	h := &schedHook{hits: map[string]int{}}
 	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		h.mu.Lock()
-		h.hits[r.URL.Path]++
-		h.mu.Unlock()
+		body, _ := io.ReadAll(r.Body)
+		// 1 lần gửi báo cáo có thể là 2 thẻ (> 5 bảng: Report.Cards); thẻ "(2/2)" không tính thêm lần gửi
+		if !strings.Contains(string(body), "(2/2)") {
+			h.mu.Lock()
+			h.hits[r.URL.Path]++
+			h.mu.Unlock()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasPrefix(r.URL.Path, "/fail") {
 			w.WriteHeader(http.StatusInternalServerError)

@@ -228,7 +228,11 @@ func (s *Service) send(ctx context.Context, ch *Channel) (time.Time, error) {
 	if err == nil {
 		var r *Report
 		if r, err = s.buildReport(ctx, ch, from, to); err == nil {
-			err = s.postCard(ctx, ch.WebhookURL, r.Card())
+			for _, c := range r.Cards() { // > 5 bảng: 2 thẻ liên tiếp (giới hạn bảng / thẻ của Lark)
+				if err = s.postCard(ctx, ch.WebhookURL, c); err != nil {
+					break
+				}
+			}
 		}
 	}
 	msg := ""

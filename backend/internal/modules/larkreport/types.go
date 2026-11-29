@@ -85,6 +85,7 @@ type Report struct {
 	ChannelName string
 	From, To    time.Time
 	Sections    []Section // theo thứ tự ContentKeys, chỉ các khoá kênh đã chọn
+	part        string    // "" hoặc " (1/2)" khi báo cáo tách thành nhiều thẻ (Report.Cards)
 }
 
 // Repository: lưu kênh (phần "core": repository.go không có - interface ở đây; postgres.go cài).
