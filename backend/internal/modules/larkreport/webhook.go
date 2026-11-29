@@ -70,7 +70,13 @@ func maskWebhook(raw string) string {
 // postCard: gửi 1 thẻ tương tác tới webhook bot Lark. Hết 10 giây, không theo chuyển hướng, đọc tối đa 64 KB trả lời;
 // Lark trả code khác 0 -> lỗi kèm msg. Lỗi KHÔNG chứa URL (bỏ lớp *url.Error).
 func (s *Service) postCard(ctx context.Context, hookURL string, card *omap.Map) error {
-	body, err := omap.Marshal(omap.Of("msg_type", "interactive", "card", card))
+	// Report.Card() trả sẵn cả gói {msg_type, card}: gửi nguyên; chỉ phần thẻ thì bọc. Bọc 2 lần -> Lark báo
+	// "parse card json err" (ErrCode 200621).
+	payload := card
+	if card == nil || !card.Has("msg_type") {
+		payload = omap.Of("msg_type", "interactive", "card", card)
+	}
+	body, err := omap.Marshal(payload)
 	if err != nil {
 		return err
 	}

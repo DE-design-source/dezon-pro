@@ -174,3 +174,29 @@ func TestNewHTTPClient(t *testing.T) {
 		t.Error("client truyền vào phải được sao chép và ép không chuyển hướng")
 	}
 }
+
+// Report.Card() trả sẵn {msg_type, card}: postCard gửi nguyên, không bọc thêm lớp (Lark báo "parse card json err").
+func TestPostCardFullReportCard(t *testing.T) {
+	var got []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ = io.ReadAll(r.Body)
+		_, _ = io.WriteString(w, `{"code":0,"msg":"success","data":{}}`)
+	}))
+	defer srv.Close()
+	rep := &Report{CompanyName: "Dezon", ChannelName: "demo", Sections: []Section{{Key: KeySpMoi, Label: ContentLabel[KeySpMoi]}}}
+	if err := coreHookService().postCard(context.Background(), srv.URL+"/hook/abc", rep.Card()); err != nil {
+		t.Fatal(err)
+	}
+	v, err := omap.Decode(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := v.(*omap.Map)
+	if m == nil || m.Val("msg_type") != "interactive" {
+		t.Fatalf("payload: %s", got)
+	}
+	c, _ := m.Val("card").(*omap.Map)
+	if c == nil || c.Has("msg_type") || c.Has("card") || !c.Has("header") || !c.Has("elements") {
+		t.Errorf("card bị bọc sai: %s", got)
+	}
+}
