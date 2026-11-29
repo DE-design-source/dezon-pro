@@ -2,6 +2,7 @@
 -- PostgreSQL database dump
 --
 
+\restrict hhmgdxsQqho8grJGJr914csVnaXZ0iAcVFhiDjOPMEKcjMIfJdSnkgfTWjiTvcx
 
 -- Dumped from database version 17.11
 -- Dumped by pg_dump version 17.11
@@ -8441,6 +8442,8 @@ CREATE TABLE public.projects (
     contractor text,
     completion_year text,
     platform text,
+    created_by text,
+    updated_by text,
     CONSTRAINT ck_projects_progress_pct CHECK (((progress_pct >= (0)::numeric) AND (progress_pct <= (100)::numeric))),
     CONSTRAINT ck_projects_project_code CHECK ((project_code <> ''::text)),
     CONSTRAINT ck_projects_status CHECK ((status = ANY (ARRAY['Bản nháp'::text, 'Đang thực hiện'::text, 'Hoàn thành'::text]))),
@@ -8663,6 +8666,20 @@ COMMENT ON COLUMN public.projects.completion_year IS 'Year the project was compl
 --
 
 COMMENT ON COLUMN public.projects.platform IS 'Platform of the project (free text); NULL = not entered';
+
+
+--
+-- Name: COLUMN projects.created_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.projects.created_by IS 'Username of the account that created the project (null for projects created before 0060).';
+
+
+--
+-- Name: COLUMN projects.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.projects.updated_by IS 'Username of the account that last updated the project row (null when unknown).';
 
 
 --
@@ -14606,4 +14623,5 @@ ALTER TABLE ONLY public.work_items
 -- PostgreSQL database dump complete
 --
 
+\unrestrict hhmgdxsQqho8grJGJr914csVnaXZ0iAcVFhiDjOPMEKcjMIfJdSnkgfTWjiTvcx
 

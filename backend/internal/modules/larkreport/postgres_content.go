@@ -104,8 +104,17 @@ func (r *pgContent) userNames(ctx context.Context, companyID string) func(u stri
 // ───────────── Dự án ─────────────
 
 type contentProj struct {
-	ma, ten, khach   string
-	ngayTao, capNhat time.Time
+	ma, ten, khach     string
+	nguoiTao, nguoiSua string // username (migration 0060); dự án tạo trước 0060 để trống
+	ngayTao, capNhat   time.Time
+}
+
+// contentBy: "Tạo bởi X" / "Sửa bởi X" (X = họ tên); không biết người -> "".
+func contentBy(verb, who string) string {
+	if who = strings.TrimSpace(who); who == "" {
+		return ""
+	}
+	return verb + " bởi " + who
 }
 
 // groupKey: các bản nháp của 1 dự án = các dòng du_an cùng tên (giao diện QS gộp theo tên).
@@ -124,14 +133,15 @@ func (p *contentProj) title() string {
 }
 
 func (r *pgContent) projects(ctx context.Context, companyID string) ([]*contentProj, error) {
-	rows, err := r.sel(ctx, "du_an", "ma_da,ten_du_an,khach_hang,ngay_tao,cap_nhat", contentCo(companyID), "ngay_tao.asc")
+	rows, err := r.sel(ctx, "du_an", "ma_da,ten_du_an,khach_hang,nguoi_tao,nguoi_sua,ngay_tao,cap_nhat", contentCo(companyID), "ngay_tao.asc")
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*contentProj, 0, len(rows))
 	for _, x := range rows {
 		out = append(out, &contentProj{ma: contentStr(x.Val("ma_da")), ten: contentStr(x.Val("ten_du_an")),
-			khach: contentStr(x.Val("khach_hang")), ngayTao: contentTime(x.Val("ngay_tao")), capNhat: contentTime(x.Val("cap_nhat"))})
+			khach: contentStr(x.Val("khach_hang")), nguoiTao: contentStr(x.Val("nguoi_tao")), nguoiSua: contentStr(x.Val("nguoi_sua")),
+			ngayTao: contentTime(x.Val("ngay_tao")), capNhat: contentTime(x.Val("cap_nhat"))})
 	}
 	return out, nil
 }
@@ -176,10 +186,15 @@ func (r *pgContent) NewProjects(ctx context.Context, companyID string, from, to 
 			g.p = p
 		}
 	}
+	name := r.userNames(ctx, companyID)
 	items := make([]Item, 0, len(order))
 	for _, k := range order {
 		g := gs[k]
-		sub := g.p.khach
+		by := ""
+		if g.p.nguoiTao != "" {
+			by = contentBy("Tạo", name(g.p.nguoiTao))
+		}
+		sub := contentJoin(by, g.p.khach)
 		if g.count > 1 {
 			sub = contentJoin(sub, strconv.Itoa(g.count)+" bản nháp")
 		}
@@ -225,15 +240,19 @@ func (r *pgContent) UpdatedProjects(ctx context.Context, companyID string, from,
 			g.who = append(g.who, who)
 		}
 	}
+	name := r.userNames(ctx, companyID)
 	for _, p := range ps {
-		touch(p, p.capNhat, "")
+		who := ""
+		if p.nguoiSua != "" {
+			who = name(p.nguoiSua)
+		}
+		touch(p, p.capNhat, who)
 		touch(p, p.ngayTao, "")
 	}
 	data, err := r.sel(ctx, "du_an_data", "ma_da,cap_nhat,nguoi_sua", contentCo(companyID)+"&"+contentIn("cap_nhat", from, to), "cap_nhat.desc")
 	if err != nil {
 		return nil, 0, err
 	}
-	name := r.userNames(ctx, companyID)
 	for _, d := range data {
 		who := contentStr(d.Val("nguoi_sua"))
 		if who != "" {
@@ -254,7 +273,7 @@ func (r *pgContent) UpdatedProjects(ctx context.Context, companyID string, from,
 		if len(who) > 2 {
 			who = append(who[:2:2], "+"+strconv.Itoa(len(g.who)-2))
 		}
-		sub := strings.Join(who, ", ")
+		sub := contentBy("Sửa", strings.Join(who, ", "))
 		if sub == "" {
 			sub = g.p.khach
 		}
@@ -288,7 +307,7 @@ func (r *pgContent) NewProducts(ctx context.Context, companyID string, from, to 
 	name := r.userNames(ctx, companyID)
 	items := make([]Item, 0, len(rows))
 	for _, x := range rows {
-		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(contentStr(x.Val("thuong_hieu")), name(contentStr(x.Val("nguoi_tao")))),
+		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(contentStr(x.Val("thuong_hieu")), contentBy("Tạo", name(contentStr(x.Val("nguoi_tao"))))),
 			At: contentTime(x.Val("ngay_tao"))})
 	}
 	items, n := contentTop(items)
@@ -305,7 +324,7 @@ func (r *pgContent) UpdatedProducts(ctx context.Context, companyID string, from,
 	name := r.userNames(ctx, companyID)
 	items := make([]Item, 0, len(rows))
 	for _, x := range rows {
-		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(contentStr(x.Val("thuong_hieu")), name(contentStr(x.Val("nguoi_sua")))),
+		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(contentStr(x.Val("thuong_hieu")), contentBy("Sửa", name(contentStr(x.Val("nguoi_sua"))))),
 			At: contentTime(x.Val("ngay_cap_nhat"))})
 	}
 	items, n := contentTop(items)
@@ -361,7 +380,7 @@ func (r *pgContent) NewSuppliers(ctx context.Context, companyID string, from, to
 		if g == nil {
 			continue
 		}
-		items = append(items, Item{Title: g.brand, Sub: contentJoin(strconv.Itoa(g.count)+" sản phẩm", name(g.who)), At: g.first})
+		items = append(items, Item{Title: g.brand, Sub: contentJoin(strconv.Itoa(g.count)+" sản phẩm", contentBy("Thêm", name(g.who))), At: g.first})
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -435,7 +454,7 @@ func (r *pgContent) WeekQuotations(ctx context.Context, companyID string, from, 
 		if p := byMa[ma]; p != nil {
 			da = p.title()
 		}
-		items = append(items, Item{Title: title, Sub: contentJoin(da, contentStr(last.Val("by")), ver), At: at})
+		items = append(items, Item{Title: title, Sub: contentJoin(da, contentBy("Tạo", contentStr(last.Val("by"))), ver), At: at})
 	}
 	items, n := contentTop(items)
 	return items, n, nil

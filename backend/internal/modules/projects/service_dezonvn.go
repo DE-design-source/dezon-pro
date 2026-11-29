@@ -297,7 +297,7 @@ func (s *Service) DezonImportStatus(ctx context.Context) (*omap.Map, error) {
 
 // runDezonImport: thân lượt nhập (goroutine riêng). Ngữ cảnh mới không dính request, chỉ mang công ty đang làm việc.
 func (s *Service) runDezonImport(tc tenant.Ctx, user string, lister dezonLister, j *dzJob) {
-	ctx, cancel := context.WithTimeout(tenant.With(context.Background(), tc), dzJobTimeout)
+	ctx, cancel := context.WithTimeout(actor.With(tenant.With(context.Background(), tc), &actor.Actor{U: user}), dzJobTimeout) // actor: người tạo dự án nhập (N26)
 	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {

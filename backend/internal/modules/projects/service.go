@@ -12,6 +12,7 @@ import (
 
 	"qspro-backend/internal/config"
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
@@ -80,6 +81,14 @@ func (s *Service) tx(ctx context.Context, fn func(ctx context.Context) error) er
 		return fn(ctx)
 	}
 	return s.db.Tx(ctx, fn)
+}
+
+// actorUser: username tài khoản đang thao tác (actor trong context của request); không có -> "".
+func actorUser(ctx context.Context) string {
+	if a := actor.From(ctx); a != nil {
+		return strings.TrimSpace(a.U)
+	}
+	return ""
 }
 
 // projToObj (S:227-231): dòng du_an -> object cho client.
@@ -186,6 +195,9 @@ func (s *Service) CreateProject(ctx context.Context, data any) (*omap.Map, error
 		maDA = s.genMa()
 	}
 	row := omap.Of("ma_da", maDA, "ngay_tao", s.now(), "cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" { // N26: người tạo / sửa (báo cáo Lark); không có actor (test, job) -> để mặc định ''
+		row.Set("nguoi_tao", u).Set("nguoi_sua", u)
+	}
 	for _, p := range projMap {
 		v := d.Val(p[0])
 		if !jsval.IsNullish(v) && !jsval.StrictEquals(v, "") {
@@ -208,6 +220,9 @@ func (s *Service) CreateProject(ctx context.Context, data any) (*omap.Map, error
 // UpdateProject (S:257-265): trả dòng đã sửa; không có dòng nào đổi -> getProject (null khi không tồn tại).
 func (s *Service) UpdateProject(ctx context.Context, maDA any, fields any) (*omap.Map, error) {
 	patch := omap.Of("cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" {
+		patch.Set("nguoi_sua", u)
+	}
 	jsval.AsMap(fields).Each(func(k string, v any) {
 		if col, ok := projCol[k]; ok {
 			patch.Set(col, v)
@@ -278,6 +293,9 @@ func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*om
 	projRow := srcRows[0].Clone()
 	projRow.Delete("id")
 	projRow.Set("ma_da", newMa).Set("ngay_tao", s.now()).Set("cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" { // bản sao: người tạo = người bấm sao chép, không chép của bản gốc
+		projRow.Set("nguoi_tao", u).Set("nguoi_sua", u)
+	}
 	var ins []*omap.Map
 	err = s.tx(ctx, func(ctx context.Context) error {
 		var err error
