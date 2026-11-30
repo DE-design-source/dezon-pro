@@ -308,6 +308,12 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 | `GET` | `/it/staff` | `itStaff` | `rpc.Login` | it | Tài khoản đang hoạt động của công ty để chọn người (`{staff: [{username, name, department, role, it}]}`), người có quyền IT xếp trước |
 | `GET / POST` | `/it/assets` | `itListAssets / itCreateAsset` | `rpc.Login` | it | Thiết bị & tài sản CNTT (quyền IT): danh sách / thêm (`name` bắt buộc, `status` `active` / `maintenance` / `broken`) |
 | `PATCH / DELETE` | `/it/assets/:id` | `itUpdateAsset / itDeleteAsset` | `rpc.Login` | it | Sửa / xoá thiết bị (quyền IT) |
+| `GET` | `/floorplan` | `mbLoad` | `rpc.Login` | floorplan | Mặt bằng: `{libraries: [{id, name, source, enabled, count, createdAt}], samples: [{id, name, w, d, f, b, dir, image, createdAt}], canEdit}`. Xem: vào được Kinh doanh; mọi route ghi bên dưới: admin / subadmin vào được Kinh doanh (403 nếu không) |
+| `GET` | `/floorplan/libraries/:id` | `mbGetLibrary` | `rpc.Login` | floorplan | Một thư viện kèm `items: [{id, name, kind, group, L, D, H, sym}]` (m; `sym` = data URI hình mặt bằng hoặc rỗng) |
+| `POST` | `/floorplan/libraries` | `mbCreateLibrary` | `rpc.Login` | floorplan | Lưu thư viện `{name, source, items}`: tối đa 50 thư viện / công ty, 2000 món, hình 2 MB / món và 12 MB / thư viện |
+| `PATCH / DELETE` | `/floorplan/libraries/:id` | `mbUpdateLibrary / mbDeleteLibrary` | `rpc.Login` | floorplan | Bật / tắt (`enabled`), đổi `name`, `source` / xoá |
+| `POST` | `/floorplan/samples` | `mbCreateSample` | `rpc.Login` | floorplan | Thêm mặt bằng mẫu `{name, w, d, f, b, dir, image}`; ảnh `data:image/png,jpeg,webp;base64` tối đa 5 MB lưu `/files/floorplan/...`; tối đa 500 mẫu / công ty |
+| `PATCH / DELETE` | `/floorplan/samples/:id` | `mbUpdateSample / mbDeleteSample` | `rpc.Login` | floorplan | Sửa nhãn (số 0 = bỏ nhãn) / xoá mẫu và ảnh |
 | `GET` | `/delivery/projects` | `tkListProjects` | `rpc.Login` | delivery | Dự án theo `?kind=design|construction`, kèm `progress`, `taskCount`, `members` |
 | `POST` | `/delivery/projects` | `tkCreateProject` | `rpc.Login` | delivery | Tạo dự án bằng tay |
 | `GET` | `/delivery/projects/:id` | `tkGetProject` | `rpc.Login` | delivery | Chi tiết: thành viên, thầu phụ, giai đoạn + công việc, bình luận theo công việc |

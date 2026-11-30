@@ -18,6 +18,7 @@ import (
 	"qspro-backend/internal/modules/delivery"
 	"qspro-backend/internal/modules/estimates"
 	"qspro-backend/internal/modules/files"
+	"qspro-backend/internal/modules/floorplan"
 	"qspro-backend/internal/modules/hr"
 	"qspro-backend/internal/modules/it"
 	"qspro-backend/internal/modules/materials"
@@ -171,13 +172,15 @@ func (s *Server) modules() []Module {
 	settingsSvc := settings.New(settings.Deps{DB: d.DB, Cfg: d.Cfg})
 	// IT: yêu cầu hỗ trợ + thiết bị; báo người được giao qua Notifier, ảnh đính kèm lưu vào kho file
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
+	// Mặt bằng (Kinh doanh): thư viện nội thất + mặt bằng mẫu dùng chung trong công ty
+	fpSvc := floorplan.New(floorplan.Deps{DB: d.DB, Files: d.Storage, Access: accessSvc})
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry()
 	s.reports = reportsSvc
 	s.expiry = compSvc
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, fpSvc,
 	}
 }
 

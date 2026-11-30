@@ -1620,5 +1620,37 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "mb_thu_vien": {
+  "table": "floorplan_libraries",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "nguon": "source_note",
+   "dang_dung": "is_enabled",
+   "so_mon": "item_count",
+   "mon": "items",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mb_mau": {
+  "table": "floorplan_samples",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "rong": "width_m",
+   "sau": "depth_m",
+   "so_tang": "floor_count",
+   "so_phong_ngu": "bedroom_count",
+   "huong": "facing",
+   "anh": "image_url",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
  }
 }
