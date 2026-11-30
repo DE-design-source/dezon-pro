@@ -693,6 +693,10 @@ function KinhDoanhPage() {
         onClose={() => setAiOpen(false)}
         onResize={setAiWidth}
         onResizingChange={setAiResizing}
+        canAsk={plView && plEdit}
+        askLead={showDetail ? detailLead : null}
+        leads={leads}
+        interactions={interactions}
       />
     </div>
   )

@@ -3,8 +3,15 @@ import { BugChip } from '../../../components/ui/BugReport'
 import { CaptureChips } from '../../../components/ui/CaptureTools'
 import { AI_KB, AI_TOPIC_PROMPTS, AI_SUGGESTS } from '../../../data/kinhDoanhData'
 import MatBangOverlay from './matbang/MatBang'
+import CdAiChat from './customer/CdAiChat'
+import { listActivities } from '../api'
+import { noDau } from '../utils'
+import { STAGE_LABEL } from '../../../data/kinhDoanhData'
 
-/* ===================== Dezbot — trợ lý ảo ===================== */
+/* ===================== Dezbot — trợ lý ảo =====================
+   Hỏi AI (CdAiChat) nằm trong khung này, chỉ có ở trang Kinh doanh: đang mở trang khách nào thì hỏi về khách đó, không thì chọn khách.
+   canAsk = có quyền xem + sửa Pipeline (máy chủ cũng chặn); askLead = khách đang mở; leads = khách được thấy; interactions = {id: lịch sử}. */
+const PICK_MAX = 60
 
 const MIN_W = 320
 const MAX_W = 720
@@ -48,7 +55,51 @@ const TOPICS = [
   { key: 'matbang', label: 'Mặt bằng', icon: <svg {...iconProps}><rect x="3" y="3" width="18" height="18" rx="1.5" /><path d="M3 12h8V3" /><path d="M11 21v-5h10" /><path d="M15 3v5" /></svg> },
 ]
 
-export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange }) {
+/* Chọn khách để hỏi AI (khi không ở trang khách nào) */
+function LeadPicker({ leads, onPick }) {
+  const [q, setQ] = useState('')
+  const t = noDau(q), num = q.replace(/\D/g, '')
+  const hit = l => !t || noDau([l.name, l.address].join(' ')).indexOf(t) >= 0 || (num.length >= 3 && String(l.phone || '').replace(/\D/g, '').indexOf(num) >= 0)
+  const all = leads.filter(hit).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+  return (
+    <>
+      <input className="kd-ai-pickq" value={q} placeholder="Tìm khách theo tên, SĐT, địa chỉ…" aria-label="Tìm khách để hỏi AI" onChange={e => setQ(e.target.value)} />
+      <div className="kd-ai-pick">
+        {all.slice(0, PICK_MAX).map(l => (
+          <button type="button" key={l.id} onClick={() => onPick(l.id)}><b>{l.name}</b><small>{[STAGE_LABEL[l.stage], l.address].filter(Boolean).join(' · ')}</small></button>
+        ))}
+        {!all.length && <p>{leads.length ? 'Không thấy khách phù hợp' : 'Chưa có khách hàng'}</p>}
+        {all.length > PICK_MAX && <p>…và {all.length - PICK_MAX} khách khác, gõ để tìm</p>}
+      </div>
+    </>
+  )
+}
+
+/* Hỏi AI về 1 khách: lịch sử chăm sóc lấy từ trang (đã tải khi mở khách), chưa có thì tải để gợi ý câu hỏi */
+function AskAi({ lead, acts, onChange, active }) {
+  const id = lead.id
+  const [own, setOwn] = useState(null)
+  useEffect(() => {
+    if (acts) return undefined
+    let stop = false
+    listActivities(id).then(list => { if (!stop) setOwn(list) }, () => {})
+    return () => { stop = true }
+  }, [id, !acts]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <div className="kd-ai-who">
+        <div><b>{lead.name}</b><small>{[STAGE_LABEL[lead.stage], lead.address].filter(Boolean).join(' · ')}</small></div>
+        <button type="button" className="cd-link-btn" onClick={onChange}>Đổi khách</button>
+      </div>
+      <CdAiChat lead={lead} interactions={acts || own} active={active} />
+    </>
+  )
+}
+
+export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange, canAsk, askLead, leads, interactions }) {
+  const [ask, setAsk] = useState(false)          // đang ở phần Hỏi AI
+  const [pick, setPick] = useState(null)         // khách tự chọn; null = theo khách đang mở; 0 = đang chọn lại
+  const curId = askLead ? askLead.id : null
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [mbOpen, setMbOpen] = useState(false)   // module Mặt bằng (nút "Mặt bằng" ở màn hình chào)
@@ -62,7 +113,18 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight }, [messages])
   /* Bản HTML: mở panel thì focus ô nhập */
-  useEffect(() => { if (open && inputRef.current) inputRef.current.focus() }, [open])
+  useEffect(() => {
+    if (!open) return
+    if (canAsk && curId != null && !messages.length) { setAsk(true); setPick(null) }   // đang ở trang khách: mở thẳng Hỏi AI của khách đó
+    else if (!ask && inputRef.current) inputRef.current.focus()
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Mở khách khác / rời trang khách: Hỏi AI theo khách đang mở */
+  useEffect(() => { setPick(null) }, [curId])
+  const asking = ask && canAsk
+  /* Đã vào Hỏi AI 1 lần thì giữ khối (ẩn) khi về Dezbot / đóng khung, để câu AI đang trả lời không mất */
+  const asked = useRef(false)
+  if (asking) asked.current = true
+  const target = pick === 0 ? null : (pick != null && (leads || []).find(l => l.id === pick)) || askLead || null
 
   function sendMessage(raw) {
     const text = (raw || '').trim()
@@ -122,18 +184,37 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       <div ref={panelRef} className={`kd-ai-panel${open ? ' open' : ''}${resizing ? ' resizing' : ''}`}>
         <div className="kd-ai-resize-handle" title="Kéo để thu hẹp / mở rộng" onMouseDown={startResize} />
         <div className="kd-ai-panel-head">
-          <h4>Dezbot</h4>
-          <button className="kd-ai-newchat-btn" onClick={() => setMessages([])}>Hội thoại mới</button>
+          {asking && (
+            <button type="button" className="kd-ai-close-btn" title="Về Dezbot" aria-label="Về Dezbot" onClick={() => setAsk(false)}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+            </button>
+          )}
+          <h4>{asking ? 'Hỏi AI' : 'Dezbot'}</h4>
+          <button className="kd-ai-newchat-btn" style={asking ? { visibility: 'hidden' } : undefined} onClick={() => setMessages([])}>Hội thoại mới</button>
           <button className="kd-ai-close-btn" onClick={onClose}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
         </div>
+        {canAsk && asked.current && (
+          <div className="cd kd-ai-ask" style={asking ? undefined : { display: 'none' }}>
+            {target ? <AskAi key={target.id} lead={target} acts={(interactions || {})[target.id]} onChange={() => setPick(0)} active={open && asking} />
+              : <LeadPicker leads={leads || []} onPick={setPick} />}
+          </div>
+        )}
+        {!asking && <>
         <div className="kd-ai-panel-body" ref={bodyRef}>
           {messages.length === 0 && (
             <div className="kd-ai-welcome">
               <h2>Tôi có thể giúp gì,<br /><span className="muted">hôm nay?</span></h2>
               <p>Hỏi về tiến độ, nhân công, dòng tiền, khách hàng, bóc tách hay quy trình — trợ lý đọc trực tiếp dữ liệu trong workspace.</p>
               <div className="kd-ai-topic-grid">
+                {canAsk && (
+                  <div className="kd-ai-topic-chip wide">
+                    <button className="kd-ai-chip ask" onClick={() => setAsk(true)}>
+                      <svg {...iconProps}><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z" /><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></svg>Hỏi AI về khách hàng
+                    </button>
+                  </div>
+                )}
                 {TOPICS.map(t => (
                   <div key={t.key} className={`kd-ai-topic-chip${t.wide ? ' wide' : ''}`}>
                     <button className="kd-ai-chip" onClick={() => (t.key === 'matbang' ? setMbOpen(true) : sendMessage(AI_TOPIC_PROMPTS[t.key] || t.label))}>{t.icon}{t.label}</button>
@@ -166,6 +247,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
             <button className="kd-ai-send-btn" onClick={() => sendMessage(input)}>Gửi</button>
           </div>
         </div>
+        </>}
       </div>
     </>
   )

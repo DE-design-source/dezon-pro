@@ -86,8 +86,8 @@ button.cd-live-bub:hover{border-color:var(--cd-btn-line);}
 .cd-live-save:hover{background:var(--cd-orange-d);}
 .cd-live-save:disabled{opacity:.5; cursor:not-allowed;}
 
-/* Đang Live: khối Live bám theo khi cuộn (thay cho Hỏi AI), quá cao thì tự cuộn bên trong (chừa chỗ nút Dezbot góc dưới); màn hẹp (1 cột) không dính */
-.cd2 .cd-col-side.live > .cd-aic2{position:static; max-height:none; overflow:visible;}
+/* Đang Live: khối Live bám theo khi cuộn, quá cao thì tự cuộn bên trong (chừa chỗ nút Dezbot góc dưới); màn hẹp (1 cột) không dính */
+.cd2 .cd-col-side{align-self:stretch;}
 .cd2 .cd-col-side > .cd-live{position:sticky; top:12px; z-index:2; max-height:calc(100vh - 110px); overflow:auto;}
 @container cd (max-width: 1100px){
   .cd2 .cd-col-side > .cd-live{position:static; max-height:none; overflow:visible;}

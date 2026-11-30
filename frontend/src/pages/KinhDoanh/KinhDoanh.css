@@ -222,6 +222,7 @@ html[data-theme="dark"] .kd-sales-tab{color:var(--text-muted);}
 .kd-ai-topic-chip{grid-column:span 1;}
 .kd-ai-topic-chip.wide{grid-column:1 / -1; justify-self:center; width:auto;}
 .kd-ai-chip{display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:9px 14px; border-radius:20px; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit;}
+.kd-ai-chip.ask{border-color:var(--sales); color:var(--sales);}
 .kd-ai-chip:hover{background:var(--surface-alt);}
 .kd-ai-log{flex:1; display:none; flex-direction:column; gap:12px; padding-top:12px;}
 .kd-ai-log.open{display:flex;}

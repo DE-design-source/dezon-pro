@@ -9,7 +9,6 @@ import CdNext from './CdNext'
 import CdTasks from './CdTasks'
 import CdScore from './CdScore'
 import CdAi from './CdAi'
-import CdAiChat from './CdAiChat'
 import CdLive, { readLiveDraft } from './CdLive'
 import CdRecordings from './CdRecordings'
 
@@ -21,10 +20,10 @@ import CdRecordings from './CdRecordings'
    Esc = quay lại danh sách, trừ khi đang có hộp thoại ([role=dialog]), đang gõ trong ô nhập, hoặc một khối đang mở
    form tại chỗ (khối đặt thuộc tính data-cd-busy lên phần tử của form đó; Esc lúc ấy để khối tự xử lý).
    Bố cục mới không kéo dài thẻ bằng JS nữa (bỏ useAlignScore): không thẻ nào nhận style minHeight.
-   Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) dưới Hỏi AI; khách còn bản ghi Live dở thì tự mở lại.
-   Ngay dưới (Live / Hỏi AI) là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
-   readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live, ẩn khối Hỏi AI
-   (máy chủ chặn hỏi AI khi thiếu quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
+   Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) ở cột phụ; khách còn bản ghi Live dở thì tự mở lại.
+   Ngay dưới là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
+   readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live. Hỏi AI nằm trong khung Dezbot của
+   Kinh doanh (Dezbot.jsx, cần quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
 
 const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
@@ -68,7 +67,6 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
           <CdNext {...bp} />
           <CdTasks {...bp} />
           <CdOwners {...bp} onPatch={readOnly ? undefined : onPatch} />
-          {!readOnly && <CdAiChat {...bp} />}
           {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}
           <CdRecordings {...bp} />
         </div>

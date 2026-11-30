@@ -49,6 +49,3 @@ html[data-theme="dark"] .cd { --rec-nv: #84ADFF; --rec-nv-bg: rgba(41,112,255,.1
 .cd-btn.cd-rec-del{color:var(--cd-red);}
 .cd-rec-err{margin:0; font-size:12.5px; line-height:1.45; color:var(--cd-red);}
 .cd-rec-more{align-self:flex-start;}
-
-/* Có thẻ Hội thoại đã ghi ngay dưới: Hỏi AI thôi bám theo khi cuộn (nếu không sẽ che thẻ này) */
-.cd2 .cd-col-side:has(> .cd-rec) > .cd-aic2{position:static; max-height:none; overflow:visible;}
