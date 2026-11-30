@@ -347,7 +347,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       const t = e.target
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) && cd.getData('text/plain')) return
       e.preventDefault()
-      const isImg = f => String(f.type || '').indexOf('image/') === 0
+      const isImg = f => String(f.type || '').indexOf('image/') === 0 || /\.jfif$/i.test(f.name || '')
       const imgs = fs.filter(isImg)
       const others = fs.filter(f => !isImg(f))
       if (imgs.length && imgBoxRef.current) imgBoxRef.current.add(imgs)

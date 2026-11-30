@@ -7,10 +7,10 @@ import { uploadRaw, mediaUrl } from '../../QS/api/files'
    Nhận cả ảnh kéo từ trang web khác (chỉ có URL / HTML <img src>, kể cả data: URL): tải ảnh về rồi tải lên như tệp thường.
    Props: kind, label, items [{name, url}], onChange(items), onBusy(số tệp đang tải lên). Ref: add(files) - LeadModal chuyển tệp dán ở cấp bước Nâng cao vào đây */
 const ACCEPT = {
-  img: '.png,.jpg,.jpeg,.webp,.gif',
+  img: '.png,.jpg,.jpeg,.jfif,.webp,.gif',
   file: '.pdf,.dwg,.dxf,.skp,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx',
 }
-const HINT = { img: 'PNG, JPG, WEBP, GIF', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint' }
+const HINT = { img: 'PNG, JPG, JFIF, WEBP, GIF', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint' }
 const okExt = (kind, name) => ACCEPT[kind].split(',').indexOf('.' + String(name).split('.').pop().toLowerCase()) >= 0
 /* Đuôi theo kiểu MIME cho tệp không tên / không đuôi (ảnh dán, ảnh kéo từ web) */
 const MIME_EXT = {
@@ -23,7 +23,9 @@ const MIME_EXT = {
 }
 const stamp_ = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) }
 /* Ảnh chụp màn hình dán vào thường tên "image.png" / không tên: đặt lại 'anh-<thời gian>.<đuôi theo mime>' */
-function named_(f, i) {
+/* .jfif là ảnh JPEG khác đuôi: đổi sang .jpg trước khi tải lên (kho tệp và AI đọc sổ đỏ chỉ nhận .jpg / .jpeg) */
+function named_(f0, i) {
+  const f = /\.jfif$/i.test(f0.name || '') ? new File([f0], f0.name.replace(/\.jfif$/i, '.jpg'), { type: 'image/jpeg' }) : f0
   const ext = MIME_EXT[String(f.type || '').toLowerCase()]
   const generic = !f.name || f.name.indexOf('.') < 0 || /^image\.(png|jpe?g|gif|webp)$/i.test(f.name)
   if (!ext || !generic) return f
