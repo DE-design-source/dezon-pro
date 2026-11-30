@@ -10,6 +10,7 @@ import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys } from './ut
 import { addKdRequest } from '../../services/kdRequestService'
 import OverviewTab from './components/OverviewTab'
 import PipelineTab, { BID_BOARD } from './components/PipelineTab'
+import BidPicker from './components/BidPicker'
 import SubBoard from './components/SubBoard'
 import TasksTab from './components/TasksTab'
 import LeadModal from './components/LeadModal'
@@ -241,10 +242,21 @@ function KinhDoanhPage() {
 
   /* Pipeline nhà thầu: kdOptions.moiThau { mã khách: {by, at, stage, stageBy, stageAt} } (công tắc Mời thầu ở trang khách hàng) */
   const bidMap = useKdMap('moiThau')
+  const [bidTime, setBidTime] = useState({ time: 'all', from: '', to: '' })   // lọc theo NGÀY MỜI THẦU (riêng tab này)
+  const bidLeads = leads.filter(l => bidMap[String(l.id)] && (dept === 'all' || l.dept === dept)).map(l => {
+    const v = bidMap[String(l.id)], d = v.at ? new Date(v.at) : null
+    const day = d && !isNaN(d) ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''
+    return { ...l, pipeStage: l.stage, stage: bidStageOf(v), bidAt: day, bidBy: String(v.by || '') }
+  })
   function moveBid(id, stage) {
     const v = bidMap[String(id)]
     if (!plEdit || !v || BID_STAGES.indexOf(stage) < 0 || bidStageOf(v) === stage) return
     saveKdOptions('moiThau', { ...bidMap, [String(id)]: { ...v, stage, stageBy: meName || 'Không rõ', stageAt: new Date().toISOString() } })
+  }
+  const [bidPick, setBidPick] = useState(false)   // hộp chọn khách để mời thầu
+  function addBid(id) {
+    if (!plEdit || bidMap[String(id)]) return
+    saveKdOptions('moiThau', { ...bidMap, [String(id)]: { by: meName || 'Không rõ', at: new Date().toISOString() } })
   }
   function removeBid(id) {
     const v = bidMap[String(id)]
@@ -601,7 +613,9 @@ function KinhDoanhPage() {
             <button key={key} className={`kd-sales-tab${tab === key && !showDetail ? ' active' : ''}`} onClick={() => { setTab(key); setDetail(d => ({ ...d, open: false })) }}>{label}</button>
           ))}
         </div>
-        {plCreate && <button onClick={() => openLeadModal(null)} style={{ display: 'flex', alignItems: 'center', gap: 6, border: 'none', cursor: 'pointer', background: 'var(--sales)', color: '#fff', padding: '8px 14px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit' }}>
+        {/* Tab Pipeline nhà thầu: không thêm khách mới, chỉ mời thầu cho khách có sẵn */}
+        {tab === 'moi-thau' && plEdit && !showDetail && !leadModal.open && <button type="button" className="kd-bid-add" onClick={() => setBidPick(true)}>+ Mời thầu</button>}
+        {plCreate && tab !== 'moi-thau' && <button onClick={() => openLeadModal(null)} style={{ display: 'flex', alignItems: 'center', gap: 6, border: 'none', cursor: 'pointer', background: 'var(--sales)', color: '#fff', padding: '8px 14px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           Thêm khách hàng tiềm năng
         </button>}
@@ -662,8 +676,8 @@ function KinhDoanhPage() {
         <div className="kd-pl-panel" style={panel('moi-thau', 14)}>
           <PipelineTab
             board={BID_BOARD}
-            leads={filteredLeads.filter(l => bidMap[String(l.id)]).map(l => ({ ...l, pipeStage: l.stage, stage: bidStageOf(bidMap[String(l.id)]) }))}
-            allLeads={leads} dept={dept} onDeptChange={setDept} timeFilter={timeFilter} onTimeFilterChange={setTimeFilter}
+            leads={bidLeads.filter(l => matchesTimeFilter({ createdAt: l.bidAt }, bidTime))} bidTotal={leads.filter(l => bidMap[String(l.id)]).length}
+            allLeads={leads} dept={dept} onDeptChange={setDept} timeFilter={bidTime} onTimeFilterChange={setBidTime}
             scrollRef={scrollRef} onMove={plEdit ? moveBid : undefined} onDelete={plEdit ? removeBid : undefined}
             onOpenDetail={id => setDetail({ open: true, id })}
             onEdit={plEdit ? id => openLeadModal(id) : undefined}
@@ -704,6 +718,7 @@ function KinhDoanhPage() {
       <HandoffModal key={`handoff-${handoff.seq}`} open={handoff.open} lead={handoffLead} stageKey={handoff.stageKey} onClose={closeHandoff} onSend={sendHandoff} onSelf={selfQuote} />
       <TaskModal key={`task-${taskModal.seq}`} open={taskModal.open} steps={steps} onClose={() => setTaskModal(m => ({ ...m, open: false }))} onSubmit={createTask} />
 
+      {bidPick && plEdit && <BidPicker leads={leads.filter(l => !bidMap[String(l.id)])} onPick={addBid} onClose={() => setBidPick(false)} />}
       <Dezbot
         open={aiOpen}
         onToggle={() => setAiOpen(o => !o)}

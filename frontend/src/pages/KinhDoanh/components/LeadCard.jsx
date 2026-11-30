@@ -16,11 +16,12 @@ const fmtScale = s => (/^\d+([.,]\d+)?$/.test(String(s).trim()) ? String(s).trim
 /* projMode (lọc Phòng KD Dự Án, MarkUp 2026-11-19): dòng 1 = Tên dự án, dòng 2 = Chủ đầu tư,
    dòng 3 = Người phụ trách bên CĐT (= tên khách) · chức vụ (kdOptions.cdtContact) */
 /* readOnly (N21: không có quyền Sửa): không kéo thẻ, không đổi người phụ trách / số sao; không có onDelete: ẩn nút xoá */
-/* bid (Pipeline nhà thầu): hiện nhà thầu thay hàng người phụ trách, nhãn giai đoạn Pipeline của khách; nút xoá = bỏ khỏi bảng (gạt tắt Mời thầu).
+/* bid (Pipeline nhà thầu): hiện nhà thầu thay hàng người phụ trách, nhãn giai đoạn Pipeline của khách, hạng mục thay nguồn, ngày mời thay sao; nút xoá = bỏ khỏi bảng (gạt tắt Mời thầu).
    accentOf: màu theo giai đoạn của bảng đang xem */
 export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMode, dups, dragging, onDragStart, onDragEnd, onOpen, onDelete, onMove, memberOpen, onToggleMember, onCloseMember, onAddAssignee, onRemoveAssignee, readOnly }) {
   const stageId = l.stage
   const accent = accentOf(stageId)
+  const cats = bid ? (l.categories || []).map(c => String(c || '').trim()).filter(Boolean) : []
   const builders = bid ? (l.assignees || []).filter(a => a && a.name && deptOf(a) === 'nhathau').map(a => String(a.name).trim()) : []
   const isLostStage = stageId === 'truot-thau' || stageId === 'spam' || stageId === 'khong-tham-gia'
   const isQuoteStage = stageId === 'bao-gia' || stageId === 'bao-gia-thi-cong'
@@ -92,10 +93,11 @@ export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMod
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>
           {/* nguồn khách hàng: màu riêng theo nguồn (sourceColor) */}
-          {l.source ? <span title={'Nguồn: ' + l.source} style={{ ...pill, fontWeight: 700, color: srcC ? srcC.color : 'var(--text-muted)', background: srcC ? srcC.bg : 'var(--surface-alt)', border: srcC ? '1px solid ' + srcC.border : undefined, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.source}</span>
+          {bid ? (cats.length ? <span title={'Hạng mục: ' + cats.join(', ')} style={{ ...pill, color: 'var(--success)', background: 'var(--success-tint)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cats.join(', ')}</span>
+            : <span style={{ ...pill, fontWeight: 500, color: 'var(--text-muted)', border: '1px dashed var(--border)', opacity: 0.8 }}>Chưa có hạng mục</span>) : l.source ? <span title={'Nguồn: ' + l.source} style={{ ...pill, fontWeight: 700, color: srcC ? srcC.color : 'var(--text-muted)', background: srcC ? srcC.bg : 'var(--surface-alt)', border: srcC ? '1px solid ' + srcC.border : undefined, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.source}</span>
             : <span style={{ ...pill, fontWeight: 500, color: 'var(--text-muted)', border: '1px dashed var(--border)', opacity: 0.8 }}>Chưa có nguồn</span>}
-          {pendingPill}
-          {h && h.status === 'self-quoted' && <span style={{ ...pill, color: 'var(--sales)', background: 'var(--sales-tint)' }}>KD tự đề xuất</span>}
+          {!bid && pendingPill}
+          {!bid && h && h.status === 'self-quoted' && <span style={{ ...pill, color: 'var(--sales)', background: 'var(--sales-tint)' }}>KD tự đề xuất</span>}
         </div>
       </div>
       {/* gạch ngang chia phần như thẻ Phòng KD Dự Án: thông tin khách | người phụ trách, giá trị, tỉnh thành (MarkUp 2026-11-22) */}
@@ -108,7 +110,7 @@ export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMod
       ) : <CardMembers lead={l} open={memberOpen} onToggle={onToggleMember} onClose={onCloseMember} onAdd={readOnly ? undefined : onAddAssignee} onRemove={onRemoveAssignee} />}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
         <span className="mono" style={{ fontSize: 12.5, color: 'var(--sales)', fontWeight: 700 }}>{fmtTy(l.value)}</span>
-        <RatingStars id={String(l.id)} small readOnly={readOnly} />
+        {bid ? <span style={{ fontSize: 11, color: 'var(--text-muted)' }} title={'Mời thầu ngày ' + l.bidAt + (l.bidBy ? ' - ' + l.bidBy : '')}>{l.bidAt ? 'Mời ' + l.bidAt.split('-').reverse().slice(0, 2).join('/') : ''}</span> : <RatingStars id={String(l.id)} small readOnly={readOnly} />}
       </div>
       {/* địa chỉ công trình: đậm, to (thông tin quan trọng khi chọn thầu); tỉnh · địa chỉ chi tiết */}
       <div title={noiTitle} style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 6, flex: 'none', minHeight: 19, lineHeight: 1.5, fontSize: 12.5, fontWeight: 700, color: noi || addr ? 'var(--text)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>

@@ -4,6 +4,7 @@ import { fmtTy, stageAccent, bidAccent, sourceColor, srcFold, srcLabels, noDau, 
 import { useKdMap, saveKdOptions } from './ShortlistSelect'
 import { RatingStars } from './CustomerPage'
 import { listStaff } from '../api'
+import { deptOf } from './customer/CdOwners'
 
 /* Bộ lọc theo đánh giá tiềm năng (sao, kdOptions.rating): nút xổ danh sách, tích chọn nhiều mức 0..5 sao (0 = chưa đánh giá);
    không tích mức nào = tất cả */
@@ -193,11 +194,11 @@ const arrOf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || ty
 const MAIN_BOARD = { stages: STAGES, label: STAGE_LABEL, accent: stageAccent, nav: 'kd-nav-pipeline', sort: 'kd-list-sort' }
 export const BID_BOARD = { stages: BID_STAGES, label: BID_LABEL, accent: bidAccent, nav: 'kd-nav-bid', sort: 'kd-bid-list-sort', bid: true }
 
-/* board: MAIN_BOARD (mặc định) / BID_BOARD - hằng, không đổi trong lúc chạy.
+/* board: MAIN_BOARD (mặc định) / BID_BOARD - hằng, không đổi trong lúc chạy. bidTotal: số khách đã mời thầu (chưa lọc), 0 = hiện hướng dẫn.
    readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): không kéo thẻ / đổi giai đoạn / xếp ưu tiên chăm sóc / đổi số sao;
    không có onDelete / onEdit: ẩn nút xoá / sửa */
-const everyBid = list => (list || []).length > 0
-export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChange, timeFilter, onTimeFilterChange, scrollRef, onMove, onDelete, onOpenDetail, onEdit, onAddAssignee, onRemoveAssignee, readOnly, board = MAIN_BOARD }) {
+const BUILDER_IC = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChange, timeFilter, onTimeFilterChange, scrollRef, onMove, onDelete, onOpenDetail, onEdit, onAddAssignee, onRemoveAssignee, readOnly, board = MAIN_BOARD, bidTotal = 0 }) {
   const [nav0] = useState(() => readPlNav(board.nav))
   const [view, setView] = useState(() => (nav0.view === 'list' ? 'list' : 'kanban'))
   /* Tìm nhanh khách hàng (SĐT, tên...) - áp cho cả Kanban và Danh sách */
@@ -213,7 +214,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const investorOf = l => String(investorMap[String(l.id)] || '').trim()
   const isDA = dept === 'du-an'
   const LIST_COLS_V = isDA ? LIST_COLS_DA : LIST_COLS
-  const LIST_HEAD_V = isDA ? LIST_HEAD_DA : LIST_HEAD
+  const LIST_HEAD_V = (isDA ? LIST_HEAD_DA : LIST_HEAD).map(h => (!board.bid ? h : h[0] === 'source' ? [h[0], 'Nhà thầu', h[2]] : h[0] === 'created' ? [h[0], 'Ngày mời', h[2]] : h[0] === 'stage' ? [h[0], 'Giai đoạn thầu', h[2]] : h))
   /* Chức vụ / Phòng ban của người phụ trách bên CĐT */
   const cdtMap = useKdMap('cdtContact')
   const cdtOf = l => { const c = cdtMap[String(l.id)] || {}; return { role: String(c.role || '').trim(), dept: String(c.dept || '').trim() } }
@@ -236,13 +237,13 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const stickyRef = useRef(null)
   const rating = useKdMap('rating')
   const [star, setStar] = useState(() => arrOf(nav0.star).map(Number).filter(n => STAR_FLT.indexOf(n) >= 0))   // các mức sao đang lọc ([] = tất cả)
-  const [starSort, setStarSortRaw] = useState(() => { try { return localStorage.getItem('kd-star-sort') === '1' } catch { return false } })
+  const [starSort, setStarSortRaw] = useState(() => { if (board.bid) return false; try { return localStorage.getItem('kd-star-sort') === '1' } catch { return false } })
   const setStarSort = v => { setStarSortRaw(v); try { localStorage.setItem('kd-star-sort', v ? '1' : '0') } catch { /* bỏ qua */ } }
   const rateOf = l => Number(rating[String(l.id)]) || 0
   const [srcF, setSrcF] = useState(() => [...new Set(arrOf(nav0.srcF).map(x => (String(x) === NONE ? NONE : srcFold(x))).filter(Boolean))])     // nguồn đang lọc
   const [staffF, setStaffF] = useState(() => arrOf(nav0.staffF).map(String)) // nhân sự phụ trách đang lọc
   /* khoá lọc nhân sự đã khôi phục là khoá tài khoản (lưu sau khi tải danh sách tài khoản) -> không đổi lại theo tên */
-  const staffAcct = useRef(!!nav0.staffAcct)
+  const staffAcct = useRef(!!nav0.staffAcct || !!board.bid)
   // Lọc nhân sự theo TÀI KHOẢN (khoá = username, nhãn = họ tên hiện tại của tài khoản -> đổi họ tên thì nhãn đổi theo).
   // Người phụ trách có username khớp tài khoản đang hoạt động -> tài khoản đó; không có username -> khớp theo họ tên / tên đăng nhập
   // (không phân biệt hoa thường). Không khớp tài khoản nào thì không hiện, khách chỉ có tên như vậy tính là "Chưa có người phụ trách".
@@ -259,7 +260,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     }, () => {})
     return () => { off = true }
   }, [])
-  const staffOf = l => [...new Set(staffAsg(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
+  const staffOf = l => (board.bid ? [String(l.bidBy || '').trim()].filter(Boolean) : staffAcctOf(l))
+  const staffAcctOf = l => [...new Set(staffAsg(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
   /* khoá '~tên' (tên trùng nhiều tài khoản): nhãn = tên gốc đã lưu ở người phụ trách (giữ hoa thường), không tra tài khoản */
   const tildeName = useMemo(() => {
     const m = new Map()
@@ -267,24 +269,31 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     return m
   }, [everyLead])
   const staffLabel = k => {
-    if (!users) return k
+    if (!users || board.bid) return k
     if (k[0] === '~') return tildeName.get(k) || k.slice(1)
     const u = users.byU.get(lc(k))
     if (!u) return k
     return users.nameCnt.get(lc(u.name)) > 1 ? u.name + ' (@' + u.username + ')' : u.name
   }
-  const okSrc = l => !srcF.length || srcF.indexOf(srcKey(l)) >= 0
+  /* Pipeline nhà thầu: ô Nguồn thành Nhà thầu (khách có thể có nhiều nhà thầu), ô Nhân sự thành Người mời, thêm Hạng mục, bỏ Sao */
+  const buildersOf = l => (l.assignees || []).filter(a => a && a.name && deptOf(a) === 'nhathau').map(a => String(a.name).trim())
+  const srcKeys = l => (board.bid ? [...new Set(buildersOf(l).map(srcFold))] : [srcKey(l)].filter(k => k !== NONE))
+  const okSrc = l => { if (!srcF.length) return true; const ks = srcKeys(l); return ks.length ? ks.some(k => srcF.indexOf(k) >= 0) : srcF.indexOf(NONE) >= 0 }
+  const [catF, setCatF] = useState(() => arrOf(nav0.catF).map(String))   // hạng mục (chỉ Pipeline nhà thầu)
+  const catsOf = l => (l.categories || []).map(c => String(c || '').trim()).filter(Boolean)
+  const okCat = l => { if (!catF.length) return true; const cs = catsOf(l); return cs.length ? cs.some(c => catF.indexOf(c) >= 0) : catF.indexOf(NONE) >= 0 }
   const okStaff = l => { if (!staffF.length) return true; const ss = staffOf(l); return ss.length ? ss.some(x => staffF.indexOf(x) >= 0) : staffF.indexOf(NONE) >= 0 }
   const okStar = l => !star.length || star.indexOf(rateOf(l)) >= 0
   /* Lọc theo địa chỉ (tỉnh / thành, MarkUp 2026-11-22): khoá = tỉnh (kdOptions.geo), không có thì khu vực; chưa có -> "Chưa có tỉnh thành" */
   const [addrF, setAddrF] = useState(() => arrOf(nav0.addrF).map(String))
   const addrKey = l => tinhOf(l) || NONE
+  const okAddr0 = l => okAddr(l)
   const okAddr = l => !addrF.length || addrF.indexOf(addrKey(l)) >= 0
   const [stageF, setStageF] = useState(() => arrOf(nav0.stageF).map(String).filter(s => board.stages.indexOf(s) >= 0))
   const [valF, setValF] = useState(() => arrOf(nav0.valF).map(String).filter(v => VAL_BANDS.some(b => b[0] === v)))
   const okStage = l => !stageF.length || stageF.indexOf(l.stage) >= 0
   const okVal = l => !valF.length || valF.indexOf(bandOf(l)) >= 0
-  const leads0 = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l))
+  const leads0 = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l))
   /* ưu tiên sao: 5 -> 1 -> chưa đánh giá; cùng số sao giữ thứ tự cũ (sort ổn định) */
   const leads = starSort ? leads0.slice().sort((a, b) => (rateOf(b) || -1) - (rateOf(a) || -1)) : leads0
   /* Ưu tiên chăm sóc: khách chưa xếp hạng (mới) lên đầu, mới nhất trước; còn lại theo hạng đã kéo thả */
@@ -296,9 +305,9 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     return String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || Number(b.id) - Number(a.id)
   }
   const sortVal = {
-    name: l => noDau(l.name), source: l => noDau(l.source), type: l => noDau(l.projectType), addr: l => noDau(addrOf(l)),
+    name: l => noDau(l.name), source: l => noDau(board.bid ? buildersOf(l).join(', ') : l.source), type: l => noDau(l.projectType), addr: l => noDau(addrOf(l)),
     star: l => rateOf(l) || null, dept: l => l.dept || '', value: l => Number(l.value) || null, stage: l => board.stages.indexOf(l.stage),
-    created: l => l.createdAt || '',
+    created: l => (board.bid ? l.bidAt : l.createdAt) || '',
     investor: l => noDau(investorOf(l)), cdtRole: l => noDau(cdtOf(l).role), cdtDept: l => noDau(cdtOf(l).dept),
   }
   /* cột đang sắp xếp không có trong bảng hiện tại (vd rời lọc Dự án) -> về Ưu tiên chăm sóc */
@@ -335,16 +344,18 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     saveKdOptions('careOrder', m)
   }
   /* số đếm của từng bộ lọc tính trên các bộ lọc còn lại */
-  const starCnt = n => leadsAll.filter(l => okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && rateOf(l) === n).length
+  const starCnt = n => leadsAll.filter(l => okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l) && rateOf(l) === n).length
   const srcName = useMemo(() => srcLabels(everyLead), [everyLead])
-  const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l)), l => [srcKey(l)].filter(k => k !== NONE), 'Chưa có nguồn', k => srcName.get(k) || k, srcF)
-  const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l)), staffOf, 'Chưa có người phụ trách', staffLabel)
-  const forStage = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okVal(l) && okAddr(l))
+  const builderName = useMemo(() => srcLabels(board.bid ? (everyLead || []).flatMap(l => buildersOf(l).map(n => ({ source: n }))) : []), [everyLead]) // eslint-disable-line react-hooks/exhaustive-deps
+  const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l)), srcKeys, board.bid ? 'Chưa có nhà thầu' : 'Chưa có nguồn', k => (board.bid ? builderName : srcName).get(k) || k, srcF)
+  const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l)), staffOf, board.bid ? 'Không rõ người mời' : 'Chưa có người phụ trách', staffLabel)
+  const forStage = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okVal(l) && okAddr(l) && okCat(l))
   const stageOpts = board.stages.map(st => ({ v: st, label: board.label[st], n: forStage.filter(l => l.stage === st).length }))
-  const forVal = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okAddr(l))
+  const forVal = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okAddr(l) && okCat(l))
   const valOpts = VAL_BANDS.map(([v, label]) => ({ v, label, n: forVal.filter(l => bandOf(l) === v).length }))
   const addrOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l)), l => { const k = tinhOf(l); return k ? [k] : [] }, 'Chưa có tỉnh thành')
-  const invOpts = isDA ? optsOf(leadsQ.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l)), invKeys, 'Chưa có chủ đầu tư') : []
+  const catOpts = board.bid ? optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr0(l)), catsOf, 'Chưa có hạng mục', undefined, catF) : []
+  const invOpts = isDA ? optsOf(leadsQ.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l)), invKeys, 'Chưa có chủ đầu tư') : []
   const [draggingId, setDraggingId] = useState(null)
   const [hoverStage, setHoverStage] = useState(null)
   const [memberOpenFor, setMemberOpenFor] = useState(null)
@@ -376,9 +387,9 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const kLeft = useRef(Number(nav0.left) > 0 ? Number(nav0.left) : 0)
   const kLeftWant = useRef(kLeft.current > 0 ? kLeft.current : null)
   const plSave = useRef(null)
-  plSave.current = () => writePlNav(board.nav, { view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, star, invF, left: kLeft.current })
+  plSave.current = () => writePlNav(board.nav, { view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, catF, star, invF, left: kLeft.current })
   const plTimer = useRef(null)
-  useEffect(() => { plSave.current() }, [view, q, srcF, staffF, stageF, valF, addrF, star, invF])
+  useEffect(() => { plSave.current() }, [view, q, srcF, staffF, stageF, valF, addrF, catF, star, invF])
   useEffect(() => () => { clearTimeout(plTimer.current); plSave.current() }, [])
   useEffect(() => {
     const k = kanbanRef.current
@@ -500,17 +511,19 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
         {/* các nút biểu tượng gom 1 cụm (MarkUp 2026-11-22): thời gian, sao, nhân sự, giá trị, địa chỉ */}
         <div className="kd-pl-icons">
           <TimeFilter filter={timeFilter} onChange={onTimeFilterChange} pill iconOnly />
-          <StarFilter value={star} onChange={setStar} count={starCnt} sortOn={starSort} onSort={setStarSort} iconOnly />
-          <MultiFilter allLabel="Tất cả nhân sự" options={staffOpts} value={staffF} onChange={setStaffF} iconOnly
+          {!board.bid && <StarFilter value={star} onChange={setStar} count={starCnt} sortOn={starSort} onSort={setStarSort} iconOnly />}
+          <MultiFilter allLabel={board.bid ? 'Tất cả người mời' : 'Tất cả nhân sự'} options={staffOpts} value={staffF} onChange={setStaffF} iconOnly
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>} />
           <MultiFilter allLabel="Tất cả giá trị" options={valOpts} value={valF} onChange={setValF} iconOnly
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>} />
           <MultiFilter allLabel="Tất cả địa chỉ" options={addrOpts} value={addrF} onChange={setAddrF} iconOnly
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>} />
         </div>
-        <MultiFilter allLabel="Tất cả nguồn" options={srcOpts} value={srcF} onChange={setSrcF}
-          icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V19l4 2v-8.5z" /></svg>} />
-        <MultiFilter allLabel="Tất cả giai đoạn" options={stageOpts} value={stageF} onChange={setStageF}
+        <MultiFilter allLabel={board.bid ? 'Nhà thầu' : 'Tất cả nguồn'} options={srcOpts} value={srcF} onChange={setSrcF}
+          icon={board.bid ? BUILDER_IC : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V19l4 2v-8.5z" /></svg>} />
+        {board.bid && <MultiFilter allLabel="Hạng mục" options={catOpts} value={catF} onChange={setCatF}
+          icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>} />}
+        <MultiFilter allLabel={board.bid ? 'Giai đoạn thầu' : 'Tất cả giai đoạn'} options={stageOpts} value={stageF} onChange={setStageF}
           icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>} />
         {isDA && <MultiFilter allLabel="Tất cả chủ đầu tư" options={invOpts} value={invF} onChange={setInvF}
           icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4" /></svg>} />}
@@ -520,9 +533,9 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
           <button className={view === 'kanban' ? 'active' : undefined} style={viewBtnStyle(view === 'kanban')} onClick={() => setView('kanban')}>Kanban</button>
           <button className={view === 'list' ? 'active' : undefined} style={viewBtnStyle(view === 'list')} onClick={() => setView('list')}>Danh sách</button>
         </div>
-        <label className={'kd-pl-search' + (qt ? ' on' : '')} title="Tìm theo tên, SĐT, email, địa chỉ, nguồn, tên dự án">
+        <label className={'kd-pl-search' + (qt ? ' on' : '')} title={'Tìm theo tên, SĐT, email, địa chỉ, nguồn, tên dự án' + (board.bid ? ', nhà thầu' : '')}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm khách: tên, SĐT…" aria-label="Tìm khách hàng"
+          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={board.bid ? 'Tìm khách, nhà thầu…' : 'Tìm khách: tên, SĐT…'} aria-label="Tìm khách hàng"
             onKeyDown={e => { if (e.key === 'Escape') setQ('') }} />
           {qt ? <button type="button" onClick={() => setQ('')} title="Xoá tìm kiếm" aria-label="Xoá tìm kiếm">×</button> : null}
         </label>
@@ -557,7 +570,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
       )}
       </div>
 
-      {board.bid && !everyBid(leadsIn) && <div className="kd-bid-hint">Chưa có khách nào. Mở trang khách hàng, gạt công tắc <b>Mời thầu</b> thì khách vào bảng này.</div>}
+      {board.bid && !bidTotal && <div className="kd-bid-hint">Chưa có khách nào. Bấm <b>+ Mời thầu</b> ở góc trên bên phải, hoặc gạt công tắc <b>Mời thầu</b> ở trang khách hàng.</div>}
       {/* ---- Kanban ---- */}
       <div ref={kanbanRef} className="kd-kanban" style={{ display: view === 'kanban' ? 'flex' : 'none', gap: 14, overflowX: 'auto', paddingBottom: 6 }}>
         {board.stages.map(stageId => {
@@ -670,18 +683,20 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
                 const cell = v => <span title={v} style={cellTxt}><span style={{ ...cellLine, color: v ? 'var(--text)' : 'var(--text-muted)' }}>{v || '—'}</span></span>
                 return <>{cell(c.role)}{cell(c.dept)}</>
               })()}
-              <span style={{ minWidth: 0 }}>
+              {board.bid ? (
+                <span title={buildersOf(l).join(', ')} style={cellTxt}>{buildersOf(l).length ? <span style={{ ...cellLine, fontWeight: 600 }}>{buildersOf(l).join(', ')}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}</span>
+              ) : <span style={{ minWidth: 0 }}>
                 {l.source ? (
                   <span title={l.source} style={{ display: 'inline-block', maxWidth: '100%', boxSizing: 'border-box', padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle', ...(sc ? { color: sc.color, background: sc.bg, border: '1px solid ' + sc.border } : { color: 'var(--text)', background: 'var(--surface-alt)' }) }}>{l.source}</span>
                 ) : <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>—</span>}
-              </span>
+              </span>}
               <span title={l.type} style={{ fontSize: 12.5, color: 'var(--text-muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.type}</span>
               <span title={addr} style={{ fontSize: 12.5, fontWeight: addr ? 600 : 400, color: addr ? 'var(--text)' : 'var(--text-muted)', minWidth: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>{addr || '—'}</span>
               <span style={{ minWidth: 0 }}><RatingStars id={String(l.id)} small readOnly={readOnly} /></span>
               {!isDA && <span style={{ padding: '3px 9px', borderRadius: 999, background: DEPT_TINT[l.dept], color: DEPT_COLOR[l.dept], fontSize: 10.5, fontWeight: 600, justifySelf: 'start' }}>{DEPT_SHORT[l.dept]}</span>}
               <span className="mono" style={{ fontSize: 12.5, color: 'var(--sales)', fontWeight: 700 }}>{fmtTy(l.value)}</span>
               <span style={{ padding: '3px 9px', borderRadius: 999, background: a ? a.bg : 'var(--sales-tint)', color: a ? a.color : 'var(--sales)', fontSize: 11, fontWeight: 600, justifySelf: 'start' }}>{board.label[l.stage]}</span>
-              <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fmtDay(l.createdAt) || '—'}</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fmtDay(board.bid ? String(l.bidAt || '').slice(0, 10) : l.createdAt) || '—'}</span>
               <select
                 value={l.stage} onChange={e => onMove(l.id, e.target.value)} onClick={e => e.stopPropagation()} disabled={readOnly}
                 style={{ width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', fontSize: 11, padding: '5px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontFamily: 'inherit' }}
