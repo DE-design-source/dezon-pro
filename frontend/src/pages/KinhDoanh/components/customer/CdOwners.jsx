@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { lmInitials, noDau } from '../../utils'
 import { listStaff } from '../../api'
-import { useKdOptions, saveKdOptions } from '../ShortlistSelect'
+import { useKdMap, useKdOptions, saveKdOptions } from '../ShortlistSelect'
 
 /* Khối "Phụ trách" của trang khách hàng dạng dashboard: người phụ trách gom theo nhóm (assignees[].dept),
    người phụ trách chính (kinh doanh) tô nổi; nhóm có người luôn hiện đủ nhân viên; "+ Gán" chọn tài khoản công ty và lưu ngay,
    "×" cuối tên gỡ người khỏi nhóm (lưu ngay). Không còn Thu gọn / Mở rộng, nút Sửa, dòng Phòng / Quản lý / Khởi tạo.
    bid: thẻ "Mời thầu" - chỉ các nhóm BID_KEYS (Nhà thầu), không có Quản lý; thẻ Phụ trách thì bỏ các nhóm đó. Dữ liệu chung assignees.
+   Công tắc Mời thầu: kdOptions.moiThau { mã khách: { by, at } } (lưu database, như xác nhận Lead ở Hồ sơ khách hàng).
    readOnly (N21: không có quyền Sửa): chỉ xem, ẩn "+ Gán" / "Đổi" (cả sửa / bỏ tên gợi ý kdOptions.ownerFree) và "×". */
 export const OWNER_GROUPS = [
   { key: 'kinhdoanh', label: 'Kinh doanh', color: '#D9661F', empty: 'Chưa có nhân sự kinh doanh' },
@@ -193,7 +194,40 @@ function AssignBtn({ g, lead, onPatch, onEdit }) {
 
 
 
-export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn, readOnly, bid }) {
+/* Công tắc gạt đã mời thầu ở đầu thẻ; by / at = người gạt + lúc gạt */
+function BidSwitch({ lead, me, readOnly }) {
+  const map = useKdMap('moiThau')
+  const id = String(lead.id)
+  const v = map[id]
+  const on = !!v
+  const flip = () => {
+    if (readOnly) return
+    if (on && !window.confirm('Bỏ đánh dấu "Đã mời thầu"' + (v.by ? ' (do ' + v.by + ' gạt)' : '') + '?')) return
+    const m = { ...map }
+    if (on) delete m[id]
+    else m[id] = { by: String(me || '').trim() || 'Không rõ', at: new Date().toISOString() }
+    saveKdOptions('moiThau', m)
+  }
+  const d = on && v.at ? new Date(v.at) : null
+  const when = d && !isNaN(d) ? d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+  return (
+    <span className={'pf2-vf' + (on ? ' on' : '')}>
+      <button type="button" role="switch" aria-checked={on} aria-label="Mời thầu" className="pf2-sw" onClick={flip} disabled={readOnly}
+        title={on ? 'Bỏ đánh dấu đã mời thầu' : 'Gạt để đánh dấu đã mời thầu'}><i /></button>
+      {on ? <span className="pf2-vf-t" title={'Đã mời thầu' + (v.by ? ' - bởi ' + v.by : '') + (when ? ' lúc ' + when : '')}><b>✓</b> Đã mời thầu</span>
+        : <span className="pf2-vf-t off">Chưa mời</span>}
+    </span>
+  )
+}
+/* Dòng nhỏ dưới đầu thẻ: ai gạt, lúc nào */
+function BidBy({ lead }) {
+  const v = useKdMap('moiThau')[String(lead.id)]
+  if (!v || !v.by) return null
+  const d = v.at ? new Date(v.at) : null
+  return <div className="cd-bid-by">{v.by}{d && !isNaN(d) ? ' · ' + d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''}</div>
+}
+
+export default function CdOwners({ lead: l, me, onEdit: onEditIn, onPatch: onPatchIn, readOnly, bid }) {
   const [busyIdx, setBusyIdx] = useState(-1)
   const onEdit = readOnly ? undefined : onEditIn
   const onPatch = readOnly ? undefined : onPatchIn
@@ -220,7 +254,9 @@ export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn
     <section className="cd-card cd-owners" aria-label={bid ? 'Mời thầu' : 'Phụ trách'}>
       <div className="cd-card-h">
         <span className="cd-card-t">{bid ? 'Mời thầu' : 'Phụ trách'}</span>
+        {bid && <BidSwitch lead={l} me={me} readOnly={readOnly} />}
       </div>
+      {bid && <BidBy lead={l} />}
       <div className="cd-owners-list">
         {/* Quản lý (lead.manager) đứng đầu khối Phụ trách */}
         {bid ? null : mgr ? (

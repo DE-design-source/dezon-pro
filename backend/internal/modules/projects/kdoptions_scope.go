@@ -21,7 +21,7 @@ const kdOptKey = "kdOptions"
 // kdLeadMaps: khoá của kdOptions lưu theo id khách (giao diện pages/KinhDoanh: useKdMap / saveKdOptions); careOrder có thể là
 // mảng id. Khoá khác (source, manager, srcKenh, ownerFree, tinhKhac...) là danh sách chung công ty, không lọc.
 var kdLeadMaps = []string{"geo", "projName", "investor", "cdtContact", "attach", "timeline", "land", "rating", "appt",
-	"careOrder", "verified"}
+	"careOrder", "verified", "moiThau"}
 
 // SetLeadScoper: nối phạm vi khách hàng (sales dựng sau projects trong routes.go).
 func (s *Service) SetLeadScoper(l contracts.LeadScoper) { s.leads = l }
