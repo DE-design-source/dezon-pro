@@ -527,12 +527,12 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     const el = field === 'dept' ? deptRef.current : fieldRefs.current[field]
     if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  /* Tên dự án: bắt buộc, đúng dạng "Tên nhà - Tên người". Khách cũ đang có tên sai dạng mà không sửa ô này thì vẫn lưu được */
+  /* Tên dự án: bắt buộc, đúng dạng "Tên người - Tên nhà". Khách cũ đang có tên sai dạng mà không sửa ô này thì vẫn lưu được */
   const projBad = () => {
     const v = projNameFix(projName)
-    if (!v) { showErr('proj', 'Nhập tên dự án theo dạng: Tên nhà - Tên người'); return true }
+    if (!v) { showErr('proj', 'Nhập tên dự án theo dạng: Tên người - Tên nhà'); return true }
     if (projNameOk(v) || (lead && v === projNameFix(projNameKey))) return false
-    showErr('proj', 'Tên dự án phải theo dạng: Tên nhà - Tên người (VD: Biệt thự Nha Trang - Mr. Hoài Thanh)')
+    showErr('proj', 'Tên dự án phải theo dạng: Tên người - Tên nhà (VD: Mr. Hoài Thanh - Biệt thự Nha Trang)')
     return true
   }
   function save() {
@@ -641,7 +641,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
               </div>
               <div ref={fref('proj')} className={'kd-field' + (errOn('proj') ? ' kd-lf-err' : '')}>
                 <label htmlFor={fid('proj')}><span>Tên dự án <b className="kd-req">*</b></span></label>
-                <input id={fid('proj')} type="text" placeholder="VD: Biệt thự Nha Trang - Mr. Hoài Thanh" value={projName} required
+                <input id={fid('proj')} type="text" placeholder="VD: Mr. Hoài Thanh - Biệt thự Nha Trang" value={projName} required
                   aria-invalid={errOn('proj') || undefined} aria-describedby={errOn('proj') ? fid('projMsg') : undefined}
                   onChange={e => { setProjName(e.target.value); if (errOn('proj')) setSaveErr(null) }} onBlur={() => setProjName(v => projNameFix(v))} />
                 {errOn('proj') ? <span className="kd-lf-msg" id={fid('projMsg')} role="alert">{saveErr.msg}</span> : null}

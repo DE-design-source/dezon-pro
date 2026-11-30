@@ -122,13 +122,21 @@ export function removeSyncedProject(id) {
 export const noDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim()
 /* Lịch sử chăm sóc: mới nhất trước - ngày mới trước, cùng ngày thì ghi sau (mã lớn hơn) trước */
 export const newestFirst = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
-/* Tên dự án khách hàng: "Tên nhà - Tên người" (VD: Biệt thự Nha Trang - Mr. Hoài Thanh). projNameFix chuẩn hoá gạch nối và khoảng trắng
-   (gạch dài -> "-", gạch có khoảng trắng 1 bên -> đủ 2 bên); projNameOk: có " - ", phần trước và phần tên người (sau gạch cuối) đều từ 2 chữ cái */
+/* Tên dự án khách hàng: "Tên người - Tên nhà" (VD: Mr. Hoài Thanh - Biệt thự Nha Trang). projNameFix chuẩn hoá gạch nối và khoảng trắng
+   (gạch dài -> "-", gạch có khoảng trắng 1 bên -> đủ 2 bên); projNameOk: 2 phần quanh gạch đầu tiên đều từ 2 chữ cái và không bị ngược (phần đầu là loại nhà, hoặc chỉ phần sau có Mr. / Chị...);
+   không có gạch thì phải mở đầu bằng Mr. / Chị... rồi tới loại nhà ("Mr Hoài Thanh Biệt thự Nha Trang") */
+const HOUSE_WORDS = 'nhà|biệt thự|căn hộ|chung cư|villa|penthouse|duplex|shophouse|shop house|toà nhà|tòa nhà|toà|tòa|văn phòng|khách sạn|resort|homestay|cửa hàng|showroom|quán|spa|dự án|công trình|thiết kế|thi công|cải tạo|xây mới|hoàn thiện'
+const HOUSE_START = new RegExp('^(?:' + HOUSE_WORDS + ')(?!\\p{L})', 'u')
+const HOUSE_IN = new RegExp(' (?:' + HOUSE_WORDS + ')(?!\\p{L})', 'u')
+const PERSON_START = /^(?:mr|mrs|ms|miss|anh|chị|cô|chú|bác|ông|bà|em)(?:\.\s*|\s+)\p{L}/u
 export const projNameFix = s => String(s || '').normalize('NFC').replace(/\s*[–—]\s*/g, ' - ').replace(/\s+-+\s*|\s*-+\s+/g, ' - ').replace(/\s+/g, ' ').trim()
 export const projNameOk = s => {
-  const v = projNameFix(s), i = v.lastIndexOf(' - ')
+  const v = projNameFix(s).toLowerCase(), i = v.indexOf(' - ')
   const letters = x => (x.match(/\p{L}/gu) || []).length
-  return i > 0 && letters(v.slice(0, i)) >= 2 && letters(v.slice(i + 3)) >= 2
+  if (i < 0) return PERSON_START.test(v) && HOUSE_IN.test(v.replace(/^\S+\s+/, ''))
+  const a = v.slice(0, i), b = v.slice(i + 3)
+  if (HOUSE_START.test(a) || (PERSON_START.test(b) && !PERSON_START.test(a))) return false   // ngược: Tên nhà - Tên người
+  return letters(a) >= 2 && letters(b) >= 2
 }
 /* Khoá so sánh tên nguồn / mục danh sách: bỏ khác biệt hoa thường, khoảng trắng thừa, cách gõ dấu (NFC); GIỮ dấu tiếng Việt */
 export const srcFold = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
