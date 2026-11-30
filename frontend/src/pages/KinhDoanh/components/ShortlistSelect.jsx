@@ -109,7 +109,7 @@ if (typeof document !== 'undefined') {
    Props: value, onChange(v), base [], optKey ('source' | 'manager'), free (cho chọn chữ tự gõ), placeholder,
    linked [] + linkedLabel: nhóm gợi ý lấy từ nơi khác (vd kênh Marketing), chọn được nhưng không xoá ở đây.
    Có linked thì danh sách chia 2 chip: [linkedLabel] | Khác (mục mặc định + mục tự thêm).
-   items + onAdd(v, đang sửa danh sách) + onRemove(v): danh sách mục tự thêm do nơi gọi tự quản (thay kdOptions[optKey]), vd Trang / Thương hiệu theo kênh nguồn.
+   items + onAdd(v) + onRemove(v): danh sách mục tự thêm do nơi gọi tự quản (thay kdOptions[optKey]), vd Trang / Thương hiệu theo kênh nguồn.
    canon(v): chữ gõ trùng (không kể hoa thường) với mục đã có ở nơi khác -> trả mục đó để chọn thay vì thêm mục mới; không trùng trả ''.
    onPending(v): bật báo "chữ gõ chưa được chọn" - đóng ô khi còn chữ gõ dở thì giữ chữ + hiện dòng nhắc, gọi onPending(chữ); hết dở gọi onPending(''). */
 export default function ShortlistSelect({ value, onChange, base, optKey, free, placeholder, linked, linkedLabel, items, onAdd, onRemove, canon, onPending, disabled }) {
@@ -146,7 +146,7 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
   const addText = (text, stay) => {
     const v = text.normalize('NFC').replace(/\s+/g, ' ').trim(); if (!v) return
     const hit = matchOf(text)
-    if (!hit) { if (onAdd) onAdd(v, stay); else saveKdOptions(optKey, [...extra, v]) }
+    if (!hit) { if (onAdd) onAdd(v); else saveKdOptions(optKey, [...extra, v]) }
     setQ('')
     if (!stay) pick(hit || v)
   }
@@ -197,7 +197,7 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
             <button type="button" className={edit ? 'on' : ''} onClick={() => setEdit(v => !v)}>
               {edit ? 'Xong' : '✎ Sửa danh sách'}
             </button>
-            {edit && <span>{base.length ? 'Mục mặc định không xoá được · lưu chung cho cả công ty' : 'Lưu chung cho cả công ty'}</span>}
+            {edit && <span>Mục mặc định không xoá được · lưu chung cho cả công ty</span>}
           </div>
         </div>
       )}

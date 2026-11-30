@@ -7,7 +7,7 @@ import {
 } from '../../../data/kinhDoanhData'
 import { lmInitials, findDuplicates, sourceColor, boqOf, srcFold, srcLabels } from '../utils'
 import { uploadRaw, mediaUrl } from '../../QS/api/files'
-import ShortlistSelect, { useKdMap, useKdOptions, useMkChannels, saveKdOptions, saveKdOptionsMany } from './ShortlistSelect'
+import ShortlistSelect, { useKdMap, useKdOptions, useMkChannels, saveKdOptions } from './ShortlistSelect'
 import AttachBox, { filesOf } from './AttachBox'
 import LandCertFields from './LandCertFields'
 import { NoteToolbar, noteHotkey } from './RichNote'
@@ -211,31 +211,6 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const mapOff = useRef(false)
   const addrEdited = () => setAddrTick(t => t + 1)
   const foreign = geo.kv === FOREIGN
-  /* Gợi ý Phường / Xã (cùng tỉnh nếu đã chọn tỉnh): phường đã nhập ở khách khác + phường thêm ở "Sửa danh sách" (kdOptions.xaThem, mục
-     "tỉnh|phường"), trừ phường đã xoá khỏi gợi ý (kdOptions.xaAn). Xoá chỉ bỏ gợi ý, không đổi địa chỉ của khách đang có phường đó */
-  const xaThem = useKdOptions('xaThem')
-  const xaAn = useKdOptions('xaAn')
-  const xaKey = (tinh, xa) => srcFold(tinh) + '|' + srcFold(xa)
-  const xaAll = useMemo(() => [...Object.values(geoMap).filter(g => g && g.xa).map(g => ({ tinh: String(g.tinh || ''), xa: String(g.xa) })),
-    ...xaThem.map(s => { const i = String(s).indexOf('|'); return { tinh: String(s).slice(0, i), xa: String(s).slice(i + 1) } })]
-    .filter(g => !geo.tinh || g.tinh === geo.tinh), [geoMap, xaThem, geo.tinh])
-  const xaList = useMemo(() => [...new Set(xaAll.filter(g => xaAn.indexOf(xaKey(g.tinh, g.xa)) < 0).map(g => g.xa))].sort((a, b) => a.localeCompare(b, 'vi')), [xaAll, xaAn])
-  function addXa(v, editing) {
-    const k = xaKey(geo.tinh, v), patch = {}
-    if (xaAn.indexOf(k) >= 0) patch.xaAn = xaAn.filter(x => x !== k)
-    if (editing && !xaAll.some(g => xaKey(g.tinh, g.xa) === k)) patch.xaThem = [...xaThem, geo.tinh + '|' + v]
-    if (Object.keys(patch).length) saveKdOptionsMany(patch)
-  }
-  function removeXa(v) {
-    const hit = xaAll.filter(g => g.xa === v).map(g => xaKey(g.tinh, g.xa))
-    const inGeo = Object.values(geoMap).filter(g => g && g.xa).map(g => xaKey(g.tinh, g.xa))
-    const patch = {}
-    const an = [...new Set(hit)].filter(k => inGeo.indexOf(k) >= 0 && xaAn.indexOf(k) < 0)
-    if (an.length) patch.xaAn = [...xaAn, ...an]
-    const them = xaThem.filter(s => hit.indexOf(xaKey(String(s).split('|')[0], String(s).slice(String(s).indexOf('|') + 1))) < 0)
-    if (them.length !== xaThem.length) patch.xaThem = them
-    if (Object.keys(patch).length) saveKdOptionsMany(patch)
-  }
   function pickTinh(t) {
     addrEdited()
     if (t === FOREIGN) { setGeo(g => (g.kv === FOREIGN ? g : { kv: FOREIGN, tinh: '', xa: '' })); return }
@@ -452,7 +427,8 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
   /* geo gửi đi: chỉ thêm khoá xa / map / fb khi có (khách cũ giữ đúng dạng {kv, tinh}) */
   const geoOut = () => {
-    const g = geo.xa ? { kv: geo.kv || '', tinh: geo.tinh || '', xa: geo.xa } : { kv: geo.kv || '', tinh: geo.tinh || '' }
+    const xa = geo.xa.trim()
+    const g = xa ? { kv: geo.kv || '', tinh: geo.tinh || '', xa } : { kv: geo.kv || '', tinh: geo.tinh || '' }
     const m = mapLink.trim()
     if (m) g.map = m
     const f = fbLink.trim()
@@ -474,7 +450,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     return true
   }
   /* Phần nào đã có sẵn trong ô Địa chỉ (gõ cả dòng) thì không lặp lại */
-  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa, geo.tinh]
+  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa.trim(), geo.tinh]
     .reduce((out, p) => (!p || srcFold(', ' + out + ',').indexOf(srcFold(', ' + p + ',')) >= 0 ? out : out ? out + ', ' + p : p), '')
   useEffect(() => {
     if (!addrTick || mapOff.current) return
@@ -726,10 +702,8 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                   <ShortlistSelect value={geo.tinh} free optKey="nuocNgoai" base={[]} placeholder="Gõ quốc gia / thành phố" onChange={t => { addrEdited(); setGeo(g => ({ ...g, tinh: t })) }} />
                 </div>
               ) : (
-                <div className="kd-field">
-                  <Lb aside={geo.xa ? <button type="button" title="Xoá phường / xã" onClick={() => { addrEdited(); setGeo(g => ({ ...g, xa: '' })) }}>Bỏ chọn</button> : null}>Phường / Xã</Lb>
-                  {/* phường gõ mới chỉ chọn cho khách này; thêm / xoá gợi ý chung công ty ở nút Sửa danh sách */}
-                  <ShortlistSelect value={geo.xa} free optKey="phuongXa" base={[]} items={xaList} onAdd={addXa} onRemove={removeXa} placeholder="Chọn hoặc gõ phường / xã" onChange={x => { addrEdited(); setGeo(g => ({ ...g, xa: x })) }} />
+                <div className="kd-field"><label htmlFor={fid('xa')}>Phường / Xã</label>
+                  <input id={fid('xa')} type="text" placeholder="Nhập phường / xã" value={geo.xa} onChange={e => { const x = e.target.value; addrEdited(); setGeo(g => ({ ...g, xa: x })) }} />
                 </div>
               )}
               <div className="kd-field"><label htmlFor={fid('addr')}>Địa chỉ</label><input id={fid('addr')} type="text" placeholder="Số nhà, tên đường" value={form.address} onChange={e => { addrEdited(); set('address', e.target.value) }} /></div>
