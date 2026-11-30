@@ -6,7 +6,7 @@ import {
   SALES_TABS, BID_STAGES, bidStageOf, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
   DESIGN_STAGES, DESIGN_LABEL, DESIGN_COLOR, CONSTRUCTION_STAGES, CONSTRUCTION_LABEL, CONSTRUCTION_COLOR, STAGE_LABEL,
 } from '../../data/kinhDoanhData'
-import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys } from './utils'
+import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys, newestFirst } from './utils'
 import { addKdRequest } from '../../services/kdRequestService'
 import OverviewTab from './components/OverviewTab'
 import PipelineTab, { BID_BOARD } from './components/PipelineTab'
@@ -494,7 +494,7 @@ function KinhDoanhPage() {
       const p = actPending.current // lần tải đang dở bị bỏ dưới đây -> tải lại sau khi thêm, không mất thay đổi phía máy chủ
       actSeq.current++
       setInteractions(m => ({
-        ...m, [lead.id]: [saved, ...(m[lead.id] || [])].sort((a, b) => b.date.localeCompare(a.date)),
+        ...m, [lead.id]: [saved, ...(m[lead.id] || [])].sort(newestFirst),
       }))
       if (p) loadActs(p.id)
       return true

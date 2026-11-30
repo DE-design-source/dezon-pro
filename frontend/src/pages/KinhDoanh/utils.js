@@ -120,6 +120,8 @@ export function removeSyncedProject(id) {
 
 /* ---------- Màu riêng theo nguồn khách (thẻ kanban, danh sách) ---------- */
 export const noDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim()
+/* Lịch sử chăm sóc: mới nhất trước - ngày mới trước, cùng ngày thì ghi sau (mã lớn hơn) trước */
+export const newestFirst = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
 /* Khoá so sánh tên nguồn / mục danh sách: bỏ khác biệt hoa thường, khoảng trắng thừa, cách gõ dấu (NFC); GIỮ dấu tiếng Việt */
 export const srcFold = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
 /* Map khoá srcFold -> cách viết dùng nhiều nhất trong danh sách khách (bằng nhau: theo thứ tự chữ) */

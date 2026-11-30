@@ -113,7 +113,7 @@ func (r *pgRepo) DeleteLead(ctx context.Context, id float64) (int, error) {
 }
 
 func (r *pgRepo) ListActivities(ctx context.Context, leadID float64) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "kd_cham_soc", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay.desc", Limit: 2000})
+	return r.db.Select(ctx, "kd_cham_soc", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay.desc,id.desc", Limit: 2000})
 }
 
 func (r *pgRepo) InsertActivity(ctx context.Context, row *omap.Map) (*omap.Map, error) {

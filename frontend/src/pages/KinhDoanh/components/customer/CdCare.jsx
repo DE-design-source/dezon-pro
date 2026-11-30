@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
+import { newestFirst } from '../../utils'
 import { INTERACTION_TYPES, OUTCOMES } from '../CustomerPage'
 import { emitLeadChange } from '../../customerApi'
 import './care.css'
@@ -44,7 +45,7 @@ const inTab = (x, tab, sub) => tab === 'all' || (tab === 'other' ? (sub ? x.type
 
 /* readOnly (N21: không có quyền Sửa): chỉ xem lịch sử, ẩn ô ghi nhận nhanh / form ghi nhận */
 export default function CdCare({ lead, me, interactions, onAddInteraction, readOnly }) {
-  const all = Array.isArray(interactions) ? interactions : []
+  const all = useMemo(() => (Array.isArray(interactions) ? interactions.slice().sort(newestFirst) : []), [interactions])   // mới nhất trên cùng
   const [tab, setTab] = useState('all')
   const [sub, setSub] = useState('')            // tab Khác: lọc thêm 1 loại (meeting / site / zalo / email / quote)
   const [showSys, setShowSys] = useState(false)
