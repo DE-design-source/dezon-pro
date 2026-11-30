@@ -416,10 +416,9 @@ html[data-theme="dark"] .kd-sales-tab{color:var(--text-muted);}
 .kd-sl-lost button{height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; cursor:pointer;}
 .kd-sl-lost button.pri{border-color:var(--sales); background:var(--sales); color:#fff;}
 html[data-theme="dark"] .kd-sl-lost{color:#FDB022;}
-/* Ô nhập kèm khung đơn vị (Quy mô dự án: m²) */
+/* Ô nhập kèm khung đơn vị (Quy mô dự án) */
 .kd-unit{display:flex; gap:8px; align-items:stretch;}
 .kd-unit > input{flex:1; min-width:0;}
-.kd-unit > span{flex:none; min-width:64px; display:flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600;}
 .kd-sl-none{padding:8px 10px; font-size:12px; color:var(--text-muted);}
 .kd-sl-foot{display:flex; align-items:center; gap:8px; padding-top:6px; border-top:1px solid var(--border); font-size:11px; color:var(--text-muted);}
 .kd-sl-foot button{height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; font-weight:600; cursor:pointer;}
@@ -719,13 +718,13 @@ html[data-theme="dark"] .kd-lf{
 .kd-lf .kd-lf-lb button:focus-visible{outline:2px solid var(--lf-acc); outline-offset:2px; border-radius:4px;}
 .kd-lf-msg{font-size:12px; font-weight:600; color:var(--danger);}
 .kd-lf .kd-field > input[aria-invalid="true"]{border-color:var(--danger);}
-.kd-lf .kd-field > input, .kd-lf .kd-field > select, .kd-lf .kd-money > input, .kd-lf .kd-unit > input, .kd-lf .kd-money > select, .kd-lf .kd-sl-btn, .kd-lf-pick{
+.kd-lf .kd-field > input, .kd-lf .kd-field > select, .kd-lf .kd-money > input, .kd-lf .kd-unit > input, .kd-lf .kd-unit > select, .kd-lf .kd-money > select, .kd-lf .kd-sl-btn, .kd-lf-pick{
   width:100%; min-width:0; height:38px; box-sizing:border-box; padding:0 12px; border:1px solid var(--lf-bd); border-radius:8px;
   background:var(--lf-in); color:var(--text); font:inherit; font-size:13.5px;
 }
 .kd-lf .kd-field > textarea{box-sizing:border-box; padding:10px 12px; border:1px solid var(--lf-bd); border-radius:8px; background:var(--lf-in); color:var(--text); font:inherit; font-size:13.5px; line-height:1.5;}
-.kd-lf .kd-field > select, .kd-lf .kd-money > select{cursor:pointer;}
-.kd-lf .kd-field > input:focus, .kd-lf .kd-field > select:focus, .kd-lf .kd-field > textarea:focus, .kd-lf .kd-money > input:focus, .kd-lf .kd-unit > input:focus, .kd-lf .kd-money > select:focus,
+.kd-lf .kd-field > select, .kd-lf .kd-unit > select, .kd-lf .kd-money > select{cursor:pointer;}
+.kd-lf .kd-field > input:focus, .kd-lf .kd-field > select:focus, .kd-lf .kd-field > textarea:focus, .kd-lf .kd-money > input:focus, .kd-lf .kd-unit > input:focus, .kd-lf .kd-unit > select:focus, .kd-lf .kd-money > select:focus,
 .kd-lf .kd-sl-btn.on, .kd-lf-pick.on, .kd-lf-pick:focus-visible{outline:none; border-color:var(--lf-acc); background:var(--surface);}
 .kd-lf input::placeholder, .kd-lf textarea::placeholder{color:var(--text-muted); opacity:.8;}
 .kd-lf .kd-sl-btn > span, .kd-lf-pick > span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
@@ -757,6 +756,7 @@ html[data-theme="dark"] .kd-lf{
 .kd-lf .kd-money{grid-template-columns:minmax(0, 2fr) 90px minmax(0, 1.5fr);}
 .kd-lf .kd-money > input{text-align:right;}
 .kd-lf .kd-money > select{background:var(--surface);}
+.kd-lf .kd-unit > select{flex:none; width:92px; background:var(--surface);}
 .kd-lf .kd-money .words{height:38px; box-sizing:border-box; background:var(--lf-tint); color:var(--lf-acc); font-size:13.5px; font-weight:600;}
 .kd-lf .kd-money-rate input{height:32px; box-sizing:border-box; padding:0 10px; border:1px solid var(--lf-bd); border-radius:8px; background:var(--lf-in); color:var(--text); font:inherit; font-size:13px;}
 .kd-lf .kd-money-rate input:focus{outline:none; border-color:var(--lf-acc);}
