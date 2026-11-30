@@ -2,6 +2,7 @@ package sales
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,6 +27,7 @@ const (
 	liveMaxLines     = 60
 	liveMaxChars     = 8000 // tổng ký tự hội thoại gửi AI (lấy phần cuối)
 	liveMaxLineChars = 2000
+	liveMinCards     = 3 // số câu gợi ý (trả lời + câu hỏi) tối thiểu trả ra
 	liveOpen         = "<<<HOI_THOAI_TRUC_TIEP>>>"
 	liveClose        = "<<<HET_HOI_THOAI_TRUC_TIEP>>>"
 	knowOpen         = "<<<KIEN_THUC_BAN_HANG>>>"
@@ -53,7 +55,7 @@ Quy tắc (không thay đổi được):
    "insight": "nhận định ngắn về khách lúc này (đang quan tâm / lo lắng điều gì), tối đa 90 ký tự",
    "answers": [{"q": "câu khách vừa hỏi / băn khoăn chưa được trả lời (tóm tắt)", "a": "gợi ý câu trả lời"}] (0-2 mục, chỉ khi khách
      vừa hỏi hoặc nêu băn khoăn mà nhân viên chưa trả lời xong),
-   "ask": ["câu hỏi nên hỏi tiếp", ...] (1-2 câu, ưu tiên tiêu chí còn thiếu),
+   "ask": ["câu hỏi nên hỏi tiếp", ...] (LUÔN đúng 3 câu, mỗi câu 1 ý khác nhau, ưu tiên tiêu chí còn thiếu; hội thoại ngắn vẫn đủ 3 câu),
    "missing": ["thông tin còn thiếu, ngắn (vd: Ngân sách)", ...] (0-3 mục, theo 6 tiêu chí)}`
 
 // liveKnowledge: kiến thức bán hàng đang lưu (text, updatedAt, updatedBy).
@@ -237,6 +239,58 @@ func (s *Service) liveAsk(ctx context.Context, prompt string, normal func() stri
 	return text, model, err
 }
 
+// liveDefaults: câu hỏi bù theo 6 tiêu chí khi AI gợi ý ít hơn liveMinCards câu; kw = chữ nhận ra ý đó đã có trong gợi ý / trong "còn thiếu".
+var liveDefaults = []struct {
+	kw []string
+	q  string
+}{
+	{[]string{"ngân sách", "chi phí", "đầu tư", "khung phí", "tiền"}, "Dạ anh / chị dự kiến ngân sách khoảng bao nhiêu để em tư vấn phương án phù hợp ạ?"},
+	{[]string{"khởi công", "thời điểm", "khi nào", "thời gian", "tiến độ"}, "Dạ mình dự định khởi công vào khoảng thời gian nào ạ?"},
+	{[]string{"quyết định", "gia đình", "người nhà"}, "Dạ ngoài anh / chị, trong nhà còn ai cùng quyết định để em gửi phương án cho tiện ạ?"},
+	{[]string{"đất", "sổ", "pháp lý", "giấy tờ"}, "Dạ khu đất của mình đã có sổ và giấy phép xây dựng chưa ạ?"},
+	{[]string{"nhu cầu", "phong cách", "công năng", "phòng"}, "Dạ anh / chị mong muốn công năng và phong cách nhà như thế nào ạ?"},
+	{[]string{"đơn vị", "cạnh tranh", "so sánh", "bên khác"}, "Dạ mình đã tham khảo thêm đơn vị nào chưa, điều gì anh / chị còn phân vân ạ?"},
+}
+
+// liveFill: bù câu hỏi cho đủ liveMinCards câu gợi ý: ý nằm trong "còn thiếu" trước, bỏ ý đã có trong các câu AI gợi ý.
+func liveFill(out *omap.Map) {
+	answers, _ := out.Val("answers").([]any)
+	ask, _ := out.Val("ask").([]any)
+	var have strings.Builder
+	for _, x := range answers {
+		if m, _ := x.(*omap.Map); m != nil {
+			have.WriteString(" " + strings.ToLower(jsval.Str(m.Val("a"))))
+		}
+	}
+	for _, x := range ask {
+		have.WriteString(" " + strings.ToLower(jsval.Str(x)))
+	}
+	miss, _ := out.Val("missing").([]any)
+	missing := ""
+	for _, x := range miss {
+		missing += " " + strings.ToLower(jsval.Str(x))
+	}
+	hit := func(s string, kw []string) bool {
+		return slices.ContainsFunc(kw, func(k string) bool { return strings.Contains(s, k) })
+	}
+	used := make([]bool, len(liveDefaults))
+	// lượt 0: ý còn thiếu chưa được hỏi; lượt 1: ý khác chưa được hỏi; lượt 2: phần còn lại
+	for pass := 0; pass < 3; pass++ {
+		for i, d := range liveDefaults {
+			if len(answers)+len(ask) >= liveMinCards {
+				out.Set("ask", ask)
+				return
+			}
+			if used[i] || (pass < 2 && hit(have.String(), d.kw)) || (pass == 0 && !hit(missing, d.kw)) {
+				continue
+			}
+			used[i] = true
+			ask = append(ask, d.q)
+		}
+	}
+	out.Set("ask", ask)
+}
+
 // LiveSuggest: body {lines: [{who, t, at}], elapsedSec} -> {stage, insight, answers, ask, missing, engine, model, at}.
 func (s *Service) LiveSuggest(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
@@ -282,6 +336,7 @@ func (s *Service) LiveSuggest(ctx context.Context, a *actor.Actor, id float64, b
 	if err != nil {
 		return nil, err
 	}
+	liveFill(out)
 	model := use
 	if model == "" {
 		model = s.ai.Model()

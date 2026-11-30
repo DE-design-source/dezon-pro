@@ -5,7 +5,7 @@ import { setCoach, clearCoach, useLiveCoach } from './liveCoachStore'
 /* "AI gợi ý trực tiếp" khi Live: trong lúc nói chuyện, gửi đoạn hội thoại gần nhất cho máy chủ
    (POST /sales/leads/:id/live-suggest; model nhẹ, ~1-2 giây; đọc kèm dữ liệu khách + kiến thức bán hàng)
    để gợi ý cho nhân viên: trả lời câu khách vừa hỏi, câu nên hỏi tiếp, thông tin còn thiếu. Không lưu gì.
-   - CdLiveCoach (trong khối Live, cột phụ): gọi máy chủ + nút Tự gợi ý / Gợi ý ngay, gọn 1 dòng trạng thái.
+   - CdLiveCoach (trong khối Live, cột phụ): chỉ gọi máy chủ, không vẽ gì; không rõ ai nói nên gửi who "?".
    - LiveCoachCards (cột chính, ngay trên Chỉ số đánh giá): các ô gợi ý to để nhân viên đọc và nói theo.
    Hai phần nói chuyện qua liveCoachStore. Mục tiêu: nói xong dưới 3 giây có gợi ý. Tự gợi ý: chữ ngừng đổi 0,6 giây (kể cả chữ
    đang nhận dạng dở, không chờ trình duyệt chốt câu) thì gửi, mỗi lần cách nhau ít nhất 1,5 giây; câu mới tới lúc đang chờ AI thì
@@ -20,9 +20,9 @@ const hms = iso => { const d = new Date(iso); return isNaN(d) ? '' : [d.getHours
 /* Dấu nhận biết nội dung: chỉ theo chữ, để lúc trình duyệt chốt câu (chữ không đổi) không gửi lại */
 const sigOf = ls => ls.map(x => x.t).join(' ').toLowerCase().replace(/[\s.,!?…]+/g, ' ').trim()
 
-export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim, interimWho }) {
+export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim }) {
   const mid = String(interim || '').trim()
-  const lines = mid.length >= MIN_INTERIM ? [...saved, { who: interimWho, t: mid, at: elapsed }] : saved
+  const lines = mid.length >= MIN_INTERIM ? [...saved, { t: mid, at: elapsed }] : saved
   const [auto, setAuto] = useState(readAuto)
   const [res, setRes] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -51,7 +51,7 @@ export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim, in
     sentSig.current = sigOf(ls)
     again.current = false
     setBusy(true); setErr('')
-    liveSuggest(leadId, ls.slice(-60).map(({ who, t, at }) => ({ who, t, at })), elapsedRef.current, c.signal)
+    liveSuggest(leadId, ls.slice(-60).map(({ t, at }) => ({ who: '?', t, at })), elapsedRef.current, c.signal)
       .then(r => { if (n === seq.current) { setRes(r); setMs(Date.now() - lastAt.current) } })
       .catch(e => {
         if (n !== seq.current || (e && e.name === 'QsAbortError')) return
@@ -84,30 +84,14 @@ export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim, in
   const toggleAuto = () => setAuto(v => { const n = !v; try { localStorage.setItem(AUTO_KEY, n ? '1' : '0') } catch { /* bỏ qua */ } return n })
   // đưa trạng thái lên store cho phần Gợi ý của khối AI
   useEffect(() => {
-    setCoach(leadId, { res, busy, err, auto, canAsk: lines.length > 0, ask: () => askRef.current(), toggleAuto })
-  }, [leadId, res, busy, err, auto, lines.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+    setCoach(leadId, { res, ms, busy, err, auto, canAsk: lines.length > 0, ask: () => askRef.current(), toggleAuto })
+  }, [leadId, res, ms, busy, err, auto, lines.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { seq.current++; if (ctl.current) ctl.current.abort(); clearCoach(leadId) }, [leadId])
 
-  return (
-    <div className="cd-live-coach mini" aria-label="AI gợi ý cho nhân viên">
-      <div className="cd-live-coach-h">
-        <span className="cd-live-coach-t"><span className="cd-live-coach-badge">AI</span>Gợi ý cho nhân viên{res && res.stage ? <em>{res.stage}</em> : null}</span>
-        <label className="cd-live-coach-auto" title="Tự gợi ý khi có câu mới">
-          <input type="checkbox" checked={auto} onChange={toggleAuto} />Tự gợi ý
-        </label>
-        <button type="button" className="cd-live-coach-now" disabled={busy || !lines.length} onClick={ask}>{busy ? 'Đang nghĩ…' : 'Gợi ý ngay'}</button>
-      </div>
-      <div className="cd-live-coach-st">
-        {err ? <span className="cd-live-coach-err">{err}</span>
-          : busy ? 'AI đang đọc đoạn hội thoại…'
-            : res ? 'Đã gợi ý lúc ' + hms(res.at) + (ms ? ' (' + (ms / 1000).toFixed(1).replace('.', ',') + ' giây)' : '') + ' - xem ô gợi ý trên Chỉ số đánh giá.'
-              : 'Khi có câu nói, AI gợi ý ở ô trên Chỉ số đánh giá.'}
-      </div>
-    </div>
-  )
+  return null
 }
 
-/* Các ô gợi ý to ngay trên Chỉ số đánh giá (chỉ hiện khi đang Live): tối đa 3 ô (trả lời khách trước, rồi câu nên hỏi),
+/* Các ô gợi ý to ngay trên Chỉ số đánh giá (chỉ hiện khi đang Live): luôn đủ 3 ô (trả lời khách trước, rồi câu nên hỏi; máy chủ bù cho đủ),
    nhận định + thông tin còn thiếu bên dưới. */
 export function LiveCoachCards({ leadId }) {
   const c = useLiveCoach(leadId)
@@ -116,14 +100,14 @@ export function LiveCoachCards({ leadId }) {
   const cards = []
   if (r) {
     for (const x of r.answers || []) cards.push({ kind: 'ans', title: x.q ? 'Khách hỏi: ' + x.q : 'Trả lời khách', body: x.a })
-    for (const q of r.ask || []) cards.push({ kind: 'ask', title: 'Nên hỏi tiếp', body: q })
+    for (const q of r.ask || []) cards.push({ kind: 'ask', title: '', body: q })
   }
   return (
     <div className="cd-ai cd-ai-live-w" aria-live="polite">
       <div className="cd-ai-ideas-h">
         <span className="cd-ai-cap cd-ai-live-cap"><i aria-hidden="true" />Gợi ý trực tiếp khi Live{r && r.stage ? ' · ' + r.stage : ''}</span>
         <span className="cd-ai-live-act">
-          <span className="cd-ai-live-at">{c.busy ? 'AI đang đọc…' : r ? 'Cập nhật ' + hms(r.at) : ''}</span>
+          <span className="cd-ai-live-at">{c.busy ? 'AI đang đọc…' : r ? 'Cập nhật ' + hms(r.at) + (c.ms ? ' (' + (c.ms / 1000).toFixed(1).replace('.', ',') + ' giây)' : '') : ''}</span>
           <label className="cd-live-coach-auto"><input type="checkbox" checked={!!c.auto} onChange={() => c.toggleAuto && c.toggleAuto()} />Tự gợi ý</label>
           <button type="button" className="cd-ai-btn sm" disabled={c.busy || !c.canAsk} onClick={() => c.ask && c.ask()}>{c.busy ? 'Đang nghĩ…' : 'Gợi ý ngay'}</button>
         </span>
@@ -135,13 +119,13 @@ export function LiveCoachCards({ leadId }) {
           {cards.slice(0, 3).map((x, i) => (
             <div key={i} className={'cd-ai-idea cd-ai-live-card ' + x.kind}>
               <span className="cd-ai-live-k">{x.kind === 'ans' ? 'Trả lời khách' : 'Câu nên hỏi'}</span>
-              <span className="cd-ai-idea-d">{x.title}</span>
+              {x.title && <span className="cd-ai-idea-d">{x.title}</span>}
               <span className="cd-ai-idea-t">{x.body}</span>
             </div>
           ))}
         </div>
       ) : (
-        <span className="cd-ai-none">{c.busy ? 'AI đang đọc đoạn hội thoại để gợi ý…' : 'Khi khách nói, AI sẽ gợi ý câu trả lời và câu hỏi tiếp theo ở đây (khoảng 3-5 giây).'}</span>
+        <span className="cd-ai-none">{c.busy ? 'AI đang đọc đoạn hội thoại để gợi ý…' : 'Khi khách nói, AI sẽ gợi ý câu trả lời và câu hỏi tiếp theo ở đây (dưới 3 giây).'}</span>
       )}
       {r && r.missing && r.missing.length > 0 && (
         <div className="cd-live-coach-miss"><b>Còn thiếu:</b>{r.missing.map((x, i) => <span key={i}>{x}</span>)}</div>

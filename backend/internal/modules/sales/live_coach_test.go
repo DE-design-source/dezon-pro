@@ -86,3 +86,24 @@ func TestLiveAsk(t *testing.T) {
 		t.Errorf("đã huỷ thì không gọi lại model thường: %v %v", f.called, err)
 	}
 }
+
+func TestLiveFill(t *testing.T) {
+	m := omap.Of("answers", []any{}, "ask", []any{"Anh dự kiến ngân sách bao nhiêu ạ?"}, "missing", []any{"Ngân sách", "Đất & pháp lý"})
+	liveFill(m)
+	ask := m.Val("ask").([]any)
+	if len(ask) != 3 || !strings.Contains(ask[1].(string), "sổ") || strings.Contains(ask[2].(string), "ngân sách") {
+		t.Errorf("bù đủ 3, ý còn thiếu trước, không lặp ý đã hỏi: %v", ask)
+	}
+	m = omap.Of("answers", []any{omap.Of("q", "x", "a", "y"), omap.Of("q", "x", "a", "z")}, "ask", []any{"c"}, "missing", []any{})
+	if liveFill(m); len(m.Val("ask").([]any)) != 1 {
+		t.Errorf("đã đủ 3 câu: giữ nguyên: %s", js(m))
+	}
+	m = omap.Of("answers", []any{}, "ask", []any{"a", "b", "c"}, "missing", []any{})
+	if liveFill(m); len(m.Val("ask").([]any)) != 3 {
+		t.Errorf("đủ 3 câu hỏi: giữ nguyên: %s", js(m))
+	}
+	m = omap.Of("answers", []any{}, "ask", []any{"ngân sách khởi công quyết định đất nhu cầu đơn vị"}, "missing", []any{})
+	if liveFill(m); len(m.Val("ask").([]any)) != 3 {
+		t.Errorf("mọi ý đã nhắc vẫn bù đủ 3: %s", js(m))
+	}
+}

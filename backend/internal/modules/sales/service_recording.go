@@ -554,7 +554,7 @@ Quy tắc:
 - Bản chép tạm do trình duyệt nhận giọng trực tiếp nên có thể sai chữ và gán sai người nói. Có file ghi âm thì chép theo file ghi âm, bản chép tạm chỉ để tham khảo.
 - Mỗi câu: "who" là "nv" hoặc "kh"; "at" là số giây (số nguyên) tính từ đầu cuộc trò chuyện lúc câu bắt đầu; "t" là lời nói đã sửa chính tả, dấu câu, giữ nguyên ý, không bịa thêm, không bỏ thông tin (số tiền, diện tích, ngày giờ, địa chỉ).
 - Một dòng của bản chép tạm chứa lời của cả hai người thì tách thành nhiều câu; câu bị cắt vụn của cùng một người thì gộp lại.
-- "summary": tiếng Việt, tối đa 350 ký tự: nhu cầu chính của khách, điều đã thống nhất, việc cần làm tiếp.
+- "summary": tiếng Việt, 1-2 câu thật ngắn, tối đa 160 ký tự: nhu cầu chính của khách, điều đã thống nhất, việc cần làm tiếp.
 Chỉ trả về JSON đúng dạng: {"lines":[{"who":"nv","at":0,"t":"..."}],"summary":"..."}`
 
 // recPrompt: phần chữ gửi kèm (thông tin cuộc trò chuyện + bản chép tạm trong vùng dữ liệu).
