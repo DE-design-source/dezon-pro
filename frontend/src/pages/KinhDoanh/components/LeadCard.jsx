@@ -1,8 +1,9 @@
-import { DEPT_COLOR, DEPT_SHORT, DEPT_TINT } from '../../../data/kinhDoanhData'
+import { DEPT_COLOR, DEPT_SHORT, DEPT_TINT, STAGE_LABEL } from '../../../data/kinhDoanhData'
 import { fmtTy, stageAccent, sourceColor } from '../utils'
 import CardMembers from './CardMembers'
 import { RatingStars } from './CustomerPage'
 import { useKdMap } from './ShortlistSelect'
+import { deptOf } from './customer/CdOwners'
 
 /* Thẻ lead trong Kanban pipeline (renderKanban) */
 
@@ -15,9 +16,12 @@ const fmtScale = s => (/^\d+([.,]\d+)?$/.test(String(s).trim()) ? String(s).trim
 /* projMode (lọc Phòng KD Dự Án, MarkUp 2026-11-19): dòng 1 = Tên dự án, dòng 2 = Chủ đầu tư,
    dòng 3 = Người phụ trách bên CĐT (= tên khách) · chức vụ (kdOptions.cdtContact) */
 /* readOnly (N21: không có quyền Sửa): không kéo thẻ, không đổi người phụ trách / số sao; không có onDelete: ẩn nút xoá */
-export default function LeadCard({ lead: l, projMode, dups, dragging, onDragStart, onDragEnd, onOpen, onDelete, onMove, memberOpen, onToggleMember, onCloseMember, onAddAssignee, onRemoveAssignee, readOnly }) {
+/* bid (Pipeline nhà thầu): hiện nhà thầu thay hàng người phụ trách, nhãn giai đoạn Pipeline của khách; nút xoá = bỏ khỏi bảng (gạt tắt Mời thầu).
+   accentOf: màu theo giai đoạn của bảng đang xem */
+export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMode, dups, dragging, onDragStart, onDragEnd, onOpen, onDelete, onMove, memberOpen, onToggleMember, onCloseMember, onAddAssignee, onRemoveAssignee, readOnly }) {
   const stageId = l.stage
-  const accent = stageAccent(stageId)
+  const accent = accentOf(stageId)
+  const builders = bid ? (l.assignees || []).filter(a => a && a.name && deptOf(a) === 'nhathau').map(a => String(a.name).trim()) : []
   const isLostStage = stageId === 'truot-thau' || stageId === 'spam' || stageId === 'khong-tham-gia'
   const isQuoteStage = stageId === 'bao-gia' || stageId === 'bao-gia-thi-cong'
   const h = l.handoff
@@ -52,7 +56,7 @@ export default function LeadCard({ lead: l, projMode, dups, dragging, onDragStar
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
         <div title={projMode ? (projName ? 'Dự án: ' + projName + ' - Khách: ' : 'Chưa có tên dự án - Khách: ') + l.name : l.name} style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.3, minHeight: 34, flex: 1, minWidth: 0, ...clamp2 }}>{title}</div>
-        {onDelete && <button title="Xoá" onClick={e => { e.stopPropagation(); onDelete(l.id) }} style={{ border: 'none', background: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'flex', flex: 'none' }}>
+        {onDelete && <button title={bid ? 'Bỏ khỏi bảng Mời thầu' : 'Xoá'} onClick={e => { e.stopPropagation(); onDelete(l.id) }} style={{ border: 'none', background: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'flex', flex: 'none' }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-.9 14a2 2 0 0 1-2 1.9H7.9a2 2 0 0 1-2-1.9L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
         </button>}
       </div>
@@ -83,6 +87,7 @@ export default function LeadCard({ lead: l, projMode, dups, dragging, onDragStar
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>
           {/* chỉ 1 nhãn phòng ban: Dân dụng hoặc Dự án (bỏ chip '→ Dự án' dễ nhầm là 2 phòng) */}
           <span style={{ ...pill, color: DEPT_COLOR[l.dept], background: DEPT_TINT[l.dept] }}>{DEPT_SHORT[l.dept]}</span>
+          {bid && l.pipeStage && <span title={'Giai đoạn ở Pipeline khách hàng: ' + (STAGE_LABEL[l.pipeStage] || '')} style={{ ...pill, color: 'var(--text-muted)', background: 'var(--surface-alt)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{STAGE_LABEL[l.pipeStage]}</span>}
           {dupPill}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>
@@ -96,7 +101,11 @@ export default function LeadCard({ lead: l, projMode, dups, dragging, onDragStar
       {/* gạch ngang chia phần như thẻ Phòng KD Dự Án: thông tin khách | người phụ trách, giá trị, tỉnh thành (MarkUp 2026-11-22) */}
       <div aria-hidden="true" style={{ flex: 'none', height: 0, borderTop: '1px solid var(--border)', margin: '2px 0' }} />
       </>)}
-      <CardMembers lead={l} open={memberOpen} onToggle={onToggleMember} onClose={onCloseMember} onAdd={readOnly ? undefined : onAddAssignee} onRemove={onRemoveAssignee} />
+      {bid ? (
+        <div className="kd-bid-nt" title={builders.length ? 'Nhà thầu: ' + builders.join(', ') : 'Chưa gán nhà thầu (gán ở trang khách hàng, thẻ Mời thầu)'}>
+          <span>Nhà thầu</span>{builders.length ? <><em>{builders.length}</em><b>{builders.join(', ')}</b></> : <i>chưa có</i>}
+        </div>
+      ) : <CardMembers lead={l} open={memberOpen} onToggle={onToggleMember} onClose={onCloseMember} onAdd={readOnly ? undefined : onAddAssignee} onRemove={onRemoveAssignee} />}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
         <span className="mono" style={{ fontSize: 12.5, color: 'var(--sales)', fontWeight: 700 }}>{fmtTy(l.value)}</span>
         <RatingStars id={String(l.id)} small readOnly={readOnly} />

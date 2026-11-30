@@ -1077,3 +1077,9 @@ html[data-theme="dark"] .kd-req, html[data-theme="dark"] .kd-lf-errmsg, html[dat
 .kd-land-st .err{color:#D92D20;}
 .kd-land-st button{padding:3px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:12px; cursor:pointer;}
 @media (max-width: 720px){ .kd-lf-so{grid-template-columns:minmax(0,1fr);} }
+/* Pipeline nhà thầu */
+.kd-bid-hint{padding:10px 14px; border:1px dashed var(--border); border-radius:10px; background:var(--surface); font-size:12.5px; color:var(--text-muted);}
+.kd-bid-nt{display:flex; align-items:center; gap:6px; min-height:28px; min-width:0; font-size:11.5px; color:var(--text-muted);}
+.kd-bid-nt em{flex:none; min-width:16px; height:16px; padding:0 4px; border-radius:99px; background:var(--success-tint); color:var(--success); font-style:normal; font-size:10.5px; font-weight:700; line-height:16px; text-align:center;}
+.kd-bid-nt b{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--text);}
+.kd-bid-nt i{font-style:normal; opacity:.7;}

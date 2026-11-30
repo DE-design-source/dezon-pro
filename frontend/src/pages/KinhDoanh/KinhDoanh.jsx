@@ -3,19 +3,19 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import './KinhDoanh.css'
 import { useTheme } from '../../hooks/useTheme'
 import {
-  SALES_TABS, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
+  SALES_TABS, BID_STAGES, bidStageOf, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
   DESIGN_STAGES, DESIGN_LABEL, DESIGN_COLOR, CONSTRUCTION_STAGES, CONSTRUCTION_LABEL, CONSTRUCTION_COLOR, STAGE_LABEL,
 } from '../../data/kinhDoanhData'
 import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys } from './utils'
 import { addKdRequest } from '../../services/kdRequestService'
 import OverviewTab from './components/OverviewTab'
-import PipelineTab from './components/PipelineTab'
+import PipelineTab, { BID_BOARD } from './components/PipelineTab'
 import SubBoard from './components/SubBoard'
 import TasksTab from './components/TasksTab'
 import LeadModal from './components/LeadModal'
 import StaffRequestModal from './components/StaffRequestModal'
 import ConfirmDelete from './components/ConfirmDelete'
-import { useKdMap, saveKdOptionsMany } from './components/ShortlistSelect'
+import { useKdMap, saveKdOptionsMany, saveKdOptions } from './components/ShortlistSelect'
 import CustomerDashboard from './components/customer/CustomerDashboard'
 import { useLeadChange } from './customerApi'
 import NotifBell from '../../components/ui/NotifBell'
@@ -53,7 +53,7 @@ function KinhDoanhPage() {
      Cấu hình AI nằm ở Cài đặt (quản trị) */
   const acc = useAccess()
   const kd = (t, a) => acc.can('kinhdoanh', t, a)
-  const tabOk = t => kd(t, 'view')
+  const tabOk = t => kd(t === 'moi-thau' ? 'pipeline' : t, 'view')   // Pipeline nhà thầu: quyền như Pipeline khách hàng
   const denied = SALES_TABS.map(t => t[0]).filter(t => !tabOk(t))
   const noTab = denied.length === SALES_TABS.length
   const plView = tabOk('pipeline')
@@ -237,6 +237,22 @@ function KinhDoanhPage() {
     const cfg = HANDOFF_CONFIG[newStage]
     /* Cột nào có cấu hình phiếu thì kéo thẻ vào (từ bất kỳ cột nào) đều hiện phiếu */
     if (cfg) setHandoff(h => ({ open: true, leadId: lead.id, stageKey: newStage, seq: h.seq + 1 }))
+  }
+
+  /* Pipeline nhà thầu: kdOptions.moiThau { mã khách: {by, at, stage, stageBy, stageAt} } (công tắc Mời thầu ở trang khách hàng) */
+  const bidMap = useKdMap('moiThau')
+  function moveBid(id, stage) {
+    const v = bidMap[String(id)]
+    if (!plEdit || !v || BID_STAGES.indexOf(stage) < 0 || bidStageOf(v) === stage) return
+    saveKdOptions('moiThau', { ...bidMap, [String(id)]: { ...v, stage, stageBy: meName || 'Không rõ', stageAt: new Date().toISOString() } })
+  }
+  function removeBid(id) {
+    const v = bidMap[String(id)]
+    const l = leads.find(x => sameId(x.id, id))
+    if (!plEdit || !v || !window.confirm('Bỏ "' + ((l && l.name) || 'khách này') + '" khỏi Pipeline nhà thầu (gạt tắt Mời thầu)? Khách hàng không bị xoá.')) return
+    const m = { ...bidMap }
+    delete m[String(id)]
+    saveKdOptions('moiThau', m)
   }
 
   /* Xoá khách hàng: hộp xác nhận ở giữa màn hình (ConfirmDelete) thay window.confirm */
@@ -638,6 +654,19 @@ function KinhDoanhPage() {
             onOpenDetail={id => setDetail({ open: true, id })}
             onEdit={plEdit ? id => openLeadModal(id) : undefined}
             onAddAssignee={addAssignee} onRemoveAssignee={removeAssignee}
+            readOnly={!plEdit}
+          />
+        </div>
+
+        {/* ================= TAB: PIPELINE NHÀ THẦU (khách đã gạt Mời thầu) ================= */}
+        <div className="kd-pl-panel" style={panel('moi-thau', 14)}>
+          <PipelineTab
+            board={BID_BOARD}
+            leads={filteredLeads.filter(l => bidMap[String(l.id)]).map(l => ({ ...l, pipeStage: l.stage, stage: bidStageOf(bidMap[String(l.id)]) }))}
+            allLeads={leads} dept={dept} onDeptChange={setDept} timeFilter={timeFilter} onTimeFilterChange={setTimeFilter}
+            scrollRef={scrollRef} onMove={plEdit ? moveBid : undefined} onDelete={plEdit ? removeBid : undefined}
+            onOpenDetail={id => setDetail({ open: true, id })}
+            onEdit={plEdit ? id => openLeadModal(id) : undefined}
             readOnly={!plEdit}
           />
         </div>

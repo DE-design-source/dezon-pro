@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { STAGES, STAGE_LABEL, DEPT_COLOR, DEPT_SHORT, DEPT_TINT } from '../../../data/kinhDoanhData'
-import { fmtTy, stageAccent, sourceColor, srcFold, srcLabels, noDau, duplicateIndex, phoneNorms } from '../utils'
+import { STAGES, STAGE_LABEL, BID_STAGES, BID_LABEL, DEPT_COLOR, DEPT_SHORT, DEPT_TINT } from '../../../data/kinhDoanhData'
+import { fmtTy, stageAccent, bidAccent, sourceColor, srcFold, srcLabels, noDau, duplicateIndex, phoneNorms } from '../utils'
 import { useKdMap, saveKdOptions } from './ShortlistSelect'
 import { RatingStars } from './CustomerPage'
 import { listStaff } from '../api'
@@ -160,8 +160,7 @@ const LIST_HEAD_DA = [
 ]
 const cellTxt = { fontSize: 12.5, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }
 const cellLine = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-const SORT_LS = 'kd-list-sort'
-const readSort = () => { try { const v = JSON.parse(localStorage.getItem(SORT_LS) || 'null'); if (v && v.key) return v } catch { /* bỏ qua */ } return { key: 'created', dir: -1 } }   // mặc định: Ngày tạo, mới nhất lên đầu (MarkUp 2026-11-22)
+const readSort = key => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v && v.key) return v } catch { /* bỏ qua */ } return { key: 'created', dir: -1 } }   // mặc định: Ngày tạo, mới nhất lên đầu (MarkUp 2026-11-22)
 const fmtDay = iso => (iso ? iso.split('-').reverse().join('/') : '')
 /* Ô tìm nhanh: tên, SĐT (bỏ dấu cách / chấm), email, địa chỉ, tỉnh, nguồn, tên dự án, người tạo */
 function matchQuery(l, q, extra) {
@@ -185,15 +184,21 @@ const viewBtnStyle = active => ({
 })
 
 /* Giữ trạng thái Pipeline khi rời trang Kinh doanh rồi quay lại (theo tab trình duyệt): kiểu xem, ô tìm, bộ lọc, cuộn ngang kanban */
-const PL_NAV = 'kd-nav-pipeline'
-const readPlNav = () => { try { const v = JSON.parse(sessionStorage.getItem(PL_NAV) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
-const writePlNav = v => { try { sessionStorage.setItem(PL_NAV, JSON.stringify(v)) } catch { /* bỏ qua */ } }
+const readPlNav = key => { try { const v = JSON.parse(sessionStorage.getItem(key) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const writePlNav = (key, v) => { try { sessionStorage.setItem(key, JSON.stringify(v)) } catch { /* bỏ qua */ } }
 const arrOf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number') : [])
 
-/* readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): không kéo thẻ / đổi giai đoạn / xếp ưu tiên chăm sóc / đổi số sao;
+/* Bảng: cột (giai đoạn), nhãn, màu, khoá nhớ trạng thái. MAIN_BOARD = Pipeline khách hàng; BID_BOARD = Pipeline nhà thầu (khách đã gạt công tắc
+   Mời thầu: nơi gọi truyền leads với stage = giai đoạn mời thầu, pipeStage = giai đoạn ở Pipeline khách hàng) */
+const MAIN_BOARD = { stages: STAGES, label: STAGE_LABEL, accent: stageAccent, nav: 'kd-nav-pipeline', sort: 'kd-list-sort' }
+export const BID_BOARD = { stages: BID_STAGES, label: BID_LABEL, accent: bidAccent, nav: 'kd-nav-bid', sort: 'kd-bid-list-sort', bid: true }
+
+/* board: MAIN_BOARD (mặc định) / BID_BOARD - hằng, không đổi trong lúc chạy.
+   readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): không kéo thẻ / đổi giai đoạn / xếp ưu tiên chăm sóc / đổi số sao;
    không có onDelete / onEdit: ẩn nút xoá / sửa */
-export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChange, timeFilter, onTimeFilterChange, scrollRef, onMove, onDelete, onOpenDetail, onEdit, onAddAssignee, onRemoveAssignee, readOnly }) {
-  const [nav0] = useState(readPlNav)
+const everyBid = list => (list || []).length > 0
+export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChange, timeFilter, onTimeFilterChange, scrollRef, onMove, onDelete, onOpenDetail, onEdit, onAddAssignee, onRemoveAssignee, readOnly, board = MAIN_BOARD }) {
+  const [nav0] = useState(() => readPlNav(board.nav))
   const [view, setView] = useState(() => (nav0.view === 'list' ? 'list' : 'kanban'))
   /* Tìm nhanh khách hàng (SĐT, tên...) - áp cho cả Kanban và Danh sách */
   const [q, setQ] = useState(() => (typeof nav0.q === 'string' ? nav0.q : ''))
@@ -213,7 +218,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const cdtMap = useKdMap('cdtContact')
   const cdtOf = l => { const c = cdtMap[String(l.id)] || {}; return { role: String(c.role || '').trim(), dept: String(c.dept || '').trim() } }
   const qt = q.trim()
-  const leadsQ = qt ? leadsIn.filter(l => matchQuery(l, qt, [tinhOf(l), projNameMap[String(l.id)], investorOf(l), cdtOf(l).role, cdtOf(l).dept].filter(Boolean).join(' '))) : leadsIn
+  const leadsQ = qt ? leadsIn.filter(l => matchQuery(l, qt, [tinhOf(l), projNameMap[String(l.id)], investorOf(l), cdtOf(l).role, cdtOf(l).dept, ...(board.bid ? (l.assignees || []).map(a => a && a.name) : [])].filter(Boolean).join(' '))) : leadsIn
   /* Bộ lọc Chủ đầu tư (MarkUp 2026-11-19): chỉ hiện + chỉ áp khi lọc Phòng KD Dự Án */
   const [invF, setInvF] = useState(() => arrOf(nav0.invF).map(String))
   const invKeys = l => { const v = investorOf(l); return v ? [v] : [] }
@@ -223,8 +228,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const everyLead = allLeads || leadsIn
   const dupIdx = useMemo(() => duplicateIndex(everyLead), [everyLead])
   /* Sắp xếp danh sách: theo cột (bấm tiêu đề) hoặc "Ưu tiên chăm sóc" = thứ tự kéo thả, lưu chung công ty kdOptions.careOrder {mã lead: hạng} */
-  const [sort, setSortRaw] = useState(readSort)
-  const setSort = v => { setSortRaw(v); try { localStorage.setItem(SORT_LS, JSON.stringify(v)) } catch { /* bỏ qua */ } }
+  const [sort, setSortRaw] = useState(() => readSort(board.sort))
+  const setSort = v => { setSortRaw(v); try { localStorage.setItem(board.sort, JSON.stringify(v)) } catch { /* bỏ qua */ } }
   const careRank = useKdMap('careOrder')
   const [dragRow, setDragRow] = useState(null)
   const [dropAt, setDropAt] = useState(null) // {id, after}
@@ -275,7 +280,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const [addrF, setAddrF] = useState(() => arrOf(nav0.addrF).map(String))
   const addrKey = l => tinhOf(l) || NONE
   const okAddr = l => !addrF.length || addrF.indexOf(addrKey(l)) >= 0
-  const [stageF, setStageF] = useState(() => arrOf(nav0.stageF).map(String).filter(s => STAGES.indexOf(s) >= 0))
+  const [stageF, setStageF] = useState(() => arrOf(nav0.stageF).map(String).filter(s => board.stages.indexOf(s) >= 0))
   const [valF, setValF] = useState(() => arrOf(nav0.valF).map(String).filter(v => VAL_BANDS.some(b => b[0] === v)))
   const okStage = l => !stageF.length || stageF.indexOf(l.stage) >= 0
   const okVal = l => !valF.length || valF.indexOf(bandOf(l)) >= 0
@@ -292,7 +297,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   }
   const sortVal = {
     name: l => noDau(l.name), source: l => noDau(l.source), type: l => noDau(l.projectType), addr: l => noDau(addrOf(l)),
-    star: l => rateOf(l) || null, dept: l => l.dept || '', value: l => Number(l.value) || null, stage: l => STAGES.indexOf(l.stage),
+    star: l => rateOf(l) || null, dept: l => l.dept || '', value: l => Number(l.value) || null, stage: l => board.stages.indexOf(l.stage),
     created: l => l.createdAt || '',
     investor: l => noDau(investorOf(l)), cdtRole: l => noDau(cdtOf(l).role), cdtDept: l => noDau(cdtOf(l).dept),
   }
@@ -335,7 +340,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l)), l => [srcKey(l)].filter(k => k !== NONE), 'Chưa có nguồn', k => srcName.get(k) || k, srcF)
   const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l)), staffOf, 'Chưa có người phụ trách', staffLabel)
   const forStage = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okVal(l) && okAddr(l))
-  const stageOpts = STAGES.map(st => ({ v: st, label: STAGE_LABEL[st], n: forStage.filter(l => l.stage === st).length }))
+  const stageOpts = board.stages.map(st => ({ v: st, label: board.label[st], n: forStage.filter(l => l.stage === st).length }))
   const forVal = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okAddr(l))
   const valOpts = VAL_BANDS.map(([v, label]) => ({ v, label, n: forVal.filter(l => bandOf(l) === v).length }))
   const addrOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l)), l => { const k = tinhOf(l); return k ? [k] : [] }, 'Chưa có tỉnh thành')
@@ -371,7 +376,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const kLeft = useRef(Number(nav0.left) > 0 ? Number(nav0.left) : 0)
   const kLeftWant = useRef(kLeft.current > 0 ? kLeft.current : null)
   const plSave = useRef(null)
-  plSave.current = () => writePlNav({ view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, star, invF, left: kLeft.current })
+  plSave.current = () => writePlNav(board.nav, { view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, star, invF, left: kLeft.current })
   const plTimer = useRef(null)
   useEffect(() => { plSave.current() }, [view, q, srcF, staffF, stageF, valF, addrF, star, invF])
   useEffect(() => () => { clearTimeout(plTimer.current); plSave.current() }, [])
@@ -552,13 +557,14 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
       )}
       </div>
 
+      {board.bid && !everyBid(leadsIn) && <div className="kd-bid-hint">Chưa có khách nào. Mở trang khách hàng, gạt công tắc <b>Mời thầu</b> thì khách vào bảng này.</div>}
       {/* ---- Kanban ---- */}
       <div ref={kanbanRef} className="kd-kanban" style={{ display: view === 'kanban' ? 'flex' : 'none', gap: 14, overflowX: 'auto', paddingBottom: 6 }}>
-        {STAGES.map(stageId => {
+        {board.stages.map(stageId => {
           const items = leads.filter(l => l.stage === stageId)
           const total = items.reduce((s, l) => s + l.value, 0)
-          const accent = stageAccent(stageId)
-          const isLostStage = stageId === 'truot-thau' || stageId === 'spam' || stageId === 'khong-tham-gia'
+          const accent = board.accent(stageId)
+          const isLostStage = stageId === 'truot-thau' || stageId === 'spam' || stageId === 'khong-tham-gia' || stageId === 'khong-chon'
           const headColor = accent ? accent.color : ''
           return (
             <div
@@ -575,10 +581,10 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
               }}
             >
               {/* đầu làn dạng khối màu đặc (khác thẻ khách hàng nền trắng): chấm màu + TÊN GIAI ĐOẠN, số khách ở ô tròn bên phải, tổng giá trị dòng dưới */}
-              <div className={'kd-stage-head kd-sh' + (headColor ? ' tint' : '')} title={STAGE_LABEL[stageId] + ' - ' + items.length + ' khách - ' + fmtTy(total)}>
+              <div className={'kd-stage-head kd-sh' + (headColor ? ' tint' : '')} title={board.label[stageId] + ' - ' + items.length + ' khách - ' + fmtTy(total)}>
                 <div className="kd-sh-top">
                   <i className="kd-sh-dot" aria-hidden="true" />
-                  <span className="kd-sh-l">{STAGE_LABEL[stageId]}</span>
+                  <span className="kd-sh-l">{board.label[stageId]}</span>
                   <b className="kd-sh-n">{items.length}</b>
                 </div>
                 <span className="kd-sh-v">{fmtTy(total)}</span>
@@ -587,7 +593,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
                 {!items.length && <div className="kd-stage-empty">{readOnly ? 'Chưa có khách' : 'Kéo thẻ vào đây'}</div>}
                 {items.map(l => (
                   <LeadCard
-                    key={l.id} lead={l} projMode={isDA} dups={dupIdx[String(l.id)]}
+                    key={l.id} lead={l} bid={board.bid} accentOf={board.accent} projMode={isDA} dups={dupIdx[String(l.id)]}
                     dragging={draggingId === l.id}
                     onDragStart={setDraggingId}
                     onDragEnd={() => setDraggingId(null)}
@@ -623,7 +629,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
       <div className="kd-list-body" style={{ display: view === 'list' ? 'block' : 'none' }}>
         {!listLeads.length && <div className="kd-list-empty">{qt ? 'Không có khách nào khớp "' + qt + '"' : 'Không có khách hàng'}</div>}
         {listLeads.map((l, i) => {
-          const a = stageAccent(l.stage)
+          const a = board.accent(l.stage)
           const sc = sourceColor(l.source)
           const addr = addrOf(l)
           const dups = dupIdx[String(l.id)]
@@ -674,13 +680,13 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
               <span style={{ minWidth: 0 }}><RatingStars id={String(l.id)} small readOnly={readOnly} /></span>
               {!isDA && <span style={{ padding: '3px 9px', borderRadius: 999, background: DEPT_TINT[l.dept], color: DEPT_COLOR[l.dept], fontSize: 10.5, fontWeight: 600, justifySelf: 'start' }}>{DEPT_SHORT[l.dept]}</span>}
               <span className="mono" style={{ fontSize: 12.5, color: 'var(--sales)', fontWeight: 700 }}>{fmtTy(l.value)}</span>
-              <span style={{ padding: '3px 9px', borderRadius: 999, background: a ? a.bg : 'var(--sales-tint)', color: a ? a.color : 'var(--sales)', fontSize: 11, fontWeight: 600, justifySelf: 'start' }}>{STAGE_LABEL[l.stage]}</span>
+              <span style={{ padding: '3px 9px', borderRadius: 999, background: a ? a.bg : 'var(--sales-tint)', color: a ? a.color : 'var(--sales)', fontSize: 11, fontWeight: 600, justifySelf: 'start' }}>{board.label[l.stage]}</span>
               <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{fmtDay(l.createdAt) || '—'}</span>
               <select
                 value={l.stage} onChange={e => onMove(l.id, e.target.value)} onClick={e => e.stopPropagation()} disabled={readOnly}
                 style={{ width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', fontSize: 11, padding: '5px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontFamily: 'inherit' }}
               >
-                {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+                {board.stages.map(s => <option key={s} value={s}>{board.label[s]}</option>)}
               </select>
               {onEdit ? <button type="button" className="kd-list-edit" title="Sửa thông tin khách hàng" aria-label={'Sửa ' + l.name}
                 onClick={e => { e.stopPropagation(); onEdit(l.id) }}>

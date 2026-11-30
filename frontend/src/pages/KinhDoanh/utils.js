@@ -40,6 +40,17 @@ export function stageAccent(stageId) {
   return null
 }
 
+/* Màu cột của Pipeline nhà thầu (BID_STAGES) */
+export function bidAccent(stageId) {
+  if (stageId === 'da-moi') return { border: 'var(--sales)', bg: 'var(--sales-tint)', color: 'var(--sales)' }
+  if (stageId === 'khao-sat') return { border: 'var(--primary)', bg: 'var(--primary-tint)', color: 'var(--primary)' }
+  if (stageId === 'nha-thau-bao-gia') return { border: 'var(--gold)', bg: 'var(--gold-tint)', color: 'var(--gold)' }
+  if (stageId === 'thuong-luong') return { border: 'var(--attendance)', bg: 'var(--attendance-tint)', color: 'var(--attendance)' }
+  if (stageId === 'chon-thau') return { border: 'var(--success)', bg: 'var(--success-tint)', color: 'var(--success)' }
+  if (stageId === 'khong-chon') return { border: 'var(--danger)', bg: 'var(--danger-tint)', color: 'var(--danger)' }
+  return null
+}
+
 export function startOfWeek(d) {
   const x = new Date(d)
   const day = (x.getDay() + 6) % 7 // Thứ hai = 0

@@ -12,6 +12,14 @@ export const STAGE_LABEL = {
   'chot-hd': 'Chốt hợp đồng', 'bao-gia-thi-cong': 'Báo giá (Thi công)', 'thiet-ke': 'Dự án (Thiết kế)', 'thi-cong': 'Dự án (Thi công)',
   'khong-tham-gia': 'Không tham gia', 'truot-thau': 'Đã trượt thầu', 'spam': 'Spam',
 }
+/* Pipeline nhà thầu (tab 'moi-thau'): giai đoạn mời thầu của khách đã gạt công tắc Mời thầu, lưu ở kdOptions.moiThau[mã khách].stage
+   (không có = BID_STAGES[0]), độc lập với giai đoạn của Pipeline khách hàng */
+export const BID_STAGES = ['da-moi', 'khao-sat', 'nha-thau-bao-gia', 'thuong-luong', 'chon-thau', 'khong-chon']
+export const BID_LABEL = {
+  'da-moi': 'Đã mời thầu', 'khao-sat': 'Khảo sát công trình', 'nha-thau-bao-gia': 'Nhà thầu báo giá', 'thuong-luong': 'Thương lượng',
+  'chon-thau': 'Chọn thầu', 'khong-chon': 'Không chọn',
+}
+export const bidStageOf = v => (v && BID_STAGES.indexOf(v.stage) >= 0 ? v.stage : BID_STAGES[0])
 /* Các giai đoạn được đồng bộ sang tab Dự án (localStorage siteflow-synced-projects) */
 export const SYNC_STAGES = ['thiet-ke', 'thi-cong', 'tu-van', 'dam-phan']
 
@@ -66,9 +74,12 @@ export const TIME_FILTER_OPTIONS = [
 
 /* ---------- Tab chính ---------- */
 export const SALES_TABS = [
-  ['overview', 'Tổng quan'], ['pipeline', 'Pipeline khách hàng'], ['design-board', 'Dự án (Thiết kế)'],
+  ['overview', 'Tổng quan'], ['pipeline', 'Pipeline khách hàng'], ['moi-thau', 'Pipeline nhà thầu'], ['design-board', 'Dự án (Thiết kế)'],
   ['construction-board', 'Dự án (Thi công)'], ['tasks', 'Nhiệm vụ'], ['nhansu', 'Cơ cấu phòng ban'],
 ]
+
+/* Tab không có trong danh mục phân quyền (access/catalog.json): Pipeline nhà thầu dùng quyền của tab Pipeline khách hàng */
+export const SALES_FREE_TABS = ['moi-thau']
 
 /* ---------- Tổng quan (Overview dashboard) ---------- */
 export const OV_TREND_CFG = {
