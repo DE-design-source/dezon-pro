@@ -259,8 +259,9 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const src = srcSplit_(form.source, channels)
   const srcPages = useMemo(() => {
     const ofK = list => [...new Set(list.map(s => srcSplit_(s, channels)).filter(x => x.kenh === src.kenh && x.page).map(x => x.page))]
-    const base = ofK([...LEAD_SOURCES, ...(leads || []).map(l => l && l.source ? String(l.source) : '').filter(Boolean)])
-    return { base, extra: ofK(srcExtra).filter(p => base.indexOf(p) < 0) }
+    const base = ofK([...LEAD_SOURCES, ...srcLabels(leads).values()])   // mỗi nguồn 1 cách viết (dùng nhiều nhất)
+    const seen = new Set(base.map(srcFold))
+    return { base, extra: ofK(srcExtra).filter(p => { const k = srcFold(p); return !seen.has(k) && seen.add(k) }) }
   }, [channels, src.kenh, srcExtra, leads])
   /* Bỏ tên kênh gõ lặp ở ô Trang ("Zalo Decox" khi Kênh đã là Zalo -> "Decox") */
   const cleanPage = p => {
@@ -278,7 +279,11 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   /* Trang mới gõ thêm: lưu cả chuỗi nguồn vào danh sách nguồn công ty (kdOptions.source) như ô Nguồn cũ */
   const addSrcPage = p => { const s = srcJoin_(src.kenh, cleanPage(p)); if (s !== src.kenh && srcExtra.indexOf(s) < 0 && LEAD_SOURCES.indexOf(s) < 0) saveKdOptions('source', [...srcExtra, s]) }
   const removeSrcPage = p => { const s = srcJoin_(src.kenh, p); saveKdOptions('source', srcExtra.filter(x => x !== s)) }
-  const addKenh = k => saveKdOptions('srcKenh', [...kenhExtra, k])
+  /* Kênh mới; chữ bắt đầu bằng kênh mặc định ("Facebook Trang X") là trang của kênh đó nên lưu vào danh sách nguồn */
+  const addKenh = k => {
+    if (srcSplit_(k, SRC_CHANNELS).kenh !== SRC_OTHER) { if (srcExtra.indexOf(k) < 0) saveKdOptions('source', [...srcExtra, k]) }
+    else if (!kenhExtra.some(x => srcFold(x) === srcFold(k))) saveKdOptions('srcKenh', [...kenhExtra, k])
+  }
   const removeKenh = k => {
     if (srcExtra.indexOf(k) >= 0) saveKdOptions('source', srcExtra.filter(x => x !== k))
     if (kenhExtra.indexOf(k) >= 0) saveKdOptions('srcKenh', kenhExtra.filter(x => x !== k))

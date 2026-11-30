@@ -56,7 +56,10 @@ function mergeKey(cur, before, after) {
     const o = before || [], c = cur || []
     const removed = o.filter(x => after.indexOf(x) < 0)
     const added = after.filter(x => o.indexOf(x) < 0)
-    return [...c.filter(x => removed.indexOf(x) < 0), ...added.filter(x => c.indexOf(x) < 0)]
+    const kept = c.filter(x => removed.indexOf(x) < 0)
+    // 2 người cùng thêm 1 mục chỉ khác hoa thường / khoảng trắng: giữ mục đã có trên máy chủ
+    const dup = x => kept.some(y => y === x || (typeof x === 'string' && typeof y === 'string' && srcFold(x) === srcFold(y)))
+    return [...kept, ...added.filter(x => !dup(x))]
   }
   return after
 }
@@ -142,11 +145,14 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
   const nLink = link.filter(x => !qq || x.toLowerCase().indexOf(qq) >= 0).length
   const pick = v => { onChange(v); setOpen(false); setEdit(false); setQ(''); setPend('') }
   /* Mục đã có khớp chữ gõ: đúng từng chữ trước, rồi mới bỏ qua hoa thường / khoảng trắng */
-  const matchOf = v => { const k = srcFold(v); return !k ? '' : all.find(x => x === v.trim()) || all.find(x => srcFold(x) === k) || (canon && canon(v)) || '' }
+  const inList = v => { const k = srcFold(v); return !k ? '' : all.find(x => x === v.trim()) || all.find(x => srcFold(x) === k) || '' }
+  const matchOf = v => (srcFold(v) ? inList(v) || (canon && canon(v)) || '' : '')
   const addText = (text, stay) => {
     const v = text.normalize('NFC').replace(/\s+/g, ' ').trim(); if (!v) return
     const hit = matchOf(text)
-    if (!hit) { if (onAdd) onAdd(v); else saveKdOptions(optKey, [...extra, v]) }
+    if (stay && inList(text)) return   // đang sửa danh sách: mục đã có -> giữ chữ, hiện dòng báo trùng
+    const item = hit || v
+    if (!hit || stay) { if (onAdd) onAdd(item); else saveKdOptions(optKey, [...extra, item]) }
     setQ('')
     if (!stay) pick(hit || v)
   }
@@ -185,7 +191,8 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
                 <span>{x}</span>{x === value && <em>✓</em>}
               </div>
             ))}
-            {q.trim() && !hitQ && (
+            {q.trim() && inList(q) && <div className="kd-sl-dup" role="status">Đã có "{inList(q)}", không tạo mục trùng{edit ? '' : ' - Enter để chọn'}</div>}
+            {q.trim() && (edit ? !inList(q) : !hitQ) && (
               <div className="kd-sl-opt add" onClick={add}>+ Thêm "{q.trim()}" vào danh sách</div>
             )}
             {!edit && hitQ && all.indexOf(hitQ) < 0 && (
