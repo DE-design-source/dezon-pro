@@ -4,7 +4,6 @@
 .cd-aic2-hr{display:inline-flex; align-items:center; gap:10px; min-width:0;}
 .cd-aic2-engine{font-size:11px; font-weight:600; color:var(--cd-violet); background:var(--cd-violet-bg); border-radius:999px; padding:2px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;}
 .cd-aic2-hr .cd-link-btn:disabled{opacity:.5; cursor:default;}
-.cd-aic2-intro{margin:0; font-size:12.5px; line-height:1.5; color:var(--cd-muted);}
 .cd-aic2-note{margin:0; font-size:12px; line-height:1.45; color:var(--cd-amber); background:var(--cd-amber-bg); border-radius:8px; padding:6px 10px;}
 
 .cd-aic2-list{display:flex; flex-direction:column; gap:10px; max-height:420px; overflow-y:auto; padding:10px; margin:0 -4px; background:var(--cd-soft); border:1px solid var(--cd-line2); border-radius:10px;}
@@ -58,10 +57,23 @@
 
 html[data-theme="dark"] .cd-aic2-mic.on{background:rgba(240,68,56,.2); border-color:#F04438; color:#F97066;}
 
-/* Khung Hỏi AI bám theo khi cuộn trang (cột phải kéo dài hết chiều cao lưới để thẻ dính được); quá cao thì tự cuộn bên trong.
-   Màn hẹp (1 cột) thì không dính. */
-.cd2 .cd-col-side{align-self:stretch;}
-.cd2 .cd-col-side > .cd-aic2{position:sticky; top:12px; z-index:2; max-height:calc(100vh - 110px); overflow:auto;}
-@container cd (max-width: 1100px){
-  .cd2 .cd-col-side > .cd-aic2{position:static; max-height:none; overflow:visible;}
-}
+/* Khối nằm trong khung Dezbot: bỏ khung thẻ, danh sách tin chiếm phần trống, ô nhập ở đáy */
+.cd.kd-ai-ask{flex:1; min-height:0; max-width:none; margin:0; padding:0 18px 16px; gap:10px;}
+.kd-ai-ask > .cd-aic2{flex:1; min-height:0; padding:1px 2px 4px; border:0; background:none; box-shadow:none; overflow-y:auto;}
+.kd-ai-ask .cd-aic2-list{flex:1 1 0; min-height:160px; max-height:none; margin:0;}
+.kd-ai-ask > .cd-aic2 > *{flex-shrink:0;}
+.kd-ai-ask > .cd-aic2 > .cd-aic2-list{flex-shrink:1;}
+.kd-ai-ask .cd-link-btn{flex:none; margin:0; padding:2px 0; white-space:nowrap; color:var(--cd-orange);}
+.kd-ai-ask .cd-aic2-chips{margin-top:auto;}
+.kd-ai-ask .cd-aic2-hr{justify-content:space-between;}
+.kd-ai-who{flex:none; display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--cd-line); border-radius:10px; background:var(--cd-soft);}
+.kd-ai-who > div{flex:1; min-width:0;}
+.kd-ai-who b, .kd-ai-who small, .kd-ai-pick b, .kd-ai-pick small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.kd-ai-who b, .kd-ai-pick b{font-size:13px; font-weight:600; color:var(--cd-text);}
+.kd-ai-who small, .kd-ai-pick small{font-size:11.5px; color:var(--cd-muted);}
+.kd-ai-pickq{flex:none; height:36px; padding:0 11px; border:1px solid var(--cd-btn-line); border-radius:8px; background:var(--cd-card); color:var(--cd-text); font:inherit; font-size:13px; outline:none;}
+.kd-ai-pickq:focus{border-color:var(--cd-orange);}
+.kd-ai-pick{flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:2px;}
+.kd-ai-pick button{flex:none; padding:8px 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
+.kd-ai-pick button:hover, .kd-ai-pick button:focus-visible{background:var(--cd-soft); outline:none;}
+.kd-ai-pick p{margin:0; padding:8px 10px; font-size:12.5px; color:var(--cd-muted);}

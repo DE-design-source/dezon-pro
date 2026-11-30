@@ -28,6 +28,9 @@ type Deps struct {
 	Access contracts.AccessGranter
 	// HR: vai trò HR của tài khoản (M14.7) - subadmin không quản lý nhân viên có vai trò HR cao hơn mình. nil = không kiểm.
 	HR contracts.HRRoleReader
+	// LeadScopes: phạm vi khách hàng Kinh doanh (N25) - subadmin bị giới hạn: tài khoản mình tạo nhận phạm vi của mình, chỉ
+	// quản lý được tài khoản có phạm vi nằm trong phạm vi của mình. nil = không kiểm (sales dựng sau users: gắn bằng SetLeadScopeManager).
+	LeadScopes contracts.LeadScopeManager
 }
 
 // Service: nghiệp vụ tài khoản.
@@ -39,6 +42,7 @@ type Service struct {
 	renames   contracts.UserRenameListener
 	access    contracts.AccessGranter
 	hr        contracts.HRRoleReader
+	scopes    contracts.LeadScopeManager
 }
 
 var (
@@ -50,7 +54,7 @@ var (
 
 // New tạo service.
 func New(d Deps) *Service {
-	return &Service{repo: NewRepository(d.DB), cfg: d.Cfg, access: d.Access, hr: d.HR}
+	return &Service{repo: NewRepository(d.DB), cfg: d.Cfg, access: d.Access, hr: d.HR, scopes: d.LeadScopes}
 }
 
 // SetCompanyReader: users <- companies (getCongTy, A:340).
@@ -61,6 +65,9 @@ func (s *Service) SetSessionInvalidator(si contracts.SessionInvalidator) { s.ses
 
 // SetRenameListener: users -> sales (đổi họ tên thì tên người phụ trách đã lưu đổi theo, chỉ bản Go).
 func (s *Service) SetRenameListener(l contracts.UserRenameListener) { s.renames = l }
+
+// SetLeadScopeManager: users -> sales (phạm vi khách hàng N25 khi subadmin bị giới hạn tạo / quản lý tài khoản).
+func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes = m }
 
 // notifyRename: sau khi đã lưu, họ tên (trim) thật sự đổi sang tên khác rỗng -> báo listener với công ty CỦA TÀI KHOẢN
 // (u = dòng trước khi sửa). Lỗi / panic chỉ ghi log, không đổi kết quả của hàm gọi.

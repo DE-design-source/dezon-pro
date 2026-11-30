@@ -6,7 +6,6 @@ import { useKdMap, saveKdOptions } from '../ShortlistSelect'
 import { phoneNorms } from '../../utils'
 import './ai.css'
 import './scoreai2.css'
-import { LiveCoachCards } from './CdLiveCoach'
 
 /* Khối AI của trang khách hàng (Customer Dashboard): 1 Timeline đề xuất · 2 Phân tích chiến lược · 3 Đề xuất hành động
    · Nguồn dữ liệu AI đã phân tích. Dữ liệu: customerApi getInsights / generateInsights (lưu database, máy chủ gọi Gemini
@@ -640,7 +639,6 @@ export default function CdAi({ lead, interactions, live, onLive, readOnly }) {
               <span className="cd-ai-empty-d">AI đọc lịch sử chăm sóc, chỉ số và hồ sơ khách để đề xuất hành động, nhận định rủi ro và lộ trình chốt.</span>
             </div>
           )}
-        {live && <LiveCoachCards leadId={id} />}
         {toastEl}
       </div>
     )
@@ -754,7 +752,6 @@ export default function CdAi({ lead, interactions, live, onLive, readOnly }) {
             </div>
           )}
         </div>
-        {live && <LiveCoachCards leadId={id} />}
       </section>
 
       <section className="cd-ai-sec">

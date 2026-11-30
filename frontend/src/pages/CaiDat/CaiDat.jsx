@@ -22,6 +22,8 @@ import DisplayTab from './components/DisplayTab'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { QsDataProvider } from '../QS/state/QsData'
 import QsSettingsPanels, { useQsSettingsTabs } from '../QS/QsSettingsPanels'
+import { useQsSession } from '../QS/session/QsSession'
+import AiSettingsPanel from './components/AiSettingsPanel'
 import SysDefaultBar from './components/SysDefaultBar'
 import { sysSection, useSysDefaults } from '../../services/systemDefaultsService'
 import { useNavHidden } from '../../hooks/useNavHidden'
@@ -68,6 +70,10 @@ const QS_ICONS = {
   'qs-yeucau':<svg {...tabIcon}><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></svg>,
 }
 
+/* Cấu hình AI của Kinh doanh (chuyển từ tab của trang Kinh doanh): ngay dưới Admin, chỉ admin / super */
+const AI_KEY = 'ai-config'
+const AI_ICON = <svg {...tabIcon}><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z" /><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></svg>
+
 export default function CaiDat() {
   return (
     <QsDataProvider>
@@ -85,6 +91,8 @@ function CaiDatRoot() {
   const tabParam = params.get('tab')
   useEffect(() => { if (tabParam) setTab(tabParam) }, [tabParam])
   const qsTabs = useQsSettingsTabs()
+  const { me, isAdmin, isSuper } = useQsSession()
+  const aiOk = !!me && (isAdmin || isSuper)
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
@@ -139,6 +147,12 @@ function CaiDatRoot() {
               {t.label}
             </button>
           ))}
+          {aiOk && (
+            <button className={`cd-settings-tab${activeTab === AI_KEY ? ' active' : ''}`} onClick={() => setActiveTab(AI_KEY)}>
+              {AI_ICON}
+              Cấu hình AI
+            </button>
+          )}
           {qsTabs.some(t => t.key !== 'qs-admin' && !SUPER_KEYS.includes(t.key)) && (
             <div style={NAV_GROUP_H}>QS Pro</div>
           )}
@@ -171,6 +185,7 @@ function CaiDatRoot() {
               </div>
             ))}
           </SettingsContext.Provider>
+          {aiOk && <AiSettingsPanel active={activeTab === AI_KEY} />}
           <QsSettingsPanels active={activeTab} />
         </div>
       </div>

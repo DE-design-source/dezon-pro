@@ -4,7 +4,7 @@ import { isSystemEntry, daysBetween, todayIso } from './CdCare'
 import useDictation from './useDictation'
 import './aichat.css'
 
-/* Khối "Hỏi AI" (cột phụ trang khách hàng): hỏi về khách hoặc nhờ AI sửa 1 phần của bản Phân tích AI.
+/* Khối "Hỏi AI" (trong khung Dezbot của Kinh doanh, Dezbot.jsx): hỏi về khách hoặc nhờ AI sửa 1 phần của bản Phân tích AI.
    Máy chủ: chatInsight -> {reply, proposal: null | {section, summary, content: đủ 4 phần, generatedAt, editedAt}, engine, model}; không lưu hội thoại.
    Áp dụng đề xuất: tải bản mới nhất (getInsights), generatedAt + editedAt phải trùng bản mà đề xuất dựa vào (máy chủ
    trả kèm proposal; sửa tay hoặc áp dụng đề xuất khác đổi editedAt -> báo đã đổi), chỉ thay phần proposal.section
@@ -40,7 +40,8 @@ function contextChips({ lead, ins, score, interactions, msgs }) {
   const real = (interactions || []).filter(x => x && !isSystemEntry(x) && x.date)
   const lastDate = real.reduce((m, x) => (String(x.date) > m ? String(x.date).slice(0, 10) : m), '')
   const gap = lastDate ? daysBetween(lastDate, todayIso()) : null
-  if (gap === null) add('Soạn tin Zalo làm quen với khách')
+  if (!interactions) { /* lịch sử chăm sóc chưa tải: bỏ gợi ý theo số ngày liên hệ */ }
+  else if (gap === null) add('Soạn tin Zalo làm quen với khách')
   else if (gap >= 7) add('Soạn tin Zalo hỏi thăm sau ' + gap + ' ngày chưa liên hệ')
   const locked = score && Array.isArray(score.criteria) ? score.criteria.filter(c => c && c.lock) : []
   if (locked.length) add('Làm sao gỡ điểm liệt "' + locked[0].label + '"?')
@@ -55,6 +56,29 @@ function contextChips({ lead, ins, score, interactions, msgs }) {
   ;['Tóm tắt khách này', 'Rủi ro lớn nhất là gì?'].forEach(add)
   return out
 }
+
+/* Nhãn ngắn trên chip; bấm vẫn gửi nguyên câu đầy đủ cho AI */
+const CHIP_LABEL = {
+  'Gợi ý câu hỏi khai thác nhu cầu cho lần gọi đầu': 'Câu hỏi lần gọi đầu',
+  'Nhân sự mới nhận khách nên bắt đầu từ đâu?': 'Bắt đầu từ đâu?',
+  'Gợi ý concept phù hợp với khách này': 'Gợi ý concept',
+  'Cách thuyết phục khách chấp nhận báo giá': 'Thuyết phục báo giá',
+  'Khách lăn tăn về giá, nên đàm phán thế nào?': 'Đàm phán giá',
+  'Checklist cần chuẩn bị trước khi ký hợp đồng': 'Checklist ký hợp đồng',
+  'Cách trình bày báo giá thi công cho khách': 'Trình bày báo giá',
+  'Việc cần làm để chuyển khách sang thi công': 'Chuyển sang thi công',
+  'Cách giữ khách hài lòng trong lúc thi công': 'Giữ khách hài lòng',
+  'Giải thích vì sao nên sửa như vậy': 'Vì sao sửa vậy?',
+  'Viết ngắn gọn hơn': 'Ngắn gọn hơn',
+  'Nên làm gì tiếp với khách này?': 'Làm gì tiếp?',
+  'Soạn tin Zalo làm quen với khách': 'Tin Zalo làm quen',
+  'Cần hỏi khách gì để chốt mốc khởi công?': 'Hỏi mốc khởi công',
+  'Thêm mốc khảo sát công trình vào timeline': 'Thêm mốc khảo sát',
+  'Viết lại tin Zalo thân thiện hơn': 'Zalo thân thiện hơn',
+  'Rủi ro lớn nhất là gì?': 'Rủi ro lớn nhất',
+  'Tóm tắt khách này': 'Tóm tắt khách',
+}
+const chipLabel = s => CHIP_LABEL[s] || (s.indexOf('Soạn tin Zalo hỏi thăm') === 0 ? 'Tin Zalo hỏi thăm' : s.replace(/^Làm sao gỡ điểm liệt (".*")\?$/, 'Gỡ điểm liệt $1'))
 
 const skey = id => 'kd-aichat-' + id
 let seq = 0
@@ -119,7 +143,8 @@ function Preview({ section, content }) {
   return null
 }
 
-export default function CdAiChat({ lead, interactions }) {
+/* active = đang hiện trên màn hình (khung Dezbot mở, đang ở phần Hỏi AI); ẩn đi thì tắt micro */
+export default function CdAiChat({ lead, interactions, active = true }) {
   const id = lead ? lead.id : null
   const [msgs, setMsgs] = useState(() => (id == null ? [] : loadMsgs(id)))
   const [input, setInput] = useState('')
@@ -136,6 +161,8 @@ export default function CdAiChat({ lead, interactions }) {
   idRef.current = id
 
   const dict = useDictation(t => setInput(s => (s && s.trim() ? s.replace(/\s+$/, '') + ' ' + t : t)))
+
+  useEffect(() => { if (!active) dict.stop(); else if (taRef.current) taRef.current.focus() }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function loadGen() {
     if (id == null) return
@@ -241,15 +268,13 @@ export default function CdAiChat({ lead, interactions }) {
 
   return (
     <section className="cd-card cd-aic2" aria-label="Hỏi AI">
-      <div className="cd-card-h">
-        <span className="cd-card-t cd-aic2-t">Hỏi AI</span>
-        <span className="cd-aic2-hr">
+      {(engineLabel || msgs.length > 0) && (
+        <div className="cd-aic2-hr">
           {engineLabel && <span className="cd-aic2-engine">{engineLabel}</span>}
           {msgs.length > 0 && <button type="button" className="cd-link-btn" disabled={sending} onClick={clearAll}>Xoá hội thoại</button>}
-        </span>
-      </div>
-      <p className="cd-aic2-intro">Hỏi về khách này hoặc nhờ AI sửa phần phân tích (timeline, chiến lược, đề xuất hành động, gợi ý)</p>
-      {gen === null && <p className="cd-aic2-note">Khách chưa có bản phân tích: AI vẫn trả lời câu hỏi; muốn nhờ sửa, bấm "Phân tích ngay" trước.</p>}
+        </div>
+      )}
+      {gen === null && <p className="cd-aic2-note">Chưa có bản phân tích, AI chỉ trả lời câu hỏi</p>}
 
       {(msgs.length > 0 || sending || err) && (
         <div className="cd-aic2-list" ref={listRef} aria-live="polite">
@@ -280,7 +305,7 @@ export default function CdAiChat({ lead, interactions }) {
       )}
 
       <div className="cd-aic2-chips">
-        {contextChips({ lead, ins, score, interactions, msgs }).map(c => <button key={c} type="button" className="cd-aic2-chip" disabled={sending} onClick={() => send(c)}>{c}</button>)}
+        {contextChips({ lead, ins, score, interactions, msgs }).map(c => <button key={c} type="button" className="cd-aic2-chip" title={c} disabled={sending} onClick={() => send(c)}>{chipLabel(c)}</button>)}
       </div>
 
       <div className="cd-aic2-box">

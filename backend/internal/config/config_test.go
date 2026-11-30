@@ -57,6 +57,7 @@ func TestLoadDefaults(t *testing.T) {
 		// tệp chat: chưa đặt CHAT_S3_ENDPOINT = tắt; giới hạn mặc định
 		ChatS3Bucket: "chat-media", ChatS3Region: "us-east-1", ChatMediaMaxImageMB: 25, ChatMediaMaxFileMB: 100, ChatMediaDailyMB: 2048,
 		ChatMediaURLTTLMin: 60,
+		GeminiLiveModel:    "gemini-3.5-flash-lite",
 		GeminiModel:        "gemini-3.8-flash", // chưa đặt GEMINI_API_KEY = phân tích khách hàng theo quy tắc
 	}
 	if !reflect.DeepEqual(c, want) {
@@ -239,6 +240,7 @@ func TestLoadValues(t *testing.T) {
 		ChatAccessTTLMin: 15, ChatRefreshTTLDays: 30, SMTPPort: 587,
 		ChatS3Bucket: "chat-media", ChatS3Region: "us-east-1", ChatMediaMaxImageMB: 25, ChatMediaMaxFileMB: 100, ChatMediaDailyMB: 2048,
 		ChatMediaURLTTLMin: 60,
+		GeminiLiveModel:    "gemini-3.5-flash-lite",
 		GeminiModel:        "gemini-3.8-flash", // chưa đặt GEMINI_API_KEY = phân tích khách hàng theo quy tắc
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -77,6 +77,13 @@ func (s *Service) SetProjData(ctx context.Context, a *actor.Actor, maDA, khoa, g
 	if jsval.IsUndefined(giaTri) {
 		giaTri = nil
 	}
+	if k == kdOptKey { // N25: người bị giới hạn phạm vi khách không đọc / ghi đè được mục của khách khác (kdoptions_scope.go)
+		v, err := s.kdScopeWrite(ctx, a, ma, giaTri)
+		if err != nil {
+			return nil, err
+		}
+		giaTri = v
+	}
 	nguoiSua := ""
 	if a != nil {
 		nguoiSua = a.U

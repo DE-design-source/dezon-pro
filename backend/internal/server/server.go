@@ -55,6 +55,7 @@ type Server struct {
 
 	reports   contracts.ReportRunner   // module reports, cho job nền
 	expiry    contracts.ExpiryReminder // module companies: nhắc gia hạn trong ứng dụng (M17.3), cho job nền
+	lark      contracts.LarkScheduler  // module larkreport: kênh Lark theo lịch (N26), cho job nền
 	chatSched func()                   // module chat: bật worker gửi tin hẹn giờ (dừng trong chat Shutdown)
 	swaggerOn bool                     // /api-docs có bật không
 
@@ -284,6 +285,9 @@ func (s *Server) Reports() contracts.ReportRunner { return s.reports }
 
 // Expiry trả phần nhắc gia hạn của module companies (job nền dùng, M17.3).
 func (s *Server) Expiry() contracts.ExpiryReminder { return s.expiry }
+
+// Lark trả phần gửi theo lịch của module larkreport (job nền dùng, N26); chưa nối -> nil (job kênh Lark không bật).
+func (s *Server) Lark() contracts.LarkScheduler { return s.lark }
 
 // StartChatScheduler bật worker gửi tin hẹn giờ của chat (cmd/api gọi; test dựng server không gọi nên không có goroutine nền).
 // Worker dừng khi server tắt (chat Shutdown đã đăng ký OnShutdown).

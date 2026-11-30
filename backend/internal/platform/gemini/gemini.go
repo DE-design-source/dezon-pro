@@ -4,6 +4,7 @@
 package gemini
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -56,6 +57,7 @@ type Client struct {
 
 	fastMu sync.Mutex
 	noFast map[string]bool // model không nhận thinkingLevel (GenerateJSONFast gọi thẳng kiểu thường)
+	noMin  map[string]bool // model không nhận thinkingLevel minimal (GenerateJSONLive gọi thẳng GenerateJSONFast)
 }
 
 // ModelInfo: 1 model Gemini dùng được cho generateContent (ID không có tiền tố "models/").
@@ -184,6 +186,118 @@ func (c *Client) GenerateJSONFast(ctx context.Context, model, system, prompt str
 		c.fastMu.Unlock()
 	}
 	return c.generate(ctx, c.http, model, system, []part{{Text: prompt}}, nil)
+}
+
+// GenerateJSONLive như GenerateJSONFast nhưng bảo model gần như không "suy nghĩ" (thinkingLevel minimal): gợi ý trực tiếp khi Live
+// với model nhẹ trả sau ~1-2 giây. Model không nhận minimal -> GenerateJSONFast và nhớ lại.
+func (c *Client) GenerateJSONLive(ctx context.Context, model, system, prompt string) (string, error) {
+	key := strings.TrimPrefix(strings.TrimSpace(model), "models/")
+	if key == "" {
+		key = c.model
+	}
+	c.fastMu.Lock()
+	no := c.noMin[key]
+	c.fastMu.Unlock()
+	if !no {
+		out, err := c.generate(ctx, c.http, model, system, []part{{Text: prompt}}, map[string]any{"thinkingConfig": map[string]any{"thinkingLevel": "minimal"}})
+		if err == nil || !strings.Contains(err.Error(), "HTTP 400") || !strings.Contains(strings.ToLower(err.Error()), "think") {
+			return out, err
+		}
+		c.fastMu.Lock()
+		if c.noMin == nil {
+			c.noMin = map[string]bool{}
+		}
+		c.noMin[key] = true
+		c.fastMu.Unlock()
+	}
+	return c.GenerateJSONFast(ctx, model, system, prompt)
+}
+
+// GenerateJSONLiveStream như GenerateJSONLive nhưng nhận dần: onText(toàn bộ chữ tới lúc này) sau mỗi đoạn (gọi từ goroutine hiện tại).
+// Model không nhận minimal -> GenerateJSONLive (không nhận dần).
+func (c *Client) GenerateJSONLiveStream(ctx context.Context, model, system, prompt string, onText func(string)) (string, error) {
+	key := strings.TrimPrefix(strings.TrimSpace(model), "models/")
+	if key == "" {
+		key = c.model
+	}
+	c.fastMu.Lock()
+	no := c.noMin[key]
+	c.fastMu.Unlock()
+	if no {
+		return c.GenerateJSONLive(ctx, model, system, prompt)
+	}
+	body := request{Contents: []content{{Role: "user", Parts: []part{{Text: prompt}}}},
+		GenerationConfig: map[string]any{"responseMimeType": "application/json", "temperature": 0.4, "thinkingConfig": map[string]any{"thinkingLevel": "minimal"}}}
+	if system != "" {
+		body.SystemInstruction = &content{Parts: []part{{Text: system}}}
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/models/"+url.PathEscape(key)+":streamGenerateContent?alt=sse", bytes.NewReader(b))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", c.key)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("gemini: không gọi được API: %w", scrub(err, c.key))
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, maxBody))
+		if res.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(string(raw)), "think") {
+			return c.GenerateJSONLive(ctx, model, system, prompt) // thử lại và nhớ model không nhận minimal
+		}
+		var out response
+		msg := http.StatusText(res.StatusCode)
+		if json.Unmarshal(raw, &out) == nil && out.Error != nil && out.Error.Message != "" {
+			msg = out.Error.Message
+		}
+		return "", fmt.Errorf("gemini: HTTP %d: %s", res.StatusCode, strings.ReplaceAll(msg, c.key, "***"))
+	}
+	var sb strings.Builder
+	finish := ""
+	sc := bufio.NewScanner(io.LimitReader(res.Body, maxBody))
+	sc.Buffer(make([]byte, 64<<10), maxBody)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "data:")
+		if !ok {
+			continue
+		}
+		var ev response
+		if json.Unmarshal([]byte(data), &ev) != nil {
+			continue
+		}
+		if ev.PromptFeedback != nil && ev.PromptFeedback.BlockReason != "" {
+			return "", errors.New("gemini: yêu cầu bị chặn (" + ev.PromptFeedback.BlockReason + ")")
+		}
+		if len(ev.Candidates) == 0 {
+			continue
+		}
+		n := sb.Len()
+		for _, p := range ev.Candidates[0].Content.Parts {
+			if !p.Thought {
+				sb.WriteString(p.Text)
+			}
+		}
+		if ev.Candidates[0].FinishReason != "" {
+			finish = ev.Candidates[0].FinishReason
+		}
+		if sb.Len() > n && onText != nil {
+			onText(sb.String())
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return "", fmt.Errorf("gemini: đọc phản hồi lỗi: %w", scrub(err, c.key))
+	}
+	text := strings.TrimSpace(sb.String())
+	if text == "" {
+		return "", errors.New("gemini: kết quả rỗng (" + finish + ")")
+	}
+	return text, nil
 }
 
 // GenerateJSONParts như GenerateJSONWith nhưng nội dung gồm nhiều phần (vd âm thanh + chữ); timeout riêng dài hơn (5 phút).

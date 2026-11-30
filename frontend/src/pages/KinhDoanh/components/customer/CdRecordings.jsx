@@ -3,7 +3,7 @@ import { listRecordings, updateRecording, reprocessRecording, deleteRecording, e
 import { mediaUrl } from '../../../QS/api/files'
 import './recordings.css'
 
-/* Khối "Hội thoại đã ghi" (cột phụ trang khách hàng, ngay dưới Hỏi AI / Live): các cuộc trò chuyện đã ghi bằng Live.
+/* Khối "Hội thoại đã ghi" (cột phụ trang khách hàng, ngay trên Live): các cuộc trò chuyện đã ghi bằng Live.
    Máy chủ lưu ghi âm + bản chữ trực tiếp rồi nhờ Gemini tách giọng Nhân viên / Khách ở nền (status 'processing' -> 'done' | 'failed');
    khối tự hỏi lại mỗi 4 giây khi còn bản đang xử lý, xong thì báo 'activities' để Cập nhật chăm sóc tải lại.
    Bấm nhãn người nói trên 1 câu để đổi Nhân viên <-> Khách (lưu ngay, máy chủ ghi lại cả mục chăm sóc).
@@ -11,6 +11,8 @@ import './recordings.css'
    readOnly (N21: không có quyền Sửa): chỉ nghe / đọc, không đổi người nói, ẩn nút Thử lại / Phân tích lại / Xoá. */
 
 const SHOW = 3
+/* Lý do lỗi ngắn gọn: mất kết nối thì không in địa chỉ máy chủ */
+const why = e => (e && e.name === 'QsUnreachableError' ? 'mất kết nối máy chủ' : (e && e.message) || 'lỗi')
 const POLL_MS = 4000
 const KIND = { meeting: 'Gặp mặt', call: 'Gọi điện' }
 const pad = n => String(n).padStart(2, '0')
@@ -30,7 +32,7 @@ export default function CdRecordings({ lead, readOnly }) {
   const leadId = lead ? String(lead.id) : ''
   const [recs, setRecs] = useState([])
   const [all, setAll] = useState(false)
-  const [open, setOpen] = useState({})      // {id: true|false}: mở / thu gọn hội thoại (mặc định chỉ mở bản mới nhất)
+  const [open, setOpen] = useState({})      // {id: true|false}: mở / thu gọn hội thoại (mặc định thu gọn)
   const [errs, setErrs] = useState({})      // {id: lỗi thao tác gần nhất}
   const [busy, setBusy] = useState({})      // {id: 'reprocess'|'delete'|'flip'}
   const seq = useRef(0)
@@ -92,7 +94,7 @@ export default function CdRecordings({ lead, readOnly }) {
       emitLeadChange(leadId, 'activities')
     }, e => {
       if (!alive.current) return
-      setErr(r.id, 'Không đổi được người nói: ' + ((e && e.message) || 'lỗi'))
+      setErr(r.id, 'Không đổi được người nói: ' + why(e))
       load()
     }).finally(() => { if (alive.current) setB(r.id, '') })
   }
@@ -100,7 +102,7 @@ export default function CdRecordings({ lead, readOnly }) {
     if (readOnly || busy[r.id]) return
     setB(r.id, 'reprocess'); setErr(r.id, '')
     reprocessRecording(r.id).then(saved => { if (alive.current) put(saved) }, e => {
-      if (alive.current) setErr(r.id, 'Không phân tích lại được: ' + ((e && e.message) || 'lỗi'))
+      if (alive.current) setErr(r.id, 'Không phân tích lại được: ' + why(e))
     }).finally(() => { if (alive.current) setB(r.id, '') })
   }
   const remove = r => {
@@ -112,7 +114,7 @@ export default function CdRecordings({ lead, readOnly }) {
       seq.current++
       setRecs(ls => ls.filter(x => x.id !== r.id))
     }, e => {
-      if (alive.current) setErr(r.id, 'Không xoá được: ' + ((e && e.message) || 'lỗi'))
+      if (alive.current) setErr(r.id, 'Không xoá được: ' + why(e))
     }).finally(() => { if (alive.current) setB(r.id, '') })
   }
 
@@ -124,8 +126,8 @@ export default function CdRecordings({ lead, readOnly }) {
         <span className="cd-card-t">Hội thoại đã ghi <span className="cd-rec-n">{recs.length}</span></span>
       </div>
       <div className="cd-rec-items">
-        {shown.map((r, idx) => {
-          const isOpen = Object.prototype.hasOwnProperty.call(open, r.id) ? open[r.id] : idx === 0
+        {shown.map(r => {
+          const isOpen = Object.prototype.hasOwnProperty.call(open, r.id) ? open[r.id] : false
           const lines = linesOf(r)
           const proc = isBusy(r)
           const stale = isStale(r)
@@ -144,10 +146,10 @@ export default function CdRecordings({ lead, readOnly }) {
               </button>
 
               {proc ? (
-                <span className="cd-rec-st proc" role="status"><i className="cd-rec-spin" aria-hidden="true" />AI đang tách giọng Nhân viên / Khách…</span>
+                <span className="cd-rec-st proc" role="status"><i className="cd-rec-spin" aria-hidden="true" />AI đang tách giọng…</span>
               ) : r.status === 'failed' || stale ? (
                 <span className="cd-rec-st fail">
-                  <span>Chưa tách được giọng{r.error ? ': ' + r.error : stale ? ': Xử lý quá lâu (máy chủ có thể đã khởi động lại)' : ''}</span>
+                  <span title={r.error || (stale ? 'Xử lý quá lâu (máy chủ có thể đã khởi động lại)' : undefined)}>Chưa tách được giọng</span>
                   {!readOnly && <button type="button" className="cd-link-btn acc" disabled={!!b} onClick={() => redo(r)}>{b === 'reprocess' ? 'Đang gửi…' : 'Thử lại'}</button>}
                 </span>
               ) : r.engine === 'gemini' ? (
@@ -156,7 +158,7 @@ export default function CdRecordings({ lead, readOnly }) {
                 <span className="cd-rec-st live">Theo bản ghi trực tiếp</span>
               )}
 
-              {r.summary && <p className="cd-rec-sum">{r.summary}</p>}
+              {r.summary && <p className={'cd-rec-sum' + (isOpen ? '' : ' clip')} title={isOpen ? undefined : r.summary}>{r.summary}</p>}
 
               {isOpen && (
                 <>

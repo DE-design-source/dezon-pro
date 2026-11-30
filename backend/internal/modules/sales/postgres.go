@@ -54,6 +54,10 @@ type Repository interface {
 	RecordingAudio(ctx context.Context, leadID float64) ([]string, error) // đường dẫn file ghi âm của mọi hội thoại của khách
 	UpdateActivity(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
+	// gợi ý của AI khi Live (migration 0061): kd_goi_y_live - bảng con, mỗi lượt 1 dòng
+	ListLiveSuggestions(ctx context.Context, leadID float64, limit int) ([]*omap.Map, error)
+	InsertLiveSuggestion(ctx context.Context, row *omap.Map) (*omap.Map, error)
+
 	// đổi tên người phụ trách theo họ tên mới của tài khoản (service_rename.go): mọi dòng của công ty đang làm việc,
 	// chỉ các cột chứa tên người; ids rỗng = mọi dòng (không khoá), có ids = chỉ các dòng đó và KHOÁ chúng (FOR UPDATE, gọi trong Tx).
 	// Accounts gồm cả tài khoản đã khoá (để nhận ra tên trùng)
@@ -65,6 +69,15 @@ type Repository interface {
 	// cài đặt công ty (cai_dat_cong_ty, thuộc TenantTables: tự lọc / tự gắn công ty đang làm việc), vd khoá kdAiConfig
 	GetSetting(ctx context.Context, key string) (*omap.Map, error)
 	SaveSetting(ctx context.Context, key string, row *omap.Map) error
+
+	// phạm vi khách hàng được thấy (N25, migration 0058, service_lead_scope.go): kd_pham_vi_khach thuộc TenantTables (tự lọc /
+	// tự gắn công ty đang làm việc), 1 dòng / tài khoản. GetLeadScope: dòng của tài khoản uid, không có -> nil (chưa chạy 0058
+	// cũng -> nil = không giới hạn). SaveLeadScope: có dòng -> sửa, chưa có -> thêm. DeleteLeadScope: bỏ giới hạn.
+	// AppendLeadScope: nối 1 id khách vào dòng ĐANG CÓ (khoá dòng trong Tx; không có dòng -> không làm gì).
+	GetLeadScope(ctx context.Context, uid string) (*omap.Map, error)
+	SaveLeadScope(ctx context.Context, uid string, row *omap.Map) (*omap.Map, error)
+	DeleteLeadScope(ctx context.Context, uid string) error
+	AppendLeadScope(ctx context.Context, uid string, leadID int64, by, at string) error
 }
 
 type pgRepo struct{ db *database.DB }
@@ -198,6 +211,14 @@ func (r *pgRepo) ListRecordings(ctx context.Context, leadID float64) ([]*omap.Ma
 	return r.db.Select(ctx, "kd_ghi_am", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay_tao.desc,id.desc", Limit: recListLimit})
 }
 
+func (r *pgRepo) ListLiveSuggestions(ctx context.Context, leadID float64, limit int) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "kd_goi_y_live", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay_tao.desc,id.desc", Limit: limit})
+}
+
+func (r *pgRepo) InsertLiveSuggestion(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	return first(r.db.InsertOne(ctx, "kd_goi_y_live", row))
+}
+
 func (r *pgRepo) GetRecording(ctx context.Context, id float64) (*omap.Map, error) {
 	return first(r.db.Select(ctx, "kd_ghi_am", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1}))
 }
@@ -286,4 +307,71 @@ func (r *pgRepo) SaveSetting(ctx context.Context, key string, row *omap.Map) err
 	}
 	_, err = r.db.Update(ctx, "cai_dat_cong_ty", loc, row)
 	return err
+}
+
+const tblLeadScope = "kd_pham_vi_khach"
+
+// noScopeTable: bảng chưa có (chưa chạy migration 0058) - lỗi của danh mục cột hoặc của Postgres.
+func noScopeTable(err error) bool {
+	switch database.CodeOf(err) {
+	case "PGRST205", "42P01":
+		return true
+	}
+	return err != nil && strings.Contains(err.Error(), "sales_lead_scopes") && strings.Contains(err.Error(), "does not exist")
+}
+
+func (r *pgRepo) GetLeadScope(ctx context.Context, uid string) (*omap.Map, error) {
+	var row *omap.Map
+	read := func(ctx context.Context) error {
+		var err error
+		row, err = first(r.db.Select(ctx, tblLeadScope, database.SelectOpt{Select: "tai_khoan_id,khach_hang_ids,nguoi_sua,cap_nhat",
+			Filter: database.Eq("tai_khoan_id", uid), Limit: 1}))
+		return err
+	}
+	var err error
+	if r.db.InTx(ctx) { // trong transaction của lệnh ghi: lỗi thiếu bảng không được làm hỏng transaction ngoài (savepoint)
+		err = r.db.Tx(ctx, read)
+	} else {
+		err = read(ctx)
+	}
+	if noScopeTable(err) || database.CodeOf(err) == "22P02" { // uid không phải uuid: không có dòng
+		return nil, nil
+	}
+	return row, err
+}
+
+func (r *pgRepo) SaveLeadScope(ctx context.Context, uid string, row *omap.Map) (*omap.Map, error) {
+	loc := database.Eq("tai_khoan_id", uid)
+	out, err := first(r.db.Update(ctx, tblLeadScope, loc, row))
+	if err != nil || out != nil {
+		return out, err
+	}
+	out, err = first(r.db.InsertOne(ctx, tblLeadScope, row.Clone().Set("tai_khoan_id", uid)))
+	if database.CodeOf(err) == "23505" { // 2 lần lưu cùng lúc: lần sau ghi đè
+		return first(r.db.Update(ctx, tblLeadScope, loc, row))
+	}
+	return out, err
+}
+
+func (r *pgRepo) DeleteLeadScope(ctx context.Context, uid string) error {
+	_, err := r.db.Remove(ctx, tblLeadScope, database.Eq("tai_khoan_id", uid))
+	return err
+}
+
+func (r *pgRepo) AppendLeadScope(ctx context.Context, uid string, leadID int64, by, at string) error {
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		cur, err := first(r.db.Select(ctx, tblLeadScope, database.SelectOpt{Select: "khach_hang_ids", Filter: database.Eq("tai_khoan_id", uid), Limit: 1, Lock: true}))
+		if err != nil || cur == nil {
+			return err
+		}
+		ids, _ := cur.Val("khach_hang_ids").([]any)
+		for _, x := range ids {
+			if jsval.ToNumber(x) == float64(leadID) {
+				return nil
+			}
+		}
+		next := append(append([]any{}, ids...), float64(leadID))
+		_, err = r.db.Update(ctx, tblLeadScope, database.Eq("tai_khoan_id", uid), omap.Of("khach_hang_ids", next, "nguoi_sua", by, "cap_nhat", at))
+		return err
+	})
 }

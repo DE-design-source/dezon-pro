@@ -12,6 +12,7 @@ import (
 
 	"qspro-backend/internal/config"
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
@@ -34,6 +35,9 @@ type Deps struct {
 	// Files: kho file (*storage.Client) - ảnh nhập từ dezon.vn (service_dezonvn.go); để trống thì ảnh giữ link dezon.vn.
 	Files  ImageStore
 	Access contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	// LeadScope: phạm vi khách hàng Kinh doanh (N25, sales; kdoptions_scope.go) - lọc / gộp map theo id khách trong kdOptions.
+	// nil = không lọc. sales dựng sau projects nên routes.go nối bằng SetLeadScoper.
+	LeadScope contracts.LeadScoper
 }
 
 // Service: nghiệp vụ dự án.
@@ -48,11 +52,12 @@ type Service struct {
 	userFmt  contracts.UserFormatter
 	notifier contracts.Notifier
 	admins   contracts.AdminLister
-	now      func() string  // nowIso()
-	genMa    func() string  // genMaDA_()
-	random   func() float64 // Math.random()
-	dz       *dezonImporter // nhập dự án từ dezon.vn
-	dzOK     bool           // có database (hoặc repo giả của test) để chạy lượt nhập
+	now      func() string        // nowIso()
+	genMa    func() string        // genMaDA_()
+	random   func() float64       // Math.random()
+	dz       *dezonImporter       // nhập dự án từ dezon.vn
+	dzOK     bool                 // có database (hoặc repo giả của test) để chạy lượt nhập
+	leads    contracts.LeadScoper // N25: phạm vi khách hàng Kinh doanh (kdoptions_scope.go); nil = không lọc
 }
 
 var _ contracts.ProjectReader = (*Service)(nil)
@@ -65,7 +70,7 @@ func New(d Deps) *Service {
 	}
 	s := &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, catalog: d.Catalog, lines: d.Lines, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, now: jsval.NowISO, random: rand.Float64,
-		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil}
+		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope}
 	s.genMa = func() string { return genMaDA(time.Now(), s.random()) }
 	return s
 }
@@ -76,6 +81,14 @@ func (s *Service) tx(ctx context.Context, fn func(ctx context.Context) error) er
 		return fn(ctx)
 	}
 	return s.db.Tx(ctx, fn)
+}
+
+// actorUser: username tài khoản đang thao tác (actor trong context của request); không có -> "".
+func actorUser(ctx context.Context) string {
+	if a := actor.From(ctx); a != nil {
+		return strings.TrimSpace(a.U)
+	}
+	return ""
 }
 
 // projToObj (S:227-231): dòng du_an -> object cho client.
@@ -182,6 +195,9 @@ func (s *Service) CreateProject(ctx context.Context, data any) (*omap.Map, error
 		maDA = s.genMa()
 	}
 	row := omap.Of("ma_da", maDA, "ngay_tao", s.now(), "cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" { // N26: người tạo / sửa (báo cáo Lark); không có actor (test, job) -> để mặc định ''
+		row.Set("nguoi_tao", u).Set("nguoi_sua", u)
+	}
 	for _, p := range projMap {
 		v := d.Val(p[0])
 		if !jsval.IsNullish(v) && !jsval.StrictEquals(v, "") {
@@ -204,6 +220,9 @@ func (s *Service) CreateProject(ctx context.Context, data any) (*omap.Map, error
 // UpdateProject (S:257-265): trả dòng đã sửa; không có dòng nào đổi -> getProject (null khi không tồn tại).
 func (s *Service) UpdateProject(ctx context.Context, maDA any, fields any) (*omap.Map, error) {
 	patch := omap.Of("cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" {
+		patch.Set("nguoi_sua", u)
+	}
 	jsval.AsMap(fields).Each(func(k string, v any) {
 		if col, ok := projCol[k]; ok {
 			patch.Set(col, v)
@@ -274,6 +293,9 @@ func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*om
 	projRow := srcRows[0].Clone()
 	projRow.Delete("id")
 	projRow.Set("ma_da", newMa).Set("ngay_tao", s.now()).Set("cap_nhat", s.now())
+	if u := actorUser(ctx); u != "" { // bản sao: người tạo = người bấm sao chép, không chép của bản gốc
+		projRow.Set("nguoi_tao", u).Set("nguoi_sua", u)
+	}
 	var ins []*omap.Map
 	err = s.tx(ctx, func(ctx context.Context) error {
 		var err error

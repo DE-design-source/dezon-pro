@@ -381,7 +381,7 @@
    "nhiep_anh_gia": "photographer",
    "nha_thau_thi_cong": "contractor",
    "nam_hoan_thien": "completion_year",
-   "nen_tang": "platform"
+   "nen_tang": "platform", "nguoi_tao": "created_by", "nguoi_sua": "updated_by"
   }
  },
  "du_an_data": {
@@ -814,6 +814,21 @@
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "lead_id",
+   "parent": "sales_leads",
+   "key": "id"
+  }
+ },
+ "kd_goi_y_live": {
+  "table": "sales_live_suggestions",
+  "columns": {
+   "id": "id",
+   "khach_hang_id": "lead_id",
+   "noi_dung": "content",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
   },
   "tenant": {
    "via": "lead_id",
@@ -1618,6 +1633,36 @@
    "quyen": "grants",
    "nguoi_cap": "granted_by",
    "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "kd_pham_vi_khach": {
+  "table": "sales_lead_scopes",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "khach_hang_ids": "lead_ids",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "kenh_lark": {
+  "table": "lark_report_channels",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "webhook_url": "webhook_url",
+   "noi_dung": "contents",
+   "lich": "schedule",
+   "active": "is_active",
+   "buoi_cuoi": "last_slot",
+   "gui_cuoi_luc": "last_sent_at",
+   "trang_thai_cuoi": "last_status",
+   "loi_cuoi": "last_error",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
   }
  },

@@ -5,7 +5,7 @@
 
 do $$ begin
   if to_regclass('public.floorplan_libraries') is not null or to_regclass('public.floorplan_samples') is not null then
-    raise exception '0058: bảng floorplan_libraries / floorplan_samples đã có';
+    raise exception '0062: bảng floorplan_libraries / floorplan_samples đã có';
   end if;
 end $$;
 
@@ -89,6 +89,6 @@ comment on column floorplan_samples.updated_at is 'Last change time.';
 -- Xác minh sau
 do $$ begin
   if to_regclass('public.floorplan_libraries') is null or to_regclass('public.floorplan_samples') is null then
-    raise exception '0058: thiếu bảng floorplan_libraries / floorplan_samples';
+    raise exception '0062: thiếu bảng floorplan_libraries / floorplan_samples';
   end if;
 end $$;

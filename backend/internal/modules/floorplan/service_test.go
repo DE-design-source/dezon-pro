@@ -156,7 +156,7 @@ func TestMau(t *testing.T) {
 }
 
 // Rule 28 (database-rules.md): công ty A không đọc / sửa / xoá được thư viện và mẫu của B; jsonb / numeric đọc ra đúng kiểu.
-// Chạy trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0058), cần 2 công ty có sẵn.
+// Chạy trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0062), cần 2 công ty có sẵn.
 func TestCachLyCongTy_DB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {

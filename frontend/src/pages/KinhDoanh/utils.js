@@ -109,6 +109,16 @@ export function removeSyncedProject(id) {
 
 /* ---------- Màu riêng theo nguồn khách (thẻ kanban, danh sách) ---------- */
 export const noDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim()
+/* Khoá so sánh tên nguồn / mục danh sách: bỏ khác biệt hoa thường, khoảng trắng thừa, cách gõ dấu (NFC); GIỮ dấu tiếng Việt */
+export const srcFold = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+/* Map khoá srcFold -> cách viết dùng nhiều nhất trong danh sách khách (bằng nhau: theo thứ tự chữ) */
+export function srcLabels(leads) {
+  const cnt = new Map()
+  ;(leads || []).forEach(l => { const v = String((l && l.source) || '').normalize('NFC').replace(/\s+/g, ' ').trim(); if (v) cnt.set(v, (cnt.get(v) || 0) + 1) })
+  const out = new Map()
+  ;[...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || (a < b ? -1 : 1)).forEach(v => { const k = srcFold(v); if (!out.has(k)) out.set(k, v) })
+  return out
+}
 const SRC_COLORS = [
   ['kien phong', '#1E8E5A'], ['decox', '#2563EB'], ['vua thau', '#B98900'], ['smart cons', '#7C3AED'],
   ['tin nghia', '#0E8A82'], ['hm cons', '#C2185B'], ['dezon', '#C2621A'], ['design', '#4F46E5'],

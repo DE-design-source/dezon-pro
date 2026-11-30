@@ -11,6 +11,7 @@ package contracts
 import (
 	"context"
 	"io"
+	"time"
 
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/omap"
@@ -320,4 +321,27 @@ type AccessGranter interface {
 //     việc): sysadmin 4, hradmin 3, manager 2, employee 1; chưa gắn hồ sơ / vai trò lạ 0. Lỗi database trả nguyên.
 type HRRoleReader interface {
 	HRRoleRank(ctx context.Context, userID any) (int, error)
+}
+
+// LeadScoper (N25, sales -> projects): phạm vi khách hàng Kinh doanh của tài khoản a ở công ty đang làm việc.
+// nil = không giới hạn (admin / super / chưa đặt phạm vi); khác nil = tập id khách được thấy (có thể rỗng).
+// projects dùng để lọc / gộp các map theo id khách trong cài đặt công ty kdOptions.
+type LeadScoper interface {
+	VisibleLeads(ctx context.Context, a *actor.Actor) (map[int64]bool, error)
+}
+
+// LeadScopeManager (N25, sales -> users): giữ phạm vi khách hàng khi quản trị cấp dưới (subadmin) bị giới hạn quản lý tài khoản.
+//   - InheritLeadScope: creator đang bị giới hạn -> tài khoản mới newUID nhận phạm vi = phạm vi của creator; không giới hạn -> không làm gì.
+//   - LeadScopeWithin: a không bị giới hạn -> true; a bị giới hạn -> chỉ true khi targetUID cũng bị giới hạn và mọi khách
+//     của targetUID nằm trong phạm vi của a.
+type LeadScopeManager interface {
+	InheritLeadScope(ctx context.Context, creator *actor.Actor, newUID string) error
+	LeadScopeWithin(ctx context.Context, a *actor.Actor, targetUID string) (bool, error)
+}
+
+// LarkScheduler (N26, larkreport -> jobs): job nền gọi mỗi phút với giờ hiện tại. Mỗi kênh Lark đang bật mà buổi gần nhất
+// trong lịch (giờ VN) đã tới và chưa gửi thì gửi đúng 1 lần (chống trùng ở database); lỗi của 1 kênh không chặn kênh khác,
+// trả về gộp các lỗi để job log. Không bao giờ đưa Webhook URL vào lỗi / log.
+type LarkScheduler interface {
+	RunDueLarkChannels(ctx context.Context, now time.Time) error
 }

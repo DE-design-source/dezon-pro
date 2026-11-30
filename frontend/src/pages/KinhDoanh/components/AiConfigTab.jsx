@@ -3,7 +3,7 @@ import { getAiConfig, saveAiConfig, previewAiPrompt, testAiPrompt } from '../cus
 import LiveKnowledgeCard from './LiveKnowledgeCard'
 import './AiConfigTab.css'
 
-/* Tab "Cấu hình AI" (admin / super): soạn hướng dẫn + chọn model Gemini cho khối "Đề xuất hành động" ở trang khách hàng,
+/* Mục "Cấu hình AI" ở Cài đặt (admin / super; components/AiSettingsPanel.jsx của trang Cài đặt): soạn hướng dẫn + chọn model Gemini cho khối "Đề xuất hành động" ở trang khách hàng,
    xem prompt đầy đủ, chạy thử với 1 khách (không lưu), lịch sử phiên bản. API: customerApi getAiConfig / saveAiConfig /
    previewAiPrompt / testAiPrompt (/api/v1/sales/ai-config). canEdit=false -> chỉ xem. */
 

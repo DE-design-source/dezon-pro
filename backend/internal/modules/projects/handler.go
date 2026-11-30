@@ -32,8 +32,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("duplicateProject", rpc.Login, s.accRPC("create", "QS > Dự án", accProjCreate, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
 		return s.DuplicateProject(ctx, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("getProjData", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetProjData(ctx, args.ArgU(0))
+	reg.Register("getProjData", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetProjDataFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("setProjData", rpc.Login, s.accRPC("edit", "QS", accProjData, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.SetProjData(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2))
@@ -102,7 +102,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	g.GET("/:id/data", func(c *gin.Context) {
-		r, err := s.GetProjData(c.Request.Context(), c.Param("id"))
+		r, err := s.GetProjDataFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	// Yêu cầu sửa thông tin dự án: body {fields, lyDo}; người duyệt -> sửa thẳng ({applied, project}), người khác -> phiếu ({pending, id})

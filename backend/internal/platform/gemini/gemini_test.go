@@ -330,3 +330,64 @@ func TestGenerateJSONFast(t *testing.T) {
 		t.Errorf("model nhận thinkingLevel: %v %v", err, bodies)
 	}
 }
+
+func TestGenerateJSONLive(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if strings.Contains(r.URL.Path, "m-nang") && strings.Contains(string(b), "minimal") {
+			w.WriteHeader(400)
+			w.Write([]byte(`{"error":{"code":400,"message":"Thinking level MINIMAL is not supported for this model."}}`))
+			return
+		}
+		w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}`))
+	}))
+	defer srv.Close()
+	c, _ := New(Config{APIKey: "khoa-thu-123", BaseURL: srv.URL})
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nhe", "", "p"); err != nil || len(bodies) != 1 || !strings.Contains(bodies[0], `"thinkingLevel":"minimal"`) {
+		t.Fatalf("model nhẹ: %v %v", err, bodies)
+	}
+	bodies = nil
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nang", "", "p"); err != nil || len(bodies) != 2 || !strings.Contains(bodies[1], `"thinkingLevel":"low"`) {
+		t.Errorf("không nhận minimal -> low: %v %v", err, bodies)
+	}
+	bodies = nil
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nang", "", "p"); err != nil || len(bodies) != 1 || !strings.Contains(bodies[0], `"thinkingLevel":"low"`) {
+		t.Errorf("đã nhớ: gọi thẳng low: %v %v", err, bodies)
+	}
+}
+
+func TestGenerateJSONLiveStream(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		paths = append(paths, r.URL.Path)
+		switch {
+		case strings.Contains(r.URL.Path, "m-nang") && strings.Contains(string(b), "minimal"):
+			w.WriteHeader(400)
+			w.Write([]byte(`{"error":{"code":400,"message":"Thinking level MINIMAL is not supported for this model."}}`))
+		case strings.Contains(r.URL.Path, "m-loi"):
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":{"code":403,"message":"key khoa-thu-123 bị từ chối"}}`))
+		case strings.HasSuffix(r.URL.Path, ":streamGenerateContent"):
+			w.Write([]byte("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"nghĩ\",\"thought\":true},{\"text\":\"{\\\"a\\\":\"}]}}]}\r\n\r\n"))
+			w.Write([]byte("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"1}\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
+		default:
+			w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}`))
+		}
+	}))
+	defer srv.Close()
+	c, _ := New(Config{APIKey: "khoa-thu-123", BaseURL: srv.URL})
+	var got []string
+	out, err := c.GenerateJSONLiveStream(context.Background(), "m-nhe", "s", "p", func(t string) { got = append(got, t) })
+	if err != nil || out != `{"a":1}` || strings.Join(got, "|") != `{"a":|{"a":1}` {
+		t.Fatalf("nhận dần: %q %v %v", out, got, err)
+	}
+	if out, err = c.GenerateJSONLiveStream(context.Background(), "m-nang", "", "p", nil); err != nil || out != "{}" {
+		t.Errorf("không nhận minimal -> kiểu thường: %q %v %v", out, err, paths)
+	}
+	if _, err = c.GenerateJSONLiveStream(context.Background(), "m-loi", "", "p", nil); err == nil || strings.Contains(err.Error(), "khoa-thu") {
+		t.Errorf("lỗi không lộ khoá: %v", err)
+	}
+}

@@ -1,5 +1,5 @@
 // Package floorplan: module Mặt bằng ở trang Kinh doanh - thư viện nội thất nhập vào + mặt bằng mẫu, dùng chung trong công ty.
-// Tính năng mới, chỉ bản Go: REST /api/v1/floorplan/... (không có hàm /api/:fn). Bảng: mb_thu_vien, mb_mau (migration 0058).
+// Tính năng mới, chỉ bản Go: REST /api/v1/floorplan/... (không có hàm /api/:fn). Bảng: mb_thu_vien, mb_mau (migration 0062).
 // Quyền: ai vào được Kinh doanh cũng xem / dùng được; thêm, sửa, xoá cần admin hoặc subadmin (cũng phải vào được Kinh doanh).
 package floorplan
 

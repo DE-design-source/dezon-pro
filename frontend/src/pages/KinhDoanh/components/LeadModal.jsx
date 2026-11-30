@@ -5,7 +5,7 @@ import {
   LEAD_SOURCES, LEAD_PROVINCES, regionOfProvince, LEAD_PROJECT_TYPES, LEAD_DEPT_OPTIONS,
   LEAD_STAGE_OPTIONS, LEAD_CATEGORY_GROUPS, LEAD_CATEGORIES, BOQ_DEFAULT_LABEL, STAGE_LABEL,
 } from '../../../data/kinhDoanhData'
-import { lmInitials, findDuplicates, sourceColor, boqOf } from '../utils'
+import { lmInitials, findDuplicates, sourceColor, boqOf, srcFold, srcLabels } from '../utils'
 import { uploadRaw, mediaUrl } from '../../QS/api/files'
 import ShortlistSelect, { useKdMap, useKdOptions, useMkChannels, saveKdOptions } from './ShortlistSelect'
 import AttachBox, { filesOf } from './AttachBox'
@@ -40,6 +40,8 @@ const chevron = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stro
 
 /* Tỉnh / Thành phố: 34 tỉnh + "Nước ngoài" (chọn thì gõ quốc gia / thành phố). Khu vực (geo.kv) tự điền theo tỉnh */
 const FOREIGN = 'Nước ngoài'
+/* Link tìm địa chỉ trên Google Maps (tự tạo từ các ô địa chỉ) */
+const MAPS_SEARCH = 'https://www.google.com/maps/search/?api=1&query='
 const ALL_TINH = [].concat(...Object.values(LEAD_PROVINCES))
 
 /* Nguồn khách hàng: dữ liệu vẫn là 1 chuỗi form.source ("Facebook Kiến Phong", "Hotline"...); giao diện tách Kênh + Trang / Thương hiệu.
@@ -68,14 +70,15 @@ function initForm(lead, me) {
     phone: lead ? (lead.phone || '') : '',
     email: lead ? (lead.email || '') : '',
     address: lead ? (lead.address || '') : '',
-    scale: lead ? (lead.scale || '') : '',
+    scale: lead ? scaleIn_(lead.scale).scale : '',
+    scaleUnit: (lead && scaleIn_(lead.scale).unit) || SCALE_UNITS[0],
     value: lead && lead.value ? String(Math.round(lead.value * 1e9)) : '',   // số tiền đầy đủ (VND) dạng chữ số
     cur: 'VND',
     rate: '',
     concept: lead ? (lead.concept || '') : '',
     notes: lead ? (lead.notes || '') : '',
     partner: lead ? !!lead.partner : false,
-    source: lead && lead.source ? lead.source : LEAD_SOURCES[0],
+    source: lead ? (lead.source || '') : 'Facebook',   // tạo mới: Kênh mặc định Facebook; sửa khách cũ chưa có nguồn: để nguyên
     dept: lead ? (lead.dept || 'dan-dung') : '',   // tạo mới: phải chọn phòng (MarkUp 2026-11-19)
     creator: lead ? (lead.creator || '') : me,
     manager: lead ? (lead.manager || '') : me,
@@ -85,8 +88,18 @@ function initForm(lead, me) {
   }
 }
 
-/* Mức quy mô gợi ý (m2 sàn); gõ số tự do thì thẻ kanban tự thêm đơn vị m² */
-const LEAD_SCALES = ['Dưới 100 m²', '100 - 200 m²', '200 - 500 m²', '500 - 1.000 m²', '1.000 - 5.000 m²', 'Trên 5.000 m²']
+/* Quy mô nhập tay + ô chọn đơn vị, lưu chung 1 chuỗi ("200 - 500 m²"): mở form thì tách đơn vị ra ô riêng; khi lưu, chữ kết thúc bằng số
+   thì ghép đơn vị, chữ khác giữ nguyên */
+const SCALE_UNITS = ['m²', 'ha', 'km²', 'm', 'm³', 'tầng', 'căn', 'phòng']
+const SCALE_ALIAS = { m2: 'm²', m3: 'm³', km2: 'km²' }
+const SCALE_RE = new RegExp('^(.*\\d)\\s*(' + [...SCALE_UNITS, ...Object.keys(SCALE_ALIAS)].sort((x, y) => y.length - x.length).join('|') + ')$', 'i')
+const scaleIn_ = s => {
+  const v = String(s || '').normalize('NFC').trim(), m = SCALE_RE.exec(v)
+  if (!m) return { scale: v, unit: '' }
+  const u = m[2].toLowerCase()
+  return { scale: m[1].trim(), unit: SCALE_ALIAS[u] || u }
+}
+const scaleOut_ = (s, unit) => { const x = scaleIn_(s); return /\d$/.test(x.scale) ? x.scale + ' ' + (x.unit || unit) : x.scale }
 
 /* Ô nhập dài (Concept, Ghi chú nội bộ): tự giãn cao theo nội dung (tối thiểu ~4 dòng, tối đa 50vh rồi mới cuộn), vẫn kéo giãn dọc tay được.
    active = ô đang hiện (ô bị ẩn thì scrollHeight = 0, đo lại khi hiện).
@@ -142,7 +155,7 @@ const plusBtn = { width: 28, height: 28, borderRadius: '50%', border: '1.5px das
 const plusIcon = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
 
 export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOpenLead, onMergeInto }) {
-  const mkKenh = useMkChannels() // kênh quảng cáo của tab Marketing: gợi ý thêm cho Trang / Thương hiệu
+  const mkKenh = useMkChannels() // kênh quảng cáo của tab Marketing: có trong danh sách Kênh
   const srcExtra = useKdOptions('source')   // nguồn công ty tự thêm (dùng chung tab Tổng quan, Marketing)
   const kenhExtra = useKdOptions('srcKenh') // kênh công ty tự thêm
   const [form, setForm] = useState(() => initForm(lead, me))
@@ -203,32 +216,83 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const [fbLink, setFbLink] = useState(geo0.fb ? String(geo0.fb) : '')
   const fbTouched = useRef(false)
   useEffect(() => { if (geoKey && geoKey.fb && !fbTouched.current && !fbLink) setFbLink(String(geoKey.fb)) }, [geoKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Sửa địa chỉ -> tự tạo link tìm trên Google Maps. Chỉ khi người dùng sửa ô địa chỉ (mở khách cũ không tự đổi), link đang trống hoặc là
+     link tự tạo; link dán tay giữ nguyên; đã xoá link tự tạo thì không tạo lại (mapOff) */
+  const [addrTick, setAddrTick] = useState(0)
+  const mapOff = useRef(false)
+  const addrEdited = () => setAddrTick(t => t + 1)
   const foreign = geo.kv === FOREIGN
-  /* Gợi ý Phường / Xã: các phường đã nhập ở khách khác (cùng tỉnh nếu đã chọn tỉnh) */
-  const xaBase = useMemo(() => [...new Set(Object.values(geoMap).filter(g => g && g.xa && (!geo.tinh || g.tinh === geo.tinh)).map(g => String(g.xa)))]
-    .sort((a, b) => a.localeCompare(b, 'vi')), [geoMap, geo.tinh])
   function pickTinh(t) {
+    addrEdited()
     if (t === FOREIGN) { setGeo(g => (g.kv === FOREIGN ? g : { kv: FOREIGN, tinh: '', xa: '' })); return }
     /* Chọn lại đúng tỉnh cũ: giữ nguyên (khách cũ chỉ có kv). Đổi tỉnh: kv theo tỉnh mới, tỉnh gõ tay ngoài danh sách -> kv rỗng */
     setGeo(g => (t === g.tinh ? g : { kv: regionOfProvince(t) || '', tinh: t, xa: g.tinh && g.tinh !== t ? '' : g.xa }))
   }
 
   /* Nguồn: Kênh + Trang / Thương hiệu suy ra từ form.source (không giữ trạng thái riêng -> không tự đổi chuỗi nguồn cũ).
-     Chữ đầu của kênh Marketing (vd "Instagram Kiến Phong" -> "Instagram") cũng là kênh, để kênh đó hiện đúng nhóm Marketing của ô Trang */
-  const kenhBase = useMemo(() => {
-    const ks = [...new Set([...SRC_CHANNELS, ...mkKenh.map(s => s.split(' ')[0])])].filter(k => k && k !== SRC_OTHER)
-    return [...ks, SRC_OTHER]
-  }, [mkKenh])
-  const channels = useMemo(() => [...kenhBase, ...kenhExtra.filter(k => kenhBase.indexOf(k) < 0)], [kenhBase, kenhExtra])
+     Nguồn công ty / kênh Marketing không bắt đầu bằng kênh mặc định nào ("Vua Thầu", "Decox Construction") nằm nguyên tên trong danh sách Kênh.
+     Kênh tự thêm chỉ khác hoa thường với mục trên thì ẩn khỏi danh sách nhưng vẫn dùng để tách nguồn của khách cũ */
+  const kenhFull = useMemo(() => {
+    const seen = new Set(SRC_CHANNELS.map(srcFold)), out = { mk: [], cty: [] }
+    const put = (list, to) => list.forEach(s => { const k = srcFold(s); if (!k || seen.has(k) || srcSplit_(s, SRC_CHANNELS).kenh !== SRC_OTHER) return; seen.add(k); to.push(s) })
+    put(mkKenh, out.mk); put(srcExtra, out.cty); put(kenhExtra, out.cty)
+    return out
+  }, [mkKenh, srcExtra, kenhExtra])
+  const kenhBase = useMemo(() => [...SRC_CHANNELS.filter(k => k !== SRC_OTHER), ...kenhFull.mk, SRC_OTHER], [kenhFull])
+  const channels = useMemo(() => [...new Set([...kenhBase, ...kenhFull.cty, ...kenhExtra])], [kenhBase, kenhFull, kenhExtra])
+  /* Nguồn đã có trùng tên (không kể hoa thường, khoảng trắng): mặc định, công ty, Marketing, rồi cách viết dùng nhiều nhất ở khách */
+  const known = useMemo(() => {
+    const m = new Map()
+    ;[...SRC_CHANNELS, ...LEAD_SOURCES, ...srcExtra, ...mkKenh].forEach(s => { const k = srcFold(s); if (k && !m.has(k)) m.set(k, s) })
+    srcLabels(leads).forEach((v, k) => { if (!m.has(k)) m.set(k, v) })
+    return m
+  }, [srcExtra, mkKenh, leads])
+  const canonSrc = s => known.get(srcFold(s)) || ''
+  /* Gõ cả "facebook Trang X" ở ô Kênh: tách kênh đã có ra khỏi tên trang, không lưu thành kênh mới */
+  const canonKenh = v => {
+    const hit = canonSrc(v); if (hit) return hit
+    const s = v.normalize('NFC').replace(/\s+/g, ' ').trim(), low = s.toLowerCase()
+    let best = ''
+    channels.forEach(k => { if (k !== SRC_OTHER && k.length > best.length && low.indexOf(srcFold(k) + ' ') === 0) best = k })
+    return best ? best + s.slice(srcFold(best).length) : ''
+  }
   const src = srcSplit_(form.source, channels)
   const srcPages = useMemo(() => {
     const ofK = list => [...new Set(list.map(s => srcSplit_(s, channels)).filter(x => x.kenh === src.kenh && x.page).map(x => x.page))]
-    const base = ofK([...LEAD_SOURCES, ...(leads || []).map(l => l && l.source ? String(l.source) : '').filter(Boolean)])
-    return { base, extra: ofK(srcExtra).filter(p => base.indexOf(p) < 0), linked: ofK(mkKenh) }
-  }, [channels, src.kenh, srcExtra, leads, mkKenh])
+    const base = ofK([...LEAD_SOURCES, ...srcLabels(leads).values()])   // mỗi nguồn 1 cách viết (dùng nhiều nhất)
+    const seen = new Set(base.map(srcFold))
+    return { base, extra: ofK(srcExtra).filter(p => { const k = srcFold(p); return !seen.has(k) && seen.add(k) }) }
+  }, [channels, src.kenh, srcExtra, leads])
+  /* Bỏ tên kênh gõ lặp ở ô Trang ("Zalo Decox" khi Kênh đã là Zalo -> "Decox") */
+  const cleanPage = p => {
+    const s = String(p || '').trim()
+    if (!src.kenh || src.kenh === SRC_OTHER) return s
+    const k = srcFold(src.kenh), low = srcFold(s)
+    return low === k ? '' : low.indexOf(k + ' ') === 0 ? s.normalize('NFC').replace(/\s+/g, ' ').slice(k.length + 1) : s
+  }
+  const canonPage = p => {
+    const full = canonSrc(srcJoin_(src.kenh, cleanPage(p)))
+    if (!full) return ''
+    if (!src.kenh || src.kenh === SRC_OTHER) return full
+    return full.indexOf(src.kenh + ' ') === 0 ? full.slice(src.kenh.length + 1) : ''
+  }
   /* Trang mới gõ thêm: lưu cả chuỗi nguồn vào danh sách nguồn công ty (kdOptions.source) như ô Nguồn cũ */
-  const addSrcPage = p => { const s = srcJoin_(src.kenh, p); if (srcExtra.indexOf(s) < 0 && LEAD_SOURCES.indexOf(s) < 0) saveKdOptions('source', [...srcExtra, s]) }
+  const addSrcPage = p => { const s = srcJoin_(src.kenh, cleanPage(p)); if (s !== src.kenh && srcExtra.indexOf(s) < 0 && LEAD_SOURCES.indexOf(s) < 0) saveKdOptions('source', [...srcExtra, s]) }
   const removeSrcPage = p => { const s = srcJoin_(src.kenh, p); saveKdOptions('source', srcExtra.filter(x => x !== s)) }
+  /* Kênh mới; chữ bắt đầu bằng kênh mặc định ("Facebook Trang X") là trang của kênh đó nên lưu vào danh sách nguồn */
+  const addKenh = k => {
+    if (srcSplit_(k, SRC_CHANNELS).kenh !== SRC_OTHER) { if (srcExtra.indexOf(k) < 0) saveKdOptions('source', [...srcExtra, k]) }
+    else if (!kenhExtra.some(x => srcFold(x) === srcFold(k))) saveKdOptions('srcKenh', [...kenhExtra, k])
+  }
+  const removeKenh = k => {
+    if (srcExtra.indexOf(k) >= 0) saveKdOptions('source', srcExtra.filter(x => x !== k))
+    if (kenhExtra.indexOf(k) >= 0) saveKdOptions('srcKenh', kenhExtra.filter(x => x !== k))
+  }
+  /* Chữ gõ dở ở ô Kênh / Trang chưa chọn: chặn lưu để nguồn không mất im lặng */
+  const srcPend = useRef({ kenh: '', page: '' })
+  const clearSrcErr = () => setSaveErr(e => (e && e.field === 'source' ? null : e))
+  const onSrcPend = key => v => { srcPend.current[key] = v; if (!v) clearSrcErr() }
+  const setSrc = s => { set('source', s); clearSrcErr() }
 
   const [advOpen, setAdvOpen] = useState(() => { try { return localStorage.getItem(ADV_KEY) !== '1' } catch { return true } })
   function toggleAdv() {
@@ -288,7 +352,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       const t = e.target
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) && cd.getData('text/plain')) return
       e.preventDefault()
-      const isImg = f => String(f.type || '').indexOf('image/') === 0
+      const isImg = f => String(f.type || '').indexOf('image/') === 0 || /\.jfif$/i.test(f.name || '')
       const imgs = fs.filter(isImg)
       const others = fs.filter(f => !isImg(f))
       if (imgs.length && imgBoxRef.current) imgBoxRef.current.add(imgs)
@@ -379,7 +443,8 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
   /* geo gửi đi: chỉ thêm khoá xa / map / fb khi có (khách cũ giữ đúng dạng {kv, tinh}) */
   const geoOut = () => {
-    const g = geo.xa ? { kv: geo.kv || '', tinh: geo.tinh || '', xa: geo.xa } : { kv: geo.kv || '', tinh: geo.tinh || '' }
+    const xa = geo.xa.trim()
+    const g = xa ? { kv: geo.kv || '', tinh: geo.tinh || '', xa } : { kv: geo.kv || '', tinh: geo.tinh || '' }
     const m = mapLink.trim()
     if (m) g.map = m
     const f = fbLink.trim()
@@ -400,14 +465,29 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     showErr('fb', 'Link Facebook không hợp lệ: phải bắt đầu bằng http:// hoặc https:// (vd https://facebook.com/ten.khach)')
     return true
   }
-  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa, geo.tinh].filter(Boolean).join(', ')
+  /* Phần nào đã có sẵn trong ô Địa chỉ (gõ cả dòng) thì không lặp lại */
+  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa.trim(), geo.tinh]
+    .reduce((out, p) => (!p || srcFold(', ' + out + ',').indexOf(srcFold(', ' + p + ',')) >= 0 ? out : out ? out + ', ' + p : p), '')
+  useEffect(() => {
+    if (!addrTick || mapOff.current) return
+    const cur = mapLink.trim()
+    if (cur && cur.indexOf(MAPS_SEARCH) !== 0) return
+    const next = form.address.trim() && geo.tinh ? MAPS_SEARCH + encodeURIComponent(mapsQuery) : ''
+    if (next !== cur) { mapTouched.current = true; setMapLink(next) }
+  }, [addrTick, mapsQuery]) // eslint-disable-line react-hooks/exhaustive-deps
   const openUrl = u => { try { window.open(u, '_blank', 'noopener,noreferrer') } catch { /* bỏ qua */ } }
+  function srcBad(needKenh) {
+    const p = srcPend.current.kenh || srcPend.current.page
+    if (p) { showErr('source', 'Nguồn khách hàng: đã gõ "' + p + '" nhưng chưa chọn. Bấm chọn / thêm hoặc Bỏ ở ô ' + (srcPend.current.kenh ? 'Kênh' : 'Trang / Thương hiệu') + '.'); return true }
+    if (needKenh && !String(form.source || '').trim()) { showErr('source', 'Chưa chọn Kênh nguồn khách hàng.'); return true }
+    return false
+  }
   /* Giá trị dự án quy ra tỷ VND (dùng chung cho Lưu và Gộp vào khách cũ) */
   const valueTy = () => (Number(digits_(form.value)) || 0) * (form.cur === 'VND' ? 1 : (Number(digits_(form.rate)) || (CURRENCIES.find(c => c[0] === form.cur) || [0, 1])[1])) / 1e9
   /* Gộp vào khách cũ: gửi mọi thông tin đã nhập, KinhDoanh.mergeIntoLead điền chỗ trống / ghi lịch sử chăm sóc */
   function mergeInto(id) {
     if (uploading) { alert(UPLOAD_WAIT); return }
-    if (mapBad() || fbBad()) return
+    if (mapBad() || fbBad() || srcBad(false)) return
     const type = form.type || ''
     onMergeInto(id, {
       source: form.source,
@@ -420,7 +500,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       projName: projName.trim(),
       geo: geoOut(),
       projectType: type,
-      scale: form.scale.trim(),
+      scale: scaleOut_(form.scale, form.scaleUnit),
       value: valueTy(),
       categories: form.categories.slice(),
       timeline: { start: tl.start || '', end: tl.end || '' },
@@ -454,7 +534,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     if (!form.dept) { setDeptWarn(true); scrollTo(deptRef); return }
     const name = form.name.trim()
     if (!name) { setNameWarn(true); setNameFocusTick(t => t + 1); return }
-    if (mapBad() || fbBad()) return
+    if (srcBad(!lead) || mapBad() || fbBad()) return
     if (!lead && strongDups.length && !window.confirm('Khách này trùng SĐT/email với: '
       + strongDups.slice(0, 5).map(d => d.lead.name + (d.lead.source ? ' (' + d.lead.source + ')' : '')).join(', ') + (strongDups.length > 5 ? '...' : '')
       + '\nVẫn lưu thành lead mới? (Bấm Huỷ để quay lại, có thể Gộp vào khách cũ)')) { scrollTo(sec1Ref); return }
@@ -465,7 +545,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       return
     }
     const type = form.type || 'Chưa xác định'
-    const scale = form.scale.trim()
+    const scale = scaleOut_(form.scale, form.scaleUnit)
     /* Tên đã gõ trong popover nhưng chưa bấm "Thêm" vẫn được lưu */
     const pendingName = assigneeName.trim()
     const finalAssignees = pendingName ? [...assignees, { name: pendingName, role: assigneeRole.trim(), dept: assigneeDept }] : assignees.slice()
@@ -607,15 +687,16 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
           {/* ---- 2. Nguồn khách hàng: Kênh + Trang / Thương hiệu, ghép lại thành form.source ---- */}
           <Sec n={2} title="Nguồn khách hàng">
             <div className="kd-lf-g2">
-              <div className="kd-field"><label>Kênh</label>
-                <ShortlistSelect value={src.kenh} onChange={k => { if (k !== src.kenh) set('source', srcJoin_(k, '')) }} base={kenhBase} optKey="srcKenh" placeholder="Chọn kênh" />
+              <div ref={fref('source')} className={'kd-field' + (errOn('source') ? ' kd-lf-err' : '')}><label>Kênh{lead ? null : <span className="kd-req"> *</span>}</label>
+                <ShortlistSelect value={src.kenh} onChange={k => { if (k !== src.kenh) setSrc(srcJoin_(k, '')) }} base={kenhBase} optKey="srcKenh" placeholder="Chọn kênh"
+                  items={kenhFull.cty} onAdd={addKenh} onRemove={removeKenh} canon={canonKenh} onPending={onSrcPend('kenh')} />
+                {errOn('source') ? <span className="kd-lf-msg" role="alert">{saveErr.msg}</span> : null}
               </div>
               <div className="kd-field">
                 <Lb aside={src.page && src.kenh !== SRC_OTHER ? <button type="button" title="Chỉ giữ kênh" onClick={() => set('source', srcJoin_(src.kenh, ''))}>Bỏ chọn</button> : null}>Trang / Thương hiệu</Lb>
-                <ShortlistSelect value={src.page} free onChange={p => set('source', srcJoin_(src.kenh, p))}
+                <ShortlistSelect value={src.page} free onChange={p => setSrc(srcJoin_(src.kenh, cleanPage(p)))} disabled={!src.kenh} canon={canonPage} onPending={onSrcPend('page')}
                   base={srcPages.base} items={srcPages.extra} onAdd={addSrcPage} onRemove={removeSrcPage} optKey="source"
-                  linked={srcPages.linked} linkedLabel="Marketing"
-                  placeholder={src.kenh === SRC_OTHER ? 'Gõ tên nguồn' : 'Chọn hoặc gõ trang / thương hiệu'} />
+                  placeholder={!src.kenh ? 'Chọn kênh trước' : src.kenh === SRC_OTHER ? 'Gõ tên nguồn' : 'Chọn hoặc gõ trang / thương hiệu'} />
               </div>
             </div>
           </Sec>
@@ -627,34 +708,32 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                 <Lb aside={geo.kv || geo.tinh ? (
                   <>
                     {geo.kv && !foreign ? <em>Khu vực: {geo.kv}</em> : null}
-                    <button type="button" title="Xoá tỉnh / thành phố, phường / xã và khu vực" onClick={() => setGeo({ kv: '', tinh: '', xa: '' })}>Bỏ chọn</button>
+                    <button type="button" title="Xoá tỉnh / thành phố, phường / xã và khu vực" onClick={() => { addrEdited(); setGeo({ kv: '', tinh: '', xa: '' }) }}>Bỏ chọn</button>
                   </>
                 ) : null}>Tỉnh / Thành phố</Lb>
                 <ShortlistSelect value={foreign ? FOREIGN : geo.tinh} free optKey="tinhKhac" base={[...ALL_TINH, FOREIGN]} placeholder="Chọn tỉnh / thành phố" onChange={pickTinh} />
               </div>
               {foreign ? (
                 <div className="kd-field"><label>Quốc gia / Thành phố</label>
-                  <ShortlistSelect value={geo.tinh} free optKey="nuocNgoai" base={[]} placeholder="Gõ quốc gia / thành phố" onChange={t => setGeo(g => ({ ...g, tinh: t }))} />
+                  <ShortlistSelect value={geo.tinh} free optKey="nuocNgoai" base={[]} placeholder="Gõ quốc gia / thành phố" onChange={t => { addrEdited(); setGeo(g => ({ ...g, tinh: t })) }} />
                 </div>
               ) : (
-                <div className="kd-field">
-                  <Lb aside={geo.xa ? <button type="button" title="Xoá phường / xã" onClick={() => setGeo(g => ({ ...g, xa: '' }))}>Bỏ chọn</button> : null}>Phường / Xã</Lb>
-                  {/* items / onAdd rỗng: phường gõ mới chỉ chọn cho khách này, không ghi vào danh sách chung công ty (gợi ý = phường đã nhập ở khách cùng tỉnh) */}
-                  <ShortlistSelect value={geo.xa} free optKey="phuongXa" base={xaBase} items={[]} onAdd={() => {}} placeholder="Chọn hoặc gõ phường / xã" onChange={x => setGeo(g => ({ ...g, xa: x }))} />
+                <div className="kd-field"><label htmlFor={fid('xa')}>Phường / Xã</label>
+                  <input id={fid('xa')} type="text" placeholder="Nhập phường / xã" value={geo.xa} onChange={e => { const x = e.target.value; addrEdited(); setGeo(g => ({ ...g, xa: x })) }} />
                 </div>
               )}
-              <div className="kd-field"><label htmlFor={fid('addr')}>Địa chỉ</label><input id={fid('addr')} type="text" placeholder="Số nhà, tên đường" value={form.address} onChange={e => set('address', e.target.value)} /></div>
+              <div className="kd-field"><label htmlFor={fid('addr')}>Địa chỉ</label><input id={fid('addr')} type="text" placeholder="Số nhà, tên đường" value={form.address} onChange={e => { addrEdited(); set('address', e.target.value) }} /></div>
               <div ref={fref('map')} className={'kd-field' + (errOn('map') ? ' kd-lf-err' : '')}>
                 <Lb htmlFor={fid('map')} aside={(
                   <>
                     {mapsQuery ? <button type="button" title={'Tìm "' + mapsQuery + '" trên Google Maps (tab mới), rồi dán link vào ô này'}
-                      onClick={() => openUrl('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapsQuery))}>Tìm trên Maps</button> : null}
+                      onClick={() => openUrl(MAPS_SEARCH + encodeURIComponent(mapsQuery))}>Tìm trên Maps</button> : null}
                     {mapTrim && mapOk(mapTrim) ? <button type="button" title="Mở link Google Maps (tab mới)" onClick={() => openUrl(mapTrim)}>Mở</button> : null}
                   </>
                 )}>Link Google Maps</Lb>
-                <input id={fid('map')} type="url" inputMode="url" placeholder="Dán link Google Maps (https://maps.app.goo.gl/...)" value={mapLink}
+                <input id={fid('map')} type="url" inputMode="url" placeholder="Tự tạo khi đủ Tỉnh + Địa chỉ, hoặc dán link Google Maps" value={mapLink}
                   aria-invalid={errOn('map') || undefined} aria-describedby={errOn('map') ? fid('mapMsg') : undefined}
-                  onChange={e => { mapTouched.current = true; setMapLink(e.target.value); if (errOn('map')) setSaveErr(null) }} />
+                  onChange={e => { mapTouched.current = true; mapOff.current = !e.target.value.trim(); setMapLink(e.target.value); if (errOn('map')) setSaveErr(null) }} />
                 {errOn('map') ? <span className="kd-lf-msg" id={fid('mapMsg')} role="alert">{saveErr.msg}</span> : null}
               </div>
               <div ref={fref('fb')} className={'kd-field' + (errOn('fb') ? ' kd-lf-err' : '')}>
@@ -687,9 +766,13 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                   {chevron}
                 </button>
               </div>
-              {/* Quy mô dự án (MarkUp 2026-11-16 16:21): chọn mức có sẵn hoặc gõ số m2 */}
-              <div className="kd-field"><label>Quy mô dự án</label>
-                <ShortlistSelect value={form.scale} free onChange={v => set('scale', v)} base={LEAD_SCALES} optKey="scale" placeholder="Chọn hoặc gõ số m² (VD: 120)" />
+              <div className="kd-field"><label htmlFor={fid('scale')}>Quy mô dự án</label>
+                <div className="kd-unit">
+                  <input id={fid('scale')} type="text" placeholder="VD: 120 hoặc 200 - 500" value={form.scale} onChange={e => set('scale', e.target.value)} onBlur={e => { const x = scaleIn_(e.target.value); setForm(f => ({ ...f, scale: x.scale, scaleUnit: x.unit || f.scaleUnit })) }} />
+                  <select value={form.scaleUnit} onChange={e => set('scaleUnit', e.target.value)} title="Đơn vị" aria-label="Đơn vị quy mô">
+                    {SCALE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
               </div>
               <div ref={fref('value')} className={'kd-field kd-lf-full' + (errOn('value') ? ' kd-lf-err' : '')}><label htmlFor={fid('value')}>Giá trị ước tính</label>
                 <div className="kd-money">
@@ -831,7 +914,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
           {/* Thanh lưu dính đáy khung cuộn */}
           <div className="kd-lf-foot">
-            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban và tên khách hàng là bắt buộc'))}</span>}
+            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban, tên khách hàng và kênh nguồn là bắt buộc'))}</span>}
             <div className="acts">
               <button type="button" className="kd-lf-btn" onClick={onClose}>Huỷ</button>
               <button type="button" className={'kd-lf-btn pri' + (uploading ? ' busy' : '')} onClick={save} title={uploading ? UPLOAD_WAIT : undefined} aria-disabled={uploading || saving}>

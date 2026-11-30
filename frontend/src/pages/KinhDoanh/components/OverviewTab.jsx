@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   STAGE_LABEL, OV_ITEM_DEFS, OV_ITEM_ORDER, OV_LAYOUT_KEY, OV_PERIODS,
   OV_TREND_CHART_OPTIONS, OV_FUNNEL_CHART_OPTIONS,
   LEAD_SOURCES,
 } from '../../../data/kinhDoanhData'
-import { FONT_STACK, fmtTy, startOfWeek } from '../utils'
+import { FONT_STACK, fmtTy, startOfWeek, srcFold, srcLabels } from '../utils'
 import { DeptFilter, TimeFilter } from './Filters'
 import OverviewGrid from './OverviewGrid'
 import { useKdOptions, useKdMap } from './ShortlistSelect'
@@ -53,7 +53,7 @@ function ovComputeStats(leads) {
 }
 
 /* Nguồn của 1 lead (lead cũ chưa có nguồn = Khác) */
-const srcOf_ = l => String(l.source || '').trim() || 'Khác'
+const srcOf_ = l => srcFold(l.source) || 'khác'   // khoá gộp cách viết chỉ khác hoa thường
 const WON_ = { 'chot-hd': 1, 'thiet-ke': 1, 'thi-cong': 1 }
 
 /* Thẻ "Khách hàng theo tỉnh thành": kỳ đếm = khách TẠO trong tuần / tháng / năm này (theo giờ máy), hoặc tất cả */
@@ -78,7 +78,12 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
      Thẻ "Nguồn khách hàng" luôn tính mọi nguồn (theo phòng ban + thời gian) để so sánh, nguồn đang lọc được tô đậm */
   const [source, setSource] = useState('all')
   const extraSrc = useKdOptions('source')
-  const srcList = [...new Set([...LEAD_SOURCES, ...extraSrc, ...leadsDept.map(srcOf_)])]
+  const srcNames = useMemo(() => {
+    const m = srcLabels(allLeads)
+    ;[...LEAD_SOURCES, ...extraSrc, 'Khác'].forEach(s => { const k = srcFold(s); if (k && !m.has(k)) m.set(k, s) })
+    return m
+  }, [allLeads, extraSrc])
+  const srcList = [...new Set([...[...LEAD_SOURCES, ...extraSrc].map(srcFold).filter(Boolean), ...leadsDept.map(srcOf_)])]
   const leads = source === 'all' ? leadsDept : leadsDept.filter(l => srcOf_(l) === source)
   const allLeadsSrc = source === 'all' ? allLeads : allLeads.filter(l => srcOf_(l) === source)
   const [ovPeriod, setOvPeriod] = useState(loadPeriod)
@@ -195,9 +200,9 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
         <div className="kd-src">
           <div className="kd-src-h"><span>Nguồn</span><span>Cơ hội</span><span>Pipeline</span><span>Tỷ lệ chốt</span></div>
           {rows.map(r => (
-            <button type="button" key={r.k} className={'kd-src-r' + (source === r.k ? ' on' : '')} title={source === r.k ? 'Bỏ lọc nguồn' : 'Lọc theo nguồn ' + r.k}
+            <button type="button" key={r.k} className={'kd-src-r' + (source === r.k ? ' on' : '')} title={source === r.k ? 'Bỏ lọc nguồn' : 'Lọc theo nguồn ' + (srcNames.get(r.k) || r.k)}
               onClick={() => setSource(source === r.k ? 'all' : r.k)}>
-              <span className="nm"><b>{r.k}</b><i><em style={{ width: Math.max(3, r.n / max * 100) + '%' }} /></i></span>
+              <span className="nm"><b>{srcNames.get(r.k) || r.k}</b><i><em style={{ width: Math.max(3, r.n / max * 100) + '%' }} /></i></span>
               <span className="mono n">{r.n}</span>
               <span className="mono">{fmtTy(r.val)}</span>
               <span className="mono rt">{r.rate.toFixed(0)}%</span>
@@ -254,7 +259,7 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
             <span>Nguồn</span>
             <select value={source} onChange={e => setSource(e.target.value)}>
               <option value="all">Tất cả nguồn</option>
-              {srcList.map(k => <option key={k} value={k}>{k}</option>)}
+              {srcList.map(k => <option key={k} value={k}>{srcNames.get(k) || k}</option>)}
             </select>
           </label>
         </div>

@@ -197,6 +197,40 @@ Bản phân tích khách hàng (khối "Phân tích AI": Gemini hoặc gợi ý 
 | `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | User who asked for the analysis; set null if the user is deleted. |  |
 | `generated_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Generation time. |  |
 
+## `sales_lead_scopes` (`kd_pham_vi_khach`)
+
+Khách hàng 1 tài khoản được thấy ở Kinh doanh (roadmap N25) - migration 0058 (2026-11-27), module `backend/internal/modules/sales` (`service_lead_scope.go`). **Tenant-owned, bảng gốc**, 1 dòng / tài khoản. Không có dòng = thấy mọi khách của công ty; có dòng = chỉ các khách trong `lead_ids` (rỗng = không thấy khách nào). Quản trị công ty / super / khoá API chỉ đọc không bao giờ bị giới hạn. Đặt qua `GET` / `PUT /api/v1/sales/lead-scopes/:userId`; nhân viên bị giới hạn tự tạo khách -> id nối vào `lead_ids`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE (`company_id`, `user_id`) | Owning company. |  |
+| `user_id` | `tai_khoan_id` | uuid | không |  | FK CASCADE | Restricted account (staff / subadmin); row deleted with the account. | Index `idx_sales_lead_scopes_user_id`. |
+| `lead_ids` | `khach_hang_ids` | bigint[] | không | '{}' |  | Ids of sales_leads the account may see (no foreign key: ids of deleted leads are ignored). Empty = sees no lead. | Mảng id, không FK (khách đã xoá còn là id thừa; `PUT` bỏ id không còn trong công ty). |
+| `updated_by` | `nguoi_sua` | text | không | '' |  | Username of the last editor (or of the account itself when a lead it created was appended). | B |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
+
+## `lark_report_channels` (`kenh_lark`)
+
+Kênh thông báo Lark theo lịch (roadmap N26) - migration 0059 (2026-11-29), module `backend/internal/modules/larkreport`. **Tenant-owned, bảng gốc** (thuộc `TenantTables`), nhưng chỉ super đọc / ghi qua `/api/v1/lark-channels` và job nền mỗi phút đọc xuyên công ty: mọi lệnh dùng `NoScope`, lệnh theo công ty lọc `company_id` tường minh. Mỗi dòng = 1 bot tuỳ chỉnh trong 1 nhóm Lark của công ty; đến mỗi buổi trong `schedule` máy chủ gửi 1 thẻ tổng hợp thay đổi từ lần gửi thành công trước (tối đa 7 ngày).
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Company whose data the channel reports; row deleted with the company. | Index `idx_lark_report_channels_company_id` (danh sách kênh của 1 công ty). |
+| `name` | `ten` | text | không | '' |  | Display name of the channel (e.g. the Lark group). | A; service bắt buộc, tối đa 80 ký tự. |
+| `webhook_url` | `webhook_url` | text | không |  |  | Lark / Feishu custom bot webhook URL (secret). | A, bí mật: API chỉ trả bản che `webhookMasked`, không ghi log. Service chỉ nhận `https://open.larksuite.com` / `https://open.feishu.cn` + `/open-apis/bot/v2/hook/<mã>`. |
+| `contents` | `noi_dung` | text[] | không | '{}' | CHECK `ck_lark_report_channels_contents` | Content keys shown on the card. | Tập con của `du_an_moi`, `du_an_cap_nhat`, `sp_moi`, `sp_cap_nhat`, `ncc_moi`, `bao_gia_tuan`; service bắt buộc ít nhất 1, lưu theo thứ tự trên thẻ. Thêm khoá = migration sửa CHECK. |
+| `schedule` | `lich` | jsonb | không | '[]' | CHECK `jsonb_typeof = 'array'` | Weekly send slots in Vietnam time. | jsonb tài liệu nguyên khối: `[{"dow": 1..7 (1 = Thứ 2, 7 = Chủ nhật), "time": "HH:MM"}]`, bỏ trùng, sắp theo (dow, time), tối đa 14 buổi; service bắt buộc ít nhất 1. |
+| `is_active` | `active` | boolean | không | true |  | false = channel paused. | Kênh tắt vẫn "Gửi ngay" được. |
+| `last_slot` | `buoi_cuoi` | text | không | '' |  | Key of the last claimed slot, e.g. "2026-11-30 09:00" (Vietnam time). | C (chống gửi trùng): job giành buổi bằng `UPDATE ... WHERE last_slot <> key`. |
+| `last_sent_at` | `gui_cuoi_luc` | timestamp with time zone | có |  |  | Time of the last successful send; start of the next report window. | NULL = chưa gửi lần nào (khoảng bắt đầu từ `created_at`). |
+| `last_status` | `trang_thai_cuoi` | text | không | '' | CHECK ('', ok, error) | Result of the last send attempt. |  |
+| `last_error` | `loi_cuoi` | text | không | '' |  | Error message of the last failed send (empty when ok). | Không chứa Webhook URL; tối đa 500 ký tự. |
+| `created_by` | `nguoi_tao` | text | không | '' |  | Username of the super admin who created the channel. | B |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Creation time. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time (service ghi khi sửa kênh, không đổi khi gửi). |  |
+
 ## `delivery_projects` (`tk_du_an`)
 
 Dự án triển khai sau Kinh doanh: `kind = design` (trang Quản lý thiết kế, quyền tab `thietke`) / `construction` (Quản lý dự án, quyền `thicong`) - migration 0016, module `backend/internal/modules/delivery`. **Tenant-owned, bảng gốc**.
@@ -1408,7 +1442,7 @@ Dòng của phiếu đề xuất — ĐA HÌNH: dòng sản phẩm (ck) hoặc �
 
 ## `floorplan_libraries` (`mb_thu_vien`)
 
-Thư viện nội thất nhập vào của module Mặt bằng - migration 0058. **Tenant-owned**, module `backend/internal/modules/floorplan`.
+Thư viện nội thất nhập vào của module Mặt bằng - migration 0062. **Tenant-owned**, module `backend/internal/modules/floorplan`.
 
 | Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Ghi chú |
 |---|---|---|---|---|---|---|---|
@@ -1425,7 +1459,7 @@ Thư viện nội thất nhập vào của module Mặt bằng - migration 0058.
 
 ## `floorplan_samples` (`mb_mau`)
 
-Mặt bằng mẫu đã gắn nhãn - migration 0058. **Tenant-owned**.
+Mặt bằng mẫu đã gắn nhãn - migration 0062. **Tenant-owned**.
 
 | Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Ghi chú |
 |---|---|---|---|---|---|---|---|

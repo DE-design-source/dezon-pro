@@ -4,6 +4,8 @@
 >
 > **Cập nhật 2026-10-15 (migration 0009-0011, không đổi quan hệ / khoá ngoại):** `purchase_orders` + `resolver_name`, `resolved_at` (người và lúc duyệt / từ chối đơn, M15.1); `delete_requests` + `resolution_note` (lý do từ chối, M15.2), `note` = lý do xoá do người gửi nhập (thôi DEPRECATED); `projects` + `current_condition` (hiện trạng in ở tờ bìa, M8.3). Chi tiết cột: [data-dictionary.md](data-dictionary.md).
 >
+> **Cập nhật 2026-11-29 (migration 0059, kênh thông báo Lark theo lịch - N26):** 1 bảng mới thuộc công ty. `companies ||--o{ lark_report_channels : "company_id CASCADE"`; `created_by` là username dạng chữ (không khoá ngoại). Chi tiết: [data-dictionary.md](data-dictionary.md).
+>
 > **Cập nhật 2026-11-22 (migration 0053-0054, Kinh doanh - trang khách hàng dạng dashboard):** 4 bảng con của `sales_leads`, không có `company_id` (công ty lấy qua dòng cha, db-map `tenant`). `sales_leads ||--o| sales_lead_scores : "lead_id CASCADE (PK, 1 dòng / khách)"`, `sales_leads ||--o{ sales_lead_appointments / sales_lead_tasks / sales_lead_insights : "lead_id CASCADE"`; `users ||--o{ sales_lead_appointments / sales_lead_tasks / sales_lead_insights : "created_by SET NULL"`; `sales_leads` + `stage_changed_at`. 0054 chỉ thêm CHECK (`ck_sales_lead_tasks_done_at`, `ck_sales_lead_appointments_end_time_after_start`), không đổi quan hệ. Chi tiết: [data-dictionary.md](data-dictionary.md).
 >
 > **Cập nhật 2026-11-03 (migration 0030, HR - địa điểm làm việc):** `companies ||--o{ hr_work_sites : "company_id CASCADE"`; `hr_employees.work_site` / `hr_job_openings.work_site` tham chiếu mềm theo tên. Chi tiết: [data-dictionary.md](data-dictionary.md).

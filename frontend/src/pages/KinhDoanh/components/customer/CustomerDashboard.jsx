@@ -9,8 +9,8 @@ import CdNext from './CdNext'
 import CdTasks from './CdTasks'
 import CdScore from './CdScore'
 import CdAi from './CdAi'
-import CdAiChat from './CdAiChat'
 import CdLive, { readLiveDraft } from './CdLive'
+import { LiveCoachCards, scrollToCoach } from './CdLiveCoach'
 import CdRecordings from './CdRecordings'
 
 /* Trang khách hàng dạng dashboard (thay CustomerPage): đầu trang tràn viền + lưới 2 cột (hẹp: 1 cột), xem layout2.css.
@@ -21,10 +21,11 @@ import CdRecordings from './CdRecordings'
    Esc = quay lại danh sách, trừ khi đang có hộp thoại ([role=dialog]), đang gõ trong ô nhập, hoặc một khối đang mở
    form tại chỗ (khối đặt thuộc tính data-cd-busy lên phần tử của form đó; Esc lúc ấy để khối tự xử lý).
    Bố cục mới không kéo dài thẻ bằng JS nữa (bỏ useAlignScore): không thẻ nào nhận style minHeight.
-   Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) dưới Hỏi AI; khách còn bản ghi Live dở thì tự mở lại.
-   Ngay dưới (Live / Hỏi AI) là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
-   readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live, ẩn khối Hỏi AI
-   (máy chủ chặn hỏi AI khi thiếu quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
+   Ô gợi ý trực tiếp khi Live + các lượt gợi ý đã lưu (LiveCoachCards) nằm ngay trên Chỉ số đánh giá.
+   Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) ở cột phụ; khách còn bản ghi Live dở thì tự mở lại.
+   Ngay trên đó là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
+   readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live. Hỏi AI nằm trong khung Dezbot của
+   Kinh doanh (Dezbot.jsx, cần quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
 
 const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
@@ -57,20 +58,20 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
             <CdProfile {...bp} onSetCreated={readOnly ? undefined : onSetCreated} />
             <CdCare {...bp} readOnly={!canAdd} />
           </div>
+          <LiveCoachCards leadId={l.id} live={live} />
           <CdScore {...bp} />
           <CdAi {...bp} live={live} onLive={!canAdd ? undefined : () => {
             if (!live) { setLiveId(lid); return }
-            const el = document.querySelector('.cd2 .cd-live')
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+            scrollToCoach()
           }} />
         </div>
         <div className={'cd-col cd-col-side' + (live ? ' live' : '')}>
           <CdNext {...bp} />
           <CdTasks {...bp} />
           <CdOwners {...bp} onPatch={readOnly ? undefined : onPatch} />
-          {!readOnly && <CdAiChat {...bp} />}
-          {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}
           <CdRecordings {...bp} />
+          {/* cuối cột: bám theo khi cuộn (xem live.css) mà không che khối nào */}
+          {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}
         </div>
       </div>
     </div>

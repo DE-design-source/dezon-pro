@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { STAGES, STAGE_LABEL, DEPT_COLOR, DEPT_SHORT, DEPT_TINT } from '../../../data/kinhDoanhData'
-import { fmtTy, stageAccent, sourceColor, noDau, duplicateIndex, phoneNorms } from '../utils'
+import { fmtTy, stageAccent, sourceColor, srcFold, srcLabels, noDau, duplicateIndex, phoneNorms } from '../utils'
 import { useKdMap, saveKdOptions } from './ShortlistSelect'
 import { RatingStars } from './CustomerPage'
 import { listStaff } from '../api'
@@ -99,7 +99,7 @@ function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly }) {
   )
 }
 const ADMIN_KD = 'Admin Kinh doanh'
-const srcKey = l => String(l.source || '').trim() || NONE
+const srcKey = l => srcFold(l.source) || NONE   // gộp cách viết chỉ khác hoa thường / khoảng trắng ("Vua Thầu" = "Vua thầu")
 const staffAsg = l => (l.assignees || []).filter(a => a && a.name && a.role !== ADMIN_KD && String(a.name).trim())
 const lc = x => String(x || '').trim().toLowerCase()
 /* Danh sách tài khoản -> tra cứu: byU (username thường -> tài khoản), byName (họ tên / tên đăng nhập thường -> username; trùng nhiều tài khoản -> null) */
@@ -121,8 +121,9 @@ function staffKeyIn(ix, a) {
   if (u) return u
   return u === null ? '~' + lc(nm) : ''
 }
-function optsOf(list, keysOf, noneLabel, labelOf) {
-  const m = new Map()
+/* keep: khoá đang tích - luôn có trong danh sách (kể cả 0 khách) để thấy mà bỏ tích */
+function optsOf(list, keysOf, noneLabel, labelOf, keep) {
+  const m = new Map((keep || []).map(k => [k, 0]))
   list.forEach(l => { const ks = keysOf(l); (ks.length ? ks : [NONE]).forEach(k => m.set(k, (m.get(k) || 0) + 1)) })
   return [...m.entries()].map(([v, n]) => ({ v, n, label: v === NONE ? noneLabel : labelOf ? labelOf(v) : v }))
     .sort((a, b) => (a.v === NONE) - (b.v === NONE) || b.n - a.n || a.label.localeCompare(b.label, 'vi'))
@@ -233,7 +234,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const [starSort, setStarSortRaw] = useState(() => { try { return localStorage.getItem('kd-star-sort') === '1' } catch { return false } })
   const setStarSort = v => { setStarSortRaw(v); try { localStorage.setItem('kd-star-sort', v ? '1' : '0') } catch { /* bỏ qua */ } }
   const rateOf = l => Number(rating[String(l.id)]) || 0
-  const [srcF, setSrcF] = useState(() => arrOf(nav0.srcF).map(String))     // nguồn đang lọc
+  const [srcF, setSrcF] = useState(() => [...new Set(arrOf(nav0.srcF).map(x => (String(x) === NONE ? NONE : srcFold(x))).filter(Boolean))])     // nguồn đang lọc
   const [staffF, setStaffF] = useState(() => arrOf(nav0.staffF).map(String)) // nhân sự phụ trách đang lọc
   /* khoá lọc nhân sự đã khôi phục là khoá tài khoản (lưu sau khi tải danh sách tài khoản) -> không đổi lại theo tên */
   const staffAcct = useRef(!!nav0.staffAcct)
@@ -330,7 +331,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   }
   /* số đếm của từng bộ lọc tính trên các bộ lọc còn lại */
   const starCnt = n => leadsAll.filter(l => okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && rateOf(l) === n).length
-  const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l)), l => [srcKey(l)].filter(k => k !== NONE), 'Chưa có nguồn')
+  const srcName = useMemo(() => srcLabels(everyLead), [everyLead])
+  const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l)), l => [srcKey(l)].filter(k => k !== NONE), 'Chưa có nguồn', k => srcName.get(k) || k, srcF)
   const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l)), staffOf, 'Chưa có người phụ trách', staffLabel)
   const forStage = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okVal(l) && okAddr(l))
   const stageOpts = STAGES.map(st => ({ v: st, label: STAGE_LABEL[st], n: forStage.filter(l => l.stage === st).length }))

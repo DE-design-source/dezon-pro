@@ -26,6 +26,7 @@ html[data-theme="dark"] .cd { --rec-nv: #84ADFF; --rec-nv-bg: rgba(41,112,255,.1
 .cd-rec-st .cd-link-btn:disabled{opacity:.5; cursor:default;}
 .cd-rec-spin{width:12px; height:12px; flex:none; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:cd-rec-spin .8s linear infinite;}
 
+.cd-rec-sum.clip{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden;}
 .cd-rec-sum{margin:0; font-size:13px; line-height:1.5; color:var(--cd-text2); white-space:pre-wrap; overflow-wrap:anywhere;}
 .cd-rec-audio{display:block; width:100%; max-width:100%; height:36px;}
 
@@ -49,6 +50,3 @@ html[data-theme="dark"] .cd { --rec-nv: #84ADFF; --rec-nv-bg: rgba(41,112,255,.1
 .cd-btn.cd-rec-del{color:var(--cd-red);}
 .cd-rec-err{margin:0; font-size:12.5px; line-height:1.45; color:var(--cd-red);}
 .cd-rec-more{align-self:flex-start;}
-
-/* Có thẻ Hội thoại đã ghi ngay dưới: Hỏi AI thôi bám theo khi cuộn (nếu không sẽ che thẻ này) */
-.cd2 .cd-col-side:has(> .cd-rec) > .cd-aic2{position:static; max-height:none; overflow:visible;}
