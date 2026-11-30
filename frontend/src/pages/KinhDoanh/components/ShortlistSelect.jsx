@@ -136,13 +136,13 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
   const own = [...base, ...extra.filter(x => base.indexOf(x) < 0)]
   const link = (linked || []).filter(x => own.indexOf(x) < 0)
   const all = [...own, ...link]
-  const qq = q.trim().toLowerCase()
+  const qq = srcFold(q)
   const hasTabs = link.length > 0
   const cur = !hasTabs || edit ? 'own' : tab
-  const shown = cur === 'own' ? own.filter(x => !qq || x.toLowerCase().indexOf(qq) >= 0) : []
-  const shownLink = cur === 'linked' ? link.filter(x => !qq || x.toLowerCase().indexOf(qq) >= 0) : []
-  const nOwn = own.filter(x => !qq || x.toLowerCase().indexOf(qq) >= 0).length
-  const nLink = link.filter(x => !qq || x.toLowerCase().indexOf(qq) >= 0).length
+  const shown = cur === 'own' ? own.filter(x => !qq || srcFold(x).indexOf(qq) >= 0) : []
+  const shownLink = cur === 'linked' ? link.filter(x => !qq || srcFold(x).indexOf(qq) >= 0) : []
+  const nOwn = own.filter(x => !qq || srcFold(x).indexOf(qq) >= 0).length
+  const nLink = link.filter(x => !qq || srcFold(x).indexOf(qq) >= 0).length
   const pick = v => { onChange(v); setOpen(false); setEdit(false); setQ(''); setPend('') }
   /* Mục đã có khớp chữ gõ: đúng từng chữ trước, rồi mới bỏ qua hoa thường / khoảng trắng */
   const inList = v => { const k = srcFold(v); return !k ? '' : all.find(x => x === v.trim()) || all.find(x => srcFold(x) === k) || '' }
@@ -198,7 +198,7 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
             {!edit && hitQ && all.indexOf(hitQ) < 0 && (
               <div className="kd-sl-opt add" onClick={add}>Chọn "{hitQ}"</div>
             )}
-            {!shown.length && !shownLink.length && <div className="kd-sl-none">{q.trim() ? 'Không có mục trùng trong nhóm này' : 'Chưa có mục nào'}</div>}
+            {!shown.length && !shownLink.length && <div className="kd-sl-none">{q.trim() ? 'Không thấy mục phù hợp' : 'Chưa có mục nào'}</div>}
           </div>
           <div className="kd-sl-foot">
             <button type="button" className={edit ? 'on' : ''} onClick={() => setEdit(v => !v)}>
