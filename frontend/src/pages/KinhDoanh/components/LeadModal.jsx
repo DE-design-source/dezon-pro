@@ -70,7 +70,7 @@ function initForm(lead, me) {
     phone: lead ? (lead.phone || '') : '',
     email: lead ? (lead.email || '') : '',
     address: lead ? (lead.address || '') : '',
-    scale: lead ? (lead.scale || '') : '',
+    scale: lead ? scaleIn_(lead.scale) : '',
     value: lead && lead.value ? String(Math.round(lead.value * 1e9)) : '',   // số tiền đầy đủ (VND) dạng chữ số
     cur: 'VND',
     rate: '',
@@ -87,8 +87,10 @@ function initForm(lead, me) {
   }
 }
 
-/* Quy mô nhập tay: chỉ gõ số thì thêm đơn vị m² khi rời ô */
-const scaleUnit_ = s => { const v = String(s || '').trim(); return /^\d+([.,]\d+)*$/.test(v) ? v + ' m²' : v }
+/* Quy mô nhập tay, đơn vị m² hiện ở khung riêng: ô nhập bỏ đuôi m²; khi lưu, chữ kết thúc bằng số ("120", "200 - 500") thì ghép lại " m²",
+   chữ khác ("3 tầng") giữ nguyên */
+const scaleIn_ = s => String(s || '').trim().replace(/\s*m(²|2)$/i, '')
+const scaleOut_ = s => { const v = scaleIn_(s); return /\d$/.test(v) ? v + ' m²' : v }
 
 /* Ô nhập dài (Concept, Ghi chú nội bộ): tự giãn cao theo nội dung (tối thiểu ~4 dòng, tối đa 50vh rồi mới cuộn), vẫn kéo giãn dọc tay được.
    active = ô đang hiện (ô bị ẩn thì scrollHeight = 0, đo lại khi hiện).
@@ -484,7 +486,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       projName: projName.trim(),
       geo: geoOut(),
       projectType: type,
-      scale: scaleUnit_(form.scale),
+      scale: scaleOut_(form.scale),
       value: valueTy(),
       categories: form.categories.slice(),
       timeline: { start: tl.start || '', end: tl.end || '' },
@@ -529,7 +531,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       return
     }
     const type = form.type || 'Chưa xác định'
-    const scale = scaleUnit_(form.scale)
+    const scale = scaleOut_(form.scale)
     /* Tên đã gõ trong popover nhưng chưa bấm "Thêm" vẫn được lưu */
     const pendingName = assigneeName.trim()
     const finalAssignees = pendingName ? [...assignees, { name: pendingName, role: assigneeRole.trim(), dept: assigneeDept }] : assignees.slice()
@@ -751,7 +753,10 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                 </button>
               </div>
               <div className="kd-field"><label htmlFor={fid('scale')}>Quy mô dự án</label>
-                <input id={fid('scale')} type="text" placeholder="Nhập quy mô (VD: 120 hoặc 200 - 500 m²)" value={form.scale} onChange={e => set('scale', e.target.value)} onBlur={e => set('scale', scaleUnit_(e.target.value))} />
+                <div className="kd-unit">
+                  <input id={fid('scale')} type="text" placeholder="VD: 120 hoặc 200 - 500" value={form.scale} onChange={e => set('scale', e.target.value)} onBlur={e => set('scale', scaleIn_(e.target.value))} />
+                  <span>m²</span>
+                </div>
               </div>
               <div ref={fref('value')} className={'kd-field kd-lf-full' + (errOn('value') ? ' kd-lf-err' : '')}><label htmlFor={fid('value')}>Giá trị ước tính</label>
                 <div className="kd-money">
