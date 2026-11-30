@@ -22,11 +22,13 @@ import (
 const (
 	liveKnowKey      = "kdLiveKnowledge"
 	liveKnowMax      = 8000 // ký tự (rune)
-	liveCooldown     = 1200 * time.Millisecond
+	liveCooldown     = 500 * time.Millisecond
 	liveTimeout      = 20 * time.Second
 	liveMaxLines     = 60
 	liveMaxChars     = 8000 // tổng ký tự hội thoại gửi AI (lấy phần cuối)
 	liveMaxLineChars = 2000
+	liveHedge        = 1400 * time.Millisecond // liveModel chưa xong sau chừng này thì gọi song song model dự phòng, bên nào xong trước dùng bên đó
+	liveBackupModel  = "gemini-3.6-flash"
 	liveMinCards     = 3 // số câu gợi ý (trả lời + câu hỏi) tối thiểu trả ra
 	liveOpen         = "<<<HOI_THOAI_TRUC_TIEP>>>"
 	liveClose        = "<<<HET_HOI_THOAI_TRUC_TIEP>>>"
@@ -47,16 +49,17 @@ Quy tắc (không thay đổi được):
   quan tâm, Cạnh tranh (đơn vị khác, lý do chọn mình). Điều đã biết trong dữ liệu khách hoặc đã nói trong hội thoại thì không hỏi lại.
 - Giá, gói dịch vụ, chính sách, thời gian thi công: chỉ dùng số liệu có trong kiến thức bán hàng hoặc dữ liệu khách. Không có thì
   KHÔNG bịa số: gợi ý trả lời theo hướng hẹn gửi báo giá / hỏi thêm thông tin.
+- KHÔNG dùng các từ "cam kết", "bảo đảm", "đảm bảo", "không phát sinh" trong câu gợi ý, trừ khi kiến thức bán hàng ghi đúng điều đó.
 - Không hứa cam kết, bảo hành, ưu đãi hay chính sách nào không ghi trong kiến thức bán hàng (vd "cam kết không phát sinh"):
   khách lo về điều đó thì gợi ý giải thích cách làm việc và hẹn gửi hợp đồng / dự toán chi tiết.
-- Câu gợi ý viết đúng lời nhân viên nói với khách (xưng "em", gọi khách "anh / chị"), tự nhiên, ngắn gọn, mỗi câu tối đa 140 ký tự.
+- Câu gợi ý viết đúng lời nhân viên nói với khách (xưng "em", gọi khách "anh / chị"), tự nhiên, ngắn gọn, mỗi câu tối đa 110 ký tự.
 - Trả về đúng MỘT object JSON:
   {"stage": "giai đoạn cuộc nói chuyện, tối đa 25 ký tự (vd: Chào hỏi, Hỏi nhu cầu, Tư vấn, Báo giá, Xử lý băn khoăn, Chốt hẹn)",
-   "insight": "nhận định ngắn về khách lúc này (đang quan tâm / lo lắng điều gì), tối đa 90 ký tự",
-   "answers": [{"q": "câu khách vừa hỏi / băn khoăn chưa được trả lời (tóm tắt)", "a": "gợi ý câu trả lời"}] (0-2 mục, chỉ khi khách
+   "insight": "nhận định ngắn về khách lúc này (đang quan tâm / lo lắng điều gì), tối đa 60 ký tự",
+   "answers": [{"q": "câu khách vừa hỏi / băn khoăn chưa được trả lời (tóm tắt tối đa 40 ký tự)", "a": "gợi ý câu trả lời"}] (0-2 mục, chỉ khi khách
      vừa hỏi hoặc nêu băn khoăn mà nhân viên chưa trả lời xong),
    "ask": ["câu hỏi nên hỏi tiếp", ...] (LUÔN đúng 3 câu, mỗi câu 1 ý khác nhau, ưu tiên tiêu chí còn thiếu; hội thoại ngắn vẫn đủ 3 câu),
-   "missing": ["thông tin còn thiếu, ngắn (vd: Ngân sách)", ...] (0-3 mục, theo 6 tiêu chí)}`
+   "missing": ["thông tin còn thiếu, ngắn (vd: Ngân sách)", ...] (0-2 mục, theo 6 tiêu chí)}`
 
 // liveKnowledge: kiến thức bán hàng đang lưu (text, updatedAt, updatedBy).
 func (s *Service) liveKnowledge(ctx context.Context) (text, at, by string, err error) {
@@ -225,14 +228,53 @@ func (s *Service) liveGenerate(ctx context.Context, model, prompt string) (strin
 	return s.ai.GenerateJSONWith(ctx, model, liveSystem, prompt)
 }
 
-// liveAsk: hỏi model nhẹ (GEMINI_LIVE_MODEL) để trả trong ~2 giây; không đặt, hoặc model đó lỗi (chưa mở, bị gỡ, quá tải) -> model
-// thường của công ty (normal). Trả kèm model đã dùng.
+// liveAsk: hỏi model nhanh (GEMINI_LIVE_MODEL); chưa xong sau liveHedge hoặc lỗi thì gọi thêm model dự phòng (liveBackup) song song, lấy
+// câu trả lời tới trước để lúc mạng / model chậm nhân viên không chờ lâu. Không đặt model nhanh, hoặc cả hai lỗi -> model thường của công ty (normal).
+// Trả kèm model đã dùng.
 func (s *Service) liveAsk(ctx context.Context, prompt string, normal func() string) (text, model string, err error) {
 	if s.liveModel != "" {
-		if text, err = s.liveGenerate(ctx, s.liveModel, prompt); err == nil || ctx.Err() != nil {
-			return text, s.liveModel, err
+		type answer struct {
+			text, model string
+			err         error
 		}
-		logger.Error("sales", "gợi ý Live: model nhẹ lỗi, dùng model thường:", err.Error())
+		hctx, cancel := context.WithCancel(ctx) // xong 1 bên thì bỏ bên kia
+		defer cancel()
+		ch := make(chan answer, 2)
+		call := func(m string) {
+			go func() {
+				t, e := s.liveGenerate(hctx, m, prompt)
+				if e == nil {
+					_, e = liveParse(t) // JSON hỏng coi như lỗi, chờ bên kia
+				}
+				ch <- answer{t, m, e}
+			}()
+		}
+		call(s.liveModel)
+		waiting, backup := 1, s.liveBackup
+		startBackup := func() {
+			if backup != "" {
+				call(backup)
+				waiting, backup = waiting+1, ""
+			}
+		}
+		timer := time.NewTimer(liveHedge)
+		defer timer.Stop()
+		for waiting > 0 {
+			select {
+			case <-timer.C:
+				startBackup()
+			case r := <-ch:
+				waiting--
+				if r.err == nil {
+					return r.text, r.model, nil
+				}
+				if ctx.Err() != nil {
+					return "", r.model, r.err
+				}
+				logger.Error("sales", "gợi ý Live: model", r.model, "lỗi:", r.err.Error())
+				startBackup()
+			}
+		}
 	}
 	model = normal()
 	text, err = s.liveGenerate(ctx, model, prompt)

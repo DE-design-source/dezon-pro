@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"qspro-backend/internal/shared/omap"
 )
@@ -56,34 +58,65 @@ func TestLiveParse(t *testing.T) {
 
 type liveFakeAI struct {
 	AIClient
-	bad    string
+	mu     sync.Mutex
+	bad    string                   // model lỗi ngay
+	slow   map[string]time.Duration // model trả chậm
 	called []string
 }
 
-func (f *liveFakeAI) GenerateJSONLive(_ context.Context, model, _, _ string) (string, error) {
+func (f *liveFakeAI) GenerateJSONLive(ctx context.Context, model, _, _ string) (string, error) {
+	f.mu.Lock()
 	f.called = append(f.called, model)
-	if model == f.bad {
+	f.mu.Unlock()
+	if strings.Contains(f.bad, "["+model+"]") {
 		return "", errors.New("gemini: HTTP 404")
 	}
-	return "{}", nil
+	if d := f.slow[model]; d > 0 {
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	return `{"ask":["a"]}`, nil
+}
+
+func (f *liveFakeAI) calls() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.called, ",")
 }
 
 func TestLiveAsk(t *testing.T) {
 	normal := func() string { return "thuong" }
-	for _, x := range []struct{ live, bad, want, calls string }{
-		{"nhe", "", "nhe", "nhe"}, {"nhe", "nhe", "thuong", "nhe,thuong"}, {"", "", "thuong", "thuong"},
+	for _, x := range []struct {
+		live, backup, bad string
+		slow              map[string]time.Duration
+		want, calls       string
+	}{
+		{"nhanh", "nhe", "", nil, "nhanh", "nhanh"},                                                   // nhanh xong ngay: không gọi dự phòng
+		{"nhanh", "nhe", "[nhanh]", nil, "nhe", "nhanh,nhe"},                                          // nhanh lỗi: gọi nhẹ ngay
+		{"nhanh", "nhe", "", map[string]time.Duration{"nhanh": 10 * time.Second}, "nhe", "nhanh,nhe"}, // nhanh chậm: nhẹ xong trước
+		{"nhanh", "nhe", "[nhanh][nhe]", nil, "thuong", "nhanh,nhe,thuong"},
+		{"nhanh", "", "[nhanh]", nil, "thuong", "nhanh,thuong"}, {"", "nhe", "", nil, "thuong", "thuong"},
 	} {
-		f := &liveFakeAI{bad: x.bad}
-		_, m, err := (&Service{ai: f, liveModel: x.live}).liveAsk(context.Background(), "p", normal)
-		if err != nil || m != x.want || strings.Join(f.called, ",") != x.calls {
-			t.Errorf("%+v: model %q gọi %v lỗi %v", x, m, f.called, err)
+		f := &liveFakeAI{bad: x.bad, slow: x.slow}
+		t0 := time.Now()
+		_, m, err := (&Service{ai: f, liveModel: x.live, liveBackup: x.backup}).liveAsk(context.Background(), "p", normal)
+		if err != nil || m != x.want || f.calls() != x.calls || time.Since(t0) > liveHedge+time.Second {
+			t.Errorf("%+v: model %q gọi %v lỗi %v sau %v", x, m, f.calls(), err, time.Since(t0))
 		}
+	}
+	// model nhanh chậm hơn mốc gọi song song nhưng vẫn xong trước model nhẹ: dùng model nhanh
+	f := &liveFakeAI{slow: map[string]time.Duration{"nhanh": liveHedge + 100*time.Millisecond, "nhe": 2 * time.Second}}
+	if _, m, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(context.Background(), "p", normal); err != nil || m != "nhanh" {
+		t.Errorf("nhanh xong trước: %q %v", m, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	f := &liveFakeAI{bad: "nhe"}
-	if _, _, err := (&Service{ai: f, liveModel: "nhe"}).liveAsk(ctx, "p", normal); err == nil || len(f.called) != 1 {
-		t.Errorf("đã huỷ thì không gọi lại model thường: %v %v", f.called, err)
+	f = &liveFakeAI{bad: "[nhanh]"}
+	if _, _, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(ctx, "p", normal); err == nil || f.calls() != "nhanh" {
+		t.Errorf("đã huỷ thì không gọi thêm: %v %v", f.calls(), err)
 	}
 }
 

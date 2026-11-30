@@ -71,3 +71,9 @@ html[data-theme="dark"] .cd2 { --live-red: #F97066; --live-red-bg: rgba(240,68,5
 .cd-ai-live-card.ans .cd-ai-live-k{background:var(--cd-green-bg); color:var(--cd-green-d);}
 .cd-ai-live-card.ask .cd-ai-live-k{background:var(--cd-violet-bg); color:var(--cd-violet);}
 .cd-ai-live-card.ans{border-color:color-mix(in srgb, var(--cd-green) 40%, var(--cd-line));}
+/* Các lượt gợi ý cũ: dưới lượt mới, mờ hơn, cuộn bên trong */
+.cd-ai-live-old{display:flex; flex-direction:column; gap:12px; max-height:340px; overflow:auto; margin-top:4px; padding-top:12px; border-top:1px dashed color-mix(in srgb, var(--cd-violet) 40%, var(--cd-line)); overscroll-behavior:contain;}
+.cd-ai-live-oldi{display:flex; flex-direction:column; gap:6px;}
+.cd-ai-live-oldt{font-size:11.5px; font-weight:600; color:var(--cd-muted); font-variant-numeric:tabular-nums;}
+.cd-ai-live-old .cd-ai-live-card{padding:10px 12px; gap:5px; opacity:.75;}
+.cd-ai-live-old .cd-ai-live-card .cd-ai-idea-t{font-size:13px; font-weight:500;}

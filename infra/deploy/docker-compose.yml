@@ -87,7 +87,7 @@ services:
       # Kinh doanh - phân tích khách hàng bằng Gemini (trống = gợi ý theo quy tắc; GEMINI_MODEL trống = gemini-2.5-flash)
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
-      # model nhẹ cho gợi ý trực tiếp khi Live (trống = gemini-3.5-flash-lite)
+      # model cho gợi ý trực tiếp khi Live (trống = gemini-3.5-flash-lite)
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-}
       # Email OTP (SMTP_HOST trống = không gửi email, mã OTP ghi vào log)
       SMTP_HOST: ${SMTP_HOST:-}

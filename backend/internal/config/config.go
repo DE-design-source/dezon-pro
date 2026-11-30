@@ -82,7 +82,7 @@ type Config struct {
 	// Phân tích khách hàng Kinh doanh bằng Gemini (internal/platform/gemini): GEMINI_API_KEY rỗng = dùng gợi ý theo quy tắc
 	GeminiAPIKey string // GEMINI_API_KEY: khoá Google AI Studio; bí mật, không ghi log
 	GeminiModel  string // GEMINI_MODEL, mặc định gemini-3.8-flash
-	// GEMINI_LIVE_MODEL: model nhẹ cho gợi ý trực tiếp khi Live (cần trả trong ~2 giây), mặc định gemini-3.5-flash-lite
+	// GEMINI_LIVE_MODEL: model cho gợi ý trực tiếp khi Live (cần trả trong ~1 giây), mặc định gemini-3.5-flash-lite
 	GeminiLiveModel string
 }
 
