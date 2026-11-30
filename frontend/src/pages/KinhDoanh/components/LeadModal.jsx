@@ -40,6 +40,8 @@ const chevron = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stro
 
 /* Tỉnh / Thành phố: 34 tỉnh + "Nước ngoài" (chọn thì gõ quốc gia / thành phố). Khu vực (geo.kv) tự điền theo tỉnh */
 const FOREIGN = 'Nước ngoài'
+/* Link tìm địa chỉ trên Google Maps (tự tạo từ các ô địa chỉ) */
+const MAPS_SEARCH = 'https://www.google.com/maps/search/?api=1&query='
 const ALL_TINH = [].concat(...Object.values(LEAD_PROVINCES))
 
 /* Nguồn khách hàng: dữ liệu vẫn là 1 chuỗi form.source ("Facebook Kiến Phong", "Hotline"...); giao diện tách Kênh + Trang / Thương hiệu.
@@ -203,11 +205,17 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const [fbLink, setFbLink] = useState(geo0.fb ? String(geo0.fb) : '')
   const fbTouched = useRef(false)
   useEffect(() => { if (geoKey && geoKey.fb && !fbTouched.current && !fbLink) setFbLink(String(geoKey.fb)) }, [geoKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Sửa địa chỉ -> tự tạo link tìm trên Google Maps. Chỉ khi người dùng sửa ô địa chỉ (mở khách cũ không tự đổi), link đang trống hoặc là
+     link tự tạo; link dán tay giữ nguyên; đã xoá link tự tạo thì không tạo lại (mapOff) */
+  const [addrTick, setAddrTick] = useState(0)
+  const mapOff = useRef(false)
+  const addrEdited = () => setAddrTick(t => t + 1)
   const foreign = geo.kv === FOREIGN
   /* Gợi ý Phường / Xã: các phường đã nhập ở khách khác (cùng tỉnh nếu đã chọn tỉnh) */
   const xaBase = useMemo(() => [...new Set(Object.values(geoMap).filter(g => g && g.xa && (!geo.tinh || g.tinh === geo.tinh)).map(g => String(g.xa)))]
     .sort((a, b) => a.localeCompare(b, 'vi')), [geoMap, geo.tinh])
   function pickTinh(t) {
+    addrEdited()
     if (t === FOREIGN) { setGeo(g => (g.kv === FOREIGN ? g : { kv: FOREIGN, tinh: '', xa: '' })); return }
     /* Chọn lại đúng tỉnh cũ: giữ nguyên (khách cũ chỉ có kv). Đổi tỉnh: kv theo tỉnh mới, tỉnh gõ tay ngoài danh sách -> kv rỗng */
     setGeo(g => (t === g.tinh ? g : { kv: regionOfProvince(t) || '', tinh: t, xa: g.tinh && g.tinh !== t ? '' : g.xa }))
@@ -443,7 +451,16 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     showErr('fb', 'Link Facebook không hợp lệ: phải bắt đầu bằng http:// hoặc https:// (vd https://facebook.com/ten.khach)')
     return true
   }
-  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa, geo.tinh].filter(Boolean).join(', ')
+  /* Phần nào đã có sẵn trong ô Địa chỉ (gõ cả dòng) thì không lặp lại */
+  const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa, geo.tinh]
+    .reduce((out, p) => (!p || srcFold(', ' + out + ',').indexOf(srcFold(', ' + p + ',')) >= 0 ? out : out ? out + ', ' + p : p), '')
+  useEffect(() => {
+    if (!addrTick || mapOff.current) return
+    const cur = mapLink.trim()
+    if (cur && cur.indexOf(MAPS_SEARCH) !== 0) return
+    const next = form.address.trim() && geo.tinh ? MAPS_SEARCH + encodeURIComponent(mapsQuery) : ''
+    if (next !== cur) { mapTouched.current = true; setMapLink(next) }
+  }, [addrTick, mapsQuery]) // eslint-disable-line react-hooks/exhaustive-deps
   const openUrl = u => { try { window.open(u, '_blank', 'noopener,noreferrer') } catch { /* bỏ qua */ } }
   function srcBad(needKenh) {
     const p = srcPend.current.kenh || srcPend.current.page
@@ -677,34 +694,34 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                 <Lb aside={geo.kv || geo.tinh ? (
                   <>
                     {geo.kv && !foreign ? <em>Khu vực: {geo.kv}</em> : null}
-                    <button type="button" title="Xoá tỉnh / thành phố, phường / xã và khu vực" onClick={() => setGeo({ kv: '', tinh: '', xa: '' })}>Bỏ chọn</button>
+                    <button type="button" title="Xoá tỉnh / thành phố, phường / xã và khu vực" onClick={() => { addrEdited(); setGeo({ kv: '', tinh: '', xa: '' }) }}>Bỏ chọn</button>
                   </>
                 ) : null}>Tỉnh / Thành phố</Lb>
                 <ShortlistSelect value={foreign ? FOREIGN : geo.tinh} free optKey="tinhKhac" base={[...ALL_TINH, FOREIGN]} placeholder="Chọn tỉnh / thành phố" onChange={pickTinh} />
               </div>
               {foreign ? (
                 <div className="kd-field"><label>Quốc gia / Thành phố</label>
-                  <ShortlistSelect value={geo.tinh} free optKey="nuocNgoai" base={[]} placeholder="Gõ quốc gia / thành phố" onChange={t => setGeo(g => ({ ...g, tinh: t }))} />
+                  <ShortlistSelect value={geo.tinh} free optKey="nuocNgoai" base={[]} placeholder="Gõ quốc gia / thành phố" onChange={t => { addrEdited(); setGeo(g => ({ ...g, tinh: t })) }} />
                 </div>
               ) : (
                 <div className="kd-field">
-                  <Lb aside={geo.xa ? <button type="button" title="Xoá phường / xã" onClick={() => setGeo(g => ({ ...g, xa: '' }))}>Bỏ chọn</button> : null}>Phường / Xã</Lb>
+                  <Lb aside={geo.xa ? <button type="button" title="Xoá phường / xã" onClick={() => { addrEdited(); setGeo(g => ({ ...g, xa: '' })) }}>Bỏ chọn</button> : null}>Phường / Xã</Lb>
                   {/* items / onAdd rỗng: phường gõ mới chỉ chọn cho khách này, không ghi vào danh sách chung công ty (gợi ý = phường đã nhập ở khách cùng tỉnh) */}
-                  <ShortlistSelect value={geo.xa} free optKey="phuongXa" base={xaBase} items={[]} onAdd={() => {}} placeholder="Chọn hoặc gõ phường / xã" onChange={x => setGeo(g => ({ ...g, xa: x }))} />
+                  <ShortlistSelect value={geo.xa} free optKey="phuongXa" base={xaBase} items={[]} onAdd={() => {}} placeholder="Chọn hoặc gõ phường / xã" onChange={x => { addrEdited(); setGeo(g => ({ ...g, xa: x })) }} />
                 </div>
               )}
-              <div className="kd-field"><label htmlFor={fid('addr')}>Địa chỉ</label><input id={fid('addr')} type="text" placeholder="Số nhà, tên đường" value={form.address} onChange={e => set('address', e.target.value)} /></div>
+              <div className="kd-field"><label htmlFor={fid('addr')}>Địa chỉ</label><input id={fid('addr')} type="text" placeholder="Số nhà, tên đường" value={form.address} onChange={e => { addrEdited(); set('address', e.target.value) }} /></div>
               <div ref={fref('map')} className={'kd-field' + (errOn('map') ? ' kd-lf-err' : '')}>
                 <Lb htmlFor={fid('map')} aside={(
                   <>
                     {mapsQuery ? <button type="button" title={'Tìm "' + mapsQuery + '" trên Google Maps (tab mới), rồi dán link vào ô này'}
-                      onClick={() => openUrl('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapsQuery))}>Tìm trên Maps</button> : null}
+                      onClick={() => openUrl(MAPS_SEARCH + encodeURIComponent(mapsQuery))}>Tìm trên Maps</button> : null}
                     {mapTrim && mapOk(mapTrim) ? <button type="button" title="Mở link Google Maps (tab mới)" onClick={() => openUrl(mapTrim)}>Mở</button> : null}
                   </>
                 )}>Link Google Maps</Lb>
-                <input id={fid('map')} type="url" inputMode="url" placeholder="Dán link Google Maps (https://maps.app.goo.gl/...)" value={mapLink}
+                <input id={fid('map')} type="url" inputMode="url" placeholder="Tự tạo khi đủ Tỉnh + Địa chỉ, hoặc dán link Google Maps" value={mapLink}
                   aria-invalid={errOn('map') || undefined} aria-describedby={errOn('map') ? fid('mapMsg') : undefined}
-                  onChange={e => { mapTouched.current = true; setMapLink(e.target.value); if (errOn('map')) setSaveErr(null) }} />
+                  onChange={e => { mapTouched.current = true; mapOff.current = !e.target.value.trim(); setMapLink(e.target.value); if (errOn('map')) setSaveErr(null) }} />
                 {errOn('map') ? <span className="kd-lf-msg" id={fid('mapMsg')} role="alert">{saveErr.msg}</span> : null}
               </div>
               <div ref={fref('fb')} className={'kd-field' + (errOn('fb') ? ' kd-lf-err' : '')}>
