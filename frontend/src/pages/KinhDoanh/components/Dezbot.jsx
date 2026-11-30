@@ -88,7 +88,7 @@ function AskAi({ lead, acts, onChange, active }) {
   return (
     <>
       <div className="kd-ai-who">
-        <div><b>{lead.name}</b><small>{[STAGE_LABEL[lead.stage], lead.address].filter(Boolean).join(' · ')}</small></div>
+        <div><b>{lead.name}</b><small>{STAGE_LABEL[lead.stage] || ''}</small></div>
         <button type="button" className="cd-link-btn" onClick={onChange}>Đổi khách</button>
       </div>
       <CdAiChat lead={lead} interactions={acts || own} active={active} />

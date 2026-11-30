@@ -4,7 +4,6 @@
 .cd-aic2-hr{display:inline-flex; align-items:center; gap:10px; min-width:0;}
 .cd-aic2-engine{font-size:11px; font-weight:600; color:var(--cd-violet); background:var(--cd-violet-bg); border-radius:999px; padding:2px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;}
 .cd-aic2-hr .cd-link-btn:disabled{opacity:.5; cursor:default;}
-.cd-aic2-intro{margin:0; font-size:12.5px; line-height:1.5; color:var(--cd-muted);}
 .cd-aic2-note{margin:0; font-size:12px; line-height:1.45; color:var(--cd-amber); background:var(--cd-amber-bg); border-radius:8px; padding:6px 10px;}
 
 .cd-aic2-list{display:flex; flex-direction:column; gap:10px; max-height:420px; overflow-y:auto; padding:10px; margin:0 -4px; background:var(--cd-soft); border:1px solid var(--cd-line2); border-radius:10px;}

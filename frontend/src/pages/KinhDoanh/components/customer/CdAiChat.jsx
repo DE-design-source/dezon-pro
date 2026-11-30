@@ -57,6 +57,29 @@ function contextChips({ lead, ins, score, interactions, msgs }) {
   return out
 }
 
+/* Nhãn ngắn trên chip; bấm vẫn gửi nguyên câu đầy đủ cho AI */
+const CHIP_LABEL = {
+  'Gợi ý câu hỏi khai thác nhu cầu cho lần gọi đầu': 'Câu hỏi lần gọi đầu',
+  'Nhân sự mới nhận khách nên bắt đầu từ đâu?': 'Bắt đầu từ đâu?',
+  'Gợi ý concept phù hợp với khách này': 'Gợi ý concept',
+  'Cách thuyết phục khách chấp nhận báo giá': 'Thuyết phục báo giá',
+  'Khách lăn tăn về giá, nên đàm phán thế nào?': 'Đàm phán giá',
+  'Checklist cần chuẩn bị trước khi ký hợp đồng': 'Checklist ký hợp đồng',
+  'Cách trình bày báo giá thi công cho khách': 'Trình bày báo giá',
+  'Việc cần làm để chuyển khách sang thi công': 'Chuyển sang thi công',
+  'Cách giữ khách hài lòng trong lúc thi công': 'Giữ khách hài lòng',
+  'Giải thích vì sao nên sửa như vậy': 'Vì sao sửa vậy?',
+  'Viết ngắn gọn hơn': 'Ngắn gọn hơn',
+  'Nên làm gì tiếp với khách này?': 'Làm gì tiếp?',
+  'Soạn tin Zalo làm quen với khách': 'Tin Zalo làm quen',
+  'Cần hỏi khách gì để chốt mốc khởi công?': 'Hỏi mốc khởi công',
+  'Thêm mốc khảo sát công trình vào timeline': 'Thêm mốc khảo sát',
+  'Viết lại tin Zalo thân thiện hơn': 'Zalo thân thiện hơn',
+  'Rủi ro lớn nhất là gì?': 'Rủi ro lớn nhất',
+  'Tóm tắt khách này': 'Tóm tắt khách',
+}
+const chipLabel = s => CHIP_LABEL[s] || (s.indexOf('Soạn tin Zalo hỏi thăm') === 0 ? 'Tin Zalo hỏi thăm' : s.replace(/^Làm sao gỡ điểm liệt (".*")\?$/, 'Gỡ điểm liệt $1'))
+
 const skey = id => 'kd-aichat-' + id
 let seq = 0
 const newKey = () => Date.now().toString(36) + '-' + (++seq) + '-' + Math.random().toString(36).slice(2, 7)
@@ -251,8 +274,7 @@ export default function CdAiChat({ lead, interactions, active = true }) {
           {msgs.length > 0 && <button type="button" className="cd-link-btn" disabled={sending} onClick={clearAll}>Xoá hội thoại</button>}
         </div>
       )}
-      <p className="cd-aic2-intro">Hỏi về khách này hoặc nhờ AI sửa phần phân tích (timeline, chiến lược, đề xuất hành động, gợi ý)</p>
-      {gen === null && <p className="cd-aic2-note">Khách chưa có bản phân tích: AI vẫn trả lời câu hỏi; muốn nhờ sửa, bấm "Phân tích ngay" trước.</p>}
+      {gen === null && <p className="cd-aic2-note">Chưa có bản phân tích, AI chỉ trả lời câu hỏi</p>}
 
       {(msgs.length > 0 || sending || err) && (
         <div className="cd-aic2-list" ref={listRef} aria-live="polite">
@@ -283,7 +305,7 @@ export default function CdAiChat({ lead, interactions, active = true }) {
       )}
 
       <div className="cd-aic2-chips">
-        {contextChips({ lead, ins, score, interactions, msgs }).map(c => <button key={c} type="button" className="cd-aic2-chip" disabled={sending} onClick={() => send(c)}>{c}</button>)}
+        {contextChips({ lead, ins, score, interactions, msgs }).map(c => <button key={c} type="button" className="cd-aic2-chip" title={c} disabled={sending} onClick={() => send(c)}>{chipLabel(c)}</button>)}
       </div>
 
       <div className="cd-aic2-box">
