@@ -54,6 +54,10 @@ type Repository interface {
 	RecordingAudio(ctx context.Context, leadID float64) ([]string, error) // đường dẫn file ghi âm của mọi hội thoại của khách
 	UpdateActivity(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
+	// gợi ý của AI khi Live (migration 0061): kd_goi_y_live - bảng con, mỗi lượt 1 dòng
+	ListLiveSuggestions(ctx context.Context, leadID float64, limit int) ([]*omap.Map, error)
+	InsertLiveSuggestion(ctx context.Context, row *omap.Map) (*omap.Map, error)
+
 	// đổi tên người phụ trách theo họ tên mới của tài khoản (service_rename.go): mọi dòng của công ty đang làm việc,
 	// chỉ các cột chứa tên người; ids rỗng = mọi dòng (không khoá), có ids = chỉ các dòng đó và KHOÁ chúng (FOR UPDATE, gọi trong Tx).
 	// Accounts gồm cả tài khoản đã khoá (để nhận ra tên trùng)
@@ -205,6 +209,14 @@ func (r *pgRepo) PruneInsights(ctx context.Context, leadID float64, keep int) er
 
 func (r *pgRepo) ListRecordings(ctx context.Context, leadID float64) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "kd_ghi_am", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay_tao.desc,id.desc", Limit: recListLimit})
+}
+
+func (r *pgRepo) ListLiveSuggestions(ctx context.Context, leadID float64, limit int) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "kd_goi_y_live", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay_tao.desc,id.desc", Limit: limit})
+}
+
+func (r *pgRepo) InsertLiveSuggestion(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	return first(r.db.InsertOne(ctx, "kd_goi_y_live", row))
 }
 
 func (r *pgRepo) GetRecording(ctx context.Context, id float64) (*omap.Map, error) {

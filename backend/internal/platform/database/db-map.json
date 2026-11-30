@@ -821,6 +821,21 @@
    "key": "id"
   }
  },
+ "kd_goi_y_live": {
+  "table": "sales_live_suggestions",
+  "columns": {
+   "id": "id",
+   "khach_hang_id": "lead_id",
+   "noi_dung": "content",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "lead_id",
+   "parent": "sales_leads",
+   "key": "id"
+  }
+ },
  "tk_du_an": {
   "table": "delivery_projects",
   "columns": {

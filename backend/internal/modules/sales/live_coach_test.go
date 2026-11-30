@@ -3,11 +3,17 @@ package sales
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
+	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -102,20 +108,20 @@ func TestLiveAsk(t *testing.T) {
 	} {
 		f := &liveFakeAI{bad: x.bad, slow: x.slow}
 		t0 := time.Now()
-		_, m, err := (&Service{ai: f, liveModel: x.live, liveBackup: x.backup}).liveAsk(context.Background(), "p", normal)
+		_, m, err := (&Service{ai: f, liveModel: x.live, liveBackup: x.backup}).liveAsk(context.Background(), "p", normal, nil)
 		if err != nil || m != x.want || f.calls() != x.calls || time.Since(t0) > liveHedge+time.Second {
 			t.Errorf("%+v: model %q gọi %v lỗi %v sau %v", x, m, f.calls(), err, time.Since(t0))
 		}
 	}
 	// model nhanh chậm hơn mốc gọi song song nhưng vẫn xong trước model nhẹ: dùng model nhanh
 	f := &liveFakeAI{slow: map[string]time.Duration{"nhanh": liveHedge + 100*time.Millisecond, "nhe": 2 * time.Second}}
-	if _, m, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(context.Background(), "p", normal); err != nil || m != "nhanh" {
+	if _, m, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(context.Background(), "p", normal, nil); err != nil || m != "nhanh" {
 		t.Errorf("nhanh xong trước: %q %v", m, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f = &liveFakeAI{bad: "[nhanh]"}
-	if _, _, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(ctx, "p", normal); err == nil || f.calls() != "nhanh" {
+	if _, _, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(ctx, "p", normal, nil); err == nil || (f.calls() != "nhanh" && f.calls() != "") {
 		t.Errorf("đã huỷ thì không gọi thêm: %v %v", f.calls(), err)
 	}
 }
@@ -139,4 +145,148 @@ func TestLiveFill(t *testing.T) {
 	if liveFill(m); len(m.Val("ask").([]any)) != 3 {
 		t.Errorf("mọi ý đã nhắc vẫn bù đủ 3: %s", js(m))
 	}
+}
+
+func TestLivePartial(t *testing.T) {
+	full := `{"answers": [{"q": "Giá \"m2\"?", "a": "Dạ em gửi báo giá ạ"}], "ask": ["Câu 1?", "Câu, 2?", "Câu 3?"], "stage": "Báo giá"}`
+	if livePartial(full[:30]) != nil || livePartial(`{"answers": [`) != nil {
+		t.Error("chưa trọn câu nào -> nil")
+	}
+	cnt := func(m *omap.Map) (int, int) {
+		if m == nil {
+			return 0, 0
+		}
+		return len(m.Val("answers").([]any)), len(m.Val("ask").([]any))
+	}
+	la, lk := 0, 0
+	for i := range full { // nhận dần từng ký tự: số câu chỉ tăng, không bao giờ lấy câu viết dở
+		a, k := cnt(livePartial(full[:i]))
+		if a < la || k < lk || k > 3 {
+			t.Fatalf("giảm ở %d: %d %d", i, a, k)
+		}
+		la, lk = a, k
+	}
+	m := livePartial(full)
+	if a, k := cnt(m); a != 1 || k != 3 || m.Val("ask").([]any)[1] != "Câu, 2?" || m.Val("answers").([]any)[0].(*omap.Map).Val("q") != `Giá "m2"?` {
+		t.Errorf("trọn: %s", js(m))
+	}
+}
+
+type liveStreamAI struct {
+	liveFakeAI
+	chunks map[string][]string // model -> các đoạn nhận dần (toàn bộ chữ tới lúc đó); đoạn cuối = đủ
+	wait   map[string]time.Duration
+	fail   string // model lỗi sau khi đã ra các đoạn
+}
+
+func (f *liveStreamAI) GenerateJSONLiveStream(ctx context.Context, model, _, _ string, onText func(string)) (string, error) {
+	f.mu.Lock()
+	f.called = append(f.called, model)
+	f.mu.Unlock()
+	select {
+	case <-time.After(f.wait[model]):
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	last := ""
+	for _, t := range f.chunks[model] {
+		onText(t)
+		last = t
+	}
+	if model == f.fail {
+		return "", errors.New("đứt giữa chừng")
+	}
+	return last, nil
+}
+
+func TestLiveAskStream(t *testing.T) {
+	c1, c2 := `{"answers":[],"ask":["nhanh 1"`, `{"answers":[],"ask":["nhanh 1","nhanh 2"]}`
+	b1 := `{"answers":[],"ask":["nhe 1","nhe 2"]}`
+	run := func(f *liveStreamAI) (string, string, error) {
+		var seen []string
+		_, m, err := (&Service{ai: f, liveModel: "nhanh", liveBackup: "nhe"}).liveAsk(context.Background(), "p", func() string { return "thuong" }, func(p *omap.Map) {
+			seen = append(seen, p.Val("ask").([]any)[0].(string)+"x"+strings.Repeat("i", len(p.Val("ask").([]any))))
+		})
+		return strings.Join(seen, ","), m, err
+	}
+	// nhận dần bình thường
+	if s, m, err := run(&liveStreamAI{chunks: map[string][]string{"nhanh": {c1, c2}}}); err != nil || m != "nhanh" || s != "nhanh 1xi,nhanh 1xii" {
+		t.Errorf("nhận dần: %q %q %v", s, m, err)
+	}
+	// model nhanh chậm ra câu đầu: theo model dự phòng, không trộn câu của 2 bên
+	if s, m, err := run(&liveStreamAI{chunks: map[string][]string{"nhanh": {c1, c2}, "nhe": {b1}}, wait: map[string]time.Duration{"nhanh": 10 * time.Second}}); err != nil || m != "nhe" || s != "nhe 1xii" {
+		t.Errorf("dự phòng: %q %q %v", s, m, err)
+	}
+	// đứt giữa chừng: lấy model dự phòng
+	if s, m, err := run(&liveStreamAI{chunks: map[string][]string{"nhanh": {c1}, "nhe": {b1}}, fail: "nhanh"}); err != nil || m != "nhe" || s != "nhanh 1xi,nhe 1xii" {
+		t.Errorf("đứt giữa chừng: %q %q %v", s, m, err)
+	}
+}
+
+func TestSaveLive(t *testing.T) {
+	f := newFake()
+	s := &Service{repo: f, now: time.Now}
+	a := &actor.Actor{U: "an"}
+	out := omap.Of("stage", "Báo giá", "insight", "x", "answers", []any{}, "ask", []any{"a?", "b?", "c?"}, "missing", []any{}, "engine", "gemini", "model", "m", "at", "t")
+	s.saveLive(context.Background(), a, 7, out, time.Now())
+	if len(f.liveSug) != 1 || out.Val("id") != float64(1) || f.liveSug[0].Val("khach_hang_id") != float64(7) {
+		t.Fatalf("lưu: %v %s", f.liveSug, js(out))
+	}
+	if c := f.liveSug[0].Val("noi_dung").(*omap.Map); strings.Join(c.Keys(), ",") != "stage,insight,answers,ask,missing,model" {
+		t.Errorf("nội dung lưu: %v", c.Keys())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.saveLive(ctx, a, 7, omap.Of("ask", []any{}), time.Now())
+	if len(f.liveSug) != 1 {
+		t.Error("người xem đã huỷ thì không lưu")
+	}
+	f.liveErr = errors.New("db")
+	o2 := omap.Of("ask", []any{})
+	if s.saveLive(context.Background(), a, 7, o2, time.Now()); o2.Has("id") {
+		t.Error("lưu lỗi: không có id, không hỏng gợi ý")
+	}
+}
+
+func TestClientContext(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	done := make(chan error, 1)
+	started := make(chan struct{})
+	e := gin.New()
+	e.POST("/x", func(c *gin.Context) {
+		// như middleware tenant: bỏ tín hiệu huỷ của request
+		c.Request = c.Request.WithContext(context.WithoutCancel(c.Request.Context()))
+		_, _ = io.ReadAll(c.Request.Body)
+		ctx, stop := clientContext(c)
+		defer stop()
+		close(started)
+		select {
+		case <-ctx.Done():
+			done <- nil
+		case <-time.After(5 * time.Second):
+			done <- errors.New("không huỷ")
+		}
+	})
+	srv := httptest.NewServer(e)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/x", strings.NewReader("{}"))
+	go func() {
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			res.Body.Close()
+		}
+	}()
+	<-started
+	cancel()
+	if err := <-done; err != nil {
+		t.Error("trình duyệt ngắt kết nối phải huỷ context")
+	}
+	// ResponseRecorder không hỗ trợ: vẫn dùng được, không panic
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/x", nil)
+	ctx2, stop := clientContext(c)
+	if ctx2.Err() != nil {
+		t.Error("context chưa được huỷ")
+	}
+	stop()
 }

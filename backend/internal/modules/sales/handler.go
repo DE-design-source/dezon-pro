@@ -156,7 +156,13 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "AI đọc ảnh sổ đỏ đã tải lên (không lưu): {docType, area (m²), width, length (m), shapeNote, plotNo, mapSheet, purpose, address, note, model}",
 		Fields:  []rpc.GoField{{Name: "url", In: "body", Required: true, Desc: "Đường dẫn ảnh trong kho tệp (/files/...), JPG / PNG / WEBP / GIF, tối đa 15 MB"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdLiveSuggest", Method: "POST", Path: "/sales/leads/:id/live-suggest", Perm: rpc.Login, Tag: tag,
-		Summary: "AI gợi ý cho nhân viên trong lúc Live (không lưu): {stage, insight, answers: [{q, a}], ask, missing, engine, model, at}",
+		Summary: "AI gợi ý cho nhân viên trong lúc Live (lưu lại lượt gợi ý): {stage, insight, answers: [{q, a}], ask, missing, engine, model, at}",
+		Fields: []rpc.GoField{idPath, {Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại gần nhất [{who: nv | kh, t, at (giây)}]; giữ 60 dòng / 8000 ký tự cuối"},
+			{Name: "elapsedSec", In: "body", Type: "number", Desc: "Số giây đã ghi (tuỳ chọn)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdListLiveSuggestions", Method: "GET", Path: "/sales/leads/:id/live-suggestions", Perm: rpc.Login, Tag: tag,
+		Summary: "Các lượt gợi ý Live đã lưu của khách, mới nhất trước (tối đa 100): {suggestions: [{id, stage, insight, answers, ask, missing, model, at}]}", Fields: []rpc.GoField{idPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdLiveSuggestStream", Method: "POST", Path: "/sales/leads/:id/live-suggest/stream", Perm: rpc.Login, Tag: tag,
+		Summary: "Như live-suggest, trả dần từng dòng JSON {part} rồi {ok, result}: AI gợi ý cho nhân viên trong lúc Live (lưu lại lượt gợi ý): {stage, insight, answers: [{q, a}], ask, missing, engine, model, at}",
 		Fields: []rpc.GoField{idPath, {Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại gần nhất [{who: nv | kh, t, at (giây)}]; giữ 60 dòng / 8000 ký tự cuối"},
 			{Name: "elapsedSec", In: "body", Type: "number", Desc: "Số giây đã ghi (tuỳ chọn)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdPreviewAiPrompt", Method: "POST", Path: "/sales/ai-config/preview", Perm: rpc.Admin, Tag: tag,
@@ -267,6 +273,48 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.PUT("/live-knowledge", middleware.RequireAdmin(), withBody(s.SaveLiveKnowledge))
 	g.POST("/leads/:id/live-suggest", withParam("id", true, s.LiveSuggest))
+	g.GET("/leads/:id/live-suggestions", withParam("id", false, noBody(s.ListLiveSuggestions)))
+	// trả từng dòng JSON (NDJSON): {"part": {answers, ask}} mỗi khi có thêm câu, cuối cùng {"ok": true, "result": ...} hoặc {"error": ...};
+	// lỗi trước câu đầu tiên thì trả như route thường
+	g.POST("/leads/:id/live-suggest/stream", func(c *gin.Context) {
+		id, err := validator.ParamNum(c, "id")
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		body, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		started := false
+		line := func(m *omap.Map) {
+			b, err := omap.Marshal(m)
+			if err != nil {
+				return
+			}
+			if !started {
+				started = true
+				c.Header("Content-Type", "application/x-ndjson; charset=utf-8")
+				c.Header("Cache-Control", "no-store, no-transform")
+				c.Header("X-Accel-Buffering", "no")
+				c.Status(http.StatusOK)
+			}
+			_, _ = c.Writer.Write(append(b, '\n'))
+			c.Writer.Flush()
+		}
+		ctx, stop := clientContext(c)
+		defer stop()
+		r, err := s.LiveSuggestStream(ctx, actor.FromGin(c), id, body, func(p *omap.Map) { line(omap.Of("part", p)) })
+		switch {
+		case !started:
+			response.Result(c, r, err)
+		case err != nil:
+			line(omap.Of("error", err.Error()))
+		default:
+			line(omap.Of("ok", true, "result", r))
+		}
+	})
 	g.POST("/land-cert/read", withBody(s.ReadLandCert))
 	g.POST("/ai-config/preview", middleware.RequireAdmin(), withBody(s.PreviewAiPrompt))
 	g.POST("/ai-config/test", middleware.RequireAdmin(), withBody(s.TestAiPrompt))
@@ -382,4 +430,24 @@ func readRecordingForm(c *gin.Context) (RecordingUpload, error) {
 		}
 		_ = p.Close()
 	}
+}
+
+// clientContext: context của request, huỷ khi trình duyệt ngắt kết nối. Middleware tenant cố ý bỏ tín hiệu huỷ (ghi dở vẫn làm trọn như
+// bản Node); gợi ý Live bị bỏ thì dừng gọi AI và không lưu. Gọi stop khi xong.
+func clientContext(c *gin.Context) (ctx context.Context, stop func()) {
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	gone := func() (ch <-chan bool) {
+		defer func() { _ = recover() }() // ResponseWriter không hỗ trợ (test): không theo dõi
+		return c.Writer.CloseNotify()
+	}()
+	if gone != nil {
+		go func() {
+			select {
+			case <-gone:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+	return ctx, cancel
 }

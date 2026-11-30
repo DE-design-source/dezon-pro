@@ -3,7 +3,7 @@
    emitLeadChange / useLeadChange: các khối trên trang báo nhau tải lại (vd "Tạo task" ở khối AI -> Danh sách Task). */
 import { useEffect, useRef } from 'react'
 import { request, enc, API_BASE, authHeaders, noAuth, noteAppVer, isAbort,
-  QsApiError, QsAbortError, QsUnreachableError, QsNotConfiguredError } from '../QS/api/http'
+  QsApiError, QsAbortError, QsUnreachableError, QsNotConfiguredError, requestStream } from '../QS/api/http'
 
 const L = id => '/sales/leads/' + enc(id)
 
@@ -72,8 +72,10 @@ export const testAiPrompt = (leadId, instructions, model) =>
    liveSuggest -> {stage, insight, answers: [{q, a}], ask: [string], missing: [string], engine, model, at}
    (429 = gọi quá nhanh, 503 = chưa cấu hình Gemini). Kiến thức bán hàng (bảng giá, gói dịch vụ, câu trả lời mẫu) theo công ty:
    getLiveKnowledge / saveLiveKnowledge -> {text, updatedAt, updatedBy, canEdit, maxLength, aiEnabled} (lưu: chỉ quản trị). */
-export const liveSuggest = (id, lines, elapsedSec, signal) =>
-  request('POST', L(id) + '/live-suggest', { body: { lines, elapsedSec: Math.max(0, Math.floor(Number(elapsedSec) || 0)) }, signal, noLog: true })
+/* onPart({answers, ask}): các câu AI viết xong trước, trong lúc còn viết tiếp */
+export const liveSuggest = (id, lines, elapsedSec, signal, onPart) =>
+  requestStream(L(id) + '/live-suggest/stream', { lines, elapsedSec: Math.max(0, Math.floor(Number(elapsedSec) || 0)) }, { signal, onPart })
+export const listLiveSuggestions = id => request('GET', L(id) + '/live-suggestions', { noLog: true }).then(r => r.suggestions || [])
 export const getLiveKnowledge = () => request('GET', '/sales/live-knowledge')
 export const saveLiveKnowledge = text => request('PUT', '/sales/live-knowledge', { body: { text: String(text == null ? '' : text) } })
 

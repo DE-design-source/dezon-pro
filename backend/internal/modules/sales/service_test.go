@@ -36,6 +36,8 @@ type fakeRepo struct {
 	recs     map[float64]*omap.Map // kd_ghi_am (recording_test.go)
 	recID    float64
 	actID    float64
+	liveSug  []*omap.Map // kd_goi_y_live (live_coach_test.go)
+	liveErr  error
 }
 
 func newFake() *fakeRepo { return &fakeRepo{leads: map[float64]*omap.Map{}, nextID: 1} }

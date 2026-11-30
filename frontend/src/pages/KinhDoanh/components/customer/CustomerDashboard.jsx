@@ -21,7 +21,7 @@ import CdRecordings from './CdRecordings'
    Esc = quay lại danh sách, trừ khi đang có hộp thoại ([role=dialog]), đang gõ trong ô nhập, hoặc một khối đang mở
    form tại chỗ (khối đặt thuộc tính data-cd-busy lên phần tử của form đó; Esc lúc ấy để khối tự xử lý).
    Bố cục mới không kéo dài thẻ bằng JS nữa (bỏ useAlignScore): không thẻ nào nhận style minHeight.
-   Đang Live: ô gợi ý trực tiếp (LiveCoachCards) nằm ngay trên Chỉ số đánh giá.
+   Ô gợi ý trực tiếp khi Live + các lượt gợi ý đã lưu (LiveCoachCards) nằm ngay trên Chỉ số đánh giá.
    Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) ở cột phụ; khách còn bản ghi Live dở thì tự mở lại.
    Ngay trên đó là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
    readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live. Hỏi AI nằm trong khung Dezbot của
@@ -58,7 +58,7 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
             <CdProfile {...bp} onSetCreated={readOnly ? undefined : onSetCreated} />
             <CdCare {...bp} readOnly={!canAdd} />
           </div>
-          {live && <LiveCoachCards leadId={l.id} />}
+          <LiveCoachCards leadId={l.id} live={live} />
           <CdScore {...bp} />
           <CdAi {...bp} live={live} onLive={!canAdd ? undefined : () => {
             if (!live) { setLiveId(lid); return }

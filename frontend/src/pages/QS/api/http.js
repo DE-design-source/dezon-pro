@@ -154,6 +154,48 @@ export async function request(method, path, opts = {}) {
   return d.result === undefined ? null : d.result
 }
 
+/* POST nhận dần từng dòng JSON (application/x-ndjson): onPart(dòng.part) mỗi dòng có part, trả result của dòng cuối.
+   Máy chủ trả JSON thường (lỗi trước khi bắt đầu, hoặc không nhận dần được) thì xử lý như request(). */
+export async function requestStream(path, body, { signal, onPart } = {}) {
+  if (!API_BASE) throw new QsNotConfiguredError()
+  if (writeLock && !LOCK_FREE.test(path)) throw Object.assign(new QsApiError(writeLock, 423), { noLog: true })
+  const fail = (msg, status) => Object.assign(new QsApiError(msg, status), { src: 'POST ' + path, noLog: true })
+  const done = d => {
+    if (d && d.code === 'NOAUTH') throw noAuth()
+    if (!d || typeof d !== 'object') throw fail('HTTP ' + res.status, res.status)
+    if (d.error) throw fail(String(d.error), res.status)
+    if (!res.ok) throw fail('HTTP ' + res.status, res.status)
+    return d.result === undefined ? null : d.result
+  }
+  let res
+  try {
+    res = await fetch(buildUrl(path), { method: 'POST', headers: authHeaders(true), body: JSON.stringify(body), signal })
+    noteAppVer(res.headers.get('x-app-ver'))
+    if (!/ndjson/.test(res.headers.get('content-type') || '') || !res.body) return done(await res.json().catch(() => null))
+    const rd = res.body.getReader()
+    const dec = new TextDecoder()
+    let buf = '', last = null
+    const take = line => {
+      if (!line.trim()) return
+      const d = JSON.parse(line)
+      if (d.part) { if (onPart) onPart(d.part) } else last = d
+    }
+    for (;;) {
+      const { value, done: end } = await rd.read()
+      buf += value ? dec.decode(value, { stream: !end }) : ''
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) { take(buf.slice(0, i)); buf = buf.slice(i + 1) }
+      if (end) break
+    }
+    take(buf)
+    return done(last)
+  } catch (e) {
+    if (e instanceof QsApiError) throw e
+    if (isAbort(e) || (signal && signal.aborted) || roiTrang) throw new QsAbortError()
+    throw new QsUnreachableError()
+  }
+}
+
 /* Như bản gốc (PUB/app.js:24-27) chỉ ghi lỗi KHÔNG ai bắt: lỗi đã được nơi gọi xử lý (toast, 403...) thì không ghi.
    Chỉ nhận lỗi của lớp API QS, không đụng lỗi của phần còn lại của SiteFlow, không chặn hành vi mặc định. */
 if (typeof window !== 'undefined' && !window.__qsRejBound) {

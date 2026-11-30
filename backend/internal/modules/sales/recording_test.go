@@ -25,6 +25,19 @@ import (
 
 // ---- đồ giả cho hội thoại ghi lại ----
 
+func (f *fakeRepo) ListLiveSuggestions(ctx context.Context, leadID float64, limit int) ([]*omap.Map, error) {
+	return f.liveSug, nil
+}
+
+func (f *fakeRepo) InsertLiveSuggestion(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	if f.liveErr != nil {
+		return nil, f.liveErr
+	}
+	row.Set("id", float64(len(f.liveSug)+1))
+	f.liveSug = append([]*omap.Map{row}, f.liveSug...)
+	return row, nil
+}
+
 func (f *fakeRepo) ListRecordings(ctx context.Context, leadID float64) ([]*omap.Map, error) {
 	return listOf(f.recs, leadID, func(a, b *omap.Map) bool { return jsval.ToNumber(a.Val("id")) > jsval.ToNumber(b.Val("id")) }), nil
 }
