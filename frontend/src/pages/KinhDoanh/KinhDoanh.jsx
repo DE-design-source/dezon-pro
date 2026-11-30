@@ -328,6 +328,11 @@ function KinhDoanhPage() {
       if (Object.keys(patch).length) saveKdOptionsMany(patch)
       setLeads(prev => (editing ? prev.map(l => (sameId(l.id, saved.id) ? saved : l)) : [...prev, saved]))
       closeLeadModal()
+      /* Tạo xong mở luôn trang khách vừa tạo, từ đầu trang */
+      if (!editing && plView) {
+        setDetail({ open: true, id: saved.id })
+        if (scrollRef.current) scrollRef.current.scrollTop = 0
+      }
     } catch (e) {
       throw e   // LeadModal hiện lỗi màu đỏ ngay trên form và chỉ ô sai
     }
