@@ -6,7 +6,7 @@ import { setCoach, clearCoach, useLiveCoach } from './liveCoachStore'
    (POST /sales/leads/:id/live-suggest; model nhẹ, ~1-2 giây; đọc kèm dữ liệu khách + kiến thức bán hàng)
    để gợi ý cho nhân viên: trả lời câu khách vừa hỏi, câu nên hỏi tiếp, thông tin còn thiếu. Không lưu gì.
    - CdLiveCoach (trong khối Live, cột phụ): gọi máy chủ + nút Tự gợi ý / Gợi ý ngay, gọn 1 dòng trạng thái.
-   - LiveCoachCards (trong phần Gợi ý của khối AI, cột chính): các ô gợi ý to để nhân viên đọc và nói theo.
+   - LiveCoachCards (cột chính, ngay trên Chỉ số đánh giá): các ô gợi ý to để nhân viên đọc và nói theo.
    Hai phần nói chuyện qua liveCoachStore. Mục tiêu: nói xong dưới 3 giây có gợi ý. Tự gợi ý: chữ ngừng đổi 0,6 giây (kể cả chữ
    đang nhận dạng dở, không chờ trình duyệt chốt câu) thì gửi, mỗi lần cách nhau ít nhất 1,5 giây; câu mới tới lúc đang chờ AI thì
    gợi ý tiếp ngay khi xong. Trình duyệt chốt câu mà chữ không đổi thì không gửi lại. Kết quả cũ bị bỏ nếu đã có yêu cầu mới hơn. */
@@ -100,14 +100,14 @@ export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim, in
       <div className="cd-live-coach-st">
         {err ? <span className="cd-live-coach-err">{err}</span>
           : busy ? 'AI đang đọc đoạn hội thoại…'
-            : res ? 'Đã gợi ý lúc ' + hms(res.at) + (ms ? ' (' + (ms / 1000).toFixed(1).replace('.', ',') + ' giây)' : '') + ' - xem các ô gợi ý ở phần GỢI Ý (khối AI bên trái).'
-              : 'Khi có câu nói, AI gợi ý câu trả lời / câu hỏi ở phần GỢI Ý (khối AI bên trái).'}
+            : res ? 'Đã gợi ý lúc ' + hms(res.at) + (ms ? ' (' + (ms / 1000).toFixed(1).replace('.', ',') + ' giây)' : '') + ' - xem ô gợi ý trên Chỉ số đánh giá.'
+              : 'Khi có câu nói, AI gợi ý ở ô trên Chỉ số đánh giá.'}
       </div>
     </div>
   )
 }
 
-/* Các ô gợi ý to trong phần Gợi ý của khối AI (chỉ hiện khi đang Live): tối đa 3 ô (trả lời khách trước, rồi câu nên hỏi),
+/* Các ô gợi ý to ngay trên Chỉ số đánh giá (chỉ hiện khi đang Live): tối đa 3 ô (trả lời khách trước, rồi câu nên hỏi),
    nhận định + thông tin còn thiếu bên dưới. */
 export function LiveCoachCards({ leadId }) {
   const c = useLiveCoach(leadId)
@@ -119,7 +119,7 @@ export function LiveCoachCards({ leadId }) {
     for (const q of r.ask || []) cards.push({ kind: 'ask', title: 'Nên hỏi tiếp', body: q })
   }
   return (
-    <div className="cd-ai-live-w" aria-live="polite">
+    <div className="cd-ai cd-ai-live-w" aria-live="polite">
       <div className="cd-ai-ideas-h">
         <span className="cd-ai-cap cd-ai-live-cap"><i aria-hidden="true" />Gợi ý trực tiếp khi Live{r && r.stage ? ' · ' + r.stage : ''}</span>
         <span className="cd-ai-live-act">

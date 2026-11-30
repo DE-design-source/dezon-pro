@@ -129,10 +129,10 @@ button.cd-live-bub:hover{border-color:var(--cd-btn-line);}
 .cd-live-coach-miss span{padding:2px 8px; border-radius:999px; background:var(--cd-amber-bg); color:var(--cd-amber);}
 .cd-live-coach-at{font-size:11px; color:var(--cd-faint);}
 
-/* Khối Live: phần AI gợi ý thu gọn (ô gợi ý to nằm ở phần GỢI Ý của khối AI) */
+/* Khối Live: phần AI gợi ý thu gọn (ô gợi ý to nằm trên Chỉ số đánh giá) */
 .cd-live-coach.mini .cd-live-coach-st{padding:0 12px 9px; font-size:12px; color:var(--cd-text3); line-height:1.45;}
-/* Phần GỢI Ý của khối AI: ô gợi ý trực tiếp khi Live (LiveCoachCards) */
-.cd-ai-live-w{display:flex; flex-direction:column; gap:10px; margin-top:14px; padding:14px; border:1.5px solid color-mix(in srgb, var(--cd-violet) 45%, var(--cd-line));
+/* Ô gợi ý trực tiếp khi Live (LiveCoachCards), ngay trên Chỉ số đánh giá */
+.cd-ai.cd-ai-live-w{display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1.5px solid color-mix(in srgb, var(--cd-violet) 45%, var(--cd-line));
   border-radius:14px; background:var(--cd-violet-bg);}
 .cd-ai-live-cap{display:inline-flex; align-items:center; gap:7px; color:var(--cd-violet);}
 .cd-ai-live-cap i{width:8px; height:8px; border-radius:50%; background:var(--live-red); animation:cd-live-pulse 1.2s infinite;}
