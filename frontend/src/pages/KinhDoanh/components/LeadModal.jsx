@@ -642,10 +642,9 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
               <div ref={fref('proj')} className={'kd-field' + (errOn('proj') ? ' kd-lf-err' : '')}>
                 <label htmlFor={fid('proj')}><span>Tên dự án <b className="kd-req">*</b></span></label>
                 <input id={fid('proj')} type="text" placeholder="VD: Biệt thự Nha Trang - Mr. Hoài Thanh" value={projName} required
-                  aria-invalid={errOn('proj') || undefined} aria-describedby={errOn('proj') ? fid('projMsg') : fid('projHint')}
+                  aria-invalid={errOn('proj') || undefined} aria-describedby={errOn('proj') ? fid('projMsg') : undefined}
                   onChange={e => { setProjName(e.target.value); if (errOn('proj')) setSaveErr(null) }} onBlur={() => setProjName(v => projNameFix(v))} />
-                {errOn('proj') ? <span className="kd-lf-msg" id={fid('projMsg')} role="alert">{saveErr.msg}</span>
-                  : <span className="kd-lf-hint" id={fid('projHint')}>Tên nhà - Tên người</span>}
+                {errOn('proj') ? <span className="kd-lf-msg" id={fid('projMsg')} role="alert">{saveErr.msg}</span> : null}
               </div>
               <div className="kd-field"><label htmlFor={fid('phone')}>Số điện thoại</label><input id={fid('phone')} type="text" placeholder="09xx xxx xxx (nhiều số: cách nhau dấu phẩy)" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
               <div className="kd-field"><label htmlFor={fid('email')}>Email</label><input id={fid('email')} type="text" placeholder="khachhang@email.com" value={form.email} onChange={e => set('email', e.target.value)} /></div>
@@ -929,7 +928,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
           {/* Thanh lưu dính đáy khung cuộn */}
           <div className="kd-lf-foot">
-            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban, tên khách hàng và kênh nguồn là bắt buộc'))}</span>}
+            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban, tên khách hàng, tên dự án và kênh nguồn là bắt buộc'))}</span>}
             <div className="acts">
               <button type="button" className="kd-lf-btn" onClick={onClose}>Huỷ</button>
               <button type="button" className={'kd-lf-btn pri' + (uploading ? ' busy' : '')} onClick={save} title={uploading ? UPLOAD_WAIT : undefined} aria-disabled={uploading || saving}>

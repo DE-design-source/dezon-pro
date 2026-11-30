@@ -720,7 +720,6 @@ html[data-theme="dark"] .kd-lf{
 .kd-lf .kd-lf-lb button:hover{text-decoration:underline;}
 .kd-lf .kd-lf-lb button:focus-visible{outline:2px solid var(--lf-acc); outline-offset:2px; border-radius:4px;}
 .kd-lf-msg{font-size:12px; font-weight:600; color:var(--danger);}
-.kd-lf-hint{font-size:12px; color:var(--text-muted);}
 .kd-lf .kd-field > input[aria-invalid="true"]{border-color:var(--danger);}
 .kd-lf .kd-field > input, .kd-lf .kd-field > select, .kd-lf .kd-money > input, .kd-lf .kd-unit > input, .kd-lf .kd-unit > select, .kd-lf .kd-money > select, .kd-lf .kd-sl-btn, .kd-lf-pick{
   width:100%; min-width:0; height:38px; box-sizing:border-box; padding:0 12px; border:1px solid var(--lf-bd); border-radius:8px;
