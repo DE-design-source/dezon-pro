@@ -87,8 +87,8 @@ function initForm(lead, me) {
   }
 }
 
-/* Mức quy mô gợi ý (m2 sàn); gõ số tự do thì thẻ kanban tự thêm đơn vị m² */
-const LEAD_SCALES = ['Dưới 100 m²', '100 - 200 m²', '200 - 500 m²', '500 - 1.000 m²', '1.000 - 5.000 m²', 'Trên 5.000 m²']
+/* Quy mô nhập tay: chỉ gõ số thì thêm đơn vị m² khi rời ô */
+const scaleUnit_ = s => { const v = String(s || '').trim(); return /^\d+([.,]\d+)*$/.test(v) ? v + ' m²' : v }
 
 /* Ô nhập dài (Concept, Ghi chú nội bộ): tự giãn cao theo nội dung (tối thiểu ~4 dòng, tối đa 50vh rồi mới cuộn), vẫn kéo giãn dọc tay được.
    active = ô đang hiện (ô bị ẩn thì scrollHeight = 0, đo lại khi hiện).
@@ -484,7 +484,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       projName: projName.trim(),
       geo: geoOut(),
       projectType: type,
-      scale: form.scale.trim(),
+      scale: scaleUnit_(form.scale),
       value: valueTy(),
       categories: form.categories.slice(),
       timeline: { start: tl.start || '', end: tl.end || '' },
@@ -529,7 +529,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       return
     }
     const type = form.type || 'Chưa xác định'
-    const scale = form.scale.trim()
+    const scale = scaleUnit_(form.scale)
     /* Tên đã gõ trong popover nhưng chưa bấm "Thêm" vẫn được lưu */
     const pendingName = assigneeName.trim()
     const finalAssignees = pendingName ? [...assignees, { name: pendingName, role: assigneeRole.trim(), dept: assigneeDept }] : assignees.slice()
@@ -750,9 +750,8 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                   {chevron}
                 </button>
               </div>
-              {/* Quy mô dự án (MarkUp 2026-11-16 16:21): chọn mức có sẵn hoặc gõ số m2 */}
-              <div className="kd-field"><label>Quy mô dự án</label>
-                <ShortlistSelect value={form.scale} free onChange={v => set('scale', v)} base={LEAD_SCALES} optKey="scale" placeholder="Chọn hoặc gõ số m² (VD: 120)" />
+              <div className="kd-field"><label htmlFor={fid('scale')}>Quy mô dự án</label>
+                <input id={fid('scale')} type="text" placeholder="Nhập quy mô (VD: 120 hoặc 200 - 500 m²)" value={form.scale} onChange={e => set('scale', e.target.value)} onBlur={e => set('scale', scaleUnit_(e.target.value))} />
               </div>
               <div ref={fref('value')} className={'kd-field kd-lf-full' + (errOn('value') ? ' kd-lf-err' : '')}><label htmlFor={fid('value')}>Giá trị ước tính</label>
                 <div className="kd-money">
