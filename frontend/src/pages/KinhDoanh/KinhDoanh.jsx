@@ -6,7 +6,7 @@ import {
   SALES_TABS, BID_STAGES, bidStageOf, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
   DESIGN_STAGES, DESIGN_LABEL, DESIGN_COLOR, CONSTRUCTION_STAGES, CONSTRUCTION_LABEL, CONSTRUCTION_COLOR, STAGE_LABEL,
 } from '../../data/kinhDoanhData'
-import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys, newestFirst } from './utils'
+import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys, newestFirst, projNameOk } from './utils'
 import { addKdRequest } from '../../services/kdRequestService'
 import OverviewTab from './components/OverviewTab'
 import PipelineTab, { BID_BOARD } from './components/PipelineTab'
@@ -271,7 +271,7 @@ function KinhDoanhPage() {
   function removeBid(id) {
     const v = bidMap[String(id)]
     const l = leads.find(x => sameId(x.id, id))
-    if (!plEdit || !v || !window.confirm('Bỏ "' + ((l && l.name) || 'khách này') + '" khỏi Pipeline nhà thầu (gạt tắt Mời thầu)? Khách hàng không bị xoá.')) return
+    if (!plEdit || !v || !window.confirm('Bỏ "' + ((l && l.name) || 'khách này') + '" khỏi tab Mời thầu (gạt tắt Mời thầu)? Khách hàng không bị xoá.')) return
     const m = { ...bidMap }
     delete m[String(id)]
     saveKdOptions('moiThau', m)
@@ -558,7 +558,7 @@ function KinhDoanhPage() {
     const gFb = String(g.fb || '').trim()
     if (gFb && !String(g0.fb || '').trim()) ng = { ...(ng || g0), fb: gFb }   // link Facebook: như link Google Maps
     if (ng) opt.geo = { ...geoMap, [key]: ng }
-    if (info.projName && !projNameMap[key]) opt.projName = { ...projNameMap, [key]: info.projName }
+    if (info.projName && projNameOk(info.projName) && !projNameMap[key]) opt.projName = { ...projNameMap, [key]: info.projName }
     const t = info.timeline || {}
     const t0 = timelineMap[key] || {}
     if ((t.start && !t0.start) || (t.end && !t0.end)) opt.timeline = { ...timelineMap, [key]: { start: t0.start || t.start || '', end: t0.end || t.end || '' } }

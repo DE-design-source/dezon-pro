@@ -88,7 +88,7 @@ export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMod
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>
           {/* chỉ 1 nhãn phòng ban: Dân dụng hoặc Dự án (bỏ chip '→ Dự án' dễ nhầm là 2 phòng) */}
           <span style={{ ...pill, color: DEPT_COLOR[l.dept], background: DEPT_TINT[l.dept] }}>{DEPT_SHORT[l.dept]}</span>
-          {bid && l.pipeStage && <span title={'Giai đoạn ở Pipeline khách hàng: ' + (STAGE_LABEL[l.pipeStage] || '')} style={{ ...pill, color: 'var(--text-muted)', background: 'var(--surface-alt)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{STAGE_LABEL[l.pipeStage]}</span>}
+          {bid && l.pipeStage && <span title={'Giai đoạn ở tab Khách hàng: ' + (STAGE_LABEL[l.pipeStage] || '')} style={{ ...pill, color: 'var(--text-muted)', background: 'var(--surface-alt)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{STAGE_LABEL[l.pipeStage]}</span>}
           {dupPill}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>

@@ -122,6 +122,14 @@ export function removeSyncedProject(id) {
 export const noDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim()
 /* Lịch sử chăm sóc: mới nhất trước - ngày mới trước, cùng ngày thì ghi sau (mã lớn hơn) trước */
 export const newestFirst = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.id) || 0) - (Number(a.id) || 0)
+/* Tên dự án khách hàng: "Tên nhà - Tên người" (VD: Biệt thự Nha Trang - Mr. Hoài Thanh). projNameFix chuẩn hoá gạch nối và khoảng trắng
+   (gạch dài -> "-", gạch có khoảng trắng 1 bên -> đủ 2 bên); projNameOk: có " - ", phần trước và phần tên người (sau gạch cuối) đều từ 2 chữ cái */
+export const projNameFix = s => String(s || '').normalize('NFC').replace(/\s*[–—]\s*/g, ' - ').replace(/\s+-+\s*|\s*-+\s+/g, ' - ').replace(/\s+/g, ' ').trim()
+export const projNameOk = s => {
+  const v = projNameFix(s), i = v.lastIndexOf(' - ')
+  const letters = x => (x.match(/\p{L}/gu) || []).length
+  return i > 0 && letters(v.slice(0, i)) >= 2 && letters(v.slice(i + 3)) >= 2
+}
 /* Khoá so sánh tên nguồn / mục danh sách: bỏ khác biệt hoa thường, khoảng trắng thừa, cách gõ dấu (NFC); GIỮ dấu tiếng Việt */
 export const srcFold = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
 /* Map khoá srcFold -> cách viết dùng nhiều nhất trong danh sách khách (bằng nhau: theo thứ tự chữ) */

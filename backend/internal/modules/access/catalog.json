@@ -151,7 +151,7 @@
     },
     {
      "key": "pipeline",
-     "label": "Pipeline khách hàng",
+     "label": "Khách hàng",
      "actions": [
       "view",
       "create",

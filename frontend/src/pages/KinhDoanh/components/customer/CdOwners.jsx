@@ -204,7 +204,7 @@ function BidSwitch({ lead, me, readOnly }) {
   const on = !!v
   const flip = () => {
     if (readOnly) return
-    if (on && !window.confirm('Bỏ đánh dấu "Đã mời thầu"' + (v.by ? ' (do ' + v.by + ' gạt)' : '') + '? Khách sẽ rời Pipeline nhà thầu.')) return
+    if (on && !window.confirm('Bỏ đánh dấu "Đã mời thầu"' + (v.by ? ' (do ' + v.by + ' gạt)' : '') + '? Khách sẽ rời tab Mời thầu.')) return
     const m = { ...map }
     if (on) delete m[id]
     else m[id] = { by: String(me || '').trim() || 'Không rõ', at: new Date().toISOString() }
@@ -226,7 +226,7 @@ function BidBy({ lead }) {
   const v = useKdMap('moiThau')[String(lead.id)]
   if (!v || !v.by) return null
   const d = v.at ? new Date(v.at) : null
-  return <div className="cd-bid-by"><b title="Giai đoạn ở Pipeline nhà thầu">{BID_LABEL[bidStageOf(v)]}</b> · {v.by}{d && !isNaN(d) ? ' · ' + d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''}</div>
+  return <div className="cd-bid-by"><b title="Giai đoạn ở tab Mời thầu">{BID_LABEL[bidStageOf(v)]}</b> · {v.by}{d && !isNaN(d) ? ' · ' + d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''}</div>
 }
 
 export default function CdOwners({ lead: l, me, onEdit: onEditIn, onPatch: onPatchIn, readOnly, bid }) {

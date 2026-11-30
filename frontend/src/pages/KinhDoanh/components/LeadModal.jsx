@@ -5,7 +5,7 @@ import {
   LEAD_SOURCES, LEAD_PROVINCES, regionOfProvince, LEAD_PROJECT_TYPES, LEAD_DEPT_OPTIONS,
   LEAD_STAGE_OPTIONS, LEAD_CATEGORY_GROUPS, LEAD_CATEGORIES, BOQ_DEFAULT_LABEL, STAGE_LABEL,
 } from '../../../data/kinhDoanhData'
-import { lmInitials, findDuplicates, sourceColor, boqOf, srcFold, srcLabels } from '../utils'
+import { projNameFix, projNameOk, lmInitials, findDuplicates, sourceColor, boqOf, srcFold, srcLabels } from '../utils'
 import { uploadRaw, mediaUrl } from '../../QS/api/files'
 import ShortlistSelect, { useKdMap, useKdOptions, useMkChannels, saveKdOptions } from './ShortlistSelect'
 import AttachBox, { filesOf } from './AttachBox'
@@ -497,7 +497,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       notes: form.notes.trim(),
       concept: form.concept.trim(),
       address: form.address.trim(),
-      projName: projName.trim(),
+      projName: projNameFix(projName),
       geo: geoOut(),
       projectType: type,
       scale: scaleOut_(form.scale, form.scaleUnit),
@@ -527,6 +527,14 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     const el = field === 'dept' ? deptRef.current : fieldRefs.current[field]
     if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
+  /* Tên dự án: bắt buộc, đúng dạng "Tên nhà - Tên người". Khách cũ đang có tên sai dạng mà không sửa ô này thì vẫn lưu được */
+  const projBad = () => {
+    const v = projNameFix(projName)
+    if (!v) { showErr('proj', 'Nhập tên dự án theo dạng: Tên nhà - Tên người'); return true }
+    if (projNameOk(v) || (lead && v === projNameFix(projNameKey))) return false
+    showErr('proj', 'Tên dự án phải theo dạng: Tên nhà - Tên người (VD: Biệt thự Nha Trang - Mr. Hoài Thanh)')
+    return true
+  }
   function save() {
     if (uploading) { alert(UPLOAD_WAIT); return }
     if (saving) return
@@ -534,7 +542,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     if (!form.dept) { setDeptWarn(true); scrollTo(deptRef); return }
     const name = form.name.trim()
     if (!name) { setNameWarn(true); setNameFocusTick(t => t + 1); return }
-    if (srcBad(!lead) || mapBad() || fbBad()) return
+    if (projBad() || srcBad(!lead) || mapBad() || fbBad()) return
     if (!lead && strongDups.length && !window.confirm('Khách này trùng SĐT/email với: '
       + strongDups.slice(0, 5).map(d => d.lead.name + (d.lead.source ? ' (' + d.lead.source + ')' : '')).join(', ') + (strongDups.length > 5 ? '...' : '')
       + '\nVẫn lưu thành lead mới? (Bấm Huỷ để quay lại, có thể Gộp vào khách cũ)')) { scrollTo(sec1Ref); return }
@@ -558,7 +566,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     Promise.resolve(onSave({
       name,
       _geo: geoOut(),
-      _projName: projName.trim(),
+      _projName: projNameFix(projName),
       _investor: isDA ? investor.trim() : '',   // CĐT chỉ có ở khách Phòng KD Dự Án; đổi sang Dân dụng thì xoá
       _cdt: isDA ? { role: cdt.role.trim(), dept: cdt.dept.trim() } : { role: '', dept: '' },
       _attach: attach,
@@ -625,13 +633,20 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
             </div>
             <div className="kd-lf-g2">
               <div className="kd-field">
-                <label htmlFor={fid('name')}>{isDA ? 'Người phụ trách (bên CĐT)' : 'Tên khách hàng'} <b className="kd-req">*</b></label>
+                <label htmlFor={fid('name')}><span>{isDA ? 'Người phụ trách (bên CĐT)' : 'Tên khách hàng'} <b className="kd-req">*</b></span></label>
                 <input ref={nameRef} id={fid('name')} type="text" placeholder="VD: Anh Nguyễn Văn Phú" value={form.name} required
                   aria-invalid={nameWarn && !form.name.trim() ? true : undefined} aria-describedby={nameWarn && !form.name.trim() ? fid('nameMsg') : undefined}
                   onChange={e => set('name', e.target.value)} />
                 {nameWarn && !form.name.trim() ? <span className="kd-lf-msg" id={fid('nameMsg')}>{isDA ? 'Nhập tên người phụ trách trước khi lưu' : 'Nhập tên khách hàng trước khi lưu'}</span> : null}
               </div>
-              <div className="kd-field"><label htmlFor={fid('proj')}>Tên dự án</label><input id={fid('proj')} type="text" placeholder="VD: Nhà phố Anh Phú - Thủ Đức" value={projName} onChange={e => setProjName(e.target.value)} /></div>
+              <div ref={fref('proj')} className={'kd-field' + (errOn('proj') ? ' kd-lf-err' : '')}>
+                <label htmlFor={fid('proj')}><span>Tên dự án <b className="kd-req">*</b></span></label>
+                <input id={fid('proj')} type="text" placeholder="VD: Biệt thự Nha Trang - Mr. Hoài Thanh" value={projName} required
+                  aria-invalid={errOn('proj') || undefined} aria-describedby={errOn('proj') ? fid('projMsg') : fid('projHint')}
+                  onChange={e => { setProjName(e.target.value); if (errOn('proj')) setSaveErr(null) }} onBlur={() => setProjName(v => projNameFix(v))} />
+                {errOn('proj') ? <span className="kd-lf-msg" id={fid('projMsg')} role="alert">{saveErr.msg}</span>
+                  : <span className="kd-lf-hint" id={fid('projHint')}>Tên nhà - Tên người</span>}
+              </div>
               <div className="kd-field"><label htmlFor={fid('phone')}>Số điện thoại</label><input id={fid('phone')} type="text" placeholder="09xx xxx xxx (nhiều số: cách nhau dấu phẩy)" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
               <div className="kd-field"><label htmlFor={fid('email')}>Email</label><input id={fid('email')} type="text" placeholder="khachhang@email.com" value={form.email} onChange={e => set('email', e.target.value)} /></div>
             </div>
@@ -687,7 +702,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
           {/* ---- 2. Nguồn khách hàng: Kênh + Trang / Thương hiệu, ghép lại thành form.source ---- */}
           <Sec n={2} title="Nguồn khách hàng">
             <div className="kd-lf-g2">
-              <div ref={fref('source')} className={'kd-field' + (errOn('source') ? ' kd-lf-err' : '')}><label>Kênh{lead ? null : <span className="kd-req"> *</span>}</label>
+              <div ref={fref('source')} className={'kd-field' + (errOn('source') ? ' kd-lf-err' : '')}><label><span>Kênh{lead ? null : <b className="kd-req"> *</b>}</span></label>
                 <ShortlistSelect value={src.kenh} onChange={k => { if (k !== src.kenh) setSrc(srcJoin_(k, '')) }} base={kenhBase} optKey="srcKenh" placeholder="Chọn kênh"
                   items={kenhFull.cty} onAdd={addKenh} onRemove={removeKenh} canon={canonKenh} onPending={onSrcPend('kenh')} />
                 {errOn('source') ? <span className="kd-lf-msg" role="alert">{saveErr.msg}</span> : null}

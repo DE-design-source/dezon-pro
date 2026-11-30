@@ -74,7 +74,7 @@ export const TIME_FILTER_OPTIONS = [
 
 /* ---------- Tab chính ---------- */
 export const SALES_TABS = [
-  ['overview', 'Tổng quan'], ['pipeline', 'Pipeline khách hàng'], ['moi-thau', 'Pipeline nhà thầu'], ['design-board', 'Dự án (Thiết kế)'],
+  ['overview', 'Tổng quan'], ['pipeline', 'Khách hàng'], ['moi-thau', 'Mời thầu'], ['design-board', 'Dự án (Thiết kế)'],
   ['construction-board', 'Dự án (Thi công)'], ['tasks', 'Nhiệm vụ'], ['nhansu', 'Cơ cấu phòng ban'],
 ]
 
