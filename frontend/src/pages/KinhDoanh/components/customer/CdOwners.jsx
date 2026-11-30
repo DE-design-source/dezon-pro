@@ -6,6 +6,7 @@ import { useKdOptions, saveKdOptions } from '../ShortlistSelect'
 /* Khối "Phụ trách" của trang khách hàng dạng dashboard: người phụ trách gom theo nhóm (assignees[].dept),
    người phụ trách chính (kinh doanh) tô nổi; nhóm có người luôn hiện đủ nhân viên; "+ Gán" chọn tài khoản công ty và lưu ngay,
    "×" cuối tên gỡ người khỏi nhóm (lưu ngay). Không còn Thu gọn / Mở rộng, nút Sửa, dòng Phòng / Quản lý / Khởi tạo.
+   bid: thẻ "Mời thầu" - chỉ các nhóm BID_KEYS (Nhà thầu), không có Quản lý; thẻ Phụ trách thì bỏ các nhóm đó. Dữ liệu chung assignees.
    readOnly (N21: không có quyền Sửa): chỉ xem, ẩn "+ Gán" / "Đổi" (cả sửa / bỏ tên gợi ý kdOptions.ownerFree) và "×". */
 export const OWNER_GROUPS = [
   { key: 'kinhdoanh', label: 'Kinh doanh', color: '#D9661F', empty: 'Chưa có nhân sự kinh doanh' },
@@ -15,6 +16,7 @@ export const OWNER_GROUPS = [
   { key: 'nhathau', label: 'Nhà thầu', color: '#1F8A5B', empty: 'Gán sau khi chốt hợp đồng TK' },
 ]
 const KEYS = OWNER_GROUPS.map(g => g.key)
+const BID_KEYS = ['nhathau']   // nhóm thuộc thẻ Mời thầu
 
 /* Nhóm của 1 người phụ trách: trường dept (máy chủ); chưa có thì đoán theo chức danh; không rõ -> kinh doanh */
 export function deptOf(a) {
@@ -191,7 +193,7 @@ function AssignBtn({ g, lead, onPatch, onEdit }) {
 
 
 
-export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn, readOnly }) {
+export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn, readOnly, bid }) {
   const [busyIdx, setBusyIdx] = useState(-1)
   const onEdit = readOnly ? undefined : onEditIn
   const onPatch = readOnly ? undefined : onPatchIn
@@ -200,7 +202,7 @@ export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn
   const members = (l.assignees || []).map((a, i) => ({ a, i })).filter(x => x.a && x.a.name && !isAdminKd(x.a))
   const main = leadOwner(l)
   const mainIdx = main ? main.idx : -1
-  const groups = OWNER_GROUPS.map(g => ({ ...g, members: members.filter(x => deptOf(x.a) === g.key) }))
+  const groups = OWNER_GROUPS.filter(g => (BID_KEYS.indexOf(g.key) >= 0) === !!bid).map(g => ({ ...g, members: members.filter(x => deptOf(x.a) === g.key) }))
   const MGR = { key: 'quanly', label: 'Quản lý', color: '#1E3A8A' }
   const mgr = String(l.manager || '').trim()
   const [mgrBusy, setMgrBusy] = [busyIdx === -2, v => setBusyIdx(v ? -2 : -1)]
@@ -215,13 +217,13 @@ export default function CdOwners({ lead: l, onEdit: onEditIn, onPatch: onPatchIn
     Promise.resolve(onPatch({ assignees: (l.assignees || []).filter((_, j) => j !== i) })).then(() => setBusyIdx(-1), () => setBusyIdx(-1))
   }
   return (
-    <section className="cd-card cd-owners">
+    <section className="cd-card cd-owners" aria-label={bid ? 'Mời thầu' : 'Phụ trách'}>
       <div className="cd-card-h">
-        <span className="cd-card-t">Phụ trách</span>
+        <span className="cd-card-t">{bid ? 'Mời thầu' : 'Phụ trách'}</span>
       </div>
       <div className="cd-owners-list">
         {/* Quản lý (lead.manager) đứng đầu khối Phụ trách */}
-        {mgr ? (
+        {bid ? null : mgr ? (
           <div className="cd-grp">
             <div className="cd-grp-h cd-grp-hd">
               <span className="cd-grp-dot" style={{ background: MGR.color }} /><span className="cd-grp-l">{MGR.label}</span>
