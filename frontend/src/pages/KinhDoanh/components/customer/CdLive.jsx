@@ -305,7 +305,7 @@ function LiveBody({ lead, me, onClose }) {
       {recOn && audio.error && <p className="cd-live-warn" role="status">{audio.error} Chữ vẫn ghi bình thường, AI sẽ tách người nói từ chữ.</p>}
       {recOn && audio.notice && <p className="cd-live-note" role="status">{audio.notice}</p>}
 
-      <CdLiveCoach leadId={id} lines={lines} elapsed={elapsed} />
+      <CdLiveCoach leadId={id} lines={lines} elapsed={elapsed} interim={listening ? dict.interim : ''} interimWho={segWho.current || who} />
 
       <div className="cd-live-list" ref={listRef}
         onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>

@@ -3,25 +3,31 @@ import { liveSuggest } from '../../customerApi'
 import { setCoach, clearCoach, useLiveCoach } from './liveCoachStore'
 
 /* "AI gợi ý trực tiếp" khi Live: trong lúc nói chuyện, gửi đoạn hội thoại gần nhất cho máy chủ
-   (POST /sales/leads/:id/live-suggest; Gemini chế độ suy nghĩ ít, ~3-4 giây; đọc kèm dữ liệu khách + kiến thức bán hàng)
+   (POST /sales/leads/:id/live-suggest; model nhẹ, ~1-2 giây; đọc kèm dữ liệu khách + kiến thức bán hàng)
    để gợi ý cho nhân viên: trả lời câu khách vừa hỏi, câu nên hỏi tiếp, thông tin còn thiếu. Không lưu gì.
    - CdLiveCoach (trong khối Live, cột phụ): gọi máy chủ + nút Tự gợi ý / Gợi ý ngay, gọn 1 dòng trạng thái.
    - LiveCoachCards (trong phần Gợi ý của khối AI, cột chính): các ô gợi ý to để nhân viên đọc và nói theo.
-   Hai phần nói chuyện qua liveCoachStore. Tự gợi ý: có câu mới thì chờ người nói ngừng ~1 giây rồi gợi ý, mỗi lần cách nhau
-   ít nhất 5 giây; câu mới tới lúc đang chờ AI thì gợi ý tiếp ngay khi xong. Kết quả cũ bị bỏ nếu đã có yêu cầu mới hơn. */
+   Hai phần nói chuyện qua liveCoachStore. Mục tiêu: nói xong dưới 3 giây có gợi ý. Tự gợi ý: chữ ngừng đổi 0,6 giây (kể cả chữ
+   đang nhận dạng dở, không chờ trình duyệt chốt câu) thì gửi, mỗi lần cách nhau ít nhất 1,5 giây; câu mới tới lúc đang chờ AI thì
+   gợi ý tiếp ngay khi xong. Trình duyệt chốt câu mà chữ không đổi thì không gửi lại. Kết quả cũ bị bỏ nếu đã có yêu cầu mới hơn. */
 
 const AUTO_KEY = 'kd-live-coach-auto'
-const QUIET_MS = 1000
-const GAP_MS = 5000
+const QUIET_MS = 600
+const GAP_MS = 1500
+const MIN_INTERIM = 6    // chữ đang nhận dạng ngắn hơn thì chưa gửi
 const readAuto = () => { try { return localStorage.getItem(AUTO_KEY) !== '0' } catch { return true } }
 const hms = iso => { const d = new Date(iso); return isNaN(d) ? '' : [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':') }
-const sigOf = ls => ls.length + ':' + (ls.length ? ls[ls.length - 1].t.length + ':' + ls[ls.length - 1].who : '')
+/* Dấu nhận biết nội dung: chỉ theo chữ, để lúc trình duyệt chốt câu (chữ không đổi) không gửi lại */
+const sigOf = ls => ls.map(x => x.t).join(' ').toLowerCase().replace(/[\s.,!?…]+/g, ' ').trim()
 
-export default function CdLiveCoach({ leadId, lines, elapsed }) {
+export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim, interimWho }) {
+  const mid = String(interim || '').trim()
+  const lines = mid.length >= MIN_INTERIM ? [...saved, { who: interimWho, t: mid, at: elapsed }] : saved
   const [auto, setAuto] = useState(readAuto)
   const [res, setRes] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [ms, setMs] = useState(0)   // lần gợi ý gần nhất mất bao lâu
   const seq = useRef(0)
   const ctl = useRef(null)
   const lastAt = useRef(0)          // lúc gửi yêu cầu gần nhất
@@ -46,7 +52,7 @@ export default function CdLiveCoach({ leadId, lines, elapsed }) {
     again.current = false
     setBusy(true); setErr('')
     liveSuggest(leadId, ls.slice(-60).map(({ who, t, at }) => ({ who, t, at })), elapsedRef.current, c.signal)
-      .then(r => { if (n === seq.current) setRes(r) })
+      .then(r => { if (n === seq.current) { setRes(r); setMs(Date.now() - lastAt.current) } })
       .catch(e => {
         if (n !== seq.current || (e && e.name === 'QsAbortError')) return
         if (e && e.status === 429) { again.current = true; return }
@@ -94,7 +100,7 @@ export default function CdLiveCoach({ leadId, lines, elapsed }) {
       <div className="cd-live-coach-st">
         {err ? <span className="cd-live-coach-err">{err}</span>
           : busy ? 'AI đang đọc đoạn hội thoại…'
-            : res ? 'Đã gợi ý lúc ' + hms(res.at) + ' - xem các ô gợi ý ở phần GỢI Ý (khối AI bên trái).'
+            : res ? 'Đã gợi ý lúc ' + hms(res.at) + (ms ? ' (' + (ms / 1000).toFixed(1).replace('.', ',') + ' giây)' : '') + ' - xem các ô gợi ý ở phần GỢI Ý (khối AI bên trái).'
               : 'Khi có câu nói, AI gợi ý câu trả lời / câu hỏi ở phần GỢI Ý (khối AI bên trái).'}
       </div>
     </div>

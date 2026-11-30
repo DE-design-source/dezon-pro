@@ -1,6 +1,8 @@
 package sales
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -49,5 +51,38 @@ func TestLiveParse(t *testing.T) {
 	}
 	if _, err := liveParse(`{"stage":"x","ask":[],"answers":[]}`); err == nil {
 		t.Error("không có gợi ý phải lỗi")
+	}
+}
+
+type liveFakeAI struct {
+	AIClient
+	bad    string
+	called []string
+}
+
+func (f *liveFakeAI) GenerateJSONLive(_ context.Context, model, _, _ string) (string, error) {
+	f.called = append(f.called, model)
+	if model == f.bad {
+		return "", errors.New("gemini: HTTP 404")
+	}
+	return "{}", nil
+}
+
+func TestLiveAsk(t *testing.T) {
+	normal := func() string { return "thuong" }
+	for _, x := range []struct{ live, bad, want, calls string }{
+		{"nhe", "", "nhe", "nhe"}, {"nhe", "nhe", "thuong", "nhe,thuong"}, {"", "", "thuong", "thuong"},
+	} {
+		f := &liveFakeAI{bad: x.bad}
+		_, m, err := (&Service{ai: f, liveModel: x.live}).liveAsk(context.Background(), "p", normal)
+		if err != nil || m != x.want || strings.Join(f.called, ",") != x.calls {
+			t.Errorf("%+v: model %q gọi %v lỗi %v", x, m, f.called, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f := &liveFakeAI{bad: "nhe"}
+	if _, _, err := (&Service{ai: f, liveModel: "nhe"}).liveAsk(ctx, "p", normal); err == nil || len(f.called) != 1 {
+		t.Errorf("đã huỷ thì không gọi lại model thường: %v %v", f.called, err)
 	}
 }

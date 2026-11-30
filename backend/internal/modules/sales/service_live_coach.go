@@ -21,8 +21,8 @@ import (
 const (
 	liveKnowKey      = "kdLiveKnowledge"
 	liveKnowMax      = 8000 // ký tự (rune)
-	liveCooldown     = 3 * time.Second
-	liveTimeout      = 40 * time.Second
+	liveCooldown     = 1200 * time.Millisecond
+	liveTimeout      = 20 * time.Second
 	liveMaxLines     = 60
 	liveMaxChars     = 8000 // tổng ký tự hội thoại gửi AI (lấy phần cuối)
 	liveMaxLineChars = 2000
@@ -47,14 +47,14 @@ Quy tắc (không thay đổi được):
   KHÔNG bịa số: gợi ý trả lời theo hướng hẹn gửi báo giá / hỏi thêm thông tin.
 - Không hứa cam kết, bảo hành, ưu đãi hay chính sách nào không ghi trong kiến thức bán hàng (vd "cam kết không phát sinh"):
   khách lo về điều đó thì gợi ý giải thích cách làm việc và hẹn gửi hợp đồng / dự toán chi tiết.
-- Câu gợi ý viết đúng lời nhân viên nói với khách (xưng "em", gọi khách "anh / chị"), tự nhiên, mỗi câu tối đa 200 ký tự.
+- Câu gợi ý viết đúng lời nhân viên nói với khách (xưng "em", gọi khách "anh / chị"), tự nhiên, ngắn gọn, mỗi câu tối đa 140 ký tự.
 - Trả về đúng MỘT object JSON:
-  {"stage": "giai đoạn cuộc nói chuyện, tối đa 60 ký tự (vd: Chào hỏi, Hỏi nhu cầu, Tư vấn, Báo giá, Xử lý băn khoăn, Chốt hẹn)",
-   "insight": "nhận định ngắn về khách lúc này (đang quan tâm / lo lắng điều gì), tối đa 200 ký tự",
+  {"stage": "giai đoạn cuộc nói chuyện, tối đa 25 ký tự (vd: Chào hỏi, Hỏi nhu cầu, Tư vấn, Báo giá, Xử lý băn khoăn, Chốt hẹn)",
+   "insight": "nhận định ngắn về khách lúc này (đang quan tâm / lo lắng điều gì), tối đa 90 ký tự",
    "answers": [{"q": "câu khách vừa hỏi / băn khoăn chưa được trả lời (tóm tắt)", "a": "gợi ý câu trả lời"}] (0-2 mục, chỉ khi khách
      vừa hỏi hoặc nêu băn khoăn mà nhân viên chưa trả lời xong),
-   "ask": ["câu hỏi nên hỏi tiếp", ...] (1-3 câu, ưu tiên tiêu chí còn thiếu),
-   "missing": ["thông tin còn thiếu, ngắn (vd: Ngân sách)", ...] (0-5 mục, theo 6 tiêu chí)}`
+   "ask": ["câu hỏi nên hỏi tiếp", ...] (1-2 câu, ưu tiên tiêu chí còn thiếu),
+   "missing": ["thông tin còn thiếu, ngắn (vd: Ngân sách)", ...] (0-3 mục, theo 6 tiêu chí)}`
 
 // liveKnowledge: kiến thức bán hàng đang lưu (text, updatedAt, updatedBy).
 func (s *Service) liveKnowledge(ctx context.Context) (text, at, by string, err error) {
@@ -207,6 +207,36 @@ func liveParse(text string) (*omap.Map, error) {
 		"missing", strs("missing", 5, 80)), nil
 }
 
+// liveGenerate: gọi Gemini nhanh nhất có thể: bản thật gần như bỏ bước suy nghĩ (GenerateJSONLive), không thì suy nghĩ ít
+// (GenerateJSONFast), client khác (test) gọi kiểu thường.
+func (s *Service) liveGenerate(ctx context.Context, model, prompt string) (string, error) {
+	switch f := s.ai.(type) {
+	case interface {
+		GenerateJSONLive(ctx context.Context, model, system, prompt string) (string, error)
+	}:
+		return f.GenerateJSONLive(ctx, model, liveSystem, prompt)
+	case interface {
+		GenerateJSONFast(ctx context.Context, model, system, prompt string) (string, error)
+	}:
+		return f.GenerateJSONFast(ctx, model, liveSystem, prompt)
+	}
+	return s.ai.GenerateJSONWith(ctx, model, liveSystem, prompt)
+}
+
+// liveAsk: hỏi model nhẹ (GEMINI_LIVE_MODEL) để trả trong ~2 giây; không đặt, hoặc model đó lỗi (chưa mở, bị gỡ, quá tải) -> model
+// thường của công ty (normal). Trả kèm model đã dùng.
+func (s *Service) liveAsk(ctx context.Context, prompt string, normal func() string) (text, model string, err error) {
+	if s.liveModel != "" {
+		if text, err = s.liveGenerate(ctx, s.liveModel, prompt); err == nil || ctx.Err() != nil {
+			return text, s.liveModel, err
+		}
+		logger.Error("sales", "gợi ý Live: model nhẹ lỗi, dùng model thường:", err.Error())
+	}
+	model = normal()
+	text, err = s.liveGenerate(ctx, model, prompt)
+	return text, model, err
+}
+
 // LiveSuggest: body {lines: [{who, t, at}], elapsedSec} -> {stage, insight, answers, ask, missing, engine, model, at}.
 func (s *Service) LiveSuggest(ctx context.Context, a *actor.Actor, id float64, body *omap.Map) (any, error) {
 	if err := s.allow(ctx, a, "create", tabsLeadWrite...); err != nil {
@@ -230,26 +260,20 @@ func (s *Service) LiveSuggest(ctx context.Context, a *actor.Actor, id float64, b
 	if kerr != nil {
 		logger.Error("sales", "gợi ý Live: đọc kiến thức bán hàng lỗi:", kerr.Error())
 	}
-	choice := ""
-	if c, err := s.loadAiConf(ctx); err == nil {
-		choice = c.model
-	}
-	use := s.useModel(ctx, choice)
 	elapsed := int(jsval.ToNumber(body.Val("elapsedSec")))
 	if elapsed < 0 || elapsed > 24*3600 {
 		elapsed = 0
 	}
 	actx, cancel := context.WithTimeout(ctx, liveTimeout)
-	var text string
-	// bản Gemini thật có chế độ suy nghĩ ít (nhanh gấp đôi); client khác (test) gọi kiểu thường
-	if f, ok := s.ai.(interface {
-		GenerateJSONFast(ctx context.Context, model, system, prompt string) (string, error)
-	}); ok {
-		text, err = f.GenerateJSONFast(actx, use, liveSystem, livePrompt(in, know, lines, elapsed))
-	} else {
-		text, err = s.ai.GenerateJSONWith(actx, use, liveSystem, livePrompt(in, know, lines, elapsed))
-	}
-	cancel()
+	defer cancel()
+	prompt := livePrompt(in, know, lines, elapsed)
+	text, use, err := s.liveAsk(actx, prompt, func() string {
+		choice := ""
+		if c, cerr := s.loadAiConf(actx); cerr == nil {
+			choice = c.model
+		}
+		return s.useModel(actx, choice)
+	})
 	if err != nil {
 		logger.Error("sales", "gợi ý Live: Gemini lỗi:", err.Error())
 		return nil, apperr.E(502, "Không gọi được Gemini: "+clip(err.Error(), 200))

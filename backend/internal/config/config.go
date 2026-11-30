@@ -82,6 +82,8 @@ type Config struct {
 	// Phân tích khách hàng Kinh doanh bằng Gemini (internal/platform/gemini): GEMINI_API_KEY rỗng = dùng gợi ý theo quy tắc
 	GeminiAPIKey string // GEMINI_API_KEY: khoá Google AI Studio; bí mật, không ghi log
 	GeminiModel  string // GEMINI_MODEL, mặc định gemini-3.8-flash
+	// GEMINI_LIVE_MODEL: model nhẹ cho gợi ý trực tiếp khi Live (cần trả trong ~2 giây), mặc định gemini-3.5-flash-lite
+	GeminiLiveModel string
 }
 
 // Giá trị mặc định lấy từ server Node.
@@ -92,6 +94,7 @@ const (
 	DefaultSortCollation   = "en-US-x-icu"
 	DefaultUploadDir       = "uploads" // riêng bản Go: kho file trên đĩa
 	DefaultGeminiModel     = "gemini-3.8-flash"
+	DefaultGeminiLiveModel = "gemini-3.5-flash-lite"
 )
 
 func env(k, def string) string {
@@ -157,6 +160,7 @@ func Load() *Config {
 	c.ChatMediaURLTTLMin = min(max(positive(os.Getenv("CHAT_MEDIA_URL_TTL_MIN"), 60), 5), 720)
 	c.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	c.GeminiModel = strings.TrimSpace(env("GEMINI_MODEL", DefaultGeminiModel))
+	c.GeminiLiveModel = strings.TrimSpace(env("GEMINI_LIVE_MODEL", DefaultGeminiLiveModel))
 	return c
 }
 

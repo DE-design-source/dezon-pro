@@ -56,6 +56,7 @@ type Client struct {
 
 	fastMu sync.Mutex
 	noFast map[string]bool // model không nhận thinkingLevel (GenerateJSONFast gọi thẳng kiểu thường)
+	noMin  map[string]bool // model không nhận thinkingLevel minimal (GenerateJSONLive gọi thẳng GenerateJSONFast)
 }
 
 // ModelInfo: 1 model Gemini dùng được cho generateContent (ID không có tiền tố "models/").
@@ -184,6 +185,31 @@ func (c *Client) GenerateJSONFast(ctx context.Context, model, system, prompt str
 		c.fastMu.Unlock()
 	}
 	return c.generate(ctx, c.http, model, system, []part{{Text: prompt}}, nil)
+}
+
+// GenerateJSONLive như GenerateJSONFast nhưng bảo model gần như không "suy nghĩ" (thinkingLevel minimal): gợi ý trực tiếp khi Live
+// với model nhẹ trả sau ~1-2 giây. Model không nhận minimal -> GenerateJSONFast và nhớ lại.
+func (c *Client) GenerateJSONLive(ctx context.Context, model, system, prompt string) (string, error) {
+	key := strings.TrimPrefix(strings.TrimSpace(model), "models/")
+	if key == "" {
+		key = c.model
+	}
+	c.fastMu.Lock()
+	no := c.noMin[key]
+	c.fastMu.Unlock()
+	if !no {
+		out, err := c.generate(ctx, c.http, model, system, []part{{Text: prompt}}, map[string]any{"thinkingConfig": map[string]any{"thinkingLevel": "minimal"}})
+		if err == nil || !strings.Contains(err.Error(), "HTTP 400") || !strings.Contains(strings.ToLower(err.Error()), "think") {
+			return out, err
+		}
+		c.fastMu.Lock()
+		if c.noMin == nil {
+			c.noMin = map[string]bool{}
+		}
+		c.noMin[key] = true
+		c.fastMu.Unlock()
+	}
+	return c.GenerateJSONFast(ctx, model, system, prompt)
 }
 
 // GenerateJSONParts như GenerateJSONWith nhưng nội dung gồm nhiều phần (vd âm thanh + chữ); timeout riêng dài hơn (5 phút).

@@ -69,25 +69,26 @@ type Deps struct {
 
 // Service: nghiệp vụ Kinh doanh.
 type Service struct {
-	repo     Repository
-	users    contracts.UserReader
-	userFmt  contracts.UserFormatter
-	lines    contracts.LineReader
-	projects contracts.ProjectReader
-	delivery contracts.DeliveryFromLead
-	notifier contracts.Notifier
-	ai       AIClient
-	files    RecordingStore
-	goAI     func(fn func()) // chạy AI nền cho hội thoại (mặc định goroutine; test chạy thẳng)
-	access   contracts.AccessChecker
-	db       *database.DB
-	now      func() time.Time
-	readKeys []readKey // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
-	testMu   sync.Mutex
-	testAt   map[string]time.Time // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
-	chatAt   map[string]time.Time // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
-	liveAt   map[string]time.Time // lần gợi ý Live gần nhất theo người (service_live_coach.go)
-	landAt   map[string]time.Time // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
+	repo      Repository
+	users     contracts.UserReader
+	userFmt   contracts.UserFormatter
+	lines     contracts.LineReader
+	projects  contracts.ProjectReader
+	delivery  contracts.DeliveryFromLead
+	notifier  contracts.Notifier
+	ai        AIClient
+	files     RecordingStore
+	goAI      func(fn func()) // chạy AI nền cho hội thoại (mặc định goroutine; test chạy thẳng)
+	access    contracts.AccessChecker
+	db        *database.DB
+	now       func() time.Time
+	readKeys  []readKey // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
+	testMu    sync.Mutex
+	testAt    map[string]time.Time // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
+	chatAt    map[string]time.Time // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
+	liveAt    map[string]time.Time // lần gợi ý Live gần nhất theo người (service_live_coach.go)
+	liveModel string               // GEMINI_LIVE_MODEL: model nhẹ cho gợi ý Live; rỗng = như phân tích
+	landAt    map[string]time.Time // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
 }
 
 // New tạo service.
@@ -100,6 +101,7 @@ func New(d Deps) *Service {
 		goAI: func(fn func()) { go fn() }}
 	if d.Cfg != nil {
 		s.readKeys = parseReadKeys(d.Cfg.SalesReadKeys)
+		s.liveModel = d.Cfg.GeminiLiveModel
 	}
 	return s
 }

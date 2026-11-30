@@ -330,3 +330,30 @@ func TestGenerateJSONFast(t *testing.T) {
 		t.Errorf("model nhận thinkingLevel: %v %v", err, bodies)
 	}
 }
+
+func TestGenerateJSONLive(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if strings.Contains(r.URL.Path, "m-nang") && strings.Contains(string(b), "minimal") {
+			w.WriteHeader(400)
+			w.Write([]byte(`{"error":{"code":400,"message":"Thinking level MINIMAL is not supported for this model."}}`))
+			return
+		}
+		w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}`))
+	}))
+	defer srv.Close()
+	c, _ := New(Config{APIKey: "khoa-thu-123", BaseURL: srv.URL})
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nhe", "", "p"); err != nil || len(bodies) != 1 || !strings.Contains(bodies[0], `"thinkingLevel":"minimal"`) {
+		t.Fatalf("model nhẹ: %v %v", err, bodies)
+	}
+	bodies = nil
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nang", "", "p"); err != nil || len(bodies) != 2 || !strings.Contains(bodies[1], `"thinkingLevel":"low"`) {
+		t.Errorf("không nhận minimal -> low: %v %v", err, bodies)
+	}
+	bodies = nil
+	if _, err := c.GenerateJSONLive(context.Background(), "m-nang", "", "p"); err != nil || len(bodies) != 1 || !strings.Contains(bodies[0], `"thinkingLevel":"low"`) {
+		t.Errorf("đã nhớ: gọi thẳng low: %v %v", err, bodies)
+	}
+}
