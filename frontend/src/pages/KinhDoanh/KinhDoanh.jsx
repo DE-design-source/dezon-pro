@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import './KinhDoanh.css'
 import { useTheme } from '../../hooks/useTheme'
 import {
-  SALES_TABS, SALES_ADMIN_TABS, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
+  SALES_TABS, HANDOFF_CONFIG, KD_STEPS, KD_WALLET_INITIAL, DEPT_LABEL,
   DESIGN_STAGES, DESIGN_LABEL, DESIGN_COLOR, CONSTRUCTION_STAGES, CONSTRUCTION_LABEL, CONSTRUCTION_COLOR, STAGE_LABEL,
 } from '../../data/kinhDoanhData'
 import { fmtTy, matchesTimeFilter, phoneKeys, phoneNorms, emailKeys } from './utils'
@@ -12,7 +12,6 @@ import OverviewTab from './components/OverviewTab'
 import PipelineTab from './components/PipelineTab'
 import SubBoard from './components/SubBoard'
 import TasksTab from './components/TasksTab'
-import AiConfigTab from './components/AiConfigTab'
 import LeadModal from './components/LeadModal'
 import StaffRequestModal from './components/StaffRequestModal'
 import ConfirmDelete from './components/ConfirmDelete'
@@ -50,12 +49,11 @@ function KinhDoanhPage() {
   const meName = (me && (me.hoTen || me.username)) || ''
   const [nav0] = useState(readNav)
   const [tab, setTab] = useState(() => (typeof nav0.tab === 'string' && nav0.tab) || 'overview')
-  const isManager = !!me && (me.role === 'admin' || me.role === 'super')
   /* Phân quyền 3 cấp (N21): tab xem được + nút Thêm / Sửa / Xoá theo quyền Kinh doanh > tab > thao tác.
-     Tab chỉ cho quản trị (SALES_ADMIN_TABS, vd Cấu hình AI) không có trong danh mục quyền: theo vai trò quản trị như cũ */
+     Cấu hình AI nằm ở Cài đặt (quản trị) */
   const acc = useAccess()
   const kd = (t, a) => acc.can('kinhdoanh', t, a)
-  const tabOk = t => (SALES_ADMIN_TABS.indexOf(t) >= 0 ? isManager : kd(t, 'view'))
+  const tabOk = t => kd(t, 'view')
   const denied = SALES_TABS.map(t => t[0]).filter(t => !tabOk(t))
   const noTab = denied.length === SALES_TABS.length
   const plView = tabOk('pipeline')
@@ -74,10 +72,7 @@ function KinhDoanhPage() {
     if (visibleTabs.some(t => t[0] === tab)) return
     const next = visibleTabs.length ? visibleTabs[0][0] : 'overview'
     if (next !== tab) setTab(next)
-  }, [isManager, tab, tabHidden]) // eslint-disable-line react-hooks/exhaustive-deps
-  /* Tab Cấu hình AI chỉ tải khi mở lần đầu, sau đó giữ mount để không mất bản nháp khi đổi tab */
-  const [aicMounted, setAicMounted] = useState(false)
-  useEffect(() => { if (tab === 'ai-config') setAicMounted(true) }, [tab])
+  }, [tab, tabHidden]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Dữ liệu pipeline ---------- */
   const [leads, setLeads] = useState([])
@@ -668,13 +663,6 @@ function KinhDoanhPage() {
         <div style={panel('nhansu', 16)}>
           <DeptStaff units={['kddd', 'kdda']} title="Kinh doanh" />
         </div>
-
-        {/* ================= TAB: CẤU HÌNH AI (admin / super) ================= */}
-        {isManager && (
-          <div style={panel('ai-config', 16)}>
-            {aicMounted && <AiConfigTab leads={leads} />}
-          </div>
-        )}
         </div>
         </div>
       </div>
