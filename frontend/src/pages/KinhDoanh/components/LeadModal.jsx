@@ -75,7 +75,7 @@ function initForm(lead, me) {
     concept: lead ? (lead.concept || '') : '',
     notes: lead ? (lead.notes || '') : '',
     partner: lead ? !!lead.partner : false,
-    source: lead ? (lead.source || '') : '',   // tạo mới: phải chọn Kênh (không điền sẵn Zalo); sửa khách cũ chưa có nguồn: để nguyên
+    source: lead ? (lead.source || '') : 'Facebook',   // tạo mới: Kênh mặc định Facebook; sửa khách cũ chưa có nguồn: để nguyên
     dept: lead ? (lead.dept || 'dan-dung') : '',   // tạo mới: phải chọn phòng (MarkUp 2026-11-19)
     creator: lead ? (lead.creator || '') : me,
     manager: lead ? (lead.manager || '') : me,
@@ -142,7 +142,7 @@ const plusBtn = { width: 28, height: 28, borderRadius: '50%', border: '1.5px das
 const plusIcon = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
 
 export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOpenLead, onMergeInto }) {
-  const mkKenh = useMkChannels() // kênh quảng cáo của tab Marketing: gợi ý thêm cho Trang / Thương hiệu
+  const mkKenh = useMkChannels() // kênh quảng cáo của tab Marketing: có trong danh sách Kênh
   const srcExtra = useKdOptions('source')   // nguồn công ty tự thêm (dùng chung tab Tổng quan, Marketing)
   const kenhExtra = useKdOptions('srcKenh') // kênh công ty tự thêm
   const [form, setForm] = useState(() => initForm(lead, me))
@@ -244,8 +244,8 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const srcPages = useMemo(() => {
     const ofK = list => [...new Set(list.map(s => srcSplit_(s, channels)).filter(x => x.kenh === src.kenh && x.page).map(x => x.page))]
     const base = ofK([...LEAD_SOURCES, ...(leads || []).map(l => l && l.source ? String(l.source) : '').filter(Boolean)])
-    return { base, extra: ofK(srcExtra).filter(p => base.indexOf(p) < 0), linked: ofK(mkKenh) }
-  }, [channels, src.kenh, srcExtra, leads, mkKenh])
+    return { base, extra: ofK(srcExtra).filter(p => base.indexOf(p) < 0) }
+  }, [channels, src.kenh, srcExtra, leads])
   /* Bỏ tên kênh gõ lặp ở ô Trang ("Zalo Decox" khi Kênh đã là Zalo -> "Decox") */
   const cleanPage = p => {
     const s = String(p || '').trim()
@@ -665,7 +665,6 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                 <Lb aside={src.page && src.kenh !== SRC_OTHER ? <button type="button" title="Chỉ giữ kênh" onClick={() => set('source', srcJoin_(src.kenh, ''))}>Bỏ chọn</button> : null}>Trang / Thương hiệu</Lb>
                 <ShortlistSelect value={src.page} free onChange={p => setSrc(srcJoin_(src.kenh, cleanPage(p)))} disabled={!src.kenh} canon={canonPage} onPending={onSrcPend('page')}
                   base={srcPages.base} items={srcPages.extra} onAdd={addSrcPage} onRemove={removeSrcPage} optKey="source"
-                  linked={srcPages.linked} linkedLabel="Marketing"
                   placeholder={!src.kenh ? 'Chọn kênh trước' : src.kenh === SRC_OTHER ? 'Gõ tên nguồn' : 'Chọn hoặc gõ trang / thương hiệu'} />
               </div>
             </div>
