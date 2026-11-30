@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom'
 import './KinhDoanh.css'
 import { useTheme } from '../../hooks/useTheme'
 import {
@@ -100,6 +100,8 @@ function KinhDoanhPage() {
   const [aiResizing, setAiResizing] = useState(false)
 
   const scrollRef = useRef(null)
+  const tabLead = useRef({})   // bảng -> {id khách, chỗ cuộn} để quay lại (goTab)
+  const ownerOf = id => (tab === 'moi-thau' && bidMap[String(id)] ? 'moi-thau' : 'pipeline')   // bảng của khách đang xem
 
   const [leadsLoaded, setLeadsLoaded] = useState(false)
   useEffect(() => { kdApi.listLeads().then(ls => { setLeads(ls); setLeadsLoaded(true) }, e => { restoreScroll.current = null; alert('Lỗi tải khách hàng: ' + e.message) }) }, [])
@@ -139,11 +141,19 @@ function KinhDoanhPage() {
     if (params.get('lead')) setParams(p => { p.delete('lead'); return p }, { replace: true })
   }, [leadParam, leadsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   /* Đồng bộ thanh địa chỉ với khách đang mở: mở khách -> /kinh-doanh/<id>, quay lại danh sách -> /kinh-doanh */
+  const pushNext = useRef(false)   // lần đổi đường dẫn kế tiếp thêm vào lịch sử (bấm sang tab khác khi đang xem khách -> nút Back về lại khách)
   useEffect(() => {
     if (!linkDone.current) return
+    const push = pushNext.current
+    pushNext.current = false
     const want = detail.open && detail.id != null ? '/kinh-doanh/' + encodeURIComponent(String(detail.id)) : '/kinh-doanh'
-    if (location.pathname !== want) navigate(want + location.search, { replace: true })
+    if (location.pathname !== want) navigate(want + location.search, { replace: !push })
   }, [detail.open, detail.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Nút Back / Forward của trình duyệt về đường dẫn không có mã khách -> đóng trang khách */
+  const navType = useNavigationType()
+  useEffect(() => {
+    if (navType === 'POP' && linkDone.current && !leadParam && detail.open) setDetail(d => ({ ...d, open: false }))
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const openLeadById = id => {
     const l = leads.find(x => sameId(x.id, id))
     if (l) setDetail({ open: true, id: l.id })
@@ -597,6 +607,27 @@ function KinhDoanhPage() {
     setDetail({ open: true, id: lead.id })
   }
 
+  /* Mỗi bảng (Pipeline khách hàng / Pipeline nhà thầu) nhớ khách đang mở + chỗ cuộn: đang xem khách mà bấm sang tab khác, quay lại bảng đó
+     thì mở lại đúng khách. Bấm tab của chính bảng đang xem khách, hoặc nút quay lại ở trang khách -> về danh sách (quên khách).
+     Khách mở từ tab khác (Tổng quan, link, thông báo...) hoặc chưa mời thầu thuộc Pipeline khách hàng. */
+  function goTab(key) {
+    const mem = tabLead.current
+    if (detail.open && detailLead) {
+      const own = ownerOf(detailLead.id)
+      if (key === own) delete mem[own]
+      else mem[own] = { id: detailLead.id, top: scrollRef.current ? scrollRef.current.scrollTop : 0 }
+    }
+    const m = key === tab && !detail.open ? null : mem[key]
+    if (m && leads.some(l => sameId(l.id, m.id)) && (key !== 'moi-thau' || bidMap[String(m.id)])) {
+      restoreScroll.current = { ctx: 'lead:' + m.id, top: m.top }
+      setDetail({ open: true, id: m.id })
+    } else {
+      if (detail.open) pushNext.current = true
+      setDetail(d => ({ ...d, open: false }))
+    }
+    setTab(key)
+  }
+
   return (
     <div
       className={`kd-page${aiOpen ? ' kd-ai-open' : ''}${aiResizing ? ' kd-ai-resizing' : ''}`}
@@ -610,7 +641,7 @@ function KinhDoanhPage() {
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Kinh doanh</span>
         <div className="hdr-tabs" role="tablist">
           {visibleTabs.map(([key, label]) => (
-            <button key={key} className={`kd-sales-tab${tab === key && !showDetail ? ' active' : ''}`} onClick={() => { setTab(key); setDetail(d => ({ ...d, open: false })) }}>{label}</button>
+            <button key={key} className={`kd-sales-tab${tab === key && !showDetail ? ' active' : ''}`} onClick={() => goTab(key)}>{label}</button>
           ))}
         </div>
         {/* Tab Pipeline nhà thầu: không thêm khách mới, chỉ mời thầu cho khách có sẵn */}
@@ -644,7 +675,7 @@ function KinhDoanhPage() {
             me={meName}
             interactions={interactions[detailLead.id] || []}
             onAddInteraction={plEdit && actCreate ? x => addInteraction(detailLead, x) : undefined}
-            onBack={() => setDetail(d => ({ ...d, open: false }))}
+            onBack={() => { delete tabLead.current[ownerOf(detailLead.id)]; setDetail(d => ({ ...d, open: false })) }}
             onEdit={plEdit ? () => openLeadModal(detailLead.id) : undefined}
             onMove={plEdit ? moveLead : undefined}
             onSetCreated={plEdit ? d => setCreatedAt(detailLead.id, d) : undefined}
