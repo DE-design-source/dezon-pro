@@ -411,6 +411,11 @@ html[data-theme="dark"] .kd-sales-tab{color:var(--text-muted);}
 .kd-sl-opt.add{color:var(--sales); font-weight:600;}
 .kd-sl-opt button{width:20px; height:20px; padding:0; border:0; border-radius:50%; background:none; color:var(--text-muted); font-size:14px; line-height:1; cursor:pointer;}
 .kd-sl-opt button:hover{background:#fee2e2; color:#b91c1c;}
+.kd-sl-btn:disabled{opacity:.6; cursor:not-allowed;}
+.kd-sl-lost{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; font-size:12px; font-weight:600; color:#B54708;}
+.kd-sl-lost button{height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; cursor:pointer;}
+.kd-sl-lost button.pri{border-color:var(--sales); background:var(--sales); color:#fff;}
+html[data-theme="dark"] .kd-sl-lost{color:#FDB022;}
 .kd-sl-none{padding:8px 10px; font-size:12px; color:var(--text-muted);}
 .kd-sl-foot{display:flex; align-items:center; gap:8px; padding-top:6px; border-top:1px solid var(--border); font-size:11px; color:var(--text-muted);}
 .kd-sl-foot button{height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; font-weight:600; cursor:pointer;}
@@ -1031,7 +1036,7 @@ html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) body .kd-pl-stic
 /* Form khách hàng: dấu * bắt buộc màu đỏ; lỗi khi lưu hiện chữ đỏ ở thanh dưới + ô sai viền đỏ (MarkUp 2026-11-22) */
 .kd-req{color:#D92D20; font-weight:700;}
 .kd-lf-errmsg{color:#D92D20 !important; font-weight:600;}
-.kd-lf-err input, .kd-lf-err select{border-color:#D92D20 !important; box-shadow:0 0 0 3px rgba(217,45,32,.12);}
+.kd-lf-err input, .kd-lf-err select, .kd-lf-err .kd-sl-btn{border-color:#D92D20 !important; box-shadow:0 0 0 3px rgba(217,45,32,.12);}
 .kd-lf-err > label{color:#D92D20;}
 html[data-theme="dark"] .kd-req, html[data-theme="dark"] .kd-lf-errmsg, html[data-theme="dark"] .kd-lf-err > label{color:#F97066 !important;}
 /* Form khách hàng - BOQ tải file thật: hàng thao tác dưới ô (Mở file · Đổi file · Gỡ) */

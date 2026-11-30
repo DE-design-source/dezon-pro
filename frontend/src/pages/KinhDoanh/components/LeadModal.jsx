@@ -5,7 +5,7 @@ import {
   LEAD_SOURCES, LEAD_PROVINCES, regionOfProvince, LEAD_PROJECT_TYPES, LEAD_DEPT_OPTIONS,
   LEAD_STAGE_OPTIONS, LEAD_CATEGORY_GROUPS, LEAD_CATEGORIES, BOQ_DEFAULT_LABEL, STAGE_LABEL,
 } from '../../../data/kinhDoanhData'
-import { lmInitials, findDuplicates, sourceColor, boqOf } from '../utils'
+import { lmInitials, findDuplicates, sourceColor, boqOf, srcFold, srcLabels } from '../utils'
 import { uploadRaw, mediaUrl } from '../../QS/api/files'
 import ShortlistSelect, { useKdMap, useKdOptions, useMkChannels, saveKdOptions } from './ShortlistSelect'
 import AttachBox, { filesOf } from './AttachBox'
@@ -75,7 +75,7 @@ function initForm(lead, me) {
     concept: lead ? (lead.concept || '') : '',
     notes: lead ? (lead.notes || '') : '',
     partner: lead ? !!lead.partner : false,
-    source: lead && lead.source ? lead.source : LEAD_SOURCES[0],
+    source: lead ? (lead.source || '') : '',   // tạo mới: phải chọn Kênh (không điền sẵn Zalo); sửa khách cũ chưa có nguồn: để nguyên
     dept: lead ? (lead.dept || 'dan-dung') : '',   // tạo mới: phải chọn phòng (MarkUp 2026-11-19)
     creator: lead ? (lead.creator || '') : me,
     manager: lead ? (lead.manager || '') : me,
@@ -214,21 +214,64 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   }
 
   /* Nguồn: Kênh + Trang / Thương hiệu suy ra từ form.source (không giữ trạng thái riêng -> không tự đổi chuỗi nguồn cũ).
-     Chữ đầu của kênh Marketing (vd "Instagram Kiến Phong" -> "Instagram") cũng là kênh, để kênh đó hiện đúng nhóm Marketing của ô Trang */
-  const kenhBase = useMemo(() => {
-    const ks = [...new Set([...SRC_CHANNELS, ...mkKenh.map(s => s.split(' ')[0])])].filter(k => k && k !== SRC_OTHER)
-    return [...ks, SRC_OTHER]
-  }, [mkKenh])
-  const channels = useMemo(() => [...kenhBase, ...kenhExtra.filter(k => kenhBase.indexOf(k) < 0)], [kenhBase, kenhExtra])
+     Nguồn công ty / kênh Marketing không bắt đầu bằng kênh mặc định nào ("Vua Thầu", "Decox Construction") nằm nguyên tên trong danh sách Kênh.
+     Kênh tự thêm chỉ khác hoa thường với mục trên thì ẩn khỏi danh sách nhưng vẫn dùng để tách nguồn của khách cũ */
+  const kenhFull = useMemo(() => {
+    const seen = new Set(SRC_CHANNELS.map(srcFold)), out = { mk: [], cty: [] }
+    const put = (list, to) => list.forEach(s => { const k = srcFold(s); if (!k || seen.has(k) || srcSplit_(s, SRC_CHANNELS).kenh !== SRC_OTHER) return; seen.add(k); to.push(s) })
+    put(mkKenh, out.mk); put(srcExtra, out.cty); put(kenhExtra, out.cty)
+    return out
+  }, [mkKenh, srcExtra, kenhExtra])
+  const kenhBase = useMemo(() => [...SRC_CHANNELS.filter(k => k !== SRC_OTHER), ...kenhFull.mk, SRC_OTHER], [kenhFull])
+  const channels = useMemo(() => [...new Set([...kenhBase, ...kenhFull.cty, ...kenhExtra])], [kenhBase, kenhFull, kenhExtra])
+  /* Nguồn đã có trùng tên (không kể hoa thường, khoảng trắng): mặc định, công ty, Marketing, rồi cách viết dùng nhiều nhất ở khách */
+  const known = useMemo(() => {
+    const m = new Map()
+    ;[...SRC_CHANNELS, ...LEAD_SOURCES, ...srcExtra, ...mkKenh].forEach(s => { const k = srcFold(s); if (k && !m.has(k)) m.set(k, s) })
+    srcLabels(leads).forEach((v, k) => { if (!m.has(k)) m.set(k, v) })
+    return m
+  }, [srcExtra, mkKenh, leads])
+  const canonSrc = s => known.get(srcFold(s)) || ''
+  /* Gõ cả "facebook Trang X" ở ô Kênh: tách kênh đã có ra khỏi tên trang, không lưu thành kênh mới */
+  const canonKenh = v => {
+    const hit = canonSrc(v); if (hit) return hit
+    const s = v.normalize('NFC').replace(/\s+/g, ' ').trim(), low = s.toLowerCase()
+    let best = ''
+    channels.forEach(k => { if (k !== SRC_OTHER && k.length > best.length && low.indexOf(srcFold(k) + ' ') === 0) best = k })
+    return best ? best + s.slice(srcFold(best).length) : ''
+  }
   const src = srcSplit_(form.source, channels)
   const srcPages = useMemo(() => {
     const ofK = list => [...new Set(list.map(s => srcSplit_(s, channels)).filter(x => x.kenh === src.kenh && x.page).map(x => x.page))]
     const base = ofK([...LEAD_SOURCES, ...(leads || []).map(l => l && l.source ? String(l.source) : '').filter(Boolean)])
     return { base, extra: ofK(srcExtra).filter(p => base.indexOf(p) < 0), linked: ofK(mkKenh) }
   }, [channels, src.kenh, srcExtra, leads, mkKenh])
+  /* Bỏ tên kênh gõ lặp ở ô Trang ("Zalo Decox" khi Kênh đã là Zalo -> "Decox") */
+  const cleanPage = p => {
+    const s = String(p || '').trim()
+    if (!src.kenh || src.kenh === SRC_OTHER) return s
+    const k = srcFold(src.kenh), low = srcFold(s)
+    return low === k ? '' : low.indexOf(k + ' ') === 0 ? s.normalize('NFC').replace(/\s+/g, ' ').slice(k.length + 1) : s
+  }
+  const canonPage = p => {
+    const full = canonSrc(srcJoin_(src.kenh, cleanPage(p)))
+    if (!full) return ''
+    if (!src.kenh || src.kenh === SRC_OTHER) return full
+    return full.indexOf(src.kenh + ' ') === 0 ? full.slice(src.kenh.length + 1) : ''
+  }
   /* Trang mới gõ thêm: lưu cả chuỗi nguồn vào danh sách nguồn công ty (kdOptions.source) như ô Nguồn cũ */
-  const addSrcPage = p => { const s = srcJoin_(src.kenh, p); if (srcExtra.indexOf(s) < 0 && LEAD_SOURCES.indexOf(s) < 0) saveKdOptions('source', [...srcExtra, s]) }
+  const addSrcPage = p => { const s = srcJoin_(src.kenh, cleanPage(p)); if (s !== src.kenh && srcExtra.indexOf(s) < 0 && LEAD_SOURCES.indexOf(s) < 0) saveKdOptions('source', [...srcExtra, s]) }
   const removeSrcPage = p => { const s = srcJoin_(src.kenh, p); saveKdOptions('source', srcExtra.filter(x => x !== s)) }
+  const addKenh = k => saveKdOptions('srcKenh', [...kenhExtra, k])
+  const removeKenh = k => {
+    if (srcExtra.indexOf(k) >= 0) saveKdOptions('source', srcExtra.filter(x => x !== k))
+    if (kenhExtra.indexOf(k) >= 0) saveKdOptions('srcKenh', kenhExtra.filter(x => x !== k))
+  }
+  /* Chữ gõ dở ở ô Kênh / Trang chưa chọn: chặn lưu để nguồn không mất im lặng */
+  const srcPend = useRef({ kenh: '', page: '' })
+  const clearSrcErr = () => setSaveErr(e => (e && e.field === 'source' ? null : e))
+  const onSrcPend = key => v => { srcPend.current[key] = v; if (!v) clearSrcErr() }
+  const setSrc = s => { set('source', s); clearSrcErr() }
 
   const [advOpen, setAdvOpen] = useState(() => { try { return localStorage.getItem(ADV_KEY) !== '1' } catch { return true } })
   function toggleAdv() {
@@ -402,12 +445,18 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   }
   const mapsQuery = [form.address.trim(), foreign ? '' : geo.xa, geo.tinh].filter(Boolean).join(', ')
   const openUrl = u => { try { window.open(u, '_blank', 'noopener,noreferrer') } catch { /* bỏ qua */ } }
+  function srcBad(needKenh) {
+    const p = srcPend.current.kenh || srcPend.current.page
+    if (p) { showErr('source', 'Nguồn khách hàng: đã gõ "' + p + '" nhưng chưa chọn. Bấm chọn / thêm hoặc Bỏ ở ô ' + (srcPend.current.kenh ? 'Kênh' : 'Trang / Thương hiệu') + '.'); return true }
+    if (needKenh && !String(form.source || '').trim()) { showErr('source', 'Chưa chọn Kênh nguồn khách hàng.'); return true }
+    return false
+  }
   /* Giá trị dự án quy ra tỷ VND (dùng chung cho Lưu và Gộp vào khách cũ) */
   const valueTy = () => (Number(digits_(form.value)) || 0) * (form.cur === 'VND' ? 1 : (Number(digits_(form.rate)) || (CURRENCIES.find(c => c[0] === form.cur) || [0, 1])[1])) / 1e9
   /* Gộp vào khách cũ: gửi mọi thông tin đã nhập, KinhDoanh.mergeIntoLead điền chỗ trống / ghi lịch sử chăm sóc */
   function mergeInto(id) {
     if (uploading) { alert(UPLOAD_WAIT); return }
-    if (mapBad() || fbBad()) return
+    if (mapBad() || fbBad() || srcBad(false)) return
     const type = form.type || ''
     onMergeInto(id, {
       source: form.source,
@@ -454,7 +503,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     if (!form.dept) { setDeptWarn(true); scrollTo(deptRef); return }
     const name = form.name.trim()
     if (!name) { setNameWarn(true); setNameFocusTick(t => t + 1); return }
-    if (mapBad() || fbBad()) return
+    if (srcBad(!lead) || mapBad() || fbBad()) return
     if (!lead && strongDups.length && !window.confirm('Khách này trùng SĐT/email với: '
       + strongDups.slice(0, 5).map(d => d.lead.name + (d.lead.source ? ' (' + d.lead.source + ')' : '')).join(', ') + (strongDups.length > 5 ? '...' : '')
       + '\nVẫn lưu thành lead mới? (Bấm Huỷ để quay lại, có thể Gộp vào khách cũ)')) { scrollTo(sec1Ref); return }
@@ -607,15 +656,17 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
           {/* ---- 2. Nguồn khách hàng: Kênh + Trang / Thương hiệu, ghép lại thành form.source ---- */}
           <Sec n={2} title="Nguồn khách hàng">
             <div className="kd-lf-g2">
-              <div className="kd-field"><label>Kênh</label>
-                <ShortlistSelect value={src.kenh} onChange={k => { if (k !== src.kenh) set('source', srcJoin_(k, '')) }} base={kenhBase} optKey="srcKenh" placeholder="Chọn kênh" />
+              <div ref={fref('source')} className={'kd-field' + (errOn('source') ? ' kd-lf-err' : '')}><label>Kênh{lead ? null : <span className="kd-req"> *</span>}</label>
+                <ShortlistSelect value={src.kenh} onChange={k => { if (k !== src.kenh) setSrc(srcJoin_(k, '')) }} base={kenhBase} optKey="srcKenh" placeholder="Chọn kênh"
+                  items={kenhFull.cty} onAdd={addKenh} onRemove={removeKenh} canon={canonKenh} onPending={onSrcPend('kenh')} />
+                {errOn('source') ? <span className="kd-lf-msg" role="alert">{saveErr.msg}</span> : null}
               </div>
               <div className="kd-field">
                 <Lb aside={src.page && src.kenh !== SRC_OTHER ? <button type="button" title="Chỉ giữ kênh" onClick={() => set('source', srcJoin_(src.kenh, ''))}>Bỏ chọn</button> : null}>Trang / Thương hiệu</Lb>
-                <ShortlistSelect value={src.page} free onChange={p => set('source', srcJoin_(src.kenh, p))}
+                <ShortlistSelect value={src.page} free onChange={p => setSrc(srcJoin_(src.kenh, cleanPage(p)))} disabled={!src.kenh} canon={canonPage} onPending={onSrcPend('page')}
                   base={srcPages.base} items={srcPages.extra} onAdd={addSrcPage} onRemove={removeSrcPage} optKey="source"
                   linked={srcPages.linked} linkedLabel="Marketing"
-                  placeholder={src.kenh === SRC_OTHER ? 'Gõ tên nguồn' : 'Chọn hoặc gõ trang / thương hiệu'} />
+                  placeholder={!src.kenh ? 'Chọn kênh trước' : src.kenh === SRC_OTHER ? 'Gõ tên nguồn' : 'Chọn hoặc gõ trang / thương hiệu'} />
               </div>
             </div>
           </Sec>
@@ -831,7 +882,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
           {/* Thanh lưu dính đáy khung cuộn */}
           <div className="kd-lf-foot">
-            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban và tên khách hàng là bắt buộc'))}</span>}
+            {saveErr ? <span className="hint kd-lf-errmsg" role="alert">{saveErr.msg}</span> : <span className="hint">{uploading ? UPLOAD_WAIT : (!advOpen && (attach.img.length || attach.file.length || attach.so.length) ? 'Nâng cao (đang thu gọn): ' + [attach.img.length ? attach.img.length + ' hình' : '', attach.file.length ? attach.file.length + ' tệp' : '', attach.so.length ? attach.so.length + ' ảnh sổ đỏ' : ''].filter(Boolean).join(', ') : (isDA ? 'Phòng ban và người phụ trách (bên CĐT) là bắt buộc' : 'Phòng ban, tên khách hàng và kênh nguồn là bắt buộc'))}</span>}
             <div className="acts">
               <button type="button" className="kd-lf-btn" onClick={onClose}>Huỷ</button>
               <button type="button" className={'kd-lf-btn pri' + (uploading ? ' busy' : '')} onClick={save} title={uploading ? UPLOAD_WAIT : undefined} aria-disabled={uploading || saving}>
