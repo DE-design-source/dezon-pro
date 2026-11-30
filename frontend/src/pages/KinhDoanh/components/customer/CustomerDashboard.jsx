@@ -10,7 +10,7 @@ import CdTasks from './CdTasks'
 import CdScore from './CdScore'
 import CdAi from './CdAi'
 import CdLive, { readLiveDraft } from './CdLive'
-import { LiveCoachCards } from './CdLiveCoach'
+import { LiveCoachCards, scrollToCoach } from './CdLiveCoach'
 import CdRecordings from './CdRecordings'
 
 /* Trang khách hàng dạng dashboard (thay CustomerPage): đầu trang tràn viền + lưới 2 cột (hẹp: 1 cột), xem layout2.css.
@@ -23,7 +23,7 @@ import CdRecordings from './CdRecordings'
    Bố cục mới không kéo dài thẻ bằng JS nữa (bỏ useAlignScore): không thẻ nào nhận style minHeight.
    Đang Live: ô gợi ý trực tiếp (LiveCoachCards) nằm ngay trên Chỉ số đánh giá.
    Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) ở cột phụ; khách còn bản ghi Live dở thì tự mở lại.
-   Ngay dưới là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
+   Ngay trên đó là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
    readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live. Hỏi AI nằm trong khung Dezbot của
    Kinh doanh (Dezbot.jsx, cần quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
 
@@ -62,16 +62,16 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
           <CdScore {...bp} />
           <CdAi {...bp} live={live} onLive={!canAdd ? undefined : () => {
             if (!live) { setLiveId(lid); return }
-            const el = document.querySelector('.cd2 .cd-live')
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+            scrollToCoach()
           }} />
         </div>
         <div className={'cd-col cd-col-side' + (live ? ' live' : '')}>
           <CdNext {...bp} />
           <CdTasks {...bp} />
           <CdOwners {...bp} onPatch={readOnly ? undefined : onPatch} />
-          {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}
           <CdRecordings {...bp} />
+          {/* cuối cột: bám theo khi cuộn (xem live.css) mà không che khối nào */}
+          {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}
         </div>
       </div>
     </div>

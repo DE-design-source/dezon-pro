@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRecording, emitLeadChange } from '../../customerApi'
 import useDictation from './useDictation'
 import useAudioRecorder from './useAudioRecorder'
-import CdLiveCoach from './CdLiveCoach'
+import CdLiveCoach, { scrollToCoach } from './CdLiveCoach'
 import './live.css'
 
 /* Khối "Live" (cột phụ trang khách hàng, mở bằng nút Live ở đầu phần AI): ghi lại cuộc trò chuyện nhân viên - khách thành chữ.
@@ -65,7 +65,6 @@ function LiveBody({ lead, me, onClose }) {
   const [restored, setRestored] = useState(!!draft)
   const brk = useRef(!!draft)          // câu kế tiếp luôn sang dòng mới (sau khi tạm dừng / mở lại bản ghi dở)
   const secRef = useRef(0)
-  const rootRef = useRef(null)
 
   const elapsed = acc + (runAt ? (now() - runAt) / 1000 : 0)
   secRef.current = elapsed
@@ -118,14 +117,13 @@ function LiveBody({ lead, me, onClose }) {
     return () => clearInterval(t)
   }, [runAt])
 
-  // bấm Live -> bắt đầu nghe ngay và cuộn tới khối Live; có bản ghi dở thì để tạm dừng cho người dùng xem lại
+  // bấm Live -> bắt đầu nghe ngay và nhảy tới ô gợi ý; có bản ghi dở thì để tạm dừng cho người dùng xem lại
   // (chờ 1 nhịp: React StrictMode gắn khối 2 lần thì lần đầu bị huỷ trước khi bật micro, micro chỉ bật 1 lần)
   useEffect(() => {
     if (draft) return undefined
     const t = setTimeout(() => {
       if (dict.supported) dict.start()
-      const el = rootRef.current
-      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      scrollToCoach()
     }, 0)
     return () => clearTimeout(t)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -218,7 +216,7 @@ function LiveBody({ lead, me, onClose }) {
   }
 
   return (
-    <section ref={rootRef} className={'cd-card cd-live' + (listening ? ' rec' : '')} aria-label="Ghi lại cuộc trò chuyện (Live)" data-cd-busy={busy ? '' : undefined}>
+    <section className={'cd-card cd-live' + (listening ? ' rec' : '')} aria-label="Ghi lại cuộc trò chuyện (Live)" data-cd-busy={busy ? '' : undefined}>
       <div className="cd-card-h">
         <span className="cd-live-t" title="Nhớ báo khách biết cuộc trò chuyện đang được ghi âm"><i className="cd-live-dot" aria-hidden="true" />LIVE<em>{listening ? 'Đang ghi' : saving ? 'Đang lưu' : 'Tạm dừng'}</em></span>
         <span className="cd-live-clock" title="Thời gian đã ghi">{clock(elapsed)}</span>

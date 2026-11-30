@@ -20,6 +20,12 @@ const hms = iso => { const d = new Date(iso); return isNaN(d) ? '' : [d.getHours
 /* Dấu nhận biết nội dung: chỉ theo chữ, để lúc trình duyệt chốt câu (chữ không đổi) không gửi lại */
 const sigOf = ls => ls.map(x => x.t).join(' ').toLowerCase().replace(/[\s.,!?…]+/g, ' ').trim()
 
+/* Cuộn tới ô gợi ý (bấm Live / Đang Live) */
+export function scrollToCoach() {
+  const el = document.querySelector('.cd2 .cd-ai-live-w')
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 export default function CdLiveCoach({ leadId, lines: saved, elapsed, interim }) {
   const mid = String(interim || '').trim()
   const lines = mid.length >= MIN_INTERIM ? [...saved, { t: mid, at: elapsed }] : saved

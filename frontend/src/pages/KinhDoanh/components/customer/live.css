@@ -39,14 +39,12 @@ html[data-theme="dark"] .cd2 { --live-red: #F97066; --live-red-bg: rgba(240,68,5
 .cd-live-save:hover{background:var(--cd-orange-d);}
 .cd-live-save:disabled{opacity:.5; cursor:not-allowed;}
 
-/* Đang Live: khối Live bám theo khi cuộn, quá cao thì tự cuộn bên trong (chừa chỗ nút Dezbot góc dưới); màn hẹp (1 cột) không dính */
+/* Đang Live: khối Live luôn trong màn hình (bám trên / dưới khi cuộn, dưới chừa chỗ nút Dezbot), quá cao thì tự cuộn bên trong (chừa chỗ nút Dezbot góc dưới); màn hẹp (1 cột) không dính */
 .cd2 .cd-col-side{align-self:stretch;}
-.cd2 .cd-col-side > .cd-live{position:sticky; top:12px; z-index:2; max-height:calc(100vh - 110px); overflow:auto;}
+.cd2 .cd-col-side > .cd-live{position:sticky; top:12px; bottom:96px; z-index:2; max-height:calc(100vh - 110px); overflow:auto;}
 @container cd (max-width: 1100px){
   .cd2 .cd-col-side > .cd-live{position:static; max-height:none; overflow:visible;}
 }
-/* cột có khối "Hội thoại đã ghi" (nằm ngay sau Live): Live không dính, để khỏi che khối đó khi cuộn */
-.cd2 .cd-col-side:has(> .cd-rec) > .cd-live{position:static; max-height:none; overflow:visible;}
 
 /* Lịch sử chăm sóc: nội dung dài (bản ghi Live) thu gọn 6 dòng */
 .cd-tl-b p.clip{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6; line-clamp:6; overflow:hidden;}
@@ -58,7 +56,7 @@ html[data-theme="dark"] .cd2 { --live-red: #F97066; --live-red-bg: rgba(240,68,5
 .cd-live-coach-miss b{color:var(--cd-text3); font-weight:600;}
 .cd-live-coach-miss span{padding:2px 8px; border-radius:999px; background:var(--cd-amber-bg); color:var(--cd-amber);}
 /* Ô gợi ý trực tiếp khi Live (LiveCoachCards), ngay trên Chỉ số đánh giá */
-.cd-ai.cd-ai-live-w{display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1.5px solid color-mix(in srgb, var(--cd-violet) 45%, var(--cd-line));
+.cd-ai.cd-ai-live-w{scroll-margin-top:12px; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1.5px solid color-mix(in srgb, var(--cd-violet) 45%, var(--cd-line));
   border-radius:14px; background:var(--cd-violet-bg);}
 .cd-ai-live-cap{display:inline-flex; align-items:center; gap:7px; color:var(--cd-violet);}
 .cd-ai-live-cap i{width:8px; height:8px; border-radius:50%; background:var(--live-red); animation:cd-live-pulse 1.2s infinite;}
