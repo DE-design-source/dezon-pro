@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(node .claude/hooks/validate.mjs)",
+      "Bash(node .claude/hooks/validate.mjs --quick)"
+    ],
+    "ask": [
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/.github/**)",
+      "Edit(/frontend/package.json)",
+      "Edit(/frontend/vite.config.js)",
+      "Edit(/frontend/src/assets/styles/fonts.css)",
+      "Edit(/backend/go.mod)",
+      "Edit(/backend/tests/e2e/**)",
+      "Edit(/backend/tests/fixtures/**)",
+      "Edit(/backend/internal/server/apidocs/**)",
+      "Bash(npm install *)",
+      "Bash(npm i *)",
+      "Bash(npm ci*)",
+      "Bash(go get *)",
+      "Bash(go mod tidy*)",
+      "Bash(git push*)",
+      "Bash(git -C * push*)",
+      "PowerShell(npm install *)",
+      "PowerShell(npm i *)",
+      "PowerShell(npm ci*)",
+      "PowerShell(go get *)",
+      "PowerShell(go mod tidy*)",
+      "PowerShell(git push*)",
+      "PowerShell(git -C * push*)"
+    ],
+    "deny": [
+      "Read(/.env)",
+      "Read(/frontend/.env)",
+      "Read(/backend/.env)",
+      "Read(/backend/.env.bak*)",
+      "Read(/infra/deploy/.env)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit * -n *)",
+      "Bash(git commit -n *)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(*ALLOW_GOVERNANCE_CHANGE*)",
+      "PowerShell(git commit *--no-verify*)",
+      "PowerShell(git commit * -n *)",
+      "PowerShell(git commit -n *)",
+      "PowerShell(git push *--no-verify*)",
+      "PowerShell(git push *--force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(*ALLOW_GOVERNANCE_CHANGE*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit.mjs\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop.mjs\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

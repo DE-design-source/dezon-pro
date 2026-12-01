@@ -1,0 +1,42 @@
+# Bản mẫu. GitHub chỉ chạy khi file nằm ở .github/workflows/ tại gốc dự án.
+name: validate
+on:
+  push:
+    branches: [src_N]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      # Nhãn "governance-approved" do người duyệt gắn trên PR.
+      ALLOW_GOVERNANCE_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'governance-approved') && '1' || '0' }}
+      # Không đặt TEST_DATABASE_URL: test cần database tự bỏ qua.
+      REPORT_JOB: '0'
+      DOTENV: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            .claude/hooks/package-lock.json
+            frontend/package-lock.json
+      - working-directory: .claude/hooks
+        run: npm ci
+      - working-directory: frontend
+        run: npm ci
+      - uses: actions/setup-go@v5
+        with: { go-version-file: backend/go.mod, cache-dependency-path: backend/go.sum }
+      - name: So với nhánh gốc (pull request) hoặc commit trước (push)
+        run: |
+          git rev-parse --verify -q "$BASE^{commit}" || { echo "Nhánh mới, không có mốc so sánh"; exit 0; }
+          node .claude/hooks/guards/git-diff.mjs "--base=$BASE"
+          node .claude/hooks/guards/run.mjs "--base=$BASE"
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      - run: node .claude/hooks/validate.mjs

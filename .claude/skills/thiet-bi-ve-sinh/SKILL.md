@@ -35,13 +35,13 @@ Sửa bất kỳ `*-spec.js` nào xong phải chạy `node backend/scripts/gen-s
 1. Thêm vào `METRIC` (cột DB snake_case, kiểu `text` — cột mới luôn là **text**, không đưa vào `DB_NUM`).
 2. Gắn vào `chinh`/`tk` (+ `req`/`opt` nếu cần) của các hạng mục liên quan.
 3. Viết migration `infra/db/migrations/NNNN_ten.sql` (tên cột TIẾNG ANH): `alter table product_sanitary_specs add column … text` (cột dùng cho từ 2 ngành trở lên thì thêm vào `products`), rồi `drop view product_catalog` và tạo lại view kèm cột mới (chép định nghĩa trong `infra/db/schema.sql`). Thêm cặp `"cot_trong_code": "column_in_db"` vào `db_san_pham.columns` của `backend/internal/platform/database/db-map.json` (bản duy nhất).
-4. Chạy `go run ./cmd/migrate` từ `backend/` (database ở `DATABASE_URL`), khởi động lại server, sinh lại `infra/db/schema.sql`. Quy trình đầy đủ: `docs/02-ky-thuat/database/ket-qua-trien-khai.md` mục 7.
+4. Chạy `go run ./cmd/migrate --url=<database local / thử>` từ `backend/` (thiếu `--url` là chạy vào `DATABASE_URL` của `.env`, có thể là database THẬT), khởi động lại server, sinh lại `infra/db/schema.sql`. Quy trình đầy đủ: `docs/02-ky-thuat/database/ket-qua-trien-khai.md` mục 7.
 5. Kiểm tra: `node --check backend/internal/shared/specs/js/<ngành>-spec.js`, `node backend/scripts/gen-specs.js`, rồi từ `backend/`: `go test ./internal/shared/specs ./internal/server` (thêm ca test khi thêm logic mới).
 
 ## Ngành SƠN NƯỚC — cùng khuôn, khác spec
 `backend/internal/shared/specs/js/son-spec.js` (`SON_SPEC`) là bản song song của vs-spec cho đề mục **3.2.2 Sơn nước**: cùng API (`METRIC`/`HM`/`HANG_MUC`/`CHUNG`/`chuanHM`/`labelsOf`/`optsOf`/`isReq`/`CHINH_ALL`/`TK_ALL`/`VD`), hạng mục = dòng sơn (Sơn nội thất · ngoại thất · lót · chống thấm · Bả matit · hiệu ứng · sàn epoxy · Dung môi), `chinh` = Key Product Info, `tk` = mục IX tính chất lý hoá. File mẫu `backend/internal/modules/categories/template_son.go` → `GET /mau-nhap-son-nuoc.xlsx`; bảng `product_paint_specs` (migration `infra/db/migrations/0006_product_spec_tables.sql`).
 
-Chỗ chọn spec theo ngành (thêm ngành mới thì sửa đúng mấy chỗ này; ngành Điện lạnh `dl` thêm ngày 2026-10-28 theo đúng danh sách này):
+Chỗ chọn spec theo ngành (thêm ngành mới thì sửa đúng mấy chỗ này; ngành Điện lạnh `dl` thêm ngày 2026-10-28 theo đúng danh sách này; ngành Gạch `gach`: `gach-spec.js`, `specs/gach.go`, `template_gach.go`, bảng `product_tile_specs`):
 | Nơi | Chỗ |
 |---|---|
 | Spec + golden | `specs/js/<ngành>-spec.js`, `specs/source.go` (go:embed + `SourceFiles`), `specs/specs.go` (`load`), `specs/specs_test.go` (`byName`, các danh sách), `backend/scripts/gen-specs.js` (`SPECS`, `NAMES`, `LABELS_ALL`, `NGANH`); hàm riêng của spec (vd `dl` có `laChung` / `doanHM`) viết bản Go (`specs/dl.go`) + ca golden |

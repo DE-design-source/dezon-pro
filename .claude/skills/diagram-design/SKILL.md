@@ -76,17 +76,17 @@ Quy tắc chọn: nếu **một bảng 3 cột** nói được điều tương t
 
 ## 4. Bảng màu & chữ (đổi được — xem §9)
 
-Mọi màu là **vai trò ngữ nghĩa**, không phải màu tuỳ hứng. Bộ mặc định (trung tính + một màu nhấn xanh mòng két):
+Mọi màu là **vai trò ngữ nghĩa**, không phải màu tuỳ hứng. Bộ mặc định lấy theo tab QS của Dezon Pro (`.claude/rules/design/design-system.md`):
 
 | Vai trò | Hex mặc định | Dùng cho |
 |---|---|---|
-| `bg` / `panel` | `#f4f4f2` / `#ffffff` | Nền trang / nền hộp, card |
-| `ink` | `#22252b` | Chữ chính, nét chính |
-| `muted` | `#5c6672` | Chữ phụ, mũi tên mặc định, sublabel |
-| `faint` | `#8a94a2` | Nhãn mờ, node input |
-| `line` | `rgba(34,37,43,0.12)` | Đường kẻ mảnh |
-| `accent` | `#127d74` (teal) | 1–2 node/element trọng tâm |
-| `link` | `#2b6cb0` (blue) | Gọi API/HTTP, hệ thống ngoài |
+| `bg` / `panel` | `#F3F4F7` / `#FFFFFF` | Nền trang / nền hộp, card |
+| `ink` | `#161A22` | Chữ chính, nét chính |
+| `muted` | `#6B7280` | Chữ phụ, mũi tên mặc định, sublabel |
+| `faint` | `#98A0B3` | Nhãn mờ, node input |
+| `line` | `#E2E5EC` | Đường kẻ mảnh |
+| `accent` | `#13406E` (navy) | 1–2 node/element trọng tâm |
+| `link` | `#2E6BC6` (xanh) | Gọi API/HTTP, hệ thống ngoài |
 
 **Luật trọng tâm:** `accent` chỉ trên ≤2 element; phần còn lại `ink`/`muted`/`faint`.
 
@@ -101,15 +101,15 @@ Mọi màu là **vai trò ngữ nghĩa**, không phải màu tuỳ hứng. Bộ 
 | Tuỳ chọn / async | `ink` @0.02 | `ink` @0.18, nét đứt `4,3` |
 | Ranh giới / bảo mật | `accent` @0.05 | `accent` @0.45, nét đứt `4,4` |
 
-### Chữ (trio mặc định — đổi được)
-- **Tiêu đề** — một serif hiển thị (mặc định *Newsreader*), ~28px, chỉ H1.
-- **Tên node** — một sans trung tính (mặc định *Inter*), 12px, đậm 600.
-- **Sublabel/tag** — một mono (mặc định *IBM Plex Mono*), 7–9px, cho port/URL/kiểu dữ liệu, tag IN HOA.
+### Chữ (theo tab QS)
+- **Tiêu đề** — *Montserrat* 700, ~28px, chỉ H1.
+- **Tên node** — *Montserrat*, 12px, đậm 600.
+- **Sublabel/tag** — mono của máy (`ui-monospace`, như `.mono` của QS), 7–9px, cho port/URL/kiểu dữ liệu, tag IN HOA.
 
-Quy ước: **mono chỉ cho nội dung kỹ thuật**; tên khái niệm/người dùng sans; tiêu đề serif. Không dùng một font mono duy nhất cho toàn bộ chữ.
+Quy ước: **mono chỉ cho nội dung kỹ thuật**; tên khái niệm, người dùng và tiêu đề dùng Montserrat. Không dùng một font mono duy nhất cho toàn bộ chữ.
 
 ```html
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 ```
 
 ---
@@ -118,24 +118,24 @@ Quy ước: **mono chỉ cho nội dung kỹ thuật**; tên khái niệm/ngư�
 
 ### Nền — mặc định phẳng, một màu
 ```svg
-<rect width="100%" height="100%" fill="#f4f4f2"/>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
 ```
 Không bọc thêm một lớp nền thứ hai quanh hình.
 
 ### Marker mũi tên — định nghĩa cả ba
 ```svg
 <marker id="arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-  <polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker>
+  <polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
 <marker id="arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-  <polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker>
+  <polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
 <marker id="arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-  <polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker>
+  <polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
 ```
 | Mũi tên | Màu | Khi nào |
 |---|---|---|
-| Thường | muted `#5c6672` | Nội bộ, chung chung |
-| Nhấn | teal `#127d74` | Luồng chính / được làm nổi |
-| Link | blue `#2b6cb0` | HTTP/API, hệ thống ngoài |
+| Thường | muted `#6B7280` | Nội bộ, chung chung |
+| Nhấn | navy `#13406E` | Luồng chính / được làm nổi |
+| Link | xanh `#2E6BC6` | HTTP/API, hệ thống ngoài |
 | Nét đứt | `stroke-dasharray="5,4"` | Tuỳ chọn, thụ động, trả về, async |
 
 Vẽ **mũi tên trước, hộp sau** để đường nằm dưới node.
@@ -149,26 +149,26 @@ Vẽ **mũi tên trước, hộp sau** để đường nằm dưới node.
 
 ### Hộp node — mẫu đầy đủ
 ```svg
-<rect x="X" y="Y" width="W" height="H" rx="6" fill="#f4f4f2"/>              <!-- che nền, chặn đường xuyên -->
+<rect x="X" y="Y" width="W" height="H" rx="6" fill="#F3F4F7"/>              <!-- che nền, chặn đường xuyên -->
 <rect x="X" y="Y" width="W" height="H" rx="6" fill="FILL" stroke="NÉT"/>   <!-- hộp có style -->
 <rect x="X+8" y="Y+6" width="28" height="12" rx="2" fill="none" stroke="NÉT@0.4" stroke-width="0.8"/>
-<text x="X+22" y="Y+15" fill="NÉT" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">TAG</text>
-<text x="CX" y="CY+2"  fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Tên node</text>
-<text x="CX" y="CY+18" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">tech:port</text>
+<text x="X+22" y="Y+15" fill="NÉT" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">TAG</text>
+<text x="CX" y="CY+2"  fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Tên node</text>
+<text x="CX" y="CY+18" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">tech:port</text>
 ```
 Bo góc tối đa 6–10px hoặc vuông. **Không bao giờ dùng bóng đổ** — chỉ dùng border.
 
 ### Nhãn mũi tên — luôn có rect che + khe
 ```svg
-<rect x="MID-18" y="AY-20" width="36" height="12" rx="2" fill="#f4f4f2"/>
-<text x="MID" y="AY-11" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">WRITE</text>
+<rect x="MID-18" y="AY-20" width="36" height="12" rx="2" fill="#F3F4F7"/>
+<text x="MID" y="AY-11" fill="#98A0B3" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">WRITE</text>
 ```
 ≤14 ký tự, IN HOA, canh giữa đoạn; đoạn dọc → đặt nhãn sang bên; không xoay chữ dọc.
 
 ### Legend — dải ngang dưới cùng
 ```svg
-<line x1="30" y1="LY-8" x2="VW-30" y2="LY-8" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/>
-<text x="30" y="LY+8" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text>
+<line x1="30" y1="LY-8" x2="VW-30" y2="LY-8" stroke="#E2E5EC" stroke-width="0.8"/>
+<text x="30" y="LY+8" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">LEGEND</text>
 <!-- các mục xếp hàng ngang -->
 ```
 Không đặt legend nổi trong vùng vẽ. Nới `viewBox` cao thêm ~60px cho dải này.
@@ -185,7 +185,7 @@ Không đặt legend nổi trong vùng vẽ. Nới `viewBox` cao thêm ~60px cho
 - Vượt ngưỡng → **tách overview + detail**, đừng nhồi.
 
 **Khung trang:**
-1. Header — eyebrow (mono) → tiêu đề (serif) → phụ đề (sans muted).
+1. Header — eyebrow (mono) → tiêu đề (Montserrat 700) → phụ đề (muted).
 2. Vùng hình — mặc định không viền, không nền (SVG đặt thẳng trên nền trang). Biến thể đóng khung: nền `panel` + border 1px `line` + bo 8px + padding + `overflow-x:auto`.
 3. Card tóm tắt (nếu có) — grid 2–3 cột **rộng khác nhau**, nền trắng, border 1px, không bóng.
 4. Footer — colophon mono, muted, viền trên mảnh.
@@ -214,7 +214,7 @@ Không đặt legend nổi trong vùng vẽ. Nới `viewBox` cao thêm ~60px cho
 - [ ] Mọi kích thước/toạ độ chia hết cho 4? `viewBox` đã nới cho legend?
 
 **Chữ**
-- [ ] Tên node bằng sans (không mono)? Sublabel kỹ thuật bằng mono? Tiêu đề bằng serif?
+- [ ] Tiêu đề và tên node bằng Montserrat (không mono)? Sublabel kỹ thuật bằng mono?
 
 **Tiếp cận (a11y)**
 - [ ] `<svg>` có `role="img"` + `aria-labelledby` trỏ tới `<title>`/`<desc>`? `<title>` là con đầu tiên (trước `<defs>`)? ID có tiền tố theo slug (`<slug>-title`/`<slug>-desc`, không để trần)?
@@ -238,7 +238,7 @@ Với mọi `<svg>`:
   <title id="slug-title">Tên hình</title>
   <desc id="slug-desc">Một câu mô tả theo nghĩa.</desc>
   <defs><!-- markers --></defs>
-  <rect width="100%" height="100%" fill="#f4f4f2"/>
+  <rect width="100%" height="100%" fill="#F3F4F7"/>
   <!-- mũi tên trước, hộp sau, legend cuối -->
 </svg>
 ```
@@ -249,7 +249,7 @@ Xuất PNG/SVG (khi được yêu cầu): tách khối `<svg>` ra file `.svg`, h
 
 ## 9. Đổi brand
 
-Khớp brand riêng: thay 7 hex ở §4 (bg/panel/ink/muted/faint/line/accent/link) + đổi 3 font sang font brand. Nguồn token: đọc CSS website, thư mục design-system, hoặc người dùng cung cấp. Giữ nguyên **cấu trúc vai trò**, chỉ đổi giá trị.
+Mặc định luôn là brand Dezon Pro (tab QS). Chỉ khi người dùng yêu cầu brand khác: thay các hex ở §4 + đổi font. Nguồn token: đọc CSS website, thư mục design-system, hoặc người dùng cung cấp. Giữ nguyên **cấu trúc vai trò**, chỉ đổi giá trị.
 
 ---
 

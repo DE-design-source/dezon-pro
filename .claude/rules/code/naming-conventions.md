@@ -28,7 +28,7 @@ Cột "Code" là tên dùng trong code (khoá của `db-map.json`); cột "Datab
 | File migration | - | `infra/db/migrations/<NNNN>_<snake_case>.sql`, số tăng dần | `0002_company_settings.sql`, `0007_proposal_items_split.sql` |
 
 Bảng / cột mới: thêm vào `backend/internal/platform/database/db-map.json` (bản duy nhất) cùng lúc với migration.
-Cột thông số theo ngành khai báo trong `backend/internal/shared/specs/js/{vs,son,ct,dl}-spec.js`; nhãn trùng
+Cột thông số theo ngành khai báo trong `backend/internal/shared/specs/js/{vs,son,ct,dl,gach}-spec.js`; nhãn trùng
 giữa các spec phải trỏ cùng một cột.
 
 ## Server Go (`backend/`)
@@ -69,6 +69,19 @@ giữa các spec phải trỏ cùng một cột.
 | Hàm mới | camelCase, không hậu tố `_` | `selectProject`, `nodeName`, `fmtDate` |
 | Hằng toàn cục của module | `UPPER_SNAKE_CASE` | `TREE`, `DEFAULT_NODE`, `PERM_TABS`, `API_BASE` |
 | Biến môi trường Vite | `VITE_<TÊN>` | `VITE_API_URL` |
+
+## Tiền tố class CSS
+
+Lớp gốc trang là `.xx-page`; class **mới** dùng tiền tố của trang. Trang mới chọn tiền tố chưa dùng:
+tìm `\.xx-` trong `frontend/src/**/*.css` trước. CSS nạp toàn cục nên trùng tiền tố là đè nhau.
+
+| Nơi | Tiền tố |
+|---|---|
+| QS (`qs-`) và phần con | common `qsc-`, quản trị `qsa-`, công ty `qsco-` (Lark `qslk-`, báo cáo `qsrp-`), nhập dữ liệu `qsi-` / `qsip-`, thông báo `qsn-`, Phần thô `qspt-` / `qsppt-`, danh sách sản phẩm `qspl-`, sửa sản phẩm `qspe-`, báo giá `qsq-`, chi phí `qs-cp-`, mua hàng `qs-po-`, Bóc tách `qs-bd-` / `qs-tk-` (danh mục `qs-bdc-`), Chi phí `qs-ct-`, Xuất báo giá `qs-qt-`, Bảng điều khiển `qs-dash-` / `qs-sm-`, băng dự án `qs-pc-`, dự án `qs-pd-` / `qs-pg-` / `qs-pi-`, nhà cung cấp `qs-sup-`, đơn vị thiết kế `qs-ntk-` |
+| Trang khác | BanLamViec `blv-`, BIM `bim-`, CaiDat `cd-` (trùng trang chi tiết khách của KinhDoanh, đã đụng `.cd-ai-head`: class mới phải tìm trước), ChamCong `cc-`, Chat `ch-`, Dashboard `db-`, DuAn `da-`, IT `it-`, KinhDoanh `kd-` (chi tiết khách `cd-`, `pf2-`; ghi chú `rn-`), Lich `lc-`, Marketing `mk-`, MuaHang `mh-`, QSPro `qsp-`, QuanLyThietKe `tk-`, RD `rd-`, SanXuat `sx-`, TaiChinh `tc-`, Wiki `wk-` |
+| Dùng chung | AppGate `dz-`, hàng tab `hdr-`, DatePicker `dp-`, BugReport `bgr-`, CaptureTools `cpt-`, DeptStaff `ds-`, FlowBoard `fb-`, ViewAsBanner `va-`, khung app `app-` / `sidebar-`, chuông `nb-` (hai chuông đang trùng) |
+
+Class mới không chứa `-page -modal -menu -popover -drawer -ai-panel -mono` (trừ lớp gốc trang): `global.css` và `liquid-glass.css` bắt theo chuỗi này.
 
 ## Đường dẫn
 

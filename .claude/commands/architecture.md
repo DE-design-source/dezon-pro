@@ -1,3 +1,8 @@
+---
+description: Quét code hiện tại, vẽ kiến trúc Dezon Pro và đối chiếu với quy tắc
+argument-hint: "[backend|frontend|db|deploy|<module>] [nhanh]"
+---
+
 # /architecture - Quét src và vẽ kiến trúc hệ thống
 
 > **Trigger**: `/architecture [phần] [nhanh]`
@@ -40,11 +45,16 @@ Merge agent results, dedupe, resolve conflicts by reading the code yourself. The
 |----|---------|------|---------|
 | D1 | Tổng quan hệ thống | Architecture | Người dùng (trình duyệt / mobile PWA) -> Caddy -> frontend tĩnh + backend Go -> PostgreSQL, Redis, MinIO, ổ đĩa uploads; hệ thống ngoài (Lark, mail, push). Max ~9 nodes, accent = backend Go |
 | D2 | Các tầng backend | Layer stack | server/rpc + REST -> middleware -> modules -> shared/contracts -> platform -> hạ tầng |
-| D3 | Bản đồ module | Nested | 18+ modules is above the node limit: group modules into business domains (e.g. Nền tảng: auth, users, companies, system, notifications, files; QS: categories, materials, takeoff, estimates, quotations; Vận hành: projects, purchasing, delivery, sales, hr, reports; Giao tiếp: chat) - derive groups from what the code actually does, not from this example. Draw only cross-domain dependencies |
+| D3 | Bản đồ module | Nested | 20+ modules is above the node limit: group modules into business domains (e.g. Nền tảng: auth, users, companies, system, notifications, files; QS: categories, materials, takeoff, estimates, quotations; Vận hành: projects, purchasing, delivery, sales, hr, reports; Giao tiếp: chat) - derive groups from what the code actually does, not from this example. Draw only cross-domain dependencies |
 | D4 | Frontend -> backend | Architecture / swimlane | Page groups (real vs mock clearly distinguished, mock = dashed) -> backend modules they call |
 | D5 | Triển khai | Architecture | docker-compose services, ports, volumes, Caddy routing, backup |
 
 Any diagram over the `diagram-design` §6 limits -> split into overview + detail, do not cram.
+
+### Step 2b - Điểm lệch so với quy tắc
+
+Đối chiếu với `.claude/rules/code/folder-structure.md`, `api-rules.md` và `.claude/rules/design/` (chuẩn giao diện là tab QS); chỗ lệch ghi vào
+mục 10 của tài liệu kèm `path:line`, xếp theo mức quan trọng. Không sửa code.
 
 ## Step 3 - Write the Markdown doc
 

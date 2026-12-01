@@ -1,0 +1,16 @@
+{
+  "locked": [
+    ".claude/",
+    "CLAUDE.md",
+    ".github/",
+    "frontend/package.json",
+    "frontend/vite.config.js",
+    "frontend/src/assets/styles/fonts.css",
+    "backend/go.mod",
+    "backend/tests/e2e/",
+    "backend/tests/fixtures/",
+    "backend/internal/server/apidocs/"
+  ],
+  "appendOnly": ["infra/db/migrations/"],
+  "forbidden": ["export/", "infra/export/"]
+}

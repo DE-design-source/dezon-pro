@@ -21,11 +21,11 @@ backend/                         # server Go (go.mod riêng), chạy mọi lện
 │   └── vapid/main.go            # in cặp khoá VAPID cho push chat
 ├── internal/
 │   ├── config/                  # đọc biến môi trường (config.go, dotenv.go)
-│   ├── jobs/worker.go           # job nền (báo cáo, nhắc gia hạn; tắt bằng REPORT_JOB=0)
+│   ├── jobs/worker.go           # job nền (báo cáo, nhắc gia hạn: tắt bằng REPORT_JOB=0; kênh Lark theo lịch: LARK_JOB, chỉ "1" mới bật)
 │   ├── middleware/              # appver, auth, body, cors, rate_limit, rbac (Require*), tenant
-│   ├── modules/<module>/        # 1 gói / 1 nghiệp vụ: auth, categories, chat (+ realtime/), companies, delivery,
-│   │                            #   estimates, files, hr, materials, notifications, projects, purchasing, quotations,
-│   │                            #   reports, sales, system, takeoff, users
+│   ├── modules/<module>/        # 1 gói / 1 nghiệp vụ: access (phân quyền), auth, categories, chat (+ realtime/),
+│   │                            #   companies, delivery, estimates, files, hr, it, larkreport, materials, notifications, projects,
+│   │                            #   purchasing, quotations, reports, sales, settings, system, takeoff, users
 │   │   ├── handler.go           #   RegisterRPC + RegisterRoutes (+ RegisterRoot nếu có route lẻ); không chứa nghiệp vụ
 │   │   ├── service.go           #   Deps, Service, New(d Deps) + nghiệp vụ; tách thêm service_<việc>.go khi dài
 │   │   ├── repository.go        #   interface Repository (cái service cần từ kho dữ liệu)
@@ -33,14 +33,14 @@ backend/                         # server Go (go.mod riêng), chạy mọi lện
 │   │   ├── model.go, dto.go     #   kiểu nghiệp vụ / struct request-response REST
 │   │   ├── *_test.go            #   test cạnh code
 │   │   └── testdata/            #   golden / fixture của gói
-│   ├── platform/                # hạ tầng: database/ (tầng dữ liệu + db-map.json), logger, mailer, objstore, redis,
+│   ├── platform/                # hạ tầng: database/ (tầng dữ liệu + db-map.json), gemini, logger, mailer, objstore, redis,
 │   │                            #   storage (UPLOAD_DIR), webpush, deps.go
 │   ├── server/                  # routes.go (khối MODULE WIRING), rest.go (RestRoutes, RootRoutes), server.go, static.go,
 │   │                            #   assets.go (AssetModule), swagger.go, uploads.go (/files), rpc/ (cổng /api/:fn),
 │   │                            #   apidocs/ (mô tả API, đóng băng), assets/logo.svg
 │   └── shared/                  # gói dùng chung không phụ thuộc module: actor, contracts (interface gọi chéo), errors
 │                                #   (colerr.go), goonly, httpx, jsval, omap, qscore (số, đọc file nhập), response,
-│                                #   specs (js/*-spec.js = nguồn thông số ngành), tenant, validator
+│                                #   specs (js/*-spec.js = nguồn thông số ngành), tenant, reqcache, validator
 ├── scripts/gen-specs.js         # sinh lại dữ liệu specs từ js/*-spec.js (chỉ cần Node.js)
 ├── tests/                       # integration/ (Go), e2e/ + chat-e2e/ (script Node gọi server thật), fixtures/ (đóng băng)
 ├── docs/                        # API.md, ARCHITECTURE.md, DATABASE.md (tài liệu riêng của backend)
@@ -101,6 +101,7 @@ docs/                            # tài liệu cho người đọc - xem ../docs
 | Test gọi server thật bằng HTTP | `backend/tests/e2e/` (đóng băng: không sửa tay) / `backend/tests/chat-e2e/` |
 | Trang giao diện mới | `frontend/src/pages/<Trang>/<Trang>.jsx` (+ `<Trang>.css`, `components/`) -> thêm `<Route>` trong `frontend/src/App.jsx` -> thêm mục menu trong `frontend/src/data/navigation.js` |
 | Tab / component của trang QS | `frontend/src/pages/QS/components/` (`<Ten>Tab.jsx` hoặc thư mục con theo tab); dùng chung trong QS: `components/common/` |
+| Quyền: tab, mục nhỏ (cột, số liệu, khối) | `backend/internal/modules/access/catalog.json` (nguồn duy nhất, client đọc qua `GET /access/catalog`); phía giao diện còn khai ở `frontend/src/data/pageTabs.js`, `perm` trong `navigation.js` và `PAGE_TABS` / `WORK_TABS` / `PERM_TABS` của `pages/QS/state/store.js` (chi tiết: `../design/components.md` mục Thêm mới) |
 | Component dùng từ 2 trang trở lên | `frontend/src/components/<nhóm>/` (`layout/`, `ui/`...) |
 | Hàm gọi API | trang QS: `frontend/src/pages/QS/api/qsApi.js`; trang khác: `api.js` (hoặc `api/<ten>Api.js`) trong thư mục trang. Luôn đi qua `request` / `enc` của `pages/QS/api/http.js` (token, `VITE_API_URL`, xử lý lỗi) |
 | Hàm thuần của QS (công thức, định dạng, cây hạng mục) | `frontend/src/pages/QS/lib/` |
@@ -109,6 +110,7 @@ docs/                            # tài liệu cho người đọc - xem ../docs
 | Script kiểm tra giao diện | `frontend/scripts/<ten>.mjs` + script trong `frontend/package.json` (như `test:hr`) |
 | Dockerfile / triển khai | `infra/docker/` (Dockerfile), `infra/deploy/` (Compose, Caddy, script triển khai VPS) |
 | Script vận hành database (sao lưu, khôi phục, seed...) | `infra/scripts/` |
+| Quy tắc, lệnh, skill, guard cho AI | `.claude/` (mục lục: `.claude/README.md`); file bị khoá, sửa phải được người dùng duyệt |
 | Tài liệu | `docs/<nhóm>/` theo `../docs/docs-placement.md`; tài liệu riêng của backend ở `backend/README.md`, `backend/CHAT.md`, `backend/docs/` |
 
 ---
@@ -131,6 +133,7 @@ docs/                            # tài liệu cho người đọc - xem ../docs
 - Đặt file hạ tầng (Dockerfile, Compose, script vận hành DB, migration) ngoài `infra/`.
 - Commit `infra/export/`, `export/` hoặc file `.env` có khoá thật.
 - Gọi API `/api/v1` bằng `fetch` thẳng trong component React thay vì qua `pages/QS/api/http.js`; ghi cứng địa chỉ API thay vì `VITE_API_URL`.
+- Giao diện mới không theo chuẩn tab QS (màu, font, cỡ chữ, bảng đầu navy): xem `../design/design-system.md`.
 - Trộn code giữa `backend/` (Go) và `frontend/` (React) - mỗi thư mục là một dự án riêng, công cụ riêng; thêm framework / thư viện
   giao diện mới vào `frontend/` khi user không yêu cầu.
 - Tạo `package.json` hoặc thư mục code mới ở gốc repo (ngoài `backend/`, `frontend/`, `infra/`, `docs/`).

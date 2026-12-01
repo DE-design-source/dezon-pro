@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# So với nhánh đã đẩy (nếu có) để kiểm cả những commit sắp push.
+if base=$(git rev-parse --verify -q '@{upstream}'); then
+  node .claude/hooks/guards/run.mjs "--base=$base"
+  node .claude/hooks/guards/git-diff.mjs "--base=$base"
+fi
+node .claude/hooks/validate.mjs

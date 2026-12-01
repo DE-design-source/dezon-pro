@@ -1,8 +1,13 @@
+---
+description: Viết quy trình nghiệp vụ của một chức năng trước khi code
+argument-hint: "<yêu cầu> | <đường dẫn phiếu> | form | existing <tính năng>"
+---
+
 # /business-flow - Business Process Spec Generator
 
 > **Trigger**: `/business-flow <requirement text | path to filled form | "form">`
 > **Goal**: Turn a plain-language request from a non-technical person into a standard business process spec that devs, testers and other AIs can follow.
-> **Scope**: Any project, any stack. The command learns the project vocabulary itself.
+> **Scope**: Dezon Pro (QS Pro). The command learns the project vocabulary itself.
 > **Output language**: ALWAYS Vietnamese (file content, questions to the user, final reply). Only code identifiers (role keys, entity names, API paths) stay as-is.
 
 ---
@@ -23,12 +28,12 @@
 Build a private project dictionary. Read on demand, cheapest first, stop when enough:
 1. `CLAUDE.md`, `README*`, `docs/README.md` index, existing `docs/03-san-pham/flows/*` (reuse their codes and style).
 2. Data model: `infra/db/schema.sql` (current schema), `infra/db/migrations/*.sql`, `backend/internal/platform/database/db-map.json` (code name <-> DB name), `backend/docs/DATABASE.md`, and the `postgres.go` / `service_format.go` row mappers in `backend/internal/modules/<module>/`.
-3. Roles and permissions: `reg.Register(name, perm, ...)` in each module's `handler.go` `RegisterRPC` (`rpc.Login` / `rpc.Public` / `rpc.Admin` / `rpc.Super`, see `backend/docs/ARCHITECTURE.md` 3.8), `...Gated` functions in the module `service*.go`, `users.perms`.
+3. Roles and permissions: `reg.Register(name, perm, ...)` in each module's `handler.go` `RegisterRPC` (`rpc.Login` / `rpc.Public` / `rpc.Admin` / `rpc.Super`, see `backend/docs/ARCHITECTURE.md` 3.8), `...Gated` functions in the module `service*.go`, `users.perms`; N21/N27 permissions: `backend/internal/modules/access/catalog.json` (module > tab > action > item), `contracts.AccessChecker` / `ItemDenied` / `SecureHidden`, `docs/02-ky-thuat/kien-truc/phan-quyen.md`; roles super / admin / subadmin / staff (`backend/docs/API.md` 2.2).
 4. Existing features: `backend/internal/modules/<module>/`, `backend/docs/API.md`, the matching page / component in `frontend/src/pages/`, existing flows.
-5. Cross-cutting behavior: realtime only in chat (`backend/internal/modules/chat/realtime/`); notifications = in-app `notifications` table (module `notifications`) + Lark webhooks; audit = `Audit` in `backend/internal/modules/users/service.go` (table `audit_logs`); background jobs = `backend/internal/jobs/worker.go`.
+5. Cross-cutting behavior: realtime only in chat (`backend/internal/modules/chat/realtime/`); notifications = in-app `notifications` table (module `notifications`) + Lark webhooks; audit = `Audit` in `backend/internal/modules/users/service.go` (table `audit_logs`); background jobs = `backend/internal/jobs/worker.go` (reports, renewal reminders, scheduled Lark channels) plus the chat module's own tickers (scheduled messages, media cleanup).
 
 Produce internally:
-- **Glossary**: everyday word -> system term (e.g. "thẻ" -> `Card`).
+- **Glossary**: everyday word -> system term (e.g. "dự án" -> `du_an` / `projects`).
 - **Role table**: role key, rank, what it may do.
 - **Existing features list**: to label parts of the request as "Đã có" or "Mới".
 - **Conventions**: how errors, audit, realtime, notifications work here.
@@ -65,7 +70,7 @@ Fill **Template B** exactly. Rules:
 ## Step 4 - Save
 
 - Docs dir: in this repo `<docs-dir>` = `docs/03-san-pham` (per `.claude/rules/docs/docs-placement.md`); create it if missing.
-- Path: `<docs-dir>/flows/QT-<nn>-<slug>.md`. `nn` = next free number from existing files. `slug` = kebab-case ASCII without Vietnamese diacritics (e.g. `QT-03-nhac-han-card.md`).
+- Path: `<docs-dir>/flows/QT-<nn>-<slug>.md`. `nn` = next free number from existing files. `slug` = kebab-case ASCII without Vietnamese diacritics (e.g. `QT-03-duyet-bao-gia.md`).
 - Add one line for the new file to the index in `docs/README.md` (create the index if missing).
 - Never overwrite an existing spec. For an update, bump "Phiên bản" and add a row to "Lịch sử thay đổi".
 

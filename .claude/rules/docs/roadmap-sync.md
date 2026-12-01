@@ -38,7 +38,7 @@ Chỉ áp dụng khi tính năng **đã chạy được và đã verify** (chạ
    Với N: cập nhật số "Xong x/y" và danh sách còn lại.
 4. **Mục 3:** bỏ tính năng khỏi danh sách ưu tiên.
 5. **Header:** cập nhật `Cập nhật: YYYY-MM-DD` và phiên bản mới nhất.
-6. Ra phiên bản mới → đồng thời thêm mục vào [changelog.md](../../../docs/03-san-pham/changelog.md) (nếu có).
+6. Ra phiên bản mới → đồng thời thêm mục vào `docs/03-san-pham/changelog.md` (nếu có).
 
 ### Làm một phần
 - Giữ dòng ở mục 2.x, đổi trạng thái → 🟡, ghi rõ phần còn thiếu trong cột tính năng.
