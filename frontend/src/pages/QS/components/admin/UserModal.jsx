@@ -312,7 +312,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const title = isSup ? (isEdit ? 'Sửa tài khoản siêu quản trị viên' : 'Thêm tài khoản siêu quản trị viên') : (isEdit ? 'Sửa tài khoản' : 'Thêm tài khoản')
 
   return (
-    <AdmDlg icon="lock" title={title} wide className="qsco-dlg qsa-um2" onClose={onClose}>
+    <AdmDlg icon="lock" title={title} wide className="qsco-dlg qsco-xl qsa-um2" onClose={onClose}>
       <div className="qsco-wz">
         <aside className="qsco-wz-side">
           <ol className="qsco-steps">

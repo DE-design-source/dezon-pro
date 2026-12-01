@@ -209,7 +209,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   }[tab]
 
   return (
-    <AdmDlg icon="building" title={isNew ? 'Tạo công ty mới' : c.ten} wide className="qsco-dlg" onClose={onClose}>
+    <AdmDlg icon="building" title={isNew ? 'Tạo công ty mới' : c.ten} wide className="qsco-dlg qsco-xl" onClose={onClose}>
       <div className="qsco-wz">
         <aside className="qsco-wz-side">
           <ol className="qsco-steps">

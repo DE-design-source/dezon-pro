@@ -72,6 +72,13 @@ html[data-theme="dark"] .qsco-sharetag{color:var(--qs);}
 .qsa-ov:has(> .qsco-dlg){padding:20px 16px; align-items:safe center;}
 .qsa-dlg.qsco-dlg{width:1080px; height:min(680px, calc(100vh - 40px)); padding:16px 0 0; display:flex; flex-direction:column;}
 .qsco-dlg .qsa-dlg-h{padding:0 20px 12px; margin-bottom:0;}
+/* Khung lớn (hộp có ma trận phân quyền): gần trọn màn hình. Lớp .qs-mroot bị thu nhỏ nên chia --qs-vz để ra đúng vw / vh thật */
+@media (min-width: 901px){
+  .qsa-dlg.qsco-dlg.qsco-xl{width:min(1860px, calc(94vw / var(--qs-vz, .75))); height:min(1180px, calc(93vh / var(--qs-vz, .75)));}
+  .qsco-xl .qsco-wz{grid-template-columns:300px minmax(0, 1fr);}
+  .qsco-xl .qsco-wz-main:not(:has(> .qsa-am)) > :not(.qsco-sec-h){max-width:1240px;}
+}
+@media (min-width: 901px) and (max-width: 1100px){ .qsco-xl .qsco-wz{grid-template-columns:250px minmax(0, 1fr);} }
 .qsco-wz{display:grid; grid-template-columns:290px minmax(0, 1fr); flex:1 1 auto; min-height:0;}
 .qsco-wz-side{background:var(--dash-soft); border-right:1px solid var(--border); padding:16px 16px; display:flex; flex-direction:column; gap:16px; overflow-y:auto;}
 .qsco-wz-main{padding:22px 32px 18px; min-width:0; overflow-y:auto;}
@@ -235,7 +242,7 @@ html[data-theme="dark"] .qsco-seg-b.on{background:var(--dash-accent-tint); box-s
 }
 @media (max-width: 900px){
   .qsa-dlg.qsco-dlg{height:auto;}
-  .qsco-wz{grid-template-columns:1fr;}
+  .qsco-wz{grid-template-columns:minmax(0, 1fr);}
   .qsco-wz-main, .qsco-wz-side{overflow:visible;}
   .qsco-wz-side{border-right:none; border-bottom:1px solid var(--border); padding:10px 12px;}
   .qsco-steps{flex-direction:row; overflow-x:auto; padding-bottom:6px;}

@@ -37,6 +37,8 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
     return !cells.length ? 'dis' : n === cells.length ? 'on' : n ? 'mixed' : 'off'
   }
 
+  const partOf = cells => cells.filter(c => setHas(shown, c[0], c[1], c[2])).length + '/' + cells.length   // chỉ hiện ở ô "một phần"
+
   /* Bật / tắt nhiều ô: bật thao tác khác "Xem" thì bật luôn "Xem" của tab; tắt "Xem" thì bỏ hết tab đó */
   function apply(cells, on) {
     if (!edit) return
@@ -77,17 +79,25 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
               onClick={() => { if (!custom) onChange(clipSet(fallback || {}, ceiling, catalog)) }}>Tuỳ chỉnh</button>
           </div>
         ) : null}
-        <span className={`qsco-cnt${onN ? '' : ' zero'}`} title="Số ô quyền đang bật / số ô được phép">{onN} / {total}</span>
+        <span className={`qsco-cnt${onN ? '' : ' zero'}`} title="Số ô quyền đang bật / số ô được phép">Đang bật {onN} / {total} quyền</span>
         <span className="qsco-f-sp" />
         <button type="button" className="qsco-all" onClick={() => {
           const o = {}; if (!allOpen) catalog.modules.forEach(m => { o[m.key] = true }); setOpen(o)
-        }}>{allOpen ? 'Thu gọn' : 'Mở hết'}</button>
+        }}>{allOpen ? 'Thu gọn tất cả' : 'Mở tất cả tab'}</button>
         {edit ? <button type="button" className="qsco-all qsa-am-all" onClick={() => apply(all, allSt !== 'on')}>{allSt === 'on' ? 'Bỏ hết' : 'Chọn hết'}</button> : null}
       </div>
       {!custom && defaultText ? (
         <div className="qsa-am-note"><QsIcon name="lock" size={13} /><span>{defaultText}</span></div>
       ) : null}
       {over > 0 ? <div className="qsa-am-note warn"><QsIcon name="lock" size={13} /><span>{over} quyền vượt phạm vi được cấp (ô viền cam) — sẽ bị bỏ khi lưu.</span></div> : null}
+
+      <div className="qsa-am-lg" aria-hidden="true">
+        <span><i className="qsa-am-ck on"><QsIcon name="check" size={16} /></i>Được dùng</span>
+        <span><i className="qsa-am-ck mixed" />Một phần (số quyền bật / tổng)</span>
+        <span><i className="qsa-am-ck off" />Chưa cấp</span>
+        {ceiling ? <span><i className="qsa-am-ck dis" />Ngoài phạm vi được cấp</span> : null}
+        <span><i className="qsa-am-na">–</i>Không có thao tác này</span>
+      </div>
 
       <div className="qsa-am-scroll">
         <div className="qsa-am-grid" role="table" aria-label="Ma trận phân quyền">
@@ -113,12 +123,17 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
               <div key={m.key} className={`qsa-am-grp${isOpen ? ' open' : ''}${out ? ' out' : ''}`} role="rowgroup">
                 <div className="qsa-am-row qsa-am-mod" role="row">
                   <button type="button" className="qsa-am-lbl qsa-am-tg" aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [m.key]: !o[m.key] }))}>
-                    <QsIcon name={isOpen ? 'up' : 'down'} size={12} />
-                    <b>{m.label}</b>
+                    <svg className="qsa-am-car" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                    <span className="qsa-am-nm"><b>{m.label}</b>
+                      <em title={m.tabs.map(t => t.label).join(', ')}>{m.tabs.length} tab: {m.tabs.map(t => t.label).join(', ')}</em></span>
                     {out ? <i className="qsa-am-out">Ngoài phạm vi</i> : <i className={`qsa-am-n${on ? ' on' : ''}`}>{on}/{mc.length}</i>}
                   </button>
-                  {acts.map(a => <Cell key={a.key} st={stateOf(cellsOf([m], null, a.key))} edit={edit} title={m.label + ' · ' + a.label + ' (mọi tab)'} onClick={() => toggle(cellsOf([m], null, a.key))} />)}
-                  <Cell st={stateOf(mc)} edit={edit} title={m.label + ' · mọi thao tác'} onClick={() => toggle(mc)} />
+                  {acts.map(a => {
+                    if (!m.tabs.some(t => sup(t, a.key))) return <Na key={a.key} />
+                    const cells = cellsOf([m], null, a.key)
+                    return <Cell key={a.key} st={stateOf(cells)} part={partOf(cells)} edit={edit} title={m.label + ' · ' + a.label + ' (mọi tab)'} onClick={() => toggle(cells)} />
+                  })}
+                  <Cell st={stateOf(mc)} part={partOf(mc)} edit={edit} title={m.label + ' · mọi thao tác'} onClick={() => toggle(mc)} />
                 </div>
                 {isOpen ? m.tabs.map(t => {
                   const rc = cellsOf([m], t.key)
@@ -126,14 +141,14 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                     <div key={t.key} className="qsa-am-row qsa-am-tab" role="row">
                       <span className="qsa-am-lbl" role="rowheader" title={m.label + ' > ' + t.label}>{t.label}</span>
                       {acts.map(a => {
-                        if (!sup(t, a.key)) return <span key={a.key} className="qsa-am-c qsa-am-na" role="cell" aria-label="Không áp dụng">·</span>
+                        if (!sup(t, a.key)) return <Na key={a.key} />
                         const has = setHas(shown, m.key, t.key, a.key)
                         const inC = inCeil(m.key, t.key, a.key)
                         const st = !inC ? (has && custom ? 'over' : 'dis') : has ? 'on' : 'off'
                         return <Cell key={a.key} st={st} edit={edit} title={m.label + ' > ' + t.label + ' · ' + a.label + (inC ? '' : ' — ngoài phạm vi được cấp')}
                           onClick={() => apply([[m.key, t.key, a.key]], !has)} />
                       })}
-                      <Cell st={stateOf(rc)} edit={edit} title={t.label + ' · mọi thao tác'} onClick={() => toggle(rc)} />
+                      <Cell st={stateOf(rc)} part={partOf(rc)} edit={edit} title={t.label + ' · mọi thao tác'} onClick={() => toggle(rc)} />
                     </div>
                   )
                 }) : null}
@@ -146,15 +161,21 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
   )
 }
 
-/* Ô tích: on / off / mixed / dis (ngoài phạm vi) / over (đã tích nhưng vượt phạm vi - chỉ bỏ được) */
-function Cell({ st, edit, title, onClick }) {
+/* Ô tích: on / off / mixed (kèm part = số ô bật / tổng) / dis (ngoài phạm vi) / over (đã tích nhưng vượt phạm vi - chỉ bỏ được) */
+function Cell({ st, part, edit, title, onClick }) {
   const can = edit && (st !== 'dis')
   return (
     <span className="qsa-am-c" role="cell">
       <button type="button" className={`qsa-am-ck ${st}`} role="checkbox" aria-checked={st === 'on' || st === 'over' ? 'true' : st === 'mixed' ? 'mixed' : 'false'}
-        disabled={!can} title={title} onClick={onClick}>
-        {st === 'on' || st === 'over' ? <QsIcon name="check" size={11} /> : null}
+        disabled={!can} title={title + (st === 'mixed' && part ? ': ' + part : '')} onClick={onClick}>
+        {st === 'on' || st === 'over' ? <QsIcon name="check" size={16} /> : null}
       </button>
+      {st === 'mixed' && part ? <i className="qsa-am-pt" aria-hidden="true">{part}</i> : null}
     </span>
   )
+}
+
+/* Tab / phân hệ không có thao tác này */
+function Na() {
+  return <span className="qsa-am-c qsa-am-na" role="cell" aria-label="Không có thao tác này">–</span>
 }
