@@ -6,7 +6,9 @@ QS Pro (Dezon Pro): web app bóc tách khối lượng / báo giá, nhiều côn
 Backend Go + Gin (`backend/`, go.mod riêng), giao diện React + Vite (`frontend/`, `siteflow-ui`), dữ liệu trên PostgreSQL qua `DATABASE_URL`;
 file ảnh / tài liệu lưu trên ổ đĩa máy chủ (`UPLOAD_DIR`, phục vụ ở `/files/...`), tệp chat trên MinIO (`CHAT_S3_*`).
 Tên trong code, chú thích, chuỗi giao diện là tiếng Việt: giữ nguyên khi sửa. `export/` và `infra/export/` chứa dump dữ liệu thật,
-đã gitignore, không commit.
+đã gitignore, không commit. Trả lời người dùng bằng tiếng Việt.
+Cách làm việc, quyền hạn, quy tắc code và giao diện: `.claude/` (mục lục `.claude/README.md`). **Giao diện: tab QS là chuẩn màu, font, bố cục
+cho mọi trang** (`.claude/rules/design/`).
 Sửa thông số theo ngành (`backend/internal/shared/specs/js/*-spec.js`): dùng skill `thiet-bi-ve-sinh`; sửa xong chạy
 `node backend/scripts/gen-specs.js` rồi `go test ./internal/shared/specs ./internal/server` (từ `backend/`).
 
@@ -15,8 +17,8 @@ Sửa thông số theo ngành (`backend/internal/shared/specs/js/*-spec.js`): d�
 ```bash
 # backend (chạy từ backend/; Go 1.25+, hoặc trong container golang:1.25 - xem backend/README.md)
 go run ./cmd/api                          # http://localhost:3000
-go run ./cmd/migrate --status             # xem migration; bỏ --status = chạy file chưa áp dụng
-go run ./cmd/migrate --url=postgresql://...   # chỉ định database, không đọc .env
+go run ./cmd/migrate --status             # xem migration của database ở DATABASE_URL (.env)
+go run ./cmd/migrate --url=postgresql://...   # chạy file chưa áp dụng; LUÔN có --url (thiếu = chạy vào DATABASE_URL, có thể là database THẬT)
 go run ./cmd/vapid                        # sinh cặp khoá VAPID cho Web Push của chat
 go build ./... && go vet ./... && gofmt -l .  # gofmt -l phải in rỗng
 go test -count=1 ./...                    # không có TEST_DATABASE_URL: test cần database tự bỏ qua
@@ -29,10 +31,14 @@ npm run build
 npm run test:hr                           # node scripts/check-hr-summary.mjs
 
 node backend/scripts/gen-specs.js         # sinh lại specs/data + golden sau khi sửa *-spec.js
+
+# kiểm tra theo quy tắc .claude (chạy từ gốc; lần đầu: npm install trong .claude/hooks)
+node .claude/hooks/validate.mjs           # đầy đủ; --quick = chỉ phần đang sửa (Claude tự chạy cuối mỗi lượt)
 ```
 
 - `backend/` đọc `backend/.env` rồi `../.env`; hai file này ở máy phát triển có thể trỏ database THẬT và webhook Lark thật.
-  Chạy thử luôn đặt `REPORT_JOB=0`, `PURCHASE_WEBHOOK` / `REPORT_WEBHOOK` về địa chỉ giả khác rỗng (vd `http://127.0.0.1:9/x`;
+  Chạy thử luôn đặt `REPORT_JOB=0` (báo cáo, nhắc gia hạn), `LARK_JOB=` trống (kênh Lark theo lịch, công tắc riêng, chỉ `1` mới bật),
+  `PURCHASE_WEBHOOK` / `REPORT_WEBHOOK` về địa chỉ giả khác rỗng (vd `http://127.0.0.1:9/x`;
   rỗng = webhook thật ghi sẵn trong code), hoặc `DOTENV=0` rồi truyền đủ biến. Xem `backend/README.md` mục Cấu hình.
 - `TEST_DATABASE_URL` chỉ trỏ database THỬ (`qspro_gotest`, `qspro_chattest` trong container `qspro-postgres`): test ghi và xoá dữ liệu.
   Không verify bằng cách ghi dữ liệu qua server đang chạy với `.env` thật.
@@ -53,21 +59,27 @@ node backend/scripts/gen-specs.js         # sinh lại specs/data + golden sau k
   (`tests/fixtures/*`, `internal/**/testdata/*`, `internal/server/apidocs/*`, `tests/e2e/**`; `backend/docs/ARCHITECTURE.md` mục 12.1).
 - `internal/middleware/` (auth, tenant, rbac, cors, rate limit, body). Phiên: token `Authorization: Bearer`, lưu phía máy chủ (`user_sessions`).
   Super không có công ty, thấy mọi công ty trừ khi gửi header `x-view-company`.
+- Vai trò: super, admin, subadmin, staff. Phân quyền: module > tab > thao tác > mục nhỏ (cột, số liệu, khối), danh mục DUY NHẤT
+  `internal/modules/access/catalog.json`, lưu ở bảng `access_grants`; hỏi quyền qua `contracts.AccessChecker` (`Can`), mục nhỏ `contracts.ItemDenied`,
+  nhóm số nhạy cảm (`von`, `giaNCC`, `pt`) `contracts.SecureHiddenErr`. Máy chủ là nơi quyết định; ẩn ở giao diện không phải bảo mật.
 - `internal/platform/database/`: tầng dữ liệu duy nhất (`Select` / `Insert` / `Update` / `Remove` + chuỗi lọc PostgREST như `ma_du_an=eq.X`,
   `Tx` cho transaction). Dịch tên bảng/cột **tiếng Việt trong code -> tiếng Anh trong DB** theo `db-map.json` (bản duy nhất, nhúng go:embed),
   và **tự lọc theo công ty** với bảng trong `TenantTables` (`postgres.go`). Bảng mới theo công ty PHẢI thêm vào `TenantTables`,
   nếu không dữ liệu lộ sang công ty khác. `NoScope` bỏ lọc, chỉ dùng cho truy cập xuyên công ty thật sự (đăng nhập, phiên).
   Ngoại lệ có chủ ý: module `chat` viết SQL thô qua `DB.Pool()` (bảng `chat_*` không thuộc công ty).
-- `internal/platform/` còn có `storage` (kho file `UPLOAD_DIR`), `objstore` (MinIO), `webpush`, `mailer`, `redis`, `logger`.
-  `internal/shared/` (omap, jsval, tenant, actor, response, errors, validator, contracts, qscore, specs, httpx). `internal/jobs/` (job nền).
+- `internal/platform/` còn có `storage` (kho file `UPLOAD_DIR`), `objstore` (MinIO), `webpush`, `mailer`, `redis`, `gemini`, `logger`.
+  `internal/shared/` (omap, jsval, tenant, actor, response, errors, validator, contracts, qscore, specs, httpx, reqcache, goonly). `internal/jobs/` (job nền).
 - Sản phẩm (`db_san_pham` trong code) = bảng lõi `products` + bảng thông số theo ngành `product_*_specs`, đọc qua view `product_catalog`.
   Thêm cột thông số phải tạo lại view trong cùng migration.
-- File nhúng go:embed phục vụ ở gốc: `/vs-spec.js`, `/son-spec.js`, `/ct-spec.js`, `/dl-spec.js`, `/logo.svg`, `/mau-nhap-hang-loat.xlsx`, `/mau-nhap-cong-tac.xlsx`.
+- File nhúng go:embed phục vụ ở gốc: `/vs-spec.js`, `/son-spec.js`, `/ct-spec.js`, `/dl-spec.js`, `/gach-spec.js`, `/logo.svg`, `/mau-nhap-hang-loat.xlsx`, `/mau-nhap-cong-tac.xlsx`.
 - Swagger UI ở `/api-docs` (`SWAGGER_DOCS=0/1`; `NODE_ENV=production` thì mặc định tắt).
 
 **Giao diện (`frontend/src/`):** `App.jsx`, `main.jsx`, `pages/<Trang>/` (QS, Chat, DuAn, MuaHang, ChamCong, ...), `components/` (layout, ui, hr, kanban),
 `services/`, `context/`. QS Pro ở `pages/QS/`: `api/` (gọi REST `/api/v1`, `http.js`), `lib/` (hàm thuần: `calc.js`, `format.js`, `tree.js`...),
-`state/`, `session/`, `components/`.
+`state/`, `session/`, `components/`. JavaScript, không TypeScript, không thư viện giao diện; CSS nạp toàn cục, mỗi trang một tiền tố class.
+Quyền ở client: `services/accessService.js` (`can`, `canItem`), trong QS `state/qsAccess.js`. Trang mới phải khai đủ chỗ
+(`App.jsx`, `data/navigation.js` có `perm`, `data/pageTabs.js`, `state/store.js` của QS): `.claude/rules/design/components.md` mục Thêm mới.
+Màu: khối `.qs-page` trong `pages/QS/QS.css` (màu chính `--dash-accent`, không phải `--primary`). Vùng QS có `zoom: .75` và bù cỡ chữ.
 
 **Bất biến dễ vỡ:**
 - Công thức giá 1 dòng có 2 bản: server `calc` (`backend/internal/modules/takeoff/service.go`) và client `recalcLine_()` / `giaDaiLy_()` /
@@ -76,8 +88,9 @@ node backend/scripts/gen-specs.js         # sinh lại specs/data + golden sau k
 - Mã tờ bìa = mã cây hạng mục `TREE` (`frontend/src/pages/QS/lib/tree.js`).
 - JSON ra client qua `response` / `omap` (giữ thứ tự khoá, không dùng `c.JSON`), ép kiểu qua `jsval`,
   thông báo lỗi tiếng Việt giữ nguyên từng byte (`backend/docs/ARCHITECTURE.md` mục 2).
-- Thông số ngành chỉ có một nguồn: `backend/internal/shared/specs/js/{vs,son,ct,dl}-spec.js` (golden kiểm sau gen-specs);
+- Thông số ngành chỉ có một nguồn: `backend/internal/shared/specs/js/{vs,son,ct,dl,gach}-spec.js` (golden kiểm sau gen-specs);
   `TestEmbeddedAssets` kiểm mã blob git của file nhúng.
+- Số bị ẩn theo quyền: không trả số 0 khi đọc quyền lỗi, không ghi đè số đang lưu; áp cả đường xuất file.
 
 ## Database / migration
 
@@ -98,4 +111,6 @@ node backend/scripts/gen-specs.js         # sinh lại specs/data + golden sau k
 - Máy chủ mới: `bash infra/deploy/setup-server.sh` (1 lần). Cập nhật: `bash infra/deploy/deploy.sh` (git pull + build + sao lưu database +
   migration + khởi động lại) hoặc `--no-pull`. Hướng dẫn đầy đủ: `docs/04-van-hanh/trien-khai-vps-cloudfly.md`.
 
-Roadmap: `docs/03-san-pham/roadmap.md` (cập nhật theo `roadmap-sync.md`).
+- Thử ở local trước; chỉ push / deploy / ghi database production khi người dùng bảo.
+
+Roadmap: `docs/03-san-pham/roadmap.md` (cập nhật theo `.claude/rules/docs/roadmap-sync.md`).
