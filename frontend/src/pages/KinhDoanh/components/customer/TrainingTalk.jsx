@@ -16,23 +16,23 @@ export const IcHeadset = ({ size }) => <Svg size={size}><path d="M3 14h3a2 2 0 0
 const IcMic = () => <Svg><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><path d="M12 19v3" /></Svg>
 const IcMicOff = () => <Svg><path d="M2 2l20 20" /><path d="M9 9v3a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.7" /><path d="M5 10v2a7 7 0 0 0 12 5" /><path d="M19 10v2a7 7 0 0 1-.1 1.2" /><path d="M12 19v3" /></Svg>
 
-const ST_LABEL = { err: 'Chưa kết nối được', wait: 'Khách đang nghe máy...', kh: 'Khách đang nói', off: 'Đã tắt micro', nv: 'Đang nghe bạn' }
+const ST_LABEL = { err: 'Chưa kết nối được', wait: 'Khách đang nghe máy...', kh: 'Khách đang nói', off: 'Đã tắt micro', nv: 'Đang nghe bạn', end: 'Đang kết thúc...' }
 
-export function TrainingTalk({ voice, opening, err, maxSec, customer, onFinish, onRetry }) {
+export function TrainingTalk({ voice, opening, closing, err, maxSec, customer, onFinish, onRetry }) {
   const { status, speaking, muted, lines, seconds } = voice
   const spoke = nvSpoke(lines)
-  const bad = !opening && (!!err || status === 'error')
-  const on = !opening && !bad && status === 'live'
-  const st = bad ? 'err' : !on ? 'wait' : speaking === 'kh' ? 'kh' : muted ? 'off' : 'nv'
+  const bad = !opening && !closing && (!!err || status === 'error')
+  const on = !opening && !closing && !bad && status === 'live'
+  const st = closing ? 'end' : bad ? 'err' : !on ? 'wait' : speaking === 'kh' ? 'kh' : muted ? 'off' : 'nv'
   const lv = st === 'kh' || st === 'nv' ? Math.max(0, Math.min(1, Number(voice.level) || 0)) : 0
-  const cut = bad && lines.length > 0   // đứt giữa chừng, còn hội thoại
+  const cut = bad && lines.length > 0   // đứt giữa chừng / chưa nói câu nào, còn hội thoại
   const why = err || voice.error || 'Kết nối tới AI bị gián đoạn.'
   return (
     <>
       <div className="cd-tr-body talk">
         <div className="cd-tr-stage">
           <div className={'cd-tr-orb ' + st} style={{ '--lv': lv.toFixed(3) }} aria-hidden="true"><i /><i /><b /></div>
-          <span className={'cd-tr-st ' + st} role="status">{cut ? 'Mất kết nối' : ST_LABEL[st]}</span>
+          <span className={'cd-tr-st ' + st} role="status">{bad && status === 'ended' ? 'Đã kết thúc' : cut ? 'Mất kết nối' : ST_LABEL[st]}</span>
           <span className={'cd-tr-clock' + (maxSec - seconds <= 60 ? ' near' : '')} title="Đã luyện / tối đa">{mmss(seconds)} <i>/ {mmss(maxSec)}</i></span>
         </div>
         {bad && !cut ? (
@@ -42,7 +42,7 @@ export function TrainingTalk({ voice, opening, err, maxSec, customer, onFinish, 
             <button type="button" className="cd-tr-b pri" onClick={onRetry}><Icon name="rotate" size={14} />Thử lại</button>
           </div>
         ) : (
-          <Captions lines={lines} customer={customer} empty={on ? 'Khách nói trước, bạn trả lời như gọi điện thật. Nên đeo tai nghe để AI không nghe lẫn tiếng loa.' : 'Đang nối máy tới khách. Trình duyệt hỏi quyền micro thì bấm Cho phép.'} />
+          <Captions lines={lines} customer={customer} empty={closing ? 'Đang chốt hội thoại...' : on ? 'Khách nói trước, bạn trả lời như gọi điện thật. Nên đeo tai nghe để AI không nghe lẫn tiếng loa.' : 'Đang nối máy tới khách. Trình duyệt hỏi quyền micro thì bấm Cho phép.'} />
         )}
       </div>
       {cut && <p className="cd-tr-note bad in" role="alert">{why}{spoke ? ' Phần đã nói vẫn còn, có thể chấm điểm ngay.' : ''}</p>}
@@ -52,7 +52,7 @@ export function TrainingTalk({ voice, opening, err, maxSec, customer, onFinish, 
             {muted ? <IcMicOff /> : <IcMic />}{muted ? 'Bật micro' : 'Tắt micro'}
           </button>
         )}
-        <button type="button" className="cd-tr-b pri" disabled={bad ? !spoke : opening || (!on && !lines.length)} onClick={onFinish}>Kết thúc &amp; chấm điểm</button>
+        <button type="button" className="cd-tr-b pri" disabled={closing || (bad ? !spoke : opening || (!on && !lines.length))} onClick={onFinish}>{closing ? 'Đang kết thúc...' : 'Kết thúc & chấm điểm'}</button>
       </div>
     </>
   )

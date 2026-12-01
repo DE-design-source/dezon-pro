@@ -176,7 +176,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "AI chấm buổi huấn luyện (không lưu): {score, summary, criteria: [{label, score, note}], strengths, improvements: [{issue, suggestion}], engine, model, at}",
 		Fields: []rpc.GoField{idPath, {Name: "scenario", In: "body", Desc: "Tình huống đã luyện (trống = tu-nhien)"},
 			{Name: "durationSec", In: "body", Type: "number", Desc: "Số giây đã nói (tuỳ chọn)"},
-			{Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại [{who: nv | kh, t, at (giây)}]; giữ 200 dòng / 20000 ký tự cuối, phải có câu của nhân viên"}}})
+			{Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại [{who: nv | kh, t, at (giây)}]; tối đa 600 dòng / 40000 ký tự (quá thì lược phần giữa), phải có câu của nhân viên"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdPreviewAiPrompt", Method: "POST", Path: "/sales/ai-config/preview", Perm: rpc.Admin, Tag: tag,
 		Summary: "Xem trước {system, prompt} sẽ gửi Gemini cho 1 khách với hướng dẫn nháp; không gọi AI", Fields: aiDraft})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTestAiPrompt", Method: "POST", Path: "/sales/ai-config/test", Perm: rpc.Admin, Tag: tag,

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -46,7 +45,7 @@ func ln(who, t string, at float64) any { return omap.Of("who", who, "t", t, "at"
 func unthrottleTrain(s *Service) {
 	s.testMu.Lock()
 	defer s.testMu.Unlock()
-	s.trainAt, s.reviewAt = nil, nil
+	s.trainUse, s.reviewAt = nil, nil
 }
 
 // trainFixture: khách 1 có đủ dữ liệu nội bộ (không được vào vai khách), khách 2 của cùng công ty.
@@ -94,12 +93,12 @@ func TestTrainingSession(t *testing.T) {
 	}
 	m := r.(*omap.Map)
 	if strings.Join(m.Keys(), ",") != "token,wsUrl,model,kickoff,maxSec,expiresAt,scenario" || m.Val("token") != "auth_tokens/abc" ||
-		m.Val("wsUrl") != "wss://x/ws" || m.Val("model") != "gemini-voice" || m.Val("maxSec") != 900.0 ||
+		m.Val("wsUrl") != "wss://x/ws" || m.Val("model") != "gemini-voice" || m.Val("maxSec") != 540.0 ||
 		js(m.Val("scenario")) != `{"id":"che-gia","label":"Khách chê giá cao"}` || !strings.Contains(js(m.Val("kickoff")), "Alo") {
 		t.Errorf("kết quả: %s", js(m))
 	}
 	now := s.now()
-	if c := ai.cfg; c.Model != "gemini-voice" || c.Voice != "Puck" || !c.StartBy.Equal(now.Add(60*time.Second)) || !c.ExpiresAt.Equal(now.Add(1020*time.Second)) ||
+	if c := ai.cfg; c.Model != "gemini-voice" || c.Voice != "Puck" || !c.StartBy.Equal(now.Add(60*time.Second)) || !c.ExpiresAt.Equal(now.Add(660*time.Second)) ||
 		m.Val("expiresAt") != omap.ISOTime(c.ExpiresAt) || ai.dl <= 0 || ai.dl > 15*time.Second {
 		t.Errorf("cấu hình token: %v %v %v %v %v", c.Model, c.Voice, c.StartBy, c.ExpiresAt, ai.dl)
 	}
@@ -125,18 +124,19 @@ func TestTrainingSession(t *testing.T) {
 		t.Errorf("bấm nhanh: %v", err)
 	}
 	unthrottleTrain(s)
-	// lỗi Gemini, token rỗng -> 502
+	// lỗi Gemini, token rỗng -> 502, không tính lượt: bấm lại ngay được
 	ai.terr = errors.New("gemini: HTTP 500")
 	if _, err := s.TrainingSession(ctx, a, id, trainBody("lan-dau", "nu")); status(err) != 502 || !strings.HasPrefix(apperr.Message(err), "Không gọi được Gemini") {
 		t.Errorf("Gemini lỗi: %v", err)
 	}
-	unthrottleTrain(s)
 	ai.terr, ai.tok = nil, gemini.LiveToken{}
 	if _, err := s.TrainingSession(ctx, a, id, trainBody("lan-dau", "nu")); status(err) != 502 {
 		t.Errorf("token rỗng: %v", err)
 	}
+	if len(s.trainUse) != 0 {
+		t.Errorf("lượt lỗi phải được trả lại: %v", s.trainUse)
+	}
 	// khách có báo giá đã gửi: biết giá bán, không biết vốn
-	unthrottleTrain(s)
 	ai.tok = gemini.LiveToken{Token: "t", WSURL: "w"}
 	f.acts = append(f.acts, omap.Of("loai", "quote", "ngay", "2026-10-21", "tieu_de", "NOIBO"))
 	if _, err := s.TrainingSession(ctx, a, id, trainBody("phan-van", "nu")); err != nil || !strings.Contains(ai.cfg.System, "1.500") ||
@@ -198,28 +198,6 @@ func TestTrainingTheoHoSo(t *testing.T) {
 	if _, err := s.TrainingReview(ctx, a, id, omap.Of("lines", []any{ln("nv", "a", 0)})); err != nil || !strings.Contains(ai.prompt, "Theo hồ sơ khách") ||
 		!strings.Contains(ai.prompt, "3 mẫu mặt tiền") || strings.Contains(ai.prompt, "NOIBO") {
 		t.Errorf("chấm theo hồ sơ: %v\n%s", err, ai.prompt)
-	}
-}
-
-func TestTrainSystemLimit(t *testing.T) {
-	today := time.Date(2026, 12, 1, 0, 0, 0, 0, vn)
-	for _, sc := range trainScenarios {
-		sys := trainSystem(strings.Repeat("ă", 50000), "Khách", "nu", sc, today)
-		if utf8.RuneCountInString(sys) != trainSysMax || !strings.Contains(sys, dataClose+"\nBắt đầu:") {
-			t.Errorf("%s: dài %d", sc.id, utf8.RuneCountInString(sys))
-		}
-	}
-	for _, x := range [][3]string{{"Anh Ninh", "nam", "anh"}, {"Anh Thư", "nu", "mình"}, {"Nguyễn Thị Lan", "nu", "chị"}, {"Trần Văn Nam", "nam", "anh"},
-		{"Bác Tư", "nu", "bác"}, {"Bà Năm", "nu", "tôi"}, {"Công ty ABC", "nam", "mình"}, {"Văn", "nam", "mình"}, {"", "nu", "mình"}} {
-		if got := trainSelf(x[0], x[1]); !strings.HasPrefix(got, `xưng "`+x[2]+`"`) {
-			t.Errorf("%v: %s", x, got)
-		}
-	}
-	for in, want := range map[string]string{"gọi 0901.234.567 nhé": "gọi (số điện thoại) nhé", "+84 901 234 567": "(số điện thoại)", "84901234567": "(số điện thoại)",
-		"giá 1.050.000.000 đ": "giá 1.050.000.000 đ", "ngân sách 84.000.000.000": "ngân sách 84.000.000.000", "a.b@c.com.vn": "(email)", "200m2": "200m2"} {
-		if got := trainClean(in, 100); got != want {
-			t.Errorf("%q -> %q", in, got)
-		}
 	}
 }
 
@@ -328,7 +306,7 @@ func TestTrainingHTTP(t *testing.T) {
 		return w
 	}
 	lead := fmt.Sprintf("/leads/%d/training/", int(id))
-	if w := do("GET", "/training/options", ""); w.Code != 200 || !strings.HasPrefix(w.Body.String(), `{"ok":true,"result":{"aiEnabled":true,"maxSec":900,"scenarios":[{"id":"tu-nhien","label":"Theo hồ sơ khách","desc":"`) ||
+	if w := do("GET", "/training/options", ""); w.Code != 200 || !strings.HasPrefix(w.Body.String(), `{"ok":true,"result":{"aiEnabled":true,"maxSec":540,"scenarios":[{"id":"tu-nhien","label":"Theo hồ sơ khách","desc":"`) ||
 		strings.Count(w.Body.String(), `"desc"`) != 6 || !strings.Contains(w.Body.String(), `"voices":[{"id":"nu","label":"Giọng nữ"},{"id":"nam","label":"Giọng nam"}]`) {
 		t.Errorf("options: %d %s", w.Code, w.Body)
 	}

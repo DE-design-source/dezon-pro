@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useDictation from './useDictation'
-import { OUT_RATE, addPiece, base64ToFloat, closeLines, createResampler, durMs, floatToPcm16, levelOf, parseFrame, pcm16ToBase64, rateOfMime, rms } from './voicePcm'
+import { OUT_RATE, addLate, addPiece, base64ToFloat, closeLines, createResampler, durMs, finalLines, floatToPcm16, levelOf, parseFrame, pcm16ToBase64, rateOfMime, rms } from './voicePcm'
 
 /* Huấn luyện tư vấn: nhân viên nói chuyện bằng giọng với AI đóng vai khách (Gemini Live), trình duyệt nối thẳng bằng token tạm.
    prepare() gọi ngay trong cử chỉ bấm: mở AudioContext, xin micro (lỗi: status 'error' và promise bị từ chối kèm câu tiếng Việt;
    bị stop() / reset() / rời khối giữa chừng: lỗi có cancelled = true). Gọi API lấy session bị lỗi thì gọi reset() để trả micro.
    start(session): nối phiên, "khách" nói trước. reset(): về 'idle', xoá lines.
-   stop(): dừng hẳn, giữ lines ('ended'; chưa nối được lần nào thì 'idle'; đang 'error' thì giữ nguyên).
-   Rớt mạng / máy chủ báo sắp ngắt: nối lại bằng handle (status 'connecting', đồng hồ đứng), tối đa 3 lần liền, không gửi lại kickoff.
+   stop(): kết thúc mềm, trả Promise<lines cuối, đã đóng dòng>: tắt micro + loa + đồng hồ ngay, status 'ending', chờ tối đa 1,2 giây chữ của câu
+   nhân viên vừa nói rồi 'ended' (hết maxSec cũng vậy). Không nói gì ~3 giây trước đó / đang nối lại: 'ended' ngay; chưa vào cuộc gọi: 'idle';
+   đang 'error' thì giữ nguyên. Gọi lại trả cùng Promise. reset() / rời khối: dọn ngay, Promise trả lines hiện có.
+   Rớt mạng / máy chủ báo sắp ngắt: nối lại bằng handle (status 'connecting', đồng hồ đứng), tối đa 3 lần liền, không gửi lại kickoff;
+   máy mất mạng thì không trừ lần thử, chờ có mạng tối đa 30 giây.
    Âm thanh, token chỉ nằm trong bộ nhớ; rời khối là tắt micro, AudioContext, WebSocket. */
 const W = typeof window !== 'undefined' ? window : {}
 const AC = W.AudioContext || W.webkitAudioContext
@@ -19,7 +22,12 @@ const RETRY_SETUP_MS = 8000
 const RETRY_WAIT = [0, 1000, 2500]   // chờ trước mỗi lần nối lại
 const STABLE_MS = 20000              // nối lại xong sống đủ lâu thì tính lại số lần nối
 const HOLD_FRAMES = 50               // đang nối lại: giữ tối đa 5 giây tiếng nhân viên để gửi bù
+const NET_WAIT = 30000               // máy mất mạng: chờ có mạng lại
+const END_MS = 1200                  // kết thúc: chờ chữ của câu cuối
+const END_QUIET = 400
+const END_RECENT = 3000              // không nói gì trong khoảng này thì khỏi chờ
 const VOICE_RMS = 0.015
+const SOFT_RMS = 0.008               // khách đang im (không lo tiếng vọng): nhận cả giọng nhỏ
 const VOICE_HOLD = 450               // ms im lặng mới coi là nhân viên thôi nói
 const TICK_MS = 80
 
@@ -52,10 +60,11 @@ const micText = e => {
   if (n === 'NotReadableError' || n === 'AbortError') return 'Micro đang bận (ứng dụng khác đang giữ), tắt ứng dụng đó rồi thử lại.'
   return 'Không mở được micro' + (n ? ' (' + n + ')' : '') + '.'
 }
+const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 // câu báo khi kết nối đứt; không đưa nguyên văn máy chủ trả về ra màn hình
 const closeText = (ev, wasLive) => {
   const why = String((ev && ev.reason) || '')
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'Mất kết nối mạng, kiểm tra mạng rồi thử lại.'
+  if (offline()) return NET_TEXT
   if (/quota|exhausted|rate limit|billing/i.test(why)) return 'Dịch vụ giọng nói AI đã hết lượt, thử lại sau.'
   if (/expired|token|unauthenticated|permission/i.test(why)) return 'Phiên luyện tập đã hết hạn hoặc không hợp lệ, hãy bắt đầu lại.'
   if (ev && ev.timeout) return 'Máy chủ giọng nói AI không phản hồi, kiểm tra mạng rồi thử lại.'
@@ -63,6 +72,7 @@ const closeText = (ev, wasLive) => {
     (ev && ev.code && ev.code !== 1005 && ev.code !== 1006 ? ' (mã ' + ev.code + ')' : '') + '. Hãy thử lại.'
 }
 const now = () => Date.now()
+const NET_TEXT = 'Mất kết nối mạng, kiểm tra mạng rồi thử lại.'
 const quiet = fn => { try { const r = fn(); if (r && r.catch) r.catch(() => {}) } catch { /* bỏ qua */ } }
 
 let active = null    // khối luyện nói đang giữ micro (cả trang chỉ 1)
@@ -81,6 +91,8 @@ export default function useVoiceTraining() {
   const s = useRef({
     status: 'idle', rig: null, session: null, conn: null, timers: {}, ticker: 0, handle: '', tries: 0, kicked: false,
     generating: false, cut: false, leaving: false, muted: false, hold: [], lines: [], acc: 0, liveAt: 0, micRms: 0, voiceAt: 0, alive: true,
+    waiting: false, heardAt: 0, khAt: 0, cutAt: 0, wakeAt: 0, ending: null, endP: null, net: null,
+    turn: null,    // lượt khách gần nhất: at (ms), k = dòng đầu, closed, voiced = số khung micro có tiếng từ lúc khách cất lời
   }).current
 
   const setStatus = v => { s.status = v; setStatusState(v) }
@@ -116,6 +128,8 @@ export default function useVoiceTraining() {
     src.start(at)
   }
 
+  const khPlaying = () => !!s.rig && s.rig.sources.size > 0 && s.rig.next > s.rig.play.currentTime
+
   /* ---- micro ---- */
   const send = obj => {
     const c = s.conn
@@ -126,7 +140,10 @@ export default function useVoiceTraining() {
   const onMic = (rig, block) => {
     if (s.rig !== rig || s.muted) return
     s.micRms = rms(block)
-    if (s.micRms > VOICE_RMS) s.voiceAt = now()
+    const t = now()
+    if (s.micRms > VOICE_RMS) s.voiceAt = t
+    if (s.micRms > SOFT_RMS) s.heardAt = t
+    if (s.turn && t - s.turn.at > 150 && s.micRms > (khPlaying() ? VOICE_RMS : SOFT_RMS)) s.turn.voiced++
     const f = rig.resample(block)
     if (!s.kicked || !f.length) return      // chưa vào cuộc gọi
     const data = pcm16ToBase64(floatToPcm16(f))
@@ -143,7 +160,17 @@ export default function useVoiceTraining() {
     if (rig.node) { rig.node.port.onmessage = null; quiet(() => rig.node.disconnect()) }
     if (rig.src) quiet(() => rig.src.disconnect())
     if (rig.stream) rig.stream.getTracks().forEach(t => { t.onended = null; quiet(() => t.stop()) })
-    ;[rig.cap, rig.play].forEach(c => { if (c && c.state !== 'closed') quiet(() => c.close()) })
+    ;[rig.cap, rig.play].forEach(c => {
+      if (!c) return
+      c.onstatechange = null
+      if (c.state !== 'closed') quiet(() => c.close())
+    })
+  }
+  // hệ điều hành treo âm thanh giữa chừng (cuộc gọi tới, đổi thiết bị, ngủ máy): đánh thức lại
+  const wake = rig => {
+    if (rig.dead) return
+    s.wakeAt = now()
+    ;[rig.cap, rig.play].forEach(c => { if (c && c.state !== 'running' && c.state !== 'closed') quiet(() => c.resume()) })
   }
 
   /* ---- dọn ---- */
@@ -155,24 +182,38 @@ export default function useVoiceTraining() {
     c.ws.onopen = null; c.ws.onmessage = null; c.ws.onclose = null
     quiet(() => c.ws.close())
   }
+  const dropRig = () => {
+    stopPlay()
+    if (s.rig) closeRig(s.rig)
+    s.rig = null
+    s.hold = []
+    if (active === s) active = null
+  }
+  const unlisten = () => {
+    if (!s.net) return
+    window.removeEventListener('offline', s.net.off)
+    window.removeEventListener('online', s.net.on)
+    s.net = null
+  }
   const teardown = () => {
     Object.keys(s.timers).forEach(clear)
     clearInterval(s.ticker)
     s.ticker = 0
     pauseClock()
     dropConn()
-    stopPlay()
-    if (s.rig) closeRig(s.rig)
-    s.rig = null
+    unlisten()
+    dropRig()
     s.session = null
-    s.handle = ''; s.hold = []; s.kicked = false; s.generating = false; s.cut = false; s.leaving = false
-    s.micRms = 0; s.voiceAt = 0
-    if (active === s) active = null
+    s.handle = ''; s.kicked = false; s.generating = false; s.cut = false; s.leaving = false; s.waiting = false
+    s.micRms = 0; s.voiceAt = 0; s.heardAt = 0; s.khAt = 0; s.turn = null
+    setLines(finalLines(s.lines))
+    const end = s.ending
+    s.ending = null
+    if (end) end(s.lines)
   }
   const finish = (st, err) => {
     teardown()
     if (!s.alive) return
-    setLines(closeLines(s.lines))
     setSeconds(Math.floor(s.acc))
     setSpeaking(''); setLevel(0)
     setError(err || '')
@@ -180,6 +221,26 @@ export default function useVoiceTraining() {
   }
   const fail = text => finish('error', text)
   s.halt = () => finish(s.kicked ? 'ended' : 'idle')
+  // kết thúc mềm: im ngay, giữ đường truyền thêm chút để nhận nốt chữ của câu nhân viên vừa nói
+  const softEnd = () => {
+    if (s.endP) return s.endP
+    const c = s.conn
+    const wait = s.status === 'live' && c && c.ready && c.ws.readyState === 1 && now() - s.heardAt < END_RECENT
+    s.endP = new Promise(res => { s.ending = res })
+    if (!wait) { s.halt(); return s.endP }
+    Object.keys(s.timers).forEach(clear)
+    s.leaving = false
+    clearInterval(s.ticker)
+    s.ticker = 0
+    pauseClock()
+    if (!s.muted) send({ realtimeInput: { audioStreamEnd: true } })
+    dropRig()
+    setSeconds(Math.floor(s.acc))
+    setSpeaking(''); setLevel(0)
+    setStatus('ending')
+    later('end', s.halt, END_MS)
+    return s.endP
+  }
 
   /* ---- nhịp: đồng hồ, mức âm, ai đang nói ---- */
   const tick = () => {
@@ -187,12 +248,12 @@ export default function useVoiceTraining() {
     if (!rig || s.status !== 'live') return
     const sec = elapsed()
     const max = Number(s.session.maxSec) || 900
-    if (sec >= max) { s.acc = max; s.liveAt = 0; finish('ended'); return }
+    if (sec >= max) { s.acc = max; s.liveAt = 0; softEnd(); return }
     setSeconds(Math.floor(sec))
     if (s.tries && now() - s.liveAt > STABLE_MS) s.tries = 0
-    if (rig.cap.state !== 'running') quiet(() => rig.cap.resume())
-    if (rig.play.state !== 'running') quiet(() => rig.play.resume())
-    const kh = rig.sources.size > 0 && rig.next > rig.play.currentTime
+    if (now() - s.wakeAt > 1000) wake(rig)
+    const kh = khPlaying()
+    if (kh) s.khAt = now()
     const nv = !s.muted && now() - s.voiceAt < VOICE_HOLD
     let r = s.muted ? 0 : s.micRms
     if (kh) { rig.analyser.getFloatTimeDomainData(rig.wave); r = rms(rig.wave) }
@@ -205,15 +266,45 @@ export default function useVoiceTraining() {
     clear('leave')
     s.leaving = false
     dropConn()
-    if (!s.kicked || !s.handle || s.tries >= RETRY_WAIT.length) { fail(closeText(ev, s.kicked)); return }
+    if (s.status === 'ending') { s.halt(); return }
+    if (!s.kicked || !s.handle || (!offline() && s.tries >= RETRY_WAIT.length)) { fail(closeText(ev, s.kicked)); return }
     pauseClock()
-    s.generating = false; s.cut = false
+    s.generating = false; s.cut = false; s.turn = null
     setLines(closeLines(s.lines))
     setSpeaking(''); setLevel(0)
     setStatus('connecting')
-    later('retry', () => connect(s.handle), RETRY_WAIT[s.tries++])
+    if (offline()) { waitNet(); return }
+    later('retry', () => {
+      if (offline()) { waitNet(); return }
+      s.tries++
+      connect(s.handle)
+    }, RETRY_WAIT[s.tries])
   }
-  const lost = (conn, ev) => { if (s.conn === conn) reconnect(ev) }
+  // máy mất mạng: chờ sự kiện 'online', không tính vào số lần thử
+  const waitNet = () => {
+    s.waiting = true
+    later('net', () => fail(NET_TEXT), NET_WAIT)
+  }
+  const lost = (conn, ev) => {
+    if (s.conn !== conn) return
+    if (!conn.ready && s.tries && offline()) s.tries--
+    reconnect(ev)
+  }
+  const listen = () => {
+    if (s.net) return
+    s.net = {
+      off: () => { if (s.kicked && s.conn && s.status !== 'ending') lost(s.conn, null) },
+      on: () => {
+        if (!s.waiting) return
+        s.waiting = false
+        clear('net')
+        s.tries = Math.min(s.tries, RETRY_WAIT.length - 1)
+        reconnect(null)
+      },
+    }
+    window.addEventListener('offline', s.net.off)
+    window.addEventListener('online', s.net.on)
+  }
   // máy chủ báo sắp ngắt: khách đang nói thì đợi hết lượt (không quá hạn còn lại) rồi mới nối lại
   const leave = left => {
     if (!s.handle) return      // chưa có gì để nối lại: dùng tới khi bị ngắt
@@ -225,6 +316,7 @@ export default function useVoiceTraining() {
     clear('setup')
     if (!s.kicked) {
       s.kicked = true
+      listen()
       const text = String(s.session.kickoff || '')
       if (text) send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } })
     }
@@ -235,16 +327,42 @@ export default function useVoiceTraining() {
     if (!s.ticker) s.ticker = setInterval(tick, TICK_MS)
     setStatus('live')
   }
+  const khTurn = () => {
+    if (!s.turn || s.turn.closed) s.turn = { at: now(), k: '', closed: false, voiced: 0 }
+    return s.turn
+  }
+  /* lời nhân viên về muộn hơn câu trả lời: khách đã mở lời mà từ đó micro chưa có tiếng mới (2 khung) và chưa bị ngắt lời.
+     Khách nói xong hẳn đã 2 giây thì không còn là chữ trễ (micro quá nhỏ, không đo ra tiếng) */
+  const isLate = () => {
+    const u = s.turn
+    if (!u || !u.k || u.voiced >= 2) return false
+    return !u.closed || khPlaying() || now() - Math.max(s.khAt, u.at) < 2000
+  }
   const onContent = c => {
     const at = Math.floor(elapsed())
-    const piece = (who, x) => { if (x && x.text) setLines(addPiece(s.lines, who, x.text, at, 'v' + now() + '-' + (++seq))) }
-    piece('nv', c.inputTranscription)
-    piece('kh', c.outputTranscription)
+    const said = c.inputTranscription && c.inputTranscription.text
+    const heard = c.outputTranscription && c.outputTranscription.text
+    const key = 'v' + now() + '-' + (++seq)
+    if (said) {
+      const before = s.lines
+      setLines(isLate() ? addLate(before, said, at, key, s.turn.k) : addPiece(before, 'nv', said, at, key))
+      if (s.status === 'ending' && s.lines !== before) later('quiet', s.halt, END_QUIET)
+    }
+    if (s.status === 'ending') return      // đang kết thúc: chỉ nhận nốt lời nhân viên
+    // vừa bị ngắt lời: đuôi chữ của câu đã cắt (không phát ra loa) thì bỏ
+    if (heard && !(s.cut && now() - s.cutAt < 1000)) {
+      const turn = khTurn()
+      setLines(addPiece(s.lines, 'kh', heard, at, key + 'k'))
+      const last = s.lines[s.lines.length - 1]
+      if (!turn.k && last && last.who === 'kh') turn.k = last.k
+    }
     if (c.interrupted) {
       // nhân viên ngắt lời: im ngay; dòng của nhân viên để mở vì đang nói tiếp
       stopPlay()
       s.generating = false
       s.cut = true
+      s.cutAt = now()
+      s.turn = null
       setLines(closeLines(s.lines, 'kh'))
     } else {
       const parts = (c.modelTurn && c.modelTurn.parts) || []
@@ -252,6 +370,7 @@ export default function useVoiceTraining() {
         const d = p && p.inlineData
         if (!d || !d.data || (d.mimeType && !/^audio\//i.test(d.mimeType))) return
         s.generating = true
+        khTurn()
         play(d.data, d.mimeType)
       })
     }
@@ -260,6 +379,7 @@ export default function useVoiceTraining() {
       s.generating = false
       setLines(closeLines(s.lines, s.cut ? 'kh' : ''))
       s.cut = false
+      if (s.turn) s.turn.closed = true
     }
     // chờ thêm 1 nhịp để nhận handle mới của lượt vừa xong
     if (s.leaving && (c.turnComplete || c.interrupted)) later('leave', () => reconnect(null), 400)
@@ -270,7 +390,7 @@ export default function useVoiceTraining() {
     const up = m.sessionResumptionUpdate
     if (up && up.resumable && up.newHandle) s.handle = String(up.newHandle)
     if (m.serverContent) onContent(m.serverContent)
-    if (m.goAway) leave(durMs(m.goAway.timeLeft))
+    if (m.goAway && s.status === 'live') leave(durMs(m.goAway.timeLeft))
   }
   const connect = handle => {
     const ses = s.session
@@ -344,11 +464,13 @@ export default function useVoiceTraining() {
       rig.gain = rig.play.createGain()
       rig.gain.connect(rig.analyser)
       rig.analyser.connect(rig.play.destination)
+      rig.cap.onstatechange = rig.play.onstatechange = () => { if (s.rig === rig) wake(rig) }
     } catch { throw new Error('Không khởi động được bộ thu / phát âm thanh, tải lại trang rồi thử lại.') }
   }
 
   /* ---- lệnh cho giao diện ---- */
   const prepare = useCallback(() => {
+    if (s.status === 'ending') s.halt()
     if (s.rig) return s.rig.ready
     if (!SUPPORTED) {
       fail(noSupportText())
@@ -358,6 +480,7 @@ export default function useVoiceTraining() {
     }
     if (active && active !== s) active.halt()
     active = s
+    s.endP = null
     const rig = { sources: new Set(), next: 0, dead: false }
     s.rig = rig
     s.muted = false
@@ -379,6 +502,7 @@ export default function useVoiceTraining() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useCallback(async session => {
+    if (s.status === 'ending') s.halt()
     if (s.session || !s.alive) return
     if (!session || !session.token || !/^wss?:\/\//i.test(String(session.wsUrl || ''))) {
       fail('Máy chủ chưa trả đủ thông tin phiên luyện tập, hãy thử lại.')
@@ -387,19 +511,20 @@ export default function useVoiceTraining() {
     const ready = prepare()      // đã prepare() trước đó thì dùng lại
     if (!s.rig) return
     s.session = session
-    s.acc = 0; s.liveAt = 0; s.tries = 0
+    s.acc = 0; s.liveAt = 0; s.tries = 0; s.cutAt = 0; s.wakeAt = 0
     setLines([]); setSeconds(0)
     try { await ready } catch { return }
     if (s.session === session && !s.conn) connect('')
   }, [prepare]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const stop = useCallback(() => {
-    if (s.status === 'live' || s.status === 'connecting') s.halt()
+    if (s.status === 'live' || s.status === 'connecting') return softEnd()
+    return s.endP || Promise.resolve(s.lines)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = useCallback(() => {
     teardown()
-    s.acc = 0; s.tries = 0; s.muted = false
+    s.acc = 0; s.tries = 0; s.muted = false; s.endP = null
     setLines([]); setSeconds(0); setMuted(false); setSpeaking(''); setLevel(0)
     setError(SUPPORTED ? '' : noSupportText())
     setStatus('idle')
@@ -418,7 +543,7 @@ export default function useVoiceTraining() {
   // StrictMode gắn khối 2 lần: lần gỡ giả cũng dọn sạch, lần gắn lại bật cờ sống và về 'idle'
   useEffect(() => {
     s.alive = true
-    if (s.status === 'live' || s.status === 'connecting') setStatus('idle')
+    if (s.status === 'live' || s.status === 'connecting' || s.status === 'ending') setStatus('idle')
     return () => { s.alive = false; teardown() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 

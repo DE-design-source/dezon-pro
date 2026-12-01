@@ -13,6 +13,10 @@ import './training.css'
    Dựng vào .kd-page vì .cd là container query (position:fixed bên trong bị lệch) mà vẫn cần biến màu của trang.
    Esc / bấm nền / X lúc đang luyện hoặc chưa chấm xong phải hỏi lại. */
 
+const DEF_MAX = 540        // máy chủ trả maxSec thật khi mở phiên
+const FAST_MS = 2200       // máy chủ báo bấm quá nhanh: chờ rồi tự gọi lại 1 lần
+const isFast = e => !!e && e.status === 429 && /quá nhanh/i.test(e.message || '')   // 429 khác (hết lượt trong ngày) hiện thẳng
+const wait = ms => new Promise(r => setTimeout(r, ms))
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), summary, [tabindex="0"]'
 
 const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
@@ -21,25 +25,30 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
   const [host, setHost] = useState(null)
   const [sel, setSel] = useState(DEF_SEL)        // {scenario, voice} của phiên này
   const [label, setLabel] = useState(DEF_LABEL)
-  const [maxSec, setMaxSec] = useState(900)
+  const [maxSec, setMaxSec] = useState(DEF_MAX)
   const [opening, setOpening] = useState(false)
   const [err, setErr] = useState('')             // không mở được phiên / chưa nói câu nào
   const [draft, setDraft] = useState(null)       // đang mở danh sách "Đổi tình huống"
   const [opts, setOpts] = useState({ data: null, err: '', busy: false })
-  const [ask, setAsk] = useState('')             // '' | 'close' | 'switch'
+  const [ask, setAsk] = useState('')             // '' | 'close' | 'switch' | 'restart'
+  const [ending, setEnding] = useState(false)    // đã bấm kết thúc, chờ câu cuối
+  const [done, setDone] = useState([])           // hội thoại đã chốt, đưa sang chấm
   const [pending, setPending] = useState(false)  // đang chấm hoặc chấm lỗi
   const boxRef = useRef(null)
   const seq = useRef(0)      // tăng khi đóng / mở phiên khác: kết quả về trễ bị bỏ
+  const endingRef = useRef(false)
   const startAc = useRef(null)
   const optAc = useRef(null)
   const downOnBg = useRef(false)
   const customer = String((lead && lead.name) || '').trim() || 'Khách hàng'
   const spoke = nvSpoke(voice.lines)
-  const talking = phase === 'talk' && !err && !opening && (voice.status === 'live' || voice.lines.length > 0)
+  const closing = ending || voice.status === 'ending'
+  const talking = phase === 'talk' && !err && !opening && (voice.status === 'live' || closing || voice.lines.length > 0)
   const guard = talking || (phase === 'review' && pending)
 
   function drop() {
     seq.current++
+    endingRef.current = false
     if (startAc.current) startAc.current.abort()
   }
   useEffect(() => () => {
@@ -56,15 +65,21 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
     const ac = new AbortController()
     startAc.current = ac
     setSel(next); setLabel(nextLabel); setPhase('talk')
-    setOpening(true); setErr(''); setDraft(null); setAsk(''); setPending(false)
+    setOpening(true); setEnding(false); setErr(''); setDraft(null); setAsk(''); setPending(false)
     try {
       await mic
       if (seq.current !== my) return
-      const s = await startTraining(lead.id, next, ac.signal)
+      const call = () => startTraining(lead.id, next, ac.signal)
+      const s = await call().catch(async e => {
+        if (!isFast(e)) throw e
+        await wait(FAST_MS)
+        if (seq.current === my) return call()
+        return null
+      })
       if (seq.current !== my) return
       if (!s || !s.token) throw new Error('Máy chủ chưa trả phiên luyện, bấm Thử lại')
       if (s.scenario && s.scenario.label) setLabel(s.scenario.label)
-      setMaxSec(Number(s.maxSec) || 900)
+      setMaxSec(Number(s.maxSec) || DEF_MAX)
       setOpening(false)
       voice.start(s)
     } catch (e) {
@@ -75,6 +90,9 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
     }
   }
   const restart = () => begin(sel, label)
+  // còn lời thoại / chưa chấm xong mà bắt đầu lại thì hỏi; chưa nói câu nào thì không có gì để mất
+  const losing = phase === 'review' ? pending : voice.lines.length > 0 && !(err && !spoke)
+  function tryRestart() { if (losing) setAsk('restart'); else restart() }
   useImperativeHandle(ref, () => ({
     open(el) {
       const h = el.closest('.kd-page')
@@ -84,15 +102,24 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
     },
   }))
 
-  function finish() {
-    setAsk(''); setDraft(null)
-    if (!spoke) {
-      voice.reset()
+  /* stop() chờ nốt câu cuối (status 'ending') rồi trả hội thoại đã chốt */
+  const linesRef = useRef(voice.lines)
+  linesRef.current = voice.lines
+  async function finish() {
+    if (endingRef.current) return
+    endingRef.current = true
+    const my = seq.current
+    setAsk(''); setDraft(null); setEnding(true)
+    const r = await Promise.resolve(voice.stop()).catch(() => null)
+    if (seq.current !== my) return
+    endingRef.current = false
+    const lines = Array.isArray(r) ? r : linesRef.current
+    setEnding(false); setAsk(''); setDraft(null)
+    if (!nvSpoke(lines)) {
       setErr('Bạn chưa nói câu nào nên chưa chấm được. Kiểm tra micro rồi thử lại.')
       return
     }
-    voice.stop()
-    setPending(true); setPhase('review')
+    setDone(lines); setPending(true); setPhase('review')
   }
   const finishRef = useRef(finish)
   finishRef.current = finish
@@ -103,10 +130,16 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
   function leave() {
     drop()
     voice.reset()
-    setAsk(''); setDraft(null); setErr(''); setOpening(false); setPending(false); setPhase('')
+    setAsk(''); setDraft(null); setErr(''); setOpening(false); setEnding(false); setPending(false); setPhase('')
   }
   function tryClose() { if (guard) setAsk('close'); else leave() }
   useEffect(() => { if (!guard) setAsk('') }, [guard])
+  useEffect(() => {
+    if (!guard) return undefined
+    const h = e => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [guard])
 
   /* ---- Đổi tình huống: danh sách chỉ nạp khi mở, lỗi nạp không ảnh hưởng buổi đang luyện ---- */
   function loadOpts() {
@@ -124,7 +157,7 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
     if (!opts.data && !opts.busy) loadOpts()
   }
   function applyPick(force) {
-    if (!force && voice.lines.length && phase === 'talk') { setAsk('switch'); return }
+    if (!force && losing) { setAsk('switch'); return }
     const sc = ((opts.data && opts.data.scenarios) || []).find(x => x.id === draft.scenario)
     begin(draft, sc ? sc.label : DEF_LABEL)
   }
@@ -148,7 +181,7 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
     const act = document.activeElement
     if (top) { if (!top.contains(act)) top.querySelector('button').focus() }
     else if (!box.contains(act) || act.disabled) box.focus()
-  }, [phase, ask, picking, opening, voice.status])
+  }, [phase, ask, picking, opening, ending, voice.status])
   const onKey = useRef(null)
   onKey.current = e => {
     const box = boxRef.current
@@ -184,6 +217,8 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
   const review = phase === 'review'
   const askText = ask === 'switch'
     ? { t: 'Đổi tình huống?', d: 'Đổi tình huống thì hội thoại với ' + customer + ' bị bỏ và không được chấm điểm.', no: 'Luyện tiếp', yes: 'Đổi tình huống' }
+    : ask === 'restart'
+      ? { t: review ? 'Luyện lại khi chưa có kết quả?' : 'Bắt đầu lại từ đầu?', d: 'Bắt đầu lại thì hội thoại với ' + customer + ' bị bỏ và không được chấm điểm.', no: 'Ở lại', yes: review ? 'Luyện lại' : 'Bắt đầu lại' }
     : review
       ? { t: 'Đóng khi chưa có kết quả?', d: 'Buổi luyện với ' + customer + ' chưa chấm xong. Đóng bây giờ thì hội thoại và điểm bị bỏ.', no: 'Ở lại', yes: 'Đóng' }
       : { t: 'Thoát buổi luyện?', d: 'Buổi luyện với ' + customer + ' đang diễn ra. Thoát bây giờ thì hội thoại bị bỏ và không được chấm điểm.', no: 'Luyện tiếp', yes: 'Thoát, không chấm' }
@@ -198,13 +233,13 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
             <b title={customer}>{customer}</b>
           </div>
           <span className="cd-tr-chip" title={'Tình huống: ' + label}>{label}</span>
-          {!review && <button type="button" className="cd-tr-chg" onClick={openPick}><Icon name="sliders" size={12} />Đổi tình huống</button>}
+          {!review && <button type="button" className="cd-tr-chg" disabled={closing} onClick={openPick}><Icon name="sliders" size={12} />Đổi tình huống</button>}
           <button type="button" className="cd-tr-x" title="Đóng (Esc)" aria-label="Đóng huấn luyện tư vấn" onClick={tryClose}><Icon name="x" size={14} /></button>
         </div>
         {review
-          ? <TrainingReview leadId={lead.id} customer={customer} scenario={sel.scenario} label={label} lines={voice.lines} seconds={voice.seconds}
-            onPending={setPending} onAgain={restart} onClose={tryClose} />
-          : <TrainingTalk voice={voice} opening={opening} err={err} maxSec={maxSec} customer={customer} onFinish={finish} onRetry={restart} />}
+          ? <TrainingReview leadId={lead.id} customer={customer} scenario={sel.scenario} label={label} lines={done} seconds={voice.seconds}
+            onPending={setPending} onAgain={tryRestart} onClose={tryClose} />
+          : <TrainingTalk voice={voice} opening={opening} closing={closing} err={err} maxSec={maxSec} customer={customer} onFinish={finish} onRetry={tryRestart} />}
         {draft && <TrainingPicker draft={draft} opts={opts} onChange={setDraft} onRetry={loadOpts} onCancel={() => setDraft(null)} onApply={() => applyPick(false)} />}
         {ask && (
           <div className="cd-tr-askov">
@@ -213,7 +248,7 @@ const TrainingDialog = forwardRef(function TrainingDialog({ lead }, ref) {
               <p>{askText.d}</p>
               <div>
                 <button type="button" className="cd-tr-b" onClick={() => setAsk('')}>{askText.no}</button>
-                <button type="button" className="cd-tr-b red" onClick={() => { if (ask === 'switch' && draft) applyPick(true); else leave() }}>{askText.yes}</button>
+                <button type="button" className="cd-tr-b red" onClick={() => { if (ask === 'switch' && draft) applyPick(true); else if (ask === 'restart') restart(); else leave() }}>{askText.yes}</button>
               </div>
             </div>
           </div>

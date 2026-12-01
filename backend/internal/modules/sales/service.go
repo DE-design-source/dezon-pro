@@ -84,15 +84,15 @@ type Service struct {
 	now        func() time.Time
 	readKeys   []readKey // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
 	testMu     sync.Mutex
-	testAt     map[string]time.Time // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
-	chatAt     map[string]time.Time // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
-	liveAt     map[string]time.Time // lần gợi ý Live gần nhất theo người (service_live_coach.go)
-	liveBackup string               // model dự phòng gọi song song khi liveModel chậm (service_live_coach.go); rỗng = không
-	liveModel  string               // GEMINI_LIVE_MODEL: model nhanh cho gợi ý Live; rỗng = như phân tích
-	landAt     map[string]time.Time // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
-	trainAt    map[string]time.Time // lần mở phiên huấn luyện gần nhất theo người (service_training.go)
-	reviewAt   map[string]time.Time // lần chấm buổi huấn luyện gần nhất theo người (service_training_review.go)
-	voiceModel string               // GEMINI_VOICE_MODEL: model nói chuyện trực tiếp cho huấn luyện tư vấn
+	testAt     map[string]time.Time   // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
+	chatAt     map[string]time.Time   // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
+	liveAt     map[string]time.Time   // lần gợi ý Live gần nhất theo người (service_live_coach.go)
+	liveBackup string                 // model dự phòng gọi song song khi liveModel chậm (service_live_coach.go); rỗng = không
+	liveModel  string                 // GEMINI_LIVE_MODEL: model nhanh cho gợi ý Live; rỗng = như phân tích
+	landAt     map[string]time.Time   // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
+	trainUse   map[string][]time.Time // các lượt cấp token huấn luyện trong 24 giờ theo người / công ty (service_training_guard.go)
+	reviewAt   map[string]time.Time   // lần chấm buổi huấn luyện gần nhất theo người (service_training_review.go)
+	voiceModel string                 // GEMINI_VOICE_MODEL: model nói chuyện trực tiếp cho huấn luyện tư vấn
 }
 
 // New tạo service.

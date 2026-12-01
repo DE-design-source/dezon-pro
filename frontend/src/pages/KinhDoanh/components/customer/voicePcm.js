@@ -102,29 +102,47 @@ export function parseFrame(data) {
 
 /* Phiên âm: dòng {k, who: 'nv' | 'kh', t, at (giây), done}; hàm trả mảng mới (không đổi thì trả chính mảng cũ). */
 const tidy = t => t.replace(/<noise>/gi, ' ').replace(/\s+/g, ' ').replace(/^\s/, '')
+// mẩu mới là đầu câu khác mà thiếu khoảng trắng ("...nhỏ" + "Câu") thì chèn, không thì nối nguyên văn
+const glue = (a, b) => tidy(a + ((/\p{Ll}$/u.test(a) && /^\p{Lu}/u.test(b)) || (/[.!?,;…]$/.test(a) && /^\p{L}/u.test(b)) ? ' ' : '') + b)
 
-// đóng dòng đang mở; who rỗng = cả hai người
+// đóng dòng đang mở; who rỗng = cả hai người. Giữ khoảng trắng cuối: mẩu về trễ còn nối tiếp được (finalLines mới cắt)
 export function closeLines(lines, who) {
   if (!lines.some(l => !l.done && (!who || l.who === who))) return lines
-  return lines.map(l => (l.done || (who && l.who !== who) ? l : { ...l, t: l.t.trim(), done: true })).filter(l => l.t)
+  return lines.map(l => (l.done || (who && l.who !== who) ? l : { ...l, done: true })).filter(l => l.t.trim())
 }
 
-/* nối 1 mẩu chữ: cùng người và dòng còn mở thì nối, đổi người thì đóng dòng cũ rồi mở dòng mới.
-   Phiên âm lời nhân viên hay về trễ: khách vừa cất tiếng (<= 1 giây) mà còn mẩu của nhân viên thì nối vào câu trước của nhân viên. */
+// hết buổi: đóng mọi dòng, cắt khoảng trắng
+export function finalLines(lines) {
+  if (lines.every(l => l.done && l.t && l.t === l.t.trim())) return lines
+  return lines.map(l => ({ ...l, t: l.t.trim(), done: true })).filter(l => l.t)
+}
+
+// nối 1 mẩu chữ: cùng người và dòng còn mở thì nối, đổi người thì đóng dòng cũ rồi mở dòng mới
 export function addPiece(lines, who, piece, at, key) {
   const text = String(piece == null ? '' : piece)
   if (!text) return lines
-  const n = lines.length
-  const last = lines[n - 1], prev = lines[n - 2]
+  const last = lines[lines.length - 1]
   if (last && last.who === who && !last.done) {
-    const t = tidy(last.t + text)
+    const t = glue(last.t, text)
     return t === last.t ? lines : [...lines.slice(0, -1), { ...last, t }]
   }
   const t = tidy(text)
   if (!t.trim()) return lines
-  if (who === 'nv' && last && last.who === 'kh' && !last.done && prev && prev.who === 'nv' && at - last.at <= 1) {
-    const gap = /^\s/.test(text) ? ' ' : ''
-    return [...lines.slice(0, -2), { ...prev, t: (prev.t + gap + t).trim() }, last]
-  }
   return [...closeLines(lines), { k: key, who, t, at, done: false }]
+}
+
+/* mẩu lời nhân viên về SAU khi khách đã trả lời: đặt trước dòng khKey (dòng đầu của lượt khách đó), dòng của khách giữ nguyên.
+   Ngay trước đó đã là dòng nhân viên thì nối vào, chưa có thì chèn dòng mới. Không thấy khKey: nối như thường. */
+export function addLate(lines, piece, at, key, khKey) {
+  const i = lines.findIndex(l => l.k === khKey)
+  if (i < 0) return addPiece(lines, 'nv', piece, at, key)
+  const text = String(piece == null ? '' : piece)
+  const prev = lines[i - 1]
+  if (prev && prev.who === 'nv') {
+    const t = glue(prev.t, text)
+    return t === prev.t ? lines : [...lines.slice(0, i - 1), { ...prev, t }, ...lines.slice(i)]
+  }
+  const t = tidy(text)
+  if (!t.trim()) return lines
+  return [...lines.slice(0, i), { k: key, who: 'nv', t, at: Math.min(at, lines[i].at), done: false }, ...lines.slice(i)]
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"qspro-backend/internal/shared/omap"
@@ -96,19 +97,27 @@ func TestTrainingReview(t *testing.T) {
 
 func TestTrainLinesLimit(t *testing.T) {
 	arr := []any{}
-	for i := range 300 {
+	for i := range 900 {
 		arr = append(arr, ln("nv", fmt.Sprintf("câu %d", i), float64(i)))
 	}
-	out, err := trainLines(omap.Of("lines", arr))
-	if err != nil || len(out) != trainLinesMax || out[len(out)-1] != "[04:59] nv: câu 299" {
-		t.Errorf("giữ dòng cuối: %d %v", len(out), err)
+	if out, cut, err := trainLines(omap.Of("lines", arr[:600])); err != nil || len(out) != 600 || cut != 0 {
+		t.Errorf("trong giới hạn giữ đủ: %d %d %v", len(out), cut, err)
+	}
+	out, cut, err := trainLines(omap.Of("lines", arr))
+	if err != nil || len(out) != trainLinesMax+1 || cut != 300 || out[0] != "[00:00] nv: câu 0" || out[199] != "[03:19] nv: câu 199" ||
+		out[200] != "(đã lược 300 dòng ở đây)" || out[201] != "[08:20] nv: câu 500" || out[600] != "[14:59] nv: câu 899" {
+		t.Errorf("giữ đầu + cuối: %d %d %v", len(out), cut, err)
+	}
+	p := trainReviewPrompt("", "", trainScenarios[0], out, cut, 900, time.Now())
+	if !strings.Contains(p, "đã lược 300 dòng ở giữa: không trừ điểm") || strings.Contains(trainReviewPrompt("", "", trainScenarios[0], out, 0, 900, time.Now()), "ở giữa") {
+		t.Error("prompt phải ghi phần bị lược, chỉ khi có lược")
 	}
 	arr = arr[:0]
-	for range 20 {
+	for range 40 {
 		arr = append(arr, ln("nv", strings.Repeat("ă", 3000), -1))
 	}
-	out, _ = trainLines(omap.Of("lines", arr))
-	if n := utf8.RuneCountInString(strings.Join(out, "\n")); len(out) != 9 || n > trainTotalChars || utf8.RuneCountInString(out[0]) != trainLineChars+len("[00:00] nv: ") {
+	out, cut, _ = trainLines(omap.Of("lines", arr))
+	if n := utf8.RuneCountInString(strings.Join(out, "\n")); len(out) != 20 || cut != 21 || n > trainTotalChars+40 || utf8.RuneCountInString(out[0]) != trainLineChars+len("[00:00] nv: ") {
 		t.Errorf("giới hạn ký tự: %d dòng, %d ký tự", len(out), n)
 	}
 }

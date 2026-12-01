@@ -38,6 +38,7 @@ html[data-theme="dark"] .kd-page{
   font:inherit; font-size:12px; font-weight:600; cursor:pointer;}
 .cd-tr-x{flex:none; display:grid; place-items:center; width:26px; height:26px; padding:0; border:1px solid rgba(255,255,255,.25); border-radius:8px; background:rgba(255,255,255,.08); color:#fff; cursor:pointer;}
 .cd-tr-chg:hover, .cd-tr-x:hover{border-color:rgba(255,255,255,.55); background:rgba(255,255,255,.14); color:#fff;}
+.cd-tr-chg:disabled{opacity:.55; cursor:not-allowed;}
 .cd-tr-chg:focus-visible, .cd-tr-x:focus-visible{outline:2px solid #fff; outline-offset:1px;}
 
 .cd-tr-body{flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:12px; padding:14px; overscroll-behavior:contain;}
@@ -85,7 +86,7 @@ html[data-theme="dark"] .kd-page{
   filter:blur(18px); animation:cd-tr-rot 9s linear infinite;}
 .cd-tr-orb.kh > b::before{animation-duration:4s;}
 .cd-tr-orb.nv > i{background:var(--dash-profit);}
-.cd-tr-orb.wait > b{animation:cd-tr-breath 1.8s ease-in-out infinite;}
+.cd-tr-orb.wait > b, .cd-tr-orb.end > b{animation:cd-tr-breath 1.8s ease-in-out infinite;}
 .cd-tr-orb.off > b, .cd-tr-orb.err > b{filter:saturate(.35) opacity(.6);}
 .cd-tr-orb.off > b::before, .cd-tr-orb.err > b::before{animation-play-state:paused;}
 @keyframes cd-tr-breath{0%, 100%{transform:scale(.96);} 50%{transform:scale(1.03);}}

@@ -127,7 +127,7 @@ export default function TrainingReview({ leadId, customer, scenario, label, line
       <div className="cd-tr-foot">
         <span className="cd-tr-mut">Kết quả không được lưu lại.</span>
         <button type="button" className="cd-tr-b" onClick={onClose}>Đóng</button>
-        <button type="button" className="cd-tr-b pri" disabled={!res && !err} onClick={onAgain}><Icon name="rotate" size={14} />Luyện lại</button>
+        <button type="button" className={'cd-tr-b' + (res ? ' pri' : '')} onClick={onAgain}><Icon name="rotate" size={14} />Luyện lại</button>
       </div>
     </>
   )

@@ -2,8 +2,6 @@ package sales
 
 import (
 	"context"
-	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +12,7 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/tenant"
 )
 
 // Huấn luyện tư vấn (nút cạnh Live): AI đóng vai chính khách hàng, nhân viên nói chuyện bằng giọng để luyện. Trình duyệt nối thẳng
@@ -21,8 +20,8 @@ import (
 // (service_training_review.go). Không lưu hội thoại, âm thanh hay điểm.
 
 const (
-	trainMaxSec    = 900 // giây 1 phiên
-	trainCooldown  = 5 * time.Second
+	trainMaxSec    = 540 // giây 1 phiên: dưới 10 phút để khỏi phải nối lại giữa chừng (kết nối Gemini Live sống khoảng 10 phút)
+	trainCooldown  = 2 * time.Second
 	trainTimeout   = 15 * time.Second
 	trainStartBy   = 60 * time.Second
 	trainGrace     = 120 * time.Second // token sống thêm sau trainMaxSec (nối lại, chào kết thúc)
@@ -148,46 +147,11 @@ func trainSelf(name, voice string) string {
 	return `xưng "` + self + `", gọi nhân viên là "` + other + `".`
 }
 
-var (
-	reTrainPhone = regexp.MustCompile(`(^|[^\d.,\-])(?:(?:\+84|0)(?:[ .\-]?\d){8,10}|84\d{9})\b`)
-	reTrainMail  = regexp.MustCompile(`[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+`)
-)
-
-// trainClean: chữ đưa vào dữ liệu vai khách: 1 dòng, bỏ số điện thoại / email.
-func trainClean(v any, max int) string {
-	t := strings.Join(strings.Fields(jsval.Str(v)), " ")
-	t = reTrainMail.ReplaceAllString(t, "(email)")
-	return clip(reTrainPhone.ReplaceAllString(t, "${1}(số điện thoại)"), max)
-}
-
 // trainStage: giai đoạn nói theo cách khách hiểu; giai đoạn không có ở đây thì không đưa vào.
 var trainStage = map[string]string{"tiep-can": "mới liên hệ, đang tìm hiểu", "giao-ns": "mới liên hệ, đang tìm hiểu",
 	"tu-van": "đang được tư vấn ý tưởng thiết kế", "bao-gia": "đang xem báo giá thiết kế", "dam-phan": "đang thương lượng, cân nhắc ký hợp đồng",
 	"chot-hd": "đã thống nhất ký hợp đồng thiết kế", "bao-gia-thi-cong": "đang xem báo giá thi công", "thiet-ke": "công ty đang thiết kế cho bạn",
 	"thi-cong": "công ty đang thi công cho bạn", "khong-tham-gia": "đã ngừng trao đổi, chưa chọn công ty này", "truot-thau": "đã ngừng trao đổi, chưa chọn công ty này"}
-
-// trainHistory: các lần trao đổi với khách (cũ trước): bỏ loại ghi chú, dòng ghi "nội bộ", đánh giá kết quả, việc cần làm lần sau, người ghi.
-func trainHistory(in *insightIn) string {
-	out := []string{}
-	for _, a := range in.acts {
-		k := jsval.Str(a.Val("loai"))
-		if k == "note" || kindLabel[k] == "" || len(out) == trainActsMax {
-			continue
-		}
-		keep := []string{}
-		for _, t := range append([]string{jsval.Str(a.Val("tieu_de"))}, strings.Split(jsval.Str(a.Val("noi_dung")), "\n")...) {
-			if t = trainClean(t, trainActChars); t != "" && !strings.Contains(strings.ToLower(t), "nội bộ") {
-				keep = append(keep, t)
-			}
-		}
-		out = append(out, "- "+jsval.Str(a.Val("ngay"))+" "+kindLabel[k]+": "+clip(strings.Join(keep, " / "), trainActChars))
-	}
-	if len(out) == 0 {
-		return ""
-	}
-	slices.Reverse(out)
-	return "# Các lần trao đổi trước (nhân viên ghi lại, cũ trước)\n" + strings.Join(out, "\n") + "\n"
-}
 
 // trainProfile: điều chính khách biết về mình, viết riêng cho vai khách: không ghi chú nội bộ, task, điểm, phân tích, người phụ trách, vốn.
 // natural (tình huống theo hồ sơ) thêm giai đoạn và nội dung các lần trao đổi. recs = hội thoại đã ghi (chỉ lấy câu của khách).
@@ -323,9 +287,16 @@ func (s *Service) TrainingSession(ctx context.Context, a *actor.Actor, id float6
 	if !ok {
 		return nil, apperr.E(503, trainNoKey)
 	}
-	if !s.throttle(&s.trainAt, a, trainCooldown) {
-		return nil, apperr.E(429, "Bấm quá nhanh, đợi vài giây rồi thử lại")
+	release, err := s.trainReserve(ctx, a)
+	if err != nil {
+		return nil, err
 	}
+	granted := false
+	defer func() {
+		if !granted {
+			release()
+		}
+	}()
 	system := trainSystem(s.trainProfileOf(ctx, in, id, sc), in.name(), voiceID, sc, in.today)
 	now := s.now()
 	expires := now.Add(trainMaxSec*time.Second + trainGrace)
@@ -340,6 +311,8 @@ func (s *Service) TrainingSession(ctx context.Context, a *actor.Actor, id float6
 	if tok.Token == "" || tok.WSURL == "" {
 		return nil, apperr.E(502, "Gemini không cấp được phiên nói chuyện, thử lại sau")
 	}
+	granted = true
+	logger.Info("sales", "huấn luyện tư vấn: cấp token cho", a.U, "công ty", jsval.Str(tenant.TenantID(ctx)), "khách", jsval.NumberToString(id), "tình huống", sc.id)
 	return omap.Of("token", tok.Token, "wsUrl", tok.WSURL, "model", tok.Model, "kickoff", trainKickoff, "maxSec", float64(trainMaxSec),
 		"expiresAt", omap.ISOTime(expires), "scenario", omap.Of("id", sc.id, "label", sc.label)), nil
 }
