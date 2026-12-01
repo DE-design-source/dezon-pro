@@ -18,6 +18,7 @@ import { MrootPortal } from '../common/Mroot'
 import { spAddToProject } from '../products/list/spActions'
 import { useNccInfo, IntroTab, PartnerTab, CatalogueTab } from './SupplierInfo'
 import { denyQs } from '../../state/qsAccess'
+import { useItemOff } from '../project/itemAccess'
 
 /* Trang "Nhà cung cấp" (cùng kiểu trang Danh sách dự án): nhà cung cấp = thương hiệu trong danh mục sản phẩm
    (khớp chip "Nhà cung cấp" của Danh sách dự án). Thẻ: ảnh ghép 4 sản phẩm, ngành hàng, số sản phẩm, khoảng giá, số dự án đang dùng.
@@ -139,6 +140,7 @@ function LogoPick({ onFile, children, className, title }) {
 }
 
 export default function SupplierPage() {
+  const giaOn = !useItemOff()('dsncc', 'price')   // N21 cấp 4: Giá và khoảng giá
   const L = useLogos()
   const { products, projects, panelVisible } = useQs()
   const [q, setQ] = useState('')
@@ -294,7 +296,7 @@ export default function SupplierPage() {
                   <hr className="qs-sup-hr" />
                   <div className="qs-sup-tags">{ngs.length ? ngs.map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}</div>
                   <div className="qs-sup-meta"><span><b>[{o.sp.length}]</b> sản phẩm</span><span><b>[{statDone ? pj.length : auto ? '…' : '?'}]</b> dự án</span></div>
-                  <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>
+                  {giaOn && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
                 </div>
               </div>
             )
@@ -323,7 +325,11 @@ function SpActs({ p, cur, has, onMulti, compact }) {
     </div>
   )
 }
+/* Tab con -> mục quyền (N21 cấp 4) */
+const TAB_ITEM = { sp: 'tabSp', pj: 'tabPj', dist: 'tabDist', intro: 'tabIntro', partner: 'tabPartner', cat: 'tabCat' }
 function SupplierDetail({ o, projs, statDone, onBack, L }) {
+  const off = useItemOff()
+  const giaOn = !off('dsncc', 'price'), lhOn = !off('dsncc', 'lienHe'), spOn = !off('dsncc', 'tabSp')
   const { cur, lines } = useQs()
   const [multiP, setMultiP] = useState(null)
   const inCur = useMemo(() => {
@@ -335,7 +341,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
   const acts = (p, compact) => <SpActs p={p} cur={cur} has={has(p)} onMulti={setMultiP} compact={compact} />
   const [spv, setSpvSt] = useState(spdGet)
   const setSpv = v => { setSpvSt(v); try { localStorage.setItem('qs_sup_spview', v) } catch (e) { /* bỏ qua */ } }
-  const [tab, setTab] = useState('sp')
+  const [tab0, setTab] = useState('sp')
   const [hm, setHm] = useState('')
   const [spq, setSpq] = useState('')          // ô tìm sản phẩm của NCC (tên, mã, hạng mục, nhà phân phối; không dấu)
   const [xem, setXem] = useState(null)        // SP đang xem thông tin mở rộng (SpModal) trước khi thêm vào dự án
@@ -367,9 +373,13 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
   const nOf = x => { const m = (statCache[x.maDA] || {}).nccN || {}; return Object.keys(m).reduce((t, k) => t + (qbNorm_(k) === kTen ? m[k] : 0), 0) }
   const TABS = [['sp', 'Sản phẩm', o.sp.length], ['pj', 'Dự án đang dùng', projs.length], ['dist', 'Nhà phân phối', dists.length],
     ['intro', 'Giới thiệu', 0], ['partner', 'Đối tác', (hs.doiTac || []).length], ['cat', 'Catalogue', (hs.catalogue || []).length]]
+    .filter(t => !off('dsncc', TAB_ITEM[t[0]]))
+  const tab = TABS.some(t => t[0] === tab0) ? tab0 : (TABS.length ? TABS[0][0] : '')
+  const toDist = d => { if (!spOn) return; setDist(d); setHm(''); setTab('sp') }
+  const bang = giaOn ? undefined : { gridTemplateColumns: '60px minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 110px 76px' }   // bỏ cột Giá
   return (
     <div className="qs-pd">
-      {xem && <SpModal product={xem} specs={specs} specErr={specErr} canEdit={false} onClose={() => setXem(null)} onEdit={() => {}} />}
+      {xem && <SpModal tab="dsncc" hidePrice={!giaOn} product={xem} specs={specs} specErr={specErr} canEdit={false} onClose={() => setXem(null)} onEdit={() => {}} />}
       {multiP && (
         <MrootPortal>
           <div className="qsc-ov qspl-ov" onMouseDown={e => { if (e.target === e.currentTarget) setMultiP(null) }}>
@@ -387,11 +397,12 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
         <h1>{o.ten}</h1>
         <LogoPick className="qs-pd-btn" onFile={f => L.upload(o.ten, f)}><Icon name="upload" size={14} /> {L.logos[o.ten] ? 'Đổi logo' : 'Thêm logo'}</LogoPick>
         {L.logos[o.ten] && <button type="button" className="qs-pd-btn" onClick={() => L.remove(o.ten)}><Icon name="x" size={14} /> Xoá logo</button>}
-        <span className="sum"><b>{o.sp.length}</b> sản phẩm · <b>{statDone ? projs.length : '…'}</b> dự án đang dùng{o.max > 0 ? <> · giá {money(o.min)} – {money(o.max)} đ</> : null}</span>
+        <span className="sum"><b>{o.sp.length}</b> sản phẩm · <b>{statDone ? projs.length : '…'}</b> dự án đang dùng{giaOn && o.max > 0 ? <> · giá {money(o.min)} – {money(o.max)} đ</> : null}</span>
       </div>
       <div className="qs-pd-tabs" role="tablist">
         {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]}{t[2] ? <small>{t[2]}</small> : null}</button>)}
       </div>
+      {!TABS.length && <div className="qs-pd-empty">Tài khoản chưa được cấp quyền xem mục nào của nhà cung cấp.</div>}
       {tab === 'sp' && (
         <div className="qs-pd-sec">
           <div className="qs-pd-spbar">
@@ -412,15 +423,15 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
           </div>
           {!sp.length ? <div className="qs-pd-empty">Không có sản phẩm khớp "{spq}".</div> : spv === 'table' ? (
             <div className="qs-pd-sp">
-              <div className="qs-pd-sprow head qs-sup-sprow"><span>Ảnh</span><span>Sản phẩm</span><span>Mã</span><span>Hạng mục</span><span>Trạng thái</span><span className="r">Giá</span><span /></div>
+              <div className="qs-pd-sprow head qs-sup-sprow" style={bang}><span>Ảnh</span><span>Sản phẩm</span><span>Mã</span><span>Hạng mục</span><span>Trạng thái</span>{giaOn && <span className="r">Giá</span>}<span /></div>
               {sp.map(p => (
-                <div key={p.recordId || p.ma} className="qs-pd-sprow qs-sup-sprow qs-sup-click" {...mo(p)}>
+                <div key={p.recordId || p.ma} className="qs-pd-sprow qs-sup-sprow qs-sup-click" style={bang} {...mo(p)}>
                   <ProductThumb product={p} size={44} src={img1(p.hinhAnh)} />
                   <span className="nm" title={p.ten}>{p.ten}</span>
                   <span>{p.ma || '—'}</span>
                   <span>{p.hangMuc || '—'}</span>
                   <span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>
-                  <span className="r b">{money(p.donGiaBan)} đ</span>
+                  {giaOn && <span className="r b">{money(p.donGiaBan)} đ</span>}
                   {acts(p, true)}
                 </div>
               ))}
@@ -431,7 +442,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                 <div key={p.recordId || p.ma} className="qs-sup-spli qs-sup-click" {...mo(p)}>
                   <span className="im"><ProductThumb product={p} size={96} src={img1(p.hinhAnh)} /></span>
                   <div className="tx"><b title={p.ten}>{p.ten}</b><span>{[p.ma, p.hangMuc, p.ncc].filter(v => s_(v)).join(' · ')}</span><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span></div>
-                  <b className="tt">{money(p.donGiaBan)} đ</b>
+                  {giaOn && <b className="tt">{money(p.donGiaBan)} đ</b>}
                   {acts(p)}
                 </div>
               ))}
@@ -443,7 +454,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                 <div className="img"><ProductThumb product={p} size={150} src={img1(p.hinhAnh)} /></div>
                 <b title={p.ten}>{p.ten}</b>
                 <span className="br">{[p.ma, p.hangMuc].filter(v => s_(v)).join(' · ')}</span>
-                <div className="ft"><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span><b className="tt">{money(p.donGiaBan)} đ</b></div>
+                <div className="ft"><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>{giaOn && <b className="tt">{money(p.donGiaBan)} đ</b>}</div>
                 {acts(p, spv === 'small')}
               </div>
             ))}
@@ -491,7 +502,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                 const lien = [lh.dienThoai, lh.diaChi].filter(v => s_(v)).join(' · ')
                 return (
                   <div key={d} role="button" tabIndex={0} className="qs-sup-pjc qs-sup-dc" title={'Xem ' + o.dist[d] + ' sản phẩm ' + o.ten + ' của ' + d}
-                    onClick={e => { if (e.target.closest && e.target.closest('input,.qs-sup-logobtn')) return; setDist(d); setHm(''); setTab('sp') }} onKeyDown={e => { if (e.key === 'Enter') { setDist(d); setHm(''); setTab('sp') } }}>
+                    onClick={e => { if (e.target.closest && e.target.closest('input,.qs-sup-logobtn')) return; toDist(d) }} onKeyDown={e => { if (e.key === 'Enter') toDist(d) }}>
                     <span className={'cv' + (logo ? '' : x.imgs.length ? ' col' : '')} style={{ '--h': hue_(d) }} {...L.dropProps(d)}>
                       {logo ? <img src={mediaUrl(logo)} alt={'Logo ' + d} loading="lazy" />
                         : x.imgs.length ? x.imgs.map((u, j) => <i key={j}><img src={u} alt="" loading="lazy" /></i>)
@@ -501,9 +512,9 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                     </span>
                     <span className="tx">
                       <b>{d}</b>
-                      <span>{x.max > 0 ? (x.min === x.max ? money(x.min) + ' đ' : money(x.min) + ' – ' + money(x.max) + ' đ') : 'Chưa có giá'}</span>
+                      {giaOn && <span>{x.max > 0 ? (x.min === x.max ? money(x.min) + ' đ' : money(x.min) + ' – ' + money(x.max) + ' đ') : 'Chưa có giá'}</span>}
                       {hmT.length > 0 && <span className="hm">{hmT.slice(0, 3).map(h => <em key={h}>{h}</em>)}{hmT.length > 3 && <em>+{hmT.length - 3}</em>}</span>}
-                      <small className={lien ? '' : 'nil'}>{lien || 'Chưa có thông tin liên hệ'}</small>
+                      {lhOn && <small className={lien ? '' : 'nil'}>{lien || 'Chưa có thông tin liên hệ'}</small>}
                     </span>
                   </div>
                 )

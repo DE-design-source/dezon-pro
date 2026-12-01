@@ -5,7 +5,7 @@ import AdmDlg from './AdmDlg'
 import '../congty/congty.css'
 import { PERM_TABS, WORK_TABS, PAGE_TABS } from '../../state/store'
 import { ROLE_LBL, roleCls_, fmtDateTime_ } from './adminUtil'
-import { expandGrants, countModules } from './accessUtil'
+import { expandGrants, countModules, countItems } from './accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { getLeadScope } from '../../../KinhDoanh/api'
 
@@ -77,7 +77,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
                 <span className="qsa-ud-mode">{acc.custom ? 'Tuỳ chỉnh' : 'Theo mặc định cũ'}</span></h4>
                 <p>{u.role === 'admin' ? 'Quản trị công ty: quyền trong trần của công ty' + (acc.custom ? ', đã giới hạn riêng.' : '.')
                   : u.role === 'subadmin' ? 'Quyền thực = trần công ty ∩ quyền được cấp. Admin cấp quyền cho nhân viên trong phạm vi các quyền này.'
-                  : 'Quyền thực = trần công ty ∩ quyền được cấp. Tab chỉ ghi tên = đủ mọi thao tác.'}</p></div>
+                  : 'Quyền thực = trần công ty ∩ quyền được cấp. Tab chỉ ghi tên = đủ mọi thao tác và mọi mục.'}</p></div>
               {accMods.map(m => (
                 <div key={m.key} className="qsa-ud-grp">
                   <span className="qsa-ud-gt">{m.label}</span>
@@ -85,8 +85,12 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
                     {m.tabs.filter(t => acc.eff[m.key][t.key]).map(t => {
                       const a = acc.eff[m.key][t.key]
                       const all = a.length === t.actions.length
-                      return <span key={t.key} className="qsa-ud-chip on" title={a.map(x => actLbl[x] || x).join(', ')}>
-                        <QsIcon name="check" size={10} />{t.label}{all ? null : <i>· {a.map(x => actLbl[x] || x).join(', ')}</i>}</span>
+                      const ci = countItems(acc.eff, acc.cat, m.key, t.key)
+                      const tip = [a.map(x => actLbl[x] || x).join(', '), ci.hidden ? 'Ẩn: ' + ci.hiddenLabels.join(', ') : '',
+                        ci.readonly ? 'Chỉ xem: ' + ci.readonlyLabels.join(', ') : ''].filter(Boolean).join('\n')
+                      return <span key={t.key} className="qsa-ud-chip on" title={tip}>
+                        <QsIcon name="check" size={10} />{t.label}{all ? null : <i>· {a.map(x => actLbl[x] || x).join(', ')}</i>}
+                        {ci.hidden ? <i className="hid">· ẩn {ci.hidden} mục</i> : null}{ci.readonly ? <i className="hid">· {ci.readonly} mục chỉ xem</i> : null}</span>
                     })}
                   </div>
                 </div>

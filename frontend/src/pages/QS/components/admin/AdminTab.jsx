@@ -24,6 +24,7 @@ function readUCols() {
   return new Set(UCOLS.map(c => c[0]))
 }
 import * as hrApi from '../../../ChamCong/api'
+import { anVon_ } from '../../lib/purchase'
 import CompanyCard from './CompanyCard'
 import PurDetail from './PurDetail'
 import DxDetail from './DxDetail'
@@ -567,7 +568,7 @@ function PurCard({ purs, onOpen, onResolve }) {
         const scls = PUR_CLS[r.status] || 'pending'
         return (
           <RqItem key={r.maDon} cls={scls} clickable icon="cart" onClick={() => onOpen(r.maDon)}
-            title={<><b>{r.maDon}</b> · {r.supplier || '—'} · <span className="qsa-rq-amt">{money(r.total)}đ</span>
+            title={<><b>{r.maDon}</b> · {r.supplier || '—'}{anVon_(r) ? null : <> · <span className="qsa-rq-amt">{money(r.total)}đ</span></>}
               <span className="qsa-rq-view"><QsIcon name="eye" size={12} /> Xem chi tiết</span></>}
             meta={<>Người gửi <b>{r.requester || '—'}</b>{r.phongBan ? (' · ' + r.phongBan) : ''} · Dự án {r.project || '—'} · {r.soSp || 0} SP
               {r.resolver ? <span className="qsa-rq-by">Xử lý bởi {r.resolver}{r.resolvedAt ? ' · ' + fmtDateTime_(r.resolvedAt) : ''}</span> : null}</>}
@@ -596,7 +597,7 @@ function DxCard({ dxs, onOpen, onResolve }) {
           <RqItem key={r.ma} cls={scls} clickable icon={DX_ICO_[r.loai] || 'gauge'} onClick={() => onOpen(r.ma)}
             title={<><b>{r.ma}</b> · {DX_TEN_[r.loai] || 'Đề xuất'} · {r.supplier || '—'}
               <span className="qsa-rq-view"><QsIcon name="eye" size={12} /> Xem chi tiết</span></>}
-            meta={<>Người gửi <b>{r.requester || '—'}</b>{r.phongBan ? (' · ' + r.phongBan) : ''} · Dự án {r.project || '—'} · {tien}</>}
+            meta={<>Người gửi <b>{r.requester || '—'}</b>{r.phongBan ? (' · ' + r.phongBan) : ''} · Dự án {r.project || '—'}{anVon_(r) ? null : <> · {tien}</>}</>}
             badgeCls={scls} badgeText={r.status || ''}
             actions={scls === 'pending' ? <>
               <button type="button" className="qsa-btn blue xs" onClick={e => { e.stopPropagation(); onResolve(r.ma, true) }}>Duyệt</button>

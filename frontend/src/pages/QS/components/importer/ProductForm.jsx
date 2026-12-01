@@ -16,6 +16,7 @@ import GhiPicker from './GhiPicker'
 import { impGroups_, vsApply_, dbCalcDaiLy_, tdSave_ } from './importLogic'
 import VariantTable from '../common/VariantTable'
 import { varCols_ } from '../../lib/variants'
+import { useSpItems, impDeny, impHideLabel, impHideDl } from '../products/list/spItems'
 import { pendingEditCancel_, impCbAdd_, impCbDel_, impCbSL_, impCbSearch_, cbLbl_ } from './importActions'
 
 /* Cột trái tab Nhập dữ liệu (port renderImport / dbInput / dbCard_ / vsApplyHM_ / impCbRender_ / varPreview_, PUB/nhap.js:151-164,
@@ -101,6 +102,7 @@ function DbField({ f, idx, vals, vs, goiY, maCo }) {
 
 function ComboCard({ form, loai, specs }) {
   const { products } = useQs()
+  const dl = !impDeny('giaDaiLy')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const ds = form.combo || []
@@ -122,7 +124,7 @@ function ComboCard({ form, loai, specs }) {
                     <button key={p.recordId} className="qsi-cb-sug" onMouseDown={e => e.preventDefault()}
                       onClick={() => { if (impCbAdd_(p)) setQ('') }}>
                       {im ? <img src={mediaUrl(im)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qsi-cb-img" />}
-                      <span className="qsi-cb-sug-nm">{p.ten || ''}<i>{(p.ma || '') + (lbl ? ' · ' + lbl : '') + (p.donGiaBan ? ' · ' + money(p.donGiaBan) + 'đ' : '')}</i></span>
+                      <span className="qsi-cb-sug-nm">{p.ten || ''}<i>{(p.ma || '') + (lbl ? ' · ' + lbl : '') + (dl && p.donGiaBan ? ' · ' + money(p.donGiaBan) + 'đ' : '')}</i></span>
                     </button>
                   )
                 })}
@@ -137,7 +139,7 @@ function ComboCard({ form, loai, specs }) {
           <div className="qsi-cb-item" key={String(x.recordId)}>
             {im ? <img className="qsi-cb-img" src={mediaUrl(im)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qsi-cb-img" />}
             <div className="qsi-cb-info"><div className="qsi-cb-nm" title={x.ten || ''}>{x.ten || ''}</div>
-              <div className="qsi-cb-sub">{(x.ma || '') + (x.donGiaBan ? ' · ' + money(x.donGiaBan) + 'đ' : '')}</div></div>
+              <div className="qsi-cb-sub">{(x.ma || '') + (dl && x.donGiaBan ? ' · ' + money(x.donGiaBan) + 'đ' : '')}</div></div>
             <label className="qsi-cb-sl" title="Số lượng đi kèm cho mỗi sản phẩm chính">×<input type="number" min="1" step="1" value={Number(x.comboSL) || 1} onChange={e => impCbSL_(i, e.target.value)} /></label>
             <button className="qsi-cb-del" title="Bỏ khỏi combo" onClick={() => impCbDel_(i)}><QsIcon name="x" size={14} /></button>
           </div>
@@ -155,7 +157,7 @@ function VarCard({ form, loai, vs }) {
   return (
     <DbCard title="Biến thể (tuỳ chọn)" ic="sliders" note="Mỗi dòng = 1 sản phẩm (cùng tên, thông số chung ở trên). Ô để trống dùng giá trị chung; mỗi biến thể có Mã, Giá, Ảnh riêng.">
       <VariantTable cols={cols} rows={form.varRows || []} onChange={fn => impForm(F => ({ varRows: fn(F.varRows || []) }))}
-        maGoc={form.vals['MÃ SẢN PHẨM'] || ''} giaGoc={form.vals['GIÁ BÁN LẺ'] || ''} />
+        maGoc={form.vals['MÃ SẢN PHẨM'] || ''} giaGoc={form.vals['GIÁ BÁN LẺ'] || ''} noGia={impDeny('giaBanLe')} />
     </DbCard>
   )
 }
@@ -171,6 +173,7 @@ function GhiCard({ form, projSelRef }) {
 export default function ProductForm({ specs, specErr, onRetrySpecs }) {
   const form = useImp(s => s.form)
   const { products: dsSP } = useQs()
+  useSpItems()   // mục nhỏ bị bỏ quyền: ô giá, combo, biến thể, ghi danh, nhập từ file
   const loai = useImp(s => s.loai)
   /* danh sách Thương hiệu / NCC đã có (không trùng theo chữ thường), xếp theo chữ cái. Thương hiệu chỉ GỢI Ý của ngành đang chọn
      (SP cùng ngành, nganhCuaSP_); ngành chưa có SP nào thì gợi ý tất cả. Gõ thương hiệu mới vẫn được. */
@@ -219,10 +222,11 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
       )}
       {groups.map(gr => {
         const base = idx; idx += gr.f.length
-        let fs = gr.f.map((f, k) => [f, base + k])
+        let fs = gr.f.map((f, k) => [f, base + k]).filter(x => (x[0][2] === 'calc' ? !impHideDl() : !impHideLabel(x[0][0])))
+        if (!fs.length) return null
         if (gr.vs) fs = fs.filter(x => vs.cho.indexOf(x[0][0]) >= 0).sort((a, b) => vs.cho.indexOf(a[0][0]) - vs.cho.indexOf(b[0][0]))
         return (
-          <DbCard key={gr.g} title={gr.g} ic={DB_GICON[gr.g] || 'doc'} note={gr.note}>
+          <DbCard key={gr.g} title={gr.g} ic={DB_GICON[gr.g] || 'doc'} note={/Giá đại lý/.test(gr.note || '') && impHideDl() ? undefined : gr.note}>
             {gr.vs && !vs.hm ? <div className="qsi-vs-empty qsi-dbnote">{String(form.vals['HẠNG MỤC'] || '').trim()
               ? <>Hạng mục tự điền <b>{form.vals['HẠNG MỤC']}</b> chưa có bộ thông số riêng — ghi thông số vào <b>Tính năng</b> / <b>Ghi chú</b>.</>
               : <>Chọn <b>Hạng mục</b> ở phần Thông tin cơ bản để hiện đúng thông số của hạng mục đó.</>}</div> : null}
@@ -230,9 +234,9 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
           </DbCard>
         )
       })}
-      <ComboCard form={form} loai={loai} specs={specs} />
-      <VarCard form={form} loai={loai} vs={vs} />
-      <GhiCard form={form} projSelRef={projSelRef} />
+      {!impDeny('combo') && <ComboCard form={form} loai={loai} specs={specs} />}
+      {!impDeny('variants') && <VarCard form={form} loai={loai} vs={vs} />}
+      {!impDeny('ghi') && <GhiCard form={form} projSelRef={projSelRef} />}
       {pendEdit ? (
         <div className="qsi-savebar">
           <div className="qsi-pe-note"><QsIcon name="edit" size={14} /> Đang sửa 1 sản phẩm trong danh sách chờ — chỉnh xong bấm <b>Cập nhật</b></div>
@@ -245,7 +249,7 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
           <button className="qsi-btn qsi-sm" onClick={pendingEditCancel_}>Xoá form</button>
         </div>
       )}
-      <BulkImport specs={specs} loai={loai} hmVal={form.vals['HẠNG MỤC'] || ''} />
+      {!impDeny('bulk') && <BulkImport specs={specs} loai={loai} hmVal={form.vals['HẠNG MỤC'] || ''} />}
     </div>
   )
 }

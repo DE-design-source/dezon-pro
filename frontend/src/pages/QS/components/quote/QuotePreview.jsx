@@ -5,7 +5,7 @@ import { bgDocW_ } from '../../lib/quote.js'
 import { docScreenCss, bgFontHref_, fitA4_, balanceCols_ } from './docCss'
 import { hDoGhi_, hChoGhi_ } from './docModel'
 import { useQuoteUi, bgGoPage, bgSetZoom_, bgSetView, setColW, setQ } from './quoteState'
-import { useQsCan } from '../../state/qsAccess'
+import { useQsCan, useQsItem } from '../../state/qsAccess'
 import { bgColDrop } from './quoteActions'
 import { qsToast as toastMsg, qsConfirm } from '../common/dialogs'
 import { tuyGop_, tuyLuuToanBo } from './tuyMau'
@@ -22,13 +22,15 @@ const ZOOMS = [['fit', 'Vừa khung'], ['75', '75%'], ['100', '100%'], ['125', '
    có nút Xuất Excel / PDF ngay trên thanh); Chỉnh sửa = sang chế độ sửa tờ bìa / bảng */
 export function ModeSeg() {
   const q = useQuoteUi()
-  const canEdit = useQsCan()('export', 'edit')   // N21: không có quyền Sửa thì chỉ còn Xem trước
+  const qi = useQsItem()
+  const canEdit = useQsCan()('export', 'edit') && qi('export', 'editView')   // N21: không có quyền Sửa / mục Chỉnh sửa thì chỉ còn Xem trước
+  const canDoc = qi('export', 'docView')
   const xem = () => (q.bgView === 'doc' ? setQ(s => ({ bgFull: !s.bgFull })) : bgSetView('doc'))
   return (
     <div className="qs-qt-mode">
-      <button type="button" className={q.bgView === 'doc' ? 'on' : ''} onClick={xem}
-        title={q.bgView === 'doc' ? (q.bgFull ? 'Thoát xem toàn khung' : 'Xem toàn khung (ẩn cột thiết lập) để kiểm tra trước khi xuất') : 'Xem trước trang báo giá'}><Icon name="eye" size={14} />Xem trước &amp; Xuất</button>
-      {canEdit && <button type="button" className={q.bgView === 'edit' ? 'on' : ''} onClick={() => bgSetView('edit')}><Icon name="sliders" size={14} />Chỉnh sửa</button>}
+      {canDoc && <button type="button" className={q.bgView === 'doc' ? 'on' : ''} onClick={xem}
+        title={q.bgView === 'doc' ? (q.bgFull ? 'Thoát xem toàn khung' : 'Xem toàn khung (ẩn cột thiết lập) để kiểm tra trước khi xuất') : 'Xem trước trang báo giá'}><Icon name="eye" size={14} />Xem trước &amp; Xuất</button>}
+      {canEdit && <button type="button" className={q.bgView === 'edit' || !canDoc ? 'on' : ''} onClick={() => bgSetView('edit')}><Icon name="sliders" size={14} />Chỉnh sửa</button>}
     </div>
   )
 }
@@ -283,7 +285,7 @@ export default function QuotePreview({ pages, mau, chu, vat, onExport }) {
     setColW({ ...(q.bgColW || {}), ...w }, true)
     toastMsg('Đã dàn trang tối ưu cho ' + ks.length + ' cột')
   }
-  const giua = [m.dong ? m.dong + ' dòng · ' + money(m.tien || 0) + ' đ' : '']
+  const giua = [m.dong ? m.dong + ' dòng' + (m.tien == null ? '' : ' · ' + money(m.tien || 0) + ' đ') : '']
   return (
     <main className="qsq-main">
       <div className="qsq-bar">

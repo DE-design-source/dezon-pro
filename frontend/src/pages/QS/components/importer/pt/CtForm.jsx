@@ -5,6 +5,7 @@ import { PT_LOAI, ptNccList_ } from '../../../lib/phantho.js'
 import { nodeName } from '../../../lib/tree.js'
 import { CT_DEMUC_CHON, ctDeMucNhan_ } from '../../products/pt/ptCore'
 import { ctGiaSync_ } from './ctImpStore'
+import { impDeny } from '../../products/list/spItems'
 
 /* Form nhập công tác Phần thô của trang Nhập dữ liệu (ctFormHtml2_ pre 'imp' + ctGrpRenderCards_ / ctGrpAddCard_ / ctCardAdd_ /
    ctCardSave_ / ctRowDel_ / ctGrpDel_ / ctModePick_ / ctModeSync_ / ctGiaSync_ / ctPrev_ / ctDeMucSync_ / ctListOpen_, PUB/phantho.js:883-1067).
@@ -26,7 +27,7 @@ const Lbl = ({ t, req }) => <label>{t}{req ? <> <span className="qsip-req">*</sp
 const Note = ({ children }) => <p className="qsi-dbnote qsip-note">{children}</p>
 
 /* Dòng xem trước: đúng như dòng sẽ nằm trong bảng khái toán (ctPrev_) */
-function Prev({ d }) {
+function Prev({ d, noNT }) {
   const m = d.mode || 'item', dvt = String(d.dvt || '').trim() || '—'
   const dg = ptMoneyN_(d.dg), nt = ptMoneyN_(d.dgnt)
   const kl = m === 'item' ? (ptN(String(d.kl).trim()) || 0) : (ptN(String(d.dt).trim()) * (ptN(String(d.hs).trim()) || 0))
@@ -35,13 +36,14 @@ function Prev({ d }) {
   return (
     <div className="qsip-prev"><span className="pv-l">Dòng trong bảng</span>
       <b>{ptQty(kl || 0)} {dvt} × {money(dg)} đ = {money(tt)} đ</b>
-      {nt ? <i className={ln < 0 ? 'neg' : ''}>Lợi nhuận {money(ln)} đ · {pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
+      {noNT ? null : nt ? <i className={ln < 0 ? 'neg' : ''}>Lợi nhuận {money(ln)} đ · {pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
     </div>
   )
 }
 
 export default function CtForm({ form, set, hmList, congTac }) {
   const d = form.d, grps = form.grps
+  const noNT = impDeny('ptGia')   // mục nhỏ của quyền: giá nhà thầu (giá đại lý), %Chiết khấu, lợi nhuận
   const m = d.mode || 'item'
   const upd = patch => set(F => ({ d: { ...F.d, ...patch } }))
   const gia = (k, v) => set(F => ({ d: ctGiaSync_({ ...F.d, [k]: v }, k) }))
@@ -56,7 +58,7 @@ export default function CtForm({ form, set, hmList, congTac }) {
       </div>
     </div>
   )
-  const show = { kl: m === 'item', dt: m === 'area' || m === 'area0', hs: m === 'area' || m === 'area0', dgnt: m === 'item', ck: m === 'item', dg: m === 'item' || m === 'area' }
+  const show = { kl: m === 'item', dt: m === 'area' || m === 'area0', hs: m === 'area' || m === 'area0', dgnt: m === 'item' && !noNT, ck: m === 'item' && !noNT, dg: m === 'item' || m === 'area' }
   const tu = ctDeMucNhan_(d.hangMuc)
 
   return (
@@ -83,13 +85,13 @@ export default function CtForm({ form, set, hmList, congTac }) {
 
       <section className="qsip-s">
         <h3 className="qsip-h"><span className="qsip-hic"><QsIcon name="money" size={18} /></span>Thông tin giá bán</h3>
-        <Note>Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu). Nhập giá đại lý thì %Chiết khấu tự tính ngược lại.</Note>
+        {!noNT && <Note>Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu). Nhập giá đại lý thì %Chiết khấu tự tính ngược lại.</Note>}
         <div className="qsip-g">
           {show.dg && <div className="qsip-f"><Lbl t="Giá bán lẻ" req /><div className="qsip-i"><input className="qsip-money" inputMode="numeric" value={d.dg} placeholder="VD: 450.000" onChange={e => gia('dg', e.target.value)} /><span className="qsip-u">VND</span></div></div>}
           {show.ck && <div className="qsip-f"><Lbl t="%Chiết khấu" req /><div className="qsip-i"><input className="qsip-money" inputMode="decimal" value={d.ck} placeholder="VD: 10" onChange={e => gia('ck', e.target.value)} /><span className="qsip-u">%</span></div></div>}
           {show.dgnt && <div className="qsip-f"><Lbl t="Giá đại lý" req /><div className="qsip-i"><input className="qsip-money" inputMode="numeric" value={d.dgnt} placeholder="Tự tính" onChange={e => gia('dgnt', e.target.value)} /><span className="qsip-u">VND</span></div></div>}
           {inp('dvt', 'Đơn vị tính', 'VD: gói · m · m2 · tim', 1, DL.dvt)}
-          <div className="qsip-f qsip-span2"><label>&nbsp;</label><Prev d={d} /></div>
+          <div className="qsip-f qsip-span2"><label>&nbsp;</label><Prev d={d} noNT={noNT} /></div>
         </div>
       </section>
 

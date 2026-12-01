@@ -11,6 +11,7 @@ import { csMyCols_, csMyOn_, csMyApply_, csMyKey_, csQuickLabel_, csPresetCols_,
 import { useSpUi, setU, clearSel } from '../list/spStore'
 import { lsJson, lsSet, lsGet, foldCols_, foldColsToggle_, spMoveCol_, SP_PER, spPageNums_ } from '../list/spModel'
 import { setPer } from '../list/spStore'
+import { useSpItems, spDeny, ptHide, ptLock } from '../list/spItems'
 import { PresetPop, BulkEditPop } from '../list/SpPops'
 import { ptTpl_, ptVals_, ptLoaiNgan_, CT_BULK_F, ptOvrAll_ } from './ptCore'
 import {
@@ -50,9 +51,15 @@ export default function ProductsPtMode({ catBtn } = {}) {
   const rootRef = useRef(null)
 
   const isAdmin = isAdminRole_(me)
+  /* Mục nhỏ bị bỏ quyền: cột giá nhà thầu / đơn giá, Bộ lọc, Sửa nhanh, Sửa hàng loạt, Thông tin công tác */
+  const qSig = useSpItems()
+  const hideFlt = spDeny('filter'), hideInfo = spDeny('productInfo'), quickOk = !spDeny('quickEdit'), bulkOk = !spDeny('bulkEdit')
+  const editOn = P.edit && quickOk
   const canDuyet = U.perm ? !!U.perm.duyet : true
   const maDA = cur ? cur.maDA : ''
-  const f = U.f || {}
+  // lọc theo khối / cột không được xem: bỏ qua
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const f = useMemo(() => { if (hideFlt) return {}; const o = U.f || {}; if (!ptHide('dg')) return o; const n = { ...o }; delete n.min; delete n.max; return n }, [U.f, hideFlt, qSig])
 
   /* ---------- Dữ liệu ---------- */
   const tpl = useMemo(() => ptTpl_(maDA, congTac), [maDA, congTac])
@@ -79,8 +86,10 @@ export default function ProductsPtMode({ catBtn } = {}) {
   const selRows = () => all.filter(r => U.sel[ptSelKey_(r)])
 
   /* ---------- Cột ---------- */
-  const colList = useMemo(() => ptColList_(cfg.order), [cfg.order])
-  const visCols = useMemo(() => ptVisCols_(cfg.order, cfg.on), [cfg.order, cfg.on])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const colList = useMemo(() => ptColList_(cfg.order).filter(c => !ptHide(c.k)), [cfg.order, qSig])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const visCols = useMemo(() => ptVisCols_(cfg.order, cfg.on).filter(c => !ptHide(c.k)), [cfg.order, cfg.on, qSig])
   const tab = useMemo(() => ptColset_(colList), [colList])
   const onMap = useMemo(() => { const m = {}; tab.keys().forEach(k => { m[k] = ptColOn_(cfg.on, k) }); return m }, [tab, cfg.on])
   const username = (me && me.username) || ''
@@ -97,7 +106,8 @@ export default function ProductsPtMode({ catBtn } = {}) {
   function colAll(on) { const m = { ...cfg.on }; colList.forEach(c => { if (c.k !== 'ten' && c.k !== 'stt') m[c.k] = !!on }); saveCfg({ on: m }) }
   function colCoBan() { const m = {}; tab.keys().slice(0, 4).forEach(k => { m[k] = 1 }); colSet(m) }
   async function mineSave() {
-    const keys = tab.keys().filter(k => onMap[k])
+    const cu = (me && me.uiPrefs && me.uiPrefs[tab.pref]) || lsJson(csMyKey_('sp', username), null)
+    const keys = tab.keys().filter(k => onMap[k]).concat((Array.isArray(cu) ? cu : []).filter(k => ptHide(k)))
     lsSet(csMyKey_('sp', username), JSON.stringify(keys))
     setPop(null)
     try {
@@ -125,7 +135,7 @@ export default function ProductsPtMode({ catBtn } = {}) {
   /* Edit: hiện TẤT CẢ cột nhập được; tắt thì trả bộ cột cũ (spEditToggle nhánh Phần thô) */
   function editToggle() {
     const on = !P.edit
-    if (on) { const bak = { ...cfg.on }, n = { ...cfg.on }; PT_COLS.forEach(c => { if (c.e) n[c.k] = 1 }); setP({ edit: true, onBak: bak, cfg: { ...cfg, on: n } }) }
+    if (on) { const bak = { ...cfg.on }, n = { ...cfg.on }; PT_COLS.forEach(c => { if (c.e && !ptLock(c.k)) n[c.k] = 1 }); setP({ edit: true, onBak: bak, cfg: { ...cfg, on: n } }) }
     else setP({ edit: false, onBak: null, cfg: { ...cfg, on: P.onBak || cfg.on } })
     toast(on ? 'Sửa nhanh: gõ đơn giá / thông số ngay trên bảng, rời ô là lưu (áp cho cả thư viện)' : 'Đã tắt chế độ sửa nhanh')
   }
@@ -176,7 +186,7 @@ export default function ProductsPtMode({ catBtn } = {}) {
     resize: (k, px, done) => { const nw = { ...cfg.w, [k]: px }; if (done) saveCfg({ w: nw }); else setP({ cfg: { ...cfg, w: nw } }) },
     selAll: on => { const sel = {}; if (on) pageRows.forEach(r => { sel[ptSelKey_(r)] = 1 }); setU({ sel }) },
     selToggle: (k, on) => setU(s => { const sel = { ...s.sel }; if (on) sel[k] = 1; else delete sel[k]; return { sel } }),
-    open: r => setDlg({ kind: 'detail', r }),
+    open: hideInfo ? null : r => setDlg({ kind: 'detail', r }),
     fav: r => { const c = ctOfRow(r); if (c) ctFav_(c.id, !c.yeuThich) },
     add: r => ptAddOne_(tpl, r),
     duyet: r => { const c = ctOfRow(r); if (c) ctDuyet_(c.id, !c.daDuyet) },
@@ -238,13 +248,13 @@ export default function ProductsPtMode({ catBtn } = {}) {
             {fltN > 0 && <button type="button" className="qsc-btn qspl-xs" onClick={fltReset}>Xoá lọc</button>}
           </div>
         </div>
-        <button type="button" className={`qsc-btn qspl-sm${P.edit ? ' on' : ''}`} onClick={editToggle}
+        {quickOk && <button type="button" className={`qsc-btn qspl-sm${P.edit ? ' on' : ''}`} onClick={editToggle}
           title={P.edit ? 'Tắt chế độ sửa nhanh' : 'Sửa nhanh ngay trên bảng — hiện tất cả cột nhập liệu'}>
           <QsIcon name={P.edit ? 'check' : 'edit'} size={14} /> {P.edit ? 'Xong' : 'Edit'}
-        </button>
-        <button type="button" className={`qsc-btn qspl-sm${fltN ? ' on' : ''}`} onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'flt' ? null : { kind: 'flt', anchor: a })) }}>
+        </button>}
+        {!hideFlt && <button type="button" className={`qsc-btn qspl-sm${fltN ? ' on' : ''}`} onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'flt' ? null : { kind: 'flt', anchor: a })) }}>
           <QsIcon name="sliders" size={14} /> Bộ lọc{fltN > 0 && <span className="qspl-fbadge">{fltN}</span>}
-        </button>
+        </button>}
         <button type="button" className="qsc-btn qspl-sm" disabled={xlsBusy} onClick={() => exportXlsx(nSel ? selRows() : list)}
           title={nSel ? ('Tải ' + nSel + ' công tác đã chọn ra Excel') : 'Tải toàn bộ danh sách đang lọc ra Excel'}>
           <QsIcon name="download" size={14} /> <span>{nSel ? ('Tải Excel (' + nSel + ')') : 'Tải Excel'}</span>
@@ -273,7 +283,7 @@ export default function ProductsPtMode({ catBtn } = {}) {
       </div>
 
       {ctNote}
-      <PtTable cols={visCols} rows={pageRows} no0={no0} w={cfg.w} sel={U.sel} edit={P.edit} ovr={ovr} phanTho={phanTho} projData={projData}
+      <PtTable cols={visCols} rows={pageRows} no0={no0} w={cfg.w} sel={U.sel} edit={editOn} ovr={ovr} phanTho={phanTho} projData={projData}
         canDuyet={canDuyet} isAdmin={isAdmin} on={tableOn} />
 
       <div className="qspl-pgbar">
@@ -302,16 +312,16 @@ export default function ProductsPtMode({ catBtn } = {}) {
             <button type="button" className="qspl-bb-b primary" onClick={() => ptBulkAdd_(tpl, selRows())}><QsIcon name="plus" size={15} /> Thêm vào bảng khái toán</button>
             <button type="button" className="qspl-bb-b" onClick={() => ctFavBulk_(selRows(), 1)} title="Lưu vào danh sách yêu thích"><QsIcon name="star" size={15} /> Yêu thích</button>
             {canDuyet && <button type="button" className="qspl-bb-b" onClick={() => ctDuyetBulk_(selRows(), 1)} title="Đánh dấu Đã duyệt"><QsIcon name="check" size={15} /> Duyệt</button>}
-            <button type="button" className="qspl-bb-b" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'bbedit' ? null : { kind: 'bbedit', anchor: a })) }} title="Đổi một trường cho tất cả dòng đã chọn">
+            {bulkOk && <button type="button" className="qspl-bb-b" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'bbedit' ? null : { kind: 'bbedit', anchor: a })) }} title="Đổi một trường cho tất cả dòng đã chọn">
               <QsIcon name="edit" size={15} /> Sửa hàng loạt <i className="car">▾</i>
-            </button>
+            </button>}
             <div className="qspl-bb-sep" />
             <button type="button" className="qspl-bb-ic" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'bbmore' ? null : { kind: 'bbmore', anchor: a })) }} title="Thao tác khác">⋯</button>
           </div>
         </MrootPortal>
       )}
 
-      {pop && pop.kind === 'flt' && (
+      {pop && pop.kind === 'flt' && !hideFlt && (
         <PtFilterPop anchor={pop.anchor} all={all} f={f} onSet={(k, v) => selFilter(k, v)} onReset={fltReset} onClose={() => setPop(null)} />
       )}
       {pop && pop.kind === 'preset' && (
@@ -320,8 +330,8 @@ export default function ProductsPtMode({ catBtn } = {}) {
           onMine={() => { setPop(null); if (!mine) return; colSet(csMyApply_(tab, mine)); toast('Đã bật bộ cột của tôi') }}
           onSaveMine={mineSave} onClearMine={mineClear} onClose={() => setPop(null)} />
       )}
-      {pop && pop.kind === 'bbedit' && nSel > 0 && (
-        <BulkEditPop anchor={pop.anchor} fields={CT_BULK_F.map(x => [x[0], x[1]])} n={nSel} toast={toast} onClose={() => setPop(null)}
+      {pop && pop.kind === 'bbedit' && nSel > 0 && bulkOk && (
+        <BulkEditPop anchor={pop.anchor} fields={CT_BULK_F.filter(x => !ptLock(x[0])).map(x => [x[0], x[1]])} n={nSel} toast={toast} onClose={() => setPop(null)}
           onApply={(fld, val) => ctBulkEditRun_(selRows(), fld, val)} />
       )}
       {pop && pop.kind === 'bbmore' && nSel > 0 && (
@@ -329,7 +339,7 @@ export default function ProductsPtMode({ catBtn } = {}) {
           onXlsx={() => exportXlsx(selRows())} onUnduyet={() => ctDuyetBulk_(selRows(), 0)} onUnfav={() => ctFavBulk_(selRows(), 0)} onDelete={() => ctDeleteBulk_(selRows())} />
       )}
 
-      {dlg && dlg.kind === 'detail' && (
+      {dlg && dlg.kind === 'detail' && !hideInfo && (
         <PtDetailModal r={liveRow(dlg.r)} ovr={ovr} projData={projData} onClose={() => setDlg(null)}
           onEditCt={c => setDlg({ kind: 'ct', id: c.id })} onAdd={r => ptAddOne_(tpl, r)} />
       )}

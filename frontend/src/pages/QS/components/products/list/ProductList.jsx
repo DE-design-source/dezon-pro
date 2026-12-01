@@ -26,11 +26,12 @@ import { useFitLevel } from '../../common/useFitLevel'
 import SpModal, { MultiProjPop } from './SpModal'
 import { CatPop, FilterPop, PresetPop, BulkEditPop, MorePop, CopyMenu, ColMenu, OverPop } from './SpPops'
 import { useSpUi, getU, setU, setPer, clearSel } from './spStore'
+import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spCardDl } from './spItems'
 import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
   spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
   SP_PER, spPageNums_, spNodeCount_, spScopeProducts_, SP_FLT_EMPTY, spFltCount_, spAnyFilter_, spSortNext_,
-  spDataList_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spTrungSet_, spTrungK_, spDistinctVals_,
+  spDataList_, spFltAllow_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spTrungSet_, spTrungK_, spDistinctVals_,
 } from './spModel'
 import {
   spFav, spFavBulk, spDuyet, spDuyetBulk, undoSubscribe, undoGet, spUndo_, spExportXlsx, spAddManyToProject_, spAddToProject,
@@ -81,6 +82,10 @@ export default function ProductList() {
   /* Phân quyền N21: QS > Danh sách sản phẩm > Thêm / Sửa / Xoá / Xuất (cùng quyền sửa cũ /product-permissions); duyệt SP theo M14.6 */
   const qsCan = useQsCan()
   const canEdit = (U.perm ? !!U.perm.edit : true) && qsCan('sanpham', 'edit')
+  /* Mục nhỏ bị bỏ quyền (spItems.js): cột, khối, giá; qSig đổi khi quyền đổi */
+  const qSig = useSpItems()
+  const hidePanel = spDeny('projPanel'), hideInfo = spDeny('productInfo'), hideFlt = spDeny('filter'), hideBt = spDeny('variants'), hideCb = spDeny('combo')
+  const quickOk = canEdit && !spDeny('quickEdit')
   const canAdd = qsCan('sanpham', 'create'), canDel = qsCan('sanpham', 'delete'), canX = qsCan('sanpham', 'export')
   // Duyệt SẢN PHẨM theo phân cấp (M14.6): chỉ khi /product-approval-rights cho phép; chưa tải / lỗi = không được (fail closed)
   const canDuyet = !!(U.perm && U.perm.duyetSp)
@@ -97,7 +102,8 @@ export default function ProductList() {
   const [layout, setLayoutSt] = useState(() => { const v = lsJson('qs_splayout', 'table'); return LAYOUTS.some(l => l[0] === v) ? v : 'table' })
   const setLayout = v => { setLayoutSt(v); lsSet('qs_splayout', JSON.stringify(v)) }
   /* Gộp biến thể (mặc định bật): các SP cùng nhóm biến thể / cùng mã thành 1 dòng có chip "Biến thể N"; tắt = mỗi SP 1 dòng. Nhớ trong máy (qs_spgroup) */
-  const [gopBT, setGopBTSt] = useState(() => lsJson('qs_spgroup', true) !== false)
+  const [gopBT0, setGopBTSt] = useState(() => lsJson('qs_spgroup', true) !== false)
+  const gopBT = gopBT0 && !hideBt
   const setGopBT = v => { setGopBTSt(v); lsSet('qs_spgroup', JSON.stringify(v)); setU({ page: 1 }) }
   /* Thanh công cụ luôn 1 dòng; thiếu chỗ thì gọn dần (data-fit, list.css): 1 = nút thao tác chỉ còn biểu tượng, 2 = nút chế độ xem
      chỉ còn biểu tượng, 3 = cho xuống dòng */
@@ -121,11 +127,15 @@ export default function ProductList() {
 
   /* ---------- Cột ---------- */
   const hmLoai = U.f.hangMuc || ''   // lọc "Hạng mục SP": dải chip chỉ còn thông số của loại đó
-  const cols = useMemo(() => spAllCols_(node, specs, hmLoai), [node, specs, hmLoai])
+  const hmLoai0 = hmLoai && (hideFlt || spHideCol('hang_muc')) ? '' : hmLoai
+  const allCols = useMemo(() => spAllCols_(node, specs, hmLoai0), [node, specs, hmLoai0])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cols = useMemo(() => allCols.filter(c => !spHideCol(c.k)), [allCols, qSig])
   const colOn = (U.colSc === sc && U.colOn) ? U.colOn : spColsLoad_(ngCols, sc)
   const savedOrder = U.order != null ? U.order : spCfgLoad_().order
   const w = U.w != null ? U.w : spCfgLoad_().w
-  const order = useMemo(() => spOrder_(savedOrder, cols), [savedOrder, cols])
+  // thứ tự giữ cả cột bị bỏ quyền: được cấp lại thì hiện đúng chỗ cũ
+  const order = useMemo(() => spOrder_(savedOrder, allCols), [savedOrder, allCols])
   const colList = useMemo(() => spColList_(cols, order), [cols, order])
   const visCols = useMemo(() => spVisCols_(cols, order, colOn), [cols, order, colOn])
   const tab = useMemo(() => spColset_(colList, ngCols), [colList, ngCols])
@@ -135,7 +145,7 @@ export default function ProductList() {
     const u = getU()
     if (u.colSc === sc && u.colOn) return
     let on = spColsLoad_(ngCols, sc), bak = null
-    if (u.edit) { bak = on; on = { ...on, thumb: 1 }; cols.forEach(c => { if (c.e) on[c.k] = 1 }) }
+    if (u.edit) { bak = on; on = { ...on, thumb: 1 }; cols.forEach(c => { if (c.e && !spLockCol(c.k)) on[c.k] = 1 }) }
     setU({ colSc: sc, colOn: on, colBak: bak, order: null, w: null })
   }, [sc, ngCols, cols])
 
@@ -200,6 +210,10 @@ export default function ProductList() {
   const [customsAll, setCustomsAll] = useState(() => lsJson(cuKey, []))
   useEffect(() => { setCustomsAll(lsJson(cuKey, [])) }, [cuKey])
   const customs = useMemo(() => (customsAll || []).filter(c => (c.node || '*') === sc), [customsAll, sc])
+  // bản để vẽ: bỏ cột không được xem; bản lưu giữ nguyên
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const customsV = useMemo(() => customs.map(c => ({ ...c, keys: (c.keys || []).filter(k => !spHideCol(k)) })), [customs, qSig])
+  const keepHidden_ = old => (Array.isArray(old) ? old : []).filter(k => spHideCol(k))   // cột bị bỏ quyền của bộ cũ: giữ khi lưu đè
   const saveCustoms = list => {
     const all = (customsAll || []).filter(c => (c.node || '*') !== sc).concat(list.map(c => ({ ...c, node: sc })))
     setCustomsAll(all); lsSet(cuKey, JSON.stringify(all))
@@ -251,7 +265,7 @@ export default function ProductList() {
   async function stripSaveOver(name) {
     if (!name) { await mineSave(null, true); setStripEdit(null); return }
     const keys = tab.keys().filter(k => onMap[k])
-    saveCustoms(customs.map(c => (c.name === name ? { name, keys } : c)))
+    saveCustoms(customs.map(c => (c.name === name ? { name, keys: keys.concat(keepHidden_(c.keys)) } : c)))
     toast('Đã lưu đè bộ cột "' + name + '" (' + keys.length + ' cột)')
     setStripEdit(null)
   }
@@ -262,12 +276,14 @@ export default function ProductList() {
   /* Lưu bộ "Của tôi" = cột đang hiện, hoặc keysIn (đặt 1 bộ làm mặc định); keep = giữ khung Chọn nhanh cột mở */
   async function mineSave(keysIn, keep) {
     const keys = Array.isArray(keysIn) ? keysIn : tab.keys().filter(k => onMap[k])
-    lsSet(csMyKey_('sp', username), JSON.stringify(keys))
+    const cu = (me && me.uiPrefs && me.uiPrefs[tab.pref]) || lsJson(csMyKey_('sp', username), null)
+    const luu = keys.concat(keepHidden_(cu).filter(k => keys.indexOf(k) < 0))
+    lsSet(csMyKey_('sp', username), JSON.stringify(luu))
     if (!keep) setPop(null)
     try {
-      const r = await api.setMyPref(tab.pref, keys)
+      const r = await api.setMyPref(tab.pref, luu)
       const m0 = getState().me
-      if (m0) setStore({ me: { ...m0, uiPrefs: (r && r.uiPrefs) || { ...(m0.uiPrefs || {}), [tab.pref]: keys } } })
+      if (m0) setStore({ me: { ...m0, uiPrefs: (r && r.uiPrefs) || { ...(m0.uiPrefs || {}), [tab.pref]: luu } } })
       toast('Đã lưu ' + keys.length + ' cột làm mặc định của tài khoản ' + username)
     } catch (e) { toast('Đã lưu trên máy này. Lưu theo tài khoản lỗi: ' + ((e && e.message) || e)) }
   }
@@ -288,8 +304,15 @@ export default function ProductList() {
   }
 
   /* ---------- Dữ liệu ---------- */
-  const f = useMemo(() => ({ ...U.f, node }), [U.f, node])
-  const full = useMemo(() => (PT ? [] : spDataList_(products, U.q, f, U.view, U.sort, cols)), [PT, products, U.q, f, U.view, U.sort, cols])
+  /* lọc / sắp xếp / tìm theo cột bị bỏ quyền: bỏ qua (lựa chọn đã lưu giữ nguyên) */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const f = useMemo(() => spFltAllow_({ ...U.f, node }, hideFlt), [U.f, node, hideFlt, qSig])
+  const viewU = spDeny('duyet') && (U.view === 'chua' || U.view === 'da') ? 'all' : U.view
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sortU = useMemo(() => (U.sort.k && spHideCol(U.sort.k) ? { k: '', dir: 'asc' } : U.sort), [U.sort, qSig])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const anTim = useMemo(() => ({ ma: spHideCol('ma_sp'), th: spHideCol('thuong_hieu'), ncc: spHideCol('nha_cung_cap') }), [qSig])
+  const full = useMemo(() => (PT ? [] : spDataList_(products, U.q, f, viewU, sortU, cols, anTim)), [PT, products, U.q, f, viewU, sortU, cols, anTim])
   const fullKeys = useMemo(() => { const m = {}; full.forEach(p => { m[spKey_(p)] = 1 }); return m }, [full])
   /* dòng đã tick mà lọc / tìm làm khuất thì bỏ chọn (spFilter) */
   useEffect(() => {
@@ -299,10 +322,10 @@ export default function ProductList() {
   }, [PT, fullKeys, U.sel])
 
   // xem trùng / tắt Gộp biến thể: mỗi bản 1 dòng riêng (xem trùng: để tick xoá bản dư)
-  const groups = useMemo(() => (U.view === 'trung' || !gopBT ? full.map(p => ({ key: '', head: p, kids: [] })) : spVarGroups2_(full)), [full, U.view, gopBT])
+  const groups = useMemo(() => (viewU === 'trung' || !gopBT ? full.map(p => ({ key: '', head: p, kids: [] })) : spVarGroups2_(full)), [full, viewU, gopBT])
   const cbData = {}
   Object.keys(U.cbOpen).forEach(k => { const c = combo[k]; if (c && c.list) cbData[k] = c.list; else if (c && c.error) cbData[k] = { err: c.error } })
-  const pr = spPageRows_(groups, U.page, U.per, U.btOpen, U.cbOpen, cbData)
+  const pr = spPageRows_(groups, U.page, U.per, U.btOpen, hideCb ? {} : U.cbOpen, cbData)
   /* Xem ảnh lớn từ bảng / thẻ: bấm ảnh 1 SP -> lướt ←/→ liên tục qua mọi ảnh của các SP trên trang (chú thích tên · mã) */
   const [xemAnh, setXemAnh] = useState('')
   const anhTrang = useMemo(() => {
@@ -312,7 +335,7 @@ export default function ProductList() {
       const ds = String(p.anhTatCa || p.hinhAnh || '').split('\n').map(x => x.trim()).filter(Boolean)
       ds.forEach((x, i) => {
         if (!i) dau[spKey_(p)] = g.length   // ảnh đầu của SP: chỗ mở khi bấm ảnh SP đó
-        g.push(mediaUrl(x)); cap.push((p.ten || '') + (p.ma ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
+        g.push(mediaUrl(x)); cap.push((p.ten || '') + (p.ma && !spHideCol('ma_sp') ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
       })
     })
     return { g, cap, dau }
@@ -350,8 +373,7 @@ export default function ProductList() {
     if (!ma || U.q !== ma) return
     pendingOpen.current = null
     const first = pr.rows.filter(r => !r.m.k)[0]
-    if (first) setDlg({ kind: 'detail', p: first.p })
-    else toast('Không tìm thấy sản phẩm ' + ma + ' (có thể đã bị xoá)')
+    if (first) { if (!hideInfo) setDlg({ kind: 'detail', p: first.p }) } else toast('Không tìm thấy sản phẩm ' + ma + ' (có thể đã bị xoá)')
   })
 
   /* ---------- Phím: Ctrl+Z hoàn tác (không đang gõ), Esc đóng bảng nổi / bỏ chọn ---------- */
@@ -428,14 +450,14 @@ export default function ProductList() {
       if (host) {
         const g = document.createElement('div')
         g.className = 'qspl-ghost'
-        const im = p.hinhAnh ? mediaUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
+        const im = p.hinhAnh && !spHideCol('thumb') ? mediaUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
         const t1 = many ? (list.length + ' sản phẩm đã chọn') : (p.ten || '')
-        const t2 = many ? ('Tổng ' + money(list.reduce((a, x) => a + (Number(x.donGiaBan) || 0), 0)) + ' đ') : (money(p.donGiaBan) + ' đ')
+        const t2 = !spCardDl() ? '' : many ? ('Tổng ' + money(list.reduce((a, x) => a + (Number(x.donGiaBan) || 0), 0)) + ' đ') : (money(p.donGiaBan) + ' đ')
         if (im) { const i = document.createElement('img'); i.src = im; i.onerror = () => { i.style.visibility = 'hidden' }; g.appendChild(i) } else { const s = document.createElement('span'); s.className = 'img'; g.appendChild(s) }
         const b = document.createElement('span'); b.className = 'b'
         const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = t1
         const pr2 = document.createElement('span'); pr2.className = 'pr'; pr2.textContent = t2
-        b.appendChild(nm); b.appendChild(pr2); g.appendChild(b)
+        b.appendChild(nm); if (t2) b.appendChild(pr2); g.appendChild(b)
         if (many) { const bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = String(list.length); g.appendChild(bd) }
         const ad = document.createElement('span'); ad.className = 'add'; ad.textContent = '+ Thả vào dự án'; g.appendChild(ad)
         host.appendChild(g); ghost.current = g
@@ -478,7 +500,7 @@ export default function ProductList() {
     const on = !U.edit
     if (on) {
       const n = { ...colOn, thumb: 1 }
-      cols.forEach(c => { if (c.e) n[c.k] = 1 })   // hiện TẤT CẢ cột nhập được
+      cols.forEach(c => { if (c.e && !spLockCol(c.k)) n[c.k] = 1 })   // hiện TẤT CẢ cột nhập được
       setU({ edit: true, colBak: { ...colOn }, colOn: n, colSc: sc })
     } else setU({ edit: false, colOn: U.colBak || colOn, colBak: null, colSc: sc })
     toast(on ? 'Sửa nhanh: gõ thẳng vào ô, rời ô là tự lưu' : 'Đã tắt chế độ sửa nhanh')
@@ -491,6 +513,7 @@ export default function ProductList() {
   }
   function editP(p, mode) {
     if (denyQs('sanpham', mode === 'copy' || mode === 'variant' || mode === 'nbt' ? 'create' : 'edit')) return
+    if ((mode === 'variant' || mode === 'nbt') && spLockItem('variants')) { toast('Bạn chưa được cấp quyền sửa Biến thể ở QS > Danh sách sản phẩm'); return }
     if (!p.ma) { toast('Sản phẩm chưa có mã — không cập nhật được'); return }
     setDlg({ kind: 'edit', p, mode: mode || 'edit' })
   }
@@ -571,8 +594,8 @@ export default function ProductList() {
     move: (from, to, before) => saveCols({ order: spMoveCol_(order, from, to, before) }),
     resize: (k, px, done) => { const nw = { ...w, [k]: px }; if (done) saveCols({ w: nw }); else setU({ w: nw }) },
     selAll, selToggle,
-    open: p => setDlg({ kind: 'detail', p }),
-    img: p => setXemAnh(spKey_(p)),
+    open: hideInfo ? null : p => setDlg({ kind: 'detail', p }),
+    img: spHideCol('thumb') ? null : p => setXemAnh(spKey_(p)),
     dragStart, dragEnd,
     fav: p => spFav(p, !p.yeuThich),
     add: p => spAddToProject(p),
@@ -591,8 +614,10 @@ export default function ProductList() {
   const trungN = useMemo(() => { const t = spTrungSet_(scope); return scope.filter(p => t.has(spTrungK_(p))).length }, [scope])
   const viewTabs = [
     ['all', 'Tất cả', scope.length ? String(scope.length) : ''],
-    ['chua', 'Chưa duyệt', chua ? String(chua) : ''],
-    ['da', 'Đã duyệt', (scope.length - chua) ? String(scope.length - chua) : ''],
+    ...(spDeny('duyet') ? [] : [
+      ['chua', 'Chưa duyệt', chua ? String(chua) : ''],
+      ['da', 'Đã duyệt', (scope.length - chua) ? String(scope.length - chua) : ''],
+    ]),
   ]
   if (trungN || U.view === 'trung') viewTabs.push(['trung', 'Trùng SP', trungN ? String(trungN) : ''])
   const favN = scope.filter(p => p.yeuThich).length
@@ -626,33 +651,34 @@ export default function ProductList() {
     if (pop && pop.kind === 'preset') { closeColTools(); if (!foldCols_()) setFolded(foldColsToggle_()); return }
     setFolded(foldColsToggle_())
   }
-  const showLayout = U.edit ? 'table' : layout   // sửa nhanh chỉ có ở dạng Bảng
+  const editOn = U.edit && quickOk
+  const showLayout = editOn ? 'table' : layout   // sửa nhanh chỉ có ở dạng Bảng
   const live = dlg ? ((products || []).filter(x => spKey_(x) === spKey_(dlg.p))[0] || dlg.p) : null
 
   return (
-    <div className={`qspl-ws${panelHidden ? ' panel-hidden' : ''}${PT ? '' : ' banded'}`} ref={wsRef}>
+    <div className={`qspl-ws${panelHidden || hidePanel ? ' panel-hidden' : ''}${PT ? '' : ' banded'}`} ref={wsRef}>
       {/* Băng xanh như băng dự án của Bóc tách: nút chọn hạng mục ở đầu băng (thẳng cột panel, như ô chọn dự án của Bóc tách) + các cụm công cụ */}
       {!PT && (
         <div className="qspl-band">
               <div className="qspl-toolbar" ref={tbRef}>
                 {/* panel "Sản phẩm trong dự án" đang thu gọn: nút mở lại đứng đầu băng (biểu tượng + số sản phẩm) */}
-                {panelHidden && (
+                {panelHidden && !hidePanel && (
                   <button type="button" className="qspl-ppbtn" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
                     <QsIcon name="layers" size={16} /><b>{(cur ? lines : []).length}</b>
                   </button>
                 )}
                 <div className="qspl-catmod">{catBtn}</div>
                 {/* Bộ lọc: vị trí đầu tiên, chỉ biểu tượng phễu (tên ở chú thích khi rê chuột), số bộ lọc đang bật ở góc */}
-                <button type="button" className={`qspl-fltbtn${fltN ? ' on' : ''}`} title={fltN ? 'Bộ lọc (' + fltN + ' đang bật)' : 'Bộ lọc'} aria-label="Bộ lọc"
+                {!hideFlt && <button type="button" className={`qspl-fltbtn${fltN ? ' on' : ''}`} title={fltN ? 'Bộ lọc (' + fltN + ' đang bật)' : 'Bộ lọc'} aria-label="Bộ lọc"
                   onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'flt' ? null : { kind: 'flt', anchor: a })) }}>
                   {FILTER_IC}{fltN > 0 && <span className="qspl-fbadge">{fltN}</span>}
-                </button>
+                </button>}
                 <div className="qspl-search">{SEARCH_IC}
                   <input placeholder="Tìm theo tên, mã hoặc thương hiệu…" value={U.q} onChange={e => setU({ q: e.target.value, page: 1 })} />
                 </div>
                 <div className="qspl-vtabs qspl-mod">
                   {viewTabs.map(t => (
-                    <button type="button" key={t[0]} className={`qspl-vt${U.view === t[0] ? ' on' : ''}${t[0] === 'chua' ? ' warn' : (t[0] === 'fav' ? ' fav' : (t[0] === 'trung' ? ' trung' : ''))}`}
+                    <button type="button" key={t[0]} className={`qspl-vt${viewU === t[0] ? ' on' : ''}${t[0] === 'chua' ? ' warn' : (t[0] === 'fav' ? ' fav' : (t[0] === 'trung' ? ' trung' : ''))}`}
                       title={t[0] === 'trung' ? 'Sản phẩm trùng: cùng mã + NCC + tên + mọi thông số kỹ thuật (biến thể khác màu / kích thước… không tính) — giữ 1 bản, xoá bản dư' : undefined}
                       onClick={() => { setU({ view: t[0], page: 1 }); if (t[0] === 'trung' && trungN) toast(trungN + ' sản phẩm trùng mã + thông số (các bản trùng xếp cạnh nhau) — tick bản dư rồi bấm Xoá') }}>
                       {t[1]}{t[2] && <span className="n">{t[2]}</span>}
@@ -667,13 +693,13 @@ export default function ProductList() {
                 </div>
                 <div className="qspl-lay qspl-mod" role="group" aria-label="Chế độ xem">
                   {LAYOUTS.map(l => (
-                    <button type="button" key={l[0]} className={showLayout === l[0] ? 'on' : ''} disabled={U.edit && l[0] !== 'table'}
-                      title={U.edit && l[0] !== 'table' ? 'Đang sửa nhanh — chỉ xem được dạng Bảng' : 'Xem dạng ' + l[1]} onClick={() => setLayout(l[0])}>
+                    <button type="button" key={l[0]} className={showLayout === l[0] ? 'on' : ''} disabled={editOn && l[0] !== 'table'}
+                      title={editOn && l[0] !== 'table' ? 'Đang sửa nhanh — chỉ xem được dạng Bảng' : 'Xem dạng ' + l[1]} onClick={() => setLayout(l[0])}>
                       {l[2]}<span>{l[1]}</span>
                     </button>
                   ))}
                 </div>
-                <div className="qspl-lay qspl-mod" role="group" aria-label="Gộp biến thể">
+                {!hideBt && <div className="qspl-lay qspl-mod" role="group" aria-label="Gộp biến thể">
                   <button type="button" className={gopBT ? 'on' : ''} aria-pressed={gopBT} disabled={U.view === 'trung'}
                     title={U.view === 'trung' ? 'Xem trùng luôn hiện mỗi sản phẩm 1 dòng'
                       : gopBT ? 'Đang gộp: sản phẩm cùng mã / nhóm biến thể thành 1 dòng (bấm chip Biến thể để xổ ra). Bấm để hiện mỗi sản phẩm 1 dòng'
@@ -681,7 +707,7 @@ export default function ProductList() {
                     onClick={() => setGopBT(!gopBT)}>
                     <QsIcon name="layers" size={15} /><span>Gộp biến thể</span>
                   </button>
-                </div>
+                </div>}
                 <div className="qspl-lay qspl-colmod qspl-mod" role="group" aria-label="Cột hiển thị">
                   <button type="button" className={`qspl-colbtn${folded ? '' : ' on'}`} title="Ẩn / hiện các chip cột" onClick={() => (folded ? setFolded(foldColsToggle_()) : closeStrip())}>
                     <span>Cột hiển thị</span><b>{visCols.length}/{colList.length}</b><i className="fold-ic" />
@@ -726,7 +752,7 @@ export default function ProductList() {
                   title={undoSt.length ? ('Hoàn tác: ' + undoSt[undoSt.length - 1].label + ' (Ctrl+Z) — còn ' + undoSt.length + ' bước') : 'Chưa có thao tác nào để hoàn tác'}>
                   {UNDO_IC}<span className="t">Hoàn tác</span>
                 </button>
-                {canEdit && (
+                {quickOk && (
                   <button type="button" className={`qsc-btn qspl-sm${U.edit ? ' on' : ''}`} onClick={editToggle}
                     title={U.edit ? 'Tắt chế độ sửa nhanh' : 'Sửa nhanh ngay trên bảng — hiện tất cả cột nhập liệu'}>
                     {U.edit ? DONE_IC : EDIT_IC}<span className="t">{U.edit ? 'Xong' : 'Edit'}</span>
@@ -741,28 +767,28 @@ export default function ProductList() {
               </div>
         </div>
       )}
-      {PT && (
+      {PT && !hidePanel && (
         <button type="button" className="qspl-pp-show" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
           <QsIcon name="layers" size={15} /><span className="n">{(cur ? lines : []).length}</span>
         </button>
       )}
-      {!panelHidden && <ProjPanel qs={qs} node={node} dragOn={dragOn} onDrop={panelDrop} onHide={panelToggle}
-        activeId={ppInfo ? ppInfo.lineId : null} onOpen={l => setPpInfo(v => (v && v.lineId === l.lineId ? null : { lineId: l.lineId, p: lineProd_(l, products) || l }))} />}
+      {!panelHidden && !hidePanel && <ProjPanel qs={qs} node={node} dragOn={dragOn} onDrop={panelDrop} onHide={panelToggle}
+        activeId={ppInfo ? ppInfo.lineId : null} onOpen={hideInfo ? () => {} : l => setPpInfo(v => (v && v.lineId === l.lineId ? null : { lineId: l.lineId, p: lineProd_(l, products) || l }))} />}
       {/* bấm 1 SP trong panel trái: cột Thông tin sản phẩm như tab Bóc tách (ProductInfo); SP không còn trong danh mục thì xem theo dòng */}
-      {!panelHidden && ppInfo && <ProductInfo product={ppInfo.p} onClose={() => setPpInfo(null)} onAdd={p => spAddToProject(p)} />}
+      {!panelHidden && !hidePanel && !hideInfo && ppInfo && <ProductInfo product={ppInfo.p} hidePrice={!spCardDl()} hideCombo={hideCb} onClose={() => setPpInfo(null)} onAdd={p => spAddToProject(p)} />}
       {/* Bộ lọc / Chọn nhanh cột đang mở: bảng thu hẹp sang phải nhường chỗ (has-dock), không bị che */}
-      <div className={`qspl-main${pop && (pop.kind === 'flt' || pop.kind === 'preset') ? ' has-dock' : ''}`}>
+      <div className={`qspl-main${pop && ((pop.kind === 'flt' && !hideFlt) || pop.kind === 'preset') ? ' has-dock' : ''}`}>
         {/* Chọn nhanh cột: bảng neo như Bộ lọc; chọn bộ thì giữ bảng mở để thấy dấu chọn (như Bóc tách) */}
         {pop && pop.kind === 'preset' && (
           <PresetPop anchor={pop.anchor} top={0} tab={tab} on={onMap} mine={mine} mineOn={mineOn} username={username} cur={presetCur}
             onPreset={ps => { setPresetCur(ps[0]); colSet(csPresetCols_(tab, ps[0]) || csWant_(tab, [])); toast('Đã bật bộ cột: ' + ps[1]) }}
             onMine={() => { if (!mine) return; setPresetCur('mine'); colSet(csMyApply_(tab, mine)); toast('Đã bật bộ cột của tôi') }}
-            customs={customs} onCustom={c => { setPresetCur('u:' + c.name); colSet(csWant_(tab, c.keys)) }} onNewCustom={customNew} onDelCustom={customDel}
+            customs={customsV} onCustom={c => { setPresetCur('u:' + c.name); colSet(csWant_(tab, c.keys)) }} onNewCustom={customNew} onDelCustom={customDel}
             onSetDefault={keys => mineSave(keys, true)}
             onEditCols={startStripEdit} quick={quickSlots} onQuick={setQuickSlot}
             onSaveMine={() => mineSave(null, true)} onClearMine={mineClear} onClose={closeColTools} />
         )}
-        {pop && pop.kind === 'flt' && (
+        {pop && pop.kind === 'flt' && !hideFlt && (
           <FilterPop anchor={pop.anchor} top={0} scope={scope} f={f} fltQ={U.fltQ}
             onSel={selFilter} onSpec={fltSpec} onNhieuXoa={k => setF({ [k]: {} })} onMap={(k, m) => setF({ [k]: m })}
             onTim={(k, v) => setU(s => ({ fltQ: { ...s.fltQ, [k]: v } }))}
@@ -828,8 +854,8 @@ export default function ProductList() {
               <div className="qspl-tblcard">
               {specErr && <div className="qspl-note err">{specErr}: cột thông số của Thiết bị vệ sinh, Sơn nước, Công tắc - ổ cắm, Điện lạnh, Gạch ốp lát không hiện được.</div>}
               {showLayout === 'table' ? (
-                <SpTable cols={visCols} rows={pr.rows} w={w} sel={U.sel} edit={U.edit} sort={U.sort} wrapW={wrapW}
-                  skuCount={p => spSkuCount_(skuMap, p)} canEdit={canEdit} canDuyet={canDuyet} isAdmin={isAdmin && canDel} on={tableOn} />
+                <SpTable cols={visCols} rows={pr.rows} w={w} sel={U.sel} edit={editOn} sort={sortU} wrapW={wrapW}
+                  skuCount={p => spSkuCount_(skuMap, p)} canEdit={canEdit} quickOk={!spDeny('quickEdit')} canDuyet={canDuyet} isAdmin={isAdmin && canDel} on={tableOn} />
               ) : (
                 <SpCards layout={showLayout} cols={visCols} rows={pr.rows} sel={U.sel}
                   skuCount={p => spSkuCount_(skuMap, p)} canDuyet={canDuyet} on={tableOn} />
@@ -866,10 +892,10 @@ export default function ProductList() {
             {qsCan(lineTab('create'), 'create') && <button type="button" className="qspl-bb-b primary" onClick={bulkToProject}><QsIcon name="plus" size={15} /> Thêm vào dự án</button>}
             <button type="button" className="qspl-bb-b" onClick={() => spFavBulk(selProds(), 1)} title="Lưu vào danh sách yêu thích"><QsIcon name="star" size={15} /> Yêu thích</button>
             {canDuyet && <button type="button" className="qspl-bb-b" onClick={() => spDuyetBulk(selNhom(), 1)} title="Đánh dấu Đã duyệt"><QsIcon name="check" size={15} /> Duyệt</button>}
-            {canEdit && <button type="button" className="qspl-bb-b" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'bbedit' ? null : { kind: 'bbedit', anchor: a })) }} title="Đổi một trường cho tất cả dòng đã chọn">
+            {canEdit && !spDeny('bulkEdit') && <button type="button" className="qspl-bb-b" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'bbedit' ? null : { kind: 'bbedit', anchor: a })) }} title="Đổi một trường cho tất cả dòng đã chọn">
               <QsIcon name="edit" size={15} /> Sửa hàng loạt <i className="car">▾</i>
             </button>}
-            {canEdit && nSel >= 2 && (
+            {canEdit && nSel >= 2 && !spLockItem('variants') && (
               <button type="button" className="qspl-bb-b" onClick={bulkVariants}
                 title="Sản phẩm tick ĐẦU TIÊN làm gốc, các sản phẩm tick sau gộp thành biến thể của gốc (1 dòng có chip Biến thể)">
                 <QsIcon name="layers" size={15} /> Tạo biến thể
@@ -881,7 +907,7 @@ export default function ProductList() {
         </MrootPortal>
       )}
 
-      {overAt && <OverPop anchor={overAt} customs={customs} onPick={stripSaveOver} onClose={() => setOverAt(null)} />}
+      {overAt && <OverPop anchor={overAt} customs={customsV} onPick={stripSaveOver} onClose={() => setOverAt(null)} />}
       {multiP && (
         <MrootPortal>
           <div className="qsc-ov qspl-ov" onMouseDown={e => { if (e.target === e.currentTarget) setMultiP(null) }}>
@@ -906,8 +932,8 @@ export default function ProductList() {
           </div>
         </MrootPortal>
       )}
-      {pop && pop.kind === 'bbedit' && nSel > 0 && (
-        <BulkEditPop anchor={pop.anchor} fields={spBulkFields_(ng, specs)} n={nSel} toast={toast} onClose={() => setPop(null)}
+      {pop && pop.kind === 'bbedit' && nSel > 0 && !spDeny('bulkEdit') && (
+        <BulkEditPop anchor={pop.anchor} fields={spBulkFields_(ng, specs).filter(x => !spLockCol(spLabel2Col_(specs, x[0])))} n={nSel} toast={toast} onClose={() => setPop(null)}
           valsOf={fld => spDistinctVals_(selNhom(), spLabel2Col_(specs, fld))}
           onApply={(fld, val, label, cu) => chay('Đang sửa "' + label + '"', cb => spBulkApply(selNhom(), fld, val, label, spLabel2Col_(specs, fld), cb, cu))} />
       )}
@@ -917,11 +943,11 @@ export default function ProductList() {
       )}
       {pop && pop.kind === 'copy' && (
         <CopyMenu anchor={pop.anchor} p={pop.p} onClose={() => setPop(null)}
-          onCopy={() => editP(pop.p, 'copy')} onVariant={() => editP(pop.p, 'variant')} onQuick={() => editP(pop.p, 'nbt')} />
+          onCopy={() => editP(pop.p, 'copy')} onVariant={spLockItem('variants') ? null : () => editP(pop.p, 'variant')} onQuick={spLockItem('variants') ? null : () => editP(pop.p, 'nbt')} />
       )}
 
       {xemAnh && anhTrang.dau[xemAnh] != null && <ImgViewer src={anhTrang.g[anhTrang.dau[xemAnh]]} startAt={anhTrang.dau[xemAnh]} gallery={anhTrang.g} captions={anhTrang.cap} onClose={() => setXemAnh('')} />}
-      {dlg && dlg.kind === 'detail' && (
+      {dlg && dlg.kind === 'detail' && !hideInfo && (
         <SpModal product={live} specs={specs} specErr={specErr} canEdit={canEdit} onClose={() => setDlg(null)} onEdit={p => editP(p)} />
       )}
       {dlg && dlg.kind === 'edit' && (

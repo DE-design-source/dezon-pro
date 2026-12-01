@@ -5,10 +5,13 @@ import { MrootPortal } from '../../common/Mroot'
 import { money } from '../../../lib/format.js'
 import { nhomOptions, spBocOk_ } from '../../../lib/catalogFilters.js'
 import { pickProduct, createProductFromLine } from './bocActions'
+import { useQsItem } from '../../../state/qsAccess'
 
 /* Chọn sản phẩm cho 1 dòng (openPick / drawPick PUB/boc.js:713-736): tìm theo tên + mã + thương hiệu, tối đa 60 kết quả,
    "＋ Tạo sản phẩm mới" mở hộp tạo SP (openCreateProduct 738-775). Props: anchor, line, products, onClose */
 export default function LinePicker({ anchor, line, products, onClose }) {
+  const qi = useQsItem()
+  const gia = qi('boc', 'catalogPrice')
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
   if (creating) return <CreateProductDialog line={line} products={products} onClose={onClose} />
@@ -23,7 +26,7 @@ export default function LinePicker({ anchor, line, products, onClose }) {
         {list.length ? list.map(p => (
           <div key={p.recordId || p.ma + '|' + p.ten} className="qs-tk-fi" onClick={() => { onClose(); pickProduct(line.lineId, p) }}>
             <b>{p.ten}</b>
-            <div className="qs-tk-picksub">{(p.thuongHieu || '') + ' · ' + money(p.donGiaBan)}</div>
+            <div className="qs-tk-picksub">{gia ? (p.thuongHieu || '') + ' · ' + money(p.donGiaBan) : (p.thuongHieu || '')}</div>
           </div>
         )) : <div className="qs-tk-fi">Không có SP khớp.</div>}
       </div>

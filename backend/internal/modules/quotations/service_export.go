@@ -298,8 +298,12 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 
 /*** ===== 3.2 Phần hoàn thiện ===== ***/
 
-// buildSection32 (X:167-231).
-func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any) {
+// buildSection32 (X:167-231). h (chỉ bản Go) = mục nhỏ không được xem; nil = đủ cột.
+func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *exportHide) {
+	s32Cols := s32Cols
+	if h != nil && h.ncc {
+		s32Cols = s32Cols[:len(s32Cols)-1] // cột NHÀ CUNG CẤP ở cuối
+	}
 	ncol := len(s32Cols)
 	widths := make([]float64, ncol)
 	for i, c := range s32Cols {
@@ -362,11 +366,17 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any) {
 		var sup [][2]string
 		daCo := map[string]bool{}
 		for _, l := range lines {
+			if h != nil && h.ncc { // không có cột này
+				break
+			}
 			c := jsval.StrOr(jsval.Get(l, "nhom"), "")
 			if c != s && !strings.HasPrefix(c, s+".") {
 				continue
 			}
 			th, nc := jsval.Trim(jsval.StrOr(jsval.Get(l, "thuongHieu"), "")), jsval.Trim(jsval.StrOr(jsval.Get(l, "ncc"), ""))
+			if h != nil && h.th {
+				th = ""
+			}
 			if th == "" && nc == "" {
 				continue
 			}
@@ -459,8 +469,9 @@ func jsAdd(a, b any) any {
 }
 
 // buildDetailSheet (X:234-324): 1 sheet của 1 nhóm, gom theo Tầng, nhúng ảnh (lỗi ảnh thì bỏ qua ảnh đó).
-// vatPct < 0: không in dòng VAT (không có opts.vatHm - đúng bố cục Node)
-func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any, p *omap.Map, excols []exCol, catName string, vatPct float64) error {
+// vatPct < 0: không in dòng VAT (không có opts.vatHm - đúng bố cục Node). anTT (chỉ bản Go): không được xem Thành tiền
+// -> không in số của các dòng cộng.
+func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any, p *omap.Map, excols []exCol, catName string, vatPct float64, anTT bool) error {
 	ncol := len(excols)
 	colIdx := func(key string) int {
 		for i, c := range excols {
@@ -561,7 +572,9 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 		ws.cell(r, 1).set(roman(gi + 1))
 		ws.cell(r, 1).align(xAlign{H: "center"})
 		ws.cell(r, nameCol).set(g.name)
-		ws.cell(r, ttCol).set(g.sub)
+		if !anTT {
+			ws.cell(r, ttCol).set(g.sub)
+		}
 		ws.cell(r, ttCol).numFmt(fmtInt)
 		ws.cell(r, ttCol).align(xAlign{H: "right"})
 		for xx := 1; xx <= ncol; xx++ {
@@ -643,11 +656,13 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 	ws.cell(r, lbl).set("TỔNG " + catName)
 	ws.cell(r, lbl).font(fontBold)
 	ws.cell(r, lbl).align(xAlign{H: "right"})
-	ws.cell(r, ttCol).set(catTotal)
+	if !anTT {
+		ws.cell(r, ttCol).set(catTotal)
+	}
 	ws.cell(r, ttCol).numFmt(fmtInt)
 	ws.cell(r, ttCol).font(xFont{Name: "Arial", Bold: true, Size: 11, Color: "FF8F6F42"})
 	// VAT của riêng hạng mục (% đặt ở Bóc tách) + THÀNH TIỀN (VAT), như 3 ô ở đầu trang hạng mục trên bản xem trước
-	if vatPct >= 0 {
+	if vatPct >= 0 && !anTT {
 		vat := qscore.Round0(nz(catTotal) * vatPct / 100)
 		dong := func(nhan string, v float64, nen, chu string) {
 			r++
@@ -704,7 +719,8 @@ func secItems(sec any, method string) ([]any, error) {
 
 // buildPhanThoSheet (X:366-448). Bảng phần thô nằm ở máy người dùng nên client gửi kèm:
 // pt = [{ten, tt, items: [{n, dvt, kl, dgnt, ttnt, dg, tt, gc}]}].
-func buildPhanThoSheet(ws *xSheet, p *omap.Map, pt []any) error {
+// anNT (chỉ bản Go): không được xem giá nhà thầu -> không in 2 cột này dù client gửi kèm.
+func buildPhanThoSheet(ws *xSheet, p *omap.Map, pt []any, anNT bool) error {
 	// Giá NHÀ THẦU là số nội bộ: chỉ in 2 cột này khi client GỬI KÈM dgnt (đã bật "in cột nội bộ").
 	coNT := false
 tim:
@@ -725,7 +741,7 @@ tim:
 	}
 	var cols []ptCol
 	for _, c := range ptCols {
-		if coNT || !c.NT {
+		if coNT && !anNT || !c.NT {
 			cols = append(cols, c)
 		}
 	}
@@ -913,6 +929,11 @@ func exCols(cols any) ([]exCol, error) {
 // buildBaoGia dựng workbook của exportBaoGia (X:466-515); tách khỏi ExportBaoGia để test đọc được mô hình.
 // opts = tuỳ chọn chỉ bản Go (service_export_opts.go); không có thì workbook đúng như bản Node.
 func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, anMuc, tong, org, opts any) (*xBook, *omap.Map, error) {
+	return s.buildBaoGiaHide(ctx, maDA, cols, nodes, phanTho, anMuc, tong, org, opts, nil)
+}
+
+// buildBaoGiaHide: buildBaoGia bỏ các mục nhỏ không được xem (h, service_export_items.go); nil = đủ.
+func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTho, anMuc, tong, org, opts any, h *exportHide) (*xBook, *omap.Map, error) {
 	o := parseExportOpts(opts)
 	q, err := s.GetQuote(ctx, maDA)
 	if err != nil {
@@ -963,6 +984,8 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 		}
 	}
 
+	excols = h.keep(excols) // sau applyColWidths: độ rộng gửi theo thứ tự cột của client
+
 	wb := &xBook{}
 	// mục người dùng đã ẩn khỏi tờ bìa (mục lớn hoặc mục con; ẩn 1 mục = ẩn cả mục con) -> file Excel cũng bỏ, khớp bản PDF (bgHidden, lib/quote.js)
 	an := map[string]bool{}
@@ -1005,12 +1028,12 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 	if ws, err = wb.addWorksheet("3.2 Phần hoàn thiện"); err != nil {
 		return nil, nil, err
 	}
-	buildSection32(ws, p, cover, lines)
+	buildSection32(ws, p, cover, lines, h)
 	if pt := jsval.AsArray(phanTho); len(pt) > 0 {
 		if ws, err = wb.addWorksheet("3.1 Phần thô"); err != nil {
 			return nil, nil, err
 		}
-		if err := buildPhanThoSheet(ws, p, pt); err != nil {
+		if err := buildPhanThoSheet(ws, p, pt, h != nil && h.pt); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -1041,7 +1064,7 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 		if ws, err = wb.addWorksheet("Báo giá"); err != nil {
 			return nil, nil, err
 		}
-		if err := s.buildDetailSheet(ctx, ws, nil, p, excols, "Báo giá", -1); err != nil {
+		if err := s.buildDetailSheet(ctx, ws, nil, p, excols, "Báo giá", -1, h != nil && h.tt); err != nil {
 			return nil, nil, err
 		}
 	} else {
@@ -1063,7 +1086,7 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 			if o != nil && o.colsHm != nil {
 				if v := o.colsHm.Val(c.name); v != nil && jsval.Truthy(jsval.Get(v, "length")) {
 					if x, e := exCols(v); e == nil && len(x) > 0 {
-						cc = x
+						cc = h.keep(x)
 					}
 				}
 			}
@@ -1073,7 +1096,7 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 					vp = jsval.ToNumber(v)
 				}
 			}
-			if err := s.buildDetailSheet(ctx, ws, c.items, p, cc, c.name, vp); err != nil {
+			if err := s.buildDetailSheet(ctx, ws, c.items, p, cc, c.name, vp, h != nil && h.tt); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -1085,8 +1108,12 @@ func (s *Service) buildBaoGia(ctx context.Context, maDA, cols, nodes, phanTho, a
 // Thứ tự sheet: Tờ bìa | Tổng cộng (nếu có) | 3.2 Phần hoàn thiện | 3.1 Phần thô (nếu có) | mỗi Nhóm 1 sheet.
 // opts (tham số thứ 9, chỉ bản Go): bố cục tờ bìa, thông tin công ty, tổng kết, độ rộng cột - service_export_opts.go.
 func (s *Service) ExportBaoGia(ctx context.Context, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts any) (*ExportFile, error) {
+	return s.exportBaoGia(ctx, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts, nil)
+}
+
+func (s *Service) exportBaoGia(ctx context.Context, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts any, h *exportHide) (*ExportFile, error) {
 	_ = format
-	wb, p, err := s.buildBaoGia(ctx, maDA, cols, nodes, phanTho, anMuc, tong, org, opts)
+	wb, p, err := s.buildBaoGiaHide(ctx, maDA, cols, nodes, phanTho, anMuc, tong, org, opts, h)
 	if err != nil {
 		return nil, err
 	}

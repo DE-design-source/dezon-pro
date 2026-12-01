@@ -57,6 +57,8 @@ type Service struct {
 	cacheAt map[string]float64
 
 	// _hasWhoCol === false (S:488): đã biết database thiếu cột nguoi_tao / ngay_tao / nguoi_sua. Không bao giờ bật lại.
+	vis map[visKey]map[*omap.Map]*omap.Map // danh mục đã ẩn số theo quyền mục nhỏ (access_items.go), khoá mu
+
 	whoColMissing atomic.Bool
 
 	duyetDelay time.Duration
@@ -118,7 +120,7 @@ func ckey(ctx context.Context) string {
 // cacheClear = _cacheClear_ (S:167): xoá cache của MỌI công ty.
 func (s *Service) cacheClear() {
 	s.mu.Lock()
-	s.cache, s.cacheAt = map[string][]any{}, map[string]float64{}
+	s.cache, s.cacheAt, s.vis = map[string][]any{}, map[string]float64{}, nil
 	s.mu.Unlock()
 }
 

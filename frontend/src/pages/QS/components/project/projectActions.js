@@ -9,6 +9,7 @@ import { uploadRaw } from '../../api/files'
 import { getState, selectProject, showTab, reloadProjects } from '../../state/store'
 import { createProject, updateProject, deleteProject, duplicateProject } from '../../state/qsGuard'
 import { denyQs } from '../../state/qsAccess'
+import { itemOff } from './itemAccess'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
 import { projectGroups, projGroupOf_, currentGroup, addDraftPayload_, dezonHost_, dezonUrl_ } from '../../lib/dashModel.js'
 
@@ -36,6 +37,7 @@ export async function pickProject(maDA) {
 
 /* Popup Thông tin dự án: mở bản nháp đó trước (như projInfoModal) */
 export async function projInfoModal(maDA) {
+  if (itemOff('duan', 'info')) { toast('Bạn chưa được cấp quyền Xem ở QS > Dự án > Thông tin dự án'); return }   // N21 cấp 4
   if (!(await selectProject(maDA))) return
   openProjDlg('info', maDA)
 }
@@ -211,10 +213,12 @@ export async function attachBoqFiles(maDA, files) {
 }
 
 /* Trang chi tiết "Sửa thông tin" (migration 0037): người duyệt lưu thẳng, người khác gửi yêu cầu chờ duyệt.
-   -> kết quả của máy chủ ({applied, project} | {pending, id}) hoặc null nếu lỗi / không đổi gì */
-export async function editProjectForm(p, f, lyDo) {
+   -> kết quả của máy chủ ({applied, project} | {pending, id}) hoặc null nếu lỗi / không đổi gì.
+   drop = khoá không gửi (trường người dùng không được xem, N21 cấp 4): máy chủ giữ nguyên giá trị đang có */
+export async function editProjectForm(p, f, lyDo, drop) {
   if (noDuan('edit')) return
   const d = formFields_(f)
+  ;(drop || []).forEach(k => { delete d[k] })
   if (!d.ten) { toast('Nhập tên dự án'); return null }
   try {
     const r = await api.requestProjectEdit(p.maDA, d, lyDo)
@@ -239,6 +243,7 @@ export async function resolveProjectEdit(id, approve, lyDo) {
 export async function saveProjectShared(f) {
   if (noDuan('edit')) return false
   const shared = { ten: f.ten, khachHang: f.khachHang, sdt: f.sdt, diaChi: f.diaChi, linkDezon: String(f.linkDezon || '').trim() }
+  if (f.sdt === undefined) delete shared.sdt   // không được xem Điện thoại khách hàng (N21 cấp 4): không gửi
   const cu0 = getState().cur
   if (f.kienTrucSu != null && String(f.kienTrucSu).trim() !== String((cu0 && cu0.kienTrucSu) || '')) shared.kienTrucSu = String(f.kienTrucSu).trim()
   if (shared.linkDezon && !/^https?:\/\//i.test(shared.linkDezon)) shared.linkDezon = 'https://' + shared.linkDezon
@@ -263,6 +268,7 @@ export async function saveDraftInfo(f, cu) {
     tenBanNhap: f.tenBanNhap, trangThai: f.trangThai, vat: Number(f.vat) || 0, maBaoGia: f.maBaoGia, quyMo: f.quyMo,
     tongDT: f.tongDT, dtBaoGia: f.dtBaoGia, nhuCau: f.nhuCau, phanKhuc: f.phanKhuc, ghiChu: f.ghiChu,
   }
+  if (f.vat === undefined) delete data.vat   // không được sửa VAT (N21 cấp 4): không gửi
   if (f.hienTrang != null && String(f.hienTrang) !== String((cu && cu.hienTrang) || '')) data.hienTrang = String(f.hienTrang)
   try { await updateProject(S.cur.maDA, data); toast('Đã lưu bản nháp'); return true } catch (e) { if (!isAuth(e)) toast('Lỗi: ' + errMsg(e)); return false }
 }

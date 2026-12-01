@@ -14,6 +14,8 @@ import {
   CT_DEMUC_CHON, ctDeMucNhan_, CT_MODES, CT_DVT, ctHangMucList_, ctGrpParse_, ctGrpText_, ctPrevVals_, ctGiaSyncVals_,
 } from './ptModel'
 import { usePtTemplate } from './ptHooks'
+import { useQsItem } from '../../state/qsAccess'
+import { colDenied, openQsTab } from '../../lib/itemCols.js'
 import './phantho.css'
 
 /* Hộp "Cập nhật công tác" - port ctEditModal_ / ctFormHtml_ (pre 'ctm') / ctModePick_ / ctModeSync_ / ctGiaSync_ / ctPrev_ /
@@ -51,6 +53,11 @@ function giaSync(f, src) {
   return o
 }
 
+/* Giá công tác theo mục nhỏ của quyền ở tab đang mở: Bóc tách / Danh sách sản phẩm: ptDg (giá bán), ptDgnt (giá nhà thầu); Nhập dữ liệu: ptGia (cả hai) */
+const giaItem = (tab, k) => (tab === 'import' ? 'ptGia' : (k === 'dg' ? 'ptDg' : 'ptDgnt'))
+/* Dòng lịch sử sửa giá mà người xem không được xem giá đó (nhãn cột: ĐƠN GIÁ NHÀ THẦU, ĐƠN GIÁ - estimates/model.go) */
+const anLs = (h, coDg, coNt) => { const t = String(h.field || '').toUpperCase(); return t.indexOf('ĐƠN GIÁ') === 0 && !(t.indexOf('NHÀ THẦU') >= 0 ? coNt : coDg) }
+
 function Side({ c, hist }) {
   return (
     <>
@@ -82,6 +89,10 @@ function Side({ c, hist }) {
 export default function CtEditModal({ ctId, onClose, onSaved }) {
   const congTac = useQsStore(s => s.congTac)
   const tpl = usePtTemplate()
+  const qi = useQsItem()
+  const tab = openQsTab()
+  const coDg = qi(tab, giaItem(tab, 'dg')), coNt = qi(tab, giaItem(tab, 'dgnt'))
+  const roDg = colDenied(tab, giaItem(tab, 'dg')), roNt = colDenied(tab, giaItem(tab, 'dgnt'))
   const c = useMemo(() => (congTac || []).filter(x => x.id === ctId)[0] || null, [congTac, ctId])
   const [f, setF] = useState(() => (c ? initForm(c) : null))
   const [grps, setGrps] = useState(() => ctGrpParse_((c && c.thongSo) || ''))
@@ -175,6 +186,9 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
     if (!d.hangMuc) { toast('Nhập hạng mục'); return }
     if (d.thuTu === null) { toast('Thứ tự phải là số nguyên không âm (để trống = giữ nguyên)'); return }
     if (d.thuTu === '') delete d.thuTu
+    /* giá bị bỏ quyền xem / sửa: không gửi, máy chủ giữ số cũ */
+    if (roDg) delete d.dg
+    if (roNt) delete d.dgnt
     setBusy(true)
     try {
       const out = await congTacActions.ctUpdate(c.id, d)
@@ -262,25 +276,25 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
                     {Num({ span: 4, k: 'kl', lbl: 'Khối lượng mẫu', ph: '1', on: show.kl })}
                     {Num({ span: 4, k: 'dt', lbl: 'Diện tích mẫu (m²)', ph: '0', on: show.dt })}
                     {Num({ span: 4, k: 'hs', lbl: 'Hệ số', ph: '1', on: show.hs })}
-                    {show.dg && (
+                    {show.dg && coDg && (
                       <div className="qspt-f qspt-f-4"><label htmlFor="qsptctmdg">Giá bán lẻ (đ)<b className="req">*</b></label>
-                        <input id="qsptctmdg" className="qspt-money" inputMode="numeric" value={f.dg} placeholder="0" onChange={e => gia('dg', e.target.value)} /></div>
+                        <input id="qsptctmdg" className="qspt-money" readOnly={roDg} inputMode="numeric" value={f.dg} placeholder="0" onChange={e => gia('dg', e.target.value)} /></div>
                     )}
-                    {show.ck && (
+                    {show.ck && coDg && coNt && (
                       <div className="qspt-f qspt-f-4"><label htmlFor="qsptctmck">%Chiết khấu</label>
-                        <input id="qsptctmck" className="qspt-pct" inputMode="decimal" value={f.ck} placeholder="0" onChange={e => gia('ck', e.target.value)} /></div>
+                        <input id="qsptctmck" className="qspt-pct" readOnly={roDg || roNt} inputMode="decimal" value={f.ck} placeholder="0" onChange={e => gia('ck', e.target.value)} /></div>
                     )}
-                    {show.dgnt && (
+                    {show.dgnt && coNt && (
                       <div className="qspt-f qspt-f-4"><label htmlFor="qsptctmdgnt">Giá đại lý · giá vốn (đ)</label>
-                        <input id="qsptctmdgnt" className="qspt-money" inputMode="numeric" value={f.dgnt} placeholder="0" onChange={e => gia('dgnt', e.target.value)} /></div>
+                        <input id="qsptctmdgnt" className="qspt-money" readOnly={roNt} inputMode="numeric" value={f.dgnt} placeholder="0" onChange={e => gia('dgnt', e.target.value)} /></div>
                     )}
                     <div className="qspt-f qspt-f-12">
                       <div className="qspt-prev">
                         <span className="pv-l">Dòng trong bảng</span>
                         {pv ? (
                           <>
-                            <b>{(pv.kl || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} {f.dvt.trim() || '—'} × {money(ptMoneyN_(f.dg))} đ = {money(pv.tt)} đ</b>
-                            {nt ? <i className={pv.ln < 0 ? 'neg' : ''}>Lợi nhuận {money(pv.ln)} đ · {pv.pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
+                            <b>{(pv.kl || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} {f.dvt.trim() || '—'}{coDg ? <> × {money(ptMoneyN_(f.dg))} đ = {money(pv.tt)} đ</> : null}</b>
+                            {!(coDg && coNt) ? null : nt ? <i className={pv.ln < 0 ? 'neg' : ''}>Lợi nhuận {money(pv.ln)} đ · {pv.pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
                           </>
                         ) : <b>Chỉ liệt kê, không tính tiền</b>}
                       </div>
@@ -343,7 +357,7 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
                 <button className="qspt-btn blue" disabled={busy} onClick={save}><QsIcon name="check" size={15} /> Lưu thay đổi</button>
               </div>
             </div>
-            <aside className="qspt-side"><Side c={c} hist={hist} /></aside>
+            <aside className="qspt-side"><Side c={c} hist={coDg && coNt || !hist.list ? hist : { ...hist, list: hist.list.filter(h => !anLs(h, coDg, coNt)) }} /></aside>
           </div>
         </div>
       </div>

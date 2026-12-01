@@ -12,7 +12,6 @@ import (
 
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
-	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -26,11 +25,18 @@ var kdLeadMaps = []string{"geo", "projName", "investor", "cdtContact", "attach",
 // SetLeadScoper: nối phạm vi khách hàng (sales dựng sau projects trong routes.go).
 func (s *Service) SetLeadScoper(l contracts.LeadScoper) { s.leads = l }
 
-// GetProjDataFor: GetProjData cho người xem a; a bị giới hạn phạm vi khách -> kdOptions chỉ còn mục của khách a thấy.
+// GetProjDataFor: GetProjData cho người xem a; số nhạy cảm a không thấy bị bỏ, nhóm bị bỏ ghi ở khoá "_an" (item_scope.go); a bị
+// giới hạn phạm vi khách -> kdOptions chỉ còn mục của khách a thấy.
 func (s *Service) GetProjDataFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
 	out, err := s.GetProjData(ctx, maDA)
-	if err != nil || s.leads == nil {
+	if err != nil {
 		return out, err
+	}
+	if err := s.hideBlobs(ctx, a, out); err != nil {
+		return nil, err
+	}
+	if s.leads == nil {
+		return out, nil
 	}
 	v, ok := out.Get(kdOptKey)
 	if !ok {
@@ -56,23 +62,9 @@ func (s *Service) kdScopeWrite(ctx context.Context, a *actor.Actor, ma string, g
 	if err != nil || vis == nil {
 		return giaTri, err
 	}
-	var rows []*omap.Map
-	if ma == ctyKey(ctx) {
-		rows, err = s.repo.ListCompanySettings(ctx, !jsval.Truthy(ctyID(ctx)))
-	} else {
-		rows, err = s.repo.ListProjDataKV(ctx, ma)
-		if daDataThieuBang(err) || daDataCamQuyen(err) { // lần ghi ngay sau báo lỗi đúng như cũ
-			rows, err = nil, nil
-		}
-	}
+	cur, err := s.storedVal(ctx, ma, kdOptKey)
 	if err != nil {
 		return nil, err
-	}
-	var cur any
-	for _, r := range rows {
-		if jsval.S(r.Val("khoa")) == kdOptKey {
-			cur = r.Val("gia_tri")
-		}
 	}
 	return kdMerge(cur, giaTri, vis), nil
 }

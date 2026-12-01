@@ -489,6 +489,139 @@
      "actions": [
       "view",
       "export"
+     ],
+     "items": [
+      {
+       "key": "kpiBien",
+       "label": "Biên lợi nhuận",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiLn",
+       "label": "Lợi nhuận",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiVon",
+       "label": "Giá vốn",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBan",
+       "label": "Giá bán (chưa VAT)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiTotal",
+       "label": "Tổng thanh toán",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiN",
+       "label": "Dòng sản phẩm",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "groups",
+       "label": "Giá trị theo nhóm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "quick",
+       "label": "Thao tác nhanh",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "projectList",
+       "label": "Danh sách dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colKh",
+       "label": "Khách hàng và số điện thoại",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colPt",
+       "label": "Phụ trách",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colSrc",
+       "label": "Nguồn",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colVal",
+       "label": "Giá trị báo giá",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colDate",
+       "label": "Ngày tạo",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colN",
+       "label": "Bản nháp",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colNcc",
+       "label": "Nhà cung cấp",
+       "group": "Cột danh sách dự án",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -500,6 +633,431 @@
       "edit",
       "delete",
       "export"
+     ],
+     "items": [
+      {
+       "key": "khuVuc",
+       "label": "Phòng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "maBanVe",
+       "label": "Mã số bản vẽ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nganh",
+       "label": "Dòng sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "maSP",
+       "label": "Mã sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "thuongHieu",
+       "label": "Thương hiệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ncc",
+       "label": "Nhà cung cấp",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "moTa",
+       "label": "Thông tin chính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kichThuoc",
+       "label": "Thông số thiết kế",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "hinhAnh",
+       "label": "Hình ảnh",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "taiLieu",
+       "label": "Tài liệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "dvt",
+       "label": "Đơn vị tính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "soLuong",
+       "label": "Số lượng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "giaNCC",
+       "label": "Giá bán lẻ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "chietKhau",
+       "label": "Chiết khấu của đại lý (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnPct",
+       "label": "Lợi nhuận dự kiến (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "donGia",
+       "label": "Giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ckKhach",
+       "label": "Chiết khấu cho khách hàng (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "donGiaCK",
+       "label": "Đơn giá",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "markup",
+       "label": "Markup (%) - LN/giá vốn",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "margin",
+       "label": "Margin (%) - LN/giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnVnd",
+       "label": "Lợi nhuận (VND)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "thanhTien",
+       "label": "Thành tiền",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "trangThai",
+       "label": "Trạng thái",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ghiChu",
+       "label": "Ghi chú",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kpiChuaVat",
+       "label": "Chưa VAT",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiVat",
+       "label": "VAT (%)",
+       "group": "Số liệu",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kpiTong",
+       "label": "Tổng (VAT)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiLoiNhuan",
+       "label": "Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBien",
+       "label": "% Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "viewSheet",
+       "label": "Bảng tính",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "viewPlain",
+       "label": "Bảng thường",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tree",
+       "label": "Hạng mục đã bóc (cây hạng mục)",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "toolbar",
+       "label": "Thanh công cụ bảng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colTools",
+       "label": "Cột hiển thị / Chọn nhanh cột",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "catalog",
+       "label": "Danh mục sản phẩm bên trái",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "catalogPrice",
+       "label": "Giá trên danh mục sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "productInfo",
+       "label": "Thông tin sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "history",
+       "label": "Lịch sử",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "bulkBar",
+       "label": "Thanh sửa nhiều dòng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "priceSync",
+       "label": "Cập nhật giá theo Danh sách sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "ptDgnt",
+       "label": "Đơn giá (nhà thầu)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptTtnt",
+       "label": "Thành tiền (nhà thầu)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptLnvnd",
+       "label": "Lợi nhuận (VND)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptMargin",
+       "label": "Lợi nhuận/giá bán (%)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptMarkup",
+       "label": "Lợi nhuận/giá vốn (%)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptDg",
+       "label": "Đơn giá",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ptTt",
+       "label": "Thành tiền",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -510,6 +1068,241 @@
       "edit",
       "delete",
       "export"
+     ],
+     "items": [
+      {
+       "key": "dvt",
+       "label": "Đơn vị tính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "soLuong",
+       "label": "Số lượng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "giaNCC",
+       "label": "Giá bán lẻ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "chietKhau",
+       "label": "Chiết khấu của đại lý (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnPct",
+       "label": "Lợi nhuận dự kiến (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "donGia",
+       "label": "Giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ckKhach",
+       "label": "Chiết khấu cho khách hàng (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "donGiaCK",
+       "label": "Đơn giá",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "markup",
+       "label": "Markup (%) - LN/giá vốn",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "margin",
+       "label": "Margin (%) - LN/giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnVnd",
+       "label": "Lợi nhuận (VND)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "thanhTien",
+       "label": "Thành tiền",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiVon",
+       "label": "Vốn",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBan",
+       "label": "Giá bán",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiCk",
+       "label": "CK báo giá",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiLoiNhuan",
+       "label": "Lợi nhuận",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBien",
+       "label": "Biên / % Lợi nhuận",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiVat",
+       "label": "VAT",
+       "group": "Số liệu",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kpiTong",
+       "label": "Tổng",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "overview",
+       "label": "Tổng quan chi phí (biểu đồ)",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "filters",
+       "label": "Khối công cụ lọc",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "colTools",
+       "label": "Cột hiển thị / Chọn nhanh cột",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "bienMucTieu",
+       "label": "Biên mục tiêu",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "compare",
+       "label": "So sánh bản nháp",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnQuick",
+       "label": "Đặt nhanh lợi nhuận",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "giaNCC"
+      }
      ]
     },
     {
@@ -521,6 +1314,333 @@
       "edit",
       "delete",
       "export"
+     ],
+     "items": [
+      {
+       "key": "khuVuc",
+       "label": "Phòng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "maBanVe",
+       "label": "Mã số bản vẽ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nganh",
+       "label": "Dòng sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "maSP",
+       "label": "Mã sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "thuongHieu",
+       "label": "Thương hiệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ncc",
+       "label": "Nhà cung cấp",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "moTa",
+       "label": "Thông tin chính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kichThuoc",
+       "label": "Thông số thiết kế",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "hinhAnh",
+       "label": "Hình ảnh",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "taiLieu",
+       "label": "Tài liệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "dvt",
+       "label": "Đơn vị tính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "soLuong",
+       "label": "Số lượng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "giaNCC",
+       "label": "Giá bán lẻ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "chietKhau",
+       "label": "Chiết khấu của đại lý (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnPct",
+       "label": "Lợi nhuận dự kiến (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "donGia",
+       "label": "Giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ckKhach",
+       "label": "Chiết khấu cho khách hàng (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "donGiaCK",
+       "label": "Đơn giá",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "markup",
+       "label": "Markup (%) - LN/giá vốn",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "margin",
+       "label": "Margin (%) - LN/giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnVnd",
+       "label": "Lợi nhuận (VND)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "thanhTien",
+       "label": "Thành tiền",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "trangThai",
+       "label": "Trạng thái",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ghiChu",
+       "label": "Ghi chú",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "docView",
+       "label": "Xem trước & Xuất",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "editView",
+       "label": "Chỉnh sửa",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ver",
+       "label": "Phiên bản và lịch sử báo giá",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "bia",
+       "label": "Trang bìa",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "chitiet",
+       "label": "Trang chi tiết",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tk",
+       "label": "Tổng kết & điều khoản",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "cot",
+       "label": "Cột xuất",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "noibo",
+       "label": "Cột nội bộ (xuất kèm giá vốn)",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "gd",
+       "label": "Tuỳ biến giao diện báo giá",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "khachSdt",
+       "label": "Điện thoại khách hàng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiLoiNhuan",
+       "label": "Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBien",
+       "label": "% Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      }
      ]
     },
     {
@@ -533,6 +1653,183 @@
       "delete",
       "approve",
       "export"
+     ],
+     "items": [
+      {
+       "key": "anh",
+       "label": "Ảnh",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "dvt",
+       "label": "ĐVT",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "sl",
+       "label": "SL",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "donGia",
+       "label": "Đơn giá (giá đại lý)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "thanhTien",
+       "label": "Thành tiền",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "dxGiam",
+       "label": "Đề xuất giảm (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giamGiaNcc",
+       "label": "Giảm giá NCC (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "thanhTienCK",
+       "label": "Thành tiền sau CK",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "ngayCanDat",
+       "label": "Ngày cần đặt",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "tienDo",
+       "label": "Tiến độ hàng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "head",
+       "label": "Dải số liệu (trước / sau giảm, tổng)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiLoiNhuan",
+       "label": "Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBien",
+       "label": "% Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "extraRows",
+       "label": "Hàng và cột thêm tay",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "note",
+       "label": "Ghi chú cho NCC",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "pay",
+       "label": "Đề xuất thanh toán",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "sideSum",
+       "label": "Tổng hợp đơn",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "orders",
+       "label": "Đơn đã gửi",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "proposals",
+       "label": "Phiếu đề xuất đã gửi",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "prodModal",
+       "label": "Thông tin sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -544,6 +1841,260 @@
       "edit",
       "delete",
       "export"
+     ],
+     "items": [
+      {
+       "key": "khuVuc",
+       "label": "Phòng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "maBanVe",
+       "label": "Mã số bản vẽ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nganh",
+       "label": "Dòng sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "maSP",
+       "label": "Mã sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "thuongHieu",
+       "label": "Thương hiệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ncc",
+       "label": "Nhà cung cấp",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "moTa",
+       "label": "Thông tin chính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "kichThuoc",
+       "label": "Thông số thiết kế",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "hinhAnh",
+       "label": "Hình ảnh",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "dvt",
+       "label": "Đơn vị tính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "soLuong",
+       "label": "Số lượng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "giaNCC",
+       "label": "Giá bán lẻ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "chietKhau",
+       "label": "Chiết khấu của đại lý (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lnPct",
+       "label": "Lợi nhuận dự kiến (%)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "donGia",
+       "label": "Giá bán",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "thanhTien",
+       "label": "Thành tiền",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "statN",
+       "label": "Sản phẩm",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "statSl",
+       "label": "Số lượng",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "statBan",
+       "label": "Chưa VAT",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "statVat",
+       "label": "VAT",
+       "group": "Số liệu",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "statTong",
+       "label": "Tổng",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "kpiLoiNhuan",
+       "label": "Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "kpiBien",
+       "label": "% Lợi nhuận (băng dự án)",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "colTools",
+       "label": "Cột hiển thị / Chọn nhanh cột",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "info",
+       "label": "Thông tin dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "infoReport",
+       "label": "Báo cáo dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "khachSdt",
+       "label": "Điện thoại khách hàng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "prodModal",
+       "label": "Thông tin sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -555,6 +2106,297 @@
       "edit",
       "delete",
       "export"
+     ],
+     "items": [
+      {
+       "key": "thumb",
+       "label": "Ảnh",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ma_sp",
+       "label": "Mã sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "duyet",
+       "label": "Trạng thái duyệt",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "sku",
+       "label": "Số SKU",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "thuong_hieu",
+       "label": "Thương hiệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nha_cung_cap",
+       "label": "Nhà cung cấp",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "hang_muc",
+       "label": "Hạng mục",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "dong_sp",
+       "label": "Dòng sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nhom_sp",
+       "label": "Nhóm sản phẩm",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "gia_ban_le",
+       "label": "Giá bán lẻ",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "ck_dai_ly_pct",
+       "label": "%Chiết khấu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "gia_ban_bo_nguon",
+       "label": "Giá bán bộ nguồn",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "thongSo",
+       "label": "Thông số kỹ thuật (các cột theo ngành)",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "dvt",
+       "label": "Đơn vị tính",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "trang_thai",
+       "label": "Trạng thái KD",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "ghi_chu",
+       "label": "Ghi chú",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "taiLieu",
+       "label": "Tài liệu",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "tinh_nang",
+       "label": "Tính năng",
+       "group": "Cột của bảng",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "nguoiTao",
+       "label": "Người tạo",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ngayTao",
+       "label": "Ngày tạo",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "nguoiSua",
+       "label": "Người sửa cuối",
+       "group": "Cột của bảng",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "projPanel",
+       "label": "Sản phẩm trong dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "productInfo",
+       "label": "Thông tin sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "filter",
+       "label": "Bộ lọc",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "cardsPrice",
+       "label": "Giá trên thẻ / lưới / combo",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "combo",
+       "label": "Sản phẩm đi kèm (combo)",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "variants",
+       "label": "Biến thể",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "history",
+       "label": "Lịch sử cập nhật",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "quickEdit",
+       "label": "Sửa nhanh trên bảng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "bulkEdit",
+       "label": "Sửa hàng loạt",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ptDgnt",
+       "label": "Đơn giá (nhà thầu)",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view",
+        "edit"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "ptDg",
+       "label": "Đơn giá",
+       "group": "Phần thô (3.1)",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      }
      ]
     },
     {
@@ -563,6 +2405,92 @@
      "actions": [
       "view",
       "create"
+     ],
+     "items": [
+      {
+       "key": "giaBanLe",
+       "label": "Giá bán lẻ",
+       "group": "Trường nhập",
+       "actions": [
+        "view"
+       ],
+       "secure": "giaNCC"
+      },
+      {
+       "key": "ckDaiLy",
+       "label": "%Chiết khấu",
+       "group": "Trường nhập",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "giaDaiLy",
+       "label": "Giá đại lý",
+       "group": "Trường nhập",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "ptGia",
+       "label": "Giá nhà thầu (Phần thô)",
+       "group": "Trường nhập",
+       "actions": [
+        "view"
+       ],
+       "secure": "pt"
+      },
+      {
+       "key": "stats",
+       "label": "Số liệu nhập",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "combo",
+       "label": "Sản phẩm đi kèm (combo)",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "variants",
+       "label": "Biến thể",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ghi",
+       "label": "Ghi danh vào dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "bulk",
+       "label": "Nhập hàng loạt từ file",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "recent",
+       "label": "Sản phẩm vừa nhập",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -573,6 +2501,96 @@
       "create",
       "edit",
       "delete"
+     ],
+     "items": [
+      {
+       "key": "tong",
+       "label": "Tổng tiền báo giá",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "ncc",
+       "label": "Nhà cung cấp tham gia",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "khachSdt",
+       "label": "Điện thoại khách hàng",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "spGia",
+       "label": "Đơn giá / thành tiền sản phẩm",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "filters",
+       "label": "Bộ lọc",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "infoAdv",
+       "label": "Thông tin nâng cao",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabImg",
+       "label": "Tab Hình ảnh",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabSp",
+       "label": "Tab Sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabNcc",
+       "label": "Tab Nhà cung cấp",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabRel",
+       "label": "Tab Dự án liên quan",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabBoq",
+       "label": "Tab BOQ",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -583,6 +2601,73 @@
       "create",
       "edit",
       "delete"
+     ],
+     "items": [
+      {
+       "key": "price",
+       "label": "Giá và khoảng giá (giá đại lý)",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ],
+       "secure": "von"
+      },
+      {
+       "key": "lienHe",
+       "label": "Liên hệ nhà phân phối",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabSp",
+       "label": "Tab Sản phẩm",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabPj",
+       "label": "Tab Dự án đang dùng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabDist",
+       "label": "Tab Nhà phân phối",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabIntro",
+       "label": "Tab Giới thiệu",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabPartner",
+       "label": "Tab Đối tác",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabCat",
+       "label": "Tab Catalogue",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     },
     {
@@ -593,6 +2678,89 @@
       "create",
       "edit",
       "delete"
+     ],
+     "items": [
+      {
+       "key": "tong",
+       "label": "Tổng giá trị báo giá",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "lienHe",
+       "label": "Liên hệ",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "danhGia",
+       "label": "Đánh giá hợp tác",
+       "group": "Thẻ và cột",
+       "actions": [
+        "view",
+        "edit"
+       ]
+      },
+      {
+       "key": "tabKts",
+       "label": "Kiến trúc sư",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabStudio",
+       "label": "Studio",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabHs",
+       "label": "Tab Hồ sơ",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabTv",
+       "label": "Tab Thành viên",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabPj",
+       "label": "Tab Dự án",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabNcc",
+       "label": "Tab Nhà cung cấp đã dùng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      },
+      {
+       "key": "tabTin",
+       "label": "Tab Thương hiệu tin dùng",
+       "group": "Khối và chế độ xem",
+       "actions": [
+        "view"
+       ]
+      }
      ]
     }
    ]

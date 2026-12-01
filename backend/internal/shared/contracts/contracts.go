@@ -290,6 +290,45 @@ type AccessChecker interface {
 	LegacyAny(ctx context.Context, a *actor.Actor, module string) (bool, error)
 }
 
+// ItemChecker - chủ: access (chỉ bản Go, N21 cấp 4: mục nhỏ trong tab). Phần TUỲ CHỌN của AccessChecker: gọi qua hai hàm
+// ItemDenied / SecureHidden dưới đây (tự ép kiểu; AccessChecker nil hoặc không cài phần này = không bị bỏ gì).
+//
+//   - ItemDenied: a có thao tác action ("" = "view") ở tab nhưng mục item của tab bị bỏ thao tác đó (bỏ "view" = bỏ mọi thao tác).
+//     Không có quyền tab, mục / tab lạ, a nil, super -> false (quyền tab hỏi AccessChecker.Can).
+//   - SecureHidden: số nhạy cảm nhóm secure ("von" | "giaNCC" | "pt") của module bị ẩn với a: có ít nhất 1 mục nhóm đó bị bỏ "view"
+//     và không còn mục nào của nhóm xem được ở tab nào a xem được. a nil, super -> false.
+//
+// Lỗi đọc quyền (database) -> true ở cả hai (đóng); gọi sau AccessChecker.Can trong cùng request thì dùng bộ đệm, không đọc lại.
+type ItemChecker interface {
+	ItemDenied(ctx context.Context, a *actor.Actor, module, tab, item, action string) bool
+	SecureHidden(ctx context.Context, a *actor.Actor, module, secure string) bool
+}
+
+// ItemDenied: xem ItemChecker.
+func ItemDenied(acc AccessChecker, ctx context.Context, a *actor.Actor, module, tab, item, action string) bool {
+	ic, ok := acc.(ItemChecker)
+	return ok && ic.ItemDenied(ctx, a, module, tab, item, action)
+}
+
+// SecureHidden: xem ItemChecker.
+func SecureHidden(acc AccessChecker, ctx context.Context, a *actor.Actor, module, secure string) bool {
+	ic, ok := acc.(ItemChecker)
+	return ok && ic.SecureHidden(ctx, a, module, secure)
+}
+
+// SecureReader (tuỳ chọn): như SecureHidden nhưng trả lỗi đọc quyền, để đường ĐỌC báo lỗi thay vì gửi số 0 (client lưu lại số 0).
+type SecureReader interface {
+	SecureHiddenErr(ctx context.Context, a *actor.Actor, module, secure string) (bool, error)
+}
+
+// SecureHiddenErr: xem SecureReader; acc không cài thì theo SecureHidden.
+func SecureHiddenErr(acc AccessChecker, ctx context.Context, a *actor.Actor, module, secure string) (bool, error) {
+	if sr, ok := acc.(SecureReader); ok {
+		return sr.SecureHiddenErr(ctx, a, module, secure)
+	}
+	return SecureHidden(acc, ctx, a, module, secure), nil
+}
+
 // AccessGranter - chủ: access (chỉ bản Go, N21). Gọi từ users (cửa ngõ Admin*Gated).
 //
 //   - CheckLegacyPerms: admin công ty / subadmin (a không phải super) cấp users.perms cho nhân viên - phần quyền perms cấp
@@ -302,7 +341,7 @@ type AccessChecker interface {
 //     thực của a; không thì lỗi 403 tiếng Việt. a nil / không phải subadmin -> nil.
 //   - PinGrantedBy (M14.7): sau khi subadmin a tạo / sửa perms tài khoản userID - đích chưa có dòng phân quyền riêng thì ghi
 //     dòng theo quyền thực hiện tại (không vượt quyền của a) với người cấp = a, để a giới hạn quyền đích về sau.
-//     a không phải subadmin / đích đã có dòng -> nil.
+//     Admin công ty a: chỉ ghim khi a bị bỏ mục nhỏ (phân quyền cấp 4). super / đích đã có dòng -> nil.
 //   - ReleaseGrantsBy (M14.7): gọi SAU khi tài khoản admin công ty granterID đã bị hạ xuống subadmin - dòng phân quyền nhân
 //     viên do nó cấp chuyển người cấp sang a, để quyền thực của nhân viên không bị giới hạn thêm theo quyền subadmin (đã cắt
 //     sẵn bằng FreezeGrantsBy). a nil / tài khoản không phải subadmin -> nil.

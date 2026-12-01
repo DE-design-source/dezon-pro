@@ -3,6 +3,7 @@ import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { spColVal_, spKey_ } from './spModel'
+import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe } from './spItems'
 
 /* Chế độ xem Lưới (thẻ như trang thương mại điện tử) và Danh sách (mỗi SP 1 hàng ngang, ảnh lớn + thông số chính) của tab Danh sách SP.
    Cùng dữ liệu / phân trang / chọn nhiều với bảng (SpTable); bỏ các dòng phụ của combo (dòng SP đi kèm, ghi chú, tổng combo).
@@ -12,7 +13,10 @@ const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
 const SPEC_MAX = 6
 
 export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, on }) {
+  useSpItems()
   const items = rows.filter(r => !r.m.k)
+  const hDuyet = spHideCol('duyet'), hAnh = spHideCol('thumb'), hMa = spHideCol('ma_sp'), hTH = spHideCol('thuong_hieu'), hSku = spHideCol('sku'), hCb = spDeny('combo')
+  const dl = spCardDl(), le = spCardLe()   // giá đại lý, giá bán lẻ trên thẻ
   if (!items.length) return <div className={`qspl-cards ${layout}`} data-sp-wrap="1"><div className="qspl-empty">Không có sản phẩm khớp bộ lọc.</div></div>
   const specCols = cols.filter(c => c.e && !c.e.money && c.e.col !== 'link_datasheet').slice(0, SPEC_MAX)
   return (
@@ -21,9 +25,9 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
         const p = r.p, key = spKey_(p), isSel = !!sel[key], n = skuCount(p)
         const specs = layout === 'list' ? specCols.map(c => [c.label, spColVal_(p, c.e.col)]).filter(x => x[1] !== '' && x[1] != null) : []
         return (
-          <div key={key} className={`qspl-pc${isSel ? ' sel' : ''}${r.kid ? ' kid' : ''}`} onClick={() => on.open(p)}>
+          <div key={key} className={`qspl-pc${isSel ? ' sel' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
             <div className="qspl-pc-img">
-              <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} src={img1(p.hinhAnh)} title="Bấm để xem ảnh lớn"
+              <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} src={hAnh ? '' : img1(p.hinhAnh)} title={hAnh ? undefined : 'Bấm để xem ảnh lớn'}
                 onClick={p.hinhAnh && on.img ? e => { e.stopPropagation(); on.img(p) } : undefined} />
               <input type="checkbox" className="qspl-ck qspl-pc-ck" checked={isSel} title="Chọn"
                 onClick={e => e.stopPropagation()} onChange={e => on.selToggle(key, e.target.checked)} />
@@ -32,14 +36,14 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
             </div>
             <div className="qspl-pc-body">
               <div className="qspl-pc-top">
-                <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>
-                {n > 1 && <span className="qspl-sku multi" title={n + ' biến thể cùng mã ' + (p.ma || '')}>{n} SKU</span>}
+                {!hDuyet && <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
+                {n > 1 && !hSku && <span className="qspl-sku multi" title={n + ' biến thể cùng mã ' + (p.ma || '')}>{n} SKU</span>}
               </div>
               <b className="qspl-pc-name" title={p.ten || ''}>{p.ten || ''}</b>
-              <span className="qspl-code">{p.ma || ''}{p.thuongHieu ? ' · ' + p.thuongHieu : ''}</span>
-              {(p.comboN || r.bt) ? (
+              <span className="qspl-code">{[hMa ? '' : p.ma, hTH ? '' : p.thuongHieu].filter(Boolean).join(' · ')}</span>
+              {((p.comboN && !hCb) || r.bt) ? (
                 <span className="qspl-tags">
-                  {p.comboN ? <span className="qspl-cbn" title={'Combo ' + p.comboN + ' sản phẩm đi kèm — bấm thẻ để xem chi tiết'}><QsIcon name="layers" size={11} />Combo <b>{p.comboN}</b></span> : null}
+                  {p.comboN && !hCb ? <span className="qspl-cbn" title={'Combo ' + p.comboN + ' sản phẩm đi kèm — bấm thẻ để xem chi tiết'}><QsIcon name="layers" size={11} />Combo <b>{p.comboN}</b></span> : null}
                   {r.bt ? <button type="button" className="qspl-cbn bt" title="Xem các biến thể" onClick={e => { e.stopPropagation(); on.btToggle(r.bt.key) }}><QsIcon name="copy" size={11} />Biến thể <b>{r.bt.n}</b></button> : null}
                 </span>
               ) : null}
@@ -51,8 +55,9 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
             </div>
             <div className="qspl-pc-foot">
               <div className="qspl-pc-price">
-                <b>{money(p.donGiaBan)}<span className="unit">đ</span></b>
-                {Number(p.giaBanLe) > Number(p.donGiaBan) && <s>{money(p.giaBanLe)}đ</s>}
+                {dl && <b>{money(p.donGiaBan)}<span className="unit">đ</span></b>}
+                {dl && le && Number(p.giaBanLe) > Number(p.donGiaBan) && <s>{money(p.giaBanLe)}đ</s>}
+                {!dl && le && <b>{money(p.giaBanLe)}<span className="unit">đ</span></b>}
               </div>
               <div className="qspl-pc-acts" onClick={e => e.stopPropagation()}>
                 {canDuyet && !p.spChung && <button type="button" className={`qspl-act ${p.daDuyet ? 'undo' : 'ok'}`} title={p.daDuyet ? 'Bỏ duyệt' : 'Duyệt sản phẩm này'} onClick={() => on.duyet(p)}><QsIcon name="check" size={15} /></button>}

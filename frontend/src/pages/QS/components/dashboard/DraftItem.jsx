@@ -4,6 +4,7 @@ import { fmtDate } from '../../lib/format.js'
 import { pickProject, projInfoModal, removeProject, openProjDlg } from '../project/projectActions'
 import { useMainDrafts, setMainDraft } from './mainDraft'
 import { useQsCan } from '../../state/qsAccess'
+import { itemOff } from '../project/itemAccess'
 
 /* Một bản nháp trong thẻ dự án (port dòng .dh-draft, PUB/dash.js:214-227).
    Bấm biểu tượng hoặc mã = Thông tin dự án; bấm tên = mở bản nháp + sang Bóc tách (như "Dùng");
@@ -16,7 +17,7 @@ export default function DraftItem({ draft: d, index, active, groupMas }) {
   const isMain = !!mainMap[d.maDA]
   const canMain = Array.isArray(groupMas) && groupMas.length > 1
   const name = draftName_(d, index)
-  const meta = `${d.maDA} · ${fmtDate(d.ngayTao)}`
+  const meta = itemOff('dash', 'colDate') ? d.maDA : `${d.maDA} · ${fmtDate(d.ngayTao)}`   // N21 cấp 4: Ngày tạo
   const info = e => { e.stopPropagation(); projInfoModal(d.maDA) }
   return (
     <div className={`qs-dash-draft${active ? ' active' : ''}`}>

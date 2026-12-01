@@ -8,6 +8,7 @@ import { dezonUrl_, nenTangOf } from '../../lib/dashModel.js'
 import ProjectDetail from './ProjectDetail'
 import { statCache, loadStats_, onStatsReset, statCount_, STAT_AUTO_MAX } from './projectStats'
 import { useMoreOnScroll } from '../common/useMoreOnScroll'
+import { useItemOff } from './itemAccess'
 import ProjectCreate from './ProjectCreate'
 import DezonImportButton from './DezonImport'
 import './gallery.css'
@@ -36,9 +37,14 @@ const initials_ = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w =>
 export default function ProjectGallery() {
   const { projects, cur, selectProject, visibleSeq, consumeIntent, panelVisible } = useQs()
   const [q, setQ] = useState('')
+  /* Phân quyền N21 cấp 4: Bộ lọc, Nhà cung cấp tham gia (thẻ + bộ lọc), Tổng tiền báo giá */
+  const off = useItemOff()
+  const fltOn = !off('dsduan', 'filters'), nccOn = !off('dsduan', 'ncc'), tongOn = !off('dsduan', 'tong')
+  const FLT_GROUPS = useMemo(() => (!fltOn ? [] : nccOn ? GROUPS : GROUPS.filter(g => g[0] !== 'ncc')), [fltOn, nccOn])
   const [flt, setFlt] = useState({})
   const [open, setOpen] = useState('')       // nhóm lọc đang mở danh sách
-  const [coBG, setCoBG] = useState(false)    // chip "Dự án có báo giá"
+  const [coBG0, setCoBG] = useState(false)    // chip "Dự án có báo giá"
+  const coBG = fltOn && coBG0
   const [pgv, setPgvSt] = useState(pgvGet)
   const setPgv = v => { setPgvSt(v); try { localStorage.setItem(PGV_LS, v) } catch (e) { /* bỏ qua */ } }
   /* Số cột của lưới (kéo thanh trượt 2-9, mốc 3 · 6 · 9; nhớ trong máy theo từng chế độ lưới). Mặc định: Lưới lớn 4, Lưới nhỏ 6 */
@@ -69,10 +75,10 @@ export default function ProjectGallery() {
   const nCoBG = (projects || []).filter(x => statCache[x.maDA] && statCache[x.maDA].n > 0).length
   const qq = q.trim().toLowerCase()
   const val_ = (g, x) => { const v = g[2](x); return Array.isArray(v) ? v : (v ? [v] : []) }
-  const sel_ = k => Object.keys(flt[k] || {})
-  const pass = (x, skip) => GROUPS.every(g => { if (g[0] === skip) return true; const m = flt[g[0]]; if (!m || !Object.keys(m).length) return true; return val_(g, x).some(v => m[v]) })
+  const sel_ = k => (FLT_GROUPS.some(g => g[0] === k) ? Object.keys(flt[k] || {}) : [])
+  const pass = (x, skip) => FLT_GROUPS.every(g => { if (g[0] === skip) return true; const m = flt[g[0]]; if (!m || !Object.keys(m).length) return true; return val_(g, x).some(v => m[v]) })
   const passQ = x => !qq || [x.ten, x.kienTrucSu, x.khachHang, x.diaChi, x.phanKhuc, x.nhuCau, x.quyMo, x.trangThai].some(v => String(v || '').toLowerCase().indexOf(qq) >= 0)
-  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, statVer])   // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
   const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0)
   const togVal = (k, v) => setFlt(f => { const m = { ...(f[k] || {}) }; if (m[v]) delete m[v]; else m[v] = 1; return { ...f, [k]: m } })
   const setAll = (k, vals) => setFlt(f => { const m = { ...(f[k] || {}) }; vals.forEach(v => { m[v] = 1 }); return { ...f, [k]: m } })
@@ -123,14 +129,14 @@ export default function ProjectGallery() {
     <div className="qs-pg">
       <div className="qs-pg-head">
       <span className="qs-pg-total" title={shown.length + ' dự án đang hiện'}>{shown.length}</span>
-      <div className="qs-pg-flt qs-pg-mod">
+      {fltOn && <div className="qs-pg-flt qs-pg-mod">
         {/* danh sách lớn: bấm chip = đếm dòng báo giá của mọi dự án rồi lọc (lưới hiện dần theo số đã đếm) */}
         <button type="button" className={`qs-pg-chip${coBG ? ' on' : ''}`} disabled={!statDone && !coBG && wantAll} aria-pressed={coBG}
           title={statDone ? 'Chỉ hiện dự án đã có dòng báo giá' : wantAll ? 'Đang đếm dòng báo giá của các dự án… (' + nStat + '/' + (projects || []).length + ')' : 'Bấm để đếm dòng báo giá của ' + (projects || []).length + ' dự án rồi lọc'}
           onClick={() => { setNeedAll(true); setCoBG(v => !v) }}>
           {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : wantAll ? nStat + '/' + (projects || []).length : '…'}</small>
         </button>
-        {GROUPS.map(g => {
+        {FLT_GROUPS.map(g => {
           const cnt = {}
           ;(projects || []).forEach(x => { if (!passQ(x) || !pass(x, g[0])) return; val_(g, x).forEach(v => { cnt[v] = (cnt[v] || 0) + 1 }) })
           const keys = Object.keys(cnt).sort((a, b) => a.localeCompare(b, 'vi'))
@@ -174,7 +180,7 @@ export default function ProjectGallery() {
           )
         })}
         {nFlt > 0 && <button type="button" className="qs-pg-clear" onClick={() => { setFlt({}); setCoBG(false) }}>Xoá lọc ({nFlt})</button>}
-      </div>
+      </div>}
       <div className="qs-pg-mod qs-pg-views" role="group" aria-label="Chế độ xem">
         {PG_VIEWS.map(v => (
           <button type="button" key={v[0]} className={pgv === v[0] ? 'on' : ''} title={'Xem dạng ' + v[1]} onClick={() => setPgv(v[0])}><Icon name={v[2]} size={15} /><span>{v[1]}</span></button>
@@ -223,15 +229,15 @@ export default function ProjectGallery() {
                 <div className="qs-pg-info">
                 <div className="qs-pg-name">{x.ten}</div>
                 {/* luôn đủ 3 dòng (tên · [n] nhà cung cấp · [n SKU] tiền) để mọi thẻ cao bằng nhau */}
-                <div className="qs-pg-ncc" title={st && st.ncc && st.ncc.length ? 'Nhà cung cấp tham gia: ' + st.ncc.join(', ') : undefined}>
+                {nccOn && <div className="qs-pg-ncc" title={st && st.ncc && st.ncc.length ? 'Nhà cung cấp tham gia: ' + st.ncc.join(', ') : undefined}>
                   <b className="lb" title="Số nhà cung cấp tham gia">[{st ? (st.ncc || []).length : '…'}]</b>
                   {st && st.ncc && st.ncc.length
                     ? <>{st.ncc.slice(0, 4).map(n => <span key={n}>{n}</span>)}{st.ncc.length > 4 && <span className="more">+{st.ncc.length - 4}</span>}</>
                     : <i className="nil">{st ? 'Chưa có nhà cung cấp' : 'Đang đếm…'}</i>}
-                </div>
+                </div>}
                 <div className="qs-pg-bg">
                   <b>[{st ? st.n : '…'} SKU]</b>
-                  {st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
+                  {!tongOn ? null : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
                 </div>
                 </div>
               </div>

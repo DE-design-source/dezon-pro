@@ -15,6 +15,7 @@ import { useNccInfo } from '../supplier/SupplierInfo'
 import '../project/gallery.css'
 import './designer.css'
 import { denyQs } from '../../state/qsAccess'
+import { useItemOff } from '../project/itemAccess'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
    các trường của HS_GROUPS, phongCach[], loaiCT[], phanKhuc[], danhGia (1-5), gioiThieu}] (api.getProjData / setProjData với mã '__cty', như nccInfo) */
@@ -35,6 +36,7 @@ function useNtkInfo() {
 }
 /* Trường hồ sơ theo nhóm: [khoá, nhãn, gợi ý, kiểu, chỉ cho loại ('kts' | 'studio'; bỏ trống = cả hai)].
    kiểu: text · num · tel · email · url (mở link) · studio (gợi ý danh sách studio) · area (nhiều dòng) */
+const LIEN_HE = 'Liên hệ'   // nhóm theo mục quyền lienHe
 const HS_GROUPS = [
   ['Thông tin cơ bản', [
     ['chucDanh', 'Chức danh', 'VD: KTS chủ trì, Giám đốc thiết kế', 'text', 'kts'],
@@ -48,7 +50,7 @@ const HS_GROUPS = [
     ['daiDien', 'Người đại diện / liên hệ chính', '', 'text', 'studio'],
     ['khuVuc', 'Khu vực hoạt động', 'VD: TP.HCM, Hà Nội', 'text'],
   ]],
-  ['Liên hệ', [
+  [LIEN_HE, [
     ['dienThoai', 'Điện thoại', '', 'tel'], ['zalo', 'Zalo', 'Số Zalo (nếu khác)', 'tel'],
     ['email', 'Email', '', 'email'], ['website', 'Website', 'https://…', 'url'],
     ['diaChi', 'Địa chỉ / văn phòng', '', 'text'],
@@ -88,6 +90,7 @@ const blankHs_ = (loai, ten, website) => ({ loai, ten: ten || '', website: websi
    Bấm thẻ = trang chi tiết: Dự án · Nhà cung cấp đã dùng · Thương hiệu tin dùng. */
 const s_ = v => String(v == null ? '' : v).trim()
 const SUBS = [['kts', 'Kiến trúc sư', 'kienTrucSu', 'user'], ['studio', 'Studio', 'studio', 'building']]
+const SUB_ITEM = { kts: 'tabKts', studio: 'tabStudio' }   // tab con -> mục quyền (N21 cấp 4)
 const SUB_LS = 'qs_ntk_sub'
 const subGet = () => { try { const v = localStorage.getItem(SUB_LS); return SUBS.some(x => x[0] === v) ? v : 'kts' } catch (e) { return 'kts' } }
 const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
@@ -100,7 +103,11 @@ export default function DesignerPage() {
   const { info } = useNccInfo()
   const HS = useNtkInfo()
   const [form, setForm] = useState(null)        // hộp tạo / sửa hồ sơ: {id?, loai, ten, ...}
-  const [sub, setSubSt] = useState(subGet)
+  const off = useItemOff()
+  const subs = SUBS.filter(x => !off('dsntk', SUB_ITEM[x[0]]))
+  const tongOn = !off('dsntk', 'tong')
+  const [sub0, setSubSt] = useState(subGet)
+  const sub = !subs.length || subs.some(x => x[0] === sub0) ? sub0 : subs[0][0]
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
   const [q, setQ] = useState('')
   const [detail, setDetail] = useState('')      // khoá (qbNorm_) của nhà thiết kế đang xem
@@ -221,12 +228,13 @@ export default function DesignerPage() {
       kv: dc ? s_(dc.split(',').pop()) : '', tt: s_(ds[0].trangThai) || 'Bản nháp', nam: String(ds[0].ngayTao || '').slice(0, 4) }
   })
   const lk = { studioOf, quickStudio, projOpts, projRows, byMa }
-  const openNtk = (t, key) => { setSub(t); setDetail(key); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
+  const openNtk = (t, key) => { if (off('dsntk', SUB_ITEM[t])) { toast('Bạn chưa được cấp quyền Xem ở QS > Đơn vị thiết kế > ' + SUBS.find(x => x[0] === t)[1]); return } setSub(t); setDetail(key); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
   // giá trị Chuyên môn tự tạo ở mọi hồ sơ -> thành lựa chọn chung cho các hồ sơ sau
   const extra = {}
   HS_CHIPS.forEach(([k]) => { extra[k] = [].concat(...HS.list.map(h => (Array.isArray(h[k]) ? h[k] : []))) })
   const dlg = form && <HsDialog f={form} setF={setForm} studios={Object.values(all.studio).map(o => o.ten)} lk={lk} extra={extra} onSave={saveHs} onClose={() => setForm(null)} />
 
+  if (!subs.length) return <div className="qs-ntk"><div className="qs-pg-empty">Tài khoản chưa được cấp quyền xem Kiến trúc sư / Studio.</div></div>
   const cur = detail ? all[sub][detail] : null
   if (cur) {
     return (
@@ -248,7 +256,7 @@ export default function DesignerPage() {
       <div className="qs-pg-head">
         <span className="qs-pg-total" title={shown.length + ' ' + subLb.toLowerCase() + ' đang hiện'}>{shown.length}</span>
         <div className="qs-pg-mod qs-pg-views" role="tablist" aria-label="Loại nhà thiết kế">
-          {SUBS.map(([k, lb, , ic]) => (
+          {subs.map(([k, lb, , ic]) => (
             <button type="button" key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => { setSub(k); setDetail('') }}>
               <Icon name={ic} size={14} /><span>{lb}</span><small className="qs-ntk-n">[{cnt[k]}]</small>
             </button>
@@ -282,7 +290,7 @@ export default function DesignerPage() {
                   <span><b>[{o.projs.length}]</b> dự án</span>
                   <span><b>[{sm.ncc.length}]</b> nhà cung cấp</span>
                 </div>
-                <div className="val">{sm.tong > 0 ? money(sm.tong) + ' đ' : <i>{o.projs.length ? (sm.counted < o.projs.length ? 'Đang đếm…' : 'Chưa có báo giá') : 'Chưa gắn dự án'}</i>}</div>
+                {tongOn && <div className="val">{sm.tong > 0 ? money(sm.tong) + ' đ' : <i>{o.projs.length ? (sm.counted < o.projs.length ? 'Đang đếm…' : 'Chưa có báo giá') : 'Chưa gắn dự án'}</i>}</div>}
                 <div className="tags">
                   {sm.ncc.slice(0, 4).map(b => <span key={b}>{b}</span>)}
                   {sm.ncc.length > 4 && <em>+{sm.ncc.length - 4}</em>}
@@ -318,6 +326,9 @@ function ChipMoi({ lb, onAdd }) {
 }
 
 function HsDialog({ f, setF, studios, lk, extra, onSave, onClose }) {
+  /* N21 cấp 4: nhóm Liên hệ và Đánh giá hợp tác bị bỏ xem thì không hiện (giá trị cũ giữ nguyên trong f); bỏ sửa đánh giá = chỉ đọc */
+  const off = useItemOff()
+  const lhOff = off('dsntk', 'lienHe'), dgOff = off('dsntk', 'danhGia'), dgRo = off('dsntk', 'danhGia', 'edit')
   const set = k => e => setF({ ...f, [k]: e.target.value })
   const fileRef = useRef(null)
   const [up, setUp] = useState(false)
@@ -362,19 +373,19 @@ function HsDialog({ f, setF, studios, lk, extra, onSave, onClose }) {
                   </button>
                 ))}
               </div>
-              <div className="qs-ntk-rate"><span>Đánh giá hợp tác</span>
+              {!dgOff && <div className="qs-ntk-rate"><span>Đánh giá hợp tác</span>
                 <div>{[1, 2, 3, 4, 5].map(n => (
-                  <button type="button" key={n} className={n <= (Number(f.danhGia) || 0) ? 'on' : ''} title={n + ' sao' + (n === Number(f.danhGia) ? ' - bấm lại để bỏ' : '')}
+                  <button type="button" key={n} disabled={dgRo} className={n <= (Number(f.danhGia) || 0) ? 'on' : ''} title={n + ' sao' + (n === Number(f.danhGia) ? ' - bấm lại để bỏ' : '')}
                     onClick={() => setF({ ...f, danhGia: n === Number(f.danhGia) ? 0 : n })}><Icon name="star" size={18} /></button>
                 ))}</div>
-              </div>
+              </div>}
             </aside>
             <div className="qs-ntk-dmain">
               {/* mỗi nhóm là 1 module có viền riêng (.qs-ntk-dmain > section); module đầu = Tên + Thông tin cơ bản */}
               {HS_GROUPS.map(([gt, fs], gi) => {
                 const ds = fs.filter(x => !x[4] || x[4] === f.loai)
                 return [
-                  <section key={gt}>
+                  !(lhOff && gt === LIEN_HE) && <section key={gt}>
                     {gi === 0 && (
                       <div className="qs-ntk-fg qs-ntk-ten">
                         <label className="wide big"><span>Tên {kts ? 'kiến trúc sư' : 'studio'} *</span>
@@ -636,10 +647,14 @@ function KnTimeline({ list, lk, onOpen }) {
 }
 
 /* Trang chi tiết 1 nhà thiết kế: tab Hồ sơ · Dự án · Nhà cung cấp đã dùng (đếm theo số dự án) · Thương hiệu tin dùng (hồ sơ nhà cung cấp) */
+const DTAB_ITEM = { hs: 'tabHs', tv: 'tabTv', pj: 'tabPj', ncc: 'tabNcc', tin: 'tabTin' }
 function DesignerDetail({ o, sub, sum, statOf, lk, onOpen, onBack, onEdit, onDel }) {
-  const [tab, setTab] = useState(o.hs ? 'hs' : 'pj')
+  const off = useItemOff()   // N21 cấp 4: tab con, liên hệ, đánh giá, tổng báo giá
+  const lhOn = !off('dsntk', 'lienHe'), tongOn = !off('dsntk', 'tong')
+  const [tab0, setTab] = useState(o.hs ? 'hs' : 'pj')
   const brands = Object.keys(o.brands).sort((a, b) => a.localeCompare(b, 'vi'))
-  const TABS = [['hs', 'Hồ sơ', 0], sub === 'studio' && ['tv', 'Kiến trúc sư', o.members.length], ['pj', 'Dự án', o.projs.length], ['ncc', 'Nhà cung cấp đã dùng', sum.ncc.length], ['tin', 'Thương hiệu tin dùng', brands.length]].filter(Boolean)
+  const TABS = [['hs', 'Hồ sơ', 0], sub === 'studio' && ['tv', 'Kiến trúc sư', o.members.length], ['pj', 'Dự án', o.projs.length], ['ncc', 'Nhà cung cấp đã dùng', sum.ncc.length], ['tin', 'Thương hiệu tin dùng', brands.length]].filter(t => t && !off('dsntk', DTAB_ITEM[t[0]]))
+  const tab = TABS.some(t => t[0] === tab0) ? tab0 : (TABS.length ? TABS[0][0] : '')
   const link = o.link ? (/^https?:/i.test(o.link) ? o.link : 'https://' + o.link) : ''
   const h = o.hs || {}
   return (
@@ -651,14 +666,15 @@ function DesignerDetail({ o, sub, sum, statOf, lk, onOpen, onBack, onEdit, onDel
         <span className="qs-ntk-dav">{h.anh ? <img src={mediaUrl(h.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
         <h1>{o.ten}</h1>
         <span className="qs-ntk-pill">{sub === 'kts' ? 'Kiến trúc sư' : 'Studio'}</span>
-        {link && <a className="qs-pd-btn" href={safeUrl_(link)} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} /> Website</a>}
+        {lhOn && link && <a className="qs-pd-btn" href={safeUrl_(link)} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} /> Website</a>}
         <button type="button" className="qs-pd-btn" onClick={onEdit}><Icon name="edit" size={14} /> {o.hs ? 'Sửa hồ sơ' : 'Tạo hồ sơ'}</button>
         {onDel && <button type="button" className="qs-pd-btn" onClick={onDel}><Icon name="trash" size={14} /> Xoá hồ sơ</button>}
-        <span className="sum"><b>{o.projs.length}</b> dự án · <b>{sum.ncc.length}</b> nhà cung cấp{sum.tong > 0 ? <> · tổng báo giá <b>{money(sum.tong)} đ</b></> : null}</span>
+        <span className="sum"><b>{o.projs.length}</b> dự án · <b>{sum.ncc.length}</b> nhà cung cấp{tongOn && sum.tong > 0 ? <> · tổng báo giá <b>{money(sum.tong)} đ</b></> : null}</span>
       </div>
       <div className="qs-pd-tabs" role="tablist">
         {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]}{t[2] ? <small>{t[2]}</small> : null}</button>)}
       </div>
+      {!TABS.length && <div className="qs-pd-empty">Tài khoản chưa được cấp quyền xem mục nào của hồ sơ.</div>}
       {tab === 'hs' && (
         <div className="qs-pd-sec">
           {o.hs ? (
@@ -680,10 +696,10 @@ function DesignerDetail({ o, sub, sum, statOf, lk, onOpen, onBack, onEdit, onDel
                 )}
               </div>
               <div className="side">
-                {Number(h.danhGia) > 0 && <div className="qs-ntk-stars" title={'Đánh giá hợp tác ' + h.danhGia + '/5'}>{[1, 2, 3, 4, 5].map(n => <Icon key={n} name="star" size={16} className={n <= h.danhGia ? 'on' : ''} />)}</div>}
+                {!off('dsntk', 'danhGia') && Number(h.danhGia) > 0 && <div className="qs-ntk-stars" title={'Đánh giá hợp tác ' + h.danhGia + '/5'}>{[1, 2, 3, 4, 5].map(n => <Icon key={n} name="star" size={16} className={n <= h.danhGia ? 'on' : ''} />)}</div>}
                 {HS_GROUPS.map(([gt, fs]) => {
                   const ds = fs.filter(x => (!x[4] || x[4] === sub) && s_(h[x[0]]))
-                  if (!ds.length) return null
+                  if (!ds.length || (!lhOn && gt === LIEN_HE)) return null
                   return (
                     <dl key={gt}><h5>{gt}</h5>
                       {ds.map(([k, lb, , kieu]) => {
@@ -729,7 +745,7 @@ function DesignerDetail({ o, sub, sum, statOf, lk, onOpen, onBack, onEdit, onDel
                   <button type="button" key={d.maDA} className="qs-ntk-pjc" title={'Mở trang dự án ' + g.name} onClick={() => showTab('dsduan', { detail: d.maDA })}>
                     <b>{g.name}</b>
                     <span>{[g.khachHang, g.diaChi, d.trangThai || 'Bản nháp'].filter(s_).join(' · ')}</span>
-                    <span className="v">{st ? (st.n ? money(st.tong) + ' đ · ' + st.n + ' dòng' : 'Chưa có báo giá') : 'Đang đếm…'}</span>
+                    <span className="v">{st ? (st.n ? (tongOn ? money(st.tong) + ' đ · ' : '') + st.n + ' dòng' : 'Chưa có báo giá') : 'Đang đếm…'}</span>
                     {st && st.ncc && st.ncc.length > 0 && <span className="tags">{st.ncc.slice(0, 5).map(b => <i key={b}>{b}</i>)}{st.ncc.length > 5 && <em>+{st.ncc.length - 5}</em>}</span>}
                   </button>
                 )

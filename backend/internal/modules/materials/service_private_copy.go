@@ -80,9 +80,9 @@ func coTinhNang(v any, tab string) bool {
 	return !co
 }
 
-// trungBienThe: phép kiểm trùng MÃ SP + trục biến thể của SaveDbProduct (service_write.go), trong công ty hiện hành
-// (ngành trống thì suy từ hạng mục, như SaveDbProduct làm trước khi kiểm).
-func (s *Service) trungBienThe(ctx context.Context, ma string, row *omap.Map) (bool, error) {
+// locTrung: bộ lọc trùng MÃ SP + trục biến thể của SaveDbProduct (service_write.go); ngành trống thì suy từ hạng mục, như
+// SaveDbProduct làm trước khi kiểm.
+func locTrung(ma string, row *omap.Map) string {
 	keyCols := []string{"nhiet_do_mau_k", "cong_suat_w", "goc_chieu_deg", "mau_sac"}
 	if coTrucKichThuoc(row) {
 		keyCols = append(keyCols, "kich_thuoc")
@@ -95,8 +95,12 @@ func (s *Service) trungBienThe(ctx context.Context, ma string, row *omap.Map) (b
 			conds[i] = col + ".eq." + jsval.EncodeURIComponent(`"`+reFilterEsc.ReplaceAllString(jsval.ToString(v), `\$0`)+`"`)
 		}
 	}
-	filter := database.Eq("ma_sp", ma) + "&and=(" + strings.Join(conds, ",") + ")"
-	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id", Filter: filter, Limit: 1})
+	return database.Eq("ma_sp", ma) + "&and=(" + strings.Join(conds, ",") + ")"
+}
+
+// trungBienThe: phép kiểm trùng của SaveDbProduct, trong công ty hiện hành.
+func (s *Service) trungBienThe(ctx context.Context, ma string, row *omap.Map) (bool, error) {
+	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id", Filter: locTrung(ma, row), Limit: 1})
 	return len(ex) > 0, err
 }
 

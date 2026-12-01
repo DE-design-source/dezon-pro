@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { useQs } from '../state/QsData'
-import { useQsCan } from '../state/qsAccess'
+import { useQsCan, useQsItem } from '../state/qsAccess'
+import { colDenied } from '../lib/itemCols.js'
 import { useQsStore } from '../state/store'
 import { giaLechList_ } from '../lib/bocSync.js'
 import { coverCosts } from '../lib/quote.js'
@@ -35,6 +36,9 @@ export default function QuoteTab() {
   /* Phân quyền N21: QS > Xuất báo giá > Sửa (chế độ Chỉnh sửa, Chốt) / Xuất (Excel, PDF / In); quoteActions chặn thêm ở từng hàm ghi */
   const qsCan = useQsCan()
   const canE = qsCan('export', 'edit'), canX = qsCan('export', 'export')
+  const qi = useQsItem()   // mục nhỏ (cấp 4): hàm mới khi quyền đổi -> dựng lại trang (deps của m)
+  const okDoc = qi('export', 'docView'), okEdit = canE && qi('export', 'editView')
+  const okGia = !colDenied('export', 'giaNCC') && !colDenied('export', 'chietKhau')
   const seq = visibleSeq('export')
   const maDA = cur ? cur.maDA : ''
 
@@ -43,7 +47,7 @@ export default function QuoteTab() {
 
   const tuy = useTuyMau()   // mặc định Tuỳ biến của công ty (gộp vào bgCfg ở projCtx_): tải xong / đổi thì vẽ lại
   const hv = useSyncExternalStore(hDoSub_, hDoVer_)   // số đo chiều cao dòng (bản xem trước) đổi -> chia trang lại
-  const m = useMemo(() => quoteModel({ cur, lines, projData, congTy, me, node }, q, tk, null), [cur, lines, projData, congTy, me, node, q, tk, tuy, hv])   // eslint-disable-line react-hooks/exhaustive-deps
+  const m = useMemo(() => quoteModel({ cur, lines, projData, congTy, me, node }, q, tk, null), [cur, lines, projData, congTy, me, node, q, tk, tuy, hv, qi])   // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => (cur && !m.ptErr ? m.pages() : []), [m, cur])
 
   /* Khung 2 cột cao vừa tới đáy vùng cuộn (bgVpApply_ 582-589): cột trái tự cuộn, nút xuất dính đáy */
@@ -72,10 +76,11 @@ export default function QuoteTab() {
     if (fmt === 'pdf') { printDoc(); return }
     const lech = giaLechList_(lines, products)
     const r = await doExport('xlsx', lech)
-    if (r === 'gia') setPop({ kind: 'gia', ds: lech })
+    if (r === 'gia' && okGia) setPop({ kind: 'gia', ds: lech })
   }
 
   if (!cur) return <div className="qs-card qsq-empty">Chưa chọn dự án.</div>
+  if (!okDoc && !okEdit) return <div className="qs-card qsq-empty">Bạn chưa được cấp quyền xem nội dung của tab Xuất báo giá. Liên hệ quản trị công ty để được cấp.</div>
   if (q.cover.maDA === maDA && q.cover.status === 'error') {
     return (
       <div className="qs-card qsq-empty">Lỗi tải tờ bìa: {q.cover.error}<br />
@@ -89,14 +94,14 @@ export default function QuoteTab() {
 
   const modals = (
     <>
-      {pop && pop.kind === 'hist' && <HistoryModal onClose={() => setPop(null)} onView={v => setPop({ kind: 'ver', v })} />}
-      {pop && pop.kind === 'ver' && <VersionView v={pop.v} onClose={() => setPop({ kind: 'hist' })} />}
-      {pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
+      {pop && pop.kind === 'hist' && qi('export', 'ver') && <HistoryModal onClose={() => setPop(null)} onView={v => setPop({ kind: 'ver', v })} />}
+      {pop && pop.kind === 'ver' && qi('export', 'ver') && <VersionView v={pop.v} onClose={() => setPop({ kind: 'hist' })} />}
+      {pop && pop.kind === 'gia' && okGia && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
     </>
   )
 
   const xuat = canX ? onExport : null
-  if (q.bgView !== 'edit' || !canE) {
+  if (okDoc && (q.bgView !== 'edit' || !okEdit)) {
     return (
       <>
         <div className={`qsq-x${q.bgFull ? ' full' : ''}`} key="doc" ref={xRef}>

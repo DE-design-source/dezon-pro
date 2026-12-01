@@ -9,6 +9,8 @@ import { ptDetailData_, ptSpecRows_, ptLines_, ptKvDai_, ptInfo_, ptInfoKey_ } f
 import { usePtUi, setPtUi, ptOvrAll_, ptInfoUser_ } from './ptState'
 import { usePtTemplate } from './ptHooks'
 import { ptAddFromLib, ptInfoSave } from './ptActions'
+import { ptColOk } from './ptPerm'
+import { useQsItem } from '../../state/qsAccess'
 import CtEditModal from './CtEditModal'
 import './phantho.css'
 
@@ -61,6 +63,7 @@ function InfoForm({ a, sec, infoU }) {
 }
 
 export default function PtDetail() {
+  useQsItem()
   const tpl = usePtTemplate()
   const detail = usePtUi(s => s.detail)
   const infoEdit = usePtUi(s => s.infoEdit)
@@ -99,6 +102,9 @@ export default function PtDetail() {
   const ctr0 = P.ctr
   const chinh = P.chinh.filter(r => r[1] != null && r[1] !== '')
   const specs = P.inf.ts ? ptSpecRows_(P.inf.ts) : []
+  /* Giá theo mục Phần thô của quyền: Đơn giá / Đơn giá (nhà thầu) / Lợi nhuận (VND) / Lợi nhuận trên giá bán (%) */
+  const coDg = ptColOk('dg'), coNt = ptColOk('dgnt') && !!P.dgNT, coLnV = ptColOk('lnvnd'), coLnP = ptColOk('margin')
+  const coLn = (coLnV || coLnP) && !!P.dgBan && !!P.dgNT
   return (
     <div className="qs-card qs-bd-info qspt-detail">
       <div className="qs-bd-info-head qspt-dhead">
@@ -129,16 +135,16 @@ export default function PtDetail() {
             )}
             <div className="qspt-pcode">{P.code}</div>
             <div className="qspt-pname">{P.ten}</div>
-            <div className="qspt-hero">
-              <div className="qspt-hero-t">Đơn giá bán</div>
-              <div className="qspt-hero-v">{money(P.dgBan)}<i>đ{P.dvt ? ' / ' + P.dvt : ''}</i></div>
-              {(P.dgNT || P.ln) ? (
+            {(coDg || coNt || coLn) && <div className="qspt-hero">
+              {coDg && <div className="qspt-hero-t">Đơn giá bán</div>}
+              {coDg && <div className="qspt-hero-v">{money(P.dgBan)}<i>đ{P.dvt ? ' / ' + P.dvt : ''}</i></div>}
+              {(coNt || coLn || ((P.dgNT || P.ln) && ptColOk('dgnt') && coLnV && coLnP)) ? (
                 <div className="qspt-hero-r">
-                  {P.dgNT ? <span><em>Giá nhà thầu</em><b>{money(P.dgNT)} đ</b></span> : null}
-                  {(P.dgBan && P.dgNT) ? <span><em>Lợi nhuận</em><b className={P.ln < 0 ? 'neg' : 'ok'}>{money(P.ln)} đ · {P.lnPct.toFixed(1)}%</b></span> : null}
+                  {coNt ? <span><em>Giá nhà thầu</em><b>{money(P.dgNT)} đ</b></span> : null}
+                  {coLn ? <span><em>Lợi nhuận</em><b className={P.ln < 0 ? 'neg' : 'ok'}>{coLnV ? money(P.ln) + ' đ' : ''}{coLnV && coLnP ? ' · ' : ''}{coLnP ? P.lnPct.toFixed(1) + '%' : ''}</b></span> : null}
                 </div>
               ) : null}
-            </div>
+            </div>}
             {chinh.length > 0 && <div className="qspt-pblock"><div className="qspt-psec">Thông tin chính</div>{chinh.map((r, i) => <Kv key={i} k={r[0]} v={r[1]} />)}</div>}
             {specs.length > 0 && (
               <div className="qspt-pblock"><div className="qspt-psec">Thông số kỹ thuật tham khảo</div>

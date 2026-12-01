@@ -11,8 +11,9 @@ import { fmtDateTime_ } from './purchaseUi'
    Lấy phiếu từ danh sách của dự án (đã có items) [F7]; không có thì Admin gọi getDeXuat, người khác gọi getMyDeXuat
    (route chỉ bản Go GET /my-proposals/:code - chỉ phiếu của chính mình, M13.1: mở từ thông báo de_xuat*).
    Nút Duyệt / Từ chối chỉ hiện cho Admin (máy chủ chỉ cho Admin duyệt).
+   noGia = không hiện số tiền, noPct = không hiện % đề xuất giảm (mục nhỏ của quyền; máy chủ che số thì phiếu có an = ['von']).
    Props: ma, list (phiếu của dự án đang mở), isAdmin, onClose(), onResolve(ma, approve) (đã đóng hộp trước, như bản gốc). */
-export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve }) {
+export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve, noGia, noPct }) {
   const [st, setSt] = useState(() => {
     const o = (list || []).filter(r => r.ma === ma)[0]
     return o ? { o } : { loading: true }
@@ -39,7 +40,7 @@ export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve }
   let body
   if (st.loading) body = <div className="qs-po-dx-empty">Đang tải…</div>
   else if (st.err != null) body = <div className="qs-po-dx-empty">Lỗi tải phiếu: {st.err}</div>
-  else body = <DetailBody o={st.o || {}} canResolve={!!isAdmin} onResolve={(approve) => { onClose(); onResolve(st.o.ma, approve) }} />
+  else body = <DetailBody o={st.o || {}} noGia={noGia || anVon_(st.o)} noPct={noPct || anVon_(st.o)} canResolve={!!isAdmin} onResolve={(approve) => { onClose(); onResolve(st.o.ma, approve) }} />
 
   return (
     <MrootPortal>
@@ -56,23 +57,25 @@ export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve }
   )
 }
 
-function DetailBody({ o, canResolve, onResolve }) {
+const anVon_ = o => !!(o && Array.isArray(o.an) && o.an.indexOf('von') >= 0)
+
+function DetailBody({ o, noGia, noPct, canResolve, onResolve }) {
   const scls = dxStatusCls_(o.status)
   const isCK = o.loai !== 'tt'
   const info = (k, v) => (v ? <div className="qs-po-dx-i" key={k}><span>{k}</span><b>{v}</b></div> : null)
   const items = o.items || []
   let head, rows, tot
   if (isCK) {
-    head = <tr><th className="c">STT</th><th>Sản phẩm</th><th className="c">ĐVT</th><th className="n">SL</th><th className="n">Đơn giá hiện tại</th><th className="c">Đề xuất giảm</th><th className="n">Đơn giá đề xuất</th><th className="n">Thành tiền</th></tr>
+    head = <tr><th className="c">STT</th><th>Sản phẩm</th><th className="c">ĐVT</th><th className="n">SL</th>{!noGia && <th className="n">Đơn giá hiện tại</th>}{!noPct && <th className="c">Đề xuất giảm</th>}{!noGia && <th className="n">Đơn giá đề xuất</th>}{!noGia && <th className="n">Thành tiền</th>}</tr>
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c">{i + 1}</td>
         <td><b>{it.ten || ''}</b>{it.ma ? <span className="qs-po-dx-code">{it.ma}</span> : null}</td>
         <td className="c">{it.dvt || ''}</td><td className="n">{it.sl || 0}</td>
-        <td className="n">{money(it.donGiaGoc)}</td>
-        <td className="c"><b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b></td>
-        <td className="n">{money(it.donGia)}</td>
-        <td className="n b">{money(it.thanhTien)}</td>
+        {!noGia && <td className="n">{money(it.donGiaGoc)}</td>}
+        {!noPct && <td className="c"><b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b></td>}
+        {!noGia && <td className="n">{money(it.donGia)}</td>}
+        {!noGia && <td className="n b">{money(it.thanhTien)}</td>}
       </tr>
     )) : <tr><td colSpan={8} className="qs-po-dx-none">Phiếu không có dòng nào.</td></tr>
     tot = (
@@ -83,12 +86,12 @@ function DetailBody({ o, canResolve, onResolve }) {
       </>
     )
   } else {
-    head = <tr><th className="c">Đợt</th><th className="c">Tỷ lệ</th><th className="n">Số tiền</th><th className="c">Ngày dự kiến</th><th>Ghi chú</th></tr>
+    head = <tr><th className="c">Đợt</th><th className="c">Tỷ lệ</th>{!noGia && <th className="n">Số tiền</th>}<th className="c">Ngày dự kiến</th><th>Ghi chú</th></tr>
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c b">{it.ten || ('Đợt ' + (i + 1))}</td>
-        <td className="c"><b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b></td>
-        <td className="n b">{money(it.thanhTien)}</td>
+        <td className="c"><b className="qs-po-dx-pct">{anVon_(o) ? '—' : (it.pct || 0) + '%'}</b></td>
+        {!noGia && <td className="n b">{money(it.thanhTien)}</td>}
         <td className="c">{it.ngay ? fmtDate(it.ngay) : '—'}</td>
         <td>{it.ghiChu || ''}</td>
       </tr>
@@ -115,7 +118,7 @@ function DetailBody({ o, canResolve, onResolve }) {
         {o.ghiChu ? <div className="qs-po-dx-note"><Icon name="fileText" size={12} /> {o.ghiChu}</div> : null}
       </div>
       <div className="qs-po-dx-tblwrap"><table className="qs-po-dx-tbl"><thead>{head}</thead><tbody>{rows}</tbody></table></div>
-      <div className="qs-po-dx-tot">{tot}</div>
+      {!noGia && <div className="qs-po-dx-tot">{tot}</div>}
       {canResolve && o.status === 'Chờ duyệt' && (
         <div className="qs-po-dx-act">
           <button type="button" className="qsc-btn qs-po-danger" onClick={() => onResolve(false)}>Từ chối</button>

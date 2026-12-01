@@ -2,6 +2,7 @@ import QsIcon from '../../common/QsIcon'
 import FloatPop from '../list/FloatPop'
 import { PT_LOAI } from '../../../lib/phantho.js'
 import SearchSelect from '../../common/SearchSelect'
+import { ptHide } from '../list/spItems'
 
 /* Bộ lọc công tác (ptFltPop_, PUB/sanpham.js:1256-1292): loại báo giá, đơn vị tính (14 ĐVT hay dùng nhất), hạng mục, khoảng đơn giá,
    trạng thái (đã có trong bảng / chưa thêm / đã sửa giá). Cùng khung với bảng Bộ lọc sản phẩm (lớp qspl-flt của list/SpPops).
@@ -26,11 +27,11 @@ export function PtFilterPop({ anchor, all, f, onSet, onReset, onClose }) {
       <div className="qspl-fgrp"><div className="qspl-fgt">Hạng mục</div>
         <SearchSelect className="sm" inline value={f.ptNhom || ''} options={nhomVals} allLabel="Tất cả hạng mục" onChange={v => onSet('ptNhom', v)} />
       </div>
-      <div className="qspl-fgrp"><div className="qspl-fgt">Khoảng đơn giá (đ)</div><div className="qspl-fprice">
+      {!ptHide('dg') && <div className="qspl-fgrp"><div className="qspl-fgt">Khoảng đơn giá (đ)</div><div className="qspl-fprice">
         <input type="number" placeholder="Từ" value={f.min || ''} onChange={e => onSet('min', Number(e.target.value) || 0)} />
         <span>–</span>
         <input type="number" placeholder="Đến" value={f.max || ''} onChange={e => onSet('max', Number(e.target.value) || 0)} />
-      </div></div>
+      </div></div>}
       <div className="qspl-fgrp"><div className="qspl-fgt">Trạng thái</div><div className="qspl-fchips">
         <span className={`qspl-chip sm${!f.ptDa ? ' on' : ''}`} onClick={() => onSet('ptDa', '')}>Tất cả</span>
         {st('ptDa', '1', 'Đã có trong bảng')}

@@ -21,6 +21,7 @@ import {
 import { ptN } from '../../lib/format.js'
 import { ptBlankItem_, PT_CELL_F, ptCellEditable_, ptXlsRows_ } from './ptModel'
 import { ptUi, setPtUi, ptOvrAll_, ptInfoUser_, dtSaved_ } from './ptState'
+import { ptColOk, ptDenyField, ptFieldDenied } from './ptPerm'
 import { spPTAll_ as spPTAllSp_, spPTList_ } from '../products/pt/ptModel'
 import { getU } from '../products/list/spStore'
 import { getP } from '../products/pt/ptStore'
@@ -166,6 +167,7 @@ export { DT_BO }
 
 /* ═══ Sửa ô / dòng / hạng mục ═══ */
 export function ptEdit(si, ii, f, val) {
+  if (ptDenyField(f)) return
   const arr = clone(ptNow().phanTho)
   if (libEdit(arr, si, ii, f, val)) ptPersist(arr)
 }
@@ -249,6 +251,7 @@ export async function ptDelMany(list, opts) {
 export function ptBulkEditRun(list, key, val, nhan) {
   if (String(val).trim() === '' && key !== 'ghichu') { toast('Chưa nhập giá trị mới'); return false }
   const fld = PT_CELL_F[key]; if (!fld) { toast('Cột này không sửa được'); return false }
+  if (ptDenyField(fld)) return false
   const arr = clone(ptNow().phanTho); let ok = 0
   list.forEach(q => { if (!ptCellEditable_(arr, q.si, key)) return; libEdit(arr, q.si, q.ii, fld, val); ok++ })
   if (!ok) { toast('Không dòng nào sửa được cột "' + nhan + '"'); return true }
@@ -260,6 +263,7 @@ export function ptBulkEditRun(list, key, val, nhan) {
 export async function ptFillDown(c) {
   const f = PT_CELL_F[c.key]
   if (!f) { toast('Cột "' + c.lbl + '" là cột tự tính — không điền xuống được'); return }
+  if (ptDenyField(f)) return
   const dich = []
   ptNow().phanTho.forEach((sec, si) => { (sec.items || []).forEach((it, ii) => { if (si === c.si && ii === c.ii) return; dich.push([si, ii]) }) })
   if (!dich.length) { toast('Bảng chưa có dòng nào khác'); return }
@@ -281,6 +285,8 @@ export function ptHistOf(maDA) { return ((ptUi().hist || {})[maDA]) || { past: [
 /* Ghi các ô của bảng tính: cells [{si, ii (-1 = dòng nhóm), f, val}]; trả số ô đã ghi */
 export function ptSheetWrite(cells, label) {
   const { maDA, phanTho } = ptNow(); if (!maDA || !cells.length) return 0
+  const bi = cells.filter(c => ptFieldDenied(c.f))   // cột bị bỏ quyền sửa: bỏ các ô đó, ghi phần còn lại
+  if (bi.length) { ptDenyField(bi[0].f); cells = cells.filter(c => bi.indexOf(c) < 0); if (!cells.length) return 0 }
   const before = clone(phanTho), arr = clone(phanTho); let n = 0
   cells.forEach(c => {
     if (c.ii < 0 && c.f === 't') { const v = String(c.val == null ? '' : c.val).trim(); if (!v) { toast('Tên hạng mục không được để trống'); return } arr[c.si].t = v; n++; return }
@@ -329,7 +335,9 @@ export async function ctFavToggle(ctr) {
 export async function ptExportXlsx(tpl) {
   if (denyQs(lineTab('export'), 'export')) return
   const U = getU()
+  const coNt = ptColOk('dgnt'), coDg = ptColOk('dg')   // giá bị bỏ quyền xem: để trống trong file
   const rows = ptXlsRows_(spPTList_(spPTAllSp_(tpl, ptOvrAll_()), U.q, U.f, getP().view, ptNow().phanTho))
+    .map(r => (coNt && coDg ? r : { ...r, dgnt: coNt ? r.dgnt : '', dg: coDg ? r.dg : '' }))
   if (!rows.length) { toast('Không có công tác nào để tải'); return }
   try {
     await downloadPost('/export/cong-tac', { rows }, 'cong-tac-xay-dung.xlsx')

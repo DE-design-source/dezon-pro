@@ -7,6 +7,7 @@ import {
   COL2PROP, SP_NUMCOL, SP_CTCOL, SP_SFX, SP_MONEY, SP_SKIP, SP_COLLBL,
 } from '../../../lib/productFields.js'
 import { splitVals, spVarKey_, spGroupVariants_ } from '../../../lib/catalogFilters.js'
+import { spHideCol } from './spItems'
 
 export { COL2PROP, SP_ALWAYS, SP_MONEY } from '../../../lib/productFields.js'
 
@@ -359,7 +360,23 @@ export function spTrungSet_(products) {
   return new Set(Object.keys(n).filter(k => n[k] > 1))
 }
 /* spDataList_ (nhánh sản phẩm) */
-export function spDataList_(products, q, f, view, sort, cols) {
+/* Bỏ các điều kiện lọc theo cột không được xem (hide = bỏ cả khối Bộ lọc) */
+export function spFltAllow_(f, hide) {
+  if (hide) return { node: f.node }
+  const bo = []
+  if (spHideCol('thuong_hieu')) bo.push('brand', 'brands')
+  if (spHideCol('nha_cung_cap')) bo.push('nccs')
+  if (spHideCol('hang_muc')) bo.push('hangMuc')
+  if (spHideCol('dong_sp')) bo.push('dong')
+  if (spHideCol('giaDaiLy')) bo.push('min', 'max')
+  if (spHideCol('cong_suat_w')) bo.push('watt', 'kelvin', 'angle', 'cri')
+  if (!bo.length) return f
+  const o = { ...f }
+  bo.forEach(k => { delete o[k] })
+  return o
+}
+/* an (tuỳ chọn) = {ma, th, ncc}: cột không được xem thì không tìm theo */
+export function spDataList_(products, q, f, view, sort, cols, an = {}) {
   q = String(q || '').toLowerCase().trim(); f = f || {}
   const watts = actKeys_(f.watt), kels = actKeys_(f.kelvin), angs = actKeys_(f.angle), cris = actKeys_(f.cri)
   const mn = Number(f.min) || 0, mx = Number(f.max) || 0
@@ -367,7 +384,7 @@ export function spDataList_(products, q, f, view, sort, cols) {
   const tr = view === 'trung' ? spTrungSet_(products) : null
   const list = (products || []).filter(p => {
     if (tr && !tr.has(spTrungK_(p))) return false
-    if (q && (p.ten + ' ' + p.ma + ' ' + p.thuongHieu + ' ' + p.ncc).toLowerCase().indexOf(q) < 0) return false
+    if (q && (p.ten + ' ' + (an.ma ? '' : p.ma) + ' ' + (an.th ? '' : p.thuongHieu) + ' ' + (an.ncc ? '' : p.ncc)).toLowerCase().indexOf(q) < 0) return false
     if (f.node) { const c = spNodeCodeOf_(p); if (!(c === f.node || c.indexOf(f.node + '.') === 0)) return false }
     if (f.dong && spNorm_(p.dongSanPham || p.nhom) !== spNorm_(f.dong)) return false   // lọc đúng cột Dòng SP (không lấy Nhóm SP / series)
     if (view === 'fav' && !p.yeuThich) return false

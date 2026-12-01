@@ -8,17 +8,21 @@ import { getState, setState, toast } from './store'
 import { isAbort } from '../api/http'
 
 export const PD_CTY_KEYS = { ptInfo: 1, bgOrg: 1 }
+/* Khoá có số bị che theo quyền mục nhỏ: GET kèm _an = [nhóm bị che] khi có che. Nhớ theo lần nạp (không để lẫn vào projData) và
+   gửi lại khi ghi, kể cả khi quyền đã được cấp lại giữa chừng: máy chủ giữ số đang lưu thay vì ghi đè bằng số 0 đã che */
+const PD_AN_KEYS = { phanTho: 1, bgHist: 1, cpCfg: 1, mhExtra: 1, mhPay: 1 }
 
 let pdQueue = {}
 let pdTimer = null
 let pdCanh = null
 let pdDang = null
 let pdLoi = 0
+let pdAn = null      // _an của lần nạp đang dùng
 
 /* Đăng xuất / đổi công ty: bỏ trạng thái nạp (hàng đợi đã được flush trước đó) */
 export function projDataReset_() {
   clearTimeout(pdTimer); pdTimer = null
-  pdQueue = {}; pdCanh = null; pdDang = null; pdLoi = 0
+  pdQueue = {}; pdCanh = null; pdDang = null; pdLoi = 0; pdAn = null
 }
 
 export function projDataSet_(khoa, val) {
@@ -33,7 +37,7 @@ export function projDataSet_(khoa, val) {
     return
   }
   // Nhớ dự án + giá trị NGAY LÚC SỬA: đổi dự án trong 1,2 s không làm flush ghi sang dự án mới
-  pdQueue[khoa] = { ma: PD_CTY_KEYS[khoa] ? '__cty' : S.cur.maDA, val }
+  pdQueue[khoa] = { ma: PD_CTY_KEYS[khoa] ? '__cty' : S.cur.maDA, val, an: PD_AN_KEYS[khoa] && pdAn ? pdAn : undefined }
   clearTimeout(pdTimer)
   pdTimer = setTimeout(projDataFlush_, 1200)
 }
@@ -57,7 +61,7 @@ export async function projDataFlush_() {
   pdQueue = {}
   for (let i = 0; i < ds.length; i++) {
     const k = ds[i]
-    try { await api.setProjData(q[k].ma, k, q[k].val); pdLoi = 0 } catch (e) {
+    try { await api.setProjData(q[k].ma, k, q[k].val, undefined, q[k].an); pdLoi = 0 } catch (e) {
       if (!pdLoi) {
         pdLoi = 1
         try { console.error('setProjData', k, e) } catch (x) { /* bỏ qua */ }
@@ -75,10 +79,11 @@ export async function projDataLoad_(maDA) {
   if (!maDA) return
   pdDang = maDA
   try {
-    const d = (await api.getProjData(maDA)) || {}
+    const { _an, ...d } = (await api.getProjData(maDA)) || {}
     const S = getState()
     if (!S.cur || S.cur.maDA !== maDA) return            // đã đổi sang dự án khác trong lúc chờ
     pdCanh = null
+    pdAn = Array.isArray(_an) && _an.length ? _an : null
     setState(s => ({ projData: d, pdOk: maDA, pdSeq: s.pdSeq + 1 }))
     // Lần đầu chuyển từ localStorage lên server: máy nào còn dữ liệu cũ thì đẩy lên (cả 4 khoá).
     const day = []

@@ -4,28 +4,33 @@ import Icon from '../../../../../components/ui/Icon'
 import { COLSET, csPresetList_, csPresetKeys_, csPresetOn_, csPresetCols_, csMyOn_, csMyApply_, csDangBat_, csQuickLabel_ } from '../../../lib/columns.js'
 import {
   applyPreset, applyMine, saveMine, clearMine, myCols, colAll, myPresets, applyCustom, quickId,
-  startEdit, cancelEdit, saveEditNew, saveEditOver, myOrder, sortByOrder, commitDock, sameCols, setColsMap, setQuick,
+  startEdit, cancelEdit, saveEditNew, saveEditOver, myOrder, sortByOrder, commitDock, sameCols, setColsMap, setQuick, tkView,
 } from './tkCols'
 import { getState } from '../../../state/store'
+import { useQsItem } from '../../../state/qsAccess'
+import { openQsTab } from '../../../lib/itemCols.js'
 
 const TK = COLSET.tk
+/* Số cột của bộ list mà người dùng được xem (cột bị bỏ quyền không tính) */
+const demCot = (V, list) => { const m = {}; list.forEach(k => { m[k] = 1 }); return csDangBat_(V, m).length }
 /* Chip các cột giá / lợi nhuận tô cam cho nổi bật trên dải chip cột (Giá bán lẻ · CK đại lý · Giá đại lý · Markup · Margin · LN VND · Thành tiền) */
 const TIEN_COLS = { giaNCC: 1, chietKhau: 1, giaDaiLy: 1, markup: 1, margin: 1, lnVnd: 1, thanhTien: 1 }
 /* Chip các cột nhận diện sản phẩm tô xanh (Tên sản phẩm · Thương hiệu · Hình ảnh) */
 const SP_COLS = { ten: 1, thuongHieu: 1, hinhAnh: 1 }
 
 /* Nhãn nút "Chọn nhanh" (csQuickBtn_ PUB/app.js:1733-1740): "Của tôi" / tên bộ đang khớp / tên bộ tự đặt / "Chọn nhanh" */
-export function presetLabel(cols) {
-  const nhan = csQuickLabel_(TK, cols, myCols()).nhan
+export function presetLabel(cols, tab = openQsTab()) {
+  const V = tkView(tab)
+  const nhan = csQuickLabel_(V, cols, myCols()).nhan
   if (nhan !== 'Chọn nhanh') return nhan
-  const p = myPresets().find(x => csMyOn_(TK, x.cols, cols))
+  const p = myPresets().find(x => csMyOn_(V, x.cols, cols))
   return p ? p.name : nhan
 }
 
 /* Các bộ (dựng sẵn + tự đặt) theo thứ tự người dùng đã kéo: {id, name, keys, map, custom} */
-function presetRows(order) {
+function presetRows(order, V = TK) {
   const rows = [
-    ...csPresetList_(TK).map(ps => ({ id: 'p:' + ps[0], ps, name: ps[1], keys: csPresetKeys_(TK, ps), map: csPresetCols_(TK, ps[0]), custom: false })),
+    ...csPresetList_(V).map(ps => ({ id: 'p:' + ps[0], ps, name: ps[1], keys: csPresetKeys_(TK, ps), map: csPresetCols_(TK, ps[0]), custom: false })),
     ...myPresets().map(p => ({ id: 'u:' + p.name, p, name: p.name, keys: p.cols, map: csMyApply_(TK, p.cols), custom: true })),
   ]
   const ids = sortByOrder(rows.map(r => r.id), order)
@@ -33,10 +38,12 @@ function presetRows(order) {
 }
 
 /* Bảng chọn nhanh bộ cột (csPresetPop_ PUB/app.js:1747-1782): popup nhỏ (Xuất báo giá) */
-export function PresetPopover({ anchor, cols, onClose }) {
+export function PresetPopover({ anchor, cols, tab = openQsTab(), onClose }) {
+  useQsItem()
+  const V = tkView(tab)
   const me = getState().me
   const mine = myCols()
-  const mineOn = csMyOn_(TK, mine, cols)
+  const mineOn = csMyOn_(V, mine, cols)
   const run = fn => () => { fn(); onClose() }
   return (
     <Pop anchor={anchor} width={300} className="qs-tk-preset" onClose={onClose}>
@@ -45,21 +52,21 @@ export function PresetPopover({ anchor, cols, onClose }) {
         {mine && (
           <div className={`qs-tk-bgti tkmine${mineOn ? ' on' : ''}`} onClick={run(applyMine)}>
             <span className="nm"><Icon name="check" size={13} /> Của tôi <i className="qs-tk-mineu">{(me && me.username) || ''}</i></span>
-            <span className="cn">{mine.length} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
+            <span className="cn">{demCot(V, mine)} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
           </div>
         )}
-        {presetRows().map(r => {
-          const on = r.custom ? csMyOn_(TK, r.keys, cols) : csPresetOn_(TK, r.ps, cols)
+        {presetRows(undefined, V).map(r => {
+          const on = r.custom ? csMyOn_(V, r.keys, cols) : csPresetOn_(V, r.ps, cols)
           return (
             <div key={r.id} className={`qs-tk-bgti${on ? ' on' : ''}`} onClick={run(() => (r.custom ? applyCustom(r.p) : applyPreset(r.ps[0])))}>
-              <span className="nm">{r.name}</span><span className="cn">{r.keys.length} cột</span><span className={`rd${on ? ' on' : ''}`} />
+              <span className="nm">{r.name}</span><span className="cn">{demCot(V, r.keys)} cột</span><span className={`rd${on ? ' on' : ''}`} />
             </div>
           )
         })}
       </div>
       <div className="qs-tk-minef">
         <button className="qsc-btn blue" disabled={mineOn} title={mineOn ? 'Bộ cột đang hiện đã là bộ của bạn' : undefined} onClick={run(saveMine)}>
-          <Icon name="check" size={13} /> Lưu {csDangBat_(TK, cols).length} cột đang hiện làm mặc định của tôi
+          <Icon name="check" size={13} /> Lưu {csDangBat_(V, cols).length} cột đang hiện làm mặc định của tôi
         </button>
         {mine && <button className="qsc-btn" onClick={() => { onClose(); clearMine() }}>Xoá bộ của tôi</button>}
         <div className="qs-tk-minen">Lưu theo tài khoản — lần sau đăng nhập (kể cả máy khác) tự hiện đúng các cột này.</div>
@@ -91,7 +98,9 @@ const NO_CHANGE = { order: null, del: new Set(), def: undefined, quick: undefine
    Nút sửa (bút chì): mở dải chip ở chế độ sửa (cùng việc với nút sửa ở dải chip) + bật chế độ sửa của khung:
    kéo sắp xếp, tích chọn / xoá, đặt mặc định, gán nút nhanh — tất cả chỉ ghi nháp, "Lưu" mới ghi, "Hoàn tác" bỏ hết.
    onEdit(opts): mở dải chip ở chế độ sửa; onEndEdit(keep): thoát chế độ sửa của dải chip (keep = giữ cột đang hiện) */
-export function PresetDock({ width, cols, onEdit, onEndEdit, onClose }) {
+export function PresetDock({ width, cols, tab = openQsTab(), onEdit, onEndEdit, onClose }) {
+  useQsItem()
+  const V = tkView(tab)   // chỉ tính các cột được xem ở tab này (mục nhỏ của quyền)
   const me = getState().me
   const [editing, setEditing] = useState(false)
   const [ch, setCh] = useState(NO_CHANGE)            // thay đổi nháp: thứ tự, bộ xoá, mặc định, nút nhanh
@@ -105,10 +114,10 @@ export function PresetDock({ width, cols, onEdit, onEndEdit, onClose }) {
   /* Gán nút nhanh ghi ngay (nút lên thanh công cụ liền); Hoàn tác trả lại nút nhanh lúc bắt đầu sửa */
   const quick = quickId()
   const quickAtBegin = useRef(undefined)
-  const rows = presetRows(ch.order || myOrder()).filter(r => !ch.del.has(r.id))
+  const rows = presetRows(ch.order || myOrder(), V).filter(r => !ch.del.has(r.id))
   const defMap = ch.def !== undefined ? (rows.find(r => r.id === ch.def) || {}).map : (mine ? csMyApply_(TK, mine) : null)
   const ids = rows.map(r => r.id)
-  const mineOn = csMyOn_(TK, mine, cols)
+  const mineOn = csMyOn_(V, mine, cols)
   const nChange = (ch.order ? 1 : 0) + ch.del.size + (ch.def !== undefined ? 1 : 0)
 
   const patch = p => setCh(c => ({ ...c, ...p }))
@@ -163,11 +172,11 @@ export function PresetDock({ width, cols, onEdit, onEndEdit, onClose }) {
             {check('mine', true)}
             <span className="nm"><Icon name="check" size={13} /> Của tôi <i className="qs-tk-mineu">{(me && me.username) || ''}</i></span>
             {editing && <RowActs onEdit={() => onEdit({ cols: csMyApply_(TK, mine) })} onDelete={() => stageDel(['mine'])} />}
-            <span className="cn">{mine.length} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
+            <span className="cn">{demCot(V, mine)} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
           </div>
         )}
         {rows.map(r => {
-          const on = r.custom ? csMyOn_(TK, r.keys, cols) : csPresetOn_(TK, r.ps, cols)
+          const on = r.custom ? csMyOn_(V, r.keys, cols) : csPresetOn_(V, r.ps, cols)
           const isDef = !!defMap && sameCols(defMap, r.map)
           const click = editing ? (r.custom ? () => togglePick(r.id) : undefined) : (r.custom ? () => applyCustom(r.p) : () => applyPreset(r.ps[0]))
           return (
@@ -186,7 +195,7 @@ export function PresetDock({ width, cols, onEdit, onEndEdit, onClose }) {
                   quickOn={quick === r.id} onQuick={() => setQuick(quick === r.id ? null : r.id)}
                   onDelete={r.custom ? () => stageDel([r.id]) : null} />
               )}
-              <span className="cn">{r.keys.length} cột</span><span className={`rd${on ? ' on' : ''}`} />
+              <span className="cn">{demCot(V, r.keys)} cột</span><span className={`rd${on ? ' on' : ''}`} />
             </div>
           )
         })}
@@ -206,7 +215,9 @@ export function PresetDock({ width, cols, onEdit, onEndEdit, onClose }) {
 /* Dải chip cột (renderColChips app.js:1791-1803) + "Hiện tất cả" bật / tắt (tkColAll_ 1836)
    + nút sửa: bật / tắt chip (bảng đổi theo ngay) rồi "Tạo mới" (đặt tên) hoặc "Lưu đè" lên bộ cũ; Huỷ trả lại cột cũ.
    editing = S.edit của tkCols (khung "Chọn nhanh cột" cũng mở được chế độ này) */
-export function ColsStrip({ columns, cols, editing, onToggle }) {
+export function ColsStrip({ columns, cols, editing, onToggle, tab = openQsTab() }) {
+  useQsItem()
+  const V = tkView(tab)
   const [overAt, setOverAt] = useState(null)   // nút "Lưu đè…" đang mở danh sách bộ
   const allOn = columns.every(c => cols[c.key])
   return (
@@ -237,7 +248,7 @@ export function ColsStrip({ columns, cols, editing, onToggle }) {
                 </div>
                 {myPresets().map(p => (
                   <div key={p.name} className="qs-tk-bgti" onClick={() => { setOverAt(null); saveEditOver(p.name) }}>
-                    <span className="nm">{p.name}</span><span className="cn">{p.cols.length} cột</span>
+                    <span className="nm">{p.name}</span><span className="cn">{demCot(V, p.cols)} cột</span>
                   </div>
                 ))}
                 {!myPresets().length && <div className="qs-tk-overnote">Chưa có bộ tự đặt — dùng "Tạo mới". Bộ dựng sẵn (Mặc định, Tối giản…) không ghi đè được.</div>}

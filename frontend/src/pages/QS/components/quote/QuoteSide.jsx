@@ -7,20 +7,21 @@ import NodePicker from './NodePicker'
 import { useBgFontLink } from './QuotePreview'
 import { BIA_MAX, biaMauDs, biaDangChon, biaKhop, biaApDung, biaLuuMoi, biaLuuDe, biaXoa } from './biaMau'
 import { PresetDock, ColsStrip } from '../breakdown/sheet/ColsTools'
-import { myCols, useTkCols, setColsMap, startEdit, cancelEdit, endEdit } from '../breakdown/sheet/tkCols'
+import { myCols, useTkCols, setColsMap, startEdit, cancelEdit, endEdit, tkView } from '../breakdown/sheet/tkCols'
 import { ttBan_ } from '../../lib/calc.js'
 import { setVatHm } from '../breakdown/sheet/bocActions'
 import { projDataSet_ } from '../../state/projData'
 import { getState } from '../../state/store'
-import { denyQs } from '../../state/qsAccess'
-import { COLS, COLSET, csQuickLabel_ } from '../../lib/columns.js'
+import { denyQs, useQsItem } from '../../state/qsAccess'
+import { allowedCols } from '../../lib/itemCols.js'
+import { COLS, csQuickLabel_ } from '../../lib/columns.js'
 import { money, tkNum_ } from '../../lib/format.js'
 import { currentGroup, draftName_ } from '../../lib/dashModel.js'
 import {
-  BG_MAU_DS, BG_NOI_BO, bgNoiBoXuat_, bgNoiBoBat_, bgBiaCanh_, bgLines_, bgPTRows_, bgPTSecs_, vatOf_, bgOpt_, bgTong_, bgVatParts_, computeQuoteLocal, bgGhiChu_, docSoVN_, bgOrg_,
+  BG_MAU_DS, BG_NOI_BO, bgNoiBoBat_, bgBiaCanh_, bgLines_, bgPTRows_, bgPTSecs_, vatOf_, bgOpt_, bgTong_, bgVatParts_, computeQuoteLocal, bgGhiChu_, docSoVN_, bgOrg_,
   bgAn_, bgHidden, coverCosts, coverDepth, coverSortFn, bgSoLaiOn_, coverSoLai_,
 } from '../../lib/quote.js'
-import { bgKy_, bgKyMac_, KY_COT_MAX, bgDocCols_, bgBia_, BG_TT_DS, BG_LOGO_MIN, BG_LOGO_MAX, TD_CO_MIN, TD_CO_MAX, docImg_, bgColHm_ } from './docModel'
+import { bgKy_, bgKyMac_, KY_COT_MAX, bgDocCols_, bgBia_, BG_TT_DS, bgTtDs_, bgNoiBoOn_, BG_LOGO_MIN, BG_LOGO_MAX, TD_CO_MIN, TD_CO_MAX, docImg_, bgColHm_ } from './docModel'
 import { nodeName } from '../../lib/tree.js'
 import { bgChu_, bgSoOf_, BG_SO_MIN, BG_SO_MAX, appFontName_, appFontValue_, TT_CO_MIN, TT_CO_MAX, TK_LUI_MAX, khungKeys_, khungW_, KH_W_MIN, KH_W_MAX, BG_HD_NEN, BG_HD_NEN_DS, BG_COT_NEN_DS, BG_TG_NEN_DS, BG_TS_NEN_DS, BG_TS_CHU_DS, BG_TS_VIEN_DS, BG_KIEU_DS, BG_CANH_DS, BG_KHO_DS } from './docCss'
 import { FONT_CATALOG, FONT_CATEGORIES, isFontAvailable } from '../../../../data/fontCatalog'
@@ -207,20 +208,22 @@ function TtPhan({ id, ten, children }) {
 function TtDuAn({ bia }) {
   const datThem = n => bgOptSet('ttThem', n.length ? n : null)
   const goi = TT_GOI.filter(k => !bia.ttThem.some(x => x.k === k))
+  const ttDs = bgTtDs_()   // mục được xem (quyền Điện thoại khách hàng)
+  const du = ttDs.every(x => bia.hienTT.indexOf(x[0]) >= 0)
   return (
     <>
       {/* Mặc định: các mục lấy từ hộp Thông tin dự án, bật / tắt bằng chip */}
       <TtPhan id="ttmd" ten="Mặc định">
         <div className="qsq-chipcot">
-          {BG_TT_DS.map(([k, nhan]) => {
+          {ttDs.map(([k, nhan]) => {
             const on = bia.hienTT.indexOf(k) >= 0
             return <button type="button" key={k} className={'qs-bd-strip-chip qs-colchip' + (on ? ' on' : '')} aria-pressed={on} title={on ? 'Bấm để ẩn mục này trên tờ bìa' : 'Bấm để hiện'}
               onClick={() => { bgOptSet('hienTT', on ? bia.hienTT.filter(x => x !== k) : BG_TT_DS.map(x => x[0]).filter(x => x === k || bia.hienTT.indexOf(x) >= 0)) }}>{nhan}</button>
           })}
         </div>
         <div className="qsq-ttphan-f">
-          <button type="button" className={'qs-bd-strip-btn qs-colchip-act' + (bia.hienTT.length === BG_TT_DS.length ? ' on' : '')}
-            onClick={() => bgOptSet('hienTT', bia.hienTT.length === BG_TT_DS.length ? null : BG_TT_DS.map(x => x[0]))}>Hiện tất cả</button>
+          <button type="button" className={'qs-bd-strip-btn qs-colchip-act' + (du ? ' on' : '')}
+            onClick={() => bgOptSet('hienTT', du ? null : BG_TT_DS.map(x => x[0]).filter(k => bia.hienTT.indexOf(k) >= 0 || ttDs.some(x => x[0] === k)))}>Hiện tất cả</button>
         </div>
       </TtPhan>
       {/* Mở rộng: dòng tự đặt (nhãn + nội dung), in sau các mục mặc định; mỗi dòng 1 thẻ, thêm nhanh bằng gợi ý */}
@@ -888,7 +891,9 @@ function ColHm({ ctx, tk, tkEdit, perSec }) {
     if (!cur) { setColsMap({ ...tk.cols, [k]: !tk.cols[k] }); return }
     datHm(cur, { ...map, [k]: !map[k] })
   }
-  const nOn = m => COLS.filter(c => m[c[0]]).length
+  const okK = allowedCols('export', COLS.map(c => c[0]))
+  const ds = COLS.filter(c => okK.indexOf(c[0]) >= 0)   // chỉ các cột được xem ở tab Xuất báo giá
+  const nOn = m => ds.filter(c => m[c[0]]).length
   /* 2 module: Hạng mục (shortlist gõ để tìm: Chung + các hạng mục có dòng) -> Cột (chip tự đổi theo hạng mục đang chọn) */
   return (
     <>
@@ -899,7 +904,7 @@ function ColHm({ ctx, tk, tkEdit, perSec }) {
             options={codes.map(c => [c, (nodeName(c) || c) + (hm[c] ? ' · cột riêng (' + nOn(hm[c]) + ')' : '')])} />        </div>
       )}
       <div className="qsq-khnhom">
-      <b><i className="ic cot" />Cột · {cur ? (nodeName(cur) || cur) : 'Chung'}<span style={{ flex: 1 }} /><em className="qsq-colhm-n">{nOn(map)}/{COLS.length}</em></b>
+      <b><i className="ic cot" />Cột · {cur ? (nodeName(cur) || cur) : 'Chung'}<span style={{ flex: 1 }} /><em className="qsq-colhm-n">{nOn(map)}/{ds.length}</em></b>
       {cur && (
         <div className={'qsq-colhm-info' + (rieng ? ' on' : '')}>
           <span>{rieng ? <><b>{nodeName(cur) || cur}</b> dùng cột riêng · {nOn(rieng)} cột</> : <><b>{nodeName(cur) || cur}</b> đang dùng cột chung — bấm chip để đặt cột riêng</>}</span>
@@ -908,7 +913,7 @@ function ColHm({ ctx, tk, tkEdit, perSec }) {
       )}
       {cur && !perSec && <p className="qsq-note warn"><Icon name="alert" size={12} /> Bản xem trước / PDF chỉ áp cột riêng khi bật "Mỗi hạng mục một trang mới" (Trang chi tiết). File Excel luôn áp (mỗi hạng mục 1 sheet).</p>}
       <div className="qsq-colstrip">
-        <ColsStrip columns={COLS.map(c => ({ key: c[0], label: c[1] }))} cols={map} editing={cur ? false : tkEdit} onToggle={onToggle} />
+        <ColsStrip tab="export" columns={ds.map(c => ({ key: c[0], label: c[1] }))} cols={map} editing={cur ? false : tkEdit} onToggle={onToggle} />
       </div>
       </div>
     </>
@@ -1085,16 +1090,28 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
   try { const gr = currentGroup(projects, ctx.cur); nhap = draftName_(ctx.cur, gr ? gr.idx : 0) } catch (e) { nhap = '' }
   const nCot = bgDocCols_(ctx, m.ui).length
   const mau = m.mau
-  const noiBo = bgNoiBoXuat_(ctx.bgCfg)
-  const nb = bgNoiBoBat_(tk.cols)
+  /* Mục nhỏ (cấp 4): khung của mục bị bỏ quyền không vẽ; công tắc Cột nội bộ chỉ nhắc tới các cột được xem */
+  const qi = useQsItem()
+  const xem = k => qi('export', k)
+  const noiBo = bgNoiBoOn_(ctx.bgCfg)
+  const nbOk = Object.keys(BG_NOI_BO).filter(xem)
+  const nb = bgNoiBoBat_(tk.cols).filter(xem)
+  const nbDu = nbOk.length === Object.keys(BG_NOI_BO).length, nbTen = nbOk.map(k => BG_NOI_BO[k]).join(', ')
+  const okNhaThau = xem('giaNCC') || xem('giaDaiLy')
+  const okNoiBo = xem('noibo') && nbOk.length > 0
+  const ttCo = bgTtDs_()
+  const nTT = b => b.hienTT.filter(k => k !== 'sdt' || xem('khachSdt')).length
   const canh = bgBiaCanh_(ctx)
-  const ql = csQuickLabel_(COLSET.tk, tk.cols, myCols())
+  const ql = csQuickLabel_(tkView('export'), tk.cols, myCols())
   const chu = bgChu_(ctx.bgCfg)
   /* module đang mở ở khung bên phải {id, ten, phu}; nhớ module mở gần nhất theo máy (qs_bg_dock) */
   /* id 'trang' (Nội dung các trang cũ) đã tách thành 'bia' / 'chitiet' -> mở lại thì về Trang bìa */
-  const [dockOn, setDockOnS] = useState(() => {
+  const [dockS, setDockOnS] = useState(() => {
     try { const v = JSON.parse(localStorage.getItem('qs_bg_dock') || 'null'); return v && v.id === 'trang' ? { id: 'bia', ten: 'Trang bìa' } : v } catch (e) { return null }
   })
+  // khung đang nhớ mà mục bị bỏ quyền (Cột xuất còn mở khi được dùng Cột nội bộ) thì không mở
+  const dockDuoc = id => (['ver', 'bia', 'chitiet', 'tk', 'cot', 'gd'].indexOf(id) < 0 || xem(id) || (id === 'cot' && okNoiBo))
+  const dockOn = dockS && dockDuoc(dockS.id) ? dockS : null
   const setDockOn = v => { setDockOnS(v); try { localStorage.setItem('qs_bg_dock', JSON.stringify(v)) } catch (e) { /* bỏ qua */ } }
   const [dockEl, setDockEl] = useState(null)
   const tkEdit = useTkCols().edit
@@ -1151,7 +1168,7 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
         </div>
       )}
 
-      <The id="ver" ten="Phiên bản báo giá" phu={(nhap || 'Bản nháp') + ' · ' + soDong + ' dòng đã bóc'}>
+      {xem('ver') && <The id="ver" ten="Phiên bản báo giá" phu={(nhap || 'Bản nháp') + ' · ' + soDong + ' dòng đã bóc'}>
         <div className="qsq-ma" title="Mã báo giá · phiên bản. Sửa mã ở chế độ Chỉnh sửa (ô Mã báo giá số)"><span>Mã</span><b>{vi.ma}</b><em>v{vi.ver}</em></div>
         <div className="qsq-row2">
           {canEdit && <button type="button" className="qs-qt-btn" disabled={vi.trung}
@@ -1160,7 +1177,7 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
           <button type="button" className="qs-qt-btn" title="Xem lại / so sánh các phiên bản đã chốt hoặc đã xuất" onClick={onHist}>
             <Icon name="layers" size={14} />Lịch sử{nHist ? ' (' + nHist + ')' : ''}</button>
         </div>
-      </The>
+      </The>}
 
       {/* Logo tờ bìa: module riêng ngay dưới Phiên bản (trước nằm trong Nội dung các trang) */}
       {/* Luồng: bấm thẻ Logo -> 2 nút Hiện / Ẩn logo ngay trong thẻ; Hiện logo mới mở khung bên phải (Chọn logo · Vị trí · Thông tin công ty) */}
@@ -1268,8 +1285,8 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
       {/* Trang bìa (trang 1) và Trang chi tiết (trang 2+): 2 mục riêng ở cột trái (trước gộp trong "Nội dung các trang") */}
       {/* Trang bìa: bấm thẻ -> hàng chọn nhanh mẫu ①②… ⊕ ngay trong thẻ; chọn 1 mẫu (hoặc ⊕ tạo mẫu mới) mới mở cài đặt bên phải,
           sửa xong bấm Lưu (ghi đè mẫu tự lưu) hoặc Lưu thành mẫu mới */}
-      <TheXo id="bia" ten="Trang bìa" tip="Chọn mẫu tờ bìa"
-        phu={'Trang 1 · ' + (biaDang ? biaDang.ten : 'Mẫu') + (biaDoi ? ' (đã sửa)' : '') + ' · ' + bia.hienTT.length + ' mục thông tin'}
+      {xem('bia') && <TheXo id="bia" ten="Trang bìa" tip="Chọn mẫu tờ bìa"
+        phu={'Trang 1 · ' + (biaDang ? biaDang.ten : 'Mẫu') + (biaDoi ? ' (đã sửa)' : '') + ' · ' + nTT(bia) + ' mục thông tin'}
         inline={({ moKhung }) => (
           <>
             <BiaMauHang ctx={ctx} coverMau={q.coverMau} onChon={t => { biaApDung(t); moKhung() }}
@@ -1301,15 +1318,15 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
           <label className="qsq-chk"><input type="checkbox" checked={bia.tdNgay} onChange={e => bgOptSet('tdNgay', e.target.checked)} /> Ngày báo giá</label>
         </Sub>
         {/* Thông tin dự án trên bìa: 1 khung, 2 tab con — Thông tin (Mặc định · Mở rộng) · Tuỳ biến (font / màu / cỡ chữ) */}
-        <Sub id="thongtin" t="Thông tin dự án" extra={<span className="qsq-subn">{bia.hienTT.length}/{BG_TT_DS.length}</span>}>
+        <Sub id="thongtin" t="Thông tin dự án" extra={<span className="qsq-subn">{nTT(bia)}/{ttCo.length}</span>}>
           <TtDuAn bia={bia} />
         </Sub>
         <Sub id="daumuc" t="Đầu mục trên bìa" extra={<span className="qsq-subn">{(ctx.cover || []).filter(c => !bgHidden(c.stt, ctx.bgCfg)).length}/{(ctx.cover || []).length}</span>}>
           <DauMuc ctx={ctx} />
         </Sub>
-      </TheXo>
+      </TheXo>}
 
-      <The id="chitiet" ten="Trang chi tiết" phu={'Trang 2+ · ' + pages + ' trang' + (q.bgPerSec !== false ? ' · mỗi hạng mục 1 trang' : '')}>
+      {xem('chitiet') && <The id="chitiet" ten="Trang chi tiết" phu={'Trang 2+ · ' + pages + ' trang' + (q.bgPerSec !== false ? ' · mỗi hạng mục 1 trang' : '')}>
         <Sub id="ctnode" t="Hạng mục in">
           <NodePicker ctx={ctx} />
         </Sub>
@@ -1327,38 +1344,38 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
             <Icon name="x" size={13} />Đặt lại rộng / thứ tự cột</button>
         )}
         </Sub>
-      </The>
+      </The>}
 
       {/* Tổng kết & điều khoản (trang bìa sau) ngay dưới Trang chi tiết: đi theo thứ tự trang của báo giá */}
-      <The id="tk" ten="Tổng kết & điều khoản" phu="VAT · chiết khấu · thanh toán · ghi chú" className="tk">
+      {xem('tk') && <The id="tk" ten="Tổng kết & điều khoản" phu="VAT · chiết khấu · thanh toán · ghi chú" className="tk">
         <TkPanel ctx={ctx} />
-      </The>
+      </The>}
 
       {/* Cột xuất: 3 module riêng — Bộ cột (danh sách bộ, sửa / sắp xếp / xoá / mặc định như Bóc tách) · Bật / tắt từng cột
           (chip + Tạo mới / Lưu đè bộ cột) · Cột nội bộ. Dùng chung bộ cột với bảng Bóc tách */}
-      <The id="cot" ten="Cột xuất" phu={'Đang in ' + nCot + ' cột · bộ ' + ql.nhan}>
-        <Sub id="bocot" t="Bộ cột">
-          <PresetDock cols={tk.cols} onEdit={opts => { setQ({ colMo: true }); startEdit(opts) }}
+      {(xem('cot') || okNoiBo) && <The id="cot" ten={xem('cot') ? 'Cột xuất' : 'Cột nội bộ'} phu={'Đang in ' + nCot + ' cột' + (xem('cot') ? ' · bộ ' + ql.nhan : '')}>
+        {xem('cot') && <Sub id="bocot" t="Bộ cột">
+          <PresetDock tab="export" cols={tk.cols} onEdit={opts => { setQ({ colMo: true }); startEdit(opts) }}
             onEndEdit={keep => (keep ? endEdit() : cancelEdit())} onClose={() => {}} />
-        </Sub>
-        <Sub id="chip" t="Bật / tắt từng cột" extra={<span className="qsq-subn">{ql.on}/{ql.total}</span>}>
+        </Sub>}
+        {xem('cot') && <Sub id="chip" t="Bật / tắt từng cột" extra={<span className="qsq-subn">{ql.on}/{ql.total}</span>}>
           <ColHm ctx={ctx} tk={tk} tkEdit={tkEdit} perSec={q.bgPerSec !== false} />
-        </Sub>
-        <Sub id="noibo" t="Cột nội bộ">
-          <CongTac on={noiBo} nhan="Xuất kèm cột nội bộ (bản nội bộ)" tip="Giá bán lẻ NCC, CK đại lý, giá đại lý, lợi nhuận… — không gửi khách" onToggle={bgNoiBoDat} />
+        </Sub>}
+        {okNoiBo && <Sub id="noibo" t="Cột nội bộ">
+          <CongTac on={noiBo} nhan="Xuất kèm cột nội bộ (bản nội bộ)" tip={nbDu ? 'Giá bán lẻ NCC, CK đại lý, giá đại lý, lợi nhuận… — không gửi khách' : nbTen + ' — không gửi khách'} onToggle={bgNoiBoDat} />
           <p className={`qsq-note${noiBo ? ' warn' : ''}`}>
             <Icon name="lock" size={12} /> {noiBo
-              ? 'ĐANG in kèm cột nội bộ' + (nb.length ? ' (' + nb.map(k => BG_NOI_BO[k]).join(', ') + ')' : '') + ' và giá nhà thầu Phần thô — không gửi bản này cho khách.'
-              : 'Cột Giá bán lẻ NCC, CK đại lý, Giá đại lý, % lợi nhuận, Margin, Lợi nhuận (VNĐ) không in trên báo giá gửi khách.'}
+              ? 'ĐANG in kèm cột nội bộ' + (nb.length ? ' (' + nb.map(k => BG_NOI_BO[k]).join(', ') + ')' : '') + (okNhaThau ? ' và giá nhà thầu Phần thô' : '') + ' — không gửi bản này cho khách.'
+              : 'Cột ' + (nbDu ? 'Giá bán lẻ NCC, CK đại lý, Giá đại lý, % lợi nhuận, Margin, Lợi nhuận (VNĐ)' : nbTen) + ' không in trên báo giá gửi khách.'}
           </p>
-        </Sub>
-      </The>
+        </Sub>}
+      </The>}
 
       {/* Tuỳ biến (tab chính, thay "Giao diện báo giá"): chỉnh toàn bộ báo giá — tờ bìa + trang tính.
           Chung (màu · font · cỡ chữ) · chữ Tiêu đề · Thông tin dự án · Chi tiết hạng mục · khung Bảng (nét cho cả 3 mục) */}
-      <The id="gd" ten="Tuỳ biến" phu="Màu · font · cỡ chữ · khung — tờ bìa và trang tính, áp dụng cho cả bản in / PDF.">
+      {xem('gd') && <The id="gd" ten="Tuỳ biến" phu="Màu · font · cỡ chữ · khung — tờ bìa và trang tính, áp dụng cho cả bản in / PDF.">
         <TuyBien mau={mau} chu={chu} bia={bia} fontNhom={fontNhom} />
-      </The>
+      </The>}
 
       {/* Khổ in: trang xem trước, chia trang và bản in / PDF theo khổ này (bgCfg.kho) */}
       <div className="qsq-kho" role="radiogroup" aria-label="Khổ in">

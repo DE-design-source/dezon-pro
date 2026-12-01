@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import Pop, { PopHead } from '../breakdown/sheet/Pop'
-import { COLSET, csPresetList_, csPresetKeys_, csPresetOn_, csMyOn_, csMyApply_, csDangBat_, csQuickLabel_, cpLabel_ } from '../../lib/columns.js'
+import { csPresetList_, csPresetKeys_, csPresetOn_, csMyOn_, csMyApply_, csDangBat_, csQuickLabel_, cpLabel_ } from '../../lib/columns.js'
 import { getState } from '../../state/store'
-import { applyPreset, applyMine, saveMine, clearMine, myCols, colAll, toggleCol, setColsMap } from './cpCols'
+import { applyPreset, applyMine, saveMine, clearMine, myCols, colAll, colTab, toggleCol, setColsMap } from './cpCols'
 
 /* Hàng "Cột hiển thị" của Chi phí / Dự án (pgColFrame_ PUB/chiphi.js:50-60, cpColBar_ / daColBar_ dash.js:235-248):
    nút gập chip cột (qs_fold.cols) + nút "Chọn nhanh" (csQuickBtn_ app.js:1733-1740) chung 1 khung, như Bóc tách
@@ -11,7 +11,7 @@ import { applyPreset, applyMine, saveMine, clearMine, myCols, colAll, toggleCol,
    Props: t ('cp' | 'da'), cols (map cột đang bật), foldCols (bool), onFoldCols(), presetOpen, onPreset(ev),
    bar (đặt trên băng dự án: nút bộ cột chỉ còn biểu tượng, tên bộ + số cột ở chú thích như Bóc tách) */
 export function ColFrame({ t, cols, foldCols, onFoldCols, presetOpen, onPreset, bar }) {
-  const tab = COLSET[t]
+  const tab = colTab(t)
   const q = csQuickLabel_(tab, cols, myCols(t))
   return (
     <>
@@ -33,7 +33,7 @@ export function ColFrame({ t, cols, foldCols, onFoldCols, presetOpen, onPreset, 
    vạch ngăn, "Hiện tất cả" bật / tắt (tắt = về bộ của tôi, chưa có thì Mặc định).
    Trả về các phần tử rời: người gọi bọc trong .qs-bd-strip (dải trên bảng: thêm .qs-bd-colmod + nút đóng) */
 export function ColChips({ t, cols }) {
-  const keys = COLSET[t].keys()
+  const keys = colTab(t).keys()
   const allOn = keys.every(k => cols[k])
   return (
     <>
@@ -43,7 +43,7 @@ export function ColChips({ t, cols }) {
       <span className="qs-colchip-sep" aria-hidden="true" />
       <button className={`qs-bd-strip-btn qs-colchip-act${allOn ? ' on' : ''}`} aria-pressed={allOn}
         title={allOn ? 'Đang hiện tất cả cột — bấm để về bộ mặc định' : 'Hiện tất cả cột'}
-        onClick={() => (allOn ? setColsMap(t, csMyApply_(COLSET[t], myCols(t))) : colAll(t, 1))}>Hiện tất cả</button>
+        onClick={() => (allOn ? setColsMap(t, csMyApply_(colTab(t), myCols(t))) : colAll(t, 1))}>Hiện tất cả</button>
     </>
   )
 }
@@ -62,7 +62,7 @@ export function ColChipsModule({ t, cols, onClose }) {
 /* Danh sách bộ cột + nút lưu "của tôi" (csPresetPop_ PUB/app.js:1747-1782) cho bảng t; done() chạy sau mỗi thao tác
    (hộp nổi: đóng; khung dọc: giữ mở để thử nhiều bộ liền) */
 function PresetBody({ t, cols, done, foot = true }) {
-  const tab = COLSET[t]
+  const tab = colTab(t)
   const me = getState().me
   const mine = myCols(t)
   const mineOn = csMyOn_(tab, mine, cols)

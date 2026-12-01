@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { money } from '../../lib/format.js'
 import { TT_DU_AN } from '../../lib/dashModel.js'
+import { useItemOff } from '../project/itemAccess'
 
 /* Cột trái Bảng điều khiển: 2 thẻ cộng theo bộ lọc của Danh sách dự án (kiểu thẻ "Gross margin" + "Last 12 weeks").
    A = số đã cộng {n, von, ban, total, ln, bien, vats, groups:[{key, name, value}], done, fail, ready}; nDa = số dự án; label = nhãn bộ lọc.
@@ -22,6 +23,14 @@ const savePick_ = v => { try { if (v) localStorage.setItem(GRP_LS, JSON.stringif
 
 export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, onTt = null, onSumAll = null }) {
   const ok = A.ready
+  /* Phân quyền N21 cấp 4 (QS > Bảng điều khiển): số / khối bị bỏ thì không vẽ; thanh Giá vốn | Lợi nhuận cần cả Biên lẫn Giá vốn */
+  const off = useItemOff()
+  const on = k => !off('dash', k)
+  const oBien = on('kpiBien'), oLn = on('kpiLn'), oVon = on('kpiVon'), oBan = on('kpiBan'), oTotal = on('kpiTotal'), oN = on('kpiN'), oGrp = on('groups')
+  const oSplit = oBien && oVon
+  const oRows = oTotal || oBan || oVon || oN
+  const oKpi = oBien || oLn || oRows
+  const oFlt = !!(onTt && ttCount)
   const neg = ok && A.ln < 0
   const vat = A.vats.size === 1 ? 'gồm VAT ' + [...A.vats][0] + '%' : 'gồm VAT'
   const vonPct = ok && A.ban > 0 ? Math.min(100, Math.max(0, A.von / A.ban * 100)) : 0
@@ -54,6 +63,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
   const fRef = useRef(null)
   useEffect(() => { if (open) setFOpen(false) }, [open])
   useEffect(() => { if (fOpen) setOpen(false) }, [fOpen])
+  useEffect(() => { if (!oGrp) setOpen(false) }, [oGrp])
   useEffect(() => {
     if (!fOpen) return undefined
     const esc = e => { if (e.key === 'Escape') setFOpen(false) }
@@ -68,7 +78,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
     const chk = () => setMore(el.scrollHeight > el.clientHeight + 2)
     const ro = new ResizeObserver(chk); ro.observe(el); chk()
     return () => ro.disconnect()
-  }, [A.groups.length, ok])
+  }, [A.groups.length, ok, oGrp])
   useEffect(() => {
     if (!open) return undefined
     const esc = e => { if (e.key === 'Escape') setOpen(false) }
@@ -121,9 +131,9 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
 
   return (
     <>
-      <section className="qs-card qs-sm" aria-label="Biên lợi nhuận theo bộ lọc">
-        <div className="qs-sm-h qs-sm-hf"><h3>Biên lợi nhuận</h3>
-          {onTt && ttCount && (
+      {(oKpi || oGrp || oFlt) && <section className="qs-card qs-sm" aria-label={(oBien ? 'Biên lợi nhuận' : 'Tổng quan') + ' theo bộ lọc'}>
+        <div className="qs-sm-h qs-sm-hf"><h3>{oBien ? 'Biên lợi nhuận' : 'Tổng quan'}</h3>
+          {oFlt && (
             <button type="button" className={'qs-sm-more qs-sm-fbtn' + (fOpen ? ' on' : '') + (tt ? ' act' : '')} aria-expanded={fOpen}
               title={fOpen ? 'Đóng bộ lọc' : 'Bộ lọc' + (tt ? ': ' + tt : ' - chọn trạng thái dự án')} aria-label="Bộ lọc" onClick={() => setFOpen(o => !o)}>
               <Icon name="filter" size={13} />{tt && !fOpen && <em>1</em>}
@@ -131,43 +141,43 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
           )}
           {scope}</div>
         {/* A.paused: nhiều dự án (vd sau khi nhập dự án dezon.vn) -> chưa tự đọc dòng của từng dự án, bấm "Tính tổng" mới đọc */}
-        {!ok && A.paused && (
+        {(oKpi || oGrp) && !ok && A.paused && (
           <div className="qs-sum-load" style={{ gap: 8 }}><i style={{ width: (nDa ? (A.done + A.fail) / nDa * 100 : 100) + '%' }} />
             Mới cộng {A.done + A.fail}/{nDa} dự án
             {onSumAll && <button type="button" className="qsc-btn blue" style={{ marginLeft: 'auto', height: 22, padding: '0 10px', fontSize: 'inherit' }}
               title="Đọc dòng báo giá của mọi dự án đang lọc để cộng tổng (nhiều dự án nên có thể mất một lúc)" onClick={onSumAll}>Tính tổng</button>}
           </div>
         )}
-        {!ok && !A.paused && <div className="qs-sum-load"><i style={{ width: (nDa ? (A.done + A.fail) / nDa * 100 : 100) + '%' }} />Đang tính {A.done + A.fail}/{nDa} dự án…</div>}
-        {ok && A.fail > 0 && <div className="qs-sum-warn"><Icon name="alert" size={13} />{A.fail} dự án chưa tải được, chưa cộng vào tổng</div>}
+        {(oKpi || oGrp) && !ok && !A.paused && <div className="qs-sum-load"><i style={{ width: (nDa ? (A.done + A.fail) / nDa * 100 : 100) + '%' }} />Đang tính {A.done + A.fail}/{nDa} dự án…</div>}
+        {(oKpi || oGrp) && ok && A.fail > 0 && <div className="qs-sum-warn"><Icon name="alert" size={13} />{A.fail} dự án chưa tải được, chưa cộng vào tổng</div>}
 
-        <div className="qs-sm-hero">
-          {ok ? <b className={'qs-sm-big' + (neg ? ' neg' : '')}>{f1(A.bien)}</b> : <span className="qs-sum-sk qs-sm-bigsk" />}
-          {ok && (
+        {(oBien || oLn) && <div className="qs-sm-hero">
+          {oBien && (ok ? <b className={'qs-sm-big' + (neg ? ' neg' : '')}>{f1(A.bien)}</b> : <span className="qs-sum-sk qs-sm-bigsk" />)}
+          {ok && oLn && (
             <div className="qs-sm-chiprow">
               <span className={'qs-sm-chip' + (neg ? ' neg' : '')}><i aria-hidden="true">{neg ? '▼' : '▲'}</i>{money(A.ln)} đ</span>
             </div>
           )}
           {/* 1 module có viền mờ: câu giải thích + thanh Giá vốn | Lợi nhuận + chú thích */}
-          <div className="qs-sm-split">
+          {oSplit && <div className="qs-sm-split">
             <span className="qs-sm-cap">{neg ? 'Lỗ' : 'Lợi nhuận'} trên giá bán chưa VAT</span>
             <div className={'qs-sm-bar' + (neg ? ' neg' : '')} aria-hidden="true">
               <i className="von" style={{ width: vonPct + '%' }} />
               {!neg && <i className="ln" style={{ width: (100 - vonPct) + '%' }} />}
             </div>
             <div className="qs-sm-barl"><span>Giá vốn {ok ? f1(vonPct) : ''}</span><span className={neg ? 'neg' : 'pos'}>Lợi nhuận {ok ? f1(A.bien) : ''}</span></div>
-          </div>
-        </div>
+          </div>}
+        </div>}
 
-        <dl className="qs-sm-rows">
-          <div><dt>Tổng thanh toán <em>{vat}</em></dt><dd>{num(A.total)}</dd></div>
-          <div><dt>Giá bán <em>chưa VAT</em></dt><dd>{num(A.ban)}</dd></div>
-          <div><dt>Giá vốn</dt><dd>{num(A.von)}</dd></div>
-          <div><dt>Dòng sản phẩm</dt><dd>{ok ? <b>{A.n.toLocaleString('vi-VN')}</b> : <span className="qs-sum-sk" />}</dd></div>
-        </dl>
-      </section>
+        {oRows && <dl className="qs-sm-rows">
+          {oTotal && <div><dt>Tổng thanh toán <em>{vat}</em></dt><dd>{num(A.total)}</dd></div>}
+          {oBan && <div><dt>Giá bán <em>chưa VAT</em></dt><dd>{num(A.ban)}</dd></div>}
+          {oVon && <div><dt>Giá vốn</dt><dd>{num(A.von)}</dd></div>}
+          {oN && <div><dt>Dòng sản phẩm</dt><dd>{ok ? <b>{A.n.toLocaleString('vi-VN')}</b> : <span className="qs-sum-sk" />}</dd></div>}
+        </dl>}
+      </section>}
 
-      <section className="qs-card qs-sm qs-sm-grpc" aria-label="Giá trị theo nhóm">
+      {oGrp && <section className="qs-card qs-sm qs-sm-grpc" aria-label="Giá trị theo nhóm">
         <div className="qs-sm-h"><h3>Giá trị theo nhóm</h3>{ok && A.groups.length > 0 && <span className="qs-sm-sub">{A.groups.length} nhóm</span>}
           {ok && A.groups.length > 0 && (
             <button type="button" className={'qs-sm-more' + (open ? ' on' : '') + (hidden > 0 && !open ? ' warn' : '')}
@@ -183,8 +193,8 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
           {ok && !A.groups.length && <div className="qs-sum-empty">Chưa có hạng mục nào trong các dự án đang lọc.</div>}
           {ok && shown.map(g => row(g))}
         </div>
-      </section>
-      {fOpen && onTt && ttCount && (
+      </section>}
+      {fOpen && oFlt && (
         <aside className="qs-card qs-sm qs-sm-panel qs-sm-fpanel" ref={fRef} aria-label="Bộ lọc dự án">
           <div className="qs-sm-h"><h3>Bộ lọc</h3><span className="qs-sm-sub">{nDa} dự án</span>
             <button type="button" className="qsc-x" title="Đóng (Esc)" onClick={() => setFOpen(false)}>✕</button>
@@ -206,7 +216,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
           </div>
         </aside>
       )}
-      {open && (
+      {open && oGrp && (
         <aside className="qs-card qs-sm qs-sm-panel" ref={panelRef} aria-label="Giá trị theo nhóm - đầy đủ">
           <div className="qs-sm-h"><h3>{editing ? 'Chọn ngành hàng hiện' : 'Giá trị theo nhóm'}</h3><span className="qs-sm-sub">{editing ? shownKeys.length + '/' + GRP_MAX : A.groups.length + ' nhóm'}</span>
             <button type="button" className={'qsc-x qs-sm-edit' + (editing ? ' on' : '')} title={editing ? 'Xong' : 'Chọn ngành hàng hiện ở thẻ bên trái (tối đa ' + GRP_MAX + ')'}

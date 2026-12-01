@@ -1,20 +1,27 @@
 import { useState } from 'react'
 import QsIcon from '../common/QsIcon'
-import { setHas, normSet, countSet, clipSet } from './accessUtil'
+import { setHas, normSet, countSet, clipSet, clipOwn, tabsOnly, itemHas, itemDenied, setItem, countItems, itemGroups } from './accessUtil'
 import './admin.css'
 import '../congty/congty.css'
 
-/* Ma trận phân quyền 3 cấp (N21): nhóm = module (thu gọn được), dòng = tab, cột = thao tác.
+const SECURE_TIP = 'Số nhạy cảm: bỏ hết các mục cùng nhóm ở mọi tab thì máy chủ cũng không gửi số này'
+
+const itemTip = x => [x.hidden ? 'Đang ẩn: ' + x.hiddenLabels.join(', ') : '', x.readonly ? 'Chỉ xem: ' + x.readonlyLabels.join(', ') : ''].filter(Boolean).join('\n')
+
+/* Ma trận phân quyền (N21): nhóm = module (thu gọn được), dòng = tab, cột = thao tác. Tab có mục nhỏ (items: cột, số liệu, khối)
+   mở thêm được cấp 4: mỗi mục Xem / Sửa, mặc định được hết theo tab, chỉ lưu mục bị bỏ (accessUtil, khoá "!").
    Props:
-   - catalog: {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions}]}]} (GET /api/v1/access/catalog)
+   - catalog: {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions, items?: [{key, label, group, actions, secure?}]}]}]}
+     (GET /api/v1/access/catalog)
    - value: tập quyền {module: {tab: [thao tác]}} | null (null = "Theo mặc định cũ", chưa đặt riêng)
    - onChange(next | null)
    - ceiling: tập quyền tối đa được tích (quyền người cấp / trần công ty); null = không giới hạn
-   - fallback: tập quyền đang áp dụng khi value = null (chỉ hiển thị)
+   - fallback: tập quyền đang áp dụng khi value = null (chỉ hiển thị; chọn "Tuỳ chỉnh" bắt đầu từ quyền tab của nó, không chép mục bị trần ẩn)
    - allowDefault: cho chọn "Theo mặc định cũ"; defaultText: mô tả chế độ đó
    - readOnly */
 export default function AccessMatrix({ catalog, value, onChange, ceiling = null, fallback = null, allowDefault = true, defaultText = '', readOnly = false }) {
   const [open, setOpen] = useState({})
+  const [openT, setOpenT] = useState({})   // tab đang mở mục nhỏ, khoá 'module/tab'
   if (!catalog) return null
   const custom = value != null
   const shown = custom ? value : (fallback || {})
@@ -57,13 +64,29 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
         else next[m][t] = next[m][t].filter(x => x !== a)
       }
     })
-    onChange(normSet(next, catalog))
+    onChange(normSet(next, catalog, true))   // giữ danh sách mục đã ẩn kể cả khi tab đang tắt xem
   }
   const toggle = cells => apply(cells, stateOf(cells) !== 'on')
 
+  /* ---- Mục nhỏ (cấp 4) ---- */
+  const hasItems = catalog.modules.some(m => m.tabs.some(t => (t.items || []).length))
+  const itemInCeil = (m, t, it, a) => !ceiling || itemHas(ceiling, m, t, it.key, a)
+  // Thao tác a của mục bật / tắt được: tab đang có thao tác đó, không bị trần chặn
+  const itemOk = (m, t, it, a) => it.actions.indexOf(a) >= 0 && setHas(shown, m, t, a) && itemInCeil(m, t, it, a)
+  const itemSt = (m, t, it, a) => (!itemOk(m, t, it, a) ? 'dis' : itemDenied(shown, m, t, it.key, a) ? 'off' : 'on')
+  const itemsSt = (m, t, its, a) => {
+    const l = its.filter(it => itemOk(m, t, it, a))
+    const n = l.filter(it => !itemDenied(shown, m, t, it.key, a)).length
+    return { list: l, st: !l.length ? 'dis' : n === l.length ? 'on' : n ? 'mixed' : 'off', part: n + '/' + l.length }
+  }
+  const setItems = (m, t, its, a, on) => { if (edit) onChange(setItem(value || {}, catalog, m, t, its.map(it => it.key), a, on, ceiling)) }
+  const whyDis = (m, t, it, a) => (!itemInCeil(m, t, it, a) ? ' — ngoài phạm vi được cấp' : !setHas(shown, m, t, a) ? ' — tab chưa được cấp thao tác này' : '')
+  // Tập để đếm mục: cả phần bị trần chặn
+  const eff = ceiling ? clipSet(shown, ceiling, catalog) : shown
+
   const all = cellsOf(catalog.modules)
   const total = all.length
-  const onN = countSet(ceiling ? clipSet(shown, ceiling, catalog) : normSet(shown, catalog))
+  const onN = countSet(ceiling ? eff : normSet(shown, catalog))
   const over = custom && ceiling ? countSet(normSet(value, catalog)) - countSet(clipSet(value, ceiling, catalog)) : 0
   const allOpen = catalog.modules.every(m => open[m.key])
   const allSt = stateOf(all)
@@ -76,7 +99,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
             <button type="button" role="radio" aria-checked={!custom} className={`qsco-seg-b${custom ? '' : ' on'}`}
               onClick={() => { if (custom) onChange(null) }}>Theo mặc định cũ</button>
             <button type="button" role="radio" aria-checked={custom} className={`qsco-seg-b${custom ? ' on' : ''}`}
-              onClick={() => { if (!custom) onChange(clipSet(fallback || {}, ceiling, catalog)) }}>Tuỳ chỉnh</button>
+              onClick={() => { if (!custom) onChange(clipOwn(tabsOnly(fallback), ceiling, catalog)) }}>Tuỳ chỉnh</button>
           </div>
         ) : null}
         <span className={`qsco-cnt${onN ? '' : ' zero'}`} title="Số ô quyền đang bật / số ô được phép">Đang bật {onN} / {total} quyền</span>
@@ -95,9 +118,14 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
         <span><i className="qsa-am-ck on"><QsIcon name="check" size={16} /></i>Được dùng</span>
         <span><i className="qsa-am-ck mixed" />Một phần (số quyền bật / tổng)</span>
         <span><i className="qsa-am-ck off" />Chưa cấp</span>
-        {ceiling ? <span><i className="qsa-am-ck dis" />Ngoài phạm vi được cấp</span> : null}
+        {ceiling ? <span><i className="qsa-am-ck dis" />Ngoài phạm vi được cấp</span> : hasItems ? <span><i className="qsa-am-ck dis" />Mục của tab chưa được cấp</span> : null}
         <span><i className="qsa-am-na">–</i>Không có thao tác này</span>
       </div>
+
+      {hasItems ? (
+        <div className="qsa-am-hint"><QsIcon name="eye" size={14} /><span>Bấm vào tên tab có ghi số <b>mục</b> để ẩn / hiện từng cột, số liệu, khối trong tab. Mặc định mọi mục đều hiện theo quyền của tab;
+          mục có <i className="qsa-am-sec" title={SECURE_TIP}><QsIcon name="lock" size={12} /></i> là số nhạy cảm: bỏ hết các mục cùng nhóm ở mọi tab thì máy chủ cũng không gửi số đó.</span></div>
+      ) : null}
 
       <div className="qsa-am-scroll">
         <div className="qsa-am-grid" role="table" aria-label="Ma trận phân quyền">
@@ -119,13 +147,15 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
             const isOpen = !!open[m.key]
             const out = !mc.length
             const on = mc.filter(c => setHas(shown, c[0], c[1], c[2])).length
+            const mi = countItems(eff, catalog, m.key)
             return (
               <div key={m.key} className={`qsa-am-grp${isOpen ? ' open' : ''}${out ? ' out' : ''}`} role="rowgroup">
                 <div className="qsa-am-row qsa-am-mod" role="row">
                   <button type="button" className="qsa-am-lbl qsa-am-tg" aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [m.key]: !o[m.key] }))}>
                     <svg className="qsa-am-car" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
                     <span className="qsa-am-nm"><b>{m.label}</b>
-                      <em title={m.tabs.map(t => t.label).join(', ')}>{m.tabs.length} tab: {m.tabs.map(t => t.label).join(', ')}</em></span>
+                      <em title={m.tabs.map(t => t.label).join(', ')}>{m.tabs.length} tab: {m.tabs.map(t => t.label).join(', ')}</em>
+                      {!out && (mi.hidden || mi.readonly) ? <i className="qsa-am-n warn" title={itemTip(mi)}>{[mi.hidden ? 'ẩn ' + mi.hidden + ' mục' : '', mi.readonly ? mi.readonly + ' mục chỉ xem' : ''].filter(Boolean).join(' · ')}</i> : null}</span>
                     {out ? <i className="qsa-am-out">Ngoài phạm vi</i> : <i className={`qsa-am-n${on ? ' on' : ''}`}>{on}/{mc.length}</i>}
                   </button>
                   {acts.map(a => {
@@ -137,9 +167,24 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                 </div>
                 {isOpen ? m.tabs.map(t => {
                   const rc = cellsOf([m], t.key)
-                  return (
-                    <div key={t.key} className="qsa-am-row qsa-am-tab" role="row">
-                      <span className="qsa-am-lbl" role="rowheader" title={m.label + ' > ' + t.label}>{t.label}</span>
+                  const items = t.items || []
+                  const tk = m.key + '/' + t.key
+                  const tOpen = items.length > 0 && !!openT[tk]
+                  const ti = items.length ? countItems(eff, catalog, m.key, t.key) : null
+                  const row = (
+                    <div key={t.key} className={`qsa-am-row qsa-am-tab${tOpen ? ' open' : ''}`} role="row">
+                      {items.length ? (
+                        <button type="button" className="qsa-am-lbl qsa-am-tg" aria-expanded={tOpen} title={m.label + ' > ' + t.label + (tOpen ? ': thu gọn các mục' : ': mở ' + items.length + ' mục trong tab')}
+                          onClick={() => setOpenT(o => ({ ...o, [tk]: !o[tk] }))}>
+                          <svg className="qsa-am-car2" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                          <span className="qsa-am-tn"><span>{t.label}</span>
+                            {!ti.total ? <i className="qsa-am-n">{items.length} mục</i>
+                              : <i className={`qsa-am-n${ti.hidden || ti.readonly ? ' warn' : ''}`}
+                                title={itemTip(ti) || 'Mọi mục đều hiện'}>
+                                {ti.shown}/{ti.total} mục{ti.readonly ? ' · ' + ti.readonly + ' chỉ xem' : ''}</i>}
+                          </span>
+                        </button>
+                      ) : <span className="qsa-am-lbl" role="rowheader" title={m.label + ' > ' + t.label}>{t.label}</span>}
                       {acts.map(a => {
                         if (!sup(t, a.key)) return <Na key={a.key} />
                         const has = setHas(shown, m.key, t.key, a.key)
@@ -151,6 +196,39 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                       <Cell st={stateOf(rc)} part={partOf(rc)} edit={edit} title={t.label + ' · mọi thao tác'} onClick={() => toggle(rc)} />
                     </div>
                   )
+                  if (!tOpen) return row
+                  return [row].concat(itemGroups(t).map(g => (
+                    <div key={tk + '/' + g.label} className="qsa-am-its" role="presentation">
+                      {g.label ? (
+                        <div className="qsa-am-row qsa-am-ig" role="row">
+                          <span className="qsa-am-lbl" role="rowheader">{g.label}<em>{g.items.length} mục</em></span>
+                          {acts.map(a => {
+                            if (!g.items.some(it => it.actions.indexOf(a.key) >= 0)) return <Na key={a.key} />
+                            const x = itemsSt(m.key, t.key, g.items, a.key)
+                            return <Cell key={a.key} st={x.st} part={x.part} edit={edit} title={t.label + ' > ' + g.label + ' · ' + a.label + ' cả nhóm'}
+                              onClick={() => setItems(m.key, t.key, x.list, a.key, x.st !== 'on')} />
+                          })}
+                          <Na />
+                        </div>
+                      ) : null}
+                      {g.items.map(it => {
+                        const hid = itemDenied(eff, m.key, t.key, it.key)
+                        return (
+                          <div key={it.key} className={`qsa-am-row qsa-am-item${hid ? ' hid' : ''}`} role="row">
+                            <span className="qsa-am-lbl" role="rowheader"><span className="qsa-am-il">{it.label}</span>
+                              {it.secure ? <i className="qsa-am-sec" title={SECURE_TIP}><QsIcon name="lock" size={12} /></i> : null}</span>
+                            {acts.map(a => {
+                              if (it.actions.indexOf(a.key) < 0) return <Na key={a.key} />
+                              const st = itemSt(m.key, t.key, it, a.key)
+                              return <Cell key={a.key} st={st} edit={edit} title={t.label + ' > ' + it.label + ' · ' + a.label + whyDis(m.key, t.key, it, a.key)}
+                                onClick={() => setItems(m.key, t.key, [it], a.key, st !== 'on')} />
+                            })}
+                            <Na />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )))
                 }) : null}
               </div>
             )

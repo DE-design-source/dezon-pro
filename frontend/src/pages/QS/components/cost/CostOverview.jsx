@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { money } from '../../lib/format.js'
 import { cpOvCharts_ } from '../../lib/totals.js'
+import { useQsItem } from '../../state/qsAccess'
 
 /* Ô "Biên tối thiểu" (%): dòng có biên lợi nhuận (trên giá bán) thấp hơn mức này bị tô vàng + đếm vào chip "Biên < x%".
    Nằm trên hàng chip lọc của khối công cụ Chi phí (dời từ ô Cảnh báo cũ). onMinBien(chuỗi) -> số đã lưu, false khi bị từ chối */
@@ -27,8 +28,11 @@ export function MinBienInput({ minBien, onMinBien }) {
 /* Khối "Tổng quan chi phí" (port cpOverview_ PUB/chiphi.js:423-463): còn biểu đồ theo hạng mục (8 nhóm, bấm để lọc hạng mục).
    Đã bỏ: 5 ô số tiền (trùng dải số trên băng dự án), ô Cảnh báo (chip cảnh báo = chip lọc của khối công cụ, ô Biên tối thiểu dời
    xuống đó - MinBienInput), biểu đồ tỷ trọng giá vốn theo nhà cung cấp.
-   Props: T (cpTong_), scope (dòng của hạng mục), minBien, onHm(code), onCollapse() (bật / tắt thu gọn), collapsed (chỉ còn hàng tiêu đề + nút mở) */
+   Props: T (cpTong_), scope (dòng của hạng mục), minBien, onHm(code), onCollapse() (bật / tắt thu gọn), collapsed (chỉ còn hàng tiêu đề + nút mở)
+   Quyền mục nhỏ tab Chi phí: thanh vốn theo kpiVon, số / thanh giá bán theo kpiBan, % biên theo kpiBien */
 export default function CostOverview({ T, scope, minBien, onHm, onCollapse, collapsed }) {
+  const qi = useQsItem()
+  const oVon = qi('chiphi', 'kpiVon'), oBan = qi('chiphi', 'kpiBan'), oBien = qi('chiphi', 'kpiBien')
   const ch = scope.length ? cpOvCharts_(scope, T, minBien) : null
   const head = (
       <div className="qs-ct-overview-head">
@@ -51,18 +55,19 @@ export default function CostOverview({ T, scope, minBien, onHm, onCollapse, coll
           <div className="qs-ct-chart">
             <div className="qs-ct-chart-head">
               <b>Theo hạng mục</b>
-              <span><i className="sale" />giá bán</span><span><i className="cost" />giá vốn · % = biên</span>
+              {oBan && <span><i className="sale" />giá bán</span>}
+              {(oVon || oBien) && <span>{oVon && <i className="cost" />}{[oVon && 'giá vốn', oBien && '% = biên'].filter(Boolean).join(' · ')}</span>}
             </div>
             {ch.bars.map(b => (
               <div key={b.g.k} className="qs-ct-cat qs-cp-click" onClick={() => onHm(b.g.k === '__k' ? '' : b.g.k)}
-                title={`${b.g.ten} — vốn ${money(b.g.t.von)} · bán ${money(b.g.t.ban)} · bấm để xem riêng`}>
+                title={b.g.ten + ' — ' + [oVon && 'vốn ' + money(b.g.t.von), oBan && 'bán ' + money(b.g.t.ban), 'bấm để xem riêng'].filter(Boolean).join(' · ')}>
                 <span className="qs-ct-cat-name">{b.g.ten}</span>
                 <div className="qs-ct-cat-bar">
-                  <div className="sale" style={{ width: `${b.wBan.toFixed(1)}%` }} />
-                  <div className="cost" style={{ width: `${b.wVon.toFixed(1)}%` }} />
+                  {oBan && <div className="sale" style={{ width: `${b.wBan.toFixed(1)}%` }} />}
+                  {oVon && <div className="cost" style={{ width: `${b.wVon.toFixed(1)}%` }} />}
                 </div>
-                <span className="qs-ct-cat-value">{money(b.g.t.ban)}</span>
-                <span className={`qs-ct-cat-pct qs-cp-pct${b.cls ? ' ' + b.cls : ''}`}>{b.b.toFixed(1)}%</span>
+                {oBan && <span className="qs-ct-cat-value">{money(b.g.t.ban)}</span>}
+                {oBien && <span className={`qs-ct-cat-pct qs-cp-pct${b.cls ? ' ' + b.cls : ''}`}>{b.b.toFixed(1)}%</span>}
               </div>
             ))}
             {ch.moreHm > 0 && <div className="qs-ct-empty">+ {ch.moreHm} hạng mục khác</div>}

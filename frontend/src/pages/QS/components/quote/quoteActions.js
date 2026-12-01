@@ -8,7 +8,8 @@ import * as api from '../../api/qsApi'
 import { saveBase64 } from '../../api/files'
 import { getState, syncProj, isAdminRole_ } from '../../state/store'
 import { updateProject as storeUpdateProject } from '../../state/qsGuard'
-import { denyQs, qsCan } from '../../state/qsAccess'
+import { denyQs, qsCan, qsItem } from '../../state/qsAccess'
+import { allowedCols } from '../../lib/itemCols.js'
 import { projDataSet_ } from '../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
 import { money, esc, pctIn_ } from '../../lib/format.js'
@@ -16,14 +17,14 @@ import { donGiaCK_, ttBan_ } from '../../lib/calc.js'
 import {
   bgOptSet_ as bgOptNew_, bgToggleAn_, bgMauDat_ as bgMauChon_, coverTayMap_, bgOpt_, coverEditVal_, coverAddBig_, coverAddSmall_,
   coverCosts, coverHasChild, areaSetVal_, areaCompute_, areaApplyFields_, bgChot_ as bgChotNew_, bgTong_, bgVatParts_, computeQuoteLocal,
-  bgSelCodes_, bgPTSecs_, bgNoiBoXuat_, bgAn_, bgSub_, bgOrg_, bgHist_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_,
+  bgSelCodes_, bgPTSecs_, bgAn_, bgSub_, bgOrg_, bgHist_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_,
 } from '../../lib/quote.js'
 import { exportBaoGiaOpts, logoXuat_ } from './quoteApi'
 import {
   getQ, setQ, setCoverRows, coverLuu_, coverCancelPending, coverVeBanLuu_, coverBatDauGhi_, coverLanGhi_, coverLanDang_, setColOrder,
 } from './quoteState'
 import { freshModel } from './quoteModel'
-import { bgDocCols_, bgExportCols_, bgBia_, bgColHm_, bgExportColsOf_, bgCoverParts_ } from './docModel'
+import { bgDocCols_, bgExportCols_, bgBia_, bgColHm_, bgExportColsOf_, bgCoverParts_, bgNhaThau_ } from './docModel'
 import { bgDocCss_, printCss_, bgChu_, bgFontHref_, fitA4_ } from './docCss'
 
 const curNow = () => getState().cur
@@ -47,6 +48,7 @@ export function bgMauDat(m) {
   return true
 }
 export function bgNoiBoDat(on) {
+  if (!qsItem('export', 'noibo')) return
   bgOptSet('noiBo', !!on)
   toast(on ? 'Báo giá sẽ in kèm cột nội bộ (giá vốn / lợi nhuận)' : 'Đã ẩn cột nội bộ khỏi báo giá')
 }
@@ -231,7 +233,7 @@ export async function doExport(fmt, lech) {
   if (lech && lech.length) {
     const tl = await qsConfirm({ title: lech.length + ' dòng đang dùng giá cũ', ok: 'Vẫn xuất', huy: 'Để tôi cập nhật trước',
       note: 'Danh mục sản phẩm đã đổi giá nhưng các dòng dưới đây trong dự án vẫn giữ giá lúc thêm. Xuất bây giờ thì file ra GIÁ CŨ.',
-      dong: lech.slice(0, 30).map(x => (x.l.ten || '') + ': ' + money(x.cu) + ' → ' + money(x.von)) })
+      dong: lech.slice(0, 30).map(x => (x.l.ten || '') + (qsItem('export', 'giaNCC') ? ': ' + money(x.cu) + ' → ' + money(x.von) : '')) })
     if (!tl) return 'gia'
   }
   if (dangXuat) { toast('Đang xuất, vui lòng chờ…'); return null }
@@ -244,7 +246,7 @@ export async function doExport(fmt, lech) {
     const nodes = bgSelCodes_(m.ctx)
     // Phần thô gửi kèm để file Excel có sheet "3.1 Phần thô"; giá nhà thầu chỉ gửi khi bật "xuất kèm cột nội bộ"
     let pt = bgPTSecs_(m.ctx)
-    if (!bgNoiBoXuat_(m.ctx.bgCfg)) pt = pt.map(sec => ({ ...sec, items: sec.items.map(it => { const o = { ...it }; delete o.dgnt; delete o.ttnt; return o }) }))
+    if (!bgNhaThau_(m.ctx.bgCfg)) pt = pt.map(sec => ({ ...sec, items: sec.items.map(it => { const o = { ...it }; delete o.dgnt; delete o.ttnt; return o }) }))
     // file Excel đọc tờ bìa ĐÃ LƯU -> lưu đúng số đang hiện (kể cả số tự cộng từ bóc tách) trước khi xuất
     const rows = m.ctx.cover || []
     if (rows.length) {
@@ -325,7 +327,9 @@ export function bgColDrop(from, k) {
   const ord = bgDocCols_(m.ctx, m.ui).map(c => c[0]).filter(x => x !== from)
   let i = ord.indexOf(k); if (i < 0) i = ord.length
   ord.splice(i, 0, from)
-  setColOrder(ord)
+  // cột không được xem (quyền mục nhỏ) giữ chỗ trong thứ tự đã lưu
+  const cu = getQ().bgColOrder || []
+  setColOrder(ord.concat(cu.filter(x => ord.indexOf(x) < 0 && !allowedCols('export', [x]).length)))
 }
 
 /* ---- So sánh 1 phiên bản với hiện tại (bgHistDiff_) ---- */
@@ -335,6 +339,9 @@ export function bgHistDiff(ver) {
   const m = freshModel()
   const cu = m.sn
   const cq = bgTong_(computeQuoteLocal(false, m.ctx).subtotal, m.ctx.bgCfg, m.ctx.cur.vat, bgVatParts_(m.ctx))
+  // chỉ so các cột được xem ở tab Xuất báo giá (quyền mục nhỏ)
+  const okSl = qsItem('export', 'soLuong'), okDg = qsItem('export', 'donGiaCK'), okTT = qsItem('export', 'thanhTien')
+  const tienL = l => (okTT ? ' — ' + money(ttBan_(l)) + ' đ' : '')
   const key = l => l.lineId || ((l.maSP || '') + '|' + (l.ten || '') + '|' + (l.tang || ''))
   const A = {}; const B = {}
   v.snap.lines.forEach(l => { A[key(l)] = l }); cu.lines.forEach(l => { B[key(l)] = l })
@@ -343,16 +350,16 @@ export function bgHistDiff(ver) {
     if (!A[k]) them.push(B[k])
     else {
       const a = A[k]; const b = B[k]; const ds = []
-      if ((Number(a.soLuong) || 0) !== (Number(b.soLuong) || 0)) ds.push('SL ' + (a.soLuong || 0) + ' → ' + (b.soLuong || 0))
-      if (donGiaCK_(a) !== donGiaCK_(b)) ds.push('đơn giá ' + money(donGiaCK_(a)) + ' → ' + money(donGiaCK_(b)))
+      if (okSl && (Number(a.soLuong) || 0) !== (Number(b.soLuong) || 0)) ds.push('SL ' + (a.soLuong || 0) + ' → ' + (b.soLuong || 0))
+      if (okDg && donGiaCK_(a) !== donGiaCK_(b)) ds.push('đơn giá ' + money(donGiaCK_(a)) + ' → ' + money(donGiaCK_(b)))
       if (ds.length) doi.push({ l: b, ds, tien: ttBan_(b) - ttBan_(a) })
     }
   })
   Object.keys(A).forEach(k => { if (!B[k]) bo.push(A[k]) })
   const dong = [].concat(
-    them.map(l => '＋ ' + (l.ten || '') + ' — ' + money(ttBan_(l)) + ' đ'),
-    bo.map(l => '－ ' + (l.ten || '') + ' — ' + money(ttBan_(l)) + ' đ'),
-    doi.map(x => '± ' + (x.l.ten || '') + ': ' + x.ds.join(', ') + ' (' + (x.tien > 0 ? '+' : '') + money(x.tien) + ' đ)'))
+    them.map(l => '＋ ' + (l.ten || '') + tienL(l)),
+    bo.map(l => '－ ' + (l.ten || '') + tienL(l)),
+    doi.map(x => '± ' + (x.l.ten || '') + ': ' + x.ds.join(', ') + (okTT ? ' (' + (x.tien > 0 ? '+' : '') + money(x.tien) + ' đ)' : '')))
   const d = cq.total - v.tong
   qsConfirm({ chiBao: true, nguyHiem: false, title: 'v' + v.ver + ' → hiện tại: ' + (d > 0 ? '+' : '') + money(d) + ' đ',
     note: 'Tổng v' + v.ver + ': ' + money(v.tong) + ' đ · hiện tại: ' + money(cq.total) + ' đ\n'

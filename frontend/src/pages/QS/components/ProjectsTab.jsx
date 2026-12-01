@@ -14,6 +14,7 @@ import { RecentPop, PriceSyncModal } from './breakdown/sheet/SyncPops'
 import * as bocAct from './breakdown/sheet/bocActions'
 import './breakdown/sheet/sheet.css'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './project/projectShell'
+import { useItemOff } from './project/itemAccess'
 import PageHead, { Stat, VatStat, PtNote, LacNote, SaiNote, PtErrNote } from './cost/PageHead'
 import { ColFrame, ColChips, ColChipsModule, PresetPop, PresetDock } from './cost/ColTools'
 import { useQbSlotEl, useQbQuery, setQbQuery } from './project/qbSlot'
@@ -26,7 +27,8 @@ import { applyCells, exportBang, dropRow, fillDown, replaceAll, copySel } from '
 import { useTicks, tickClick_ } from '../state/tickSel'
 import './cost/cost.css'
 import { DA_KEYS, PHONG_LIST, cpLabel_ } from '../lib/columns.js'
-import { money } from '../lib/format.js'
+import { allowedCols } from '../lib/itemCols.js'
+import { money, spNorm_ } from '../lib/format.js'
 import { daScope_, daTotals_, cpTong_ } from '../lib/totals.js'
 import { lineDocs_ } from '../lib/productFields.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
@@ -54,6 +56,15 @@ export default function ProjectsTab() {
   /* Phân quyền N21: QS > Dự án > Sửa / Xuất (thêm / xoá dòng, sửa thông tin dự án: state/qsGuard.js) */
   const qsCan = useQsCan()
   const canE = qsCan(TAB, 'edit'), canX = qsCan(TAB, 'export')
+  /* Phân quyền N21 cấp 4: cột bị bỏ xem = coi như không có (bảng, tìm, sắp xếp, sao chép, xuất); bị bỏ sửa = ô chỉ đọc.
+     Tuỳ chọn cột đã lưu của người dùng giữ nguyên (cột hiện lại khi được cấp lại) */
+  const off = useItemOff()
+  const allow = allowedCols(TAB, DA_KEYS)
+  const allowKey = allow.join('|')
+  const okCol = useMemo(() => new Set(allowKey.split('|')), [allowKey])
+  const roKey = DA_KEYS.filter(k => k !== 'ten' && off(TAB, k, 'edit')).join('|')   // vẽ lại bảng khi đổi cột chỉ đọc (lineAdapter)
+  const colTools = !off(TAB, 'colTools')
+  const infoOn = !off(TAB, 'prodModal')
   const seq = qs.visibleSeq(TAB)
   const facade = useLinesSheet({ hm: hmNode })
   const colSet = useColSet('da')
@@ -70,7 +81,8 @@ export default function ProjectsTab() {
   // chữ tìm = ô tìm của thanh công cụ nhanh (QuickBar, Ctrl K) - gộp 2 ô tìm làm 1
   const q = useQbQuery('duan')
   const setQ = v => setQbQuery('duan', v)
-  const [sort, setSort] = useState({ key: '', dir: 'asc' })
+  const [sort0, setSort] = useState({ key: '', dir: 'asc' })
+  const sort = useMemo(() => (!sort0.key || sort0.key === 'stt' || okCol.has(sort0.key) ? sort0 : { key: '', dir: 'asc' }), [sort0, okCol])
   const [closed, setClosed] = useState(() => new Set())
   const [panel, setPanel] = useState(null)
   const [full, setFull] = useState(false)
@@ -90,7 +102,12 @@ export default function ProjectsTab() {
   /* ---- Dòng: hạng mục (dải tổng) -> ô tìm (chỉ lọc bảng) -> gom tầng + sắp trong tầng ---- */
   const ctx = projCtx_(cur, projData)
   const scope = useMemo(() => daScope_(lines, hmNode), [lines, hmNode])
-  const visibleLines = useMemo(() => daSearch_(scope, q), [scope, q])
+  const visibleLines = useMemo(() => {
+    const ks = ['ten', 'maSP', 'thuongHieu', 'ncc', 'khuVuc'].filter(k => okCol.has(k))   // như daSearch_, bỏ cột không được xem
+    if (ks.length === 5) return daSearch_(scope, q)
+    const dq = spNorm_(q || '')
+    return dq ? scope.filter(l => spNorm_(ks.map(k => l[k]).join(' ')).indexOf(dq) >= 0) : scope
+  }, [scope, q, okCol])
   const TT = daTotals_(scope, visibleLines, hmNode, ctx)
   const ptErr = cpTong_(scope, hmNode, ctx).ptErr
   const plain = view === 'plain'
@@ -100,23 +117,26 @@ export default function ProjectsTab() {
     : <span className="qs-cp-wait">{pd.slow ? 'Đang tải… (lâu hơn thường lệ)' : 'Đang tải…'}</span>
 
   /* ---- Cột ---- */
-  const keys = colSet.order.filter(k => colSet.cols[k])
+  const order = useMemo(() => colSet.order.filter(k => okCol.has(k)), [colSet.order, okCol])
+  const keys = order.filter(k => colSet.cols[k])
   const firstKey = keys[0] || 'ten'
-  const columns = useMemo(() => sheetColumns(colSet.order, colSet.cols, tkCols.w, sort.key, sort.dir), [colSet, tkCols.w, sort])
+  const columns = useMemo(() => sheetColumns(order, colSet.cols, tkCols.w, sort.key, sort.dir), [order, colSet, tkCols.w, sort])
   const hiddenCols = useMemo(() => new Set(DA_KEYS.filter(k => !colSet.cols[k])), [colSet.cols])
-  const onHiddenCols = useCallback(set => { const m = {}; DA_KEYS.forEach(k => { m[k] = !set.has(k) }); setColsMap('da', m) }, [])
+  const onHiddenCols = useCallback(set => { const m = {}; DA_KEYS.forEach(k => { m[k] = okCol.has(k) ? !set.has(k) : !!colSet.cols[k] }); setColsMap('da', m) }, [okCol, colSet.cols])
   const adapter = useMemo(() => {
-    const a = lineAdapter(r => { const p = spOfLine_(r, products); return !!(p && p.yeuThich) })
+    const a = lineAdapter(r => { const p = spOfLine_(r, products); return !!(p && p.yeuThich) }, TAB)
     return canE ? a : { ...a, editable: () => false }
-  }, [products, canE])
+  }, [products, canE, roKey])   // eslint-disable-line react-hooks/exhaustive-deps
+  const sumOn = okCol.has('thanhTien')   // Tổng tầng ở Bảng thường nằm trong chữ của dòng tầng
   const flatten = useCallback((gs, pred) => {
+    const noSum = out => (sumOn || !plain ? out : out.map(e => (e.type === 'group' ? { ...e, sum: 0, cells: { [firstKey]: e.g.name } } : e)))
     if (!visibleLines.length) return []
-    if (!pred) return daFlatten(dg, visibleLines, firstKey, closed, plain)
+    if (!pred) return noSum(daFlatten(dg, visibleLines, firstKey, closed, plain))
     const kept = visibleLines.filter(l => pred(l, ''))
     const d2 = { order: dg.order.filter(g => dg.groups[g].some(l => pred(l, ''))), groups: {} }
     d2.order.forEach(g => { d2.groups[g] = dg.groups[g].filter(l => pred(l, '')) })
-    return daFlatten(d2, kept, firstKey, closed, plain)
-  }, [dg, visibleLines, firstKey, closed, plain])
+    return noSum(daFlatten(d2, kept, firstKey, closed, plain))
+  }, [dg, visibleLines, firstKey, closed, plain, sumOn])
   const tickSet = useMemo(() => new Set(ticks), [ticks])
   const tickLines = useMemo(() => (ticks.length ? lines.filter(l => tickSet.has(l.lineId)) : []), [lines, ticks, tickSet])
   const shownIds = useMemo(() => (plain ? dg.order.reduce((a, g) => (closed.has(g) ? a : a.concat(dg.groups[g].map(l => l.lineId))), []) : []), [plain, dg, closed])
@@ -128,7 +148,7 @@ export default function ProjectsTab() {
     if (e.type === 'group') {
       if (info.i === 1) {
         if (!plain) return e.cells[firstKey]
-        return <span className="qs-cp-gh"><b>{e.g.name}</b><span className="qs-cp-gsum">Tổng tầng: <b>{money(e.sum)} đ</b></span></span>
+        return <span className="qs-cp-gh"><b>{e.g.name}</b>{sumOn && <span className="qs-cp-gsum">Tổng tầng: <b>{money(e.sum)} đ</b></span>}</span>
       }
       if (c.key === 'khuVuc' || c.key === 'ten') return (e.cells && e.cells[c.key]) || null
       return undefined
@@ -139,7 +159,7 @@ export default function ProjectsTab() {
     if (c.key === 'hinhAnh') {
       if (!l.hinhAnh) return ''
       const src = img1(l.hinhAnh)
-      return <ProductThumb product={l} size={view === 'plain' ? 72 : 44} src={src} onClick={() => setXemSP(l)} title="Bấm để xem nhanh sản phẩm (ảnh lớn, thông số)" className="qs-tk-img" />
+      return <ProductThumb product={l} size={view === 'plain' ? 72 : 44} src={src} onClick={() => (infoOn ? setXemSP(l) : setImgView(src))} title={infoOn ? 'Bấm để xem nhanh sản phẩm (ảnh lớn, thông số)' : 'Bấm để xem ảnh lớn'} className="qs-tk-img" />
     }
     if (c.key === 'taiLieu') {
       const dl = lineDocs_(l, products)
@@ -157,7 +177,9 @@ export default function ProjectsTab() {
   async function xuatExcel() {
     if (!cur || xls) return
     setXls(true)
-    const ok = await exportBang(daXlsxBody(cur, keys, dg, visibleLines), 'du-an-' + cur.maDA + '.xlsx')
+    const body = daXlsxBody(cur, keys, dg, visibleLines)
+    body.tong = body.tong.filter((r, i) => !off(TAB, ['statBan', 'statVat', 'statTong'][i]))   // Chưa VAT · VAT · Tổng
+    const ok = await exportBang(body, 'du-an-' + cur.maDA + '.xlsx')
     setXls(false)
     if (ok) toast('Đã xuất ' + visibleLines.length + ' dòng ra Excel')
   }
@@ -169,13 +191,15 @@ export default function ProjectsTab() {
     setPop({ kind: 'gia', ds: giaLech })
   }
   const recentBtn = useRef(null)
+  // hộp Cập nhật giá hiện và ghi Giá bán lẻ + CK đại lý
+  const giaSyncOn = canE && !['giaNCC', 'chietKhau'].some(k => off(TAB, k) || off(TAB, k, 'edit'))
   const extraTools = (
     <>
       <button ref={recentBtn} className={`qs-bd-tb-btn${pop && pop.kind === 'recent' ? ' on' : ''}`} title="Vừa thêm vào bảng — xem lại / thêm lại"
         onMouseDown={e => e.preventDefault()} onClick={() => setPop(p => (p && p.kind === 'recent' ? null : { kind: 'recent', anchor: recentBtn.current }))}>
         <Icon name="clock" size={18} />
       </button>
-      {canE && <button className="qs-bd-tb-btn badged" title={giaLech.length ? (giaLech.length + ' dòng đang lệch giá so với Danh sách sản phẩm — bấm để cập nhật') : 'Cập nhật giá dòng theo Danh sách sản phẩm (đang khớp hết)'}
+      {giaSyncOn && <button className="qs-bd-tb-btn badged" title={giaLech.length ? (giaLech.length + ' dòng đang lệch giá so với Danh sách sản phẩm — bấm để cập nhật') : 'Cập nhật giá dòng theo Danh sách sản phẩm (đang khớp hết)'}
         onMouseDown={e => e.preventDefault()} onClick={openGiaSync}>
         <Icon name="refresh" size={18} />{giaLech.length ? <span className="qs-bd-tb-badge">{giaLech.length}</span> : null}
       </button>}
@@ -216,9 +240,9 @@ export default function ProjectsTab() {
   const colMarks = useMemo(() => (sort.key ? { [sort.key]: 'sort' } : {}), [sort.key])
 
   /* Trên băng: nút bộ cột mở khung dọc + dải chip cột (như Bóc tách), đóng bên nào cũng đóng cả hai; băng gập: hộp nổi như cũ */
-  const dockOn = dock && colsOnBar
+  const dockOn = dock && colsOnBar && colTools
   const closeDock = () => { setDock(false); if (!foldCols) foldToggle_('cols') }
-  const colFrame = bar => (
+  const colFrame = bar => colTools && (
     <ColFrame t="da" cols={colSet.cols} foldCols={foldCols} bar={bar}
       onFoldCols={() => { if (!foldCols) setDock(false); foldToggle_('cols') }}
       presetOpen={bar ? dockOn : !!pop && pop.kind === 'preset'}
@@ -238,18 +262,19 @@ export default function ProjectsTab() {
 
   const stats = (
     <>
-      <Stat label="Sản phẩm" value={TT.n} />
-      <Stat label="Số lượng" value={TT.sl} />
-      <Stat label="Chưa VAT" value={pd.ready ? dong(TT.ban) : pending} />
-      <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={pd.ready ? null : pending} onVat={bocAct.setVat} />
-      <Stat label="Tổng" value={pd.ready ? dong(TT.total) : pending} cls="grand" />
+      {!off(TAB, 'statN') && <Stat label="Sản phẩm" value={TT.n} />}
+      {!off(TAB, 'statSl') && <Stat label="Số lượng" value={TT.sl} />}
+      {!off(TAB, 'statBan') && <Stat label="Chưa VAT" value={pd.ready ? dong(TT.ban) : pending} />}
+      {!off(TAB, 'statVat') && <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={pd.ready ? null : pending} onVat={off(TAB, 'statVat', 'edit') ? null : bocAct.setVat} />}
+      {!off(TAB, 'statTong') && <Stat label="Tổng" value={pd.ready ? dong(TT.total) : pending} cls="grand" />}
     </>
   )
+  const noStats = ['statN', 'statSl', 'statBan', 'statVat', 'statTong'].every(k => off(TAB, k))
   const emptyNode = <div className="qs-tk-emptyrow">Chưa có sản phẩm. Vào <b>Danh sách sản phẩm</b> bấm ＋ để ghi danh, hoặc <b>Bóc tách</b> để thêm.</div>
 
   return (
     <>
-      <PageHead n={scope.length} hm={hmNode} lines={lines} onHm={code => setHmNode(code)} view={view} onView={setView} stats={stats} slotKey="duan"
+      <PageHead n={scope.length} hm={hmNode} lines={lines} onHm={code => setHmNode(code)} view={view} onView={setView} stats={noStats ? null : stats} barStats={noStats ? [] : undefined} slotKey="duan"
         colTools={colsOnBar ? colFrame(true) : null} />
       <PtNote hm={hmNode} onBoc={() => navigate('boc')} />
       {pd.ready && <PtErrNote msg={ptErr} />}
@@ -261,7 +286,7 @@ export default function ProjectsTab() {
         {visible && dockOn && <PresetDock t="da" cols={colSet.cols} onEdit={() => { if (foldCols) foldToggle_('cols') }} onClose={closeDock} />}
         <div className="qs-cp-dockmain">
         {/* dải chip cột: module riêng phía trên khối công cụ, như Bóc tách; đóng = đóng cả khung Chọn nhanh cột */}
-        {!foldCols && <ColChipsModule t="da" cols={colSet.cols} onClose={() => { setDock(false); foldToggle_('cols') }} />}
+        {colTools && !foldCols && <ColChipsModule t="da" cols={colSet.cols} onClose={() => { setDock(false); foldToggle_('cols') }} />}
         <div className={`qs-card qs-ct-filters qs-cp-tools${plain && foldTools ? ' folded' : ''}`}>
           {plain && toolHr()}
           {!(plain && foldTools) && <>
@@ -271,7 +296,7 @@ export default function ProjectsTab() {
             <span style={{ flex: 1 }} />
             {canX && <button className="qs-ct-btn" disabled={xls} title="Bảng đang xem (đúng cột, tìm, sắp xếp) ra file Excel" onClick={xuatExcel}><Icon name="download" size={14} />Xuất Excel</button>}
           </div>
-          {!colsOnBar && <div className="qs-ct-filters-cols">{colFrame(false)}</div>}
+          {colTools && !colsOnBar && <div className="qs-ct-filters-cols">{colFrame(false)}</div>}
           </>}
         </div>
 
@@ -280,7 +305,7 @@ export default function ProjectsTab() {
             sheet={facade}
             plain={plain}
             hiddenCols={hiddenCols} onHiddenCols={onHiddenCols}
-            panel={panel} onPanel={setPanel}
+            panel={panel === 'cols' && !colTools ? null : panel} onPanel={setPanel}
             favorites={NO_FAVS}
             onTarget={() => {}}
             onAddRow={() => {}}
@@ -290,7 +315,7 @@ export default function ProjectsTab() {
             printTitle={(cur.ten || cur.maDA) + ' — Sản phẩm trong dự án'}
             columns={columns} flatten={flatten} initialSel={INITIAL_SEL} rowClass={rowClass} onToggleGroupOverride={toggleGroup}
             footer={false}
-            adapter={adapter} wrapKey="wrap" hideTools={canX ? ['import', 'csv'] : ['import', 'csv', 'export']} extraTools={extraTools}
+            adapter={adapter} wrapKey="wrap" hideTools={['import', 'csv'].concat(canX ? [] : ['export'], colTools ? [] : ['cols'])} extraTools={extraTools}
             onRenameGroup={(g, name) => { if (g.id !== CHUA_PHAN_TANG) bocAct.renameFloor(g.id, name) }}
             onInsertRow={e => (e.type === 'item' ? bocAct.insertRowBelow(e.r.lineId, e.r.nhom || hmNode || qs.node, '') : null)}
             onDuplicate={ids => bocAct.dupRows(ids)}
@@ -306,27 +331,27 @@ export default function ProjectsTab() {
             rowDrag={canE ? rowDrag : undefined} plainFmt={false} datalists={DATALISTS}
             renderCell={renderCell}
             gridClass={`qs-tk-grid qs-cp-grid${plain ? ' qs-tk-plain' : ''}`} emptyNode={emptyNode}
-            colCount={{ shown: keys.length, total: DA_KEYS.length }}
+            colCount={{ shown: keys.length, total: allow.length }}
             colsPanel={<ColChips t="da" cols={colSet.cols} />}
           />
         </div>
         </div>
       </div>
 
-      {visible && <TickBar maDA={cur.maDA} lines={tickLines} keys={keys} shownIds={shownIds} />}
-      {visible && pop && pop.kind === 'preset' && <PresetPop t="da" anchor={pop.anchor} cols={colSet.cols} onClose={() => setPop(null)} />}
-      {visible && pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
+      {visible && <TickBar tab={TAB} maDA={cur.maDA} lines={tickLines} keys={keys} shownIds={shownIds} />}
+      {visible && colTools && pop && pop.kind === 'preset' && <PresetPop t="da" anchor={pop.anchor} cols={colSet.cols} onClose={() => setPop(null)} />}
+      {visible && giaSyncOn && pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'ctx' && (
-        <CpCtxMenu at={pop.at} entry={pop.entry} col={pop.col} ids={pop.ids} keys={pop.keys} sortKey={sort.key} act={ctxAct} onClose={() => setPop(null)} />
+        <CpCtxMenu at={pop.at} entry={pop.entry} col={pop.col} ids={pop.ids} keys={pop.keys} sortKey={sort.key} act={ctxAct} canHide={colTools} onClose={() => setPop(null)} />
       )}
       {visible && pop && pop.kind === 'docs' && <DocsPopover anchor={pop.anchor} title={pop.line.ten} docs={pop.docs} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'recent' && (
-        <RecentPop anchor={pop.anchor} lines={lines} onClose={() => setPop(null)}
+        <RecentPop tab={TAB} anchor={pop.anchor} lines={lines} onClose={() => setPop(null)}
           onGo={l => { if (hmNode && !daScope_([l], hmNode).length) setHmNode(''); setQ(''); flashTo(l.lineId) }}
           onPlus={l => { mutate.updateLine(l.lineId, { soLuong: (Number(l.soLuong) || 0) + 1 }); toast('+1 số lượng: ' + l.ten) }} />
       )}
       {visible && imgView && <ImgViewer src={imgView} onClose={() => setImgView('')} />}
-      {visible && xemSP && <ProductModal ctx="du-an" line={(lines || []).find(x => x.lineId === xemSP.lineId) || xemSP} products={products} onClose={() => setXemSP(null)}
+      {visible && infoOn && xemSP && <ProductModal ctx="du-an" tab={TAB} line={(lines || []).find(x => x.lineId === xemSP.lineId) || xemSP} products={products} onClose={() => setXemSP(null)}
         onOpenBoc={() => { setXemSP(null); navigate('boc') }} />}
     </>
   )

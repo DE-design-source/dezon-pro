@@ -7,14 +7,16 @@ import NodePicker from './NodePicker'
 import { mediaUrl } from '../../api/files'
 import { useQsStore } from '../../state/store'
 import { updateLine, deleteLines } from '../../state/qsGuard'
-import { COLS, visCols, colW } from '../../lib/columns.js'
+import { useQsItem } from '../../state/qsAccess'
+import { allowedCols, colEditable } from '../../lib/itemCols.js'
+import { COLS, colW } from '../../lib/columns.js'
 import { money } from '../../lib/format.js'
 import { ttBan_ } from '../../lib/calc.js'
 import { areaCompute_, fmtM2_, bgLines_, bgTong_, bgVatParts_, computeQuoteLocal, coverCosts, donGiaPhanTho_ } from '../../lib/quote.js'
 import { lineText, lineApply, tkSheetSua_, TK_SO, TK_GIUA } from '../breakdown/sheet/tkModel'
 import { toggleCol } from '../breakdown/sheet/tkCols'
 import { areaLoad_, areaSet, areaApply } from './quoteActions'
-import { ROMAN_ } from './docModel'
+import { ROMAN_, bgVisCols_ } from './docModel'
 import { useQuoteUi } from './quoteState'
 import { ptState_ } from './quoteModel'
 
@@ -106,7 +108,7 @@ function Cell({ l, k, stt }) {
     return <td className="c"><span className="qs-qt-thumb"><ProductThumb product={l} size={54} src={src ? mediaUrl(src) : ''} /></span></td>
   }
   const text = lineText(l, k, stt)
-  if (!tkSheetSua_(k)) return <td className={cls}>{text}</td>
+  if (!tkSheetSua_(k) || !colEditable('export', k)) return <td className={cls}>{text}</td>
   if (k === 'ten' || k === 'moTa' || k === 'kichThuoc') {
     return <td><ChangeInput as="textarea" rows={1} value={text} onCommit={v => sua(l, k, k === 'ten' ? v.replace(/\s*\n\s*/g, ' ') : v)} /></td>
   }
@@ -115,9 +117,13 @@ function Cell({ l, k, stt }) {
 
 /* Khối "Bảng báo giá chi tiết" (bgDetailHTML 765-793 + card4 852-861): cùng dòng với Bóc tách (lọc theo hạng mục chọn in),
    nhóm theo tầng, ô sửa ghi thẳng vào dòng; chip cột dùng chung với Bóc tách.
+   Quyền mục nhỏ của tab: cột không được xem không có ở chip / bảng, cột không được sửa là ô chỉ đọc; bỏ "Cột xuất" thì không có dải chip.
    Props: ctx (lib/quote.js), tk = {cols, order} của Bóc tách, nganh (lọc cột theo ngành), onExport(fmt) */
 export default function DetailEditor({ ctx, tk, nganh, onExport, exporting }) {
-  const cols = visCols(tk.order, tk.cols, nganh)
+  const qi = useQsItem()
+  const cols = bgVisCols_({ colOrder: tk.order, cols: tk.cols, nganh })
+  const chips = allowedCols('export', COLS.map(c => c[0]))
+  const okTT = qi('export', 'thanhTien')
   const lines = bgLines_(ctx)
   const groups = {}; const order = []
   lines.forEach(l => { const g = (l.tang || '').trim() || 'CHƯA PHÂN TẦNG'; if (!groups[g]) { groups[g] = []; order.push(g) } groups[g].push(l) })
@@ -134,9 +140,9 @@ export default function DetailEditor({ ctx, tk, nganh, onExport, exporting }) {
         {onExport && <button type="button" className="qs-qt-btn red" onClick={() => onExport('pdf')}><Icon name="download" size={13} />PDF / In</button>}
       </div>
       <div className="qs-qt-card-body">
-        <div className="qs-qt-colchips dark">
-          {COLS.map(c => <button type="button" key={c[0]} className={tk.cols[c[0]] ? 'on' : ''} onClick={() => toggleCol(c[0])}>{c[1]}</button>)}
-        </div>
+        {qi('export', 'cot') && <div className="qs-qt-colchips dark">
+          {COLS.filter(c => chips.indexOf(c[0]) >= 0).map(c => <button type="button" key={c[0]} className={tk.cols[c[0]] ? 'on' : ''} onClick={() => toggleCol(c[0])}>{c[1]}</button>)}
+        </div>}
         <div className="qs-qt-detail-wrap">
           <table className="qs-qt-ed-table detail" style={{ width: cols.reduce((a, c) => a + colW(c[0], tk.w), 0) + 44 }}>
             <colgroup>{cols.map(c => <col key={c[0]} style={{ width: colW(c[0], tk.w) }} />)}<col style={{ width: 44 }} /></colgroup>
@@ -145,7 +151,7 @@ export default function DetailEditor({ ctx, tk, nganh, onExport, exporting }) {
               {order.map((g, gi) => {
                 const gsum = groups[g].reduce((s, l) => s + ttBan_(l), 0)
                 return [
-                  <tr key={'g' + gi} className="group"><td colSpan={n}>{(ROMAN_[gi] || (gi + 1)) + '. ' + g}<span className="gs">Tổng tầng: <b>{money(gsum)} đ</b></span></td></tr>,
+                  <tr key={'g' + gi} className="group"><td colSpan={n}>{(ROMAN_[gi] || (gi + 1)) + '. ' + g}{okTT && <span className="gs">Tổng tầng: <b>{money(gsum)} đ</b></span>}</td></tr>,
                   ...groups[g].map((l, ri) => (
                     <tr key={l.lineId}>
                       {cols.map(c => <Cell key={c[0]} l={l} k={c[0]} stt={(gi + 1) + '.' + (ri + 1)} />)}

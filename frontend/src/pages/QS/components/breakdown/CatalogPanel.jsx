@@ -8,6 +8,7 @@ import ChildBox from './catalog/ChildBox'
 import CtLibrary from './catalog/CtLibrary'
 import './catalog/catalog.css'
 import { useQs } from '../../state/QsData'
+import { useQsItem } from '../../state/qsAccess'
 import { setState } from '../../state/store'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
@@ -77,7 +78,11 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
   /* Bóc tách chỉ thấy SP đã duyệt (M14.6): mọi bộ lọc / số đếm / danh sách tính trên danh mục đã gọt */
   const products = useMemo(() => spBocList_(allProducts), [allProducts])
   const { specs, error: specErr } = useSpecs()
-  const st = useFilters()
+  const qi = useQsItem()
+  const coGia = qi('boc', 'catalogPrice')   // giá trên thẻ / thẻ kéo / tổng combo / lọc khoảng giá
+  const stRaw = useFilters()
+  /* không được xem giá: khoảng giá đã đặt trước đó không lọc nữa (giữ trong bộ lọc, được cấp lại thì áp lại) */
+  const st = useMemo(() => (coGia ? stRaw : { ...stRaw, min: '', max: '' }), [stRaw, coGia])
   const combos = useComboCache()
   const [popOpen, setPopOpen] = useState(false)   // false | 'filter' (nút Bộ lọc) | 'fav' (nút ★: bảng Sản phẩm yêu thích)
   const [acc, setAcc] = useState({ nhom: false, inproj: false })
@@ -187,7 +192,10 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
       const b = document.createElement('span'); b.className = 'qs-bdc-ghost-b'
       const nm = document.createElement('span'); nm.className = 'qs-bdc-ghost-nm'; nm.textContent = p.ten || ''
       const pr = document.createElement('span'); pr.className = 'qs-bdc-ghost-pr'; pr.textContent = (sl > 1 ? sl + ' × ' : '') + money(p.donGiaBan) + ' đ'
-      b.appendChild(nm); b.appendChild(pr); g.appendChild(b)
+      b.appendChild(nm)
+      if (coGia) b.appendChild(pr)
+      else if (sl > 1) { pr.textContent = '× ' + sl; b.appendChild(pr) }
+      g.appendChild(b)
       const ad = document.createElement('span'); ad.className = 'qs-bdc-ghost-add'; ad.textContent = '+ Thả vào bảng'; g.appendChild(ad)
       host.appendChild(g)
       ghostRef.current = g
@@ -219,7 +227,8 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
   }
   function endGrip() { dragRef.current = null; setDragging(false) }
 
-  const open = (p, opts) => { if (onOpen) onOpen(p, opts) }
+  const coInfo = qi('boc', 'productInfo')
+  const open = (p, opts) => { if (onOpen && coInfo) onOpen(p, opts) }
   const isKey = (v, p) => v != null && v !== '' && (v === catCbKey_(p) || v === p.id)
 
   /* ---------- Ô chọn "Hạng mục sản phẩm" (openNhomMsel, app.js:730-747) ---------- */
@@ -251,7 +260,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
         className={`qs-bd-product${isKey(dragId, p) ? ' dragging' : ''}${isKey(activeId, p) ? ' active' : ''}${cbMo ? ' qs-bdc-cbopen' : ''}`}
         onClick={() => open(p)}
         draggable
-        title="Bấm để xem thông tin · kéo thả vào bảng để bóc sản phẩm này"
+        title={coInfo ? 'Bấm để xem thông tin · kéo thả vào bảng để bóc sản phẩm này' : 'Kéo thả vào bảng để bóc sản phẩm này'}
         onDragStart={e => dragStart(e, p, 1)}
         onDragEnd={dragEnd}
       >
@@ -261,7 +270,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
         </div>
         <div className="qs-bd-product-main">
           <div className="qs-bd-product-name">{spTenDay_(p)}</div>
-          <div className="qs-bd-product-price">{money(p.donGiaBan)} đ</div>
+          {coGia && <div className="qs-bd-product-price">{money(p.donGiaBan)} đ</div>}
         </div>
         <div className="qs-bd-product-actions">
           <button className={`qs-bd-heart${p.yeuThich ? ' on' : ''}`} title={p.yeuThich ? 'Bỏ khỏi sản phẩm yêu thích' : 'Thêm vào sản phẩm yêu thích'}
@@ -317,7 +326,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
               const phu = [x.thuongHieu, sl > 1 ? '×' + ptQty(sl) : '', ccSpecTxt_(x)].map(t => String(t || '').trim()).filter(Boolean).join(' · ')
               return { stt: (i + 1) + '.' + (j + 1), x, phu, gc: String(x.comboGhiChu || '').trim(), onOpen: () => open(x, { sl }), onAdd: () => addChild(x) }
             })}
-            foot={<div className="qs-bdc-ccfoot">Tổng combo · {ds.length} sản phẩm đi kèm{an ? ' (ẩn ' + an + ' chưa duyệt)' : ''} <b>{money(tong)} đ</b></div>}
+            foot={<div className="qs-bdc-ccfoot">Tổng combo · {ds.length} sản phẩm đi kèm{an ? ' (ẩn ' + an + ' chưa duyệt)' : ''} {coGia && <b>{money(tong)} đ</b>}</div>}
           />,
         )
       }
@@ -345,7 +354,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
   /* Bảng Bộ lọc (mở bên phải cột) = danh sách module chung, kéo thả đổi thứ tự (FilterSections): 3 module đầu bảng dựng ở đây
      (Khối hiển thị = chip bật / tắt khối, Đang lọc = thẻ, Phạm vi sản phẩm = Hạng mục sản phẩm + Đèn trong dự án)
      + các module khối lọc. Cột Hạng mục chỉ còn ô tìm + danh sách sản phẩm. */
-  const fltSecs = fltSecs_(stEff, specs)
+  const fltSecs = fltSecs_(stEff, specs).filter(x => coGia || x[0] !== 'price')
   const lead = [
     { id: 'chips', cls: 'qs-bd-mod-chips', title: <FltChipsTitle secs={fltSecs} st={stEff} />, body: <FltChips secs={fltSecs} st={stEff} /> },
     tags.length > 0 && {

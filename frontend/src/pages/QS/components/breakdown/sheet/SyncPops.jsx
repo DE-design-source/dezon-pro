@@ -5,9 +5,10 @@ import { MrootPortal } from '../../common/Mroot'
 import { money, pctIn_ } from '../../../lib/format.js'
 import { nodeName } from '../../../lib/tree.js'
 import { TK_LN_QUICK } from '../../../lib/columns.js'
-import { lnDiff_ } from '../../../lib/bocSync.js'
+import { useQsItem } from '../../../state/qsAccess'
+import { colDenied, openQsTab } from '../../../lib/itemCols.js'
 import { mediaUrl } from '../../../api/files'
-import { lineUpdateApply, giaSyncApply } from './bocActions'
+import { lineUpdateApply, giaSyncApply, lnDiffQ } from './bocActions'
 import { qsToast as toast } from '../../common/dialogs'
 import * as api from '../../../api/qsApi'
 import { fmtDateTime_ } from '../../products/edit/editModel'
@@ -16,7 +17,7 @@ const img1 = v => mediaUrl(String(v || '').split('\n')[0].trim())
 
 /* "Sản phẩm đã được cập nhật" (lnUpdPop_ PUB/boc.js:1458-1487): so sánh cũ -> mới từng trường, tích phần muốn đưa vào dòng */
 export function LineUpdatePop({ anchor, line, products, onClose }) {
-  const d = lnDiff_(line, products)
+  const d = lnDiffQ(line, products)
   const [off, setOff] = useState({})
   if (!d) return null
   const ve = (v, kieu) => {
@@ -153,8 +154,12 @@ export function LnPickPop({ anchor, line, onPick, onClose }) {
   )
 }
 
+/* Dòng phụ của 1 dòng vừa thêm (phòng, số lượng theo quyền xem cột ở tab) */
+const recentSub = (qi, tab, l) => l.nhom + '. ' + nodeName(l.nhom) + (l.khuVuc && qi(tab, 'khuVuc') ? ' · ' + l.khuVuc : '') + (qi(tab, 'soLuong') ? ' · SL ' + (l.soLuong || 0) : '')
 /* "Vừa thêm vào bảng": 10 dòng mới nhất của dự án (qbHistPop_ PUB/boc.js:428-452) */
-export function RecentPop({ anchor, lines, onGo, onPlus, onClose }) {
+export function RecentPop({ anchor, lines, onGo, onPlus, onClose, tab = openQsTab() }) {
+  const qi = useQsItem()
+  const coSl = !colDenied(tab, 'soLuong')
   const ds = (lines || []).slice(-10).reverse()
   return (
     <Pop anchor={anchor} width={330} className="qs-tk-recent" onClose={onClose}>
@@ -162,9 +167,9 @@ export function RecentPop({ anchor, lines, onGo, onPlus, onClose }) {
       {ds.length ? ds.map(l => (
         <div key={l.lineId} className="qs-tk-qbhr">
           <div className="qs-tk-qbrt" title="Tới dòng này" onClick={() => { onClose(); onGo(l) }}>
-            <b>{l.ten || ''}</b><i>{l.nhom + '. ' + nodeName(l.nhom) + (l.khuVuc ? ' · ' + l.khuVuc : '') + ' · SL ' + (l.soLuong || 0)}</i>
+            <b>{l.ten || ''}</b><i>{recentSub(qi, tab, l)}</i>
           </div>
-          <button className="qs-tk-qbplus" title="Thêm 1 số lượng" onClick={() => onPlus(l)}>+1</button>
+          {coSl && <button className="qs-tk-qbplus" title="Thêm 1 số lượng" onClick={() => onPlus(l)}>+1</button>}
         </div>
       )) : <div className="qs-tk-qbnone">Bảng chưa có dòng nào.</div>}
     </Pop>
@@ -174,6 +179,8 @@ export function RecentPop({ anchor, lines, onGo, onPlus, onClose }) {
 /* Khung dọc "Lịch sử" cạnh cột sản phẩm (Bóc tách), cùng kiểu khung "Chọn nhanh cột":
    tab Vừa thêm = 20 dòng mới nhất; tab Thao tác = các bước hoàn tác, bấm để quay về trước bước đó */
 export function HistoryDock({ width, tab, onTab, lines, labels, onJump, onGo, onPlus, onClose }) {
+  const qi = useQsItem()
+  const coSl = !colDenied('boc', 'soLuong')
   const ds = (lines || []).slice(-20).reverse()
   const ops = (labels || []).map((label, i) => ({ label, i })).reverse()
   return (
@@ -190,9 +197,9 @@ export function HistoryDock({ width, tab, onTab, lines, labels, onJump, onGo, on
         {tab === 'recent' ? (ds.length ? ds.map(l => (
           <div key={l.lineId} className="qs-tk-qbhr">
             <div className="qs-tk-qbrt" title="Tới dòng này" onClick={() => onGo(l)}>
-              <b>{l.ten || ''}</b><i>{l.nhom + '. ' + nodeName(l.nhom) + (l.khuVuc ? ' · ' + l.khuVuc : '') + ' · SL ' + (l.soLuong || 0)}</i>
+              <b>{l.ten || ''}</b><i>{recentSub(qi, 'boc', l)}</i>
             </div>
-            <button className="qs-tk-qbplus" title="Thêm 1 số lượng" onClick={() => onPlus(l)}>+1</button>
+            {coSl && <button className="qs-tk-qbplus" title="Thêm 1 số lượng" onClick={() => onPlus(l)}>+1</button>}
           </div>
         )) : <div className="qs-tk-qbnone">Bảng chưa có dòng nào.</div>)
           : (ops.length ? ops.map(({ label, i }) => (

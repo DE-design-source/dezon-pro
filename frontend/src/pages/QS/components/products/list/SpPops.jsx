@@ -7,6 +7,7 @@ import { ctColor } from '../../../lib/catalogFilters.js'
 import { csPresetList_, csPresetKeys_, csPresetOn_ } from '../../../lib/columns.js'
 import { spOptList_, spSingleVals_, spSpecOpts_, actKeys_, lsJson, lsSet } from './spModel'
 import SearchSelect from '../../common/SearchSelect'
+import { spHideCol } from './spItems'
 import { FChips } from '../../breakdown/FilterSections'
 
 /* Các bảng nổi của tab Danh sách SP (port PUB/sanpham.js): chọn hạng mục spCatToggle (989-998), Bộ lọc spBoLocPop_ (1061-1115, nay là bảng neo trong khung, không qua FloatPop),
@@ -74,6 +75,10 @@ const FLT_MODS = ['show', 'tags', 'scope', 'brand', 'spec']
 const CHEV = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
 const GRIP = <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.3" /><circle cx="7.5" cy="2.5" r="1.3" /><circle cx="2.5" cy="7" r="1.3" /><circle cx="7.5" cy="7" r="1.3" /><circle cx="2.5" cy="11.5" r="1.3" /><circle cx="7.5" cy="11.5" r="1.3" /></svg>
 
+/* Khối lọc theo cột không được xem thì không có (mục nhỏ của quyền) */
+const FLT_COL = { brands: 'thuong_hieu', nccs: 'nha_cung_cap', price: 'giaDaiLy', watt: 'cong_suat_w', kelvin: 'nhiet_do_mau_k', angle: 'goc_chieu_deg', cri: 'cri', hangMuc: 'hang_muc', dong: 'dong_sp', brand: 'thuong_hieu' }
+const fltHide = k => spHideCol(FLT_COL[k])
+
 export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, onMap, onPrice, onReset, onClose }) {
   // thứ tự đã lưu từ trước khi có module "Đang lọc": chèn 'tags' ngay sau 'show'
   const [order, setOrderSt] = useState(() => {
@@ -131,7 +136,7 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
     )
   }
   function multi(title, field, fkey, opt) {
-    if (!show[fkey]) return null
+    if (!show[fkey] || fltHide(fkey)) return null
     opt = opt || {}
     const m = spSpecOpts_(scope, field), keys = Object.keys(m)
     if (!keys.length) return null
@@ -147,7 +152,7 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
     ))
   }
   function nhieu(title, field, fkey, ph) {
-    if (!show[fkey]) return null
+    if (!show[fkey] || fltHide(fkey)) return null
     const m = spSingleVals_(scope, field), keys = Object.keys(m)
     if (!keys.length) return null
     keys.sort((x, y) => x.localeCompare(y, 'vi'))
@@ -168,13 +173,14 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
     Object.keys(f[k] || {}).filter(v => f[k][v]).forEach(v => tags.push({ id: k + ':' + v, lb, val: v, clear: () => onSpec(k, v) }))
   })
   if (f.min || f.max) tags.push({ id: 'price', lb: 'Giá', val: (f.min || 0) + ' – ' + (f.max || '…'), clear: () => { onPrice('min', ''); onPrice('max', '') } })
-  const onN = FLT_SHOW.filter(x => show[x[0]]).length
+  const ds = FLT_SHOW.filter(x => !fltHide(x[0]))
+  const onN = ds.filter(x => show[x[0]]).length
   const MODS = {
     show: {
-      title: <>Khối hiển thị <b className="qs-bd-mod-n">{onN}/{FLT_SHOW.length}</b></>, cls: 'qs-bd-mod-chips',
+      title: <>Khối hiển thị <b className="qs-bd-mod-n">{onN}/{ds.length}</b></>, cls: 'qs-bd-mod-chips',
       body: [(
         <div key="c" className="qs-bd-pop-chips" role="group" aria-label="Bật / tắt khối lọc">
-          {FLT_SHOW.map(x => {
+          {ds.map(x => {
             const on = !!show[x[0]]
             return (
               <button key={x[0]} type="button" className={`qs-bd-pop-chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => togShow(x[0])}>
@@ -197,11 +203,11 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
     },
     scope: {
       title: 'Phạm vi sản phẩm', cls: 'qs-bd-mod-scope',
-      body: [(
+      body: [(fltHide('brand') && fltHide('hangMuc') && fltHide('dong')) ? null : (
         <div key="s" className="qspl-fsel3">
-          {brandMulti()}
-          {fsel('hangMuc', 'Hạng mục sản phẩm', 'hangMuc', 'Tất cả hạng mục SP')}
-          {fsel('dong', 'Dòng sản phẩm', 'dongSanPham', 'Tất cả dòng SP')}
+          {!fltHide('brand') && brandMulti()}
+          {!fltHide('hangMuc') && fsel('hangMuc', 'Hạng mục sản phẩm', 'hangMuc', 'Tất cả hạng mục SP')}
+          {!fltHide('dong') && fsel('dong', 'Dòng sản phẩm', 'dongSanPham', 'Tất cả dòng SP')}
         </div>
       )],
     },
@@ -210,7 +216,7 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
       body: [
         nhieu('Thương hiệu', 'thuongHieu', 'brands', 'Gõ tên thương hiệu…'),
         nhieu('Nhà cung cấp / nhà phân phối', 'ncc', 'nccs', 'Gõ tên nhà cung cấp…'),
-        show.price ? sec('price', 'Khoảng giá', 0, (f.min || f.max) ? 1 : 0, (
+        show.price && !fltHide('price') ? sec('price', 'Khoảng giá', 0, (f.min || f.max) ? 1 : 0, (
           <div className="qs-bd-fprice">
             <span>Giá từ</span>
             <input type="number" value={f.min || ''} onChange={e => onPrice('min', e.target.value)} />
@@ -440,8 +446,8 @@ export function CopyMenu({ anchor, p, onCopy, onVariant, onQuick, onClose }) {
   return (
     <FloatPop anchor={anchor} place="menu-right" onClose={onClose} className="qspl-ctx">
       {mi('copy', 'Sao chép thành sản phẩm mới', 'Chép toàn bộ thông tin, ảnh, tài liệu — đổi mã & tên', onCopy)}
-      {mi('plus', 'Tạo biến thể', 'Giữ mã ' + (p.ma || '') + ', đổi màu / kích thước / công suất…', onVariant)}
-      {mi('layers', 'Tạo nhanh biến thể', 'Nhiều mã / màu / bề mặt một lần, giá riêng', onQuick)}
+      {onVariant && mi('plus', 'Tạo biến thể', 'Giữ mã ' + (p.ma || '') + ', đổi màu / kích thước / công suất…', onVariant)}
+      {onQuick && mi('layers', 'Tạo nhanh biến thể', 'Nhiều mã / màu / bề mặt một lần, giá riêng', onQuick)}
     </FloatPop>
   )
 }

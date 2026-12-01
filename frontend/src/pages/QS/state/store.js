@@ -136,6 +136,33 @@ export function setAccessView(fn) { accessView = fn }
 export function accessChanged() {
   setState(s => ({ accessVer: (s.accessVer || 0) + 1 }))
   if (S.me && !canTab(S.tab)) { const f = firstAllowedTab_(); if (f) setState({ tab: f }) }
+  denyCheck_()
+}
+/* Mục bị bỏ (N21 cấp 4): accessService gắn hàm -> dấu vết danh sách bỏ ('' = không bỏ mục nào, null = chưa biết). Máy chủ bớt số nhạy cảm
+   theo danh sách này nên bản đệm gắn với dấu vết (boot()), và dấu vết đổi giữa phiên thì bỏ bản đệm + tải lại dữ liệu */
+let accessDeny = () => ''
+export function setAccessDeny(fn) { accessDeny = fn }
+let denyLast = null   // {key, sig} đã biết của phiên hiện tại
+function denyCheck_() {
+  const sig = S.me ? accessDeny() : null
+  if (sig === null) return
+  const last = denyLast
+  denyLast = { key: keyNow(), sig }
+  if (!last || last.key !== denyLast.key || last.sig === sig) return
+  cacheClear()
+  reloadForDeny_()
+}
+let denySeq = 0
+async function reloadForDeny_() {
+  const my = ++denySeq, key = S.key
+  const still = () => my === denySeq && S.key === key && S.auth === 'ready'
+  await bootPromise   // lượt nạp đang chạy có thể mang dữ liệu theo quyền cũ: chờ xong rồi nạp lại
+  if (!still() || S.boot === 'idle') return   // chưa nạp gì: lần mở /qs tới nạp theo quyền mới
+  if (!mounted) { bootPromise = null; setState({ boot: 'idle' }); return }   // đang ở trang khác: mở lại /qs thì nạp lại
+  await projDataFlush_()
+  if (!still()) return
+  if (!mounted) { bootPromise = null; setState({ boot: 'idle' }); return }
+  boot(true, true)
 }
 const tabAlias = tab => (tab === 'dsduan' || tab === 'dsntk' ? 'duan' : tab === 'dsncc' ? 'sanpham' : tab)
 export function canTab(tab, me = S.me, congTy = S.congTy) {
@@ -317,13 +344,15 @@ export async function setViewAs(id, ct) {
 
 /* ---------- Boot (port boot()) ---------- */
 let bootPromise = null
-export function boot(force) {
+export function boot(force, soft) {
   if (bootPromise && !force) return bootPromise
   const sig = ctl.signal
   const myKey = S.key
   // khoá đệm theo token + công ty THẬT đang gửi đi (keyNow), không theo S.key có thể đã cũ (đa tab, super đổi "xem như")
   const realKey = keyNow()
-  const ck = cacheKey(realKey)
+  // ... và theo danh sách mục bị bỏ (máy chủ bớt số nhạy cảm theo đó); chưa biết (null) thì không dùng bản đệm
+  const deny = accessDeny()
+  const ckOf = d => cacheKey(realKey + (d ? '|' + d : ''))
   const mine = () => S.key === myKey && keyNow() === realKey
   /* Có bản đệm IndexedDB (bootCache.js) của đúng phiên + dự án đang nhớ -> vẽ ngay rồi tải bản mới ở nền. Trong lúc chờ:
      syncing = true (QS.jsx phủ lớp chặn bấm / gõ / phím tắt trên vùng nội dung) và KHOÁ GHI ở tầng API (http.js setWriteLock)
@@ -334,8 +363,13 @@ export function boot(force) {
   const unlock = () => { if (shown && mine()) { setWriteLock(''); setState({ syncing: false }) } }
   bootPromise = (async () => {
     const remembered = (S.cur && S.cur.maDA) || readSs('qs_cur') || null
-    if (!force) {
-      const c = await cacheGet(ck)
+    if (soft && S.boot === 'ready') {   // tải lại ngầm khi quyền mục đổi (reloadForDeny_): giữ màn đang mở, chặn thao tác như khi vẽ từ đệm
+      shown = true
+      setWriteLock('Quyền vừa thay đổi, đang tải lại dữ liệu, thử lại sau giây lát')
+      setState({ syncing: true })
+    }
+    if (!force && deny !== null) {
+      const c = await cacheGet(ckOf(deny))
       if (!mine()) return
       const cc = c && (c.projects.filter(p => p.maDA === (remembered || c.cur))[0] || null)
       if (c && cc && c.cur === cc.maDA && Array.isArray(c.lines)) {
@@ -380,7 +414,12 @@ export function boot(force) {
     unlock()
     ctLoad(true)
     // bản đệm = đúng dữ liệu máy chủ vừa trả (chưa ai sửa được vì đang chặn); ghi khi rảnh, lúc đó phiên phải còn đúng
-    if (cur) cachePut(ck, { projects, products, cur: cur.maDA, lines }, mine)
+    // Quyền mục đổi trong lúc nạp (so với lúc bắt đầu, hoặc lúc ghi) thì không ghi: dữ liệu có thể theo quyền cũ
+    const deny2 = accessDeny()
+    if (cur && deny2 !== null && (deny === null || deny === deny2)) {
+      cachePut(ckOf(deny2), { projects, products, cur: cur.maDA, lines }, () => mine() && accessDeny() === deny2)
+    }
+    if (soft) bumpVisible(S.tab)   // tab đang mở tải lại dữ liệu riêng của nó theo quyền mới
   })().catch(e => {
     if (!mine()) return   // boot của phiên / công ty cũ: không đụng khoá, trạng thái của boot mới
     bootPromise = null

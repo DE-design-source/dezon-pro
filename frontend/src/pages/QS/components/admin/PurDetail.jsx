@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money } from '../../lib/format'
+import { anVon_ } from '../../lib/purchase'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import { PUR_CLS, fmtDateTime_, imgSrc1_, larkLbl_, larkCls_ } from './adminUtil'
@@ -36,6 +37,7 @@ function Info({ k, v }) {
 function PurBody({ o, onClose, onResolve }) {
   const scls = PUR_CLS[o.status] || 'pending'
   const items = o.items || []
+  const an = anVon_(o)   // máy chủ che tiền: bỏ cột giá và khối tổng
   return (
     <>
       <div className="qsa-pur-head">
@@ -55,7 +57,7 @@ function PurBody({ o, onClose, onResolve }) {
         <table className="qsa-pur-tbl">
           <thead><tr>
             <th className="c">STT</th><th>Ảnh</th><th>Sản phẩm</th><th>Thương hiệu</th><th className="c">ĐVT</th>
-            <th className="n">SL</th><th className="n">Đơn giá</th><th className="n">Thành tiền</th>
+            <th className="n">SL</th>{!an && <><th className="n">Đơn giá</th><th className="n">Thành tiền</th></>}
           </tr></thead>
           <tbody>
             {items.length ? items.map((it, i) => (
@@ -70,18 +72,18 @@ function PurBody({ o, onClose, onResolve }) {
                 <td>{it.thuongHieu || ''}</td>
                 <td className="c">{it.dvt || ''}</td>
                 <td className="n">{it.sl || 0}</td>
-                <td className="n">{money(it.donGia)}</td>
-                <td className="n b">{money(it.thanhTien)}</td>
+                {!an && <><td className="n">{money(it.donGia)}</td>
+                <td className="n b">{money(it.thanhTien)}</td></>}
               </tr>
-            )) : <tr><td colSpan={8} className="qsa-empty" style={{ padding: 18 }}>Đơn không có sản phẩm.</td></tr>}
+            )) : <tr><td colSpan={an ? 6 : 8} className="qsa-empty" style={{ padding: 18 }}>Đơn không có sản phẩm.</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="qsa-pur-tot">
+      {!an && <div className="qsa-pur-tot">
         <div><span>Tạm tính ({o.soSp || 0} SP)</span><b>{money(o.tongTruocVat)} đ</b></div>
         <div><span>VAT {o.vatPct || 0}%</span><b>{money(o.vat)} đ</b></div>
         <div className="grand"><span>TỔNG THANH TOÁN</span><b>{money(o.total)} đ</b></div>
-      </div>
+      </div>}
       {o.status === 'Chờ duyệt' ? (
         <div className="qsa-pur-act">
           <button type="button" className="qsa-btn ghost sm danger" onClick={() => { onResolve(o.maDon, false); onClose() }}>Từ chối</button>

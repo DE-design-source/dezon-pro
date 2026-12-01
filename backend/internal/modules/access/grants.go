@@ -10,6 +10,9 @@ import (
 
 // Set: quyền đã TRẢI RA theo danh mục: module -> tab (không có "*") -> tập thao tác (bit).
 // Chỉ chứa ô khác 0; thao tác tab không hỗ trợ đã bị bỏ.
+//
+// Mục nhỏ bị bỏ nằm ở khoá riêng "!<module>" -> "tab#mục" -> thao tác bị bỏ (không lẫn vào khoá tab, nên any / tab "" / Out
+// không đếm nhầm mục là tab). Tập không có khoá này (cách cũ, trần "*", super) = mọi mục theo quyền tab.
 type Set map[string]map[string]mask
 
 func (s Set) put(m, t string, b mask) {
@@ -25,6 +28,66 @@ func (s Set) put(m, t string, b mask) {
 
 func (s Set) get(m, t string) mask { return s[m][t] }
 
+// deny: bỏ thêm thao tác b của mục id ("tab#mục"); bỏ "view" = bỏ mọi thao tác của mục.
+func (s Set) deny(m, id string, b mask) {
+	full := itemMask[m][id]
+	if b&actionBit["view"] != 0 {
+		b = full
+	}
+	if b &= full; b == 0 {
+		return
+	}
+	if s[DenyKey+m] == nil {
+		s[DenyKey+m] = map[string]mask{}
+	}
+	s[DenyKey+m][id] |= b
+}
+
+// denied: thao tác bị bỏ của mục id.
+func (s Set) denied(m, id string) mask { return s[DenyKey+m][id] }
+
+// addDenies: thêm mọi mục bị bỏ của các tập o (giao quyền các cấp = hợp danh sách bỏ).
+func (s Set) addDenies(o ...Set) {
+	for _, x := range o {
+		for k, items := range x {
+			m, ok := strings.CutPrefix(k, DenyKey)
+			if !ok {
+				continue
+			}
+			for id, b := range items {
+				s.deny(m, id, b)
+			}
+		}
+	}
+}
+
+// tabsOnly: chỉ phần quyền tab (không mục nào bị bỏ).
+func (s Set) tabsOnly() Set {
+	out := Set{}
+	for k, tabs := range s {
+		if !strings.HasPrefix(k, DenyKey) {
+			out[k] = tabs
+		}
+	}
+	return out
+}
+
+// onlyDenies: chỉ các mục bị bỏ.
+func (s Set) onlyDenies() Set {
+	out := Set{}
+	out.addDenies(s)
+	return out
+}
+
+func (s Set) hasDenies() bool {
+	for k := range s {
+		if strings.HasPrefix(k, DenyKey) {
+			return true
+		}
+	}
+	return false
+}
+
 // fullSet: mọi thao tác của mọi tab (super; công ty / admin chưa bị giới hạn).
 func fullSet() Set {
 	out := Set{}
@@ -36,7 +99,7 @@ func fullSet() Set {
 	return out
 }
 
-// intersect: giao các tập (thu quyền ở cấp trên thì cấp dưới tự mất).
+// intersect: giao các tập (thu quyền ở cấp trên thì cấp dưới tự mất); mục bị bỏ ở bất kỳ tập nào = bị bỏ.
 func intersect(sets ...Set) Set {
 	if len(sets) == 0 {
 		return Set{}
@@ -47,13 +110,14 @@ func intersect(sets ...Set) Set {
 			for _, o := range sets[1:] {
 				b &= o.get(m, t)
 			}
-			out.put(m, t, b)
+			out.put(m, t, b) // khoá "!<module>" không có trong tabMask -> bỏ qua
 		}
 	}
+	out.addDenies(sets...)
 	return out
 }
 
-// minus: ô của a không có trong b.
+// minus: ô của a không có trong b (chỉ quyền tab, không tính mục nhỏ).
 func minus(a, b Set) Set {
 	out := Set{}
 	for m, tabs := range a {
@@ -64,22 +128,37 @@ func minus(a, b Set) Set {
 	return out
 }
 
-// firstOutside: ô đầu tiên (theo thứ tự danh mục) có trong want mà không có trong have; ok = false khi want là tập con.
+// firstOutside: ô đầu tiên (theo thứ tự danh mục; tab rồi tới các mục của tab, mục có tab = "tab#mục") có trong want mà
+// không có trong have; ok = false khi want là tập con. Chỉ so quyền tab: truyền have.tabsOnly().
 func firstOutside(want, have Set) (module, tab, action string, ok bool) {
 	for _, m := range cat.Modules {
+		dens := len(have[DenyKey+m.Key]) > 0
 		for _, t := range m.Tabs {
-			extra := want.get(m.Key, t.Key) &^ have.get(m.Key, t.Key)
-			if extra == 0 {
+			w := want.get(m.Key, t.Key)
+			if a := firstAction(w &^ have.get(m.Key, t.Key)); a != "" {
+				return m.Key, t.Key, a, true
+			}
+			if !dens || w == 0 {
 				continue
 			}
-			for _, a := range cat.Actions {
-				if extra&actionBit[a.Key] != 0 {
-					return m.Key, t.Key, a.Key, true
+			for _, it := range t.Items {
+				id := itemID(t.Key, it.Key)
+				if a := firstAction(w & have.denied(m.Key, id) &^ want.denied(m.Key, id)); a != "" {
+					return m.Key, id, a, true
 				}
 			}
 		}
 	}
 	return "", "", "", false
+}
+
+func firstAction(b mask) string {
+	for _, a := range cat.Actions {
+		if b&actionBit[a.Key] != 0 {
+			return a.Key
+		}
+	}
+	return ""
 }
 
 // any: có thao tác act ở ít nhất 1 tab của module.
@@ -92,7 +171,8 @@ func (s Set) any(module string, act mask) bool {
 	return false
 }
 
-// Out: dạng JSON trả client {"<module>": {"<tab>": ["view", ...]}}, đúng thứ tự danh mục, không có "*".
+// Out: dạng JSON trả client {"<module>": {"<tab>": ["view", ...]}}, đúng thứ tự danh mục, không có "*". Tab được cấp mà có
+// mục bị bỏ -> thêm khoá "!" cuối module (không có mục bị bỏ: không có khoá này).
 func (s Set) Out() *omap.Map {
 	out := omap.New()
 	for _, m := range cat.Modules {
@@ -106,7 +186,77 @@ func (s Set) Out() *omap.Map {
 				mo.Set(t.Key, actionsOf(b))
 			}
 		}
+		if d := s.denyOut(m, false); d != nil {
+			mo.Set(DenyKey, d)
+		}
 		out.Set(m.Key, mo)
+	}
+	return out
+}
+
+// denyOut: các mục bị bỏ của module m theo thứ tự danh mục {"<tab>": {"<mục>": [thao tác]}}; nil = không có.
+// all = false: chỉ thao tác tab đang được cấp; true: mọi mục (bản lưu).
+func (s Set) denyOut(m Module, all bool) *omap.Map {
+	dens := s[DenyKey+m.Key]
+	if len(dens) == 0 {
+		return nil
+	}
+	out := omap.New()
+	for _, t := range m.Tabs {
+		to := omap.New()
+		for _, it := range t.Items {
+			b := dens[itemID(t.Key, it.Key)]
+			if !all {
+				b &= s.get(m.Key, t.Key)
+			}
+			if b != 0 {
+				to.Set(it.Key, actionsOf(b))
+			}
+		}
+		if to.Len() > 0 {
+			out.Set(t.Key, to)
+		}
+	}
+	if out.Len() == 0 {
+		return nil
+	}
+	return out
+}
+
+// withDenies: grants dạng lưu g thêm mục bị bỏ của d vào khoá "!" từng module (hợp với mục đã bỏ sẵn trong g). Module chưa có
+// trong g cũng được thêm (chỉ có "!", chưa cấp tab nào). d không có mục nào -> trả nguyên g.
+func withDenies(g *omap.Map, d Set) *omap.Map {
+	if !d.hasDenies() {
+		return g
+	}
+	all := expand(g).onlyDenies()
+	all.addDenies(d)
+	out := omap.New()
+	for _, m := range cat.Modules {
+		mo, _ := g.Val(m.Key).(*omap.Map)
+		if dm := all.denyOut(m, true); dm != nil {
+			if mo == nil {
+				mo = omap.New()
+			} else {
+				mo = mo.Clone()
+				mo.Delete(DenyKey)
+			}
+			mo.Set(DenyKey, dm)
+		}
+		if mo != nil {
+			out.Set(m.Key, mo)
+		}
+	}
+	return out
+}
+
+// deniesIn: các mục bị bỏ của s thuộc module có trong grants g.
+func (s Set) deniesIn(g *omap.Map) Set {
+	out := Set{}
+	for _, m := range cat.Modules {
+		if d := s[DenyKey+m.Key]; len(d) > 0 && g.Has(m.Key) {
+			out[DenyKey+m.Key] = d
+		}
 	}
 	return out
 }
@@ -122,7 +272,7 @@ func actionsOf(b mask) []any {
 }
 
 // expand: grants đã lưu (dạng {"module": {"tab" | "*": [thao tác]}}) -> Set. Khoá / thao tác lạ bị bỏ qua
-// (dữ liệu cũ sau khi danh mục đổi không làm hỏng việc đọc).
+// (dữ liệu cũ sau khi danh mục đổi không làm hỏng việc đọc). Khoá "!" của module = các mục bị bỏ.
 func expand(v any) Set {
 	out := Set{}
 	g, ok := v.(*omap.Map)
@@ -138,8 +288,26 @@ func expand(v any) Set {
 		for _, t := range m.Tabs {
 			out.put(m.Key, t.Key, star|maskOf(tabs.Val(t.Key)))
 		}
+		out.readDenies(m.Key, tabs.Val(DenyKey))
 	}
 	return out
+}
+
+// readDenies: thêm các mục bị bỏ từ khoá "!" {"<tab>": {"<mục>": [thao tác]}} của module mk; khoá lạ bị bỏ qua.
+func (s Set) readDenies(mk string, v any) {
+	d, ok := v.(*omap.Map)
+	if !ok {
+		return
+	}
+	for _, t := range modIdx[mk].Tabs {
+		items, ok := d.Val(t.Key).(*omap.Map)
+		if !ok {
+			continue
+		}
+		for _, it := range t.Items {
+			s.deny(mk, itemID(t.Key, it.Key), maskOf(items.Val(it.Key)))
+		}
+	}
 }
 
 func maskOf(v any) mask {
@@ -155,8 +323,10 @@ func maskOf(v any) mask {
 
 const msgShape = `Quyền phải có dạng {"phân hệ": {"tab": ["view", ...]}}`
 
+const msgDenyShape = `Mục bị bỏ phải có dạng {"!": {"tab": {"mục": ["view", ...]}}}`
+
 // parseGrants: kiểm grants client gửi theo danh mục -> bản chuẩn hoá để lưu (đúng thứ tự danh mục, bỏ trùng,
-// bỏ ô rỗng; giữ "*"). Khoá / thao tác lạ -> lỗi 400 tiếng Việt.
+// bỏ ô rỗng; giữ "*"; khoá "!" đứng cuối module, bỏ "view" thì bỏ luôn "edit"). Khoá / thao tác lạ -> lỗi 400 tiếng Việt.
 func parseGrants(v any) (*omap.Map, error) {
 	g, ok := v.(*omap.Map)
 	if !ok {
@@ -172,6 +342,12 @@ func parseGrants(v any) (*omap.Map, error) {
 			return nil, apperr.BadRequest(msgShape)
 		}
 		for _, tk := range tabs.Keys() {
+			if tk == DenyKey {
+				if err := checkDenies(m, tabs.Val(tk)); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			allowed := modMask[mk]
 			if tk != TabAll {
 				if tabMask[mk][tk] == 0 {
@@ -183,14 +359,8 @@ func parseGrants(v any) (*omap.Map, error) {
 			if !ok {
 				return nil, apperr.BadRequest(msgShape)
 			}
-			for _, x := range arr {
-				s, ok := x.(string)
-				if !ok || actionBit[s] == 0 {
-					return nil, apperr.BadRequest("Thao tác không hợp lệ: " + jsval.ToString(x))
-				}
-				if allowed&actionBit[s] == 0 {
-					return nil, apperr.BadRequest("Thao tác " + actionLabel(s) + " không áp dụng cho " + m.Label + " > " + tabName(m, tk))
-				}
+			if err := checkActions(arr, allowed, m, tk); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -209,11 +379,61 @@ func parseGrants(v any) (*omap.Map, error) {
 				mo.Set(t.Key, actionsOf(b))
 			}
 		}
+		dens := Set{}
+		dens.readDenies(m.Key, tabs.Val(DenyKey))
+		if d := dens.denyOut(m, true); d != nil {
+			mo.Set(DenyKey, d)
+		}
 		if mo.Len() > 0 {
 			out.Set(m.Key, mo)
 		}
 	}
 	return out, nil
+}
+
+// checkActions: mọi phần tử là thao tác trong allowed; tab = khoá tab / "*" / "tab#mục" (cho câu báo lỗi).
+func checkActions(arr []any, allowed mask, m *Module, tab string) error {
+	for _, x := range arr {
+		s, ok := x.(string)
+		if !ok || actionBit[s] == 0 {
+			return apperr.BadRequest("Thao tác không hợp lệ: " + jsval.ToString(x))
+		}
+		if allowed&actionBit[s] == 0 {
+			return apperr.BadRequest("Thao tác " + actionLabel(s) + " không áp dụng cho " + m.Label + " > " + tabName(m, tab))
+		}
+	}
+	return nil
+}
+
+// checkDenies: kiểm khoá "!" của module m client gửi; tab / mục / thao tác lạ -> 400.
+func checkDenies(m *Module, v any) error {
+	d, ok := v.(*omap.Map)
+	if !ok {
+		return apperr.BadRequest(msgDenyShape)
+	}
+	for _, tk := range d.Keys() {
+		if tabMask[m.Key][tk] == 0 {
+			return apperr.BadRequest("Tab không có trong phân hệ " + m.Label + ": " + tk)
+		}
+		items, ok := d.Val(tk).(*omap.Map)
+		if !ok {
+			return apperr.BadRequest(msgDenyShape)
+		}
+		for _, ik := range items.Keys() {
+			id := itemID(tk, ik)
+			if itemMask[m.Key][id] == 0 {
+				return apperr.BadRequest("Mục không có trong " + m.Label + " > " + tabLabel(m, tk) + ": " + ik)
+			}
+			arr, ok := items.Val(ik).([]any)
+			if !ok {
+				return apperr.BadRequest(msgDenyShape)
+			}
+			if err := checkActions(arr, itemMask[m.Key][id], m, id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func tabName(m *Module, tab string) string {

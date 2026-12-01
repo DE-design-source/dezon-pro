@@ -203,7 +203,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     info: ['Thông tin công ty', 'Tên, logo, màu thương hiệu và thông tin liên hệ của công ty.'],
     goi: ['Gói sử dụng', 'Số tài khoản, thời hạn sử dụng và trạng thái của công ty.'],
     tn: ['Tính năng', 'Các phân hệ công ty được dùng và quyền xem kho sản phẩm của Dezon.'],
-    pq: ['Phân quyền', 'Trần quyền Phân hệ > Tab > Thao tác của công ty. Quản trị và nhân viên công ty chỉ được cấp trong phạm vi này.'],
+    pq: ['Phân quyền', 'Trần quyền Phân hệ > Tab > Thao tác (và từng mục trong tab) của công ty. Quản trị và nhân viên công ty chỉ được cấp trong phạm vi này.'],
     ad: ['Tài khoản quản trị', 'Tài khoản quản trị đầu tiên của công ty, dùng để bàn giao.'],
     users: ['Người dùng', 'Danh sách tài khoản thuộc công ty này.'],
   }[tab]

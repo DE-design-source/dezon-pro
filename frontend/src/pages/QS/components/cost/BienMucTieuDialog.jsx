@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MrootPortal } from '../common/Mroot'
 import { money, pctIn_ } from '../../lib/format.js'
 import { giaDaiLy_ } from '../../lib/calc.js'
+import { useQsItem } from '../../state/qsAccess'
 
 /* Hộp "Biên lợi nhuận mục tiêu" (nút Biên mục tiêu… của Chi phí): 2 ô liên thông, gõ 1 ô thì ô kia tự tính
      Lợi nhuận trên giá bán (Margin) = (Giá bán − Giá vốn) / Giá bán × 100%  -> đánh giá hiệu quả kinh doanh
@@ -16,6 +17,8 @@ const toMarkup = m => m / (100 - m) * 100
 const toMargin = k => k / (100 + k) * 100
 
 export default function BienMucTieuDialog({ lines, skipped, scopeLbl, init, onApply, onClose }) {
+  const qi = useQsItem()   // ô xem trước theo quyền mục nhỏ kpiVon / kpiBan / kpiLoiNhuan của tab Chi phí
+  const oVon = qi('chiphi', 'kpiVon'), oBan = qi('chiphi', 'kpiBan'), oLn = qi('chiphi', 'kpiLoiNhuan')
   const has0 = init != null && init !== '' && Number(init) < 100
   const [mg, setMg] = useState(has0 ? r2(Number(init)) : '')
   const [mk, setMk] = useState(has0 ? r2(toMarkup(Number(init))) : '')
@@ -90,11 +93,11 @@ export default function BienMucTieuDialog({ lines, skipped, scopeLbl, init, onAp
             </label>
           </div>
 
-          <div className="qs-bmt-pv">
-            <div><span>Giá vốn</span><b>{money(Math.round(von))} đ</b></div>
-            <div><span>Giá bán mới</span><b>{margin == null ? '—' : money(Math.round(ban)) + ' đ'}</b></div>
-            <div className="ln"><span>Lợi nhuận</span><b>{margin == null ? '—' : money(Math.round(ln)) + ' đ'}</b></div>
-          </div>
+          {(oVon || oBan || oLn) && <div className="qs-bmt-pv">
+            {oVon && <div><span>Giá vốn</span><b>{money(Math.round(von))} đ</b></div>}
+            {oBan && <div><span>Giá bán mới</span><b>{margin == null ? '—' : money(Math.round(ban)) + ' đ'}</b></div>}
+            {oLn && <div className="ln"><span>Lợi nhuận</span><b>{margin == null ? '—' : money(Math.round(ln)) + ' đ'}</b></div>}
+          </div>}
           {skipped > 0 && <p className="qsc-ask-note qs-bmt-skip">{skipped} dòng chưa có giá vốn được bỏ qua.</p>}
 
           {err ? <div className="qsc-ask-err">{err}</div> : null}

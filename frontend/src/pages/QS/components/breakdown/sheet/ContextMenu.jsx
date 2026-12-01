@@ -1,6 +1,10 @@
 import Pop from './Pop'
 import Icon from '../../../../../components/ui/Icon'
 import { tkSheetSua_ } from './tkModel'
+import { PICK_F } from './bocActions'
+import { useQsItem } from '../../../state/qsAccess'
+import { lineFieldsDenied } from '../../../state/qsGuard'
+import { colDenied } from '../../../lib/itemCols.js'
 
 const NUMK = ['soLuong', 'giaNCC', 'giaDaiLy', 'donGia', 'donGiaCK', 'thanhTien', 'lnVnd', 'chietKhau', 'lnPct', 'ckKhach', 'donGiaBan', 'thanhTienBan', 'thanhTienVon']
 
@@ -9,8 +13,10 @@ const NUMK = ['soLuong', 'giaNCC', 'giaDaiLy', 'donGia', 'donGiaCK', 'thanhTien'
    Đầu mục (Ô · Dòng · Tầng · Cột · Cố định · Hiển thị cột · Tô màu · Bảng) và tính năng con hiện cùng lúc, chia 3 cột. mode chỉ đổi vài chỗ nhỏ: xoá dòng (Bảng tính xoá các dòng đang chọn), điền xuống cột
    (Bảng tính chỉ cột sửa được). Mọi việc làm qua `act` do BreakdownTab truyền vào.
    Props: mode, at {x, y} (toạ độ chuột), entry (dòng của lưới), col ({key, label}), text (chữ của ô), ids (dòng đang chọn),
-          cf (luật tô màu), sortKey, freezeN, frzRows, act {...}, onClose() */
+          cf (luật tô màu), sortKey, freezeN, frzRows, act {...}, onClose()
+   Quyền mục nhỏ (tab Bóc tách): cột bị bỏ sửa thì không có Dán / Xoá / Điền; Đổi sản phẩm, Quy đổi gạch, Hiển thị cột, Tô màu theo mục tương ứng. */
 export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids, cf, sortKey, freezeN, frzRows, act, onClose }) {
+  const qi = useQsItem()
   const sheet = mode === 'sheet'
   const item = entry && entry.type === 'item' ? entry.r : null
   const group = entry && entry.type === 'group' ? entry.g : null
@@ -18,21 +24,23 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
   const cell = item && key
   const nSel = (ids || []).length
   const r = cf || {}
+  const suaO = !colDenied('boc', key)
+  const coCot = qi('boc', 'colTools')
   const it = (ic, label, fn, o = {}) => ({ ic, label, fn, ...o })
 
   /* Đầu mục -> tính năng con (đầu mục không có tính năng nào thì không hiện) */
   const secs = [
     cell && { id: 'cell', ic: 'copy', t: 'Ô đang chọn', items: [
       it('copy', 'Sao chép ô', () => act.copyCell(text), { hint: 'Ctrl+C' }),
-      it('edit', 'Dán vào ô', () => act.pasteCell(item, key), { hint: 'Ctrl+V' }),
-      it('trash', 'Xoá nội dung ô', () => act.clearCell(item, key), { hint: 'Del' }),
+      suaO && it('edit', 'Dán vào ô', () => act.pasteCell(item, key), { hint: 'Ctrl+V' }),
+      suaO && it('trash', 'Xoá nội dung ô', () => act.clearCell(item, key), { hint: 'Del' }),
       act.clearFmt && it('eraser', 'Xoá định dạng ô đang chọn', act.clearFmt),
-      (!sheet || tkSheetSua_(key)) && it('importDown', 'Điền giá trị ô này xuống cả cột',
+      suaO && (!sheet || tkSheetSua_(key)) && it('importDown', 'Điền giá trị ô này xuống cả cột',
         () => (sheet ? act.fillDownSheet(item, key, text, col.label) : act.fillDown(item, key, text))),
     ] },
     item && { id: 'row', ic: 'list', t: 'Dòng', items: [
-      it('search', 'Đổi sản phẩm từ danh mục…', () => act.pick(item, at)),
-      act.gach && it('layers', 'Quy đổi gạch (m², hao hụt, hộp)…', () => act.gach(item, at)),
+      !lineFieldsDenied(PICK_F).length && it('search', 'Đổi sản phẩm từ danh mục…', () => act.pick(item, at)),
+      act.gach && !colDenied('boc', 'soLuong') && it('layers', 'Quy đổi gạch (m², hao hụt, hộp)…', () => act.gach(item, at)),
       it('copy', 'Sao chép cả dòng', () => act.copyRow(item)),
       it('copy', 'Nhân bản dòng', () => act.dupRow(item)),
       it('plus', 'Chèn dòng trống bên dưới', () => act.insertRow(item)),
@@ -52,7 +60,7 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
       it('sortDesc', 'Sắp xếp giảm dần', () => act.sort(key, 'desc')),
       sortKey && it('x', 'Bỏ sắp xếp', act.resetSort),
       NUMK.indexOf(key) >= 0 && it('gauge', 'Tính tổng cột', () => act.sumCol(key, col.label)),
-      key !== 'ten' && it('eye', 'Ẩn cột này', () => act.hideCol(key)),
+      key !== 'ten' && coCot && it('eye', 'Ẩn cột này', () => act.hideCol(key)),
     ] },
     /* Kích thước: 1 lệnh mở 1 hộp chỉnh cả hàng lẫn cột (mỗi phần có phạm vi: 1 hàng / cột, tất cả…) */
     { id: 'size', ic: 'fitWidth', t: 'Kích thước', items: [
@@ -64,14 +72,14 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
       item && it('lock', 'Cố định đến hàng này', () => act.freezeRowTo(item)),
       frzRows > 0 && it('x', 'Bỏ cố định hàng', act.unfreezeRows),
     ] },
-    { id: 'cols', ic: 'sliders', t: 'Hiển thị cột', items: [
+    coCot && { id: 'cols', ic: 'sliders', t: 'Hiển thị cột', items: [
       it('sliders', 'Chọn cột hiển thị…', act.openCols),
       it('list', 'Hiện lại tất cả cột', act.showAllCols),
     ] },
     { id: 'cf', ic: 'droplet', t: 'Tô màu điều kiện', items: [
-      it(null, 'Lợi nhuận < 0', () => act.cfToggle('ln0'), { ck: !!r.ln0, dot: 'cf-red' }),
-      it(null, 'Chưa có giá bán', () => act.cfToggle('noPrice'), { ck: !!r.noPrice, dot: 'cf-yellow' }),
-      it(null, 'Số lượng = 0', () => act.cfToggle('sl0'), { ck: !!r.sl0, dot: 'cf-grey' }),
+      qi('boc', 'lnVnd') && it(null, 'Lợi nhuận < 0', () => act.cfToggle('ln0'), { ck: !!r.ln0, dot: 'cf-red' }),
+      qi('boc', 'donGia') && it(null, 'Chưa có giá bán', () => act.cfToggle('noPrice'), { ck: !!r.noPrice, dot: 'cf-yellow' }),
+      qi('boc', 'soLuong') && it(null, 'Số lượng = 0', () => act.cfToggle('sl0'), { ck: !!r.sl0, dot: 'cf-grey' }),
     ] },
     { id: 'table', ic: 'table', t: 'Bảng', items: [
       act.clearAllFmt && it('eraser', 'Xoá định dạng cả bảng (về chữ mặc định)', act.clearAllFmt),

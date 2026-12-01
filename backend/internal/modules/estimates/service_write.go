@@ -271,7 +271,18 @@ func (s *Service) CtSaveGated(ctx context.Context, a *actor.Actor, data any) (*o
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền thêm dữ liệu")
 	}
-	return s.CtSave(ctx, a, data)
+	an, err := s.anPT(ctx, a) // quyền mục nhỏ (access_items.go); hỏi trước khi ghi để lỗi đọc quyền không rơi vào sau lệnh ghi
+	if err != nil {
+		return nil, err
+	}
+	if data, err = s.luuData(ctx, a, data, an); err != nil {
+		return nil, err
+	}
+	r, err := s.CtSave(ctx, a, data)
+	if err == nil && an {
+		boDgnt(jsval.AsArray(r.Val("rows")))
+	}
+	return r, err
 }
 
 // CtUpdateGated = ctUpdateGated (A:579-583).
@@ -283,7 +294,18 @@ func (s *Service) CtUpdateGated(ctx context.Context, a *actor.Actor, id, patch a
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa dữ liệu")
 	}
-	return s.CtUpdate(ctx, a, id, patch)
+	an, err := s.anPT(ctx, a) // quyền mục nhỏ (access_items.go); hỏi trước khi ghi để lỗi đọc quyền không rơi vào sau lệnh ghi
+	if err != nil {
+		return nil, err
+	}
+	if patch, err = s.suaPatch(ctx, a, id, patch, an); err != nil {
+		return nil, err
+	}
+	r, err := s.CtUpdate(ctx, a, id, patch)
+	if err == nil && an {
+		boDgnt([]any{r})
+	}
+	return r, err
 }
 
 // CtDeleteGated = ctDeleteGated (A:584-588).

@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"maps"
 
 	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
@@ -203,9 +204,25 @@ func (s *Service) subPermsGate(ctx context.Context, a *actor.Actor, cur, perms a
 	return nil
 }
 
-// pinGrants (M14.7): sau khi subadmin tạo / sửa perms tài khoản id - ghim người cấp = subadmin. Không phải subadmin -> nil.
+// samePerms: hai danh sách perms (mảng của client hoặc chuỗi "a,b" của database) cùng tập quyền, không kể thứ tự / trùng.
+func (s *Service) samePerms(x, y any) bool {
+	set := func(v any) map[any]bool {
+		if arr, ok := v.([]any); ok {
+			v = joinArr(arr)
+		}
+		out := map[any]bool{}
+		for _, p := range s.PermsArr(v) {
+			out[p] = true
+		}
+		return out
+	}
+	return maps.Equal(set(x), set(y))
+}
+
+// pinGrants (M14.7): sau khi subadmin tạo / sửa perms tài khoản id - ghim người cấp = subadmin. Admin công ty cũng gọi: PinGrantedBy chỉ
+// ghim khi admin đó bị bỏ mục nhỏ (phân quyền cấp 4), để nhân viên mới không thấy mục admin không thấy. super -> nil.
 func (s *Service) pinGrants(ctx context.Context, a *actor.Actor, id any) error {
-	if s.access == nil || !a.IsSubAdmin() {
+	if s.access == nil || a == nil || a.IsSuper() {
 		return nil
 	}
 	return s.access.PinGrantedBy(ctx, a, id)
@@ -349,7 +366,8 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 			if err := s.permsGate(ctx, a, jsval.StrOr(u.Val("role"), ""), u.Val("perms"), np); err != nil {
 				return nil, err
 			}
-			if a.IsSubAdmin() {
+			// admin công ty: form luôn gửi lại perms, chỉ ghim khi tập quyền thật sự đổi
+			if a.IsSubAdmin() || !s.samePerms(u.Val("perms"), np) {
 				pinID = u.Val("id")
 			}
 		}

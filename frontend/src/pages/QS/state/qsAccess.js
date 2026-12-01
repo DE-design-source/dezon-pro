@@ -4,8 +4,8 @@
    - Duyệt sản phẩm (M14.6) và duyệt sửa dự án không thuộc ma trận này.
    useQsCan() -> (tab, action = 'view') => bool (vẽ lại khi quyền đổi); qsCan(tab, action) dùng ngoài React;
    denyQs(tab, action) báo "chưa được cấp quyền" (gộp các lần báo trùng) và trả true khi bị chặn. */
-import { useEffect } from 'react'
-import { can as accCan, getAccess, loadAccessCatalog, useAccess } from '../../../services/accessService'
+import { useEffect, useMemo } from 'react'
+import { can as accCan, canItem as accCanItem, getAccess, loadAccessCatalog, useAccess } from '../../../services/accessService'
 import { canTab, getState, PERM_TABS, toast } from './store'
 
 // Quyền cũ (chưa nạp được quyền thực): trang phụ dùng chung quyền tab như tabAlias của store
@@ -20,6 +20,18 @@ export function qsCan(tab, action = 'view') {
   const a = getAccess()
   if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
   return !!accCan('qs', tab, action)
+}
+
+/* Mục nhỏ của tab QS (cột, số liệu, khối; khoá = items trong backend access/catalog.json). useQsItem() -> (tab, item, action) => bool, vẽ lại khi quyền đổi */
+export function qsItem(tab, item, action = 'view') {
+  const a = getAccess()
+  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  return !!accCanItem('qs', tab, item, action)
+}
+export function useQsItem() {
+  const a = useAccess()
+  // hàm mới mỗi khi quyền đổi, không đổi thì giữ nguyên: dùng làm deps của useMemo / useEffect được
+  return useMemo(() => (tab, item, action = 'view') => qsItem(tab, item, action), [a.grants, a.ready, a.error])   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /* Thao tác tab hỗ trợ (danh mục máy chủ, nạp 1 lần); chưa nạp xong = null */

@@ -229,7 +229,7 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
             {l.maDA && <Row k="Mã dự án QS"><b className="cd-mono" title="Dự án QS gắn với khách hàng">{l.maDA}</b></Row>}
             {q && (
               <Row k="Báo giá">
-                <span className="cd-quote">Bán <b>{fmtVnd(q.ban)}</b> · Vốn <b>{fmtVnd(q.von)}</b> · {Number(q.soDong) || 0} dòng</span>
+                <span className="cd-quote">Bán <b>{fmtVnd(q.ban)}</b>{!q.an && <> · Vốn <b>{fmtVnd(q.von)}</b></>} · {Number(q.soDong) || 0} dòng</span>
               </Row>
             )}
             {l.wonAt && <Row k="Ngày chốt">{fmtD(l.wonAt)}</Row>}

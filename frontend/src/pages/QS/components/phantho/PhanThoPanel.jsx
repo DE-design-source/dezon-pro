@@ -7,7 +7,9 @@ import { useQs } from '../../state/QsData'
 import { usePdState, pdRetry_, foldToggle_ } from '../project/projectShell'
 import { usePhanTho, usePtTemplate } from './ptHooks'
 import { usePtUi, setPtUi } from './ptState'
-import { PT_COLS, ptPresetCols_ } from './ptModel'
+import { ptPresetCols_ } from './ptModel'
+import { ptColOk, ptColsOk, ptMapOk } from './ptPerm'
+import { useQsItem } from '../../state/qsAccess'
 import {
   ptOnKeys, ptSameMap, ptMyCols, ptSaveMine, ptClearMine, ptApplyMine, ptApplyMineOnce, ptMyPresets, ptApplyCustom,
   ptMyOrder, ptPresetRows, ptStartEdit, ptEndEdit, ptCancelEdit, ptSaveEditNew, ptSaveEditOver, ptCommitDock,
@@ -27,6 +29,8 @@ import './phantho.css'
 /* Dải chip cột Phần thô: cùng dáng / cùng việc ColsStrip của Bóc tách: chip bật / tắt, "Hiện tất cả" bật / tắt
    (tắt = về bộ của tôi), nút sửa -> "Tạo mới" / "Lưu đè" / "Huỷ". Đóng = gập fold 'cols' (huỷ phần đang sửa) */
 export function PtColsModule() {
+  useQsItem()
+  const PT_COLS = ptColsOk()   // cột bị bỏ quyền xem không có trên dải chip
   const ui = usePtUi()
   const [overAt, setOverAt] = useState(null)   // nút "Lưu đè…" đang mở danh sách bộ
   useEffect(() => () => ptCancelEdit(), [])    // gập dải / rời 3.1 khi đang sửa = huỷ
@@ -61,7 +65,7 @@ export function PtColsModule() {
                 </div>
                 {presets.map(p => (
                   <div key={p.name} className="qs-tk-bgti" onClick={() => { setOverAt(null); ptSaveEditOver(p.name) }}>
-                    <span className="nm">{p.name}</span><span className="cn">{p.cols.length} cột</span>
+                    <span className="nm">{p.name}</span><span className="cn">{p.cols.filter(ptColOk).length} cột</span>
                   </div>
                 ))}
                 {!presets.length && <div className="qs-tk-overnote">Chưa có bộ tự đặt — dùng "Tạo mới". Bộ dựng sẵn (Nhà thầu, Tối giản…) không ghi đè được.</div>}
@@ -101,6 +105,7 @@ const NO_CHANGE = { order: null, del: new Set(), def: undefined }
    Nút sửa (bút chì): bật chế độ sửa của dải chip + của khung: kéo sắp xếp, tích chọn / xoá, đặt mặc định;
    chỉ ghi nháp, "Lưu" mới ghi, "Hoàn tác" bỏ hết. Lưu theo tài khoản (ptPresets.js). Mở / đóng cùng dải chip (fold 'cols') */
 export function PtPresetDock({ width, onClose }) {
+  useQsItem()
   const ui = usePtUi()
   const me = getState().me
   const [editing, setEditing] = useState(false)
@@ -113,7 +118,7 @@ export function PtPresetDock({ width, onClose }) {
   const mineGone = ch.del.has('mine')
   const mine = mineGone ? null : savedMine
   const mineMap = mine ? ptPresetCols_(mine) : null
-  const mineOn = !!mineMap && ptSameMap(mineMap, ui.cols)
+  const mineOn = !!mineMap && ptSameMap(ptMapOk(mineMap), ptMapOk(ui.cols))
   const rows = ptPresetRows(ch.order || ptMyOrder()).filter(r => !ch.del.has(r.id))
   const defMap = ch.def !== undefined ? (rows.find(r => r.id === ch.def) || {}).map : mineMap
   const ids = rows.map(r => r.id)
@@ -167,11 +172,11 @@ export function PtPresetDock({ width, onClose }) {
             {check('mine', true)}
             <span className="nm"><Icon name="check" size={13} /> Của tôi <i className="qs-tk-mineu">{(me && me.username) || ''}</i></span>
             {editing && <RowActs onEdit={() => ptStartEdit({ cols: mineMap })} onDelete={() => stageDel(['mine'])} />}
-            <span className="cn">{mine.length} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
+            <span className="cn">{mine.filter(ptColOk).length} cột</span><span className={`rd${mineOn ? ' on' : ''}`} />
           </div>
         )}
         {rows.map(r => {
-          const on = ptSameMap(r.map, ui.cols)
+          const on = ptSameMap(ptMapOk(r.map), ptMapOk(ui.cols))
           const isDef = !!defMap && ptSameMap(defMap, r.map)
           const click = editing ? (r.custom ? () => togglePick(r.id) : undefined) : (r.custom ? () => ptApplyCustom(r.p) : () => setPtUi({ cols: { ...r.map } }))
           return (
@@ -188,7 +193,7 @@ export function PtPresetDock({ width, onClose }) {
                   defOn={isDef} onDefault={() => { if (!isDef) patch({ def: r.id }) }}
                   onDelete={r.custom ? () => stageDel([r.id]) : null} />
               )}
-              <span className="cn">{r.keys.length} cột</span><span className={`rd${on ? ' on' : ''}`} />
+              <span className="cn">{r.keys.filter(ptColOk).length} cột</span><span className={`rd${on ? ' on' : ''}`} />
             </div>
           )
         })}
@@ -203,7 +208,7 @@ export function PtPresetDock({ width, onClose }) {
       ) : (
         <div className="qs-tk-minef">
           <button className="qsc-btn blue" disabled={mineOn} title={mineOn ? 'Bộ cột đang hiện đã là bộ của bạn' : undefined} onClick={() => ptSaveMine()}>
-            <Icon name="check" size={13} /> Lưu {ptOnKeys(ui.cols).length} cột đang hiện làm bộ của tôi
+            <Icon name="check" size={13} /> Lưu {ptOnKeys(ui.cols).filter(ptColOk).length} cột đang hiện làm bộ của tôi
           </button>
           {mine && <button className="qsc-btn" onClick={ptClearMine}>Xoá bộ của tôi</button>}
         </div>
@@ -221,14 +226,14 @@ export function usePtTotals() {
 
 function lsGet(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
 
-export default function PhanThoPanel({ tools, toolsSlot } = {}) {
+export default function PhanThoPanel({ tools, toolsSlot, view: viewOn } = {}) {
   const qs = useQs()
   const { cur, status } = qs
   const visible = qs.panelVisible('boc')
   const data = usePhanTho()
   const tpl = usePtTemplate()
   const pd = usePdState(cur, status)
-  const view = lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet'
+  const view = viewOn || (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet')   // viewOn: kiểu bảng BreakdownTab đã tính theo quyền
 
   // Đổi dự án: bỏ chọn dòng / công tác đang mở của dự án cũ
   const ma = cur ? cur.maDA : ''

@@ -9,6 +9,7 @@ import ImportStats from './ImportStats'
 import ImportPt from './pt/index'
 import { useImp, impGet } from './importStore'
 import { impSetLoai_ } from './importActions'
+import { useSpItems, impDeny } from '../products/list/spItems'
 
 /* Tab Nhập dữ liệu (port renderImport / impStatBar / renderImportPT_ phần thanh số liệu, PUB/nhap.js:460-470, 808-870, 896-905).
    Props: {} (cố định từ Batch 0). Form, danh sách chờ và danh sách vừa nhập ở importStore: rời tab / rời /qs vẫn còn;
@@ -20,6 +21,8 @@ function Stat({ label, val }) {
 
 export default function ImportTab() {
   const { congTac } = useQs()
+  useSpItems()
+  const noStats = impDeny('stats')   // mục nhỏ của quyền: Số liệu nhập
   const loai = useImp(s => s.loai)
   const [specs, setSpecs] = useState(specsNow)
   const [specErr, setSpecErr] = useState('')
@@ -78,14 +81,14 @@ export default function ImportTab() {
     <div className="qsi-root" ref={rootRef}>
       {pt ? (
         <>
-          <div className="qsi-statbar">{sel}<Stat label="Công tác trong CSDL" val={pt.n} /><Stat label="Chờ duyệt" val={pt.chuaDuyet} /><Stat label="Hạng mục" val={pt.hm} /></div>
+          <div className="qsi-statbar">{sel}{!noStats && <><Stat label="Công tác trong CSDL" val={pt.n} /><Stat label="Chờ duyệt" val={pt.chuaDuyet} /><Stat label="Hạng mục" val={pt.hm} /></>}</div>
           <ImportPt />
         </>
       ) : (
         <>
           <div className="qsi-statbar">{sel}
             {/* dữ liệu báo cáo theo kỳ + bộ lọc đang chọn ở cột trái */}
-            {kpi && <>
+            {kpi && !noStats && <>
               <div className="qsi-stat qsi-stat-per"><div className="qsi-stat-v">{kpi.perTx}</div><div className="qsi-stat-l">{kpi.rangeTx}</div></div>
               <Stat label="SKU đã nhập" val={kpi.n} />
               <Stat label="Đã duyệt" val={kpi.nDuyet} />
@@ -96,7 +99,7 @@ export default function ImportTab() {
           <div className="qsi-layout" ref={layRef}>
             {/* panel "Sản phẩm vừa nhập" bên trái, rộng bằng cột trái của các tab khác (Bóc tách / Danh sách SP: 440px, màn <= 1280px: 340px) */}
             <div className="qsi-left">
-              <ImportStats onKpi={setKpi} open={fly === 'chart'} onOpen={b => setFly(b ? 'chart' : null)} />
+              {!noStats && <ImportStats onKpi={setKpi} open={fly === 'chart'} onOpen={b => setFly(b ? 'chart' : null)} />}
               <RecentPanel specs={specs} onEditOpen={toTop} open={fly === 'recent'} onOpen={b => setFly(b ? 'recent' : null)} />
             </div>
             <ProductForm specs={specs} specErr={specErr} onRetrySpecs={() => setSpecTry(t => t + 1)} />

@@ -39,8 +39,9 @@ export const updateProject = (maDA, fields, signal) => patch('/projects/' + enc(
 export const deleteProject = (maDA, signal) => del('/projects/' + enc(maDA), signal)
 export const duplicateProject = (maDA, opts, signal) => post('/projects/' + enc(maDA) + '/duplicate', opts || {}, signal)
 export const getProjData = (maDA, signal) => get('/projects/' + enc(maDA) + '/data', null, signal)
-export const setProjData = (maDA, khoa, giaTri, signal) =>
-  put('/projects/' + enc(maDA) + '/data/' + enc(khoa), { giaTri: giaTri === undefined ? null : giaTri }, signal)
+/* an (tuỳ chọn): các nhóm số máy chủ đã che (_an) khi đọc giá trị này -> máy chủ giữ số đang lưu của các nhóm đó */
+export const setProjData = (maDA, khoa, giaTri, signal, an) =>
+  put('/projects/' + enc(maDA) + '/data/' + enc(khoa), { giaTri: giaTri === undefined ? null : giaTri, ...(an && an.length ? { an } : null) }, signal)
 /* Yêu cầu sửa thông tin dự án (chỉ bản Go, migration 0037): người duyệt -> {applied, project}; người khác -> {pending, id} */
 export const requestProjectEdit = (maDA, fields, lyDo, signal) =>
   post('/projects/' + enc(maDA) + '/edit-requests', withLyDo({ fields: fields || {} }, lyDo), signal)

@@ -230,11 +230,33 @@ func TestSubAdminGated(t *testing.T) {
 	actx := tenant.With(context.Background(), tenant.Ctx{UID: "a1", Role: "admin", CongTyID: "c1"})
 	e = mk()
 	e.r.okWrite = true
-	if _, err := e.s.AdminUpdateUserGated(actx, a1, "n1", omap.Of("perms", perms("boc"))); err != nil || calls(e.g) != `check:a1 "sp_edit" ["boc"]` {
+	if _, err := e.s.AdminUpdateUserGated(actx, a1, "n1", omap.Of("perms", perms("boc"))); err != nil || calls(e.g) != `check:a1 "sp_edit" ["boc"];pin:a1 n1` {
 		t.Errorf("admin sửa perms: %v %q", err, calls(e.g))
 	}
+	// admin chỉ sửa họ tên, form gửi lại đúng perms đang lưu: không ghim
 	e = mk()
-	if _, err := e.s.AdminCreateUserGated(actx, a1, omap.Of("username", "nv9", "password", "1234", "perms", perms("boc"))); err != nil || calls(e.g) != `check:a1 null ["boc"]` {
+	e.r.okWrite = true
+	if _, err := e.s.AdminUpdateUserGated(actx, a1, "n1", omap.Of("hoTen", "k", "perms", perms("sp_edit"))); err != nil || calls(e.g) != `check:a1 "sp_edit" ["sp_edit"]` {
+		t.Errorf("admin gửi lại perms cũ: %v %q", err, calls(e.g))
+	}
+	for _, c := range []struct {
+		x, y any
+		want bool
+	}{
+		{"boc,hr", perms("hr", "boc"), true},
+		{"boc, hr,boc", perms("hr", "boc"), true},
+		{nil, perms(), true},
+		{"", nil, true},
+		{"boc", perms(), false},
+		{"boc", perms("boc", "hr"), false},
+		{"boc", "", false},
+	} {
+		if got := e.s.samePerms(c.x, c.y); got != c.want {
+			t.Errorf("samePerms(%v, %v) = %v", c.x, c.y, got)
+		}
+	}
+	e = mk()
+	if _, err := e.s.AdminCreateUserGated(actx, a1, omap.Of("username", "nv9", "password", "1234", "perms", perms("boc"))); err != nil || calls(e.g) != `check:a1 null ["boc"];pin:a1 new` {
 		t.Errorf("admin tạo: %v %q", err, calls(e.g))
 	}
 

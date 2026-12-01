@@ -115,6 +115,11 @@ func setStr(f *excelize.File, long *longStrs, cell, v string) error {
 // Cột lấy đúng theo DB_LABEL2COL (cùng bộ nhãn với file mẫu nhập hàng loạt) nên file tải về sửa xong nạp ngược lại được.
 // keys nil = tất cả; có keys thì lọc theo String(recordId) hoặc String(ma). Luôn đọc lại danh mục (làm mới cache).
 func (s *Service) ExportProductsXlsx(ctx context.Context, keys []any) (*ExportResult, error) {
+	return s.exportProducts(ctx, keys, nil)
+}
+
+// exportProducts: bo = cột không đưa vào file (quyền mục nhỏ, exportBo); nil = đủ cột.
+func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]bool) (*ExportResult, error) {
 	ds, err := s.GetProducts(ctx)
 	if err != nil {
 		return nil, err
@@ -139,11 +144,13 @@ func (s *Service) ExportProductsXlsx(ctx context.Context, keys []any) (*ExportRe
 	}
 	cots := []cot{{"STT", "", 6}}
 	for _, lc := range categories.DBLabel2Col {
-		if lc.Label != nhanAnh {
+		if lc.Label != nhanAnh && !bo[lc.Col] {
 			cots = append(cots, cot{lc.Label, lc.Col, math.Min(34, math.Max(12, float64(jsval.Len16(lc.Label)+4)))})
 		}
 	}
-	cots = append(cots, cot{nhanAnh, "", 40})
+	if !bo["anh_sp"] {
+		cots = append(cots, cot{nhanAnh, "", 40})
+	}
 
 	f := excelize.NewFile()
 	defer f.Close()
@@ -211,11 +218,14 @@ func (s *Service) ExportProductsXlsx(ctx context.Context, keys []any) (*ExportRe
 		if err := f.SetCellDefault(exportSheet, "A"+rn, strconv.Itoa(i+1)); err != nil {
 			return nil, err
 		}
-		for j := 1; j < len(cots)-1; j++ {
+		for j := 1; j < len(cots) && cots[j].col != ""; j++ {
 			// giá trị trong raw luôn là chuỗi (thiếu / null -> ô chuỗi rỗng, ExcelJS vẫn ghi ô)
 			if err := setStr(f, &long, names[j]+rn, jsval.S(raw.Val(cots[j].col))); err != nil {
 				return nil, err
 			}
+		}
+		if bo["anh_sp"] {
+			continue
 		}
 		anh := jsval.ToString(jsval.Or(m.Val("anhTatCa"), m.Val("hinhAnh"), ""))
 		if err := setStr(f, &long, last+rn, anh); err != nil {

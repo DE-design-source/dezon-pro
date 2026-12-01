@@ -4,12 +4,13 @@ import ProductThumb from '../common/ProductThumb'
 import { MrootPortal } from '../common/Mroot'
 import { imgSrc1_ } from './purchaseUi'
 import { money, qbNorm_ } from '../../lib/format'
+import { spHideCol } from '../products/list/spItems'
 
 /* Hộp "Thêm dòng" của nhóm NCC ở tab Mua hàng (chỉ bản Go): chọn sản phẩm có sẵn trong danh mục (tìm theo tên / mã /
    thương hiệu, không dấu), mặc định chỉ SP của NCC này; không thấy thì tự nhập vật tư ngoài danh mục.
-   Kèm SL, ngày cần đặt, tiến độ hàng. Props: g (nhóm NCC), products, tienDo (danh sách trạng thái), onAdd(r) -> Promise, onClose(). */
+   Kèm SL, ngày cần đặt, tiến độ hàng. Props: g (nhóm NCC), products, tienDo (danh sách trạng thái), onAdd(r) -> Promise, onClose(); noGia = không hiện / nhập giá (mục nhỏ của quyền). */
 const MAX = 80
-export default function AddRowModal({ g, products, tienDo, onAdd, onClose }) {
+export default function AddRowModal({ g, products, tienDo, onAdd, onClose, noGia, noNgay, noTienDo }) {
   const ncc = g.ncc
   const coNcc = useMemo(() => (products || []).some(p => p.ncc === ncc), [products, ncc])
   const [q, setQ] = useState('')
@@ -54,7 +55,7 @@ export default function AddRowModal({ g, products, tienDo, onAdd, onClose }) {
             <div className="qs-po-ar-free">
               <label className="w2">Tên sản phẩm / vật tư *<input autoFocus value={f.ten} placeholder="VD: Ống đồng Ø9.5 bổ sung" onChange={e => set('ten', e.target.value)} /></label>
               <label>Đơn vị tính<input value={f.dvt} onChange={e => set('dvt', e.target.value)} /></label>
-              <label>Đơn giá (đ)<input type="number" min="0" value={f.gia} onChange={e => set('gia', e.target.value)} /></label>
+              {!noGia && <label>Đơn giá (đ)<input type="number" min="0" value={f.gia} onChange={e => set('gia', e.target.value)} /></label>}
               <label className="w2">Ghi chú / quy cách<input value={f.moTa} placeholder="tuỳ chọn" onChange={e => set('moTa', e.target.value)} /></label>
             </div>
           ) : (
@@ -70,7 +71,7 @@ export default function AddRowModal({ g, products, tienDo, onAdd, onClose }) {
                     <button type="button" key={p.recordId || p.ma + p.ten} className={on ? 'on' : ''} onClick={() => setPick(p)}>
                       <ProductThumb product={p} size={34} src={String(p.hinhAnh || '').split('\n')[0] ? imgSrc1_(p.hinhAnh) : ''} />
                       <span className="t"><b>{p.ten}</b><small>{[p.ma, p.thuongHieu, chiNcc ? '' : p.ncc].filter(Boolean).join(' · ')}</small></span>
-                      <span className="g">{money(Number(p.giaBanLe) || 0)}</span>
+                      {!noGia && !spHideCol('gia_ban_le') && <span className="g">{money(Number(p.giaBanLe) || 0)}</span>}
                       {on && <Icon name="check" size={14} stroke={3} />}
                     </button>
                   )
@@ -81,9 +82,9 @@ export default function AddRowModal({ g, products, tienDo, onAdd, onClose }) {
           )}
           <div className="qs-po-ar-f">
             <label>Số lượng<input type="number" min="1" value={f.sl} onChange={e => set('sl', e.target.value)} /></label>
-            <label>Ngày cần đặt<input type="date" value={f.ngay} onChange={e => set('ngay', e.target.value)} /></label>
-            <label>Tiến độ hàng<select value={f.td} onChange={e => set('td', e.target.value)}>
-              <option value="">— Chưa đặt —</option>{tienDo.slice(1).map(x => <option key={x} value={x}>{x}</option>)}</select></label>
+            {!noNgay && <label>Ngày cần đặt<input type="date" value={f.ngay} onChange={e => set('ngay', e.target.value)} /></label>}
+            {!noTienDo && <label>Tiến độ hàng<select value={f.td} onChange={e => set('td', e.target.value)}>
+              <option value="">— Chưa đặt —</option>{tienDo.slice(1).map(x => <option key={x} value={x}>{x}</option>)}</select></label>}
           </div>
           <div className="qs-po-ar-b">
             {!tuNhap && pick && <span className="qs-po-ar-pk">Đã chọn: <b>{pick.ten}</b></span>}

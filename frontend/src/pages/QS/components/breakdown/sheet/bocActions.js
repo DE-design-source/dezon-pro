@@ -6,8 +6,10 @@
 import * as api from '../../../api/qsApi'
 import { downloadPost } from '../../../api/files'
 import { getState, setState, reloadLines, syncProj, newTmpId, isTmp, lineOf_ } from '../../../state/store'
-import { addLine, updateLine, moveLine, updateProject } from '../../../state/qsGuard'
-import { denyQs, lineTab } from '../../../state/qsAccess'
+import { addLine, updateLine, moveLine, updateProject, lineFieldsDenied, denyLineFields } from '../../../state/qsGuard'
+import { denyQs, lineTab, qsItem } from '../../../state/qsAccess'
+import { colDenied } from '../../../lib/itemCols.js'
+import { lnDiff_ } from '../../../lib/bocSync.js'
 import { projDataSet_ } from '../../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../../common/dialogs'
 import { addProdSame_, addProdBuild_, addProdSl_, addProdFloor_, giaDongTuSP_, tkFieldsFor_ } from '../../../lib/calc.js'
@@ -38,7 +40,8 @@ export async function addProdObj(p, opts = {}) {
   const node = opts.node || S.node
   const nd = String(node || '')
   const sheet = opts.sheet || ''
-  const same = addProdSame_(S.lines, p, floor, nd, sheet, node)
+  /* không được sửa cột Số lượng thì không cộng dồn vào dòng cũ, thêm dòng mới */
+  const same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
   if (same) {
     updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
     toast('+' + sl + ' số lượng: ' + p.ten)
@@ -135,14 +138,14 @@ export function bulkSheet(ids, v) {
   }), v ? ('Đã đưa vào sheet ' + tkSheetLbl_(v)) : 'Đã bỏ khỏi sheet')
 }
 
-/* Thay tất cả trong các trường chữ của dòng thuộc đề mục (frReplaceAll) */
+/* Thay tất cả trong các trường chữ của dòng thuộc đề mục (frReplaceAll); bỏ qua cột không được xem / sửa */
 export function replaceAll(q, rep, node) {
   if (!q) { toast('Nhập từ cần tìm'); return 0 }
   const lines = getState().lines.filter(l => l.nhom === node || String(l.nhom || '').indexOf(node + '.') === 0)
   let n = 0
   lines.forEach(l => {
     const patch = {}
-    FR_FIELDS.forEach(f => { const v = String(l[f] == null ? '' : l[f]); if (v.indexOf(q) >= 0) patch[f] = v.split(q).join(rep) })
+    FR_FIELDS.filter(f => !colDenied('boc', f)).forEach(f => { const v = String(l[f] == null ? '' : l[f]); if (v.indexOf(q) >= 0) patch[f] = v.split(q).join(rep) })
     if (Object.keys(patch).length) { updateLine(l.lineId, patch); n++ }
   })
   toast(n ? ('Đã thay ở ' + n + ' dòng') : 'Không tìm thấy “' + q + '”')
@@ -210,7 +213,10 @@ export function setVatHm(code, v) {
 }
 
 /* ---- Chọn / tạo sản phẩm cho 1 dòng ---- */
+/* Đổi sản phẩm của dòng ghi cả bộ cột này: thiếu quyền sửa 1 cột thì không đổi (tránh tên mới mà giá / NCC cũ) */
+export const PICK_F = ['thuongHieu', 'ncc', 'maSP', 'kichThuoc', 'moTa', 'dvt', 'donGiaVon', 'donGiaBan', 'chietKhau']
 export async function pickProduct(lineId, p) {
+  if (denyLineFields(PICK_F, 'Chưa đổi được sản phẩm')) return
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return }
   const g = giaDongTuSP_(p, getState().products)
   await updateLine(lineId, { ten: p.ten, thuongHieu: p.thuongHieu, ncc: p.ncc, maSP: p.ma, kichThuoc: p.kichThuoc, moTa: p.moTa, dvt: p.dvt || 'Cái',
@@ -219,6 +225,7 @@ export async function pickProduct(lineId, p) {
 }
 /* form: {ten, nhom, hangMuc, thuongHieu, ncc, ma, kichThuoc, dvt, gia, moTa, hinhAnh}; trả true khi xong (đóng hộp) */
 export async function createProductFromLine(lineId, form) {
+  if (denyLineFields(PICK_F, 'Chưa tạo được sản phẩm cho dòng')) return false
   const ten = String(form.ten || '').trim(); if (!ten) { toast('Chưa có Tên sản phẩm'); return false }
   const nhom = String(form.nhom || '').trim(); if (!nhom) { toast('Chọn/nhập Nhóm — nhóm để lọc trong danh mục'); return false }
   const t = k => String(form[k] || '').trim()
@@ -243,6 +250,18 @@ export async function createProductFromLine(lineId, form) {
 }
 
 /* ---- Dòng lệch danh mục / cập nhật giá ---- */
+/* Như lnDiff_ nhưng bỏ phần thuộc cột không được xem / sửa; giá + chiết khấu đại lý còn theo mục "Cập nhật giá theo Danh sách sản phẩm" */
+export function lnDiffQ(l, products) {
+  const d = lnDiff_(l, products)
+  if (!d) return null
+  const ds = d.ds.filter(x => {
+    if ((x.k === 'donGiaVon' || x.k === 'chietKhau') && !qsItem('boc', 'priceSync')) return false
+    return !colDenied('boc', x.k === 'donGiaVon' ? 'giaNCC' : x.k)
+  })
+  return ds.length === d.ds.length ? d : (ds.length ? { ...d, ds } : null)
+}
+/* Được dùng "Cập nhật giá theo Danh sách sản phẩm": mục priceSync + xem và sửa được Giá bán lẻ, Chiết khấu của đại lý */
+export const giaSyncOk = () => qsItem('boc', 'priceSync') && !colDenied('boc', 'giaNCC') && !colDenied('boc', 'chietKhau')
 export async function lineUpdateApply(lineId, patch) {
   const l = lineOf_(lineId); if (!l) return
   if (!Object.keys(patch).length) { toast('Chưa chọn phần nào để cập nhật'); return }

@@ -398,6 +398,9 @@ func (s *Service) SetComboGated(ctx context.Context, a *actor.Actor, key any, it
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
 	}
+	if err := s.suaMuc(ctx, a, "combo", "Sản phẩm đi kèm (combo)"); err != nil {
+		return nil, err
+	}
 	return s.SetCombo(ctx, a, key, items)
 }
 
@@ -409,6 +412,9 @@ func (s *Service) SetBienTheGated(ctx context.Context, a *actor.Actor, key any, 
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
+	}
+	if err := s.suaMuc(ctx, a, "variants", "Biến thể"); err != nil {
+		return nil, err
 	}
 	return s.SetBienThe(ctx, a, key, ids)
 }

@@ -16,6 +16,8 @@ import { ptInfo_, ptLibCount_ } from './ptModel'
 import { usePtUi, setPtUi, ptOvrAll_, ptInfoUser_ } from './ptState'
 import { usePtTemplate, usePhanTho } from './ptHooks'
 import FilterPopover from '../breakdown/FilterPopover'
+import { ptColOk, ptColDenied } from './ptPerm'
+import { useQsItem } from '../../state/qsAccess'
 import { ptAddToSec, ptAddFromLib, ptApplyMau, dtSetIn, dtResetIn, dtApply, dtRemove, dtValsOf, ctFavToggle } from './ptActions'
 import './phantho.css'
 
@@ -160,6 +162,8 @@ function MselPop({ kind, anchor, onClose }) {
 
 /* Khối "Bộ dự toán" (dtPanel_): số liệu đầu vào -> khối lượng -> chi phí trực tiếp */
 function DtPanel() {
+  useQsItem()
+  const coDg = ptColOk('dg'), coTt = ptColOk('tt'), roDg = ptColDenied('dg')   // quyền mục nhỏ: ô đơn giá đầu vào · thành tiền / chi phí
   const tpl = usePtTemplate()
   const { phanTho, maDA } = usePhanTho()
   usePtUi(s => s.dtVer)
@@ -182,7 +186,7 @@ function DtPanel() {
         </div>
         <div className="qspt-dt-sec">I. Số liệu đầu vào</div>
         <div className="qspt-dt-ins">
-          {bo.inputs.map(a => {
+          {bo.inputs.filter(a => !a[4] || coDg).map(a => {
             const val = v[a[0]]
             const shown = a[4] ? (val ? money(val) : '') : (val === '' || val == null ? '' : String(val))
             const commit = e => { if (e.target.value !== shown) dtSetIn(bo, a[0], e.target.value) }
@@ -190,7 +194,7 @@ function DtPanel() {
               <label key={a[0] + '|' + shown} className="qspt-dt-fld">
                 <span className="qspt-dt-lb">{a[1]}</span>
                 {a[4]
-                  ? <input className="qspt-dt-in" type="text" inputMode="numeric" defaultValue={shown} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+                  ? <input className="qspt-dt-in" type="text" inputMode="numeric" readOnly={roDg} defaultValue={shown} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
                   : <input className="qspt-dt-in" type="number" step="any" defaultValue={shown} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
                 <span className="qspt-dt-dv">{a[2]}</span>
               </label>
@@ -201,7 +205,7 @@ function DtPanel() {
         <table className="qspt-dt-kl">
           <thead><tr><th>Nội dung · công thức</th><th className="n">Kết quả</th><th>ĐVT</th></tr></thead>
           <tbody>
-            {c.kl.map((k, i) => (
+            {c.kl.filter(k => k.dvt !== 'đồng' || coTt).map((k, i) => (
               <tr key={i}>
                 <td><span className="qspt-dt-knm">{k.t}</span><span className="qspt-dt-ct">{k.ct}</span></td>
                 <td className="n b">{k.dvt === 'đồng' ? money(ptR0(k.r)) : ptQty(k.r)}</td>
@@ -210,12 +214,12 @@ function DtPanel() {
             ))}
           </tbody>
         </table>
-        <div className="qspt-dt-sec">III. Chi phí trực tiếp</div>
-        <div className="qspt-dt-sum">
+        {coTt && <div className="qspt-dt-sec">III. Chi phí trực tiếp</div>}
+        {coTt && <div className="qspt-dt-sum">
           <div className="qspt-dt-srow"><span>Nhân công &amp; máy thi công</span><b>{money(t.nc)}</b></div>
           <div className="qspt-dt-srow"><span>Vật tư</span><b>{money(t.vt)}</b></div>
           <div className="qspt-dt-srow tot"><span>Tổng chi phí trực tiếp</span><b>{money(t.tong)}</b></div>
-        </div>
+        </div>}
         <p className="qspt-dt-note">{bo.ghiChu}</p>
       </div>
     )
@@ -288,6 +292,9 @@ function ghost(root, ten, sub) {
 
 /* Thư viện nội dung công việc (#catList) */
 export function PtLibrary() {
+  const qi = useQsItem()
+  const coDg = ptColOk('dg')
+  const coInfo = qi('boc', 'productInfo')
   const tpl = usePtTemplate()
   const loai = usePtLoai()
   const { phanTho } = usePhanTho()
@@ -325,7 +332,7 @@ export function PtLibrary() {
     try {
       e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'ptlib')
       const dvt = a[1] || '', dg = Number(ptLibDg_(sec, a, ovr)) || 0
-      const g = ghost(mroot, String(a[0]).split('\n')[0], dvt + (dg ? (' · ' + money(dg) + ' đ') : ''))
+      const g = ghost(mroot, String(a[0]).split('\n')[0], dvt + (dg && coDg ? (' · ' + money(dg) + ' đ') : ''))
       e.dataTransfer.setDragImage(g, 24, 28)
       setTimeout(() => g.remove(), 0)
     } catch (x) { /* bỏ qua */ }
@@ -376,16 +383,16 @@ export function PtLibrary() {
                   const k = si + ':' + ii
                   return (
                     <div key={ii} className={`qspt-it${on ? ' on' : ''}${da ? ' da' : ''}${dragK === k ? ' dragging' : ''}`}
-                      title="Bấm để xem thông tin công tác · kéo để thả vào bảng" draggable
+                      title={coInfo ? 'Bấm để xem thông tin công tác · kéo để thả vào bảng' : 'Kéo để thả vào bảng'} draggable
                       onDragStart={e => dragStart(e, sec, a, k)} onDragEnd={dragEnd}
-                      onClick={() => setPtUi({ detail: { si, ii }, infoEdit: false })}>
+                      onClick={coInfo ? () => setPtUi({ detail: { si, ii }, infoEdit: false }) : undefined}>
                       <div className="qspt-it-nm" title={String(a[0]).replace(/\n/g, ' ') + (gc ? (' — ' + gc) : '')}>
                         {String(a[0]).split('\n')[0]}
                         {coTL && <span className="qspt-it-info" title="Đã có ảnh / thông số kỹ thuật"><QsIcon name="doc" size={11} /></span>}
                       </div>
                       <div className="qspt-it-meta">
                         <span className="qspt-it-dvt">{a[1] || ''}</span>
-                        <span className="qspt-it-dg">{dg ? (money(dg) + ' đ') : '—'}</span>
+                        {coDg && <span className="qspt-it-dg">{dg ? (money(dg) + ' đ') : '—'}</span>}
                         {da && <span className="qspt-it-da" title="Công tác này đã có trong bảng">✓ đã thêm</span>}
                       </div>
                       <div className="qspt-it-act">
@@ -410,6 +417,7 @@ export function PtLibrary() {
 /* Khung bên phải cột thư viện Phần thô (như "Bộ lọc" / "Sản phẩm yêu thích" của các đề mục khác):
    kind 'filter' = lọc theo nhà thầu (hoặc hạng mục vật tư ở 2.2 Vật tư) + chỉ công tác yêu thích; kind 'fav' = danh sách công tác yêu thích */
 export function PtSidePop({ kind, onClose, anchorRef }) {
+  useQsItem()
   const tpl = usePtTemplate()
   const lo = usePtLoai()
   const ui = usePtUi()
@@ -437,7 +445,7 @@ export function PtSidePop({ kind, onClose, anchorRef }) {
               return (
                 <div key={i} className="qspt-fpit">
                   <div className="nm">{String(a[0]).split('\n')[0]}<span>{String(sec.t || '').split('\n')[0]}</span></div>
-                  <div className="mt"><i>{a[1] || ''}</i><b>{dg ? money(dg) + ' đ' : '—'}</b></div>
+                  <div className="mt"><i>{a[1] || ''}</i>{ptColOk('dg') && <b>{dg ? money(dg) + ' đ' : '—'}</b>}</div>
                   <button type="button" className="fav on" title="Bỏ khỏi công tác yêu thích" onClick={() => ctFavToggle(c)}><QsIcon name="star" size={13} /></button>
                   <button type="button" className="add" title="Thêm vào bảng ước tính" onClick={() => ptAddFromLib(sec, a)}><QsIcon name="plus" size={14} /></button>
                 </div>
@@ -522,7 +530,7 @@ function PtMauPop({ tpl, onClose, anchorRef }) {
           <div key={m.id} className="qspt-maucard">
             <div className="tt"><b>{m.ten}</b>{m.mo ? <span>{m.mo}</span> : null}</div>
             <div className="ft">
-              {m.tong ? <span className="tg">Tổng tham khảo <b>{money(m.tong)} đ</b></span> : <span />}
+              {m.tong && ptColOk('tt') ? <span className="tg">Tổng tham khảo <b>{money(m.tong)} đ</b></span> : <span />}
               <button type="button" className="qs-modal-btn primary" onClick={() => { onClose(); ptApplyMau(m, tpl) }}>Dùng mẫu này</button>
             </div>
           </div>

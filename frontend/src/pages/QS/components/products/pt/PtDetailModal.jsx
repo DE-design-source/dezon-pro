@@ -9,6 +9,7 @@ import { projDataSet_ } from '../../../state/projData'
 import { qsToast } from '../../common/dialogs'
 import { ptInfo_, ptInfoKey_, ptInfoUser_ } from './ptCore'
 import { usePtUi } from '../../phantho/ptState'
+import { useSpItems, ptHide } from '../list/spItems'
 
 /* Popup "Thông tin công tác" của Danh sách SP (ptModal_ + ptDetailParts_ + ptInfoEditModal_ / ptInfoSaveModal_ / ptInfoForm_,
    PUB/sanpham.js:1427-1471, phantho.js:1756-1898): 2 cột giống popup Thông tin sản phẩm - ảnh, khối giá, thông tin chính,
@@ -45,6 +46,8 @@ function SpecRows({ text }) {
 
 export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onAdd }) {
   const [sua, setSua] = useState(false)
+  useSpItems()
+  const hDg = ptHide('dg'), hNt = ptHide('dgnt')   // mục nhỏ của quyền: đơn giá / giá nhà thầu (lợi nhuận cần cả hai)
   // S._ptContractor của bản gốc: nhà thầu chọn ở Bóc tách 3.1 trong phiên (phantho/ptState, chỉ đọc)
   const contractor = usePtUi(s => s.contractor)
   const [idx, setIdx] = useState(0)
@@ -126,16 +129,16 @@ export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onA
                   )}
                   <div className="qspl-pd-code qsppt-pcode">{sec.r}.{ii + 1} · {String(sec.t).split('\n')[0]}</div>
                   <div className="qspl-pd-name">{ten}</div>
-                  <div className="qsppt-hero">
-                    <div className="qsppt-hero-t">Đơn giá bán</div>
-                    <div className="qsppt-hero-v">{money(dgBan)}<i>đ{dvt ? (' / ' + dvt) : ''}</i></div>
-                    {(dgNT || ln) ? (
+                  {!(hDg && hNt) && <div className="qsppt-hero">
+                    {!hDg && <div className="qsppt-hero-t">Đơn giá bán</div>}
+                    {!hDg && <div className="qsppt-hero-v">{money(dgBan)}<i>đ{dvt ? (' / ' + dvt) : ''}</i></div>}
+                    {!hNt && (dgNT || ln) ? (
                       <div className="qsppt-hero-r">
                         {dgNT ? <span><em>Giá nhà thầu</em><b>{money(dgNT)} đ</b></span> : null}
-                        {(dgBan && dgNT) ? <span><em>Lợi nhuận</em><b className={ln < 0 ? 'neg' : 'ok'}>{money(ln)} đ · {lnPct.toFixed(1)}%</b></span> : null}
+                        {(dgBan && dgNT && !hDg) ? <span><em>Lợi nhuận</em><b className={ln < 0 ? 'neg' : 'ok'}>{money(ln)} đ · {lnPct.toFixed(1)}%</b></span> : null}
                       </div>
                     ) : null}
-                  </div>
+                  </div>}
                   {inf.tl ? (
                     <div className="qsppt-foot2">
                       <a className="qsppt-fbtn" href={safeUrl_(inf.tl)} target="_blank" rel="noopener noreferrer"><QsIcon name="doc" size={14} /> Tài liệu kỹ thuật</a>

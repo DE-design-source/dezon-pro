@@ -17,34 +17,40 @@ import (
 // 4 hàm đọc danh sách / chi tiết của admin giữ nguyên (tab Quản trị luôn gọi, công ty tắt Mua hàng vẫn ra danh sách rỗng).
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("sendPurchaseRequest", rpc.Login, s.accRPC("create", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.SendPurchaseRequest(ctx, a, args.ArgU(0))
+		return s.SendPurchaseRequestGated(ctx, a, args.ArgU(0))
 	}))
-	reg.Register("getPurchaseOrders", rpc.Login, s.accRPC("view", "Mua hàng", accMua, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetPurchaseOrders(ctx, args.ArgU(0))
+	reg.Register("getPurchaseOrders", rpc.Login, s.accRPC("view", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		r, err := s.GetPurchaseOrders(ctx, args.ArgU(0))
+		return s.giaFor(ctx, a, r, err)
 	}))
 	reg.Register("setPurchaseStatus", rpc.Login, s.accRPC("edit", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.SetPurchaseStatus(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("getDeXuatList", rpc.Login, s.accRPC("view", "Mua hàng", accMua, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetDeXuatList(ctx, args.ArgU(0))
+	reg.Register("getDeXuatList", rpc.Login, s.accRPC("view", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		r, err := s.GetDeXuatList(ctx, args.ArgU(0))
+		return s.giaFor(ctx, a, r, err)
 	}))
 	reg.Register("sendDeXuat", rpc.Login, s.accRPC("create", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.SendDeXuat(ctx, a, args.ArgU(0))
+		return s.SendDeXuatGated(ctx, a, args.ArgU(0))
 	}))
 	reg.Register("listPurchaseRequests", rpc.Admin, func(ctx context.Context, a *actor.Actor, _ rpc.Args) (any, error) {
-		return s.ListPurchaseRequests(ctx, a)
+		r, err := s.ListPurchaseRequests(ctx, a)
+		return s.giaFor(ctx, a, r, err)
 	})
 	reg.Register("getPurchaseOrder", rpc.Admin, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetPurchaseOrder(ctx, a, args.ArgU(0))
+		r, err := s.GetPurchaseOrder(ctx, a, args.ArgU(0))
+		return s.giaFor(ctx, a, r, err)
 	})
 	reg.Register("resolvePurchaseRequest", rpc.Admin, s.accRPC("approve", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.ResolvePurchaseRequest(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
 	reg.Register("listDeXuat", rpc.Admin, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.ListDeXuat(ctx, a, args.ArgU(0))
+		r, err := s.ListDeXuat(ctx, a, args.ArgU(0))
+		return s.giaFor(ctx, a, r, err)
 	})
 	reg.Register("getDeXuat", rpc.Admin, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetDeXuat(ctx, a, args.ArgU(0))
+		r, err := s.GetDeXuat(ctx, a, args.ArgU(0))
+		return s.giaFor(ctx, a, r, err)
 	})
 	reg.Register("resolveDeXuat", rpc.Admin, s.accRPC("approve", "Mua hàng", accMua, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.ResolveDeXuat(ctx, a, args.ArgU(0), args.ArgU(1))
@@ -62,25 +68,29 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	p := v1.Group("/projects", login)
 	p.GET("/:id/purchase-orders", s.accMW("view", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.GetPurchaseOrders(c.Request.Context(), c.Param("id"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 	p.GET("/:id/proposals", s.accMW("view", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.GetDeXuatList(c.Request.Context(), c.Param("id"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 
 	po := v1.Group("/purchase-orders")
 	po.POST("", login, s.accMW("create", "Mua hàng", accMua), func(c *gin.Context) {
-		r, err := s.SendPurchaseRequest(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
+		r, err := s.SendPurchaseRequestGated(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
 		response.Result(c, r, err)
 	})
 	po.GET("", admin, func(c *gin.Context) {
 		r, err := s.ListPurchaseRequests(c.Request.Context(), actor.FromGin(c))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 	po.GET("/:code", admin, func(c *gin.Context) {
 		r, err := s.GetPurchaseOrder(c.Request.Context(), actor.FromGin(c), c.Param("code"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 	po.PATCH("/:code/status", login, s.accMW("edit", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.SetPurchaseStatus(c.Request.Context(), actor.FromGin(c), c.Param("code"), bodyKey(c, "status"))
@@ -94,21 +104,24 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	// route chỉ bản Go (M13.1), khai ở RegisterRPC
 	v1.GET("/my-proposals/:code", login, s.accMW("view", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.GetMyDeXuat(c.Request.Context(), actor.FromGin(c), c.Param("code"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 
 	dx := v1.Group("/proposals")
 	dx.POST("", login, s.accMW("create", "Mua hàng", accMua), func(c *gin.Context) {
-		r, err := s.SendDeXuat(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
+		r, err := s.SendDeXuatGated(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
 		response.Result(c, r, err)
 	})
 	dx.GET("", admin, func(c *gin.Context) {
 		r, err := s.ListDeXuat(c.Request.Context(), actor.FromGin(c), validator.Query(c, "loai"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 	dx.GET("/:code", admin, func(c *gin.Context) {
 		r, err := s.GetDeXuat(c.Request.Context(), actor.FromGin(c), c.Param("code"))
-		response.Result(c, r, err)
+		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
+		response.Result(c, out, err)
 	})
 	dx.POST("/:code/resolve", admin, s.accMW("approve", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.ResolveDeXuat(c.Request.Context(), actor.FromGin(c), c.Param("code"), bodyKey(c, "approve"))

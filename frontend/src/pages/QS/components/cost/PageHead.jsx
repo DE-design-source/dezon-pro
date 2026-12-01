@@ -19,11 +19,11 @@ export function Stat({ label, value, cls }) {
   return <span className={`qs-po-stat${cls ? ' ' + cls : ''}`}><i>{label}</i><b>{value}</b></span>
 }
 /* Ô VAT dự án trong dải tổng (pgVat_ chiphi.js:34-36): ghi khi rời ô / Enter như onchange.
-   amountNode (tuỳ chọn) thay số tiền khi dữ liệu dự án chưa tải xong / tải lỗi */
+   amountNode (tuỳ chọn) thay số tiền khi dữ liệu dự án chưa tải xong / tải lỗi; onVat null = chỉ đọc */
 export function VatStat({ vatPct, amount, onVat, amountNode }) {
   return (
     <span className="qs-po-stat">
-      <i>VAT <ChangeInput className="qs-po-vat" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={onVat} />%</i>
+      <i>VAT {onVat ? <ChangeInput className="qs-po-vat" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={onVat} /> : vatPct}%</i>
       <b>{amountNode || (money(amount) + ' đ')}</b>
     </span>
   )
@@ -92,7 +92,9 @@ export default function PageHead({ n, hm, lines, onHm, view, onView, stats, barS
   )
   const picker = pop && <HmPicker anchor={pop} cur={hm} lines={lines} onClose={() => setPop(null)} onPick={code => { setPop(null); onHm(code) }} />
   /* Mọi thứ đã lên băng (hạng mục, kiểu bảng, số tiền) và không còn dải số liệu: bỏ hẳn hàng này (ô tìm đã xuống hàng công cụ) */
-  if (pcEl && onMoney && !stats) return <>{createPortal(onBar, pcEl)}{createPortal(onMoney, moneyEl)}{picker}</>
+  // barStats có truyền nhưng rỗng (không được xem số nào): coi như không có dải số liệu
+  const khongSo = !!barStats && !bs.length && !stats
+  if (pcEl && (onMoney || khongSo) && !stats) return <>{createPortal(onBar, pcEl)}{onMoney && createPortal(onMoney, moneyEl)}{picker}</>
   return (
     <div className="qs-card qs-ct-bar qs-po-head qs-cp-head">
       {pcEl ? createPortal(onBar, pcEl) : <>
@@ -102,9 +104,9 @@ export default function PageHead({ n, hm, lines, onHm, view, onView, stats, barS
         {seg}
       </>}
       <div className="qs-qb-slot" ref={slotRef} />
-      {!folded && !(onMoney && !stats) && <div className="qs-po-stats">{!onMoney && bs.map(s => s.inline || <Stat key={s.label} label={s.label} value={s.value} cls={s.cls || (s.tone ? 'qs-cp-ln ' + s.tone : undefined)} />)}{stats}</div>}
+      {!folded && !khongSo && !(onMoney && !stats) && <div className="qs-po-stats">{!onMoney && bs.map(s => s.inline || <Stat key={s.label} label={s.label} value={s.value} cls={s.cls || (s.tone ? 'qs-cp-ln ' + s.tone : undefined)} />)}{stats}</div>}
       {onMoney && createPortal(onMoney, moneyEl)}
-      {!(onMoney && !stats) && (
+      {!khongSo && !(onMoney && !stats) && (
         <button type="button" className={`qs-bd-round-btn accent${folded ? ' on' : ''}`} title={(folded ? 'Mở lại ' : 'Thu gọn ') + 'dải tổng tiền'}
           onClick={() => foldToggle_('totals')}><Icon name="chevronDown" size={14} /></button>
       )}

@@ -14,6 +14,10 @@ const short = v => {
   if (a >= 1e6) return (v / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' triệu'
   return money(v) + ' đ'
 }
+/* value = null: phiếu bị che tiền (api.js), không cộng; danh sách toàn phiếu bị che -> null, vẽ '—' */
+const sumV = l => (l.length && l.every(r => r.value === null) ? null : l.reduce((t, r) => t + (r.value || 0), 0))
+const tien = v => (v === null ? '—' : money(v))
+const tienD = v => (v === null ? '—' : money(v) + ' đ')
 const URGENT = { urgent: 'Gấp', critical: 'Khẩn cấp' }
 /* Ở cấp module: treeItem / rowEl (khai sau return của component) gọi lúc vẽ; để const trong component sau return thì
    chưa được gán -> ReferenceError làm trắng cả bảng mỗi khi vẽ phiếu Gấp / Khẩn cấp (MarkUp 2026-11-12 15:18) */
@@ -122,22 +126,24 @@ export default function PurchaseDashboard() {
       if (!m.has(k)) m.set(k, { key: k, src: r.src, project: r.project, rows: [], total: 0, nCho: 0, nUrg: 0, date: '' })
       const g = m.get(k)
       g.rows.push(r)
-      if (r.grp !== 'huy') g.total += r.value
+      if (r.grp !== 'huy') g.total += r.value || 0
       if (r.grp === 'cho') g.nCho++
       if (URGENT[r.level]) g.nUrg++
       if (String(r.date) > g.date) g.date = String(r.date)
     })
+    m.forEach(g => { if (g.rows.every(r => r.value === null)) g.total = null })
     return [...m.values()].sort((a, b) => (b.nUrg + b.nCho > 0) - (a.nUrg + a.nCho > 0) || b.date.localeCompare(a.date))
   }, [shown])
 
   /* Số tóm tắt theo nguồn đang chọn (không theo trạng thái / ô tìm) */
   const S = useMemo(() => {
     const live = inSrc.filter(r => r.grp !== 'huy')
-    const total = live.reduce((t, r) => t + r.value, 0)
-    const srcV = SOURCES.map(s => ({ ...s, v: live.filter(r => r.src === s.key).reduce((t, r) => t + r.value, 0) }))
-    const g = GROUPS.map(x => { const l = inSrc.filter(r => r.grp === x.key); return { ...x, n: l.length, v: l.reduce((t, r) => t + r.value, 0) } })
+    const total = sumV(live)
+    const srcV = SOURCES.map(s => ({ ...s, v: sumV(live.filter(r => r.src === s.key)) }))
+    const g = GROUPS.map(x => { const l = inSrc.filter(r => r.grp === x.key); return { ...x, n: l.length, v: sumV(l) } })
     const ncc = {}
-    live.forEach(r => { const k = r.supplier.trim() || 'Chưa chọn NCC'; ncc[k] = ncc[k] || { name: k, v: 0, n: 0 }; ncc[k].v += r.value; ncc[k].n++ })
+    live.forEach(r => { const k = r.supplier.trim() || 'Chưa chọn NCC'; ncc[k] = ncc[k] || { name: k, v: 0, n: 0, l: [] }; ncc[k].l.push(r); ncc[k].n++ })
+    Object.values(ncc).forEach(x => { x.v = sumV(x.l) })
     const nccL = Object.values(ncc).sort((a, b) => b.v - a.v)
     const act = inSrc.filter(needsAction).sort((a, b) => (a.fromToday == null ? 1e9 : a.fromToday) - (b.fromToday == null ? 1e9 : b.fromToday))
     const projects = new Set(live.map(r => r.src + '|' + r.project)).size
@@ -168,7 +174,7 @@ export default function PurchaseDashboard() {
             return <div key={s.key} className="mh-sum-warn"><Icon name="alert" size={13} />{s.pageLabel}: {x.state === 'ok' ? x.fail + ' dự án chưa tải được' : x.msg}</div>
           })}
           <div className="mh-sm-hero">
-            {loading ? <span className="mh-sk mh-sm-bigsk" /> : <b className="mh-sm-big" title={money(S.total) + ' đ'}>{short(S.total)}</b>}
+            {loading ? <span className="mh-sk mh-sm-bigsk" /> : <b className="mh-sm-big" title={tienD(S.total)}>{S.total === null ? '—' : short(S.total)}</b>}
             {!loading && (
               <div className="mh-sm-chiprow">
                 <span className="mh-sm-chip">{S.n.toLocaleString('vi-VN')} phiếu</span>
@@ -181,7 +187,7 @@ export default function PurchaseDashboard() {
                 {!loading && S.total > 0 && S.srcV.map(s => s.v > 0 && <i key={s.key} className={'s-' + s.key} style={{ width: s.v / S.total * 100 + '%' }} />)}
               </div>
               <div className="mh-sm-legend">
-                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{loading ? '' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
+                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{loading ? '' : s.v === null ? '—' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
               </div>
             </div>
           </div>
@@ -189,7 +195,7 @@ export default function PurchaseDashboard() {
             {S.g.map(g => (
               <div key={g.key} className={'mh-sm-row' + (grp === g.key ? ' on' : '')} onClick={() => setGrp(v => (v === g.key ? 'all' : g.key))} title={'Lọc: ' + g.label}>
                 <dt><span className={'mh-dot g-' + g.key} />{g.label} <em>{loading ? '' : g.n}</em></dt>
-                <dd>{loading ? <span className="mh-sk" /> : <b>{money(g.v)}</b>}</dd>
+                <dd>{loading ? <span className="mh-sk" /> : <b>{tien(g.v)}</b>}</dd>
               </div>
             ))}
           </dl>
@@ -218,8 +224,8 @@ export default function PurchaseDashboard() {
             {loading && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
             {!loading && !S.ncc.length && <div className="mh-sum-empty">Chưa có phiếu mua hàng.</div>}
             {!loading && S.ncc.slice(0, SIDE_N).map((x, i) => (
-              <div key={x.name} className="mh-sm-g" onClick={() => setQ(x.name === 'Chưa chọn NCC' ? '' : x.name)} title={x.name + ': ' + money(x.v) + ' đ · ' + x.n + ' phiếu'}>
-                <div className="t"><span className="nm">{x.name} <em>{x.n} phiếu</em></span><b>{money(x.v)}</b></div>
+              <div key={x.name} className="mh-sm-g" onClick={() => setQ(x.name === 'Chưa chọn NCC' ? '' : x.name)} title={x.name + ': ' + tienD(x.v) + ' · ' + x.n + ' phiếu'}>
+                <div className="t"><span className="nm">{x.name} <em>{x.n} phiếu</em></span><b>{tien(x.v)}</b></div>
                 <span className="track"><i className={i === 0 ? 'top' : ''} style={{ width: Math.max(1.5, x.v / nccMax * 100) + '%' }} /></span>
               </div>
             ))}
@@ -305,7 +311,7 @@ export default function PurchaseDashboard() {
                   <span className="mh-cell-2" title={g.project}><b className="mh-name">{g.project || 'Chưa gắn dự án'}</b><small>{g.rows.length} phiếu mua hàng{g.date ? ' · gần nhất ' + fmtDate(g.date) : ''}</small></span>
                   <span className="mh-cell-2"><span className={titles.length ? '' : 'nil'}>{titles.slice(0, 2).join(', ') || '—'}</span>{titles.length > 2 && <small>+{titles.length - 2} hạng mục khác</small>}</span>
                   <span className="c"><span className={'mh-src-pill s-' + g.src}>{SRC[g.src].label}</span></span>
-                  <span className="r mh-cell-2 al-r"><b className="mh-num">{money(g.total)}</b>{nLines > 0 && <small>{nLines} dòng hàng</small>}</span>
+                  <span className="r mh-cell-2 al-r"><b className="mh-num">{tien(g.total)}</b>{nLines > 0 && <small>{nLines} dòng hàng</small>}</span>
                   <span className="c mh-date" title="Ngày gần nhất">{g.date ? fmtDate(g.date) : '—'}</span>
                   <span className="c"><span className="mh-count">{g.rows.length} phiếu</span></span>
                   <span className="c mh-st-cell mh-prj-st">
@@ -344,7 +350,7 @@ export default function PurchaseDashboard() {
             <b>{r.code || '—'}{r.title && <span> · {r.title}</span>}</b>
             <small>{[r.kind, r.task, r.supplier || 'Chưa chọn NCC', r.date ? fmtDate(r.date) : ''].filter(Boolean).join(' · ')}</small>
           </span>
-          <b className="mh-num">{money(r.value)} đ</b>
+          <b className="mh-num">{tienD(r.value)}</b>
           <span className="mh-st-cell">
             {URGENT[r.level] && <span className={'mh-lv ' + r.level} title={lvTitle(r)}>{URGENT[r.level]}</span>}
             <span className={'mh-st g-' + r.grp} title={GRP[r.grp].label}>{r.stLabel}</span>
@@ -366,7 +372,7 @@ export default function PurchaseDashboard() {
                   <span className="mh-cell-2"><b className="mh-name">{r.code || '—'}</b><small>{[r.project, r.task].filter(Boolean).join(' · ') || r.kind}</small></span>
                   <span className="mh-cell-2"><span>{r.title || '—'}</span>{(r.count > 0 || r.qty) && <small>{[r.count > 0 ? r.count + ' dòng' : '', r.qty].filter(Boolean).join(' · ')}</small>}</span>
                   <span className="c"><span className={'mh-src-pill s-' + r.src}>{SRC[r.src].label}</span></span>
-                  <span className="r mh-num">{money(r.value)}</span>
+                  <span className="r mh-num">{tien(r.value)}</span>
                   <span className="c mh-date" title={r.dateLabel}>{r.date ? fmtDate(r.date) : '—'}</span>
                   <span className="c">{URGENT[r.level] ? <span className={'mh-lv ' + r.level} title={lvTitle(r)}>{URGENT[r.level]}</span> : <span className="mh-date">—</span>}</span>
                   <span className="c mh-st-cell"><span className={'mh-st g-' + r.grp} title={GRP[r.grp].label}>{r.stLabel}</span></span>
@@ -396,7 +402,7 @@ export default function PurchaseDashboard() {
                           <div key={i} className="mh-item">
                             <span className="mh-cell-2"><span>{x.name || '—'}</span>{x.sub && <small>{x.sub}</small>}</span>
                             <span className="mh-num">{x.qty != null && x.qty !== '' ? Number(x.qty).toLocaleString('vi-VN') + ' ' + (x.unit || '') : ''}</span>
-                            <span className="mh-num r">{money(x.value)}</span>
+                            <span className="mh-num r">{r.value === null ? '—' : money(x.value)}</span>
                           </div>
                         ))}
                         {r.items.length > 8 && <div className="mh-items-more">+ {r.items.length - 8} dòng khác</div>}

@@ -1,7 +1,10 @@
+import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { usePcTotalsEl, usePcNodeEl } from '../project/pcSlot'
 import Icon from '../../../../components/ui/Icon'
 import { money } from '../../lib/format.js'
+import { useQsItem } from '../../state/qsAccess'
+import { colDenied } from '../../lib/itemCols.js'
 import ChangeInput from '../quote/ChangeInput'
 
 const Caret = () => <span className="qs-bd-caret" />
@@ -16,13 +19,17 @@ const pad2 = n => (n < 10 ? '0' : '') + n
    Props: count (số dòng đang bóc; 3.1 = số dòng Phần thô), treeCount (tuỳ chọn: số trên nút hạng mục, mặc định = count),
           hideCols (tuỳ chọn: ẩn nút Cột hiển thị / bộ cột, như đề mục 3.1 của bản gốc), nodeLabel ("3.2.6.1.Thiết bị đèn"), onOpenTree(ev), treeOpen, treeAddTitle, sheetChips (node),
           subtotal, vat, onVat(v) (ghi khi rời ô / Enter như onchange của bản gốc), view, onView, catalogOpen, onToggleCatalog,
-          colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset(ev), presetOpen */
+          colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset(ev), presetOpen
+   Quyền mục nhỏ của tab Bóc tách: kpiChuaVat / kpiVat / kpiTong, viewSheet / viewPlain (thiếu 1 thì bỏ nút chuyển), tree, catalog (nút ẩn / hiện cột hạng mục);
+   colTools do BreakdownTab truyền hideCols */
 export default function SheetHeader({
   count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
   colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset, presetOpen,
 }) {
   /* Nút gập dải tổng tiền (^) đã bỏ: tổng tiền nằm trên băng dự án (có nút gập riêng); trạng thái qs_fold.totals cũ bỏ qua */
   const collapsed = false
+  const qi = useQsItem()
+  const coTree = qi('boc', 'tree'), coCatalog = qi('boc', 'catalog'), coVat = qi('boc', 'kpiVat')
   const pcSlot = usePcTotalsEl()
   const pcNode = usePcNodeEl()
   const oneRow = collapsed || !!pcSlot
@@ -42,24 +49,21 @@ export default function SheetHeader({
   /* Mỗi nhóm .qs-bd-tg = nhãn (.qs-bd-tl) + số. Tại chỗ (đầu bảng) nhóm "trải phẳng" thành một hàng như cũ;
      trên băng dự án (.qs-pc-totals, project.css) mỗi nhóm thành ô số trên / nhãn dưới như các KPI của băng */
   /* Ô VAT riêng đã bỏ: "Tổng (VAT)" = chưa VAT + VAT; % VAT sửa ở Thông tin dự án > Thông tin bản nháp */
-  const totals = (
-    <div className="qs-bd-totals">
-      <span className="qs-bd-tg"><span className="qs-bd-tl"><span className="qs-bd-muted">Chưa VAT</span></span><b>{dong(subtotal)}</b></span>
-      <span className="qs-bd-vsep" />
-      {/* VAT riêng của hạng mục đang xem (báo giá cộng VAT theo % từng hạng mục); trống / bằng VAT dự án = theo VAT dự án */}
-      {onVatHm && (
-        <span className={'qs-bd-tg qs-bd-vathm' + (vatRieng ? ' rieng' : '')} title={vatRieng ? 'VAT riêng của hạng mục này (xoá trống = theo VAT dự án)' : 'Đang theo VAT dự án - nhập % để đặt VAT riêng cho hạng mục này'}>
-          <span className="qs-bd-tl"><span className="qs-bd-muted">VAT</span></span>
-          <b><ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" max="100" value={Number(vat) || 0} onCommit={onVatHm} />%</b>
-        </span>
-      )}
-      {onVatHm && <span className="qs-bd-vsep" />}
-      <span className="qs-bd-tg" title={'Đã gồm VAT ' + (Number(vat) || 0) + '% = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án'}>
-        <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{dong(subtotal + vatAmount)}</b>
+  const tien = [
+    qi('boc', 'kpiChuaVat') && <span className="qs-bd-tg"><span className="qs-bd-tl"><span className="qs-bd-muted">Chưa VAT</span></span><b>{dong(subtotal)}</b></span>,
+    /* VAT riêng của hạng mục đang xem (báo giá cộng VAT theo % từng hạng mục); trống / bằng VAT dự án = theo VAT dự án */
+    onVatHm && coVat && (
+      <span className={'qs-bd-tg qs-bd-vathm' + (vatRieng ? ' rieng' : '')} title={vatRieng ? 'VAT riêng của hạng mục này (xoá trống = theo VAT dự án)' : 'Đang theo VAT dự án - nhập % để đặt VAT riêng cho hạng mục này'}>
+        <span className="qs-bd-tl"><span className="qs-bd-muted">VAT</span></span>
+        <b>{colDenied('boc', 'kpiVat') ? (Number(vat) || 0) : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" max="100" value={Number(vat) || 0} onCommit={onVatHm} />}%</b>
       </span>
-    </div>
-  )
-  const seg = (
+    ),
+    qi('boc', 'kpiTong') && <span className="qs-bd-tg" title={coVat ? 'Đã gồm VAT ' + (Number(vat) || 0) + '% = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án' : undefined}>
+      <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{dong(subtotal + vatAmount)}</b>
+    </span>,
+  ].filter(Boolean)
+  const totals = tien.length ? <div className="qs-bd-totals">{tien.map((x, i) => <Fragment key={i}>{i > 0 && <span className="qs-bd-vsep" />}{x}</Fragment>)}</div> : null
+  const seg = qi('boc', 'viewSheet') && qi('boc', 'viewPlain') && (
     <div className="qs-bd-seg" title="Chọn kiểu bảng — máy sẽ nhớ">
       <button className={view === 'sheet' ? 'on' : ''} title="Bảng tính" onClick={() => onView('sheet')}><Icon name="table" size={15} /><span className="qs-bd-seg-t">Bảng tính</span></button>
       <button className={view === 'plain' ? 'on' : ''} title="Bảng thường" onClick={() => onView('plain')}><Icon name="listLines" size={15} /><span className="qs-bd-seg-t">Bảng thường</span></button>
@@ -71,22 +75,22 @@ export default function SheetHeader({
   const mod = (cls, c) => (pcNode ? <span className={'qs-pc-mod ' + cls}>{c}</span> : c)
   const nodeTools = (
     <span className="qs-bd-node">
-      {mod('m-node', (
+      {(coCatalog || coTree) && mod('m-node', (
         <>
           <span className="qs-bd-node-lbl">
-            <button className="qs-bd-icon-btn" title={catalogOpen ? 'Ẩn cột hạng mục' : 'Hiện cột hạng mục'} onClick={onToggleCatalog}><Icon name="panelLeft" size={17} /></button>
-            <span className="qs-bd-h">Hạng mục đã bóc</span>
-            <span className="qs-bd-count">[{pad2(count)}]</span>
+            {coCatalog && <button className="qs-bd-icon-btn" title={catalogOpen ? 'Ẩn cột hạng mục' : 'Hiện cột hạng mục'} onClick={onToggleCatalog}><Icon name="panelLeft" size={17} /></button>}
+            {coTree && <span className="qs-bd-h">Hạng mục đã bóc</span>}
+            {coTree && <span className="qs-bd-count">[{pad2(count)}]</span>}
           </span>
-          <button className={`qs-bd-category${treeOpen ? ' on' : ''}`} title={'Chọn hạng mục — ' + nodeLabel} onClick={onOpenTree}>
+          {coTree && <button className={`qs-bd-category${treeOpen ? ' on' : ''}`} title={'Chọn hạng mục — ' + nodeLabel} onClick={onOpenTree}>
             <b>{nodeLabel}</b>
             <span className="qs-bd-count">[{pad2(treeCount == null ? count : treeCount)}]</span>
             <span style={{ flex: 1 }} />
             <span className="qs-bd-acc-plus"><Icon name="plus" size={10} stroke={3} /></span>
-          </button>
+          </button>}
         </>
       ))}
-      {pcNode && mod('m-view', <>{seg}{!hideCols && <span className="qs-bd-head-cols">{colTools}</span>}</>)}
+      {pcNode && (seg || !hideCols) && mod('m-view', <>{seg}{!hideCols && <span className="qs-bd-head-cols">{colTools}</span>}</>)}
     </span>
   )
   /* Trên băng dự án: kiểu bảng + cấu hình cột lên băng luôn; đầu bảng chỉ còn chip Nhân công / Vật tư (nếu có), không có thì bỏ cả thẻ */
@@ -106,7 +110,7 @@ export default function SheetHeader({
         {!pcNode && seg}
         {pcNode ? null : (oneRow ? <div className="qs-bd-head-cols">{colTools}</div> : totals)}
       </div>
-      {!oneRow && <div className="qs-bd-head-row second">{colTools}</div>}
+      {!oneRow && colTools && <div className="qs-bd-head-row second">{colTools}</div>}
       {portals}
     </div>
   )

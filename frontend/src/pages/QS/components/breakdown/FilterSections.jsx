@@ -5,6 +5,7 @@ import { qbNorm_ } from '../../lib/format.js'
 import { setF, toggleFsec, toggleIn } from './catalog/filterStore'
 import { useFltOrder, useModFold, sortFlt, moveFlt, modOf, modTitle } from './catalog/fltOrder'
 import ModHead from './catalog/ModHead'
+import { useQsItem } from '../../state/qsAccess'
 import SearchSelect from '../common/SearchSelect'
 
 /* Các khối lọc đang hiện trên panel danh mục (port renderFilters / chipGroup / renderVsFilters_ / favChips_ / comboChips_ /
@@ -26,6 +27,7 @@ const DEN = {
 }
 
 export default function FilterSections({ st, node, products, vsModel, hideDen, favMode, lead }) {
+  const coGia = useQsItem()('boc', 'catalogPrice')   // không được xem giá danh mục: bỏ khối Khoảng giá
   const order = useFltOrder()
   const modFold = useModFold()
   const [drag, setDrag] = useState(null)   // id module đang kéo
@@ -75,6 +77,7 @@ export default function FilterSections({ st, node, products, vsModel, hideDen, f
 
   /* Khối cố định theo thứ tự FLT_REG (fltApplyPins_) */
   FLT_REG.forEach(([k, title]) => {
+    if (k === 'price' && !coGia) return
     if (k === 'yeuthich') { if (!favMode && !st.fFav) return } else if (!fltPinned_(st.fltShow, k, node)) return
     const den = DEN[k]
     if (den) {

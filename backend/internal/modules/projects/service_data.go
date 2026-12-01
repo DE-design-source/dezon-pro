@@ -63,7 +63,8 @@ func (s *Service) GetProjData(ctx context.Context, maDA any) (*omap.Map, error) 
 }
 
 // SetProjData (S:1122-1153): ghi 1 khoá dữ liệu của dự án, hoặc cài đặt dùng chung công ty khi maDA là "__cty".
-func (s *Service) SetProjData(ctx context.Context, a *actor.Actor, maDA, khoa, giaTri any) (*omap.Map, error) {
+// an (chỉ bản Go, tuỳ chọn): nhóm số bị ẩn lúc client đọc dữ liệu (khoá "_an" của GetProjDataFor).
+func (s *Service) SetProjData(ctx context.Context, a *actor.Actor, maDA, khoa, giaTri any, an ...any) (*omap.Map, error) {
 	ma, k := jsval.Trim(jsval.S(maDA)), jsval.Trim(jsval.S(khoa))
 	if ma == "__cty" {
 		ma = ctyKey(ctx) // dùng chung trong công ty -> tách theo công ty
@@ -83,6 +84,18 @@ func (s *Service) SetProjData(ctx context.Context, a *actor.Actor, maDA, khoa, g
 			return nil, err
 		}
 		giaTri = v
+	}
+	// phân quyền mục nhỏ: số người ghi không thấy giữ theo bản đang lưu (item_scope.go)
+	var claimed any
+	if len(an) > 0 {
+		claimed = an[0]
+	}
+	giaTri, skip, err := s.scopeBlob(ctx, a, ma, k, giaTri, claimed)
+	if err != nil {
+		return nil, err
+	}
+	if skip {
+		return omap.Of("ok", true), nil
 	}
 	nguoiSua := ""
 	if a != nil {

@@ -13,6 +13,10 @@
 // sâu quá maxGranterDepth hoặc gặp vòng = rỗng). Subadmin chỉ xem / phân quyền nhân viên công ty mình (đọc được cả chính
 // mình), chỉ trong quyền thực của mình, không đặt null (theo mặc định cũ) và không chạm nhân viên có quyền vượt mình.
 //
+// Mục nhỏ trong tab (cấp 4, catalog.json "items"): mặc định theo quyền tab, chỉ lưu phần bị bỏ ở khoá "!" của module trong grants
+// {"qs": {"boc": ["view","edit"], "!": {"boc": {"chietKhau": ["view","edit"]}}}}. Giao các cấp = hợp danh sách bỏ. Người cấp bị bỏ
+// mục nào thì dòng nó lưu cho nhân viên tự bỏ luôn mục đó (prepare). Hỏi bằng ItemDenied / SecureHidden (contracts.ItemChecker).
+//
 // Duyệt sản phẩm (M14.6: users.duoc_duyet_sp, quyền sp_duyet) và duyệt sửa dự án KHÔNG thuộc ma trận này.
 // Chỉ bản Go: REST /api/v1/access/..., /companies/:id/access, /users/:id/access (không có hàm /api/:fn).
 package access
@@ -23,6 +27,7 @@ import (
 
 	"qspro-backend/internal/config"
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
@@ -77,6 +82,7 @@ func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes =
 var (
 	_ contracts.AccessChecker = (*Service)(nil)
 	_ contracts.AccessGranter = (*Service)(nil)
+	_ contracts.ItemChecker   = (*Service)(nil)
 )
 
 // New tạo service.
@@ -120,10 +126,13 @@ func (s *Service) userEffective(ctx context.Context, u *omap.Map) (Set, *omap.Ma
 }
 
 // state: quyền thực + dòng riêng (nil = chưa có) + legacy (chưa phân quyền: không có dòng riêng lẫn dòng trần công ty).
+// own: mục bị bỏ do dòng riêng và chuỗi người cấp, KHÔNG gồm trần công ty (trần luôn giao lại lúc đọc nên không chép vào dòng
+// của người khác, tránh kẹt lại khi công ty được mở mục đó).
 type state struct {
 	eff    Set
 	row    *omap.Map
 	legacy bool
+	own    Set
 }
 
 func (s *Service) userState(ctx context.Context, u *omap.Map) (state, error) {
@@ -154,12 +163,14 @@ func (s *Service) userStateD(ctx context.Context, u *omap.Map, seen map[string]b
 		if row == nil {
 			return state{eff: ceil, legacy: legacy}, nil
 		}
-		return state{eff: intersect(ceil, expand(row.Val("quyen"))), row: row}, nil
+		g := expand(row.Val("quyen"))
+		return state{eff: intersect(ceil, g), row: row, own: g.onlyDenies()}, nil
 	}
 	if row == nil {
 		return state{eff: intersect(ceil, legacyStaff(u.Val("perms"))), legacy: legacy}, nil
 	}
-	eff := intersect(ceil, expand(row.Val("quyen")))
+	g := expand(row.Val("quyen"))
+	eff, own := intersect(ceil, g), g.onlyDenies()
 	// admin đã cấp bị thu bớt quyền -> nhân viên mất theo; người cấp là super / không còn là admin cùng công ty -> chỉ trần công ty
 	// (admin bị xoá / hạ vai trò / chuyển công ty: FreezeGrantsBy đã cắt sẵn dòng của nhân viên theo quyền cuối của admin;
 	// hạ xuống subadmin: ReleaseGrantsBy chuyển người cấp sang người hạ, không bị cắt tiếp theo quyền subadmin)
@@ -174,7 +185,9 @@ func (s *Service) userStateD(ctx context.Context, u *omap.Map, seen map[string]b
 				return state{}, err
 			}
 			if gRow != nil {
-				eff = intersect(eff, expand(gRow.Val("quyen")))
+				gSet := expand(gRow.Val("quyen"))
+				eff = intersect(eff, gSet)
+				own.addDenies(gSet)
 			}
 		} else if g != nil && roleOf(g) == actor.RoleSubAdmin && jsval.Str(g.Val("cong_ty_id")) == ctID {
 			// người cấp là subadmin: giao quyền THỰC của subadmin (kể cả khi nó chưa có dòng riêng); vòng / quá sâu = rỗng
@@ -191,10 +204,11 @@ func (s *Service) userStateD(ctx context.Context, u *omap.Map, seen map[string]b
 					return state{}, err
 				}
 				eff = intersect(eff, gSt.eff)
+				own.addDenies(gSt.own)
 			}
 		}
 	}
-	return state{eff: eff, row: row}, nil
+	return state{eff: eff, row: row, own: own}, nil
 }
 
 // cacheKey: khoá bộ đệm theo request (reqcache) của quyền thực người đăng nhập.
@@ -271,9 +285,69 @@ func (s *Service) LegacyAny(ctx context.Context, a *actor.Actor, module string) 
 	return st.legacy && st.eff.any(module, actionBit["view"]), nil
 }
 
+// ItemDenied (contracts.ItemChecker): tài khoản có thao tác action ở tab nhưng mục nhỏ item của tab bị bỏ thao tác đó (bỏ "view" =
+// bỏ mọi thao tác). Không có quyền tab / mục lạ / a nil / super -> false. Lỗi đọc quyền -> true (đóng).
+func (s *Service) ItemDenied(ctx context.Context, a *actor.Actor, module, tab, item, action string) bool {
+	if a == nil || a.IsSuper() || itemMask[module][itemID(tab, item)] == 0 {
+		return false
+	}
+	if action == "" {
+		action = "view"
+	}
+	bit := actionBit[action]
+	eff, err := s.actorEffective(ctx, a)
+	if err != nil {
+		logger.Error("phân quyền", "đọc quyền mục nhỏ lỗi:", err.Error())
+		return true
+	}
+	return eff.get(module, tab)&bit != 0 && eff.denied(module, itemID(tab, item))&(bit|actionBit["view"]) != 0
+}
+
+// SecureHidden (contracts.ItemChecker): nhóm số nhạy cảm secure của module bị ẩn với a - có mục nhóm đó bị bỏ "view" và không còn
+// mục nào của nhóm xem được ở tab nào a xem được. a nil / super -> false. Lỗi đọc quyền -> true (đóng).
+func (s *Service) SecureHidden(ctx context.Context, a *actor.Actor, module, secure string) bool {
+	hidden, err := s.SecureHiddenErr(ctx, a, module, secure)
+	if err != nil {
+		logger.Error("phân quyền", "đọc quyền số nhạy cảm lỗi:", err.Error())
+		return true
+	}
+	return hidden
+}
+
+// SecureHiddenErr (contracts.SecureReader): như SecureHidden, lỗi đọc quyền trả nguyên.
+func (s *Service) SecureHiddenErr(ctx context.Context, a *actor.Actor, module, secure string) (bool, error) {
+	m := modIdx[module]
+	if a == nil || a.IsSuper() || m == nil || secure == "" {
+		return false, nil
+	}
+	eff, err := s.actorEffective(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	if len(eff[DenyKey+module]) == 0 {
+		return false, nil
+	}
+	view, hidden := actionBit["view"], false
+	for _, t := range m.Tabs {
+		for _, it := range t.Items {
+			if it.Secure != secure {
+				continue
+			}
+			switch {
+			case eff.denied(module, itemID(t.Key, it.Key))&view != 0:
+				hidden = true
+			case eff.get(module, t.Key)&view != 0:
+				return false, nil
+			}
+		}
+	}
+	return hidden, nil
+}
+
 // ---------- route ----------
 
-// CatalogOut: danh mục quyền {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions}]}]}.
+// CatalogOut: danh mục quyền {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions,
+// items?: [{key, label, group?, actions, secure?}]}]}]}.
 func (s *Service) CatalogOut() *omap.Map { return catOut }
 
 // Me: {grants: quyền thực, grantable: quyền được phép cấp cho người khác (super: mọi thứ; admin, subadmin: quyền thực của
@@ -374,7 +448,8 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 			if jsval.IsNullish(grants) {
 				return nil, apperr.Forbidden(msgSubNoDefault)
 			}
-			if err := s.CheckUserWithin(ctx, a, u.Val("id")); err != nil {
+			// chỉ so quyền tab: mục nhỏ a bị bỏ được prepare thêm vào dòng sắp lưu
+			if err := s.checkWithin(ctx, a, u.Val("id"), false); err != nil {
 				return nil, err
 			}
 			// N25: subadmin bị giới hạn khách hàng không phân quyền cho tài khoản thấy nhiều khách hơn mình
@@ -388,22 +463,35 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 				}
 			}
 		}
-		var want Set
-		if jsval.IsNullish(grants) {
-			// bỏ phân quyền riêng = về users.perms: quyền suy ra từ perms cũng không được vượt quyền của admin
-			ceil, _, err := s.companyCeiling(ctx, ctID)
+		if !jsval.IsNullish(grants) {
+			g, err := s.prepare(ctx, a, ctID, jsval.Str(u.Val("id")), grants)
+			if err != nil {
+				return nil, migErr(err)
+			}
+			have, err := s.actorEffective(ctx, a)
 			if err != nil {
 				return nil, err
 			}
-			want = intersect(ceil, legacyStaff(u.Val("perms")))
-		} else {
-			g, err := parseGrants(grants)
-			if err != nil {
+			// chỉ so quyền tab: mục nhỏ a bị bỏ đã được prepare thêm vào g, mục trần công ty bỏ thì giao lại lúc đọc
+			if err := exceed(msgExceed, expand(g), have.tabsOnly()); err != nil {
 				return nil, err
 			}
-			want = expand(g)
+			if err := s.write(ctx, a, ctID, jsval.Str(u.Val("id")), g); err != nil {
+				return nil, err
+			}
+			return s.UserAccess(ctx, a, id)
 		}
-		if err := s.within(ctx, a, want); err != nil {
+		// bỏ phân quyền riêng = về users.perms: quyền suy ra từ perms cũng không được vượt quyền của admin (kể cả mục nhỏ admin
+		// bị bỏ: về cách cũ thì tài khoản thấy lại mục đó -> 403)
+		ceil, _, err := s.companyCeiling(ctx, ctID)
+		if err != nil {
+			return nil, err
+		}
+		have, err := s.actorEffective(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if err := exceed(msgExceed, intersect(ceil, legacyStaff(u.Val("perms"))), have); err != nil {
 			return nil, err
 		}
 	}
@@ -413,14 +501,10 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 	return s.UserAccess(ctx, a, id)
 }
 
-// within: want phải là tập con quyền thực của a, không thì 403 nêu ô đầu tiên vượt quyền.
-func (s *Service) within(ctx context.Context, a *actor.Actor, want Set) error {
-	have, err := s.actorEffective(ctx, a)
-	if err != nil {
-		return err
-	}
+// exceed: want vượt have -> 403 msg + "phân hệ > tab [> mục] > thao tác" của ô đầu tiên vượt.
+func exceed(msg string, want, have Set) error {
 	if m, t, act, bad := firstOutside(want, have); bad {
-		return apperr.Forbidden(msgExceed + modIdx[m].Label + " > " + tabLabel(modIdx[m], t) + " > " + actionLabel(act))
+		return apperr.Forbidden(msg + modIdx[m].Label + " > " + tabLabel(modIdx[m], t) + " > " + actionLabel(act))
 	}
 	return nil
 }
@@ -441,7 +525,11 @@ func (s *Service) CheckLegacyPerms(ctx context.Context, a *actor.Actor, cur, per
 		return err
 	}
 	want := minus(intersect(ceil, legacyStaff(permsStr(perms))), legacyStaff(permsStr(cur)))
-	return s.within(ctx, a, want)
+	have, err := s.actorEffective(ctx, a)
+	if err != nil {
+		return err
+	}
+	return exceed(msgExceed, want, have.tabsOnly()) // chỉ so quyền tab: users.perms không có mục nhỏ
 }
 
 // permsStr: mảng khoá quyền của client -> chuỗi "a,b" như cột users.perms.
@@ -461,7 +549,7 @@ func permsStr(v any) any {
 // công ty. Quyền thực của nhân viên do admin này cấp đang bị giới hạn thêm bởi quyền của admin (đọc lúc tính); sau thao tác
 // đó giới hạn này mất (granted_by thành null hoặc không còn là admin cùng công ty) -> cắt sẵn dòng của nhân viên theo quyền
 // thực cuối của admin. Quyền thực của nhân viên không đổi (giao đã có sẵn). Subadmin (người cấp có giới hạn như admin) cũng
-// vậy. Không phải admin / subadmin, chưa gắn công ty -> nil.
+// vậy; mục nhỏ người cấp bị bỏ cũng được chép sang. Không phải admin / subadmin, chưa gắn công ty -> nil.
 func (s *Service) FreezeGrantsBy(ctx context.Context, adminID any) error {
 	uid := jsval.Str(adminID)
 	if uid == "" {
@@ -478,10 +566,12 @@ func (s *Service) FreezeGrantsBy(ctx context.Context, adminID any) error {
 	if ctID == "" {
 		return nil
 	}
-	limit, _, err := s.userEffective(ctx, u)
+	st, err := s.userState(ctx, u)
 	if err != nil {
 		return err
 	}
+	limit := st.eff.tabsOnly()
+	limit.addDenies(st.own)
 	rows, err := s.repo.GrantsBy(ctx, ctID, uid)
 	if err != nil {
 		return err
@@ -496,7 +586,9 @@ func (s *Service) FreezeGrantsBy(ctx context.Context, adminID any) error {
 		if _, _, _, extra := firstOutside(cur, clipped); !extra {
 			continue
 		}
-		if err := s.repo.SaveGrant(ctx, ctID, tid, omap.Of("quyen", clipped.Out(), "cap_nhat", s.now())); err != nil {
+		g := clipped.tabsOnly().Out()
+		g = withDenies(withDenies(g, cur), st.own.deniesIn(g))
+		if err := s.repo.SaveGrant(ctx, ctID, tid, omap.Of("quyen", g, "cap_nhat", s.now())); err != nil {
 			return migErr(err)
 		}
 	}
@@ -585,8 +677,14 @@ func (s *Service) targetUser(ctx context.Context, a *actor.Actor, id string, wri
 }
 
 // CheckUserWithin (contracts.AccessGranter): a là subadmin -> quyền thực hiện tại của tài khoản targetID phải nằm trong quyền
-// thực của a, không thì 403 nêu ô đầu tiên vượt (msgTargetExceed). a nil / không phải subadmin -> nil.
+// thực của a, kể cả mục nhỏ (đích thấy mục a bị bỏ thì a không được đặt mật khẩu rồi đăng nhập thay), không thì 403 nêu ô đầu
+// tiên vượt (msgTargetExceed). a nil / không phải subadmin -> nil.
 func (s *Service) CheckUserWithin(ctx context.Context, a *actor.Actor, targetID any) error {
+	return s.checkWithin(ctx, a, targetID, true)
+}
+
+// checkWithin: CheckUserWithin; items false = chỉ so quyền tab.
+func (s *Service) checkWithin(ctx context.Context, a *actor.Actor, targetID any, items bool) error {
 	if a == nil || !a.IsSubAdmin() {
 		return nil
 	}
@@ -609,18 +707,26 @@ func (s *Service) CheckUserWithin(ctx context.Context, a *actor.Actor, targetID 
 	if err != nil {
 		return err
 	}
-	if m, t, act, bad := firstOutside(eff, have); bad {
-		return apperr.Forbidden(msgTargetExceed + modIdx[m].Label + " > " + tabLabel(modIdx[m], t) + " > " + actionLabel(act))
+	if !items {
+		have = have.tabsOnly()
 	}
-	return nil
+	return exceed(msgTargetExceed, eff, have)
 }
 
 // PinGrantedBy (contracts.AccessGranter): a là subadmin vừa tạo / sửa perms nhân viên userID cùng công ty mà nhân viên chưa có
 // dòng phân quyền riêng -> ghi dòng = trần công ty ∩ suy từ users.perms ∩ quyền thực của a, người cấp = a (để sau này vẫn bị
 // giới hạn theo a). Đã có dòng / a nil / không phải subadmin / tài khoản không phải nhân viên khác -> nil.
+// a là admin công ty có mục nhỏ bị bỏ (dòng riêng): cũng ghim như vậy (nhân viên / subadmin chưa có dòng không thấy nhiều hơn a);
+// admin không bị bỏ mục nào -> nil như cũ; đích đang có quyền tab ngoài quyền admin (super cấp) -> không ghim, không cắt của đích.
 func (s *Service) PinGrantedBy(ctx context.Context, a *actor.Actor, userID any) error {
-	if a == nil || !a.IsSubAdmin() {
+	if a == nil || a.IsSuper() || !a.CanManageStaff() {
 		return nil
+	}
+	if !a.IsSubAdmin() {
+		st, err := s.actorState(ctx, a)
+		if err != nil || !st.own.hasDenies() {
+			return err
+		}
 	}
 	uid := jsval.Str(userID)
 	if uid == "" || uid == jsval.Str(a.UID) {
@@ -633,7 +739,7 @@ func (s *Service) PinGrantedBy(ctx context.Context, a *actor.Actor, userID any) 
 	if u == nil {
 		return apperr.NotFound(msgNoUser)
 	}
-	if roleOf(u) != "staff" {
+	if r := roleOf(u); r != "staff" && (a.IsSubAdmin() || r != actor.RoleSubAdmin) {
 		return nil
 	}
 	ctID := jsval.Str(u.Val("cong_ty_id"))
@@ -655,7 +761,45 @@ func (s *Service) PinGrantedBy(ctx context.Context, a *actor.Actor, userID any) 
 	if err != nil {
 		return err
 	}
-	return s.save(ctx, a, ctID, uid, intersect(ceil, legacyStaff(u.Val("perms")), have).Out())
+	want := intersect(ceil, legacyStaff(u.Val("perms")))
+	if !a.IsSubAdmin() {
+		if _, _, _, out := firstOutside(want, have.tabsOnly()); out {
+			return nil
+		}
+	}
+	return s.save(ctx, a, ctID, uid, intersect(want, have).tabsOnly().Out())
+}
+
+// prepare: grants client gửi -> bản chuẩn hoá để lưu cho tài khoản uid ("" = trần công ty).
+//   - Module client không gửi khoá "!" (giao diện cũ) -> giữ mục bị bỏ đang lưu của module đó; có gửi (kể cả {}) -> thay.
+//   - Người lưu không phải super: mục người lưu bị bỏ (state.own) được thêm vào module có cấp quyền, không báo vượt quyền.
+func (s *Service) prepare(ctx context.Context, a *actor.Actor, ctID, uid string, grants any) (*omap.Map, error) {
+	g, err := parseGrants(grants)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.repo.GrantRow(ctx, ctID, uid)
+	if err != nil {
+		return nil, err
+	}
+	if row != nil {
+		raw, _ := grants.(*omap.Map)
+		keep := expand(row.Val("quyen")).onlyDenies()
+		for _, m := range cat.Modules {
+			if mo, ok := raw.Val(m.Key).(*omap.Map); ok && mo.Has(DenyKey) {
+				delete(keep, DenyKey+m.Key)
+			}
+		}
+		g = withDenies(g, keep)
+	}
+	if a == nil || a.IsSuper() {
+		return g, nil
+	}
+	st, err := s.actorState(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return withDenies(g, st.own.deniesIn(g)), nil
 }
 
 // save: chuẩn hoá + ghi (grants null / thiếu = xoá dòng).
@@ -664,10 +808,15 @@ func (s *Service) save(ctx context.Context, a *actor.Actor, ctID, uid string, gr
 		reqcache.Forget(ctx, cacheKey)
 		return migErr(s.repo.DeleteGrant(ctx, ctID, uid))
 	}
-	g, err := parseGrants(grants)
+	g, err := s.prepare(ctx, a, ctID, uid, grants)
 	if err != nil {
-		return err
+		return migErr(err)
 	}
+	return s.write(ctx, a, ctID, uid, g)
+}
+
+// write: ghi dòng phân quyền đã chuẩn hoá (prepare), người cấp = a.
+func (s *Service) write(ctx context.Context, a *actor.Actor, ctID, uid string, g *omap.Map) error {
 	var by any
 	if v := jsval.Str(a.UID); v != "" {
 		by = v

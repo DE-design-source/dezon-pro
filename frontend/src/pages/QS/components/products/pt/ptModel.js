@@ -3,6 +3,7 @@
 import { ptLoaiGop_, ctOf_, ptVal_, ptLibDg_, ptOvrDaSua_, ptDaCo_, ptCanEditF_ } from '../../../lib/phantho.js'
 import { spNorm_ } from '../../../lib/format.js'
 import { lsJson_, ptLoaiLabel_ } from './ptCore'
+import { ptHide, ptLock } from '../list/spItems'
 
 /* Cột của bảng công tác: [khoá, nhãn, class, thông tin ô sửa] (spPTCols_, sanpham.js:1166-1198) */
 export const PT_COLS = [
@@ -106,12 +107,14 @@ export const PT_FLT_KEYS = ['ptLoai', 'ptDvt', 'ptNhom', 'ptDa', 'ptSua', 'min',
 export function ptFltCount_(f) { f = f || {}; let n = 0; PT_FLT_KEYS.forEach(k => { if (f[k]) n++ }); return n }
 /* Dòng gửi /export/cong-tac (ptXlsRows_, sanpham.js:1300-1307) */
 export function ptXlsRows_(rows) {
+  // giá bị bỏ quyền xem (mục nhỏ): ô trống
+  const hNt = ptHide('dgnt'), hDg = ptHide('dg')
   return rows.map((r, i) => ({ stt: i + 1, loai: ptLoaiLabel_(r.loai), hangMuc: (r.r ? r.r + '. ' : '') + r.nhom, noiDung: r.ten,
     dvt: r.dvt, khoiLuong: (r.mode === 'item' ? r.kl : ''), dienTich: (r.mode !== 'item' && r.mode !== 'none' ? r.dt : ''),
-    heSo: (r.mode !== 'item' && r.mode !== 'none' ? r.hs : ''), dgnt: (r.mode === 'item' ? r.dgnt : ''), dg: r.dg, ghiChu: r.gc }))
+    heSo: (r.mode !== 'item' && r.mode !== 'none' ? r.hs : ''), dgnt: (r.mode === 'item' && !hNt ? r.dgnt : ''), dg: hDg ? '' : r.dg, ghiChu: r.gc }))
 }
 /* Ô sửa được ở chế độ Edit (spCellEditable_ nhánh Phần thô) */
-export const ptCellEditable_ = (c, r) => !!c.e && (c.e.f === 'thuTu' ? !!ctOf_(r.a) : ptCanEditF_(r.sec, c.e.f))
+export const ptCellEditable_ = (c, r) => !!c.e && !ptLock(c.k) && (c.e.f === 'thuTu' ? !!ctOf_(r.a) : ptCanEditF_(r.sec, c.e.f))
 /* Giá trị đang có của 1 ô sửa được: Thứ tự lấy từ công tác CSDL, còn lại theo ptVal_ (có giá sửa tay) */
 export function ptCellVal_(r, f, ovr) {
   if (f === 'thuTu') { const c = ctOf_(r.a); return c ? (Number(c.thuTu) || 0) : '' }

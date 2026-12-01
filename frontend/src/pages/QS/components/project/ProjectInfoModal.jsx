@@ -13,6 +13,8 @@ import {
 } from './projectActions'
 import { escOnTop_ } from './projectShell'
 import { useQsCan } from '../../state/qsAccess'
+import { useQsStore } from '../../state/store'
+import { useItemOff } from './itemAccess'
 import './project.css'
 
 /* Hộp "Thông tin dự án" (port projInfoModal / projInfoInner_, PUB/app.js:2117-2172; shot modal-project-info.png).
@@ -25,6 +27,8 @@ const s = v => (v == null ? '' : String(v))
 export default function ProjectInfoModal({ onClose }) {
   const { cur, projects, selectProject } = useQs()
   const qsCan = useQsCan()   // N21: QS > Dự án > Thêm (bản nháp); sửa / xoá chặn ở projectActions
+  const off = useItemOff()   // N21 cấp 4: Thông tin dự án (mất quyền giữa chừng thì đóng), Điện thoại khách hàng
+  const infoOff = off('duan', 'info')
   const [ver, setVer] = useState(0)   // tăng sau mỗi lần lưu -> dựng lại form từ dữ liệu mới (như projModalRefresh_)
   const closeRef = useRef(onClose)
   const ovRef = useRef(null)
@@ -35,8 +39,8 @@ export default function ProjectInfoModal({ onClose }) {
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
   }, [])
-  useEffect(() => { if (!cur) closeRef.current() }, [cur])
-  if (!cur) return null
+  useEffect(() => { if (!cur || infoOff) closeRef.current() }, [cur, infoOff])
+  if (!cur || infoOff) return null
   const gr = currentGroup(projects, cur)
   const bump = ok => { if (ok) setVer(v => v + 1) }
 
@@ -54,7 +58,7 @@ export default function ProjectInfoModal({ onClose }) {
                 <span className="qs-pi-sw-ic"><Icon name="building" size={18} /></span>
                 <div style={{ minWidth: 0 }}>
                   <div className="qs-pi-sw-name">{gr.name}</div>
-                  <div className="qs-pi-sw-sub">{(cur.khachHang || 'Chưa có khách hàng') + (cur.sdt ? ' · ' + cur.sdt : '') + ' · ' + gr.drafts.length + ' bản nháp'}</div>
+                  <div className="qs-pi-sw-sub">{(cur.khachHang || 'Chưa có khách hàng') + (cur.sdt && !off('duan', 'khachSdt') ? ' · ' + cur.sdt : '') + ' · ' + gr.drafts.length + ' bản nháp'}</div>
                 </div>
               </div>
               <div className="qs-pi-tabs">
@@ -89,6 +93,11 @@ export default function ProjectInfoModal({ onClose }) {
 function ReportCard({ gr, cur }) {
   const { lines, projData } = useQs()
   const { map, users, canEdit } = usePhuTrach()
+  /* N21 cấp 4: khối Báo cáo + từng số theo mục của QS > Dự án; Lợi nhuận còn theo mục lợi nhuận của tab đang mở */
+  const off = useItemOff()
+  const tab = useQsStore(st => st.tab)
+  const lnOn = !off('duan', 'kpiLoiNhuan') && !off(tab, 'kpiLoiNhuan') && !off(tab, 'kpiLn')
+  const bienOn = !off('duan', 'kpiBien') && !off(tab, 'kpiBien')
   const key = gr.drafts.length ? gr.drafts[0].maDA : cur.maDA
   const roles = ptRoles_(map[key])
   const nPt = new Set([...roles.ql, ...roles.dp, ...roles.th].map(u => String(u).toLowerCase())).size
@@ -114,7 +123,7 @@ function ReportCard({ gr, cur }) {
           {!canEdit && !nPt && <small className="qs-pi-rp-hint">Quản trị giao nhân sự ở đây hoặc cột Phụ trách của Danh sách dự án.</small>}
         </div>
       </section>
-      <section className="qs-pi-scard">
+      {!off('duan', 'infoReport') && <section className="qs-pi-scard">
         <div className="qs-pi-sh"><h3>Báo cáo dự án</h3><span>{draftName_(cur, gr.idx < 0 ? 0 : gr.idx)}</span></div>
         <div className="qs-pi-rp-sec">
           {row('Trạng thái', cur.trangThai || 'Bản nháp')}
@@ -123,13 +132,13 @@ function ReportCard({ gr, cur }) {
           {row('Số bản nháp', gr.drafts.length)}
           {row('Kiến trúc sư', cur.kienTrucSu || '—')}
           {row('Dòng sản phẩm', ls.length)}
-          {row('Giá trị báo giá', T ? money(T.total) + ' đ' : 'Chưa có báo giá')}
-          {T && row('Lợi nhuận', money(T.ln) + ' đ · ' + (Math.round(T.bien * 10) / 10).toLocaleString('vi-VN') + '%')}
+          {!off('duan', 'statTong') && row('Giá trị báo giá', T ? money(T.total) + ' đ' : 'Chưa có báo giá')}
+          {T && (lnOn || bienOn) && row('Lợi nhuận', [lnOn && money(T.ln) + ' đ', bienOn && (Math.round(T.bien * 10) / 10).toLocaleString('vi-VN') + '%'].filter(Boolean).join(' · '))}
           <div className="qs-pi-rp-r col"><span>Nhà cung cấp</span>
             {ncc.length ? <div className="qs-pi-rp-ncc">{ncc.map(n => <i key={n}>{n}</i>)}</div> : <b>—</b>}
           </div>
         </div>
-      </section>
+      </section>}
     </aside>
   )
 }
@@ -145,10 +154,11 @@ function Field({ label, value, onChange, type, wide, ro, children }) {
 
 function SharedCard({ p, onSaved }) {
   const canE = useQsCan()('duan', 'edit')   // N21: không có quyền Sửa = chỉ xem
+  const sdtOff = useItemOff()('duan', 'khachSdt')   // N21 cấp 4: không thấy và không gửi số điện thoại
   const [f, setF] = useState({ ten: s(p.ten), kienTrucSu: s(p.kienTrucSu), khachHang: s(p.khachHang), sdt: s(p.sdt), diaChi: s(p.diaChi), linkDezon: s(p.linkDezon) })
   const [busy, setBusy] = useState(false)
   const set = k => v => setF(x => ({ ...x, [k]: v }))
-  async function save() { setBusy(true); const ok = await saveProjectShared(f); setBusy(false); onSaved(ok) }
+  async function save() { setBusy(true); const ok = await saveProjectShared(sdtOff ? { ...f, sdt: undefined } : f); setBusy(false); onSaved(ok) }
   return (
     <div className="qs-pi-card">
       <div className="qs-pi-card-h"><span className="qs-pi-card-ic"><Icon name="building" size={18} /></span><h3>Thông tin dự án</h3></div>
@@ -158,7 +168,7 @@ function SharedCard({ p, onSaved }) {
           <Field label="Tên dự án" value={f.ten} onChange={set('ten')} ro={!canE} />
           <Field label="Kiến trúc sư" value={f.kienTrucSu} onChange={set('kienTrucSu')} ro={!canE} />
           <Field label="Khách hàng" value={f.khachHang} onChange={set('khachHang')} ro={!canE} />
-          <Field label="Số điện thoại" value={f.sdt} onChange={set('sdt')} ro={!canE} />
+          {!sdtOff && <Field label="Số điện thoại" value={f.sdt} onChange={set('sdt')} ro={!canE} />}
           <Field label="Địa chỉ" value={f.diaChi} onChange={set('diaChi')} ro={!canE} />
           <Field label="Link dự án trên Dezon" wide>
             <div className="qs-pi-link">
@@ -182,6 +192,8 @@ function SharedCard({ p, onSaved }) {
 function DraftCard({ p, idx, many, onSaved }) {
   const can = useQsCan()
   const canDel = can('duan', 'delete')
+  const off = useItemOff()   // N21 cấp 4: VAT (xem / sửa)
+  const vatOff = off('duan', 'statVat'), vatRo = vatOff || off('duan', 'statVat', 'edit')
   const canE = can('duan', 'edit')   // N21: không có quyền Sửa = chỉ xem
   const [f, setF] = useState({
     tenBanNhap: s(p.tenBanNhap), trangThai: s(p.trangThai), vat: s(p.vat), maBaoGia: s(p.maBaoGia), quyMo: s(p.quyMo),
@@ -193,7 +205,7 @@ function DraftCard({ p, idx, many, onSaved }) {
   const set = k => v => setF(x => ({ ...x, [k]: v }))
   /* Trạng thái cũ / lạ quy về 1 trong 3 loại (ttChuan_): Bản nháp -> Đang báo giá, Hoàn thành -> Đã thực hiện */
   const tt = ttChuan_(f.trangThai)
-  async function save() { setBusy(true); const ok = await saveDraftInfo({ ...f, trangThai: tt }, p); setBusy(false); onSaved(ok) }
+  async function save() { setBusy(true); const ok = await saveDraftInfo({ ...f, trangThai: tt, ...(vatRo ? { vat: undefined } : null) }, p); setBusy(false); onSaved(ok) }
   return (
     <div className="qs-pi-card">
       <div className="qs-pi-card-h">
@@ -211,7 +223,7 @@ function DraftCard({ p, idx, many, onSaved }) {
               {TRANG_THAI.map(o => <option key={o}>{o}</option>)}
             </select>
           </Field>
-          <Field label="VAT (%)" type="number" value={f.vat} onChange={set('vat')} ro={!canE} />
+          {!vatOff && <Field label="VAT (%)" type="number" value={f.vat} onChange={set('vat')} ro={!canE || vatRo} />}
           <Field label="Mã báo giá" value={f.maBaoGia} onChange={set('maBaoGia')} ro={!canE} />
           <Field label="Quy mô" value={f.quyMo} onChange={set('quyMo')} ro={!canE} />
           <Field label="Tổng DT XD (m²)" value={f.tongDT} onChange={set('tongDT')} ro={!canE} />

@@ -5,7 +5,7 @@
 import * as api from '../../../api/qsApi'
 import { downloadPost } from '../../../api/files'
 import { getState, setState, subscribe, reloadProducts, refreshNotifCount, newTmpId } from '../../../state/store'
-import { addLine, updateLine, deleteLines } from '../../../state/qsGuard'
+import { addLine, updateLine, deleteLines, lineFieldsDenied } from '../../../state/qsGuard'
 import { qsToast as toast, qsConfirm, qsAlert, qsAsk } from '../../common/dialogs'
 import { money } from '../../../lib/format.js'
 import { addProdSame_, addProdBuild_, addProdSl_, addProdFloor_, prodNode_ } from '../../../lib/calc.js'
@@ -184,7 +184,7 @@ export function addProdObj(p, sl) {
   const sf = st.selFloor
   const floor = addProdFloor_(undefined, (sf != null && (sf === '' || fl.indexOf(sf) >= 0)) ? sf : (fl[0] || ''))
   const nd = String(prodNode_(p, st.node, false) || st.node || '')
-  const same = addProdSame_(st.lines, p, floor, nd, '', st.node)
+  const same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(st.lines, p, floor, nd, '', st.node)
   if (same) {
     toast('+' + sl + ' số lượng: ' + p.ten)
     return updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
@@ -222,7 +222,7 @@ export async function spAddToProjects(p, maDAs, sl) {
       if (maDA === curMa) { await addProdObj(p, sl); ok++; continue }
       const lines = (await api.getLines(maDA)) || []
       const nd = String(prodNode_(p, st.node, false) || st.node || '')
-      const same = addProdSame_(lines, p, '', nd, '', st.node)
+      const same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(lines, p, '', nd, '', st.node)
       if (same) await api.updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
       else await api.addLine(maDA, addProdBuild_(p, st.products, nd, '', sl, '', st.node, newTmpId()).prod, sl)
       ok++

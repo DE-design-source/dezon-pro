@@ -21,6 +21,7 @@ import CtForm from './CtForm'
 import PtFileImport from './PtFileImport'
 import { useCtImp, ctGet, ctSet, ctForm, newForm_, ctPendUid_ } from './ctImpStore'
 import './ptImport.css'
+import { useSpItems, impDeny } from '../../products/list/spItems'
 
 /* Nhập dữ liệu · ngành "Xây dựng · công tác phần thô" (renderImportPT_ phần form + danh sách, ctRecentList_, ctImpSave, ctPendEdit_,
    ctPendDel_, ctPendCommit_ / ctPendCommitRun_, ctFormRead_ - PUB/nhap.js:872-1025, phantho.js:1068-1083).
@@ -46,12 +47,19 @@ function ctFormRead_(form) {
     thuTu: ctThuTuIn_(d.thuTu) }
 }
 
+/* Giá nhà thầu bị bỏ quyền (mục nhỏ ptGia): không gửi */
+function boGiaNT_(d) { const o = { ...d }; delete o.dgnt; return o }
+
 export default function ImportPt() {
   const { cur, congTac, navigate, setHmNode } = useQs()
+  useSpItems()
+  // mục nhỏ của quyền: nhập từ file, ghi danh, công tác vừa nhập (bị bỏ thì chỉ còn danh sách chờ lưu)
+  const noRecent = impDeny('recent'), noGhi = impDeny('ghi')
   const onTab = useQsStore(s => s.tab) === 'import'
   const form = useCtImp(s => s.form)
   const pd = useCtImp(s => s.pending)
-  const ps = useCtImp(s => s.sessionAdded)
+  const ps0 = useCtImp(s => s.sessionAdded)
+  const ps = noRecent ? [] : ps0
   const pendEdit = useCtImp(s => s.pendEdit)
   const committing = useCtImp(s => s.committing)
   const commitText = useCtImp(s => s.commitText)
@@ -79,7 +87,7 @@ export default function ImportPt() {
     if (!d.loai) { qsToast('Chọn Loại báo giá'); return }
     if (!d.mode) { qsToast('Chọn Cách tính'); return }
     if (d.thuTu === null) { qsToast('Thứ tự phải là số nguyên không âm (hoặc để trống)'); return }
-    const ghi = !!F.ghi
+    const ghi = !!F.ghi && !impDeny('ghi')
     const st = ctGet(), x = st.pendEdit ? st.pending.filter(p => p.uid === st.pendEdit)[0] : null
     if (x) {
       ctSet(s => ({ pending: s.pending.map(p => (p.uid === x.uid ? { uid: p.uid, d, ghi } : p)) }))
@@ -123,7 +131,7 @@ export default function ImportPt() {
     for (let k = 0; k < ds.length; k++) {
       const x = ds[k]
       try {
-        const kq = await api.ctSave(x.d)
+        const kq = await api.ctSave(impDeny('ptGia') ? boGiaNT_(x.d) : x.d)
         ok++; daLuu.push(x)
         const row = (kq && kq.rows && kq.rows[0]) || x.d
         ctSet(s => ({ sessionAdded: [row].concat(s.sessionAdded) }))
@@ -145,7 +153,7 @@ export default function ImportPt() {
     let them = 0
     if (cur) {
       const tpl = ptTpl_(cur.maDA, list), refs = []
-      daLuu.filter(x => x.ghi).forEach(x => {
+      daLuu.filter(x => x.ghi && !impDeny('ghi')).forEach(x => {
         const d = x.d
         const si = tpl.findIndex(t => t.db && t.t === d.hangMuc && ptLoaiGop_(ptSecLoai_(t)) === ptLoaiGop_(d.loai))
         const ii = si >= 0 ? tpl[si].items.findIndex(a => { const c = ctOf_(a); return c && c.ten === d.ten }) : -1
@@ -193,14 +201,14 @@ export default function ImportPt() {
   return (
     <div className="qsi-layout">
       <div className="qsi-dbwrap qsip-wrap" ref={formRef}>
-        <PtFileImport />
+        {!impDeny('bulk') && <PtFileImport />}
         <ImgUpBlock key={form.seq} acc={acc} title="Ảnh công tác" moreLabel="Hình chi tiết công tác" mainOptional active={onTab} />
         <CtForm form={form} set={setForm} hmList={hmList} congTac={congTac} />
         <div className="qsi-savebar">
           {sua ? <div className="qsi-pe-note"><QsIcon name="edit" size={14} /> Đang sửa 1 công tác trong danh sách chờ — chỉnh xong bấm <b>Cập nhật</b></div> : null}
-          <label className="qsi-ghck qsip-ghck"><input type="checkbox" checked={!!form.ghi}
+          {!noGhi && <label className="qsi-ghck qsip-ghck"><input type="checkbox" checked={!!form.ghi}
             onChange={e => { const on = e.target.checked; ctSet(s => ({ ghiAll: on, form: { ...s.form, ghi: on } })) }} />
-            {' '}Thêm luôn vào bảng khái toán của dự án đang chọn{cur ? (' — ' + cur.ten) : ' (chưa chọn dự án)'}</label>
+            {' '}Thêm luôn vào bảng khái toán của dự án đang chọn{cur ? (' — ' + cur.ten) : ' (chưa chọn dự án)'}</label>}
           {sua ? (
             <>
               <button className="qsi-btn qsi-blue qsi-block" disabled={!!waitTxt} onClick={impSave}>{waitTxt || <><QsIcon name="check" size={15} /> Cập nhật vào danh sách chờ</>}</button>
@@ -216,12 +224,12 @@ export default function ImportPt() {
       </div>
 
       <div className="qsi-recent">
-        <div className="qsi-recent-h">Công tác vừa nhập (phiên này) <span className="qsi-rcount">{pad2(pd.length + ps.length)}</span></div>
-        <div className="qsi-recent-note">Danh sách này chỉ ghi lại thao tác của <b>phiên đang mở</b> — tải lại trang sẽ trống. Công tác đã lưu <b>vẫn nằm trong Database</b>: <a onClick={xemDanhSach}>xem Danh sách sản phẩm →</a></div>
+        <div className="qsi-recent-h">{noRecent ? 'Chờ lưu' : 'Công tác vừa nhập (phiên này)'} <span className="qsi-rcount">{pad2(pd.length + ps.length)}</span></div>
+        {!noRecent && <div className="qsi-recent-note">Danh sách này chỉ ghi lại thao tác của <b>phiên đang mở</b> — tải lại trang sẽ trống. Công tác đã lưu <b>vẫn nằm trong Database</b>: <a onClick={xemDanhSach}>xem Danh sách sản phẩm →</a></div>}
         <div className="qsi-recent-b">
           {pd.length ? <><div className="qsi-pc-hd">Chờ lưu <span>{pd.length}</span><i>Chưa vào Database</i></div><div className="qsi-pc-list">{cards}</div></> : null}
           {pd.length && ps.length ? <div className="qsi-pc-hd qsi-done">Đã lưu vào Database <span>{ps.length}</span></div> : null}
-          {(ps.length || !pd.length) ? (
+          {(ps.length || !pd.length) && !noRecent ? (
             <table className="qsi-rtbl">
               <thead><tr><th className="qsi-c">Sửa</th><th className="qsi-c">STT</th><th>Nội dung công việc</th><th className="qsi-c">Hình ảnh</th><th>Loại báo giá</th><th>Đơn giá</th></tr></thead>
               <tbody>{ps.length ? ps.map((c0, i) => {

@@ -12,6 +12,7 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 )
 
 // Yêu cầu sửa thông tin dự án (chỉ bản Go, migration 0037, bảng yeu_cau_sua_du_an = project_edit_requests).
@@ -135,6 +136,9 @@ func (s *Service) RequestProjectEdit(ctx context.Context, a *actor.Actor, maDA a
 		return nil, apperr.New("Không tìm thấy dự án")
 	}
 	fields := jsval.AsMap(fieldsV)
+	if fields.Has("vat") && s.itemLocked(ctx, a, vatItems) && qscore.N(fields.Val("vat")) != qscore.N(cur.Val("vat")) {
+		return nil, deniedErr("VAT")
+	}
 	changes, olds := omap.New(), omap.New()
 	for _, k := range ycKeys {
 		if !fields.Has(k) {

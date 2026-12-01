@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { useQs } from '../state/QsData'
-import { useQsCan } from '../state/qsAccess'
+import { useQsCan, useQsItem } from '../state/qsAccess'
+import { lineFieldsDenied } from '../state/qsGuard'
+import { allowedCols, colEditable, colDenied } from '../lib/itemCols.js'
 import { useLinesSheet } from '../state/useLinesSheet'
 import { histOf, setHist, setState, isTmp, DEFAULT_NODE, histPushView } from '../state/store'
 import { useTicks, tickClick_, tickSet_, tickClear_ } from '../state/tickSel'
@@ -14,7 +16,7 @@ import { PtFilters, PtLibrary, usePtLibCount } from './phantho/PtLibrary'
 import PtDetail from './phantho/PtDetail'
 import { ptSetVat } from './phantho/ptActions'
 import { usePtUi } from './phantho/ptState'
-import { PT_COLS } from './phantho/ptModel'
+import { ptColsOk } from './phantho/ptPerm'
 import { useFold, foldToggle_ } from './project/projectShell'
 import ProductThumb from './common/ProductThumb'
 import ImgViewer from './common/ImgViewer'
@@ -27,12 +29,12 @@ import { TREE, nodeName, customGroups } from '../lib/tree.js'
 import { money } from '../lib/format.js'
 import { vatOf_ } from '../lib/quote.js'
 import { lineDocs_ } from '../lib/productFields.js'
-import { lnDiff_, lnDiffTip_, spOfLine_, giaLechList_ } from '../lib/bocSync.js'
+import { lnDiffTip_, spOfLine_, giaLechList_ } from '../lib/bocSync.js'
 import { CHUA_PHAN_TANG, floorsList } from '../lib/sheetModel.js'
 import {
   ROW_NUM_WIDTH, colLetter, tkColumns, lineText, lineApply, lineNumber, tkFlatten, tkEntryText, tkSheetSua_, TK_SO, TK_PRICE_KEYS, tkXlsxBody,
 } from './breakdown/sheet/tkModel'
-import { useTkCols, setColsMap, hideCol, showAllCols, moveCol, setColW, quickPreset, sameCols, toggleQuick, startEdit, cancelEdit, endEdit, resetColW } from './breakdown/sheet/tkCols'
+import { useTkCols, tkView, setColsMap, hideCol, showAllCols, moveCol, setColW, quickPreset, sameCols, toggleQuick, startEdit, cancelEdit, endEdit, resetColW } from './breakdown/sheet/tkCols'
 import { PT_LOAI_NHOM, ptLoaiNgan, ptSheetPick_, mmLoai_, usePtLoai } from './breakdown/sheet/ptLoai'
 import * as act from './breakdown/sheet/bocActions'
 import TreePopover from './breakdown/sheet/TreePopover'
@@ -55,8 +57,10 @@ const CATALOG_DEFAULT = 440
 const TK_RN_W = 36
 const CATALOG_MIN = 300
 const CATALOG_MAX = 760
+const TK_KEYS = COLS.map(c => c[0])
 const INITIAL_SEL = { a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }
 const NO_FAVS = new Set()
+const NO_SORT = { key: '', dir: 'asc' }
 const TK_DATALISTS = { khuVuc: PHONG_LIST }
 
 function lsGet(k) { try { return localStorage.getItem(k) || '' } catch (e) { return '' } }
@@ -82,6 +86,18 @@ export default function BreakdownTab() {
   /* Phân quyền N21: QS > Bóc tách > Thêm / Sửa / Xoá / Xuất (ghi dòng còn được chặn ở state/qsGuard.js) */
   const qsCan = useQsCan()
   const canC = qsCan('boc', 'create'), canE = qsCan('boc', 'edit'), canD = qsCan('boc', 'delete'), canX = qsCan('boc', 'export')
+  /* Mục nhỏ của tab (cột, số liệu, khối): bị bỏ thì không có trên giao diện; colsOk = khoá cột được xem, colsSua = khoá cột được sửa.
+     Cột lọc ở tầng tính cột hiện, bộ cột đã lưu của người dùng giữ nguyên */
+  const qi = useQsItem()
+  const colsOk = allowedCols('boc', TK_KEYS).join('|')
+  const colsSua = TK_KEYS.filter(k => colEditable('boc', k)).join('|')
+  const okCol = useMemo(() => new Set(colsOk.split('|')), [colsOk])
+  const coCatalog = qi('boc', 'catalog'), coInfo = qi('boc', 'productInfo'), coHist = qi('boc', 'history'), coToolbar = qi('boc', 'toolbar')
+  const coCols = qi('boc', 'colTools'), coTree = qi('boc', 'tree'), coBulk = qi('boc', 'bulkBar')
+  const coSheet = qi('boc', 'viewSheet'), coPlain = qi('boc', 'viewPlain')
+  const coGiaMuc = act.giaSyncOk()
+  const coGiaSync = canE && coGiaMuc
+  const coPick = canE && !lineFieldsDenied(act.PICK_F).length
   /* Đề mục 3.1: thư viện + bước chọn + panel công tác của Phần thô cắm vào khung Bóc tách; đầu bảng dùng tổng Phần thô
      (renderPTLibrary phantho.js:1226-1295, ptShowDetail_ 1908-1932, ptTotalsBar_ 2331-2338, tkCount 2287) */
   const ptCount = usePtLibCount()
@@ -92,11 +108,15 @@ export default function BreakdownTab() {
   const { groups } = facade
   const colState = useTkCols()
 
-  const [view, setViewState] = useState(() => (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet'))
+  const [viewSel, setViewState] = useState(() => (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet'))
+  /* Chỉ được 1 kiểu bảng thì dùng kiểu đó; bị bỏ cả hai vẫn là Bảng thường */
+  const view = coSheet && coPlain ? viewSel : (coSheet ? 'sheet' : 'plain')
   const [sheetSel, setSheetSel] = useState(() => lsGet('qs_sheet'))
   const [targetId, setTargetId] = useState('')
-  const [catalogOpen, setCatalogOpen] = useState(true)
-  const [panel, setPanel] = useState(null)
+  const [catalogOpenSel, setCatalogOpen] = useState(true)
+  const catalogOpen = catalogOpenSel && coCatalog
+  const [panelSel, setPanel] = useState(null)
+  const panel = panelSel === 'cols' && !coCols ? null : panelSel
   const [full, setFull] = useState(false)
   const [catalogW, setCatalogW] = useState(CATALOG_DEFAULT)
   const [resizing, setResizing] = useState(false)
@@ -104,11 +124,15 @@ export default function BreakdownTab() {
   const [dragProduct, setDragProduct] = useState(null)
   const dragSl = useRef(null)
   const [drop, setDrop] = useState(null)
-  const [detail, setDetail] = useState(null)
+  const [detailSel, setDetail] = useState(null)
+  const detail = coInfo ? detailSel : null
   const [detailSl, setDetailSl] = useState(null)
   const [flash, setFlash] = useState(null)
-  const [sort, setSort] = useState({ key: '', dir: 'asc' })
-  const [colFilter, setColFilter] = useState({})
+  const [sortSel, setSort] = useState(NO_SORT)
+  const [colFilterSel, setColFilter] = useState({})
+  /* Cột bị bỏ quyền xem: không còn sắp xếp / lọc theo cột đó */
+  const sort = !sortSel.key || okCol.has(sortSel.key) ? sortSel : NO_SORT
+  const colFilter = useMemo(() => { const m = {}; Object.keys(colFilterSel).forEach(k => { if (okCol.has(k)) m[k] = colFilterSel[k] }); return m }, [colFilterSel, okCol])
   const [cfRules, setCfRules] = useState({})
   const [freezeN, setFreezeN] = useState(0)
   const [frzRows, setFrzRows] = useState(0)
@@ -124,8 +148,10 @@ export default function BreakdownTab() {
   const sheetTick = useRef(false)
   const [adderKey, setAdderKey] = useState(0)
   const [pop, setPop] = useState(null)   // {kind, anchor, ...}
-  const [presetDock, setPresetDock] = useState(false)   // khung "Chọn nhanh cột" bên trái vùng bảng
-  const [histDock, setHistDock] = useState(null)   // khung "Lịch sử" cạnh cột sản phẩm: 'recent' | 'ops'
+  const [presetDockSel, setPresetDock] = useState(false)   // khung "Chọn nhanh cột" bên trái vùng bảng
+  const [histDockSel, setHistDock] = useState(null)   // khung "Lịch sử" cạnh cột sản phẩm: 'recent' | 'ops'
+  const presetDock = presetDockSel && coCols
+  const histDock = coHist ? histDockSel : null
   const histLast = useRef('recent')   // 1 nút Lịch sử: mở lại đúng tab dùng lần trước
   const toggleHist = () => setHistDock(v => (v ? null : histLast.current))
   const pickHistTab = t => { histLast.current = t; setHistDock(t) }
@@ -179,20 +205,22 @@ export default function BreakdownTab() {
   useEffect(() => { setPcAlignX(catalogOpen ? catalogW + 12 : 0) }, [catalogOpen, catalogW])
 
   /* ---- Cột: 27 cột theo thứ tự đã lưu, cột ẩn theo bộ cột của tài khoản ---- */
-  const allOn = useMemo(() => { const m = {}; COLS.forEach(c => { m[c[0]] = true }); return m }, [])
+  const allOn = useMemo(() => { const m = {}; COLS.forEach(c => { m[c[0]] = okCol.has(c[0]) }); return m }, [okCol])
   const columns = useMemo(() => {
-    const vis = tkColumns(colState.order, colState.cols, node, colState.w, freezeN, 1100)
+    const on = {}; COLS.forEach(c => { on[c[0]] = !!colState.cols[c[0]] && okCol.has(c[0]) })
+    const vis = tkColumns(colState.order, on, node, colState.w, freezeN, 1100)
     const pin = {}; vis.forEach(c => { pin[c.key] = c.pin })
     return tkColumns(colState.order, allOn, node, colState.w, 0, 1100).map(c => ({ ...c, pin: !!pin[c.key] }))
-  }, [colState, node, freezeN, allOn])
+  }, [colState, node, freezeN, allOn, okCol])
   const hiddenCols = useMemo(() => new Set(COLS.map(c => c[0]).filter(k => !colState.cols[k])), [colState.cols])
   const visibleCols = columns.filter(c => !hiddenCols.has(c.key))
   const onHiddenCols = useCallback(set => {
     const m = {}; COLS.forEach(c => { m[c[0]] = !set.has(c[0]) }); m.ten = true
     setColsMap(m)
-  }, [])
+  }, [])   // cột bị bỏ quyền: hiddenCols giữ đúng trạng thái đã lưu nên không đổi
 
   /* ---- Cách đọc / ghi ô của dòng Line ---- */
+  const sua = useMemo(() => { const m = {}; colsSua.split('|').forEach(k => { m[k] = true }); return m }, [colsSua])
   const adapter = useMemo(() => ({
     rowId: r => r.lineId,
     cellText: (r, k, stt) => lineText(r, k, stt),
@@ -201,12 +229,12 @@ export default function BreakdownTab() {
     cellNumber: lineNumber,
     entryText: tkEntryText,
     colLetter,
-    editable: canE ? tkSheetSua_ : () => false,
+    editable: canE ? (k => tkSheetSua_(k) && sua[k]) : () => false,
     isNumeric: k => !!TK_SO[k],
     isFav: r => { const p = spOfLine_(r, products); return !!(p && p.yeuThich) },
     priceKeys: TK_PRICE_KEYS,
     rowNumWidth: TK_RN_W,   // ô góc vuông: cột số 1-2-3 rộng = hàng chữ A-B-C cao (QS.css .qs-tk-grid .qs-bd-letters)
-  }), [products, canE])
+  }), [products, canE, sua])
   const flatten = useCallback((gs, pred) => tkFlatten(gs, pred, sort), [sort])
   const dispFlat = useMemo(() => tkFlatten(groups, basePred, sort), [groups, basePred, sort])
   const dispItems = dispFlat.filter(e => e.type === 'item')
@@ -366,7 +394,7 @@ export default function BreakdownTab() {
     if (c.key === 'hinhAnh') {
       if (!l.hinhAnh) return ''
       const src = img1(l.hinhAnh)
-      return <ProductThumb product={l} size={120} src={src} onClick={() => setXemSP(l)} title="Bấm để xem nhanh sản phẩm (ảnh lớn, thông số)" className="qs-tk-img" />
+      return <ProductThumb product={l} size={120} src={src} onClick={coInfo ? () => setXemSP(l) : undefined} title={coInfo ? 'Bấm để xem nhanh sản phẩm (ảnh lớn, thông số)' : undefined} className="qs-tk-img" />
     }
     if (c.key === 'taiLieu') {
       const dl = lineDocs_(l, products)
@@ -381,7 +409,7 @@ export default function BreakdownTab() {
     /* Chip ⟳ và nút ⌕ chỉ có ở Bảng thường (cellInput app.js:1919-1922); Bảng tính của bản gốc không vẽ chip */
     if (c.key === 'ten') {
       if (!plain) return undefined
-      const d = lnDiff_(l, products)
+      const d = act.lnDiffQ(l, products)
       return (
         <span className="qs-tk-tencell">
           <span className="qs-tk-tentext">{info.live != null ? info.live : (l.ten || '')}</span>
@@ -391,7 +419,7 @@ export default function BreakdownTab() {
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v5h-5" /></svg>
             </button>
           )}
-          {plain && canE && (
+          {plain && coPick && (
             <button className="qs-tk-pickb" title="Chọn sản phẩm từ danh mục" onMouseDown={ev => ev.stopPropagation()}
               onClick={ev => setPop({ kind: 'pick', anchor: ev.currentTarget, line: l })}>⌕</button>
           )}
@@ -399,7 +427,7 @@ export default function BreakdownTab() {
       )
     }
     /* Dòng gạch: nút quy đổi m² / hao hụt / hộp ở ô Số lượng (GachPop) */
-    if (c.key === 'soLuong' && laGach_(l) && canE) {
+    if (c.key === 'soLuong' && laGach_(l) && canE && sua.soLuong) {
       const g = l.extra && l.extra.gach
       return (
         <span className="qs-tk-slcell">
@@ -409,7 +437,7 @@ export default function BreakdownTab() {
         </span>
       )
     }
-    if (c.key === 'lnPct' && plain && canE) {   // nút ▾ chỉ ở Bảng thường như bản gốc
+    if (c.key === 'lnPct' && plain && canE && sua.lnPct) {   // nút ▾ chỉ ở Bảng thường như bản gốc
       return (
         <span className="qs-tk-lncell">
           <span>{info.live != null ? info.live : lineText(l, 'lnPct')}</span>
@@ -423,9 +451,9 @@ export default function BreakdownTab() {
 
   const cfClass = l => {
     const r = cfRules; let s = ''
-    if (r.ln0 && lnVnd_(l) < 0) s += ' cf-red'
-    if (r.noPrice && !(Number(l.donGiaBan) || 0)) s += ' cf-yellow'
-    if (r.sl0 && !(Number(l.soLuong) || 0)) s += ' cf-grey'
+    if (r.ln0 && okCol.has('lnVnd') && lnVnd_(l) < 0) s += ' cf-red'
+    if (r.noPrice && okCol.has('donGia') && !(Number(l.donGiaBan) || 0)) s += ' cf-yellow'
+    if (r.sl0 && okCol.has('soLuong') && !(Number(l.soLuong) || 0)) s += ' cf-grey'
     return s
   }
   const rowClass = e => (e.type === 'item' ? cfClass(e.r) + (selSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '') : '')
@@ -457,7 +485,7 @@ export default function BreakdownTab() {
     if (plain || !cur) return
     if (info && info.fullRow && ids.length) { tickClear_(); tickSet_(cur.maDA, ids); sheetTick.current = true } else if (sheetTick.current) { sheetTick.current = false; tickClear_() }
   }
-  const barOn = visible && !isPT && selShown.length > 0
+  const barOn = visible && !isPT && coBulk && selShown.length > 0
   useEffect(() => {
     if (!barOn) return undefined
     const onKey = ev => { if (ev.key === 'Escape') clearSel() }
@@ -500,6 +528,7 @@ export default function BreakdownTab() {
     copyCell: t => { copyText(String(t || '')); toast('Đã sao chép: ' + String(t || '').slice(0, 40)) },
     copyRow: l => { copyText(visibleCols.map(c => { const v = cellSortVal_(l, c.key); return v == null ? '' : String(v) }).join('\t')); toast('Đã sao chép cả dòng — dán được thẳng vào Excel') },
     pasteCell: async (l, key) => {
+      if (colDenied('boc', key)) { toast('Bạn chưa được cấp quyền sửa cột này'); return }
       let txt = ''
       try { txt = await navigator.clipboard.readText() } catch (e) { toast('Trình duyệt chặn đọc clipboard — bấm vào ô rồi nhấn Ctrl+V'); return }
       if (!txt) return
@@ -508,6 +537,7 @@ export default function BreakdownTab() {
       mutate.updateLine(l.lineId, d); toast('Đã dán vào ô')
     },
     clearCell: (l, key) => {
+      if (colDenied('boc', key)) { toast('Bạn chưa được cấp quyền sửa cột này'); return }
       const d = tkFieldsFor_(l, key, '')
       if (!d) { toast('Cột này tự tính — không sửa trực tiếp được'); return }
       mutate.updateLine(l.lineId, d); toast('Đã xoá nội dung ô')
@@ -530,6 +560,7 @@ export default function BreakdownTab() {
     sort: (key, dir) => setSort({ key, dir }),
     resetSort: () => setSort({ key: '', dir: 'asc' }),
     fillDown: async (l, key, text) => {
+      if (colDenied('boc', key)) { toast('Bạn chưa được cấp quyền sửa cột này'); return }
       const rows = dispItems.map(e => e.r).filter(x => x.lineId !== l.lineId)
       if (!rows.length) { toast('Không có dòng nào khác trong hạng mục này'); return }
       if (!await confirm('Điền "' + String(text || '').slice(0, 30) + '" cho ' + rows.length + ' dòng còn lại trong cột này?')) return
@@ -646,20 +677,20 @@ export default function BreakdownTab() {
       <Icon name="refresh" size={18} />{giaLech.length ? <span className="qs-bd-tb-badge">{giaLech.length}</span> : null}
     </button>
   )
-  const extraTools = <>{recentTool}{canE && giaTool}</>
+  const giaLead = coGiaMuc && giaTool
   /* Bảng thường: khối "Công cụ bảng" gọn (tkToolsSync_ boc.js:1632-1648) thay cho thanh công cụ bảng tính.
      Nút Bộ lọc / Yêu thích của bản gốc thuộc cột sản phẩm bên trái (CatalogPanel) nên không lặp lại ở đây. */
   const plainTools = (a, st) => (
     <div className="qs-tk-toolbox">
       {/* nhãn "Công cụ bảng" đã bỏ: các nút công cụ đứng đầu khối, nút Thêm tầng / phòng + Thêm hạng mục ở góc phải (st.addTools) */}
       {/* vị trí số 1: nút cập nhật giá theo danh mục (nhóm riêng, có vạch ngăn) */}
-      {!catTools && canE && <><span className="qs-tk-tgrp">{giaTool}</span><span className="qs-tk-tsep" /></>}
+      {!catTools && coGiaSync && <><span className="qs-tk-tgrp">{giaTool}</span><span className="qs-tk-tsep" /></>}
       <span className="qs-tk-tgrp">
         <button className={`qs-bd-tb-btn${rowEdit ? ' on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setRowEdit(v => !v)}
           title={rowEdit ? 'Ẩn cột nút xoá / kéo dòng ở mép phải' : 'Hiện cột nút xoá / kéo dòng ở mép phải'}>
           <Icon name="edit" size={18} />
         </button>
-        {!catalogOpen && recentTool}
+        {!catalogOpen && coHist && recentTool}
         {/* vị trí số 4: đóng băng cột STT / Phòng / Tên (cùng nút với Bảng tính) */}
         <button className={`qs-bd-tb-btn${st.frozen ? ' on' : ''}`} title="Đóng băng cột STT / Phòng / Tên" onMouseDown={e => e.preventDefault()} onClick={a.toggleFrozen}>
           <Icon name="table" size={18} />
@@ -693,7 +724,7 @@ export default function BreakdownTab() {
 
   /* ---- Bảng tính / Bảng thường (nhớ theo máy, qs_bt_mode) ---- */
   function setView(v) {
-    if (v === view) return
+    if (v === view || !coSheet || !coPlain) return
     setViewState(v); lsSet('qs_bt_mode', v === 'plain' ? 'cu' : 'moi')
     toast(v === 'plain' ? 'Đã chuyển sang Bảng thường' : 'Đã chuyển sang Bảng tính')
   }
@@ -710,10 +741,10 @@ export default function BreakdownTab() {
       : <div className="qs-tk-empty"><Icon name="layers" size={30} /><b>Hạng mục này chưa có sản phẩm</b><span>Kéo sản phẩm ở danh mục bên trái thả vào đây, bấm ＋ trên thẻ sản phẩm, hoặc bấm <b>Thêm hạng mục</b> bên dưới.</span></div>
 
   /* Nút nhanh vị trí số 2 của thanh công cụ: bộ cột gán ở "Chọn nhanh cột" (nút sửa); chưa gán thì giữ nút cột giá */
-  const qp = quickPreset()
+  const qp = coCols ? quickPreset() : null
   const quickTool = qp ? {
     title: qp.name,   // chú thích = đúng tên bộ đã gán
-    count: Object.keys(qp.cols).filter(k => qp.cols[k]).length, on: sameCols(colState.cols, qp.cols), onClick: toggleQuick,
+    count: tkView('boc').keys().filter(k => qp.cols[k]).length, on: sameCols(colState.cols, qp.cols), onClick: toggleQuick,
   } : null
   /* Đầu cột Hạng mục, giữa ô đếm SKU và Bộ lọc: cập nhật giá + bộ cột nhanh + Vừa thêm + Lịch sử thao tác
      (ẩn cột Hạng mục thì các nút về lại thanh công cụ / khối công cụ) */
@@ -725,31 +756,31 @@ export default function BreakdownTab() {
       <Icon name="edit" size={18} />
     </button>
   )
-  const histBtn = (
+  const histBtn = coHist && (
     <span className="qs-bd-hchip">
       <button className={`qs-bd-tb-btn${histDock ? ' on' : ''}`} title="Lịch sử — vừa thêm vào bảng / thao tác" onMouseDown={e => e.preventDefault()} onClick={toggleHist}>
         <Icon name="history" size={18} />
       </button>
     </span>
   )
-  const catHistory = (
+  const catHistory = (coGiaSync || quickTool || histBtn) && (
     <>
-      <span className="qs-bd-hchip">
-      {canE && giaTool}
+      {(coGiaSync || quickTool) && <span className="qs-bd-hchip">
+      {coGiaSync && giaTool}
       {quickTool && (
         <button className={`qs-bd-tb-btn badged${quickTool.on ? ' on' : ''}`} title={quickTool.title} onMouseDown={e => e.preventDefault()} onClick={quickTool.onClick}>
           <Icon name="sliders" size={18} /><span className="qs-bd-tb-badge">{quickTool.count}</span>
         </button>
       )}
-      </span>
-      <span className="qs-bd-headsep" />
+      </span>}
+      {(coGiaSync || quickTool) && histBtn && <span className="qs-bd-headsep" />}
       {/* 1 nút Lịch sử mở khung dọc "Lịch sử" bên phải cột sản phẩm (HistoryDock: tab Vừa thêm + Thao tác) */}
       {histBtn}
     </>
   )
   /* Phần thô: đầu cột thư viện có nút Lịch sử như các đề mục khác (cập nhật giá theo danh mục không áp dụng) */
-  const ptHeadTools = histBtn
-  const colsStrip = <ColsStrip columns={columns} cols={colState.cols} editing={colState.edit} onToggle={k => { if (k === 'ten') { toast('Không thể ẩn cột Tên sản phẩm'); return } setColsMap({ ...colState.cols, [k]: !colState.cols[k] }) }} />
+  const ptHeadTools = histBtn || null
+  const colsStrip = <ColsStrip tab="boc" columns={columns} cols={colState.cols} editing={colState.edit} onToggle={k => { if (k === 'ten') { toast('Không thể ẩn cột Tên sản phẩm'); return } setColsMap({ ...colState.cols, [k]: !colState.cols[k] }) }} />
 
   return (
     <>
@@ -757,7 +788,7 @@ export default function BreakdownTab() {
         {catalogOpen && (
           <>
             <CatalogPanel
-              width={catalogW} headTools={isPT ? ptHeadTools : catHistory}
+              width={catalogW} headTools={isPT ? ptHeadTools : (catHistory || null)}
               onAdd={(product, opts) => addProduct(product, opts || {})} noAdd={!canC}
               onOpen={(product, opts) => { setDetail(product); setDetailSl((opts && opts.sl) || null) }}
               activeId={detail ? String(detail.recordId || detail.ma) : null}
@@ -790,9 +821,9 @@ export default function BreakdownTab() {
             onPlus={l => { mutate.updateLine(l.lineId, { soLuong: (Number(l.soLuong) || 0) + 1 }); toast('+1 số lượng: ' + l.ten) }} />
         )}
         {/* #pdPanel của Phần thô vẫn hiện khi ẩn cột trái như bản gốc (#bocGrid.nocat.detail, PUB/index.html:5786) */}
-        {isPT && <PtDetail />}
-        {isPT && !ptColsFold && <PtPresetDock width={catalogW} onClose={() => foldToggle_('cols')} />}
-        {!isPT && !full && presetDock && <PresetDock width={catalogW} cols={colState.cols} onEdit={opts => { setPanel('cols'); startEdit(opts) }} onEndEdit={keep => (keep ? endEdit() : cancelEdit())} onClose={closeColTools} />}
+        {isPT && coInfo && <PtDetail />}
+        {isPT && coCols && !ptColsFold && <PtPresetDock width={catalogW} onClose={() => foldToggle_('cols')} />}
+        {!isPT && !full && presetDock && <PresetDock tab="boc" width={catalogW} cols={colState.cols} onEdit={opts => { setPanel('cols'); startEdit(opts) }} onEndEdit={keep => (keep ? endEdit() : cancelEdit())} onClose={closeColTools} />}
         <div className="qs-bd-right">
           <SheetHeader
             count={isPT ? ptTot.count : sheetLines.length} treeCount={isPT ? sheetLines.length : undefined} nodeLabel={treeSel}
@@ -801,11 +832,11 @@ export default function BreakdownTab() {
             subtotal={isPT ? ptTot.grand : subtotal} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} onVat={act.setVat}
             vatRieng={!isPT && cur && qs.projData && qs.projData.vatHm && qs.projData.vatHm[node] != null}
             onVatHm={!cur ? null : (isPT ? v => ptSetVat(v) : v => act.setVatHm(node, v))}
-            view={view} onView={setView}
+            view={view} onView={setView} hideCols={!coCols}
             catalogOpen={catalogOpen} onToggleCatalog={() => setCatalogOpen(o => !o)}
-            colsShown={isPT ? PT_COLS.filter(c => ptCols[c[0]]).length : visibleCols.length} colsTotal={isPT ? PT_COLS.length : columns.length}
+            colsShown={isPT ? ptColsOk().filter(c => ptCols[c[0]]).length : visibleCols.length} colsTotal={isPT ? ptColsOk().length : columns.length}
             colsOpen={isPT ? !ptColsFold : panel === 'cols'} onOpenCols={isPT ? () => foldToggle_('cols') : () => setPanel(p => (p === 'cols' ? null : 'cols'))}
-            presetLabel={isPT ? 'Cột Phần thô' : presetLabel(colState.cols)} presetOpen={isPT ? !ptColsFold : presetDock}
+            presetLabel={isPT ? 'Cột Phần thô' : presetLabel(colState.cols, 'boc')} presetOpen={isPT ? !ptColsFold : presetDock}
             onOpenPreset={isPT ? () => foldToggle_('cols') : () => (presetDock ? closeColTools() : (setPresetDock(true), setPanel('cols')))}
           />
           {/* Module chip cột: ngay dưới hàng đầu bảng (toàn màn hình thì vẽ trong bảng như cũ) */}
@@ -816,10 +847,10 @@ export default function BreakdownTab() {
               <button className="qs-bd-strip-close" title={colState.edit ? 'Đóng (huỷ phần đang sửa)' : 'Đóng'} onClick={closeColTools}><Icon name="x" size={15} /></button>
             </div>
           )}
-          {isPT && !ptColsFold && <PtColsModule />}
+          {isPT && coCols && !ptColsFold && <PtColsModule />}
           {/* Thanh công cụ của bảng thành module riêng (khung riêng, cách bảng 12px); toàn màn hình thì về lại trong khung bảng */}
-          {!full && <div className="qs-card qs-bd-toolmod" ref={setToolSlot} />}
-          {isPT ? <PhanThoPanel tools={catalogOpen ? null : recentTool} toolsSlot={toolSlot} /> : (
+          {!full && coToolbar && <div className="qs-card qs-bd-toolmod" ref={setToolSlot} />}
+          {isPT ? <PhanThoPanel tools={catalogOpen || !coHist ? null : recentTool} toolsSlot={toolSlot} view={view} /> : (
             <div
               className={`qs-card qs-bd-sheet${dragProduct ? ' drop-active' : ''}${full ? ' full' : ''}`}
               style={{ ...(grpH ? { '--qs-grp-h': grpH + 'px' } : null), ...(headH ? { '--qs-head-h': headH + 'px' } : null) }}
@@ -844,7 +875,7 @@ export default function BreakdownTab() {
                 fileName={`boc-tach-${cur ? cur.maDA : ''}`}
                 printTitle={((cur && cur.ten) || '') + ' — ' + (nodeName(node) || 'Bóc tách')}
                 columns={columns} flatten={flatten} extraPred={basePred} initialSel={INITIAL_SEL} rowClass={rowClass}
-                adapter={adapter} wrapKey="wrap" hideTools={[...(catTools ? ['import', 'csv', 'cols', 'history', ...(quickTool ? ['quick'] : [])] : ['import', 'csv', 'cols']), ...(canX ? [] : ['export'])]} extraTools={catTools ? null : recentTool} leadTools={plain || !catTools ? <>{!catTools && giaTool}{plain && rowEditBtn}</> : null} quickTool={quickTool}
+                adapter={adapter} wrapKey="wrap" hideTools={[...(catTools ? ['import', 'csv', 'cols', 'history', ...(quickTool ? ['quick'] : [])] : ['import', 'csv', 'cols']), ...(canX ? [] : ['export']), ...(coCols ? [] : ['quick']), ...(coHist ? [] : ['history'])]} extraTools={catTools || !coHist ? null : recentTool} leadTools={(plain || !catTools) && (plain || giaLead) ? <>{!catTools && giaLead}{plain && rowEditBtn}</> : null} quickTool={quickTool} noTools={!coToolbar}
                 onRenameGroup={(g, name) => { if (g.id !== CHUA_PHAN_TANG) act.renameFloor(g.id, name) }}
                 onInsertRow={e => (e.type === 'item' ? act.insertRowBelow(e.r.lineId, node, sheetF) : A.addToFloor(e.g))}
                 onDuplicate={ids => act.dupRows(ids)}
@@ -855,7 +886,7 @@ export default function BreakdownTab() {
                   text: ctx.entry && ctx.col ? tkEntryText(ctx.entry, ctx.col.key) : '' })}
                 onSelItems={onSheetSel} apiRef={sheetApi}
                 onApplyEdits={applyCells} onDeleteRows={delSel} adderOpenKey={adderKey}
-                onColResize={setColW} onColMove={moveCol} footerInTools rowAction={plain && rowEdit ? rowAction : undefined} fitCols emptyReplace={emptyReplace} plainFmt
+                onColResize={setColW} onColMove={moveCol} footerInTools={coToolbar} rowAction={plain && rowEdit ? rowAction : undefined} fitCols emptyReplace={emptyReplace} plainFmt
                 renderCell={renderCell}
                 onColMenu={(key, ev) => setPop({ kind: 'flt', anchor: ev.currentTarget, key })} colMarks={colMarks}
                 rowDrag={canE ? rowDrag : undefined} rowHeights={rowH} onRowHeight={onRowHeight} frozenRows={frzRows}
@@ -878,7 +909,7 @@ export default function BreakdownTab() {
         </div>
       </div>
 
-      {visible && pop && pop.kind === 'tree' && (
+      {visible && coTree && pop && pop.kind === 'tree' && (
         <TreePopover anchor={pop.anchor} node={node} cur={cur} lines={lines} sheet={sheetSel} ptLoai={ptLoai}
           onPick={code => pickNode(code, true)} onSheet={v => setSheet(v, true)}
           onLoai={v => { if (mmLoai_(v)) setPop(null) }}
@@ -936,18 +967,18 @@ export default function BreakdownTab() {
       {visible && pop && pop.kind === 'pick' && pop.line && <LinePicker anchor={pop.anchor} line={pop.line} products={products} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'lnupd' && <LineUpdatePop anchor={pop.anchor} line={lineOf(pop.line.lineId) || pop.line} products={products} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'lnpick' && <LnPickPop anchor={pop.anchor} line={pop.line} onPick={v => mutate.updateLine(pop.line.lineId, { lnPct: v })} onClose={() => setPop(null)} />}
-      {visible && pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
+      {visible && coGiaMuc && pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'docs' && <DocsPopover anchor={pop.anchor} title={pop.line.ten} docs={pop.docs} onClose={() => setPop(null)} />}
-      {visible && pop && pop.kind === 'recent' && (
-        <RecentPop anchor={pop.anchor} lines={lines} onClose={() => setPop(null)}
+      {visible && coHist && pop && pop.kind === 'recent' && (
+        <RecentPop tab="boc" anchor={pop.anchor} lines={lines} onClose={() => setPop(null)}
           onGo={l => { if (l.nhom && l.nhom !== node) pickNode(l.nhom); flashTo(l.lineId, false) }}
           onPlus={l => { mutate.updateLine(l.lineId, { soLuong: (Number(l.soLuong) || 0) + 1 }); toast('+1 số lượng: ' + l.ten) }} />
       )}
       {visible && imgView && <ImgViewer src={imgView} onClose={() => setImgView('')} />}
-      {visible && xemSP && <ProductModal ctx="du-an" line={(lines || []).find(x => x.lineId === xemSP.lineId) || xemSP} products={products} onClose={() => setXemSP(null)}
+      {visible && coInfo && xemSP && <ProductModal ctx="du-an" tab="boc" line={(lines || []).find(x => x.lineId === xemSP.lineId) || xemSP} products={products} onClose={() => setXemSP(null)}
         onOpenBoc={() => { setXemSP(null); navigate('boc') }} />}
       {bulkLines.length > 0 && (
-        <BulkBar lines={bulkLines} floors={floorNames} sheetCo={sheetCo} act={A} onClear={clearSel} />
+        <BulkBar tab="boc" lines={bulkLines} floors={floorNames} sheetCo={sheetCo} act={A} onClear={clearSel} />
       )}
     </>
   )

@@ -10,7 +10,7 @@ import AdmDlg from './AdmDlg'
 import AccessMatrix from './AccessMatrix'
 import LeadScope from './LeadScope'
 import * as kdApi from '../../../KinhDoanh/api'
-import { expandGrants, clipSet, sameSet, toGrants, legacyKeys, legacyStaffSet, setHas, countModules } from './accessUtil'
+import { expandGrants, clipSet, clipOwn, sameSet, toGrants, legacyKeys, legacyStaffSet, setHas, countModules } from './accessUtil'
 import './admin.css'
 import '../congty/congty.css'
 
@@ -92,7 +92,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       const mine = me ? expandGrants(me.grantable, cat) : null
       setPq({ phase: 'ready', cat, raw0, mine, err: '' })
       // Admin (subadmin) không đặt được "Theo mặc định cũ": nhân viên chưa có ma trận -> bắt đầu từ quyền kiểu cũ trong phạm vi của mình
-      const start = raw0 == null && isSubAdmin ? clipSet(legacyStaffSet(perms0, cat), mine, cat) : raw0
+      const start = raw0 == null && isSubAdmin ? clipOwn(legacyStaffSet(perms0, cat), mine, cat) : raw0
       // Nhân viên <-> Admin cùng kiểu quyền (như nhân viên): đổi qua lại giữa hai vai trò này giữ tập quyền đã lưu
       const sl = u.role === 'staff' || u.role === 'subadmin'
       if (isEdit) setAccBy({ staff: sl ? start : null, subadmin: sl ? raw0 : null, admin: u.role === 'admin' ? raw0 : null })
@@ -172,6 +172,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const accRole = role === 'admin' ? 'admin' : role === 'subadmin' ? 'subadmin' : 'staff'
   const acc = accBy[accRole]
   const setAcc = v => setAccBy(s => ({ ...s, [accRole]: v }))
+  // Chỉ để hiển thị / suy khoá cũ (có cả mục bị trần ẩn); lưu thì dùng clipOwn
   const accEff = pqReady && acc != null ? clipSet(acc, ceiling, pq.cat) : null
   // Ma trận có đổi so với bản đã lưu (đổi vai trò cũng tính là đổi). Không đổi thì không ghi lại - quyền vượt phạm vi người sửa
   // (do cấp trên đặt) không bị cắt khi chỉ sửa họ tên / email
@@ -210,7 +211,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     // Lưu ma trận phân quyền sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
     const setAccess = (id, msg) => {
       if (!pqStep || !accChanged || id == null || (acc == null && (!isEdit || pq.raw0 == null))) return Promise.resolve(msg)
-      return api.setUserAccess(id, acc == null ? null : toGrants(accEff, pq.cat)).then(() => msg, e => msg + ' — lỗi lưu phân quyền: ' + e.message)
+      return api.setUserAccess(id, acc == null ? null : toGrants(clipOwn(acc, ceiling, pq.cat), pq.cat)).then(() => msg, e => msg + ' — lỗi lưu phân quyền: ' + e.message)
     }
     // Lưu phạm vi khách được thấy (N25) sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
     const setScope = (id, msg) => {
@@ -305,7 +306,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     role: ['Vai trò', isSup ? 'Tài khoản can thiệp hệ thống của nhà phát triển.'
       : 'Nhân viên chỉ vào được mục được cấp; Admin tạo và phân quyền nhân viên trong phạm vi quyền của mình; quản trị công ty có toàn quyền.'],
     pq: ['Phân quyền', staffLike
-      ? 'Cấp quyền theo Phân hệ > Tab > Thao tác, chỉ trong phạm vi quyền của người cấp. Thu quyền ở cấp trên thì cấp dưới tự mất theo.'
+      ? 'Cấp quyền theo Phân hệ > Tab > Thao tác, mở từng tab để ẩn bớt mục bên trong; chỉ trong phạm vi quyền của người cấp. Thu quyền ở cấp trên thì cấp dưới tự mất theo.'
       : 'Giới hạn quyền của quản trị công ty trong trần quyền của công ty; nhân viên do tài khoản này cấp cũng bị giới hạn theo.'],
   }[tab] || ['', '']
   const ctName = (companies || []).filter(c => String(c.id) === String(ct))[0]

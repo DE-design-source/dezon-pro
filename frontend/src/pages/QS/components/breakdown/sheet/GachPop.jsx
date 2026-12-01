@@ -5,6 +5,8 @@ import { lineProd_ } from '../../../lib/productFields.js'
 import { spVarKey_, spBocOk_ } from '../../../lib/catalogFilters.js'
 import { giaDongTuSP_ } from '../../../lib/calc.js'
 import { spNorm_ } from '../../../lib/format.js'
+import { denyLineFields } from '../../../state/qsGuard'
+import { colDenied } from '../../../lib/itemCols.js'
 import { GACH_DV, gachDv_, gachHop_, gachTinh_, gachSL_, gachHeSo_ } from '../../../lib/gach.js'
 
 /* Hộp "Quy đổi gạch" của 1 dòng Bóc tách (mở từ nút ở ô Số lượng / menu chuột phải):
@@ -55,6 +57,8 @@ export default function GachPop({ anchor, line, products, onApply, onClose }) {
       extra: { ...(line.extra || {}), gach: { kt: f.kt, vh: f.vh, mh: f.mh, dt: Number(f.dt), hh: Number(f.hh) || 0, hop: r.hop, mua: r2(r.mua), vien: r.vien } },
     }
     if (doiSP) Object.assign(fields, { ten: doiSP.ten, maSP: doiSP.ma, kichThuoc: doiSP.kichThuoc, thuongHieu: doiSP.thuongHieu, ncc: doiSP.ncc, moTa: doiSP.moTa, hinhAnh: doiSP.hinhAnh, chietKhau: goc.chietKhau })
+    /* đổi biến thể / đổi đơn vị kéo theo giá: thiếu quyền sửa cột nào thì không áp (tránh số lượng mới mà giá cũ) */
+    if ((doiSP || k !== 1) && denyLineFields([...Object.keys(fields), 'donGiaVon', 'donGiaBan'], 'Chưa quy đổi được')) return
     if (doiSP || k !== 1) Object.assign(fields, { donGiaVon: Math.round(goc.donGiaVon * k), donGiaBan: Math.round(goc.donGiaBan * k) })
     onClose(); onApply(fields)
   }
@@ -87,7 +91,7 @@ export default function GachPop({ anchor, line, products, onApply, onClose }) {
         <span className="qs-tk-gachdv">{GACH_DV.map(x => <button key={x} type="button" className={f.dv === x ? 'on' : ''} onClick={() => set('dv', x)}>{x}</button>)}</span>
         <button type="button" className="qsc-btn blue" onClick={apply}>Áp dụng: {sl || 0} {f.dv}</button>
       </div>
-      {(k !== 1 || doiSP) && k ? <div className="qs-tk-gachw">Đơn giá quy đổi: {Math.round(goc.donGiaBan * k).toLocaleString('vi-VN')} đ / {f.dv}{goc.dv && goc.dv !== f.dv ? ' (từ giá / ' + goc.dv + ')' : ''}</div> : null}
+      {(k !== 1 || doiSP) && k && !colDenied('boc', 'donGia') ? <div className="qs-tk-gachw">Đơn giá quy đổi: {Math.round(goc.donGiaBan * k).toLocaleString('vi-VN')} đ / {f.dv}{goc.dv && goc.dv !== f.dv ? ' (từ giá / ' + goc.dv + ')' : ''}</div> : null}
       {!dv0 && <div className="qs-tk-gachw">Đơn vị hiện tại "{line.dvt}" không phải m² / Hộp / Viên — đơn giá giữ nguyên.</div>}
     </Pop>
   )

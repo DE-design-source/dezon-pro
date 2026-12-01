@@ -13,6 +13,7 @@ import { coSpec_, nganhCuaSP_, prodDocs_ } from '../../../lib/productFields.js'
 import { pdImgs_, pdKeyItems_, pdSpecBlocks_ } from '../../breakdown/catalog/catalogModel'
 import { putCombo } from '../../breakdown/catalog/comboCache'
 import { spKey_ } from './spModel'
+import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe } from './spItems'
 import { spAddToProject, spAddCombo, spPrivateCopy, spAddToProjects } from './spActions'
 import { getState, showTab } from '../../../state/store'
 import { getDialogs, qsToast } from '../../common/dialogs'
@@ -22,10 +23,15 @@ import ProjectCreate from '../../project/ProjectCreate'
    pdPriceFoot_, app.js:1076-1282), khối "Sản phẩm đi kèm" ghi vào DỰ ÁN (pdLoadCombo_ / pdComboVe_ / pdCbBoSet_ / pdCbSL_ /
    pdAddCombo_, sanpham.js:1849-1930), ←/→ lật ảnh, Esc đóng (spModalKey_).
    SP kho chung Dezon (spChung, chỉ xem): nút "Tạo bản sao riêng" (M10.1) chép sang công ty mình rồi mở form sửa bản sao.
-   Props: product, specs ({VS_SPEC,...} | null), specErr, canEdit, onClose(), onEdit(product). */
-export default function SpModal({ product, specs, specErr, canEdit, onClose, onEdit }) {
+   Props: product, specs ({VS_SPEC,...} | null), specErr, canEdit, hidePrice (ẩn giá: mở từ Nhà cung cấp khi bị bỏ mục giá), onClose(), onEdit(product). */
+/* Dòng của khối thông số thuộc cột có mục quyền riêng */
+const ROW_COL = { 'Dòng sản phẩm': 'dong_sp', 'Hạng mục': 'hang_muc' }
+
+export default function SpModal({ product, specs, specErr, canEdit, hidePrice, onClose, onEdit }) {
   const p = product || {}
-  const imgs = pdImgs_(p).map(v => mediaUrl(v))
+  useSpItems()
+  const hAnh = spHideCol('thumb'), hTS = spHideCol('chat_lieu'), hTL = spHideCol('link_datasheet'), hTN = spHideCol('tinh_nang'), hMa = spHideCol('ma_sp')
+  const imgs = hAnh ? [] : pdImgs_(p).map(v => mediaUrl(v))
   const [idx, setIdx] = useState(0)
   const [view, setView] = useState('')
   const [bad, setBad] = useState('')
@@ -52,8 +58,9 @@ export default function SpModal({ product, specs, specErr, canEdit, onClose, onE
   }, [])
 
   const ng = nganhCuaSP_(p, specs)
-  const keyItems = pdKeyItems_(p, specs)
-  const blocks = pdSpecBlocks_(p, specs)
+  const keyItems = hTS ? [] : pdKeyItems_(p, specs)
+  const blocks = pdSpecBlocks_(p, specs).filter(b => (b.type === 'bullets' ? !hTN : !hTS))
+    .map(b => ({ ...b, rows: b.rows && b.rows.filter(r => !ROW_COL[r[0]] || !spHideCol(ROW_COL[r[0]])) })).filter(b => b.type === 'bullets' || b.rows.length)
   const docs = prodDocs_(p)
   const specMissing = coSpec_(ng) && !specs
   const main = imgs[at]
@@ -72,13 +79,13 @@ export default function SpModal({ product, specs, specErr, canEdit, onClose, onE
         <div className="qspl-pd" role="dialog" aria-label="Thông tin sản phẩm">
           <div className="qspl-pd-head">
             <h3>Thông tin sản phẩm</h3>
-            <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>
+            {!spHideCol('duyet') && <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
             <button type="button" className="qspl-pd-x" title="Đóng" onClick={onClose}>✕</button>
           </div>
           {multi && <MultiProjPop p={p} onClose={() => setMulti(false)} onGallery={() => { setMulti(false); onClose(); showTab('dsduan') }} />}
           <div className="qspl-pdm-grid">
             <div className="qspl-pdm-left">
-              <div className="qspl-pd-gal">
+              {!hAnh && <div className="qspl-pd-gal">
                 <div className="qspl-pd-imgbox">
                   {main
                     ? <img src={main} alt="" title="Bấm để xem ảnh lớn" style={bad === main ? { visibility: 'hidden' } : null}
@@ -98,8 +105,8 @@ export default function SpModal({ product, specs, specErr, canEdit, onClose, onE
                     ))}
                   </div>
                 )}
-              </div>
-              <div className="qspl-pd-code">{p.ma || p.ten}</div>
+              </div>}
+              {!hMa && <div className="qspl-pd-code">{p.ma || p.ten}</div>}
               {p.ten && <div className="qspl-pd-name">{p.ten}</div>}
               {keyItems.length > 0 && (
                 <>
@@ -109,11 +116,12 @@ export default function SpModal({ product, specs, specErr, canEdit, onClose, onE
                   </div>
                 </>
               )}
-              <div className="qspl-pd-sec">Tài liệu <i>({docs.length} file)</i></div>
-              {docs.length
+              {!hTL && <div className="qspl-pd-sec">Tài liệu <i>({docs.length} file)</i></div>}
+              {hTL ? null : docs.length
                 ? <div className="qspl-pd-docs"><DocRows docs={docs} /></div>
                 : <div className="qspl-pd-nodoc">Sản phẩm chưa có tài liệu — thêm ở Nhập dữ liệu hoặc Sửa sản phẩm.</div>}
-              <div className="qspl-pd-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>
+              {hidePrice ? null : spCardDl() ? <div className="qspl-pd-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>
+                : spCardLe() ? <div className="qspl-pd-price"><span>Giá bán lẻ</span><b>{money(p.giaBanLe)} đ</b></div> : null}
             </div>
             <div className="qspl-pdm-right">
               {specMissing && <div className="qspl-note err">{specErr ? 'Không tải được thông số ngành' : 'Đang tải thông số ngành…'}</div>}
@@ -129,7 +137,7 @@ export default function SpModal({ product, specs, specErr, canEdit, onClose, onE
               ))}
             </div>
           </div>
-          <SpCombo key={spKey_(p)} product={p} />
+          {!spDeny('combo') && <SpCombo key={spKey_(p)} product={p} hidePrice={hidePrice} />}
           <div className="qspl-pd-actions">
             <button type="button" className="qsc-btn" onClick={onClose}>Đóng</button>
             {canEdit && !p.spChung && <button type="button" className="qsc-btn" onClick={() => { onClose(); onEdit(p) }}><QsIcon name="edit" size={14} /> Cập nhật</button>}
@@ -166,7 +174,7 @@ function NumIn({ value, onCommit, ...rest }) {
 }
 
 /* Khối "Sản phẩm đi kèm": số bộ (1-999), SL kèm mỗi dòng (1-9999, sửa tạm không lưu), "Thêm combo" vào dự án */
-function SpCombo({ product }) {
+function SpCombo({ product, hidePrice }) {
   const k = spKey_(product)
   const [st, setSt] = useState({ loading: !!k, list: [], error: '' })
   const [bo, setBo] = useState(1)
@@ -189,6 +197,7 @@ function SpCombo({ product }) {
   if (st.error) return <div className="qspl-note err">Không tải được sản phẩm đi kèm: {st.error}</div>
   const list = st.list
   if (!list.length) return null
+  const dl = !hidePrice && spCardDl(), hMa = spHideCol('ma_sp')
   const boN = Math.max(1, Math.min(999, Number(bo) || 1))
   const tong = list.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN, 0)
   const setBoTo = v => setBo(Math.max(1, Math.min(999, Math.round(Number(String(v).replace(',', '.')) || 0) || 1)))
@@ -210,17 +219,17 @@ function SpCombo({ product }) {
           const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * boN
           return (
             <div key={j} className="qspl-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
-              <ProductThumb product={x} size={34} src={x.hinhAnh ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
+              <ProductThumb product={x} size={34} src={x.hinhAnh && !spHideCol('thumb') ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qspl-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
-                <span>{x.ma || ''}{x.ma ? ' · ' : ''}{money(dg)} đ</span>
+                <span>{[hMa ? '' : x.ma, dl ? money(dg) + ' đ' : ''].filter(Boolean).join(' · ')}</span>
                 {String(x.comboGhiChu || '').trim() && (
                   <span className="qspl-pcb-gc" title="Ghi chú của sản phẩm đi kèm"
                     style={{ color: 'var(--text)', fontStyle: 'italic', whiteSpace: 'normal', wordBreak: 'break-word' }}>Ghi chú: {String(x.comboGhiChu).trim()}</span>
                 )}
               </div>
               <div className="qspl-pcb-p">
-                <b>{money(dg * slTong)} đ</b>
+                {dl && <b>{money(dg * slTong)} đ</b>}
                 <label title="Số lượng đi kèm cho MỖI bộ">SL <NumIn value={sl} onClick={e => e.stopPropagation()} onCommit={v => setSl(j, v)} />
                   {boN > 1 && <em>× {boN} = {slTong}</em>}</label>
               </div>
@@ -228,7 +237,7 @@ function SpCombo({ product }) {
           )
         })}
       </div>
-      <div className="qspl-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span><b>{money(tong)} đ</b></div>
+      {dl && <div className="qspl-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span><b>{money(tong)} đ</b></div>}
       <div className="qspl-pcb-ft">
         <span className="qspl-pcb-bo" title="Số bộ combo cần thêm"><label>Số bộ</label>
           <button type="button" onClick={() => setBoTo(boN - 1)} aria-label="Bớt 1 bộ">−</button>

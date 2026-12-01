@@ -6,11 +6,26 @@ import { projInfoModal, removeProjectGroup, addDraft, pickProject } from '../pro
 import { fmtDate, money, qbNorm_ } from '../../lib/format.js'
 import DraftItem from './DraftItem'
 import { useQsCan } from '../../state/qsAccess'
+import { itemOff, useItemOff } from '../project/itemAccess'
 
 /* Hai chế độ xem thêm của Danh sách dự án (chế độ "Thẻ" là ProjectCard). Cùng props với ProjectCard:
    group {name, khachHang, sdt, linkDezon, drafts[]}, curMa = mã bản nháp đang mở. Mọi thao tác dùng lại projectActions / DraftItem. */
 
 const subOf_ = g => (g.khachHang || 'Chưa có khách hàng') + (g.sdt ? ' · ' + g.sdt : '')
+/* Cột bị bỏ quyền xem (N21 cấp 4): khoá cột -> mục của QS > Bảng điều khiển; Dự án + Thao tác luôn hiện */
+const COL_ITEM = { kh: 'colKh', pt: 'colPt', src: 'colSrc', val: 'colVal', date: 'colDate', n: 'colN', ncc: 'colNcc' }
+export const barColOn = k => !COL_ITEM[k] || !itemOff('dash', COL_ITEM[k])
+/* Biến CSS của Dạng thanh: độ rộng cột; có cột bị bỏ thì dựng lại lưới (cột bị bỏ --w = -12px = trừ luôn khe, để nút của bản nháp vẫn thẳng cột) */
+export function barVars(widths) {
+  const vars = {}
+  BAR_COLS.forEach(c => { vars['--w-' + c.key] = barColOn(c.key) ? widths[c.key] + 'px' : '-12px' })
+  if (Object.keys(COL_ITEM).every(barColOn)) return vars
+  const g = ['22px', '32px']
+  BAR_COLS.forEach(c => { if (barColOn(c.key)) g.push(`var(--w-${c.key}, ${c.def}px)`); if (c.key === 'src') g.push('150px') })
+  g.push(barColOn('ncc') ? 'minmax(180px, 1fr)' : 'minmax(0, 1fr)')
+  vars['--bar-cols'] = g.join(' ')
+  return vars
+}
 
 /* Cột của Dạng thanh: độ rộng (px của vùng QS) kéo đổi được ở hàng tiêu đề, nằm trong biến CSS --w-<key> của .qs-dash-rows.
    Sau các cột này là cột Nhà cung cấp (giãn hết phần còn lại) rồi cột nút */
@@ -48,17 +63,17 @@ export function BarHeader({ widths, onResize }) {
       <span className="qs-dash-bar-sp" />
       {BAR_COLS.map(c => (
         <Fragment key={c.key}>
-          <span className={'qs-dash-bar-th c-' + c.key} role="columnheader">
+          {barColOn(c.key) && <span className={'qs-dash-bar-th c-' + c.key} role="columnheader">
             {c.label}
             <span className="qs-dash-bar-rz" title="Kéo để đổi độ rộng cột · nhấp đúp: mặc định"
               onPointerDown={e => down(e, c)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
               onDoubleClick={() => onResize(c.key, c.def)} />
-          </span>
+          </span>}
           {/* cột Thao tác đứng ngay sau Nguồn (chỗ cột Trạng thái cũ) */}
           {c.key === 'src' && <span className="qs-dash-bar-th c-acts" role="columnheader">Thao tác</span>}
         </Fragment>
       ))}
-      <span className="qs-dash-bar-th" role="columnheader">Nhà cung cấp</span>
+      {barColOn('ncc') && <span className="qs-dash-bar-th" role="columnheader">Nhà cung cấp</span>}
     </div>
   )
 }
@@ -129,12 +144,12 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
           <span className="qs-dash-project-name qs-dash-click" title={'Xem thông tin dự án — ' + g.name} onClick={e => { stop(e); projInfoModal(key) }}>{g.name}</span>
           <small title={g.diaChi || ''}>{last.maDA}{g.diaChi ? ' · ' + g.diaChi : ''}</small>
         </div>
-        <div className="qs-dash-row-2">
+        {barColOn('kh') && <div className="qs-dash-row-2">
           <span className={g.khachHang ? '' : 'nil'}>{g.khachHang || 'Chưa có khách hàng'}</span>
           {g.sdt && <small>{g.sdt}</small>}
-        </div>
-        <PtCell ds={pt || []} users={users || []} canEdit={!!canEditPt} onChange={onPt || (() => {})} />
-        <div className="qs-dash-row-st">{kd != null && <span className={'qs-dash-src-pill ' + (kd ? 'kd' : 'qs')}>{kd ? 'Kinh doanh' : 'Phòng QS'}</span>}</div>
+        </div>}
+        {barColOn('pt') && <PtCell ds={pt || []} users={users || []} canEdit={!!canEditPt} onChange={onPt || (() => {})} />}
+        {barColOn('src') && <div className="qs-dash-row-st">{kd != null && <span className={'qs-dash-src-pill ' + (kd ? 'kd' : 'qs')}>{kd ? 'Kinh doanh' : 'Phòng QS'}</span>}</div>}
         {/* cột Thao tác ngay sau Nguồn (bỏ cột Trạng thái; bản đang dùng vẫn hiện "Đang dùng" ở dòng bản nháp) */}
         <div className="qs-dash-row-acts">
           {hasCur ? <span className="qs-dash-row-open ph" aria-hidden="true">Mở</span>  /* giữ chỗ để nút link / xoá thẳng cột */
@@ -144,12 +159,12 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
             <Icon name="trash" size={13} />
           </button>}
         </div>
-        <div className="qs-dash-row-2 qs-dash-row-val" title={hasCur ? 'Bản nháp đang dùng' : 'Bản nháp mới nhất'}>
+        {barColOn('val') && <div className="qs-dash-row-2 qs-dash-row-val" title={hasCur ? 'Bản nháp đang dùng' : 'Bản nháp mới nhất'}>
           {st ? (st.n ? <><b>{money(st.tong)} đ</b><small>{st.n} dòng sản phẩm</small></> : <span className="nil">Chưa có báo giá</span>) : <span className="nil">Đang đếm…</span>}
-        </div>
-        <span className="qs-dash-row-date" title="Ngày tạo bản nháp mới nhất">{fmtDate(last.ngayTao)}</span>
-        <div className="qs-dash-row-n"><span className="qs-dash-count">{g.drafts.length} bản</span></div>
-        <div className={'qs-dash-row-ncc' + (nccAll ? ' all' : '')} title={ncc.join(', ')}>
+        </div>}
+        {barColOn('date') && <span className="qs-dash-row-date" title="Ngày tạo bản nháp mới nhất">{fmtDate(last.ngayTao)}</span>}
+        {barColOn('n') && <div className="qs-dash-row-n"><span className="qs-dash-count">{g.drafts.length} bản</span></div>}
+        {barColOn('ncc') && <div className={'qs-dash-row-ncc' + (nccAll ? ' all' : '')} title={ncc.join(', ')}>
           {ncc.slice(0, nccAll ? ncc.length : NCC_MAX).map(n => <span key={n}>{n}</span>)}
           {ncc.length > NCC_MAX && (
             <button type="button" className="more" onClick={e => { stop(e); setNccAll(v => !v) }}
@@ -157,7 +172,7 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
               {nccAll ? '−' : '+' + (ncc.length - NCC_MAX)}
             </button>
           )}
-        </div>
+        </div>}
       </div>
       {open && (
         <div className="qs-dash-project-body qs-dash-row-body">
@@ -181,16 +196,18 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
 export function ProjectTile({ group: g, curMa }) {
   const key = g.drafts[0].maDA
   const hasCur = g.drafts.some(d => d.maDA === curMa)
+  const off = useItemOff()
+  const oKh = !off('dash', 'colKh'), oN = !off('dash', 'colN')   // N21 cấp 4
   return (
     <button type="button" className={`qs-dash-tile${hasCur ? ' cur' : ''}`} onClick={() => projInfoModal(key)}
-      title={g.name + '\n' + subOf_(g) + '\n' + g.drafts.length + ' bản nháp' + (hasCur ? ' · đang dùng' : '')}>
+      title={g.name + (oKh ? '\n' + subOf_(g) : '') + (oN ? '\n' + g.drafts.length + ' bản nháp' + (hasCur ? ' · đang dùng' : '') : hasCur ? '\nđang dùng' : '')}>
       <span className="qs-dash-tile-icon">
         <Icon name="building" size={24} />
-        <span className="qs-dash-tile-n">{g.drafts.length}</span>
+        {oN && <span className="qs-dash-tile-n">{g.drafts.length}</span>}
         {hasCur && <span className="qs-dash-tile-dot" />}
       </span>
       <span className="qs-dash-tile-name">{g.name}</span>
-      <span className="qs-dash-tile-sub">{g.khachHang || 'Chưa có khách hàng'}</span>
+      {oKh && <span className="qs-dash-tile-sub">{g.khachHang || 'Chưa có khách hàng'}</span>}
     </button>
   )
 }

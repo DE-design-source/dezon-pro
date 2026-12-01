@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money, fmtDate } from '../../lib/format'
+import { anVon_ } from '../../lib/purchase'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import { DX_TEN_, dxStatusCls_, fmtDateTime_ } from './adminUtil'
@@ -38,23 +39,24 @@ function DxBody({ o, onClose, onResolve }) {
   const scls = dxStatusCls_(o.status)
   const isCK = o.loai !== 'tt'
   const items = o.items || []
+  const an = anVon_(o)   // máy chủ che tiền và %: bỏ các cột đó và khối tổng
   let head, rows, tot
   if (isCK) {
     head = (
       <tr><th className="c">STT</th><th>Sản phẩm</th><th className="c">ĐVT</th><th className="n">SL</th>
-        <th className="n">Đơn giá hiện tại</th><th className="c">Đề xuất giảm</th><th className="n">Đơn giá đề xuất</th><th className="n">Thành tiền</th></tr>
+        {!an && <><th className="n">Đơn giá hiện tại</th><th className="c">Đề xuất giảm</th><th className="n">Đơn giá đề xuất</th><th className="n">Thành tiền</th></>}</tr>
     )
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c">{i + 1}</td>
         <td><b>{it.ten || ''}</b>{it.ma ? <span className="qsa-pur-code">{it.ma}</span> : null}</td>
         <td className="c">{it.dvt || ''}</td><td className="n">{it.sl || 0}</td>
-        <td className="n">{money(it.donGiaGoc)}</td>
+        {!an && <><td className="n">{money(it.donGiaGoc)}</td>
         <td className="c"><b className="qsa-dx-pct">{it.pct || 0}%</b></td>
         <td className="n">{money(it.donGia)}</td>
-        <td className="n b">{money(it.thanhTien)}</td>
+        <td className="n b">{money(it.thanhTien)}</td></>}
       </tr>
-    )) : <tr><td colSpan={8} className="qsa-empty" style={{ padding: 18 }}>Phiếu không có dòng nào.</td></tr>
+    )) : <tr><td colSpan={an ? 4 : 8} className="qsa-empty" style={{ padding: 18 }}>Phiếu không có dòng nào.</td></tr>
     tot = (
       <>
         <div><span>Giá hiện tại</span><b>{money(o.tongGoc)} đ</b></div>
@@ -63,16 +65,16 @@ function DxBody({ o, onClose, onResolve }) {
       </>
     )
   } else {
-    head = <tr><th className="c">Đợt</th><th className="c">Tỷ lệ</th><th className="n">Số tiền</th><th className="c">Ngày dự kiến</th><th>Ghi chú</th></tr>
+    head = <tr><th className="c">Đợt</th>{!an && <><th className="c">Tỷ lệ</th><th className="n">Số tiền</th></>}<th className="c">Ngày dự kiến</th><th>Ghi chú</th></tr>
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c b">{it.ten || ('Đợt ' + (i + 1))}</td>
-        <td className="c"><b className="qsa-dx-pct">{it.pct || 0}%</b></td>
-        <td className="n b">{money(it.thanhTien)}</td>
+        {!an && <><td className="c"><b className="qsa-dx-pct">{it.pct || 0}%</b></td>
+        <td className="n b">{money(it.thanhTien)}</td></>}
         <td className="c">{it.ngay ? fmtDate(it.ngay) : '—'}</td>
         <td>{it.ghiChu || ''}</td>
       </tr>
-    )) : <tr><td colSpan={5} className="qsa-empty" style={{ padding: 18 }}>Phiếu không có đợt nào.</td></tr>
+    )) : <tr><td colSpan={an ? 3 : 5} className="qsa-empty" style={{ padding: 18 }}>Phiếu không có đợt nào.</td></tr>
     tot = (
       <>
         <div><span>Giá trị đơn hàng</span><b>{money(o.tongGoc)} đ</b></div>
@@ -97,7 +99,7 @@ function DxBody({ o, onClose, onResolve }) {
       <div className="qsa-tblwrap qsa-pur-tblwrap">
         <table className="qsa-pur-tbl"><thead>{head}</thead><tbody>{rows}</tbody></table>
       </div>
-      <div className="qsa-pur-tot">{tot}</div>
+      {!an && <div className="qsa-pur-tot">{tot}</div>}
       {o.status === 'Chờ duyệt' ? (
         <div className="qsa-pur-act">
           <button type="button" className="qsa-btn ghost sm danger" onClick={() => { onResolve(o.ma, false); onClose() }}>Từ chối</button>

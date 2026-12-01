@@ -14,8 +14,8 @@ import (
 
 // RegisterRPC: 8 hàm /api/:fn của module. Chỉ setProjData thuộc ACTOR_FNS (index.js:118). Hàm ghi bọc accRPC (N21, access_gate.go).
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
-	reg.Register("bootstrap", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.Bootstrap(ctx, args.ArgU(0))
+	reg.Register("bootstrap", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.BootstrapFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("getProjects", rpc.Login, func(ctx context.Context, _ *actor.Actor, _ rpc.Args) (any, error) {
 		return s.GetProjects(ctx)
@@ -23,8 +23,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("createProject", rpc.Login, s.accRPC("create", "QS > Dự án", accProjCreate, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
 		return s.CreateProject(ctx, args.ArgU(0))
 	}))
-	reg.Register("updateProject", rpc.Login, s.accRPC("edit", "QS", accProjEdit, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.UpdateProject(ctx, args.ArgU(0), args.ArgU(1))
+	reg.Register("updateProject", rpc.Login, s.accRPC("edit", "QS", accProjEdit, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.UpdateProjectFor(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
 	reg.Register("deleteProject", rpc.Login, s.accRPC("delete", "QS > Dự án", accProjTab, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
 		return s.DeleteProject(ctx, args.ArgU(0))
@@ -36,7 +36,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		return s.GetProjDataFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("setProjData", rpc.Login, s.accRPC("edit", "QS", accProjData, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.SetProjData(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2))
+		return s.SetProjData(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2), args.Arg(3))
 	}))
 	// Route chỉ bản Go (migration 0037): yêu cầu sửa thông tin dự án; quyền duyệt kiểm trong service (admin / super / da_duyet)
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "requestProjectEdit", Method: "POST", Path: "/projects/:id/edit-requests", Perm: rpc.Login,
@@ -66,7 +66,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/bootstrap", middleware.RequireLogin(), func(c *gin.Context) {
 		// tham số query luôn là chuỗi: ?maDA=0 tương đương rpc bootstrap("0") (truthy, mã dự án "0"), không phải bootstrap(0)
 
-		r, err := s.Bootstrap(c.Request.Context(), validator.Query(c, "maDA"))
+		r, err := s.BootstrapFor(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"))
 		response.Result(c, r, err)
 	})
 	// nhập từ dezon.vn: admin / super (gắn ngoài nhóm /projects: middleware quyền khớp Perm rpc.Admin) + phân quyền 3 cấp (N21)
@@ -90,7 +90,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	g.PATCH("/:id", s.accMW("edit", "QS", accProjEdit), func(c *gin.Context) {
-		r, err := s.UpdateProject(c.Request.Context(), c.Param("id"), middleware.Body(c))
+		r, err := s.UpdateProjectFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), middleware.Body(c))
 		response.Result(c, r, err)
 	})
 	g.DELETE("/:id", s.accMW("delete", "QS > Dự án", accProjTab), func(c *gin.Context) {
@@ -123,7 +123,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.PUT("/:id/data/:khoa", s.accMW("edit", "QS", accProjData), func(c *gin.Context) {
 		b := readSetDataBody(c)
-		r, err := s.SetProjData(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("khoa"), b.GiaTri)
+		r, err := s.SetProjData(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("khoa"), b.GiaTri, b.An)
 		response.Result(c, r, err)
 	})
 }

@@ -13,6 +13,9 @@ import { parseWatt, parseKelvin } from '../../lib/catalogFilters'
 import { nganhCuaSP_, vsNhom_, vsVal_, vsChip_ } from '../../lib/productFields'
 import { mhPrice, mhDx_, mhDisc_, mhPriceCK_ } from '../../lib/purchase'
 import { imgSrc1_ } from './purchaseUi'
+import { getState } from '../../state/store'
+import { qsTabOf, useQsItem } from '../../state/qsAccess'
+import { itemDeny_ } from '../products/list/spItems'
 
 /* Mua hàng: bấm vào dòng sản phẩm để xem thông tin (port mhFindProd_ / mhProdModal_, PUB/muahang.js:526-565).
    Phần ảnh + thông số là bản port pdMedia_ / pdSpecs_ / pdSection_ / specRows_ / pdBullets_ (PUB/app.js:1076-1229),
@@ -201,7 +204,7 @@ function Media({ p, specs, ng, idx, setIdx, onZoom }) {
 }
 
 /* Khối "Sản phẩm đi kèm" (chỉ xem + sửa SL tạm, không có nút Thêm combo vì mở từ Mua hàng) */
-function Combo({ p }) {
+function Combo({ p, noGia }) {
   const key = p.recordId || p.ma
   const [st, setSt] = useState(() => (key ? { loading: true, list: [] } : { list: [] }))
   useEffect(() => {
@@ -231,15 +234,15 @@ function Combo({ p }) {
             <div key={k} className="qs-po-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
               {x.hinhAnh ? <img className="qs-po-pcb-th" src={imgSrc1_(x.hinhAnh)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qs-po-pcb-th" />}
               <div className="qs-po-pcb-m"><b>{x.ten || ''}{x.comboNguoc ? <> <span className="qs-po-pcb-rev">↔</span></> : null}</b>
-                <span>{(x.ma || '') + (x.ma ? ' · ' : '') + money(dg) + ' đ'}</span></div>
-              <div className="qs-po-pcb-p"><b>{money(dg * slTong)} đ</b>
+                <span>{(x.ma || '') + (noGia ? '' : (x.ma ? ' · ' : '') + money(dg) + ' đ')}</span></div>
+              <div className="qs-po-pcb-p">{!noGia && <b>{money(dg * slTong)} đ</b>}
                 <label className="qs-po-pcb-q" title="Số lượng đi kèm cho MỖI bộ">SL <input type="number" min="1" step="1" defaultValue={sl} key={sl} onBlur={e => setSL(k, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
               </div>
             </div>
           )
         })}
       </div>
-      <div className="qs-po-pcb-tot"><span>Tổng combo</span><b>{money(tong)} đ</b></div>
+      {!noGia && <div className="qs-po-pcb-tot"><span>Tổng combo</span><b>{money(tong)} đ</b></div>}
     </div>
   )
 }
@@ -247,6 +250,12 @@ function Combo({ p }) {
 /* ctx: 'mua' (mặc định, tab Mua hàng) | 'du-an' (xem nhanh từ Dự án / Bóc tách / panel SP trong dự án) - chỉ đổi chữ của khối số liệu dòng */
 export default function ProductModal({ line, products, onClose, onOpenBoc, ctx = 'mua' }) {
   const l = line
+  /* Mục nhỏ của quyền theo tab đang mở: giá mua = giá đại lý (Mua hàng: cột Đơn giá; tab khác: Giá đại lý) */
+  useQsItem()
+  const tab = qsTabOf(getState().tab)
+  const off = k => itemDeny_(tab, k)
+  const noGia = off(tab === 'muahang' ? 'donGia' : 'giaDaiLy') || (tab === 'sanpham' && off('cardsPrice'))
+  const noSl = off(tab === 'muahang' ? 'sl' : 'soLuong')
   const p = mhFindProd_(l, products)
   const [specs, setSpecs] = useState(specsNow)
   const [specErr, setSpecErr] = useState('')
@@ -295,17 +304,17 @@ export default function ProductModal({ line, products, onClose, onOpenBoc, ctx =
             <div className="qs-po-pm-right">
               {specErr ? <StatusView kind="specsMissing" message={specErr.replace(/^Không tải được thông số ngành\s*\(?([^)]*)\)?$/, '$1')} /> : null}
               {cho ? <div className="qs-po-dx-empty">Đang tải…</div> : <Specs p={p} specs={specs} ng={ng} />}
-              <div className="qs-po-pm-box">
+              {!(noGia && noSl) && <div className="qs-po-pm-box">
                 <div className="qs-po-pd-sec">{ctx === 'mua' ? 'Trong đơn mua hàng này' : 'Trong dự án này'}</div>
-                {o('Số lượng', ptQty(sl) + ' ' + (l.dvt || 'Cái'))}
-                {o(ctx === 'mua' ? 'Đơn giá mua' : 'Đơn giá', money(dg) + ' đ')}
-                {pctDx ? o('Đề xuất giảm', pctDx + '%', 'dx') : null}
-                {pctCK ? o('Giảm giá NCC đã chốt', pctCK + '%') : null}
-                {o('Thành tiền sau CK', money(sl * mhPriceCK_(l)) + ' đ', 'tot')}
-              </div>
+                {noSl ? null : o('Số lượng', ptQty(sl) + ' ' + (l.dvt || 'Cái'))}
+                {noGia ? null : o(ctx === 'mua' ? 'Đơn giá mua' : 'Đơn giá', money(dg) + ' đ')}
+                {pctDx && !noGia && !off('dxGiam') ? o('Đề xuất giảm', pctDx + '%', 'dx') : null}
+                {pctCK && !noGia && !off('giamGiaNcc') ? o('Giảm giá NCC đã chốt', pctCK + '%') : null}
+                {noGia || off('thanhTienCK') ? null : o('Thành tiền sau CK', money(sl * mhPriceCK_(l)) + ' đ', 'tot')}
+              </div>}
             </div>
           </div>
-          <Combo p={p} />
+          {!(tab === 'sanpham' && off('combo')) && <Combo p={p} noGia={noGia} />}
           <div className="qs-po-pm-actions">
             <button type="button" className="qsc-btn" onClick={onClose}>Đóng</button>
             <button type="button" className="qsc-btn blue" onClick={onOpenBoc}><Icon name="layers" size={14} /> Mở bảng bóc tách</button>

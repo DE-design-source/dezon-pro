@@ -28,8 +28,8 @@ var (
 // ctSave / ctUpdate / ctDelete / ctDuyet / ctFav thuộc ACTOR_FNS (index.js:126) nên nhận actor. Hàm ghi (trừ ctDuyet: duyệt
 // theo quyền sản phẩm M14.6, ngoài ma trận) bọc accRPC (N21, access_gate.go).
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
-	reg.Register("ctList", rpc.Login, func(ctx context.Context, _ *actor.Actor, _ rpc.Args) (any, error) {
-		return s.CtList(ctx)
+	reg.Register("ctList", rpc.Login, func(ctx context.Context, a *actor.Actor, _ rpc.Args) (any, error) {
+		return s.CtListFor(ctx, a)
 	})
 	reg.Register("ctSave", rpc.Login, s.accRPC("create", "QS > Danh sách sản phẩm", accCT, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.CtSaveGated(ctx, a, args.ArgU(0))
@@ -46,8 +46,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("ctFav", rpc.Login, s.accRPC("edit", "QS", accQS, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.CtFavGated(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("ctHistory", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.CtGetHistory(ctx, args.ArgU(0))
+	reg.Register("ctHistory", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.CtGetHistoryFor(ctx, a, args.ArgU(0))
 	})
 	// Route chỉ bản Go (roadmap M5.1): đọc file mẫu nhập công tác, không ghi database.
 	reg.RegisterGoRoute(rpc.GoRoute{
@@ -64,7 +64,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g := v1.Group("/work-items", middleware.RequireLogin())
 	g.GET("", func(c *gin.Context) {
-		r, err := s.CtList(c.Request.Context())
+		r, err := s.CtListFor(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
 	// thân là 1 object công tác hoặc mảng object (như tham số data của ctSave)
@@ -102,7 +102,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	g.GET("/:id/history", func(c *gin.Context) {
-		r, err := s.CtGetHistory(c.Request.Context(), c.Param("id"))
+		r, err := s.CtGetHistoryFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 }

@@ -9,6 +9,8 @@ import { qsToast as toast } from '../common/dialogs'
 import { PT_BULK_F, PT_CELL_F, PT_NUM_K, ptCellVal_, ptKeyLabel_ } from './ptModel'
 import { setPtUi, ptUi } from './ptState'
 import * as A from './ptActions'
+import { ptColDenied } from './ptPerm'
+import { useQsItem } from '../../state/qsAccess'
 import './phantho.css'
 
 /* Popup của bảng Phần thô, dùng chung khung Pop + lớp menu của bảng Bóc tách để cùng một kiểu:
@@ -166,6 +168,7 @@ export function PtCtxMenu({ at, cell, row, secSi, colKey, phanTho, act, onClose 
 
 /* Bảng tính: m = {k:'it'|'sec', si, ii}, key = cột (khoá PT_COLS) */
 export function PtSheetMenu({ at, m, colKey, act, onClose }) {
+  const coCot = useQsItem()('boc', 'colTools')
   const st = ptUi()
   const P = { onClose }
   return (
@@ -192,8 +195,8 @@ export function PtSheetMenu({ at, m, colKey, act, onClose }) {
           <Mi {...P} ic="up" label="Sắp xếp tăng dần" fn={() => act.sort(colKey, 'asc')} />
           <Mi {...P} ic="down" label="Sắp xếp giảm dần" fn={() => act.sort(colKey, 'desc')} />
           {st.sort && <Mi {...P} ic="close" label="Bỏ sắp xếp" fn={() => setPtUi({ sort: '', sortDir: 'asc' })} />}
-          <Mi {...P} ic="down" label="Điền xuống (Ctrl+D)" fn={act.fill} />
-          {colKey !== 'noidung' && <Mi {...P} ic="eye" label="Ẩn cột này" fn={() => setPtUi(s => ({ cols: { ...s.cols, [colKey]: !s.cols[colKey] } }))} />}
+          {!ptColDenied(colKey) && <Mi {...P} ic="down" label="Điền xuống (Ctrl+D)" fn={act.fill} />}
+          {coCot && colKey !== 'noidung' && <Mi {...P} ic="eye" label="Ẩn cột này" fn={() => setPtUi(s => ({ cols: { ...s.cols, [colKey]: !s.cols[colKey] } }))} />}
           <Sep />
         </>
       )}

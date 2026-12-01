@@ -6,6 +6,7 @@ import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { safeUrl_ } from '../../lib/format.js'
 import { prodDocs_ } from '../../lib/productFields.js'
 import { denyQs } from '../../state/qsAccess'
+import { useItemOff } from '../project/itemAccess'
 
 /* 3 tab hồ sơ nhà cung cấp ở trang chi tiết: Giới thiệu · Đối tác ("Được tin dùng bởi") · Catalogue.
    Dữ liệu công ty 'nccInfo' = {thương hiệu: {gioiThieu, xuatXu, website, dienThoai, email, diaChi,
@@ -30,9 +31,12 @@ export function useNccInfo() {
 }
 
 /* ---- Giới thiệu: đoạn giới thiệu bên trái, thẻ thông tin liên hệ bên phải; nút Sửa -> form tại chỗ ---- */
-const INTRO_F = [['xuatXu', 'Xuất xứ', 'VD: Đức, Việt Nam'], ['website', 'Website', 'https://…'], ['dienThoai', 'Điện thoại', ''],
+const INTRO_ALL = [['xuatXu', 'Xuất xứ', 'VD: Đức, Việt Nam'], ['website', 'Website', 'https://…'], ['dienThoai', 'Điện thoại', ''],
   ['email', 'Email', ''], ['diaChi', 'Địa chỉ / showroom', '']]
+const LIEN_HE = ['dienThoai', 'email', 'diaChi']
 export function IntroTab({ ten, d, onSave }) {
+  const lhOff = useItemOff()('dsncc', 'lienHe')   // N21 cấp 4: không thấy, không ghi các trường liên hệ (patch gộp nên giữ nguyên)
+  const INTRO_F = lhOff ? INTRO_ALL.filter(r => LIEN_HE.indexOf(r[0]) < 0) : INTRO_ALL
   const [f, setF] = useState(null)
   const filled = s_(d.gioiThieu) || INTRO_F.some(r => s_(d[r[0]]))
   const edit = () => { const o = { gioiThieu: s_(d.gioiThieu) }; INTRO_F.forEach(r => { o[r[0]] = s_(d[r[0]]) }); setF(o) }

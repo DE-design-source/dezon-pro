@@ -6,13 +6,19 @@ import { COLS, TK_RO_COL, TK_LN_QUICK } from '../../../lib/columns.js'
 import { ttBan_ } from '../../../lib/calc.js'
 import { money, pctIn_ } from '../../../lib/format.js'
 import { qsToast as toast } from '../../common/dialogs'
+import { useQsItem } from '../../../state/qsAccess'
+import { colDenied, openQsTab } from '../../../lib/itemCols.js'
 
-const FIELDS = COLS.filter(c => !TK_RO_COL[c[0]]).map(c => [c[0], c[1]]).concat([['tang', 'Tầng / khu vực']])
+const ALL_FIELDS = COLS.filter(c => !TK_RO_COL[c[0]]).map(c => [c[0], c[1]]).concat([['tang', 'Tầng / khu vực']])
 
 /* Thanh thao tác hàng loạt (tkSelBar_ PUB/boc.js:1000-1017) + các bảng nổi: Chuyển tầng (1037-1048), Lợi nhuận (1050-1065),
    Sửa hàng loạt (1066-1092), "⋯" (1093-1107: sheet Nhân công / Vật tư, sao chép, nhân bản, chọn tất cả, xoá).
-   Hiện khi vùng chọn có từ 2 dòng sản phẩm trở lên. Props: lines (dòng đã chọn), floors, sheetCo, act, onClear */
-export default function BulkBar({ lines, floors, sheetCo, act, onClear }) {
+   Hiện khi vùng chọn có từ 2 dòng sản phẩm trở lên. Props: lines (dòng đã chọn), floors, sheetCo, act, onClear,
+   tab (tuỳ chọn, mặc định tab QS đang mở): mục nhỏ của quyền ở tab này (cột bị bỏ xem / sửa không có trong Sửa hàng loạt, Lợi nhuận, tổng tiền) */
+export default function BulkBar({ lines, floors, sheetCo, act, onClear, tab = openQsTab() }) {
+  const qi = useQsItem()
+  const FIELDS = ALL_FIELDS.filter(f => f[0] === 'tang' || !colDenied(tab, f[0]))
+  const coLn = !colDenied(tab, 'lnPct')
   const [pop, setPop] = useState(null)
   const [lnVal, setLnVal] = useState('')
   const [field, setField] = useState(FIELDS[0][0])
@@ -36,11 +42,11 @@ export default function BulkBar({ lines, floors, sheetCo, act, onClear }) {
   return (
     <MrootPortal>
       <div className="qs-tk-bbar">
-        <div className="qs-tk-bbcount"><b>{n}</b><span>dòng đã chọn · {money(tien)} đ</span>
+        <div className="qs-tk-bbcount"><b>{n}</b><span>dòng đã chọn{qi(tab, 'thanhTien') ? <> · {money(tien)} đ</> : null}</span>
           <button className="qs-tk-bbx" title="Bỏ chọn (Esc)" onClick={onClear}>✕</button></div>
         <div className="qs-tk-bbsep" />
         <button ref={refs.floor} className="qs-tk-bbb" title="Chuyển các dòng đã chọn sang tầng khác" onClick={() => open('floor')}><Icon name="layers" size={15} /> Chuyển tầng <i>▾</i></button>
-        <button ref={refs.ln} className="qs-tk-bbb" title="Đặt nhanh % lợi nhuận" onClick={() => open('ln')}><Icon name="gauge" size={15} /> Lợi nhuận <i>▾</i></button>
+        {coLn && <button ref={refs.ln} className="qs-tk-bbb" title="Đặt nhanh % lợi nhuận" onClick={() => open('ln')}><Icon name="gauge" size={15} /> Lợi nhuận <i>▾</i></button>}
         <button ref={refs.edit} className="qs-tk-bbb" title="Đổi một cột cho mọi dòng đã chọn" onClick={() => open('edit')}><Icon name="edit" size={15} /> Sửa hàng loạt <i>▾</i></button>
         <div className="qs-tk-bbsep" />
         <button ref={refs.more} className="qs-tk-bbic" title="Thao tác khác" onClick={() => open('more')}>⋯</button>

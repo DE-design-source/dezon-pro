@@ -84,6 +84,8 @@ function mapRows(groups, ids, fn, rid) {
      onDeleteRows(ids)          nút "Xoá dòng đang chọn": bảng cha tự xoá (hỏi lại) thay vì commit
      plainTools(a, s) -> node   Bảng thường: khối công cụ gọn thay cho thanh công cụ bảng tính + thanh công thức
      adderOpenKey               đổi giá trị = mở hộp "Thêm tầng / phòng"
+     noTools                    true = không vẽ thanh công cụ + ô công thức (mục "Thanh công cụ bảng" bị bỏ quyền); bảng cha để nút thêm ở chân bảng
+     columns                    chỉ gồm cột người dùng được xem (quyền mục nhỏ lọc ở bảng cha, lib/itemCols.js): lọc / tìm / cột giá chỉ tính các cột này
      addNode                    thay nút Thêm tầng / phòng + Hạng mục (chân bảng / góc phải thanh công cụ) bằng nút riêng của bảng; false = không có nút thêm */
 export default function SheetBody({
   sheet, plain, hiddenCols, onHiddenCols, panel, onPanel, favorites, targetName, onTarget, groupNames, onAddGroup, onAddRow, onAddBlank,
@@ -95,7 +97,7 @@ export default function SheetBody({
   onReplaceAll = null, onCellContext = null, onSelItems = null, apiRef = null, wrapKey = 'nowrap', hideTools = null, extraTools = null, leadTools = null, quickTool = null,
   printTitle = null, renderCell, onColMenu, colMarks, rowDrag, rowHeights, onRowHeight, onGroupHeight, onHeadHeight, frozenRows, gridClass, emptyNode, frozenDefault = true,
   compactDefault = true, colsPanel = null, datalists = null, toolsSlot = null, onViewMode = null,
-  onApplyEdits = null, onDeleteRows = null, plainTools = null, adderOpenKey, addNode = null, onColResize, onColMove, rowAction, emptyReplace, plainFmt, fitCols,
+  onApplyEdits = null, onDeleteRows = null, plainTools = null, noTools = false, adderOpenKey, addNode = null, onColResize, onColMove, rowAction, emptyReplace, plainFmt, fitCols,
 }) {
   const A = adapter
   const rid = A.rowId
@@ -109,7 +111,8 @@ export default function SheetBody({
   const [repQ, setRepQ] = useState('')
   const [hitIdx, setHitIdx] = useState(0)
   const [filterText, setFilterText] = useState('')
-  const [colFilter, setColFilter] = useState(null)
+  const [colFilterOn, setColFilter] = useState(null)
+  const colFilter = colFilterOn && columns.some(c => c.key === colFilterOn.key) ? colFilterOn : null   // cột vừa bị ẩn theo quyền: bỏ lọc theo cột đó
   const [favOnly, setFavOnly] = useState(false)
   /* Màu chữ / màu nền chọn gần nhất (tô vạch dưới hai nút màu và là màu mở sẵn trong bảng màu) */
   const [lastColor, setLastColor] = useState({ color: '#E11D48', bg: '#FACC15' })
@@ -439,10 +442,11 @@ export default function SheetBody({
     fitRef.current = z
     setZoom(z)
   }
-  const priceShown = A.priceKeys.filter(k => !hiddenCols.has(k)).length
+  const priceKeys = A.priceKeys.filter(k => columns.some(c => c.key === k))
+  const priceShown = priceKeys.filter(k => !hiddenCols.has(k)).length
   function togglePrice() {
     const next = new Set(hiddenCols)
-    A.priceKeys.forEach(k => { if (priceShown) next.add(k); else next.delete(k) })
+    priceKeys.forEach(k => { if (priceShown) next.add(k); else next.delete(k) })
     onHiddenCols(next)
   }
   function toggleCol(key) {
@@ -542,7 +546,7 @@ export default function SheetBody({
   const s = {
     canUndo: sheet.canUndo, canRedo: sheet.canRedo, fontSize, fmt: anchorFmt, showStats, stats, panel, frozen, compact, zoom,
     filterOn: filterText.trim() !== '', colFilterOn: Boolean(colFilter), favOnly, priceShown, full,
-    fitOn, cols: colCount || { shown: cols.length, total: columns.length }, lastColor, wrapOn, hide: new Set([...(hideTools || []), 'import']), extraTools, leadTools, quick: quickTool,
+    fitOn, cols: colCount || { shown: cols.length, total: columns.length }, lastColor, wrapOn, hide: new Set([...(hideTools || []), 'import', ...(!quickTool && A.priceKeys.length && !priceKeys.length ? ['quick'] : [])]), extraTools, leadTools, quick: quickTool,
     wrapTitle: wrapKey === 'wrap' ? 'Xuống dòng trong ô' : undefined,
     /* footerInTools: nút Thêm tầng / phòng + Thêm hạng mục lên khối công cụ (plainTools tự đặt st.addTools) thay cho chân bảng */
     addTools: footer && footerInTools ? addTools : null,
@@ -573,11 +577,11 @@ export default function SheetBody({
   }
 
   /* plainTools: bảng tự vẽ khối công cụ riêng cho Bảng thường; không có thì Bảng thường dùng chung thanh công cụ (không ô công thức) */
-  const tools = plain && plainTools ? plainTools(a, s) : <SheetToolbar s={s} a={a} formula={plain ? null : formula} />
+  const tools = noTools ? null : plain && plainTools ? plainTools(a, s) : <SheetToolbar s={s} a={a} formula={plain ? null : formula} />
   return (
     <>
       {/* toolsSlot: trang gọi có khung riêng cho thanh công cụ (Bóc tách: module tách khỏi bảng) thì vẽ vào đó */}
-      {toolsSlot ? createPortal(tools, toolsSlot) : tools}
+      {toolsSlot && tools ? createPortal(tools, toolsSlot) : tools}
 
       {/* colsPanel === false: trang gọi tự vẽ dải chip cột ở chỗ khác (Bóc tách: ngay dưới hàng đầu bảng) */}
       {panel && !(panel === 'cols' && colsPanel === false) && (

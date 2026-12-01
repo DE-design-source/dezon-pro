@@ -7,10 +7,11 @@ import { canTab } from '../../../../services/workSession'
 import { dashSearch_, TT_DU_AN, groupStatus_, groupYear_ } from '../../lib/dashModel.js'
 import { openProjDlg } from '../project/projectActions'
 import { useQsCan } from '../../state/qsAccess'
+import { useItemOff } from '../project/itemAccess'
 import { usePhuTrach, setPhuTrach, ptRoles_ } from './ptStore'
 import { statCache, loadStats_ } from '../project/projectStats'
 import ProjectCard from './ProjectCard'
-import { ProjectRow, ProjectTile, BarHeader, BAR_COLS, BAR_DENSITY } from './ProjectViews'
+import { ProjectRow, ProjectTile, BarHeader, BAR_COLS, BAR_DENSITY, barVars } from './ProjectViews'
 import { useFitLevel } from '../common/useFitLevel'
 import { useMoreOnScroll } from '../common/useMoreOnScroll'
 
@@ -78,8 +79,12 @@ const fmtD_ = s => (s ? s.split('-').reverse().join('/') : '…')
    onCreate = nút "Tạo dự án" (mở trang nhập đủ trường như "Nhập dự án"; không truyền thì dùng hộp thoại ngắn),
    onFilter({groups, label, tt, ttCount, setTt}) = danh sách dự án sau bộ lọc (nguồn, thời gian, trạng thái, ô tìm) + nhãn bộ lọc ('' = không lọc);
    bộ lọc trạng thái (Tất cả / Đang báo giá / Đang thực hiện / Đã thực hiện) vẽ ở thẻ Biên lợi nhuận (DashSummary) - MarkUp 2026-11-12 16:43. */
-export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
+export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter }) {
   const [query, setQuery] = useState('')
+  /* Phân quyền N21 cấp 4: cột bị bỏ thì cũng không tìm / lọc / chia khối theo cột đó (lựa chọn đã lưu giữ nguyên) */
+  const off = useItemOff()
+  const oKh = !off('dash', 'colKh'), oSrc = !off('dash', 'colSrc'), oDate = !off('dash', 'colDate')
+  const groups = useMemo(() => (oKh ? groups0 : groups0.map(g => ({ ...g, khachHang: '', sdt: '' }))), [groups0, oKh])
   const canCreate = useQsCan()('duan', 'create')   // N21: QS > Dự án > Thêm
   const [view, setViewSt] = useState(readView_)
   const setView = v => { setViewSt(v); saveLs_(VIEW_LS, v) }
@@ -99,7 +104,7 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
   // Không có quyền Kinh doanh thì không gọi /sales/leads (server trả 403, hiện lỗi đỏ ở console)
   const me = useQsStore(s => s.me)
   const congTy = useQsStore(s => s.congTy)
-  const kdOk = canTab('kinhdoanh', me, congTy)
+  const kdOk = oSrc && canTab('kinhdoanh', me, congTy)
   const { lines, panelVisible } = useQs()
   const vis = panelVisible('dash')
   useEffect(() => {
@@ -111,7 +116,8 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
   const [src, setSrcSt] = useState(readSrc_)
   const setSrc = v => { setSrcSt(v); saveLs_(SRC_LS, v) }
   const isKd = g => g.drafts.some(d => kdMa.has(d.maDA))
-  const [time, setTimeSt] = useState(readTime_)
+  const [time0, setTimeSt] = useState(readTime_)
+  const time = oDate ? time0 : { k: '', from: '', to: '' }
   const setTime = t => { setTimeSt(t); saveLs_(TIME_LS, JSON.stringify(t)) }
   const [timeOpen, setTimeOpen] = useState(false)
   const timeRef = useRef(null)
@@ -142,7 +148,7 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
   const dem = v => inYear.filter(g => !v || groupStatus_(g) === v).length
   const shown = inYear.filter(g => !tt || groupStatus_(g) === tt)
   // khối theo năm, năm mới trước; dự án không có ngày tạo vào khối "Chưa rõ năm"
-  const blocks0 = years.map(y => ({ y, ds: shown.filter(g => groupYear_(g) === y) })).filter(b => b.ds.length)
+  const blocks0 = oDate ? years.map(y => ({ y, ds: shown.filter(g => groupYear_(g) === y) })).filter(b => b.ds.length) : shown.length ? [{ y: '', ds: shown }] : []
   /* Vẽ dần (danh sách lớn, vd sau khi nhập dự án dezon.vn): lim dự án đầu (tính qua các khối năm), mốc cuối danh sách vào gần
      khung nhìn / bấm "Xem thêm" thì vẽ thêm PAGE; đổi tìm / lọc / chế độ xem về lại đầu */
   const PAGE = 60
@@ -181,8 +187,7 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
   }, [lines])
   const statOf = g => (g.drafts.some(d => d.maDA === curMa) ? curSt : (statCache[g.drafts[g.drafts.length - 1].maDA] || null))
 
-  const vars = {}
-  if (view === 'bar') BAR_COLS.forEach(c => { vars['--w-' + c.key] = cols[c.key] + 'px' })
+  const vars = view === 'bar' ? barVars(cols) : {}
   const listOf = ds => (view === 'bar'
     ? <div className={`qs-dash-rows d-${density}`} style={vars}>
         <BarHeader widths={cols} onResize={resizeCol} />
@@ -194,7 +199,7 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
       : <div className="qs-dash-project-grid">{ds.map(g => <ProjectCard key={g.drafts[0].maDA} group={g} curMa={curMa} />)}</div>)
   const list = blocks.map(b => (
     <div className="qs-dash-yblock" key={b.y || 'none'}>
-      {(years.length > 1 || !b.y) && <div className="qs-dash-yhead">{b.y ? 'Năm ' + b.y : 'Chưa rõ năm'} <span>{b.total} dự án</span></div>}
+      {oDate && (years.length > 1 || !b.y) && <div className="qs-dash-yhead">{b.y ? 'Năm ' + b.y : 'Chưa rõ năm'} <span>{b.total} dự án</span></div>}
       {listOf(b.ds)}
     </div>
   ))
@@ -221,7 +226,7 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
           </div>
         )}
         {/* bộ lọc thời gian = 1 module: chọn kỳ (menu) + lọc nhanh Tuần / Tháng / Quý / Năm, cùng cỡ chữ */}
-        <div className="qs-dash-tmod">
+        {oDate && <div className="qs-dash-tmod">
         <div className="qs-dash-time" ref={timeRef}>
           <button type="button" className={'qs-dash-time-btn' + (time.k ? ' on' : '')} aria-haspopup="listbox" aria-expanded={timeOpen}
             title={"Lọc theo ngày tạo (bản nháp mới nhất): " + timeLb} onClick={() => setTimeOpen(o => !o)}>
@@ -251,10 +256,10 @@ export default function ProjectList({ groups, curMa, onCreate, onFilter }) {
               className={`qs-dash-view${time.k === k ? ' on' : ''}`} onClick={() => setTime({ ...time, k: time.k === k ? '' : k })}><span className="lf">{lb}</span><span className="ls">{sh}</span></button>
           ))}
         </div>
-        </div>
+        </div>}
         <div className="qs-dash-search">
           <Icon name="search" size={14} />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm dự án, khách hàng…" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder={oKh ? 'Tìm dự án, khách hàng…' : 'Tìm dự án…'} />
         </div>
         {view === 'bar' && (
           <div className="qs-dash-views qs-dash-dens" role="radiogroup" aria-label="Chiều cao dòng" title="Chiều cao dòng">

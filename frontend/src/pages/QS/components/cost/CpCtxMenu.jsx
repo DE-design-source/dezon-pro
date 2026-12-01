@@ -4,8 +4,8 @@ import { cpLabel_ } from '../../lib/columns.js'
 
 /* Menu chuột phải chung của Chi phí / Dự án ở Bảng tính (btMenuChung_ PUB/bangtinh.js:765-787): Dòng · Cột · Sao chép · Tìm & thay.
    Bảng thường của bản gốc không có menu riêng (chỉ #tkTable của Bóc tách gắn tkCtx) nên tab chỉ mở menu này ở Bảng tính.
-   Props: at {x, y}, entry (dòng lưới), col ({key}), ids (dòng đang chọn), keys (cột của vùng chọn, nếu SheetBody báo), sortKey, act {...}, onClose() */
-export default function CpCtxMenu({ at, entry, col, ids, keys, sortKey, act, onClose }) {
+   Props: at {x, y}, entry (dòng lưới), col ({key}), ids (dòng đang chọn), keys (cột của vùng chọn, nếu SheetBody báo), sortKey, act {...}, canHide (false = bỏ mục Ẩn cột), onClose() */
+export default function CpCtxMenu({ at, entry, col, ids, keys, sortKey, act, canHide = true, onClose }) {
   const ck = col ? col.key : ''
   const run = fn => () => { onClose(); fn() }
   const Mi = ({ ic, label, fn, hint, danger }) => (
@@ -32,7 +32,7 @@ export default function CpCtxMenu({ at, entry, col, ids, keys, sortKey, act, onC
           <Mi ic="sortDesc" label="Sắp xếp giảm dần" fn={() => act.sort(ck, 'desc')} />
           {sortKey && <Mi ic="x" label="Bỏ sắp xếp" fn={act.resetSort} />}
           <Mi ic="importDown" label="Điền xuống (Ctrl+D)" fn={() => act.fillDown(keys && keys.length ? keys : [ck], ids)} />
-          {ck !== 'ten' && <Mi ic="eye" label="Ẩn cột này" fn={() => act.hideCol(ck)} />}
+          {canHide && ck !== 'ten' && <Mi ic="eye" label="Ẩn cột này" fn={() => act.hideCol(ck)} />}
           <Sep />
         </>
       )}

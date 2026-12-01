@@ -11,7 +11,8 @@ import './common.css'
    cột Excel đổ lần lượt từ ô đang dán sang phải theo thứ tự cột của bảng.
    Props: cols [{lb, ten, ph, ds}], rows [{id, v:{lb: giá trị}, ma, gia, anh}], onChange(fn(rows) -> rows), maGoc, giaGoc. */
 
-export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
+/* noGia (tuỳ chọn) = không có cột Giá bán lẻ (mục quyền bị bỏ) */
+export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc, noGia }) {
   const box = useRef(null)
   const focusNew = useRef(false)
   useEffect(() => {
@@ -23,7 +24,7 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
   }, [rows.length])
 
   // thứ tự ô nhập của 1 dòng: trục..., ma, gia
-  const keys = cols.map(c => c.lb).concat(['__ma', '__gia'])
+  const keys = cols.map(c => c.lb).concat(noGia ? ['__ma'] : ['__ma', '__gia'])
   const getK = (r, k) => (k === '__ma' ? r.ma : k === '__gia' ? r.gia : (r.v || {})[k] || '')
   const setK = (r, k, val) => (k === '__ma' ? { ...r, ma: val } : k === '__gia' ? { ...r, gia: val } : { ...r, v: { ...(r.v || {}), [k]: val } })
   const sua = (id, k, val) => onChange(rs => rs.map(r => (r.id === id ? setK(r, k, val) : r)))
@@ -55,9 +56,9 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
     const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(f => !f.type || /^image\//.test(f.type))
     if (fs.length) upFilesSeq_('main', fs.slice(0, 1), anhAcc(id))
   }
-  const tpl = '44px ' + cols.map(() => 'minmax(80px, 1fr)').join(' ') + ' minmax(90px, 1fr) minmax(84px, .8fr) 56px'
+  const tpl = '44px ' + cols.map(() => 'minmax(80px, 1fr)').join(' ') + ' minmax(90px, 1fr) ' + (noGia ? '' : 'minmax(84px, .8fr) ') + '56px'
   // mọi dòng (kể cả tiêu đề) cùng bề rộng tối thiểu = tổng cột tối thiểu, để cột thẳng hàng khi khung hẹp phải cuộn ngang
-  const minW = 44 + 80 * cols.length + 90 + 84 + 56 + 6 * (cols.length + 3) + 16
+  const minW = 44 + 80 * cols.length + 90 + (noGia ? 0 : 84) + 56 + 6 * (cols.length + (noGia ? 2 : 3)) + 16
 
   return (
     <div className="qsc-vt" ref={box}>
@@ -65,7 +66,7 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
       {rows.length ? (
         <div className="qsc-vt-t">
           <div className="qsc-vt-r qsc-vt-h" style={{ gridTemplateColumns: tpl, minWidth: minW }}>
-            <span>Ảnh</span>{cols.map(c => <span key={c.lb}>{c.ten}</span>)}<span>Mã SP</span><span>Giá bán lẻ (đ)</span><span />
+            <span>Ảnh</span>{cols.map(c => <span key={c.lb}>{c.ten}</span>)}<span>Mã SP</span>{!noGia && <span>Giá bán lẻ (đ)</span>}<span />
           </div>
           {rows.map(r => (
             <div className="qsc-vt-r" key={r.id} style={{ gridTemplateColumns: tpl, minWidth: minW }}>
@@ -80,9 +81,9 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
                   onChange={e => sua(r.id, c.lb, e.target.value)} onPaste={e => dan(e, r.id, c.lb)} />
               ))}
               <input value={r.ma} placeholder={maGoc || 'Mã SP'} onChange={e => sua(r.id, '__ma', e.target.value)} onPaste={e => dan(e, r.id, '__ma')} />
-              <input className="num" inputMode="numeric" value={r.gia} placeholder={giaGoc ? String(giaGoc) : '0'}
+              {!noGia && <input className="num" inputMode="numeric" value={r.gia} placeholder={giaGoc ? String(giaGoc) : '0'}
                 onChange={e => sua(r.id, '__gia', e.target.value)} onPaste={e => dan(e, r.id, '__gia')}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); them() } }} />
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); them() } }} />}
               <span className="qsc-vt-act">
                 <button type="button" title="Nhân bản dòng này" onClick={() => nhanBan(r.id)}><QsIcon name="copy" size={13} /></button>
                 <button type="button" className="del" title="Bỏ dòng" onClick={() => bo(r.id)}><QsIcon name="x" size={13} /></button>
@@ -93,7 +94,7 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc }) {
       ) : null}
       <div className="qsc-vt-f">
         <button type="button" className="qsc-vt-add" onClick={them}><QsIcon name="plus" size={14} /> Thêm biến thể</button>
-        <span>{rows.length ? rows.length + ' biến thể · ' : ''}Enter ở ô Giá = thêm dòng · dán được bảng từ Excel</span>
+        <span>{rows.length ? rows.length + ' biến thể · ' : ''}{noGia ? '' : 'Enter ở ô Giá = thêm dòng · '}dán được bảng từ Excel</span>
       </div>
     </div>
   )

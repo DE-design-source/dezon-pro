@@ -3,12 +3,14 @@ import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { spTenDay_ } from '../../../lib/catalogFilters.js'
+import { useQsItem } from '../../../state/qsAccess'
 
 /* Khối sản phẩm con ngay dưới thẻ danh mục (port ccBox_ / ccRow_, PUB/boc.js:1673-1697): combo = xanh · biến thể = cam (cls 'bt').
    Props: title, n, cls, rows [{stt, x, ten (tên hiển thị; bỏ trống = spTenDay_), phu, gc (ghi chú combo, M10.2; tuỳ chọn), onOpen, onAdd,
           drag (tuỳ chọn: {onStart, onEnd})}],
           foot (phần chân, tuỳ chọn) */
 export default function ChildBox({ title, n, cls, rows, foot }) {
+  const coGia = useQsItem()('boc', 'catalogPrice')   // mục "Giá trên danh mục sản phẩm" của Bóc tách
   return (
     <div className={`qs-bdc-cc${cls ? ' ' + cls : ''}`}>
       <div className="qs-bdc-cc-h">{title}<i>{n}</i></div>
@@ -26,7 +28,7 @@ export default function ChildBox({ title, n, cls, rows, foot }) {
                 {r.phu ? <span className="qs-bdc-ccr-r"><i>{r.phu}</i></span> : null}
                 {r.gc ? <span className="qs-bdc-ccr-gc">Ghi chú: {r.gc}</span> : null}
               </span>
-              <span className="qs-bdc-ccr-p">{money(x.donGiaBan)} đ</span>
+              {coGia && <span className="qs-bdc-ccr-p">{money(x.donGiaBan)} đ</span>}
               <button className="qs-bdc-ccr-add" title="Thêm vào bóc tách" onClick={e => { e.stopPropagation(); r.onAdd() }}><Icon name="plus" size={13} stroke={2.8} /></button>
             </div>
           )

@@ -14,6 +14,7 @@ import DocField from './DocField'
 import RelatedBox from './RelatedBox'
 import QuickVariantsModal from './QuickVariantsModal'
 import { fmtDateTime_, speFieldDef_, vsApply_, BT_TRUC, cbItem_, btItem_ } from './editModel'
+import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spHistHide, spLimited, spSnap } from '../list/spItems'
 import './productEdit.css'
 
 /* Cập nhật sản phẩm #spEditOv (P6, port spEditModal / speField_ / speSnap_ / speCalcDaiLy_ / spEditClose / spEditSave,
@@ -99,7 +100,16 @@ function snapOf_(defs, vals, imgs, combo, bt) {
     + '||bt:' + bt.map(x => x.recordId).join(',')
 }
 
+/* Trường giá: bản sao / biến thể không mang theo giá bị ẩn hoặc bị bỏ quyền sửa */
+const KHOA = 'Bạn chưa được cấp quyền sửa trường này'
+const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
+
 function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
+  /* Mục nhỏ bị bỏ quyền (spItems.js): trường bị ẩn không vẽ, không gửi; trường bị khoá chỉ đọc, không gửi */
+  useSpItems()
+  const initRef = useRef({})                        // giá trị lúc mở: khi có mục bị bỏ chỉ gửi trường đã đổi
+  const permRef = useRef(null)                      // quyền lúc đọc sản phẩm: quyền được cấp lại khi form đang mở thì vẫn theo lúc đọc
+  const cbOff = spLockItem('combo'), btOff = spLockItem('variants'), histOff = spDeny('history')
   const moi = md !== 'edit'
   const copy = md === 'copy'
   const editKey = (p0.recordId != null && p0.recordId !== '') ? String(p0.recordId) : p0.ma   // id dòng = đúng biến thể
@@ -132,7 +142,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const none = e => (isAbort(e) ? null : { __err: e })
     const loi = () => false                        // false = TẢI LỖI (khác với [] = thật sự không có)
     Promise.all([
-      api.getDbProduct(editKey, sig).catch(none), api.getProductHistory(p0.ma, sig).catch(none),
+      api.getDbProduct(editKey, sig).then(r => { if (live) permRef.current = spSnap(); return r }).catch(none), api.getProductHistory(p0.ma, sig).catch(none),
       api.getCombo(editKey, sig).catch(loi), api.getBienThe(editKey, sig).catch(loi),
       loadSpecs().catch(e => ({ __err: e })),
       canDuyetProp === undefined ? api.getSpApprovalRights(sig).catch(() => ({ duyet: false })) : Promise.resolve(null),
@@ -162,6 +172,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       const c0 = (got[2] || []).map(cbItem_)   // cbItem_ giữ cả ghi chú liên kết (comboGhiChu, M10.2)
       const b0 = (got[3] || []).map(btItem_)
       setData({ raw, hist, histErr, specs, groups, L2C, C2L })
+      initRef.current = v0
       setVals(v0); setImgs(i0); setCombo(c0); setBt(b0); setOkRel({ combo: cOk, bt: bOk })
       setTab(b0.length && !c0.length ? 'bt' : 'combo')
       cbSnapRef.current = cbSnap_(c0)
@@ -174,6 +185,10 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   }, [retry])
 
   const defs = useMemo(() => (data ? data.groups.flatMap(gr => gr.f) : []), [data])
+  // mã SP: Sao chép thành SP mới vẫn phải nhập mã
+  const hideC = col => spHideCol(col) || !!(permRef.current && permRef.current.hide(col))
+  const hideF = d => hideC(d.col) && !(copy && d.col === 'ma_sp')
+  const lockF = d => (spLockCol(d.col) || !!(permRef.current && permRef.current.lock(d.col))) && !(copy && d.col === 'ma_sp')
   const ng = useMemo(() => ngSel || nganhCuaSP_(me, data && data.specs), [ngSel, me, data])
 
   /* Đổi NGÀNH HÀNG (SP nhập nhầm ngành, vd đèn vào thiết bị vệ sinh): dựng lại bộ trường theo ngành mới như form Nhập dữ liệu.
@@ -185,7 +200,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     setData(d => ({ ...d, groups }))
     setVals(s => {
       const v = { ...s }
-      groups.forEach(gr => gr.f.forEach(d => { if (!Object.prototype.hasOwnProperty.call(v, d.col)) v[d.col] = d.init }))
+      groups.forEach(gr => gr.f.forEach(d => { if (!Object.prototype.hasOwnProperty.call(v, d.col)) { v[d.col] = d.init; initRef.current[d.col] = d.init } }))
       const SP = coSpec_(n) ? specNganh_(n, data.specs) : null
       if (SP && !SP.chuanHM(v.hang_muc)) v.hang_muc = ''
       return v
@@ -230,7 +245,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     if (!data || saving) return
     // Ô có dấu * (bắt buộc chung hoặc bắt buộc theo hạng mục đang chọn) mà trống -> không lưu
     const thieu = defs.filter(d => {
-      if (d.type === 'calc' || d.type === 'doc' || isOff(d)) return false
+      if (d.type === 'calc' || d.type === 'doc' || isOff(d) || lockF(d)) return false
       const st = d.vs ? vsSt[d.lark] : null
       return (st ? st.star : !!d.req) && !String(vals[d.col] == null ? '' : vals[d.col]).trim()
     })
@@ -243,9 +258,18 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       return
     }
     const out = {}
+    const han = spLimited() || !!(permRef.current && permRef.current.han)
     defs.forEach(d => {
       if (d.col === 'gia_dai_ly') return                      // cột tự tính, không gửi
       const lbl = data.C2L[d.col]; if (!lbl) return
+      if (han && lockF(d)) {
+        // Cập nhật: không gửi. Tạo bản sao / biến thể: mang nguyên giá trị gốc, trừ giá
+        if (moi && !COT_GIA[d.col]) out[lbl] = String(d.init == null ? '' : d.init)
+        return
+      }
+      // có mục bị bỏ quyền: chỉ gửi trường đã đổi (không ghi đè số máy chủ đang che)
+      const cu = initRef.current[d.col]
+      if (han && !moi && (isOff(d) ? '' : String(vals[d.col] == null ? '' : vals[d.col])) === String(cu == null ? '' : cu)) return
       // thông số KHÔNG thuộc hạng mục đang chọn -> xoá, giữ dữ liệu đúng bộ của hạng mục
       out[lbl] = isOff(d) ? '' : String(vals[d.col] == null ? '' : vals[d.col])
     })
@@ -258,7 +282,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     }
     // gộp ảnh: đại diện (đầu) + chi tiết; bỏ preview base64 chưa upload xong
     const cur = imgsRef.current
-    out['ẢNH SẢN PHẨM'] = [cur.main].concat(cur.list || []).filter(Boolean).filter(v => v.indexOf('data:') !== 0).join('\n')
+    if (!hideC('anh_sp') || moi) out['ẢNH SẢN PHẨM'] = [cur.main].concat(cur.list || []).filter(Boolean).filter(v => v.indexOf('data:') !== 0).join('\n')
     setSaving('Đang lưu…')
     const lai = () => setSaving('')
     const prods = getState().products || []
@@ -335,7 +359,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       const r = await api.updateDbProductTracked(editKey, out)
       const relLoi = []
       let cbDaLuu = false
-      if (okRel.combo) {
+      if (okRel.combo && !cbOff) {
         // liên kết ngược (comboNguoc) chỉ xem: ghi chú thuộc sản phẩm kia -> không gửi, tránh chép sang dòng của mình khi đổi số lượng
         try {
           await api.setCombo(editKey, combo.map(x => ({ id: x.recordId, soLuong: x.comboSL, ghiChu: x.comboNguoc ? '' : String(x.comboGhiChu || '').trim() })))
@@ -344,7 +368,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
         }
         catch (e) { relLoi.push('Lưu sản phẩm đi kèm lỗi: ' + String(e.message || e).slice(0, 90)); qsToast(relLoi[relLoi.length - 1]) }
       }
-      if (okRel.bt) {
+      if (okRel.bt && !btOff) {
         try { await api.setBienThe(editKey, bt.map(x => ({ id: x.recordId }))) }
         catch (e) { relLoi.push('Lưu nhóm biến thể lỗi: ' + String(e.message || e).slice(0, 90)); qsToast(relLoi[relLoi.length - 1]) }
       }
@@ -376,21 +400,30 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
 
   const title = copy ? 'Sao chép — tạo sản phẩm mới' : (moi ? 'Nhân bản — tạo biến thể mới' : 'Cập nhật sản phẩm')
   const okText = copy ? 'Tạo sản phẩm' : (moi ? 'Tạo biến thể' : 'Lưu cập nhật')
-  const hist = data ? data.hist : []
+  const hist = data ? data.hist.filter(h => !spHistHide(h.field, data.L2C)) : []
+  const coGia = !defs.length || !defs.some(d => COT_GIA[d.col] && lockF(d))
 
   function field(d) {
     const v = vals[d.col] == null ? '' : String(vals[d.col])
     const st = d.vs ? vsSt[d.lark] : null
     const label = st && st.label ? st.label : d.label
     const star = st ? st.star : !!d.req
-    const lab = <label>{label}{star ? <> <span className="qspe-req">*</span></> : null}</label>
+    if (hideF(d)) return null
+    const khoa = lockF(d)
+    const lab = <label>{label}{star && !khoa ? <> <span className="qspe-req">*</span></> : null}</label>
+    if (d.type === 'doc' && khoa) {
+      return <div className="qspe-f wide" key={d.col}><label>{d.label}</label><textarea data-col={d.col} value={v} readOnly title={KHOA} /></div>
+    }
     if (d.type === 'doc') {
       return <div className="qspe-f wide qspe-docfield" key={d.col}><label>{d.label}</label>
         <DocField value={v} onChange={x => setVal(d.col, x)} busy={busy} /></div>
     }
     const wrapStyle = st ? { display: st.on ? '' : 'none', order: st.on ? st.order : '' } : undefined
     let inner
-    if (d.type === 'hm') {
+    if (khoa) {
+      inner = d.type === 'area' ? <textarea data-col={d.col} value={v} readOnly title={KHOA} />
+        : <input data-col={d.col} className="calc" value={v} readOnly title={KHOA} />
+    } else if (d.type === 'hm') {
       inner = (
         <select data-col={d.col} value={v} onChange={async e => {
           const x = e.target.value
@@ -454,7 +487,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   <div className="qspe-grp-h">Ngành hàng</div>
                   <div className="qspe-fields">
                     <div className="qspe-f"><label>Ngành hàng</label>
-                      <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} onChange={e => doiNganh(e.target.value)}>
+                      <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc')} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : undefined} onChange={e => doiNganh(e.target.value)}>
                         {IMP_LOAI.filter(x => x[0] !== 'pt').map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
                       </select></div>
                     <div className="qspe-nganh-note">{ngSel
@@ -462,14 +495,15 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                       : 'Nhập nhầm ngành? Chọn đúng ngành ở đây, các ô thông số tự chuyển theo ngành đó.'}</div>
                   </div>
                 </div>
-                <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} />
-                {data.groups.map(gr => (
+                {moi && !coGia && <div className="qspe-note-new"><QsIcon name="bell" size={14} /><span>Giá bạn chưa được cấp quyền xem / sửa không chép sang bản mới — người có quyền nhập giá sau.</span></div>}
+                {!hideC('anh_sp') && <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} />}
+                {data.groups.map(gr => (gr.f.every(hideF) ? null : (
                   <div className="qspe-grp" key={gr.g}>
                     <div className="qspe-grp-h">{gr.g}</div>
                     <div className="qspe-fields">{gr.f.map(field)}</div>
                   </div>
-                ))}
-                {!moi && (
+                )))}
+                {!moi && !(spDeny('combo') && spDeny('variants')) && (
                   <RelatedBox me={me} products={products} specs={data.specs} combo={combo} setCombo={setCombo}
                     bt={bt} setBt={setBt} tab={tab} setTab={setTab} onQuickVariants={() => setNbtOpen(true)} />
                 )}
@@ -487,13 +521,13 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
             <aside className="qspe-side">
               {ld.phase === 'ok' && data && <>
                 <div className="qspe-who">
-                  <span><QsIcon name="plus" size={13} /> Tạo bởi <b>{p0.nguoiTao || '—'}</b>{p0.ngayTao ? ' · ' + fmtDate(p0.ngayTao) : ''}</span>
-                  <span><QsIcon name="edit" size={13} /> Sửa cuối bởi <b>{p0.nguoiSua || '—'}</b>{p0.ngayCapNhat ? ' · ' + fmtDateTime_(p0.ngayCapNhat) : ''}</span>
-                  {p0.daDuyet
+                  {!spHideCol('nguoiTao') && <span><QsIcon name="plus" size={13} /> Tạo bởi <b>{p0.nguoiTao || '—'}</b>{p0.ngayTao && !spHideCol('ngayTao') ? ' · ' + fmtDate(p0.ngayTao) : ''}</span>}
+                  {!spHideCol('nguoiSua') && <span><QsIcon name="edit" size={13} /> Sửa cuối bởi <b>{p0.nguoiSua || '—'}</b>{p0.ngayCapNhat ? ' · ' + fmtDateTime_(p0.ngayCapNhat) : ''}</span>}
+                  {spHideCol('duyet') ? null : p0.daDuyet
                     ? <span className="ok"><QsIcon name="check" size={13} /> Duyệt bởi <b>{p0.nguoiDuyet || '—'}</b>{p0.ngayDuyet ? ' · ' + fmtDateTime_(p0.ngayDuyet) : ''}</span>
                     : <span className="warn"><QsIcon name="clock" size={13} /> Chưa duyệt</span>}
                 </div>
-                <div className="qspe-hist">
+                {!histOff && <div className="qspe-hist">
                   <div className="qspe-hist-h"><QsIcon name="clock" size={15} /> Lịch sử cập nhật <span className="qspe-hist-n">{hist.length}</span></div>
                   <div className="qspe-hist-list">
                     {data.histErr ? <div className="qspe-empty err" style={{ padding: 14, fontSize: 12.5 }} role="alert">Không tải được lịch sử cập nhật: {data.histErr}</div>
@@ -504,7 +538,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                         </div>
                       )) : <div className="qspe-empty" style={{ padding: 14, fontSize: 12.5 }}>Chưa có lịch sử cập nhật.</div>}
                   </div>
-                </div>
+                </div>}
               </>}
             </aside>
           </div>

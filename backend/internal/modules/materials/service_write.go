@@ -83,6 +83,10 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 	if ten == "" {
 		return nil, apperr.New("Chưa có Tên sản phẩm.")
 	}
+	data, err := s.luuData(ctx, a, data) // quyền mục nhỏ (access_items.go)
+	if err != nil {
+		return nil, err
+	}
 	row := omap.New()
 	data.Each(func(label string, v any) {
 		col := categories.ColOf(label)
@@ -388,6 +392,9 @@ func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key an
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
+	}
+	if data, err = s.suaData(ctx, a, key, data); err != nil { // quyền mục nhỏ (access_items.go)
+		return nil, err
 	}
 	r, err := s.UpdateDbProductTracked(ctx, a, key, data, nil)
 	if err == nil && r != nil && r.Val("updated") == true {

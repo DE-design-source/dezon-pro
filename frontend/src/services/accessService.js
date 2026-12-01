@@ -42,7 +42,9 @@ export function reloadAccess() {
   if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid })
   loading = qsApi.getMyAccess().then(r => {
     if (my !== seq) return A
-    set({ ready: true, grants: (r && r.grants) || EMPTY, grantable: (r && r.grantable) || EMPTY, error: '', uid })
+    // quyền không đổi: giữ object cũ để không báo đổi quyền (vẽ lại / nạp lại) vô ích
+    const keep = (old, v) => (A.ready && JSON.stringify(old) === JSON.stringify(v) ? old : v)
+    set({ ready: true, grants: keep(A.grants, (r && r.grants) || EMPTY), grantable: keep(A.grantable, (r && r.grantable) || EMPTY), error: '', uid })
     return A
   }, e => {
     if (my !== seq) return A
@@ -132,6 +134,32 @@ export function can(module, tab, action = 'view') {
   return tabOk(m[tab], action)
 }
 
+/* Mục nhỏ trong tab (cột, khối, trường; N21 cấp 4): quyền tab còn thì mặc định được, trừ mục bị bỏ ở grants[module]["!"][tab][item]
+   (danh sách thao tác bị bỏ; bỏ "view" = bỏ luôn "edit"). super luôn được. Máy chủ cũ không gửi "!" -> theo quyền tab. */
+export function canItem(module, tab, item, action = 'view') {
+  if (!can(module, tab, action)) return false
+  const me = getSession().me
+  if (!applies(me)) return true
+  const d = ((A.grants[module] || EMPTY)['!'] || EMPTY)[tab]
+  const l = d && d[item]
+  return !(Array.isArray(l) && (l.indexOf(action) >= 0 || l.indexOf('view') >= 0))
+}
+
+/* Dấu vết mục bị bỏ của tài khoản đang đăng nhập, cho bản đệm / dữ liệu khởi động của QS (store.js): máy chủ không gửi số nhạy cảm
+   khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó. '' = không bị bỏ mục nào; null = chưa biết */
+export function denySig() {
+  const me = getSession().me
+  if (isSuper(me)) return ''
+  if (!applies(me)) return null
+  const out = []
+  Object.keys(A.grants).forEach(m => {
+    const d = A.grants[m]['!']
+    if (d && Object.keys(d).length) out.push([m, d, Object.keys(A.grants[m]).filter(t => tabOk(A.grants[m][t], 'view'))])
+  })
+  return out.length ? JSON.stringify(out) : ''
+}
+qsStore.setAccessDeny(denySig)
+
 /* Khoá các tab của module được xem (theo thứ tự danh mục máy chủ trả). Chưa nạp xong -> []. */
 export function tabs(module) {
   if (!A.ready || !A.uid || A.uid !== uidOf(getSession().me)) return []
@@ -141,7 +169,7 @@ export function tabs(module) {
 
 export const getAccess = () => A
 
-/* Danh mục quyền {actions, modules: [{key, label, tabs: [{key, label, actions}]}]} - nạp 1 lần, lỗi thì lần sau thử lại */
+/* Danh mục quyền {actions, modules: [{key, label, tabs: [{key, label, actions, items?}]}]} - nạp 1 lần, lỗi thì lần sau thử lại */
 let catalogP = null
 export function loadAccessCatalog() {
   if (!catalogP) catalogP = qsApi.getAccessCatalog().catch(e => { catalogP = null; throw e })
@@ -158,7 +186,7 @@ export function useAccess() {
   const a = useSyncExternalStore(subscribe, snap)
   return {
     ready: a.ready && !!s.me && a.uid === uidOf(s.me),
-    can, tabs,
+    can, canItem, tabs,
     grants: a.grants, grantable: a.grantable, error: a.error,
     reload: reloadAccess,
   }

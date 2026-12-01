@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-11-30 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-01 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -72,6 +72,7 @@
 | [N24](#xong-n24) | QS - Nhập toàn bộ dự án từ dezon.vn vào Danh sách dự án (thông tin + ảnh nén) | ✅ | - |
 | [N25](#n25) | Kinh doanh: phân quyền theo từng khách hàng (nhân viên chỉ thấy khách được tích) | 🟡 | [N25](#n25): thử trên production |
 | [N26](#n26) | Thông báo Lark theo lịch: nhiều kênh webhook / công ty, chọn nội dung + lịch gửi trong tuần | 🟡 | [N26](#n26): tạo kênh cho group thật trên production, theo dõi lần gửi tự động đầu |
+| [N27](#n27) | Phân quyền cấp 4: mục nhỏ (cột, số liệu, khối) trong từng tab | 🟡 | [N27](#n27): deploy; các phân hệ ngoài QS |
 | [N15](#n15) | Báo lỗi từ Dezbot: chụp màn hình, vẽ đánh dấu, gửi phòng IT thành phiếu, theo dõi tiến độ | 🟡 | [N15](#n15): thử luồng chụp trên app, lưu máy chủ |
 | [N6](#xong-n6) | Kinh doanh, Quản lý thiết kế, Quản lý dự án chạy dữ liệu thật (API Go + PostgreSQL), liên kết với nhau | 🟡 | [N6](#n6): thử trên dữ liệu thật, phần còn dữ liệu mẫu |
 | [N8](#xong-n8) | Chat realtime MVP: đăng nhập số điện thoại + OTP, danh bạ, kết bạn, chat 1-1 / nhóm, đã gửi / đã nhận / đã xem, online, đang soạn tin, push | 🟡 | [N8](#n8): thấy thông báo push trên Chrome thường, người dùng thử, triển khai production; [N8.1](#n8-1) SMS thật, [N8.2](#n8-2) FCM / APNs, [N8.3](#n8-3) giai đoạn 2-3 (giai đoạn 2 đã code: tệp, trả lời / chuyển tiếp / thu hồi / sửa, reaction, tìm kiếm, đa thiết bị + QR - còn thử trên trình duyệt; còn gọi, E2E), [N8.4](#n8-4) đăng nhập / kết bạn bằng email, [N8.5](#n8-5) chat nhóm nâng cao (đã code, còn thử trên trình duyệt) |
@@ -127,6 +128,7 @@
 | <a id="n23"></a>N23 | Kinh doanh - Live (khối ghi cuộc trò chuyện, N6): trong lúc ghi, AI (Gemini) đọc bản chữ trực tiếp + hồ sơ khách + chỉ số 6 tiêu chí, nhận ra giai đoạn cuộc nói chuyện và điều khách vừa nói / băn khoăn, rồi gợi ý cho nhân viên: câu hỏi nên hỏi tiếp, gợi ý trả lời câu khách vừa hỏi, thông tin còn thiếu (ngân sách, người quyết định, đất & pháp lý, thời điểm...), cập nhật mỗi khi khách nói xong hoặc bấm "Gợi ý ngay". (2026-11-26) Đã code: REST `POST /sales/leads/:id/live-suggest` (không lưu, chống gọi dồn 3 giây), ô gợi ý to (tối đa 3: trả lời khách / câu nên hỏi + nhận định + còn thiếu) ở phần GỢI Ý của khối AI khi đang Live, khối Live chỉ còn nút Tự gợi ý / Gợi ý ngay (tự gợi ý sau khi ngừng nói 1 giây, cách nhau ≥ 5 giây; Gemini chế độ suy nghĩ ít `thinkingLevel: low` -> ~3,5 giây, tổng ~4,5 giây từ lúc khách nói xong), thẻ "Kiến thức bán hàng" ở tab Cấu hình AI (`GET/PUT /sales/live-knowledge`, `company_settings` khoá `kdLiveKnowledge`, chỉ quản trị sửa) - test Go + build + thử Chrome headless với Gemini thật ở local, đã deploy 2026-11-26; còn thử micro thật | User | 🟡 |
 | <a id="n25"></a>N25 | Kinh doanh - phân quyền theo từng khách hàng: ở Phân quyền > Kinh doanh của tài khoản (thêm / sửa tài khoản) chọn "Tất cả khách" hoặc "Chỉ khách được chọn" + danh sách khách tích chọn; máy chủ lọc danh sách khách, Pipeline, Tổng quan, trang khách hàng và mọi dữ liệu con (lịch hẹn, task, ghi âm, AI); khách do chính nhân viên đó tạo tự vào danh sách được thấy; admin công ty / super luôn thấy hết. (2026-11-27) Đã code: migration 0058 `sales_lead_scopes`, `GET/PUT /api/v1/sales/lead-scopes/:userId`, lọc mọi API Kinh doanh + kdOptions, admin cấp dưới bị giới hạn không mở rộng được phạm vi người khác; test Go + thử API ở local (nhân viên 2/114 khách); chưa lọc trang Quản lý thiết kế / dự án; đã deploy production 2026-11-30 (a599f65, migration 0058) | User | 🟡 |
 | <a id="n26"></a>N26 | Thông báo Lark theo lịch (siêu quản trị, trang Công ty): mỗi công ty nhiều kênh, mỗi kênh = Webhook URL bot Lark (chỉ open.larksuite.com / open.feishu.cn, lưu máy chủ, hiện dạng che) + nội dung chọn (dự án mới, dự án cập nhật, sản phẩm mới, sản phẩm cập nhật, nhà cung ứng mới, báo giá khởi tạo trong tuần) + lịch nhiều buổi / tuần (vd thứ 2 9:00, thứ 5 14:00, giờ VN); đến giờ máy chủ gom thay đổi từ lần gửi trước thành 1 thẻ Lark; nút Chạy thử (xem trước, không gửi) / Gửi ngay; tắt chung theo REPORT_JOB. (2026-11-29) Đã code: migration 0059 `lark_report_channels`, module Go `larkreport` (REST `/api/v1/lark-channels` + preview / send, chỉ super), job mỗi phút (mỗi buổi gửi 1 lần, bù trong 2 giờ), thẻ "Thông báo Lark theo lịch" ở Cài đặt > Công ty; kênh chưa gửi lần nào báo cáo 7 ngày gần nhất; test Go + thử API / giao diện ở local, gửi thật vào nhóm Lark thử thành công (2026-11-30). Mỗi dòng ghi "Tạo bởi" / "Sửa bởi" (migration 0060: projects.created_by / updated_by, ghi từ nay); sửa dòng bóc tách đã có chưa tính là cập nhật dự án. Thẻ dạng bảng 4 cột (tối đa 50 dòng, 10 dòng / trang), quá 5 bảng tách 2 thẻ. Đã deploy production 2026-11-30 (9008afc, migration 0059 + 0060), job bật bằng công tắc riêng LARK_JOB=1 (REPORT_JOB vẫn 0) | Admin | 🟡 |
+| <a id="n27"></a>N27 | Phân quyền cấp 4 (mục nhỏ trong tab): bảng Phân quyền mở tab ra từng cột / số liệu / khối, tích Xem và Sửa; mặc định thấy như cũ, lưu danh sách BỎ ở khoá `"!"` của grants (không migration). Đã làm 11 tab QS (248 mục, `access/catalog.json` items); nhóm số nhạy cảm (giá đại lý - chiết khấu - lợi nhuận, giá bán lẻ, giá nhà thầu Phần thô) bỏ hết ở mọi tab thì máy chủ không gửi số và không cho ghi đè; kèm hộp Công ty / Tài khoản gần trọn màn hình. Thử ở local (API 41, Chrome 16), chưa deploy. Còn: các phân hệ ngoài QS | Toàn hệ thống | 🟡 |
 ### 2.3 Cần credential 🔑
 
 | Mã | Tính năng | App | Trạng thái |
@@ -156,7 +158,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N27`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N28`), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 

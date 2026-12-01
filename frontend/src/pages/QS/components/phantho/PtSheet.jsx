@@ -16,6 +16,8 @@ import {
 import { usePtUi, setPtUi, ptUi } from './ptState'
 import * as A from './ptActions'
 import { PtSheetMenu } from './PtMenus'
+import { ptColsOk, ptColDenied } from './ptPerm'
+import { useQsItem } from '../../state/qsAccess'
 
 /* Bảng ước tính Phần thô - chế độ "Bảng tính" (bản gốc: Jspreadsheet, PUB/bangtinh.js:306-382 ptSheetGrid_ / ptSheetSua_ /
    renderPTSheet_ / ptSheetGhi_ / ptSheetRefresh_, khung btFrame_('pt') 826-866, menu btMenuChung_('pt') 769-787).
@@ -38,7 +40,16 @@ const collapsed = {}   // gập nhóm theo dự án (chỉ hiển thị)
 
 export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, plain = false }) {
   const { phanTho, comp, maDA } = data
-  const ui = usePtUi()
+  const uiRaw = usePtUi()
+  /* Quyền mục nhỏ: cột bị bỏ xem không có trong bảng; đang lọc / sắp xếp theo cột đó thì bỏ qua (trạng thái đã đặt giữ nguyên) */
+  const qi = useQsItem()
+  const coToolbar = qi('boc', 'toolbar')
+  const okKeys = ptColsOk().map(c => c[0]).join('|')
+  const suaKeys = PT_COLS.filter(c => !ptColDenied(c[0])).map(c => c[0]).join('|')
+  const okCol = useMemo(() => new Set(okKeys.split('|')), [okKeys])
+  const filter = useMemo(() => { const m = {}; Object.keys(uiRaw.filter || {}).forEach(k => { if (okCol.has(k)) m[k] = uiRaw.filter[k] }); return m }, [uiRaw.filter, okCol])
+  const colsOn = useMemo(() => { const m = {}; Object.keys(uiRaw.cols || {}).forEach(k => { m[k] = uiRaw.cols[k] && okCol.has(k) }); return m }, [uiRaw.cols, okCol])
+  const ui = { ...uiRaw, filter, cols: colsOn, sort: uiRaw.sort && !okCol.has(uiRaw.sort) ? '' : uiRaw.sort }
   const btFmt = useQsStore(s => (s.projData && s.projData.btFmt) || null)
   const hist = A.ptHistOf(maDA)
   const [panel, setPanel] = useState(null)
@@ -91,7 +102,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
     editText: (r, k) => String(r.vals[P(k)] == null ? '' : r.vals[P(k)]),
     applyEdit: (r, k, text) => {
       const f = ptSheetSua_(phanTho, { k: 'it', si: r.si }, P(k))
-      if (!f) {                                     // ô chỉ đọc theo kiểu tính của nhóm: không ghi, báo (chữ của ptBulkEditRun_ 1464)
+      if (!f || ptColDenied(P(k))) {                                     // ô chỉ đọc theo kiểu tính của nhóm: không ghi, báo (chữ của ptBulkEditRun_ 1464)
         if (String(text) !== '') toast('Cột này không sửa được')
         return r
       }
@@ -106,7 +117,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
     colLetter,
     // ô sửa được theo kiểu tính của nhóm (ptSheetSua_, ro.push bangtinh.js:351-353); SheetBody truyền dòng của từng ô
     editable: (k, r) => {
-      if (!PT_CELL_F[P(k)]) return false
+      if (!PT_CELL_F[P(k)] || suaKeys.split('|').indexOf(P(k)) < 0) return false
       return r ? !!ptSheetSua_(phanTho, { k: 'it', si: r.si }, P(k)) : true
     },
     isNumeric: k => !!PT_NUM_K[P(k)],
@@ -114,7 +125,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
     priceKeys: [],
     rowNumWidth: ROW_NUM_WIDTH,
     roman: gi => PT_ROMAN[gi] || String(gi + 1),
-  }), [phanTho])
+  }), [phanTho, suaKeys])
 
   /* commit(label, fn): so trước / sau -> ô sửa (ptSheetWrite), định dạng (btFmt), gập nhóm */
   const setCollapsedFrom = gs => {
@@ -149,6 +160,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
   }
 
   const cellsOf = list => list.map(c => {
+    if (ptColDenied(P(c.key))) return null
     const { si, ii } = parseId(c.id)
     const f = ptSheetSua_(phanTho, { k: 'it', si }, P(c.key))
     return f ? { si, ii, f, val: c.text } : null
@@ -195,7 +207,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
 
   /* Ô đơn giá chung của nhóm 'area' sửa ngay trên dòng nhóm (ptSheetSua_: sec + dg -> up) */
   const renderCell = (e, c) => {
-    if (e.type !== 'group' || c.key !== 'dg') return undefined
+    if (e.type !== 'group' || c.key !== 'dg' || ptColDenied('dg')) return undefined
     const sec = phanTho[e.gi]; if (!sec || sec.mode !== 'area') return undefined
     const shown = Number(sec.up) ? money(sec.up) : ''
     return (
@@ -225,8 +237,8 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
           fileName={'phan-tho-' + maDA}
           printTitle={'Bảng ước tính chi phí — Xây dựng thô'}
           columns={columns} flatten={flatten} initialSel={INITIAL_SEL}
-          footerInTools addNode={addNode}
-          adapter={adapter} wrapKey="wrap" hideTools={['import', 'csv', 'fav', 'cols']} extraTools={tools}
+          footerInTools={coToolbar} noTools={!coToolbar} addNode={addNode}
+          adapter={adapter} wrapKey="wrap" hideTools={['import', 'csv', 'fav', 'cols', ...(qi('boc', 'history') ? [] : ['history'])]} extraTools={tools}
           onRenameGroup={(g, name) => A.ptSheetWrite([{ si: g.si, ii: -1, f: 't', val: name }], 'Đổi tên hạng mục')}
           onInsertRow={e => (e.type === 'item' ? A.ptInsertItem(e.r.si, e.r.ii) : (e.type === 'group' ? A.ptAddItem(e.gi) : null))}
           onDuplicate={ids => A.ptDupMany(ids.map(parseId))}
@@ -250,7 +262,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
             ? <div className="qs-tk-emptyrow">Bảng đang trống. Chọn hạng mục từ danh sách bên trái — bấm ＋ để thêm từng công tác, hoặc ＋ ở tên nhóm để thêm cả nhóm.</div>
             : <div className="qs-tk-empty qspt-sheet-empty"><QsIcon name="layers" size={30} /><b>Bảng đang trống</b><span>Chọn hạng mục từ danh sách bên trái — bấm ＋ để thêm từng công tác, hoặc ＋ ở tên nhóm để thêm cả nhóm.</span></div>}
           emptyReplace={!plain}
-          colCount={{ shown: vis.length, total: PT_COLS.length }}
+          colCount={{ shown: vis.length, total: ptColsOk().length }}
         />
       </div>
       {visible && pop && (

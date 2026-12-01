@@ -35,6 +35,7 @@ type Service struct {
 	perms    contracts.ProductPerms
 	saver    contracts.ProductSaver
 	approval contracts.ApprovalChecker
+	deleted  delMemory // dòng vừa xoá bởi người không thấy giá (item_scope.go)
 }
 
 var _ contracts.LineReader = (*Service)(nil)

@@ -160,7 +160,7 @@ func TestCatalog(t *testing.T) {
 	}
 	out := js(t, newSvc(newFake()).CatalogOut())
 	if !strings.HasPrefix(out, `{"actions":[{"key":"view","label":"Xem"},{"key":"create","label":"Tạo"}`) ||
-		!strings.Contains(out, `{"key":"dash","label":"Bảng điều khiển","actions":["view","export"]}`) {
+		!strings.Contains(out, `{"key":"dash","label":"Bảng điều khiển","actions":["view","export"],"items":[{"key":"`) {
 		t.Errorf("catalog = %.300s", out)
 	}
 }

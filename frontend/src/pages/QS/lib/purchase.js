@@ -7,7 +7,11 @@ import { spNorm_, tkNum_, money } from './format.js'
 import { giaDaiLy_ } from './calc.js'
 import { nodeName } from './tree.js'
 
-export function mhPrice(l){ return giaDaiLy_(l)||Number(l.donGiaVon)||Number(l.donGiaBan)||0; }
+/* Giá bán lẻ bị máy chủ che (donGiaVon = 0, quyền mục nhỏ) mà giá đại lý vẫn được xem: lấy lại từ thành tiền vốn của dòng */
+export function mhGiaTT_(l){ var t=Number(l.thanhTienVon)||0, sl=Number(l.soLuong)||0; return !Number(l.donGiaVon)&&t>0&&sl>0?Math.round(t/sl):0; }
+export function mhPrice(l){ return giaDaiLy_(l)||mhGiaTT_(l)||Number(l.donGiaVon)||Number(l.donGiaBan)||0; }
+// Dòng chưa có giá mua (giá đại lý): mhPrice khi đó lùi về giá bán khách
+export function mhChuaGia_(l){ return !l._ex && !giaDaiLy_(l) && !mhGiaTT_(l); }
 // Giảm giá từ NCC (%) theo dòng -> lưu TRÊN DÒNG (giamGiaNcc)
 export function mhDisc_(l){ return Math.max(0,Math.min(100,Number(l.giamGiaNcc)||0)); }
 export function mhPriceCK_(l){ return Math.round(mhPrice(l)*(1-mhDisc_(l)/100)); }
@@ -181,4 +185,6 @@ export function mhPayPayload_(base,g,vatPct,arr0){
 
 export const DX_TEN_={ck:'Đề xuất chiết khấu', tt:'Đề xuất thanh toán'};
 export const DX_ICO_={ck:'gauge', tt:'money'};
+/* Đơn / phiếu bị máy chủ che tiền (an: ['von'], quyền mục nhỏ): các số tiền = 0 là giả, không vẽ và không cộng */
+export const anVon_=o=>!!(o&&Array.isArray(o.an)&&o.an.indexOf('von')>=0);
 export function dxStatusCls_(st){ return {'Đã duyệt':'approved','Từ chối':'rejected','Chờ duyệt':'pending'}[st]||'pending'; }

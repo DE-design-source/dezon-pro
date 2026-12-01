@@ -9,6 +9,7 @@ import { qsToast } from '../../common/dialogs'
 import { imgSrc1_, btItem_ } from './editModel'
 import VariantTable from '../../common/VariantTable'
 import { varCols_, varRow_, varRowCo_ } from '../../../lib/variants'
+import { useSpItems, spHideCol, spLockCol } from '../list/spItems'
 import './productEdit.css'
 
 /* "Tạo nhanh biến thể" #nbtOv (P7, port spNhieuBT_ / spNhieuBTVe_ / spNhieuBTSua_ / spNhieuBTThem_ / spNhieuBTBo_ / spNhieuBTDan_ /
@@ -17,7 +18,12 @@ import './productEdit.css'
    1 nhóm biến thể bằng setBienThe.
    Props: product (SP gốc, object danh sách, phải có ma), specs, onClose(), onDone({ok, nhomBT, btNhom}) sau khi tạo xong
           (btNhom = danh sách nhóm mới của SP gốc, để modal Sửa đang mở cập nhật ngay; null nếu không gom nhóm). */
+const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
+
 export default function QuickVariantsModal({ product, specs, onClose, onDone }) {
+  useSpItems()
+  /* mục nhỏ bị bỏ quyền: giá bị ẩn / bị khoá không chép sang biến thể, không có cột Giá */
+  const noGia = spLockCol('gia_ban_le')
   const p = product || {}
   const raw = p.raw || {}
   const [rows, setRows] = useState(() => [varRow_({ ma: p.ma })])
@@ -34,18 +40,18 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     if (!ds.length) return setErr('Nhập ít nhất 1 biến thể.')
     const { SP_COL2LABEL_ } = dbLabelMaps_(specs)
     const goc = {}
-    Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly') goc[lb] = raw[col] })
+    Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly' && !(COT_GIA[col] && spLockCol(col))) goc[lb] = raw[col] })
     goc['TÊN SẢN PHẨM'] = p.ten; goc['ẢNH SẢN PHẨM'] = p.anhTatCa || p.hinhAnh || ''
     // dữ liệu từng biến thể: SP gốc + ô đã nhập (ô trống = giữ giá trị của SP gốc)
     const dOf = r => {
       const d = Object.assign({}, goc)
       cols.forEach(c => { const x = String((r.v || {})[c.lb] || '').trim(); if (x) d[c.lb] = x })
       d['MÃ SẢN PHẨM'] = String(r.ma || '').trim() || p.ma
-      d['GIÁ BÁN LẺ'] = tkNum_(r.gia) > 0 ? tkNum_(r.gia) : (tkNum_(goc['GIÁ BÁN LẺ']) || 0)
+      if (!noGia) d['GIÁ BÁN LẺ'] = tkNum_(r.gia) > 0 ? tkNum_(r.gia) : (tkNum_(goc['GIÁ BÁN LẺ']) || 0)
       if (r.anh) d['ẢNH SẢN PHẨM'] = [r.anh].concat(String(goc['ẢNH SẢN PHẨM'] || '').split('\n').map(x => x.trim()).filter(x => x && x !== r.anh)).join('\n')
       return d
     }
-    if (ds.some(r => !(dOf(r)['GIÁ BÁN LẺ'] > 0))) return setErr('Sản phẩm gốc chưa có giá — nhập Giá bán lẻ cho từng biến thể.')
+    if (!noGia && ds.some(r => !(dOf(r)['GIÁ BÁN LẺ'] > 0))) return setErr('Sản phẩm gốc chưa có giá — nhập Giá bán lẻ cho từng biến thể.')
     // Khoá trùng GIỐNG máy chủ: mã + màu + kích thước / dung tích. Đã có -> bỏ qua (không ghi đè SP cũ)
     const khoa = (ma, m, kt) => spNorm_(ma) + '|' + spNorm_(m) + '|' + spNorm_(kt)
     const co = {}; (getState().products || []).forEach(x => { co[khoa(x.ma, x.mauSac, x.raw && x.raw.kich_thuoc)] = 1 })
@@ -94,13 +100,14 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
           <div className="qspe-head"><h3><QsIcon name="layers" size={16} /> Tạo nhanh biến thể</h3>
             <button type="button" className="qspe-x" onClick={() => { if (!busy) onClose() }}>✕</button></div>
           <div className="qspe-nbt-src">
-            {p.hinhAnh ? <img src={imgSrc1_(p.hinhAnh)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : null}
-            <div><b>{p.ten || ''}</b><span>{'Mã ' + (p.ma || '') + (p.thuongHieu ? ' · ' + p.thuongHieu : '') + (p.mauSac ? ' · ' + p.mauSac : '')
+            {p.hinhAnh && !spHideCol('anh_sp') ? <img src={imgSrc1_(p.hinhAnh)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : null}
+            <div><b>{p.ten || ''}</b><span>{(spHideCol('ma_sp') ? '' : 'Mã ' + (p.ma || '')) + (p.thuongHieu && !spHideCol('thuong_hieu') ? ' · ' + p.thuongHieu : '') + (p.mauSac ? ' · ' + p.mauSac : '')
               + (raw.be_mat ? ' · ' + raw.be_mat : '') + (raw.kich_thuoc ? ' · ' + raw.kich_thuoc : '')}</span></div>
           </div>
           <p className="qspe-ask-note">Mỗi dòng là 1 biến thể — giữ nguyên hãng, thông số, ảnh của sản phẩm gốc; ô để trống dùng giá trị của sản phẩm gốc.{' '}
             Bề mặt khác nhau (Bóng / Mờ…) thường có <b>mã riêng</b> (VD Mờ GJ8 · Bóng GJ8B). Dán được bảng từ Excel theo thứ tự cột.</p>
-          <VariantTable cols={cols} rows={rows} onChange={fn => setRows(fn)} maGoc={p.ma || ''} giaGoc={p.giaBanLe || raw.gia_ban_le || ''} />
+          <VariantTable cols={cols} rows={rows} onChange={fn => setRows(fn)} maGoc={p.ma || ''} giaGoc={noGia ? '' : (p.giaBanLe || raw.gia_ban_le || '')} noGia={noGia} />
+          {noGia && <p className="qspe-ask-note">Bạn chưa được cấp quyền Giá bán lẻ: biến thể mới chưa có giá, người có quyền nhập giá sau.</p>}
           {err ? <div className="qspe-ask-err" role="alert">{err}</div> : null}
           <div className="qspe-ask-f-btn">
             <button type="button" className="qspe-btn ghost sm" onClick={() => { if (!busy) onClose() }}>Huỷ</button>

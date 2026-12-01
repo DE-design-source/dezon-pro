@@ -31,8 +31,8 @@ import (
 // Tham số thiếu ở cuối = undefined (ArgU): setSpDuyet / setYeuThich coi thiếu và null là "bật".
 // Hàm ghi bọc accRPC (N21, access_gate.go), trừ setSpDuyet (duyệt sản phẩm M14.6, ngoài ma trận) và tải tệp lên.
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
-	reg.Register("getProducts", rpc.Login, func(ctx context.Context, _ *actor.Actor, _ rpc.Args) (any, error) {
-		return s.GetProducts(ctx)
+	reg.Register("getProducts", rpc.Login, func(ctx context.Context, a *actor.Actor, _ rpc.Args) (any, error) {
+		return s.GetProductsFor(ctx, a)
 	})
 	reg.Register("saveDbProduct", rpc.Login, s.accRPC("create", "QS > Danh sách sản phẩm", accProduct, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.CreateProductGated(ctx, a, args.ArgU(0))
@@ -46,8 +46,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("deleteDbProduct", rpc.Admin, s.accRPC("delete", "QS > Danh sách sản phẩm", accProduct, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.DeleteDbProduct(ctx, a, args.ArgU(0))
 	}))
-	reg.Register("getDbProduct", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetDbProduct(ctx, args.ArgU(0))
+	reg.Register("getDbProduct", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetDbProductFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("updateDbProductTracked", rpc.Login, s.accRPC("edit", "QS > Danh sách sản phẩm", accProduct, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.UpdateProductGated(ctx, a, args.ArgU(0), args.ArgU(1))
@@ -58,14 +58,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("setYeuThich", rpc.Login, s.accRPC("edit", "QS", accQS, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.SetYeuThichGated(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("getCombo", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetCombo(ctx, args.ArgU(0))
+	reg.Register("getCombo", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetComboFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("setCombo", rpc.Login, s.accRPC("edit", "QS > Danh sách sản phẩm", accProduct, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.SetComboGated(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("getBienThe", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetBienThe(ctx, args.ArgU(0))
+	reg.Register("getBienThe", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetBienTheFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("setBienThe", rpc.Login, s.accRPC("edit", "QS > Danh sách sản phẩm", accProduct, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.SetBienTheGated(ctx, a, args.ArgU(0), args.ArgU(1))
@@ -73,8 +73,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("spMyPerms", rpc.Login, func(ctx context.Context, a *actor.Actor, _ rpc.Args) (any, error) {
 		return s.SpMyPerms(ctx, a)
 	})
-	reg.Register("getProductHistory", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetProductHistory(ctx, args.ArgU(0))
+	reg.Register("getProductHistory", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetProductHistoryFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("importParse", rpc.Login, s.accRPC("create", "QS > Nhập dữ liệu", accImport, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
 		return s.ImportParse(ctx, args.ArgU(0), args.ArgU(1), args.ArgU(2))
@@ -112,7 +112,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 
 	p := v1.Group("/products")
 	p.GET("", login, func(c *gin.Context) {
-		r, err := s.GetProducts(ctx(c))
+		r, err := s.GetProductsFor(ctx(c), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
 	p.POST("", login, s.accMW("create", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
@@ -120,7 +120,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.GET("/:key", login, func(c *gin.Context) {
-		r, err := s.GetDbProduct(ctx(c), c.Param("key"))
+		r, err := s.GetDbProductFor(ctx(c), actor.FromGin(c), c.Param("key"))
 		response.Result(c, r, err)
 	})
 	p.PATCH("/:key", login, s.accMW("edit", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
@@ -132,7 +132,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.GET("/:key/combo", login, func(c *gin.Context) {
-		r, err := s.GetCombo(ctx(c), c.Param("key"))
+		r, err := s.GetComboFor(ctx(c), actor.FromGin(c), c.Param("key"))
 		response.Result(c, r, err)
 	})
 	p.PUT("/:key/combo", login, s.accMW("edit", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
@@ -140,7 +140,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.GET("/:key/variants", login, func(c *gin.Context) {
-		r, err := s.GetBienThe(ctx(c), c.Param("key"))
+		r, err := s.GetBienTheFor(ctx(c), actor.FromGin(c), c.Param("key"))
 		response.Result(c, r, err)
 	})
 	p.PUT("/:key/variants", login, s.accMW("edit", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
@@ -148,7 +148,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.GET("/:key/history", login, func(c *gin.Context) {
-		r, err := s.GetProductHistory(ctx(c), c.Param("key"))
+		r, err := s.GetProductHistoryFor(ctx(c), actor.FromGin(c), c.Param("key"))
 		response.Result(c, r, err)
 	})
 	// route chỉ bản Go (M10.1), khai ở RegisterRPC
@@ -226,7 +226,12 @@ func (s *Service) exportSanPham(c *gin.Context) {
 		return
 	}
 	keys, _ := middleware.BodyMap(c).Val("keys").([]any) // không phải mảng -> null = xuất tất cả
-	out, err := s.ExportProductsXlsx(c.Request.Context(), keys)
+	rctx := c.Request.Context()
+	bo, err := s.exportBo(rctx, actor.FromGin(c))
+	var out *ExportResult
+	if err == nil {
+		out, err = s.exportProducts(rctx, keys, bo)
+	}
 	if err != nil {
 		logger.Error("export SP", "lỗi:", err.Error())
 		response.Fail(c, 500, err.Error())

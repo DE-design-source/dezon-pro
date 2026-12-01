@@ -7,10 +7,16 @@
 import { useSyncExternalStore } from 'react'
 import { COLS, COLSET, TK_COL_CB, TK_PRESETS, initColOrder, csMyCols_, csMyApply_, csPresetCols_, csMyKey_, colAll_, csDangBat_ } from '../../../lib/columns.js'
 import { getState, setState, histPushView } from '../../../state/store'
+import { allowedCols } from '../../../lib/itemCols.js'
 import * as api from '../../../api/qsApi'
 import { qsToast, qsConfirm, qsAsk } from '../../common/dialogs'
 
 const TK = COLSET.tk
+/* Bộ cột theo quyền mục nhỏ của tab: chỉ các cột được xem (đếm, so khớp bộ, vẽ chip). Cột đã lưu của người dùng giữ nguyên,
+   được cấp lại thì hiện lại. */
+export function tkView(tab) {
+  return { ...TK, keys: () => allowedCols(tab, TK.keys()), macdinh: () => allowedCols(tab, TK.macdinh()) }
+}
 function lsGet(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch (e) { /* bỏ qua */ } }
 function readCfg() { try { return JSON.parse(lsGet('qs_colcfg') || '{}') || {} } catch (e) { return {} } }

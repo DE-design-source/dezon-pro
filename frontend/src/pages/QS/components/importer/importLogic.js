@@ -9,6 +9,7 @@ import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_ } from '.
 import { tkNum_ } from '../../lib/format'
 import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
 import { nodeName } from '../../lib/tree'
+import { impDeny, impHideLabel, impStrip_, impStripProd_ } from '../products/list/spItems'
 import { impGet, impSet, emptyForm_, pendingAdd_, pendUid_, sessionAdd_, waitUploads_, nowIsoClient_, bulkCleared_ } from './importStore'
 
 const toast = qsToast
@@ -82,6 +83,7 @@ export async function tdSave_(specs, setBtn) {
   const hmVS = laVS ? SPEC.chuanHM(F.vals['HẠNG MỤC'] || '') : ''
   impFlat_(ngIn, specs).forEach(f => {
     if (f[2] === 'calc') return              // ô tự tính, bị bỏ trước khi lưu
+    if (impHideLabel(f[0])) return           // trường giá bị bỏ quyền (mục nhỏ): không gửi
     if (laVS && f[6] === 'vs' && SPEC.labelsOf(hmVS).indexOf(f[0]) < 0) return   // thông số của hạng mục khác
     const v = String(F.vals[f[0]] || '').trim(); if (v) data[f[0]] = v
   })
@@ -94,7 +96,7 @@ export async function tdSave_(specs, setBtn) {
   })
   const ten = String(data['TÊN SẢN PHẨM'] || '').trim(); if (!ten) { toast('Nhập Tên sản phẩm'); return }
   // biến thể dạng bảng (VariantTable): mỗi dòng có nội dung = 1 sản phẩm
-  const vCols = varCols_(ngIn, SPEC, hmVS), vRows = (F.varRows || []).filter(varRowCo_)
+  const vCols = varCols_(ngIn, SPEC, hmVS), vRows = impDeny('variants') ? [] : (F.varRows || []).filter(varRowCo_)
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
     if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
@@ -121,15 +123,15 @@ export async function tdSave_(specs, setBtn) {
         const d2 = Object.assign({}, data)
         vCols.forEach(c => { const x = String((r.v || {})[c.lb] || '').trim(); if (x) d2[c.lb] = x })
         if (String(r.ma || '').trim()) d2['MÃ SẢN PHẨM'] = String(r.ma).trim()
-        if (tkNum_(r.gia) > 0) d2['GIÁ BÁN LẺ'] = String(tkNum_(r.gia))
+        if (tkNum_(r.gia) > 0 && !impDeny('giaBanLe')) d2['GIÁ BÁN LẺ'] = String(tkNum_(r.gia))
         if (r.anh) d2['ẢNH SẢN PHẨM'] = [r.anh].concat(imgs.filter(x => x !== r.anh)).join('\n')
         const bt = varRowLb_(r, vCols) || d2['MÃ SẢN PHẨM'] || ''
         items.push(Object.assign({ kind: 'form', data: d2, ten, bienThe: bt, ma: d2['MÃ SẢN PHẨM'] || '' }, meta, { hinhAnh: d2['ẢNH SẢN PHẨM'] || '' }))
       })
     } else items.push(Object.assign({ kind: 'form', data, ten, ma: data['MÃ SẢN PHẨM'] || '' }, meta))
-    const cbo = (F2.combo || []).map(x => Object.assign({}, x))
+    const cbo = impDeny('combo') ? [] : (F2.combo || []).map(x => Object.assign({}, x))
     if (cbo.length) items.forEach(x => { x.combo = cbo })          // mỗi biến thể cùng bộ đi kèm
-    const g = F2.ghi, cur = getState().cur
+    const g = impDeny('ghi') ? { ...F2.ghi, on: false } : F2.ghi, cur = getState().cur
     const maDAs = ghiDs_(g, cur)
     // Tick ghi danh mà chưa chọn dự án -> báo ngay
     if (g.on && !maDAs.length) { toast('Đã tick "Thêm vào dự án" nhưng chưa chọn dự án — chọn dự án ở ô bên cạnh'); return 'focusProj' }
@@ -219,7 +221,7 @@ async function pendingCommitRun_(ds) {
   for (let k = 0; k < form.length; k++) {
     const it = form[k]
     try {
-      const rs = await api.saveDbProduct(it.data); ok++
+      const rs = await api.saveDbProduct(impStrip_(it.data)); ok++
       if (it.combo && it.combo.length && rs && rs.id) {
         try { await api.setCombo(String(rs.id), it.combo.map(x => ({ id: x.recordId, soLuong: Number(x.comboSL) || 1 }))) }
         catch (e4) { toast('Lưu "' + it.ten + '" OK nhưng combo lỗi: ' + e4.message) }
@@ -232,7 +234,7 @@ async function pendingCommitRun_(ds) {
   }
   if (file.length) {
     try {
-      const r = await api.importCommit(file.map(x => x.prod))
+      const r = await api.importCommit(file.map(x => impStripProd_(x.prod)))
       // Lỗi trả theo CHỈ SỐ dòng (i) — 2 biến thể cùng tên không bị báo lỗi lẫn nhau
       const bad = {}; ((r && r.errors) || []).forEach(e => { if (e.i != null) bad[e.i] = e.error })
       file.forEach((it, fi) => {

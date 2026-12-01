@@ -14,14 +14,18 @@ const tag = "Phân quyền"
 // RegisterRPC: không có hàm /api/:fn, chỉ khai route chỉ bản Go.
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	grantsField := rpc.GoField{Name: "grants", In: "body", Type: "object",
-		Desc: `{"<module>": {"<tab>" | "*": ["view","create","edit","delete","approve","export"]}}; null = xoá (về cách cũ)`}
+		Desc: `{"<module>": {"<tab>" | "*": ["view","create","edit","delete","approve","export"], ` +
+			`"!": {"<tab>": {"<mục nhỏ>": ["view","edit"]}}}} ("!" = mục nhỏ BỊ BỎ, bỏ view = bỏ luôn edit; module không gửi "!" thì giữ ` +
+			`danh sách đang lưu, gửi {} = bỏ hết danh sách); null = xoá (về cách cũ)`}
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessCatalog", Method: "GET", Path: "/access/catalog", Perm: rpc.Login, Tag: tag,
-		Summary: "Danh mục quyền Module > Tab > Thao tác -> {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions}]}]}",
+		Summary: "Danh mục quyền Module > Tab > Thao tác -> {actions: [{key, label}], modules: [{key, label, " +
+			"tabs: [{key, label, actions, items?: [{key, label, group?, actions, secure?}]}]}]}",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessMe", Method: "GET", Path: "/access/me", Perm: rpc.Login, Tag: tag,
-		Summary: "Quyền thực của tài khoản đang đăng nhập -> {grants, grantable} (grantable: super = mọi quyền, admin và Admin (subadmin) = quyền của mình, nhân viên = {})",
+		Summary: "Quyền thực của tài khoản đang đăng nhập -> {grants, grantable} (grantable: super = mọi quyền, admin và Admin (subadmin) = quyền của mình, nhân viên = {}); " +
+			"module có mục nhỏ bị bỏ thì kèm khoá \"!\" {tab: {mục: [thao tác]}}",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "companyAccess", Method: "GET", Path: "/companies/:id/access", Perm: rpc.Super, Tag: tag,
@@ -42,7 +46,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "setUserAccess", Method: "PUT", Path: "/users/:id/access", Perm: rpc.Admin, Tag: tag,
 		Summary: "Phân quyền 1 tài khoản -> {grants, effective}. Super: admin và nhân viên; admin: nhân viên công ty mình, " +
-			"chỉ trong quyền của chính mình; Admin (subadmin): chỉ nhân viên công ty mình, trong quyền của mình, không đặt null; " +
+			"chỉ trong quyền của chính mình (mục nhỏ người phân quyền bị bỏ thì tự bỏ theo); Admin (subadmin): chỉ nhân viên công ty mình, trong quyền của mình, không đặt null; " +
 			"không đặt cho tài khoản super",
 		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"}, grantsField},
 	})

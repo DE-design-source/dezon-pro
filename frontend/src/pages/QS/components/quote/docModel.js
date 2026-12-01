@@ -19,7 +19,21 @@ import {
 } from '../../lib/quote.js'
 import { API_BASE } from '../../api/http'
 import { mediaUrl } from '../../api/files'
+import { qsItem } from '../../state/qsAccess'
+import { allowedCols } from '../../lib/itemCols.js'
 import { bgChu_ } from './docCss'
+
+/* Quyền mục nhỏ của tab Xuất báo giá: cột bị bỏ quyền xem không có trong bản xem trước, PDF / In, Excel (cả cột riêng từng hạng mục,
+   bản đã chốt); không được dùng "Cột nội bộ" thì coi như chưa bật xuất kèm. Cấu hình đã lưu (chip cột, bgCfg) giữ nguyên. */
+const xem_ = k => qsItem('export', k)
+export function bgVisCols_(ui) {
+  const vis = visCols(ui.colOrder, ui.cols, ui.nganh)
+  const ok = allowedCols('export', vis.map(function (c) { return c[0] }))
+  return ok.length === vis.length ? vis : vis.filter(function (c) { return ok.indexOf(c[0]) >= 0 })
+}
+export function bgNoiBoOn_(bgCfg) { return bgNoiBoXuat_(bgCfg) && xem_('noibo') }
+/* giá nhà thầu Phần thô đi theo cột Giá bán lẻ / Giá đại lý */
+export function bgNhaThau_(bgCfg) { return bgNoiBoOn_(bgCfg) && (xem_('giaNCC') || xem_('giaDaiLy')) }
 
 export const ROMAN_ = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV']
 
@@ -49,9 +63,9 @@ function imgSrc1_(v) { return docImg_(String(v || '').split('\n')[0].trim()) }
 
 /* ---- Cột của bảng chi tiết trong tài liệu = đúng các chip cột đang bật ---- */
 export function bgDocCols_(ctx, ui) {
-  const nb = bgNoiBoXuat_(ctx.bgCfg)
-  let vis = visCols(ui.colOrder, ui.cols, ui.nganh).filter(function (c) { return c[0] !== 'stt' && c[0] !== 'taiLieu' && (nb || !BG_NOI_BO[c[0]]) })
-  if (!vis.length) vis = [['ten', 'Tên sản phẩm'], ['soLuong', 'Số lượng'], ['donGiaCK', 'Đơn giá'], ['thanhTien', 'Thành tiền']]
+  const nb = bgNoiBoOn_(ctx.bgCfg)
+  let vis = bgVisCols_(ui).filter(function (c) { return c[0] !== 'stt' && c[0] !== 'taiLieu' && (nb || !BG_NOI_BO[c[0]]) })
+  if (!vis.length) vis = [['ten', 'Tên sản phẩm'], ['soLuong', 'Số lượng'], ['donGiaCK', 'Đơn giá'], ['thanhTien', 'Thành tiền']].filter(function (c) { return c[0] === 'ten' || xem_(c[0]) })
   const ord = ui.bgColOrder || []
   if (ord.length) {
     const by = {}; vis.forEach(function (c) { by[c[0]] = c })
@@ -144,7 +158,7 @@ export function bgDocAlign_(k) {
 export function bgDocCell_(l, k) {
   switch (k) {
     case 'hinhAnh': return l.hinhAnh ? ('<img class="qx-img" src="' + esc(imgSrc1_(l.hinhAnh)) + '" onerror="this.style.display=\'none\'">') : ''
-    case 'ten': return '<b>' + esc(l.ten || '') + '</b>' + (l.maSP ? '<span class="qx-ma">' + esc(l.maSP) + '</span>' : '')
+    case 'ten': return '<b>' + esc(l.ten || '') + '</b>' + (l.maSP && xem_('maSP') ? '<span class="qx-ma">' + esc(l.maSP) + '</span>' : '')
     case 'moTa': return '<span class="qx-desc">' + esc(l.moTa || '') + '</span>'
     case 'kichThuoc': return '<span class="qx-desc">' + esc(l.kichThuoc || '') + '</span>'
     case 'giaNCC': return money(l.donGiaVon)
@@ -164,22 +178,22 @@ export function bgDocCell_(l, k) {
   }
 }
 /* Dòng tiêu đề nhóm: số tiền đặt vào ĐÚNG cột Thành tiền */
-export function bgSecRow_(cols, nhan, tien, keyTT) {
+export function bgSecRow_(cols, nhan, tien, keyTT, anTien) {
   const ks = cols.map(function (c) { return c[0] })
   let iTT = ks.indexOf(keyTT); if (iTT < 0) iTT = ks.length - 1
   const truoc = Math.max(1, iTT); const sau = ks.length - truoc - 1
   return '<tr class="sec"><td class="ct"></td><td colspan="' + truoc + '">' + nhan + '</td>'
-    + '<td class="num">' + (tien ? money(tien) : '-') + '</td>'
+    + '<td class="num">' + (anTien ? '' : tien ? money(tien) : '-') + '</td>'
     + (sau > 0 ? '<td colspan="' + sau + '"></td>' : '') + '</tr>'
 }
 /* Cột bảng phần thô đi theo chip cột đang bật; giá nhà thầu chỉ in khi "xuất kèm cột nội bộ" */
 export function bgPTCols_(secs, ctx, ui) {
-  const on = {}; visCols(ui.colOrder, ui.cols, ui.nganh).forEach(function (c) { on[c[0]] = 1 })
+  const on = {}; bgVisCols_(ui).forEach(function (c) { on[c[0]] = 1 })
   const coGC = (secs || []).some(function (s) { return s.items.some(function (it) { return String(it.gc || '').trim() }) })
   const cols = [['n', 'Nội dung công việc']]
   cols.push(['dvt', 'ĐVT'])
   cols.push(['kl', 'Khối lượng'])
-  const nt = bgNoiBoXuat_(ctx.bgCfg) && (on.giaNCC || on.giaDaiLy)
+  const nt = bgNhaThau_(ctx.bgCfg) && (on.giaNCC || on.giaDaiLy)
   if (nt) cols.push(['dgnt', 'Đơn giá (nhà thầu)'])
   if (nt) cols.push(['ttnt', 'Thành tiền (nhà thầu)'])
   cols.push(['dg', 'Đơn giá'])
@@ -200,10 +214,10 @@ export function bgPTCell_(it, k) {
   }
 }
 /* Số dòng dữ liệu (bỏ dòng tiêu đề nhóm / dòng tổng) và tổng tiền của đúng những dòng đó trên 1 trang */
-export function bgMetaTrang_(ten, tienDs) {
+export function bgMetaTrang_(ten, tienDs, anTien) {
   let n = 0; let t = 0
   ;(tienDs || []).forEach(function (v) { if (v == null) return; n++; t += Number(v) || 0 })
-  return { ten: ten, dong: n, tien: t }
+  return anTien ? { ten: ten, dong: n } : { ten: ten, dong: n, tien: t }
 }
 
 /* ---- Tờ bìa cho TRANG 1 (chỉ đọc, theo Mẫu 1 / Mẫu 2) ---- */
@@ -346,6 +360,8 @@ export function bgTongKetHTML_(q, org, ctx, me) {
    in theo cặp 2 cột. BG_TT_MAC = các mục hiện sẵn khi bản nháp chưa tự chọn (bgCfg.hienTT) */
 export const BG_TT_DS = [['ten', 'Tên dự án'], ['kh', 'Khách hàng'], ['sdt', 'Số điện thoại'], ['dc', 'Địa chỉ'], ['ma', 'Mã báo giá'],
   ['qm', 'Quy mô'], ['dt', 'Tổng DT XD'], ['dtbg', 'DT báo giá'], ['nc', 'Nhu cầu'], ['pc', 'Phân khúc'], ['ht', 'Hiện trạng'], ['gc', 'Ghi chú']]
+/* các mục được xem (mục "Điện thoại khách hàng" bị bỏ quyền thì không có Số điện thoại trên bìa và trong danh sách mục) */
+export function bgTtDs_() { return BG_TT_DS.filter(function (x) { return x[0] !== 'sdt' || xem_('khachSdt') }) }
 export const BG_LOGO_MIN = 20
 export const BG_LOGO_MAX = 72
 export const BG_TT_MAC = ['ten', 'kh', 'sdt', 'dc']   // mặc định: Tên dự án · Khách hàng · Số điện thoại · Địa chỉ
@@ -451,10 +467,10 @@ export function bgBuildPages(ctx, ui, ver, me) {
     // Hiện trạng nhập bằng textarea (M8.3): giữ xuống dòng như Excel (service_export_opts.go writeHienTrang)
     ht: esc(p.hienTrang || '').replace(/\r\n?/g, '\n').replace(/\n/g, '<br>'), qm: esc(p.quyMo || ''), nc: esc(p.nhuCau || ''),
     dtbg: p.dtBaoGia ? esc(p.dtBaoGia + ' m²') : '',
-    sdt: esc(p.sdt || ''), dc: esc(p.diaChi || ''), ma: esc(p.maBaoGia || ''), gc: esc(p.ghiChu || '').replace(/\r?\n/g, '<br>'),
+    sdt: xem_('khachSdt') ? esc(p.sdt || '') : '', dc: esc(p.diaChi || ''), ma: esc(p.maBaoGia || ''), gc: esc(p.ghiChu || '').replace(/\r?\n/g, '<br>'),
   }
   cf.ttThem.forEach(function (x, i) { ttVal['them' + i] = esc(x.v || '') })
-  const tt = BG_TT_DS.filter(function (x) { return cf.hienTT.indexOf(x[0]) >= 0 })
+  const tt = bgTtDs_().filter(function (x) { return cf.hienTT.indexOf(x[0]) >= 0 })
     .concat(cf.ttThem.map(function (x, i) { return ['them' + i, esc(x.k || '')] }))
   let rowsTT = ''
   for (let i = 0; i < tt.length; i += 2) rowsTT += '<tr>' + ip(tt[i][1], ttVal[tt[i][0]]) + (tt[i + 1] ? ip(tt[i + 1][1], ttVal[tt[i + 1][0]]) : '<td class="k"></td><td class="v"></td>') + '</tr>'
@@ -463,6 +479,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
   themTrang('', { ten: 'Tờ bìa' })          // chỗ của tờ bìa: dựng ở cuối (cần tổng tiền), có thể thành nhiều trang
   // ===== Từ trang 2: bảng chi tiết các hạng mục đã bóc được chọn, THEO ĐÚNG CHIP CỘT đang bật =====
   const lines = bgLines_(ctx)
+  const okTT = xem_('thanhTien')
   /* bộ dựng bảng theo 1 danh sách cột (chung, hoặc cột riêng của 1 hạng mục - bgDocColsOf_) */
   function bang(cols) {
     const coAnh = cols.some(function (c) { return c[0] === 'hinhAnh' })
@@ -481,7 +498,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
       cols.forEach(function (c) {
         const k = c[0]; const w = rong(c); let x
         if (k === 'hinhAnh') x = l.hinhAnh ? Math.min(240, Math.max(20, w)) : 0
-        else if (k === 'ten') x = Math.max(1, soDong_(l.ten, fz, true, fam, w)) * hDong + (l.maSP ? 8 * kz * 1.3 + 1 : 0)
+        else if (k === 'ten') x = Math.max(1, soDong_(l.ten, fz, true, fam, w)) * hDong + (l.maSP && xem_('maSP') ? 8 * kz * 1.3 + 1 : 0)
         else if (k === 'moTa' || k === 'kichThuoc') x = Math.min(5, soDong_(k === 'moTa' ? l.moTa : l.kichThuoc, 9.5 * kz, false, fam, w)) * 9.5 * kz * 1.35 + 2
         else if (bgDocAlign_(k) === 'num') x = hDong
         else x = soDong_(bgDocCell_(l, k), fz, false, fam, w) * hDong
@@ -505,11 +522,12 @@ export function bgBuildPages(ctx, ui, ver, me) {
       cho: cho, hHead: hHead,
       /* 1 dòng sản phẩm / 1 dòng đề mục kèm chiều cao dùng để chia trang */
       row: function (l, ri) { const g = gan(rowRaw(l, ri)); return { html: g.html, h: hDo_.get(g.k) || hRow(l) } },
-      sec: function (nhan, tien) { const g = gan(bgSecRow_(cols, nhan, tien, 'thanhTien')); return { html: g.html, h: hDo_.get(g.k) || hSec } },
+      // cột Thành tiền bị bỏ quyền: dòng đề mục không mang số tiền
+      sec: function (nhan, tien) { const g = gan(bgSecRow_(cols, nhan, tien, 'thanhTien', !okTT)); return { html: g.html, h: hDo_.get(g.k) || hSec } },
       colg: colg, thead: TH.html,
       tblCls: 'qx-tbl' + (cols.length >= 15 ? ' qx-dense' : '') + (cols.length >= 20 ? ' qx-dense2' : ''),
       rowHtml: function (l, ri) { return gan(rowRaw(l, ri)).html },
-      secRow: function (nhan, tien) { return gan(bgSecRow_(cols, nhan, tien, 'thanhTien')).html },
+      secRow: function (nhan, tien) { return gan(bgSecRow_(cols, nhan, tien, 'thanhTien', !okTT)).html },
       PER: bgPerRows_(ui.per, coAnh),          // số dòng mỗi trang (tự động: có ảnh 8, không ảnh 13)
     }
   }
@@ -555,7 +573,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
       chia(hN, metaN, B).forEach(function (r) {
         themTrang('<div class="qx-secttl"><span>' + esc(String(ten).toUpperCase()) + (r[0] ? ' (tiếp)' : '') + '</span>' + (r[0] ? '' : hmTong) + '</div>'
           + '<table class="' + B.tblCls + '">' + B.colg + B.thead + flatN.slice(r[0], r[1]).join('') + '</table>',
-        bgMetaTrang_(ten, metaN.slice(r[0], r[1])))
+        bgMetaTrang_(ten, metaN.slice(r[0], r[1]), !okTT))
       })
     })
   } else {
@@ -570,7 +588,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
     if (flat.length) {
       chia(hF, metaF, B0).forEach(function (r) {
         themTrang((r[0] === 0 ? '<div class="qx-secttl">BẢNG BÁO GIÁ CHI TIẾT</div>' : '') + '<table class="' + tblCls + '">' + colg + thead + flat.slice(r[0], r[1]).join('') + '</table>',
-          bgMetaTrang_('Bảng báo giá chi tiết', metaF.slice(r[0], r[1])))
+          bgMetaTrang_('Bảng báo giá chi tiết', metaF.slice(r[0], r[1]), !okTT))
       })
     }
   }
@@ -654,9 +672,9 @@ export function bgBuildPages(ctx, ui, ver, me) {
    bản xem trước (ui.bgColOrder, như bgDocCols_) và kèm bề rộng đã kéo (w = px của ui.bgColW, chỉ cột đã chỉnh; M8.2).
    Máy chủ chỉ dùng w khi request có opts. */
 export function bgExportCols_(ctx, ui) {
-  const vis = visCols(ui.colOrder, ui.cols, ui.nganh)
+  const vis = bgVisCols_(ui)
   let cols = vis.map(function (c) { return { key: c[0], label: String(c[1]).toUpperCase() } })
-    .filter(function (c) { return c.key !== 'stt' && c.key !== 'taiLieu' && (bgNoiBoXuat_(ctx.bgCfg) || !BG_NOI_BO[c.key]) })
+    .filter(function (c) { return c.key !== 'stt' && c.key !== 'taiLieu' && (bgNoiBoOn_(ctx.bgCfg) || !BG_NOI_BO[c.key]) })
   const ord = ui.bgColOrder || []
   if (ord.length) {
     const by = {}; cols.forEach(function (c) { by[c.key] = c })

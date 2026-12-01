@@ -127,6 +127,7 @@ func (s *Service) GetProducts(ctx context.Context) ([]any, error) {
 	k := ckey(ctx)
 	s.mu.Lock()
 	s.cache[k], s.cacheAt[k] = out, jsval.NowMs()
+	s.visClear(k)
 	s.mu.Unlock()
 	return out, nil
 }

@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import BulkBar from '../breakdown/sheet/BulkBar'
 import * as bocAct from '../breakdown/sheet/bocActions'
 import { getState } from '../../state/store'
+import { useQsItem } from '../../state/qsAccess'
+import { colDenied, openQsTab } from '../../lib/itemCols'
 import { deleteLines } from '../../state/qsGuard'
 import { floorsList, CHUA_PHAN_TANG } from '../../lib/sheetModel.js'
 import { cpLabel_, cellSortVal_ } from '../../lib/columns.js'
@@ -18,8 +20,10 @@ function copyText(t) {
 
 /* Thanh "dòng đã chọn" của Chi phí / Dự án (tkSelBar_ PUB/boc.js:999-1017: Bóc tách · Chi phí · Dự án dùng chung 1 thanh và 1 bộ tick).
    Dùng lại BulkBar của Bóc tách; ghi qua applyEditsRec (1 bước hoàn tác). Esc = bỏ chọn như boc.js:1340.
-   Props: maDA, lines (dòng đã tick), keys (cột đang hiện, cho "Sao chép"), shownIds (dòng đang hiện, cho "Chọn tất cả") */
-export default function TickBar({ maDA, lines, keys, shownIds }) {
+   Props: maDA, lines (dòng đã tick), keys (cột đang hiện, cho "Sao chép"), shownIds (dòng đang hiện, cho "Chọn tất cả"),
+   tab (tab QS tính quyền cột; mặc định tab đang mở) */
+export default function TickBar({ maDA, lines, keys, shownIds, tab }) {
+  useQsItem()
   const on = lines.length > 0
   useEffect(() => {
     if (!on) return undefined
@@ -30,12 +34,18 @@ export default function TickBar({ maDA, lines, keys, shownIds }) {
   if (!on) return null
   const S = getState()
   const floors = floorsList(S.cur, S.lines).filter(f => f !== CHUA_PHAN_TANG)
+  const tabNow = tab || openQsTab()
+  const khongSua = k => {
+    if (k === 'tang' || !colDenied(tabNow, k)) return false
+    toast('Bạn chưa được cấp quyền sửa cột ' + cpLabel_(k))
+    return true
+  }
   const act = {
-    applyFields: (edits, nhan) => applyEditsRec(edits, nhan),
-    bulkEdit: (ls, k, val, nhan) => applyEditsRec(ls.map(l => {
+    applyFields: (edits, nhan) => (edits.some(e => e.fields && 'lnPct' in e.fields) && khongSua('lnPct') ? undefined : applyEditsRec(edits, nhan)),
+    bulkEdit: (ls, k, val, nhan) => (khongSua(k) ? undefined : applyEditsRec(ls.map(l => {
       if (k === 'tang') return { id: l.lineId, fields: { tang: String(val) } }
       const f = tkFieldsFor_(l, k, val); return f ? { id: l.lineId, fields: f } : null
-    }).filter(Boolean), 'Đã đặt “' + nhan + '”'),
+    }).filter(Boolean), 'Đã đặt “' + nhan + '”')),
     bulkSheet: (ids, v) => bocAct.bulkSheet(ids, v),
     bulkCopy: ls => {
       const ks = keys.filter(k => k !== 'hinhAnh' && k !== 'taiLieu')
@@ -47,5 +57,5 @@ export default function TickBar({ maDA, lines, keys, shownIds }) {
     selectAll: () => tickSet_(maDA, shownIds),
     delRows: async ids => { const n = await deleteLines(ids, { confirm: true }); if (n) tickClear_() },
   }
-  return <BulkBar lines={lines} floors={floors} sheetCo={false} act={act} onClear={tickClear_} />
+  return <BulkBar tab={tabNow} lines={lines} floors={floors} sheetCo={false} act={act} onClear={tickClear_} />
 }

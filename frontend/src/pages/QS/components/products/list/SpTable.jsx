@@ -6,6 +6,7 @@ import { money, fmtDate, safeUrl_, ptQty } from '../../../lib/format.js'
 import { SP_ALWAYS, spColVal_, spEditRaw_, spColW_, spKey_, fmtDateTime_, spMauCss_ } from './spModel'
 import { spInlineSave, spPrivateCopy } from './spActions'
 import SpImgCell from './SpImgCell'
+import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl } from './spItems'
 
 /* Bảng Danh sách SP (spRenderHead_ / spFilter / spAllCols_ / spInp_ / spNameEdit_ / spEditCell_ / spRowActions_ / spFreeze_ /
    spInitCols_, PUB/sanpham.js:218-293, 597-600, 616-655, 803-856, 920-950, 1488-1666).
@@ -24,7 +25,8 @@ const Dash = () => <span className="qspl-muted">—</span>
 const THUMB_MIN = 112   // ảnh 96px (khung vuông tối thiểu) + đệm 2 x 8px; đủ chỗ tiêu đề "ẢNH" + nút lọc
 const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
 
-export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCount, canEdit, canDuyet, isAdmin, on }) {
+export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
+  useSpItems()   // mục nhỏ bị bỏ quyền đổi -> vẽ lại ô
   const [dragCol, setDragCol] = useState(null)
   const [drop, setDrop] = useState(null)   // {k, left}
   const [xs, setXs] = useState(false)
@@ -164,7 +166,7 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCoun
             if (m.k === 'note') return <tr key={'n' + i} className="qspl-cbrow"><td colSpan={ncol}><div className="qspl-cbnote">{m.t}</div></td></tr>
             if (m.k === 'sum') return (
               <tr key={'s' + i} className="qspl-cbsum"><td colSpan={ncol}>
-                <span className="qspl-cbsl">Tổng combo · {m.n} sản phẩm đi kèm</span><b>{money(m.tong)} đ</b>
+                <span className="qspl-cbsl">{spCardDl() ? 'Tổng combo · ' : ''}{m.n} sản phẩm đi kèm</span>{spCardDl() && <b>{money(m.tong)} đ</b>}
               </td></tr>
             )
             const key = spKey_(p), isSel = !!sel[key]
@@ -174,13 +176,13 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCoun
                 draggable={!edit}
                 onDragStart={!edit ? e => on.dragStart(e, p) : undefined}
                 onDragEnd={!edit ? () => on.dragEnd() : undefined}
-                onClick={edit ? undefined : () => on.open(p)}>
+                onClick={edit || !on.open ? undefined : () => on.open(p)}>
                 <td className="qspl-selcol qspl-frz" style={{ left: 0 }} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="qspl-ck" checked={isSel} onChange={e => on.selToggle(key, e.target.checked)} />
                 </td>
                 {cols.map((c, k) => (
                   <td key={c.k} className={`${c.cls}${edit && editable(c, p) ? ' edt' : ''}${frzCls(k)}`} style={frz(k)}>
-                    {edit ? <EditCell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} /> : <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} />}
+                    {edit ? <EditCell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} /> : <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} quickOk={quickOk} />}
                   </td>
                 ))}
                 <td className="qspl-actcol" onClick={e => e.stopPropagation()}>
@@ -208,10 +210,10 @@ function thCls(c) {
   const cl = c.cls || '', hl = cl.indexOf('sp-hl') >= 0 ? ' sp-hl' : ''   // 3 cột giá: tiêu đề tô màu nổi bật
   if (cl.indexOf('num') >= 0) return 'num' + hl; if (cl.indexOf('ct') >= 0) return 'ct' + hl; if (cl.indexOf('thumbcol') >= 0) return 'thumbcol'; return hl.trim()
 }
-function editable(c, p) { return (!!c.e || c.kind === 'thumb') && !p.spChung }
+function editable(c, p) { return (!!c.e || c.kind === 'thumb') && !p.spChung && !spLockCol(c.k) }
 
 /* Ô hiển thị (cột ở chế độ xem) */
-function Cell({ c, p, r, on, skuCount, ts }) {
+function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
   const m = r.m
   switch (c.kind) {
     case 'stt': return <span className={`qspl-stt${m.k ? ' sub' : ''}`}>{m.no}</span>
@@ -233,8 +235,9 @@ function Cell({ c, p, r, on, skuCount, ts }) {
     case 'nguoiSua': return p.nguoiSua ? <span className="qspl-who" title={'Lúc ' + fmtDateTime_(p.ngayCapNhat)}>{p.nguoiSua}</span> : <Dash />
     default: {
       const col = c.e.col
-      if (SP_ALWAYS[col]) return <SpInp p={p} e={c.e} val={spEditRaw_(p, col)} />   // chiết khấu: luôn sửa được
+      if (SP_ALWAYS[col] && quickOk && !spLockCol(col)) return <SpInp p={p} e={c.e} val={spEditRaw_(p, col)} />   // chiết khấu: luôn sửa được
       const v = spColVal_(p, col)
+      if (SP_ALWAYS[col]) return v === '' ? <Dash /> : <>{v}{c.e.sfx}</>   // chưa được cấp quyền sửa: chỉ xem
       if (c.e.money) return v === '' ? <Dash /> : (c.cls.indexOf('sp-hl') >= 0 ? money(v) : <>{money(v)}<span className="unit">đ</span></>)
       if (col === 'link_datasheet') return v ? <a href={safeUrl_(v)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>Datasheet</a> : <Dash />
       return v ? v : <Dash />
@@ -244,12 +247,13 @@ function Cell({ c, p, r, on, skuCount, ts }) {
 
 /* Ô ở chế độ Edit (spEditCell_): kho chung chỉ xem; Sản phẩm = 2 ô tên + mã; cột nhập được = ô nhập */
 function EditCell({ c, p, r, on, skuCount, ts }) {
-  if (p.spChung) return <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} />
+  if (p.spChung || spLockCol(c.k)) return <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} />
   if (c.k === 'ten') {
     return (
       <span className="qspl-spin-name" onClick={e => e.stopPropagation()}>
         <SpInp p={p} e={{ lark: 'TÊN SẢN PHẨM', col: 'ten_sp' }} val={p.ten || ''} bare placeholder="Tên sản phẩm" />
-        <SpInp p={p} e={{ lark: 'MÃ SẢN PHẨM', col: 'ma_sp' }} val={p.ma || ''} bare code placeholder="Mã sản phẩm" />
+        {spHideCol('ma_sp') ? null : spLockCol('ma_sp') ? <span className="qspl-code">{p.ma || ''}</span>
+          : <SpInp p={p} e={{ lark: 'MÃ SẢN PHẨM', col: 'ma_sp' }} val={p.ma || ''} bare code placeholder="Mã sản phẩm" />}
       </span>
     )
   }
@@ -264,13 +268,14 @@ function EditCell({ c, p, r, on, skuCount, ts }) {
 function NameCell({ p, r, on }) {
   const bt = r.bt
   const cbOn = !!on.cbIsOpen(p)
+  const cb = p.comboN && !spDeny('combo')
   return (
     <>
       <b>{p.ten || ''}</b>
-      <span className="qspl-code">{p.ma || ''}{p.spChung && <span className="qspl-chung" title="Sản phẩm thuộc kho chung của Dezon — chỉ xem">Kho Dezon</span>}</span>
-      {(p.comboN || bt || r.m.k === 'cb') ? (
+      <span className="qspl-code">{spHideCol('ma_sp') ? '' : (p.ma || '')}{p.spChung && <span className="qspl-chung" title="Sản phẩm thuộc kho chung của Dezon — chỉ xem">Kho Dezon</span>}</span>
+      {(cb || bt || r.m.k === 'cb') ? (
         <span className="qspl-tags">
-          {p.comboN ? (
+          {cb ? (
             <button type="button" className={`qspl-cbn${cbOn ? ' on' : ''}`} title={'Xem ' + p.comboN + ' sản phẩm đi kèm'}
               onClick={e => { e.stopPropagation(); on.cbToggle(p) }}>
               <QsIcon name="layers" size={11} />Combo <b>{p.comboN}</b><span className="cbc">▸</span>
@@ -297,7 +302,7 @@ function NameCell({ p, r, on }) {
 
 /* Chấm màu của nhóm biến thể (spMauDots_, sanpham.js:2194-2199) */
 function MauDots({ mau }) {
-  if (!mau || mau.length < 2) return null
+  if (!mau || mau.length < 2 || spHideCol('mau_sac')) return null
   return (
     <span className="qspl-mau" title={mau.length + ' màu: ' + mau.join(' · ')}>
       {mau.slice(0, 6).map((m, i) => { const c = spMauCss_(m); return <i key={i} style={c ? { background: c } : null} className={c ? '' : 'x'} /> })}
@@ -413,7 +418,7 @@ function RowActions({ p, canEdit, canDuyet, isAdmin, on }) {
       {(p.ma && canEdit && !p.spChung) ? <button type="button" className="qspl-act copy" title="Sao chép: tạo sản phẩm mới / biến thể / nhiều màu" onClick={e => on.copy(e, p)}><QsIcon name="copy" size={16} /></button> : null}
       {(canEdit && p.spChung) ? <button type="button" className="qspl-act pcopy" title="Tạo bản sao riêng: chép sản phẩm kho chung Dezon sang công ty bạn để sửa"
         onClick={async () => { const np = await spPrivateCopy(p); if (np) on.editP(np) }}><QsIcon name="copy" size={16} /></button> : null}
-      <button type="button" className="qspl-act" title="Xem chi tiết" onClick={() => on.open(p)}><QsIcon name="eye" size={16} /></button>
+      {on.open && <button type="button" className="qspl-act" title="Xem chi tiết" onClick={() => on.open(p)}><QsIcon name="eye" size={16} /></button>}
       {isAdmin && !p.spChung && <button type="button" className="qspl-act del" title="Xoá" onClick={() => on.del(p)}><QsIcon name="trash" size={16} /></button>}
     </span>
   )

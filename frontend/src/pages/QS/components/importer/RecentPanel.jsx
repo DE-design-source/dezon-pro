@@ -8,6 +8,7 @@ import ImportStatsModal from './ImportStatsModal'
 import { useImp } from './importStore'
 import { useQsStore } from '../../state/store'
 import { useQsCan } from '../../state/qsAccess'
+import { useSpItems, impDeny } from '../products/list/spItems'
 import { pendingDel_, pendingEdit_, pendingCommit_, impFindSessionProduct_, impSyncSession_ } from './importLogic'
 
 /* Panel phải "Sản phẩm vừa nhập (phiên này)" (port impRecentList / impDateTime_ / impEditSession_, PUB/nhap.js:471-522, 664-692):
@@ -55,8 +56,8 @@ function HistoryList({ products, me, onEdit }) {
         </select>
         <span>{ds.length} SP</span>
       </label>
-      <button type="button" className="qsi-btn qsi-sm qsi-hist-stats" onClick={() => setStats(true)}><QsIcon name="list" size={13} /> Bảng thống kê theo nhân sự / ngày</button>
-      {stats && <ImportStatsModal products={products} onClose={() => setStats(false)} />}
+      {!impDeny('stats') && <button type="button" className="qsi-btn qsi-sm qsi-hist-stats" onClick={() => setStats(true)}><QsIcon name="list" size={13} /> Bảng thống kê theo nhân sự / ngày</button>}
+      {stats && !impDeny('stats') && <ImportStatsModal products={products} onClose={() => setStats(false)} />}
       {khoi.length ? khoi.map(k => (
         <div key={k.d} className="qsi-hist-day">
           <div className="qsi-pc-hd qsi-done">{k.d === hom ? 'Hôm nay · ' + k.d : k.d} <span>{k.ds.length}</span></div>
@@ -78,9 +79,14 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
   const { navigate, products } = useQs()
   const me = useQsStore(s => s.me)
   const canAdd = useQsCan()('import', 'create')   // N21: QS > Nhập dữ liệu > Thêm
-  const [tab, setTab] = useState('phien')
+  useSpItems()
+  // mục nhỏ Sản phẩm vừa nhập bị bỏ: chỉ còn danh sách chờ lưu (để sửa / xoá trước khi lưu) và nút Thêm sản phẩm
+  const noRecent = impDeny('recent')
+  const [tab0, setTab] = useState('phien')
+  const tab = noRecent ? 'phien' : tab0
   const pd = useImp(s => s.pending)
-  const ps = useImp(s => s.sessionAdded)
+  const ps0 = useImp(s => s.sessionAdded)
+  const ps = noRecent ? [] : ps0
   const pendEdit = useImp(s => s.pendEdit)
   const committing = useImp(s => s.committing)
   const commitText = useImp(s => s.commitText)
@@ -120,22 +126,22 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
   const n = pd.length + ps.length
   return (
     <div className={'qsi-recent' + (open ? ' open' : '')}>
-      <button type="button" className="qsi-recent-tg" aria-expanded={open} title={open ? 'Thu gọn danh sách' : 'Mở danh sách Sản phẩm vừa nhập / Lịch sử nhập'} onClick={() => onOpen(!open)}>
+      {(!noRecent || pd.length > 0) && <button type="button" className="qsi-recent-tg" aria-expanded={open} title={open ? 'Thu gọn danh sách' : 'Mở danh sách Sản phẩm vừa nhập / Lịch sử nhập'} onClick={() => onOpen(!open)}>
         <span className="ic"><QsIcon name="list" size={17} /></span>
-        <span className="tx">Sản phẩm vừa nhập</span>
+        <span className="tx">{noRecent ? 'Chờ lưu' : 'Sản phẩm vừa nhập'}</span>
         <span className="qsi-rcount">{pad2(n)}</span>
         <span className="chev" aria-hidden="true">›</span>
-      </button>
-      {open && (
+      </button>}
+      {open && (!noRecent || pd.length > 0) && (
       <div className="qsi-recent-fly">
-      <div className="qsi-recent-h">Sản phẩm vừa nhập <span className="qsi-rcount">{pad2(n)}</span>
+      <div className="qsi-recent-h">{noRecent ? 'Chờ lưu' : 'Sản phẩm vừa nhập'} <span className="qsi-rcount">{pad2(n)}</span>
         <button type="button" className="qsi-recent-x" title="Đóng" onClick={() => onOpen(false)}>✕</button></div>
-      <div className="qsi-recent-tabs" role="tablist">
+      {!noRecent && <div className="qsi-recent-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'phien'} className={tab === 'phien' ? 'on' : ''} onClick={() => setTab('phien')}>Phiên này</button>
         <button type="button" role="tab" aria-selected={tab === 'ls'} className={tab === 'ls' ? 'on' : ''} onClick={() => setTab('ls')}>Lịch sử nhập</button>
-      </div>
+      </div>}
       {tab === 'ls' ? <div className="qsi-recent-b"><HistoryList products={products} me={me} onEdit={p => setEditP(p)} /></div> : <>
-      <div className="qsi-recent-note">Danh sách chờ và sản phẩm vừa lưu được <b>giữ lại khi tải lại trang</b> (trên máy này, theo tài khoản). Sản phẩm đã lưu <b>nằm trong Database</b>: <a onClick={() => navigate('sanpham')}>xem Danh sách sản phẩm →</a> · tab <b>Lịch sử nhập</b> xem theo ngày, theo tài khoản.</div>
+      {!noRecent && <div className="qsi-recent-note">Danh sách chờ và sản phẩm vừa lưu được <b>giữ lại khi tải lại trang</b> (trên máy này, theo tài khoản). Sản phẩm đã lưu <b>nằm trong Database</b>: <a onClick={() => navigate('sanpham')}>xem Danh sách sản phẩm →</a> · tab <b>Lịch sử nhập</b> xem theo ngày, theo tài khoản.</div>}
       <div className="qsi-recent-b">
         {pd.length ? <><div className="qsi-pc-hd">Chờ lưu <span>{pd.length}</span><i>Chưa vào Database</i></div><div className="qsi-pc-list">{cards}</div></> : null}
         {pd.length && ps.length ? <div className="qsi-pc-hd qsi-done">Đã lưu vào Database <span>{ps.length}</span></div> : null}

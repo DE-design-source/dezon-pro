@@ -10,6 +10,7 @@ import { cpTotOf_, cpGroupsOf_, cpWarn_, cpTong_, daExcelTong_ } from '../../lib
 import { groupByFloor_ } from '../../lib/sheetModel.js'
 import { PT_ROMAN } from '../../lib/phantho.js'
 import { nodeName } from '../../lib/tree.js'
+import { colDenied, openQsTab } from '../../lib/itemCols'
 import { lineText, lineApply, lineNumber, tkSheetSua_, TK_SO, TK_GIUA, colLetter, ROW_NUM_WIDTH } from '../breakdown/sheet/tkModel'
 
 export const romanPT = gi => PT_ROMAN[gi] || String(gi + 1)
@@ -29,8 +30,9 @@ export function sheetColumns(order, cols, colWMap, sortKey, sortDir) {
   })))
 }
 
-/* Cách đọc / ghi ô của dòng Line (như bảng Bóc tách); dòng nhóm / TỔNG lấy chữ từ e.cells */
-export function lineAdapter(isFav) {
+/* Cách đọc / ghi ô của dòng Line (như bảng Bóc tách); dòng nhóm / TỔNG lấy chữ từ e.cells.
+   tab (mặc định tab QS đang mở): cột bị bỏ quyền Sửa ở tab đó là ô chỉ đọc */
+export function lineAdapter(isFav, tab) {
   return {
     rowId: r => r.lineId,
     cellText: (r, k, stt) => lineText(r, k, stt),
@@ -43,7 +45,7 @@ export function lineAdapter(isFav) {
       return (e.cells && e.cells[k]) || ''
     },
     colLetter,
-    editable: tkSheetSua_,
+    editable: k => tkSheetSua_(k) && !colDenied(tab || openQsTab(), k),
     isNumeric: k => !!TK_SO[k],
     isFav: r => !!(isFav && isFav(r)),
     priceKeys: [],
@@ -92,13 +94,15 @@ export function cpCounts_(scope, minBien) {
 /* Trải dòng như cpSheetGrid_: by = 'hm' | 'tang' | 'ncc' | '' ; firstKey = cột dữ liệu đầu tiên (nhận chữ của dòng nhóm / TỔNG);
    closed = Set khoá nhóm đang thu gọn (chỉ hiển thị).
    plain = Bảng thường (cpTableHtml_ chiphi.js:293-333): dòng nhóm chỉ mang chữ "N dòng · Vốn · Bán · LN" (số nằm ở dòng
-   "Cộng <nhóm>" cuối mỗi nhóm, bỏ khi chỉ có 1 nhóm), ô tổng dùng money / ptQty như cpCellTot_. Mỗi dòng nhóm / tổng mang t (cpTotOf_). */
-export function cpFlatten(rows, by, firstKey, closed, minBien, plain) {
+   "Cộng <nhóm>" cuối mỗi nhóm, bỏ khi chỉ có 1 nhóm), ô tổng dùng money / ptQty như cpCellTot_. Mỗi dòng nhóm / tổng mang t (cpTotOf_).
+   ok = {von, ban, ln}: số nào được xem (quyền mục nhỏ), số bị ẩn để trống */
+const OK_ALL = { von: true, ban: true, ln: true, ck: true, vat: true, tong: true }
+export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_ALL) {
   const out = []
   let n = 0
   const tot = plain
-    ? (nhan, t) => ({ [firstKey]: nhan, soLuong: ptQty(t.sl), giaDaiLy: money(t.von), lnVnd: money(Math.round(t.ln)), thanhTien: money(t.ban) })
-    : (nhan, t) => ({ [firstKey]: nhan, soLuong: btSl_(t.sl), giaDaiLy: btMoney_(t.von), lnVnd: btMoney_(t.ln), thanhTien: btMoney_(t.ban) })
+    ? (nhan, t) => ({ [firstKey]: nhan, soLuong: ptQty(t.sl), giaDaiLy: ok.von ? money(t.von) : '', lnVnd: ok.ln ? money(Math.round(t.ln)) : '', thanhTien: ok.ban ? money(t.ban) : '' })
+    : (nhan, t) => ({ [firstKey]: nhan, soLuong: btSl_(t.sl), giaDaiLy: ok.von ? btMoney_(t.von) : '', lnVnd: ok.ln ? btMoney_(t.ln) : '', thanhTien: ok.ban ? btMoney_(t.ban) : '' })
   const all = { id: 'x:all', name: '' }
   if (by) {
     const gs = cpGroupsOf_(rows, by)
@@ -108,7 +112,8 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain) {
       const gg = { id, name: g.ten, collapsed: isClosed, k: g.k }
       n += 1
       out.push({ type: 'group', synthetic: true, gi, n, g: gg, count: g.list.length, t: g.t,
-        cells: plain ? { [firstKey]: g.ten + '  ·  ' + g.list.length + ' dòng  ·  Vốn ' + money(g.t.von) + ' · Bán ' + money(g.t.ban) + ' · LN ' + money(Math.round(g.t.ln)) }
+        cells: plain ? { [firstKey]: g.ten + '  ·  ' + g.list.length + ' dòng'
+          + soNhom_([ok.von && 'Vốn ' + money(g.t.von), ok.ban && 'Bán ' + money(g.t.ban), ok.ln && 'LN ' + money(Math.round(g.t.ln))], '  ·  ') }
           : tot(g.ten + '  ·  ' + g.list.length + ' dòng', g.t) })
       if (isClosed) return
       g.list.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: gg, gi, r: l, ri, n, stt: (gi + 1) + '.' + (ri + 1), w: cpWarn_(l, minBien) }) })
@@ -120,14 +125,18 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain) {
   out.push({ type: 'total', n, g: { id: 'total' }, t: T, cells: tot('TỔNG · ' + T.n + ' hạng mục', T) })
   return out
 }
-/* Thân yêu cầu POST /export/bang của Chi phí (cpXuatExcel_): đúng cột đang bật, lọc / tìm, cách gom; dòng tổng như dải tổng trang */
-export function cpXlsxBody(cur, keys, rows, by, loc, hm, ctx) {
+/* Nối các số được xem của dòng nhóm; không còn số nào thì trả '' */
+function soNhom_(ds, pre) { const s = ds.filter(Boolean); return s.length ? pre + s.join(' · ') : '' }
+/* Thân yêu cầu POST /export/bang của Chi phí (cpXuatExcel_): đúng cột đang bật, lọc / tìm, cách gom; dòng tổng như dải tổng trang.
+   ok = {von, ban, ln, ck, vat, tong}: số nào được xem thì mới vào dòng nhóm / bảng tổng */
+export function cpXlsxBody(cur, keys, rows, by, loc, hm, ctx, ok = OK_ALL) {
   const cols = [{ label: 'STT' }].concat(keys.map(k => ({ label: cpLabel_(k), num: cpAlign_(k) === 'num' || (cpAlign_(k) === 'ct' && k !== 'dvt'), w: xw_(k) })))
   const val = (l, k) => { if (k === 'ten' || k === 'dvt') return String(l[k] || ''); const v = cellSortVal_(l, k); return typeof v === 'number' ? v : (Number(v) || 0) }
   const out = []
   const them = (list, pre) => list.forEach((l, i) => out.push({ cells: [pre + (i + 1)].concat(keys.map(k => val(l, k))) }))
   if (by) cpGroupsOf_(rows, by).forEach((g, gi) => {
-    out.push({ group: roman15(gi) + '. ' + g.ten + '   —   vốn ' + money(g.t.von) + ' · bán ' + money(g.t.ban) + ' · lợi nhuận ' + money(g.t.ln) })
+    out.push({ group: roman15(gi) + '. ' + g.ten
+      + soNhom_([ok.von && 'vốn ' + money(g.t.von), ok.ban && 'bán ' + money(g.t.ban), ok.ln && 'lợi nhuận ' + money(g.t.ln)], '   —   ') })
     them(g.list, (gi + 1) + '.')
   })
   else them(rows, '')
@@ -136,8 +145,8 @@ export function cpXlsxBody(cur, keys, rows, by, loc, hm, ctx) {
   const vp = Number(cur.vat) || 0
   const banT = loc ? T.ban : T.net
   const vat = Math.round(banT * vp / 100)
-  const tong = [['Tổng giá vốn', T.von]].concat(!loc && T.ptBan ? [['  trong đó Phần thô (giá bán)', T.ptBan]] : []).concat(!loc && T.ck ? [['Chiết khấu báo giá', -T.ck]] : [])
-    .concat([['Tổng giá bán', banT], ['Lợi nhuận', T.ln], ['VAT ' + vp + '%', vat], ['Tổng thanh toán', banT + vat]])
+  const tong = (ok.von ? [['Tổng giá vốn', T.von]] : []).concat(ok.ban && !loc && T.ptBan ? [['  trong đó Phần thô (giá bán)', T.ptBan]] : []).concat(ok.ck && !loc && T.ck ? [['Chiết khấu báo giá', -T.ck]] : [])
+    .concat([ok.ban && ['Tổng giá bán', banT], ok.ln && ['Lợi nhuận', T.ln], ok.vat && ['VAT ' + vp + '%', vat], ok.tong && ['Tổng thanh toán', banT + vat]].filter(Boolean))
   return {
     ten: 'BẢNG CHI PHÍ — ' + (cur.ten || cur.maDA) + (hm ? (' · ' + nodeName(hm)) : ''), sheet: 'Chi phi', cols, rows: out, tong, dep: true,
   }

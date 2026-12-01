@@ -6,6 +6,7 @@ import { useRecentNodes, QB_RECENT_N } from '../../state/useRecentNodes'
 import { TREE, nodeName, nodeCount, customGroups, inNode_ } from '../../lib/tree.js'
 import { qbNorm_ } from '../../lib/format.js'
 import { useQbSlotEl, useQbQuery, setQbQuery } from './qbSlot'
+import { useItemOff } from './itemAccess'
 import './project.css'
 
 /* Thanh công cụ nhanh #qbar (port qbRender_ / qbRecentSync_ / qbRightSync_ / qbResults_ / qbSearch_ / qbKey_ / qbPick_,
@@ -37,6 +38,9 @@ function QuickBarIn({ tab }) {
   const boxRef = useRef(null)
   const mouse = useRef({ prev: '', cur: '' })
   const onBoc = tab === 'boc'
+  /* N21 cấp 4: cột bị bỏ ở tab này thì không tìm theo / không hiện trong kết quả */
+  const off = useItemOff()
+  const noMa = off(tab, 'maSP'), noTh = off(tab, 'thuongHieu'), noKv = off(tab, 'khuVuc'), noSl = off(tab, 'soLuong') || off(tab, 'sl')
   const curCode = onBoc ? node : hmNode
 
   /* qbRecentSync_: chỉ mã có trong cây hoặc hạng mục tự tạo của dự án; hạng mục đang chọn luôn có chip */
@@ -54,15 +58,15 @@ function QuickBarIn({ tab }) {
     const hit = t => { t = qbNorm_(t); return ws.every(w => t.indexOf(w) >= 0) }
     const out = []
     ;(lines || []).forEach(l => {
-      if (hit([l.ten, l.maSP, l.thuongHieu, l.khuVuc].join(' ')))
-        out.push({ g: 'Trong bảng bóc tách', t: l.ten, s: [l.nhom + '. ' + nodeName(l.nhom), l.khuVuc, 'SL ' + (l.soLuong || 0)].filter(Boolean).join(' · '), k: 'line', id: l.lineId })
+      if (hit([l.ten, noMa ? '' : l.maSP, noTh ? '' : l.thuongHieu, noKv ? '' : l.khuVuc].join(' ')))
+        out.push({ g: 'Trong bảng bóc tách', t: l.ten, s: [l.nhom + '. ' + nodeName(l.nhom), noKv ? '' : l.khuVuc, noSl ? '' : 'SL ' + (l.soLuong || 0)].filter(Boolean).join(' · '), k: 'line', id: l.lineId })
     })
     TREE.forEach(t => {
       if (t[0] !== 'X' && hit(t[0] + ' ' + t[1])) out.push({ g: 'Hạng mục', t: t[0] + '. ' + t[1], s: (nodeCount(lines, t[0]) || 0) + ' dòng', k: 'node', id: t[0] })
     })
     const dem = {}
     return out.filter(r => { dem[r.g] = (dem[r.g] || 0) + 1; return dem[r.g] <= (r.k === 'node' ? 4 : 6) })
-  }, [q, lines])
+  }, [q, lines, noMa, noTh, noKv, noSl])
 
   useEffect(() => { setSel(0) }, [q])
 

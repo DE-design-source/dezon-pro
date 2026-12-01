@@ -12,6 +12,7 @@ import { getState } from '../../../state/store'
 import { projDataSet_ } from '../../../state/projData'
 import { denyQs, lineTab } from '../../../state/qsAccess'
 import { qsToast } from '../../common/dialogs'
+import { ptLock } from '../list/spItems'
 
 export function lsJson_(k, def) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v } catch (e) { return def } }
 function lsSet_(k, v) { try { localStorage.setItem(k, v) } catch (e) { /* bỏ qua: máy chặn localStorage */ } }
@@ -31,11 +32,13 @@ export const PT_LOAI_NGAN = { kt_chitiet: 'KT chi tiết', kt_sobo: 'KT sơ bộ
 export function ptLoaiLabel_(v) { const g = String(v || 'kt_chitiet'); const m = PT_LOAI.filter(x => x[0] === g)[0]; return m ? m[1] : v }
 export function ptLoaiNgan_(v) { return PT_LOAI_NGAN[v] || ptLoaiLabel_(v) }
 
-/* gói dữ liệu 1 công tác để gửi lên server (giữ nguyên các trường không sửa) */
+/* gói dữ liệu 1 công tác để gửi lên server (giữ nguyên các trường không sửa); giá không được xem / sửa thì không gửi (máy chủ giữ giá đang lưu) */
 export function ctPatchOf_(c) {
-  return { loai: c.loai, mode: c.mode, maNhom: c.maNhom, hangMuc: c.hangMuc, ten: c.ten, dvt: c.dvt,
+  const o = { loai: c.loai, mode: c.mode, maNhom: c.maNhom, hangMuc: c.hangMuc, ten: c.ten, dvt: c.dvt,
     kl: c.kl, dt: c.dt, hs: c.hs, dgnt: c.dgnt, dg: c.dg, gc: c.gc, hinhAnh: c.hinhAnh,
     thongSo: c.thongSo, phamVi: c.phamVi, linkTaiLieu: c.linkTaiLieu }
+  ;['dgnt', 'dg'].forEach(k => { if (ptLock(k)) delete o[k] })
+  return o
 }
 // Sửa hàng loạt: đổi 1 trường cho mọi công tác đang chọn
 export const CT_BULK_F = [['dg', 'Giá bán lẻ (đ)', 'money'], ['dgnt', 'Đơn giá nhà thầu (đ)', 'money'], ['dvt', 'Đơn vị tính', 'text'],

@@ -7,6 +7,7 @@ import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCle
 import { pendNganhLoai_, pendFormOf_, ghiDs_, ndOfNganh_ } from './importLogic'
 import { getState } from '../../state/store'
 import { readB64_ } from './imgUpload'
+import { impDeny, impHideLabel, impStripProd_ } from '../products/list/spItems'
 
 const toast = qsToast
 
@@ -96,14 +97,16 @@ export async function impParseFile_(f, specs) {
         toast('File là ' + doan[2] + ' (theo cột Hạng mục) — đã tự chuyển ngành hàng sang ' + doan[3])
       }
     }
-    const products = res.products || []
+    // cột giá bị bỏ quyền (mục nhỏ): không đọc từ file
+    const products = (res.products || []).map(impStripProd_)
+    const headers = (res.headers || []).filter(h => !impHideLabel(h))
     // Ảnh KHÔNG lấy từ file: người dùng tự tải ảnh chính / chi tiết cho từng SP sau khi đọc file
     products.forEach(p => { p.hinhAnh = '' })
     if (!res.count) {
-      bulkSet_({ products, headers: res.headers || [], nganh, res, msg: { kind: 'err', text: 'Không đọc được sản phẩm nào (kiểm tra cột Tên sản phẩm).' } })
+      bulkSet_({ products, headers, nganh, res, msg: { kind: 'err', text: 'Không đọc được sản phẩm nào (kiểm tra cột Tên sản phẩm).' } })
       return
     }
-    bulkSet_(b => ({ products, headers: res.headers || [], nganh, res, msg: null, ver: (b.ver || 0) + 1 }))
+    bulkSet_(b => ({ products, headers, nganh, res, msg: null, ver: (b.ver || 0) + 1 }))
   } catch (e) { bulkSet_({ msg: { kind: 'err', text: 'Lỗi đọc file: ' + e.message } }) }
 }
 export function impImgs_(p) { return String(p.hinhAnh || '').split('\n').map(s => s.trim()).filter(Boolean) }
@@ -120,7 +123,7 @@ export async function impCommitBulk_(setBtn) {
   // KHÔNG lưu ngay: đưa cả lô vào danh sách CHỜ LƯU — bấm "Thêm sản phẩm" ở panel phải mới ghi vào Database
   const ng = coSpec_(b.nganh) ? b.nganh : ''
   // Ghi danh CẢ LÔ vào các dự án đã chọn ở khối nhập file (mỗi SP số lượng như nhau)
-  const g = b.ghi || {}, maDAs = ghiDs_(g, getState().cur)
+  const g = impDeny('ghi') ? {} : (b.ghi || {}), maDAs = ghiDs_(g, getState().cur)
   if (g.on && !maDAs.length) { toast('Đã tick "Thêm vào dự án" nhưng chưa chọn dự án nào'); return }
   const ghi = g.on ? { maDAs, qty: Math.max(1, Number(g.qty) || 1), prod: { nhom: ndOfNganh_(ng) } } : null
   pendingAdd_(ps.map(p => {

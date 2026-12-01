@@ -7,6 +7,7 @@ import { dezonUrl_, ttChuan_ } from '../../lib/dashModel.js'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectShell'
 import { projInfoModal, dezonSet_ } from './projectActions'
 import { useQsStore } from '../../state/store'
+import { useItemOff } from './itemAccess'
 import { setPcTotalsEl, setPcNodeEl, usePcAlignX } from './pcSlot'
 import { setQbSlotEl } from './qbSlot'
 import { useFitLevel } from '../common/useFitLevel'
@@ -22,6 +23,9 @@ export default function PCard() {
   const tab = useQsStore(s => s.tab)
   const alignX = usePcAlignX()
   const pd = usePdState(cur, status)
+  /* Phân quyền N21 cấp 4: Lợi nhuận / % Lợi nhuận theo mục của tab đang mở; nút Sửa thông tin theo QS > Dự án > Thông tin dự án */
+  const off = useItemOff()
+  const lnOn = !off(tab, 'kpiLoiNhuan'), bienOn = !off(tab, 'kpiBien'), infoOn = !off('duan', 'info')
   const folded = useFold('pcard')
   const p = cur || {}
   const pct = Math.max(0, Math.min(100, Number(p.tienDo) || 0))
@@ -69,7 +73,7 @@ export default function PCard() {
     return (
       <div className="qs-bd-bar qs-pc-folded">
         <span className="qs-pc-proj-f" onClick={stop}>{sel}</span>
-        <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={13} /></button>
+        {infoOn && <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={13} /></button>}
         <span className="qs-bd-bar-status">{ttChuan_(p.trangThai)}</span>
         {dz}
         <span style={{ flex: 1 }} />
@@ -88,7 +92,7 @@ export default function PCard() {
         <div className="qs-pc-top">
           <span className="qs-pc-proj" onClick={stop}>{sel}</span>
           <span className="qs-pc-status">{ttChuan_(p.trangThai)}</span>
-          <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={14} /></button>
+          {infoOn && <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={14} /></button>}
         </div>
       </div>
       {tab === 'boc' && <div className="qs-pc-node" ref={setPcNodeEl} onClick={stop} />}
@@ -98,15 +102,15 @@ export default function PCard() {
         {tab === 'boc' && <div className="qs-pc-totals" ref={setPcTotalsEl} onClick={stop} />}
         {moneyKey && <div className="qs-pc-totals qs-pc-cpstats" ref={moneyRef} onClick={stop} />}
         <div className="qs-pc-kpi">
-          {TT && (
+          {TT && (lnOn || bienOn) && (
             <>
               {pd.ready
                 ? (
                   <>
-                    <div className="qs-pc-k"><span className="kv">{money(TT.net - TT.von)}đ</span><span className="kl">Lợi nhuận</span></div>
-                    <div className="qs-pc-k" title={hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
+                    {lnOn && <div className="qs-pc-k"><span className="kv">{money(TT.net - TT.von)}đ</span><span className="kl">Lợi nhuận</span></div>}
+                    {bienOn && <div className="qs-pc-k" title={hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
                       <span className="kv">{(Math.round(TT.bien * 10) / 10).toLocaleString('vi-VN')}%</span><span className="kl">% Lợi nhuận</span>
-                    </div>
+                    </div>}
                     {TT.ptErr && <div className="qs-pc-k qs-pc-err" title={TT.ptErr}><span className="kv">!</span><span className="kl">Phần thô lỗi, chưa tính</span></div>}
                   </>
                 )
@@ -115,7 +119,7 @@ export default function PCard() {
                     <span className="kv">{pd.err ? 'Lỗi tải dữ liệu' : 'Đang tải…'}</span>
                     {(pd.err || pd.slow)
                       ? <button type="button" className="qs-pc-retry" onClick={e => { e.stopPropagation(); pdRetry_(cur.maDA) }}>Thử lại</button>
-                      : <span className="kl">Lợi nhuận</span>}
+                      : <span className="kl">{lnOn ? 'Lợi nhuận' : '% Lợi nhuận'}</span>}
                   </div>
                 )}
             </>

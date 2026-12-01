@@ -19,7 +19,8 @@ import { useQsSession } from '../session/QsSession'
 import { qsAlert } from './common/dialogs'
 import { larkLbl_, larkCls_ } from './admin/adminUtil'
 import * as api from '../api/qsApi'
-import { useQsCan, denyQs } from '../state/qsAccess'
+import { useQsCan, denyQs, qsItem, useQsItem } from '../state/qsAccess'
+import { itemDeny_ } from './products/list/spItems'
 import { isAbort } from '../api/http'
 import { downloadPost } from '../api/files'
 import { money, pad2, fmtDate, spNorm_ } from '../lib/format'
@@ -28,7 +29,7 @@ import {
   mhPrice, mhDisc_, mhPriceCK_, mhTot_, mhIds_, mhPctIn_, mhDx_, mhDxSum_, mhDxExtra_, mhGop_, mhOn_,
   mhLines_, mhGroups_, mhHead_, mhOrderOf, mhBase, mhValidateInfo, mhDaDat_, MH_TT,
   mhDxConfirm_, mhDxPayload_, mhPayKey_, mhPayDefault_, mhPayTinh_, mhPaySet_, mhPayAdd_, mhPayChia_, mhPayPayload_,
-  DX_TEN_, dxStatusCls_, mhExOf_, mhExKey_, mhWithEx_, mhNoEx_,
+  DX_TEN_, dxStatusCls_, mhChuaGia_, mhExOf_, mhExKey_, mhWithEx_, mhNoEx_,
 } from '../lib/purchase'
 
 /* Tab "Mua hàng" (port PUB/muahang.js): dòng bóc tách của hạng mục dùng chung (hmNode, '' = tất cả) gom theo nhà cung cấp
@@ -39,6 +40,15 @@ import {
 const TAB = 'muahang'
 // Tiến độ hàng của dòng (extra.tienDo); '' = chưa đặt
 const MH_TIEN_DO = ['', 'Đã đặt', 'Đang sản xuất', 'Đang giao', 'Đã nhận đủ', 'Giao thiếu']
+/* Mục nhỏ của quyền (cấp 4) ở QS > Mua hàng: off = bị bỏ xem, lock = bị bỏ xem hoặc bỏ sửa */
+const off = k => itemDeny_(TAB, k)
+const lock = k => off(k) || itemDeny_(TAB, k, 'edit')
+/* Giá mua (giá đại lý) không được xem thì không gửi đơn / đề xuất: số gửi NCC tính từ giá này */
+const NO_GIA = 'Bạn chưa được cấp quyền xem Đơn giá (giá đại lý) ở QS > Mua hàng nên không gửi được đơn và đề xuất'
+/* Giá bán lẻ bị ẩn ở mọi tab (máy chủ không gửi): dòng không tính lại được giá mua thì không gửi (mhPrice lùi về giá bán khách) */
+const GIA_NCC = [['boc', 'giaNCC'], ['boc', 'lnPct'], ['chiphi', 'giaNCC'], ['chiphi', 'lnPct'], ['chiphi', 'lnQuick'], ['export', 'giaNCC'], ['export', 'lnPct'],
+  ['duan', 'giaNCC'], ['duan', 'lnPct'], ['sanpham', 'gia_ban_le'], ['sanpham', 'gia_ban_bo_nguon'], ['import', 'giaBanLe']]
+const anGiaNCC_ = () => GIA_NCC.some(x => itemDeny_(x[0], x[1])) && !GIA_NCC.some(x => qsItem(x[0], x[1]))
 const loadState = () => ({ ma: null, list: [], loading: false, err: '' })
 
 export default function PurchaseTab() {
@@ -54,6 +64,13 @@ export default function PurchaseTab() {
   const qsCan = useQsCan()
   const canC = qsCan(TAB, 'create'), canE = qsCan(TAB, 'edit'), canX = qsCan(TAB, 'export')
   const deny = a => denyQs(TAB, a)
+  useQsItem()
+  const noGia = off('donGia')
+  const denyGia = gs => {
+    if (noGia) { toast(NO_GIA); return true }
+    if (anGiaNCC_() && gs.some(g => g.items.some(mhChuaGia_))) { toast('Có sản phẩm chưa đọc được giá mua (Giá bán lẻ chưa được cấp quyền xem) nên không gửi được'); return true }
+    return false
+  }
 
   const { info, sel, payOpen } = useMhMemo()
   const [need, setNeed] = useState({})
@@ -157,7 +174,7 @@ export default function PurchaseTab() {
     return (
       <>
         <div className="qs-card qs-po-empty">Chưa chọn dự án.</div>
-        {dxOpen && <ProposalDetail ma={dxOpen} list={[]} isAdmin={isAdmin} onClose={() => setDxOpen(null)} onResolve={dxResolve} />}
+        {dxOpen && !off('proposals') && <ProposalDetail ma={dxOpen} list={[]} isAdmin={isAdmin} noGia={noGia} noPct={off('dxGiam')} onClose={() => setDxOpen(null)} onResolve={dxResolve} />}
       </>
     )
   }
@@ -180,7 +197,7 @@ export default function PurchaseTab() {
     { k: 'VAT', v: <span className="qs-pc-vat"><ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={v => setVat(v)} />%<em>{money(head.vat)}</em></span> },   // setVat khai báo phía dưới: gọi muộn
     { k: 'Tổng', v: money(head.grand), tone: 'total' },
   ]
-  const dons = don.ma === ma ? don.list : []
+  const dons = don.ma === ma && !off('orders') ? don.list : []
   const dxs = dx.ma === ma ? dx.list : []
   const lineOf = id => lines.filter(x => x.lineId === id)[0]
 
@@ -277,18 +294,19 @@ export default function PurchaseTab() {
     setBusyK(key, false)
   }
   const send = g => {
-    if (deny('create') || !validate()) return
+    if (deny('create') || denyGia([g]) || !validate()) return
     sendOrders([g], 'send:' + g.ncc, '✔ Đã gửi yêu cầu mua hàng tới "' + g.ncc + '"')
   }
   const sendBulk = () => {
     if (deny('create')) return
     const chon = groups.filter(g => mhOn_(sel, g.ncc))
     if (!chon.length) { toast('Chưa chọn nhà cung cấp nào'); return }
+    if (denyGia(chon)) return
     if (!validate()) return
     sendOrders(chon, 'bulk', '✔ Đã gửi yêu cầu hàng loạt tới ' + chon.length + ' nhà cung cấp')
   }
   const sendDx = async g => {
-    if (deny('create') || !validate()) return
+    if (deny('create') || denyGia([g]) || !validate()) return
     g = mhNoEx_(g)   // đề xuất chiết khấu chỉ cho dòng bóc tách, không gồm hàng thêm tay
     if (!await confirm(mhDxConfirm_(g))) return
     const key = 'dx:' + g.ncc
@@ -301,7 +319,7 @@ export default function PurchaseTab() {
     setBusyK(key, false)
   }
   const sendPay = async g => {
-    if (deny('create') || !validate()) return
+    if (deny('create') || denyGia([g]) || !validate()) return
     const r = mhPayPayload_(base(), g, vatOf(g), payOf(g.ncc))
     if (r.msg) { toast(r.msg); return }
     if (r.lech && !await confirm('Tổng đề xuất (' + money(r.sum) + ' đ) chưa khớp giá trị đơn (' + money(r.tot) + ' đ). Vẫn gửi?')) return
@@ -330,14 +348,15 @@ export default function PurchaseTab() {
   }
   const donXls = async d => {
     if (deny('export')) return
+    const anG = noGia || anVon_(d)
     const key = 'xls:' + d.maDon
     setBusyK(key, true)
     try {
       await downloadPost('/export/bang', {
         ten: 'ĐƠN MUA HÀNG ' + d.maDon + ' — ' + d.ncc + ' — ' + (cur.ten || ''), sheet: 'Don mua hang',
-        cols: [{ label: 'STT' }, { label: 'Mã SP' }, { label: 'Tên sản phẩm' }, { label: 'Thương hiệu' }, { label: 'Vị trí' }, { label: 'ĐVT' }, { label: 'SL', num: true }, { label: 'Đơn giá', num: true }, { label: 'Thành tiền', num: true }],
-        rows: (d.items || []).map((it, k) => ({ cells: [k + 1, it.ma, it.ten, it.thuongHieu, it.khuVuc, it.dvt, it.sl, it.donGia, it.thanhTien || it.sl * it.donGia] })),
-        tong: [['Trước VAT', d.tongTruocVat], ['VAT ' + d.vatPct + '%', d.vat], ['Tổng cộng', d.tongCong]],
+        cols: [{ label: 'STT' }, { label: 'Mã SP' }, { label: 'Tên sản phẩm' }, { label: 'Thương hiệu' }, { label: 'Vị trí' }, { label: 'ĐVT' }, { label: 'SL', num: true }].concat(anG ? [] : [{ label: 'Đơn giá', num: true }, { label: 'Thành tiền', num: true }]),
+        rows: (d.items || []).map((it, k) => ({ cells: [k + 1, it.ma, it.ten, it.thuongHieu, it.khuVuc, it.dvt, it.sl].concat(anG ? [] : [it.donGia, it.thanhTien || it.sl * it.donGia]) })),
+        tong: anG ? [] : [['Trước VAT', d.tongTruocVat], ['VAT ' + d.vatPct + '%', d.vat], ['Tổng cộng', d.tongCong]],
       }, (d.maDon || 'don-mua-hang') + '.xlsx')
     } catch (e) { toast('Lỗi xuất Excel: ' + e.message) }
     setBusyK(key, false)
@@ -376,7 +395,7 @@ export default function PurchaseTab() {
   return (
     <>
       {/* băng mở rộng: hàng đầu chỉ còn gắn dải số liệu lên băng (portal), không vẽ thẻ */}
-      {moneyEl && createPortal(
+      {moneyEl && !off('head') && createPortal(
         <div className="qs-bd-totals">
           {barStats.map(s => <span key={s.k} className={'qs-bd-tg' + (s.tone ? ' ' + s.tone : '')}><span className="qs-bd-tl"><span className="qs-bd-muted">{s.k}</span></span><b>{s.v}</b></span>)}
         </div>, moneyEl)}
@@ -386,7 +405,7 @@ export default function PurchaseTab() {
         {catBtn}
         <span style={{ flex: 1 }} />
         {/* băng dự án mở rộng có chỗ ('pcm:muahang'): dải số liệu lên khung tiền của băng; không thì ở hàng này như cũ */}
-        {!foldTot && (
+        {!foldTot && !off('head') && (
           <div className="qs-po-stats">
             <span className="qs-po-stat"><i>NCC đang chọn</i><b>{pad2(head.nccChon) + (head.nccChon < head.nNcc ? '/' + pad2(head.nNcc) : '')}</b></span>
             <span className="qs-po-stat"><i>Sản phẩm</i><b>{pad2(head.spChon) + (head.spChon < head.nLines ? '/' + pad2(head.nLines) : '')}</b></span>
@@ -399,8 +418,8 @@ export default function PurchaseTab() {
             <span className="qs-po-stat grand"><i>Tổng</i><b>{money(head.grand)} đ</b></span>
           </div>
         )}
-        <button type="button" className={`qs-bd-round-btn accent${foldTot ? ' on' : ''}`} title={(foldTot ? 'Mở lại ' : 'Thu gọn ') + 'dải tổng tiền'}
-          onClick={() => setFoldTot(!!foldToggle_('totals').totals)}><Icon name="chevronDown" size={14} /></button>
+        {!off('head') && <button type="button" className={`qs-bd-round-btn accent${foldTot ? ' on' : ''}`} title={(foldTot ? 'Mở lại ' : 'Thu gọn ') + 'dải tổng tiền'}
+          onClick={() => setFoldTot(!!foldToggle_('totals').totals)}><Icon name="chevronDown" size={14} /></button>}
       </div>}
 
       {hmNode === '3.1' && (
@@ -417,7 +436,7 @@ export default function PurchaseTab() {
           {groups.map((g, gi) => (
             <SupplierCard key={g.ncc} g={g} gi={gi} vatPct={vatOf(g)} projVat={vatPct}
               onVat={v => exSave(g.ncc, { vat: v === '' || v == null ? null : mhPctIn_(v) })} on={mhOn_(sel, g.ncc)} dons={dons}
-              onToggle={() => toggleSel(g.ncc)} onProd={l => setProdLine(l)}
+              onToggle={() => toggleSel(g.ncc)} onProd={off('prodModal') ? null : l => setProdLine(l)} noGia={noGia}
               onDisc={setDisc} onDiscAll={v => setDiscAll(g, v)} onDx={setDx} onDxAll={v => setDxAll(g, v)}
               pay={(() => { const tot = mhTot_(g.items, vatOf(g)); return { arr: payView(g.ncc, tot), tot } })()}
               payOpen={!!payOpen[g.ncc]} onPayToggle={() => togglePay(g.ncc)}
@@ -442,8 +461,8 @@ export default function PurchaseTab() {
             </div>
           )}
           <div className="qs-card qs-po-box">
-            <div className="qs-po-box-head"><Icon name="cart" size={15} /><b>Tổng hợp đơn</b><span className="qs-bd-badge">{pad2(groups.length)}</span></div>
-            <div className="qs-po-sum-list">
+            <div className="qs-po-box-head"><Icon name="cart" size={15} /><b>{off('sideSum') ? 'Thông tin gửi đơn' : 'Tổng hợp đơn'}</b><span className="qs-bd-badge">{pad2(groups.length)}</span></div>
+            {!off('sideSum') && <div className="qs-po-sum-list">
               {groups.map(g => {
                 const on = mhOn_(sel, g.ncc)
                 return (
@@ -455,19 +474,20 @@ export default function PurchaseTab() {
                 )
               })}
               {!groups.length && <p className="qs-po-none dashed">Chưa có nhà cung cấp.</p>}
-            </div>
+            </div>}
             <div className="qs-po-form">
               <label><span>Người gửi <i>*</i></span><input ref={refs.nguoiGui} className={need.nguoiGui ? 'invalid' : ''} value={info.nguoiGui || ''} onChange={e => setInfo('nguoiGui', e.target.value)} placeholder="Tên người gửi" /></label>
               <label><span>Phòng ban <i>*</i></span><input ref={refs.phongBan} className={need.phongBan ? 'invalid' : ''} value={info.phongBan || ''} onChange={e => setInfo('phongBan', e.target.value)} placeholder="VD: Mua hàng / Kỹ thuật" /></label>
               <label><span>Ghi chú</span><textarea rows={2} value={info.ghiChu || ''} onChange={e => setInfo('ghiChu', e.target.value)} placeholder="Ghi chú cho đơn…" /></label>
             </div>
-            <div className="qs-po-grand"><span>Tổng cộng (VAT)</span><b>{money(head.grand)}</b></div>
-            {canC && <button type="button" className="qs-po-send wide" disabled={!groups.length || !!busy.bulk} onClick={sendBulk}>
+            {!off('sideSum') && <div className="qs-po-grand"><span>Tổng cộng (VAT)</span><b>{money(head.grand)}</b></div>}
+            {canC && noGia && <p className="qs-po-none dashed">{NO_GIA}.</p>}
+            {canC && <button type="button" className="qs-po-send wide" disabled={!groups.length || !!busy.bulk || noGia} title={noGia ? NO_GIA : undefined} onClick={sendBulk}>
               <Icon name="cart" size={14} />{busy.bulk ? 'Đang gửi…' : 'Gửi ' + head.nccChon + ' đơn đã chọn'}
             </button>}
           </div>
 
-          <div className="qs-card qs-po-box">
+          {!off('orders') && <div className="qs-card qs-po-box">
             <div className="qs-po-box-head">
               <Icon name="cart" size={15} /><b>Đơn đã gửi</b><span className="qs-bd-badge">{pad2(dons.length)}</span>
               <span style={{ flex: 1 }} />
@@ -480,7 +500,7 @@ export default function PurchaseTab() {
                 return (
                   <div key={d.maDon} className="qs-po-order">
                     <div><b>{d.maDon}</b><span className={`qs-po-tt ${MH_TT[d.trangThai] || ''}`}>{d.trangThai || ''}</span></div>
-                    <small>{d.ncc} · {(d.items || []).length} SP · {money(d.tongCong)} đ{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
+                    <small>{d.ncc} · {(d.items || []).length} SP{noGia || anVon_(d) ? '' : ' · ' + money(d.tongCong) + ' đ'}{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
                     <div className="qs-po-order-meta">
                       <span className={`qs-po-lark ${larkCls_(d.ketQuaGui)}`} title="Kết quả gửi thẻ Lark">Lark: {larkLbl_(d.ketQuaGui)}</span>
                       {d.nguoiDuyet ? <span className="qs-po-duyet">{(d.trangThai === 'Từ chối' ? 'Từ chối bởi ' : 'Duyệt bởi ') + d.nguoiDuyet + (d.ngayDuyet ? ' · ' + fmtDateTime_(d.ngayDuyet) : '')}</span> : null}
@@ -493,9 +513,9 @@ export default function PurchaseTab() {
                 )
               })}
             {don.ma === ma && !dons.length && <p className="qs-po-none dashed">Chưa gửi đơn nào cho dự án này.</p>}
-          </div>
+          </div>}
 
-          <div className="qs-card qs-po-box">
+          {!off('proposals') && <div className="qs-card qs-po-box">
             <div className="qs-po-box-head"><Icon name="gauge" size={15} /><b>Phiếu đề xuất đã gửi</b><span className="qs-bd-badge">{pad2(dxs.length)}</span></div>
             {dx.ma !== ma
               ? <LoadMsg st={dx} onRetry={() => loadDx(ma)} />
@@ -511,14 +531,14 @@ export default function PurchaseTab() {
                             <div className="qs-po-dxrow-t">{(DX_TEN_[r.loai] || 'Đề xuất') + ' · ' + (r.supplier || '—')}</div>
                             <div className="qs-po-dxrow-s">{r.ma + ' · ' + fmtDateTime_(r.at)}</div>
                           </div>
-                          <div className="qs-po-dxrow-r"><b>{money(r.loai === 'tt' ? r.tongDeXuat : r.tienGiam)}</b><span className={`qs-po-badge ${scls}`}>{r.status || ''}</span></div>
+                          <div className="qs-po-dxrow-r">{!noGia && !anVon_(r) && <b>{money(r.loai === 'tt' ? r.tongDeXuat : r.tienGiam)}</b>}<span className={`qs-po-badge ${scls}`}>{r.status || ''}</span></div>
                         </div>
                       )
                     })}
                   </div>
                 )
                 : <p className="qs-po-none dashed">Chưa gửi đề xuất nào cho dự án này.</p>}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -526,15 +546,18 @@ export default function PurchaseTab() {
         <HmPicker anchor={hmPop} cur={hmNode} lines={lines} onClose={() => setHmPop(null)}
           onPick={code => { setHmPop(null); setHmNode(code) }} />
       )}
-      {dxOpen && <ProposalDetail ma={dxOpen} list={dxs} isAdmin={isAdmin} onClose={() => setDxOpen(null)} onResolve={dxResolve} />}
-      {prodLine && (
+      {dxOpen && !off('proposals') && <ProposalDetail ma={dxOpen} list={dxs} isAdmin={isAdmin} noGia={noGia} noPct={off('dxGiam')} onClose={() => setDxOpen(null)} onResolve={dxResolve} />}
+      {prodLine && !off('prodModal') && (
         <ProductModal line={lineOf(prodLine.lineId) || prodLine} products={products} onClose={() => setProdLine(null)}
           onOpenBoc={() => { setProdLine(null); navigate('boc') }} />
       )}
-      {addFor && <AddRowModal g={addFor} products={products} tienDo={MH_TIEN_DO} onAdd={addRow} onClose={() => setAddFor(null)} />}
+      {addFor && <AddRowModal g={addFor} products={products} tienDo={MH_TIEN_DO} noGia={noGia} noNgay={lock('ngayCanDat')} noTienDo={lock('tienDo')} onAdd={addRow} onClose={() => setAddFor(null)} />}
     </>
   )
 }
+
+/* Phiếu / đơn mà máy chủ đã che số tiền (an = ['von']) */
+const anVon_ = o => !!(o && Array.isArray(o.an) && o.an.indexOf('von') >= 0)
 
 function LoadMsg({ st, onRetry }) {
   if (st.err) {
@@ -564,12 +587,18 @@ function VatSelfInput({ onPick }) {
 /* Thẻ một nhà cung cấp (muahangCard, PUB/muahang.js:34-89).
    Nút Edit (phòng mua hàng): bật chế độ sửa thẻ - thêm hàng tay (tên · ĐVT · SL · đơn giá · ghi chú; cộng vào tổng + gửi kèm đơn),
    thêm / đổi tên / xoá cột tự đặt (nhập chữ từng dòng; gửi kèm đơn trong ô khu vực), ghi chú riêng cho NCC. Lưu ở projData.mhExtra[ncc] (ex / onEx). */
+const COT = ['anh', 'dvt', 'sl', 'donGia', 'thanhTien', 'dxGiam', 'giamGiaNcc', 'thanhTienCK', 'ngayCanDat', 'tienDo']
 function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onProd, onDisc, onDiscAll, onDx, onDxAll, pay, payOpen, onPayToggle,
-  onPaySet, onPayAdd, onPayDel, onPayChia, onPaySend, busy, onSend, onSendDx, ex, onEx, onMh, onAddRow, canSend = true }) {
+  onPaySet, onPayAdd, onPayDel, onPayChia, onPaySend, busy, onSend, onSendDx, ex, onEx, onMh, onAddRow, canSend = true, noGia }) {
   const ncc = g.ncc, items = g.items
+  /* Cột được xem (mục nhỏ của quyền); hàng / cột thêm tay bị bỏ thì không hiện nhưng vẫn nằm trong tổng và đơn gửi */
+  const C = {}
+  COT.forEach(k => { C[k] = !off(k) })
+  const noEx = off('extraRows'), noNote = off('note'), roNote = lock('note')
+  const roDx = lock('dxGiam'), roCK = lock('giamGiaNcc'), roNgay = lock('ngayCanDat'), roTd = lock('tienDo')
   const [edit, setEdit] = useState(false)
   const [vatPop, setVatPop] = useState(null)   // danh sách xổ % VAT (10 / 8 / 5 / 0)
-  const cols = ex.cols || [], nCol = cols.length
+  const cols = noEx ? [] : (ex.cols || []), nCol = cols.length
   const exRows = ex.rows || []
   const setRow = (id, f, v) => onEx({ rows: exRows.map(r => (r.id === id ? { ...r, [f]: v } : r)) })
   const delRow = id => onEx({ rows: exRows.filter(r => r.id !== id) })
@@ -593,13 +622,14 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         ? <ChangeInput className="qs-po-xin" value={valOf(l, c.id)} placeholder="…" onCommit={v => setVal(l, c.id, v)} />
         : (valOf(l, c.id) || <span className="qs-po-xdash">—</span>)}</td>
     ))
+    if (l._ex && noEx) return null
     if (l._ex) {
       /* hàng thêm tay: Edit = sửa tại chỗ; thường = hiện như dòng đơn + nhãn "Thêm tay" */
       const r = exRows.find(x => x.id === l.exId) || {}
       return (
         <tr key={l.lineId} className="qs-po-xrow">
           <td className="c no">{(gi + 1) + '.' + (i + 1)}</td>
-          <td className="c"><span className="qs-po-xico" title="Hàng thêm tay"><Icon name="edit" size={14} /></span></td>
+          {C.anh && <td className="c"><span className="qs-po-xico" title="Hàng thêm tay"><Icon name="edit" size={14} /></span></td>}
           <td className="prod">
             {edit ? (
               <div className="qs-po-xedit">
@@ -615,15 +645,15 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
             )}
           </td>
           {colCells}
-          <td className="c unit">{edit ? <ChangeInput className="qs-po-xin c" value={r.dvt || ''} onCommit={v => setRow(r.id, 'dvt', v)} /> : (l.dvt || 'Cái')}</td>
-          <td className="c">{edit ? <ChangeInput className="qs-po-xin c" type="number" min="0" value={String(r.sl == null ? '' : r.sl)} onCommit={v => setRow(r.id, 'sl', v)} /> : <b>{String(sl)}</b>}</td>
-          <td className="r">{edit ? <ChangeInput className="qs-po-xin r" value={String(r.donGia == null ? '' : r.donGia)} placeholder="0" onCommit={v => setRow(r.id, 'donGia', v)} /> : money(dg)}</td>
-          <td className="r"><b>{money(ttGoc)}</b></td>
-          <td className="c qs-po-xdash">—</td>
-          <td className="c qs-po-xdash">—</td>
-          <td className="r after">{money(ttCK)}</td>
-          <td className="c qs-po-xdash">—</td>
-          <td className="c qs-po-xdash">—</td>
+          {C.dvt && <td className="c unit">{edit ? <ChangeInput className="qs-po-xin c" value={r.dvt || ''} onCommit={v => setRow(r.id, 'dvt', v)} /> : (l.dvt || 'Cái')}</td>}
+          {C.sl && <td className="c">{edit ? <ChangeInput className="qs-po-xin c" type="number" min="0" value={String(r.sl == null ? '' : r.sl)} onCommit={v => setRow(r.id, 'sl', v)} /> : <b>{String(sl)}</b>}</td>}
+          {C.donGia && <td className="r">{edit ? <ChangeInput className="qs-po-xin r" value={String(r.donGia == null ? '' : r.donGia)} placeholder="0" onCommit={v => setRow(r.id, 'donGia', v)} /> : money(dg)}</td>}
+          {C.thanhTien && <td className="r"><b>{money(ttGoc)}</b></td>}
+          {C.dxGiam && <td className="c qs-po-xdash">—</td>}
+          {C.giamGiaNcc && <td className="c qs-po-xdash">—</td>}
+          {C.thanhTienCK && <td className="r after">{money(ttCK)}</td>}
+          {C.ngayCanDat && <td className="c qs-po-xdash">—</td>}
+          {C.tienDo && <td className="c qs-po-xdash">—</td>}
         </tr>
       )
     }
@@ -636,60 +666,62 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
     return (
       <tr key={G.ids}>
         <td className="c no">{(gi + 1) + '.' + (i + 1)}</td>
-        <td className="c"><ProductThumb className="qs-po-thumb-img" product={l} size={36} src={src} /></td>
+        {C.anh && <td className="c"><ProductThumb className="qs-po-thumb-img" product={l} size={36} src={src} /></td>}
         <td className="prod">
-          <button type="button" className="qs-po-name" title="Bấm để xem thông tin sản phẩm" onClick={() => onProd(l)}>{l.ten || ''}<Icon name="eye" size={12} /></button>
+          {onProd ? <button type="button" className="qs-po-name" title="Bấm để xem thông tin sản phẩm" onClick={() => onProd(l)}>{l.ten || ''}<Icon name="eye" size={12} /></button>
+            : <span className="qs-po-name static">{l.ten || ''}</span>}
           {sub2 && <small>{sub2}</small>}
           {daDat && <span className="qs-po-dadat" title="Sản phẩm này đã nằm trong đơn đã gửi — kiểm tra trước khi gửi lại để khỏi đặt trùng"><Icon name="cart" size={11} /> Đã có trong đơn {daDat.maDon} · {daDat.trangThai}</span>}
           {spec && <p>{spec}</p>}
         </td>
         {colCells}
-        <td className="c unit">{l.dvt || 'Cái'}</td>
-        <td className="c"><b>{String(sl)}</b></td>
-        <td className={`r${dg ? '' : ' zero'}`}>{money(dg)}</td>
-        <td className="r"><b>{money(ttGoc)}</b></td>
-        <td className="c"><label className="qs-po-pct propose" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp"><ChangeInput type="number" min="0" max="100" placeholder="0" value={mhDx_(l) || ''} onCommit={v => onDx(G.ids, v)} />%</label></td>
-        <td className="c"><label className="qs-po-pct"><ChangeInput type="number" min="0" max="100" placeholder="0" value={pct || ''} onCommit={v => onDisc(G.ids, v)} />%</label></td>
-        <td className="r after">{money(ttCK)}</td>
-        <td className="c"><input type="date" className="qs-po-date" title="Ngày cần đặt hàng" value={(l.extra && l.extra.ngayCanDat) || ''} onChange={e => onMh(G.ids, 'ngayCanDat', e.target.value)} /></td>
-        <td className="c"><select className={'qs-po-td t' + MH_TIEN_DO.indexOf((l.extra && l.extra.tienDo) || '')} title="Tiến độ hàng" value={(l.extra && l.extra.tienDo) || ''} onChange={e => onMh(G.ids, 'tienDo', e.target.value)}>
-          <option value="">— Chưa đặt —</option>{MH_TIEN_DO.slice(1).map(x => <option key={x} value={x}>{x}</option>)}</select></td>
+        {C.dvt && <td className="c unit">{l.dvt || 'Cái'}</td>}
+        {C.sl && <td className="c"><b>{String(sl)}</b></td>}
+        {C.donGia && <td className={`r${dg ? '' : ' zero'}`}>{money(dg)}</td>}
+        {C.thanhTien && <td className="r"><b>{money(ttGoc)}</b></td>}
+        {C.dxGiam && <td className="c">{roDx ? (mhDx_(l) || 0) + '%' : <label className="qs-po-pct propose" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp"><ChangeInput type="number" min="0" max="100" placeholder="0" value={mhDx_(l) || ''} onCommit={v => onDx(G.ids, v)} />%</label>}</td>}
+        {C.giamGiaNcc && <td className="c">{roCK ? pct + '%' : <label className="qs-po-pct"><ChangeInput type="number" min="0" max="100" placeholder="0" value={pct || ''} onCommit={v => onDisc(G.ids, v)} />%</label>}</td>}
+        {C.thanhTienCK && <td className="r after">{money(ttCK)}</td>}
+        {C.ngayCanDat && <td className="c"><input type="date" className="qs-po-date" title="Ngày cần đặt hàng" readOnly={roNgay} disabled={roNgay} value={(l.extra && l.extra.ngayCanDat) || ''} onChange={e => onMh(G.ids, 'ngayCanDat', e.target.value)} /></td>}
+        {C.tienDo && <td className="c"><select disabled={roTd} className={'qs-po-td t' + MH_TIEN_DO.indexOf((l.extra && l.extra.tienDo) || '')} title="Tiến độ hàng" value={(l.extra && l.extra.tienDo) || ''} onChange={e => onMh(G.ids, 'tienDo', e.target.value)}>
+          <option value="">— Chưa đặt —</option>{MH_TIEN_DO.slice(1).map(x => <option key={x} value={x}>{x}</option>)}</select></td>}
       </tr>
     )
   })
   const vat = Math.round(sub * vatPct / 100), tot = sub + vat
-  const nAll = 12 + nCol   // + 2 cột Ngày cần đặt / Tiến độ hàng
+  const nAll = 2 + COT.filter(k => C[k]).length + nCol   // # + Sản phẩm + các cột được xem + cột tự thêm
+  const nDuoi = (C.ngayCanDat ? 1 : 0) + (C.tienDo ? 1 : 0), nNhan = Math.max(1, nAll - 1 - nDuoi)   // ô nhãn / ô cuối của hàng tổng
   const realN = items.filter(l => !l._ex).length
   return (
     <div className={`qs-card qs-po-card${on ? ' on' : ''}${edit ? ' editing' : ''}`}>
       <div className="qs-po-card-head">
         <span className="qs-po-card-icon"><Icon name="building" size={16} /></span>
-        <b>{ncc}</b><span className="qs-bd-badge">{realN} SP{exRows.length ? ' + ' + exRows.length + ' thêm tay' : ''}</span>
+        <b>{ncc}</b><span className="qs-bd-badge">{realN} SP{exRows.length && !noEx ? ' + ' + exRows.length + ' thêm tay' : ''}</span>
         <span style={{ flex: 1 }} />
-        <button type="button" className={`qs-po-editbtn${edit ? ' on' : ''}`} title={edit ? 'Xong — thoát chế độ sửa' : 'Sửa thẻ: thêm hàng, cột, ghi chú cho nhà cung cấp này'}
-          onClick={() => setEdit(v => !v)}><Icon name={edit ? 'check' : 'edit'} size={14} />{edit ? 'Xong' : 'Edit'}</button>
-        <b className="qs-po-card-total">{money(tot)}</b>
+        {!(noEx && roNote) && <button type="button" className={`qs-po-editbtn${edit ? ' on' : ''}`} title={edit ? 'Xong — thoát chế độ sửa' : 'Sửa thẻ: thêm hàng, cột, ghi chú cho nhà cung cấp này'}
+          onClick={() => setEdit(v => !v)}><Icon name={edit ? 'check' : 'edit'} size={14} />{edit ? 'Xong' : 'Edit'}</button>}
+        {C.thanhTienCK && <b className="qs-po-card-total">{money(tot)}</b>}
         <button type="button" className={`qs-po-check${on ? ' on' : ''}`} title="Chọn để gửi hàng loạt" onClick={onToggle}>{on && <Icon name="check" size={13} stroke={3} />}</button>
       </div>
       <table className="qs-po-table">
         <thead>
           <tr>
-            <th className="c">#</th><th className="c">Ảnh</th><th>Sản phẩm</th>
+            <th className="c">#</th>{C.anh && <th className="c">Ảnh</th>}<th>Sản phẩm</th>
             {cols.map(c => (
               <th key={c.id} className="qs-po-xth">{edit
                 ? <span className="qs-po-xthin"><ChangeInput className="qs-po-xin th" value={c.ten || ''} onCommit={v => setCol(c.id, v)} /><button type="button" title="Xoá cột này" onClick={() => delCol(c.id)}>✕</button></span>
                 : c.ten}</th>
             ))}
-            <th className="c">ĐVT</th><th className="c">SL</th><th className="r">Đơn giá</th><th className="r">Thành tiền</th>
-            <th className="c" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp">Đề xuất giảm (%)<ChangeInput className="qs-po-bulk" type="number" min="0" max="100" placeholder="%" value="" title="Đề xuất % cho tất cả dòng" onCommit={onDxAll} /></th>
-            <th className="c" title="Mức giảm giá nhà cung cấp đã chốt">Giảm giá NCC (%)<ChangeInput className="qs-po-bulk" type="number" min="0" max="100" placeholder="%" value="" title="Áp dụng % cho tất cả dòng" onCommit={onDiscAll} /></th>
-            <th className="r">Thành tiền sau CK</th>
-            <th className="c" title="Ngày cần đặt hàng với nhà cung cấp">Ngày cần đặt</th><th className="c" title="Tiến độ của hàng">Tiến độ hàng</th>
+            {C.dvt && <th className="c">ĐVT</th>}{C.sl && <th className="c">SL</th>}{C.donGia && <th className="r">Đơn giá</th>}{C.thanhTien && <th className="r">Thành tiền</th>}
+            {C.dxGiam && <th className="c" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp">Đề xuất giảm (%){!roDx && <ChangeInput className="qs-po-bulk" type="number" min="0" max="100" placeholder="%" value="" title="Đề xuất % cho tất cả dòng" onCommit={onDxAll} />}</th>}
+            {C.giamGiaNcc && <th className="c" title="Mức giảm giá nhà cung cấp đã chốt">Giảm giá NCC (%){!roCK && <ChangeInput className="qs-po-bulk" type="number" min="0" max="100" placeholder="%" value="" title="Áp dụng % cho tất cả dòng" onCommit={onDiscAll} />}</th>}
+            {C.thanhTienCK && <th className="r">Thành tiền sau CK</th>}
+            {C.ngayCanDat && <th className="c" title="Ngày cần đặt hàng với nhà cung cấp">Ngày cần đặt</th>}{C.tienDo && <th className="c" title="Tiến độ của hàng">Tiến độ hàng</th>}
           </tr>
         </thead>
         <tbody>
           {rows.length ? rows : <tr><td colSpan={nAll} className="c">—</td></tr>}
-          {edit && (
+          {edit && !noEx && (
             <tr className="qs-po-xadd"><td colSpan={nAll}>
               <button type="button" onClick={addRow}><Icon name="plus" size={14} /> Thêm hàng</button>
               <button type="button" onClick={addCol}><Icon name="plus" size={14} /> Thêm cột</button>
@@ -699,10 +731,11 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         </tbody>
         <tfoot>
           {onAddRow && <tr><td colSpan={nAll} className="qs-po-addrow"><button type="button" onClick={onAddRow}><Icon name="plus" size={13} /> Thêm dòng</button></td></tr>}
-          <tr><td colSpan={nAll - 3} className="r">Tổng (chưa VAT)</td><td className="r">{money(sub)}</td><td colSpan={2} /></tr>
+          {C.thanhTienCK && <>
+          <tr><td colSpan={nNhan} className="r">Tổng (chưa VAT)</td><td className="r">{money(sub)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
           {/* VAT riêng của NCC: ô tự nhập % + nút ▾ xổ danh sách 10 / 8 / 5 / 0%; chưa đặt = theo VAT dự án */}
           <tr className="vat">
-            <td colSpan={nAll - 3} className="r">
+            <td colSpan={nNhan} className="r">
               <span className="qs-po-vatpick">
                 <span>VAT (%)</span>
                 {/* bấm cả ô = xổ danh sách ngay bên dưới, thẳng mép trái ô: trên cùng là ô trống chỉ để gõ số (Enter để áp) + 10 / 8 / 5 / 0% (số căn giữa) */}
@@ -727,29 +760,30 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
                 )}
               </span>
             </td>
-            <td className="r">{money(vat)}</td><td colSpan={2} />
+            <td className="r">{money(vat)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}
           </tr>
-          <tr className="grand"><td colSpan={nAll - 3} className="r">Tổng (VAT)</td><td className="r">{money(tot)}</td><td colSpan={2} /></tr>
+          <tr className="grand"><td colSpan={nNhan} className="r">Tổng (VAT)</td><td className="r">{money(tot)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
+          </>}
         </tfoot>
       </table>
-      {(edit || ex.note) && (
+      {!noNote && ((edit && !roNote) || ex.note) && (
         <div className="qs-po-xnote">
           <span><Icon name="edit" size={13} /> Ghi chú cho NCC</span>
-          {edit
+          {edit && !roNote
             ? <ChangeInput textarea rows={2} value={ex.note || ''} placeholder="Ghi chú riêng cho nhà cung cấp này (gửi kèm đơn)…" onCommit={v => onEx({ note: v })} />
             : <p>{ex.note}</p>}
         </div>
       )}
-      <PaymentPlan arr={pay.arr} tot={pay.tot} open={payOpen} busy={!!busy['pay:' + ncc]} onToggle={onPayToggle}
-        onSet={onPaySet} onAdd={onPayAdd} onDel={onPayDel} onChia={onPayChia} onSend={canSend ? onPaySend : null} />
+      {!noGia && !off('pay') && <PaymentPlan arr={pay.arr} tot={pay.tot} open={payOpen} busy={!!busy['pay:' + ncc]} onToggle={onPayToggle}
+        onSet={onPaySet} onAdd={onPayAdd} onDel={onPayDel} onChia={onPayChia} onSend={canSend ? onPaySend : null} />}
       <div className="qs-po-card-foot">
-        {canSend && mhDxSum_(items) > 0 && (
-          <button type="button" className="qs-po-amber" disabled={!!busy['dx:' + ncc]} title="Gửi mức chiết khấu phòng mua hàng đề xuất cho nhà cung cấp" onClick={onSendDx}>
+        {canSend && C.dxGiam && mhDxSum_(items) > 0 && (
+          <button type="button" className="qs-po-amber" disabled={!!busy['dx:' + ncc] || noGia} title={noGia ? NO_GIA : 'Gửi mức chiết khấu phòng mua hàng đề xuất cho nhà cung cấp'} onClick={onSendDx}>
             <Icon name="gauge" size={15} />{busy['dx:' + ncc] ? 'Đang gửi…' : 'Gửi yêu cầu chiết khấu đề xuất'}
           </button>
         )}
         <span style={{ flex: 1 }} />
-        {canSend && <button type="button" className="qs-po-send" disabled={!!busy['send:' + ncc]} onClick={onSend}><Icon name="cart" size={14} />{busy['send:' + ncc] ? 'Đang gửi…' : 'Gửi mua hàng NCC này'}</button>}
+        {canSend && <button type="button" className="qs-po-send" disabled={!!busy['send:' + ncc] || noGia} title={noGia ? NO_GIA : undefined} onClick={onSend}><Icon name="cart" size={14} />{busy['send:' + ncc] ? 'Đang gửi…' : 'Gửi mua hàng NCC này'}</button>}
       </div>
     </div>
   )

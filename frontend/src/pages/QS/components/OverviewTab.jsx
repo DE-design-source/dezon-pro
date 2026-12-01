@@ -10,6 +10,7 @@ import QuickActions from './dashboard/QuickActions'
 import ProjectDialogs from './project/ProjectDialogs'
 import ProjectCreate from './project/ProjectCreate'
 import { projCtx_, usePdState, pdRetry_ } from './project/projectShell'
+import { useItemOff } from './project/itemAccess'
 import './dashboard/dashboard.css'
 
 /* Mặc định rộng bằng cột danh mục bên trái của Bóc tách (CATALOG_DEFAULT = 440, BreakdownTab); khoá lưu mới (_v2) để bỏ độ rộng 380 cũ đã nhớ */
@@ -32,6 +33,10 @@ let sumAllSes = false
 export default function OverviewTab() {
   const { cur, lines, projects, projData, status, selectProject, panelVisible } = useQs()
   const vis = panelVisible('dash')
+  /* Phân quyền N21 cấp 4: khối / số liệu bị bỏ thì không vẽ (DashSummary, QuickActions, ProjectList tự ẩn phần của mình) */
+  const off = useItemOff()
+  const listOn = !off('dash', 'projectList')
+  const sideOn = ['kpiBien', 'kpiLn', 'kpiVon', 'kpiBan', 'kpiTotal', 'kpiN', 'groups', 'quick'].some(k => !off('dash', k))
   const [sumAll, setSumAllSt] = useState(sumAllSes)
   const setSumAll = () => { sumAllSes = true; setSumAllSt(true) }
   const pd = usePdState(cur, status)
@@ -48,7 +53,8 @@ export default function OverviewTab() {
 
   /* Cột trái cộng số của các dự án ĐANG HIỆN sau bộ lọc của Danh sách dự án (nguồn, thời gian, ô tìm).
      Mỗi dự án lấy 1 bản: bản đang mở (số trực tiếp T) hoặc bản nháp mới nhất (projectStats, đọc 1 lần / phiên) */
-  const [flt, setFlt] = useState(null)   // {groups, label} do ProjectList báo lên
+  const [flt0, setFlt] = useState(null)   // {groups, label} do ProjectList báo lên
+  const flt = listOn ? flt0 : null
   const [, setStatVer] = useState(0)
   const fGroups = flt ? flt.groups : groups
   const curMa = cur ? cur.maDA : ''
@@ -124,6 +130,7 @@ export default function OverviewTab() {
 
   return (
     <>
+      {!listOn && !sideOn && <div className="qs-card qs-dash-empty" style={{ flex: 'none' }}>Tài khoản chưa được cấp quyền xem mục nào của Bảng điều khiển.</div>}
       {/* chưa chọn bản nháp: không chèn thẻ báo trống to (đẩy cả trang xuống); thẻ Tổng quan + Danh sách dự án bên dưới tự đủ */}
       {has && !pd.ready && (
         <div className={`qsc-note qs-dash-pd${pd.err ? ' err' : ''}`} role={pd.err ? 'alert' : 'status'}>
@@ -136,16 +143,16 @@ export default function OverviewTab() {
       {ok && T.ptErr && <div className="qsc-note err qs-dash-pd" role="alert">Phần thô lỗi, chưa tính vào tổng: {T.ptErr}</div>}
       {/* Lưới 2 cột (cột trái rộng --dash-side-w, kéo vạch giữa để đổi): cột trái = thẻ Tổng quan (cộng theo bộ lọc
           của Danh sách dự án) + Thao tác nhanh | Danh sách dự án */}
-      <div className="qs-dash-main" ref={mainRef} style={{ '--dash-side-w': sideW + 'px' }}>
-        <span className="qs-dash-split" role="separator" aria-orientation="vertical" aria-label="Độ rộng cột phải"
+      <div className="qs-dash-main" ref={mainRef} style={listOn ? { '--dash-side-w': sideW + 'px' } : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
+        {listOn && <span className="qs-dash-split" role="separator" aria-orientation="vertical" aria-label="Độ rộng cột phải"
           title="Kéo để đổi độ rộng 2 cột · nhấp đúp: mặc định"
           onPointerDown={splitDown} onPointerMove={splitMove} onPointerUp={splitUp} onPointerCancel={splitUp}
-          onDoubleClick={() => saveSide(SIDE_DEF)} />
+          onDoubleClick={() => saveSide(SIDE_DEF)} />}
         <div className="qs-dash-side">
           <DashSummary A={A} nDa={nDa} label={flt ? flt.label : ''} tt={flt ? flt.tt : ''} ttCount={flt ? flt.ttCount : null} onTt={flt ? flt.setTt : null} onSumAll={setSumAll} />
           <QuickActions />
         </div>
-        <ProjectList groups={groups} curMa={has ? cur.maDA : ''} onCreate={() => toCreate(true)} onFilter={setFlt} />
+        {listOn && <ProjectList groups={groups} curMa={has ? cur.maDA : ''} onCreate={() => toCreate(true)} onFilter={setFlt} />}
       </div>
       <ProjectDialogs />
     </>

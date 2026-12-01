@@ -9,7 +9,11 @@ import { tkFieldsFor_, recalcLine_ } from '../../lib/calc.js'
 import { floorsList, CHUA_PHAN_TANG } from '../../lib/sheetModel.js'
 import { moveFloor } from '../breakdown/sheet/bocActions'
 import { lineText, tkSheetSua_ } from '../breakdown/sheet/tkModel'
+import { colDenied, openQsTab } from '../../lib/itemCols'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
+
+/* Cột được sửa ở tab QS đang mở (quyền mục nhỏ): dán / điền xuống / tìm-thay bỏ qua cột chỉ đọc */
+const suaDuoc = k => tkSheetSua_(k) && !colDenied(openQsTab(), k)
 
 function record(label, patches, moves) {
   const S = getState()
@@ -65,7 +69,7 @@ export async function applyEditsRec(edits, nhan, label) {
 /* Dán / xoá / điền nhiều ô từ SheetBody (onApplyEdits): ô tự tính bị bỏ qua */
 export function applyCells(info, cells, plain) {
   const edits = []
-  cells.forEach(c => { const l = lineOf_(c.id); const f = l && tkFieldsFor_(l, c.key, c.text); if (f) edits.push({ id: c.id, fields: f }) })
+  cells.forEach(c => { const l = suaDuoc(c.key) && lineOf_(c.id); const f = l && tkFieldsFor_(l, c.key, c.text); if (f) edits.push({ id: c.id, fields: f }) })
   if (!edits.length) {
     if (plain) toast(info.kind === 'paste' ? 'Vùng dán không có ô nào sửa được' : 'Vùng chọn không có ô nào sửa được')
     return
@@ -130,7 +134,7 @@ export function fillDown(keys, ids) {
   const ls = (ids || []).map(lineOf_).filter(Boolean)
   if (ls.length < 2) { toast('Chọn vùng từ ô nguồn kéo xuống các ô cần điền'); return }
   const edits = []
-  ;[].concat(keys || []).filter(tkSheetSua_).forEach(key => {
+  ;[].concat(keys || []).filter(suaDuoc).forEach(key => {
     const v = lineText(ls[0], key, '')
     ls.slice(1).forEach(l => { const f = tkFieldsFor_(l, key, v); if (f) edits.push({ id: l.lineId, fields: f }) })
   })
@@ -146,7 +150,7 @@ export function replaceAll(q, rep, lines, keys) {
   const edits = []
   let n = 0
   lines.forEach(l => keys.forEach(k => {
-    if (!tkSheetSua_(k)) return
+    if (!suaDuoc(k)) return
     const v = String(lineText(l, k, '') || '')
     re.lastIndex = 0
     if (v.indexOf('<') >= 0 || !re.test(v)) return

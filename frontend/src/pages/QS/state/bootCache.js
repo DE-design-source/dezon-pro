@@ -1,6 +1,7 @@
 /* Bản đệm dữ liệu khởi động của QS trong IndexedDB (dự án + danh mục SP + dòng bóc tách của dự án đang mở), để lần sau
    mở /qs (kể cả sau F5 / tab mới) vẽ ngay từ bản đệm rồi tải bản mới ở nền (store.js boot()).
-   Chỉ giữ 1 bản, gắn với phiên + công ty "xem như" (băm token|viewAs, không lưu token thô); quá 7 ngày bỏ.
+   Chỉ giữ 1 bản, gắn với phiên + công ty "xem như" + danh sách mục bị bỏ (băm token|viewAs[|dấu vết quyền mục], không lưu token thô);
+   quá 7 ngày bỏ. Quyền mục đổi giữa phiên thì xoá (store.js denyCheck_).
    Đăng xuất / hết phiên thì xoá (clearSession, qs:noauth). Mọi lỗi IndexedDB (trình duyệt chặn, ẩn danh...) coi như không có đệm. */
 const DB = 'qs-cache'
 const STORE = 'kv'

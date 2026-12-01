@@ -6,6 +6,8 @@ import ProductThumb from '../common/ProductThumb'
 import { DocRows, safeUrl_ } from '../common/DocsPopover'
 import './catalog/catalog.css'
 import { useQs } from '../../state/QsData'
+import { useQsItem } from '../../state/qsAccess'
+import { openQsTab } from '../../lib/itemCols.js'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { money } from '../../lib/format.js'
@@ -20,7 +22,9 @@ import { useSpecs } from './catalog/useSpecs'
    pdCbBoSet_ / pdCbSL_ / pdAddCombo_ (PUB/sanpham.js:1849-1930).
    Props: product (SP của danh mục), width (px, = bề rộng cột Hạng mục để 2 khung bằng nhau; thiếu thì 344 theo CSS), onClose(), onAdd(product, opts?) (như CatalogPanel; trả Promise được),
           addSl (tuỳ chọn: SP là thành phần combo -> "Thêm vào bóc tách" thêm đúng SL đi kèm),
-          onDragProduct(product, sl) / onDragEnd() (tuỳ chọn: kéo 1 dòng "Sản phẩm đi kèm" thả vào bảng). */
+          onDragProduct(product, sl) / onDragEnd() (tuỳ chọn: kéo 1 dòng "Sản phẩm đi kèm" thả vào bảng),
+          hidePrice (tuỳ chọn): true = không hiện giá; không truyền thì theo tab đang mở (Danh sách sản phẩm: mục Giá đại lý; còn lại: Giá trên danh mục
+          sản phẩm của Bóc tách); hideCombo (tuỳ chọn): bỏ khối Sản phẩm đi kèm. */
 /* Ô số SL / Số bộ: tính lại ngay khi đổi (mũi tên tăng giảm hay gõ số hợp lệ, như onchange của bản gốc); ô trống thì giữ số cũ (pdCbBoSet_ / pdCbSL_, sanpham.js:1897-1910) */
 function NumIn({ value, onCommit, ...rest }) {
   const [d, setD] = useState(String(value))
@@ -33,8 +37,10 @@ function NumIn({ value, onCommit, ...rest }) {
   )
 }
 
-export default function ProductInfo({ product, width, onClose, onAdd, addSl, onDragProduct, onDragEnd }) {
+export default function ProductInfo({ product, width, onClose, onAdd, addSl, onDragProduct, onDragEnd, hidePrice, hideCombo }) {
   const p = product || {}
+  const qi = useQsItem()
+  const coGia = hidePrice != null ? !hidePrice : (openQsTab() === 'sanpham' ? qi('sanpham', 'giaDaiLy') : qi('boc', 'catalogPrice'))
   const { toast } = useQs()
   const { specs, error: specErr } = useSpecs()
   const imgs = pdImgs_(p).map(v => mediaUrl(v))
@@ -140,9 +146,9 @@ export default function ProductInfo({ product, width, onClose, onAdd, addSl, onD
           ? <div className="qs-bdc-docs"><DocRows docs={docs} /></div>
           : <div className="qs-bdc-docs-empty">Sản phẩm chưa có tài liệu — thêm ở Nhập dữ liệu hoặc Sửa sản phẩm.</div>}
 
-        <div className="qs-bd-info-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>
+        {coGia && <div className="qs-bd-info-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>}
 
-        <PdCombo key={k} product={p} onAdd={onAdd} toast={toast} onDragProduct={onDragProduct} onDragEnd={onDragEnd} />
+        {!hideCombo && <PdCombo key={k} coGia={coGia} product={p} onAdd={onAdd} toast={toast} onDragProduct={onDragProduct} onDragEnd={onDragEnd} />}
 
         <div className="qs-bd-info-actions">
           <button className="qs-modal-btn" onClick={onClose}>Đóng</button>
@@ -155,7 +161,7 @@ export default function ProductInfo({ product, width, onClose, onAdd, addSl, onD
 }
 
 /* Khối "Sản phẩm đi kèm" của SP đang mở: số bộ, SL kèm mỗi dòng (sửa tạm, không lưu), "Thêm combo" */
-function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
+function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd }) {
   const k = catCbKey_(product)
   const [st, setSt] = useState({ loading: !!k, list: [], error: '', an: 0 })
   const [bo, setBo] = useState(1)
@@ -214,13 +220,13 @@ function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
               <ProductThumb product={x} size={34} src={x.hinhAnh ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qs-bdc-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
-                <span>{x.ma || ''}{x.ma ? ' · ' : ''}{money(dg)} đ</span>
+                <span>{x.ma || ''}{coGia && <>{x.ma ? ' · ' : ''}{money(dg)} đ</>}</span>
                 {String(x.comboGhiChu || '').trim() && (
                   <span className="qs-bdc-ccr-gc" title="Ghi chú của sản phẩm đi kèm">Ghi chú: {String(x.comboGhiChu).trim()}</span>
                 )}
               </div>
               <div className="qs-bdc-pcb-p">
-                <b>{money(dg * slTong)} đ</b>
+                {coGia && <b>{money(dg * slTong)} đ</b>}
                 <label title="Số lượng đi kèm cho MỖI bộ">SL <NumIn value={sl} onClick={e => e.stopPropagation()} onCommit={v => setSl(j, v)} />
                   {boN > 1 && <em>× {boN} = {slTong}</em>}</label>
               </div>
@@ -229,7 +235,7 @@ function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
         })}
       </div>
       {st.an > 0 && <div className="qs-bdc-docs-empty">Ẩn {st.an} sản phẩm đi kèm chưa duyệt</div>}
-      <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span><b>{money(tong)} đ</b></div>
+      {coGia && <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span><b>{money(tong)} đ</b></div>}
       {onAdd && (
         <div className="qs-bdc-pcb-ft">
           <span className="qs-bdc-pcb-bo" title="Số bộ combo cần thêm"><label>Số bộ</label>

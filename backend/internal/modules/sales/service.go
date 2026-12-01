@@ -172,7 +172,10 @@ func (s *Service) saveAndDeliver(ctx context.Context, a *actor.Actor, old *omap.
 		if out, err = write(ctx); err != nil || out == nil {
 			return err
 		}
-		if q, err = s.getQuote(ctx, out); err != nil || s.delivery == nil {
+		if q, err = s.getQuote(ctx, out); err == nil {
+			q, err = s.quoteFor(ctx, a, q) // trong transaction: lỗi đọc quyền thì lệnh ghi cũng huỷ
+		}
+		if err != nil || s.delivery == nil {
 			return err
 		}
 		if old != nil && nameChanged(old, out) {
@@ -290,7 +293,11 @@ func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 		if ma != "" {
 			if _, ok := quotes[ma]; !ok {
 				// ponytail: đọc dòng bóc tách từng dự án đã gắn (N truy vấn); cần 1 truy vấn gộp khi số lead gắn dự án lớn
-				if quotes[ma], err = s.quote(ctx, ma); err != nil {
+				q, err := s.quote(ctx, ma)
+				if err != nil {
+					return nil, err
+				}
+				if quotes[ma], err = s.quoteFor(ctx, a, q); err != nil {
 					return nil, err
 				}
 			}
@@ -314,6 +321,23 @@ func (s *Service) quote(ctx context.Context, ma string) (any, error) {
 		}
 	}
 	return omap.Of("ban", ban, "von", von, "soDong", float64(len(lines))), nil
+}
+
+// quoteFor: tài khoản không được xem số vốn ở QS (phân quyền mục nhỏ) -> von = 0, thêm khoá an = true ở cuối. Lỗi đọc quyền ->
+// trả lỗi, không gửi vốn 0.
+func (s *Service) quoteFor(ctx context.Context, a *actor.Actor, q any) (any, error) {
+	m := jsval.AsMap(q)
+	if m == nil {
+		return q, nil
+	}
+	an, err := contracts.SecureHiddenErr(s.access, ctx, a, "qs", "von")
+	if err != nil {
+		return nil, err
+	}
+	if !an {
+		return q, nil
+	}
+	return m.Clone().Set("von", 0.0).Set("an", true), nil
 }
 
 func (s *Service) getQuote(ctx context.Context, r *omap.Map) (any, error) {
