@@ -2,6 +2,7 @@ package quotations
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -137,8 +138,35 @@ var ptCols = []ptCol{
 
 // jsUpper / jsLower = toUpperCase / toLowerCase của JS (bảng đổi hoa thường đầy đủ của Unicode, không theo ngôn ngữ).
 // Tạo Caser cho từng lần gọi: x/text ghi rõ Caser có thể giữ trạng thái, không dùng chung giữa các goroutine.
-func jsUpper(s string) string { return cases.Upper(language.Und).String(upperU16.Replace(s)) }
-func jsLower(s string) string { return cases.Lower(language.Und).String(lowerU16.Replace(s)) }
+func jsUpper(s string) string {
+	return keepU17(s, func(v string) string { return cases.Upper(language.Und).String(upperU16.Replace(v)) })
+}
+func jsLower(s string) string {
+	return keepU17(s, func(v string) string { return cases.Lower(language.Und).String(lowerU16.Replace(v)) })
+}
+
+// laU17: chữ hoa - thường chỉ có từ Unicode 17. Node 22 (Unicode 16) giữ nguyên, còn golang.org/x/text đổi khi dựng bằng Go 1.27 trở lên.
+func laU17(r rune) bool {
+	return r == 0xA7CE || r == 0xA7CF || (r >= 0xA7D2 && r <= 0xA7D5) || (r >= 0x16EA0 && r <= 0x16EB8) || (r >= 0x16EBB && r <= 0x16ED3)
+}
+
+// keepU17: đổi từng đoạn giữa các chữ Unicode 17, giữ nguyên các chữ đó (với Node chúng không phải chữ cái nên cũng ngắt từ).
+func keepU17(s string, f func(string) string) string {
+	if !strings.ContainsFunc(s, laU17) {
+		return f(s)
+	}
+	var b strings.Builder
+	from := 0
+	for i, r := range s {
+		if laU17(r) {
+			b.WriteString(f(s[from:i]))
+			b.WriteRune(r)
+			from = i + utf8.RuneLen(r)
+		}
+	}
+	b.WriteString(f(s[from:]))
+	return b.String()
+}
 
 // upperU16 / lowerU16: 27 cặp chữ hoa - thường có từ Unicode 16 (Node 22 đã biết) mà bảng của golang.org/x/text chưa có.
 var upperU16, lowerU16 = func() (*strings.Replacer, *strings.Replacer) {

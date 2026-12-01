@@ -18,6 +18,8 @@ var caseRef = [][3]string{
 	{"ﬁ ﬃ ǅ", "FI FFI Ǆ", "ﬁ ﬃ ǆ"},
 	{"Ᲊ Ɤ Ꟍ Ꟛ Ƛ \U00010D50", "Ᲊ Ɤ Ꟍ Ꟛ Ƛ \U00010D50", "ᲊ ɤ ꟍ ꟛ ƛ \U00010D70"},
 	{"ᲊ ɤ ꟍ ꟛ ƛ \U00010D70", "Ᲊ Ɤ Ꟍ Ꟛ Ƛ \U00010D50", "ᲊ ɤ ꟍ ꟛ ƛ \U00010D70"},
+	// Chữ Unicode 17 (Node 22 chưa biết): giữ nguyên, kể cả khi dựng bằng Go 1.27 trở lên.
+	{"Α꟎Σ ΟΔΟΣ꟒ \U00016EA0a\U00016EBBB", "Α꟎Σ ΟΔΟΣ꟒ \U00016EA0A\U00016EBBB", "α꟎σ οδος꟒ \U00016EA0a\U00016EBBb"},
 }
 
 func TestJSCase(t *testing.T) {
