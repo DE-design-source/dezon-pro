@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './customer.css'
 import './layout2.css'
 import CdHeader from './CdHeader'
@@ -12,6 +12,7 @@ import CdAi from './CdAi'
 import CdLive, { readLiveDraft } from './CdLive'
 import { LiveCoachCards, scrollToCoach } from './CdLiveCoach'
 import CdRecordings from './CdRecordings'
+import TrainingDialog from './TrainingDialog'
 
 /* Trang khách hàng dạng dashboard (thay CustomerPage): đầu trang tràn viền + lưới 2 cột (hẹp: 1 cột), xem layout2.css.
    Cột chính: [Hồ sơ | Cập nhật chăm sóc] (2 thẻ cùng hàng, cao bằng nhau), Chỉ số chính, Phân tích AI.
@@ -23,6 +24,7 @@ import CdRecordings from './CdRecordings'
    Bố cục mới không kéo dài thẻ bằng JS nữa (bỏ useAlignScore): không thẻ nào nhận style minHeight.
    Ô gợi ý trực tiếp khi Live + các lượt gợi ý đã lưu (LiveCoachCards) nằm ngay trên Chỉ số đánh giá.
    Nút Live ở phần AI mở khối CdLive (ghi lại cuộc trò chuyện) ở cột phụ; khách còn bản ghi Live dở thì tự mở lại.
+   Nút Huấn luyện tư vấn cạnh nút Live mở hộp TrainingDialog (AI đóng vai khách để luyện nói).
    Ngay trên đó là khối CdRecordings "Hội thoại đã ghi" (ẩn khi khách chưa có hội thoại nào).
    readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): các khối ẩn nút sửa / thêm / xoá, không có nút Live. Hỏi AI nằm trong khung Dezbot của
    Kinh doanh (Dezbot.jsx, cần quyền Sửa). Không có onAddInteraction (thiếu quyền Thêm): Cập nhật chăm sóc chỉ xem, không có Live. */
@@ -43,6 +45,7 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
   // đổi khách: chỉ mở sẵn Live khi khách đó còn bản ghi dở của chính người này (mở tạm dừng, không tự bật micro)
   const [liveId, setLiveId] = useState(() => (lid && readLiveDraft(lid, me) ? lid : ''))
   useEffect(() => { setLiveId(lid && readLiveDraft(lid, me) ? lid : '') }, [lid]) // eslint-disable-line react-hooks/exhaustive-deps
+  const trainRef = useRef(null)
   if (!l) return null
   const canAdd = !readOnly && !!onAddInteraction   // ghi tương tác / lưu bản ghi Live: máy chủ cần quyền Thêm
   const live = canAdd && liveId === lid
@@ -63,7 +66,8 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
           <CdAi {...bp} live={live} onLive={!canAdd ? undefined : () => {
             if (!live) { setLiveId(lid); return }
             scrollToCoach()
-          }} />
+          }} onTrain={canAdd ? el => trainRef.current && trainRef.current.open(el) : undefined} />
+          {canAdd && <TrainingDialog ref={trainRef} lead={l} />}
         </div>
         <div className={'cd-col cd-col-side' + (live ? ' live' : '')}>
           <CdNext {...bp} />

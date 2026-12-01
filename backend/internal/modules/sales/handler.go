@@ -165,6 +165,18 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Như live-suggest, trả dần từng dòng JSON {part} rồi {ok, result}: AI gợi ý cho nhân viên trong lúc Live (lưu lại lượt gợi ý): {stage, insight, answers: [{q, a}], ask, missing, engine, model, at}",
 		Fields: []rpc.GoField{idPath, {Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại gần nhất [{who: nv | kh, t, at (giây)}]; giữ 60 dòng / 8000 ký tự cuối"},
 			{Name: "elapsedSec", In: "body", Type: "number", Desc: "Số giây đã ghi (tuỳ chọn)"}}})
+	// huấn luyện tư vấn (service_training.go): AI đóng vai khách, không lưu
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTrainingOptions", Method: "GET", Path: "/sales/training/options", Perm: rpc.Login, Tag: tag,
+		Summary: "Lựa chọn cho huấn luyện tư vấn: {aiEnabled, maxSec, scenarios: [{id, label, desc}], voices: [{id, label}]}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTrainingSession", Method: "POST", Path: "/sales/leads/:id/training/session", Perm: rpc.Login, Tag: tag,
+		Summary: "Mở buổi huấn luyện nói chuyện với AI đóng vai khách này (token tạm dùng 1 lần, không lưu): {token, wsUrl, model, kickoff, maxSec, expiresAt, scenario: {id, label}}",
+		Fields: []rpc.GoField{idPath, {Name: "scenario", In: "body", Desc: "tu-nhien (mặc định: theo hồ sơ khách) / lan-dau / che-gia / so-sanh / kho-tinh / phan-van"},
+			{Name: "voice", In: "body", Desc: "nu / nam (trống = theo giới tính khách)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTrainingReview", Method: "POST", Path: "/sales/leads/:id/training/review", Perm: rpc.Login, Tag: tag,
+		Summary: "AI chấm buổi huấn luyện (không lưu): {score, summary, criteria: [{label, score, note}], strengths, improvements: [{issue, suggestion}], engine, model, at}",
+		Fields: []rpc.GoField{idPath, {Name: "scenario", In: "body", Desc: "Tình huống đã luyện (trống = tu-nhien)"},
+			{Name: "durationSec", In: "body", Type: "number", Desc: "Số giây đã nói (tuỳ chọn)"},
+			{Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại [{who: nv | kh, t, at (giây)}]; giữ 200 dòng / 20000 ký tự cuối, phải có câu của nhân viên"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdPreviewAiPrompt", Method: "POST", Path: "/sales/ai-config/preview", Perm: rpc.Admin, Tag: tag,
 		Summary: "Xem trước {system, prompt} sẽ gửi Gemini cho 1 khách với hướng dẫn nháp; không gọi AI", Fields: aiDraft})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdTestAiPrompt", Method: "POST", Path: "/sales/ai-config/test", Perm: rpc.Admin, Tag: tag,
@@ -273,6 +285,12 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.PUT("/live-knowledge", middleware.RequireAdmin(), withBody(s.SaveLiveKnowledge))
 	g.POST("/leads/:id/live-suggest", withParam("id", true, s.LiveSuggest))
+	g.GET("/training/options", func(c *gin.Context) {
+		r, err := s.TrainingOptions(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.POST("/leads/:id/training/session", func(c *gin.Context) { c.Header("Cache-Control", "no-store") }, withParam("id", true, s.TrainingSession))
+	g.POST("/leads/:id/training/review", withParam("id", true, s.TrainingReview))
 	g.GET("/leads/:id/live-suggestions", withParam("id", false, noBody(s.ListLiveSuggestions)))
 	// trả từng dòng JSON (NDJSON): {"part": {answers, ask}} mỗi khi có thêm câu, cuối cùng {"ok": true, "result": ...} hoặc {"error": ...};
 	// lỗi trước câu đầu tiên thì trả như route thường

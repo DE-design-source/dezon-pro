@@ -84,6 +84,8 @@ type Config struct {
 	GeminiModel  string // GEMINI_MODEL, mặc định gemini-3.8-flash
 	// GEMINI_LIVE_MODEL: model cho gợi ý trực tiếp khi Live (cần trả trong ~1 giây), mặc định gemini-3.5-flash-lite
 	GeminiLiveModel string
+	// GEMINI_VOICE_MODEL: model nói chuyện bằng giọng (Live API) cho huấn luyện tư vấn, mặc định gemini-3.8-live
+	GeminiVoiceModel string
 }
 
 // Giá trị mặc định lấy từ server Node.
@@ -95,6 +97,9 @@ const (
 	DefaultUploadDir       = "uploads" // riêng bản Go: kho file trên đĩa
 	DefaultGeminiModel     = "gemini-3.8-flash"
 	DefaultGeminiLiveModel = "gemini-3.5-flash-lite"
+
+	// Mặc định của GEMINI_VOICE_MODEL.
+	DefaultGeminiVoiceModel = "gemini-3.8-live"
 )
 
 func env(k, def string) string {
@@ -161,6 +166,7 @@ func Load() *Config {
 	c.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	c.GeminiModel = strings.TrimSpace(env("GEMINI_MODEL", DefaultGeminiModel))
 	c.GeminiLiveModel = strings.TrimSpace(env("GEMINI_LIVE_MODEL", DefaultGeminiLiveModel))
+	c.GeminiVoiceModel = strings.TrimSpace(env("GEMINI_VOICE_MODEL", DefaultGeminiVoiceModel))
 	return c
 }
 

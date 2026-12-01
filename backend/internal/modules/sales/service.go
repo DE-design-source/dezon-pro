@@ -90,6 +90,9 @@ type Service struct {
 	liveBackup string               // model dự phòng gọi song song khi liveModel chậm (service_live_coach.go); rỗng = không
 	liveModel  string               // GEMINI_LIVE_MODEL: model nhanh cho gợi ý Live; rỗng = như phân tích
 	landAt     map[string]time.Time // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
+	trainAt    map[string]time.Time // lần mở phiên huấn luyện gần nhất theo người (service_training.go)
+	reviewAt   map[string]time.Time // lần chấm buổi huấn luyện gần nhất theo người (service_training_review.go)
+	voiceModel string               // GEMINI_VOICE_MODEL: model nói chuyện trực tiếp cho huấn luyện tư vấn
 }
 
 // New tạo service.
@@ -103,6 +106,7 @@ func New(d Deps) *Service {
 	if d.Cfg != nil {
 		s.readKeys = parseReadKeys(d.Cfg.SalesReadKeys)
 		s.liveModel = d.Cfg.GeminiLiveModel
+		s.voiceModel = d.Cfg.GeminiVoiceModel
 		if s.liveModel != "" && s.liveModel != liveBackupModel {
 			s.liveBackup = liveBackupModel
 		}

@@ -127,6 +127,17 @@ export const updateRecording = (recId, { lines }) => request('PATCH', R(recId), 
 export const reprocessRecording = recId => request('POST', R(recId) + '/reprocess', { body: {} })
 export const deleteRecording = recId => request('DELETE', R(recId))
 
+/* ---- Huấn luyện tư vấn (AI đóng vai khách, nhân viên luyện nói; không lưu database) ----
+   getTrainingOptions -> {aiEnabled, maxSec, scenarios: [{id, label, desc}], voices: [{id, label}]}
+   startTraining(leadId, {scenario, voice}) -> {token, wsUrl, model, kickoff, maxSec, expiresAt, scenario: {id, label}}
+     (voice '' = máy chủ tự chọn theo khách; 429 = bấm quá nhanh, 503 = chưa cấu hình AI, 502 = Gemini lỗi)
+   reviewTraining(leadId, {scenario, durationSec, lines: [{who: 'nv'|'kh', t, at}]}) ->
+     {score, summary, criteria: [{label, score, note}], strengths: [string], improvements: [{issue, suggestion}], engine, model, at} */
+export const getTrainingOptions = signal => request('GET', '/sales/training/options', { signal })
+export const startTraining = (leadId, { scenario, voice }, signal) =>
+  request('POST', L(leadId) + '/training/session', { body: { scenario, voice }, signal })
+export const reviewTraining = (leadId, body, signal) => request('POST', L(leadId) + '/training/review', { body, signal })
+
 /* ---- Báo thay đổi giữa các khối của trang ---- part: 'score' | 'appointments' | 'tasks' | 'insights' | 'activities' | 'recordings' | 'lead' */
 const EV = 'kd:lead-change'
 export function emitLeadChange(leadId, part) {

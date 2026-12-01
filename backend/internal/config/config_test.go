@@ -16,7 +16,7 @@ var bienCauHinh = []string{"PORT", "DATABASE_URL", "DB_POOL_MAX", "DB_SORT_COLLA
 	"CHAT_VAPID_PUBLIC_KEY", "CHAT_VAPID_PRIVATE_KEY", "CHAT_VAPID_SUBJECT", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME",
 	"SMTP_PASSWORD", "SMTP_FROM", "CHAT_S3_ENDPOINT", "CHAT_S3_PUBLIC_URL", "CHAT_S3_ACCESS_KEY", "CHAT_S3_SECRET_KEY",
 	"CHAT_S3_BUCKET", "CHAT_S3_REGION", "CHAT_MEDIA_MAX_IMAGE_MB", "CHAT_MEDIA_MAX_FILE_MB", "CHAT_MEDIA_DAILY_MB", "CHAT_MEDIA_URL_TTL_MIN",
-	"GEMINI_API_KEY", "GEMINI_MODEL"}
+	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL"}
 
 // xoaEnv bỏ mọi biến cấu hình trong lúc test (t.Setenv trước để hết test được trả lại giá trị cũ).
 func xoaEnv(t *testing.T) {
@@ -58,6 +58,7 @@ func TestLoadDefaults(t *testing.T) {
 		ChatS3Bucket: "chat-media", ChatS3Region: "us-east-1", ChatMediaMaxImageMB: 25, ChatMediaMaxFileMB: 100, ChatMediaDailyMB: 2048,
 		ChatMediaURLTTLMin: 60,
 		GeminiLiveModel:    "gemini-3.5-flash-lite",
+		GeminiVoiceModel:   "gemini-3.8-live",
 		GeminiModel:        "gemini-3.8-flash", // chưa đặt GEMINI_API_KEY = phân tích khách hàng theo quy tắc
 	}
 	if !reflect.DeepEqual(c, want) {
@@ -72,6 +73,12 @@ func TestLoadGemini(t *testing.T) {
 	t.Setenv("GEMINI_MODEL", " gemini-2.5-pro ")
 	if c := Load(); c.GeminiAPIKey != "khoa" || c.GeminiModel != "gemini-2.5-pro" {
 		t.Errorf("gemini: %q %q", c.GeminiAPIKey, c.GeminiModel)
+	}
+	for v, want := range map[string]string{" gemini-x-live ": "gemini-x-live", "": "gemini-3.8-live"} {
+		t.Setenv("GEMINI_VOICE_MODEL", v)
+		if c := Load(); c.GeminiVoiceModel != want {
+			t.Errorf("GEMINI_VOICE_MODEL=%q: %q, cần %q", v, c.GeminiVoiceModel, want)
+		}
 	}
 }
 
@@ -241,6 +248,7 @@ func TestLoadValues(t *testing.T) {
 		ChatS3Bucket: "chat-media", ChatS3Region: "us-east-1", ChatMediaMaxImageMB: 25, ChatMediaMaxFileMB: 100, ChatMediaDailyMB: 2048,
 		ChatMediaURLTTLMin: 60,
 		GeminiLiveModel:    "gemini-3.5-flash-lite",
+		GeminiVoiceModel:   "gemini-3.8-live",
 		GeminiModel:        "gemini-3.8-flash", // chưa đặt GEMINI_API_KEY = phân tích khách hàng theo quy tắc
 	}
 	if !reflect.DeepEqual(got, want) {

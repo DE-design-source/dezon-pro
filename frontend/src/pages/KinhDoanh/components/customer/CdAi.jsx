@@ -4,6 +4,7 @@ import DatePicker from '../../../../components/ui/DatePicker'
 import { uploadRaw, saveBlob } from '../../../QS/api/files'
 import { useKdMap, saveKdOptions } from '../ShortlistSelect'
 import { phoneNorms } from '../../utils'
+import { IcHeadset } from './TrainingTalk'
 import './ai.css'
 import './scoreai2.css'
 
@@ -429,7 +430,7 @@ function ActionsForm({ act, ...p }) {
   )
 }
 
-export default function CdAi({ lead, interactions, live, onLive, readOnly }) {
+export default function CdAi({ lead, interactions, live, onLive, onTrain, readOnly }) {
   const id = lead && lead.id
   const timeline = useKdMap('timeline')[String(id)] || {}
   const start = /^\d{4}-\d{2}-\d{2}$/.test(String(timeline.start || '')) ? timeline.start : ''
@@ -585,6 +586,12 @@ export default function CdAi({ lead, interactions, live, onLive, readOnly }) {
   const busy = running || uploading > 0
   const meta = (
     <div className="cd-ai-meta">
+      {onLive && onTrain && (
+        <button type="button" className="cd-tr-btn" aria-haspopup="dialog" disabled={!!live} onClick={e => onTrain(e.currentTarget)}
+          title={live ? 'Đang Live, kết thúc Live trước khi luyện' : 'AI đóng vai khách này để bạn luyện nói chuyện, xong được chấm điểm'}>
+          <IcHeadset size={14} />Huấn luyện tư vấn
+        </button>
+      )}
       {onLive && (
         <button type="button" className={'cd-ai-live' + (live ? ' on' : '')} aria-pressed={!!live} onClick={onLive}
           title={live ? 'Đang ghi lại cuộc trò chuyện - bấm để tới khối Live' : 'Live: ghi lại cuộc trò chuyện với khách thành chữ'}>

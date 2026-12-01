@@ -89,6 +89,8 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       # model cho gợi ý trực tiếp khi Live (trống = gemini-3.5-flash-lite)
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-}
+      # model nói chuyện bằng giọng cho Huấn luyện tư vấn (trống = gemini-3.8-live)
+      GEMINI_VOICE_MODEL: ${GEMINI_VOICE_MODEL:-}
       # Email OTP (SMTP_HOST trống = không gửi email, mã OTP ghi vào log)
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
