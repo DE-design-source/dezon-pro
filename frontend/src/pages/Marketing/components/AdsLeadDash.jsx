@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { listLeads } from '../../KinhDoanh/api'
 import { STAGE_LABEL } from '../../../data/kinhDoanhData'
 import DatePicker from '../../../components/ui/DatePicker'
+import { useKdMap } from '../../KinhDoanh/components/ShortlistSelect'
 
 /* Hiệu quả kênh quảng cáo: ghép chi tiêu theo kênh (bảng nhập chi tiêu của tab này) với khách hàng tiềm năng tiếp nhận ở tab
    Kinh doanh (lead có "Nguồn khách hàng" = tên kênh). Có bộ lọc thời gian riêng và 3 chế độ xem:
@@ -13,7 +14,15 @@ import DatePicker from '../../../components/ui/DatePicker'
    (MarkUp 2026-11-16 16:40) - chỉ lọc ở đây, không đổi lựa chọn của "Chi theo kênh" */
 const WON = ['chot-hd', 'bao-gia-thi-cong', 'thiet-ke', 'thi-cong']
 const VIEWS = [['tong', 'Tổng quan'], ['bieudo', 'Biểu đồ'], ['page', 'Từng page']]
-const KY = [['homnay', 'Hôm nay'], ['thang', 'Tháng này'], ['tuy', 'Tuỳ chọn']]   // bỏ Tháng trước / 7 ngày / 30 ngày / Mọi lúc (MarkUp 2026-11-17)
+/* bộ lọc thời gian giống Bảng nhập chi tiêu hằng ngày (phiếu IT #76): Tháng (chuyển tháng trước / sau) · Tuần này · 7 ngày qua · Tuỳ chọn · Mọi lúc */
+const KY = [['thang', 'Tháng'], ['tuan', 'Tuần này'], ['7n', '7 ngày qua'], ['tuy', 'Tuỳ chọn'], ['tat', 'Mọi lúc']]
+/* Lọc lead theo sao đánh giá (kdOptions.rating) và giá trị ước tính, như bộ lọc của Kinh doanh (phiếu IT #75); chỉ lọc lead, không lọc chi tiêu */
+const SAO = [['', 'Mọi mức sao'], ['5', '5 sao'], ['4', '4 sao'], ['3', '3 sao'], ['2', '2 sao'], ['1', '1 sao'], ['0', 'Chưa đánh giá']]
+const GIA = [['', 'Mọi giá trị'], ['0', 'Chưa có giá trị', v => !(v > 0)], ['lt1', 'Dưới 1 tỷ', v => v > 0 && v < 1], ['1-3', '1 - 3 tỷ', v => v >= 1 && v < 3],
+  ['3-5', '3 - 5 tỷ', v => v >= 3 && v < 5], ['5-10', '5 - 10 tỷ', v => v >= 5 && v < 10], ['gt10', 'Từ 10 tỷ', v => v >= 10]]
+const thangNay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
+const thangCong = (k, n) => { const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
+const nhanThang = k => 'Tháng ' + Number(k.slice(5, 7)) + '/' + k.slice(0, 4)
 const vnd = n => (Math.round(Number(n) || 0)).toLocaleString('vi-VN')
 const gon = n => {
   n = Number(n) || 0
@@ -28,11 +37,13 @@ const addD = (s, n) => { const [y, m, d] = s.split('-').map(Number); return iso(
 const dm = s => s.slice(8, 10) + '/' + s.slice(5, 7)
 const ten = s => String(s || '').trim().toLowerCase()
 
-function range(ky, tuy) {
+function range(ky, tuy, thang) {
   const now = new Date()
   const today = iso(now)
-  if (ky === 'homnay') return { tu: today, den: today, nhan: 'Hôm nay ' + dm(today) + '/' + today.slice(0, 4) }
-  if (ky === 'thang') return { tu: iso(new Date(now.getFullYear(), now.getMonth(), 1)), den: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)), nhan: 'Tháng ' + (now.getMonth() + 1) + '/' + now.getFullYear() }
+  const khoang = (tu, den) => ({ tu, den, nhan: dm(tu) + ' – ' + dm(den) + '/' + den.slice(0, 4) })
+  if (ky === 'thang') { const y = +thang.slice(0, 4), m = +thang.slice(5, 7) - 1; return { tu: iso(new Date(y, m, 1)), den: iso(new Date(y, m + 1, 0)), nhan: nhanThang(thang) } }
+  if (ky === 'tuan') { const t2 = new Date(now); t2.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const cn = new Date(t2); cn.setDate(t2.getDate() + 6); return khoang(iso(t2), iso(cn)) }
+  if (ky === '7n') return khoang(addD(today, -6), today)
   if (ky === 'tuy') return tuy.tu && tuy.den && tuy.tu <= tuy.den ? { tu: tuy.tu, den: tuy.den, nhan: dm(tuy.tu) + ' – ' + dm(tuy.den) + '/' + tuy.den.slice(0, 4) } : { tu: null, den: null, nhan: 'Chọn khoảng ngày', chua: true }
   return { tu: null, den: null, nhan: 'Mọi lúc' }
 }
@@ -88,6 +99,13 @@ export default function AdsLeadDash({ data, kenh: kenhAll, visible, access, Pick
   const [view, setView] = useState('tong')
   const [ky, setKy] = useState('thang')
   const [tuy, setTuy] = useState({ tu: '', den: '' })
+  const [thang, setThangS] = useState(thangNay)
+  const setThang = k => { setKy('thang'); setThangS(k) }
+  const [sao, setSao] = useState('')
+  const [gia, setGia] = useState('')
+  const rating = useKdMap('rating')
+  const okLoc = l => (!sao || String(Number(rating[String(l.id)]) || 0) === sao)
+    && (!gia || GIA.find(x => x[0] === gia)[2]((Number(l.valueVnd) || 0) / 1e9))
   const [page, setPage] = useState('')
   useEffect(() => {
     if (!visible) return undefined
@@ -96,13 +114,13 @@ export default function AdsLeadDash({ data, kenh: kenhAll, visible, access, Pick
     return () => { live = false }
   }, [visible])
 
-  const r = range(ky, tuy)
+  const r = range(ky, tuy, thang)
   // báo kỳ đang chọn ra ngoài: ô số đầu tab Chi tiêu quảng cáo tính theo cùng bộ lọc này (MarkUp 2026-11-17)
   // kèm các kênh đang tích: ô số chỉ tính tiền / lead của các kênh này
   const kenhKhoa = kenh.join('\n')
   useEffect(() => { if (onRange) onRange({ ky, tu: r.tu, den: r.den, nhan: r.nhan, chua: !!r.chua, kenh }) }, [ky, r.tu, r.den, r.nhan, kenhKhoa]) // eslint-disable-line react-hooks/exhaustive-deps
   const inR = d => d && (!r.tu || d >= r.tu) && (!r.den || d <= r.den)
-  const ds = (leads || []).filter(l => inR(String(l.createdAt || '').slice(0, 10)))
+  const ds = (leads || []).filter(l => inR(String(l.createdAt || '').slice(0, 10)) && okLoc(l))
   const kSet = new Set(kenh.map(ten))          // kênh đang chọn
   const kSetAll = new Set(kenhAll.map(ten))   // mọi kênh quảng cáo: lead ngoài các kênh này mới là "nguồn khác"
   const ngay = (data.ngay || []).filter(x => inR(x.d))
@@ -173,17 +191,36 @@ export default function AdsLeadDash({ data, kenh: kenhAll, visible, access, Pick
             {onSaveCombo && <button type="button" className="mk-ads-cbmoi" onClick={() => onSaveCombo(kenh)} title="Lưu các kênh đang chọn thành 1 combo (phím tắt) - vd Nhà thầu = HM Cons + Dezon">+ Lưu combo</button>}
           </div>
         )}
-        <div className="mk-ld-ky">
-          <div className="mk-ld-seg sm" role="tablist" aria-label="Thời gian">
-            {KY.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={ky === k} className={ky === k ? 'on' : ''} onClick={() => setKy(k)}>{l}</button>)}
+        {/* lọc lead theo sao / giá trị (phiếu IT #75) */}
+        <div className="mk-ld-loc">
+          <select value={sao} onChange={e => setSao(e.target.value)} className={sao ? 'on' : ''} aria-label="Lọc lead theo sao đánh giá" title="Chỉ tính lead có mức sao này">
+            {SAO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <select value={gia} onChange={e => setGia(e.target.value)} className={gia ? 'on' : ''} aria-label="Lọc lead theo giá trị ước tính" title="Chỉ tính lead có giá trị ước tính trong khoảng này">
+            {GIA.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+        {/* chọn thời gian cùng kiểu Bảng nhập chi tiêu hằng ngày (phiếu IT #76) */}
+        <div className="mk-ld-ky mk-ads-loc">
+          <div className="mk-ads-seg" role="radiogroup" aria-label="Thời gian">
+            {KY.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={ky === k} className={ky === k ? 'on' : ''} onClick={() => setKy(k)}>{l}</button>)}
           </div>
-          {ky === 'tuy' && (
-            <span className="tuy">
-              <DatePicker value={tuy.tu} onChange={v => setTuy(x => ({ ...x, tu: v }))} max={tuy.den || undefined} ariaLabel="Từ ngày" />
-              <span>→</span>
-              <DatePicker value={tuy.den} onChange={v => setTuy(x => ({ ...x, den: v }))} min={tuy.tu || undefined} ariaLabel="Đến ngày" />
-            </span>
+          {ky === 'thang' && (
+            <div className="mk-ads-thang">
+              <button type="button" title="Tháng trước" onClick={() => setThang(thangCong(thang, -1))}>‹</button>
+              <label title="Chọn tháng"><b>{nhanThang(thang)}</b><input type="month" value={thang} onChange={e => { if (e.target.value) setThang(e.target.value) }} /></label>
+              <button type="button" title="Tháng sau" onClick={() => setThang(thangCong(thang, 1))}>›</button>
+              {thang !== thangNay() && <button type="button" className="nay" onClick={() => setThang(thangNay())}>Tháng này</button>}
+            </div>
           )}
+          {ky === 'tuy' && (
+            <div className="mk-ads-thang">
+              <DatePicker value={tuy.tu} max={tuy.den || undefined} clearable onChange={v => setTuy(x => ({ ...x, tu: v }))} ariaLabel="Từ ngày" />
+              <span>–</span>
+              <DatePicker value={tuy.den} min={tuy.tu || undefined} clearable onChange={v => setTuy(x => ({ ...x, den: v }))} ariaLabel="Đến ngày" />
+            </div>
+          )}
+          {ky !== 'thang' && ky !== 'tuy' && <span className="mk-ads-kyn">{r.nhan}</span>}
         </div>
         {access}
       </div>

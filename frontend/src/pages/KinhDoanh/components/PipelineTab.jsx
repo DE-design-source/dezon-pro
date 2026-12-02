@@ -55,7 +55,7 @@ function StarFilter({ value, onChange, count, sortOn, onSort, iconOnly }) {
 /* Bộ lọc chọn nhiều (Nguồn, Nhân sự phụ trách - MarkUp 2026-11-16 17:42): cùng kiểu nút + hộp tích của bộ lọc sao, có ô tìm.
    options [{v, label, n}]; value [] = tất cả */
 const NONE = '__none__'
-function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly }) {
+function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly, head, active }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const box = useRef(null)
@@ -72,13 +72,14 @@ function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly }) {
   const shown = options.filter(o => !t || noDau(o.label).indexOf(t) >= 0)
   return (
     <div className="kd-pl-sdd" ref={box}>
-      <button type="button" className={'kd-pl-sbtn' + (iconOnly ? ' ic' : '') + (value.length ? ' on' : '')} onClick={() => { setOpen(o => !o); setQ('') }} aria-expanded={open}
+      <button type="button" className={'kd-pl-sbtn' + (iconOnly ? ' ic' : '') + (value.length || active ? ' on' : '')} onClick={() => { setOpen(o => !o); setQ('') }} aria-expanded={open}
         title={label} aria-label={label}>
         {icon}{!iconOnly && <span>{label}</span>}
         {!iconOnly && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>}
       </button>
       {open && (
         <div className="kd-pl-spop">
+          {head}
           {options.length > 6 && <input className="q" autoFocus value={q} placeholder="Gõ để tìm…" onChange={e => setQ(e.target.value)} />}
           <div className="ls">
             {shown.length ? shown.map(o => (
@@ -271,7 +272,11 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     }, () => {})
     return () => { off = true }
   }, [])
-  const staffOf = l => [...new Set(staffAsg(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
+  /* Lọc nhân sự theo vai trò (Kinh doanh, Thiết kế - Tư vấn, QS, Thi công...; phiếu IT #74): chọn vai trò thì danh sách người và số khách
+     chỉ tính người phụ trách ở vai trò đó; chưa chọn người thì lọc khách có người ở vai trò đó */
+  const [roleF, setRoleF] = useState('')
+  const staffAsgR = l => staffAsg(l).filter(a => !roleF || String(a.role || '').trim() === roleF)
+  const staffOf = l => [...new Set(staffAsgR(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
   /* khoá '~tên' (tên trùng nhiều tài khoản): nhãn = tên gốc đã lưu ở người phụ trách (giữ hoa thường), không tra tài khoản */
   const tildeName = useMemo(() => {
     const m = new Map()
@@ -286,7 +291,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     return users.nameCnt.get(lc(u.name)) > 1 ? u.name + ' (@' + u.username + ')' : u.name
   }
   const okSrc = l => !srcF.length || srcF.indexOf(srcKey(l)) >= 0
-  const okStaff = l => { if (!staffF.length) return true; const ss = staffOf(l); return ss.length ? ss.some(x => staffF.indexOf(x) >= 0) : staffF.indexOf(NONE) >= 0 }
+  const okStaff = l => { if (!staffF.length) return !roleF || staffAsgR(l).length > 0; const ss = staffOf(l); return ss.length ? ss.some(x => staffF.indexOf(x) >= 0) : staffF.indexOf(NONE) >= 0 }
   const okStar = l => !star.length || star.indexOf(rateOf(l)) >= 0
   /* Lọc theo địa chỉ (tỉnh / thành, MarkUp 2026-11-22): khoá = tỉnh (kdOptions.geo), không có thì khu vực; chưa có -> "Chưa có tỉnh thành" */
   const [addrF, setAddrF] = useState(() => arrOf(nav0.addrF).map(String))
@@ -352,7 +357,14 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const starCnt = n => leadsAll.filter(l => okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okStart(l) && rateOf(l) === n).length
   const srcName = useMemo(() => srcLabels(everyLead), [everyLead])
   const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okStart(l)), l => [srcKey(l)].filter(k => k !== NONE), 'Chưa có nguồn', k => srcName.get(k) || k, srcF)
-  const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l) && okStart(l)), staffOf, 'Chưa có người phụ trách', staffLabel)
+  const forRole = leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l) && okStart(l))
+  const roleOpts = (() => {
+    const m = new Map()
+    forRole.forEach(l => new Set(staffAsg(l).map(a => String(a.role || '').trim()).filter(Boolean)).forEach(r => m.set(r, (m.get(r) || 0) + 1)))
+    if (roleF && !m.has(roleF)) m.set(roleF, 0)
+    return [...m.entries()].map(([v, n]) => ({ v, n })).sort((a, b) => b.n - a.n || a.v.localeCompare(b.v, 'vi'))
+  })()
+  const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l) && okStart(l)), staffOf, roleF ? 'Chưa có người ' + roleF : 'Chưa có người phụ trách', staffLabel)
   const forStage = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okVal(l) && okAddr(l) && okStart(l))
   const stageOpts = STAGES.map(st => ({ v: st, label: STAGE_LABEL[st], n: forStage.filter(l => l.stage === st).length }))
   const forVal = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okAddr(l) && okStart(l))
@@ -517,7 +529,16 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
         <div className="kd-pl-icons">
           <TimeFilter filter={timeFilter} onChange={onTimeFilterChange} pill iconOnly />
           <StarFilter value={star} onChange={setStar} count={starCnt} sortOn={starSort} onSort={setStarSort} iconOnly />
-          <MultiFilter allLabel="Tất cả nhân sự" options={staffOpts} value={staffF} onChange={setStaffF} iconOnly
+          <MultiFilter allLabel={roleF ? 'Nhân sự: ' + roleF : 'Tất cả nhân sự'} options={staffOpts} value={staffF} onChange={setStaffF} iconOnly active={!!roleF}
+            head={roleOpts.length > 1 ? (
+              <div className="kd-pl-roles" role="radiogroup" aria-label="Vai trò">
+                <button type="button" role="radio" aria-checked={!roleF} className={roleF ? '' : 'on'} onClick={() => setRoleF('')}>Mọi vai trò</button>
+                {roleOpts.map(o => (
+                  <button type="button" key={o.v} role="radio" aria-checked={roleF === o.v} className={roleF === o.v ? 'on' : ''} onClick={() => setRoleF(o.v)}
+                    title={o.n + ' khách có người phụ trách ' + o.v}>{o.v}<i>{o.n}</i></button>
+                ))}
+              </div>
+            ) : null}
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>} />
           <MultiFilter allLabel="Tất cả giá trị" options={valOpts} value={valF} onChange={setValF} iconOnly
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>} />
