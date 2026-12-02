@@ -213,6 +213,18 @@ export async function pendingCommit_() {
   try { await pendingCommitRun_(ds) } finally { impSet({ committing: false, commitText: '' }) }
 }
 
+/* Dòng nhập file vừa lưu (máy chủ không trả id): tìm lại SP theo tên (bỏ khác biệt hoa thường / khoảng trắng) + mã nếu có
+   + thương hiệu / NCC nếu có; nhiều SP khớp thì lấy bản mới nhất (id lớn nhất). Trước đây chỉ tìm khi có mã và tên khớp từng ký tự
+   -> dòng không có mã không được ghi danh vào dự án (phiếu IT #68) */
+const nTen_ = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase()
+function timSpVuaLuu_(products, g) {
+  const ten = nTen_(g.ten), ma = nTen_(g.ma), th = nTen_(g.thuongHieu), ncc = nTen_(g.ncc)
+  if (!ten && !ma) return null
+  const hit = (products || []).filter(x => (!ten || nTen_(x.ten) === ten) && (!ma || nTen_(x.ma) === ma)
+    && (!th || !nTen_(x.thuongHieu) || nTen_(x.thuongHieu) === th) && (!ncc || !nTen_(x.ncc) || nTen_(x.ncc) === ncc))
+  return hit.sort((a, b) => (Number(b.recordId) || 0) - (Number(a.recordId) || 0))[0] || null
+}
+
 async function pendingCommitRun_(ds) {
   const trung = ds.map(it => { const p = impTrungSP_(it, getState().products); return p ? (it.ten + ' (mã ' + p.ma + ')') : null }).filter(Boolean)
   if (trung.length && !await qsConfirm({ title: trung.length + ' sản phẩm đã có sẵn', ok: 'Vẫn lưu (cập nhật đè)', huy: 'Xem lại',
@@ -245,7 +257,7 @@ async function pendingCommitRun_(ds) {
         if (bad[fi] != null) { loi++; it.loi = String(bad[fi]).slice(0, 160); conLai.push(it) }
         else {
           ok++; sessionAdd_({ ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc, hinhAnh: it.hinhAnh })
-          if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: '', ten: it.ten, ma: it.ma })   // dòng nhập file: tìm SP theo mã + tên sau khi tải lại
+          if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: '', ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc })   // dòng nhập file: tìm SP sau khi tải lại (timSpVuaLuu_)
         }
       })
     } catch (e) { file.forEach(it => { loi++; it.loi = String(e.message || '').slice(0, 160); conLai.push(it) }) }
@@ -259,8 +271,7 @@ async function pendingCommitRun_(ds) {
     const g = ghiDs[gi]
     let pr = g.ghi.prod
     const nd = String(pr.nhom || '3.2.6.1')
-    const real = g.rid ? (getState().products || []).filter(x => String(x.recordId || '') === g.rid)[0]
-      : (g.ma ? (getState().products || []).filter(x => x.ma === g.ma && x.ten === g.ten)[0] : null)
+    const real = g.rid ? (getState().products || []).filter(x => String(x.recordId || '') === g.rid)[0] : timSpVuaLuu_(getState().products, g)
     if (!g.rid && !real) { toast('Lưu "' + g.ten + '" OK nhưng chưa tìm thấy SP để ghi danh dự án — thêm tay ở Danh sách sản phẩm'); continue }
     if (real) pr = Object.assign({}, real, { nhom: nd, hangMuc: nodeName(nd), loai: nodeName(nd), tang: '', extra: { nganh: real.nhom || '' } })
     // ghi danh vào từng dự án đã chọn (chọn nhiều ở bảng Ghi danh vào nhiều dự án); bản cũ chỉ có maDA

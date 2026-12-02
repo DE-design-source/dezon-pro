@@ -3,7 +3,7 @@ import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { qsToast as toast } from '../common/dialogs'
 import { showTab } from '../../state/store'
-import { importProjectForm, attachBoqFiles } from './projectActions'
+import { importProjectForm, attachBoqFiles, attachProjImages } from './projectActions'
 import { NEN_TANG, nenTangOf, LOAI_DU_AN } from '../../lib/dashModel.js'
 import './gallery.css'
 
@@ -22,7 +22,7 @@ import './gallery.css'
    noDash ẩn thẻ "Tạo BOQ từ Dezon Pro". */
 const TRANG_THAI = ['Bản nháp', 'Đang thực hiện', 'Hoàn thành']
 const EMPTY = {
-  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', loaiHinh: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '',
+  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', loaiHinh: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '', namHoanThien: '',
   trangThai: TRANG_THAI[0], tienDo: 0, maBaoGia: '', vat: '0', linkDezon: '', nhuCau: '', hienTrang: '', ghiChu: '',
 }
 const BOQ_ACCEPT = '.xlsx,.xls,.csv,.pdf'
@@ -40,6 +40,15 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     const ok = all.filter(x => /\.(xlsx|xls|csv|pdf)$/i.test(x.name))
     if (ok.length < all.length) toast('Chỉ nhận file Excel (.xlsx, .xls, .csv) hoặc PDF')
     if (ok.length) setBoqFiles(l => [...l, ...ok])
+  }
+  /* Ảnh dự án chọn ngay khi nhập (phiếu IT #51): giữ File trong máy, lưu dự án xong mới tải lên và ghi vào 'anhDuAn' (ảnh đầu = ảnh bìa) */
+  const [anh, setAnh] = useState([])   // [{file, url (blob xem trước)}]
+  const anhRef = useRef(null)
+  function addAnh(files) {
+    const all = [...(files || [])]
+    const ok = all.filter(x => /^image\//.test(x.type) || /\.(png|jpe?g|webp|gif)$/i.test(x.name))
+    if (ok.length < all.length) toast('Chỉ nhận ảnh (PNG, JPG, WEBP, GIF)')
+    if (ok.length) setAnh(l => [...l, ...ok.map(file => ({ file, url: URL.createObjectURL(file) }))])
   }
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -69,6 +78,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     setBusy(true)
     const p = await importProjectForm(f, openOnSave ? { open: true } : undefined)
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
+    if (p && anh.length) await attachProjImages(p.maDA, anh.map(x => x.file))
     setBusy(false)
     if (p) onCreated(p)
   }
@@ -80,6 +90,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     setBusy('dash')
     const p = await importProjectForm(f, { open: true })
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
+    if (p && anh.length) await attachProjImages(p.maDA, anh.map(x => x.file))
     setBusy(false)
     if (p) { onBack(); showTab('dash') }
   }
@@ -147,6 +158,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           {fld('Quy mô', 'quyMo', { placeholder: 'VD: 1 trệt 2 lầu' })}
           {fld('Tổng diện tích (m²)', 'tongDT', { inputMode: 'decimal' })}
           {fld('Diện tích báo giá (m²)', 'dtBaoGia', { inputMode: 'decimal' })}
+          {fld('Năm hoàn thiện', 'namHoanThien', { inputMode: 'numeric', placeholder: 'VD: 2025' })}
           <label className="qs-field">
             <span>Loại dự án</span>
             <input list="qs-loai-da-moi" value={f.loaiHinh} onChange={set('loaiHinh')} placeholder="Chọn hoặc tự gõ: Nhà phố, Biệt thự…" />
@@ -171,6 +183,27 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
             <input type="url" value={f.linkDezon} onChange={set('linkDezon')} placeholder="https://dezon.vn/…" />
           </label>
         </div>
+      </section>
+
+      <section className="qs-pn-sec">
+        <h3>Hình ảnh dự án <i className="qs-pn-sub">(ảnh đầu tiên là ảnh bìa)</i></h3>
+        <input ref={anhRef} type="file" accept="image/*" multiple hidden onChange={e => { addAnh(e.target.files); e.target.value = '' }} />
+        <div className="qs-pim-drop" onClick={() => anhRef.current && anhRef.current.click()}
+          onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addAnh(e.dataTransfer.files) }}>
+          <Icon name="upload" size={22} />
+          <b>Kéo thả ảnh vào đây hoặc bấm để chọn</b>
+        </div>
+        {anh.length > 0 && (
+          <div className="qs-pn-anh">
+            {anh.map((x, j) => (
+              <div key={x.url} className={j ? '' : 'bia'} title={x.file.name}>
+                <img src={x.url} alt={x.file.name} />
+                {!j && <span>Ảnh bìa</span>}
+                <button type="button" title="Bỏ ảnh" onClick={() => setAnh(l => l.filter((y, k) => k !== j))}><Icon name="x" size={12} /></button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="qs-pn-sec">

@@ -210,6 +210,17 @@ export async function attachBoqFiles(maDA, files) {
   try { await api.setProjData(maDA, 'boqFiles', added); toast('Đã đính ' + added.length + ' file BOQ') } catch (e) { if (!isAuth(e)) toast('Lỗi lưu file BOQ: ' + errMsg(e)) }
 }
 
+/* Ảnh dự án chọn ở trang Nhập dự án (phiếu IT #51): tải lên kho tệp rồi ghi vào dữ liệu 'anhDuAn' của dự án vừa tạo */
+export async function attachProjImages(maDA, files) {
+  if (noDuan('edit')) return
+  const urls = []
+  for (const x of files) {
+    try { const r = await uploadRaw(x); if (r && r.url) urls.push(r.url) } catch (e) { toast('Tải ảnh "' + x.name + '" lỗi: ' + errMsg(e)) }
+  }
+  if (!urls.length) return
+  try { await api.setProjData(maDA, 'anhDuAn', urls); toast('Đã lưu ' + urls.length + ' ảnh dự án') } catch (e) { if (!isAuth(e)) toast('Lỗi lưu ảnh dự án: ' + errMsg(e)) }
+}
+
 /* Trang chi tiết "Sửa thông tin" (migration 0037): người duyệt lưu thẳng, người khác gửi yêu cầu chờ duyệt.
    -> kết quả của máy chủ ({applied, project} | {pending, id}) hoặc null nếu lỗi / không đổi gì */
 export async function editProjectForm(p, f, lyDo) {
