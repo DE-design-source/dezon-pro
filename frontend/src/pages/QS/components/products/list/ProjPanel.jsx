@@ -4,7 +4,8 @@ import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { inNode_, nodeName } from '../../../lib/tree.js'
-import { dezonUrl_, dezonLinkIn_ } from '../../../lib/dashModel.js'
+import { dezonUrl_, dezonLinkIn_, projOpts_ } from '../../../lib/dashModel.js'
+import SearchSelect from '../../common/SearchSelect'
 import { spRemoveFromProject } from './spActions'
 import { askCreateProject } from '../../project/projectActions'
 import ProductModal from '../../purchase/ProductModal'
@@ -74,11 +75,8 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
       onDrop={e => { e.preventDefault(); setOver(false); onDrop() }}
     >
       {part !== 'body' && head}
-      <select className="qspl-pp-sel" value={cur ? cur.maDA : ''} onChange={e => switchProject(e.target.value)}>
-        <option value="">— Chọn hoặc tạo dự án —</option>
-        {(projects || []).map(p => <option key={p.maDA} value={p.maDA}>{p.ten}</option>)}
-        <option value="__new__">＋ Tạo dự án mới…</option>
-      </select>
+      <SearchSelect className="sm qspl-pp-ss" allLabel={null} value={cur ? cur.maDA : ''} placeholder="Chọn hoặc tạo dự án - gõ để tìm"
+        options={projOpts_(projects).concat([['__new__', '＋ Tạo dự án mới…']])} onChange={switchProject} />
       {!cur
         ? <div className="qspl-pp-empty">Chưa chọn dự án.<br />Chọn dự án ở trên để bắt đầu ghi danh sản phẩm.</div>
         : (

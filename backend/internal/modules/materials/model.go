@@ -19,7 +19,7 @@ var dbNum = map[string]bool{
 const DocMaxMB = 300
 
 // docExt = DOC_EXT (S:977). Đuôi đã qua toLowerCase nên không cần cờ i.
-var docExt = regexp.MustCompile(`^(pdf|png|jpe?g|webp|gif|dwg|dxf|skp|zip|rar|7z|docx?|xlsx?|pptx?)$`)
+var docExt = regexp.MustCompile(`^(pdf|png|jpe?g|webp|gif|dwg|dxf|skp|zip|rar|7z|docx?|xlsx?|pptx?|mp4|mov|m4v)$`)
 
 const (
 	nhanTen     = "TÊN SẢN PHẨM"

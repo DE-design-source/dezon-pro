@@ -8,9 +8,9 @@ import { uploadRaw, mediaUrl } from '../../QS/api/files'
    Props: kind, label, items [{name, url}], onChange(items), onBusy(số tệp đang tải lên). Ref: add(files) - LeadModal chuyển tệp dán ở cấp bước Nâng cao vào đây */
 const ACCEPT = {
   img: '.png,.jpg,.jpeg,.jfif,.webp,.gif',
-  file: '.pdf,.dwg,.dxf,.skp,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx',
+  file: '.pdf,.dwg,.dxf,.skp,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.mov,.m4v',
 }
-const HINT = { img: 'PNG, JPG, JFIF, WEBP, GIF', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint' }
+const HINT = { img: 'PNG, JPG, JFIF, WEBP, GIF', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint, video MP4/MOV' }
 const okExt = (kind, name) => ACCEPT[kind].split(',').indexOf('.' + String(name).split('.').pop().toLowerCase()) >= 0
 /* Đuôi theo kiểu MIME cho tệp không tên / không đuôi (ảnh dán, ảnh kéo từ web) */
 const MIME_EXT = {
@@ -20,6 +20,7 @@ const MIME_EXT = {
   'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'application/vnd.ms-powerpoint': 'ppt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov',
 }
 const stamp_ = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) }
 /* Ảnh chụp màn hình dán vào thường tên "image.png" / không tên: đặt lại 'anh-<thời gian>.<đuôi theo mime>' */

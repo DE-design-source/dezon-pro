@@ -217,7 +217,7 @@ export default function ProjectGallery() {
                   {isCur && <span className="cur">Đang mở</span>}
                   {link && (
                     <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
-                      onClick={e => e.stopPropagation()}><Icon name="link" size={13} /> Dezon.vn</a>
+                      onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>
                   )}
                 </div>
                 {/* khung thông tin: tên · nhà cung cấp · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}

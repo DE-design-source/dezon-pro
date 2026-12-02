@@ -472,6 +472,19 @@
 /* Ít cột thì lưới thu hẹp vào giữa (3 cột = 85% bề ngang, 2 cột = 77,5%, từ 5 cột trở lên = đủ bề ngang); ảnh bìa thấp hơn (16:9) */
 .qs-pg-grid.big, .qs-pg-grid.small{width:100%; max-width:calc(100% - max(0%, (5 - var(--cols, 4)) * 7.5%)); margin:0 auto;}
 .qs-pg-grid.big .qs-pg-cover, .qs-pg-grid.small .qs-pg-cover{aspect-ratio:16 / 9;}
+/* Nhãn trên ảnh bìa (trạng thái · Đang mở · Dezon.vn) nhỏ dần theo số cột, không đè nhau; ảnh quá hẹp thì chip Dezon chỉ còn biểu tượng (phiếu IT #80) */
+.qs-pg-cover{container-type:inline-size;}
+.qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.big .qs-pg-cover .cur, .qs-pg-grid.big .qs-pg-cover .dz,
+.qs-pg-grid.small .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .cur, .qs-pg-grid.small .qs-pg-cover .dz{
+  --pg-in:calc(4px + 40px / var(--cols, 4)); font-size:calc(8px + 18px / var(--cols, 4)); padding:2px calc(3px + 24px / var(--cols, 4)); line-height:1.4;}
+.qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .st{left:var(--pg-in); bottom:var(--pg-in); max-width:calc(55% - var(--pg-in)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; box-sizing:border-box;}
+.qs-pg-grid.big .qs-pg-cover .cur, .qs-pg-grid.small .qs-pg-cover .cur{left:var(--pg-in); top:var(--pg-in);}
+.qs-pg-grid.big .qs-pg-cover .dz, .qs-pg-grid.small .qs-pg-cover .dz{right:var(--pg-in); bottom:var(--pg-in); gap:3px; box-sizing:border-box; white-space:nowrap;}
+.qs-pg-cover .dz svg{flex:none;}
+@container (max-width:260px){
+  .qs-pg-cover .dz .t{display:none;}
+  .qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .st{max-width:calc(100% - 3 * var(--pg-in) - 22px);}
+}
 /* Khoảng cách đều: khe dưới thanh đầu trang = khe giữa các thẻ (--pg-gap); nhãn "Nhà cung cấp (n):" trước chip */
 .qs-pg-grid.big, .qs-pg-grid.small{--pg-gap:calc(36px - var(--cols, 4) * 2.5px); gap:var(--pg-gap); margin-top:calc(var(--pg-gap) - 16px);}
 .qs-pg-ncc{align-items:center;}

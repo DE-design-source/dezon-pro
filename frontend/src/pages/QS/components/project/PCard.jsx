@@ -3,7 +3,8 @@ import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { cpTong_, daScope_ } from '../../lib/totals.js'
 import { money, safeUrl_ } from '../../lib/format.js'
-import { dezonUrl_, ttChuan_ } from '../../lib/dashModel.js'
+import { dezonUrl_, ttChuan_, projOpts_ } from '../../lib/dashModel.js'
+import SearchSelect from '../common/SearchSelect'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectShell'
 import { projInfoModal, dezonSet_ } from './projectActions'
 import { useQsStore } from '../../state/store'
@@ -44,18 +45,13 @@ export default function PCard() {
   const openInfo = () => { if (cur) projInfoModal(cur.maDA) }
   const stop = e => e.stopPropagation()
   /* Ô chọn dự án đứng ở đầu băng, thay cho tên dự án (tên đang chọn hiện ngay trong ô) */
+  /* gõ chữ để tìm, tên xếp A-Z (phiếu IT #77, #78) */
   const sel = (
-    <select
-      className={folded ? 'qs-bd-bar-select qs-pc-sel-title' : 'qs-pc-sel qs-pc-sel-title'}
-      title="Đổi dự án đang làm việc"
-      onClick={stop}
-      value={cur ? cur.maDA : ''}
-      onChange={e => selectProject(e.target.value)}
-    >
-      {projects.length
-        ? projects.map(x => <option key={x.maDA} value={x.maDA}>{x.ten}</option>)
-        : <option value="">— Chưa có dự án —</option>}
-    </select>
+    <span title="Đổi dự án đang làm việc - gõ tên để tìm" onClick={stop}>
+      <SearchSelect className={folded ? 'qs-pc-ss f' : 'qs-pc-ss'} allLabel={null} value={cur ? cur.maDA : ''}
+        options={projOpts_(projects)} placeholder={projects.length ? 'Chọn dự án - gõ để tìm' : '— Chưa có dự án —'}
+        onChange={v => { if (v) selectProject(v) }} />
+    </span>
   )
   const fold = (
     <button type="button" className={folded ? 'qs-bd-bar-toggle' : 'qs-pc-fold'} title="Thu gọn / mở băng thông tin dự án"

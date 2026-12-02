@@ -590,7 +590,9 @@
 .qspl-pp-price{margin-top:2px; font-size:12.5px; font-weight:700; color:var(--text); white-space:nowrap;}
 /* Panel: gạch ngăn giữa 3 phần (tiêu đề · ô chọn dự án · danh sách sản phẩm) */
 .qspl-pp-head{padding-bottom:10px; border-bottom:1px solid var(--border);}
-.qspl-pp-sel + .qspl-pp-sub2, .qspl-pp-sel + .qspl-pp-empty{padding-top:10px; border-top:1px solid var(--border);}
+.qspl-pp-sel + .qspl-pp-sub2, .qspl-pp-sel + .qspl-pp-empty,
+.qspl-pp-ss + .qspl-pp-sub2, .qspl-pp-ss + .qspl-pp-empty{padding-top:10px; border-top:1px solid var(--border);}
+.qspl-pp-ss .qsc-ss-in input{font-weight:600;}
 /* Dòng sản phẩm của panel dùng thẻ .qs-bd-product của Bóc tách: danh sách liền, vạch ngăn giữa các thẻ, không kéo được */
 .qspl-pp-list{gap:0;}
 .qspl-pp-list .qspl-pp-prod{cursor:default; padding:14px 6px 12px 2px;}

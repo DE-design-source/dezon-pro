@@ -57,6 +57,9 @@ export const NEN_TANG = ['Dezon.vn', 'Dezon Pro']
 /* Loại dự án (phiếu IT #38): gợi ý, người dùng gõ giá trị khác được */
 export const LOAI_DU_AN = ['Nhà phố', 'Biệt thự', 'Căn hộ', 'Văn phòng', 'Nhà hàng / Cafe', 'Khách sạn / Resort', 'Showroom / Cửa hàng', 'Trường học', 'Nhà xưởng', 'Khác']
 export const nenTangOf = x => String(x.nenTang || '').trim() || (String(x.linkDezon || '').trim() ? 'Dezon.vn' : 'Dezon Pro')
+/* Ô chọn dự án (băng dự án, Sản phẩm trong dự án, Ghi danh vào dự án): xếp theo tên A-Z, [maDA, tên] cho SearchSelect (phiếu IT #77-79) */
+export const projOpts_ = ps => (ps || []).map(p => [p.maDA, String(p.ten || p.maDA)])
+  .sort((a, b) => a[1].localeCompare(b[1], 'vi', { sensitivity: 'base', numeric: true }))
 // Chuẩn hoá link người dán: thêm https:// nếu thiếu; lạ = không thuộc dezon.vn (bản gốc hỏi lại trước khi lưu)
 export function dezonLinkIn_(v){
   v=String(v==null?'':v).trim();

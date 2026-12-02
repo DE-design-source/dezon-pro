@@ -187,6 +187,18 @@ html[data-theme="dark"] .qs-pc-node .qs-bd-seg button.on{background:var(--dash-a
 .qs-pc-main{min-width:0; gap:8px;}
 .qs-pc-top{gap:6px;}
 .qs-pc-sel.qs-pc-sel-title{height:30px; min-width:130px; max-width:220px; font-size:14px;}
+/* Ô chọn dự án gõ để tìm (SearchSelect, phiếu IT #77 #78) trên nền băng tối; danh sách xổ ra rộng hơn ô để đọc đủ tên */
+.qs-pc-ss{width:220px;}
+.qs-pc-ss .qsc-ss-in, .qs-pc-ss.has .qsc-ss-in{height:30px; border-radius:9px; border-color:rgba(255,255,255,.2); background:rgba(255,255,255,.08); color:rgba(255,255,255,.75);}
+.qs-pc-ss .qsc-ss-in:hover{border-color:rgba(255,255,255,.4);}
+.qs-pc-ss.open .qsc-ss-in{border-color:#fff;}
+.qs-pc-ss .qsc-ss-in input{color:#fff; font-size:14px; font-weight:700;}
+.qs-pc-ss .qsc-ss-in input::placeholder{color:#fff; opacity:.85;}
+.qs-pc-ss.open .qsc-ss-in input::placeholder{color:rgba(255,255,255,.6);}
+.qs-pc-ss .qsc-ss-pop{right:auto; width:max(100%, 380px); z-index:60; white-space:normal;}
+.qs-pc-ss.f{width:200px;}
+.qs-pc-ss.f .qsc-ss-in{height:22px; border-radius:6px; padding:0 6px; gap:5px;}
+.qs-pc-ss.f .qsc-ss-in input{font-size:11.5px; font-weight:600;}
 .qs-pc-status{font-size:10px; padding:1px 7px;}
 .qs-pc-edit{width:24px; height:24px;}
 .qs-pc-node{min-width:0;}
