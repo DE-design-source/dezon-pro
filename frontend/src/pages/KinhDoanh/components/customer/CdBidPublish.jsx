@@ -111,11 +111,19 @@ export default function CdBidPublish({ lead: l, onPatch }) {
             ))}
           </div>
           <div className="cd-bp-hint">Để trống ngày mở thầu = ngày gạt Mời thầu; để trống hạn đóng thầu = 30 ngày sau ngày gạt Mời thầu.</div>
-          <label className="cd-bp-f"><span>Mô tả</span>
-            <textarea className="cd-task-in" rows={5} value={f.bidDescription} onChange={e => set('bidDescription', e.target.value)}
+          {/* div, không label: label chứa nút thì gắn vào nút chứ không vào ô mô tả */}
+          <div className="cd-bp-f"><span className="cd-bp-fh">Mô tả
+            {String(l.concept || '').trim() && (
+              <button type="button" className="cd-bp-copy" title="Chép nội dung Concept vào ô Mô tả (chưa lưu, xem lại rồi bấm Lưu)"
+                onClick={() => set('bidDescription', [String(f.bidDescription || '').trim(), String(l.concept).trim()].filter(Boolean).join('\n\n'))}>
+                Lấy từ Concept
+              </button>
+            )}
+            </span>
+            <textarea className="cd-task-in" rows={5} aria-label="Mô tả" value={f.bidDescription} onChange={e => set('bidDescription', e.target.value)}
               placeholder={'1. Hiện trạng\n- Đất trống 300 m²\n2. Nhu cầu\n- Thiết kế 5 tầng'} />
-            <em>Dòng "1. Tiêu đề" thành tiêu đề, dòng "- ..." thành gạch đầu dòng.</em>
-          </label>
+            <em>Dòng "1. Tiêu đề" thành tiêu đề, dòng "- ..." thành gạch đầu dòng. Lấy từ Concept: xoá ghi chú nội bộ (giá, nhận xét khách) trước khi lưu, mô tả hiện công khai.</em>
+          </div>
           <label className="cd-bp-f"><span>Thông báo kết quả</span>
             <textarea className="cd-task-in" rows={2} value={f.bidResult} placeholder="Để trống khi chưa có kết quả" onChange={e => set('bidResult', e.target.value)} />
           </label>
