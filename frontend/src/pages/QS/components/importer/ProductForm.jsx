@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import StatusView from '../common/StatusView'
 import { useQs } from '../../state/QsData'
 import { useQsStore } from '../../state/store'
-import { coSpec_, nganhCuaSP_ } from '../../lib/productFields'
+import { coSpec_, nganhCuaSP_, giaErr_ } from '../../lib/productFields'
 import { money } from '../../lib/format'
 import { mediaUrl } from '../../api/files'
 import ImgUpBlock from './ImgUpBlock'
@@ -90,7 +90,15 @@ function DbField({ f, idx, vals, vs, goiY, maCo }) {
           {co.length > 2 ? ' và ' + (co.length - 2) + ' SP khác' : ''}</small> : null}
       </>
     )
-  } else inner = <input type={type === 'num' ? 'number' : 'text'} placeholder={ph} value={val} onChange={e => set(e.target.value)} />
+  } else {
+    const loi = lark === 'GIÁ BÁN LẺ' || lark === 'CHIẾT KHẤU ĐẠI LÝ (%)' ? giaErr_({ [lark]: val }) : ''
+    inner = (
+      <>
+        <input className={loi ? 'qsi-trung' : undefined} type={type === 'num' ? 'number' : 'text'} min={type === 'num' ? 0 : undefined} placeholder={ph} value={val} onChange={e => set(e.target.value)} />
+        {loi ? <small className="qsi-trung-m">{loi}</small> : null}
+      </>
+    )
+  }
   return (
     <div className={'qsi-field' + (type === 'doc' ? ' qsi-docfield' : '')}>
       <label>{isVs && vs.SPEC ? vs.SPEC.METRIC[lark][1] : label}{req ? <Star /> : null}</label>

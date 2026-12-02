@@ -256,6 +256,7 @@ const MP_GROUPS = [
   ['khachHang', 'Khách hàng', x => String(x.khachHang || '').trim()],
   ['khuVuc', 'Khu vực', kv_],
   ['trangThai', 'Trạng thái', x => String(x.trangThai || '').trim() || 'Bản nháp'],
+  ['loaiHinh', 'Loại dự án', x => String(x.loaiHinh || '').trim()],
   ['phanKhuc', 'Phân khúc', x => String(x.phanKhuc || '').trim()],
   ['quyMo', 'Quy mô', x => String(x.quyMo || '').trim()],
 ]

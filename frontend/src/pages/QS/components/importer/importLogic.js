@@ -5,7 +5,7 @@ import * as api from '../../api/qsApi'
 import { getState, subscribe, reloadProducts, reloadLines } from '../../state/store'
 import { denyQs } from '../../state/qsAccess'
 import { qsToast, qsConfirm, qsAlert } from '../common/dialogs'
-import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_ } from '../../lib/productFields'
+import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_, giaErr_ } from '../../lib/productFields'
 import { tkNum_ } from '../../lib/format'
 import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
 import { nodeName } from '../../lib/tree'
@@ -30,7 +30,7 @@ export function vsApply_(hmRaw, loai, specs) {
 /* Giá đại lý tự tính = Giá bán lẻ × (1 − %CK) (dbCalcDaiLy, nhap.js:280-284) */
 export function dbCalcDaiLy_(vals) {
   const g = Number(vals['GIÁ BÁN LẺ']) || 0, ck = Number(vals['CHIẾT KHẤU ĐẠI LÝ (%)']) || 0
-  return g ? Math.round(g * (1 - ck / 100)) : ''
+  return g > 0 && ck >= 0 && ck <= 100 ? Math.round(g * (1 - ck / 100)) : ''
 }
 
 
@@ -93,8 +93,10 @@ export async function tdSave_(specs, setBtn) {
     if (m) data[lb] = String(m[pk]).trim()
   })
   const ten = String(data['TÊN SẢN PHẨM'] || '').trim(); if (!ten) { toast('Nhập Tên sản phẩm'); return }
+  const giaLoi = giaErr_(data); if (giaLoi) { toast(giaLoi); return }
   // biến thể dạng bảng (VariantTable): mỗi dòng có nội dung = 1 sản phẩm
   const vCols = varCols_(ngIn, SPEC, hmVS), vRows = (F.varRows || []).filter(varRowCo_)
+  if (vRows.some(r => tkNum_(r.gia) < 0)) { toast('Giá bán lẻ của biến thể không được âm'); return }
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
     if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
@@ -103,6 +105,10 @@ export async function tdSave_(specs, setBtn) {
     if (vRows.length) thieu = thieu.filter(lb => !vRows.every(r => String((r.v || {})[lb] || '').trim()))
     if (thieu.length) { toast(hmVS + ' cần nhập: ' + thieu.map(lb => SPEC.METRIC[lb][1]).join(', ')); return }
   }
+  // thiếu trường có dấu * -> hỏi trước; không đồng ý thì giữ nguyên mọi thứ đã nhập trong form (phiếu IT #40)
+  const thieuCo = impFlat_(ngIn, specs).filter(f => f[3] && f[2] !== 'calc' && f[6] !== 'vs' && f[0] !== 'ĐƠN VỊ TÍNH' && f[0] !== 'TRẠNG THÁI' && !data[f[0]]
+    && !(vRows.length && vRows.every(r => (f[0] === 'MÃ SẢN PHẨM' ? String(r.ma || '').trim() : f[0] === 'GIÁ BÁN LẺ' ? tkNum_(r.gia) > 0 : String((r.v || {})[f[0]] || '').trim()))))
+  if (thieuCo.length && !await qsConfirm('Sản phẩm "' + ten + '" còn thiếu ' + thieuCo.length + ' trường bắt buộc (*): ' + thieuCo.map(f => f[1]).join(', ') + '. Vẫn đưa vào danh sách chờ? Bấm Huỷ để nhập tiếp, thông tin đã nhập được giữ nguyên.')) return
   delete data['GIÁ ĐẠI LÝ']
   if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son' ? 'Thùng' : 'Cái')
   if (!data['TRẠNG THÁI']) data['TRẠNG THÁI'] = 'Đang kinh doanh'

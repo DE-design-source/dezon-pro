@@ -127,6 +127,10 @@ func (s *Service) ImportCommit(ctx context.Context, a *actor.Actor, products any
 				continue
 			}
 		}
+		if err := kiemGia(data); err != nil {
+			errs = append(errs, omap.Of("i", float64(i), "ten", tenLoi, "error", err.Error()))
+			continue
+		}
 		r, err := s.SaveDbProduct(ctx, a, data, omap.Of("noAudit", true, "macDinh", macDinh))
 		if err != nil {
 			errs = append(errs, omap.Of("i", float64(i), "ten", tenLoi, "error", err.Error()))

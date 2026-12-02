@@ -5,6 +5,15 @@
    IMP_TRUC / impGon_ 598-600 · IMP_LOAI 723-724 · COL2PROP / SP_* sanpham.js:161-180 · DB_LABEL2COL_ / SP_COL2LABEL_ 1941-1962
    spSpec_ / vsVal_ / vsNhom_ / vsChip_ app.js:1178-1184, 1220-1224 */
 
+import { tkNum_ } from './format.js'
+
+/* Giá bán lẻ âm / %Chiết khấu ngoài 0-100 -> câu báo lỗi ('' = hợp lệ); máy chủ kiểm lại: kiemGia (materials/service_write.go) */
+export function giaErr_(d){
+  if(tkNum_(d['GIÁ BÁN LẺ'])<0) return 'Giá bán lẻ không được âm';
+  var ck=tkNum_(d['CHIẾT KHẤU ĐẠI LÝ (%)']);
+  return ck<0||ck>100 ? '%Chiết khấu phải từ 0 đến 100' : '';
+}
+
 // Phẳng hoá nhóm trường (DB_FLAT = mọi trường theo thứ tự nhóm)
 export function flat_(groups){ var out=[]; groups.forEach(function(gr){ gr.f.forEach(function(f){ out.push(f); }); }); return out; }
 

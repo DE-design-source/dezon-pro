@@ -380,6 +380,18 @@ func (s *Service) UpdateDbProductTracked(ctx context.Context, a *actor.Actor, ke
 
 // ───────────── Cửa ngõ kiểm quyền (A:529-545) ─────────────
 
+// kiemGia: giá bán lẻ âm / %chiết khấu ngoài 0-100 -> 400 tiếng Việt thay cho lỗi ràng buộc của database (phiếu IT #54).
+// data không có cột giá -> bỏ qua. Chỉ ở cửa ngõ Gated và nhập file; hàm lõi SaveDbProduct giữ như bản Node (test golden).
+func kiemGia(data *omap.Map) error {
+	if qscore.N(data.Val("GIÁ BÁN LẺ")) < 0 {
+		return apperr.BadRequest("Giá bán lẻ không được âm")
+	}
+	if ck := qscore.N(data.Val("CHIẾT KHẤU ĐẠI LÝ (%)")); ck < 0 || ck > 100 {
+		return apperr.BadRequest("%Chiết khấu phải từ 0 đến 100")
+	}
+	return nil
+}
+
 // UpdateProductGated = updateProductGated (A:529-533).
 func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key any, data any) (*omap.Map, error) {
 	edit, _, _, err := s.SpPerms(ctx, a)
@@ -388,6 +400,9 @@ func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key an
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
+	}
+	if err := kiemGia(jsval.AsMap(data)); err != nil {
+		return nil, err
 	}
 	r, err := s.UpdateDbProductTracked(ctx, a, key, data, nil)
 	if err == nil && r != nil && r.Val("updated") == true {
@@ -404,6 +419,9 @@ func (s *Service) CreateProductGated(ctx context.Context, a *actor.Actor, data a
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền thêm/sửa sản phẩm")
+	}
+	if err := kiemGia(jsval.AsMap(data)); err != nil {
+		return nil, err
 	}
 	r, err := s.SaveDbProduct(ctx, a, jsval.AsMap(data), nil)
 	if err == nil && r != nil {

@@ -26,6 +26,9 @@ export default function ImportTab() {
   const [specTry, setSpecTry] = useState(0)
   const rootRef = useRef(null)
   const [kpi, setKpi] = useState(null)   // số tổng theo kỳ của "Ghi nhận dữ liệu nhập" (ImportStats báo lên)
+  // thu gọn cột "Ghi nhận dữ liệu nhập" cho form rộng hơn (phiếu IT #49), nhớ trên máy
+  const [gon, setGonSt] = useState(() => { try { return localStorage.getItem('qs_imp_gon') === '1' } catch (e) { return false } })
+  const setGon = v => { setGonSt(v); setFly(f => (f === 'chart' ? null : f)); try { localStorage.setItem('qs_imp_gon', v ? '1' : '0') } catch (e) { /* bỏ qua */ } }
   const [fly, setFly] = useState(null)   // khung mở sang phải cột trái: 'chart' (biểu đồ lớn) / 'recent' (Sản phẩm vừa nhập) - mỗi lúc 1 khung
 
   useEffect(() => {
@@ -93,9 +96,13 @@ export default function ImportTab() {
               <Stat label="Thương hiệu" val={kpi.nBrand} />
             </>}
           </div>
-          <div className="qsi-layout" ref={layRef}>
+          <div className={'qsi-layout' + (gon ? ' gon' : '')} ref={layRef}>
             {/* panel "Sản phẩm vừa nhập" bên trái, rộng bằng cột trái của các tab khác (Bóc tách / Danh sách SP: 440px, màn <= 1280px: 340px) */}
             <div className="qsi-left">
+              <button type="button" className="qsi-gon-btn" aria-expanded={!gon} onClick={() => setGon(!gon)} title={gon ? 'Mở rộng phần ghi nhận dữ liệu nhập' : 'Thu gọn phần ghi nhận dữ liệu nhập'}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={gon ? 'm9 18 6-6-6-6' : 'm15 18-6-6 6-6'} /></svg>
+                {gon ? 'Mở rộng ghi nhận' : 'Thu gọn'}
+              </button>
               <ImportStats onKpi={setKpi} open={fly === 'chart'} onOpen={b => setFly(b ? 'chart' : null)} />
               <RecentPanel specs={specs} onEditOpen={toTop} open={fly === 'recent'} onOpen={b => setFly(b ? 'recent' : null)} />
             </div>

@@ -4,7 +4,7 @@ import { useQs } from '../../state/QsData'
 import { qsToast as toast } from '../common/dialogs'
 import { showTab } from '../../state/store'
 import { importProjectForm, attachBoqFiles } from './projectActions'
-import { NEN_TANG, nenTangOf } from '../../lib/dashModel.js'
+import { NEN_TANG, nenTangOf, LOAI_DU_AN } from '../../lib/dashModel.js'
 import './gallery.css'
 
 /* Trang "Nhập dự án" (mở từ nút Nhập dự án của Danh sách dự án): cùng khung với trang chi tiết (ProjectDetail),
@@ -22,7 +22,7 @@ import './gallery.css'
    noDash ẩn thẻ "Tạo BOQ từ Dezon Pro". */
 const TRANG_THAI = ['Bản nháp', 'Đang thực hiện', 'Hoàn thành']
 const EMPTY = {
-  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '',
+  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', loaiHinh: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '',
   trangThai: TRANG_THAI[0], tienDo: 0, maBaoGia: '', vat: '0', linkDezon: '', nhuCau: '', hienTrang: '', ghiChu: '',
 }
 const BOQ_ACCEPT = '.xlsx,.xls,.csv,.pdf'
@@ -147,6 +147,11 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           {fld('Quy mô', 'quyMo', { placeholder: 'VD: 1 trệt 2 lầu' })}
           {fld('Tổng diện tích (m²)', 'tongDT', { inputMode: 'decimal' })}
           {fld('Diện tích báo giá (m²)', 'dtBaoGia', { inputMode: 'decimal' })}
+          <label className="qs-field">
+            <span>Loại dự án</span>
+            <input list="qs-loai-da-moi" value={f.loaiHinh} onChange={set('loaiHinh')} placeholder="Chọn hoặc tự gõ: Nhà phố, Biệt thự…" />
+            <datalist id="qs-loai-da-moi">{LOAI_DU_AN.map(o => <option key={o} value={o} />)}</datalist>
+          </label>
           <label className="qs-field">
             <span>Trạng thái</span>
             <select value={f.trangThai} onChange={set('trangThai')}>

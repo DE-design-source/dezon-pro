@@ -30,7 +30,7 @@ import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
   spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
   SP_PER, spPageNums_, spNodeCount_, spScopeProducts_, SP_FLT_EMPTY, spFltCount_, spAnyFilter_, spSortNext_,
-  spDataList_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spTrungSet_, spTrungK_, spDistinctVals_,
+  spDataList_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spColVal_, spTrungSet_, spTrungK_, spDistinctVals_,
 } from './spModel'
 import {
   spFav, spFavBulk, spDuyet, spDuyetBulk, undoSubscribe, undoGet, spUndo_, spExportXlsx, spAddManyToProject_, spAddToProject,
@@ -322,6 +322,9 @@ export default function ProductList() {
 
   const skuMap = useMemo(() => spSkuMap_(products), [products])
   const scope = useMemo(() => spScopeProducts_(products, node), [products, node])
+  /* Tất cả hạng mục: danh sách chọn cột chỉ còn cột đang bật hoặc có dữ liệu ở các SP đang hiện (phiếu IT #13), không trộn cột mọi ngành */
+  const stripCols = useMemo(() => (node || U.edit ? colList : colList.filter(c => c.kind !== 'gen' || visCols.indexOf(c) >= 0
+    || full.some(p => { const v = spColVal_(p, c.k); return v != null && String(v).trim() !== '' && v !== 0 }))), [node, U.edit, colList, visCols, full])
   const ptCount = useMemo(() => ctSyncTemplate_(ptTemplateNew_(), congTac).tpl.filter(s => !s.an).reduce((a, s) => a + (s.items || []).length, 0), [congTac])
   const nodeCount = code => (code === '3.1' ? ptCount : spNodeCount_(products, code))
 
@@ -491,7 +494,7 @@ export default function ProductList() {
   }
   function editP(p, mode) {
     if (denyQs('sanpham', mode === 'copy' || mode === 'variant' || mode === 'nbt' ? 'create' : 'edit')) return
-    if (!p.ma) { toast('Sản phẩm chưa có mã — không cập nhật được'); return }
+    if (!p.ma && (mode === 'copy' || mode === 'variant' || mode === 'nbt')) { toast('Sản phẩm chưa có mã — sửa sản phẩm, nhập mã rồi mới tạo biến thể / sao chép được'); return }
     setDlg({ kind: 'edit', p, mode: mode || 'edit' })
   }
   function cbToggle(p) {
@@ -684,7 +687,7 @@ export default function ProductList() {
                 </div>
                 <div className="qspl-lay qspl-colmod qspl-mod" role="group" aria-label="Cột hiển thị">
                   <button type="button" className={`qspl-colbtn${folded ? '' : ' on'}`} title="Ẩn / hiện các chip cột" onClick={() => (folded ? setFolded(foldColsToggle_()) : closeStrip())}>
-                    <span>Cột hiển thị</span><b>{visCols.length}/{colList.length}</b><i className="fold-ic" />
+                    <span>Cột hiển thị</span><b>{visCols.length}/{stripCols.length}</b><i className="fold-ic" />
                   </button>
                   <button type="button" className={`qspl-presetbtn${pop && pop.kind === 'preset' ? ' on' : ''}`} aria-label="Chọn nhanh bộ cột"
                     title={'Chọn nhanh bộ cột — đang dùng: ' + quick.nhan + ' ' + quick.on + '/' + quick.total}
@@ -780,7 +783,7 @@ export default function ProductList() {
               {!folded && (
                 <div className="qs-bd-strip qs-bd-colmod qspl-colbox">
                   {(() => {
-                    const ds = colList.filter(c => c.k !== 'stt' && c.k !== 'ten'), khop = colQ.trim() ? ds.filter(colKhop_) : ds
+                    const ds = stripCols.filter(c => c.k !== 'stt' && c.k !== 'ten'), khop = colQ.trim() ? ds.filter(colKhop_) : ds
                     return (
                       <div className="qspl-colfind">
                         <span className="in"><QsIcon name="search" size={13} />
@@ -796,7 +799,7 @@ export default function ProductList() {
                       </div>
                     )
                   })()}
-                  {colList.filter(c => c.k !== 'stt' && c.k !== 'ten' && (!colQ.trim() || colKhop_(c))).map(c => {
+                  {stripCols.filter(c => c.k !== 'stt' && c.k !== 'ten' && (!colQ.trim() || colKhop_(c))).map(c => {
                     const on = !!spColOn_(colOn, c.k), gia = SP_PRICE_COLS.indexOf(c.k) >= 0
                     return <button type="button" key={c.k} className={`qs-bd-strip-chip qs-colchip${on ? ' on' : ''}${gia ? ' sp-hl' : ''}${c.k === 'thumb' || c.k === 'thuong_hieu' ? ' sp-hl2' : ''}`}
                       title={on ? 'Đang hiện — bấm để ẩn' : 'Đang ẩn — bấm để hiện'} onClick={() => colToggle(c.k)}>{c.label}</button>

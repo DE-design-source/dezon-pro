@@ -54,6 +54,8 @@ export function dezonHost_(u){ try{ return new URL(u).hostname; }catch(e){ retur
 export function dezonUrl_(u){ u=String(u||'').trim(); return /^https?:\/\//i.test(u)?u:('https://'+u); }
 /* Nền tảng dự án (cột projects.platform, migration 0050): giá trị đã chọn; chưa chọn thì Dezon.vn = đã gắn link dezon.vn, Dezon Pro = chưa gắn */
 export const NEN_TANG = ['Dezon.vn', 'Dezon Pro']
+/* Loại dự án (phiếu IT #38): gợi ý, người dùng gõ giá trị khác được */
+export const LOAI_DU_AN = ['Nhà phố', 'Biệt thự', 'Căn hộ', 'Văn phòng', 'Nhà hàng / Cafe', 'Khách sạn / Resort', 'Showroom / Cửa hàng', 'Trường học', 'Nhà xưởng', 'Khác']
 export const nenTangOf = x => String(x.nenTang || '').trim() || (String(x.linkDezon || '').trim() ? 'Dezon.vn' : 'Dezon Pro')
 // Chuẩn hoá link người dán: thêm https:// nếu thiếu; lạ = không thuộc dezon.vn (bản gốc hỏi lại trước khi lưu)
 export function dezonLinkIn_(v){

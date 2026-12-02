@@ -2,7 +2,7 @@
    nhập hàng loạt từ file Excel. Spec ngành là tham số specs = {VS_SPEC, SON_SPEC, CT_SPEC, DL_SPEC}. */
 import * as api from '../../api/qsApi'
 import { qsToast, qsConfirm } from '../common/dialogs'
-import { coSpec_, specNganh_, nganhCuaSP_ } from '../../lib/productFields'
+import { coSpec_, specNganh_, nganhCuaSP_, giaErr_ } from '../../lib/productFields'
 import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_ } from './importStore'
 import { pendNganhLoai_, pendFormOf_, ghiDs_, ndOfNganh_ } from './importLogic'
 import { getState } from '../../state/store'
@@ -72,7 +72,18 @@ export function impVsCheck_(p, nganh, specs) {
   const cho = SP.labelsOf(hm)
   Object.keys(SP.METRIC).forEach(lb => { if (cho.indexOf(lb) < 0) out.na[lb] = 1 })
   SP.HM[hm].req.forEach(lb => { if (!String(raw[lb] || '').trim()) { out.thieu[lb] = 1; out.loi.push('thiếu ' + SP.METRIC[lb][1]) } })
+  const giaLoi = giaErr_(raw); if (giaLoi) { out.loi.push(giaLoi); out.thieu[/^Giá/.test(giaLoi) ? 'GIÁ BÁN LẺ' : 'CHIẾT KHẤU ĐẠI LÝ (%)'] = 1 }
   return out
+}
+/* Ô Excel định dạng % đọc ra số thập phân (60% -> 0,6): cả cột đều trong khoảng 0-1 và có số lẻ -> nhân 100 (phiếu IT #47).
+   Có dòng > 1 thì file đang ghi thẳng số %, giữ nguyên. Trả true nếu đã đổi. */
+const CK_LB = 'CHIẾT KHẤU ĐẠI LÝ (%)'
+export function ckTile_(products) {
+  const rows = products.filter(p => p._raw && String(p._raw[CK_LB] == null ? '' : p._raw[CK_LB]).trim() && !/%/.test(String(p._raw[CK_LB])))
+  const num = p => Number(String(p._raw[CK_LB]).trim().replace(',', '.'))
+  if (!rows.length || !rows.every(p => num(p) >= 0 && num(p) <= 1) || !rows.some(p => num(p) > 0 && num(p) < 1)) return false
+  rows.forEach(p => { p._raw[CK_LB] = String(Math.round(num(p) * 10000) / 100) })
+  return true
 }
 export async function impParseFile_(f, specs) {
   const ext = (f.name.split('.').pop() || '').toLowerCase()
@@ -99,12 +110,27 @@ export async function impParseFile_(f, specs) {
     const products = res.products || []
     // Ảnh KHÔNG lấy từ file: người dùng tự tải ảnh chính / chi tiết cho từng SP sau khi đọc file
     products.forEach(p => { p.hinhAnh = '' })
+    if (ckTile_(products)) toast('Cột chiết khấu trong file là dạng phần trăm (0,6 = 60%) — đã đổi về số %')
     if (!res.count) {
       bulkSet_({ products, headers: res.headers || [], nganh, res, msg: { kind: 'err', text: 'Không đọc được sản phẩm nào (kiểm tra cột Tên sản phẩm).' } })
       return
     }
     bulkSet_(b => ({ products, headers: res.headers || [], nganh, res, msg: null, ver: (b.ver || 0) + 1 }))
   } catch (e) { bulkSet_({ msg: { kind: 'err', text: 'Lỗi đọc file: ' + e.message } }) }
+}
+/* Bỏ các dòng khỏi bảng xem trước (chưa vào danh sách chờ, chưa vào Database); hết dòng thì đóng bảng (phiếu IT #56) */
+export function impRemoveRows_(list) {
+  const bo = new Set(list)
+  bulkSet_(b => {
+    const products = (b.products || []).filter(p => !bo.has(p))
+    return products.length ? { products } : { products: [], headers: [], res: null, msg: null, fileSeq: (b.fileSeq || 0) + 1 }
+  })
+}
+/* Dòng chưa đủ dữ liệu: lỗi thông số theo ngành, thiếu tên / mã / giá, hoặc chưa có ảnh chính */
+export function impThieu_(p, nganh, specs) {
+  const raw = p._raw || {}, co = k => String(raw[k] == null ? '' : raw[k]).trim()
+  if (coSpec_(nganh) && impVsCheck_(p, nganh, specs).loi.length) return true
+  return !(co('TÊN SẢN PHẨM') || p.ten) || !(co('MÃ SẢN PHẨM') || p.ma) || !co('GIÁ BÁN LẺ') || !p.hinhAnh
 }
 export function impImgs_(p) { return String(p.hinhAnh || '').split('\n').map(s => s.trim()).filter(Boolean) }
 export async function impCommitBulk_(setBtn) {

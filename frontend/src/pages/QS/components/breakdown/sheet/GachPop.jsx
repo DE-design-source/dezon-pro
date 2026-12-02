@@ -21,8 +21,9 @@ export default function GachPop({ anchor, line, products, onApply, onClose }) {
   const sibs = useMemo(() => {
     if (!p0) return []
     const k = spVarKey_(p0), seen = {}
-    // khổ của biến thể khác: chỉ SP đã duyệt (M14.6); SP của chính dòng luôn giữ
-    return (products || []).filter(x => (x === p0 || spBocOk_(x)) && spVarKey_(x) === k && ktOf(x) && !seen[spNorm_(ktOf(x))] && (seen[spNorm_(ktOf(x))] = 1))
+    // khổ của biến thể khác: chỉ SP đã duyệt (M14.6); SP của chính dòng đứng đầu để giữ khổ của nó - biến thể khác cùng khổ
+    // (vd Matt / Polish 600 x 1200) không được thế chỗ, nếu không bấm Áp dụng sẽ đổi dòng sang mã khác (phiếu IT #65)
+    return [p0, ...(products || []).filter(x => x !== p0)].filter(x => (x === p0 || spBocOk_(x)) && spVarKey_(x) === k && ktOf(x) && !seen[spNorm_(ktOf(x))] && (seen[spNorm_(ktOf(x))] = 1))
   }, [p0, products])
   const g0 = (line.extra && line.extra.gach) || {}
   const dv0 = gachDv_(line.dvt)
@@ -34,7 +35,7 @@ export default function GachPop({ anchor, line, products, onApply, onClose }) {
   const set = (k, v) => setF(o => ({ ...o, [k]: v }))
   // khổ trùng khổ của 1 biến thể khác -> dùng SP đó (quy cách hộp theo SP đó)
   const sib = sibs.find(x => spNorm_(ktOf(x)) === spNorm_(f.kt))
-  const doiSP = sib && p0 && sib !== p0 ? sib : null
+  const doiSP = sib && p0 && sib !== p0 && spNorm_(f.kt) !== spNorm_(ktOf(p0) || line.kichThuoc) ? sib : null
   const chonKt = v => {
     const s = sibs.find(x => spNorm_(ktOf(x)) === spNorm_(v))
     const h = s ? hopOf(s) : null

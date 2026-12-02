@@ -5,7 +5,7 @@ import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { safeUrl_, money } from '../../lib/format.js'
-import { dezonUrl_, NEN_TANG, nenTangOf } from '../../lib/dashModel.js'
+import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN } from '../../lib/dashModel.js'
 import { qsToast as toast } from '../common/dialogs'
 import { HeroSlider, ImageManager, anhUrl_ } from './ProjectImages'
 import { nodeName } from '../../lib/tree.js'
@@ -24,7 +24,7 @@ const relHue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 +
 const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()).filter(Boolean); return a.length ? a[a.length - 1] : '' }
 const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
 const s_ = v => String(v == null ? '' : v).trim()
-const TABS = [['info', 'Thông tin'], ['img', 'Hình ảnh'], ['sp', 'Sản phẩm'], ['ncc', 'Nhà cung cấp'], ['rel', 'Dự án liên quan'], ['boq', 'BOQ']]
+const TABS = [['info', 'Thông tin'], ['img', 'Hình ảnh'], ['ncc', 'Nhà cung cấp'], ['sp', 'Sản phẩm'], ['rel', 'Dự án liên quan'], ['boq', 'BOQ']]
 /* Ngành hàng của 1 dòng = đề mục cấp 3 của cây hạng mục (3.2.5 Thiết bị vệ sinh, 3.2.6 Thiết bị điện…); đề mục ngắn hơn giữ nguyên */
 /* Cột Tầng của bảng / thẻ sản phẩm: sản phẩm ghi trên dezon.vn (dz) không có tầng -> nhóm hàng */
 const tangOf_ = l => (l.dz ? (l.nhomDz || 'Trên Dezon.vn') : (l.tang || 'Chưa phân tầng'))
@@ -60,6 +60,7 @@ const BASIC_ROWS = [
   ['Kiến trúc sư', 'kienTrucSu'], ['Nhiếp ảnh gia', 'nhiepAnhGia'],
   ['Nhà thầu thi công', 'nhaThauThiCong'], ['Năm hoàn thiện', 'namHoanThien', 'nam'],
   ['Khu vực', null], ['Mã dự án', 'maDA', 'ma'],
+  ['Loại dự án', 'loaiHinh', 'lh'],
 ]
 const INFO_ROWS = [
   ['Mã báo giá', 'maBaoGia'],
@@ -239,6 +240,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     if (r[2] === 'ma') return <input value={s_(p[k])} readOnly tabIndex={-1} title="Mã tự tạo khi nhập dự án, không sửa được" />
     if (r[2] === 'tt') return <select value={f.trangThai} onChange={setFld('trangThai')}>{TRANG_THAI.map(o => <option key={o}>{o}</option>)}</select>
     if (r[2] === 'nt') return <select value={f.nenTang} onChange={setFld('nenTang')}><option value="">Tự theo link Dezon ({nenTangOf({ linkDezon: f.linkDezon })})</option>{NEN_TANG.map(o => <option key={o}>{o}</option>)}</select>
+    if (r[2] === 'lh') return <><input list="qs-loai-da" value={f.loaiHinh} onChange={setFld('loaiHinh')} placeholder="Chọn hoặc tự gõ" /><datalist id="qs-loai-da">{LOAI_DU_AN.map(o => <option key={o} value={o} />)}</datalist></>
     if (r[2] === 'pct') return <span className="rg"><input type="range" min="0" max="100" value={f.tienDo} onChange={setFld('tienDo')} /><b>{f.tienDo}%</b></span>
     if (r[2] === 'vat') return <span className="un"><input type="number" min="0" max="100" value={f.vat} onChange={setFld('vat')} /><i>%</i></span>
     if (r[2] === 'm2') return <span className="un"><input inputMode="decimal" value={f[k]} onChange={setFld(k)} /><i>m²</i></span>

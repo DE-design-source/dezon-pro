@@ -8687,6 +8687,7 @@ CREATE TABLE public.projects (
     platform text,
     created_by text,
     updated_by text,
+    project_type text,
     CONSTRAINT ck_projects_progress_pct CHECK (((progress_pct >= (0)::numeric) AND (progress_pct <= (100)::numeric))),
     CONSTRAINT ck_projects_project_code CHECK ((project_code <> ''::text)),
     CONSTRAINT ck_projects_status CHECK ((status = ANY (ARRAY['Bản nháp'::text, 'Đang thực hiện'::text, 'Hoàn thành'::text]))),
@@ -8923,6 +8924,13 @@ COMMENT ON COLUMN public.projects.created_by IS 'Username of the account that cr
 --
 
 COMMENT ON COLUMN public.projects.updated_by IS 'Username of the account that last updated the project row (null when unknown).';
+
+
+--
+-- Name: COLUMN projects.project_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.projects.project_type IS 'Kind of building (townhouse, villa, apartment, office...), free text; NULL = not entered';
 
 
 --

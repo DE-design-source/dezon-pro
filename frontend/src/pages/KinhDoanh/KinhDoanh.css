@@ -1077,3 +1077,9 @@ html[data-theme="dark"] .kd-req, html[data-theme="dark"] .kd-lf-errmsg, html[dat
 .kd-land-st .err{color:#D92D20;}
 .kd-land-st button{padding:3px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:12px; cursor:pointer;}
 @media (max-width: 720px){ .kd-lf-so{grid-template-columns:minmax(0,1fr);} }
+
+/* Nút Lên đầu trang (phiếu IT #7): nằm trên nút Dezbot */
+.kd-totop{position:fixed; right:30px; bottom:96px; z-index:40; width:40px; height:40px; display:grid; place-items:center; padding:0; border-radius:50%;
+  border:1px solid var(--border); background:var(--surface); color:var(--sales); box-shadow:0 6px 18px rgba(16,24,40,.18); cursor:pointer;}
+.kd-totop:hover{background:var(--sales-tint);}
+.kd-totop:focus-visible{outline:2px solid var(--sales); outline-offset:2px;}

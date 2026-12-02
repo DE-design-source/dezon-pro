@@ -454,7 +454,9 @@ function KinhDoanhPage() {
     if (!restoreScroll.current && navCtx && scrollRef.current) scrollPos.current = { ctx: navCtx, top: scrollRef.current.scrollTop }
     navSave.current()
   }, [tab, dept, timeFilter, detail.open, detail.id, navCtx])
+  const [farDown, setFarDown] = useState(false)   // cuộn xa đầu trang -> hiện nút Lên đầu trang (phiếu IT #7)
   const onPageScroll = e => {
+    setFarDown(e.currentTarget.scrollTop > 400)
     if (!navCtx || restoreScroll.current) return
     scrollPos.current = { ctx: navCtx, top: e.currentTarget.scrollTop }
     saveNavSoon()
@@ -597,6 +599,11 @@ function KinhDoanhPage() {
         </button>
       </div>
 
+      {farDown && (
+        <button type="button" className="kd-totop" title="Lên đầu trang" aria-label="Lên đầu trang" onClick={() => scrollRef.current && scrollRef.current.scrollTo({ top: 0, behavior: 'smooth' })}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
+      )}
       {/* Các tab luôn được mount (ẩn bằng display) để giữ trạng thái đang chọn, giống bản HTML */}
       <div ref={scrollRef} onScroll={onPageScroll} style={{ flex: 1, padding: 'var(--page-gutter)', boxSizing: 'border-box', overflowY: 'auto', overflowX: 'hidden' }}>
         {/* Thêm / sửa khách hàng tiềm năng: trang đầy đủ thay chỗ nội dung tab (không còn hộp nổi) */}

@@ -19,6 +19,7 @@ const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()
 const nenTang_ = nenTangOf
 const GROUPS = [
   ['nenTang', 'Nền tảng', nenTang_],
+  ['loaiHinh', 'Loại dự án', x => String(x.loaiHinh || '').trim()],
   ['trangThai', 'Trạng thái', x => String(x.trangThai || '').trim() || 'Bản nháp'],
   ['khuVuc', 'Khu vực', kv_],
   ['phanKhuc', 'Phân khúc', x => String(x.phanKhuc || '').trim()],
