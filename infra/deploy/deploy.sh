@@ -42,7 +42,8 @@ docker compose build --pull
 
 if [ -n "$(docker compose ps --status running -q db 2>/dev/null)" ]; then
   step "Sao lưu database trước khi chạy migration"
-  bash "$REPO_DIR/infra/scripts/backup-db.sh"
+  # chỉ database: kho file (~2,5 GB/bản) đã có bản 02:30 hằng ngày, chép thêm mỗi lần deploy từng làm đầy ổ (02/12)
+  BACKUP_ONLY_DB=1 bash "$REPO_DIR/infra/scripts/backup-db.sh"
 fi
 
 step "Chạy migration bằng image mới (bản cũ vẫn phục vụ trong lúc này)"
