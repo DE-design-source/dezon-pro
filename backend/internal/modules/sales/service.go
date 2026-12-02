@@ -819,6 +819,9 @@ func (s *Service) fields(ctx context.Context, b *omap.Map, old *omap.Map) (*omap
 			p.Set("ma_da", ma)
 		}
 	}
+	if err := bidFields(b, p, old, s.now()); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 
@@ -979,6 +982,11 @@ func leadOut(r *omap.Map, quote any) *omap.Map {
 		"maDA", jsval.Or(r.Val("ma_da"), ""), "quote", quote,
 		"createdAt", ngayVN(r.Val("ngay_tao")), "wonAt", ngayVN(r.Val("ngay_chot")), "updatedAt", r.Val("cap_nhat"),
 		"stageChangedAt", jsval.Or(r.Val("ngay_doi_giai_doan"), r.Val("cap_nhat")),
+		// đăng mời thầu (service_bid.go, migration 0062); ngày yyyy-mm-dd, không có = ""
+		"bidPublished", jsval.Truthy(r.Val("moi_thau")), "bidTitle", str(r, "moi_thau_tieu_de"), "bidProvince", str(r, "moi_thau_tinh"),
+		"bidWard", str(r, "moi_thau_phuong"), "bidDescription", str(r, "moi_thau_mo_ta"), "bidResult", str(r, "moi_thau_ket_qua"),
+		"bidOpenDate", str(r, "moi_thau_ngay_mo"), "bidDeadline", str(r, "moi_thau_han"), "bidStartDate", str(r, "moi_thau_khoi_cong"),
+		"bidFinishDate", str(r, "moi_thau_hoan_cong"), "bidPublishedAt", jsval.Or(r.Val("moi_thau_ngay_dang"), nil),
 	)
 }
 

@@ -78,6 +78,9 @@ type Repository interface {
 	SaveLeadScope(ctx context.Context, uid string, row *omap.Map) (*omap.Map, error)
 	DeleteLeadScope(ctx context.Context, uid string) error
 	AppendLeadScope(ctx context.Context, uid string, leadID int64, by, at string) error
+
+	// đăng mời thầu (migration 0062, service_bid.go): khách đang bật đăng của công ty Dezon, mới đăng trước, chỉ các cột công khai
+	PublicBids(ctx context.Context) ([]*omap.Map, error)
 }
 
 type pgRepo struct{ db *database.DB }
@@ -374,4 +377,20 @@ func (r *pgRepo) AppendLeadScope(ctx context.Context, uid string, leadID int64, 
 		_, err = r.db.Update(ctx, tblLeadScope, database.Eq("tai_khoan_id", uid), omap.Of("khach_hang_ids", next, "nguoi_sua", by, "cap_nhat", at))
 		return err
 	})
+}
+
+// bidCols: cột công khai của dự án mời thầu (bidOut) - không đọc SĐT, email, địa chỉ, ghi chú... ngay từ database.
+const bidCols = "id,ten_khach,loai_cong_trinh,giai_doan,hang_muc,quy_mo,gia_tri_vnd,moi_thau,moi_thau_tieu_de,moi_thau_tinh,moi_thau_phuong," +
+	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong,moi_thau_ngay_dang"
+
+// PublicBids: API công khai không có phiên nên không có công ty trong ctx. NoScope: đọc xuyên công ty có chủ ý, điều kiện công ty
+// ghi tường minh (cong_ty_id = công ty mã 'dezon'); chưa có công ty Dezon -> rỗng.
+func (r *pgRepo) PublicBids(ctx context.Context) ([]*omap.Map, error) {
+	dz, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", "dezon"), Limit: 1, NoScope: true}))
+	if err != nil || dz == nil {
+		return nil, err
+	}
+	return r.db.Select(ctx, "kd_khach_hang", database.SelectOpt{Select: bidCols,
+		Filter: database.Eq("cong_ty_id", dz.Val("id")) + "&" + database.Eq("moi_thau", true),
+		Order:  "moi_thau_ngay_dang.desc.nullslast,id.desc", Limit: 1000, NoScope: true})
 }

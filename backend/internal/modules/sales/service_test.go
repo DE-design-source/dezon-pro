@@ -648,3 +648,125 @@ func TestNotifyAssigned(t *testing.T) {
 		t.Errorf("không đổi người phụ trách mà vẫn báo: %v", n.got)
 	}
 }
+
+// PublicBids giả: Postgres lọc công ty Dezon + đang đăng (postgres.go); bản giả trả mọi khách để thử lớp lọc lại của service.
+func (f *fakeRepo) PublicBids(ctx context.Context) ([]*omap.Map, error) { return f.ListLeads(ctx) }
+
+// Đăng mời thầu (Vua Thầu): bật đăng thiếu trường bắt buộc -> 400; API công khai chỉ trả khách đang đăng, đúng khoá của hợp đồng
+// API, không lộ SĐT / email / địa chỉ / ghi chú / người phụ trách.
+func TestDangMoiThau(t *testing.T) {
+	f := newFake()
+	s := newSvc(f, "")
+	ctx, a := ctxAs("admin", "ct-1")
+	l, err := s.CreateLead(ctx, a, omap.Of("name", "Mr. Đồng Văn Ngọc", "phone", "0912345678", "email", "ngoc@example.com",
+		"address", "Số 12 ngõ 34 Phạm Văn Đồng", "notes", "Ghi chú nội bộ XYZ", "concept", "Concept bí mật", "manager", "Quản Lý A",
+		"creator", "Người Tạo B", "boqFile", "boq-bi-mat.xlsx", "assignees", []any{omap.Of("name", "Sale C", "username", "salec")},
+		"projectType", "Trường học", "scale", "5 tầng, 3.200 m²", "valueVnd", 2.6e9, "categories", []any{"Thiết kế"}, "stage", "tu-van"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := jsval.ToNumber(l.(*omap.Map).Val("id"))
+	if _, err := s.CreateLead(ctx, a, omap.Of("name", "Khách chưa đăng", "phone", "0987000111", "bidTitle", "Dự án ẩn", "bidProvince", "Huế")); err != nil {
+		t.Fatal(err)
+	}
+	bad := []struct {
+		name string
+		do   func() error
+		msg  string
+	}{
+		{"bật đăng thiếu tỉnh, hạn", func() error {
+			_, err := s.UpdateLead(ctx, a, id, omap.Of("bidPublished", true, "bidTitle", "X"))
+			return err
+		}, "Đăng mời thầu cần nhập: Tỉnh / Thành phố, Hạn đóng thầu"},
+		{"tạo mới bật đăng thiếu cả 3", func() error {
+			_, err := s.CreateLead(ctx, a, omap.Of("name", "B", "bidPublished", true))
+			return err
+		}, "Đăng mời thầu cần nhập: Tiêu đề dự án, Tỉnh / Thành phố, Hạn đóng thầu"},
+		{"ngày không có thật", func() error {
+			_, err := s.UpdateLead(ctx, a, id, omap.Of("bidDeadline", "2027-02-30"))
+			return err
+		}, "Ngày không hợp lệ: bidDeadline"},
+	}
+	for _, c := range bad {
+		if err := c.do(); status(err) != 400 || err.Error() != c.msg {
+			t.Errorf("%s: %v, mong 400 %q", c.name, err, c.msg)
+		}
+	}
+	if r, err := s.PublicBids(context.Background()); err != nil || len(r.([]any)) != 0 {
+		t.Fatalf("chưa bật đăng mà API trả %v %v", r, err)
+	}
+
+	s.now = func() time.Time { return time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC) } // 9:00 giờ VN
+	out, err := s.UpdateLead(ctx, a, id, omap.Of("bidPublished", true, "bidTitle", " Thiết kế Trường Cao đẳng Cơ Điện Hà Nội ",
+		"bidProvince", "Hà Nội", "bidWard", "Phường Bắc Từ Liêm", "bidOpenDate", "2026-12-01", "bidDeadline", "2027-03-22",
+		"bidStartDate", "2027-05-01", "bidFinishDate", "", "bidDescription", "1. Hiện trạng\n- Đất trống", "bidResult", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := out.(*omap.Map); m.Val("bidPublished") != true || m.Val("bidDeadline") != "2027-03-22" || m.Val("bidFinishDate") != "" ||
+		m.Val("bidPublishedAt") != "2026-12-01T02:00:00Z" {
+		t.Errorf("leadOut: %v", m)
+	}
+	// đang đăng: xoá trường bắt buộc -> 400; sửa trường khác không đổi thời điểm đăng
+	if _, err := s.UpdateLead(ctx, a, id, omap.Of("bidDeadline", "")); status(err) != 400 {
+		t.Errorf("bỏ hạn khi đang đăng: %v", err)
+	}
+	s.now = func() time.Time { return time.Date(2026, 12, 5, 2, 0, 0, 0, time.UTC) }
+	if _, err := s.UpdateLead(ctx, a, id, omap.Of("bidResult", "Đã chọn nhà thầu", "stage", "tu-van")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateLead(ctx, a, id, omap.Of("bidResult", "")); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := s.PublicBids(context.Background()) // không đăng nhập, không công ty
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := omap.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"id":1,"code":"VT-000001","slug":"thiet-ke-truong-cao-dang-co-dien-ha-noi","title":"Thiết kế Trường Cao đẳng Cơ Điện Hà Nội",` +
+		`"customer":"Mr. Đồng Văn Ngọc","province":"Hà Nội","ward":"Phường Bắc Từ Liêm","projectType":"Trường học","stage":"Tư vấn (Concept)",` +
+		`"categories":["Thiết kế"],"scale":"5 tầng, 3.200 m²","valueVnd":2600000000,"publishedAt":"2026-12-01T09:00:00+07:00",` +
+		`"openDate":"2026-12-01","deadline":"2027-03-22","startDate":"2027-05-01","finishDate":"","description":"1. Hiện trạng\n- Đất trống",` +
+		`"result":"","photos":[],"files":[]}]`
+	if string(b) != want {
+		t.Errorf("API công khai:\n%s\nmong\n%s", b, want)
+	}
+	for _, x := range []string{"0912345678", "ngoc@example.com", "Phạm Văn Đồng", "Ghi chú nội bộ", "Concept bí mật", "Quản Lý A", "Người Tạo B",
+		"boq-bi-mat", "Sale C", "salec", "Khách chưa đăng", "0987000111", "Dự án ẩn", "phone", "email", "address", "note", "assignees",
+		"manager", "creator", "handoff", "boq", "company", "ct-1"} {
+		if strings.Contains(string(b), x) {
+			t.Errorf("API công khai lộ %q", x)
+		}
+	}
+
+	// tắt đăng -> biến mất; bật lại -> thời điểm đăng mới
+	if _, err := s.UpdateLead(ctx, a, id, omap.Of("bidPublished", false)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := s.PublicBids(context.Background()); len(r.([]any)) != 0 {
+		t.Errorf("tắt đăng vẫn còn: %v", r)
+	}
+	if _, err := s.UpdateLead(ctx, a, id, omap.Of("bidPublished", true)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := s.PublicBids(context.Background()); len(r.([]any)) != 1 || r.([]any)[0].(*omap.Map).Val("publishedAt") != "2026-12-05T09:00:00+07:00" {
+		t.Errorf("bật lại: %v", r)
+	}
+}
+
+func TestBidSlug(t *testing.T) {
+	for in, want := range map[string]string{
+		"Thiết kế Trường Cao đẳng Cơ Điện Hà Nội": "thiet-ke-truong-cao-dang-co-dien-ha-noi",
+		"  ĐƯỜNG 2/9 -- Khu Ứng Hòa, Ơ Ư!! ":      "duong-2-9-khu-ung-hoa-o-u",
+		"":                         "",
+		strings.Repeat("Nhà ", 30): strings.TrimRight(strings.Repeat("nha-", 20), "-"),
+	} {
+		if got := bidSlug(in); got != want {
+			t.Errorf("bidSlug(%q) = %q, mong %q", in, got, want)
+		}
+	}
+}

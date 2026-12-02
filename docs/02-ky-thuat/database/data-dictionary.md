@@ -106,6 +106,17 @@ Khách hàng tiềm năng / cơ hội của trang Kinh doanh - migration 0015 (2
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Row creation time. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time (set by the service). |  |
 | `stage_changed_at` | `ngay_doi_giai_doan` | timestamp with time zone | không | now() |  | When the lead entered its current stage (set by the service when stage changes; backfilled from updated_at). | Migration 0053. Giao diện: "Đã ở giai đoạn này N ngày" (`stageChangedAt`). |
+| `bid_published` | `moi_thau` | boolean | không | false |  | true = listed publicly as a bid invitation on bid.vuathau.com.vn (only leads of the Dezon company are exposed). | Migration 0062 (Vua Thầu). `GET /api/v1/public/bids` (không đăng nhập) chỉ trả dòng `true` của công ty mã `dezon`; bật thì service bắt buộc `bid_title`, `bid_province`, `bid_deadline`. |
+| `bid_title` | `moi_thau_tieu_de` | text | không | '' |  | Public project title of the bid invitation (required while bid_published). | Migration 0062. API công khai tính `slug` từ cột này. |
+| `bid_province` | `moi_thau_tinh` | text | không | '' |  | Province / city shown publicly (required while bid_published). | Migration 0062. |
+| `bid_ward` | `moi_thau_phuong` | text | không | '' |  | Ward / commune shown publicly; never the detailed address. | Migration 0062. |
+| `bid_description` | `moi_thau_mo_ta` | text | không | '' |  | Public description: lines "1. ..." are headings, lines "- ..." are bullets. | Migration 0062. |
+| `bid_result` | `moi_thau_ket_qua` | text | không | '' |  | Public announcement of the bid result; empty = not announced. | Migration 0062. |
+| `bid_open_date` | `moi_thau_ngay_mo` | date | có |  |  | Date bidding opens (business date, Vietnam time); null = not set. | Migration 0062. |
+| `bid_deadline` | `moi_thau_han` | date | có |  |  | Last day to join the bid (business date, Vietnam time; required while bid_published). | Migration 0062. |
+| `bid_start_date` | `moi_thau_khoi_cong` | date | có |  |  | Expected construction start date; null = not set. | Migration 0062. |
+| `bid_finish_date` | `moi_thau_hoan_cong` | date | có |  |  | Expected completion date; null = not set. | Migration 0062. |
+| `bid_published_at` | `moi_thau_ngay_dang` | timestamp with time zone | có |  |  | When bid_published last switched from false to true (set by the service); null = never published. | Migration 0062. **C (dẫn xuất)**: service ghi khi bật đăng; API công khai sắp mới đăng trước. |
 
 ## `sales_lead_activities` (`kd_cham_soc`)
 

@@ -12,10 +12,11 @@ import CdAi from './CdAi'
 import CdLive, { readLiveDraft } from './CdLive'
 import { LiveCoachCards, scrollToCoach } from './CdLiveCoach'
 import CdRecordings from './CdRecordings'
+import CdBidPublish from './CdBidPublish'
 
 /* Trang khách hàng dạng dashboard (thay CustomerPage): đầu trang tràn viền + lưới 2 cột (hẹp: 1 cột), xem layout2.css.
    Cột chính: [Hồ sơ | Cập nhật chăm sóc] (2 thẻ cùng hàng, cao bằng nhau), Chỉ số chính, Phân tích AI.
-   Cột phụ: Việc tiếp theo, Danh sách Task, Phụ trách, Mời thầu (nhóm Nhà thầu).
+   Cột phụ: Việc tiếp theo, Danh sách Task, Phụ trách, Mời thầu (nhóm Nhà thầu), Đăng mời thầu (Vua Thầu, CdBidPublish).
    Mỗi khối nhận {lead, me, interactions, onAddInteraction, onEdit, people}, tự tải dữ liệu thêm qua customerApi
    và báo nhau bằng emitLeadChange / useLeadChange.
    Esc = quay lại danh sách, trừ khi đang có hộp thoại ([role=dialog]), đang gõ trong ô nhập, hoặc một khối đang mở
@@ -70,6 +71,7 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
           <CdTasks {...bp} />
           <CdOwners {...bp} onPatch={readOnly ? undefined : onPatch} />
           <CdOwners {...bp} bid onPatch={readOnly ? undefined : onPatch} />
+          <CdBidPublish lead={l} onPatch={readOnly ? undefined : onPatch} />
           <CdRecordings {...bp} />
           {/* cuối cột: bám theo khi cuộn (xem live.css) mà không che khối nào */}
           {live && <CdLive {...bp} onClose={() => setLiveId(v => (v === lid ? '' : v))} />}

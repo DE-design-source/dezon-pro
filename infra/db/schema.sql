@@ -10644,6 +10644,17 @@ CREATE TABLE public.sales_leads (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     stage_changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    bid_published boolean DEFAULT false NOT NULL,
+    bid_title text DEFAULT ''::text NOT NULL,
+    bid_province text DEFAULT ''::text NOT NULL,
+    bid_ward text DEFAULT ''::text NOT NULL,
+    bid_description text DEFAULT ''::text NOT NULL,
+    bid_result text DEFAULT ''::text NOT NULL,
+    bid_open_date date,
+    bid_deadline date,
+    bid_start_date date,
+    bid_finish_date date,
+    bid_published_at timestamp with time zone,
     CONSTRAINT ck_sales_leads_assignees CHECK ((jsonb_typeof(assignees) = 'array'::text)),
     CONSTRAINT ck_sales_leads_board_stage CHECK (((board_stage IS NULL) OR (board_stage = ANY (ARRAY['intake'::text, 'concept'::text, 'drafting'::text, 'review'::text, 'approved'::text, 'prep'::text, 'structure'::text, 'finishing'::text, 'acceptance'::text, 'handover'::text])))),
     CONSTRAINT ck_sales_leads_customer_name CHECK ((customer_name <> ''::text)),
@@ -10855,6 +10866,83 @@ COMMENT ON COLUMN public.sales_leads.updated_at IS 'Last change time (set by the
 --
 
 COMMENT ON COLUMN public.sales_leads.stage_changed_at IS 'When the lead entered its current stage (set by the service when stage changes; backfilled from updated_at).';
+
+
+--
+-- Name: COLUMN sales_leads.bid_published; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_published IS 'true = listed publicly as a bid invitation on bid.vuathau.com.vn (only leads of the Dezon company are exposed).';
+
+
+--
+-- Name: COLUMN sales_leads.bid_title; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_title IS 'Public project title of the bid invitation (required while bid_published).';
+
+
+--
+-- Name: COLUMN sales_leads.bid_province; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_province IS 'Province / city shown publicly (required while bid_published).';
+
+
+--
+-- Name: COLUMN sales_leads.bid_ward; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_ward IS 'Ward / commune shown publicly; never the detailed address.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_description; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_description IS 'Public description: lines "1. ..." are headings, lines "- ..." are bullets.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_result; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_result IS 'Public announcement of the bid result; empty = not announced.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_open_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_open_date IS 'Date bidding opens (business date, Vietnam time); null = not set.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_deadline; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_deadline IS 'Last day to join the bid (business date, Vietnam time; required while bid_published).';
+
+
+--
+-- Name: COLUMN sales_leads.bid_start_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_start_date IS 'Expected construction start date; null = not set.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_finish_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_finish_date IS 'Expected completion date; null = not set.';
+
+
+--
+-- Name: COLUMN sales_leads.bid_published_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.bid_published_at IS 'When bid_published last switched from false to true (set by the service); null = never published.';
 
 
 --
