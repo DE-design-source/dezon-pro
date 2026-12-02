@@ -114,6 +114,10 @@ func TestMoiThauCongKhai(t *testing.T) {
 		"3", omap.Of("by", "An", "at", "2026-12-05T02:00:00Z", "stage", "chon-thau", "stageBy", "An"),
 		"99", omap.Of("by", "An", "at", "2026-12-06T02:00:00Z"), // khách không còn
 		"abc", omap.Of("by", "An"), "01", omap.Of("by", "An")))
+	// "Tỉnh thành" ở Hồ sơ khách hàng (kdOptions.geo): khách 3 chưa nhập tỉnh mời thầu -> lấy geo.tinh; map (vị trí) không bao giờ ra
+	f.settings["kdOptions"].Val("gia_tri").(*omap.Map).Set("geo", omap.Of(
+		"3", omap.Of("kv", "Miền Bắc", "tinh", " Thái Nguyên ", "map", "https://maps.google.com/?q=vi-tri-bi-mat"),
+		"1", omap.Of("tinh", "Hải Dương")))
 	r, err := s.PublicBids(context.Background()) // không đăng nhập, không công ty
 	if err != nil {
 		t.Fatal(err)
@@ -122,12 +126,12 @@ func TestMoiThauCongKhai(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"id":3,"code":"VT-000003","slug":"thiet-ke-truong-cao-dang-co-dien-ha-noi","title":"Thiết kế Trường Cao đẳng Cơ Điện Hà Nội",` +
-		`"customer":"Chị Lan","province":"","ward":"Phường Bắc Từ Liêm","projectType":"","stage":"Báo giá (Thiết kế - Khái toán)",` +
+	want := `[{"id":3,"code":"VT-DA-000003","slug":"thiet-ke-truong-cao-dang-co-dien-ha-noi","title":"Thiết kế Trường Cao đẳng Cơ Điện Hà Nội",` +
+		`"customer":"Chị Lan","province":"Thái Nguyên","ward":"Phường Bắc Từ Liêm","projectType":"","stage":"Báo giá (Thiết kế - Khái toán)",` +
 		`"bidStage":"Chọn thầu","closed":true,"categories":[],"scale":"","valueVnd":0,"publishedAt":"2026-12-05T09:00:00+07:00",` +
 		`"openDate":"2026-12-02","deadline":"2027-03-22","startDate":"2027-05-01","finishDate":"","description":"1. Hiện trạng\n- Đất trống",` +
 		`"result":"Đã chọn nhà thầu","photos":[],"files":[]},` +
-		`{"id":1,"code":"VT-000001","slug":"truong-hoc-mr-dong-van-ngoc","title":"Trường học – Mr. Đồng Văn Ngọc",` +
+		`{"id":1,"code":"VT-TK-000001","slug":"truong-hoc-mr-dong-van-ngoc","title":"Trường học – Mr. Đồng Văn Ngọc",` +
 		`"customer":"Mr. Đồng Văn Ngọc","province":"Hà Nội","ward":"","projectType":"Trường học","stage":"Tư vấn (Concept)",` +
 		`"bidStage":"Đã mời thầu","closed":false,"categories":["Thiết kế"],"scale":"5 tầng, 3.200 m²","valueVnd":2600000000,` +
 		`"publishedAt":"2026-12-01T09:00:00+07:00","openDate":"2026-12-01","deadline":"2026-12-31","startDate":"","finishDate":"",` +
@@ -136,7 +140,7 @@ func TestMoiThauCongKhai(t *testing.T) {
 		t.Errorf("API công khai:\n%s\nmong\n%s", b, want)
 	}
 	for _, x := range []string{"0912345678", "ngoc@example.com", "Phạm Văn Đồng", "Ghi chú nội bộ", "Concept bí mật", "Quản Lý A", "Người Tạo B",
-		"boq-bi-mat", "Sale C", "salec", "Khách chưa mời", "0987000111", "Dự án ẩn", "phone", "email", "address", "note", "assignees",
+		"boq-bi-mat", "vi-tri-bi-mat", "maps.google", "Miền Bắc", "Sale C", "salec", "Khách chưa mời", "0987000111", "Dự án ẩn", "phone", "email", "address", "note", "assignees",
 		"manager", "creator", "handoff", "boq", "company", "ct-1", `"by"`} {
 		if strings.Contains(string(b), x) {
 			t.Errorf("API công khai lộ %q", x)
@@ -265,6 +269,24 @@ func TestBidSlug(t *testing.T) {
 	} {
 		if got := bidSlug(in); got != want {
 			t.Errorf("bidSlug(%q) = %q, mong %q", in, got, want)
+		}
+	}
+}
+
+func TestBidCode(t *testing.T) {
+	for _, c := range []struct {
+		cats any
+		want string
+	}{
+		{[]any{"Thiết kế kiến trúc", "Thi công phần thô"}, "VT-TK-000097"},
+		{[]any{"Thi công phần hoàn thiện cơ bản"}, "VT-TC-000097"},
+		{[]any{"Cung cấp thiết bị vệ sinh"}, "VT-TB-000097"},
+		{[]any{"Nội thất"}, "VT-DA-000097"},
+		{[]any{}, "VT-DA-000097"},
+		{nil, "VT-DA-000097"},
+	} {
+		if got := bidCode("97", c.cats); got != c.want {
+			t.Errorf("bidCode(%v) = %s, mong %s", c.cats, got, c.want)
 		}
 	}
 }

@@ -77,13 +77,21 @@ func (s *Service) dezonCtx(ctx context.Context) (context.Context, bool, error) {
 
 // bidMap: kdOptions.moiThau của công ty trong ctx (khách đang ở tab Mời thầu); chưa có -> nil (Val / Has / Each của nil an toàn).
 func (s *Service) bidMap(ctx context.Context) (*omap.Map, error) {
+	m, _, err := s.bidMaps(ctx)
+	return m, err
+}
+
+// bidMaps: kdOptions.moiThau (khách ở tab Mời thầu) và kdOptions.geo ({mã khách: {tinh, kv, map, ...}}, "Tỉnh thành" ở Hồ sơ
+// khách hàng). Từ geo chỉ được lấy tinh cho API công khai: map (Google Maps) là vị trí khách, không công khai.
+func (s *Service) bidMaps(ctx context.Context) (moiThau, geo *omap.Map, err error) {
 	row, err := s.repo.GetSetting(ctx, "kdOptions")
 	if err != nil || row == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	o, _ := row.Val("gia_tri").(*omap.Map)
-	m, _ := o.Val("moiThau").(*omap.Map)
-	return m, nil
+	moiThau, _ = o.Val("moiThau").(*omap.Map)
+	geo, _ = o.Val("geo").(*omap.Map)
+	return moiThau, geo, nil
 }
 
 // PublicBids: GET /api/v1/public/bids (công khai) - khách của công ty Dezon đang ở tab Mời thầu, mới gạt trước.
@@ -93,7 +101,7 @@ func (s *Service) PublicBids(ctx context.Context) (any, error) {
 	if err != nil || !ok {
 		return out, err
 	}
-	mt, err := s.bidMap(ctx)
+	mt, geo, err := s.bidMaps(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +130,8 @@ func (s *Service) PublicBids(ctx context.Context) (any, error) {
 			continue
 		}
 		at, _ := bidAt(v)
-		list = append(list, bid{at, jsval.ToNumber(r.Val("id")), bidOut(r, v)})
+		g, _ := geo.Val(jsval.Str(r.Val("id"))).(*omap.Map)
+		list = append(list, bid{at, jsval.ToNumber(r.Val("id")), bidOut(r, v, g)})
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		if !list[i].at.Equal(list[j].at) {
@@ -155,9 +164,15 @@ func bidTitle(r *omap.Map) string {
 
 // bidOut: r = dòng kd_khach_hang (chỉ cột bidCols), v = moiThau[id]. Đúng các khoá của hợp đồng API, theo thứ tự.
 // KHÔNG BAO GIỜ thêm SĐT, email, địa chỉ, ghi chú, concept, người phụ trách, quản lý / người tạo, phiếu bàn giao, file BOQ, công ty.
-func bidOut(r, v *omap.Map) *omap.Map {
+// bidOut: g = kdOptions.geo của khách (có thể nil), chỉ dùng g.tinh khi sale chưa nhập tỉnh riêng cho trang mời thầu.
+func bidOut(r, v, g *omap.Map) *omap.Map {
 	id := jsval.Str(r.Val("id"))
 	title := bidTitle(r)
+	province := str(r, "moi_thau_tinh")
+	if province == "" {
+		province = jsval.Trim(jsval.Str(g.Val("tinh")))
+	}
+	cats := orArr(r.Val("hang_muc"))
 	pub, open, deadline := "", str(r, "moi_thau_ngay_mo"), str(r, "moi_thau_han")
 	if t, ok := bidAt(v); ok {
 		t = t.In(vn)
@@ -175,15 +190,32 @@ func bidOut(r, v *omap.Map) *omap.Map {
 		st, label = "da-moi", bidStageLabel["da-moi"]
 	}
 	return omap.Of(
-		"id", r.Val("id"), "code", "VT-"+strings.Repeat("0", max(0, 6-len(id)))+id, "slug", bidSlug(title), "title", title,
-		"customer", str(r, "ten_khach"), "province", str(r, "moi_thau_tinh"), "ward", str(r, "moi_thau_phuong"),
+		"id", r.Val("id"), "code", bidCode(id, cats), "slug", bidSlug(title), "title", title,
+		"customer", str(r, "ten_khach"), "province", province, "ward", str(r, "moi_thau_phuong"),
 		"projectType", str(r, "loai_cong_trinh"), "stage", stageLabel[str(r, "giai_doan")], "bidStage", label,
-		"closed", st == "chon-thau" || st == "khong-chon", "categories", orArr(r.Val("hang_muc")),
+		"closed", st == "chon-thau" || st == "khong-chon", "categories", cats,
 		"scale", str(r, "quy_mo"), "valueVnd", jsval.ToNumber(r.Val("gia_tri_vnd")), "publishedAt", pub,
 		"openDate", open, "deadline", deadline, "startDate", str(r, "moi_thau_khoi_cong"),
 		"finishDate", str(r, "moi_thau_hoan_cong"), "description", str(r, "moi_thau_mo_ta"), "result", str(r, "moi_thau_ket_qua"),
 		"photos", []any{}, "files", []any{},
 	)
+}
+
+// bidCode: "VT-" + loại theo hạng mục đầu tiên (TK thiết kế, TC thi công, TB cung cấp thiết bị, DA còn lại) + "-" + mã khách 6 số,
+// vd VT-TK-000097.
+func bidCode(id string, cats any) string {
+	kind := "DA"
+	if a, _ := cats.([]any); len(a) > 0 {
+		switch c := specs.BoDau(a[0]); {
+		case strings.HasPrefix(c, "thiet ke"):
+			kind = "TK"
+		case strings.HasPrefix(c, "thi cong"):
+			kind = "TC"
+		case strings.Contains(c, "thiet bi"):
+			kind = "TB"
+		}
+	}
+	return "VT-" + kind + "-" + strings.Repeat("0", max(0, 6-len(id))) + id
 }
 
 // bidSlug: tiêu đề -> đoạn đường dẫn ASCII (bỏ dấu, đ -> d, chữ thường, chuỗi ký tự khác chữ / số -> "-"), tối đa 80 ký tự.
