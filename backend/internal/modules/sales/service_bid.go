@@ -1,17 +1,32 @@
 package sales
 
-// Đăng mời thầu (Vua Thầu, migration 0062): sale bật "Đăng mời thầu" ở trang khách hàng -> dự án hiện ở bid.vuathau.com.vn,
-// trang đó đọc GET /api/v1/public/bids (không đăng nhập). Hợp đồng API: SPEC.md của repo DE-design-source/moi-thau.
+// Vua Thầu (migration 0062): bid.vuathau.com.vn liệt kê khách của công ty Dezon đang ở tab "Mời thầu" (công tắc Mời thầu ở trang
+// khách hàng = cài đặt công ty kdOptions khoá moiThau {mã khách: {by, at, stage, stageBy, stageAt}}), đọc GET /api/v1/public/bids
+// (không đăng nhập). Nhà thầu đăng ký trên trang đó được ghi về qua POST /api/v1/public/bids/:id/registrations (header X-Bid-Key
+// = BID_SYNC_KEY) và hiện ở thẻ Mời thầu (GET /sales/leads/:id/bid-registrations). Hợp đồng API: SPEC.md của repo DE-design-source/moi-thau.
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"math"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/specs"
+	"qspro-backend/internal/shared/tenant"
+)
+
+const (
+	bidCompany = "dezon" // mã công ty (companies.code) có dự án mời thầu công khai
+	bidDays    = 30      // hạn đóng thầu mặc định: 30 ngày sau ngày gạt Mời thầu
 )
 
 var (
@@ -21,16 +36,14 @@ var (
 	// khoá ngày yyyy-mm-dd ("" = bỏ ngày)
 	bidDateKeys = [][2]string{{"bidOpenDate", "moi_thau_ngay_mo"}, {"bidDeadline", "moi_thau_han"}, {"bidStartDate", "moi_thau_khoi_cong"},
 		{"bidFinishDate", "moi_thau_hoan_cong"}}
-	// bật đăng phải có đủ các cột này
-	bidRequired = [][2]string{{"moi_thau_tieu_de", "Tiêu đề dự án"}, {"moi_thau_tinh", "Tỉnh / Thành phố"}, {"moi_thau_han", "Hạn đóng thầu"}}
+	// giai đoạn ở tab Mời thầu = BID_STAGES / BID_LABEL của giao diện (data/kinhDoanhData.js); không có / lạ = da-moi
+	bidStageLabel = map[string]string{"da-moi": "Đã mời thầu", "khao-sat": "Khảo sát công trình", "nha-thau-bao-gia": "Nhà thầu báo giá",
+		"thuong-luong": "Thương lượng", "chon-thau": "Chọn thầu", "khong-chon": "Không chọn"}
+	bidPhone = regexp.MustCompile(`^[0-9]{9,12}$`)
 )
 
-// bidFields: khoá bid* trong body -> p (cột moi_thau*). Dòng sau khi ghi (old + p) đang bật đăng thì phải đủ bidRequired;
-// vừa bật (trước đó tắt / tạo mới) -> ghi thời điểm đăng.
-func bidFields(b, p, old *omap.Map, now time.Time) error {
-	if b.Has("bidPublished") {
-		p.Set("moi_thau", jsval.Truthy(b.Val("bidPublished")))
-	}
+// bidFields: khoá bid* trong body -> p (cột moi_thau_*). Mọi khoá tuỳ chọn; ngày yyyy-mm-dd, "" = bỏ ngày.
+func bidFields(b, p *omap.Map) error {
 	for _, k := range bidTextKeys {
 		if b.Has(k[0]) {
 			p.Set(k[1], str(b, k[0]))
@@ -49,63 +62,125 @@ func bidFields(b, p, old *omap.Map, now time.Time) error {
 			return apperr.BadRequest("Ngày không hợp lệ: " + k[0])
 		}
 	}
-	was := old != nil && jsval.Truthy(old.Val("moi_thau"))
-	on := was
-	if v, ok := p.Get("moi_thau"); ok {
-		on = jsval.Truthy(v)
-	}
-	if !on {
-		return nil
-	}
-	miss := []string{}
-	for _, k := range bidRequired {
-		v, ok := p.Get(k[0])
-		if !ok && old != nil {
-			v = old.Val(k[0])
-		}
-		if jsval.IsNullish(v) || jsval.Trim(jsval.Str(v)) == "" {
-			miss = append(miss, k[1])
-		}
-	}
-	if len(miss) > 0 {
-		return apperr.BadRequest("Đăng mời thầu cần nhập: " + strings.Join(miss, ", "))
-	}
-	if !was {
-		p.Set("moi_thau_ngay_dang", now.UTC().Format(time.RFC3339Nano))
-	}
 	return nil
 }
 
-// PublicBids: GET /api/v1/public/bids (công khai) - dự án mời thầu đang đăng của công ty Dezon, mới đăng trước.
+// dezonCtx: route công khai không có phiên -> ctx gắn công ty mã 'dezon', mọi lệnh sau đó tự lọc theo đúng công ty này
+// (TenantTables). Chưa có công ty Dezon -> ok false.
+func (s *Service) dezonCtx(ctx context.Context) (context.Context, bool, error) {
+	id, err := s.repo.CompanyIDByCode(ctx, bidCompany)
+	if err != nil || !jsval.Truthy(id) {
+		return ctx, false, err
+	}
+	return tenant.With(ctx, tenant.Ctx{CongTyID: id}), true, nil
+}
+
+// bidMap: kdOptions.moiThau của công ty trong ctx (khách đang ở tab Mời thầu); chưa có -> nil (Val / Has / Each của nil an toàn).
+func (s *Service) bidMap(ctx context.Context) (*omap.Map, error) {
+	row, err := s.repo.GetSetting(ctx, "kdOptions")
+	if err != nil || row == nil {
+		return nil, err
+	}
+	o, _ := row.Val("gia_tri").(*omap.Map)
+	m, _ := o.Val("moiThau").(*omap.Map)
+	return m, nil
+}
+
+// PublicBids: GET /api/v1/public/bids (công khai) - khách của công ty Dezon đang ở tab Mời thầu, mới gạt trước.
 func (s *Service) PublicBids(ctx context.Context) (any, error) {
-	rows, err := s.repo.PublicBids(ctx)
+	out := []any{}
+	ctx, ok, err := s.dezonCtx(ctx)
+	if err != nil || !ok {
+		return out, err
+	}
+	mt, err := s.bidMap(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, 0, len(rows))
-	for _, r := range rows {
-		if jsval.Truthy(r.Val("moi_thau")) { // repo đã lọc; lọc lại để repo sai cũng không lộ khách chưa đăng
-			out = append(out, bidOut(r))
+	ids := []float64{}
+	mt.Each(func(k string, _ any) {
+		if n := jsval.ToNumber(k); n >= 1 && n == math.Trunc(n) && jsval.Str(n) == k {
+			ids = append(ids, n)
 		}
+	})
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.repo.PublicBidLeads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	type bid struct {
+		at  time.Time
+		id  float64
+		out *omap.Map
+	}
+	list := []bid{}
+	for _, r := range rows {
+		v, ok := mt.Val(jsval.Str(r.Val("id"))).(*omap.Map)
+		if !ok { // repo đã lọc theo moiThau; lọc lại để repo sai cũng không lộ khách ngoài tab Mời thầu
+			continue
+		}
+		at, _ := bidAt(v)
+		list = append(list, bid{at, jsval.ToNumber(r.Val("id")), bidOut(r, v)})
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if !list[i].at.Equal(list[j].at) {
+			return list[i].at.After(list[j].at)
+		}
+		return list[i].id > list[j].id
+	})
+	for _, b := range list {
+		out = append(out, b.out)
 	}
 	return out, nil
 }
 
-// bidOut: đúng các khoá của hợp đồng API, theo thứ tự. KHÔNG BAO GIỜ thêm SĐT, email, địa chỉ, ghi chú, concept, người phụ trách,
-// quản lý / người tạo, phiếu bàn giao, file BOQ, công ty.
-func bidOut(r *omap.Map) *omap.Map {
+// bidAt: thời điểm gạt Mời thầu (moiThau[id].at, ISO của giao diện).
+func bidAt(v *omap.Map) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, jsval.Str(v.Val("at")))
+	return t, err == nil
+}
+
+// bidTitle: tiêu đề công khai; trống = "<loại công trình> – <tên khách>" (không có loại: tên khách).
+func bidTitle(r *omap.Map) string {
+	if t := str(r, "moi_thau_tieu_de"); t != "" {
+		return t
+	}
+	if t := str(r, "loai_cong_trinh"); t != "" {
+		return t + " – " + str(r, "ten_khach")
+	}
+	return str(r, "ten_khach")
+}
+
+// bidOut: r = dòng kd_khach_hang (chỉ cột bidCols), v = moiThau[id]. Đúng các khoá của hợp đồng API, theo thứ tự.
+// KHÔNG BAO GIỜ thêm SĐT, email, địa chỉ, ghi chú, concept, người phụ trách, quản lý / người tạo, phiếu bàn giao, file BOQ, công ty.
+func bidOut(r, v *omap.Map) *omap.Map {
 	id := jsval.Str(r.Val("id"))
-	title := str(r, "moi_thau_tieu_de")
-	at := ""
-	if t, err := time.Parse(time.RFC3339Nano, str(r, "moi_thau_ngay_dang")); err == nil {
-		at = t.In(vn).Format(time.RFC3339)
+	title := bidTitle(r)
+	pub, open, deadline := "", str(r, "moi_thau_ngay_mo"), str(r, "moi_thau_han")
+	if t, ok := bidAt(v); ok {
+		t = t.In(vn)
+		pub = t.Format(time.RFC3339)
+		if open == "" {
+			open = t.Format("2006-01-02")
+		}
+		if deadline == "" {
+			deadline = t.AddDate(0, 0, bidDays).Format("2006-01-02")
+		}
+	}
+	st := jsval.Str(v.Val("stage"))
+	label, ok := bidStageLabel[st]
+	if !ok {
+		st, label = "da-moi", bidStageLabel["da-moi"]
 	}
 	return omap.Of(
 		"id", r.Val("id"), "code", "VT-"+strings.Repeat("0", max(0, 6-len(id)))+id, "slug", bidSlug(title), "title", title,
 		"customer", str(r, "ten_khach"), "province", str(r, "moi_thau_tinh"), "ward", str(r, "moi_thau_phuong"),
-		"projectType", str(r, "loai_cong_trinh"), "stage", stageLabel[str(r, "giai_doan")], "categories", orArr(r.Val("hang_muc")),
-		"scale", str(r, "quy_mo"), "valueVnd", jsval.ToNumber(r.Val("gia_tri_vnd")), "publishedAt", at,
-		"openDate", str(r, "moi_thau_ngay_mo"), "deadline", str(r, "moi_thau_han"), "startDate", str(r, "moi_thau_khoi_cong"),
+		"projectType", str(r, "loai_cong_trinh"), "stage", stageLabel[str(r, "giai_doan")], "bidStage", label,
+		"closed", st == "chon-thau" || st == "khong-chon", "categories", orArr(r.Val("hang_muc")),
+		"scale", str(r, "quy_mo"), "valueVnd", jsval.ToNumber(r.Val("gia_tri_vnd")), "publishedAt", pub,
+		"openDate", open, "deadline", deadline, "startDate", str(r, "moi_thau_khoi_cong"),
 		"finishDate", str(r, "moi_thau_hoan_cong"), "description", str(r, "moi_thau_mo_ta"), "result", str(r, "moi_thau_ket_qua"),
 		"photos", []any{}, "files", []any{},
 	)
@@ -132,4 +207,88 @@ func bidSlug(title string) string {
 		s = strings.TrimRight(s[:80], "-")
 	}
 	return s
+}
+
+// bidRegistration: thân {name, phone, ref, source} -> dòng kd_dang_ky_thau (chưa có khach_hang_id). SĐT bỏ dấu cách, ".", "+".
+func bidRegistration(b *omap.Map) (*omap.Map, error) {
+	name := str(b, "name")
+	if n := utf8.RuneCountInString(name); n < 2 || n > 200 {
+		return nil, apperr.BadRequest("Tên nhà thầu phải từ 2 đến 200 ký tự")
+	}
+	phone := strings.NewReplacer(" ", "", ".", "", "+", "").Replace(str(b, "phone"))
+	if !bidPhone.MatchString(phone) {
+		return nil, apperr.BadRequest("Số điện thoại phải gồm 9 đến 12 chữ số")
+	}
+	ref, src := str(b, "ref"), str(b, "source")
+	if utf8.RuneCountInString(ref) > 100 || utf8.RuneCountInString(src) > 100 {
+		return nil, apperr.BadRequest("Mã tham chiếu (ref) và nguồn (source) tối đa 100 ký tự")
+	}
+	return omap.Of("ten_nha_thau", name, "sdt", phone, "ma_tham_chieu", ref, "nguon", src), nil
+}
+
+// RegisterBid: POST /api/v1/public/bids/:id/registrations (không đăng nhập) - bid.vuathau.com.vn ghi 1 nhà thầu đăng ký.
+// Kiểm thân trước (không đụng database), rồi khoá: BID_SYNC_KEY chưa đặt / key sai -> 403. Khách phải thuộc công ty Dezon và
+// đang ở tab Mời thầu, không thì 404. Trả {id}.
+func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body *omap.Map) (any, error) {
+	row, err := bidRegistration(body)
+	if err != nil {
+		return nil, err
+	}
+	if s.bidKey == "" {
+		return nil, apperr.Forbidden("Chưa bật ghi nhà thầu đăng ký từ Vua Thầu (BID_SYNC_KEY)")
+	}
+	// so thời gian hằng; băm trước để không lộ độ dài khoá
+	if a, b := sha256.Sum256([]byte(key)), sha256.Sum256([]byte(s.bidKey)); subtle.ConstantTimeCompare(a[:], b[:]) != 1 {
+		return nil, apperr.Forbidden("Sai khoá đồng bộ Vua Thầu (X-Bid-Key)")
+	}
+	notFound := apperr.NotFound("Không tìm thấy dự án mời thầu")
+	ctx, ok, err := s.dezonCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound
+	}
+	mt, err := s.bidMap(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !mt.Has(jsval.Str(id)) {
+		return nil, notFound
+	}
+	l, err := s.repo.GetLead(ctx, id) // ctx của Dezon: khách công ty khác -> nil
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, notFound
+	}
+	out, err := s.repo.InsertBidRegistration(ctx, row.Set("khach_hang_id", id))
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("id", out.Val("id")), nil
+}
+
+// ListBidRegistrations: GET /sales/leads/:id/bid-registrations - nhà thầu đã đăng ký của 1 khách, mới nhất trước.
+func (s *Service) ListBidRegistrations(ctx context.Context, a *actor.Actor, id float64) (any, error) {
+	if err := s.allow(ctx, a, "view"); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, id); err != nil {
+		return nil, err
+	}
+	if _, err := s.leadOr404(ctx, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.ListBidRegistrations(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, omap.Of("id", r.Val("id"), "name", str(r, "ten_nha_thau"), "phone", str(r, "sdt"),
+			"ref", str(r, "ma_tham_chieu"), "source", str(r, "nguon"), "createdAt", r.Val("ngay_tao")))
+	}
+	return out, nil
 }

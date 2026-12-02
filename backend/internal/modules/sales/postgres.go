@@ -79,8 +79,13 @@ type Repository interface {
 	DeleteLeadScope(ctx context.Context, uid string) error
 	AppendLeadScope(ctx context.Context, uid string, leadID int64, by, at string) error
 
-	// đăng mời thầu (migration 0062, service_bid.go): khách đang bật đăng của công ty Dezon, mới đăng trước, chỉ các cột công khai
-	PublicBids(ctx context.Context) ([]*omap.Map, error)
+	// Vua Thầu (migration 0062, service_bid.go). CompanyIDByCode: id công ty theo mã (NoScope), không có -> nil.
+	// PublicBidLeads: khách theo id trong công ty đang làm việc, CHỈ các cột công khai (bidCols). kd_dang_ky_thau: bảng con,
+	// công ty xét qua dòng cha kd_khach_hang (chèn với khách công ty khác -> lỗi, không chèn).
+	CompanyIDByCode(ctx context.Context, code string) (any, error)
+	PublicBidLeads(ctx context.Context, ids []float64) ([]*omap.Map, error)
+	ListBidRegistrations(ctx context.Context, leadID float64) ([]*omap.Map, error)
+	InsertBidRegistration(ctx context.Context, row *omap.Map) (*omap.Map, error)
 }
 
 type pgRepo struct{ db *database.DB }
@@ -380,17 +385,33 @@ func (r *pgRepo) AppendLeadScope(ctx context.Context, uid string, leadID int64, 
 }
 
 // bidCols: cột công khai của dự án mời thầu (bidOut) - không đọc SĐT, email, địa chỉ, ghi chú... ngay từ database.
-const bidCols = "id,ten_khach,loai_cong_trinh,giai_doan,hang_muc,quy_mo,gia_tri_vnd,moi_thau,moi_thau_tieu_de,moi_thau_tinh,moi_thau_phuong," +
-	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong,moi_thau_ngay_dang"
+const bidCols = "id,ten_khach,loai_cong_trinh,giai_doan,hang_muc,quy_mo,gia_tri_vnd,moi_thau_tieu_de,moi_thau_tinh,moi_thau_phuong," +
+	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong"
 
-// PublicBids: API công khai không có phiên nên không có công ty trong ctx. NoScope: đọc xuyên công ty có chủ ý, điều kiện công ty
-// ghi tường minh (cong_ty_id = công ty mã 'dezon'); chưa có công ty Dezon -> rỗng.
-func (r *pgRepo) PublicBids(ctx context.Context) ([]*omap.Map, error) {
-	dz, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", "dezon"), Limit: 1, NoScope: true}))
-	if err != nil || dz == nil {
+func (r *pgRepo) CompanyIDByCode(ctx context.Context, code string) (any, error) {
+	// NoScope: API công khai không có phiên; tìm đúng 1 công ty theo mã (bảng cong_ty không thuộc TenantTables)
+	c, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", code), Limit: 1, NoScope: true}))
+	if err != nil || c == nil {
 		return nil, err
 	}
-	return r.db.Select(ctx, "kd_khach_hang", database.SelectOpt{Select: bidCols,
-		Filter: database.Eq("cong_ty_id", dz.Val("id")) + "&" + database.Eq("moi_thau", true),
-		Order:  "moi_thau_ngay_dang.desc.nullslast,id.desc", Limit: 1000, NoScope: true})
+	return c.Val("id"), nil
+}
+
+func (r *pgRepo) PublicBidLeads(ctx context.Context, ids []float64) ([]*omap.Map, error) {
+	if len(ids) == 0 {
+		return []*omap.Map{}, nil
+	}
+	s := make([]string, len(ids))
+	for i, id := range ids {
+		s[i] = jsval.Str(id)
+	}
+	return r.db.Select(ctx, "kd_khach_hang", database.SelectOpt{Select: bidCols, Filter: "id=in.(" + strings.Join(s, ",") + ")", Limit: len(ids)})
+}
+
+func (r *pgRepo) ListBidRegistrations(ctx context.Context, leadID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "kd_dang_ky_thau", database.SelectOpt{Filter: database.Eq("khach_hang_id", leadID), Order: "ngay_tao.desc,id.desc", Limit: 500})
+}
+
+func (r *pgRepo) InsertBidRegistration(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	return first(r.db.InsertOne(ctx, "kd_dang_ky_thau", row))
 }

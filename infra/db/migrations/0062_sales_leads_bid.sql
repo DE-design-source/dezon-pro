@@ -1,12 +1,15 @@
--- Kinh doanh: đăng khách hàng thành dự án mời thầu công khai trên bid.vuathau.com.vn (2026-12-02, SPEC.md của repo DE-design-source/moi-thau).
--- Sale bật "Đăng mời thầu (Vua Thầu)" ở trang khách hàng và nhập tiêu đề, địa điểm, các mốc ngày, mô tả, kết quả; API công khai
--- GET /api/v1/public/bids (không đăng nhập) chỉ trả khách đang bật đăng của công ty Dezon, KHÔNG trả SĐT / email / địa chỉ / ghi chú.
--- Code: kd_khach_hang.moi_thau, moi_thau_* (db-map.json); module backend/internal/modules/sales (service_bid.go).
--- Kiểm tra trước: bảng sales_leads đã có, các cột bid_* chưa có.
--- Quay lui: alter table sales_leads drop column bid_published, drop column bid_title, drop column bid_province,
+-- Kinh doanh: dự án mời thầu công khai trên bid.vuathau.com.vn (2026-12-02, SPEC.md của repo DE-design-source/moi-thau).
+-- Trang công khai liệt kê khách của công ty Dezon đang ở tab "Mời thầu" (công tắc Mời thầu = cài đặt công ty kdOptions khoá moiThau,
+-- không có cột riêng). Bảng này chỉ thêm phần công khai: tiêu đề, địa điểm, các mốc ngày, mô tả, kết quả (sale nhập ở thẻ Mời thầu,
+-- trống = API công khai tự tính mặc định), và bảng nhà thầu đăng ký trên trang công khai (bid.vuathau.com.vn ghi về qua
+-- POST /api/v1/public/bids/:id/registrations, khoá BID_SYNC_KEY). API công khai KHÔNG trả SĐT / email / địa chỉ / ghi chú của khách.
+-- Code: kd_khach_hang.moi_thau_*, kd_dang_ky_thau (db-map.json); module backend/internal/modules/sales (service_bid.go).
+-- sales_bid_registrations là bảng con của sales_leads, không có company_id: công ty lấy qua sales_leads (lead_id).
+-- Kiểm tra trước: bảng sales_leads đã có, các cột bid_* và bảng sales_bid_registrations chưa có.
+-- Quay lui: drop table sales_bid_registrations; alter table sales_leads drop column bid_title, drop column bid_province,
 --   drop column bid_ward, drop column bid_description, drop column bid_result, drop column bid_open_date,
---   drop column bid_deadline, drop column bid_start_date, drop column bid_finish_date, drop column bid_published_at;
---   (mất nội dung mời thầu đã nhập; trang bid.vuathau.com.vn hết dự án).
+--   drop column bid_deadline, drop column bid_start_date, drop column bid_finish_date;
+--   (mất nội dung mời thầu đã nhập và danh sách nhà thầu đã đăng ký).
 
 do $$ begin
   if to_regclass('public.sales_leads') is null then
@@ -16,40 +19,69 @@ do $$ begin
              where table_schema = 'public' and table_name = 'sales_leads' and column_name like 'bid\_%') then
     raise exception '0062: bảng sales_leads đã có cột bid_*';
   end if;
+  if to_regclass('public.sales_bid_registrations') is not null then
+    raise exception '0062: bảng sales_bid_registrations đã có';
+  end if;
 end $$;
 
--- Dòng cũ nhận giá trị mặc định: chưa đăng, chữ rỗng, ngày null. Bật đăng bắt buộc có tiêu đề, tỉnh / thành phố, hạn đóng thầu
--- (kiểm ở service, báo lỗi tiếng Việt).
+-- Dòng cũ nhận giá trị mặc định: chữ rỗng, ngày null (API công khai: tiêu đề = loại công trình – tên khách, ngày mở = ngày gạt
+-- Mời thầu, hạn = 30 ngày sau đó). Mọi cột tuỳ chọn.
 alter table sales_leads
-  add column bid_published    boolean     not null default false,
-  add column bid_title        text        not null default '',
-  add column bid_province     text        not null default '',
-  add column bid_ward         text        not null default '',
-  add column bid_description  text        not null default '',
-  add column bid_result       text        not null default '',
+  add column bid_title        text not null default '',
+  add column bid_province     text not null default '',
+  add column bid_ward         text not null default '',
+  add column bid_description  text not null default '',
+  add column bid_result       text not null default '',
   add column bid_open_date    date,
   add column bid_deadline     date,
   add column bid_start_date   date,
-  add column bid_finish_date  date,
-  add column bid_published_at timestamptz;
+  add column bid_finish_date  date;
 
-comment on column sales_leads.bid_published is 'true = listed publicly as a bid invitation on bid.vuathau.com.vn (only leads of the Dezon company are exposed).';
-comment on column sales_leads.bid_title is 'Public project title of the bid invitation (required while bid_published).';
-comment on column sales_leads.bid_province is 'Province / city shown publicly (required while bid_published).';
+comment on column sales_leads.bid_title is 'Public project title of the bid invitation; empty = "<project_type> – <customer_name>".';
+comment on column sales_leads.bid_province is 'Province / city shown publicly on bid.vuathau.com.vn.';
 comment on column sales_leads.bid_ward is 'Ward / commune shown publicly; never the detailed address.';
 comment on column sales_leads.bid_description is 'Public description: lines "1. ..." are headings, lines "- ..." are bullets.';
 comment on column sales_leads.bid_result is 'Public announcement of the bid result; empty = not announced.';
-comment on column sales_leads.bid_open_date is 'Date bidding opens (business date, Vietnam time); null = not set.';
-comment on column sales_leads.bid_deadline is 'Last day to join the bid (business date, Vietnam time; required while bid_published).';
+comment on column sales_leads.bid_open_date is 'Date bidding opens (business date, Vietnam time); null = the day the lead was switched to Mời thầu.';
+comment on column sales_leads.bid_deadline is 'Last day to join the bid (business date, Vietnam time); null = 30 days after the lead was switched to Mời thầu.';
 comment on column sales_leads.bid_start_date is 'Expected construction start date; null = not set.';
 comment on column sales_leads.bid_finish_date is 'Expected completion date; null = not set.';
-comment on column sales_leads.bid_published_at is 'When bid_published last switched from false to true (set by the service); null = never published.';
+
+create table sales_bid_registrations (
+  id              bigint      generated by default as identity,
+  lead_id         bigint      not null,
+  contractor_name text        not null,
+  phone           text        not null,
+  ref             text        not null default '',
+  source          text        not null default '',
+  created_at      timestamptz not null default now(),
+  constraint pk_sales_bid_registrations primary key (id),
+  constraint fk_sales_bid_registrations_lead_id foreign key (lead_id) references sales_leads (id) on delete cascade,
+  constraint ck_sales_bid_registrations_contractor_name check (char_length(contractor_name) between 2 and 200),
+  constraint ck_sales_bid_registrations_phone check (phone ~ '^[0-9]{9,12}$'),
+  constraint ck_sales_bid_registrations_ref check (char_length(ref) <= 100),
+  constraint ck_sales_bid_registrations_source check (char_length(source) <= 100)
+);
+-- Phục vụ: nhà thầu đăng ký của 1 khách mới nhất trước (sales/postgres.go: ListBidRegistrations) + khoá ngoại cascade.
+create index idx_sales_bid_registrations_lead_id_created_at on sales_bid_registrations (lead_id, created_at desc);
+
+comment on table sales_bid_registrations is 'Contractors who registered for a bid invitation on bid.vuathau.com.vn, written back by that site (child of sales_leads, company comes from the lead).';
+comment on column sales_bid_registrations.id is 'Primary key.';
+comment on column sales_bid_registrations.lead_id is 'Lead (bid invitation) the contractor registered for; rows are deleted with it.';
+comment on column sales_bid_registrations.contractor_name is 'Contractor (company or person) name as typed on the public site.';
+comment on column sales_bid_registrations.phone is 'Contact phone, digits only (spaces, dots and "+" removed by the service).';
+comment on column sales_bid_registrations.ref is 'Reference of the registration on the public site (its own id / code); empty = none.';
+comment on column sales_bid_registrations.source is 'Site that sent the registration, e.g. "Vua Thầu"; empty = unknown.';
+comment on column sales_bid_registrations.created_at is 'When the registration was received.';
 
 -- Xác minh sau
 do $$ begin
   if (select count(*) from information_schema.columns
-      where table_schema = 'public' and table_name = 'sales_leads' and column_name in ('bid_published', 'bid_title', 'bid_province',
-        'bid_ward', 'bid_description', 'bid_result', 'bid_open_date', 'bid_deadline', 'bid_start_date', 'bid_finish_date', 'bid_published_at')) <> 11 then
+      where table_schema = 'public' and table_name = 'sales_leads' and column_name in ('bid_title', 'bid_province',
+        'bid_ward', 'bid_description', 'bid_result', 'bid_open_date', 'bid_deadline', 'bid_start_date', 'bid_finish_date')) <> 9 then
     raise exception '0062: thiếu cột bid_* của sales_leads';
+  end if;
+  if to_regclass('public.sales_bid_registrations') is null then
+    raise exception '0062: chưa tạo được bảng sales_bid_registrations';
   end if;
 end $$;

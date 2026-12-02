@@ -127,6 +127,9 @@ export const updateRecording = (recId, { lines }) => request('PATCH', R(recId), 
 export const reprocessRecording = recId => request('POST', R(recId) + '/reprocess', { body: {} })
 export const deleteRecording = recId => request('DELETE', R(recId))
 
+/* ---- Nhà thầu đăng ký mời thầu (bid.vuathau.com.vn ghi về, thẻ Mời thầu) ---- -> [{id, name, phone, ref, source, createdAt}] mới nhất trước */
+export const listBidRegistrations = id => request('GET', L(id) + '/bid-registrations').then(r => r || [])
+
 /* ---- Báo thay đổi giữa các khối của trang ---- part: 'score' | 'appointments' | 'tasks' | 'insights' | 'activities' | 'recordings' | 'lead' */
 const EV = 'kd:lead-change'
 export function emitLeadChange(leadId, part) {

@@ -106,17 +106,15 @@ Khách hàng tiềm năng / cơ hội của trang Kinh doanh - migration 0015 (2
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Row creation time. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time (set by the service). |  |
 | `stage_changed_at` | `ngay_doi_giai_doan` | timestamp with time zone | không | now() |  | When the lead entered its current stage (set by the service when stage changes; backfilled from updated_at). | Migration 0053. Giao diện: "Đã ở giai đoạn này N ngày" (`stageChangedAt`). |
-| `bid_published` | `moi_thau` | boolean | không | false |  | true = listed publicly as a bid invitation on bid.vuathau.com.vn (only leads of the Dezon company are exposed). | Migration 0062 (Vua Thầu). `GET /api/v1/public/bids` (không đăng nhập) chỉ trả dòng `true` của công ty mã `dezon`; bật thì service bắt buộc `bid_title`, `bid_province`, `bid_deadline`. |
-| `bid_title` | `moi_thau_tieu_de` | text | không | '' |  | Public project title of the bid invitation (required while bid_published). | Migration 0062. API công khai tính `slug` từ cột này. |
-| `bid_province` | `moi_thau_tinh` | text | không | '' |  | Province / city shown publicly (required while bid_published). | Migration 0062. |
+| `bid_title` | `moi_thau_tieu_de` | text | không | '' |  | Public project title of the bid invitation; empty = "<project_type> – <customer_name>". | Migration 0062 (Vua Thầu). Chỉ dùng khi khách ở tab Mời thầu (`kdOptions.moiThau` của công ty, không có cột riêng); `GET /api/v1/public/bids` (không đăng nhập, chỉ công ty mã `dezon`) tính `slug` từ tiêu đề. |
+| `bid_province` | `moi_thau_tinh` | text | không | '' |  | Province / city shown publicly on bid.vuathau.com.vn. | Migration 0062. |
 | `bid_ward` | `moi_thau_phuong` | text | không | '' |  | Ward / commune shown publicly; never the detailed address. | Migration 0062. |
 | `bid_description` | `moi_thau_mo_ta` | text | không | '' |  | Public description: lines "1. ..." are headings, lines "- ..." are bullets. | Migration 0062. |
 | `bid_result` | `moi_thau_ket_qua` | text | không | '' |  | Public announcement of the bid result; empty = not announced. | Migration 0062. |
-| `bid_open_date` | `moi_thau_ngay_mo` | date | có |  |  | Date bidding opens (business date, Vietnam time); null = not set. | Migration 0062. |
-| `bid_deadline` | `moi_thau_han` | date | có |  |  | Last day to join the bid (business date, Vietnam time; required while bid_published). | Migration 0062. |
+| `bid_open_date` | `moi_thau_ngay_mo` | date | có |  |  | Date bidding opens (business date, Vietnam time); null = the day the lead was switched to Mời thầu. | Migration 0062. Null: API công khai lấy ngày của `kdOptions.moiThau[id].at` (giờ VN). |
+| `bid_deadline` | `moi_thau_han` | date | có |  |  | Last day to join the bid (business date, Vietnam time); null = 30 days after the lead was switched to Mời thầu. | Migration 0062. Null: API công khai lấy ngày gạt + 30. |
 | `bid_start_date` | `moi_thau_khoi_cong` | date | có |  |  | Expected construction start date; null = not set. | Migration 0062. |
 | `bid_finish_date` | `moi_thau_hoan_cong` | date | có |  |  | Expected completion date; null = not set. | Migration 0062. |
-| `bid_published_at` | `moi_thau_ngay_dang` | timestamp with time zone | có |  |  | When bid_published last switched from false to true (set by the service); null = never published. | Migration 0062. **C (dẫn xuất)**: service ghi khi bật đăng; API công khai sắp mới đăng trước. |
 
 ## `sales_lead_activities` (`kd_cham_soc`)
 
@@ -220,6 +218,20 @@ Khách hàng 1 tài khoản được thấy ở Kinh doanh (roadmap N25) - migra
 | `lead_ids` | `khach_hang_ids` | bigint[] | không | '{}' |  | Ids of sales_leads the account may see (no foreign key: ids of deleted leads are ignored). Empty = sees no lead. | Mảng id, không FK (khách đã xoá còn là id thừa; `PUT` bỏ id không còn trong công ty). |
 | `updated_by` | `nguoi_sua` | text | không | '' |  | Username of the last editor (or of the account itself when a lead it created was appended). | B |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
+
+## `sales_bid_registrations` (`kd_dang_ky_thau`)
+
+Nhà thầu đăng ký dự án mời thầu trên bid.vuathau.com.vn (Vua Thầu) - migration 0062 (2026-12-02), module `backend/internal/modules/sales` (`service_bid.go`). **Bảng con** của `sales_leads` (không có `company_id`; db-map `tenant` qua `lead_id`, có trong `TenantTables`). Vua Thầu ghi về qua `POST /api/v1/public/bids/:id/registrations` (header `X-Bid-Key` = `BID_SYNC_KEY`; service ghi trong ngữ cảnh công ty Dezon nên tầng dữ liệu chặn khách công ty khác), thẻ Mời thầu của trang khách hàng đọc qua `GET /api/v1/sales/leads/:id/bid-registrations`. Chỉ thêm, không sửa / xoá qua API; xoá theo khách (cascade).
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key. |  |
+| `lead_id` | `khach_hang_id` | bigint | không |  | FK CASCADE | Lead (bid invitation) the contractor registered for; rows are deleted with it. | Index `idx_sales_bid_registrations_lead_id_created_at` (danh sách của 1 khách, mới nhất trước). |
+| `contractor_name` | `ten_nha_thau` | text | không |  | CHECK 2-200 ký tự | Contractor (company or person) name as typed on the public site. | A |
+| `phone` | `sdt` | text | không |  | CHECK `^[0-9]{9,12}$` | Contact phone, digits only (spaces, dots and "+" removed by the service). | A |
+| `ref` | `ma_tham_chieu` | text | không | '' | CHECK <= 100 ký tự | Reference of the registration on the public site (its own id / code); empty = none. | A, tham chiếu mềm sang hệ thống Vua Thầu. |
+| `source` | `nguon` | text | không | '' | CHECK <= 100 ký tự | Site that sent the registration, e.g. "Vua Thầu"; empty = unknown. | A |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the registration was received. |  |
 
 ## `lark_report_channels` (`kenh_lark`)
 
