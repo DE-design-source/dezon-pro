@@ -6009,7 +6009,7 @@ CREATE TABLE public.lark_report_channels (
     created_by text DEFAULT ''::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_lark_report_channels_contents CHECK ((contents <@ ARRAY['du_an_moi'::text, 'du_an_cap_nhat'::text, 'sp_moi'::text, 'sp_cap_nhat'::text, 'ncc_moi'::text, 'bao_gia_tuan'::text])),
+    CONSTRAINT ck_lark_report_channels_contents CHECK ((contents <@ ARRAY['du_an_moi'::text, 'du_an_cap_nhat'::text, 'sp_moi'::text, 'sp_cap_nhat'::text, 'ncc_moi'::text, 'bao_gia_tuan'::text, 'sp_ghi_danh'::text])),
     CONSTRAINT ck_lark_report_channels_last_status CHECK ((last_status = ANY (ARRAY[''::text, 'ok'::text, 'error'::text]))),
     CONSTRAINT ck_lark_report_channels_schedule CHECK ((jsonb_typeof(schedule) = 'array'::text))
 );
@@ -6054,7 +6054,7 @@ COMMENT ON COLUMN public.lark_report_channels.webhook_url IS 'Lark / Feishu cust
 -- Name: COLUMN lark_report_channels.contents; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.lark_report_channels.contents IS 'Content keys shown on the card, subset of du_an_moi, du_an_cap_nhat, sp_moi, sp_cap_nhat, ncc_moi, bao_gia_tuan.';
+COMMENT ON COLUMN public.lark_report_channels.contents IS 'Content keys shown on the card, subset of du_an_moi, du_an_cap_nhat, sp_moi, sp_cap_nhat, ncc_moi, bao_gia_tuan, sp_ghi_danh.';
 
 
 --

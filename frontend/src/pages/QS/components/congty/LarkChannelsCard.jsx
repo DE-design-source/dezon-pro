@@ -6,6 +6,7 @@ import {
 import { useQsSession } from '../../session/QsSession'
 import { qsToast, qsConfirm } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
+import DatePicker from '../../../../components/ui/DatePicker'
 import './lark.css'
 
 /* Thẻ "Thông báo Lark theo lịch" (N26) - chỉ super. Mỗi công ty có nhiều kênh: Webhook bot Lark + nội dung + lịch tuần (giờ VN);
@@ -20,6 +21,7 @@ const LARK_CONTENTS = [
   ['sp_cap_nhat', 'Cập nhật dữ liệu sản phẩm'],
   ['ncc_moi', 'Nhà cung ứng mới'],
   ['bao_gia_tuan', 'Báo giá khởi tạo trong tuần'],
+  ['sp_ghi_danh', 'Sản phẩm được ghi danh vào dự án'],
 ]
 const CONTENT_LABEL = Object.fromEntries(LARK_CONTENTS)
 const CONTENT_ORDER = LARK_CONTENTS.map(x => x[0])
@@ -53,6 +55,34 @@ function vn(iso) {
 function fmtWhen(iso) { const t = vn(iso); return t ? t.dd + '/' + t.mm + ' ' + t.hm : String(iso || '') }
 function fmtNext(iso) { const t = vn(iso); return t ? dowShort(t.dow) + ' ' + t.hm + ' ' + t.dd + '/' + t.mm : String(iso || '') }
 function fmtFull(iso) { const t = vn(iso); return t ? t.hm + ' ' + t.dd + '/' + t.mm + '/' + t.yyyy : String(iso || '') }
+
+// Khoảng dữ liệu tự chọn cho Chạy thử / Gửi ngay: {fd, ft, td, tt} = ngày (YYYY-MM-DD) + giờ (HH:MM) theo giờ VN.
+// Kiểm như máy chủ: bắt đầu < kết thúc, kết thúc không sau hiện tại (chừa 1 phút), dài tối đa 31 ngày.
+// live = kết thúc là "bây giờ" (mẫu Hôm nay / 7 / 30 ngày, nút Bây giờ): không gửi "to", máy chủ lấy giờ lúc nhận. Gửi HH:MM:00
+// của phút hiện tại sẽ bỏ sót bản ghi trong phút đó (khoảng [from, to)), và Hôm nay lúc 00:00 sẽ thành from = to.
+const DAY_MS = 864e5
+const MAX_RANGE_DAYS = 31
+const RANGE_PRESETS = [['today', 'Hôm nay'], [7, '7 ngày'], [30, '30 ngày']]
+function vnPick(ms) { const t = vn(ms); return t ? { d: t.yyyy + '-' + t.mm + '-' + t.dd, t: t.hm } : { d: '', t: '' } }
+const vnIso = (d, t) => d + 'T' + t + ':00+07:00'
+function presetRange(k) {
+  const now = Date.now()
+  const to = vnPick(now)
+  const from = k === 'today' ? { d: to.d, t: '00:00' } : vnPick(now - k * DAY_MS)
+  return { fd: from.d, ft: from.t, td: to.d, tt: to.t, live: true }
+}
+function rangeErr(g) {
+  if (!g.fd || !RE_TIME.test(g.ft)) return 'Chọn ngày và giờ bắt đầu'
+  if (!g.live && (!g.td || !RE_TIME.test(g.tt))) return 'Chọn ngày và giờ kết thúc'
+  const a = Date.parse(vnIso(g.fd, g.ft))
+  const b = g.live ? Date.now() : Date.parse(vnIso(g.td, g.tt))
+  if (isNaN(a) || isNaN(b)) return 'Ngày giờ không hợp lệ'
+  if (a >= b) return g.live ? 'Thời điểm bắt đầu phải trước hiện tại' : 'Thời điểm bắt đầu phải trước thời điểm kết thúc'
+  if (b > Date.now() + 60e3) return 'Thời điểm kết thúc không được sau hiện tại'
+  if (b - a > MAX_RANGE_DAYS * DAY_MS) return 'Khoảng dữ liệu dài tối đa ' + MAX_RANGE_DAYS + ' ngày'
+  return ''
+}
+const rangeText = range => 'từ ' + fmtFull(range.from) + ' đến ' + (range.to ? fmtFull(range.to) : 'lúc bấm') + ' (giờ VN)'
 
 function sortContents(a) {
   const known = CONTENT_ORDER.filter(k => a.indexOf(k) >= 0)
@@ -126,14 +156,15 @@ export default function LarkChannelsCard({ companies, listPhase }) {
     finally { setBusyOf(ch.id, '') }
   }
 
-  async function preview(ch) {
+  // range = {from, to} khi chọn "Tự chọn", null = từ lần gửi trước tới bây giờ
+  async function preview(ch, range) {
     if (busy[ch.id]) return
     const ac = new AbortController()
     previewAcs.current[ch.id] = ac
     setBusyOf(ch.id, 'preview')
     try {
-      const r = await previewLarkChannel(ch.id, ac.signal)
-      setResOf(ch.id, { mode: 'preview', r: r || {} })
+      const r = await previewLarkChannel(ch.id, ac.signal, range)
+      setResOf(ch.id, { mode: 'preview', r: r || {}, custom: !!range })
     } catch (e) {
       if (!isAbort(e)) { qsToast('Lỗi: ' + e.message); setResOf(ch.id, { mode: 'error', msg: 'Chạy thử lỗi: ' + e.message }) }
     } finally {
@@ -142,19 +173,23 @@ export default function LarkChannelsCard({ companies, listPhase }) {
     }
   }
 
-  async function send(ch) {
+  async function send(ch, range) {
     if (busy[ch.id]) return
     const ok = await qsConfirm({
       title: 'Gửi thông báo lên Lark ngay?',
-      note: 'Kênh "' + ch.name + '" sẽ gửi ngay một thẻ tổng hợp vào nhóm Lark (nội dung như khi Chạy thử). Việc gửi không hoàn tác được.',
+      note: 'Kênh "' + ch.name + '" sẽ gửi ngay một thẻ tổng hợp dữ liệu '
+        + (range ? rangeText(range) : 'từ lần gửi trước tới bây giờ')
+        + ' vào nhóm Lark (nội dung như khi Chạy thử).'
+        + (range ? ' Gửi theo khoảng tự chọn không đổi mốc của lịch gửi: lần gửi tự động sau vẫn tính từ lần gửi trước.' : '')
+        + ' Việc gửi không hoàn tác được.',
       ok: 'Gửi ngay',
     })
     if (!ok || !mountedRef.current) return
     setBusyOf(ch.id, 'send')
     try {
-      const r = (await sendLarkChannel(ch.id)) || {}
+      const r = (await sendLarkChannel(ch.id, range)) || {}
       qsToast(r.ok ? 'Đã gửi thông báo lên Lark' : 'Gửi Lark thất bại' + (r.error ? ': ' + r.error : ''))
-      setResOf(ch.id, { mode: 'send', r })
+      setResOf(ch.id, { mode: 'send', r, range: range || null })
       if (mountedRef.current) reload()
     } catch (e) {
       qsToast('Lỗi: ' + e.message)
@@ -238,7 +273,7 @@ export default function LarkChannelsCard({ companies, listPhase }) {
               {st.items.map(ch => (
                 <ChannelRow key={ch.id} ch={ch} busy={busy[ch.id] || ''} res={res[ch.id]}
                   editing={!!(form && form.ch && String(form.ch.id) === String(ch.id))}
-                  onToggle={() => toggle(ch)} onPreview={() => preview(ch)} onSend={() => send(ch)}
+                  onToggle={() => toggle(ch)} onPreview={range => preview(ch, range)} onSend={range => send(ch, range)}
                   onEdit={() => setForm({ ch })} onDelete={() => remove(ch)} onCloseRes={() => setResOf(ch.id, null)} />
               ))}
             </div>
@@ -253,6 +288,16 @@ function ChannelRow({ ch, busy, res, editing, onToggle, onPreview, onSend, onEdi
   const contents = Array.isArray(ch.contents) ? sortContents(ch.contents) : []
   const slots = Array.isArray(ch.schedule) ? sortSlots(ch.schedule) : []
   const err = isErrStatus(ch)
+  const [custom, setCustom] = useState(false)
+  const [rg, setRg] = useState(null)
+  const rgErr = custom && rg ? rangeErr(rg) : ''
+  const range = custom && rg && !rgErr ? { from: vnIso(rg.fd, rg.ft), to: rg.live ? undefined : vnIso(rg.td, rg.tt) } : null
+  const blocked = !!busy || (custom && !range)
+  const setR = patch => setRg(g => ({ ...g, ...patch }))
+  function pickCustom() { setCustom(true); if (!rg) setRg(presetRange(7)) }
+  function applyPreset(k) { setCustom(true); setRg(presetRange(k)) }
+  function toNow() { const n = vnPick(Date.now()); setR({ td: n.d, tt: n.t, live: true }) }
+  const maxDay = vnPick(Date.now()).d
   return (
     <div className={`qslk-row${ch.active ? '' : ' off'}${editing ? ' editing' : ''}`}>
       <div className="qslk-row-h">
@@ -279,11 +324,43 @@ function ChannelRow({ ch, busy, res, editing, onToggle, onPreview, onSend, onEdi
             : 'Đang tắt: không gửi tự động'}
         </span>
       </div>
+      <div className="qslk-rg">
+        <div className="qslk-rg-h">
+          <span className="qslk-rg-l">Khoảng dữ liệu</span>
+          <div className="qs-bd-seg qslk-seg" role="group" aria-label="Khoảng dữ liệu">
+            <button type="button" className={custom ? '' : 'on'} aria-pressed={!custom} disabled={!!busy} onClick={() => setCustom(false)}>Từ lần gửi trước</button>
+            <button type="button" className={custom ? 'on' : ''} aria-pressed={custom} disabled={!!busy} onClick={pickCustom}>Tự chọn</button>
+          </div>
+          {RANGE_PRESETS.map(([k, l]) => (
+            <button key={k} type="button" className="qsa-btn ghost xs" disabled={!!busy}
+              title={k === 'today' ? 'Từ 00:00 hôm nay tới bây giờ' : l + ' gần nhất tới bây giờ'} onClick={() => applyPreset(k)}>{l}</button>
+          ))}
+        </div>
+        {custom && rg ? (
+          // fieldset disabled khoá cả nút mở lịch của DatePicker (DatePicker không có prop disabled) khi đang chạy / gửi
+          <fieldset className="qslk-rg-f" disabled={!!busy}>
+            <span className="qslk-rg-k">Từ</span>
+            <DatePicker value={rg.fd} max={maxDay} onChange={v => setR({ fd: v || '' })} ariaLabel="Ngày bắt đầu" className="qslk-rg-d" />
+            <input type="time" className="qslk-rg-t" value={rg.ft} aria-label="Giờ bắt đầu" onChange={e => setR({ ft: e.target.value })} />
+            <span className="qslk-rg-k">đến</span>
+            <DatePicker value={rg.td} max={maxDay} onChange={v => setR({ td: v || '', live: false })} ariaLabel="Ngày kết thúc" className="qslk-rg-d" />
+            <input type="time" className="qslk-rg-t" value={rg.tt} aria-label="Giờ kết thúc" onChange={e => setR({ tt: e.target.value, live: false })} />
+            <button type="button" className="qsa-btn ghost xs" aria-pressed={!!rg.live} title="Kết thúc lúc bấm Chạy thử / Gửi ngay" onClick={toNow}>Bây giờ</button>
+            <span className="qslk-dim">giờ VN, tối đa {MAX_RANGE_DAYS} ngày{rg.live ? ', kết thúc lúc bấm' : ''}</span>
+          </fieldset>
+        ) : null}
+        {custom && rgErr ? <div className="qslk-err-t qslk-rg-n" role="alert">{rgErr}</div> : null}
+        <div className="qslk-dim qslk-rg-n">
+          {custom
+            ? 'Gửi theo khoảng tự chọn không đổi mốc của lịch gửi: lần gửi tự động sau vẫn tính từ lần gửi trước.'
+            : 'Lấy dữ liệu từ lần gửi thành công gần nhất (tối đa 7 ngày trước) tới lúc bấm.'}
+        </div>
+      </div>
       <div className="qslk-acts">
-        <button type="button" className="qsa-btn xs" disabled={!!busy} onClick={onPreview}>
+        <button type="button" className="qsa-btn xs" disabled={blocked} onClick={() => onPreview(range)}>
           <QsIcon name="eye" size={12} /> {busy === 'preview' ? 'Đang chạy…' : 'Chạy thử (không gửi)'}
         </button>
-        <button type="button" className="qsa-btn blue xs" disabled={!!busy} onClick={onSend}>
+        <button type="button" className="qsa-btn blue xs" disabled={blocked} onClick={() => onSend(range)}>
           <QsIcon name="bell" size={12} /> {busy === 'send' ? 'Đang gửi…' : 'Gửi ngay'}
         </button>
         <span className="qsa-sp" />
@@ -309,6 +386,9 @@ function KetQua({ res, onClose }) {
         <div className="qslk-res-h">
           <b>Gửi ngay</b>
           <span className={`qslk-st ${r.ok ? 'ok' : 'err'}`}>{r.ok ? 'Đã gửi' + (r.sentAt ? ' ' + fmtWhen(r.sentAt) : '') : 'Gửi thất bại'}</span>
+          {res.range
+            ? <span>dữ liệu từ <b>{fmtFull(res.range.from)}</b> đến <b>{res.range.to ? fmtFull(res.range.to) : 'lúc gửi'}</b> (giờ VN, khoảng tự chọn)</span>
+            : <span className="qslk-dim">dữ liệu từ lần gửi trước</span>}
           {closeBtn}
         </div>
         {!r.ok && r.error ? <div className="qslk-err">{String(r.error)}</div> : null}
@@ -322,6 +402,7 @@ function KetQua({ res, onClose }) {
       <div className="qslk-res-h">
         <b>Chạy thử</b>
         <span>{r.from || r.to ? <>từ <b>{fmtFull(r.from)}</b> đến <b>{fmtFull(r.to)}</b> (giờ VN)</> : null}</span>
+        {res.custom ? <span className="qslk-st">Khoảng tự chọn</span> : null}
         <span className="qslk-st">Không gửi Lark</span>
         {closeBtn}
       </div>

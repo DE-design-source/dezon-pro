@@ -178,7 +178,7 @@ func (s *Server) modules() []Module {
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
-	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB})
+	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc})
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc

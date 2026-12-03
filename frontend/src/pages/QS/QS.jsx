@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import './QS.css'
 import { useTheme } from '../../hooks/useTheme'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
@@ -19,12 +20,14 @@ import DesignerPage from './components/designer/DesignerPage'
 import QuickBar from './components/project/QuickBar'
 import NotificationBell from './components/notifications/NotificationBell'
 import ModalHost from './components/common/ModalHost'
+import LarkItemsDialog from './components/lark/LarkItemsDialog'
 import ExpiryBanner from './components/common/ExpiryBanner'
 import UpdateBanner from './components/common/UpdateBanner'
 import StatusView from './components/common/StatusView'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { QsDataProvider } from './state/QsData'
 import { useQsStore, showTab, retryBoot, canTab as legacyCanTab } from './state/store'
+import { openQsLink } from './state/qsLink'
 import { useQsCan } from './state/qsAccess'
 import { useQsSession } from './session/QsSession'
 import { API_BASE, apiConfigured, reportClientError } from './api/http'
@@ -122,6 +125,34 @@ function QsRoot() {
   const firstOk = me ? FALLBACK_TABS.find(t => can(t)) : null
   useEffect(() => { if (!tabOk && firstOk) showTab(firstOk) }, [tabOk, firstOk])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* Link trong thẻ Lark (backend larkreport/card.go): ?da=<mã dự án>&tab=<tab> mở dự án ở tab đó, ?sp=<mã SP> mở sản phẩm,
+     ?ncc=<tên> tìm sản phẩm của nhà cung ứng. Áp 1 lần khi dữ liệu đã nạp xong rồi xoá khỏi địa chỉ.
+     Chờ cả lúc vẽ từ bản đệm (syncing): bản mới về sẽ thay danh sách dự án và đặt lại dự án đang mở (store.js boot()).
+     linkDone / larkDone: chuỗi tham số đã xử lý, để effect chạy lại (StrictMode, đổi phụ thuộc) không mở hai lần */
+  const [params, setParams] = useSearchParams()
+  const linkDone = useRef('')
+  const larkDone = useRef('')
+  const dataReady = boot === 'ready' && !syncing
+  useEffect(() => {
+    const k = ['da', 'sp', 'ncc', 'tab'].map(x => params.get(x) || '').join('\u0001')
+    if (!params.get('da') && !params.get('sp') && !params.get('ncc')) { linkDone.current = ''; return }
+    if (!dataReady || !me || linkDone.current === k) return
+    linkDone.current = k
+    const p = new URLSearchParams(params)
+    setParams(q => { const n = new URLSearchParams(q); ['da', 'sp', 'ncc', 'tab'].forEach(x => n.delete(x)); return n }, { replace: true })
+    openQsLink(p)
+  }, [dataReady, me, params])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Nút "Xem tất cả N mục" của thẻ Lark: ?lark=<khoá>&from=<giây>&to=<giây> mở hộp liệt kê đủ mục của phần đó */
+  const [larkView, setLarkView] = useState(null)
+  useEffect(() => {
+    const k = ['lark', 'from', 'to'].map(x => params.get(x) || '').join('\u0001')
+    if (!params.get('lark')) { larkDone.current = ''; return }
+    if (!dataReady || !me || larkDone.current === k) return
+    larkDone.current = k
+    setLarkView({ id: Date.now(), lkey: params.get('lark'), from: params.get('from') || '', to: params.get('to') || '' })
+    setParams(q => { const n = new URLSearchParams(q); ['lark', 'from', 'to'].forEach(x => n.delete(x)); return n }, { replace: true })
+  }, [dataReady, me, params])   // eslint-disable-line react-hooks/exhaustive-deps
+
   const loading = configured && (auth === 'init' || auth === 'checking' || (ready && (boot === 'idle' || boot === 'loading')))
   /* Màu chính công ty (PUB/app.js:2512 đặt --blue); màu nhấn của QS clone là --dash-accent nên đặt cả biến này, chỉ trong .qs-page */
   const mau = session.congTy && session.congTy.mauChinh
@@ -202,6 +233,7 @@ function QsRoot() {
       </div>
 
       <ModalHost />
+      {me && larkView && <LarkItemsDialog key={larkView.id} lkey={larkView.lkey} from={larkView.from} to={larkView.to} onClose={() => setLarkView(null)} />}
       {/* Dải nhắc "Đã có bản cập nhật mới" (M1.1): hiện cả ở màn đăng nhập như bản gốc */}
       <UpdateBanner />
       {import.meta.env.DEV && ready && <DevSheetProbe />}

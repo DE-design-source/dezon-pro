@@ -152,3 +152,8 @@ export const setUserAccess = (id, grants, signal) => put('/users/' + enc(id) + '
 
 /* ---- Báo cáo (super) ---- */
 export const baoCaoNhapSP = (opts, signal) => post('/reports/new-products', opts || {}, signal)
+
+/* ---- Thẻ Lark: toàn bộ mục của 1 phần (nút "Xem tất cả"), from / to = giây unix ---- */
+export function larkReportItems(key, from, to, signal) {
+  return get('/lark-reports/items', { key, from, to }, signal)
+}

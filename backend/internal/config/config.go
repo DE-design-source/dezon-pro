@@ -43,6 +43,7 @@ type Config struct {
 	ReportJob    bool     // REPORT_JOB: chỉ "0" mới tắt job báo cáo tự động
 	LarkJob      bool     // LARK_JOB: "1" mới bật job kênh Lark theo lịch (N26, độc lập REPORT_JOB); mặc định TẮT
 	TokenTTLDays float64  // TOKEN_TTL_DAYS: hạn phiên đăng nhập (ngày); trống / <= 0 = 7 ngày như bản Node
+	AppURL       string   // APP_URL: địa chỉ giao diện dùng trong link gửi ra ngoài (thẻ Lark); mặc định DefaultAppURL
 	// SALES_READ_KEYS: khoá API chỉ đọc Kinh doanh cho hệ thống ngoài, "ten:cong_ty_id:sha256hex" cách nhau dấu phẩy
 	// (modules/sales/apikey.go). Rỗng = không có khoá.
 	SalesReadKeys string
@@ -92,6 +93,7 @@ type Config struct {
 const (
 	DefaultAuthSecret      = "qs-pro-dev-secret-change-me"
 	DefaultLarkDomain      = "https://open.larksuite.com"
+	DefaultAppURL          = "https://pro.dezon.vn"
 	DefaultPurchaseWebhook = "https://open.larksuite.com/open-apis/bot/v2/hook/865751f9-d3e8-4e8e-9b4e-e0fa53ef4698"
 	DefaultSortCollation   = "en-US-x-icu"
 	DefaultUploadDir       = "uploads" // riêng bản Go: kho file trên đĩa
@@ -134,6 +136,10 @@ func Load() *Config {
 	c.ReportWebhook = env("REPORT_WEBHOOK", c.PurchaseWebhook) // chưa đặt thì dùng chung webhook mua hàng
 	c.ReportJob = os.Getenv("REPORT_JOB") != "0"
 	c.LarkJob = strings.TrimSpace(os.Getenv("LARK_JOB")) == "1"
+	c.AppURL = strings.TrimRight(strings.TrimSpace(env("APP_URL", DefaultAppURL)), "/")
+	if !strings.HasPrefix(c.AppURL, "https://") && !strings.HasPrefix(c.AppURL, "http://") { // thiếu scheme: link trên thẻ Lark hỏng
+		c.AppURL = DefaultAppURL
+	}
 	c.TokenTTLDays, _ = strconv.ParseFloat(strings.TrimSpace(os.Getenv("TOKEN_TTL_DAYS")), 64)
 	c.CORSOrigins = list(os.Getenv("CORS_ORIGINS"))
 	c.SalesReadKeys = os.Getenv("SALES_READ_KEYS")

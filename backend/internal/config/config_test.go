@@ -16,7 +16,7 @@ var bienCauHinh = []string{"PORT", "DATABASE_URL", "DB_POOL_MAX", "DB_SORT_COLLA
 	"CHAT_VAPID_PUBLIC_KEY", "CHAT_VAPID_PRIVATE_KEY", "CHAT_VAPID_SUBJECT", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME",
 	"SMTP_PASSWORD", "SMTP_FROM", "CHAT_S3_ENDPOINT", "CHAT_S3_PUBLIC_URL", "CHAT_S3_ACCESS_KEY", "CHAT_S3_SECRET_KEY",
 	"CHAT_S3_BUCKET", "CHAT_S3_REGION", "CHAT_MEDIA_MAX_IMAGE_MB", "CHAT_MEDIA_MAX_FILE_MB", "CHAT_MEDIA_DAILY_MB", "CHAT_MEDIA_URL_TTL_MIN",
-	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL"}
+	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL", "APP_URL"}
 
 // xoaEnv bỏ mọi biến cấu hình trong lúc test (t.Setenv trước để hết test được trả lại giá trị cũ).
 func xoaEnv(t *testing.T) {
@@ -50,6 +50,7 @@ func TestLoadDefaults(t *testing.T) {
 		VendorDir:       filepath.Join("..", "node_modules"), // STATIC_DIR mặc định rỗng: không phục vụ giao diện cũ
 		ReportJob:       true,
 		UploadDir:       "uploads",
+		AppURL:          "https://pro.dezon.vn", // link trên thẻ Lark
 		// chat: access 15 phút, refresh 30 ngày, không trả mã OTP, không có push
 		ChatAccessTTLMin:   15,
 		ChatRefreshTTLDays: 30,
@@ -243,7 +244,7 @@ func TestLoadValues(t *testing.T) {
 		PurchaseWebhook: "http://h/mua", ReportWebhook: "http://h/mua", // REPORT_WEBHOOK chưa đặt -> dùng chung
 		UploadDir: "/srv/uploads", AppVer: "abc123", SwaggerDocs: "1", NodeEnv: "production", StaticDir: "/srv/public", VendorDir: "/srv/nm",
 		CORSOrigins: []string{"https://a.vn", "https://b.vn"}, RateLimit: 2.5, RedisURL: "redis://r:6379/0", Debug: true,
-		ReportJob: false, TrustedProxies: []string{"10.0.0.0/8", "127.0.0.1"},
+		ReportJob: false, TrustedProxies: []string{"10.0.0.0/8", "127.0.0.1"}, AppURL: "https://pro.dezon.vn",
 		ChatAccessTTLMin: 15, ChatRefreshTTLDays: 30, SMTPPort: 587,
 		ChatS3Bucket: "chat-media", ChatS3Region: "us-east-1", ChatMediaMaxImageMB: 25, ChatMediaMaxFileMB: 100, ChatMediaDailyMB: 2048,
 		ChatMediaURLTTLMin: 60,
@@ -257,6 +258,13 @@ func TestLoadValues(t *testing.T) {
 	t.Setenv("REPORT_WEBHOOK", "http://h/bao-cao")
 	if c := Load(); c.ReportWebhook != "http://h/bao-cao" || c.PurchaseWebhook != "http://h/mua" {
 		t.Errorf("REPORT_WEBHOOK riêng: %q / %q", c.ReportWebhook, c.PurchaseWebhook)
+	}
+	for v, want := range map[string]string{" http://localhost:5173/ ": "http://localhost:5173", "https://x.vn//": "https://x.vn",
+		"pro.dezon.vn": "https://pro.dezon.vn", "/": "https://pro.dezon.vn"} {
+		t.Setenv("APP_URL", v)
+		if got := Load().AppURL; got != want {
+			t.Errorf("APP_URL=%q: %q, muốn %q", v, got, want)
+		}
 	}
 	for v, want := range map[string]bool{"0": false, "false": false, "": false, "1": true, "true": true} {
 		t.Setenv("DEBUG", v)

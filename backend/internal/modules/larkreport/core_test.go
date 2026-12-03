@@ -156,6 +156,9 @@ func (c *coreFakeContent) NewSuppliers(_ context.Context, co string, f, t time.T
 func (c *coreFakeContent) WeekQuotations(_ context.Context, co string, f, t time.Time) ([]Item, int, error) {
 	return c.items("WeekQuotations", co, f, t)
 }
+func (c *coreFakeContent) ProjectProducts(_ context.Context, co string, f, t time.Time) ([]Item, int, error) {
+	return c.items("ProjectProducts", co, f, t)
+}
 
 // Thứ 7 28/11/2026 10:00 giờ VN.
 var coreNow = time.Date(2026, 11, 28, 3, 0, 0, 0, time.UTC)
@@ -366,7 +369,7 @@ func TestCorePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// tạo 27 ngày trước, chưa gửi -> khoảng bị giới hạn 7 ngày
-	r, err := s.Preview(ctx, 1)
+	r, err := s.Preview(ctx, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,11 +396,11 @@ func TestCorePreview(t *testing.T) {
 	// đã gửi 2 ngày trước -> từ lần gửi đó
 	sent := coreNow.Add(-48 * time.Hour)
 	repo.rows[1].LastSentAt = &sent
-	r, _ = s.Preview(ctx, 1)
+	r, _ = s.Preview(ctx, 1, nil)
 	if r.Val("from") != "2026-11-26T03:00:00.000Z" {
 		t.Errorf("from sau lần gửi: %v", r.Val("from"))
 	}
-	_, err = s.Preview(ctx, 7)
+	_, err = s.Preview(ctx, 7, nil)
 	coreWantErr(t, "Preview không có", err, 404, msgNotFound)
 }
 
@@ -423,7 +426,7 @@ func TestCoreSendNow(t *testing.T) {
 	repo.rows[1].WebhookURL = srv.URL + "/open-apis/bot/v2/hook/tok12345"
 
 	// URL httptest không qua validateWebhook: không gửi, ghi lỗi
-	r, err := s.SendNow(ctx, 1)
+	r, err := s.SendNow(ctx, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +435,7 @@ func TestCoreSendNow(t *testing.T) {
 	}
 
 	s.validateURL = func(string) error { return nil }
-	r, err = s.SendNow(ctx, 1)
+	r, err = s.SendNow(ctx, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +451,7 @@ func TestCoreSendNow(t *testing.T) {
 
 	reply = `{"code":19021,"msg":"sign match fail"}`
 	s.now = func() time.Time { return coreNow.Add(time.Hour) }
-	r, _ = s.SendNow(ctx, 1)
+	r, _ = s.SendNow(ctx, 1, nil)
 	if r.Val("ok") != false || r.Val("sentAt") != nil || r.Val("error") != "Lark từ chối (mã 19021): sign match fail" {
 		t.Errorf("Lark từ chối: %s", coreJS(t, r))
 	}
@@ -469,7 +472,7 @@ func TestCoreSendNow(t *testing.T) {
 	if js := coreJS(t, l); strings.Contains(js, srv.URL) || strings.Contains(js, "tok12345") {
 		t.Errorf("List lộ webhook: %s", js)
 	}
-	_, err = s.SendNow(ctx, 0)
+	_, err = s.SendNow(ctx, 0, nil)
 	coreWantErr(t, "SendNow id sai", err, 400, msgBadID)
 }
 
@@ -492,5 +495,157 @@ func TestCoreSendChannelWindow(t *testing.T) {
 	}
 	if len(repo.results) != 1 || repo.results[0] != "2026-11-28T03:00:00.000Z ok " {
 		t.Errorf("kết quả: %v", repo.results)
+	}
+}
+
+func TestCorePreviewCustomRange(t *testing.T) {
+	s, repo, content := newCoreService()
+	ctx := context.Background()
+	if _, err := s.Create(ctx, coreSuper, coreBody(t, coreValid)); err != nil {
+		t.Fatal(err)
+	}
+	repo.rows[1].Contents = []string{KeyDuAnMoi, KeyBaoGiaTuan}
+	r, err := s.Preview(ctx, 1, coreBody(t, `{"from":"2026-11-20T08:00:00+07:00","to":"2026-11-25T10:00:00+07:00"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Val("from") != "2026-11-20T01:00:00.000Z" || r.Val("to") != "2026-11-25T03:00:00.000Z" {
+		t.Errorf("khoảng tự chọn %v - %v", r.Val("from"), r.Val("to"))
+	}
+	if strings.Join(r.Keys(), ",") != "from,to,counts,text,card" || coreJS(t, r.Val("counts")) != `{"du_an_moi":2,"bao_gia_tuan":2}` {
+		t.Errorf("preview: %s", coreJS(t, r))
+	}
+	want := []string{
+		"NewProjects " + coreCo + " 2026-11-20T01:00:00.000Z 2026-11-25T03:00:00.000Z",
+		"WeekQuotations " + coreCo + " 2026-11-20T01:00:00.000Z 2026-11-25T03:00:00.000Z",
+	}
+	if strings.Join(content.calls, "|") != strings.Join(want, "|") {
+		t.Errorf("hỏi dữ liệu\n có:  %v\n cần: %v", content.calls, want)
+	}
+	// thiếu to -> tới bây giờ
+	content.calls = nil
+	r, err = s.Preview(ctx, 1, coreBody(t, `{"from":"2026-11-27T00:00:00.000Z"}`))
+	if err != nil || r.Val("from") != "2026-11-27T00:00:00.000Z" || r.Val("to") != "2026-11-28T03:00:00.000Z" {
+		t.Errorf("thiếu to: %v %v", r, err)
+	}
+	// from rỗng / không có body -> khoảng cũ (7 ngày, bao_gia_tuan cũng 7 ngày)
+	for _, body := range []*omap.Map{nil, omap.New(), coreBody(t, `{"from":null}`)} {
+		content.calls = nil
+		r, err = s.Preview(ctx, 1, body)
+		if err != nil || r.Val("from") != "2026-11-21T03:00:00.000Z" || r.Val("to") != "2026-11-28T03:00:00.000Z" {
+			t.Errorf("không chọn khoảng: %v %v", r, err)
+		}
+		if len(content.calls) != 2 || !strings.HasSuffix(content.calls[1], " 2026-11-21T03:00:00.000Z 2026-11-28T03:00:00.000Z") {
+			t.Errorf("không chọn khoảng, hỏi dữ liệu: %v", content.calls)
+		}
+	}
+	if len(repo.results) != 0 {
+		t.Error("Preview không được ghi kết quả gửi")
+	}
+}
+
+func TestCoreCustomRangeValidation(t *testing.T) {
+	s, _, _ := newCoreService()
+	ctx := context.Background()
+	if _, err := s.Create(ctx, coreSuper, coreBody(t, coreValid)); err != nil {
+		t.Fatal(err)
+	}
+	bad := []struct{ body, msg string }{
+		{`{"from":"hôm qua"}`, msgBadTime},
+		{`{"from":"2026-11-27"}`, msgBadTime},
+		{`{"from":12345}`, msgBadTime},
+		{`{"from":"2026-11-27T00:00:00Z","to":"x"}`, msgBadTime},
+		{`{"to":"2026-11-27T00:00:00Z"}`, msgBadTime}, // có "đến" mà thiếu "từ"
+		{`{"from":"","to":"2026-11-27T00:00:00Z"}`, msgBadTime},
+		{`{"from":"2026-11-27T00:00:00Z","to":"2026-11-27T07:00:00+07:00"}`, msgTimeOrder},
+		{`{"from":"2026-11-27T00:00:00Z","to":"2026-11-26T00:00:00Z"}`, msgTimeOrder},
+		{`{"from":"2026-11-27T00:00:00Z","to":"2026-11-28T03:01:01Z"}`, msgTimeFuture},
+		{`{"from":"2026-10-28T02:59:59Z"}`, msgTimeSpan},
+	}
+	for _, c := range bad {
+		_, err := s.Preview(ctx, 1, coreBody(t, c.body))
+		coreWantErr(t, "Preview "+c.body, err, 400, c.msg)
+		_, err = s.SendNow(ctx, 1, coreBody(t, c.body))
+		coreWantErr(t, "SendNow "+c.body, err, 400, c.msg)
+	}
+	// biên hợp lệ: đúng 31 ngày; to sau bây giờ dưới 1 phút
+	for _, body := range []string{`{"from":"2026-10-28T03:00:00Z"}`, `{"from":"2026-11-27T00:00:00Z","to":"2026-11-28T03:00:59Z"}`} {
+		if _, err := s.Preview(ctx, 1, coreBody(t, body)); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}
+
+func TestCoreSendNowCustomRange(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	reply := `{"code":0,"msg":"success"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		rep := reply
+		mu.Unlock()
+		_, _ = io.WriteString(w, rep)
+	}))
+	defer srv.Close()
+
+	s, repo, content := newCoreService()
+	s.validateURL = func(string) error { return nil }
+	ctx := context.Background()
+	if _, err := s.Create(ctx, coreSuper, coreBody(t, coreValid)); err != nil {
+		t.Fatal(err)
+	}
+	repo.rows[1].WebhookURL = srv.URL + "/open-apis/bot/v2/hook/tok12345"
+	body := `{"from":"2026-11-20T08:00:00+07:00","to":"2026-11-25T10:00:00+07:00"}`
+	r, err := s.SendNow(ctx, 1, coreBody(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := coreJS(t, r); got != `{"ok":true,"sentAt":"2026-11-25T03:00:00.000Z","error":""}` {
+		t.Errorf("gửi khoảng tự chọn: %s", got)
+	}
+	if len(bodies) != 1 || !strings.HasPrefix(bodies[0], `{"msg_type":"interactive","card":{`) {
+		t.Errorf("thân gửi: %v", bodies)
+	}
+	for _, c := range content.calls {
+		if !strings.HasSuffix(c, " 2026-11-20T01:00:00.000Z 2026-11-25T03:00:00.000Z") {
+			t.Errorf("hỏi dữ liệu sai: %s", c)
+		}
+	}
+	reply = `{"code":19021,"msg":"sign match fail"}`
+	r, _ = s.SendNow(ctx, 1, coreBody(t, body))
+	if r.Val("ok") != false || r.Val("sentAt") != nil || r.Val("error") != "Lark từ chối (mã 19021): sign match fail" {
+		t.Errorf("Lark từ chối: %s", coreJS(t, r))
+	}
+	if ch := repo.rows[1]; len(repo.results) != 0 || ch.LastSentAt != nil || ch.LastStatus != "" || ch.LastError != "" {
+		t.Errorf("gửi khoảng tự chọn không được ghi vào kênh: %v %+v", repo.results, ch)
+	}
+	// không có khoảng -> như cũ, có ghi kết quả
+	reply = `{"code":0}`
+	if r, _ = s.SendNow(ctx, 1, omap.New()); r.Val("ok") != true || len(repo.results) != 1 || repo.rows[1].LastSentAt == nil {
+		t.Errorf("gửi theo khoảng cũ: %s %v", coreJS(t, r), repo.results)
+	}
+}
+
+func TestBuildReportSectionRange(t *testing.T) {
+	s, _, _ := newCoreService()
+	ch := &Channel{CompanyID: coreCo, Contents: []string{KeySpMoi, KeyBaoGiaTuan}}
+	from, to := coreNow.Add(-24*time.Hour), coreNow
+	for _, custom := range []bool{false, true} {
+		rep, err := s.buildReport(context.Background(), ch, from, to, custom)
+		if err != nil {
+			t.Fatal(err)
+		}
+		weekFrom := to.Add(-contentWeek)
+		if custom {
+			weekFrom = from
+		}
+		if sec := rep.Sections[0]; sec.Key != KeySpMoi || !sec.From.Equal(from) || !sec.To.Equal(to) {
+			t.Errorf("custom=%v sp_moi: %v - %v", custom, sec.From, sec.To)
+		}
+		if sec := rep.Sections[1]; sec.Key != KeyBaoGiaTuan || !sec.From.Equal(weekFrom) || !sec.To.Equal(to) {
+			t.Errorf("custom=%v bao_gia_tuan: %v - %v", custom, sec.From, sec.To)
+		}
 	}
 }

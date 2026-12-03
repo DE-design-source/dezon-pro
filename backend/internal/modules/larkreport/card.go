@@ -12,8 +12,8 @@ import (
 var contentVN = time.FixedZone("ICT", 7*3600)
 
 const (
-	cardAppURL = "https://pro.dezon.vn/qs"
-	cardFooter = "Gửi tự động từ Dezon Pro"
+	cardDefaultURL = "https://pro.dezon.vn" // Report.appURL rỗng (test, dựng thẻ ngoài Service)
+	cardFooter     = "Gửi tự động từ Dezon Pro"
 )
 
 // cardMdEsc: ký tự markdown của Lark trong dữ liệu người dùng -> thực thể HTML (Lark hiện đúng ký tự, không hiểu là cú pháp).
@@ -83,7 +83,8 @@ func cardSectionCount(sec Section) int {
 	return sec.Count
 }
 
-// cardCols: tiêu đề 4 cột bảng của từng mục: tên | thông tin phụ (Item.Extra) | người (Item.Who) | thời điểm.
+// cardCols: tiêu đề 4 cột đầu bảng của từng mục: tên | thông tin phụ (Item.Extra) | người (Item.Who) | thời điểm
+// (cột thứ 5 luôn là Link, xem cardTable).
 func cardCols(key string) [4]string {
 	switch key {
 	case KeyDuAnMoi:
@@ -98,6 +99,8 @@ func cardCols(key string) [4]string {
 		return [4]string{"Nhà cung ứng", "Số sản phẩm", "Người thêm", "Ngày thêm"}
 	case KeyBaoGiaTuan:
 		return [4]string{"Báo giá", "Dự án · phiên bản", "Người tạo", "Ngày tạo"}
+	case KeySpGhiDanh:
+		return [4]string{"Sản phẩm", "Dự án", "Số lượng", "Ngày thêm"}
 	}
 	return [4]string{"Tên", "Thông tin", "Người", "Thời điểm"}
 }
@@ -110,21 +113,39 @@ func cardCell(s string) string {
 	return s
 }
 
-// cardTable: thành phần bảng (table) của thẻ Lark cho các dòng của 1 mục.
-func cardTable(sec Section, items []Item) *omap.Map {
+// appQS: địa chỉ trang /qs trên giao diện của báo cáo.
+func (r *Report) appQS() string {
+	if r.appURL == "" {
+		return cardDefaultURL + "/qs"
+	}
+	return r.appURL + "/qs"
+}
+
+// cardLink: ô Link (lark_md) mở đúng đối tượng trên Dezon Pro; qs = địa chỉ /qs, link = Item.Link đã mã hoá (url.Values.Encode).
+func cardLink(qs, link string) string {
+	if link == "" {
+		return "—"
+	}
+	return "[Mở](" + qs + "?" + link + ")"
+}
+
+// cardTable: thành phần bảng (table) của thẻ Lark cho các dòng của 1 mục; cột cuối là link mở đối tượng.
+func cardTable(sec Section, items []Item, qs string) *omap.Map {
 	h := cardCols(sec.Key)
 	names := [4]string{"ten", "phu", "nguoi", "ngay"}
-	cols := make([]any, 0, 4)
+	cols := make([]any, 0, 5)
 	for i, n := range names {
 		cols = append(cols, omap.Of("name", n, "display_name", h[i], "data_type", "text", "width", "auto"))
 	}
+	cols = append(cols, omap.Of("name", "link", "display_name", "Link", "data_type", "lark_md", "width", "auto"))
 	rows := make([]any, 0, len(items))
 	for _, it := range items {
 		at := "—"
 		if !it.At.IsZero() {
 			at = it.At.In(contentVN).Format("02/01/2006 15:04")
 		}
-		rows = append(rows, omap.Of("ten", cardCell(it.Title), "phu", cardCell(it.Extra), "nguoi", cardCell(it.Who), "ngay", at))
+		rows = append(rows, omap.Of("ten", cardCell(it.Title), "phu", cardCell(it.Extra), "nguoi", cardCell(it.Who), "ngay", at,
+			"link", cardLink(qs, it.Link)))
 	}
 	return omap.Of("tag", "table", "page_size", max(1, min(len(items), maxItemsSection)), "row_height", "low",
 		"header_style", omap.Of("text_align", "left", "text_size", "normal", "background_style", "grey",
@@ -136,10 +157,10 @@ func cardTable(sec Section, items []Item) *omap.Map {
 const maxTablesCard = 5
 
 // cardGroupProject: mục thuộc thẻ "dự án" khi phải tách (còn lại thuộc thẻ "sản phẩm").
-var cardGroupProject = map[string]bool{KeyDuAnMoi: true, KeyDuAnCapNhat: true, KeyBaoGiaTuan: true}
+var cardGroupProject = map[string]bool{KeyDuAnMoi: true, KeyDuAnCapNhat: true, KeyBaoGiaTuan: true, KeySpGhiDanh: true}
 
-// Cards: các thẻ cần gửi. Không quá maxTablesCard bảng -> 1 thẻ; nhiều hơn -> 2 thẻ (1/2: dự án + báo giá,
-// 2/2: sản phẩm + nhà cung ứng; mỗi thẻ tối đa 3 bảng), cùng khoảng thời gian.
+// Cards: các thẻ cần gửi. Không quá maxTablesCard bảng -> 1 thẻ; nhiều hơn -> 2 thẻ (1/2: dự án + báo giá + sản phẩm
+// ghi danh vào dự án, tối đa 4 bảng; 2/2: sản phẩm + nhà cung ứng, tối đa 3 bảng), cùng khoảng thời gian.
 func (r *Report) Cards() []*omap.Map {
 	tables := 0
 	for _, sec := range r.Sections {
@@ -148,7 +169,7 @@ func (r *Report) Cards() []*omap.Map {
 		}
 	}
 	if tables <= maxTablesCard {
-		return []*omap.Map{r.Card()}
+		return []*omap.Map{r.cardFit()}
 	}
 	a, b := *r, *r
 	a.Sections, b.Sections = nil, nil
@@ -160,11 +181,32 @@ func (r *Report) Cards() []*omap.Map {
 		}
 	}
 	a.part, b.part = " (1/2)", " (2/2)"
-	return []*omap.Map{a.Card(), b.Card()}
+	return []*omap.Map{a.cardFit(), b.cardFit()}
+}
+
+// cardMaxBytes: cỡ JSON tối đa của 1 thẻ (bot Lark từ chối thân request quá lớn); để dư so với giới hạn của Lark.
+const cardMaxBytes = 28000
+
+// cardRowCaps: số dòng / bảng thử lần lượt khi thẻ quá cỡ (Count giữ nguyên nên nút "Xem tất cả" / "…và N mục khác" vẫn đúng).
+var cardRowCaps = []int{maxRowsSection, 30, 20, 10, 5}
+
+// cardFit: thẻ với số dòng / bảng lớn nhất trong cardRowCaps mà JSON không quá cardMaxBytes; vẫn quá ở mức nhỏ nhất -> gửi mức đó.
+func (r *Report) cardFit() *omap.Map {
+	var c *omap.Map
+	for _, n := range cardRowCaps {
+		c = r.card(n)
+		if b, err := omap.MarshalString(c); err != nil || len(b) <= cardMaxBytes {
+			return c
+		}
+	}
+	return c
 }
 
 // Card: thẻ interactive gửi vào Webhook bot Lark ({msg_type, card}); mỗi mục = tiêu đề + số lượng + bảng 4 cột.
-func (r *Report) Card() *omap.Map {
+func (r *Report) Card() *omap.Map { return r.card(maxRowsSection) }
+
+// card: như Card, mỗi bảng tối đa rowCap dòng.
+func (r *Report) card(rowCap int) *omap.Map {
 	md := func(s string) *omap.Map {
 		return omap.Of("tag", "div", "text", omap.Of("tag", "lark_md", "content", s))
 	}
@@ -177,22 +219,28 @@ func (r *Report) Card() *omap.Map {
 			el = append(el, omap.Of("tag", "hr"))
 		}
 		el = append(el, md("**"+cardEsc(sec.Label)+"**\nSố lượng: **"+strconv.Itoa(cardSectionCount(sec))+"**"))
-		items := sec.Items // tối đa maxRowsSection dòng, Lark hiện maxItemsSection dòng / trang kèm nút chuyển trang
-		if len(items) > maxRowsSection {
-			items = items[:maxRowsSection]
+		items := sec.Items // tối đa rowCap dòng, Lark hiện maxItemsSection dòng / trang kèm nút chuyển trang
+		if len(items) > rowCap {
+			items = items[:rowCap]
 		}
 		if len(items) == 0 {
 			el = append(el, md("<font color='grey'>Không có</font>"))
 			continue
 		}
-		el = append(el, cardTable(sec, items))
-		if k := sec.Count - len(items); k > 0 {
-			el = append(el, md("<font color='grey'>…và "+strconv.Itoa(k)+" mục khác</font>"))
+		el = append(el, cardTable(sec, items, r.appQS()))
+		if k := cardSectionCount(sec) - len(items); k > 0 {
+			if u := r.allURL(sec); u != "" { // nút mở danh sách đầy đủ trên Dezon Pro thay cho dòng "…và N mục khác"
+				el = append(el, omap.Of("tag", "action", "actions", []any{omap.Of("tag", "button",
+					"text", omap.Of("tag", "plain_text", "content", "Xem tất cả "+strconv.Itoa(cardSectionCount(sec))+" mục"),
+					"type", "default", "url", u)}))
+			} else {
+				el = append(el, md("<font color='grey'>…và "+strconv.Itoa(k)+" mục khác</font>"))
+			}
 		}
 	}
 	el = append(el, omap.Of("tag", "hr"),
 		omap.Of("tag", "action", "actions", []any{omap.Of(
-			"tag", "button", "text", omap.Of("tag", "plain_text", "content", "Mở Dezon Pro"), "type", "primary", "url", cardAppURL)}),
+			"tag", "button", "text", omap.Of("tag", "plain_text", "content", "Mở Dezon Pro"), "type", "primary", "url", r.appQS())}),
 		omap.Of("tag", "note", "elements", []any{omap.Of("tag", "plain_text", "content", cardFooter)}),
 	)
 	return omap.Of(

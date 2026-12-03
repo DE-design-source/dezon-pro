@@ -24,24 +24,27 @@ func contentFetch(c ContentRepo, key string) func(ctx context.Context, companyID
 		return c.NewSuppliers
 	case KeyBaoGiaTuan:
 		return c.WeekQuotations
+	case KeySpGhiDanh:
+		return c.ProjectProducts
 	}
 	return nil
 }
 
 // buildReport: gom nội dung 1 lần gửi của kênh trong [from, to). Chỉ các mục kênh đã chọn, theo thứ tự ContentKeys.
-func (s *Service) buildReport(ctx context.Context, ch *Channel, from, to time.Time) (*Report, error) {
+// custom = khoảng do người dùng chọn (Chạy thử / Gửi ngay): mọi mục, kể cả "Báo giá khởi tạo trong tuần", dùng đúng [from, to).
+func (s *Service) buildReport(ctx context.Context, ch *Channel, from, to time.Time, custom bool) (*Report, error) {
 	name, err := s.repo.CompanyName(ctx, ch.CompanyID)
 	if err != nil {
 		return nil, err
 	}
-	rep := &Report{CompanyName: name, ChannelName: ch.Name, From: from, To: to, Sections: []Section{}}
+	rep := &Report{CompanyName: name, ChannelName: ch.Name, From: from, To: to, Sections: []Section{}, appURL: s.appURL}
 	for _, key := range ContentKeys {
 		if !slices.Contains(ch.Contents, key) {
 			continue
 		}
 		fetch := contentFetch(s.content, key)
 		f := from
-		if key == KeyBaoGiaTuan {
+		if key == KeyBaoGiaTuan && !custom {
 			f = to.Add(-contentWeek)
 		}
 		items, n, err := fetch(ctx, ch.CompanyID, f, to)
@@ -57,7 +60,7 @@ func (s *Service) buildReport(ctx context.Context, ch *Channel, from, to time.Ti
 		if items == nil {
 			items = []Item{}
 		}
-		rep.Sections = append(rep.Sections, Section{Key: key, Label: ContentLabel[key], Count: n, Items: items})
+		rep.Sections = append(rep.Sections, Section{Key: key, Label: ContentLabel[key], Count: n, Items: items, From: f, To: to})
 	}
 	return rep, nil
 }

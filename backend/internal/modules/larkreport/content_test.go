@@ -64,13 +64,16 @@ func (f *contentFakeContent) NewSuppliers(_ context.Context, co string, a, b tim
 func (f *contentFakeContent) WeekQuotations(_ context.Context, co string, a, b time.Time) ([]Item, int, error) {
 	return f.ret(KeyBaoGiaTuan, co, a, b)
 }
+func (f *contentFakeContent) ProjectProducts(_ context.Context, co string, a, b time.Time) ([]Item, int, error) {
+	return f.ret(KeySpGhiDanh, co, a, b)
+}
 
 func TestBuildReport(t *testing.T) {
 	fc := &contentFakeContent{n: 2}
 	s := &Service{repo: &contentFakeRepo{names: map[string]string{"c1": "Công ty 1"}}, content: fc}
 	from, to := contentT("2026-11-29T02:00:00Z"), contentT("2026-11-30T02:00:00Z")
 	ch := &Channel{CompanyID: "c1", Name: "Kênh", Contents: []string{KeyBaoGiaTuan, KeySpMoi, "la", KeyDuAnMoi}}
-	rep, err := s.buildReport(context.Background(), ch, from, to)
+	rep, err := s.buildReport(context.Background(), ch, from, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +99,7 @@ func TestBuildReport(t *testing.T) {
 			t.Errorf("gọi %s: %+v", c.key, c)
 		}
 	}
-	if _, err := s.buildReport(context.Background(), &Channel{CompanyID: "x", Contents: []string{KeySpMoi}}, from, to); err == nil {
+	if _, err := s.buildReport(context.Background(), &Channel{CompanyID: "x", Contents: []string{KeySpMoi}}, from, to, false); err == nil {
 		t.Error("công ty không đọc được phải báo lỗi")
 	}
 }
@@ -104,7 +107,7 @@ func TestBuildReport(t *testing.T) {
 func TestBuildReportCapsItems(t *testing.T) {
 	fc := &contentFakeContent{n: maxRowsSection + 4}
 	s := &Service{repo: &contentFakeRepo{names: map[string]string{"c1": "A"}}, content: fc}
-	rep, err := s.buildReport(context.Background(), &Channel{CompanyID: "c1", Contents: []string{KeySpCapNhat}}, time.Now().Add(-time.Hour), time.Now())
+	rep, err := s.buildReport(context.Background(), &Channel{CompanyID: "c1", Contents: []string{KeySpCapNhat}}, time.Now().Add(-time.Hour), time.Now(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,10 +226,16 @@ func TestContentRepoDB(t *testing.T) {
 	}
 	items, n, err := r.NewProjects(bg, co, from, to)
 	check("NewProjects", items, n, err, 1, "Nhà Mới | KH new · 2 bản nháp")
+	if items[0].Link != "da=ZZLC-"+tag+"-new&tab=duan" {
+		t.Errorf("link dự án: %q", items[0].Link)
+	}
 	items, n, err = r.UpdatedProjects(bg, co, from, to)
 	check("UpdatedProjects", items, n, err, 3, "Nhà Cũ | KH draft", "Nhà Sửa | Sửa bởi Người Thử", "Nhà Dữ Liệu | Sửa bởi Người Thử")
 	items, n, err = r.NewProducts(bg, co, from, to)
 	check("NewProducts", items, n, err, 3, "Đèn hãng mới 2 | hãng mới · Tạo bởi Người Thử", "Đèn mới", "Đèn hãng mới |")
+	if items[0].Link != "sp=ZZLC-"+tag+"-5" {
+		t.Errorf("link sản phẩm: %q", items[0].Link)
+	}
 	items, n, err = r.UpdatedProducts(bg, co, from, to)
 	check("UpdatedProducts", items, n, err, 1, "Đèn cũ sửa | Philips · Sửa bởi Người Thử")
 	items, n, err = r.NewSuppliers(bg, co, from, to)
@@ -236,7 +245,61 @@ func TestContentRepoDB(t *testing.T) {
 	if items[0].At.UTC().Format(time.RFC3339) != in2 {
 		t.Errorf("thời điểm báo giá: %v", items[0].At)
 	}
+	if items[0].Link != "da=ZZLC-"+tag+"-oldsua&tab=export" {
+		t.Errorf("link báo giá: %q", items[0].Link)
+	}
+
+	// sản phẩm ghi danh vào dự án (dòng bóc tách)
+	lineN := func(da, ma, ten string, sl float64, at, nhom string) {
+		ins("db_bao_gia", omap.Of("ma_du_an", "ZZLC-"+tag+"-"+da, "ma_sp", ma, "ten_sp", ten, "thuong_hieu", "Hãng", "dvt", "cái", "so_luong", sl,
+			"created_at", at, "nhom", nhom))
+	}
+	line := func(da, ma, ten string, sl float64, at string) { lineN(da, ma, ten, sl, at, "") }
+	line("olddata", "P1", "Đèn P1", 1, before) // có từ trước
+	line("olddata", "P1", "Đèn P1", 4, in1)    // thêm lại sản phẩm đã có -> không tính
+	line("olddata", "P2", "Đèn P2", 2, in1)
+	line("olddata", "p2 ", "Đèn P2", 3, in1) // cùng mã (không phân biệt hoa thường) -> cộng số lượng
+	line("new", "P3", "Đèn P3", 1, in1)
+	line("new2", "P3", "Đèn P3", 1.5, in2) // bản nháp cùng tên -> cùng dự án
+	line("new", "", "", 7, in1)            // dòng trống
+	line("old", "P4", "Đèn P4", 1, before)
+	line("draft", "P4", "Đèn P4", 1, in2) // chép sang bản nháp mới của dự án cũ -> không tính
+	line("olddata", "P5", "Đèn P5", 1, after)
+	ins("du_an", omap.Of("ma_da", "ZZLC-"+tag+"-xo", "ten_du_an", "Nhà Khác", "ngay_tao", before, "cong_ty_id", other))
+	line("xo", "P6", "Đèn P6", 1, in1)
+	lineN("olddata", "P1", "Đèn P1", 2, in1, "C")                // đã có từ trước (hạng mục khác) -> vẫn không tính
+	lineN("new", "P7", "Đèn P7", 2, "2026-11-23T00:00:00Z", "A") // 1 sản phẩm ở 2 hạng mục -> 2 dòng, số lượng riêng
+	lineN("new2", "P7", "Đèn P7", 3, "2026-11-26T00:00:00Z", "B")
+	q := `q (a, "b") \ & x=1%+` // mã dự án có ký tự đặc biệt: bộ lọc in.(...) phải giữ nguyên
+	ins("du_an", omap.Of("ma_da", "ZZLC-"+tag+"-"+q, "ten_du_an", "Nhà Ký Tự", "ngay_tao", before, "cong_ty_id", co))
+	line(q, "P8", "Đèn P8", 1, before)
+	line(q, "P8", "Đèn P8", 1, in1) // có từ trước -> không tính
+	line(q, "P9", "Đèn P9", 4, "2026-11-24T00:00:00Z")
+	items, n, err = r.ProjectProducts(bg, co, from, to)
+	check("ProjectProducts", items, n, err, 5, "Đèn P7 | Nhà Mới · Hạng mục B · Hãng · SL 3 cái", "Đèn P3 | Nhà Mới · Hãng · SL 2,5 cái",
+		"Đèn P9 | Nhà Ký Tự · Hãng · SL 4 cái", "Đèn P7 | Nhà Mới · Hạng mục A · Hãng · SL 2 cái", "Đèn P2 | Nhà Dữ Liệu · Hãng · SL 5 cái")
+	if items[1].Who != "2,5 cái" || items[1].Extra != "Nhà Mới" || items[1].Link != "da=ZZLC-"+tag+"-new&tab=boc" || items[1].cat != "" {
+		t.Errorf("dòng sản phẩm ghi danh: %+v", items[1])
+	}
+	if items[0].cat != "B" || items[0].Who != "3 cái" || items[3].cat != "A" || items[3].Who != "2 cái" {
+		t.Errorf("hạng mục dòng sản phẩm ghi danh: %+v / %+v", items[0], items[3])
+	}
+	items, n, err = r.ProjectProducts(bg, other, from, to)
+	check("ProjectProducts khác", items, n, err, 1, "Đèn P6 | Nhà Khác")
+
 	// công ty khác chỉ thấy dữ liệu của mình
 	items, n, err = r.NewProducts(bg, other, from, to)
 	check("NewProducts khác", items, n, err, 1, "Đèn công ty khác")
+}
+
+// Bộ lọc in.(...): tầng database đổi "+" thành khoảng trắng rồi giải mã URL; giá trị đặc biệt phải về đúng dạng "..." có thoát.
+func TestContentInList(t *testing.T) {
+	f := contentInList("ma_du_an", []string{"A1", `q (a, "b") \ & x=1%+`})
+	if strings.ContainsAny(f[len("ma_du_an=in.("):len(f)-1], `&+= "\`) {
+		t.Fatalf("chưa mã hoá: %q", f)
+	}
+	got, err := jsval.DecodeURIComponent(strings.ReplaceAll(f, "+", " "))
+	if want := `ma_du_an=in.("A1","q (a, \"b\") \\ & x=1%+")`; err != nil || got != want {
+		t.Errorf("contentInList = %q (%v), muốn %q", got, err, want)
+	}
 }

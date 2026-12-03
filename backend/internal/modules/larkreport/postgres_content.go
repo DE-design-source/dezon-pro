@@ -2,6 +2,7 @@ package larkreport
 
 import (
 	"context"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,12 +73,27 @@ func contentJoin(parts ...string) string {
 	return strings.Join(out, " · ")
 }
 
-// contentTop: sắp mới nhất trước, cắt còn maxRowsSection, trả kèm tổng.
+// contentLink: tham số mở đối tượng trên /qs (Item.Link) từ các cặp khoá, giá trị; bỏ cặp rỗng; không còn gì -> "".
+// Giao diện đọc: da (mã dự án) + tab, sp (mã sản phẩm), ncc (tên nhà cung ứng).
+func contentLink(kv ...string) string {
+	v := url.Values{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		if s := strings.TrimSpace(kv[i+1]); s != "" {
+			v.Set(kv[i], s)
+		}
+	}
+	if v.Get("da") == "" && v.Get("sp") == "" && v.Get("ncc") == "" {
+		return ""
+	}
+	return v.Encode()
+}
+
+// contentTop: sắp mới nhất trước, cắt còn maxRowsAll (thẻ chỉ lấy maxRowsSection dòng đầu: buildReport), trả kèm tổng.
 func contentTop(items []Item) ([]Item, int) {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].At.After(items[j].At) })
 	n := len(items)
-	if n > maxRowsSection {
-		items = items[:maxRowsSection]
+	if n > maxRowsAll {
+		items = items[:maxRowsAll]
 	}
 	return items, n
 }
@@ -198,7 +214,8 @@ func (r *pgContent) NewProjects(ctx context.Context, companyID string, from, to 
 		if g.count > 1 {
 			extra = contentJoin(extra, strconv.Itoa(g.count)+" bản nháp")
 		}
-		items = append(items, Item{Title: g.p.title(), Sub: contentJoin(contentBy("Tạo", who), extra), Who: who, Extra: extra, At: g.at})
+		items = append(items, Item{Title: g.p.title(), Sub: contentJoin(contentBy("Tạo", who), extra), Who: who, Extra: extra, At: g.at,
+			Link: contentLink("da", g.p.ma, "tab", "duan")})
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -278,7 +295,8 @@ func (r *pgContent) UpdatedProjects(ctx context.Context, companyID string, from,
 		if sub == "" {
 			sub = g.p.khach
 		}
-		items = append(items, Item{Title: g.p.title(), Sub: sub, Who: whoS, Extra: g.p.khach, At: g.at})
+		items = append(items, Item{Title: g.p.title(), Sub: sub, Who: whoS, Extra: g.p.khach, At: g.at,
+			Link: contentLink("da", g.p.ma, "tab", "duan")})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Title < items[j].Title })
 	items, n := contentTop(items)
@@ -310,7 +328,7 @@ func (r *pgContent) NewProducts(ctx context.Context, companyID string, from, to 
 	for _, x := range rows {
 		who, brand := name(contentStr(x.Val("nguoi_tao"))), contentStr(x.Val("thuong_hieu"))
 		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(brand, contentBy("Tạo", who)), Who: who, Extra: brand,
-			At: contentTime(x.Val("ngay_tao"))})
+			At: contentTime(x.Val("ngay_tao")), Link: contentLink("sp", contentStr(x.Val("ma_sp")))})
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -328,7 +346,7 @@ func (r *pgContent) UpdatedProducts(ctx context.Context, companyID string, from,
 	for _, x := range rows {
 		who, brand := name(contentStr(x.Val("nguoi_sua"))), contentStr(x.Val("thuong_hieu"))
 		items = append(items, Item{Title: contentProdTitle(x), Sub: contentJoin(brand, contentBy("Sửa", who)), Who: who, Extra: brand,
-			At: contentTime(x.Val("ngay_cap_nhat"))})
+			At: contentTime(x.Val("ngay_cap_nhat")), Link: contentLink("sp", contentStr(x.Val("ma_sp")))})
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -384,7 +402,8 @@ func (r *pgContent) NewSuppliers(ctx context.Context, companyID string, from, to
 			continue
 		}
 		who, nsp := name(g.who), strconv.Itoa(g.count)+" sản phẩm"
-		items = append(items, Item{Title: g.brand, Sub: contentJoin(nsp, contentBy("Thêm", who)), Who: who, Extra: nsp, At: g.first})
+		items = append(items, Item{Title: g.brand, Sub: contentJoin(nsp, contentBy("Thêm", who)), Who: who, Extra: nsp, At: g.first,
+			Link: contentLink("ncc", g.brand)})
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -459,7 +478,125 @@ func (r *pgContent) WeekQuotations(ctx context.Context, companyID string, from, 
 			da = p.title()
 		}
 		who := contentStr(last.Val("by"))
-		items = append(items, Item{Title: title, Sub: contentJoin(da, contentBy("Tạo", who), ver), Who: who, Extra: contentJoin(da, ver), At: at})
+		items = append(items, Item{Title: title, Sub: contentJoin(da, contentBy("Tạo", who), ver), Who: who, Extra: contentJoin(da, ver), At: at,
+			Link: contentLink("da", ma, "tab", "export")})
+	}
+	items, n := contentTop(items)
+	return items, n, nil
+}
+
+// ───────────── Sản phẩm ghi danh vào dự án ─────────────
+
+// contentLineKey: khoá sản phẩm của 1 dòng bóc tách (mã SP, không có thì tên); "" = dòng trống.
+func contentLineKey(x *omap.Map) string {
+	if ma := contentNorm(contentStr(x.Val("ma_sp"))); ma != "" {
+		return "#" + ma
+	}
+	return contentNorm(contentStr(x.Val("ten_sp")))
+}
+
+// contentInList: bộ lọc col=in.(...) cho danh sách chuỗi; mỗi giá trị bọc "..." (thoát \ và " bằng \) rồi mã hoá URL,
+// nên dấu phẩy, ngoặc, nháy, khoảng trắng, & trong giá trị không làm vỡ bộ lọc.
+func contentInList(col string, vals []string) string {
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		v = strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `"`, `\"`)
+		parts[i] = jsval.EncodeURIComponent(`"` + v + `"`)
+	}
+	return col + "=in.(" + strings.Join(parts, ",") + ")"
+}
+
+// contentInChunk: số giá trị tối đa trong 1 bộ lọc in.(...).
+const contentInChunk = 200
+
+// ProjectProducts: sản phẩm có dòng bóc tách thêm vào dự án trong [from, to); mỗi (dự án, sản phẩm, hạng mục) 1 dòng,
+// cộng số lượng (1 dòng chỉ thuộc 1 hạng mục để lọc quyền theo hạng mục đúng).
+// Dự án = nhóm các bản nháp cùng tên; sản phẩm đã có dòng trong nhóm trước from (vd chép sang bản nháp mới, ở bất kỳ
+// hạng mục nào) không tính. Bảng dòng không lưu người thêm nên cột người để trống.
+func (r *pgContent) ProjectProducts(ctx context.Context, companyID string, from, to time.Time) ([]Item, int, error) {
+	lines, err := r.sel(ctx, "db_bao_gia", "ma_du_an,ma_sp,ten_sp,thuong_hieu,dvt,so_luong,nhom,created_at",
+		contentCo(companyID)+"&"+contentIn("created_at", from, to), "created_at.asc")
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(lines) == 0 {
+		return []Item{}, 0, nil
+	}
+	ps, err := r.projects(ctx, companyID)
+	if err != nil {
+		return nil, 0, err
+	}
+	byMa, members := map[string]*contentProj{}, map[string][]string{}
+	for _, p := range ps {
+		byMa[p.ma] = p
+		members[p.groupKey()] = append(members[p.groupKey()], p.ma)
+	}
+	type grp struct {
+		p           *contentProj
+		prod        string // khoá (dự án, sản phẩm), so với dòng có từ trước
+		ten, ma, th string
+		dvt, nhom   string
+		sl          float64
+		at          time.Time
+	}
+	gs, order, touched := map[string]*grp{}, []string{}, map[string]bool{}
+	for _, x := range lines {
+		p, pk := byMa[contentStr(x.Val("ma_du_an"))], contentLineKey(x)
+		if p == nil || pk == "" {
+			continue
+		}
+		nhom := contentStr(x.Val("nhom"))
+		prod := p.groupKey() + "\x00" + pk
+		k := prod + "\x00" + nhom
+		g := gs[k]
+		if g == nil {
+			g = &grp{p: p, prod: prod, ten: contentStr(x.Val("ten_sp")), ma: contentStr(x.Val("ma_sp")), th: contentStr(x.Val("thuong_hieu")),
+				dvt: contentStr(x.Val("dvt")), nhom: nhom}
+			gs[k] = g
+			order = append(order, k)
+			touched[p.groupKey()] = true
+		}
+		g.sl += jsval.Num0(x.Val("so_luong"))
+		if at := contentTime(x.Val("created_at")); at.After(g.at) {
+			g.at = at
+		}
+	}
+	codes := []string{}
+	for gk := range touched {
+		codes = append(codes, members[gk]...)
+	}
+	sort.Strings(codes)
+	old := map[string]bool{} // (nhóm dự án, sản phẩm) đã có dòng trước from
+	for i := 0; i < len(codes); i += contentInChunk {
+		chunk := codes[i:min(i+contentInChunk, len(codes))]
+		olds, err := r.sel(ctx, "db_bao_gia", "ma_du_an,ma_sp,ten_sp",
+			contentCo(companyID)+"&"+contentInList("ma_du_an", chunk)+"&"+contentBefore("created_at", from), "")
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, x := range olds {
+			if p := byMa[contentStr(x.Val("ma_du_an"))]; p != nil {
+				old[p.groupKey()+"\x00"+contentLineKey(x)] = true
+			}
+		}
+	}
+	items := []Item{}
+	for _, k := range order {
+		g := gs[k]
+		if old[g.prod] {
+			continue
+		}
+		title := g.ten
+		if title == "" {
+			title = g.ma
+		}
+		hm := ""
+		if g.nhom != "" {
+			hm = "Hạng mục " + g.nhom
+		}
+		sl := strings.TrimSpace(strings.Replace(jsval.NumberToString(g.sl), ".", ",", 1) + " " + g.dvt) // số lẻ dấu phẩy
+		items = append(items, Item{Title: title, Sub: contentJoin(g.p.title(), hm, g.th, "SL "+sl), Who: sl, Extra: g.p.title(), At: g.at,
+			Link: contentLink("da", g.p.ma, "tab", "boc"), cat: g.nhom})
 	}
 	items, n := contentTop(items)
 	return items, n, nil

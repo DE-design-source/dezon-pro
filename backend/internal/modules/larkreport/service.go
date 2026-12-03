@@ -15,7 +15,8 @@ import (
 
 const (
 	maxNameLen   = 80
-	reportMaxAge = 7 * 24 * time.Hour // khoảng báo cáo dài nhất (kênh lâu chưa gửi / vừa bật lại)
+	reportMaxAge = 7 * 24 * time.Hour  // khoảng báo cáo dài nhất (kênh lâu chưa gửi / vừa bật lại)
+	customMaxAge = 31 * 24 * time.Hour // khoảng tự chọn dài nhất (Chạy thử / Gửi ngay)
 )
 
 // Thông báo lỗi (REST /api/v1/lark-channels).
@@ -31,13 +32,17 @@ const (
 	msgBadContents = "Nội dung gửi không hợp lệ"
 	msgNoSlots     = "Chọn ít nhất 1 buổi gửi trong tuần"
 	msgBadActive   = "Trạng thái bật / tắt phải là true hoặc false"
+	msgBadTime     = "Thời điểm không hợp lệ"
+	msgTimeOrder   = "Thời điểm bắt đầu phải trước thời điểm kết thúc"
+	msgTimeFuture  = "Thời điểm kết thúc không được sau hiện tại"
+	msgTimeSpan    = "Khoảng thời gian tối đa 31 ngày"
 )
 
 var reCompanyID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // New dựng Service. Repo / Content nil -> bản Postgres trên d.DB; Client nil -> client riêng 10 giây, không chuyển hướng.
 func New(d Deps) *Service {
-	s := &Service{repo: d.Repo, content: d.Content, client: newHTTPClient(d.Client), validateURL: validateWebhook, now: time.Now}
+	s := &Service{appURL: strings.TrimRight(strings.TrimSpace(d.AppURL), "/"), access: d.Access, repo: d.Repo, content: d.Content, client: newHTTPClient(d.Client), validateURL: validateWebhook, now: time.Now}
 	if s.repo == nil {
 		s.repo = NewRepository(d.DB)
 	}
@@ -182,14 +187,21 @@ func (s *Service) Delete(ctx context.Context, id int64) (*omap.Map, error) {
 	return omap.Of("ok", true), nil
 }
 
-// Preview: POST /lark-channels/:id/preview - dựng thẻ của khoảng hiện tại, KHÔNG gửi -> {from, to, counts, text, card}.
-func (s *Service) Preview(ctx context.Context, id int64) (*omap.Map, error) {
+// Preview: POST /lark-channels/:id/preview - dựng thẻ của khoảng hiện tại (hoặc khoảng tự chọn {from, to} trong body),
+// KHÔNG gửi -> {from, to, counts, text, card}.
+func (s *Service) Preview(ctx context.Context, id int64, body *omap.Map) (*omap.Map, error) {
 	ch, err := s.channel(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	from, to := s.window(ch)
-	r, err := s.buildReport(ctx, ch, from, to)
+	from, to, custom, err := s.customRange(body)
+	if err != nil {
+		return nil, err
+	}
+	if !custom {
+		from, to = s.window(ch)
+	}
+	r, err := s.buildReport(ctx, ch, from, to, custom)
 	if err != nil {
 		return nil, err
 	}
@@ -201,13 +213,23 @@ func (s *Service) Preview(ctx context.Context, id int64) (*omap.Map, error) {
 }
 
 // SendNow: POST /lark-channels/:id/send - gửi ngay (kể cả kênh đang tắt) -> {ok, sentAt, error}. Gửi lỗi vẫn trả 200
-// (ok = false, error = lý do) và ghi vào kênh như lần gửi theo lịch.
-func (s *Service) SendNow(ctx context.Context, id int64) (*omap.Map, error) {
+// (ok = false, error = lý do) và ghi vào kênh như lần gửi theo lịch. Có khoảng tự chọn {from, to} trong body: gửi riêng
+// lần đó, KHÔNG ghi kết quả vào kênh (lastSentAt / lastStatus giữ nguyên), sentAt = to.
+func (s *Service) SendNow(ctx context.Context, id int64, body *omap.Map) (*omap.Map, error) {
 	ch, err := s.channel(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	at, err := s.send(ctx, ch)
+	from, to, custom, err := s.customRange(body)
+	if err != nil {
+		return nil, err
+	}
+	at := to
+	if custom {
+		err = s.deliver(ctx, ch, from, to, true)
+	} else {
+		at, err = s.send(ctx, ch)
+	}
 	if err != nil {
 		return omap.Of("ok", false, "sentAt", nil, "error", jobErrText(ch, err)), nil
 	}
@@ -224,17 +246,7 @@ func (s *Service) sendChannel(ctx context.Context, ch *Channel) error {
 // send: như sendChannel, trả thêm thời điểm gửi (= cuối khoảng báo cáo = last_sent_at mới khi thành công).
 func (s *Service) send(ctx context.Context, ch *Channel) (time.Time, error) {
 	from, to := s.window(ch)
-	err := s.validateURL(ch.WebhookURL)
-	if err == nil {
-		var r *Report
-		if r, err = s.buildReport(ctx, ch, from, to); err == nil {
-			for _, c := range r.Cards() { // > 5 bảng: 2 thẻ liên tiếp (giới hạn bảng / thẻ của Lark)
-				if err = s.postCard(ctx, ch.WebhookURL, c); err != nil {
-					break
-				}
-			}
-		}
-	}
+	err := s.deliver(ctx, ch, from, to, false)
 	msg := ""
 	if err != nil {
 		msg = clip(jobErrText(ch, err))
@@ -243,6 +255,72 @@ func (s *Service) send(ctx context.Context, ch *Channel) (time.Time, error) {
 		return to, serr
 	}
 	return to, err
+}
+
+// deliver: dựng thẻ của [from, to) rồi gửi lên webhook của kênh, không ghi gì vào kênh.
+func (s *Service) deliver(ctx context.Context, ch *Channel, from, to time.Time, custom bool) error {
+	if err := s.validateURL(ch.WebhookURL); err != nil {
+		return err
+	}
+	r, err := s.buildReport(ctx, ch, from, to, custom)
+	if err != nil {
+		return err
+	}
+	for _, c := range r.Cards() { // > 5 bảng: 2 thẻ liên tiếp (giới hạn bảng / thẻ của Lark)
+		if err := s.postCard(ctx, ch.WebhookURL, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// customRange: khoảng tự chọn {from, to} (ISO 8601 / RFC 3339, có thể kèm múi giờ) trong body của Chạy thử / Gửi ngay.
+// Không có from -> custom = false (dùng khoảng theo lần gửi trước). to bỏ trống = bây giờ; to không quá bây giờ + 1 phút,
+// from < to, dài tối đa 31 ngày.
+func (s *Service) customRange(body *omap.Map) (from, to time.Time, custom bool, err error) {
+	if body == nil {
+		return from, to, false, nil
+	}
+	rawFrom, rawTo := body.Val("from"), body.Val("to")
+	if blankVal(rawFrom) {
+		if !blankVal(rawTo) { // có "đến" mà thiếu "từ": báo lỗi, không lặng lẽ gửi theo lịch (ghi đè lần gửi trước)
+			return from, to, false, apperr.BadRequest(msgBadTime)
+		}
+		return from, to, false, nil
+	}
+	if from, err = parseTime(rawFrom); err != nil {
+		return from, to, false, err
+	}
+	now := s.now()
+	to = now
+	if !blankVal(rawTo) {
+		if to, err = parseTime(rawTo); err != nil {
+			return from, to, false, err
+		}
+	}
+	switch {
+	case !from.Before(to):
+		return from, to, false, apperr.BadRequest(msgTimeOrder)
+	case to.After(now.Add(time.Minute)):
+		return from, to, false, apperr.BadRequest(msgTimeFuture)
+	case to.Sub(from) > customMaxAge:
+		return from, to, false, apperr.BadRequest(msgTimeSpan)
+	}
+	return from, to, true, nil
+}
+
+// blankVal: không gửi, null hoặc chuỗi rỗng.
+func blankVal(v any) bool {
+	return jsval.IsNullish(v) || (jsval.IsString(v) && jsval.Trim(jsval.AsString(v)) == "")
+}
+
+// parseTime: chuỗi RFC 3339 (vd 2026-12-01T08:00:00+07:00, 2026-12-01T01:00:00.000Z) -> giờ UTC; sai -> 400.
+func parseTime(v any) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, jsval.Trim(jsval.AsString(v)))
+	if err != nil {
+		return time.Time{}, apperr.BadRequest(msgBadTime)
+	}
+	return t.UTC(), nil
 }
 
 // window: khoảng báo cáo [lần gửi thành công trước; bây giờ], không quá 7 ngày. Kênh chưa gửi lần nào: 7 ngày gần nhất

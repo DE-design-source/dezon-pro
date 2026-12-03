@@ -94,6 +94,9 @@ func (schedContent) NewSuppliers(context.Context, string, time.Time, time.Time) 
 func (schedContent) WeekQuotations(context.Context, string, time.Time, time.Time) ([]Item, int, error) {
 	return schedItems("Báo giá A")
 }
+func (schedContent) ProjectProducts(context.Context, string, time.Time, time.Time) ([]Item, int, error) {
+	return schedItems("Sản phẩm C")
+}
 
 // schedHook: webhook Lark giả; đường dẫn /fail trả 500, còn lại {"code":0}.
 type schedHook struct {

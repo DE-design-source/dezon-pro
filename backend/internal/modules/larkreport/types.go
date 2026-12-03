@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -21,13 +22,15 @@ const (
 	KeySpCapNhat    = "sp_cap_nhat"    // Cập nhật dữ liệu sản phẩm
 	KeyNccMoi       = "ncc_moi"        // Nhà cung ứng mới
 	KeyBaoGiaTuan   = "bao_gia_tuan"   // Báo giá khởi tạo trong tuần
+	KeySpGhiDanh    = "sp_ghi_danh"    // Sản phẩm được ghi danh vào dự án
 	maxSlots        = 14               // số buổi tối đa / tuần của 1 kênh
 	maxItemsSection = 10               // số dòng / trang của bảng trên thẻ (Lark tự phân trang) và số dòng xem trước dạng chữ
 	maxRowsSection  = 50               // số dòng tối đa / mục lấy ra và đưa vào bảng; nhiều hơn -> "…và N mục khác"
+	maxRowsAll      = 2000             // số dòng tối đa / mục của danh sách đầy đủ (GET /lark-reports/items, nút "Xem tất cả")
 )
 
 // ContentKeys: mọi khoá hợp lệ, đúng thứ tự trên thẻ.
-var ContentKeys = []string{KeyDuAnMoi, KeyDuAnCapNhat, KeySpMoi, KeySpCapNhat, KeyNccMoi, KeyBaoGiaTuan}
+var ContentKeys = []string{KeyDuAnMoi, KeyDuAnCapNhat, KeySpMoi, KeySpCapNhat, KeyNccMoi, KeyBaoGiaTuan, KeySpGhiDanh}
 
 // ContentLabel: nhãn tiếng Việt của từng khoá.
 var ContentLabel = map[string]string{
@@ -37,6 +40,7 @@ var ContentLabel = map[string]string{
 	KeySpCapNhat:   "Cập nhật dữ liệu sản phẩm",
 	KeyNccMoi:      "Nhà cung ứng mới",
 	KeyBaoGiaTuan:  "Báo giá khởi tạo trong tuần",
+	KeySpGhiDanh:   "Sản phẩm được ghi danh vào dự án",
 }
 
 // Slot: 1 buổi gửi trong tuần. Dow 1 = Thứ 2 ... 6 = Thứ 7, 7 = Chủ nhật; Time "HH:MM" 24 giờ, giờ Việt Nam.
@@ -67,17 +71,21 @@ type Channel struct {
 type Item struct {
 	Title string    // tên dự án / sản phẩm / nhà cung ứng / báo giá
 	Sub   string    // thông tin phụ dạng chữ (xem trước): người tạo / sửa, thương hiệu, dự án của báo giá...
-	Who   string    // cột Người tạo / Người sửa trên thẻ (họ tên); "" = không rõ
+	Who   string    // cột Người tạo / Người sửa trên thẻ (họ tên); "" = không rõ. Mục sp_ghi_danh: số lượng + đơn vị
 	Extra string    // cột thứ 2 trên thẻ: khách hàng / nhà cung ứng / số sản phẩm / dự án + phiên bản báo giá
 	At    time.Time // thời điểm tạo / sửa (zero = không có)
+	Link  string    // tham số mở đúng đối tượng trên /qs (vd "da=DA-1&tab=boc", "sp=SP01"); "" = không có link
+	cat   string    // mã hạng mục của dòng bóc tách (mục sp_ghi_danh) để lọc theo phân quyền hạng mục
 }
 
 // Section: 1 mục nội dung của thẻ.
 type Section struct {
 	Key   string // 1 khoá trong ContentKeys
 	Label string
-	Count int    // tổng số (có thể > len(Items))
-	Items []Item // tối đa maxRowsSection
+	Count int       // tổng số (có thể > len(Items))
+	Items []Item    // tối đa maxRowsSection
+	From  time.Time // khoảng thật của mục (bao_gia_tuan theo lịch = 7 ngày kết thúc ở To)
+	To    time.Time
 }
 
 // Report: nội dung 1 lần gửi của 1 kênh.
@@ -87,6 +95,7 @@ type Report struct {
 	From, To    time.Time
 	Sections    []Section // theo thứ tự ContentKeys, chỉ các khoá kênh đã chọn
 	part        string    // "" hoặc " (1/2)" khi báo cáo tách thành nhiều thẻ (Report.Cards)
+	appURL      string    // địa chỉ giao diện cho link (Service.appURL); rỗng = cardDefaultURL
 }
 
 // Repository: lưu kênh (phần "core": repository.go không có - interface ở đây; postgres.go cài).
@@ -113,6 +122,7 @@ type ContentRepo interface {
 	UpdatedProducts(ctx context.Context, companyID string, from, to time.Time) ([]Item, int, error)
 	NewSuppliers(ctx context.Context, companyID string, from, to time.Time) ([]Item, int, error)
 	WeekQuotations(ctx context.Context, companyID string, from, to time.Time) ([]Item, int, error)
+	ProjectProducts(ctx context.Context, companyID string, from, to time.Time) ([]Item, int, error)
 }
 
 // Deps: phụ thuộc của module.
@@ -121,10 +131,14 @@ type Deps struct {
 	Repo    Repository  // nil = NewRepository(DB)
 	Content ContentRepo // nil = NewContentRepo(DB)
 	Client  *http.Client
+	AppURL  string                  // địa chỉ giao diện cho link trên thẻ (config APP_URL); rỗng = https://pro.dezon.vn
+	Access  contracts.AccessChecker // kiểm quyền xem tab của GET /lark-reports/items; nil = không kiểm (test)
 }
 
 // Service: nghiệp vụ kênh Lark.
 type Service struct {
+	appURL      string // địa chỉ giao diện cho link trên thẻ (không có "/" cuối)
+	access      contracts.AccessChecker
 	repo        Repository
 	content     ContentRepo
 	client      *http.Client           // gửi webhook (test thay bằng httptest)
