@@ -8,6 +8,11 @@ import GhiPicker from './GhiPicker'
 import { impUploadFiles_, pickFiles_ } from './imgUpload'
 import { impParseFile_, impVsCheck_, impSpec_, impImgs_, impCommitBulk_, impRemoveRows_, impThieu_ } from './importActions'
 import DbCard from './DbCard'
+import { docName_ } from './DocField'
+import { docList_, docExt_ } from '../../lib/productFields'
+import { safeUrl_ } from '../../lib/format'
+import { uploadRaw, DOC_MAX_MB } from '../../api/files'
+import { upBusy_ } from './importStore'
 
 /* Thẻ "Nhập hàng loạt từ file" + bảng xem trước (port renderImport phần file mẫu, sonTplBtn_, impPick, impShow, impRow_, impEdit,
    impRerow_, impVsSummary_, impImgCell2_, impPickMain / impPickMore / impDelImg, impCommit — PUB/nhap.js:702-719, 851-861, 1147-1296).
@@ -96,6 +101,52 @@ function ImgCell({ p, onChange }) {
   )
 }
 
+/* Ô tài liệu của bảng nhập file (phiếu IT #87): Tài liệu kỹ thuật / Thông số kỹ thuật / Hướng dẫn cài đặt / File bản vẽ.
+   Giá trị p._raw[h] = mỗi dòng 1 link như ô tài liệu của form. Kéo thả tệp (tải lên kho) hoặc link vào ô, bấm ＋ để chọn tệp, 🔗 để dán link. */
+const DOC_HEADS = { 'LINK DATASHEET': 1, 'THÔNG SỐ KỸ THUẬT': 1, 'HƯỚNG DẪN CÀI ĐẶT': 1, 'FILE BẢN VẼ': 1 }
+const DOC_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.dwg,.dxf,.skp,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx'
+function DocCell({ p, h, onChange }) {
+  const [wait, setWait] = useState('')
+  const [over, setOver] = useState(false)
+  const ds = docList_(p._raw && p._raw[h])
+  const put = fn => { if (!p._raw) p._raw = {}; p._raw[h] = fn(docList_(p._raw[h])).join('\n'); onChange() }
+  const len = async fs => {
+    fs = [...(fs || [])]; if (!fs.length) return
+    upBusy_(1)
+    try {
+      for (let k = 0; k < fs.length; k++) {
+        const f = fs[k]
+        setWait('⏳ ' + (k + 1) + '/' + fs.length)
+        if (f.size > DOC_MAX_MB * 1024 * 1024) { qsToast('"' + f.name + '" nặng ' + (f.size / 1048576).toFixed(1) + 'MB — quá giới hạn ' + DOC_MAX_MB + 'MB, hãy dán link'); continue }
+        try { const r = await uploadRaw(f); if (r && r.url) put(l => (l.indexOf(r.url) < 0 ? l.concat(r.url) : l)) } catch (e) { qsToast('Tải "' + f.name + '" lỗi: ' + e.message) }
+      }
+    } finally { setWait(''); upBusy_(-1) }
+  }
+  const themLink = u => { u = String(u || '').trim(); if (!u) return; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; put(l => (l.indexOf(u) < 0 ? l.concat(u) : l)) }
+  const hoiLink = () => { const u = window.prompt('Dán link tài liệu'); if (u) themLink(u) }
+  return (
+    <div className={'qsi-iidoc' + (over ? ' over' : '')} title="Kéo thả tệp / link vào đây, bấm ＋ để chọn tệp"
+      onDragOver={e => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setOver(true) }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }}
+      onDrop={e => { e.preventDefault(); e.stopPropagation(); setOver(false); const fs = e.dataTransfer.files; if (fs && fs.length) len(fs); else themLink(linkOf_(e.dataTransfer)) }}>
+      {ds.map((u, i) => {
+        const ext = docExt_(u)
+        return (
+          <span className="qsi-iidoc-it" key={i + '|' + u}><span className={'qsi-tl-ext qsi-e-' + ext}>{ext === 'link' ? 'LINK' : ext.toUpperCase()}</span>
+            <a href={safeUrl_(u)} target="_blank" rel="noopener noreferrer" title={'Mở: ' + docName_(u)}>{docName_(u)}</a>
+            <button type="button" title="Bỏ" onClick={() => put(l => l.filter((x, k) => k !== i))}>✕</button></span>
+        )
+      })}
+      {wait ? <span className="qsi-iiwait">{wait}</span> : (
+        <span className="qsi-iidoc-add">
+          <button type="button" title="Chọn tệp tải lên (PDF, ảnh, DWG/DXF, ZIP…)" onClick={() => pickFiles_(true, DOC_ACCEPT, len)}>＋ Tệp</button>
+          <button type="button" title="Dán link" onClick={hoiLink}>🔗</button>
+        </span>
+      )}
+    </div>
+  )
+}
+
 /* Một dòng: chỉ vẽ lại khi rowVer đổi (rời ô HẠNG MỤC, đổi ảnh) để con trỏ không nhảy khi đang gõ */
 const PvRow = memo(function PvRow({ p, i, heads, nganh, specs, sel, onSel, onEdited, onRerow }) {
   const vs = coSpec_(nganh), ck = vs ? impVsCheck_(p, nganh, specs) : null
@@ -120,6 +171,7 @@ const PvRow = memo(function PvRow({ p, i, heads, nganh, specs, sel, onSel, onEdi
         // cột thông số không thuộc hạng mục của dòng này -> khoá, không nhập
         if (ck && ck.na[h]) return <td key={h} className="qsi-iina" title={'Không áp dụng cho ' + ck.hm}>—</td>
         const miss = ck && (ck.thieu[h] || (h === 'HẠNG MỤC' && !ck.hm))
+        if (DOC_HEADS[h]) return <td key={h} className={'qsi-iidoctd' + (miss ? ' qsi-iimiss' : '')}><DocCell p={p} h={h} onChange={() => onRerow(p)} /></td>
         const v = p._raw && p._raw[h] != null ? String(p._raw[h]) : ''
         return (
           <td key={h} className={'qsi-iied' + (miss ? ' qsi-iimiss' : '')} contentEditable suppressContentEditableWarning spellCheck={false}
