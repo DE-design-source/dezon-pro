@@ -177,6 +177,78 @@ func specOf(nganh any) *specs.Spec {
 
 const maxImportRows = 2000
 
+// headKey: khoá so tiêu đề cột với nhãn spec - bỏ dấu, chữ hoa, bỏ phần trong ngoặc ("Số cực (Biến thể 1)" -> "SO CUC"),
+// chỉ giữ chữ / số.
+func headKey(h string) string {
+	var b strings.Builder
+	sau := 0
+	for _, r := range h {
+		switch {
+		case r == '(':
+			sau++
+		case r == ')':
+			if sau > 0 {
+				sau--
+			}
+		case sau == 0:
+			b.WriteRune(r)
+		}
+	}
+	return words(Normalize(b.String()))
+}
+
+// canonHeads: tiêu đề cột của file theo ngành có bộ thông số -> đổi về đúng nhãn spec (CHUNG + METRIC, so theo headKey) hoặc
+// theo bảng ALIAS của spec (ct-spec: file mẫu CB & tủ điện ghi "Mã SKU", "Tiêu chuẩn", "Dòng định mức"...). Tiêu đề đã đúng
+// nhãn giữ nguyên; tiêu đề không khớp giữ nguyên (bước lưu bỏ cột lạ như trước).
+func canonHeads(spec *specs.Spec, headers []string) {
+	al := jsval.AsMap(spec.Data.Val("ALIAS"))
+	if al == nil {
+		return
+	}
+	mauMoi := false // chỉ đổi khi file theo mẫu có tiêu đề trong ALIAS (file cũ giữ nguyên tiêu đề như bản Node)
+	for _, h := range headers {
+		if al.Has(headKey(h)) {
+			mauMoi = true
+			break
+		}
+	}
+	if !mauMoi {
+		return
+	}
+	m := map[string]string{}
+	for _, lb := range append(append([]string{}, spec.Chung...), spec.All...) {
+		if k := headKey(lb); k != "" {
+			if _, co := m[k]; !co {
+				m[k] = lb
+			}
+		}
+	}
+	for _, k := range al.Keys() {
+		m[k] = jsval.AsString(al.Val(k))
+	}
+	dung := map[string]bool{}
+	for _, h := range headers {
+		dung[h] = true
+	}
+	for i, h := range headers {
+		if h == "" {
+			continue
+		}
+		if lb, ok := m[headKey(h)]; ok && lb != h && !dung[lb] {
+			headers[i] = lb
+			dung[lb] = true
+		}
+	}
+}
+
+// laDongGoiY: dòng gợi ý cách nhập ngay dưới tiêu đề của file mẫu (ô bắt đầu "VD:"), không phải sản phẩm
+func laDongGoiY(ten, ma string) bool {
+	vd := func(s string) bool {
+		return strings.HasPrefix(Normalize(s), "VD:") || strings.HasPrefix(Normalize(s), "VD :")
+	}
+	return vd(ma) || vd(ten)
+}
+
 /*
 ImportParse = importParse(base64, ext, nganh): đọc file nhập hàng loạt, trả
 
@@ -253,6 +325,9 @@ func ImportParse(base64Data, ext, nganh any) (*omap.Map, error) {
 		for i, h := range grid[hr] {
 			headers[i] = jsval.Trim(jsval.Str(h))
 		}
+		if vs {
+			canonHeads(spec, headers)
+		}
 		for _, h := range headers {
 			if h != "" && !seenH[h] && !objectProto[h] {
 				seenH[h] = true
@@ -275,6 +350,9 @@ func ImportParse(base64Data, ext, nganh any) (*omap.Map, error) {
 				continue
 			}
 			if vs && strings.HasPrefix(ten, spec.VD) { // dòng ví dụ của file mẫu
+				continue
+			}
+			if vs && laDongGoiY(ten, pick2(row, col("ma"))) { // dòng "VD: ..." hướng dẫn cách điền (file mẫu CB & tủ điện)
 				continue
 			}
 			// _raw: giữ nguyên MỌI cột theo tiêu đề gốc để importCommit map đầy đủ trường (thông số đèn / vệ sinh)

@@ -1,0 +1,261 @@
+-- Ngành Công tắc - ổ cắm (đề mục 3.2.6.2): thêm 2 hạng mục "Thiết bị đóng cắt" (CB / Aptomat: MCB, MCCB, RCBO, ELCB) và
+-- "Tủ điện / Vỏ tủ điện" theo file mẫu "Bang_Nhap_Lieu_Mau_CB_Va_Tu_Dien.xlsx" (ct-spec.js). 14 cột thông số mới vào
+-- product_switch_socket_specs (chữ tự do, như các cột thông số khác) + tạo lại view product_catalog kèm các cột này.
+-- Thông số trùng đã có cột thì dùng lại: dòng định mức, điện áp, tần số, tiêu chuẩn, tiết diện dây, quy cách, màu sắc,
+-- chất liệu, chỉ số IP, kiểu lắp đặt, xuất xứ, lưu ý.
+-- Code: db_san_pham.columns (db-map.json): so_cuc, dong_cat_nm, dong_ro, duong_cong, kt_phu_bi, cach_lap, do_ben, nhiet_do_hd, trong_luong, thoi_gian_bh, suc_chua, kt_lo_khoet, do_day_vl, phu_kien.
+-- Kiểm tra trước: view product_catalog đang có, các cột chưa có (add column báo lỗi nếu đã có -> cả file quay lui).
+-- Quay lui: drop view product_catalog; tạo lại view theo infra/db/schema.sql trước migration này;
+--   alter table product_switch_socket_specs drop column <từng cột>;
+
+do $$ begin
+  if to_regclass('public.product_catalog') is null then raise exception '0065: thiếu view product_catalog'; end if;
+end $$;
+
+alter table product_switch_socket_specs
+  add column pole_count text,
+  add column breaking_capacity text,
+  add column residual_current text,
+  add column trip_curve text,
+  add column overall_dimensions text,
+  add column mounting_method text,
+  add column endurance_cycles text,
+  add column operating_temperature text,
+  add column weight_text text,
+  add column warranty_text text,
+  add column module_capacity text,
+  add column cutout_dimensions text,
+  add column material_thickness text,
+  add column included_accessories text;
+
+comment on column product_switch_socket_specs.pole_count is 'Number of poles of a circuit breaker (1P, 1P+N, 2P, 3P, 3P+N, 4P), free text';
+comment on column product_switch_socket_specs.breaking_capacity is 'Short-circuit breaking capacity (e.g. 6kA), free text';
+comment on column product_switch_socket_specs.residual_current is 'Residual (leakage) trip current of RCBO / RCCB / ELCB (e.g. 30mA); empty for MCB';
+comment on column product_switch_socket_specs.trip_curve is 'Tripping curve (Loại B / C / D), free text';
+comment on column product_switch_socket_specs.overall_dimensions is 'Overall dimensions L x W x H of a breaker / enclosure, free text';
+comment on column product_switch_socket_specs.mounting_method is 'Mounting method of a breaker (DIN rail 35mm, screw fixed...), free text';
+comment on column product_switch_socket_specs.endurance_cycles is 'Mechanical / electrical endurance (e.g. 20.000 / 10.000 operations), free text';
+comment on column product_switch_socket_specs.operating_temperature is 'Operating temperature range, free text';
+comment on column product_switch_socket_specs.weight_text is 'Product weight as entered (e.g. 0.11 kg), free text';
+comment on column product_switch_socket_specs.warranty_text is 'Warranty period as entered (e.g. 12 tháng), free text; warranty_years stays the numeric field';
+comment on column product_switch_socket_specs.module_capacity is 'Enclosure capacity in modules (e.g. 8 Module), free text';
+comment on column product_switch_socket_specs.cutout_dimensions is 'Flush-mount cut-out dimensions of an enclosure; empty for surface boxes, free text';
+comment on column product_switch_socket_specs.material_thickness is 'Enclosure material thickness, free text';
+comment on column product_switch_socket_specs.included_accessories is 'Accessories included with an enclosure (DIN rail, N/PE busbar...), free text';
+
+drop view product_catalog;
+create view product_catalog as
+ SELECT p.id,
+    p.product_code,
+    p.product_name,
+    p.product_line,
+    p.category,
+    p.product_group,
+    p.brand,
+    p.supplier_name,
+    p.power_w,
+    p.color_temperature_k,
+    p.beam_angle_deg,
+    p.color,
+    p.material,
+    p.ip_rating,
+    p.warranty_years,
+    p.unit,
+    p.retail_price,
+    p.dealer_discount_pct,
+    p.image_urls,
+    p.datasheet_url,
+    p.status,
+    p.note,
+    p.updated_at,
+    p.company_id,
+    p.is_approved,
+    p.approved_by,
+    p.approved_at,
+    p.created_by,
+    p.created_at,
+    p.updated_by,
+    p.variant_group,
+    p.sector,
+    p.size,
+    p.caution,
+    p.features,
+    p.installation_type,
+    p.surface_finish,
+    p.spec_sheet_url,
+    p.installation_guide_url,
+    p.drawing_file_url,
+    p.dealer_price,
+    s0.luminous_flux_lm,
+    s0.tilt_angle_deg,
+    s0.height_mm,
+    s0.diameter_mm,
+    s0.cutout_mm,
+    s0.cri,
+    s0.luminous_efficacy_lm_w,
+    s0.ugr,
+    s0.sdcm,
+    s0.coi,
+    s0.lifespan,
+    s0.led_chip_type,
+    s0.protection_class,
+    s0.has_separate_driver,
+    s0.driver_name,
+    s0.driver_code,
+    s0.driver_brand,
+    s0.driver_mounting_position,
+    s0.control_compatibility,
+    s0.max_output_current_ma,
+    s0.led_chip_name,
+    s0.driver_price,
+    s1.flush_system,
+    s1.flush_volume,
+    s1.design,
+    s1.rough_in_distance,
+    s1.water_pressure,
+    s1.lid_type,
+    s1.faucet_type,
+    s1.shower_type,
+    s1.control_type,
+    s1.massage_function,
+    s1.bowl_count,
+    s1.flow_rate,
+    s1.valve_cartridge,
+    s1.shower_head_size,
+    s1.spray_modes,
+    s1.faucet_hole_count,
+    s1.overflow_hole,
+    s1.capacity,
+    s1.power_supply,
+    s1.compatible_toilet,
+    s1.thickness,
+    s2.coverage,
+    s2.drying_time,
+    s2.coat_count,
+    s2.physical_state,
+    s2.odor,
+    s2.odor_threshold,
+    s2.ph_value,
+    s2.melting_freezing_point,
+    s2.boiling_point,
+    s2.flash_point,
+    s2.flammability,
+    s2.explosive_limits,
+    s2.vapor_pressure,
+    s2.vapor_density,
+    s2.water_solubility,
+    s2.viscosity,
+    s2.particle_characteristics,
+    s2.relative_density,
+    s3.component_type,
+    s3.socket_count,
+    s3.plug_type,
+    s3.gang_count,
+    s3.circuit_type,
+    s3.operation_type,
+    s3.indicator_light,
+    s3.safety_shutter,
+    s3.pack_quantity,
+    s3.rated_current_a,
+    s3.rated_voltage_v,
+    s3.max_power_w,
+    s3.max_load_power_w,
+    s3.min_load_power_w,
+    s3.load_type,
+    s3.operation_cycles,
+    s3.frequency_hz,
+    s3.contact_material,
+    s3.flame_resistance,
+    s3.standards,
+    s3.certifications,
+    s3.usb_a_port_count,
+    s3.usb_c_port_count,
+    s3.usb_charging_power_w,
+    s3.usb_output,
+    s3.signal_connector_type,
+    s3.smart_integration,
+    s3.connectivity_protocol,
+    s3.compatible_ecosystem,
+    s3.neutral_wire,
+    s3.sensor_type,
+    s3.smart_features,
+    s3.module_count,
+    s3.face_width_mm,
+    s3.face_height_mm,
+    s3.face_depth_mm,
+    s3.mounting_box_type,
+    s3.min_box_depth_mm,
+    s3.max_wire_cross_section,
+    s4.unit_type,
+    s4.cooling_capacity_kw,
+    s4.capacity_hp,
+    s4.capacity_btu,
+    s4.operation_mode,
+    s4.compressor_type,
+    s4.refrigerant,
+    s4.hvac_power_supply,
+    s4.origin_country,
+    s4.power_input_kw,
+    s4.energy_efficiency,
+    s4.energy_label,
+    s4.airflow_m3h,
+    s4.indoor_noise_db,
+    s4.outdoor_noise_db,
+    s4.cooling_area,
+    s4.air_filtration,
+    s4.hvac_control_type,
+    s4.liquid_pipe,
+    s4.gas_pipe,
+    s4.max_pipe_length_m,
+    s4.max_height_diff_m,
+    s4.drain_pipe,
+    s4.power_cable,
+    s4.control_cable,
+    s4.panel_model,
+    s4.max_indoor_units,
+    s4.refrigerant_charge,
+    s4.indoor_unit_dimensions,
+    s4.indoor_unit_weight_kg,
+    s4.outdoor_unit_dimensions,
+    s4.outdoor_unit_weight_kg,
+    s4.panel_cutout_size,
+    s4.installation_location,
+    s4.outdoor_bracket,
+    s4.min_clearance,
+    s4.installation_note,
+    s4.material_spec,
+    s5.tile_body,
+    s5.water_absorption,
+    s5.slip_resistance,
+    s5.box_packing,
+    s3.pole_count,
+    s3.breaking_capacity,
+    s3.residual_current,
+    s3.trip_curve,
+    s3.overall_dimensions,
+    s3.mounting_method,
+    s3.endurance_cycles,
+    s3.operating_temperature,
+    s3.weight_text,
+    s3.warranty_text,
+    s3.module_capacity,
+    s3.cutout_dimensions,
+    s3.material_thickness,
+    s3.included_accessories
+   FROM ((((((public.products p
+     LEFT JOIN public.product_lighting_specs s0 ON ((s0.product_id = p.id)))
+     LEFT JOIN public.product_sanitary_specs s1 ON ((s1.product_id = p.id)))
+     LEFT JOIN public.product_paint_specs s2 ON ((s2.product_id = p.id)))
+     LEFT JOIN public.product_switch_socket_specs s3 ON ((s3.product_id = p.id)))
+     LEFT JOIN public.product_hvac_specs s4 ON ((s4.product_id = p.id)))
+     LEFT JOIN public.product_tile_specs s5 ON ((s5.product_id = p.id)));
+
+comment on view product_catalog is 'products + the 6 per-sector spec tables, one row per product with every column. Read-only: writes go to the base tables (the data layer splits them). Recreate this view (drop + create) whenever a column is added to products or to any product_*_specs table.';
+
+-- Xác minh sau
+do $$
+declare n int;
+begin
+  select count(*) into n from information_schema.columns where table_schema = 'public' and table_name = 'product_catalog';
+  if n <> 197 then raise exception '0065: view product_catalog có % cột, cần 197', n; end if;
+end $$;

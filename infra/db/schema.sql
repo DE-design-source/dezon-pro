@@ -7463,7 +7463,21 @@ CREATE TABLE public.product_switch_socket_specs (
     face_depth_mm text,
     mounting_box_type text,
     min_box_depth_mm text,
-    max_wire_cross_section text
+    max_wire_cross_section text,
+    pole_count text,
+    breaking_capacity text,
+    residual_current text,
+    trip_curve text,
+    overall_dimensions text,
+    mounting_method text,
+    endurance_cycles text,
+    operating_temperature text,
+    weight_text text,
+    warranty_text text,
+    module_capacity text,
+    cutout_dimensions text,
+    material_thickness text,
+    included_accessories text
 );
 
 
@@ -7745,6 +7759,104 @@ COMMENT ON COLUMN public.product_switch_socket_specs.min_box_depth_mm IS 'Switch
 --
 
 COMMENT ON COLUMN public.product_switch_socket_specs.max_wire_cross_section IS 'Switch/socket spec (was: tiet_dien_day)';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.pole_count; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.pole_count IS 'Number of poles of a circuit breaker (1P, 1P+N, 2P, 3P, 3P+N, 4P), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.breaking_capacity; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.breaking_capacity IS 'Short-circuit breaking capacity (e.g. 6kA), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.residual_current; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.residual_current IS 'Residual (leakage) trip current of RCBO / RCCB / ELCB (e.g. 30mA); empty for MCB';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.trip_curve; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.trip_curve IS 'Tripping curve (Loại B / C / D), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.overall_dimensions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.overall_dimensions IS 'Overall dimensions L x W x H of a breaker / enclosure, free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.mounting_method; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.mounting_method IS 'Mounting method of a breaker (DIN rail 35mm, screw fixed...), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.endurance_cycles; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.endurance_cycles IS 'Mechanical / electrical endurance (e.g. 20.000 / 10.000 operations), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.operating_temperature; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.operating_temperature IS 'Operating temperature range, free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.weight_text; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.weight_text IS 'Product weight as entered (e.g. 0.11 kg), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.warranty_text; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.warranty_text IS 'Warranty period as entered (e.g. 12 tháng), free text; warranty_years stays the numeric field';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.module_capacity; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.module_capacity IS 'Enclosure capacity in modules (e.g. 8 Module), free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.cutout_dimensions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.cutout_dimensions IS 'Flush-mount cut-out dimensions of an enclosure; empty for surface boxes, free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.material_thickness; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.material_thickness IS 'Enclosure material thickness, free text';
+
+
+--
+-- Name: COLUMN product_switch_socket_specs.included_accessories; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_switch_socket_specs.included_accessories IS 'Accessories included with an enclosure (DIN rail, N/PE busbar...), free text';
 
 
 --
@@ -8330,7 +8442,21 @@ CREATE VIEW public.product_catalog AS
     s5.tile_body,
     s5.water_absorption,
     s5.slip_resistance,
-    s5.box_packing
+    s5.box_packing,
+    s3.pole_count,
+    s3.breaking_capacity,
+    s3.residual_current,
+    s3.trip_curve,
+    s3.overall_dimensions,
+    s3.mounting_method,
+    s3.endurance_cycles,
+    s3.operating_temperature,
+    s3.weight_text,
+    s3.warranty_text,
+    s3.module_capacity,
+    s3.cutout_dimensions,
+    s3.material_thickness,
+    s3.included_accessories
    FROM ((((((public.products p
      LEFT JOIN public.product_lighting_specs s0 ON ((s0.product_id = p.id)))
      LEFT JOIN public.product_sanitary_specs s1 ON ((s1.product_id = p.id)))

@@ -43,23 +43,38 @@ func loadJSON(t *testing.T, name string) *omap.Map {
 	return jsval.AsMap(v)
 }
 
-// dlRawCols: cột thông số Điện lạnh (ngành chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
+// dlRawCols: cột thông số Điện lạnh, Gạch, CB / tủ điện (chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
 // Node không có: bỏ khi rỗng trước khi so, nên ghi giá trị thật vào các cột này vẫn làm test báo khác.
 var dlRawCols = func() []string {
 	out := []string{}
 	node := map[string]bool{} // cột dùng chung với ngành bản Node (mau_sac, kich_thuoc...) thì golden có sẵn: không bỏ
-	for _, sp := range []*specs.Spec{specs.VS, specs.SON, specs.CT} {
+	for _, sp := range []*specs.Spec{specs.VS, specs.SON} {
 		for _, lb := range sp.All {
 			node[sp.MetricCol(lb)] = true
 		}
 	}
-	for _, sp := range []*specs.Spec{specs.DL, specs.GACH} { // + cột riêng ngành Gạch (cũng chỉ bản Go)
-		for _, lb := range sp.All {
-			if !node[sp.MetricCol(lb)] {
-				out = append(out, sp.MetricCol(lb))
+	ctMoi := []string{} // hạng mục CB / tủ điện của ngành Công tắc (chỉ bản Go)
+	for _, hm := range specs.CT.HangMuc {
+		lbs := append(specs.CT.HMList(hm, "chinh"), specs.CT.HMList(hm, "tk")...)
+		if l := jsval.ToString(specs.CT.HMGet(hm).Val("loai")); l == "cb" || l == "td" {
+			ctMoi = append(ctMoi, lbs...)
+			continue
+		}
+		for _, lb := range lbs {
+			node[specs.CT.MetricCol(lb)] = true
+		}
+	}
+	them := func(sp *specs.Spec, lbs []string) {
+		for _, lb := range lbs {
+			if c := sp.MetricCol(lb); !node[c] {
+				node[c] = true
+				out = append(out, c)
 			}
 		}
 	}
+	them(specs.DL, specs.DL.All)
+	them(specs.GACH, specs.GACH.All) // + cột riêng ngành Gạch (cũng chỉ bản Go)
+	them(specs.CT, ctMoi)
 	return out
 }()
 

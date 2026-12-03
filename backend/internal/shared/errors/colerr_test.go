@@ -55,9 +55,9 @@ func TestColSQL(t *testing.T) {
 	if len(got) < len(g.Cols) {
 		t.Fatalf("số cột: go %d, node %d", len(got), len(g.Cols))
 	}
-	// phần thêm sau cột của Node: chỉ cột của ngành Điện lạnh, Gạch (chỉ bản Go)
+	// phần thêm sau cột của Node: chỉ cột của ngành Điện lạnh, Gạch, CB / tủ điện của Công tắc (chỉ bản Go)
 	dl := map[string]bool{}
-	for _, sp := range []*specs.Spec{specs.DL, specs.GACH} {
+	for _, sp := range []*specs.Spec{specs.DL, specs.GACH, specs.CT} {
 		for _, lb := range sp.All {
 			dl[sp.MetricCol(lb)] = true
 		}

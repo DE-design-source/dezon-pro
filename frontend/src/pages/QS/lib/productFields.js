@@ -115,7 +115,8 @@ export function dbGroupsSon(SON_SPEC){
 /* Công tắc - ổ cắm (đề mục 3.2.6.2): sinh từ CT_SPEC (nhap.js:109-135) */
 export function dbGroupsCt(CT_SPEC){
   function ctField_(lb){ var m=CT_SPEC.METRIC[lb]; return [lb, m[1], m[2], 0, [], m[3]||'', 'vs']; }
-  function ctKhoi_(k){ var out=[]; CT_SPEC.HANG_MUC.forEach(function(h){ CT_SPEC.HM[h].nhom[k].forEach(function(lb){ if(out.indexOf(lb)<0) out.push(lb); }); }); return out; }
+  var daCo={}; // 1 nhãn chỉ ở 1 khối (CB / tủ điện xếp QUY CÁCH ĐÓNG GÓI ở khối khác ổ cắm) -> không hiện 2 ô
+  function ctKhoi_(k){ var out=[]; CT_SPEC.HANG_MUC.forEach(function(h){ CT_SPEC.HM[h].nhom[k].forEach(function(lb){ if(!daCo[lb]){ daCo[lb]=1; out.push(lb); } }); }); return out; }
   return [
     {g:'Thông tin cơ bản', f:[
       ['THƯƠNG HIỆU','Thương hiệu','text',1],['NHÀ CUNG CẤP','Nhà cung cấp','text',1],
@@ -127,7 +128,7 @@ export function dbGroupsCt(CT_SPEC){
       ['GIÁ BÁN LẺ','Giá bán lẻ','num',1],['CHIẾT KHẤU ĐẠI LÝ (%)','%Chiết khấu','num',1],['GIÁ ĐẠI LÝ','Giá đại lý','calc',0] ]},
     {g:'Key Product Info (Thông tin chính)', vs:1, note:'Thông số theo hạng mục đã chọn — lên cột "Thông tin chính" của bảng bóc tách.', f:ctKhoi_('chinh').map(ctField_)},
     {g:'Electrical Specifications (Thông số điện & an toàn)', vs:1, f:ctKhoi_('dien').map(ctField_)},
-    {g:'USB / Tín hiệu / Thông minh & điều khiển', vs:1, f:ctKhoi_('tm').map(ctField_)},
+    {g:'USB / Tín hiệu / Thông minh · Môi trường & đóng gói', vs:1, f:ctKhoi_('tm').map(ctField_)},
     {g:'Installation Specifications (Thông số lắp đặt)', vs:1, note:'Rộng × Cao × Dày ghép thành "Kích thước mặt" trên bảng bóc tách.', f:ctKhoi_('lap').map(ctField_)},
     {g:'Tính năng', note:'Mỗi dòng một tính năng — hiện ở phần Thông tin sản phẩm (mở rộng).', f:[
       ['TÍNH NĂNG','Tính năng','area',0,null,'• Chống giật\n• Mặt phẳng chống bám bụi'] ]},

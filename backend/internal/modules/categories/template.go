@@ -383,7 +383,19 @@ func dsHM(sp *specs.Spec, hm string) []string {
 	if hm != "" {
 		return []string{hm}
 	}
-	return sp.HangMuc
+	ds := []string{}
+	for _, x := range sp.HangMuc {
+		if !hmRieng(sp, x) {
+			ds = append(ds, x)
+		}
+	}
+	return ds
+}
+
+// hmRieng: hạng mục chỉ bản Go có file mẫu riêng (CB / tủ điện của ngành Công tắc), không gộp vào file mẫu chung của ngành.
+func hmRieng(sp *specs.Spec, hm string) bool {
+	l := jsval.ToString(sp.HMGet(hm).Val("loai"))
+	return l == "cb" || l == "td"
 }
 
 // batBuoc = batBuoc(lb, hm): nhãn bắt buộc với ít nhất 1 hạng mục trong phạm vi.
@@ -410,7 +422,19 @@ func metricCua(sp *specs.Spec, hm string) []string {
 	if hm != "" {
 		return append(sp.HMList(hm, "chinh"), sp.HMList(hm, "tk")...)
 	}
-	return append(append([]string{}, sp.ChinhAll...), sp.TkAll...)
+	dung := map[string]bool{}
+	for _, h := range dsHM(sp, "") {
+		for _, lb := range append(sp.HMList(h, "chinh"), sp.HMList(h, "tk")...) {
+			dung[lb] = true
+		}
+	}
+	ds := []string{}
+	for _, lb := range append(append([]string{}, sp.ChinhAll...), sp.TkAll...) {
+		if dung[lb] {
+			ds = append(ds, lb)
+		}
+	}
+	return ds
 }
 
 // mk = Object.assign({mặc định}, HM[hm].mau, thêm): 1 dòng ví dụ.

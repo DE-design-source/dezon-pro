@@ -33,7 +33,12 @@ async function dlTpl_(e, name) {
 }
 function TplBtn({ loai, hmVal, specs }) {
   if (loai === 'vs') return <a className="qsi-btn qsi-sm" href={templateUrl('vs')} download="Mau-nhap-thiet-bi-ve-sinh-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-thiet-bi-ve-sinh-DezonQS.xlsx')}><QsIcon name="download" size={14} /> Tải file mẫu thiết bị vệ sinh</a>
-  if (loai === 'ct') return <a className="qsi-btn qsi-sm" href={templateUrl('ct')} download="Mau-nhap-cong-tac-o-cam-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-cong-tac-o-cam-DezonQS.xlsx')} title="1 file cho cả ổ cắm và công tắc — cột HẠNG MỤC quyết định bộ thông số"><QsIcon name="download" size={14} /> Tải file mẫu công tắc - ổ cắm</a>
+  if (loai === 'ct') {
+    // CB / tủ điện: file mẫu riêng theo hạng mục đang chọn (file chung chỉ gồm ổ cắm + công tắc)
+    const CT = specs && specs.CT_SPEC, hm = CT ? (CT.chuanHM(hmVal) || '') : '', l = hm && CT.HM[hm] ? CT.HM[hm].loai : ''
+    if (l === 'cb' || l === 'td') return <a className="qsi-btn qsi-sm" href={templateUrl('ct', hm)} download={'Mau-nhap-' + l + '-DezonQS.xlsx'} onClick={e => dlTpl_(e, 'Mau-nhap-' + (l === 'cb' ? 'thiet-bi-dong-cat' : 'tu-dien') + '-DezonQS.xlsx')} title={'File mẫu chỉ gồm thông số của hạng mục ' + hm}><QsIcon name="download" size={14} /> Tải file mẫu · {hm}</a>
+  }
+  if (loai === 'ct') return <a className="qsi-btn qsi-sm" href={templateUrl('ct')} download="Mau-nhap-cong-tac-o-cam-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-cong-tac-o-cam-DezonQS.xlsx')} title="1 file cho cả ổ cắm và công tắc — cột HẠNG MỤC quyết định bộ thông số. CB / tủ điện: chọn hạng mục ở form để tải file mẫu riêng"><QsIcon name="download" size={14} /> Tải file mẫu công tắc - ổ cắm</a>
   if (loai === 'dl') return <a className="qsi-btn qsi-sm" href={templateUrl('dl')} download="Mau-nhap-dien-lanh-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-dien-lanh-DezonQS.xlsx')} title="1 file cho điều hoà, vật tư lắp đặt và thông gió — cột HẠNG MỤC quyết định bộ thông số"><QsIcon name="download" size={14} /> Tải file mẫu điện lạnh</a>
   if (loai === 'gach') return <a className="qsi-btn qsi-sm" href={templateUrl('gach')} download="Mau-nhap-gach-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-gach-DezonQS.xlsx')} title="1 file cho mọi hạng mục gạch — cột HẠNG MỤC: Gạch lát nền / ốp tường / ngoài trời / trang trí"><QsIcon name="download" size={14} /> Tải file mẫu gạch ốp lát</a>
   if (loai === 'son') {

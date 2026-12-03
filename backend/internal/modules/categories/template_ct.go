@@ -58,15 +58,22 @@ func BuildCtTemplate(hangMuc any) ([]byte, error) {
 	if hm != "" {
 		gd.line("Hạng mục (quan trọng)", `File này dành RIÊNG cho hạng mục "`+hm+`". Giữ nguyên cột HẠNG MỤC; muốn nhập hạng mục khác thì tải file mẫu của hạng mục đó.`, 58)
 	} else {
-		gd.line("Hạng mục (quan trọng)", "Cột HẠNG MỤC phải là 1 trong: "+strings.Join(sp.HangMuc, " / ")+". Hạng mục quyết định thông số nào được nhận (ổ cắm và công tắc có bộ thông số khác nhau) — cột của module kia bị bỏ qua.", 58)
+		gd.line("Hạng mục (quan trọng)", "Cột HẠNG MỤC phải là 1 trong: "+strings.Join(dsHM(sp, ""), " / ")+". Hạng mục quyết định thông số nào được nhận (ổ cắm và công tắc có bộ thông số khác nhau) — cột của module kia bị bỏ qua.", 58)
 	}
-	gd.line("Hãng bán rời mặt / hạt / đế", "Mỗi cấu kiện là 1 MÃ riêng (1 dòng), cột LOẠI CẤU KIỆN ghi rõ: "+joinAny(jsval.AsArray(sp.Opt.Val("LOẠI CẤU KIỆN")), " / ")+".", 0)
-	gd.line("Giá & chiết khấu", "GIÁ BÁN LẺ nhập số (vd 185000). Giá đại lý hệ thống TỰ TÍNH = Giá bán lẻ × (1 − Chiết khấu %).", 30)
-	gd.line("Biến thể (màu)", "Cùng MÃ SẢN PHẨM nhưng khác MÀU SẮC = các sản phẩm riêng, mỗi màu 1 dòng. Trùng cả mã + màu → CẬP NHẬT dòng cũ.", 30)
-	gd.line("Cột Có / Không", `CÓ MÀN CHE AN TOÀN, TÍCH HỢP THÔNG MINH: ghi "Có" hoặc "Không".`, 28)
-	gd.line("Kích thước mặt", `Nhập riêng 3 cột CHIỀU RỘNG / CHIỀU CAO / ĐỘ DÀY (mm) — bảng bóc tách tự ghép thành "R x C x D mm".`, 30)
-	gd.line("Ảnh sản phẩm", "KHÔNG nhập ảnh trong file này. Sau khi tải file lên, hệ thống hiện danh sách để tải ảnh cho từng sản phẩm rồi lưu.", 30)
-	gd.line("Tải lên", `Lưu file → tab "Nhập dữ liệu" → chọn ngành "Công tắc - ổ cắm" → mục "Nhập hàng loạt từ file" → chọn file này.`, 28)
+	if hmRieng(sp, hm) { // CB / tủ điện: không có cấu kiện mặt / hạt / đế, biến thể theo thông số
+		gd.line("Giá & chiết khấu", "GIÁ BÁN LẺ nhập số (vd 185000). Giá đại lý hệ thống TỰ TÍNH = Giá bán lẻ × (1 − Chiết khấu %).", 30)
+		gd.line("Biến thể", "Mỗi biến thể (số cực, dòng định mức, sức chứa, kiểu lắp...) là 1 mã riêng, 1 dòng. Trùng mã → CẬP NHẬT dòng cũ.", 30)
+		gd.line("Ảnh sản phẩm", "Có thể dán link ảnh ở cột ẢNH SẢN PHẨM, hoặc tải ảnh cho từng sản phẩm sau khi tải file lên.", 30)
+		gd.line("Tải lên", `Lưu file → tab "Nhập dữ liệu" → chọn ngành "Công tắc - ổ cắm" → mục "Nhập hàng loạt từ file" → chọn file này.`, 28)
+	} else {
+		gd.line("Hãng bán rời mặt / hạt / đế", "Mỗi cấu kiện là 1 MÃ riêng (1 dòng), cột LOẠI CẤU KIỆN ghi rõ: "+joinAny(jsval.AsArray(sp.Opt.Val("LOẠI CẤU KIỆN")), " / ")+".", 0)
+		gd.line("Giá & chiết khấu", "GIÁ BÁN LẺ nhập số (vd 185000). Giá đại lý hệ thống TỰ TÍNH = Giá bán lẻ × (1 − Chiết khấu %).", 30)
+		gd.line("Biến thể (màu)", "Cùng MÃ SẢN PHẨM nhưng khác MÀU SẮC = các sản phẩm riêng, mỗi màu 1 dòng. Trùng cả mã + màu → CẬP NHẬT dòng cũ.", 30)
+		gd.line("Cột Có / Không", `CÓ MÀN CHE AN TOÀN, TÍCH HỢP THÔNG MINH: ghi "Có" hoặc "Không".`, 28)
+		gd.line("Kích thước mặt", `Nhập riêng 3 cột CHIỀU RỘNG / CHIỀU CAO / ĐỘ DÀY (mm) — bảng bóc tách tự ghép thành "R x C x D mm".`, 30)
+		gd.line("Ảnh sản phẩm", "KHÔNG nhập ảnh trong file này. Sau khi tải file lên, hệ thống hiện danh sách để tải ảnh cho từng sản phẩm rồi lưu.", 30)
+		gd.line("Tải lên", `Lưu file → tab "Nhập dữ liệu" → chọn ngành "Công tắc - ổ cắm" → mục "Nhập hàng loạt từ file" → chọn file này.`, 28)
+	}
 
 	gd.bang("THÔNG SỐ THEO MODULE", "(* = bắt buộc · trong ngoặc = giá trị được chọn)", false)
 	daIn := map[string]bool{} // các hạng mục cùng module dùng chung 1 bộ thông số
@@ -86,6 +93,8 @@ func BuildCtTemplate(hangMuc any) ([]byte, error) {
 		if name == "" {
 			if loai == "oc" {
 				name = "Module Ổ CẮM"
+			} else if hmRieng(sp, x) {
+				name = x
 			} else {
 				name = "Module CÔNG TẮC"
 			}
