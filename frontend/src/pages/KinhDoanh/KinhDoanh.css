@@ -961,9 +961,16 @@ html[data-theme="dark"] .ios-cal-g .dow{color:rgba(235,235,245,.3);}
 .kd-pl-spop .kd-pl-ssort.on .sw{background:var(--sales);}
 .kd-pl-spop .kd-pl-ssort.on .sw::after{transform:translateX(13px);}
 /* Bộ lọc thời gian dạng nút + hộp chọn trên thanh Pipeline (MarkUp 2026-11-16 18:03) */
-.kd-pl-trange{display:flex; align-items:center; gap:6px; padding:6px 8px 2px;}
-.kd-pl-trange input{flex:1; min-width:0; padding:5px 6px; border:1px solid var(--border); border-radius:7px; background:var(--surface-alt); color:var(--text); font:inherit; font-size:12px;}
-.kd-pl-trange span{color:var(--text-muted); font-size:12px;}
+/* hộp chọn thời gian: đặt ở .kd-page (ngoài thanh navy), vị trí tính theo nút */
+.kd-pl-spop.kd-pl-tpop{position:fixed; z-index:60;}
+.kd-pl-tpop .ft button{height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; font-weight:600; cursor:pointer;}
+.kd-pl-tpop .ft button.pri{background:var(--sales); border-color:var(--sales); color:#fff;}
+.kd-pl-tpop .ft button:disabled{opacity:.45; cursor:default;}
+.kd-pl-trange{display:flex; flex-direction:column; gap:6px; padding:6px 8px 2px;}
+.kd-pl-trange > div{display:flex; align-items:center; gap:8px;}
+.kd-pl-trange > div > span{flex:none; width:28px; color:var(--text); font-size:12px; font-weight:600;}
+.kd-pl-trange .dp{flex:1; min-width:0;}
+.kd-pl-trange .dp-trigger{height:32px; font-size:12.5px; font-weight:600;}
 /* Khung Phụ trách dời sang cột Chi tiết khi mở (MarkUp 2026-11-16 18:46): thẻ Chi tiết cao theo nội dung, Phụ trách kéo tới đáy */
 .kd-cp.detail-open .kd-cp-detail > .kd-cp-card{flex:1;}   /* thẻ Chi tiết kéo giãn, Phụ trách nằm dưới (MarkUp 2026-11-18) */
 .kd-cp.detail-open .kd-cp-detail > .kd-cp-pt{flex:none;}

@@ -4,6 +4,7 @@ import { useWorkSession } from '../../../services/workSession'
 import DatePicker from '../../../components/ui/DatePicker'
 import * as qsApi from '../../QS/api/qsApi'
 import { LEAD_SOURCES } from '../../../data/kinhDoanhData'
+import { kenhCua as kenhNguon } from '../../KinhDoanh/nguon'
 import { useKdOptions } from '../../KinhDoanh/components/ShortlistSelect'
 import AdsLeadDash from './AdsLeadDash'
 import { listLeads } from '../../KinhDoanh/api'
@@ -425,8 +426,8 @@ export default function AdsSpendTab({ visible, perm }) {
   }, [visible])
   // ô số chỉ tính các kênh đang tích ở khối Hiệu quả kênh (MarkUp 2026-11-17)
   const kiO = thayHq && hqR && Array.isArray(hqR.kenh) ? v.ki.filter(i => hqR.kenh.indexOf(data.kenh[i]) >= 0) : v.ki
-  const kenhTen = new Set([].concat(...kiO.map(i => [data.kenh[i], ...((data.biDanh || {})[data.kenh[i]] || [])])).map(k => String(k || '').trim().toLowerCase()))
-  const leadQc = (leads || []).filter(l => kenhTen.has(String(l.source || '').trim().toLowerCase()))
+  const kenhTen = new Set(kiO.map(i => data.kenh[i]))
+  const leadQc = (leads || []).filter(l => kenhTen.has(kenhNguon(l.source, data.kenh, data.biDanh)))   // cùng quy tắc với Nguồn khách hàng
   /* Kỳ của ô số = bộ lọc thời gian của khối Hiệu quả kênh (onRange); khối đó ẩn (không có quyền xem) thì theo kỳ của bảng nhập.
      Công thức: Leads/ngày = lead trong kỳ ÷ số ngày; Chi phí Ads/Ngày = chi trong kỳ ÷ số ngày; CPA = chi ÷ lead.
      Số ngày tính tới hôm nay (Tháng này = số ngày đã qua); Mọi lúc: từ ngày có số / có lead sớm nhất */

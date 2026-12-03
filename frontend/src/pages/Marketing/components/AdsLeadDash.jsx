@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { listLeads } from '../../KinhDoanh/api'
 import { STAGE_LABEL } from '../../../data/kinhDoanhData'
 import DatePicker from '../../../components/ui/DatePicker'
+import { kenhCua, nguonKenh } from '../../KinhDoanh/nguon'
 
 /* Hiệu quả kênh quảng cáo: ghép chi tiêu theo kênh (bảng nhập chi tiêu của tab này) với khách hàng tiềm năng tiếp nhận ở tab
    Kinh doanh (lead có "Nguồn khách hàng" = tên kênh). Có bộ lọc thời gian riêng và 3 chế độ xem:
@@ -11,6 +12,7 @@ import DatePicker from '../../../components/ui/DatePicker'
    Props: data {kenh, ngay: [{d, v: [số theo kênh]}]}, kenh [tên kênh được xem], visible, access (khối người được xem, chỉ quản trị),
    Picker (ô Chọn kênh của AdsSpendTab), combo [{ten, kenh}], onSaveCombo(ks), onDelCombo(ten): bộ lọc kênh riêng của báo cáo này
    (MarkUp 2026-11-16 16:40) - chỉ lọc ở đây, không đổi lựa chọn của "Chi theo kênh" */
+const KHAC_K = '__nguon_khac__'   // khoá ô tích dòng Nguồn khác (không trùng tên kênh)
 const WON = ['chot-hd', 'bao-gia-thi-cong', 'thiet-ke', 'thi-cong']
 const VIEWS = [['tong', 'Tổng quan'], ['bieudo', 'Biểu đồ'], ['page', 'Từng page']]
 const KY = [['homnay', 'Hôm nay'], ['thang', 'Tháng này'], ['tuy', 'Tuỳ chọn']]   // bỏ Tháng trước / 7 ngày / 30 ngày / Mọi lúc (MarkUp 2026-11-17)
@@ -26,11 +28,6 @@ const pad = n => String(n).padStart(2, '0')
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
 const addD = (s, n) => { const [y, m, d] = s.split('-').map(Number); return iso(new Date(y, m - 1, d + n)) }
 const dm = s => s.slice(8, 10) + '/' + s.slice(5, 7)
-const ten = s => String(s || '').trim().toLowerCase()
-/* Zalo, Hotline: thêm làm kênh của báo cáo này (có ô tích như kênh quảng cáo, chi tiêu = 0 nếu bảng nhập không có cột cùng tên).
-   Lead có nguồn "Zalo" hoặc "Zalo <trang>" (form Kinh doanh ghép Kênh + Trang) đều tính, trừ nguồn trùng đúng tên 1 kênh quảng cáo */
-const KENH_RIENG = ['Zalo', 'Hotline']
-const thuoc = (s, k) => { const v = ten(s), x = ten(k); return v === x || v.indexOf(x + ' ') === 0 }
 
 function range(ky, tuy) {
   const now = new Date()
@@ -81,17 +78,19 @@ function Days({ title, days, get, fmt, note }) {
 
 let cache = null
 export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picker, combo = [], onSaveCombo, onDelCombo, onRange }) {
-  const tenK = k => [k, ...((data.biDanh || {})[k] || [])].map(ten)   // tên kênh + tên cũ trước khi đổi (bí danh)
-  const kSetQc = new Set([].concat(...kenhQc.map(tenK)))
-  const riengK = KENH_RIENG.filter(k => !kSetQc.has(ten(k)))   // đã có kênh quảng cáo cùng tên thì dùng kênh đó
-  const kenhAll = kenhQc.concat(riengK)
-  const khop = (l, k) => (riengK.indexOf(k) >= 0 ? !kSetQc.has(ten(l.source)) && thuoc(l.source, k) : tenK(k).indexOf(ten(l.source)) >= 0)
+  /* Kênh = kênh quảng cáo đang xem + Zalo, Hotline (có ô tích như kênh quảng cáo, chi tiêu = 0 nếu bảng nhập không có cột cùng tên).
+     Lead thuộc kênh nào: cùng quy tắc với Nguồn khách hàng ở Kinh doanh (KinhDoanh/nguon.js, có tên cũ khi đổi tên kênh) */
+  const kenhAll = kenhQc.concat(nguonKenh(data.kenh, data.biDanh).slice(data.kenh.length))
+  const kenhOf = l => kenhCua(l.source, data.kenh, data.biDanh)
   const [tat, setTat] = useState({})   // kênh bỏ khỏi báo cáo {tên: 1}
   const kenh = kenhAll.filter(k => !tat[k])
-  const datChon = ks => { const m = {}; kenhAll.forEach(k => { if (ks.indexOf(k) < 0) m[k] = 1 }); setTat(m) }
+  // dòng Nguồn khác cũng có ô tích (MarkUp 2026-12-03: tổng gồm cả nguồn khác); Chọn kênh / combo không đổi ô này
+  const khacOn = !tat[KHAC_K]
+  const datChon = ks => { const m = {}; kenhAll.forEach(k => { if (ks.indexOf(k) < 0) m[k] = 1 }); if (!khacOn) m[KHAC_K] = 1; setTat(m) }
   // ô tích ở bảng Tổng quan: bỏ tích = không tính tiền / lead của kênh đó (MarkUp 2026-11-17)
   const tich = k => setTat(m => { const n = { ...m }; if (n[k]) delete n[k]; else n[k] = 1; return n })
-  const tichHet = () => setTat(kenh.length === kenhAll.length ? Object.fromEntries(kenhAll.map(k => [k, 1])) : {})
+  const hetOn = kenh.length === kenhAll.length && khacOn
+  const tichHet = () => setTat(hetOn ? Object.fromEntries([...kenhAll, KHAC_K].map(k => [k, 1])) : {})
   const [leads, setLeads] = useState(cache)
   const [loi, setLoi] = useState('')
   const [view, setView] = useState('tong')
@@ -119,10 +118,10 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
     won: list.filter(l => WON.indexOf(l.stage) >= 0).length,
     val: list.reduce((a, l) => a + (Number(l.valueVnd) || 0), 0),
   })
-  const rowsAll = kenhAll.map(k => ({ k, on: !tat[k], chi: chiK(k), list: ds.filter(l => khop(l, k)) })).map(x => ({ ...x, ...sum(x.list) }))
+  const rowsAll = kenhAll.map(k => ({ k, on: !tat[k], chi: chiK(k), list: ds.filter(l => kenhOf(l) === k) })).map(x => ({ ...x, ...sum(x.list) }))
   const rows = rowsAll.filter(x => x.on)
-  const khac = sum(ds.filter(l => !kenhAll.some(k => khop(l, k))))   // lead ngoài mọi kênh (kể cả kênh đang bỏ tích)
-  const t = rows.reduce((a, x) => ({ chi: a.chi + x.chi, lead: a.lead + x.lead, won: a.won + x.won, val: a.val + x.val }), { chi: 0, lead: 0, won: 0, val: 0 })
+  const khac = sum(ds.filter(l => kenhAll.indexOf(kenhOf(l)) < 0))   // lead ngoài mọi kênh (kể cả kênh đang bỏ tích)
+  const t = [...rows, ...(khacOn ? [{ chi: 0, ...khac }] : [])].reduce((a, x) => ({ chi: a.chi + x.chi, lead: a.lead + x.lead, won: a.won + x.won, val: a.val + x.val }), { chi: 0, lead: 0, won: 0, val: 0 })
   const maxLead = Math.max(1, ...rowsAll.map(x => x.lead))
   const cpl = x => (x.lead && x.chi ? x.chi / x.lead : 0)
   const best = rows.filter(x => cpl(x)).sort((a, b) => cpl(a) - cpl(b))[0]
@@ -201,7 +200,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
         <>
           <div className="mk-ld-kpi">
             <div><span>Chi tiêu quảng cáo · {r.nhan}</span><b>{gon(t.chi)}</b><em>{vnd(t.chi)} đ</em></div>
-            <div><span>Lead từ các kênh</span><b>{leads ? t.lead : '…'}</b><em>{khac.lead ? '+ ' + khac.lead + ' lead nguồn khác' : 'trong kỳ'}</em></div>
+            <div><span>Lead từ các kênh</span><b>{leads ? t.lead : '…'}</b><em>{!khac.lead ? 'trong kỳ' : khacOn ? 'gồm ' + khac.lead + ' lead nguồn khác' : '+ ' + khac.lead + ' lead nguồn khác (chưa tính)'}</em></div>
             <div><span>Chi phí / lead</span><b>{t.lead ? gon(t.chi / t.lead) : '—'}</b><em>{best ? 'Rẻ nhất: ' + best.k : 'chưa đủ số liệu'}</em></div>
             <div><span>Đã chốt</span><b>{t.won}</b><em>Tỉ lệ chốt {pct(t.won, t.lead)}</em></div>
             <div><span>Giá trị cơ hội</span><b>{gon(t.val)}</b><em>{t.chi ? 'Gấp ' + (Math.round((t.val / t.chi) * 10) / 10).toLocaleString('vi-VN') + ' lần chi tiêu' : '—'}</em></div>
@@ -212,7 +211,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
               <table className="mk-ld-t">
                 <thead>
                   <tr>
-                    <th className="ck"><input type="checkbox" checked={kenh.length === kenhAll.length && kenhAll.length > 0} ref={el => { if (el) el.indeterminate = kenh.length > 0 && kenh.length < kenhAll.length }} onChange={tichHet} title="Tích / bỏ tích tất cả kênh" aria-label="Tích tất cả kênh" /></th>
+                    <th className="ck"><input type="checkbox" checked={hetOn} ref={el => { if (el) el.indeterminate = !hetOn && (kenh.length > 0 || khacOn) }} onChange={tichHet} title="Tích / bỏ tích tất cả kênh" aria-label="Tích tất cả kênh" /></th>
                     <th>Kênh (page)</th><th className="n">Chi tiêu</th><th>Lead</th><th className="n">Chi phí / lead</th><th className="n">Đã chốt</th><th className="n">Tỉ lệ chốt</th><th className="n">Giá trị cơ hội</th></tr>
                 </thead>
                 <tbody>
@@ -230,8 +229,8 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
                     </tr>
                   ))}
                   {khac.lead > 0 && (
-                    <tr className="other">
-                      <td className="ck" />
+                    <tr className={'other' + (khacOn ? '' : ' off')} title={khacOn ? 'Lead ngoài các kênh: đang tính vào tổng' : 'Đang bỏ khỏi tổng - tích để tính lại'}>
+                      <td className="ck"><input type="checkbox" checked={khacOn} onChange={() => tich(KHAC_K)} aria-label="Tính lead nguồn khác" /></td>
                       <td className="k">Nguồn khác <em>(giới thiệu, email…)</em></td>
                       <td className="n">—</td>
                       <td className="bar"><div><span className="b"><i style={{ width: Math.min(100, (khac.lead / maxLead) * 100) + '%' }} /></span><b>{khac.lead}</b></div></td>
@@ -243,7 +242,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
                   )}
                 </tbody>
                 <tfoot>
-                  <tr><td className="ck" /><td>Tổng các kênh{kenh.length < kenhAll.length ? ' (' + kenh.length + '/' + kenhAll.length + ' kênh đã tích)' : ''}</td><td className="n">{vnd(t.chi)}</td><td className="bar"><div><b>{t.lead}</b></div></td><td className="n">{t.lead ? vnd(t.chi / t.lead) : '—'}</td><td className="n">{t.won}</td><td className="n">{pct(t.won, t.lead)}</td><td className="n">{gon(t.val)}</td></tr>
+                  <tr><td className="ck" /><td>Tổng các kênh{kenh.length < kenhAll.length ? ' (' + kenh.length + '/' + kenhAll.length + ' kênh đã tích)' : ''}{khac.lead && !khacOn ? ' · chưa tính nguồn khác' : ''}</td><td className="n">{vnd(t.chi)}</td><td className="bar"><div><b>{t.lead}</b></div></td><td className="n">{t.lead ? vnd(t.chi / t.lead) : '—'}</td><td className="n">{t.won}</td><td className="n">{pct(t.won, t.lead)}</td><td className="n">{gon(t.val)}</td></tr>
                 </tfoot>
               </table>
             </div>
@@ -255,7 +254,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
               <Bars title="Lead theo kênh" note="lead" rows={rows.map(x => ({ k: x.k, v: x.lead }))} fmt={v => String(v)} />
               <Bars title="Chi phí mỗi lead" note="thấp hơn là tốt" rows={rows.map(x => ({ k: x.k, v: cpl(x) }))} fmt={gon} best={best && best.k} />
               <Bars title="Tỉ lệ chốt" note="% lead đã chốt" rows={rows.map(x => ({ k: x.k, v: x.lead ? (x.won / x.lead) * 100 : 0 }))} fmt={v => Math.round(v) + '%'} />
-              <Days title="Lead theo ngày" note={r.nhan} days={dayRows(null, ds.filter(l => kenh.some(k => khop(l, k))))} get={d => d.lead} fmt={v => v + ' lead'} />
+              <Days title="Lead theo ngày" note={r.nhan} days={dayRows(null, ds.filter(l => { const k = kenhOf(l); return kenh.indexOf(k) >= 0 || (khacOn && kenhAll.indexOf(k) < 0) }))} get={d => d.lead} fmt={v => v + ' lead'} />
               <Days title="Chi tiêu theo ngày" note={r.nhan} days={dayRows(null, [])} get={d => d.chi} fmt={v => vnd(v) + ' đ'} />
             </div>
           )}
@@ -273,7 +272,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
                 <div className="mk-ld-pd">
                   <div className="mk-ld-kpi sm">
                     <div><span>Chi tiêu</span><b>{gon(pr.chi)}</b><em>{vnd(pr.chi)} đ</em></div>
-                    <div><span>Lead</span><b>{pr.lead}</b><em>{pct(pr.lead, t.lead + khac.lead)} tổng lead</em></div>
+                    <div><span>Lead</span><b>{pr.lead}</b><em>{pct(pr.lead, t.lead + (khacOn ? 0 : khac.lead))} tổng lead</em></div>
                     <div><span>Chi phí / lead</span><b>{cpl(pr) ? gon(cpl(pr)) : '—'}</b><em>{t.lead ? 'TB các kênh ' + gon(t.chi / t.lead) : '—'}</em></div>
                     <div><span>Đã chốt</span><b>{pr.won}</b><em>Tỉ lệ chốt {pct(pr.won, pr.lead)}</em></div>
                     <div><span>Giá trị cơ hội</span><b>{gon(pr.val)}</b><em>{pr.chi ? 'Gấp ' + (Math.round((pr.val / pr.chi) * 10) / 10).toLocaleString('vi-VN') + ' lần chi tiêu' : '—'}</em></div>

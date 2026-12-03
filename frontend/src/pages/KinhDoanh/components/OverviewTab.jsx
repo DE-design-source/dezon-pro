@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   STAGE_LABEL, OV_ITEM_DEFS, OV_ITEM_ORDER, OV_LAYOUT_KEY, OV_PERIODS,
   OV_TREND_CHART_OPTIONS, OV_FUNNEL_CHART_OPTIONS,
-  LEAD_SOURCES,
 } from '../../../data/kinhDoanhData'
 import { FONT_STACK, fmtTy, startOfWeek, srcFold, srcLabels } from '../utils'
+import { kenhCua, laNguonKhac, nguonKenh, nguonRieng, NGUON_KHAC } from '../nguon'
 import { DeptFilter, TimeFilter } from './Filters'
 import OverviewGrid from './OverviewGrid'
-import { useKdOptions, useKdMap } from './ShortlistSelect'
+import { useKdMap, useKdOptions, useMkChannels, useMkAliases } from './ShortlistSelect'
 import { ovTrendData, TrendLine, TrendBar, FunnelBars, FunnelColumns, FunnelDonut } from './OverviewCharts'
 
 /* ===================== Tab Tổng quan (Overview dashboard) ===================== */
@@ -52,8 +52,6 @@ function ovComputeStats(leads) {
   return { total, closedWon, closedLost, pipelineValue, closedValue, closeRate, lostRate, partnerRate }
 }
 
-/* Nguồn của 1 lead (lead cũ chưa có nguồn = Khác) */
-const srcOf_ = l => srcFold(l.source) || 'khác'   // khoá gộp cách viết chỉ khác hoa thường
 const WON_ = { 'chot-hd': 1, 'thiet-ke': 1, 'thi-cong': 1 }
 
 /* Thẻ "Khách hàng theo tỉnh thành": kỳ đếm = khách TẠO trong tuần / tháng / năm này (theo giờ máy), hoặc tất cả */
@@ -77,13 +75,21 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
   /* Bộ lọc nguồn khách hàng (riêng tab Tổng quan): 'all' hoặc tên nguồn; áp cho ô số, phễu, doanh số, cơ hội sắp chốt.
      Thẻ "Nguồn khách hàng" luôn tính mọi nguồn (theo phòng ban + thời gian) để so sánh, nguồn đang lọc được tô đậm */
   const [source, setSource] = useState('all')
-  const extraSrc = useKdOptions('source')
+  /* Nguồn = kênh ở Marketing ▸ Chi tiêu quảng cáo (+ Zalo, Hotline, kể cả tên cũ của kênh); nguồn Kinh doanh tự thêm / nguồn khác giữ tên riêng
+     (gộp cách viết chỉ khác hoa thường); khách chưa có nguồn / "Khác" = Nguồn khác. Bên Marketing mọi nguồn ngoài kênh mới tính là Nguồn khác */
+  const mkKenh = useMkChannels()
+  const mkBd = useMkAliases()
+  const srcTu = useKdOptions('srcKenh')
   const srcNames = useMemo(() => {
     const m = srcLabels(allLeads)
-    ;[...LEAD_SOURCES, ...extraSrc, 'Khác'].forEach(s => { const k = srcFold(s); if (k && !m.has(k)) m.set(k, s) })
+    srcTu.forEach(x => { const k = srcFold(x); if (k) m.set(k, x) })   // nguồn tự thêm: dùng đúng cách viết trong danh sách
     return m
-  }, [allLeads, extraSrc])
-  const srcList = [...new Set([...[...LEAD_SOURCES, ...extraSrc].map(srcFold).filter(Boolean), ...leadsDept.map(srcOf_)])]
+  }, [allLeads, srcTu])
+  const srcOf_ = l => kenhCua(l.source, mkKenh, mkBd) || (laNguonKhac(l.source) ? NGUON_KHAC : srcNames.get(srcFold(l.source)) || NGUON_KHAC)
+  const srcList = [...new Set([...nguonKenh(mkKenh, mkBd), ...nguonRieng(srcTu, mkKenh, mkBd).map(x => srcNames.get(srcFold(x)) || x), ...leadsDept.map(srcOf_), NGUON_KHAC])]
+  const srcKey = srcList.join('\n')
+  // kênh đang lọc bị đổi tên / bỏ ở Marketing (tải lại danh sách): bỏ lọc, không để số về 0 mà ô chọn hiện "Tất cả nguồn"
+  useEffect(() => { if (source !== 'all' && srcList.indexOf(source) < 0) setSource('all') }, [srcKey, source]) // eslint-disable-line react-hooks/exhaustive-deps
   const leads = source === 'all' ? leadsDept : leadsDept.filter(l => srcOf_(l) === source)
   const allLeadsSrc = source === 'all' ? allLeads : allLeads.filter(l => srcOf_(l) === source)
   const [ovPeriod, setOvPeriod] = useState(loadPeriod)
@@ -200,9 +206,9 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
         <div className="kd-src">
           <div className="kd-src-h"><span>Nguồn</span><span>Cơ hội</span><span>Pipeline</span><span>Tỷ lệ chốt</span></div>
           {rows.map(r => (
-            <button type="button" key={r.k} className={'kd-src-r' + (source === r.k ? ' on' : '')} title={source === r.k ? 'Bỏ lọc nguồn' : 'Lọc theo nguồn ' + (srcNames.get(r.k) || r.k)}
+            <button type="button" key={r.k} className={'kd-src-r' + (source === r.k ? ' on' : '')} title={source === r.k ? 'Bỏ lọc nguồn' : 'Lọc theo nguồn ' + r.k}
               onClick={() => setSource(source === r.k ? 'all' : r.k)}>
-              <span className="nm"><b>{srcNames.get(r.k) || r.k}</b><i><em style={{ width: Math.max(3, r.n / max * 100) + '%' }} /></i></span>
+              <span className="nm"><b>{r.k}</b><i><em style={{ width: Math.max(3, r.n / max * 100) + '%' }} /></i></span>
               <span className="mono n">{r.n}</span>
               <span className="mono">{fmtTy(r.val)}</span>
               <span className="mono rt">{r.rate.toFixed(0)}%</span>
@@ -259,7 +265,7 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
             <span>Nguồn</span>
             <select value={source} onChange={e => setSource(e.target.value)}>
               <option value="all">Tất cả nguồn</option>
-              {srcList.map(k => <option key={k} value={k}>{srcNames.get(k) || k}</option>)}
+              {srcList.map(k => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
         </div>

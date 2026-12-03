@@ -9,7 +9,9 @@ let loaded = false
 const subs = new Set()
 const emit = () => subs.forEach(f => f())
 let dirty = {}   // khoá đã sửa trong máy trước khi dữ liệu máy chủ về: giữ bản trong máy, không bị ghi đè
-let mkKenh = []  // kênh quảng cáo của tab Marketing (dữ liệu công ty 'mkAds'.kenh) - gợi ý thêm cho "Nguồn khách hàng"
+let mkKenh = []  // kênh quảng cáo của tab Marketing (dữ liệu công ty 'mkAds'.kenh) = danh sách Kênh của "Nguồn khách hàng"
+let mkBiDanh = {} // tên cũ của kênh Marketing trước khi đổi ('mkAds'.biDanh {kênh: [tên cũ]})
+const mkBd_ = d => (d && d.mkAds && d.mkAds.biDanh && typeof d.mkAds.biDanh === 'object' ? d.mkAds.biDanh : {})
 function load_() {
   if (loaded) return
   loaded = true
@@ -18,6 +20,7 @@ function load_() {
     const mine = {}; Object.keys(dirty).forEach(k => { mine[k] = opts[k] })
     opts = { ...sv, ...mine }
     mkKenh = d && d.mkAds && Array.isArray(d.mkAds.kenh) ? d.mkAds.kenh.map(x => String(x || '').trim()).filter(Boolean) : []
+    mkBiDanh = mkBd_(d)
     emit()
   }, () => { loaded = false })
 }
@@ -30,6 +33,10 @@ export function useKdOptions(key) {
 export function useMkChannels() {
   useEffect(load_, [])
   return useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => mkKenh, () => mkKenh)
+}
+export function useMkAliases() {
+  useEffect(load_, [])
+  return useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => mkBiDanh, () => mkBiDanh)
 }
 /* Khoá dạng object trong kdOptions (vd rating = {mã lead: số sao 1-5}) */
 export function useKdMap(key) {
@@ -101,7 +108,7 @@ if (typeof document !== 'undefined') {
     getProjData('__cty').then(d => {
       if (Object.keys(pending).length) return
       opts = (d && d.kdOptions) || {}
-      mkKenh = d && d.mkAds && Array.isArray(d.mkAds.kenh) ? d.mkAds.kenh.map(x => String(x || '').trim()).filter(Boolean) : mkKenh
+      if (d && d.mkAds && Array.isArray(d.mkAds.kenh)) { mkKenh = d.mkAds.kenh.map(x => String(x || '').trim()).filter(Boolean); mkBiDanh = mkBd_(d) }
       emit()
     }, () => {})
   })
@@ -114,8 +121,9 @@ if (typeof document !== 'undefined') {
    Có linked thì danh sách chia 2 chip: [linkedLabel] | Khác (mục mặc định + mục tự thêm).
    items + onAdd(v) + onRemove(v): danh sách mục tự thêm do nơi gọi tự quản (thay kdOptions[optKey]), vd Trang / Thương hiệu theo kênh nguồn.
    canon(v): chữ gõ trùng (không kể hoa thường) với mục đã có ở nơi khác -> trả mục đó để chọn thay vì thêm mục mới; không trùng trả ''.
-   onPending(v): bật báo "chữ gõ chưa được chọn" - đóng ô khi còn chữ gõ dở thì giữ chữ + hiện dòng nhắc, gọi onPending(chữ); hết dở gọi onPending(''). */
-export default function ShortlistSelect({ value, onChange, base, optKey, free, placeholder, linked, linkedLabel, items, onAdd, onRemove, canon, onPending, disabled }) {
+   onPending(v): bật báo "chữ gõ chưa được chọn" - đóng ô khi còn chữ gõ dở thì giữ chữ + hiện dòng nhắc, gọi onPending(chữ); hết dở gọi onPending('').
+   note: câu chú thích khi Sửa danh sách (thay câu mặc định). */
+export default function ShortlistSelect({ value, onChange, base, optKey, free, placeholder, linked, linkedLabel, items, onAdd, onRemove, canon, onPending, disabled, note }) {
   const optExtra = useKdOptions(optKey)
   const extra = items || optExtra
   const [open, setOpen] = useState(false)
@@ -150,7 +158,7 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
   const addText = (text, stay) => {
     const v = text.normalize('NFC').replace(/\s+/g, ' ').trim(); if (!v) return
     const hit = matchOf(text)
-    if (stay && inList(text)) return   // đang sửa danh sách: mục đã có -> giữ chữ, hiện dòng báo trùng
+    if (stay && hit) return   // đang sửa danh sách: mục đã có (kể cả qua canon) -> giữ chữ, hiện dòng báo trùng
     const item = hit || v
     if (!hit || stay) { if (onAdd) onAdd(item); else saveKdOptions(optKey, [...extra, item]) }
     setQ('')
@@ -191,20 +199,20 @@ export default function ShortlistSelect({ value, onChange, base, optKey, free, p
                 <span>{x}</span>{x === value && <em>✓</em>}
               </div>
             ))}
-            {q.trim() && inList(q) && <div className="kd-sl-dup" role="status">Đã có "{inList(q)}", không tạo mục trùng{edit ? '' : ' - Enter để chọn'}</div>}
-            {q.trim() && (edit ? !inList(q) : !hitQ) && (
+            {q.trim() && (edit ? hitQ : inList(q)) && <div className="kd-sl-dup" role="status">Đã có "{edit ? hitQ : inList(q)}", không tạo mục trùng{edit ? '' : ' - Enter để chọn'}</div>}
+            {q.trim() && !hitQ && (
               <div className="kd-sl-opt add" onClick={add}>+ Thêm "{q.trim()}" vào danh sách</div>
             )}
-            {!edit && hitQ && all.indexOf(hitQ) < 0 && (
+            {!edit && hitQ && !inList(q) && (
               <div className="kd-sl-opt add" onClick={add}>Chọn "{hitQ}"</div>
             )}
-            {!shown.length && !shownLink.length && <div className="kd-sl-none">{q.trim() ? 'Không thấy mục phù hợp' : 'Chưa có mục nào'}</div>}
+            {!shown.length && !shownLink.length && !hitQ && <div className="kd-sl-none">{q.trim() ? 'Không thấy mục phù hợp' : 'Chưa có mục nào'}</div>}
           </div>
           <div className="kd-sl-foot">
             <button type="button" className={edit ? 'on' : ''} onClick={() => setEdit(v => !v)}>
               {edit ? 'Xong' : '✎ Sửa danh sách'}
             </button>
-            {edit && <span>Mục mặc định không xoá được · lưu chung cho cả công ty</span>}
+            {edit && <span>{note || 'Mục mặc định không xoá được · lưu chung cho cả công ty'}</span>}
           </div>
         </div>
       )}
