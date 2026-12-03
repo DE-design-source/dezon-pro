@@ -77,21 +77,23 @@ func (s *Service) dezonCtx(ctx context.Context) (context.Context, bool, error) {
 
 // bidMap: kdOptions.moiThau của công ty trong ctx (khách đang ở tab Mời thầu); chưa có -> nil (Val / Has / Each của nil an toàn).
 func (s *Service) bidMap(ctx context.Context) (*omap.Map, error) {
-	m, _, err := s.bidMaps(ctx)
+	m, _, _, err := s.bidMaps(ctx)
 	return m, err
 }
 
-// bidMaps: kdOptions.moiThau (khách ở tab Mời thầu) và kdOptions.geo ({mã khách: {tinh, kv, map, ...}}, "Tỉnh thành" ở Hồ sơ
-// khách hàng). Từ geo chỉ được lấy tinh cho API công khai: map (Google Maps) là vị trí khách, không công khai.
-func (s *Service) bidMaps(ctx context.Context) (moiThau, geo *omap.Map, err error) {
+// bidMaps: kdOptions.moiThau (khách ở tab Mời thầu), kdOptions.geo ({mã khách: {tinh, kv, map, ...}}, "Tỉnh thành" ở Hồ sơ
+// khách hàng) và kdOptions.attach ({mã khách: {img, file, so}}, hình / tệp / ảnh sổ đỏ ở Hồ sơ khách hàng).
+// Từ geo chỉ lấy tinh (map là vị trí khách); từ attach chỉ lấy img và tên tệp của file, KHÔNG BAO GIỜ lấy so (ảnh sổ đỏ).
+func (s *Service) bidMaps(ctx context.Context) (moiThau, geo, attach *omap.Map, err error) {
 	row, err := s.repo.GetSetting(ctx, "kdOptions")
 	if err != nil || row == nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	o, _ := row.Val("gia_tri").(*omap.Map)
 	moiThau, _ = o.Val("moiThau").(*omap.Map)
 	geo, _ = o.Val("geo").(*omap.Map)
-	return moiThau, geo, nil
+	attach, _ = o.Val("attach").(*omap.Map)
+	return moiThau, geo, attach, nil
 }
 
 // PublicBids: GET /api/v1/public/bids (công khai) - khách của công ty Dezon đang ở tab Mời thầu, mới gạt trước.
@@ -101,7 +103,7 @@ func (s *Service) PublicBids(ctx context.Context) (any, error) {
 	if err != nil || !ok {
 		return out, err
 	}
-	mt, geo, err := s.bidMaps(ctx)
+	mt, geo, attach, err := s.bidMaps(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +133,8 @@ func (s *Service) PublicBids(ctx context.Context) (any, error) {
 		}
 		at, _ := bidAt(v)
 		g, _ := geo.Val(jsval.Str(r.Val("id"))).(*omap.Map)
-		list = append(list, bid{at, jsval.ToNumber(r.Val("id")), bidOut(r, v, g)})
+		att, _ := attach.Val(jsval.Str(r.Val("id"))).(*omap.Map)
+		list = append(list, bid{at, jsval.ToNumber(r.Val("id")), bidOut(r, v, g, att)})
 	}
 	sort.SliceStable(list, func(i, j int) bool {
 		if !list[i].at.Equal(list[j].at) {
@@ -163,9 +166,11 @@ func bidTitle(r *omap.Map) string {
 }
 
 // bidOut: r = dòng kd_khach_hang (chỉ cột bidCols), v = moiThau[id]. Đúng các khoá của hợp đồng API, theo thứ tự.
-// KHÔNG BAO GIỜ thêm SĐT, email, địa chỉ, ghi chú, concept, người phụ trách, quản lý / người tạo, phiếu bàn giao, file BOQ, công ty.
+// KHÔNG BAO GIỜ thêm SĐT, email, địa chỉ, ghi chú thô (chỉ qua bidScrub), concept, người phụ trách, quản lý / người tạo, phiếu bàn giao, file BOQ, ảnh sổ đỏ, công ty.
 // bidOut: g = kdOptions.geo của khách (có thể nil), chỉ dùng g.tinh khi sale chưa nhập tỉnh riêng cho trang mời thầu.
-func bidOut(r, v, g *omap.Map) *omap.Map {
+// a = kdOptions.attach của khách (có thể nil): img -> photos, file -> files (chỉ tên), so (sổ đỏ) không bao giờ ra.
+// Mô tả: sale nhập riêng (moi_thau_mo_ta), trống thì Ghi chú (ghi_chu) đã qua bidScrub (bỏ SĐT, email, link, dòng Lark / liên hệ / địa chỉ).
+func bidOut(r, v, g, a *omap.Map) *omap.Map {
 	id := jsval.Str(r.Val("id"))
 	title := bidTitle(r)
 	province := str(r, "moi_thau_tinh")
@@ -184,6 +189,10 @@ func bidOut(r, v, g *omap.Map) *omap.Map {
 			deadline = t.AddDate(0, 0, bidDays).Format("2006-01-02")
 		}
 	}
+	desc := str(r, "moi_thau_mo_ta")
+	if desc == "" {
+		desc = bidScrub(str(r, "ghi_chu"))
+	}
 	st := jsval.Str(v.Val("stage"))
 	label, ok := bidStageLabel[st]
 	if !ok {
@@ -196,9 +205,64 @@ func bidOut(r, v, g *omap.Map) *omap.Map {
 		"closed", st == "chon-thau" || st == "khong-chon", "categories", cats,
 		"scale", str(r, "quy_mo"), "valueVnd", jsval.ToNumber(r.Val("gia_tri_vnd")), "publishedAt", pub,
 		"openDate", open, "deadline", deadline, "startDate", str(r, "moi_thau_khoi_cong"),
-		"finishDate", str(r, "moi_thau_hoan_cong"), "description", str(r, "moi_thau_mo_ta"), "result", str(r, "moi_thau_ket_qua"),
-		"photos", []any{}, "files", []any{},
+		"finishDate", str(r, "moi_thau_hoan_cong"), "description", desc, "result", str(r, "moi_thau_ket_qua"),
+		"photos", bidAttach(a, "img", true), "files", bidAttach(a, "file", false),
 	)
+}
+
+// bidAttach: danh sách hình (img, kèm url trong kho /files/ của Pro, công khai) hoặc tệp (file, CHỈ tên: tệp như báo giá chỉ gửi
+// sau khi sale kết nối). Phần tử không phải {url, name}, hoặc url ngoài kho /files/ (mã ảnh Lark cần đăng nhập...) bị bỏ.
+func bidAttach(a *omap.Map, key string, withURL bool) []any {
+	items, _ := a.Val(key).([]any)
+	out := []any{}
+	for _, x := range items {
+		it, _ := x.(*omap.Map)
+		url, name := jsval.Trim(jsval.Str(it.Val("url"))), jsval.Trim(jsval.Str(it.Val("name")))
+		if !strings.HasPrefix(url, "/files/") || strings.Contains(url, "..") {
+			continue
+		}
+		if withURL {
+			out = append(out, omap.Of("url", url, "caption", name))
+		} else if name != "" {
+			out = append(out, omap.Of("name", name))
+		}
+	}
+	return out
+}
+
+var (
+	// dòng bỏ hẳn: nhập từ Lark, và dòng mở đầu bằng nhãn liên hệ / địa chỉ (giá trị đi sau nhãn là thông tin riêng của khách)
+	bidNoteDrop  = regexp.MustCompile(`(?i)^\s*(?:[-*+>•]\s*)?(?:\[từ lark\]|id lark|sđt|số điện thoại|điện thoại|đt|zalo|e-?mail|facebook|fb|địa chỉ|vị trí|google maps?|link)(?:[\s:：.,-]|$)`)
+	bidNoteURL   = regexp.MustCompile(`(?i)(?:https?://|www\.)\S+`)
+	bidNoteMail  = regexp.MustCompile(`[\p{L}0-9._%+-]+@[\p{L}0-9.-]+\.\p{L}{2,}`)
+	bidNotePhone = regexp.MustCompile(`(?:\+?84|\b0)(?:[ .-]?\d){8,10}\b`)
+)
+
+// bidScrub: Ghi chú của sale -> mô tả công khai. Bỏ dòng có "lark" và dòng nhãn liên hệ / địa chỉ (bidNoteDrop), xoá link, email,
+// số điện thoại, dấu ** __ ` của định dạng; gộp dòng trống. Lời nhận xét viết bằng chữ thường vẫn còn: sale muốn khác thì nhập mô tả riêng.
+func bidScrub(t string) string {
+	out := []string{}
+	blank := true
+	for _, ln := range strings.Split(strings.ReplaceAll(t, "\r\n", "\n"), "\n") {
+		if bidNoteDrop.MatchString(ln) || strings.Contains(strings.ToLower(ln), "lark") {
+			continue
+		}
+		ln = bidNoteURL.ReplaceAllString(ln, "")
+		ln = bidNoteMail.ReplaceAllString(ln, "")
+		ln = bidNotePhone.ReplaceAllString(ln, "")
+		ln = strings.NewReplacer("**", "", "__", "", "`", "").Replace(ln)
+		ln = strings.TrimRight(ln, " \t:,;-|")
+		if strings.TrimSpace(ln) == "" {
+			if !blank {
+				out = append(out, "")
+			}
+			blank = true
+			continue
+		}
+		out = append(out, ln)
+		blank = false
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
 // bidCode: "VT-" + loại theo hạng mục đầu tiên (TK thiết kế, TC thi công, TB cung cấp thiết bị, DA còn lại) + "-" + mã khách 6 số,

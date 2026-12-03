@@ -16,7 +16,8 @@ import (
 
 // Trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0062): GET /public/bids chỉ trả khách của công ty mã 'dezon' có trong
 // kdOptions.moiThau của chính công ty đó (cách ly A / B: khách công ty khác, kể cả khi id lọt vào moiThau của Dezon, không ra),
-// không đọc SĐT / email / địa chỉ / ghi chú; POST đăng ký ghi 1 dòng kd_dang_ky_thau, GET bid-registrations đọc lại được;
+// không đọc SĐT / email / địa chỉ, ghi chú chỉ ra làm mô tả sau khi bỏ SĐT / email; POST đăng ký ghi 1 dòng kd_dang_ky_thau,
+// GET bid-registrations đọc lại được;
 // bảng con không nhận dòng của khách công ty khác.
 func TestMoiThau_DB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -49,7 +50,7 @@ func TestMoiThau_DB(t *testing.T) {
 	lead := func(company, name, typ string) float64 {
 		var id int64
 		if err := pool.QueryRow(bg, `insert into sales_leads (company_id, customer_name, project_type, phone, email, address, note, bid_province)
-			values ($1, $2, $3, '0912345678', 'zz@example.com', 'ZZ dia chi chi tiet', 'ZZ ghi chu noi bo', 'Hà Nội') returning id`,
+			values ($1, $2, $3, '0912345678', 'zz@example.com', 'ZZ dia chi chi tiet', E'ZZ mo ta du an\nSĐT: 0912 345 678\nzz@example.com', 'Hà Nội') returning id`,
 			company, name, typ).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -101,10 +102,13 @@ func TestMoiThau_DB(t *testing.T) {
 		t.Errorf("moiThau của Dezon %v, Dezon ngoài moiThau %v, công ty khác %v", seen[in], seen[out], seen[otherIn])
 	}
 	b, _ := omap.Marshal(r)
-	for _, x := range []string{"0912345678", "zz@example.com", "ZZ dia chi", "ZZ ghi chu", "ZZ_Khac", "ZZ_Dezon khong"} {
+	for _, x := range []string{"0912345678", "0912 345 678", "zz@example.com", "ZZ dia chi", "ZZ_Khac", "ZZ_Dezon khong"} {
 		if strings.Contains(string(b), x) {
 			t.Errorf("API công khai lộ %q", x)
 		}
+	}
+	if !strings.Contains(string(b), `"description":"ZZ mo ta du an"`) {
+		t.Errorf("mô tả lấy từ ghi chú đã lọc: %s", b)
 	}
 	for _, x := range []string{`"title":"Nhà phố – ZZ_Dezon moi thau"`, `"province":"Hà Nội"`, `"openDate":"2026-12-01"`, `"deadline":"2026-12-31"`,
 		`"bidStage":"Không chọn","closed":true`, `"publishedAt":"2026-12-01T09:00:00+07:00"`} {
@@ -116,7 +120,8 @@ func TestMoiThau_DB(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("PublicBidLeads: %v %v", rows, err)
 	}
-	for _, k := range []string{"sdt", "email", "dia_chi", "ghi_chu", "concept", "phu_trach", "cong_ty_id"} {
+	// ghi_chu được đọc (làm mô tả qua bidScrub, kiểm ở trên); các cột liên hệ / nội bộ khác không bao giờ đọc
+	for _, k := range []string{"sdt", "email", "dia_chi", "concept", "phu_trach", "cong_ty_id"} {
 		if rows[0].Has(k) {
 			t.Errorf("repo đọc cột không công khai %s", k)
 		}

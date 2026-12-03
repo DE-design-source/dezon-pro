@@ -384,9 +384,9 @@ func (r *pgRepo) AppendLeadScope(ctx context.Context, uid string, leadID int64, 
 	})
 }
 
-// bidCols: cột công khai của dự án mời thầu (bidOut) - không đọc SĐT, email, địa chỉ, ghi chú... ngay từ database.
+// bidCols: cột công khai của dự án mời thầu (bidOut) - không đọc SĐT, email, địa chỉ ngay từ database; ghi_chu chỉ để làm mô tả qua bidScrub.
 const bidCols = "id,ten_khach,loai_cong_trinh,giai_doan,hang_muc,quy_mo,gia_tri_vnd,moi_thau_tieu_de,moi_thau_tinh,moi_thau_phuong," +
-	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong"
+	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong,ghi_chu"
 
 func (r *pgRepo) CompanyIDByCode(ctx context.Context, code string) (any, error) {
 	// NoScope: API công khai không có phiên; tìm đúng 1 công ty theo mã (bảng cong_ty không thuộc TenantTables)
