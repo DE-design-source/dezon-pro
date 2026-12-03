@@ -6,7 +6,7 @@
 import { ttVon_, ttBan_, lnVnd_, donGiaCK_, giaDaiLy_ } from './calc.js'
 import { nodeName, inNode_, spNodeCodeOf_ } from './tree.js'
 import { ptComputeAll } from './phantho.js'
-import { bgTong_ } from './quote.js'
+import { bgTong_, lineVatOwn_ } from './quote.js'
 import { pctIn_ } from './format.js'
 
 export function cpTotOf_(list){
@@ -25,6 +25,12 @@ export function cpTong_(scope,hm,ctx){
   var ban=t.ban+ptBan;
   if(!hm) ck=bgTong_(ban, ctx.bgCfg, ctx.vat).ck||0;
   var net=ban-ck, von=t.von+ptVon, ln=net-von, vp=Number(ctx.vat)||0, vat=Math.round(net*vp/100);
+  // dòng đặt VAT riêng (cột VAT (%), phiếu IT #63): VAT = Σ tiền dòng × % của dòng (dòng chưa đặt theo VAT dự án), trừ chiết khấu theo tỉ lệ
+  if(ban>0 && scope.some(function(l){ return lineVatOwn_(l)!=null; })){
+    var hs=net/ban, vd=ptBan*vp/100;
+    scope.forEach(function(l){ var o=lineVatOwn_(l); vd+=ttBan_(l)*(o!=null?o:vp)/100; });
+    vat=Math.round(vd*hs);
+  }
   var r={n:t.n, von:von, ban:ban, ck:ck, net:net, ln:ln, bien:net>0?ln/net*100:0, vatPct:vp, vat:vat, total:net+vat, ptBan:ptBan, ptVon:ptVon};
   if(ptErr) r.ptErr=ptErr;
   return r;

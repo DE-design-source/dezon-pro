@@ -13,6 +13,9 @@ export function spMaMap_(products){
   _spMaMap=m; _spMaMapSrc=products; return m;
 }
 export function spOfLine_(l, products){
+  // dòng thêm từ bản có extra.spId (phiếu IT #81): đúng sản phẩm / biến thể đó, không lẫn biến thể khác cùng mã
+  var sid=l&&l.extra&&l.extra.spId;
+  if(sid!=null&&sid!==''){ var hit=(products||[]).filter(function(p){ return String(p.recordId)===String(sid); })[0]; if(hit) return hit; }
   var ds=spMaMap_(products)[String((l&&l.maSP)||'').trim().toLowerCase()];
   if(!ds||!ds.length) return null;
   if(ds.length===1) return ds[0];

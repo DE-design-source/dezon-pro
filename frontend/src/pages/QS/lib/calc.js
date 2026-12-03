@@ -69,6 +69,10 @@ export function tkFieldsFor_(l,k,raw){
   if(k==='moTa'||k==='kichThuoc') { var o={}; o[k]=String(raw==null?'':raw); return o; }
   if(TXT_COL[k]){ var o2={}; o2[TXT_COL[k]]=String(raw==null?'':raw); return o2; }
   if(NUM_COL[k]){ var o3={}; o3[NUM_COL[k]]=tkNum_(raw); return o3; }
+  // VAT (%) riêng của dòng (phiếu IT #63) nằm trong extra.vatPct: để trống = theo VAT hạng mục / dự án
+  if(k==='vat'){ var ex=Object.assign({},l.extra||{}), sv=String(raw==null?'':raw).replace('%','').trim();
+    if(sv===''){ if(!('vatPct' in ex)) return null; delete ex.vatPct; return {extra:ex}; }
+    var nv=tkNum_(sv); if(!(nv>=0&&nv<=100)) return null; ex.vatPct=nv; return {extra:ex}; }
   if(k==='markup'||k==='margin'||k==='lnVnd'){
     if(String(raw==null?'':raw).trim()==='') return null;
     var von=giaDaiLy_(l), sl=Number(l.soLuong)||0, ckK=(Number(l.ckKhach)||0)/100, v=tkNum_(raw);

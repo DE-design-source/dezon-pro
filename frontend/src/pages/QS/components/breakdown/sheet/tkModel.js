@@ -7,8 +7,12 @@ import { tkFieldsFor_, editProfit_, giaDaiLy_, donGiaCK_, ttBan_ } from '../../.
 import { money, tkNum_, ptQty } from '../../../lib/format.js'
 import { vsFltNganh_ } from '../../../lib/catalogFilters.js'
 import { qsToast } from '../../common/dialogs'
+import { lineVatOwn_, vatOf_ } from '../../../lib/quote.js'
 
 export const ROW_NUM_WIDTH = 57
+let VCTX = null
+/* ngữ cảnh VAT mặc định của dòng chưa đặt VAT riêng: {vatHm, cur} (BreakdownTab đặt mỗi lần vẽ) */
+export function tkVatCtx_(c) { VCTX = c }
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 export const roman = gi => ROMAN[gi] || String(gi + 1)
 /* Chữ cái cột kiểu bảng tính: 0 -> A, 25 -> Z, 26 -> AA (bảng Bóc tách có tới 27 cột) */
@@ -18,10 +22,10 @@ export function colLetter(i) {
   return s
 }
 
-export const TK_SO = { soLuong: 1, giaNCC: 1, giaDaiLy: 1, donGia: 1, donGiaCK: 1, lnVnd: 1, thanhTien: 1, chietKhau: 1, lnPct: 1, ckKhach: 1, markup: 1, margin: 1 }
+export const TK_SO = { vat: 1, soLuong: 1, giaNCC: 1, giaDaiLy: 1, donGia: 1, donGiaCK: 1, lnVnd: 1, thanhTien: 1, chietKhau: 1, lnPct: 1, ckKhach: 1, markup: 1, margin: 1 }
 export const TK_GIUA = { stt: 1, hinhAnh: 1, dvt: 1, taiLieu: 1, nganh: 1 }
 const PROFIT = { markup: 1, margin: 1, lnVnd: 1 }
-export function tkSheetSua_(k) { return !TK_RO_COL[k] && k !== 'taiLieu' && !!(k === 'moTa' || k === 'kichThuoc' || TXT_COL[k] || NUM_COL[k] || PROFIT[k]) }
+export function tkSheetSua_(k) { return !TK_RO_COL[k] && k !== 'taiLieu' && !!(k === 'vat' || k === 'moTa' || k === 'kichThuoc' || TXT_COL[k] || NUM_COL[k] || PROFIT[k]) }
 /* Cột giá (nút "Hiện / ẩn các cột giá" trên thanh công cụ) */
 export const TK_PRICE_KEYS = ['giaNCC', 'chietKhau', 'giaDaiLy', 'lnPct', 'donGia']
 
@@ -60,6 +64,8 @@ export function lineText(l, k, stt) {
     case 'thanhTien': return btMoney_(ttBan_(l))
     case 'lnVnd': return btMoney_((donGiaCK_(l) - giaDaiLy_(l)) * (Number(l.soLuong) || 0))
     case 'chietKhau': case 'lnPct': case 'ckKhach': return (Number(l[k]) || 0) + '%'
+    // VAT (%) của dòng (phiếu IT #63): % riêng (extra.vatPct), chưa đặt thì hiện % hạng mục / dự án (tkVatCtx_ do Bóc tách đặt)
+    case 'vat': { const o = lineVatOwn_(l); if (o != null) return o + '%'; return VCTX ? vatOf_(VCTX, String(l.nhom || '').trim()) + '%' : '' }
     case 'markup': { const dl = giaDaiLy_(l); const dg = donGiaCK_(l); return dl > 0 ? Math.round((dg - dl) / dl * 100) + '%' : '' }
     case 'margin': { const dl = giaDaiLy_(l); const dg = donGiaCK_(l); return dg > 0 ? Math.round((dg - dl) / dg * 100) + '%' : '' }
     default: { const f = TXT_COL[k] || k; return String(l[f] == null ? '' : l[f]) }

@@ -18,15 +18,16 @@ const pad2 = n => (n < 10 ? '0' : '') + n
           subtotal, vat, onVat(v) (ghi khi rời ô / Enter như onchange của bản gốc), view, onView, catalogOpen, onToggleCatalog,
           colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset(ev), presetOpen */
 export default function SheetHeader({
-  count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
+  count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, vatTien, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
   colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset, presetOpen,
 }) {
+  // vatTien (tuỳ chọn, phiếu IT #63): tiền VAT đã tính theo % từng dòng khi có dòng đặt VAT riêng
   /* Nút gập dải tổng tiền (^) đã bỏ: tổng tiền nằm trên băng dự án (có nút gập riêng); trạng thái qs_fold.totals cũ bỏ qua */
   const collapsed = false
   const pcSlot = usePcTotalsEl()
   const pcNode = usePcNodeEl()
   const oneRow = collapsed || !!pcSlot
-  const vatAmount = Math.round(subtotal * (Number(vat) || 0) / 100)
+  const vatAmount = vatTien != null ? vatTien : Math.round(subtotal * (Number(vat) || 0) / 100)
   const preset = `${colsShown}/${colsTotal}`
   /* Cột hiển thị + chọn nhanh bộ cột chung 1 khung (.qs-colmod); trên băng dự án nút bộ cột chỉ còn biểu tượng
      (tên bộ đang bật + số cột ở chú thích khi rê chuột) */
@@ -54,7 +55,7 @@ export default function SheetHeader({
         </span>
       )}
       {onVatHm && <span className="qs-bd-vsep" />}
-      <span className="qs-bd-tg" title={'Đã gồm VAT ' + (Number(vat) || 0) + '% = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án'}>
+      <span className="qs-bd-tg" title={(vatTien != null ? 'Đã gồm VAT theo từng dòng (cột VAT (%))' : 'Đã gồm VAT ' + (Number(vat) || 0) + '%') + ' = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án'}>
         <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{dong(subtotal + vatAmount)}</b>
       </span>
     </div>

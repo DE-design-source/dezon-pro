@@ -25,12 +25,12 @@ import { COLS, PHONG_LIST, colPlain, cellSortVal_, tkSheetCo_, tkSheetOf_, TK_SH
 import { tkFieldsFor_, ttBan_, lnVnd_ } from '../lib/calc.js'
 import { TREE, nodeName, customGroups } from '../lib/tree.js'
 import { money } from '../lib/format.js'
-import { vatOf_ } from '../lib/quote.js'
+import { vatOf_, vatCuaDong_, lineVatOwn_ } from '../lib/quote.js'
 import { lineDocs_ } from '../lib/productFields.js'
 import { lnDiff_, lnDiffTip_, spOfLine_, giaLechList_ } from '../lib/bocSync.js'
 import { CHUA_PHAN_TANG, floorsList } from '../lib/sheetModel.js'
 import {
-  ROW_NUM_WIDTH, colLetter, tkColumns, lineText, lineApply, lineNumber, tkFlatten, tkEntryText, tkSheetSua_, TK_SO, TK_PRICE_KEYS, tkXlsxBody,
+  ROW_NUM_WIDTH, colLetter, tkColumns, lineText, lineApply, lineNumber, tkFlatten, tkEntryText, tkSheetSua_, TK_SO, TK_PRICE_KEYS, tkXlsxBody, tkVatCtx_,
 } from './breakdown/sheet/tkModel'
 import { useTkCols, setColsMap, hideCol, showAllCols, moveCol, setColW, quickPreset, sameCols, toggleQuick, startEdit, cancelEdit, endEdit, resetColW } from './breakdown/sheet/tkCols'
 import { PT_LOAI_NHOM, ptLoaiNgan, ptSheetPick_, mmLoai_, usePtLoai } from './breakdown/sheet/ptLoai'
@@ -165,6 +165,10 @@ export default function BreakdownTab() {
   }, [sheetF, colFilter])
   const shownLines = useMemo(() => (basePred ? nodeLines.filter(l => basePred(l)) : nodeLines), [nodeLines, basePred])
   const subtotal = shownLines.reduce((s, l) => s + ttBan_(l), 0)
+  /* VAT theo từng dòng (cột VAT (%), phiếu IT #63): dòng chưa đặt theo VAT hạng mục / dự án; cột VAT của bảng đọc cùng ngữ cảnh */
+  const vatCtx = { vatHm: qs.projData && qs.projData.vatHm, cur }
+  tkVatCtx_(vatCtx)
+  const vatTienDong = shownLines.some(l => lineVatOwn_(l) != null) ? vatCuaDong_(vatCtx, shownLines).vat : null
 
   /* ---- Tầng đang chọn để thêm (S.selFloor) ---- */
   const target = groups.find(g => g.id === targetId) || groups[0] || null
@@ -798,7 +802,7 @@ export default function BreakdownTab() {
             count={isPT ? ptTot.count : sheetLines.length} treeCount={isPT ? sheetLines.length : undefined} nodeLabel={treeSel}
             onOpenTree={e => { const at = e.currentTarget; setPop(p => (p && p.kind === 'tree' ? null : { kind: 'tree', anchor: at })) }}
             treeOpen={!!pop && pop.kind === 'tree'} sheetChips={isPT ? null : sheetChips}
-            subtotal={isPT ? ptTot.grand : subtotal} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} onVat={act.setVat}
+            subtotal={isPT ? ptTot.grand : subtotal} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} vatTien={isPT ? null : vatTienDong} onVat={act.setVat}
             vatRieng={!isPT && cur && qs.projData && qs.projData.vatHm && qs.projData.vatHm[node] != null}
             onVatHm={!cur ? null : (isPT ? v => ptSetVat(v) : v => act.setVatHm(node, v))}
             view={view} onView={setView}

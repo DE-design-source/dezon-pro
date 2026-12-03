@@ -188,11 +188,27 @@ export function vatOf_(ctx, code){
   if(String(code)==='3.1'&&ctx&&ctx.ptVat!=null) return Number(ctx.ptVat)||0;
   return Number(ctx&&ctx.cur&&ctx.cur.vat)||0;
 }
-/* Phần tiền chưa VAT của phạm vi đang xuất, mỗi phần kèm % VAT: [{tt, vp}] (dòng theo hạng mục + Phần thô) */
+/* VAT riêng của 1 dòng (phiếu IT #63): l.extra.vatPct; null = theo VAT hạng mục / dự án (vatOf_) */
+export function lineVatOwn_(l){ var x=l&&l.extra&&l.extra.vatPct; return (x==null||x===''||!isFinite(Number(x)))?null:Number(x); }
+export function lineVat_(ctx,l){ var o=lineVatOwn_(l); return o!=null?o:vatOf_(ctx,(l&&l.nhom||'').trim()); }
+/* VAT của 1 nhóm dòng theo % từng dòng: {sub, vat, pct (mọi dòng cùng % thì số, khác nhau null), nhan ("10%" / "(theo từng dòng)")} */
+export function vatCuaDong_(ctx,lines){
+  var sub=0, v=0, ds=[];
+  (lines||[]).forEach(function(l){ var t=ttBan_(l), p=lineVat_(ctx,l); sub+=t; v+=t*p/100; if(ds.indexOf(p)<0) ds.push(p); });
+  var pct=ds.length===1?ds[0]:(ds.length?null:0);
+  return {sub:sub, vat:Math.round(v), pct:pct, nhan:pct!=null?pct+'%':'(theo từng dòng)'};
+}
+/* % VAT của 1 hạng mục (mã) trong phạm vi báo giá: không dòng nào có VAT riêng thì vatOf_; có thì % bình quân theo tiền */
+export function vatPctHm_(ctx,code){
+  var c=String(code||'').trim(), ls=bgLines_(ctx).filter(function(l){ var n=(l.nhom||'').trim(); return n===c||n.indexOf(c+'.')===0; });
+  if(!ls.some(function(l){ return lineVatOwn_(l)!=null; })) return vatOf_(ctx,c);
+  var r=vatCuaDong_(ctx,ls); return r.pct!=null?r.pct:(r.sub?r.vat/r.sub*100:vatOf_(ctx,c));
+}
+/* Phần tiền chưa VAT của phạm vi đang xuất, mỗi phần kèm % VAT: [{tt, vp}] (dòng theo % của từng dòng + Phần thô) */
 export function bgVatParts_(ctx){
   var by={}, ds=[];
-  bgLines_(ctx).forEach(function(l){ var k=(l.nhom||'').trim(); by[k]=(by[k]||0)+ttBan_(l); });
-  Object.keys(by).forEach(function(k){ ds.push({tt:by[k], vp:vatOf_(ctx,k)}); });
+  bgLines_(ctx).forEach(function(l){ var k=String(lineVat_(ctx,l)); by[k]=(by[k]||0)+ttBan_(l); });
+  Object.keys(by).forEach(function(k){ ds.push({tt:by[k], vp:Number(k)}); });
   try{ var pt=bgPTSecs_(ctx).reduce(function(a,s){ return a+(Number(s.tt)||0); },0); if(pt) ds.push({tt:pt, vp:vatOf_(ctx,'3.1')}); }catch(e){ /* Phần thô lỗi: 0 như computeQuoteLocal */ }
   return ds;
 }
@@ -209,7 +225,7 @@ export function bgTong_(sub, bgCfg, vat, parts){
     vatPct=vatDs.length===1?vatDs[0]:null;
   }
   // tính theo từng hạng mục -> nhãn không ghi 1 con số % mà ghi rõ cách tính
-  var vatNhan=ps.length&&tong?'(theo VAT hạng mục)':vatDs.map(function(v){ return v+'%'; }).join(' · ');
+  var vatNhan=ps.length&&tong?'(theo VAT từng hạng mục / dòng)':vatDs.map(function(v){ return v+'%'; }).join(' · ');
   return {sub:sub, ck:ck, ckPct:sub?ck/sub*100:0, sau:sau, vatPct:vatPct, vatDs:vatDs, vatNhan:vatNhan, vat:vatAmt, total:sau+vatAmt};
 }
 export function fmtVN_(iso){ var d=new Date(iso); if(isNaN(d)) return String(iso||''); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }

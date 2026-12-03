@@ -14,7 +14,7 @@ import { giaDaiLy_, donGiaCK_, ttBan_, lnVnd_, markup_, margin_ } from '../../li
 import { nodeName } from '../../lib/tree.js'
 import { visCols } from '../../lib/columns.js'
 import {
-  coverCosts, coverDepth, coverSortFn, coverHasChild, bgHidden, bgSoLaiOn_, coverSoLai_, bgLines_, bgPTSecs_, bgOrg_, bgOpt_, bgTong_, bgVatParts_, vatOf_, bgTongKetData_,
+  coverCosts, coverDepth, coverSortFn, coverHasChild, bgHidden, bgSoLaiOn_, coverSoLai_, bgLines_, bgPTSecs_, bgOrg_, bgOpt_, bgTong_, bgVatParts_, vatOf_, vatCuaDong_, vatPctHm_, lineVat_, bgTongKetData_,
   docSoVN_, fmtVN_, bgNoiBoXuat_, BG_NOI_BO, bgDocW_,
 } from '../../lib/quote.js'
 import { API_BASE } from '../../api/http'
@@ -138,10 +138,10 @@ function soDong_(text, px, dam, fam, w) {
 export function bgPerRows_(per, coAnh) { const v = Number(per) || 0; return v > 0 ? v : (coAnh ? 8 : 13) }
 export function bgDocAlign_(k) {
   if (['soLuong', 'giaNCC', 'giaDaiLy', 'donGia', 'donGiaCK', 'lnVnd', 'thanhTien', 'kl', 'dg', 'tt', 'dgnt', 'ttnt'].indexOf(k) >= 0) return 'num'
-  if (['hinhAnh', 'dvt', 'chietKhau', 'lnPct', 'ckKhach', 'markup', 'margin', 'maBanVe', 'nganh'].indexOf(k) >= 0) return 'ct'
+  if (['hinhAnh', 'dvt', 'chietKhau', 'lnPct', 'ckKhach', 'vat', 'markup', 'margin', 'maBanVe', 'nganh'].indexOf(k) >= 0) return 'ct'
   return ''
 }
-export function bgDocCell_(l, k) {
+export function bgDocCell_(l, k, ctx) {
   switch (k) {
     case 'hinhAnh': return l.hinhAnh ? ('<img class="qx-img" src="' + esc(imgSrc1_(l.hinhAnh)) + '" onerror="this.style.display=\'none\'">') : ''
     case 'ten': return '<b>' + esc(l.ten || '') + '</b>' + (l.maSP ? '<span class="qx-ma">' + esc(l.maSP) + '</span>' : '')
@@ -158,6 +158,8 @@ export function bgDocCell_(l, k) {
     case 'chietKhau': return (Number(l.chietKhau) || 0) + '%'
     case 'lnPct': return (Number(l.lnPct) || 0) + '%'
     case 'ckKhach': return (Number(l.ckKhach) || 0) + '%'
+    // VAT (%) của dòng (phiếu IT #63): % riêng của dòng, chưa đặt thì % của hạng mục / dự án
+    case 'vat': return (ctx ? lineVat_(ctx, l) : (l.extra && l.extra.vatPct != null && l.extra.vatPct !== '' ? Number(l.extra.vatPct) : '')) + '%'
     case 'soLuong': return String(Number(l.soLuong) || 0)
     case 'nganh': return esc((l.extra && l.extra.nganh) || '')
     default: return esc(l[k] == null ? '' : String(l[k]))
@@ -231,7 +233,7 @@ export function bgCoverParts_(comp, ctx, coverMau) {
   const ttl = '<div class="qx-secttl">CHI TIẾT CÁC HẠNG MỤC</div>'
   /* khối tổng = 1 module duy nhất ở cuối bảng hạng mục (thay hộp tổng tiền riêng, không lặp lại "Tổng cộng"): tính trên tổng tờ bìa */
   const la = rows.filter(function (c) { return !rows.some(function (x) { return x.stt !== c.stt && String(x.stt).indexOf(c.stt + '.') === 0 }) })
-  const T = bgTong_(total, ctx.bgCfg, ctx.cur && ctx.cur.vat, la.map(function (c) { return { tt: Number(cost[c.stt]) || 0, vp: vatOf_(ctx, c.stt) } }))
+  const T = bgTong_(total, ctx.bgCfg, ctx.cur && ctx.cur.vat, la.map(function (c) { return { tt: Number(cost[c.stt]) || 0, vp: vatPctHm_(ctx, c.stt) } }))
   const o = bgOpt_(ctx.bgCfg)
   const ghep = m1 ? 3 : 2
   const dongTong = function (nhan, tien, pct, cls, cuoi) {
@@ -484,7 +486,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
         else if (k === 'ten') x = Math.max(1, soDong_(l.ten, fz, true, fam, w)) * hDong + (l.maSP ? 8 * kz * 1.3 + 1 : 0)
         else if (k === 'moTa' || k === 'kichThuoc') x = Math.min(5, soDong_(k === 'moTa' ? l.moTa : l.kichThuoc, 9.5 * kz, false, fam, w)) * 9.5 * kz * 1.35 + 2
         else if (bgDocAlign_(k) === 'num') x = hDong
-        else x = soDong_(bgDocCell_(l, k), fz, false, fam, w) * hDong
+        else x = soDong_(bgDocCell_(l, k, ctx), fz, false, fam, w) * hDong
         if (x > h) h = x
       })
       return Math.ceil(h + 2 * padV + 1) + 1
@@ -499,7 +501,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
     const cho = hCho_ != null ? hCho_ - hHead - 4 : (794 - 34 - 44 - 50 - hHead) * 0.98
     const rowRaw = function (l, ri) {
       return '<tr><td class="ct">' + (ri + 1) + '</td>'
-        + cols.map(function (c) { return '<td class="' + bgDocAlign_(c[0]) + '">' + bgDocCell_(l, c[0]) + '</td>' }).join('') + '</tr>'
+        + cols.map(function (c) { return '<td class="' + bgDocAlign_(c[0]) + '">' + bgDocCell_(l, c[0], ctx) + '</td>' }).join('') + '</tr>'
     }
     return {
       cho: cho, hHead: hHead,
@@ -549,8 +551,9 @@ export function bgBuildPages(ctx, ui, ver, me) {
       })
       const s2 = B.sec('<b>TỔNG ' + esc(String(ten).toUpperCase()) + '</b>', secTt); flatN.push(s2.html); metaN.push(null); hN.push(s2.h)
       /* đầu trang đầu tiên của hạng mục: Chưa VAT · VAT x% · Thành tiền (VAT) của riêng hạng mục này */
-      const vatHm = vatOf_(ctx, code); const tienVat = Math.round(secTt * vatHm / 100)
-      const hmTong = '<span class="qx-hmtong"><span>Chưa VAT <b>' + money(secTt) + '</b></span><span>VAT ' + vatHm + '% <b>' + money(tienVat) + '</b></span>'
+      // VAT theo % từng dòng (cột VAT (%) của Bóc tách, phiếu IT #63); dòng chưa đặt theo VAT hạng mục
+      const vd = vatCuaDong_(ctx, its); const tienVat = vd.vat
+      const hmTong = '<span class="qx-hmtong"><span>Chưa VAT <b>' + money(secTt) + '</b></span><span>VAT ' + vd.nhan + ' <b>' + money(tienVat) + '</b></span>'
         + '<span class="g">Thành tiền (VAT) <b>' + money(secTt + tienVat) + '</b></span></span>'
       chia(hN, metaN, B).forEach(function (r) {
         themTrang('<div class="qx-secttl"><span>' + esc(String(ten).toUpperCase()) + (r[0] ? ' (tiếp)' : '') + '</span>' + (r[0] ? '' : hmTong) + '</div>'
