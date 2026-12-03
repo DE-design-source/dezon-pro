@@ -132,6 +132,39 @@ export function impThieu_(p, nganh, specs) {
   if (coSpec_(nganh) && impVsCheck_(p, nganh, specs).loi.length) return true
   return !(co('TÊN SẢN PHẨM') || p.ten) || !(co('MÃ SẢN PHẨM') || p.ma) || !co('GIÁ BÁN LẺ') || !p.hinhAnh
 }
+/* Dòng chờ lưu dưới dạng dòng của bảng nhập file: dòng nhập file giữ nguyên, dòng nhập form dựng từ data (nhãn DB) */
+function pendAsRow_(it) {
+  if (it.kind === 'file' && it.prod) return it.prod
+  const d = Object.assign({}, it.data || {})
+  const anh = String(d['ẢNH SẢN PHẨM'] || it.hinhAnh || '')
+  delete d['ẢNH SẢN PHẨM']
+  return { _raw: d, ten: it.ten || d['TÊN SẢN PHẨM'] || '', ma: it.ma || d['MÃ SẢN PHẨM'] || '', thuongHieu: d['THƯƠNG HIỆU'] || '', ncc: d['NHÀ CUNG CẤP'] || '',
+    hangMuc: d['HẠNG MỤC'] || '', gia: d['GIÁ BÁN LẺ'] || '', dvt: d['ĐƠN VỊ TÍNH'] || '', hinhAnh: anh }
+}
+const pendNganh_ = it => String((it.kind === 'file' ? it.nganh : (it.nganh || (it.data || {})['NGÀNH HÀNG'])) || 'den')
+/* Dòng chờ còn thiếu thông tin (tên, mã, giá bán lẻ, ảnh, thông số bắt buộc của hạng mục) - phiếu IT #57 */
+export function pendThieu_(it, specs) { const ng = pendNganh_(it); return impThieu_(pendAsRow_(it), ng === 'den' ? '' : ng, specs) }
+/* Đẩy các dòng chờ đã chọn về bảng "Nhập hàng loạt từ file" để sửa nhiều dòng cùng lúc / tải ảnh (phiếu IT #58 #59):
+   bỏ khỏi danh sách chờ, nối vào bảng đang mở (cùng ngành). Combo / ghi danh riêng từng dòng không mang theo (bảng dùng ghi danh cả lô). */
+export async function pendingToBulk_(uids) {
+  const chon = new Set(uids || [])
+  const ds = (impGet().pending || []).filter(x => chon.has(x.uid))
+  if (!ds.length) { toast('Chưa chọn sản phẩm nào'); return false }
+  const ngs = [...new Set(ds.map(pendNganh_))]
+  if (ngs.length > 1) { toast('Các sản phẩm đã chọn thuộc nhiều ngành hàng — chọn sản phẩm cùng 1 ngành rồi đưa về bảng'); return false }
+  const b = impGet().bulk || {}, ng = ngs[0] === 'den' ? '' : ngs[0]
+  if ((b.products || []).length && String(b.nganh || '') !== ng) { toast('Bảng nhập hàng loạt đang có sản phẩm ngành khác — đưa bảng đó vào danh sách chờ hoặc xoá trước'); return false }
+  const mat = ds.filter(x => (x.combo && x.combo.length) || x.ghi).length
+  if (mat && !await qsConfirm(mat + ' sản phẩm có combo / ghi danh dự án riêng — đưa về bảng sẽ bỏ phần này (bảng dùng "Ghi danh cả lô"). Tiếp tục?')) return false
+  const rows = ds.map(it => { const p = pendAsRow_(it); if (ng) p._nganh = ng; return p })
+  const heads = [...(b.headers || [])]
+  rows.forEach(p => Object.keys(p._raw || {}).forEach(h => { if (h !== 'NGÀNH HÀNG' && heads.indexOf(h) < 0) heads.push(h) }))
+  const products = (b.products || []).concat(rows)
+  impSet(s => ({ pending: (s.pending || []).filter(x => !chon.has(x.uid)), pendEdit: chon.has(s.pendEdit) ? null : s.pendEdit }))
+  bulkSet_(x => ({ products, headers: heads, nganh: ng, res: { count: products.length, headers: heads }, msg: null, ver: (x.ver || 0) + 1 }))
+  toast('Đã đưa ' + rows.length + ' sản phẩm về bảng Nhập hàng loạt — sửa xong bấm "Đưa vào danh sách chờ"')
+  return true
+}
 export function impImgs_(p) { return String(p.hinhAnh || '').split('\n').map(s => s.trim()).filter(Boolean) }
 export async function impCommitBulk_(setBtn) {
   const b = impGet().bulk, ps = b.products || []

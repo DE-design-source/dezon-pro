@@ -202,11 +202,13 @@ export function impTrungSP_(it, products) {
   })[0] || null
 }
 
-export async function pendingCommit_() {
+/* uids (tuỳ chọn, phiếu IT #57): chỉ lưu các dòng đã tích; dòng không tích vẫn nằm trong danh sách chờ để sửa / bổ sung tiếp */
+export async function pendingCommit_(uids) {
   if (denyQs('import', 'create')) return            // N21: QS > Nhập dữ liệu > Thêm
   const st = impGet()
   if (st.committing) return                          // đang lưu -> bỏ qua lần bấm thứ 2
-  const ds = (st.pending || []).slice(); if (!ds.length) { toast('Chưa có sản phẩm nào chờ lưu'); return }
+  const chon = uids && uids.length ? new Set(uids) : null
+  const ds = (st.pending || []).filter(x => !chon || chon.has(x.uid)); if (!ds.length) { toast('Chưa có sản phẩm nào chờ lưu'); return }
   if (st.pendEdit && !await qsConfirm('Bạn đang sửa 1 sản phẩm trong form nhưng chưa bấm "Cập nhật".\nLưu luôn bản CŨ của sản phẩm đó?')) return
   if (impGet().pendEdit) impSet(s => ({ pendEdit: null, form: emptyForm_(), bulk: bulkCleared_(s.bulk) }))
   impSet({ committing: true, commitText: '' })

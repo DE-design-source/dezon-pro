@@ -9,6 +9,7 @@ import { useImp } from './importStore'
 import { useQsStore } from '../../state/store'
 import { useQsCan } from '../../state/qsAccess'
 import { pendingDel_, pendingEdit_, pendingCommit_, impFindSessionProduct_, impSyncSession_ } from './importLogic'
+import { pendThieu_, pendingToBulk_ } from './importActions'
 
 /* Panel phải "Sản phẩm vừa nhập (phiên này)" (port impRecentList / impDateTime_ / impEditSession_, PUB/nhap.js:471-522, 664-692):
    thẻ Chờ lưu (Sửa / Xoá), bảng SP đã lưu trong phiên, nút "Thêm sản phẩm" ghi danh sách chờ vào Database.
@@ -86,6 +87,14 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
   const commitText = useImp(s => s.commitText)
   const [editP, setEditP] = useState(null)
   const syncKey = useRef('')
+  /* Tích chọn dòng chờ (phiếu IT #57 #58 #59): lưu riêng dòng đã chọn (dòng còn lại giữ để bổ sung), hoặc đưa về bảng nhập hàng loạt để sửa nhiều dòng */
+  const [chon, setChon] = useState(() => new Set())
+  const uidsNow = pd.map(p => p.uid)
+  const chonCo = uidsNow.filter(u => chon.has(u))
+  const thieuOf = useMemo(() => { const m = {}; pd.forEach(p => { m[p.uid] = pendThieu_(p, specs) }); return m }, [pd, specs])
+  const nDu = pd.filter(p => !thieuOf[p.uid]).length
+  const tich = u => setChon(s => { const n = new Set(s); if (n.has(u)) n.delete(u); else n.add(u); return n })
+  const chonDs = list => setChon(new Set(list))
 
   // modal Sửa lưu xong -> danh mục tải lại -> đồng bộ dòng trong panel cho khớp dữ liệu mới
   useEffect(() => { if (syncKey.current) impSyncSession_(syncKey.current) }, [products])
@@ -98,7 +107,8 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
     const dangSua = pendEdit === p.uid
     const phu = [p.ma, p.thuongHieu].filter(Boolean).join(' · ')
     return (
-      <div key={p.uid} className={'qsi-pc' + (p.loi ? ' qsi-err' : '') + (dangSua ? ' qsi-editing' : '')}>
+      <div key={p.uid} className={'qsi-pc' + (p.loi ? ' qsi-err' : '') + (dangSua ? ' qsi-editing' : '') + (chon.has(p.uid) ? ' qsi-pc-on' : '')}>
+        <input type="checkbox" className="qsi-pc-ck" checked={chon.has(p.uid)} onChange={() => tich(p.uid)} aria-label={'Chọn ' + (p.ten || '')} />
         {p.hinhAnh ? <img className="qsi-pc-th" src={img1(p.hinhAnh)} alt="" onError={hideImg} /> : <span className="qsi-pc-th qsi-pc-noimg"><QsIcon name="image" size={14} /></span>}
         <div className="qsi-pc-mid">
           <div className="qsi-pc-name" title={p.ten || ''}>{p.ten || ''}</div>
@@ -106,6 +116,7 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
           {phu ? <div className="qsi-pc-sub" title={phu}>{phu}</div> : null}
           {p.loi ? <div className="qsi-pc-loi">{p.loi}</div> : null}
           <span className="qsi-pc-tag">{dangSua ? 'Đang sửa' : (p.loi ? 'Lỗi — sửa lại' : 'Chờ lưu')}</span>
+          {thieuOf[p.uid] ? <span className="qsi-pc-tag qsi-pc-thieu" title="Thiếu tên / mã / giá bán lẻ / ảnh hoặc thông số bắt buộc">Thiếu thông tin</span> : null}
           {p.combo && p.combo.length ? <span className="qsi-pc-tag">+ combo {p.combo.length}</span> : null}
           {p.ghi ? <span className="qsi-pc-tag" title="Ghi danh vào dự án sau khi lưu">→ {(p.ghi.maDAs || []).length > 1 ? p.ghi.maDAs.length + ' dự án' : 'dự án'} ×{p.ghi.qty || 1}</span> : null}
         </div>
@@ -137,7 +148,15 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
       {tab === 'ls' ? <div className="qsi-recent-b"><HistoryList products={products} me={me} onEdit={p => setEditP(p)} /></div> : <>
       <div className="qsi-recent-note">Danh sách chờ và sản phẩm vừa lưu được <b>giữ lại khi tải lại trang</b> (trên máy này, theo tài khoản). Sản phẩm đã lưu <b>nằm trong Database</b>: <a onClick={() => navigate('sanpham')}>xem Danh sách sản phẩm →</a> · tab <b>Lịch sử nhập</b> xem theo ngày, theo tài khoản.</div>
       <div className="qsi-recent-b">
-        {pd.length ? <><div className="qsi-pc-hd">Chờ lưu <span>{pd.length}</span><i>Chưa vào Database</i></div><div className="qsi-pc-list">{cards}</div></> : null}
+        {pd.length ? <><div className="qsi-pc-hd">Chờ lưu <span>{pd.length}</span><i>Chưa vào Database</i></div>
+          <div className="qsi-pc-selbar">
+            <label><input type="checkbox" checked={chonCo.length > 0 && chonCo.length === pd.length} ref={el => { if (el) el.indeterminate = chonCo.length > 0 && chonCo.length < pd.length }}
+              onChange={() => chonDs(chonCo.length === pd.length ? [] : uidsNow)} /> {chonCo.length ? 'Đã chọn ' + chonCo.length : 'Chọn tất cả'}</label>
+            <button type="button" disabled={!nDu} onClick={() => chonDs(pd.filter(p => !thieuOf[p.uid]).map(p => p.uid))} title="Tích các sản phẩm đã đủ thông tin">Chọn {nDu} SP đủ thông tin</button>
+            {chonCo.length > 0 && <button type="button" onClick={async () => { if (await pendingToBulk_(chonCo)) chonDs([]) }}
+              title="Đưa các dòng đã chọn về bảng Nhập hàng loạt để sửa nhiều dòng cùng lúc / thêm ảnh">Sửa hàng loạt ({chonCo.length})</button>}
+          </div>
+          <div className="qsi-pc-list">{cards}</div></> : null}
         {pd.length && ps.length ? <div className="qsi-pc-hd qsi-done">Đã lưu vào Database <span>{ps.length}</span></div> : null}
         {(ps.length || !pd.length) ? (
           <table className="qsi-rtbl">
@@ -163,9 +182,10 @@ export default function RecentPanel({ specs, onEditOpen, open, onOpen }) {
       </div>
       )}
       <div className="qsi-rfoot">
-        {pd.length ? <div className="qsi-rfoot-note"><b>{pd.length}</b> sản phẩm đang chờ — <b>chưa</b> lưu vào Database</div> : null}
-        <button className="qsi-btn qsi-blue qsi-block" disabled={!pd.length || committing || !canAdd} title={canAdd ? undefined : 'Chưa được cấp quyền Thêm ở QS > Nhập dữ liệu'} onClick={() => pendingCommit_()}>
-          {committing ? (commitText || '⏳ Đang lưu vào Database…') : <><QsIcon name="plus" size={15} /> Thêm sản phẩm{pd.length ? ' (' + pd.length + ')' : ''}</>}</button>
+        {pd.length ? <div className="qsi-rfoot-note"><b>{pd.length}</b> sản phẩm đang chờ — <b>chưa</b> lưu vào Database{chonCo.length ? <> · đã chọn <b>{chonCo.length}</b>, dòng không chọn vẫn giữ lại</> : null}</div> : null}
+        <button className="qsi-btn qsi-blue qsi-block" disabled={!pd.length || committing || !canAdd} title={canAdd ? undefined : 'Chưa được cấp quyền Thêm ở QS > Nhập dữ liệu'}
+          onClick={async () => { await pendingCommit_(chonCo.length ? chonCo : null); chonDs([]) }}>
+          {committing ? (commitText || '⏳ Đang lưu vào Database…') : <><QsIcon name="plus" size={15} /> {chonCo.length ? 'Lưu ' + chonCo.length + ' sản phẩm đã chọn' : 'Thêm sản phẩm' + (pd.length ? ' (' + pd.length + ')' : '')}</>}</button>
       </div>
       {editP && (
         <ProductEditModal productKey={String(editP.recordId)} mode="edit" onClose={() => setEditP(null)}

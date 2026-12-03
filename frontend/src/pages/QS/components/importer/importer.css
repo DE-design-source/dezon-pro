@@ -274,6 +274,16 @@ html[data-theme="dark"] .qsi-pc.qsi-editing{border-color:var(--dash-accent); bac
 .qsi-pc-tag{display:inline-block; margin-top:5px; margin-right:4px; padding:1px 7px; border-radius:6px; background:#fdecc8; color:#92400e; font-size:10.5px; font-weight:600;}
 .qsi-pc.qsi-err .qsi-pc-tag{background:#fde2e2; color:#b42318;}
 .qsi-pc.qsi-editing .qsi-pc-tag{background:#dbe8ff; color:#1d4ed8;}
+/* Tích chọn dòng chờ (phiếu IT #57 #58 #59) */
+.qsi-pc-ck{flex:none; margin:3px 0 0; width:15px; height:15px; accent-color:var(--dash-accent); cursor:pointer;}
+.qsi-pc.qsi-pc-on{border-color:var(--dash-accent); box-shadow:0 0 0 1px var(--dash-accent);}
+.qsi-pc .qsi-pc-tag.qsi-pc-thieu{background:#fde2e2; color:#b42318;}
+.qsi-pc-selbar{display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 14px 8px; font-size:12px;}
+.qsi-pc-selbar label{display:inline-flex; align-items:center; gap:6px; margin-right:auto; color:var(--text); font-weight:600; cursor:pointer;}
+.qsi-pc-selbar label input{width:15px; height:15px; margin:0; accent-color:var(--dash-accent);}
+.qsi-pc-selbar button{height:26px; padding:0 9px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; font-size:11.5px; font-weight:600; cursor:pointer;}
+.qsi-pc-selbar button:disabled{opacity:.45; cursor:default;}
+.qsi-pc-selbar button:hover:not(:disabled){border-color:var(--dash-accent); color:var(--dash-accent);}
 .qsi-pc-act{display:flex; flex-direction:column; gap:4px; flex:none;}
 .qsi-pc-btn{width:28px; height:28px; display:grid; place-items:center; border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); cursor:pointer; padding:0;}
 .qsi-pc-btn:hover{border-color:var(--dash-accent); color:var(--dash-accent); background:var(--dash-accent-tint);}
