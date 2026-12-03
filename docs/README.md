@@ -64,6 +64,7 @@ Yêu cầu ghi `docs/database/<TÊN>.md`; quy tắc của repo (`.claude/rules/d
 | Tài liệu | Nội dung | Loại |
 |---|---|---|
 | [trien-khai-vps-cloudfly.md](04-van-hanh/trien-khai-vps-cloudfly.md) | Đưa backend Go + giao diện React + PostgreSQL lên VPS (Docker Compose + Caddy HTTPS): từng bước từ trỏ tên miền, chuyển dữ liệu, sao lưu / khôi phục, vận hành, xử lý sự cố | **Hiện hành** |
+| [so-do-vps.html](04-van-hanh/so-do-vps.html) | Sơ đồ các hệ thống đang chạy trên VPS CloudFly (QS Pro, Vua Thầu AI, VTNT, Dezon Inbox, website Vua Thầu, giám sát, sao lưu) + danh sách cần kiểm tra, mở thẳng bằng trình duyệt | Ảnh chụp 2026-12-02 |
 
 ## 06-design / kien-truc
 

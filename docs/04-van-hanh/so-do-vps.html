@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sơ đồ VPS CloudFly - các hệ thống đang chạy</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.5}
+.w{max-width:1240px;margin:0 auto;padding:32px 20px 24px}
+.eb{font:inherit;font-family:ui-monospace,Consolas,monospace;font-size:11px;letter-spacing:.14em;color:#6B7280}
+h1{font-size:28px;font-weight:700;margin:4px 0 4px}.sub{color:#6B7280;margin:0 0 20px}
+.fig{background:#fff;border:1px solid #E2E5EC;border-radius:8px;padding:12px;overflow-x:auto}.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.g{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;margin-top:12px}.r{display:grid;grid-template-columns:1fr 1.2fr 1.2fr;gap:12px;margin-top:12px}.c h3{font-size:12px;font-weight:700;color:#6B7280;letter-spacing:.06em;margin:14px 0 8px}.c ul{margin:0;padding-left:18px}.c ul li{margin:0 0 6px}.when{font-size:11px;font-weight:600;color:#6B7280;letter-spacing:.08em}.c.hot{border-color:#C0392B}
+.c{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 18px}
+.c h2{font-size:14.5px;font-weight:700;margin:0 0 10px}
+.c ol{margin:0;padding-left:20px}.c li{margin:0 0 8px}.c li b{font-weight:700}
+.m{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.tg{display:inline-block;font-size:10.5px;font-weight:600;border-radius:99px;padding:1px 8px;margin-right:6px}
+.d{background:#FBEBE9;color:#C0392B}.f{background:#FBF1DC;color:#B7791F}.s{background:#E7F6EE;color:#1E8E5A}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th{background:#0B2545;color:#fff;font-weight:600;font-size:11.5px;text-align:left;padding:6px 8px}
+td{border-bottom:1px solid #E2E5EC;padding:6px 8px;vertical-align:top}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.ft{margin-top:20px;padding-top:10px;border-top:1px solid #E2E5EC;color:#6B7280;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+</style></head><body><div class="w">
+<div class="eb">HẠ TẦNG · KIỂM TRA NGÀY 02/12/2026 21:40</div>
+<h1>VPS CloudFly: những hệ thống đang chạy</h1>
+<p class="sub">Năm cụm ứng dụng chạy chung một máy, gồm 35 container (30 đang chạy). Mọi tên miền đều đi qua Caddy nằm trong QS Pro, trừ vuathau.com.vn đi qua Cloudflare. Dòng chữ đỏ trong sơ đồ là lỗi hoặc rủi ro đang có.</p>
+<div class="fig"><svg viewBox="0 0 1200 880" role="img" aria-labelledby="vps-title vps-desc" xmlns="http://www.w3.org/2000/svg">
+  <title id="vps-title">Các hệ thống đang chạy trên VPS CloudFly</title>
+  <desc id="vps-desc">Mọi tên miền vào qua Caddy trong container của QS Pro, trừ vuathau.com.vn đi qua Cloudflare; năm cụm ứng dụng chạy chung một máy, cùng giám sát, sao lưu và Portainer.</desc>
+  <defs>
+    <marker id="vps-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+    <marker id="vps-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+    <marker id="vps-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#F3F4F7"/>
+  <path d="M140 264 L140 140" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#vps-arw-link)"/>
+  <path d="M240 304 L316 304" fill="none" stroke="#13406E" stroke-width="1.2" marker-end="url(#vps-arw-acc)"/>
+  <path d="M240 96 L596 96" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#vps-arw-link)"/>
+  <path d="M520 224 L596 224" fill="none" stroke="#13406E" stroke-width="1.2" marker-end="url(#vps-arw-acc)"/>
+  <path d="M520 352 L596 352" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#vps-arw)"/>
+  <path d="M520 480 L596 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#vps-arw)"/>
+  <path d="M520 608 L596 608" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#vps-arw)"/>
+  <rect x="288" y="16" width="896" height="800" rx="10" fill="#13406E0D" stroke="#13406E73" stroke-dasharray="4,4"/>
+  <rect x="300" y="8" width="476" height="16" fill="#F3F4F7"/>
+  <text x="308" y="20" fill="#13406E" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start" letter-spacing="0.08em">VPS CLOUDFLY · 222.255.184.134 · UBUNTU 24.04 · 4 CPU · 8 GB RAM · 96 GB</text>
+  <rect x="40" y="264" width="200" height="80" rx="8" fill="#F3F4F7"/>
+  <rect x="40" y="264" width="200" height="80" rx="8" fill="#6B72801A" stroke="#98A0B3" stroke-width="1"/>
+  <rect x="52" y="274" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="68" y="283" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
+  <text x="140" y="306" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Người dùng / Internet</text>
+  <text x="140" y="324" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">trình duyệt, app, Zalo, AI</text>
+  <rect x="40" y="56" width="200" height="84" rx="8" fill="#F3F4F7"/>
+  <rect x="40" y="56" width="200" height="84" rx="8" fill="#161A2208" stroke="#161A2247" stroke-width="1"/>
+  <rect x="52" y="66" width="52" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="78" y="75" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">BÊN NGOÀI</text>
+  <text x="140" y="102" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Cloudflare</text>
+  <text x="140" y="120" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">proxy + SSL cho vuathau.com.vn</text>
+  <rect x="320" y="168" width="200" height="496" rx="8" fill="#F3F4F7"/>
+  <rect x="320" y="168" width="200" height="496" rx="8" fill="#13406E1A" stroke="#13406E" stroke-width="1"/>
+  <rect x="332" y="178" width="48" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="356" y="187" fill="#13406E" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">CỔNG VÀO</text>
+  <text x="332" y="208" fill="#13406E" font-size="12" font-weight="700" font-family="'Montserrat',sans-serif" text-anchor="start">Caddy</text>
+  <text x="380" y="208" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">HTTPS tự động</text>
+  <text x="508" y="236" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">pro.dezon.vn</text>
+  <text x="508" y="248" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">dezon.tech → 301</text>
+  <text x="508" y="364" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">pro.vuathau.com.vn</text>
+  <text x="508" y="488" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">map.vuathau.com.vn</text>
+  <text x="508" y="500" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">nghiemthu.vuathau.com.vn</text>
+  <text x="508" y="620" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">alo.vuathau.com.vn</text>
+  <line x1="332" y1="268" x2="508" y2="268" stroke="#E2E5EC"/>
+  <text x="332" y="284" fill="#6B7280" font-size="9" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">chạy TRONG container</text>
+  <text x="332" y="296" fill="#13406E" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">qspro-web (dự án QS Pro)</text>
+  <text x="332" y="312" fill="#6B7280" font-size="9" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Caddyfile ở /opt/qspro/</text>
+  <text x="332" y="324" fill="#6B7280" font-size="9" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">infra/deploy, có khối Vua</text>
+  <text x="332" y="336" fill="#6B7280" font-size="9" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Thầu chưa có trong repo</text>
+  <text x="332" y="648" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">chứng chỉ Let's Encrypt</text>
+  <rect x="600" y="40" width="560" height="112" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="40" width="560" height="112" rx="8" fill="#FFFFFF" stroke="#161A22" stroke-width="1"/>
+  <rect x="612" y="50" width="24" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="624" y="59" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+  <text x="644" y="60" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Website Vua Thầu + Mời thầu</text>
+  <text x="1148" y="60" fill="#2E6BC6" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">vuathau.com.vn · bid.vuathau.com.vn</text>
+  <rect x="612" y="80" width="144" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="684" y="95" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">vuathau-web · Apache :8443</text>
+  <rect x="764" y="80" width="112" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="820" y="95" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">HTML tĩnh + PHP form</text>
+  <rect x="884" y="80" width="120" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="944" y="95" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">moi-thau (vhost bid.)</text>
+  <rect x="1012" y="80" width="84" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="1054" y="95" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">gửi mail msmtp</text>
+  <text x="612" y="124" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">/opt/vuathau, /opt/moi-thau · git khớp origin · 0 lỗi 5xx / 24h</text>
+  <text x="612" y="140" fill="#1E8E5A" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">chỉ nhận IP Cloudflare: đúng thiết kế (gọi thẳng :8443 trả 403)</text>
+  <rect x="600" y="168" width="560" height="112" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="168" width="560" height="112" rx="8" fill="#13406E1A" stroke="#13406E" stroke-width="1"/>
+  <rect x="612" y="178" width="52" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="638" y="187" fill="#13406E" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">DỰ ÁN NÀY</text>
+  <text x="672" y="188" fill="#13406E" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">QS Pro (Dezon Pro)</text>
+  <text x="1148" y="188" fill="#2E6BC6" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">pro.dezon.vn</text>
+  <rect x="612" y="208" width="84" height="24" rx="6" fill="#13406E14" stroke="#13406E" stroke-width=".9"/>
+  <text x="654" y="223" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">api · Go :3000</text>
+  <rect x="704" y="208" width="132" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="770" y="223" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">db · Postgres 17 · 52 MB</text>
+  <rect x="844" y="208" width="120" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="904" y="223" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">minio (chat chưa bật)</text>
+  <rect x="972" y="208" width="84" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="1014" y="223" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">uploads 4,0 GB</text>
+  <text x="612" y="252" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">/opt/qspro · 400775a (02/12) · git sạch · 0 lỗi 5xx · TLS tới 23/02/2027</text>
+  <text x="612" y="268" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! mỗi lần deploy tạo thêm 1 bản sao lưu kho file 2,5 GB</text>
+  <rect x="600" y="296" width="560" height="112" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="296" width="560" height="112" rx="8" fill="#FFFFFF" stroke="#161A22" stroke-width="1"/>
+  <rect x="612" y="306" width="20" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="622" y="315" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+  <text x="640" y="316" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Vua Thầu AI (tư vấn khái toán)</text>
+  <text x="1148" y="316" fill="#2E6BC6" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">pro.vuathau.com.vn</text>
+  <rect x="612" y="336" width="56" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="640" y="351" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">frontend</text>
+  <rect x="676" y="336" width="144" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="748" y="351" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">backend · FastAPI · OpenAI</text>
+  <rect x="828" y="336" width="128" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="892" y="351" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">worker · crawl dezon.vn</text>
+  <rect x="964" y="336" width="96" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="1012" y="351" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">db · pgvector 16</text>
+  <rect x="1068" y="336" width="52" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="1094" y="351" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">redis 7</text>
+  <text x="612" y="380" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">/opt/vuathau-ai · 0 lỗi 7 ngày · gần như không có người dùng (1 tin / 7 ngày)</text>
+  <text x="612" y="396" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! db, redis, frontend restart=no · không git · không sao lưu tự động</text>
+  <rect x="600" y="424" width="560" height="112" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="424" width="560" height="112" rx="8" fill="#FFFFFF" stroke="#161A22" stroke-width="1"/>
+  <rect x="612" y="434" width="28" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="626" y="443" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">VTNT</text>
+  <text x="648" y="444" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Bản đồ / Nghiệm thu (VTNT)</text>
+  <text x="1148" y="444" fill="#2E6BC6" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">map. · nghiemthu.vuathau.com.vn</text>
+  <rect x="612" y="464" width="108" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="666" y="479" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">vtnt-api · Go :8080</text>
+  <rect x="728" y="464" width="120" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="788" y="479" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">vtnt-db · Postgres 17</text>
+  <rect x="856" y="464" width="128" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="920" y="479" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">ảnh 6,0 GB (+0,55/ngày)</text>
+  <rect x="992" y="464" width="148" height="24" rx="6" fill="#161A2205" stroke="#161A222E" stroke-width=".9" stroke-dasharray="4,3"/>
+  <text x="1066" y="479" fill="#98A0B3" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">nghiemthu-web (cũ, đã thay)</text>
+  <text x="612" y="508" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">/opt/vuathau-nt · sao lưu 02:45: 14 bản DB + gương ảnh, 0 lỗi</text>
+  <text x="612" y="524" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! gương ảnh rsync --delete: xoá nhầm thì đêm sau mất luôn bản sao</text>
+  <rect x="600" y="552" width="560" height="112" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="552" width="560" height="112" rx="8" fill="#FFFFFF" stroke="#161A22" stroke-width="1"/>
+  <rect x="612" y="562" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="628" y="571" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">INBOX</text>
+  <text x="652" y="572" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Dezon Inbox (Messenger, Zalo)</text>
+  <text x="1148" y="572" fill="#2E6BC6" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="end">alo.vuathau.com.vn</text>
+  <rect x="612" y="592" width="60" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="642" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">web :3100</text>
+  <rect x="680" y="592" width="60" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="710" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">api :4000</text>
+  <rect x="748" y="592" width="48" height="24" rx="6" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="772" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">worker</text>
+  <rect x="804" y="592" width="120" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="864" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">db · pgvector · 87 MB</text>
+  <rect x="932" y="592" width="52" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="958" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">redis 7</text>
+  <rect x="992" y="592" width="108" height="24" rx="6" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="1046" y="607" fill="#161A22" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">s3 SeaweedFS 5,5 GB</text>
+  <text x="612" y="636" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">/opt/dezon-inbox · không git · không sao lưu tự động · kho tệp +0,2 GB/ngày</text>
+  <text x="612" y="652" fill="#1E8E5A" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">đã sửa 02/12: Gemini chạy lại từ 13:52, Lark hết lỗi từ 21:09</text>
+  <text x="320" y="688" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start" letter-spacing="0.14em">VẬN HÀNH</text>
+  <line x1="380" y1="685" x2="1160" y2="685" stroke="#E2E5EC"/>
+  <rect x="320" y="696" width="264" height="104" rx="8" fill="#F3F4F7"/>
+  <rect x="320" y="696" width="264" height="104" rx="8" fill="#161A2205" stroke="#161A222E" stroke-width="1" stroke-dasharray="4,3"/>
+  <rect x="332" y="706" width="48" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="356" y="715" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">GIÁM SÁT</text>
+  <text x="388" y="716" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Prometheus + Grafana</text>
+  <text x="332" y="736" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">20 target đều up · 20 luật cảnh báo</text>
+  <text x="332" y="750" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! không có Alertmanager:</text>
+  <text x="332" y="764" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! cảnh báo "ổ sắp đầy" bật từ 01/12</text>
+  <text x="332" y="778" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! nhưng không gửi đi đâu</text>
+  <rect x="600" y="696" width="272" height="104" rx="8" fill="#F3F4F7"/>
+  <rect x="600" y="696" width="272" height="104" rx="8" fill="#161A2205" stroke="#161A222E" stroke-width="1" stroke-dasharray="4,3"/>
+  <rect x="612" y="706" width="44" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="634" y="715" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">SAO LƯU</text>
+  <text x="664" y="716" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">Cron 02:30 / 02:45</text>
+  <text x="612" y="736" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">QS Pro: cron + mỗi lần deploy</text>
+  <text x="612" y="750" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">2,5 GB kho file / bản, giữ 15 ngày</text>
+  <text x="612" y="764" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! Vua Thầu AI, Inbox: không có</text>
+  <text x="612" y="778" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! tất cả cùng ổ, không ra ngoài VPS</text>
+  <rect x="888" y="696" width="272" height="104" rx="8" fill="#F3F4F7"/>
+  <rect x="888" y="696" width="272" height="104" rx="8" fill="#161A2205" stroke="#161A222E" stroke-width="1" stroke-dasharray="4,3"/>
+  <rect x="900" y="706" width="44" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity=".45" stroke-width=".8"/>
+  <text x="922" y="715" fill="#6B7280" font-size="7" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">BẢO MẬT</text>
+  <text x="952" y="716" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="start">SSH, tường lửa, Portainer</text>
+  <text x="900" y="736" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! SSH root bằng MẬT KHẨU đang bật</text>
+  <text x="900" y="750" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! 6.850 lần dò sai / 24h, 157 IP</text>
+  <text x="900" y="764" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! Portainer :9443 mở ra Internet</text>
+  <text x="900" y="778" fill="#C0392B" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start">! Docker đi vòng qua ufw</text>
+  <rect x="148" y="194" width="84" height="24" rx="2" fill="#F3F4F7"/>
+  <text x="152" y="204" fill="#98A0B3" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start" letter-spacing="0.06em">VUATHAU.COM.VN</text>
+  <text x="152" y="214" fill="#98A0B3" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start" letter-spacing="0.06em">DNS CLOUDFLARE</text>
+  <rect x="254" y="283" width="48" height="12" rx="2" fill="#F3F4F7"/>
+  <text x="278" y="292" fill="#98A0B3" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">:80 :443</text>
+  <rect x="526" y="75" width="68" height="12" rx="2" fill="#F3F4F7"/>
+  <text x="560" y="84" fill="#98A0B3" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">ORIGIN :8443</text>
+  <line x1="30" y1="840" x2="1170" y2="840" stroke="#E2E5EC" stroke-width=".8"/>
+  <text x="30" y="856" fill="#6B7280" font-size="8" font-weight="400" font-family="ui-monospace,Consolas,monospace" text-anchor="start" letter-spacing="0.14em">LEGEND</text>
+  <rect x="100" y="848" width="16" height="10" rx="2" fill="#13406E1A" stroke="#13406E" stroke-width=".9"/>
+  <text x="124" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Trọng tâm (QS Pro, Caddy)</text>
+  <rect x="307" y="848" width="16" height="10" rx="2" fill="#FFFFFF" stroke="#161A2266" stroke-width=".9"/>
+  <text x="331" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Ứng dụng</text>
+  <rect x="408.6" y="848" width="16" height="10" rx="2" fill="#161A220D" stroke="#6B7280" stroke-width=".9"/>
+  <text x="432.6" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Kho dữ liệu</text>
+  <rect x="528.8000000000001" y="848" width="16" height="10" rx="2" fill="#161A2205" stroke="#161A222E" stroke-width=".9" stroke-dasharray="4,3"/>
+  <text x="552.8000000000001" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Đã dừng / vận hành</text>
+  <line x1="692.4000000000001" y1="853" x2="708.4000000000001" y2="853" stroke="#2E6BC6" stroke-width="1.2"/>
+  <text x="716.4000000000001" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Từ ngoài vào</text>
+  <line x1="818.8000000000001" y1="853" x2="834.8000000000001" y2="853" stroke="#6B7280" stroke-width="1.2"/>
+  <text x="842.8000000000001" y="857" fill="#6B7280" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">Caddy chuyển tiếp</text>
+  <text x="976.2" y="857" fill="#C0392B" font-size="10" font-weight="400" font-family="'Montserrat',sans-serif" text-anchor="start">! chữ đỏ = lỗi / rủi ro</text>
+</svg></div>
+<div class="g">
+<div class="c hot"><h2>Cần xử lý (xếp theo mức gấp)</h2>
+<h3>GẤP: ẢNH HƯỞNG NGAY</h3><ol>
+<li><span class="tg s">Đã xử lý 22:10</span><b>Ổ đã đầy một lần hôm nay.</b> Từ 15:41 đến 16:06, ổ còn 2,6 GB (dùng 97%). Kho tệp của Dezon Inbox chuyển sang chỉ đọc, báo 852 lỗi, khách gửi tệp không lưu được. Nguyên nhân: mỗi lần sao lưu QS Pro (cron, và mỗi lần deploy) chép đầy đủ kho file 2,5 GB; hôm nay có 4 bản. Hiện ổ đang dùng 87%. <b>Đã dọn: xoá 10 bản kho file cũ + build cache Docker, ổ còn 57% (42 GB trống).</b> Script mới (deploy chỉ sao lưu DB, kho file giữ 7 ngày) đã commit, chờ lên VPS.</li>
+<li><span class="tg d">Cảnh báo</span><b>Cảnh báo không tới tay ai.</b> Có 20 luật cảnh báo, và "ổ sắp đầy" đã bật từ 01/12. Nhưng không có Alertmanager nên không gửi đi đâu.</li>
+<li><span class="tg s">Đã xử lý</span><b>AI trả lời tự động của Dezon Inbox ngừng từ 27/11 17:51, chạy lại từ 02/12 13:52.</b> Gemini báo lỗi 402, hết tiền trả trước. Webhook Lark của Inbox hỏng từ 02/12 10:11 (token invalid), hết lỗi từ 21:09 sau khi cấp lại.</li>
+</ol>
+<h3>BẢO MẬT</h3><ol start="4">
+<li><span class="tg d">SSH</span><b>Root đăng nhập được bằng mật khẩu.</b> Máy đang bị dò mật khẩu: 6.846 lần sai trong 24 giờ, từ 157 IP. fail2ban chỉ chặn 10 phút mỗi lần, quá nhẹ. Mật khẩu root đã lộ qua ảnh chụp nhiều lần. root có 7 khoá SSH, cần rà xem khoá nào còn dùng.</li>
+<li><span class="tg d">Portainer</span><b>Portainer :9443 truy cập được từ Internet.</b> Docker đi vòng qua ufw (chuỗi DOCKER-USER rỗng), nên ufw không chặn được.</li>
+<li><span class="tg f">Cập nhật</span>9 gói bảo mật đang chờ cài. Kernel 6.8.0-151 đã cài, cần khởi động lại máy.</li>
+</ol>
+<h3>RỦI RO MẤT DỮ LIỆU / SẬP</h3><ol start="7">
+<li><span class="tg d">Sao lưu</span><b>Không bản sao lưu nào nằm ngoài VPS.</b> Vua Thầu AI và Dezon Inbox (DB và kho tệp 5,5 GB) không có sao lưu tự động. VTNT sao lưu ảnh dạng gương: ảnh xoá nhầm sẽ mất luôn ở bản sao đêm sau.</li>
+<li><span class="tg d">Khởi động lại</span><b>Vua Thầu AI: db, redis, frontend để restart=no.</b> Nếu khởi động lại máy (việc 6 cần), pro.vuathau.com.vn sẽ không tự lên.</li>
+<li><span class="tg f">Một điểm hỏng</span>Caddy chạy chung container với qspro-web. QS Pro web lỗi thì cả 6 tên miền phía sau Caddy cùng ngắt. Khối Vua Thầu trong Caddyfile chưa có trong repo.</li>
+<li><span class="tg f">Mã nguồn</span>Vua Thầu AI và Dezon Inbox không dùng git; api Inbox đang chạy bản vá nóng (chép đè file đã biên dịch).</li>
+</ol>
+<h3>ĐANG ỔN</h3>
+<p style="margin:0">Mọi container chính đang chạy, RestartCount bằng 0, không có OOM; 20 target giám sát đều up. QS Pro: 0 lỗi 5xx, DB 52 MB, migration 0062, git sạch, TLS tới 23/02/2027. Vua Thầu AI: 0 lỗi trong 7 ngày. VTNT: sao lưu đủ 14 bản. Website: 0 lỗi 5xx. RAM còn trống khoảng 5 GB.</p>
+</div>
+<div class="c"><h2>Dung lượng ổ 96 GB (đang dùng 84 GB)</h2>
+<table><tr><th>Thứ</th><th style="text-align:right">Dung lượng</th></tr>
+<tr><td class="m">/opt/qspro-backups</td><td class="n">36 GB</td></tr>
+<tr><td class="m">Docker image</td><td class="n">11 GB</td></tr>
+<tr><td class="m">Docker build cache (không dùng)</td><td class="n">9,5 GB</td></tr>
+<tr><td class="m">VTNT ảnh + bản gương</td><td class="n">12,2 GB</td></tr>
+<tr><td class="m">Inbox kho tệp S3</td><td class="n">5,5 GB</td></tr>
+<tr><td class="m">QS Pro uploads</td><td class="n">4,0 GB</td></tr></table>
+<h3>TỐC ĐỘ TĂNG MỖI NGÀY</h3>
+<table><tr><th>Nguồn</th><th style="text-align:right">GB / ngày</th></tr>
+<tr><td>Sao lưu kho file QS Pro (cron)</td><td class="n">2,5</td></tr>
+<tr><td>Mỗi lần deploy QS Pro</td><td class="n">+2,5 / lần</td></tr>
+<tr><td>VTNT ảnh (x2 vì bản gương)</td><td class="n">1,1</td></tr>
+<tr><td>Inbox kho tệp</td><td class="n">0,2</td></tr></table>
+<p class="m" style="color:#6B7280;margin:10px 0 0">Bản sao lưu QS Pro tự xoá sau khoảng 15 ngày (BACKUP_KEEP_DAYS=14). Riêng việc giữ 15 bản kho file đã cần khoảng 37 GB.</p>
+</div></div>
+
+<h2 style="font-size:20px;margin:28px 0 4px">Lộ trình xử lý</h2>
+<p class="sub" style="margin-bottom:0">Mọi bước đều ghi lên production, nên cần bạn duyệt trước. Lần kiểm tra này chưa sửa gì trên máy chủ.</p>
+<div class="r">
+<div class="c hot"><div class="when">GIAI ĐOẠN 1 · HÔM NAY - 03/12</div><h2>Chặn ổ đầy, cứu Inbox</h2><ul>
+<li>Dọn build cache Docker và image không dùng: lấy lại khoảng 10-12 GB.</li>
+<li>Giữ 3 bản sao lưu kho file QS Pro gần nhất, xoá các bản cũ: lấy lại khoảng 25 GB. Bản DB (4 MB mỗi bản) giữ nguyên.</li>
+<li>Sửa <span class="m">deploy.sh</span> (repo): khi deploy chỉ sao lưu DB, không chép lại kho file.</li>
+<li>Nạp tiền Gemini cho Dezon Inbox, cấp lại webhook Lark.</li>
+</ul></div>
+<div class="c"><div class="when">GIAI ĐOẠN 2 · TUẦN NÀY</div><h2>Khoá cửa, có cảnh báo</h2><ul>
+<li>SSH chỉ dùng khoá, tắt mật khẩu (sau khi chắc chắn khoá của mọi người dùng được); đổi mật khẩu root; fail2ban chặn lâu hơn; bỏ các khoá không dùng.</li>
+<li>Portainer chỉ mở 127.0.0.1 (vào qua SSH tunnel), thêm luật DOCKER-USER.</li>
+<li>Thêm Alertmanager, gửi cảnh báo về Lark hoặc email.</li>
+<li>Vua Thầu AI: đặt <span class="m">restart: unless-stopped</span> cho db, redis, frontend, <b>rồi mới</b> cài bản vá và khởi động lại máy vào giờ vắng.</li>
+</ul></div>
+<div class="c"><div class="when">GIAI ĐOẠN 3 · TRONG THÁNG 12</div><h2>Sao lưu thật, dọn nợ</h2><ul>
+<li>Chép sao lưu ra ngoài VPS (rclone lên Google Drive / S3) cho cả 4 hệ thống; kho file sao lưu cộng dồn, không chép lại toàn bộ mỗi lần.</li>
+<li>Đặt lịch sao lưu DB và kho tệp cho Vua Thầu AI và Dezon Inbox.</li>
+<li>Đưa Vua Thầu AI và Dezon Inbox vào git. Đưa khối Vua Thầu vào Caddyfile của repo, hoặc tách Caddy thành dự án riêng.</li>
+<li>Dọn bản nghiệm thu cũ (container, volume 182 MB, thư mục; đã có bản sao 16/11), các file .env.bak cũ, schema <span class="m">render_src</span>.</li>
+<li>Xem nâng ổ, hoặc chuyển ảnh VTNT / Inbox ra kho lưu trữ ngoài.</li>
+</ul></div>
+</div>
+<div class="ft">Nguồn: docker ps, Caddyfile, ss -ltnp, ufw, cron.d, du trên VPS 222.255.184.134; kiểm cổng từ ngoài vào ngày 02/12/2026. 5 agent kiểm song song từng cụm, chỉ đọc, không sửa gì trên máy chủ.</div>
+</div></body></html>
