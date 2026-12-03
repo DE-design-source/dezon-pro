@@ -1681,6 +1681,17 @@
    "cap_nhat": "updated_at"
   }
  },
+ "nhap_cho": {
+  "table": "import_drafts",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_dung": "username",
+   "du_lieu": "items",
+   "so_dong": "item_count",
+   "cap_nhat": "updated_at"
+  }
+ },
  "mb_mau": {
   "table": "floorplan_samples",
   "columns": {

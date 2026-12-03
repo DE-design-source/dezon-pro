@@ -324,6 +324,8 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 | `PATCH / DELETE` | `/floorplan/libraries/:id` | `mbUpdateLibrary / mbDeleteLibrary` | `rpc.Login` | floorplan | Bật / tắt (`enabled`), đổi `name`, `source` / xoá |
 | `POST` | `/floorplan/samples` | `mbCreateSample` | `rpc.Login` | floorplan | Thêm mặt bằng mẫu `{name, w, d, f, b, dir, image}`; ảnh `data:image/png,jpeg,webp;base64` tối đa 5 MB lưu `/files/floorplan/...`; tối đa 500 mẫu / công ty |
 | `PATCH / DELETE` | `/floorplan/samples/:id` | `mbUpdateSample / mbDeleteSample` | `rpc.Login` | floorplan | Sửa nhãn (số 0 = bỏ nhãn) / xoá mẫu và ảnh |
+| `GET` | `/import-drafts` | `importDraftGet` | `rpc.Login` | materials | Danh sách chờ lưu của màn Nhập dữ liệu (QS) theo tài khoản đang đăng nhập: `{items, updatedAt}`; chưa có / super không gắn công ty = `items: []` (phiếu IT #60, bảng `nhap_cho`, migration 0064) |
+| `PUT` | `/import-drafts` | `importDraftSave` | `rpc.Login` | materials | Ghi đè danh sách chờ `{items: [...]}` (tối đa 2000 dòng, 20 MB) -> `{count, updatedAt}` |
 | `GET` | `/delivery/projects` | `tkListProjects` | `rpc.Login` | delivery | Dự án theo `?kind=design|construction`, kèm `progress`, `taskCount`, `members` |
 | `POST` | `/delivery/projects` | `tkCreateProject` | `rpc.Login` | delivery | Tạo dự án bằng tay |
 | `GET` | `/delivery/projects/:id` | `tkGetProject` | `rpc.Login` | delivery | Chi tiết: thành viên, thầu phụ, giai đoạn + công việc, bình luận theo công việc |

@@ -63,6 +63,9 @@ export const saveLineAsProduct = (line, signal) => post('/lines/save-as-product'
 
 /* ---- Sản phẩm ---- */
 export const getProducts = signal => get('/products', null, signal)
+// Danh sách chờ lưu của Nhập dữ liệu theo tài khoản (phiếu IT #60): {items, updatedAt} / ghi đè -> {count, updatedAt}
+export const getImportDraft = signal => request('GET', '/import-drafts', { signal, noLog: true })
+export const saveImportDraft = (items, signal) => request('PUT', '/import-drafts', { body: { items: items || [] }, signal, noLog: true })
 export const getDbProduct = (key, signal) => get('/products/' + enc(key), null, signal)
 export const updateDbProductTracked = (key, data, signal) => patch('/products/' + enc(key), data || {}, signal)
 export const saveDbProduct = (data, signal) => post('/products', data || {}, signal)

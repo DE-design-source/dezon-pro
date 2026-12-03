@@ -539,8 +539,9 @@ func TestRESTRoutes(t *testing.T) {
 		"GET /products/:key/history", "POST /product-approvals", "POST /product-favorites", "GET /product-permissions",
 		"POST /uploads/images", "POST /uploads/files-base64", "POST /product-imports/parse", "POST /product-imports/commit",
 		"POST /product-delete-requests", "GET /product-delete-requests", "POST /product-delete-requests/:id/resolve",
-		"POST /products/:key/private-copy", // route chỉ bản Go M10.1
-		"GET /product-approval-rights"} {   // route chỉ bản Go M14.6
+		"POST /products/:key/private-copy",           // route chỉ bản Go M10.1
+		"GET /product-approval-rights",               // route chỉ bản Go M14.6
+		"GET /import-drafts", "PUT /import-drafts"} { // route chỉ bản Go, phiếu IT #60
 		method, path, _ := strings.Cut(k, " ")
 		want[method+" /api/v1"+path] = true
 	}
@@ -978,7 +979,7 @@ func TestCopySharedProductRoute(t *testing.T) {
 	r := &pcRepo{sel: func(string, string, bool) []*omap.Map { return nil }}
 	s, reg := newSvc(r, nil)
 	gr := reg.GoRoutes()
-	if len(gr) != 2 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
+	if len(gr) != 4 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
 		t.Fatalf("route chỉ bản Go: %+v", gr)
 	}
 	// M14.6: quyền duyệt theo phân cấp

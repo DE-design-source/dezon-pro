@@ -24,6 +24,7 @@ import (
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/response"
+	"qspro-backend/internal/shared/validator"
 )
 
 // RegisterRPC: 20 hàm /api/:fn của module (REGISTRY, I:31-116). Hàm thuộc ACTOR_FNS (I:119-127) nhận actor;
@@ -102,6 +103,16 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Name: "spApprovalRights", Method: "GET", Path: "/product-approval-rights", Perm: rpc.Login, Tag: "Sản phẩm",
 		Summary: "Quyền duyệt sản phẩm của tài khoản đang đăng nhập -> {duyet, giaoDuyet} (super luôn có; admin khi được super giao; nhân viên có sp_duyet thì duyệt được, không giao được)",
 	})
+	// Route chỉ bản Go (phiếu IT #60): danh sách chờ lưu của màn Nhập dữ liệu, theo tài khoản, để máy khác cũng thấy.
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "importDraftGet", Method: "GET", Path: "/import-drafts", Perm: rpc.Login, Tag: "Sản phẩm",
+		Summary: "Danh sách chờ lưu (Sản phẩm vừa nhập) của tài khoản đang đăng nhập -> {items, updatedAt}; chưa có = items rỗng",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "importDraftSave", Method: "PUT", Path: "/import-drafts", Perm: rpc.Login, Tag: "Sản phẩm",
+		Summary: "Ghi đè danh sách chờ lưu của tài khoản đang đăng nhập -> {count, updatedAt}",
+		Fields:  []rpc.GoField{{Name: "items", In: "body", Type: "array", Required: true, Desc: "Danh sách chờ như giao diện giữ (tối đa 2000 dòng, 20 MB)"}},
+	})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A) - gọi đúng phương thức service mà hàm rpc gọi.
@@ -109,6 +120,20 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	login, admin := middleware.RequireLogin(), middleware.RequireAdmin()
 	ctx := func(c *gin.Context) context.Context { return c.Request.Context() }
+
+	v1.GET("/import-drafts", login, func(c *gin.Context) {
+		r, err := s.GetImportDraft(ctx(c), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.PUT("/import-drafts", login, func(c *gin.Context) {
+		body, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SaveImportDraft(ctx(c), actor.FromGin(c), body.Val("items"))
+		response.Result(c, r, err)
+	})
 
 	p := v1.Group("/products")
 	p.GET("", login, func(c *gin.Context) {
