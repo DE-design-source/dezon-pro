@@ -329,6 +329,31 @@ func SecureHiddenErr(acc AccessChecker, ctx context.Context, a *actor.Actor, mod
 	return SecureHidden(acc, ctx, a, module, secure), nil
 }
 
+// CatChecker (tuỳ chọn của AccessChecker) - chủ: access: quyền theo hạng mục (mã cây TREE "3.2.6.1" = cột nhom của dòng bóc tách;
+// con theo cha) ở tab có hạng mục (QS: boc, chiphi, export). Gọi qua CatRulesOf.
+type CatChecker interface {
+	CatRules(ctx context.Context, a *actor.Actor, module string) (CatRules, error)
+}
+
+// CatRules: luật hạng mục đã tính sẵn của 1 người (giao trần công ty, người cấp, tài khoản).
+//   - Can(tab, action): quyền tab ("" = "view").
+//   - Hidden(tab, code): dòng thuộc hạng mục code không xem được ở tab (không có quyền xem tab cũng = true).
+//   - Denied(tab, code, item, action): cột item (khoá mục của tab trong catalog.json) không được action ở hạng mục code của tab:
+//     không có quyền tab, dòng bị ẩn, mục bị bỏ chung của tab hoặc bỏ riêng ở hạng mục (bỏ "view" = bỏ mọi thao tác). Mục lạ -> false.
+type CatRules interface {
+	Can(tab, action string) bool
+	Hidden(tab, code string) bool
+	Denied(tab, code, item, action string) bool
+}
+
+// CatRulesOf: luật hạng mục của a ở module; nil (không lỗi) = không có hạng mục nào bị giới hạn (super, chưa đặt, acc không cài).
+func CatRulesOf(acc AccessChecker, ctx context.Context, a *actor.Actor, module string) (CatRules, error) {
+	if cc, ok := acc.(CatChecker); ok {
+		return cc.CatRules(ctx, a, module)
+	}
+	return nil, nil
+}
+
 // AccessGranter - chủ: access (chỉ bản Go, N21). Gọi từ users (cửa ngõ Admin*Gated).
 //
 //   - CheckLegacyPerms: admin công ty / subadmin (a không phải super) cấp users.perms cho nhân viên - phần quyền perms cấp

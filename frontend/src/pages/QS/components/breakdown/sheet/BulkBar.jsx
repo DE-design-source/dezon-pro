@@ -5,9 +5,10 @@ import { MrootPortal } from '../../common/Mroot'
 import { COLS, TK_RO_COL, TK_LN_QUICK } from '../../../lib/columns.js'
 import { ttBan_ } from '../../../lib/calc.js'
 import { money, pctIn_ } from '../../../lib/format.js'
+import { cellOk } from './tkModel'
 import { qsToast as toast } from '../../common/dialogs'
-import { useQsItem } from '../../../state/qsAccess'
-import { colDenied, openQsTab } from '../../../lib/itemCols.js'
+import { qsHasCats, useQsItem } from '../../../state/qsAccess'
+import { colDenied, colEditableAt, openQsTab } from '../../../lib/itemCols.js'
 
 const ALL_FIELDS = COLS.filter(c => !TK_RO_COL[c[0]]).map(c => [c[0], c[1]]).concat([['tang', 'Tầng / khu vực']])
 
@@ -25,19 +26,25 @@ export default function BulkBar({ lines, floors, sheetCo, act, onClear, tab = op
   const [val, setVal] = useState('')
   const refs = { floor: useRef(null), ln: useRef(null), edit: useRef(null), more: useRef(null) }
   const n = lines.length
-  const tien = lines.reduce((s, l) => s + ttBan_(l), 0)
+  const tien = lines.reduce((s, l) => s + (cellOk(tab, l, 'thanhTien') ? ttBan_(l) : 0), 0)   // ô Thành tiền bị che theo hạng mục: không cộng
   const open = k => setPop(p => (p === k ? null : k))
   const close = () => setPop(null)
   const ids = lines.map(l => l.lineId)
+  /* Quyền theo hạng mục: chỉ áp cho dòng mà cột còn sửa được ở hạng mục của dòng (tab không đặt hạng mục: mọi dòng như cũ) */
+  const suaDuoc = k => (k === 'tang' || !qsHasCats(tab) ? lines : lines.filter(l => colEditableAt(tab, k, l.nhom)))
   function lnRun(v) {
     v = pctIn_(v)
     if (v == null) { toast('Chưa nhập % lợi nhuận'); return }
-    close(); act.applyFields(ids.map(id => ({ id, fields: { lnPct: v } })), 'Đã đặt lợi nhuận ' + v + '%')
+    const ls = suaDuoc('lnPct')
+    if (!ls.length) { toast('Bạn chưa được cấp quyền sửa % lợi nhuận ở hạng mục của các dòng đã chọn'); return }
+    close(); act.applyFields(ls.map(l => ({ id: l.lineId, fields: { lnPct: v } })), 'Đã đặt lợi nhuận ' + v + '%')
   }
   function editRun() {
     const nhan = (FIELDS.filter(f => f[0] === field)[0] || [field, field])[1]
     if (String(val).trim() === '' && field !== 'ghiChu' && field !== 'tang') { toast('Chưa nhập giá trị mới'); return }
-    close(); act.bulkEdit(lines, field, val, nhan)
+    const ls = suaDuoc(field)
+    if (!ls.length) { toast('Bạn chưa được cấp quyền sửa cột ' + nhan + ' ở hạng mục của các dòng đã chọn'); return }
+    close(); act.bulkEdit(ls, field, val, nhan)
   }
   return (
     <MrootPortal>

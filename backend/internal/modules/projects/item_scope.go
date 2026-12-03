@@ -8,10 +8,12 @@ package projects
 //     bỏ số của client vẫn được ghép, không ghi số 0 đè lên bản đang lưu.
 // Nhóm von: bgHist (CK đại lý, dxGiam của bản chụp), cpCfg (biên tối thiểu / mục tiêu), mhExtra (đơn giá hàng thêm tay), mhPay (cả khoá);
 // giaNCC: bgHist (giá bán lẻ, % lợi nhuận của bản chụp); pt: phanTho + bản chụp phần thô (dgnt, lnPct, _ttnt).
+// Quyền hạng mục: hạng mục Phần thô (3.1) bị ẩn ở mọi tab có dòng thì không trả bảng phanTho, ghi giữ bảng đang lưu (ptCatHidden).
 // Không bị ẩn gì hoặc chưa nối Access: giữ nguyên hành vi cũ, không đọc thêm database.
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strings"
 
@@ -91,6 +93,73 @@ type productViewer interface {
 	VisibleProducts(ctx context.Context, a *actor.Actor, list []*omap.Map) []*omap.Map
 }
 
+// lineCatter (takeoff, phần tuỳ chọn của contracts.LineReader): dòng thấy được theo quyền hạng mục ở các tab tabs - bỏ dòng bị ẩn,
+// đặt rỗng trường bị bỏ xem (giữ khoá). r nil -> lines.
+type lineCatter interface {
+	CatLines(r contracts.CatRules, tabs []string, lines []any) []any
+}
+
+// histTabs: các tab QS có bảng dòng (như VisibleLines của takeoff): bản chụp của lịch sử báo giá theo cùng luật với dòng mà giao
+// diện dùng để chụp (store lines), nên key dựng lại khớp key giao diện tự tính; tab Xuất báo giá tự lọc tiếp khi hiện.
+var histTabs = []string{"boc", "chiphi", "export", "duan", "muahang"}
+
+// catAn: nhóm của anKey báo client đã nhận lịch sử báo giá theo quyền hạng mục (ghi lại luôn qua mergeHist, kể cả khi luật
+// hạng mục đã bị gỡ giữa chừng).
+const catAn = "cat"
+
+// claimedCat: client khai đã nhận bản theo quyền hạng mục.
+func claimedCat(an any) bool { return claimedGroup(an, catAn) }
+
+// claimedGroup: an (mảng client gửi kèm) có nhóm g.
+func claimedGroup(an any, g string) bool {
+	for _, x := range jsval.AsArray(an) {
+		if x == g {
+			return true
+		}
+	}
+	return false
+}
+
+// ptCode: mã hạng mục của bảng Phần thô (cây TREE). catPtAn: nhóm của anKey báo client đã nhận dữ liệu dự án không có bảng
+// Phần thô (hạng mục bị ẩn): lần ghi sau giữ bảng đang lưu, kể cả khi luật đã bị gỡ giữa chừng.
+const (
+	ptCode  = "3.1"
+	catPtAn = "catPt"
+)
+
+// ptCatHidden: bảng Phần thô bị ẩn theo quyền hạng mục: hạng mục 3.1 bị ẩn ở mọi tab có dòng (histTabs, như VisibleLines của
+// takeoff bỏ dòng). cr nil -> false.
+func ptCatHidden(cr contracts.CatRules) bool {
+	if cr == nil {
+		return false
+	}
+	for _, t := range histTabs {
+		if !cr.Hidden(t, ptCode) {
+			return false
+		}
+	}
+	return true
+}
+
+// catGroups: nhóm của anKey theo quyền hạng mục (cr nil -> không có).
+func catGroups(cr contracts.CatRules, ptHid bool) []any {
+	if cr == nil {
+		return nil
+	}
+	if ptHid {
+		return []any{catAn, catPtAn}
+	}
+	return []any{catAn}
+}
+
+// catRules: luật hạng mục của a ở QS; nil = không giới hạn. Lỗi đọc quyền trả nguyên.
+func (s *Service) catRules(ctx context.Context, a *actor.Actor) (contracts.CatRules, error) {
+	if s.access == nil || a == nil {
+		return nil, nil
+	}
+	return contracts.CatRulesOf(s.access, ctx, a, "qs")
+}
+
 // BootstrapFor: Bootstrap cho người xem a.
 func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
 	out, err := s.Bootstrap(ctx, maDA)
@@ -101,7 +170,11 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
-	if !h.any() {
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !h.any() && cr == nil {
 		return out, nil
 	}
 	// bộ đọc không cài phần lọc: trả rỗng (đóng), không để lọt số
@@ -113,6 +186,9 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 		out.Set("lines", ls)
 	} else {
 		out.Set("lines", []any{})
+	}
+	if !h.any() { // chỉ giới hạn theo hạng mục: danh mục sản phẩm không đổi
+		return out, nil
 	}
 	if v, ok := s.catalog.(productViewer); !ok {
 		out.Set("products", []any{})
@@ -135,10 +211,32 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 // ───────────── đọc dữ liệu rời ─────────────
 
 // hideBlobs: thay các khoá có số bị ẩn trong out (kết quả GetProjData) bằng bản sao đã bỏ số, thêm anKey ở cuối.
+// Quyền hạng mục: bản chụp của lịch sử báo giá bỏ dòng bị ẩn ở mọi tab có dòng, mục tờ bìa bị ẩn ở tab Xuất báo giá, đặt rỗng
+// trường bị bỏ xem; anKey thêm catAn để lần ghi sau luôn ghép (mergeHist) dù luật đã đổi. Hạng mục Phần thô (3.1) bị ẩn ở mọi
+// tab có dòng: bỏ hẳn khoá phanTho, bản chụp Phần thô của lịch sử = [] (như giao diện không có bảng), anKey thêm catPtAn.
 func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, out *omap.Map) error {
 	h, err := s.hideOf(ctx, a)
-	if err != nil || !h.any() {
+	if err != nil {
 		return err
+	}
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return err
+	}
+	ptHid := ptCatHidden(cr)
+	if cr != nil {
+		if v, ok := out.Get("bgHist"); ok {
+			out.Set("bgHist", s.catHist(v, cr, ptHid))
+		}
+	}
+	if ptHid {
+		out.Delete("phanTho")
+	}
+	if !h.any() {
+		if cr != nil {
+			out.Set(anKey, catGroups(cr, ptHid))
+		}
+		return nil
 	}
 	set := func(k string, on bool, fn func(v any) any) {
 		if v, ok := out.Get(k); ok && on {
@@ -152,7 +250,7 @@ func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, out *omap.Map) 
 	if h.von {
 		out.Delete("mhPay")
 	}
-	out.Set(anKey, h.groups())
+	out.Set(anKey, append(h.groups(), catGroups(cr, ptHid)...))
 	return nil
 }
 
@@ -404,14 +502,29 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 	default:
 		return giaTri, false, nil
 	}
+	if k == "phanTho" { // hạng mục Phần thô bị ẩn (lúc đọc hoặc bây giờ): giữ bảng đang lưu, bỏ qua bản gửi lên
+		cr, err := s.catRules(ctx, a)
+		if err != nil {
+			return nil, false, err
+		}
+		if ptCatHidden(cr) || claimedGroup(an, catPtAn) {
+			return giaTri, true, nil
+		}
+	}
 	now, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, false, err
 	}
+	var cr contracts.CatRules
+	if k == "bgHist" {
+		if cr, err = s.catRules(ctx, a); err != nil {
+			return nil, false, err
+		}
+	}
 	h := now.or(claimedHide(an))
 	lockPT := k == "phanTho" && !h.pt && s.itemLocked(ctx, a, ptDgntItems)
 	switch {
-	case k == "bgHist" && h.any(), k == "phanTho" && (h.pt || lockPT), (k == "cpCfg" || k == "mhExtra") && h.von:
+	case k == "bgHist" && (h.any() || cr != nil || claimedCat(an)), k == "phanTho" && (h.pt || lockPT), (k == "cpCfg" || k == "mhExtra") && h.von:
 	case k == "mhPay" && now.von:
 		return nil, false, deniedErr("Đề xuất thanh toán")
 	case k == "mhPay" && h.von: // client không nhận được mhPay lúc đọc
@@ -451,7 +564,7 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 		}
 		return giaTri, false, nil
 	}
-	v, err = s.mergeHist(ctx, ma, jsval.AsArray(cur), in, h, now)
+	v, err = s.mergeHistCat(ctx, ma, jsval.AsArray(cur), in, h, now, cr)
 	return v, false, err
 }
 
@@ -584,6 +697,12 @@ func mergePT(cur, in []any, hidden, drop bool) any {
 // bị ẩn từ dòng / bảng Phần thô đang lưu rồi tính lại key; giữ 20 bản, 10 bản mới nhất còn bản chụp (như bgChot_).
 // h = nhóm phải ghép, now = nhóm đang bị ẩn thật (xem scopeBlob).
 func (s *Service) mergeHist(ctx context.Context, ma string, cur, in []any, h, now blobHide) (any, error) {
+	return s.mergeHistCat(ctx, ma, cur, in, h, now, nil)
+}
+
+// mergeHistCat: mergeHist; cr != nil (quyền hạng mục): trường của dòng bản chụp mới bị đặt rỗng lúc đọc lấy lại theo dòng đang
+// lưu (dòng bị ẩn không có trong bản chụp của người đó).
+func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h, now blobHide, cr contracts.CatRules) (any, error) {
 	id := func(m *omap.Map) string { return jsval.S(m.Val("ver")) + "|" + jsval.S(m.Val("at")) }
 	have := map[string]bool{}
 	for _, x := range cur {
@@ -601,7 +720,7 @@ func (s *Service) mergeHist(ctx context.Context, ma string, cur, in []any, h, no
 		m = m.Clone()
 		if sn := jsval.AsMap(m.Val("snap")); sn != nil {
 			sn = sn.Clone()
-			if (h.von || h.gia) && sn.Has("lines") {
+			if (h.von || h.gia || cr != nil) && sn.Has("lines") {
 				if byID == nil {
 					byID = map[string]*omap.Map{}
 					if s.lines != nil {
@@ -614,7 +733,11 @@ func (s *Service) mergeHist(ctx context.Context, ma string, cur, in []any, h, no
 						}
 					}
 				}
-				sn.Set("lines", mapEach(sn.Val("lines"), func(l *omap.Map) { fillSnapLine(l, byID[jsval.S(l.Val("lineId"))], h) }))
+				sn.Set("lines", mapEach(sn.Val("lines"), func(l *omap.Map) {
+					src := byID[jsval.S(l.Val("lineId"))]
+					fillSnapLine(l, src, h)
+					s.fillCatLine(l, src, cr)
+				}))
 			}
 			if pt, ok := sn.Val("pt").([]any); ok && h.pt {
 				cv, err := s.storedVal(ctx, ma, "phanTho")
@@ -662,6 +785,174 @@ func fillSnapLine(l, src *omap.Map, h blobHide) {
 		l.Set("donGiaVon", src.Val("donGiaVon")).Set("lnPct", src.Val("lnPct"))
 	}
 }
+
+// ───────────── quyền hạng mục của lịch sử báo giá ─────────────
+
+// catSnapLines: dòng bản chụp theo quyền hạng mục (histTabs, như dòng của giao diện): bỏ dòng bị ẩn, số bị bỏ xem = 0, chữ bị bỏ
+// xem bỏ hẳn khoá (bgSnap_ không chụp chữ rỗng) để key khớp. Bộ đọc dòng không cài CatLines -> [] (đóng).
+func (s *Service) catSnapLines(v any, cr contracts.CatRules) any {
+	arr, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	lc, ok := s.lines.(lineCatter)
+	if !ok {
+		return []any{}
+	}
+	out := lc.CatLines(cr, histTabs, arr)
+	if out == nil {
+		out = []any{}
+	}
+	for i, x := range out {
+		m, ok := x.(*omap.Map)
+		if !ok || m == nil {
+			continue
+		}
+		var drop []string
+		m.Each(func(k string, v any) {
+			if v == "" {
+				drop = append(drop, k)
+			}
+		})
+		if len(drop) > 0 {
+			m = m.Clone()
+			for _, k := range drop {
+				m.Delete(k)
+			}
+			out[i] = m
+		}
+	}
+	return out
+}
+
+// snapTT = ttBan_ (frontend lib/calc.js) trên dòng bản chụp.
+func snapTT(l any) float64 {
+	n := func(k string) float64 { return jsval.Num0(jsval.Get(l, k)) }
+	return jsval.Round(n("soLuong") * jsval.Round(n("donGiaBan")*(1-n("ckKhach")/100)))
+}
+
+// snapSum: số dòng + tổng thành tiền bán của các dòng bản chụp thuộc mục stt.
+func snapSum(lines []any, stt string) (cnt int, sum float64) {
+	for _, l := range lines {
+		if qscore.InCode(jsval.Get(l, "nhom"), stt) {
+			cnt++
+			sum += snapTT(l)
+		}
+	}
+	return cnt, sum
+}
+
+// catCover: mục tờ bìa của bản chụp: bỏ mục có stt bị ẩn ở tab Xuất báo giá; mục LÁ có dòng bị bỏ / bị che giá (so lines với
+// seen = catSnapLines(lines)) trừ phần thành tiền người này không thấy, như số giao diện tự cộng từ dòng thấy được.
+func catCover(v any, lines, seen []any, cr contracts.CatRules) any {
+	arr, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := []any{}
+	for _, x := range arr {
+		if m, ok := x.(*omap.Map); ok && m != nil && cr.Hidden("export", jsval.S(m.Val("stt"))) {
+			continue
+		}
+		out = append(out, x)
+	}
+	for i, x := range out {
+		m, ok := x.(*omap.Map)
+		if !ok || m == nil {
+			continue
+		}
+		st := jsval.S(m.Val("stt"))
+		leaf := true
+		for _, y := range out {
+			if s := jsval.S(jsval.Get(y, "stt")); s != st && strings.HasPrefix(s, st+".") {
+				leaf = false
+				break
+			}
+		}
+		if !leaf {
+			continue
+		}
+		n0, t0 := snapSum(lines, st)
+		n1, t1 := snapSum(seen, st)
+		if n0 != n1 || t0 != t1 {
+			out[i] = m.Clone().Set("chiPhi", jsval.Round(math.Max(0, qscore.N(m.Val("chiPhi"))-(t0-t1))))
+		}
+	}
+	return out
+}
+
+// catSnap: lines + cover của 1 bản chụp (hoặc của key) theo quyền hạng mục.
+func (s *Service) catSnap(lines, cover any, cr contracts.CatRules) (any, any) {
+	seen := s.catSnapLines(lines, cr)
+	return seen, catCover(cover, jsval.AsArray(lines), jsval.AsArray(seen), cr)
+}
+
+// catHist: lịch sử báo giá theo quyền hạng mục: snap.lines, snap.cover, snap.pt (ptHid: [] như bgSnap_ khi không có bảng Phần
+// thô) và key (dựng lại từ phần đã lọc).
+func (s *Service) catHist(v any, cr contracts.CatRules, ptHid bool) any {
+	return mapEach(v, func(e *omap.Map) {
+		if sn := jsval.AsMap(e.Val("snap")); sn != nil {
+			sn = sn.Clone()
+			ls, cv := s.catSnap(sn.Val("lines"), sn.Val("cover"), cr)
+			if sn.Has("lines") {
+				sn.Set("lines", ls)
+			}
+			if sn.Has("cover") {
+				sn.Set("cover", cv)
+			}
+			if ptHid && sn.Has("pt") {
+				sn.Set("pt", []any{})
+			}
+			e.Set("snap", sn)
+		}
+		if k, ok := e.Get("key"); ok {
+			e.Set("key", s.catKey(jsval.AsString(k), cr, ptHid))
+		}
+	})
+}
+
+// catKey: key của bản chụp (xem stripKey) theo quyền hạng mục; đọc không ra -> "".
+func (s *Service) catKey(key string, cr contracts.CatRules, ptHid bool) string {
+	v, err := omap.DecodeString(key)
+	arr, ok := v.([]any)
+	if err != nil || !ok || len(arr) < 6 {
+		return ""
+	}
+	out := append([]any(nil), arr...)
+	out[0], out[1] = s.catSnap(arr[0], arr[1], cr)
+	if ptHid {
+		out[5] = []any{}
+	}
+	k, err := omap.MarshalString(out)
+	if err != nil {
+		return ""
+	}
+	return k
+}
+
+// fillCatLine: trường của dòng bản chụp mới mà người ghi không thấy (CatLines đặt rỗng ở histTabs, cùng luật lúc đọc) lấy theo
+// dòng đang lưu src.
+func (s *Service) fillCatLine(l, src *omap.Map, cr contracts.CatRules) {
+	lc, ok := s.lines.(lineCatter)
+	if cr == nil || src == nil || !ok {
+		return
+	}
+	seen := lc.CatLines(cr, histTabs, []any{src})
+	if len(seen) == 0 {
+		return // dòng bị ẩn: người ghi không có dòng này trong bản chụp
+	}
+	m := jsval.AsMap(seen[0])
+	for _, k := range snapFields {
+		v := src.Val(k)
+		if !jsval.IsNullish(v) && v != "" && !sameJSON(m.Val(k), v) {
+			l.Set(k, v)
+		}
+	}
+}
+
+// snapFields = BG_SNAP_F (frontend lib/quote.js): trường của dòng bản chụp (trừ lineId, extra).
+var snapFields = []string{"nhom", "tang", "khuVuc", "maBanVe", "maSP", "ten", "thuongHieu", "ncc", "moTa", "kichThuoc", "hinhAnh", "dvt",
+	"soLuong", "donGiaVon", "chietKhau", "lnPct", "donGiaBan", "ckKhach", "trangThai", "ghiChu"}
 
 // snapKey = bgSnapKey_ (frontend lib/quote.js): JSON của [lines, cover, opt, nodes, proj, pt, gd] với khoá xếp theo tên, bỏ null.
 func snapKey(sn *omap.Map) (string, error) {

@@ -361,6 +361,9 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 	data := [][]any{{"3.2", "PHẦN HOÀN THIỆN CƠ BẢN", "", "m2", kl, donGia, total32, 1.0, ""}}
 	const dash = " — "
 	for _, s := range subs {
+		if h.catHidden(s) { // quyền hạng mục: không có dòng cho hạng mục bị ẩn
+			continue
+		}
 		cov, chiPhi := covBy[s], byStt[s]
 		// thương hiệu / NCC thật sự có trong hạng mục này của dự án (không trùng, tối đa 8)
 		var sup [][2]string
@@ -374,8 +377,11 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 				continue
 			}
 			th, nc := jsval.Trim(jsval.StrOr(jsval.Get(l, "thuongHieu"), "")), jsval.Trim(jsval.StrOr(jsval.Get(l, "ncc"), ""))
-			if h != nil && h.th {
+			if h != nil && (h.th || (h.cat != nil && h.cat.Denied("export", c, "thuongHieu", "view"))) {
 				th = ""
+			}
+			if h != nil && h.cat != nil && h.cat.Denied("export", c, "ncc", "view") {
+				nc = ""
 			}
 			if th == "" && nc == "" {
 				continue
@@ -967,6 +973,7 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		}
 		lines = kept
 	}
+	lines = h.catLines(lines) // quyền hạng mục: dòng bị ẩn ở tab Xuất báo giá không có trong file
 	excols, err := exCols(cols)
 	if err != nil {
 		return nil, nil, err
@@ -996,6 +1003,9 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 	if err != nil {
 		return nil, nil, err
 	}
+	if h != nil && h.cat != nil { // quyền hạng mục: chi phí mục lá không gồm dòng của hạng mục bị ẩn
+		all = catCoverCost(all, q.Lines, h.catHidden)
+	}
 	cover := []any{}
 	for _, c := range all {
 		// an là {} của JS: mục có đoạn đầu của stt trùng tên thuộc tính của Object.prototype luôn bị coi là đã ẩn
@@ -1004,7 +1014,7 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		for i := 1; i <= len(parts) && !hide; i++ {
 			hide = an[strings.Join(parts[:i], ".")]
 		}
-		if !hide {
+		if !hide && !h.catHidden(jsval.ToString(jsval.Get(c, "stt"))) {
 			cover = append(cover, c)
 		}
 	}
@@ -1029,7 +1039,7 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		return nil, nil, err
 	}
 	buildSection32(ws, p, cover, lines, h)
-	if pt := jsval.AsArray(phanTho); len(pt) > 0 {
+	if pt := jsval.AsArray(phanTho); len(pt) > 0 && !h.catHidden("3.1") {
 		if ws, err = wb.addWorksheet("3.1 Phần thô"); err != nil {
 			return nil, nil, err
 		}
@@ -1096,7 +1106,9 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 					vp = jsval.ToNumber(v)
 				}
 			}
-			if err := s.buildDetailSheet(ctx, ws, c.items, p, cc, c.name, vp, h != nil && h.tt); err != nil {
+			// cột Thành tiền bị bỏ xem ở hạng mục: không in dòng tổng (như h.tt)
+			anTT := h != nil && (h.tt || (h.cat != nil && h.cat.Denied("export", c.name, "thanhTien", "view")))
+			if err := s.buildDetailSheet(ctx, ws, c.items, p, h.catKeep(cc, c.name), c.name, vp, anTT); err != nil {
 				return nil, nil, err
 			}
 		}

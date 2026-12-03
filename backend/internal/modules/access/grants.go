@@ -1,6 +1,7 @@
 package access
 
 import (
+	"sort"
 	"strings"
 
 	apperr "qspro-backend/internal/shared/errors"
@@ -59,20 +60,21 @@ func (s Set) addDenies(o ...Set) {
 			}
 		}
 	}
+	s.addCats(o...)
 }
 
 // tabsOnly: chỉ phần quyền tab (không mục nào bị bỏ).
 func (s Set) tabsOnly() Set {
 	out := Set{}
 	for k, tabs := range s {
-		if !strings.HasPrefix(k, DenyKey) {
+		if !strings.HasPrefix(k, DenyKey) && !strings.HasPrefix(k, CatKey) {
 			out[k] = tabs
 		}
 	}
 	return out
 }
 
-// onlyDenies: chỉ các mục bị bỏ.
+// onlyDenies: chỉ các mục bị bỏ (cả quyền hạng mục).
 func (s Set) onlyDenies() Set {
 	out := Set{}
 	out.addDenies(s)
@@ -85,7 +87,7 @@ func (s Set) hasDenies() bool {
 			return true
 		}
 	}
-	return false
+	return s.hasCats()
 }
 
 // fullSet: mọi thao tác của mọi tab (super; công ty / admin chưa bị giới hạn).
@@ -138,18 +140,60 @@ func firstOutside(want, have Set) (module, tab, action string, ok bool) {
 			if a := firstAction(w &^ have.get(m.Key, t.Key)); a != "" {
 				return m.Key, t.Key, a, true
 			}
-			if !dens || w == 0 {
+			if w == 0 {
 				continue
 			}
-			for _, it := range t.Items {
-				id := itemID(t.Key, it.Key)
-				if a := firstAction(w & have.denied(m.Key, id) &^ want.denied(m.Key, id)); a != "" {
-					return m.Key, id, a, true
+			if dens {
+				for _, it := range t.Items {
+					id := itemID(t.Key, it.Key)
+					if a := firstAction(w & have.denied(m.Key, id) &^ want.denied(m.Key, id)); a != "" {
+						return m.Key, id, a, true
+					}
 				}
+			}
+			if id, a := catOutside(m, t, w, want, have); a != "" {
+				return m.Key, id, a, true
 			}
 		}
 	}
 	return "", "", "", false
+}
+
+// catOutside: hạng mục đầu tiên (thứ tự cây) mà have bỏ (dòng / cột) còn want không bỏ, ở tab t (thao tác tab của want: w).
+// Xét mã của cả hai bên: want đặt riêng {} ở con (3.2) của mã have bỏ (3) cũng là vượt.
+func catOutside(m Module, t Tab, w mask, want, have Set) (string, string) {
+	items := catItems[m.Key][t.Key]
+	if items == nil || len(have[CatKey+m.Key]) == 0 {
+		return "", ""
+	}
+	set := map[string]bool{}
+	have.catCodes(m.Key, t.Key, set)
+	want.catCodes(m.Key, t.Key, set)
+	codes := make([]string, 0, len(set))
+	for c := range set {
+		codes = append(codes, c)
+	}
+	sort.Slice(codes, func(i, j int) bool { return codeLess(codes[i], codes[j]) })
+	for _, code := range codes {
+		id := catID(t.Key, code)
+		if a := firstAction(w & have.catDenied(m.Key, t.Key, code, CatRow) & actionBit["view"] &^ want.catDenied(m.Key, t.Key, code, CatRow)); a != "" {
+			return id + itemSep + CatRow, a
+		}
+		for _, it := range t.Items {
+			if items[it.Key] == 0 {
+				continue
+			}
+			hb := have.catDenied(m.Key, t.Key, code, it.Key) & items[it.Key]
+			wb := want.catDenied(m.Key, t.Key, code, it.Key) | want.denied(m.Key, itemID(t.Key, it.Key))
+			if wb&actionBit["view"] != 0 {
+				continue
+			}
+			if a := firstAction(w & hb &^ wb); a != "" {
+				return id + itemSep + it.Key, a
+			}
+		}
+	}
+	return "", ""
 }
 
 func firstAction(b mask) string {
@@ -188,6 +232,9 @@ func (s Set) Out() *omap.Map {
 		}
 		if d := s.denyOut(m, false); d != nil {
 			mo.Set(DenyKey, d)
+		}
+		if c := s.catOut(m, false); c != nil {
+			mo.Set(CatKey, c)
 		}
 		out.Set(m.Key, mo)
 	}
@@ -234,14 +281,21 @@ func withDenies(g *omap.Map, d Set) *omap.Map {
 	out := omap.New()
 	for _, m := range cat.Modules {
 		mo, _ := g.Val(m.Key).(*omap.Map)
-		if dm := all.denyOut(m, true); dm != nil {
+		dm, cm := all.denyOut(m, true), all.catOut(m, true)
+		if dm != nil || cm != nil {
 			if mo == nil {
 				mo = omap.New()
 			} else {
 				mo = mo.Clone()
 				mo.Delete(DenyKey)
+				mo.Delete(CatKey)
 			}
-			mo.Set(DenyKey, dm)
+			if dm != nil {
+				mo.Set(DenyKey, dm)
+			}
+			if cm != nil {
+				mo.Set(CatKey, cm)
+			}
 		}
 		if mo != nil {
 			out.Set(m.Key, mo)
@@ -254,8 +308,14 @@ func withDenies(g *omap.Map, d Set) *omap.Map {
 func (s Set) deniesIn(g *omap.Map) Set {
 	out := Set{}
 	for _, m := range cat.Modules {
-		if d := s[DenyKey+m.Key]; len(d) > 0 && g.Has(m.Key) {
+		if !g.Has(m.Key) {
+			continue
+		}
+		if d := s[DenyKey+m.Key]; len(d) > 0 {
 			out[DenyKey+m.Key] = d
+		}
+		if c := s[CatKey+m.Key]; len(c) > 0 {
+			out[CatKey+m.Key] = c
 		}
 	}
 	return out
@@ -289,6 +349,7 @@ func expand(v any) Set {
 			out.put(m.Key, t.Key, star|maskOf(tabs.Val(t.Key)))
 		}
 		out.readDenies(m.Key, tabs.Val(DenyKey))
+		out.readCats(m.Key, tabs.Val(CatKey))
 	}
 	return out
 }
@@ -348,6 +409,12 @@ func parseGrants(v any) (*omap.Map, error) {
 				}
 				continue
 			}
+			if tk == CatKey {
+				if err := checkCats(m, tabs.Val(tk)); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			allowed := modMask[mk]
 			if tk != TabAll {
 				if tabMask[mk][tk] == 0 {
@@ -383,6 +450,10 @@ func parseGrants(v any) (*omap.Map, error) {
 		dens.readDenies(m.Key, tabs.Val(DenyKey))
 		if d := dens.denyOut(m, true); d != nil {
 			mo.Set(DenyKey, d)
+		}
+		dens.readCats(m.Key, tabs.Val(CatKey))
+		if c := dens.catOut(m, true); c != nil {
+			mo.Set(CatKey, c)
 		}
 		if mo.Len() > 0 {
 			out.Set(m.Key, mo)

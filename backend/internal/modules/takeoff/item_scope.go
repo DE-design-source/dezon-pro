@@ -69,13 +69,18 @@ func stripLine(l *omap.Map, h lineHide) *omap.Map {
 	return out
 }
 
-// VisibleLines: dòng (dạng lineToObj) mà a được thấy. Không bị ẩn gì -> trả chính slice đưa vào; ngược lại slice mới gồm bản sao.
+// VisibleLines: dòng (dạng lineToObj) mà a được thấy. Không bị ẩn gì -> trả chính slice đưa vào; ngược lại slice mới gồm bản sao
+// (quyền hạng mục: bỏ dòng không tab nào thấy, đặt rỗng trường bị bỏ xem - cat_scope.go).
 func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any) ([]any, error) {
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	if !h.any() {
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !h.any() && cr == nil {
 		return lines, nil
 	}
 	out := make([]any, len(lines))
@@ -85,6 +90,9 @@ func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any)
 		} else {
 			out[i] = l
 		}
+	}
+	if cr != nil {
+		out = newCatView(cr, lineTabs).lines(out)
 	}
 	return out, nil
 }
@@ -104,6 +112,13 @@ func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product,
 	if err != nil {
 		return nil, err
 	}
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := catCheckRow(cr, jsval.S(jsval.Or(jsval.AsMap(product).Val("nhom"), "")), "create"); err != nil {
+		return nil, err
+	}
 	if p := jsval.AsMap(product); p != nil && h.any() {
 		f, err := s.fillAdd(ctx, a, h, maDA, p)
 		if err != nil {
@@ -111,11 +126,18 @@ func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product,
 		}
 		product = f
 	}
+	if p := jsval.AsMap(product); p != nil && cr != nil {
+		f, sl, err := s.fillAddCat(ctx, a, cr, maDA, p, soLuong)
+		if err != nil {
+			return nil, err
+		}
+		product, soLuong = f, sl
+	}
 	r, err := s.AddLineGated(ctx, maDA, product, soLuong)
 	if err != nil {
 		return nil, err
 	}
-	return stripLine(r, h), nil
+	return newCatView(cr, lineTabs).line(stripLine(r, h)), nil
 }
 
 // AddBlankLineFor: AddBlankLine cho người gọi a.
@@ -124,16 +146,27 @@ func (s *Service) AddBlankLineFor(ctx context.Context, a *actor.Actor, maDA, opt
 	if err != nil {
 		return nil, err
 	}
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := catCheckRow(cr, jsval.S(jsval.Or(jsval.AsMap(opts).Val("nhom"), "")), "create"); err != nil {
+		return nil, err
+	}
 	r, err := s.AddBlankLine(ctx, maDA, opts)
 	if err != nil {
 		return nil, err
 	}
-	return stripLine(r, h), nil
+	return newCatView(cr, lineTabs).line(stripLine(r, h)), nil
 }
 
-// UpdateLineFor: UpdateLine cho người gọi a - bỏ khoá đang bị ẩn khỏi fields, từ chối trường bị bỏ quyền sửa.
+// UpdateLineFor: UpdateLine cho người gọi a - bỏ khoá đang bị ẩn khỏi fields, từ chối trường bị bỏ quyền sửa (cả theo hạng mục).
 func (s *Service) UpdateLineFor(ctx context.Context, a *actor.Actor, lineID, fields any) (*omap.Map, error) {
 	h, err := s.hideOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := s.catRules(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -144,11 +177,20 @@ func (s *Service) UpdateLineFor(ctx context.Context, a *actor.Actor, lineID, fie
 		}
 		fields = g
 	}
+	if cr != nil {
+		g, err := s.catScopeUpdate(ctx, cr, lineID, jsval.AsMap(fields))
+		if err != nil {
+			return nil, err
+		}
+		if g != nil {
+			fields = g
+		}
+	}
 	r, err := s.UpdateLine(ctx, lineID, fields)
 	if err != nil {
 		return nil, err
 	}
-	return stripLine(r, h), nil
+	return newCatView(cr, lineTabs).line(stripLine(r, h)), nil
 }
 
 // DeleteLineFor: DeleteLine; người không thấy giá xoá dòng thì nhớ bản đầy đủ để hoàn tác (thêm lại dòng) không mất giá.
@@ -157,14 +199,22 @@ func (s *Service) DeleteLineFor(ctx context.Context, a *actor.Actor, lineID any)
 	if err != nil {
 		return nil, err
 	}
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	var old *omap.Map
-	if h.any() {
-		rows, err := s.repo.FindLine(ctx, lineID)
-		if err != nil {
+	if h.any() || cr != nil {
+		if old, err = s.catOldLine(ctx, lineID); err != nil {
 			return nil, err
 		}
-		if len(rows) > 0 && rows[0] != nil {
-			old = lineToObj(rows[0])
+		if old != nil {
+			if err := catCheckRow(cr, jsval.S(old.Val("nhom")), "delete"); err != nil {
+				return nil, err
+			}
+		}
+		if !h.any() && !newCatView(cr, lineTabs).blanks(old) {
+			old = nil // không có gì bị che: hoàn tác gửi đủ dữ liệu
 		}
 	}
 	r, err := s.DeleteLine(ctx, lineID)

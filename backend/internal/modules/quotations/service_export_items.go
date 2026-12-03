@@ -13,11 +13,12 @@ import (
 
 // exportHide: những gì phải bỏ khỏi file; nil = không bỏ gì.
 type exportHide struct {
-	cols map[string]bool // khoá cột (kể cả khoá thô của dòng)
-	ncc  bool            // cột NHÀ CUNG CẤP của sheet 3.2
-	th   bool            // thương hiệu trong cột NHÀ CUNG CẤP của sheet 3.2
-	tt   bool            // dòng cộng theo tầng / hạng mục của sheet chi tiết
-	pt   bool            // giá nhà thầu của sheet 3.1
+	cols map[string]bool    // khoá cột (kể cả khoá thô của dòng)
+	ncc  bool               // cột NHÀ CUNG CẤP của sheet 3.2
+	th   bool               // thương hiệu trong cột NHÀ CUNG CẤP của sheet 3.2
+	tt   bool               // dòng cộng theo tầng / hạng mục của sheet chi tiết
+	pt   bool               // giá nhà thầu của sheet 3.1
+	cat  contracts.CatRules // quyền hạng mục (tab export): dòng / mục tờ bìa bị ẩn, cột bị bỏ theo hạng mục; nil = không giới hạn
 }
 
 // exportColItems: khoá cột -> mục của tab export (thiếu mục nào là bỏ cột).
@@ -108,5 +109,72 @@ func (h *exportHide) keep(cols []exCol) []exCol {
 
 // ExportBaoGiaFor = ExportBaoGia theo quyền mục nhỏ của a (cổng rpc / REST gọi hàm này).
 func (s *Service) ExportBaoGiaFor(ctx context.Context, a *actor.Actor, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts any) (*ExportFile, error) {
-	return s.exportBaoGia(ctx, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts, s.exportHideOf(ctx, a))
+	h := s.exportHideOf(ctx, a)
+	cr, err := s.catRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if cr != nil {
+		if h == nil {
+			h = &exportHide{cols: map[string]bool{}}
+		}
+		h.cat = cr
+	}
+	return s.exportBaoGia(ctx, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts, h)
+}
+
+// ───────────── quyền theo hạng mục (tab Xuất báo giá) ─────────────
+
+// catRules: luật hạng mục của a ở QS; nil = không giới hạn. Lỗi đọc quyền trả nguyên (không xuất thiếu im lặng).
+func (s *Service) catRules(ctx context.Context, a *actor.Actor) (contracts.CatRules, error) {
+	if s.access == nil || a == nil {
+		return nil, nil
+	}
+	return contracts.CatRulesOf(s.access, ctx, a, "qs")
+}
+
+// catHidden: mã hạng mục code bị ẩn ở tab Xuất báo giá.
+func (h *exportHide) catHidden(code string) bool {
+	return h != nil && h.cat != nil && h.cat.Hidden("export", code)
+}
+
+// catLines: bỏ dòng thuộc hạng mục bị ẩn.
+func (h *exportHide) catLines(lines []any) []any {
+	if h == nil || h.cat == nil {
+		return lines
+	}
+	out := []any{}
+	for _, l := range lines {
+		if !h.catHidden(jsval.S(jsval.Get(l, "nhom"))) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// catKeep: cột của sheet hạng mục code bỏ thêm cột có mục bị bỏ xem ở hạng mục đó (như keep: còn STT + tên khi hết cột).
+func (h *exportHide) catKeep(cols []exCol, code string) []exCol {
+	if h == nil || h.cat == nil {
+		return cols
+	}
+	out := make([]exCol, 0, len(cols))
+	for _, c := range cols {
+		drop := false
+		for _, it := range exportColItems[jsval.ToString(c.K)] {
+			if h.cat.Denied("export", code, it, "view") {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 && len(cols) > 0 {
+		for _, k := range []string{"stt", "ten"} {
+			st := exportStyMap[k]
+			out = append(out, exCol{K: k, Label: st.Label, W: st.W, Al: st.Al, Wrap: st.Wrap, Bold: st.Bold})
+		}
+	}
+	return out
 }

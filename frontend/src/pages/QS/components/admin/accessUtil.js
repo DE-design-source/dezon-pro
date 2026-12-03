@@ -3,11 +3,17 @@
    (backend/internal/modules/access/catalog.json). Bản máy chủ: access/grants.go (expand, legacyCompany, legacyStaff).
    Cấp 4 (mục nhỏ trong tab, tab.items): mỗi module có khoá dành riêng "!" = danh sách BỎ {tab: {mục: [thao tác bị bỏ]}}.
    Không có = được theo quyền tab; bỏ "view" = bỏ luôn mọi thao tác của mục. Tab không được xem thì không tính (đếm, hiển thị) danh sách bỏ,
-   nhưng đọc / sửa / lưu vẫn giữ để bật lại tab không tự mở lại mục đã ẩn. Danh sách bỏ của trần không chép vào tập đang lưu (clipOwn). */
+   nhưng đọc / sửa / lưu vẫn giữ để bật lại tab không tự mở lại mục đã ẩn. Danh sách bỏ của trần không chép vào tập đang lưu (clipOwn).
+   Quyền theo hạng mục (tab có "cats": true, mã cây TREE): khoá dành riêng "^" = {tab: {mã: {"*": ["view"] (ẩn dòng), mục cột: [thao tác bị bỏ]}}},
+   mã theo thứ tự cây; hạng mục không đặt riêng theo cha gần nhất có đặt, {} = đặt riêng không bỏ gì. Bản máy chủ: access/cats.go. */
 import { GRANT_TABS } from '../../state/store'
 
 const TAB_ALL = '*'
 const DENY = '!'
+const CAT = '^'
+const CAT_ROW = '*'
+const CAT_GROUP = 'Cột của bảng'
+const CODE_RE = /^[0-9]{1,3}(\.[0-9]{1,3}){0,5}$/
 // Module khoá theo tính năng công ty (grants.go legacyFeatureModules) + module QS (mỗi tab = 1 khoá cũ)
 const FEATURE_MODULES = { kinhdoanh: 1, thietke: 1, thicong: 1, hr: 1, muahang: 1 }
 const QS = 'qs'
@@ -43,6 +49,77 @@ function normDeny(m, srcs, tabOk) {
 }
 const viewOk = mo => t => arr(mo[t]).indexOf('view') >= 0
 
+/* ---------- Quyền theo hạng mục (khoá "^") ---------- */
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
+const parentCode = c => (c.lastIndexOf('.') > 0 ? c.slice(0, c.lastIndexOf('.')) : '')
+// Thứ tự cây: 3.2.10 sau 3.2.9, cha trước con (cats.go codeLess)
+const codeCmp = (a, b) => {
+  const pa = a.split('.'), pb = b.split('.')
+  for (let i = 0; i < pa.length && i < pb.length; i++) if (+pa[i] !== +pb[i]) return +pa[i] - +pb[i]
+  return pa.length - pb.length
+}
+const rowHidden = e => arr(e && e[CAT_ROW]).indexOf('view') >= 0
+
+/* Các mục đặt được theo hạng mục của tab: mục nhóm "Cột của bảng" */
+export const catCols = tab => (tab && tab.cats ? tabItems(tab).filter(it => it.group === CAT_GROUP) : [])
+
+/* 1 mục hạng mục theo danh mục: ẩn dòng = chỉ {"*": ["view"]}; cột lạ / thao tác lạ bị bỏ; null = không phải object */
+function normCatEntry(tab, e) {
+  if (!isObj(e)) return null
+  if (rowHidden(e)) return { [CAT_ROW]: ['view'] }
+  const out = {}
+  catCols(tab).forEach(it => {
+    const l = arr(e[it.key])
+    const acts = l.length ? denyActs(it, l) : []
+    if (acts.length) out[it.key] = acts
+  })
+  return out
+}
+
+/* Mục đặt riêng gần nhất (chính nó hoặc cha) trong bảng mã của 1 tab: {code, entry} | null */
+function resolveIn(tc, code) {
+  if (!isObj(tc)) return null
+  for (let c = String(code || ''); c; c = parentCode(c)) if (isObj(tc[c])) return { code: c, entry: tc[c] }
+  return null
+}
+
+/* Thao tác a của mục item bị bỏ theo 1 bảng mã tc (dòng ẩn = bỏ hết) */
+function catDeniedIn(tc, code, item, a) {
+  const r = resolveIn(tc, code)
+  if (!r) return false
+  if (rowHidden(r.entry)) return true
+  if (item === CAT_ROW) return false
+  const l = arr(r.entry[item])
+  return l.indexOf(a) >= 0 || l.indexOf('view') >= 0
+}
+
+/* Quyền hạng mục của module m gộp (HỢP phần bị bỏ, mỗi nguồn tự tính con theo cha) từ các nguồn, chỉ tab tabOk -> {tab: {mã: mục}} | null.
+   1 nguồn = chuẩn hoá; nhiều nguồn = trải ra ở mọi mã có đặt ở bất kỳ nguồn nào (như cats.go addCats) */
+function normCats(m, srcs, tabOk) {
+  const out = {}
+  m.tabs.forEach(t => {
+    if (!t.cats || !tabOk(t.key)) return
+    const tcs = srcs.map(s => (isObj(s) && isObj(s[t.key]) ? s[t.key] : null)).filter(Boolean)
+    if (!tcs.length) return
+    const codes = []
+    tcs.forEach(tc => Object.keys(tc).forEach(c => { if (CODE_RE.test(c) && isObj(tc[c]) && codes.indexOf(c) < 0) codes.push(c) }))
+    codes.sort(codeCmp)
+    const to = {}
+    codes.forEach(c => {
+      if (tcs.length === 1) { to[c] = normCatEntry(t, tcs[0][c]); return }
+      if (tcs.some(tc => catDeniedIn(tc, c, CAT_ROW, 'view'))) { to[c] = { [CAT_ROW]: ['view'] }; return }
+      const e = {}
+      catCols(t).forEach(it => {
+        const acts = it.actions.filter(a => tcs.some(tc => catDeniedIn(tc, c, it.key, a)))
+        if (acts.length) e[it.key] = acts
+      })
+      to[c] = e
+    })
+    if (codes.length) out[t.key] = to
+  })
+  return Object.keys(out).length ? out : null
+}
+
 /* Chuẩn hoá theo danh mục: bỏ module / tab / thao tác / mục lạ, giữ thứ tự danh mục, bỏ ô rỗng.
    keepDeny: giữ cả danh sách bỏ của tab đang tắt xem (sửa / so / lưu: tắt rồi bật lại tab không tự mở lại mục đã ẩn) */
 export function normSet(s, cat, keepDeny = false) {
@@ -59,6 +136,8 @@ export function normSet(s, cat, keepDeny = false) {
     })
     const d = normDeny(m, [sm[DENY]], keepDeny ? () => true : viewOk(mo))
     if (d) mo[DENY] = d
+    const c = normCats(m, [sm[CAT]], keepDeny ? () => true : viewOk(mo))
+    if (c) mo[CAT] = c
     if (Object.keys(mo).length) out[m.key] = mo
   })
   return out
@@ -81,6 +160,8 @@ export function expandGrants(raw, cat) {
     })
     const d = normDeny(m, [g[DENY]], () => true)
     if (d) mo[DENY] = d
+    const c = normCats(m, [g[CAT]], () => true)
+    if (c) mo[CAT] = c
     if (Object.keys(mo).length) out[m.key] = mo
   })
   return out
@@ -152,7 +233,7 @@ export function itemGroups(tab) {
   return out
 }
 
-/* Giao với trần (ceil null = không giới hạn); mục nhỏ: HỢP danh sách bỏ của hai bên. Dùng để HIỂN THỊ / đếm, không dùng để lưu */
+/* Giao với trần (ceil null = không giới hạn); mục nhỏ, hạng mục: HỢP phần bị bỏ của hai bên. Dùng để HIỂN THỊ / đếm, không dùng để lưu */
 export function clipSet(s, ceil, cat) {
   const n = normSet(s, cat)
   if (!ceil) return n
@@ -160,18 +241,21 @@ export function clipSet(s, ceil, cat) {
   Object.keys(n).forEach(m => {
     const mo = {}
     Object.keys(n[m]).forEach(t => {
-      if (t === DENY) return
+      if (t === DENY || t === CAT) return
       const acts = n[m][t].filter(a => setHas(ceil, m, t, a))
       if (acts.length) mo[t] = acts
     })
-    const d = normDeny(cat.modules.find(x => x.key === m), [n[m][DENY], ceil[m] && ceil[m][DENY]], viewOk(mo))
+    const cm = cat.modules.find(x => x.key === m)
+    const d = normDeny(cm, [n[m][DENY], ceil[m] && ceil[m][DENY]], viewOk(mo))
     if (d) mo[DENY] = d
+    const c = normCats(cm, [n[m][CAT], ceil[m] && ceil[m][CAT]], viewOk(mo))
+    if (c) mo[CAT] = c
     if (Object.keys(mo).length) out[m] = mo
   })
   return out
 }
 
-/* Bản để LƯU: quyền tab giao với trần, danh sách bỏ giữ nguyên của chính tập s (kể cả tab đang tắt / bị trần cắt), không chép danh
+/* Bản để LƯU: quyền tab giao với trần, danh sách bỏ và quyền hạng mục giữ nguyên của chính tập s (kể cả tab đang tắt / bị trần cắt), không chép danh
    sách bỏ của trần - máy chủ giao lại lúc đọc, chép vào thì mục vẫn kẹt ẩn sau khi trần được mở */
 export function clipOwn(s, ceil, cat) {
   const n = normSet(s, cat, true)
@@ -180,7 +264,7 @@ export function clipOwn(s, ceil, cat) {
   Object.keys(n).forEach(m => {
     const mo = {}
     Object.keys(n[m]).forEach(t => {
-      if (t === DENY) { mo[DENY] = n[m][DENY]; return }
+      if (t === DENY || t === CAT) { mo[t] = n[m][t]; return }
       const acts = n[m][t].filter(a => setHas(ceil, m, t, a))
       if (acts.length) mo[t] = acts
     })
@@ -189,12 +273,24 @@ export function clipOwn(s, ceil, cat) {
   return out
 }
 
-/* Chỉ phần quyền tab, không mang danh sách bỏ */
+/* Chỉ phần quyền tab, không mang danh sách bỏ, quyền hạng mục */
 export function tabsOnly(s) {
   const out = {}
   Object.keys(s || {}).forEach(m => {
     const mo = { ...s[m] }
     delete mo[DENY]
+    delete mo[CAT]
+    if (Object.keys(mo).length) out[m] = mo
+  })
+  return out
+}
+
+/* Bỏ quyền hạng mục, giữ quyền tab + danh sách bỏ: chế độ "Theo mặc định cũ" không có hạng mục đặt riêng (phần trong fallback là của trần) */
+export function dropCats(s) {
+  const out = {}
+  Object.keys(s || {}).forEach(m => {
+    const mo = { ...s[m] }
+    delete mo[CAT]
     if (Object.keys(mo).length) out[m] = mo
   })
   return out
@@ -225,23 +321,173 @@ export function fullSet(cat) {
 /* Tập quyền -> grants gửi máy chủ. wildcard: module đủ mọi thao tác ở mọi tab ghi gọn {"*": [...]}
    (tab thêm vào danh mục sau này tự có) - dùng cho trần công ty.
    Module có mục nhỏ luôn gửi "!" (không bỏ mục nào = {}) để máy chủ thay danh sách bỏ đang lưu (không gửi = giữ); gửi cả mục bị bỏ
-   của tab đang tắt */
+   của tab đang tắt. Module có tab đặt theo hạng mục cũng luôn gửi "^" (không có = {}) */
 export function toGrants(s, cat, wildcard = false) {
   const n = normSet(s, cat, true)
   if (!cat) return n
   const out = {}
   cat.modules.forEach(m => {
     const hasItems = m.tabs.some(t => tabItems(t).length)
-    if (!n[m.key] && !hasItems) return
+    const hasCats = m.tabs.some(t => t.cats)
+    if (!n[m.key] && !hasItems && !hasCats) return
     let mo = { ...n[m.key] }
     const deny = mo[DENY] || {}
+    const cats = mo[CAT] || {}
     delete mo[DENY]
+    delete mo[CAT]
     if (wildcard && m.tabs.every(t => arr(mo[t.key]).length === t.actions.length)) {
       mo = { [TAB_ALL]: cat.actions.map(a => a.key).filter(a => m.tabs.some(t => t.actions.indexOf(a) >= 0)) }
     }
     if (hasItems) mo[DENY] = deny
+    if (hasCats) mo[CAT] = cats
     out[m.key] = mo
   })
+  return out
+}
+
+/* ---------- Quyền theo hạng mục: đọc / sửa 1 hạng mục (mã code) của tab t ---------- */
+const catTab = (s, m, t) => (s && s[m] && isObj(s[m][CAT]) && isObj(s[m][CAT][t]) ? s[m][CAT][t] : null)
+
+/* Mục đặt riêng gần nhất (chính nó hoặc cha) của hạng mục: {code, entry} | null (không có = không giới hạn) */
+export const catEntry = (s, m, t, code) => resolveIn(catTab(s, m, t), code)
+
+/* Hạng mục code ở tab t: dòng bị ẩn (item "*") / thao tác a của cột item bị bỏ - chỉ theo quyền hạng mục, không tính "!" của tab */
+export const catDenied = (s, m, t, code, item = CAT_ROW, a = 'view') => catDeniedIn(catTab(s, m, t), code, item, a)
+
+/* Trạng thái hiển thị: kind 'own' (đặt riêng) | 'inherit' (theo cha có đặt) | 'default' (không ai đặt);
+   from = mã đang quyết định; entry = mục đang áp dụng ({} khi không có); hidden = dòng bị ẩn; cols = số cột bị bỏ;
+   upHidden = hạng mục cha (theo cha gần nhất có đặt, mã upFrom) đang ẩn dòng */
+export function catState(s, m, t, code) {
+  const r = catEntry(s, m, t, code)
+  const e = r ? r.entry : {}
+  const up = resolveIn(catTab(s, m, t), parentCode(code))
+  return {
+    upHidden: !!up && rowHidden(up.entry),
+    upFrom: up ? up.code : '',
+    kind: !r ? 'default' : r.code === code ? 'own' : 'inherit',
+    from: r ? r.code : '',
+    entry: e,
+    hidden: rowHidden(e),
+    cols: rowHidden(e) ? 0 : Object.keys(e).filter(k => k !== CAT_ROW && arr(e[k]).length).length,
+  }
+}
+
+const sameEntry = (tab, a, b) => JSON.stringify(normCatEntry(tab, a)) === JSON.stringify(normCatEntry(tab, b))
+
+/* Sửa bảng mã của tab t trên bản sao của s: fn(tc) -> tập quyền mới đã chuẩn hoá (giữ cả tab đang tắt) */
+function editCats(s, cat, m, t, fn) {
+  const next = JSON.parse(JSON.stringify(s || {}))
+  const mo = next[m] = next[m] || {}
+  const cm = mo[CAT] = isObj(mo[CAT]) ? mo[CAT] : {}
+  const tc = cm[t] = isObj(cm[t]) ? cm[t] : {}
+  fn(tc)
+  if (!Object.keys(tc).length) delete cm[t]
+  if (!Object.keys(cm).length) delete mo[CAT]
+  return normSet(next, cat, true)
+}
+
+/* Mục riêng của các hạng mục con (cả cháu) của code ở tab t: {mã: mục} (bản sao) - để giữ lại trước khi ẩn cả nhánh.
+   self: lấy cả mục riêng của chính code (ẩn sẽ ghi đè mục đó) */
+export function catBranch(s, m, t, code, self = false) {
+  const tc = catTab(s, m, t) || {}
+  const out = {}
+  Object.keys(tc).forEach(c => {
+    if ((c.indexOf(code + '.') === 0 || (self && c === code)) && isObj(tc[c])) out[c] = JSON.parse(JSON.stringify(tc[c]))
+  })
+  return out
+}
+
+/* Hiện / ẩn dòng của hạng mục. Ẩn: đặt riêng {"*": ["view"]} và bỏ mục riêng của các hạng mục con (cả nhánh ẩn theo).
+   Hiện lại hạng mục đang ẩn riêng: bỏ mục riêng (về theo cha / mặc định); restore = {mã: mục} (catBranch(..., true) lúc ẩn):
+   đặt lại mục riêng cũ của chính code (nếu không phải ẩn dòng) và của mã con chưa có mục riêng */
+export function setCatRow(s, cat, m, t, code, on, restore = null) {
+  return editCats(s, cat, m, t, tc => {
+    if (!on) {
+      Object.keys(tc).forEach(c => { if (c.indexOf(code + '.') === 0) delete tc[c] })
+      tc[code] = { [CAT_ROW]: ['view'] }
+      return
+    }
+    if (!isObj(tc[code]) || !rowHidden(tc[code])) return
+    delete tc[code]
+    const mine = restore && restore[code]
+    if (isObj(mine) && !rowHidden(mine)) tc[code] = JSON.parse(JSON.stringify(mine))
+    Object.keys(restore || {}).forEach(c => {
+      if (c.indexOf(code + '.') === 0 && !isObj(tc[c]) && isObj(restore[c])) tc[c] = JSON.parse(JSON.stringify(restore[c]))
+    })
+  })
+}
+
+/* Bật / tắt thao tác action của cột item ở hạng mục code (cùng luật setItem: tắt Xem = tắt Sửa, bật Sửa = bật Xem, bật Xem không tự
+   bật Sửa trừ khi ô Sửa không bấm được). Hạng mục đang theo cha: chép mục của cha thành mục riêng rồi mới sửa;
+   sửa xong giống hệt phần nhận từ cha thì bỏ mục riêng. Dòng đang ẩn: không đổi.
+   ceil: trần (cả quyền hạng mục của trần) để biết ô Sửa có bấm được không */
+export function setCatItem(s, cat, m, t, code, item, action, on, ceil = null) {
+  const tab = findTab(cat, m, t)
+  const it = catCols(tab).find(x => x.key === item)
+  if (!it || it.actions.indexOf(action) < 0) return s
+  const can = a => setHas(s, m, t, a) && !itemDenied(s, m, t, item, a) &&
+    (!ceil || (itemHas(ceil, m, t, item, a) && !catDenied(ceil, m, t, code, item, a)))
+  let same = false
+  const next = editCats(s, cat, m, t, tc => {
+    if (!isObj(tc[code])) {
+      const up = resolveIn(tc, code)
+      tc[code] = up ? JSON.parse(JSON.stringify(up.entry)) : {}
+    }
+    const e = tc[code]
+    if (rowHidden(e)) { same = true; return }
+    const cur = denyActs(it, arr(e[item]))
+    let l = cur
+    if (action === 'view') {
+      if (!on) l = it.actions.slice()
+      else if (cur.indexOf('view') >= 0) l = cur.filter(a => a !== 'view' && can(a))
+    }
+    else if (on) l = cur.filter(a => a !== action && a !== 'view')
+    else if (cur.indexOf(action) < 0) l = cur.concat(action)
+    if (l.length) e[item] = l
+    else delete e[item]
+    // giống hệt phần nhận từ cha (không cha: không bỏ gì) -> bỏ mục riêng, về theo cha / mặc định
+    const up = resolveIn(tc, parentCode(code))
+    if (sameEntry(tab, e, up ? up.entry : {})) delete tc[code]
+  })
+  return same ? s : next
+}
+
+/* Bỏ mục riêng của hạng mục (về theo cha / mặc định) */
+export const clearCat = (s, cat, m, t, code) => editCats(s, cat, m, t, tc => { delete tc[code] })
+
+/* Mục riêng của hạng mục code là giới hạn từ trần, bỏ đi cũng không được: người lưu không phải super thì máy chủ gộp quyền hạng mục
+   của người lưu vào tập được lưu (access/service.go prepare, cats.go addCats: mọi mã trần có đặt đều thành mục riêng). Đúng khi trần
+   đặt riêng đúng mã code và phần bị bỏ sau khi gộp với trần như nhau dù giữ mục riêng hay về theo cha */
+export function catCeilFixed(s, cat, ceil, m, t, code) {
+  const tab = findTab(cat, m, t)
+  const tc = catTab(s, m, t)
+  const cc = catTab(ceil, m, t)
+  if (!tab || !tc || !cc || !isObj(tc[code]) || !isObj(cc[code])) return false
+  const rest = { ...tc }
+  delete rest[code]
+  const same = (item, a) => (catDeniedIn(cc, code, item, a) || catDeniedIn(tc, code, item, a)) ===
+    (catDeniedIn(cc, code, item, a) || catDeniedIn(rest, code, item, a))
+  return same(CAT_ROW, 'view') && catCols(tab).every(it => it.actions.every(a => same(it.key, a)))
+}
+
+/* Đếm mục riêng của tab t (hoặc mọi tab có hạng mục của module m khi t bỏ trống), chỉ tính tab được xem: own = số mã đặt riêng,
+   limited = số mã đặt riêng có giới hạn (ẩn dòng / bỏ cột), hidden = số mã ẩn dòng, codes = các mã có giới hạn */
+export function countCats(s, cat, m, t) {
+  const out = { own: 0, limited: 0, hidden: 0, codes: [] }
+  const mo = cat && cat.modules.find(x => x.key === m)
+  if (!mo) return out
+  mo.tabs.forEach(tb => {
+    if (!tb.cats || (t && tb.key !== t) || !setHas(s, m, tb.key, 'view')) return
+    const tc = catTab(s, m, tb.key) || {}
+    Object.keys(tc).forEach(c => {
+      if (!isObj(tc[c])) return
+      out.own++
+      const st = catState(s, m, tb.key, c)
+      if (st.hidden) out.hidden++
+      if (st.hidden || st.cols) { out.limited++; out.codes.push(c) }
+    })
+  })
+  out.codes.sort(codeCmp)   // khoá dạng số ("3", "4") luôn đứng trước trong object JS: xếp lại theo cây
   return out
 }
 

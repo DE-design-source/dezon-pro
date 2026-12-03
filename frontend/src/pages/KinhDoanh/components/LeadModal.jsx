@@ -425,7 +425,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     if (mapBad() || fbBad() || srcBad(false)) return
     const type = form.type || ''
     onMergeInto(id, {
-      source: form.source,
+      source: srcK,   // lưu đúng tên kênh (nguồn cũ "Hotline Decox" -> Hotline)
       phone: form.phone.trim(),
       email: form.email.trim(),
       name: form.name.trim(),
@@ -515,7 +515,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       manager: form.manager.trim(),
       phone: form.phone.trim(),
       email: form.email.trim(),
-      source: form.source,
+      source: srcK,   // lưu đúng tên kênh (nguồn cũ "Hotline Decox" -> Hotline)
       address: form.address.trim(),
       projectType: type,
       scale,

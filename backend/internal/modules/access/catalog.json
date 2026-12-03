@@ -627,6 +627,7 @@
     {
      "key": "boc",
      "label": "Bóc tách",
+     "cats": true,
      "actions": [
       "view",
       "create",
@@ -1063,6 +1064,7 @@
     {
      "key": "chiphi",
      "label": "Chi phí",
+     "cats": true,
      "actions": [
       "view",
       "edit",
@@ -1308,6 +1310,7 @@
     {
      "key": "export",
      "label": "Xuất báo giá",
+     "cats": true,
      "actions": [
       "view",
       "create",

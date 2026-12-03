@@ -10,6 +10,8 @@ import { getState } from '../../state/store'
 import { getQ } from './quoteState'
 import { getTkCols } from '../breakdown/sheet/tkCols'
 import { tuyGop_ } from './tuyMau'
+import { lineVisible, visibleLines } from '../../lib/itemCols.js'
+import { qsHasCats } from '../../state/qsAccess'
 
 /* ptEnsure: Phần thô của dự án qua hàm dùng chung với tab Phần thô (ptEnsureVals_: projData, dự phòng localStorage pt_<maDA>,
    VAT phần thô mặc định theo VAT dự án), rồi tính trên BẢN SAO: ptSecTotals gán _kl / _tt / _ttnt lên từng dòng (như bản gốc)
@@ -26,8 +28,20 @@ export function ptState_(cur, projData) {
   return { phanTho: pt, ptVat: v.ptVat, ptErr: ptTinh_(pt, v.ptVat) }
 }
 
+/* Quyền theo hạng mục (tab export): bản để XEM / TÍNH của tab bỏ dòng, mục tờ bìa của hạng mục bị ẩn (mã tờ bìa = mã cây TREE)
+   và Phần thô khi 3.1 bị ẩn. Không đặt hạng mục: trả đúng ctx. */
+function ctxXem_(ctx) {
+  if (!qsHasCats('export')) return ctx
+  return {
+    ...ctx, lines: visibleLines('export', ctx.lines), cover: (ctx.cover || []).filter(c => lineVisible('export', String(c.stt))),
+    phanTho: lineVisible('export', '3.1') ? ctx.phanTho : [],
+  }
+}
+
 /* st = {cur, lines, projData, congTy, me, node} · q = quoteState · tk = {cols, order} của Bóc tách
-   snap = {v} khi xem lại 1 phiên bản đã chốt (bgWithSnap_): dữ liệu + giao diện lấy từ bản chụp v.snap */
+   snap = {v} khi xem lại 1 phiên bản đã chốt (bgWithSnap_): dữ liệu + giao diện lấy từ bản chụp v.snap
+   Trả ctx = bản xem (ctxXem_, theo quyền hạng mục) và full = bản đủ dữ liệu: bản chụp / mã phiên bản (sn, key), số chốt phiên bản và
+   tờ bìa ghi lên máy chủ luôn tính trên full để người bị giới hạn không làm mất / lệch dữ liệu của người khác. */
 export function quoteModel(st, q, tk, snap) {
   const cur = st.cur
   const pd = st.projData || {}
@@ -51,6 +65,9 @@ export function quoteModel(st, q, tk, snap) {
       bgOrg: gd && gd.org ? gd.org : ctx.bgOrg,
     }
     if (sn.pt) ptErr = ptTinh_(ctx.phanTho, ctx.ptVat)     // xem bản chụp: lỗi là của Phần thô trong bản chụp
+    const full = ctx
+    ctx = ctxXem_(ctx)
+    if (ctx.phanTho !== full.phanTho) ptErr = ''          // Phần thô bị ẩn: không chặn tab vì lỗi của nó
     if (gd) {
       ui = {
         ...ui, cols: gd.cols || ui.cols, colOrder: gd.ord && gd.ord.length ? gd.ord : ui.colOrder,
@@ -59,16 +76,19 @@ export function quoteModel(st, q, tk, snap) {
       }
     }
     const ver = bgVerInfo_(hist, ctx.cur, '', snap.v)
-    return { ctx, ui, hist, ver, ptErr, mau: bgMau_(ctx.bgCfg), pages: () => bgBuildPages(ctx, ui, ver, st.me) }
+    return { ctx, full, ui, hist, ver, ptErr, mau: bgMau_(ctx.bgCfg), pages: () => bgBuildPages(ctx, ui, ver, st.me) }
   }
   const gd = {
     cols: ui.cols, ord: ui.colOrder || [], bgOrd: ui.bgColOrder || [], w: ui.bgColW, bia: ui.coverMau,
     sec: ui.perSec, per: ui.per, org: pd.bgOrg || null,
   }
-  const sn = cur ? bgSnap_(ctx, gd) : null
+  const full = ctx
+  const sn = cur ? bgSnap_(full, gd) : null
   const key = sn ? bgSnapKey_(sn) : ''
   const ver = bgVerInfo_(hist, cur, key, null)
-  return { ctx, ui, gd, sn, key, hist, ver, ptErr, mau: bgMau_(ctx.bgCfg), pages: () => bgBuildPages(ctx, ui, ver, st.me) }
+  ctx = ctxXem_(full)
+  if (ctx.phanTho !== full.phanTho) ptErr = ''
+  return { ctx, full, ui, gd, sn, key, hist, ver, ptErr, mau: bgMau_(ctx.bgCfg), pages: () => bgBuildPages(ctx, ui, ver, st.me) }
 }
 
 /* Mô hình từ trạng thái MỚI NHẤT (dùng trong thao tác sau khi vừa ghi projData / tờ bìa) */

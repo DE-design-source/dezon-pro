@@ -5,6 +5,7 @@ import (
 
 	"qspro-backend/internal/modules/access"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
@@ -37,6 +38,12 @@ func (l legacyAccess) Can(ctx context.Context, a *actor.Actor, module, tab, acti
 func (l legacyAccess) LegacyAny(ctx context.Context, a *actor.Actor, module string) (bool, error) {
 	s, a := l.svc(a)
 	return s.LegacyAny(ctx, a, module)
+}
+
+// CatRules (contracts.CatChecker): quyền theo hạng mục thật (khoá "^" của grant).
+func (l legacyAccess) CatRules(ctx context.Context, a *actor.Actor, module string) (contracts.CatRules, error) {
+	s, a := l.svc(a)
+	return s.CatRules(ctx, a, module)
 }
 
 type legacyRepo struct {

@@ -83,6 +83,7 @@ var (
 	_ contracts.AccessChecker = (*Service)(nil)
 	_ contracts.AccessGranter = (*Service)(nil)
 	_ contracts.ItemChecker   = (*Service)(nil)
+	_ contracts.CatChecker    = (*Service)(nil)
 )
 
 // New tạo service.
@@ -342,6 +343,22 @@ func (s *Service) SecureHiddenErr(ctx context.Context, a *actor.Actor, module, s
 		}
 	}
 	return hidden, nil
+}
+
+// CatRules (contracts.CatChecker): luật hạng mục của a ở module; nil khi không có hạng mục nào bị giới hạn (super, chưa đặt).
+// Lỗi đọc quyền trả nguyên (đường đọc báo lỗi, không trả dữ liệu).
+func (s *Service) CatRules(ctx context.Context, a *actor.Actor, module string) (contracts.CatRules, error) {
+	if a == nil || a.IsSuper() || modIdx[module] == nil {
+		return nil, nil
+	}
+	eff, err := s.actorEffective(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if len(eff[CatKey+module]) == 0 {
+		return nil, nil
+	}
+	return catRules{eff: eff, module: module}, nil
 }
 
 // ---------- route ----------
@@ -772,6 +789,7 @@ func (s *Service) PinGrantedBy(ctx context.Context, a *actor.Actor, userID any) 
 
 // prepare: grants client gửi -> bản chuẩn hoá để lưu cho tài khoản uid ("" = trần công ty).
 //   - Module client không gửi khoá "!" (giao diện cũ) -> giữ mục bị bỏ đang lưu của module đó; có gửi (kể cả {}) -> thay.
+//     Khoá "^" (quyền hạng mục) cũng vậy.
 //   - Người lưu không phải super: mục người lưu bị bỏ (state.own) được thêm vào module có cấp quyền, không báo vượt quyền.
 func (s *Service) prepare(ctx context.Context, a *actor.Actor, ctID, uid string, grants any) (*omap.Map, error) {
 	g, err := parseGrants(grants)
@@ -786,8 +804,12 @@ func (s *Service) prepare(ctx context.Context, a *actor.Actor, ctID, uid string,
 		raw, _ := grants.(*omap.Map)
 		keep := expand(row.Val("quyen")).onlyDenies()
 		for _, m := range cat.Modules {
-			if mo, ok := raw.Val(m.Key).(*omap.Map); ok && mo.Has(DenyKey) {
+			mo, ok := raw.Val(m.Key).(*omap.Map)
+			if ok && mo.Has(DenyKey) {
 				delete(keep, DenyKey+m.Key)
+			}
+			if ok && mo.Has(CatKey) {
+				delete(keep, CatKey+m.Key)
 			}
 		}
 		g = withDenies(g, keep)

@@ -5,7 +5,7 @@
    useQsCan() -> (tab, action = 'view') => bool (vẽ lại khi quyền đổi); qsCan(tab, action) dùng ngoài React;
    denyQs(tab, action) báo "chưa được cấp quyền" (gộp các lần báo trùng) và trả true khi bị chặn. */
 import { useEffect, useMemo } from 'react'
-import { can as accCan, canItem as accCanItem, getAccess, loadAccessCatalog, useAccess } from '../../../services/accessService'
+import { can as accCan, canCat as accCanCat, canCatItem as accCanCatItem, canItem as accCanItem, getAccess, hasCats as accHasCats, loadAccessCatalog, useAccess } from '../../../services/accessService'
 import { canTab, getState, PERM_TABS, toast } from './store'
 
 // Quyền cũ (chưa nạp được quyền thực): trang phụ dùng chung quyền tab như tabAlias của store
@@ -32,6 +32,27 @@ export function useQsItem() {
   const a = useAccess()
   // hàm mới mỗi khi quyền đổi, không đổi thì giữ nguyên: dùng làm deps của useMemo / useEffect được
   return useMemo(() => (tab, item, action = 'view') => qsItem(tab, item, action), [a.grants, a.ready, a.error])   // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/* Quyền theo hạng mục (tab boc / chiphi / export; code = line.nhom, con theo cha): qsCat = xem được dòng; qsCatItem = cột item được
+   action ở dòng đó; qsHasCats = tab có đặt giới hạn theo hạng mục không. useQsCat() vẽ lại khi quyền đổi. */
+export function qsCat(tab, code) {
+  const a = getAccess()
+  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  return !!accCanCat('qs', tab, code)
+}
+export function qsCatItem(tab, code, item, action = 'view') {
+  const a = getAccess()
+  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  return !!accCanCatItem('qs', tab, code, item, action)
+}
+export function qsHasCats(tab) {
+  const a = getAccess()
+  return !!a.ready && accHasCats('qs', tab)
+}
+export function useQsCat() {
+  const a = useAccess()
+  return useMemo(() => ({ cat: qsCat, catItem: qsCatItem, has: qsHasCats, sig: a.grants }), [a.grants, a.ready, a.error])   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /* Thao tác tab hỗ trợ (danh mục máy chủ, nạp 1 lần); chưa nạp xong = null */

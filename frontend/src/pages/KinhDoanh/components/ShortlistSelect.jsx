@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getProjData, setProjData } from '../../QS/api/qsApi'
 import { srcFold } from '../utils'
+import { kenhCua } from '../nguon'
 
 /* Danh sách chọn nhanh của form khách hàng tiềm năng, lưu chung công ty: dữ liệu '__cty' khoá kdOptions {source: [...], manager: [...]}
    (mục người dùng tự thêm, nối sau danh sách mặc định). Nạp 1 lần, giữ ở cấp module để mọi form dùng chung. */
@@ -37,6 +38,12 @@ export function useMkChannels() {
 export function useMkAliases() {
   useEffect(load_, [])
   return useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => mkBiDanh, () => mkBiDanh)
+}
+/* Tên kênh hiển thị của nguồn khách: nguồn cũ "Hotline Decox", "Zalo X", tên cũ của kênh Marketing -> tên kênh hiện tại; nguồn khác giữ nguyên */
+export function useTenNguon() {
+  const mk = useMkChannels()
+  const bd = useMkAliases()
+  return useMemo(() => s => kenhCua(s, mk, bd) || String(s || '').trim(), [mk, bd])
 }
 /* Khoá dạng object trong kdOptions (vd rating = {mã lead: số sao 1-5}) */
 export function useKdMap(key) {

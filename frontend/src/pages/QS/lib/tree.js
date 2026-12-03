@@ -25,5 +25,14 @@ export function nodeCount(lines, code){
 export function customGroups(cur){ return (cur&&cur.nhomTuTao)?String(cur.nhomTuTao).split('|').map(function(s){return s.trim();}).filter(Boolean):[]; }
 // sản phẩm -> node cây đề mục qua "muc" (vd "Thiết bị đèn" -> 3.2.6.1)
 export function spNodeCodeOf_(p){ var muc=(p&&p.muc)||''; for(var i=0;i<TREE.length;i++){ if(TREE[i][1]===muc) return TREE[i][0]; } return ''; }
+// node đầu tiên của cây (bỏ 'X') qua được ok(code): ưu tiên node có dòng ghi đúng mã, rồi node có dòng (kể cả con), không có dòng thì
+// node đầu tiên qua được ok; không node nào qua: ''. lines nên là dòng xem được (dùng khi node đang chọn bị ẩn theo quyền hạng mục)
+export function firstNodeOk_(ok, lines){
+  var cs=TREE.filter(function(t){ return t[0]!=='X' && ok(t[0]); }).map(function(t){ return t[0]; });
+  var ls=lines||[];
+  for(var i=0;i<cs.length;i++){ if(ls.some(function(l){ return l.nhom===cs[i]; })) return cs[i]; }
+  for(var j=0;j<cs.length;j++){ if(nodeCount(ls, cs[j])) return cs[j]; }
+  return cs[0]||'';
+}
 // dòng thuộc hạng mục code (code rỗng = tất cả) - điều kiện lọc dùng ở duan.js:59-60, chiphi, muahang.js:120, baogia.js:944
 export function inNode_(l, code){ var c=String(l.nhom||''); return !code || c===code || c.indexOf(code+'.')===0; }

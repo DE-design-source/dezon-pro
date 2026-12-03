@@ -145,6 +145,36 @@ export function canItem(module, tab, item, action = 'view') {
   return !(Array.isArray(l) && (l.indexOf(action) >= 0 || l.indexOf('view') >= 0))
 }
 
+/* Quyền theo hạng mục (cây TREE của QS, mã "3.2.6.1" = line.nhom) ở tab có hạng mục (QS: boc, chiphi, export):
+   grants[module]["^"][tab][mã] = {"*": ["view"] (ẩn dòng), "<cột>": [thao tác bị bỏ]}. Hạng mục không đặt riêng theo cha gần nhất
+   có đặt ({} = đặt riêng, không bỏ gì). Máy chủ là nơi quyết định (bỏ dòng / số khỏi dữ liệu); ở đây để vẽ cho khớp. */
+function catEntry(module, tab, code) {
+  if (!applies(getSession().me)) return null
+  const r = ((A.grants[module] || EMPTY)['^'] || EMPTY)[tab]
+  if (!r) return null
+  for (let c = String(code || ''); c; c = c.lastIndexOf('.') > 0 ? c.slice(0, c.lastIndexOf('.')) : '') if (r[c]) return r[c]
+  return null
+}
+const bo = (l, action) => Array.isArray(l) && (l.indexOf(action) >= 0 || l.indexOf('view') >= 0)
+/* Tab có đặt quyền theo hạng mục cho tài khoản này không (không có thì mọi hạng mục theo quyền tab / mục như cũ) */
+export function hasCats(module, tab) {
+  if (!applies(getSession().me)) return false
+  const r = ((A.grants[module] || EMPTY)['^'] || EMPTY)[tab]
+  return !!(r && Object.keys(r).length)
+}
+/* Xem được dòng thuộc hạng mục code ở tab */
+export function canCat(module, tab, code) {
+  if (!can(module, tab)) return false
+  const e = catEntry(module, tab, code)
+  return !(e && bo(e['*'], 'view'))
+}
+/* Cột item (khoá mục của tab) được action ở dòng thuộc hạng mục code của tab (gồm cả mục bỏ chung của tab) */
+export function canCatItem(module, tab, code, item, action = 'view') {
+  if (!canItem(module, tab, item, action) || !canCat(module, tab, code)) return false
+  const e = catEntry(module, tab, code)
+  return !(e && bo(e[item], action))
+}
+
 /* Dấu vết mục bị bỏ của tài khoản đang đăng nhập, cho bản đệm / dữ liệu khởi động của QS (store.js): máy chủ không gửi số nhạy cảm
    khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó. '' = không bị bỏ mục nào; null = chưa biết */
 export function denySig() {
@@ -154,7 +184,12 @@ export function denySig() {
   const out = []
   Object.keys(A.grants).forEach(m => {
     const d = A.grants[m]['!']
-    if (d && Object.keys(d).length) out.push([m, d, Object.keys(A.grants[m]).filter(t => tabOk(A.grants[m][t], 'view'))])
+    const c = A.grants[m]['^']
+    const hasC = c && Object.keys(c).length
+    if ((d && Object.keys(d).length) || hasC) {
+      const x = [m, d || {}, Object.keys(A.grants[m]).filter(t => tabOk(A.grants[m][t], 'view'))]
+      out.push(hasC ? x.concat([c]) : x)
+    }
   })
   return out.length ? JSON.stringify(out) : ''
 }
@@ -186,7 +221,7 @@ export function useAccess() {
   const a = useSyncExternalStore(subscribe, snap)
   return {
     ready: a.ready && !!s.me && a.uid === uidOf(s.me),
-    can, canItem, tabs,
+    can, canItem, canCat, canCatItem, hasCats, tabs,
     grants: a.grants, grantable: a.grantable, error: a.error,
     reload: reloadAccess,
   }

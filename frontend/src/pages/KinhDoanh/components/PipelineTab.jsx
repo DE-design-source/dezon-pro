@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { STAGES, STAGE_LABEL, BID_STAGES, BID_LABEL, DEPT_COLOR, DEPT_SHORT, DEPT_TINT } from '../../../data/kinhDoanhData'
 import { fmtTy, stageAccent, bidAccent, sourceColor, srcFold, srcLabels, noDau, duplicateIndex, phoneNorms } from '../utils'
-import { useKdMap, saveKdOptions } from './ShortlistSelect'
+import { useKdMap, saveKdOptions, useTenNguon } from './ShortlistSelect'
 import { RatingStars } from './CustomerPage'
 import { listStaff } from '../api'
 import { deptOf } from './customer/CdOwners'
@@ -100,7 +100,7 @@ function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly }) {
   )
 }
 const ADMIN_KD = 'Admin Kinh doanh'
-const srcKey = l => srcFold(l.source) || NONE   // gộp cách viết chỉ khác hoa thường / khoảng trắng ("Vua Thầu" = "Vua thầu")
+const srcKey = (l, ten) => srcFold(ten ? ten(l.source) : l.source) || NONE   // gộp cách viết chỉ khác hoa thường / khoảng trắng ("Vua Thầu" = "Vua thầu")
 const staffAsg = l => (l.assignees || []).filter(a => a && a.name && a.role !== ADMIN_KD && String(a.name).trim())
 const lc = x => String(x || '').trim().toLowerCase()
 /* Danh sách tài khoản -> tra cứu: byU (username thường -> tài khoản), byName (họ tên / tên đăng nhập thường -> username; trùng nhiều tài khoản -> null) */
@@ -277,7 +277,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   }
   /* Pipeline nhà thầu: ô Nguồn thành Nhà thầu (khách có thể có nhiều nhà thầu), ô Nhân sự thành Người mời, thêm Hạng mục, bỏ Sao */
   const buildersOf = l => (l.assignees || []).filter(a => a && a.name && deptOf(a) === 'nhathau').map(a => String(a.name).trim())
-  const srcKeys = l => (board.bid ? [...new Set(buildersOf(l).map(srcFold))] : [srcKey(l)].filter(k => k !== NONE))
+  const tenNguon = useTenNguon()   // nguồn cũ "Hotline Decox" / tên cũ kênh Marketing -> tên kênh hiện tại
+  const srcKeys = l => (board.bid ? [...new Set(buildersOf(l).map(srcFold))] : [srcKey(l, tenNguon)].filter(k => k !== NONE))
   const okSrc = l => { if (!srcF.length) return true; const ks = srcKeys(l); return ks.length ? ks.some(k => srcF.indexOf(k) >= 0) : srcF.indexOf(NONE) >= 0 }
   const [catF, setCatF] = useState(() => arrOf(nav0.catF).map(String))   // hạng mục (chỉ Pipeline nhà thầu)
   const catsOf = l => (l.categories || []).map(c => String(c || '').trim()).filter(Boolean)
@@ -305,7 +306,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
     return String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || Number(b.id) - Number(a.id)
   }
   const sortVal = {
-    name: l => noDau(l.name), source: l => noDau(board.bid ? buildersOf(l).join(', ') : l.source), type: l => noDau(l.projectType), addr: l => noDau(addrOf(l)),
+    name: l => noDau(l.name), source: l => noDau(board.bid ? buildersOf(l).join(', ') : tenNguon(l.source)), type: l => noDau(l.projectType), addr: l => noDau(addrOf(l)),
     star: l => rateOf(l) || null, dept: l => l.dept || '', value: l => Number(l.value) || null, stage: l => board.stages.indexOf(l.stage),
     created: l => (board.bid ? l.bidAt : l.createdAt) || '',
     investor: l => noDau(investorOf(l)), cdtRole: l => noDau(cdtOf(l).role), cdtDept: l => noDau(cdtOf(l).dept),
@@ -345,7 +346,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   }
   /* số đếm của từng bộ lọc tính trên các bộ lọc còn lại */
   const starCnt = n => leadsAll.filter(l => okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l) && rateOf(l) === n).length
-  const srcName = useMemo(() => srcLabels(everyLead), [everyLead])
+  const srcName = useMemo(() => srcLabels((everyLead || []).map(l => ({ source: tenNguon(l.source) }))), [everyLead, tenNguon])
   const builderName = useMemo(() => srcLabels(board.bid ? (everyLead || []).flatMap(l => buildersOf(l).map(n => ({ source: n }))) : []), [everyLead]) // eslint-disable-line react-hooks/exhaustive-deps
   const srcOpts = optsOf(leadsAll.filter(l => okStar(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l)), srcKeys, board.bid ? 'Chưa có nhà thầu' : 'Chưa có nguồn', k => (board.bid ? builderName : srcName).get(k) || k, srcF)
   const staffOpts = optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l)), staffOf, board.bid ? 'Không rõ người mời' : 'Chưa có người phụ trách', staffLabel)
@@ -643,7 +644,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
         {!listLeads.length && <div className="kd-list-empty">{qt ? 'Không có khách nào khớp "' + qt + '"' : 'Không có khách hàng'}</div>}
         {listLeads.map((l, i) => {
           const a = board.accent(l.stage)
-          const sc = sourceColor(l.source)
+          const nguon = tenNguon(l.source)
+          const sc = sourceColor(nguon)
           const addr = addrOf(l)
           const dups = dupIdx[String(l.id)]
           const dropCls = dropAt && String(dropAt.id) === String(l.id) ? (dropAt.after ? ' drop-after' : ' drop-before') : ''
@@ -686,8 +688,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
               {board.bid ? (
                 <span title={buildersOf(l).join(', ')} style={cellTxt}>{buildersOf(l).length ? <span style={{ ...cellLine, fontWeight: 600 }}>{buildersOf(l).join(', ')}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}</span>
               ) : <span style={{ minWidth: 0 }}>
-                {l.source ? (
-                  <span title={l.source} style={{ display: 'inline-block', maxWidth: '100%', boxSizing: 'border-box', padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle', ...(sc ? { color: sc.color, background: sc.bg, border: '1px solid ' + sc.border } : { color: 'var(--text)', background: 'var(--surface-alt)' }) }}>{l.source}</span>
+                {nguon ? (
+                  <span title={nguon} style={{ display: 'inline-block', maxWidth: '100%', boxSizing: 'border-box', padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle', ...(sc ? { color: sc.color, background: sc.bg, border: '1px solid ' + sc.border } : { color: 'var(--text)', background: 'var(--surface-alt)' }) }}>{nguon}</span>
                 ) : <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>—</span>}
               </span>}
               <span title={l.type} style={{ fontSize: 12.5, color: 'var(--text-muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.type}</span>

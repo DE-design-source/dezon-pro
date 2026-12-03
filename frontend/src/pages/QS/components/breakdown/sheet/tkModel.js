@@ -7,6 +7,8 @@ import { tkFieldsFor_, editProfit_, giaDaiLy_, donGiaCK_, ttBan_ } from '../../.
 import { money, tkNum_, ptQty } from '../../../lib/format.js'
 import { vsFltNganh_ } from '../../../lib/catalogFilters.js'
 import { qsToast } from '../../common/dialogs'
+import { colOkAt } from '../../../lib/itemCols.js'
+import { qsHasCats } from '../../../state/qsAccess'
 
 export const ROW_NUM_WIDTH = 57
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
@@ -71,6 +73,11 @@ export function lineNumber(l, k) {
   const v = cellSortVal_(l, k)
   return typeof v === 'number' ? v : null
 }
+/* Quyền theo hạng mục (tab boc / chiphi / export): ô của cột bị bỏ quyền xem ở hạng mục của dòng là ô trống
+   (chữ, số, sao chép, tìm, xuất file đều đi qua đây). tab rỗng hoặc tab không đặt hạng mục -> như lineText / lineNumber */
+export const cellOk = (tab, l, k) => !tab || colOkAt(tab, k, l && l.nhom)
+export const lineTextAt = (tab, l, k, stt) => (cellOk(tab, l, k) ? lineText(l, k, stt) : '')
+export const lineNumberAt = (tab, l, k) => (cellOk(tab, l, k) ? lineNumber(l, k) : null)
 /* Gõ text vào ô -> dòng mới (chỉ đổi trường gốc của Line; số dẫn xuất do recalcLine_ / server tính) */
 export function lineApply(l, k, text) {
   if (!tkSheetSua_(k)) return l
@@ -90,17 +97,23 @@ export function lineApply(l, k, text) {
 
 /* Trải nhóm tầng thành các dòng đang hiện. pred(l) lọc dòng; sort = {key, dir} sắp xếp hiển thị (sortLines_);
    STT gi.ri đánh theo dòng đang hiện như bản gốc; n = số hàng ở cột 1-2-3 của lưới, đánh liền như Excel: hàng tiêu đề cột = 1,
-   rồi mọi dòng (tầng / phòng và sản phẩm) nối tiếp 2, 3, 4… */
-export function tkFlatten(groups, pred, sort) {
+   rồi mọi dòng (tầng / phòng và sản phẩm) nối tiếp 2, 3, 4…
+   tab (quyền theo hạng mục): tổng tầng không cộng ô Thành tiền bị che; sắp theo cột bị che ở 1 số dòng thì các dòng đó xếp cuối */
+function sortAt(list, sort, tab) {
+  if (!tab || !qsHasCats(tab)) return sortLines_(list, sort.key, sort.dir)
+  const ok = list.filter(l => cellOk(tab, l, sort.key))
+  return ok.length === list.length ? sortLines_(list, sort.key, sort.dir) : sortLines_(ok, sort.key, sort.dir).concat(list.filter(l => !cellOk(tab, l, sort.key)))
+}
+export function tkFlatten(groups, pred, sort, tab) {
   const out = []
   let n = 1   // hàng tiêu đề cột (STT, TÊN SẢN PHẨM…) là hàng 1 (SheetGrid ghi số 1 ở ô cột số của hàng tiêu đề)
   groups.forEach((g, gi) => {
     const list = (g.rows || []).filter(r => !pred || pred(r))
-    const sum = list.reduce((s, l) => s + ttBan_(l), 0)
+    const sum = list.reduce((s, l) => s + (cellOk(tab, l, 'thanhTien') ? ttBan_(l) : 0), 0)
     n += 1
     out.push({ type: 'group', g, gi, n, count: list.length, cells: { thanhTien: btMoney_(sum) } })
     if (g.collapsed) return
-    const rows = sort && sort.key ? sortLines_(list, sort.key, sort.dir) : list
+    const rows = sort && sort.key ? sortAt(list, sort, tab) : list
     rows.forEach((r, ri) => {
       n += 1
       out.push({ type: 'item', g, gi, r, ri, n, stt: (gi + 1) + '.' + (ri + 1) })
@@ -108,8 +121,8 @@ export function tkFlatten(groups, pred, sort) {
   })
   return out
 }
-export function tkEntryText(e, k) {
-  if (e.type === 'item') return lineText(e.r, k, e.stt)
+export function tkEntryText(e, k, tab) {
+  if (e.type === 'item') return lineTextAt(tab, e.r, k, e.stt)
   if (e.type === 'group') {
     if (k === 'stt') return roman(e.gi)
     if (k === 'khuVuc' || k === 'ten') return e.g.name
@@ -118,12 +131,12 @@ export function tkEntryText(e, k) {
   return (e.cells && e.cells[k]) || ''
 }
 
-/* Dữ liệu cho POST /export/bang (btXlsx_): bỏ cột ảnh / tài liệu, dòng tầng = {group}, ô số giữ kiểu số */
-export function tkXlsxBody(flat, cols, tenBang) {
+/* Dữ liệu cho POST /export/bang (btXlsx_): bỏ cột ảnh / tài liệu, dòng tầng = {group}, ô số giữ kiểu số; tab: ô bị che theo hạng mục để trống */
+export function tkXlsxBody(flat, cols, tenBang, tab) {
   const giu = cols.filter(c => c.key !== 'hinhAnh' && c.key !== 'taiLieu')
   const rows = flat.filter(e => e.type === 'group' || e.type === 'item').map(e => {
     if (e.type === 'group') return { group: roman(e.gi) + '. ' + e.g.name }
-    return { cells: giu.map(c => { const v = lineText(e.r, c.key, e.stt); return (TK_SO[c.key] && v) ? tkNum_(v) : v }) }
+    return { cells: giu.map(c => { const v = lineTextAt(tab, e.r, c.key, e.stt); return (TK_SO[c.key] && v) ? tkNum_(v) : v }) }
   })
   return { ten: tenBang, sheet: 'Boc tach', cols: giu.map(c => ({ label: c.label, num: !!TK_SO[c.key] })), rows }
 }

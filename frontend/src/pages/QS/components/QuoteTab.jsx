@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { useQs } from '../state/QsData'
-import { useQsCan, useQsItem } from '../state/qsAccess'
-import { colDenied } from '../lib/itemCols.js'
+import { qsHasCats, useQsCan, useQsCat, useQsItem } from '../state/qsAccess'
+import { colDenied, colOkAt, lineVisible, visibleLines } from '../lib/itemCols.js'
 import { useQsStore } from '../state/store'
 import { giaLechList_ } from '../lib/bocSync.js'
 import { coverCosts } from '../lib/quote.js'
 import { useTkCols } from './breakdown/sheet/tkCols'
 import { PriceSyncModal } from './breakdown/sheet/SyncPops'
-import { useQuoteUi, coverEnsure } from './quote/quoteState'
+import { useQuoteUi, coverEnsure, bgSelAll_ } from './quote/quoteState'
 import { quoteModel } from './quote/quoteModel'
 import { doExport, printDoc } from './quote/quoteActions'
 import QuoteSide from './quote/QuoteSide'
@@ -37,6 +37,7 @@ export default function QuoteTab() {
   const qsCan = useQsCan()
   const canE = qsCan('export', 'edit'), canX = qsCan('export', 'export')
   const qi = useQsItem()   // mục nhỏ (cấp 4): hàm mới khi quyền đổi -> dựng lại trang (deps của m)
+  const cat = useQsCat()   // quyền theo hạng mục (dòng / mục tờ bìa / cột bị ẩn): đổi thì dựng lại trang
   const okDoc = qi('export', 'docView'), okEdit = canE && qi('export', 'editView')
   const okGia = !colDenied('export', 'giaNCC') && !colDenied('export', 'chietKhau')
   const seq = visibleSeq('export')
@@ -45,9 +46,25 @@ export default function QuoteTab() {
   /* renderExport: tờ bìa chưa nạp cho dự án đang mở -> getCoverOrInit (chỉ khi tab đang hiện) */
   useEffect(() => { if (visible && maDA) coverEnsure(maDA) }, [visible, maDA, seq])
 
+  /* Hạng mục đã tích để in (bgNodes) bị ẩn ở Xuất báo giá (quyền theo hạng mục): khi mở tab / quyền đổi bỏ mã đó, thay bằng mã
+     của các dòng xem được bên dưới (như doExport); không còn dòng nào thì chỉ bỏ. Không đặt hạng mục: giữ nguyên */
+  const bgKey = Object.keys(q.bgNodes || {}).filter(k => q.bgNodes[k]).join('|')
+  useEffect(() => {
+    if (!visible || !bgKey || !qsHasCats('export')) return
+    const ks = bgKey.split('|')
+    const an = ks.filter(k => !lineVisible('export', k))
+    if (!an.length) return
+    const out = ks.filter(k => an.indexOf(k) < 0)
+    visibleLines('export', lines).forEach(l => {
+      const c = String(l.nhom || '')
+      if (c && an.some(k => c.indexOf(k + '.') === 0) && out.indexOf(c) < 0) out.push(c)
+    })
+    bgSelAll_(out)
+  }, [visible, bgKey, lines, cat])
+
   const tuy = useTuyMau()   // mặc định Tuỳ biến của công ty (gộp vào bgCfg ở projCtx_): tải xong / đổi thì vẽ lại
   const hv = useSyncExternalStore(hDoSub_, hDoVer_)   // số đo chiều cao dòng (bản xem trước) đổi -> chia trang lại
-  const m = useMemo(() => quoteModel({ cur, lines, projData, congTy, me, node }, q, tk, null), [cur, lines, projData, congTy, me, node, q, tk, tuy, hv, qi])   // eslint-disable-line react-hooks/exhaustive-deps
+  const m = useMemo(() => quoteModel({ cur, lines, projData, congTy, me, node }, q, tk, null), [cur, lines, projData, congTy, me, node, q, tk, tuy, hv, qi, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => (cur && !m.ptErr ? m.pages() : []), [m, cur])
 
   /* Khung 2 cột cao vừa tới đáy vùng cuộn (bgVpApply_ 582-589): cột trái tự cuộn, nút xuất dính đáy */
@@ -74,7 +91,7 @@ export default function QuoteTab() {
 
   async function onExport(fmt) {
     if (fmt === 'pdf') { printDoc(); return }
-    const lech = giaLechList_(lines, products)
+    const lech = giaLechList_(visibleLines('export', lines).filter(l => colOkAt('export', 'giaNCC', l.nhom)), products)   // chỉ dòng xem được
     const r = await doExport('xlsx', lech)
     if (r === 'gia' && okGia) setPop({ kind: 'gia', ds: lech })
   }
@@ -115,7 +132,7 @@ export default function QuoteTab() {
   return (
     <>
       <div className="qsq-segrow" key="edit"><ModeSeg /></div>
-      <CoverEditor ctx={m.ctx} comp={coverCosts(m.ctx)} coverMau={q.coverMau} />
+      <CoverEditor ctx={m.ctx} comp={coverCosts(m.ctx)} coverMau={q.coverMau} rowsAll={m.full.cover} />
       <AreaTable projData={projData} />
       <DetailEditor ctx={m.ctx} tk={tk} nganh={m.ui.nganh} onExport={xuat} exporting={q.exporting} />
       {modals}

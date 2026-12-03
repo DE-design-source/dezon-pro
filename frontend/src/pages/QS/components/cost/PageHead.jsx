@@ -43,13 +43,14 @@ export function PtErrNote({ msg }) {
 /* Hàng đầu trang Chi phí / Dự án (pgHeadRow_ PUB/chiphi.js:9-17): "Hạng mục đã bóc [n]" + ô chọn hạng mục dùng chung (hmNode)
    + công tắc Bảng tính | Bảng thường (qs_bt_mode, chung mọi bảng) + dải số liệu (gập ở qs_fold.totals).
    Props: n, hm, lines (mọi dòng dự án, để đếm trong ô chọn), onHm(code), view ('sheet' | 'plain'), onView(v), stats (node),
+   tab (tuỳ chọn): quyền theo hạng mục của tab cho ô chọn hạng mục (HmPicker; lines khi đó là dòng xem được của tab),
    slotKey (tab 'chiphi' | 'duan'): mở chỗ cho ô tìm kiếm (giữa hàng) + nút Xuất báo giá (cuối hàng) của thanh công cụ nhanh (qbSlot.js).
    Băng dự án đang mở rộng (PCard có chỗ 'pc:<slotKey>'): "Hạng mục đã bóc" + nút chọn hạng mục và kiểu bảng + colTools (cột hiển thị,
    tab đưa vào) lên băng như Bóc tách (2 khung .qs-pc-mod); hàng này chỉ còn ô tìm, dải số liệu, Xuất báo giá.
    barStats [{label, value, tone ('pos' | 'neg' | 'low' | 'total'), cls, inline}]: các số đưa lên khung tiền của băng khi có chỗ
    'pcm:<slotKey>' (Chi phí: Vốn · Giá bán · Lợi nhuận · Biên · VAT · Tổng); không có chỗ thì hiện ở dải số liệu như cũ
    (inline = phần tử thay ô Stat, cls = lớp của ô Stat). Đã lên băng thì hàng này bỏ luôn nút gập dải số liệu. */
-export default function PageHead({ n, hm, lines, onHm, view, onView, stats, barStats, slotKey, colTools }) {
+export default function PageHead({ n, hm, lines, tab, onHm, view, onView, stats, barStats, slotKey, colTools }) {
   const pcEl = useQbSlotEl(slotKey ? 'pc:' + slotKey : '')
   const moneyEl = useQbSlotEl(slotKey ? 'pcm:' + slotKey : '')
   const bs = barStats || []
@@ -90,7 +91,7 @@ export default function PageHead({ n, hm, lines, onHm, view, onView, stats, barS
       <span className="qs-pc-mod m-view">{seg}{colTools && <span className="qs-bd-head-cols">{colTools}</span>}</span>
     </span>
   )
-  const picker = pop && <HmPicker anchor={pop} cur={hm} lines={lines} onClose={() => setPop(null)} onPick={code => { setPop(null); onHm(code) }} />
+  const picker = pop && <HmPicker anchor={pop} cur={hm} lines={lines} tab={tab} onClose={() => setPop(null)} onPick={code => { setPop(null); onHm(code) }} />
   /* Mọi thứ đã lên băng (hạng mục, kiểu bảng, số tiền) và không còn dải số liệu: bỏ hẳn hàng này (ô tìm đã xuống hàng công cụ) */
   // barStats có truyền nhưng rỗng (không được xem số nào): coi như không có dải số liệu
   const khongSo = !!barStats && !bs.length && !stats

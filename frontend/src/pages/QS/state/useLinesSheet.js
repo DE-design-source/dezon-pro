@@ -2,6 +2,7 @@
    {groups, commit, patch, undo, redo, jumpTo, canUndo, canRedo, labels} nhưng dữ liệu thật là store.lines (Line của server).
    scope: {node: '3.2.6.1'} cho Bóc tách (dòng có nhom = node hoặc bắt đầu bằng node + '.', PUB/boc.js:680)
           {hm: hmNode}      cho Chi phí / Dự án / Mua hàng ('' = mọi dòng).
+          tab (tuỳ chọn, 'boc' | 'chiphi'): bỏ dòng thuộc hạng mục bị ẩn ở tab đó (quyền theo hạng mục, lib/itemCols lineVisible).
    groups = các tầng theo floorsList (cur.tangTuTao rồi tầng có trong dòng, "CHƯA PHÂN TẦNG" khi có dòng chưa gán tầng,
    PUB/boc.js:141-148), mỗi nhóm {id, name, collapsed, rows}. rows LÀ Line của server (giữ nguyên khoá), có thêm `fmt`
    (định dạng ô từ projData.btFmt, đổi sang dạng {b,i,u,wrap,color,bg,align} bằng lib btToFmt_).
@@ -14,6 +15,8 @@
    Hoàn tác (D12): chỉ vá trường + đổi chỗ, theo dự án, tối đa 100 bước; thêm / xoá dòng không hoàn tác được. */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQsStore, getState, histOf, setHist, lineOf_, toast, DEFAULT_NODE } from './store'
+import { useQsCat } from './qsAccess'
+import { lineVisible } from '../lib/itemCols.js'
 import { updateLine, addLine, deleteLines, moveLine, reorderLines, histRunAddDel } from './qsGuard'
 import { projDataSet_ } from './projData'
 import { tkFieldsFor_, editProfit_ } from '../lib/calc.js'
@@ -119,6 +122,8 @@ export function useLinesSheet(scope) {
   scope = scope || {}
   const mode = Object.prototype.hasOwnProperty.call(scope, 'node') ? 'node' : 'hm'
   const code = String((mode === 'node' ? scope.node : scope.hm) || '')
+  const tab = scope.tab || ''
+  const cat = useQsCat()   // quyền theo hạng mục đổi -> lọc lại dòng
   const lines = useQsStore(s => s.lines)
   const cur = useQsStore(s => s.cur)
   const btFmt = useQsStore(s => (s.projData && s.projData.btFmt) || null)
@@ -130,13 +135,13 @@ export function useLinesSheet(scope) {
 
   const groups = useMemo(() => {
     const floors = floorsList(cur, lines)
-    const rows = lines.filter(l => inScope(l, mode, code))
+    const rows = lines.filter(l => inScope(l, mode, code) && (!tab || lineVisible(tab, l.nhom)))
     return floors.map(f => ({
       id: f, name: f, collapsed: !!collapsed[f],
       rows: rows.filter(l => ((l.tang || '').trim() || NO_TANG) === f).map(l => rowOf(l, btFmt ? btFmt[l.lineId] : null)),
     }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, cur, btFmt, mode, code, collapsed])
+  }, [lines, cur, btFmt, mode, code, collapsed, tab, cat])
 
   const ref = useRef(groups)
   ref.current = groups

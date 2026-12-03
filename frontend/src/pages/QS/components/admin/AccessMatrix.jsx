@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import QsIcon from '../common/QsIcon'
-import { setHas, normSet, countSet, clipSet, clipOwn, tabsOnly, itemHas, itemDenied, setItem, countItems, itemGroups } from './accessUtil'
+import AccessCats, { Cell, Na } from './AccessCats'
+import { useQsSession } from '../../session/QsSession'
+import { setHas, normSet, countSet, clipSet, clipOwn, tabsOnly, dropCats, itemHas, itemDenied, setItem, countItems, itemGroups, countCats } from './accessUtil'
 import './admin.css'
 import '../congty/congty.css'
 
@@ -10,9 +12,10 @@ const itemTip = x => [x.hidden ? 'Đang ẩn: ' + x.hiddenLabels.join(', ') : ''
 
 /* Ma trận phân quyền (N21): nhóm = module (thu gọn được), dòng = tab, cột = thao tác. Tab có mục nhỏ (items: cột, số liệu, khối)
    mở thêm được cấp 4: mỗi mục Xem / Sửa, mặc định được hết theo tab, chỉ lưu mục bị bỏ (accessUtil, khoá "!").
+   Tab có "cats": true mở thêm nhóm "Hạng mục" (AccessCats.jsx, khoá "^"): ẩn hạng mục, bỏ Xem / Sửa cột theo hạng mục.
    Props:
    - catalog: {actions: [{key, label}], modules: [{key, label, tabs: [{key, label, actions, items?: [{key, label, group, actions, secure?}]}]}]}
-     (GET /api/v1/access/catalog)
+     (GET /api/v1/access/catalog; tab có thể có cats: true)
    - value: tập quyền {module: {tab: [thao tác]}} | null (null = "Theo mặc định cũ", chưa đặt riêng)
    - onChange(next | null)
    - ceiling: tập quyền tối đa được tích (quyền người cấp / trần công ty); null = không giới hạn
@@ -22,6 +25,9 @@ const itemTip = x => [x.hidden ? 'Đang ẩn: ' + x.hiddenLabels.join(', ') : ''
 export default function AccessMatrix({ catalog, value, onChange, ceiling = null, fallback = null, allowDefault = true, defaultText = '', readOnly = false }) {
   const [open, setOpen] = useState({})
   const [openT, setOpenT] = useState({})   // tab đang mở mục nhỏ, khoá 'module/tab'
+  // Mục riêng bị bỏ khi ẩn hạng mục (AccessCats), khoá 'module/tab' -> {mã: {mã: mục}}: giữ khi thu gọn tab, mất khi đóng hộp
+  const [catStash, setCatStash] = useState({})
+  const { isSuper } = useQsSession()
   if (!catalog) return null
   const custom = value != null
   const shown = custom ? value : (fallback || {})
@@ -70,6 +76,8 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
 
   /* ---- Mục nhỏ (cấp 4) ---- */
   const hasItems = catalog.modules.some(m => m.tabs.some(t => (t.items || []).length))
+  const hasCats = catalog.modules.some(m => m.tabs.some(t => t.cats))
+  const catTabs = [].concat(...catalog.modules.map(m => m.tabs.filter(t => t.cats).map(t => t.label))).join(', ')
   const itemInCeil = (m, t, it, a) => !ceiling || itemHas(ceiling, m, t, it.key, a)
   // Thao tác a của mục bật / tắt được: tab đang có thao tác đó, không bị trần chặn
   const itemOk = (m, t, it, a) => it.actions.indexOf(a) >= 0 && setHas(shown, m, t, a) && itemInCeil(m, t, it, a)
@@ -83,6 +91,8 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
   const whyDis = (m, t, it, a) => (!itemInCeil(m, t, it, a) ? ' — ngoài phạm vi được cấp' : !setHas(shown, m, t, a) ? ' — tab chưa được cấp thao tác này' : '')
   // Tập để đếm mục: cả phần bị trần chặn
   const eff = ceiling ? clipSet(shown, ceiling, catalog) : shown
+  // Hạng mục đặt riêng: "Theo mặc định cũ" không có (phần "^" trong fallback là của trần, AccessCats hiện riêng là giới hạn ở cấp trên)
+  const catShown = custom || !hasCats ? shown : dropCats(shown)
 
   const all = cellsOf(catalog.modules)
   const total = all.length
@@ -125,6 +135,11 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
       {hasItems ? (
         <div className="qsa-am-hint"><QsIcon name="eye" size={14} /><span>Bấm vào tên tab có ghi số <b>mục</b> để ẩn / hiện từng cột, số liệu, khối trong tab. Mặc định mọi mục đều hiện theo quyền của tab;
           mục có <i className="qsa-am-sec" title={SECURE_TIP}><QsIcon name="lock" size={12} /></i> là số nhạy cảm: bỏ hết các mục cùng nhóm ở mọi tab thì máy chủ cũng không gửi số đó.</span></div>
+      ) : null}
+      {hasCats ? (
+        <div className="qsa-am-hint"><QsIcon name="list" size={14} /><span>Nhóm <b>Hạng mục</b> áp cho tab {catTabs}: bỏ Xem để ẩn dòng của hạng mục ở chính tab đó
+          (không hiện, không cộng vào tổng, không xuất ra file), hoặc mở hạng mục để bỏ Xem / Sửa từng cột. Hạng mục con theo hạng mục cha gần nhất có đặt riêng;
+          ẩn hạng mục cha thì ẩn cả nhánh.</span></div>
       ) : null}
 
       <div className="qsa-am-scroll">
@@ -169,19 +184,22 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                   const rc = cellsOf([m], t.key)
                   const items = t.items || []
                   const tk = m.key + '/' + t.key
-                  const tOpen = items.length > 0 && !!openT[tk]
+                  const xp = items.length > 0 || !!t.cats
+                  const tOpen = xp && !!openT[tk]
                   const ti = items.length ? countItems(eff, catalog, m.key, t.key) : null
+                  const tc = t.cats ? countCats(catShown, catalog, m.key, t.key) : null
                   const row = (
                     <div key={t.key} className={`qsa-am-row qsa-am-tab${tOpen ? ' open' : ''}`} role="row">
-                      {items.length ? (
-                        <button type="button" className="qsa-am-lbl qsa-am-tg" aria-expanded={tOpen} title={m.label + ' > ' + t.label + (tOpen ? ': thu gọn các mục' : ': mở ' + items.length + ' mục trong tab')}
+                      {xp ? (
+                        <button type="button" className="qsa-am-lbl qsa-am-tg" aria-expanded={tOpen} title={m.label + ' > ' + t.label + (tOpen ? ': thu gọn các mục' : items.length ? ': mở ' + items.length + ' mục trong tab' : ': mở hạng mục')}
                           onClick={() => setOpenT(o => ({ ...o, [tk]: !o[tk] }))}>
                           <svg className="qsa-am-car2" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
                           <span className="qsa-am-tn"><span>{t.label}</span>
-                            {!ti.total ? <i className="qsa-am-n">{items.length} mục</i>
+                            {!items.length ? null : !ti.total ? <i className="qsa-am-n">{items.length} mục</i>
                               : <i className={`qsa-am-n${ti.hidden || ti.readonly ? ' warn' : ''}`}
                                 title={itemTip(ti) || 'Mọi mục đều hiện'}>
                                 {ti.shown}/{ti.total} mục{ti.readonly ? ' · ' + ti.readonly + ' chỉ xem' : ''}</i>}
+                            {tc && tc.limited ? <i className="qsa-am-n warn" title="Số hạng mục bị ẩn hoặc bỏ cột ở tab này">{tc.limited} hạng mục giới hạn</i> : null}
                           </span>
                         </button>
                       ) : <span className="qsa-am-lbl" role="rowheader" title={m.label + ' > ' + t.label}>{t.label}</span>}
@@ -197,6 +215,9 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                     </div>
                   )
                   if (!tOpen) return row
+                  const cats = t.cats ? [<AccessCats key={tk + '/^'} catalog={catalog} m={m} t={t} acts={acts} shown={catShown} value={value}
+                    ceiling={ceiling} ceilMerge={!!ceiling && !isSuper} edit={edit} onChange={onChange}
+                    stash={catStash[tk]} onStash={fn => setCatStash(o => ({ ...o, [tk]: fn(o[tk] || {}) }))} />] : []
                   return [row].concat(itemGroups(t).map(g => (
                     <div key={tk + '/' + g.label} className="qsa-am-its" role="presentation">
                       {g.label ? (
@@ -228,7 +249,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                         )
                       })}
                     </div>
-                  )))
+                  )), cats)
                 }) : null}
               </div>
             )
@@ -237,23 +258,4 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
       </div>
     </div>
   )
-}
-
-/* Ô tích: on / off / mixed (kèm part = số ô bật / tổng) / dis (ngoài phạm vi) / over (đã tích nhưng vượt phạm vi - chỉ bỏ được) */
-function Cell({ st, part, edit, title, onClick }) {
-  const can = edit && (st !== 'dis')
-  return (
-    <span className="qsa-am-c" role="cell">
-      <button type="button" className={`qsa-am-ck ${st}`} role="checkbox" aria-checked={st === 'on' || st === 'over' ? 'true' : st === 'mixed' ? 'mixed' : 'false'}
-        disabled={!can} title={title + (st === 'mixed' && part ? ': ' + part : '')} onClick={onClick}>
-        {st === 'on' || st === 'over' ? <QsIcon name="check" size={16} /> : null}
-      </button>
-      {st === 'mixed' && part ? <i className="qsa-am-pt" aria-hidden="true">{part}</i> : null}
-    </span>
-  )
-}
-
-/* Tab / phân hệ không có thao tác này */
-function Na() {
-  return <span className="qsa-am-c qsa-am-na" role="cell" aria-label="Không có thao tác này">–</span>
 }

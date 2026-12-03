@@ -3,6 +3,8 @@ import Pop from './Pop'
 import { TREE, nodeCount, customGroups } from '../../../lib/tree.js'
 import { tkSheetCo_ } from '../../../lib/columns.js'
 import { PT_LOAI_NHOM, ptLoaiNgan } from './ptLoai'
+import { lineVisible } from '../../../lib/itemCols.js'
+import { qsHasCats } from '../../../state/qsAccess'
 
 const pad2 = n => (n < 10 ? '0' : '') + n
 
@@ -27,10 +29,16 @@ function Pick2({ cap, opts, sel, onPick }) {
    danh sách phẳng thụt lề theo cấp, số dòng mỗi hạng mục, hạng mục tự tạo (nhomTuTao) có ✕ xoá, nút "＋ Thêm hạng mục".
    Cấp phụ của đề mục đang chọn: Phần thô (3.1) -> "Loại báo giá" (Khái toán / Dự toán) + loại con (mmLoai_);
    đề mục có Nhân công / Vật tư -> "Phân loại" (mmSheet_).
-   Props: anchor, node, cur, lines, sheet, ptLoai, onPick(code), onSheet(v), onLoai(v), onAdd(), onDelete(code), onClose() */
-export default function TreePopover({ anchor, node, cur, lines, sheet, ptLoai, onPick, onSheet, onLoai, onAdd, onDelete, onClose }) {
-  const ns = TREE.filter(t => t[0] !== 'X').map(t => ({ c: t[0], t: t[1], l: t[2] }))
+   Props: anchor, node, cur, lines, sheet, ptLoai, onPick(code), onSheet(v), onLoai(v), onAdd(), onDelete(code), onClose()
+   tab (tuỳ chọn): quyền theo hạng mục của tab đó - hạng mục bị ẩn không có trong danh sách (trừ khi còn mục con xem được);
+   lines nên là các dòng xem được của tab (số đếm chỉ tính dòng đó) */
+export default function TreePopover({ anchor, node, cur, lines, tab, sheet, ptLoai, onPick, onSheet, onLoai, onAdd, onDelete, onClose }) {
+  let ns = TREE.filter(t => t[0] !== 'X').map(t => ({ c: t[0], t: t[1], l: t[2] }))
   customGroups(cur).forEach(n => ns.push({ c: n, t: n, l: 1, custom: true }))
+  if (tab && qsHasCats(tab)) {
+    const ok = ns.filter(n => lineVisible(tab, n.c))
+    ns = ns.filter(n => ok.some(m => m.c === n.c || m.c.indexOf(n.c + '.') === 0))
+  }
   const lo = ptLoai || 'kt_chitiet'
   const nhom = lo.indexOf('dt_') === 0 ? 'dt' : 'kt'
   const g = PT_LOAI_NHOM.filter(x => x[0] === nhom)[0]

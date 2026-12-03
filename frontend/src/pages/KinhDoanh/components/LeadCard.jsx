@@ -2,7 +2,7 @@ import { DEPT_COLOR, DEPT_SHORT, DEPT_TINT, STAGE_LABEL } from '../../../data/ki
 import { fmtTy, stageAccent, sourceColor } from '../utils'
 import CardMembers from './CardMembers'
 import { RatingStars } from './CustomerPage'
-import { useKdMap } from './ShortlistSelect'
+import { useKdMap, useTenNguon } from './ShortlistSelect'
 import { deptOf } from './customer/CdOwners'
 
 /* Thẻ lead trong Kanban pipeline (renderKanban) */
@@ -31,7 +31,8 @@ export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMod
   const noi = geo.tinh || geo.kv || ''
   const addr = String(l.address || '').trim()
   const noiTitle = [geo.kv, geo.tinh, addr].filter(Boolean).join(' · ')
-  const srcC = l.source ? sourceColor(l.source) : null
+  const nguon = useTenNguon()(l.source)
+  const srcC = nguon ? sourceColor(nguon) : null
   const dupList = Array.isArray(dups) ? dups : []
   const projName = String(useKdMap('projName')[String(l.id)] || '').trim()
   const investor = String(useKdMap('investor')[String(l.id)] || '').trim()
@@ -94,7 +95,7 @@ export default function LeadCard({ lead: l, bid, accentOf = stageAccent, projMod
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 20, overflow: 'hidden' }}>
           {/* nguồn khách hàng: màu riêng theo nguồn (sourceColor) */}
           {bid ? (cats.length ? <span title={'Hạng mục: ' + cats.join(', ')} style={{ ...pill, color: 'var(--success)', background: 'var(--success-tint)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cats.join(', ')}</span>
-            : <span style={{ ...pill, fontWeight: 500, color: 'var(--text-muted)', border: '1px dashed var(--border)', opacity: 0.8 }}>Chưa có hạng mục</span>) : l.source ? <span title={'Nguồn: ' + l.source} style={{ ...pill, fontWeight: 700, color: srcC ? srcC.color : 'var(--text-muted)', background: srcC ? srcC.bg : 'var(--surface-alt)', border: srcC ? '1px solid ' + srcC.border : undefined, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.source}</span>
+            : <span style={{ ...pill, fontWeight: 500, color: 'var(--text-muted)', border: '1px dashed var(--border)', opacity: 0.8 }}>Chưa có hạng mục</span>) : nguon ? <span title={'Nguồn: ' + nguon} style={{ ...pill, fontWeight: 700, color: srcC ? srcC.color : 'var(--text-muted)', background: srcC ? srcC.bg : 'var(--surface-alt)', border: srcC ? '1px solid ' + srcC.border : undefined, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{nguon}</span>
             : <span style={{ ...pill, fontWeight: 500, color: 'var(--text-muted)', border: '1px dashed var(--border)', opacity: 0.8 }}>Chưa có nguồn</span>}
           {!bid && pendingPill}
           {!bid && h && h.status === 'self-quoted' && <span style={{ ...pill, color: 'var(--sales)', background: 'var(--sales-tint)' }}>KD tự đề xuất</span>}

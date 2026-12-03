@@ -26,6 +26,7 @@ type Tab struct {
 	Label   string   `json:"label"`
 	Actions []string `json:"actions"`
 	Items   []Item   `json:"items"`
+	Cats    bool     `json:"cats"` // đặt được quyền theo hạng mục (cats.go)
 }
 
 // Item: mục nhỏ trong tab (cột, khối, trường; cấp 4). Mặc định theo quyền tab, chỉ lưu phần BỊ BỎ (khoá "!" của module).
@@ -78,7 +79,7 @@ var (
 )
 
 // badKey: khoá danh mục không được rỗng, không chứa "#" / "!" (dành cho mục nhỏ và danh sách bỏ).
-func badKey(k string) bool { return k == "" || strings.ContainsAny(k, itemSep+DenyKey) }
+func badKey(k string) bool { return k == "" || strings.ContainsAny(k, itemSep+DenyKey+CatKey+catSep) }
 
 // itemsOf: mặt nạ các mục của 1 tab ("tab#mục" -> thao tác); lỗi danh mục -> panic.
 func itemsOf(module string, t Tab, tabBits mask) map[string]mask {
@@ -149,6 +150,7 @@ func init() {
 			}
 		}
 	}
+	initCats()
 	catOut = buildCatalogOut()
 }
 
@@ -167,6 +169,9 @@ func buildCatalogOut() *omap.Map {
 			to := omap.Of("key", t.Key, "label", t.Label, "actions", anyList(t.Actions))
 			if len(t.Items) > 0 {
 				to.Set("items", itemsOut(t.Items))
+			}
+			if t.Cats {
+				to.Set("cats", true)
 			}
 			tabs[j] = to
 		}
@@ -211,16 +216,21 @@ func actionLabel(a string) string {
 // tabLabel: nhãn tab, hoặc "nhãn tab > nhãn mục" với ô "tab#mục".
 func tabLabel(m *Module, tab string) string {
 	tk, ik, isItem := strings.Cut(tab, itemSep)
+	tk, code, isCat := strings.Cut(tk, catSep)
 	for _, t := range m.Tabs {
 		if t.Key != tk {
 			continue
 		}
-		if !isItem {
-			return t.Label
+		pre := t.Label
+		if isCat {
+			pre += " > Hạng mục " + code
+		}
+		if !isItem || (isCat && ik == CatRow) {
+			return pre
 		}
 		for _, it := range t.Items {
 			if it.Key == ik {
-				return t.Label + " > " + it.Label
+				return pre + " > " + it.Label
 			}
 		}
 	}

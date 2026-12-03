@@ -33,7 +33,8 @@ export function HistoryModal({ onClose, onView }) {
   const h = bgHist_(projData).slice().reverse()
   const tongNay = useMemo(() => {
     const m = freshModel()
-    return bgTong_(computeQuoteLocal(false, m.ctx).subtotal, m.ctx.bgCfg, m.ctx.cur && m.ctx.cur.vat, bgVatParts_(m.ctx)).total
+    // so với tổng các phiên bản (tính trên đủ dữ liệu) -> dùng bản đủ dữ liệu m.full
+    return bgTong_(computeQuoteLocal(false, m.full).subtotal, m.full.bgCfg, m.full.cur && m.full.cur.vat, bgVatParts_(m.full)).total
   }, [projData, cur])
   return (
     <MrootPortal>

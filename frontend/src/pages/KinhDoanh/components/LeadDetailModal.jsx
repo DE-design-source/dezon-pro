@@ -1,6 +1,6 @@
 import { STAGE_LABEL, DEPT_LABEL, HANDOFF_CONFIG } from '../../../data/kinhDoanhData'
 import { FONT_STACK, fmtTy, stageAccent, lmInitials, boqOf } from '../utils'
-import { useKdMap } from './ShortlistSelect'
+import { useKdMap, useTenNguon } from './ShortlistSelect'
 import { mediaUrl } from '../../QS/api/files'
 import RichNote from './RichNote'
 
@@ -41,6 +41,7 @@ function Body({ l }) {
   const h = l.handoff
   const hasAssignees = l.assignees && l.assignees.length
   const hasCategories = l.categories && l.categories.length
+  const tenNguon = useTenNguon()
   const projName = useKdMap('projName')[String(l.id)] || ''   // Tên dự án (kdOptions.projName)
   const att = useKdMap('attach')[String(l.id)] || {}   // Hình / tệp đính kèm (kdOptions.attach)
   const imgs = att.img || [], docs = att.file || []
@@ -69,7 +70,7 @@ function Body({ l }) {
         {projName ? <div style={{ gridColumn: '1 / -1' }}><LdRow label="Tên dự án" value={projName} /></div> : null}
         <LdRow label="Số điện thoại" value={l.phone} />
         <LdRow label="Email" value={l.email} />
-        <LdRow label="Nguồn khách hàng" value={l.source} />
+        <LdRow label="Nguồn khách hàng" value={tenNguon(l.source)} />
         <LdRow label="Địa chỉ" value={l.address} />
         <LdRow label="Loại dự án" value={l.projectType || l.type} />
         <LdRow label="Quy mô" value={l.scale} />

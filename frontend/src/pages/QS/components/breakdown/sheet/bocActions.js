@@ -7,8 +7,8 @@ import * as api from '../../../api/qsApi'
 import { downloadPost } from '../../../api/files'
 import { getState, setState, reloadLines, syncProj, newTmpId, isTmp, lineOf_ } from '../../../state/store'
 import { addLine, updateLine, moveLine, updateProject, lineFieldsDenied, denyLineFields } from '../../../state/qsGuard'
-import { denyQs, lineTab, qsItem } from '../../../state/qsAccess'
-import { colDenied } from '../../../lib/itemCols.js'
+import { denyQs, lineTab, qsHasCats, qsItem } from '../../../state/qsAccess'
+import { colDenied, colEditableAt, lineVisible } from '../../../lib/itemCols.js'
 import { lnDiff_ } from '../../../lib/bocSync.js'
 import { projDataSet_ } from '../../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../../common/dialogs'
@@ -19,6 +19,8 @@ import { floorsList, CHUA_PHAN_TANG } from '../../../lib/sheetModel.js'
 import { spBocOk_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
 
 const cur = () => getState().cur
+/* Quyền theo hạng mục của Bóc tách: cột key sửa được ở dòng l (tab không đặt hạng mục -> luôn được, theo quyền cột như cũ) */
+const suaO = (key, l) => !qsHasCats('boc') || colEditableAt('boc', key, l && l.nhom)
 let luuLoiAt = 0
 export function luuLoi_(e, viec) {
   const now = Date.now(); if (luuLoiAt && now - luuLoiAt < 4000) return; luuLoiAt = now
@@ -41,7 +43,8 @@ export async function addProdObj(p, opts = {}) {
   const nd = String(node || '')
   const sheet = opts.sheet || ''
   /* không được sửa cột Số lượng thì không cộng dồn vào dòng cũ, thêm dòng mới */
-  const same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
+  let same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
+  if (same && lineFieldsDenied(['soLuong'], undefined, same.nhom == null ? '' : same.nhom).length) same = null   // quyền theo hạng mục của dòng cũ
   if (same) {
     updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
     toast('+' + sl + ' số lượng: ' + p.ten)
@@ -138,14 +141,14 @@ export function bulkSheet(ids, v) {
   }), v ? ('Đã đưa vào sheet ' + tkSheetLbl_(v)) : 'Đã bỏ khỏi sheet')
 }
 
-/* Thay tất cả trong các trường chữ của dòng thuộc đề mục (frReplaceAll); bỏ qua cột không được xem / sửa */
+/* Thay tất cả trong các trường chữ của dòng thuộc đề mục (frReplaceAll); bỏ qua cột không được xem / sửa, dòng của hạng mục bị ẩn */
 export function replaceAll(q, rep, node) {
   if (!q) { toast('Nhập từ cần tìm'); return 0 }
-  const lines = getState().lines.filter(l => l.nhom === node || String(l.nhom || '').indexOf(node + '.') === 0)
+  const lines = getState().lines.filter(l => (l.nhom === node || String(l.nhom || '').indexOf(node + '.') === 0) && lineVisible('boc', l.nhom))
   let n = 0
   lines.forEach(l => {
     const patch = {}
-    FR_FIELDS.filter(f => !colDenied('boc', f)).forEach(f => { const v = String(l[f] == null ? '' : l[f]); if (v.indexOf(q) >= 0) patch[f] = v.split(q).join(rep) })
+    FR_FIELDS.filter(f => !colDenied('boc', f) && suaO(f, l)).forEach(f => { const v = String(l[f] == null ? '' : l[f]); if (v.indexOf(q) >= 0) patch[f] = v.split(q).join(rep) })
     if (Object.keys(patch).length) { updateLine(l.lineId, patch); n++ }
   })
   toast(n ? ('Đã thay ở ' + n + ' dòng') : 'Không tìm thấy “' + q + '”')
@@ -256,7 +259,8 @@ export function lnDiffQ(l, products) {
   if (!d) return null
   const ds = d.ds.filter(x => {
     if ((x.k === 'donGiaVon' || x.k === 'chietKhau') && !qsItem('boc', 'priceSync')) return false
-    return !colDenied('boc', x.k === 'donGiaVon' ? 'giaNCC' : x.k)
+    const k = x.k === 'donGiaVon' ? 'giaNCC' : x.k
+    return !colDenied('boc', k) && suaO(k, l)
   })
   return ds.length === d.ds.length ? d : (ds.length ? { ...d, ds } : null)
 }
@@ -282,7 +286,7 @@ export async function giaSyncApply(ds, onProgress) {
 export async function fillDownSheet(ids, key, text, label) {
   if (!ids.length) return 0
   if (!await qsConfirm('Điền "' + String(text).slice(0, 30) + '" cho ' + ids.length + ' dòng còn lại trong cột "' + label + '"?')) return 0
-  return applyEdits(ids.map(id => { const l = lineOf_(id); return { id, fields: l && tkFieldsFor_(l, key, text) } }), 'Đã điền xuống')
+  return applyEdits(ids.map(id => { const l = lineOf_(id); return { id, fields: l && suaO(key, l) && tkFieldsFor_(l, key, text) } }), 'Đã điền xuống')
 }
 
 /* ---- Hạng mục tự tạo (nhomTuTao) ---- */

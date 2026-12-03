@@ -9,7 +9,7 @@ import { saveBase64 } from '../../api/files'
 import { getState, syncProj, isAdminRole_ } from '../../state/store'
 import { updateProject as storeUpdateProject } from '../../state/qsGuard'
 import { denyQs, qsCan, qsItem } from '../../state/qsAccess'
-import { allowedCols } from '../../lib/itemCols.js'
+import { allowedCols, lineVisible, visibleLines } from '../../lib/itemCols.js'
 import { projDataSet_ } from '../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
 import { money, esc, pctIn_ } from '../../lib/format.js'
@@ -184,7 +184,8 @@ export function bgChot(lyDo) {
   if (lyDo !== 'chot' && !qsCan('export', 'edit')) return null   // chỉ có quyền Xuất: xuất được nhưng không ghi lịch sử phiên bản
   const m = freshModel()
   const c = m.ctx.cur; if (!c) return null
-  const q = bgTong_(computeQuoteLocal(false, m.ctx).subtotal, m.ctx.bgCfg, c.vat, bgVatParts_(m.ctx))
+  // số của phiên bản tính trên bản đủ dữ liệu (m.full), cùng nguồn với bản chụp m.sn (quyền theo hạng mục không làm lệch phiên bản)
+  const q = bgTong_(computeQuoteLocal(false, m.full).subtotal, m.full.bgCfg, c.vat, bgVatParts_(m.full))
   const me = getState().me
   const r = bgChotNew_(m.hist, m.sn, c, q, lyDo, (me && (me.hoTen || me.username)) || '')
   if (r.trung) {
@@ -243,14 +244,20 @@ export async function doExport(fmt, lech) {
   try {
     let m = freshModel()
     const cols = m.ctx && exportCols_(m)
-    const nodes = bgSelCodes_(m.ctx)
+    /* hạng mục đã chọn mà bị ẩn (quyền theo hạng mục) nhưng có mục con được xem: gửi mã hạng mục của các dòng xem được bên dưới */
+    const nodes = [], dongXem = m.ctx.lines || []
+    bgSelCodes_(m.ctx).forEach(k => {
+      if (lineVisible('export', k)) { if (nodes.indexOf(k) < 0) nodes.push(k); return }
+      dongXem.forEach(l => { const c = String(l.nhom || ''); if ((c === k || c.indexOf(k + '.') === 0) && nodes.indexOf(c) < 0) nodes.push(c) })
+    })
     // Phần thô gửi kèm để file Excel có sheet "3.1 Phần thô"; giá nhà thầu chỉ gửi khi bật "xuất kèm cột nội bộ"
     let pt = bgPTSecs_(m.ctx)
     if (!bgNhaThau_(m.ctx.bgCfg)) pt = pt.map(sec => ({ ...sec, items: sec.items.map(it => { const o = { ...it }; delete o.dgnt; delete o.ttnt; return o }) }))
-    // file Excel đọc tờ bìa ĐÃ LƯU -> lưu đúng số đang hiện (kể cả số tự cộng từ bóc tách) trước khi xuất
-    const rows = m.ctx.cover || []
+    // file Excel đọc tờ bìa ĐÃ LƯU -> lưu đúng số đang hiện (kể cả số tự cộng từ bóc tách) trước khi xuất.
+    // Lưu trọn tờ bìa với số tính trên bản đủ dữ liệu (m.full): quyền theo hạng mục không làm mất mục / đổi số đã lưu
+    const rows = m.full.cover || []
     if (rows.length) {
-      const cc = coverCosts(m.ctx)
+      const cc = coverCosts(m.full)
       const nr = rows.map(r => (coverHasChild(rows, r.stt) ? r : { ...r, chiPhi: cc.cost[r.stt] }))
       coverCancelPending()
       // như coverSave: lưu lỗi -> hoàn tác nhãn tay của mục thuộc lần này, ô về bản đã lưu, rồi ném tiếp để báo lỗi
@@ -263,6 +270,7 @@ export async function doExport(fmt, lech) {
       m = freshModel()
     }
     const anMap = bgAn_(m.ctx.bgCfg)
+    // mục tờ bìa của hạng mục bị ẩn (quyền theo hạng mục): máy chủ đã bỏ khi đọc / dựng tờ bìa (quotations/cover_scope.go), không gửi thêm
     const an = Object.keys(anMap).filter(k => anMap[k])
     const o = bgOpt_(m.ctx.bgCfg)
     const t = bgTong_(bgSub_(m.ctx), m.ctx.bgCfg, m.ctx.cur.vat, bgVatParts_(m.ctx))
@@ -286,7 +294,8 @@ export async function doExport(fmt, lech) {
     opts.vatHm = vatHm
     /* cột riêng từng hạng mục (bgCfg.colHm): {mã hạng mục: cột Excel của hạng mục đó} - máy chủ dùng cho sheet của hạng mục */
     const hm = bgColHm_(m.ctx.bgCfg)
-    if (Object.keys(hm).length) { opts.colsHm = {}; Object.keys(hm).forEach(code => { opts.colsHm[code] = bgExportColsOf_(m.ctx, m.ui, code) }) }
+    const hmXem = Object.keys(hm).filter(code => lineVisible('export', code))   // không gửi cột riêng của hạng mục bị ẩn
+    if (hmXem.length) { opts.colsHm = {}; hmXem.forEach(code => { opts.colsHm[code] = bgExportColsOf_(m.ctx, m.ui, code) }) }
     const r = await exportBaoGiaOpts(ma0, cols, 'xlsx', nodes, pt, an, tong, org.ten, opts)
     saveBase64(r)
     if (curNow() && curNow().maDA === ma0) bgChot('excel')       // chỉ ghi phiên bản khi file đã xuất xong
@@ -327,9 +336,10 @@ export function bgColDrop(from, k) {
   const ord = bgDocCols_(m.ctx, m.ui).map(c => c[0]).filter(x => x !== from)
   let i = ord.indexOf(k); if (i < 0) i = ord.length
   ord.splice(i, 0, from)
-  // cột không được xem (quyền mục nhỏ) giữ chỗ trong thứ tự đã lưu
+  // cột không được xem (quyền mục nhỏ, hoặc bị bỏ ở mọi hạng mục đang xuất) giữ chỗ trong thứ tự đã lưu
   const cu = getQ().bgColOrder || []
-  setColOrder(ord.concat(cu.filter(x => ord.indexOf(x) < 0 && !allowedCols('export', [x]).length)))
+  const anHm = bgDocCols_(m.ctx, m.ui, []).map(c => c[0]).filter(x => ord.indexOf(x) < 0 && x !== from)
+  setColOrder(ord.concat(cu.filter(x => ord.indexOf(x) < 0 && (!allowedCols('export', [x]).length || anHm.indexOf(x) >= 0))))
 }
 
 /* ---- So sánh 1 phiên bản với hiện tại (bgHistDiff_) ---- */
@@ -338,13 +348,14 @@ export function bgHistDiff(ver) {
   const v = bgHist_(S.projData).filter(x => x.ver === ver)[0]; if (!v || !v.snap) return
   const m = freshModel()
   const cu = m.sn
-  const cq = bgTong_(computeQuoteLocal(false, m.ctx).subtotal, m.ctx.bgCfg, m.ctx.cur.vat, bgVatParts_(m.ctx))
+  // tổng so với v.tong (tính trên đủ dữ liệu) -> cùng nguồn m.full; danh sách dòng chỉ gồm hạng mục xem được
+  const cq = bgTong_(computeQuoteLocal(false, m.full).subtotal, m.full.bgCfg, m.full.cur.vat, bgVatParts_(m.full))
   // chỉ so các cột được xem ở tab Xuất báo giá (quyền mục nhỏ)
   const okSl = qsItem('export', 'soLuong'), okDg = qsItem('export', 'donGiaCK'), okTT = qsItem('export', 'thanhTien')
   const tienL = l => (okTT ? ' — ' + money(ttBan_(l)) + ' đ' : '')
   const key = l => l.lineId || ((l.maSP || '') + '|' + (l.ten || '') + '|' + (l.tang || ''))
   const A = {}; const B = {}
-  v.snap.lines.forEach(l => { A[key(l)] = l }); cu.lines.forEach(l => { B[key(l)] = l })
+  visibleLines('export', v.snap.lines).forEach(l => { A[key(l)] = l }); visibleLines('export', cu.lines).forEach(l => { B[key(l)] = l })
   const them = []; const bo = []; const doi = []
   Object.keys(B).forEach(k => {
     if (!A[k]) them.push(B[k])

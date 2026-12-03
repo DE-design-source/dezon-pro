@@ -24,16 +24,16 @@ var (
 )
 
 // RegisterRPC: 4 hàm /api/:fn của module (index.js REGISTRY). Không hàm nào thuộc ACTOR_FNS, tất cả chỉ cần đăng nhập;
-// saveCover / exportBaoGia bọc accRPC (N21, access_gate.go).
+// saveCover / exportBaoGia bọc accRPC (N21, access_gate.go); tờ bìa theo quyền hạng mục qua các hàm ...For (cover_scope.go).
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
-	reg.Register("saveCover", rpc.Login, s.accRPC("edit", "QS > Xuất báo giá", accQuote, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.SaveCover(ctx, args.ArgU(0), args.ArgU(1))
+	reg.Register("saveCover", rpc.Login, s.accRPC("edit", "QS > Xuất báo giá", accQuote, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.SaveCoverFor(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("buildCoverFromTemplate", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.BuildCoverFromTemplate(ctx, args.ArgU(0))
+	reg.Register("buildCoverFromTemplate", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.BuildCoverFromTemplateFor(ctx, a, args.ArgU(0))
 	})
-	reg.Register("getCoverOrInit", rpc.Login, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.GetCoverOrInit(ctx, args.ArgU(0))
+	reg.Register("getCoverOrInit", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.GetCoverOrInitFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("exportBaoGia", rpc.Login, s.accRPC("export", "QS > Xuất báo giá", accQuote, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.ExportBaoGiaFor(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2), args.ArgU(3), args.ArgU(4), args.ArgU(5),
@@ -45,16 +45,16 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	p := v1.Group("/projects", middleware.RequireLogin())
 	p.GET("/:id/cover", func(c *gin.Context) {
-		r, err := s.GetCoverOrInit(c.Request.Context(), c.Param("id"))
+		r, err := s.GetCoverOrInitFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	p.GET("/:id/cover/template", func(c *gin.Context) {
-		r, err := s.BuildCoverFromTemplate(c.Request.Context(), c.Param("id"))
+		r, err := s.BuildCoverFromTemplateFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	p.PUT("/:id/cover", s.accMW("edit", "QS > Xuất báo giá", accQuote), func(c *gin.Context) {
 		b := readSaveCoverBody(c)
-		r, err := s.SaveCover(c.Request.Context(), c.Param("id"), b.Rows)
+		r, err := s.SaveCoverFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Rows)
 		response.Result(c, r, doiLoiChiPhiAm(err, b.Rows))
 	})
 	p.POST("/:id/quotation/export", s.accMW("export", "QS > Xuất báo giá", accQuote), func(c *gin.Context) {

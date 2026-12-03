@@ -6,7 +6,7 @@ import { money, pctIn_ } from '../../../lib/format.js'
 import { nodeName } from '../../../lib/tree.js'
 import { TK_LN_QUICK } from '../../../lib/columns.js'
 import { useQsItem } from '../../../state/qsAccess'
-import { colDenied, openQsTab } from '../../../lib/itemCols.js'
+import { colDenied, colOkAt, openQsTab } from '../../../lib/itemCols.js'
 import { mediaUrl } from '../../../api/files'
 import { lineUpdateApply, giaSyncApply, lnDiffQ } from './bocActions'
 import { qsToast as toast } from '../../common/dialogs'
@@ -55,6 +55,7 @@ export function LineUpdatePop({ anchor, line, products, onClose }) {
 
 /* "Cập nhật giá theo Danh sách sản phẩm" (giaSyncRun_ … giaSyncApply_ PUB/boc.js:1529-1591). ds = giaLechList_ */
 export function PriceSyncModal({ ds, onClose }) {
+  const tab = openQsTab()   // quyền theo hạng mục: ô bị che ở hạng mục của dòng không hiện
   const [off, setOff] = useState({})
   const [busy, setBusy] = useState(null)
   const [mo, setMo] = useState(-1)        // dòng đang mở chi tiết
@@ -87,14 +88,16 @@ export function PriceSyncModal({ ds, onClose }) {
           <div className="qs-tk-gsxnote"><Icon name="clock" size={14} /><span>Dòng trong bảng là <b>bản chụp giá lúc thêm</b>. Cập nhật sẽ lấy giá vốn mới từ danh mục, <b>giữ nguyên %lợi nhuận</b> của từng dòng nên giá bán tính lại theo đó.</span></div>
           <div className="qs-tk-gsxb">
             {ds.map((x, i) => {
-              const phu = [x.l.tang, x.l.khuVuc, x.l.maSP].map(t => String(t || '').trim()).filter(Boolean).join(' · ')
+              const ok = k => colOkAt(tab, k, x.l.nhom)
+              const phu = [x.l.tang, ok('khuVuc') && x.l.khuVuc, ok('maSP') && x.l.maSP].map(t => String(t || '').trim()).filter(Boolean).join(' · ')
               const ma = String(x.l.maSP || '').trim(), h = hist[ma], p = x.p || {}
+              const okCk = ok('chietKhau')
               return (
                 <div key={x.l.lineId} className={'qs-tk-gsxw' + (mo === i ? ' on' : '')}>
                   <div className="qs-tk-gsxi" title="Bấm để xem nội dung thay đổi, người sửa" onClick={() => xem(i, ma)}>
                     <input type="checkbox" checked={!off[i]} onClick={e => e.stopPropagation()} onChange={e => setOff({ ...off, [i]: !e.target.checked })} />
                     <div className="qs-tk-gsxc"><div className="nm">{x.l.ten || '(không tên)'}</div>{phu && <div className="sub">{phu}</div>}</div>
-                    <div className="qs-tk-gsxv">{x.cu !== x.von || x.ck === (Number(x.l.chietKhau) || 0)
+                    <div className="qs-tk-gsxv">{x.cu !== x.von || x.ck === (Number(x.l.chietKhau) || 0) || !okCk
                       ? <><span className="cu">{money(x.cu)}</span><span className="ar">→</span><span className="moi">{money(x.von)}</span></>
                       : <><span className="cu">CK {(Number(x.l.chietKhau) || 0)}%</span><span className="ar">→</span><span className="moi">CK {x.ck}%</span></>}</div>
                     <Icon name={mo === i ? 'chevronUp' : 'chevronDown'} size={14} />
@@ -102,7 +105,7 @@ export function PriceSyncModal({ ds, onClose }) {
                   {mo === i && (
                     <div className="qs-tk-gsxd">
                       <div className="qs-tk-gsxdg">
-                        {[['Giá bán lẻ', money(x.cu), money(x.von)], ['CK đại lý', (Number(x.l.chietKhau) || 0) + '%', (Number(x.ck) || 0) + '%']].map(([lb, a, b]) => (a === b
+                        {[['Giá bán lẻ', money(x.cu), money(x.von)]].concat(okCk ? [['CK đại lý', (Number(x.l.chietKhau) || 0) + '%', (Number(x.ck) || 0) + '%']] : []).map(([lb, a, b]) => (a === b
                           ? [<span key={lb}>{lb}</span>, <span key={lb + 1} className="gsx-keep">{a} (không đổi)</span>]
                           : [<span key={lb}>{lb}</span>, <span key={lb + 1}><span className="cu">{a}</span> → <b>{b}</b></span>]))}
                       </div>
@@ -155,7 +158,7 @@ export function LnPickPop({ anchor, line, onPick, onClose }) {
 }
 
 /* Dòng phụ của 1 dòng vừa thêm (phòng, số lượng theo quyền xem cột ở tab) */
-const recentSub = (qi, tab, l) => l.nhom + '. ' + nodeName(l.nhom) + (l.khuVuc && qi(tab, 'khuVuc') ? ' · ' + l.khuVuc : '') + (qi(tab, 'soLuong') ? ' · SL ' + (l.soLuong || 0) : '')
+const recentSub = (qi, tab, l) => l.nhom + '. ' + nodeName(l.nhom) + (l.khuVuc && qi(tab, 'khuVuc') && colOkAt(tab, 'khuVuc', l.nhom) ? ' · ' + l.khuVuc : '') + (qi(tab, 'soLuong') && colOkAt(tab, 'soLuong', l.nhom) ? ' · SL ' + (l.soLuong || 0) : '')
 /* "Vừa thêm vào bảng": 10 dòng mới nhất của dự án (qbHistPop_ PUB/boc.js:428-452) */
 export function RecentPop({ anchor, lines, onGo, onPlus, onClose, tab = openQsTab() }) {
   const qi = useQsItem()

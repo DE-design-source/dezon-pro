@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useKdMap, saveKdOptions } from '../ShortlistSelect'
+import { useKdMap, saveKdOptions, useTenNguon } from '../ShortlistSelect'
 import { fmtTy, sourceColor, boqOf } from '../../utils'
 import { mediaUrl } from '../../../QS/api/files'
 import { safeUrl_ } from '../../../QS/lib/format'
@@ -108,6 +108,7 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
   const attachMap = useKdMap('attach')
   const timelineMap = useKdMap('timeline')
   const landMap = useKdMap('land')   // thông số đất đọc từ sổ đỏ / gõ tay {area, dai, rong, plotNo, mapSheet, purpose, shapeNote, src}
+  const tenNguon = useTenNguon()
   const verifiedMap = useKdMap('verified')   // xác nhận Lead có nhu cầu, liên hệ được: { mã khách: { by, at } } (kdOptions, lưu database)
   if (!l) return null
   const id = String(l.id)
@@ -116,7 +117,7 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
   const land = landMap[id] || {}
   const att = attachMap[id] || {}
   const imgs = att.img || [], files = att.file || [], soImgs = att.so || []
-  const src = splitSource(l.source)
+  const src = splitSource(tenNguon(l.source))
   const sc = src.tag ? sourceColor(src.tag) : null
   const region = geo.tinh || geo.kv || ''
   const mapUrl = mapHref(geo.map)

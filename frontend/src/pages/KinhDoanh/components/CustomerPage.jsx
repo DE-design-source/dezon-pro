@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { STAGES, STAGE_LABEL, DEPT_LABEL } from '../../../data/kinhDoanhData'
-import { useKdMap, saveKdOptions } from './ShortlistSelect'
+import { useKdMap, saveKdOptions, useTenNguon } from './ShortlistSelect'
 import { fmtTy, stageAccent, lmInitials, boqOf } from '../utils'
 import { mediaUrl } from '../../QS/api/files'
 import { MonthCalendar, TimeWheel } from './IosWheel'
@@ -206,6 +206,7 @@ const Ic = ({ d, size = 15 }) => <svg width={size} height={size} viewBox="0 0 24
 
 /* readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): ẩn mọi nút sửa / chuyển giai đoạn / ghi tương tác / lịch hẹn */
 export default function CustomerPage({ lead: l, interactions, onAddInteraction, onBack, onEdit, onMove, onSetCreated, me, readOnly }) {
+  const tenNguon = useTenNguon()
   const [suaNgay, setSuaNgay] = useState(false)   // đang sửa Ngày tạo
   const blank = () => ({ type: 'call', date: new Date().toISOString().slice(0, 10), title: '', content: '', outcome: 'good', next: '', nextNote: '' })
   const [f, setF] = useState(blank)
@@ -337,7 +338,7 @@ export default function CustomerPage({ lead: l, interactions, onAddInteraction, 
               <dt>Email</dt><dd>{l.email || '—'}</dd>
               <dt>Tỉnh thành</dt><dd>{tinhThanh || '—'}</dd>
               <dt>Địa chỉ</dt><dd>{l.address || '—'}</dd>
-              <dt>Nguồn</dt><dd>{l.source || '—'}</dd>
+              <dt>Nguồn</dt><dd>{tenNguon(l.source) || '—'}</dd>
               <dt>Trạng thái giao tiếp</dt><dd><RatingStars id={String(l.id)} readOnly={readOnly} /></dd>
             </dl>
           </section>

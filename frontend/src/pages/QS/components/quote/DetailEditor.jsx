@@ -7,8 +7,8 @@ import NodePicker from './NodePicker'
 import { mediaUrl } from '../../api/files'
 import { useQsStore } from '../../state/store'
 import { updateLine, deleteLines } from '../../state/qsGuard'
-import { useQsItem } from '../../state/qsAccess'
-import { allowedCols, colEditable } from '../../lib/itemCols.js'
+import { useQsCat, useQsItem } from '../../state/qsAccess'
+import { allowedCols, anyColAt, colEditableAt, colOkAt, lineVisible, visibleLines } from '../../lib/itemCols.js'
 import { COLS, colW } from '../../lib/columns.js'
 import { money } from '../../lib/format.js'
 import { ttBan_ } from '../../lib/calc.js'
@@ -31,16 +31,18 @@ export function AreaTable({ projData, ctx }) {
   const cur = useQsStore(s => s.cur)
   const lines = useQsStore(s => s.lines)
   const q = useQuoteUi()
+  const cat = useQsCat()   // tính lại khi quyền theo hạng mục đổi
   const c = areaCompute_(areaLoad_(projData))
   const cost31 = useMemo(() => {
     if (!open) return null
     let x = ctx
     if (!x) {
       const pt = ptState_(cur, projData || {})
-      x = { cur, lines: lines || [], cover: q.cover.maDA === (cur && cur.maDA) ? q.cover.rows : [], bgCfg: (projData || {}).bgCfg || {}, phanTho: pt.phanTho, ptVat: pt.ptVat }
+      x = { cur, lines: visibleLines('export', lines), cover: q.cover.maDA === (cur && cur.maDA) ? q.cover.rows : [], bgCfg: (projData || {}).bgCfg || {}, phanTho: pt.phanTho, ptVat: pt.ptVat }
     }
+    if (!lineVisible('export', '3.1')) return null   // Phần thô bị ẩn (quyền theo hạng mục)
     return coverCosts(x).cost['3.1']
-  }, [open, ctx, cur, lines, projData, q.cover])
+  }, [open, ctx, cur, lines, projData, q.cover, cat])
   const co31 = cost31 != null
   const hienDg = co31 && cost31 >= 0 && c.groundArea > 0
   const dg = hienDg ? donGiaPhanTho_(cost31, c.groundArea) : 0
@@ -103,12 +105,13 @@ function sua(l, k, text) {
 function Cell({ l, k, stt }) {
   const cls = TK_SO[k] ? 'r' : (TK_GIUA[k] ? 'c' : '')
   if (k === 'stt') return <td className="c">{stt}</td>
+  if (!colOkAt('export', k, l.nhom)) return <td className={cls} />   // ô bị che theo hạng mục của dòng
   if (k === 'hinhAnh') {
     const src = String(l.hinhAnh || '').split('\n')[0].trim()
     return <td className="c"><span className="qs-qt-thumb"><ProductThumb product={l} size={54} src={src ? mediaUrl(src) : ''} /></span></td>
   }
   const text = lineText(l, k, stt)
-  if (!tkSheetSua_(k) || !colEditable('export', k)) return <td className={cls}>{text}</td>
+  if (!tkSheetSua_(k) || !colEditableAt('export', k, l.nhom)) return <td className={cls}>{text}</td>
   if (k === 'ten' || k === 'moTa' || k === 'kichThuoc') {
     return <td><ChangeInput as="textarea" rows={1} value={text} onCommit={v => sua(l, k, k === 'ten' ? v.replace(/\s*\n\s*/g, ' ') : v)} /></td>
   }
@@ -121,10 +124,13 @@ function Cell({ l, k, stt }) {
    Props: ctx (lib/quote.js), tk = {cols, order} của Bóc tách, nganh (lọc cột theo ngành), onExport(fmt) */
 export default function DetailEditor({ ctx, tk, nganh, onExport, exporting }) {
   const qi = useQsItem()
-  const cols = bgVisCols_({ colOrder: tk.order, cols: tk.cols, nganh })
-  const chips = allowedCols('export', COLS.map(c => c[0]))
-  const okTT = qi('export', 'thanhTien')
+  useQsCat()   // vẽ lại khi quyền theo hạng mục đổi
   const lines = bgLines_(ctx)
+  /* quyền theo hạng mục: cột bị bỏ ở mọi hạng mục đang lên báo giá thì không có trong bảng / dải chip */
+  const codes = Array.from(new Set(lines.map(l => String(l.nhom || ''))))
+  const cols = bgVisCols_({ colOrder: tk.order, cols: tk.cols, nganh }).filter(c => anyColAt('export', c[0], codes))
+  const chips = allowedCols('export', COLS.map(c => c[0])).filter(k => anyColAt('export', k, codes))
+  const okTT = qi('export', 'thanhTien')
   const groups = {}; const order = []
   lines.forEach(l => { const g = (l.tang || '').trim() || 'CHƯA PHÂN TẦNG'; if (!groups[g]) { groups[g] = []; order.push(g) } groups[g].push(l) })
   const q = bgTong_(computeQuoteLocal(false, ctx).subtotal, ctx.bgCfg, ctx.cur && ctx.cur.vat, bgVatParts_(ctx))
@@ -149,7 +155,7 @@ export default function DetailEditor({ ctx, tk, nganh, onExport, exporting }) {
             <thead><tr>{cols.map(c => <th key={c[0]} className={TK_SO[c[0]] ? 'r' : (TK_GIUA[c[0]] ? 'c' : '')}>{c[1]}</th>)}<th /></tr></thead>
             <tbody>
               {order.map((g, gi) => {
-                const gsum = groups[g].reduce((s, l) => s + ttBan_(l), 0)
+                const gsum = groups[g].reduce((s, l) => s + (colOkAt('export', 'thanhTien', l.nhom) ? ttBan_(l) : 0), 0)
                 return [
                   <tr key={'g' + gi} className="group"><td colSpan={n}>{(ROMAN_[gi] || (gi + 1)) + '. ' + g}{okTT && <span className="gs">Tổng tầng: <b>{money(gsum)} đ</b></span>}</td></tr>,
                   ...groups[g].map((l, ri) => (

@@ -9,6 +9,7 @@ import { floorsList, CHUA_PHAN_TANG } from '../../lib/sheetModel.js'
 import { cpLabel_, cellSortVal_ } from '../../lib/columns.js'
 import { tkFieldsFor_ } from '../../lib/calc.js'
 import { applyEditsRec } from './costActions'
+import { cellOk } from '../breakdown/sheet/tkModel'
 import { tickClear_, tickSet_ } from '../../state/tickSel'
 import { qsToast as toast } from '../common/dialogs'
 
@@ -49,7 +50,7 @@ export default function TickBar({ maDA, lines, keys, shownIds, tab }) {
     bulkSheet: (ids, v) => bocAct.bulkSheet(ids, v),
     bulkCopy: ls => {
       const ks = keys.filter(k => k !== 'hinhAnh' && k !== 'taiLieu')
-      const rows = ls.map(l => ks.map(k => { const v = cellSortVal_(l, k); return v == null ? '' : String(v) }).join('\t'))
+      const rows = ls.map(l => ks.map(k => { const v = cellOk(tabNow, l, k) ? cellSortVal_(l, k) : ''; return v == null ? '' : String(v) }).join('\t'))   // ô bị che theo hạng mục: trống
       copyText([ks.map(cpLabel_).join('\t')].concat(rows).join('\n'))
       toast('Đã sao chép ' + rows.length + ' dòng')
     },

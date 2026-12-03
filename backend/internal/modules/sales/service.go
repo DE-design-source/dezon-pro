@@ -176,7 +176,7 @@ func (s *Service) saveAndDeliver(ctx context.Context, a *actor.Actor, old *omap.
 		if out, err = write(ctx); err != nil || out == nil {
 			return err
 		}
-		if q, err = s.getQuote(ctx, out); err == nil {
+		if q, err = s.getQuoteFor(ctx, a, out); err == nil {
 			q, err = s.quoteFor(ctx, a, q) // trong transaction: lỗi đọc quyền thì lệnh ghi cũng huỷ
 		}
 		if err != nil || s.delivery == nil {
@@ -288,6 +288,10 @@ func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 		return nil, err
 	}
 	quotes := map[string]any{}
+	cr, err := contracts.CatRulesOf(s.access, ctx, a, "qs")
+	if err != nil {
+		return nil, err
+	}
 	out := make([]any, 0, len(rows))
 	for _, r := range rows {
 		if scope != nil && !scope[int64(jsval.ToNumber(r.Val("id")))] {
@@ -297,7 +301,7 @@ func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 		if ma != "" {
 			if _, ok := quotes[ma]; !ok {
 				// ponytail: đọc dòng bóc tách từng dự án đã gắn (N truy vấn); cần 1 truy vấn gộp khi số lead gắn dự án lớn
-				q, err := s.quote(ctx, ma)
+				q, err := s.quoteCat(ctx, ma, cr)
 				if err != nil {
 					return nil, err
 				}
@@ -313,9 +317,42 @@ func (s *Service) ListLeads(ctx context.Context, a *actor.Actor) (any, error) {
 
 // quote: tổng bán / vốn (chưa VAT) theo dòng bóc tách - cùng công thức thanhTienBan / thanhTienVon của takeoff.
 func (s *Service) quote(ctx context.Context, ma string) (any, error) {
+	return s.quoteCat(ctx, ma, nil)
+}
+
+// quoteLineTabs: tab QS có bảng dòng bóc tách (như takeoff); duan / muahang không đặt theo hạng mục.
+var quoteLineTabs = []string{"boc", "chiphi", "export", "duan", "muahang"}
+
+// catLiner (takeoff, phần tuỳ chọn của contracts.LineReader): dòng thấy được theo quyền hạng mục ở các tab tabs.
+type catLiner interface {
+	CatLines(r contracts.CatRules, tabs []string, lines []any) []any
+}
+
+// quoteCat: quote chỉ cộng dòng mà người có luật hạng mục cr thấy ở ít nhất 1 tab có dòng (cr nil, hoặc không xem được tab có
+// dòng nào - người chỉ dùng Kinh doanh - = mọi dòng, như cũ).
+func (s *Service) quoteCat(ctx context.Context, ma string, cr contracts.CatRules) (any, error) {
 	lines, err := s.lines.GetLines(ctx, ma)
 	if err != nil {
 		return nil, err
+	}
+	qs := false
+	for _, t := range quoteLineTabs {
+		qs = qs || (cr != nil && cr.Can(t, "view"))
+	}
+	if lc, ok := s.lines.(catLiner); ok && qs {
+		lines = lc.CatLines(cr, quoteLineTabs, lines) // bỏ dòng bị ẩn + số bị bỏ xem (thành tiền) = 0, như dòng QS trả cho người này
+	} else if qs {
+		seen := make([]any, 0, len(lines))
+		for _, l := range lines {
+			code := jsval.S(jsval.Get(l, "nhom"))
+			for _, t := range quoteLineTabs {
+				if !cr.Hidden(t, code) {
+					seen = append(seen, l)
+					break
+				}
+			}
+		}
+		lines = seen
 	}
 	ban, von := 0.0, 0.0
 	for _, l := range lines {
@@ -349,6 +386,19 @@ func (s *Service) getQuote(ctx context.Context, r *omap.Map) (any, error) {
 		return s.quote(ctx, ma)
 	}
 	return nil, nil
+}
+
+// getQuoteFor: getQuote theo quyền hạng mục QS của a (lỗi đọc quyền -> lỗi).
+func (s *Service) getQuoteFor(ctx context.Context, a *actor.Actor, r *omap.Map) (any, error) {
+	ma := jsval.Str(r.Val("ma_da"))
+	if ma == "" {
+		return nil, nil
+	}
+	cr, err := contracts.CatRulesOf(s.access, ctx, a, "qs")
+	if err != nil {
+		return nil, err
+	}
+	return s.quoteCat(ctx, ma, cr)
 }
 
 // CreateLead: thêm khách hàng. body theo khoá của giao diện (xem fields).

@@ -8,6 +8,8 @@ import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectS
 import { projInfoModal, dezonSet_ } from './projectActions'
 import { useQsStore } from '../../state/store'
 import { useItemOff } from './itemAccess'
+import { useQsCat } from '../../state/qsAccess'
+import { lineVisible, visibleLines } from '../../lib/itemCols.js'
 import { setPcTotalsEl, setPcNodeEl, usePcAlignX } from './pcSlot'
 import { setQbSlotEl } from './qbSlot'
 import { useFitLevel } from '../common/useFitLevel'
@@ -32,7 +34,16 @@ export default function PCard() {
   /* Lợi nhuận / % Lợi nhuận theo hạng mục đang xem, khớp số của tab: Bóc tách theo node, Chi phí / Dự án theo hmNode
      (cpTong_ của đúng phạm vi đó; chưa chọn hạng mục = toàn dự án, gồm Phần thô, đã trừ CK báo giá). Tab khác: toàn dự án */
   const hm = tab === 'boc' ? (node || '') : (tab === 'chiphi' || tab === 'duan' ? (hmNode || '') : '')
-  const TT = useMemo(() => (cur ? cpTong_(daScope_(lines || [], hm), hm, projCtx_(cur, projData)) : null), [cur, lines, projData, hm])
+  /* Quyền theo hạng mục (tab boc / chiphi / export): bỏ dòng của hạng mục bị ẩn ở tab đang mở, Phần thô (3.1) bị ẩn thì không cộng,
+     như số của chính tab đó. Tab khác hoặc không đặt hạng mục: dòng như cũ */
+  const cat = useQsCat()
+  const catTab = tab === 'boc' || tab === 'chiphi' || tab === 'export' ? tab : ''
+  const TT = useMemo(() => {
+    if (!cur) return null
+    const ctx = projCtx_(cur, projData)
+    if (!catTab) return cpTong_(daScope_(lines || [], hm), hm, ctx)
+    return cpTong_(daScope_(visibleLines(catTab, lines), hm), hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] })
+  }, [cur, lines, projData, hm, catTab, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Băng thiếu chỗ thì gọn dần theo mức data-fit 0..4 (project.css): đo tràn chữ ở các cụm, nút, tên hạng mục */
   const bandRef = useRef(null)
   useFitLevel(bandRef, 4, '.qs-pc-mod, .qs-pc-main, .qs-pc-node, .qs-bd-node-lbl, .qs-bd-category b, .qs-bd-seg button, .qs-bd-cols-label', [folded, tab])

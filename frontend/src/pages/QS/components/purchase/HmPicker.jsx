@@ -2,12 +2,19 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { MrootPortal } from '../common/Mroot'
 import { TREE, nodeCount } from '../../lib/tree'
 import { pad2 } from '../../lib/format'
+import { lineVisible } from '../../lib/itemCols.js'
+import { qsHasCats } from '../../state/qsAccess'
+
+/* Hạng mục hiện trong danh sách: tab không đặt hạng mục -> mọi mục; có -> mục xem được hoặc có mục con xem được */
+const hmShown = (tab, code) => !tab || !qsHasCats(tab) || TREE.some(t => (t[0] === code || t[0].indexOf(code + '.') === 0) && lineVisible(tab, t[0]))
 
 /* Popup "Chọn hạng mục" của hàng đầu tab (port hmPop_ / hmPick_, PUB/app.js:1420-1449).
    Props: anchor (nút đã bấm), cur (hạng mục đang lọc, '' = tất cả), lines (mọi dòng dự án, để đếm),
           onPick(code) (đã đóng popup), onClose().
+          tab (tuỳ chọn): quyền theo hạng mục của tab - hạng mục bị ẩn không có trong danh sách (trừ khi còn mục con xem được);
+          khi đó lines là các dòng xem được của tab.
    Mở dưới nút, thiếu chỗ thì lật lên trên; bấm ra ngoài (trừ chính nút mở) thì đóng. */
-export default function HmPicker({ anchor, cur, lines, onPick, onClose }) {
+export default function HmPicker({ anchor, cur, lines, tab, onPick, onClose }) {
   const ref = useRef(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -60,7 +67,7 @@ export default function HmPicker({ anchor, cur, lines, onPick, onClose }) {
         </div>
         <div className="qs-po-hm-b">
           {item('', 'Tất cả hạng mục', 1, '[' + pad2((lines || []).length) + ']')}
-          {TREE.filter(t => t[0] !== 'X').map(t => {
+          {TREE.filter(t => t[0] !== 'X' && hmShown(tab, t[0])).map(t => {
             const n = nodeCount(lines, t[0])
             return item(t[0], t[0] + '. ' + t[1], t[2], n ? '[' + pad2(n) + ']' : '')
           })}

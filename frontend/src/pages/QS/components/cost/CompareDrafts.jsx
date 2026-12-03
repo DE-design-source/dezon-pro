@@ -7,6 +7,7 @@ import { money } from '../../lib/format.js'
 import { cpSoSanh_ } from '../../lib/totals.js'
 import { draftName_ } from '../../lib/dashModel.js'
 import { useQsItem } from '../../state/qsAccess'
+import { visibleLines } from '../../lib/itemCols.js'
 
 const Signed = ({ v }) => { v = Math.round(Number(v) || 0); return <span className={v < 0 ? 'qs-cp-neg' : (v > 0 ? 'qs-cp-pos' : '')}>{money(v)}</span> }
 
@@ -26,7 +27,7 @@ export default function CompareDrafts({ group, curMa, curLines, onOpen, onClose 
     const ctl = new AbortController()
     Promise.all(group.drafts.map(d => (d.maDA === curMa ? Promise.resolve(curLines)
       : api.getLines(d.maDA, ctl.signal).catch(e => { if (isAbort(e)) throw e; return null }))))
-      .then(ds => setData(cpSoSanh_(group.drafts, ds)))
+      .then(ds => setData(cpSoSanh_(group.drafts, ds.map(x => x && visibleLines('chiphi', x)))))   // bỏ dòng của hạng mục bị ẩn ở Chi phí
       .catch(e => { if (!isAbort(e)) setData({ err: String((e && e.message) || e) }) })
     return () => ctl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps

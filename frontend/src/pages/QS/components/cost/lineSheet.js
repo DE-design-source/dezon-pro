@@ -4,14 +4,15 @@
    daSapXep_ duan.js:15-18 · renderDuAn 58-92 (lọc hạng mục + ô tìm, gom tầng) · daSheetGrid_ bangtinh.js:742-756 ·
    cpXuatExcel_ chiphi.js:515-540 · daXuatExcel_ duan.js:20-33. Ô chữ / ô sửa dùng chung mô hình bảng Bóc tách (tkModel). */
 import { DEFW, TK_MINW_, cpLabel_, cpAlign_, cellSortVal_, colPlain, NUMSORT } from '../../lib/columns.js'
-import { ttBan_ } from '../../lib/calc.js'
+import { ttBan_, ttVon_, lnVnd_ } from '../../lib/calc.js'
 import { money, spNorm_, ptQty } from '../../lib/format.js'
 import { cpTotOf_, cpGroupsOf_, cpWarn_, cpTong_, daExcelTong_ } from '../../lib/totals.js'
 import { groupByFloor_ } from '../../lib/sheetModel.js'
 import { PT_ROMAN } from '../../lib/phantho.js'
 import { nodeName } from '../../lib/tree.js'
-import { colDenied, openQsTab } from '../../lib/itemCols'
-import { lineText, lineApply, lineNumber, tkSheetSua_, TK_SO, TK_GIUA, colLetter, ROW_NUM_WIDTH } from '../breakdown/sheet/tkModel'
+import { colDenied, colEditableAt, openQsTab, visibleLines } from '../../lib/itemCols'
+import { qsHasCats } from '../../state/qsAccess'
+import { lineText, lineApply, tkSheetSua_, TK_SO, TK_GIUA, colLetter, ROW_NUM_WIDTH, cellOk, lineTextAt, lineNumberAt } from '../breakdown/sheet/tkModel'
 
 export const romanPT = gi => PT_ROMAN[gi] || String(gi + 1)
 const btMoney_ = v => { v = Math.round(Number(v) || 0); return v ? money(v) : '' }
@@ -31,21 +32,23 @@ export function sheetColumns(order, cols, colWMap, sortKey, sortDir) {
 }
 
 /* Cách đọc / ghi ô của dòng Line (như bảng Bóc tách); dòng nhóm / TỔNG lấy chữ từ e.cells.
-   tab (mặc định tab QS đang mở): cột bị bỏ quyền Sửa ở tab đó là ô chỉ đọc */
+   tab (mặc định tab QS đang mở): cột bị bỏ quyền Sửa ở tab đó là ô chỉ đọc; quyền theo hạng mục của tab: ô của cột bị bỏ
+   ở hạng mục của dòng là ô trống, không sửa được (tab không đặt hạng mục: như cũ) */
 export function lineAdapter(isFav, tab) {
+  const t = () => tab || openQsTab()
   return {
     rowId: r => r.lineId,
-    cellText: (r, k, stt) => lineText(r, k, stt),
-    editText: (r, k) => lineText(r, k, ''),
+    cellText: (r, k, stt) => lineTextAt(t(), r, k, stt),
+    editText: (r, k) => lineTextAt(t(), r, k, ''),
     applyEdit: lineApply,
-    cellNumber: lineNumber,
+    cellNumber: (r, k) => lineNumberAt(t(), r, k),
     entryText: (e, k) => {
-      if (e.type === 'item') return lineText(e.r, k, e.stt)
+      if (e.type === 'item') return lineTextAt(t(), e.r, k, e.stt)
       if (e.type === 'group' && k === 'stt') return romanPT(e.gi)
       return (e.cells && e.cells[k]) || ''
     },
     colLetter,
-    editable: k => tkSheetSua_(k) && !colDenied(tab || openQsTab(), k),
+    editable: (k, r) => tkSheetSua_(k) && !colDenied(t(), k) && (!r || !qsHasCats(t()) || colEditableAt(t(), k, r.nhom)),
     isNumeric: k => !!TK_SO[k],
     isFav: r => !!(isFav && isFav(r)),
     priceKeys: [],
@@ -60,34 +63,55 @@ export function cpSortVal_(l, k) {
   if (k === 'chietKhau' || k === 'ckKhach' || NUMSORT[k]) return cellSortVal_(l, k)
   return String(l[k] || '')
 }
-/* Dòng của bảng: hạng mục (scope) -> ô tìm -> chip lọc -> sắp xếp (cpRows_) */
-export function cpRows_(scope, q, flt, minBien, sortKey, sortDir) {
+/* Quyền theo hạng mục (tab): cảnh báo lộ số của cột bị che ở hạng mục của dòng thì bỏ (cùng điều kiện như quyền mục nhỏ
+   của tab: lỗ = lnVnd / margin, biên thấp = margin, chưa vốn = giaNCC / giaDaiLy). Tab không đặt hạng mục: như cpWarn_ */
+const vonOk_ = (tab, l) => cellOk(tab, l, 'giaNCC') || cellOk(tab, l, 'giaDaiLy')
+function cpWarnAt_(l, minBien, tab) {
+  const w = cpWarn_(l, minBien)
+  if (!w || !tab || !qsHasCats(tab)) return w
+  if (w === 'lo' && !cellOk(tab, l, 'lnVnd') && !cellOk(tab, l, 'margin')) return ''
+  if (w === 'thap' && !cellOk(tab, l, 'margin')) return ''
+  if (w === 'chuaVon' && !vonOk_(tab, l)) return ''
+  return w
+}
+/* Tổng cho ô của dòng nhóm / TỔNG: chỉ cộng ô được xem ở hạng mục của dòng (như tổng tầng của Bóc tách) */
+function colTot_(list, t, tab) {
+  if (!tab || !qsHasCats(tab)) return t
+  const sum = (k, f) => list.reduce((a, l) => a + (cellOk(tab, l, k) ? f(l) : 0), 0)
+  return { ...t, von: sum('giaDaiLy', ttVon_), ban: sum('thanhTien', ttBan_), ln: sum('lnVnd', lnVnd_), sl: sum('soLuong', l => Number(l.soLuong) || 0) }
+}
+/* Dòng của bảng: hạng mục (scope) -> ô tìm -> chip lọc -> sắp xếp (cpRows_).
+   tab (quyền theo hạng mục): sắp theo cột bị che ở 1 số dòng thì các dòng đó xếp cuối */
+export function cpRows_(scope, q, flt, minBien, sortKey, sortDir, tab) {
   q = spNorm_(q || '')
   const out = scope.filter(l => {
     if (q && spNorm_([l.ten, l.maSP, l.thuongHieu, l.ncc, l.khuVuc].join(' ')).indexOf(q) < 0) return false
-    if (flt === 'lo' && cpWarn_(l, minBien) !== 'lo') return false
-    if (flt === 'thap' && cpWarn_(l, minBien) !== 'thap') return false
+    if (flt === 'lo' && cpWarnAt_(l, minBien, tab) !== 'lo') return false
+    if (flt === 'thap' && cpWarnAt_(l, minBien, tab) !== 'thap') return false
     if (flt === 'chuaGia' && Number(l.donGiaBan) > 0) return false
-    if (flt === 'chuaVon' && Number(l.donGiaVon) > 0) return false
+    if (flt === 'chuaVon' && (Number(l.donGiaVon) > 0 || (tab && qsHasCats(tab) && !vonOk_(tab, l)))) return false
     return true
   })
   if (!sortKey) return out
   const dir = sortDir === 'desc' ? -1 : 1
-  return out.slice().sort((a, b) => {
+  const xep = ds => ds.slice().sort((a, b) => {
     const x = cpSortVal_(a, sortKey), y = cpSortVal_(b, sortKey)
     if (typeof x === 'number' && typeof y === 'number') return (x - y) * dir
     return String(x).localeCompare(String(y), 'vi') * dir
   })
+  if (!tab || !qsHasCats(tab)) return xep(out)
+  return xep(out.filter(l => cellOk(tab, l, sortKey))).concat(out.filter(l => !cellOk(tab, l, sortKey)))
 }
-/* Đếm cho các chip lọc (cpToolbar_), tính trên đúng phạm vi hạng mục */
-export function cpCounts_(scope, minBien) {
+/* Đếm cho các chip lọc (cpToolbar_), tính trên đúng phạm vi hạng mục; tab: bỏ dòng có cột liên quan bị che theo hạng mục */
+export function cpCounts_(scope, minBien, tab) {
   const c = { lo: 0, thap: 0, chuaGia: 0, chuaVon: 0 }
+  const cats = !!tab && qsHasCats(tab)
   scope.forEach(l => {
-    const w = cpWarn_(l, minBien)
+    const w = cpWarnAt_(l, minBien, tab)
     if (w === 'lo') c.lo++
     if (w === 'thap') c.thap++
     if (!(Number(l.donGiaBan) > 0)) c.chuaGia++
-    if (!(Number(l.donGiaVon) > 0)) c.chuaVon++
+    if (!(Number(l.donGiaVon) > 0) && (!cats || vonOk_(tab, l))) c.chuaVon++
   })
   return c
 }
@@ -95,9 +119,10 @@ export function cpCounts_(scope, minBien) {
    closed = Set khoá nhóm đang thu gọn (chỉ hiển thị).
    plain = Bảng thường (cpTableHtml_ chiphi.js:293-333): dòng nhóm chỉ mang chữ "N dòng · Vốn · Bán · LN" (số nằm ở dòng
    "Cộng <nhóm>" cuối mỗi nhóm, bỏ khi chỉ có 1 nhóm), ô tổng dùng money / ptQty như cpCellTot_. Mỗi dòng nhóm / tổng mang t (cpTotOf_).
-   ok = {von, ban, ln}: số nào được xem (quyền mục nhỏ), số bị ẩn để trống */
+   ok = {von, ban, ln}: số nào được xem (quyền mục nhỏ), số bị ẩn để trống.
+   tab (quyền theo hạng mục): số của dòng nhóm / TỔNG chỉ cộng ô được xem (colTot_), tô cảnh báo theo cpWarnAt_ */
 const OK_ALL = { von: true, ban: true, ln: true, ck: true, vat: true, tong: true }
-export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_ALL) {
+export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_ALL, tab) {
   const out = []
   let n = 0
   const tot = plain
@@ -106,6 +131,7 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_AL
   const all = { id: 'x:all', name: '' }
   if (by) {
     const gs = cpGroupsOf_(rows, by)
+    gs.forEach(g0 => { g0.t = colTot_(g0.list, g0.t, tab) })
     gs.forEach((g, gi) => {
       const id = 'x:' + g.k
       const isClosed = !!(closed && closed.has(id))
@@ -116,11 +142,11 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_AL
           + soNhom_([ok.von && 'Vốn ' + money(g.t.von), ok.ban && 'Bán ' + money(g.t.ban), ok.ln && 'LN ' + money(Math.round(g.t.ln))], '  ·  ') }
           : tot(g.ten + '  ·  ' + g.list.length + ' dòng', g.t) })
       if (isClosed) return
-      g.list.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: gg, gi, r: l, ri, n, stt: (gi + 1) + '.' + (ri + 1), w: cpWarn_(l, minBien) }) })
+      g.list.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: gg, gi, r: l, ri, n, stt: (gi + 1) + '.' + (ri + 1), w: cpWarnAt_(l, minBien, tab) }) })
       if (plain && gs.length > 1) { n += 1; out.push({ type: 'total', sub: true, n, g: { id: 'sub:' + g.k }, t: g.t, cells: tot('Cộng ' + g.ten, g.t) }) }
     })
-  } else rows.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: all, gi: 0, r: l, ri, n, stt: String(ri + 1), w: cpWarn_(l, minBien) }) })
-  const T = cpTotOf_(rows)
+  } else rows.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: all, gi: 0, r: l, ri, n, stt: String(ri + 1), w: cpWarnAt_(l, minBien, tab) }) })
+  const T = colTot_(rows, cpTotOf_(rows), tab)
   n += 1
   out.push({ type: 'total', n, g: { id: 'total' }, t: T, cells: tot('TỔNG · ' + T.n + ' hạng mục', T) })
   return out
@@ -128,13 +154,16 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_AL
 /* Nối các số được xem của dòng nhóm; không còn số nào thì trả '' */
 function soNhom_(ds, pre) { const s = ds.filter(Boolean); return s.length ? pre + s.join(' · ') : '' }
 /* Thân yêu cầu POST /export/bang của Chi phí (cpXuatExcel_): đúng cột đang bật, lọc / tìm, cách gom; dòng tổng như dải tổng trang.
-   ok = {von, ban, ln, ck, vat, tong}: số nào được xem thì mới vào dòng nhóm / bảng tổng */
-export function cpXlsxBody(cur, keys, rows, by, loc, hm, ctx, ok = OK_ALL) {
+   ok = {von, ban, ln, ck, vat, tong}: số nào được xem thì mới vào dòng nhóm / bảng tổng.
+   tab (quyền theo hạng mục): bỏ dòng của hạng mục bị ẩn, ô bị che theo hạng mục của dòng để trống */
+export function cpXlsxBody(cur, keys, rows, by, loc, hm, ctx, ok = OK_ALL, tab) {
+  if (tab) rows = visibleLines(tab, rows)
   const cols = [{ label: 'STT' }].concat(keys.map(k => ({ label: cpLabel_(k), num: cpAlign_(k) === 'num' || (cpAlign_(k) === 'ct' && k !== 'dvt'), w: xw_(k) })))
-  const val = (l, k) => { if (k === 'ten' || k === 'dvt') return String(l[k] || ''); const v = cellSortVal_(l, k); return typeof v === 'number' ? v : (Number(v) || 0) }
+  const val = (l, k) => { if (!cellOk(tab, l, k)) return ''; if (k === 'ten' || k === 'dvt') return String(l[k] || ''); const v = cellSortVal_(l, k); return typeof v === 'number' ? v : (Number(v) || 0) }
   const out = []
   const them = (list, pre) => list.forEach((l, i) => out.push({ cells: [pre + (i + 1)].concat(keys.map(k => val(l, k))) }))
   if (by) cpGroupsOf_(rows, by).forEach((g, gi) => {
+    g.t = colTot_(g.list, g.t, tab)
     out.push({ group: roman15(gi) + '. ' + g.ten
       + soNhom_([ok.von && 'vốn ' + money(g.t.von), ok.ban && 'bán ' + money(g.t.ban), ok.ln && 'lợi nhuận ' + money(g.t.ln)], '   —   ') })
     them(g.list, (gi + 1) + '.')

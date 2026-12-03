@@ -70,7 +70,6 @@ func (s *Service) GetCover(ctx context.Context, maDA any) ([]any, error) {
 // BuildCoverFromTemplate = buildCoverFromTemplate (S:413-424): mẫu tờ bìa, mục LÁ cộng thành tiền mọi dòng bóc tách
 // có nhom thuộc mục đó. maDA falsy thì không đọc dòng.
 func (s *Service) BuildCoverFromTemplate(ctx context.Context, maDA any) ([]any, error) {
-	tmpl := qscore.CoverTemplate
 	var lines []any
 	if jsval.Truthy(maDA) {
 		var err error
@@ -78,6 +77,12 @@ func (s *Service) BuildCoverFromTemplate(ctx context.Context, maDA any) ([]any, 
 			return nil, err
 		}
 	}
+	return coverFromTemplate(lines), nil
+}
+
+// coverFromTemplate: phần dựng tờ bìa từ mẫu của BuildCoverFromTemplate với các dòng lines.
+func coverFromTemplate(lines []any) []any {
+	tmpl := qscore.CoverTemplate
 	isLeaf := func(st string) bool {
 		for _, t := range tmpl {
 			if t[0] != st && strings.HasPrefix(t[0], st+".") {
@@ -98,7 +103,7 @@ func (s *Service) BuildCoverFromTemplate(ctx context.Context, maDA any) ([]any, 
 		}
 		out[i] = omap.Of("stt", t[0], "hangMuc", t[1], "moTa", t[2], "chiPhi", jsval.Round(chiPhi))
 	}
-	return out, nil
+	return out
 }
 
 // GetCoverOrInit = getCoverOrInit (S:425-429): tờ bìa đã lưu, chưa có thì dựng từ mẫu.

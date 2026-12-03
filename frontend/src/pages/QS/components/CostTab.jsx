@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { useQs } from '../state/QsData'
-import { useQsCan, useQsItem } from '../state/qsAccess'
+import { qsHasCats, useQsCan, useQsCat, useQsItem } from '../state/qsAccess'
+import { setState } from '../state/store'
 import { useLinesSheet } from '../state/useLinesSheet'
 import SheetBody from './breakdown/SheetBody'
 import { useTkCols, setColW } from './breakdown/sheet/tkCols'
@@ -27,7 +28,7 @@ import './cost/cost.css'
 import { CP_KEYS, TK_LN_QUICK, cpLabel_ } from '../lib/columns.js'
 import { giaDaiLy_, tkFieldsFor_ } from '../lib/calc.js'
 import { money, pctIn_ } from '../lib/format.js'
-import { colEditable } from '../lib/itemCols'
+import { anyColAt, colEditable, colEditableAt, colOkAt, lineVisible, visibleLines } from '../lib/itemCols'
 import { cpTong_, cpMinBien_, cpMinBienIn_, cpBienMTIn_, daScope_ } from '../lib/totals.js'
 import { currentGroup } from '../lib/dashModel.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
@@ -67,7 +68,15 @@ export default function CostTab() {
   const okGia = canE && colEditable(TAB, 'giaNCC') && colEditable(TAB, 'chietKhau')
   const vatRO = canE && !it('kpiVat', 'edit')
   const seq = qs.visibleSeq(TAB)
-  const facade = useLinesSheet({ hm: hmNode })
+  /* Quyền theo hạng mục (tab chiphi): dòng của hạng mục bị ẩn không vào bảng / tổng / đếm / biểu đồ / Excel (cpLines);
+     Phần thô (3.1) bị ẩn thì không cộng vào tổng. Không đặt hạng mục: cpLines = lines như cũ */
+  const cat = useQsCat()
+  const cpLines = useMemo(() => visibleLines(TAB, lines), [lines, cat])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Hạng mục đang lọc (hmNode, qs_hm) bị ẩn ở Chi phí: khi mở tab / quyền đổi về Tất cả hạng mục. Không ghi qs_hm (mã đã lưu
+     còn dùng ở tab khác) */
+  const hmAn = !!hmNode && !lineVisible(TAB, hmNode)
+  useEffect(() => { if (visible && hmAn) setState({ hmNode: '' }) }, [visible, hmAn])
+  const facade = useLinesSheet({ hm: hmNode, tab: TAB })
   const colSet = useColSet('cp')
   const tkCols = useTkCols()
   const pd = usePdState(cur, status)
@@ -113,11 +122,12 @@ export default function CostTab() {
   /* ---- Số liệu: tính trên ĐÚNG hạng mục đang chọn (ô tìm / chip lọc chỉ lọc bảng) ---- */
   const cpCfg = (projData && projData.cpCfg) || {}
   const minBien = cpMinBien_(cpCfg)
-  const ctx = projCtx_(cur, projData)
-  const scope = useMemo(() => daScope_(lines, hmNode), [lines, hmNode])
+  const ctx0 = projCtx_(cur, projData)
+  const ctx = lineVisible(TAB, '3.1') ? ctx0 : { ...ctx0, phanTho: [] }
+  const scope = useMemo(() => daScope_(cpLines, hmNode), [cpLines, hmNode])
   const T = cpTong_(scope, hmNode, ctx)
-  const rows = useMemo(() => cpRows_(scope, q, flt, minBien, sort.key, sort.dir), [scope, q, flt, minBien, sort])
-  const counts = useMemo(() => cpCounts_(scope, minBien), [scope, minBien])
+  const rows = useMemo(() => cpRows_(scope, q, flt, minBien, sort.key, sort.dir, TAB), [scope, q, flt, minBien, sort, cat])   // eslint-disable-line react-hooks/exhaustive-deps
+  const counts = useMemo(() => cpCounts_(scope, minBien, TAB), [scope, minBien, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   const loc = !!(q || flt)
   const plain = view === 'plain'
   const lnCls = T.ln < 0 ? ' red' : (T.ln > 0 ? ' green' : '')
@@ -127,19 +137,22 @@ export default function CostTab() {
   const vOf = x => (pd.ready ? dong(x) : pending)
 
   /* ---- Cột ---- */
-  const keys = colSet.order.filter(k => colSet.cols[k])
+  /* quyền theo hạng mục: cột bị bỏ ở mọi hạng mục đang có dòng trong phạm vi thì không có trên bảng / Excel (bộ cột đã lưu giữ nguyên) */
+  const hmCodes = useMemo(() => Array.from(new Set(scope.map(l => String(l.nhom || '')))), [scope])
+  const catOrder = useMemo(() => colSet.order.filter(k => anyColAt(TAB, k, hmCodes)), [colSet.order, hmCodes, cat])   // eslint-disable-line react-hooks/exhaustive-deps
+  const keys = catOrder.filter(k => colSet.cols[k])
   const firstKey = keys[0] || 'ten'
-  const columns = useMemo(() => sheetColumns(colSet.order, colSet.cols, tkCols.w, sort.key, sort.dir), [colSet, tkCols.w, sort])
+  const columns = useMemo(() => sheetColumns(catOrder, colSet.cols, tkCols.w, sort.key, sort.dir), [catOrder, colSet.cols, tkCols.w, sort])
   const hiddenCols = useMemo(() => new Set(CP_KEYS.filter(k => !colSet.cols[k])), [colSet.cols])
   const onHiddenCols = useCallback(set => { const m = {}; CP_KEYS.forEach(k => { m[k] = !set.has(k) }); setColsMap('cp', m) }, [])
   const adapter = useMemo(() => {
     const a = lineAdapter(r => { const p = spOfLine_(r, products); return !!(p && p.yeuThich) }, TAB)
     return canE ? a : { ...a, editable: () => false }
-  }, [products, canE])
-  const flatOf = useCallback(pred => (rows.length ? cpFlatten(pred ? rows.filter(l => pred(l, '')) : rows, by, firstKey, closed, minBien, plain, okSo) : []), [rows, by, firstKey, closed, minBien, plain, okSo])
+  }, [products, canE, cat])   // eslint-disable-line react-hooks/exhaustive-deps
+  const flatOf = useCallback(pred => (rows.length ? cpFlatten(pred ? rows.filter(l => pred(l, '')) : rows, by, firstKey, closed, minBien, plain, okSo, TAB) : []), [rows, by, firstKey, closed, minBien, plain, okSo, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   const flatten = useCallback((gs, pred) => flatOf(pred), [flatOf])
   const tickSet = useMemo(() => new Set(ticks), [ticks])
-  const tickLines = useMemo(() => (ticks.length ? lines.filter(l => tickSet.has(l.lineId)) : []), [lines, ticks, tickSet])
+  const tickLines = useMemo(() => (ticks.length ? cpLines.filter(l => tickSet.has(l.lineId)) : []), [cpLines, ticks, tickSet])
   const shownIds = useMemo(() => (plain ? flatOf(null).filter(e => e.type === 'item').map(e => e.r.lineId) : []), [plain, flatOf])
   const rowClass = e => (e.type === 'item'
     ? (e.w === 'lo' && okLo ? ' qs-cp-lo' : e.w === 'thap' && okThap ? ' warn' : '') + (plain && tickSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '')
@@ -176,7 +189,10 @@ export default function CostTab() {
     return loc ? ('áp cho ' + rows.length + ' dòng đang hiện') : ('áp cho tất cả ' + rows.length + ' dòng — chọn vùng ô để thu hẹp')
   }
   async function quickLn(v) {
-    const ls = lnRows(); if (!ls.length) { toast('Chưa có dòng nào'); return }
+    const ls0 = lnRows(); if (!ls0.length) { toast('Chưa có dòng nào'); return }
+    // quyền theo hạng mục: bỏ dòng mà % lợi nhuận không sửa được ở hạng mục của dòng (bị bỏ sửa, hoặc bị bỏ xem Giá bán lẻ)
+    const ls = qsHasCats(TAB) ? ls0.filter(l => colEditableAt(TAB, 'lnPct', l.nhom)) : ls0
+    if (!ls.length) { toast('Bạn chưa được cấp quyền sửa % lợi nhuận ở hạng mục của các dòng này'); return }
     if (ls.length > 1 && !await confirm('Đặt lợi nhuận ' + v + '% cho ' + ls.length + ' dòng?')) return
     applyEditsRec(ls.map(l => ({ id: l.lineId, fields: { lnPct: Number(v) } })), 'Đã đặt lợi nhuận ' + v + '%')
   }
@@ -221,13 +237,13 @@ export default function CostTab() {
     if (!cur || xls) return
     if (!rows.length) { toast('Không có dòng nào để xuất'); return }
     setXls(true)
-    const ok = await exportBang(cpXlsxBody(cur, keys, rows, by, loc, hmNode, ctx, okSo), 'chi-phi-' + cur.maDA + '.xlsx')
+    const ok = await exportBang(cpXlsxBody(cur, keys, rows, by, loc, hmNode, ctx, okSo, TAB), 'chi-phi-' + cur.maDA + '.xlsx')
     setXls(false)
     if (ok) toast('Đã xuất ' + rows.length + ' dòng ra Excel')
   }
 
   /* ---- Cập nhật giá theo danh mục · Vừa thêm (2 nút công cụ bảng, pgToolsHtml_) ---- */
-  const giaLech = useMemo(() => giaLechList_(lines, products), [lines, products])
+  const giaLech = useMemo(() => giaLechList_(cpLines.filter(l => colOkAt(TAB, 'giaNCC', l.nhom)), products), [cpLines, products])
   function openGiaSync() {
     if (!cur) { toast('Chưa chọn dự án'); return }
     if (!giaLech.length) { toast('Mọi dòng trong dự án đã khớp giá danh mục'); return }
@@ -325,17 +341,17 @@ export default function CostTab() {
   const chip = (k, nhan, n, warn) => (!n && k ? null : (
     <button key={k || 'all'} className={`qs-ct-chip${flt === k ? ' on' : ''}${warn ? ' red' : ''}`} onClick={() => setFltToggle(k)}>{nhan}<span>{n}</span></button>
   ))
-  const emptyNode = !lines.length
+  const emptyNode = !cpLines.length
     ? <div className="qs-tk-emptyrow">Chưa có hạng mục nào. Vào tab <b>Bóc tách</b> để thêm sản phẩm.</div>
     : <div className="qs-tk-emptyrow">Không có dòng nào khớp bộ lọc. <button type="button" className="qs-qt-btn qs-cp-inl" onClick={() => { setQ(''); setFlt('') }}>Xoá lọc</button></div>
 
   return (
     <>
-      <PageHead n={scope.length} hm={hmNode} lines={lines} onHm={code => setHmNode(code)} view={view} onView={setView} stats={stats} barStats={barStats} slotKey="chiphi"
+      <PageHead n={scope.length} hm={hmNode} lines={cpLines} tab={TAB} onHm={code => setHmNode(code)} view={view} onView={setView} stats={stats} barStats={barStats} slotKey="chiphi"
         colTools={colsOnBar && okColTools ? colFrame(true) : null} />
       <PtNote hm={hmNode} onBoc={() => navigate('boc')} />
       {pd.ready && <PtErrNote msg={T.ptErr} />}
-      <LacNote lines={lines} hm={hmNode} soHien={scope.length} onHm={code => setHmNode(code)} />
+      <LacNote lines={cpLines} hm={hmNode} soHien={scope.length} onHm={code => setHmNode(code)} />
 
       {it('overview') && <CostOverview T={T} scope={scope} minBien={minBien}
         onHm={code => setHmNode(code)} onCollapse={ovToggle} collapsed={ovHide} />}
@@ -432,7 +448,7 @@ export default function CostTab() {
       </div>
 
       {visible && cmp && group && it('compare') && (
-        <CompareDrafts group={group} curMa={cur.maDA} curLines={lines} onOpen={ma => selectProject(ma)} onClose={() => setCmp(false)} />
+        <CompareDrafts group={group} curMa={cur.maDA} curLines={cpLines} onOpen={ma => selectProject(ma)} onClose={() => setCmp(false)} />
       )}
       {visible && <TickBar tab={TAB} maDA={cur.maDA} lines={tickLines} keys={keys} shownIds={shownIds} />}
       {visible && okColTools && pop && pop.kind === 'preset' && <PresetPop t="cp" anchor={pop.anchor} cols={colSet.cols} onClose={() => setPop(null)} />}
@@ -443,7 +459,7 @@ export default function CostTab() {
         <CpCtxMenu at={pop.at} entry={pop.entry} col={pop.col} ids={pop.ids} keys={pop.keys} sortKey={sort.key} act={ctxAct} canHide={okColTools} onClose={() => setPop(null)} />
       )}
       {visible && pop && pop.kind === 'recent' && (
-        <RecentPop anchor={pop.anchor} lines={lines} onClose={() => setPop(null)}
+        <RecentPop anchor={pop.anchor} lines={cpLines} onClose={() => setPop(null)}
           onGo={l => { if (hmNode && !daScope_([l], hmNode).length) setHmNode(''); setQ(''); setFlt(''); flashTo(l.lineId) }}
           onPlus={l => { if (canE && !colEditable(TAB, 'soLuong')) { toast('Bạn chưa được cấp quyền sửa cột Số lượng'); return } mutate.updateLine(l.lineId, { soLuong: (Number(l.soLuong) || 0) + 1 }); toast('+1 số lượng: ' + l.ten) }} />
       )}
