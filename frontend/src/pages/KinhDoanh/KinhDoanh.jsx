@@ -328,6 +328,8 @@ function KinhDoanhPage() {
         setDetail({ open: true, id: saved.id })
         if (scrollRef.current) scrollRef.current.scrollTop = 0
       }
+      /* Phiếu IT #73: tạo xong mở luôn bước phân bổ nhân sự KD phụ trách + xác nhận lead (đóng phiếu = giữ giai đoạn cũ) */
+      if (!editing && plEdit && saved.stage !== 'giao-ns') setStaffReq(r => ({ open: true, leadId: saved.id, seq: r.seq + 1 }))
     } catch (e) {
       throw e   // LeadModal hiện lỗi màu đỏ ngay trên form và chỉ ô sai
     }
