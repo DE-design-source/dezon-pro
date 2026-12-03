@@ -4,7 +4,7 @@ import { loadSpecs } from '../../../api/specs'
 import { isAbort } from '../../../api/http'
 import { useQsStore, getState, reloadProducts } from '../../../state/store'
 import { fmtDate, spNorm_ } from '../../../lib/format'
-import { groupsCuaSP_, groupsOfNganh_, nganhCuaSP_, coSpec_, dbLabelMaps_, specNganh_, IMP_LOAI } from '../../../lib/productFields'
+import { groupsCuaSP_, groupsOfNganh_, nganhCuaSP_, coSpec_, dbLabelMaps_, specNganh_, IMP_LOAI, giaErr_ } from '../../../lib/productFields'
 import { MrootPortal } from '../../common/Mroot'
 import QsIcon from '../../common/QsIcon'
 import { qsToast, qsConfirm, qsAlert, qsAsk } from '../../common/dialogs'
@@ -45,7 +45,7 @@ export default function ProductEditModal({ productKey, mode, onClose, onSaved, p
 
   // Không có SP / chưa có mã: báo như bản gốc rồi đóng
   const bad = !p0 ? 'Không tìm thấy "' + String(productKey == null ? '' : productKey) + '" trong danh mục — có thể đã bị xoá'
-    : (!p0.ma ? 'Sản phẩm chưa có mã — không cập nhật được' : '')
+    : (!p0.ma && md !== 'edit' ? 'Sản phẩm chưa có mã — nhập mã trước khi tạo biến thể / sao chép' : '')
   useEffect(() => {
     if (!bad) return
     qsToast(bad)
@@ -142,7 +142,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const none = e => (isAbort(e) ? null : { __err: e })
     const loi = () => false                        // false = TẢI LỖI (khác với [] = thật sự không có)
     Promise.all([
-      api.getDbProduct(editKey, sig).then(r => { if (live) permRef.current = spSnap(); return r }).catch(none), api.getProductHistory(p0.ma, sig).catch(none),
+      api.getDbProduct(editKey, sig).then(r => { if (live) permRef.current = spSnap(); return r }).catch(none), p0.ma ? api.getProductHistory(p0.ma, sig).catch(none) : Promise.resolve([]),
       api.getCombo(editKey, sig).catch(loi), api.getBienThe(editKey, sig).catch(loi),
       loadSpecs().catch(e => ({ __err: e })),
       canDuyetProp === undefined ? api.getSpApprovalRights(sig).catch(() => ({ duyet: false })) : Promise.resolve(null),
@@ -246,6 +246,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     // Ô có dấu * (bắt buộc chung hoặc bắt buộc theo hạng mục đang chọn) mà trống -> không lưu
     const thieu = defs.filter(d => {
       if (d.type === 'calc' || d.type === 'doc' || isOff(d) || lockF(d)) return false
+      if (d.lark === 'MÃ SẢN PHẨM' && md === 'edit' && !p0.ma) return false   // SP cũ chưa có mã: sửa được, nhập mã lúc nào cũng được (phiếu IT #1)
       const st = d.vs ? vsSt[d.lark] : null
       return (st ? st.star : !!d.req) && !String(vals[d.col] == null ? '' : vals[d.col]).trim()
     })
@@ -257,6 +258,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       if (el) el.focus()
       return
     }
+    const giaLoi = giaErr_({ 'GIÁ BÁN LẺ': valOf('gia_ban_le'), 'CHIẾT KHẤU ĐẠI LÝ (%)': valOf('ck_dai_ly_pct') })
+    if (giaLoi) { await qsAlert({ title: giaLoi, ok: 'Đã hiểu', nguyHiem: false, note: 'Sửa lại rồi bấm lưu.' }); return }
     const out = {}
     const han = spLimited() || !!(permRef.current && permRef.current.han)
     defs.forEach(d => {
@@ -273,6 +276,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       // thông số KHÔNG thuộc hạng mục đang chọn -> xoá, giữ dữ liệu đúng bộ của hạng mục
       out[lbl] = isOff(d) ? '' : String(vals[d.col] == null ? '' : vals[d.col])
     })
+    if (md === 'edit' && !p0.ma && !String(out['MÃ SẢN PHẨM'] || '').trim()) delete out['MÃ SẢN PHẨM']
     if (ngSel) out['NGÀNH HÀNG'] = ngSel             // đã đổi ngành trong modal -> SP về đúng đề mục của ngành đó
     setSaving('Đang lưu…')
     if (upN.current > 0) {
@@ -345,7 +349,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     // Sửa thành đúng mã + thông số biến thể (màu, kích thước, công suất…) của 1 SP KHÁC -> database từ chối (trùng). Báo trước.
     {
       const goc = data.raw || {}, maMoi = String(out['MÃ SẢN PHẨM'] || p0.ma || '').trim(), chuan = v => String(v == null ? '' : v).trim().toLowerCase()
-      const dung = prods.filter(x => !x.spChung && x.ma === maMoi && String(x.recordId) !== String(editKey)
+      const dung = !maMoi ? undefined : prods.filter(x => !x.spChung && x.ma === maMoi && String(x.recordId) !== String(editKey)
         && BT_TRUC.every(t => { const v = valOf(t[0]); return chuan(v != null ? v : goc[t[0]]) === chuan((x.raw || {})[t[0]]) }))[0]
       if (dung) {
         lai()
@@ -452,8 +456,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     } else {
       const isMa = d.lark === 'MÃ SẢN PHẨM'
       inner = <input type={d.type === 'num' ? 'number' : 'text'} data-col={d.col} value={v}
-        ref={isMa ? maRef : undefined} readOnly={isMa && !copy}
-        placeholder={isMa && copy ? 'Mã mới, VD: ' + (p0.ma || '') + '-2' : d.ph}
+        ref={isMa ? maRef : undefined} readOnly={isMa && !copy && !!p0.ma}
+        placeholder={isMa && copy ? 'Mã mới, VD: ' + (p0.ma || '') + '-2' : isMa && !p0.ma ? 'Chưa có mã — nhập nếu có' : d.ph}
         onChange={e => setVal(d.col, e.target.value)} />
     }
     return <div className={'qspe-f' + (d.type === 'area' ? ' wide' : '') + (st && !st.on ? ' qspe-vs-off' : '')} key={d.col}

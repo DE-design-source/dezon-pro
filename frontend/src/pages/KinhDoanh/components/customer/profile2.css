@@ -5,7 +5,7 @@ html[data-theme="dark"] .cd-profile{--pf-acc:#F0A06A; --pf-chip:var(--cd-chip); 
 
 .cd-card.cd-profile{gap:14px;}
 .cd-profile .cd-card-h{justify-content:flex-start; gap:8px; flex-wrap:wrap;}
-.cd-profile .cd-card-t{font-size:22px; white-space:nowrap;}
+.cd-profile .cd-card-t{font-size:16px; white-space:nowrap;}
 .cd-profile .pf2-edit{padding:4px 8px; gap:5px; font-size:12.5px; font-weight:500; color:var(--cd-text);}
 .cd-profile .pf2-edit:hover{border-color:var(--cd-faint);}
 

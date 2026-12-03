@@ -132,6 +132,12 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 			return nil, err
 		}
 		if len(ex) > 0 {
+			// Phiếu IT #19: cùng mã + biến thể nhưng KHÁC thương hiệu / nhà cung cấp là 2 sản phẩm riêng (chỉ bản Go)
+			if ex, err = s.locTheoHang(ctx, filter, row, ex); err != nil {
+				return nil, err
+			}
+		}
+		if len(ex) > 0 {
 			// nội dung sản phẩm đã duyệt bị đổi qua đường này cũng phải duyệt lại
 			if ex[0].Val("da_duyet") == true {
 				row.Set("da_duyet", false).Set("nguoi_duyet", nil).Set("ngay_duyet", nil)
@@ -141,6 +147,9 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 			}
 			idEq := database.Eq("id", ex[0].Val("id"))
 			if _, err := s.repo.Update(ctx, "db_san_pham", idEq, row); err != nil {
+				if e := loiTrungSP(err, ma); e != nil {
+					return nil, e
+				}
 				if !whoColMissingErr(err) {
 					return nil, apperr.ColErr(err)
 				}
@@ -171,6 +180,9 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 	}
 	res, err := s.repo.InsertOne(ctx, "db_san_pham", row)
 	if err != nil {
+		if e := loiTrungSP(err, ma); e != nil {
+			return nil, e
+		}
 		if !whoColMissingErr(err) {
 			return nil, apperr.ColErr(err)
 		}
@@ -198,6 +210,43 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 		id = res[0].Val("id")
 	}
 	return omap.Of("created", true, "ma", ma, "ten", ten, "id", id), nil
+}
+
+// khacHang: hai giá trị thương hiệu / NCC đều có và khác nhau (không phân biệt hoa thường, khoảng trắng).
+func khacHang(a, b any) bool {
+	x, y := strings.ToLower(trimS(a)), strings.ToLower(trimS(b))
+	return x != "" && y != "" && x != y
+}
+
+// locTheoHang: dòng gửi lên có thương hiệu / NCC -> chỉ coi là trùng dòng cùng mã + biến thể mà thương hiệu và NCC
+// không mâu thuẫn (bên nào trống coi như khớp). Không còn dòng nào -> tạo sản phẩm mới. Khớp unique index
+// uq_products_company_code_variant_brand_supplier (migration 0071).
+func (s *Service) locTheoHang(ctx context.Context, filter string, row *omap.Map, ex []*omap.Map) ([]*omap.Map, error) {
+	th, ncc := row.Val("thuong_hieu"), row.Val("nha_cung_cap")
+	if trimS(th) == "" && trimS(ncc) == "" {
+		return ex, nil
+	}
+	all, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,da_duyet,thuong_hieu,nha_cung_cap", Filter: filter, Order: "id.asc"})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		if !khacHang(th, r.Val("thuong_hieu")) && !khacHang(ncc, r.Val("nha_cung_cap")) {
+			return []*omap.Map{r}, nil
+		}
+	}
+	return nil, nil
+}
+
+// loiTrungSP: 23505 khi ghi sản phẩm -> lỗi tiếng Việt rõ ràng (phiếu IT #15, #19); lỗi khác trả nil.
+func loiTrungSP(err error, ma string) error {
+	if database.CodeOf(err) != "23505" {
+		return nil
+	}
+	if ma == "" {
+		ma = "(trống)"
+	}
+	return apperr.BadRequest("Trùng sản phẩm khác: cùng mã " + ma + ", cùng thông số biến thể (nhiệt độ màu, công suất, góc chiếu, màu sắc, kích thước), cùng thương hiệu và nhà cung cấp")
 }
 
 // DeleteDbProduct = deleteDbProduct (S:561-585): xoá ĐÚNG một dòng + liên kết + lịch sử + audit.
@@ -335,6 +384,10 @@ func (s *Service) UpdateDbProductTracked(ctx context.Context, a *actor.Actor, ke
 		return nil, err
 	}
 	ma := jsval.S(cur.Val("ma_sp"))
+	// Phiếu IT #15: SP chưa có mã (null) + gửi mã "" -> giữ null; ghi "" làm nhiều SP không mã đụng unique index (23505)
+	if row.Val("ma_sp") == "" && jsval.IsNullish(cur.Val("ma_sp")) {
+		row.Delete("ma_sp")
+	}
 	if len(changes) == 0 {
 		return omap.Of("updated", false, "changes", 0.0), nil
 	}
@@ -350,6 +403,9 @@ func (s *Service) UpdateDbProductTracked(ctx context.Context, a *actor.Actor, ke
 	// CHỈ cập nhật đúng dòng đang sửa
 	idEq := database.Eq("id", cur.Val("id"))
 	if _, err := s.repo.Update(ctx, "db_san_pham", idEq, row); err != nil {
+		if e := loiTrungSP(err, ma); e != nil {
+			return nil, e
+		}
 		if !whoColMissingErr(err) {
 			return nil, apperr.ColErr(err)
 		}
@@ -384,6 +440,18 @@ func (s *Service) UpdateDbProductTracked(ctx context.Context, a *actor.Actor, ke
 
 // ───────────── Cửa ngõ kiểm quyền (A:529-545) ─────────────
 
+// kiemGia: giá bán lẻ âm / %chiết khấu ngoài 0-100 -> 400 tiếng Việt thay cho lỗi ràng buộc của database (phiếu IT #54).
+// data không có cột giá -> bỏ qua. Chỉ ở cửa ngõ Gated và nhập file; hàm lõi SaveDbProduct giữ như bản Node (test golden).
+func kiemGia(data *omap.Map) error {
+	if qscore.N(data.Val("GIÁ BÁN LẺ")) < 0 {
+		return apperr.BadRequest("Giá bán lẻ không được âm")
+	}
+	if ck := qscore.N(data.Val("CHIẾT KHẤU ĐẠI LÝ (%)")); ck < 0 || ck > 100 {
+		return apperr.BadRequest("%Chiết khấu phải từ 0 đến 100")
+	}
+	return nil
+}
+
 // UpdateProductGated = updateProductGated (A:529-533).
 func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key any, data any) (*omap.Map, error) {
 	edit, _, _, err := s.SpPerms(ctx, a)
@@ -394,6 +462,9 @@ func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key an
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
 	}
 	if data, err = s.suaData(ctx, a, key, data); err != nil { // quyền mục nhỏ (access_items.go)
+		return nil, err
+	}
+	if err := kiemGia(jsval.AsMap(data)); err != nil {
 		return nil, err
 	}
 	r, err := s.UpdateDbProductTracked(ctx, a, key, data, nil)
@@ -411,6 +482,9 @@ func (s *Service) CreateProductGated(ctx context.Context, a *actor.Actor, data a
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền thêm/sửa sản phẩm")
+	}
+	if err := kiemGia(jsval.AsMap(data)); err != nil {
+		return nil, err
 	}
 	r, err := s.SaveDbProduct(ctx, a, jsval.AsMap(data), nil)
 	if err == nil && r != nil {

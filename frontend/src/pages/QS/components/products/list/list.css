@@ -194,7 +194,7 @@
 .qspl-pc-add.off:hover{filter:none;}
 
 /* ---------- Phân trang ---------- */
-.qspl-pgbar{display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; border-top:1px solid var(--border); background:var(--dash-soft);}
+.qspl-pgbar{display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:10px calc(120px) 10px 14px; /* phải: chừa nút Dezbot nổi (phiếu IT #12) */ border-top:1px solid var(--border); background:var(--dash-soft);}
 .qspl-pgbar .info{font-size:12.5px; color:var(--text-muted);}
 .qspl-pgbar .info b{color:var(--text);}
 .qspl-pgbar .nav{margin-left:auto; display:flex; align-items:center; gap:4px;}
@@ -590,7 +590,9 @@
 .qspl-pp-price{margin-top:2px; font-size:12.5px; font-weight:700; color:var(--text); white-space:nowrap;}
 /* Panel: gạch ngăn giữa 3 phần (tiêu đề · ô chọn dự án · danh sách sản phẩm) */
 .qspl-pp-head{padding-bottom:10px; border-bottom:1px solid var(--border);}
-.qspl-pp-sel + .qspl-pp-sub2, .qspl-pp-sel + .qspl-pp-empty{padding-top:10px; border-top:1px solid var(--border);}
+.qspl-pp-sel + .qspl-pp-sub2, .qspl-pp-sel + .qspl-pp-empty,
+.qspl-pp-ss + .qspl-pp-sub2, .qspl-pp-ss + .qspl-pp-empty{padding-top:10px; border-top:1px solid var(--border);}
+.qspl-pp-ss .qsc-ss-in input{font-weight:600;}
 /* Dòng sản phẩm của panel dùng thẻ .qs-bd-product của Bóc tách: danh sách liền, vạch ngăn giữa các thẻ, không kéo được */
 .qspl-pp-list{gap:0;}
 .qspl-pp-list .qspl-pp-prod{cursor:default; padding:14px 6px 12px 2px;}

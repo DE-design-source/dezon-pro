@@ -1440,6 +1440,42 @@ Dòng của phiếu đề xuất — ĐA HÌNH: dòng sản phẩm (ck) hoặc �
 | `image_urls` | `hinh_anh` | text | có |  |  | Product image URL snapshot (first image only) |  |
 | `company_id` | `cong_ty_id` | uuid | có |  | FK | Owning company (tenant) |  |
 
+## `floorplan_libraries` (`mb_thu_vien`)
+
+Thư viện nội thất nhập vào của module Mặt bằng - migration 0067. **Tenant-owned**, module `backend/internal/modules/floorplan`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK | Owning company (tenant) |  |
+| `name` | `ten` | text | không |  | CHECK | Library name |  |
+| `source_note` | `nguon` | text | không |  |  | Data source / usage rights |  |
+| `is_enabled` | `dang_dung` | boolean | không |  |  | Offered in the palette |  |
+| `item_count` | `so_mon` | integer | không |  | CHECK | = jsonb_array_length(items) |  |
+| `items` | `mon` | jsonb | không |  | CHECK | Whole document `[{id, name, kind, group, L, D, H (m), sym (data URI or empty)}]` |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK | Account that created it |  |
+| `created_at` | `ngay_tao` | timestamptz | không |  |  | Creation time |  |
+| `updated_at` | `cap_nhat` | timestamptz | không |  |  | Last change time |  |
+
+## `floorplan_samples` (`mb_mau`)
+
+Mặt bằng mẫu đã gắn nhãn - migration 0067. **Tenant-owned**.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK | Owning company (tenant) |  |
+| `name` | `ten` | text | không |  | CHECK | Sample name |  |
+| `width_m` | `rong` | numeric(6,2) | có |  | CHECK | Lot width; null = not labelled |  |
+| `depth_m` | `sau` | numeric(6,2) | có |  | CHECK | Lot depth; null = not labelled |  |
+| `floor_count` | `so_tang` | smallint | có |  | CHECK | Floors; null = not labelled |  |
+| `bedroom_count` | `so_phong_ngu` | smallint | có |  | CHECK | Bedrooms; null = not labelled |  |
+| `facing` | `huong` | text | không |  | CHECK | Facing direction; empty = not labelled |  |
+| `image_url` | `anh` | text | không |  |  | /files/floorplan/...; empty = placeholder |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK | Account that created it |  |
+| `created_at` | `ngay_tao` | timestamptz | không |  |  | Creation time |  |
+| `updated_at` | `cap_nhat` | timestamptz | không |  |  | Last change time |  |
+
 ## Cấu trúc JSON trong `project_data_entries.data_value`
 
 Khoá hợp lệ do server kiểm (`projDataKeys` trong `backend/internal/modules/projects/model.go`). Mỗi lần ghi thay toàn bộ giá trị. Số dòng thực tế ngày 2026-10-12 trong ngoặc.

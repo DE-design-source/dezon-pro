@@ -54,3 +54,17 @@
 .qs-dzi-foot{display:flex; align-items:center; justify-content:flex-end; gap:12px;}
 .qs-dzi-foot .qs-dzi-muted{margin-right:auto;}
 @media (max-width:640px){ .qs-dzi-stats{grid-template-columns:repeat(3, minmax(0, 1fr));} .qs-dzi-form .qs-dzi-btn{margin-left:0;} }
+
+/* Nhập dự án từ Excel (ExcelImport.jsx, phiếu IT #61): bảng xem trước */
+.qs-dzi.qs-xli{width:min(1100px, calc(96vw / var(--qs-vz, .75)));}
+.qs-xli-tbl{max-height:calc(46vh / var(--qs-vz, .75)); overflow:auto; border:1px solid var(--border); border-radius:8px;}
+.qs-xli-tbl table{width:100%; border-collapse:collapse; font-size:12.5px;}
+.qs-xli-tbl th{position:sticky; top:0; background:var(--surface-alt); text-align:left; font-weight:600; padding:6px 8px; white-space:nowrap; z-index:1;}
+.qs-xli-tbl td{padding:5px 8px; border-top:1px solid var(--border); vertical-align:top; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qs-xli-tbl td.n{color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.qs-xli-tbl td.b{font-weight:600;}
+.qs-xli-tbl td.ck{white-space:normal; font-size:12px;}
+.qs-xli-tbl tr.new td.ck{color:var(--success);}
+.qs-xli-tbl tr.near td.ck{color:var(--finance);}
+.qs-xli-tbl tr.have td, .qs-xli-tbl tr.file td{color:var(--text-muted);}
+.qs-xli-tbl tr.have td.ck, .qs-xli-tbl tr.file td.ck{color:var(--danger);}

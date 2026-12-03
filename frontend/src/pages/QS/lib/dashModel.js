@@ -49,12 +49,36 @@ export function draftName_(d,i){ return String(d.tenBanNhap||'').trim() || ('B�
 // payload tạo bản nháp mới cho nhóm (addDraft)
 export function addDraftPayload_(g){ return {ten:g.name, khachHang:g.khachHang, sdt:g.sdt, diaChi:g.diaChi, vat:0}; }
 
+/* Chống trùng tên dự án (phiếu IT #82): so tên không phân biệt hoa thường / dấu / ký tự đặc biệt; "gốc" bỏ phần trong ngoặc
+   ("T-Villa Di Linh (Lâm Đồng)" ~ "T-Villa Di Linh"). sameNameGroups_ -> {exact: nhóm cùng tên y hệt | null, similar: [nhóm gần giống]};
+   except = tên đang có của chính dự án (đổi tên) - nhóm đó không tính. */
+export function projNameKey_(v){ return String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+export function projNameBase_(v){ return projNameKey_(String(v||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ')); }
+export function sameNameGroups_(projects,ten,except){
+  var k=projNameKey_(ten), b=projNameBase_(ten), ex=except!=null?String(except).trim().toLowerCase():null;
+  var out={exact:null, similar:[]};
+  if(!k) return out;
+  projectGroups(projects).forEach(function(g){
+    if(ex!=null && String(g.name||'').trim().toLowerCase()===ex) return;
+    var gk=projNameKey_(g.name), gb=projNameBase_(g.name);
+    if(gk===k){ if(!out.exact) out.exact=g; return; }
+    var short=gb.length<b.length?gb:b, long=gb.length<b.length?b:gb;
+    if(gb===b || (short.length>=8 && (' '+long+' ').indexOf(' '+short+' ')>=0)) out.similar.push(g);
+  });
+  return out;
+}
+
 /* Link bài dự án trên dezon.vn */
 export function dezonHost_(u){ try{ return new URL(u).hostname; }catch(e){ return ''; } }
 export function dezonUrl_(u){ u=String(u||'').trim(); return /^https?:\/\//i.test(u)?u:('https://'+u); }
 /* Nền tảng dự án (cột projects.platform, migration 0050): giá trị đã chọn; chưa chọn thì Dezon.vn = đã gắn link dezon.vn, Dezon Pro = chưa gắn */
 export const NEN_TANG = ['Dezon.vn', 'Dezon Pro']
+/* Loại dự án (phiếu IT #38): gợi ý, người dùng gõ giá trị khác được */
+export const LOAI_DU_AN = ['Nhà phố', 'Biệt thự', 'Căn hộ', 'Văn phòng', 'Nhà hàng / Cafe', 'Khách sạn / Resort', 'Showroom / Cửa hàng', 'Trường học', 'Nhà xưởng', 'Khác']
 export const nenTangOf = x => String(x.nenTang || '').trim() || (String(x.linkDezon || '').trim() ? 'Dezon.vn' : 'Dezon Pro')
+/* Ô chọn dự án (băng dự án, Sản phẩm trong dự án, Ghi danh vào dự án): xếp theo tên A-Z, [maDA, tên] cho SearchSelect (phiếu IT #77-79) */
+export const projOpts_ = ps => (ps || []).map(p => [p.maDA, String(p.ten || p.maDA)])
+  .sort((a, b) => a[1].localeCompare(b[1], 'vi', { sensitivity: 'base', numeric: true }))
 // Chuẩn hoá link người dán: thêm https:// nếu thiếu; lạ = không thuộc dezon.vn (bản gốc hỏi lại trước khi lưu)
 export function dezonLinkIn_(v){
   v=String(v==null?'':v).trim();

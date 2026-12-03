@@ -479,7 +479,8 @@ func bangCot(lb, col string, v, cu any) bool {
 	return jsval.S(v) == jsval.S(cu)
 }
 
-// dongTrung: sản phẩm đang có mà SaveDbProduct sẽ cập nhật (cùng mã + trục biến thể); nil = sẽ tạo mới.
+// dongTrung: sản phẩm đang có mà SaveDbProduct sẽ cập nhật (cùng mã + trục biến thể, rồi cùng thương hiệu / NCC theo
+// locTheoHang, phiếu IT #19); nil = sẽ tạo mới. Chọn dòng đúng như SaveDbProduct để quyền mục nhỏ so với đúng dòng bị ghi.
 func (s *Service) dongTrung(ctx context.Context, data *omap.Map) (*omap.Map, error) {
 	ma := jsval.Trim(jsval.S(data.Val(nhanMa)))
 	if ma == "" {
@@ -491,9 +492,20 @@ func (s *Service) dongTrung(ctx context.Context, data *omap.Map) (*omap.Map, err
 			row.Set(col, v)
 		}
 	})
-	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: locTrung(ma, row), Limit: 1})
+	filter := locTrung(ma, row)
+	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: filter, Limit: 1})
 	if err != nil || len(ex) == 0 {
 		return nil, err
+	}
+	hang, err := s.locTheoHang(ctx, filter, row, ex)
+	if err != nil || len(hang) == 0 {
+		return nil, err
+	}
+	if id := hang[0].Val("id"); jsval.S(id) != jsval.S(ex[0].Val("id")) {
+		// locTheoHang chỉ đọc vài cột: lấy đủ cột của đúng dòng sẽ được cập nhật
+		if ex, err = s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: database.Eq("id", id), Limit: 1}); err != nil || len(ex) == 0 {
+			return nil, err
+		}
 	}
 	return ex[0], nil
 }

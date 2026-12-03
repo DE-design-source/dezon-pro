@@ -48,7 +48,7 @@ html[data-theme="dark"] .cd{
 /* ---------- Thẻ + nút dùng chung ---------- */
 .cd-card{background:var(--cd-card); border:1px solid var(--cd-line); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:12px; min-width:0;}
 .cd-card-h{display:flex; align-items:center; justify-content:space-between; gap:10px;}
-.cd-card-t{font-size:17px; font-weight:600; color:var(--cd-text);}
+.cd-card-t{font-size:16px; font-weight:600; color:var(--cd-text);}
 .cd-link-btn{background:none; border:0; padding:0; color:var(--cd-muted); font-size:12.5px; cursor:pointer;}
 .cd-link-btn.acc{color:var(--cd-orange); font-weight:500;}
 .cd-link-btn:hover{color:var(--cd-orange-d); text-decoration:underline;}
@@ -72,7 +72,7 @@ html[data-theme="dark"] .cd .cd-av.lead{background:var(--cd-orange-bg); color:va
 .cd-back{flex:none; width:34px; height:34px; padding:0; border-radius:8px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.25); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;}
 .cd-back:hover{background:rgba(255,255,255,.18);}
 .cd-h-id{display:flex; flex-direction:column; gap:3px; min-width:0; max-width:420px;}
-.cd-h-name{font-size:22px; font-weight:600; line-height:1.2; overflow-wrap:anywhere;}
+.cd-h-name{font-size:20px; font-weight:600; line-height:1.2; overflow-wrap:anywhere;}
 .cd-h-sub{font-size:14px; color:#B9C6DA;}
 .cd-h-rate{display:flex; align-items:center; gap:8px; white-space:nowrap;}
 .cd-h-rate > span:first-child{font-size:12.5px; color:#B9C6DA;}
@@ -126,7 +126,7 @@ html[data-theme="dark"] .cd .cd-av.lead{background:var(--cd-orange-bg); color:va
 .cd-tiles{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
 .cd-tile{background:var(--cd-soft); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; min-width:0;}
 .cd-tile-k{font-size:11px; color:var(--cd-muted); display:flex; align-items:center; gap:5px; flex-wrap:wrap;}
-.cd-tile-v{font-size:20px; font-weight:600; line-height:1.3; color:var(--cd-text); overflow-wrap:anywhere;}
+.cd-tile-v{font-size:16px; font-weight:600; line-height:1.3; color:var(--cd-text); overflow-wrap:anywhere;}
 .cd-tile-v.long{font-size:15px;}
 .cd-tile-v.acc{color:var(--cd-orange);}
 .cd-tile-sub{font-size:11.5px; color:var(--cd-muted);}

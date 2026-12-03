@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
-import { qsToast as toast } from '../common/dialogs'
+import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { showTab } from '../../state/store'
-import { importProjectForm, attachBoqFiles } from './projectActions'
-import { NEN_TANG, nenTangOf } from '../../lib/dashModel.js'
+import { importProjectForm, attachBoqFiles, attachProjImages } from './projectActions'
+import { NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_ } from '../../lib/dashModel.js'
 import './gallery.css'
 
 /* Trang "Nhập dự án" (mở từ nút Nhập dự án của Danh sách dự án): cùng khung với trang chi tiết (ProjectDetail),
@@ -22,7 +22,7 @@ import './gallery.css'
    noDash ẩn thẻ "Tạo BOQ từ Dezon Pro". */
 const TRANG_THAI = ['Bản nháp', 'Đang thực hiện', 'Hoàn thành']
 const EMPTY = {
-  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '',
+  kienTrucSu: '', ten: '', khachHang: '', diaChi: '', sdt: '', loaiHinh: '', phanKhuc: '', nenTang: '', quyMo: '', tongDT: '', dtBaoGia: '', namHoanThien: '',
   trangThai: TRANG_THAI[0], tienDo: 0, maBaoGia: '', vat: '0', linkDezon: '', nhuCau: '', hienTrang: '', ghiChu: '',
 }
 const BOQ_ACCEPT = '.xlsx,.xls,.csv,.pdf'
@@ -40,6 +40,15 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     const ok = all.filter(x => /\.(xlsx|xls|csv|pdf)$/i.test(x.name))
     if (ok.length < all.length) toast('Chỉ nhận file Excel (.xlsx, .xls, .csv) hoặc PDF')
     if (ok.length) setBoqFiles(l => [...l, ...ok])
+  }
+  /* Ảnh dự án chọn ngay khi nhập (phiếu IT #51): giữ File trong máy, lưu dự án xong mới tải lên và ghi vào 'anhDuAn' (ảnh đầu = ảnh bìa) */
+  const [anh, setAnh] = useState([])   // [{file, url (blob xem trước)}]
+  const anhRef = useRef(null)
+  function addAnh(files) {
+    const all = [...(files || [])]
+    const ok = all.filter(x => /^image\//.test(x.type) || /\.(png|jpe?g|webp|gif)$/i.test(x.name))
+    if (ok.length < all.length) toast('Chỉ nhận ảnh (PNG, JPG, WEBP, GIF)')
+    if (ok.length) setAnh(l => [...l, ...ok.map(file => ({ file, url: URL.createObjectURL(file) }))])
   }
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -61,14 +70,26 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
   const kq = norm_(f.kienTrucSu)
   const ktsProjects = kq ? (projects || []).filter(x => norm_(x.kienTrucSu).indexOf(kq) >= 0) : []
   const dup = kq && f.ten.trim() ? ktsProjects.find(x => norm_(x.kienTrucSu) === kq && norm_(x.ten) === norm_(f.ten)) : null
+  /* Phiếu IT #82: trùng tên dự án đã có (bất kể KTS) -> chặn; tên gần giống (vd khác phần trong ngoặc) -> hỏi trước khi lưu */
+  const same = useMemo(() => sameNameGroups_(projects, f.ten), [projects, f.ten])
+  const sameMa = g => g.drafts[g.drafts.length - 1].maDA
+  /* true = được lưu tiếp */
+  async function nameOk() {
+    if (same.exact) { toast('Đã có dự án tên "' + same.exact.name + '" - đổi tên khác (vd thêm khu vực) hoặc bấm vào dự án đó để mở'); return false }
+    if (same.similar.length && !(await qsConfirm('Đã có dự án tên gần giống:\n' + same.similar.slice(0, 5).map(g => '- ' + g.name).join('\n') +
+      '\n\nVẫn tạo dự án mới "' + f.ten.trim() + '"?'))) return false
+    return true
+  }
   async function submit(e) {
     e.preventDefault()
     setTouched(true)
     if (busy) return
     if (dup) { toast('Dự án "' + dup.ten + '" của KTS ' + dup.kienTrucSu + ' đã có - chuyển về trang dự án'); onOpen(dup.maDA); return }
+    if (!(await nameOk())) return
     setBusy(true)
     const p = await importProjectForm(f, openOnSave ? { open: true } : undefined)
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
+    if (p && anh.length) await attachProjImages(p.maDA, anh.map(x => x.file))
     setBusy(false)
     if (p) onCreated(p)
   }
@@ -77,9 +98,11 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     setTouched(true)
     if (busy) return
     if (dup) { toast('Dự án "' + dup.ten + '" của KTS ' + dup.kienTrucSu + ' đã có - chuyển về trang dự án'); onOpen(dup.maDA); return }
+    if (!(await nameOk())) return
     setBusy('dash')
     const p = await importProjectForm(f, { open: true })
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
+    if (p && anh.length) await attachProjImages(p.maDA, anh.map(x => x.file))
     setBusy(false)
     if (p) { onBack(); showTab('dash') }
   }
@@ -134,7 +157,15 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           <label className="qs-field">
             <span>Tên dự án *</span>
             {dup && <em className="qs-pn-dup">Trùng dự án đã có - Lưu sẽ chuyển về dự án này</em>}
-            <input value={f.ten} onChange={set('ten')} placeholder="VD: Nhà phố anh Thành" className={touched && nameMissing ? 'invalid' : ''} />
+            <input value={f.ten} onChange={set('ten')} placeholder="VD: Nhà phố anh Thành" className={(touched && nameMissing) || (!dup && same.exact) ? 'invalid' : ''} />
+            {!dup && (same.exact || same.similar.length > 0) && (
+              <em className={'qs-pn-same' + (same.exact ? ' bad' : '')}>
+                {same.exact ? 'Đã có dự án cùng tên - đổi tên khác hoặc mở dự án đó: ' : 'Có dự án tên gần giống: '}
+                {(same.exact ? [same.exact] : same.similar.slice(0, 4)).map(g => (
+                  <button type="button" key={sameMa(g)} onClick={() => onOpen(sameMa(g))} title="Mở trang dự án này">{g.name}</button>
+                ))}
+              </em>
+            )}
           </label>
           {fld('Khách hàng', 'khachHang')}
           {fld('Địa điểm', 'diaChi', { placeholder: 'Số nhà, đường, quận, tỉnh / thành' })}
@@ -147,6 +178,12 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           {fld('Quy mô', 'quyMo', { placeholder: 'VD: 1 trệt 2 lầu' })}
           {fld('Tổng diện tích (m²)', 'tongDT', { inputMode: 'decimal' })}
           {fld('Diện tích báo giá (m²)', 'dtBaoGia', { inputMode: 'decimal' })}
+          {fld('Năm hoàn thiện', 'namHoanThien', { inputMode: 'numeric', placeholder: 'VD: 2025' })}
+          <label className="qs-field">
+            <span>Loại hình dự án</span>
+            <input list="qs-loai-da-moi" value={f.loaiHinh} onChange={set('loaiHinh')} placeholder="Chọn hoặc tự gõ: Nhà phố, Biệt thự…" />
+            <datalist id="qs-loai-da-moi">{LOAI_DU_AN.map(o => <option key={o} value={o} />)}</datalist>
+          </label>
           <label className="qs-field">
             <span>Trạng thái</span>
             <select value={f.trangThai} onChange={set('trangThai')}>
@@ -166,6 +203,27 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
             <input type="url" value={f.linkDezon} onChange={set('linkDezon')} placeholder="https://dezon.vn/…" />
           </label>
         </div>
+      </section>
+
+      <section className="qs-pn-sec">
+        <h3>Hình ảnh dự án <i className="qs-pn-sub">(ảnh đầu tiên là ảnh bìa)</i></h3>
+        <input ref={anhRef} type="file" accept="image/*" multiple hidden onChange={e => { addAnh(e.target.files); e.target.value = '' }} />
+        <div className="qs-pim-drop" onClick={() => anhRef.current && anhRef.current.click()}
+          onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addAnh(e.dataTransfer.files) }}>
+          <Icon name="upload" size={22} />
+          <b>Kéo thả ảnh vào đây hoặc bấm để chọn</b>
+        </div>
+        {anh.length > 0 && (
+          <div className="qs-pn-anh">
+            {anh.map((x, j) => (
+              <div key={x.url} className={j ? '' : 'bia'} title={x.file.name}>
+                <img src={x.url} alt={x.file.name} />
+                {!j && <span>Ảnh bìa</span>}
+                <button type="button" title="Bỏ ảnh" onClick={() => setAnh(l => l.filter((y, k) => k !== j))}><Icon name="x" size={12} /></button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="qs-pn-sec">

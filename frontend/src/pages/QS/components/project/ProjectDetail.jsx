@@ -5,15 +5,18 @@ import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { safeUrl_, money } from '../../lib/format.js'
-import { dezonUrl_, NEN_TANG, nenTangOf } from '../../lib/dashModel.js'
-import { qsToast as toast } from '../common/dialogs'
+import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
+import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { HeroSlider, ImageManager, anhUrl_ } from './ProjectImages'
 import { nodeName } from '../../lib/tree.js'
 import { uploadRaw } from '../../api/files'
 import { qsAsk } from '../common/dialogs'
+import { showTab } from '../../state/store'
 import { resolveProjectEdit, editProjectForm } from './projectActions'
 import { statCache, loadStats_ } from './projectStats'
 import { itemOff, useItemOff } from './itemAccess'
+import { useQs } from '../../state/QsData'
+import SearchSelect from '../common/SearchSelect'
 import '../supplier/supplier.css'
 const REL_HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const relHue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return REL_HUES[h % REL_HUES.length] }
@@ -25,7 +28,7 @@ const relHue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 +
 const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()).filter(Boolean); return a.length ? a[a.length - 1] : '' }
 const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
 const s_ = v => String(v == null ? '' : v).trim()
-const TABS = [['info', 'Thông tin'], ['img', 'Hình ảnh'], ['sp', 'Sản phẩm'], ['ncc', 'Nhà cung cấp'], ['rel', 'Dự án liên quan'], ['boq', 'BOQ']]
+const TABS = [['info', 'Thông tin'], ['img', 'Hình ảnh'], ['ncc', 'Nhà cung cấp'], ['sp', 'Sản phẩm'], ['rel', 'Dự án liên quan'], ['boq', 'BOQ']]
 const TAB_ITEM = { img: 'tabImg', sp: 'tabSp', ncc: 'tabNcc', rel: 'tabRel', boq: 'tabBoq' }
 /* Ngành hàng của 1 dòng = đề mục cấp 3 của cây hạng mục (3.2.5 Thiết bị vệ sinh, 3.2.6 Thiết bị điện…); đề mục ngắn hơn giữ nguyên */
 /* Cột Tầng của bảng / thẻ sản phẩm: sản phẩm ghi trên dezon.vn (dz) không có tầng -> nhóm hàng */
@@ -68,9 +71,13 @@ const BASIC_ROWS = [
   ['Kiến trúc sư', 'kienTrucSu'], ['Nhiếp ảnh gia', 'nhiepAnhGia'],
   ['Nhà thầu thi công', 'nhaThauThiCong'], ['Năm hoàn thiện', 'namHoanThien', 'nam'],
   ['Khu vực', null], ['Mã dự án', 'maDA', 'ma'],
+  ['Loại hình dự án', 'loaiHinh', 'lh'], ['Mã báo giá', 'maBaoGia'],
+  ['Báo giá', null, 'bg'],
 ]
+/* Phiếu IT #20: Báo giá (số dòng + tổng tiền của bản nháp, chỉ xem) và Mã báo giá đưa lên Thông tin cơ bản;
+   Công ty / Kiến trúc sư bấm được để mở hồ sơ ở trang Đơn vị thiết kế (HS_LINK: khoá -> loại hồ sơ) */
+const HS_LINK = { studio: 'studio', kienTrucSu: 'kts' }
 const INFO_ROWS = [
-  ['Mã báo giá', 'maBaoGia'],
   ['Khách hàng', 'khachHang'], ['Điện thoại', 'sdt'],
   ['Phân khúc', 'phanKhuc'], ['Nền tảng', 'nenTang', 'nt'],
   ['Quy mô', 'quyMo'],
@@ -136,6 +143,34 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   const [boq, setBoq] = useState(null)          // file BOQ đính kèm (mảng {url, name, at})
   const [nccDz, setNccDz] = useState(null)      // nhà cung cấp ghi trên dezon.vn (khoá nccDezon, lượt nhập dezon.vn): [{ten, link, moTa}]
   const [spDz, setSpDz] = useState(null)        // sản phẩm ghi trên dezon.vn (khoá spDezon): [{ten, link, anh, thuongHieu, nhom}]
+  const [nccThem, setNccThem] = useState([])    // nhà cung cấp thêm tay (khoá nccThem, phiếu IT #52 #83): [{ten, at}]
+  const { products } = useQs()
+  /* Gợi ý tên nhà cung cấp: nhà cung cấp + thương hiệu của danh mục sản phẩm, xếp A-Z */
+  const nccGoiY = useMemo(() => {
+    const m = {}
+    ;(products || []).forEach(x => [x.ncc, x.thuongHieu].forEach(v => { const t = s_(v); if (t && !m[t.toLowerCase()]) m[t.toLowerCase()] = t }))
+    return Object.values(m).sort((a, b) => a.localeCompare(b, 'vi'))
+  }, [products])
+  const [nccPick, setNccPick] = useState(false)
+  const nccInRef = useRef(null)
+  useEffect(() => { if (nccPick && nccInRef.current) nccInRef.current.focus() }, [nccPick])
+  async function saveNccThem(list) {
+    const old = nccThem
+    setNccThem(list)
+    try { await api.setProjData(p.maDA, 'nccThem', list) } catch (e) { setNccThem(old); toast('Lỗi lưu nhà cung cấp: ' + ((e && e.message) || e)) }
+  }
+  async function addNcc(v) {
+    let t = s_(v)
+    if (v === '__go__') {
+      const r = await qsAsk({ title: 'Thêm nhà cung cấp cho dự án', label: 'Tên nhà cung cấp / thương hiệu', placeholder: 'VD: LYK Lighting', ok: 'Thêm' })
+      t = s_(r && r.v != null ? r.v : r)
+    }
+    setNccPick(false)
+    if (!t) return
+    if (ncc.some(o => o.ten.toLowerCase() === t.toLowerCase())) { toast('"' + t + '" đã có trong nhà cung cấp của dự án'); return }
+    await saveNccThem([...nccThem, { ten: t, at: new Date().toISOString() }])
+    toast('Đã thêm nhà cung cấp "' + t + '"')
+  }
   const [boqBusy, setBoqBusy] = useState(0)
   const boqRef = useRef(null)
   /* Sửa thông tin (migration 0037): người duyệt lưu thẳng, người khác gửi yêu cầu; phiếu chờ duyệt của dự án hiện ở đầu trang */
@@ -152,6 +187,13 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   }
   async function saveEdit() {
     if (saving) return
+    /* Phiếu IT #82: đổi tên trùng / gần giống dự án khác -> chặn / hỏi trước khi lưu */
+    if (projNameKey_(f.ten) !== projNameKey_(p.ten)) {
+      const same = sameNameGroups_(projects, f.ten, p.ten)
+      if (same.exact) { toast('Đã có dự án tên "' + same.exact.name + '" - đặt tên khác (vd thêm khu vực) để không trùng'); return }
+      if (same.similar.length && !(await qsConfirm('Đã có dự án tên gần giống:\n' + same.similar.slice(0, 5).map(g => '- ' + g.name).join('\n') +
+        '\n\nVẫn đổi tên thành "' + s_(f.ten) + '"?'))) return
+    }
     setSaving(true)
     const r = await editProjectForm(p, f, lyDo, hideF)
     setSaving(false)
@@ -177,13 +219,14 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   useEffect(() => {
     let alive = true
     setLines(null); setErr(''); setTab('info')
-    setAnh(null); setBoq(null); setNccDz(null); setSpDz(null); setNganh('')
+    setAnh(null); setBoq(null); setNccDz(null); setSpDz(null); setNganh(''); setNccThem([]); setNccPick(false)
     api.getProjData(p.maDA).then(d => {
       if (!alive) return
       setAnh(Array.isArray(d && d.anhDuAn) ? d.anhDuAn : [])
       setBoq(Array.isArray(d && d.boqFiles) ? d.boqFiles : [])
       setNccDz(Array.isArray(d && d.nccDezon) ? d.nccDezon : [])
       setSpDz(Array.isArray(d && d.spDezon) ? d.spDezon : [])
+      setNccThem(Array.isArray(d && d.nccThem) ? d.nccThem.filter(x => x && s_(x.ten)) : [])
     }, () => { if (alive) { setAnh([]); setBoq([]); setNccDz([]); setSpDz([]) } })
     api.getLines(p.maDA).then(ls => { if (alive) setLines(ls || []) }, e => { if (alive) { setErr(String((e && e.message) || e)); setLines([]) } })
     return () => { alive = false }
@@ -208,8 +251,13 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
       const o = out.find(y => y.ten.toLowerCase() === t.toLowerCase())
       if (o) { o.moTa = o.moTa || s_(x.moTa); o.link = o.link || s_(x.link) } else out.push({ ten: t, n: 0, dz: 0, sl: 0, tong: 0, moTa: s_(x.moTa), link: s_(x.link) })
     })
+    nccThem.forEach(x => {
+      const t = s_(x.ten)
+      const o = out.find(y => y.ten.toLowerCase() === t.toLowerCase())
+      if (o) o.tay = true; else out.push({ ten: t, n: 0, dz: 0, sl: 0, tong: 0, tay: true })
+    })
     return out
-  }, [spL, nccDz])
+  }, [spL, nccDz, nccThem])
   const related = (projects || []).filter(x => x.maDA !== p.maDA && ((s_(p.khachHang) && s_(x.khachHang) === s_(p.khachHang)) || (kv_(p) && kv_(x) === kv_(p))))
   /* Tab Dự án liên quan: đếm ảnh bìa / số ảnh / số dòng của các dự án liên quan (dùng chung statCache với Danh sách dự án) */
   const [, setRelVer] = useState(0)
@@ -240,6 +288,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   /* Giá trị hiển thị của 1 hàng (xem) */
   const infoVal = r => {
     const k = r[1]
+    if (r[2] === 'bg') return lines == null ? '' : ls.length ? ls.length + ' dòng' + (tongOn && tong > 0 ? ' · ' + money(tong) + ' đ' : '') : ''
     if (!k) return kv_(p)
     const v = s_(p[k])
     if (r[2] === 'm2') return v ? v + ' m²' : ''
@@ -251,10 +300,12 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   /* Ô sửa của 1 hàng (sửa tại chỗ) */
   const infoInput = r => {
     const k = r[1]
+    if (r[2] === 'bg') return <input value={infoVal(r)} readOnly tabIndex={-1} placeholder="Chưa có báo giá" title="Tự tính từ dòng báo giá của bản nháp" />
     if (!k) return <input value={kv_({ diaChi: f.diaChi })} readOnly tabIndex={-1} placeholder="Tự lấy từ Địa điểm" />
     if (r[2] === 'ma') return <input value={s_(p[k])} readOnly tabIndex={-1} title="Mã tự tạo khi nhập dự án, không sửa được" />
     if (r[2] === 'tt') return <select value={f.trangThai} onChange={setFld('trangThai')}>{TRANG_THAI.map(o => <option key={o}>{o}</option>)}</select>
     if (r[2] === 'nt') return <select value={f.nenTang} onChange={setFld('nenTang')}><option value="">Tự theo link Dezon ({nenTangOf({ linkDezon: f.linkDezon })})</option>{NEN_TANG.map(o => <option key={o}>{o}</option>)}</select>
+    if (r[2] === 'lh') return <><input list="qs-loai-da" value={f.loaiHinh} onChange={setFld('loaiHinh')} placeholder="Chọn hoặc tự gõ" /><datalist id="qs-loai-da">{LOAI_DU_AN.map(o => <option key={o} value={o} />)}</datalist></>
     if (r[2] === 'pct') return <span className="rg"><input type="range" min="0" max="100" value={f.tienDo} onChange={setFld('tienDo')} /><b>{f.tienDo}%</b></span>
     if (r[2] === 'vat') return <span className="un"><input type="number" min="0" max="100" value={f.vat} onChange={setFld('vat')} /><i>%</i></span>
     if (r[2] === 'm2') return <span className="un"><input inputMode="decimal" value={f[k]} onChange={setFld(k)} /><i>m²</i></span>
@@ -295,6 +346,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     const v = infoVal(r)
     let body = v || '—'
     if (v && r[2] === 'tt') body = <span className="pill">{v}</span>
+    if (v && HS_LINK[k]) body = <button type="button" className="qs-pd-hs" title="Mở hồ sơ ở trang Đơn vị thiết kế" onClick={() => showTab('dsntk', { loai: HS_LINK[k], ten: v })}>{v}<Icon name="arrowRight" size={12} /></button>
     if (v && r[2] === 'pct') body = <span className="prog"><span className="tr"><i style={{ width: Math.min(100, Math.max(0, Number(p.tienDo) || 0)) + '%' }} /></span><b>{v}</b></span>
     return <div key={r[0]} className={'kv' + (wide ? ' wide' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
   }
@@ -428,6 +480,9 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
               ))}
             </div>
           ) : <span />}
+            {/* thêm sản phẩm cho dự án: mở Bóc tách của dự án này (phiếu IT #53) */}
+            <button type="button" className="qs-pd-btn primary qs-pd-addsp" onClick={() => onOpenBoc(p)} title="Mở dự án ở Bóc tách để thêm sản phẩm">
+              <Icon name="plus" size={14} /> Thêm sản phẩm</button>
             <div className="qs-pd-spv" role="group" aria-label="Chế độ xem sản phẩm">
               {SP_VIEWS.map(v => (
                 <button type="button" key={v[0]} className={spv === v[0] ? 'on' : ''} title={'Xem dạng ' + v[1]} onClick={() => setSpv(v[0])}>
@@ -473,18 +528,38 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
               ))}
             </div>
           )
-          ) : <div className="qs-pd-empty">{lines == null || spDz == null ? 'Đang tải…' : 'Dự án chưa có sản phẩm.'}</div>}
+          ) : <div className="qs-pd-empty">{lines == null || spDz == null ? 'Đang tải…' : <>Dự án chưa có sản phẩm. Bấm <b>Thêm sản phẩm</b> để mở Bóc tách và chọn sản phẩm cho dự án.</>}</div>}
         </div>
       )}
       {tab === 'ncc' && (
         <div className="qs-pd-sec">
+          {/* thêm nhà cung cấp cho dự án (phiếu IT #52 #83): chọn từ nhà cung cấp / thương hiệu đã có trong danh mục, hoặc gõ tên mới */}
+          <div className="qs-pd-nccbar">
+            {nccPick ? (
+              <>
+                <SearchSelect className="sm qs-pd-nccss" inRef={nccInRef} value="" allLabel={null} placeholder="Gõ tên nhà cung cấp để tìm"
+                  options={nccGoiY.map(x => [x, x]).concat([['__go__', '＋ Nhập tên khác…']])} onChange={addNcc} />
+                <button type="button" className="qs-pd-btn" onClick={() => setNccPick(false)}>Huỷ</button>
+              </>
+            ) : (
+              <button type="button" className="qs-pd-btn primary" onClick={() => setNccPick(true)}><Icon name="plus" size={14} /> Thêm nhà cung cấp</button>
+            )}
+            <button type="button" className="qs-pd-btn" onClick={() => onOpenBoc(p)} title="Mở dự án ở Bóc tách để thêm sản phẩm của nhà cung cấp"><Icon name="table" size={14} /> Thêm sản phẩm ở Bóc tách</button>
+          </div>
           {ncc.length ? (
             <div className="qs-pd-ncc">
               {ncc.map(o => {
                 const href = o.link ? safeUrl_(o.link) : '#'
                 const lk = href !== '#' && <a className="lk" href={href} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><Icon name="link" size={12} /> Xem trên Dezon</a>
                 /* nhà cung cấp ghi trên dezon.vn chưa có sản phẩm: thẻ chỉ có mô tả + link */
-                if (!o.n) return <div key={o.ten} className="qs-pd-nccc dz"><b>{o.ten}</b>{o.moTa && <span className="mt">{o.moTa}</span>}{lk}</div>
+                if (!o.n) return (
+                  <div key={o.ten} className="qs-pd-nccc dz"><b>{o.ten}</b>
+                    {o.tay && <span>Thêm tay · chưa có sản phẩm trong dự án</span>}
+                    {o.moTa && <span className="mt">{o.moTa}</span>}{lk}
+                    {o.tay && <button type="button" className="qs-pd-nccx" title={'Bỏ ' + o.ten + ' khỏi dự án'}
+                      onClick={() => saveNccThem(nccThem.filter(x => s_(x.ten).toLowerCase() !== o.ten.toLowerCase()))}><Icon name="x" size={13} /></button>}
+                  </div>
+                )
                 return (
                 <div key={o.ten} className={`qs-pd-nccc${nccOpen === o.ten ? ' on' : ''}`} role="button" tabIndex={0} aria-expanded={nccOpen === o.ten}
                   title={nccOpen === o.ten ? 'Bấm để xem tất cả nhà cung cấp' : 'Bấm để chỉ xem sản phẩm ' + o.ten}

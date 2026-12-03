@@ -390,9 +390,9 @@ var (
 // Khoá kết quả chỉ bản Go: goOnlyResultKeys (projToObj đọc từ các cột goOnlyKeys, cùng thứ tự). Ca golden không ghi cột này nên khoá luôn là chuỗi rỗng;
 // stripGoOnlyResult kiểm điều đó rồi mới bỏ khoá (giá trị khác rỗng = đọc / ghi sai, test báo lỗi).
 var (
-	goOnlyKeys       = []string{"hien_trang", "kien_truc_su", "studio", "nhom_thiet_ke", "nhiep_anh_gia", "nha_thau_thi_cong", "nam_hoan_thien", "nen_tang", "nguoi_tao", "nguoi_sua"}
-	goOnlyCols       = map[string]int{"projects": 10}
-	goOnlyResultKeys = []string{"hienTrang", "kienTrucSu", "studio", "nhomThietKe", "nhiepAnhGia", "nhaThauThiCong", "namHoanThien", "nenTang"}
+	goOnlyKeys       = []string{"hien_trang", "kien_truc_su", "studio", "nhom_thiet_ke", "nhiep_anh_gia", "nha_thau_thi_cong", "nam_hoan_thien", "nen_tang", "loai_hinh", "nguoi_tao", "nguoi_sua"}
+	goOnlyCols       = map[string]int{"projects": 11}
+	goOnlyResultKeys = []string{"hienTrang", "kienTrucSu", "studio", "nhomThietKe", "nhiepAnhGia", "nhaThauThiCong", "namHoanThien", "nenTang", "loaiHinh"}
 )
 
 // stripGoOnlyResult: khoá kết quả chỉ bản Go phải rỗng ở mọi chỗ, rồi bỏ khỏi v trước khi so với golden.
@@ -672,7 +672,7 @@ func TestRESTRoutes(t *testing.T) {
 	want := []string{"GET /api/v1/bootstrap", "GET /api/v1/projects", "POST /api/v1/projects", "PATCH /api/v1/projects/:id",
 		"DELETE /api/v1/projects/:id", "POST /api/v1/projects/:id/duplicate", "GET /api/v1/projects/:id/data", "PUT /api/v1/projects/:id/data/:khoa",
 		"POST /api/v1/projects/:id/edit-requests", "GET /api/v1/project-edit-requests", "POST /api/v1/project-edit-requests/:rid/resolve",
-		"POST /api/v1/projects/import-dezonvn", "GET /api/v1/projects/import-dezonvn"}
+		"POST /api/v1/projects/import-dezonvn", "GET /api/v1/projects/import-dezonvn", "POST /api/v1/projects/excel-parse"}
 	if len(got) != len(want) {
 		t.Errorf("số route = %d, cần %d", len(got), len(want))
 	}

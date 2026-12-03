@@ -80,10 +80,27 @@ export function mediaUrl(v) {
   v = String(v || '').trim()
   if (!v) return ''
   if (/^(data:|blob:)/i.test(v)) return v
-  if (v.indexOf('http') === 0) return v
+  // phiếu IT #2 / #55: ô có nhiều link cách nhau dấu phẩy / chấm phẩy -> lấy link đầu
+  const nhieu = v.split(/\s*[,;]\s*(?=https?:\/\/|\/files\/)/)
+  if (nhieu.length > 1) v = nhieu[0]
+  // link Supabase Storage cũ (dự án cũ đã khoá) -> cùng file trong kho /files/<thư mục>/<tên> (infra/scripts/migrate-supabase-files.sh)
+  const supa = v.match(/^https?:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/products\/([a-z]+)(?:%2F|\/)([^?#]+)/i)
+  if (supa) return API_BASE + '/files/' + supa[1] + '/' + supa[2]
+  if (/^https?:\/\//i.test(v)) return v
+  if (v.indexOf('//') === 0) return 'https:' + v
   // đường dẫn trên máy chủ (kho /files/...) -> nối API_BASE, không coi là mã ảnh Lark
-  if (v.charAt(0) === '/' && v.charAt(1) !== '/') return API_BASE + v
+  if (v.charAt(0) === '/') return API_BASE + v
+  if (/^(files|uploads)\//i.test(v)) return API_BASE + '/' + v.replace(/^uploads\//i, 'files/')
+  // thiếu http(s):// (vd www.abc.vn/anh.jpg) -> thêm https://
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?\//i.test(v)) return 'https://' + v
   return API_BASE + '/media?token=' + encodeURIComponent(v)
+}
+
+/* Ảnh sản phẩm: như mediaUrl, thêm link chia sẻ Google Drive (trang xem, không phải ảnh) -> ảnh thu nhỏ của file (phiếu IT #2 / #55) */
+export function imgUrl(v) {
+  const u = mediaUrl(v)
+  const m = u.match(/^https?:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/([\w-]{10,})|(?:open|uc)\?(?:[^#]*&)?id=([\w-]{10,}))/i)
+  return m ? 'https://drive.google.com/thumbnail?id=' + (m[1] || m[2]) + '&sz=w1000' : u
 }
 
 /* Logo mặc định của bản gốc (PUB/app.js:2510) */

@@ -251,6 +251,20 @@
    "cao_mm": "face_height_mm",
    "sau_mm": "face_depth_mm",
    "loai_de": "mounting_box_type",
+   "so_cuc": "pole_count",
+   "dong_cat_nm": "breaking_capacity",
+   "dong_ro": "residual_current",
+   "duong_cong": "trip_curve",
+   "kt_phu_bi": "overall_dimensions",
+   "cach_lap": "mounting_method",
+   "do_ben": "endurance_cycles",
+   "nhiet_do_hd": "operating_temperature",
+   "trong_luong": "weight_text",
+   "thoi_gian_bh": "warranty_text",
+   "suc_chua": "module_capacity",
+   "kt_lo_khoet": "cutout_dimensions",
+   "do_day_vl": "material_thickness",
+   "phu_kien": "included_accessories",
    "sau_hop_am_mm": "min_box_depth_mm",
    "tiet_dien_day": "max_wire_cross_section",
    "loai_may": "unit_type",
@@ -381,7 +395,7 @@
    "nhiep_anh_gia": "photographer",
    "nha_thau_thi_cong": "contractor",
    "nam_hoan_thien": "completion_year",
-   "nen_tang": "platform", "nguoi_tao": "created_by", "nguoi_sua": "updated_by"
+   "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by"
   }
  },
  "du_an_data": {
@@ -1661,6 +1675,49 @@
    "gui_cuoi_luc": "last_sent_at",
    "trang_thai_cuoi": "last_status",
    "loi_cuoi": "last_error",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mb_thu_vien": {
+  "table": "floorplan_libraries",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "nguon": "source_note",
+   "dang_dung": "is_enabled",
+   "so_mon": "item_count",
+   "mon": "items",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "nhap_cho": {
+  "table": "import_drafts",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_dung": "username",
+   "du_lieu": "items",
+   "so_dong": "item_count",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mb_mau": {
+  "table": "floorplan_samples",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "rong": "width_m",
+   "sau": "depth_m",
+   "so_tang": "floor_count",
+   "so_phong_ngu": "bedroom_count",
+   "huong": "facing",
+   "anh": "image_url",
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"

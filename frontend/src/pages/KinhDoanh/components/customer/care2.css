@@ -12,7 +12,7 @@ html[data-theme="dark"] .cd-cc.cd-care{
 
 /* tiêu đề, tab lọc, Log hệ thống: mỗi thứ một dòng */
 .cd-cc.cd-care .cd-cc-h{flex-direction:column; align-items:flex-start; gap:14px;}
-.cd-cc.cd-care .cd-cc-t{font-size:22px; font-weight:600; line-height:1.25;}
+.cd-cc.cd-care .cd-cc-t{font-size:16px; font-weight:600; line-height:1.25;}
 .cd-cc.cd-care .cd-cseg{gap:2px; border-radius:8px; padding:3px; max-width:100%;}
 .cd-cc.cd-care .cd-cseg button{padding:5px 11px; font-size:12.5px;}
 .cd-cc.cd-care .cd-cseg button.on{box-shadow:none;}
@@ -60,7 +60,7 @@ html[data-theme="dark"] .cd-cc.cd-care{
 
 @media (max-width:520px){
   .cd-cc.cd-care{padding:14px;}
-  .cd-cc.cd-care .cd-cc-t{font-size:19px;}
+  .cd-cc.cd-care .cd-cc-t{font-size:16px;}
 }
 /* Ghi âm thành chữ: nút micro ở hàng ghi nhận nhanh và cạnh ô Nội dung trao đổi; đang nghe thì nút đỏ nhấp nháy */
 .cd-cc.cd-care .cd-care-mic{display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; height:32px; min-width:32px; padding:0 8px;

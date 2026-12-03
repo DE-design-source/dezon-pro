@@ -147,8 +147,8 @@ function pdSpecsCT_(p, specs){
   var M=h.nhom;
   return [sec_('Key Product Info|Thông tin chính', rows(M.chinh).concat(chung)),
     sec_('Electrical Specifications|Thông số điện & an toàn', rows(M.dien)),
-    sec_((h.loai==='oc'?'USB / Signal / Smart|':'Smart & Control|')+M.tenTm, rows(M.tm)),
-    sec_('Installation Specifications|Thông số lắp đặt', rows(['KIỂU LẮP ĐẶT','SỐ MODULE CHIẾM (ô)','@KT','LOẠI ĐẾ TƯƠNG THÍCH','ĐỘ SÂU HỘP ÂM TỐI THIỂU (mm)','TIẾT DIỆN DÂY TỐI ĐA (mm²)'])),
+    sec_((h.loai==='oc'?'USB / Signal / Smart|':M.lapHien?'Environment & Packaging|':'Smart & Control|')+M.tenTm, rows(M.tm)),
+    sec_('Installation Specifications|Thông số lắp đặt', rows(M.lapHien||['KIỂU LẮP ĐẶT','SỐ MODULE CHIẾM (ô)','@KT','LOẠI ĐẾ TƯƠNG THÍCH','ĐỘ SÂU HỘP ÂM TỐI THIỂU (mm)','TIẾT DIỆN DÂY TỐI ĐA (mm²)'])),
     tinhNang];
 }
 

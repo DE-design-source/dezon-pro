@@ -2,6 +2,7 @@ import { STAGE_LABEL, DEPT_LABEL, HANDOFF_CONFIG } from '../../../data/kinhDoanh
 import { FONT_STACK, fmtTy, stageAccent, lmInitials, boqOf } from '../utils'
 import { useKdMap, useTenNguon } from './ShortlistSelect'
 import { mediaUrl } from '../../QS/api/files'
+import { AttThumb } from './AttachBox'
 import RichNote from './RichNote'
 
 /* ===================== Modal: Chi tiết lead (đầy đủ thông tin đã nhập từ modal +Thêm) ===================== */
@@ -115,7 +116,7 @@ function Body({ l }) {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: docs.length ? 8 : 0 }}>
               {imgs.map((it, i) => (
                 <a key={i} href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" title={it.name} style={{ width: 64, height: 64, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', display: 'block' }}>
-                  <img src={mediaUrl(it.url)} alt={it.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  <AttThumb it={it} />
                 </a>
               ))}
             </div>

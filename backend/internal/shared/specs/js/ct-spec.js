@@ -58,7 +58,33 @@
     'ĐỘ DÀY / ĐỘ NHÔ MẶT (mm)': ['sau_mm', 'Độ dày / độ nhô mặt (mm)', 'text', 'VD: 9'],
     'LOẠI ĐẾ TƯƠNG THÍCH':  ['loai_de', 'Loại đế tương thích', 'text', 'VD: Đế âm vuông 86 x 86'],
     'ĐỘ SÂU HỘP ÂM TỐI THIỂU (mm)': ['sau_hop_am_mm', 'Độ sâu hộp âm tối thiểu (mm)', 'text', 'VD: 35'],
-    'TIẾT DIỆN DÂY TỐI ĐA (mm²)': ['tiet_dien_day', 'Tiết diện dây tối đa (mm²)', 'text', 'VD: 2.5']
+    'TIẾT DIỆN DÂY TỐI ĐA (mm²)': ['tiet_dien_day', 'Tiết diện dây tối đa (mm²)', 'text', 'VD: 2.5'],
+    // ----- CB / Aptomat & Tủ điện (file "Bang_Nhap_Lieu_Mau_CB_Va_Tu_Dien.xlsx", migration 0065) -----
+    // nhãn = tiêu đề cột của file mẫu (bỏ phần trong ngoặc) để file nhập thẳng được; nhãn trùng ngành khác dùng chung cột
+    'SỐ CỰC':               ['so_cuc', 'Số cực', 'sel', 'VD: 1P / 2P / 3P'],
+    'DÒNG CẮT NGẮN MẠCH':   ['dong_cat_nm', 'Dòng cắt ngắn mạch', 'sel', 'VD: 6kA'],
+    'DÒNG RÒ':              ['dong_ro', 'Dòng rò', 'sel', 'VD: 30mA (trống nếu MCB)'],
+    'ĐƯỜNG CONG ĐẶC TÍNH':  ['duong_cong', 'Đường cong đặc tính', 'sel', 'Loại B / C / D'],
+    'KÍCH THƯỚC PHỦ BÌ':    ['kt_phu_bi', 'Kích thước phủ bì', 'text', 'VD: L85 x W18 x H78.5 (mm)'],
+    'CÁCH LẮP ĐẶT':         ['cach_lap', 'Cách lắp đặt', 'sel', 'VD: Gắn thanh ray DIN 35mm'],
+    'ĐỘ BỀN CƠ/ĐIỆN':       ['do_ben', 'Độ bền cơ / điện', 'text', 'VD: 20.000 lần cơ khí / 10.000 lần điện'],
+    'NHIỆT ĐỘ HOẠT ĐỘNG':   ['nhiet_do_hd', 'Nhiệt độ hoạt động', 'text', 'VD: -25°C đến +60°C'],
+    'TRỌNG LƯỢNG':          ['trong_luong', 'Trọng lượng', 'text', 'VD: 0.11 kg'],
+    'THỜI GIAN BẢO HÀNH':   ['thoi_gian_bh', 'Thời gian bảo hành', 'sel', 'VD: 12 tháng'],
+    'XUẤT XỨ':              ['xuat_xu', 'Xuất xứ', 'sel', 'VD: Thái Lan'],
+    'LƯU Ý':                ['luu_y', 'Lưu ý kỹ thuật', 'text', 'VD: Không dùng cho điện một chiều (DC)'],
+    'SỨC CHỨA':             ['suc_chua', 'Sức chứa (số module)', 'sel', 'VD: 8 Module'],
+    'KÍCH THƯỚC LỖ KHOÉT ÂM': ['kt_lo_khoet', 'Kích thước lỗ khoét âm', 'text', 'VD: L268 x W228 x H80 (mm) - trống nếu tủ nổi'],
+    'ĐỘ DÀY VẬT LIỆU':      ['do_day_vl', 'Độ dày vật liệu', 'text', 'VD: 1.0 mm'],
+    'PHỤ KIỆN ĐI KÈM':      ['phu_kien', 'Phụ kiện đi kèm', 'text', 'VD: Thanh ray DIN, thanh đồng N/PE, ốc vít']
+  };
+  /* Tiêu đề cột khác tên nhãn nhưng cùng 1 thông số (file mẫu CB & tủ điện): server đổi về nhãn khi đọc file.
+     Khoá = tiêu đề đã bỏ dấu, chữ hoa, bỏ phần trong ngoặc, chỉ giữ chữ / số. */
+  var ALIAS = {
+    'MA SKU': 'MÃ SẢN PHẨM', 'TINH NANG NOI BAT': 'TÍNH NĂNG', 'LINK CATALOGUE': 'LINK DATASHEET', 'LINK HINH ANH': 'ẢNH SẢN PHẨM',
+    'DONG DINH MUC': 'DÒNG ĐIỆN ĐỊNH MỨC (A)', 'DIEN AP HOAT DONG': 'ĐIỆN ÁP ĐỊNH MỨC (V)', 'TIEU CHUAN': 'TIÊU CHUẨN ÁP DỤNG',
+    'TIET DIEN DAY': 'TIẾT DIỆN DÂY TỐI ĐA (mm²)', 'LUU Y KY THUAT': 'LƯU Ý', 'CAP BAO VE': 'CHỈ SỐ IP', 'MAU SAC NAP': 'MÀU SẮC',
+    'DO BEN CO DIEN': 'ĐỘ BỀN CƠ/ĐIỆN'
   };
 
   // ---- Danh sách chọn (sheet DANH MỤC) ----
@@ -78,8 +104,27 @@
     'ĐÈN BÁO': ['Không', 'Đèn báo xanh', 'Đèn báo đỏ', 'Đèn dạ quang (định vị)', 'Đèn nền LED'],
     'DÂY TRUNG TÍNH (N)': ['Cần dây N', 'Không cần dây N (2 dây)'],
     'LOẠI CẢM BIẾN': ['Không', 'PIR (hồng ngoại)', 'Radar vi sóng', 'Cảm biến ánh sáng', 'Hiện diện (mmWave)'],
-    'CÓ MÀN CHE AN TOÀN': CO_KHONG, 'TÍCH HỢP THÔNG MINH': CO_KHONG
+    'CÓ MÀN CHE AN TOÀN': CO_KHONG, 'TÍCH HỢP THÔNG MINH': CO_KHONG,
+    // CB / Aptomat
+    'SỐ CỰC': ['1P', '1P+N', '2P', '3P', '3P+N', '4P'],
+    'DÒNG CẮT NGẮN MẠCH': ['4.5kA', '6kA', '10kA', '15kA', '18kA', '25kA', '36kA', '50kA'],
+    'DÒNG RÒ': ['10mA', '30mA', '100mA', '300mA'],
+    'ĐƯỜNG CONG ĐẶC TÍNH': ['Loại B', 'Loại C', 'Loại D'],
+    'CÁCH LẮP ĐẶT': ['Gắn thanh ray DIN 35mm', 'Bắt vít cố định', 'Cắm (plug-in)', 'Khác'],
+    'THỜI GIAN BẢO HÀNH': ['12 tháng', '18 tháng', '24 tháng', '36 tháng'],
+    'XUẤT XỨ': ['Việt Nam', 'Thái Lan', 'Trung Quốc', 'Hàn Quốc', 'Nhật Bản', 'Pháp', 'Đức', 'Tây Ban Nha', 'Indonesia', 'Khác'],
+    // Tủ điện
+    'SỨC CHỨA': ['2-4 Module', '4-6 Module', '8 Module', '12 Module', '18 Module', '24 Module', '36 Module']
   };
+  // Tủ điện: danh sách chọn riêng cho các thông số dùng chung với ổ cắm / công tắc
+  var OPT_TD = Object.assign({}, OPT, {
+    'KIỂU LẮP ĐẶT': ['Âm tường (Flush)', 'Lắp nổi (Surface)', 'Khác'],
+    'CHẤT LIỆU': ['Nhựa ABS', 'Đế kim loại - Nắp nhựa', 'Thép sơn tĩnh điện', 'Inox', 'Khác'],
+    'MÀU SẮC': ['Trắng đục', 'Xám ghi', 'Trắng đục, Nắp mica trong suốt', 'Xám ghi, Nắp mica trong suốt', 'Khác'],
+    'CHỈ SỐ IP': ['IP40 (trong nhà)', 'IP54', 'IP65 (ngoài trời)', 'IP66']
+  });
+  var DONG_CB = ['MCB', 'MCCB', 'RCBO', 'RCCB', 'ELCB', 'ACB', 'Khác'];
+  var DONG_TD = ['Tủ điện âm tường', 'Tủ điện lắp nổi', 'Tủ điện công nghiệp', 'Vỏ tủ điện', 'Khác'];
   // gợi ý cho ô "Dòng sản phẩm" (gõ tự do được)
   var DONG_OC = ['Ổ cắm đơn 2 chấu', 'Ổ cắm đơn 3 chấu', 'Ổ cắm đôi 2 chấu', 'Ổ cắm đôi 3 chấu', 'Ổ cắm ba 3 chấu', 'Ổ cắm đa năng', 'Ổ cắm điện + USB',
     'Ổ cắm USB sạc', 'Ổ cắm TV', 'Ổ cắm mạng LAN', 'Ổ cắm điện thoại', 'Ổ cắm HDMI', 'Ổ cắm âm sàn / âm bàn', 'Ổ cắm thông minh'];
@@ -108,6 +153,31 @@
     tsk: ['DÒNG ĐIỆN ĐỊNH MỨC (A)', 'ĐIỆN ÁP ĐỊNH MỨC (V)', 'CÔNG SUẤT TẢI TỐI ĐA (W)', 'CHỈ SỐ IP', '@KT', 'GIAO THỨC KẾT NỐI']
   };
 
+  /* CB / Aptomat và Tủ điện (file mẫu CB & tủ điện): 4 khối như ổ cắm / công tắc; lapHien = dòng khối Lắp đặt ở panel chi tiết */
+  var CB = {      // THIẾT BỊ ĐÓNG CẮT
+    chinh: ['SỐ CỰC', 'DÒNG CẮT NGẮN MẠCH', 'DÒNG RÒ', 'ĐƯỜNG CONG ĐẶC TÍNH', 'XUẤT XỨ', 'THỜI GIAN BẢO HÀNH'], // DÒNG ĐIỆN ĐỊNH MỨC ở dien (như ổ cắm), giữ nguyên CHINH_ALL cũ
+    dien: ['DÒNG ĐIỆN ĐỊNH MỨC (A)', 'ĐIỆN ÁP ĐỊNH MỨC (V)', 'TẦN SỐ (Hz)', 'TIÊU CHUẨN ÁP DỤNG', 'ĐỘ BỀN CƠ/ĐIỆN'],
+    tm: ['NHIỆT ĐỘ HOẠT ĐỘNG', 'LƯU Ý', 'QUY CÁCH ĐÓNG GÓI (cái/hộp)', 'TRỌNG LƯỢNG'],
+    lap: ['KÍCH THƯỚC PHỦ BÌ', 'CÁCH LẮP ĐẶT', 'TIẾT DIỆN DÂY TỐI ĐA (mm²)'],
+    lapHien: ['KÍCH THƯỚC PHỦ BÌ', 'CÁCH LẮP ĐẶT', 'TIẾT DIỆN DÂY TỐI ĐA (mm²)'], tenTm: 'Môi trường & đóng gói',
+    ttc: ['SỐ CỰC', 'DÒNG ĐIỆN ĐỊNH MỨC (A)', 'DÒNG CẮT NGẮN MẠCH', 'DÒNG RÒ', 'ĐƯỜNG CONG ĐẶC TÍNH', 'THỜI GIAN BẢO HÀNH'],
+    tsk: ['ĐIỆN ÁP ĐỊNH MỨC (V)', 'TIÊU CHUẨN ÁP DỤNG', 'KÍCH THƯỚC PHỦ BÌ', 'CÁCH LẮP ĐẶT', 'XUẤT XỨ']
+  };
+  var TD = {      // TỦ ĐIỆN / VỎ TỦ ĐIỆN
+    chinh: ['SỨC CHỨA', 'CHẤT LIỆU', 'MÀU SẮC', 'XUẤT XỨ', 'THỜI GIAN BẢO HÀNH'], // KIỂU LẮP ĐẶT để ở lap: nhãn này của khối Lắp đặt công tắc, đưa vào chinh sẽ đổi CHINH_ALL
+    dien: ['CHỈ SỐ IP', 'ĐỘ DÀY VẬT LIỆU', 'PHỤ KIỆN ĐI KÈM'],
+    tm: ['NHIỆT ĐỘ HOẠT ĐỘNG', 'LƯU Ý', 'QUY CÁCH ĐÓNG GÓI (cái/hộp)', 'TRỌNG LƯỢNG'],
+    lap: ['KIỂU LẮP ĐẶT', 'KÍCH THƯỚC PHỦ BÌ', 'KÍCH THƯỚC LỖ KHOÉT ÂM'],
+    lapHien: ['KIỂU LẮP ĐẶT', 'KÍCH THƯỚC PHỦ BÌ', 'KÍCH THƯỚC LỖ KHOÉT ÂM'], tenTm: 'Môi trường & đóng gói',
+    ttc: ['SỨC CHỨA', 'KIỂU LẮP ĐẶT', 'CHẤT LIỆU', 'MÀU SẮC', 'THỜI GIAN BẢO HÀNH'],
+    tsk: ['CHỈ SỐ IP', 'KÍCH THƯỚC PHỦ BÌ', 'KÍCH THƯỚC LỖ KHOÉT ÂM', 'ĐỘ DÀY VẬT LIỆU', 'XUẤT XỨ']
+  };
+  function hmDien(M, loai, dong, req, opt, mau) {
+    return { kem: [], loai: loai, nhom: M, dong: dong, chinh: M.chinh, tk: M.dien.concat(M.tm, M.lap), req: req, opt: opt, mau: mau };
+  }
+  function mauDien(hang, dong, ten, ma, them) {
+    return Object.assign({ 'THƯƠNG HIỆU': hang, 'DÒNG SẢN PHẨM': dong, 'TÊN SẢN PHẨM': ten, 'MÃ SẢN PHẨM': ma, 'ĐƠN VỊ TÍNH': 'Cái', 'GIÁ BÁN LẺ': 185000 }, them || {});
+  }
   function hm(M, dong, mau) {
     // chinh = khối "Thông tin chính"; tk = 3 khối còn lại (điện · thông minh · lắp đặt) — cùng tên trường với vs-spec / son-spec
     return { kem: [], loai: M === OC ? 'oc' : 'ct', nhom: M, dong: dong,
@@ -146,7 +216,14 @@
       { 'SỐ NÚT (gang)': '1', 'KIỂU MẠCH / CHỨC NĂNG': 'Nút nhấn (thường mở)', 'KIỂU THAO TÁC': 'Nút nhấn (push)', 'GIÁ BÁN LẺ': 85000 })),
     'Công tắc thẻ từ / chìa khoá phòng': hm(CT, DONG_CT, mauOC('Công tắc thẻ từ', 'Công tắc thẻ từ 30A', 'DEMO-CT-THE-W',
       { 'KIỂU THAO TÁC': 'Thẻ từ / chìa khoá phòng', 'DÒNG ĐIỆN ĐỊNH MỨC (A)': '30', 'GIÁ BÁN LẺ': 650000 })),
-    'Công tắc khác': hm(CT, DONG_CT, mauOC('Công tắc 1 nút 1 chiều', 'Công tắc 1 nút 1 chiều', 'DEMO-CT-K', { 'SỐ NÚT (gang)': '1', 'GIÁ BÁN LẺ': 60000 }))
+    'Công tắc khác': hm(CT, DONG_CT, mauOC('Công tắc 1 nút 1 chiều', 'Công tắc 1 nút 1 chiều', 'DEMO-CT-K', { 'SỐ NÚT (gang)': '1', 'GIÁ BÁN LẺ': 60000 })),
+    'Thiết bị đóng cắt': hmDien(CB, 'cb', DONG_CB, ['SỐ CỰC', 'DÒNG ĐIỆN ĐỊNH MỨC (A)'], OPT, mauDien('Schneider', 'MCB', 'MCB Schneider Acti9 iC60N 1P 16A 6kA', 'A9F74116',
+      { 'SỐ CỰC': '1P', 'DÒNG ĐIỆN ĐỊNH MỨC (A)': '16A', 'DÒNG CẮT NGẮN MẠCH': '6kA', 'ĐƯỜNG CONG ĐẶC TÍNH': 'Loại C', 'ĐIỆN ÁP ĐỊNH MỨC (V)': '220V/240V AC (1 pha)',
+        'TẦN SỐ (Hz)': '50/60 Hz', 'TIÊU CHUẨN ÁP DỤNG': 'IEC/EN 60898-1', 'CÁCH LẮP ĐẶT': 'Gắn thanh ray DIN 35mm', 'XUẤT XỨ': 'Thái Lan', 'THỜI GIAN BẢO HÀNH': '12 tháng',
+        'KÍCH THƯỚC PHỦ BÌ': 'L85 x W18 x H78.5 (mm)', 'GIÁ BÁN LẺ': 120000 })),
+    'Tủ điện / Vỏ tủ điện': hmDien(TD, 'td', DONG_TD, ['SỨC CHỨA', 'KIỂU LẮP ĐẶT'], OPT_TD, mauDien('Sino', 'Tủ điện âm tường', 'Tủ điện âm tường Sino 8 Module mặt nhựa', 'E4FC8/L',
+      { 'SỨC CHỨA': '8 Module', 'KIỂU LẮP ĐẶT': 'Âm tường (Flush)', 'CHẤT LIỆU': 'Đế kim loại - Nắp nhựa', 'MÀU SẮC': 'Trắng đục, Nắp mica trong suốt', 'CHỈ SỐ IP': 'IP40 (trong nhà)',
+        'KÍCH THƯỚC PHỦ BÌ': 'L290 x W230 x H95 (mm)', 'KÍCH THƯỚC LỖ KHOÉT ÂM': 'L268 x W228 x H80 (mm)', 'XUẤT XỨ': 'Việt Nam', 'THỜI GIAN BẢO HÀNH': '12 tháng', 'GIÁ BÁN LẺ': 450000 }))
   };
   var HANG_MUC = Object.keys(HM);
   // Trường CHUNG của mọi SP công tắc - ổ cắm — cột nào ngoài CHUNG + thông số của hạng mục đều bị bỏ khi nhập
@@ -187,7 +264,7 @@
     return v ? [m[1], v] : null;
   }
 
-  var api = { METRIC: METRIC, HM: HM, HANG_MUC: HANG_MUC, ALL: ALL, CHUNG: CHUNG, OPT: OPT,
+  var api = { METRIC: METRIC, HM: HM, HANG_MUC: HANG_MUC, ALL: ALL, CHUNG: CHUNG, OPT: OPT, ALIAS: ALIAS,
     gom: gom, CHINH_ALL: CHINH_ALL, TK_ALL: TK_ALL,
     chuanHM: chuanHM, hmOf: hmOf, labelsOf: labelsOf, optsOf: optsOf, isReq: isReq, dong: dong,
     MUC: 'Công tắc - ổ cắm',                      // tên đề mục 3.2.6.2 trên cây

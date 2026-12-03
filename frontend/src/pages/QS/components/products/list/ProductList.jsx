@@ -9,7 +9,7 @@ import { useQsStore, isAdminRole_, setState as setStore, getState } from '../../
 import { useQsCan, denyQs, lineTab } from '../../../state/qsAccess'
 import { isAbort } from '../../../api/http'
 import * as api from '../../../api/qsApi'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import ImgViewer from '../../common/ImgViewer'
 import { money, qbNorm_ } from '../../../lib/format.js'
 import { nodeName } from '../../../lib/tree.js'
@@ -31,7 +31,7 @@ import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
   spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
   SP_PER, spPageNums_, spNodeCount_, spScopeProducts_, SP_FLT_EMPTY, spFltCount_, spAnyFilter_, spSortNext_,
-  spDataList_, spFltAllow_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spTrungSet_, spTrungK_, spDistinctVals_,
+  spDataList_, spFltAllow_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spColVal_, spTrungSet_, spTrungK_, spTrungCo_, spDistinctVals_,
 } from './spModel'
 import {
   spFav, spFavBulk, spDuyet, spDuyetBulk, undoSubscribe, undoGet, spUndo_, spExportXlsx, spAddManyToProject_, spAddToProject,
@@ -335,7 +335,7 @@ export default function ProductList() {
       const ds = String(p.anhTatCa || p.hinhAnh || '').split('\n').map(x => x.trim()).filter(Boolean)
       ds.forEach((x, i) => {
         if (!i) dau[spKey_(p)] = g.length   // ảnh đầu của SP: chỗ mở khi bấm ảnh SP đó
-        g.push(mediaUrl(x)); cap.push((p.ten || '') + (p.ma && !spHideCol('ma_sp') ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
+        g.push(imgUrl(x)); cap.push((p.ten || '') + (p.ma && !spHideCol('ma_sp') ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
       })
     })
     return { g, cap, dau }
@@ -345,6 +345,9 @@ export default function ProductList() {
 
   const skuMap = useMemo(() => spSkuMap_(products), [products])
   const scope = useMemo(() => spScopeProducts_(products, node), [products, node])
+  /* Tất cả hạng mục: danh sách chọn cột chỉ còn cột đang bật hoặc có dữ liệu ở các SP đang hiện (phiếu IT #13), không trộn cột mọi ngành */
+  const stripCols = useMemo(() => (node || U.edit ? colList : colList.filter(c => c.kind !== 'gen' || visCols.indexOf(c) >= 0
+    || full.some(p => { const v = spColVal_(p, c.k); return v != null && String(v).trim() !== '' && v !== 0 }))), [node, U.edit, colList, visCols, full])
   const ptCount = useMemo(() => ctSyncTemplate_(ptTemplateNew_(), congTac).tpl.filter(s => !s.an).reduce((a, s) => a + (s.items || []).length, 0), [congTac])
   const nodeCount = code => (code === '3.1' ? ptCount : spNodeCount_(products, code))
 
@@ -450,7 +453,7 @@ export default function ProductList() {
       if (host) {
         const g = document.createElement('div')
         g.className = 'qspl-ghost'
-        const im = p.hinhAnh && !spHideCol('thumb') ? mediaUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
+        const im = p.hinhAnh && !spHideCol('thumb') ? imgUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
         const t1 = many ? (list.length + ' sản phẩm đã chọn') : (p.ten || '')
         const t2 = !spCardDl() ? '' : many ? ('Tổng ' + money(list.reduce((a, x) => a + (Number(x.donGiaBan) || 0), 0)) + ' đ') : (money(p.donGiaBan) + ' đ')
         if (im) { const i = document.createElement('img'); i.src = im; i.onerror = () => { i.style.visibility = 'hidden' }; g.appendChild(i) } else { const s = document.createElement('span'); s.className = 'img'; g.appendChild(s) }
@@ -514,7 +517,7 @@ export default function ProductList() {
   function editP(p, mode) {
     if (denyQs('sanpham', mode === 'copy' || mode === 'variant' || mode === 'nbt' ? 'create' : 'edit')) return
     if ((mode === 'variant' || mode === 'nbt') && spLockItem('variants')) { toast('Bạn chưa được cấp quyền sửa Biến thể ở QS > Danh sách sản phẩm'); return }
-    if (!p.ma) { toast('Sản phẩm chưa có mã — không cập nhật được'); return }
+    if (!p.ma && (mode === 'copy' || mode === 'variant' || mode === 'nbt')) { toast('Sản phẩm chưa có mã — sửa sản phẩm, nhập mã rồi mới tạo biến thể / sao chép được'); return }
     setDlg({ kind: 'edit', p, mode: mode || 'edit' })
   }
   function cbToggle(p) {
@@ -611,7 +614,7 @@ export default function ProductList() {
   /* ---------- Vẽ ---------- */
   const fltN = spFltCount_(f)
   const chua = scope.filter(p => !p.daDuyet).length
-  const trungN = useMemo(() => { const t = spTrungSet_(scope); return scope.filter(p => t.has(spTrungK_(p))).length }, [scope])
+  const trungN = useMemo(() => { const t = spTrungSet_(scope); return scope.filter(p => spTrungCo_(t, p)).length }, [scope])
   const viewTabs = [
     ['all', 'Tất cả', scope.length ? String(scope.length) : ''],
     ...(spDeny('duyet') ? [] : [
@@ -710,7 +713,7 @@ export default function ProductList() {
                 </div>}
                 <div className="qspl-lay qspl-colmod qspl-mod" role="group" aria-label="Cột hiển thị">
                   <button type="button" className={`qspl-colbtn${folded ? '' : ' on'}`} title="Ẩn / hiện các chip cột" onClick={() => (folded ? setFolded(foldColsToggle_()) : closeStrip())}>
-                    <span>Cột hiển thị</span><b>{visCols.length}/{colList.length}</b><i className="fold-ic" />
+                    <span>Cột hiển thị</span><b>{visCols.length}/{stripCols.length}</b><i className="fold-ic" />
                   </button>
                   <button type="button" className={`qspl-presetbtn${pop && pop.kind === 'preset' ? ' on' : ''}`} aria-label="Chọn nhanh bộ cột"
                     title={'Chọn nhanh bộ cột — đang dùng: ' + quick.nhan + ' ' + quick.on + '/' + quick.total}
@@ -806,7 +809,7 @@ export default function ProductList() {
               {!folded && (
                 <div className="qs-bd-strip qs-bd-colmod qspl-colbox">
                   {(() => {
-                    const ds = colList.filter(c => c.k !== 'stt' && c.k !== 'ten'), khop = colQ.trim() ? ds.filter(colKhop_) : ds
+                    const ds = stripCols.filter(c => c.k !== 'stt' && c.k !== 'ten'), khop = colQ.trim() ? ds.filter(colKhop_) : ds
                     return (
                       <div className="qspl-colfind">
                         <span className="in"><QsIcon name="search" size={13} />
@@ -822,7 +825,7 @@ export default function ProductList() {
                       </div>
                     )
                   })()}
-                  {colList.filter(c => c.k !== 'stt' && c.k !== 'ten' && (!colQ.trim() || colKhop_(c))).map(c => {
+                  {stripCols.filter(c => c.k !== 'stt' && c.k !== 'ten' && (!colQ.trim() || colKhop_(c))).map(c => {
                     const on = !!spColOn_(colOn, c.k), gia = SP_PRICE_COLS.indexOf(c.k) >= 0
                     return <button type="button" key={c.k} className={`qs-bd-strip-chip qs-colchip${on ? ' on' : ''}${gia ? ' sp-hl' : ''}${c.k === 'thumb' || c.k === 'thuong_hieu' ? ' sp-hl2' : ''}`}
                       title={on ? 'Đang hiện — bấm để ẩn' : 'Đang ẩn — bấm để hiện'} onClick={() => colToggle(c.k)}>{c.label}</button>

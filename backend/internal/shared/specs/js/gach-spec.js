@@ -3,8 +3,8 @@
    (/api/v1/product-templates/gach), server (map cột DB, lọc thông số khi nhập, cột "Thông tin chính" /
    "Thông số thiết kế" của bảng bóc tách) và trang thông tin SP.
    Bộ trường lấy theo file "gạch edit.xlsx" của Dezon:
-     · Key Product Info (cột I): đủ 8 thông số + Dòng SP · Hạng mục · Bảo hành
-     · THÔNG TIN CHÍNH (cột M): Bề mặt · Xương gạch · Màu sắc / Vân (+ Dòng SP · Hạng mục · Bảo hành do server tự thêm)
+     · Key Product Info (cột I): đủ 8 thông số + Xuất xứ (phiếu IT #64, dùng chung cột xuat_xu với điện lạnh) + Dòng SP · Hạng mục · Bảo hành
+     · THÔNG TIN CHÍNH (cột M): Bề mặt · Xương gạch · Màu sắc / Vân · Xuất xứ (+ Dòng SP · Hạng mục · Bảo hành do server tự thêm)
      · THÔNG SỐ THIẾT KẾ (cột O): Kích thước · Độ dày · Độ hút nước · Chống trơn · Quy cách đóng hộp
    Nhãn trùng ngành khác trỏ cùng cột: KÍCH THƯỚC (kich_thuoc), BỀ MẶT HOÀN THIỆN (be_mat), ĐỘ DÀY (do_day), MÀU SẮC (mau_sac).
    Cột riêng: bảng product_tile_specs (migration 0032). */
@@ -19,7 +19,8 @@
     'ĐỘ DÀY':              ['do_day', 'Độ dày', 'text', 'VD: 9 mm'],
     'ĐỘ HÚT NƯỚC':         ['do_hut_nuoc', 'Độ hút nước', 'sel', 'VD: ≤ 0.5%'],
     'CHỐNG TRƠN':          ['chong_tron', 'Chống trơn', 'sel', 'VD: R10'],
-    'QUY CÁCH ĐÓNG HỘP':   ['quy_cach_hop', 'Quy cách đóng hộp', 'text', 'VD: 2 viên/hộp – 1.44 m²/hộp']
+    'QUY CÁCH ĐÓNG HỘP':   ['quy_cach_hop', 'Quy cách đóng hộp', 'text', 'VD: 2 viên/hộp – 1.44 m²/hộp'],
+    'XUẤT XỨ':             ['xuat_xu', 'Xuất xứ', 'sel', 'VD: Việt Nam']
   };
   var OPT = {
     'KÍCH THƯỚC': ['300 x 300 (mm)', '300 x 600 (mm)', '400 x 800 (mm)', '600 x 600 (mm)', '600 x 1200 (mm)', '800 x 800 (mm)',
@@ -29,6 +30,7 @@
     'XƯƠNG GẠCH': ['Porcelain đồng chất (Granite)', 'Porcelain tráng men', 'Ceramic', 'Bán sứ (Semi-porcelain)', 'Gạch nung (Cotto / Terracotta)',
       'Mosaic thuỷ tinh', 'Mosaic gốm', 'Gạch bông xi măng'],
     'ĐỘ HÚT NƯỚC': ['≤ 0.5%', '0.5% – 3%', '3% – 6%', '6% – 10%', '> 10%'],
+    'XUẤT XỨ': ['Việt Nam', 'Ấn Độ', 'Ý', 'Tây Ban Nha', 'Trung Quốc', 'Thái Lan', 'Malaysia', 'Indonesia'],
     'CHỐNG TRƠN': ['R9', 'R10', 'R11', 'R12', 'R13', 'Không công bố']
   };
   // Trường CHUNG của mọi SP gạch — cột nào ngoài CHUNG + thông số của hạng mục đều bị bỏ khi nhập
@@ -44,7 +46,7 @@
   /* chinh = cột "Thông tin chính" của bảng bóc tách (cột M), tk = "Thông số thiết kế" (cột O) */
   function hm(dong, mau) {
     return { kem: [], nhom: NHOM, dong: dong,
-      chinh: ['BỀ MẶT HOÀN THIỆN', 'XƯƠNG GẠCH', 'MÀU SẮC'],
+      chinh: ['BỀ MẶT HOÀN THIỆN', 'XƯƠNG GẠCH', 'MÀU SẮC', 'XUẤT XỨ'],
       tk: ['KÍCH THƯỚC', 'ĐỘ DÀY', 'ĐỘ HÚT NƯỚC', 'CHỐNG TRƠN', 'QUY CÁCH ĐÓNG HỘP'],
       req: ['KÍCH THƯỚC'], opt: OPT, mau: mau };
   }

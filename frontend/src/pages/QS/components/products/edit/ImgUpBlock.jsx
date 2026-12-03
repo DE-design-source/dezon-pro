@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import QsIcon from '../../common/QsIcon'
 import ImgViewer from '../../common/ImgViewer'
 import { qsToast } from '../../common/dialogs'
@@ -79,7 +79,7 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
     qsToast('Đã đặt làm hình đại diện')
   }
   function upXemAnh(k) {
-    const ds = [imgs.main].concat(imgs.list || []).filter(Boolean).map(mediaUrl)
+    const ds = [imgs.main].concat(imgs.list || []).filter(Boolean).map(imgUrl)
     if (!ds.length) return
     setView({ src: ds[Math.max(0, Math.min(ds.length - 1, Number(k) || 0))], gallery: ds })
   }
@@ -123,7 +123,7 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
         </div>
         <div className="qspe-upgrid">
           {imgs.main ? (
-            <Thumb src={mediaUrl(imgs.main)} main onZoom={() => upXemAnh(0)} onDel={() => upRemove('main')} />
+            <Thumb src={imgUrl(imgs.main)} main onZoom={() => upXemAnh(0)} onDel={() => upRemove('main')} />
           ) : null}
         </div>
         <UrlRow value={mainUrl} onChange={setMainUrl} onAdd={() => upAddUrl('main')} />
@@ -139,7 +139,7 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
         </div>
         <div className="qspe-upgrid">
           {(imgs.list || []).map((v, i) => (
-            <Thumb key={i + '|' + v.slice(0, 64)} src={mediaUrl(v)} num={i + 1} hideOnErr
+            <Thumb key={i + '|' + v.slice(0, 64)} src={imgUrl(v)} num={i + 1} hideOnErr
               onZoom={() => upXemAnh(i + coMain)} onDel={() => upRemove('more', i)} onStar={() => upMakeMain(i)} />
           ))}
         </div>

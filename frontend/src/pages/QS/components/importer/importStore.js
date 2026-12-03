@@ -3,6 +3,7 @@
    Đổi tài khoản / công ty đang xem hoặc đăng xuất thì xoá sạch, như tải lại trang ở bản gốc. */
 import { useSyncExternalStore } from 'react'
 import { getState as qsGet, subscribe as qsSub } from '../../state/store'
+import * as api from '../../api/qsApi'
 
 let formSeq = 0
 let pendSeq = 0
@@ -34,7 +35,7 @@ const LS_ = key => 'qs_imp_' + key
 const noData_ = v => (typeof v === 'string' && v.indexOf('data:') === 0 ? '' : v)
 function snap_(s) {
   const f = s.form || {}
-  return { v: 1, loai: s.loai, pending: s.pending, sessionAdded: s.sessionAdded,
+  return { v: 1, loai: s.loai, pending: s.pending, pendAt: s.pendAt || 0, sessionAdded: s.sessionAdded,
     form: { ...f, imgMain: noData_(f.imgMain), imgList: (f.imgList || []).filter(x => noData_(x)), varRows: (f.varRows || []).map(r => ({ ...r, anh: noData_(r.anh) })) } }
 }
 function restore_(key) {
@@ -45,6 +46,7 @@ function restore_(key) {
     const s = initial(key)
     if (j.loai) s.loai = j.loai
     if (Array.isArray(j.pending)) s.pending = j.pending
+    s.pendAt = Number(j.pendAt) || 0
     if (Array.isArray(j.sessionAdded)) s.sessionAdded = j.sessionAdded
     if (j.form && typeof j.form === 'object') s.form = { ...emptyForm_(), ...j.form, seq: ++formSeq }
     // uid dòng chờ khôi phục: đặt bộ đếm cao hơn để dòng mới không trùng uid
@@ -65,9 +67,43 @@ let S = initial('')
 const subs = new Set()
 export function impGet() { return S }
 export function impSet(patch) {
+  const old = S.pending
   S = { ...S, ...(typeof patch === 'function' ? patch(S) : patch) }
+  if (S.pending !== old) S.pendAt = Date.now()
   subs.forEach(fn => fn())
   saveSoon_()
+  syncSoon_()
+}
+
+/* Đồng bộ danh sách chờ lên máy chủ theo tài khoản (phiếu IT #60, /api/v1/import-drafts): đăng nhập máy khác vẫn thấy.
+   Mở trang: bản máy chủ mới hơn bản trong trình duyệt thì lấy bản máy chủ, ngược lại đẩy bản trong trình duyệt lên.
+   Sau đó mỗi lần danh sách đổi thì ghi đè lên máy chủ (gom 1,5 giây). Lỗi mạng: bỏ qua, bản trong trình duyệt vẫn còn. */
+let draftKey = '', draftReady = false, lastSynced = null, syncT = null
+function syncSoon_() {
+  if (!S.key || !draftReady || draftKey !== S.key || S.pending === lastSynced) return
+  clearTimeout(syncT)
+  syncT = setTimeout(() => {
+    const p = S.pending, k = S.key
+    if (p === lastSynced || k !== draftKey) return
+    api.saveImportDraft(p).then(() => { if (S.key === k && S.pending === p) lastSynced = p }, () => { /* mạng lỗi: lần đổi sau thử lại */ })
+  }, 1500)
+}
+function loadDraft_(key) {
+  draftKey = key; draftReady = false; lastSynced = null
+  if (!key) return
+  api.getImportDraft().then(r => {
+    if (S.key !== key) return
+    const items = Array.isArray(r && r.items) ? r.items : []
+    const at = r && r.updatedAt ? Date.parse(r.updatedAt) || 0 : 0
+    if (items.length && at > (S.pendAt || 0)) {
+      S = { ...S, pending: items, pendAt: at }
+      lastSynced = S.pending
+      subs.forEach(fn => fn())
+      saveSoon_()
+    } else if (!items.length && !(S.pending || []).length) lastSynced = S.pending
+    draftReady = true
+    syncSoon_()
+  }, () => { if (S.key === key) { draftReady = true; syncSoon_() } })
 }
 export function impForm(fn) { impSet(s => ({ form: { ...s.form, ...fn(s.form) } })) }
 function subscribe(fn) { subs.add(fn); return () => subs.delete(fn) }
@@ -76,7 +112,7 @@ export function useImp(sel) {
 }
 /* Khoá phiên = tài khoản + công ty đang xem; khác khoá cũ thì làm mới toàn bộ */
 export function impEnsureKey(key) {
-  if (S.key !== key) { S = restore_(key) || initial(key); subs.forEach(fn => fn()) }
+  if (S.key !== key) { S = restore_(key) || initial(key); subs.forEach(fn => fn()); loadDraft_(key) }
 }
 /* Theo id người dùng, không theo token: hết phiên rồi đăng nhập lại đúng người đó thì bản gốc chỉ hiện màn đăng nhập
    (showLogin_, PUB/app.js:2456), form + danh sách chờ còn nguyên. Đăng xuất (me = null) = tải lại trang ở bản gốc -> xoá. */
@@ -96,7 +132,8 @@ export async function waitUploads_(timeout) {
   while ((S.imgUploading || 0) > 0 && Date.now() - t0 < (timeout || 15000)) await new Promise(r => setTimeout(r, 250))
 }
 
-export function pendUid_() { return 'p' + (++pendSeq) }
+// thêm đuôi ngẫu nhiên: danh sách chờ đồng bộ giữa nhiều máy, bộ đếm của 2 máy không được trùng uid
+export function pendUid_() { return 'p' + (++pendSeq) + Math.random().toString(36).slice(2, 6) }
 export function pendingAdd_(items) {
   (items || []).forEach(x => { if (!x.uid) x.uid = pendUid_() })
   impSet(s => ({ pending: (items || []).concat(s.pending || []) }))

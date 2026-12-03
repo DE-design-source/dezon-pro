@@ -99,7 +99,7 @@ const ini_ = t => s_(t).replace(/^(KTS|Ks|Kts)\.?\s+/i, '').split(/\s+/).filter(
 const loaiOf_ = l => (l === 'Kiến trúc sư' ? 'kts' : l === 'Công ty thiết kế' || l === 'Studio thiết kế' ? 'studio' : '')
 
 export default function DesignerPage() {
-  const { projects, panelVisible } = useQs()
+  const { projects, panelVisible, visibleSeq, consumeIntent } = useQs()
   const { info } = useNccInfo()
   const HS = useNtkInfo()
   const [form, setForm] = useState(null)        // hộp tạo / sửa hồ sơ: {id?, loai, ten, ...}
@@ -129,6 +129,12 @@ export default function DesignerPage() {
     return () => ctl.abort()
   }, [groups, vis, auto])
   useEffect(() => { if (detail && !cntAll && !countAllOn()) countAllNow() }, [detail])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Trang khác (Thông tin cơ bản của dự án - phiếu IT #20) mở thẳng hồ sơ 1 KTS / studio: showTab('dsntk', { loai: 'kts'|'studio', ten }) */
+  const ntkVis = visibleSeq('dsntk')
+  useEffect(() => {
+    const it = consumeIntent('dsntk')
+    if (it && SUBS.some(x => x[0] === it.loai) && s_(it.ten)) { setSub(it.loai); setDetail(qbNorm_(s_(it.ten))); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
+  }, [ntkVis]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Gom theo loại: {kts: Map, studio: Map}; mỗi mục {ten, projs[], brands{tên thương hiệu: 1}} */
   const all = { kts: {}, studio: {} }

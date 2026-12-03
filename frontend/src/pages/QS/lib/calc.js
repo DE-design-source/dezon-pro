@@ -69,6 +69,10 @@ export function tkFieldsFor_(l,k,raw){
   if(k==='moTa'||k==='kichThuoc') { var o={}; o[k]=String(raw==null?'':raw); return o; }
   if(TXT_COL[k]){ var o2={}; o2[TXT_COL[k]]=String(raw==null?'':raw); return o2; }
   if(NUM_COL[k]){ var o3={}; o3[NUM_COL[k]]=tkNum_(raw); return o3; }
+  // VAT (%) riêng của dòng (phiếu IT #63) nằm trong extra.vatPct: để trống = theo VAT hạng mục / dự án
+  if(k==='vat'){ var ex=Object.assign({},l.extra||{}), sv=String(raw==null?'':raw).replace('%','').trim();
+    if(sv===''){ if(!('vatPct' in ex)) return null; delete ex.vatPct; return {extra:ex}; }
+    var nv=tkNum_(sv); if(!(nv>=0&&nv<=100)) return null; ex.vatPct=nv; return {extra:ex}; }
   if(k==='markup'||k==='margin'||k==='lnVnd'){
     if(String(raw==null?'':raw).trim()==='') return null;
     var von=giaDaiLy_(l), sl=Number(l.soLuong)||0, ckK=(Number(l.ckKhach)||0)/100, v=tkNum_(raw);
@@ -91,12 +95,16 @@ export function prodNode_(p, node, onBoc){
 }
 /* Gộp SL chỉ khi: cùng hạng mục + tầng, TRÙNG CẢ THÔNG SỐ (biến thể khác = dòng riêng) VÀ dòng đó CHƯA điền PHÒNG.
    sheet = S.sheet đang chọn (Nhân công / Vật tư), node = S.node (để biết đề mục có chia sheet không) */
+var spIdOf_=function(l){ var x=l&&l.extra&&l.extra.spId; return x==null||x===''?'':String(x); };
 export function addProdSame_(lines, p, floor, nd, sheet, node){
   var cur=(tkSheetCo_(node)&&sheet)||'';
   return (lines||[]).filter(function(l){
     return !l._pending && l.nhom===nd && (l.tang||'')===floor
       && ((p.ma&&l.maSP&&l.maSP===p.ma)||l.ten===p.ten)
       && String(l.moTa||'').trim()===String(p.moTa||'').trim()
+      // biến thể cùng mã / tên là dòng riêng (phiếu IT #81): dòng mới lưu extra.spId = id sản phẩm thì so theo id;
+      // dòng cũ chưa có spId thì so thêm ảnh (biến thể màu khác thường khác ảnh)
+      && (spIdOf_(l) && p.recordId!=null ? spIdOf_(l)===String(p.recordId) : String(l.hinhAnh||'').trim()===String(p.hinhAnh||'').trim())
       && !String(l.khuVuc||'').trim()
       && tkSheetOf_(l)===cur;
   })[0];
@@ -106,13 +114,13 @@ export function addProdSame_(lines, p, floor, nd, sheet, node){
 export function addProdBuild_(p, products, nd, floor, sl, sheet, node, tmpId){
   var gia=giaDongTuSP_(p, products);
   var prod=Object.assign({},p,gia,{ nhom:nd, hangMuc:nodeName(nd), loai:nodeName(nd), tang:floor,
-    extra:Object.assign({nganh:p.nhom||''}, (sheet&&tkSheetCo_(node))?{sheet:sheet}:{}) });
+    extra:Object.assign({nganh:p.nhom||''}, p.recordId!=null&&p.recordId!==''?{spId:String(p.recordId)}:{}, (sheet&&tkSheetCo_(node))?{sheet:sheet}:{}) });
   var dgVon=gia.donGiaVon, dgBan=gia.donGiaBan;
   var temp={ lineId:tmpId, _pending:true,
     khuVuc:'', maBanVe:'', maSP:p.ma||'', ten:p.ten||'', thuongHieu:p.thuongHieu||'', ncc:p.ncc||'',
     moTa:p.moTa||'', kichThuoc:p.kichThuoc||p.size||'', dvt:p.dvt||'Cái', hinhAnh:p.hinhAnh||'',
     soLuong:sl, donGiaVon:dgVon, chietKhau:gia.chietKhau, donGiaBan:dgBan, thanhTienVon:Math.round(dgVon*(1-gia.chietKhau/100))*sl, thanhTienBan:dgBan*sl, lnPct:0,
-    nhom:nd, hangMuc:nodeName(nd), tang:floor };
+    nhom:nd, hangMuc:nodeName(nd), tang:floor, extra:prod.extra };
   return {prod:prod, temp:temp};
 }
 // Chuẩn hoá tham số addProdObj: SL nguyên >= 1, tầng 'CHƯA PHÂN TẦNG' = ''

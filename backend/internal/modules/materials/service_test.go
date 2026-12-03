@@ -43,23 +43,38 @@ func loadJSON(t *testing.T, name string) *omap.Map {
 	return jsval.AsMap(v)
 }
 
-// dlRawCols: cột thông số Điện lạnh (ngành chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
+// dlRawCols: cột thông số Điện lạnh, Gạch, CB / tủ điện (chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
 // Node không có: bỏ khi rỗng trước khi so, nên ghi giá trị thật vào các cột này vẫn làm test báo khác.
 var dlRawCols = func() []string {
 	out := []string{}
 	node := map[string]bool{} // cột dùng chung với ngành bản Node (mau_sac, kich_thuoc...) thì golden có sẵn: không bỏ
-	for _, sp := range []*specs.Spec{specs.VS, specs.SON, specs.CT} {
+	for _, sp := range []*specs.Spec{specs.VS, specs.SON} {
 		for _, lb := range sp.All {
 			node[sp.MetricCol(lb)] = true
 		}
 	}
-	for _, sp := range []*specs.Spec{specs.DL, specs.GACH} { // + cột riêng ngành Gạch (cũng chỉ bản Go)
-		for _, lb := range sp.All {
-			if !node[sp.MetricCol(lb)] {
-				out = append(out, sp.MetricCol(lb))
+	ctMoi := []string{} // hạng mục CB / tủ điện của ngành Công tắc (chỉ bản Go)
+	for _, hm := range specs.CT.HangMuc {
+		lbs := append(specs.CT.HMList(hm, "chinh"), specs.CT.HMList(hm, "tk")...)
+		if l := jsval.ToString(specs.CT.HMGet(hm).Val("loai")); l == "cb" || l == "td" {
+			ctMoi = append(ctMoi, lbs...)
+			continue
+		}
+		for _, lb := range lbs {
+			node[specs.CT.MetricCol(lb)] = true
+		}
+	}
+	them := func(sp *specs.Spec, lbs []string) {
+		for _, lb := range lbs {
+			if c := sp.MetricCol(lb); !node[c] {
+				node[c] = true
+				out = append(out, c)
 			}
 		}
 	}
+	them(specs.DL, specs.DL.All)
+	them(specs.GACH, specs.GACH.All) // + cột riêng ngành Gạch (cũng chỉ bản Go)
+	them(specs.CT, ctMoi)
 	return out
 }()
 
@@ -539,8 +554,9 @@ func TestRESTRoutes(t *testing.T) {
 		"GET /products/:key/history", "POST /product-approvals", "POST /product-favorites", "GET /product-permissions",
 		"POST /uploads/images", "POST /uploads/files-base64", "POST /product-imports/parse", "POST /product-imports/commit",
 		"POST /product-delete-requests", "GET /product-delete-requests", "POST /product-delete-requests/:id/resolve",
-		"POST /products/:key/private-copy", // route chỉ bản Go M10.1
-		"GET /product-approval-rights"} {   // route chỉ bản Go M14.6
+		"POST /products/:key/private-copy",           // route chỉ bản Go M10.1
+		"GET /product-approval-rights",               // route chỉ bản Go M14.6
+		"GET /import-drafts", "PUT /import-drafts"} { // route chỉ bản Go, phiếu IT #60
 		method, path, _ := strings.Cut(k, " ")
 		want[method+" /api/v1"+path] = true
 	}
@@ -978,7 +994,7 @@ func TestCopySharedProductRoute(t *testing.T) {
 	r := &pcRepo{sel: func(string, string, bool) []*omap.Map { return nil }}
 	s, reg := newSvc(r, nil)
 	gr := reg.GoRoutes()
-	if len(gr) != 2 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
+	if len(gr) != 4 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
 		t.Fatalf("route chỉ bản Go: %+v", gr)
 	}
 	// M14.6: quyền duyệt theo phân cấp

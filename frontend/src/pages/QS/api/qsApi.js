@@ -35,6 +35,8 @@ export const notifReadAll = signal => post('/notifications/read-all', {}, signal
 export const bootstrap = (maDA, signal) => get('/bootstrap', maDA ? { maDA } : null, signal)
 export const getProjects = signal => get('/projects', null, signal)
 export const createProject = (d, signal) => post('/projects', d || {}, signal)
+/* Nhập hàng loạt dự án từ Excel (phiếu IT #61): máy chủ chỉ đọc file -> {headers, mapped, rows, skipped} */
+export const projectExcelParse = (base64, ext, signal) => post('/projects/excel-parse', { base64, ext }, signal)
 export const updateProject = (maDA, fields, signal) => patch('/projects/' + enc(maDA), fields || {}, signal)
 export const deleteProject = (maDA, signal) => del('/projects/' + enc(maDA), signal)
 export const duplicateProject = (maDA, opts, signal) => post('/projects/' + enc(maDA) + '/duplicate', opts || {}, signal)
@@ -64,6 +66,9 @@ export const saveLineAsProduct = (line, signal) => post('/lines/save-as-product'
 
 /* ---- Sản phẩm ---- */
 export const getProducts = signal => get('/products', null, signal)
+// Danh sách chờ lưu của Nhập dữ liệu theo tài khoản (phiếu IT #60): {items, updatedAt} / ghi đè -> {count, updatedAt}
+export const getImportDraft = signal => request('GET', '/import-drafts', { signal, noLog: true })
+export const saveImportDraft = (items, signal) => request('PUT', '/import-drafts', { body: { items: items || [] }, signal, noLog: true })
 export const getDbProduct = (key, signal) => get('/products/' + enc(key), null, signal)
 export const updateDbProductTracked = (key, data, signal) => patch('/products/' + enc(key), data || {}, signal)
 export const saveDbProduct = (data, signal) => post('/products', data || {}, signal)

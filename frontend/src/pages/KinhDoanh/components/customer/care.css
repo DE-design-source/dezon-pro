@@ -15,7 +15,7 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
   color:var(--cc-ink); min-width:0; box-sizing:border-box;}
 .cd-cc *{box-sizing:border-box;}
 .cd-cc-h{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
-.cd-cc-t{margin:0; font-size:17px; font-weight:600; color:inherit;}
+.cd-cc-t{margin:0; font-size:16px; font-weight:600; color:inherit;}
 .cd-cc-t.sm{font-size:15px;}
 .cd-cflex{flex:1;}
 .cd-cbtn, .cd-cbtn-or{display:inline-flex; align-items:center; justify-content:center; gap:6px; font:inherit; font-size:12.5px; font-weight:500; border-radius:8px; padding:8px 12px; cursor:pointer; white-space:nowrap;}
@@ -223,10 +223,10 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-next-add{width:100%; justify-content:center; font-weight:600;}
 .cd-next-menu{position:relative; display:inline-flex;}
 .cd-next-pop{position:absolute; top:calc(100% + 6px); right:0; z-index:30; min-width:200px; display:flex; flex-direction:column; padding:6px;
-  background:var(--cc-card, #fff); color:var(--cc-text, #1D2939); border:1px solid var(--cc-line, #E4E7EC); border-radius:10px; box-shadow:0 12px 28px rgba(16,24,40,.18);}
+  background:var(--cc-card, #fff); color:var(--cc-ink, var(--text)); border:1px solid var(--cc-line, #E4E7EC); border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.18);}
 .cd-next-pop button{border:none; background:transparent; text-align:left; padding:8px 10px; border-radius:7px; font:inherit; font-size:13px; color:inherit; cursor:pointer;}
 .cd-next-pop button:hover{background:var(--cc-soft, #F7F8FA);}
-.cd-next-pop button.danger{color:#B42318;}
+.cd-next-pop button.danger{color:var(--cc-red, var(--danger));}
 .cd-next-pop em{font-style:normal; font-size:11.5px; color:#98A2B3; padding:6px 10px 2px; border-top:1px solid var(--cc-line, #EEF0F3); margin-top:4px;}
 /* Danh sách Task: nút "Thêm task" cuối danh sách khi đã có task */
 .cd-task-add{display:flex; margin-top:4px;}

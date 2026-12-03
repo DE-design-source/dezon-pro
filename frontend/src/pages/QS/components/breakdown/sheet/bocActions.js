@@ -65,10 +65,15 @@ export async function addCombo(p, opts = {}) {
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return }
   let list = []
   try { list = (await api.getCombo(String(p.recordId || p.ma))) || [] } catch (e) { list = [] }
-  const ok = list.filter(spBocOk_), bo = list.length - ok.length   // SP đi kèm chưa duyệt: bỏ qua, báo số đã bỏ
+  const ok0 = list.filter(spBocOk_), bo = list.length - ok0.length   // SP đi kèm chưa duyệt: bỏ qua, báo số đã bỏ
+  // SP đi kèm là các biến thể của cùng 1 sản phẩm (phiếu IT #86): mỗi nhóm chỉ thêm biến thể đầu (đổi biến thể ở khung Thông tin sản phẩm)
+  const gk = x => String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())
+  const daCo = {}
+  const ok = ok0.filter(x => { const g = gk(x); if (daCo[g]) return false; daCo[g] = 1; return true })
   await addProdObj(p, { ...opts, sl: 1 })
   for (let k = 0; k < ok.length; k++) await addProdObj(ok[k], { ...opts, sl: Number(ok[k].comboSL) || 1 })
-  const boTxt = bo ? (' · bỏ qua ' + bo + ' sản phẩm đi kèm chưa duyệt') : ''
+  const boTxt = (bo ? (' · bỏ qua ' + bo + ' sản phẩm đi kèm chưa duyệt') : '')
+    + (ok0.length > ok.length ? (' · nhóm nhiều biến thể chỉ thêm 1 biến thể (đổi ở Thông tin sản phẩm)') : '')
   toast((ok.length ? ('Đã thêm combo "' + p.ten + '": sản phẩm chính + ' + ok.length + ' sản phẩm đi kèm')
     : ('Đã thêm "' + p.ten + '"' + (bo ? '' : ' — combo chưa khai báo sản phẩm đi kèm'))) + boTxt)
 }

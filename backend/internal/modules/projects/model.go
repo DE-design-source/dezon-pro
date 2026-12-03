@@ -6,7 +6,7 @@ import "regexp"
 // hienTrang (cột projects.current_condition, migration 0011, M8.3) là khoá CHỈ BẢN GO, nối cuối: tạo / sửa chỉ ghi khi
 // client gửi khoá này, kết quả dự án có thêm hienTrang (backend/docs/ARCHITECTURE.md 10.4).
 // kienTrucSu (cột projects.architect, migration 0036) và studio (cột projects.studio, migration 0038) cùng cách:
-// khoá chỉ bản Go, nối sau hienTrang; nhomThietKe / nhiepAnhGia / nhaThauThiCong / namHoanThien (migration 0039) nối tiếp, rồi nenTang (migration 0050).
+// khoá chỉ bản Go, nối sau hienTrang; nhomThietKe / nhiepAnhGia / nhaThauThiCong / namHoanThien (migration 0039) nối tiếp, rồi nenTang (migration 0050), loaiHinh (migration 0068).
 var projMap = [][2]string{
 	{"ten", "ten_du_an"}, {"khachHang", "khach_hang"}, {"diaChi", "dia_chi"}, {"sdt", "sdt"}, {"trangThai", "trang_thai"},
 	{"vat", "vat_pct"}, {"tienDo", "tien_do_pct"}, {"ghiChu", "ghi_chu"}, {"quyMo", "quy_mo"}, {"tongDT", "tong_dt"},
@@ -14,7 +14,7 @@ var projMap = [][2]string{
 	{"nhomTuTao", "nhom_tu_tao"}, {"tangTuTao", "tang_tu_tao"}, {"tenBanNhap", "ten_ban_nhap"}, {"linkDezon", "link_dezon"},
 	{"hienTrang", "hien_trang"}, {"kienTrucSu", "kien_truc_su"}, {"studio", "studio"},
 	{"nhomThietKe", "nhom_thiet_ke"}, {"nhiepAnhGia", "nhiep_anh_gia"}, {"nhaThauThiCong", "nha_thau_thi_cong"}, {"namHoanThien", "nam_hoan_thien"},
-	{"nenTang", "nen_tang"},
+	{"nenTang", "nen_tang"}, {"loaiHinh", "loai_hinh"},
 }
 
 // projCol: tra nhanh khoá client -> cột.
@@ -53,8 +53,9 @@ func protoCol(k string) (string, bool) {
 // nccInfo: hồ sơ nhà cung cấp {thương hiệu: {gioiThieu, ..., doiTac: [...], catalogue: [...]}}, lưu theo công ty - tab Giới thiệu / Đối tác / Catalogue.
 // daPhuTrach: nhân sự phụ trách từng dự án {mã bản nháp đầu của dự án: [tên đăng nhập]}, lưu theo công ty ('__cty') - cột Phụ trách ở Danh sách dự án (Bảng điều khiển).
 // kdOptions: mục tự thêm vào danh sách chọn của form khách hàng tiềm năng (Kinh doanh) {source: [...], manager: [...]}, lưu theo công ty ('__cty').
+// nccThem: nhà cung cấp thêm tay ở tab Nhà cung cấp của trang dự án (mảng {ten, at}, phiếu IT #52 #83).
 // mhExtra: phần sửa tay của tab Mua hàng theo NCC {ncc: {rows: [{id, ten, dvt, sl, donGia, ghiChu}], cols: [{id, ten}], vals: {khoá dòng: {id cột: chữ}}, note}} - hàng thêm cộng vào tổng + gửi kèm đơn NCC.
-var projDataKeys = []string{"phanTho", "area", "ptInfo", "ptVat", "cpCfg", "bgCfg", "bgHist", "bgOrg", "mhPay", "btFmt", "anhDuAn", "boqFiles", "nccLogo", "nccInfo", "ntkInfo", "bgTuy", "vatHm", "mkAds", "mhExtra", "daPhuTrach", "kdOptions", "nccDezon", "spDezon"}
+var projDataKeys = []string{"phanTho", "area", "ptInfo", "ptVat", "cpCfg", "bgCfg", "bgHist", "bgOrg", "mhPay", "btFmt", "anhDuAn", "boqFiles", "nccLogo", "nccInfo", "ntkInfo", "bgTuy", "vatHm", "mkAds", "mhExtra", "daPhuTrach", "kdOptions", "nccDezon", "spDezon", "nccThem"}
 
 // daDataHD = DA_DATA_HD (store_supa.js:1098).
 const daDataHD = "Bảng du_an_data chưa được cấp quyền ghi — kiểm tra quyền của tài khoản database trong DATABASE_URL rồi thử lại."

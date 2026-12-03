@@ -2,7 +2,7 @@
    nhập hàng loạt từ file Excel. Spec ngành là tham số specs = {VS_SPEC, SON_SPEC, CT_SPEC, DL_SPEC}. */
 import * as api from '../../api/qsApi'
 import { qsToast, qsConfirm } from '../common/dialogs'
-import { coSpec_, specNganh_, nganhCuaSP_ } from '../../lib/productFields'
+import { coSpec_, specNganh_, nganhCuaSP_, giaErr_ } from '../../lib/productFields'
 import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_ } from './importStore'
 import { pendNganhLoai_, pendFormOf_, ghiDs_, ndOfNganh_ } from './importLogic'
 import { getState } from '../../state/store'
@@ -73,7 +73,18 @@ export function impVsCheck_(p, nganh, specs) {
   const cho = SP.labelsOf(hm)
   Object.keys(SP.METRIC).forEach(lb => { if (cho.indexOf(lb) < 0) out.na[lb] = 1 })
   SP.HM[hm].req.forEach(lb => { if (!String(raw[lb] || '').trim()) { out.thieu[lb] = 1; out.loi.push('thiếu ' + SP.METRIC[lb][1]) } })
+  const giaLoi = giaErr_(raw); if (giaLoi) { out.loi.push(giaLoi); out.thieu[/^Giá/.test(giaLoi) ? 'GIÁ BÁN LẺ' : 'CHIẾT KHẤU ĐẠI LÝ (%)'] = 1 }
   return out
+}
+/* Ô Excel định dạng % đọc ra số thập phân (60% -> 0,6): cả cột đều trong khoảng 0-1 và có số lẻ -> nhân 100 (phiếu IT #47).
+   Có dòng > 1 thì file đang ghi thẳng số %, giữ nguyên. Trả true nếu đã đổi. */
+const CK_LB = 'CHIẾT KHẤU ĐẠI LÝ (%)'
+export function ckTile_(products) {
+  const rows = products.filter(p => p._raw && String(p._raw[CK_LB] == null ? '' : p._raw[CK_LB]).trim() && !/%/.test(String(p._raw[CK_LB])))
+  const num = p => Number(String(p._raw[CK_LB]).trim().replace(',', '.'))
+  if (!rows.length || !rows.every(p => num(p) >= 0 && num(p) <= 1) || !rows.some(p => num(p) > 0 && num(p) < 1)) return false
+  rows.forEach(p => { p._raw[CK_LB] = String(Math.round(num(p) * 10000) / 100) })
+  return true
 }
 export async function impParseFile_(f, specs) {
   const ext = (f.name.split('.').pop() || '').toLowerCase()
@@ -102,12 +113,60 @@ export async function impParseFile_(f, specs) {
     const headers = (res.headers || []).filter(h => !impHideLabel(h))
     // Ảnh KHÔNG lấy từ file: người dùng tự tải ảnh chính / chi tiết cho từng SP sau khi đọc file
     products.forEach(p => { p.hinhAnh = '' })
+    if (ckTile_(products)) toast('Cột chiết khấu trong file là dạng phần trăm (0,6 = 60%) — đã đổi về số %')
     if (!res.count) {
       bulkSet_({ products, headers, nganh, res, msg: { kind: 'err', text: 'Không đọc được sản phẩm nào (kiểm tra cột Tên sản phẩm).' } })
       return
     }
     bulkSet_(b => ({ products, headers, nganh, res, msg: null, ver: (b.ver || 0) + 1 }))
   } catch (e) { bulkSet_({ msg: { kind: 'err', text: 'Lỗi đọc file: ' + e.message } }) }
+}
+/* Bỏ các dòng khỏi bảng xem trước (chưa vào danh sách chờ, chưa vào Database); hết dòng thì đóng bảng (phiếu IT #56) */
+export function impRemoveRows_(list) {
+  const bo = new Set(list)
+  bulkSet_(b => {
+    const products = (b.products || []).filter(p => !bo.has(p))
+    return products.length ? { products } : { products: [], headers: [], res: null, msg: null, fileSeq: (b.fileSeq || 0) + 1 }
+  })
+}
+/* Dòng chưa đủ dữ liệu: lỗi thông số theo ngành, thiếu tên / mã / giá, hoặc chưa có ảnh chính */
+export function impThieu_(p, nganh, specs) {
+  const raw = p._raw || {}, co = k => String(raw[k] == null ? '' : raw[k]).trim()
+  if (coSpec_(nganh) && impVsCheck_(p, nganh, specs).loi.length) return true
+  return !(co('TÊN SẢN PHẨM') || p.ten) || !(co('MÃ SẢN PHẨM') || p.ma) || !co('GIÁ BÁN LẺ') || !p.hinhAnh
+}
+/* Dòng chờ lưu dưới dạng dòng của bảng nhập file: dòng nhập file giữ nguyên, dòng nhập form dựng từ data (nhãn DB) */
+function pendAsRow_(it) {
+  if (it.kind === 'file' && it.prod) return it.prod
+  const d = Object.assign({}, it.data || {})
+  const anh = String(d['ẢNH SẢN PHẨM'] || it.hinhAnh || '')
+  delete d['ẢNH SẢN PHẨM']
+  return { _raw: d, ten: it.ten || d['TÊN SẢN PHẨM'] || '', ma: it.ma || d['MÃ SẢN PHẨM'] || '', thuongHieu: d['THƯƠNG HIỆU'] || '', ncc: d['NHÀ CUNG CẤP'] || '',
+    hangMuc: d['HẠNG MỤC'] || '', gia: d['GIÁ BÁN LẺ'] || '', dvt: d['ĐƠN VỊ TÍNH'] || '', hinhAnh: anh }
+}
+const pendNganh_ = it => String((it.kind === 'file' ? it.nganh : (it.nganh || (it.data || {})['NGÀNH HÀNG'])) || 'den')
+/* Dòng chờ còn thiếu thông tin (tên, mã, giá bán lẻ, ảnh, thông số bắt buộc của hạng mục) - phiếu IT #57 */
+export function pendThieu_(it, specs) { const ng = pendNganh_(it); return impThieu_(pendAsRow_(it), ng === 'den' ? '' : ng, specs) }
+/* Đẩy các dòng chờ đã chọn về bảng "Nhập hàng loạt từ file" để sửa nhiều dòng cùng lúc / tải ảnh (phiếu IT #58 #59):
+   bỏ khỏi danh sách chờ, nối vào bảng đang mở (cùng ngành). Combo / ghi danh riêng từng dòng không mang theo (bảng dùng ghi danh cả lô). */
+export async function pendingToBulk_(uids) {
+  const chon = new Set(uids || [])
+  const ds = (impGet().pending || []).filter(x => chon.has(x.uid))
+  if (!ds.length) { toast('Chưa chọn sản phẩm nào'); return false }
+  const ngs = [...new Set(ds.map(pendNganh_))]
+  if (ngs.length > 1) { toast('Các sản phẩm đã chọn thuộc nhiều ngành hàng — chọn sản phẩm cùng 1 ngành rồi đưa về bảng'); return false }
+  const b = impGet().bulk || {}, ng = ngs[0] === 'den' ? '' : ngs[0]
+  if ((b.products || []).length && String(b.nganh || '') !== ng) { toast('Bảng nhập hàng loạt đang có sản phẩm ngành khác — đưa bảng đó vào danh sách chờ hoặc xoá trước'); return false }
+  const mat = ds.filter(x => (x.combo && x.combo.length) || x.ghi).length
+  if (mat && !await qsConfirm(mat + ' sản phẩm có combo / ghi danh dự án riêng — đưa về bảng sẽ bỏ phần này (bảng dùng "Ghi danh cả lô"). Tiếp tục?')) return false
+  const rows = ds.map(it => { const p = pendAsRow_(it); if (ng) p._nganh = ng; return p })
+  const heads = [...(b.headers || [])]
+  rows.forEach(p => Object.keys(p._raw || {}).forEach(h => { if (h !== 'NGÀNH HÀNG' && heads.indexOf(h) < 0) heads.push(h) }))
+  const products = (b.products || []).concat(rows)
+  impSet(s => ({ pending: (s.pending || []).filter(x => !chon.has(x.uid)), pendEdit: chon.has(s.pendEdit) ? null : s.pendEdit }))
+  bulkSet_(x => ({ products, headers: heads, nganh: ng, res: { count: products.length, headers: heads }, msg: null, ver: (x.ver || 0) + 1 }))
+  toast('Đã đưa ' + rows.length + ' sản phẩm về bảng Nhập hàng loạt — sửa xong bấm "Đưa vào danh sách chờ"')
+  return true
 }
 export function impImgs_(p) { return String(p.hinhAnh || '').split('\n').map(s => s.trim()).filter(Boolean) }
 export async function impCommitBulk_(setBtn) {

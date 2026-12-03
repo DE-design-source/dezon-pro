@@ -4,7 +4,7 @@
 
 /* ---------- Việc tiếp theo ---------- */
 .cd-cc.cd-next .cd-next-h{padding:18px; gap:14px;}
-.cd-cc.cd-next .cd-next-top .cd-cc-t{font-size:17px;}
+.cd-cc.cd-next .cd-next-top .cd-cc-t{font-size:16px;}
 .cd-cc.cd-next .cd-next-cd{background:#C2570F; padding:3px 10px; font-size:11.5px;}
 .cd-cc.cd-next .cd-next-main{align-items:flex-start;}
 .cd-cc.cd-next .cd-cdate{line-height:1.15;}
@@ -51,7 +51,7 @@
 /* ---------- Danh sách Task ---------- */
 .cd-cc.cd-tasks{padding:18px; gap:10px;}
 .cd-cc.cd-tasks .cd-cc-h{gap:6px 10px;}
-.cd-cc.cd-tasks .cd-cc-t.sm{font-size:22px; line-height:1.2;}
+.cd-cc.cd-tasks .cd-cc-t.sm{font-size:16px; line-height:1.2;}
 .cd-cc.cd-tasks .cd-task-n{font-size:12.5px; color:var(--cc-muted);}
 .cd-cc.cd-tasks .cd-task-n::before{content:'· ';}
 .cd-cc.cd-tasks .cd-task-addh{padding:6px 10px; font-size:12.5px; gap:5px; border-radius:8px;}
@@ -81,7 +81,7 @@ html[data-theme="dark"] .cd-task-due.ok{background:var(--cd-green-bg); color:var
 
 /* ---------- Phụ trách ---------- */
 .cd-card.cd-owners{gap:16px;}
-.cd-card.cd-owners .cd-card-t{font-size:22px; line-height:1.2;}
+.cd-card.cd-owners .cd-card-t{font-size:16px; line-height:1.2;}
 .cd-card.cd-owners .cd-owners-list{gap:14px;}
 .cd-card.cd-owners .cd-grp{gap:10px;}
 .cd-card.cd-owners .cd-grp-hd, .cd-card.cd-owners .cd-grp-mini{min-height:28px; gap:8px;}

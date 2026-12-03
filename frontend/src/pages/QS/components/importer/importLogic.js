@@ -5,7 +5,7 @@ import * as api from '../../api/qsApi'
 import { getState, subscribe, reloadProducts, reloadLines } from '../../state/store'
 import { denyQs } from '../../state/qsAccess'
 import { qsToast, qsConfirm, qsAlert } from '../common/dialogs'
-import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_ } from '../../lib/productFields'
+import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_, giaErr_ } from '../../lib/productFields'
 import { tkNum_ } from '../../lib/format'
 import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
 import { nodeName } from '../../lib/tree'
@@ -31,7 +31,7 @@ export function vsApply_(hmRaw, loai, specs) {
 /* Giá đại lý tự tính = Giá bán lẻ × (1 − %CK) (dbCalcDaiLy, nhap.js:280-284) */
 export function dbCalcDaiLy_(vals) {
   const g = Number(vals['GIÁ BÁN LẺ']) || 0, ck = Number(vals['CHIẾT KHẤU ĐẠI LÝ (%)']) || 0
-  return g ? Math.round(g * (1 - ck / 100)) : ''
+  return g > 0 && ck >= 0 && ck <= 100 ? Math.round(g * (1 - ck / 100)) : ''
 }
 
 
@@ -95,8 +95,10 @@ export async function tdSave_(specs, setBtn) {
     if (m) data[lb] = String(m[pk]).trim()
   })
   const ten = String(data['TÊN SẢN PHẨM'] || '').trim(); if (!ten) { toast('Nhập Tên sản phẩm'); return }
+  const giaLoi = giaErr_(data); if (giaLoi) { toast(giaLoi); return }
   // biến thể dạng bảng (VariantTable): mỗi dòng có nội dung = 1 sản phẩm
   const vCols = varCols_(ngIn, SPEC, hmVS), vRows = impDeny('variants') ? [] : (F.varRows || []).filter(varRowCo_)
+  if (vRows.some(r => tkNum_(r.gia) < 0)) { toast('Giá bán lẻ của biến thể không được âm'); return }
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
     if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
@@ -105,6 +107,10 @@ export async function tdSave_(specs, setBtn) {
     if (vRows.length) thieu = thieu.filter(lb => !vRows.every(r => String((r.v || {})[lb] || '').trim()))
     if (thieu.length) { toast(hmVS + ' cần nhập: ' + thieu.map(lb => SPEC.METRIC[lb][1]).join(', ')); return }
   }
+  // thiếu trường có dấu * -> hỏi trước; không đồng ý thì giữ nguyên mọi thứ đã nhập trong form (phiếu IT #40)
+  const thieuCo = impFlat_(ngIn, specs).filter(f => f[3] && f[2] !== 'calc' && f[6] !== 'vs' && f[0] !== 'ĐƠN VỊ TÍNH' && f[0] !== 'TRẠNG THÁI' && !data[f[0]]
+    && !(vRows.length && vRows.every(r => (f[0] === 'MÃ SẢN PHẨM' ? String(r.ma || '').trim() : f[0] === 'GIÁ BÁN LẺ' ? tkNum_(r.gia) > 0 : String((r.v || {})[f[0]] || '').trim()))))
+  if (thieuCo.length && !await qsConfirm('Sản phẩm "' + ten + '" còn thiếu ' + thieuCo.length + ' trường bắt buộc (*): ' + thieuCo.map(f => f[1]).join(', ') + '. Vẫn đưa vào danh sách chờ? Bấm Huỷ để nhập tiếp, thông tin đã nhập được giữ nguyên.')) return
   delete data['GIÁ ĐẠI LÝ']
   if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son' ? 'Thùng' : 'Cái')
   if (!data['TRẠNG THÁI']) data['TRẠNG THÁI'] = 'Đang kinh doanh'
@@ -190,6 +196,10 @@ export function impTrungSP_(it, products) {
   const o = it.data || it.prod || {}, ma = String(o['MÃ SẢN PHẨM'] || o.ma || it.ma || '').trim(); if (!ma) return null
   return (products || []).filter(p => {
     if (String(p.ma || '').trim().toLowerCase() !== ma.toLowerCase() || p.spChung) return false
+    // phiếu IT #19: khác thương hiệu / NCC (cả hai bên đều có) = sản phẩm riêng, máy chủ tạo mới, không đè
+    const khac = (a, b) => { a = nTen_(a); b = nTen_(b); return !!a && !!b && a !== b }
+    if (khac(o['THƯƠNG HIỆU'] != null ? o['THƯƠNG HIỆU'] : o.thuongHieu, p.thuongHieu)
+      || khac(o['NHÀ CUNG CẤP'] != null ? o['NHÀ CUNG CẤP'] : o.ncc, p.ncc)) return false
     return IMP_TRUC.every(t => {
       let v = o[t[0]]; if (v == null) v = o[t[1]]
       if (v == null || v === '') return true   // ô bỏ trống: không tính khác
@@ -198,15 +208,29 @@ export function impTrungSP_(it, products) {
   })[0] || null
 }
 
-export async function pendingCommit_() {
+/* uids (tuỳ chọn, phiếu IT #57): chỉ lưu các dòng đã tích; dòng không tích vẫn nằm trong danh sách chờ để sửa / bổ sung tiếp */
+export async function pendingCommit_(uids) {
   if (denyQs('import', 'create')) return            // N21: QS > Nhập dữ liệu > Thêm
   const st = impGet()
   if (st.committing) return                          // đang lưu -> bỏ qua lần bấm thứ 2
-  const ds = (st.pending || []).slice(); if (!ds.length) { toast('Chưa có sản phẩm nào chờ lưu'); return }
+  const chon = uids && uids.length ? new Set(uids) : null
+  const ds = (st.pending || []).filter(x => !chon || chon.has(x.uid)); if (!ds.length) { toast('Chưa có sản phẩm nào chờ lưu'); return }
   if (st.pendEdit && !await qsConfirm('Bạn đang sửa 1 sản phẩm trong form nhưng chưa bấm "Cập nhật".\nLưu luôn bản CŨ của sản phẩm đó?')) return
   if (impGet().pendEdit) impSet(s => ({ pendEdit: null, form: emptyForm_(), bulk: bulkCleared_(s.bulk) }))
   impSet({ committing: true, commitText: '' })
   try { await pendingCommitRun_(ds) } finally { impSet({ committing: false, commitText: '' }) }
+}
+
+/* Dòng nhập file vừa lưu (máy chủ không trả id): tìm lại SP theo tên (bỏ khác biệt hoa thường / khoảng trắng) + mã nếu có
+   + thương hiệu / NCC nếu có; nhiều SP khớp thì lấy bản mới nhất (id lớn nhất). Trước đây chỉ tìm khi có mã và tên khớp từng ký tự
+   -> dòng không có mã không được ghi danh vào dự án (phiếu IT #68) */
+const nTen_ = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase()
+function timSpVuaLuu_(products, g) {
+  const ten = nTen_(g.ten), ma = nTen_(g.ma), th = nTen_(g.thuongHieu), ncc = nTen_(g.ncc)
+  if (!ten && !ma) return null
+  const hit = (products || []).filter(x => (!ten || nTen_(x.ten) === ten) && (!ma || nTen_(x.ma) === ma)
+    && (!th || !nTen_(x.thuongHieu) || nTen_(x.thuongHieu) === th) && (!ncc || !nTen_(x.ncc) || nTen_(x.ncc) === ncc))
+  return hit.sort((a, b) => (Number(b.recordId) || 0) - (Number(a.recordId) || 0))[0] || null
 }
 
 async function pendingCommitRun_(ds) {
@@ -241,7 +265,7 @@ async function pendingCommitRun_(ds) {
         if (bad[fi] != null) { loi++; it.loi = String(bad[fi]).slice(0, 160); conLai.push(it) }
         else {
           ok++; sessionAdd_({ ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc, hinhAnh: it.hinhAnh })
-          if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: '', ten: it.ten, ma: it.ma })   // dòng nhập file: tìm SP theo mã + tên sau khi tải lại
+          if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: '', ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc })   // dòng nhập file: tìm SP sau khi tải lại (timSpVuaLuu_)
         }
       })
     } catch (e) { file.forEach(it => { loi++; it.loi = String(e.message || '').slice(0, 160); conLai.push(it) }) }
@@ -255,8 +279,7 @@ async function pendingCommitRun_(ds) {
     const g = ghiDs[gi]
     let pr = g.ghi.prod
     const nd = String(pr.nhom || '3.2.6.1')
-    const real = g.rid ? (getState().products || []).filter(x => String(x.recordId || '') === g.rid)[0]
-      : (g.ma ? (getState().products || []).filter(x => x.ma === g.ma && x.ten === g.ten)[0] : null)
+    const real = g.rid ? (getState().products || []).filter(x => String(x.recordId || '') === g.rid)[0] : timSpVuaLuu_(getState().products, g)
     if (!g.rid && !real) { toast('Lưu "' + g.ten + '" OK nhưng chưa tìm thấy SP để ghi danh dự án — thêm tay ở Danh sách sản phẩm'); continue }
     if (real) pr = Object.assign({}, real, { nhom: nd, hangMuc: nodeName(nd), loai: nodeName(nd), tang: '', extra: { nganh: real.nhom || '' } })
     // ghi danh vào từng dự án đã chọn (chọn nhiều ở bảng Ghi danh vào nhiều dự án); bản cũ chỉ có maDA

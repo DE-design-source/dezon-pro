@@ -6,7 +6,7 @@ import { MrootPortal } from '../../common/Mroot'
 import { DocRows, safeUrl_ } from '../../common/DocsPopover'
 import * as api from '../../../api/qsApi'
 import { isAbort } from '../../../api/http'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { nenTangOf } from '../../../lib/dashModel.js'
 import { coSpec_, nganhCuaSP_, prodDocs_ } from '../../../lib/productFields.js'
@@ -31,7 +31,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
   const p = product || {}
   useSpItems()
   const hAnh = spHideCol('thumb'), hTS = spHideCol('chat_lieu'), hTL = spHideCol('link_datasheet'), hTN = spHideCol('tinh_nang'), hMa = spHideCol('ma_sp')
-  const imgs = hAnh ? [] : pdImgs_(p).map(v => mediaUrl(v))
+  const imgs = hAnh ? [] : pdImgs_(p).map(v => imgUrl(v))
   const [idx, setIdx] = useState(0)
   const [view, setView] = useState('')
   const [bad, setBad] = useState('')
@@ -219,7 +219,7 @@ function SpCombo({ product, hidePrice }) {
           const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * boN
           return (
             <div key={j} className="qspl-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
-              <ProductThumb product={x} size={34} src={x.hinhAnh && !spHideCol('thumb') ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
+              <ProductThumb product={x} size={34} src={x.hinhAnh && !spHideCol('thumb') ? imgUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qspl-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
                 <span>{[hMa ? '' : x.ma, dl ? money(dg) + ' đ' : ''].filter(Boolean).join(' · ')}</span>
@@ -265,6 +265,7 @@ const MP_GROUPS = [
   ['khachHang', 'Khách hàng', x => String(x.khachHang || '').trim()],
   ['khuVuc', 'Khu vực', kv_],
   ['trangThai', 'Trạng thái', x => String(x.trangThai || '').trim() || 'Bản nháp'],
+  ['loaiHinh', 'Loại dự án', x => String(x.loaiHinh || '').trim()],
   ['phanKhuc', 'Phân khúc', x => String(x.phanKhuc || '').trim()],
   ['quyMo', 'Quy mô', x => String(x.quyMo || '').trim()],
 ]

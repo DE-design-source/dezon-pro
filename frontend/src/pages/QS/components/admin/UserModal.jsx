@@ -486,7 +486,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
               ) : null}
               {lsOn ? (
                 <LeadScope st={ls} restricted={lsRes} sel={lsSel} onRestricted={setLsRes} onSel={setLsSel}
-                  onRetry={() => setLsTry(n => n + 1)}
+                  onRetry={() => setLsTry(n => n + 1)} username={isEdit ? (u.username || '') : ''} hoTen={isEdit ? (u.hoTen || '') : ''}
                   kdOn={!pqReady || !!((accEff || staffFallback || {}).kinhdoanh)}
                   allNote={isSubAdmin && !isEdit ? 'Bạn đang bị giới hạn khách thì tài khoản mới nhận đúng danh sách khách của bạn; không thì thấy mọi khách hàng mà quyền Kinh doanh cho phép.' : ''} />
               ) : null}

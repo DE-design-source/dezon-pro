@@ -36,6 +36,10 @@ var uploadTypes = map[string]string{
 	".xlsx":    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 	".ppt":     "application/vnd.ms-powerpoint",
 	".pptx":    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	// video hiện trạng đính kèm khách hàng (Kinh doanh, phiếu IT #84)
+	".mp4": "video/mp4",
+	".m4v": "video/mp4",
+	".mov": "video/quicktime",
 	// ghi âm hội thoại Kinh doanh (sales, kd-rec/...): thẻ <audio> cần đúng kiểu để phát / tua
 	".webm": "audio/webm",
 	".ogg":  "audio/ogg",

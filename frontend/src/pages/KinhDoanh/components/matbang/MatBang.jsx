@@ -1,12 +1,29 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import html from './DecoxMatBang.html?raw'
+import page from './DecoxMatBang.html?raw'
+import thuVien from './thuVien.js?raw'
+import { request, enc, API_BASE } from '../../../QS/api/http'
 import './matbang.css'
 
 /* Module "Mặt bằng" (DECOX Mặt Bằng & dự toán nhà phố): giao diện từ file DecoxMatBang.html (style theo trang Kinh doanh),
    chạy trong iframe srcDoc để CSS riêng (biến :root --bg, --accent...) và mã vẽ mặt bằng không đè / lẫn với Dezon.
    Iframe tự theo sáng / tối của app (đọc html[data-theme] của trang cha).
-   Chỉ giao diện phía trình duyệt: dữ liệu nhập lưu localStorage "decox_leads" của chính module, chưa nối máy chủ. */
+   Thư viện nội thất nhập vào + mặt bằng mẫu: REST /api/v1/floorplan (backend/internal/modules/floorplan), iframe gọi qua
+   parent.decoxMatBangApi; thuVien.js (bộ đọc file) nhúng vào chỗ <!--THU_VIEN-->. Khách tiềm năng, đơn giá, quy chuẩn phòng
+   vẫn ở phía trình duyệt (localStorage "decox_leads"). */
+window.decoxMatBangApi = {
+  load: () => request('GET', '/floorplan'),
+  getLibrary: id => request('GET', '/floorplan/libraries/' + enc(id)),
+  createLibrary: d => request('POST', '/floorplan/libraries', { body: d }),
+  updateLibrary: (id, d) => request('PATCH', '/floorplan/libraries/' + enc(id), { body: d }),
+  deleteLibrary: id => request('DELETE', '/floorplan/libraries/' + enc(id)),
+  createSample: d => request('POST', '/floorplan/samples', { body: d }),
+  updateSample: (id, d) => request('PATCH', '/floorplan/samples/' + enc(id), { body: d }),
+  deleteSample: id => request('DELETE', '/floorplan/samples/' + enc(id)),
+  fileUrl: u => (u && u.startsWith('/') ? API_BASE + u : u || ''),
+}
+const html = page.replace('<!--THU_VIEN-->', () => '<script>' + thuVien + '</scr' + 'ipt>')
+
 export function MatBangFrame({ className }) {
   return <iframe className={'kd-mb-frame' + (className ? ' ' + className : '')} title="DECOX Mặt bằng" srcDoc={html} />
 }

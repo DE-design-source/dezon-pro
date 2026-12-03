@@ -11,6 +11,7 @@ import { useMoreOnScroll } from '../common/useMoreOnScroll'
 import { useItemOff } from './itemAccess'
 import ProjectCreate from './ProjectCreate'
 import DezonImportButton from './DezonImport'
+import ExcelImportButton from './ExcelImport'
 import './gallery.css'
 
 /* Trang "Danh sách dự án" (tham khảo dezon.vn/du-an): ô tìm lớn, hàng lọc (Nền tảng · Trạng thái · Khu vực · Phân khúc),
@@ -20,6 +21,7 @@ const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()
 const nenTang_ = nenTangOf
 const GROUPS = [
   ['nenTang', 'Nền tảng', nenTang_],
+  ['loaiHinh', 'Loại dự án', x => String(x.loaiHinh || '').trim()],
   ['trangThai', 'Trạng thái', x => String(x.trangThai || '').trim() || 'Bản nháp'],
   ['khuVuc', 'Khu vực', kv_],
   ['phanKhuc', 'Phân khúc', x => String(x.phanKhuc || '').trim()],
@@ -197,6 +199,7 @@ export default function ProjectGallery() {
       {/* cụm nút nhập: không tách dòng giữa "Nhập dự án" và "Dezon.vn" */}
       <div className="qs-pg-acts">
         <button type="button" className="qs-pg-new" title="Nhập thông tin một dự án vào danh sách" onClick={() => { setCreating(true); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }}><Icon name="plus" size={15} stroke={3} />Nhập dự án</button>
+        <ExcelImportButton />
         <DezonImportButton />
       </div>
       <div className="qs-pg-search qs-pg-mod">
@@ -222,7 +225,7 @@ export default function ProjectGallery() {
                   {isCur && <span className="cur">Đang mở</span>}
                   {link && (
                     <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
-                      onClick={e => e.stopPropagation()}><Icon name="link" size={13} /> Dezon.vn</a>
+                      onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>
                   )}
                 </div>
                 {/* khung thông tin: tên · nhà cung cấp · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}

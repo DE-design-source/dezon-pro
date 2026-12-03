@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useKdMap, saveKdOptions, useTenNguon } from '../ShortlistSelect'
 import { fmtTy, sourceColor, boqOf } from '../../utils'
 import { mediaUrl } from '../../../QS/api/files'
+import { AttThumb } from '../AttachBox'
 import { safeUrl_ } from '../../../QS/lib/format'
 import { fmtM } from '../LandCertFields'
 import DatePicker from '../../../../components/ui/DatePicker'
@@ -254,7 +255,7 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
             <div className="pf2-grp">
               <div className="cd-sub-t">Hình đính kèm{imgs.length ? ' (' + imgs.length + ')' : ''}</div>
               {imgs.length ? (
-                <div className="cd-imgs">{imgs.map((it, i) => <a key={i} href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" title={it.name}><img src={mediaUrl(it.url)} alt={it.name} /></a>)}</div>
+                <div className="cd-imgs">{imgs.map((it, i) => <a key={i} href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" title={it.name}><AttThumb it={it}/></a>)}</div>
               ) : <em className="cd-none">Chưa có hình</em>}
             </div>
             <div className="pf2-grp">

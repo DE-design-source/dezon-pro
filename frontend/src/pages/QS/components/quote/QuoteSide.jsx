@@ -18,7 +18,7 @@ import { COLS, csQuickLabel_ } from '../../lib/columns.js'
 import { money, tkNum_ } from '../../lib/format.js'
 import { currentGroup, draftName_ } from '../../lib/dashModel.js'
 import {
-  BG_MAU_DS, BG_NOI_BO, bgNoiBoBat_, bgBiaCanh_, bgLines_, bgPTRows_, bgPTSecs_, vatOf_, bgOpt_, bgTong_, bgVatParts_, computeQuoteLocal, bgGhiChu_, docSoVN_, bgOrg_,
+  BG_MAU_DS, BG_NOI_BO, bgNoiBoBat_, bgBiaCanh_, bgLines_, bgPTRows_, bgPTSecs_, vatOf_, vatCuaDong_, lineVatOwn_, bgOpt_, bgTong_, bgVatParts_, computeQuoteLocal, bgGhiChu_, docSoVN_, bgOrg_,
   bgAn_, bgHidden, coverCosts, coverDepth, coverSortFn, bgSoLaiOn_, coverSoLai_,
 } from '../../lib/quote.js'
 import { bgKy_, bgKyMac_, KY_COT_MAX, bgDocCols_, bgBia_, BG_TT_DS, bgTtDs_, bgNoiBoOn_, BG_LOGO_MIN, BG_LOGO_MAX, TD_CO_MIN, TD_CO_MAX, docImg_, bgColHm_ } from './docModel'
@@ -953,7 +953,12 @@ function TkPanel({ ctx }) {
   const byHm = {}; const ordHm = []
   bgLines_(ctx).forEach(l => { const k = String(l.nhom || '').trim(); if (!(k in byHm)) { byHm[k] = 0; ordHm.push(k) } byHm[k] += ttBan_(l) })
   const hs = q.sub ? q.sau / q.sub : 0
-  const vatDs = ordHm.map(k => ({ code: k, ten: k ? (nodeName(k) || k) : 'Khác', vp: vatOf_(ctx, k), tt: byHm[k] }))
+  // tiền VAT của hạng mục theo % từng dòng (dòng có VAT riêng, phiếu IT #63); ô % vẫn là VAT mặc định của hạng mục
+  const linesHm = {}; bgLines_(ctx).forEach(l => { const k = String(l.nhom || '').trim(); (linesHm[k] = linesHm[k] || []).push(l) })
+  const vatDs = ordHm.map(k => {
+    const vd = vatCuaDong_(ctx, linesHm[k])
+    return { code: k, ten: k ? (nodeName(k) || k) : 'Khác', vp: vatOf_(ctx, k), tt: byHm[k], vt: vd.vat, rieng: (linesHm[k] || []).some(l => lineVatOwn_(l) != null) }
+  })
   const ptTt = bgPTSecs_(ctx).reduce((a, x) => a + (Number(x.tt) || 0), 0)
   if (ptTt) vatDs.push({ code: '3.1', ten: 'Phần thô', vp: vatOf_(ctx, '3.1'), tt: ptTt })
   const doiVat = async (x, v) => {
@@ -988,8 +993,8 @@ function TkPanel({ ctx }) {
               {vatDs.map((x, i) => (
                 <li key={(x.code || '') + i}><span>{x.ten}</span>
                   <em><ChangeInput className="qsq-tk2-vp" type="number" step="any" min="0" max="100" value={x.vp} title="% VAT lấy từ Bóc tách - sửa ở đây sẽ hỏi rồi cập nhật về Bóc tách"
-                    onCommit={v => doiVat(x, v)} />%</em>
-                  <b>{money(Math.round(x.tt * hs * x.vp / 100))}</b></li>
+                    onCommit={v => doiVat(x, v)} />%{x.rieng && <i className="qsq-tk2-vatr" title="Hạng mục có dòng đặt VAT riêng ở cột VAT (%) của Bóc tách - tiền VAT tính theo từng dòng">*</i>}</em>
+                  <b>{money(Math.round(x.vt != null ? x.vt * hs : x.tt * hs * x.vp / 100))}</b></li>
               ))}
             </ul>
           )}

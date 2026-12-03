@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import QsIcon from './QsIcon'
-import { mediaUrl } from '../../api/files'
+import { imgUrl } from '../../api/files'
 import { upFilesSeq_, pickFiles_ } from '../importer/imgUpload'
 import { varRow_ } from '../../lib/variants'
 import './common.css'
@@ -73,7 +73,7 @@ export default function VariantTable({ cols, rows, onChange, maGoc, giaGoc, noGi
               <div className={'qsc-vt-anh' + (r.anh ? ' on' : '')} tabIndex={0} title={r.anh ? 'Bấm để đổi ảnh' : 'Bấm hoặc kéo ảnh riêng của biến thể vào (trống = dùng ảnh chung)'}
                 onClick={() => pickFiles_(false, 'image/*', fs => upFilesSeq_('main', fs, anhAcc(r.id)))}
                 onDragOver={e => e.preventDefault()} onDrop={e => tha(e, r.id)}>
-                {r.anh ? <img src={mediaUrl(r.anh)} alt="" /> : <QsIcon name="camera" size={15} />}
+                {r.anh ? <img src={imgUrl(r.anh)} alt="" /> : <QsIcon name="camera" size={15} />}
                 {r.anh ? <button type="button" title="Bỏ ảnh" onClick={e => { e.stopPropagation(); onChange(rs => rs.map(x => (x.id === r.id ? { ...x, anh: '' } : x))) }}>✕</button> : null}
               </div>
               {cols.map(c => (

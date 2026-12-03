@@ -17,7 +17,7 @@ export const COLS=[
   ['giaDaiLy','Giá đại lý',1],['lnPct','Lợi nhuận dự kiến (%)',1],['donGia','Giá bán',1],
   ['ckKhach','Chiết khấu cho khách hàng (%)',1],['donGiaCK','Đơn giá',1],
   ['markup','Markup (%) — LN/giá vốn',1],['margin','Margin (%) — LN/giá bán',1],['lnVnd','Lợi nhuận (VND)',1],
-  ['thanhTien','Thành tiền',1],['trangThai','Trạng thái',1],['ghiChu','Ghi chú',1]
+  ['thanhTien','Thành tiền',1],['vat','VAT (%)',0],['trangThai','Trạng thái',1],['ghiChu','Ghi chú',1]
 ];
 // S.cols mặc định (app.js:119)
 export function defaultCols(){ var m={}; COLS.forEach(function(c){ m[c[0]]=!!c[2]; }); return m; }
@@ -25,8 +25,8 @@ export function defaultCols(){ var m={}; COLS.forEach(function(c){ m[c[0]]=!!c[2
 /* Sàn bề rộng khi bật "Vừa 1 màn hình" */
 export const TK_MINW_={stt:54,khuVuc:88,maBanVe:74,maSP:88,ten:150,thuongHieu:92,ncc:92,moTa:130,kichThuoc:120,
   hinhAnh:70,taiLieu:70,dvt:58,soLuong:62,trangThai:86,ghiChu:110};
-export const DEFW={taiLieu:92,stt:66,khuVuc:120,maBanVe:92,nganh:120,maSP:110,ten:190,thuongHieu:110,ncc:120,moTa:186,kichThuoc:150,hinhAnh:104,dvt:84,soLuong:84,giaNCC:104,chietKhau:120,giaDaiLy:104,lnPct:96,donGia:104,ckKhach:130,donGiaCK:104,markup:130,margin:130,lnVnd:120,thanhTien:112,trangThai:104,ghiChu:150};
-export const NUMSORT={stt:1,soLuong:1,giaNCC:1,giaDaiLy:1,donGia:1,donGiaCK:1,lnVnd:1,thanhTien:1,lnPct:1,chietKhau:1,ckKhach:1,markup:1,margin:1};
+export const DEFW={taiLieu:92,stt:66,khuVuc:120,maBanVe:92,nganh:120,maSP:110,ten:190,thuongHieu:110,ncc:120,moTa:186,kichThuoc:150,hinhAnh:104,dvt:84,soLuong:84,giaNCC:104,chietKhau:120,giaDaiLy:104,lnPct:96,donGia:104,ckKhach:130,donGiaCK:104,markup:130,margin:130,lnVnd:120,thanhTien:112,vat:84,trangThai:104,ghiChu:150};
+export const NUMSORT={stt:1,soLuong:1,giaNCC:1,giaDaiLy:1,donGia:1,donGiaCK:1,lnVnd:1,thanhTien:1,lnPct:1,chietKhau:1,ckKhach:1,markup:1,margin:1,vat:1};
 export const FR_FIELDS=['ten','thuongHieu','ncc','moTa','kichThuoc','maSP','khuVuc','maBanVe','ghiChu','trangThai','dvt'];
 
 // Thứ tự cột từ qs_colcfg (initCols): đọc cấu hình đã lưu {order, w}
@@ -46,6 +46,7 @@ export function colPlain(l,key){
   if(key==='giaNCC') return String(l.donGiaVon||0);
   if(key==='donGia') return String(l.donGiaBan||0);
   if(key==='lnPct') return String(l.lnPct||0);
+  if(key==='vat'){ var vp=l.extra&&l.extra.vatPct; return (vp==null||vp==='')?'':String(vp); }
   return '';
 }
 export function cellSortVal_(l,k){ switch(k){
@@ -61,6 +62,7 @@ export function cellSortVal_(l,k){ switch(k){
   case 'lnPct': return Number(l.lnPct)||0;
   case 'chietKhau': return Number(l.chietKhau)||0;
   case 'ckKhach': return Number(l.ckKhach)||0;
+  case 'vat': { var vx=l.extra&&l.extra.vatPct; return (vx==null||vx==='')?-1:Number(vx)||0; }
   default: return colPlain(l,k); } }
 // sortKey/sortDir = S.sortKey/S.sortDir
 export function sortLines_(arr, sortKey, sortDir){ if(!sortKey) return arr; var k=sortKey, dir=sortDir==='desc'?-1:1;
@@ -92,6 +94,7 @@ export function cellText_(l,key){
     case 'chietKhau': return (Number(l.chietKhau)||0)+'%';
     case 'giaDaiLy': return money(giaDaiLy_(l));
     case 'lnPct': return (Number(l.lnPct)||0)+'%';
+    case 'vat': { var vv=l.extra&&l.extra.vatPct; return (vv==null||vv==='')?'':Number(vv)+'%'; }
     case 'donGiaCK': return money(donGiaCK_(l));
     case 'markup': { var dl=giaDaiLy_(l),dg=donGiaCK_(l); return dl>0?Math.round((dg-dl)/dl*100)+'%':'—'; }
     case 'margin': { var dl2=giaDaiLy_(l),dg2=donGiaCK_(l); return dg2>0?Math.round((dg2-dl2)/dg2*100)+'%':'—'; }

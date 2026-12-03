@@ -13,7 +13,9 @@ export function varCols_(ng, SPEC, hm) {
   if (ng === 'son') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Mờ'), c('KÍCH THƯỚC', 'Dung tích', 'VD: 5L')]
   if (ng === 'vs') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Bóng'), c('KÍCH THƯỚC', 'Kích thước', 'VD: L580 x W380')]
   if (ng === 'ct' || ng === 'dl') return [mau]
-  return [c('NHIỆT ĐỘ MÀU (K)', 'Nhiệt độ màu (K)', 'VD: 3000'), c('CÔNG SUẤT (W)', 'Công suất (W)', 'VD: 9'), c('GÓC CHIẾU (°)', 'Góc chiếu (°)', 'VD: 36'), mau]
+  // phiếu IT #9: thêm Quang thông, CRI, kích thước (đường kính / chiều cao) theo từng biến thể đèn
+  return [c('NHIỆT ĐỘ MÀU (K)', 'Nhiệt độ màu (K)', 'VD: 3000'), c('CÔNG SUẤT (W)', 'Công suất (W)', 'VD: 9'), c('GÓC CHIẾU (°)', 'Góc chiếu (°)', 'VD: 36'), mau,
+    c('QUANG THÔNG (lm)', 'Quang thông (lm)', 'VD: 650'), c('CRI', 'CRI', 'VD: Ra>90'), c('ĐƯỜNG KÍNH (mm)', 'Đường kính (mm)', 'VD: 90'), c('CHIỀU CAO (mm)', 'Chiều cao (mm)', 'VD: 72')]
 }
 /* Dòng có nội dung (trục / mã / giá / ảnh) */
 export const varRowCo_ = r => !!(r && (Object.keys(r.v || {}).some(k => String(r.v[k] || '').trim()) || String(r.ma || '').trim() || String(r.gia || '').trim() || r.anh))

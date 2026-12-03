@@ -195,10 +195,25 @@ pre.json{background:var(--soft);border:1px solid var(--line);border-radius:10px;
 .card .ph svg{width:70%;height:auto}
 .card .meta{padding:10px;display:grid;gap:6px;font-size:12px}
 .card .meta .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.card fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:6px}
 .card input,.card select{border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:5px 8px;width:100%;font-size:12px}
 .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);display:grid;gap:8px;place-items:center;cursor:pointer}
 .drop:hover{border-color:var(--accent)}
 .drop strong{color:var(--ink)}
+.drop.over{border-color:var(--accent);background:var(--accent-tint)}
+.lib-form{display:grid;grid-template-columns:2fr 2fr 1fr;gap:12px}
+.lib-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+textarea.plain{border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:9px 12px;width:100%;min-height:84px;font:12.5px/1.5 var(--code);color:var(--ink);resize:vertical}
+.lib-tbl{max-height:440px;overflow:auto}
+.lib-tbl input,.lib-tbl select{border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:5px 8px;font-size:12px;width:100%;min-width:74px}
+.lib-tbl td:first-child,.lib-pic{width:60px}
+.lib-pic svg{width:48px;height:36px;display:block}
+.lib-err{margin:0;padding:10px 12px 10px 28px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:12.5px}
+.gal .card{position:relative}
+.gal .del{position:absolute;top:8px;right:8px;width:26px;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--muted);font-size:14px;line-height:1}
+.gal .del:hover{color:var(--bad)}
+.pal .lib-q{display:flex;gap:6px}
+@media (max-width:900px){.lib-form{grid-template-columns:1fr}}
 .price-in{width:120px;text-align:right;border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:5px 8px}
 .empty{color:var(--muted);font-size:13px;padding:16px 0}
 .addrule{display:grid;grid-template-columns:repeat(6,1fr) auto;gap:8px;margin-top:12px}
@@ -329,6 +344,7 @@ body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
     </div>
     <div class="panel hidden" id="lp-lib">
       <header><h2>Thư viện nội thất</h2><p>Kéo thả vào mặt bằng, hoặc bấm để thêm vào phòng lớn nhất</p></header>
+      <div class="body pal" style="padding-bottom:0"><div class="lib-q"><input class="plain" id="palq" placeholder="Tìm món, vd: sofa" aria-label="Tìm trong thư viện"><button class="btn ghost sm" type="button" id="palimp" style="white-space:nowrap">Nhập thư viện</button></div></div>
       <div class="body pal" id="pal"></div>
     </div>
     </aside>
@@ -453,12 +469,47 @@ body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
       </div>
     </div>
 
+    <div class="panel hidden" id="a-libs">
+      <header><h2>Nhập thư viện</h2><p>Đưa file vào là dùng được ngay ở "Thiết kế cho khách" ▸ Thư viện nội thất</p></header>
+      <div class="body" style="display:grid;gap:14px">
+        <div id="lb-state" role="status" class="hidden"></div>
+        <div id="lb-edit" style="display:grid;gap:14px">
+        <div class="lib-form">
+          <div class="fld"><label for="lb-name">Tên thư viện</label><input class="plain" id="lb-name" maxlength="60" placeholder="Ví dụ: Nội thất phòng khách 2026"></div>
+          <div class="fld"><label for="lb-src">Nguồn / quyền sử dụng</label><input class="plain" id="lb-src" maxlength="160" placeholder="Ví dụ: DECOX tự vẽ, catalogue hãng A"></div>
+          <div class="fld"><label for="lb-unit">Đơn vị trong file</label><select class="plain" id="lb-unit"><option value="auto">Tự nhận</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">inch</option></select></div>
+        </div>
+        <label class="drop" for="lb-files">
+          <strong>Kéo thả hoặc bấm để chọn file thư viện</strong>
+          <span>CSV, JSON, DXF (mỗi block là một món), SVG, PNG, JPG. Chọn được nhiều file cùng lúc.</span>
+          <span>File hình nên có kích thước trong tên, ví dụ "Sofa 2200x850.svg". Hình nhìn từ trên xuống, lưng đồ quay lên trên, cắt sát mép.</span>
+          <input type="file" id="lb-files" accept=".csv,.tsv,.txt,.json,.dxf,.svg,.png,.jpg,.jpeg,.webp" multiple class="hidden">
+        </label>
+        <div class="fld"><label for="lb-text">Hoặc dán bảng từ Excel / Google Sheets (có dòng tiêu đề Tên, Dài, Sâu), hoặc dán JSON</label><textarea class="plain" id="lb-text" spellcheck="false"></textarea></div>
+        <div class="lib-acts">
+          <button class="btn sm" type="button" id="lb-paste">Đọc nội dung dán</button>
+          <button class="btn ghost sm" type="button" id="lb-sample">Nạp bộ mẫu</button>
+          <button class="btn ghost sm" type="button" id="lb-tpl">Tải file mẫu CSV</button>
+        </div>
+        <div id="lb-local" class="hidden lib-acts"><button class="btn ghost sm" type="button" id="lb-push"></button></div>
+        <p class="note" style="margin:0">Chỉ nhập dữ liệu DECOX được phép dùng. Bản vẽ của một số trang như dimensions.com cấm đưa vào phần mềm thiết kế mặt bằng nếu chưa có đồng ý bằng văn bản.</p>
+        </div>
+        <div id="lb-msg" role="status"></div>
+        <div id="lb-prev" class="hidden" style="display:grid;gap:10px">
+          <div class="tscroll lib-tbl"><table class="t" id="lb-table"></table></div>
+          <div class="lib-acts"><button class="btn" type="button" id="lb-save">Lưu thư viện</button><button class="btn ghost" type="button" id="lb-cancel">Bỏ</button><span class="note" style="margin:0" id="lb-count"></span></div>
+        </div>
+        <div class="tscroll"><table class="t" id="lb-list"></table></div>
+      </div>
+    </div>
+
     <div class="panel hidden" id="a-plans">
       <header><h2>Kho mặt bằng mẫu</h2><p>Gắn nhãn để app tìm mẫu gần nhất với yêu cầu khách</p></header>
       <div class="body" style="display:grid;gap:14px">
+        <div id="pl-state" role="status" class="hidden"></div>
         <label class="drop" for="upl">
           <strong>Kéo thả hoặc bấm để chọn hình mặt bằng</strong>
-          <span>JPG, PNG. Mỗi hình cần: rộng, sâu, số tầng, số phòng ngủ, hướng.</span>
+          <span>JPG, PNG. Mỗi hình cần: rộng, sâu, số tầng, số phòng ngủ, hướng. Đặt tên "NP-5x20-4T-3PN-Dong Nam.jpg" thì nhãn tự điền.</span>
           <input type="file" id="upl" accept="image/*" multiple class="hidden">
         </label>
         <div class="gal" id="gal"></div>
@@ -480,6 +531,7 @@ body.dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
   </div>
 </section>
 
+<!--THU_VIEN-->
 <script>
 /* ================= DỮ LIỆU ================= */
 const PKGS = [
@@ -1149,12 +1201,26 @@ const CATALOG = [
  {g:"Vệ sinh & giặt", items:[["toilet","wc","Bồn cầu"],["lavabo","lav","Lavabo"],["shower","shower","Vách tắm"],["washer","washer","Máy giặt"]]},
  {g:"Xe & kinh doanh", items:[["car","car","Ô tô"],[null,"moto","Xe máy",[1.9,0.7]],["display","shelf","Kệ hàng"]]}
 ];
+const BASE_GROUPS = CATALOG.length;
+const SYMS = {};   // id món thư viện -> data URI hình mặt bằng
+let LIBS = [], palQ = "";
+// món trong CATALOG: [khoá FURN.s, loại, tên, [dài, sâu], id hình]; món thư viện nhập nối sau các nhóm có sẵn
+function rebuildCatalog(){
+  CATALOG.length = BASE_GROUPS;
+  Object.keys(SYMS).forEach(k=>delete SYMS[k]);
+  LIBS.forEach(lib=>(lib.items||[]).forEach(it=>{ if(it.sym) SYMS[lib.id+"."+it.id]=it.sym; }));
+  LIBS.filter(l=>l.enabled && l.items).forEach(lib=>{
+    const by=new Map(); lib.items.forEach(it=>{ if(!by.has(it.group)) by.set(it.group,[]); by.get(it.group).push(it); });
+    by.forEach((list,g)=>CATALOG.push({g:lib.name+" · "+g, items:list.map(it=>[null, it.kind, it.name, [it.L, it.kind==="dset"&&!it.sym ? r2(it.D+1) : it.D], it.sym?lib.id+"."+it.id:""])}));
+  });
+}
 function catDims(c){ if(c[3]) return c[3].slice(); const d=FURN.s[c[0]].slice(); if(c[1]==="dset") return [d[0], d[1]+1.0]; return d; }
 function canon(it,id){ let rot=0,L=it.w,D=it.h; if(it.wall==="F")rot=180; else if(it.wall==="L"){rot=270;L=it.h;D=it.w;} else if(it.wall==="R"){rot=90;L=it.h;D=it.w;} return {id,k:it.k,n:it.n,cx:r2(it.x+it.w/2),cy:r2(it.y+it.h/2),L:r2(L),D:r2(D),rot}; }
 function bb(i){ const sw=i.rot%180!==0, w=sw?i.D:i.L, h=sw?i.L:i.D; return {x:i.cx-w/2,y:i.cy-h/2,w,h}; }
 function autoItems(f){ return f.rooms.flatMap(r=>r.furn||[]).map((it,k)=>canon(it,"a"+k)); }
 function doorsOf(r, f){ return (f.doors||[]).filter(d=>d.room===r.id); }
-function drawLocal(k,L,D){
+function drawLocal(k,L,D,sym){
+  if(sym && SYMS[sym]) return `<rect x="${-L/2}" y="${-D/2}" width="${L}" height="${D}" fill="#fff"/><image href="${esc(SYMS[sym])}" x="${-L/2}" y="${-D/2}" width="${L}" height="${D}" preserveAspectRatio="none"/>`;
   const x=-L/2,y=-D/2, st=`fill="var(--paper)" stroke="var(--ink)" stroke-width="0.022"`;
   const R=(a,b,w,h,rx=0.03,ex="")=>`<rect x="${a}" y="${b}" width="${w}" height="${h}" rx="${rx}" ${st}${ex}/>`;
   if(k==="car") return `<rect x="${x}" y="${y}" width="${L}" height="${D}" rx="0.35" fill="var(--paper)" fill-opacity="0.6" stroke="var(--blue)" stroke-width="0.04" stroke-dasharray="0.15 0.08"/><line x1="${-L*0.18}" x2="${-L*0.18}" y1="${y+0.15}" y2="${-y-0.15}" stroke="var(--blue)" stroke-width="0.03"/><line x1="${L*0.25}" x2="${L*0.25}" y1="${y+0.15}" y2="${-y-0.15}" stroke="var(--blue)" stroke-width="0.03"/>`;
@@ -1204,8 +1270,8 @@ function zoneText(i){
 function drawFurn(i, Y, sel){
   const b=bb(i);
   const zs = (sel||state.zones) ? zoneRectsLocal(i).map(([x0,y0,x1,y1])=>`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="var(--accent)" fill-opacity="${sel?0.12:0.07}" stroke="var(--accent)" stroke-width="0.015" stroke-dasharray="0.08 0.05"/>`).join("") : "";
-  let g=`<g class="fi" data-id="${i.id}" transform="translate(${i.cx} ${Y(i.cy)})"><g transform="rotate(${i.rot})">${zs}${drawLocal(i.k,i.L,i.D)}</g>`;
-  if(i.n && !["bed","wc","lav","chair","night","plant"].includes(i.k) && Math.max(b.w,b.h)>0.55){
+  let g=`<g class="fi" data-id="${i.id}" transform="translate(${i.cx} ${Y(i.cy)})"><g transform="rotate(${i.rot})">${zs}${drawLocal(i.k,i.L,i.D,i.sym)}</g>`;
+  if(i.n && !(i.sym && SYMS[i.sym]) && !["bed","wc","lav","chair","night","plant"].includes(i.k) && Math.max(b.w,b.h)>0.55){
     const fs=Math.min(0.2,Math.max(b.w,b.h)/6), rot=b.h>b.w*1.6?` transform="rotate(-90)"`:"";
     g+=`<text x="0" y="${fs*0.35}" text-anchor="middle" font-size="${fs}" font-family="Montserrat, sans-serif" fill="var(--muted)"${rot}>${esc(i.n)}</text>`;
   }
@@ -1554,7 +1620,7 @@ function ensureCustom(){ const k=curKey(); if(!state.custom[k]) state.custom[k]=
 function selItem(){ return ensureCustom().find(i=>i.id===state.sel); }
 function addItem(c, cx, cy){
   const [L,D]=catDims(c), list=ensureCustom();
-  const it={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), k:c[1], n:c[2], cx:r2(cx), cy:r2(cy), L, D, rot:0};
+  const it={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), k:c[1], n:c[2], cx:r2(cx), cy:r2(cy), L, D, rot:0, sym:c[4]||""};
   list.push(it); state.sel=it.id; state.furn=true; $("#furn").checked=true; render();
 }
 function defaultSpot(){
@@ -1563,12 +1629,19 @@ function defaultSpot(){
   return [r.x+r.w/2, r.y+r.h/2];
 }
 function renderPal(){
-  let k=0;
-  $("#pal").innerHTML = CATALOG.map(g=>`<div><h3>${esc(g.g)}</h3><div class="pal-grid">${g.items.map(c=>{
-    const [L,D]=catDims(c), m=Math.max(L,D)*0.6+0.1;
-    return `<div class="tile" role="button" tabindex="0" data-c="${CATALOG.indexOf(g)}.${g.items.indexOf(c)}" aria-label="Thêm ${esc(c[2])}"><svg viewBox="${-L/2-0.08} ${-D/2-0.08} ${L+0.16} ${D+0.16}" aria-hidden="true">${drawLocal(c[1],L,D)}</svg><b>${esc(c[2])}</b><span>${fmt(L*1000,0)} × ${fmt(D*1000,0)}</span></div>`;
-  }).join("")}</div></div>`).join("");
+  const q = ThuVien.bare(palQ);
+  const html = CATALOG.map((g,gi)=>{
+    const tiles = g.items.map((c,ci)=>{
+      if(q && !ThuVien.bare(c[2]+" "+g.g).includes(q)) return "";
+      const [L,D]=catDims(c);
+      return `<div class="tile" role="button" tabindex="0" data-c="${gi}.${ci}" aria-label="Thêm ${esc(c[2])}"><svg viewBox="${-L/2-0.08} ${-D/2-0.08} ${L+0.16} ${D+0.16}" aria-hidden="true">${drawLocal(c[1],L,D,c[4])}</svg><b>${esc(c[2])}</b><span>${fmt(L*1000,0)} × ${fmt(D*1000,0)}</span></div>`;
+    }).join("");
+    return tiles ? `<div><h3>${esc(g.g)}</h3><div class="pal-grid">${tiles}</div></div>` : "";
+  }).join("");
+  $("#pal").innerHTML = html || `<p class="empty">Không có món khớp với "${esc(palQ)}".</p>`;
 }
+$("#palq").addEventListener("input", e=>{ palQ=e.target.value; renderPal(); });
+$("#palimp").addEventListener("click", ()=>{ view="admin"; astate.tab="libs"; renderAdmin(); route(); scrollTo(0,0); });
 const catOf = s => { const [a,b]=s.split(".").map(Number); return CATALOG[a].items[b]; };
 let pdrag=null, idrag=null;
 $("#ltabs").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
@@ -1589,9 +1662,9 @@ document.addEventListener("pointermove", e=>{
   if(inSvg && pdrag.moved){
     const q=svgPt(e), Dl=window.__last.p.D, [L,Dd]=catDims(pdrag.c);
     if(!pdrag.T) pdrag.T=buildTargets(window.__last.plan.floors[state.floor], window.__last.items, null);
-    const it={k:pdrag.c[1], n:pdrag.c[2], cx:q.x, cy:Dl-q.y, L, D:Dd, rot:0};
+    const it={k:pdrag.c[1], n:pdrag.c[2], cx:q.x, cy:Dl-q.y, L, D:Dd, rot:0, sym:pdrag.c[4]};
     const res=applySnap(it, pdrag.T, snapTol(), e.altKey); pdrag.pos=[res.cx,res.cy];
-    setLayer(`<g transform="translate(${res.cx} ${Dl-res.cy})" opacity="0.85"><g>${drawLocal(it.k,L,Dd)}</g></g>` + snapGuides(it,res));
+    setLayer(`<g transform="translate(${res.cx} ${Dl-res.cy})" opacity="0.85"><g>${drawLocal(it.k,L,Dd,it.sym)}</g></g>` + snapGuides(it,res));
     pdrag.gh.style.display="none";
   } else { pdrag.pos=null; setLayer(""); if(pdrag.moved) pdrag.gh.style.display="block"; }
 });
@@ -1655,7 +1728,7 @@ document.addEventListener("keydown", e=>{
 /* ================= QUẢN TRỊ ================= */
 let astate = {tab:"rules", src:"all", q:""};
 let GAL = SAMPLE_PLANS.map(x=>({...x}));
-const ATABS = {rules:"Tiêu chuẩn", rooms:"Quy chuẩn phòng", furn:"Nội thất", plans:"Mặt bằng mẫu", price:"Đơn giá", leads:"Khách tiềm năng"};
+const ATABS = {rules:"Tiêu chuẩn", rooms:"Quy chuẩn phòng", furn:"Nội thất", libs:"Thư viện", plans:"Mặt bằng mẫu", price:"Đơn giá", leads:"Khách tiềm năng"};
 
 function miniPlan(w,d){
   const s=Math.min(60/w,90/d); const W=w*s, D=d*s;
@@ -1670,7 +1743,7 @@ function renderAdmin(){
     <div class="kpi"><b>${PKGS.length}</b><span>Gói đơn giá</span></div>
     <div class="kpi"><b>${LEADS.length}</b><span>Khách tiềm năng</span></div>`;
   $("#atabs").innerHTML = Object.entries(ATABS).map(([k,v])=>`<button class="tab" role="tab" aria-selected="${k===astate.tab}" data-a="${k}">${v}</button>`).join("");
-  ["rules","rooms","furn","plans","price","leads"].forEach(k=>$("#a-"+k).classList.toggle("hidden", k!==astate.tab));
+  Object.keys(ATABS).forEach(k=>$("#a-"+k).classList.toggle("hidden", k!==astate.tab));
 
   // quy tắc
   $("#rsrc").innerHTML = [["all","Tất cả"],["13967",SRC["13967"]],["13967-PCCC",SRC["13967-PCCC"]],["HCM",SRC["HCM"]],["9411",SRC["9411"]],["NT",SRC["NT"]]].map(([k,v])=>`<button class="chip" aria-pressed="${astate.src===k}" data-s="${k}">${esc(v)}</button>`).join("");
@@ -1697,17 +1770,17 @@ function renderAdmin(){
 
   // mặt bằng mẫu
   const dirs = ["Bắc","Đông Bắc","Đông","Đông Nam","Nam","Tây Nam","Tây","Tây Bắc"];
-  $("#gal").innerHTML = GAL.map((g,i)=>`<div class="card">
-    <div class="ph">${g.src?`<img src="${g.src}" alt="${esc(g.name)}">`:miniPlan(g.w||5,g.d||20)}</div>
+  $("#gal").innerHTML = GAL.map((g,i)=>`<div class="card">${g.id&&canEdit?`<button class="del" type="button" data-del="${i}" aria-label="Xoá ${esc(g.name)}" title="Xoá mẫu">×</button>`:""}
+    <div class="ph">${g.image?`<img src="${esc(api.fileUrl(g.image))}" alt="${esc(g.name)}" loading="lazy">`:miniPlan(g.w||5,g.d||20)}</div>
     <div class="meta">
-      <input value="${esc(g.name)}" data-i="${i}" data-k="name" aria-label="Tên mẫu">
+      <fieldset ${canEdit?"":"disabled"}><input value="${esc(g.name)}" data-i="${i}" data-k="name" aria-label="Tên mẫu">
       <div class="row">
         <input type="number" step="0.1" value="${g.w||""}" placeholder="Rộng m" data-i="${i}" data-k="w" aria-label="Rộng">
         <input type="number" step="0.1" value="${g.d||""}" placeholder="Sâu m" data-i="${i}" data-k="d" aria-label="Sâu">
         <input type="number" value="${g.f||""}" placeholder="Số tầng" data-i="${i}" data-k="f" aria-label="Số tầng">
         <input type="number" value="${g.b||""}" placeholder="Phòng ngủ" data-i="${i}" data-k="b" aria-label="Phòng ngủ">
       </div>
-      <select data-i="${i}" data-k="dir" aria-label="Hướng">${dirs.map(d=>`<option ${d===g.dir?"selected":""}>${d}</option>`).join("")}</select>
+      <select data-i="${i}" data-k="dir" aria-label="Hướng">${g.dir?"":`<option value="">Hướng…</option>`}${dirs.map(d=>`<option ${d===g.dir?"selected":""}>${d}</option>`).join("")}</select></fieldset>
       ${g.demo?`<span class="pill info">Mẫu minh hoạ</span>`:(g.w&&g.d&&g.f&&g.b?`<span class="pill ok">Đã gắn nhãn</span>`:`<span class="pill warn">Thiếu nhãn</span>`)}
     </div></div>`).join("");
 
@@ -1728,17 +1801,173 @@ $("#addrule").addEventListener("submit", e=>{
   RULES.push([$("#ar-src").value,$("#ar-cat").value,$("#ar-par").value,$("#ar-cond").value||"—",$("#ar-val").value,$("#ar-art").value||"—"]);
   e.target.reset(); renderAdmin();
 });
-$("#upl").addEventListener("change", e=>{
-  [...e.target.files].forEach(file=>{
-    const rd = new FileReader();
-    rd.onload = ev=>{ GAL.unshift({name:file.name.replace(/\.[^.]+$/,""), src:ev.target.result, dir:"Đông Nam"}); renderAdmin(); };
-    rd.readAsDataURL(file);
-  });
-});
-$("#gal").addEventListener("change", e=>{
+const saveErr = e => alert(e && e.message || "Không lưu được");
+async function addPlans(files){
+  const bad=[];
+  for(const file of files){
+    if(!/^image\/(png|jpe?g|webp)$/.test(file.type) || file.size>ThuVien.MAX_FILE){ bad.push(file.name); continue; }
+    const name=file.name.replace(/\.[^.]+$/,"");
+    try{ GAL.unshift(await api.createSample({name:name.slice(0,120), ...ThuVien.planTags(name), image:await ThuVien.read(file,"readAsDataURL")})); }
+    catch(e){ renderAdmin(); saveErr(e); return; }
+  }
+  renderAdmin();
+  if(bad.length) alert("Chỉ nhận JPG, PNG, WebP tối đa 5 MB. Bỏ qua: "+bad.join(", "));
+}
+// kéo thả file vào vùng .drop
+function dropZone(el, fn){
+  ["dragenter","dragover"].forEach(t=>el.addEventListener(t, e=>{ e.preventDefault(); el.classList.add("over"); }));
+  ["dragleave","drop"].forEach(t=>el.addEventListener(t, e=>{ e.preventDefault(); el.classList.remove("over"); }));
+  el.addEventListener("drop", e=>{ const f=[...e.dataTransfer.files]; if(f.length) fn(f); });
+}
+dropZone($('label[for="upl"]'), addPlans);
+$("#upl").addEventListener("change", e=>{ const f=[...e.target.files]; e.target.value=""; addPlans(f); });
+$("#gal").addEventListener("change", async e=>{
   const t=e.target; if(t.dataset.i===undefined) return;
-  const g=GAL[+t.dataset.i]; g[t.dataset.k] = t.type==="number" ? +t.value : t.value; g.demo=false; renderAdmin();
+  const g=GAL[+t.dataset.i], k=t.dataset.k, v=t.type==="number" ? +t.value : t.value;
+  try{
+    // mẫu minh hoạ có sẵn: sửa lần đầu = lưu thành mẫu của công ty
+    const r = g.id ? await api.updateSample(g.id, {[k]:v}) : await api.createSample({name:g.name,w:g.w,d:g.d,f:g.f,b:g.b,dir:g.dir,[k]:v});
+    const at=GAL.indexOf(g); if(at>=0) GAL[at]=r;
+  }catch(er){ saveErr(er); }
+  renderAdmin();
 });
+$("#gal").addEventListener("click", async e=>{
+  const b=e.target.closest("[data-del]"); if(!b) return; const g=GAL[+b.dataset.del];
+  if(!confirm("Xoá mặt bằng mẫu \""+g.name+"\"?")) return;
+  try{ await api.deleteSample(g.id); GAL=GAL.filter(x=>x!==g); }catch(er){ saveErr(er); } renderAdmin();
+});
+
+/* ================= NHẬP THƯ VIỆN ================= */
+const LIB_CSV = `Tên;Loại;Nhóm;Dài (mm);Sâu (mm);Cao (mm);Hình
+Giường 1m8;Giường;Phòng ngủ;1800;2000;450;
+Giường 1m6;Giường;Phòng ngủ;1600;2000;450;
+Giường 1m2;Giường;Phòng ngủ;1200;2000;450;
+Tab đầu giường;Tab đầu giường;Phòng ngủ;450;400;500;
+Tủ áo 2 cánh;Tủ áo;Phòng ngủ;1000;600;2200;
+Tủ áo 4 cánh;Tủ áo;Phòng ngủ;2000;600;2200;
+Bàn trang điểm;Bàn làm việc;Phòng ngủ;1000;450;750;
+Bàn làm việc 1m2;Bàn làm việc;Phòng ngủ;1200;600;750;
+Sofa đơn;Sofa;Khách & sinh hoạt;900;850;800;
+Sofa 2 chỗ;Sofa;Khách & sinh hoạt;1600;850;800;
+Sofa 3 chỗ;Sofa;Khách & sinh hoạt;2200;850;800;
+Bàn trà;Bàn;Khách & sinh hoạt;1100;600;420;
+Kệ tivi 2m;Kệ tivi;Khách & sinh hoạt;2000;400;500;
+Tủ giày;Kệ;Khách & sinh hoạt;1000;350;1000;
+Bàn thờ;Bàn thờ;Khách & sinh hoạt;1530;610;1270;
+Bàn ăn 4 ghế;Bàn ăn kèm ghế;Bếp & ăn;1200;800;750;
+Bàn ăn 8 ghế;Bàn ăn kèm ghế;Bếp & ăn;2200;1000;750;
+Đảo bếp;Tủ bếp;Bếp & ăn;1800;900;900;
+Tủ lạnh 2 cánh;Tủ lạnh;Bếp & ăn;900;700;1780;
+Bồn cầu;Bồn cầu;Vệ sinh & giặt;400;700;780;
+Lavabo tủ 800;Lavabo;Vệ sinh & giặt;800;500;850;
+Bồn tắm;Khác;Vệ sinh & giặt;1700;750;580;
+Vách tắm 900;Vách tắm;Vệ sinh & giặt;900;900;2000;
+Máy giặt;Máy giặt;Vệ sinh & giặt;600;600;850;
+Xe máy;Xe máy;Xe & kinh doanh;1900;700;1100;`;
+// parent.decoxMatBangApi: MatBang.jsx; canEdit do máy chủ trả (admin / subadmin), máy chủ vẫn kiểm lại mọi lần ghi
+const api = parent.decoxMatBangApi;
+let canEdit = false, loadErr = "";
+let draft = null;   // {items:[...], errors:[...]} đang chờ lưu
+function libMsg(html){ $("#lb-msg").innerHTML = html||""; }
+function setDraft(r){
+  const over = r.items.length>ThuVien.MAX_ITEMS;
+  draft = {items:r.items.slice(0,ThuVien.MAX_ITEMS)};
+  if(r.name && !$("#lb-name").value) $("#lb-name").value=r.name.slice(0,60);
+  if(r.source && !$("#lb-src").value) $("#lb-src").value=r.source.slice(0,160);
+  const errs=(r.errors||[]).concat(over?["Chỉ lấy "+ThuVien.MAX_ITEMS+" món đầu"]:[]);
+  libMsg(errs.length ? `<ul class="lib-err">${errs.slice(0,20).map(x=>`<li>${esc(x)}</li>`).join("")}${errs.length>20?`<li>… và ${errs.length-20} lỗi khác</li>`:""}</ul>` : "");
+  if(!draft.items.length) draft=null;
+  renderDraft();
+}
+const draftState = it => !ThuVien.valid(it) ? ["bad", it.name?"Sai kích thước":"Thiếu tên"] : it.guess ? ["warn","Đoán đơn vị"] : ["ok","Sẵn sàng"];
+function draftCount(){ const n=draft.items.length, ok=draft.items.filter(ThuVien.valid).length, g=draft.items.filter(i=>i.guess&&ThuVien.valid(i)).length;
+  $("#lb-count").textContent = `${ok} / ${n} món hợp lệ`+(g?` · ${g} món tự đoán đơn vị, hãy xem lại kích thước`:"")+(ok<n?" · món chưa hợp lệ sẽ không được lưu":""); $("#lb-save").disabled=!ok; }
+function draftPic(it){ const L=it.L||1, D=it.D||1; if(it.sym) return `<svg viewBox="0 0 48 36" aria-hidden="true"><rect width="48" height="36" fill="#fff"/><image href="${esc(it.sym)}" width="48" height="36"/></svg>`;
+  return `<svg viewBox="${-L/2-0.05} ${-D/2-0.55} ${L+0.1} ${D+1.1}" aria-hidden="true">${drawLocal(it.kind,L,it.kind==="dset"?D+1:D)}</svg>`; }
+function renderDraft(){
+  $("#lb-prev").classList.toggle("hidden", !draft); if(!draft) return;
+  const ks=Object.entries(ThuVien.KINDS);
+  $("#lb-table").innerHTML = `<thead><tr><th>Hình</th><th>Tên</th><th>Loại</th><th>Nhóm</th><th class="r">Dài (mm)</th><th class="r">Sâu (mm)</th><th class="r">Cao (mm)</th><th>Tình trạng</th><th></th></tr></thead><tbody>${draft.items.map((it,i)=>{ const s=draftState(it);
+    const nb=(k,l)=>`<td class="r"><input type="number" min="30" max="15000" value="${it[k]?Math.round(it[k]*1000):""}" data-d="${i}" data-k="${k}" aria-label="${l} ${esc(it.name)}"></td>`;
+    return `<tr><td class="lib-pic">${draftPic(it)}</td><td><input value="${esc(it.name)}" data-d="${i}" data-k="name" style="min-width:150px" aria-label="Tên"></td><td><select data-d="${i}" data-k="kind" style="min-width:120px" aria-label="Loại">${ks.map(([k,v])=>`<option value="${k}" ${k===it.kind?"selected":""}>${v}</option>`).join("")}</select></td><td><input value="${esc(it.group)}" data-d="${i}" data-k="group" style="min-width:120px" aria-label="Nhóm"></td>${nb("L","Dài")}${nb("D","Sâu")}${nb("H","Cao")}<td><span class="pill ${s[0]}">${s[1]}</span></td><td><button class="btn ghost sm" type="button" data-dx="${i}" aria-label="Bỏ ${esc(it.name)}">×</button></td></tr>`; }).join("")}</tbody>`;
+  draftCount();
+}
+function renderLibs(){
+  $("#lb-list").innerHTML = `<thead><tr><th>Thư viện đã nhập</th><th>Nguồn / quyền sử dụng</th><th class="r">Số món</th><th>Ngày nhập</th><th>Đang dùng</th><th></th></tr></thead><tbody>${LIBS.length ? LIBS.map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.source||"—")}</td><td class="r num">${l.count}</td><td class="num">${new Date(l.createdAt).toLocaleDateString("vi-VN")}</td><td><input type="checkbox" data-lon="${l.id}" ${l.enabled?"checked":""} ${canEdit?"":"disabled"} aria-label="Dùng ${esc(l.name)}"></td><td><div class="lib-acts"><button class="btn ghost sm" type="button" data-lex="${l.id}">Xuất JSON</button>${canEdit?`<button class="btn ghost sm" type="button" data-ldel="${l.id}">Xoá</button>`:""}</div></td></tr>`).join("") : `<tr><td colspan="6" class="empty">${canEdit?"Chưa có thư viện nào. Chọn file ở trên, hoặc bấm \"Nạp bộ mẫu\" để thử.":"Công ty chưa có thư viện nào."}</td></tr>`}</tbody>`;
+}
+function libsChanged(){ rebuildCatalog(); renderPal(); renderLibs(); render(); }
+function download(name, text, type){ const u=URL.createObjectURL(new Blob([text],{type})), a=document.createElement("a"); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000); }
+async function readLibFiles(files){ libMsg(`<p class="note" style="margin:0">Đang đọc ${files.length} file…</p>`); setDraft(await ThuVien.fromFiles(files, $("#lb-unit").value)); if(draft && !$("#lb-name").value) $("#lb-name").value=files[0].name.replace(/\.[^.]+$/,"").slice(0,60); }
+function readLibText(t){ try{ setDraft(ThuVien.fromText(t, $("#lb-unit").value)); }catch(e){ draft=null; renderDraft(); libMsg(`<ul class="lib-err"><li>${esc(e.message)}</li></ul>`); } }
+dropZone($('label[for="lb-files"]'), readLibFiles);
+$("#lb-files").addEventListener("change", e=>{ const f=[...e.target.files]; e.target.value=""; if(f.length) readLibFiles(f); });
+$("#lb-paste").addEventListener("click", ()=>readLibText($("#lb-text").value));
+$("#lb-sample").addEventListener("click", ()=>{ $("#lb-name").value="Bộ mẫu DECOX"; $("#lb-src").value="Kích thước thông dụng, DECOX tự lập"; readLibText(LIB_CSV); });
+$("#lb-tpl").addEventListener("click", ()=>download("mau-thu-vien-noi-that.csv", "\ufeff"+LIB_CSV, "text/csv"));
+$("#lb-cancel").addEventListener("click", ()=>{ draft=null; libMsg(""); renderDraft(); });
+$("#lb-table").addEventListener("change", e=>{
+  const t=e.target; if(t.dataset.d===undefined) return; const it=draft.items[+t.dataset.d], k=t.dataset.k;
+  if(["L","D","H"].includes(k)){ it[k]=Math.round(+t.value||0)/1000; it.guess=false; } else it[k]=t.value.trim();
+  const tr=t.closest("tr"), s=draftState(it), p=tr.querySelector(".pill"); p.className="pill "+s[0]; p.textContent=s[1]; tr.querySelector(".lib-pic").innerHTML=draftPic(it); draftCount();
+});
+$("#lb-table").addEventListener("click", e=>{ const b=e.target.closest("[data-dx]"); if(!b) return; draft.items.splice(+b.dataset.dx,1); if(!draft.items.length) draft=null; renderDraft(); });
+$("#lb-save").addEventListener("click", async ()=>{
+  const items=draft.items.filter(ThuVien.valid).map(({guess,pic,...it})=>({...it, group:it.group||"Khác"})); if(!items.length) return;
+  const data={name:$("#lb-name").value.trim()||"Thư viện "+(LIBS.length+1), source:$("#lb-src").value.trim(), items};
+  const btn=$("#lb-save"); btn.disabled=true; let lib;
+  try{ lib=await api.createLibrary(data); }catch(e){ saveErr(e); btn.disabled=false; return; }
+  LIBS.push(lib); draft=null; $("#lb-name").value=$("#lb-src").value=$("#lb-text").value=""; renderDraft(); libsChanged();
+  libMsg(`<div class="okmsg">Đã lưu "${esc(lib.name)}" (${items.length} món). Mở "Thiết kế cho khách" ▸ Thư viện nội thất để kéo vào mặt bằng.</div>`);
+});
+const libOf = id => LIBS.find(x=>String(x.id)===id);
+async function withItems(l){ if(!l.items) l.items=(await api.getLibrary(l.id)).items; return l; }
+$("#lb-list").addEventListener("change", async e=>{
+  const l=libOf(e.target.dataset.lon); if(!l) return; const on=e.target.checked;
+  try{ if(on) await withItems(l); await api.updateLibrary(l.id,{enabled:on}); l.enabled=on; }catch(er){ saveErr(er); }
+  libsChanged();
+});
+$("#lb-list").addEventListener("click", async e=>{
+  const x=e.target.closest("[data-lex]"), d=e.target.closest("[data-ldel]");
+  if(x){ const l=libOf(x.dataset.lex); try{ await withItems(l); }catch(er){ saveErr(er); return; } download("thu-vien-"+(ThuVien.bare(l.name).replace(/ /g,"-")||"decox")+".json", JSON.stringify({schema:"decox-library/1", name:l.name, source:l.source, unit:"m", items:l.items.map(i=>({name:i.name,kind:i.kind,group:i.group,length:i.L,depth:i.D,height:i.H,image:i.sym||undefined}))}, null, 1), "application/json"); }
+  if(d){ const l=libOf(d.dataset.ldel); if(!confirm("Xoá thư viện \""+l.name+"\" ("+l.count+" món)? Cả công ty sẽ không dùng được nữa.")) return;
+    try{ await api.deleteLibrary(l.id); }catch(er){ saveErr(er); return; } LIBS=LIBS.filter(i=>i!==l); libsChanged(); }
+});
+function showAccess(){
+  const t = loadErr ? loadErr : canEdit ? "" : "Bạn đang xem. Chỉ quản trị công ty được thêm, sửa, xoá thư viện và mặt bằng mẫu.";
+  ["#lb-state","#pl-state"].forEach(s=>{ $(s).className = t ? (loadErr?"lib-err":"note") : "hidden"; $(s).style.padding = loadErr?"10px 12px":""; $(s).textContent = t; });
+  $("#lb-edit").classList.toggle("hidden", !canEdit);
+  $('label[for="upl"]').classList.toggle("hidden", !canEdit);
+  $("#palimp").textContent = canEdit ? "Nhập thư viện" : "Xem thư viện";
+}
+// dữ liệu bản trước lưu ở trình duyệt này: mời đưa lên máy chủ
+async function checkLocal(){
+  if(!canEdit) return;
+  try{
+    const [libs, plans] = await Promise.all([ThuVien.store.all("libs"), ThuVien.store.all("plans")]);
+    $("#lb-local").classList.toggle("hidden", !(libs.length+plans.length));
+    $("#lb-push").textContent = `Đưa ${libs.length} thư viện, ${plans.length} mặt bằng mẫu đang lưu trên máy này lên máy chủ`;
+  }catch(e){ /* trình duyệt chặn IndexedDB: không có dữ liệu cũ */ }
+}
+$("#lb-push").addEventListener("click", async ()=>{
+  const b=$("#lb-push"); b.disabled=true;
+  try{
+    for(const l of await ThuVien.store.all("libs")){ LIBS.push(await api.createLibrary({name:l.name, source:l.source, items:l.items})); await ThuVien.store.del("libs", l.id); }
+    for(const p of await ThuVien.store.all("plans")){ GAL.unshift(await api.createSample({name:p.name, w:p.w, d:p.d, f:p.f, b:p.b, dir:p.dir, image:p.src})); await ThuVien.store.del("plans", p.id); }
+  }catch(e){ saveErr(e); }
+  b.disabled=false; libsChanged(); renderAdmin(); checkLocal();
+});
+async function loadStore(){
+  try{
+    const r = await api.load();
+    canEdit = !!r.canEdit; LIBS = r.libraries;
+    GAL = r.samples.concat(GAL.filter(g=>g.demo && !r.samples.some(p=>p.name===g.name)));
+    const bad = (await Promise.allSettled(LIBS.filter(l=>l.enabled).map(withItems))).find(x=>x.status==="rejected");
+    if(bad) throw bad.reason;
+    loadErr = "";
+  }catch(e){ loadErr = "Không tải được thư viện: "+(e && e.message || e); }
+  showAccess(); libsChanged(); renderAdmin(); checkLocal();
+}
+
 $("#a-rooms").addEventListener("change", e=>{
   const t=e.target; if(!t.dataset.rs) return; const R=ROOM_STD[t.dataset.rs];
   if(t.dataset.f==="light") R.light = t.checked?1:0; else { const v=+t.value; if(v>0) R[t.dataset.f]=v; }
@@ -1770,7 +1999,7 @@ function route(){
 }
 $(".nav").addEventListener("click", e=>{ const a=e.target.closest("a"); if(!a) return; e.preventDefault(); view = a.id==="nav-admin" ? "admin" : "design"; route(); scrollTo(0,0); });
 
-renderPkg(); renderProg(); renderPal(); renderSnapbar(); render(); renderAdmin(); route();
+renderPkg(); renderProg(); renderPal(); renderSnapbar(); render(); renderAdmin(); route(); loadStore();
 </script>
 </body>
 </html>

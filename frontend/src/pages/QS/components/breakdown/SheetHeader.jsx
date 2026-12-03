@@ -23,9 +23,10 @@ const pad2 = n => (n < 10 ? '0' : '') + n
    Quyền mục nhỏ của tab Bóc tách: kpiChuaVat / kpiVat / kpiTong, viewSheet / viewPlain (thiếu 1 thì bỏ nút chuyển), tree, catalog (nút ẩn / hiện cột hạng mục);
    colTools do BreakdownTab truyền hideCols */
 export default function SheetHeader({
-  count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
+  count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, vatTien, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
   colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset, presetOpen,
 }) {
+  // vatTien (tuỳ chọn, phiếu IT #63): tiền VAT đã tính theo % từng dòng khi có dòng đặt VAT riêng
   /* Nút gập dải tổng tiền (^) đã bỏ: tổng tiền nằm trên băng dự án (có nút gập riêng); trạng thái qs_fold.totals cũ bỏ qua */
   const collapsed = false
   const qi = useQsItem()
@@ -33,7 +34,7 @@ export default function SheetHeader({
   const pcSlot = usePcTotalsEl()
   const pcNode = usePcNodeEl()
   const oneRow = collapsed || !!pcSlot
-  const vatAmount = Math.round(subtotal * (Number(vat) || 0) / 100)
+  const vatAmount = vatTien != null ? vatTien : Math.round(subtotal * (Number(vat) || 0) / 100)
   const preset = `${colsShown}/${colsTotal}`
   /* Cột hiển thị + chọn nhanh bộ cột chung 1 khung (.qs-colmod); trên băng dự án nút bộ cột chỉ còn biểu tượng
      (tên bộ đang bật + số cột ở chú thích khi rê chuột) */
@@ -58,7 +59,7 @@ export default function SheetHeader({
         <b>{colDenied('boc', 'kpiVat') ? (Number(vat) || 0) : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" max="100" value={Number(vat) || 0} onCommit={onVatHm} />}%</b>
       </span>
     ),
-    qi('boc', 'kpiTong') && <span className="qs-bd-tg" title={coVat ? 'Đã gồm VAT ' + (Number(vat) || 0) + '% = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án' : undefined}>
+    qi('boc', 'kpiTong') && <span className="qs-bd-tg" title={coVat ? (vatTien != null ? 'Đã gồm VAT theo từng dòng (cột VAT (%))' : 'Đã gồm VAT ' + (Number(vat) || 0) + '%') + ' = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án' : undefined}>
       <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{dong(subtotal + vatAmount)}</b>
     </span>,
   ].filter(Boolean)

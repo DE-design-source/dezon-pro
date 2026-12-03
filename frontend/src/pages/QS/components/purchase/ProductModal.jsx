@@ -112,8 +112,8 @@ function Specs({ p, specs, ng }) {
       <>
         <Section title="Key Product Info|Thông tin chính" rows={rows(M.chinh).concat(chung)} />
         <Section title="Electrical Specifications|Thông số điện & an toàn" rows={rows(M.dien)} />
-        <Section title={(h.loai === 'oc' ? 'USB / Signal / Smart|' : 'Smart & Control|') + M.tenTm} rows={rows(M.tm)} />
-        <Section title="Installation Specifications|Thông số lắp đặt" rows={rows(['KIỂU LẮP ĐẶT', 'SỐ MODULE CHIẾM (ô)', '@KT', 'LOẠI ĐẾ TƯƠNG THÍCH', 'ĐỘ SÂU HỘP ÂM TỐI THIỂU (mm)', 'TIẾT DIỆN DÂY TỐI ĐA (mm²)'])} />
+        <Section title={(h.loai === 'oc' ? 'USB / Signal / Smart|' : M.lapHien ? 'Environment & Packaging|' : 'Smart & Control|') + M.tenTm} rows={rows(M.tm)} />
+        <Section title="Installation Specifications|Thông số lắp đặt" rows={rows(M.lapHien || ['KIỂU LẮP ĐẶT', 'SỐ MODULE CHIẾM (ô)', '@KT', 'LOẠI ĐẾ TƯƠNG THÍCH', 'ĐỘ SÂU HỘP ÂM TỐI THIỂU (mm)', 'TIẾT DIỆN DÂY TỐI ĐA (mm²)'])} />
         {tn}
       </>
     )

@@ -288,7 +288,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       const t = e.target
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) && cd.getData('text/plain')) return
       e.preventDefault()
-      const isImg = f => String(f.type || '').indexOf('image/') === 0 || /\.jfif$/i.test(f.name || '')
+      const isImg = f => String(f.type || '').indexOf('image/') === 0 || String(f.type || '').indexOf('video/') === 0 || /\.(jfif|mp4|mov|m4v)$/i.test(f.name || '')
       const imgs = fs.filter(isImg)
       const others = fs.filter(f => !isImg(f))
       if (imgs.length && imgBoxRef.current) imgBoxRef.current.add(imgs)
@@ -835,7 +835,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
             {/* Concept | Hình đính kèm | Tệp đính kèm trên 1 hàng (MarkUp 2026-11-16 16:20), màn hẹp tự xuống dòng */}
             <div className="kd-lf-adv3">
               <div className="kd-field"><label>Concept / Ý tưởng thiết kế</label><AutoTextarea active={open && advOpen} rows={3} placeholder="Mô tả phong cách, ý tưởng thiết kế mong muốn của khách hàng..." value={form.concept} onChange={e => set('concept', e.target.value)} /></div>
-              <AttachBox ref={imgBoxRef} kind="img" label="Hình đính kèm" items={attach.img} onChange={img => setAttach(a => ({ ...a, img }))} onBusy={setImgBusy} />
+              <AttachBox ref={imgBoxRef} kind="imgv" label="Hình đính kèm" items={attach.img} onChange={img => setAttach(a => ({ ...a, img }))} onBusy={setImgBusy} />
               <AttachBox ref={fileBoxRef} kind="file" label="Tệp đính kèm" items={attach.file} onChange={file => setAttach(a => ({ ...a, file }))} onBusy={setFileBusy} />
             </div>
             {/* Ảnh sổ đỏ / giấy tờ đất: riêng với Hình đính kèm để hồ sơ hiện thành mục Sổ đỏ */}

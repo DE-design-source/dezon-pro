@@ -291,14 +291,16 @@ func TestItemSave(t *testing.T) {
 		}
 		return r.va, ghi, err
 	}
+	// Phiếu IT #19: cùng mã + biến thể nhưng khác thương hiệu / NCC là sản phẩm mới, nên muốn cập nhật spMau (Duhal) phải gửi
+	// cùng thương hiệu; gửi thương hiệu khác là đường tạo mới.
 	d := func() *omap.Map {
-		return omap.Of("TÊN SẢN PHẨM", "Đèn A", "MÃ SẢN PHẨM", " A-1 ", "THƯƠNG HIỆU", "Khác", "GIÁ BÁN LẺ", 5.0, "CHIẾT KHẤU ĐẠI LÝ (%)", 9.0)
+		return omap.Of("TÊN SẢN PHẨM", "Đèn A2", "MÃ SẢN PHẨM", " A-1 ", "THƯƠNG HIỆU", "Duhal", "GIÁ BÁN LẺ", 5.0, "CHIẾT KHẤU ĐẠI LÝ (%)", 9.0)
 	}
 	// trúng sản phẩm đang có: số bị ẩn giữ nguyên, cột khác vẫn lưu, không sửa thân gửi lên
 	b := d()
 	va, _, err := save(itemAccess{an: tap("von", "giaNCC")}, true, b)
-	if err != nil || len(va) != 1 || va[0].Val("gia_ban_le") != 1000000.0 || va[0].Val("ck_dai_ly_pct") != 30.0 || va[0].Val("thuong_hieu") != "Khác" ||
-		va[0].Val("ma_sp") != " A-1 " {
+	if err != nil || len(va) != 1 || va[0].Val("gia_ban_le") != 1000000.0 || va[0].Val("ck_dai_ly_pct") != 30.0 || va[0].Val("ten_sp") != "Đèn A2" ||
+		va[0].Val("thuong_hieu") != "Duhal" || va[0].Val("ma_sp") != " A-1 " {
 		t.Errorf("%v %s", err, js(va))
 	}
 	if js(b) != js(d()) {
@@ -308,16 +310,31 @@ func TestItemSave(t *testing.T) {
 	if _, ghi, err := save(itemAccess{an: tap("von")}, false, d()); err != nil || strings.Contains(ghi, "ck_dai_ly_pct") || !strings.Contains(ghi, `"gia_ban_le":5`) {
 		t.Errorf("%v %s", err, ghi)
 	}
-	// chỉ bị bỏ quyền sửa: đổi sản phẩm đang có -> 403; giá trị cũ -> được
+	// chỉ bị bỏ quyền sửa: đổi sản phẩm đang có (cùng hãng, khác chữ) -> 403; giá trị cũ -> được
 	sua := itemAccess{bo: tap("sanpham/thuong_hieu/edit")}
-	if va, _, err := save(sua, true, d()); !la403(err, "Bạn chưa được cấp quyền sửa Thương hiệu ở QS") || len(va) > 0 {
+	if va, _, err := save(sua, true, d().Set("THƯƠNG HIỆU", "duhal")); !la403(err, "Bạn chưa được cấp quyền sửa Thương hiệu ở QS") || len(va) > 0 {
 		t.Errorf("%v %v", err, va)
 	}
-	if _, _, err := save(sua, true, d().Set("THƯƠNG HIỆU", "Duhal")); err != nil {
-		t.Error(err)
+	if va, _, err := save(sua, true, d()); err != nil || len(va) != 1 {
+		t.Errorf("%v %v", err, va)
+	}
+	// khác thương hiệu: không đụng spMau, đi đường tạo mới (cột thường theo quyền thêm)
+	if va, ghi, err := save(sua, true, d().Set("THƯƠNG HIỆU", "Khác")); err != nil || len(va) > 0 || !strings.Contains(ghi, "Khác") {
+		t.Errorf("%v %v %s", err, va, ghi)
+	}
+	// mục khác bị bỏ quyền sửa vẫn chặn khi cập nhật đúng sản phẩm; khác hãng thì xét như tạo mới (không có tab Nhập dữ liệu -> 403)
+	suaGia := itemAccess{bo: tap("sanpham/gia_ban_le/edit"), khong: tap("import/create", "import/view")}
+	if va, _, err := save(suaGia, true, d()); !la403(err, "Bạn chưa được cấp quyền sửa Giá bán lẻ ở QS") || len(va) > 0 {
+		t.Errorf("%v %v", err, va)
+	}
+	if va, _, err := save(suaGia, true, d().Set("GIÁ BÁN LẺ", 1000000.0)); err != nil || len(va) != 1 {
+		t.Errorf("%v %v", err, va)
+	}
+	if va, ghi, err := save(suaGia, true, d().Set("THƯƠNG HIỆU", "Khác")); !la403(err, "Bạn chưa được cấp quyền sửa Giá bán lẻ ở QS") || len(va) > 0 || ghi != "" {
+		t.Errorf("%v %v %s", err, va, ghi)
 	}
 	// tạo mới: cột thường theo quyền thêm; giá theo ô ở tab Nhập dữ liệu, không có tab đó -> 403
-	if _, ghi, err := save(sua, false, d()); err != nil || !strings.Contains(ghi, "Khác") {
+	if _, ghi, err := save(sua, false, d()); err != nil || !strings.Contains(ghi, "Duhal") {
 		t.Errorf("%v %s", err, ghi)
 	}
 	gia := tap("sanpham/gia_ban_le/edit")
@@ -329,15 +346,15 @@ func TestItemSave(t *testing.T) {
 	}
 	// chỉ có tab Nhập dữ liệu và bị bỏ ô %Chiết khấu: bỏ nhãn, giữ giá đang lưu
 	nhap := itemAccess{bo: tap("import/ckDaiLy/view"), khong: tap("sanpham/view", "sanpham/create", "sanpham/edit")}
-	if va, _, err := save(nhap, true, d()); err != nil || va[0].Val("ck_dai_ly_pct") != 30.0 || va[0].Val("gia_ban_le") != 5.0 {
+	if va, _, err := save(nhap, true, d()); err != nil || len(va) != 1 || va[0].Val("ck_dai_ly_pct") != 30.0 || va[0].Val("gia_ban_le") != 5.0 {
 		t.Errorf("%v %s", err, js(va))
 	}
 	if _, ghi, err := save(nhap, false, d()); err != nil || strings.Contains(ghi, "ck_dai_ly_pct") {
 		t.Errorf("%v %s", err, ghi)
 	}
-	// nhập hàng loạt: dòng bị 403 vào errors, không hỏng cả lô
+	// nhập hàng loạt: dòng bị 403 (sửa chữ thương hiệu của spMau) vào errors, không hỏng cả lô
 	s, _, _, ctx := itemSvc(sua, spMau)
-	out, err := s.ImportGated(ctx, itemActor, []any{omap.Of("_raw", omap.Of("TÊN SẢN PHẨM", "Đèn A", "MÃ SẢN PHẨM", "A-1", "THƯƠNG HIỆU", "Khác"))})
+	out, err := s.ImportGated(ctx, itemActor, []any{omap.Of("_raw", omap.Of("TÊN SẢN PHẨM", "Đèn A", "MÃ SẢN PHẨM", "A-1", "THƯƠNG HIỆU", "duhal"))})
 	if err != nil || !strings.Contains(js(out), "Bạn chưa được cấp quyền sửa Thương hiệu ở QS") {
 		t.Errorf("%v %s", err, js(out))
 	}

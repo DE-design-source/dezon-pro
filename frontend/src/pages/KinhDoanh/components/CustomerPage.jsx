@@ -3,6 +3,7 @@ import { STAGES, STAGE_LABEL, DEPT_LABEL } from '../../../data/kinhDoanhData'
 import { useKdMap, saveKdOptions, useTenNguon } from './ShortlistSelect'
 import { fmtTy, stageAccent, lmInitials, boqOf } from '../utils'
 import { mediaUrl } from '../../QS/api/files'
+import { AttThumb } from './AttachBox'
 import { MonthCalendar, TimeWheel } from './IosWheel'
 import DatePicker from '../../../components/ui/DatePicker'
 import RichNote from './RichNote'
@@ -407,7 +408,7 @@ export default function CustomerPage({ lead: l, interactions, onAddInteraction, 
               </DSec>
               <DSec id="hinh" title={'Hình đính kèm' + (imgs.length ? ' (' + imgs.length + ')' : '')} fold={fold} onFold={onFold}>
                 {imgs.length ? (
-                  <div className="kd-cp-imgs">{imgs.map((it, i) => <a key={i} href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" title={it.name}><img src={mediaUrl(it.url)} alt={it.name} /></a>)}</div>
+                  <div className="kd-cp-imgs">{imgs.map((it, i) => <a key={i} href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" title={it.name}><AttThumb it={it}/></a>)}</div>
                 ) : <em className="kd-cp-dnone">Chưa có hình</em>}
               </DSec>
               <DSec id="tep" title={'Tệp đính kèm' + (docs.length ? ' (' + docs.length + ')' : '')} fold={fold} onFold={onFold}>

@@ -13,8 +13,10 @@ import './common.css'
      inline     danh sách nằm trong luồng (đẩy nội dung xuống) - dùng trong popup tự cuộn, tránh bị cắt
      multi      chọn nhiều: value = mảng giá trị, onChange(mảng mới); mỗi dòng có ô đánh dấu, danh sách giữ mở,
                 chân danh sách: Đã chọn n · Chọn n kết quả (khi đang gõ) · Bỏ chọn · Xong
-     className  thêm cho khung */
-export default function SearchSelect({ value, options, onChange, allLabel = 'Tất cả', inline, className, multi }) {
+     className  thêm cho khung
+     placeholder chữ khi chưa chọn (mặc định "<allLabel> - gõ để tìm")
+     inRef      ref nhận ô gõ (để nơi khác focus vào) */
+export default function SearchSelect({ value, options, onChange, allLabel = 'Tất cả', inline, className, multi, placeholder, inRef }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [hi, setHi] = useState(0)
@@ -59,7 +61,7 @@ export default function SearchSelect({ value, options, onChange, allLabel = 'T�
     <div className={'qsc-ss' + (open ? ' open' : '') + (inline ? ' inline' : '') + (has ? ' has' : '') + (multi ? ' multi' : '') + (className ? ' ' + className : '')} ref={box}>
       <div className="qsc-ss-in" onMouseDown={e => { if (e.target !== inp.current) { e.preventDefault(); if (inp.current) inp.current.focus() } }}>
         <Icon name="search" size={13} />
-        <input ref={inp} value={open ? q : shownLb} placeholder={open && multi && sel.length ? 'Gõ để tìm thêm…' : (shownLb || ((allLabel || 'Chọn') + ' - gõ để tìm'))}
+        <input ref={el => { inp.current = el; if (inRef) inRef.current = el }} value={open ? q : shownLb} placeholder={open && multi && sel.length ? 'Gõ để tìm thêm…' : (shownLb || placeholder || ((allLabel || 'Chọn') + ' - gõ để tìm'))}
           onFocus={() => { setOpen(true); setHi(0) }} onChange={e => { setQ(e.target.value); setOpen(true); setHi(e.target.value.trim() && allLabel != null ? 1 : 0) }} onKeyDown={key} />
         {multi && sel.length > 0 && <b className="cnt" title={sel.map(lbOf).join(', ')}>{sel.length}</b>}
         {has && !open && allLabel != null

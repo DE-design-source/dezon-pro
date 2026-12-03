@@ -65,6 +65,19 @@ func cellOfLine(l any, k any) (any, bool) {
 	return nil, false
 }
 
+// lineVatPct: % VAT riêng của dòng (extra.vatPct, phiếu IT #63); ok = false khi dòng theo VAT hạng mục / dự án.
+func lineVatPct(l any) (float64, bool) {
+	v := jsval.GetPath(l, "extra", "vatPct")
+	if jsval.IsNullish(v) || jsval.StrictEquals(v, "") {
+		return 0, false
+	}
+	n := jsval.ToNumber(v)
+	if n != n {
+		return 0, false
+	}
+	return n, true
+}
+
 // px (X:75): bề rộng pixel -> bề rộng cột Excel.
 func px(w float64) float64 {
 	if w == 0 || w != w {
@@ -607,6 +620,14 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 					}
 				case "thanhTienBan":
 					cell.set(jsval.Get(l, "thanhTienBan"))
+				case "vat": // VAT % của dòng (phiếu IT #63): extra.vatPct, chưa đặt thì % của hạng mục
+					if v, ok := lineVatPct(l); ok {
+						cell.set(v)
+					} else if vatPct >= 0 {
+						cell.set(vatPct)
+					} else {
+						cell.set("")
+					}
 				default:
 					if cv, ok := cellOfLine(l, c.K); ok {
 						cell.set(cv)
@@ -668,8 +689,31 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 	ws.cell(r, ttCol).numFmt(fmtInt)
 	ws.cell(r, ttCol).font(xFont{Name: "Arial", Bold: true, Size: 11, Color: "FF8F6F42"})
 	// VAT của riêng hạng mục (% đặt ở Bóc tách) + THÀNH TIỀN (VAT), như 3 ô ở đầu trang hạng mục trên bản xem trước
-	if vatPct >= 0 && !anTT {
+	// dòng có VAT riêng (extra.vatPct, phiếu IT #63): VAT = tổng từng dòng × % của dòng (dòng chưa đặt theo % hạng mục)
+	rieng, vatDong, pcts := false, 0.0, map[float64]bool{}
+	for _, l := range items {
+		vl, ok := lineVatPct(l)
+		if ok {
+			rieng = true
+		} else {
+			vl = max(vatPct, 0)
+		}
+		pcts[vl] = true
+		vatDong += nz(jsval.Get(l, "thanhTienBan")) * vl / 100
+	}
+	if (vatPct >= 0 || rieng) && !anTT {
 		vat := qscore.Round0(nz(catTotal) * vatPct / 100)
+		nhanPct := jsval.ToString(vatPct) + "%"
+		if rieng {
+			vat = qscore.Round0(vatDong)
+			if len(pcts) > 1 {
+				nhanPct = "(theo từng dòng)"
+			} else {
+				for k := range pcts {
+					nhanPct = jsval.ToString(k) + "%"
+				}
+			}
+		}
 		dong := func(nhan string, v float64, nen, chu string) {
 			r++
 			for t := 1; t <= ncol; t++ {
@@ -682,7 +726,7 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 			ws.cell(r, ttCol).numFmt(fmtInt)
 			ws.cell(r, ttCol).font(xFont{Name: "Arial", Bold: true, Size: 11, Color: chu})
 		}
-		dong("VAT "+jsval.ToString(vatPct)+"%", vat, "FFEEF1F5", "FF12233A")
+		dong("VAT "+nhanPct, vat, "FFEEF1F5", "FF12233A")
 		dong("THÀNH TIỀN (VAT)", nz(catTotal)+vat, mauNavy2, mauWhite)
 	}
 	lastRow := r
