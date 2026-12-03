@@ -62,7 +62,7 @@ function InfoForm({ a, sec, infoU }) {
   )
 }
 
-export default function PtDetail() {
+export default function PtDetail({ width } = {}) {
   useQsItem()
   const tpl = usePtTemplate()
   const detail = usePtUi(s => s.detail)
@@ -106,7 +106,7 @@ export default function PtDetail() {
   const coDg = ptColOk('dg'), coNt = ptColOk('dgnt') && !!P.dgNT, coLnV = ptColOk('lnvnd'), coLnP = ptColOk('margin')
   const coLn = (coLnV || coLnP) && !!P.dgBan && !!P.dgNT
   return (
-    <div className="qs-card qs-bd-info qspt-detail">
+    <div className="qs-card qs-bd-info qspt-detail" style={width ? { width } : undefined}>
       <div className="qs-bd-info-head qspt-dhead">
         <span>Thông tin công tác</span>
         {!infoEdit && (ctr0
