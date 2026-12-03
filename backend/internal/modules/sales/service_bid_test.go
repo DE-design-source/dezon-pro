@@ -142,12 +142,12 @@ func TestMoiThauCongKhai(t *testing.T) {
 		`"bidStage":"Đã mời thầu","closed":false,"categories":["Thiết kế"],"scale":"5 tầng, 3.200 m²","valueVnd":2600000000,` +
 		`"publishedAt":"2026-12-01T09:00:00+07:00","openDate":"2026-12-01","deadline":"2026-12-31","startDate":"","finishDate":"",` +
 		`"description":"1. Hiện trạng\n- Nhà 3 tầng, ngõ 3 m\n\n2. Nhu cầu\n- Cải tạo lên 4 tầng\n- Liên hệ anh Ngọc  hoặc","result":"",` +
-		`"photos":[{"url":"/files/docs/1-mat-tien.jpg","caption":"Mặt tiền.jpg"}],"files":[{"name":"BG nhà phố.pdf"}]}]`
+		`"photos":[{"url":"/files/docs/1-mat-tien.jpg","caption":"Ảnh 1"}],"files":[{"name":"Tệp 1 (PDF)"}]}]`
 	if string(b) != want {
 		t.Errorf("API công khai:\n%s\nmong\n%s", b, want)
 	}
 	for _, x := range []string{"0912345678", "0987.654.321", "ngoc@example.com", "lark", "ID-072", "Phạm Văn Đồng", "Concept bí mật",
-		"so-do-bi-mat", "bg-gia-bi-mat", "ma-anh-lark", "passwd", "Quản Lý A", "Người Tạo B",
+		"so-do-bi-mat", "bg-gia-bi-mat", "ma-anh-lark", "passwd", "Mặt tiền", "BG nhà phố", "Quản Lý A", "Người Tạo B",
 		"boq-bi-mat", "vi-tri-bi-mat", "maps.google", "Miền Bắc", "Sale C", "salec", "Khách chưa mời", "0987000111", "Dự án ẩn", "phone", "email", "address", "note", "assignees",
 		"manager", "creator", "handoff", "boq", "company", "ct-1", `"by"`} {
 		if strings.Contains(string(b), x) {

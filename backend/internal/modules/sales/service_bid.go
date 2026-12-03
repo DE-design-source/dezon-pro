@@ -210,24 +210,50 @@ func bidOut(r, v, g, a *omap.Map) *omap.Map {
 	)
 }
 
-// bidAttach: danh sách hình (img, kèm url trong kho /files/ của Pro, công khai) hoặc tệp (file, CHỈ tên: tệp như báo giá chỉ gửi
-// sau khi sale kết nối). Phần tử không phải {url, name}, hoặc url ngoài kho /files/ (mã ảnh Lark cần đăng nhập...) bị bỏ.
+// bidAttach: danh sách hình (img, kèm url trong kho /files/ của Pro, công khai) hoặc tệp (file, không url: tệp như báo giá chỉ gửi
+// sau khi sale kết nối). Tên gốc không bao giờ ra (thường có tên khách, địa chỉ): hình "Ảnh N", tệp "Tệp N (PDF)" theo đuôi.
+// Phần tử không phải {url, name}, hoặc url ngoài kho /files/ (mã ảnh Lark cần đăng nhập...) bị bỏ.
 func bidAttach(a *omap.Map, key string, withURL bool) []any {
 	items, _ := a.Val(key).([]any)
 	out := []any{}
 	for _, x := range items {
 		it, _ := x.(*omap.Map)
-		url, name := jsval.Trim(jsval.Str(it.Val("url"))), jsval.Trim(jsval.Str(it.Val("name")))
+		url := jsval.Trim(jsval.Str(it.Val("url")))
 		if !strings.HasPrefix(url, "/files/") || strings.Contains(url, "..") {
 			continue
 		}
+		n := jsval.Str(len(out) + 1)
 		if withURL {
-			out = append(out, omap.Of("url", url, "caption", name))
-		} else if name != "" {
-			out = append(out, omap.Of("name", name))
+			out = append(out, omap.Of("url", url, "caption", "Ảnh "+n))
+		} else {
+			out = append(out, omap.Of("name", "Tệp "+n+" ("+bidFileKind(url)+")"))
 		}
 	}
 	return out
+}
+
+// bidFileKind: loại tệp theo đuôi url, để hiện "Tệp 1 (PDF)" thay cho tên gốc.
+func bidFileKind(url string) string {
+	ext := strings.ToLower(url[strings.LastIndex(url, ".")+1:])
+	switch ext {
+	case "xls", "xlsx", "csv":
+		return "Excel"
+	case "doc", "docx":
+		return "Word"
+	case "ppt", "pptx":
+		return "PowerPoint"
+	case "dwg", "dxf":
+		return "CAD"
+	case "skp":
+		return "SketchUp"
+	case "zip", "rar", "7z":
+		return "Nén"
+	case "jpg", "jpeg", "png", "webp", "gif", "heic":
+		return "Ảnh"
+	case "pdf":
+		return "PDF"
+	}
+	return "Tệp"
 }
 
 var (
