@@ -160,8 +160,10 @@ function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
   const [st, setSt] = useState({ loading: !!k, list: [], error: '', an: 0 })
   const [bo, setBo] = useState(1)
   const [busy, setBusy] = useState(false)
+  const [btPick, setBtPick] = useState({})   // nhóm biến thể -> chỉ số dòng đang chọn
 
   useEffect(() => {
+    setBtPick({})
     if (!k) return undefined
     const ctl = new AbortController()
     api.getCombo(k, ctl.signal).then(list => {
@@ -178,8 +180,15 @@ function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
   }, [k])
 
   if (st.error) return <div className="qs-bdc-err qs-bdc-pdnote">Không tải được sản phẩm đi kèm: {st.error}</div>
-  const list = st.list
-  if (!list.length) return st.an ? <div className="qs-bdc-pdnote qs-bdc-docs-empty">{st.an} sản phẩm đi kèm chưa được duyệt — chưa đưa vào bóc tách được.</div> : null
+  const all = st.list
+  /* Sản phẩm đi kèm là các biến thể của cùng 1 sản phẩm (vd tấm nhấn 4 màu, phiếu IT #86): mỗi nhóm chỉ chọn 1 biến thể
+     (mặc định biến thể đầu, bấm dòng khác để đổi) - tổng tiền và "Thêm combo" chỉ tính biến thể đã chọn */
+  const gk = x => String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())
+  const gN = {}; all.forEach(x => { const g = gk(x); gN[g] = (gN[g] || 0) + 1 })
+  const gFirst = {}; all.forEach((x, j) => { const g = gk(x); if (gFirst[g] == null) gFirst[g] = j })
+  const onBt = j => { const g = gk(all[j]); return gN[g] < 2 || (btPick[g] != null ? btPick[g] : gFirst[g]) === j }
+  const list = all.filter((x, j) => onBt(j))
+  if (!all.length) return st.an ? <div className="qs-bdc-pdnote qs-bdc-docs-empty">{st.an} sản phẩm đi kèm chưa được duyệt — chưa đưa vào bóc tách được.</div> : null
   const boN = Math.max(1, Math.min(999, Number(bo) || 1))
   const tong = list.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN, 0)
   const setBoTo = v => setBo(Math.max(1, Math.min(999, Math.round(Number(String(v).replace(',', '.')) || 0) || 1)))
@@ -201,16 +210,20 @@ function PdCombo({ product, onAdd, toast, onDragProduct, onDragEnd }) {
   return (
     <div className="qs-bdc-pcb">
       <div className="qs-bdc-pcb-h"><span className="t"><Icon name="layers" size={14} /> Sản phẩm đi kèm</span><span className="n">{list.length}</span></div>
+      {all.length > list.length && <div className="qs-bdc-pcb-bth">Có sản phẩm đi kèm nhiều biến thể: mỗi nhóm chọn 1 biến thể (bấm ô tròn để đổi).</div>}
       <div className="qs-bdc-pcb-list">
-        {list.map((x, j) => {
+        {all.map((x, j) => {
           const sl = Number(x.comboSL) || 1
           const dg = Number(x.donGiaBan) || 0
           const slTong = sl * boN
+          const g = gk(x), coBt = gN[g] > 1, on = onBt(j)
           return (
-            <div key={j} className="qs-bdc-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}
+            <div key={j} className={'qs-bdc-pcb-r' + (coBt ? ' bt' : '') + (on ? '' : ' off')} title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}
               draggable={!!onDragProduct}
               onDragStart={onDragProduct ? e => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', String(x.recordId || x.ma || '')); onDragProduct(x, sl) } : undefined}
               onDragEnd={onDragProduct ? () => onDragEnd && onDragEnd() : undefined}>
+              {coBt && <input type="radio" className="qs-bdc-pcb-rd" name={'bt-' + k + '-' + g} checked={on} title="Chọn biến thể này cho combo"
+                onChange={() => setBtPick(m => ({ ...m, [g]: j }))} aria-label={'Chọn ' + (x.ma || x.ten)} />}
               <ProductThumb product={x} size={34} src={x.hinhAnh ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qs-bdc-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>

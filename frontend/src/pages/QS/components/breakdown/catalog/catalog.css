@@ -164,6 +164,10 @@ html[data-theme="dark"] .qs-bdc-cc.bt .qs-bdc-cc-h{color:#E9A24C; background:#33
 .qs-bdc-pcb-h .n{padding:0 7px; border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:11.5px;}
 .qs-bdc-pcb-r{display:flex; align-items:center; gap:9px; padding:8px 0; border-bottom:1px solid var(--border);}
 .qs-bdc-pcb-r[draggable="true"]{cursor:grab;}
+/* Sản phẩm đi kèm nhiều biến thể (phiếu IT #86): ô tròn chọn 1 biến thể / nhóm; biến thể không chọn mờ đi, không tính vào combo */
+.qs-bdc-pcb-rd{flex:none; margin:0; width:15px; height:15px; accent-color:var(--dash-accent); cursor:pointer;}
+.qs-bdc-pcb-r.off{opacity:.45;}
+.qs-bdc-pcb-bth{margin:4px 0 2px; padding:6px 8px; border-radius:7px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:11.5px;}
 .qs-bdc-pcb-m{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--text-muted);}
 .qs-bdc-pcb-m b{font-size:12.5px; font-weight:600; color:var(--text); line-height:1.5;}
 .qs-bdc-pcb-m .rev{color:var(--dash-accent);}

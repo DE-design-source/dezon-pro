@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-12-02 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-03 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -77,6 +77,7 @@
 | [N31](#n31) | Ô chọn dự án gõ để tìm, xếp tên A-Z (băng dự án, Sản phẩm trong dự án, Ghi danh vào dự án); nhãn Dezon.vn trên ảnh bìa không che chữ khi nhiều cột; Kinh doanh đính kèm video MP4/MOV (phiếu IT #77, #78, #79, #80, #84) | 🟡 | [N31](#n31): deploy |
 | [N32](#n32) | Bóc tách thêm nhiều biến thể cùng mã thành dòng riêng (dòng lưu id sản phẩm); Marketing Hiệu quả kênh: chọn thời gian giống bảng nhập + lọc lead theo sao / giá trị; Kinh doanh lọc nhân sự theo vai trò (phiếu IT #81, #76, #75, #74) | 🟡 | [N32](#n32): deploy |
 | [N33](#n33) | Nhập dự án có ảnh + năm hoàn thiện; trang dự án thêm sản phẩm (mở Bóc tách) và thêm nhà cung cấp tay (dữ liệu nccThem); nhập file không mã vẫn ghi danh vào dự án (phiếu IT #51, #52, #53, #83, #68) | 🟡 | [N33](#n33): deploy |
+| [N34](#n34) | Combo có sản phẩm đi kèm nhiều biến thể: chọn 1 biến thể / nhóm; Kinh doanh Hình đính kèm nhận video (phiếu IT #86, #85) | 🟡 | [N34](#n34): deploy |
 | [N25](#n25) | Kinh doanh: phân quyền theo từng khách hàng (nhân viên chỉ thấy khách được tích) | 🟡 | [N25](#n25): thử trên production |
 | [N26](#n26) | Thông báo Lark theo lịch: nhiều kênh webhook / công ty, chọn nội dung + lịch gửi trong tuần | 🟡 | [N26](#n26): tạo kênh cho group thật trên production, theo dõi lần gửi tự động đầu |
 | [N15](#n15) | Báo lỗi từ Dezbot: chụp màn hình, vẽ đánh dấu, gửi phòng IT thành phiếu, theo dõi tiến độ | 🟡 | [N15](#n15): thử luồng chụp trên app, lưu máy chủ |
@@ -139,6 +140,7 @@
 | <a id="n31"></a>N31 | Ô chọn dự án gõ để tìm, xếp tên A-Z (băng dự án, Sản phẩm trong dự án, Ghi danh vào dự án); nhãn Dezon.vn trên ảnh bìa không che chữ khi nhiều cột; Kinh doanh đính kèm video MP4/MOV (phiếu IT #77, #78, #79, #80, #84). Đã code + build + thử trên app ở máy (2026-12-02), còn deploy | User | 🟡 |
 | <a id="n32"></a>N32 | Bóc tách thêm nhiều biến thể cùng mã thành dòng riêng (dòng lưu id sản phẩm); Marketing Hiệu quả kênh: chọn thời gian giống bảng nhập + lọc lead theo sao / giá trị; Kinh doanh lọc nhân sự theo vai trò (phiếu IT #81, #76, #75, #74). Đã code + build + thử trên app ở máy (2026-12-02), còn deploy | User | 🟡 |
 | <a id="n33"></a>N33 | Nhập dự án có ảnh + năm hoàn thiện; trang dự án thêm sản phẩm (mở Bóc tách) và thêm nhà cung cấp tay (dữ liệu nccThem); nhập file không mã vẫn ghi danh vào dự án (phiếu IT #51, #52, #53, #83, #68). Đã code + build + thử trên app ở máy (2026-12-02), còn deploy | User | 🟡 |
+| <a id="n34"></a>N34 | Combo có sản phẩm đi kèm nhiều biến thể: chọn 1 biến thể / nhóm; Kinh doanh Hình đính kèm nhận video (phiếu IT #86, #85). Đã code + build + thử trên app ở máy (2026-12-03), còn deploy | User | 🟡 |
 | <a id="n25"></a>N25 | Kinh doanh - phân quyền theo từng khách hàng: ở Phân quyền > Kinh doanh của tài khoản (thêm / sửa tài khoản) chọn "Tất cả khách" hoặc "Chỉ khách được chọn" + danh sách khách tích chọn; máy chủ lọc danh sách khách, Pipeline, Tổng quan, trang khách hàng và mọi dữ liệu con (lịch hẹn, task, ghi âm, AI); khách do chính nhân viên đó tạo tự vào danh sách được thấy; admin công ty / super luôn thấy hết. (2026-11-27) Đã code: migration 0058 `sales_lead_scopes`, `GET/PUT /api/v1/sales/lead-scopes/:userId`, lọc mọi API Kinh doanh + kdOptions, admin cấp dưới bị giới hạn không mở rộng được phạm vi người khác; test Go + thử API ở local (nhân viên 2/114 khách); chưa lọc trang Quản lý thiết kế / dự án; đã deploy production 2026-11-30 (a599f65, migration 0058) | User | 🟡 |
 | <a id="n26"></a>N26 | Thông báo Lark theo lịch (siêu quản trị, trang Công ty): mỗi công ty nhiều kênh, mỗi kênh = Webhook URL bot Lark (chỉ open.larksuite.com / open.feishu.cn, lưu máy chủ, hiện dạng che) + nội dung chọn (dự án mới, dự án cập nhật, sản phẩm mới, sản phẩm cập nhật, nhà cung ứng mới, báo giá khởi tạo trong tuần) + lịch nhiều buổi / tuần (vd thứ 2 9:00, thứ 5 14:00, giờ VN); đến giờ máy chủ gom thay đổi từ lần gửi trước thành 1 thẻ Lark; nút Chạy thử (xem trước, không gửi) / Gửi ngay; tắt chung theo REPORT_JOB. (2026-11-29) Đã code: migration 0059 `lark_report_channels`, module Go `larkreport` (REST `/api/v1/lark-channels` + preview / send, chỉ super), job mỗi phút (mỗi buổi gửi 1 lần, bù trong 2 giờ), thẻ "Thông báo Lark theo lịch" ở Cài đặt > Công ty; kênh chưa gửi lần nào báo cáo 7 ngày gần nhất; test Go + thử API / giao diện ở local, gửi thật vào nhóm Lark thử thành công (2026-11-30). Mỗi dòng ghi "Tạo bởi" / "Sửa bởi" (migration 0060: projects.created_by / updated_by, ghi từ nay); sửa dòng bóc tách đã có chưa tính là cập nhật dự án. Thẻ dạng bảng 4 cột (tối đa 50 dòng, 10 dòng / trang), quá 5 bảng tách 2 thẻ. Đã deploy production 2026-11-30 (9008afc, migration 0059 + 0060), job bật bằng công tắc riêng LARK_JOB=1 (REPORT_JOB vẫn 0) | Admin | 🟡 |
 ### 2.3 Cần credential 🔑
@@ -170,7 +172,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N34`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N35`), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 

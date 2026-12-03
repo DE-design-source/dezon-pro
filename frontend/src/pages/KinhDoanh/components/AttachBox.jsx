@@ -6,11 +6,21 @@ import { uploadRaw, mediaUrl } from '../../QS/api/files'
    kind 'img' = Hình đính kèm (ảnh, hiện ảnh nhỏ) | 'file' = Tệp đính kèm (các định dạng khác: PDF, CAD, nén, Office).
    Nhận cả ảnh kéo từ trang web khác (chỉ có URL / HTML <img src>, kể cả data: URL): tải ảnh về rồi tải lên như tệp thường.
    Props: kind, label, items [{name, url}], onChange(items), onBusy(số tệp đang tải lên). Ref: add(files) - LeadModal chuyển tệp dán ở cấp bước Nâng cao vào đây */
+/* kind 'imgv' = Hình đính kèm nhận cả video hiện trạng (MP4 / MOV, phiếu IT #85): ô nhỏ là khung video; 'img' giữ chỉ ảnh (Ảnh sổ đỏ - AI đọc) */
 const ACCEPT = {
   img: '.png,.jpg,.jpeg,.jfif,.webp,.gif',
+  imgv: '.png,.jpg,.jpeg,.jfif,.webp,.gif,.mp4,.mov,.m4v',
   file: '.pdf,.dwg,.dxf,.skp,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.mov,.m4v',
 }
-const HINT = { img: 'PNG, JPG, JFIF, WEBP, GIF', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint, video MP4/MOV' }
+const HINT = { img: 'PNG, JPG, JFIF, WEBP, GIF', imgv: 'Ảnh PNG, JPG, WEBP, GIF · video MP4 / MOV', file: 'PDF, DWG/DXF, SKP, ZIP/RAR/7Z, Word, Excel, PowerPoint, video MP4/MOV' }
+export const isVideo_ = s => /\.(mp4|mov|m4v)(\?|#|$)/i.test(String(s || ''))
+/* Ô xem trước 1 tệp của Hình đính kèm: video (khung đầu, không tự phát) hoặc ảnh */
+export function AttThumb({ it, style }) {
+  const st = { width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...style }
+  return isVideo_(it.name) || isVideo_(it.url)
+    ? <video src={mediaUrl(it.url) + '#t=0.1'} muted playsInline preload="metadata" title={it.name} style={{ ...st, background: '#000' }} />
+    : <img src={mediaUrl(it.url)} alt={it.name} draggable={false} style={st} />
+}
 const okExt = (kind, name) => ACCEPT[kind].split(',').indexOf('.' + String(name).split('.').pop().toLowerCase()) >= 0
 /* Đuôi theo kiểu MIME cho tệp không tên / không đuôi (ảnh dán, ảnh kéo từ web) */
 const MIME_EXT = {
@@ -22,6 +32,7 @@ const MIME_EXT = {
   'application/vnd.ms-powerpoint': 'ppt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
   'video/mp4': 'mp4', 'video/quicktime': 'mov',
 }
+const isImgKind = k => k === 'img' || k === 'imgv'
 const stamp_ = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) }
 /* Ảnh chụp màn hình dán vào thường tên "image.png" / không tên: đặt lại 'anh-<thời gian>.<đuôi theo mime>' */
 /* .jfif là ảnh JPEG khác đuôi: đổi sang .jpg trước khi tải lên (kho tệp và AI đọc sổ đỏ chỉ nhận .jpg / .jpeg) */
@@ -174,12 +185,12 @@ const AttachBox = forwardRef(function AttachBox({ kind, label, items, onChange, 
         }}
       >
         {list.length ? (
-          kind === 'img' ? (
+          isImgKind(kind) ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {list.map((it, i) => (
                 <div key={it.url + i} title={it.name} style={{ position: 'relative', width: 46, height: 46, borderRadius: 7, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--surface)' }}>
                   <a href={mediaUrl(it.url)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} draggable={false}>
-                    <img src={mediaUrl(it.url)} alt={it.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    <AttThumb it={it} />
                   </a>
                   <XBtn onClick={() => remove(i)} style={{ position: 'absolute', top: 1, right: 1 }} />
                 </div>
