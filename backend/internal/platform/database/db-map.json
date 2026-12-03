@@ -680,7 +680,33 @@
    "ngay_doi_giai_doan": "stage_changed_at",
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
-   "cap_nhat": "updated_at"
+   "cap_nhat": "updated_at",
+   "moi_thau_tieu_de": "bid_title",
+   "moi_thau_tinh": "bid_province",
+   "moi_thau_phuong": "bid_ward",
+   "moi_thau_mo_ta": "bid_description",
+   "moi_thau_ket_qua": "bid_result",
+   "moi_thau_ngay_mo": "bid_open_date",
+   "moi_thau_han": "bid_deadline",
+   "moi_thau_khoi_cong": "bid_start_date",
+   "moi_thau_hoan_cong": "bid_finish_date"
+  }
+ },
+ "kd_dang_ky_thau": {
+  "table": "sales_bid_registrations",
+  "columns": {
+   "id": "id",
+   "khach_hang_id": "lead_id",
+   "ten_nha_thau": "contractor_name",
+   "sdt": "phone",
+   "ma_tham_chieu": "ref",
+   "nguon": "source",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "lead_id",
+   "parent": "sales_leads",
+   "key": "id"
   }
  },
  "kd_cham_soc": {

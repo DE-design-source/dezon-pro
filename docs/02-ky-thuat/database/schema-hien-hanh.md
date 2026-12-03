@@ -24,6 +24,10 @@
 > 1 tài khoản nhân viên / subadmin được thấy ở Kinh doanh (`lead_ids bigint[]`; không có dòng = thấy hết). Cột: [data-dictionary.md](data-dictionary.md).
 > Cập nhật 2026-11-29 (0059, roadmap N26): bảng mới `lark_report_channels` (`kenh_lark`, thuộc công ty, chỉ super quản lý) - kênh thông báo
 > Lark theo lịch: Webhook bot + nội dung (`contents text[]`, CHECK tập khoá) + lịch tuần (`schedule jsonb`) + kết quả gửi gần nhất. Cột: [data-dictionary.md](data-dictionary.md).
+> Cập nhật 2026-12-02 (0062, Vua Thầu): `sales_leads` thêm 9 cột `bid_*` (`moi_thau_*`, thông tin đăng công khai, đều tuỳ chọn) + bảng con
+> `sales_bid_registrations` (`kd_dang_ky_thau`, nhà thầu đăng ký, công ty qua `lead_id`). Khách của công ty mã `dezon` đang ở tab Mời thầu
+> (`kdOptions.moiThau`) hiện trên bid.vuathau.com.vn qua `GET /api/v1/public/bids` (không đăng nhập); Vua Thầu ghi nhà thầu đăng ký về qua
+> `POST /api/v1/public/bids/:id/registrations` (khoá `BID_SYNC_KEY`). Theo catalog sau `go run ./cmd/migrate` trên database thử. Cột: [data-dictionary.md](data-dictionary.md).
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 

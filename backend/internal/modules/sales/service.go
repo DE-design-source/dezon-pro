@@ -83,6 +83,7 @@ type Service struct {
 	db         *database.DB
 	now        func() time.Time
 	readKeys   []readKey // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
+	bidKey     string    // BID_SYNC_KEY: khoá bid.vuathau.com.vn ghi nhà thầu đăng ký (service_bid.go); rỗng = tắt
 	testMu     sync.Mutex
 	testAt     map[string]time.Time // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
 	chatAt     map[string]time.Time // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
@@ -102,6 +103,7 @@ func New(d Deps) *Service {
 		goAI: func(fn func()) { go fn() }}
 	if d.Cfg != nil {
 		s.readKeys = parseReadKeys(d.Cfg.SalesReadKeys)
+		s.bidKey = d.Cfg.BidSyncKey
 		s.liveModel = d.Cfg.GeminiLiveModel
 		if s.liveModel != "" && s.liveModel != liveBackupModel {
 			s.liveBackup = liveBackupModel
@@ -819,6 +821,9 @@ func (s *Service) fields(ctx context.Context, b *omap.Map, old *omap.Map) (*omap
 			p.Set("ma_da", ma)
 		}
 	}
+	if err := bidFields(b, p); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 
@@ -979,6 +984,11 @@ func leadOut(r *omap.Map, quote any) *omap.Map {
 		"maDA", jsval.Or(r.Val("ma_da"), ""), "quote", quote,
 		"createdAt", ngayVN(r.Val("ngay_tao")), "wonAt", ngayVN(r.Val("ngay_chot")), "updatedAt", r.Val("cap_nhat"),
 		"stageChangedAt", jsval.Or(r.Val("ngay_doi_giai_doan"), r.Val("cap_nhat")),
+		// thông tin đăng trên Vua Thầu (service_bid.go, migration 0062); ngày yyyy-mm-dd, không có = ""
+		"bidTitle", str(r, "moi_thau_tieu_de"), "bidProvince", str(r, "moi_thau_tinh"),
+		"bidWard", str(r, "moi_thau_phuong"), "bidDescription", str(r, "moi_thau_mo_ta"), "bidResult", str(r, "moi_thau_ket_qua"),
+		"bidOpenDate", str(r, "moi_thau_ngay_mo"), "bidDeadline", str(r, "moi_thau_han"), "bidStartDate", str(r, "moi_thau_khoi_cong"),
+		"bidFinishDate", str(r, "moi_thau_hoan_cong"),
 	)
 }
 

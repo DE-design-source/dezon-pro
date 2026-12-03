@@ -3,13 +3,15 @@ import { lmInitials, noDau } from '../../utils'
 import { listStaff } from '../../api'
 import { BID_LABEL, bidStageOf } from '../../../../data/kinhDoanhData'
 import { useKdMap, useKdOptions, saveKdOptions } from '../ShortlistSelect'
+import CdBidPublish from './CdBidPublish'
 
 /* Khối "Phụ trách" của trang khách hàng dạng dashboard: người phụ trách gom theo nhóm (assignees[].dept),
    người phụ trách chính (kinh doanh) tô nổi; nhóm có người luôn hiện đủ nhân viên; "+ Gán" chọn tài khoản công ty và lưu ngay,
    "×" cuối tên gỡ người khỏi nhóm (lưu ngay). Không còn Thu gọn / Mở rộng, nút Sửa, dòng Phòng / Quản lý / Khởi tạo.
    bid: thẻ "Mời thầu" - chỉ các nhóm BID_KEYS (Nhà thầu), không có Quản lý; thẻ Phụ trách thì bỏ các nhóm đó. Dữ liệu chung assignees.
    Công tắc Mời thầu: kdOptions.moiThau { mã khách: { by, at, stage, stageBy, stageAt } } (lưu database, như xác nhận Lead ở
-   Hồ sơ khách hàng); gạt bật thì khách vào tab Pipeline nhà thầu, stage = cột ở tab đó.
+   Hồ sơ khách hàng); gạt bật thì khách vào tab Pipeline nhà thầu, stage = cột ở tab đó, và hiện ở bid.vuathau.com.vn (cuối thẻ:
+   nhà thầu đăng ký + thông tin đăng, CdBidPublish).
    readOnly (N21: không có quyền Sửa): chỉ xem, ẩn "+ Gán" / "Đổi" (cả sửa / bỏ tên gợi ý kdOptions.ownerFree) và "×". */
 export const OWNER_GROUPS = [
   { key: 'kinhdoanh', label: 'Kinh doanh', color: '#D9661F', empty: 'Chưa có nhân sự kinh doanh' },
@@ -312,6 +314,7 @@ export default function CdOwners({ lead: l, me, onEdit: onEditIn, onPatch: onPat
           </div>
         ))}
       </div>
+      {bid && <CdBidPublish lead={l} onPatch={onPatch} />}
     </section>
   )
 }

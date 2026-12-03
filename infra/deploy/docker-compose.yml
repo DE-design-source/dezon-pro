@@ -76,6 +76,8 @@ services:
       RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-}
       # Khoá API chỉ đọc Kinh doanh (vd Vua Thầu): ten:cong_ty_id:sha256hex, cách nhau dấu phẩy (backend/internal/modules/sales/apikey.go)
       SALES_READ_KEYS: ${SALES_READ_KEYS:-}
+      # Khoá cho bid.vuathau.com.vn ghi nhà thầu đăng ký (header X-Bid-Key); trống = tắt
+      BID_SYNC_KEY: ${BID_SYNC_KEY:-}
       # IP người dùng lấy từ X-Forwarded-For do Caddy gửi (chỉ tin mạng nội bộ của compose, xem networks bên dưới)
       TRUSTED_PROXIES: 172.30.0.0/24
       # ---- Dezon Chat ----

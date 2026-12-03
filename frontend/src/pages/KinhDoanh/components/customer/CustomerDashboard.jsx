@@ -15,7 +15,7 @@ import CdRecordings from './CdRecordings'
 
 /* Trang khách hàng dạng dashboard (thay CustomerPage): đầu trang tràn viền + lưới 2 cột (hẹp: 1 cột), xem layout2.css.
    Cột chính: [Hồ sơ | Cập nhật chăm sóc] (2 thẻ cùng hàng, cao bằng nhau), Chỉ số chính, Phân tích AI.
-   Cột phụ: Việc tiếp theo, Danh sách Task, Phụ trách, Mời thầu (nhóm Nhà thầu).
+   Cột phụ: Việc tiếp theo, Danh sách Task, Phụ trách, Mời thầu (nhóm Nhà thầu; khách đang mời thầu: nhà thầu đăng ký + thông tin đăng Vua Thầu).
    Mỗi khối nhận {lead, me, interactions, onAddInteraction, onEdit, people}, tự tải dữ liệu thêm qua customerApi
    và báo nhau bằng emitLeadChange / useLeadChange.
    Esc = quay lại danh sách, trừ khi đang có hộp thoại ([role=dialog]), đang gõ trong ô nhập, hoặc một khối đang mở
