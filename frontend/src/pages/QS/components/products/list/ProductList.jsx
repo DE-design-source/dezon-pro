@@ -30,7 +30,7 @@ import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
   spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
   SP_PER, spPageNums_, spNodeCount_, spScopeProducts_, SP_FLT_EMPTY, spFltCount_, spAnyFilter_, spSortNext_,
-  spDataList_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spColVal_, spTrungSet_, spTrungK_, spDistinctVals_,
+  spDataList_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spColVal_, spTrungSet_, spTrungK_, spTrungCo_, spDistinctVals_,
 } from './spModel'
 import {
   spFav, spFavBulk, spDuyet, spDuyetBulk, undoSubscribe, undoGet, spUndo_, spExportXlsx, spAddManyToProject_, spAddToProject,
@@ -591,7 +591,7 @@ export default function ProductList() {
   /* ---------- Vẽ ---------- */
   const fltN = spFltCount_(f)
   const chua = scope.filter(p => !p.daDuyet).length
-  const trungN = useMemo(() => { const t = spTrungSet_(scope); return scope.filter(p => t.has(spTrungK_(p))).length }, [scope])
+  const trungN = useMemo(() => { const t = spTrungSet_(scope); return scope.filter(p => spTrungCo_(t, p)).length }, [scope])
   const viewTabs = [
     ['all', 'Tất cả', scope.length ? String(scope.length) : ''],
     ['chua', 'Chưa duyệt', chua ? String(chua) : ''],

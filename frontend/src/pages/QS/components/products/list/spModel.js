@@ -353,11 +353,24 @@ export const spTrungK_ = p => {
   trungMemo.set(p, k)
   return k
 }
+/* Nghi trùng (phiếu IT #66): cùng tên + hạng mục, trong đó có bản KHÔNG có mã (thường là nhập 2 lần từ 2 nguồn / 2 nhà cung cấp,
+   1 lần có mã 1 lần không) -> cũng hiện ở "Trùng SP" để xem và đề xuất xoá bản thừa. Cùng tên chung mà mã khác nhau (vd nhiều mẫu
+   "Đèn downlight âm trần") là hàng khác, không tính; biến thể cùng mã cũng không tính. */
+export const spTenK_ = p => { const t = trungV_(p.ten); return t ? t + '|' + trungV_(p.hangMuc) : '' }
+/* Tập khoá trùng: Set gồm khoá trùng hẳn (spTrungK_) và khoá 'ten:' của nhóm nghi trùng; dùng spTrungCo_ để hỏi 1 SP */
 export function spTrungSet_(products) {
-  const n = {}
-  ;(products || []).forEach(p => { const k = spTrungK_(p); if (k) n[k] = (n[k] || 0) + 1 })
-  return new Set(Object.keys(n).filter(k => n[k] > 1))
+  const n = {}, byTen = {}
+  ;(products || []).forEach(p => {
+    const k = spTrungK_(p); if (k) n[k] = (n[k] || 0) + 1
+    const t = spTenK_(p); if (t) { const g = byTen[t] || (byTen[t] = { n: 0, khongMa: 0 }); g.n++; if (!spNorm_(p.ma)) g.khongMa++ }
+  })
+  const out = new Set(Object.keys(n).filter(k => n[k] > 1))
+  Object.keys(byTen).forEach(t => { const g = byTen[t]; if (g.n > 1 && g.khongMa > 0) out.add('ten:' + t) })
+  return out
 }
+export const spTrungCo_ = (set, p) => set.has(spTrungK_(p)) || set.has('ten:' + spTenK_(p))
+/* khoá sắp xếp của trang Trùng SP: nhóm cùng tên đứng cạnh nhau, trong nhóm theo khoá trùng hẳn */
+export const spTrungSortK_ = p => spTenK_(p) + '#' + spTrungK_(p)
 /* spDataList_ (nhánh sản phẩm) */
 export function spDataList_(products, q, f, view, sort, cols) {
   q = String(q || '').toLowerCase().trim(); f = f || {}
@@ -366,7 +379,7 @@ export function spDataList_(products, q, f, view, sort, cols) {
   const bk = actKeys_(f.brands), nk = actKeys_(f.nccs)
   const tr = view === 'trung' ? spTrungSet_(products) : null
   const list = (products || []).filter(p => {
-    if (tr && !tr.has(spTrungK_(p))) return false
+    if (tr && !spTrungCo_(tr, p)) return false
     if (q && (p.ten + ' ' + p.ma + ' ' + p.thuongHieu + ' ' + p.ncc).toLowerCase().indexOf(q) < 0) return false
     if (f.node) { const c = spNodeCodeOf_(p); if (!(c === f.node || c.indexOf(f.node + '.') === 0)) return false }
     if (f.dong && spNorm_(p.dongSanPham || p.nhom) !== spNorm_(f.dong)) return false   // lọc đúng cột Dòng SP (không lấy Nhóm SP / series)
@@ -385,7 +398,7 @@ export function spDataList_(products, q, f, view, sort, cols) {
     return true
   })
   // xem trùng: các bản trùng đứng cạnh nhau
-  if (tr) return spGroupVariants_(spSapXep_(list, sort, cols).sort((a, b) => spTrungK_(a).localeCompare(spTrungK_(b))))
+  if (tr) return spGroupVariants_(spSapXep_(list, sort, cols).sort((a, b) => spTrungSortK_(a).localeCompare(spTrungSortK_(b))))
   return spGroupVariants_(spSapXep_(list, sort, cols))
 }
 /* spVarGroups2_: mỗi nhóm biến thể = 1 dòng đại diện + các dòng con */
