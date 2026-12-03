@@ -14033,10 +14033,10 @@ CREATE UNIQUE INDEX uq_product_combos_product_id_companion_product_id ON public.
 
 
 --
--- Name: uq_products_company_id_product_code_coalesce_color_temp_2a8f830; Type: INDEX; Schema: public; Owner: -
+-- Name: uq_products_company_code_variant_brand_supplier; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_products_company_id_product_code_coalesce_color_temp_2a8f830 ON public.products USING btree (company_id, product_code, COALESCE(color_temperature_k, ''::text), COALESCE(power_w, ''::text), COALESCE(beam_angle_deg, ''::text), COALESCE(color, ''::text), COALESCE(size, ''::text));
+CREATE UNIQUE INDEX uq_products_company_code_variant_brand_supplier ON public.products USING btree (company_id, product_code, COALESCE(color_temperature_k, ''::text), COALESCE(power_w, ''::text), COALESCE(beam_angle_deg, ''::text), COALESCE(color, ''::text), COALESCE(size, ''::text), COALESCE(brand, ''::text), COALESCE(supplier_name, ''::text));
 
 
 --

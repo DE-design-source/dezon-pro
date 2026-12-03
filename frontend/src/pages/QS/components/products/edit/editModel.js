@@ -4,7 +4,7 @@
    NBT_BM 2203 · spNbtDong_ 2228-2229 · spNhieuBTDan_ 2250-2260 · BT_TRUC 2303-2304 · speField_ 1964-1987 · vsApplyHM_ nhap.js:249-268
    imgSrc1_ nhap.js:350 · downscaleImage_ / readB64_ / uploadImg_ nhap.js:1078-1114, 1232 */
 import { API_BASE } from '../../../api/http'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import * as api from '../../../api/qsApi'
 import { coSpec_, specNganh_, nganhCuaSP_ } from '../../../lib/productFields'
 import { safeUrl_ } from '../../../lib/format'
@@ -17,7 +17,7 @@ export function fmtDateTime_(v){
 }
 
 // Ảnh đầu tiên (nhiều ảnh nối bằng xuống dòng) -> URL tuyệt đối tới máy chủ Go
-export function imgSrc1_(v){ return mediaUrl(String(v||'').split('\n')[0].trim()); }
+export function imgSrc1_(v){ return imgUrl(String(v||'').split('\n')[0].trim()); }
 
 // Link tài liệu: đường dẫn tương đối của máy chủ (/media, /files...) phải trỏ về máy chủ Go, không phải Vite
 export function docHref_(u){ var s=safeUrl_(u); return (s.charAt(0)==='/'&&s.charAt(1)!=='/')?API_BASE+s:s; }

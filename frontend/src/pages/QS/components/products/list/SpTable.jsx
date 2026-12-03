@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { money, fmtDate, safeUrl_, ptQty } from '../../../lib/format.js'
 import { SP_ALWAYS, spColVal_, spEditRaw_, spColW_, spKey_, fmtDateTime_, spMauCss_ } from './spModel'
 import { spInlineSave, spPrivateCopy } from './spActions'
@@ -19,7 +19,7 @@ import SpImgCell from './SpImgCell'
 const SEL = 38
 const SP_FRZ = 3   // số cột dữ liệu đóng băng (STT · Ảnh · Sản phẩm), chưa kể cột chọn
 
-const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
+const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 const Dash = () => <span className="qspl-muted">—</span>
 const THUMB_MIN = 112   // ảnh 96px (khung vuông tối thiểu) + đệm 2 x 8px; đủ chỗ tiêu đề "ẢNH" + nút lọc
 const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>

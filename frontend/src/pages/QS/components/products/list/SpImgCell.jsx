@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { qsToast as toast } from '../../common/dialogs'
 import { downscaleImage_, uploadImg_ } from '../../importer/imgUpload'
 import { spInlineSave } from './spActions'
@@ -42,7 +42,7 @@ export default function SpImgCell({ p, ts, onView }) {
   const copy = () => {
     daCopy = main
     setTick(t => t + 1)
-    try { navigator.clipboard.writeText(new URL(mediaUrl(main), location.href).href).catch(() => {}) } catch (e) { /* chỉ copy trong bảng */ }
+    try { navigator.clipboard.writeText(new URL(imgUrl(main), location.href).href).catch(() => {}) } catch (e) { /* chỉ copy trong bảng */ }
     toast('Đã copy ảnh — bấm Dán ở ô khác (hoặc Ctrl+V)')
   }
   const lien_ = s => (/^https?:\/\/\S+$/i.test(s) || /^\/?(files|media)\//.test(s) ? s : '')
@@ -75,7 +75,7 @@ export default function SpImgCell({ p, ts, onView }) {
   return (
     <div className="qspl-imgc" tabIndex={0} title="Chọn ô rồi Ctrl+V để dán ảnh, hoặc kéo thả file ảnh vào"
       onClick={e => e.stopPropagation()} onPaste={onPaste} onDragOver={e => { e.preventDefault(); e.stopPropagation() }} onDrop={onDrop}>
-      <ProductThumb product={p} size={ts || 40} src={main ? mediaUrl(main) : ''} className="qspl-th" title={main ? 'Bấm để xem ảnh lớn' : undefined}
+      <ProductThumb product={p} size={ts || 40} src={main ? imgUrl(main) : ''} className="qspl-th" title={main ? 'Bấm để xem ảnh lớn' : undefined}
         onClick={main && onView ? () => onView(p) : undefined} />
       {busy && <span className="qspl-imgc-busy">{busy}</span>}
       <span className="qspl-imgc-bar">

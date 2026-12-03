@@ -121,7 +121,8 @@ export function comboCounts_(products){ var co=0, khong=0; (products||[]).forEac
 export function favCount_(products){ return (products||[]).filter(function(p){ return p.yeuThich; }).length; }
 
 /* ═══ GOM BIẾN THỂ VỀ CẠNH NHAU ═══ nhóm do người dùng tự đặt (nhomBT) đứng trước, chưa gom thì theo MÃ SP */
-export function spVarKey_(p){ return spNorm_(p.nhomBT||'')||spNorm_(p.ma||'')||spNorm_(p.ten||''); }
+// cùng mã nhưng khác thương hiệu (phiếu IT #19) là 2 sản phẩm riêng, không gộp thành biến thể
+export function spVarKey_(p){ var ma=spNorm_(p.ma||''); return spNorm_(p.nhomBT||'')||(ma&&p.thuongHieu?ma+'|'+spNorm_(p.thuongHieu):ma)||spNorm_(p.ten||''); }
 export function spNum1_(v){ var m=String(v==null?'':v).match(/-?\d+(?:[.,]\d+)?/); return m?parseFloat(m[0].replace(',','.')):-1; }
 export function spGroupVariants_(list){
   var order=[], bag={};

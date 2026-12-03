@@ -1,6 +1,6 @@
 import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { spColVal_, spKey_ } from './spModel'
 
@@ -8,7 +8,7 @@ import { spColVal_, spKey_ } from './spModel'
    Cùng dữ liệu / phân trang / chọn nhiều với bảng (SpTable); bỏ các dòng phụ của combo (dòng SP đi kèm, ghi chú, tổng combo).
    Props: layout ('grid' | 'list'), cols (cột đang hiện: Danh sách lấy các cột thông số làm dòng "nhãn: giá trị"), rows, sel,
           skuCount(p), canDuyet, on (cùng bộ hàm với SpTable: open, fav, add, duyet, editP, selToggle, btToggle) */
-const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
+const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 const SPEC_MAX = 6
 
 export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, on }) {

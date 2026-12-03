@@ -11,8 +11,9 @@ const SHOW_MAX = 300
 /* Khối "Khách hàng được thấy" trong bước Phân quyền (N25): Tất cả khách | Chỉ khách được chọn.
    Props: st ({phase: loading|ready|error, leads, err, updatedAt, updatedBy}), restricted, sel (Set id dạng chuỗi),
    onRestricted(bool), onSel(Set), onRetry(), kdOn (tài khoản đang được cấp phân hệ Kinh doanh),
-   allNote (thay dòng giải thích của "Tất cả khách", vd Admin tạo tài khoản mới: nhận phạm vi của người tạo) */
-export default function LeadScope({ st, restricted, sel, onRestricted, onSel, onRetry, kdOn = true, allNote = '' }) {
+   allNote (thay dòng giải thích của "Tất cả khách", vd Admin tạo tài khoản mới: nhận phạm vi của người tạo),
+   username / hoTen (tài khoản đang sửa: nút "Khách đang phụ trách" tích các khách có tài khoản này trong Nhân sự KD phụ trách) */
+export default function LeadScope({ st, restricted, sel, onRestricted, onSel, onRetry, kdOn = true, allNote = '', username = '', hoTen = '' }) {
   const [q, setQ] = useState('')
   const [onlySel, setOnlySel] = useState(false)
   const leads = st.leads || []
@@ -27,6 +28,15 @@ export default function LeadScope({ st, restricted, sel, onRestricted, onSel, on
   const nSel = leads.filter(l => sel.has(String(l.id))).length
   const flip = id => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); onSel(n) }
   const pickAll = () => { const n = new Set(sel); hits.forEach(l => n.add(String(l.id))); onSel(n) }
+  // Phiếu IT #37: phạm vi theo khách phụ trách - dòng phụ trách có username thì so username, dòng chỉ có tên thì so họ tên
+  const un = String(username || '').trim().toLowerCase()
+  const hn = qbNorm_(String(hoTen || '').trim())
+  const mine = useMemo(() => (!un && !hn) ? [] : leads.filter(l => (Array.isArray(l.assignees) ? l.assignees : []).some(x => {
+    if (!x) return false
+    const xu = String(x.username || '').trim().toLowerCase()
+    return xu ? xu === un : !!hn && qbNorm_(String(x.name || '').trim()) === hn
+  })), [leads, un, hn])
+  const pickMine = () => { const n = new Set(sel); mine.forEach(l => n.add(String(l.id))); onSel(n) }
   const unpick = () => {
     if (!qn && !onlySel) { onSel(new Set()); return }
     const n = new Set(sel); hits.forEach(l => n.delete(String(l.id))); onSel(n)
@@ -56,6 +66,8 @@ export default function LeadScope({ st, restricted, sel, onRestricted, onSel, on
               <div className="qsa-ls-bar">
                 <input className="qsa-ls-q" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm tên, SĐT, địa chỉ…" autoComplete="off" />
                 <button type="button" className={`qsco-all${onlySel ? ' qsa-ls-on' : ''}`} aria-pressed={onlySel} onClick={() => setOnlySel(v => !v)}>Đã chọn</button>
+                <button type="button" className="qsco-all" disabled={!mine.length} onClick={pickMine}
+                  title="Tích các khách mà tài khoản này đang có trong Nhân sự KD phụ trách">Khách đang phụ trách ({mine.length})</button>
                 <button type="button" className="qsco-all" disabled={!hits.length} onClick={pickAll}>Chọn hết</button>
                 <button type="button" className="qsco-all" disabled={!nSel} onClick={unpick}>Bỏ chọn</button>
               </div>

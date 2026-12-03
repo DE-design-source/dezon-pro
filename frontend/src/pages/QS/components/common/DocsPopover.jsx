@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import QsIcon from './QsIcon'
 import { MrootPortal } from './Mroot'
+import { API_BASE } from '../../api/http'
+import { mediaUrl } from '../../api/files'
 import './common.css'
 
 /* Popup "Tài liệu" của một dòng (port tlPop_ + docRowsHtml_, PUB/nhap.js:180-202).
@@ -12,6 +14,17 @@ import './common.css'
 export function safeUrl_(u) {
   u = String(u == null ? '' : u).trim()
   return /^(https?:|\/|data:image\/|blob:)/i.test(u) || (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) ? u : '#'
+}
+/* Link mở 1 tài liệu (phiếu IT #5): "/files/..." của kho nối API_BASE (như docHref_ của form sửa SP), link thiếu
+   "https://" (vd www.hang.vn/a.pdf) thêm giao thức, mã file Lark cũ đi qua proxy /media; trước đây các dạng này
+   thành đường dẫn tương đối của app React nên mở ra trang trắng / không mở được. */
+export function docHref_(u) {
+  const s = safeUrl_(u)
+  if (s === '#' || /^(https?:|data:|blob:)/i.test(s) || s.indexOf('//') === 0) return s
+  if (s.charAt(0) === '/') return API_BASE + s
+  if (/^(www\.|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\/)/i.test(s)) return 'https://' + s
+  if (/^[A-Za-z0-9_-]{15,}$/.test(s)) return mediaUrl(s)
+  return s
 }
 /* PUB/nhap.js:179 */
 export function docExt_(u) {
@@ -34,7 +47,7 @@ export function DocRows({ docs }) {
     const head = d.g !== g ? <div className="qsc-tl-g">{d.g}</div> : null
     g = d.g
     const ext = docExt_(d.url)
-    const href = safeUrl_(d.url)
+    const href = docHref_(d.url)
     const name = docName_(d.url)
     return (
       <div key={i}>

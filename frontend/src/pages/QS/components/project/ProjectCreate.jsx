@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
-import { qsToast as toast } from '../common/dialogs'
+import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { showTab } from '../../state/store'
 import { importProjectForm, attachBoqFiles, attachProjImages } from './projectActions'
-import { NEN_TANG, nenTangOf, LOAI_DU_AN } from '../../lib/dashModel.js'
+import { NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_ } from '../../lib/dashModel.js'
 import './gallery.css'
 
 /* Trang "Nhập dự án" (mở từ nút Nhập dự án của Danh sách dự án): cùng khung với trang chi tiết (ProjectDetail),
@@ -70,11 +70,22 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
   const kq = norm_(f.kienTrucSu)
   const ktsProjects = kq ? (projects || []).filter(x => norm_(x.kienTrucSu).indexOf(kq) >= 0) : []
   const dup = kq && f.ten.trim() ? ktsProjects.find(x => norm_(x.kienTrucSu) === kq && norm_(x.ten) === norm_(f.ten)) : null
+  /* Phiếu IT #82: trùng tên dự án đã có (bất kể KTS) -> chặn; tên gần giống (vd khác phần trong ngoặc) -> hỏi trước khi lưu */
+  const same = useMemo(() => sameNameGroups_(projects, f.ten), [projects, f.ten])
+  const sameMa = g => g.drafts[g.drafts.length - 1].maDA
+  /* true = được lưu tiếp */
+  async function nameOk() {
+    if (same.exact) { toast('Đã có dự án tên "' + same.exact.name + '" - đổi tên khác (vd thêm khu vực) hoặc bấm vào dự án đó để mở'); return false }
+    if (same.similar.length && !(await qsConfirm('Đã có dự án tên gần giống:\n' + same.similar.slice(0, 5).map(g => '- ' + g.name).join('\n') +
+      '\n\nVẫn tạo dự án mới "' + f.ten.trim() + '"?'))) return false
+    return true
+  }
   async function submit(e) {
     e.preventDefault()
     setTouched(true)
     if (busy) return
     if (dup) { toast('Dự án "' + dup.ten + '" của KTS ' + dup.kienTrucSu + ' đã có - chuyển về trang dự án'); onOpen(dup.maDA); return }
+    if (!(await nameOk())) return
     setBusy(true)
     const p = await importProjectForm(f, openOnSave ? { open: true } : undefined)
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
@@ -87,6 +98,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
     setTouched(true)
     if (busy) return
     if (dup) { toast('Dự án "' + dup.ten + '" của KTS ' + dup.kienTrucSu + ' đã có - chuyển về trang dự án'); onOpen(dup.maDA); return }
+    if (!(await nameOk())) return
     setBusy('dash')
     const p = await importProjectForm(f, { open: true })
     if (p && boqFiles.length) await attachBoqFiles(p.maDA, boqFiles)
@@ -145,7 +157,15 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           <label className="qs-field">
             <span>Tên dự án *</span>
             {dup && <em className="qs-pn-dup">Trùng dự án đã có - Lưu sẽ chuyển về dự án này</em>}
-            <input value={f.ten} onChange={set('ten')} placeholder="VD: Nhà phố anh Thành" className={touched && nameMissing ? 'invalid' : ''} />
+            <input value={f.ten} onChange={set('ten')} placeholder="VD: Nhà phố anh Thành" className={(touched && nameMissing) || (!dup && same.exact) ? 'invalid' : ''} />
+            {!dup && (same.exact || same.similar.length > 0) && (
+              <em className={'qs-pn-same' + (same.exact ? ' bad' : '')}>
+                {same.exact ? 'Đã có dự án cùng tên - đổi tên khác hoặc mở dự án đó: ' : 'Có dự án tên gần giống: '}
+                {(same.exact ? [same.exact] : same.similar.slice(0, 4)).map(g => (
+                  <button type="button" key={sameMa(g)} onClick={() => onOpen(sameMa(g))} title="Mở trang dự án này">{g.name}</button>
+                ))}
+              </em>
+            )}
           </label>
           {fld('Khách hàng', 'khachHang')}
           {fld('Địa điểm', 'diaChi', { placeholder: 'Số nhà, đường, quận, tỉnh / thành' })}
@@ -160,7 +180,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
           {fld('Diện tích báo giá (m²)', 'dtBaoGia', { inputMode: 'decimal' })}
           {fld('Năm hoàn thiện', 'namHoanThien', { inputMode: 'numeric', placeholder: 'VD: 2025' })}
           <label className="qs-field">
-            <span>Loại dự án</span>
+            <span>Loại hình dự án</span>
             <input list="qs-loai-da-moi" value={f.loaiHinh} onChange={set('loaiHinh')} placeholder="Chọn hoặc tự gõ: Nhà phố, Biệt thự…" />
             <datalist id="qs-loai-da-moi">{LOAI_DU_AN.map(o => <option key={o} value={o} />)}</datalist>
           </label>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { inNode_, nodeName } from '../../../lib/tree.js'
 import { dezonUrl_, dezonLinkIn_, projOpts_ } from '../../../lib/dashModel.js'
@@ -14,7 +14,7 @@ import { lsJson, lsSet } from './spModel'
 /* Panel trái "Sản phẩm trong dự án" (renderSpProjPanel_, spSwitchProject, dezonChip_/dezonSet_ - PUB/sanpham.js:46-79, dash.js:11-38).
    Props: qs (useQs()), dragOn (đang kéo SP từ bảng), onDropList() -> thả vào panel, onHide() thu gọn panel,
           part ('head' = chỉ hàng tiêu đề, đặt trên băng xanh · 'body' = phần còn lại · không có = cả hai). */
-const img1 = v => mediaUrl(String(v || '').split('\n')[0].trim())
+const img1 = v => imgUrl(String(v || '').split('\n')[0].trim())
 /* Chế độ xem danh sách trong panel (chỉ biểu tượng, nhớ trong máy qs_pplayout): Thẻ (như cột Hạng mục Bóc tách) · Danh sách gọn · Lưới ảnh */
 const PP_LAYOUTS = [
   ['card', 'Thẻ', <svg key="c" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /></svg>],

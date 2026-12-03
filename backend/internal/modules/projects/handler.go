@@ -59,6 +59,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "dryRun", In: "body", Type: "boolean", Desc: "true = chỉ đọc và đếm, không ghi gì, không tải ảnh"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "importDezonvnStatus", Method: "GET", Path: "/projects/import-dezonvn", Perm: rpc.Admin,
 		Tag: "Dự án", Summary: "Trạng thái lượt nhập dự án từ dezon.vn gần nhất của công ty"})
+	// Nhập hàng loạt dự án từ Excel (phiếu IT #61, service_import_excel.go): chỉ đọc file + dò cột, giao diện tạo từng dự án
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "projectExcelParse", Method: "POST", Path: "/projects/excel-parse", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Đọc file Excel / CSV danh sách dự án (vd xuất từ Lark) -> {headers, mapped, rows, skipped}; không ghi gì",
+		Fields: []rpc.GoField{{Name: "base64", In: "body", Desc: "Nội dung file (base64)"},
+			{Name: "ext", In: "body", Desc: "Đuôi file: xlsx | csv"}}})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A). :id là mã dự án (ma_da); với .../data/:khoa có thể là "__cty".
@@ -87,6 +92,11 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.POST("", s.accMW("create", "QS > Dự án", accProjCreate), func(c *gin.Context) {
 		r, err := s.CreateProject(c.Request.Context(), middleware.Body(c))
+		response.Result(c, r, err)
+	})
+	g.POST("/excel-parse", s.accMW("create", "QS > Dự án", accProjCreate), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		r, err := s.ProjectExcelParse(b.Val("base64"), b.Val("ext"))
 		response.Result(c, r, err)
 	})
 	g.PATCH("/:id", s.accMW("edit", "QS", accProjEdit), func(c *gin.Context) {

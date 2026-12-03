@@ -9,7 +9,7 @@ import { useQsStore, isAdminRole_, setState as setStore, getState } from '../../
 import { useQsCan, denyQs, lineTab } from '../../../state/qsAccess'
 import { isAbort } from '../../../api/http'
 import * as api from '../../../api/qsApi'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import ImgViewer from '../../common/ImgViewer'
 import { money, qbNorm_ } from '../../../lib/format.js'
 import { nodeName } from '../../../lib/tree.js'
@@ -312,7 +312,7 @@ export default function ProductList() {
       const ds = String(p.anhTatCa || p.hinhAnh || '').split('\n').map(x => x.trim()).filter(Boolean)
       ds.forEach((x, i) => {
         if (!i) dau[spKey_(p)] = g.length   // ảnh đầu của SP: chỗ mở khi bấm ảnh SP đó
-        g.push(mediaUrl(x)); cap.push((p.ten || '') + (p.ma ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
+        g.push(imgUrl(x)); cap.push((p.ten || '') + (p.ma ? ' · ' + p.ma : '') + (ds.length > 1 ? ' (ảnh ' + (i + 1) + '/' + ds.length + ')' : ''))
       })
     })
     return { g, cap, dau }
@@ -431,7 +431,7 @@ export default function ProductList() {
       if (host) {
         const g = document.createElement('div')
         g.className = 'qspl-ghost'
-        const im = p.hinhAnh ? mediaUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
+        const im = p.hinhAnh ? imgUrl(String(p.hinhAnh).split('\n')[0].trim()) : ''
         const t1 = many ? (list.length + ' sản phẩm đã chọn') : (p.ten || '')
         const t2 = many ? ('Tổng ' + money(list.reduce((a, x) => a + (Number(x.donGiaBan) || 0), 0)) + ' đ') : (money(p.donGiaBan) + ' đ')
         if (im) { const i = document.createElement('img'); i.src = im; i.onerror = () => { i.style.visibility = 'hidden' }; g.appendChild(i) } else { const s = document.createElement('span'); s.className = 'img'; g.appendChild(s) }

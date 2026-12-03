@@ -10,7 +10,7 @@ import { getState, selectProject, showTab, reloadProjects } from '../../state/st
 import { createProject, updateProject, deleteProject, duplicateProject } from '../../state/qsGuard'
 import { denyQs } from '../../state/qsAccess'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
-import { projectGroups, projGroupOf_, currentGroup, addDraftPayload_, dezonHost_, dezonUrl_ } from '../../lib/dashModel.js'
+import { projectGroups, projGroupOf_, currentGroup, addDraftPayload_, dezonHost_, dezonUrl_, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
 
 /* ---------- Hộp thoại của phần dự án: {kind: 'info'|'dup'|'rename'|'create', maDA} hoặc null ---------- */
 let dlg = null
@@ -23,6 +23,17 @@ export function openProjDlg(kind, maDA) { if (DLG_ACT[kind] && noDuan(DLG_ACT[ki
 export function closeProjDlg(kind) { if (dlg && (!kind || dlg.kind === kind)) emit(null) }
 export function useProjDlg() {
   return useSyncExternalStore(fn => { subs.add(fn); return () => subs.delete(fn) }, () => dlg, () => dlg)
+}
+
+/* Phiếu IT #82: tên mới trùng / gần giống dự án đã có -> hỏi trước (cùng tên = thành thêm 1 bản nháp của dự án đó).
+   except = tên cũ của chính dự án khi đổi tên. true = được lưu tiếp */
+async function confirmName_(ten, except) {
+  const same = sameNameGroups_(getState().projects, ten, except)
+  const gs = same.exact ? [same.exact] : same.similar
+  if (!gs.length) return true
+  return qsConfirm((same.exact ? 'Đã có dự án cùng tên "' + same.exact.name + '" (' + same.exact.drafts.length + ' bản nháp).'
+    : 'Đã có dự án tên gần giống:\n' + gs.slice(0, 5).map(g => '- ' + g.name).join('\n')) +
+    '\n\n' + (except != null ? 'Vẫn đổi tên thành "' : 'Vẫn lưu "') + String(ten).trim() + '"?')
 }
 
 const errMsg = e => (e && e.message) || String(e)
@@ -133,6 +144,7 @@ export async function createFromForm(form) {
   if (noDuan('create')) return false
   const ten = String(form.name || '').trim()
   if (!ten) { toast('Nhập tên dự án'); return false }
+  if (!(await confirmName_(ten))) return false
   const link = String(form.link || '').trim()
   try {
     await createProject({
@@ -162,6 +174,7 @@ export async function askCreateProject() {
   if (!r) return null
   const ten = String(r.ten || '').trim()
   if (!ten) { toast('Nhập tên dự án'); return null }
+  if (!(await confirmName_(ten))) return null
   try {
     const link = String(r.linkDezon || '').trim()
     const p = await createProject({ ten, khachHang: r.khachHang || '', sdt: r.sdt || '', diaChi: r.diaChi || '',
@@ -258,6 +271,7 @@ export async function saveProjectShared(f) {
   const S = getState()
   if (!shared.linkDezon && !(S.cur && S.cur.linkDezon)) delete shared.linkDezon   // không đụng cột khi không có link
   const gr = currentGroup(S.projects, S.cur); if (!gr) return false
+  if (projNameKey_(shared.ten) !== projNameKey_(gr.name) && !(await confirmName_(shared.ten, gr.name))) return false
   try {
     for (let i = 0; i < gr.drafts.length; i++) await updateProject(gr.drafts[i].maDA, shared)
     toast('Đã lưu thông tin dự án (' + gr.drafts.length + ' bản nháp)')

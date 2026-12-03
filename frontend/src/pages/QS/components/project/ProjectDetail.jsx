@@ -5,12 +5,13 @@ import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { safeUrl_, money } from '../../lib/format.js'
-import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN } from '../../lib/dashModel.js'
-import { qsToast as toast } from '../common/dialogs'
+import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
+import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { HeroSlider, ImageManager, anhUrl_ } from './ProjectImages'
 import { nodeName } from '../../lib/tree.js'
 import { uploadRaw } from '../../api/files'
 import { qsAsk } from '../common/dialogs'
+import { showTab } from '../../state/store'
 import { resolveProjectEdit, editProjectForm } from './projectActions'
 import { statCache, loadStats_ } from './projectStats'
 import { useQs } from '../../state/QsData'
@@ -62,10 +63,13 @@ const BASIC_ROWS = [
   ['Kiến trúc sư', 'kienTrucSu'], ['Nhiếp ảnh gia', 'nhiepAnhGia'],
   ['Nhà thầu thi công', 'nhaThauThiCong'], ['Năm hoàn thiện', 'namHoanThien', 'nam'],
   ['Khu vực', null], ['Mã dự án', 'maDA', 'ma'],
-  ['Loại dự án', 'loaiHinh', 'lh'],
+  ['Loại hình dự án', 'loaiHinh', 'lh'], ['Mã báo giá', 'maBaoGia'],
+  ['Báo giá', null, 'bg'],
 ]
+/* Phiếu IT #20: Báo giá (số dòng + tổng tiền của bản nháp, chỉ xem) và Mã báo giá đưa lên Thông tin cơ bản;
+   Công ty / Kiến trúc sư bấm được để mở hồ sơ ở trang Đơn vị thiết kế (HS_LINK: khoá -> loại hồ sơ) */
+const HS_LINK = { studio: 'studio', kienTrucSu: 'kts' }
 const INFO_ROWS = [
-  ['Mã báo giá', 'maBaoGia'],
   ['Khách hàng', 'khachHang'], ['Điện thoại', 'sdt'],
   ['Phân khúc', 'phanKhuc'], ['Nền tảng', 'nenTang', 'nt'],
   ['Quy mô', 'quyMo'],
@@ -167,6 +171,13 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   }
   async function saveEdit() {
     if (saving) return
+    /* Phiếu IT #82: đổi tên trùng / gần giống dự án khác -> chặn / hỏi trước khi lưu */
+    if (projNameKey_(f.ten) !== projNameKey_(p.ten)) {
+      const same = sameNameGroups_(projects, f.ten, p.ten)
+      if (same.exact) { toast('Đã có dự án tên "' + same.exact.name + '" - đặt tên khác (vd thêm khu vực) để không trùng'); return }
+      if (same.similar.length && !(await qsConfirm('Đã có dự án tên gần giống:\n' + same.similar.slice(0, 5).map(g => '- ' + g.name).join('\n') +
+        '\n\nVẫn đổi tên thành "' + s_(f.ten) + '"?'))) return
+    }
     setSaving(true)
     const r = await editProjectForm(p, f, lyDo)
     setSaving(false)
@@ -261,6 +272,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   /* Giá trị hiển thị của 1 hàng (xem) */
   const infoVal = r => {
     const k = r[1]
+    if (r[2] === 'bg') return lines == null ? '' : ls.length ? ls.length + ' dòng' + (tong > 0 ? ' · ' + money(tong) + ' đ' : '') : ''
     if (!k) return kv_(p)
     const v = s_(p[k])
     if (r[2] === 'm2') return v ? v + ' m²' : ''
@@ -272,6 +284,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   /* Ô sửa của 1 hàng (sửa tại chỗ) */
   const infoInput = r => {
     const k = r[1]
+    if (r[2] === 'bg') return <input value={infoVal(r)} readOnly tabIndex={-1} placeholder="Chưa có báo giá" title="Tự tính từ dòng báo giá của bản nháp" />
     if (!k) return <input value={kv_({ diaChi: f.diaChi })} readOnly tabIndex={-1} placeholder="Tự lấy từ Địa điểm" />
     if (r[2] === 'ma') return <input value={s_(p[k])} readOnly tabIndex={-1} title="Mã tự tạo khi nhập dự án, không sửa được" />
     if (r[2] === 'tt') return <select value={f.trangThai} onChange={setFld('trangThai')}>{TRANG_THAI.map(o => <option key={o}>{o}</option>)}</select>
@@ -317,6 +330,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     const v = infoVal(r)
     let body = v || '—'
     if (v && r[2] === 'tt') body = <span className="pill">{v}</span>
+    if (v && HS_LINK[k]) body = <button type="button" className="qs-pd-hs" title="Mở hồ sơ ở trang Đơn vị thiết kế" onClick={() => showTab('dsntk', { loai: HS_LINK[k], ten: v })}>{v}<Icon name="arrowRight" size={12} /></button>
     if (v && r[2] === 'pct') body = <span className="prog"><span className="tr"><i style={{ width: Math.min(100, Math.max(0, Number(p.tienDo) || 0)) + '%' }} /></span><b>{v}</b></span>
     return <div key={r[0]} className={'kv' + (wide ? ' wide' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
   }

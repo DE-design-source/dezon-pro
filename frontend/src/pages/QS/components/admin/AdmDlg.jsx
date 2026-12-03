@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import QsIcon from '../common/QsIcon'
 import { MrootPortal } from '../common/Mroot'
 import './admin.css'
@@ -7,9 +8,12 @@ import './admin.css'
    (#ctOv/#purOv/#dxOv): Esc của hộp hỏi lồng bên trên không được đóng luôn form đang sửa.
    Props: icon, title, wide (khung rộng như .pur-modal), className, onClose, children. */
 export default function AdmDlg({ icon, title, wide, className = '', onClose, children }) {
+  // Chỉ đóng khi bấm xuống và nhả đều trên nền: kéo bôi đen chữ trong ô nhập rồi nhả chuột ra ngoài hộp không đóng hộp
+  const downOnOv = useRef(false)
   return (
     <MrootPortal>
-      <div className="qsa-ov" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="qsa-ov" onMouseDown={e => { downOnOv.current = e.target === e.currentTarget }}
+        onClick={e => { const ok = downOnOv.current; downOnOv.current = false; if (ok && e.target === e.currentTarget) onClose() }}>
         <div className={`qsa-dlg${wide ? ' wide' : ''}${className ? ' ' + className : ''}`} role="dialog" aria-modal="true">
           <div className="qsa-dlg-h">
             <h3>{icon ? <QsIcon name={icon} size={16} /> : null}{title}</h3>

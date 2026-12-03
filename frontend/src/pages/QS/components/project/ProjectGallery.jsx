@@ -10,6 +10,7 @@ import { statCache, loadStats_, onStatsReset, statCount_, STAT_AUTO_MAX } from '
 import { useMoreOnScroll } from '../common/useMoreOnScroll'
 import ProjectCreate from './ProjectCreate'
 import DezonImportButton from './DezonImport'
+import ExcelImportButton from './ExcelImport'
 import './gallery.css'
 
 /* Trang "Danh sách dự án" (tham khảo dezon.vn/du-an): ô tìm lớn, hàng lọc (Nền tảng · Trạng thái · Khu vực · Phân khúc),
@@ -192,6 +193,7 @@ export default function ProjectGallery() {
       {/* cụm nút nhập: không tách dòng giữa "Nhập dự án" và "Dezon.vn" */}
       <div className="qs-pg-acts">
         <button type="button" className="qs-pg-new" title="Nhập thông tin một dự án vào danh sách" onClick={() => { setCreating(true); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }}><Icon name="plus" size={15} stroke={3} />Nhập dự án</button>
+        <ExcelImportButton />
         <DezonImportButton />
       </div>
       <div className="qs-pg-search qs-pg-mod">

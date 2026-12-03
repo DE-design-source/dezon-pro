@@ -194,6 +194,10 @@ export function impTrungSP_(it, products) {
   const o = it.data || it.prod || {}, ma = String(o['MÃ SẢN PHẨM'] || o.ma || it.ma || '').trim(); if (!ma) return null
   return (products || []).filter(p => {
     if (String(p.ma || '').trim().toLowerCase() !== ma.toLowerCase() || p.spChung) return false
+    // phiếu IT #19: khác thương hiệu / NCC (cả hai bên đều có) = sản phẩm riêng, máy chủ tạo mới, không đè
+    const khac = (a, b) => { a = nTen_(a); b = nTen_(b); return !!a && !!b && a !== b }
+    if (khac(o['THƯƠNG HIỆU'] != null ? o['THƯƠNG HIỆU'] : o.thuongHieu, p.thuongHieu)
+      || khac(o['NHÀ CUNG CẤP'] != null ? o['NHÀ CUNG CẤP'] : o.ncc, p.ncc)) return false
     return IMP_TRUC.every(t => {
       let v = o[t[0]]; if (v == null) v = o[t[1]]
       if (v == null || v === '') return true   // ô bỏ trống: không tính khác

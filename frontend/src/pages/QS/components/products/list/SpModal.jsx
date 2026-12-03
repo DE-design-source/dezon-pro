@@ -6,7 +6,7 @@ import { MrootPortal } from '../../common/Mroot'
 import { DocRows, safeUrl_ } from '../../common/DocsPopover'
 import * as api from '../../../api/qsApi'
 import { isAbort } from '../../../api/http'
-import { mediaUrl } from '../../../api/files'
+import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { nenTangOf } from '../../../lib/dashModel.js'
 import { coSpec_, nganhCuaSP_, prodDocs_ } from '../../../lib/productFields.js'
@@ -25,7 +25,7 @@ import ProjectCreate from '../../project/ProjectCreate'
    Props: product, specs ({VS_SPEC,...} | null), specErr, canEdit, onClose(), onEdit(product). */
 export default function SpModal({ product, specs, specErr, canEdit, onClose, onEdit }) {
   const p = product || {}
-  const imgs = pdImgs_(p).map(v => mediaUrl(v))
+  const imgs = pdImgs_(p).map(v => imgUrl(v))
   const [idx, setIdx] = useState(0)
   const [view, setView] = useState('')
   const [bad, setBad] = useState('')
@@ -210,7 +210,7 @@ function SpCombo({ product }) {
           const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * boN
           return (
             <div key={j} className="qspl-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
-              <ProductThumb product={x} size={34} src={x.hinhAnh ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
+              <ProductThumb product={x} size={34} src={x.hinhAnh ? imgUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qspl-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
                 <span>{x.ma || ''}{x.ma ? ' · ' : ''}{money(dg)} đ</span>

@@ -274,7 +274,7 @@ Sản phẩm / biến thể: định danh, giá, 5 trục biến thể, thuộc 
 - INDEX `INDEX idx_products_created_at (created_at)`
 - INDEX `INDEX idx_products_product_code (product_code)`
 - INDEX `INDEX idx_products_variant_group_part (variant_group) WHERE (variant_group IS NOT NULL)`
-- INDEX `UNIQUE INDEX uq_products_company_id_product_code_coalesce_color_temp_2a8f830 (company_id, product_code, COALESCE(color_temperature_k, ''::text), COALESCE(power_w, ''::text), COALESCE(beam_angle_deg, ''::text), COALESCE(color, ''::text), COALESCE(size, ''::text))`
+- INDEX `UNIQUE INDEX uq_products_company_code_variant_brand_supplier (company_id, product_code, COALESCE(color_temperature_k, ''::text), COALESCE(power_w, ''::text), COALESCE(beam_angle_deg, ''::text), COALESCE(color, ''::text), COALESCE(size, ''::text), COALESCE(brand, ''::text), COALESCE(supplier_name, ''::text))` (migration 0066)
 
 | Cột | Kiểu | NULL | Mặc định |
 |---|---|---|---|

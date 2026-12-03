@@ -28,6 +28,8 @@ function FoldBtn({ open, onClick, light }) {
    Lịch hẹn cũ trong kdOptions.appt (bản trước) được chuyển vào database 1 lần rồi xoá khỏi kdOptions. */
 
 export const MODES = ['Họp trực tiếp', 'Tại công trình', 'Gọi video', 'Gọi điện']
+/* Mục đích lịch hẹn / nhắc chăm sóc (phiếu IT #6): bấm 1 mục = điền nhanh Tiêu đề (ô tiêu đề vẫn sửa được) */
+const PURPOSES = ['Gửi thiết kế', 'Gửi báo giá', 'Hẹn gặp KH', 'Khảo sát', 'Mời KH tham quan công trình', 'Liên hệ lại']
 const MODE_KEY = { offline: 'Họp trực tiếp', 'truc-tiep': 'Họp trực tiếp', site: 'Tại công trình', 'cong-trinh': 'Tại công trình', online: 'Gọi video', video: 'Gọi video', call: 'Gọi điện', phone: 'Gọi điện' }
 const modeLabel = m => MODE_KEY[m] || m || ''
 /* cộng n phút; quá 23:59 (sang ngày hôm sau) -> '' = không đặt giờ kết thúc */
@@ -137,6 +139,12 @@ function ApptSheet({ init, seed, focus, people, me, onClose, onSave }) {
               <span className="ios-ic gray"><Ic d={IC_TXT} size={14} /></span>
               <input className="ios-in" autoFocus={!focus} value={a.title} placeholder="Tiêu đề (VD: Trình bày concept 3D)" onFocus={() => setOpen('')} onChange={e => setA({ ...a, title: e.target.value })} />
             </label>
+            <div className="ios-row cd-sheet-modes" role="group" aria-label="Mục đích">
+              {PURPOSES.map(p => (
+                <button key={p} type="button" className={a.title.trim() === p ? 'on' : ''} aria-pressed={a.title.trim() === p}
+                  onClick={() => { setOpen(''); setA(x => ({ ...x, title: x.title.trim() === p ? '' : p })) }}>{p}</button>
+              ))}
+            </div>
           </div>
           <div className="ios-group">
             <div className="ios-row" onClick={() => toggle('date')}>
