@@ -119,7 +119,7 @@ html[data-theme="dark"][data-accent="teal"] .kd-page{--primary:#3FC2B6; --primar
 .kd-grid-item.dragging > .kd-grid-item-content, .kd-grid-item.resizing > .kd-grid-item-content{box-shadow:1px 4px 6px rgba(0,0,0,.2); opacity:.8;}
 
 /* ===================== Tab chính, form, thẻ lead ===================== */
-.kd-sales-tab{border:none; cursor:pointer; white-space:nowrap; padding:7px 14px; border-radius:8px; background:none; color:#495260; font-size:13px; font-weight:500;}
+.kd-sales-tab{border:none; cursor:pointer; white-space:nowrap; padding:7px 14px; border-radius:8px; background:none; color:var(--text-muted); font-size:13px; font-weight:400;}
 html[data-theme="dark"] .kd-sales-tab{color:var(--text-muted);}
 .kd-sales-tab.active{background:var(--sales-tint); color:var(--sales); font-weight:600;}
 .kd-field{display:flex; flex-direction:column; gap:6px;}

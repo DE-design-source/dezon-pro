@@ -1,6 +1,6 @@
 /* Khối "Hỏi AI" (CdAiChat.jsx), tiền tố cd-aic2-. Màu lấy từ biến --cd-* (customer.css), chế độ tối tự đổi theo. */
 .cd-card.cd-aic2{gap:12px;}
-.cd-card.cd-aic2 .cd-aic2-t{font-size:22px; line-height:1.2;}
+.cd-card.cd-aic2 .cd-aic2-t{font-size:16px; line-height:1.2;}
 .cd-aic2-hr{display:inline-flex; align-items:center; gap:10px; min-width:0;}
 .cd-aic2-engine{font-size:11px; font-weight:600; color:var(--cd-violet); background:var(--cd-violet-bg); border-radius:999px; padding:2px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;}
 .cd-aic2-hr .cd-link-btn:disabled{opacity:.5; cursor:default;}
