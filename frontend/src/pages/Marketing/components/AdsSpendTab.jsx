@@ -12,7 +12,7 @@ import { listLeads } from '../../KinhDoanh/api'
    hiệu quả kênh (AdsLeadDash); nhập / xuất CSV cùng cấu trúc file gốc (cột đầu = Ngày dd/mm/yyyy, mỗi cột sau = 1 kênh; số có thể ở dạng
    1.832434e+06). Lưu: trình duyệt (localStorage mk_ads_spend), đã đăng nhập thì lưu chung công ty trên máy chủ (dữ liệu công ty 'mkAds').
    phuTrach = {kênh: [tên đăng nhập, ...]} (1 kênh nhiều người cùng xử lý; bản cũ lưu 1 chuỗi vẫn đọc được): quản trị thấy / giao mọi kênh,
-   nhân sự chỉ thấy và nhập kênh mình có tên. */
+   nhân sự chỉ thấy và nhập kênh mình có tên. biDanh = {kênh: [tên cũ, ...]}: đổi tên kênh thì lead ghi nguồn theo tên cũ vẫn tính. */
 /* danh sách người phụ trách của 1 kênh */
 const ptDs_ = (pt, k) => { const x = (pt || {})[k]; return (Array.isArray(x) ? x : x ? [x] : []).map(String).filter(Boolean) }
 /* icon người phụ trách: chữ cái đầu (tên cuối + tên đầu), màu theo tên */
@@ -369,13 +369,20 @@ export default function AdsSpendTab({ visible, perm }) {
     const ten = (window.prompt('Đổi tên kênh', data.kenh[i]) || '').trim()
     if (!ten || ten === data.kenh[i]) return
     if (data.kenh.indexOf(ten) >= 0) { setLoi('Kênh "' + ten + '" đã có'); return }
-    const m = { ...pt }; if (m[data.kenh[i]]) { m[ten] = m[data.kenh[i]]; delete m[data.kenh[i]] }
-    setData({ ...data, kenh: data.kenh.map((k, j) => (j === i ? ten : k)), phuTrach: m })
+    const cu = data.kenh[i]
+    const m = { ...pt }; if (m[cu]) { m[ten] = m[cu]; delete m[cu] }
+    // tên cũ giữ làm bí danh: lead đã ghi nguồn theo tên cũ (vd "HM Cons" -> "Facebook HM Cons") vẫn tính vào kênh
+    const bd = { ...(data.biDanh || {}) }
+    const ds = [...(bd[cu] || []), cu].filter((x, j, a) => x !== ten && a.indexOf(x) === j)
+    delete bd[cu]; bd[ten] = ds
+    setData({ ...data, kenh: data.kenh.map((k, j) => (j === i ? ten : k)), phuTrach: m, biDanh: bd,
+      combo: combo.map(c => ({ ...c, kenh: c.kenh.map(k => (k === cu ? ten : k)) })) })
   }
   function boKenh(i) {
     if (!window.confirm('Bỏ kênh "' + data.kenh[i] + '" cùng mọi số đã nhập của kênh này?')) return
     const m = { ...pt }; delete m[data.kenh[i]]
-    setData({ kenh: data.kenh.filter((k, j) => j !== i), phuTrach: m, ngay: data.ngay.map(x => ({ d: x.d, v: x.v.filter((y, j) => j !== i) })).filter(x => x.v.some(y => y != null)) })
+    const bd = { ...(data.biDanh || {}) }; delete bd[data.kenh[i]]
+    setData({ ...data, biDanh: bd, kenh: data.kenh.filter((k, j) => j !== i), phuTrach: m, ngay: data.ngay.map(x => ({ d: x.d, v: x.v.filter((y, j) => j !== i) })).filter(x => x.v.some(y => y != null)) })
   }
 
   /* ngày của kỳ đang chọn (tăng dần) + nhãn kỳ */
@@ -418,7 +425,7 @@ export default function AdsSpendTab({ visible, perm }) {
   }, [visible])
   // ô số chỉ tính các kênh đang tích ở khối Hiệu quả kênh (MarkUp 2026-11-17)
   const kiO = thayHq && hqR && Array.isArray(hqR.kenh) ? v.ki.filter(i => hqR.kenh.indexOf(data.kenh[i]) >= 0) : v.ki
-  const kenhTen = new Set(kiO.map(i => String(data.kenh[i] || '').trim().toLowerCase()))
+  const kenhTen = new Set([].concat(...kiO.map(i => [data.kenh[i], ...((data.biDanh || {})[data.kenh[i]] || [])])).map(k => String(k || '').trim().toLowerCase()))
   const leadQc = (leads || []).filter(l => kenhTen.has(String(l.source || '').trim().toLowerCase()))
   /* Kỳ của ô số = bộ lọc thời gian của khối Hiệu quả kênh (onRange); khối đó ẩn (không có quyền xem) thì theo kỳ của bảng nhập.
      Công thức: Leads/ngày = lead trong kỳ ÷ số ngày; Chi phí Ads/Ngày = chi trong kỳ ÷ số ngày; CPA = chi ÷ lead.
