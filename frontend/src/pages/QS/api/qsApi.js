@@ -4,6 +4,7 @@
    Cờ approve/on luôn gửi tường minh: server hiểu "thiếu" khác nhau tuỳ endpoint (thiếu = true ở duyệt/yêu thích,
    = false ở các endpoint resolve). Khoá sản phẩm: truyền recordId nếu có (chuỗi toàn số = id dòng). */
 import { request, enc } from './http'
+import { downloadPost } from './files'
 
 const get = (path, query, signal) => request('GET', path, { query, signal })
 const post = (path, body, signal) => request('POST', path, { body: body === undefined ? {} : body, signal })
@@ -63,6 +64,9 @@ export const addBlankLine = (maDA, opts, signal) => post('/projects/' + enc(maDA
 export const updateLine = (id, fields, signal) => patch('/lines/' + enc(id), fields || {}, signal)
 export const deleteLine = (id, signal) => del('/lines/' + enc(id), signal)
 export const saveLineAsProduct = (line, signal) => post('/lines/save-as-product', line || {}, signal)
+/* Bảng màu sơn của hãng (chỉ bản Go): {colors: [{code, effect, name, hex, r, g, b, c, m, y, k}], brands: [tên hãng]} */
+export const PAINT_COLORS_PATH = '/paint-colors'
+export const paintColors = (brand, signal) => get(PAINT_COLORS_PATH, { brand }, signal)
 
 /* ---- Sản phẩm ---- */
 export const getProducts = signal => get('/products', null, signal)
@@ -102,6 +106,9 @@ export const ctHistory = (id, signal) => get('/work-items/' + enc(id) + '/histor
 export const ctFav = (ids, on, signal) => post('/work-items/favorites', { ids, on: yes(on) }, signal)
 export const ctDuyet = (ids, approve, signal) => post('/work-items/approval', { ids, approve: yes(approve) }, signal)
 export const ctDelete = (ids, signal) => post('/work-items/delete', { ids }, signal)
+/* Route chỉ bản Go: tải Excel thư viện công tác, đủ cột như bảng Phần thô (cột giá theo quyền, máy chủ cắt), nhập lại được.
+   rows: {id} = công tác CSDL (máy chủ đọc lại), object không id = công tác dựng sẵn. Trả {rowCount} */
+export const ctExportXlsx = (rows, signal) => downloadPost('/api/v1/work-items/export', { rows }, 'cong-tac-xay-dung.xlsx', signal)
 
 /* ---- Báo giá / tờ bìa ---- */
 export const getCoverOrInit = (maDA, signal) => get('/projects/' + enc(maDA) + '/cover', null, signal)

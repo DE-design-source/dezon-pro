@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQs } from '../../state/QsData'
-import { IMP_LOAI, coSpec_, nganhCuaSP_ } from '../../lib/productFields'
+import { IMP_LOAI, coSpec_, nganhCuaSP_, specNganh_ } from '../../lib/productFields'
 import { ptTemplateNew_, dtSync_, dtVals_, ctSyncTemplate_ } from '../../lib/phantho'
 import { pad2 } from '../../lib/format'
 
@@ -28,7 +28,7 @@ export default function NganhSel({ loai, onPick, specs }) {
   const btnRef = useRef(null)
   const popRef = useRef(null)
   const dem = useMemo(() => {
-    const c = { den: 0, vs: 0, son: 0, ct: 0, dl: 0, gach: 0 }
+    const c = { den: 0, vs: 0, son: 0, son2: 0, ct: 0, dl: 0, gach: 0 }
     ;(products || []).forEach(p => { const ng = nganhCuaSP_(p, specs); if (c[ng] != null) c[ng]++ })
     return c
   }, [products, specs])
@@ -70,7 +70,7 @@ export default function NganhSel({ loai, onPick, specs }) {
       {open && (
         <div ref={popRef} className="qsi-fltpop qsi-bgtree qsi-ngpop">
           <div className="qsi-bgt-h"><b>Chọn ngành hàng</b><button className="qsi-colpop-x" onClick={() => setOpen(false)}>✕</button></div>
-          <div className="qsi-bgt-b">{IMP_LOAI.map(x => {
+          <div className="qsi-bgt-b">{IMP_LOAI.filter(x => x[0] !== 'son2' || loai === 'son2' || specNganh_('son2', specs)).map(x => {
             const on = loai === x[0]
             return (
               <div key={x[0]} className={'qsi-bgt-i qsi-lvl1' + (on ? ' qsi-on' : '')} onClick={() => { setOpen(false); onPick(x[0]) }}>

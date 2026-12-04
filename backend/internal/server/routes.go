@@ -24,6 +24,7 @@ import (
 	"qspro-backend/internal/modules/larkreport"
 	"qspro-backend/internal/modules/materials"
 	"qspro-backend/internal/modules/notifications"
+	"qspro-backend/internal/modules/paintcolors"
 	"qspro-backend/internal/modules/projects"
 	"qspro-backend/internal/modules/purchasing"
 	"qspro-backend/internal/modules/quotations"
@@ -179,6 +180,8 @@ func (s *Server) modules() []Module {
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
 	// Mặt bằng (Kinh doanh): thư viện nội thất + mặt bằng mẫu dùng chung trong công ty
 	fpSvc := floorplan.New(floorplan.Deps{DB: d.DB, Files: d.Storage, Access: accessSvc})
+	// Bảng màu sơn theo hãng (bộ chọn màu ở Bóc tách), dùng chung trong công ty; không gọi module khác
+	paintSvc := paintcolors.New(paintcolors.Deps{DB: d.DB})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc})
@@ -189,7 +192,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc,
 	}
 }
 

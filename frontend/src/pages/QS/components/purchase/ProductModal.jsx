@@ -10,7 +10,7 @@ import { mediaUrl } from '../../api/files'
 import { loadSpecs, specsNow } from '../../api/specs'
 import { money, ptQty, spNorm_, safeUrl_ } from '../../lib/format'
 import { parseWatt, parseKelvin } from '../../lib/catalogFilters'
-import { nganhCuaSP_, vsNhom_, vsVal_, vsChip_ } from '../../lib/productFields'
+import { nganhCuaSP_, specNganh_, vsNhom_, vsVal_, vsChip_ } from '../../lib/productFields'
 import { mhPrice, mhDx_, mhDisc_, mhPriceCK_ } from '../../lib/purchase'
 import { imgSrc1_ } from './purchaseUi'
 import { getState } from '../../state/store'
@@ -73,8 +73,9 @@ function Specs({ p, specs, ng }) {
       </>
     )
   }
-  if (ng === 'son') {
-    const SON = specs.SON_SPEC, g = vsNhom_(p, specs)
+  if (ng === 'son' || ng === 'son2') {
+    const SON = specNganh_(ng, specs), g = vsNhom_(p, specs)
+    if (!SON) return null   // Sơn test: máy chủ chưa có son2-spec.js
     const rows = ds => ds.map(lb => [SON.METRIC[lb][1], vsVal_(p, lb, specs)])
     return (
       <>
@@ -146,7 +147,7 @@ function Specs({ p, specs, ng }) {
 /* pdMedia_: gallery + mã + tên + Key Product Info */
 function Media({ p, specs, ng, idx, setIdx, onZoom }) {
   let keyItems
-  if (ng === 'son' || ng === 'ct' || ng === 'dl' || ng === 'gach') keyItems = []
+  if (ng === 'son' || ng === 'son2' || ng === 'ct' || ng === 'dl' || ng === 'gach') keyItems = []
   else if (ng === 'vs') keyItems = vsChip_(p, specs)
   else {
     const cong = p.congSuat || parseWatt(p.ten), nd = p.nhietDo || parseKelvin(p.ten)

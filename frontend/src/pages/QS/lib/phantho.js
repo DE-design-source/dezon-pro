@@ -162,7 +162,9 @@ export function ptMakeItem_(sec,a,ovr){
   else it={n:a[0],dvt:ptVal_(sec,a,'dvt',ovr),gc:ptVal_(sec,a,'gc',ovr)};
   // cột Nhà cung cấp / Hình ảnh của bảng lấy theo công tác CSDL
   var c=ctOf_(a);
-  if(c){ if(c.ncc) it.ncc=c.ncc; if(c.hinhAnh) it.anh=c.hinhAnh; if(c.maSP) it.maSP=c.maSP; var mt=ptMoTaTu_(c.thongSo); if(mt) it.moTa=mt; }
+  if(c){ if(c.ncc) it.ncc=c.ncc; if(c.hinhAnh) it.anh=c.hinhAnh; if(c.maSP) it.maSP=c.maSP; var mt=ptMoTaTu_(c.thongSo); if(mt) it.moTa=mt;
+    // giá theo bảng Phần thô (giá cost, CK nhà thầu, %LN/giá vốn, CK khách) - chỉ dòng item, chỉ khi công tác có lưu
+    if(sec.mode==='item') ['giaNCC','ckNT','mkPct','ckKH'].forEach(function(k){ if(c[k]!=null && c[k]!=='') it[k]=ptN(c[k]); }); }
   return it;
 }
 // công tác đã có trong bảng của dự án đang mở chưa (so theo tên + đúng hạng mục/loại)
@@ -263,7 +265,8 @@ export function ptDgTuLn_(dgnt,lnPct){
 }
 export function ptLnTuDg_(dgnt,dg){ dg=ptN(dg); return dg?((dg-ptN(dgnt))/dg*100):0; }
 /* %LN trên GIÁ VỐN (markup, file mẫu Prelim): Đơn giá = MROUND(Giá đại lý × (1 + mk), 1000) */
-export function ptDgTuMk_(dgnt,mkPct){ dgnt=ptN(dgnt); return dgnt?ptMround_(dgnt*(1+ptN(mkPct)/100),1000):0; }
+// làm tròn 1e-6 trước MROUND: 100000 × 1.255 = 125499.99999999999 phải ra 126000 như Excel
+export function ptDgTuMk_(dgnt,mkPct){ dgnt=ptN(dgnt); return dgnt?ptMround_(Math.round(dgnt*(1+ptN(mkPct)/100)*1e6)/1e6,1000):0; }
 export function ptMkTuDg_(dgnt,dg){ dgnt=ptN(dgnt); return dgnt?((ptN(dg)-dgnt)/dgnt*100):0; }
 /* Sửa 1 ô của bảng (phần dữ liệu của ptEdit): sửa TẠI CHỖ phanTho; ii<0 = sửa thuộc tính của mục (vd up).
    Trả true nếu đã sửa (người gọi tự lưu projData phanTho/ptVat + vẽ lại). */
@@ -277,6 +280,8 @@ export function ptEdit(phanTho,si,ii,f,val){
   else {
     var it=sec.items[ii]; if(!it) return false;
     var mk0=ptMkPct_(it);                 // %LN/giá vốn trước khi sửa (giữ khi đổi giá vốn)
+    // chưa có %LN và chưa có Giá đại lý: Đơn giá là số thật duy nhất, không coi %LN = 0 (sẽ đè Đơn giá bằng Giá đại lý)
+    var mkTrong=(it.mkPct==null||it.mkPct==='') && !ptN(it.dgnt);
     it[f]=v;
     // dòng item có kích thước / diện tích -> khối lượng bám theo tích các ô (xoá hết là trả lại nhập tay)
     if({dt:1,hs:1,cd:1,cr:1,cc:1}[f] && sec.mode==='item'){ if(ptAutoKL_(it)) it.kl=ptKlTu_(it); }
@@ -285,11 +290,23 @@ export function ptEdit(phanTho,si,ii,f,val){
     if((f==='giaNCC'||f==='ckNT') && ptN(it.giaNCC)){ it.dgnt=ptDgntTuCost_(it); doiVon=true; }
     else if(f==='dgnt'){ if(ptN(it.giaNCC)) it.ckNT=ptR2((1-ptN(v)/ptN(it.giaNCC))*100); doiVon=true; }
     // giữ 3 đại lượng khớp nhau theo %LN trên GIÁ VỐN: giá đại lý ↔ %LN ↔ đơn giá
-    if(f==='mkPct'){ it.dg=(v==='')?it.dg:ptDgTuMk_(it.dgnt,v); delete it.lnPct; }
-    else if(f==='dg'){ it.mkPct=ptR2(ptMkTuDg_(it.dgnt,v)); delete it.lnPct; }
+    // Giá đại lý = 0: gõ %LN không đụng Đơn giá; gõ Đơn giá thì để %LN rỗng (suy lại khi có Giá đại lý)
+    if(f==='mkPct'){ if(v!=='' && ptN(it.dgnt)) it.dg=ptDgTuMk_(it.dgnt,v); delete it.lnPct; }
+    else if(f==='dg'){ it.mkPct=ptN(it.dgnt)?ptR2(ptMkTuDg_(it.dgnt,v)):''; delete it.lnPct; }
+    else if(doiVon && mkTrong){ if(ptN(it.dg)>0 && ptN(it.dgnt)>0){ it.mkPct=ptR2(ptMkTuDg_(it.dgnt,it.dg)); delete it.lnPct; } }
     else if(doiVon && ptN(it.dgnt)){ it.mkPct=ptR2(mk0); it.dg=ptDgTuMk_(it.dgnt,mk0); delete it.lnPct; }
   }
   return true;
+}
+/* Phần gửi lên khi sửa công tác CSDL (máy chủ từ chối %LN < 0, CK nhà thầu ngoài 0..100): %LN tính ra âm -> rỗng (lưu NULL,
+   hiện thì suy từ Đơn giá / Giá đại lý); CK nhà thầu ngoài 0..100 -> trả câu báo, không gửi. Sửa tại chỗ patch; '' = gửi được. */
+export function ptGiaCsdl_(patch,f){
+  if(f!=='mkPct' && patch.mkPct!=null && patch.mkPct!=='' && ptN(patch.mkPct)<0) patch.mkPct='';
+  if(patch.ckNT==null || patch.ckNT==='') return '';
+  var ck=ptN(patch.ckNT);
+  if(ck<0) return f==='dgnt'?'Giá đại lý lớn hơn Giá cost nhà thầu: CK nhà thầu không thể âm':'CK nhà thầu không thể âm';
+  if(ck>100) return f==='dgnt'?'Giá đại lý không thể âm: CK nhà thầu không thể lớn hơn 100%':'CK nhà thầu không thể lớn hơn 100%';
+  return '';
 }
 // VAT phần thô (ptSetVat): số hợp lệ, không thì 0
 export function ptVatIn_(val){ var n=ptN(val); return isFinite(n)?n:0; }

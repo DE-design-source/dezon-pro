@@ -59,6 +59,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
 
   const ng = nganhCuaSP_(p, specs)
   const keyItems = hTS ? [] : pdKeyItems_(p, specs)
+  const son2 = p.nganh === 'son2'   // bố cục thông số dễ đọc hơn chỉ cho Sơn test
   const blocks = pdSpecBlocks_(p, specs).filter(b => (b.type === 'bullets' ? !hTN : !hTS))
     .map(b => ({ ...b, rows: b.rows && b.rows.filter(r => !ROW_COL[r[0]] || !spHideCol(ROW_COL[r[0]])) })).filter(b => b.type === 'bullets' || b.rows.length)
   const docs = prodDocs_(p)
@@ -76,7 +77,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
   return (
     <MrootPortal>
       <div className="qsc-ov qspl-ov" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-        <div className="qspl-pd" role="dialog" aria-label="Thông tin sản phẩm">
+        <div className={'qspl-pd' + (son2 ? ' son2' : '')} role="dialog" aria-label="Thông tin sản phẩm">
           <div className="qspl-pd-head">
             <h3>Thông tin sản phẩm</h3>
             {!spHideCol('duyet') && <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
@@ -126,13 +127,14 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
             <div className="qspl-pdm-right">
               {specMissing && <div className="qspl-note err">{specErr ? 'Không tải được thông số ngành' : 'Đang tải thông số ngành…'}</div>}
               {blocks.map((b, i) => (
-                <div key={i} className="qspl-pd-block">
+                /* Sơn test: khối nhiều thông số (>= 10 dòng) trải hết bề ngang, chia 2 cột cho dễ đọc */
+                <div key={i} className={'qspl-pd-block' + (son2 && b.type !== 'bullets' && b.rows.length >= 10 ? ' wide' : '')}>
                   <div className="qspl-pd-sec">{b.en}{b.vn ? <> <i>({b.vn})</i></> : null}</div>
                   {b.type === 'bullets'
                     ? <ul className="qspl-pd-list">{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
-                    : b.rows.map((r, j) => (r[0] == null
+                    : <div className="qspl-pd-rows">{b.rows.map((r, j) => (r[0] == null
                       ? <div key={j} className="qspl-pd-kv"><b className="line">{r[1]}</b></div>
-                      : <div key={j} className="qspl-pd-kv"><span>{r[0]}</span><b>{r[1]}</b></div>))}
+                      : <div key={j} className="qspl-pd-kv"><span>{r[0]}</span><b className={r[1] === '—' ? 'nil' : undefined}>{r[1]}</b></div>))}</div>}
                 </div>
               ))}
             </div>

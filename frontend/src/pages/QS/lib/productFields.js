@@ -84,9 +84,10 @@ export function dbGroupsVs(VS_SPEC){
       ['HƯỚNG DẪN CÀI ĐẶT','Hướng dẫn cài đặt','doc',0],['FILE BẢN VẼ','File bản vẽ','doc',0] ]},
   ];
 }
-/* Sơn nước (đề mục 3.2.2): sinh từ SON_SPEC (nhap.js:80-105) */
+/* Sơn nước (đề mục 3.2.2): sinh từ SON_SPEC (nhap.js:80-105); Sơn test (3.2.2.1) dùng lại với SON2_SPEC */
 export function dbGroupsSon(SON_SPEC){
   function sonField_(lb){ var m=SON_SPEC.METRIC[lb]; return [lb, m[1], m[2], 0, [], m[3]||'', 'vs']; }
+  var S2=!!SON_SPEC.KPI;   // Sơn test: tên nhóm / chú thích theo file "sơn nước v2.xlsx"
   return [
     {g:'Thông tin cơ bản', f:[
       ['THƯƠNG HIỆU','Thương hiệu','text',1],['NHÀ CUNG CẤP','Nhà cung cấp','text',1],
@@ -96,12 +97,14 @@ export function dbGroupsSon(SON_SPEC){
       ['TÊN SẢN PHẨM','Tên sản phẩm','text',1],['MÃ SẢN PHẨM','Mã sản phẩm','text',1] ]},
     {g:'Thông tin giá bán', note:'Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu).', f:[
       ['GIÁ BÁN LẺ','Giá bán lẻ','num',1],['CHIẾT KHẤU ĐẠI LÝ (%)','%Chiết khấu','num',1],['GIÁ ĐẠI LÝ','Giá đại lý','calc',0] ]},
-    {g:'Key Product Info (Thông tin chính)', vs:1, note:'Thông số theo hạng mục đã chọn — lên cột "Thông tin chính" của bảng bóc tách.',
+    {g:'Key Product Info (Thông tin chính)', vs:1, note:S2
+        ? 'Thông số theo hạng mục đã chọn — hiện ở Key Product Info; cột "Thông tin chính" và "Thông số kỹ thuật" của bảng bóc tách tự tính từ các trường này.'
+        : 'Thông số theo hạng mục đã chọn — lên cột "Thông tin chính" của bảng bóc tách.',
       f:SON_SPEC.CHINH_ALL.map(sonField_)},
-    {g:'Tính chất vật lý & hoá học', vs:1, note:'Theo mục IX của bảng dữ liệu an toàn — lên cột "Thông số thiết kế" của bảng bóc tách.',
+    {g:'Tính chất vật lý & hoá học', vs:1, note:'Theo mục IX của bảng dữ liệu an toàn — lên cột "'+(S2?'Thông số kỹ thuật':'Thông số thiết kế')+'" của bảng bóc tách.',
       f:SON_SPEC.TK_ALL.map(sonField_)},
-    {g:'Tính năng', note:'Mỗi dòng một tính năng — hiện ở phần Thông tin sản phẩm (mở rộng).', f:[
-      ['TÍNH NĂNG','Tính năng','area',0,null,'• Chống nấm mốc\n• Chống bám bụi\n• Sắc màu bền đẹp'] ]},
+    {g:S2?'Mô tả sản phẩm':'Tính năng', note:S2?'Mỗi dòng một ý — hiện ở phần Mô tả sản phẩm của Thông tin sản phẩm.':'Mỗi dòng một tính năng — hiện ở phần Thông tin sản phẩm (mở rộng).', f:[
+      ['TÍNH NĂNG',S2?'Mô tả sản phẩm':'Tính năng','area',0,null,'• Chống nấm mốc\n• Chống bám bụi\n• Sắc màu bền đẹp'] ]},
     {g:'Thương mại', f:[
       ['BẢO HÀNH (năm)','Bảo hành (năm)','num',0],
       ['ĐƠN VỊ TÍNH','Đơn vị tính','sel',1,['Thùng','Lon','Bao','Bộ','Lít','Kg']],
@@ -202,13 +205,13 @@ export function dbGroupsGach(GACH_SPEC){
 }
 
 /* Ngành có BỘ THÔNG SỐ THEO HẠNG MỤC (khác đèn): vệ sinh · sơn nước · công tắc - ổ cắm · điện lạnh · gạch ốp lát */
-export function coSpec_(n){ return n==='vs'||n==='son'||n==='ct'||n==='dl'||n==='gach'; }
+export function coSpec_(n){ return n==='vs'||n==='son'||n==='son2'||n==='ct'||n==='dl'||n==='gach'; }
 /* Spec tải bất đồng bộ (api/specs.js loadSpecs, PLAN D6): khi CHƯA có / tải lỗi, các hàm dưới KHÔNG ném lỗi mà coi như
    chưa biết ngành: specNganh_ -> null, nganhCuaSP_ -> '' (trừ SP ghi sẵn ngành vs/son/ct), groups*_ -> [], bản đồ nhãn chỉ còn cột chung.
    Người gọi kiểm specsOk_ để hiện "Không tải được thông số ngành" (PLAN 1.6). Có đủ spec thì kết quả đúng như bản gốc. */
 export function specsOk_(specs){ return !!(specs && specs.VS_SPEC && specs.SON_SPEC && specs.CT_SPEC && specs.DL_SPEC && specs.GACH_SPEC); }
 // Bộ thông số theo ngành
-export function specNganh_(ng, specs){ specs=specs||{}; return (ng==='son'?specs.SON_SPEC:(ng==='ct'?specs.CT_SPEC:(ng==='dl'?specs.DL_SPEC:(ng==='gach'?specs.GACH_SPEC:specs.VS_SPEC))))||null; }
+export function specNganh_(ng, specs){ specs=specs||{}; return (ng==='son'?specs.SON_SPEC:ng==='son2'?specs.SON2_SPEC:(ng==='ct'?specs.CT_SPEC:(ng==='dl'?specs.DL_SPEC:(ng==='gach'?specs.GACH_SPEC:specs.VS_SPEC))))||null; }
 export function nganhCuaSP_(p, specs){
   if(!p) return 'den';
   var n=String(p.nganh||'').trim(); if(coSpec_(n)) return n;
@@ -223,7 +226,7 @@ export function nganhCuaSP_(p, specs){
   return 'den';
 }
 // Bộ nhóm trường theo ngành (impGroups_ / groupsCuaSP_): 'son' | 'ct' | 'vs' | còn lại = đèn
-export function groupsOfNganh_(ng, specs){ if(coSpec_(ng) && !specNganh_(ng, specs)) return []; return ng==='son'?dbGroupsSon(specs.SON_SPEC):(ng==='ct'?dbGroupsCt(specs.CT_SPEC):(ng==='dl'?dbGroupsDl(specs.DL_SPEC):(ng==='gach'?dbGroupsGach(specs.GACH_SPEC):(ng==='vs'?dbGroupsVs(specs.VS_SPEC):DB_GROUPS)))); }
+export function groupsOfNganh_(ng, specs){ if(coSpec_(ng) && !specNganh_(ng, specs)) return []; return ng==='son'?dbGroupsSon(specs.SON_SPEC):ng==='son2'?dbGroupsSon(specs.SON2_SPEC):(ng==='ct'?dbGroupsCt(specs.CT_SPEC):(ng==='dl'?dbGroupsDl(specs.DL_SPEC):(ng==='gach'?dbGroupsGach(specs.GACH_SPEC):(ng==='vs'?dbGroupsVs(specs.VS_SPEC):DB_GROUPS)))); }
 export function groupsCuaSP_(p, specs){ var ng=nganhCuaSP_(p, specs); return ng?groupsOfNganh_(ng, specs):[]; }
 
 /* ═══ TÀI LIỆU SẢN PHẨM - mỗi trường chứa NHIỀU file (mỗi dòng 1 link) ═══ */
@@ -248,7 +251,7 @@ export const IMP_TRUC=[['MÀU SẮC','mauSac','mau_sac'],['NHIỆT ĐỘ MÀU (K
 export function impGon_(v){ return String(v==null?'':v).toLowerCase().replace(/[^0-9a-z.À-ỹ]/g,''); }
 // Ngành hàng ở trang Nhập dữ liệu
 export const IMP_LOAI=[['sp','Thiết bị đèn · sản phẩm'],['vs','Thiết bị vệ sinh · sản phẩm'],
-  ['son','Sơn nước · sản phẩm'],['ct','Công tắc - ổ cắm · sản phẩm'],['dl','Điện lạnh · sản phẩm'],['gach','Gạch ốp lát · sản phẩm'],['pt','Xây dựng · công tác phần thô']];
+  ['son','Sơn nước · sản phẩm'],['son2','Sơn nước test · sản phẩm'],['ct','Công tắc - ổ cắm · sản phẩm'],['dl','Điện lạnh · sản phẩm'],['gach','Gạch ốp lát · sản phẩm'],['pt','Xây dựng · công tác phần thô']];
 
 // cột DB -> thuộc tính đã format sẵn trong object sản phẩm
 export const COL2PROP={ thuong_hieu:'thuongHieu', nha_cung_cap:'ncc', hang_muc:'hangMuc', dong_sp:'dongSanPham',
@@ -288,7 +291,7 @@ export function dbLabelMaps_(specs){
     'ÁP LỰC NƯỚC':'ap_luc_nuoc','LƯU Ý':'luu_y','TÍNH NĂNG':'tinh_nang',
     'GIÁ ĐẠI LÝ':'gia_dai_ly'   // chỉ HIỂN THỊ: cột tự tính, server bỏ qua khi lưu
   };
-  ['VS_SPEC','SON_SPEC','CT_SPEC','DL_SPEC','GACH_SPEC'].forEach(function(k){ var SP=specs&&specs[k]; if(!SP) return;
+  ['VS_SPEC','SON_SPEC','SON2_SPEC','CT_SPEC','DL_SPEC','GACH_SPEC'].forEach(function(k){ var SP=specs&&specs[k]; if(!SP) return;
     Object.keys(SP.METRIC).forEach(function(lb){ if(!DB_LABEL2COL_[lb]) DB_LABEL2COL_[lb]=SP.METRIC[lb][0]; }); });
   Object.assign(DB_LABEL2COL_,{'THÔNG SỐ KỸ THUẬT':'thong_so_file','HƯỚNG DẪN CÀI ĐẶT':'huong_dan_lap_dat','FILE BẢN VẼ':'file_ban_ve'});
   var SP_COL2LABEL_={}; Object.keys(DB_LABEL2COL_).forEach(function(k){ SP_COL2LABEL_[DB_LABEL2COL_[k]]=k; });

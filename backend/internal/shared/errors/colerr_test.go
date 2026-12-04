@@ -55,16 +55,16 @@ func TestColSQL(t *testing.T) {
 	if len(got) < len(g.Cols) {
 		t.Fatalf("số cột: go %d, node %d", len(got), len(g.Cols))
 	}
-	// phần thêm sau cột của Node: chỉ cột của ngành Điện lạnh, Gạch, CB / tủ điện của Công tắc (chỉ bản Go)
+	// phần thêm sau cột của Node: chỉ cột của ngành Điện lạnh, Gạch, CB / tủ điện của Công tắc, Sơn nước test (chỉ bản Go)
 	dl := map[string]bool{}
-	for _, sp := range []*specs.Spec{specs.DL, specs.GACH, specs.CT} {
+	for _, sp := range []*specs.Spec{specs.DL, specs.GACH, specs.CT, specs.SON2} {
 		for _, lb := range sp.All {
 			dl[sp.MetricCol(lb)] = true
 		}
 	}
 	for _, c := range got[len(g.Cols):] {
 		if !dl[c] {
-			t.Errorf("cột thêm %q không thuộc dl-spec.js / gach-spec.js", c)
+			t.Errorf("cột thêm %q không thuộc dl-spec.js / gach-spec.js / ct-spec.js / son2-spec.js", c)
 		}
 	}
 	for i := range g.Cols {

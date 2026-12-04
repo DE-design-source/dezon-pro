@@ -40,6 +40,8 @@ func byName(t *testing.T, name string) *Spec {
 		return DL
 	case "gach":
 		return GACH
+	case "son2":
+		return SON2
 	}
 	t.Fatalf("spec lạ: %q", name)
 	return nil
@@ -47,7 +49,7 @@ func byName(t *testing.T, name string) *Spec {
 
 // Ghi lại Data phải ra đúng từng byte của JSON.stringify bên Node: thứ tự khoá không đổi qua nhúng + giải mã.
 func TestDataRoundTrip(t *testing.T) {
-	for name, raw := range map[string][]byte{"vs": vsJSON, "son": sonJSON, "ct": ctJSON, "dl": dlJSON, "gach": gachJSON} {
+	for name, raw := range map[string][]byte{"vs": vsJSON, "son": sonJSON, "ct": ctJSON, "dl": dlJSON, "gach": gachJSON, "son2": son2JSON} {
 		got, err := omap.Marshal(byName(t, name).Data)
 		if err != nil {
 			t.Fatal(err)
@@ -59,7 +61,7 @@ func TestDataRoundTrip(t *testing.T) {
 }
 
 func TestDerivedLists(t *testing.T) {
-	for _, s := range []*Spec{VS, SON, CT, DL, GACH} {
+	for _, s := range []*Spec{VS, SON, CT, DL, GACH, SON2} {
 		if !reflect.DeepEqual(s.HangMuc, s.HM.Keys()) {
 			t.Errorf("%s: HANG_MUC khác Object.keys(HM)", s.Name)
 		}
@@ -73,7 +75,8 @@ func TestDerivedLists(t *testing.T) {
 			t.Errorf("%s: thiếu dữ liệu", s.Name)
 		}
 	}
-	if VS.Muc != "" || SON.Muc == "" || CT.Muc == "" || SON.TenTk == "" || CT.Opt == nil || VS.Opt != nil || DL.Muc != "Điện lạnh" || DL.Opt == nil || GACH.Muc != "Ốp lát" || GACH.Opt == nil {
+	if VS.Muc != "" || SON.Muc == "" || CT.Muc == "" || SON.TenTk == "" || CT.Opt == nil || VS.Opt != nil || DL.Muc != "Điện lạnh" || DL.Opt == nil || GACH.Muc != "Ốp lát" || GACH.Opt == nil ||
+		SON2.Muc != "Sơn test" || SON2.TenTk != SON.TenTk {
 		t.Error("MUC / TEN_TK / OPT không đúng spec")
 	}
 }
@@ -203,5 +206,46 @@ func TestSourceMatchesGenerated(t *testing.T) {
 	}
 	if Source("khong-co.js") != nil {
 		t.Error("file lạ phải trả nil")
+	}
+}
+
+// Sơn nước test (son2, chỉ bản Go): cùng hạng mục với Sơn nước, giữ mọi thông số Sơn nước (cùng cột DB),
+// thêm 11 thông số định mức / độ phủ nối sau khối chính; dung môi bỏ khối định mức nhưng giữ phân khúc, vai trò.
+func TestSon2(t *testing.T) {
+	if !reflect.DeepEqual(SON2.HangMuc, SON.HangMuc) {
+		t.Errorf("hạng mục son2 khác Sơn nước: %v", SON2.HangMuc)
+	}
+	for _, lb := range SON.All {
+		if SON2.MetricCol(lb) != SON.MetricCol(lb) {
+			t.Errorf("%s: son2 -> %q, Sơn nước -> %q (nhãn trùng phải cùng cột)", lb, SON2.MetricCol(lb), SON.MetricCol(lb))
+		}
+	}
+	moi := []string{"PHÂN KHÚC", "VAI TRÒ", "ĐỘ PHỦ MIN", "ĐỘ PHỦ MAX", "ĐƠN VỊ ĐỘ PHỦ", "CƠ SỞ ĐỘ PHỦ", "ĐỘ PHỦ DÙNG TÍNH",
+		"ĐỊNH MỨC (/M²)", "ĐƠN VỊ ĐỊNH MỨC", "SỐ LỚP MIN", "SỐ LỚP MAX"}
+	cot := []string{"phan_khuc_son", "vai_tro", "do_phu_min", "do_phu_max", "dv_do_phu", "co_so_do_phu", "do_phu_tinh",
+		"dinh_muc_m2", "dv_dinh_muc", "so_lop_min", "so_lop_max"}
+	for i, lb := range moi {
+		if SON2.MetricCol(lb) != cot[i] {
+			t.Errorf("%s -> %q, muốn %q", lb, SON2.MetricCol(lb), cot[i])
+		}
+	}
+	// thứ tự nhập = khối Key Product Info của file "sơn nước v2.xlsx" (bỏ "@HẠNG MỤC"), "SỐ LỚP" cũ của Sơn nước xếp cuối
+	kpi := []string{}
+	for _, lb := range Strs(SON2.Data.Val("KPI")) {
+		if lb != "@HẠNG MỤC" {
+			kpi = append(kpi, lb)
+		}
+	}
+	if got := SON2.HMList("Sơn ngoại thất", "chinh"); !reflect.DeepEqual(got, append(kpi, "SỐ LỚP")) {
+		t.Errorf("chinh Sơn ngoại thất: %v", got)
+	}
+	if got := SON2.HMList("Dung môi & phụ gia", "chinh"); !reflect.DeepEqual(got, []string{"KÍCH THƯỚC", "PHÂN KHÚC", "VAI TRÒ"}) {
+		t.Errorf("chinh Dung môi: %v", got)
+	}
+	if got := SON2.OptsOf("Sơn lót", "VAI TRÒ"); !reflect.DeepEqual(got, []string{"lót", "phủ", "bả", "chống thấm", "dung môi"}) {
+		t.Errorf("optsOf VAI TRÒ: %v", got)
+	}
+	if SON2.MetricLabel("ĐỘ PHỦ") != "Độ phủ gốc (TDS)" || SON.MetricLabel("ĐỘ PHỦ") != "Độ phủ" {
+		t.Error("nhãn hiển thị ĐỘ PHỦ: son2 là Độ phủ gốc (TDS), Sơn nước giữ Độ phủ")
 	}
 }

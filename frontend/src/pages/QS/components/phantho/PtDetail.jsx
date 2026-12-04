@@ -101,10 +101,16 @@ export default function PtDetail({ width } = {}) {
   const n = imgs.length, at = n ? (((idx % n) + n) % n) : 0
   const ctr0 = P.ctr
   const chinh = P.chinh.filter(r => r[1] != null && r[1] !== '')
-  const specs = P.inf.ts ? ptSpecRows_(P.inf.ts) : []
-  /* Giá theo mục Phần thô của quyền: Đơn giá / Đơn giá (nhà thầu) / Lợi nhuận (VND) / Lợi nhuận trên giá bán (%) */
-  const coDg = ptColOk('dg'), coNt = ptColOk('dgnt') && !!P.dgNT, coLnV = ptColOk('lnvnd'), coLnP = ptColOk('margin')
-  const coLn = (coLnV || coLnP) && !!P.dgBan && !!P.dgNT
+  const specs = P.ts ? ptSpecRows_(P.ts) : []
+  /* Giá theo cột bảng Phần thô (PT_COLS), mỗi số theo quyền cột của nó. Giá cost, CK nhà thầu, %LN/giá vốn suy ra được Giá đại lý
+     nên đi kèm quyền Giá đại lý. Lợi nhuận = Đơn giá sau CK − Giá đại lý, Markup trên Giá đại lý (như cột lnvnd / markup) */
+  const okNt = ptColOk('dgnt'), coDg = ptColOk('dg'), coDgCK = coDg && ptColOk('dgCK') && !!P.dgBan
+  const coCost = okNt && ptColOk('giaNCC') && !!P.giaNCC, coCkNT = okNt && ptColOk('ckNT') && !!P.ckNT
+  const coNt = okNt && !!P.dgNT, coMk = okNt && ptColOk('mkPct') && !!P.mkPct
+  const coCkKH = coDg && ptColOk('ckKH') && !!P.ckKH, coDgGoc = coDg && !!P.ckKH
+  const coLnV = coNt && coDgCK && ptColOk('lnvnd'), coLnP = coNt && coDgCK && ptColOk('markup')
+  const pct = v => (Math.round(v * 10) / 10).toLocaleString('vi-VN') + '%'
+  const coR = coCost || coCkNT || coNt || coMk || coDgGoc || coCkKH || coLnV || coLnP
   return (
     <div className="qs-card qs-bd-info qspt-detail" style={width ? { width } : undefined}>
       <div className="qs-bd-info-head qspt-dhead">
@@ -135,17 +141,32 @@ export default function PtDetail({ width } = {}) {
             )}
             <div className="qspt-pcode">{P.code}</div>
             <div className="qspt-pname">{P.ten}</div>
-            {(coDg || coNt || coLn) && <div className="qspt-hero">
-              {coDg && <div className="qspt-hero-t">Đơn giá bán</div>}
-              {coDg && <div className="qspt-hero-v">{money(P.dgBan)}<i>đ{P.dvt ? ' / ' + P.dvt : ''}</i></div>}
-              {(coNt || coLn || ((P.dgNT || P.ln) && ptColOk('dgnt') && coLnV && coLnP)) ? (
-                <div className="qspt-hero-r">
-                  {coNt ? <span><em>Giá nhà thầu</em><b>{money(P.dgNT)} đ</b></span> : null}
-                  {coLn ? <span><em>Lợi nhuận</em><b className={P.ln < 0 ? 'neg' : 'ok'}>{coLnV ? money(P.ln) + ' đ' : ''}{coLnV && coLnP ? ' · ' : ''}{coLnP ? P.lnPct.toFixed(1) + '%' : ''}</b></span> : null}
+            {(coDgCK || coR) && <div className="qspt-hero">
+              {coDgCK && <div className="qspt-hero-t">{P.ckKH ? 'Đơn giá sau chiết khấu' : 'Đơn giá (Dezon)'}</div>}
+              {coDgCK && <div className="qspt-hero-v">{money(P.dgCK)}<i>đ{P.dvt ? ' / ' + P.dvt : ''}</i></div>}
+              {coR ? (
+                <div className={`qspt-hero-r${coDgCK ? '' : ' top'}`}>
+                  {coCost ? <span><em>Giá cost nhà thầu</em><b className="cost">{money(P.giaNCC)} đ</b></span> : null}
+                  {coCkNT ? <span><em>Chiết khấu của nhà thầu</em><b>{pct(P.ckNT)}</b></span> : null}
+                  {coNt ? <span><em>Giá đại lý (giá Dezon)</em><b className="cost">{money(P.dgNT)} đ</b></span> : null}
+                  {coMk ? <span><em>Lợi nhuận/giá vốn mục tiêu</em><b>{pct(P.mkPct)}</b></span> : null}
+                  {coDgGoc ? <span><em>Đơn giá (Dezon)</em><b>{money(P.dgBan)} đ</b></span> : null}
+                  {coCkKH ? <span><em>Chiết khấu cho khách hàng</em><b>{pct(P.ckKH)}</b></span> : null}
+                  {(coLnV || coLnP) ? (
+                    <span title="Lợi nhuận = Đơn giá sau chiết khấu − Giá đại lý · Markup = lợi nhuận / Giá đại lý">
+                      <em>{coLnV ? 'Lợi nhuận' : 'Markup'}{coLnV && coLnP ? ' · Markup' : ''}</em>
+                      <b className={P.ln < 0 ? 'neg' : 'ok'}>{coLnV ? money(P.ln) + ' đ' : ''}{coLnV && coLnP ? ' · ' : ''}{coLnP ? pct(P.markup) : ''}</b>
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
             </div>}
             {chinh.length > 0 && <div className="qspt-pblock"><div className="qspt-psec">Thông tin chính</div>{chinh.map((r, i) => <Kv key={i} k={r[0]} v={r[1]} />)}</div>}
+            {P.viec ? (
+              <div className="qspt-pblock"><div className="qspt-psec">Mô tả · việc con</div>
+                <div className="qspt-viec">{ptLines_(P.viec).map((l, i) => <div key={i}>{l}</div>)}</div>
+              </div>
+            ) : null}
             {specs.length > 0 && (
               <div className="qspt-pblock"><div className="qspt-psec">Thông số kỹ thuật tham khảo</div>
                 {specs.map((x, i) => (x.grp ? <div key={i} className="qspt-pgrp">{x.grp}</div> : x.kv ? <Kv key={i} k={x.kv[0]} v={x.kv[1]} /> : <Notes key={i} text={x.notes.join('\n')} />))}

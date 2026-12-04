@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { getState, subscribe } from '../../../state/store'
 import { ptCfgLoad_ } from './ptModel'
 
-function init() { return { view: 'all', cfg: null, onBak: null, edit: false, ovrVer: 0 } }
+function init() { return { view: 'all', cfg: null, onBak: null, edit: false, ovrVer: 0, sort: { k: '', dir: 'asc' } } }
 let P = init()
 const subs = new Set()
 let lastKey = getState().key

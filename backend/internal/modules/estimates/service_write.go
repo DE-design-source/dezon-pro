@@ -9,6 +9,7 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 )
 
 /*** ===== LỊCH SỬ ===== ***/
@@ -301,11 +302,47 @@ func (s *Service) CtUpdateGated(ctx context.Context, a *actor.Actor, id, patch a
 	if patch, err = s.suaPatch(ctx, a, id, patch, an); err != nil {
 		return nil, err
 	}
+	if patch, err = s.mkTuDg(ctx, id, patch); err != nil {
+		return nil, err
+	}
 	r, err := s.CtUpdate(ctx, a, id, patch)
 	if err == nil && an {
 		boDgnt([]any{r})
 	}
 	return r, err
+}
+
+// mkTuDg: bản vá (đã lọc quyền) đổi Đơn giá mà không có %LN mục tiêu - client không gửi, hoặc suaPatch bỏ khoá vì bị ẩn / bỏ
+// quyền sửa Giá đại lý - thì %LN đang lưu không còn khớp, lần sau ai sửa giá vốn giao diện tính lại dg từ %LN cũ và đè Đơn giá.
+// Máy chủ tính lại trong cùng lượt ghi: mkPct = round2((dg - dgnt) / dgnt × 100) như mergePT (projects/item_scope.go), dgnt =
+// Giá đại lý sau lượt ghi (bản vá nếu có, không thì bản đang lưu); âm -> NULL (CHECK >= 0 của migration 0077). Chỉ khi %LN đang
+// lưu khác NULL, dgnt > 0 và Đơn giá thật sự đổi (form gửi lại đủ ô, Đơn giá cũ không đụng %LN). Trường suy ra do máy chủ nên
+// ghi cả khi người sửa không có quyền sửa / xem mkPct; kết quả trả về vẫn cắt theo boDgnt.
+func (s *Service) mkTuDg(ctx context.Context, id, patch any) (any, error) {
+	pm := jsval.AsMap(patch)
+	if pm == nil || !pm.Has("dg") || pm.Has("mkPct") {
+		return patch, nil
+	}
+	cur, err := s.repo.GetCongTac(ctx, id)
+	if err != nil || cur == nil { // không có công tác: để hàm lõi báo lỗi
+		return patch, err
+	}
+	if mk := cur.Val("ln_muc_tieu_pct"); jsval.IsNullish(mk) || jsval.StrictEquals(mk, "") {
+		return patch, nil
+	}
+	nt := qscore.N(cur.Val("don_gia_nha_thau"))
+	if pm.Has("dgnt") {
+		nt = qscore.N(pm.Val("dgnt"))
+	}
+	dg := qscore.N(pm.Val("dg"))
+	if nt <= 0 || dg == qscore.N(cur.Val("don_gia")) {
+		return patch, nil
+	}
+	var mk any
+	if x := jsval.Round((dg-nt)/nt*100*100) / 100; x >= 0 {
+		mk = x
+	}
+	return pm.Clone().Set("mkPct", mk), nil
 }
 
 // CtDeleteGated = ctDeleteGated (A:584-588).

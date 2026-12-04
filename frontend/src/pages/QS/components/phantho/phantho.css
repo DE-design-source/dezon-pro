@@ -102,6 +102,7 @@ html[data-theme="dark"] .qspt-msel.active{border-color:var(--dash-accent);}
 .qspt-it.on{border-color:var(--dash-accent); background:var(--dash-accent-tint); box-shadow:0 0 0 1px var(--dash-accent) inset;}
 .qspt-it.dragging{opacity:.45;}
 .qspt-it-nm{font-size:12.5px; line-height:1.5; padding-right:18px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+.qspt-it-ma{margin-right:6px; font-size:11px; font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums;}
 .qspt-it-info{display:inline-flex; margin-left:5px; color:var(--dash-accent); opacity:.75; vertical-align:-1px;}
 .qspt-it-meta{display:flex; align-items:center; gap:8px; margin-top:5px; font-size:12px;}
 .qspt-it-dvt{font-style:italic; color:var(--text-muted);}
@@ -155,7 +156,12 @@ html[data-theme="dark"] .qspt-msel.active{border-color:var(--dash-accent);}
 .qspt-hero-r{display:flex; flex-direction:column; gap:3px; margin-top:8px; padding-top:8px; border-top:1px dashed var(--dash-accent-border); font-size:12px;}
 .qspt-hero-r span{display:flex; justify-content:space-between; gap:8px;}
 .qspt-hero-r em{font-style:normal; color:var(--text-muted);}
-.qspt-hero-r .ok{color:var(--success);} .qspt-hero-r .neg{color:var(--danger);}
+.qspt-hero-r .ok{color:var(--dash-profit);} .qspt-hero-r .neg{color:var(--danger);}
+.qspt-hero-r.top{margin-top:0; padding-top:0; border-top:none;}
+.qspt-hero-r b{text-align:right; font-variant-numeric:tabular-nums;}
+/* số phía giá vốn (Giá cost, Giá đại lý): màu cam như cột giá vốn của bảng */
+.qspt-hero-r .cost{color:#C2410C;}
+html[data-theme="dark"] .qspt-hero-r .cost{color:#FB923C;}
 .qspt-pblock{margin-top:16px;}
 .qspt-psec{padding:0 0 7px 8px; margin-bottom:4px; border-left:3px solid var(--dash-accent); font-size:12.5px; font-weight:650; line-height:1.2;}
 .qspt-pgrp{margin:10px 0 2px; font-size:11.5px; font-weight:700; color:var(--dash-accent);}
@@ -166,6 +172,8 @@ html[data-theme="dark"] .qspt-msel.active{border-color:var(--dash-accent);}
 .qspt-spec.stack .k{max-width:none;}
 .qspt-spec.stack .v{text-align:left; font-weight:500;}
 .qspt-notes{display:flex; flex-direction:column; gap:4px; margin-top:6px; padding:9px 11px; border:1px solid var(--border); border-radius:9px; background:var(--dash-soft); font-size:12.5px; line-height:1.5;}
+/* việc con (đề mục "## Thông tin chính" của Thông số kỹ thuật) đánh số như cột Mô tả */
+.qspt-viec{display:flex; flex-direction:column; gap:4px; margin-top:6px; padding:9px 11px; border:1px solid var(--border); border-radius:10px; background:var(--dash-soft); font-size:12.5px; line-height:1.5; white-space:pre-wrap;}
 .qspt-pgoc{margin-top:6px; font-size:11px; color:var(--text-muted);}
 .qspt-uls{margin:6px 0 0; padding-left:18px; font-size:12.5px; line-height:1.6;}
 .qspt-thieu{margin-top:14px; font-size:11.5px; font-style:italic; color:var(--text-muted);}

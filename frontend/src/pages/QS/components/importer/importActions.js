@@ -6,6 +6,7 @@ import { coSpec_, specNganh_, nganhCuaSP_, giaErr_ } from '../../lib/productFiel
 import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_ } from './importStore'
 import { pendNganhLoai_, pendFormOf_, ghiDs_, ndOfNganh_ } from './importLogic'
 import { getState } from '../../state/store'
+import { qbNorm_ } from '../../lib/format'
 import { readB64_ } from './imgUpload'
 import { impDeny, impHideLabel, impStripProd_ } from '../products/list/spItems'
 
@@ -98,8 +99,12 @@ export async function impParseFile_(f, specs) {
     // File vệ sinh / sơn nước / công tắc mà ô Ngành hàng đang để Thiết bị đèn -> tự nhận theo cột HẠNG MỤC
     if (!nganh && specs && specs.VS_SPEC) {
       const ps = res.products || [], hmRaw = p => (p._raw || {})['HẠNG MỤC'] || p.hangMuc
-      const doan = [['vs', specs.VS_SPEC, 'THIẾT BỊ VỆ SINH', 'Thiết bị vệ sinh'], ['son', specs.SON_SPEC, 'SƠN NƯỚC', 'Sơn nước'], ['ct', specs.CT_SPEC, 'CÔNG TẮC - Ổ CẮM', 'Công tắc - ổ cắm'], ['dl', specs.DL_SPEC, 'ĐIỆN LẠNH', 'Điện lạnh'], ['gach', specs.GACH_SPEC, 'GẠCH ỐP LÁT', 'Gạch ốp lát']]
-        .filter(x => x[1] && ps.length && ps.filter(p => x[1].chuanHM(hmRaw(p)) || (x[1].laChung && x[1].laChung(hmRaw(p)))).length * 2 >= ps.length)[0]
+      // Sơn test (son2) trùng tên hạng mục với Sơn nước: file có cột thông số riêng của son2 thì nhận son2, không để SON_SPEC thắng
+      const S1 = specs.SON_SPEC, S2 = specs.SON2_SPEC, nk = s => qbNorm_(s).replace(/\s+/g, ' ').trim()
+      const rieng2 = S1 && S2 ? Object.keys(S2.METRIC || {}).filter(lb => !(S1.METRIC || {})[lb]).map(nk) : []
+      const laSon2 = rieng2.length > 0 && (res.headers || []).some(h => rieng2.indexOf(nk(h)) >= 0)
+      const doan = [laSon2 ? ['son2', S2, 'SƠN NƯỚC TEST', 'Sơn nước test'] : null, ['vs', specs.VS_SPEC, 'THIẾT BỊ VỆ SINH', 'Thiết bị vệ sinh'], ['son', specs.SON_SPEC, 'SƠN NƯỚC', 'Sơn nước'], ['ct', specs.CT_SPEC, 'CÔNG TẮC - Ổ CẮM', 'Công tắc - ổ cắm'], ['dl', specs.DL_SPEC, 'ĐIỆN LẠNH', 'Điện lạnh'], ['gach', specs.GACH_SPEC, 'GẠCH ỐP LÁT', 'Gạch ốp lát']]
+        .filter(x => x && x[1] && ps.length && ps.filter(p => x[1].chuanHM(hmRaw(p)) || (x[1].laChung && x[1].laChung(hmRaw(p)))).length * 2 >= ps.length)[0]
       if (doan) {
         nganh = doan[0]
         ps.forEach(p => { p._nganh = doan[0] })

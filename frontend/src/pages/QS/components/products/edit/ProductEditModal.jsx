@@ -492,7 +492,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   <div className="qspe-fields">
                     <div className="qspe-f"><label>Ngành hàng</label>
                       <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc')} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : undefined} onChange={e => doiNganh(e.target.value)}>
-                        {IMP_LOAI.filter(x => x[0] !== 'pt').map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
+                        {IMP_LOAI.filter(x => x[0] !== 'pt' && (x[0] !== 'son2' || ng === 'son2' || specNganh_('son2', data.specs))).map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
                       </select></div>
                     <div className="qspe-nganh-note">{ngSel
                       ? <>Đã đổi ngành — các ô bên dưới đã chuyển sang bộ trường của ngành này. Chọn lại <b>Hạng mục</b> nếu đang trống, rồi lưu.</>

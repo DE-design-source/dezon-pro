@@ -1,9 +1,9 @@
-/* Sinh dữ liệu + bộ đối chiếu cho gói Go internal/shared/specs từ internal/shared/specs/js/{vs,son,ct,dl,gach}-spec.js.
-   Các file JS đó (UMD, nhúng vào binary và phục vụ ở /vs-spec.js, /son-spec.js, /ct-spec.js, /dl-spec.js, /gach-spec.js) là nguồn DUY NHẤT
+/* Sinh dữ liệu + bộ đối chiếu cho gói Go internal/shared/specs từ internal/shared/specs/js/{vs,son,ct,dl,gach,son2}-spec.js.
+   Các file JS đó (UMD, nhúng vào binary và phục vụ ở /vs-spec.js, /son-spec.js, /ct-spec.js, /dl-spec.js, /gach-spec.js, /son2-spec.js) là nguồn DUY NHẤT
    của thông số ngành: sửa spec xong phải chạy lại file này.
      node backend/scripts/gen-specs.js
    Ghi:
-     internal/shared/specs/data/{vs,son,ct,dl,gach}.json   mọi giá trị export không phải hàm (giữ thứ tự khoá)
+     internal/shared/specs/data/{vs,son,ct,dl,gach,son2}.json   mọi giá trị export không phải hàm (giữ thứ tự khoá)
      internal/shared/specs/testdata/golden.json     kết quả của mọi hàm export trên bộ đầu vào rộng
      internal/shared/specs/testdata/sources.json    sha256 của các file JS (test Go báo khi sửa JS mà quên chạy lại)
    Không đụng database. */
@@ -16,7 +16,8 @@ const crypto = require('crypto');
 const OUT = path.join(__dirname, '..', 'internal', 'shared', 'specs');
 const JS = path.join(OUT, 'js');
 const SPECS = { vs: require(path.join(JS, 'vs-spec.js')), son: require(path.join(JS, 'son-spec.js')), ct: require(path.join(JS, 'ct-spec.js')),
-  dl: require(path.join(JS, 'dl-spec.js')), gach: require(path.join(JS, 'gach-spec.js')) };
+  dl: require(path.join(JS, 'dl-spec.js')), gach: require(path.join(JS, 'gach-spec.js')),
+  son2: require(path.join(JS, 'son2-spec.js')) };  // son2 = Sơn nước test · sản phẩm (chỉ bản Go)
 const TEN = Object.keys(SPECS);
 
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
@@ -46,7 +47,7 @@ function uniq(ds) {
   ds.forEach(function (x) { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); out.push(x); } });
   return out;
 }
-const NAMES = uniq([].concat(SPECS.vs.HANG_MUC, SPECS.son.HANG_MUC, SPECS.ct.HANG_MUC, SPECS.dl.HANG_MUC, SPECS.gach.HANG_MUC));
+const NAMES = uniq([].concat(SPECS.vs.HANG_MUC, SPECS.son.HANG_MUC, SPECS.ct.HANG_MUC, SPECS.dl.HANG_MUC, SPECS.gach.HANG_MUC, SPECS.son2.HANG_MUC));
 function bienThe(n) {
   return [n, n.toUpperCase(), n.toLowerCase(), bo_dau(n), bo_dau(n).toUpperCase(), '  ' + n + '  ', n.replace(/ /g, '   '),
     n.replace(/ /g, ' '), n.replace(/ /g, '\t\n'), n.replace(/ /g, '　'), '﻿' + n + ' ', n.normalize('NFD'),
@@ -57,7 +58,7 @@ const EDGE = ['', ' ', '\t\n', null, 0, 1, 123, -1.5, 0.1, 1e21, true, false, []
   'lavabo', 'LAVABO', 'o cam dien', 'Khác', 'abc', '😀', 'á', 'ö̀', '̀', 'ǰ', 'ŉ', 'ﬁ', 'null', 'undefined',
   'Ổ CẮM TÍN HIỆU (TV / LAN / TEL / HDMI)', 'dung moi & phu gia', 'Dimmer/điều tốc quạt'];
 const INPUTS = uniq([].concat.apply([], NAMES.map(bienThe)).concat(EDGE));
-const LABELS_ALL = uniq([].concat(SPECS.vs.ALL, SPECS.son.ALL, SPECS.ct.ALL, SPECS.dl.ALL, SPECS.gach.ALL));
+const LABELS_ALL = uniq([].concat(SPECS.vs.ALL, SPECS.son.ALL, SPECS.ct.ALL, SPECS.dl.ALL, SPECS.gach.ALL, SPECS.son2.ALL));
 const LB_EDGE = ['', 'xyz', 'màu sắc', ' MÀU SẮC', '@BH', '@KT', null, 5, true];
 
 const rows = [];
@@ -101,7 +102,7 @@ TEN.forEach(function (ten) {
 });
 
 // VS.nganhOf
-const NGANH = ['', null, ' ', 'vs', ' den ', 'son', 'ct', 'dl', 'gach', 0, 5, false, true, [], 'VS'];
+const NGANH = ['', null, ' ', 'vs', ' den ', 'son', 'ct', 'dl', 'gach', 'son2', 0, 5, false, true, [], 'VS'];
 const HM_NGANH = uniq(SPECS.vs.HANG_MUC.slice(0, 3).concat(['bon cau', ' LAVABO ', SPECS.son.HANG_MUC[0], SPECS.ct.HANG_MUC[0], SPECS.dl.HANG_MUC[0], SPECS.gach.HANG_MUC[0], '', null, 'abc', 0]));
 NGANH.forEach(function (n) { HM_NGANH.forEach(function (hm) { ghi('vs', 'nganhOf', [n, hm], SPECS.vs.nganhOf(n, hm)); }); });
 

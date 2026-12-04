@@ -12,15 +12,31 @@ import (
 )
 
 // Mục nhỏ của phân quyền (cấp 4, chỉ bản Go): tài khoản bị ẩn nhóm "pt" (giá nhà thầu Phần thô, contracts.SecureHidden) thì
-// máy chủ không gửi dgnt (trả 0, giữ khoá) và bỏ dòng lịch sử đơn giá nhà thầu; lệnh ghi bỏ qua dgnt để giá đang lưu không bị
-// đè; mục ptDgnt / ptDg của tab Danh sách sản phẩm chỉ bị bỏ quyền sửa mà đổi giá trị -> 403. Chưa nối Access / không bị bỏ
-// gì = không chép, không đọc thêm database. Hàm lõi giữ nguyên.
+// máy chủ không gửi dgnt (trả 0, giữ khoá), bỏ hẳn khoá giaNCC / ckNT / mkPct (lộ ra giá nhà thầu, migration 0077) và bỏ dòng
+// lịch sử của các cột đó; lệnh ghi bỏ qua các khoá đó để giá đang lưu không bị đè; mục ptDgnt / ptDg của tab Danh sách sản phẩm
+// chỉ bị bỏ quyền sửa mà đổi giá trị -> 403 (giaNCC / ckNT / mkPct đi theo mục ptDgnt, ckKH theo ptDg). Chưa nối Access / không bị bỏ gì =
+// không chép, không đọc thêm database. Hàm lõi giữ nguyên.
 
-// ptItems: khoá công tác -> mục của tab sanpham, nhãn, mục xem tương ứng ở tab import ("" = không có).
-var ptItems = []struct{ key, item, nhan, nhap string }{
-	{"dgnt", "ptDgnt", "Đơn giá (nhà thầu)", "ptGia"},
-	{"dg", "ptDg", "Đơn giá", ""},
+// ptItems: khoá công tác -> cột, mục của tab sanpham, nhãn, mục xem tương ứng ở tab import ("" = không có); pt = thuộc nhóm
+// số nhạy cảm "pt". Phần tử đầu (dgnt) quyết định cho cả nhóm khi thêm công tác (luuData).
+var ptItems = []struct {
+	key, col, item, nhan, nhap string
+	pt                         bool
+}{
+	{"dgnt", "don_gia_nha_thau", "ptDgnt", "Đơn giá (nhà thầu)", "ptGia", true},
+	{"dg", "don_gia", "ptDg", "Đơn giá", "", false},
+	{"giaNCC", "gia_cost", "ptDgnt", "Giá cost nhà thầu", "ptGia", true},
+	{"ckNT", "ck_nha_thau_pct", "ptDgnt", "Chiết khấu nhà thầu", "ptGia", true},
+	{"mkPct", "ln_muc_tieu_pct", "ptDgnt", "Lợi nhuận / giá vốn mục tiêu", "ptGia", true},
+	// CK khách đi theo Đơn giá (mục ptDg, không nhạy cảm): bỏ xem -> bỏ khoá, bỏ sửa mà đổi -> 403
+	{"ckKH", "ck_khach_pct", "ptDg", "Chiết khấu khách hàng", "", false},
 }
+
+// ptAnKhoa: khoá bị bỏ hẳn khỏi kết quả khi giá nhà thầu bị ẩn (chỉ có khi cột có giá trị, nên vắng khoá = chưa nhập hoặc bị ẩn).
+var ptAnKhoa = []string{"giaNCC", "ckNT", "mkPct"}
+
+// ptAnCot: cột có dòng lịch sử bị bỏ khi giá nhà thầu bị ẩn.
+var ptAnCot = []string{"don_gia_nha_thau", "gia_cost", "ck_nha_thau_pct", "ln_muc_tieu_pct"}
 
 func (s *Service) itemDenied(ctx context.Context, a *actor.Actor, tab, item, action string) bool {
 	return item != "" && contracts.ItemDenied(s.access, ctx, a, "qs", tab, item, action)
@@ -35,13 +51,30 @@ func (s *Service) anPT(ctx context.Context, a *actor.Actor) (bool, error) {
 	return contracts.SecureHiddenErr(s.access, ctx, a, "qs", "pt")
 }
 
-// boDgnt: bỏ giá nhà thầu trong các object ctToObj vừa dựng (không dùng chung với ai nên sửa tại chỗ).
+// boDgnt: bỏ giá nhà thầu trong các object ctToObj vừa dựng (không dùng chung với ai nên sửa tại chỗ): dgnt = 0, bỏ khoá ptAnKhoa.
 func boDgnt(rows []any) {
 	for _, r := range rows {
-		if m := jsval.AsMap(r); m.Has("dgnt") {
+		m := jsval.AsMap(r)
+		if m == nil {
+			continue
+		}
+		if m.Has("dgnt") {
 			m.Set("dgnt", 0.0)
 		}
+		for _, k := range ptAnKhoa {
+			m.Delete(k)
+		}
 	}
+}
+
+// lichSuAn: dòng lịch sử (field = nhãn hoặc tên cột) thuộc cột bị ẩn theo ptAnCot.
+func lichSuAn(f any) bool {
+	for _, c := range ptAnCot {
+		if f == ctFieldLbl[c] || f == c {
+			return true
+		}
+	}
+	return false
 }
 
 // CtListFor: CtList theo quyền mục nhỏ của a.
@@ -75,7 +108,7 @@ func (s *Service) CtGetHistoryFor(ctx context.Context, a *actor.Actor, id any) (
 	}
 	out := []any{}
 	for _, h := range r {
-		if f := jsval.AsMap(h).Val("field"); f != ctFieldLbl["don_gia_nha_thau"] && f != "don_gia_nha_thau" {
+		if !lichSuAn(jsval.AsMap(h).Val("field")) {
 			out = append(out, h)
 		}
 	}
@@ -105,7 +138,7 @@ func (s *Service) suaPatch(ctx context.Context, a *actor.Actor, id, patch any, a
 		if !pm.Has(x.key) {
 			continue
 		}
-		if x.key == "dgnt" && an || s.itemDenied(ctx, a, "sanpham", x.item, "view") {
+		if x.pt && an || s.itemDenied(ctx, a, "sanpham", x.item, "view") {
 			bo(x.key)
 			continue
 		}
@@ -121,11 +154,7 @@ func (s *Service) suaPatch(ctx context.Context, a *actor.Actor, id, patch any, a
 				break
 			}
 		}
-		col := "don_gia"
-		if x.key == "dgnt" {
-			col = "don_gia_nha_thau"
-		}
-		if qscore.N(pm.Val(x.key)) != qscore.N(cur.Val(col)) {
+		if qscore.N(pm.Val(x.key)) != qscore.N(cur.Val(x.col)) {
 			return nil, khongDuocSua(x.nhan)
 		}
 		bo(x.key)
@@ -137,7 +166,8 @@ func (s *Service) suaPatch(ctx context.Context, a *actor.Actor, id, patch any, a
 }
 
 // luuData: lọc dữ liệu thêm công tác của CtSaveGated (1 object hoặc mảng; mat = anPT của a). dgnt bị ẩn ở mọi tab mà tài khoản thêm được -> bỏ;
-// chỉ bị bỏ quyền sửa ở Danh sách sản phẩm (và không có ô ở Nhập dữ liệu) mà gửi giá khác 0 -> 403. dg theo quyền thêm của tab.
+// chỉ bị bỏ quyền sửa ở Danh sách sản phẩm (và không có ô ở Nhập dữ liệu) mà gửi giá khác 0 -> 403. giaNCC / ckNT / mkPct theo đúng
+// quyết định của dgnt. dg theo quyền thêm của tab.
 func (s *Service) luuData(ctx context.Context, a *actor.Actor, data any, mat bool) (any, error) {
 	if s.access == nil || a == nil {
 		return data, nil
@@ -163,18 +193,26 @@ func (s *Service) luuData(ctx context.Context, a *actor.Actor, data any, mat boo
 	}
 	loc := func(d any) (any, error) {
 		m := jsval.AsMap(d)
-		if !m.Has(x.key) {
-			return d, nil
-		}
-		if cam {
-			if qscore.N(m.Val(x.key)) != 0 {
-				return nil, khongDuocSua(x.nhan)
+		out := m
+		for _, y := range ptItems {
+			if !y.pt || !m.Has(y.key) {
+				continue
 			}
+			if cam {
+				if qscore.N(m.Val(y.key)) != 0 {
+					return nil, khongDuocSua(y.nhan)
+				}
+				continue
+			}
+			if out == m {
+				out = m.Clone()
+			}
+			out.Delete(y.key)
+		}
+		if out == m {
 			return d, nil
 		}
-		m = m.Clone()
-		m.Delete(x.key)
-		return m, nil
+		return out, nil
 	}
 	arr, ok := data.([]any)
 	if !ok {

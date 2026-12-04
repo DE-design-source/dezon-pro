@@ -84,107 +84,11 @@ func csvSheetRows(buf []byte) ([]SheetRow, error) {
 }
 
 // xlsxRowNos: số dòng <row r> của các dòng có dữ liệu ở sheet đầu, theo đúng cách readXLSX chọn sheet đầu
-// (sheet có trong workbook.xml, sheetId ≥ 1, đứng trước trong workbook.xml; cùng vị trí thì sheetId nhỏ hơn) và cách
-// build giữ dòng (có ô không rỗng, hoặc nằm trong vùng gộp ô). Không đọc được, hoặc số dòng khác want -> nil.
+// (xem firstSheet) và cách build giữ dòng (có ô không rỗng, hoặc nằm trong vùng gộp ô).
+// Không đọc được, hoặc số dòng khác want -> nil.
 func xlsxRowNos(buf []byte, want int) []int {
-	zr, err := zip.NewReader(bytes.NewReader(buf), int64(len(buf)))
-	if err != nil {
-		return nil
-	}
-	files := map[string]*zip.File{}
-	for _, f := range zr.File {
-		if !strings.HasSuffix(f.Name, "/") {
-			files[strings.TrimPrefix(f.Name, "/")] = f
-		}
-	}
-	read := func(name string) []byte {
-		f := files[name]
-		if f == nil {
-			return nil
-		}
-		raw, err := f.OpenRaw()
-		if err != nil {
-			return nil
-		}
-		var rd io.Reader = raw
-		switch f.Method {
-		case zip.Store:
-		case zip.Deflate:
-			fr := flate.NewReader(raw)
-			defer fr.Close()
-			rd = fr
-		default:
-			return nil
-		}
-		b, err := io.ReadAll(rd)
-		if err != nil {
-			return nil
-		}
-		return b
-	}
-	wb, rels := read("xl/workbook.xml"), read("xl/_rels/workbook.xml.rels")
-	if wb == nil || rels == nil {
-		return nil
-	}
-	defs, err := parseWorkbook(wb)
-	if err != nil {
-		return nil
-	}
-	targets, err := parseRels(rels)
-	if err != nil {
-		return nil
-	}
-	// mỗi file sheet nhận sheetId của def CUỐI trỏ tới nó (như reconcile); cùng sheetId thì file sau trong zip thắng
-	idOf := map[string]float64{}
-	for _, d := range defs {
-		if t, ok := targets[d.rID]; ok {
-			p := "xl/" + reRelTarget.ReplaceAllString(t, "")
-			if files[p] != nil && reSheetEntry.MatchString(p) {
-				idOf[p] = d.id
-			}
-		}
-	}
-	type cand struct {
-		path    string
-		id      int
-		orderNo int
-		zipPos  int
-	}
-	byID := map[int]cand{}
-	for pos, f := range zr.File {
-		p := strings.TrimPrefix(f.Name, "/")
-		id, ok := idOf[p]
-		if !ok || id != id || id < 1 || id >= 1<<31 {
-			continue
-		}
-		orderNo := -1
-		for i, d := range defs {
-			if d.id == id {
-				orderNo = i
-				break
-			}
-		}
-		byID[int(id)] = cand{p, int(id), orderNo, pos}
-	}
-	if len(byID) == 0 {
-		return nil
-	}
-	cs := make([]cand, 0, len(byID))
-	for _, c := range byID {
-		cs = append(cs, c)
-	}
-	sort.Slice(cs, func(a, b int) bool {
-		if cs[a].orderNo != cs[b].orderNo {
-			return cs[a].orderNo < cs[b].orderNo
-		}
-		return cs[a].id < cs[b].id
-	})
-	data := read(cs[0].path)
-	if data == nil {
-		return nil
-	}
-	ws, err := parseWorksheet(data)
-	if err != nil {
+	ws, _ := firstSheet(buf)
+	if ws == nil {
 		return nil
 	}
 	links := map[string]bool{}
@@ -238,6 +142,112 @@ func xlsxRowNos(buf []byte, want int) []int {
 	}
 	sort.Ints(nos)
 	return nos
+}
+
+// firstSheet: sheet đầu của xlsx theo đúng cách readXLSX chọn (sheet có trong workbook.xml, sheetId ≥ 1, đứng trước
+// trong workbook.xml; cùng vị trí thì sheetId nhỏ hơn) + hàm đọc file trong zip. Không đọc được -> nil.
+func firstSheet(buf []byte) (*rawSheet, func(name string) []byte) {
+	zr, err := zip.NewReader(bytes.NewReader(buf), int64(len(buf)))
+	if err != nil {
+		return nil, nil
+	}
+	files := map[string]*zip.File{}
+	for _, f := range zr.File {
+		if !strings.HasSuffix(f.Name, "/") {
+			files[strings.TrimPrefix(f.Name, "/")] = f
+		}
+	}
+	read := func(name string) []byte {
+		f := files[name]
+		if f == nil {
+			return nil
+		}
+		raw, err := f.OpenRaw()
+		if err != nil {
+			return nil
+		}
+		var rd io.Reader = raw
+		switch f.Method {
+		case zip.Store:
+		case zip.Deflate:
+			fr := flate.NewReader(raw)
+			defer fr.Close()
+			rd = fr
+		default:
+			return nil
+		}
+		b, err := io.ReadAll(rd)
+		if err != nil {
+			return nil
+		}
+		return b
+	}
+	wb, rels := read("xl/workbook.xml"), read("xl/_rels/workbook.xml.rels")
+	if wb == nil || rels == nil {
+		return nil, nil
+	}
+	defs, err := parseWorkbook(wb)
+	if err != nil {
+		return nil, nil
+	}
+	targets, err := parseRels(rels)
+	if err != nil {
+		return nil, nil
+	}
+	// mỗi file sheet nhận sheetId của def CUỐI trỏ tới nó (như reconcile); cùng sheetId thì file sau trong zip thắng
+	idOf := map[string]float64{}
+	for _, d := range defs {
+		if t, ok := targets[d.rID]; ok {
+			p := "xl/" + reRelTarget.ReplaceAllString(t, "")
+			if files[p] != nil && reSheetEntry.MatchString(p) {
+				idOf[p] = d.id
+			}
+		}
+	}
+	type cand struct {
+		path    string
+		id      int
+		orderNo int
+		zipPos  int
+	}
+	byID := map[int]cand{}
+	for pos, f := range zr.File {
+		p := strings.TrimPrefix(f.Name, "/")
+		id, ok := idOf[p]
+		if !ok || id != id || id < 1 || id >= 1<<31 {
+			continue
+		}
+		orderNo := -1
+		for i, d := range defs {
+			if d.id == id {
+				orderNo = i
+				break
+			}
+		}
+		byID[int(id)] = cand{p, int(id), orderNo, pos}
+	}
+	if len(byID) == 0 {
+		return nil, nil
+	}
+	cs := make([]cand, 0, len(byID))
+	for _, c := range byID {
+		cs = append(cs, c)
+	}
+	sort.Slice(cs, func(a, b int) bool {
+		if cs[a].orderNo != cs[b].orderNo {
+			return cs[a].orderNo < cs[b].orderNo
+		}
+		return cs[a].id < cs[b].id
+	})
+	data := read(cs[0].path)
+	if data == nil {
+		return nil, nil
+	}
+	ws, err := parseWorksheet(data)
+	if err != nil {
+		return nil, nil
+	}
+	return ws, read
 }
 
 // DecodeBase64 = Buffer.from(s, 'base64') của Node (cùng cách giải mã với ImportParse): bỏ ký tự lạ,

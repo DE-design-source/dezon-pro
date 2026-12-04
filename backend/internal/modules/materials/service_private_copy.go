@@ -98,10 +98,24 @@ func locTrung(ma string, row *omap.Map) string {
 	return database.Eq("ma_sp", ma) + "&and=(" + strings.Join(conds, ",") + ")"
 }
 
-// trungBienThe: phép kiểm trùng của SaveDbProduct, trong công ty hiện hành.
+// trungBienThe: phép kiểm trùng của SaveDbProduct, trong công ty hiện hành. Dòng có ngành: dòng khác ngành không tính
+// là trùng (dòng chưa ghi ngành vẫn tính), như locTheoHang.
 func (s *Service) trungBienThe(ctx context.Context, ma string, row *omap.Map) (bool, error) {
-	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id", Filter: locTrung(ma, row), Limit: 1})
-	return len(ex) > 0, err
+	ng := row.Val("nganh")
+	if trimS(ng) == "" {
+		ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id", Filter: locTrung(ma, row), Limit: 1})
+		return len(ex) > 0, err
+	}
+	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,nganh", Filter: locTrung(ma, row)})
+	if err != nil {
+		return false, err
+	}
+	for _, r := range ex {
+		if !khacHang(ng, r.Val("nganh")) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // CopySharedProduct: chép sản phẩm kho chung Dezon (key = id dòng) thành sản phẩm riêng, Chưa duyệt, của công ty hiện hành.

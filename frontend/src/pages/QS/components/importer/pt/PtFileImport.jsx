@@ -51,7 +51,7 @@ export default function PtFileImport() {
         .concat(loi.filter(l => l.row).map(l => ({ uid: ctPendUid_(), d: toD(l.row), ghi, loi: 'Dòng ' + l.dong + ': ' + l.msg, chan: true })))
       if (add.length) ctSet(s => ({ pending: add.concat(s.pending) }))
       if (!rows.length && !loi.length) {
-        setMsg({ kind: 'err', text: 'File "' + f.name + '" không có công tác nào (cột Nội dung công việc trống).' })
+        setMsg({ kind: 'err', text: 'File "' + f.name + '" không có công tác nào (cột Tên sản phẩm / Nội dung công việc trống).' })
         return
       }
       const t = 'Đã đưa ' + rows.length + ' công tác từ "' + f.name + '" vào danh sách chờ'
@@ -68,7 +68,7 @@ export default function PtFileImport() {
 
   return (
     <DbCard title="Nhập công tác từ file" ic="download"
-      note="Tải file mẫu → điền mỗi dòng 1 công tác (giữ nguyên dòng tiêu đề) → chọn file lên. Công tác đọc được vào danh sách chờ bên phải; dòng lỗi ở lại kèm lý do để sửa. Có thể thêm cột Thứ tự để sắp thư viện.">
+      note="Nhận file mẫu (mỗi dòng 1 công tác, giữ nguyên dòng tiêu đề), hoặc file bày giống bảng Phần thô ở Bóc tách (VD I.Prilem): dòng nhóm là Dòng sản phẩm, 1 sản phẩm có thể kéo dài nhiều dòng, mỗi dòng 1 việc con của cột Mô tả. Công tác đọc được vào danh sách chờ bên phải; dòng lỗi ở lại kèm lý do để sửa. Có thể thêm cột Thứ tự để sắp thư viện.">
       <div className="qsi-file-row">
         <a className="qsi-btn qsi-sm" href={templateUrl('/mau-nhap-cong-tac.xlsx')} download={TPL_NAME} onClick={dlTpl}><QsIcon name="download" size={14} /> Tải file mẫu</a>
         <span className="qsi-file-sep" />

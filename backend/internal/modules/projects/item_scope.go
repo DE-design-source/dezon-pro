@@ -7,7 +7,8 @@ package projects
 //     Client gửi kèm nhóm bị ẩn LÚC ĐỌC (khoá anKey của GetProjDataFor, tham số an): quyền được trả lại giữa chừng thì bản đã
 //     bỏ số của client vẫn được ghép, không ghi số 0 đè lên bản đang lưu.
 // Nhóm von: bgHist (CK đại lý, dxGiam của bản chụp), cpCfg (biên tối thiểu / mục tiêu), mhExtra (đơn giá hàng thêm tay), mhPay (cả khoá);
-// giaNCC: bgHist (giá bán lẻ, % lợi nhuận của bản chụp); pt: phanTho + bản chụp phần thô (dgnt, lnPct, _ttnt).
+// giaNCC: bgHist (giá bán lẻ, % lợi nhuận của bản chụp); pt: phanTho + bản chụp phần thô (ptVonF: dgnt, lnPct, _ttnt, giaNCC, ckNT,
+// mkPct; _ttCost).
 // Quyền hạng mục: hạng mục Phần thô (3.1) bị ẩn ở mọi tab có dòng thì không trả bảng phanTho, ghi giữ bảng đang lưu (ptCatHidden).
 // Không bị ẩn gì hoặc chưa nối Access: giữ nguyên hành vi cũ, không đọc thêm database.
 
@@ -281,11 +282,18 @@ func mapEach(v any, fn func(m *omap.Map)) any {
 	return out
 }
 
-// stripPT: bảng Phần thô bỏ giá nhà thầu. lnPct (lợi nhuận / giá bán) + dg suy ra dgnt nên bỏ cùng.
+// ptVonF: trường của dòng Phần thô lộ giá nhà thầu. lnPct (lợi nhuận / giá bán) + dg suy ra dgnt; giá cost (giaNCC), CK nhà thầu
+// (ckNT), % lợi nhuận / giá vốn mục tiêu (mkPct, cùng dg suy ra dgnt) chép từ thư viện công tác (migration 0077).
+var ptVonF = []string{"dgnt", "lnPct", "_ttnt", "giaNCC", "ckNT", "mkPct"}
+
+// stripPT: bảng Phần thô bỏ giá nhà thầu (ptVonF = 0, bỏ _ttCost = thành tiền giá cost; giao diện tự tính lại = null).
 func stripPT(v any) any {
 	return mapEach(v, func(sec *omap.Map) {
 		if sec.Has("items") {
-			sec.Set("items", mapEach(sec.Val("items"), func(it *omap.Map) { zero(it, "dgnt", "lnPct", "_ttnt") }))
+			sec.Set("items", mapEach(sec.Val("items"), func(it *omap.Map) {
+				zero(it, ptVonF...)
+				it.Delete("_ttCost")
+			}))
 		}
 	})
 }
@@ -618,7 +626,8 @@ func ptRows(list []any) []*ptRow {
 
 // mergePT: bảng Phần thô gửi lên (in) với giá nhà thầu lấy theo bản đang lưu (cur). Dòng không có mã nên ghép lần lượt từ chặt
 // tới lỏng: giống hệt, cùng hạng mục + tên, chuyển hạng mục, đổi tên, sửa tại chỗ; dòng nhân bản lấy theo dòng cùng tên.
-// hidden: người gửi không thấy giá nhà thầu (dgnt, lnPct theo bản lưu); không hidden = chỉ bị bỏ quyền sửa dgnt.
+// hidden: người gửi không thấy giá nhà thầu (ptVonF theo bản lưu); không hidden = chỉ bị bỏ quyền sửa dgnt (dgnt, giaNCC, ckNT,
+// mkPct theo bản lưu).
 // drop (chỉ khi hidden): số bản lưu không có thì bỏ (dòng mới = 0); không drop = giữ số gửi lên.
 // in không bị sửa.
 func mergePT(cur, in []any, hidden, drop bool) any {
@@ -657,7 +666,8 @@ func mergePT(cur, in []any, hidden, drop bool) any {
 		o := src[i]
 		if o == nil {
 			if drop {
-				zero(r.it, "dgnt", "lnPct", "_ttnt")
+				zero(r.it, ptVonF...)
+				r.it.Delete("_ttCost")
 			}
 			continue
 		}
@@ -667,13 +677,37 @@ func mergePT(cur, in []any, hidden, drop bool) any {
 		} else if drop {
 			zero(r.it, "dgnt")
 		}
+		// giá cost, CK nhà thầu: đúng bản lưu (vắng = bỏ); % LN / giá vốn mục tiêu: đổi đơn giá thì tính lại từ giá nhà thầu thật
+		// (ptMkTuDg_), không thì theo bản lưu
+		for _, k := range []string{"giaNCC", "ckNT"} {
+			if x, ok := o.it.Get(k); ok {
+				r.it.Set(k, x)
+			} else {
+				r.it.Delete(k)
+			}
+		}
+		v, dg := qscore.N(dgnt), qscore.N(r.it.Val("dg"))
+		doiDg := v != 0 && dg != qscore.N(o.it.Val("dg"))
+		mk, hasMk := o.it.Get("mkPct")
+		switch {
+		case doiDg && (hasMk || r.it.Has("mkPct")):
+			r.it.Set("mkPct", jsval.Round((dg-v)/v*100*100)/100)
+		case hasMk:
+			r.it.Set("mkPct", mk)
+		default:
+			r.it.Delete("mkPct")
+		}
 		if !hidden {
 			continue
 		}
-		v, dg := qscore.N(dgnt), qscore.N(r.it.Val("dg"))
+		if x, ok := o.it.Get("_ttCost"); ok {
+			r.it.Set("_ttCost", x)
+		} else {
+			r.it.Delete("_ttCost")
+		}
 		ln, hasLn := o.it.Get("lnPct")
 		switch {
-		case v != 0 && dg != qscore.N(o.it.Val("dg")): // đổi đơn giá: % lợi nhuận tính lại từ giá nhà thầu thật (ptLnTuDg_)
+		case doiDg: // đổi đơn giá: % lợi nhuận tính lại từ giá nhà thầu thật (ptLnTuDg_)
 			p := 0.0
 			if dg != 0 {
 				p = jsval.Round((dg-v)/dg*100*100) / 100
@@ -745,9 +779,12 @@ func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h,
 					return nil, err
 				}
 				v := mergePT(jsval.AsArray(cv), pt, true, now.pt)
-				for _, r := range ptRows(v.([]any)) { // bản chụp giữ _ttnt đã tính: tính lại từ giá thật
+				for _, r := range ptRows(v.([]any)) { // bản chụp giữ _ttnt / _ttCost đã tính: tính lại từ giá thật (ptSecTotals)
 					if t, ok := r.it.Get("_kl"); ok && !jsval.IsNullish(r.it.Val("_tt")) {
 						r.it.Set("_ttnt", qscore.Round0(qscore.N(t)*qscore.N(r.it.Val("dgnt"))))
+						if c := qscore.N(r.it.Val("giaNCC")); c != 0 {
+							r.it.Set("_ttCost", qscore.Round0(qscore.N(t)*c))
+						}
 					}
 				}
 				sn.Set("pt", v)

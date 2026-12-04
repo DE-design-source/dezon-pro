@@ -293,6 +293,111 @@ func TestItemScopeWritePT(t *testing.T) {
 	}
 }
 
+// giá cost / CK nhà thầu / % LN mục tiêu (migration 0077, chép từ thư viện công tác vào dòng Phần thô) lộ giá nhà thầu: theo dgnt.
+const ptCost = `[{"t":"A","mode":"item","items":[{"n":"Xây","dvt":"m2","kl":2,"dg":120000,"dgnt":100000,"giaNCC":125000,"ckNT":20,` +
+	`"mkPct":20,"ckKH":5,"_kl":2,"_dgCK":114000,"_tt":228000,"_ttnt":200000,"_ttCost":250000}]}]`
+
+func ptCostSvc(t *testing.T, acc itemAccess) (*Service, *fakeRepo) {
+	t.Helper()
+	sn := jsval.AsMap(mustDecode(t, `{"lines":[],"cover":[],"opt":{},"nodes":[],"pt":`+ptCost+`,"proj":{},"gd":null}`))
+	key, err := snapKey(sn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kv := func(k string, v any) any { return omap.Of("khoa", k, "gia_tri", v) }
+	f := &fakeRepo{ret: omap.Of("ListProjDataKV", []any{
+		kv("bgHist", []any{omap.Of("ver", 1.0, "at", "t1", "key", key, "snap", sn)}), kv("phanTho", mustDecode(t, ptCost)),
+	}, "FindProjData", []any{omap.Of("ma_da", "DA")})}
+	return New(Deps{Repo: f, Lines: &viewLines{}, Access: acc}), f
+}
+
+func TestItemScopePTGiaCost(t *testing.T) {
+	pt := itemAccess{tabs: "*", hide: "pt"}
+	// đọc: không lọt giá cost, CK nhà thầu, % LN mục tiêu, thành tiền giá cost (bảng + bản chụp + key); CK khách, đơn giá giữ
+	s, _ := ptCostSvc(t, pt)
+	r, err := s.GetProjDataFor(kdCtx(), kdStaff(), "DA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := mustJSON(t, r)
+	for _, x := range []string{`125000`, `250000`, `100000`, `200000`, `"ckNT":20`, `ckNT\":20`, `"mkPct":20`, `mkPct\":20`} {
+		if strings.Contains(j, x) {
+			t.Errorf("còn lọt %s\n%s", x, j)
+		}
+	}
+	for _, x := range []string{`"ckKH":5`, `"dg":120000`, `"giaNCC":0`} {
+		if !strings.Contains(j, x) {
+			t.Errorf("mất %s\n%s", x, j)
+		}
+	}
+	e := jsval.AsMap(jsval.AsArray(r.Val("bgHist"))[0])
+	if k, _ := snapKey(jsval.AsMap(e.Val("snap"))); k != e.Val("key") {
+		t.Errorf("key lệch bản chụp:\n%s\n%s", k, e.Val("key"))
+	}
+
+	sum := func(j string) string {
+		out := []string{}
+		for _, r := range ptRows(jsval.AsArray(mustDecode(t, j))) {
+			g := func(k string) string { return jsval.S(r.it.Val(k)) }
+			out = append(out, r.n+":"+g("giaNCC")+":"+g("ckNT")+":"+g("mkPct")+":"+g("dgnt")+":"+g("ckKH")+":"+g("_ttCost"))
+		}
+		return strings.Join(out, " ")
+	}
+	row := func(a []any) *omap.Map { return jsval.AsMap(jsval.AsArray(jsval.AsMap(a[0]).Val("items"))[0]) }
+	// ghi khi bị ẩn: số bị ẩn giữ theo bản lưu, cố ghi bị bỏ qua; đổi đơn giá -> % LN mục tiêu tính lại từ giá nhà thầu thật
+	for _, c := range []struct {
+		name string
+		edit func(a []any)
+		want string
+	}{
+		{"không đổi", nil, "Xây:125000:20:20:100000:5:250000"},
+		{"cố ghi giá cost / CK nhà thầu / % LN", func(a []any) { row(a).Set("giaNCC", 1.0).Set("ckNT", 99.0).Set("mkPct", 300.0) },
+			"Xây:125000:20:20:100000:5:250000"},
+		{"xoá khoá giá cost", func(a []any) { row(a).Delete("giaNCC") }, "Xây:125000:20:20:100000:5:250000"},
+		{"đổi đơn giá + CK khách", func(a []any) { row(a).Set("dg", 150000.0).Set("mkPct", 0.0).Set("ckKH", 10.0) },
+			"Xây:125000:20:50:100000:10:250000"},
+		{"thêm dòng mới", func(a []any) {
+			jsval.AsMap(a[0]).Set("items", append(jsval.AsArray(jsval.AsMap(a[0]).Val("items")),
+				omap.Of("n", "Mới", "dg", 5.0, "giaNCC", 7.0, "ckNT", 3.0, "mkPct", 9.0, "ckKH", 2.0, "_ttCost", 14.0)))
+		}, "Xây:125000:20:20:100000:5:250000 Mới:0:0:0::2:"},
+	} {
+		s, f := ptCostSvc(t, pt)
+		v := stripPT(mustDecode(t, ptCost)).([]any)
+		if c.edit != nil {
+			c.edit(v)
+		}
+		got, err := isSet(t, s, f, "phanTho", v)
+		if err != nil || sum(got) != c.want {
+			t.Errorf("bị ẩn, %s: %s, muốn %s (%v)", c.name, sum(got), c.want, err)
+		}
+	}
+	// thấy nhưng bị bỏ quyền sửa giá nhà thầu: giá cost / CK nhà thầu theo bản lưu, dòng mới theo gửi lên
+	s, f := ptCostSvc(t, itemAccess{tabs: "boc", deny: "boc.ptDgnt"})
+	v := mustDecode(t, ptCost).([]any)
+	row(v).Set("giaNCC", 1.0).Set("ckNT", 50.0).Set("mkPct", 70.0)
+	jsval.AsMap(v[0]).Set("items", append(jsval.AsArray(jsval.AsMap(v[0]).Val("items")), omap.Of("n", "Mới", "giaNCC", 7.0)))
+	if got, err := isSet(t, s, f, "phanTho", v); err != nil || sum(got) != "Xây:125000:20:20:100000:5:250000 Mới:7:::::" {
+		t.Errorf("bỏ quyền sửa dgnt: %s %v", sum(got), err)
+	}
+	// lịch sử báo giá: bản mới dựng từ bản đã bỏ số được điền đủ giá cost và thành tiền giá cost
+	s, _ = ptCostSvc(t, pt)
+	r, err = s.GetProjDataFor(kdCtx(), kdStaff(), "DA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := jsval.AsArray(r.Val("bgHist"))
+	sn := jsval.AsMap(omap.DeepClone(jsval.AsMap(old[0]).Val("snap")))
+	s, f = ptCostSvc(t, pt)
+	got, err := isSet(t, s, f, "bgHist", append(append([]any(nil), old...), omap.Of("ver", 2.0, "at", "t2", "key", "x", "snap", sn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	arr := jsval.AsArray(mustDecode(t, got))
+	if len(arr) != 2 || jsval.AsMap(arr[1]).Val("key") != jsval.AsMap(arr[0]).Val("key") {
+		t.Errorf("bản chụp mới phải được điền đủ số:\n%s", got)
+	}
+}
+
 func TestItemScopeWriteHist(t *testing.T) {
 	acc := itemAccess{tabs: "*", hide: "von giaNCC pt"}
 	s, _ := isSvc(t, acc)

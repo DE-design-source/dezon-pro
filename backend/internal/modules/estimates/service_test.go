@@ -658,3 +658,59 @@ func TestExportRoute(t *testing.T) {
 		t.Errorf("cắt 5000: %d %s", w.Code, w.Header().Get("X-Row-Count"))
 	}
 }
+
+// Đầu vào giá của công tác (migration 0077): giaNCC / ckNT / mkPct / ckKH đi tròn vòng; dòng cũ (cột NULL) không thêm khoá;
+// sửa chỉ đụng khoá được gửi, "" / null -> NULL; lịch sử có nhãn tiếng Việt.
+func TestCtGiaPT(t *testing.T) {
+	cu := omap.Of("id", "c1", "ten", "Xây", "don_gia_nha_thau", 90000.0, "don_gia", 120000.0, "da_duyet", false, "ma_sp", "KSHT")
+	base := js(t, ctToObj(cu))
+	if strings.Contains(base, "giaNCC") || strings.Contains(base, "ckKH") || !strings.HasSuffix(base, `"maSP":"KSHT"}`) {
+		t.Errorf("dòng cũ đổi đầu ra: %s", base)
+	}
+	cu.Set("gia_cost", 100000.0).Set("ck_nha_thau_pct", "10").Set("ln_muc_tieu_pct", 30.0).Set("ck_khach_pct", 0.0)
+	if got := js(t, ctToObj(cu)); got != strings.TrimSuffix(base, "}")+`,"giaNCC":100000,"ckNT":10,"mkPct":30,"ckKH":0}` {
+		t.Errorf("ctToObj: %s", got)
+	}
+
+	row, err := ctToRow(omap.Of("ten", "Xây", "giaNCC", "100000", "ckNT", 10.0, "mkPct", "", "ckKH", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Val("gia_cost") != 100000.0 || row.Val("ck_nha_thau_pct") != 10.0 || !row.Has("ln_muc_tieu_pct") || row.Val("ln_muc_tieu_pct") != nil ||
+		!row.Has("ck_khach_pct") || row.Val("ck_khach_pct") != nil {
+		t.Errorf("ctToRow: %s", js(t, row))
+	}
+	if row, _ = ctToRow(omap.Of("ten", "Xây")); row.Has("gia_cost") || row.Has("ck_nha_thau_pct") || row.Has("ln_muc_tieu_pct") || row.Has("ck_khach_pct") {
+		t.Errorf("không gửi mà vẫn ghi: %s", js(t, row))
+	}
+
+	var ghi *omap.Map
+	var hist []*omap.Map
+	repo := &fakeRepo{
+		get: func(any) (*omap.Map, error) { return cu.Clone(), nil },
+		update: func(_ any, p *omap.Map) ([]*omap.Map, error) {
+			ghi = p
+			return []*omap.Map{omap.Assign(cu.Clone(), p)}, nil
+		},
+		insHist: func(rows []*omap.Map) error { hist = rows; return nil },
+	}
+	s, _ := newSvc(repo, fakePerms{edit: true})
+	r, err := s.CtUpdate(context.Background(), testActor, "c1", omap.Of("ckNT", 15.0, "ckKH", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ghi.Has("gia_cost") || ghi.Has("ln_muc_tieu_pct") || ghi.Has("don_gia") || ghi.Val("ck_nha_thau_pct") != 15.0 ||
+		!ghi.Has("ck_khach_pct") || ghi.Val("ck_khach_pct") != nil {
+		t.Errorf("bản vá: %s", js(t, ghi))
+	}
+	if r.Val("giaNCC") != 100000.0 || r.Val("ckNT") != 15.0 || r.Has("ckKH") {
+		t.Errorf("kết quả: %s", js(t, r))
+	}
+	nhan := []string{}
+	for _, h := range hist {
+		nhan = append(nhan, jsval.S(h.Val("field"))+"="+jsval.S(h.Val("new_value")))
+	}
+	if got := strings.Join(nhan, "|"); got != "CK NHÀ THẦU (%)=15|CK KHÁCH HÀNG (%)=" {
+		t.Errorf("lịch sử: %s", got)
+	}
+}

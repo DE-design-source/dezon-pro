@@ -11,7 +11,7 @@ import { openQsTab } from '../../lib/itemCols.js'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { money } from '../../lib/format.js'
-import { spBocOk_ } from '../../lib/catalogFilters.js'
+import { spBocOk_, spSon2_ } from '../../lib/catalogFilters.js'
 import { coSpec_, nganhCuaSP_, prodDocs_ } from '../../lib/productFields.js'
 import { catCbKey_, pdImgs_, pdKeyItems_, pdSpecBlocks_ } from './catalog/catalogModel'
 import { putCombo } from './catalog/comboCache'
@@ -189,7 +189,7 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
   const all = st.list
   /* Sản phẩm đi kèm là các biến thể của cùng 1 sản phẩm (vd tấm nhấn 4 màu, phiếu IT #86): mỗi nhóm chỉ chọn 1 biến thể
      (mặc định biến thể đầu, bấm dòng khác để đổi) - tổng tiền và "Thêm combo" chỉ tính biến thể đã chọn */
-  const gk = x => String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())
+  const gk = x => (String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())) + (spSon2_(x) ? '|son2' : '')
   const gN = {}; all.forEach(x => { const g = gk(x); gN[g] = (gN[g] || 0) + 1 })
   const gFirst = {}; all.forEach((x, j) => { const g = gk(x); if (gFirst[g] == null) gFirst[g] = j })
   const onBt = j => { const g = gk(all[j]); return gN[g] < 2 || (btPick[g] != null ? btPick[g] : gFirst[g]) === j }

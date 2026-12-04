@@ -1,25 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import QsIcon from '../../common/QsIcon'
+import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
-import { money, ptQty } from '../../../lib/format.js'
+import { money, ptQty, ptN } from '../../../lib/format.js'
 import { ctOf_, ptVal_, ptCanEditF_, ptDaCo_ } from '../../../lib/phantho.js'
 import { fmtDateTime_ } from '../list/spModel'
 import { ptLoaiLabel_, ptLoaiNgan_, ptInfo_ } from './ptCore'
-import { ptColW_, ptSelKey_, ptCellEditable_, ptCellVal_, ptAnh1Raw_ } from './ptModel'
+import { ptColW_, ptSelKey_, ptCellEditable_, ptCellVal_, ptAnh1Raw_, ptGia_, ptPctVn_, ptMoTa_ } from './ptModel'
 
 /* Bảng công tác của Danh sách SP chế độ 3.1 - CÙNG khung bảng sản phẩm (markup / lớp qspl-* của list/SpTable): ô tích chọn,
    3 cột đầu đóng băng, kéo đổi chỗ / kéo giãn cột, sửa nhanh, hàng nút thao tác, thanh kéo ngang.
    Port spPTCols_ / ptNumCell_ / ptEditCell_ / spRowActions_ nhánh Phần thô / spFilter phần vẽ dòng (PUB/sanpham.js:1166-1208, 1488-1498, 1565-1648).
    Props:
-     cols (cột đang hiện {k,label,cls,e}), rows (dòng của trang), no0 (STT bắt đầu - 1), w (độ rộng đã lưu), sel, edit,
+     cols (cột đang hiện {k,label,cls,e}), rows (dòng của trang), no0 (STT bắt đầu - 1), w (độ rộng đã lưu), sel, edit, sort ({k, dir}),
      ovr (giá sửa tay), phanTho (bảng khái toán của dự án đang mở, để đánh dấu "đã thêm"), projData, canDuyet, isAdmin,
      on: {move(from, to, before), resize(k, px, done), selAll(on), selToggle(k, on), open(r), fav(r), add(r), duyet(r), editCt(r), del(r),
-          nhom(name), save(r, e, raw) -> Promise<bool>} */
+          nhom(name), save(r, e, raw) -> Promise<bool>, sort(k), colMenu(c, anchor), img(url)} */
 const SEL = 38
 const SP_FRZ = 3   // số cột dữ liệu đóng băng (như bảng sản phẩm), chưa kể cột chọn
+const THUMB_MIN = 112   // như SpTable: ảnh vuông 96px + đệm 2 x 8px, tiêu đề "ẢNH" không bị cắt
 const Dash = () => <span className="qspl-muted">—</span>
+const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
 
-export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, projData, canDuyet, isAdmin, on }) {
+export default function PtTable({ cols, rows, no0, w, sel, edit, sort, ovr, phanTho, projData, canDuyet, isAdmin, on }) {
   const [dragCol, setDragCol] = useState(null)
   const [drop, setDrop] = useState(null)
   const [xs, setXs] = useState(false)
@@ -33,7 +36,9 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
 
   /* độ rộng lưu theo chữ 13px của bản gốc; chữ trong QS nhân --fs nên cột chữ nhân cùng hệ số (như SpTable) */
   const cwK = k => (k === 'thumb' ? 1 : fk)
-  const cw = k => Math.round(ptColW_(w, k) * cwK(k))
+  const cw = k => (k === 'thumb' ? Math.max(THUMB_MIN, Math.round(ptColW_(w, k))) : Math.round(ptColW_(w, k) * cwK(k)))
+  const ts = Math.max(40, Math.min(cw('thumb') - 16, 96))   // cỡ ảnh theo bề rộng cột như SpTable
+  const so = sort || { k: '', dir: 'asc' }
   useLayoutEffect(() => {
     const t = tblRef.current; if (!t) return
     const v = Math.round(((parseFloat(getComputedStyle(t).fontSize) || 13) / 13) * 100) / 100
@@ -82,6 +87,7 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
   const frzCls = k => (k < nFrz ? (' qspl-frz' + (k === nFrz - 1 ? ' last' : '')) : '')
   const allOn = rows.length > 0 && rows.every(r => sel[ptSelKey_(r)])
   const ncol = cols.length + 2
+  const hasNhom = cols.some(c => c.k === 'nhom')
 
   function startResize(e, k) {
     e.preventDefault(); e.stopPropagation()
@@ -95,7 +101,10 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
     }
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up)
   }
-  const thCls = c => { const cl = c.cls || ''; if (cl.indexOf('num') >= 0) return 'num'; if (cl.indexOf('ct') >= 0) return 'ct'; if (cl.indexOf('thumbcol') >= 0) return 'thumbcol'; return '' }
+  const thCls = c => {
+    const cl = c.cls || '', hl = cl.indexOf('sp-hl') >= 0 ? ' sp-hl' : ''
+    if (cl.indexOf('num') >= 0) return 'num' + hl; if (cl.indexOf('ct') >= 0) return 'ct' + hl; if (cl.indexOf('thumbcol') >= 0) return 'thumbcol'; return hl.trim()
+  }
 
   return (
     <>
@@ -114,11 +123,12 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
               </th>
               {cols.map((c, k) => {
                 const dcls = drop && drop.k === c.k ? (drop.left ? ' dropL' : ' dropR') : ''
+                const sOn = !!so.k && so.k === c.k
                 return (
-                  <th key={c.k} className={`${thCls(c)} qspl-th${dragCol === c.k ? ' dragging' : ''}${dcls}${frzCls(k)}`} style={frz(k)}
+                  <th key={c.k} className={`${thCls(c)} qspl-th${sOn ? ' sortOn' : ''}${dragCol === c.k ? ' dragging' : ''}${dcls}${frzCls(k)}`} style={frz(k)}
                     draggable title="Bấm để sắp xếp · kéo để đổi chỗ cột · kéo mép phải để giãn"
                     onDragStart={e => {
-                      if (e.target.closest && e.target.closest('.qspl-thrsz')) { e.preventDefault(); return }
+                      if (e.target.closest && e.target.closest('.qspl-thrsz, .qspl-thmenu')) { e.preventDefault(); return }
                       setDragCol(c.k); try { e.dataTransfer.setData('text/plain', c.k) } catch (x) { /* bỏ qua */ }
                     }}
                     onDragEnd={() => { setDragCol(null); setDrop(null) }}
@@ -136,8 +146,9 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
                       if (c.k !== dragCol) on.move(dragCol, c.k, e.clientX < r.left + r.width / 2)
                       setDragCol(null); setDrop(null)
                     }}>
-                    {/* bảng công tác không sắp xếp (spSort bỏ qua ở Phần thô) */}
-                    <span className="thl">{c.label}</span>
+                    <span className="thl" onClick={() => on.sort(c.k)}>{c.label}{sOn ? (so.dir === 'desc' ? ' ▼' : ' ▲') : ''}</span>
+                    <span className="qspl-thmenu" title="Sắp xếp / ẩn cột" draggable={false}
+                      onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); on.colMenu(c, e.currentTarget) }}>{FUNNEL}</span>
                     <span className="qspl-thrsz" onMouseDown={e => startResize(e, c.k)} />
                   </th>
                 )
@@ -149,6 +160,7 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
             {rows.length ? rows.map((r, i) => {
               const key = ptSelKey_(r), isSel = !!sel[key]
               const da = ptDaCo_(r.sec, r.a, phanTho)
+              const g = ptGia_(r, ovr)
               return (
                 // khoá React theo id công tác: sửa Thứ tự làm dòng đổi chỗ (si/ii đổi) mà ô đang sửa vẫn đi theo đúng công tác
                 <tr key={(ctOf_(r.a) && ctOf_(r.a).id) || key} className={`qspl-row qsppt-row${da ? ' da' : ''}${isSel ? ' selrow' : ''}${edit ? ' editrow' : ''}`}
@@ -160,7 +172,7 @@ export default function PtTable({ cols, rows, no0, w, sel, edit, ovr, phanTho, p
                     <td key={c.k} className={`${c.cls}${edit && ptCellEditable_(c, r) ? ' edt' : ''}${frzCls(k)}`} style={frz(k)}>
                       {edit && ptCellEditable_(c, r)
                         ? <PtInp r={r} e={c.e} val={ptCellVal_(r, c.e.f, ovr)} save={on.save} />
-                        : <Cell c={c} r={r} i={i} no0={no0} ovr={ovr} da={da} projData={projData} on={on} />}
+                        : <Cell c={c} r={r} i={i} no0={no0} ovr={ovr} g={g} da={da} hasNhom={hasNhom} ts={ts} projData={projData} on={on} />}
                     </td>
                   ))}
                   <td className="qspl-actcol" onClick={e => e.stopPropagation()}>
@@ -188,27 +200,36 @@ function NumCell({ r, f, isMoney, ovr }) {
   if (!ptCanEditF_(r.sec, f)) return <Dash />
   const v = ptVal_(r.sec, r.a, f, ovr)
   if (!v) return <Dash />
-  return isMoney ? <>{money(v)}<span className="unit">đ</span></> : ptQty(v)
+  return isMoney ? money(v) : ptQty(v)
 }
 
-/* Ô ảnh như bản gốc (sanpham.js:1177-1179): không có ảnh -> ô xám trống, ảnh lỗi -> ẩn (onerror visibility:hidden) */
-function PtThumb({ ten, src }) {
-  const [bad, setBad] = useState('')
-  const box = { width: 40, height: 40 }
-  if (!src) return <span className="qsc-thumb none qspl-th" style={box} />
+/* Ô ảnh như cột Ảnh của bảng sản phẩm (ProductThumb vừa khít cột, có ảnh thì bấm xem ảnh lớn); sửa ảnh ở "Cập nhật công tác" */
+function PtImg({ ten, src, ts, onView }) {
   return (
-    <span className="qsc-thumb qspl-th" style={bad === src ? { ...box, visibility: 'hidden' } : box}>
-      <img src={src} alt={ten || ''} loading="lazy" draggable="false" onError={() => setBad(src)} />
-    </span>
+    <ProductThumb product={{ ten }} size={ts} src={src} className="qspl-th" title={src ? 'Bấm để xem ảnh lớn' : undefined}
+      onClick={src && onView ? e => { e.stopPropagation(); onView(src) } : undefined} />
   )
 }
 
-function Cell({ c, r, i, no0, ovr, da, projData, on }) {
+/* ô phần trăm (CK nhà thầu, CK khách): trường không dùng ở kiểu hạng mục này hoặc 0 -> gạch ngang */
+function PctCell({ r, f, ovr }) {
+  if (!ptCanEditF_(r.sec, f)) return <Dash />
+  const v = ptN(ptVal_(r.sec, r.a, f, ovr))
+  return v ? ptPctVn_(v) : <Dash />
+}
+/* lợi nhuận: lãi màu xanh, lỗ màu đỏ; chưa tính được (thiếu Giá đại lý / Đơn giá) -> gạch ngang */
+function LnCell({ v, pct }) {
+  if (v == null) return <Dash />
+  return <span className={v < 0 ? 'qsppt-lo' : 'qsppt-lai'}>{pct ? ptPctVn_(v) : money(v)}</span>
+}
+const SuaTag = () => <span className="qsppt-sua" title="Đơn giá / thông số đã được sửa lại">Đã sửa</span>
+
+function Cell({ c, r, i, no0, ovr, g, da, hasNhom, ts, projData, on }) {
   switch (c.k) {
     case 'stt': return <span className="qspl-stt">{no0 + i + 1}</span>
     case 'thumb': {
       const im = ptAnh1Raw_(r, ctOf_(r.a) ? null : ptInfo_(r.ten, projData))
-      return <PtThumb ten={r.ten} src={im ? mediaUrl(im) : ''} />
+      return <PtImg ten={r.ten} src={im ? mediaUrl(im) : ''} ts={ts} onView={on.img} />
     }
     case 'duyet': {
       const ct = ctOf_(r.a)
@@ -222,16 +243,37 @@ function Cell({ c, r, i, no0, ovr, da, projData, on }) {
     case 'ten': return (
       <>
         <b>{r.ten}</b>{da && <span className="qsppt-da" title="Đã có trong bảng khái toán của dự án đang chọn">✓ đã thêm</span>}
-        <span className="qspl-code qsppt-code">{(r.r ? r.r + '. ' : '') + r.nhom}{r.daSua && <span className="qsppt-sua" title="Đơn giá / thông số đã được sửa lại">Đã sửa</span>}</span>
+        {/* cột Dòng sản phẩm đang ẩn thì ghi hạng mục dưới tên */}
+        {hasNhom ? (r.daSua && <SuaTag />) : <span className="qspl-code qsppt-code">{(r.r ? r.r + '. ' : '') + r.nhom}{r.daSua && <SuaTag />}</span>}
       </>
     )
+    case 'maSP': case 'ncc': {
+      const v = ctOf_(r.a) ? String(ptVal_(r.sec, r.a, c.k, ovr) || '') : ''
+      return v ? <span className="qsppt-txt">{v}</span> : <Dash />
+    }
+    case 'moTa': {
+      const ct = ctOf_(r.a), t = ptMoTa_(ct ? ct.thongSo : ptInfo_(r.ten, projData).ts)
+      return t ? <span className="qsppt-mota" title={t}>{t}</span> : <Dash />
+    }
+    case 'giaNCC': return <NumCell r={r} f="giaNCC" isMoney ovr={ovr} />
+    case 'ckNT': case 'ckKH': return <PctCell r={r} f={c.k} ovr={ovr} />
+    case 'mkPct': return g.mk == null ? <Dash /> : <span className={g.mk < 0 ? 'qsppt-lo' : ''}>{ptPctVn_(g.mk)}</span>
+    case 'dgCK': return g.dgCK ? money(g.dgCK) : <Dash />
+    case 'markup': return <LnCell v={g.markup} pct />
+    case 'margin': return <LnCell v={g.margin} pct />
+    case 'lnvnd': return <LnCell v={g.ln} />
+    case 'soHM': return r.r ? String(r.r) : <Dash />
+    case 'phamVi': {
+      const ct = ctOf_(r.a), t = String((ct ? ct.phamVi : ptInfo_(r.ten, projData).pv) || '').trim()
+      return t ? <span className="qsppt-gc qsppt-clamp" title={t}>{t}</span> : <Dash />
+    }
     case 'loai': return <span className={'qsppt-tag ' + r.loai} title={ptLoaiLabel_(r.loai)}>{ptLoaiNgan_(r.loai)}</span>
-    case 'nhom': return <span className="qsppt-nhom" title="Bấm để chỉ xem hạng mục này" onClick={e => { e.stopPropagation(); on.nhom(r.nhom) }}>{r.nhom}</span>
+    case 'nhom': return <span className="qsppt-nhom" title="Bấm để chỉ xem dòng sản phẩm này" onClick={e => { e.stopPropagation(); on.nhom(r.nhom) }}>{r.nhom}</span>
     case 'dvt': { const v = ptVal_(r.sec, r.a, 'dvt', ovr); return v ? v : <Dash /> }
     case 'kl': case 'dt': case 'hs': return <NumCell r={r} f={c.k} ovr={ovr} />
     case 'dgnt': return <NumCell r={r} f="dgnt" isMoney ovr={ovr} />
     case 'dg':
-      if (r.sec.mode === 'area') return <span title="Đơn giá chung của cả hạng mục">{money(r.dg)}<span className="unit">đ</span></span>
+      if (r.sec.mode === 'area') return <span title="Đơn giá chung của cả hạng mục">{money(r.dg)}</span>
       return <NumCell r={r} f="dg" isMoney ovr={ovr} />
     case 'gc': return <span className="qsppt-gc">{ptVal_(r.sec, r.a, 'gc', ovr)}</span>
     case 'thuTu': { const ct = ctOf_(r.a); return ct ? String(Number(ct.thuTu) || 0) : <Dash /> }

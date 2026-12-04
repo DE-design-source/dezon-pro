@@ -8,6 +8,7 @@ import { imgUrl } from '../../../api/files'
 import * as api from '../../../api/qsApi'
 import { coSpec_, specNganh_, nganhCuaSP_ } from '../../../lib/productFields'
 import { safeUrl_ } from '../../../lib/format'
+import { spSon2_ } from '../../../lib/catalogFilters'
 
 export function fmtDateTime_(v){
   if(v==null||v==='') return '—';
@@ -39,7 +40,7 @@ export function spMauCss_(ten){
 
 // Nhãn phụ của 1 biến thể (sơn: mã / màu / bề mặt / dung tích; vệ sinh: màu / kích thước; đèn: công suất, nhiệt độ, góc, màu)
 export function btLbl_(x){
-  if(x.nganh==='son') return [x.ma, x.mauSac, x.raw&&x.raw.be_mat, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
+  if(x.nganh==='son'||x.nganh==='son2') return [x.ma, x.mauSac, x.raw&&x.raw.be_mat, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
   if(x.nganh==='vs') return [x.mauSac, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
   return [x.congSuat,x.nhietDo,x.gocChieu,x.mauSac].map(function(v){ return String(v==null?'':v).trim(); })
     .filter(Boolean).join(' · ');
@@ -88,7 +89,7 @@ export function btSuggest_(q, curId, btNhom, products){
 // Biến thể TỰ ĐỘNG = cùng mã SP, chưa gom tay (btRender_)
 export function btCungMa_(p, btNhom, products){
   var gom={}; (btNhom||[]).forEach(function(x){ gom[String(x.recordId)]=1; });
-  return (p&&p.ma)?(products||[]).filter(function(x){ return x.ma===p.ma && String(x.recordId)!==String(p.recordId) && !gom[String(x.recordId)]; }):[];
+  return (p&&p.ma)?(products||[]).filter(function(x){ return x.ma===p.ma && spSon2_(x)===spSon2_(p) && String(x.recordId)!==String(p.recordId) && !gom[String(x.recordId)]; }):[];
 }
 export const cbItem_=function(x){ return {recordId:x.recordId, ma:x.ma, ten:x.ten, hinhAnh:x.hinhAnh, donGiaBan:x.donGiaBan, comboSL:x.comboSL||1,
   comboNguoc:!!x.comboNguoc, comboBoSL:x.comboBoSL, comboGhiChu:String(x.comboGhiChu==null?'':x.comboGhiChu)}; };
@@ -116,7 +117,8 @@ export function speFieldDef_(f, raw, L2C, specs){
 export function vsApply_(hmRaw, ng, larks, specs){
   var out={};
   if(!specs||!specs.VS_SPEC||!specs.SON_SPEC||!specs.CT_SPEC||!specs.DL_SPEC||!specs.GACH_SPEC) return out;
-  var SP=specs.SON_SPEC.chuanHM(hmRaw) ? specs.SON_SPEC : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
+  // Sơn test (son2) trùng tên hạng mục với Sơn nước: lấy theo ngành của SP, không để SON_SPEC thắng
+  var SP=ng==='son2' ? specNganh_('son2', specs) : specs.SON_SPEC.chuanHM(hmRaw) ? specs.SON_SPEC : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
     : (specs.DL_SPEC.chuanHM(hmRaw) ? specs.DL_SPEC : (specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC : specNganh_(ng, specs))));
   if(!SP) return out;
   var hm=SP.chuanHM(hmRaw), cho=hm?SP.labelsOf(hm):SP.ALL;

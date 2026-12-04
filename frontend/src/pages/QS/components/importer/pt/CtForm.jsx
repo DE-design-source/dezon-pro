@@ -1,79 +1,173 @@
 import QsIcon from '../../common/QsIcon'
-import { qsToast } from '../../common/dialogs'
-import { money, ptN, ptQty, ptMoneyN_ } from '../../../lib/format.js'
-import { PT_LOAI, ptNccList_ } from '../../../lib/phantho.js'
+import { money, ptN, ptR0, ptQty, ptMoneyN_ } from '../../../lib/format.js'
+import { PT_LOAI, ptNccList_, ptDgCK_ } from '../../../lib/phantho.js'
 import { nodeName } from '../../../lib/tree.js'
 import { CT_DEMUC_CHON, ctDeMucNhan_ } from '../../products/pt/ptCore'
 import { ctGiaSync_ } from './ctImpStore'
 import { impDeny } from '../../products/list/spItems'
 
-/* Form nhập công tác Phần thô của trang Nhập dữ liệu (ctFormHtml2_ pre 'imp' + ctGrpRenderCards_ / ctGrpAddCard_ / ctCardAdd_ /
-   ctCardSave_ / ctRowDel_ / ctGrpDel_ / ctModePick_ / ctModeSync_ / ctGiaSync_ / ctPrev_ / ctDeMucSync_ / ctListOpen_, PUB/phantho.js:883-1067).
-   Bố cục: Thông tin cơ bản → Thông tin giá bán → các khối "Đề mục lớn" (lưới thẻ "Đề mục nhỏ") → Thông tin khác.
-   Props: form {d, grps}, set(fn(form) -> patch), hmList (gợi ý hạng mục, ctHangMucList_), congTac (gợi ý nhà thầu, ptNccList_ - M5.2)
-   Ô "Thứ tự" (M5.3): thư viện sắp công tác theo số này trong cùng loại báo giá; để trống = 0 (mặc định của máy chủ). */
+/* Form nhập công tác Phần thô của trang Nhập dữ liệu, cùng cột và thứ tự với bảng Phần thô ở Bóc tách (PT_COLS, phantho/ptModel.js);
+   chỉ các trường của thư viện: Mã số bản vẽ, L / B / H, Trạng thái là của từng dự án nên không có ở đây.
+   Bố cục: Thông tin sản phẩm → Mô tả · việc con → Hình ảnh (slot img) → Giá → Phân loại → Ghi chú · tài liệu.
+   Giá: Giá cost × (1 − CK nhà thầu) = Giá đại lý; Giá đại lý × (1 + LN mục tiêu) = Đơn giá; Đơn giá × (1 − CK khách) = Đơn giá sau CK (ctGiaSync_).
+   Props: form {d, grps}, set(fn(form) -> patch), hmList (gợi ý dòng sản phẩm, ctHangMucList_), congTac (gợi ý nhà thầu, ptNccList_ - M5.2),
+   img (khối Hình ảnh). Ô "Thứ tự" (M5.3): thư viện sắp công tác theo số này trong cùng loại báo giá; để trống = 0. */
 const MODES = [['item', 'Khối lượng × đơn giá'], ['area', 'Diện tích × hệ số'], ['area0', 'Chỉ tính khối lượng'], ['none', 'Chỉ liệt kê']]
 const DVT_LIST = ['m', 'm2', 'm3', 'md', 'tim', 'cái', 'bộ', 'gói', 'tấn', 'ngày', 'tháng', 'tầng', 'hệ', 'điểm', 'công', 'ca']
-const PLUS = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
+const PLUS = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
 const DL = { hm: 'qsip-dl-hm', ncc: 'qsip-dl-ncc', dvt: 'qsip-dl-dvt' }
 const empRow = () => ({ k: '', v: '' })
+const pctTx = x => (Math.round(x * 10) / 10).toLocaleString('vi-VN') + '%'
 
 /* nút ＋ trong ô có danh sách gợi ý: mở danh sách chọn */
 function listOpen(e) {
   const inp = e.currentTarget.parentNode.querySelector('input'); if (!inp) return
   inp.focus(); try { if (inp.showPicker) inp.showPicker() } catch (x) { /* trình duyệt không hỗ trợ */ }
 }
-const Lbl = ({ t, req }) => <label>{t}{req ? <> <span className="qsip-req">*</span></> : null}</label>
+const Lbl = ({ t, req, von }) => <label className={von ? 'qsip-von' : undefined}>{t}{req ? <> <span className="qsip-req">*</span></> : null}</label>
 const Note = ({ children }) => <p className="qsi-dbnote qsip-note">{children}</p>
+const Head = ({ ic, t }) => <h3 className="qsip-h"><span className="qsip-hic"><QsIcon name={ic} size={18} /></span>{t}</h3>
 
-/* Dòng xem trước: đúng như dòng sẽ nằm trong bảng khái toán (ctPrev_) */
+/* Dòng xem trước (chỉ đọc): Đơn giá sau CK, Thành tiền, Markup, Margin, Lợi nhuận trên 1 đơn vị, như cột cùng tên của bảng Phần thô */
 function Prev({ d, noNT }) {
   const m = d.mode || 'item', dvt = String(d.dvt || '').trim() || '—'
+  if (m === 'none') return <div className="qsip-pv"><div className="qsip-pv-i qsip-pv-w"><span>Dòng trong bảng</span><b>Chỉ liệt kê, không tính tiền</b></div></div>
+  const hs = String(d.hs == null ? '' : d.hs).trim()
+  const kl = m === 'item' ? (ptN(String(d.kl).trim()) || 0) : ptN(String(d.dt).trim()) * (hs === '' ? 1 : ptN(hs))
   const dg = ptMoneyN_(d.dg), nt = ptMoneyN_(d.dgnt)
-  const kl = m === 'item' ? (ptN(String(d.kl).trim()) || 0) : (ptN(String(d.dt).trim()) * (ptN(String(d.hs).trim()) || 0))
-  if (m === 'none') return <div className="qsip-prev"><span className="pv-l">Dòng trong bảng</span><b>Chỉ liệt kê, không tính tiền</b></div>
-  const tt = Math.round(kl * dg), ln = Math.round(kl * (dg - nt)), pct = dg ? ((dg - nt) / dg * 100) : 0
+  const dgCK = m === 'item' ? ptDgCK_({ dg, ckKH: d.ckKH }) : dg
+  const ln = dgCK - nt, coLn = !noNT && m === 'item'
   return (
-    <div className="qsip-prev"><span className="pv-l">Dòng trong bảng</span>
-      <b>{ptQty(kl || 0)} {dvt} × {money(dg)} đ = {money(tt)} đ</b>
-      {noNT ? null : nt ? <i className={ln < 0 ? 'neg' : ''}>Lợi nhuận {money(ln)} đ · {pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
+    <div className="qsip-pv">
+      <div className="qsip-pv-i"><span>Đơn giá (sau chiết khấu)</span><b>{money(dgCK)}</b></div>
+      <div className="qsip-pv-i qsip-pv-w"><span>Thành tiền (sau chiết khấu)</span><b>{ptQty(kl || 0)} {dvt} × {money(dgCK)} = {money(ptR0(kl * dgCK))}</b></div>
+      {coLn && (nt ? <>
+        <div className="qsip-pv-i"><span>Markup</span><b className={ln < 0 ? 'qsip-am' : ''}>{pctTx(ln / nt * 100)}</b></div>
+        <div className="qsip-pv-i"><span>Margin</span><b className={ln < 0 ? 'qsip-am' : ''}>{dgCK ? pctTx(ln / dgCK * 100) : '—'}</b></div>
+        <div className="qsip-pv-i"><span>Lợi nhuận / {dvt}</span><b className={ln < 0 ? 'qsip-am' : 'qsip-lai'}>{money(ln)}</b></div>
+      </> : <div className="qsip-pv-i qsip-pv-w"><span>Lợi nhuận</span><b className="qsip-pv-mu">Chưa có giá đại lý</b></div>)}
     </div>
   )
 }
 
-export default function CtForm({ form, set, hmList, congTac }) {
+export default function CtForm({ form, set, hmList, congTac, img }) {
   const d = form.d, grps = form.grps
-  const noNT = impDeny('ptGia')   // mục nhỏ của quyền: giá nhà thầu (giá đại lý), %Chiết khấu, lợi nhuận
+  const noNT = impDeny('ptGia')   // mục nhỏ của quyền: giá cost, CK nhà thầu, giá đại lý, LN mục tiêu, lợi nhuận
   const m = d.mode || 'item'
   const upd = patch => set(F => ({ d: { ...F.d, ...patch } }))
-  const gia = (k, v) => set(F => ({ d: ctGiaSync_({ ...F.d, [k]: v }, k) }))
-  const mode = v => set(F => ({ d: ctGiaSync_({ ...F.d, mode: v }, '') }))
+  const gia = (k, v) => set(F => ({ d: ctGiaSync_(F.d, k, v) }))
   const setG = fn => set(F => ({ grps: fn(F.grps.map(g => ({ ...g, rows: g.rows.map(r => ({ ...r })) }))) }))
   const inp = (k, t, ph, req, list) => (
     <div className="qsip-f">
       <Lbl t={t} req={req} />
       <div className="qsip-i">
         <input value={d[k]} placeholder={ph || ''} list={list || undefined} onChange={e => upd({ [k]: e.target.value })} />
-        {list ? <button type="button" className="qsip-ib" tabIndex={-1} title="Chọn từ danh sách" onClick={listOpen}>{PLUS}</button> : null}
+        {list ? <button type="button" className="qsip-ib" tabIndex={-1} title="Chọn từ danh sách" aria-label={'Chọn ' + t.toLowerCase() + ' từ danh sách'} onClick={listOpen}>{PLUS}</button> : null}
       </div>
     </div>
   )
-  const show = { kl: m === 'item', dt: m === 'area' || m === 'area0', hs: m === 'area' || m === 'area0', dgnt: m === 'item' && !noNT, ck: m === 'item' && !noNT, dg: m === 'item' || m === 'area' }
+  const num = (k, t, ph) => (
+    <div className="qsip-f"><Lbl t={t} /><div className="qsip-i"><input type="number" step="any" value={d[k]} placeholder={ph} onChange={e => upd({ [k]: e.target.value })} /></div></div>
+  )
+  const tien = (k, t, ph, o) => (
+    <div className="qsip-f"><Lbl t={t} req={o && o.req} von={o && o.von} />
+      <div className="qsip-i"><input className="qsip-money" inputMode="numeric" value={d[k]} placeholder={ph} onChange={e => gia(k, e.target.value)} /><span className="qsip-u">VND</span></div></div>
+  )
+  const pct = (k, t, ph, von) => (
+    <div className="qsip-f"><Lbl t={t} von={von} />
+      <div className="qsip-i"><input className="qsip-money" inputMode="decimal" value={d[k]} placeholder={ph} onChange={e => gia(k, e.target.value)} /><span className="qsip-u">%</span></div></div>
+  )
+  const show = { kl: m === 'item', dt: m === 'area' || m === 'area0', von: m === 'item' && !noNT, dg: m === 'item' || m === 'area', ckKH: m === 'item' }
   const tu = ctDeMucNhan_(d.hangMuc)
+  let soDong = 0   // đánh số việc con liền mạch qua các đề mục lớn, như cột Mô tả của bảng Phần thô
 
   return (
     <div className="qsip-form">
       <section className="qsip-s">
-        <h3 className="qsip-h"><span className="qsip-hic"><QsIcon name="tag" size={18} /></span>Thông tin cơ bản</h3>
+        <Head ic="tag" t="Thông tin sản phẩm" />
         <div className="qsip-g">
-          {inp('ten', 'Tên hạng mục', 'VD: Giàn tải, máy ép cọc Pmax 90T', 1)}
-          {inp('ncc', 'Nhà cung cấp (Nếu có)', 'VD: H77', 0, DL.ncc)}
-          {inp('hangMuc', 'Hạng mục', 'VD: Công tác ép cọc', 1, DL.hm)}
-          <div className="qsip-f">
+          {inp('hangMuc', 'Dòng sản phẩm', 'VD: Công tác ép cọc', 1, DL.hm)}
+          {inp('maSP', 'Mã sản phẩm', 'VD: KSHT')}
+          {inp('ten', 'Tên sản phẩm', 'VD: Giàn tải, máy ép cọc Pmax 90T', 1)}
+          {inp('ncc', 'Nhà cung cấp / nhà thầu', 'VD: H77', 0, DL.ncc)}
+          {inp('dvt', 'Đơn vị tính', 'VD: gói · m · m2 · tim', 1, DL.dvt)}
+          {show.kl && num('kl', 'Khối lượng', '1')}
+          {show.dt && num('dt', 'Diện tích (m²)', '0')}
+          {show.dt && num('hs', 'Hệ số', '1')}
+        </div>
+      </section>
+
+      <section className="qsip-s">
+        <Head ic="list" t="Mô tả · việc con" />
+        <Note>Mỗi dòng 1 việc con, hiện ở cột Mô tả của bảng Phần thô. Bấm + để thêm 1 dòng. Đề mục lớn không bắt buộc, dùng để chia nhóm.</Note>
+        <div className="qsip-mt">
+          {grps.map((g, gi) => (
+            <div className="qsip-grp" key={gi}>
+              <div className="qsip-gh">
+                <input className="qsip-gt" value={g.t || ''} placeholder="Đề mục lớn (không bắt buộc) - VD: Thông số kỹ thuật" aria-label={'Đề mục lớn ' + (gi + 1)}
+                  onChange={e => { const v = e.target.value; setG(G => { G[gi].t = v; return G }) }} />
+                <button type="button" className="qsip-lk" onClick={() => setG(G => { G.splice(gi + 1, 0, { t: '', rows: [empRow()] }); return G })}>{PLUS} Đề mục lớn</button>
+                {grps.length > 1 && <button type="button" className="qsip-lk qsip-lk-del" title={'Xoá đề mục lớn ' + (gi + 1) + ' cùng các dòng trong đó'}
+                  onClick={() => setG(G => { G.splice(gi, 1); return G })}>Xoá</button>}
+              </div>
+              {g.rows.map((r, ri) => {
+                const no = ++soDong
+                return (
+                  <div className="qsip-row" key={ri}>
+                    <span className="qsip-no">{no}.</span>
+                    <input value={r.v || ''} placeholder="VD: Lực ép tối đa 90 tấn" aria-label={'Việc con ' + no}
+                      onChange={e => { const v = e.target.value; setG(G => { G[gi].rows[ri] = { k: '', v }; return G }) }} />
+                    <button type="button" className="qsip-rb" title={'Thêm 1 dòng sau dòng ' + no} aria-label={'Thêm 1 dòng sau dòng ' + no}
+                      onClick={() => setG(G => { G[gi].rows.splice(ri + 1, 0, empRow()); return G })}>{PLUS}</button>
+                    <button type="button" className="qsip-rb qsip-rb-del" title={'Xoá dòng ' + no} aria-label={'Xoá dòng ' + no}
+                      onClick={() => setG(G => { G[gi].rows.splice(ri, 1); if (!G[gi].rows.length) G[gi].rows.push(empRow()); return G })}><QsIcon name="x" size={12} /></button>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {img}
+
+      <section className="qsip-s">
+        <Head ic="money" t="Giá" />
+        {m === 'none' || m === 'area0'
+          ? <Note>Cách tính "{(MODES.filter(x => x[0] === m)[0] || [])[1]}" không tính tiền nên không cần nhập giá.</Note>
+          : <Note>{noNT ? 'Đơn giá sau chiết khấu = Đơn giá × (1 − CK khách hàng).'
+            : 'Giá đại lý = Giá cost × (1 − CK nhà thầu). Đơn giá = Giá đại lý × (1 + LN mục tiêu), làm tròn 1.000. Gõ Giá đại lý thì CK nhà thầu tự tính lại; gõ Đơn giá thì LN mục tiêu tự tính lại.'}</Note>}
+        {m !== 'none' && m !== 'area0' && <div className="qsip-g">
+          {show.von && tien('giaNCC', 'Giá cost nhà thầu', 'VD: 500.000', { von: 1 })}
+          {show.von && pct('ckNT', 'CK nhà thầu (%)', 'VD: 10', 1)}
+          {show.von && tien('dgnt', 'Giá đại lý', 'Tự tính', { von: 1 })}
+          {show.von && pct('mkPct', 'LN / giá vốn mục tiêu (%)', 'VD: 25')}
+          {show.dg && tien('dg', 'Đơn giá (Dezon)', show.von ? 'Tự tính' : 'VD: 450.000', { req: 1 })}
+          {show.ckKH && pct('ckKH', 'CK khách hàng (%)', 'VD: 5')}
+          <div className="qsip-f qsip-full"><Prev d={d} noNT={noNT} /></div>
+        </div>}
+      </section>
+
+      <section className="qsip-s">
+        <Head ic="sliders" t="Phân loại" />
+        <div className="qsip-g">
+          <div className="qsip-f"><Lbl t="Loại báo giá" req /><div className="qsip-i">
+            <select value={d.loai} onChange={e => upd({ loai: e.target.value })}>
+              {d.loai === '' ? <option value="" disabled>Chọn loại báo giá</option> : null}
+              {PT_LOAI.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}
+            </select></div></div>
+          <div className="qsip-f"><Lbl t="Cách tính" req={d.mode === ''} /><div className="qsip-i">
+            <select value={d.mode === '' ? '' : m} onChange={e => upd({ mode: e.target.value })}>
+              {d.mode === '' ? <option value="" disabled>Chọn cách tính</option> : null}
+              {MODES.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}
+            </select></div></div>
+          {inp('maNhom', 'Số hạng mục', 'VD: II')}
+          <div className="qsip-f"><Lbl t="Thứ tự" /><div className="qsip-i"><input type="number" min="0" step="1" value={d.thuTu == null ? '' : d.thuTu} placeholder="VD: 1 - nhỏ đứng trước trong thư viện" onChange={e => upd({ thuTu: e.target.value })} /></div></div>
+          <div className="qsip-f qsip-full">
             <Lbl t="Phân loại (đề mục bóc tách)" />
             <div className="qsip-i">
               <select value={d.deMuc} onChange={e => upd({ deMuc: e.target.value })}>
-                <option value="">{'— Tự nhận theo tên hạng mục' + (tu ? (': ' + tu) : ': chưa nhận ra') + ' —'}</option>
+                <option value="">{'Tự nhận theo dòng sản phẩm' + (tu ? (': ' + tu) : ': chưa nhận ra')}</option>
                 <option value="0">Chỉ nằm ở 3.1 Phần thô</option>
                 {CT_DEMUC_CHON.map(cd => <option key={cd} value={cd}>{cd + ' · ' + nodeName(cd)}</option>)}
               </select>
@@ -84,73 +178,8 @@ export default function CtForm({ form, set, hmList, congTac }) {
       </section>
 
       <section className="qsip-s">
-        <h3 className="qsip-h"><span className="qsip-hic"><QsIcon name="money" size={18} /></span>Thông tin giá bán</h3>
-        {!noNT && <Note>Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu). Nhập giá đại lý thì %Chiết khấu tự tính ngược lại.</Note>}
+        <Head ic="doc" t="Ghi chú · tài liệu" />
         <div className="qsip-g">
-          {show.dg && <div className="qsip-f"><Lbl t="Giá bán lẻ" req /><div className="qsip-i"><input className="qsip-money" inputMode="numeric" value={d.dg} placeholder="VD: 450.000" onChange={e => gia('dg', e.target.value)} /><span className="qsip-u">VND</span></div></div>}
-          {show.ck && <div className="qsip-f"><Lbl t="%Chiết khấu" req /><div className="qsip-i"><input className="qsip-money" inputMode="decimal" value={d.ck} placeholder="VD: 10" onChange={e => gia('ck', e.target.value)} /><span className="qsip-u">%</span></div></div>}
-          {show.dgnt && <div className="qsip-f"><Lbl t="Giá đại lý" req /><div className="qsip-i"><input className="qsip-money" inputMode="numeric" value={d.dgnt} placeholder="Tự tính" onChange={e => gia('dgnt', e.target.value)} /><span className="qsip-u">VND</span></div></div>}
-          {inp('dvt', 'Đơn vị tính', 'VD: gói · m · m2 · tim', 1, DL.dvt)}
-          <div className="qsip-f qsip-span2"><label>&nbsp;</label><Prev d={d} noNT={noNT} /></div>
-        </div>
-      </section>
-
-      {grps.map((g, gi) => (
-        <section className="qsip-s" key={gi}>
-          <div className="qsip-h qsip-gh">
-            <span className="qsip-hic"><QsIcon name="doc" size={18} /></span>
-            <input className="qsip-gt" value={g.t || ''} placeholder="Đề mục lớn — VD: Thông số kỹ thuật tham khảo"
-              onChange={e => { const v = e.target.value; setG(G => { G[gi].t = v; return G }) }} />
-            <button type="button" className="qsip-plus" title="Thêm đề mục lớn" onClick={() => setG(G => { G.splice(gi + 1, 0, { t: '', rows: [empRow(), empRow(), empRow()] }); return G })}>{PLUS}</button>
-            {grps.length > 1 && <button type="button" className="qsip-del" title="Xoá đề mục lớn này" onClick={() => setG(G => { G.splice(gi, 1); return G })}>Xoá</button>}
-          </div>
-          {gi === 0 && <Note>Thông số kỹ thuật của công tác — đặt tên đề mục lớn, mỗi ô đề mục nhỏ 1 thông tin (VD Lực ép tối đa: 90 tấn). Bấm + để thêm.</Note>}
-          <div className="qsip-g">
-            {g.rows.map((r, ri) => {
-              const txt = (r.k && String(r.k).trim()) ? (String(r.k).trim() + ': ' + (r.v || '')) : (r.v || '')
-              return (
-                <div key={ri} className={'qsip-card' + (r._ok ? ' ok' : '')}>
-                  <div className="qsip-ch"><b>Đề mục nhỏ</b>
-                    <button type="button" className="qsip-plus sm" title="Thêm đề mục nhỏ" onClick={() => setG(G => { G[gi].rows.splice(ri + 1, 0, empRow()); return G })}>{PLUS}</button>
-                    <button type="button" className="qsip-x" title="Xoá đề mục nhỏ" onClick={() => setG(G => { G[gi].rows.splice(ri, 1); if (!G[gi].rows.length) G[gi].rows.push(empRow()); return G })}>✕</button>
-                  </div>
-                  <div className="qsip-cb">
-                    {/* thẻ đề mục nhỏ: cả nội dung trong 1 ô (ctGrpRead_ gán k = '', v = nội dung) */}
-                    <textarea value={txt} placeholder="Nhập thông tin đề mục nhỏ — VD: Lực ép tối đa: 90 tấn"
-                      onChange={e => { const v = e.target.value; setG(G => { G[gi].rows[ri] = { k: '', v }; return G }) }} />
-                    <button type="button" className="qsip-save" onClick={() => {
-                      if (!String(txt || '').trim()) { qsToast('Nhập thông tin đề mục nhỏ trước'); return }
-                      setG(G => { G[gi].rows[ri] = { k: '', v: txt, _ok: true }; return G })
-                      qsToast('Đã lưu đề mục nhỏ — bấm "Đưa vào danh sách chờ" để ghi cả công tác')
-                    }}>{r._ok ? 'Đã lưu ✓' : 'Lưu'}</button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ))}
-
-      <section className="qsip-s">
-        <h3 className="qsip-h"><span className="qsip-hic"><QsIcon name="sliders" size={18} /></span>Thông tin khác</h3>
-        <Note>Loại báo giá, cách tính khối lượng và tài liệu kỹ thuật đi kèm công tác.</Note>
-        <div className="qsip-g">
-          <div className="qsip-f"><Lbl t="Loại báo giá" req /><div className="qsip-i">
-            <select value={d.loai} onChange={e => upd({ loai: e.target.value })}>
-              {d.loai === '' ? <option value="" disabled>— Chọn loại báo giá —</option> : null}
-              {PT_LOAI.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}
-            </select></div></div>
-          <div className="qsip-f"><Lbl t="Cách tính" req={d.mode === ''} /><div className="qsip-i">
-            <select value={d.mode === '' ? '' : m} onChange={e => mode(e.target.value)}>
-              {d.mode === '' ? <option value="" disabled>— Chọn cách tính —</option> : null}
-              {MODES.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}
-            </select></div></div>
-          {inp('maNhom', 'Số hạng mục', 'VD: II')}
-          {inp('maSP', 'Mã sản phẩm', 'VD: KSHT')}
-          <div className="qsip-f"><Lbl t="Thứ tự" /><div className="qsip-i"><input type="number" min="0" step="1" value={d.thuTu == null ? '' : d.thuTu} placeholder="VD: 1 — nhỏ đứng trước trong thư viện" onChange={e => upd({ thuTu: e.target.value })} /></div></div>
-          {show.kl && <div className="qsip-f"><Lbl t="Khối lượng mẫu" /><div className="qsip-i"><input type="number" step="any" value={d.kl} placeholder="1" onChange={e => upd({ kl: e.target.value })} /></div></div>}
-          {show.dt && <div className="qsip-f"><Lbl t="Diện tích mẫu (m²)" /><div className="qsip-i"><input type="number" step="any" value={d.dt} placeholder="0" onChange={e => upd({ dt: e.target.value })} /></div></div>}
-          {show.hs && <div className="qsip-f"><Lbl t="Hệ số" /><div className="qsip-i"><input type="number" step="any" value={d.hs} placeholder="1" onChange={e => upd({ hs: e.target.value })} /></div></div>}
           <div className="qsip-f"><Lbl t="Ghi chú · điều kiện áp dụng" /><div className="qsip-i"><textarea rows={2} value={d.gc} placeholder="VD: Đơn giá cho trên 20m/tim cọc" onChange={e => upd({ gc: e.target.value })} /></div></div>
           <div className="qsip-f"><Lbl t="Phạm vi ứng dụng" /><div className="qsip-i"><textarea rows={2} value={d.phamVi} placeholder="Mỗi dòng 1 ý" onChange={e => upd({ phamVi: e.target.value })} /></div></div>
           {inp('linkTaiLieu', 'Link tài liệu kỹ thuật', 'https://…')}

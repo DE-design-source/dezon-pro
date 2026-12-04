@@ -71,7 +71,7 @@ export function pdImgs_(p){ return String(p.anhTatCa||p.hinhAnh||'').split('\n')
 /* Key Product Info (pdMedia_): [[icon, chữ]]; sơn / công tắc / điện lạnh không có khối này (do pdSpecsSon_ / pdSpecsCT_ / pdSpecsDL_ vẽ) */
 export function pdKeyItems_(p, specs){
   var ng=nganhCuaSP_(p, specs);
-  if(ng==='son'||ng==='ct'||ng==='dl'||ng==='gach') return [];
+  if(ng==='son'||ng==='son2'||ng==='ct'||ng==='dl'||ng==='gach') return [];
   if(ng==='vs') return vsChip_(p, specs).map(function(x){ return [x[0], x[1]]; });
   var cong=p.congSuat||parseWatt(p.ten), nd=p.nhietDo||parseKelvin(p.ten);
   return [
@@ -86,7 +86,7 @@ export function pdKeyItems_(p, specs){
 export function pdSpecBlocks_(p, specs){
   var ng=nganhCuaSP_(p, specs), out;
   if(ng==='vs') out=pdSpecsVS_(p, specs);
-  else if(ng==='son') out=pdSpecsSon_(p, specs);
+  else if(ng==='son'||ng==='son2') out=pdSpecsSon_(p, specs, ng);
   else if(ng==='ct') out=pdSpecsCT_(p, specs);
   else if(ng==='dl'||ng==='gach') out=pdSpecsDL_(p, specs, ng);
   else {
@@ -119,9 +119,23 @@ function pdSpecsVS_(p, specs){
     sec_('Design Specifications|Thông số thiết kế', rows(g.tk)),
     bullets_('Features','Tính năng',p.tinhNang)];
 }
-function pdSpecsSon_(p, specs){
-  var SON=specNganh_('son', specs); if(!SON) return [];
-  var g=vsNhom_(p, specs), rows=function(ds){ return ds.map(function(lb){ return [SON.METRIC[lb][1], vsVal_(p,lb,specs)]; }); };
+function pdSpecsSon_(p, specs, ng){
+  var SON=specNganh_(ng||'son', specs); if(!SON) return [];
+  // Sơn nước test: trường mới (không có ở Sơn nước) vẫn hiện khi trống, ghi "—" để biết còn thiếu
+  var SON1=ng==='son2'?specNganh_('son', specs):null;
+  var g=vsNhom_(p, specs), rows=function(ds){ return ds.map(function(lb){ var v=vsVal_(p,lb,specs);
+    if((v==null||v==='') && SON1 && !SON1.METRIC[lb]) v='—';
+    return [SON.METRIC[lb][1], v]; }); };
+  if(ng==='son2' && SON.KPI){
+    // Key Product Info theo đúng file "sơn nước v2.xlsx": đủ dòng theo thứ tự (trống ghi "—"), bỏ thông số hạng mục không có
+    var co=SON.labelsOf(p.hangMuc);
+    var kpi=SON.KPI.filter(function(lb){ return lb==='@HẠNG MỤC' || co.indexOf(lb)>=0; }).map(function(lb){
+      if(lb==='@HẠNG MỤC') return ['Hạng mục', SON.chuanHM(p.hangMuc)||p.hangMuc||'—'];
+      return [SON.METRIC[lb][1], vsVal_(p,lb,specs)||'—']; });
+    return [sec_('Key Product Info|Thông tin chính', kpi),
+      bullets_('Mô tả sản phẩm','',p.tinhNang),
+      sec_(SON.TEN_TK, rows(g.tk))];
+  }
   return [sec_('Key Product Info|Thông tin chính',
       rows(g.chinh).concat([['Dòng sản phẩm',p.dongSanPham||SON.chuanHM(p.hangMuc)||p.hangMuc],['Hạng mục',SON.MUC]])),
     bullets_('Tính năng sản phẩm','',p.tinhNang),

@@ -264,6 +264,7 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 |---|---|---|---|---|---|
 | `GET` | `/my-proposals/:code` | `getMyDeXuat` | `rpc.Login` | purchasing | Chi tiết phiếu đề xuất của chính mình (M13.1) |
 | `POST` | `/work-items/import/parse` | `ctImportParse` | `rpc.Login` | estimates | Đọc file nhập công tác -> `{rows, loi}` (M5.1) |
+| `POST` | `/work-items/export` | `ctExportXlsx` | `rpc.Login` | estimates | Tải Excel thư viện công tác ở Danh sách sản phẩm (Phần thô): đủ cột như bảng, cột giá theo quyền, nhập lại được qua `/work-items/import/parse` -> file `.xlsx` (xem mục dưới) |
 | `POST` | `/products/:key/private-copy` | `copySharedProduct` | `rpc.Login` | materials | Tạo bản sao riêng từ sản phẩm kho chung Dezon (M10.1) |
 | `POST` | `/projects/import-dezonvn` | `importDezonvn` | `rpc.Admin` | projects | Bắt đầu lượt nhập nền dự án từ website dezon.vn cho công ty đang làm việc, thân `{limit?: số (0 = tất cả), dryRun?: bool}` -> trạng thái lượt nhập; đang chạy -> 409; super chưa chọn công ty (`x-view-company`) -> 400. Phân quyền 3 cấp như tạo dự án: cần quyền Thêm ở QS > Dự án / Bóc tách / Danh sách dự án, thiếu -> 403. Xem mục "Nhập dự án từ dezon.vn" |
 | `GET` | `/projects/import-dezonvn` | `importDezonvnStatus` | `rpc.Admin` | projects | Trạng thái lượt nhập gần nhất của công ty (chưa chạy -> số 0, `running: false`); cần quyền Xem ở cùng các tab trên, thiếu -> 403 |
@@ -277,6 +278,8 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 | `POST` | `/lark-channels/:id/send` | `larkSendChannel` | `rpc.Super` | larkreport | Gửi ngay 1 thẻ (kể cả kênh đang tắt), khoảng như preview -> `{ok, sentAt, error}`; gửi lỗi vẫn trả 200 với `ok: false`, ghi `lastStatus` / `lastError`; thành công thì `lastSentAt` = cuối khoảng. Job nền (REPORT_JOB) mỗi phút gửi các buổi tới hạn theo lịch (giờ VN), giành buổi bằng `last_slot` nên không gửi trùng. POST tới webhook: hết 10 giây, không theo chuyển hướng, Lark trả `code != 0` -> lỗi kèm `msg`. Body tuỳ chọn `{from, to}` như preview: gửi riêng lần đó theo khoảng tự chọn, KHÔNG ghi `lastSentAt` / `lastStatus` / `lastError` của kênh, `sentAt` = `to` |
 | `GET` | `/lark-reports/items` | `larkReportItems` | `rpc.Login` | larkreport | Nút "Xem tất cả" trên thẻ Lark: toàn bộ dòng (tối đa 2000, mới nhất trước) của 1 mục trong khoảng, công ty đang xem. Query `key` (khoá nội dung), `from`, `to` (giây Unix, tối đa 31 ngày). Cần quyền xem tab: dự án -> Dự án, sản phẩm / nhà cung ứng -> Danh sách sản phẩm, báo giá -> Xuất báo giá, `sp_ghi_danh` -> Bóc tách (bỏ dòng thuộc hạng mục bị ẩn). -> `{key, label, from, to, cols, count, items: [{title, extra, who, at, link}]}`. Sai khoá / khoảng, super chưa chọn công ty -> 400; không quyền -> 403 |
 | `GET` | `/product-templates/dien-lanh` | `mauNhapDienLanh` | `rpc.Public` | categories | File mẫu nhập hàng loạt ngành Điện lạnh (`?hm=` hạng mục); bảng route gốc `/mau-nhap-*.xlsx` (`RootRoutes`) đóng băng nên ngành mới đi dưới `/api/v1` |
+| `GET` | `/product-templates/gach` | `mauNhapGach` | `rpc.Public` | categories | File mẫu nhập hàng loạt ngành Gạch ốp lát (`?hm=` hạng mục) |
+| `GET` | `/product-templates/son-nuoc-test` | `mauNhapSonNuocTest` | `rpc.Public` | categories | File mẫu nhập hàng loạt ngành Sơn nước test · sản phẩm (`son2`, `son2-spec.js`; `?hm=` hạng mục, trống = mọi hạng mục) -> `Mau-nhap-son-nuoc-test-DezonQS.xlsx` (có hạng mục: `Mau-nhap-<hạng mục>-test-DezonQS.xlsx`) |
 | `GET` | `/system-defaults` | `getSystemDefaults` | `rpc.Login` | settings | Cài đặt mặc định toàn hệ thống `{appearance, general, display, updatedAt, updatedBy}` (mục chưa lưu = null; chưa migrate 0047 -> toàn null, ghi log) |
 | `PUT` | `/system-defaults/:section` | `saveSystemDefault` | `rpc.Super` | settings | Lưu mặc định 1 mục (`appearance` / `general` / `display`), thân `{value: object \| null}` (null / thiếu = xoá, tối đa 64 KB) -> `{ok}`; bảng `system_settings` (migration 0047, không theo công ty) |
 | `GET` | `/sales/leads` | `kdListLeads` | `rpc.Login` | sales | Danh sách khách hàng Kinh doanh, kèm `quote` = tổng báo giá QS nếu đã gắn dự án |
@@ -329,6 +332,8 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 | `PATCH / DELETE` | `/floorplan/libraries/:id` | `mbUpdateLibrary / mbDeleteLibrary` | `rpc.Login` | floorplan | Bật / tắt (`enabled`), đổi `name`, `source` / xoá |
 | `POST` | `/floorplan/samples` | `mbCreateSample` | `rpc.Login` | floorplan | Thêm mặt bằng mẫu `{name, w, d, f, b, dir, image}`; ảnh `data:image/png,jpeg,webp;base64` tối đa 5 MB lưu `/files/floorplan/...`; tối đa 500 mẫu / công ty |
 | `PATCH / DELETE` | `/floorplan/samples/:id` | `mbUpdateSample / mbDeleteSample` | `rpc.Login` | floorplan | Sửa nhãn (số 0 = bỏ nhãn) / xoá mẫu và ảnh |
+| `GET` | `/paint-colors` | `paintColorsList` | `rpc.Login` | paintcolors | Bảng màu sơn của công ty đang đăng nhập (bộ chọn màu ở Bóc tách; bảng `paint_colors`, migration 0075). Query `brand` (vd `Dulux`; trống = mọi hãng, xếp theo hãng rồi mã) -> `{colors: [{code, effect, name, hex, r, g, b, c, m, y, k, status}], brands: [tên hãng]}`, xếp theo mã màu rồi thứ tự nhập. Chữ thiếu = `""`, số thiếu = `null`; `hex` 6 ký tự HOA không có `#`, mã thiếu RGB có `hex: ""` + `r/g/b: null` (`status` "Thiếu RGB"); C, M, Y, K từ 0 đến 1. Một mã có thể nhiều dòng (khác RGB, hoặc cùng RGB khác hiệu ứng / tên). Super chưa chọn công ty -> 400, tài khoản không gắn công ty -> 403 |
+| `POST` | `/paint-colors/import` | `paintColorsImport` | `rpc.Admin` | paintcolors | Nhập bảng màu 1 hãng `{brand, colors: [{code, effect, name, originalName, r, g, b, hex, c, m, y, k, status}]}` (1-20000 dòng): xoá mọi màu của hãng đó trong công ty rồi chèn lại, trong 1 transaction -> `{brand, count, duplicates}`. `code` bắt buộc (chuỗi hoặc số); `hex` nhận có / không `#`, hoa / thường; chỉ có HEX -> tự tính R, G, B, chỉ có R, G, B -> tự tính HEX, có cả hai phải khớp; không có cả hai = thiếu RGB. Dòng trùng hẳn (cùng mã + hiệu ứng + tên không phân biệt hoa / thường + HEX) giữ dòng đầu, đếm vào `duplicates`. Sai -> 400 "Dòng N: ..." (vd "Dòng 3: mã HEX phải gồm 6 ký tự 0-9, A-F") |
 | `GET` | `/import-drafts` | `importDraftGet` | `rpc.Login` | materials | Danh sách chờ lưu của màn Nhập dữ liệu (QS) theo tài khoản đang đăng nhập: `{items, updatedAt}`; chưa có / super không gắn công ty = `items: []` (phiếu IT #60, bảng `nhap_cho`, migration 0069) |
 | `PUT` | `/import-drafts` | `importDraftSave` | `rpc.Login` | materials | Ghi đè danh sách chờ `{items: [...]}` (tối đa 2000 dòng, 20 MB) -> `{count, updatedAt}` |
 | `GET` | `/delivery/projects` | `tkListProjects` | `rpc.Login` | delivery | Dự án theo `?kind=design|construction`, kèm `progress`, `taskCount`, `members` |
@@ -1143,6 +1148,26 @@ Máy chủ KHÔNG ghi gì; lưu vẫn qua `POST /work-items` (`ctSave`).
   trong ngoặc kép).
 - Lỗi file trả HTTP 400: `Chưa có nội dung file`, `Không tìm thấy dòng tiêu đề có cột 'Nội dung công việc' - hãy dùng file mẫu`,
   `File không có sheet dữ liệu`, `Không đọc được file Excel (.xlsx) - file hỏng hoặc không phải .xlsx. ...`, `Không đọc được file CSV - ...`.
+
+`POST /work-items/export` (tag "Công tác", `service_export_list.go` `ExportWorkItemsXlsx`): quyền Xuất ở QS (`accMW("export", "QS", accQS)`, như
+`/export/cong-tac`; thiếu -> 403 `Tài khoản không có quyền xuất ở QS`). Thân `{rows: [...]}` theo đúng thứ tự xuất, tối đa 5000 dòng (thừa bị cắt):
+- `{id}` = công tác trong database: máy chủ đọc lại bằng `CtListFor` (lọc theo công ty, cắt giá như đường đọc), bỏ mọi giá trị client gửi;
+  id không có / thuộc công ty khác -> bỏ dòng. Object không có `id` = công tác dựng sẵn của giao diện: lấy giá trị client gửi (khoá như `ctSave`).
+- Không còn dòng nào -> 400 `{"error":"Không có dòng nào để xuất"}`. Thành công: 200, thân là file `.xlsx` (không bọc phong bì),
+  `Content-Disposition: attachment; filename="cong-tac-xay-dung.xlsx"`, `X-Row-Count` = số dòng đã ghi.
+- Cột (tiêu đề khớp bộ đọc của `/work-items/import/parse`, file nhập lại được): STT, Mã sản phẩm, Dòng sản phẩm, Tên sản phẩm, Mô tả (các việc
+  của Thông số kỹ thuật, bỏ dòng `## ...`, đánh số `1.`), Nhà cung cấp / nhà thầu, Đơn vị tính, Khối lượng, Giá cost nhà thầu, Chiết khấu của
+  nhà thầu (%), Giá đại lý (giá Dezon), Lợi nhuận/giá vốn mục tiêu (%), Đơn giá (Dezon), Chiết khấu cho khách hàng (%), Đơn giá (sau chiết khấu),
+  LN sau CK/giá vốn - Markup (%), LN sau CK/giá bán - Margin (%), Lợi nhuận (VND), Ghi chú, Loại báo giá, Cách tính, Số hạng mục, Diện tích, Hệ số,
+  Thứ tự, Phạm vi ứng dụng, Hình ảnh, Thông số kỹ thuật (nguyên văn, giữ dòng `## ...`; cột cuối). Cột tính ra (Đơn giá sau CK, Markup, Margin,
+  Lợi nhuận) chỉ có ở dòng "Khối lượng × đơn giá" và bị bộ đọc bỏ qua; %LN mục tiêu chỉ ghi số đã lưu (NULL -> ô trống, không suy từ Đơn giá
+  và Giá đại lý: số suy ra có thể âm, nhập lại báo lỗi).
+- Quyền số: nhóm `pt` bị ẩn (`SecureHiddenErr`, lỗi đọc quyền -> trả lỗi) hoặc bỏ quyền xem mục `ptDgnt` -> không có 4 cột phía giá vốn và 3 cột
+  lợi nhuận; bỏ quyền xem mục `ptDg` -> không có Đơn giá, CK khách, Đơn giá sau CK và 3 cột lợi nhuận. Áp cho mọi dòng, kể cả dòng dựng sẵn.
+- Nhập lại: file có cột "Tên sản phẩm" / "Dòng sản phẩm" nên đọc theo bố cục bảng Phần thô. Ô Thông số kỹ thuật có giá trị -> `thongSo` nguyên
+  văn, bỏ qua Mô tả (file xuất trước khi có cột này: Mô tả -> `## Thông tin chính` + các việc). Mã sản phẩm giữ nguyên: chỉ file có cột
+  "Mã số bản vẽ" (kiểu I.Prilem) mới lọc mã không trông như mã (`ctLaMa`). Đơn giá trống mà có Giá đại lý + %LN: MROUND như Excel (làm tròn
+  1e-6 trước: 100000 × 1,255 -> 126000).
 
 `POST /products/:key/private-copy` (tag "Sản phẩm", `materials/service_private_copy.go` `CopySharedProduct`). Thân: không có (bỏ qua).
 Kết quả `{ok: true, id, ma, ten}` (`id` = id dòng mới). Lỗi nghiệp vụ trả HTTP 500 `{error}` như mọi lỗi `apperr.New` của module.

@@ -3,24 +3,25 @@ import QsIcon from '../../common/QsIcon'
 import ImgViewer from '../../common/ImgViewer'
 import { MrootPortal } from '../../common/Mroot'
 import { mediaUrl } from '../../../api/files'
-import { money, safeUrl_ } from '../../../lib/format.js'
+import { money, safeUrl_, ptN, ptQty } from '../../../lib/format.js'
 import { ctOf_, ptVal_, ptLoaiGop_, PT_LOAI } from '../../../lib/phantho.js'
 import { projDataSet_ } from '../../../state/projData'
 import { qsToast } from '../../common/dialogs'
 import { ptInfo_, ptInfoKey_, ptInfoUser_ } from './ptCore'
 import { usePtUi } from '../../phantho/ptState'
-import { useSpItems, ptHide } from '../list/spItems'
+import { useSpItems } from '../list/spItems'
+import { ptGia_, ptPctVn_, ptMoTa_, ptColHide_ } from './ptModel'
 
 /* Popup "Thông tin công tác" của Danh sách SP (ptModal_ + ptDetailParts_ + ptInfoEditModal_ / ptInfoSaveModal_ / ptInfoForm_,
-   PUB/sanpham.js:1427-1471, phantho.js:1756-1898): 2 cột giống popup Thông tin sản phẩm - ảnh, khối giá, thông tin chính,
-   thông số, ghi chú, phạm vi, tài liệu. Công tác CSDL: nút "Sửa công tác" (CtEditModal); bản dựng sẵn: "Sửa thông tin" (qs_ptinfo / projData.ptInfo).
+   PUB/sanpham.js:1427-1471, phantho.js:1756-1898): 2 cột giống popup Thông tin sản phẩm - ảnh, khối giá, rồi các nhóm theo cột
+   bảng Phần thô của Bóc tách: Thông tin, Mô tả (việc con), Giá; sau đó ghi chú, phạm vi, tài liệu. Giá ẩn theo cùng quyền với cột bảng. Công tác CSDL: nút "Sửa công tác" (CtEditModal); bản dựng sẵn: "Sửa thông tin" (qs_ptinfo / projData.ptInfo).
    Props: r (dòng của bảng: {si, ii, sec, a}), ovr, projData, onClose(), onEditCt(ct), onAdd(r) */
 const lines_ = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)
 
-function KV({ k, v }) {
+function KV({ k, v, cls, row }) {
   if (v == null || v === '') return null
-  const dai = String(v).length > 20 || String(k).length > 14
-  return <div className={'qsppt-spec' + (dai ? ' stack' : '')}><span className="k">{k}</span><span className="v">{v}</span></div>
+  const dai = !row && (String(v).length > 20 || String(k).length > 14)
+  return <div className={'qsppt-spec' + (dai ? ' stack' : '')}><span className="k">{k}</span><span className={'v' + (cls ? ' ' + cls : '')}>{v}</span></div>
 }
 function Notes({ text }) {
   const ls = lines_(text); if (!ls.length) return null
@@ -30,24 +31,10 @@ function Bullets({ text }) {
   const ls = lines_(text); if (!ls.length) return null
   return <ul className="qsppt-uls">{ls.map((l, i) => <li key={i}>{l}</li>)}</ul>
 }
-/* Thông số: "## nhóm" -> tiêu đề nhỏ, dòng "Tên: giá trị" -> hàng 2 cột, dòng còn lại -> khối chữ (ptSpecRows_) */
-function SpecRows({ text }) {
-  const out = []; let buf = []
-  const flush = () => { if (buf.length) { out.push(<Notes key={'n' + out.length} text={buf.join('\n')} />); buf = [] } }
-  lines_(text).forEach(l => {
-    const g = l.match(/^##\s*(.*)$/)
-    if (g) { flush(); out.push(<div key={'g' + out.length} className="qsppt-grp">{g[1] || 'Thông số kỹ thuật'}</div>); return }
-    const m = l.match(/^([^:：]{2,40})[:：]\s*(.+)$/)
-    if (m) { flush(); out.push(<KV key={'k' + out.length} k={m[1].trim()} v={m[2].trim()} />) } else buf.push(l)
-  })
-  flush()
-  return out
-}
-
 export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onAdd }) {
   const [sua, setSua] = useState(false)
   useSpItems()
-  const hDg = ptHide('dg'), hNt = ptHide('dgnt')   // mục nhỏ của quyền: đơn giá / giá nhà thầu (lợi nhuận cần cả hai)
+  const hDg = ptColHide_('dg'), hNt = ptColHide_('dgnt'), hLn = ptColHide_('lnvnd')   // mục nhỏ của quyền: đơn giá / giá đại lý (lợi nhuận cần cả hai)
   // S._ptContractor của bản gốc: nhà thầu chọn ở Bóc tách 3.1 trong phiên (phantho/ptState, chỉ đọc)
   const contractor = usePtUi(s => s.contractor)
   const [idx, setIdx] = useState(0)
@@ -61,7 +48,7 @@ export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onA
   const imgs = String(inf.anh || '').split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(mediaUrl)
   const gcGoc = gc; if (inf.gc) gc = inf.gc
   const loai = PT_LOAI.filter(x => x[0] === ptLoaiGop_(sec.loai))[0] || PT_LOAI[0]
-  const ln = dgBan - dgNT, lnPct = dgBan ? (ln / dgBan * 100) : 0
+  const gia = ptGia_(r, ovr)
   const n = imgs.length, at = n ? (((idx % n) + n) % n) : 0
   const go = d => { if (n > 1) setIdx(i => (((i + d) % n) + n) % n) }
   const goRef = useRef(go); goRef.current = go
@@ -82,10 +69,28 @@ export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onA
   }, [])
 
   const thieu = []
-  if (!imgs.length) thieu.push('ảnh'); if (!inf.ts) thieu.push('thông số kỹ thuật')
+  const moTa = ptMoTa_(inf.ts)
+  if (!imgs.length) thieu.push('ảnh'); if (!moTa) thieu.push('mô tả')
   if (!gc) thieu.push('ghi chú'); if (!inf.pv) thieu.push('phạm vi ứng dụng')
-  const chinh = [['Tên / model', inf.model || ''], ['Hạng mục', String(sec.t).split('\n')[0]], ['Nhà thầu · nhà cung cấp', (ctr && ctr.ncc) || ''],
-    ['Đơn vị tính', dvt], ['Loại báo giá', loai[1]], ['Nhà thầu đang chọn', contractor || '']].filter(x => x[1] != null && x[1] !== '')
+  const kl = sec.mode === 'item' ? ptN(ptVal_(sec, a, 'kl', ovr)) : 0
+  const chinh = [['Mã sản phẩm', (ctr && ctr.maSP) || ''], ['Dòng sản phẩm', String(sec.t).split('\n')[0]], ['Tên sản phẩm', ten],
+    ['Nhà cung cấp / nhà thầu', (ctr && ctr.ncc) || ''], ['Đơn vị tính', dvt], ['Khối lượng', kl ? ptQty(kl) : ''],
+    ['Tên / model', inf.model || ''], ['Loại báo giá', loai[1]], ['Nhà thầu đang chọn', contractor || '']].filter(x => x[1] != null && x[1] !== '')
+  // Nhóm Giá: [khoá cột (quyền), nhãn, giá trị, lớp màu]; chỉ dòng kiểu 'item' có giá vốn / chiết khấu
+  const tien = v => money(v) + ' đ', laiLo = v => (v < 0 ? 'neg' : 'ok')
+  const it = gia.item
+  const giaRows = [
+    ['giaNCC', 'Giá cost nhà thầu', it && ptN(gia.giaNCC) ? tien(gia.giaNCC) : '', 'von'],
+    ['ckNT', 'Chiết khấu của nhà thầu', it && ptN(gia.ckNT) ? ptPctVn_(gia.ckNT) : '', 'von'],
+    ['dgnt', 'Giá đại lý (giá Dezon)', it && dgNT ? tien(dgNT) : '', 'von'],
+    ['mkPct', 'Lợi nhuận/giá vốn mục tiêu', gia.mk != null ? ptPctVn_(gia.mk) : '', ''],
+    ['dg', 'Đơn giá (Dezon)', dgBan ? tien(dgBan) : '', ''],
+    ['ckKH', 'Chiết khấu cho khách hàng', it && ptN(gia.ckKH) ? ptPctVn_(gia.ckKH) : '', ''],
+    ['dgCK', 'Đơn giá (sau chiết khấu)', gia.dgCK ? tien(gia.dgCK) : '', ''],
+    ['markup', 'LN sau CK/giá vốn - Markup', gia.markup != null ? ptPctVn_(gia.markup) : '', gia.markup != null ? laiLo(gia.markup) : ''],
+    ['margin', 'LN sau CK/giá bán - Margin', gia.margin != null ? ptPctVn_(gia.margin) : '', gia.margin != null ? laiLo(gia.margin) : ''],
+    ['lnvnd', 'Lợi nhuận (1 đơn vị)', gia.ln != null ? tien(gia.ln) : '', gia.ln != null ? laiLo(gia.ln) : ''],
+  ].filter(x => x[2] !== '' && !ptColHide_(x[0]))
 
   const duyet = ctr ? <span className={`qspl-duyet${ctr.daDuyet ? ' on' : ''}`}>{ctr.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>
     : <span className="qspl-duyet qsppt-mau">Thư viện mẫu</span>
@@ -132,10 +137,10 @@ export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onA
                   {!(hDg && hNt) && <div className="qsppt-hero">
                     {!hDg && <div className="qsppt-hero-t">Đơn giá bán</div>}
                     {!hDg && <div className="qsppt-hero-v">{money(dgBan)}<i>đ{dvt ? (' / ' + dvt) : ''}</i></div>}
-                    {!hNt && (dgNT || ln) ? (
+                    {!hNt && dgNT ? (
                       <div className="qsppt-hero-r">
-                        {dgNT ? <span><em>Giá nhà thầu</em><b>{money(dgNT)} đ</b></span> : null}
-                        {(dgBan && dgNT && !hDg) ? <span><em>Lợi nhuận</em><b className={ln < 0 ? 'neg' : 'ok'}>{money(ln)} đ · {lnPct.toFixed(1)}%</b></span> : null}
+                        <span><em>Giá đại lý</em><b>{money(dgNT)} đ</b></span>
+                        {(gia.ln != null && !hLn) ? <span><em>Lợi nhuận sau chiết khấu</em><b className={gia.ln < 0 ? 'neg' : 'ok'}>{money(gia.ln)} đ · {ptPctVn_(gia.margin)}</b></span> : null}
                       </div>
                     ) : null}
                   </div>}
@@ -147,8 +152,9 @@ export default function PtDetailModal({ r, ovr, projData, onClose, onEditCt, onA
                   ) : null}
                 </div>
                 <div className="qspl-pdm-right qsppt-pdm-right">
-                  {chinh.length > 0 && <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Thông tin chính</div>{chinh.map(x => <KV key={x[0]} k={x[0]} v={x[1]} />)}</div>}
-                  {inf.ts ? <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Thông số kỹ thuật tham khảo</div><SpecRows text={inf.ts} /></div> : null}
+                  {chinh.length > 0 && <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Thông tin</div>{chinh.map(x => <KV key={x[0]} k={x[0]} v={x[1]} />)}</div>}
+                  {moTa ? <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Mô tả</div><div className="qsppt-mota-l">{moTa}</div></div> : null}
+                  {giaRows.length > 0 && <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Giá</div>{giaRows.map(x => <KV key={x[0]} k={x[1]} v={x[2]} cls={x[3]} row />)}</div>}
                   {gc ? (
                     <div className="qspl-pd-block"><div className="qspl-pd-sec qsppt-sec">Ghi chú · điều kiện áp dụng</div><Notes text={gc} />
                       {inf.gc && gcGoc && inf.gc !== gcGoc ? <div className="qsppt-goc">Ghi chú gốc trong bảng giá: {gcGoc}</div> : null}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import QsIcon from '../../common/QsIcon'
 import { useMroot } from '../../common/Mroot'
 import { MrootPortal } from '../../common/ModalHost'
@@ -108,6 +108,10 @@ export default function ProductList() {
   /* Thanh công cụ luôn 1 dòng; thiếu chỗ thì gọn dần (data-fit, list.css): 1 = nút thao tác chỉ còn biểu tượng, 2 = nút chế độ xem
      chỉ còn biểu tượng, 3 = cho xuống dòng */
   const tbRef = useRef(null)
+  // Phần thô (3.1): ô .qspl-toolbar của băng để pt/index.jsx vẽ băng công tác vào (portal), cũng là tbRef cho useFitLevel
+  const [ptTb, setPtTb] = useState(null)
+  const ptTbRef = useCallback(el => { tbRef.current = el; setPtTb(el) }, [])
+  const [ptDock, setPtDock] = useState(false)   // Bộ lọc / Chọn nhanh cột của pt/index.jsx đang mở -> has-dock
   /* Nút bộ cột (như Bóc tách): mở cùng lúc bảng Chọn nhanh cột + dải chip cột; đóng một bên là đóng cả hai.
      stripByPreset = dải chip do nút bộ cột mở (trước đó đang đóng) -> đóng bảng thì gập dải lại */
   const stripByPreset = useRef(false)
@@ -659,7 +663,7 @@ export default function ProductList() {
   const live = dlg ? ((products || []).filter(x => spKey_(x) === spKey_(dlg.p))[0] || dlg.p) : null
 
   return (
-    <div className={`qspl-ws${panelHidden || hidePanel ? ' panel-hidden' : ''}${PT ? '' : ' banded'}`} ref={wsRef}>
+    <div className={`qspl-ws${panelHidden || hidePanel ? ' panel-hidden' : ''} banded`} ref={wsRef}>
       {/* Băng xanh như băng dự án của Bóc tách: nút chọn hạng mục ở đầu băng (thẳng cột panel, như ô chọn dự án của Bóc tách) + các cụm công cụ */}
       {!PT && (
         <div className="qspl-band">
@@ -770,17 +774,13 @@ export default function ProductList() {
               </div>
         </div>
       )}
-      {PT && !hidePanel && (
-        <button type="button" className="qspl-pp-show" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
-          <QsIcon name="layers" size={15} /><span className="n">{(cur ? lines : []).length}</span>
-        </button>
-      )}
+      {PT && <div className="qspl-band"><div className="qspl-toolbar" ref={ptTbRef} /></div>}
       {!panelHidden && !hidePanel && <ProjPanel qs={qs} node={node} dragOn={dragOn} onDrop={panelDrop} onHide={panelToggle}
         activeId={ppInfo ? ppInfo.lineId : null} onOpen={hideInfo ? () => {} : l => setPpInfo(v => (v && v.lineId === l.lineId ? null : { lineId: l.lineId, p: lineProd_(l, products) || l }))} />}
       {/* bấm 1 SP trong panel trái: cột Thông tin sản phẩm như tab Bóc tách (ProductInfo); SP không còn trong danh mục thì xem theo dòng */}
       {!panelHidden && !hidePanel && !hideInfo && ppInfo && <ProductInfo product={ppInfo.p} hidePrice={!spCardDl()} hideCombo={hideCb} onClose={() => setPpInfo(null)} onAdd={p => spAddToProject(p)} />}
       {/* Bộ lọc / Chọn nhanh cột đang mở: bảng thu hẹp sang phải nhường chỗ (has-dock), không bị che */}
-      <div className={`qspl-main${pop && ((pop.kind === 'flt' && !hideFlt) || pop.kind === 'preset') ? ' has-dock' : ''}`}>
+      <div className={`qspl-main${(pop && ((pop.kind === 'flt' && !hideFlt) || pop.kind === 'preset')) || (PT && ptDock) ? ' has-dock' : ''}`}>
         {/* Chọn nhanh cột: bảng neo như Bộ lọc; chọn bộ thì giữ bảng mở để thấy dấu chọn (như Bóc tách) */}
         {pop && pop.kind === 'preset' && (
           <PresetPop anchor={pop.anchor} top={0} tab={tab} on={onMap} mine={mine} mineOn={mineOn} username={username} cur={presetCur}
@@ -799,9 +799,14 @@ export default function ProductList() {
             onReset={() => setU({ node: '', f: SP_FLT_EMPTY(), fltQ: {}, page: 1 })}
             onClose={() => setPop(null)} />
         )}
-        <div className={`qspl-card${PT ? ' ptmode' : ''}`}>
+        <div className="qspl-card">
           {PT ? (
-            <ProductsPtMode catBtn={catBtn} />
+            <ProductsPtMode catBtn={catBtn} bandEl={ptTb} onAdd={canAdd ? () => navigate('import') : null} onDock={setPtDock}
+              lead={panelHidden && !hidePanel ? (
+                <button type="button" className="qspl-ppbtn" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
+                  <QsIcon name="layers" size={16} /><b>{(cur ? lines : []).length}</b>
+                </button>
+              ) : null} />
           ) : (
             <>
               {!canDuyet && <div className="qspl-vt-note">Bạn chỉ được sửa — sản phẩm sửa xong sẽ chờ người có quyền duyệt</div>}

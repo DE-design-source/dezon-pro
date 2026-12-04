@@ -43,7 +43,7 @@ func loadJSON(t *testing.T, name string) *omap.Map {
 	return jsval.AsMap(v)
 }
 
-// dlRawCols: cột thông số Điện lạnh, Gạch, CB / tủ điện (chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
+// dlRawCols: cột thông số Điện lạnh, Gạch, CB / tủ điện, Sơn nước test (chỉ bản Go). Khối raw của mọi sản phẩm có các cột này (rỗng) mà golden
 // Node không có: bỏ khi rỗng trước khi so, nên ghi giá trị thật vào các cột này vẫn làm test báo khác.
 var dlRawCols = func() []string {
 	out := []string{}
@@ -75,6 +75,7 @@ var dlRawCols = func() []string {
 	them(specs.DL, specs.DL.All)
 	them(specs.GACH, specs.GACH.All) // + cột riêng ngành Gạch (cũng chỉ bản Go)
 	them(specs.CT, ctMoi)
+	them(specs.SON2, specs.SON2.All) // + 11 cột định mức / độ phủ của Sơn nước test (cột Sơn nước có sẵn trong node)
 	return out
 }()
 

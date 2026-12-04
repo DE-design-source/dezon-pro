@@ -10,6 +10,8 @@ import { qsToast } from '../../common/dialogs'
 import { colOkAt } from '../../../lib/itemCols.js'
 import { qsHasCats } from '../../../state/qsAccess'
 import { lineVatOwn_, vatOf_ } from '../../../lib/quote.js'
+import { mauText } from '../../../lib/paintColor.js'
+import { son2Live, hmSpText, kpiText } from './son2Cols.js'
 
 export const ROW_NUM_WIDTH = 57
 let VCTX = null
@@ -25,7 +27,7 @@ export function colLetter(i) {
 }
 
 export const TK_SO = { vat: 1, soLuong: 1, giaNCC: 1, giaDaiLy: 1, donGia: 1, donGiaCK: 1, lnVnd: 1, thanhTien: 1, chietKhau: 1, lnPct: 1, ckKhach: 1, markup: 1, margin: 1 }
-export const TK_GIUA = { stt: 1, hinhAnh: 1, dvt: 1, taiLieu: 1, nganh: 1 }
+export const TK_GIUA = { stt: 1, hinhAnh: 1, dvt: 1, taiLieu: 1, nganh: 1, mau: 1 }
 const PROFIT = { markup: 1, margin: 1, lnVnd: 1 }
 export function tkSheetSua_(k) { return !TK_RO_COL[k] && k !== 'taiLieu' && !!(k === 'vat' || k === 'moTa' || k === 'kichThuoc' || TXT_COL[k] || NUM_COL[k] || PROFIT[k]) }
 /* Cột giá (nút "Hiện / ẩn các cột giá" trên thanh công cụ) */
@@ -56,8 +58,12 @@ const btSl_ = v => { v = Number(v) || 0; return v.toLocaleString('vi-VN', { maxi
 export function lineText(l, k, stt) {
   switch (k) {
     case 'stt': return stt || ''
+    case 'hmSp': return hmSpText(l)
+    case 'kpi': return kpiText(l)
+    case 'moTa': case 'kichThuoc': { const lv = son2Live(l, k); if (lv != null) return lv; return String(l[k] == null ? '' : l[k]) }
     case 'nganh': return String((l.extra && l.extra.nganh) || '')
     case 'hinhAnh': case 'taiLieu': return ''
+    case 'maMau': case 'mau': case 'hieuUng': case 'tenMau': return mauText(l, k)   // màu sơn (extra.mau); ô Màu ra mã HEX
     case 'soLuong': return btSl_(l.soLuong)
     case 'giaNCC': return btMoney_(l.donGiaVon)
     case 'donGia': return btMoney_(l.donGiaBan)
@@ -86,7 +92,7 @@ export const lineTextAt = (tab, l, k, stt) => (cellOk(tab, l, k) ? lineText(l, k
 export const lineNumberAt = (tab, l, k) => (cellOk(tab, l, k) ? lineNumber(l, k) : null)
 /* Gõ text vào ô -> dòng mới (chỉ đổi trường gốc của Line; số dẫn xuất do recalcLine_ / server tính) */
 export function lineApply(l, k, text) {
-  if (!tkSheetSua_(k)) return l
+  if (!tkSheetSua_(k) || son2Live(l, k) != null) return l
   let fields
   if (PROFIT[k]) {
     const r = editProfit_(l, k, text)

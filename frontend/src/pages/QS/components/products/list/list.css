@@ -728,6 +728,16 @@
 @media (max-width:1400px){ .qspl-pdm-right{columns:2;} }
 @media (max-width:820px){ .qspl-pdm-grid{grid-template-columns:1fr;} .qspl-pdm-right{columns:1;} }
 .qspl-pd .qspl-pd-imgbox{height:360px;}
+/* Sơn test (.son2) - khối thông số: nhãn | giá trị hai cột cố định, giá trị căn trái (chữ dài không bị gãy nhãn); khối dài (.wide) trải hết bề ngang, 2 cột */
+.qspl-pd.son2 .qspl-pdm-right{columns:2;}
+.qspl-pd.son2 .qspl-pd-kv{display:grid; grid-template-columns:minmax(96px, 40%) minmax(0, 1fr); gap:12px; align-items:baseline; padding:8px 0;}
+.qspl-pd.son2 .qspl-pd-kv b{text-align:left; overflow-wrap:anywhere;}
+.qspl-pd.son2 .qspl-pd-kv b.line{grid-column:1 / -1;}
+.qspl-pd.son2 .qspl-pd-kv b.nil{color:var(--text-muted); font-weight:400;}
+.qspl-pd.son2 .qspl-pd-block.wide{column-span:all; margin-bottom:12px;}
+.qspl-pd.son2 .qspl-pd-block.wide .qspl-pd-sec{margin-top:0;}
+.qspl-pd.son2 .qspl-pd-block.wide .qspl-pd-rows{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:32px;}
+@media (max-width:820px){ .qspl-pd.son2 .qspl-pdm-right{columns:1;} .qspl-pd.son2 .qspl-pd-block.wide .qspl-pd-rows{grid-template-columns:1fr;} }
 /* Hộp "Ghi danh vào nhiều dự án": nổi phía trên nút ở chân modal */
 .qspl-multi-wrap{position:relative;}
 .qspl-multi{position:absolute; right:0; bottom:calc(100% + 8px); z-index:5; width:380px; display:flex; flex-direction:column; gap:8px; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 18px 44px rgba(15,23,42,.22); text-align:left;}

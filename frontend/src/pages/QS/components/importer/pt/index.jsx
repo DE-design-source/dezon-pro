@@ -11,26 +11,68 @@ import { denyQs } from '../../../state/qsAccess'
 import { congTacActions } from '../../../state/useCongTac'
 import * as api from '../../../api/qsApi'
 import { mediaUrl } from '../../../api/files'
-import { money, pad2, ptN, ptMoneyN_ } from '../../../lib/format.js'
-import { nodeName } from '../../../lib/tree.js'
-import { ctOf_, ptLoaiGop_, ptSecLoai_, ctThuTuIn_ } from '../../../lib/phantho.js'
-import { ptLoaiNgan_, ctDeMucCua_, ctGrpText_, ptTpl_, ptAddFromLib_ } from '../../products/pt/ptCore'
+import { money, pad2, ptN, ptQty, ptMoneyN_ } from '../../../lib/format.js'
+import { ctOf_, ptLoaiGop_, ptSecLoai_, ctThuTuIn_, ptDgCK_, ptMkPct_, ptMoTaTu_ } from '../../../lib/phantho.js'
+import { ptTpl_, ptAddFromLib_ } from '../../products/pt/ptCore'
+import { ptKeyLabel_ } from '../../phantho/ptModel'
 import { setU } from '../../products/list/spStore'
 import { SP_FLT_EMPTY } from '../../products/list/spModel'
 import CtForm from './CtForm'
 import PtFileImport from './PtFileImport'
-import { useCtImp, ctGet, ctSet, ctForm, newForm_, ctPendUid_ } from './ctImpStore'
+import { useCtImp, ctGet, ctSet, ctForm, newForm_, ctPendUid_, moTaText_ } from './ctImpStore'
 import './ptImport.css'
 import { useSpItems, impDeny } from '../../products/list/spItems'
 
 /* Nhập dữ liệu · ngành "Xây dựng · công tác phần thô" (renderImportPT_ phần form + danh sách, ctRecentList_, ctImpSave, ctPendEdit_,
    ctPendDel_, ctPendCommit_ / ctPendCommitRun_, ctFormRead_ - PUB/nhap.js:872-1025, phantho.js:1068-1083).
-   Form chỉ đưa công tác vào DANH SÁCH CHỜ (panel phải, thẻ có Sửa / Xoá); bấm "Thêm công tác" mới ghi Database (POST /work-items
+   Form chỉ đưa công tác vào DANH SÁCH CHỜ (bảng bên phải, cùng cột với bảng Phần thô ở Bóc tách, dòng có Sửa / Xoá); bấm "Thêm công tác" mới ghi Database (POST /work-items
    từng công tác, lỗi thì ở lại kèm lý do), rồi tuỳ chọn thêm luôn vào bảng khái toán của dự án đang mở.
    Thanh số liệu + ô chọn Ngành hàng do ImportTab vẽ. Props: {} (cố định từ Batch 0). */
 const img1 = v => mediaUrl(String(v || '').split('\n')[0].trim())
 const hideImg = e => { e.currentTarget.style.visibility = 'hidden' }
 const isAuth = e => !!(e && e.name === 'QsAuthError')
+const pctTx = x => (Math.round(x * 10) / 10).toLocaleString('vi-VN') + '%'
+const tienO = n => (ptMoneyN_(n) ? money(ptMoneyN_(n)) : '')
+const pctO = v => (v == null || String(v).trim() === '' ? '' : pctTx(ptN(v)))
+/* Cột danh sách chờ / vừa nhập, cùng thứ tự với bảng Phần thô ở Bóc tách: [khoá, nhãn, lớp, cột giá vốn (ẩn khi bỏ quyền ptGia), khoá PT_COLS] */
+const LIST_COLS = [
+  ['stt', 'STT', 'qsi-c qsip-mu'], ['anh', 'Ảnh', 'qsi-c', 0, 'hinhAnh'], ['maSP', 'Mã SP', '', 0, 'maSP'], ['dong', 'Dòng SP', '', 0, 'dongSP'],
+  ['ten', 'Tên SP', 'qsip-ten', 0, 'noidung'], ['moTa', 'Mô tả', 'qsip-mota', 0, 'moTa'], ['ncc', 'NCC', '', 0, 'ncc'], ['dvt', 'ĐVT', 'qsi-c', 0, 'dvt'],
+  ['kl', 'KL', 'qsip-n qsip-kl', 0, 'khoiluong'], ['giaNCC', 'Giá cost', 'qsip-n qsip-von', 1, 'giaNCC'], ['ckNT', 'CK NT', 'qsip-n qsip-von', 1, 'ckNT'],
+  ['dgnt', 'Giá đại lý', 'qsip-n qsip-von', 1, 'dgnt'], ['mkPct', 'LN mục tiêu', 'qsip-n', 1, 'mkPct'], ['dg', 'Đơn giá', 'qsip-n', 0, 'dg'],
+  ['ckKH', 'CK KH', 'qsip-n', 0, 'ckKH'], ['dgCK', 'ĐG sau CK', 'qsip-n qsip-b', 0, 'dgCK'], ['act', '', 'qsi-c qsip-act'],
+]
+/* giá trị 1 ô (không gồm STT / thao tác) của công tác c */
+function cellOf(c, k) {
+  const m = c.mode || 'item'
+  switch (k) {
+    case 'maSP': return c.maSP || ''
+    case 'dong': return c.hangMuc || ''
+    case 'ncc': return c.ncc || ''
+    case 'dvt': return c.dvt || ''
+    case 'kl': {
+      const hs = String(c.hs == null ? '' : c.hs).trim()
+      const v = (m === 'area' || m === 'area0') ? ptN(c.dt) * (hs === '' ? 1 : ptN(hs)) : ptN(c.kl)
+      return v ? ptQty(v) : ''
+    }
+    case 'giaNCC': case 'dgnt': case 'dg': return tienO(c[k])
+    case 'ckNT': case 'ckKH': return pctO(c[k])
+    case 'mkPct': return (String(c.mkPct == null ? '' : c.mkPct).trim() !== '' || (ptMoneyN_(c.dgnt) && ptMoneyN_(c.dg))) ? pctTx(ptMkPct_(c)) : ''
+    case 'dgCK': return ptMoneyN_(c.dg) ? money(ptDgCK_({ dg: ptMoneyN_(c.dg), ckKH: c.ckKH })) : ''
+    default: return ''
+  }
+}
+/* Mô tả: 2 dòng việc con đầu + "+N" */
+function MoTa({ ts }) {
+  const ds = ptMoTaTu_(ts).split('\n').filter(Boolean)
+  if (!ds.length) return null
+  return (
+    <div className="qsip-mt-c" title={ds.map((l, i) => (i + 1) + '. ' + l).join('\n')}>
+      {ds.slice(0, 2).map((l, i) => <div key={i}>{(i + 1) + '. ' + l}</div>)}
+      {ds.length > 2 ? <span className="qsip-more">+{ds.length - 2}</span> : null}
+    </div>
+  )
+}
 
 /* Đọc form thành bản ghi công tác (ctFormRead_ 'imp'): ảnh lấy từ khối Ảnh, bỏ ảnh xem trước chưa tải xong */
 function ctFormRead_(form) {
@@ -43,18 +85,19 @@ function ctFormRead_(form) {
   return { loai, mode: v('mode'), maNhom: v('maNhom'), hangMuc: v('hangMuc'), deMuc: v('deMuc'), ten: v('ten'),
     ncc: v('ncc'), dvt: v('dvt'), kl: num('kl'), dt: num('dt'), hs: num('hs'),
     dgnt: ptMoneyN_(v('dgnt')), dg: ptMoneyN_(v('dg')),
-    gc: v('gc'), thongSo: ctGrpText_(form.grps).trim(), phamVi: v('phamVi'), linkTaiLieu: v('linkTaiLieu'), hinhAnh: anh,
+    giaNCC: v('giaNCC') === '' ? '' : ptMoneyN_(v('giaNCC')), ckNT: num('ckNT'), mkPct: num('mkPct'), ckKH: num('ckKH'),
+    gc: v('gc'), thongSo: moTaText_(form.grps), phamVi: v('phamVi'), linkTaiLieu: v('linkTaiLieu'), hinhAnh: anh,
     thuTu: ctThuTuIn_(d.thuTu), maSP: v('maSP') }
 }
 
-/* Giá nhà thầu bị bỏ quyền (mục nhỏ ptGia): không gửi */
-function boGiaNT_(d) { const o = { ...d }; delete o.dgnt; return o }
+/* Giá nhà thầu bị bỏ quyền (mục nhỏ ptGia): không gửi giá cost, CK nhà thầu, giá đại lý, LN mục tiêu */
+function boGiaNT_(d) { const o = { ...d }; delete o.dgnt; delete o.giaNCC; delete o.ckNT; delete o.mkPct; return o }
 
 export default function ImportPt() {
   const { cur, congTac, navigate, setHmNode } = useQs()
   useSpItems()
   // mục nhỏ của quyền: nhập từ file, ghi danh, công tác vừa nhập (bị bỏ thì chỉ còn danh sách chờ lưu)
-  const noRecent = impDeny('recent'), noGhi = impDeny('ghi')
+  const noRecent = impDeny('recent'), noGhi = impDeny('ghi'), noNT = impDeny('ptGia')
   const onTab = useQsStore(s => s.tab) === 'import'
   const form = useCtImp(s => s.form)
   const pd = useCtImp(s => s.pending)
@@ -82,8 +125,8 @@ export default function ImportPt() {
     if (uploading > 0) { setWaitTxt('⏳ Đợi tải ảnh…'); await waitUploads_(15000); setWaitTxt('') }
     const F = ctGet().form
     const d = ctFormRead_(F)
-    if (!d.ten) { qsToast('Nhập tên hạng mục / nội dung công việc'); return }
-    if (!d.hangMuc) { qsToast('Nhập hạng mục'); return }
+    if (!d.ten) { qsToast('Nhập tên sản phẩm'); return }
+    if (!d.hangMuc) { qsToast('Nhập dòng sản phẩm'); return }
     if (!d.loai) { qsToast('Chọn Loại báo giá'); return }
     if (!d.mode) { qsToast('Chọn Cách tính'); return }
     if (d.thuTu === null) { qsToast('Thứ tự phải là số nguyên không âm (hoặc để trống)'); return }
@@ -176,34 +219,46 @@ export default function ImportPt() {
   }
 
   const live = id => (congTac || []).filter(c => c.id === id)[0]
-  const cards = pd.map((x, i) => {
-    const c = x.d, dangSua = pendEdit === x.uid
-    const dmC = ctDeMucCua_(c)
-    const phu = [c.hangMuc, dmC ? (dmC + ' ' + nodeName(dmC)) : '', c.dg ? (money(c.dg) + ' đ' + (c.dvt ? '/' + c.dvt : '')) : '', c.loai ? ptLoaiNgan_(c.loai) : '', c.ncc ? ('NT ' + c.ncc) : '', (c.thuTu !== '' && c.thuTu != null) ? ('Thứ tự ' + c.thuTu) : ''].filter(Boolean).join(' · ')
-    return (
-      <div key={x.uid} className={'qsi-pc' + (x.loi ? ' qsi-err' : '') + (dangSua ? ' qsi-editing' : '')}>
-        {String(c.hinhAnh || '').split('\n')[0] ? <img className="qsi-pc-th" src={img1(c.hinhAnh)} alt="" onError={hideImg} /> : <span className="qsi-pc-th qsi-pc-noimg"><QsIcon name="image" size={14} /></span>}
-        <div className="qsi-pc-mid">
-          <div className="qsi-pc-name" title={c.ten || ''}>{c.ten || ''}</div>
-          {phu ? <div className="qsi-pc-sub" title={phu}>{phu}</div> : null}
-          {x.loi ? <div className="qsi-pc-loi">{x.loi}</div> : null}
-          <span className="qsi-pc-tag">{dangSua ? 'Đang sửa' : (x.loi ? 'Lỗi — sửa lại' : 'Chờ lưu')}</span>
-          {x.ghi ? <span className="qsi-pc-tag qsip-kt">+ khái toán</span> : null}
-        </div>
-        <div className="qsi-pc-act">
-          <button className="qsi-pc-btn" title="Sửa — mở lại trong form" onClick={() => pendEditOpen(x)}><QsIcon name="edit" size={14} /></button>
-          <button className="qsi-pc-btn qsi-del" title="Xoá khỏi danh sách chờ" onClick={() => pendDel(x)}><QsIcon name="trash" size={14} /></button>
-        </div>
-      </div>
+  const cols = LIST_COLS.filter(k => !(k[3] && noNT))
+  /* 1 dòng của bảng: x = bản chờ {uid, d, ghi, loi} hoặc null (đã lưu, c0 = bản ghi máy chủ) */
+  const row = (c, stt, x, c0) => {
+    const dangSua = !!x && pendEdit === x.uid
+    const ten = (
+      <>
+        <div className="qsip-tn" title={c.ten || ''}>{c.ten || ''}</div>
+        {x ? <div className="qsip-tags">
+          <span className={'qsip-tag ' + (dangSua ? 'sua' : (x.loi ? 'loi' : 'cho'))}>{dangSua ? 'Đang sửa' : (x.loi ? 'Lỗi - sửa lại' : 'Chờ lưu')}</span>
+          {x.ghi ? <span className="qsip-tag kt">+ khái toán</span> : null}
+        </div> : null}
+        {x && x.loi ? <div className="qsip-loi">{x.loi}</div> : null}
+      </>
     )
-  })
+    const act = x ? (
+      <>
+        <button className="qsi-redit" title={'Sửa "' + (c.ten || '') + '" - mở lại trong form'} aria-label={'Sửa ' + (c.ten || 'công tác')} onClick={() => pendEditOpen(x)}><QsIcon name="edit" size={13} /></button>
+        <button className="qsi-redit qsip-xoa" title={'Xoá "' + (c.ten || '') + '" khỏi danh sách chờ'} aria-label={'Xoá ' + (c.ten || 'công tác')} onClick={() => pendDel(x)}><QsIcon name="trash" size={13} /></button>
+      </>
+    ) : (c0.id
+      ? <button className="qsi-redit" title={'Sửa lại "' + (c.ten || '') + '"'} aria-label={'Sửa ' + (c.ten || 'công tác')} onClick={() => setEditId(c0.id)}><QsIcon name="edit" size={13} /></button>
+      : <span className="qsi-redit qsi-dis" title="Không rõ bản ghi - mở Danh sách sản phẩm để sửa"><QsIcon name="edit" size={13} /></span>)
+    return (
+      <tr key={x ? x.uid : ((c0.id || '') + '|' + stt)} className={(dangSua ? 'qsip-on' : '') + (x && x.loi ? ' qsip-err' : '')}>
+        {cols.map(k => {
+          const el = k[0] === 'stt' ? stt
+            : k[0] === 'anh' ? (String(c.hinhAnh || '').split('\n')[0] ? <img className="qsi-rth" src={img1(c.hinhAnh)} alt="" onError={hideImg} /> : <span className="qsi-rth" />)
+              : k[0] === 'ten' ? ten : k[0] === 'moTa' ? <MoTa ts={c.thongSo} /> : k[0] === 'act' ? act : cellOf(c, k[0])
+          return <td key={k[0]} className={k[2] || undefined}>{el}</td>
+        })}
+      </tr>
+    )
+  }
 
   return (
-    <div className="qsi-layout">
+    <div className="qsi-layout qsip-layout">
       <div className="qsi-dbwrap qsip-wrap" ref={formRef}>
         {!impDeny('bulk') && <PtFileImport />}
-        <ImgUpBlock key={form.seq} acc={acc} title="Ảnh công tác" moreLabel="Hình chi tiết công tác" mainOptional active={onTab} />
-        <CtForm form={form} set={setForm} hmList={hmList} congTac={congTac} />
+        <CtForm form={form} set={setForm} hmList={hmList} congTac={congTac}
+          img={<ImgUpBlock key={form.seq} acc={acc} title="Hình ảnh" moreLabel="Hình chi tiết" mainOptional active={onTab} />} />
         <div className="qsi-savebar">
           {sua ? <div className="qsi-pe-note"><QsIcon name="edit" size={14} /> Đang sửa 1 công tác trong danh sách chờ — chỉnh xong bấm <b>Cập nhật</b></div> : null}
           {!noGhi && <label className="qsi-ghck qsip-ghck"><input type="checkbox" checked={!!form.ghi}
@@ -226,31 +281,20 @@ export default function ImportPt() {
       <div className="qsi-recent">
         <div className="qsi-recent-h">{noRecent ? 'Chờ lưu' : 'Công tác vừa nhập (phiên này)'} <span className="qsi-rcount">{pad2(pd.length + ps.length)}</span></div>
         {!noRecent && <div className="qsi-recent-note">Danh sách này chỉ ghi lại thao tác của <b>phiên đang mở</b> — tải lại trang sẽ trống. Công tác đã lưu <b>vẫn nằm trong Database</b>: <a onClick={xemDanhSach}>xem Danh sách sản phẩm →</a></div>}
-        <div className="qsi-recent-b">
-          {pd.length ? <><div className="qsi-pc-hd">Chờ lưu <span>{pd.length}</span><i>Chưa vào Database</i></div><div className="qsi-pc-list">{cards}</div></> : null}
-          {pd.length && ps.length ? <div className="qsi-pc-hd qsi-done">Đã lưu vào Database <span>{ps.length}</span></div> : null}
-          {(ps.length || !pd.length) && !noRecent ? (
-            <table className="qsi-rtbl">
-              <thead><tr><th className="qsi-c">Sửa</th><th className="qsi-c">STT</th><th>Nội dung công việc</th><th className="qsi-c">Hình ảnh</th><th>Loại báo giá</th><th>Đơn giá</th></tr></thead>
-              <tbody>{ps.length ? ps.map((c0, i) => {
-                const c = (c0.id && live(c0.id)) || c0      // sửa bằng hộp Cập nhật công tác xong thì hiện bản mới
-                return (
-                  <tr key={(c0.id || '') + '|' + i}>
-                    <td className="qsi-c qsi-ract">{c0.id
-                      ? <button className="qsi-redit" title="Sửa lại công tác này" onClick={() => setEditId(c0.id)}><QsIcon name="edit" size={13} /></button>
-                      : <span className="qsi-redit qsi-dis" title="Không rõ bản ghi — mở Danh sách sản phẩm để sửa"><QsIcon name="edit" size={13} /></span>}</td>
-                    <td className="qsi-c">{i + 1}</td>
-                    <td className="qsi-rname">{c.ten || ''}{c.hangMuc ? <i className="qsi-rma">{c.hangMuc}</i> : null}</td>
-                    <td className="qsi-c">{String(c.hinhAnh || '').split('\n')[0] ? <img className="qsi-rth" src={img1(c.hinhAnh)} alt="" onError={hideImg} /> : <span className="qsi-rth" />}</td>
-                    <td>{ptLoaiNgan_(c.loai)}</td>
-                    <td className="qsi-rdate">{c.dg ? money(c.dg) + ' đ' : '—'}</td>
-                  </tr>
-                )
-              }) : (
-                <tr><td colSpan={6} className="qsi-empty">Chưa nhập công tác nào trong phiên này.<br />Công tác bạn nhập sẽ hiện ở đây — bấm <b>Thêm công tác</b> để lưu vào Database.</td></tr>
-              )}</tbody>
-            </table>
-          ) : null}
+        <div className="qsi-recent-b qsip-lb">
+          <table className="qsip-tbl">
+            <thead><tr>{cols.map(k => <th key={k[0]} className={k[2] || undefined} title={k[4] ? ptKeyLabel_(k[4]) : (k[0] === 'act' ? 'Sửa / Xoá' : undefined)}>{k[1]}</th>)}</tr></thead>
+            <tbody>
+              {pd.length ? <tr className="qsip-grp"><td colSpan={cols.length}>Chờ lưu <span>{pd.length}</span> <i>Chưa vào Database</i></td></tr> : null}
+              {pd.map((x, i) => row(x.d, i + 1, x, null))}
+              {ps.length ? <tr className="qsip-grp"><td colSpan={cols.length}>Đã lưu vào Database <span>{ps.length}</span></td></tr> : null}
+              {/* sửa bằng hộp Cập nhật công tác xong thì hiện bản mới */}
+              {ps.map((c0, i) => row((c0.id && live(c0.id)) || c0, i + 1, null, c0))}
+              {!pd.length && !ps.length ? (
+                <tr><td colSpan={cols.length} className="qsip-empty">Chưa nhập công tác nào trong phiên này.<br />Điền form bên trái rồi bấm <b>Đưa vào danh sách chờ</b>, hoặc nhập từ file; sau đó bấm <b>Thêm công tác</b> để lưu vào Database.</td></tr>
+              ) : null}
+            </tbody>
+          </table>
         </div>
         <div className="qsi-rfoot">
           {pd.length ? <div className="qsi-rfoot-note"><b>{pd.length}</b> công tác đang chờ — <b>chưa</b> lưu vào Database</div> : null}

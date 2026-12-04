@@ -69,7 +69,7 @@ func TestNganhCuaGolden(t *testing.T) {
 }
 
 func TestSpecNganhVaMuc(t *testing.T) {
-	for ng, want := range map[string]*specs.Spec{"vs": specs.VS, "son": specs.SON, "ct": specs.CT, "dl": specs.DL, "gach": specs.GACH, "den": nil, "": nil, "VS": nil, " vs": nil} {
+	for ng, want := range map[string]*specs.Spec{"vs": specs.VS, "son": specs.SON, "ct": specs.CT, "dl": specs.DL, "gach": specs.GACH, "son2": specs.SON2, "den": nil, "": nil, "VS": nil, " vs": nil} {
 		if got := SpecNganh(ng); got != want {
 			t.Errorf("SpecNganh(%q) sai", ng)
 		}
@@ -77,11 +77,13 @@ func TestSpecNganhVaMuc(t *testing.T) {
 	got := []any{}
 	MucNganh.Each(func(k string, v any) { got = append(got, []any{k, v}) })
 	g := loadGolden(t)
-	// golden của Node chưa có dl, gach (ngành chỉ bản Go, nối cuối): so phần Node + kiểm riêng 2 ngành này
-	if js(t, got[len(got)-2:]) != js(t, []any{[]any{"dl", "Điện lạnh"}, []any{"gach", "Ốp lát"}}) || Muc("dl") != "Điện lạnh" || Muc("gach") != "Ốp lát" {
-		t.Errorf("MUC_NGANH thiếu dl, gach ở cuối: %s", js(t, got))
+	// golden của Node chưa có dl, gach, son2 (ngành chỉ bản Go, nối cuối): so phần Node + kiểm riêng 3 ngành này.
+	// son2 -> "Sơn test" phải trùng tên nút 3.2.2.1 của TREE (frontend/src/pages/QS/lib/tree.js).
+	if js(t, got[len(got)-3:]) != js(t, []any{[]any{"dl", "Điện lạnh"}, []any{"gach", "Ốp lát"}, []any{"son2", "Sơn test"}}) ||
+		Muc("dl") != "Điện lạnh" || Muc("gach") != "Ốp lát" || Muc("son2") != "Sơn test" || Muc("son") != "Sơn nước" {
+		t.Errorf("MUC_NGANH thiếu dl, gach, son2 ở cuối: %s", js(t, got))
 	}
-	got = got[:len(got)-2]
+	got = got[:len(got)-3]
 	if a, b := js(t, got), js(t, g.Val("mucNganh")); a != b {
 		t.Errorf("MUC_NGANH\n go:   %s\n node: %s", a, b)
 	}
@@ -96,16 +98,16 @@ func TestSpecNganhVaMuc(t *testing.T) {
 	}
 }
 
-// nodePart: bảng nhãn <-> cột của Go = bảng của Node + nhãn Điện lạnh, Gạch nối cuối (ngành chỉ bản Go).
-// Trả phần đầu dài n để so với golden; mọi phần thêm phải là nhãn của dl-spec.js / gach-spec.js (lbAt = vị trí nhãn trong cặp).
+// nodePart: bảng nhãn <-> cột của Go = bảng của Node + nhãn Điện lạnh, Gạch, Sơn nước test nối cuối (ngành chỉ bản Go).
+// Trả phần đầu dài n để so với golden; mọi phần thêm phải là nhãn của dl-spec.js / gach-spec.js / son2-spec.js (lbAt = vị trí nhãn trong cặp).
 func nodePart(t *testing.T, ds []any, n, lbAt int) []any {
 	t.Helper()
 	if len(ds) < n {
 		t.Fatalf("bảng ngắn hơn bản Node: %d < %d", len(ds), n)
 	}
 	for _, x := range ds[n:] {
-		if lb := jsval.AsString(jsval.AsArray(x)[lbAt]); specs.DL.Metric.Val(lb) == nil && specs.GACH.Metric.Val(lb) == nil {
-			t.Errorf("thêm ngoài bản Node mà không phải nhãn Điện lạnh / Gạch: %s", js(t, x))
+		if lb := jsval.AsString(jsval.AsArray(x)[lbAt]); specs.DL.Metric.Val(lb) == nil && specs.GACH.Metric.Val(lb) == nil && specs.SON2.Metric.Val(lb) == nil {
+			t.Errorf("thêm ngoài bản Node mà không phải nhãn Điện lạnh / Gạch / Sơn nước test: %s", js(t, x))
 		}
 	}
 	return ds[:n]

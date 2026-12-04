@@ -10,13 +10,14 @@ import { addLine, updateLine, moveLine, updateProject, lineFieldsDenied, denyLin
 import { denyQs, lineTab, qsHasCats, qsItem } from '../../../state/qsAccess'
 import { colDenied, colEditableAt, lineVisible } from '../../../lib/itemCols.js'
 import { lnDiff_ } from '../../../lib/bocSync.js'
+import { son2Live } from './son2Cols.js'
 import { projDataSet_ } from '../../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../../common/dialogs'
 import { addProdSame_, addProdBuild_, addProdSl_, addProdFloor_, giaDongTuSP_, tkFieldsFor_ } from '../../../lib/calc.js'
 import { nodeName, customGroups } from '../../../lib/tree.js'
 import { FR_FIELDS, tkSheetCo_, tkSheetLbl_ } from '../../../lib/columns.js'
 import { floorsList, CHUA_PHAN_TANG } from '../../../lib/sheetModel.js'
-import { spBocOk_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
+import { spBocOk_, spSon2_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
 
 const cur = () => getState().cur
 /* Quyền theo hạng mục của Bóc tách: cột key sửa được ở dòng l (tab không đặt hạng mục -> luôn được, theo quyền cột như cũ) */
@@ -30,7 +31,7 @@ export function luuLoi_(e, viec) {
 const sheetExtra = (sheet, node) => ((sheet && tkSheetCo_(node)) ? { sheet } : null)
 
 /* Thêm 1 sản phẩm (port addProdObj): gộp số lượng khi trùng (addProdSame_), không thì dòng tạm hiện ngay rồi lưu.
-   opts: {floor, sl, node, sheet}. Dòng mới luôn nằm cuối danh sách như bản gốc: thả lên 1 dòng chỉ để chọn tầng
+   opts: {floor, sl, node, sheet, noMerge}. Dòng mới luôn nằm cuối danh sách như bản gốc: thả lên 1 dòng chỉ để chọn tầng
    (tkSheetNhanTha_ bangtinh.js:625-642, thả bảng thường boc.js:625-631), không đánh lại STT cả dự án.
    Trả {lineId, merged} hoặc null. */
 export async function addProdObj(p, opts = {}) {
@@ -42,8 +43,8 @@ export async function addProdObj(p, opts = {}) {
   const node = opts.node || S.node
   const nd = String(node || '')
   const sheet = opts.sheet || ''
-  /* không được sửa cột Số lượng thì không cộng dồn vào dòng cũ, thêm dòng mới */
-  let same = lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
+  /* không được sửa cột Số lượng thì không cộng dồn vào dòng cũ, thêm dòng mới; opts.noMerge (sơn chọn màu theo dòng) cũng thêm dòng mới */
+  let same = opts.noMerge || lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
   if (same && lineFieldsDenied(['soLuong'], undefined, same.nhom == null ? '' : same.nhom).length) same = null   // quyền theo hạng mục của dòng cũ
   if (same) {
     updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
@@ -67,7 +68,7 @@ export async function addCombo(p, opts = {}) {
   try { list = (await api.getCombo(String(p.recordId || p.ma))) || [] } catch (e) { list = [] }
   const ok0 = list.filter(spBocOk_), bo = list.length - ok0.length   // SP đi kèm chưa duyệt: bỏ qua, báo số đã bỏ
   // SP đi kèm là các biến thể của cùng 1 sản phẩm (phiếu IT #86): mỗi nhóm chỉ thêm biến thể đầu (đổi biến thể ở khung Thông tin sản phẩm)
-  const gk = x => String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())
+  const gk = x => (String(x.nhomBT || '').trim() || ('ten:' + String(x.ten || '').replace(/\s+/g, ' ').trim().toLowerCase())) + (spSon2_(x) ? '|son2' : '')
   const daCo = {}
   const ok = ok0.filter(x => { const g = gk(x); if (daCo[g]) return false; daCo[g] = 1; return true })
   await addProdObj(p, { ...opts, sl: 1 })
@@ -265,7 +266,8 @@ export function lnDiffQ(l, products) {
   const ds = d.ds.filter(x => {
     if ((x.k === 'donGiaVon' || x.k === 'chietKhau') && !qsItem('boc', 'priceSync')) return false
     const k = x.k === 'donGiaVon' ? 'giaNCC' : x.k
-    return !colDenied('boc', k) && suaO(k, l)
+    // dòng Sơn test: Thông tin chính / Thông số kỹ thuật luôn đọc từ SP (son2Cols.js), không còn gì để đồng bộ
+    return !colDenied('boc', k) && suaO(k, l) && son2Live(l, x.k) == null
   })
   return ds.length === d.ds.length ? d : (ds.length ? { ...d, ds } : null)
 }

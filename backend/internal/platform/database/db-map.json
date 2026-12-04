@@ -308,7 +308,18 @@
    "xuong_gach": "tile_body",
    "do_hut_nuoc": "water_absorption",
    "chong_tron": "slip_resistance",
-   "quy_cach_hop": "box_packing"
+   "quy_cach_hop": "box_packing",
+   "phan_khuc_son": "market_segment",
+   "vai_tro": "coat_role",
+   "do_phu_min": "coverage_min",
+   "do_phu_max": "coverage_max",
+   "dv_do_phu": "coverage_unit",
+   "co_so_do_phu": "coverage_basis",
+   "do_phu_tinh": "coverage_calc",
+   "dinh_muc_m2": "consumption_rate",
+   "dv_dinh_muc": "consumption_unit",
+   "so_lop_min": "coats_min",
+   "so_lop_max": "coats_max"
   },
   "view": "product_catalog",
   "parts": {
@@ -586,7 +597,11 @@
    "nha_cung_cap": "supplier_name",
    "yeu_thich": "is_favorite",
    "de_muc": "takeoff_section",
-   "ma_sp": "product_code"
+   "ma_sp": "product_code",
+   "gia_cost": "cost_price",
+   "ck_nha_thau_pct": "contractor_discount_pct",
+   "ln_muc_tieu_pct": "target_markup_pct",
+   "ck_khach_pct": "customer_discount_pct"
   }
  },
  "cong_tac_history": {
@@ -1722,6 +1737,28 @@
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
+  }
+ },
+ "mau_son": {
+  "table": "paint_colors",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "thuong_hieu": "brand",
+   "ma_mau": "code",
+   "hieu_ung": "effect",
+   "ten_mau": "name",
+   "ten_goc": "original_name",
+   "r": "r",
+   "g": "g",
+   "b": "b",
+   "hex": "hex",
+   "c": "c",
+   "m": "m",
+   "y": "y",
+   "k": "k",
+   "tinh_trang": "status",
+   "ngay_tao": "created_at"
   }
  }
 }

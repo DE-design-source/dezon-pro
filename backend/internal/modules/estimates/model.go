@@ -8,7 +8,13 @@ var ctSrc = [][2]string{
 	{"he_so", "hs"}, {"don_gia_nha_thau", "dgnt"}, {"don_gia", "dg"}, {"ghi_chu", "gc"}, {"hinh_anh", "hinhAnh"},
 	{"thong_so", "thongSo"}, {"pham_vi", "phamVi"}, {"link_tai_lieu", "linkTaiLieu"}, {"thu_tu", "thuTu"},
 	{"ma_sp", "maSP"}, // migration 0076: mã sản phẩm (cột "Mã sản phẩm" của bảng Phần thô)
+	// migration 0077: đầu vào giá như bảng Phần thô (giá cost, CK nhà thầu, LN mục tiêu, CK khách; phần trăm số nguyên)
+	{"gia_cost", "giaNCC"}, {"ck_nha_thau_pct", "ckNT"}, {"ln_muc_tieu_pct", "mkPct"}, {"ck_khach_pct", "ckKH"},
 }
+
+// ctGiaPT: đầu vào giá của công tác (migration 0077), cột -> khoá client. Giá đại lý (dgnt) = round(giaNCC * (1 - ckNT/100)),
+// đơn giá (dg) = MROUND(dgnt * (1 + mkPct/100), 1000): client tính, máy chủ chỉ lưu.
+var ctGiaPT = [][2]string{{"gia_cost", "giaNCC"}, {"ck_nha_thau_pct", "ckNT"}, {"ln_muc_tieu_pct", "mkPct"}, {"ck_khach_pct", "ckKH"}}
 
 // ctFieldLbl = CT_FIELD_LBL (store_supa.js:1395-1401): cột -> nhãn trong lịch sử.
 var ctFieldLbl = map[string]string{
@@ -17,7 +23,8 @@ var ctFieldLbl = map[string]string{
 	"dien_tich": "DIỆN TÍCH", "he_so": "HỆ SỐ", "don_gia_nha_thau": "ĐƠN GIÁ NHÀ THẦU", "don_gia": "ĐƠN GIÁ",
 	"ghi_chu": "GHI CHÚ", "hinh_anh": "HÌNH ẢNH", "thong_so": "THÔNG SỐ", "pham_vi": "PHẠM VI",
 	"link_tai_lieu": "LINK TÀI LIỆU", "da_duyet": "TRẠNG THÁI DUYỆT", "yeu_thich": "YÊU THÍCH", "thu_tu": "THỨ TỰ",
-	"ma_sp": "MÃ SẢN PHẨM",
+	"ma_sp": "MÃ SẢN PHẨM", "gia_cost": "GIÁ COST NHÀ THẦU", "ck_nha_thau_pct": "CK NHÀ THẦU (%)",
+	"ln_muc_tieu_pct": "LN / GIÁ VỐN MỤC TIÊU (%)", "ck_khach_pct": "CK KHÁCH HÀNG (%)",
 }
 
 // ctDiffSkip: cột "ai / lúc nào" không ghi vào lịch sử (store_supa.js:1420).

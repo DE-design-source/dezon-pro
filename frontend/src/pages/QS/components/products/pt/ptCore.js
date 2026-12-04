@@ -32,18 +32,21 @@ export const PT_LOAI_NGAN = { kt_chitiet: 'KT chi tiết', kt_sobo: 'KT sơ bộ
 export function ptLoaiLabel_(v) { const g = String(v || 'kt_chitiet'); const m = PT_LOAI.filter(x => x[0] === g)[0]; return m ? m[1] : v }
 export function ptLoaiNgan_(v) { return PT_LOAI_NGAN[v] || ptLoaiLabel_(v) }
 
-/* gói dữ liệu 1 công tác để gửi lên server (giữ nguyên các trường không sửa); giá không được xem / sửa thì không gửi (máy chủ giữ giá đang lưu) */
+/* gói dữ liệu 1 công tác để gửi lên server (giữ nguyên các trường không sửa); giá không được xem / sửa thì không gửi (máy chủ giữ giá đang lưu).
+   Trường chưa có trên dòng cũ (undefined) không đi vào JSON nên không ghi đè. */
 export function ctPatchOf_(c) {
-  const o = { loai: c.loai, mode: c.mode, maNhom: c.maNhom, hangMuc: c.hangMuc, ten: c.ten, dvt: c.dvt,
-    kl: c.kl, dt: c.dt, hs: c.hs, dgnt: c.dgnt, dg: c.dg, gc: c.gc, hinhAnh: c.hinhAnh,
+  const o = { loai: c.loai, mode: c.mode, maNhom: c.maNhom, hangMuc: c.hangMuc, maSP: c.maSP, ten: c.ten, dvt: c.dvt, ncc: c.ncc,
+    kl: c.kl, dt: c.dt, hs: c.hs, giaNCC: c.giaNCC, ckNT: c.ckNT, dgnt: c.dgnt, mkPct: c.mkPct, dg: c.dg, ckKH: c.ckKH, gc: c.gc, hinhAnh: c.hinhAnh,
     thongSo: c.thongSo, phamVi: c.phamVi, linkTaiLieu: c.linkTaiLieu }
-  ;['dgnt', 'dg'].forEach(k => { if (ptLock(k)) delete o[k] })
+  ;['giaNCC', 'ckNT', 'dgnt', 'mkPct'].forEach(k => { if (ptLock('dgnt')) delete o[k] })
+  ;['dg', 'ckKH'].forEach(k => { if (ptLock('dg')) delete o[k] })
   return o
 }
-// Sửa hàng loạt: đổi 1 trường cho mọi công tác đang chọn
-export const CT_BULK_F = [['dg', 'Giá bán lẻ (đ)', 'money'], ['dgnt', 'Đơn giá nhà thầu (đ)', 'money'], ['dvt', 'Đơn vị tính', 'text'],
-  ['ncc', 'Nhà thầu · nhà cung cấp', 'text'], ['hangMuc', 'Hạng mục', 'text'], ['maNhom', 'Số hạng mục', 'text'],
-  ['loai', 'Loại báo giá', 'loai'], ['gc', 'Ghi chú', 'text']]
+// Sửa hàng loạt: đổi 1 trường cho mọi công tác đang chọn (giá tính lại như sửa 1 ô); [trường, nhãn, kiểu]
+export const CT_BULK_F = [['maSP', 'Mã sản phẩm', 'text'], ['hangMuc', 'Dòng sản phẩm', 'text'], ['ncc', 'Nhà cung cấp / nhà thầu', 'text'],
+  ['dvt', 'Đơn vị tính', 'text'], ['kl', 'Khối lượng', 'num'], ['giaNCC', 'Giá cost nhà thầu (đ)', 'money'], ['ckNT', 'Chiết khấu của nhà thầu (%)', 'num'],
+  ['dgnt', 'Giá đại lý (đ)', 'money'], ['mkPct', 'Lợi nhuận/giá vốn mục tiêu (%)', 'num'], ['dg', 'Đơn giá (Dezon) (đ)', 'money'],
+  ['ckKH', 'Chiết khấu cho khách hàng (%)', 'num'], ['gc', 'Ghi chú', 'text'], ['maNhom', 'Số hạng mục', 'text'], ['loai', 'Loại báo giá', 'loai']]
 
 /* Đề mục bóc tách của công tác: rỗng = tự nhận theo tên hạng mục · '0' = chỉ ở 3.1 · mã đề mục = ghim vào đó */
 const CT_DEMUC_RULES = [

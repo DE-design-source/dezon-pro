@@ -10,7 +10,7 @@ export function varCols_(ng, SPEC, hm) {
   const c = (lb, ten, ph) => ({ lb, ten, ph, ds: ds(lb) })
   const mau = c('MÀU SẮC', 'Màu sắc', 'VD: Trắng')
   if (ng === 'gach') return [c('KÍCH THƯỚC', 'Kích thước', 'VD: 600 x 1200 (mm)'), { ...c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Men bóng'), ds: ds('BỀ MẶT HOÀN THIỆN').length ? ds('BỀ MẶT HOÀN THIỆN') : BM_GY }, mau]
-  if (ng === 'son') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Mờ'), c('KÍCH THƯỚC', 'Dung tích', 'VD: 5L')]
+  if (ng === 'son' || ng === 'son2') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Mờ'), c('KÍCH THƯỚC', 'Dung tích', 'VD: 5L')]
   if (ng === 'vs') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Bóng'), c('KÍCH THƯỚC', 'Kích thước', 'VD: L580 x W380')]
   if (ng === 'ct' || ng === 'dl') return [mau]
   // phiếu IT #9: thêm Quang thông, CRI, kích thước (đường kính / chiều cao) theo từng biến thể đèn

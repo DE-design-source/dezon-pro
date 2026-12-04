@@ -114,7 +114,7 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 	// Khoá trùng = MÃ SP + các trục BIẾN THỂ: cùng mã nhưng khác nhiệt độ màu là 2 sản phẩm riêng.
 	if ma != "" {
 		keyCols := []string{"nhiet_do_mau_k", "cong_suat_w", "goc_chieu_deg", "mau_sac"}
-		if ng := row.Val("nganh"); ng == "vs" || ng == "son" || jsval.Truthy(row.Val("kich_thuoc")) {
+		if ng := row.Val("nganh"); ng == "vs" || ng == "son" || ng == "son2" || jsval.Truthy(row.Val("kich_thuoc")) {
 			keyCols = append(keyCols, "kich_thuoc")
 		}
 		conds := make([]string, len(keyCols))
@@ -220,22 +220,55 @@ func khacHang(a, b any) bool {
 
 // locTheoHang: dòng gửi lên có thương hiệu / NCC -> chỉ coi là trùng dòng cùng mã + biến thể mà thương hiệu và NCC
 // không mâu thuẫn (bên nào trống coi như khớp). Không còn dòng nào -> tạo sản phẩm mới. Khớp unique index
-// uq_products_company_code_variant_brand_supplier (migration 0071).
+// uq_products_company_code_variant_brand_supplier (migration 0071, 0074 thêm ngành).
+// Dòng gửi lên có ngành: dòng đang có khác ngành là sản phẩm khác (son2 không đè son); dòng cũ chưa ghi ngành vẫn
+// khớp như trước, nhưng dòng cùng ngành được ưu tiên.
 func (s *Service) locTheoHang(ctx context.Context, filter string, row *omap.Map, ex []*omap.Map) ([]*omap.Map, error) {
-	th, ncc := row.Val("thuong_hieu"), row.Val("nha_cung_cap")
-	if trimS(th) == "" && trimS(ncc) == "" {
+	th, ncc, ng := row.Val("thuong_hieu"), row.Val("nha_cung_cap"), row.Val("nganh")
+	// không thương hiệu / NCC và ngành có từ bản Node: giữ đúng chuỗi lệnh cũ (testdata/unit.json)
+	if trimS(th) == "" && trimS(ncc) == "" && nganhNode[trimS(ng)] {
 		return ex, nil
 	}
-	all, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,da_duyet,thuong_hieu,nha_cung_cap", Filter: filter, Order: "id.asc"})
+	all, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,da_duyet,thuong_hieu,nha_cung_cap,nganh", Filter: filter, Order: "id.asc"})
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range all {
-		if !khacHang(th, r.Val("thuong_hieu")) && !khacHang(ncc, r.Val("nha_cung_cap")) {
-			return []*omap.Map{r}, nil
-		}
+	if r := chonTrung(all, th, ncc, ng); r != nil {
+		return []*omap.Map{r}, nil
 	}
 	return nil, nil
+}
+
+// nganhNode: ngành có từ bản Node (kể cả trống); ngành chỉ bản Go (dl, gach, son2...) luôn phân biệt khi kiểm trùng.
+var nganhNode = map[string]bool{"": true, "den": true, "vs": true, "son": true, "ct": true}
+
+// chonTrung: dòng sẽ bị cập nhật trong các dòng cùng mã + biến thể; nil = tạo mới. Ngành chỉ xét khi dòng gửi lên có
+// ngành: ưu tiên dòng cùng ngành, rồi tới dòng chưa ghi ngành; dòng khác ngành bỏ qua.
+func chonTrung(all []*omap.Map, th, ncc, ng any) *omap.Map {
+	var cu *omap.Map
+	for _, r := range all {
+		if khacHang(th, r.Val("thuong_hieu")) || khacHang(ncc, r.Val("nha_cung_cap")) || khacHang(ng, r.Val("nganh")) {
+			continue
+		}
+		if trimS(ng) == "" || trimS(r.Val("nganh")) != "" {
+			return r
+		}
+		if cu == nil {
+			cu = r
+		}
+	}
+	return cu
+}
+
+// nganhLuu: ngành SaveDbProduct sẽ ghi cho dòng (dạng cột): ngành gửi lên, trống thì suy từ hạng mục (trừ đèn).
+func nganhLuu(row *omap.Map) any {
+	if ng := row.Val("nganh"); jsval.Truthy(ng) {
+		return ng
+	}
+	if ng0 := categories.NganhCua("", row.Val("hang_muc")); ng0 != "den" {
+		return ng0
+	}
+	return nil
 }
 
 // loiTrungSP: 23505 khi ghi sản phẩm -> lỗi tiếng Việt rõ ràng (phiếu IT #15, #19); lỗi khác trả nil.

@@ -88,6 +88,12 @@ func ctToObj(r *omap.Map) *omap.Map {
 	if m := jsval.S(r.Val("ma_sp")); m != "" {
 		o.Set("maSP", m)
 	}
+	// đầu vào giá (migration 0077): chỉ thêm khoá khi cột có giá trị, cùng lý do như maSP
+	for _, p := range ctGiaPT {
+		if v := r.Val(p[0]); !jsval.IsNullish(v) {
+			o.Set(p[1], qscore.N(v))
+		}
+	}
 	return o
 }
 
@@ -137,7 +143,35 @@ func ctToRow(d any) (*omap.Map, error) {
 	if m := g("maSP"); !jsval.IsUndefined(m) {
 		r.Set("ma_sp", jsval.Trim(jsval.S(m)))
 	}
+	// đầu vào giá: cũng chỉ ghi khi client gửi khoá; "" / null -> NULL
+	for _, p := range ctGiaPT {
+		if v := g(p[1]); !jsval.IsUndefined(v) {
+			x := num(v)
+			if f, ok := x.(float64); ok {
+				if msg := ctGiaLoi(p[1], f); msg != "" {
+					return nil, apperr.BadRequest(msg)
+				}
+			}
+			r.Set(p[0], x)
+		}
+	}
 	return r, nil
+}
+
+// ctGiaLoi: kiểm đầu vào giá trước khi ghi (như CHECK của migration 0077, câu tiếng Việt thay lỗi tiếng Anh của Postgres).
+// Chỉ 4 khoá mới; dg / dgnt giữ hành vi cũ.
+func ctGiaLoi(k string, f float64) string {
+	switch {
+	case k == "ckNT" && (f < 0 || f > 100):
+		return "CK nhà thầu phải từ 0 đến 100%"
+	case k == "ckKH" && (f < 0 || f > 100):
+		return "CK khách hàng phải từ 0 đến 100%"
+	case k == "giaNCC" && f < 0:
+		return "Giá cost nhà thầu không được âm"
+	case k == "mkPct" && f < 0:
+		return "Lợi nhuận mục tiêu không được âm"
+	}
+	return ""
 }
 
 /*** ===== LỖI ===== ***/

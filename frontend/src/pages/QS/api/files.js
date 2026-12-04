@@ -113,6 +113,7 @@ const TEMPLATES = {
   dl: '/api/v1/product-templates/dien-lanh', // ngành Điện lạnh: route chỉ bản Go
   gach: '/api/v1/product-templates/gach', // ngành Gạch ốp lát: route chỉ bản Go
   son: '/mau-nhap-son-nuoc.xlsx',
+  son2: '/api/v1/product-templates/son-nuoc-test', // ngành Sơn nước test: route chỉ bản Go
   sp: '/mau-nhap-hang-loat.xlsx',
 }
 export function templateUrl(name, hm) {

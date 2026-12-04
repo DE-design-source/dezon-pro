@@ -272,12 +272,13 @@ func isDateFmt(f string) bool {
 
 type styles struct {
 	numFmts map[int]string
-	xfs     []int // numFmtId của từng cellXfs
+	fmtGoc  map[int]string // mã định dạng nguyên bản (chưa bỏ dấu \): isPercent cần phân biệt "\%" (chữ %) với "%" (nhân 100)
+	xfs     []int          // numFmtId của từng cellXfs
 	date    map[int]bool
 }
 
 func parseStyles(data []byte) (*styles, error) {
-	st := &styles{numFmts: map[int]string{}, date: map[int]bool{}}
+	st := &styles{numFmts: map[int]string{}, fmtGoc: map[int]string{}, date: map[int]bool{}}
 	section := ""
 	err := walkXML(data, func(name string, se xml.StartElement) {
 		if section == "" {
@@ -288,6 +289,7 @@ func parseStyles(data []byte) (*styles, error) {
 					st.xfs = nil
 				} else if name == "numFmts" {
 					st.numFmts = map[int]string{}
+					st.fmtGoc = map[int]string{}
 				}
 			}
 			return
@@ -298,6 +300,7 @@ func parseStyles(data []byte) (*styles, error) {
 			code, _ := attr(se, "formatCode")
 			if n := jsval.ParseInt(id, 10); n == n {
 				st.numFmts[int(n)] = reFmtEscape.ReplaceAllString(code, "${1}")
+				st.fmtGoc[int(n)] = code
 			}
 		case section == "cellXfs" && name == "xf":
 			id, _ := attr(se, "numFmtId")

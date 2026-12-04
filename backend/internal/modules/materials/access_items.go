@@ -492,6 +492,9 @@ func (s *Service) dongTrung(ctx context.Context, data *omap.Map) (*omap.Map, err
 			row.Set(col, v)
 		}
 	})
+	if ng := nganhLuu(row); ng != nil {
+		row.Set("nganh", ng) // như SaveDbProduct: locTheoHang chọn dòng cùng ngành
+	}
 	filter := locTrung(ma, row)
 	ex, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: filter, Limit: 1})
 	if err != nil || len(ex) == 0 {

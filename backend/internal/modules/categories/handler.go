@@ -18,9 +18,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mauNhapGach", Method: "GET", Path: "/product-templates/gach", Perm: rpc.Public,
 		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Gạch ốp lát (.xlsx), tạo động từ gach-spec.js",
 		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (vd Gạch lát nền); trống = mọi hạng mục"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mauNhapSonNuocTest", Method: "GET", Path: "/product-templates/son-nuoc-test", Perm: rpc.Public,
+		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Sơn nước test · sản phẩm (.xlsx), tạo động từ son2-spec.js",
+		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (vd Sơn ngoại thất); trống = mọi hạng mục"}}})
 }
 
-// RegisterRoutes: GET /api/v1/product-templates/dien-lanh, công khai như các file mẫu ở gốc.
+// RegisterRoutes: GET /api/v1/product-templates/{dien-lanh,gach,son-nuoc-test}, công khai như các file mẫu ở gốc.
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/product-templates/dien-lanh", func(c *gin.Context) {
 		hm, err := queryHM(c)
@@ -37,6 +40,14 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			buf, err = BuildGachTemplate(hm)
 		}
 		sendTemplate(c, "Mau-nhap-gach", buf, err)
+	})
+	v1.GET("/product-templates/son-nuoc-test", func(c *gin.Context) {
+		hm, err := queryHM(c)
+		var buf []byte
+		if err == nil {
+			buf, err = BuildSon2Template(hm)
+		}
+		sendTemplate(c, Son2TemplateName(hm), buf, err)
 	})
 }
 

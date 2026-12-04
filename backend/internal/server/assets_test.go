@@ -20,6 +20,7 @@ var embeddedWant = []struct{ path, blob, ctype, cache string }{
 	{"/ct-spec.js", "5e3f67328180fbc924f3c2cb3b1cc98f976bcc44", "application/javascript; charset=UTF-8", "no-cache"},
 	{"/dl-spec.js", "2e3b7652d6e4592025b928a64a2a0687d3ca42cd", "application/javascript; charset=UTF-8", "no-cache"},   // chép từ QS Pro ea787b6 (chỉ bản Go)
 	{"/gach-spec.js", "e5a8968e33337625555cc15dadd370a82ecefe7f", "application/javascript; charset=UTF-8", "no-cache"}, // ngành Gạch ốp lát (chỉ bản Go)
+	{"/son2-spec.js", "86489d8f8c99edd6a2152701ef5f4da9592190a9", "application/javascript; charset=UTF-8", "no-cache"}, // ngành Sơn nước test (chỉ bản Go)
 	{"/logo.svg", "37a0c5cdd5f94eefb3d8d45b99fe3a57194e7b7f", "image/svg+xml", "public, max-age=0"},
 	{"/mau-nhap-hang-loat.xlsx", "ab186d8a9b83398a31bf0e5520a3001896497d4c",
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "public, max-age=0"},
@@ -35,7 +36,7 @@ func gitBlob(b []byte) string {
 }
 
 func TestEmbeddedAssets(t *testing.T) {
-	// không có STATIC_DIR (public/ đã bỏ): vẫn phục vụ đủ 8 file, "/" thì 404
+	// không có STATIC_DIR (public/ đã bỏ): vẫn phục vụ đủ 9 file, "/" thì 404
 	s := New(&Deps{Cfg: &config.Config{AppVer: "ver-1", VendorDir: filepath.Join(t.TempDir(), "khong-co")}})
 	if len(s.assets) != len(embeddedWant) {
 		t.Errorf("có %d file nhúng, muốn %d", len(s.assets), len(embeddedWant))

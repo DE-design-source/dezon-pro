@@ -358,7 +358,7 @@ export function PtLibrary() {
           <div key={si} className="qspt-lsec">
             <div className="qspt-sh" onClick={() => setPtUi(s => ({ libCol: { ...s.libCol, [si]: !s.libCol[si] } }))}>
               <span className="qspt-caret">{col ? '▸' : '▾'}</span>
-              <span className="qspt-shtt">{sec.r}. {String(sec.t).split('\n')[0]}</span>
+              <span className="qspt-shtt">{sec.r ? sec.r + '. ' : ''}{String(sec.t).split('\n')[0]}</span>
               {dm && <span className="qspt-shdm" title={'Nhóm này còn hiện ở đề mục ' + dm + ' ' + nodeName(dm) + ' khi bóc tách'}>{dm}</span>}
               <span className={`qspt-shn${nDaCo ? ' on' : ''}`} title={nDaCo ? ('Đã thêm ' + nDaCo + '/' + sec.items.length + ' công tác') : (sec.items.length + ' công tác')}>
                 {nDaCo ? (nDaCo + '/' + sec.items.length) : sec.items.length}
@@ -389,7 +389,8 @@ export function PtLibrary() {
                       title={coInfo ? 'Bấm để xem thông tin công tác · kéo để thả vào bảng' : 'Kéo để thả vào bảng'} draggable
                       onDragStart={e => dragStart(e, sec, a, k)} onDragEnd={dragEnd}
                       onClick={coInfo ? () => setPtUi({ detail: { si, ii }, infoEdit: false }) : undefined}>
-                      <div className="qspt-it-nm" title={String(a[0]).replace(/\n/g, ' ') + (gc ? (' — ' + gc) : '')}>
+                      <div className="qspt-it-nm" title={(ctr && ctr.maSP ? ctr.maSP + ' · ' : '') + String(a[0]).replace(/\n/g, ' ') + (gc ? (' — ' + gc) : '')}>
+                        {ctr && ctr.maSP ? <span className="qspt-it-ma">{ctr.maSP}</span> : null}
                         {String(a[0]).split('\n')[0]}
                         {coTL && <span className="qspt-it-info" title="Đã có ảnh / thông số kỹ thuật"><QsIcon name="doc" size={11} /></span>}
                       </div>

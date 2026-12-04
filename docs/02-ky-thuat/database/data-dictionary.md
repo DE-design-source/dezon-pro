@@ -1097,6 +1097,17 @@ Danh mục sản phẩm (đèn, thiết bị vệ sinh, sơn, công tắc - ổ 
 | `viscosity` | `tinh_deo` | text | có |  |  | Paint SDS: viscosity (e.g. 2477 mm2/s) |  |
 | `particle_characteristics` | `dac_tinh_hat` | text | có |  |  | Paint SDS: particle characteristics |  |
 | `relative_density` | `mat_do_tuong_doi` | text | có |  |  | Paint SDS: relative density (distinct from vapor density) |  |
+| `market_segment` | `phan_khuc_son` | text | có |  |  | Paint (son2): market segment (Phổ thông / Trung cấp / Cao cấp / Siêu cao cấp) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coat_role` | `vai_tro` | text | có |  |  | Paint (son2): role in the paint system (lót / phủ / bả / chống thấm / dung môi) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coverage_min` | `do_phu_min` | text | có |  |  | Paint (son2): minimum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coverage_max` | `do_phu_max` | text | có |  |  | Paint (son2): maximum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coverage_unit` | `dv_do_phu` | text | có |  |  | Paint (son2): coverage unit (m2/L or m2/kg) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coverage_basis` | `co_so_do_phu` | text | có |  |  | Paint (son2): coverage per coat or for all coats (Mỗi lớp / Tổng các lớp) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coverage_calc` | `do_phu_tinh` | text | có |  |  | Paint (son2): spreading rate used for take-off | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `consumption_rate` | `dinh_muc_m2` | text | có |  |  | Paint (son2): consumption per m2 used for take-off (e.g. 0.182) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `consumption_unit` | `dv_dinh_muc` | text | có |  |  | Paint (son2): consumption unit (L/m2 or kg/m2) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coats_min` | `so_lop_min` | text | có |  |  | Paint (son2): minimum number of coats | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `coats_max` | `so_lop_max` | text | có |  |  | Paint (son2): maximum number of coats | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
 | `component_type` | `thanh_phan` | text | có |  |  | Switch/socket spec (was: thanh_phan) |  |
 | `socket_count` | `so_o_cam` | text | có |  |  | Switch/socket spec (was: so_o_cam) |  |
 | `plug_type` | `kieu_chau` | text | có |  |  | Switch/socket spec (was: kieu_chau) |  |
@@ -1321,6 +1332,10 @@ Thư viện công tác / đơn giá phần thô theo công ty. 217 dòng.
 | `is_favorite` | `yeu_thich` | boolean | không | false |  | Marked as favourite for the company | **Theo công ty**: Không theo user. |
 | `takeoff_section` | `de_muc` | text | có |  |  | Pinned take-off section code: empty = auto-detect from the category name, '0' = rough-work section (3.1) only, e.g. '3.2.2' = also shown under that section |  |
 | `product_code` | `ma_sp` | text | có |  |  | Product / item code shown in the "Mã sản phẩm" column of the rough-work table (e.g. KSHT); NULL = not entered (migration 0076) |
+| `cost_price` | `gia_cost` | numeric | có |  | CHECK | Contractor cost price (VND) before the contractor discount; NULL = not entered (migration 0077) | **Số nhạy cảm "pt"**: client `giaNCC`; bị ẩn thì máy chủ bỏ khoá khi đọc, bỏ qua khi ghi. |
+| `contractor_discount_pct` | `ck_nha_thau_pct` | numeric | có |  | CHECK | Contractor discount, whole-number percent 0-100 (10 = 10%); dealer price = round(cost_price * (1 - pct/100)) (migration 0077) | **Số nhạy cảm "pt"**: client `ckNT`. |
+| `target_markup_pct` | `ln_muc_tieu_pct` | numeric | có |  | CHECK | Target profit over cost, whole-number percent >= 0; unit price = MROUND(dealer price * (1 + pct/100), 1000) (migration 0077) | **Số nhạy cảm "pt"**: client `mkPct`. |
+| `customer_discount_pct` | `ck_khach_pct` | numeric | có |  | CHECK | Discount for the customer, whole-number percent 0-100; NULL = not entered (migration 0077) | Client `ckKH`. |
 
 ## `work_item_histories` (`cong_tac_history`)
 
@@ -1476,6 +1491,28 @@ Mặt bằng mẫu đã gắn nhãn - migration 0067. **Tenant-owned**.
 | `created_by` | `nguoi_tao` | uuid | có |  | FK | Account that created it |  |
 | `created_at` | `ngay_tao` | timestamptz | không |  |  | Creation time |  |
 | `updated_at` | `cap_nhat` | timestamptz | không |  |  | Last change time |  |
+
+## `paint_colors` (`mau_son`)
+
+Bảng màu sơn theo hãng (vd Dulux) cho bộ chọn màu ở Bóc tách - migration 0075. **Tenant-owned**, module `backend/internal/modules/paintcolors`.
+Nhập lại 1 hãng = xoá mọi dòng của hãng đó trong công ty rồi chèn lại (`POST /api/v1/paint-colors/import`). Một mã màu có thể có nhiều dòng
+(cùng mã khác RGB; cùng mã + RGB khác hiệu ứng / tên). Duy nhất: `uq_paint_colors_company_id_brand_code_effect_name_hex`
+= (`company_id`, `brand`, `code`, `coalesce(effect,'')`, `lower(coalesce(name,''))`, `coalesce(hex,'')`). Loại dữ liệu: A (gốc, từ file của hãng).
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK | Owning company (tenant) | ON DELETE CASCADE |
+| `brand` | `thuong_hieu` | text | không |  | CHECK | Paint brand (e.g. Dulux) | Khác rỗng |
+| `code` | `ma_mau` | text | không |  | CHECK | Colour code of the brand (e.g. 00YY 41/475) | Không duy nhất |
+| `effect` | `hieu_ung` | text | có |  |  | Finish / effect (Thường, LINEN, MARBLE, METALLIC SILVER, METALLIC GOLD) | null = nguồn không ghi |
+| `name` | `ten_mau` | text | có |  |  | Colour name shown in the picker |  |
+| `original_name` | `ten_goc` | text | có |  |  | Name as written in the source (may include the effect) |  |
+| `r` / `g` / `b` | `r` / `g` / `b` | integer | có |  | CHECK | RGB 0-255 | null cả 3 + `hex` khi nguồn thiếu RGB |
+| `hex` | `hex` | text | có |  | CHECK | 6 upper-case hex digits, no `#`, matches r/g/b | Loại C so với r/g/b, máy chủ kiểm khớp khi nhập |
+| `c` / `m` / `y` / `k` | `c` / `m` / `y` / `k` | numeric | có |  | CHECK | CMYK 0-1 as given by the source | Không tính lại |
+| `status` | `tinh_trang` | text | có |  |  | Data quality note from the source ("Mã trùng, RGB khác", "Thiếu RGB") | Chữ tự do, không CHECK |
+| `created_at` | `ngay_tao` | timestamptz | không | now() |  | Import time |  |
 
 ## Cấu trúc JSON trong `project_data_entries.data_value`
 

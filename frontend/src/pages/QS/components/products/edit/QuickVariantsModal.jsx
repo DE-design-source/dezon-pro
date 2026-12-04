@@ -10,6 +10,7 @@ import { imgSrc1_, btItem_ } from './editModel'
 import VariantTable from '../../common/VariantTable'
 import { varCols_, varRow_, varRowCo_ } from '../../../lib/variants'
 import { useSpItems, spHideCol, spLockCol } from '../list/spItems'
+import { spSon2_ } from '../../../lib/catalogFilters'
 import './productEdit.css'
 
 /* "Tạo nhanh biến thể" #nbtOv (P7, port spNhieuBT_ / spNhieuBTVe_ / spNhieuBTSua_ / spNhieuBTThem_ / spNhieuBTBo_ / spNhieuBTDan_ /
@@ -54,7 +55,7 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     if (!noGia && ds.some(r => !(dOf(r)['GIÁ BÁN LẺ'] > 0))) return setErr('Sản phẩm gốc chưa có giá — nhập Giá bán lẻ cho từng biến thể.')
     // Khoá trùng GIỐNG máy chủ: mã + màu + kích thước / dung tích. Đã có -> bỏ qua (không ghi đè SP cũ)
     const khoa = (ma, m, kt) => spNorm_(ma) + '|' + spNorm_(m) + '|' + spNorm_(kt)
-    const co = {}; (getState().products || []).forEach(x => { co[khoa(x.ma, x.mauSac, x.raw && x.raw.kich_thuoc)] = 1 })
+    const co = {}; (getState().products || []).forEach(x => { if (spSon2_(x) === spSon2_(p)) co[khoa(x.ma, x.mauSac, x.raw && x.raw.kich_thuoc)] = 1 })   // son2 tách khỏi son
     const trongDs = {}, tao = [], trung = []
     ds.forEach(r => {
       const d = dOf(r), kk = khoa(d['MÃ SẢN PHẨM'], d['MÀU SẮC'], d['KÍCH THƯỚC'])
@@ -78,7 +79,7 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
       if (String(p.nhomBT || '').trim() || khacMa) {
         const ids = (getState().products || []).filter(x => {
           const id = String(x.recordId)
-          return id !== String(p.recordId) && (x.ma === p.ma || (p.nhomBT && x.nhomBT === p.nhomBT) || moiIds.indexOf(id) >= 0)
+          return id !== String(p.recordId) && ((x.ma === p.ma && spSon2_(x) === spSon2_(p)) || (p.nhomBT && x.nhomBT === p.nhomBT) || moiIds.indexOf(id) >= 0)
         }).map(x => ({ id: x.recordId }))
         await api.setBienThe(String(p.recordId), ids)
         setState({ products: (await api.getProducts()) || getState().products })

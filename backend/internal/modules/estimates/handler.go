@@ -58,6 +58,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "ext", In: "body", Type: "string", Desc: "đuôi file: xlsx (mặc định) hoặc csv"},
 		},
 	})
+	// Tải Excel ở Danh sách sản phẩm (Phần thô): đủ cột như bảng, nhập lại được qua /work-items/import/parse.
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "ctExportXlsx", Method: "POST", Path: "/work-items/export", Perm: rpc.Login, Tag: "Công tác",
+		Summary: "Xuất Excel thư viện công tác (đủ cột như bảng Phần thô, cột giá theo quyền) -> file .xlsx",
+		Fields: []rpc.GoField{
+			{Name: "rows", In: "body", Type: "array", Required: true, Desc: "dòng theo thứ tự xuất: {id} = công tác database, object không id = công tác dựng sẵn"},
+		},
+	})
 }
 
 // RegisterRoutes: REST /api/v1/work-items - gọi đúng các phương thức mà cổng rpc gọi.
@@ -100,6 +108,17 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		b := middleware.BodyMap(c)
 		r, err := s.CtImportParse(c.Request.Context(), actor.FromGin(c), b.Val("base64"), b.Val("ext"))
 		response.Result(c, r, err)
+	})
+	g.POST("/export", s.accMW("export", "QS", accQS), func(c *gin.Context) {
+		out, err := s.ExportWorkItemsXlsx(c.Request.Context(), actor.FromGin(c), jsval.AsArray(middleware.BodyMap(c).Val("rows")))
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		h := c.Writer.Header()
+		h.Set("Content-Disposition", `attachment; filename="`+out.Name+`"`)
+		h.Set("X-Row-Count", strconv.Itoa(out.Count))
+		c.Data(200, xlsxMime, out.Buf)
 	})
 	g.GET("/:id/history", func(c *gin.Context) {
 		r, err := s.CtGetHistoryFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))

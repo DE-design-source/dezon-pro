@@ -46,6 +46,10 @@ import { measureColW } from './breakdown/SheetGrid'
 import ColFilterPop from './breakdown/sheet/ColFilterPop'
 import LinePicker from './breakdown/sheet/LinePicker'
 import GachPop from './breakdown/sheet/GachPop'
+import ColorPalette, { MauCell } from './breakdown/sheet/ColorPalette'
+import { mauProduct, mauLineOk, saveLineMau, useMauCols, mauColsOn, setMauCols, ctxKeys } from './breakdown/sheet/mauModel'
+import { son2Live } from './breakdown/sheet/son2Cols'
+import { mauNode } from '../lib/paintColor.js'
 import { laGach_ } from '../lib/gach.js'
 import { spBocOk_, SP_CHUA_DUYET_BOC } from '../lib/catalogFilters.js'
 import BulkBar from './breakdown/sheet/BulkBar'
@@ -124,6 +128,11 @@ export default function BreakdownTab() {
   const facade = useLinesSheet({ node, tab: 'boc' })
   const { groups } = facade
   const colState = useTkCols()
+  /* 4 cột màu sơn (Mã màu · Màu · Hiệu ứng · Tên màu) bật / tắt riêng theo ngữ cảnh (mauModel): đề mục Sơn test hoặc có dòng màu
+     thì mặc định hiện, đề mục khác mặc định ẩn. tkOn = cột đang bật (bộ cột chung + cột màu của ngữ cảnh) */
+  const mauSt = useMauCols()
+  const mauCtx = mauNode(node) || nodeLines.some(l => mauLineOk(l)) ? 'son2' : 'khac'
+  const tkOn = useMemo(() => ({ ...colState.cols, ...mauColsOn(mauCtx) }), [colState.cols, mauSt, mauCtx])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const [viewSel, setViewState] = useState(() => (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet'))
   /* Chỉ được 1 kiểu bảng thì dùng kiểu đó; bị bỏ cả hai vẫn là Bảng thường */
@@ -228,17 +237,25 @@ export default function BreakdownTab() {
   /* ---- Cột: 27 cột theo thứ tự đã lưu, cột ẩn theo bộ cột của tài khoản ---- */
   const allOn = useMemo(() => { const m = {}; COLS.forEach(c => { m[c[0]] = okCol.has(c[0]) }); return m }, [okCol])
   const columns = useMemo(() => {
-    const on = {}; COLS.forEach(c => { on[c[0]] = !!colState.cols[c[0]] && okCol.has(c[0]) })
+    const on = {}; COLS.forEach(c => { on[c[0]] = !!tkOn[c[0]] && okCol.has(c[0]) })
     const vis = tkColumns(colState.order, on, node, colState.w, freezeN, 1100)
     const pin = {}; vis.forEach(c => { pin[c.key] = c.pin })
     return tkColumns(colState.order, allOn, node, colState.w, 0, 1100).map(c => ({ ...c, pin: !!pin[c.key] }))
-  }, [colState, node, freezeN, allOn, okCol])
-  const hiddenCols = useMemo(() => new Set(COLS.map(c => c[0]).filter(k => !colState.cols[k])), [colState.cols])
+  }, [colState, tkOn, node, freezeN, allOn, okCol])
+  const hiddenCols = useMemo(() => new Set(COLS.map(c => c[0]).filter(k => !tkOn[k])), [tkOn])
   const visibleCols = columns.filter(c => !hiddenCols.has(c.key))
-  const onHiddenCols = useCallback(set => {
+  /* cột màu ghi vào ngữ cảnh màu, cột khác vào bộ cột chung (giữ nguyên giá trị cột màu đã lưu ở bộ chung) */
+  const setTkOn = m => {
+    const ks = ctxKeys(mauCtx)
+    const mau = {}; ks.forEach(k => { if (k in m && !!m[k] !== !!tkOn[k]) mau[k] = !!m[k] })
+    if (Object.keys(mau).length) setMauCols(mauCtx, mau)
+    const base = { ...m }; ks.forEach(k => { base[k] = !!colState.cols[k] })
+    if (COLS.some(c => ks.indexOf(c[0]) < 0 && !!base[c[0]] !== !!colState.cols[c[0]])) setColsMap(base)
+  }
+  const onHiddenCols = set => {
     const m = {}; COLS.forEach(c => { m[c[0]] = !set.has(c[0]) }); m.ten = true
-    setColsMap(m)
-  }, [])   // cột bị bỏ quyền: hiddenCols giữ đúng trạng thái đã lưu nên không đổi
+    setTkOn(m)
+  }   // cột bị bỏ quyền: hiddenCols giữ đúng trạng thái đã lưu nên không đổi
 
   /* ---- Cách đọc / ghi ô của dòng Line ---- */
   const sua = useMemo(() => { const m = {}; colsSua.split('|').forEach(k => { m[k] = true }); return m }, [colsSua])
@@ -250,7 +267,7 @@ export default function BreakdownTab() {
     cellNumber: (r, k) => lineNumberAt('boc', r, k),
     entryText: (e, k) => tkEntryText(e, k, 'boc'),
     colLetter,
-    editable: canE ? ((k, r) => tkSheetSua_(k) && sua[k] && (!r || catSua(k, r))) : () => false,
+    editable: canE ? ((k, r) => tkSheetSua_(k) && sua[k] && (!r || (catSua(k, r) && son2Live(r, k) == null))) : () => false,
     isNumeric: k => !!TK_SO[k],
     isFav: r => { const p = spOfLine_(r, products); return !!(p && p.yeuThich) },
     priceKeys: TK_PRICE_KEYS,
@@ -268,11 +285,14 @@ export default function BreakdownTab() {
     const floor = opts.tang != null ? opts.tang : targetFloor
     expandFloor(floor || CHUA_PHAN_TANG)
     let tmp = null
+    /* Sơn test (son2): mỗi màu là 1 dòng -> không cộng dồn; thêm xong mở bảng màu cho dòng mới (Bỏ qua = để trống màu) */
+    const mau = mauProduct(product, node)
     const r = await act.addProdObj(product, {
-      floor, sl: opts.sl, node, sheet: sheetF,
+      floor, sl: opts.sl, node, sheet: sheetF, noMerge: mau,
       onTemp: id => { tmp = id; flashTo(id) },
     })
     if (r) { if (floor) setTargetId(floor); if (r.lineId !== tmp) flashTo(r.lineId) }
+    if (r && !r.merged && mau && canE && colEditable('boc', 'maMau') && catSua('maMau', { nhom: node })) setPop({ kind: 'mau', line: { lineId: r.lineId }, add: true })
   }
   async function addBlank() {
     const l = await act.addItemToFloor(targetFloor, node, sheetF)
@@ -427,6 +447,12 @@ export default function BreakdownTab() {
           <Icon name="fileText" size={13} /> {dl.length}
         </button>
       )
+    }
+    /* Màu sơn: ô Màu tô đúng màu (rê chuột: CMYK · RGB · HEX); bấm ô Mã màu / Màu mở lại bảng màu để đổi / bỏ màu */
+    if (c.key === 'maMau' || c.key === 'mau') {
+      const suaMau = canE && sua.maMau && catSua('maMau', l) && mauLineOk(l, spOfLine_(l, products))
+      const nut = c.key === 'mau' || !visibleCols.some(x => x.key === 'mau')
+      return <MauCell l={l} k={c.key} sua={suaMau} nut={nut} onOpen={() => setPop({ kind: 'mau', line: l })} />
     }
     /* Chip ⟳ và nút ⌕ chỉ có ở Bảng thường (cellInput app.js:1919-1922); Bảng tính của bản gốc không vẽ chip */
     if (c.key === 'ten') {
@@ -612,7 +638,8 @@ export default function BreakdownTab() {
       setPop({ kind: 'rsz', what: what || 'both', id: l ? l.lineId : null, key, label,
         rowCur: l ? (rowH[l.lineId] || (tr ? tr.offsetHeight : 40)) : 40, colCur: (c && c.w) || 120 })
     },
-    hideCol, showAllCols,
+    hideCol: k => { if (ctxKeys(mauCtx).indexOf(k) < 0) { hideCol(k); return } setMauCols(mauCtx, { [k]: false }); toast('Đã ẩn cột "' + ((columns.find(c => c.key === k) || {}).label || k) + '" — bật lại ở hàng chip phía trên') },
+    showAllCols: () => { const on = {}; ctxKeys(mauCtx).forEach(k => { on[k] = true }); setMauCols(mauCtx, on); showAllCols() },
     clearFmt: () => { if (sheetApi.current && sheetApi.current.clearFmt) sheetApi.current.clearFmt() },
     clearAllFmt: () => { if (sheetApi.current && sheetApi.current.clearAllFmt) { sheetApi.current.clearAllFmt(); toast('Đã xoá định dạng cả bảng — chữ về mặc định') } },
     cfToggle: rule => setCfRules(r => { const n = { ...r }; if (n[rule]) delete n[rule]; else n[rule] = 1; return n }),
@@ -805,7 +832,7 @@ export default function BreakdownTab() {
   )
   /* Phần thô: đầu cột thư viện có nút Lịch sử như các đề mục khác (cập nhật giá theo danh mục không áp dụng) */
   const ptHeadTools = histBtn || null
-  const colsStrip = <ColsStrip tab="boc" columns={columns} cols={colState.cols} editing={colState.edit} onToggle={k => { if (k === 'ten') { toast('Không thể ẩn cột Tên sản phẩm'); return } setColsMap({ ...colState.cols, [k]: !colState.cols[k] }) }} />
+  const colsStrip = <ColsStrip tab="boc" columns={columns} cols={tkOn} editing={colState.edit} onToggle={k => { if (k === 'ten') { toast('Không thể ẩn cột Tên sản phẩm'); return } setTkOn({ ...tkOn, [k]: !tkOn[k] }) }} />
 
   return (
     <>
@@ -990,7 +1017,10 @@ export default function BreakdownTab() {
           lines={nodeLines.filter(l => cellOk('boc', l, pop.key))} value={colFilter[pop.key]} sortKey={sort.key} freezeN={freezeN} act={A} onClose={() => setPop(null)} />
       )}
       {visible && pop && pop.kind === 'gach' && <GachPop anchor={pop.anchor} line={lineOf(pop.line.lineId) || pop.line} products={products} onApply={fl => { mutate.updateLine(pop.line.lineId, fl); toast('Đã quy đổi: ' + fl.soLuong + ' ' + fl.dvt) }} onClose={() => setPop(null)} />}
-      {visible && pop && pop.kind === 'pick' && pop.line && <LinePicker anchor={pop.anchor} line={pop.line} products={products} onClose={() => setPop(null)} />}
+      {visible && pop && pop.kind === 'mau' && lineOf(pop.line.lineId) && (
+        <ColorPalette line={lineOf(pop.line.lineId)} add={!!pop.add} onPick={(c, hang) => saveLineMau(pop.line.lineId, c, hang)} onClose={() => setPop(null)} />
+      )}
+      {visible && pop && pop.kind === 'pick' && pop.line &&<LinePicker anchor={pop.anchor} line={pop.line} products={products} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'lnupd' && <LineUpdatePop anchor={pop.anchor} line={lineOf(pop.line.lineId) || pop.line} products={products} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'lnpick' && <LnPickPop anchor={pop.anchor} line={pop.line} onPick={v => mutate.updateLine(pop.line.lineId, { lnPct: v })} onClose={() => setPop(null)} />}
       {visible && coGiaMuc && pop && pop.kind === 'gia' && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}

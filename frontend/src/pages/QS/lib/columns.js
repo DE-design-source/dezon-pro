@@ -7,11 +7,16 @@
    PHONG_LIST index.html:6810-6817 */
 import { money, spNorm_ } from './format.js'
 import { giaDaiLy_, donGiaCK_, ttBan_, lnVnd_, markup_, margin_ } from './calc.js'
+import { MAU_K, mauText } from './paintColor.js'
 
 /* cột bảng bóc: key,label,default */
 export const COLS=[
   ['stt','STT',1],['khuVuc','Phòng',1],['maBanVe','Mã số bản vẽ',0],['nganh','Dòng sản phẩm',0],
-  ['maSP','Mã sản phẩm',0],['ten','Tên sản phẩm',1],['thuongHieu','Thương hiệu',1],['ncc','Nhà cung cấp',0],
+  ['maSP','Mã sản phẩm',0],['ten','Tên sản phẩm',1],
+  // màu sơn của dòng (extra.mau, lib/paintColor.js): mặc định ẩn; đề mục Sơn test tự hiện (breakdown/sheet/mauCols.js)
+  ['maMau','Mã màu',0],['mau','Màu',0],['hieuUng','Hiệu ứng',0],['tenMau','Tên màu',0],['thuongHieu','Thương hiệu',1],['ncc','Nhà cung cấp',0],
+  // hạng mục + Key Product Info của SP gốc (đọc sống từ danh mục, breakdown/sheet/son2Cols.js): đề mục Sơn test tự hiện
+  ['hmSp','Hạng mục',0],['kpi','Key Product Info',0],
   ['moTa','Thông tin chính',1],['kichThuoc','Thông số thiết kế',1],['hinhAnh','Hình ảnh',1],['taiLieu','Tài liệu',1],['dvt','Đơn vị tính',1],
   ['soLuong','Số lượng',1],['giaNCC','Giá bán lẻ',1],['chietKhau','Chiết khấu của đại lý (%)',1],
   ['giaDaiLy','Giá đại lý',1],['lnPct','Lợi nhuận dự kiến (%)',1],['donGia','Giá bán',1],
@@ -24,8 +29,8 @@ export function defaultCols(){ var m={}; COLS.forEach(function(c){ m[c[0]]=!!c[2
 
 /* Sàn bề rộng khi bật "Vừa 1 màn hình" */
 export const TK_MINW_={stt:54,khuVuc:88,maBanVe:74,maSP:88,ten:150,thuongHieu:92,ncc:92,moTa:130,kichThuoc:120,
-  hinhAnh:70,taiLieu:70,dvt:58,soLuong:62,trangThai:86,ghiChu:110};
-export const DEFW={taiLieu:92,stt:66,khuVuc:120,maBanVe:92,nganh:120,maSP:110,ten:190,thuongHieu:110,ncc:120,moTa:186,kichThuoc:150,hinhAnh:104,dvt:84,soLuong:84,giaNCC:104,chietKhau:120,giaDaiLy:104,lnPct:96,donGia:104,ckKhach:130,donGiaCK:104,markup:130,margin:130,lnVnd:120,thanhTien:112,vat:84,trangThai:104,ghiChu:150};
+  hinhAnh:70,taiLieu:70,dvt:58,soLuong:62,trangThai:86,ghiChu:110,maMau:84,mau:52,hieuUng:70,tenMau:96,hmSp:96,kpi:150};
+export const DEFW={taiLieu:92,stt:66,khuVuc:120,maBanVe:92,nganh:120,maSP:110,ten:190,maMau:110,mau:64,hieuUng:90,tenMau:130,hmSp:120,kpi:220,thuongHieu:110,ncc:120,moTa:186,kichThuoc:150,hinhAnh:104,dvt:84,soLuong:84,giaNCC:104,chietKhau:120,giaDaiLy:104,lnPct:96,donGia:104,ckKhach:130,donGiaCK:104,markup:130,margin:130,lnVnd:120,thanhTien:112,vat:84,trangThai:104,ghiChu:150};
 export const NUMSORT={stt:1,soLuong:1,giaNCC:1,giaDaiLy:1,donGia:1,donGiaCK:1,lnVnd:1,thanhTien:1,lnPct:1,chietKhau:1,ckKhach:1,markup:1,margin:1,vat:1};
 export const FR_FIELDS=['ten','thuongHieu','ncc','moTa','kichThuoc','maSP','khuVuc','maBanVe','ghiChu','trangThai','dvt'];
 
@@ -34,12 +39,20 @@ export function initColOrder(saved){
   var d=saved||{};
   var keys=COLS.map(function(c){return c[0];});
   var order=(d.order&&d.order.filter(function(k){return keys.indexOf(k)>=0;}))||keys.slice();
-  keys.forEach(function(k){ if(order.indexOf(k)<0) order.push(k); });
+  // cột mới chưa có trong thứ tự đã lưu: đặt ngay sau cột đứng trước nó trong COLS (không dồn về cuối bảng)
+  keys.forEach(function(k,i){ if(order.indexOf(k)>=0) return; var at=-1;
+    for(var j=i-1;j>=0&&at<0;j--) at=order.indexOf(keys[j]);
+    order.splice(at+1,0,k); });
   return order;
 }
 export function colW(k, colWMap){ return (colWMap||{})[k]||DEFW[k]||110; }
+/* Cột lấy từ SP gốc (không lưu trên dòng): người dùng đăng ký hàm đọc (son2Cols.js) */
+export const COL_EXT={};
 export function colPlain(l,key){
   if(key==='nganh') return (l.extra&&l.extra.nganh)||'';
+  if(COL_EXT[key]) return COL_EXT[key](l);
+  var lv=COL_EXT.live&&COL_EXT.live(l,key); if(lv!=null) return lv;
+  if(MAU_K[key]) return mauText(l,key);
   var m={khuVuc:'khuVuc',maBanVe:'maBanVe',maSP:'maSP',ten:'ten',thuongHieu:'thuongHieu',ncc:'ncc',moTa:'moTa',kichThuoc:'kichThuoc',dvt:'dvt',trangThai:'trangThai',ghiChu:'ghiChu'};
   if(m[key]) return String(l[m[key]]||'');
   if(key==='soLuong') return String(l.soLuong||0);
@@ -71,14 +84,22 @@ export function sortLines_(arr, sortKey, sortDir){ if(!sortKey) return arr; var 
     return String(va).localeCompare(String(vb),'vi',{numeric:true})*dir; }); }
 
 /* Cột đang hiện theo thứ tự: colOrder = S.colOrder, cols = S.cols, nganh = ngành bộ lọc của đề mục (vsFltNganh_) */
+export const SON2_ORDER=['stt','khuVuc','maBanVe','maMau','mau','hieuUng','tenMau','hmSp','maSP','ten','thuongHieu','ncc',
+  'kpi','moTa','kichThuoc','hinhAnh','dvt','soLuong','giaNCC','chietKhau','giaDaiLy','lnPct','donGia','ckKhach','donGiaCK',
+  'markup','margin','lnVnd','trangThai','ghiChu'];
 export function visCols(colOrder, cols, nganh){ var byK={}; COLS.forEach(function(c){ byK[c[0]]=c; });
   // đề mục Sơn nước: cột thứ 2 là "Tính năng sản phẩm"
   if(nganh==='son') byK.kichThuoc=['kichThuoc','Tính năng sản phẩm',byK.kichThuoc[2]];
-  return (colOrder||COLS.map(function(c){return c[0];})).map(function(k){ return byK[k]; }).filter(function(c){ return c && (cols||{})[c[0]]; }); }
+  var order=colOrder||COLS.map(function(c){return c[0];});
+  // Sơn test: thứ tự + tên cột theo đúng file "sơn nước v2.xlsx"; cột app có mà file không có xếp sau
+  if(nganh==='son2'){ byK.kichThuoc=['kichThuoc','Thông số kỹ thuật',byK.kichThuoc[2]];
+    order=SON2_ORDER.concat(order.filter(function(k){ return SON2_ORDER.indexOf(k)<0; })); }
+  return order.map(function(k){ return byK[k]; }).filter(function(c){ return c && (cols||{})[c[0]]; }); }
 
 /* Chữ hiển thị của 1 ô chỉ-đọc - phần chữ của cellVal (app.js:1878-1907). hinhAnh / taiLieu là phần tử
    (ảnh / nút tài liệu) nên trả '' - người vẽ tự dựng. */
 export function cellText_(l,key){
+  var lv=COL_EXT.live&&COL_EXT.live(l,key); if(lv!=null) return lv;
   switch(key){
     case 'khuVuc': return String(l.khuVuc||'');
     case 'maBanVe': return String(l.maBanVe||'');
@@ -102,7 +123,9 @@ export function cellText_(l,key){
     case 'thanhTien': return money(ttBan_(l));
     case 'trangThai': return String(l.trangThai||'');
     case 'ghiChu': return String(l.ghiChu||'');
+    case 'maMau': case 'mau': case 'hieuUng': case 'tenMau': return mauText(l,key);
   }
+  if(COL_EXT[key]) return COL_EXT[key](l);
   return '';
 }
 
@@ -111,7 +134,8 @@ export const TXT_COL={ khuVuc:'khuVuc', maBanVe:'maBanVe', ncc:'ncc', maSP:'maSP
   dvt:'dvt', trangThai:'trangThai', ghiChu:'ghiChu', kichThuoc:'kichThuoc', ten:'ten' };
 export const NUM_COL={ soLuong:'soLuong', giaNCC:'donGiaVon', lnPct:'lnPct', chietKhau:'chietKhau', donGia:'donGiaBan', ckKhach:'ckKhach' };
 export const MONEY_COL={ giaNCC:1, donGia:1 };
-export const TK_RO_COL={stt:1,hinhAnh:1,nganh:1,giaDaiLy:1,donGiaCK:1,thanhTien:1};
+// cột màu sơn chỉ đổi qua bảng màu (bấm ô Mã màu / Màu), không gõ
+export const TK_RO_COL={stt:1,hinhAnh:1,nganh:1,giaDaiLy:1,donGiaCK:1,thanhTien:1,maMau:1,mau:1,hieuUng:1,tenMau:1,hmSp:1,kpi:1};
 
 /* ═══ CHỌN NHANH bộ cột ═══ */
 export const TK_PRESETS=[

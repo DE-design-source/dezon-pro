@@ -6,7 +6,7 @@
    ptSheetGrid_ / ptSheetSua_ bangtinh.js:306-343 · CT_DEMUC_CHON / ctDeMucNhan_ 541-542 · ctHangMucList_ 721-726 · CT_MODE_LBL 727
    ctGrpParse_ / ctGrpText_ 944-966 · ctPrev_ (phần tính) 1033-1044 · ctFormRead_ (phần dựng dữ liệu) 1086-1100 · spPTAll_ / ptXlsRows_ sanpham.js:1300-1355 */
 import { money, ptN, ptR0, ptR2, ptQty } from '../../lib/format.js'
-import { PT_LOAI, PT_ROMAN, ptLoaiGop_, ptSecLoai_, ptVal_, ptLibDg_, ctOf_, ptCanEditF_, ptHs_, ptAutoKL_, ptMkPct_, ptMoTaHien_ } from '../../lib/phantho.js'
+import { PT_LOAI, PT_ROMAN, ptLoaiGop_, ptSecLoai_, ptVal_, ptLibDg_, ctOf_, ptCanEditF_, ptHs_, ptAutoKL_, ptMkPct_, ptMoTaHien_, ptDgCK_ } from '../../lib/phantho.js'
 import { nodeName } from '../../lib/tree.js'
 import { ctDeMucOf_, ptLoaiLabel_ } from '../breakdown/catalog/catalogModel'
 
@@ -187,18 +187,36 @@ export function ptDetailData_(sec, a, ii, ovr, infoUser, contractor) {
   const imgs = ptInfoImgsRaw_(inf)
   const gcGoc = gc; if (inf.gc) gc = inf.gc
   const loai = PT_LOAI.filter(x => x[0] === ptLoaiGop_(sec.loai))[0] || PT_LOAI[0]
-  const ln = dgBan - dgNT, lnPct = dgBan ? (ln / dgBan * 100) : 0
-  const chinh = [['Tên / model', inf.model || ''], ['Hạng mục', String(sec.t).split('\n')[0]],
-    ['Nhà thầu · nhà cung cấp', (ctr && ctr.ncc) || ''],
-    ['Đơn vị tính', dvt], ['Loại báo giá', loai[1]], ['Nhà thầu đang chọn', contractor || '']]
+  /* Giá theo cột bảng Phần thô (PT_COLS): Giá cost × (1 − CK nhà thầu) = Giá đại lý; Đơn giá sau CK = Đơn giá × (1 − CK khách);
+     Lợi nhuận = Đơn giá sau CK − Giá đại lý, Markup = lợi nhuận / Giá đại lý. Giá cost, CK, %LN chỉ có ở công tác CSDL kiểu item */
+  const g = (ctr && sec.mode === 'item') ? ctr : {}
+  const so = v => ((v != null && v !== '') ? ptN(v) : 0)
+  const giaNCC = so(g.giaNCC), ckNT = so(g.ckNT), ckKH = so(g.ckKH)
+  const mkPct = ptMkPct_({ mkPct: g.mkPct, dg: dgBan, dgnt: dgNT })
+  const dgCK = ptDgCK_({ dg: dgBan, ckKH })
+  const ln = dgCK - dgNT, markup = dgNT ? (ln / dgNT * 100) : 0
+  const chinh = [['Mã sản phẩm', (ctr && ctr.maSP) || ''], ['Dòng sản phẩm', String(sec.t).split('\n')[0]],
+    ['Nhà cung cấp / nhà thầu', (ctr && ctr.ncc) || ''],
+    ['Đơn vị tính', dvt], ['Loại báo giá', loai[1]], ['Nhà thầu đang chọn', contractor || ''], ['Tên / model', inf.model || '']]
+  const vc = ptViecCon_(inf.ts)
   const thieu = []
   if (!imgs.length) thieu.push('ảnh'); if (!inf.ts) thieu.push('thông số kỹ thuật')
   if (!gc) thieu.push('ghi chú'); if (!inf.pv) thieu.push('phạm vi ứng dụng')
   return {
-    ten, dvt, gc, gcGoc, dgBan, dgNT, ln, lnPct, ctr, inf, imgs, loai, chinh,
-    code: sec.r + '.' + (ii + 1) + ' · ' + String(sec.t).split('\n')[0],
+    ten, dvt, gc, gcGoc, dgBan, dgNT, giaNCC, ckNT, mkPct, ckKH, dgCK, ln, markup, ctr, inf, imgs, loai, chinh, viec: vc.viec, ts: vc.ts,
+    code: (sec.r ? sec.r + '.' : '') + (ii + 1) + ' · ' + String(sec.t).split('\n')[0],
     thieu: thieu.length < 2 ? '' : 'Chưa có ' + thieu.join(' · '),
   }
+}
+/* Thông số mở đầu bằng đề mục "## Thông tin chính" = việc con của công tác (cột Mô tả của bảng): tách khối đó ra, đánh số từng dòng;
+   ts = phần thông số còn lại */
+export function ptViecCon_(text) {
+  const ls = String(text || '').split(/\r?\n/), la = l => /^\s*##/.test(l)
+  const h = ls.findIndex(la)
+  const tde = h < 0 ? '' : ls[h].trim().replace(/^##\s*/, '').normalize('NFC').toLowerCase()
+  if (tde !== 'thông tin chính'.normalize('NFC')) return { viec: '', ts: String(text || '') }
+  let e = ls.findIndex((l, i) => i > h && la(l)); if (e < 0) e = ls.length
+  return { viec: ptMoTaHien_(ls.slice(h + 1, e).join('\n')), ts: ls.slice(0, h).concat(ls.slice(e)).join('\n') }
 }
 // Thông số: dòng "## nhóm" / "Tên: giá trị" / còn lại là khối chữ (ptSpecRows_) -> [{grp}|{kv:[k,v]}|{notes:[...]}]
 export function ptSpecRows_(text) {

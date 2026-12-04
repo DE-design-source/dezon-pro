@@ -24,6 +24,7 @@ import { allowedCols, anyColAt, colOkAt } from '../../lib/itemCols.js'
 import { bgChu_ } from './docCss'
 import { PT_COLS } from '../phantho/ptModel'
 import { ptMoTaHien_ } from '../../lib/phantho.js'
+import { lineMau, mauText, swatchBg } from '../../lib/paintColor.js'
 
 /* Quyền mục nhỏ của tab Xuất báo giá: cột bị bỏ quyền xem không có trong bản xem trước, PDF / In, Excel (cả cột riêng từng hạng mục,
    bản đã chốt); không được dùng "Cột nội bộ" thì coi như chưa bật xuất kèm. Cấu hình đã lưu (chip cột, bgCfg) giữ nguyên. */
@@ -165,7 +166,7 @@ export function bgPerRows_(per, coAnh) { const v = Number(per) || 0; return v > 
 export function bgDocAlign_(k) {
   if (['soLuong', 'giaNCC', 'giaDaiLy', 'donGia', 'donGiaCK', 'lnVnd', 'thanhTien', 'kl', 'dg', 'tt', 'dgnt', 'ttnt',
     'khoiluong', 'ttCost', 'dgCK', 'lnvnd', 'dimL', 'dimB', 'dimH', 'heso'].indexOf(k) >= 0) return 'num'
-  if (['hinhAnh', 'dvt', 'chietKhau', 'lnPct', 'ckKhach', 'vat', 'markup', 'margin', 'maBanVe', 'nganh', 'ckNT', 'mkPct', 'ckKH'].indexOf(k) >= 0) return 'ct'
+  if (['hinhAnh', 'dvt', 'chietKhau', 'lnPct', 'ckKhach', 'vat', 'markup', 'margin', 'maBanVe', 'nganh', 'ckNT', 'mkPct', 'ckKH', 'mau'].indexOf(k) >= 0) return 'ct'
   return ''
 }
 export function bgDocCell_(l, k, ctx) {
@@ -189,6 +190,9 @@ export function bgDocCell_(l, k, ctx) {
     case 'vat': return (ctx ? lineVat_(ctx, l) : (l.extra && l.extra.vatPct != null && l.extra.vatPct !== '' ? Number(l.extra.vatPct) : '')) + '%'
     case 'soLuong': return String(Number(l.soLuong) || 0)
     case 'nganh': return esc((l.extra && l.extra.nganh) || '')
+    // màu sơn của dòng (extra.mau): ô Màu là ô tô màu (màu là dữ liệu), còn lại là chữ
+    case 'mau': { const bg = swatchBg(lineMau(l)); return bg ? '<span title="' + esc(mauText(l, 'mau')) + '" style="display:inline-block;width:28px;height:16px;vertical-align:middle;border:1px solid rgba(0,0,0,.2);background:' + bg + '"></span>' : '' }
+    case 'maMau': case 'hieuUng': case 'tenMau': return esc(mauText(l, k))
     default: return esc(l[k] == null ? '' : String(l[k]))
   }
 }

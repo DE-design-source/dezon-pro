@@ -9,8 +9,10 @@ import (
 )
 
 // sonCotMau = cotMau(hm) của son-template.js; hm rỗng = file gộp mọi hạng mục.
-func sonCotMau(hm string) []cot {
-	sp := specs.SON
+func sonCotMau(hm string) []cot { return sonCotMauOf(specs.SON, hm) }
+
+// sonCotMauOf: cột file mẫu của Sơn nước (specs.SON) hoặc Sơn nước test (specs.SON2, chỉ bản Go).
+func sonCotMauOf(sp *specs.Spec, hm string) []cot {
 	cols := cotDau(16, 18, 16)
 	for _, lb := range metricCua(sp, hm) {
 		w := 15.0
@@ -19,6 +21,8 @@ func sonCotMau(hm string) []cot {
 			w = 26
 		case "LƯU Ý", "GIỚI HẠN NỔ", "THỜI GIAN KHÔ":
 			w = 20
+		case "ĐƠN VỊ ĐỘ PHỦ", "CƠ SỞ ĐỘ PHỦ", "ĐỘ PHỦ DÙNG TÍNH", "ĐỊNH MỨC (/M²)", "ĐƠN VỊ ĐỊNH MỨC": // chỉ có ở son2
+			w = 18
 		}
 		cols = append(cols, cot{lb, batBuoc(sp, lb, hm), w})
 	}
@@ -27,8 +31,9 @@ func sonCotMau(hm string) []cot {
 
 // sonDongMau = dongMau(hm): chọn 1 hạng mục -> 2 dòng của hạng mục đó (gốc + quy cách khác cùng mã);
 // không chọn -> Sơn ngoại thất x 2 + Sơn lót.
-func sonDongMau(hm string) []*omap.Map {
-	sp := specs.SON
+func sonDongMau(hm string) []*omap.Map { return sonDongMauOf(specs.SON, hm) }
+
+func sonDongMauOf(sp *specs.Spec, hm string) []*omap.Map {
 	base := omap.Of("THƯƠNG HIỆU", "Dulux", "NHÀ CUNG CẤP", "Công ty ABC", "HẠNG MỤC", "",
 		"CHIẾT KHẤU ĐẠI LÝ (%)", 25.0, "TRẠNG THÁI", "Đang kinh doanh")
 	quyCach := func() *omap.Map { return omap.Of("KÍCH THƯỚC", "5L", "GIÁ BÁN LẺ", 890000.0) }
@@ -42,13 +47,22 @@ func sonDongMau(hm string) []*omap.Map {
 
 // BuildSonTemplate = buildSonTemplate(hangMuc): file mẫu Sơn nước. Tên hạng mục gõ sai / bỏ trống -> file gộp mọi hạng mục.
 func BuildSonTemplate(hangMuc any) ([]byte, error) {
-	sp := specs.SON
+	return buildSonTemplateOf(specs.SON, hangMuc, "SƠN NƯỚC", "Sơn nước")
+}
+
+// BuildSon2Template: file mẫu ngành Sơn nước test · sản phẩm (son2, chỉ bản Go) - cùng khuôn Sơn nước, thêm khối định mức.
+func BuildSon2Template(hangMuc any) ([]byte, error) {
+	return buildSonTemplateOf(specs.SON2, hangMuc, "SƠN NƯỚC TEST", "Sơn nước test · sản phẩm")
+}
+
+// buildSonTemplateOf: tieuDe = tên ngành IN HOA trên tiêu đề sheet hướng dẫn, tenNganh = tên ngành ở ô chọn ngành của Nhập dữ liệu.
+func buildSonTemplateOf(sp *specs.Spec, hangMuc any, tieuDe, tenNganh string) ([]byte, error) {
 	hm := sp.ChuanHM(hangMuc)
 	b := newBook()
-	vd := sonDongMau(hm)
-	b.sheetSanPham(sonCotMau(hm), vd)
+	vd := sonDongMauOf(sp, hm)
+	b.sheetSanPham(sonCotMauOf(sp, hm), vd)
 
-	title := "HƯỚNG DẪN NHẬP HÀNG LOẠT — SƠN NƯỚC"
+	title := "HƯỚNG DẪN NHẬP HÀNG LOẠT — " + tieuDe
 	if hm != "" {
 		title += " · " + upper(hm)
 	}
@@ -66,11 +80,15 @@ func BuildSonTemplate(hangMuc any) ([]byte, error) {
 	gd.line("BIẾN THỂ (quy cách)", "Cùng MÃ SẢN PHẨM nhưng khác QUY CÁCH / MÀU SẮC = các SẢN PHẨM RIÊNG. Mỗi quy cách viết 1 DÒNG (xem 2 dòng ví dụ cùng mã: 18L và 5L).", 0)
 	gd.line("Ghi đè hay tạo mới?", "Trùng CẢ 3 yếu tố (mã + màu sắc + quy cách) → CẬP NHẬT dòng cũ. Khác màu hoặc quy cách → TẠO SẢN PHẨM MỚI.", 32)
 	gd.line("Thông số — nhập chữ", `Độ phủ ghi "Lên đến 13 m²/lít/lớp"; thời gian khô "30 phút (khô bề mặt) · 2 giờ (khô cứng)"; quy cách "18L", "40kg"; pH "9". Không bắt buộc phải là số.`, 0)
+	if sp == specs.SON2 {
+		gd.line("Định mức / độ phủ", `ĐỘ PHỦ là độ phủ gốc theo TDS. ĐỘ PHỦ MIN / MAX / DÙNG TÍNH ghi số (vd 11), đơn vị ở ĐƠN VỊ ĐỘ PHỦ (m2/L hoặc m2/kg), `+
+			`CƠ SỞ ĐỘ PHỦ: Mỗi lớp / Tổng các lớp. ĐỊNH MỨC (/M²) ghi số (vd 0.182), đơn vị ở ĐƠN VỊ ĐỊNH MỨC (L/m2 hoặc kg/m2). SỐ LỚP MIN / MAX: 1 / 2 / 3.`, 46)
+	}
 	gd.line("Cột số", "GIÁ BÁN LẺ, CHIẾT KHẤU ĐẠI LÝ (%) nhập SỐ. SỐ LỚP nhập 1 / 2 / 3. Để trống nếu chưa có.", 32)
 	gd.line("Tính năng sản phẩm", `Mỗi tính năng 1 dòng trong cùng ô (Alt+Enter để xuống dòng), vd "• Chống nấm mốc" ↵ "• Chống bám bụi".`, 32)
 	gd.line("Cột chọn", "TRẠNG THÁI: Đang kinh doanh / Ngưng kinh doanh / Đặt hàng. ĐƠN VỊ TÍNH: Thùng / Lon / Bao / Bộ. Gợi ý giá trị cho từng thông số: xem bảng cuối sheet.", 32)
 	gd.line("Ảnh sản phẩm", "KHÔNG nhập ảnh trong file này. Sau khi tải file lên, hệ thống hiện danh sách để bạn tải ảnh (1 ảnh đại diện + nhiều ảnh chi tiết) cho từng SP rồi lưu.", 0)
-	gd.line("Tải lên", `Lưu file → tab "Nhập dữ liệu" → chọn ngành "Sơn nước" → mục "Nhập hàng loạt từ file" → chọn file này.`, 32)
+	gd.line("Tải lên", `Lưu file → tab "Nhập dữ liệu" → chọn ngành "`+tenNganh+`" → mục "Nhập hàng loạt từ file" → chọn file này.`, 32)
 
 	gd.bang("THÔNG SỐ THEO HẠNG MỤC", "(* = bắt buộc · trong ngoặc = giá trị gợi ý)", true)
 	for _, h := range dsHM(sp, hm) {
@@ -106,3 +124,6 @@ func SonTemplateName(hangMuc any) string {
 	}
 	return b.String()
 }
+
+// Son2TemplateName: tên file tải về của file mẫu son2 = tên file Sơn nước + "-test" (vd "Mau-nhap-son-nuoc-test").
+func Son2TemplateName(hangMuc any) string { return SonTemplateName(hangMuc) + "-test" }

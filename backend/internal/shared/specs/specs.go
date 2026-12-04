@@ -75,9 +75,12 @@ var dlJSON []byte
 //go:embed data/gach.json
 var gachJSON []byte
 
+//go:embed data/son2.json
+var son2JSON []byte
+
 // Spec: toàn bộ export của một file *-spec.js.
 type Spec struct {
-	Name string    // "vs" | "son" | "ct" | "dl" | "gach"
+	Name string    // "vs" | "son" | "ct" | "dl" | "gach" | "son2"
 	Data *omap.Map // mọi export không phải hàm, đúng thứ tự khoá của object api
 
 	Metric   *omap.Map
@@ -101,6 +104,8 @@ var (
 	CT   = load("ct", ctJSON)
 	DL   = load("dl", dlJSON)
 	GACH = load("gach", gachJSON)
+	// SON2: Sơn nước test · sản phẩm (chỉ bản Go) = mọi thông số Sơn nước + khối định mức / độ phủ
+	SON2 = load("son2", son2JSON)
 )
 
 func load(name string, raw []byte) *Spec {

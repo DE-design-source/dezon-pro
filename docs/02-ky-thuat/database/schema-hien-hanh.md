@@ -24,6 +24,13 @@
 > 1 tài khoản nhân viên / subadmin được thấy ở Kinh doanh (`lead_ids bigint[]`; không có dòng = thấy hết). Cột: [data-dictionary.md](data-dictionary.md).
 > Cập nhật 2026-11-29 (0059, roadmap N26): bảng mới `lark_report_channels` (`kenh_lark`, thuộc công ty, chỉ super quản lý) - kênh thông báo
 > Lark theo lịch: Webhook bot + nội dung (`contents text[]`, CHECK tập khoá) + lịch tuần (`schedule jsonb`) + kết quả gửi gần nhất. Cột: [data-dictionary.md](data-dictionary.md).
+> Cập nhật 2026-12-03 (0073): ngành "Sơn nước test · sản phẩm" (`nganh = 'son2'`): 11 cột text mới ở `product_paint_specs` (phân khúc, vai trò,
+> độ phủ min / max / đơn vị / cơ sở / dùng tính, định mức + đơn vị, số lớp min / max); view `product_catalog` tạo lại, 208 cột.
+> Cập nhật 2026-12-03 (0074): chỉ mục chống trùng sản phẩm thêm ngành: `uq_products_company_code_variant_brand_supplier` thay bằng
+> `uq_products_company_code_variant_brand_supplier_sector` (thêm `coalesce(sector, '')`).
+> Cập nhật 2026-12-03 (0075): bảng mới `paint_colors` (`mau_son`, thuộc công ty) - bảng màu sơn theo hãng (vd Dulux) cho bộ chọn màu ở Bóc tách:
+> mã, hiệu ứng, tên, RGB + HEX, CMYK, tình trạng; duy nhất theo (công ty, hãng, mã, hiệu ứng, tên không phân biệt hoa / thường, HEX).
+> Cột: [data-dictionary.md](data-dictionary.md). `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0075.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -418,6 +425,17 @@ Thông số riêng ngành SƠN (1-1). 149 dòng.
 | `viscosity` | text | có |  |
 | `particle_characteristics` | text | có |  |
 | `relative_density` | text | có |  |
+| `market_segment` | text | có |  |
+| `coat_role` | text | có |  |
+| `coverage_min` | text | có |  |
+| `coverage_max` | text | có |  |
+| `coverage_unit` | text | có |  |
+| `coverage_basis` | text | có |  |
+| `coverage_calc` | text | có |  |
+| `consumption_rate` | text | có |  |
+| `consumption_unit` | text | có |  |
+| `coats_min` | text | có |  |
+| `coats_max` | text | có |  |
 
 ### `product_switch_socket_specs`
 
@@ -705,11 +723,15 @@ Thư viện công tác của công ty. 217 dòng.
 - CHECK `ck_work_items_area`: `CHECK ((area >= (0)::numeric))`
 - CHECK `ck_work_items_calculation_mode`: `CHECK ((calculation_mode = ANY (ARRAY['item'::text, 'area'::text, 'area0'::text, 'none'::text])))`
 - CHECK `ck_work_items_coefficient`: `CHECK ((coefficient >= (0)::numeric))`
+- CHECK `ck_work_items_contractor_discount_pct`: `CHECK (((contractor_discount_pct >= (0)::numeric) AND (contractor_discount_pct <= (100)::numeric)))` (migration 0077)
 - CHECK `ck_work_items_contractor_unit_price`: `CHECK ((contractor_unit_price >= (0)::numeric))`
+- CHECK `ck_work_items_cost_price`: `CHECK ((cost_price >= (0)::numeric))` (migration 0077)
+- CHECK `ck_work_items_customer_discount_pct`: `CHECK (((customer_discount_pct >= (0)::numeric) AND (customer_discount_pct <= (100)::numeric)))` (migration 0077)
 - CHECK `ck_work_items_name`: `CHECK ((name <> ''::text))`
 - CHECK `ck_work_items_quantity`: `CHECK ((quantity >= (0)::numeric))`
 - CHECK `ck_work_items_quotation_type`: `CHECK ((quotation_type = ANY (ARRAY['kt_chitiet'::text, 'kt_sobo'::text, 'dt_nhancong'::text, 'dt_vattu'::text])))`
 - CHECK `ck_work_items_sort_order`: `CHECK ((sort_order >= 0))`
+- CHECK `ck_work_items_target_markup_pct`: `CHECK ((target_markup_pct >= (0)::numeric))` (migration 0077)
 - CHECK `ck_work_items_unit_price`: `CHECK ((unit_price >= (0)::numeric))`
 - FK `fk_work_items_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
 - PK `pk_work_items`: `PRIMARY KEY (id)`
@@ -747,6 +769,10 @@ Thư viện công tác của công ty. 217 dòng.
 | `is_favorite` | boolean | không | false |
 | `takeoff_section` | text | có |  |
 | `product_code` | text | có |  |
+| `cost_price` | numeric | có |  |
+| `contractor_discount_pct` | numeric | có |  |
+| `target_markup_pct` | numeric | có |  |
+| `customer_discount_pct` | numeric | có |  |
 
 ### `work_item_histories` (`cong_tac_history`)
 

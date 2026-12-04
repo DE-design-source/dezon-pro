@@ -21,6 +21,12 @@ export function impFlat_(loai, specs) { return flat_(impGroups_(loai, specs)) }
 /* vsApplyHM_ (PUB/nhap.js:261-278) ở dạng tính toán: hạng mục -> {SPEC, hm, cho} — ô thông số nào hiện, thứ tự, dấu *, gợi ý chọn */
 export function vsApply_(hmRaw, loai, specs) {
   if (!specs || !specs.SON_SPEC) return { SPEC: null, hm: '', cho: [] }
+  // Sơn test (son2) trùng tên hạng mục với Sơn nước: chọn theo ngành trước, không để SON_SPEC thắng
+  if (loai === 'son2') {
+    const S2 = specNganh_('son2', specs); if (!S2) return { SPEC: null, hm: '', cho: [] }
+    const h2 = S2.chuanHM(hmRaw)
+    return { SPEC: S2, hm: h2, cho: h2 ? S2.labelsOf(h2) : [] }
+  }
   const SPEC = specs.SON_SPEC.chuanHM(hmRaw) ? specs.SON_SPEC : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
     : (specs.DL_SPEC && specs.DL_SPEC.chuanHM(hmRaw) ? specs.DL_SPEC
       : (specs.GACH_SPEC && specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC : specNganh_(loai, specs))))
@@ -71,8 +77,8 @@ export function pendFormOf_(it, loai, specs) {
   return form
 }
 
-/* Đề mục ghi danh theo NGÀNH: sơn 3.2.2, công tắc 3.2.6.2, điện lạnh 3.2.7, gạch 3.2.4, vệ sinh 3.2.5, đèn 3.2.6.1 */
-export function ndOfNganh_(ng) { return ng === 'son' ? '3.2.2' : (ng === 'ct' ? '3.2.6.2' : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === 'vs' ? '3.2.5' : '3.2.6.1')))) }
+/* Đề mục ghi danh theo NGÀNH: sơn 3.2.2, sơn test 3.2.2.1, công tắc 3.2.6.2, điện lạnh 3.2.7, gạch 3.2.4, vệ sinh 3.2.5, đèn 3.2.6.1 */
+export function ndOfNganh_(ng) { return ng === 'son' ? '3.2.2' : ng === 'son2' ? '3.2.2.1' : (ng === 'ct' ? '3.2.6.2' : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === 'vs' ? '3.2.5' : '3.2.6.1')))) }
 /* Dự án ghi danh của form: ghi.ds; chưa chọn lần nào (null) = dự án đang mở */
 export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA ? [cur.maDA] : []) : g.ds).filter(Boolean) }
 
@@ -80,6 +86,7 @@ export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA ? [cur.
 export async function tdSave_(specs, setBtn) {
   const st = impGet(), F = st.form, ngIn = st.loai, laVS = coSpec_(ngIn), SPEC = laVS ? specNganh_(ngIn, specs) : null
   const data = {}
+  if (laVS && !SPEC) { toast('Không tải được thông số ngành'); return }
   const hmVS = laVS ? SPEC.chuanHM(F.vals['HẠNG MỤC'] || '') : ''
   impFlat_(ngIn, specs).forEach(f => {
     if (f[2] === 'calc') return              // ô tự tính, bị bỏ trước khi lưu
@@ -101,7 +108,7 @@ export async function tdSave_(specs, setBtn) {
   if (vRows.some(r => tkNum_(r.gia) < 0)) { toast('Giá bán lẻ của biến thể không được âm'); return }
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
-    if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
+    if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' || ngIn === 'son2' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
     let thieu = hmVS ? SPEC.HM[hmVS].req.filter(lb => !data[lb]) : []
     // trục biến thể điền đủ ở MỌI dòng của bảng Biến thể thì không tính là thiếu
     if (vRows.length) thieu = thieu.filter(lb => !vRows.every(r => String((r.v || {})[lb] || '').trim()))
@@ -112,7 +119,7 @@ export async function tdSave_(specs, setBtn) {
     && !(vRows.length && vRows.every(r => (f[0] === 'MÃ SẢN PHẨM' ? String(r.ma || '').trim() : f[0] === 'GIÁ BÁN LẺ' ? tkNum_(r.gia) > 0 : String((r.v || {})[f[0]] || '').trim()))))
   if (thieuCo.length && !await qsConfirm('Sản phẩm "' + ten + '" còn thiếu ' + thieuCo.length + ' trường bắt buộc (*): ' + thieuCo.map(f => f[1]).join(', ') + '. Vẫn đưa vào danh sách chờ? Bấm Huỷ để nhập tiếp, thông tin đã nhập được giữ nguyên.')) return
   delete data['GIÁ ĐẠI LÝ']
-  if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son' ? 'Thùng' : 'Cái')
+  if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son' || ngIn === 'son2' ? 'Thùng' : 'Cái')
   if (!data['TRẠNG THÁI']) data['TRẠNG THÁI'] = 'Đang kinh doanh'
   setBtn(true, '')
   try {

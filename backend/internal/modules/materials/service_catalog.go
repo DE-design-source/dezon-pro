@@ -51,7 +51,7 @@ func coTrucKichThuoc(r *omap.Map) bool {
 	if !jsval.Truthy(ng) {
 		ng = categories.NganhCua("", r.Val("hang_muc"))
 	}
-	return ng == "vs" || ng == "son" || jsval.Truthy(r.Val("kich_thuoc"))
+	return ng == "vs" || ng == "son" || ng == "son2" || jsval.Truthy(r.Val("kich_thuoc"))
 }
 
 // biDe: dòng kho chung r (dạng cột) bị sản phẩm riêng che - kichThuocs là kích thước của các sản phẩm riêng cùng

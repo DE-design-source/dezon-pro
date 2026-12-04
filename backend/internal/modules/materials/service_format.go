@@ -254,6 +254,43 @@ func prodToObj(r *omap.Map) *omap.Map {
 			moTa = ghep(specs.Strs(jsval.GetPath(h, "nhom", "ttc")))
 			thongSoTK = ghep(specs.Strs(jsval.GetPath(h, "nhom", "tsk")))
 		}
+		if nganh == "son2" {
+			// Sơn nước test (chỉ bản Go): hai cột theo đúng file "sơn nước v2.xlsx" (TTC, TSKT trong son2-spec.js)
+			coHM := map[string]bool{}
+			for _, lb := range spec.LabelsOf(v("hang_muc")) {
+				coHM[lb] = true
+			}
+			dv := jsval.AsMap(spec.Data.Val("DV"))
+			ghep := func(key string) string {
+				out := []string{}
+				for _, lb := range specs.Strs(spec.Data.Val(key)) {
+					if lb == "@HẠNG MỤC" {
+						if hangMuc != "" {
+							out = append(out, "Hạng mục: "+jsval.ToString(jsval.Or(chuan, hangMuc)))
+						}
+						continue
+					}
+					t := ""
+					if coHM[lb] {
+						t = line(lb)
+					}
+					if t == "" {
+						continue
+					}
+					if dv != nil {
+						if d := jsval.AsString(dv.Val(lb)); d != "" {
+							if u := jsval.Trim(s(v(spec.MetricCol(d)))); u != "" {
+								t += " " + u
+							}
+						}
+					}
+					out = append(out, t)
+				}
+				return strings.Join(out, "\n")
+			}
+			moTa = ghep("TTC")
+			thongSoTK = ghep("TSKT")
+		}
 		if nganh == "son" {
 			// Sơn nước (S:95-106): THÔNG TIN CHÍNH = Màu sắc, thông số chính (trừ kích thước), dòng SP, hạng mục, kích thước
 			const kt = "KÍCH THƯỚC"
