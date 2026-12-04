@@ -78,12 +78,13 @@ type Service struct {
 	notifier   contracts.Notifier
 	ai         AIClient
 	files      RecordingStore
-	goAI       func(fn func()) // chạy AI nền cho hội thoại (mặc định goroutine; test chạy thẳng)
+	goAI       func(fn func()) // chạy nền: AI cho hội thoại, ghi Lark Sheet đăng ký thầu (mặc định goroutine; test chạy thẳng)
 	access     contracts.AccessChecker
 	db         *database.DB
 	now        func() time.Time
-	readKeys   []readKey // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
-	bidKey     string    // BID_SYNC_KEY: khoá bid.vuathau.com.vn ghi nhà thầu đăng ký (service_bid.go); rỗng = tắt
+	readKeys   []readKey      // khoá API chỉ đọc (SALES_READ_KEYS, apikey.go)
+	bidKey     string         // BID_SYNC_KEY: khoá bid.vuathau.com.vn ghi nhà thầu đăng ký (service_bid.go); rỗng = tắt
+	bidCfg     *config.Config // BID_SHEET + LARK_APP_*: Lark Sheet nhà thầu đăng ký (service_bid_sheet.go); nil = không ghi
 	testMu     sync.Mutex
 	testAt     map[string]time.Time // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
 	chatAt     map[string]time.Time // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
@@ -104,6 +105,7 @@ func New(d Deps) *Service {
 	if d.Cfg != nil {
 		s.readKeys = parseReadKeys(d.Cfg.SalesReadKeys)
 		s.bidKey = d.Cfg.BidSyncKey
+		s.bidCfg = d.Cfg
 		s.liveModel = d.Cfg.GeminiLiveModel
 		if s.liveModel != "" && s.liveModel != liveBackupModel {
 			s.liveBackup = liveBackupModel

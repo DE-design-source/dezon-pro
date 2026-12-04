@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
@@ -75,15 +76,11 @@ func (s *Service) dezonCtx(ctx context.Context) (context.Context, bool, error) {
 	return tenant.With(ctx, tenant.Ctx{CongTyID: id}), true, nil
 }
 
-// bidMap: kdOptions.moiThau của công ty trong ctx (khách đang ở tab Mời thầu); chưa có -> nil (Val / Has / Each của nil an toàn).
-func (s *Service) bidMap(ctx context.Context) (*omap.Map, error) {
-	m, _, _, err := s.bidMaps(ctx)
-	return m, err
-}
-
 // bidMaps: kdOptions.moiThau (khách ở tab Mời thầu), kdOptions.geo ({mã khách: {tinh, kv, map, ...}}, "Tỉnh thành" ở Hồ sơ
-// khách hàng) và kdOptions.attach ({mã khách: {img, file, so}}, hình / tệp / ảnh sổ đỏ ở Hồ sơ khách hàng).
-// Từ geo chỉ lấy tinh (map là vị trí khách); từ attach chỉ lấy img và tên tệp của file, KHÔNG BAO GIỜ lấy so (ảnh sổ đỏ).
+// khách hàng) và kdOptions.attach ({mã khách: {img, file, so}}, hình / tệp / ảnh sổ đỏ ở Hồ sơ khách hàng); chưa có -> nil
+// (Val / Has / Each của nil an toàn).
+// API công khai: từ geo chỉ lấy tinh (map là vị trí khách, chỉ ghi vào Lark Sheet nội bộ); từ attach chỉ lấy img và tên tệp của
+// file, KHÔNG BAO GIỜ lấy so (ảnh sổ đỏ).
 func (s *Service) bidMaps(ctx context.Context) (moiThau, geo, attach *omap.Map, err error) {
 	row, err := s.repo.GetSetting(ctx, "kdOptions")
 	if err != nil || row == nil {
@@ -350,7 +347,7 @@ func bidRegistration(b *omap.Map) (*omap.Map, error) {
 
 // RegisterBid: POST /api/v1/public/bids/:id/registrations (không đăng nhập) - bid.vuathau.com.vn ghi 1 nhà thầu đăng ký.
 // Kiểm thân trước (không đụng database), rồi khoá: BID_SYNC_KEY chưa đặt / key sai -> 403. Khách phải thuộc công ty Dezon và
-// đang ở tab Mời thầu, không thì 404. Trả {id}.
+// đang ở tab Mời thầu, không thì 404. Trả {id}. Có BID_SHEET thì ghi thêm 1 dòng vào Lark Sheet chăm sóc (service_bid_sheet.go).
 func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body *omap.Map) (any, error) {
 	row, err := bidRegistration(body)
 	if err != nil {
@@ -371,7 +368,7 @@ func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body 
 	if !ok {
 		return nil, notFound
 	}
-	mt, err := s.bidMap(ctx)
+	mt, geo, _, err := s.bidMaps(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -388,6 +385,17 @@ func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body 
 	out, err := s.repo.InsertBidRegistration(ctx, row.Set("khach_hang_id", id))
 	if err != nil {
 		return nil, err
+	}
+	if c := s.bidCfg; c != nil && c.BidSheet != "" { // Lark Sheet chăm sóc (service_bid_sheet.go): chạy nền, lỗi chỉ ghi log
+		g, _ := geo.Val(jsval.Str(id)).(*omap.Map)
+		r := bidSheetRow(s.now(), id, row, l, g)
+		s.goAI(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if err := writeBidSheet(ctx, c, r); err != nil {
+				logger.Error("sales", "ghi Lark Sheet đăng ký thầu lỗi:", err.Error())
+			}
+		})
 	}
 	return omap.Of("id", out.Val("id")), nil
 }

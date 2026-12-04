@@ -2,9 +2,12 @@ package sales
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -317,5 +320,65 @@ func TestBidScrub(t *testing.T) {
 		if got := bidScrub(in); got != want {
 			t.Errorf("bidScrub(%q) = %q, mong %q", in, got, want)
 		}
+	}
+}
+
+// Nhà thầu đăng ký -> Lark Sheet (BID_SHEET): xin token, chèn dòng 2 kế thừa định dạng dòng dưới, ghi A2:I2 có SĐT / email /
+// Google map của khách (sheet nội bộ); thiếu BID_SHEET hoặc app thì không gọi Lark; Lark lỗi thì đăng ký vẫn ghi.
+func TestNhaThauDangKySheet(t *testing.T) {
+	var calls []string
+	fail := false
+	lk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization")+" "+string(b))
+		if fail {
+			_, _ = w.Write([]byte(`{"code":91402,"msg":"NOTEXIST"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":0,"msg":"success","tenant_access_token":"t-zz","expire":7200}`))
+	}))
+	defer lk.Close()
+	f := newFake()
+	ctx, _ := ctxAs("admin", "ct-1")
+	if _, err := f.InsertLead(ctx, omap.Of("ten_khach", "Mr. Hoàng Trường", "loai_cong_trinh", "Nhà phố", "sdt", "0912 345 678",
+		"email", "kh@example.com", "hang_muc", []any{"Thiết kế nội thất"})); err != nil {
+		t.Fatal(err)
+	}
+	setMoiThau(f, omap.Of("1", omap.Of("by", "An", "at", "2026-12-01T02:00:00Z")))
+	f.settings["kdOptions"].Val("gia_tri").(*omap.Map).Set("geo", omap.Of("1", omap.Of("tinh", "Thanh Hóa", "map", " https://maps.app.goo.gl/zz ")))
+	f.bid().dezon = "ct-1"
+	mk := func(sheet, app string) *Service {
+		s := New(Deps{Repo: f, Users: fakeUsers{}, UserFmt: fakeUsers{}, Access: legacyAccess{},
+			Cfg: &config.Config{BidSyncKey: "k", BidSheet: sheet, LarkDomain: lk.URL, LarkAppID: app, LarkAppSecret: "s"}})
+		s.goAI = func(fn func()) { fn() }
+		s.now = func() time.Time { return time.Date(2026, 12, 4, 3, 5, 0, 0, time.UTC) }
+		return s
+	}
+	body := omap.Of("name", "Công ty Minh Anh", "phone", "0987 654 321")
+	for _, s := range []*Service{mk("", "cli_x"), mk("TOK!sh1", ""), mk("TOK", "cli_x")} {
+		if _, err := s.RegisterBid(context.Background(), "k", 1, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(calls) != 0 {
+		t.Fatalf("chưa cấu hình đủ mà vẫn gọi Lark: %v", calls)
+	}
+	if _, err := mk("TOK!sh1", "cli_x").RegisterBid(context.Background(), "k", 1, body); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{
+		`POST /open-apis/auth/v3/tenant_access_token/internal  {"app_id":"cli_x","app_secret":"s"}`,
+		`POST /open-apis/sheets/v2/spreadsheets/TOK/insert_dimension_range Bearer t-zz {"dimension":{"sheetId":"sh1","majorDimension":"ROWS","startIndex":1,"endIndex":2},"inheritStyle":"AFTER"}`,
+		`PUT /open-apis/sheets/v2/spreadsheets/TOK/values Bearer t-zz {"valueRange":{"range":"sh1!A2:I2","values":[[{"type":"formula","text":"=COUNTA(B:B)-ROW()+1"},` +
+			`"04/12/2026 10:05","Công ty Minh Anh","0987654321",{"type":"url","text":"Nhà phố – Mr. Hoàng Trường","link":"https://bid.vuathau.com.vn/du-an/1-nha-pho-mr-hoang-truong/"},` +
+			`"0912 345 678","kh@example.com","https://maps.app.goo.gl/zz","VT-TK-000001"]]}}`,
+	}, "\n")
+	if got := strings.Join(calls, "\n"); got != want {
+		t.Errorf("gọi Lark:\n%s\nmong\n%s", got, want)
+	}
+	fail, calls = true, nil
+	n := len(f.bid().regs)
+	if _, err := mk("TOK!sh1", "cli_x").RegisterBid(context.Background(), "k", 1, body); err != nil || len(f.bid().regs) != n+1 || len(calls) != 1 {
+		t.Errorf("Lark lỗi: %v, %d dòng, %d lần gọi", err, len(f.bid().regs)-n, len(calls))
 	}
 }
