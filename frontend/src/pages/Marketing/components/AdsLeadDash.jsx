@@ -238,6 +238,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
   const khac = sum(ds.filter(l => kenhAll.indexOf(kenhOf(l)) < 0))   // lead ngoài mọi kênh (kể cả kênh đang bỏ tích)
   const t = [...rows, ...(khacOn ? [{ chi: 0, ...khac }] : [])].reduce((a, x) => ({ chi: a.chi + x.chi, lead: a.lead + x.lead, won: a.won + x.won, val: a.val + x.val }), { chi: 0, lead: 0, won: 0, val: 0 })
   const maxLead = Math.max(1, ...rowsAll.map(x => x.lead))
+  // chưa có chi tiêu hoặc chưa có lead = 0 -> hiện "—" (dòng kênh, dòng tổng, ô số dùng chung)
   const cpl = x => (x.lead && x.chi ? x.chi / x.lead : 0)
   const best = rows.filter(x => cpl(x)).sort((a, b) => cpl(a) - cpl(b))[0]
 
@@ -331,7 +332,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
           <div className="mk-ld-kpi">
             <div><span>Chi tiêu quảng cáo · {r.nhan}</span><b>{gon(t.chi)}</b><em>{vnd(t.chi)} đ</em></div>
             <div><span>Lead từ các kênh</span><b>{leads ? t.lead : '…'}</b><em>{!khac.lead ? 'trong kỳ' : khacOn ? 'gồm ' + khac.lead + ' lead nguồn khác' : '+ ' + khac.lead + ' lead nguồn khác (chưa tính)'}</em></div>
-            <div><span>Chi phí / lead</span><b>{t.lead ? gon(t.chi / t.lead) : '—'}</b><em>{best ? 'Rẻ nhất: ' + best.k : 'chưa đủ số liệu'}</em></div>
+            <div><span>Chi phí / lead</span><b>{cpl(t) ? gon(cpl(t)) : '—'}</b><em>{best ? 'Rẻ nhất: ' + best.k : 'chưa đủ số liệu'}</em></div>
             <div><span>Đã chốt</span><b>{t.won}</b><em>Tỉ lệ chốt {pct(t.won, t.lead)}</em></div>
             <div><span>Giá trị cơ hội</span><b>{gon(t.val)}</b><em>{t.chi ? 'Gấp ' + (Math.round((t.val / t.chi) * 10) / 10).toLocaleString('vi-VN') + ' lần chi tiêu' : '—'}</em></div>
           </div>
@@ -372,7 +373,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
                   )}
                 </tbody>
                 <tfoot>
-                  <tr><td className="ck" /><td>Tổng các kênh{kenh.length < kenhAll.length ? ' (' + kenh.length + '/' + kenhAll.length + ' kênh đã tích)' : ''}{khac.lead && !khacOn ? ' · chưa tính nguồn khác' : ''}</td><td className="n">{vnd(t.chi)}</td><td className="bar"><div><b>{t.lead}</b></div></td><td className="n">{t.lead ? vnd(t.chi / t.lead) : '—'}</td><td className="n">{t.won}</td><td className="n">{pct(t.won, t.lead)}</td><td className="n">{gon(t.val)}</td></tr>
+                  <tr><td className="ck" /><td>Tổng các kênh{kenh.length < kenhAll.length ? ' (' + kenh.length + '/' + kenhAll.length + ' kênh đã tích)' : ''}{khac.lead && !khacOn ? ' · chưa tính nguồn khác' : ''}</td><td className="n">{vnd(t.chi)}</td><td className="bar"><div><b>{t.lead}</b></div></td><td className="n">{cpl(t) ? vnd(cpl(t)) : '—'}</td><td className="n">{t.won}</td><td className="n">{pct(t.won, t.lead)}</td><td className="n">{gon(t.val)}</td></tr>
                 </tfoot>
               </table>
             </div>
@@ -403,7 +404,7 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
                   <div className="mk-ld-kpi sm">
                     <div><span>Chi tiêu</span><b>{gon(pr.chi)}</b><em>{vnd(pr.chi)} đ</em></div>
                     <div><span>Lead</span><b>{pr.lead}</b><em>{pct(pr.lead, t.lead + (khacOn ? 0 : khac.lead))} tổng lead</em></div>
-                    <div><span>Chi phí / lead</span><b>{cpl(pr) ? gon(cpl(pr)) : '—'}</b><em>{t.lead ? 'TB các kênh ' + gon(t.chi / t.lead) : '—'}</em></div>
+                    <div><span>Chi phí / lead</span><b>{cpl(pr) ? gon(cpl(pr)) : '—'}</b><em>{cpl(t) ? 'TB các kênh ' + gon(cpl(t)) : '—'}</em></div>
                     <div><span>Đã chốt</span><b>{pr.won}</b><em>Tỉ lệ chốt {pct(pr.won, pr.lead)}</em></div>
                     <div><span>Giá trị cơ hội</span><b>{gon(pr.val)}</b><em>{pr.chi ? 'Gấp ' + (Math.round((pr.val / pr.chi) * 10) / 10).toLocaleString('vi-VN') + ' lần chi tiêu' : '—'}</em></div>
                   </div>

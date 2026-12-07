@@ -50,6 +50,8 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-care-stats > div.ok b{color:var(--cc-green);}
 .cd-care-stats > div.mid{background:var(--finance-tint);}
 .cd-care-stats > div.mid b{color:var(--finance);}
+/* lịch sử chăm sóc đang tải / tải lỗi: trung tính, không màu cảnh báo */
+.cd-care-stats > div.wait b{color:var(--cc-muted); font-weight:500;}
 .cd-care-quick{display:flex; gap:8px; align-items:center; border:1px solid var(--cc-line); border-radius:10px; padding:6px 8px 6px 8px;}
 .cd-care-quick:focus-within{border-color:var(--cc-or);}
 .cd-care-quick input{flex:1; min-width:0; border:0; background:none; outline:none; font:inherit; font-size:13px; color:var(--cc-ink); padding:4px 2px;}

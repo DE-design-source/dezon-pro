@@ -59,7 +59,8 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
         <div className="cd-col cd-col-main">
           <div className="cd-pair">
             <CdProfile {...bp} onSetCreated={readOnly ? undefined : onSetCreated} />
-            <CdCare {...bp} readOnly={!canAdd} onDeleteInteraction={readOnly ? undefined : onDeleteInteraction} />
+            {/* Cập nhật chăm sóc nhận nguyên giá trị: undefined = đang tải, null = tải lỗi, để không báo nhầm "chưa liên hệ" */}
+            <CdCare {...bp} interactions={interactions} readOnly={!canAdd} onDeleteInteraction={readOnly ? undefined : onDeleteInteraction} />
           </div>
           <LiveCoachCards leadId={l.id} live={live} />
           <CdScore {...bp} />

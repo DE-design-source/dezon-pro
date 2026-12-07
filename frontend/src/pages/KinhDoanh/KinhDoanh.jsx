@@ -180,13 +180,17 @@ function KinhDoanhPage() {
     kdApi.listActivities(id).then(list => {
       if (n === actSeq.current) setInteractions(m => ({ ...m, [id]: list }))
     }, e => {
-      if (onErr && n === actSeq.current) onErr(e)
+      if (onErr && n === actSeq.current) {
+        setInteractions(m => (m[id] ? m : { ...m, [id]: null }))   // null = tải lỗi (khác "chưa có ghi nhận")
+        onErr(e)
+      }
     }).finally(() => { if (actPending.current === p) actPending.current = null })
   }
   /* Mở trang khách hàng -> tải lịch sử chăm sóc thật; đã có trong bộ nhớ thì vẫn hiện bản cũ và tải lại ngầm
      (AI tách giọng xong lúc trang đóng có thể đã sửa mục chăm sóc trên máy chủ) */
   useEffect(() => {
     if (!detail.open || !detail.id) return
+    if (interactions[detail.id] === null) setInteractions(m => ({ ...m, [detail.id]: undefined }))   // lần trước tải lỗi: về "đang tải"
     if (interactions[detail.id]) loadActs(detail.id)
     else loadActs(detail.id, e => alert('Lỗi tải lịch sử chăm sóc: ' + e.message))
   }, [detail.open, detail.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -699,7 +703,7 @@ function KinhDoanhPage() {
           <CustomerDashboard
             lead={detailLead}
             me={meName}
-            interactions={interactions[detailLead.id] || []}
+            interactions={interactions[detailLead.id]}
             onAddInteraction={plEdit && actCreate ? x => addInteraction(detailLead, x) : undefined}
             onDeleteInteraction={plEdit && actDelete ? x => setDelAct({ lead: detailLead, act: x, busy: false, error: '' }) : undefined}
             onBack={() => { delete tabLead.current[ownerOf(detailLead.id)]; setDetail(d => ({ ...d, open: false })) }}

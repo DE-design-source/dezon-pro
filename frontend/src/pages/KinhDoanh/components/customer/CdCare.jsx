@@ -97,6 +97,8 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   const today = todayIso()
   const gap = lastDate ? Math.max(0, daysBetween(lastDate, today)) : null
   const gapMuc = gap === null ? null : gapMucOf(gap)
+  // undefined = lịch sử đang tải, null = tải lỗi (KinhDoanh.jsx): không hiện số 0 / "Chưa có" khi chưa đọc được
+  const ready = Array.isArray(interactions)
   const subCounts = OTHER.map(k => [k, base.filter(x => x.type === k).length]).filter(x => x[1])
 
   const pickTab = t => { setTab(t); setSub(''); if (t === 'call' || t === 'note') setQType(t) }
@@ -125,7 +127,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
         <h3 className="cd-cc-t">Cập nhật chăm sóc</h3>
         <div className="cd-cseg" role="tablist" aria-label="Lọc theo loại tương tác">
           {TABS.filter(([k]) => k !== 'other' || cnt('other') || tab === 'other').map(([k, lab]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pickTab(k)}>{lab} ({cnt(k)})</button>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pickTab(k)}>{lab}{ready ? ' (' + cnt(k) + ')' : ''}</button>
           ))}
         </div>
         <label className="cd-care-sys"><input type="checkbox" checked={showSys} onChange={e => setShowSys(e.target.checked)} />Log hệ thống</label>
@@ -142,8 +144,10 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
       )}
 
       <div className="cd-care-stats">
-        <div><b>{real.length}</b><span>tương tác</span></div>
-        {gap === null ? (
+        <div className={ready ? undefined : 'wait'}><b>{ready ? real.length : '-'}</b><span>tương tác</span></div>
+        {!ready ? (
+          <div className="wait"><b>{interactions === null ? 'Không tải được' : 'Đang tải...'}</b><span>liên hệ gần nhất</span></div>
+        ) : gap === null ? (
           <div className="warn"><b>Chưa có</b><span>chưa liên hệ lần nào</span></div>
         ) : (
           <div className={gapMuc.cls} title={'Liên hệ gần nhất: ' + fmtD(lastDate) + (gap > 0 ? ' (' + gap + ' ngày trước)' : ' (hôm nay)')}>
@@ -213,7 +217,11 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
         </div>
       )}
 
-      {shown.length === 0 ? (
+      {!ready ? (
+        <div className="cd-care-empty">
+          <span>{interactions === null ? 'Không tải được lịch sử chăm sóc. Mở lại khách hàng để thử lại.' : 'Đang tải lịch sử chăm sóc...'}</span>
+        </div>
+      ) : shown.length === 0 ? (
         <div className="cd-care-empty">
           <b>Chưa có tương tác nào{tab !== 'all' ? ' thuộc loại này' : ''}</b>
           <span>Ghi lại cuộc gọi, tin nhắn, buổi gặp… để cả nhóm theo dõi quá trình chăm sóc khách hàng.</span>
