@@ -184,6 +184,10 @@
 .qsq-pop-f .qsc-btn{height:28px;}
 .qsq-vp .qsd-doc{margin:0 0 4px;}
 .qsq-ver-b .qsd-pg{margin:0 auto 16px;}
+/* bản xem phiên bản in mọi trang trong 1 .qsd-doc: .qsd-doc mặc định là flex hàng ngang (trang chính chỉ vẽ 1 trang) -> xếp dọc;
+   cao hơn luật .qsq-vv .qsd-doc của docScreenCss (style nằm sau quote.css) */
+.qsc-dlg.qsq-ver .qsd-doc{display:block; margin:0; padding:0; overflow:visible;}
+.qsc-dlg.qsq-ver .qsd-pg{flex:none;}
 .qs-qt-ed-table.detail td textarea{field-sizing:content; resize:none; overflow:hidden;}
 html[data-theme="dark"] .qsq-pgr button.on, html[data-theme="dark"] .qsq-sheets button.on{background:var(--dash-accent); border-color:var(--dash-accent);}
 /* Ô "Hiện trạng" ở đầu tờ bìa (M8.3): textarea để giữ xuống dòng như hộp Thông tin dự án; cùng dáng ô input bên cạnh */

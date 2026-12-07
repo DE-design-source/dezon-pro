@@ -2,10 +2,13 @@
    mở /qs (kể cả sau F5 / tab mới) vẽ ngay từ bản đệm rồi tải bản mới ở nền (store.js boot()).
    Chỉ giữ 1 bản, gắn với phiên + công ty "xem như" + danh sách mục bị bỏ (băm token|viewAs[|dấu vết quyền mục], không lưu token thô);
    quá 7 ngày bỏ. Quyền mục đổi giữa phiên thì xoá (store.js denyCheck_).
-   Đăng xuất / hết phiên thì xoá (clearSession, qs:noauth). Mọi lỗi IndexedDB (trình duyệt chặn, ẩn danh...) coi như không có đệm. */
+   Đăng xuất / hết phiên thì xoá (clearSession, qs:noauth). Mọi lỗi IndexedDB (trình duyệt chặn, ẩn danh...) coi như không có đệm.
+   Lưu hai khoá ghi cùng một giao dịch: 'boot' nhỏ (k, id, savedAt, stamp, cur, lines) và 'boot:data' lớn (dự án + SP, ~25 MB).
+   Hai bản phải cùng id mới dùng. stamp không đổi thì cachePut chỉ ghi lại phần nhỏ (không chép lại 25 MB, khỏi chặn luồng chính ~150 ms). */
 const DB = 'qs-cache'
 const STORE = 'kv'
 const ID = 'boot'
+const DATA = 'boot:data'
 const MAX_AGE = 7 * 24 * 3600 * 1000
 
 /* FNV-1a 32 bit, đủ để phân biệt phiên; không dùng để bảo mật */
@@ -29,33 +32,52 @@ function db() {
   return dbp
 }
 
+/* fn(store) -> hàm đọc kết quả khi giao dịch xong (hoặc không trả gì) */
 function run(mode, fn) {
   return db().then(d => new Promise(res => {
     try {
       const tx = d.transaction(STORE, mode)
-      const q = fn(tx.objectStore(STORE))
-      tx.oncomplete = () => res(q && 'result' in q ? q.result : undefined)
+      const read = fn(tx.objectStore(STORE))
+      tx.oncomplete = () => res(typeof read === 'function' ? read() : undefined)
       tx.onerror = tx.onabort = () => res(undefined)
     } catch (e) { res(undefined) }
   })).catch(() => undefined)
 }
 
-/* -> {k, savedAt, projects, products, cur, lines} hoặc null (không có / khác phiên / quá cũ) */
+// IndexedDB treo / chậm bất thường thì coi như không có đệm (không để /qs kẹt chờ)
+const withTimeout = p => Promise.race([p, new Promise(res => setTimeout(() => res(undefined), 1500))])
+const fresh = (m, k) => !!m && m.k === k && !!m.id && Date.now() - m.savedAt < MAX_AGE
+
+/* -> {k, savedAt, stamp, projects, products, cur, lines} hoặc null (không có / khác phiên / quá cũ / bản cũ một khoá) */
 export async function cacheGet(k) {
-  // IndexedDB treo / chậm bất thường thì coi như không có đệm (không để /qs kẹt chờ)
-  const v = await Promise.race([run('readonly', s => s.get(ID)), new Promise(res => setTimeout(() => res(undefined), 1500))])
-  if (!v || v.k !== k || !(Date.now() - v.savedAt < MAX_AGE) || !Array.isArray(v.projects) || !Array.isArray(v.products)) return null
-  return v
+  const r = await withTimeout(run('readonly', s => { const a = s.get(ID), b = s.get(DATA); return () => [a.result, b.result] }))
+  const m = r && r[0], v = r && r[1]
+  if (!fresh(m, k) || !v || v.k !== k || v.id !== m.id || !Array.isArray(v.projects) || !Array.isArray(v.products)) return null
+  return { k, savedAt: m.savedAt, stamp: m.stamp || '', projects: v.projects, products: v.products, cur: m.cur, lines: m.lines }
 }
 
-/* data = {projects, products, cur: mã dự án, lines}; ghi khi trình duyệt rảnh (bản sao 9 MB không chặn lúc vẽ).
+/* data = {projects, products, cur: mã dự án, lines, stamp?}; ghi khi trình duyệt rảnh (bản sao lớn không chặn lúc vẽ).
+   stamp (băm phần dự án + SP máy chủ trả) trùng bản đang lưu của cùng khoá thì chỉ ghi phần nhỏ.
    valid(): lúc ghi phiên còn đúng không (đăng xuất / đổi công ty giữa chừng thì bỏ, không ghi sau cacheClear) */
 let epoch = 0   // tăng mỗi lần cacheClear: bản ghi đang chờ lúc rảnh của phiên trước không được ghi lại sau khi xoá
 export function cachePut(k, data, valid) {
   const e = epoch
-  const go = () => { if (e === epoch && (!valid || valid())) run('readwrite', s => s.put({ k, savedAt: Date.now(), ...data }, ID)) }
+  const go = () => {
+    if (e !== epoch || (valid && !valid())) return
+    const { projects, products, stamp, ...rest } = data
+    run('readwrite', s => {
+      const q = s.get(ID)
+      q.onsuccess = () => {
+        const m = q.result
+        const same = !!stamp && fresh(m, k) && m.stamp === stamp
+        const id = same ? m.id : Date.now().toString(36) + Math.random().toString(36).slice(2)
+        if (!same) s.put({ k, id, projects, products }, DATA)
+        s.put({ ...rest, k, id, savedAt: Date.now(), stamp: stamp || '' }, ID)
+      }
+    })
+  }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 3000 })
   else setTimeout(go, 500)
 }
 
-export function cacheClear() { epoch++; return run('readwrite', s => s.delete(ID)) }
+export function cacheClear() { epoch++; return run('readwrite', s => { s.delete(ID); s.delete(DATA) }) }

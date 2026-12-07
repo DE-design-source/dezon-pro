@@ -67,11 +67,17 @@ type Deps struct {
 	DB   *database.DB
 	Cfg  *config.Config
 	Repo Repository
+	// OwnerRepo: kho quyền theo người tạo; bỏ trống = Repo nếu Repo cài OwnerRepository, không thì Postgres khi có DB.
+	OwnerRepo OwnerRepository
+	// SupplierRepo: kho giá theo nhà cung cấp; bỏ trống = Repo nếu Repo cài SupplierRepository, không thì Postgres khi có DB.
+	SupplierRepo SupplierRepository
 }
 
 // Service: nghiệp vụ phân quyền 3 cấp; cài contracts.AccessChecker.
 type Service struct {
 	repo   Repository
+	owners OwnerRepository    // quyền theo người tạo (owner.go); nil = không có luật nào
+	ncc    SupplierRepository // giá theo nhà cung cấp (supplier.go); nil = không giới hạn theo nhà cung cấp
 	now    func() string
 	scopes contracts.LeadScopeManager // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
 }
@@ -80,10 +86,12 @@ type Service struct {
 func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes = m }
 
 var (
-	_ contracts.AccessChecker = (*Service)(nil)
-	_ contracts.AccessGranter = (*Service)(nil)
-	_ contracts.ItemChecker   = (*Service)(nil)
-	_ contracts.CatChecker    = (*Service)(nil)
+	_ contracts.AccessChecker      = (*Service)(nil)
+	_ contracts.AccessGranter      = (*Service)(nil)
+	_ contracts.ItemChecker        = (*Service)(nil)
+	_ contracts.CatChecker         = (*Service)(nil)
+	_ contracts.OwnerChecker       = (*Service)(nil)
+	_ contracts.CreatorNameChecker = (*Service)(nil)
 )
 
 // New tạo service.
@@ -92,7 +100,23 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = NewRepository(d.DB)
 	}
-	return &Service{repo: repo, now: jsval.NowISO}
+	owners := d.OwnerRepo
+	if owners == nil {
+		if o, ok := repo.(OwnerRepository); ok {
+			owners = o
+		} else if d.DB != nil {
+			owners = &pgRepo{db: d.DB}
+		}
+	}
+	ncc := d.SupplierRepo
+	if ncc == nil {
+		if o, ok := repo.(SupplierRepository); ok {
+			ncc = o
+		} else if d.DB != nil {
+			ncc = &pgRepo{db: d.DB}
+		}
+	}
+	return &Service{repo: repo, owners: owners, ncc: ncc, now: jsval.NowISO}
 }
 
 // ---------- tính quyền thực ----------
@@ -695,7 +719,8 @@ func (s *Service) targetUser(ctx context.Context, a *actor.Actor, id string, wri
 
 // CheckUserWithin (contracts.AccessGranter): a là subadmin -> quyền thực hiện tại của tài khoản targetID phải nằm trong quyền
 // thực của a, kể cả mục nhỏ (đích thấy mục a bị bỏ thì a không được đặt mật khẩu rồi đăng nhập thay), không thì 403 nêu ô đầu
-// tiên vượt (msgTargetExceed). a nil / không phải subadmin -> nil.
+// tiên vượt (msgTargetExceed); đích cũng phải bị bỏ mọi mục theo người tạo mà a đang bị bỏ (ownerWithin).
+// a nil / không phải subadmin -> nil.
 func (s *Service) CheckUserWithin(ctx context.Context, a *actor.Actor, targetID any) error {
 	return s.checkWithin(ctx, a, targetID, true)
 }
@@ -727,7 +752,13 @@ func (s *Service) checkWithin(ctx context.Context, a *actor.Actor, targetID any,
 	if !items {
 		have = have.tabsOnly()
 	}
-	return exceed(msgTargetExceed, eff, have)
+	if err := exceed(msgTargetExceed, eff, have); err != nil || !items {
+		return err
+	}
+	if err := s.ownerWithin(ctx, a, u); err != nil {
+		return err
+	}
+	return s.nccWithin(ctx, a, u)
 }
 
 // PinGrantedBy (contracts.AccessGranter): a là subadmin vừa tạo / sửa perms nhân viên userID cùng công ty mà nhân viên chưa có

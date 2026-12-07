@@ -30,6 +30,7 @@ import { giaDaiLy_, tkFieldsFor_ } from '../lib/calc.js'
 import { money, pctIn_ } from '../lib/format.js'
 import { anyColAt, colEditable, colEditableAt, colOkAt, lineVisible, visibleLines } from '../lib/itemCols'
 import { cpTong_, cpMinBien_, cpMinBienIn_, cpBienMTIn_, daScope_ } from '../lib/totals.js'
+import { anCount, AN_TONG_TIP } from '../lib/lineOwner.js'
 import { currentGroup } from '../lib/dashModel.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
 
@@ -134,7 +135,10 @@ export default function CostTab() {
   const pending = pd.err
     ? <button type="button" className="qs-cp-retry" title={pd.err} onClick={() => pdRetry_(cur.maDA)}>Lỗi tải dữ liệu · Thử lại</button>
     : <span className="qs-cp-wait">{pd.slow ? 'Đang tải… (lâu hơn thường lệ)' : 'Đang tải…'}</span>
-  const vOf = x => (pd.ready ? dong(x) : pending)
+  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (máy chủ đặt 0): tổng thiếu -> dải tổng hiện "—", không để tưởng là số đủ
+  const anN = anCount(scope)
+  const anTip = anN ? AN_TONG_TIP(anN) : ''
+  const vOf = x => (anN ? <span title={anTip}>—</span> : pd.ready ? dong(x) : pending)
 
   /* ---- Cột ---- */
   /* quyền theo hạng mục: cột bị bỏ ở mọi hạng mục đang có dòng trong phạm vi thì không có trên bảng / Excel (bộ cột đã lưu giữ nguyên) */
@@ -327,13 +331,13 @@ export default function CostTab() {
   const barStats = [
     ...(okVon ? [{ label: 'Vốn', value: vOf(T.von) }] : []),
     ...(okBan ? [{ label: 'Giá bán', value: vOf(T.ban) }] : []),
-    ...(okCk && pd.ready && T.ck ? [{ label: 'CK báo giá', value: '−' + dong(T.ck) }] : []),
-    ...(okLn ? [{ label: 'Lợi nhuận', value: vOf(T.ln), tone: lnCls.trim() }] : []),
-    ...(it('kpiBien') ? [{ label: 'Biên', value: pd.ready ? T.bien.toFixed(1) + '%' : '…', tone: lnCls.trim() }] : []),
+    ...(okCk && pd.ready && T.ck ? [{ label: 'CK báo giá', value: anN ? vOf(T.ck) : '−' + dong(T.ck) }] : []),
+    ...(okLn ? [{ label: 'Lợi nhuận', value: vOf(T.ln), tone: anN ? '' : lnCls.trim() }] : []),
+    ...(it('kpiBien') ? [{ label: 'Biên', value: anN ? vOf(0) : pd.ready ? T.bien.toFixed(1) + '%' : '…', tone: anN ? '' : lnCls.trim() }] : []),
     ...(okVat ? [{
       label: 'VAT',
       value: <span className="qs-pc-vat">{vatRO ? vatPct : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={bocAct.setVat} />}%<em>{vOf(T.vat)}</em></span>,
-      inline: <VatStat key="VAT" vatPct={vatPct} amount={T.vat} amountNode={pd.ready ? null : pending} onVat={vatRO ? null : bocAct.setVat} />,
+      inline: <VatStat key="VAT" vatPct={vatPct} amount={T.vat} amountNode={anN ? vOf(0) : pd.ready ? null : pending} onVat={vatRO ? null : bocAct.setVat} />,
     }] : []),
     ...(okTong ? [{ label: 'Tổng', value: vOf(T.total), tone: 'total', cls: 'grand' }] : []),
   ]

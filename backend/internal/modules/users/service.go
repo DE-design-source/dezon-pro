@@ -219,6 +219,9 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 	if len(dup) > 0 {
 		return nil, apperr.New(`Tên đăng nhập "` + username + `" đã có người dùng — chọn tên khác`)
 	}
+	if err := s.creatorNameFree(ctx, username); err != nil {
+		return nil, err
+	}
 	// Không vượt số user của gói dịch vụ
 	ct, err := s.companies.GetCongTy(ctx, ctID)
 	if err != nil {
@@ -561,6 +564,9 @@ func (s *Service) AdminDeleteUser(ctx context.Context, a *actor.Actor, id any) (
 		return nil, apperr.New(msgSelfDelete)
 	}
 	if err := s.keepLastAdmin(ctx, u); err != nil {
+		return nil, err
+	}
+	if err := s.ownerInUse(ctx, u.Val("id")); err != nil {
 		return nil, err
 	}
 	if err := s.repo.DeleteUser(ctx, id); err != nil {

@@ -95,8 +95,8 @@ export function ptAddToSec(tsec) {
 /* Thêm các công tác đã tick ở hộp chọn của nhóm (MarkUp 2026-11-26): picks = [{a, sl}], sl = số lượng
    (nhóm "khối lượng × đơn giá" -> Khối lượng; nhóm theo diện tích -> Diện tích); sl trống giữ giá trị mẫu */
 export function ptAddPicked(tsec, picks) {
-  if (!tsec || !picks || !picks.length) return
-  if (!needCur_()) return
+  if (!tsec || !picks || !picks.length) return false
+  if (!needCur_() || noEdit()) return false
   const arr = clone(ptNow().phanTho), ovr = ptOvrAll_()
   let sec = ptFindSec_(arr, tsec)
   if (!sec) { sec = ptNewSec_(tsec); arr.push(sec) }
@@ -109,6 +109,7 @@ export function ptAddPicked(tsec, picks) {
   setPtUi({ newRow: { si: arr.indexOf(sec), ii: sec.items.length - 1, t: Date.now() } })
   ptPersist(arr)
   toast('Đã thêm ' + picks.length + ' công tác vào "' + String(tsec.t).split('\n')[0] + '"')
+  return true
 }
 // Lấy nguyên 1 bộ báo giá mẫu (khái toán sơ bộ) vào bảng
 export async function ptApplyMau(m, tpl) {
@@ -271,7 +272,7 @@ export function ptBulkEditRun(list, key, val, nhan) {
   const fld = PT_CELL_F[key]; if (!fld) { toast('Cột này không sửa được'); return false }
   if (ptDenyField(fld)) return false
   const arr = clone(ptNow().phanTho); let ok = 0
-  list.forEach(q => { if (!ptCellEditable_(arr, q.si, key)) return; libEdit(arr, q.si, q.ii, fld, val); ok++ })
+  list.forEach(q => { if (!ptCellEditable_(arr, q.si, key, q.ii)) return; libEdit(arr, q.si, q.ii, fld, val); ok++ })
   if (!ok) { toast('Không dòng nào sửa được cột "' + nhan + '"'); return true }
   ptPersist(arr)
   toast('Đã đặt ' + nhan + ' cho ' + ok + ' dòng')

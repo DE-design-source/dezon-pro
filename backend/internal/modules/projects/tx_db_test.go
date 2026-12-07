@@ -117,6 +117,7 @@ func TestTxRollbackDB(t *testing.T) {
 			return
 		}
 		// dòng con xoá theo khoá ngoại
+		_, _ = pool.Exec(context.Background(), `delete from project_histories where project_code like 'ZZ\_projects\_tx%'`)
 		_, _ = pool.Exec(context.Background(), `delete from projects where project_name like 'ZZ\_projects\_tx%' or project_code like 'ZZ\_projects\_tx%'`)
 	}
 	don()

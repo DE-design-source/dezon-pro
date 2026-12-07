@@ -65,6 +65,25 @@ html[data-theme="dark"] .bgr{--it:#6FA8E8; --it-tint:#1E2E42;}
 .bgr-chips button.on{border-color:var(--it); background:var(--it-tint); color:var(--it); font-weight:600;}
 .bgr-meta{font-size:11.5px; color:var(--text-muted); overflow-wrap:anywhere;}
 .bgr-err{padding:8px 10px; border-radius:8px; background:var(--danger-tint, #FBEBE9); color:var(--danger, #C0392B); font-size:12.5px; font-weight:600;}
+/* Ô "Người sửa lỗi" (BugAssignee.jsx): chip người đã chọn + ô tìm + danh sách xổ ngay dưới (không nổi, để khỏi bị cắt khi khung form cuộn) */
+.bgr-pick{display:flex; flex-direction:column; gap:6px;}
+.bgr-pick-sel{display:flex; flex-wrap:wrap; gap:6px;}
+.bgr-pchip{display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 4px 0 10px; border:1px solid var(--it); border-radius:99px; background:var(--it-tint); color:var(--it); font-size:12px; font-weight:600;}
+.bgr-pchip button{width:20px; height:20px; padding:0; border:none; border-radius:50%; background:none; color:inherit; font-size:14px; line-height:1; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;}
+.bgr-pchip button:hover:not(:disabled){background:color-mix(in srgb, var(--it) 18%, transparent);}
+.bgr-pchip button:disabled{opacity:.55; cursor:default;}
+.bgr-form .bgr-pick input:disabled{opacity:.55;}
+.bgr-pick-list{max-height:224px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; padding:4px; border:1px solid var(--border); border-radius:9px; background:var(--surface);}
+.bgr-pick-list > button{flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:6px 10px; border:none; border-radius:7px; background:none; color:var(--text); text-align:left; cursor:pointer;}
+.bgr-pick-list > button.hi{background:var(--it-tint);}
+.bgr-pick-list b{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600;}
+.bgr-pick-list b i{padding:0 6px; border-radius:99px; background:var(--it); color:#fff; font-style:normal; font-size:10px; font-weight:700; line-height:16px;}
+.bgr-pick-list em{font-style:normal; font-size:11.5px; color:var(--text-muted); overflow-wrap:anywhere;}
+.bgr-pick-note{padding:8px 10px; font-size:12px; color:var(--text-muted);}
+.bgr-pick-note.err{color:var(--danger); font-weight:600;}
+.bgr-pick-note button{margin-left:6px; height:26px; padding:0 10px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font-size:12px; font-weight:600; cursor:pointer;}
+.bgr-pick-note button:hover{background:var(--surface-alt);}
+.bgr-hint{font-size:11.5px; color:var(--text-muted);}
 .bgr-acts{display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:auto; padding-top:4px;}
 .bgr-acts.c{justify-content:center; margin-top:8px;}
 .bgr-acts button{height:36px; padding:0 16px; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer;}
@@ -130,3 +149,29 @@ html[data-theme="dark"] .bgr{--it:#6FA8E8; --it-tint:#1E2E42;}
 .bgr-tools > button:hover:not(:disabled), .bgr-tools > .bgr-up:hover{border-color:var(--it); color:var(--it); background:var(--it-tint);}
 html[data-theme="dark"] .bgr-grp{box-shadow:0 6px 18px -8px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);}
 html[data-theme="dark"] .bgr-tools .bgr-grp .bgr-color{border-color:#1E222C;}
+/* "Xoá tất cả": hỏi lại ngay dưới nhóm nút xoá (không dùng window.confirm) */
+.bgr-tools .bgr-del{position:relative; z-index:40;}
+.bgr-ask{position:absolute; top:calc(100% + 8px); right:0; width:260px; padding:12px; display:flex; flex-direction:column; gap:4px;
+  border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 14px 40px rgba(15,23,42,.14); cursor:default;}
+.bgr-ask b{font-size:13px; font-weight:700; color:var(--text);}
+.bgr-ask span{font-size:12px; color:var(--text-muted);}
+.bgr-ask div{display:flex; justify-content:flex-end; gap:8px; margin-top:8px;}
+.bgr-tools .bgr-ask button{height:30px; padding:0 12px; border-radius:8px; font-size:12.5px;}
+.bgr-tools .bgr-ask .bgr-ask-ok{border-color:var(--danger); background:var(--danger); color:#fff;}
+.bgr-tools .bgr-ask .bgr-ask-ok:hover{border-color:var(--danger); color:#fff; filter:brightness(1.08);}
+html[data-theme="dark"] .bgr-ask{box-shadow:0 14px 40px rgba(0,0,0,.45);}
+/* Tab "Được giao cho tôi": bấm dòng để mở / thu chi tiết phiếu ngay trong hộp (người không có quyền IT không vào được trang IT) */
+.bgr-asg{flex-direction:column; gap:0; padding:0;}
+.bgr-asg.on{border-color:var(--it);}
+.bgr-asg-h{display:flex; gap:12px; width:100%; padding:10px; border:none; border-radius:12px; background:none; color:var(--text); text-align:left; cursor:pointer;}
+.bgr-asg-h:hover{background:var(--surface-alt);}
+.bgr-asg-h:focus-visible{outline:2px solid var(--it); outline-offset:-2px;}
+.bgr-det{display:flex; flex-direction:column; gap:10px; padding:4px 14px 14px; border-top:1px solid var(--border);}
+.bgr-det dl{margin:10px 0 0; display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px 16px;}
+.bgr-det dl div{min-width:0;}
+.bgr-det dt{font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--text-muted);}
+.bgr-det dd{margin:2px 0 0; font-size:13px; overflow-wrap:anywhere;}
+.bgr-det-d{padding:10px 12px; border-radius:8px; background:var(--surface-alt); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere;}
+.bgr-det-d em{color:var(--text-muted);}
+.bgr-det-img{display:flex; flex-wrap:wrap; gap:8px;}
+.bgr-det-img img{width:180px; height:110px; border-radius:8px; object-fit:cover; border:1px solid var(--border); background:var(--surface-alt);}

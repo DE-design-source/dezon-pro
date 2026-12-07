@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
 import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { inNode_, nodeName } from '../../../lib/tree.js'
-import { dezonUrl_, dezonLinkIn_, projOpts_ } from '../../../lib/dashModel.js'
+import { dezonUrl_, dezonLinkIn_ } from '../../../lib/dashModel.js'
+import { projOptsCached } from '../../common/projOptsCache'
 import SearchSelect from '../../common/SearchSelect'
 import { spRemoveFromProject } from './spActions'
 import { askCreateProject } from '../../project/projectActions'
 import ProductModal from '../../purchase/ProductModal'
 import { lsJson, lsSet } from './spModel'
 import { useSpItems, spDeny, spHideCol } from './spItems'
+import { rowHid } from '../../../lib/itemCols'
 
 /* Panel trái "Sản phẩm trong dự án" (renderSpProjPanel_, spSwitchProject, dezonChip_/dezonSet_ - PUB/sanpham.js:46-79, dash.js:11-38).
    Props: qs (useQs()), dragOn (đang kéo SP từ bảng), onDropList() -> thả vào panel, onHide() thu gọn panel,
@@ -36,6 +38,8 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
   const allN = cur ? (lines || []).length : 0
   const shown = cur ? (lines || []).filter(l => inNode_(l, node)) : []
   const n = shown.length
+  // xếp tên 1000+ dự án tốn: dùng bản đã xếp chung theo mảng projects (projOptsCache), ghép mục Tạo mới khi mảng đổi
+  const opts = useMemo(() => projOptsCached(projects).concat([['__new__', '＋ Tạo dự án mới…']]), [projects])
 
   async function switchProject(v) {
     if (v === '__new__') { await askCreateProject(); return }
@@ -79,7 +83,7 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
     >
       {part !== 'body' && head}
       <SearchSelect className="sm qspl-pp-ss" allLabel={null} value={cur ? cur.maDA : ''} placeholder="Chọn hoặc tạo dự án - gõ để tìm"
-        options={projOpts_(projects).concat([['__new__', '＋ Tạo dự án mới…']])} onChange={switchProject} />
+        options={opts} onChange={switchProject} />
       {!cur
         ? <div className="qspl-pp-empty">Chưa chọn dự án.<br />Chọn dự án ở trên để bắt đầu ghi danh sản phẩm.</div>
         : (
@@ -107,7 +111,7 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
                   <div className={'qspl-pp-row' + on} key={l.lineId} title={tip} {...op}>
                     <ProductThumb product={l} size={32} src={anh ? img1(l.hinhAnh) : ''} className="qspl-pp-img" />
                     <span className="qspl-pp-rn">{l.ten || ''}</span>
-                    {gia && <b className="qspl-pp-rp">{money(l.donGiaBan)} đ</b>}
+                    {gia && !rowHid(l, 'donGiaBan') && <b className="qspl-pp-rp">{money(l.donGiaBan)} đ</b>}
                     <span className="qspl-pp-qty">×{qty}</span>
                     {del}
                   </div>
@@ -116,7 +120,7 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
                   <div className={'qspl-pp-tile' + on} key={l.lineId} title={tip} {...op}>
                     <div className="qspl-pp-timg"><ProductThumb product={l} size={88} src={anh ? img1(l.hinhAnh) : ''} /><span className="qspl-pp-tq">×{qty}</span>{del}</div>
                     <div className="qspl-pp-tn">{l.ten || ''}</div>
-                    {gia && <b className="qspl-pp-tp">{money(l.donGiaBan)} đ</b>}
+                    {gia && !rowHid(l, 'donGiaBan') && <b className="qspl-pp-tp">{money(l.donGiaBan)} đ</b>}
                   </div>
                 )
                 return (
@@ -125,7 +129,7 @@ export default function ProjPanel({ qs, dragOn, onDrop, onHide, part, node, onOp
                     <div className="qs-bd-product-thumb"><ProductThumb product={l} size={76} src={anh ? img1(l.hinhAnh) : ''} /></div>
                     <div className="qs-bd-product-main">
                       <div className="qs-bd-product-name">{l.ten || ''}</div>
-                      {gia && <div className="qs-bd-product-price">{money(l.donGiaBan)} đ</div>}
+                      {gia && !rowHid(l, 'donGiaBan') && <div className="qs-bd-product-price">{money(l.donGiaBan)} đ</div>}
                     </div>
                     <div className="qs-bd-product-actions">
                       <span className="qspl-pp-qty" title="Số lượng trong dự án">×{qty}</span>

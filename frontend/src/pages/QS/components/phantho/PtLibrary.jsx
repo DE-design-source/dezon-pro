@@ -7,8 +7,8 @@ import { ctSecDeMuc_ } from '../breakdown/catalog/catalogModel'
 import { money, ptQty, ptR0 } from '../../lib/format.js'
 import { nodeName } from '../../lib/tree.js'
 import {
-  PT_LOAI, PT_MAU, DT_BO, ptSecsOfLoai_, ptLoaiCount_, ptLibDg_, ptDaCo_, ptVal_, ctOf_, dtCalc_, dtApplied_, dtTien_,
-  ptNccList_, ptNccKey_, ptSecItemsNcc_, PT_NCC_MAC_DINH,
+  PT_LOAI, PT_MAU, DT_BO, ptSecsOfLoai_, ptLoaiCount_, ptLibDg_, ptDaCo_, ctOf_, ctAn_, dtCalc_, dtApplied_, dtTien_,
+  ptNccList_, ptNccKey_, ptSecItemsNcc_, PT_NCC_MAC_DINH, ptSecLoai_,
 } from '../../lib/phantho.js'
 import { useQsStore } from '../../state/store'
 import { qsToast as toast } from '../common/dialogs'
@@ -18,7 +18,7 @@ import { usePtTemplate, usePhanTho } from './ptHooks'
 import FilterPopover from '../breakdown/FilterPopover'
 import { ptColOk, ptColDenied } from './ptPerm'
 import { useQsItem } from '../../state/qsAccess'
-import { ptAddToSec, ptAddPicked, ptAddFromLib, ptApplyMau, dtSetIn, dtResetIn, dtApply, dtRemove, dtValsOf, ctFavToggle } from './ptActions'
+import { ptAddFromLib, ptApplyMau, dtSetIn, dtResetIn, dtApply, dtRemove, dtValsOf, ctFavToggle } from './ptActions'
 import './phantho.css'
 
 /* Panel trái của Phần thô (port renderPTLibrary / ptMselPop_ / ptSetContractor / ptLibToggle / dtPanel_ / ptLibDragStart_,
@@ -48,6 +48,8 @@ const vtCuaIt_ = (sec, a) => {
   const hit = VT_HANG_MUC.find(c => c[2].some(k => t.indexOf(k) >= 0))
   return hit ? hit[0] : 'khac'
 }
+/* Khoá ổn định của nhóm (loại + tên nhóm) cho khung Chọn công tác: danh mục nạp lại / sắp xếp lại thì chỉ số nhóm đổi, khoá này không đổi */
+export const ptSecKey_ = s => ptSecLoai_(s) + '|' + String(s.t).split('\n')[0]
 /* Lọc công tác của 1 nhóm: nhà thầu (Khái toán / Nhân công) hoặc hạng mục vật tư (2.2 Vật tư) */
 export function ptSecItemsLoc_(sec, loai, ncc, vtCat, favOnly) {
   const ds = loai === 'dt_vattu'
@@ -308,7 +310,7 @@ export function PtLibrary() {
   const favOnly = usePtUi(s => s.favOnly)
   const ncc = loai === 'dt_vattu' ? '' : ncc0 // 2.2 Vật tư lọc theo hạng mục vật tư, không theo nhà thầu
   const [dragK, setDragK] = useState('')
-  const [pick, setPick] = useState(null)   // hộp chọn công tác của nhóm: {sec, el}
+  const secPick = usePtUi(s => s.secPick)   // khung Chọn công tác (PtSecPanel) đang mở cho nhóm nào: {si, loai}
   const mroot = useMroot()
   const secs = ptSecsOfLoai_(tpl, loai)
   const meta = PT_LOAI.filter(x => x[0] === loai)[0] || PT_LOAI[0]
@@ -332,7 +334,7 @@ export function PtLibrary() {
     setPtUi({ libDrag: { tsec: sec, a } })
     try {
       e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'ptlib')
-      const dvt = a[1] || '', dg = Number(ptLibDg_(sec, a, ovr)) || 0
+      const dvt = a[1] || '', dg = ctAn_(ctOf_(a), 'dg') ? 0 : Number(ptLibDg_(sec, a, ovr)) || 0   // giá ẩn theo người tạo: không hiện
       const g = ghost(mroot, String(a[0]).split('\n')[0], dvt + (dg && coDg ? (' · ' + money(dg) + ' đ') : ''))
       e.dataTransfer.setDragImage(g, 24, 28)
       setTimeout(() => g.remove(), 0)
@@ -363,7 +365,7 @@ export function PtLibrary() {
               <span className={`qspt-shn${nDaCo ? ' on' : ''}`} title={nDaCo ? ('Đã thêm ' + nDaCo + '/' + sec.items.length + ' công tác') : (sec.items.length + ' công tác')}>
                 {nDaCo ? (nDaCo + '/' + sec.items.length) : sec.items.length}
               </span>
-              {sec.items.length > 0 && <button className={'qspt-secadd' + (pick && pick.sec.t === sec.t ? ' on' : '')} title="Chọn công tác (tick + số lượng) hoặc thêm cả nhóm vào bảng" onClick={e => { e.stopPropagation(); const el = e.currentTarget; setPick(p => (p && p.sec.t === sec.t ? null : { sec, el })) }}><QsIcon name="plus" size={14} /></button>}
+              {sec.items.length > 0 && <button className={'qspt-secadd' + (secPick && secPick.si === si && secPick.loai === loai ? ' on' : '')} title="Chọn công tác (tick + số lượng) hoặc thêm cả nhóm vào bảng" onClick={e => { e.stopPropagation(); setPtUi(s => (s.secPick && s.secPick.si === si && s.secPick.loai === loai ? { secPick: null } : { secPick: { si, loai, k: ptSecKey_(sec) }, detail: null, infoEdit: false })) }}><QsIcon name="plus" size={14} /></button>}
             </div>
             {!col && loai === 'dt_vattu' && vtCat && !shown.length && (
               <div className="qspt-nccempty">Nhóm này không có vật tư "{(VT_HANG_MUC.find(c => c[0] === vtCat) || [])[1]}"</div>
@@ -374,7 +376,7 @@ export function PtLibrary() {
             {!col && shown.length > 0 && (
               <div className="qspt-items">
                 {shown.map(({ a, ii }) => {
-                  const dg = ptLibDg_(sec, a, ovr)
+                  const dg = ctAn_(ctOf_(a), 'dg') ? 0 : ptLibDg_(sec, a, ovr)   // giá ẩn theo người tạo: hiện "—"
                   const on = !!(detail && detail.si === si && detail.ii === ii)
                   const inf = ptInfo_(infoU, String(a[0]))
                   const coTL = !!(inf.anh || inf.ts || inf.pv || inf.tl || inf.model)
@@ -388,7 +390,7 @@ export function PtLibrary() {
                     <div key={ii} className={`qspt-it${on ? ' on' : ''}${da ? ' da' : ''}${dragK === k ? ' dragging' : ''}`}
                       title={coInfo ? 'Bấm để xem thông tin công tác · kéo để thả vào bảng' : 'Kéo để thả vào bảng'} draggable
                       onDragStart={e => dragStart(e, sec, a, k)} onDragEnd={dragEnd}
-                      onClick={coInfo ? () => setPtUi({ detail: { si, ii }, infoEdit: false }) : undefined}>
+                      onClick={coInfo ? () => setPtUi({ detail: { si, ii }, secPick: null, infoEdit: false }) : undefined}>
                       <div className="qspt-it-nm" title={(ctr && ctr.maSP ? ctr.maSP + ' · ' : '') + String(a[0]).replace(/\n/g, ' ') + (gc ? (' — ' + gc) : '')}>
                         {ctr && ctr.maSP ? <span className="qspt-it-ma">{ctr.maSP}</span> : null}
                         {String(a[0]).split('\n')[0]}
@@ -420,55 +422,7 @@ export function PtLibrary() {
           </div>
         )
       })}
-      {pick && <SecPick sec={pick.sec} anchor={pick.el} phanTho={phanTho} ovr={ovr} onClose={() => setPick(null)} />}
     </div>
-  )
-}
-
-/* Hộp chọn công tác của 1 nhóm (nút + ở tên nhóm - MarkUp 2026-11-26): tick từng công tác + số lượng rồi "Thêm N đã chọn",
-   hoặc "Thêm cả nhóm" (combo, như trước: bỏ qua công tác đã có trong bảng) */
-function SecPick({ sec, anchor, phanTho, ovr, onClose }) {
-  const [sel, setSel] = useState({})   // ii -> số lượng (chuỗi); có khoá = đã tick
-  const qtyMode = sec.mode === 'item' ? 'Khối lượng' : ((sec.mode === 'area' || sec.mode === 'area0') ? 'Diện tích' : '')
-  const goc = a => (sec.mode === 'item' ? ptVal_(sec, a, 'kl', ovr) : ((sec.mode === 'area' || sec.mode === 'area0') ? ptVal_(sec, a, 'dt', ovr) : ''))
-  const ks = Object.keys(sel)
-  const tick = (ii, a) => setSel(s => { const n = { ...s }; if (ii in n) delete n[ii]; else n[ii] = String(goc(a) || (sec.mode === 'item' ? 1 : '')); return n })
-  const allOn = sec.items.length > 0 && ks.length === sec.items.length
-  const tickAll = () => setSel(allOn ? {} : Object.fromEntries(sec.items.map((a, ii) => [ii, String(goc(a) || (sec.mode === 'item' ? 1 : ''))])))
-  const them = () => { ptAddPicked(sec, ks.map(k => ({ a: sec.items[k], sl: sel[k] }))); onClose() }
-  return (
-    <Pop anchor={anchor} width={380} onClose={onClose} className="qspt-pick" keepOpenOn=".qspt-secadd">
-      <PopHead title={'Chọn công tác · ' + String(sec.t).split('\n')[0]} onClose={onClose} />
-      <div className="qspt-pick-hd">
-        <label><input type="checkbox" checked={allOn} onChange={tickAll} /> Chọn tất cả ({sec.items.length})</label>
-        {qtyMode && <span>{qtyMode}</span>}
-      </div>
-      <div className="qspt-pick-ls">
-        {sec.items.map((a, ii) => {
-          const on = ii in sel, da = ptDaCo_(sec, a, phanTho)
-          return (
-            <div key={ii} className={'qspt-pick-it' + (on ? ' on' : '')}>
-              <label>
-                <input type="checkbox" checked={on} onChange={() => tick(ii, a)} />
-                <span className="nm" title={String(a[0])}>{String(a[0]).split('\n')[0]}</span>
-                {da && <em title="Đã có trong bảng - thêm nữa sẽ thành dòng mới">đã thêm</em>}
-              </label>
-              {qtyMode && (
-                <span className="sl">
-                  <input type="number" min="0" step="any" disabled={!on} value={on ? sel[ii] : ''} placeholder={String(goc(a) || '')}
-                    onChange={e => { const v = e.target.value; setSel(s => ({ ...s, [ii]: v })) }} />
-                  <i>{a[1] || ''}</i>
-                </span>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <div className="qspt-pick-ft">
-        <button type="button" className="qs-modal-btn" onClick={() => { ptAddToSec(sec); onClose() }} title="Thêm mọi công tác của nhóm (bỏ qua công tác đã có trong bảng)">Thêm cả nhóm</button>
-        <button type="button" className="qs-modal-btn primary" disabled={!ks.length} onClick={them}>Thêm {ks.length || ''} đã chọn</button>
-      </div>
-    </Pop>
   )
 }
 
@@ -499,7 +453,7 @@ export function PtSidePop({ kind, onClose, anchorRef }) {
         {favs.length ? (
           <div className="qspt-fplist">
             {favs.map(({ sec, a, c }, i) => {
-              const dg = Number(ptLibDg_(sec, a, ovr)) || 0
+              const dg = ctAn_(c, 'dg') ? 0 : Number(ptLibDg_(sec, a, ovr)) || 0
               return (
                 <div key={i} className="qspt-fpit">
                   <div className="nm">{String(a[0]).split('\n')[0]}<span>{String(sec.t || '').split('\n')[0]}</span></div>

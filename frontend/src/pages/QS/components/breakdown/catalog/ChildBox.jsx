@@ -2,6 +2,7 @@ import Icon from '../../../../../components/ui/Icon'
 import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
+import { prodGiaHid } from '../../../lib/itemCols.js'
 import { spTenDay_ } from '../../../lib/catalogFilters.js'
 import { useQsItem } from '../../../state/qsAccess'
 
@@ -28,7 +29,7 @@ export default function ChildBox({ title, n, cls, rows, foot }) {
                 {r.phu ? <span className="qs-bdc-ccr-r"><i>{r.phu}</i></span> : null}
                 {r.gc ? <span className="qs-bdc-ccr-gc">Ghi chú: {r.gc}</span> : null}
               </span>
-              {coGia && <span className="qs-bdc-ccr-p">{money(x.donGiaBan)} đ</span>}
+              {coGia && !prodGiaHid(x) && <span className="qs-bdc-ccr-p">{money(x.donGiaBan)} đ</span>}
               <button className="qs-bdc-ccr-add" title="Thêm vào bóc tách" onClick={e => { e.stopPropagation(); r.onAdd() }}><Icon name="plus" size={13} stroke={2.8} /></button>
             </div>
           )

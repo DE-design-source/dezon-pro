@@ -8,7 +8,7 @@ import { downloadPost } from '../../../api/files'
 import { getState, setState, reloadLines, syncProj, newTmpId, isTmp, lineOf_ } from '../../../state/store'
 import { addLine, updateLine, moveLine, updateProject, lineFieldsDenied, denyLineFields } from '../../../state/qsGuard'
 import { denyQs, lineTab, qsHasCats, qsItem } from '../../../state/qsAccess'
-import { colDenied, colEditableAt, lineVisible } from '../../../lib/itemCols.js'
+import { colDenied, colEditableAt, lineVisible, prodGiaHid } from '../../../lib/itemCols.js'
 import { lnDiff_ } from '../../../lib/bocSync.js'
 import { son2Live } from './son2Cols.js'
 import { projDataSet_ } from '../../../state/projData'
@@ -18,6 +18,8 @@ import { nodeName, customGroups } from '../../../lib/tree.js'
 import { FR_FIELDS, tkSheetCo_, tkSheetLbl_ } from '../../../lib/columns.js'
 import { floorsList, CHUA_PHAN_TANG } from '../../../lib/sheetModel.js'
 import { spBocOk_, spSon2_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
+import { LINE_OWNER_AN } from './tkModel'
+import { lineAnChan } from '../../../lib/lineOwner.js'
 
 const cur = () => getState().cur
 /* Quyền theo hạng mục của Bóc tách: cột key sửa được ở dòng l (tab không đặt hạng mục -> luôn được, theo quyền cột như cũ) */
@@ -51,7 +53,19 @@ export async function addProdObj(p, opts = {}) {
     toast('+' + sl + ' số lượng: ' + p.ten)
     return { lineId: same.lineId, merged: true }
   }
+  const giaAn = prodGiaHid(p)
   const b = addProdBuild_(p, S.products, nd, floor, sl, sheet, node, newTmpId())
+  /* giá bị ẩn theo người tạo (số đã thành 0): không gửi giá, máy chủ tự điền (SP theo recordId, công tác theo extra.ctId);
+     dòng tạm trống đúng các ô máy chủ ẩn. SP dựng từ công tác: chỉ bỏ nhóm bị ẩn (máy chủ chỉ điền nhóm đó) */
+  if (giaAn) {
+    const an = Array.isArray(p._an) ? p._an : []
+    const bo = p.ctId != null && p.ctId !== ''
+      ? (an.indexOf('donGiaVon') >= 0 ? ['donGiaVon', 'chietKhau'] : []).concat(an.indexOf('donGiaBan') >= 0 ? ['donGiaBan'] : [])
+      : ['donGiaVon', 'chietKhau', 'donGiaBan', 'giaBanLe', 'ckDaiLy', 'gia']
+    bo.forEach(k => { delete b.prod[k] })
+    delete b.prod._an
+    b.temp._an = LINE_OWNER_AN.slice()
+  }
   toast('Đã thêm: ' + p.ten + (sl > 1 ? (' ×' + sl) : ''))
   const pending = addLine(b.prod, sl, b.temp)      // dòng tạm vào bảng ngay trong lần gọi này
   if (opts.onTemp) opts.onTemp(b.temp.lineId)
@@ -129,14 +143,18 @@ export async function applyEdits(edits, nhan) {
   if (tam) toast(tam + ' dòng vừa thêm đang lưu — chưa áp thay đổi cho các dòng đó, thử lại sau 1–2 giây')
   const byId = {}
   edits.forEach(e => { if (!e || !e.fields) return; byId[e.id] = { ...(byId[e.id] || {}), ...e.fields } })
-  const ids = Object.keys(byId); if (!ids.length) { toast('Không có ô nào sửa được'); return 0 }
+  // dòng bị ẩn giá theo người tạo / NCC: đổi hạng mục / NCC / thương hiệu / nguồn bị máy chủ chặn -> bỏ ra, báo số dòng bỏ qua
+  let anBo = 0, anMsg = ''
+  Object.keys(byId).forEach(id => { const m = lineAnChan(lineOf_(id), byId[id]); if (m) { anBo++; anMsg = m; delete byId[id] } })
+  const boQua = anBo ? (' · bỏ qua ' + anBo + ' dòng bị ẩn giá') : ''
+  const ids = Object.keys(byId); if (!ids.length) { toast(anBo ? anMsg : 'Không có ô nào sửa được'); return 0 }
   if (ids.length > 60 && !await qsConfirm('Thao tác này sửa ' + ids.length + ' dòng. Tiếp tục?')) return 0
   let loi = 0
   for (let i = 0; i < ids.length; i += 6) {
     const rs = await Promise.all(ids.slice(i, i + 6).map(id => updateLine(id, byId[id])))
     rs.forEach(r => { if (!r) loi++ })
   }
-  toast((nhan || 'Đã cập nhật') + ' · ' + ids.length + ' dòng' + (loi ? (' · ' + loi + ' dòng lỗi') : ''))
+  toast((nhan || 'Đã cập nhật') + ' · ' + ids.length + ' dòng' + (loi ? (' · ' + loi + ' dòng lỗi') : '') + boQua)
   return ids.length
 }
 export function bulkSheet(ids, v) {
@@ -228,8 +246,10 @@ export async function pickProduct(lineId, p) {
   if (denyLineFields(PICK_F, 'Chưa đổi được sản phẩm')) return
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return }
   const g = giaDongTuSP_(p, getState().products)
+  // recordId: SP mới là nguồn của dòng (máy chủ đặt extra.spId, bỏ spId / ctId cũ) để quyền theo người tạo tìm đúng người tạo
+  const rid = p.recordId != null && p.recordId !== '' ? { recordId: String(p.recordId) } : {}
   await updateLine(lineId, { ten: p.ten, thuongHieu: p.thuongHieu, ncc: p.ncc, maSP: p.ma, kichThuoc: p.kichThuoc, moTa: p.moTa, dvt: p.dvt || 'Cái',
-    donGiaVon: g.donGiaVon, donGiaBan: g.donGiaBan, hinhAnh: p.hinhAnh, loai: p.hangMuc, chietKhau: g.chietKhau })
+    donGiaVon: g.donGiaVon, donGiaBan: g.donGiaBan, hinhAnh: p.hinhAnh, loai: p.hangMuc, chietKhau: g.chietKhau, ...rid })
   toast('Đã chọn: ' + p.ten)
 }
 /* form: {ten, nhom, hangMuc, thuongHieu, ncc, ma, kichThuoc, dvt, gia, moTa, hinhAnh}; trả true khi xong (đóng hộp) */

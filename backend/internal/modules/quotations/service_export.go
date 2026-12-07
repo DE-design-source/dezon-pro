@@ -242,15 +242,20 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 		}
 		nameCell.set(runs)
 		nameCell.align(xAlign{Wrap: true, V: "middle"})
+		an := dongAn(cv, "chiPhi") // mục sửa tay bị ẩn theo người tạo: để trống, không in 0
 		costCell := ws.cell(r, 3)
-		costCell.set(val)
+		if !an {
+			costCell.set(val)
+		}
 		costCell.numFmt(fmtInt)
 		costCell.align(xAlign{H: "right"})
 		costCell.font(xFont{Name: "Arial", Bold: lvl <= 2})
 		pctCell := ws.cell(r, 4)
-		if total > 0 {
+		switch {
+		case an:
+		case total > 0:
 			pctCell.set(val / total)
-		} else {
+		default:
 			pctCell.set(0.0)
 		}
 		pctCell.numFmt("0.0%")
@@ -422,12 +427,14 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 		if len(sup) > 0 {
 			first = supText(sup[0])
 		}
-		ratio := 0.0
-		if total32 > 0 {
+		var cp, ratio any = chiPhi, 0.0
+		if dongAn(cov, "chiPhi") { // mục sửa tay bị ẩn theo người tạo: để trống, không in 0
+			cp, ratio = nil, nil
+		} else if total32 > 0 {
 			ratio = chiPhi / total32
 		}
 		data = append(data, []any{s, jsval.Or(jsval.Get(cov, "hangMuc"), s), jsval.Or(jsval.Get(cov, "moTa"), ""), "gói", 1.0, "",
-			chiPhi, ratio, first})
+			cp, ratio, first})
 		for k := 1; k < len(sup); k++ {
 			data = append(data, []any{"", "", "", "", "", "", "", "", supText(sup[k])})
 		}
@@ -540,8 +547,10 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 		}
 		tt := jsval.Get(l, "thanhTienBan")
 		g.items = append(g.items, l)
-		g.sub = jsAdd(g.sub, tt)
-		catTotal = jsAdd(catTotal, tt)
+		if !dongAn(l, "thanhTienBan") { // thành tiền bị ẩn theo người tạo không vào dòng cộng
+			g.sub = jsAdd(g.sub, tt)
+			catTotal = jsAdd(catTotal, tt)
+		}
 	}
 
 	r := 1
@@ -605,22 +614,24 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 			for ci, c := range excols {
 				cell := ws.cell(r, ci+1)
 				ks, _ := c.K.(string)
-				switch ks {
-				case "stt":
-					cell.set(float64(idx + 1))
-				case "hinhAnh":
+				switch {
+				case dongAn(l, jsval.ToString(c.K)): // ô giá bị ẩn theo người tạo sản phẩm nguồn (khoá như nhánh default)
 					cell.set("")
-				case "soLuong":
+				case ks == "stt":
+					cell.set(float64(idx + 1))
+				case ks == "hinhAnh":
+					cell.set("")
+				case ks == "soLuong":
 					cell.set(jsval.Get(l, "soLuong"))
-				case "donGiaBan": // đơn giá NET -> đơn giá x SL = thành tiền
+				case ks == "donGiaBan": // đơn giá NET -> đơn giá x SL = thành tiền
 					if coDonGia(l) {
 						cell.set(jsval.Get(l, "donGia"))
 					} else {
 						cell.set(jsval.Get(l, "donGiaBan"))
 					}
-				case "thanhTienBan":
+				case ks == "thanhTienBan":
 					cell.set(jsval.Get(l, "thanhTienBan"))
-				case "vat": // VAT % của dòng (phiếu IT #63): extra.vatPct, chưa đặt thì % của hạng mục
+				case ks == "vat": // VAT % của dòng (phiếu IT #63): extra.vatPct, chưa đặt thì % của hạng mục
 					if v, ok := lineVatPct(l); ok {
 						cell.set(v)
 					} else if vatPct >= 0 {
@@ -699,7 +710,9 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 			vl = max(vatPct, 0)
 		}
 		pcts[vl] = true
-		vatDong += nz(jsval.Get(l, "thanhTienBan")) * vl / 100
+		if !dongAn(l, "thanhTienBan") {
+			vatDong += nz(jsval.Get(l, "thanhTienBan")) * vl / 100
+		}
 	}
 	if (vatPct >= 0 || rieng) && !anTT {
 		vat := qscore.Round0(nz(catTotal) * vatPct / 100)
@@ -770,7 +783,8 @@ func secItems(sec any, method string) ([]any, error) {
 // buildPhanThoSheet (X:366-448). Bảng phần thô nằm ở máy người dùng nên client gửi kèm:
 // pt = [{ten, tt, items: [{n, dvt, kl, dgnt, ttnt, dg, tt, gc}]}].
 // anNT (chỉ bản Go): không được xem giá nhà thầu -> không in 2 cột này dù client gửi kèm.
-func buildPhanThoSheet(ws *xSheet, p *omap.Map, pt []any, anNT bool) error {
+// anChu (chỉ bản Go, có luật theo người tạo): ô giá bị ẩn theo "_an" của dòng / tổng hạng mục có "_an":["up"] để trống, không in 0.
+func buildPhanThoSheet(ws *xSheet, p *omap.Map, pt []any, anNT, anChu bool) error {
 	// Giá NHÀ THẦU là số nội bộ: chỉ in 2 cột này khi client GỬI KÈM dgnt (đã bật "in cột nội bộ").
 	coNT := false
 tim:
@@ -830,7 +844,9 @@ tim:
 		tt := jsval.Num0(prop(sec, "tt"))
 		ws.cell(row, 1).set(float64(si + 1))
 		ws.cell(row, 2).set(jsval.StrOr(prop(sec, "ten"), ""))
-		ws.cell(row, n-1).set(tt)
+		if !anChu || !ptAnCo(sec, "up") {
+			ws.cell(row, n-1).set(tt)
+		}
 		for i := 1; i <= n; i++ {
 			c := ws.cell(row, i)
 			c.fill(mauGHead)
@@ -856,6 +872,8 @@ tim:
 					c.set(float64(ii + 1))
 				case jsval.IsNullish(it):
 					return typeErrRead(it, col.K)
+				case col.Fmt != "" && anChu && ptItAn(it, col.K):
+					// ô giá bị ẩn theo người tạo: để trống
 				case col.Fmt != "":
 					c.set(jsval.Num0(prop(it, col.K)))
 				default:
@@ -989,6 +1007,11 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 	if err != nil {
 		return nil, nil, err
 	}
+	if h != nil && h.own != nil { // quyền theo người tạo: dòng bị ẩn giá để trống ô giá (dongAn)
+		if q.Lines, err = h.own(q.Lines); err != nil {
+			return nil, nil, err
+		}
+	}
 	p := omap.New()
 	if q.Project != nil {
 		p = q.Project.Clone()
@@ -1047,7 +1070,13 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 	if err != nil {
 		return nil, nil, err
 	}
-	if h != nil && h.cat != nil { // quyền hạng mục: chi phí mục lá không gồm dòng của hạng mục bị ẩn
+	if h != nil && h.own != nil { // quyền theo người tạo (gồm cả hạng mục): mục lá lấy tổng dòng / Phần thô thấy được hiện tại (Tờ bìa, 3.2)
+		oc, err := h.ownCov()
+		if err != nil {
+			return nil, nil, err
+		}
+		all = ownerCoverRows(all, q.Lines, h.catHidden, oc)
+	} else if h != nil && h.cat != nil { // quyền hạng mục: chi phí mục lá không gồm dòng của hạng mục bị ẩn
 		all = catCoverCost(all, q.Lines, h.catHidden)
 	}
 	cover := []any{}
@@ -1087,7 +1116,7 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		if ws, err = wb.addWorksheet("3.1 Phần thô"); err != nil {
 			return nil, nil, err
 		}
-		if err := buildPhanThoSheet(ws, p, pt, h != nil && h.pt); err != nil {
+		if err := buildPhanThoSheet(ws, p, pt, h != nil && h.pt, h != nil && h.own != nil); err != nil {
 			return nil, nil, err
 		}
 	}

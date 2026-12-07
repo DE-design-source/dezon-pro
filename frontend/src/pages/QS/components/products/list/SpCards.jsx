@@ -3,7 +3,7 @@ import ProductThumb from '../../common/ProductThumb'
 import { imgUrl } from '../../../api/files'
 import { money } from '../../../lib/format.js'
 import { spColVal_, spKey_ } from './spModel'
-import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe } from './spItems'
+import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe, spGiaHid } from './spItems'
 
 /* Chế độ xem Lưới (thẻ như trang thương mại điện tử) và Danh sách (mỗi SP 1 hàng ngang, ảnh lớn + thông số chính) của tab Danh sách SP.
    Cùng dữ liệu / phân trang / chọn nhiều với bảng (SpTable); bỏ các dòng phụ của combo (dòng SP đi kèm, ghi chú, tổng combo).
@@ -22,7 +22,7 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
   return (
     <div className={`qspl-cards ${layout}`} data-sp-wrap="1">
       {items.map(r => {
-        const p = r.p, key = spKey_(p), isSel = !!sel[key], n = skuCount(p)
+        const p = r.p, key = spKey_(p), isSel = !!sel[key], n = skuCount(p), an = spGiaHid(p)   // an: giá bị ẩn theo người tạo
         const specs = layout === 'list' ? specCols.map(c => [c.label, spColVal_(p, c.e.col)]).filter(x => x[1] !== '' && x[1] != null) : []
         return (
           <div key={key} className={`qspl-pc${isSel ? ' sel' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
@@ -55,9 +55,9 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
             </div>
             <div className="qspl-pc-foot">
               <div className="qspl-pc-price">
-                {dl && <b>{money(p.donGiaBan)}<span className="unit">đ</span></b>}
-                {dl && le && Number(p.giaBanLe) > Number(p.donGiaBan) && <s>{money(p.giaBanLe)}đ</s>}
-                {!dl && le && <b>{money(p.giaBanLe)}<span className="unit">đ</span></b>}
+                {dl && !an && <b>{money(p.donGiaBan)}<span className="unit">đ</span></b>}
+                {dl && le && !an && Number(p.giaBanLe) > Number(p.donGiaBan) && <s>{money(p.giaBanLe)}đ</s>}
+                {!dl && le && !an && <b>{money(p.giaBanLe)}<span className="unit">đ</span></b>}
               </div>
               <div className="qspl-pc-acts" onClick={e => e.stopPropagation()}>
                 {canDuyet && !p.spChung && <button type="button" className={`qspl-act ${p.daDuyet ? 'undo' : 'ok'}`} title={p.daDuyet ? 'Bỏ duyệt' : 'Duyệt sản phẩm này'} onClick={() => on.duyet(p)}><QsIcon name="check" size={15} /></button>}

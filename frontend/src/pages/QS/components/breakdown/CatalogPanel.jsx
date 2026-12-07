@@ -13,6 +13,7 @@ import { setState } from '../../state/store'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { money, ptQty } from '../../lib/format.js'
+import { prodGiaHid } from '../../lib/itemCols.js'
 import { nodeName } from '../../lib/tree.js'
 import { coSpec_, nganhCuaSP_, dbLabelMaps_ } from '../../lib/productFields.js'
 import {
@@ -193,7 +194,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
       const nm = document.createElement('span'); nm.className = 'qs-bdc-ghost-nm'; nm.textContent = p.ten || ''
       const pr = document.createElement('span'); pr.className = 'qs-bdc-ghost-pr'; pr.textContent = (sl > 1 ? sl + ' × ' : '') + money(p.donGiaBan) + ' đ'
       b.appendChild(nm)
-      if (coGia) b.appendChild(pr)
+      if (coGia && !prodGiaHid(p)) b.appendChild(pr)
       else if (sl > 1) { pr.textContent = '× ' + sl; b.appendChild(pr) }
       g.appendChild(b)
       const ad = document.createElement('span'); ad.className = 'qs-bdc-ghost-add'; ad.textContent = '+ Thả vào bảng'; g.appendChild(ad)
@@ -270,7 +271,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
         </div>
         <div className="qs-bd-product-main">
           <div className="qs-bd-product-name">{spTenDay_(p)}</div>
-          {coGia && <div className="qs-bd-product-price">{money(p.donGiaBan)} đ</div>}
+          {coGia && !prodGiaHid(p) && <div className="qs-bd-product-price">{money(p.donGiaBan)} đ</div>}
         </div>
         <div className="qs-bd-product-actions">
           <button className={`qs-bd-heart${p.yeuThich ? ' on' : ''}`} title={p.yeuThich ? 'Bỏ khỏi sản phẩm yêu thích' : 'Thêm vào sản phẩm yêu thích'}
@@ -318,7 +319,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
       else {
         const ds = c.list.filter(spBocOk_)
         const an = c.list.length - ds.length
-        const tong = ds.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1), 0)
+        const tong = ds.reduce((a, x) => a + (prodGiaHid(x) ? 0 : (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1)), 0)   // giá ẩn theo người tạo: bỏ qua
         out.push(
           <ChildBox key={'c' + i} title="Sản phẩm đi kèm" n={ds.length}
             rows={ds.map((x, j) => {

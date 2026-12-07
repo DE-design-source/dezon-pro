@@ -323,6 +323,7 @@ html[data-theme="dark"] .qs-tk-lnupd{background:#3a2c0a;}
 .qs-tk-agcol{display:flex; flex-direction:column; align-items:center; gap:4px; padding:4px 0;}
 .qs-tk-agx{width:20px; height:20px; padding:0; border:1px solid #f3b8b3; border-radius:5px; background:#fdecec; color:#d93025; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
 .qs-tk-agx:hover{background:#d93025; border-color:#d93025; color:#fff;}
+.qs-tk-agx:disabled{opacity:.55; cursor:not-allowed; background:var(--danger-tint); border-color:var(--border); color:var(--danger);}
 .qs-tk-agdrag{width:20px; height:20px; border:1px solid var(--border); border-radius:5px; background:var(--surface); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; cursor:grab;}
 .qs-tk-agdrag:hover{color:var(--dash-accent); border-color:var(--dash-accent);}
 .qs-tk-agdrag:active{cursor:grabbing;}

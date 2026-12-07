@@ -17,7 +17,7 @@ import { donGiaCK_, ttBan_ } from '../../lib/calc.js'
 import {
   bgOptSet_ as bgOptNew_, bgToggleAn_, bgMauDat_ as bgMauChon_, coverTayMap_, bgOpt_, coverEditVal_, coverAddBig_, coverAddSmall_,
   coverCosts, coverHasChild, areaSetVal_, areaCompute_, areaApplyFields_, bgChot_ as bgChotNew_, bgTong_, bgVatParts_, computeQuoteLocal,
-  bgSelCodes_, bgPTSecs_, bgAn_, bgSub_, bgOrg_, bgHist_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_,
+  bgSelCodes_, bgPTSecs_, bgAn_, bgSub_, bgOrg_, bgHist_, bgHistAnTong_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_,
 } from '../../lib/quote.js'
 import { exportBaoGiaOpts, logoXuat_ } from './quoteApi'
 import {
@@ -258,7 +258,7 @@ export async function doExport(fmt, lech) {
     const rows = m.full.cover || []
     if (rows.length) {
       const cc = coverCosts(m.full)
-      const nr = rows.map(r => (coverHasChild(rows, r.stt) ? r : { ...r, chiPhi: cc.cost[r.stt] }))
+      const nr = rows.map(r => (coverHasChild(rows, r.stt) || cc.an[r.stt] ? r : { ...r, chiPhi: cc.cost[r.stt] }))   // mục bị ẩn chi phí: gửi nguyên (máy chủ giữ số đang lưu)
       coverCancelPending()
       // như coverSave: lưu lỗi -> hoàn tác nhãn tay của mục thuộc lần này, ô về bản đã lưu, rồi ném tiếp để báo lỗi
       const dang = coverLanDang_(); const lan = coverBatDauGhi_()
@@ -371,9 +371,12 @@ export function bgHistDiff(ver) {
     them.map(l => '＋ ' + (l.ten || '') + tienL(l)),
     bo.map(l => '－ ' + (l.ten || '') + tienL(l)),
     doi.map(x => '± ' + (x.l.ten || '') + ': ' + x.ds.join(', ') + (okTT ? ' (' + (x.tien > 0 ? '+' : '') + money(x.tien) + ' đ)' : '')))
+  // tổng phiên bản bị ẩn theo người tạo (_an): không hiện tổng và chênh lệch (tránh suy ra giá dòng bị ẩn)
+  const an = bgHistAnTong_(v)
   const d = cq.total - v.tong
-  qsConfirm({ chiBao: true, nguyHiem: false, title: 'v' + v.ver + ' → hiện tại: ' + (d > 0 ? '+' : '') + money(d) + ' đ',
-    note: 'Tổng v' + v.ver + ': ' + money(v.tong) + ' đ · hiện tại: ' + money(cq.total) + ' đ\n'
+  qsConfirm({ chiBao: true, nguyHiem: false, title: 'v' + v.ver + ' → hiện tại' + (an ? '' : ': ' + (d > 0 ? '+' : '') + money(d) + ' đ'),
+    note: (an ? 'Không hiện tổng v' + v.ver + ' (có dòng bạn chưa được cấp quyền xem giá)' : 'Tổng v' + v.ver + ': ' + money(v.tong) + ' đ')
+      + ' · hiện tại: ' + money(cq.total) + ' đ\n'
       + them.length + ' dòng thêm · ' + bo.length + ' dòng bỏ · ' + doi.length + ' dòng đổi số lượng / giá'
       + (dong.length ? '' : '\nKhông khác nhau về dòng hàng (có thể khác tờ bìa / điều khoản).'),
     dong })

@@ -7,7 +7,7 @@
    PT_LOAI_NGAN / ptLoaiLabel_ / ptLoaiNgan_ sanpham.js:1326-1328 */
 import { parseWatt, parseKelvin } from '../../../lib/catalogFilters.js'
 import { nganhCuaSP_, specNganh_, vsChip_, vsNhom_, vsVal_ } from '../../../lib/productFields.js'
-import { PT_LOAI, ptLoaiGop_, ctSyncTemplate_, ctOf_, ptLibDg_ } from '../../../lib/phantho.js'
+import { PT_LOAI, ptLoaiGop_, ctSyncTemplate_, ctOf_, ctAn_, ptLibDg_ } from '../../../lib/phantho.js'
 
 // khoá 1 SP trong danh mục (recordId, dự phòng mã) - dùng cho combo, yêu thích, kéo thả
 export function catCbKey_(p){ return String((p&&(p.recordId||p.ma))||''); }
@@ -132,9 +132,10 @@ function pdSpecsSon_(p, specs, ng){
     var kpi=SON.KPI.filter(function(lb){ return lb==='@HẠNG MỤC' || co.indexOf(lb)>=0; }).map(function(lb){
       if(lb==='@HẠNG MỤC') return ['Hạng mục', SON.chuanHM(p.hangMuc)||p.hangMuc||'—'];
       return [SON.METRIC[lb][1], vsVal_(p,lb,specs)||'—']; });
+    // Sơn test: Mô tả sản phẩm xếp sau khối tính chất lý hoá
     return [sec_('Key Product Info|Thông tin chính', kpi),
-      bullets_('Mô tả sản phẩm','',p.tinhNang),
-      sec_(SON.TEN_TK, rows(g.tk))];
+      sec_(SON.TEN_TK, rows(g.tk)),
+      bullets_('Mô tả sản phẩm','',p.tinhNang)];
   }
   return [sec_('Key Product Info|Thông tin chính',
       rows(g.chinh).concat([['Dòng sản phẩm',p.dongSanPham||SON.chuanHM(p.hangMuc)||p.hangMuc],['Hạng mục',SON.MUC]])),
@@ -196,7 +197,7 @@ export function ctSecsOfNode_(node, congTac){
   });
 }
 // đơn giá hiển thị của 1 công tác trong thư viện (công tác CSDL không có giá sửa tay)
-export function ctLibDg_(sec,a){ return ptLibDg_(sec,a,{}); }
+export function ctLibDg_(sec,a){ return ctAn_(ctOf_(a),'dg')?0:ptLibDg_(sec,a,{}); }   // giá ẩn theo người tạo: 0 = hiện "—"
 // đã có trong bảng bóc tách của đề mục đang chọn chưa
 export function ctDa_(lines, node, a){
   var ten=String(a[0]).split('\n')[0];
@@ -204,10 +205,16 @@ export function ctDa_(lines, node, a){
 }
 // SP tạm dựng từ 1 công tác để thêm vào bảng (phần dữ liệu của ctAddToBoc_)
 export function ctProdOf_(sec,a){
-  var c=ctOf_(a)||{}, dg=Number(c.dg)||ctLibDg_(sec,a)||0, von=Number(c.dgnt)||dg;
+  var c=ctOf_(a)||{}, dg=ctAn_(c,'dg')?0:(Number(c.dg)||ctLibDg_(sec,a)||0), von=ctAn_(c,'dgnt')?0:(Number(c.dgnt)||dg);
   var anh=String(c.hinhAnh||'').split('\n')[0];
-  return { ten:String(a[0]).split('\n')[0], ma:'', thuongHieu:'', ncc:c.ncc||'', moTa:String(c.gc||c.thongSo||'').trim(),
+  // giá ẩn theo người tạo: đánh dấu "_an" để addProdObj không gửi nhóm giá đó; ctId (gửi trong extra.ctId) để máy chủ tìm người tạo
+  // công tác và tự điền giá bị ẩn
+  var an=(ctAn_(c,'dgnt')?['donGiaVon']:[]).concat(ctAn_(c,'dg')?['donGiaBan']:[]);
+  var p={ ten:String(a[0]).split('\n')[0], ma:'', thuongHieu:'', ncc:c.ncc||'', moTa:String(c.gc||c.thongSo||'').trim(),
     kichThuoc:'', dvt:a[1]||c.dvt||'', hinhAnh:anh, donGiaVon:von, donGiaBan:dg, nhom:String(sec.t).split('\n')[0] };
+  if(c.id!=null && c.id!=='') p.ctId=String(c.id);
+  if(an.length) p._an=an;
+  return p;
 }
 export const PT_LOAI_NGAN={kt_chitiet:'KT chi tiết',kt_sobo:'KT sơ bộ',dt_nhancong:'DT · Nhân công',dt_vattu:'DT · Vật tư'};
 export function ptLoaiLabel_(v){ var m=PT_LOAI.filter(function(x){ return x[0]===ptLoaiGop_(v); })[0]; return m?m[1]:v; }

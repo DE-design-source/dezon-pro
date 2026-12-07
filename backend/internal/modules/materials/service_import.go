@@ -138,7 +138,7 @@ func (s *Service) ImportCommit(ctx context.Context, a *actor.Actor, products any
 		}
 		if jsval.Truthy(r.Val("updated")) {
 			updated++
-		} else {
+		} else if r.Val("updated") != false { // updated=false: trúng sản phẩm có sẵn nhưng không đổi gì (khongDoiChu)
 			inserted++
 		}
 	}

@@ -74,8 +74,20 @@ type Item struct {
 	Who   string    // cột Người tạo / Người sửa trên thẻ (họ tên); "" = không rõ. Mục sp_ghi_danh: số lượng + đơn vị
 	Extra string    // cột thứ 2 trên thẻ: khách hàng / nhà cung ứng / số sản phẩm / dự án + phiên bản báo giá
 	At    time.Time // thời điểm tạo / sửa (zero = không có)
-	Link  string    // tham số mở đúng đối tượng trên /qs (vd "da=DA-1&tab=boc", "sp=SP01"); "" = không có link
-	cat   string    // mã hạng mục của dòng bóc tách (mục sp_ghi_danh) để lọc theo phân quyền hạng mục
+	Link  string    // tham số mở đúng đối tượng trên /qs (vd "da=DA-1&tab=duan", "sp=SP01&spid=12"); "" = không có link
+	// Changes: nhãn ngắn các phần đã đổi trong khoảng (mục du_an_cap_nhat, sp_cap_nhat; tối đa contentMaxChanges nhãn,
+	// dư thì nhãn cuối "+k mục khác"); chỉ là tên phần / tên trường, không bao giờ mang giá trị. nil = không có.
+	Changes []string
+	// ProjLink: mục sp_ghi_danh - tham số mở dự án (bản nháp có dòng) trên /qs ("da=<mã>&tab=duan"); "" = không có.
+	ProjLink string
+	cat      string // mã hạng mục của dòng bóc tách (mục sp_ghi_danh) để lọc theo phân quyền hạng mục
+	// upd: mục du_an_cap_nhat - các phần đã đổi chưa cắt theo quyền (dòng bóc tách theo hạng mục) để "Xem tất cả" tính lại
+	// Changes / At / Link sau khi bỏ hạng mục bị ẩn với người xem. Không ra JSON / thẻ.
+	upd *contentProjUpd
+	// quyền theo người tạo (GET /lark-reports/items): khoá chủ (contracts.OwnerKey: người tạo + nhà cung cấp) của sản phẩm
+	// nguồn và mã SP của dòng (Title == ma: tên trống nên hiện mã). Thẻ gửi theo lịch không dùng; không ra JSON.
+	owners []string
+	ma     string
 }
 
 // Section: 1 mục nội dung của thẻ.

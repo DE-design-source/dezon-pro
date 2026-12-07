@@ -205,7 +205,7 @@ export default function ProductsPtMode({ catBtn, bandEl, lead, onAdd, onDock } =
     add: r => ptAddOne_(tpl, r),
     duyet: r => { const c = ctOfRow(r); if (c) ctDuyet_(c.id, !c.daDuyet) },
     editCt: r => { const c = ctOfRow(r); if (c) setDlg({ kind: 'ct', id: c.id }) },
-    del: r => { const c = ctOfRow(r); if (c) ctDelete_(c.id, r.ten) },
+    del: r => { const c = ctOfRow(r); if (c) ctDelete_(c.id, r.ten, c) },
     nhom: name => selFilter('ptNhom', name),
     save: (r, e, raw) => ptOvrSave(r, e, raw),
     // bấm đầu cột: tăng dần -> giảm dần -> bỏ sắp xếp (như bảng sản phẩm)

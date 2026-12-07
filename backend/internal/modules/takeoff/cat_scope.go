@@ -271,33 +271,41 @@ func catLnLocked(r contracts.CatRules, code string) bool {
 }
 
 // catScopeUpdate: fields của updateLine sau khi áp quyền hạng mục (đọc dòng đang lưu). Dòng đã mất -> f (hàm lõi trả null).
-func (s *Service) catScopeUpdate(ctx context.Context, r contracts.CatRules, lineID any, f *omap.Map) (*omap.Map, error) {
+// src khác nil (người có luật theo chủ): chọn sản phẩm thì giá lấy theo định danh dòng sau khi sửa (như scopeUpdate). Trả kèm
+// sản phẩm + nhóm số vừa điền vào trường bị đặt rỗng.
+func (s *Service) catScopeUpdate(ctx context.Context, r contracts.CatRules, lineID any, f, src *omap.Map) (*omap.Map, priceFill, error) {
+	var pf priceFill
 	rows, err := s.repo.FindLine(ctx, lineID)
 	if err != nil {
-		return nil, err
+		return nil, pf, err
 	}
 	if len(rows) == 0 || rows[0] == nil {
-		return f, nil
+		return f, pf, nil
 	}
 	cur := lineToObj(rows[0])
 	code := jsval.S(cur.Val("nhom"))
 	if err := catCheckRow(r, code, "edit"); err != nil {
-		return nil, err
+		return nil, pf, err
 	}
 	if f == nil {
-		return f, nil
+		return f, pf, nil
 	}
 	if to, ok := f.Get("nhom"); ok && jsval.S(to) != code {
 		if err := catCheckRow(r, jsval.S(to), "edit"); err != nil {
-			return nil, err
+			return nil, pf, err
 		}
 	}
 	// chọn sản phẩm khác cho dòng (pickProduct): giá đi kèm sản phẩm không tính là tự sửa; giá bị đặt rỗng lấy theo sản phẩm
+	// (recordId gửi kèm = đúng biến thể đã chọn)
 	var sp *omap.Map
 	if f.Has("maSP") && (f.Has("donGiaVon") || f.Has("chietKhau") || f.Has("donGiaBan")) {
+		rid, ma, like := f.Val("recordId"), f.Val("maSP"), f
+		if src != nil {
+			rid, ma, like = jsval.AsMap(src.Val("extra")).Val("spId"), src.Val("maSP"), src
+		}
 		var err error
-		if sp, err = s.findProduct(ctx, nil, f.Val("maSP"), f); err != nil {
-			return nil, err
+		if sp, err = s.findProduct(ctx, rid, ma, like); err != nil {
+			return nil, pf, err
 		}
 	}
 	out := f.Clone()
@@ -308,6 +316,7 @@ func (s *Service) catScopeUpdate(ctx context.Context, r contracts.CatRules, line
 		}
 		if v, ok := catPickVal(sp, fd.key, out); ok {
 			out.Set(fd.key, v)
+			pf = priceFill{sp, pf.h.or(keyHide(fd.key))}
 			continue
 		}
 		out.Delete(fd.key) // client chỉ thấy 0 / "": giữ bản đang lưu
@@ -320,9 +329,9 @@ func (s *Service) catScopeUpdate(ctx context.Context, r contracts.CatRules, line
 		if fd.key != "maSP" && sp != nil && sameVal(v, productVal(sp, fd.key), fd.num) {
 			continue // giá trị đi kèm sản phẩm vừa chọn
 		}
-		return nil, deniedErr(fd.label)
+		return nil, pf, deniedErr(fd.label)
 	}
-	return out, nil
+	return out, pf, nil
 }
 
 // catPickVal: giá trị của khoá giá k bị đặt rỗng khi chọn sản phẩm sp (như fillFromProduct). Không chọn sản phẩm / sản phẩm chưa có
@@ -354,8 +363,9 @@ var catAddKey = map[string]string{"maSP": "ma", "donGia": "", "thanhTienVon": ""
 
 // fillAddCat: nhân bản / hoàn tác xoá (payload là 1 dòng, như fillAdd) của người có trường bị đặt rỗng theo hạng mục: các trường đó
 // lấy theo dòng nguồn (dòng vừa xoá hoặc đang có của dự án), không ghi 0 / "" đè số thật. Không phải bản sao dòng / không tìm
-// thấy nguồn / hạng mục không bị đặt rỗng gì -> p, soLuong nguyên vẹn.
-func (s *Service) fillAddCat(ctx context.Context, a *actor.Actor, r contracts.CatRules, maDA any, p *omap.Map, soLuong any) (*omap.Map, any, error) {
+// thấy nguồn / hạng mục không bị đặt rỗng gì -> p, soLuong nguyên vẹn. Người có luật theo chủ (ow khác nil): dòng mới mang đúng
+// nguồn (extra.spId / ctId) của dòng nguồn, và số vừa chép từ nguồn bị ẩn theo chủ thì dòng sẽ lưu phải còn bị ẩn, không -> 403.
+func (s *Service) fillAddCat(ctx context.Context, a *actor.Actor, r contracts.CatRules, ow *ownerView, maDA any, p *omap.Map, soLuong any) (*omap.Map, any, error) {
 	if jsval.Truthy(p.Val("recordId")) || !(p.Has("maDA") || p.Has("thanhTienBan")) {
 		return p, soLuong, nil
 	}
@@ -372,6 +382,7 @@ func (s *Service) fillAddCat(ctx context.Context, a *actor.Actor, r contracts.Ca
 		return p, soLuong, nil
 	}
 	out := p.Clone()
+	var filled lineHide
 	for i, fd := range catFields {
 		if !c.blank[i] {
 			continue
@@ -385,6 +396,13 @@ func (s *Service) fillAddCat(ctx context.Context, a *actor.Actor, r contracts.Ca
 			soLuong = src.Val("soLuong")
 		case k != "":
 			out.Set(k, src.Val(fd.key))
+			filled = filled.or(keyHide(fd.key))
+		}
+	}
+	copyIdent(out, src) // giá chép từ dòng nguồn chỉ đi cùng định danh của chính dòng đó
+	if ow != nil {
+		if !ow.hideOf(addedLine(out)).covers(ow.hideOf(src).and(filled)) {
+			return nil, nil, apperr.Forbidden(msgSrcLech)
 		}
 	}
 	return out, soLuong, nil

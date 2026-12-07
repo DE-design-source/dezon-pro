@@ -5,7 +5,7 @@ import { qsHasCats, useQsCan, useQsCat, useQsItem } from '../state/qsAccess'
 import { colDenied, colOkAt, lineVisible, visibleLines } from '../lib/itemCols.js'
 import { useQsStore } from '../state/store'
 import { giaLechList_ } from '../lib/bocSync.js'
-import { coverCosts } from '../lib/quote.js'
+import { coverCosts, bgHist_ } from '../lib/quote.js'
 import { useTkCols } from './breakdown/sheet/tkCols'
 import { PriceSyncModal } from './breakdown/sheet/SyncPops'
 import { useQuoteUi, coverEnsure, bgSelAll_ } from './quote/quoteState'
@@ -17,6 +17,7 @@ import CoverEditor from './quote/CoverEditor'
 import DetailEditor, { AreaTable } from './quote/DetailEditor'
 import { HistoryModal, VersionView } from './quote/HistoryModal'
 import { bgChu_ } from './quote/docCss'
+import { qsToast } from './common/dialogs'
 import { useTuyMau } from './quote/tuyMau'
 import { hDoSub_, hDoVer_ } from './quote/docModel'
 import './quote/quote.css'
@@ -25,7 +26,7 @@ import './quote/quote.css'
    drawBaogia 794-827) và chế độ "Chỉnh sửa" = tờ bìa sửa trực tiếp + bảng diện tích + bảng chi tiết (828-865).
    Dữ liệu: dòng của dự án (store), tờ bìa (API cover), projData bgCfg / bgHist / bgOrg / area; giao diện trong quote/quoteState. */
 export default function QuoteTab() {
-  const { cur, lines, projData, projects, products, node, panelVisible, visibleSeq } = useQs()
+  const { cur, lines, projData, projects, products, node, panelVisible, visibleSeq, consumeIntent, status } = useQs()
   const congTy = useQsStore(s => s.congTy)
   const me = useQsStore(s => s.me)
   const q = useQuoteUi()
@@ -66,6 +67,33 @@ export default function QuoteTab() {
   const hv = useSyncExternalStore(hDoSub_, hDoVer_)   // số đo chiều cao dòng (bản xem trước) đổi -> chia trang lại
   const m = useMemo(() => quoteModel({ cur, lines, projData, congTy, me, node }, q, tk, null), [cur, lines, projData, congTy, me, node, q, tk, tuy, hv, qi, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => (cur && !m.ptErr ? m.pages() : []), [m, cur])
+
+  /* Link "Báo giá khởi tạo trong tuần" của thẻ Lark (qsLink: ý định { ver, da }; null = link không kèm ver, bỏ ý định cũ):
+     chờ dữ liệu dự án (bgHist) và tờ bìa nạp xong rồi mở bản xem phiên bản đó như nút Xem của Lịch sử báo giá.
+     Phiên bản đang là bản hiện hành (nội dung trùng bản đã chốt cuối) thì ở lại trang hiện hành; không thấy thì báo. */
+  const verLink = useRef(null)
+  useEffect(() => {
+    if (!visible) return
+    const it = consumeIntent('export')
+    if (it !== undefined) verLink.current = it && it.ver ? it : null
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, seq])
+  useEffect(() => {
+    const it = verLink.current
+    if (!it) return
+    if (!visible || it.da !== maDA) { verLink.current = null; return }
+    const n = Number(it.ver)
+    if (status.pdErr && status.pdErr.maDA === maDA) { verLink.current = null; qsToast('Chưa tải được dữ liệu dự án nên chưa mở được phiên bản v' + n + ' của báo giá'); return }
+    if (status.pdOk !== maDA || q.cover.maDA !== maDA || q.cover.status === 'loading' || q.cover.status === 'idle') return
+    verLink.current = null
+    if (q.cover.status !== 'ok' || (!okDoc && !okEdit)) return   // lỗi tờ bìa / không quyền xem: trang đã tự báo
+    if (!qi('export', 'ver')) { qsToast('Bạn không có quyền xem phiên bản báo giá'); return }
+    const v = bgHist_(projData).filter(x => Number(x.ver) === n).pop()
+    if (!v) { qsToast('Không tìm thấy phiên bản v' + n + ' của báo giá'); return }
+    if (m.ver && m.ver.trung && Number(m.ver.ver) === n) return
+    if (!v.snap) { qsToast('Phiên bản v' + n + ' chỉ còn tóm tắt (10 phiên bản gần nhất mới giữ nội dung đầy đủ) nên không xem lại được'); return }
+    setPop({ kind: 'ver', v, link: true })
+  }, [visible, maDA, seq, status.pdOk, status.pdErr, q.cover, projData, m, okDoc, okEdit, qi])
 
   /* Khung 2 cột cao vừa tới đáy vùng cuộn (bgVpApply_ 582-589): cột trái tự cuộn, nút xuất dính đáy */
   useLayoutEffect(() => {
@@ -112,7 +140,7 @@ export default function QuoteTab() {
   const modals = (
     <>
       {pop && pop.kind === 'hist' && qi('export', 'ver') && <HistoryModal onClose={() => setPop(null)} onView={v => setPop({ kind: 'ver', v })} />}
-      {pop && pop.kind === 'ver' && qi('export', 'ver') && <VersionView v={pop.v} onClose={() => setPop({ kind: 'hist' })} />}
+      {pop && pop.kind === 'ver' && qi('export', 'ver') && <VersionView v={pop.v} onClose={() => setPop(pop.link ? null : { kind: 'hist' })} />}
       {pop && pop.kind === 'gia' && okGia && <PriceSyncModal ds={pop.ds} onClose={() => setPop(null)} />}
     </>
   )

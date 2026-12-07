@@ -4,6 +4,7 @@ import ImgViewer from '../common/ImgViewer'
 import { safeUrl_ } from '../common/DocsPopover'
 import { mediaUrl } from '../../api/files'
 import { money } from '../../lib/format.js'
+import { ctAn_ } from '../../lib/phantho.js'
 import { useQsStore } from '../../state/store'
 import { ptDetailData_, ptSpecRows_, ptLines_, ptKvDai_, ptInfo_, ptInfoKey_ } from './ptModel'
 import { usePtUi, setPtUi, ptOvrAll_, ptInfoUser_ } from './ptState'
@@ -104,10 +105,12 @@ export default function PtDetail({ width } = {}) {
   const specs = P.ts ? ptSpecRows_(P.ts) : []
   /* Giá theo cột bảng Phần thô (PT_COLS), mỗi số theo quyền cột của nó. Giá cost, CK nhà thầu, %LN/giá vốn suy ra được Giá đại lý
      nên đi kèm quyền Giá đại lý. Lợi nhuận = Đơn giá sau CK − Giá đại lý, Markup trên Giá đại lý (như cột lnvnd / markup) */
-  const okNt = ptColOk('dgnt'), coDg = ptColOk('dg'), coDgCK = coDg && ptColOk('dgCK') && !!P.dgBan
-  const coCost = okNt && ptColOk('giaNCC') && !!P.giaNCC, coCkNT = okNt && ptColOk('ckNT') && !!P.ckNT
-  const coNt = okNt && !!P.dgNT, coMk = okNt && ptColOk('mkPct') && !!P.mkPct
-  const coCkKH = coDg && ptColOk('ckKH') && !!P.ckKH, coDgGoc = coDg && !!P.ckKH
+  // giá ẩn theo người tạo ("_an" của công tác CSDL, máy chủ liệt kê từng khoá): bỏ đúng ô bị ẩn và số tính từ nó, không hiện 0
+  const an = k => ctAn_(ctr0, k), qNt = ptColOk('dgnt')
+  const okNt = qNt && !an('dgnt'), coDg = ptColOk('dg') && !an('dg'), coDgCK = coDg && !an('ckKH') && ptColOk('dgCK') && !!P.dgBan
+  const coCost = qNt && !an('giaNCC') && ptColOk('giaNCC') && !!P.giaNCC, coCkNT = qNt && !an('ckNT') && ptColOk('ckNT') && !!P.ckNT
+  const coNt = okNt && !!P.dgNT, coMk = qNt && !an('mkPct') && ptColOk('mkPct') && !!P.mkPct
+  const coCkKH = coDg && !an('ckKH') && ptColOk('ckKH') && !!P.ckKH, coDgGoc = coDg && (!!P.ckKH || an('ckKH'))
   const coLnV = coNt && coDgCK && ptColOk('lnvnd'), coLnP = coNt && coDgCK && ptColOk('markup')
   const pct = v => (Math.round(v * 10) / 10).toLocaleString('vi-VN') + '%'
   const coR = coCost || coCkNT || coNt || coMk || coDgGoc || coCkKH || coLnV || coLnP

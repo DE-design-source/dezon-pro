@@ -3,7 +3,8 @@ import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { cpTong_, daScope_ } from '../../lib/totals.js'
 import { money, safeUrl_ } from '../../lib/format.js'
-import { dezonUrl_, ttChuan_, projOpts_ } from '../../lib/dashModel.js'
+import { dezonUrl_, ttChuan_ } from '../../lib/dashModel.js'
+import { projOptsCached } from '../common/projOptsCache'
 import SearchSelect from '../common/SearchSelect'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectShell'
 import { projInfoModal, dezonSet_ } from './projectActions'
@@ -11,6 +12,7 @@ import { useQsStore } from '../../state/store'
 import { useItemOff } from './itemAccess'
 import { useQsCat } from '../../state/qsAccess'
 import { lineVisible, visibleLines } from '../../lib/itemCols.js'
+import { anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { setPcTotalsEl, setPcNodeEl, usePcAlignX } from './pcSlot'
 import { setQbSlotEl } from './qbSlot'
 import { useFitLevel } from '../common/useFitLevel'
@@ -42,8 +44,10 @@ export default function PCard() {
   const TT = useMemo(() => {
     if (!cur) return null
     const ctx = projCtx_(cur, projData)
-    if (!catTab) return cpTong_(daScope_(lines || [], hm), hm, ctx)
-    return cpTong_(daScope_(visibleLines(catTab, lines), hm), hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] })
+    // an = số dòng bị ẩn giá theo người tạo / NCC trong phạm vi (số 0 giả): lợi nhuận / % thiếu, không hiện
+    if (!catTab) { const sc = daScope_(lines || [], hm); return { ...cpTong_(sc, hm, ctx), an: anCount(sc) } }
+    const sc = daScope_(visibleLines(catTab, lines), hm)
+    return { ...cpTong_(sc, hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] }), an: anCount(sc) }
   }, [cur, lines, projData, hm, catTab, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Băng thiếu chỗ thì gọn dần theo mức data-fit 0..4 (project.css): đo tràn chữ ở các cụm, nút, tên hạng mục */
   const bandRef = useRef(null)
@@ -64,7 +68,7 @@ export default function PCard() {
   const sel = (
     <span title="Đổi dự án đang làm việc - gõ tên để tìm" onClick={stop}>
       <SearchSelect className={folded ? 'qs-pc-ss f' : 'qs-pc-ss'} allLabel={null} value={cur ? cur.maDA : ''}
-        options={projOpts_(projects)} placeholder={projects.length ? 'Chọn dự án - gõ để tìm' : '— Chưa có dự án —'}
+        options={projOptsCached(projects)} placeholder={projects.length ? 'Chọn dự án - gõ để tìm' : '— Chưa có dự án —'}
         onChange={v => { if (v) selectProject(v) }} />
     </span>
   )
@@ -114,9 +118,9 @@ export default function PCard() {
               {pd.ready
                 ? (
                   <>
-                    {lnOn && <div className="qs-pc-k"><span className="kv">{money(TT.net - TT.von)}đ</span><span className="kl">Lợi nhuận</span></div>}
-                    {bienOn && <div className="qs-pc-k" title={hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
-                      <span className="kv">{(Math.round(TT.bien * 10) / 10).toLocaleString('vi-VN')}%</span><span className="kl">% Lợi nhuận</span>
+                    {lnOn && <div className="qs-pc-k" title={TT.an ? AN_TONG_TIP(TT.an) : undefined}><span className="kv">{TT.an ? '—' : money(TT.net - TT.von) + 'đ'}</span><span className="kl">Lợi nhuận</span></div>}
+                    {bienOn && <div className="qs-pc-k" title={TT.an ? AN_TONG_TIP(TT.an) : hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
+                      <span className="kv">{TT.an ? '—' : (Math.round(TT.bien * 10) / 10).toLocaleString('vi-VN') + '%'}</span><span className="kl">% Lợi nhuận</span>
                     </div>}
                     {TT.ptErr && <div className="qs-pc-k qs-pc-err" title={TT.ptErr}><span className="kv">!</span><span className="kl">Phần thô lỗi, chưa tính</span></div>}
                   </>

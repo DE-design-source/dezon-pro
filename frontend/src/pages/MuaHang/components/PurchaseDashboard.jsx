@@ -402,7 +402,7 @@ export default function PurchaseDashboard() {
                           <div key={i} className="mh-item">
                             <span className="mh-cell-2"><span>{x.name || '—'}</span>{x.sub && <small>{x.sub}</small>}</span>
                             <span className="mh-num">{x.qty != null && x.qty !== '' ? Number(x.qty).toLocaleString('vi-VN') + ' ' + (x.unit || '') : ''}</span>
-                            <span className="mh-num r">{r.value === null ? '—' : money(x.value)}</span>
+                            <span className="mh-num r">{r.value === null || x.value === null ? '—' : money(x.value)}</span>
                           </div>
                         ))}
                         {r.items.length > 8 && <div className="mh-items-more">+ {r.items.length - 8} dòng khác</div>}

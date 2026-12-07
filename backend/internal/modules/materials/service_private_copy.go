@@ -147,9 +147,13 @@ func (s *Service) CopySharedProduct(ctx context.Context, a *actor.Actor, key any
 	if len(src) == 0 {
 		return nil, apperr.New(loiKhongCoTrongKho)
 	}
+	an, err := s.boCotSaoChep(ctx, a, src[0]) // quyền theo người tạo: không chép cột bị ẩn với a
+	if err != nil {
+		return nil, err
+	}
 	row := omap.New()
 	src[0].Each(func(col string, v any) {
-		if !boQuaKhiSaoChep[col] && !rong(v) {
+		if !boQuaKhiSaoChep[col] && !an[col] && !rong(v) {
 			row.Set(col, v)
 		}
 	})

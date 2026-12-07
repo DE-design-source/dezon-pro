@@ -7,7 +7,7 @@ import {
   COL2PROP, SP_NUMCOL, SP_CTCOL, SP_SFX, SP_MONEY, SP_SKIP, SP_COLLBL,
 } from '../../../lib/productFields.js'
 import { splitVals, spVarKey_, spGroupVariants_ } from '../../../lib/catalogFilters.js'
-import { spHideCol } from './spItems'
+import { spHideCol, spRowHid } from './spItems'
 
 export { COL2PROP, SP_ALWAYS, SP_MONEY } from '../../../lib/productFields.js'
 
@@ -130,13 +130,34 @@ export function spAllCols_(node, specs, hm) {
 
 /* ---------- Giá trị ô (sanpham.js:181-187) ---------- */
 export function spColVal_(p, col) {
+  if (spRowHid(p, col)) return ''   // ẩn theo người tạo: ô trống, không hiện 0
   const prop = COL2PROP[col]
   const v = (prop && p[prop] != null && p[prop] !== '') ? p[prop] : (p.raw || {})[col]
   // Nhóm sản phẩm (series) để trống = lấy theo Dòng sản phẩm (như máy chủ: nhom = nhom_sp || dong_sp)
   if (col === 'nhom_sp' && (v == null || String(v).trim() === '')) return spColVal_(p, 'dong_sp')
   return v == null ? '' : String(v)
 }
-export function spEditRaw_(p, col) { const r = p.raw || {}; return r[col] != null ? String(r[col]) : spColVal_(p, col) }
+/* Cột thông số (kind 'gen') có dữ liệu ở ít nhất 1 SP của list -> {k: 1}; cùng kết quả với spColVal_(p, k).trim() !== ''.
+   Duyệt list 1 lần, cột đã thấy dữ liệu thì bỏ khỏi danh sách chờ, hết cột thì dừng; chỉ SP có "_an" mới đi qua spColVal_ */
+const coVal_ = v => v != null && (typeof v === 'string' ? v.trim() !== '' : String(v).trim() !== '')
+function spColCo_(p, raw, col, prop) {
+  const v = (prop && p[prop] != null && p[prop] !== '') ? p[prop] : raw[col]
+  if (coVal_(v)) return true
+  return col === 'nhom_sp' && spColCo_(p, raw, 'dong_sp', COL2PROP.dong_sp)
+}
+export function spColsCoData_(list, cols) {
+  const co = {}, cho = [], daCo = {}
+  ;(cols || []).forEach(c => { if (c.kind === 'gen' && !daCo[c.k]) { daCo[c.k] = 1; cho.push([c.k, COL2PROP[c.k]]) } })
+  for (let j = 0, n = (list || []).length; j < n && cho.length; j++) {
+    const p = list[j], an = p._an || (p.raw && p.raw._an), raw = p.raw || {}
+    for (let i = cho.length - 1; i >= 0; i--) {
+      const k = cho[i][0]
+      if (an ? coVal_(spColVal_(p, k)) : spColCo_(p, raw, k, cho[i][1])) { co[k] = 1; cho[i] = cho[cho.length - 1]; cho.pop() }
+    }
+  }
+  return co
+}
+export function spEditRaw_(p, col) { const r = p.raw || {}; return spRowHid(p, col) ? '' : r[col] != null ? String(r[col]) : spColVal_(p, col) }
 
 /* Số SKU = số SP cùng mã (sanpham.js:191-197); skuMap dựng 1 lần cho mỗi danh mục */
 export function spSkuMap_(products) {
@@ -326,6 +347,7 @@ export function spSapXep_(list, sort, cols) {
   const k = sort.k; if (!k) return list
   const def = cols.filter(c => c.k === k)[0], col = def && def.e && def.e.col, d = sort.dir === 'desc' ? -1 : 1
   function v(p) {
+    if (spRowHid(p, col || k)) return ''
     let x = (col && p.raw && p.raw[col] != null) ? p.raw[col] : p[k]; if (k === 'giaDaiLy') x = p.giaDaiLy != null ? p.giaDaiLy : p.donGiaBan
     if (typeof x === 'number') return x; const n = String(x == null ? '' : x).trim(); return /^-?[\d.,]+$/.test(n) ? tkNum_(n) : n
   }
@@ -340,39 +362,72 @@ export function spSapXep_(list, sort, cols) {
    bề mặt... không tính là trùng. Bỏ qua giá, chiết khấu, link tài liệu, trạng thái, ghi chú, lưu ý, tính năng (không phải thông số).
    So bỏ qua cách ghi: hoa / thường, dấu, khoảng trắng, ký tự ngăn cách, đơn vị trong ngoặc cuối ("600 x 600 (mm)" = "600x600"),
    số theo giá trị ("30" = "30,0"). Database đã chặn trùng y hệt mã + màu + kích thước + công suất... nên bản trùng thật thường chỉ khác cách ghi.
-   Khoá nhớ theo object SP (WeakMap). */
-const trungV_ = v => {
-  const s = String(v == null ? '' : v).trim()
+   Khoá nhớ theo object SP (WeakMap). Mỗi lần đồng bộ danh mục là object mới (WeakMap trượt): giá trị đã chuẩn hoá nhớ theo chuỗi,
+   danh sách cột đã sắp nhớ theo bộ cột của raw (mọi SP gần như cùng bộ cột) - kết quả y như tính lại từ đầu. */
+const trungV0_ = s => {
+  s = s.trim()
   const n = Number(s.replace(',', '.'))
   if (s !== '' && isFinite(n)) return String(n)
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s*\([^()]*\)\s*$/, '').replace(/×/g, 'x').replace(/[^a-z0-9]+/g, '')
 }
+const trungVMemo = new Map()
+const trungV_ = v => {
+  if (v == null || v === '') return ''
+  const s = String(v)
+  let x = trungVMemo.get(s)
+  if (x === undefined) {
+    if (trungVMemo.size > 200000) trungVMemo.clear()
+    x = trungV0_(s); trungVMemo.set(s, x)
+  }
+  return x
+}
 const TRUNG_BO = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1, link_datasheet: 1, trang_thai: 1, ghi_chu: 1, thong_so_file: 1,
   huong_dan_lap_dat: 1, file_ban_ve: 1, luu_y: 1, tinh_nang: 1 }
+const trungCols = new Map()   // bộ cột của raw (nối bằng dấu |) -> cột đã sắp, bỏ TRUNG_BO
+const trungCols_ = r => {
+  const ks = Object.keys(r), sig = ks.join('|')
+  let o = trungCols.get(sig)
+  if (!o) {
+    if (trungCols.size > 500) trungCols.clear()
+    o = ks.sort().filter(c => !TRUNG_BO[c]); trungCols.set(sig, o)
+  }
+  return o
+}
 const trungMemo = new WeakMap()
 export const spTrungK_ = p => {
   if (trungMemo.has(p)) return trungMemo.get(p)
   const m = spNorm_(p.ma), r = p.raw || {}
-  const k = m ? [m, trungV_(p.ncc), trungV_(p.ten)].concat(Object.keys(r).sort().filter(c => !TRUNG_BO[c]).map(c => trungV_(r[c]))).join('|') : ''
+  let k = ''
+  if (m) {
+    const a = [m, trungV_(p.ncc), trungV_(p.ten)]
+    trungCols_(r).forEach(c => { a.push(trungV_(r[c])) })
+    k = a.join('|')
+  }
   trungMemo.set(p, k)
   return k
 }
+/* Đoạn đầu của khoá trùng hẳn (mã tới dấu '|' đầu tiên): hai SP cùng khoá trùng hẳn thì cùng đoạn này */
+const trungDau_ = p => { const m = spNorm_(p.ma); return m ? m.split('|')[0] : '' }
 /* Nghi trùng (phiếu IT #66): cùng tên + hạng mục, trong đó có bản KHÔNG có mã (thường là nhập 2 lần từ 2 nguồn / 2 nhà cung cấp,
    1 lần có mã 1 lần không) -> cũng hiện ở "Trùng SP" để xem và đề xuất xoá bản thừa. Cùng tên chung mà mã khác nhau (vd nhiều mẫu
    "Đèn downlight âm trần") là hàng khác, không tính; biến thể cùng mã cũng không tính. */
 export const spTenK_ = p => { const t = trungV_(p.ten); return t ? t + '|' + trungV_(p.hangMuc) : '' }
-/* Tập khoá trùng: Set gồm khoá trùng hẳn (spTrungK_) và khoá 'ten:' của nhóm nghi trùng; dùng spTrungCo_ để hỏi 1 SP */
+/* Tập khoá trùng: Set gồm khoá trùng hẳn (spTrungK_) và khoá 'ten:' của nhóm nghi trùng; dùng spTrungCo_ để hỏi 1 SP.
+   Khoá trùng hẳn (dựng tốn: mọi cột raw) chỉ tính cho SP có đoạn đầu mã (trungDau_) xuất hiện >= 2 lần; set.dau giữ số đếm đó */
 export function spTrungSet_(products) {
-  const n = {}, byTen = {}
+  const n = {}, byTen = {}, dau = new Map()
+  ;(products || []).forEach(p => { const d = trungDau_(p); if (d) dau.set(d, (dau.get(d) || 0) + 1) })
   ;(products || []).forEach(p => {
-    const k = spTrungK_(p); if (k) n[k] = (n[k] || 0) + 1
+    if (dau.get(trungDau_(p)) > 1) { const k = spTrungK_(p); if (k) n[k] = (n[k] || 0) + 1 }
     const t = spTenK_(p); if (t) { const g = byTen[t] || (byTen[t] = { n: 0, khongMa: 0 }); g.n++; if (!spNorm_(p.ma)) g.khongMa++ }
   })
   const out = new Set(Object.keys(n).filter(k => n[k] > 1))
   Object.keys(byTen).forEach(t => { const g = byTen[t]; if (g.n > 1 && g.khongMa > 0) out.add('ten:' + t) })
+  out.dau = dau
   return out
 }
-export const spTrungCo_ = (set, p) => set.has(spTrungK_(p)) || set.has('ten:' + spTenK_(p))
+// đoạn đầu mã chỉ có 1 SP (hoặc không có mã) thì khoá trùng hẳn không thể nằm trong set: khỏi dựng khoá
+export const spTrungCo_ = (set, p) => ((!set.dau || set.dau.get(trungDau_(p)) > 1) && set.has(spTrungK_(p))) || set.has('ten:' + spTenK_(p))
 /* khoá sắp xếp của trang Trùng SP: nhóm cùng tên đứng cạnh nhau, trong nhóm theo khoá trùng hẳn */
 export const spTrungSortK_ = p => spTenK_(p) + '#' + spTrungK_(p)
 /* spDataList_ (nhánh sản phẩm) */

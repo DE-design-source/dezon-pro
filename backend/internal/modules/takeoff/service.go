@@ -25,6 +25,9 @@ type Deps struct {
 	Approval contracts.ApprovalChecker
 	Repo     Repository
 	Access   contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	// thư viện công tác (estimates): tìm người tạo công tác nguồn của dòng (owner_scope.go); nil + người xem có luật theo người tạo
+	// = dòng cần tra công tác bị ẩn giá (đóng)
+	WorkItems contracts.WorkItemLister
 }
 
 // Service: nghiệp vụ dòng bóc tách.
@@ -35,7 +38,8 @@ type Service struct {
 	perms    contracts.ProductPerms
 	saver    contracts.ProductSaver
 	approval contracts.ApprovalChecker
-	deleted  delMemory // dòng vừa xoá bởi người không thấy giá (item_scope.go)
+	works    contracts.WorkItemLister // thư viện công tác (quyền theo người tạo, owner_scope.go)
+	deleted  delMemory                // dòng vừa xoá bởi người không thấy giá (item_scope.go)
 }
 
 var _ contracts.LineReader = (*Service)(nil)
@@ -46,7 +50,8 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = NewRepository(d.DB)
 	}
-	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, perms: d.Perms, saver: d.Saver, approval: d.Approval}
+	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, perms: d.Perms, saver: d.Saver, approval: d.Approval,
+		works: d.WorkItems}
 }
 
 func bit(v any) float64 {
@@ -212,6 +217,8 @@ func (s *Service) UpdateLine(ctx context.Context, lineID any, fields any) (*omap
 	if f.Has("hasOwnProperty") {
 		return nil, apperr.New("fields.hasOwnProperty is not a function")
 	}
+	// chỉ bản Go: đổi mã sản phẩm thì nguồn cũ (extra.spId / extra.ctId) bỏ đi trừ khi gửi nguồn mới (owner_scope.go)
+	f = srcFix(f, cur)
 	n := qscore.N
 	patch := omap.New()
 	for _, m := range lineMap {

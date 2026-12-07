@@ -4,7 +4,7 @@ import { MrootPortal } from '../common/Mroot'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money, fmtDate } from '../../lib/format'
-import { DX_TEN_, dxStatusCls_ } from '../../lib/purchase'
+import { DX_TEN_, dxStatusCls_, anVon_, anTong_, anDong_ } from '../../lib/purchase'
 import { fmtDateTime_ } from './purchaseUi'
 
 /* Chi tiết phiếu đề xuất #dxOv (port dxDetail / dxDetailHtml_, PUB/muahang.js:392-450).
@@ -12,6 +12,7 @@ import { fmtDateTime_ } from './purchaseUi'
    (route chỉ bản Go GET /my-proposals/:code - chỉ phiếu của chính mình, M13.1: mở từ thông báo de_xuat*).
    Nút Duyệt / Từ chối chỉ hiện cho Admin (máy chủ chỉ cho Admin duyệt).
    noGia = không hiện số tiền, noPct = không hiện % đề xuất giảm (mục nhỏ của quyền; máy chủ che số thì phiếu có an = ['von']).
+   Phiếu có an 'chu' (dòng hàng bị ẩn giá theo người tạo): bỏ khối tổng, ô tiền của dòng có _an để trống.
    Props: ma, list (phiếu của dự án đang mở), isAdmin, onClose(), onResolve(ma, approve) (đã đóng hộp trước, như bản gốc). */
 export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve, noGia, noPct }) {
   const [st, setSt] = useState(() => {
@@ -40,7 +41,7 @@ export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve, 
   let body
   if (st.loading) body = <div className="qs-po-dx-empty">Đang tải…</div>
   else if (st.err != null) body = <div className="qs-po-dx-empty">Lỗi tải phiếu: {st.err}</div>
-  else body = <DetailBody o={st.o || {}} noGia={noGia || anVon_(st.o)} noPct={noPct || anVon_(st.o)} canResolve={!!isAdmin} onResolve={(approve) => { onClose(); onResolve(st.o.ma, approve) }} />
+  else body = <DetailBody o={st.o || {}} noGia={noGia || anVon_(st.o)} noPct={noPct || anVon_(st.o)} anTong={anTong_(st.o)} canResolve={!!isAdmin} onResolve={(approve) => { onClose(); onResolve(st.o.ma, approve) }} />
 
   return (
     <MrootPortal>
@@ -57,9 +58,7 @@ export default function ProposalDetail({ ma, list, isAdmin, onClose, onResolve, 
   )
 }
 
-const anVon_ = o => !!(o && Array.isArray(o.an) && o.an.indexOf('von') >= 0)
-
-function DetailBody({ o, noGia, noPct, canResolve, onResolve }) {
+function DetailBody({ o, noGia, noPct, anTong, canResolve, onResolve }) {
   const scls = dxStatusCls_(o.status)
   const isCK = o.loai !== 'tt'
   const info = (k, v) => (v ? <div className="qs-po-dx-i" key={k}><span>{k}</span><b>{v}</b></div> : null)
@@ -72,10 +71,10 @@ function DetailBody({ o, noGia, noPct, canResolve, onResolve }) {
         <td className="c">{i + 1}</td>
         <td><b>{it.ten || ''}</b>{it.ma ? <span className="qs-po-dx-code">{it.ma}</span> : null}</td>
         <td className="c">{it.dvt || ''}</td><td className="n">{it.sl || 0}</td>
-        {!noGia && <td className="n">{money(it.donGiaGoc)}</td>}
-        {!noPct && <td className="c"><b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b></td>}
-        {!noGia && <td className="n">{money(it.donGia)}</td>}
-        {!noGia && <td className="n b">{money(it.thanhTien)}</td>}
+        {!noGia && <td className="n">{anDong_(it, 'donGiaGoc') ? '' : money(it.donGiaGoc)}</td>}
+        {!noPct && <td className="c">{anDong_(it, 'pct') ? '' : <b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b>}</td>}
+        {!noGia && <td className="n">{anDong_(it, 'donGia') ? '' : money(it.donGia)}</td>}
+        {!noGia && <td className="n b">{anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td>}
       </tr>
     )) : <tr><td colSpan={8} className="qs-po-dx-none">Phiếu không có dòng nào.</td></tr>
     tot = (
@@ -90,8 +89,8 @@ function DetailBody({ o, noGia, noPct, canResolve, onResolve }) {
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c b">{it.ten || ('Đợt ' + (i + 1))}</td>
-        <td className="c"><b className="qs-po-dx-pct">{anVon_(o) ? '—' : (it.pct || 0) + '%'}</b></td>
-        {!noGia && <td className="n b">{money(it.thanhTien)}</td>}
+        <td className="c">{anDong_(it, 'pct') ? '' : <b className="qs-po-dx-pct">{anVon_(o) ? '—' : (it.pct || 0) + '%'}</b>}</td>
+        {!noGia && <td className="n b">{anTong || anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td>}
         <td className="c">{it.ngay ? fmtDate(it.ngay) : '—'}</td>
         <td>{it.ghiChu || ''}</td>
       </tr>
@@ -118,7 +117,7 @@ function DetailBody({ o, noGia, noPct, canResolve, onResolve }) {
         {o.ghiChu ? <div className="qs-po-dx-note"><Icon name="fileText" size={12} /> {o.ghiChu}</div> : null}
       </div>
       <div className="qs-po-dx-tblwrap"><table className="qs-po-dx-tbl"><thead>{head}</thead><tbody>{rows}</tbody></table></div>
-      {!noGia && <div className="qs-po-dx-tot">{tot}</div>}
+      {!noGia && !anTong && <div className="qs-po-dx-tot">{tot}</div>}
       {canResolve && o.status === 'Chờ duyệt' && (
         <div className="qs-po-dx-act">
           <button type="button" className="qsc-btn qs-po-danger" onClick={() => onResolve(false)}>Từ chối</button>

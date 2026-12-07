@@ -6,6 +6,7 @@ import (
 
 	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -161,19 +162,37 @@ func (s *Service) inheritScope(ctx context.Context, a *actor.Actor, id any) erro
 	if s.scopes == nil || !a.IsSubAdmin() {
 		return nil
 	}
-	err := s.scopes.InheritLeadScope(ctx, a, jsval.ToString(id))
-	if err == nil {
+	if err := s.scopes.InheritLeadScope(ctx, a, jsval.ToString(id)); err != nil {
+		return s.undoCreate(ctx, id, "phạm vi khách hàng", err)
+	}
+	return nil
+}
+
+// inheritOwner: sau khi subadmin tạo tài khoản id - tài khoản mới nhận luật theo người tạo subadmin đang chịu
+// (contracts.OwnerRulesInheritor, tuỳ chọn của Access). Lỗi -> huỷ / khoá tài khoản như inheritScope.
+func (s *Service) inheritOwner(ctx context.Context, a *actor.Actor, id any) error {
+	oi, ok := s.access.(contracts.OwnerRulesInheritor)
+	if !ok || !a.IsSubAdmin() {
 		return nil
 	}
+	if err := oi.InheritOwnerRules(ctx, a, jsval.ToString(id)); err != nil {
+		return s.undoCreate(ctx, id, "quyền theo người tạo", err)
+	}
+	return nil
+}
+
+// undoCreate: không đặt được viec cho tài khoản id vừa tạo -> xoá tài khoản (không để lại tài khoản rộng quyền hơn người tạo);
+// xoá không được thì khoá tài khoản. Trả lỗi kèm nguyên nhân err.
+func (s *Service) undoCreate(ctx context.Context, id any, viec string, err error) error {
 	if derr := s.repo.DeleteUser(ctx, id); derr != nil {
-		logger.Error("users", "huỷ tài khoản vừa tạo (không đặt được phạm vi khách hàng) lỗi:", jsval.ToString(id), derr.Error())
+		logger.Error("users", "huỷ tài khoản vừa tạo (không đặt được "+viec+") lỗi:", jsval.ToString(id), derr.Error())
 		if _, uerr := s.repo.UpdateUser(ctx, id, omap.Of("active", false)); uerr != nil {
-			logger.Error("users", "khoá tài khoản vừa tạo (không đặt được phạm vi khách hàng) lỗi:", jsval.ToString(id), uerr.Error())
+			logger.Error("users", "khoá tài khoản vừa tạo (không đặt được "+viec+") lỗi:", jsval.ToString(id), uerr.Error())
 		}
-		return apperr.Errorf("Không đặt được phạm vi khách hàng cho tài khoản mới nên đã khoá tài khoản: %w", err)
+		return apperr.Errorf("Không đặt được %s cho tài khoản mới nên đã khoá tài khoản: %w", viec, err)
 	}
 	s.forgetSession(id)
-	return apperr.Errorf("Không đặt được phạm vi khách hàng cho tài khoản mới nên đã huỷ tạo tài khoản: %w", err)
+	return apperr.Errorf("Không đặt được %s cho tài khoản mới nên đã huỷ tạo tài khoản: %w", viec, err)
 }
 
 // storedPerms: perms gửi lên -> giá trị lệnh lõi sẽ ghi (joinArr: không phải mảng thì ghi ""; nil giữ nil), để cửa ngõ kiểm
@@ -295,6 +314,50 @@ func (s *Service) freezeGrants(ctx context.Context, id any, fields *omap.Map) er
 	return s.access.FreezeGrantsBy(ctx, u.Val("id"))
 }
 
+// msgOwnerInUse: tài khoản sắp xoá là chủ dữ liệu trong quyền theo người tạo của <số> tài khoản khác.
+const (
+	msgOwnerInUse    = "Tài khoản này đang được dùng trong Quyền theo người tạo của "
+	msgOwnerInUseEnd = " tài khoản. Gỡ các luật đó hoặc khoá tài khoản thay vì xoá."
+)
+
+// ownerInUse: tài khoản id là chủ dữ liệu trong luật theo người tạo (bỏ ít nhất 1 mục) của tài khoản khác -> 409. Khoá ngoại
+// của access_owner_grants (migration 0078) xoá luật theo chủ, dữ liệu khớp chủ theo username: xoá chủ là người xem thấy lại
+// mục đã bị bỏ. Access không cài contracts.OwnerRuleCounter -> không kiểm; lỗi đọc -> trả lỗi (không xoá).
+func (s *Service) ownerInUse(ctx context.Context, id any) error {
+	oc, ok := s.access.(contracts.OwnerRuleCounter)
+	if !ok {
+		return nil
+	}
+	n, err := oc.OwnerRuleCount(ctx, jsval.ToString(id))
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return apperr.E(409, msgOwnerInUse+jsval.NumberToString(float64(n))+msgOwnerInUseEnd)
+	}
+	return nil
+}
+
+// msgCreatorName: username của tài khoản đã xoá còn là người tạo sản phẩm (N47: người tạo luôn thấy giá sản phẩm của mình).
+const msgCreatorName = "\" từng thuộc một tài khoản đã xoá và còn là người tạo sản phẩm. Chọn tên khác để tài khoản mới không thấy giá các sản phẩm đó."
+
+// creatorNameFree: username đang là người tạo sản phẩm (contracts.CreatorNameChecker của Access) -> 409; Access không cài -> nil;
+// lỗi đọc -> trả lỗi (không tạo).
+func (s *Service) creatorNameFree(ctx context.Context, username string) error {
+	cc, ok := s.access.(contracts.CreatorNameChecker)
+	if !ok {
+		return nil
+	}
+	used, err := cc.CreatorNameInUse(ctx, username)
+	if err != nil {
+		return err
+	}
+	if used {
+		return apperr.E(409, `Tên đăng nhập "`+username+msgCreatorName)
+	}
+	return nil
+}
+
 // AdminCreateUserGated: không phải super thì không tạo được tài khoản admin; cấp sp_duyet cần được giao duyệt.
 func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
 	var role, perms any
@@ -322,6 +385,9 @@ func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data
 	}
 	// N25: trước khi ghim người cấp (huỷ tài khoản khi lỗi không vướng quyền đã ghim)
 	if err := s.inheritScope(ctx, a, res.Val("id")); err != nil {
+		return nil, err
+	}
+	if err := s.inheritOwner(ctx, a, res.Val("id")); err != nil {
 		return nil, err
 	}
 	if err := s.pinGrants(ctx, a, res.Val("id")); err != nil {
@@ -426,6 +492,9 @@ func (s *Service) AdminSetActiveGated(ctx context.Context, a *actor.Actor, id an
 // AdminDeleteUserGated: không xoá admin khác (tự xoá đã bị hàm lõi chặn).
 func (s *Service) AdminDeleteUserGated(ctx context.Context, a *actor.Actor, id any) (*omap.Map, error) {
 	if err := s.gateTarget(ctx, a, id, nil); err != nil {
+		return nil, err
+	}
+	if err := s.ownerInUse(ctx, id); err != nil { // trước freezeGrants: bị chặn thì không cắt sẵn quyền gì
 		return nil, err
 	}
 	if err := s.freezeGrants(ctx, id, nil); err != nil {

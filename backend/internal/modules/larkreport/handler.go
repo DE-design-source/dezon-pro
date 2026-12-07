@@ -24,6 +24,16 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "from", In: "query", Type: "number", Required: true, Desc: "Đầu khoảng, giây Unix"},
 			{Name: "to", In: "query", Type: "number", Required: true, Desc: "Cuối khoảng (không tính), giây Unix; tối đa 31 ngày sau from"},
 		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "larkReportChanges", Method: "GET", Path: "/lark-reports/changes", Perm: rpc.Login, Tag: tag,
+		Summary: "Nội dung cập nhật của 1 dự án (cần quyền xem tab Dự án) hoặc 1 sản phẩm (tab Danh sách sản phẩm) của công ty đang xem " +
+			"trong khoảng, mới nhất trước, tối đa 200 dòng; chi tiết của trường bị ẩn theo quyền -> detail rỗng + hidden: true " +
+			"-> {kind: project|product, title, from, to, changes: [{at, who, what, detail, hidden?}]}",
+		Fields: []rpc.GoField{
+			{Name: "da", In: "query", Desc: "Mã dự án (chọn 1 trong da / spid)"},
+			{Name: "spid", In: "query", Type: "number", Desc: "id sản phẩm (chọn 1 trong da / spid)"},
+			{Name: "from", In: "query", Type: "number", Desc: "Đầu khoảng, giây Unix; trống = 7 ngày trước to"},
+			{Name: "to", In: "query", Type: "number", Desc: "Cuối khoảng (không tính), giây Unix; trống = bây giờ; tối đa 31 ngày sau from"},
+		}})
 	idField := rpc.GoField{Name: "id", In: "path", Type: "number", Required: true, Desc: "id kênh"}
 	chOut := "{id, companyId, name, webhookMasked, contents, schedule: [{dow, time}], active, lastSentAt, lastStatus, lastError, " +
 		"nextRunAt, createdAt, updatedAt} (không bao giờ trả Webhook URL thật)"
@@ -66,10 +76,15 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields: append([]rpc.GoField{idField}, rangeFields...)})
 }
 
-// RegisterRoutes: REST dưới /api/v1; kênh chỉ super, danh sách đầy đủ của 1 mục (nút "Xem tất cả" trên thẻ) mọi tài khoản.
+// RegisterRoutes: REST dưới /api/v1; kênh chỉ super, danh sách đầy đủ của 1 mục (nút "Xem tất cả" trên thẻ) và nội dung
+// cập nhật của 1 dự án / sản phẩm (nút "Mở") mọi tài khoản.
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/lark-reports/items", middleware.RequireLogin(), func(c *gin.Context) {
 		r, err := s.Items(c.Request.Context(), actor.FromGin(c), c.Query("key"), c.Query("from"), c.Query("to"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/lark-reports/changes", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.Changes(c.Request.Context(), actor.FromGin(c), c.Query("da"), c.Query("spid"), c.Query("from"), c.Query("to"))
 		response.Result(c, r, err)
 	})
 	g := v1.Group("/lark-channels", middleware.RequireSuper())

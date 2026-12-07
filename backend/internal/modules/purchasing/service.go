@@ -32,7 +32,10 @@ type Deps struct {
 	Auditor          contracts.Auditor
 	Repo             Repository
 	HTTP             *http.Client
-	Access           contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	Access           contracts.AccessChecker  // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	Catalog          contracts.CatalogReader  // danh mục sản phẩm (materials): tìm người tạo sản phẩm của dòng (owner_scope.go)
+	WorkItems        contracts.WorkItemLister // thư viện công tác (estimates): người tạo công tác của dòng không mã (owner_scope.go)
+	Lines            contracts.LineReader     // dòng bóc tách (takeoff): nguồn của dòng đã lưu + phiếu thanh toán (owner_scope.go)
 }
 
 // Service: nghiệp vụ mua hàng.
@@ -45,6 +48,9 @@ type Service struct {
 	notify  contracts.Notifier
 	users   contracts.UserReader
 	auditor contracts.Auditor
+	catalog contracts.CatalogReader  // nil + người xem có luật theo người tạo = mọi dòng bị ẩn giá (đóng)
+	works   contracts.WorkItemLister // nil + người xem có luật = dòng cần tra công tác bị ẩn giá (đóng)
+	lines   contracts.LineReader     // nil + người xem có luật = dòng hàng của dự án / phiếu thanh toán bị ẩn giá (đóng)
 	http    *http.Client
 	now     func() time.Time // Date.now() / new Date()
 	rnd     func() float64   // Math.random()
@@ -62,7 +68,8 @@ func New(d Deps) *Service {
 		hc = &http.Client{Timeout: 300 * time.Second}
 	}
 	return &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, pn: d.PurchaseNotifier, notify: d.Notifier, users: d.Users,
-		auditor: d.Auditor, http: hc, now: time.Now, rnd: rand.Float64}
+		auditor: d.Auditor, catalog: d.Catalog, works: d.WorkItems, lines: d.Lines,
+		http: hc, now: time.Now, rnd: rand.Float64}
 }
 
 // tx: chạy fn trong transaction (D-13). Repo giả trong test unit không có DB -> chạy thẳng.

@@ -59,7 +59,9 @@ func (r *Report) allURL(sec Section) string {
 
 // Items: GET /lark-reports/items - toàn bộ dòng (tối đa maxRowsAll) của 1 mục thẻ Lark trong [from, to) của công ty đang xem.
 // Ai đăng nhập cũng gọi được nhưng phải xem được tab QS tương ứng (itemsTab); mục sp_ghi_danh bỏ dòng thuộc hạng mục bị ẩn
-// ở Bóc tách (N29). -> {key, label, from, to, cols, count, items: [{title, extra, who, at, link}]}
+// ở Bóc tách (N29); mục du_an_cap_nhat không đếm dòng bóc tách thuộc hạng mục bị ẩn; mã SP / thương hiệu bị bỏ Xem (mục nhỏ
+// của tab, quyền theo người tạo) -> rỗng. -> {key, label, from, to, cols, count, items: [{title, extra, who, at, link[, changes]
+// [, projectLink]}]}
 func (s *Service) Items(ctx context.Context, a *actor.Actor, key, fromS, toS string) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, "Chưa đăng nhập", "NOAUTH")
@@ -95,15 +97,21 @@ func (s *Service) Items(ctx context.Context, a *actor.Actor, key, fromS, toS str
 	if err != nil {
 		return nil, err
 	}
-	if key == KeySpGhiDanh {
+	if key == KeySpGhiDanh || key == KeyDuAnCapNhat {
 		rules, err := contracts.CatRulesOf(s.access, ctx, a, "qs")
 		if err != nil {
 			return nil, err
 		}
 		if rules != nil {
+			hidden := func(cat string) bool { return rules.Hidden("boc", cat) }
 			kept := items[:0:0]
 			for _, it := range items {
-				if it.cat != "" && rules.Hidden("boc", it.cat) {
+				if key == KeySpGhiDanh && it.cat != "" && hidden(it.cat) {
+					n--
+					continue
+				}
+				// dự án cập nhật: nhãn "Bóc tách: thêm N dòng" không đếm dòng thuộc hạng mục bị ẩn; chỉ còn dòng đó -> bỏ dự án
+				if key == KeyDuAnCapNhat && it.upd != nil && !it.upd.apply(&it, hidden) {
 					n--
 					continue
 				}
@@ -111,6 +119,10 @@ func (s *Service) Items(ctx context.Context, a *actor.Actor, key, fromS, toS str
 			}
 			items = kept
 		}
+	}
+	items = itemCutItems(ctx, s.access, a, key, items)
+	if items, err = ownerCutItems(ctx, s.access, a, key, items); err != nil {
+		return nil, err
 	}
 	if len(items) > maxRowsAll {
 		items = items[:maxRowsAll]
@@ -125,8 +137,110 @@ func (s *Service) Items(ctx context.Context, a *actor.Actor, key, fromS, toS str
 		if !it.At.IsZero() {
 			at = omap.ISOTime(it.At)
 		}
-		rows = append(rows, omap.Of("title", it.Title, "extra", it.Extra, "who", it.Who, "at", at, "link", it.Link))
+		row := omap.Of("title", it.Title, "extra", it.Extra, "who", it.Who, "at", at, "link", it.Link)
+		if len(it.Changes) > 0 { // nội dung cập nhật (du_an_cap_nhat, sp_cap_nhat): khoá cuối, chỉ khi có
+			ch := make([]any, len(it.Changes))
+			for i, c := range it.Changes {
+				ch[i] = c
+			}
+			row.Set("changes", ch)
+		}
+		if it.ProjLink != "" { // sp_ghi_danh: mở dự án (bản nháp có dòng) ở tab Dự án; khoá cuối, chỉ khi có
+			row.Set("projectLink", it.ProjLink)
+		}
+		rows = append(rows, row)
 	}
 	return omap.Of("key", key, "label", ContentLabel[key], "from", omap.ISOTime(from), "to", omap.ISOTime(to),
 		"cols", []any{h[0], h[1], h[2], h[3]}, "count", n, "items", rows), nil
+}
+
+// itemCutItems (quyền mục nhỏ của tab): mã SP / thương hiệu bị bỏ Xem ở tab Danh sách sản phẩm (mục ma_sp, thuong_hieu);
+// mục sp_ghi_danh xét thêm mục maSP / thuongHieu của tab Bóc tách. Cắt như ownerCutItems (itemHideMa, itemHideBrand) cho mọi
+// dòng của mục. Access không cài ItemChecker -> giữ nguyên.
+func itemCutItems(ctx context.Context, acc contracts.AccessChecker, a *actor.Actor, key string, items []Item) []Item {
+	if acc == nil || len(items) == 0 {
+		return items
+	}
+	switch key {
+	case KeySpMoi, KeySpCapNhat, KeyNccMoi, KeySpGhiDanh:
+	default:
+		return items
+	}
+	denied := func(spItem, bocItem string) bool {
+		if contracts.ItemDenied(acc, ctx, a, "qs", "sanpham", spItem, "view") {
+			return true
+		}
+		return key == KeySpGhiDanh && contracts.ItemDenied(acc, ctx, a, "qs", "boc", bocItem, "view")
+	}
+	hideMa := key != KeyNccMoi && denied("ma_sp", "maSP")
+	hideBrand := denied("thuong_hieu", "thuongHieu")
+	for i := range items {
+		if hideMa {
+			itemHideMa(&items[i])
+		}
+		if hideBrand {
+			itemHideBrand(key, &items[i])
+		}
+	}
+	return items
+}
+
+// itemHideMa: mã SP bị ẩn - tên đang là mã (sản phẩm không tên) -> rỗng; link bỏ tham số mã sp, giữ spid (vẫn mở được đúng
+// sản phẩm, mã ẩn ở hộp chi tiết).
+func itemHideMa(it *Item) {
+	if it.ma != "" && it.Title == it.ma {
+		it.Title = ""
+	}
+	it.Link = contentLinkDrop(it.Link, "sp")
+}
+
+// itemHideBrand: thương hiệu bị ẩn - sản phẩm mới / cập nhật: cột Nhà cung ứng rỗng; ghi danh: thông tin phụ (có thương hiệu)
+// rỗng; nhà cung ứng mới: tên (= thương hiệu) và link rỗng, giữ dòng.
+func itemHideBrand(key string, it *Item) {
+	switch key {
+	case KeySpMoi, KeySpCapNhat:
+		it.Extra, it.Sub = "", ""
+	case KeySpGhiDanh:
+		it.Sub = ""
+	case KeyNccMoi:
+		it.Title, it.Link, it.Sub = "", "", ""
+	}
+}
+
+// ownerCutItems (quyền theo người tạo, tab qs/sanpham): mã SP / thương hiệu của sản phẩm do chủ bị bỏ Xem -> chuỗi rỗng, giữ
+// dòng (link bỏ tham số mã sp, giữ spid; link nhà cung ứng mang thương hiệu thì bỏ hẳn). Người xem không có luật -> giữ nguyên.
+// Lỗi đọc luật -> trả lỗi.
+func ownerCutItems(ctx context.Context, acc contracts.AccessChecker, a *actor.Actor, key string, items []Item) ([]Item, error) {
+	if acc == nil {
+		return items, nil
+	}
+	rules, err := contracts.OwnerRulesOf(acc, ctx, a, "qs")
+	if err != nil || rules == nil {
+		return items, err
+	}
+	for i := range items {
+		it := &items[i]
+		if ownerHid(rules, key, it.owners, "ma_sp") {
+			itemHideMa(it)
+		}
+		if ownerHid(rules, key, it.owners, "thuong_hieu") {
+			itemHideBrand(key, it)
+		}
+	}
+	return items, nil
+}
+
+// ownerHid: mục item của sản phẩm nguồn bị bỏ Xem. Nhà cung ứng mới (gộp nhiều sản phẩm cùng thương hiệu): ẩn khi MỌI sản phẩm
+// đều do chủ bị bỏ (1 sản phẩm thấy được là thấy thương hiệu); mục khác: 1 nguồn bị bỏ là ẩn. Không rõ chủ -> không ẩn.
+func ownerHid(rules contracts.OwnerRules, key string, owners []string, item string) bool {
+	if len(owners) == 0 {
+		return false
+	}
+	all := key == KeyNccMoi
+	for _, o := range owners {
+		if d := rules.Denied("sanpham", o, item, "view"); d != all {
+			return d
+		}
+	}
+	return all
 }

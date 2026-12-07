@@ -164,10 +164,19 @@ func TestContentLink(t *testing.T) {
 		{contentLink("sp", " SP (A)&B "), "sp=SP+%28A%29%26B"},
 		{contentLink("ncc", "Hãng Mới"), "ncc=H%C3%A3ng+M%E1%BB%9Bi"},
 		{contentLink("da", " ", "tab", "boc"), ""},
+		{contentLink("sp", "RS86", "spid", "1411"), "sp=RS86&spid=1411"},
+		{contentLink("sp", " ", "spid", "1411"), "spid=1411"}, // mã trống: vẫn mở được theo id
+		{contentProdLink(omap.Of("id", 5290.0, "ma_sp", "RS86")), "sp=RS86&spid=5290"},
+		{contentLinkDrop("sp=RS86&spid=1411", "sp"), "spid=1411"},
+		{contentLinkDrop("sp=RS86", "sp"), ""},
+		{contentLinkDrop("da=A&tab=boc", "sp"), "da=A&tab=boc"},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("contentLink = %q, muốn %q", c[0], c[1])
 		}
+	}
+	if got := cardLink("https://pro.dezon.vn/qs", "sp=RS86&spid=1411"); got != "[Mở](https://pro.dezon.vn/qs?sp=RS86&spid=1411)" {
+		t.Errorf("cardLink sản phẩm: %q", got)
 	}
 	if cardLink("q", "") != "—" || cardLink("https://pro.dezon.vn/qs", "da=X&tab=duan") != "[Mở](https://pro.dezon.vn/qs?da=X&tab=duan)" {
 		t.Errorf("cardLink: %q", cardLink("https://pro.dezon.vn/qs", "da=X&tab=duan"))
@@ -236,5 +245,57 @@ func TestCardsSmallUnchanged(t *testing.T) {
 	b, _ := omap.MarshalString(r.Card())
 	if len(cs) != 1 || a != b {
 		t.Errorf("thẻ nhỏ bị đổi:\n%s\n%s", a, b)
+	}
+}
+
+// Mục cập nhật (dự án, sản phẩm): thêm cột "Nội dung cập nhật" trước cột Link (nhãn nối ", "); mục khác giữ 5 cột.
+func TestCardChangesColumn(t *testing.T) {
+	r := &Report{From: contentT("2026-11-27T01:00:00Z"), To: contentT("2026-11-30T02:00:00Z"), Sections: []Section{
+		{Key: KeyDuAnCapNhat, Label: ContentLabel[KeyDuAnCapNhat], Count: 2, Items: []Item{
+			{Title: "Nhà A", Changes: []string{"Thông tin dự án", "Phần thô"}, Link: "cf=1&ct=2&da=DA-1&tab=duan"},
+			{Title: "Nhà B"},
+		}},
+		{Key: KeySpCapNhat, Label: ContentLabel[KeySpCapNhat], Count: 1, Items: []Item{{Title: "Đèn", Changes: []string{"Giá bán lẻ"}}}},
+		{Key: KeySpMoi, Label: ContentLabel[KeySpMoi], Count: 1, Items: []Item{{Title: "Đèn mới", Changes: []string{"lạ"}}}},
+	}}
+	b, _ := omap.MarshalString(r.Card())
+	for _, want := range []string{
+		`{"name":"noidung","display_name":"Nội dung cập nhật","data_type":"text","width":"auto"},{"name":"link"`,
+		`"ngay":"—","noidung":"Thông tin dự án, Phần thô","link":"[Mở](https://pro.dezon.vn/qs?cf=1&ct=2&da=DA-1&tab=duan)"}`,
+		`{"ten":"Nhà B","phu":"—","nguoi":"—","ngay":"—","noidung":"—","link":"—"}`,
+		`"noidung":"Giá bán lẻ"`, `{"ten":"Đèn mới","phu":"—","nguoi":"—","ngay":"—","link":"—"}`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("thẻ thiếu %q\n%s", want, b)
+		}
+	}
+	if n := strings.Count(b, `"display_name":"Nội dung cập nhật"`); n != 2 {
+		t.Errorf("số cột nội dung = %d, muốn 2", n)
+	}
+	if got := r.Text(); !strings.Contains(got, "• Nhà A · Thông tin dự án, Phần thô\n") {
+		t.Errorf("xem trước thiếu nội dung cập nhật:\n%s", got)
+	}
+}
+
+// Mục ghi danh: cột Dự án là lark_md, có ProjLink thì là link [tên](APP_URL/qs?da=..&tab=duan) (tên đã thoát markdown).
+func TestCardProjectLink(t *testing.T) {
+	r := &Report{From: contentT("2026-11-27T01:00:00Z"), To: contentT("2026-11-30T02:00:00Z"), appURL: "http://localhost:5173", Sections: []Section{
+		{Key: KeySpGhiDanh, Label: ContentLabel[KeySpGhiDanh], Count: 2, Items: []Item{
+			{Title: "Đèn", Extra: "Nhà [A]", ProjLink: "da=DA-1&tab=duan", Link: "sp=X&spid=1"},
+			{Title: "Đèn 2"},
+		}},
+		{Key: KeySpMoi, Label: ContentLabel[KeySpMoi], Count: 1, Items: []Item{{Title: "Đèn mới", Extra: "Hãng", ProjLink: "da=x"}}},
+	}}
+	b, _ := omap.MarshalString(r.Card())
+	for _, want := range []string{
+		`{"name":"phu","display_name":"Dự án","data_type":"lark_md","width":"auto"}`,
+		`"phu":"[Nhà &#91;A&#93;](http://localhost:5173/qs?da=DA-1&tab=duan)"`,
+		`{"ten":"Đèn 2","phu":"—","nguoi":"—","ngay":"—","link":"—"}`,
+		`{"name":"phu","display_name":"Nhà cung ứng","data_type":"text","width":"auto"}`,
+		`{"ten":"Đèn mới","phu":"Hãng"`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("thẻ thiếu %q\n%s", want, b)
+		}
 	}
 }

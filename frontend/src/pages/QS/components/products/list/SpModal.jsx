@@ -13,7 +13,7 @@ import { coSpec_, nganhCuaSP_, prodDocs_ } from '../../../lib/productFields.js'
 import { pdImgs_, pdKeyItems_, pdSpecBlocks_ } from '../../breakdown/catalog/catalogModel'
 import { putCombo } from '../../breakdown/catalog/comboCache'
 import { spKey_ } from './spModel'
-import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe } from './spItems'
+import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe, spGiaHid } from './spItems'
 import { spAddToProject, spAddCombo, spPrivateCopy, spAddToProjects } from './spActions'
 import { getState, showTab } from '../../../state/store'
 import { getDialogs, qsToast } from '../../common/dialogs'
@@ -59,7 +59,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
 
   const ng = nganhCuaSP_(p, specs)
   const keyItems = hTS ? [] : pdKeyItems_(p, specs)
-  const son2 = p.nganh === 'son2'   // bố cục thông số dễ đọc hơn chỉ cho Sơn test
+  const son2 = p.nganh === 'son2'   // Sơn test: khối thông số trải hết bề ngang, cột trái đứng yên (list.css .son2)
   const blocks = pdSpecBlocks_(p, specs).filter(b => (b.type === 'bullets' ? !hTN : !hTS))
     .map(b => ({ ...b, rows: b.rows && b.rows.filter(r => !ROW_COL[r[0]] || !spHideCol(ROW_COL[r[0]])) })).filter(b => b.type === 'bullets' || b.rows.length)
   const docs = prodDocs_(p)
@@ -121,14 +121,13 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
               {hTL ? null : docs.length
                 ? <div className="qspl-pd-docs"><DocRows docs={docs} /></div>
                 : <div className="qspl-pd-nodoc">Sản phẩm chưa có tài liệu — thêm ở Nhập dữ liệu hoặc Sửa sản phẩm.</div>}
-              {hidePrice ? null : spCardDl() ? <div className="qspl-pd-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>
+              {hidePrice || spGiaHid(p) ? null : spCardDl() ? <div className="qspl-pd-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>
                 : spCardLe() ? <div className="qspl-pd-price"><span>Giá bán lẻ</span><b>{money(p.giaBanLe)} đ</b></div> : null}
             </div>
             <div className="qspl-pdm-right">
               {specMissing && <div className="qspl-note err">{specErr ? 'Không tải được thông số ngành' : 'Đang tải thông số ngành…'}</div>}
               {blocks.map((b, i) => (
-                /* Sơn test: khối nhiều thông số (>= 10 dòng) trải hết bề ngang, chia 2 cột cho dễ đọc */
-                <div key={i} className={'qspl-pd-block' + (son2 && b.type !== 'bullets' && b.rows.length >= 10 ? ' wide' : '')}>
+                <div key={i} className="qspl-pd-block">
                   <div className="qspl-pd-sec">{b.en}{b.vn ? <> <i>({b.vn})</i></> : null}</div>
                   {b.type === 'bullets'
                     ? <ul className="qspl-pd-list">{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
@@ -201,7 +200,7 @@ function SpCombo({ product, hidePrice }) {
   if (!list.length) return null
   const dl = !hidePrice && spCardDl(), hMa = spHideCol('ma_sp')
   const boN = Math.max(1, Math.min(999, Number(bo) || 1))
-  const tong = list.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN, 0)
+  const tong = list.reduce((a, x) => a + (spGiaHid(x) ? 0 : (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN), 0)   // giá ẩn theo người tạo: bỏ qua
   const setBoTo = v => setBo(Math.max(1, Math.min(999, Math.round(Number(String(v).replace(',', '.')) || 0) || 1)))
   const setSl = (j, v) => setSt(s => ({
     ...s,
@@ -218,20 +217,20 @@ function SpCombo({ product, hidePrice }) {
       <div className="qspl-pcb-h"><span className="t"><QsIcon name="layers" size={14} /> Sản phẩm đi kèm</span><span className="n">{list.length}</span></div>
       <div className="qspl-pcb-list">
         {list.map((x, j) => {
-          const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * boN
+          const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * boN, xDl = dl && !spGiaHid(x)
           return (
             <div key={j} className="qspl-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
               <ProductThumb product={x} size={34} src={x.hinhAnh && !spHideCol('thumb') ? imgUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qspl-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
-                <span>{[hMa ? '' : x.ma, dl ? money(dg) + ' đ' : ''].filter(Boolean).join(' · ')}</span>
+                <span>{[hMa ? '' : x.ma, xDl ? money(dg) + ' đ' : ''].filter(Boolean).join(' · ')}</span>
                 {String(x.comboGhiChu || '').trim() && (
                   <span className="qspl-pcb-gc" title="Ghi chú của sản phẩm đi kèm"
                     style={{ color: 'var(--text)', fontStyle: 'italic', whiteSpace: 'normal', wordBreak: 'break-word' }}>Ghi chú: {String(x.comboGhiChu).trim()}</span>
                 )}
               </div>
               <div className="qspl-pcb-p">
-                {dl && <b>{money(dg * slTong)} đ</b>}
+                {xDl && <b>{money(dg * slTong)} đ</b>}
                 <label title="Số lượng đi kèm cho MỖI bộ">SL <NumIn value={sl} onClick={e => e.stopPropagation()} onCommit={v => setSl(j, v)} />
                   {boN > 1 && <em>× {boN} = {slTong}</em>}</label>
               </div>

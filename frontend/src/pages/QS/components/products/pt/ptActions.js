@@ -2,7 +2,7 @@
    ctBulkEditRun_ / ctDeleteBulk_; PUB/sanpham.js:1209-1254 ptOvrSave / ptResetOvr_ / ptBulkAdd_, 1309-1323 ptExportXlsx).
    Ghi CSDL qua useCongTac (congTacActions: gọi API, kiểm kết quả, nạp lại cache); chữ thông báo giữ như bản gốc. */
 import { congTacActions } from '../../../state/useCongTac'
-import { ctOf_, ptBase_, ptOvrSet_, ctThuTuIn_, ptEdit, ptCanEditF_, ptGiaCsdl_ } from '../../../lib/phantho.js'
+import { ctOf_, ctKhoa_, ctKhoaXoa_, ctKhoaXoaMsg_, CT_KHOA_SUA_MSG, ptBase_, ptOvrSet_, ctThuTuIn_, ptEdit, ptCanEditF_, ptGiaCsdl_ } from '../../../lib/phantho.js'
 import { ptN, ptMoneyN_ } from '../../../lib/format.js'
 import { ctExportXlsx } from '../../../api/qsApi'
 import { getState } from '../../../state/store'
@@ -28,6 +28,7 @@ const rong_ = v => (v == null ? '' : v)
 export function ctEditPatch_(r, f, raw) {
   const c = ctOf_(r.a) || {}
   raw = String(raw == null ? '' : raw).trim()
+  if (ctKhoa_(c, f)) return { patch: {}, loi: CT_KHOA_SUA_MSG }   // quyền theo người tạo: trường bị ẩn / bị khoá
   if (r.sec.mode === 'item' && CT_GIA_K.indexOf(f) >= 0) {
     const it = {}
     CT_GIA_K.forEach(k => { it[k] = rong_(c[k]) })
@@ -36,7 +37,7 @@ export function ctEditPatch_(r, f, raw) {
     const patch = {}
     CT_GIA_K.forEach(k => {
       if (k === f) patch[k] = it[k]
-      else if (String(rong_(it[k])) !== String(truoc[k]) && !ptColLock_(k)) patch[k] = it[k]
+      else if (String(rong_(it[k])) !== String(truoc[k]) && !ptColLock_(k) && !ctKhoa_(c, k)) patch[k] = it[k]   // ẩn / khoá theo người tạo: không gửi
     })
     return { patch, loi: ptGiaCsdl_(patch, f) }
   }
@@ -59,7 +60,8 @@ export async function ctDuyet_(id, on) {
   try { await congTacActions.ctDuyet([id], !!on); qsToast(on ? 'Đã duyệt công tác' : 'Đã bỏ duyệt') }
   catch (e) { if (!isAuth(e)) qsToast('Lỗi: ' + msg(e)) }
 }
-export async function ctDelete_(id, ten) {
+export async function ctDelete_(id, ten, c) {
+  if (ctKhoaXoa_(c)) { qsToast(ctKhoaXoaMsg_(c)); return }
   if (!await qsConfirm('Xoá công tác "' + ten + '" khỏi cơ sở dữ liệu?')) return
   try { await congTacActions.ctDelete([id]); qsToast('Đã xoá công tác') }
   catch (e) { if (!isAuth(e)) qsToast('Lỗi: ' + msg(e)) }
@@ -94,9 +96,13 @@ export async function ctBulkEditRun_(rows, f, val) {
   else qsToast(err ? ('Lỗi: ' + err + (boTx ? ' · ' + boTx : '')) : ('Không sửa công tác nào: ' + boTx))
 }
 export async function ctDeleteBulk_(rows) {
-  const ids = ctIds(rows)
-  if (!ids.length) { qsToast('Chỉ xoá được công tác đã lưu trong cơ sở dữ liệu'); return }
-  if (!await qsConfirm('Xoá ' + ids.length + ' công tác khỏi cơ sở dữ liệu?')) return
+  const db = rows.filter(r => ctOf_(r.a))
+  if (!db.length) { qsToast('Chỉ xoá được công tác đã lưu trong cơ sở dữ liệu'); return }
+  // quyền theo người tạo: công tác có "_an" / "_khoa" định danh không xoá được, bỏ khỏi lần xoá
+  const ids = ctIds(db.filter(r => !ctKhoaXoa_(ctOf_(r.a))))
+  const bo = db.length - ids.length
+  if (!ids.length) { qsToast(ctKhoaXoaMsg_(ctOf_(db[0].a))); return }
+  if (!await qsConfirm('Xoá ' + ids.length + ' công tác khỏi cơ sở dữ liệu?' + (bo ? ' Bỏ qua ' + bo + ' công tác do người khác tạo mà bạn chưa được cấp quyền xoá.' : ''))) return
   try { const nX = await congTacActions.ctDelete(ids); clearSel(); qsToast('Đã xoá ' + (nX || ids.length) + ' công tác') }
   catch (e) { if (!isAuth(e)) qsToast('Lỗi: ' + msg(e)) }
 }
@@ -105,6 +111,7 @@ export async function ctDeleteBulk_(rows) {
 async function ctThuTuSave_(r, raw) {
   const c = ctOf_(r.a)
   if (!c) { qsToast('Chỉ sửa được thứ tự của công tác đã lưu trong cơ sở dữ liệu'); return false }
+  if (ctKhoa_(c, 'thuTu')) { qsToast(CT_KHOA_SUA_MSG); return false }
   const v = ctThuTuIn_(raw)
   if (v === '' || v === null) { qsToast('Thứ tự phải là số nguyên không âm'); return false }
   const patch = ctPatchOf_(c); patch.thuTu = v

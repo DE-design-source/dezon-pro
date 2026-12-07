@@ -409,6 +409,20 @@
    "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by"
   }
  },
+ "du_an_history": {
+  "table": "project_histories",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ma_da": "project_code",
+   "field": "field",
+   "old_value": "old_value",
+   "new_value": "new_value",
+   "changed_by": "changed_by_id",
+   "changed_by_name": "changed_by_name",
+   "changed_at": "changed_at"
+  }
+ },
  "du_an_data": {
   "table": "project_data_entries",
   "columns": {
@@ -1759,6 +1773,30 @@
    "k": "k",
    "tinh_trang": "status",
    "ngay_tao": "created_at"
+  }
+ },
+ "phan_quyen_chu": {
+  "table": "access_owner_grants",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_xem_id": "viewer_user_id",
+   "chu_id": "owner_user_id",
+   "muc_bo": "denied_items",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "quyen_ncc": {
+  "table": "access_supplier_scopes",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "tat_ca_ncc": "all_suppliers",
+   "ds_ncc": "suppliers",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
   }
  }
 }

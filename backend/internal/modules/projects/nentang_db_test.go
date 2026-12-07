@@ -25,6 +25,7 @@ func TestNenTangDB(t *testing.T) {
 	bg := context.Background()
 	t.Cleanup(func() {
 		if pool, err := db.Pool(); err == nil {
+			_, _ = pool.Exec(bg, `delete from project_histories where project_code like 'ZZ\_U7nt\_%'`)
 			_, _ = pool.Exec(bg, `delete from projects where project_code like 'ZZ\_U7nt\_%'`)
 		}
 	})

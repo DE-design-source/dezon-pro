@@ -12,7 +12,7 @@ function lsJson(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'n
 const allCols = () => { const o = {}; PT_COLS.forEach(c => { o[c[0]] = !!c[4] || c[0] === 'noidung' }); return o }
 
 let st = {
-  contractor: '', vtCat: '', favOnly: false, sidePop: null, libCol: {}, detail: null, infoEdit: false, dtVer: 0,
+  contractor: '', vtCat: '', favOnly: false, sidePop: null, libCol: {}, detail: null, secPick: null, secSel: {}, infoEdit: false, dtVer: 0,
   cf: lsJson('qs_ptcf', {}) || {},
   cols: allCols(), order: PT_COLS.map(c => c[0]), colW: {}, sort: '', sortDir: 'asc', filter: {},
   freeze: 0, frzRows: 0, sel: {}, anchor: null, newRow: null, libDrag: null, hist: {},

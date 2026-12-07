@@ -558,3 +558,53 @@ html[data-theme="dark"] .qsa-ud-chip i.hid{color:var(--finance);}
   .qsa-am-item.qsa-am-cn .qsa-am-lbl{padding-left:calc(26px + var(--lv, 0) * 12px);}
   .qsa-am-item.qsa-am-cc .qsa-am-lbl{padding-left:calc(52px + var(--lv, 0) * 12px);}
 }
+/* Quyền theo người tạo (OwnerScope.jsx) */
+.qsa-ow{display:flex; flex-direction:column; gap:10px; margin-top:12px;}
+.qsa-ow .qsa-sub-h{margin-bottom:0;}
+.qsa-ow-desc{font-size:12.5px; line-height:1.5; color:var(--text-muted);}
+.qsa-ow-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.qsa-ow-bar .qsa-btn{display:inline-flex; align-items:center; gap:6px;}
+.qsa-ow-pick{flex:0 1 360px; min-width:0;}
+.qsa-ow-none{font-size:12px; color:var(--text-muted);}
+.qsa-ow-blk{border:1px solid var(--border); border-radius:10px; background:var(--surface); overflow:hidden;}
+.qsa-ow-h{display:flex; align-items:center; gap:8px; padding:6px 10px 6px 6px;}
+.qsa-ow-blk.open .qsa-ow-h{border-bottom:1px solid var(--border); background:var(--surface-alt);}
+.qsa-ow-tg{flex:1; min-width:0; display:flex; align-items:center; gap:8px; height:34px; padding:0 6px; border:none; border-radius:8px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer;}
+.qsa-ow-tg > svg{flex:none; color:var(--text-muted); transition:transform .15s;}
+.qsa-ow-tg[aria-expanded="true"] > svg{transform:rotate(90deg);}
+.qsa-ow-tg:hover .qsa-ow-nm b{color:var(--dash-accent);}
+.qsa-ow-tg:focus-visible, .qsa-ow-x:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qsa-ow-nm{min-width:0; display:flex; align-items:baseline; gap:8px; overflow:hidden;}
+.qsa-ow-nm b{font-size:13.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsa-ow-nm i{font-style:normal; font-size:12px; color:var(--text-muted); white-space:nowrap;}
+.qsa-ow-x{flex:none; width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--danger); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
+.qsa-ow-x:hover{background:var(--danger-tint); border-color:var(--danger);}
+.qsa-ow-tbl{max-height:360px; overflow:auto;}
+.qsa-ow-row{display:grid; grid-template-columns:minmax(0, 1fr) 72px 72px; align-items:center; min-height:38px; border-bottom:1px solid var(--border);}
+.qsa-ow-row:last-child{border-bottom:none;}
+.qsa-ow-it:hover{background:var(--dash-soft);}
+.qsa-ow-head{position:sticky; top:0; z-index:2; min-height:34px; background:var(--dash-navy); color:#fff; font-size:11.5px; font-weight:600; border-bottom:none;}
+.qsa-ow-head .qsa-am-lbl{font-size:11.5px; color:#fff;}
+.qsa-ow-gr{min-height:32px; background:var(--surface-alt);}
+.qsa-ow-gr .qsa-am-lbl{grid-column:1 / -1; font-size:12px; font-weight:700; color:var(--text-muted);}
+.qsa-ow-gr em{margin-left:8px; font-style:normal; font-weight:500; font-size:11.5px;}
+.qsa-ow-it .qsa-am-lbl{display:flex; align-items:center; gap:7px; padding-left:24px; font-size:13px;}
+.qsa-ow-it.hid .qsa-am-il{color:var(--text-muted); text-decoration:line-through;}
+.qsa-ow-it .qsa-am-ck{width:22px; height:22px;}
+@media (max-width: 640px){
+  .qsa-ow-row{grid-template-columns:minmax(0, 1fr) 56px 56px;}
+  .qsa-ow-it .qsa-am-lbl{padding-left:14px;}
+}
+
+/* Giá theo nhà cung cấp (SupplierScope.jsx, N47); thanh tìm / danh sách dùng chung qsa-ls-bar, qsa-ls-q, qsa-ls-list */
+.qsa-ns .qsa-ls-bar .qsco-cnt{font-size:12px; padding:4px 10px;}
+.qsa-ns-i{display:flex; align-items:center; gap:10px; padding:7px 12px; border-bottom:1px solid var(--border); font-size:12.5px; color:var(--text); cursor:pointer;}
+.qsa-ns-i:last-child{border-bottom:none;}
+.qsa-ns-i:hover{background:var(--dash-soft);}
+.qsa-ns-i.on{background:var(--dash-accent-tint);}
+.qsa-ns-i.dis{opacity:.55; cursor:not-allowed;}
+.qsa-ns .qsa-am-ck{width:22px; height:22px;}
+.qsa-ns .qsa-am-ck:disabled{cursor:not-allowed;}
+.qsa-ns-nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
+.qsa-ns-nm.none{font-style:italic; font-weight:500; color:var(--text-muted);}
+.qsa-ns-tag{flex:none; font-style:normal; font-size:10.5px; font-weight:600; padding:1px 8px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted);}

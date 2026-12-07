@@ -77,7 +77,7 @@ func lichSuAn(f any) bool {
 	return false
 }
 
-// CtListFor: CtList theo quyền mục nhỏ của a.
+// CtListFor: CtList theo quyền mục nhỏ và quyền theo chủ (owner_items.go) của a.
 func (s *Service) CtListFor(ctx context.Context, a *actor.Actor) ([]any, error) {
 	r, err := s.CtList(ctx)
 	if err != nil {
@@ -90,10 +90,15 @@ func (s *Service) CtListFor(ctx context.Context, a *actor.Actor) ([]any, error) 
 	if an {
 		boDgnt(r)
 	}
+	chu, err := s.chuRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	chuCat(chu, r)
 	return r, nil
 }
 
-// CtGetHistoryFor: lịch sử không còn dòng đơn giá nhà thầu khi bị ẩn.
+// CtGetHistoryFor: lịch sử không còn dòng đơn giá nhà thầu khi bị ẩn, không còn dòng của cột bị ẩn theo chủ.
 func (s *Service) CtGetHistoryFor(ctx context.Context, a *actor.Actor, id any) ([]any, error) {
 	r, err := s.CtGetHistory(ctx, id)
 	if err != nil {
@@ -101,6 +106,13 @@ func (s *Service) CtGetHistoryFor(ctx context.Context, a *actor.Actor, id any) (
 	}
 	an, err := s.anPT(ctx, a)
 	if err != nil {
+		return nil, err
+	}
+	chu, err := s.chuRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if r, err = s.chuLichSu(ctx, chu, id, r); err != nil {
 		return nil, err
 	}
 	if !an {

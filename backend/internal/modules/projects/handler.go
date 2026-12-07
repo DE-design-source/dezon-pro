@@ -26,11 +26,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("updateProject", rpc.Login, s.accRPC("edit", "QS", accProjEdit, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.UpdateProjectFor(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
-	reg.Register("deleteProject", rpc.Login, s.accRPC("delete", "QS > Dự án", accProjTab, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.DeleteProject(ctx, args.ArgU(0))
+	reg.Register("deleteProject", rpc.Login, s.accRPC("delete", "QS > Dự án", accProjTab, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.DeleteProjectFor(ctx, a, args.ArgU(0))
 	}))
-	reg.Register("duplicateProject", rpc.Login, s.accRPC("create", "QS > Dự án", accProjCreate, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
-		return s.DuplicateProject(ctx, args.ArgU(0), args.ArgU(1))
+	reg.Register("duplicateProject", rpc.Login, s.accRPC("create", "QS > Dự án", accProjCreate, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
+		return s.DuplicateProjectFor(ctx, a, args.ArgU(0), args.ArgU(1))
 	}))
 	reg.Register("getProjData", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.GetProjDataFor(ctx, a, args.ArgU(0))
@@ -70,7 +70,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/bootstrap", middleware.RequireLogin(), func(c *gin.Context) {
 		// tham số query luôn là chuỗi: ?maDA=0 tương đương rpc bootstrap("0") (truthy, mã dự án "0"), không phải bootstrap(0)
-
+		// có ?stamp= (kể cả rỗng) hoặc ?v=2: kèm dấu bản, khớp thì chỉ trả {unchanged, stamp} (bootstrap_stamp.go)
+		if prev, ok := c.GetQuery("stamp"); ok || c.Query("v") == "2" {
+			r, err := s.BootstrapStamped(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"), prev)
+			response.Result(c, r, err)
+			return
+		}
 		r, err := s.BootstrapFor(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"))
 		response.Result(c, r, err)
 	})
@@ -104,11 +109,11 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	g.DELETE("/:id", s.accMW("delete", "QS > Dự án", accProjTab), func(c *gin.Context) {
-		r, err := s.DeleteProject(c.Request.Context(), c.Param("id"))
+		r, err := s.DeleteProjectFor(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	g.POST("/:id/duplicate", s.accMW("create", "QS > Dự án", accProjCreate), func(c *gin.Context) {
-		r, err := s.DuplicateProject(c.Request.Context(), c.Param("id"), middleware.Body(c))
+		r, err := s.DuplicateProjectFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), middleware.Body(c))
 		response.Result(c, r, err)
 	})
 	g.GET("/:id/data", func(c *gin.Context) {

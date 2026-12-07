@@ -3,10 +3,10 @@ import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money, ptQty, ptN } from '../../../lib/format.js'
-import { ctOf_, ptVal_, ptCanEditF_, ptDaCo_ } from '../../../lib/phantho.js'
+import { ctOf_, ptVal_, ptCanEditF_, ptDaCo_, ctKhoaXoa_, ctKhoaXoaMsg_ } from '../../../lib/phantho.js'
 import { fmtDateTime_ } from '../list/spModel'
 import { ptLoaiLabel_, ptLoaiNgan_, ptInfo_ } from './ptCore'
-import { ptColW_, ptSelKey_, ptCellEditable_, ptCellVal_, ptAnh1Raw_, ptGia_, ptPctVn_, ptMoTa_ } from './ptModel'
+import { ptColW_, ptSelKey_, ptCellEditable_, ptCellVal_, ptAnh1Raw_, ptGia_, ptPctVn_, ptMoTa_, ptRowHid_ } from './ptModel'
 
 /* Bảng công tác của Danh sách SP chế độ 3.1 - CÙNG khung bảng sản phẩm (markup / lớp qspl-* của list/SpTable): ô tích chọn,
    3 cột đầu đóng băng, kéo đổi chỗ / kéo giãn cột, sửa nhanh, hàng nút thao tác, thanh kéo ngang.
@@ -225,6 +225,7 @@ function LnCell({ v, pct }) {
 const SuaTag = () => <span className="qsppt-sua" title="Đơn giá / thông số đã được sửa lại">Đã sửa</span>
 
 function Cell({ c, r, i, no0, ovr, g, da, hasNhom, ts, projData, on }) {
+  if (ptRowHid_(r, c.k)) return <Dash />   // giá ẩn theo người tạo
   switch (c.k) {
     case 'stt': return <span className="qspl-stt">{no0 + i + 1}</span>
     case 'thumb': {
@@ -326,7 +327,9 @@ function RowActions({ r, da, canDuyet, isAdmin, on }) {
       {c && canDuyet && <button type="button" className={`qspl-act ${c.daDuyet ? 'undo' : 'ok'}`} title={c.daDuyet ? 'Bỏ duyệt' : 'Duyệt công tác này'} onClick={() => on.duyet(r)}><QsIcon name="check" size={16} /></button>}
       {c && <button type="button" className="qspl-act edit" title="Cập nhật công tác" onClick={() => on.editCt(r)}><QsIcon name="edit" size={16} /></button>}
       {on.open && <button type="button" className="qspl-act" title="Xem chi tiết" onClick={() => on.open(r)}><QsIcon name="eye" size={16} /></button>}
-      {c && isAdmin && <button type="button" className="qspl-act del" title="Xoá công tác" onClick={() => on.del(r)}><QsIcon name="trash" size={16} /></button>}
+      {c && isAdmin && (ctKhoaXoa_(c)   // quyền theo người tạo: công tác có "_an" / "_khoa" định danh không xoá được
+        ? <button type="button" className="qspl-act off" aria-disabled="true" title={ctKhoaXoaMsg_(c)} aria-label={ctKhoaXoaMsg_(c)} onClick={() => on.del(r)}><QsIcon name="trash" size={16} /></button>
+        : <button type="button" className="qspl-act del" title="Xoá công tác" onClick={() => on.del(r)}><QsIcon name="trash" size={16} /></button>)}
     </>
   )
 }

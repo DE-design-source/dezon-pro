@@ -1016,6 +1016,7 @@ html[data-theme="dark"] .qs-po-pct.propose{border-color:#7A5A16; background:#2E2
 .qs-po-pay-step label{display:flex; flex-direction:column; gap:4px; font-size:10.5px; color:var(--text-muted);}
 .qs-po-pay-step input, .qs-po-pay-step textarea{width:100%; padding:6px 9px; border-radius:6px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; outline:none; resize:vertical;}
 .qs-po-pay-step input:focus, .qs-po-pay-step textarea:focus{border-color:var(--dash-accent);}
+.qs-po-pay-step input:disabled, .qs-po-pay-step textarea:disabled{background:var(--surface-alt); cursor:not-allowed;}
 .qs-po-pay-step textarea::placeholder{color:var(--text-muted); opacity:.6;}
 .qs-po-pay-status{min-height:34px; margin-bottom:10px; padding:6px 12px; border-radius:7px; border:1px solid #F5C77E; background:#FFFBEB; color:#92400E; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px;}
 .qs-po-pay-status span{display:flex; align-items:center; gap:7px;}

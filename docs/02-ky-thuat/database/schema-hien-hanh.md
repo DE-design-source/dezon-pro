@@ -31,6 +31,12 @@
 > Cập nhật 2026-12-03 (0075): bảng mới `paint_colors` (`mau_son`, thuộc công ty) - bảng màu sơn theo hãng (vd Dulux) cho bộ chọn màu ở Bóc tách:
 > mã, hiệu ứng, tên, RGB + HEX, CMYK, tình trạng; duy nhất theo (công ty, hãng, mã, hiệu ứng, tên không phân biệt hoa / thường, HEX).
 > Cột: [data-dictionary.md](data-dictionary.md). `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0075.
+> Cập nhật 2026-12-04 (0078): bảng mới `access_owner_grants` (`phan_quyen_chu`, thuộc công ty) - quyền theo người tạo: mục bị bỏ Xem / Sửa
+> (`denied_items jsonb`) của tài khoản người xem trên các dòng do tài khoản chủ cùng công ty tạo; duy nhất theo (công ty, người xem, chủ),
+> CHECK người xem khác chủ. Cột: [data-dictionary.md](data-dictionary.md). `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0078.
+> Cập nhật 2026-12-06 (0080): bảng mới `project_histories` (`du_an_history`, thuộc công ty, chỉ thêm; xoá dự án thì xoá luôn lịch sử của dự án đó) - lịch sử sửa thông tin dự án:
+> 1 dòng / trường đổi (nhãn tiếng Việt, giá trị cũ / mới, người sửa); ghi ở module projects, đọc ở báo cáo Lark. `project_code` tham chiếu mềm.
+> `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0080.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -57,6 +63,7 @@
 | Dự án, bóc tách, báo giá | `quotation_lines` (`db_bao_gia`) | Dòng bóc tách / báo giá của dự án | 529 | qua bảng cha: `project_code` -> `projects` |
 | Dự án, bóc tách, báo giá | `cost_estimate_lines` (`khai_toan`) | Dòng tờ bìa / khái toán của dự án | 104 | qua bảng cha: `project_code` -> `projects` |
 | Dự án, bóc tách, báo giá | `project_data_entries` (`du_an_data`) | Tài liệu JSON theo dự án (phần thô, cấu hình báo giá, lịch sử phiên bản...) | 23 | qua bảng cha: `project_code` -> `projects` |
+| Dự án, bóc tách, báo giá | `project_histories` (`du_an_history`) | Lịch sử sửa thông tin dự án, 1 dòng / trường đổi (chỉ thêm; xoá theo dự án) | 0 | trực tiếp: `company_id` -> `companies` |
 | Thư viện công tác | `work_items` (`cong_tac`) | Thư viện công tác của công ty | 217 | trực tiếp: `company_id` -> `companies` |
 | Thư viện công tác | `work_item_histories` (`cong_tac_history`) | Lịch sử thay đổi công tác (chỉ thêm) | 1 | trực tiếp: `company_id` -> `companies` |
 | Mua hàng | `purchase_orders` (`don_mua_hang`) | Đơn mua hàng | 65 | trực tiếp: `company_id` -> `companies` |
@@ -103,6 +110,8 @@ erDiagram
     products ||--o| product_switch_socket_specs : "product_id CASCADE"
     companies ||--o{ products : "company_id CASCADE"
     projects ||--o{ project_data_entries : "project_code CASCADE"
+    users ||--o{ project_histories : "changed_by_id SET NULL"
+    companies ||--o{ project_histories : "company_id CASCADE"
     companies ||--o{ projects : "company_id CASCADE"
     purchase_proposals ||--o{ proposal_discount_items : "proposal_code CASCADE"
     purchase_proposals ||--o{ proposal_payment_installments : "proposal_code CASCADE"
@@ -715,6 +724,29 @@ Tài liệu JSON theo dự án (phần thô, cấu hình báo giá, lịch sử 
 | `data_value` | jsonb | có |  |
 | `updated_at` | timestamp with time zone | không | now() |
 | `updated_by` | text | có |  |
+
+### `project_histories` (`du_an_history`)
+
+Lịch sử sửa thông tin dự án (migration 0080): sửa dự án chỉ thêm dòng; xoá dự án thì xoá luôn lịch sử của dự án đó
+(`projects` DeleteProject gọi `histDelete`, cùng transaction). `project_code` là tham chiếu mềm (không khoá ngoại tới `projects`). 0 dòng.
+
+- FK `fk_project_histories_changed_by_id`: `FOREIGN KEY (changed_by_id) REFERENCES users(id) ON DELETE SET NULL`
+- FK `fk_project_histories_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- PK `pk_project_histories`: `PRIMARY KEY (id)`
+- INDEX `INDEX idx_project_histories_changed_by_id (changed_by_id)`
+- INDEX `INDEX idx_project_histories_company_id_project_code_changed_at (company_id, project_code, changed_at)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint identity | không |  |
+| `company_id` | uuid | không |  |
+| `project_code` | text | không |  |
+| `field` | text | không |  |
+| `old_value` | text | có |  |
+| `new_value` | text | có |  |
+| `changed_by_id` | uuid | có |  |
+| `changed_by_name` | text | có |  |
+| `changed_at` | timestamp with time zone | không | now() |
 
 ### `work_items` (`cong_tac`)
 

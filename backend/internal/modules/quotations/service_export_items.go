@@ -13,12 +13,14 @@ import (
 
 // exportHide: những gì phải bỏ khỏi file; nil = không bỏ gì.
 type exportHide struct {
-	cols map[string]bool    // khoá cột (kể cả khoá thô của dòng)
-	ncc  bool               // cột NHÀ CUNG CẤP của sheet 3.2
-	th   bool               // thương hiệu trong cột NHÀ CUNG CẤP của sheet 3.2
-	tt   bool               // dòng cộng theo tầng / hạng mục của sheet chi tiết
-	pt   bool               // giá nhà thầu của sheet 3.1
-	cat  contracts.CatRules // quyền hạng mục (tab export): dòng / mục tờ bìa bị ẩn, cột bị bỏ theo hạng mục; nil = không giới hạn
+	cols   map[string]bool            // khoá cột (kể cả khoá thô của dòng)
+	ncc    bool                       // cột NHÀ CUNG CẤP của sheet 3.2
+	th     bool                       // thương hiệu trong cột NHÀ CUNG CẤP của sheet 3.2
+	tt     bool                       // dòng cộng theo tầng / hạng mục của sheet chi tiết
+	pt     bool                       // giá nhà thầu của sheet 3.1
+	cat    contracts.CatRules         // quyền hạng mục (tab export): dòng / mục tờ bìa bị ẩn, cột bị bỏ theo hạng mục; nil = không giới hạn
+	own    func([]any) ([]any, error) // quyền theo người tạo (owner_scope.go): đánh dấu dòng bị ẩn giá; nil = không giới hạn
+	ownCov func() (ownerCov, error)   // mục sửa tay + tổng Phần thô cho tờ bìa khi có luật theo người tạo (owner_pt.go); có khi own có
 }
 
 // exportColItems: khoá cột -> mục của tab export (thiếu mục nào là bỏ cột).
@@ -119,6 +121,23 @@ func (s *Service) ExportBaoGiaFor(ctx context.Context, a *actor.Actor, maDA, col
 			h = &exportHide{cols: map[string]bool{}}
 		}
 		h.cat = cr
+	}
+	ow, err := s.ownerRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if ow != nil {
+		if h == nil {
+			h = &exportHide{cols: map[string]bool{}}
+		}
+		h.own = func(lines []any) ([]any, error) { return s.ownerLines(ctx, a, lines) }
+		h.ownCov = func() (ownerCov, error) { // tờ bìa chưa lưu (dựng từ mẫu) không gồm Phần thô
+			cur, err := s.GetCover(ctx, maDA)
+			if err != nil {
+				return ownerCov{}, err
+			}
+			return s.ownerCovOf(ctx, a, maDA, len(cur) > 0)
+		}
 	}
 	return s.exportBaoGia(ctx, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts, h)
 }

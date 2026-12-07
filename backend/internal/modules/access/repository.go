@@ -23,3 +23,35 @@ type Repository interface {
 	// DeleteGrant: xoá dòng (về cách cũ).
 	DeleteGrant(ctx context.Context, congTyID, uid string) error
 }
+
+// OwnerRepository: kho dữ liệu của quyền theo người tạo (bảng phan_quyen_chu, migration 0078). Tách khỏi Repository để kho giả
+// của module khác (chỉ cài Repository) không phải đổi; nil = không có luật nào.
+type OwnerRepository interface {
+	// OwnerGrants: dòng {chu_id, muc_bo} của người xem viewerID trong công ty (thứ tự lưu); database chưa migrate 0078 -> rỗng.
+	OwnerGrants(ctx context.Context, congTyID, viewerID string) ([]*omap.Map, error)
+	// UsersByIDs: tài khoản {id, username, ho_ten} theo danh sách id (mọi công ty).
+	UsersByIDs(ctx context.Context, ids []string) ([]*omap.Map, error)
+	// ReplaceOwnerGrants: thay toàn bộ dòng của người xem viewerID trong công ty bằng rows {chu_id, muc_bo} (1 transaction).
+	ReplaceOwnerGrants(ctx context.Context, congTyID, viewerID string, rows []*omap.Map, by, at string) error
+	// OwnerGrantsByOwner: dòng {nguoi_xem_id, muc_bo} có chủ là tài khoản ownerID (mọi công ty); database chưa migrate 0078 -> rỗng.
+	OwnerGrantsByOwner(ctx context.Context, ownerID string) ([]*omap.Map, error)
+}
+
+// SupplierRepository: kho dữ liệu của giá theo nhà cung cấp (bảng quyen_ncc, migration 0079). Tách như OwnerRepository;
+// nil = không giới hạn theo nhà cung cấp (kho giả của module khác).
+type SupplierRepository interface {
+	// SupplierScope: dòng {tat_ca_ncc, ds_ncc} của tài khoản uid trong công ty; nil = chưa có dòng (chưa mở nhà cung cấp nào).
+	// Database chưa migrate 0079 -> lỗi (thieuBangNcc nhận ra).
+	SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error)
+	// SaveSupplierScope: ghi đè (chưa có thì thêm) dòng của tài khoản uid.
+	SaveSupplierScope(ctx context.Context, congTyID, uid string, all bool, suppliers []string, by, at string) error
+	// SupplierNames: nhà cung cấp (nha_cung_cap) của mọi sản phẩm trong công ty, có thể lặp / rỗng.
+	SupplierNames(ctx context.Context, congTyID string) ([]string, error)
+	// SharedCatalogCompany: id công ty Dezon nếu công ty congTyID được dùng kho sản phẩm chung (dung_sp_dezon); không thì "".
+	SharedCatalogCompany(ctx context.Context, congTyID string) (string, error)
+	// CreatorSuppliers: nhà cung cấp của mọi sản phẩm có người tạo = username (không phân biệt hoa thường) trong các công ty
+	// congTyIDs, có thể lặp / rỗng.
+	CreatorSuppliers(ctx context.Context, congTyIDs []string, username string) ([]string, error)
+	// CreatorNameInUse: có sản phẩm nào (mọi công ty) có người tạo = username (không phân biệt hoa thường).
+	CreatorNameInUse(ctx context.Context, username string) (bool, error)
+}

@@ -43,10 +43,10 @@ func (r *Report) cardTitle() string {
 
 func (r *Report) cardWindow() string { return cardTime(r.From) + " – " + cardTime(r.To) }
 
-// cardItemLine: "Title · Sub · dd/mm HH:MM" (bỏ phần rỗng); esc = hàm thoát ký tự cho từng phần dữ liệu.
+// cardItemLine: "Title · Sub · nội dung cập nhật · dd/mm HH:MM" (bỏ phần rỗng); esc = hàm thoát ký tự cho từng phần dữ liệu.
 func cardItemLine(it Item, esc func(string) string) string {
 	parts := []string{}
-	for _, p := range []string{it.Title, it.Sub} {
+	for _, p := range []string{it.Title, it.Sub, cardChanges(it)} {
 		if p = cardOneLine(p); p != "" {
 			parts = append(parts, esc(p))
 		}
@@ -105,6 +105,12 @@ func cardCols(key string) [4]string {
 	return [4]string{"Tên", "Thông tin", "Người", "Thời điểm"}
 }
 
+// cardHasChanges: mục có cột "Nội dung cập nhật" (Item.Changes) trước cột Link.
+func cardHasChanges(key string) bool { return key == KeyDuAnCapNhat || key == KeySpCapNhat }
+
+// cardChanges: nội dung cập nhật của dòng, các nhãn nối bằng ", " (chỉ tên phần / tên trường, không có giá trị).
+func cardChanges(it Item) string { return strings.Join(it.Changes, ", ") }
+
 // cardCell: ô bảng (chữ thường, 1 dòng); rỗng -> "—".
 func cardCell(s string) string {
 	if s = cardOneLine(s); s == "" {
@@ -129,13 +135,31 @@ func cardLink(qs, link string) string {
 	return "[Mở](" + qs + "?" + link + ")"
 }
 
-// cardTable: thành phần bảng (table) của thẻ Lark cho các dòng của 1 mục; cột cuối là link mở đối tượng.
+// cardMdLink: ô lark_md "[text](qs?link)"; link rỗng -> text (đã thoát ký tự markdown).
+func cardMdLink(text, qs, link string) string {
+	if link == "" {
+		return text
+	}
+	return "[" + text + "](" + qs + "?" + link + ")"
+}
+
+// cardTable: thành phần bảng (table) của thẻ Lark cho các dòng của 1 mục; mục cập nhật (cardHasChanges) thêm cột
+// "Nội dung cập nhật"; mục ghi danh: cột Dự án là link mở dự án (lark_md); cột cuối là link mở đối tượng.
 func cardTable(sec Section, items []Item, qs string) *omap.Map {
 	h := cardCols(sec.Key)
 	names := [4]string{"ten", "phu", "nguoi", "ngay"}
-	cols := make([]any, 0, 5)
+	projMd := sec.Key == KeySpGhiDanh // cột Dự án của mục ghi danh là link mở dự án (Item.ProjLink)
+	cols := make([]any, 0, 6)
 	for i, n := range names {
-		cols = append(cols, omap.Of("name", n, "display_name", h[i], "data_type", "text", "width", "auto"))
+		dt := "text"
+		if n == "phu" && projMd {
+			dt = "lark_md"
+		}
+		cols = append(cols, omap.Of("name", n, "display_name", h[i], "data_type", dt, "width", "auto"))
+	}
+	withCh := cardHasChanges(sec.Key)
+	if withCh {
+		cols = append(cols, omap.Of("name", "noidung", "display_name", "Nội dung cập nhật", "data_type", "text", "width", "auto"))
 	}
 	cols = append(cols, omap.Of("name", "link", "display_name", "Link", "data_type", "lark_md", "width", "auto"))
 	rows := make([]any, 0, len(items))
@@ -144,8 +168,15 @@ func cardTable(sec Section, items []Item, qs string) *omap.Map {
 		if !it.At.IsZero() {
 			at = it.At.In(contentVN).Format("02/01/2006 15:04")
 		}
-		rows = append(rows, omap.Of("ten", cardCell(it.Title), "phu", cardCell(it.Extra), "nguoi", cardCell(it.Who), "ngay", at,
-			"link", cardLink(qs, it.Link)))
+		phu := cardCell(it.Extra)
+		if projMd {
+			phu = cardMdLink(cardEsc(phu), qs, it.ProjLink)
+		}
+		row := omap.Of("ten", cardCell(it.Title), "phu", phu, "nguoi", cardCell(it.Who), "ngay", at)
+		if withCh {
+			row.Set("noidung", cardCell(cardChanges(it)))
+		}
+		rows = append(rows, row.Set("link", cardLink(qs, it.Link)))
 	}
 	return omap.Of("tag", "table", "page_size", max(1, min(len(items), maxItemsSection)), "row_height", "low",
 		"header_style", omap.Of("text_align", "left", "text_size", "normal", "background_style", "grey",

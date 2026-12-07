@@ -9,6 +9,7 @@ import ProposalDetail from './purchase/ProposalDetail'
 import ProductModal from './purchase/ProductModal'
 import AddRowModal from './purchase/AddRowModal'
 import { addProdBuild_ } from '../lib/calc'
+import { prodGiaHid } from '../lib/itemCols.js'
 import ChangeInput from './purchase/ChangeInput'
 import Pop from './breakdown/sheet/Pop'
 import { MH_MEMO, mhMemoSet, useMhMemo, fmtDateTime_, imgSrc1_, foldGet_, foldToggle_, payLsGet_, payLsSet_ } from './purchase/purchaseUi'
@@ -28,8 +29,8 @@ import { nodeName } from '../lib/tree'
 import {
   mhPrice, mhDisc_, mhPriceCK_, mhTot_, mhIds_, mhPctIn_, mhDx_, mhDxSum_, mhDxExtra_, mhGop_, mhOn_,
   mhLines_, mhGroups_, mhHead_, mhOrderOf, mhBase, mhValidateInfo, mhDaDat_, MH_TT,
-  mhDxConfirm_, mhDxPayload_, mhPayKey_, mhPayDefault_, mhPayTinh_, mhPaySet_, mhPayAdd_, mhPayChia_, mhPayPayload_,
-  DX_TEN_, dxStatusCls_, mhChuaGia_, mhExOf_, mhExKey_, mhWithEx_, mhNoEx_,
+  mhDxConfirm_, mhDxPayload_, mhPayKey_, mhPayDefault_, mhPayTinh_, mhPaySet_, mhPayAdd_, mhPayChia_, mhPayPayload_, mhPayAn_, mhPayOut_, NO_GIA_NCC,
+  DX_TEN_, dxStatusCls_, mhChuaGia_, mhExOf_, mhExKey_, mhWithEx_, mhNoEx_, anVon_, anTong_, anDong_, mhAn_, mhGrpAn_, mhAnMsg_, NO_GIA_DONG,
 } from '../lib/purchase'
 
 /* Tab "Mua hàng" (port PUB/muahang.js): dòng bóc tách của hạng mục dùng chung (hmNode, '' = tất cả) gom theo nhà cung cấp
@@ -68,6 +69,9 @@ export default function PurchaseTab() {
   const noGia = off('donGia')
   const denyGia = gs => {
     if (noGia) { toast(NO_GIA); return true }
+    // dòng bị ẩn giá theo người tạo: báo trước, không để máy chủ trả 403
+    const an = gs.map(g => g.items.find(mhAn_)).find(Boolean)
+    if (an) { toast(mhAnMsg_(an)); return true }
     if (anGiaNCC_() && gs.some(g => g.items.some(mhChuaGia_))) { toast('Có sản phẩm chưa đọc được giá mua (Giá bán lẻ chưa được cấp quyền xem) nên không gửi được'); return true }
     return false
   }
@@ -168,7 +172,9 @@ export default function PurchaseTab() {
      thao tác sửa thì tính lại trên dữ liệu thật trước (payEdit) rồi mới lưu. */
   const payView = (ncc, tot) => mhPayTinh_(JSON.parse(JSON.stringify(payAll()[ncc] || mhPayDefault_())), tot)
   const payEdit = (ncc, tot) => mhPayTinh_(payOf(ncc), tot)
-  const paySave = () => { if (deny('edit')) return; const a = payAll(); setProjData('mhPay', a); payLsSet_(mhPayKey_(ma), a); setPayTick(t => t + 1) }
+  // số % / tiền của NCC bị ẩn là số giả: không gửi lên (máy chủ giữ bản đang lưu)
+  const paySave = () => { if (deny('edit')) return; const a = mhPayOut_(payAll()); setProjData('mhPay', a); payLsSet_(mhPayKey_(ma), a); setPayTick(t => t + 1) }
+  const payLock = ncc => { if (!mhPayAn_(payAll(), ncc, lines)) return false; toast(NO_GIA_NCC); return true }
 
   if (!cur) {
     return (
@@ -188,14 +194,16 @@ export default function PurchaseTab() {
   /* VAT riêng từng NCC (mhExtra[ncc].vat, ô VAT trên thẻ NCC); chưa đặt thì theo VAT dự án */
   const vatOf = g => { const v = mhExOf_(mhEx, g.ncc).vat; return v != null && v !== '' ? Number(v) || 0 : vatPct }
   const head = mhHead_(groups, vatOf, sel)
+  // có dòng bị ẩn giá trong NCC đang chọn: số tiền của dải là tổng thiếu -> không hiện
+  const hT = v => (head.an ? '—' : money(v))
   /* dải số liệu trên băng dự án: NCC đang chọn · Sản phẩm · Trước giảm · Sau giảm NCC · VAT (ô nhập %) · Tổng */
   const barStats = [
     { k: 'NCC đang chọn', v: pad2(head.nccChon) + (head.nccChon < head.nNcc ? '/' + pad2(head.nNcc) : '') },
     { k: 'Sản phẩm', v: pad2(head.spChon) + (head.spChon < head.nLines ? '/' + pad2(head.nLines) : '') },
-    { k: 'Trước giảm', v: money(head.chuaCK) },
-    { k: 'Sau giảm NCC', v: money(head.sauCK) },
-    { k: 'VAT', v: <span className="qs-pc-vat"><ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={v => setVat(v)} />%<em>{money(head.vat)}</em></span> },   // setVat khai báo phía dưới: gọi muộn
-    { k: 'Tổng', v: money(head.grand), tone: 'total' },
+    { k: 'Trước giảm', v: hT(head.chuaCK) },
+    { k: 'Sau giảm NCC', v: hT(head.sauCK) },
+    { k: 'VAT', v: <span className="qs-pc-vat"><ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={v => setVat(v)} />%<em>{hT(head.vat)}</em></span> },   // setVat khai báo phía dưới: gọi muộn
+    { k: 'Tổng', v: hT(head.grand), tone: 'total' },
   ]
   const dons = don.ma === ma && !off('orders') ? don.list : []
   const dxs = dx.ma === ma ? dx.list : []
@@ -213,19 +221,19 @@ export default function PurchaseTab() {
   /* ---------- Sửa % trên dòng (mhSetDisc / mhSetDiscAll / mhSetDx / mhSetDxAll) ---------- */
   const setDisc = (ids, v) => {
     const p = mhPctIn_(v)
-    mhIds_(ids).forEach(id => { if (lineOf(id)) mutate.updateLine(id, { giamGiaNcc: p }) })
+    mhIds_(ids).forEach(id => { const l = lineOf(id); if (l && !mhAn_(l)) mutate.updateLine(id, { giamGiaNcc: p }) })
   }
   const setDiscAll = (g, v) => {
     const p = mhPctIn_(v)
-    g.items.filter(l => !l._ex).forEach(l => mutate.updateLine(l.lineId, { giamGiaNcc: p }))
+    g.items.filter(l => !l._ex && !mhAn_(l)).forEach(l => mutate.updateLine(l.lineId, { giamGiaNcc: p }))
   }
   const setDx = (ids, v) => {
     const p = mhPctIn_(v)
-    mhIds_(ids).forEach(id => { const l = lineOf(id); if (l) mutate.updateLine(id, { extra: mhDxExtra_(l, p) }) })
+    mhIds_(ids).forEach(id => { const l = lineOf(id); if (l && !mhAn_(l)) mutate.updateLine(id, { extra: mhDxExtra_(l, p) }) })
   }
   const setDxAll = (g, v) => {
     const p = mhPctIn_(v)
-    g.items.filter(l => !l._ex).forEach(l => mutate.updateLine(l.lineId, { extra: mhDxExtra_(l, p) }))
+    g.items.filter(l => !l._ex && !mhAn_(l)).forEach(l => mutate.updateLine(l.lineId, { extra: mhDxExtra_(l, p) }))
   }
   /* Ngày cần đặt hàng / tiến độ hàng của dòng (chỉ bản Go): lưu ở extra.ngayCanDat / extra.tienDo, áp cho mọi vị trí gộp của dòng */
   const setMh = (ids, k, v) => {
@@ -244,6 +252,8 @@ export default function PurchaseTab() {
     if (p) {
       prod = addProdBuild_(p, products, nd, '', n, '', nd, '').prod
       prod.extra = { ...prod.extra, ...ex }
+      // giá bị ẩn theo người tạo / NCC (số 0 giả): không gửi giá, máy chủ tự điền theo SP nguồn (như addProdObj ở Bóc tách)
+      if (prodGiaHid(p)) { ['donGiaVon', 'chietKhau', 'donGiaBan', 'giaBanLe', 'ckDaiLy', 'gia'].forEach(k => { delete prod[k] }); delete prod._an }
     } else {
       const v = Number(gia) || 0
       prod = { ten: String(ten).trim(), ma: '', ncc: g.ncc, thuongHieu: l0.thuongHieu || '', moTa: String(moTa || '').trim(),
@@ -319,7 +329,7 @@ export default function PurchaseTab() {
     setBusyK(key, false)
   }
   const sendPay = async g => {
-    if (deny('create') || denyGia([g]) || !validate()) return
+    if (deny('create') || denyGia([g]) || payLock(g.ncc) || !validate()) return
     const r = mhPayPayload_(base(), g, vatOf(g), payOf(g.ncc))
     if (r.msg) { toast(r.msg); return }
     if (r.lech && !await confirm('Tổng đề xuất (' + money(r.sum) + ' đ) chưa khớp giá trị đơn (' + money(r.tot) + ' đ). Vẫn gửi?')) return
@@ -355,8 +365,10 @@ export default function PurchaseTab() {
       await downloadPost('/export/bang', {
         ten: 'ĐƠN MUA HÀNG ' + d.maDon + ' — ' + d.ncc + ' — ' + (cur.ten || ''), sheet: 'Don mua hang',
         cols: [{ label: 'STT' }, { label: 'Mã SP' }, { label: 'Tên sản phẩm' }, { label: 'Thương hiệu' }, { label: 'Vị trí' }, { label: 'ĐVT' }, { label: 'SL', num: true }].concat(anG ? [] : [{ label: 'Đơn giá', num: true }, { label: 'Thành tiền', num: true }]),
-        rows: (d.items || []).map((it, k) => ({ cells: [k + 1, it.ma, it.ten, it.thuongHieu, it.khuVuc, it.dvt, it.sl].concat(anG ? [] : [it.donGia, it.thanhTien || it.sl * it.donGia]) })),
-        tong: anG ? [] : [['Trước VAT', d.tongTruocVat], ['VAT ' + d.vatPct + '%', d.vat], ['Tổng cộng', d.tongCong]],
+        // dòng bị ẩn giá theo người tạo (_an): ô trống, tổng của đơn (an 'chu') bỏ hẳn
+        rows: (d.items || []).map((it, k) => ({ cells: [k + 1, it.ma, it.ten, it.thuongHieu, it.khuVuc, it.dvt, it.sl].concat(anG ? [] : [
+          anDong_(it, 'donGia') ? '' : it.donGia, anDong_(it, 'thanhTien') || anDong_(it, 'donGia') ? '' : it.thanhTien || it.sl * it.donGia]) })),
+        tong: anG || anTong_(d) ? [] : [['Trước VAT', d.tongTruocVat], ['VAT ' + d.vatPct + '%', d.vat], ['Tổng cộng', d.tongCong]],
       }, (d.maDon || 'don-mua-hang') + '.xlsx')
     } catch (e) { toast('Lỗi xuất Excel: ' + e.message) }
     setBusyK(key, false)
@@ -397,7 +409,7 @@ export default function PurchaseTab() {
       {/* băng mở rộng: hàng đầu chỉ còn gắn dải số liệu lên băng (portal), không vẽ thẻ */}
       {moneyEl && !off('head') && createPortal(
         <div className="qs-bd-totals">
-          {barStats.map(s => <span key={s.k} className={'qs-bd-tg' + (s.tone ? ' ' + s.tone : '')}><span className="qs-bd-tl"><span className="qs-bd-muted">{s.k}</span></span><b>{s.v}</b></span>)}
+          {barStats.map(s => <span key={s.k} className={'qs-bd-tg' + (s.tone ? ' ' + s.tone : '')} title={head.an ? NO_GIA_DONG : undefined}><span className="qs-bd-tl"><span className="qs-bd-muted">{s.k}</span></span><b>{s.v}</b></span>)}
         </div>, moneyEl)}
       {!moneyEl && <div className="qs-card qs-ct-bar qs-po-head">
         <span className="qs-ct-title">Hạng mục đã bóc</span>
@@ -406,16 +418,16 @@ export default function PurchaseTab() {
         <span style={{ flex: 1 }} />
         {/* băng dự án mở rộng có chỗ ('pcm:muahang'): dải số liệu lên khung tiền của băng; không thì ở hàng này như cũ */}
         {!foldTot && !off('head') && (
-          <div className="qs-po-stats">
+          <div className="qs-po-stats" title={head.an ? NO_GIA_DONG : undefined}>
             <span className="qs-po-stat"><i>NCC đang chọn</i><b>{pad2(head.nccChon) + (head.nccChon < head.nNcc ? '/' + pad2(head.nNcc) : '')}</b></span>
             <span className="qs-po-stat"><i>Sản phẩm</i><b>{pad2(head.spChon) + (head.spChon < head.nLines ? '/' + pad2(head.nLines) : '')}</b></span>
-            <span className="qs-po-stat"><i>Trước giảm</i><b>{money(head.chuaCK)} đ</b></span>
-            <span className="qs-po-stat"><i>Sau giảm NCC</i><b>{money(head.sauCK)} đ</b></span>
+            <span className="qs-po-stat"><i>Trước giảm</i><b>{hT(head.chuaCK)}{head.an ? '' : ' đ'}</b></span>
+            <span className="qs-po-stat"><i>Sau giảm NCC</i><b>{hT(head.sauCK)}{head.an ? '' : ' đ'}</b></span>
             <span className="qs-po-stat">
               <i>VAT <ChangeInput className="qs-po-vat" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={setVat} />%</i>
-              <b>{money(head.vat)} đ</b>
+              <b>{hT(head.vat)}{head.an ? '' : ' đ'}</b>
             </span>
-            <span className="qs-po-stat grand"><i>Tổng</i><b>{money(head.grand)} đ</b></span>
+            <span className="qs-po-stat grand"><i>Tổng</i><b>{hT(head.grand)}{head.an ? '' : ' đ'}</b></span>
           </div>
         )}
         {!off('head') && <button type="button" className={`qs-bd-round-btn accent${foldTot ? ' on' : ''}`} title={(foldTot ? 'Mở lại ' : 'Thu gọn ') + 'dải tổng tiền'}
@@ -438,12 +450,12 @@ export default function PurchaseTab() {
               onVat={v => exSave(g.ncc, { vat: v === '' || v == null ? null : mhPctIn_(v) })} on={mhOn_(sel, g.ncc)} dons={dons}
               onToggle={() => toggleSel(g.ncc)} onProd={off('prodModal') ? null : l => setProdLine(l)} noGia={noGia}
               onDisc={setDisc} onDiscAll={v => setDiscAll(g, v)} onDx={setDx} onDxAll={v => setDxAll(g, v)}
-              pay={(() => { const tot = mhTot_(g.items, vatOf(g)); return { arr: payView(g.ncc, tot), tot } })()}
+              pay={(() => { const tot = mhTot_(g.items, vatOf(g)); return { arr: payView(g.ncc, tot), tot, an: mhPayAn_(payAll(), g.ncc, lines) } })()}
               payOpen={!!payOpen[g.ncc]} onPayToggle={() => togglePay(g.ncc)}
-              onPaySet={(i, f, v) => { const tot = mhTot_(g.items, vatOf(g)), d = payEdit(g.ncc, tot)[i]; if (!d) return; mhPaySet_(d, f, v, tot); paySave() }}
-              onPayAdd={() => { const tot = mhTot_(g.items, vatOf(g)); mhPayAdd_(payEdit(g.ncc, tot), tot); paySave() }}
-              onPayDel={i => { const arr = payEdit(g.ncc, mhTot_(g.items, vatOf(g))); if (arr.length <= 1) { toast('Cần ít nhất 1 đợt'); return } arr.splice(i, 1); paySave() }}
-              onPayChia={k => { payAll()[g.ncc] = mhPayChia_(mhTot_(g.items, vatOf(g)), k); paySave() }}
+              onPaySet={(i, f, v) => { if (payLock(g.ncc)) return; const tot = mhTot_(g.items, vatOf(g)), d = payEdit(g.ncc, tot)[i]; if (!d) return; mhPaySet_(d, f, v, tot); paySave() }}
+              onPayAdd={() => { if (payLock(g.ncc)) return; const tot = mhTot_(g.items, vatOf(g)); mhPayAdd_(payEdit(g.ncc, tot), tot); paySave() }}
+              onPayDel={i => { if (payLock(g.ncc)) return; const arr = payEdit(g.ncc, mhTot_(g.items, vatOf(g))); if (arr.length <= 1) { toast('Cần ít nhất 1 đợt'); return } arr.splice(i, 1); paySave() }}
+              onPayChia={k => { if (payLock(g.ncc)) return; payAll()[g.ncc] = mhPayChia_(mhTot_(g.items, vatOf(g)), k); paySave() }}
               onPaySend={() => sendPay(g)} busy={busy} canSend={canC}
               onSend={() => send(g)} onSendDx={() => sendDx(g)} onMh={setMh} onAddRow={canC ? () => setAddFor(g) : null}
               ex={mhExOf_(mhEx, g.ncc)} onEx={p => exSave(g.ncc, p)} />
@@ -469,7 +481,7 @@ export default function PurchaseTab() {
                   <div key={g.ncc} className={`qs-po-sum-row${on ? '' : ' off'}`} onClick={() => toggleSel(g.ncc)}>
                     <span className={`qs-po-check${on ? ' on' : ''}`}>{on && <Icon name="check" size={12} stroke={3} />}</span>
                     <div><b>{g.ncc}</b><small>{g.items.length} SP</small></div>
-                    <b>{money(mhTot_(g.items, vatOf(g)))}</b>
+                    <b title={mhGrpAn_(g.items) ? NO_GIA_DONG : undefined}>{mhGrpAn_(g.items) ? '—' : money(mhTot_(g.items, vatOf(g)))}</b>
                   </div>
                 )
               })}
@@ -480,7 +492,7 @@ export default function PurchaseTab() {
               <label><span>Phòng ban <i>*</i></span><input ref={refs.phongBan} className={need.phongBan ? 'invalid' : ''} value={info.phongBan || ''} onChange={e => setInfo('phongBan', e.target.value)} placeholder="VD: Mua hàng / Kỹ thuật" /></label>
               <label><span>Ghi chú</span><textarea rows={2} value={info.ghiChu || ''} onChange={e => setInfo('ghiChu', e.target.value)} placeholder="Ghi chú cho đơn…" /></label>
             </div>
-            {!off('sideSum') && <div className="qs-po-grand"><span>Tổng cộng (VAT)</span><b>{money(head.grand)}</b></div>}
+            {!off('sideSum') && <div className="qs-po-grand" title={head.an ? NO_GIA_DONG : undefined}><span>Tổng cộng (VAT)</span><b>{hT(head.grand)}</b></div>}
             {canC && noGia && <p className="qs-po-none dashed">{NO_GIA}.</p>}
             {canC && <button type="button" className="qs-po-send wide" disabled={!groups.length || !!busy.bulk || noGia} title={noGia ? NO_GIA : undefined} onClick={sendBulk}>
               <Icon name="cart" size={14} />{busy.bulk ? 'Đang gửi…' : 'Gửi ' + head.nccChon + ' đơn đã chọn'}
@@ -500,7 +512,7 @@ export default function PurchaseTab() {
                 return (
                   <div key={d.maDon} className="qs-po-order">
                     <div><b>{d.maDon}</b><span className={`qs-po-tt ${MH_TT[d.trangThai] || ''}`}>{d.trangThai || ''}</span></div>
-                    <small>{d.ncc} · {(d.items || []).length} SP{noGia || anVon_(d) ? '' : ' · ' + money(d.tongCong) + ' đ'}{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
+                    <small>{d.ncc} · {(d.items || []).length} SP{noGia || anTong_(d) ? '' : ' · ' + money(d.tongCong) + ' đ'}{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
                     <div className="qs-po-order-meta">
                       <span className={`qs-po-lark ${larkCls_(d.ketQuaGui)}`} title="Kết quả gửi thẻ Lark">Lark: {larkLbl_(d.ketQuaGui)}</span>
                       {d.nguoiDuyet ? <span className="qs-po-duyet">{(d.trangThai === 'Từ chối' ? 'Từ chối bởi ' : 'Duyệt bởi ') + d.nguoiDuyet + (d.ngayDuyet ? ' · ' + fmtDateTime_(d.ngayDuyet) : '')}</span> : null}
@@ -531,7 +543,7 @@ export default function PurchaseTab() {
                             <div className="qs-po-dxrow-t">{(DX_TEN_[r.loai] || 'Đề xuất') + ' · ' + (r.supplier || '—')}</div>
                             <div className="qs-po-dxrow-s">{r.ma + ' · ' + fmtDateTime_(r.at)}</div>
                           </div>
-                          <div className="qs-po-dxrow-r">{!noGia && !anVon_(r) && <b>{money(r.loai === 'tt' ? r.tongDeXuat : r.tienGiam)}</b>}<span className={`qs-po-badge ${scls}`}>{r.status || ''}</span></div>
+                          <div className="qs-po-dxrow-r">{!noGia && !anTong_(r) && <b>{money(r.loai === 'tt' ? r.tongDeXuat : r.tienGiam)}</b>}<span className={`qs-po-badge ${scls}`}>{r.status || ''}</span></div>
                         </div>
                       )
                     })}
@@ -555,9 +567,6 @@ export default function PurchaseTab() {
     </>
   )
 }
-
-/* Phiếu / đơn mà máy chủ đã che số tiền (an = ['von']) */
-const anVon_ = o => !!(o && Array.isArray(o.an) && o.an.indexOf('von') >= 0)
 
 function LoadMsg({ st, onRetry }) {
   if (st.err) {
@@ -595,7 +604,10 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
   const C = {}
   COT.forEach(k => { C[k] = !off(k) })
   const noEx = off('extraRows'), noNote = off('note'), roNote = lock('note')
-  const roDx = lock('dxGiam'), roCK = lock('giamGiaNcc'), roNgay = lock('ngayCanDat'), roTd = lock('tienDo')
+  // NCC có dòng bị ẩn giá theo người tạo: khoá % đề xuất / % giảm NCC của cả thẻ, tổng thẻ không hiện (tổng thiếu)
+  const cardAn = mhGrpAn_(items)
+  const roDx = lock('dxGiam') || cardAn, roCK = lock('giamGiaNcc') || cardAn, roNgay = lock('ngayCanDat'), roTd = lock('tienDo')
+  const cT = v => (cardAn ? '—' : money(v))
   const [edit, setEdit] = useState(false)
   const [vatPop, setVatPop] = useState(null)   // danh sách xổ % VAT (10 / 8 / 5 / 0)
   const cols = noEx ? [] : (ex.cols || []), nCol = cols.length
@@ -657,6 +669,7 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         </tr>
       )
     }
+    const hid = mhAn_(l)   // dòng bị ẩn giá theo người tạo: các ô tiền / % là số giả -> trống
     const mo = String(l.moTa || '').trim(), kt = String(l.kichThuoc || '').trim()
     // mô tả và kích thước hay lặp nhau -> chỉ nối phần thật sự mới
     const spec = (mo + (kt && spNorm_(mo).indexOf(spNorm_(kt)) < 0 ? (mo ? ' · ' : '') + kt : '')).replace(/\s+/g, ' ').trim()
@@ -677,11 +690,11 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         {colCells}
         {C.dvt && <td className="c unit">{l.dvt || 'Cái'}</td>}
         {C.sl && <td className="c"><b>{String(sl)}</b></td>}
-        {C.donGia && <td className={`r${dg ? '' : ' zero'}`}>{money(dg)}</td>}
-        {C.thanhTien && <td className="r"><b>{money(ttGoc)}</b></td>}
-        {C.dxGiam && <td className="c">{roDx ? (mhDx_(l) || 0) + '%' : <label className="qs-po-pct propose" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp"><ChangeInput type="number" min="0" max="100" placeholder="0" value={mhDx_(l) || ''} onCommit={v => onDx(G.ids, v)} />%</label>}</td>}
-        {C.giamGiaNcc && <td className="c">{roCK ? pct + '%' : <label className="qs-po-pct"><ChangeInput type="number" min="0" max="100" placeholder="0" value={pct || ''} onCommit={v => onDisc(G.ids, v)} />%</label>}</td>}
-        {C.thanhTienCK && <td className="r after">{money(ttCK)}</td>}
+        {C.donGia && (hid ? <td className="r qs-po-xdash" title={NO_GIA_DONG}>—</td> : <td className={`r${dg ? '' : ' zero'}`}>{money(dg)}</td>)}
+        {C.thanhTien && (hid ? <td className="r qs-po-xdash">—</td> : <td className="r"><b>{money(ttGoc)}</b></td>)}
+        {C.dxGiam && <td className="c">{hid ? <span className="qs-po-xdash">—</span> : roDx ? (mhDx_(l) || 0) + '%' : <label className="qs-po-pct propose" title="Mức giảm giá phòng mua hàng đề xuất với nhà cung cấp"><ChangeInput type="number" min="0" max="100" placeholder="0" value={mhDx_(l) || ''} onCommit={v => onDx(G.ids, v)} />%</label>}</td>}
+        {C.giamGiaNcc && <td className="c">{hid ? <span className="qs-po-xdash">—</span> : roCK ? pct + '%' : <label className="qs-po-pct"><ChangeInput type="number" min="0" max="100" placeholder="0" value={pct || ''} onCommit={v => onDisc(G.ids, v)} />%</label>}</td>}
+        {C.thanhTienCK && <td className={'r after' + (hid ? ' qs-po-xdash' : '')}>{hid ? '—' : money(ttCK)}</td>}
         {C.ngayCanDat && <td className="c"><input type="date" className="qs-po-date" title="Ngày cần đặt hàng" readOnly={roNgay} disabled={roNgay} value={(l.extra && l.extra.ngayCanDat) || ''} onChange={e => onMh(G.ids, 'ngayCanDat', e.target.value)} /></td>}
         {C.tienDo && <td className="c"><select disabled={roTd} className={'qs-po-td t' + MH_TIEN_DO.indexOf((l.extra && l.extra.tienDo) || '')} title="Tiến độ hàng" value={(l.extra && l.extra.tienDo) || ''} onChange={e => onMh(G.ids, 'tienDo', e.target.value)}>
           <option value="">— Chưa đặt —</option>{MH_TIEN_DO.slice(1).map(x => <option key={x} value={x}>{x}</option>)}</select></td>}
@@ -700,7 +713,7 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         <span style={{ flex: 1 }} />
         {!(noEx && roNote) && <button type="button" className={`qs-po-editbtn${edit ? ' on' : ''}`} title={edit ? 'Xong — thoát chế độ sửa' : 'Sửa thẻ: thêm hàng, cột, ghi chú cho nhà cung cấp này'}
           onClick={() => setEdit(v => !v)}><Icon name={edit ? 'check' : 'edit'} size={14} />{edit ? 'Xong' : 'Edit'}</button>}
-        {C.thanhTienCK && <b className="qs-po-card-total">{money(tot)}</b>}
+        {C.thanhTienCK && <b className="qs-po-card-total" title={cardAn ? NO_GIA_DONG : undefined}>{cT(tot)}</b>}
         <button type="button" className={`qs-po-check${on ? ' on' : ''}`} title="Chọn để gửi hàng loạt" onClick={onToggle}>{on && <Icon name="check" size={13} stroke={3} />}</button>
       </div>
       <table className="qs-po-table">
@@ -732,7 +745,7 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
         <tfoot>
           {onAddRow && <tr><td colSpan={nAll} className="qs-po-addrow"><button type="button" onClick={onAddRow}><Icon name="plus" size={13} /> Thêm dòng</button></td></tr>}
           {C.thanhTienCK && <>
-          <tr><td colSpan={nNhan} className="r">Tổng (chưa VAT)</td><td className="r">{money(sub)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
+          <tr><td colSpan={nNhan} className="r">Tổng (chưa VAT)</td><td className="r" title={cardAn ? NO_GIA_DONG : undefined}>{cT(sub)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
           {/* VAT riêng của NCC: ô tự nhập % + nút ▾ xổ danh sách 10 / 8 / 5 / 0%; chưa đặt = theo VAT dự án */}
           <tr className="vat">
             <td colSpan={nNhan} className="r">
@@ -760,9 +773,9 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
                 )}
               </span>
             </td>
-            <td className="r">{money(vat)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}
+            <td className="r">{cT(vat)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}
           </tr>
-          <tr className="grand"><td colSpan={nNhan} className="r">Tổng (VAT)</td><td className="r">{money(tot)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
+          <tr className="grand"><td colSpan={nNhan} className="r">Tổng (VAT)</td><td className="r">{cT(tot)}</td>{nDuoi > 0 && <td colSpan={nDuoi} />}</tr>
           </>}
         </tfoot>
       </table>
@@ -774,7 +787,7 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
             : <p>{ex.note}</p>}
         </div>
       )}
-      {!noGia && !off('pay') && <PaymentPlan arr={pay.arr} tot={pay.tot} open={payOpen} busy={!!busy['pay:' + ncc]} onToggle={onPayToggle}
+      {!noGia && !off('pay') && <PaymentPlan arr={pay.arr} tot={pay.tot} an={pay.an} open={payOpen} busy={!!busy['pay:' + ncc]} onToggle={onPayToggle}
         onSet={onPaySet} onAdd={onPayAdd} onDel={onPayDel} onChia={onPayChia} onSend={canSend ? onPaySend : null} />}
       <div className="qs-po-card-foot">
         {canSend && C.dxGiam && mhDxSum_(items) > 0 && (
@@ -783,7 +796,7 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
           </button>
         )}
         <span style={{ flex: 1 }} />
-        {canSend && <button type="button" className="qs-po-send" disabled={!!busy['send:' + ncc] || noGia} title={noGia ? NO_GIA : undefined} onClick={onSend}><Icon name="cart" size={14} />{busy['send:' + ncc] ? 'Đang gửi…' : 'Gửi mua hàng NCC này'}</button>}
+        {canSend && <button type="button" className="qs-po-send" disabled={!!busy['send:' + ncc] || noGia} title={noGia ? NO_GIA : cardAn ? NO_GIA_NCC : undefined} onClick={onSend}><Icon name="cart" size={14} />{busy['send:' + ncc] ? 'Đang gửi…' : 'Gửi mua hàng NCC này'}</button>}
       </div>
     </div>
   )

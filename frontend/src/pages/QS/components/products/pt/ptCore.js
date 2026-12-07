@@ -5,7 +5,7 @@
    (phantho.js:1690-1708, 1934-1955). Khác bản gốc: PT_TEMPLATE / S.phanTho / S._ptOvr toàn cục thành tham số hoặc đọc từ store,
    nên mỗi lần dùng dựng lại thư viện từ congTac (ptTpl_) và đọc phanTho từ projData (ptVals_). */
 import {
-  ptTemplateNew_, dtSync_, dtVals_, dtKey_, ctSyncTemplate_, ptMakeItem_, ptFindSec_, ptNewSec_, ptEnsureVals_, ptKey, PT_LOAI,
+  ptTemplateNew_, dtSync_, dtVals_, dtKey_, ctSyncTemplate_, ptMakeItem_, ptFindSec_, ptNewSec_, ptEnsureVals_, ptKey, PT_LOAI, ctBoKhoa_,
 } from '../../../lib/phantho.js'
 import { nodeName } from '../../../lib/tree.js'
 import { getState } from '../../../state/store'
@@ -40,7 +40,7 @@ export function ctPatchOf_(c) {
     thongSo: c.thongSo, phamVi: c.phamVi, linkTaiLieu: c.linkTaiLieu }
   ;['giaNCC', 'ckNT', 'dgnt', 'mkPct'].forEach(k => { if (ptLock('dgnt')) delete o[k] })
   ;['dg', 'ckKH'].forEach(k => { if (ptLock('dg')) delete o[k] })
-  return o
+  return ctBoKhoa_(c, o)   // quyền theo người tạo: khoá bị ẩn / bị khoá không gửi
 }
 // Sửa hàng loạt: đổi 1 trường cho mọi công tác đang chọn (giá tính lại như sửa 1 ô); [trường, nhãn, kiểu]
 export const CT_BULK_F = [['maSP', 'Mã sản phẩm', 'text'], ['hangMuc', 'Dòng sản phẩm', 'text'], ['ncc', 'Nhà cung cấp / nhà thầu', 'text'],

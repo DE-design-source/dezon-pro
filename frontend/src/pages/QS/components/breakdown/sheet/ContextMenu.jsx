@@ -5,6 +5,7 @@ import { PICK_F } from './bocActions'
 import { useQsItem } from '../../../state/qsAccess'
 import { lineFieldsDenied } from '../../../state/qsGuard'
 import { colDenied } from '../../../lib/itemCols.js'
+import { lineOwnerAn, cellKhoaChu } from '../../../lib/lineOwner.js'
 
 const NUMK = ['soLuong', 'giaNCC', 'giaDaiLy', 'donGia', 'donGiaCK', 'thanhTien', 'lnVnd', 'chietKhau', 'lnPct', 'ckKhach', 'donGiaBan', 'thanhTienBan', 'thanhTienVon']
 
@@ -24,7 +25,9 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
   const cell = item && key
   const nSel = (ids || []).length
   const r = cf || {}
-  const suaO = !colDenied('boc', key)
+  // dòng bị ẩn giá theo người tạo / NCC (_an): không đổi SP, không xoá, không sửa NCC / thương hiệu / mã SP (máy chủ 403)
+  const an = lineOwnerAn(item)
+  const suaO = !colDenied('boc', key) && !cellKhoaChu(item, key)
   const coCot = qi('boc', 'colTools')
   const it = (ic, label, fn, o = {}) => ({ ic, label, fn, ...o })
 
@@ -39,7 +42,7 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
         () => (sheet ? act.fillDownSheet(item, key, text, col.label) : act.fillDown(item, key, text))),
     ] },
     item && { id: 'row', ic: 'list', t: 'Dòng', items: [
-      !lineFieldsDenied(PICK_F).length && it('search', 'Đổi sản phẩm từ danh mục…', () => act.pick(item, at)),
+      !an && !lineFieldsDenied(PICK_F).length && it('search', 'Đổi sản phẩm từ danh mục…', () => act.pick(item, at)),
       act.gach && !colDenied('boc', 'soLuong') && it('layers', 'Quy đổi gạch (m², hao hụt, hộp)…', () => act.gach(item, at)),
       it('copy', 'Sao chép cả dòng', () => act.copyRow(item)),
       it('copy', 'Nhân bản dòng', () => act.dupRow(item)),
@@ -48,7 +51,7 @@ export default function ContextMenu({ mode = 'plain', at, entry, col, text, ids,
       it('list', 'Chọn tất cả dòng đang hiện', act.selectAll),
       sheet && nSel > 1
         ? it('trash', 'Xoá ' + nSel + ' dòng đang chọn', () => act.delSel(ids), { danger: true })
-        : it('trash', 'Xoá dòng này', () => act.delRow(item), { danger: true }),
+        : !an && it('trash', 'Xoá dòng này', () => act.delRow(item), { danger: true }),
     ] },
     { id: 'floor', ic: 'layers', t: group ? 'Tầng: ' + group.name : 'Tầng / phòng', items: [
       group && it('plus', 'Thêm hạng mục trống vào tầng này', () => act.addToFloor(group)),

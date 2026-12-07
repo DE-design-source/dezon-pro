@@ -89,6 +89,8 @@
     'ÁP SUẤT HÓA HƠI', 'MẬT ĐỘ HƠI', 'ĐỘ HÒA TAN TRONG NƯỚC', 'TÍNH DẺO', 'ĐẶC TÍNH HẠT',
     // trường cũ của Sơn nước không có trong file v2: chỉ hiện khi có giá trị
     'TRẠNG THÁI VẬT LÝ', 'MẬT ĐỘ TƯƠNG ĐỐI', 'LƯU Ý'];
+  // Riêng cột "Thông số kỹ thuật" trên bảng Bóc tách: chỉ 7 trường này; nơi khác (thông tin SP, báo giá...) vẫn theo TSKT đủ
+  var TSKT_BT = ['ĐỘ PHỦ MIN', 'ĐỘ PHỦ MAX', 'ĐỊNH MỨC (/M²)', 'ĐỘ PHỦ', 'SỐ LỚP MIN', 'SỐ LỚP MAX', 'THỜI GIAN KHÔ'];
   var DV = { 'ĐỘ PHỦ MIN': 'ĐƠN VỊ ĐỘ PHỦ', 'ĐỘ PHỦ MAX': 'ĐƠN VỊ ĐỘ PHỦ', 'ĐỊNH MỨC (/M²)': 'ĐƠN VỊ ĐỊNH MỨC' };
   var OPT_CHUNG = { 'BỀ MẶT HOÀN THIỆN': BE_MAT, 'KÍCH THƯỚC': QUY_CACH, 'SỐ LỚP': SO_LOP,
     'TRẠNG THÁI VẬT LÝ': TRANG_THAI_VL, 'PHÂN KHÚC': PHAN_KHUC, 'VAI TRÒ': VAI_TRO, 'ĐƠN VỊ ĐỘ PHỦ': DV_DO_PHU,
@@ -179,10 +181,10 @@
   function isReq(v, lb) { var h = hmOf(v); return !!(h && h.req.indexOf(lb) >= 0); }
 
   var api = { METRIC: METRIC, HM: HM, HANG_MUC: HANG_MUC, ALL: ALL, CHUNG: CHUNG,
-    gom: gom, CHINH_ALL: CHINH_ALL, TK_ALL: TK_ALL, KPI: KPI, TTC: TTC, TSKT: TSKT, DV: DV,
+    gom: gom, CHINH_ALL: CHINH_ALL, TK_ALL: TK_ALL, KPI: KPI, TTC: TTC, TSKT: TSKT, TSKT_BT: TSKT_BT, DV: DV,
     chuanHM: chuanHM, hmOf: hmOf, labelsOf: labelsOf, optsOf: optsOf, isReq: isReq,
     MUC: 'Sơn test',                              // giá trị dòng "Hạng mục" trên bảng dự toán / trang thông tin SP
-    TEN_TK: 'IX. Các tính chất vật lý và hóa học và đặc tính an toàn',
+    TEN_TK: 'Các tính chất vật lý và hóa học và đặc tính an toàn',   // Sơn test bỏ số "IX." (Sơn nước giữ)
     VD: '[VÍ DỤ]' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SON2_SPEC = api;

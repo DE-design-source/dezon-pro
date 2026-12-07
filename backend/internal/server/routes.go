@@ -144,14 +144,20 @@ func (s *Server) modules() []Module {
 	filesSvc := files.New(files.Deps{Cfg: d.Cfg})
 	matSvc := materials.New(materials.Deps{DuyetDelay: time.Minute, DB: d.DB, Cfg: d.Cfg, Auditor: usersSvc, Users: usersSvc, UserFmt: usersSvc,
 		Notifier: notifSvc, Admins: notifSvc, Uploader: d.Storage, Access: accessSvc})
-	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc, Approval: matSvc, Access: accessSvc})
+	// estimates dựng trước takeoff (không phụ thuộc takeoff): takeoff đọc thư viện công tác (WorkItems) để tìm người tạo công tác
+	// nguồn của dòng bóc tách (quyền theo người tạo)
+	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
+	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc, Approval: matSvc, Access: accessSvc,
+		WorkItems: estSvc})
+	// projects đọc thư viện công tác (WorkItems) để cắt / điền giá Phần thô theo người tạo
 	projSvc := projects.New(projects.Deps{DB: d.DB, Cfg: d.Cfg, Catalog: matSvc, Lines: takeoffSvc, Users: usersSvc, UserFmt: usersSvc,
-		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc})
+		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc})
 	quoteSvc := quotations.New(quotations.Deps{DB: d.DB, Cfg: d.Cfg, Lines: takeoffSvc, Projects: projSvc, Media: filesSvc,
 		Files: d.Storage, Access: accessSvc})
-	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
+	// purchasing đọc danh mục (Catalog) + thư viện công tác (WorkItems) để tìm người tạo nguồn của dòng mua hàng (quyền theo người
+	// tạo; nil = ẩn giá dòng cần tra nguồn đó)
 	purchSvc := purchasing.New(purchasing.Deps{DB: d.DB, Cfg: d.Cfg, PurchaseNotifier: notifSvc, Notifier: notifSvc,
-		Users: usersSvc, Auditor: usersSvc, Access: accessSvc})
+		Users: usersSvc, Auditor: usersSvc, Access: accessSvc, Catalog: matSvc, WorkItems: estSvc, Lines: takeoffSvc})
 	reportsSvc := reports.New(reports.Deps{DB: d.DB, Cfg: d.Cfg})
 	// Kinh doanh -> Quản lý thiết kế / Quản lý dự án: khách gửi tới phòng nào thì có dự án triển khai ở trang phòng đó (DeliveryFromLead)
 	delivSvc := delivery.New(delivery.Deps{DB: d.DB, Cfg: d.Cfg, Projects: projSvc, Access: accessSvc})

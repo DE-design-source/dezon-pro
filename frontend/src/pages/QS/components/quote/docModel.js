@@ -21,7 +21,8 @@ import { API_BASE } from '../../api/http'
 import { mediaUrl } from '../../api/files'
 import { qsHasCats, qsItem } from '../../state/qsAccess'
 import { allowedCols, anyColAt, colOkAt } from '../../lib/itemCols.js'
-import { bgChu_ } from './docCss'
+import { appFontValue_, bgChu_ } from './docCss'
+import { cellAn } from '../breakdown/sheet/tkModel'
 import { PT_COLS } from '../phantho/ptModel'
 import { ptMoTaHien_ } from '../../lib/phantho.js'
 import { lineMau, mauText, swatchBg } from '../../lib/paintColor.js'
@@ -142,6 +143,14 @@ function ganHk_(html, them) { const k = bam_((them || '') + html); return { k: k
 export const hDoSub_ = f => { hSubs_.add(f); return () => { hSubs_.delete(f) } }
 export const hDoVer_ = () => hVer_
 function bam_(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
+/* phần cấu hình chữ / khung làm đổi chiều cao dòng (khổ, font, cỡ chữ, đệm, viền; bỏ màu, nền, canh dọc) + font chung của app:
+   ghép vào khoá đo để bản chụp có font / cỡ / đệm khác (Xem phiên bản) không ghi đè số đo của cấu hình đang dùng ở Xuất báo giá */
+function hKy_(bgCfg) {
+  const chu = bgChu_(bgCfg)
+  return JSON.stringify(Object.keys(chu).sort()
+    .filter(function (k) { return !/^(hdChu|cotChu|soLe|canhDoc)$/.test(k) && !(typeof chu[k] === 'string' && /^#[0-9a-f]{3,8}$/i.test(chu[k])) })
+    .map(function (k) { return [k, chu[k]] })) + '|' + appFontValue_() + '|'
+}
 
 let cv_ = null
 function rongChu_(t, px, dam, fam) {
@@ -170,6 +179,8 @@ export function bgDocAlign_(k) {
   return ''
 }
 export function bgDocCell_(l, k, ctx) {
+  // quyền theo người tạo: dòng có _an (giá SP nguồn bị máy chủ ẩn, số = 0 giả) -> ô suy từ khoá bị ẩn để trống, không in 0 / 0%
+  if (cellAn(l, k)) return ''
   switch (k) {
     case 'hinhAnh': return l.hinhAnh ? ('<img class="qx-img" src="' + esc(imgSrc1_(l.hinhAnh)) + '" onerror="this.style.display=\'none\'">') : ''
     case 'ten': return '<b>' + esc(l.ten || '') + '</b>' + (l.maSP && xem_('maSP') ? '<span class="qx-ma">' + esc(l.maSP) + '</span>' : '')
@@ -309,13 +320,13 @@ export function bgCoverParts_(comp, ctx, coverMau) {
       let kids = rows.filter(function (c) { return c.stt !== sec.stt && String(c.stt).indexOf(sec.stt + '.') === 0 })
       if (!kids.length) kids = [sec]
       return kids.map(function (c, ki) {
-        const val = cost[c.stt] || 0; const pct = total > 0 ? (val / total * 100) : 0
+        const val = cost[c.stt] || 0; const pct = total > 0 ? (val / total * 100) : 0; const an = !!(comp.an && comp.an[c.stt])
         const lead = ki === 0 ? '<td class="ct" rowspan="' + kids.length + '">' + esc(no(sec.stt)) + '</td>'
           + '<td class="hm" rowspan="' + kids.length + '">' + esc(sec.hangMuc || '') + '</td>' : ''
         // mục CÓ CON (vd 3.2) là dòng cộng gộp của các mục dưới nó: in đậm; mục con thụt vào + chữ nhạt hơn
         const gop = c !== sec && coverHasChild(ctx.cover, c.stt); const sau = Math.max(0, coverDepth(c.stt) - 2)
         return '<tr>' + lead + '<td style="' + (sau ? 'padding-left:' + (8 + sau * 14) + 'px;color:#5b6b7b' : '') + (gop ? ';font-weight:700' : '') + '">' + esc(c === sec ? '' : (c.hangMuc || '')) + (gop ? ' <i style="font-weight:400;color:#94a3b8">(gồm các mục dưới)</i>' : '') + '</td>'
-          + '<td class="num" style="' + (gop ? 'font-weight:700' : (sau ? 'color:#5b6b7b' : '')) + '">' + money(val) + '</td><td class="num" style="' + (sau ? 'color:#5b6b7b' : '') + '">' + pct.toFixed(2) + '%</td>'
+          + '<td class="num" style="' + (gop ? 'font-weight:700' : (sau ? 'color:#5b6b7b' : '')) + '">' + (an ? '' : money(val)) + '</td><td class="num" style="' + (sau ? 'color:#5b6b7b' : '') + '">' + (an ? '' : pct.toFixed(2) + '%') + '</td>'
           + '<td class="it">' + esc(c.moTa || '') + '</td></tr>'
       })
     })
@@ -328,9 +339,10 @@ export function bgCoverParts_(comp, ctx, coverMau) {
   // Mẫu 2: danh sách phẳng phân cấp
   const khoi = rows.map(function (c) {
     const lvl = coverDepth(c.stt); const val = cost[c.stt] || 0; const pct = total > 0 ? (val / total * 100) : 0
+    const an = !!(comp.an && comp.an[c.stt])   // mục bị ẩn chi phí theo người tạo: ô trống
     return '<tr class="lv' + lvl + '"><td class="ct">' + esc(no(c.stt)) + '</td>'
       + '<td>' + esc(c.hangMuc || '') + '</td>'
-      + '<td class="num">' + money(val) + '</td><td class="num">' + pct.toFixed(2) + '%</td>'
+      + '<td class="num">' + (an ? '' : money(val)) + '</td><td class="num">' + (an ? '' : pct.toFixed(2) + '%') + '</td>'
       + '<td class="it">' + esc(c.moTa || '') + '</td></tr>'
   }).map(function (r) { return [r] })
   return {
@@ -470,7 +482,8 @@ export function bgBuildPages(ctx, ui, ver, me) {
   const p = ctx.cur || {}; const comp = coverCosts(ctx)
   const inners = []; const metas = []
   function themTrang(html, meta) { inners.push(html); metas.push(meta || {}) }
-  const hangMuc = 'TỔNG HỢP CHI PHÍ'                // trang 1 luôn là tờ bìa của cả dự án
+  const ky = bam_(hKy_(ctx.bgCfg)) + '~'             // khoá đo chiều cao gồm font / cỡ / đệm (hKy_)
+  const hangMuc = 'TỔNG HỢP CHI PHÍ'               // trang 1 luôn là tờ bìa của cả dự án
   const org = bgOrg_(ctx.congTy, ctx.bgOrg); const opt = bgOpt_(ctx.bgCfg)
   /* Tuỳ chọn tờ bìa (bgCfg, thẻ "Logo" + "Trang bìa"): logo, khung tiêu đề, các mục thông tin dự án hiện trên bìa */
   const cf = bgBia_(ctx.bgCfg)
@@ -524,8 +537,8 @@ export function bgBuildPages(ctx, ui, ver, me) {
   // ===== Từ trang 2: bảng chi tiết các hạng mục đã bóc được chọn, THEO ĐÚNG CHIP CỘT đang bật =====
   const lines = bgLines_(ctx)
   const okTT = xem_('thanhTien')
-  /* quyền theo hạng mục: ô bị che -> trống; tiền nhóm / hạng mục chỉ cộng ô Thành tiền xem được */
-  const oOk = function (l, k) { return colOkAt('export', k, l.nhom) }
+  /* quyền theo hạng mục: ô bị che -> trống; tiền nhóm / hạng mục chỉ cộng ô Thành tiền xem được. Quyền theo người tạo (_an): như vậy */
+  const oOk = function (l, k) { return colOkAt('export', k, l.nhom) && !cellAn(l, k) }
   const ttXem = function (l) { return oOk(l, 'thanhTien') ? ttBan_(l) : 0 }
   /* bộ dựng bảng theo 1 danh sách cột (chung, hoặc cột riêng của 1 hạng mục - bgDocColsOf_); anTT = không in tiền ở dòng đề mục */
   function bang(cols, anTT) {
@@ -557,7 +570,7 @@ export function bgBuildPages(ctx, ui, ver, me) {
     const hSec = Math.ceil(hDong + 2 * padV + 2)
     /* gắn mã băm (data-hk) lên dòng để khung ẩn đo đúng dòng đó; chiều cao = số đo thật nếu có, không thì ước tính */
     const colg = bgColg_(cols, 30, ui.bgColW)
-    const gan = function (html) { const k = bam_(colg + html); return { k: k, html: html.replace(/^<tr/, '<tr data-hk="' + k + '"') } }
+    const gan = function (html) { const k = bam_(ky + colg + html); return { k: k, html: html.replace(/^<tr/, '<tr data-hk="' + k + '"') } }
     const TH = gan(bgTh_(cols))
     /* chỗ cho các dòng: trang 794 - đệm trên 34 - chân trang (đáy 22 + chữ ~14 + cách 8) - tiêu đề hạng mục ~50 - hàng tiêu đề cột */
     const hHead = hDo_.get(TH.k) || (18 + 3 * 9 * 1.25 * kz)
@@ -676,9 +689,9 @@ export function bgBuildPages(ctx, ui, ver, me) {
   let bia
   if (CP.rong != null) bia = [dauBia + CP.rong + bgTongTienHTML_(tong, ctx)]
   else {
-    const TH = ganHk_(CP.th, CP.open)
-    const TONG = CP.tong.map(function (r) { return ganHk_(r, CP.open) })
-    const khoi = CP.khoi.map(function (k) { return k.map(function (r) { return ganHk_(r, CP.open) }) })
+    const TH = ganHk_(CP.th, ky + CP.open)
+    const TONG = CP.tong.map(function (r) { return ganHk_(r, ky + CP.open) })
+    const khoi = CP.khoi.map(function (k) { return k.map(function (r) { return ganHk_(r, ky + CP.open) }) })
     const h = function (g) { return hDo_.get(g.k) }
     const cao = function (ds) { return ds.reduce(function (a, g) { return a + h(g) }, 0) }
     const du = hCho1_ != null && h(TH) != null && TONG.every(function (g) { return h(g) != null }) && khoi.every(function (k) { return k.every(function (g) { return h(g) != null }) })

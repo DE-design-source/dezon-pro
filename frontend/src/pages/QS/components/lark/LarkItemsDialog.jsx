@@ -5,6 +5,7 @@ import { MrootPortal } from '../common/Mroot'
 import { larkReportItems } from '../../api/qsApi'
 import { qbNorm_ } from '../../lib/format'
 import { openQsLink } from '../../state/qsLink'
+import { qsToast } from '../common/dialogs'
 import '../common/common.css'
 import './LarkItemsDialog.css'
 
@@ -26,6 +27,9 @@ function fmtVn(v) {
 
 const secToDate = s => (/^\d+$/.test(String(s || '')) ? new Date(Number(s) * 1000) : null)
 const cell = v => (v == null || String(v).trim() === '' ? '—' : String(v))
+/* Mục có cột "Nội dung cập nhật" (item.changes = nhãn ngắn các phần đã sửa trong khoảng báo cáo) */
+const CHANGE_KEYS = { du_an_cap_nhat: 1, sp_cap_nhat: 1 }
+const changesOf = it => (it && Array.isArray(it.changes) ? it.changes.filter(x => x != null && String(x).trim() !== '').join(', ') : '')
 
 export default function LarkItemsDialog({ lkey, from, to, onClose }) {
   const [data, setData] = useState(null)
@@ -53,19 +57,27 @@ export default function LarkItemsDialog({ lkey, from, to, onClose }) {
   const items = (data && data.items) || []
   const cols = (data && data.cols) || []
   const count = data ? Number(data.count) || items.length : 0
+  const hasCh = !!(data && (CHANGE_KEYS[data.key || lkey] || items.some(it => changesOf(it))))
   const shown = useMemo(() => {
     const t = qbNorm_(q.trim())
     if (!t) return items
-    return items.filter(it => qbNorm_([it.title, it.extra, it.who].join(' ')).includes(t))
+    return items.filter(it => qbNorm_([it.title, it.extra, it.who, changesOf(it)].join(' ')).includes(t))
   }, [items, q])
 
   const fromD = (data && data.from) || secToDate(from)
   const toD = (data && data.to) || secToDate(to)
   const range = fromD || toD ? `${fmtVn(fromD)} – ${fmtVn(toD)}` : ''
 
+  /* Cùng đường mở với link trong thẻ Lark (qsLink.js): sp=<mã>&spid=<id> mở hộp thông tin đúng sản phẩm, ncc=, da=&tab=;
+     link mục cập nhật có cf=&ct= nên qsLink tự hiện hộp "Nội dung cập nhật" sau khi mở */
   function open(it) {
+    if (!openQsLink(new URLSearchParams(it.link))) { qsToast('Mục này không có đối tượng để mở'); return }
     onClose()
-    openQsLink(new URLSearchParams(it.link))
+  }
+  /* Mục "Sản phẩm được ghi danh vào dự án": cột Dự án (extra) mở dự án qua projectLink ("da=..&tab=duan") */
+  function openProject(it) {
+    if (!openQsLink(new URLSearchParams(it.projectLink))) { qsToast('Dự án này không còn để mở'); return }
+    onClose()
   }
 
   let body
@@ -86,6 +98,7 @@ export default function LarkItemsDialog({ lkey, from, to, onClose }) {
             <th>{cols[1] || 'Chi tiết'}</th>
             <th>{cols[2] || 'Người thực hiện'}</th>
             <th>{cols[3] || 'Thời gian'}</th>
+            {hasCh ? <th className="qslki-ch">Nội dung cập nhật</th> : null}
             <th className="qslki-lk">Link</th>
           </tr>
         </thead>
@@ -94,11 +107,17 @@ export default function LarkItemsDialog({ lkey, from, to, onClose }) {
             <tr key={i}>
               <td className="qslki-stt">{i + 1}</td>
               <td className="qslki-ttl">{cell(it.title)}</td>
-              <td>{cell(it.extra)}</td>
+              <td>
+                {it.projectLink && cell(it.extra) !== '—'
+                  ? <button type="button" className="qslki-plink" title={'Mở dự án ' + cell(it.extra)} onClick={() => openProject(it)}>{cell(it.extra)}</button>
+                  : cell(it.extra)}
+              </td>
               <td>{cell(it.who)}</td>
               <td className="qslki-at">{fmtVn(it.at)}</td>
+              {hasCh ? <td className="qslki-ch">{changesOf(it) || '—'}</td> : null}
               <td className="qslki-lk">
-                {it.link ? <button type="button" className="qsc-btn qslki-open" title={'Mở ' + cell(it.title)} onClick={() => open(it)}>Mở</button> : '—'}
+                {it.link ? <button type="button" className="qsc-btn qslki-open" title={'Mở ' + cell(it.title)} onClick={() => open(it)}>Mở</button>
+                  : <span title="Không có đối tượng để mở (đã bị xoá hoặc bạn không có quyền xem)">—</span>}
               </td>
             </tr>
           ))}
@@ -127,7 +146,7 @@ export default function LarkItemsDialog({ lkey, from, to, onClose }) {
             <div className="qslki-tb">
               <label className="qslki-search">
                 <QsIcon name="search" size={14} />
-                <input type="text" value={q} placeholder="Tìm theo tên, chi tiết, người thực hiện…" aria-label="Tìm trong danh sách" onChange={e => setQ(e.target.value)} />
+                <input type="text" value={q} placeholder={hasCh ? 'Tìm theo tên, chi tiết, người thực hiện, nội dung…' : 'Tìm theo tên, chi tiết, người thực hiện…'} aria-label="Tìm trong danh sách" onChange={e => setQ(e.target.value)} />
               </label>
               <span className="qslki-note">
                 {q.trim() ? `Khớp ${shown.length.toLocaleString('vi-VN')} mục` : ''}

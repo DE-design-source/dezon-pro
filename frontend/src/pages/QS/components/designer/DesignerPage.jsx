@@ -3,6 +3,7 @@ import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { showTab } from '../../state/store'
 import { money, qbNorm_, safeUrl_ } from '../../lib/format.js'
+import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { projectGroups } from '../../lib/dashModel.js'
 import * as api from '../../api/qsApi'
 import { uploadRaw, mediaUrl } from '../../api/files'
@@ -751,7 +752,7 @@ function DesignerDetail({ o, sub, sum, statOf, lk, onOpen, onBack, onEdit, onDel
                   <button type="button" key={d.maDA} className="qs-ntk-pjc" title={'Mở trang dự án ' + g.name} onClick={() => showTab('dsduan', { detail: d.maDA })}>
                     <b>{g.name}</b>
                     <span>{[g.khachHang, g.diaChi, d.trangThai || 'Bản nháp'].filter(s_).join(' · ')}</span>
-                    <span className="v">{st ? (st.n ? (tongOn ? money(st.tong) + ' đ · ' : '') + st.n + ' dòng' : 'Chưa có báo giá') : 'Đang đếm…'}</span>
+                    <span className="v" title={st && st.an && tongOn ? AN_TONG_TIP(st.an) : undefined}>{st ? (st.n ? (tongOn ? (st.an ? '— · ' : money(st.tong) + ' đ · ') : '') + st.n + ' dòng' : 'Chưa có báo giá') : 'Đang đếm…'}</span>
                     {st && st.ncc && st.ncc.length > 0 && <span className="tags">{st.ncc.slice(0, 5).map(b => <i key={b}>{b}</i>)}{st.ncc.length > 5 && <em>+{st.ncc.length - 5}</em>}</span>}
                   </button>
                 )

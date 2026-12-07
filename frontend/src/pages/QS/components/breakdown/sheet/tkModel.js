@@ -7,7 +7,7 @@ import { tkFieldsFor_, editProfit_, giaDaiLy_, donGiaCK_, ttBan_ } from '../../.
 import { money, tkNum_, ptQty } from '../../../lib/format.js'
 import { vsFltNganh_ } from '../../../lib/catalogFilters.js'
 import { qsToast } from '../../common/dialogs'
-import { colOkAt } from '../../../lib/itemCols.js'
+import { colOkAt, rowHid, rowHidAny } from '../../../lib/itemCols.js'
 import { qsHasCats } from '../../../state/qsAccess'
 import { lineVatOwn_, vatOf_ } from '../../../lib/quote.js'
 import { mauText } from '../../../lib/paintColor.js'
@@ -87,7 +87,15 @@ export function lineNumber(l, k) {
 }
 /* Quyền theo hạng mục (tab boc / chiphi / export): ô của cột bị bỏ quyền xem ở hạng mục của dòng là ô trống
    (chữ, số, sao chép, tìm, xuất file đều đi qua đây). tab rỗng hoặc tab không đặt hạng mục -> như lineText / lineNumber */
-export const cellOk = (tab, l, k) => !tab || colOkAt(tab, k, l && l.nhom)
+/* Quyền theo người tạo: dòng có "_an" (khoá giá đã bị máy chủ ẩn, chủ = người tạo SP nguồn) -> ô của cột hiện số suy từ các khoá đó
+   là ô trống, không sửa được, không cộng vào tổng (giá đại lý + %CK suy ra giá bán lẻ nên ẩn cùng nhau) */
+/* Bộ khoá máy chủ ẩn ở dòng có giá SP nguồn bị bỏ xem (takeoff ownerGiaKeys; extra.dxGiam bị bỏ hẳn): dòng tạm dùng đúng bộ này */
+export const LINE_OWNER_AN = ['donGiaVon', 'chietKhau', 'lnPct', 'giamGiaNcc', 'thanhTienVon', 'donGiaBan', 'donGia', 'thanhTienBan']
+const VON_ = ['donGiaVon', 'chietKhau'], BAN_ = ['donGiaBan', 'donGia'], LN_ = VON_.concat(BAN_, 'thanhTienVon')
+const LINE_AN = { giaNCC: VON_, chietKhau: VON_, giaDaiLy: VON_, donGia: BAN_, donGiaCK: BAN_, thanhTien: BAN_.concat('thanhTienBan'),
+  lnPct: LN_.concat('lnPct'), lnVnd: LN_, markup: LN_, margin: LN_ }
+export const cellAn = (l, k) => !!(l && l._an) && (rowHid(l, k) || rowHidAny(l, LINE_AN[k]))
+export const cellOk = (tab, l, k) => (!tab || colOkAt(tab, k, l && l.nhom)) && !cellAn(l, k)
 export const lineTextAt = (tab, l, k, stt) => (cellOk(tab, l, k) ? lineText(l, k, stt) : '')
 export const lineNumberAt = (tab, l, k) => (cellOk(tab, l, k) ? lineNumber(l, k) : null)
 /* Gõ text vào ô -> dòng mới (chỉ đổi trường gốc của Line; số dẫn xuất do recalcLine_ / server tính) */
@@ -112,7 +120,7 @@ export function lineApply(l, k, text) {
    rồi mọi dòng (tầng / phòng và sản phẩm) nối tiếp 2, 3, 4…
    tab (quyền theo hạng mục): tổng tầng không cộng ô Thành tiền bị che; sắp theo cột bị che ở 1 số dòng thì các dòng đó xếp cuối */
 function sortAt(list, sort, tab) {
-  if (!tab || !qsHasCats(tab)) return sortLines_(list, sort.key, sort.dir)
+  if ((!tab || !qsHasCats(tab)) && !list.some(l => cellAn(l, sort.key))) return sortLines_(list, sort.key, sort.dir)
   const ok = list.filter(l => cellOk(tab, l, sort.key))
   return ok.length === list.length ? sortLines_(list, sort.key, sort.dir) : sortLines_(ok, sort.key, sort.dir).concat(list.filter(l => !cellOk(tab, l, sort.key)))
 }

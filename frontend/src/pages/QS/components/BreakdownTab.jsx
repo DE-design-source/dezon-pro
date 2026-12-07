@@ -14,6 +14,7 @@ import SheetBody from './breakdown/SheetBody'
 import PhanThoPanel, { usePtTotals, PtColsModule, PtPresetDock } from './phantho/PhanThoPanel'
 import { PtFilters, PtLibrary, usePtLibCount } from './phantho/PtLibrary'
 import PtDetail from './phantho/PtDetail'
+import PtSecPanel from './phantho/PtSecPanel'
 import { ptSetVat } from './phantho/ptActions'
 import { usePtUi } from './phantho/ptState'
 import { ptColsOk } from './phantho/ptPerm'
@@ -31,9 +32,10 @@ import { vatOf_, vatCuaDong_, lineVatOwn_ } from '../lib/quote.js'
 import { lineDocs_ } from '../lib/productFields.js'
 import { lnDiffTip_, spOfLine_, giaLechList_ } from '../lib/bocSync.js'
 import { CHUA_PHAN_TANG, floorsList } from '../lib/sheetModel.js'
+import { lineOwnerAn, cellKhoaChu, MSG_AN_DOI, anCount } from '../lib/lineOwner.js'
 import {
   ROW_NUM_WIDTH, colLetter, tkColumns, lineText, lineApply, tkFlatten, tkEntryText, tkSheetSua_, TK_SO, TK_PRICE_KEYS, tkXlsxBody, tkVatCtx_,
-  cellOk, lineTextAt, lineNumberAt,
+  cellOk, cellAn, lineTextAt, lineNumberAt,
 } from './breakdown/sheet/tkModel'
 import { useTkCols, tkView, setColsMap, hideCol, showAllCols, moveCol, setColW, quickPreset, sameCols, toggleQuick, startEdit, cancelEdit, endEdit, resetColW } from './breakdown/sheet/tkCols'
 import { PT_LOAI_NHOM, ptLoaiNgan, ptSheetPick_, mmLoai_, usePtLoai } from './breakdown/sheet/ptLoai'
@@ -97,7 +99,8 @@ export default function BreakdownTab() {
   const bocLines = useMemo(() => visibleLines('boc', lines), [lines, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   /* ---- Dòng đang bóc (bocLines_: đúng đề mục, sheet, lọc cột) ---- */
   const nodeLines = useMemo(() => bocLines.filter(l => l.nhom === node || String(l.nhom || '').indexOf(node + '.') === 0), [bocLines, node])
-  const catSua = (k, l) => !qsHasCats('boc') || colEditableAt('boc', k, l && l.nhom)
+  // ô ẩn theo người tạo / giá theo NCC: không sửa; dòng bị ẩn giá cũng không đổi NCC / thương hiệu / mã SP (máy chủ 403)
+  const catSua = (k, l) => (!qsHasCats('boc') || colEditableAt('boc', k, l && l.nhom)) && !cellAn(l, k) && !cellKhoaChu(l, k)
   const nodeAn = !lineVisible('boc', node)   // đề mục đang chọn bị ẩn (Phần thô 3.1: không hiện bảng ước tính)
   /* Đề mục đang chọn (S.node: qs_hm đã lưu, mặc định 3.2.6.1) bị ẩn ở Bóc tách: khi mở tab / quyền đổi chuyển sang hạng mục đầu tiên
      xem được có dòng (không có thì hạng mục đầu tiên xem được). Không ghi qs_hm, không thêm chip gần đây như chọn tay */
@@ -766,7 +769,12 @@ export default function BreakdownTab() {
     </div>
   )
   /* Bảng thường: nút xoá dòng ở mép phải (renderActGutter boc.js:830-841), xoá 1 dòng không hỏi như delLine */
-  const rowAction = e => (!canD ? null :
+  // dòng bị ẩn giá theo người tạo / NCC: không xoá được (máy chủ 403) -> nút khoá, title nói lý do
+  const rowAction = e => (!canD ? null : lineOwnerAn(e.r) ?
+    <button className="qs-tk-agx" disabled title={MSG_AN_DOI} aria-label={'Không xoá được dòng ' + (e.r.ten || '') + ': ' + MSG_AN_DOI}
+      onMouseDown={ev => ev.stopPropagation()}>
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button> :
     <button className="qs-tk-agx" title="Xoá dòng này" aria-label="Xoá dòng này" onMouseDown={ev => ev.stopPropagation()} onClick={() => mutate.deleteLines([e.r.lineId])}>
       <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
     </button>
@@ -874,6 +882,7 @@ export default function BreakdownTab() {
         )}
         {/* #pdPanel của Phần thô vẫn hiện khi ẩn cột trái như bản gốc (#bocGrid.nocat.detail, PUB/index.html:5786) */}
         {isPT && coInfo && <PtDetail width={catalogW} />}
+        {isPT && <PtSecPanel width={catalogW} coInfo={coInfo} />}
         {isPT && coCols && !ptColsFold && <PtPresetDock width={catalogW} onClose={() => foldToggle_('cols')} />}
         {!isPT && !full && presetDock && <PresetDock tab="boc" width={catalogW} cols={colState.cols} onEdit={opts => { setPanel('cols'); startEdit(opts) }} onEndEdit={keep => (keep ? endEdit() : cancelEdit())} onClose={closeColTools} />}
         <div className="qs-bd-right">
@@ -881,7 +890,7 @@ export default function BreakdownTab() {
             count={isPT ? (nodeAn ? 0 : ptTot.count) : sheetLines.length} treeCount={isPT ? sheetLines.length : undefined} nodeLabel={treeSel}
             onOpenTree={e => { const at = e.currentTarget; setPop(p => (p && p.kind === 'tree' ? null : { kind: 'tree', anchor: at })) }}
             treeOpen={!!pop && pop.kind === 'tree'} sheetChips={isPT ? null : sheetChips}
-            subtotal={isPT ? (nodeAn ? 0 : ptTot.grand) : subtotal} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} vatTien={isPT ? null : vatTienDong} onVat={act.setVat}
+            subtotal={isPT ? (nodeAn ? 0 : ptTot.grand) : subtotal} anN={isPT ? 0 : anCount(shownLines)} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} vatTien={isPT ? null : vatTienDong} onVat={act.setVat}
             vatRieng={!isPT && cur && qs.projData && qs.projData.vatHm && qs.projData.vatHm[node] != null}
             onVatHm={!cur ? null : (isPT ? v => ptSetVat(v) : v => act.setVatHm(node, v))}
             view={view} onView={setView} hideCols={!coCols}

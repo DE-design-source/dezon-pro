@@ -65,8 +65,9 @@ export function saveLineMau(id, color, hang) {
 /* ---- Bật / tắt 4 cột màu: tách khỏi bộ cột chung. Ngữ cảnh 'son2' (đề mục có Sơn test) mặc định hiện, 'khac' mặc định ẩn.
    Lưu trên máy theo tài khoản (localStorage qs_tkmau_<user>) ---- */
 const DEF = { son2: true, khac: false }
-/* Cột bật / tắt theo ngữ cảnh: 'son2' thêm các cột của file "sơn nước v2.xlsx" mà bộ cột chung mặc định ẩn */
-const SON2_THEM = ['maBanVe', 'hmSp', 'maSP', 'ncc', 'kpi', 'moTa', 'kichThuoc']
+/* Cột bật / tắt theo ngữ cảnh: 'son2' thêm các cột của file "sơn nước v2.xlsx" mà bộ cột chung mặc định ẩn.
+   Bỏ "Key Product Info" (kpi) theo yêu cầu: cột này về bộ cột chung, mặc định ẩn, muốn xem thì bật ở Cột hiển thị */
+const SON2_THEM = ['maBanVe', 'hmSp', 'maSP', 'ncc', 'moTa', 'kichThuoc']
 export const ctxKeys = ctx => (ctx === 'son2' ? MAU_KEYS.concat(SON2_THEM) : MAU_KEYS)
 const subs = new Set()
 let S = null

@@ -82,6 +82,47 @@ export function dtTien_(tpl,bo){
 
 /* ═══ CÔNG TÁC CSDL + GIÁ SỬA TAY (qs_ptovr) ═══ ovr = map đã JSON.parse của localStorage qs_ptovr */
 export function ctOf_(a){ return (a && a.ct) || null; }
+/* Quyền theo người tạo: trường f của công tác CSDL c bị máy chủ ẩn (khoá "_an" của bản ghi; số đã thành 0).
+   Máy chủ đã liệt kê đủ mọi khoá bị ẩn (kể cả khoá suy ra nhau) nên chỉ xét đúng khoá f. */
+export function ctAn_(c,f){
+  var an=c&&c._an; if(!Array.isArray(an)||!an.length) return false;
+  return an.indexOf(f)>=0;
+}
+/* Quyền theo người tạo, phía ghi: trường f của công tác CSDL c không được sửa / không gửi khi lưu khi
+   - f nằm trong "_an" (đang thấy số / chuỗi giả), hoặc trong "_khoa" (máy chủ liệt kê khoá bị cấm sửa; khác mảng mà có = cấm hết);
+   - c có "_an" và f là định danh (tên, đơn vị, mã): đổi định danh làm dòng đã dùng công tác này hết bị ẩn giá.
+   "_khoa" nhận cả tên khoá của client (maSP) lẫn tên cột (ma_sp). */
+var CT_DINH_DANH={ten:1,dvt:1,maSP:1};
+var CT_COT={maSP:'ma_sp',ncc:'nha_cung_cap',kl:'khoi_luong',dt:'dien_tich',hs:'he_so',dgnt:'don_gia_nha_thau',dg:'don_gia',gc:'ghi_chu',
+  hinhAnh:'hinh_anh',thongSo:'thong_so',phamVi:'pham_vi',linkTaiLieu:'link_tai_lieu',thuTu:'thu_tu',giaNCC:'gia_cost',ckNT:'ck_nha_thau_pct',
+  mkPct:'ln_muc_tieu_pct',ckKH:'ck_khach_pct',maNhom:'ma_nhom',hangMuc:'hang_muc',deMuc:'de_muc',mode:'che_do'};
+function ctCoAn_(c){ var an=c&&c._an; return Array.isArray(an)?an.length>0:!!an; }
+function ctCoKhoa_(c){ var k=c&&c._khoa; return Array.isArray(k)?k.length>0:!!k; }
+export function ctKhoa_(c,f){
+  if(!c) return false;
+  var k=c._khoa;
+  if((k&&!Array.isArray(k))||(c._an&&!Array.isArray(c._an))) return true;
+  if(Array.isArray(k)&&(k.indexOf(f)>=0||(CT_COT[f]&&k.indexOf(CT_COT[f])>=0))) return true;
+  if(ctAn_(c,f)) return true;
+  return !!CT_DINH_DANH[f]&&ctCoAn_(c);
+}
+// Khoá định danh của công tác (estimates dinhDanhCT): bóc tách / Phần thô / mua hàng tra công tác nguồn theo các khoá này
+var CT_DD_KHOA=['loai','hangMuc','ten','dvt','maSP'];
+function ctKhoaDD_(c){ var k=c&&c._khoa; if(k&&!Array.isArray(k)) return true;
+  return Array.isArray(k)&&k.some(function(x){ return CT_DD_KHOA.indexOf(x)>=0; }); }
+// Không xoá được (như máy chủ chanXoaCT, đóng khi mơ hồ): có "_an" (bị bỏ xem mục nào đó), hoặc "_khoa" chứa khoá định danh.
+// Chỉ bị bỏ sửa mục khác (vd ghi chú) thì vẫn xoá được.
+export function ctKhoaXoa_(c){ return ctCoAn_(c)||ctKhoaDD_(c); }
+export var CT_KHOA_XOA_MSG='Bạn chưa được cấp quyền xem đủ công tác do người khác tạo nên không xoá được';
+export var CT_KHOA_XOA_DD_MSG='Bạn chưa được cấp quyền sửa tên, đơn vị tính hoặc mã của công tác do người khác tạo nên không xoá được';
+// Câu báo đúng lý do không xoá được của công tác c ('' = xoá được)
+export function ctKhoaXoaMsg_(c){ return ctCoAn_(c) ? CT_KHOA_XOA_MSG : (ctKhoaDD_(c) ? CT_KHOA_XOA_DD_MSG : ''); }
+export var CT_KHOA_SUA_MSG='Bạn chưa được cấp quyền sửa trường này trên công tác do người khác tạo';
+// Bản gửi lên (PATCH /work-items/:id): bỏ mọi khoá bị khoá theo người tạo (sửa tại chỗ, trả lại chính patch)
+export function ctBoKhoa_(c,patch){
+  Object.keys(patch||{}).forEach(function(k){ if(ctKhoa_(c,k)) delete patch[k]; });
+  return patch;
+}
 export function ctSecOf_(sec){ return !!(sec && sec.db); }
 // Công tác CSDL -> 1 dòng của thư viện mẫu (mảng như PT_TEMPLATE, kèm a.ct = bản ghi gốc)
 export function ctItemArr_(c){
@@ -104,7 +145,10 @@ export function ctSyncTemplate_(tpl, congTac){
     if(!secs[k]){ secs[k]={r:c.maNhom||'', t:t, loai:loai, mode:c.mode||'item', db:true, up:0, deMuc:dm, items:[]}; order.push(k); }
     var sec=secs[k];
     if(!sec.r && c.maNhom) sec.r=c.maNhom;
-    if(sec.mode==='area' && !sec.up && c.dg) sec.up=c.dg;      // đơn giá chung của nhóm
+    if(sec.mode==='area' && !sec.up){      // đơn giá chung của nhóm; ctId = công tác nguồn của đơn giá đó (quyền theo người tạo: máy chủ tìm chủ)
+      if(c.dg && !ctAn_(c,'dg')){ sec.up=c.dg; if(c.id!=null) sec.ctId=c.id; }
+      else if(sec.ctId==null && ctAn_(c,'dg') && c.id!=null) sec.ctId=c.id;   // đơn giá bị ẩn: máy chủ điền theo công tác này
+    }
     sec.items.push(ctItemArr_(c));
   });
   order.forEach(function(k){ out.push(secs[k]); });
@@ -162,9 +206,13 @@ export function ptMakeItem_(sec,a,ovr){
   else it={n:a[0],dvt:ptVal_(sec,a,'dvt',ovr),gc:ptVal_(sec,a,'gc',ovr)};
   // cột Nhà cung cấp / Hình ảnh của bảng lấy theo công tác CSDL
   var c=ctOf_(a);
-  if(c){ if(c.ncc) it.ncc=c.ncc; if(c.hinhAnh) it.anh=c.hinhAnh; if(c.maSP) it.maSP=c.maSP; var mt=ptMoTaTu_(c.thongSo); if(mt) it.moTa=mt;
+  // ctId: id công tác nguồn, để máy chủ tìm đúng người tạo (quyền theo người tạo) và điền giá bị ẩn
+  if(c){ if(c.id!=null) it.ctId=c.id; if(c.ncc) it.ncc=c.ncc; if(c.hinhAnh) it.anh=c.hinhAnh; if(c.maSP) it.maSP=c.maSP; var mt=ptMoTaTu_(c.thongSo); if(mt) it.moTa=mt;
     // giá theo bảng Phần thô (giá cost, CK nhà thầu, %LN/giá vốn, CK khách) - chỉ dòng item, chỉ khi công tác có lưu
-    if(sec.mode==='item') ['giaNCC','ckNT','mkPct','ckKH'].forEach(function(k){ if(c[k]!=null && c[k]!=='') it[k]=ptN(c[k]); }); }
+    if(sec.mode==='item') ['giaNCC','ckNT','mkPct','ckKH'].forEach(function(k){ if(c[k]!=null && c[k]!=='') it[k]=ptN(c[k]); });
+    // giá bị ẩn theo người tạo: bỏ đúng khoá bị ẩn, không chép số 0 vào bảng; khi lưu bảng Phần thô máy chủ (module projects)
+    // điền các khoá này từ công tác nguồn (tìm theo ctId), giao diện hiện trống
+    ['dg','dgnt','giaNCC','ckNT','mkPct','ckKH'].forEach(function(k){ if(ctAn_(c,k)) delete it[k]; }); }
   return it;
 }
 // công tác đã có trong bảng của dự án đang mở chưa (so theo tên + đúng hạng mục/loại)
@@ -178,7 +226,9 @@ export function ptFindSec_(phanTho,tsec){
   return (phanTho||[]).filter(function(s){ return s.t===tsec.t && ptSecLoai_(s)===ptSecLoai_(tsec); })[0];
 }
 export function ptNewSec_(tsec){
-  return {t:tsec.t,mode:tsec.mode,loai:ptSecLoai_(tsec),note:tsec.note||'',up:tsec.up||0,items:[]};
+  var o={t:tsec.t,mode:tsec.mode,loai:ptSecLoai_(tsec),note:tsec.note||'',up:tsec.up||0,items:[]};
+  if(tsec.db && tsec.ctId!=null) o.ctId=tsec.ctId;   // hạng mục lấy từ công tác: công tác nguồn của đơn giá chung (up)
+  return o;
 }
 /* Thêm cả nhóm mẫu tsec vào bảng (phần dữ liệu của ptAddToSec_): sửa tại chỗ phanTho, trả số dòng đã thêm */
 export function ptAddToSec_(phanTho,tsec,ovr){
@@ -279,7 +329,10 @@ export function ptEdit(phanTho,si,ii,f,val){
   if(ii<0){ sec[f]=v; }
   else {
     var it=sec.items[ii]; if(!it) return false;
-    var mk0=ptMkPct_(it);                 // %LN/giá vốn trước khi sửa (giữ khi đổi giá vốn)
+    // giá ẩn theo người tạo ("_an" máy chủ gắn): không sửa, không tính lại khoá bị ẩn (máy chủ giữ số đang lưu, tự tính lại %LN)
+    var an=Array.isArray(it._an)?it._an:[]; if(an.indexOf(f)>=0) return false;
+    var giu=an.map(function(k){ return [k, k in it, it[k]]; });
+    var mk0=ptMkPct_(it);                // %LN/giá vốn trước khi sửa (giữ khi đổi giá vốn)
     // chưa có %LN và chưa có Giá đại lý: Đơn giá là số thật duy nhất, không coi %LN = 0 (sẽ đè Đơn giá bằng Giá đại lý)
     var mkTrong=(it.mkPct==null||it.mkPct==='') && !ptN(it.dgnt);
     it[f]=v;
@@ -295,6 +348,7 @@ export function ptEdit(phanTho,si,ii,f,val){
     else if(f==='dg'){ it.mkPct=ptN(it.dgnt)?ptR2(ptMkTuDg_(it.dgnt,v)):''; delete it.lnPct; }
     else if(doiVon && mkTrong){ if(ptN(it.dg)>0 && ptN(it.dgnt)>0){ it.mkPct=ptR2(ptMkTuDg_(it.dgnt,it.dg)); delete it.lnPct; } }
     else if(doiVon && ptN(it.dgnt)){ it.mkPct=ptR2(mk0); it.dg=ptDgTuMk_(it.dgnt,mk0); delete it.lnPct; }
+    giu.forEach(function(g){ if(g[1]) it[g[0]]=g[2]; else delete it[g[0]]; });
   }
   return true;
 }

@@ -11,6 +11,7 @@ import (
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/qscore"
+	"qspro-backend/internal/shared/tenant"
 )
 
 var reComboMissing = regexp.MustCompile(`(?i)(does not exist|schema cache|PGRST205|404)`)
@@ -97,6 +98,9 @@ func (s *Service) GetCombo(ctx context.Context, key any) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if sps, err = s.locKhoThay(ctx, sps); err != nil {
+		return nil, err
+	}
 	by := map[string]*omap.Map{}
 	for _, r := range sps {
 		by[jsval.ToString(r.Val("id"))] = r
@@ -152,6 +156,9 @@ func (s *Service) SetCombo(ctx context.Context, a *actor.Actor, key any, items a
 	if len(goc) > 0 && len(list) == 0 {
 		return nil, apperr.New("Danh sách sản phẩm đi kèm không hợp lệ (thiếu id) — không thay đổi combo. Tải lại trang rồi thử lại.")
 	}
+	if err := s.chanComboLa(ctx, list); err != nil {
+		return nil, err
+	}
 	keep := map[string]*omap.Map{}
 	for _, x := range list {
 		keep[jsval.ToString(x.Val("id"))] = x
@@ -168,6 +175,76 @@ func (s *Service) SetCombo(ctx context.Context, a *actor.Actor, key any, items a
 	s.logAudit(ctx, a, "sua_combo", "Đặt "+n+" sản phẩm đi kèm cho "+ma+" ("+jsval.S(cur.Val("ten_sp"))+")")
 	s.cacheClear()
 	return omap.Of("ok", true, "count", float64(len(list))), nil
+}
+
+const loiComboLa = "Sản phẩm đi kèm không có trong danh mục sản phẩm của công ty — không thay đổi combo."
+
+// locKhoThay (chỉ bản Go): chỉ giữ dòng sản phẩm thuộc danh mục người gọi thấy được như GetProducts: công ty mình, hoặc kho
+// chung Dezon khi công ty được dùng. Super (không có công ty) thấy hết. Chưa nối Access thì không lọc: golden đối chiếu Node
+// (testdata/unit.json) có ca combo đọc sản phẩm công ty khác. Thiếu cột dung_sp_dezon = không có kho chung.
+func (s *Service) locKhoThay(ctx context.Context, rows []*omap.Map) ([]*omap.Map, error) {
+	t := tenant.TenantID(ctx)
+	if s.access == nil || !jsval.Truthy(t) {
+		return rows, nil
+	}
+	ct := jsval.ToString(t)
+	var dz any
+	daDoc := false
+	out := make([]*omap.Map, 0, len(rows))
+	for _, r := range rows {
+		if c := r.Val("cong_ty_id"); jsval.IsNullish(c) || jsval.ToString(c) != ct {
+			if !daDoc {
+				daDoc = true
+				var err error
+				if dz, err = s.spChungID(ctx); err != nil {
+					if !strings.Contains(err.Error(), "dung_sp_dezon") {
+						return nil, err
+					}
+					dz = nil
+				}
+			}
+			if !jsval.Truthy(dz) || jsval.IsNullish(c) || jsval.ToString(c) != jsval.ToString(dz) {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// chanComboLa (chỉ bản Go): mọi sản phẩm đi kèm phải nằm trong danh mục người gọi thấy được (locKhoThay); id lạ, id của công ty
+// khác -> 404, không ghi gì.
+func (s *Service) chanComboLa(ctx context.Context, list []*omap.Map) error {
+	if s.access == nil || !jsval.Truthy(tenant.TenantID(ctx)) || len(list) == 0 {
+		return nil
+	}
+	ids := make([]any, len(list))
+	for i, x := range list {
+		k := jsval.ToString(x.Val("id"))
+		if !isDigits(k) {
+			return apperr.NotFound(loiComboLa)
+		}
+		ids[i] = k
+	}
+	// NoScope: đọc cả kho chung Dezon; locKhoThay lọc lại theo công ty của người gọi
+	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,cong_ty_id", Filter: "id=in.(" + joinIDs(ids) + ")",
+		Limit: len(ids), NoScope: true})
+	if err != nil {
+		return err
+	}
+	if rows, err = s.locKhoThay(ctx, rows); err != nil {
+		return err
+	}
+	thay := map[string]bool{}
+	for _, r := range rows {
+		thay[jsval.ToString(r.Val("id"))] = true
+	}
+	for _, k := range ids {
+		if !thay[k.(string)] {
+			return apperr.NotFound(loiComboLa)
+		}
+	}
+	return nil
 }
 
 // ghiCombo: khối try của setCombo (S:866-890).
@@ -317,6 +394,9 @@ func (s *Service) SetBienThe(ctx context.Context, a *actor.Actor, key any, ids a
 		return nil, apperr.New("Danh sách biến thể không hợp lệ (thiếu id) — không thay đổi nhóm. Tải lại trang rồi thử lại.")
 	}
 	cu := jsval.Trim(jsval.S(cur.Val("nhom_bt")))
+	if err := s.chanBienTheChu(ctx, a, cur, cu, list); err != nil {
+		return nil, err
+	}
 	if err := s.tx(ctx, func(ctx context.Context) error { return s.ghiBienThe(ctx, cur, cu, list, seen) }); err != nil {
 		if btMissing(err) {
 			return nil, apperr.New("Chưa có cột nhom_bt. " + apperr.HDMig)
@@ -398,7 +478,7 @@ func (s *Service) SetComboGated(ctx context.Context, a *actor.Actor, key any, it
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
 	}
-	if err := s.suaMuc(ctx, a, "combo", "Sản phẩm đi kèm (combo)"); err != nil {
+	if err := s.suaMuc(ctx, a, key, "combo", "Sản phẩm đi kèm (combo)"); err != nil {
 		return nil, err
 	}
 	return s.SetCombo(ctx, a, key, items)
@@ -413,7 +493,7 @@ func (s *Service) SetBienTheGated(ctx context.Context, a *actor.Actor, key any, 
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
 	}
-	if err := s.suaMuc(ctx, a, "variants", "Biến thể"); err != nil {
+	if err := s.suaMuc(ctx, a, key, "variants", "Biến thể"); err != nil {
 		return nil, err
 	}
 	return s.SetBienThe(ctx, a, key, ids)

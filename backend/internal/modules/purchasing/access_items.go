@@ -38,7 +38,7 @@ func (s *Service) giaFor(ctx context.Context, a *actor.Actor, r any, err error) 
 		return nil, err
 	}
 	if !an {
-		return r, nil
+		return s.giaChuFor(ctx, a, r)
 	}
 	if m, ok := r.(*omap.Map); ok {
 		boGia(m)
@@ -46,6 +46,29 @@ func (s *Service) giaFor(ctx context.Context, a *actor.Actor, r any, err error) 
 	for _, x := range jsval.AsArray(r) {
 		if m, ok := x.(*omap.Map); ok {
 			boGia(m)
+		}
+	}
+	return r, nil
+}
+
+// giaChuFor: phần quyền theo người tạo của giaFor (owner_scope.go): dòng hàng bị ẩn giá = 0 + "_an", tổng phiếu = 0 + "an".
+func (s *Service) giaChuFor(ctx context.Context, a *actor.Actor, r any) (any, error) {
+	v, err := s.chuGiaOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if v == nil {
+		return r, nil
+	}
+	list := jsval.AsArray(r)
+	if m, ok := r.(*omap.Map); ok {
+		list = []any{m}
+	}
+	for _, x := range list {
+		if m, ok := x.(*omap.Map); ok {
+			if err := s.boGiaChu(ctx, v, m); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return r, nil
@@ -75,12 +98,25 @@ func (s *Service) SendPurchaseRequestGated(ctx context.Context, a *actor.Actor, 
 	if s.anGia(ctx, a) {
 		return nil, apperr.Forbidden(errAnGia)
 	}
+	var items []any
+	for _, od := range jsval.AsArray(jsval.Get(order, "orders")) {
+		items = append(items, jsval.AsArray(jsval.Get(od, "items"))...)
+	}
+	if err := s.chanChu(ctx, a, jsval.Get(order, "maDA"), items); err != nil {
+		return nil, err
+	}
 	return s.SendPurchaseRequest(ctx, a, order)
 }
 
 func (s *Service) SendDeXuatGated(ctx context.Context, a *actor.Actor, dx any) (*omap.Map, error) {
 	if s.anGia(ctx, a) {
 		return nil, apperr.Forbidden(errAnGia)
+	}
+	if err := s.chanChu(ctx, a, jsval.Get(dx, "maDA"), jsval.AsArray(jsval.Get(dx, "items"))); err != nil {
+		return nil, err
+	}
+	if err := s.chanTT(ctx, a, dx); err != nil {
+		return nil, err
 	}
 	return s.SendDeXuat(ctx, a, dx)
 }

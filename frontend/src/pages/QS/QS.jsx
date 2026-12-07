@@ -21,13 +21,14 @@ import QuickBar from './components/project/QuickBar'
 import NotificationBell from './components/notifications/NotificationBell'
 import ModalHost from './components/common/ModalHost'
 import LarkItemsDialog from './components/lark/LarkItemsDialog'
+import { LarkChangesHost } from './components/lark/LarkChangesDialog'
 import ExpiryBanner from './components/common/ExpiryBanner'
 import UpdateBanner from './components/common/UpdateBanner'
 import StatusView from './components/common/StatusView'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { QsDataProvider } from './state/QsData'
 import { useQsStore, showTab, retryBoot, canTab as legacyCanTab } from './state/store'
-import { openQsLink } from './state/qsLink'
+import { openQsLink, cancelQsLinks } from './state/qsLink'
 import { useQsCan } from './state/qsAccess'
 import { useQsSession } from './session/QsSession'
 import { API_BASE, apiConfigured, reportClientError } from './api/http'
@@ -100,6 +101,21 @@ function QsRoot() {
     return () => window.removeEventListener('keydown', block, true)
   }, [syncing])
   const visSeq = useQsStore(s => s.visSeq)
+  /* Panel chưa mở lần nào thì chưa mount lúc đang nạp / đồng bộ: mỗi lần store đổi (dự án, SP, dòng, projData...) mọi panel
+     đang mount đều vẽ lại, các panel ẩn tốn ~4 s với 1.400 dự án / 4.000 SP. Bóc tách luôn mount (đặt ngữ cảnh VAT dùng chung,
+     tkVatCtx_). Đồng bộ xong thì mount dần từng panel còn lại lúc rảnh, như cũ: panel luôn mount, ẩn bằng display, giữ trạng thái;
+     đã mount thì không gỡ */
+  const [livePanels, setLivePanels] = useState(() => ({ boc: 1 }))
+  const settled = boot === 'ready' && !syncing
+  useEffect(() => { setLivePanels(m => (m[tab] ? m : { ...m, [tab]: 1 })) }, [tab])
+  useEffect(() => {
+    const next = settled && Object.keys(PANEL_LAYOUT).find(k => !livePanels[k])
+    if (!next) return undefined
+    const ric = window.requestIdleCallback || (f => setTimeout(f, 50))
+    const cic = window.cancelIdleCallback || clearTimeout
+    const id = ric(() => setLivePanels(m => ({ ...m, [next]: 1 })), { timeout: 2000 })
+    return () => cic(id)
+  }, [settled, livePanels])
   const curMa = useQsStore(s => (s.cur ? s.cur.maDA : ''))
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
@@ -125,22 +141,41 @@ function QsRoot() {
   const firstOk = me ? FALLBACK_TABS.find(t => can(t)) : null
   useEffect(() => { if (!tabOk && firstOk) showTab(firstOk) }, [tabOk, firstOk])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Link trong thẻ Lark (backend larkreport/card.go): ?da=<mã dự án>&tab=<tab> mở dự án ở tab đó, ?sp=<mã SP> mở sản phẩm,
-     ?ncc=<tên> tìm sản phẩm của nhà cung ứng. Áp 1 lần khi dữ liệu đã nạp xong rồi xoá khỏi địa chỉ.
+  /* Link trong thẻ Lark (backend larkreport/card.go): ?da=<mã dự án>&tab=<tab> mở dự án ở tab đó, ?sp=<mã SP>&spid=<id SP> mở
+     hộp chi tiết đúng sản phẩm (link cũ chỉ có sp), ?ncc=<tên> tìm sản phẩm của nhà cung ứng, ?da=..&tab=export&ver=<số> mở bản xem
+     phiên bản báo giá đó (QuoteTab); kèm &cf=<giây>&ct=<giây> thì mở xong
+     hiện hộp Nội dung cập nhật (<LarkChangesHost/>). Áp 1 lần khi dữ liệu đã nạp xong;
+     openQsLink còn chờ quyền thực và dự án mở xong, sau đó mới xoá tham số khỏi địa chỉ (chỉ khi địa chỉ chưa đổi sang link khác
+     và trang QS còn mở: setParams sau khi rời trang sẽ kéo người dùng về /qs).
      Chờ cả lúc vẽ từ bản đệm (syncing): bản mới về sẽ thay danh sách dự án và đặt lại dự án đang mở (store.js boot()).
-     linkDone / larkDone: chuỗi tham số đã xử lý, để effect chạy lại (StrictMode, đổi phụ thuộc) không mở hai lần */
+     linkDone / larkDone: chuỗi tham số đã xử lý, để effect chạy lại (đổi phụ thuộc) không mở hai lần.
+     Rời trang thì huỷ lần mở đang chờ (cancelQsLinks) và quên linkDone: StrictMode gỡ rồi gắn lại thì mở lại đúng một lần */
   const [params, setParams] = useSearchParams()
   const linkDone = useRef('')
   const larkDone = useRef('')
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; linkDone.current = ''; cancelQsLinks() }
+  }, [])
   const dataReady = boot === 'ready' && !syncing
   useEffect(() => {
-    const k = ['da', 'sp', 'ncc', 'tab'].map(x => params.get(x) || '').join('\u0001')
-    if (!params.get('da') && !params.get('sp') && !params.get('ncc')) { linkDone.current = ''; return }
+    const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver']
+    const keyOf = q => LINK_KEYS.map(x => q.get(x) || '').join('\u0001')
+    const k = keyOf(params)
+    if (!params.get('da') && !params.get('sp') && !params.get('spid') && !params.get('ncc')) { linkDone.current = ''; return }
     if (!dataReady || !me || linkDone.current === k) return
     linkDone.current = k
     const p = new URLSearchParams(params)
-    setParams(q => { const n = new URLSearchParams(q); ['da', 'sp', 'ncc', 'tab'].forEach(x => n.delete(x)); return n }, { replace: true })
-    openQsLink(p)
+    /* Đọc địa chỉ lúc gọi (setParams(q => ...) nhận tham số của lần vẽ cũ): đã sang link khác thì không xoá */
+    const clear = () => {
+      if (!mounted.current) return
+      const q = new URLSearchParams(window.location.search)
+      if (keyOf(q) !== k) return
+      LINK_KEYS.forEach(x => q.delete(x))
+      setParams(q, { replace: true })
+    }
+    if (!openQsLink(p, clear)) clear()
   }, [dataReady, me, params])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Nút "Xem tất cả N mục" của thẻ Lark: ?lark=<khoá>&from=<giây>&to=<giây> mở hộp liệt kê đủ mục của phần đó */
   const [larkView, setLarkView] = useState(null)
@@ -180,17 +215,17 @@ function QsRoot() {
         {!NO_PCARD[tab] && guard('pcard', <PCard />)}
         {QB_TABS[tab] && guard('qbar', <QuickBar tab={tab} />)}
         {/* Các tab luôn được mount (ẩn bằng display) để giữ trạng thái bộ lọc, giống bản HTML */}
-        <div style={panel('dash')}>{guard('dash', <OverviewTab />)}</div>
-        <div style={panel('duan')}>{guard('duan', <ProjectsTab />)}</div>
-        <div style={panel('boc')}>{guard('boc', <BreakdownTab />)}</div>
-        <div style={panel('chiphi')}>{guard('chiphi', <CostTab />)}</div>
-        <div style={panel('sanpham')}>{guard('sanpham', <ProductsTab />)}</div>
-        <div style={panel('dsduan')}>{guard('dsduan', <ProjectGallery />)}</div>
-        <div style={panel('dsncc')}>{guard('dsncc', <SupplierPage />)}</div>
-        <div style={panel('dsntk')}>{guard('dsntk', <DesignerPage />)}</div>
-        <div style={panel('export')}>{guard('export', <QuoteTab />)}</div>
-        <div style={panel('muahang')}>{guard('muahang', <PurchaseTab />)}</div>
-        <div style={panel('import')}>{guard('import', <ImportTab />)}</div>
+        <div style={panel('dash')}>{(tab === 'dash' || livePanels.dash) && guard('dash', <OverviewTab />)}</div>
+        <div style={panel('duan')}>{(tab === 'duan' || livePanels.duan) && guard('duan', <ProjectsTab />)}</div>
+        <div style={panel('boc')}>{(tab === 'boc' || livePanels.boc) && guard('boc', <BreakdownTab />)}</div>
+        <div style={panel('chiphi')}>{(tab === 'chiphi' || livePanels.chiphi) && guard('chiphi', <CostTab />)}</div>
+        <div style={panel('sanpham')}>{(tab === 'sanpham' || livePanels.sanpham) && guard('sanpham', <ProductsTab />)}</div>
+        <div style={panel('dsduan')}>{(tab === 'dsduan' || livePanels.dsduan) && guard('dsduan', <ProjectGallery />)}</div>
+        <div style={panel('dsncc')}>{(tab === 'dsncc' || livePanels.dsncc) && guard('dsncc', <SupplierPage />)}</div>
+        <div style={panel('dsntk')}>{(tab === 'dsntk' || livePanels.dsntk) && guard('dsntk', <DesignerPage />)}</div>
+        <div style={panel('export')}>{(tab === 'export' || livePanels.export) && guard('export', <QuoteTab />)}</div>
+        <div style={panel('muahang')}>{(tab === 'muahang' || livePanels.muahang) && guard('muahang', <PurchaseTab />)}</div>
+        <div style={panel('import')}>{(tab === 'import' || livePanels.import) && guard('import', <ImportTab />)}</div>
       </>
     )
   }
@@ -233,6 +268,7 @@ function QsRoot() {
       </div>
 
       <ModalHost />
+      {me && <LarkChangesHost />}
       {me && larkView && <LarkItemsDialog key={larkView.id} lkey={larkView.lkey} from={larkView.from} to={larkView.to} onClose={() => setLarkView(null)} />}
       {/* Dải nhắc "Đã có bản cập nhật mới" (M1.1): hiện cả ở màn đăng nhập như bản gốc */}
       <UpdateBanner />

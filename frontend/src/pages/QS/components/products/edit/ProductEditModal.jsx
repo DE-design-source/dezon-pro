@@ -13,8 +13,8 @@ import ImgUpBlock from './ImgUpBlock'
 import DocField from './DocField'
 import RelatedBox from './RelatedBox'
 import QuickVariantsModal from './QuickVariantsModal'
-import { fmtDateTime_, speFieldDef_, vsApply_, BT_TRUC, cbItem_, btItem_ } from './editModel'
-import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spHistHide, spLimited, spSnap } from '../list/spItems'
+import { fmtDateTime_, speFieldDef_, vsApply_, BT_TRUC, cbItem_, btItem_, chuQuyen_ } from './editModel'
+import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spHistHide, spLimited, spSnap, spChuLyDo } from '../list/spItems'
 import './productEdit.css'
 
 /* Cập nhật sản phẩm #spEditOv (P6, port spEditModal / speField_ / speSnap_ / speCalcDaiLy_ / spEditClose / spEditSave,
@@ -102,6 +102,10 @@ function snapOf_(defs, vals, imgs, combo, bt) {
 
 /* Trường giá: bản sao / biến thể không mang theo giá bị ẩn hoặc bị bỏ quyền sửa */
 const KHOA = 'Bạn chưa được cấp quyền sửa trường này'
+/* Quyền theo người tạo / giá theo nhà cung cấp ("_an" / "_khoa" của sản phẩm, chuQuyen_): ẩn = hiện "—", khoá = hiện giá trị;
+   cả hai không gửi khi lưu. Câu giải thích: spChuLyDo (cột giá, Nhà cung cấp nói thêm khả năng chưa được mở NCC) */
+const KHOA_CHU = spChuLyDo('', '', false)
+const CHU0 = chuQuyen_(null)
 const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
 
 function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
@@ -163,15 +167,16 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       const { DB_LABEL2COL_: L2C, SP_COL2LABEL_: C2L } = dbLabelMaps_(specs)
       // ĐẦY ĐỦ trường, chia nhóm y hệt form Nhập dữ liệu
       const groups = groupsCuaSP_(p0, specs).map(gr => ({ g: gr.g, f: gr.f.map(f => speFieldDef_(f, raw, L2C, specs)).filter(Boolean) })).filter(gr => gr.f.length)
+      const chu = chuQuyen_(raw)
       const v0 = {}
-      groups.forEach(gr => gr.f.forEach(d => { v0[d.col] = d.init }))
+      groups.forEach(gr => gr.f.forEach(d => { v0[d.col] = chu.an(d.col) ? '' : d.init }))   // số bị ẩn là 0 giả: để trống
       if (copy) v0.ma_sp = ''                                  // mã mới: mở khoá, để trống
       // tách anh_sp: ảnh đầu = đại diện, còn lại = ảnh chi tiết/mô tả
-      const imgsRaw = String(raw.anh_sp || '').split('\n').map(s => s.trim()).filter(Boolean)
+      const imgsRaw = String(chu.an('anh_sp') ? '' : (raw.anh_sp || '')).split('\n').map(s => s.trim()).filter(Boolean)
       const i0 = { main: imgsRaw[0] || '', list: imgsRaw.slice(1) }
       const c0 = (got[2] || []).map(cbItem_)   // cbItem_ giữ cả ghi chú liên kết (comboGhiChu, M10.2)
       const b0 = (got[3] || []).map(btItem_)
-      setData({ raw, hist, histErr, specs, groups, L2C, C2L })
+      setData({ raw, hist, histErr, specs, groups, L2C, C2L, chu })
       initRef.current = v0
       setVals(v0); setImgs(i0); setCombo(c0); setBt(b0); setOkRel({ combo: cOk, bt: bOk })
       setTab(b0.length && !c0.length ? 'bt' : 'combo')
@@ -188,7 +193,10 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   // mã SP: Sao chép thành SP mới vẫn phải nhập mã
   const hideC = col => spHideCol(col) || !!(permRef.current && permRef.current.hide(col))
   const hideF = d => hideC(d.col) && !(copy && d.col === 'ma_sp')
-  const lockF = d => (spLockCol(d.col) || !!(permRef.current && permRef.current.lock(d.col))) && !(copy && d.col === 'ma_sp')
+  const chu = data ? data.chu : CHU0
+  const anF = d => chu.an(d.col) && !(copy && d.col === 'ma_sp')
+  const chuKhoaF = d => chu.khoa(d.col) && !(copy && d.col === 'ma_sp')
+  const lockF = d => (spLockCol(d.col) || !!(permRef.current && permRef.current.lock(d.col)) || chuKhoaF(d)) && !(copy && d.col === 'ma_sp')
   const ng = useMemo(() => ngSel || nganhCuaSP_(me, data && data.specs), [ngSel, me, data])
 
   /* Đổi NGÀNH HÀNG (SP nhập nhầm ngành, vd đèn vào thiết bị vệ sinh): dựng lại bộ trường theo ngành mới như form Nhập dữ liệu.
@@ -200,7 +208,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     setData(d => ({ ...d, groups }))
     setVals(s => {
       const v = { ...s }
-      groups.forEach(gr => gr.f.forEach(d => { if (!Object.prototype.hasOwnProperty.call(v, d.col)) { v[d.col] = d.init; initRef.current[d.col] = d.init } }))
+      groups.forEach(gr => gr.f.forEach(d => { if (!Object.prototype.hasOwnProperty.call(v, d.col)) { const x = data.chu.an(d.col) ? '' : d.init; v[d.col] = x; initRef.current[d.col] = x } }))
       const SP = coSpec_(n) ? specNganh_(n, data.specs) : null
       if (SP && !SP.chuanHM(v.hang_muc)) v.hang_muc = ''
       return v
@@ -261,9 +269,10 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const giaLoi = giaErr_({ 'GIÁ BÁN LẺ': valOf('gia_ban_le'), 'CHIẾT KHẤU ĐẠI LÝ (%)': valOf('ck_dai_ly_pct') })
     if (giaLoi) { await qsAlert({ title: giaLoi, ok: 'Đã hiểu', nguyHiem: false, note: 'Sửa lại rồi bấm lưu.' }); return }
     const out = {}
-    const han = spLimited() || !!(permRef.current && permRef.current.han)
+    const han = spLimited() || !!(permRef.current && permRef.current.han) || chu.co
     defs.forEach(d => {
       if (d.col === 'gia_dai_ly') return                      // cột tự tính, không gửi
+      if (anF(d)) return                                      // ẩn theo người tạo: không gửi, kể cả bản sao / biến thể
       const lbl = data.C2L[d.col]; if (!lbl) return
       if (han && lockF(d)) {
         // Cập nhật: không gửi. Tạo bản sao / biến thể: mang nguyên giá trị gốc, trừ giá
@@ -286,7 +295,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     }
     // gộp ảnh: đại diện (đầu) + chi tiết; bỏ preview base64 chưa upload xong
     const cur = imgsRef.current
-    if (!hideC('anh_sp') || moi) out['ẢNH SẢN PHẨM'] = [cur.main].concat(cur.list || []).filter(Boolean).filter(v => v.indexOf('data:') !== 0).join('\n')
+    if ((!hideC('anh_sp') || moi) && !chu.an('anh_sp') && (moi || !chu.khoa('anh_sp'))) out['ẢNH SẢN PHẨM'] = [cur.main].concat(cur.list || []).filter(Boolean).filter(v => v.indexOf('data:') !== 0).join('\n')
     setSaving('Đang lưu…')
     const lai = () => setSaving('')
     const prods = getState().products || []
@@ -406,6 +415,9 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   const okText = copy ? 'Tạo sản phẩm' : (moi ? 'Tạo biến thể' : 'Lưu cập nhật')
   const hist = data ? data.hist.filter(h => !spHistHide(h.field, data.L2C)) : []
   const coGia = !defs.length || !defs.some(d => COT_GIA[d.col] && lockF(d))
+  // đổi ngành dựng lại bộ thông số + xoá hạng mục: không cho khi hạng mục / ngành bị ẩn hoặc khoá theo người tạo
+  const ngChu = !!data && (chu.khoa('hang_muc') || chu.khoa(data.L2C['NGÀNH HÀNG'] || 'nganh'))
+  const nccGoc = data ? data.raw[data.L2C['NHÀ CUNG CẤP'] || 'nha_cung_cap'] : ''   // NCC đang lưu: câu giải thích ô giá bị ẩn / khoá
 
   function field(d) {
     const v = vals[d.col] == null ? '' : String(vals[d.col])
@@ -414,9 +426,16 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const star = st ? st.star : !!d.req
     if (hideF(d)) return null
     const khoa = lockF(d)
+    const tt = chuKhoaF(d) ? spChuLyDo(d.col, nccGoc, false) : KHOA
     const lab = <label>{label}{star && !khoa ? <> <span className="qspe-req">*</span></> : null}</label>
+    if (anF(d)) {
+      // ẩn theo người tạo / NCC: máy chủ đã đặt 0 / "" -> hiện "—", không cho sửa
+      const ws = st ? { display: st.on ? '' : 'none', order: st.on ? st.order : '' } : undefined
+      return <div className={'qspe-f' + (d.type === 'area' || d.type === 'doc' ? ' wide' : '') + (st && !st.on ? ' qspe-vs-off' : '')} key={d.col}
+        data-vs={d.vs ? d.lark : undefined} style={ws}>{lab}<input data-col={d.col} className="calc" value="—" readOnly title={spChuLyDo(d.col, nccGoc, true)} /></div>
+    }
     if (d.type === 'doc' && khoa) {
-      return <div className="qspe-f wide" key={d.col}><label>{d.label}</label><textarea data-col={d.col} value={v} readOnly title={KHOA} /></div>
+      return <div className="qspe-f wide" key={d.col}><label>{d.label}</label><textarea data-col={d.col} value={v} readOnly title={tt} /></div>
     }
     if (d.type === 'doc') {
       return <div className="qspe-f wide qspe-docfield" key={d.col}><label>{d.label}</label>
@@ -425,8 +444,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const wrapStyle = st ? { display: st.on ? '' : 'none', order: st.on ? st.order : '' } : undefined
     let inner
     if (khoa) {
-      inner = d.type === 'area' ? <textarea data-col={d.col} value={v} readOnly title={KHOA} />
-        : <input data-col={d.col} className="calc" value={v} readOnly title={KHOA} />
+      inner = d.type === 'area' ? <textarea data-col={d.col} value={v} readOnly title={tt} />
+        : <input data-col={d.col} className="calc" value={v} readOnly title={tt} />
     } else if (d.type === 'hm') {
       inner = (
         <select data-col={d.col} value={v} onChange={async e => {
@@ -491,7 +510,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   <div className="qspe-grp-h">Ngành hàng</div>
                   <div className="qspe-fields">
                     <div className="qspe-f"><label>Ngành hàng</label>
-                      <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc')} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : undefined} onChange={e => doiNganh(e.target.value)}>
+                      <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc') || ngChu} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : (ngChu ? KHOA_CHU : undefined)} onChange={e => doiNganh(e.target.value)}>
                         {IMP_LOAI.filter(x => x[0] !== 'pt' && (x[0] !== 'son2' || ng === 'son2' || specNganh_('son2', data.specs))).map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
                       </select></div>
                     <div className="qspe-nganh-note">{ngSel
@@ -500,7 +519,10 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   </div>
                 </div>
                 {moi && !coGia && <div className="qspe-note-new"><QsIcon name="bell" size={14} /><span>Giá bạn chưa được cấp quyền xem / sửa không chép sang bản mới — người có quyền nhập giá sau.</span></div>}
-                {!hideC('anh_sp') && <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} />}
+                {!hideC('anh_sp') && (chu.an('anh_sp')
+                  ? <div className="qspe-grp"><div className="qspe-grp-h">Ảnh sản phẩm</div>
+                    <div className="qspe-fields"><div className="qspe-f"><label>Ảnh sản phẩm</label><input className="calc" value="—" readOnly title={spChuLyDo('anh_sp', '', true)} /></div></div></div>
+                  : <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} ro={!moi && chu.khoa('anh_sp') ? KHOA_CHU : ''} />)}
                 {data.groups.map(gr => (gr.f.every(hideF) ? null : (
                   <div className="qspe-grp" key={gr.g}>
                     <div className="qspe-grp-h">{gr.g}</div>

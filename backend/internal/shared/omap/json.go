@@ -109,48 +109,93 @@ func MarshalString(v any) (string, error) {
 
 const hexDigits = "0123456789abcdef"
 
+// strFirst[c]: loại byte đầu khi ghi chuỗi JSON. 0 = ASCII chép thẳng; strEsc = ASCII phải escape; strBad = không thể
+// mở đầu rune UTF-8 hợp lệ; còn lại = byte đầu rune n byte (n<<4) | chỉ số khoảng byte thứ hai (strAccept) - cùng bảng
+// với gói unicode/utf8 (không overlong, không surrogate, không quá U+10FFFF).
+var strFirst = func() (t [256]uint8) {
+	for c := 0; c < 256; c++ {
+		switch {
+		case c < 0x20 || c == '"' || c == '\\':
+			t[c] = strEsc
+		case c < 0x80:
+			t[c] = 0
+		case c >= 0xC2 && c <= 0xDF:
+			t[c] = 2<<4 | 0
+		case c == 0xE0:
+			t[c] = 3<<4 | 1
+		case c == 0xED:
+			t[c] = 3<<4 | 2
+		case c >= 0xE1 && c <= 0xEF:
+			t[c] = 3<<4 | 0
+		case c == 0xF0:
+			t[c] = 4<<4 | 3
+		case c == 0xF4:
+			t[c] = 4<<4 | 4
+		case c >= 0xF1 && c <= 0xF3:
+			t[c] = 4<<4 | 0
+		default:
+			t[c] = strBad
+		}
+	}
+	return
+}()
+
+const (
+	strEsc = 1
+	strBad = 2
+)
+
+var strAccept = [8][2]byte{{0x80, 0xBF}, {0xA0, 0xBF}, {0x80, 0x9F}, {0x90, 0xBF}, {0x80, 0x8F}}
+
+// appendString ghi chuỗi JSON như JSON.stringify (không escape HTML, không escape U+2028 / U+2029). Đoạn byte không
+// cần escape (ASCII thường + rune UTF-8 hợp lệ) được chép nguyên cả đoạn; rune nhiều byte kiểm bằng bảng strFirst
+// ngay tại chỗ, không gọi utf8.DecodeRuneInString từng rune. Đoạn UTF-8 hỏng thay bằng MỘT U+FFFD (badLen).
 func appendString(dst []byte, s string) []byte {
 	dst = append(dst, '"')
 	start := 0
 	for i := 0; i < len(s); {
-		c := s[i]
-		if c < utf8.RuneSelf {
-			if c >= 0x20 && c != '"' && c != '\\' {
-				i++
-				continue
-			}
-			dst = append(dst, s[start:i]...)
-			switch c {
-			case '"':
-				dst = append(dst, '\\', '"')
-			case '\\':
-				dst = append(dst, '\\', '\\')
-			case '\n':
-				dst = append(dst, '\\', 'n')
-			case '\r':
-				dst = append(dst, '\\', 'r')
-			case '\t':
-				dst = append(dst, '\\', 't')
-			case '\b':
-				dst = append(dst, '\\', 'b')
-			case '\f':
-				dst = append(dst, '\\', 'f')
-			default:
-				dst = append(dst, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xf])
-			}
+		x := strFirst[s[i]]
+		if x == 0 {
 			i++
-			start = i
 			continue
 		}
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && size == 1 {
-			dst = append(dst, s[start:i]...)
+		if x > strBad {
+			n := int(x >> 4)
+			if i+n <= len(s) {
+				ar := strAccept[x&7]
+				if b := s[i+1]; b >= ar[0] && b <= ar[1] && (n < 3 || s[i+2]&0xC0 == 0x80) && (n < 4 || s[i+3]&0xC0 == 0x80) {
+					i += n
+					continue
+				}
+			}
+		}
+		dst = append(dst, s[start:i]...)
+		if x != strEsc {
 			dst = append(dst, "�"...)
 			i += badLen(s[i:])
 			start = i
 			continue
 		}
-		i += size
+		switch c := s[i]; c {
+		case '"':
+			dst = append(dst, '\\', '"')
+		case '\\':
+			dst = append(dst, '\\', '\\')
+		case '\n':
+			dst = append(dst, '\\', 'n')
+		case '\r':
+			dst = append(dst, '\\', 'r')
+		case '\t':
+			dst = append(dst, '\\', 't')
+		case '\b':
+			dst = append(dst, '\\', 'b')
+		case '\f':
+			dst = append(dst, '\\', 'f')
+		default:
+			dst = append(dst, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xf])
+		}
+		i++
+		start = i
 	}
 	dst = append(dst, s[start:]...)
 	return append(dst, '"')

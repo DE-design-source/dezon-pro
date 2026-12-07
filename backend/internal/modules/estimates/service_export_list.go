@@ -20,7 +20,7 @@ nên file nhập lại được qua POST /work-items/import/parse; cột tính r
 Route gốc POST /export/cong-tac (11 cột, golden đối chiếu Node) giữ nguyên.
 Dòng có id = công tác trong database: máy chủ đọc lại qua CtListFor (lọc theo công ty, cắt giá như đường đọc), bỏ giá trị client gửi;
 id không thuộc công ty -> bỏ dòng. Dòng không id = công tác dựng sẵn của giao diện (PT_TEMPLATE + giá sửa tay trong máy): lấy giá trị
-client gửi. Cột giá bị ẩn theo quyền thì không có trong file, với mọi dòng. */
+client gửi. Cột giá bị ẩn theo quyền thì không có trong file, với mọi dòng; ô bị ẩn theo người tạo của công tác để trống (cxBoAn). */
 
 // Nhóm quyền của cột: von = phía giá vốn (nhóm số "pt", mục ptDgnt), ban = phía giá bán (mục ptDg), ln = cần cả hai
 // (như PT_HIDE của giao diện).
@@ -225,6 +225,25 @@ func (s *Service) ExportWorkItemsXlsx(ctx context.Context, a *actor.Actor, rows 
 	return &ExportResult{Buf: buf, Count: len(list), Name: exportName}, nil
 }
 
+// cxBoAn: ô của khoá bị ẩn theo chủ ("_an" do CtListFor gắn) để trống, kèm ô tính ra từ khoá đó.
+func cxBoAn(v map[string]any, m *omap.Map) {
+	for _, x := range jsval.AsArray(m.Val("_an")) {
+		k := jsval.S(x)
+		delete(v, k)
+		switch k {
+		case "dg", "ckKH":
+			delete(v, "dgCK")
+			fallthrough
+		case "dgnt":
+			delete(v, "markup")
+			delete(v, "margin")
+			delete(v, "lnvnd")
+		case "thongSo":
+			delete(v, "moTa")
+		}
+	}
+}
+
 // cxBuild: dựng file - dòng tiêu đề nền navy chữ trắng, cố định dòng đầu, lọc tự động; ô trống không ghi.
 func cxBuild(cols []cxCol, list []*omap.Map) ([]byte, error) {
 	f := excelize.NewFile()
@@ -279,6 +298,7 @@ func cxBuild(cols []cxCol, list []*omap.Map) ([]byte, error) {
 	w := &cellWriter{f: f, raws: map[string][2]string{}}
 	for ri, m := range list {
 		v := cxVals(m, ri+1)
+		cxBoAn(v, m)
 		rn := strconv.Itoa(ri + 2)
 		for i, c := range cols {
 			x := v[c.key]

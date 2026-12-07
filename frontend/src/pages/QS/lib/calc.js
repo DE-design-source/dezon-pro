@@ -114,7 +114,7 @@ export function addProdSame_(lines, p, floor, nd, sheet, node){
 export function addProdBuild_(p, products, nd, floor, sl, sheet, node, tmpId){
   var gia=giaDongTuSP_(p, products);
   var prod=Object.assign({},p,gia,{ nhom:nd, hangMuc:nodeName(nd), loai:nodeName(nd), tang:floor,
-    extra:Object.assign({nganh:p.nhom||''}, p.recordId!=null&&p.recordId!==''?{spId:String(p.recordId)}:{}, (sheet&&tkSheetCo_(node))?{sheet:sheet}:{}) });
+    extra:Object.assign({nganh:p.nhom||''}, p.recordId!=null&&p.recordId!==''?{spId:String(p.recordId)}:{}, p.ctId!=null&&p.ctId!==''?{ctId:String(p.ctId)}:{}, (sheet&&tkSheetCo_(node))?{sheet:sheet}:{}) });
   var dgVon=gia.donGiaVon, dgBan=gia.donGiaBan;
   var temp={ lineId:tmpId, _pending:true,
     khuVuc:'', maBanVe:'', maSP:p.ma||'', ten:p.ten||'', thuongHieu:p.thuongHieu||'', ncc:p.ncc||'',

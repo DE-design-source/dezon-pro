@@ -38,6 +38,11 @@ type Deps struct {
 	// LeadScope: phạm vi khách hàng Kinh doanh (N25, sales; kdoptions_scope.go) - lọc / gộp map theo id khách trong kdOptions.
 	// nil = không lọc. sales dựng sau projects nên routes.go nối bằng SetLeadScoper.
 	LeadScope contracts.LeadScoper
+	// WorkItems: thư viện công tác (estimates) - tìm chủ / giá nguồn của dòng Phần thô theo người tạo (owner_scope.go); nil mà người
+	// xem có luật theo người tạo = đóng (giá Phần thô coi như bị ẩn, không điền giá).
+	WorkItems contracts.WorkItemLister
+	// History: lịch sử sửa thông tin dự án (du_an_history, service_history.go); trống mà có DB thì dùng PostgreSQL, không có cả hai = không ghi.
+	History HistoryStore
 }
 
 // Service: nghiệp vụ dự án.
@@ -58,6 +63,8 @@ type Service struct {
 	dz       *dezonImporter       // nhập dự án từ dezon.vn
 	dzOK     bool                 // có database (hoặc repo giả của test) để chạy lượt nhập
 	leads    contracts.LeadScoper // N25: phạm vi khách hàng Kinh doanh (kdoptions_scope.go); nil = không lọc
+	works    contracts.WorkItemLister
+	hist     HistoryStore // lịch sử sửa thông tin dự án (service_history.go); nil = không ghi
 }
 
 var _ contracts.ProjectReader = (*Service)(nil)
@@ -70,8 +77,11 @@ func New(d Deps) *Service {
 	}
 	s := &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, catalog: d.Catalog, lines: d.Lines, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, now: jsval.NowISO, random: rand.Float64,
-		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope}
+		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope, works: d.WorkItems}
 	s.genMa = func() string { return genMaDA(time.Now(), s.random()) }
+	if s.hist = d.History; s.hist == nil && d.DB != nil {
+		s.hist = &pgHistory{db: d.DB}
+	}
 	return s
 }
 
@@ -231,17 +241,19 @@ func (s *Service) UpdateProject(ctx context.Context, maDA any, fields any) (*oma
 			patch.Set(col, v)
 		}
 	})
+	before := s.histBefore(ctx, maDA)
 	res, err := s.repo.UpdateProject(ctx, maDA, patch)
 	if err != nil {
 		return nil, apperr.ColErr(err) // chưa chạy migration -> báo đúng cột còn thiếu
 	}
 	if len(res) > 0 && res[0] != nil {
+		s.histWrite(ctx, before, res[0], patch)
 		return projToObj(res[0]), nil
 	}
 	return s.GetProject(ctx, maDA)
 }
 
-// DeleteProject (S:266-273): xoá dòng bóc tách, tờ bìa, dữ liệu rời rồi mới tới dự án.
+// DeleteProject (S:266-273): xoá dòng bóc tách, tờ bìa, dữ liệu rời, lịch sử sửa thông tin rồi mới tới dự án.
 // D-13: 4 lệnh xoá chung 1 transaction -> lỗi giữa chừng không còn cảnh mất dòng bóc tách / tờ bìa mà dự án vẫn còn
 // (Node để lại dữ liệu dở). Thành công thì kết quả và dữ liệu như cũ.
 // Trong transaction xoá dòng du_an TRƯỚC TIÊN để khoá dự án trước mọi dòng con: nếu xoá con trước rồi mới tới du_an
@@ -251,6 +263,11 @@ func (s *Service) UpdateProject(ctx context.Context, maDA any, fields any) (*oma
 func (s *Service) DeleteProject(ctx context.Context, maDA any) (*omap.Map, error) {
 	coTx := s.db != nil
 	err := s.tx(ctx, func(ctx context.Context) error {
+		// công ty của lịch sử phải đọc trước khi xoá dòng du_an (super chưa chọn công ty: service_history.go histScope)
+		hco, hOK, err := s.histScope(ctx, maDA)
+		if err != nil {
+			return err
+		}
 		if coTx {
 			if err := s.repo.DeleteProject(ctx, maDA); err != nil {
 				return err
@@ -265,6 +282,12 @@ func (s *Service) DeleteProject(ctx context.Context, maDA any) (*omap.Map, error
 		// Node nuốt mọi lỗi ở bước này (chưa có bảng); trong transaction mỗi lệnh có savepoint riêng
 		// nên lệnh hỏng ở đây không làm hỏng transaction, lệnh sau vẫn chạy
 		_ = s.repo.DeleteProjData(ctx, maDA)
+		// lịch sử sửa thông tin (du_an_history) không có khoá ngoại tới du_an: xoá tay; thiếu bảng thì bỏ qua (service_history.go)
+		if hOK {
+			if err := s.histDelete(ctx, maDA, hco); err != nil {
+				return err
+			}
+		}
 		if coTx {
 			return nil
 		}
@@ -276,9 +299,44 @@ func (s *Service) DeleteProject(ctx context.Context, maDA any) (*omap.Map, error
 	return omap.Of("ok", true), nil
 }
 
-// DuplicateProject (S:275-312): chép dự án (mã mới) + dòng bóc tách + tờ bìa + dữ liệu rời.
-// D-13: chèn dự án + chép dòng con chung 1 transaction; hỏng giữa chừng -> rollback, không còn bản nháp dở.
+// msgXoaDuAnAn: người có luật theo người tạo xoá dự án có dòng bóc tách / Phần thô bị ẩn giá với mình - đơn mua hàng, phiếu đề xuất
+// không xoá theo dự án, hết dòng thì phiếu thanh toán thôi ẩn (lộ tổng gồm cả dòng bị ẩn, như xoá từng dòng: msgAnDoi của takeoff).
+const msgXoaDuAnAn = "Dự án có dữ liệu bạn chưa được cấp quyền xem giá nên không xoá được"
+
+// DeleteProjectFor: DeleteProject cho người xoá a: a có luật theo người tạo mà dự án maDA có dòng bóc tách / Phần thô bị ẩn giá
+// (mhCopyAn: mơ hồ / thiếu bộ đọc -> đóng) -> 403. Không có luật: như cũ, không đọc thêm.
+func (s *Service) DeleteProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	v, err := s.chuOf(ctx, a, nil)
+	if err != nil {
+		return nil, err
+	}
+	if v != nil {
+		ds, err := s.repo.ListProjDataKV(ctx, jsval.S(maDA))
+		if err != nil {
+			if !daDataThieuBang(err) && !daDataCamQuyen(err) {
+				return nil, err
+			}
+			ds = nil
+		}
+		an, err := s.mhCopyAn(ctx, a, maDA, ds)
+		if err != nil {
+			return nil, err
+		}
+		if an {
+			return nil, apperr.Forbidden(msgXoaDuAnAn)
+		}
+	}
+	return s.DeleteProject(ctx, maDA)
+}
+
+// DuplicateProject (S:275-312): chép dự án (mã mới) + dòng bóc tách + tờ bìa + dữ liệu rời; người sao chép = actor trong ctx.
 func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*omap.Map, error) {
+	return s.DuplicateProjectFor(ctx, actor.From(ctx), maDA, opts)
+}
+
+// DuplicateProjectFor: DuplicateProject cho người sao chép a (quyền theo người tạo: mhCopyAn).
+// D-13: chèn dự án + chép dòng con chung 1 transaction; hỏng giữa chừng -> rollback, không còn bản nháp dở.
+func (s *Service) DuplicateProjectFor(ctx context.Context, a *actor.Actor, maDA any, opts any) (*omap.Map, error) {
 	o := jsval.AsMap(opts)
 	cpBoc := !jsval.StrictEquals(o.Val("boc"), false)
 	cpCover := !jsval.StrictEquals(o.Val("cover"), false)
@@ -302,7 +360,7 @@ func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*om
 		if ins, err = s.repo.InsertProject(ctx, projRow); err != nil {
 			return err
 		}
-		if err := s.copyChildren(ctx, maDA, newMa, cpBoc, cpCover, o); err != nil {
+		if err := s.copyChildren(ctx, a, maDA, newMa, cpBoc, cpCover, o); err != nil {
 			if s.db == nil {
 				// không có transaction (repo giả): bù trừ như Node - xoá bản nháp dở (lỗi của bước dọn bị nuốt).
 				// Có transaction thì rollback đã dọn; KHÔNG xoá theo newMa sau rollback vì có thể trúng
@@ -323,8 +381,9 @@ func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*om
 	return projToObj(ins[0]), nil
 }
 
-// copyChildren: phần thân khối try của duplicateProject (S:286-309).
-func (s *Service) copyChildren(ctx context.Context, maDA any, newMa string, cpBoc, cpCover bool, o *omap.Map) error {
+// copyChildren: phần thân khối try của duplicateProject (S:286-309). a có luật theo người tạo mà nguồn có dòng / Phần thô bị ẩn
+// (mhCopyAn) -> không chép mhPay.
+func (s *Service) copyChildren(ctx context.Context, a *actor.Actor, maDA any, newMa string, cpBoc, cpCover bool, o *omap.Map) error {
 	if cpBoc {
 		lines, err := s.repo.ListLinesRaw(ctx, maDA)
 		if err != nil {
@@ -370,10 +429,19 @@ func (s *Service) copyChildren(ctx context.Context, maDA any, newMa string, cpBo
 		ds = nil // chưa có bảng du_an_data -> bỏ qua
 	}
 	boPT := jsval.StrictEquals(o.Val("pt"), false)
+	boMh := false
+	for _, r := range ds {
+		if jsval.StrictEquals(r.Val("khoa"), "mhPay") {
+			if boMh, err = s.mhCopyAn(ctx, a, maDA, ds); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	rows := []*omap.Map{}
 	for _, r := range ds {
 		khoa := r.Val("khoa")
-		if jsval.StrictEquals(khoa, "bgHist") {
+		if jsval.StrictEquals(khoa, "bgHist") || (boMh && jsval.StrictEquals(khoa, "mhPay")) {
 			continue
 		}
 		if boPT && (jsval.StrictEquals(khoa, "phanTho") || jsval.StrictEquals(khoa, "ptVat")) {

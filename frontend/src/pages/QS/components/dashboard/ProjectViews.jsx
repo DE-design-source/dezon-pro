@@ -4,6 +4,7 @@ import Icon from '../../../../components/ui/Icon'
 import { DezonChip } from '../project/PCard'
 import { projInfoModal, removeProjectGroup, addDraft, pickProject } from '../project/projectActions'
 import { fmtDate, money, qbNorm_ } from '../../lib/format.js'
+import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import DraftItem from './DraftItem'
 import { useQsCan } from '../../state/qsAccess'
 import { itemOff, useItemOff } from '../project/itemAccess'
@@ -160,7 +161,7 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
           </button>}
         </div>
         {barColOn('val') && <div className="qs-dash-row-2 qs-dash-row-val" title={hasCur ? 'Bản nháp đang dùng' : 'Bản nháp mới nhất'}>
-          {st ? (st.n ? <><b>{money(st.tong)} đ</b><small>{st.n} dòng sản phẩm</small></> : <span className="nil">Chưa có báo giá</span>) : <span className="nil">Đang đếm…</span>}
+          {st ? (st.n ? <>{st.an ? <b title={AN_TONG_TIP(st.an)}>—</b> : <b>{money(st.tong)} đ</b>}<small>{st.n} dòng sản phẩm</small></> : <span className="nil">Chưa có báo giá</span>) : <span className="nil">Đang đếm…</span>}
         </div>}
         {barColOn('date') && <span className="qs-dash-row-date" title="Ngày tạo bản nháp mới nhất">{fmtDate(last.ngayTao)}</span>}
         {barColOn('n') && <div className="qs-dash-row-n"><span className="qs-dash-count">{g.drafts.length} bản</span></div>}

@@ -47,6 +47,26 @@
 .v-nho .qs-mau-tn{font-size:11.5px;}
 .qs-mau-tc{font-size:11.5px; color:var(--text-muted); line-height:1.35; overflow-wrap:anywhere;}
 .qs-mau-tm{font-size:11px; color:var(--text-muted); line-height:1.35; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
+/* Kiểu "Bảng màu": ô tô kín màu sát nhau, chữ in trên ô (trắng trên màu tối, tối trên màu sáng), tiêu đề họ màu chiếm cả hàng */
+.qs-mau-bang{display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:3px;}
+.qs-mau-bh{grid-column:1 / -1; padding:14px 0 6px; font-size:13px; font-weight:700; color:var(--text);}
+.qs-mau-bh:first-child{padding-top:0;}
+.qs-mau-bt{position:relative; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; min-height:120px; padding:10px 12px; border:none; border-radius:0; color:#fff; font-family:inherit; text-align:left; cursor:pointer;}
+.qs-mau-bt.sang{color:rgba(0,0,0,.78);}
+.qs-mau-bt:hover{filter:brightness(1.06);}
+.qs-mau-bt.on{outline:3px solid var(--dash-accent); outline-offset:-3px; box-shadow:inset 0 0 0 5px #fff; z-index:1;}
+.qs-mau-bt:focus-visible{outline:3px solid var(--dash-accent); outline-offset:-3px;}
+.qs-mau-bt.none{background:repeating-linear-gradient(45deg, var(--surface) 0 6px, var(--surface-alt) 6px 12px); color:var(--text);}
+/* Tổng quan các họ màu: mỗi họ 1 khối 3 cột, các khối xếp cạnh nhau */
+.qs-mau-ov{display:grid; grid-template-columns:repeat(auto-fill, minmax(420px, 1fr)); gap:24px 20px; align-items:start;}
+.qs-mau-ovh{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;}
+.qs-mau-ovh b{font-size:13.5px; font-weight:700; color:var(--text);}
+.qs-mau-ovh b i{font-style:normal; font-size:12px; font-weight:500; color:var(--text-muted);}
+.qs-mau-ovh button{display:inline-flex; align-items:center; gap:4px; padding:0; border:none; background:none; color:var(--dash-accent); font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer;}
+.qs-mau-ovh button:hover{text-decoration:underline;}
+.qs-mau-ovg{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:3px;}
+.qs-mau-btn{font-size:13px; font-weight:600; line-height:1.35; overflow-wrap:anywhere;}
+.qs-mau-btc{font-size:12px; line-height:1.35; opacity:.9; overflow-wrap:anywhere;}
 .qs-mau-row{display:flex; align-items:center; gap:12px; flex-wrap:wrap;}
 .qs-mau-row .qs-mau-q{flex:1; min-width:260px;}
 .qs-mau-seg.qs-bd-seg{height:34px; margin-right:0; background:var(--surface);}

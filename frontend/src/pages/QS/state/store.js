@@ -12,7 +12,8 @@ import {
 } from '../api/http'
 import { qsToast, qsConfirm, qsCloseDialogs } from '../components/common/dialogs'
 import { recalcLine_ } from '../lib/calc.js'
-import { projDataLoad_, projDataFlush_, projDataReset_, projDataSet_ } from './projData'
+import { lineOwnerAn, lineAnChan, MSG_AN_DOI } from '../lib/lineOwner.js'
+import { projDataLoad_, projDataFlush_, projDataReset_, projDataSet_, projDataFetch_, projDataApply_ } from './projData'
 import { qbRecentPush_ } from './useRecentNodes'
 import { cacheKey, cacheGet, cachePut, cacheClear } from './bootCache'
 
@@ -149,7 +150,7 @@ function denyCheck_() {
   const last = denyLast
   denyLast = { key: keyNow(), sig }
   if (!last || last.key !== denyLast.key || last.sig === sig) return
-  cacheClear()
+  bootCacheClear_()
   reloadForDeny_()
 }
 let denySeq = 0
@@ -266,7 +267,7 @@ export function startSession() {
     if (isAbort(e)) { setState({ auth: 'init' }); return }
     if (e && e.name === 'QsUnreachableError') { setState({ auth: 'unreachable', bootError: e.message }); return }
     writeToken('')
-    cacheClear()
+    bootCacheClear_()
     setState({ auth: 'login' })
   })
   return sessionPromise
@@ -293,7 +294,7 @@ export function clearSession() {
   writeViewAs(''); writeSs('qs_cur', ''); vaWrite_(null)
   try { localStorage.removeItem('qs_user') } catch (e) { /* bỏ qua */ }
   projDataReset_()
-  cacheClear()   // bản đệm khởi động (bootCache.js) không để lại sau khi đăng xuất
+  bootCacheClear_()   // bản đệm khởi động (bootCache.js) không để lại sau khi đăng xuất
   setWriteLock('')
   bootPromise = null; sessionPromise = null; editSeq = {}
   qsCloseDialogs()
@@ -321,7 +322,7 @@ if (typeof window !== 'undefined' && !window.__qsNoauthBound) {
   window.addEventListener('qs:noauth', e => {
     if (S.auth === 'login') return
     stopNotifPoll()
-    cacheClear()
+    bootCacheClear_()
     sessionPromise = null; bootPromise = null
     setState({ auth: 'login', loginMsg: (e.detail && e.detail.message) || 'Phiên đã hết, mời đăng nhập lại.' })
   })
@@ -343,6 +344,18 @@ export async function setViewAs(id, ct) {
 }
 
 /* ---------- Boot (port boot()) ---------- */
+/* Dấu (stamp) của bản đệm khởi động: máy chủ trả kèm /bootstrap, gửi lại lần sau để khỏi tải lại dự án + danh mục không đổi.
+   Nhớ ở localStorage (đọc ngay, không chờ IndexedDB) theo khoá đệm; bản đệm cũng mang dấu và boot() đối chiếu hai bên */
+const STAMP_LS = 'qs_bootStamp'
+function stampGet_(k) {
+  try { const o = JSON.parse(localStorage.getItem(STAMP_LS) || 'null'); return o && o.k === k && typeof o.s === 'string' ? o.s : '' } catch (e) { return '' }
+}
+function stampSet_(k, s) {
+  try { if (s) localStorage.setItem(STAMP_LS, JSON.stringify({ k, s })); else localStorage.removeItem(STAMP_LS) } catch (e) { /* bỏ qua */ }
+}
+function bootCacheClear_() { stampSet_('', ''); return cacheClear() }
+const settle_ = p => p.then(r => ({ r }), e => ({ e }))   // lời hứa chạy trước, chờ sau: không để lỗi "chưa ai bắt"
+const unwrap_ = o => { if (o.e) throw o.e; return o.r }
 let bootPromise = null
 export function boot(force, soft) {
   if (bootPromise && !force) return bootPromise
@@ -368,12 +381,20 @@ export function boot(force, soft) {
       setWriteLock('Quyền vừa thay đổi, đang tải lại dữ liệu, thử lại sau giây lát')
       setState({ syncing: true })
     }
-    if (!force && deny !== null) {
+    /* Gửi /bootstrap NGAY, song song với đọc + vẽ bản đệm (vài chục MB, vài giây). Kèm stamp = dấu bản đệm đang có (nhớ ở
+       localStorage để có trước khi đọc xong IndexedDB): máy chủ thấy dự án + danh mục không đổi thì chỉ trả {unchanged}.
+       Không gửi maDA: dòng bóc tách tải riêng (/lines) nên máy chủ khỏi đọc dòng. */
+    const useCache = !force && deny !== null
+    const sent = useCache ? stampGet_(ckOf(deny)) : ''
+    const bootP = settle_(api.bootstrap(null, sig, sent))
+    let fromCache = null   // bản đệm đang vẽ
+    if (useCache) {
       const c = await cacheGet(ckOf(deny))
       if (!mine()) return
       const cc = c && (c.projects.filter(p => p.maDA === (remembered || c.cur))[0] || null)
       if (c && cc && c.cur === cc.maDA && Array.isArray(c.lines)) {
         shown = true
+        fromCache = c
         setWriteLock('Đang đồng bộ dữ liệu mới nhất, thử lại sau giây lát')
         setState({ projects: c.projects, products: c.products, cur: cc, lines: c.lines, syncing: true })
         writeSs('qs_cur', cc.maDA)
@@ -385,39 +406,64 @@ export function boot(force, soft) {
     if (!shown) setState({ boot: 'loading', bootStep: 'Đang tải dự án & danh mục sản phẩm…', bootError: '', bootErrorKind: '' })
     // đã vẽ từ đệm thì giữ đúng dự án đang hiện (tab mới không có qs_cur: đệm vẽ c.cur, không được nhảy sang projects[0])
     const want = shown ? (S.cur && S.cur.maDA) : remembered
-    const b = await api.bootstrap(want, sig)
+    // dự án sắp mở đã biết: tải dòng + dữ liệu dự án luôn, song song với /bootstrap (dự án không còn thì bỏ, tải theo dự án đúng)
+    const pull = ma => ({ ma, lines: settle_(api.getLines(ma, sig)), pd: projDataFetch_(ma) })
+    let pre = want ? pull(want) : null
+    let b = unwrap_(await bootP)
     if (!mine()) return
-    const projects = (b && b.projects) || []
-    const products = (b && b.products) || []
+    // {unchanged} chỉ dùng được khi đang vẽ đúng bản đệm mang dấu đó; không thì tải đủ
+    if (b && b.unchanged && !(fromCache && sent && fromCache.stamp === sent && b.stamp === sent)) {
+      b = await api.bootstrap(null, sig, '')
+      if (!mine()) return
+    }
+    const same = !!(b && b.unchanged)   // dự án + danh mục y như bản đệm đang vẽ: giữ nguyên mảng, không vẽ lại
+    const stamp = (b && typeof b.stamp === 'string' && b.stamp) || ''
+    const projects = same ? S.projects : (b && b.projects) || []
+    const products = same ? S.products : (b && b.products) || []
     let cur = want ? projects.filter(p => p.maDA === want)[0] : null
     cur = cur || projects[0] || null
     if (!shown) {
       setState({ projects, products })
       if (cur) setState({ bootStep: 'Đang tải bảng bóc tách “' + (cur.ten || cur.maDA) + '”…' })
     }
-    const lines = cur ? ((await api.getLines(cur.maDA, sig)) || []) : []
+    if (pre && (!cur || pre.ma !== cur.maDA)) pre = null
+    if (!pre && cur) pre = pull(cur.maDA)
+    const lines = pre ? (unwrap_(await pre.lines) || []) : []
     if (!mine()) return
+    const pd = pre ? await pre.pd : null
+    if (!mine()) return
+    // dòng y như bản đệm đang vẽ thì giữ mảng cũ (bảng bóc tách không vẽ lại)
+    const sameLines = same && fromCache && cur && fromCache.cur === cur.maDA && S.lines === fromCache.lines &&
+      JSON.stringify(lines) === JSON.stringify(fromCache.lines)
+    // từ đây tới unlock() chạy liền một mạch: mọi setState gộp vào MỘT lượt vẽ
     if (shown) {
       editSeq = {}
-      setState({ projects, products, cur, lines, hist: {}, histVer: S.histVer + 1 })
-      setWriteLock('')   // projDataLoad_ có thể đẩy hàng đợi cũ: không để bị khoá chặn
+      const patch = { cur, lines: sameLines ? S.lines : lines, hist: {}, histVer: S.histVer + 1 }
+      if (!same) { patch.projects = projects; patch.products = products }
+      setState(patch)
     } else setState({ cur, lines })
     writeSs('qs_cur', cur ? cur.maDA : '')
-    if (cur) await projDataLoad_(cur.maDA)
-    if (!mine()) return
+    if (cur) projDataApply_(cur.maDA, pd, true)
     if (!shown) {
-      setState({ bootStep: 'Đang dựng giao diện…' })
       hmInit_()
       setState({ boot: 'ready', bootStep: '' })
       bumpVisible(S.tab)
     }
     unlock()
+    if (cur) projDataFlush_()   // hàng đợi cũ (nếu có) gửi sau khi đã mở khoá ghi
     ctLoad(true)
     // bản đệm = đúng dữ liệu máy chủ vừa trả (chưa ai sửa được vì đang chặn); ghi khi rảnh, lúc đó phiên phải còn đúng
-    // Quyền mục đổi trong lúc nạp (so với lúc bắt đầu, hoặc lúc ghi) thì không ghi: dữ liệu có thể theo quyền cũ
+    // Quyền mục đổi trong lúc nạp (so với lúc bắt đầu, hoặc lúc ghi) thì không ghi: dữ liệu có thể theo quyền cũ.
+    // Cùng dấu với bản đang lưu thì bootCache.js chỉ ghi lại phần nhỏ (dòng, dự án đang mở), không chép lại danh mục
     const deny2 = accessDeny()
     if (cur && deny2 !== null && (deny === null || deny === deny2)) {
-      cachePut(ckOf(deny2), { projects, products, cur: cur.maDA, lines }, () => mine() && accessDeny() === deny2)
+      const k2 = ckOf(deny2)
+      stampSet_(k2, '')   // dấu chỉ ghi lại khi bản đệm mới đã ghi xong: lệch giữa chừng thì lần sau tải đủ
+      cachePut(k2, { projects, products, cur: cur.maDA, lines, stamp }, () => {
+        if (!(mine() && accessDeny() === deny2)) return false
+        stampSet_(k2, stamp)
+        return true
+      })
     }
     if (soft) bumpVisible(S.tab)   // tab đang mở tải lại dữ liệu riêng của nó theo quyền mới
   })().catch(e => {
@@ -586,6 +632,9 @@ async function resyncLines(ma) {
    Dòng tạm (tmp_) -> gom vào _q, gửi khi có id thật. Server trả null = dòng đã bị xoá nơi khác. */
 export function updateLine(id, fields) {
   const l = lineOf(id)
+  // dòng bị ẩn giá theo người tạo / NCC: dời hạng mục, đổi NCC / thương hiệu / nguồn thì máy chủ 403 -> chặn trước, không vẽ số tạm
+  const chan = lineAnChan(l, fields)
+  if (chan) { toast(chan); return Promise.resolve(null) }
   if (l) {
     const n = { ...l, ...fields }
     recalcLine_(n, fields)
@@ -652,14 +701,19 @@ export async function addBlankLine(opts) {
    Dòng tạm: đánh dấu _del (addLine xoá khi có id thật). Trả số dòng đã xoá. */
 export async function deleteLines(ids, opts = {}) {
   ids = (ids || []).filter(Boolean)
-  if (!ids.length) return 0
+  // dòng bị ẩn giá theo người tạo / NCC không xoá được (máy chủ 403): bỏ ra trước, báo số dòng bỏ qua
+  const boQua = ids.filter(id => lineOwnerAn(lineOf(id))).length
+  if (boQua) ids = ids.filter(id => !lineOwnerAn(lineOf(id)))
+  const boQuaMsg = boQua ? (' · bỏ qua ' + boQua + ' dòng bị ẩn giá (không xoá được)') : ''
+  if (!ids.length) { if (boQua) toast(MSG_AN_DOI); return 0 }
   const tam = ids.filter(isTmp)
   const real = ids.filter(id => !isTmp(id))
   const ask = opts.confirm !== undefined ? opts.confirm : ids.length > 1
   if (ask) {
     if (tam.length) toast(tam.length + ' dòng vừa thêm đang lưu — chưa xoá các dòng đó, thử lại sau 1–2 giây')
     if (!real.length) return 0
-    if (!(await qsConfirm('Xoá ' + real.length + ' dòng đã chọn? Hoàn tác được bằng Ctrl+Z.'))) return 0
+    if (!(await qsConfirm('Xoá ' + real.length + ' dòng đã chọn? Hoàn tác được bằng Ctrl+Z.'
+      + (boQua ? (' ' + boQua + ' dòng bị ẩn giá không xoá được, sẽ được giữ lại.') : '')))) return 0
   } else if (tam.length) {
     tam.forEach(id => { pendingDel[id] = 1 })
     setLines(ls => ls.filter(l => tam.indexOf(l.lineId) < 0))
@@ -676,9 +730,9 @@ export async function deleteLines(ids, opts = {}) {
   if (!histMute) dropHistoryFor(Object.keys(xong))
   histDel_(maDel, snaps.filter(l => xong[l.lineId]))
   const n =Object.keys(xong).length + (ask ? 0 : tam.length)
-  if (ask) toast('Đã xoá ' + (real.length - loi) + ' dòng' + (loi ? (' · ' + loi + ' lỗi') : ''))
-  else if (loi) toast('Lỗi xoá: ' + loiMsg + (loi > 1 ? ' (' + loi + ' dòng)' : ''))
-  else toast('Đã xoá')
+  if (ask) toast('Đã xoá ' + (real.length - loi) + ' dòng' + (loi ? (' · ' + loi + ' lỗi') : '') + boQuaMsg)
+  else if (loi) toast('Lỗi xoá: ' + loiMsg + (loi > 1 ? ' (' + loi + ' dòng)' : '') + boQuaMsg)
+  else toast('Đã xoá' + boQuaMsg)
   return n
 }
 

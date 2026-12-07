@@ -50,6 +50,36 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			"không đặt cho tài khoản super",
 		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"}, grantsField},
 	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "userOwnerAccess", Method: "GET", Path: "/users/:id/owner-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Quyền theo người tạo của 1 tài khoản (người xem; ai xem được như GET /users/:id/access) -> " +
+			"{rules: [{ownerId, ownerName, fullName, denied: {\"<module>\": {\"<tab>\": {\"<mục>\": [\"view\"] | [\"edit\"]}}}}], " +
+			"items: [{module, tab, key}] (các mục dùng được)}",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản người xem"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "setUserOwnerAccess", Method: "PUT", Path: "/users/:id/owner-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Thay toàn bộ quyền theo người tạo của 1 tài khoản (người xem): bỏ Xem / Sửa từng mục trên các dòng do tài khoản chủ " +
+			"(cùng công ty, khác người xem, không phải super) tạo; rules [] = xoá hết. Ai sửa được như PUT /users/:id/access -> như GET",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản người xem"},
+			{Name: "rules", In: "body", Type: "array", Required: true,
+				Desc: `[{"ownerId": "<id tài khoản chủ>", "denied": {"qs": {"sanpham": {"gia_ban_le": ["view"], "ma_sp": ["edit"]}}}}] ` +
+					`(bỏ view = bỏ luôn edit; mục không có trong items -> 400)`}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "userSupplierAccess", Method: "GET", Path: "/users/:id/supplier-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Giá theo nhà cung cấp của 1 tài khoản (ai xem được như GET /users/:id/access) -> {all, suppliers: [tên], " +
+			"options: [tên nhà cung cấp đang có trên sản phẩm của công ty, \"\" (Chưa ghi NCC) đứng đầu]}; admin công ty / super: all = true",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "setUserSupplierAccess", Method: "PUT", Path: "/users/:id/supplier-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Đặt nhà cung cấp mà 1 nhân viên / Admin phụ được xem giá sản phẩm (luôn thấy giá sản phẩm do chính mình tạo; chưa có " +
+			"dòng = chưa mở nhà cung cấp nào). Ai sửa được như PUT /users/:id/access; Admin phụ chỉ mở trong phạm vi của mình -> như GET",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"},
+			{Name: "all", In: "body", Type: "boolean", Required: true, Desc: "true = mọi nhà cung cấp (kể cả thêm sau này)"},
+			{Name: "suppliers", In: "body", Type: "array", Desc: `["Tên nhà cung cấp", ""] ("" = sản phẩm chưa ghi nhà cung cấp)`}},
+	})
 }
 
 // RegisterRoutes: REST dưới /api/v1.
@@ -82,6 +112,32 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetUserAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), g)
+		response.Result(c, r, err)
+	})
+	v1.GET("/users/:id/owner-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+		r, err := s.OwnerAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	v1.PUT("/users/:id/owner-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		if !b.Has("rules") {
+			response.Fail(c, 400, msgOwnerNoRules)
+			return
+		}
+		r, err := s.SetOwnerAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("rules"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/users/:id/supplier-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+		r, err := s.SupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	v1.PUT("/users/:id/supplier-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		if !b.Has("all") {
+			response.Fail(c, 400, msgNccShape)
+			return
+		}
+		r, err := s.SetSupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"))
 		response.Result(c, r, err)
 	})
 }

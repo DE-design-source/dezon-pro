@@ -1,7 +1,7 @@
 import { useQs } from '../../state/QsData'
 import { askCreateProject } from '../project/projectActions'
 import { ghiDs_ } from './importLogic'
-import { projOpts_ } from '../../lib/dashModel.js'
+import { projOptsCached } from '../common/projOptsCache'
 import SearchSelect from '../common/SearchSelect'
 
 /* Chọn NHIỀU dự án để ghi danh SP sau khi lưu (dùng cho form 1 SP và cho cả lô nhập file).
@@ -17,7 +17,8 @@ export default function GhiPicker({ g, put, projSelRef, qtyLabel = 'Số lượn
     if (v === '__new__') { const p = await askCreateProject(); if (!p) return; m = p.maDA }
     put(x => { const d = ghiDs_(x, cur); return { ...x, on: true, ds: d.indexOf(m) >= 0 ? d : d.concat(m) } })
   }
-  const conLai = (projects || []).filter(p => ds.indexOf(p.maDA) < 0)
+  // = projOpts_(dự án chưa chọn): lọc trên danh sách đã xếp sẵn (sort ổn định nên cùng thứ tự)
+  const conLai = projOptsCached(projects || []).filter(o => ds.indexOf(o[0]) < 0)
   return (
     <>
       <div className="qsi-dbgrid">
@@ -27,7 +28,7 @@ export default function GhiPicker({ g, put, projSelRef, qtyLabel = 'Số lượn
           )) : <span className="qsi-ghi-none">Chưa chọn dự án</span>}</div>
           {/* gõ chữ để tìm, tên xếp A-Z (phiếu IT #79) */}
           <SearchSelect className="sm" inRef={projSelRef} value="" allLabel={null} placeholder="＋ Thêm dự án - gõ để tìm"
-            options={projOpts_(conLai).concat([['__new__', '＋ Tạo dự án mới…']])} onChange={pick} /></div>
+            options={conLai.concat([['__new__', '＋ Tạo dự án mới…']])} onChange={pick} /></div>
         <div className="qsi-field"><label>{qtyLabel}</label><input type="number" min="1" value={g.qty} onChange={e => { const q = e.target.value; put(x => ({ ...x, qty: q })) }} /></div>
       </div>
       <label className="qsi-ghck"><input type="checkbox" checked={!!g.on} onChange={e => { const on = e.target.checked; put(x => ({ ...x, on })) }} /> {checkLabel || ('Thêm sản phẩm này vào ' + (ds.length > 1 ? ds.length + ' dự án' : 'dự án') + ' đã chọn sau khi lưu')}</label>

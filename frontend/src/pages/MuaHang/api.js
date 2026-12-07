@@ -3,10 +3,10 @@
    - Quản lý thiết kế (kind design) / Quản lý dự án (kind construction): purchaseItems trong công việc của từng dự án
      (GET /delivery/projects?kind=, rồi GET /delivery/projects/:id); bước quy trình lấy theo task.purchaseFlow || PO_STAGES.
    Mỗi nguồn tải riêng: lỗi / thiếu quyền ở 1 nguồn không chặn nguồn khác. Tiền luôn quy về đồng (delivery ghi triệu);
-   value = null: tài khoản không được xem tiền của phiếu (máy chủ che, an: ['von']). */
+   value = null: tài khoản không được xem tiền của phiếu (máy chủ che, an: ['von'] hoặc ['chu']). */
 import { request, enc } from '../QS/api/http'
 import * as qsApi from '../QS/api/qsApi'
-import { anVon_ } from '../QS/lib/purchase'
+import { anTong_, anDong_ } from '../QS/lib/purchase'
 import { canTab } from '../../services/workSession'
 import { PO_STAGES } from '../../data/quanLyThietKeData'
 import { poCalc } from '../QuanLyThietKe/components/PoDetailFields'
@@ -62,17 +62,17 @@ async function loadQs(onStep, addTotal) {
     const project = [p.ten || p.maDA, p.tenBanNhap].filter(Boolean).join(' · ')
     ;(r.v[0] || []).forEach(o => rows.push({
       id: 'qs-po-' + o.maDon, src: 'qs', kind: 'Đơn mua hàng', code: o.maDon, project, maDA: p.maDA,
-      title: o.hangMuc || '', supplier: o.ncc || '', value: anVon_(o) ? null : Number(o.tongCong) || 0, date: o.ngayGui || '', dateLabel: 'Ngày gửi',
+      title: o.hangMuc || '', supplier: o.ncc || '', value: anTong_(o) ? null : Number(o.tongCong) || 0, date: o.ngayGui || '', dateLabel: 'Ngày gửi',
       grp: QS_PO_GRP[o.trangThai] || 'xuly', stLabel: o.trangThai || '—', owner: o.nguoiGui || '', dept: o.phongBan || '', note: o.ghiChu || '',
       count: Number(o.soSP) || (o.items || []).length,
-      items: (o.items || []).map(x => ({ name: x.ten, sub: [x.thuongHieu, x.khuVuc].filter(Boolean).join(' · '), qty: x.sl, unit: x.dvt, value: x.thanhTien })),
+      items: (o.items || []).map(x => ({ name: x.ten, sub: [x.thuongHieu, x.khuVuc].filter(Boolean).join(' · '), qty: x.sl, unit: x.dvt, value: anDong_(x, 'thanhTien') ? null : x.thanhTien })),
     }))
     ;(r.v[1] || []).forEach(d => rows.push({
       id: 'qs-dx-' + d.ma, src: 'qs', kind: DX_TEN[d.loai] || 'Đề xuất', code: d.ma, project: d.project || project, maDA: p.maDA,
-      title: d.hangMuc || '', supplier: d.supplier || '', value: anVon_(d) ? null : Number(d.total) || 0, date: d.at || '', dateLabel: 'Ngày gửi',
+      title: d.hangMuc || '', supplier: d.supplier || '', value: anTong_(d) ? null : Number(d.total) || 0, date: d.at || '', dateLabel: 'Ngày gửi',
       grp: QS_DX_GRP[d.status] || 'cho', stLabel: d.status || '—', owner: d.requester || '', dept: d.phongBan || '', note: d.ghiChu || '',
       count: Number(d.soDong) || (d.items || []).length,
-      items: (d.items || []).map(x => ({ name: x.ten, sub: [x.thuongHieu, x.phong, x.ngay].filter(Boolean).join(' · '), qty: x.sl, unit: x.dvt, value: x.thanhTien })),
+      items: (d.items || []).map(x => ({ name: x.ten, sub: [x.thuongHieu, x.phong, x.ngay].filter(Boolean).join(' · '), qty: x.sl, unit: x.dvt, value: anDong_(x, 'thanhTien') ? null : x.thanhTien })),
     }))
   })
   return { rows, projects: list.length, fail }

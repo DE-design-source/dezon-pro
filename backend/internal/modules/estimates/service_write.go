@@ -276,12 +276,19 @@ func (s *Service) CtSaveGated(ctx context.Context, a *actor.Actor, data any) (*o
 	if err != nil {
 		return nil, err
 	}
+	chu, err := s.chuRules(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	if data, err = s.luuData(ctx, a, data, an); err != nil {
 		return nil, err
 	}
 	r, err := s.CtSave(ctx, a, data)
 	if err == nil && an {
 		boDgnt(jsval.AsArray(r.Val("rows")))
+	}
+	if err == nil {
+		chuCat(chu, jsval.AsArray(r.Val("rows")))
 	}
 	return r, err
 }
@@ -299,7 +306,14 @@ func (s *Service) CtUpdateGated(ctx context.Context, a *actor.Actor, id, patch a
 	if err != nil {
 		return nil, err
 	}
+	chu, err := s.chuRules(ctx, a) // quyền theo chủ (owner_items.go): lỗi đọc quyền -> từ chối ghi
+	if err != nil {
+		return nil, err
+	}
 	if patch, err = s.suaPatch(ctx, a, id, patch, an); err != nil {
+		return nil, err
+	}
+	if patch, err = s.chuPatch(ctx, chu, id, patch); err != nil {
 		return nil, err
 	}
 	if patch, err = s.mkTuDg(ctx, id, patch); err != nil {
@@ -308,6 +322,9 @@ func (s *Service) CtUpdateGated(ctx context.Context, a *actor.Actor, id, patch a
 	r, err := s.CtUpdate(ctx, a, id, patch)
 	if err == nil && an {
 		boDgnt([]any{r})
+	}
+	if err == nil {
+		chuCat(chu, []any{r})
 	}
 	return r, err
 }
@@ -353,6 +370,13 @@ func (s *Service) CtDeleteGated(ctx context.Context, a *actor.Actor, ids any) (*
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền xoá dữ liệu")
+	}
+	chu, err := s.chuRules(ctx, a) // quyền theo chủ (owner_items.go): lỗi đọc quyền -> từ chối xoá
+	if err != nil {
+		return nil, err
+	}
+	if err := s.chanXoaCT(ctx, chu, ids); err != nil {
+		return nil, err
 	}
 	return s.CtDelete(ctx, a, ids)
 }

@@ -204,7 +204,7 @@ func TestItemExport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := s.exportProducts(ctx, nil, bo)
+		res, err := s.exportProducts(ctx, nil, bo, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

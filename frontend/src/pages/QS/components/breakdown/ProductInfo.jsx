@@ -7,7 +7,7 @@ import { DocRows, safeUrl_ } from '../common/DocsPopover'
 import './catalog/catalog.css'
 import { useQs } from '../../state/QsData'
 import { useQsItem } from '../../state/qsAccess'
-import { openQsTab } from '../../lib/itemCols.js'
+import { openQsTab, prodGiaHid } from '../../lib/itemCols.js'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { money } from '../../lib/format.js'
@@ -146,7 +146,7 @@ export default function ProductInfo({ product, width, onClose, onAdd, addSl, onD
           ? <div className="qs-bdc-docs"><DocRows docs={docs} /></div>
           : <div className="qs-bdc-docs-empty">Sản phẩm chưa có tài liệu — thêm ở Nhập dữ liệu hoặc Sửa sản phẩm.</div>}
 
-        {coGia && <div className="qs-bd-info-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>}
+        {coGia && !prodGiaHid(p) && <div className="qs-bd-info-price"><span>Đơn giá</span><b>{money(p.donGiaBan)} đ</b></div>}
 
         {!hideCombo && <PdCombo key={k} coGia={coGia} product={p} onAdd={onAdd} toast={toast} onDragProduct={onDragProduct} onDragEnd={onDragEnd} />}
 
@@ -196,7 +196,9 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
   const list = all.filter((x, j) => onBt(j))
   if (!all.length) return st.an ? <div className="qs-bdc-pdnote qs-bdc-docs-empty">{st.an} sản phẩm đi kèm chưa được duyệt — chưa đưa vào bóc tách được.</div> : null
   const boN = Math.max(1, Math.min(999, Number(bo) || 1))
-  const tong = list.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN, 0)
+  const tong = list.reduce((a, x) => a + (prodGiaHid(x) ? 0 : (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * boN), 0)   // giá ẩn theo người tạo: bỏ qua
+  // có sản phẩm đi kèm bị ẩn giá (người tạo / NCC): tổng thiếu -> không hiện số, không để người xem tưởng là giá cả bộ
+  const tongAn = list.filter(prodGiaHid).length
   const setBoTo = v => setBo(Math.max(1, Math.min(999, Math.round(Number(String(v).replace(',', '.')) || 0) || 1)))
   const setSl = (j, v) => setSt(s => ({
     ...s,
@@ -220,7 +222,7 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
       <div className="qs-bdc-pcb-list">
         {all.map((x, j) => {
           const sl = Number(x.comboSL) || 1
-          const dg = Number(x.donGiaBan) || 0
+          const dg = Number(x.donGiaBan) || 0, xGia = coGia && !prodGiaHid(x)
           const slTong = sl * boN
           const g = gk(x), coBt = gN[g] > 1, on = onBt(j)
           return (
@@ -233,13 +235,13 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
               <ProductThumb product={x} size={34} src={x.hinhAnh ? mediaUrl(String(x.hinhAnh).split('\n')[0].trim()) : ''} />
               <div className="qs-bdc-pcb-m">
                 <b>{x.ten || ''}{x.comboNguoc && <span className="rev"> ↔</span>}</b>
-                <span>{x.ma || ''}{coGia && <>{x.ma ? ' · ' : ''}{money(dg)} đ</>}</span>
+                <span>{x.ma || ''}{xGia && <>{x.ma ? ' · ' : ''}{money(dg)} đ</>}</span>
                 {String(x.comboGhiChu || '').trim() && (
                   <span className="qs-bdc-ccr-gc" title="Ghi chú của sản phẩm đi kèm">Ghi chú: {String(x.comboGhiChu).trim()}</span>
                 )}
               </div>
               <div className="qs-bdc-pcb-p">
-                {coGia && <b>{money(dg * slTong)} đ</b>}
+                {xGia && <b>{money(dg * slTong)} đ</b>}
                 <label title="Số lượng đi kèm cho MỖI bộ">SL <NumIn value={sl} onClick={e => e.stopPropagation()} onCommit={v => setSl(j, v)} />
                   {boN > 1 && <em>× {boN} = {slTong}</em>}</label>
               </div>
@@ -248,7 +250,8 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
         })}
       </div>
       {st.an > 0 && <div className="qs-bdc-docs-empty">Ẩn {st.an} sản phẩm đi kèm chưa duyệt</div>}
-      {coGia && <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span><b>{money(tong)} đ</b></div>}
+      {coGia && <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span>
+        {tongAn ? <b title={'Chưa tính được: ' + tongAn + ' sản phẩm đi kèm bạn chưa được cấp quyền xem giá'}>—</b> : <b>{money(tong)} đ</b>}</div>}
       {onAdd && (
         <div className="qs-bdc-pcb-ft">
           <span className="qs-bdc-pcb-bo" title="Số bộ combo cần thêm"><label>Số bộ</label>

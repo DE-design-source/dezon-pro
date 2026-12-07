@@ -4,7 +4,9 @@ import { usePcTotalsEl, usePcNodeEl } from '../project/pcSlot'
 import Icon from '../../../../components/ui/Icon'
 import { money } from '../../lib/format.js'
 import { useQsItem } from '../../state/qsAccess'
-import { colDenied } from '../../lib/itemCols.js'
+import { colDenied, visibleLines } from '../../lib/itemCols.js'
+import { anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
+import { useQsStore } from '../../state/store'
 import ChangeInput from '../quote/ChangeInput'
 
 const Caret = () => <span className="qs-bd-caret" />
@@ -24,8 +26,16 @@ const pad2 = n => (n < 10 ? '0' : '') + n
    colTools do BreakdownTab truyền hideCols */
 export default function SheetHeader({
   count, treeCount, hideCols, nodeLabel, onOpenTree, treeOpen, sheetChips, subtotal, vat, vatTien, onVat, onVatHm, vatRieng, view, onView, catalogOpen, onToggleCatalog,
-  colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset, presetOpen,
+  colsShown, colsTotal, colsOpen, onOpenCols, presetLabel, onOpenPreset, presetOpen, anN,
 }) {
+  /* anN (tuỳ chọn): số dòng bị ẩn giá (N47, "_an") trong các dòng đang cộng; thiếu thì đếm dòng của hạng mục đang xem
+     (bỏ qua lọc sheet / cột). Có dòng ẩn: tổng thiếu, hiện "—" kèm chú thích như băng dự án (PCard), không hiện như số đủ */
+  const lines = useQsStore(s => s.lines)
+  const node = useQsStore(s => s.node)
+  const anDem = anN != null ? anN
+    : node === '3.1' ? 0
+      : anCount(visibleLines('boc', lines).filter(l => l.nhom === node || String(l.nhom || '').indexOf(node + '.') === 0))
+  const anTip = anDem ? AN_TONG_TIP(anDem) : ''
   // vatTien (tuỳ chọn, phiếu IT #63): tiền VAT đã tính theo % từng dòng khi có dòng đặt VAT riêng
   /* Nút gập dải tổng tiền (^) đã bỏ: tổng tiền nằm trên băng dự án (có nút gập riêng); trạng thái qs_fold.totals cũ bỏ qua */
   const collapsed = false
@@ -51,7 +61,7 @@ export default function SheetHeader({
      trên băng dự án (.qs-pc-totals, project.css) mỗi nhóm thành ô số trên / nhãn dưới như các KPI của băng */
   /* Ô VAT riêng đã bỏ: "Tổng (VAT)" = chưa VAT + VAT; % VAT sửa ở Thông tin dự án > Thông tin bản nháp */
   const tien = [
-    qi('boc', 'kpiChuaVat') && <span className="qs-bd-tg"><span className="qs-bd-tl"><span className="qs-bd-muted">Chưa VAT</span></span><b>{dong(subtotal)}</b></span>,
+    qi('boc', 'kpiChuaVat') && <span className="qs-bd-tg" title={anTip || undefined}><span className="qs-bd-tl"><span className="qs-bd-muted">Chưa VAT</span></span><b>{anDem ? '—' : dong(subtotal)}</b></span>,
     /* VAT riêng của hạng mục đang xem (báo giá cộng VAT theo % từng hạng mục); trống / bằng VAT dự án = theo VAT dự án */
     onVatHm && coVat && (
       <span className={'qs-bd-tg qs-bd-vathm' + (vatRieng ? ' rieng' : '')} title={vatRieng ? 'VAT riêng của hạng mục này (xoá trống = theo VAT dự án)' : 'Đang theo VAT dự án - nhập % để đặt VAT riêng cho hạng mục này'}>
@@ -59,8 +69,8 @@ export default function SheetHeader({
         <b>{colDenied('boc', 'kpiVat') ? (Number(vat) || 0) : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" max="100" value={Number(vat) || 0} onCommit={onVatHm} />}%</b>
       </span>
     ),
-    qi('boc', 'kpiTong') && <span className="qs-bd-tg" title={coVat ? (vatTien != null ? 'Đã gồm VAT theo từng dòng (cột VAT (%))' : 'Đã gồm VAT ' + (Number(vat) || 0) + '%') + ' = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án' : undefined}>
-      <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{dong(subtotal + vatAmount)}</b>
+    qi('boc', 'kpiTong') && <span className="qs-bd-tg" title={anTip ? anTip : coVat ? (vatTien != null ? 'Đã gồm VAT theo từng dòng (cột VAT (%))' : 'Đã gồm VAT ' + (Number(vat) || 0) + '%') + ' = ' + dong(vatAmount) + ' — sửa % VAT ở Thông tin dự án' : undefined}>
+      <span className="qs-bd-tl"><span className="qs-bd-total-label">Tổng (VAT)</span></span><b className="qs-bd-total">{anDem ? '—' : dong(subtotal + vatAmount)}</b>
     </span>,
   ].filter(Boolean)
   const totals = tien.length ? <div className="qs-bd-totals">{tien.map((x, i) => <Fragment key={i}>{i > 0 && <span className="qs-bd-vsep" />}{x}</Fragment>)}</div> : null

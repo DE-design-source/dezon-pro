@@ -482,8 +482,12 @@ func (s *Service) dzImportOne(ctx context.Context, user string, dry bool, it dzI
 			return r, nil
 		}
 		if patch.Len() > 0 {
-			if _, err := s.repo.UpdateProject(ctx, ma, patch.Clone().Set("cap_nhat", s.now())); err != nil {
+			res, err := s.repo.UpdateProject(ctx, ma, patch.Clone().Set("cap_nhat", s.now()))
+			if err != nil {
 				return r, apperr.ColErr(err)
+			}
+			if len(res) > 0 {
+				s.histWrite(ctx, fresh[0], res[0], patch)
 			}
 		}
 		if len(mat) > 0 {

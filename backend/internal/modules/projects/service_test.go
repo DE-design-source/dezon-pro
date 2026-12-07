@@ -589,6 +589,7 @@ func TestDiffDB(t *testing.T) {
 		if err != nil {
 			return
 		}
+		_, _ = pool.Exec(context.Background(), `delete from project_histories where project_code like 'ZZ\_projects\_%'`)
 		_, _ = pool.Exec(context.Background(), `delete from projects where project_name like 'ZZ\_projects\_%' or project_code like 'ZZ\_projects\_%'`)
 		_, _ = pool.Exec(context.Background(), `delete from company_settings where updated_by = 'ZZ_projects_u'`)
 	})

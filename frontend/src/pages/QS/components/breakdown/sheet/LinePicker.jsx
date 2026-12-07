@@ -6,6 +6,7 @@ import { money } from '../../../lib/format.js'
 import { nhomOptions, spBocOk_ } from '../../../lib/catalogFilters.js'
 import { pickProduct, createProductFromLine } from './bocActions'
 import { useQsItem } from '../../../state/qsAccess'
+import { prodGiaHid } from '../../../lib/itemCols.js'
 
 /* Chọn sản phẩm cho 1 dòng (openPick / drawPick PUB/boc.js:713-736): tìm theo tên + mã + thương hiệu, tối đa 60 kết quả,
    "＋ Tạo sản phẩm mới" mở hộp tạo SP (openCreateProduct 738-775). Props: anchor, line, products, onClose */
@@ -26,7 +27,7 @@ export default function LinePicker({ anchor, line, products, onClose }) {
         {list.length ? list.map(p => (
           <div key={p.recordId || p.ma + '|' + p.ten} className="qs-tk-fi" onClick={() => { onClose(); pickProduct(line.lineId, p) }}>
             <b>{p.ten}</b>
-            <div className="qs-tk-picksub">{gia ? (p.thuongHieu || '') + ' · ' + money(p.donGiaBan) : (p.thuongHieu || '')}</div>
+            <div className="qs-tk-picksub">{gia ? (p.thuongHieu || '') + ' · ' + (prodGiaHid(p) ? '—' : money(p.donGiaBan)) : (p.thuongHieu || '')}</div>
           </div>
         )) : <div className="qs-tk-fi">Không có SP khớp.</div>}
       </div>

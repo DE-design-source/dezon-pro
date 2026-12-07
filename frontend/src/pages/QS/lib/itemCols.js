@@ -49,3 +49,15 @@ export function colDenied(tab, key) {
   if (ALWAYS[key]) return false
   return (qsCan(tab) && !qsItem(tab, key)) || (qsCan(tab, 'edit') && !qsItem(tab, key, 'edit'))
 }
+
+/* Quyền theo người tạo (chủ dữ liệu): máy chủ cắt ô của dòng do người khác tạo mà mình bị bỏ xem, giữ khoá (số 0, chuỗi "")
+   và thêm khoá "_an" = các khoá đã ẩn của object đó (dòng thô / raw: tên cột). Ô bị ẩn hiện trống, không cho sửa, không cộng vào tổng.
+   rowHid(row, key) -> ô key của dòng bị ẩn; rowHidAny(row, keys) -> ít nhất 1 khoá trong keys bị ẩn. */
+export function rowHid(row, key) {
+  const an = row && row._an
+  return Array.isArray(an) && key != null && an.indexOf(key) >= 0
+}
+export const rowHidAny = (row, keys) => (keys || []).some(k => rowHid(row, k))
+/* Giá của 1 sản phẩm (bán lẻ, %CK, đại lý suy ra được nhau) bị ẩn theo người tạo: khoá của object hoặc cột của raw */
+const SP_GIA_AN = ['giaBanLe', 'ckDaiLy', 'donGiaBan', 'donGiaVon'], SP_GIA_AN_RAW = ['gia_ban_le', 'ck_dai_ly_pct', 'gia_dai_ly']
+export const prodGiaHid = p => !!p && (rowHidAny(p, SP_GIA_AN) || rowHidAny(p.raw, SP_GIA_AN_RAW))

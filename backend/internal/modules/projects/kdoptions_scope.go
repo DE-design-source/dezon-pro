@@ -32,7 +32,7 @@ func (s *Service) GetProjDataFor(ctx context.Context, a *actor.Actor, maDA any) 
 	if err != nil {
 		return out, err
 	}
-	if err := s.hideBlobs(ctx, a, out); err != nil {
+	if err := s.hideBlobs(ctx, a, maDA, out); err != nil {
 		return nil, err
 	}
 	if s.leads == nil {

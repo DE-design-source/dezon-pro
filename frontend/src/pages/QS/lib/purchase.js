@@ -9,7 +9,14 @@ import { nodeName } from './tree.js'
 
 /* Giá bán lẻ bị máy chủ che (donGiaVon = 0, quyền mục nhỏ) mà giá đại lý vẫn được xem: lấy lại từ thành tiền vốn của dòng */
 export function mhGiaTT_(l){ var t=Number(l.thanhTienVon)||0, sl=Number(l.soLuong)||0; return !Number(l.donGiaVon)&&t>0&&sl>0?Math.round(t/sl):0; }
-export function mhPrice(l){ return giaDaiLy_(l)||mhGiaTT_(l)||Number(l.donGiaVon)||Number(l.donGiaBan)||0; }
+/* Dòng bóc tách bị ẩn giá theo người tạo (máy chủ đặt 0 + khoá cuối "_an"): mọi số tiền của dòng là số giả -> giá mua = 0,
+   không lùi về giá bán, không hiện, không cộng như số thật, không gửi */
+export function mhAn_(l){ return !!(l && !l._ex && Array.isArray(l._an) && l._an.length); }
+export function mhGrpAn_(items){ return (items||[]).some(mhAn_); }
+export const NO_GIA_DONG='Có sản phẩm bị ẩn giá theo người tạo dữ liệu: tổng này chưa gồm các dòng đó';
+// Câu báo trước khi gửi đơn / đề xuất có dòng bị ẩn giá (máy chủ cũng từ chối)
+export function mhAnMsg_(l){ return 'Bạn chưa được cấp quyền xem giá sản phẩm "'+String((l&&(l.maSP||l.ten))||'').trim()+'" nên không gửi được đơn mua hàng / phiếu đề xuất có sản phẩm này'; }
+export function mhPrice(l){ if(mhAn_(l)) return 0; return giaDaiLy_(l)||mhGiaTT_(l)||Number(l.donGiaVon)||Number(l.donGiaBan)||0; }
 // Dòng chưa có giá mua (giá đại lý): mhPrice khi đó lùi về giá bán khách
 export function mhChuaGia_(l){ return !l._ex && !giaDaiLy_(l) && !mhGiaTT_(l); }
 // Giảm giá từ NCC (%) theo dòng -> lưu TRÊN DÒNG (giamGiaNcc)
@@ -31,7 +38,7 @@ export function mhPriceDx_(l){ return Math.round(mhPrice(l)*(1-mhDx_(l)/100)); }
 export function mhGop_(items){
   var m={}, out=[];
   items.forEach(function(l){
-    var k=[spNorm_(l.maSP||l.ten), spNorm_(l.dvt), mhPrice(l), mhDisc_(l), mhDx_(l)].join('|');
+    var k=[spNorm_(l.maSP||l.ten), spNorm_(l.dvt), mhPrice(l), mhDisc_(l), mhDx_(l), mhAn_(l)?1:0].join('|');
     if(!m[k]){ m[k]={l:l, ls:[], sl:0}; out.push(m[k]); }
     m[k].ls.push(l); m[k].sl+=Number(l.soLuong)||0;
   });
@@ -66,7 +73,8 @@ export function mhHead_(groups,vatPct,sel){
   var chon=groups.filter(function(g){ return mhOn_(sel,g.ncc); });
   var spChon=chon.reduce(function(a,g){ return a+g.items.length; },0);
   return { nLines:nLines, nNcc:groups.length, nccChon:chon.length, spChon:spChon, chuaCK:chuaCK, sauCK:sauCK,
-    vat:groups.reduce(function(a,g){ return mhOn_(sel,g.ncc) ? a+Math.round(mhSub_(g.items)*vf(g)/100) : a; },0), grand:grand };
+    vat:groups.reduce(function(a,g){ return mhOn_(sel,g.ncc) ? a+Math.round(mhSub_(g.items)*vf(g)/100) : a; },0), grand:grand,
+    an:chon.some(function(g){ return mhGrpAn_(g.items); }) };   // an: có dòng bị ẩn giá trong các NCC đang chọn -> số tiền thiếu, không hiện
 }
 /* PHẦN SỬA TAY THEO NCC (nút Edit trên thẻ NCC, phòng mua hàng) - projData.mhExtra[ncc] = {rows, cols, vals, note}
    rows: hàng thêm tay [{id, ten, dvt, sl, donGia, ghiChu}] -> thành "dòng" giả (_ex) trong nhóm: cộng vào tổng / VAT / kế hoạch
@@ -127,6 +135,17 @@ export function mhDxPayload_(base,g,vatPct){
 
 /* ═══ ĐỀ XUẤT THANH TOÁN THEO ĐỢT (projData.mhPay = {ncc: [{pct, tien, ngay, gc, tay?}]}) ═══ */
 export function mhPayKey_(maDA){ return 'qs_mhtt_'+(maDA||''); }
+// Khoá cuối "_an" của mhPay = NCC bị ẩn giá theo người tạo: % / tiền của NCC đó là số giả (0), không hiện, không sửa
+export const NO_GIA_NCC='Bạn chưa được cấp quyền xem giá của nhà cung cấp này';
+function mhPayAnKey_(all,ncc){ var a=all&&all._an; return Array.isArray(a)&&a.indexOf(ncc)>=0; }
+/* Kế hoạch của ncc bị khoá: ncc có trong "_an"; hoặc "_an" có bất kỳ NCC nào / dự án có dòng bóc tách bị ẩn giá (lines) -> mọi NCC,
+   kể cả NCC chưa lưu kế hoạch (máy chủ ẩn theo cả dự án vì người xem tự đổi được NCC của dòng) */
+export function mhPayAn_(all,ncc,lines){ var a=all&&all._an;
+  return mhPayAnKey_(all,ncc) || (Array.isArray(a)&&a.length>0) || mhGrpAn_(lines); }
+// Bản gửi lên: bỏ kế hoạch của NCC bị ẩn (máy chủ giữ bản đang lưu), giữ "_an"
+export function mhPayOut_(all){ var o={};
+  Object.keys(all||{}).forEach(function(k){ if(k!=='_an' && mhPayAnKey_(all,k)) return; o[k]=all[k]; });
+  return o; }
 // Đợt mặc định của NCC chưa có kế hoạch
 export function mhPayDefault_(){ return [{pct:100,tien:0,ngay:'',gc:''}]; }
 // Số tiền mỗi đợt = % × tổng đơn HIỆN TẠI; đợt gõ tiền tay (tay=1) giữ nguyên. Toàn % và đủ 100% -> đợt cuối gánh phần lẻ.
@@ -172,6 +191,7 @@ export function mhPaySum_(arr,tot){
 /* Gửi đề xuất thanh toán (mhSendPay): arr = mhPayTinh_(kế hoạch, tot). Trả {msg} khi không có đợt nào,
    {lech:true, sum, tot} khi cần hỏi lại, payload POST /proposals ở {payload}. */
 export function mhPayPayload_(base,g,vatPct,arr0){
+  if(mhGrpAn_(g.items)) return {msg:NO_GIA_NCC};
   var tot=mhTot_(g.items,vatPct);
   var arr=mhPayTinh_(arr0,tot).filter(function(d){ return (Number(d.tien)||0)>0; });
   if(!arr.length) return {msg:'Chưa nhập đợt thanh toán nào'};
@@ -187,4 +207,8 @@ export const DX_TEN_={ck:'Đề xuất chiết khấu', tt:'Đề xuất thanh t
 export const DX_ICO_={ck:'gauge', tt:'money'};
 /* Đơn / phiếu bị máy chủ che tiền (an: ['von'], quyền mục nhỏ): các số tiền = 0 là giả, không vẽ và không cộng */
 export const anVon_=o=>!!(o&&Array.isArray(o.an)&&o.an.indexOf('von')>=0);
+/* Tổng tiền của phiếu bị che: 'von' hoặc 'chu' (có dòng hàng bị ẩn giá theo người tạo, các khoá tổng = 0 là giả) */
+export const anTong_=o=>!!(o&&Array.isArray(o.an)&&(o.an.indexOf('von')>=0||o.an.indexOf('chu')>=0));
+/* Ô k của dòng hàng bị ẩn giá theo người tạo (máy chủ đặt 0 + khoá cuối _an: donGiaGoc, donGia, thanhTien; đợt của phiếu tt: pct, thanhTien) */
+export const anDong_=(it,k)=>!!(it&&Array.isArray(it._an)&&it._an.indexOf(k)>=0);
 export function dxStatusCls_(st){ return {'Đã duyệt':'approved','Từ chối':'rejected','Chờ duyệt':'pending'}[st]||'pending'; }

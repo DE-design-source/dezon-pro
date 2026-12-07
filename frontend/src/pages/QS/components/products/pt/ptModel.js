@@ -1,6 +1,6 @@
 /* Danh sách SP ở chế độ "3.1 Phần thô" - phần không vẽ (port PUB/sanpham.js:1144-1471, 769-781).
    Bảng liệt kê THƯ VIỆN CÔNG TÁC thay cho sản phẩm; nguồn dữ liệu = PT_TEMPLATE (ptTpl_), cột / lọc / tải Excel riêng. */
-import { ptLoaiGop_, ctOf_, ptVal_, ptLibDg_, ptOvrDaSua_, ptDaCo_, ptCanEditF_, ptDgCK_, ptMkPct_, ptMoTaTu_, ptMoTaHien_ } from '../../../lib/phantho.js'
+import { ptLoaiGop_, ctOf_, ctAn_, ctKhoa_, ptVal_, ptLibDg_, ptOvrDaSua_, ptDaCo_, ptCanEditF_, ptDgCK_, ptMkPct_, ptMoTaTu_, ptMoTaHien_ } from '../../../lib/phantho.js'
 import { spNorm_, ptN, ptR2 } from '../../../lib/format.js'
 import { lsJson_, ptInfo_ } from './ptCore'
 import { ptHide, ptLock } from '../list/spItems'
@@ -52,6 +52,17 @@ const PT_HIDE = { giaNCC: ['dgnt'], ckNT: ['dgnt'], dgnt: ['dgnt'], mkPct: ['dgn
 const PT_LOCK = { giaNCC: ['dgnt', 'dg'], ckNT: ['dgnt', 'dg'], dgnt: ['dgnt', 'dg'], mkPct: ['dgnt', 'dg'], dg: ['dg'], ckKH: ['dg'] }
 export const ptColHide_ = k => (PT_HIDE[k] || []).some(ptHide)
 export const ptColLock_ = k => ptColHide_(k) || (PT_LOCK[k] || []).some(ptLock)
+/* Quyền theo người tạo: máy chủ liệt kê đúng từng khoá bị ẩn trong "_an" của công tác CSDL. Ô k ẩn khi một khoá nó hiện / tính từ
+   bị ẩn (PT_AN); khoá sửa khi sửa ô k làm đổi một khoá bị ẩn (PT_AN_LOCK: Giá cost / CK nhà thầu -> Giá đại lý -> Đơn giá, %LN <-> Đơn giá) */
+const PT_AN_LN = ['dgnt', 'dg', 'ckKH']
+const PT_AN = { giaNCC: ['giaNCC'], ckNT: ['ckNT'], dgnt: ['dgnt'], mkPct: ['mkPct'], dg: ['dg'], ckKH: ['ckKH'], dgCK: ['dg', 'ckKH'],
+  markup: PT_AN_LN, margin: PT_AN_LN, lnvnd: PT_AN_LN }
+const PT_AN_LOCK = { giaNCC: ['dgnt', 'dg'], ckNT: ['dgnt', 'dg'], dgnt: ['ckNT', 'dg'], mkPct: ['dg'], dg: ['mkPct'] }
+const ctAnF_ = (r, fs) => { const c = ctOf_(r.a); return !!c && (fs || []).some(f => ctAn_(c, f)) }
+export const ptRowHid_ = (r, k) => ctAnF_(r, PT_AN[k])
+/* Khoá sửa cả khi khoá đó (hoặc khoá sửa ô làm đổi) bị máy chủ khoá theo người tạo ("_khoa"; có "_an" thì cả tên / đơn vị / mã) */
+const ctKhoaF_ = (r, fs) => { const c = ctOf_(r.a); return !!c && (fs || []).some(f => ctKhoa_(c, f)) }
+const ptRowLock_ = (r, k, f) => ctKhoaF_(r, PT_AN[k]) || ctKhoaF_(r, PT_AN_LOCK[k]) || ctKhoaF_(r, [f])
 
 /* thứ tự + độ rộng + cột hiện của BẢNG CÔNG TÁC, lưu riêng ở qs_ptcolcfg (ptOrder2_, sanpham.js:769-781).
    v2 = bộ cột theo Bóc tách; bộ lưu trước đó: chưa từng kéo đổi chỗ thì theo thứ tự mới, đã đổi chỗ thì giữ và chèn cột mới
@@ -108,15 +119,19 @@ export function ptColset_(colList) {
 
 /* Giá 1 đơn vị của công tác theo công thức Bóc tách (lib/phantho.js): Đơn giá sau CK = Đơn giá × (1 − CK khách);
    %LN/giá vốn chưa lưu thì suy từ Đơn giá và Giá đại lý; lợi nhuận = Đơn giá sau CK − Giá đại lý. Chỉ dòng kiểu 'item' có giá vốn. */
+const CT_GIA_K = ['giaNCC', 'ckNT', 'dgnt', 'mkPct', 'dg', 'ckKH']
 export function ptGia_(r, ovr) {
   const sec = r.sec, a = r.a, item = sec.mode === 'item'
   const g = f => ptVal_(sec, a, f, ovr)
   const it = { giaNCC: g('giaNCC'), ckNT: g('ckNT'), dgnt: g('dgnt'), mkPct: g('mkPct'), dg: ptLibDg_(sec, a, ovr), ckKH: g('ckKH') }
+  // giá ẩn theo người tạo: trống theo từng khoá máy chủ ẩn (không tính lợi nhuận / %LN / đơn giá sau CK từ số 0)
+  const c = ctOf_(a), an = k => ctAn_(c, k)
+  CT_GIA_K.forEach(k => { if (an(k)) it[k] = '' })
   if (!item) return { item, ...it, mk: null, dgCK: null, ln: null, markup: null, margin: null }
-  const nt = ptN(it.dgnt), dgCK = ptDgCK_(it)
-  const coMk = (it.mkPct != null && it.mkPct !== '') || !!nt
+  const nt = ptN(it.dgnt), dgCK = (ptN(it.dg) && !an('ckKH')) ? ptDgCK_(it) : null
+  const coMk = !an('mkPct') && ((it.mkPct != null && it.mkPct !== '') || (!!nt && !an('dg')))
   const ln = (nt && dgCK) ? dgCK - nt : null
-  return { item, ...it, mk: coMk ? ptMkPct_(it) : null, dgCK: ptN(it.dg) ? dgCK : null, ln,
+  return { item, ...it, mk: coMk ? ptMkPct_(it) : null, dgCK, ln,
     markup: ln != null ? ln / nt * 100 : null, margin: ln != null ? ln / dgCK * 100 : null }
 }
 /* Phần trăm hiện trên bảng: dấu phẩy, 1 chữ số lẻ (29,8%) */
@@ -130,9 +145,10 @@ export function spPTAll_(tpl, ovr) {
   tpl.forEach((sec, si) => {
     if (sec.an) return                       // bản dựng sẵn đã được thay bằng dữ liệu CSDL
     ;(sec.items || []).forEach((a, ii) => {
+      const c = ctOf_(a), anDg = ctAn_(c, 'dg'), anNt = ctAn_(c, 'dgnt')   // giá ẩn theo người tạo: trống
       out.push({ si, ii, sec, a, loai: sec.loai || 'kt_chitiet', r: sec.r || '', mode: sec.mode,
         nhom: String(sec.t).split('\n')[0], ten: String(a[0]),
-        dvt: ptVal_(sec, a, 'dvt', ovr), dg: ptLibDg_(sec, a, ovr), dgnt: ptVal_(sec, a, 'dgnt', ovr),
+        dvt: ptVal_(sec, a, 'dvt', ovr), dg: anDg ? '' : ptLibDg_(sec, a, ovr), dgnt: anNt ? '' : ptVal_(sec, a, 'dgnt', ovr),
         kl: ptVal_(sec, a, 'kl', ovr), dt: ptVal_(sec, a, 'dt', ovr), hs: ptVal_(sec, a, 'hs', ovr), gc: ptVal_(sec, a, 'gc', ovr),
         maSP: String(ptVal_(sec, a, 'maSP', ovr) || ''), ncc: String(ptVal_(sec, a, 'ncc', ovr) || ''),
         daSua: ptOvrDaSua_(ovr, sec, a) })
@@ -173,7 +189,7 @@ function ptSortVal_(r, k, ovr) {
     case 'soHM': return String(r.r || '')
     case 'thuTu': return c ? (Number(c.thuTu) || 0) : 0
     case 'phamVi': return c ? String(c.phamVi || '') : ''
-    case 'giaNCC': case 'ckNT': case 'ckKH': return ptVal_(r.sec, r.a, k, ovr)
+    case 'giaNCC': case 'ckNT': case 'ckKH': return ctAn_(c, k) ? '' : ptVal_(r.sec, r.a, k, ovr)
     case 'mkPct': case 'dgCK': case 'markup': case 'margin': { const g = ptGia_(r, ovr); return g[k === 'mkPct' ? 'mk' : k] }
     case 'lnvnd': return ptGia_(r, ovr).ln
     default: return ''
@@ -213,7 +229,7 @@ export function ptXlsRows_(rows, projData) {
 }
 /* Ô sửa được ở chế độ Edit (spCellEditable_ nhánh Phần thô): cột e.ct chỉ công tác CSDL; trường giá theo kiểu hạng mục (ptCanEditF_) */
 export function ptCellEditable_(c, r) {
-  if (!c.e || ptColLock_(c.k)) return false
+  if (!c.e || ptColLock_(c.k) || ptRowLock_(r, c.k, c.e.f)) return false
   const f = c.e.f
   if (c.e.ct && !ctOf_(r.a)) return false
   return f === 'thuTu' || f === 'hangMuc' || ptCanEditF_(r.sec, f)

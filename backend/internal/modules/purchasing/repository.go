@@ -38,4 +38,7 @@ type Repository interface {
 	ProposalByCode(ctx context.Context, ma any) (*omap.Map, error)
 	// ResolveProposal: chỉ đổi khi còn "Chờ duyệt"; trả số dòng đã đổi (A:700).
 	ResolveProposal(ctx context.Context, ma any, patch *omap.Map) (int, error)
+
+	// ProjectExists: dự án maDA còn trong du_an (phạm vi công ty) - quyền theo người tạo: dự án đã xoá thì nguồn giá mơ hồ.
+	ProjectExists(ctx context.Context, maDA any) (bool, error)
 }

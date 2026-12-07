@@ -7,6 +7,7 @@ import { mediaUrl, uploadRaw } from '../../api/files'
 import * as api from '../../api/qsApi'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { money, qbNorm_ } from '../../lib/format.js'
+import { prodGiaHid } from '../../lib/itemCols.js'
 import { spNodeCodeOf_, nodeName } from '../../lib/tree.js'
 import { statCache, loadStats_, onStatsReset, STAT_AUTO_MAX, countAllOn, setCountAll } from '../project/projectStats'
 import '../project/gallery.css'
@@ -19,6 +20,9 @@ import { spAddToProject } from '../products/list/spActions'
 import { useNccInfo, IntroTab, PartnerTab, CatalogueTab } from './SupplierInfo'
 import { denyQs } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+
+// giá bị ẩn theo người tạo / NCC: máy chủ trả số 0 giả -> hiện "—"
+const NO_GIA = 'Bạn chưa được cấp quyền xem giá của sản phẩm này'
 
 /* Trang "Nhà cung cấp" (cùng kiểu trang Danh sách dự án): nhà cung cấp = thương hiệu trong danh mục sản phẩm
    (khớp chip "Nhà cung cấp" của Danh sách dự án). Thẻ: ảnh ghép 4 sản phẩm, ngành hàng, số sản phẩm, khoảng giá, số dự án đang dùng.
@@ -192,6 +196,8 @@ export default function SupplierPage() {
       const ng = spNodeCodeOf_(p); if (ng) o.nganh[ng] = (o.nganh[ng] || 0) + 1
       const hm = s_(p.hangMuc); if (hm) o.hm[hm] = (o.hm[hm] || 0) + 1
       const d = s_(p.ncc); if (d) o.dist[d] = (o.dist[d] || 0) + 1
+      // giá bị ẩn theo người tạo / NCC (số 0 giả): không tính vào khoảng giá, đếm để không ghi "Chưa có giá"
+      if (prodGiaHid(p)) { o.an = (o.an || 0) + 1; return }
       const g = Number(p.donGiaBan) || 0; if (g > 0) { o.min = Math.min(o.min, g); o.max = Math.max(o.max, g) }
     })
     return Object.values(m).sort((a, b) => b.sp.length - a.sp.length || a.ten.localeCompare(b.ten, 'vi'))
@@ -296,7 +302,7 @@ export default function SupplierPage() {
                   <hr className="qs-sup-hr" />
                   <div className="qs-sup-tags">{ngs.length ? ngs.map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}</div>
                   <div className="qs-sup-meta"><span><b>[{o.sp.length}]</b> sản phẩm</span><span><b>[{statDone ? pj.length : auto ? '…' : '?'}]</b> dự án</span></div>
-                  {giaOn && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
+                  {giaOn && <div className="qs-sup-price" title={o.max > 0 || !o.an ? undefined : NO_GIA}>{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : o.an ? '—' : 'Chưa có giá'}</div>}
                 </div>
               </div>
             )
@@ -360,7 +366,8 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
       const d = s_(p.ncc); if (!d) return
       const x = m[d] || (m[d] = { imgs: [], min: Infinity, max: 0, hm: {} })
       const im = img1(p.hinhAnh); if (im && x.imgs.length < 3 && x.imgs.indexOf(im) < 0) x.imgs.push(im)
-      const g = Number(p.donGiaBan) || 0; if (g > 0) { x.min = Math.min(x.min, g); x.max = Math.max(x.max, g) }
+      const g = prodGiaHid(p) ? 0 : Number(p.donGiaBan) || 0; if (g > 0) { x.min = Math.min(x.min, g); x.max = Math.max(x.max, g) }
+      if (prodGiaHid(p)) x.an = (x.an || 0) + 1
       const h = s_(p.hangMuc); if (h) x.hm[h] = (x.hm[h] || 0) + 1
     })
     return m
@@ -431,7 +438,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                   <span>{p.ma || '—'}</span>
                   <span>{p.hangMuc || '—'}</span>
                   <span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>
-                  {giaOn && <span className="r b">{money(p.donGiaBan)} đ</span>}
+                  {giaOn && (prodGiaHid(p) ? <span className="r b" title={NO_GIA}>—</span> : <span className="r b">{money(p.donGiaBan)} đ</span>)}
                   {acts(p, true)}
                 </div>
               ))}
@@ -442,7 +449,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                 <div key={p.recordId || p.ma} className="qs-sup-spli qs-sup-click" {...mo(p)}>
                   <span className="im"><ProductThumb product={p} size={96} src={img1(p.hinhAnh)} /></span>
                   <div className="tx"><b title={p.ten}>{p.ten}</b><span>{[p.ma, p.hangMuc, p.ncc].filter(v => s_(v)).join(' · ')}</span><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span></div>
-                  {giaOn && <b className="tt">{money(p.donGiaBan)} đ</b>}
+                  {giaOn && (prodGiaHid(p) ? <b className="tt" title={NO_GIA}>—</b> : <b className="tt">{money(p.donGiaBan)} đ</b>)}
                   {acts(p)}
                 </div>
               ))}
@@ -454,7 +461,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                 <div className="img"><ProductThumb product={p} size={150} src={img1(p.hinhAnh)} /></div>
                 <b title={p.ten}>{p.ten}</b>
                 <span className="br">{[p.ma, p.hangMuc].filter(v => s_(v)).join(' · ')}</span>
-                <div className="ft"><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>{giaOn && <b className="tt">{money(p.donGiaBan)} đ</b>}</div>
+                <div className="ft"><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>{giaOn && (prodGiaHid(p) ? <b className="tt" title={NO_GIA}>—</b> : <b className="tt">{money(p.donGiaBan)} đ</b>)}</div>
                 {acts(p, spv === 'small')}
               </div>
             ))}
@@ -512,7 +519,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
                     </span>
                     <span className="tx">
                       <b>{d}</b>
-                      {giaOn && <span>{x.max > 0 ? (x.min === x.max ? money(x.min) + ' đ' : money(x.min) + ' – ' + money(x.max) + ' đ') : 'Chưa có giá'}</span>}
+                      {giaOn && <span title={x.max > 0 || !x.an ? undefined : NO_GIA}>{x.max > 0 ? (x.min === x.max ? money(x.min) + ' đ' : money(x.min) + ' – ' + money(x.max) + ' đ') : x.an ? '—' : 'Chưa có giá'}</span>}
                       {hmT.length > 0 && <span className="hm">{hmT.slice(0, 3).map(h => <em key={h}>{h}</em>)}{hmT.length > 3 && <em>+{hmT.length - 3}</em>}</span>}
                       {lhOn && <small className={lien ? '' : 'nil'}>{lien || 'Chưa có thông tin liên hệ'}</small>}
                     </span>

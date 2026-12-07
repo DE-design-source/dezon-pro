@@ -4,7 +4,7 @@ import ProductThumb from '../common/ProductThumb'
 import { MrootPortal } from '../common/Mroot'
 import { imgSrc1_ } from './purchaseUi'
 import { money, qbNorm_ } from '../../lib/format'
-import { spHideCol } from '../products/list/spItems'
+import { spHideCol, spGiaHid } from '../products/list/spItems'
 
 /* Hộp "Thêm dòng" của nhóm NCC ở tab Mua hàng (chỉ bản Go): chọn sản phẩm có sẵn trong danh mục (tìm theo tên / mã /
    thương hiệu, không dấu), mặc định chỉ SP của NCC này; không thấy thì tự nhập vật tư ngoài danh mục.
@@ -71,7 +71,7 @@ export default function AddRowModal({ g, products, tienDo, onAdd, onClose, noGia
                     <button type="button" key={p.recordId || p.ma + p.ten} className={on ? 'on' : ''} onClick={() => setPick(p)}>
                       <ProductThumb product={p} size={34} src={String(p.hinhAnh || '').split('\n')[0] ? imgSrc1_(p.hinhAnh) : ''} />
                       <span className="t"><b>{p.ten}</b><small>{[p.ma, p.thuongHieu, chiNcc ? '' : p.ncc].filter(Boolean).join(' · ')}</small></span>
-                      {!noGia && !spHideCol('gia_ban_le') && <span className="g">{money(Number(p.giaBanLe) || 0)}</span>}
+                      {!noGia && !spHideCol('gia_ban_le') && (spGiaHid(p) ? <span className="g" title="Bạn chưa được cấp quyền xem giá của sản phẩm này">—</span> : <span className="g">{money(Number(p.giaBanLe) || 0)}</span>)}
                       {on && <Icon name="check" size={14} stroke={3} />}
                     </button>
                   )

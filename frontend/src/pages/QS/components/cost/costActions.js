@@ -12,6 +12,7 @@ import { cellOk, lineTextAt, tkSheetSua_ } from '../breakdown/sheet/tkModel'
 import { colDenied, colEditableAt, openQsTab } from '../../lib/itemCols'
 import { qsHasCats } from '../../state/qsAccess'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
+import { lineAnChan } from '../../lib/lineOwner.js'
 
 /* Cột được sửa ở tab QS đang mở (quyền mục nhỏ): dán / điền xuống / tìm-thay bỏ qua cột chỉ đọc.
    suaO: thêm quyền theo hạng mục của dòng l (tab không đặt hạng mục: như suaDuoc) */
@@ -49,7 +50,10 @@ async function applyEditsOk_(edits, nhan) {
   if (tam) toast(tam + ' dòng vừa thêm đang lưu — chưa áp thay đổi cho các dòng đó, thử lại sau 1–2 giây')
   const byId = {}
   edits.forEach(e => { if (!e || !e.fields) return; byId[e.id] = { ...(byId[e.id] || {}), ...e.fields } })
-  const ids = Object.keys(byId); if (!ids.length) { toast('Không có ô nào sửa được'); return [] }
+  // dòng bị ẩn giá theo người tạo / NCC: đổi hạng mục / NCC / thương hiệu / nguồn bị máy chủ chặn -> bỏ ra, báo số dòng bỏ qua
+  let anBo = 0, anMsg = ''
+  Object.keys(byId).forEach(id => { const m = lineAnChan(lineOf_(id), byId[id]); if (m) { anBo++; anMsg = m; delete byId[id] } })
+  const ids = Object.keys(byId); if (!ids.length) { toast(anBo ? anMsg : 'Không có ô nào sửa được'); return [] }
   if (ids.length > 60 && !await qsConfirm('Thao tác này sửa ' + ids.length + ' dòng. Tiếp tục?')) return []
   const ok = []
   let loi = 0
@@ -58,7 +62,7 @@ async function applyEditsOk_(edits, nhan) {
     const rs = await Promise.all(part.map(id => updateLine(id, byId[id])))
     rs.forEach((r, j) => { if (r) ok.push(part[j]); else loi++ })
   }
-  toast((nhan || 'Đã cập nhật') + ' · ' + ids.length + ' dòng' + (loi ? (' · ' + loi + ' dòng lỗi') : ''))
+  toast((nhan || 'Đã cập nhật') + ' · ' + ids.length + ' dòng' + (loi ? (' · ' + loi + ' dòng lỗi') : '') + (anBo ? (' · bỏ qua ' + anBo + ' dòng bị ẩn giá') : ''))
   return ok
 }
 /* Sửa nhiều dòng một lượt + 1 bước hoàn tác chỉ cho các dòng đã lưu. edits [{id, fields}] -> số dòng đã lưu */

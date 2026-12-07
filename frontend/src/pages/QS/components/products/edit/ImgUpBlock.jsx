@@ -8,8 +8,9 @@ import { downscaleImage_, uploadImg_ } from './editModel'
 /* Khối ảnh 2 cột của modal Sửa SP (port imgUpBlock_ + upFile / upPick / upDrop / upAddUrl / upRemove / upMakeMain_ / upXemAnh_
    và bắt Ctrl+V, PUB/nhap.js:350-460, 1026-1160). Ảnh đại diện chỉ 1, ảnh chi tiết nhiều; ảnh đang tải hiện bằng dataURL rồi được
    thay bằng token máy chủ trả về; tải lỗi thì gỡ đúng ảnh đó và báo.
-   Props: imgs {main, list}, setImgs(fn), busy {add(+1/-1)} (modal đợi ảnh tải xong trước khi lưu). */
-export default function ImgUpBlock({ imgs, setImgs, busy }) {
+   Props: imgs {main, list}, setImgs(fn), busy {add(+1/-1)} (modal đợi ảnh tải xong trước khi lưu);
+   ro = câu lý do khi chỉ được xem (không chọn / dán / xoá ảnh), rỗng = sửa được. */
+export default function ImgUpBlock({ imgs, setImgs, busy, ro }) {
   const [drag, setDrag] = useState('')
   const [mainFocus, setMainFocus] = useState(false)
   const [view, setView] = useState(null)
@@ -19,6 +20,8 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
   imgsRef.current = imgs
   const focusRef = useRef(false)
   focusRef.current = mainFocus
+  const roRef = useRef(ro)
+  roRef.current = ro
 
   async function upFile(zone, file) {
     busy.add(1)   // đánh dấu có ảnh đang xử lý ngay từ đầu
@@ -87,7 +90,7 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
   // Dán ảnh bằng Ctrl+V: vào ô đang focus, chưa có ảnh đại diện thì ưu tiên ô đại diện
   useEffect(() => {
     function onPaste(e) {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || roRef.current) return
       const items = (e.clipboardData && e.clipboardData.items) || []
       const files = []
       for (let i = 0; i < items.length; i++) { if (items[i].type && /^image\//.test(items[i].type)) { const f = items[i].getAsFile(); if (f) files.push(f) } }
@@ -108,6 +111,22 @@ export default function ImgUpBlock({ imgs, setImgs, busy }) {
   const nMore = (imgs.list || []).length
   const dragOn = zone => e => { e.preventDefault(); setDrag(zone) }
   const dragOff = e => { e.preventDefault(); setDrag('') }
+
+  if (ro) {
+    const ds = [imgs.main].concat(imgs.list || []).filter(Boolean)
+    return (
+      <div className="qspe-imgup" title={ro}>
+        <div className="qspe-upcol">
+          <div className="qspe-uphead"><span className="qspe-uplabel">Ảnh sản phẩm</span><span className="qspe-upbadge">{ds.length ? ds.length + ' ảnh · chỉ xem' : 'chỉ xem'}</span></div>
+          <div className="qspe-upgrid">
+            {ds.map((v, i) => <Thumb key={i + '|' + v.slice(0, 64)} src={imgUrl(v)} main={i === 0 && !!imgs.main} num={i + (imgs.main ? 0 : 1)} hideOnErr={i > 0 || !imgs.main}
+              onZoom={() => upXemAnh(i)} />)}
+          </div>
+        </div>
+        {view && <ImgViewer src={view.src} gallery={view.gallery} onClose={() => setView(null)} />}
+      </div>
+    )
+  }
 
   return (
     <div className="qspe-imgup">
@@ -161,7 +180,7 @@ function Thumb({ src, main, num, hideOnErr, onZoom, onDel, onStar }) {
       <img src={url} alt="" style={err && hideOnErr ? { visibility: 'hidden' } : undefined}
         onError={() => setErr(true)} onLoad={() => setErr(false)} />
       <button type="button" className="qspe-upzoom" title="Xem ảnh lớn" onClick={e => { e.stopPropagation(); onZoom() }}><QsIcon name="search" size={12} /></button>
-      <button type="button" className="qspe-upx" title={main ? 'Xoá ảnh' : 'Xoá'} onClick={e => { e.stopPropagation(); onDel() }}>✕</button>
+      {onDel && <button type="button" className="qspe-upx" title={main ? 'Xoá ảnh' : 'Xoá'} onClick={e => { e.stopPropagation(); onDel() }}>✕</button>}
       {onStar && <button type="button" className="qspe-upstar" title="Đặt làm hình đại diện" onClick={e => { e.stopPropagation(); onStar() }}><QsIcon name="star" size={11} /></button>}
       {main ? <span className="qspe-upnum main"><QsIcon name="star" size={10} /></span> : <span className="qspe-upnum">{num}</span>}
       {err && !hideOnErr && (

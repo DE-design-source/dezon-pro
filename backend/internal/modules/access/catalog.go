@@ -151,6 +151,7 @@ func init() {
 		}
 	}
 	initCats()
+	initOwnerItems()
 	catOut = buildCatalogOut()
 }
 

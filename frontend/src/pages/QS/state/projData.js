@@ -77,14 +77,25 @@ export async function projDataLoad_(maDA) {
   projDataFlush_()   // đẩy nốt thay đổi đang chờ của dự án cũ (đã nhớ đúng dự án)
   setState(s => ({ projData: {}, pdOk: null, pdErr: null, pdSeq: s.pdSeq + 1 }))
   if (!maDA) return
+  projDataApply_(maDA, await projDataFetch_(maDA))
+}
+
+/* Tải dữ liệu dự án -> lời hứa {r} | {e} (không từ chối). boot() (store.js) gọi sớm, song song với /bootstrap và /lines */
+export function projDataFetch_(maDA) {
   pdDang = maDA
-  try {
-    const { _an, ...d } = (await api.getProjData(maDA)) || {}
+  return api.getProjData(maDA).then(r => ({ r }), e => ({ e })).finally(() => { if (pdDang === maDA) pdDang = null })
+}
+
+/* Áp kết quả projDataFetch_ (đồng bộ: boot() gộp vào cùng một lượt vẽ với dòng bóc tách và lúc mở khoá).
+   reset: dữ liệu đang có chưa được xoá trước khi tải (boot) -> lỗi thì cũng xoá, không để dữ liệu cũ với pdOk cũ */
+export function projDataApply_(maDA, out, reset) {
+  if (!out.e) {
+    const { _an, ...d } = out.r || {}
     const S = getState()
     if (!S.cur || S.cur.maDA !== maDA) return            // đã đổi sang dự án khác trong lúc chờ
     pdCanh = null
     pdAn = Array.isArray(_an) && _an.length ? _an : null
-    setState(s => ({ projData: d, pdOk: maDA, pdSeq: s.pdSeq + 1 }))
+    setState(s => ({ projData: d, pdOk: maDA, pdErr: null, pdSeq: s.pdSeq + 1 }))
     // Lần đầu chuyển từ localStorage lên server: máy nào còn dữ liệu cũ thì đẩy lên (cả 4 khoá).
     const day = []
     const loc = docLs_('pt_' + maDA)
@@ -97,13 +108,15 @@ export async function projDataLoad_(maDA) {
     const inf = docLs_('qs_ptinfo')
     if (d.ptInfo == null && inf && typeof inf === 'object' && Object.keys(inf).length) { projDataSet_('ptInfo', inf); day.push('thông tin công tác') }
     if (day.length) toast('Đã đưa ' + day.join(' · ') + ' lên máy chủ — từ giờ máy khác cũng xem được')
-  } catch (e) {
+  } else {
+    const e = out.e
     // tải lỗi: pdOk vẫn null -> không lưu đè; huỷ (tải lại trang giữa lúc nạp) không ghi lỗi console
     if (!isAbort(e)) try { console.error('getProjData', e) } catch (x) { /* bỏ qua */ }
     // Báo lỗi cho giao diện (status.pdErr) thay vì để "Đang tải…" mãi; huỷ do rời trang thì không phải lỗi
     const S2 = getState()
-    if (!isAbort(e) && S2.cur && S2.cur.maDA === maDA) setState({ pdErr: { maDA, msg: 'Không tải được dữ liệu dự án: ' + String((e && e.message) || e) } })
-  } finally {
-    if (pdDang === maDA) pdDang = null
+    if (!S2.cur || S2.cur.maDA !== maDA) return
+    const patch = reset ? { projData: {}, pdOk: null, pdErr: null, pdSeq: S2.pdSeq + 1 } : {}
+    if (!isAbort(e)) patch.pdErr = { maDA, msg: 'Không tải được dữ liệu dự án: ' + String((e && e.message) || e) }
+    if (Object.keys(patch).length) setState(patch)
   }
 }

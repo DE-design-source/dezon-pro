@@ -231,7 +231,8 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
             {l.maDA && <Row k="Mã dự án QS"><b className="cd-mono" title="Dự án QS gắn với khách hàng">{l.maDA}</b></Row>}
             {q && (
               <Row k="Báo giá">
-                <span className="cd-quote">Bán <b>{fmtVnd(q.ban)}</b>{!q.an && <> · Vốn <b>{fmtVnd(q.von)}</b></>} · {Number(q.soDong) || 0} dòng</span>
+                {/* an + ban 0: báo giá có dòng bị ẩn giá theo người tạo, không hiện "Bán 0" */}
+                <span className="cd-quote">Bán <b title={q.an && !Number(q.ban) ? 'Có dòng bị ẩn giá, không tính được tổng' : undefined}>{q.an && !Number(q.ban) ? '-' : fmtVnd(q.ban)}</b>{!q.an && <> · Vốn <b>{fmtVnd(q.von)}</b></>} · {Number(q.soDong) || 0} dòng</span>
               </Row>
             )}
             {l.wonAt && <Row k="Ngày chốt">{fmtD(l.wonAt)}</Row>}

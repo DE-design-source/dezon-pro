@@ -3,16 +3,21 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { NAV_BOTTOM, NAV_MAIN } from '../../data/navigation'
 import { PRIO_LABEL, TICKET_CATEGORIES } from '../../data/itData'
-import { addReport, loadReports, subscribeReports, isLoggedIn, reportErrorText, dataUrlBytes, MAX_IMAGE_BYTES } from '../../services/itTicketService'
+import { addReport, loadReports, loadAssigned, loadStaff, subscribeReports, isLoggedIn, reportErrorText, dataUrlBytes, MAX_IMAGE_BYTES } from '../../services/itTicketService'
 import { useWorkSession } from '../../services/workSession'
+import { useAccess } from '../../services/accessService'
+import { viewAsPending_ } from '../../pages/QS/state/store'
 import { mediaUrl } from '../../pages/QS/api/files'
+import BugAssignee from './BugAssignee'
 import './BugReport.css'
 
 /* Báo lỗi gửi phòng IT (mở từ Dezbot): chụp màn hình -> vẽ đánh dấu -> viết lỗi + mô tả -> gửi (POST /api/v1/it/tickets).
-   Phiếu hiện ở Bảng điều khiển IT; người báo xem tiến độ ở tab "Đã gửi" (đọc từ máy chủ, hỏi lại 30 s khi hộp mở). */
+   Phiếu hiện ở Bảng điều khiển IT; người báo xem tiến độ ở tab "Đã gửi" (đọc từ máy chủ, hỏi lại 30 s khi hộp mở).
+   Tab "Được giao cho tôi": phiếu có tên mình trong vai trò (người sửa lỗi), xem chi tiết ngay trong hộp - người không có quyền IT
+   không vào được trang /it nên thông báo it_* của họ mở hộp này (BugReportHost). */
 const MAX_W = 2880   // giữ gần độ phân giải gốc (màn 2K / Retina) để ảnh sắc nét khi phòng IT phóng to
 const COLORS = ['#E5483B', '#F59E0B', '#16A34A', '#2E7DD6', '#111827']
-const TOOLS = [['select', 'Chọn / sửa nét đã vẽ (V)'], ['rect', 'Khung (R)'], ['arrow', 'Mũi tên (A)'], ['curve', 'Mũi tên uốn A -> B, kéo 2 nút giữa để uốn (C)'], ['taper', 'Mũi tên to dần: đuôi nhỏ, đầu to để nhấn mạnh (B); chọn rồi kéo nút xanh ở đuôi / cánh đầu để chỉnh độ to'], ['pen', 'Bút (P)'], ['text', 'Chữ (T)']]
+const TOOLS = [['select', 'Chọn / di chuyển / sửa chữ (V) - Shift để chọn nhiều, bấm đúp chữ để sửa'],['rect', 'Khung (R)'], ['arrow', 'Mũi tên (A)'], ['curve', 'Mũi tên uốn A -> B, kéo 2 nút giữa để uốn (C)'], ['taper', 'Mũi tên to dần: đuôi nhỏ, đầu to để nhấn mạnh (B); chọn rồi kéo nút xanh ở đuôi / cánh đầu để chỉnh độ to'], ['pen', 'Bút (P)'], ['text', 'Chữ (T)']]
 const PRIOS = ['low', 'medium', 'high', 'urgent']
 const STEPS = ['Đã gửi', 'IT tiếp nhận', 'Đang xử lý', 'Hoàn thành']
 
@@ -92,6 +97,30 @@ function taperGeo(s) {
   const M = (x, y, w) => [x - px * w / 2, y - py * w / 2]
   return { ux, uy, px, py, nx, ny, hw, tw, poly: [P(s.x1, s.y1, tw), P(nx, ny, bw), P(nx, ny, hw), [s.x2, s.y2], M(nx, ny, hw), M(nx, ny, bw), M(s.x1, s.y1, tw)] }
 }
+const textFs = (s, k) => Math.round(Math.max(14, (s.w || DEF_W) * 5) * k)
+/* Hộp bao của chữ (gồm nền trắng đệm quanh chữ) - đo bằng canvas riêng theo đúng font lúc vẽ */
+let measureCtx = null
+function textBox(s, k) {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
+  const fs = textFs(s, k), p = fs * 0.25
+  measureCtx.font = `600 ${fs}px system-ui, sans-serif`
+  const tw = measureCtx.measureText(s.text || '').width
+  return { x1: s.x1 - p, y1: s.y1 - p, x2: s.x1 + tw + p, y2: s.y1 + fs + p }
+}
+/* Hộp bao của mọi loại nét (vẽ khung chọn nét đứt) */
+function shapeBox(s, k) {
+  if (s.type === 'text') return textBox(s, k)
+  const pts = s.type === 'pen' ? s.pts : s.type === 'curve' ? curvePts(s, 48) : s.type === 'taper' ? taperGeo(s).poly : [[s.x1, s.y1], [s.x2, s.y2]]
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1])
+  return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) }
+}
+function drawSelBox(ctx, s, k) {
+  const b = shapeBox(s, k), pad = (s.type === 'text' ? 3 : 6 + (s.w || DEF_W) / 2) * k
+  ctx.save()
+  ctx.strokeStyle = COLORS[3]; ctx.lineWidth = 1.5 * k; ctx.setLineDash([6 * k, 4 * k])
+  ctx.strokeRect(b.x1 - pad, b.y1 - pad, b.x2 - b.x1 + pad * 2, b.y2 - b.y1 + pad * 2)
+  ctx.restore()
+}
 function drawShape(ctx, s, k) {
   const w = (s.w || DEF_W) * k
   ctx.strokeStyle = s.color; ctx.fillStyle = s.color
@@ -124,7 +153,7 @@ function drawShape(ctx, s, k) {
     ctx.closePath(); ctx.fill()
   }
   if (s.type === 'text') {
-    const fs = Math.round(Math.max(14, (s.w || DEF_W) * 5) * k)
+    const fs = textFs(s, k)
     ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textBaseline = 'top'
     const tw = ctx.measureText(s.text).width, p = fs * 0.25
     ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.fillRect(s.x1 - p, s.y1 - p, tw + p * 2, fs + p * 2)
@@ -176,6 +205,15 @@ function segDist(p, s) {
 /* Con trỏ so với 1 nét: tên nút kéo, 'move' (trúng thân) hoặc null */
 function hitShape(s, p, k) {
   const tol = 9 * k
+  if (s.type === 'text') { const b = textBox(s, k); return p.x >= b.x1 - 2 * k && p.x <= b.x2 + 2 * k && p.y >= b.y1 - 2 * k && p.y <= b.y2 + 2 * k ? 'move' : null }
+  if (s.type === 'pen') {
+    const w = tol + (s.w || DEF_W) * k
+    if (s.pts.length === 1) return Math.hypot(p.x - s.pts[0][0], p.y - s.pts[0][1]) <= w ? 'move' : null
+    for (let i = 1; i < s.pts.length; i++) {
+      if (segDist(p, { x1: s.pts[i - 1][0], y1: s.pts[i - 1][1], x2: s.pts[i][0], y2: s.pts[i][1] }) <= w) return 'move'
+    }
+    return null
+  }
   const hp = handlePts(s)
   for (const h of Object.keys(hp)) if (Math.abs(p.x - hp[h][0]) <= tol && Math.abs(p.y - hp[h][1]) <= tol) return h
   if (s.type === 'arrow') return segDist(p, s) <= tol + (s.w || DEF_W) * k ? 'move' : null
@@ -194,7 +232,10 @@ function dragShape(o, mode, dx, dy) {
   const r = { ...o }
   const cv = o.type === 'curve'
   if (mode === 'move') {
-    r.x1 += dx; r.x2 += dx; r.y1 += dy; r.y2 += dy
+    if (o.type === 'pen') return { ...o, pts: o.pts.map(q => [q[0] + dx, q[1] + dy]) }
+    r.x1 += dx; r.y1 += dy
+    if (o.type === 'text') return r
+    r.x2 += dx; r.y2 += dy
     if (cv) { r.c1x += dx; r.c2x += dx; r.c1y += dy; r.c2y += dy }
     return r
   }
@@ -236,19 +277,23 @@ const TOOL_KEY = { v: 'select', r: 'rect', a: 'arrow', c: 'curve', b: 'taper', p
 const IC_UNDO = ico(<><path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H15a5 5 0 0 1 0 10h-3" /></>)
 const IC_REDO = ico(<><path d="m15 14 4.5-4.5L15 5" /><path d="M19.5 9.5H9a5 5 0 0 0 0 10h3" /></>)
 const IC_TRASH = ico(<><path d="M4.5 6.5h15" /><path d="M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" /><path d="M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1" /><path d="M10.2 10.5v6M13.8 10.5v6" /></>)
+const IC_CLEAR = ico(<><path d="m7 20.5-3.8-3.8a2.2 2.2 0 0 1 0-3.1l9.4-9.4a2.2 2.2 0 0 1 3.1 0l4.4 4.4a2.2 2.2 0 0 1 0 3.1L12.4 20.5" /><path d="M21 20.5H7" /><path d="m5.5 11 7.5 7.5" /></>)
 
-export default function BugReport({ open, onClose, pageName = '' }) {
+/* initial: {ticket} = mở thẳng tab "Được giao cho tôi", không chụp màn hình, mở sẵn chi tiết phiếu đó (từ thông báo) */
+export default function BugReport({ open, onClose, pageName = '', initial = null }) {
   const nav = useNavigate()
-  const { me } = useWorkSession()
+  const { me, canPage } = useWorkSession()
+  const itPage = canPage('it')                   // vào được trang IT: mới hiện nút "Mở Bảng điều khiển IT"
   const acctName = (me && (me.hoTen || me.username)) || ''
-  const [view, setView] = useState('new')       // new | done | mine
+  const initTicket = (initial && initial.ticket) || ''
+  const [view, setView] = useState('new')       // new | done | mine | assigned
   const [phase, setPhase] = useState('idle')     // idle | capturing | edit
   const [img, setImg] = useState('')
   const [shapes, setShapes] = useState([])
   const [tool, setTool] = useState('rect')
   const [color, setColor] = useState(COLORS[0])
   const [size, setSize] = useState(DEF_W)        // độ dày nét (thanh kéo)
-  const [textAt, setTextAt] = useState(null)     // {x, y, cx, cy} ô gõ chữ đang mở
+  const [textAt, setTextAt] = useState(null)     // {x, y, cx, cy, edit?, init?} ô gõ chữ đang mở; edit = chỉ số chữ đang sửa
   const [form, setForm] = useState({ title: '', desc: '', priority: 'medium', category: 'software', requester: acctName })
   const [err, setErr] = useState('')
   const [warn, setWarn] = useState('')            // gửi được nhưng có lưu ý (vd bỏ ảnh quá lớn)
@@ -256,13 +301,21 @@ export default function BugReport({ open, onClose, pageName = '' }) {
   const [sent, setSent] = useState(null)
   const [mine, setMine] = useState({ list: [], loading: false, error: '', loaded: false })
   const mineSeq = useRef(0)
+  const [asg, setAsg] = useState({ list: [], loading: false, error: '', loaded: false })   // phiếu được giao cho tôi
+  const asgSeq = useRef(0)
+  const [openId, setOpenId] = useState('')       // phiếu đang mở chi tiết trong tab "Được giao cho tôi"
+  const scrollTo = useCallback(el => { if (el) el.scrollIntoView({ block: 'nearest' }) }, [])
   const canvasRef = useRef(null)
   const imgEl = useRef(null)
   const draft = useRef(null)
   const textRef = useRef(null)                   // ô gõ chữ đang mở
   const textDone = useRef(false)                 // ô gõ chữ hiện tại đã ghi (Enter / rời ô)
-  const [sel, setSel] = useState(-1)             // nét đang chọn (chỉ số trong shapes), -1 = không chọn
-  const drag = useRef(null)                      // {i, mode, o, x, y, before}: đang kéo đổi kích thước / di chuyển
+  const [selSet, setSelSet] = useState([])       // các nét đang chọn (chỉ số trong shapes); Shift+bấm chọn nhiều
+  const sel = selSet.length ? selSet[selSet.length - 1] : -1   // nét chọn sau cùng (thanh cỡ nét hiện cỡ của nét này)
+  const setSel = i => setSelSet(i >= 0 ? [i] : [])
+  const shapesRef = useRef(shapes)               // bản shapes mới nhất (kể cả vừa commit trong cùng lượt bấm)
+  shapesRef.current = shapes
+  const drag = useRef(null)                      // {ids, os, mode, x, y, before, moved}: đang kéo đổi kích thước / di chuyển
   /* Hoàn tác / làm lại: mỗi thay đổi (vẽ, sửa, xoá) lưu 1 bản shapes trước đó */
   const hist = useRef({ past: [], future: [] })
   const sizeBefore = useRef(null)
@@ -270,7 +323,17 @@ export default function BugReport({ open, onClose, pageName = '' }) {
   const commit = (next, before = shapes) => {
     hist.current.past.push(before); hist.current.future = []
     if (hist.current.past.length > 100) hist.current.past.shift()
+    shapesRef.current = next
     setShapes(next); setHistVer(v => v + 1)
+  }
+  /* Xoá các nét đang chọn / xoá hết (mỗi lệnh 1 bước hoàn tác); hỏi lại trước khi xoá hết do nơi gọi lo */
+  function deleteSelected() {
+    if (!selSet.length) return
+    commit(shapes.filter((_, i) => !selSet.includes(i))); setSelSet([])
+  }
+  function clearAll() {
+    if (!shapes.length) return
+    commit([]); setSelSet([])
   }
   const clearHist = () => { hist.current = { past: [], future: [] }; setHistVer(v => v + 1) }
   function undo() {
@@ -283,7 +346,8 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     if (!h.future.length) return
     h.past.push(shapes); setShapes(h.future.pop()); setSel(-1); setHistVer(v => v + 1)
   }
-  const canPick = s => s && EDITABLE[s.type] && (tool === 'select' || tool === s.type)
+  /* Công cụ Chọn chọn được mọi nét (cả chữ, bút); công cụ khung / mũi tên chỉ chọn nét cùng loại để chỉnh ngay */
+  const canPick = s => !!s && (tool === 'select' || (!!EDITABLE[s.type] && tool === s.type))
 
   /* Danh sách "Đã gửi": tải khi hộp mở, sau khi gửi xong và mỗi 30 s trong lúc hộp mở */
   const refreshMine = useCallback(() => {
@@ -300,24 +364,44 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     refreshMine()
     return subscribeReports(refreshMine)
   }, [open, refreshMine])
+  /* "Được giao cho tôi": tải khi hộp mở và khi bấm sang tab (không hỏi lại định kỳ: người có quyền IT tải cả danh sách công ty) */
+  const refreshAsg = useCallback(() => {
+    if (!isLoggedIn()) { setAsg({ list: [], loading: false, error: '', loaded: true }); return }
+    const seq = ++asgSeq.current
+    setAsg(m => ({ ...m, loading: true }))
+    loadAssigned().then(
+      list => { if (seq === asgSeq.current) setAsg({ list, loading: false, error: '', loaded: true }) },
+      e => { if (seq === asgSeq.current) setAsg(m => ({ ...m, loading: false, error: reportErrorText(e), loaded: true })) },
+    )
+  }, [])
+  useEffect(() => {
+    if (!open) { asgSeq.current++; return }
+    refreshAsg()
+  }, [open, refreshAsg])
   // phiên nạp xong sau khi hộp mở: điền tên người báo nếu ô còn trống
   useEffect(() => { if (acctName) setForm(f => (f.requester ? f : { ...f, requester: acctName })) }, [acctName])
-  useEffect(() => { if (sel >= 0 && !canPick(shapes[sel])) setSel(-1); if (canvasRef.current) canvasRef.current.style.cursor = '' }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (sel >= shapes.length || (sel >= 0 && !EDITABLE[shapes[sel].type])) setSel(-1) }, [shapes, sel])
-  /* Đổi màu / cỡ nét khi đang chọn 1 nét thì áp cho nét đó */
-  function pickColor(c) { setColor(c); if (sel >= 0 && shapes[sel] && shapes[sel].color !== c) commit(shapes.map((x, i) => (i === sel ? { ...x, color: c } : x))) }
+  const keepSel = ok => setSelSet(a => { const b = a.filter(ok); return b.length === a.length ? a : b })
+  useEffect(() => { keepSel(i => canPick(shapes[i])); if (canvasRef.current) canvasRef.current.style.cursor = '' }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { keepSel(i => i < shapes.length) }, [shapes])
+  /* Hỏi "Xoá tất cả": hết nét (hoàn tác, xoá) thì đóng hẳn, không để nét vẽ sau làm hộp tự bật lại */
+  const [askClear, setAskClear] = useState(false)
+  useEffect(() => { if (!shapes.length) setAskClear(false) }, [shapes.length])
+  /* Đổi màu / cỡ nét khi đang chọn nét thì áp cho các nét đang chọn */
+  function pickColor(c) { setColor(c); if (selSet.some(i => shapes[i] && shapes[i].color !== c)) commit(shapes.map((x, i) => (selSet.includes(i) ? { ...x, color: c } : x))) }
   /* thanh kéo cỡ nét: với mũi tên to dần thì phóng to / thu nhỏ cả đuôi lẫn đầu theo tỉ lệ (MarkUp 2026-11-16 18:59) */
   const resizeTo = (x, v) => { if (x.type !== 'taper') return { ...x, w: v }; const r = v / (x.w || DEF_W); return { ...x, w: v, tw: (x.tw != null ? x.tw : 4) * r, hw: (x.hw || 30) * r } }
-  function pickSize(v) { setSize(v); if (sel >= 0 && shapes[sel]) setShapes(s => s.map((x, i) => (i === sel ? resizeTo(x, v) : x))) }
-  /* Phím tắt: Delete / Backspace xoá nét đang chọn, Ctrl+Z hoàn tác, Ctrl+Shift+Z / Ctrl+Y làm lại (khi không gõ trong ô nhập) */
+  function pickSize(v) { setSize(v); if (selSet.length) setShapes(s => s.map((x, i) => (selSet.includes(i) ? resizeTo(x, v) : x))) }
+  /* Phím tắt: Delete / Backspace xoá các nét đang chọn, Enter sửa chữ đang chọn, Ctrl+Z hoàn tác, Ctrl+Shift+Z / Ctrl+Y làm lại (khi không gõ trong ô nhập) */
   useEffect(() => {
     if (!open || view !== 'new') return undefined
     const onKey = e => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
+      if (askClear || (e.target.closest && e.target.closest('.bgr-ask'))) return   // đang hỏi "Xoá tất cả": phím thuộc hộp hỏi
       const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z', y = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y'
       if (z && !e.shiftKey) { e.preventDefault(); undo(); return }
       if ((z && e.shiftKey) || y) { e.preventDefault(); redo(); return }
-      if (/^(Delete|Backspace)$/.test(e.key) && sel >= 0) { e.preventDefault(); commit(shapes.filter((_, i) => i !== sel)); setSel(-1); return }
+      if (/^(Delete|Backspace)$/.test(e.key) && selSet.length) { e.preventDefault(); deleteSelected(); return }
+      if (e.key === 'Enter' && selSet.length === 1 && shapes[sel] && shapes[sel].type === 'text' && (e.target === document.body || e.target === canvasRef.current)) { e.preventDefault(); editText(sel); return }
       const tk = !e.ctrlKey && !e.metaKey && !e.altKey && img && TOOL_KEY[e.key.toLowerCase()]
       if (tk) { e.preventDefault(); setTool(tk); return }
       if (e.key === 'Escape' && sel >= 0) { e.preventDefault(); e.stopPropagation(); setSel(-1) }
@@ -335,12 +419,14 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     setPhase('edit')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Mở hộp: tự chụp ngay (hộp ẩn trong lúc chụp để không lọt vào ảnh) */
+  /* Mở hộp: tự chụp ngay (hộp ẩn trong lúc chụp để không lọt vào ảnh); mở từ thông báo (initial) thì vào thẳng phiếu được giao */
   useEffect(() => {
     if (!open) { setPhase('idle'); return }
-    setView('new'); reset()
+    reset()
+    if (initTicket) { setView('assigned'); setOpenId(String(initTicket)); setPhase('edit'); return }
+    setView('new'); setOpenId('')
     if (navigator.mediaDevices?.getDisplayMedia) doCapture(); else setPhase('edit')
-  }, [open, doCapture]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, initTicket, doCapture]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Dán ảnh (Ctrl+V) khi hộp đang mở */
   useEffect(() => {
@@ -365,10 +451,15 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     if (!c || !im) return
     const ctx = c.getContext('2d'), k = c.width / (c.getBoundingClientRect().width || c.width)
     ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(im, 0, 0)
-    shapes.forEach(s => drawShape(ctx, s, k))
+    const editing = textAt && textAt.edit != null ? textAt.edit : -1   // chữ đang sửa: ẩn, ô nhập nằm đúng chỗ
+    shapes.forEach((s, i) => { if (i !== editing) drawShape(ctx, s, k) })
     if (draft.current) drawShape(ctx, draft.current, k)
-    if (handles && sel >= 0 && shapes[sel] && EDITABLE[shapes[sel].type]) drawHandles(ctx, shapes[sel], k)
-  }, [shapes, sel])
+    if (!handles) return
+    // 1 nét khung / mũi tên: nút kéo chỉnh; còn lại (chữ, bút, chọn nhiều): khung nét đứt quanh từng nét
+    const one = selSet.length === 1 ? shapes[selSet[0]] : null
+    if (one && EDITABLE[one.type]) drawHandles(ctx, one, k)
+    else selSet.forEach(i => { if (shapes[i] && i !== editing) drawSelBox(ctx, shapes[i], k) })
+  }, [shapes, selSet, textAt])
 
   useEffect(() => {
     if (!img) { imgEl.current = null; return }
@@ -391,21 +482,26 @@ export default function BugReport({ open, onClose, pageName = '' }) {
   }
   /* Trúng nét đang chọn (nút kéo / thân) hoặc nét khác chọn được với công cụ hiện tại (trên cùng trước) -> {i, mode} */
   function shapeHit(p) {
-    if (sel >= 0 && canPick(shapes[sel])) { const m = hitShape(shapes[sel], p, p.k); if (m) return { i: sel, mode: m } }
-    for (let i = shapes.length - 1; i >= 0; i--) {
-      if (!canPick(shapes[i])) continue
-      if (hitShape(shapes[i], p, p.k)) return { i, mode: 'move' }
+    const cur = shapesRef.current
+    if (selSet.length === 1 && canPick(cur[sel])) { const m = hitShape(cur[sel], p, p.k); if (m) return { i: sel, mode: m } }
+    for (let i = cur.length - 1; i >= 0; i--) {
+      if (!canPick(cur[i])) continue
+      if (hitShape(cur[i], p, p.k)) return { i, mode: 'move' }
     }
     return null
   }
   function down(e) {
     if (!imgEl.current) return
     const p = pt(e)
-    /* Chặn mặc định của lần bấm: không thì trình duyệt chuyển focus khỏi ô gõ chữ vừa mở -> ô đóng ngay (không gõ được).
-       Đang có ô gõ dở thì ghi chữ đó trước rồi mở ô mới ở chỗ vừa bấm */
+    /* Đang có ô gõ dở (mọi công cụ) thì ghi chữ đó trước: kéo chính chữ đang sửa phải kéo nội dung mới, hoàn tác không bỏ lần sửa.
+       Từ đây đọc shapesRef.current (đã có chữ vừa ghi), không đọc shapes của lượt vẽ cũ */
+    if (textAt && textRef.current) commitText(textRef.current.value)
+    const cur = shapesRef.current
+    /* Chặn mặc định của lần bấm: không thì trình duyệt chuyển focus khỏi ô gõ chữ vừa mở -> ô đóng ngay (không gõ được) */
     if (tool === 'text') {
       e.preventDefault()
-      if (textAt && textRef.current) commitText(textRef.current.value)
+      const ti = textHit(p)   // bấm trúng chữ đã ghi: mở lại ô sửa chữ đó
+      if (ti >= 0) { editText(ti); return }
       textDone.current = false
       setTextAt(p)
       return
@@ -413,8 +509,19 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     e.currentTarget.setPointerCapture(e.pointerId)
     if (tool === 'select' || EDITABLE[tool]) {
       const h = shapeHit(p)
-      if (h) { setSel(h.i); drag.current = { i: h.i, mode: h.mode, o: shapes[h.i], x: p.x, y: p.y, before: shapes, moved: false }; return }
-      setSel(-1)
+      if (h) {
+        /* Shift+bấm: thêm / bỏ nét khỏi nhóm chọn. Bấm nét trong nhóm đang chọn: kéo cả nhóm (nhả chuột không kéo thì chỉ còn nét đó) */
+        let ids, only = null
+        if (e.shiftKey) {
+          if (selSet.includes(h.i)) { setSelSet(selSet.filter(i => i !== h.i)); return }
+          ids = [...selSet.filter(i => canPick(cur[i])), h.i]
+        } else if (selSet.length > 1 && selSet.includes(h.i) && h.mode === 'move') { ids = selSet; only = h.i } else ids = [h.i]
+        setSelSet(ids)
+        const mv = h.mode === 'move' ? ids : [h.i]
+        drag.current = { ids: mv, os: mv.map(i => cur[i]), mode: h.mode, x: p.x, y: p.y, before: cur, moved: false, only }
+        return
+      }
+      if (!e.shiftKey) setSel(-1)
       if (tool === 'select') return
     }
     draft.current = tool === 'pen' ? { type: 'pen', color, w: size, pts: [[p.x, p.y]] } : { type: tool, color, w: size, x1: p.x, y1: p.y, x2: p.x, y2: p.y }
@@ -425,10 +532,9 @@ export default function BugReport({ open, onClose, pageName = '' }) {
   function move(e) {
     const g = drag.current
     if (g) {
-      const p = pt(e)
-      const r = dragShape(g.o, g.mode, p.x - g.x, p.y - g.y)
+      const p = pt(e), dx = p.x - g.x, dy = p.y - g.y
       g.moved = true
-      setShapes(s => s.map((x, i) => (i === g.i ? r : x)))
+      setShapes(s => s.map((x, i) => { const j = g.ids.indexOf(i); return j < 0 ? x : dragShape(g.os[j], g.mode, dx, dy) }))
       return
     }
     const d = draft.current
@@ -445,7 +551,8 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     const g = drag.current
     if (g) {
       drag.current = null
-      if (g.moved) commit(shapes.map((x, j) => (j === g.i ? fixShape(x) : x)), g.before)
+      if (g.moved) commit(shapesRef.current.map((x, j) => (g.ids.includes(j) ? fixShape(x) : x)), g.before)
+      else if (g.only != null) setSel(g.only)
       return
     }
     const d = draft.current
@@ -454,16 +561,41 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     const tiny = d.type !== 'pen' && Math.abs(d.x2 - d.x1) < 4 && Math.abs(d.y2 - d.y1) < 4
     if (tiny) { redraw(); return }
     // khung / mũi tên / mũi tên uốn mới vẽ xong: chọn luôn để chỉnh ngay
-    if (EDITABLE[d.type]) setSel(shapes.length)
-    commit([...shapes, fixShape(d)])
+    const cur = shapesRef.current
+    if (EDITABLE[d.type]) setSel(cur.length)
+    commit([...cur, fixShape(d)], cur)
   }
   /* Enter và rời ô (blur) đều gọi; textDone chặn ghi 2 lần cùng 1 ô */
+  /* Sửa chữ: thay nội dung nét cũ (không thêm nét mới); để trống hoặc Esc thì giữ chữ cũ */
   function commitText(v) {
     if (textDone.current) return
     textDone.current = true
-    const t = String(v || '').trim()
-    if (t && textAt) commit([...shapes, { type: 'text', color, w: size, text: t, x1: textAt.x, y1: textAt.y }])
+    const t = String(v || '').trim(), cur = shapesRef.current, at = textAt
+    if (at && at.edit != null) {
+      const o = cur[at.edit]
+      if (t && o && o.text !== t) commit(cur.map((x, i) => (i === at.edit ? { ...x, text: t } : x)), cur)
+    } else if (t && at) commit([...cur, { type: 'text', color, w: size, text: t, x1: at.x, y1: at.y }], cur)
     setTextAt(null)
+  }
+  /* Chữ trên cùng trúng con trỏ (chỉ số) hoặc -1 */
+  function textHit(p) {
+    const cur = shapesRef.current
+    for (let i = cur.length - 1; i >= 0; i--) if (cur[i].type === 'text' && hitShape(cur[i], p, p.k)) return i
+    return -1
+  }
+  /* Mở lại ô gõ ở đúng chỗ chữ cũ, điền sẵn nội dung cũ */
+  function editText(i) {
+    const c = canvasRef.current, s = shapesRef.current[i]
+    if (!c || !s || s.type !== 'text') return
+    const f = c.offsetWidth / c.width
+    textDone.current = false
+    if (tool === 'select') setSelSet([i])
+    setTextAt({ x: s.x1, y: s.y1, cx: s.x1 * f, cy: s.y1 * f, edit: i, init: s.text })
+  }
+  function dblClick(e) {
+    if (tool !== 'select' || !imgEl.current) return
+    const i = textHit(pt(e))
+    if (i >= 0) editText(i)
   }
 
   /* Ảnh gửi đi (không có khung chọn), JPEG; quá 8 MB (giới hạn máy chủ) thì thu nhỏ dần, vẫn quá thì '' */
@@ -484,6 +616,25 @@ export default function BugReport({ open, onClose, pageName = '' }) {
     } finally { redraw() }
   }
 
+  /* Người sửa lỗi: danh sách tài khoản tải một lần mỗi lần mở hộp; chọn trống = phòng IT tự phân công */
+  const [fixers, setFixers] = useState([])       // [{name, username}]
+  const [staff, setStaff] = useState({ list: [], loading: false, error: '' })
+  const staffSeq = useRef(0)
+  const refreshStaff = useCallback(() => {
+    if (!isLoggedIn()) return
+    const seq = ++staffSeq.current
+    setStaff(s => ({ ...s, loading: true, error: '' }))
+    loadStaff().then(
+      list => { if (seq === staffSeq.current) setStaff({ list, loading: false, error: '' }) },
+      e => { if (seq === staffSeq.current) setStaff(s => ({ ...s, loading: false, error: 'Không tải được danh sách nhân sự. ' + reportErrorText(e) })) },
+    )
+  }, [])
+  useEffect(() => {
+    if (!open) { staffSeq.current++; return }
+    setFixers([])
+    refreshStaff()
+  }, [open, refreshStaff])
+
   async function submit() {
     if (sending) return
     if (!form.title.trim()) { setErr('Nhập tên lỗi'); return }
@@ -499,17 +650,23 @@ export default function BugReport({ open, onClose, pageName = '' }) {
       // đổi tên người báo khác tài khoản đang đăng nhập thì không gắn tài khoản (máy chủ vẫn biết ai tạo phiếu)
       requesterUsername: me && reqName === acctName ? me.username || '' : '',
       images: shot ? [{ name: 'anh-chup-man-hinh.jpg', data: shot }] : [],
+      fixers,
     }
     setSending(true); setErr(''); setWarn('')
     try {
       const t = await addReport(data)
       if (img && !shot) setWarn('Ảnh quá lớn (trên 8 MB), đã gửi phiếu không kèm ảnh.')
-      setSent(t); setView('done')
+      setSent(t); setView('done'); setFixers([])
     } catch (e) {
       setErr(reportErrorText(e))   // giữ nguyên nội dung đã gõ + ảnh để gửi lại
     } finally { setSending(false) }
   }
 
+  /* Thanh công cụ: ô màu / cỡ hiện giá trị của nét chọn sau cùng; hỏi lại trước khi "Xoá tất cả" (askClear) */
+  const selList = selSet
+  const selShape = sel >= 0 ? shapes[sel] : null
+  const curColor = selShape && selShape.color ? selShape.color : color
+  const curSize = selShape ? (selShape.w || DEF_W) : size
   if (!open || phase === 'capturing' || phase === 'idle') return null
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
   const logged = isLoggedIn()
@@ -521,8 +678,11 @@ export default function BugReport({ open, onClose, pageName = '' }) {
           <span className="bgr-hic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1" /><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z" /><path d="M12 20v-9M6.5 13H3M21 13h-3.5M6 9.5 3 8M18 9.5 21 8M6 17l-3 1.5M18 17l3 1.5" /></svg></span>
           <h3>Báo lỗi cho phòng IT</h3>
           <div className="bgr-tabs">
-            <button className={view !== 'mine' ? 'on' : ''} onClick={() => { if (view === 'mine') { setView('new'); reset() } }}>Báo lỗi mới</button>
+            <button className={view === 'new' || view === 'done' ? 'on' : ''} onClick={() => { if (view === 'mine' || view === 'assigned') { setView('new'); reset() } }}>Báo lỗi mới</button>
             <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
+            {(asg.list.length > 0 || view === 'assigned') && (
+              <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
+            )}
           </div>
           <button className="bgr-x" onClick={onClose} aria-label="Đóng">✕</button>
         </div>
@@ -531,26 +691,40 @@ export default function BugReport({ open, onClose, pageName = '' }) {
           <div className="bgr-body">
             <div className="bgr-shot">
               <div className="bgr-tools">
-                {/* thanh công cụ kiểu MarkUp: công cụ (biểu tượng) | màu | thanh kéo cỡ nét | hoàn tác · làm lại · xoá hết */}
+                {/* thanh công cụ kiểu MarkUp: công cụ (biểu tượng) | màu | thanh kéo cỡ nét | hoàn tác · làm lại · xoá nét đang chọn · xoá tất cả (hỏi lại) */}
                 <div className="bgr-grp">
                   {TOOLS.map(([k, l]) => <button key={k} className={`bgr-ib${tool === k ? ' on' : ''}`} title={l} aria-label={l} onClick={() => setTool(k)} disabled={!img}>{TOOL_ICON[k]}</button>)}
                 </div>
                 <div className="bgr-grp">
-                  {COLORS.map(c => <button key={c} className={`bgr-color${color === c ? ' on' : ''}`} style={{ '--c': c }} onClick={() => pickColor(c)} aria-label="Màu" title={sel >= 0 ? 'Đổi màu nét đang chọn' : 'Màu nét'} disabled={!img} />)}
+                  {COLORS.map(c => <button key={c} className={`bgr-color${curColor === c ? ' on' : ''}`} style={{ '--c': c }} onClick={() => pickColor(c)} aria-label="Màu" title={selList.length ? 'Đổi màu nét đang chọn' : 'Màu nét'} disabled={!img} />)}
                 </div>
-                <div className="bgr-grp bgr-size" title={sel >= 0 ? 'Cỡ nét đang chọn' : 'Cỡ nét'}>
-                  <input type="range" min="2" max="14" step="1" value={sel >= 0 && shapes[sel] ? (shapes[sel].w || DEF_W) : size} disabled={!img} aria-label="Cỡ nét"
-                    style={{ '--v': ((((sel >= 0 && shapes[sel] ? (shapes[sel].w || DEF_W) : size) - 2) / 12) * 100) + '%', '--c': color }}
+                <div className="bgr-grp bgr-size" title={selList.length ? 'Cỡ nét đang chọn' : 'Cỡ nét'}>
+                  <input type="range" min="2" max="14" step="1" value={curSize} disabled={!img} aria-label="Cỡ nét"
+                    style={{ '--v': (((curSize - 2) / 12) * 100) + '%', '--c': curColor }}
                     onPointerDown={() => { sizeBefore.current = shapes }}
                     onPointerUp={() => { if (sizeBefore.current && sizeBefore.current !== shapes) commit(shapes, sizeBefore.current); sizeBefore.current = null }}
                     onChange={e => pickSize(Number(e.target.value))} />
-                  <em>{sel >= 0 && shapes[sel] ? (shapes[sel].w || DEF_W) : size}px</em>
+                  <em>{curSize}px</em>
                 </div>
-                <div className="bgr-grp">
+                <div className="bgr-grp bgr-del">
                   <button className="bgr-ib" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" onClick={undo} disabled={!hist.current.past.length}>{IC_UNDO}</button>
                   <button className="bgr-ib" title="Làm lại (Ctrl+Shift+Z)" aria-label="Làm lại" onClick={redo} disabled={!hist.current.future.length}>{IC_REDO}</button>
-                  <button className="bgr-ib" title={sel >= 0 ? 'Xoá nét đang chọn (Delete)' : 'Xoá hết nét'} aria-label="Xoá" disabled={!shapes.length}
-                    onClick={() => { if (sel >= 0) { commit(shapes.filter((_, i) => i !== sel)); setSel(-1) } else commit([]) }}>{IC_TRASH}</button>
+                  <button className="bgr-ib" title={selList.length ? `Xoá ${selList.length > 1 ? selList.length + ' nét' : 'nét'} đang chọn (Delete)` : 'Chọn nét cần xoá'}
+                    aria-label={selList.length ? 'Xoá nét đang chọn' : 'Chọn nét cần xoá'} disabled={!selList.length} onClick={deleteSelected}>{IC_TRASH}</button>
+                  <button className={`bgr-ib${askClear ? ' on' : ''}`} title="Xoá tất cả nét đã vẽ" aria-label="Xoá tất cả nét đã vẽ" aria-expanded={askClear}
+                    disabled={!shapes.length} onClick={() => setAskClear(v => !v)}>{IC_CLEAR}</button>
+                  {askClear && shapes.length > 0 && (
+                    <div className="bgr-ask" role="alertdialog" aria-label="Xác nhận xoá tất cả"
+                      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAskClear(false) } }}
+                      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setAskClear(false) }}>
+                      <b>Xoá tất cả {shapes.length} nét đã vẽ?</b>
+                      <span>Ảnh chụp giữ nguyên. Bấm Ctrl+Z để lấy lại.</span>
+                      <div>
+                        <button autoFocus onClick={() => setAskClear(false)}>Huỷ</button>
+                        <button className="bgr-ask-ok" onClick={() => { clearAll(); setAskClear(false) }}>Xoá tất cả</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <span style={{ flex: 1 }} />
                 <button onClick={doCapture}>Chụp lại</button>
@@ -559,9 +733,12 @@ export default function BugReport({ open, onClose, pageName = '' }) {
               <div className="bgr-stage">
                 {img ? (
                   <div className="bgr-cv">
-                    <canvas ref={canvasRef} className={'t-' + tool} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+                    <canvas ref={canvasRef} className={'t-' + tool} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={dblClick} />
                     {textAt && (
-                      <input key={textAt.x + ',' + textAt.y} ref={textRef} className="bgr-txt" autoFocus style={{ left: textAt.cx, top: textAt.cy, color }} placeholder="Gõ chữ, Enter"
+                      <input key={textAt.x + ',' + textAt.y + ',' + (textAt.edit != null ? textAt.edit : '')} ref={textRef} className="bgr-txt" autoFocus
+                        defaultValue={textAt.init || ''} onFocus={e => e.target.select()}
+                        style={{ left: textAt.cx, top: textAt.cy, color: textAt.edit != null && shapes[textAt.edit] ? shapes[textAt.edit].color : color }}
+                        placeholder={textAt.edit != null ? 'Sửa chữ, Enter lưu, Esc huỷ' : 'Gõ chữ, Enter'}
                         onPointerDown={e => e.stopPropagation()}
                         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitText(e.target.value); if (e.key === 'Escape') { textDone.current = true; setTextAt(null) } }}
                         onBlur={e => commitText(e.target.value)} />
@@ -585,6 +762,10 @@ export default function BugReport({ open, onClose, pageName = '' }) {
               <label><span>Hạng mục</span>
                 <select value={form.category} onChange={set('category')}>{TICKET_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>
+              <div className="bgr-f"><span>Người sửa lỗi</span>
+                <BugAssignee staff={staff} value={fixers} onChange={setFixers} onRetry={refreshStaff} disabled={sending || !logged} />
+                <small className="bgr-hint">{fixers.length ? 'Người được chọn nhận thông báo khi gửi.' : 'Không bắt buộc. Để trống thì phòng IT tự phân công.'}</small>
+              </div>
               <label><span>Người báo *</span><input value={form.requester} onChange={set('requester')} placeholder="Họ tên" /></label>
               <div className="bgr-meta">Trang: {(pageName ? pageName + ' · ' : '') + window.location.pathname}</div>
               {!logged && <div className="bgr-err">Cần đăng nhập để gửi báo lỗi cho phòng IT.</div>}
@@ -606,7 +787,7 @@ export default function BugReport({ open, onClose, pageName = '' }) {
             <Steps t={sent} />
             <div className="bgr-acts c">
               <button className="ghost" onClick={() => setView('mine')}>Xem các lỗi đã gửi</button>
-              <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>
+              {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
               <button className="primary" onClick={onClose}>Xong</button>
             </div>
           </div>
@@ -629,7 +810,39 @@ export default function BugReport({ open, onClose, pageName = '' }) {
             ))}
             <div className="bgr-acts">
               <span className="bgr-meta">{mine.loading && mine.list.length ? 'Đang cập nhật…' : 'Phòng IT cập nhật trạng thái trên trang IT; danh sách tự làm mới mỗi 30 giây.'}</span>
-              <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>
+              {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
+            </div>
+          </div>
+        )}
+
+        {view === 'assigned' && (
+          <div className="bgr-mine">
+            {!logged && <div className="bgr-none">Cần đăng nhập để xem yêu cầu được giao.</div>}
+            {logged && asg.error && <div className="bgr-err" role="alert">Không tải được yêu cầu được giao. {asg.error} <button className="ghost" onClick={refreshAsg}>Thử lại</button></div>}
+            {logged && !asg.list.length && !asg.error && <div className="bgr-none">{asg.loading || !asg.loaded ? 'Đang tải…' : 'Chưa có yêu cầu nào giao cho bạn.'}</div>}
+            {logged && openId && asg.loaded && !asg.loading && !asg.error && !asg.list.some(t => String(t.id) === openId) && (
+              <div className="bgr-err" role="alert">Không tìm thấy yêu cầu #{openId}, hoặc bạn không còn được giao yêu cầu này.</div>
+            )}
+            {asg.list.map(t => {
+              const on = String(t.id) === openId
+              return (
+                <div key={t.id} className={`bgr-mi bgr-asg${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
+                  <button type="button" className="bgr-asg-h" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
+                    onClick={() => setOpenId(on ? '' : String(t.id))}>
+                    {t.images?.[0] ? <img src={mediaUrl(t.images[0].url)} alt="" /> : <span className="bgr-noimg">#{t.id}</span>}
+                    <div className="bgr-mt">
+                      <b>#{t.id} · {t.issue}</b>
+                      <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'}</small>
+                      <Steps t={t} small />
+                    </div>
+                  </button>
+                  {on && <AssignedDetail t={t} />}
+                </div>
+              )
+            })}
+            <div className="bgr-acts">
+              <span className="bgr-meta">{asg.loading && asg.list.length ? 'Đang cập nhật…' : 'Yêu cầu có tên bạn trong người sửa lỗi / người liên quan. Phòng IT cập nhật trạng thái trên trang IT.'}</span>
+              {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
             </div>
           </div>
         )}
@@ -653,13 +866,28 @@ function navLabel(pathname) {
 }
 export function BugReportHost() {
   const loc = useLocation()
-  const [st, setSt] = useState(null)   // {pageName} khi đang mở
+  const s = useWorkSession()
+  const access = useAccess()
+  const [st, setSt] = useState(null)   // {pageName, initial} khi đang mở
   useEffect(() => {
-    const on = e => setSt({ pageName: (e.detail && e.detail.pageName) || '' })
+    const on = e => setSt({ pageName: (e.detail && e.detail.pageName) || '', initial: null })
     window.addEventListener(BUG_EVT, on)
     return () => window.removeEventListener(BUG_EVT, on)
   }, [])
-  return <BugReport open={!!st} onClose={() => setSt(null)} pageName={(st && st.pageName) || navLabel(loc.pathname)} />
+  /* Thông báo it_* (chuông chung + chuông QS) dẫn tới /it?ticket=<id>. Người không vào được trang IT (vd chỉ được chọn làm
+     người sửa lỗi) bị PageGuard chuyển sang trang khác: nhớ mã phiếu, đợi quyền nạp xong (như PageGuard) rồi mở hộp này
+     ở tab "Được giao cho tôi". Có quyền IT thì để trang IT tự mở phiếu. */
+  const tq = loc.pathname === '/it' ? new URLSearchParams(loc.search).get('ticket') || '' : ''
+  const [goTicket, setGoTicket] = useState('')
+  useEffect(() => { if (tq) setGoTicket(tq) }, [tq])
+  const permReady = !!s.me && (s.me.role === 'super' || access.ready || !!access.error) && !viewAsPending_(s.me)
+  const itPage = permReady && s.canPage('it')
+  useEffect(() => {
+    if (!goTicket || !permReady) return
+    if (!itPage) setSt({ pageName: '', initial: { ticket: goTicket } })
+    setGoTicket('')
+  }, [goTicket, permReady, itPage])
+  return <BugReport open={!!st} onClose={() => setSt(null)} pageName={(st && st.pageName) || navLabel(loc.pathname)} initial={st && st.initial} />
 }
 const IC_BUG = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1" /><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z" /><path d="M12 20v-9M6.5 13H3M21 13h-3.5" /></svg>
 /* Chip "Báo lỗi" trong Dezbot: className = lớp chip của Dezbot trang đó (giữ dáng chip), onBefore = đóng Dezbot trước khi chụp
@@ -670,6 +898,30 @@ export function BugChip({ className = '', onBefore, pageName = '' }) {
       onClick={() => { if (onBefore) { onBefore(); setTimeout(() => openBugReport(pageName), 280) } else openBugReport(pageName) }}>
       {IC_BUG}Báo lỗi
     </button>
+  )
+}
+
+/* Chi tiết 1 phiếu được giao (chỉ xem): mô tả, người liên quan, trang báo lỗi, ảnh */
+function AssignedDetail({ t }) {
+  const cat = (TICKET_CATEGORIES.find(c => c[0] === t.category) || [])[1] || ''
+  const roles = (t.roles || []).filter(r => r.people && r.people.length)
+  return (
+    <div className="bgr-det">
+      <dl>
+        <div><dt>Hạng mục</dt><dd>{cat || 'Khác'}</dd></div>
+        {t.deadline && <div><dt>Hạn xử lý</dt><dd>{t.deadline}</dd></div>}
+        {t.page && <div><dt>Trang báo lỗi</dt><dd>{t.page}</dd></div>}
+        {roles.map((r, i) => <div key={i}><dt>{r.label}</dt><dd>{r.people.join(', ')}</dd></div>)}
+      </dl>
+      <div className="bgr-det-d">{t.desc ? t.desc : <em>Không có mô tả.</em>}</div>
+      {t.images && t.images.length > 0 && (
+        <div className="bgr-det-img">
+          {t.images.map((im, i) => (
+            <a key={i} href={mediaUrl(im.url)} target="_blank" rel="noreferrer" title={`Mở ảnh ${i + 1} của yêu cầu #${t.id}`}><img src={mediaUrl(im.url)} alt={im.name || ''} /></a>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

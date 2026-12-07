@@ -337,6 +337,10 @@ html[data-theme="dark"] .qspt-t tr.qspt-row.cf-grey td{background:#2a2e38;}
 .qspt-f .req{margin-left:2px; color:var(--danger);}
 .qspt-f input, .qspt-f select, .qspt-f textarea{width:100%; min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; outline:none;}
 .qspt-f textarea{resize:vertical;}
+/* ô bị khoá theo người tạo (chỉ đọc): nền surface-alt, không vòng focus */
+.qspt-f input[readonly], .qspt-f textarea[readonly], .qspt-f select:disabled, .qspt-grp-t[readonly], .qspt-kv-k[readonly], .qspt-kv-v[readonly]{background:var(--surface-alt); color:var(--text-muted); cursor:not-allowed;}
+.qspt-f input[readonly]:focus, .qspt-f textarea[readonly]:focus{border-color:var(--border); box-shadow:none;}
+.qspt-segb:disabled{cursor:not-allowed; opacity:.55;}
 .qspt-f input:focus, .qspt-f select:focus, .qspt-f textarea:focus{border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
 .qspt-money, .qspt-pct{text-align:right; font-variant-numeric:tabular-nums;}
 .qspt-seg{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-bottom:12px;}
@@ -381,17 +385,31 @@ html[data-theme="dark"] .qspt-t tr.qspt-row.cf-grey td{background:#2a2e38;}
 .qs-bd-strip-chip.qs-colchip.vondo:hover{border-color:var(--danger); background:var(--danger-tint);}
 /* hộp chọn công tác của nhóm (nút + ở tên nhóm thư viện - MarkUp 2026-11-26) */
 .qspt-secadd.on{background:var(--dash-accent); color:#fff; border-color:var(--dash-accent);}
-.qspt-pick-hd{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 12px; border-bottom:1px solid var(--border); font-size:12px; color:var(--text-muted);}
-.qspt-pick-hd label{display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--text); font-weight:600;}
-.qspt-pick-ls{max-height:360px; overflow-y:auto; padding:4px 6px;}
-.qspt-pick-it{display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:7px;}
-.qspt-pick-it:hover{background:var(--surface-alt);}
-.qspt-pick-it.on{background:var(--dash-accent-tint);}
-.qspt-pick-it label{flex:1; min-width:0; display:flex; align-items:center; gap:7px; cursor:pointer; font-size:12.5px;}
-.qspt-pick-it label .nm{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.qspt-pick-it label em{flex:none; font-style:normal; font-size:10.5px; font-weight:600; color:var(--dash-profit); padding:0 6px; border-radius:8px; background:var(--dash-profit-tint);}
-.qspt-pick-it .sl{flex:none; display:flex; align-items:center; gap:4px;}
-.qspt-pick-it .sl input{width:70px; height:26px; box-sizing:border-box; padding:0 6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:12px; text-align:right;}
-.qspt-pick-it .sl input:disabled{opacity:.45;}
-.qspt-pick-it .sl i{width:30px; font-style:normal; font-size:11px; color:var(--text-muted);}
-.qspt-pick-ft{display:flex; justify-content:flex-end; gap:8px; padding:8px 12px; border-top:1px solid var(--border);}
+/* Khung "Chọn công tác" (PtSecPanel, nút + ở tên nhóm): cùng khuôn khung Thông tin sản phẩm / công tác, danh sách tick + khối lượng */
+.qspt-scp-sum{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;}
+.qspt-scp-sum > span{padding:3px 10px; border-radius:99px; background:var(--surface-alt); font-size:12px; color:var(--text-muted);}
+.qspt-scp-sum > span b{color:var(--text); font-weight:700;}
+.qspt-scp-sum > span.da{background:var(--dash-profit-tint); color:var(--dash-profit);}
+.qspt-scp-sum > span.da b{color:var(--dash-profit);}
+.qspt-scp-h{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; color:var(--text-muted);}
+.qspt-scp-h label{display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text); font-size:13px; font-weight:600;}
+.qspt-scp-h input, .qspt-scp-it > input{flex:none; margin:0; width:15px; height:15px; accent-color:var(--dash-accent); cursor:pointer;}
+.qspt-scp-it{display:flex; align-items:center; gap:9px; padding:8px 4px; border-bottom:1px solid var(--border);}
+.qspt-scp-it:hover{background:var(--dash-soft);}
+.qspt-scp-it.on{background:var(--dash-accent-tint);}
+.qspt-scp-m{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; cursor:pointer;}
+.qspt-scp-m .nm{font-size:12.5px; font-weight:600; line-height:1.4; color:var(--text); overflow-wrap:anywhere;}
+.qspt-scp-m .nm i{margin-right:6px; padding:0 6px; border-radius:6px; background:var(--surface-alt); font-style:normal; font-size:11px; font-weight:600; color:var(--text-muted);}
+.qspt-scp-m .mt{display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:var(--text-muted);}
+.qspt-scp-m .mt em{font-style:italic;}
+.qspt-scp-m .mt b{font-weight:600; color:var(--text); font-variant-numeric:tabular-nums;}
+.qspt-scp-m .mt .da{padding:0 6px; border-radius:8px; background:var(--dash-profit-tint); color:var(--dash-profit); font-size:10.5px; font-weight:600;}
+.qspt-scp-info{flex:none; display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-muted); cursor:pointer;}
+.qspt-scp-info:hover{color:var(--dash-accent); border-color:var(--dash-accent-border);}
+.qspt-scp-sl input{width:76px; height:28px; box-sizing:border-box; padding:0 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--dash-accent); font-family:inherit; font-size:12.5px; text-align:right; font-variant-numeric:tabular-nums;}
+.qspt-scp-sl input:focus{outline:none; border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
+.qspt-scp-sl input:disabled{background:var(--surface-alt); opacity:.55;}
+.qspt-scp-tot{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px 2px; font-size:13px; color:var(--text-muted);}
+.qspt-scp-tot b{color:var(--text); font-weight:700; font-variant-numeric:tabular-nums;}
+.qspt-scp-empty{padding:16px 4px; font-size:12.5px; color:var(--text-muted);}
+.qspt-scp .qspt-btn:disabled{opacity:.55; cursor:not-allowed; filter:none;}

@@ -16,6 +16,7 @@ import { imgSrc1_ } from './purchaseUi'
 import { getState } from '../../state/store'
 import { qsTabOf, useQsItem } from '../../state/qsAccess'
 import { itemDeny_ } from '../products/list/spItems'
+import { prodGiaHid } from '../../lib/itemCols'
 
 /* Mua hàng: bấm vào dòng sản phẩm để xem thông tin (port mhFindProd_ / mhProdModal_, PUB/muahang.js:526-565).
    Phần ảnh + thông số là bản port pdMedia_ / pdSpecs_ / pdSection_ / specRows_ / pdBullets_ (PUB/app.js:1076-1229),
@@ -81,8 +82,9 @@ function Specs({ p, specs, ng }) {
       <>
         <Section title="Key Product Info|Thông tin chính"
           rows={rows(g.chinh).concat([['Dòng sản phẩm', p.dongSanPham || SON.chuanHM(p.hangMuc) || p.hangMuc], ['Hạng mục', SON.MUC]])} />
-        <Features p={p} title="Tính năng sản phẩm" />
+        {ng !== 'son2' && <Features p={p} title="Tính năng sản phẩm" />}
         <Section title={SON.TEN_TK} rows={rows(g.tk)} />
+        {ng === 'son2' && <Features p={p} title="Mô tả sản phẩm" />}
       </>
     )
   }
@@ -220,7 +222,7 @@ function Combo({ p, noGia }) {
   const list = st.list
   if (!list.length) return null
   const bo = 1
-  const tong = list.reduce((a, x) => a + (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * bo, 0)
+  const tong = list.reduce((a, x) => a + (prodGiaHid(x) ? 0 : (Number(x.donGiaBan) || 0) * (Number(x.comboSL) || 1) * bo), 0)   // giá ẩn theo người tạo: bỏ qua
   const setSL = (k, v) => {
     const sl = Math.round(Number(String(v).replace(',', '.')) || 0)
     setSt(s => ({ ...s, list: s.list.map((x, j) => (j === k ? { ...x, comboSL: Math.max(1, Math.min(9999, sl || 1)) } : x)) }))
@@ -230,13 +232,13 @@ function Combo({ p, noGia }) {
       <div className="qs-po-pcb-h"><span className="qs-po-pcb-t"><QsIcon name="layers" size={14} /> Sản phẩm đi kèm</span><span className="qs-po-pcb-n">{list.length}</span></div>
       <div className="qs-po-pcb-list">
         {list.map((x, k) => {
-          const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * bo
+          const sl = Number(x.comboSL) || 1, dg = Number(x.donGiaBan) || 0, slTong = sl * bo, xNo = noGia || prodGiaHid(x)
           return (
             <div key={k} className="qs-po-pcb-r" title={x.comboNguoc ? 'Liên kết đặt từ phía sản phẩm kia — đi kèm 2 chiều' : undefined}>
               {x.hinhAnh ? <img className="qs-po-pcb-th" src={imgSrc1_(x.hinhAnh)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qs-po-pcb-th" />}
               <div className="qs-po-pcb-m"><b>{x.ten || ''}{x.comboNguoc ? <> <span className="qs-po-pcb-rev">↔</span></> : null}</b>
-                <span>{(x.ma || '') + (noGia ? '' : (x.ma ? ' · ' : '') + money(dg) + ' đ')}</span></div>
-              <div className="qs-po-pcb-p">{!noGia && <b>{money(dg * slTong)} đ</b>}
+                <span>{(x.ma || '') + (xNo ? '' : (x.ma ? ' · ' : '') + money(dg) + ' đ')}</span></div>
+              <div className="qs-po-pcb-p">{!xNo && <b>{money(dg * slTong)} đ</b>}
                 <label className="qs-po-pcb-q" title="Số lượng đi kèm cho MỖI bộ">SL <input type="number" min="1" step="1" defaultValue={sl} key={sl} onBlur={e => setSL(k, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
               </div>
             </div>
@@ -255,7 +257,8 @@ export default function ProductModal({ line, products, onClose, onOpenBoc, ctx =
   useQsItem()
   const tab = qsTabOf(getState().tab)
   const off = k => itemDeny_(tab, k)
-  const noGia = off(tab === 'muahang' ? 'donGia' : 'giaDaiLy') || (tab === 'sanpham' && off('cardsPrice'))
+  /* dòng có "_an" (giá bị ẩn theo người tạo sản phẩm nguồn) cũng không hiện giá */
+  const noGia = off(tab === 'muahang' ? 'donGia' : 'giaDaiLy') || (tab === 'sanpham' && off('cardsPrice')) || !!(l && Array.isArray(l._an) && l._an.length)
   const noSl = off(tab === 'muahang' ? 'sl' : 'soLuong')
   const p = mhFindProd_(l, products)
   const [specs, setSpecs] = useState(specsNow)

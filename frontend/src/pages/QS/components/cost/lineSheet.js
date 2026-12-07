@@ -12,7 +12,8 @@ import { PT_ROMAN } from '../../lib/phantho.js'
 import { nodeName } from '../../lib/tree.js'
 import { colDenied, colEditableAt, openQsTab, visibleLines } from '../../lib/itemCols'
 import { qsHasCats } from '../../state/qsAccess'
-import { lineText, lineApply, tkSheetSua_, TK_SO, TK_GIUA, colLetter, ROW_NUM_WIDTH, cellOk, lineTextAt, lineNumberAt } from '../breakdown/sheet/tkModel'
+import { lineText, lineApply, tkSheetSua_, TK_SO, TK_GIUA, colLetter, ROW_NUM_WIDTH, cellOk, cellAn, lineTextAt, lineNumberAt } from '../breakdown/sheet/tkModel'
+import { cellKhoaChu, anCount, anNote } from '../../lib/lineOwner.js'
 
 export const romanPT = gi => PT_ROMAN[gi] || String(gi + 1)
 const btMoney_ = v => { v = Math.round(Number(v) || 0); return v ? money(v) : '' }
@@ -48,7 +49,8 @@ export function lineAdapter(isFav, tab) {
       return (e.cells && e.cells[k]) || ''
     },
     colLetter,
-    editable: (k, r) => tkSheetSua_(k) && !colDenied(t(), k) && (!r || !qsHasCats(t()) || colEditableAt(t(), k, r.nhom)),
+    // ô ẩn / khoá theo người tạo, giá theo NCC (dòng có _an): không sửa
+    editable: (k, r) => tkSheetSua_(k) && !colDenied(t(), k) && (!r || ((!qsHasCats(t()) || colEditableAt(t(), k, r.nhom)) && !cellAn(r, k) && !cellKhoaChu(r, k))),
     isNumeric: k => !!TK_SO[k],
     isFav: r => !!(isFav && isFav(r)),
     priceKeys: [],
@@ -137,18 +139,20 @@ export function cpFlatten(rows, by, firstKey, closed, minBien, plain, ok = OK_AL
       const isClosed = !!(closed && closed.has(id))
       const gg = { id, name: g.ten, collapsed: isClosed, k: g.k }
       n += 1
+      // nhóm có dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tổng nhóm ghi rõ là chưa gồm các dòng đó
+      const gAn = anNote(anCount(g.list))
       out.push({ type: 'group', synthetic: true, gi, n, g: gg, count: g.list.length, t: g.t,
         cells: plain ? { [firstKey]: g.ten + '  ·  ' + g.list.length + ' dòng'
-          + soNhom_([ok.von && 'Vốn ' + money(g.t.von), ok.ban && 'Bán ' + money(g.t.ban), ok.ln && 'LN ' + money(Math.round(g.t.ln))], '  ·  ') }
-          : tot(g.ten + '  ·  ' + g.list.length + ' dòng', g.t) })
+          + soNhom_([ok.von && 'Vốn ' + money(g.t.von), ok.ban && 'Bán ' + money(g.t.ban), ok.ln && 'LN ' + money(Math.round(g.t.ln))], '  ·  ') + gAn }
+          : tot(g.ten + '  ·  ' + g.list.length + ' dòng' + gAn, g.t) })
       if (isClosed) return
       g.list.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: gg, gi, r: l, ri, n, stt: (gi + 1) + '.' + (ri + 1), w: cpWarnAt_(l, minBien, tab) }) })
-      if (plain && gs.length > 1) { n += 1; out.push({ type: 'total', sub: true, n, g: { id: 'sub:' + g.k }, t: g.t, cells: tot('Cộng ' + g.ten, g.t) }) }
+      if (plain && gs.length > 1) { n += 1; out.push({ type: 'total', sub: true, n, g: { id: 'sub:' + g.k }, t: g.t, cells: tot('Cộng ' + g.ten + gAn, g.t) }) }
     })
   } else rows.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: all, gi: 0, r: l, ri, n, stt: String(ri + 1), w: cpWarnAt_(l, minBien, tab) }) })
   const T = colTot_(rows, cpTotOf_(rows), tab)
   n += 1
-  out.push({ type: 'total', n, g: { id: 'total' }, t: T, cells: tot('TỔNG · ' + T.n + ' hạng mục', T) })
+  out.push({ type: 'total', n, g: { id: 'total' }, t: T, cells: tot('TỔNG · ' + T.n + ' hạng mục' + anNote(anCount(rows)), T) })
   return out
 }
 /* Nối các số được xem của dòng nhóm; không còn số nào thì trả '' */
@@ -216,15 +220,16 @@ export function daFlatten(dg, lines, firstKey, closed, plain) {
     const isClosed = !!(closed && closed.has(g))
     const gg = { id: g, name: g, collapsed: isClosed }
     const sum = list.reduce((s, l) => s + ttBan_(l), 0)
+    const gAn = anNote(anCount(list))   // tầng có dòng bị ẩn giá (số 0 giả): ghi rõ tổng chưa gồm các dòng đó
     n += 1
     out.push({ type: 'group', gi, n, g: gg, count: list.length, sum,
-      cells: plain ? { [firstKey]: g + '  ·  Tổng tầng: ' + money(sum) + ' đ' } : { [firstKey]: g, thanhTien: btMoney_(sum) } })
+      cells: plain ? { [firstKey]: g + '  ·  Tổng tầng: ' + money(sum) + ' đ' + gAn } : { [firstKey]: g + gAn, thanhTien: btMoney_(sum) } })
     if (isClosed) return
     list.forEach((l, ri) => { n += 1; out.push({ type: 'item', g: gg, gi, r: l, ri, n, stt: (gi + 1) + '.' + (ri + 1) }) })
   })
   n += 1
   out.push({ type: 'total', n, g: { id: 'total' }, cells: {
-    [firstKey]: 'TỔNG · ' + lines.length + ' SP',
+    [firstKey]: 'TỔNG · ' + lines.length + ' SP' + anNote(anCount(lines)),
     thanhTien: btMoney_(lines.reduce((s, l) => s + ttBan_(l), 0)),
     soLuong: btSl_(lines.reduce((s, l) => s + (Number(l.soLuong) || 0), 0)),
   } })

@@ -1,7 +1,7 @@
 import Icon from '../../../../components/ui/Icon'
 import ChangeInput from './ChangeInput'
 import { money } from '../../lib/format.js'
-import { coverDepth, coverSortFn, coverHasChild, bgHidden, bgAn_, coverTag_ } from '../../lib/quote.js'
+import { coverDepth, coverSortFn, coverHasChild, bgHidden, bgAn_, coverTag_, COVER_AN_MSG } from '../../lib/quote.js'
 import { bgToggle, coverEdit, coverDel, coverAddBig, coverAddSmall, coverReload, coverSave, coverAutoFill, coverInfo, coverTaySet } from './quoteActions'
 
 /* Chế độ "Chỉnh sửa" - thẻ "Chọn mục hiện trên tờ bìa" + thẻ tờ bìa sửa trực tiếp (drawBaogia PUB/baogia.js:828-850,
@@ -20,8 +20,10 @@ function Tag({ c, ctx }) {
     ? <button type="button" className="qsq-tag tay" title={'Đang dùng số sửa tay — bấm để lấy lại ' + money(a.tien) + ' từ bóc tách'} onClick={() => coverTaySet(c.stt, false)}>sửa tay ↺</button>
     : <span className="qsq-tag auto" title={'Tự cộng từ ' + a.n + ' dòng bóc tách'}>tự động</span>
 }
-function Price({ c, i, val, leaf, ctx }) {
+function Price({ c, i, val, leaf, ctx, an }) {
   if (!leaf) return <td className="r">{money(val)}</td>
+  // mục bị ẩn chi phí theo người tạo: ô trống, khoá (máy chủ giữ số đang lưu)
+  if (an) return <td className="r"><ChangeInput className="r" value="" disabled title={COVER_AN_MSG} aria-label={COVER_AN_MSG} /></td>
   return <td className="r"><ChangeInput className="r" value={money(val)} onCommit={v => coverEdit(i, 'chiPhi', v)} /><Tag c={c} ctx={ctx} /></td>
 }
 
@@ -30,7 +32,7 @@ function TableM2({ ctx, comp, rowsAll }) {
   const rows = cover.filter(c => !bgHidden(c.stt, ctx.bgCfg)).slice().sort(coverSortFn)
   const out = []
   rows.forEach((c, ri) => {
-    const i = (rowsAll || cover).indexOf(c); const lvl = coverDepth(c.stt); const val = comp.cost[c.stt] || 0; const leaf = !coverHasChild(cover, c.stt)
+    const i = (rowsAll || cover).indexOf(c); const lvl = coverDepth(c.stt); const val = comp.cost[c.stt] || 0; const leaf = !coverHasChild(cover, c.stt); const an = !!(comp.an && comp.an[c.stt])
     if (lvl === 1 && ri > 0) out.push(<tr key={'sp' + ri} className="sp"><td colSpan={5} /></tr>)     // dòng trắng trước mỗi nhóm lớn
     out.push(
       <tr key={'r' + i} className={lvl === 1 ? 'lv1' : (lvl === 2 ? 'lv2' : 'lv3')}>
@@ -39,8 +41,8 @@ function TableM2({ ctx, comp, rowsAll }) {
           <ChangeInput style={{ fontWeight: lvl <= 1 ? 700 : 600 }} value={c.hangMuc || ''} onCommit={v => coverEdit(i, 'hangMuc', v)} />
           <div><ChangeInput className="desc2" placeholder="mô tả…" value={c.moTa || ''} onCommit={v => coverEdit(i, 'moTa', v)} /></div>
         </td>
-        <Price c={c} i={i} val={val} leaf={leaf} ctx={ctx} />
-        <td className="r">{pct(val, comp.total)}</td>
+        <Price c={c} i={i} val={val} leaf={leaf} ctx={ctx} an={an} />
+        <td className="r">{an ? '' : pct(val, comp.total)}</td>
         <td className="c"><button type="button" className="qsq-cvdel" title="Xoá dòng" onClick={() => coverDel(i)}>✕</button></td>
       </tr>)
   })

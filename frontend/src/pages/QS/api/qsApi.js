@@ -33,7 +33,9 @@ export const notifRead = (id, signal) => post('/notifications/' + enc(id) + '/re
 export const notifReadAll = signal => post('/notifications/read-all', {}, signal)
 
 /* ---- Dự án / dữ liệu dự án ---- */
-export const bootstrap = (maDA, signal) => get('/bootstrap', maDA ? { maDA } : null, signal)
+/* stamp (tuỳ chọn): dấu bản đệm đang có; có tham số này thì gửi kèm v=2 -> kết quả có "stamp" ở cuối, khớp thì chỉ {unchanged, stamp} */
+export const bootstrap = (maDA, signal, stamp) =>
+  get('/bootstrap', stamp === undefined ? (maDA ? { maDA } : null) : { maDA: maDA || null, stamp: stamp || null, v: 2 }, signal)
 export const getProjects = signal => get('/projects', null, signal)
 export const createProject = (d, signal) => post('/projects', d || {}, signal)
 /* Nhập hàng loạt dự án từ Excel (phiếu IT #61): máy chủ chỉ đọc file -> {headers, mapped, rows, skipped} */
@@ -161,6 +163,13 @@ export const getCompanyAccess = (id, signal) => get('/companies/' + enc(id) + '/
 export const setCompanyAccess = (id, grants, signal) => put('/companies/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
 export const getUserAccess = (id, signal) => get('/users/' + enc(id) + '/access', null, signal)
 export const setUserAccess = (id, grants, signal) => put('/users/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
+/* Quyền theo người tạo: rules = [{ownerId, denied: {"qs": {"sanpham": {"<mục>": ["view" | "edit"]}}}}]; PUT thay toàn bộ, [] = xoá hết.
+   Trả {rules: [{ownerId, ownerName, fullName, denied}], items: [{module, tab, key}]} */
+export const getUserOwnerAccess = (id, signal) => get('/users/' + enc(id) + '/owner-access', null, signal)
+export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id) + '/owner-access', { rules: rules || [] }, signal)
+/* Giá theo nhà cung cấp (N47): {all, suppliers: [tên NCC, "" = Chưa ghi NCC], options: [NCC đang có trên sản phẩm, "" đứng đầu]} */
+export const getUserSupplierAccess = (id, signal) => get('/users/' + enc(id) + '/supplier-access', null, signal)
+export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access', { all: !!(v && v.all), suppliers: (v && v.suppliers) || [] }, signal)
 
 /* ---- Báo cáo (super) ---- */
 export const baoCaoNhapSP = (opts, signal) => post('/reports/new-products', opts || {}, signal)
@@ -168,4 +177,9 @@ export const baoCaoNhapSP = (opts, signal) => post('/reports/new-products', opts
 /* ---- Thẻ Lark: toàn bộ mục của 1 phần (nút "Xem tất cả"), from / to = giây unix ---- */
 export function larkReportItems(key, from, to, signal) {
   return get('/lark-reports/items', { key, from, to }, signal)
+}
+/* Nội dung cập nhật của 1 dự án ({da}) hoặc 1 sản phẩm ({spid}) trong khoảng from / to (giây unix) của link thẻ Lark */
+export function getLarkChanges(q, signal) {
+  const x = q || {}
+  return get('/lark-reports/changes', { da: x.da, spid: x.spid, from: x.from, to: x.to }, signal)
 }

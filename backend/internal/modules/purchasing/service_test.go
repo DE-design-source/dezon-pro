@@ -137,6 +137,7 @@ type fakeRepo struct {
 	updN            int
 	patches         []any // {ma, patch} của PatchOrder theo thứ tự
 	failPatch       error
+	duAnMat         bool // ProjectExists trả false (dự án đã xoá)
 }
 
 func (f *fakeRepo) rec(table string, rows ...*omap.Map) {
@@ -199,6 +200,7 @@ func (f *fakeRepo) ProposalItems(context.Context, string, any) ([]*omap.Map, err
 func (f *fakeRepo) ListProposals(context.Context, any) ([]*omap.Map, error)         { return nil, f.failList }
 func (f *fakeRepo) ProposalByCode(context.Context, any) (*omap.Map, error)          { return f.proposal, nil }
 func (f *fakeRepo) ResolveProposal(context.Context, any, *omap.Map) (int, error)    { return 0, nil }
+func (f *fakeRepo) ProjectExists(context.Context, any) (bool, error)                { return !f.duAnMat, nil }
 
 var reMa = regexp.MustCompile(`(MH|CK|TT)-[0-9A-Z]+-\d+`)
 

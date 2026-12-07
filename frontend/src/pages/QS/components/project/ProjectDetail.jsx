@@ -5,6 +5,7 @@ import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { safeUrl_, money } from '../../lib/format.js'
+import { lineOwnerAn, anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { HeroSlider, ImageManager, anhUrl_ } from './ProjectImages'
@@ -40,6 +41,8 @@ const spGrid_ = () => (giaOn_() ? undefined : { gridTemplateColumns: '60px minma
 function SpHead() {
   return <div className="qs-pd-sprow head" style={spGrid_()}><span>Ảnh</span><span>Sản phẩm</span><span>Thương hiệu</span><span>Tầng</span><span className="r">SL</span>{giaOn_() && <><span className="r">Đơn giá</span><span className="r">Thành tiền</span></>}</div>
 }
+// dòng bị ẩn giá theo người tạo / NCC: máy chủ trả số 0 giả -> hiện "—"
+const NO_GIA = 'Bạn chưa được cấp quyền xem giá của dòng này'
 function SpRow({ l, onView }) {
   const href = l.dz && l.link ? safeUrl_(l.link) : '#'
   return (
@@ -49,8 +52,8 @@ function SpRow({ l, onView }) {
       <span>{l.thuongHieu || '—'}</span>
       <span>{tangOf_(l)}</span>
       <span className="r">{l.dz ? '—' : Number(l.soLuong) || 0}</span>
-      {giaOn_() && <span className="r">{l.dz ? '—' : money(l.donGiaBan)}</span>}
-      {giaOn_() && <span className="r b">{l.dz ? '—' : money(l.thanhTienBan)}</span>}
+      {giaOn_() && <span className="r" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz || lineOwnerAn(l) ? '—' : money(l.donGiaBan)}</span>}
+      {giaOn_() && <span className="r b" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz || lineOwnerAn(l) ? '—' : money(l.thanhTienBan)}</span>}
     </div>
   )
 }
@@ -235,6 +238,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   const ls = lines || []
   const imgs = useMemo(() => { const seen = {}; const out = []; ls.forEach(l => { const u = img1(l.hinhAnh); if (u && !seen[u]) { seen[u] = 1; out.push(u) } }); return out }, [lines])   // eslint-disable-line react-hooks/exhaustive-deps
   const tong = ls.reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0)
+  const anN = anCount(ls)   // có dòng bị ẩn giá: tổng thiếu, không hiện tiền tổng
   /* Sản phẩm ghi trên dezon.vn (spDezon, lượt nhập dezon.vn) hiện như dòng báo giá ở tab Sản phẩm / Nhà cung cấp (dz: true):
      không có SL / giá / tầng (cột Tầng hiện nhóm hàng), bấm tên mở trang sản phẩm trên Dezon. Số "dòng báo giá" vẫn chỉ đếm ls. */
   const spL = useMemo(() => ls.concat((spDz || []).filter(o => o && s_(o.ten)).map((o, i) => ({
@@ -244,7 +248,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
      chưa có sản phẩm nào thì thành thẻ riêng ở cuối (n = 0) */
   const ncc = useMemo(() => {
     const m = {}
-    spL.forEach(l => { const t = s_(l.thuongHieu) || 'Chưa rõ thương hiệu'; const k = t.toLowerCase(); const o = m[k] || (m[k] = { ten: t, n: 0, dz: 0, sl: 0, tong: 0 }); o.n++; if (l.dz) o.dz++; o.sl += Number(l.soLuong) || 0; o.tong += Number(l.thanhTienBan) || 0 })
+    spL.forEach(l => { const t = s_(l.thuongHieu) || 'Chưa rõ thương hiệu'; const k = t.toLowerCase(); const o = m[k] || (m[k] = { ten: t, n: 0, dz: 0, sl: 0, tong: 0 }); o.n++; if (l.dz) o.dz++; if (lineOwnerAn(l)) o.an = (o.an || 0) + 1; o.sl += Number(l.soLuong) || 0; o.tong += Number(l.thanhTienBan) || 0 })
     const out = Object.values(m).sort((a, b) => b.tong - a.tong || b.n - a.n)
     ;(nccDz || []).forEach(x => {
       const t = s_(x && x.ten); if (!t) return
@@ -288,7 +292,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   /* Giá trị hiển thị của 1 hàng (xem) */
   const infoVal = r => {
     const k = r[1]
-    if (r[2] === 'bg') return lines == null ? '' : ls.length ? ls.length + ' dòng' + (tongOn && tong > 0 ? ' · ' + money(tong) + ' đ' : '') : ''
+    if (r[2] === 'bg') return lines == null ? '' : ls.length ? ls.length + ' dòng' + (tongOn && tong > 0 && !anN ? ' · ' + money(tong) + ' đ' : '') : ''
     if (!k) return kv_(p)
     const v = s_(p[k])
     if (r[2] === 'm2') return v ? v + ' m²' : ''
@@ -382,7 +386,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
       <div className="qs-pd-title">
         <h1>{p.ten}</h1>
         <span className="st">{p.trangThai || 'Bản nháp'}</span>
-        {lines != null && <span className="sum"><b>{ls.length}</b> dòng báo giá{tongOn && tong > 0 ? <> · <b>{money(tong)} đ</b></> : null}</span>}
+        {lines != null && <span className="sum"><b>{ls.length}</b> dòng báo giá{tongOn && anN ? <> · <b title={AN_TONG_TIP(anN)}>—</b></> : tongOn && tong > 0 ? <> · <b>{money(tong)} đ</b></> : null}</span>}
       </div>
 
       {editing && (
@@ -500,7 +504,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                   <span className="br">{[l.thuongHieu, tangOf_(l)].filter(Boolean).join(' · ')}</span>
                   {l.dz ? (
                     <div className="ft">{l.link && safeUrl_(l.link) !== '#' ? <a href={safeUrl_(l.link)} target="_blank" rel="noopener noreferrer"><Icon name="link" size={12} /> Xem trên Dezon</a> : <span>Ghi nhận trên Dezon.vn</span>}</div>
-                  ) : <div className="ft"><span>SL <b>{Number(l.soLuong) || 0}</b>{giaOn && <> × {money(l.donGiaBan)}</>}</span>{giaOn && <b className="tt">{money(l.thanhTienBan)} đ</b>}</div>}
+                  ) : <div className="ft"><span>SL <b>{Number(l.soLuong) || 0}</b>{giaOn && !lineOwnerAn(l) && <> × {money(l.donGiaBan)}</>}</span>{giaOn && (lineOwnerAn(l) ? <b className="tt" title={NO_GIA}>—</b> : <b className="tt">{money(l.thanhTienBan)} đ</b>)}</div>}
                 </div>
               ))}
             </div>
@@ -512,7 +516,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                 lsShown.forEach(l => { const k = (l.dz ? 'Trên Dezon.vn · ' : '') + tangOf_(l); if (!g[k]) { g[k] = []; ord.push(k) } g[k].push(l) })
                 return ord.map(k => (
                   <div key={k} className="qs-pd-spgrp">
-                    <div className="qs-pd-spgh"><b>{k}</b>{g[k].every(l => l.dz) ? <span>{g[k].length} sản phẩm trên Dezon.vn</span> : <><span>{g[k].length} dòng</span>{gopOn && <b className="t">{money(g[k].reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0))} đ</b>}</>}</div>
+                    <div className="qs-pd-spgh"><b>{k}</b>{g[k].every(l => l.dz) ? <span>{g[k].length} sản phẩm trên Dezon.vn</span> : <><span>{g[k].length} dòng</span>{gopOn && (anCount(g[k]) ? <b className="t" title={AN_TONG_TIP(anCount(g[k]))}>—</b> : <b className="t">{money(g[k].reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0))} đ</b>)}</>}</div>
                     {g[k].map(l => (
                 <SpRow key={l.lineId} l={l} onView={setView} />
                     ))}
@@ -566,10 +570,10 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                   onClick={() => setNccOpen(v => (v === o.ten ? '' : o.ten))} onKeyDown={e => { if (e.key === 'Enter') setNccOpen(v => (v === o.ten ? '' : o.ten)) }}>
                   <b>{o.ten}</b>
                   <span>{o.n} sản phẩm{o.n > o.dz ? ' · SL ' + o.sl : ' · trên Dezon.vn'}</span>
-                  {gopOn && o.n > o.dz && <span className="t">{money(o.tong)} đ</span>}
+                  {gopOn && o.n > o.dz && (o.an ? <span className="t" title={AN_TONG_TIP(o.an)}>—</span> : <span className="t">{money(o.tong)} đ</span>)}
                   {o.moTa && <span className="mt">{o.moTa}</span>}
                   {lk}
-                  {gopOn && o.n > o.dz && <i style={{ width: tong > 0 ? Math.max(3, Math.round(o.tong / tong * 100)) + '%' : 0 }} />}
+                  {gopOn && o.n > o.dz && !anN && <i style={{ width: tong > 0 ? Math.max(3, Math.round(o.tong / tong * 100)) + '%' : 0 }} />}
                 </div>
                 )
               })}
@@ -578,7 +582,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
           {/* Sản phẩm theo nhà cung cấp: mặc định hiện tất cả, gom theo từng nhà; bấm thẻ = chỉ xem nhà đó */}
           {ncc.some(o => o.n) ? ncc.filter(o => o.n && (!nccOpen || o.ten === nccOpen)).map(o => (
             <div key={o.ten} className="qs-pd-nccsp">
-              <div className="h"><b>Sản phẩm {o.ten}</b><span>{o.n > o.dz ? o.n + ' dòng' + (gopOn ? ' · ' + money(o.tong) + ' đ' : '') : o.n + ' sản phẩm trên Dezon.vn'}</span>
+              <div className="h"><b>Sản phẩm {o.ten}</b><span>{o.n > o.dz ? o.n + ' dòng' + (gopOn && !o.an ? ' · ' + money(o.tong) + ' đ' : '') : o.n + ' sản phẩm trên Dezon.vn'}</span>
                 {nccOpen && <button type="button" className="qs-pd-foldb" title="Xem tất cả nhà cung cấp" onClick={() => setNccOpen('')}><Icon name="x" size={14} /></button>}</div>
               <div className="qs-pd-sp">
                 <SpHead />
@@ -630,7 +634,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
             <div className="ic"><Icon name="table" size={22} /></div>
             <div className="tx">
               <b>BOQ trong hệ thống</b>
-              <span>{lines == null ? 'Đang tải…' : ls.length ? ls.length + ' dòng bóc tách' + (tongOn && tong > 0 ? ' · ' + money(tong) + ' đ' : '') + ' · ' + nganhList.length + ' ngành hàng' : 'Dự án chưa có dòng bóc tách nào'}</span>
+              <span>{lines == null ? 'Đang tải…' : ls.length ? ls.length + ' dòng bóc tách' + (tongOn && tong > 0 && !anN ? ' · ' + money(tong) + ' đ' : '') + ' · ' + nganhList.length + ' ngành hàng' : 'Dự án chưa có dòng bóc tách nào'}</span>
             </div>
             <button type="button" className="qs-pd-btn primary" onClick={() => onOpenBoc(p)}><Icon name="table" size={14} /> {ls.length ? 'Mở BOQ đầy đủ ở Bóc tách' : 'Bắt đầu bóc tách'}</button>
           </div>

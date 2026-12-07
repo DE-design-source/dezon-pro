@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import { money, ptN, ptR2, ptQty } from '../../lib/format.js'
 import { PT_ROMAN, ptAutoKL_, ptDims_, ptMkPct_, ptMoTaHien_ } from '../../lib/phantho.js'
 import { qsToast as toast } from '../common/dialogs'
-import { ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptCfClass_, ptPct, ptInfoImgsRaw_, PT_COLS } from './ptModel'
+import { ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptCfClass_, ptPct, ptInfoImgsRaw_, PT_COLS, ptItAn_, ptSecAn_ } from './ptModel'
 import { usePtUi, setPtUi, ptUi } from './ptState'
 import { usePtLoai } from '../breakdown/sheet/ptLoai'
 import * as A from './ptActions'
@@ -267,6 +267,14 @@ export default function PtTable({ data, tpl, showCols, visible }) {
   const ncol = vis.length + 1
   const blank = c => <td key={c[0]} className={cellCls(c)} />
   const cells = map => vis.map(c => (map[c[0]] !== undefined ? <td key={c[0]} className={map[c[0]].cls}>{map[c[0]].el}</td> : blank(c)))
+  /* Quyền theo người tạo (_an của dòng, máy chủ đặt 0): ô suy từ khoá bị ẩn để trống; ô của nhóm còn thấy vẫn sửa được */
+  const anCells = (map, it) => {
+    if (!Array.isArray(it._an) || !it._an.length) return map
+    Object.keys(map).forEach(k => {
+      if (ptItAn_(it, k)) map[k] = { cls: map[k].cls, el: null }
+    })
+    return map
+  }
   if (!phanTho.length) {
     body.push(
       <tr key="empty" className={`qspt-empty${drop && drop.key === 'ge' ? ' dropInto' : ''}`}><td colSpan={ncol}>
@@ -311,7 +319,7 @@ export default function PtTable({ data, tpl, showCols, visible }) {
           lnvnd: { cls: 'n b', el: secLn ? money(secLn) : '' },
           margin: { cls: 'n b qspt-pctc', el: secMargin ? ptPct(secMargin) : '' },
           markup: { cls: 'n b qspt-pctc', el: secMarkup ? ptPct(secMarkup) : '' },
-          dg: { cls: 'n qspt-upcell b', el: isSecArea ? <MoneyIn v={sec.up} onCommit={v => A.ptEdit(si, -1, 'up', v)} /> : ((sumDG && oneDvt) ? money(sumDG) : '') },
+          dg: { cls: 'n qspt-upcell b', el: isSecArea ? (ptSecAn_(sec) ? null : <MoneyIn v={sec.up} onCommit={v => A.ptEdit(si, -1, 'up', v)} />) : ((sumDG && oneDvt) ? money(sumDG) : '') },
           tt: { cls: 'n b', el: st.tt ? money(st.tt) : '-' },
         })}
         <td />
@@ -338,7 +346,7 @@ export default function PtTable({ data, tpl, showCols, visible }) {
             try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'pt-row') } catch (x) { /* bỏ qua */ }
           }}
           onDragEnd={e => { rowDrag.current = null; e.currentTarget.classList.remove('dragging'); setDrop(null) }}>
-          {cells({
+          {cells(anCells({
             stt: { cls: 'c qspt-grip', el: (
               <span title="Kéo để đổi chỗ dòng hoặc chuyển sang hạng mục khác">
                 <input type="checkbox" className="qspt-ck" checked={on} onChange={() => {}} onClick={e => selClick(e, si, ii)} title="Chọn dòng (giữ Shift để chọn cả vùng)" />
@@ -373,7 +381,7 @@ export default function PtTable({ data, tpl, showCols, visible }) {
             lnvnd: { cls: 'n', el: isItem ? <span className="qspt-ro">{money(lnVnd)}</span> : null },
             trangThai: { cls: '', el: <TxtIn v={it.trangThai} onCommit={v => E('trangThai', v)} /> },
             ghichu: { cls: 'qspt-gc', el: <TxtIn v={it.gc} onCommit={v => E('gc', v)} /> },
-          })}
+          }, it))}
           <td className="qspt-del">
             <button title="Nhân bản dòng" onClick={() => A.ptDupItem(si, ii)}><QsIcon name="copy" size={13} /></button>
             <button title="Chèn dòng trống bên dưới" onClick={() => A.ptInsertItem(si, ii)}><QsIcon name="plus" size={13} /></button>

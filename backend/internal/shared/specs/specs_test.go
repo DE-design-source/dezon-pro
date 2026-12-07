@@ -76,7 +76,7 @@ func TestDerivedLists(t *testing.T) {
 		}
 	}
 	if VS.Muc != "" || SON.Muc == "" || CT.Muc == "" || SON.TenTk == "" || CT.Opt == nil || VS.Opt != nil || DL.Muc != "Điện lạnh" || DL.Opt == nil || GACH.Muc != "Ốp lát" || GACH.Opt == nil ||
-		SON2.Muc != "Sơn test" || SON2.TenTk != SON.TenTk {
+		SON2.Muc != "Sơn test" || "IX. "+SON2.TenTk != SON.TenTk {
 		t.Error("MUC / TEN_TK / OPT không đúng spec")
 	}
 }

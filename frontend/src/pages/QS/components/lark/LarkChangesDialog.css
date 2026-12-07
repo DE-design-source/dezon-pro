@@ -1,0 +1,24 @@
+/* Hộp "Nội dung cập nhật" của link thẻ Lark (LarkChangesDialog.jsx), tiền tố qslkc-.
+   Lớp phủ trên mọi hộp thoại thường (90): hộp này mở cùng lúc với hộp Thông tin sản phẩm và phải nằm trên; dưới toast (95) */
+.qsc-ov.qslkc-ov{z-index:91;}
+.qsc-dlg.qslkc-dlg{width:min(980px, calc(92vw / var(--qs-vz, .75))); max-height:calc(86vh / var(--qs-vz, .75)); padding:0; overflow:hidden; display:flex; flex-direction:column;}
+.qslkc-h{flex:none; display:flex; align-items:center; gap:12px; padding:16px 18px 14px; border-bottom:1px solid var(--border);}
+.qslkc-hic{flex:none; width:34px; height:34px; border-radius:10px; background:var(--dash-accent-tint); color:var(--dash-accent); display:inline-flex; align-items:center; justify-content:center;}
+.qslkc-hd{flex:1; min-width:0;}
+.qslkc-hd h3{margin:0; font-size:15px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qslkc-sub{margin-top:2px; font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+
+.qslkc-b{flex:1 1 auto; min-height:120px; overflow:auto;}
+.qslkc-b > .qsc-loading{margin:18px;}
+.qslkc-b > .qsc-state{margin:18px auto;}
+.qslkc-tbl{width:100%; border-collapse:collapse; font-size:12.5px;}
+.qslkc-tbl th{position:sticky; top:0; z-index:2; background:var(--dash-navy); color:#fff; font-size:11.5px; font-weight:600; text-align:left; white-space:nowrap; padding:8px 12px;}
+.qslkc-tbl th:not(:last-child){box-shadow:inset -1px 0 0 rgba(255,255,255,.14);}
+.qslkc-tbl td{padding:8px 12px; border-bottom:1px solid var(--border); color:var(--text); vertical-align:top; overflow-wrap:anywhere;}
+.qslkc-tbl tbody tr:hover td{background:var(--dash-soft);}
+.qslkc-tbl .qslkc-at{width:132px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.qslkc-tbl .qslkc-who{width:180px;}
+.qslkc-tbl .qslkc-what{min-width:150px;}
+.qslkc-tbl td.qslkc-what{font-weight:600;}
+.qslkc-det{white-space:pre-line; line-height:1.45; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden;}
+.qslkc-hid{color:var(--text-muted); font-style:italic;}

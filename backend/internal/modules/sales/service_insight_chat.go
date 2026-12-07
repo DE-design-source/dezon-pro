@@ -204,6 +204,11 @@ func (s *Service) ChatInsight(ctx context.Context, a *actor.Actor, id float64, b
 	if err != nil {
 		return nil, err
 	}
+	if an, err := s.insightAn(ctx, a, in.lead, row, in.quote, true); err != nil {
+		return nil, err
+	} else if an { // bản do người khác lập kèm tổng bán người xem không được thấy: không đưa vào hội thoại
+		row = nil
+	}
 	in.carried = carryFiles(row)
 	// khởi công dự kiến theo bản phân tích mới nhất (bản đó lập với ngày khởi công) để dữ liệu khách không mâu thuẫn roadmap.anchor
 	if row != nil {

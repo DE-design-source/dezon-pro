@@ -16,6 +16,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"qspro-backend/internal/modules/categories"
+	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
@@ -115,11 +116,12 @@ func setStr(f *excelize.File, long *longStrs, cell, v string) error {
 // Cột lấy đúng theo DB_LABEL2COL (cùng bộ nhãn với file mẫu nhập hàng loạt) nên file tải về sửa xong nạp ngược lại được.
 // keys nil = tất cả; có keys thì lọc theo String(recordId) hoặc String(ma). Luôn đọc lại danh mục (làm mới cache).
 func (s *Service) ExportProductsXlsx(ctx context.Context, keys []any) (*ExportResult, error) {
-	return s.exportProducts(ctx, keys, nil)
+	return s.exportProducts(ctx, keys, nil, nil)
 }
 
-// exportProducts: bo = cột không đưa vào file (quyền mục nhỏ, exportBo); nil = đủ cột.
-func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]bool) (*ExportResult, error) {
+// exportProducts: bo = cột không đưa vào file (quyền mục nhỏ, exportBo); nil = đủ cột. chu = luật theo người tạo
+// (owner_scope.go): ô của mục bị ẩn trên dòng do người khác tạo để trống; nil = không giới hạn.
+func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]bool, chu contracts.OwnerRules) (*ExportResult, error) {
 	ds, err := s.GetProducts(ctx)
 	if err != nil {
 		return nil, err
@@ -211,8 +213,12 @@ func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]
 	if err := f.SetCellStyle(exportSheet, "A1", last+"1", head); err != nil {
 		return nil, err
 	}
+	bc := moiBoChu(chu)
 	for i, p := range ds {
 		m := p.(*omap.Map)
+		if an := bc.an(chuSP(m)); an != nil {
+			m = catSP(m, an)
+		}
 		raw := jsval.AsMap(m.Val("raw"))
 		rn := strconv.Itoa(i + 2)
 		if err := f.SetCellDefault(exportSheet, "A"+rn, strconv.Itoa(i+1)); err != nil {

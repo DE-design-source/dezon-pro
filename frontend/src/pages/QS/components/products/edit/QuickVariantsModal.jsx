@@ -6,7 +6,7 @@ import { dbLabelMaps_, nganhCuaSP_, specNganh_, coSpec_ } from '../../../lib/pro
 import QsIcon from '../../common/QsIcon'
 import { MrootPortal } from '../../common/Mroot'
 import { qsToast } from '../../common/dialogs'
-import { imgSrc1_, btItem_ } from './editModel'
+import { imgSrc1_, btItem_, chuQuyen_ } from './editModel'
 import VariantTable from '../../common/VariantTable'
 import { varCols_, varRow_, varRowCo_ } from '../../../lib/variants'
 import { useSpItems, spHideCol, spLockCol } from '../list/spItems'
@@ -23,10 +23,12 @@ const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
 
 export default function QuickVariantsModal({ product, specs, onClose, onDone }) {
   useSpItems()
-  /* mục nhỏ bị bỏ quyền: giá bị ẩn / bị khoá không chép sang biến thể, không có cột Giá */
-  const noGia = spLockCol('gia_ban_le')
+  /* mục nhỏ bị bỏ quyền: giá bị ẩn / bị khoá không chép sang biến thể, không có cột Giá.
+     Quyền theo người tạo ("_an" / "_khoa" của raw): cột bị ẩn (số 0 giả) không chép; giá bị khoá cũng không chép */
   const p = product || {}
   const raw = p.raw || {}
+  const chu = chuQuyen_(raw)
+  const noGia = spLockCol('gia_ban_le') || chu.khoa('gia_ban_le')
   const [rows, setRows] = useState(() => [varRow_({ ma: p.ma })])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
@@ -41,8 +43,9 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     if (!ds.length) return setErr('Nhập ít nhất 1 biến thể.')
     const { SP_COL2LABEL_ } = dbLabelMaps_(specs)
     const goc = {}
-    Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly' && !(COT_GIA[col] && spLockCol(col))) goc[lb] = raw[col] })
-    goc['TÊN SẢN PHẨM'] = p.ten; goc['ẢNH SẢN PHẨM'] = p.anhTatCa || p.hinhAnh || ''
+    Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly' && !chu.an(col) && !(COT_GIA[col] && (spLockCol(col) || chu.khoa(col)))) goc[lb] = raw[col] })
+    goc['TÊN SẢN PHẨM'] = p.ten
+    if (!chu.an('anh_sp')) goc['ẢNH SẢN PHẨM'] = p.anhTatCa || p.hinhAnh || ''
     // dữ liệu từng biến thể: SP gốc + ô đã nhập (ô trống = giữ giá trị của SP gốc)
     const dOf = r => {
       const d = Object.assign({}, goc)

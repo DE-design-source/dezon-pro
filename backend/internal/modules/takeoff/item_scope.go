@@ -20,10 +20,15 @@ import (
 	"qspro-backend/internal/shared/qscore"
 )
 
-// lineHide: nhóm số nhạy cảm đang bị ẩn với người gọi.
-type lineHide struct{ von, gia bool }
+// lineHide: nhóm số nhạy cảm đang bị ẩn với người gọi. ban (chỉ quyền theo người tạo, owner_scope.go): đơn giá bán, đơn giá NET,
+// thành tiền bán (suy ra giá bán lẻ của sản phẩm nguồn / đơn giá của công tác nguồn) và %LN (giá vốn + %LN suy ra giá bán).
+type lineHide struct{ von, gia, ban bool }
 
-func (h lineHide) any() bool { return h.von || h.gia }
+func (h lineHide) any() bool { return h.von || h.gia || h.ban }
+
+func (h lineHide) or(o lineHide) lineHide {
+	return lineHide{h.von || o.von, h.gia || o.gia, h.ban || o.ban}
+}
 
 // hideOf: lỗi đọc quyền thì trả lỗi, không coi là bị ẩn (client nhận số 0 rồi lưu lại là mất số thật). Luôn gọi TRƯỚC khi ghi:
 // lỗi quyền không làm hỏng lệnh đã ghi xong.
@@ -66,11 +71,14 @@ func stripLine(l *omap.Map, h lineHide) *omap.Map {
 	if h.gia {
 		zero("donGiaVon", "lnPct")
 	}
+	if h.ban {
+		zero("lnPct", "donGiaBan", "donGia", "thanhTienBan")
+	}
 	return out
 }
 
 // VisibleLines: dòng (dạng lineToObj) mà a được thấy. Không bị ẩn gì -> trả chính slice đưa vào; ngược lại slice mới gồm bản sao
-// (quyền hạng mục: bỏ dòng không tab nào thấy, đặt rỗng trường bị bỏ xem - cat_scope.go).
+// (quyền hạng mục: bỏ dòng không tab nào thấy, đặt rỗng trường bị bỏ xem - cat_scope.go; quyền theo chủ: owner_scope.go).
 func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any) ([]any, error) {
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
@@ -80,7 +88,11 @@ func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any)
 	if err != nil {
 		return nil, err
 	}
-	if !h.any() && cr == nil {
+	ow, err := s.ownerOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !h.any() && cr == nil && ow == nil {
 		return lines, nil
 	}
 	out := make([]any, len(lines))
@@ -91,6 +103,7 @@ func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any)
 			out[i] = l
 		}
 	}
+	out = ow.lines(out)
 	if cr != nil {
 		out = newCatView(cr, lineTabs).lines(out)
 	}
@@ -116,18 +129,34 @@ func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product,
 	if err != nil {
 		return nil, err
 	}
+	ow, err := s.ownerOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	if err := catCheckRow(cr, jsval.S(jsval.Or(jsval.AsMap(product).Val("nhom"), "")), "create"); err != nil {
 		return nil, err
 	}
-	if p := jsval.AsMap(product); p != nil && h.any() {
-		f, err := s.fillAdd(ctx, a, h, maDA, p)
+	if p := jsval.AsMap(product); p != nil {
+		product = ctIntoExtra(p)
+		if ow != nil {
+			product = ownerAddNorm(jsval.AsMap(product))
+		}
+	}
+	// giá của nguồn bị ẩn theo chủ: máy chủ tự điền như người không thấy giá (giá trên dòng thuộc dự án)
+	if p := jsval.AsMap(product); p != nil && ow.with(h, p).any() {
+		hf := ow.with(h, p)
+		f, srcH, err := s.fillAdd(ctx, a, ow, hf, maDA, p)
 		if err != nil {
 			return nil, err
+		}
+		// số vừa điền từ nguồn bị ẩn theo chủ: dòng sẽ lưu phải còn bị ẩn các nhóm đó
+		if !ow.hideOf(addedLine(f)).covers(srcH.and(hf)) {
+			return nil, apperr.Forbidden(msgSrcLech)
 		}
 		product = f
 	}
 	if p := jsval.AsMap(product); p != nil && cr != nil {
-		f, sl, err := s.fillAddCat(ctx, a, cr, maDA, p, soLuong)
+		f, sl, err := s.fillAddCat(ctx, a, cr, ow, maDA, p, soLuong)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +166,7 @@ func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product,
 	if err != nil {
 		return nil, err
 	}
-	return newCatView(cr, lineTabs).line(stripLine(r, h)), nil
+	return newCatView(cr, lineTabs).line(ow.line(stripLine(r, h))), nil
 }
 
 // AddBlankLineFor: AddBlankLine cho người gọi a.
@@ -170,27 +199,51 @@ func (s *Service) UpdateLineFor(ctx context.Context, a *actor.Actor, lineID, fie
 	if err != nil {
 		return nil, err
 	}
+	ow, err := s.ownerOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	var next *omap.Map // người có luật theo chủ: định danh dòng sau khi sửa (nguồn điền giá)
 	if f := jsval.AsMap(fields); f != nil && s.access != nil && a != nil {
-		g, err := s.scopeUpdate(ctx, a, h, lineID, f)
+		hl := h
+		if ow != nil {
+			if hl, next, f, err = s.ownerHideUpdate(ctx, ow, h, lineID, f); err != nil {
+				return nil, err
+			}
+		}
+		g, pf, err := s.scopeUpdate(ctx, a, hl, lineID, f, next)
 		if err != nil {
+			return nil, err
+		}
+		if err := ow.srcCheck(next, pf); err != nil {
 			return nil, err
 		}
 		fields = g
 	}
 	if cr != nil {
-		g, err := s.catScopeUpdate(ctx, cr, lineID, jsval.AsMap(fields))
+		g, pf, err := s.catScopeUpdate(ctx, cr, lineID, jsval.AsMap(fields), next)
 		if err != nil {
+			return nil, err
+		}
+		if err := ow.srcCheck(next, pf); err != nil {
 			return nil, err
 		}
 		if g != nil {
 			fields = g
 		}
 	}
+	if f := jsval.AsMap(fields); f != nil && ow != nil {
+		g, err := s.ownerRefill(ctx, ow, lineID, f) // đổi nguồn của dòng đang bị ẩn giá theo chủ
+		if err != nil {
+			return nil, err
+		}
+		fields = g
+	}
 	r, err := s.UpdateLine(ctx, lineID, fields)
 	if err != nil {
 		return nil, err
 	}
-	return newCatView(cr, lineTabs).line(stripLine(r, h)), nil
+	return newCatView(cr, lineTabs).line(ow.line(stripLine(r, h))), nil
 }
 
 // DeleteLineFor: DeleteLine; người không thấy giá xoá dòng thì nhớ bản đầy đủ để hoàn tác (thêm lại dòng) không mất giá.
@@ -203,8 +256,12 @@ func (s *Service) DeleteLineFor(ctx context.Context, a *actor.Actor, lineID any)
 	if err != nil {
 		return nil, err
 	}
+	ow, err := s.ownerOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	var old *omap.Map
-	if h.any() || cr != nil {
+	if h.any() || cr != nil || ow != nil {
 		if old, err = s.catOldLine(ctx, lineID); err != nil {
 			return nil, err
 		}
@@ -212,6 +269,9 @@ func (s *Service) DeleteLineFor(ctx context.Context, a *actor.Actor, lineID any)
 			if err := catCheckRow(cr, jsval.S(old.Val("nhom")), "delete"); err != nil {
 				return nil, err
 			}
+		}
+		if ow.hideOf(old).any() { // dòng bị ẩn giá theo người tạo: xoá làm lộ chênh lệch ở tờ bìa / đơn mua hàng
+			return nil, apperr.Forbidden(msgAnDoi)
 		}
 		if !h.any() && !newCatView(cr, lineTabs).blanks(old) {
 			old = nil // không có gì bị che: hoàn tác gửi đủ dữ liệu
@@ -232,7 +292,11 @@ func (s *Service) SaveLineAsProductFor(ctx context.Context, a *actor.Actor, line
 		if err != nil {
 			return nil, err
 		}
-		if h.gia {
+		ow, err := s.ownerOf(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if h = ow.with(h, p); h.gia || h.ban { // dòng có giá bị ẩn theo chủ nguồn: như không thấy giá
 			p = p.Clone()
 			for _, k := range []string{"gia", "donGiaVon", "donGiaBan"} {
 				p.Delete(k)
@@ -342,8 +406,10 @@ func sameVal(a, b any, num bool) bool {
 	return jsval.S(a) == jsval.S(b)
 }
 
-// scopeUpdate: fields sau khi áp quyền mục nhỏ. Không vướng gì -> chính f (không đọc database).
-func (s *Service) scopeUpdate(ctx context.Context, a *actor.Actor, h lineHide, lineID any, f *omap.Map) (*omap.Map, error) {
+// scopeUpdate: fields sau khi áp quyền mục nhỏ. Không vướng gì -> chính f (không đọc database). src khác nil (người có luật
+// theo chủ): chọn sản phẩm thì giá điền theo định danh dòng sau khi sửa (extra.spId, mã, tên của src), không theo f riêng.
+// Trả kèm sản phẩm + nhóm số máy chủ vừa điền.
+func (s *Service) scopeUpdate(ctx context.Context, a *actor.Actor, h lineHide, lineID any, f, src *omap.Map) (*omap.Map, priceFill, error) {
 	locked := map[string]bool{}
 	for _, fd := range lineFields {
 		if f.Has(fd.key) && s.itemLocked(ctx, a, fd.items) {
@@ -360,23 +426,28 @@ func (s *Service) scopeUpdate(ctx context.Context, a *actor.Actor, h lineHide, l
 	// chọn sản phẩm khác cho dòng (pickProduct): gửi mã kèm giá mà người không thấy giá không thể biết
 	pick := f.Has("maSP") && (f.Has("donGiaVon") || f.Has("chietKhau") || f.Has("donGiaBan"))
 	drop := (h.von && (f.Has("chietKhau") || f.Has("giamGiaNcc") || f.Has("extra"))) || (h.gia && (f.Has("donGiaVon") || f.Has("lnPct"))) ||
-		(h.any() && pick)
+		(h.ban && (f.Has("donGiaBan") || f.Has("lnPct") || f.Has("donGiaVon"))) || (h.any() && pick)
+	var pf priceFill
 	if !drop && len(locked) == 0 {
-		return f, nil
+		return f, pf, nil
 	}
 	rows, err := s.repo.FindLine(ctx, lineID)
 	if err != nil {
-		return nil, err
+		return nil, pf, err
 	}
 	if len(rows) == 0 || rows[0] == nil {
-		return f, nil // dòng đã mất: hàm lõi trả null
+		return f, pf, nil // dòng đã mất: hàm lõi trả null
 	}
 	cur := lineToObj(rows[0])
 	out := f.Clone()
 	var sp *omap.Map
 	if pick {
-		if sp, err = s.findProduct(ctx, nil, f.Val("maSP"), f); err != nil {
-			return nil, err
+		rid, ma, like := f.Val("recordId"), f.Val("maSP"), f
+		if src != nil { // giá theo đúng nguồn được lưu (srcFix đã chuyển recordId vào extra.spId)
+			rid, ma, like = jsval.AsMap(src.Val("extra")).Val("spId"), src.Val("maSP"), src
+		}
+		if sp, err = s.findProduct(ctx, rid, ma, like); err != nil {
+			return nil, pf, err
 		}
 	}
 	if h.von {
@@ -390,12 +461,25 @@ func (s *Service) scopeUpdate(ctx context.Context, a *actor.Actor, h lineHide, l
 		out.Delete("donGiaVon")
 		out.Delete("lnPct")
 	}
+	if h.ban { // giữ giá bán đang lưu; chọn sản phẩm thì điền theo sản phẩm ngay dưới
+		out.Delete("donGiaBan")
+		out.Delete("lnPct")
+	}
 	if pick && h.any() {
 		fillFromProduct(out, sp, h)
+		if sp != nil {
+			if von, _, _ := linePrice(sp); von != 0 {
+				pf = priceFill{sp, h}
+			}
+		}
 		// không có giá để điền: giữ giá bán đang lưu, không ghi 0
 		if h.gia && out.Has("donGiaBan") && qscore.N(out.Val("donGiaBan")) == 0 {
 			out.Delete("donGiaBan")
 		}
+	}
+	// giá bán bị ẩn mà giá vốn đổi: ghim giá bán đang lưu (không tính lại từ %LN)
+	if h.ban && out.Has("donGiaVon") && !out.Has("donGiaBan") {
+		out.Set("donGiaBan", cur.Val("donGiaBan"))
 	}
 	for _, fd := range lineFields {
 		v, ok := out.Get(fd.key)
@@ -405,17 +489,17 @@ func (s *Service) scopeUpdate(ctx context.Context, a *actor.Actor, h lineHide, l
 		if sameVal(v, cur.Val(fd.key), fd.num) || (fd.key != "maSP" && sp != nil && sameVal(v, productVal(sp, fd.key), fd.num)) {
 			continue // gửi lại giá trị đang lưu, hoặc giá trị đi kèm sản phẩm vừa chọn
 		}
-		return nil, deniedErr(fd.label)
+		return nil, pf, deniedErr(fd.label)
 	}
 	if out.Has("extra") {
 		ne, ce := jsval.AsMap(out.Val("extra")), jsval.AsMap(cur.Val("extra"))
 		for _, fd := range extraFields {
 			if locked["extra."+fd.key] && !sameVal(ne.Val(fd.key), ce.Val(fd.key), fd.num) {
-				return nil, deniedErr(fd.label)
+				return nil, pf, deniedErr(fd.label)
 			}
 		}
 	}
-	return out, nil
+	return out, pf, nil
 }
 
 // keepDxGiam: extra gửi lên với dxGiam lấy theo bản đang lưu. Không có gì phải giữ / bỏ -> chính extra gửi lên.
@@ -469,7 +553,7 @@ func productVal(sp *omap.Map, k string) any {
 
 // fillFromProduct: đặt các khoá giá đang bị ẩn của p theo sản phẩm sp (sửa tại chỗ). Không có sản phẩm / sản phẩm chưa có giá
 // -> không đổi gì. Giá bán chỉ thay khi người gửi không biết: 0, hoặc bằng giá đại lý (giaDongTuSP_ của giao diện lùi về giá
-// đại lý khi không thấy giá bán lẻ).
+// đại lý khi không thấy giá bán lẻ), hoặc đang bị ẩn giá bán (h.ban: luôn theo sản phẩm).
 func fillFromProduct(p, sp *omap.Map, h lineHide) {
 	if sp == nil {
 		return
@@ -483,9 +567,11 @@ func fillFromProduct(p, sp *omap.Map, h lineHide) {
 	}
 	if h.gia {
 		p.Set("donGiaVon", von)
-		if cur := qscore.N(p.Val("donGiaBan")); cur == 0 || cur == qscore.N(sp.Val("donGiaVon")) {
+		if cur := qscore.N(p.Val("donGiaBan")); h.ban || cur == 0 || cur == qscore.N(sp.Val("donGiaVon")) {
 			p.Set("donGiaBan", ban)
 		}
+	} else if h.ban {
+		p.Set("donGiaBan", ban)
 	}
 }
 
@@ -532,8 +618,10 @@ func (s *Service) findProduct(ctx context.Context, recordID, ma any, like *omap.
 func normCode(v any) string { return strings.ToLower(jsval.Trim(jsval.S(v))) }
 
 // fillAdd: bản sao payload thêm dòng với các khoá giá đang bị ẩn do máy chủ điền: nhân bản / hoàn tác xoá (payload là 1 dòng)
-// lấy theo dòng nguồn (dòng vừa xoá hoặc đang có của dự án), còn lại theo sản phẩm trong danh mục; không tìm thấy -> 0.
-func (s *Service) fillAdd(ctx context.Context, a *actor.Actor, h lineHide, maDA any, p *omap.Map) (*omap.Map, error) {
+// lấy theo dòng nguồn (dòng vừa xoá hoặc đang có của dự án), còn lại theo sản phẩm trong danh mục, không có sản phẩm thì theo công
+// tác nguồn (ow, quyền theo người tạo); không tìm thấy -> 0. Người có luật theo chủ (ow khác nil): ghi extra.spId / extra.ctId
+// theo nguồn đã dùng; trả kèm nhóm bị ẩn theo chủ của nguồn đó (để kiểm dòng sẽ lưu còn bị ẩn).
+func (s *Service) fillAdd(ctx context.Context, a *actor.Actor, ow *ownerView, h lineHide, maDA any, p *omap.Map) (*omap.Map, lineHide, error) {
 	out := p.Clone()
 	if h.von {
 		out.Set("chietKhau", 0.0)
@@ -544,11 +632,17 @@ func (s *Service) fillAdd(ctx context.Context, a *actor.Actor, h lineHide, maDA 
 			out.Set("lnPct", 0.0)
 		}
 	}
+	if h.ban {
+		out.Delete("donGiaBan")
+		if out.Has("lnPct") {
+			out.Set("lnPct", 0.0)
+		}
+	}
 	rid := p.Val("recordId")
 	if !jsval.Truthy(rid) && (p.Has("maDA") || p.Has("thanhTienBan")) {
 		lines, err := s.GetLines(ctx, maDA)
 		if err != nil {
-			return nil, err
+			return nil, lineHide{}, err
 		}
 		if src := bestLine(append(s.deleted.list(delKey(a, maDA)), lines...), p); src != nil {
 			if h.von {
@@ -558,18 +652,55 @@ func (s *Service) fillAdd(ctx context.Context, a *actor.Actor, h lineHide, maDA 
 			if h.gia {
 				out.Set("donGiaVon", src.Val("donGiaVon")).Set("lnPct", src.Val("lnPct"))
 			}
-			return out, nil
+			if h.ban {
+				out.Set("donGiaBan", src.Val("donGiaBan"))
+			}
+			copyIdent(out, src) // giá của dòng nguồn chỉ đi cùng định danh của chính dòng đó
+			return out, ow.hideOf(src), nil
 		}
 	}
 	if h.von && out.Has("extra") {
 		out.Set("extra", keepDxGiam(out.Val("extra"), nil))
 	}
+	if ow != nil && !jsval.Truthy(rid) {
+		rid = jsval.AsMap(p.Val("extra")).Val("spId") // nguồn như hideOf: recordId, không có thì extra.spId
+	}
 	sp, err := s.findProduct(ctx, rid, jsval.Or(p.Val("ma"), p.Val("maSP")), p)
 	if err != nil {
-		return nil, err
+		return nil, lineHide{}, err
+	}
+	if sp == nil {
+		ct := ow.ctSource(p)
+		fillFromCt(out, ct, h)
+		if ct == nil || ow == nil {
+			return out, lineHide{}, nil
+		}
+		setExtra(out, "ctId", jsval.S(ct.Val("id")))
+		return out, ow.ctHide(jsval.S(ct.Val("nguoiTao"))), nil
 	}
 	fillFromProduct(out, sp, h)
-	return out, nil
+	if ow == nil {
+		return out, lineHide{}, nil
+	}
+	setExtra(out, "spId", jsval.S(sp.Val("recordId")))
+	return out, ow.prodHide(prodKey(sp)), nil
+}
+
+// copyIdent: đặt định danh nguồn của payload thêm dòng out (sửa tại chỗ) theo dòng nguồn src (dạng lineToObj): mã, tên, thông số,
+// thương hiệu, đơn vị, extra.spId / ctId (không có thì bỏ) - giá chép từ dòng nguồn không mang sang định danh khác do client đặt.
+func copyIdent(out, src *omap.Map) {
+	out.Set("ma", src.Val("maSP"))
+	if out.Has("maSP") {
+		out.Set("maSP", src.Val("maSP"))
+	}
+	for _, k := range []string{"ten", "moTa", "kichThuoc", "thuongHieu", "dvt"} {
+		out.Set(k, src.Val(k))
+	}
+	out.Delete("ctId")
+	ex := jsval.AsMap(src.Val("extra"))
+	for _, k := range []string{"spId", "ctId"} {
+		setExtra(out, k, jsval.S(ex.Val(k)))
+	}
 }
 
 // bestLine: dòng nguồn giống p nhất (cùng mã, hoặc cùng tên khi không có mã). Không có -> nil.

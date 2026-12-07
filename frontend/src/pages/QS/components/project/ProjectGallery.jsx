@@ -3,6 +3,7 @@ import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { showTab } from '../../state/store'
 import { safeUrl_, money, qbNorm_ } from '../../lib/format.js'
+import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { mediaUrl } from '../../api/files'
 import { dezonUrl_, nenTangOf } from '../../lib/dashModel.js'
 import ProjectDetail from './ProjectDetail'
@@ -240,7 +241,7 @@ export default function ProjectGallery() {
                 </div>}
                 <div className="qs-pg-bg">
                   <b>[{st ? st.n : '…'} SKU]</b>
-                  {!tongOn ? null : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
+                  {!tongOn ? null : st && st.n && st.an ? <> · <b title={AN_TONG_TIP(st.an)}>—</b></> : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
                 </div>
                 </div>
               </div>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money } from '../../lib/format'
-import { anVon_ } from '../../lib/purchase'
+import { anVon_, anTong_, anDong_ } from '../../lib/purchase'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import { PUR_CLS, fmtDateTime_, imgSrc1_, larkLbl_, larkCls_ } from './adminUtil'
@@ -38,6 +38,7 @@ function PurBody({ o, onClose, onResolve }) {
   const scls = PUR_CLS[o.status] || 'pending'
   const items = o.items || []
   const an = anVon_(o)   // máy chủ che tiền: bỏ cột giá và khối tổng
+  const anT = an || anTong_(o)   // có dòng bị ẩn giá theo người tạo (an 'chu'): bỏ khối tổng, ô của dòng có _an để trống
   return (
     <>
       <div className="qsa-pur-head">
@@ -72,14 +73,14 @@ function PurBody({ o, onClose, onResolve }) {
                 <td>{it.thuongHieu || ''}</td>
                 <td className="c">{it.dvt || ''}</td>
                 <td className="n">{it.sl || 0}</td>
-                {!an && <><td className="n">{money(it.donGia)}</td>
-                <td className="n b">{money(it.thanhTien)}</td></>}
+                {!an && <><td className="n">{anDong_(it, 'donGia') ? '' : money(it.donGia)}</td>
+                <td className="n b">{anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td></>}
               </tr>
             )) : <tr><td colSpan={an ? 6 : 8} className="qsa-empty" style={{ padding: 18 }}>Đơn không có sản phẩm.</td></tr>}
           </tbody>
         </table>
       </div>
-      {!an && <div className="qsa-pur-tot">
+      {!anT && <div className="qsa-pur-tot">
         <div><span>Tạm tính ({o.soSp || 0} SP)</span><b>{money(o.tongTruocVat)} đ</b></div>
         <div><span>VAT {o.vatPct || 0}%</span><b>{money(o.vat)} đ</b></div>
         <div className="grand"><span>TỔNG THANH TOÁN</span><b>{money(o.total)} đ</b></div>

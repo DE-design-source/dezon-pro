@@ -6,7 +6,7 @@ import { money, fmtDate, safeUrl_, ptQty } from '../../../lib/format.js'
 import { SP_ALWAYS, spColVal_, spEditRaw_, spColW_, spKey_, fmtDateTime_, spMauCss_ } from './spModel'
 import { spInlineSave, spPrivateCopy } from './spActions'
 import SpImgCell from './SpImgCell'
-import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl } from './spItems'
+import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl, spRowHid, spRowKhoa, spChuLyDo, spNcc } from './spItems'
 
 /* Bảng Danh sách SP (spRenderHead_ / spFilter / spAllCols_ / spInp_ / spNameEdit_ / spEditCell_ / spRowActions_ / spFreeze_ /
    spInitCols_, PUB/sanpham.js:218-293, 597-600, 616-655, 803-856, 920-950, 1488-1666).
@@ -181,7 +181,7 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCoun
                   <input type="checkbox" className="qspl-ck" checked={isSel} onChange={e => on.selToggle(key, e.target.checked)} />
                 </td>
                 {cols.map((c, k) => (
-                  <td key={c.k} className={`${c.cls}${edit && editable(c, p) ? ' edt' : ''}${frzCls(k)}`} style={frz(k)}>
+                  <td key={c.k} className={`${c.cls}${edit && editable(c, p) ? ' edt' : ''}${frzCls(k)}`} style={frz(k)} title={rowLyDo(c, p, edit)}>
                     {edit ? <EditCell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} /> : <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} quickOk={quickOk} />}
                   </td>
                 ))}
@@ -210,7 +210,16 @@ function thCls(c) {
   const cl = c.cls || '', hl = cl.indexOf('sp-hl') >= 0 ? ' sp-hl' : ''   // 3 cột giá: tiêu đề tô màu nổi bật
   if (cl.indexOf('num') >= 0) return 'num' + hl; if (cl.indexOf('ct') >= 0) return 'ct' + hl; if (cl.indexOf('thumbcol') >= 0) return 'thumbcol'; return hl.trim()
 }
-function editable(c, p) { return (!!c.e || c.kind === 'thumb') && !p.spChung && !spLockCol(c.k) }
+/* Ô bị ẩn theo người tạo (khoá "_an" của dòng): hiện trống, không cho sửa; bị bỏ sửa theo người tạo / NCC ("_khoa"): chỉ xem */
+const rowLock = (c, p) => spRowKhoa(p, c.e ? c.e.col : c.k)
+function editable(c, p) { return (!!c.e || c.kind === 'thumb') && !p.spChung && !spLockCol(c.k) && !rowLock(c, p) }
+/* title của ô bị ẩn (luôn có) / chỉ bị khoá sửa (khi đang sửa nhanh, hoặc cột luôn sửa được) theo người tạo / NCC */
+function rowLyDo(c, p, edit) {
+  if (p.spChung || (!c.e && c.kind !== 'thumb' && c.kind !== 'giaDaiLy')) return undefined
+  const col = c.e ? c.e.col : c.k
+  if (spRowHid(p, col)) return spChuLyDo(col, spNcc(p), true)
+  return (edit || SP_ALWAYS[col]) && !spLockCol(c.k) && rowLock(c, p) ? spChuLyDo(col, spNcc(p), false) : undefined
+}
 
 /* Ô hiển thị (cột ở chế độ xem) */
 function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
@@ -229,13 +238,13 @@ function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
       const n = skuCount(p)
       return <span className={`qspl-sku${n > 1 ? ' multi' : ''}`} title={n > 1 ? n + ' biến thể cùng mã ' + (p.ma || '') : 'Chỉ 1 biến thể'}>{n}</span>
     }
-    case 'giaDaiLy': return money(p.donGiaBan)   // 3 cột giá (sp-hl): chỉ số, không chữ "đ"
+    case 'giaDaiLy': return spRowHid(p, 'giaDaiLy') ? <Dash /> : money(p.donGiaBan)   // 3 cột giá (sp-hl): chỉ số, không chữ "đ"
     case 'nguoiTao': return p.nguoiTao ? <span className="qspl-who">{p.nguoiTao}</span> : <Dash />
     case 'ngayTao': return p.ngayTao ? fmtDate(p.ngayTao) : <Dash />
     case 'nguoiSua': return p.nguoiSua ? <span className="qspl-who" title={'Lúc ' + fmtDateTime_(p.ngayCapNhat)}>{p.nguoiSua}</span> : <Dash />
     default: {
       const col = c.e.col
-      if (SP_ALWAYS[col] && quickOk && !spLockCol(col)) return <SpInp p={p} e={c.e} val={spEditRaw_(p, col)} />   // chiết khấu: luôn sửa được
+      if (SP_ALWAYS[col] && quickOk && !spLockCol(col) && !rowLock(c, p)) return <SpInp p={p} e={c.e} val={spEditRaw_(p, col)} />   // chiết khấu: luôn sửa được
       const v = spColVal_(p, col)
       if (SP_ALWAYS[col]) return v === '' ? <Dash /> : <>{v}{c.e.sfx}</>   // chưa được cấp quyền sửa: chỉ xem
       if (c.e.money) return v === '' ? <Dash /> : (c.cls.indexOf('sp-hl') >= 0 ? money(v) : <>{money(v)}<span className="unit">đ</span></>)
@@ -247,12 +256,13 @@ function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
 
 /* Ô ở chế độ Edit (spEditCell_): kho chung chỉ xem; Sản phẩm = 2 ô tên + mã; cột nhập được = ô nhập */
 function EditCell({ c, p, r, on, skuCount, ts }) {
-  if (p.spChung || spLockCol(c.k)) return <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} />
+  if (p.spChung || spLockCol(c.k) || rowLock(c, p)) return <Cell c={c} p={p} r={r} on={on} skuCount={skuCount} ts={ts} />
   if (c.k === 'ten') {
     return (
       <span className="qspl-spin-name" onClick={e => e.stopPropagation()}>
-        <SpInp p={p} e={{ lark: 'TÊN SẢN PHẨM', col: 'ten_sp' }} val={p.ten || ''} bare placeholder="Tên sản phẩm" />
-        {spHideCol('ma_sp') ? null : spLockCol('ma_sp') ? <span className="qspl-code">{p.ma || ''}</span>
+        {spRowKhoa(p, 'ten_sp') ? <b>{p.ten || ''}</b>
+          : <SpInp p={p} e={{ lark: 'TÊN SẢN PHẨM', col: 'ten_sp' }} val={p.ten || ''} bare placeholder="Tên sản phẩm" />}
+        {spHideCol('ma_sp') ? null : (spLockCol('ma_sp') || spRowKhoa(p, 'ma_sp')) ? <span className="qspl-code">{p.ma || ''}</span>
           : <SpInp p={p} e={{ lark: 'MÃ SẢN PHẨM', col: 'ma_sp' }} val={p.ma || ''} bare code placeholder="Mã sản phẩm" />}
       </span>
     )

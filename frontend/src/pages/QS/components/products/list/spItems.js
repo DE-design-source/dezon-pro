@@ -5,6 +5,9 @@
    mọi cột thông số theo ngành (kể cả bảo hành) = thongSo. */
 import { qsCan, qsItem, useQsItem } from '../../../state/qsAccess'
 import { getState } from '../../../state/store'
+import { rowHid, rowHidAny } from '../../../lib/itemCols'
+import { COL2PROP } from '../../../lib/productFields.js'
+import { khoaCo_ } from '../../../lib/lineOwner.js'
 
 const OWN = ['thumb', 'ma_sp', 'duyet', 'sku', 'thuong_hieu', 'nha_cung_cap', 'hang_muc', 'dong_sp', 'nhom_sp', 'gia_ban_le', 'ck_dai_ly_pct',
   'giaDaiLy', 'gia_ban_bo_nguon', 'dvt', 'trang_thai', 'ghi_chu', 'tinh_nang', 'nguoiTao', 'ngayTao', 'nguoiSua']
@@ -27,6 +30,42 @@ const onImport_ = () => getState().tab === 'import'
 /* Cột / trường không được xem, không được sửa (col = cột trong code hoặc khoá cột bảng) */
 export const spHideCol = col => spDeny(spItemOf_(col)) || (onImport_() && !!IMP_COL[col] && impDeny(IMP_COL[col]))
 export const spLockCol = col => spHideCol(col) || spDeny(spItemOf_(col), 'edit')
+
+/* Quyền theo người tạo: cột (khoá cột bảng / cột trong code) của 1 sản phẩm bị máy chủ ẩn ("_an" của object hoặc của raw).
+   3 giá (bán lẻ, %CK, đại lý) suy ra được nhau: ẩn 1 thì coi như ẩn cả 3. */
+const AN_KEY = { gia_ban_le: ['giaBanLe'], ck_dai_ly_pct: ['ckDaiLy'], giaDaiLy: ['donGiaBan', 'donGiaVon', 'gia_dai_ly'],
+  ma_sp: ['ma'], ten_sp: ['ten'], thumb: ['hinhAnh', 'anhTatCa', 'anh_sp'], anh_sp: ['hinhAnh', 'anhTatCa'], tinh_nang: ['tinhNang'],
+  link_datasheet: ['linkDatasheet'], thong_so_file: ['thongSoFile'], huong_dan_lap_dat: ['huongDanLapDat'], file_ban_ve: ['fileBanVe'] }
+const GIA3 = ['gia_ban_le', 'ck_dai_ly_pct', 'giaDaiLy']
+const anKeys_ = col => AN_KEY[col] || (COL2PROP[col] ? [COL2PROP[col]] : [])
+const hid1_ = (p, col) => rowHid(p, col) || rowHid(p.raw, col) || rowHidAny(p, anKeys_(col))
+export function spRowHid(p, col) {
+  if (!p || !(p._an || (p.raw && p.raw._an))) return false
+  if (col === 'gia_dai_ly') col = 'giaDaiLy'
+  return GIA3.indexOf(col) >= 0 ? GIA3.some(c => hid1_(p, c)) : hid1_(p, col)
+}
+/* Ô col của sản phẩm không sửa được theo người tạo / giá theo NCC: bị ẩn, hoặc có trong "_khoa" (của object hoặc raw).
+   Khoá giá đại lý thì khoá cả giá bán lẻ và %CK (suy ra nhau, như chuQuyen_) */
+export function spRowKhoa(p, col) {
+  if (!p) return false
+  if (spRowHid(p, col)) return true
+  if (col === 'gia_dai_ly') col = 'giaDaiLy'
+  if (khoaCo_(p, [col].concat(anKeys_(col)))) return true
+  return (col === 'gia_ban_le' || col === 'ck_dai_ly_pct') && khoaCo_(p, ['giaDaiLy', 'gia_dai_ly', 'donGiaBan', 'donGiaVon'])
+}
+/* Giá đại lý / giá bán lẻ của sản phẩm bị ẩn theo người tạo (cùng nhóm 3 giá) */
+export const spGiaHid = p => spRowHid(p, 'giaDaiLy')
+
+/* Câu giải thích ô bị ẩn / khoá theo "_an" / "_khoa". Máy chủ không nói lý do: cột giá và Nhà cung cấp còn có thể do
+   giới hạn xem giá theo nhà cung cấp, nên câu nói cả hai khả năng. ncc = nhà cung cấp đang lưu của sản phẩm. */
+const NCC_COL = { gia_ban_le: 1, ck_dai_ly_pct: 1, giaDaiLy: 1, gia_dai_ly: 1, gia_ban_bo_nguon: 1, nha_cung_cap: 1 }
+export function spChuLyDo(col, ncc, xem) {
+  const chu = 'chưa được cấp quyền ' + (xem ? 'xem' : 'sửa') + ' trường này của sản phẩm do người khác tạo'
+  if (!NCC_COL[col]) return 'Bạn ' + chu
+  const n = String(ncc == null ? '' : ncc).trim()
+  return 'Bạn chưa được mở xem giá ' + (n ? 'nhà cung cấp ' + n : 'sản phẩm chưa ghi nhà cung cấp') + ' (hoặc ' + chu + ')'
+}
+export const spNcc = p => (!p ? '' : (p.ncc != null ? p.ncc : (p.raw && p.raw.nha_cung_cap) || ''))
 
 /* Phần thô (3.1) của Danh sách sản phẩm: cột dgnt / dg của công tác */
 const PT_ITEM = { dgnt: 'ptDgnt', dg: 'ptDg' }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money, fmtDate } from '../../lib/format'
-import { anVon_ } from '../../lib/purchase'
+import { anVon_, anTong_, anDong_ } from '../../lib/purchase'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import { DX_TEN_, dxStatusCls_, fmtDateTime_ } from './adminUtil'
@@ -40,6 +40,7 @@ function DxBody({ o, onClose, onResolve }) {
   const isCK = o.loai !== 'tt'
   const items = o.items || []
   const an = anVon_(o)   // máy chủ che tiền và %: bỏ các cột đó và khối tổng
+  const anT = an || anTong_(o)   // có dòng bị ẩn giá theo người tạo (an 'chu'): bỏ khối tổng, ô của dòng có _an để trống
   let head, rows, tot
   if (isCK) {
     head = (
@@ -51,10 +52,10 @@ function DxBody({ o, onClose, onResolve }) {
         <td className="c">{i + 1}</td>
         <td><b>{it.ten || ''}</b>{it.ma ? <span className="qsa-pur-code">{it.ma}</span> : null}</td>
         <td className="c">{it.dvt || ''}</td><td className="n">{it.sl || 0}</td>
-        {!an && <><td className="n">{money(it.donGiaGoc)}</td>
-        <td className="c"><b className="qsa-dx-pct">{it.pct || 0}%</b></td>
-        <td className="n">{money(it.donGia)}</td>
-        <td className="n b">{money(it.thanhTien)}</td></>}
+        {!an && <><td className="n">{anDong_(it, 'donGiaGoc') ? '' : money(it.donGiaGoc)}</td>
+        <td className="c">{anDong_(it, 'pct') ? '' : <b className="qsa-dx-pct">{it.pct || 0}%</b>}</td>
+        <td className="n">{anDong_(it, 'donGia') ? '' : money(it.donGia)}</td>
+        <td className="n b">{anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td></>}
       </tr>
     )) : <tr><td colSpan={an ? 4 : 8} className="qsa-empty" style={{ padding: 18 }}>Phiếu không có dòng nào.</td></tr>
     tot = (
@@ -69,8 +70,8 @@ function DxBody({ o, onClose, onResolve }) {
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c b">{it.ten || ('Đợt ' + (i + 1))}</td>
-        {!an && <><td className="c"><b className="qsa-dx-pct">{it.pct || 0}%</b></td>
-        <td className="n b">{money(it.thanhTien)}</td></>}
+        {!an && <><td className="c">{anDong_(it, 'pct') ? '' : <b className="qsa-dx-pct">{it.pct || 0}%</b>}</td>
+        <td className="n b">{anT || anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td></>}
         <td className="c">{it.ngay ? fmtDate(it.ngay) : '—'}</td>
         <td>{it.ghiChu || ''}</td>
       </tr>
@@ -99,7 +100,7 @@ function DxBody({ o, onClose, onResolve }) {
       <div className="qsa-tblwrap qsa-pur-tblwrap">
         <table className="qsa-pur-tbl"><thead>{head}</thead><tbody>{rows}</tbody></table>
       </div>
-      {!an && <div className="qsa-pur-tot">{tot}</div>}
+      {!anT && <div className="qsa-pur-tot">{tot}</div>}
       {o.status === 'Chờ duyệt' ? (
         <div className="qsa-pur-act">
           <button type="button" className="qsa-btn ghost sm danger" onClick={() => { onResolve(o.ma, false); onClose() }}>Từ chối</button>

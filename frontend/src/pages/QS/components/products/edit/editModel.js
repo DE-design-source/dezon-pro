@@ -111,6 +111,22 @@ export function speFieldDef_(f, raw, L2C, specs){
   return {lark:lark, label:label, type:type, req:req, opts:hmOpts||opts, ph:ph, col:col, vs:f[6]==='vs', init:val};
 }
 
+/* Quyền theo người tạo / giá theo nhà cung cấp của 1 sản phẩm (raw từ GET /products/:key hoặc p.raw của danh mục): máy chủ liệt kê tên cột
+   bị ẩn ("_an", số đã thành 0, chuỗi "") và bị bỏ quyền sửa ("_khoa"). Ba giá suy ra nhau: ẩn một là ẩn cả ba;
+   khoá giá đại lý thì khoá cả giá bán lẻ và %CK. Khoá có mà không phải mảng (nguồn mơ hồ) -> coi như mọi cột đều vướng.
+   Trả {an(col), khoa(col), co}: an = không xem (hiện "—", không gửi), khoa = chỉ xem (không gửi). */
+var GIA3_=['gia_ban_le','ck_dai_ly_pct','gia_dai_ly'];
+export function chuQuyen_(raw){
+  var r=raw||{}, an={}, khoa={}, anHet=false, khoaHet=false;
+  if(r._an!=null){ if(Array.isArray(r._an)) r._an.forEach(function(c){ an[String(c)]=1; }); else anHet=true; }
+  if(r._khoa!=null){ if(Array.isArray(r._khoa)) r._khoa.forEach(function(c){ khoa[String(c)]=1; }); else khoaHet=true; }
+  if(GIA3_.some(function(c){ return an[c]; })) GIA3_.forEach(function(c){ an[c]=1; });
+  if(khoa.gia_dai_ly){ khoa.gia_ban_le=1; khoa.ck_dai_ly_pct=1; }
+  var co=anHet||khoaHet||Object.keys(an).length>0||Object.keys(khoa).length>0;
+  var anF=function(c){ return anHet||!!an[c]; };
+  return {co:co, an:anF, khoa:function(c){ return khoaHet||anF(c)||!!khoa[c]; }};
+}
+
 /* vsApplyHM_ (nhap.js:249-268) cho modal Sửa (hienHetKhiTrong=1): ô thông số theo hạng mục đang chọn.
    Trả {lark: {on, order, label, star, opts}} cho các ô có data-vs. Bản gốc khi đổi hạng mục trong modal lấy ngành dự phòng
    theo ô Ngành của tab Nhập (impLoai_); ở đây dùng ngành của chính SP đang sửa (cùng kết quả khi tab Nhập đang ở ngành đó). */

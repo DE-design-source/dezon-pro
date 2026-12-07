@@ -173,23 +173,28 @@ func (s *Service) anDS(ctx context.Context, an spAn, list []*omap.Map) []*omap.M
 
 // VisibleProductsErr: danh mục sản phẩm a được thấy. Không bị ẩn gì -> trả CHÍNH list; có ẩn -> slice mới, sản phẩm là bản sao
 // đã bỏ số (list không bị sửa). Sản phẩm trả về dùng chung giữa các lần gọi: chỉ đọc. Lỗi đọc quyền -> nil + lỗi.
+// Sau đó cắt theo người tạo (owner_scope.go): dòng bị cắt là bản sao riêng, không vào bản nhớ.
 func (s *Service) VisibleProductsErr(ctx context.Context, a *actor.Actor, list []*omap.Map) ([]*omap.Map, error) {
 	an, err := s.anCua(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	if an == 0 {
-		return list, nil
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return nil, err
 	}
-	return s.anDS(ctx, an, list), nil
+	if an != 0 {
+		list = s.anDS(ctx, an, list)
+	}
+	return chuDS(list, moiBoChu(chu)), nil
 }
 
-// VisibleProducts như VisibleProductsErr, lỗi đọc quyền -> ẩn hết số (đóng).
+// VisibleProducts như VisibleProductsErr, lỗi đọc quyền -> ẩn hết số và mọi mục của sản phẩm người khác tạo (đóng).
 func (s *Service) VisibleProducts(ctx context.Context, a *actor.Actor, list []*omap.Map) []*omap.Map {
 	out, err := s.VisibleProductsErr(ctx, a, list)
 	if err != nil {
 		logger.Error("danh mục", "đọc quyền số nhạy cảm lỗi:", err.Error())
-		return s.anDS(ctx, anVon|anGia, list)
+		return chuDS(s.anDS(ctx, anVon|anGia, list), moiBoChu(dongHet{a.U}))
 	}
 	return out
 }
@@ -200,21 +205,29 @@ func (s *Service) visibleAny(ctx context.Context, a *actor.Actor, list []any, nh
 	if err != nil {
 		return nil, err
 	}
-	if an == 0 {
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if an == 0 && chu == nil {
 		return list, nil
 	}
 	ms := make([]*omap.Map, len(list))
 	for i, p := range list {
 		ms[i] = jsval.AsMap(p)
 	}
-	if nho {
+	switch {
+	case an == 0:
+	case nho:
 		ms = s.anDS(ctx, an, ms)
-	} else {
+	default:
 		sh := map[string]*omap.Shape{}
 		for i, p := range ms {
 			ms[i] = anSP(p, an, sh)
 		}
 	}
+	b := moiBoChu(chu)
+	ms = khoaDS(chuDS(ms, b), ms, b)
 	out := make([]any, len(ms))
 	for i, p := range ms {
 		out[i] = p
@@ -243,14 +256,28 @@ func (s *Service) GetDbProductFor(ctx context.Context, a *actor.Actor, key any) 
 	if err != nil {
 		return nil, err
 	}
-	if an == 0 {
-		return r, nil
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return nil, err
 	}
-	out := r.Clone()
-	for c, g := range cotNhayCam {
-		if an&g != 0 && out.Has(c) {
-			out.Set(c, 0.0)
+	out := r
+	if an != 0 {
+		out = r.Clone()
+		for c, g := range cotNhayCam {
+			if an&g != 0 && out.Has(c) {
+				out.Set(c, 0.0)
+			}
 		}
+	}
+	b, owner := moiBoChu(chu), chuDong(r)
+	if bo := b.an(owner); bo != nil {
+		out = catCot(out, bo)
+	}
+	if k := b.khoaCotDS(r, owner); len(k) > 0 {
+		if out == r {
+			out = r.Clone()
+		}
+		out.Set("_khoa", k)
 	}
 	return out, nil
 }
@@ -284,7 +311,7 @@ func lsNhayCam(field string) spAn {
 	return cotNhayCam[categories.ColOf(field)]
 }
 
-// GetProductHistoryFor: lịch sử không còn dòng đổi giá bị ẩn.
+// GetProductHistoryFor: lịch sử không còn dòng đổi giá bị ẩn, không còn dòng của cột bị ẩn theo người tạo.
 func (s *Service) GetProductHistoryFor(ctx context.Context, a *actor.Actor, ma any) ([]any, error) {
 	r, err := s.GetProductHistory(ctx, ma)
 	if err != nil {
@@ -294,12 +321,21 @@ func (s *Service) GetProductHistoryFor(ctx context.Context, a *actor.Actor, ma a
 	if err != nil {
 		return nil, err
 	}
-	if an == 0 {
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	bo, err := s.anLichSu(ctx, moiBoChu(chu), ma)
+	if err != nil {
+		return nil, err
+	}
+	if an == 0 && bo == nil {
 		return r, nil
 	}
 	out := []any{}
 	for _, h := range r {
-		if an&lsNhayCam(jsval.AsString(jsval.AsMap(h).Val("field"))) == 0 {
+		f := jsval.AsString(jsval.AsMap(h).Val("field"))
+		if an&lsNhayCam(f) == 0 && !bo[mucCot(lsCot(f))] {
 			out = append(out, h)
 		}
 	}
@@ -374,10 +410,10 @@ func (s *Service) suaData(ctx context.Context, a *actor.Actor, key, data any) (a
 			}
 		}
 	}
-	if out == d {
-		return data, nil
+	if out != d {
+		data = out
 	}
-	return out, nil
+	return s.suaChu(ctx, a, key, data) // quyền theo người tạo (owner_scope.go)
 }
 
 // luuO: 1 nhãn của thân SaveDbProduct có mục bị bỏ.
@@ -394,7 +430,7 @@ type luuO struct {
 //   - Tạo mới: giá bị ẩn thì bỏ; giá chỉ bị bỏ quyền sửa -> 403, trừ khi tab Nhập dữ liệu của tài khoản có ô giá đó. Cột khác
 //     theo quyền thêm của tab (bản sao / biến thể mang nguyên giá trị của sản phẩm gốc).
 //
-// Không bị bỏ mục nào -> trả chính data, không đọc database.
+// Sau đó lọc theo người tạo của dòng sẽ được cập nhật (luuChu). Không bị bỏ mục nào -> trả chính data, không đọc database.
 func (s *Service) luuData(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
 	if s.access == nil {
 		return data, nil
@@ -404,6 +440,15 @@ func (s *Service) luuData(ctx context.Context, a *actor.Actor, data *omap.Map) (
 			return data, nil
 		}
 	}
+	data, err := s.luuMuc(ctx, a, data)
+	if err != nil {
+		return nil, err
+	}
+	return s.luuChu(ctx, a, data)
+}
+
+// luuMuc: phần quyền mục nhỏ của luuData.
+func (s *Service) luuMuc(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
 	an, err := s.anCua(ctx, a)
 	if err != nil {
 		return nil, err
@@ -513,10 +558,10 @@ func (s *Service) dongTrung(ctx context.Context, data *omap.Map) (*omap.Map, err
 	return ex[0], nil
 }
 
-// suaMuc: 403 khi mục (không gắn cột) của tab Danh sách sản phẩm bị bỏ quyền sửa.
-func (s *Service) suaMuc(ctx context.Context, a *actor.Actor, item, nhan string) error {
+// suaMuc: 403 khi mục (không gắn cột) của tab Danh sách sản phẩm bị bỏ quyền sửa, kể cả theo người tạo của sản phẩm key.
+func (s *Service) suaMuc(ctx context.Context, a *actor.Actor, key any, item, nhan string) error {
 	if s.access != nil && a != nil && s.itemDenied(ctx, a, "sanpham", item, "edit") {
 		return khongDuocSua(nhan)
 	}
-	return nil
+	return s.suaMucChu(ctx, a, key, item, nhan)
 }

@@ -84,6 +84,9 @@ func (s *Service) RequestDeleteProducts(ctx context.Context, a *actor.Actor, ite
 	if err != nil {
 		return nil, err
 	}
+	if err := s.chanYeuCauXoa(ctx, a, list); err != nil {
+		return nil, err
+	}
 	who, err := s.tenNguoi(ctx, a)
 	if err != nil {
 		return nil, err

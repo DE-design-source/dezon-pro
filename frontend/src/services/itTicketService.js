@@ -1,6 +1,6 @@
 /* Yêu cầu hỗ trợ gửi từ nút "Báo lỗi" (Dezbot) tới phòng IT: lớp mỏng trên REST /api/v1/it/tickets (pages/IT/api.js).
    Phiếu lưu trên máy chủ (source 'report'); trang IT cập nhật trạng thái + tiến độ, người báo xem lại ở tab "Đã gửi". */
-import { createTicket, listMyTickets } from '../pages/IT/api'
+import { createTicket, listMyTickets, listStaff, listTickets } from '../pages/IT/api'
 import { readToken } from '../pages/QS/api/http'
 
 const EVT = 'siteflow-it-reported-change'
@@ -15,13 +15,17 @@ export function dataUrlBytes(u) {
   return Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0)
 }
 
-/* data: {title, desc, priority, category, requester, requesterUsername, page, images: [{name, data: dataURL}]}.
+/* data: {title, desc, priority, category, requester, requesterUsername, page, images: [{name, data: dataURL}],
+   fixers: [{name, username}] (người sửa lỗi, trống = phòng IT tự phân công)}.
+   Người sửa lỗi gửi thành vai trò "Nhân sự thực thi" (như CreateTicketModal) để bảng xử lý hiện "Phụ trách"; máy chủ báo cho họ.
    Trả về phiếu máy chủ (fromServer); lỗi ném lại (reportErrorText đổi thành câu tiếng Việt) */
 export async function addReport(data) {
+  const fixers = data.fixers || []
   const t = await createTicket({
     title: data.title, desc: data.desc || '', priority: data.priority, category: data.category,
     requester: data.requester || '', requesterUsername: data.requesterUsername || '',
     images: (data.images || []).slice(0, 8), source: 'report', page: data.page || '',
+    ...(fixers.length ? { roles: [{ label: 'Nhân sự thực thi', people: fixers.map(p => ({ name: p.name, username: p.username })) }] } : {}),
   })
   try { window.dispatchEvent(new Event(EVT)) } catch { /* bỏ qua */ }
   return t
@@ -29,6 +33,11 @@ export async function addReport(data) {
 
 /* Phiếu người đang đăng nhập đã gửi, mới nhất trước */
 export const loadReports = () => listMyTickets()
+/* Phiếu người đang đăng nhập được giao (tên đăng nhập có trong vai trò, khoá assigned của máy chủ), mới nhất trước.
+   Người không có quyền IT xem / theo dõi phiếu được giao ở đây (trang /it cần quyền IT) */
+export const loadAssigned = () => listTickets().then(r => r.tickets.filter(t => t.assigned))
+/* Tài khoản đang hoạt động của công ty để chọn người sửa lỗi: [{username, name, department, role, it}] */
+export const loadStaff = () => listStaff()
 
 /* Báo khi vừa gửi xong phiếu (trong trang) + hỏi lại định kỳ (mặc định 30 s, bỏ qua khi tab đang ẩn).
    Gọi khi hộp Báo lỗi đang mở; trả về hàm huỷ */

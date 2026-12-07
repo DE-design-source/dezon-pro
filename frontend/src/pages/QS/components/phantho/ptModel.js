@@ -6,7 +6,7 @@
    ptSheetGrid_ / ptSheetSua_ bangtinh.js:306-343 · CT_DEMUC_CHON / ctDeMucNhan_ 541-542 · ctHangMucList_ 721-726 · CT_MODE_LBL 727
    ctGrpParse_ / ctGrpText_ 944-966 · ctPrev_ (phần tính) 1033-1044 · ctFormRead_ (phần dựng dữ liệu) 1086-1100 · spPTAll_ / ptXlsRows_ sanpham.js:1300-1355 */
 import { money, ptN, ptR0, ptR2, ptQty } from '../../lib/format.js'
-import { PT_LOAI, PT_ROMAN, ptLoaiGop_, ptSecLoai_, ptVal_, ptLibDg_, ctOf_, ptCanEditF_, ptHs_, ptAutoKL_, ptMkPct_, ptMoTaHien_, ptDgCK_ } from '../../lib/phantho.js'
+import { PT_LOAI, PT_ROMAN, ptLoaiGop_, ptSecLoai_, ptVal_, ptLibDg_, ctOf_, ptCanEditF_, ptHs_, ptAutoKL_, ptMkPct_, ptMoTaHien_, ptDgCK_, ctAn_ } from '../../lib/phantho.js'
 import { nodeName } from '../../lib/tree.js'
 import { ctDeMucOf_, ptLoaiLabel_ } from '../breakdown/catalog/catalogModel'
 
@@ -59,9 +59,19 @@ export const PT_SORTKEY = { noidung: 'n', moTa: 'moTa', maBanVe: 'maBanVe', maSP
   khoiluong: 'kl', giaNCC: 'giaNCC', ckNT: 'ckNT', dgnt: 'dgnt', dg: 'dg', ckKH: 'ckKH', trangThai: 'trangThai', ghichu: 'gc' }
 const PT_SORT_NUM = ['cd', 'cr', 'cc', 'hs', 'kl', 'giaNCC', 'ckNT', 'dgnt', 'dg', 'ckKH']
 
+/* Quyền theo người tạo ở bảng Phần thô của dự án: máy chủ đặt 0 + khoá cuối "_an" cho dòng lấy từ công tác bị ẩn giá (dgnt, dg, giaNCC,
+   ckNT, mkPct, ckKH, lnPct) và cho hạng mục kiểu diện tích ("up" = đơn giá chung). Ô của cột suy từ khoá bị ẩn để trống, không sửa được;
+   ô của nhóm còn thấy vẫn sửa được như máy chủ cho (ptEdit không đụng khoá bị ẩn, máy chủ tự tính lại %LN). Tổng: số ẩn = 0 nên tự bỏ */
+const PT_AN_LN = ['dgnt', 'dg', 'ckKH']
+const PT_AN_COT = { giaNCC: ['giaNCC'], ttCost: ['giaNCC'], ckNT: ['ckNT'], dgnt: ['dgnt'], ttnt: ['dgnt'], mkPct: ['mkPct', 'dgnt', 'dg'],
+  dg: ['dg'], ckKH: ['ckKH'], dgCK: ['dg', 'ckKH'], tt: ['dg', 'ckKH'], markup: PT_AN_LN, margin: PT_AN_LN, lnvnd: PT_AN_LN }
+export const ptItAn_ = (it, k) => (PT_AN_COT[k] || []).some(f => ctAn_(it, f))
+export const ptSecAn_ = sec => !!sec && sec.mode === 'area' && ctAn_(sec, 'up')
+
 // giá trị 1 ô theo khoá cột (để lọc & sao chép)
 export function ptCellVal_(sec, it, k) {
   const s = v => (v == null ? '' : String(v))
+  if (ptItAn_(it, k)) return ''
   switch (k) {
     case 'noidung': return String(it.n || '')
     case 'dongSP': return String(sec.t || '').split('\n')[0]
@@ -75,14 +85,15 @@ export function ptRowPass_(filter, sec, it) {
   return ks.every(k => ptCellVal_(sec, it, k).trim() === f[k])
 }
 // cột này có cột dữ liệu để sửa không (bản gốc chỉ kiểm có nhóm + có trường)
-export function ptCellEditable_(phanTho, si, key) {
+export function ptCellEditable_(phanTho, si, key, ii) {
   const f = PT_CELL_F[key]; if (!f) return false
-  return !!(phanTho || [])[si]
+  const sec = (phanTho || [])[si]; if (!sec) return false
+  return !(ii != null && sec.items && ptItAn_(sec.items[ii], key))   // giá ẩn theo người tạo: không sửa
 }
 // Tô màu điều kiện (3 luật như bảng Bóc tách)
 export function ptCfClass_(cf, sec, it) {
   const r = cf || {}; let c = ''
-  if (sec.mode !== 'item') return ''
+  if (sec.mode !== 'item' || (Array.isArray(it._an) && it._an.length)) return ''   // giá ẩn theo người tạo: không tô theo số 0 giả
   const tt = ptN(it._tt), ttnt = ptN(it._ttnt), dg = ptN(it.dg), kl = ptN(it._kl)
   if (r.ln0 && (tt - ttnt) < 0) c += ' cf-red'
   if (r.noPrice && !dg) c += ' cf-yellow'
@@ -133,7 +144,7 @@ export function ptSheetSecVals_(sec, si, st) {
     stt: PT_ROMAN[si], noidung: String(sec.t || ''), khoiluong: (st.sumKL && mot) ? btQty_(st.sumKL) : '',
     ttCost: btMoney_(st.ttCost), dgnt: btMoney_(secDgnt), ttnt: btMoney_(st.ttnt), lnvnd: btMoney_(ln),
     margin: st.tt ? btPct_(ln / st.tt * 100) : '', markup: st.ttnt ? btPct_(ln / st.ttnt * 100) : '',
-    dg: sec.mode === 'area' ? btMoney_(sec.up) : ((sumDG && mot) ? btMoney_(sumDG) : ''),
+    dg: sec.mode === 'area' ? (ptSecAn_(sec) ? '' : btMoney_(sec.up)) : ((sumDG && mot) ? btMoney_(sumDG) : ''),
     dgCK: sec.mode === 'area' ? '' : ((sumDGCK && mot) ? btMoney_(sumDGCK) : ''), tt: btMoney_(st.tt),
   }
 }
@@ -142,7 +153,7 @@ const btNum_ = v => (v == null || v === '' ? '' : String(v).replace('.', ','))
 export function ptSheetItemVals_(sec, it, pos) {
   const isItem = sec.mode === 'item', tt = it._tt, ttnt = it._ttnt, l = isItem ? (tt - ttnt) : 0
   const anh = ptInfoImgsRaw_({ anh: it.anh })
-  return {
+  const v = {
     stt: String(pos + 1), maBanVe: String(it.maBanVe || ''), dongSP: String(sec.t || '').split('\n')[0], maSP: String(it.maSP || ''),
     noidung: String(it.n || ''), moTa: ptMoTaHien_(it.moTa), ncc: String(it.ncc || ''), hinhAnh: anh.length ? (anh.length + ' ảnh') : '', dvt: String(it.dvt || ''),
     dimL: btNum_(it.cd), dimB: btNum_(it.cr), dimH: btNum_(it.cc), heso: btNum_(it.hs),
@@ -153,13 +164,16 @@ export function ptSheetItemVals_(sec, it, pos) {
     markup: (isItem && ttnt) ? btPct_(l / ttnt * 100) : '', margin: (isItem && tt) ? btPct_(l / tt * 100) : '',
     lnvnd: isItem ? btMoney_(l) : '', trangThai: String(it.trangThai || ''), ghichu: String(it.gc || ''),
   }
+  Object.keys(PT_AN_COT).forEach(k => { if (ptItAn_(it, k)) v[k] = '' })
+  return v
 }
-// Ô này sửa được không (ptSheetSua_): trả tên trường hoặc null. m = {k:'sec'|'it', si}
+// Ô này sửa được không (ptSheetSua_): trả tên trường hoặc null. m = {k:'sec'|'it', si, ii?} (ii: dòng, để khoá ô giá ẩn theo người tạo)
 export function ptSheetSua_(phanTho, m, key) {
   const sec = (phanTho || [])[m.si]; if (!sec) return null
-  if (m.k === 'sec') { if (key === 'noidung') return 't'; if (key === 'dg' && sec.mode === 'area') return 'up'; return null }
+  if (m.k === 'sec') { if (key === 'noidung') return 't'; if (key === 'dg' && sec.mode === 'area' && !ptSecAn_(sec)) return 'up'; return null }
   const f = PT_CELL_F[key]; if (!f) return null
   if (f === 'n') return f
+  if (m.ii != null && sec.items && ptItAn_(sec.items[m.ii], key)) return null
   return ptCanEditF_(sec, f) ? f : null
 }
 // cột chỉ nội bộ (giá vốn, lợi nhuận) - theo cột "Ẩn trong xuất báo giá" của file mẫu

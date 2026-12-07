@@ -5,7 +5,8 @@ import { MrootPortal } from '../../common/Mroot'
 import { COLS, TK_RO_COL, TK_LN_QUICK } from '../../../lib/columns.js'
 import { ttBan_ } from '../../../lib/calc.js'
 import { money, pctIn_ } from '../../../lib/format.js'
-import { cellOk } from './tkModel'
+import { cellOk, cellAn } from './tkModel'
+import { cellKhoaChu } from '../../../lib/lineOwner.js'
 import { qsToast as toast } from '../../common/dialogs'
 import { qsHasCats, useQsItem } from '../../../state/qsAccess'
 import { colDenied, colEditableAt, openQsTab } from '../../../lib/itemCols.js'
@@ -31,7 +32,7 @@ export default function BulkBar({ lines, floors, sheetCo, act, onClear, tab = op
   const close = () => setPop(null)
   const ids = lines.map(l => l.lineId)
   /* Quyền theo hạng mục: chỉ áp cho dòng mà cột còn sửa được ở hạng mục của dòng (tab không đặt hạng mục: mọi dòng như cũ) */
-  const suaDuoc = k => (k === 'tang' || !qsHasCats(tab) ? lines : lines.filter(l => colEditableAt(tab, k, l.nhom)))
+  const suaDuoc = k => (k === 'tang' || !qsHasCats(tab) ? lines : lines.filter(l => colEditableAt(tab, k, l.nhom))).filter(l => !cellAn(l, k) && !cellKhoaChu(l, k))   // ô ẩn theo người tạo, NCC / thương hiệu / mã của dòng bị ẩn giá: không sửa
   function lnRun(v) {
     v = pctIn_(v)
     if (v == null) { toast('Chưa nhập % lợi nhuận'); return }

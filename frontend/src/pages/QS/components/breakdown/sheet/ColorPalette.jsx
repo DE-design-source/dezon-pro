@@ -4,16 +4,19 @@ import QsIcon from '../../common/QsIcon'
 import StatusView from '../../common/StatusView'
 import { useMoreOnScroll } from '../../common/useMoreOnScroll'
 import { qbNorm_ } from '../../../lib/format.js'
-import { MAU_HO, mauTip, lineMau, swatchBg } from '../../../lib/paintColor.js'
+import { MAU_HO, mauTip, lineMau, swatchBg, coRgb } from '../../../lib/paintColor.js'
 import { loadPaintColors, mauBrand } from './mauModel'
 import '../../common/common.css'
 import './ColorPalette.css'
 
 const PAGE = 240
-/* Kiểu xem bảng màu (nhớ theo trình duyệt, chỉ là tuỳ chọn hiển thị): mọi kiểu đều hiện đủ tên / mã, chữ dài thì xuống dòng */
-const VIEWS = [['lon', 'Ô lớn'], ['vua', 'Ô vừa'], ['nho', 'Ô nhỏ'], ['ds', 'Danh sách']]
-const VIEW_KEY = 'qs_mau_view'
-const viewDau = () => { try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some(x => x[0] === v) ? v : 'vua' } catch (e) { return 'vua' } }
+/* Kiểu xem bảng màu (nhớ theo trình duyệt, chỉ là tuỳ chọn hiển thị): mọi kiểu đều hiện đủ tên / mã, chữ dài thì xuống dòng.
+   "Bảng màu" (mặc định): ô tô kín màu, tên + mã in trên ô, chia nhóm theo họ màu */
+const VIEWS = [['bang', 'Bảng màu'], ['lon', 'Ô lớn'], ['vua', 'Ô vừa'], ['nho', 'Ô nhỏ'], ['ds', 'Danh sách']]
+const VIEW_KEY = 'qs_mau_view2'
+const viewDau = () => { try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some(x => x[0] === v) ? v : 'bang' } catch (e) { return 'bang' } }
+/* Ô màu sáng thì chữ tối, ô tối thì chữ trắng (độ sáng cảm nhận theo RGB); màu thiếu RGB vẽ gạch chéo nên chữ tối */
+const mauSang = c => !coRgb(c) || (c.r * 299 + c.g * 587 + c.b * 114) / 1000 > 150
 /* Ô màu: màu chưa có mã (thiếu RGB / HEX trong bảng màu hãng) vẽ gạch chéo, vẫn chọn được */
 const Sw = ({ c, sm }) => { const bg = swatchBg(c); return <span className={`qs-mau-sw${sm ? ' sm' : ''}${bg ? '' : ' none'}`} style={bg ? { background: bg } : undefined} /> }
 const HO_TEN = {}
@@ -101,7 +104,7 @@ export default function ColorPalette({ line, add = false, onPick, onClose }) {
     if (i < 0) return
     if (i >= lim) { setLim(Math.ceil((i + 1) / PAGE) * PAGE); return }
     jump.current = false
-    const el = bodyRef.current && bodyRef.current.querySelector('.qs-mau-tile.on')
+    const el = bodyRef.current && bodyRef.current.querySelector('.qs-mau-tile.on, .qs-mau-bt.on')
     if (el) el.scrollIntoView({ block: 'center' })
   }, [shown, lim, sel])
 
@@ -109,12 +112,58 @@ export default function ColorPalette({ line, add = false, onPick, onClose }) {
   const pick = c => { onPick(c, brand); onClose() }
   const brands = st.kind === 'ok' ? st.d.brands : []
 
+  /* Ô kiểu "Bảng màu": tô kín màu, tên + mã in trên ô */
+  const tileBang = (c, i) => {
+    const bg = swatchBg(c)
+    return (
+      <button type="button" key={c.code + '|' + (c.effect || '') + '|' + i} className={`qs-mau-bt${mauSang(c) ? ' sang' : ''}${bg ? '' : ' none'}${sel === c ? ' on' : ''}`}
+        style={bg ? { background: bg } : undefined} title={mauTip({ ...c, ma: c.code, ten: c.name })} onClick={() => setSel(c)} onDoubleClick={() => pick(c)}>
+        <span className="qs-mau-btn">{c.name || c.code}</span>
+        <span className="qs-mau-btc">{c.code}{c.effect ? ' · ' + c.effect : ''}</span>
+      </button>
+    )
+  }
   let body
   if (st.kind === 'loading') body = <StatusView kind="loading" message={'Đang tải bảng màu ' + brand + '…'} />
   else if (st.kind === 'error') body = <StatusView kind="error" title="Không tải được bảng màu" message={st.msg} onRetry={() => setN(v => v + 1)} />
   else if (!all.length) body = <StatusView kind="empty" icon="color" title={'Hãng ' + brand + ' chưa có bảng màu'} message={brands.length ? 'Chọn hãng khác ở ô Hãng phía trên.' : 'Bảng màu chưa được nạp lên máy chủ.'} />
   else if (!shown.length) body = <StatusView kind="empty" icon="search" title="Không tìm thấy màu" message={'Không có màu khớp "' + q.trim() + '"' + (ho ? ' trong họ màu ' + HO_TEN[ho].toLowerCase() : '') + '.'} />
-  else {
+  else if (view === 'bang' && !ho && !qn) {
+    /* Tổng quan (như trang bảng màu của hãng): mỗi họ màu 1 khối 3 cột, 12 màu rải đều từ sáng tới đậm; bấm "Xem cả họ" để lọc */
+    const g = {}
+    shown.forEach(c => { (g[c.ho] = g[c.ho] || []).push(c) })
+    const khoi = MAU_HO.filter(([k]) => g[k]).map(([k]) => [k, g[k]]).concat(g[''] ? [['', g['']]] : [])
+    body = (
+      <div className="qs-mau-ov">
+        {khoi.map(([k, ds]) => {
+          const m = k ? Math.min(12, ds.length) : ds.length   // màu chưa có mã: không lọc riêng được nên hiện hết
+          const mau = Array.from({ length: m }, (x, i) => ds[m > 1 ? Math.round(i * (ds.length - 1) / (m - 1)) : 0])
+          return (
+            <div key={k || 'none'} className="qs-mau-ovk">
+              <div className="qs-mau-ovh">
+                <b>{HO_TEN[k] || 'Chưa có mã màu'} <i>{ds.length}</i></b>
+                {k && <button type="button" onClick={() => setHo(k)}>Xem cả họ</button>}
+              </div>
+              <div className="qs-mau-ovg">{mau.map((c, i) => tileBang(c, i))}</div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  } else if (view === 'bang') {
+    const o = []
+    let hoTruoc = null
+    shown.slice(0, lim).forEach((c, i) => {
+      if (!ho && c.ho !== hoTruoc) { hoTruoc = c.ho; o.push(<div key={'h|' + c.ho + '|' + i} className="qs-mau-bh">{HO_TEN[c.ho] || 'Chưa có mã màu'}</div>) }
+      o.push(tileBang(c, i))
+    })
+    body = (
+      <>
+        <div className="qs-mau-bang">{o}</div>
+        {shown.length > lim && <div ref={moreRef} className="qs-mau-more">Đang hiện {lim} / {shown.length} màu, kéo xuống để xem thêm</div>}
+      </>
+    )
+  } else {
     body = (
       <>
         <div className={`qs-mau-grid v-${view}`}>

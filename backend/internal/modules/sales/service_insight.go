@@ -1107,12 +1107,18 @@ func (s *Service) GetInsights(ctx context.Context, a *actor.Actor, id float64) (
 	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
-	if _, err := s.leadOr404(ctx, id); err != nil {
+	lead, err := s.leadOr404(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	r, err := s.repo.LatestInsight(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if an, err := s.insightAn(ctx, a, lead, r, nil, false); err != nil {
+		return nil, err
+	} else if an { // bản do người khác lập kèm tổng bán người xem không được thấy: như chưa có, người xem tự lập bản của mình
+		r = nil
 	}
 	var out any
 	if r != nil {
@@ -1135,7 +1141,8 @@ func (s *Service) UpdateInsight(ctx context.Context, a *actor.Actor, id float64,
 	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
-	if _, err := s.leadOr404(ctx, id); err != nil {
+	lead, err := s.leadOr404(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	content, ok := body.Val("content").(*omap.Map)
@@ -1146,7 +1153,11 @@ func (s *Service) UpdateInsight(ctx context.Context, a *actor.Actor, id float64,
 	if err != nil {
 		return nil, err
 	}
-	if cur == nil {
+	an, err := s.insightAn(ctx, a, lead, cur, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	if cur == nil || an {
 		return nil, apperr.NotFound("Chưa có bản phân tích để sửa")
 	}
 	if g := body.Val("generatedAt"); !jsval.IsNullish(g) && !sameTime(jsval.Str(g), jsval.Str(cur.Val("ngay_tao"))) {
@@ -1158,6 +1169,9 @@ func (s *Service) UpdateInsight(ctx context.Context, a *actor.Actor, id float64,
 		return nil, apperr.BadRequest("Hành động chính không được để trống")
 	}
 	c.Set("editedBy", s.displayName(ctx, a)).Set("editedAt", s.now().UTC().Format(time.RFC3339))
+	if def != nil && def.Has(insightGiaTri) { // giữ dấu tổng bán đã đưa vào prompt (insightAn)
+		c.Set(insightGiaTri, def.Val(insightGiaTri))
+	}
 	row, err := s.repo.UpdateInsight(ctx, jsval.ToNumber(cur.Val("id")), omap.Of("noi_dung", c))
 	if err != nil {
 		return nil, err
@@ -1258,7 +1272,7 @@ func (s *Service) gather(ctx context.Context, a *actor.Actor, id float64, body *
 	now := s.now().In(vn)
 	in := &insightIn{today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, vn), lead: lead, start: start, extra: extra,
 		by: s.displayName(ctx, a)}
-	if in.quote, err = s.getQuote(ctx, lead); err != nil {
+	if in.quote, err = s.getQuoteFor(ctx, a, lead); err != nil { // theo quyền của a: tổng bán bị ẩn không vào nội dung gửi AI
 		return nil, err
 	}
 	if in.acts, err = s.repo.ListActivities(ctx, id); err != nil {
@@ -1297,7 +1311,11 @@ func (s *Service) GenerateInsights(ctx context.Context, a *actor.Actor, id float
 	if err != nil {
 		return nil, err
 	}
-	if prev != nil {
+	an, err := s.insightAn(ctx, a, in.lead, prev, in.quote, true)
+	if err != nil {
+		return nil, err
+	}
+	if prev != nil && !an { // bản người xem không được thấy: không trả lại trong thời gian chờ, lập bản mới theo quyền người xem
 		// bấm lập liên tục (hoặc 2 tab cùng bấm): trả bản vừa lập, không gọi Gemini thêm
 		if t, err := time.Parse(time.RFC3339Nano, jsval.Str(prev.Val("ngay_tao"))); err == nil {
 			if age := s.now().Sub(t); age >= 0 && age < insightCooldown {
@@ -1319,6 +1337,7 @@ func (s *Service) GenerateInsights(ctx context.Context, a *actor.Actor, id float
 		choice = c.model
 	}
 	content, engine, model, warning, _ := s.runAI(ctx, s.useModel(ctx, choice), aiSystemFor(guide), in.prompt(rules), rules, in.today)
+	content = content.Clone().Set(insightGiaTri, in.giaTriQS())
 	row := omap.Of("khach_hang_id", id, "noi_dung", content, "cong_cu", engine, "mo_hinh", model, "nguon", in.sources(),
 		"canh_bao", warning, "nguoi_tao", a.UID, "ngay_tao", s.now().UTC().Format(time.RFC3339Nano))
 	out, err := s.repo.InsertInsight(ctx, row)

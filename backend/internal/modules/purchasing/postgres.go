@@ -98,3 +98,8 @@ func (r *pgRepo) ResolveProposal(ctx context.Context, ma any, patch *omap.Map) (
 	upd, err := r.db.Update(ctx, tblDeXuat, database.Eq("ma_de_xuat", ma)+"&trang_thai=eq."+jsval.EncodeURIComponent(ttChoDuyet), patch)
 	return len(upd), err
 }
+
+func (r *pgRepo) ProjectExists(ctx context.Context, maDA any) (bool, error) {
+	rows, err := r.db.Select(ctx, "du_an", database.SelectOpt{Select: "ma_da", Filter: database.Eq("ma_da", maDA), Limit: 1})
+	return len(rows) > 0, err
+}

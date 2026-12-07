@@ -42,16 +42,22 @@ export function bgPTSecs_(ctx){
   if(!bgPTOn_(ctx)||!ctx.cur) return [];
   return (ctx.phanTho||[]).map(function(sec){
     var st=ptSecTotals(sec);
-    return { ten:String(sec.t||'Hạng mục').split('\n')[0], tt:st.tt,
+    var s={ ten:String(sec.t||'Hạng mục').split('\n')[0], tt:st.tt,
       items:(sec.items||[]).map(function(it){
-        return { n:String(it.n||'').split('\n')[0]||String(it.n||''), dvt:it.dvt||'', kl:it._kl,
+        var o={ n:String(it.n||'').split('\n')[0]||String(it.n||''), dvt:it.dvt||'', kl:it._kl,
           // báo giá in đơn giá SAU chiết khấu khách (khớp thành tiền _tt); dòng không phải item giữ dg
           dg:(it._dgCK!=null?it._dgCK:ptN(it.dg)), tt:it._tt, dgnt:ptN(it.dgnt), ttnt:it._ttnt, gc:it.gc||'',
           // các cột khác của bảng Phần thô cho chip cột riêng của trang Phần thô (bgCfg.colPT)
           dgGoc:ptN(it.dg), moTa:it.moTa||'', maBanVe:it.maBanVe||'', maSP:it.maSP||'', ncc:it.ncc||'', anh:it.anh||'',
           cd:it.cd, cr:it.cr, cc:it.cc, hs:it.hs, giaNCC:ptN(it.giaNCC), ttCost:it._ttCost, ckNT:it.ckNT, mkPct:ptMkPct_(it),
           ckKH:it.ckKH, trangThai:it.trangThai||'', dongSP:String(sec.t||'').split('\n')[0] };
+        // ô bị ẩn theo người tạo: gửi kèm để file xuất để trống thay vì in 0
+        if(Array.isArray(it._an)&&it._an.length) o._an=it._an.slice();
+        return o;
       }) };
+    // tổng hạng mục bị ẩn ("up")
+    if(Array.isArray(sec._an)&&sec._an.length) s._an=sec._an.slice();
+    return s;
   }).filter(function(x){ return x.items.length; });
 }
 export function bgPTRows_(ctx){ return bgPTSecs_(ctx).reduce(function(a,s){ return a+s.items.length; },0); }
@@ -93,20 +99,25 @@ export function coverAutoOf_(stt, ctx){ var n=0, t=0;
   if(stt==='3.1'||stt==='3'){ try{ var g=ptComputeAll(ctx.phanTho||[], ctx.ptVat).grand; if(g){ n++; t+=g; } }catch(e){ ptErr=String((e&&e.message)||e); } }
   var r={n:n, tien:Math.round(t)}; if(ptErr) r.ptErr=ptErr;
   return r; }
-export function coverLeafVal_(c, ctx){ var a=coverAutoOf_(c.stt, ctx); return (a.n && !bgOpt_(ctx.bgCfg).tay[c.stt]) ? a.tien : (Number(c.chiPhi)||0); }
+// Mục tờ bìa bị ẩn chi phí theo người tạo (máy chủ đặt 0 + "_an":["chiPhi"]): số giả, không hiện, không tính tỷ trọng, không sửa
+export function coverAn_(c){ return !!(c && Array.isArray(c._an) && c._an.indexOf('chiPhi')>=0); }
+export const COVER_AN_MSG='Mục này có dữ liệu bị ẩn giá theo người tạo nên không xem / sửa được chi phí';
+export function coverLeafVal_(c, ctx){ if(coverAn_(c)) return 0; var a=coverAutoOf_(c.stt, ctx); return (a.n && !bgOpt_(ctx.bgCfg).tay[c.stt]) ? a.tien : (Number(c.chiPhi)||0); }
 // bgCfg.tay mới khi bật / tắt "sửa tay" của 1 mục
 export function coverTayMap_(bgCfg, stt, on){ var t=Object.assign({},bgOpt_(bgCfg).tay); if(on) t[stt]=1; else delete t[stt]; return t; }
 // nhãn cạnh ô chi phí ở chế độ Chỉnh sửa: '' | 'tay' | 'auto'
 export function coverTag_(c, ctx){ var a=coverAutoOf_(c.stt, ctx); if(!a.n) return {loai:'', n:0, tien:0};
   return {loai: bgOpt_(ctx.bgCfg).tay[c.stt] ? 'tay' : 'auto', n:a.n, tien:a.tien}; }
+// an: {stt: 1} các mục lá bị ẩn chi phí (coverAn_): cost giữ 0 để cộng / chụp như máy chủ, nơi hiển thị để trống
 export function coverCosts(ctx){
-  var cover=ctx.cover||[], cost={};
+  var cover=ctx.cover||[], cost={}, an={};
   cover.forEach(function(c){
+    if(coverAn_(c) && !coverHasChild(cover, c.stt)) an[c.stt]=1;
     if(coverHasChild(cover, c.stt)){ var s=0; cover.forEach(function(d){ if(d.stt!==c.stt && String(d.stt).indexOf(c.stt+'.')===0 && !coverHasChild(cover, d.stt) && !bgHidden(d.stt, ctx.bgCfg)) s+=coverLeafVal_(d, ctx); }); cost[c.stt]=s; }
     else cost[c.stt]=coverLeafVal_(c, ctx);
   });
   var total=0; cover.forEach(function(c){ if(coverDepth(c.stt)===1 && !bgHidden(c.stt, ctx.bgCfg)) total+=cost[c.stt]; });
-  return {cost:cost,total:total};
+  return {cost:cost,total:total,an:an};
 }
 // Sửa 1 ô tờ bìa (coverEdit, phần giá trị): chiPhi đọc số kiểu VN (kèm bật "sửa tay"), stt chỉ giữ số và dấu chấm
 export function coverEditVal_(field, value){
@@ -296,6 +307,8 @@ export function bgPerSec_(bgPerSec){ return bgPerSec!==false; }
 
 /* ===== MÃ BÁO GIÁ + PHIÊN BẢN (projData.bgHist) ===== */
 export function bgHist_(projData){ var h=projData&&projData.bgHist; return Array.isArray(h)?h:[]; }
+// Phiên bản có tổng bị ẩn theo người tạo (máy chủ đặt 0 + _an:['tong','sub']): không hiện tổng, không tính chênh lệch
+export function bgHistAnTong_(v){ return !!(v&&Array.isArray(v._an)&&v._an.indexOf('tong')>=0); }
 export function bgMa_(cur){ var p=cur||{}; return String(p.maBaoGia||'').trim()||('BG-'+String(p.maDA||'').replace(/^DA-/,'')); }
 export const BG_SNAP_F=['lineId','nhom','tang','khuVuc','maBanVe','maSP','ten','thuongHieu','ncc','moTa','kichThuoc','hinhAnh','dvt',
   'soLuong','donGiaVon','chietKhau','lnPct','donGiaBan','ckKhach','trangThai','ghiChu','extra'];

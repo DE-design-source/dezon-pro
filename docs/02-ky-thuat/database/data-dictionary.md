@@ -210,6 +210,20 @@ Khách hàng 1 tài khoản được thấy ở Kinh doanh (roadmap N25) - migra
 | `updated_by` | `nguoi_sua` | text | không | '' |  | Username of the last editor (or of the account itself when a lead it created was appended). | B |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
 
+## `access_owner_grants` (`phan_quyen_chu`)
+
+Quyền theo người tạo (phân quyền theo chủ dữ liệu) - migration 0078 (2026-12-04), module `backend/internal/modules/access` (`owner.go`), route `GET` / `PUT /api/v1/users/:id/owner-access`. **Tenant-owned, bảng gốc** (thuộc `TenantTables`), 1 dòng / cặp (người xem, chủ); A -> B và B -> A là 2 dòng riêng. Không có dòng = không giới hạn thêm; super không bao giờ bị giới hạn. `PUT` thay toàn bộ dòng của 1 người xem trong 1 transaction. 0 dòng.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE (`company_id`, `viewer_user_id`, `owner_user_id`) | Owning company (of both viewer and owner). | Unique cũng là chỉ mục đọc luật của 1 người xem. |
+| `viewer_user_id` | `nguoi_xem_id` | uuid | không |  | FK CASCADE, CHECK khác `owner_user_id` | Account whose access is limited. | Index `idx_access_owner_grants_viewer_user_id`. |
+| `owner_user_id` | `chu_id` | uuid | không |  | FK CASCADE | Account that created the rows (products.created_by / work_items.created_by hold its username). | Index `idx_access_owner_grants_owner_user_id`. Service: cùng công ty với người xem, không phải super. |
+| `denied_items` | `muc_bo` | jsonb | không | '{}' | CHECK `jsonb_typeof = 'object'` | Denied items {"<module>": {"<tab>": {"<item>": ["view"] \| ["edit"]}}}; item keys come from the access catalog; denying view also denies edit. | jsonb tài liệu nguyên khối; mục chỉ trong danh sách dùng được (tab `qs/sanpham`, xem `GET /users/:id/owner-access` `items`). |
+| `updated_by` | `nguoi_sua` | text | không | '' |  | Username of the last editor. | B |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
+
 ## `lark_report_channels` (`kenh_lark`)
 
 Kênh thông báo Lark theo lịch (roadmap N26) - migration 0059 (2026-11-29), module `backend/internal/modules/larkreport`. **Tenant-owned, bảng gốc** (thuộc `TenantTables`), nhưng chỉ super đọc / ghi qua `/api/v1/lark-channels` và job nền mỗi phút đọc xuyên công ty: mọi lệnh dùng `NoScope`, lệnh theo công ty lọc `company_id` tường minh. Mỗi dòng = 1 bot tuỳ chỉnh trong 1 nhóm Lark của công ty; đến mỗi buổi trong `schedule` máy chủ gửi 1 thẻ tổng hợp thay đổi từ lần gửi thành công trước (tối đa 7 ngày).
@@ -1235,6 +1249,26 @@ Kho khoá/giá trị JSON theo dự án (phần thô, cấu hình báo giá, l�
 | `company_id` | `cong_ty_id` | uuid | có |  | FK | Owning company (tenant) |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last update time |  |
 | `updated_by` | `nguoi_sua` | text | có |  |  | Username of the user who last saved this entry ('' when unknown) |  |
+
+## `project_histories` (`du_an_history`)
+
+Lịch sử sửa thông tin dự án, 1 dòng / trường đổi giá trị (nhãn tiếng Việt, cũ, mới, người sửa), khoá theo MÃ dự án dạng chữ. Từ migration 0080 (2026-12-06), thuộc công ty (`TenantTables`).
+Ghi ở module projects (`service_history.go`: sửa thông tin dự án, duyệt yêu cầu sửa, nhập bổ sung từ dezon.vn), đọc ở báo cáo Lark (`larkreport/changes_projinfo.go`).
+Không sửa dòng; xoá dự án (`DeleteProject`) xoá luôn lịch sử của mã đó trong cùng transaction (database chưa có bảng thì bỏ qua).
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Surrogate primary key (identity) |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK | Owning company (tenant) = company of the project | Lấy theo dự án (super chưa chọn công ty vẫn ghi đúng). Xoá công ty -> CASCADE. |
+| `project_code` | `ma_da` | text | không |  |  | Project code (projects.project_code). Soft reference - no FK by design: history outlives the project | **Tham chiếu mềm**: không khoá ngoại; xoá dự án qua ứng dụng thì xoá tay lịch sử cùng mã. |
+| `field` | `field` | text | không |  |  | Vietnamese label of the changed field (e.g. 'Tên dự án', 'Trạng thái') |  |
+| `old_value` | `old_value` | text | có |  |  | Value before the change, as text ('' when empty) |  |
+| `new_value` | `new_value` | text | có |  |  | Value after the change, as text ('' when empty) |  |
+| `changed_by_id` | `changed_by` | uuid | có |  | FK | users.id of the person who made the change; NULL when unknown or the account was deleted | Xoá tài khoản -> SET NULL. |
+| `changed_by_name` | `changed_by_name` | text | có |  |  | Username snapshot of the person who made the change ('' when unknown) |  |
+| `changed_at` | `changed_at` | timestamp with time zone | không | now() |  | When the change happened (DEFAULT now(); never written by the app) |  |
+
+Index: `idx_project_histories_company_id_project_code_changed_at (company_id, project_code, changed_at)` (báo cáo Lark), `idx_project_histories_changed_by_id (changed_by_id)` (khoá ngoại).
 
 ## `quotation_lines` (`db_bao_gia`)
 

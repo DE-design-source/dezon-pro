@@ -11,6 +11,7 @@ package contracts
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"qspro-backend/internal/shared/actor"
@@ -352,6 +353,82 @@ func CatRulesOf(acc AccessChecker, ctx context.Context, a *actor.Actor, module s
 		return cc.CatRules(ctx, a, module)
 	}
 	return nil, nil
+}
+
+// OwnerChecker (tuỳ chọn của AccessChecker) - chủ: access: quyền theo CHỦ DỮ LIỆU (bảng access_owner_grants, migration 0078):
+// quản trị viên bỏ quyền Xem / Sửa từng mục (khoá mục của catalog.json, vd qs/sanpham#gia_ban_le) của tài khoản người xem trên
+// các dòng do một tài khoản khác tạo (cột created_by = username). Gọi qua OwnerRulesOf.
+type OwnerChecker interface {
+	OwnerRules(ctx context.Context, a *actor.Actor, module string) (OwnerRules, error)
+}
+
+// OwnerRules: luật theo chủ dữ liệu đã tính sẵn của 1 người xem (đọc 1 lần mỗi request).
+//   - Denied(tab, owner, item, action): mục item của tab bị bỏ thao tác action ("" = "view"; bỏ "view" = bỏ mọi thao tác) trên dòng
+//     có người tạo owner (username, so không phân biệt hoa thường). owner "" (dòng không rõ người tạo) / chủ không có luật -> false.
+//   - Has(owner): có ít nhất 1 mục bị bỏ với chủ owner (để bỏ qua nhanh dòng không bị giới hạn).
+type OwnerRules interface {
+	Denied(tab, owner, item, action string) bool
+	Has(owner string) bool
+}
+
+// OwnerKey: khoá chủ dữ liệu của 1 SẢN PHẨM truyền cho OwnerRules.Denied / Has: người tạo (createdBy, username) + nhà cung cấp
+// (trường nha_cung_cap) của sản phẩm, để áp cả giới hạn giá theo nhà cung cấp (bảng access_supplier_scopes, migration 0079).
+// Dòng không phải sản phẩm (công tác, dữ liệu khác) truyền thẳng username: không áp giới hạn theo nhà cung cấp.
+func OwnerKey(createdBy, ncc string) string {
+	return createdBy + ownerNccSep + strings.TrimSpace(ncc)
+}
+
+const ownerNccSep = ""
+
+// OwnerUser: username người tạo trong khoá chủ (OwnerKey hoặc username thường), dùng cho câu báo lỗi / so người xem.
+func OwnerUser(key string) string {
+	if i := strings.Index(key, ownerNccSep); i >= 0 {
+		return key[:i]
+	}
+	return key
+}
+
+// OwnerNcc: nhà cung cấp trong khoá chủ; ok = false khi khoá không phải của sản phẩm (không áp giới hạn theo nhà cung cấp).
+func OwnerNcc(key string) (ncc string, ok bool) {
+	if i := strings.Index(key, ownerNccSep); i >= 0 {
+		return key[i+len(ownerNccSep):], true
+	}
+	return "", false
+}
+
+// OwnerRulesOf: luật theo chủ dữ liệu của a ở module; nil (không lỗi) = không giới hạn gì (super, chưa đặt luật nào, acc không cài).
+// Lỗi đọc quyền trả nguyên: đường ĐỌC báo lỗi (không gửi số 0), đường GHI từ chối.
+func OwnerRulesOf(acc AccessChecker, ctx context.Context, a *actor.Actor, module string) (OwnerRules, error) {
+	if oc, ok := acc.(OwnerChecker); ok && a != nil {
+		return oc.OwnerRules(ctx, a, module)
+	}
+	return nil, nil
+}
+
+// OwnerRulesInheritor (tuỳ chọn của AccessGranter) - chủ: access: subadmin creator vừa tạo tài khoản newUID -> tài khoản mới
+// nhận đúng luật theo người tạo (access_owner_grants) creator đang chịu; creator không phải subadmin / không có luật -> nil.
+// users gọi sau khi tạo; lỗi thì huỷ / khoá tài khoản vừa tạo (như LeadScopeManager.InheritLeadScope).
+type OwnerRulesInheritor interface {
+	InheritOwnerRules(ctx context.Context, creator *actor.Actor, newUID string) error
+}
+
+// OwnerRuleCounter (tuỳ chọn của AccessGranter) - chủ: access: số tài khoản người xem đang có luật theo người tạo (bỏ ít nhất
+// 1 mục) với chủ dữ liệu là tài khoản ownerUID. users gọi trước khi xoá tài khoản: khoá ngoại 0078 xoá luật theo chủ.
+type OwnerRuleCounter interface {
+	OwnerRuleCount(ctx context.Context, ownerUID string) (int, error)
+}
+
+// CreatorNameChecker (tuỳ chọn của AccessGranter) - chủ: access: username đang là người tạo (created_by, không phân biệt hoa
+// thường) của sản phẩm nào đó ở mọi công ty. Giá theo nhà cung cấp (N47) cho người xem thấy giá sản phẩm có người tạo = username
+// của mình: users gọi trước khi tạo tài khoản để tài khoản mới không dùng lại username của tài khoản đã xoá. Lỗi đọc -> không tạo.
+type CreatorNameChecker interface {
+	CreatorNameInUse(ctx context.Context, username string) (bool, error)
+}
+
+// WorkItemLister - chủ: estimates. ctList: thư viện công tác của công ty trong ctx (dạng ctToObj, CHƯA cắt theo quyền, có
+// nguoiTao); chưa có bảng -> []. Dùng để tìm chủ / giá nguồn của dòng Phần thô (projects, quyền theo người tạo). Chỉ đọc.
+type WorkItemLister interface {
+	CtList(ctx context.Context) ([]any, error)
 }
 
 // AccessGranter - chủ: access (chỉ bản Go, N21). Gọi từ users (cửa ngõ Admin*Gated).

@@ -138,6 +138,11 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 			}
 		}
 		if len(ex) > 0 {
+			if y, err := s.khongDoiChu(ctx, a, row, ex[0].Val("id")); err != nil {
+				return nil, err
+			} else if y {
+				return omap.Of("updated", false, "changes", 0.0, "ma", ma, "ten", ten, "id", ex[0].Val("id")), nil
+			}
 			// nội dung sản phẩm đã duyệt bị đổi qua đường này cũng phải duyệt lại
 			if ex[0].Val("da_duyet") == true {
 				row.Set("da_duyet", false).Set("nguoi_duyet", nil).Set("ngay_duyet", nil)
@@ -160,7 +165,12 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 				}
 			}
 			s.cacheClear()
-			s.spHistory(ctx, a, ma, []change{{"CẬP NHẬT (nhập liệu)", "", ten}})
+			ls := []change{{"CẬP NHẬT (nhập liệu)", "", ten}}
+			// N47: đổi NCC qua nhập liệu phải để lại dòng lịch sử, anLichSu dựa vào đó để ẩn giá ghi thời NCC cũ
+			if moi, cu := trimS(row.Val("nha_cung_cap")), trimS(ex[0].Val("nha_cung_cap")); moi != "" && moi != cu {
+				ls = append(ls, change{categories.LabelOf("nha_cung_cap"), cu, moi})
+			}
+			s.spHistory(ctx, a, ma, ls)
 			if !jsval.Truthy(opts.Val("noAudit")) {
 				s.logAudit(ctx, a, "cap_nhat_sp", "Cập nhật SP "+ma+" ("+ten+") qua form Nhập dữ liệu")
 			}
@@ -210,6 +220,30 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 		id = res[0].Val("id")
 	}
 	return omap.Of("created", true, "ma", ma, "ten", ten, "id", id), nil
+}
+
+// khongDoiChu (N47): người có luật theo người tạo lưu trúng sản phẩm id mà sau khi lọc (luuData: cột bị ẩn mang giá trị đang
+// lưu) không cột nào khác giá trị đang lưu -> true: không ghi, không lịch sử, trả updated=false như PATCH. Không có luật: giữ
+// đúng đường của bản Node (luôn cập nhật).
+func (s *Service) khongDoiChu(ctx context.Context, a *actor.Actor, row *omap.Map, id any) (bool, error) {
+	if a == nil {
+		a = actor.From(ctx)
+	}
+	r, err := s.luatChu(ctx, a)
+	if err != nil || r == nil {
+		return false, err
+	}
+	cur, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: database.Eq("id", id), Limit: 1})
+	if err != nil || len(cur) == 0 {
+		return false, err
+	}
+	khac := false
+	row.Each(func(col string, v any) {
+		if !khac && jsval.S(v) != jsval.S(cur[0].Val(col)) {
+			khac = true
+		}
+	})
+	return !khac, nil
 }
 
 // khacHang: hai giá trị thương hiệu / NCC đều có và khác nhau (không phân biệt hoa thường, khoảng trắng).
@@ -303,6 +337,9 @@ func (s *Service) DeleteDbProduct(ctx context.Context, a *actor.Actor, key any) 
 	}
 	if cur == nil {
 		return nil, apperr.New("Không tìm thấy sản phẩm để xoá.")
+	}
+	if err := s.chanXoaChu(ctx, a, cur); err != nil { // quyền theo người tạo (owner_scope.go)
+		return nil, err
 	}
 	id := cur.Val("id")
 	err = s.tx(ctx, func(ctx context.Context) error {
@@ -523,7 +560,7 @@ func (s *Service) CreateProductGated(ctx context.Context, a *actor.Actor, data a
 	if err == nil && r != nil {
 		if r.Val("created") == true {
 			s.baoDuyet(ctx, a, 1, 0, jsval.S(r.Val("ten")))
-		} else {
+		} else if r.Val("updated") == true {
 			s.baoDuyet(ctx, a, 0, 1, jsval.S(r.Val("ten")))
 		}
 	}

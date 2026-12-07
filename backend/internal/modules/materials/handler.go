@@ -253,9 +253,13 @@ func (s *Service) exportSanPham(c *gin.Context) {
 	keys, _ := middleware.BodyMap(c).Val("keys").([]any) // không phải mảng -> null = xuất tất cả
 	rctx := c.Request.Context()
 	bo, err := s.exportBo(rctx, actor.FromGin(c))
+	var chu contracts.OwnerRules
+	if err == nil {
+		chu, err = s.luatChu(rctx, actor.FromGin(c))
+	}
 	var out *ExportResult
 	if err == nil {
-		out, err = s.exportProducts(rctx, keys, bo)
+		out, err = s.exportProducts(rctx, keys, bo, chu)
 	}
 	if err != nil {
 		logger.Error("export SP", "lỗi:", err.Error())

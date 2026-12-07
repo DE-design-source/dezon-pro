@@ -11,7 +11,7 @@ import { lineFmt_, setLineFmt_ } from '../../lib/sheetModel.js'
 import { useQsStore, getState } from '../../state/store'
 import { projDataSet_ } from '../../state/projData'
 import {
-  PT_COLS, PT_CELL_F, PT_NUM_K, ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptSheetSecVals_, ptSheetItemVals_, ptSheetSua_, ptKeyLabel_,
+  PT_COLS, PT_CELL_F, PT_NUM_K, ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptSheetSecVals_, ptSheetItemVals_, ptSheetSua_, ptKeyLabel_, ptSecAn_,
 } from './ptModel'
 import { usePtUi, setPtUi, ptUi } from './ptState'
 import * as A from './ptActions'
@@ -101,7 +101,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
     cellText: (r, k) => String(r.vals[P(k)] == null ? '' : r.vals[P(k)]),
     editText: (r, k) => String(r.vals[P(k)] == null ? '' : r.vals[P(k)]),
     applyEdit: (r, k, text) => {
-      const f = ptSheetSua_(phanTho, { k: 'it', si: r.si }, P(k))
+      const f = ptSheetSua_(phanTho, { k: 'it', si: r.si, ii: r.ii }, P(k))
       if (!f || ptColDenied(P(k))) {                                     // ô chỉ đọc theo kiểu tính của nhóm: không ghi, báo (chữ của ptBulkEditRun_ 1464)
         if (String(text) !== '') toast('Cột này không sửa được')
         return r
@@ -118,7 +118,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
     // ô sửa được theo kiểu tính của nhóm (ptSheetSua_, ro.push bangtinh.js:351-353); SheetBody truyền dòng của từng ô
     editable: (k, r) => {
       if (!PT_CELL_F[P(k)] || suaKeys.split('|').indexOf(P(k)) < 0) return false
-      return r ? !!ptSheetSua_(phanTho, { k: 'it', si: r.si }, P(k)) : true
+      return r ? !!ptSheetSua_(phanTho, { k: 'it', si: r.si, ii: r.ii }, P(k)) : true
     },
     isNumeric: k => !!PT_NUM_K[P(k)],
     isFav: () => false,
@@ -162,7 +162,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
   const cellsOf = list => list.map(c => {
     if (ptColDenied(P(c.key))) return null
     const { si, ii } = parseId(c.id)
-    const f = ptSheetSua_(phanTho, { k: 'it', si }, P(c.key))
+    const f = ptSheetSua_(phanTho, { k: 'it', si, ii }, P(c.key))
     return f ? { si, ii, f, val: c.text } : null
   }).filter(Boolean)
   // vùng chữ nhật đang chọn: các dòng (theo thứ tự trên lưới) x các cột
@@ -209,6 +209,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
   const renderCell = (e, c) => {
     if (e.type !== 'group' || c.key !== 'dg' || ptColDenied('dg')) return undefined
     const sec = phanTho[e.gi]; if (!sec || sec.mode !== 'area') return undefined
+    if (ptSecAn_(sec)) return null   // đơn giá chung bị ẩn theo người tạo: ô trống, không sửa
     const shown = Number(sec.up) ? money(sec.up) : ''
     return (
       <input key={shown} className="qspt-in qspt-money qspt-upin" type="text" inputMode="numeric" defaultValue={shown}

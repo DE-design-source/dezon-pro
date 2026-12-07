@@ -10,6 +10,7 @@ package projects
 // giaNCC: bgHist (giá bán lẻ, % lợi nhuận của bản chụp); pt: phanTho + bản chụp phần thô (ptVonF: dgnt, lnPct, _ttnt, giaNCC, ckNT,
 // mkPct; _ttCost).
 // Quyền hạng mục: hạng mục Phần thô (3.1) bị ẩn ở mọi tab có dòng thì không trả bảng phanTho, ghi giữ bảng đang lưu (ptCatHidden).
+// Quyền theo người tạo (bgHist, phanTho, danh mục + dòng của bootstrap): owner_scope.go.
 // Không bị ẩn gì hoặc chưa nối Access: giữ nguyên hành vi cũ, không đọc thêm database.
 
 import (
@@ -94,6 +95,11 @@ type productViewer interface {
 	VisibleProducts(ctx context.Context, a *actor.Actor, list []*omap.Map) []*omap.Map
 }
 
+// productViewerErr: như productViewer, lỗi đọc quyền trả lỗi (bootstrap báo lỗi, không trả danh mục đóng).
+type productViewerErr interface {
+	VisibleProductsErr(ctx context.Context, a *actor.Actor, list []*omap.Map) ([]*omap.Map, error)
+}
+
 // lineCatter (takeoff, phần tuỳ chọn của contracts.LineReader): dòng thấy được theo quyền hạng mục ở các tab tabs - bỏ dòng bị ẩn,
 // đặt rỗng trường bị bỏ xem (giữ khoá). r nil -> lines.
 type lineCatter interface {
@@ -175,7 +181,11 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
-	if !h.any() && cr == nil {
+	ow, err := s.chuOf(ctx, a, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !h.any() && cr == nil && ow == nil {
 		return out, nil
 	}
 	// bộ đọc không cài phần lọc: trả rỗng (đóng), không để lọt số
@@ -188,24 +198,30 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	} else {
 		out.Set("lines", []any{})
 	}
-	if !h.any() { // chỉ giới hạn theo hạng mục: danh mục sản phẩm không đổi
+	if !h.any() && ow == nil { // chỉ giới hạn theo hạng mục: danh mục sản phẩm không đổi
 		return out, nil
 	}
-	if v, ok := s.catalog.(productViewer); !ok {
-		out.Set("products", []any{})
-	} else {
-		src := jsval.AsArray(out.Val("products"))
-		list := make([]*omap.Map, len(src))
-		for i, p := range src {
-			list[i] = jsval.AsMap(p)
-		}
-		list = v.VisibleProducts(ctx, a, list)
-		res := make([]any, len(list))
-		for i, p := range list {
-			res[i] = p
-		}
-		out.Set("products", res)
+	src := jsval.AsArray(out.Val("products"))
+	list := make([]*omap.Map, len(src))
+	for i, p := range src {
+		list[i] = jsval.AsMap(p)
 	}
+	switch v := s.catalog.(type) {
+	case productViewerErr:
+		if list, err = v.VisibleProductsErr(ctx, a, list); err != nil {
+			return nil, err
+		}
+	case productViewer:
+		list = v.VisibleProducts(ctx, a, list)
+	default:
+		list = nil
+	}
+	res := make([]any, len(list))
+	for i, p := range list {
+		res[i] = p
+	}
+	// nhóm sản phẩm có thể bị ẩn theo người tạo: danh sách nhóm dựng lại từ danh mục đã cắt
+	out.Set("products", res).Set("catSheets", getCatalogSheetsFrom(res))
 	return out, nil
 }
 
@@ -215,7 +231,7 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 // Quyền hạng mục: bản chụp của lịch sử báo giá bỏ dòng bị ẩn ở mọi tab có dòng, mục tờ bìa bị ẩn ở tab Xuất báo giá, đặt rỗng
 // trường bị bỏ xem; anKey thêm catAn để lần ghi sau luôn ghép (mergeHist) dù luật đã đổi. Hạng mục Phần thô (3.1) bị ẩn ở mọi
 // tab có dòng: bỏ hẳn khoá phanTho, bản chụp Phần thô của lịch sử = [] (như giao diện không có bảng), anKey thêm catPtAn.
-func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, out *omap.Map) error {
+func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, maDA any, out *omap.Map) error {
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return err
@@ -223,6 +239,34 @@ func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, out *omap.Map) 
 	cr, err := s.catRules(ctx, a)
 	if err != nil {
 		return err
+	}
+	ow, err := s.chuOf(ctx, a, nil)
+	if err != nil {
+		return err
+	}
+	if ow != nil { // theo người tạo trước quyền hạng mục: tìm chủ cần đủ mã / tên của dòng
+		// mh xét cả khi chưa lưu kế hoạch thanh toán: "_an" vẫn phải liệt kê nhà cung cấp bị ẩn để giao diện khoá kế hoạch
+		hist, pt, mh := out.Has("bgHist"), out.Has("phanTho"), !h.von && jsval.Trim(jsval.S(maDA)) != ""
+		if err := ow.load(ctx, s, hist || mh, hist || pt || mh); err != nil {
+			return err
+		}
+		if v, ok := out.Get("bgHist"); ok {
+			out.Set("bgHist", ow.hist(v))
+		}
+		if v, ok := out.Get("phanTho"); ok {
+			out.Set("phanTho", ow.pt(v))
+		}
+		if mh { // tổng tiền theo nhà cung cấp có dòng bị ẩn giá
+			hid, all, err := ow.mhHidden(ctx, s, maDA)
+			if err != nil {
+				return err
+			}
+			if v, ok := out.Get("mhPay"); ok {
+				out.Set("mhPay", mhPayCut(v, hid, all))
+			} else if c := mhPayCut(nil, hid, all); c != nil {
+				out.Set("mhPay", c)
+			}
+		}
 	}
 	ptHid := ptCatHidden(cr)
 	if cr != nil {
@@ -233,25 +277,28 @@ func (s *Service) hideBlobs(ctx context.Context, a *actor.Actor, out *omap.Map) 
 	if ptHid {
 		out.Delete("phanTho")
 	}
-	if !h.any() {
-		if cr != nil {
-			out.Set(anKey, catGroups(cr, ptHid))
+	g := catGroups(cr, ptHid)
+	if h.any() {
+		set := func(k string, on bool, fn func(v any) any) {
+			if v, ok := out.Get(k); ok && on {
+				out.Set(k, fn(v))
+			}
 		}
-		return nil
-	}
-	set := func(k string, on bool, fn func(v any) any) {
-		if v, ok := out.Get(k); ok && on {
-			out.Set(k, fn(v))
+		set("bgHist", true, func(v any) any { return stripHist(v, h) })
+		set("phanTho", h.pt, stripPT)
+		set("cpCfg", h.von, func(v any) any { return cpCfgWith(v, nil, true) })
+		set("mhExtra", h.von, func(v any) any { return mhExtraWith(v, nil, true) })
+		if h.von {
+			out.Delete("mhPay")
 		}
+		g = append(h.groups(), g...)
 	}
-	set("bgHist", true, func(v any) any { return stripHist(v, h) })
-	set("phanTho", h.pt, stripPT)
-	set("cpCfg", h.von, func(v any) any { return cpCfgWith(v, nil, true) })
-	set("mhExtra", h.von, func(v any) any { return mhExtraWith(v, nil, true) })
-	if h.von {
-		out.Delete("mhPay")
+	if ow != nil {
+		g = append(g, chuAnG)
 	}
-	out.Set(anKey, append(h.groups(), catGroups(cr, ptHid)...))
+	if len(g) > 0 {
+		out.Set(anKey, g)
+	}
 	return nil
 }
 
@@ -529,13 +576,21 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 			return nil, false, err
 		}
 	}
+	var ow *chuView // theo người tạo: luật hiện tại hoặc client khai đã nhận bản cắt
+	if k == "bgHist" || k == "phanTho" || k == "mhPay" {
+		if ow, err = s.chuOf(ctx, a, an); err != nil {
+			return nil, false, err
+		}
+	}
 	h := now.or(claimedHide(an))
 	lockPT := k == "phanTho" && !h.pt && s.itemLocked(ctx, a, ptDgntItems)
 	switch {
-	case k == "bgHist" && (h.any() || cr != nil || claimedCat(an)), k == "phanTho" && (h.pt || lockPT), (k == "cpCfg" || k == "mhExtra") && h.von:
+	case k == "bgHist" && (h.any() || cr != nil || claimedCat(an) || ow != nil), k == "phanTho" && (h.pt || lockPT || ow != nil),
+		(k == "cpCfg" || k == "mhExtra") && h.von:
 	case k == "mhPay" && now.von:
 		return nil, false, deniedErr("Đề xuất thanh toán")
 	case k == "mhPay" && h.von: // client không nhận được mhPay lúc đọc
+	case k == "mhPay" && ow != nil: // theo người tạo: nhà cung cấp có dòng bị ẩn giữ bản đang lưu
 	default:
 		return giaTri, false, nil
 	}
@@ -544,6 +599,17 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 	}
 	switch k {
 	case "mhPay":
+		if !h.von {
+			if err := ow.load(ctx, s, true, true); err != nil {
+				return nil, false, err
+			}
+			hid, all, err := ow.mhHidden(ctx, s, ma)
+			if err != nil {
+				return nil, false, err
+			}
+			v, err = mhPayMerge(cur, giaTri, hid, all)
+			return v, false, err
+		}
 		if hasVal(cur) && !sameJSON(cur, giaTri) {
 			return nil, false, apperr.Forbidden(msgStale)
 		}
@@ -563,7 +629,17 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 			}
 			return giaTri, false, nil
 		}
-		return mergePT(jsval.AsArray(cur), in, h.pt, now.pt), false, nil
+		v = in
+		if h.pt || lockPT {
+			v = mergePT(jsval.AsArray(cur), in, h.pt, now.pt)
+		}
+		if ow != nil {
+			if err := ow.load(ctx, s, false, true); err != nil {
+				return nil, false, err
+			}
+			v, _ = ow.ptMerge(jsval.AsArray(cur), v.([]any))
+		}
+		return v, false, nil
 	}
 	in, ok := giaTri.([]any)
 	if !ok {
@@ -572,7 +648,7 @@ func (s *Service) scopeBlob(ctx context.Context, a *actor.Actor, ma, k string, g
 		}
 		return giaTri, false, nil
 	}
-	v, err = s.mergeHistCat(ctx, ma, jsval.AsArray(cur), in, h, now, cr)
+	v, err = s.mergeHistCat(ctx, ma, jsval.AsArray(cur), in, h, now, cr, ow)
 	return v, false, err
 }
 
@@ -596,7 +672,7 @@ func sameJSON(a, b any) bool {
 // ptRow: 1 dòng của bảng Phần thô kèm chỗ đứng. sec = tên hạng mục + loại; vis = các trường ai cũng thấy; bare = vis trừ tên.
 type ptRow struct {
 	it             *omap.Map
-	sec, n         string
+	sec, n, mode   string
 	vis, bare, dvt string
 	ii, secLen     int
 	used           bool
@@ -608,6 +684,7 @@ func ptRows(list []any) []*ptRow {
 		sec := jsval.AsMap(x)
 		items := jsval.AsArray(sec.Val("items"))
 		k := jsval.S(sec.Val("t")) + "\x00" + jsval.S(jsval.Or(sec.Val("loai"), "kt_chitiet"))
+		mode := jsval.S(sec.Val("mode"))
 		for i, y := range items {
 			it := jsval.AsMap(y)
 			if it == nil {
@@ -618,7 +695,8 @@ func ptRows(list []any) []*ptRow {
 				bare += "\x00" + jsval.S(it.Val(f))
 			}
 			n := jsval.S(it.Val("n"))
-			out = append(out, &ptRow{it: it, sec: k, n: n, vis: n + bare, bare: bare, dvt: jsval.S(it.Val("dvt")), ii: i, secLen: len(items)})
+			out = append(out, &ptRow{it: it, sec: k, n: n, mode: mode, vis: n + bare, bare: bare, dvt: jsval.S(it.Val("dvt")), ii: i,
+				secLen: len(items)})
 		}
 	}
 	return out
@@ -637,31 +715,7 @@ func mergePT(cur, in []any, hidden, drop bool) any {
 		}
 	})
 	old, rows := ptRows(cur), ptRows(res.([]any))
-	src := make([]*ptRow, len(rows))
-	pass := func(ok func(o, r *ptRow) bool, reuse bool) {
-		for i, r := range rows {
-			if src[i] != nil {
-				continue
-			}
-			for _, o := range old {
-				if (reuse || !o.used) && ok(o, r) {
-					o.used, src[i] = true, o
-					break
-				}
-			}
-		}
-	}
-	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.vis == r.vis }, false)
-	pass(func(o, r *ptRow) bool { return o.sec == r.sec && r.n != "" && o.n == r.n && o.dvt == r.dvt }, false)
-	pass(func(o, r *ptRow) bool { return o.sec == r.sec && r.n != "" && o.n == r.n }, false)
-	pass(func(o, r *ptRow) bool { return r.n != "" && o.vis == r.vis }, false)
-	pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n }, false)
-	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.bare == r.bare }, false)
-	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.ii == r.ii && o.secLen == r.secLen }, false)
-	if hidden {
-		pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n && o.sec == r.sec }, true)
-		pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n }, true)
-	}
+	src := matchPT(old, rows, hidden)
 	for i, r := range rows {
 		o := src[i]
 		if o == nil {
@@ -727,16 +781,49 @@ func mergePT(cur, in []any, hidden, drop bool) any {
 	return res
 }
 
+// matchPT: dòng đang lưu (old) ứng với từng dòng gửi lên (rows), nil = dòng mới. Dòng không có mã nên ghép lần lượt từ chặt tới
+// lỏng: giống hệt, cùng hạng mục + tên, chuyển hạng mục, đổi tên, sửa tại chỗ; loose: dòng nhân bản lấy theo dòng cùng tên.
+func matchPT(old, rows []*ptRow, loose bool) []*ptRow {
+	src := make([]*ptRow, len(rows))
+	pass := func(ok func(o, r *ptRow) bool, reuse bool) {
+		for i, r := range rows {
+			if src[i] != nil {
+				continue
+			}
+			for _, o := range old {
+				if (reuse || !o.used) && ok(o, r) {
+					o.used, src[i] = true, o
+					break
+				}
+			}
+		}
+	}
+	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.vis == r.vis }, false)
+	pass(func(o, r *ptRow) bool { return o.sec == r.sec && r.n != "" && o.n == r.n && o.dvt == r.dvt }, false)
+	pass(func(o, r *ptRow) bool { return o.sec == r.sec && r.n != "" && o.n == r.n }, false)
+	pass(func(o, r *ptRow) bool { return r.n != "" && o.vis == r.vis }, false)
+	pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n }, false)
+	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.bare == r.bare }, false)
+	pass(func(o, r *ptRow) bool { return o.sec == r.sec && o.ii == r.ii && o.secLen == r.secLen }, false)
+	if loose {
+		pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n && o.sec == r.sec }, true)
+		pass(func(o, r *ptRow) bool { return r.n != "" && o.n == r.n }, true)
+	}
+	return src
+}
+
 // mergeHist: lịch sử báo giá khi người không thấy giá ghi: bản đã lưu giữ nguyên (không sửa, không mất), bản mới được điền số
 // bị ẩn từ dòng / bảng Phần thô đang lưu rồi tính lại key; giữ 20 bản, 10 bản mới nhất còn bản chụp (như bgChot_).
 // h = nhóm phải ghép, now = nhóm đang bị ẩn thật (xem scopeBlob).
 func (s *Service) mergeHist(ctx context.Context, ma string, cur, in []any, h, now blobHide) (any, error) {
-	return s.mergeHistCat(ctx, ma, cur, in, h, now, nil)
+	return s.mergeHistCat(ctx, ma, cur, in, h, now, nil, nil)
 }
 
 // mergeHistCat: mergeHist; cr != nil (quyền hạng mục): trường của dòng bản chụp mới bị đặt rỗng lúc đọc lấy lại theo dòng đang
-// lưu (dòng bị ẩn không có trong bản chụp của người đó).
-func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h, now blobHide, cr contracts.CatRules) (any, error) {
+// lưu (dòng bị ẩn không có trong bản chụp của người đó). ow != nil (theo người tạo, owner_scope.go): giá của dòng bị ẩn theo chủ
+// lấy lại theo dòng đang lưu (tờ bìa cộng lại phần chênh), Phần thô của bản chụp lấy lại theo bảng đang lưu.
+func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h, now blobHide, cr contracts.CatRules,
+	ow *chuView) (any, error) {
 	id := func(m *omap.Map) string { return jsval.S(m.Val("ver")) + "|" + jsval.S(m.Val("at")) }
 	have := map[string]bool{}
 	for _, x := range cur {
@@ -752,9 +839,12 @@ func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h,
 			continue
 		}
 		m = m.Clone()
+		if ow != nil { // "_an" của phiên bản (tong / sub bị ẩn, chuView.hist) là dấu lúc đọc, không lưu
+			m.Delete(anKey)
+		}
 		if sn := jsval.AsMap(m.Val("snap")); sn != nil {
 			sn = sn.Clone()
-			if (h.von || h.gia || cr != nil) && sn.Has("lines") {
+			if (h.von || h.gia || cr != nil || ow != nil) && sn.Has("lines") {
 				if byID == nil {
 					byID = map[string]*omap.Map{}
 					if s.lines != nil {
@@ -772,19 +862,50 @@ func (s *Service) mergeHistCat(ctx context.Context, ma string, cur, in []any, h,
 					fillSnapLine(l, src, h)
 					s.fillCatLine(l, src, cr)
 				}))
+				if ow != nil {
+					if err := ow.load(ctx, s, true, true); err != nil { // dòng từ công tác: cần cả thư viện công tác
+						return nil, err
+					}
+					before := sn.Val("lines")
+					after := mapEach(before, func(l *omap.Map) { ow.fillSnap(l, byID[jsval.S(l.Val("lineId"))]) })
+					sn.Set("lines", after)
+					if cv, ok := sn.Get("cover"); ok {
+						sn.Set("cover", coverShift(cv, jsval.AsArray(before), jsval.AsArray(after)))
+					}
+				}
 			}
-			if pt, ok := sn.Val("pt").([]any); ok && h.pt {
+			if pt, ok := sn.Val("pt").([]any); ok && (h.pt || ow != nil) {
 				cv, err := s.storedVal(ctx, ma, "phanTho")
 				if err != nil {
 					return nil, err
 				}
-				v := mergePT(jsval.AsArray(cv), pt, true, now.pt)
-				for _, r := range ptRows(v.([]any)) { // bản chụp giữ _ttnt / _ttCost đã tính: tính lại từ giá thật (ptSecTotals)
-					if t, ok := r.it.Get("_kl"); ok && !jsval.IsNullish(r.it.Val("_tt")) {
-						r.it.Set("_ttnt", qscore.Round0(qscore.N(t)*qscore.N(r.it.Val("dgnt"))))
-						if c := qscore.N(r.it.Val("giaNCC")); c != 0 {
-							r.it.Set("_ttCost", qscore.Round0(qscore.N(t)*c))
+				var v any = pt
+				if h.pt {
+					v = mergePT(jsval.AsArray(cv), pt, true, now.pt)
+					for _, r := range ptRows(v.([]any)) { // bản chụp giữ _ttnt / _ttCost đã tính: tính lại từ giá thật (ptSecTotals)
+						if t, ok := r.it.Get("_kl"); ok && !jsval.IsNullish(r.it.Val("_tt")) {
+							r.it.Set("_ttnt", qscore.Round0(qscore.N(t)*qscore.N(r.it.Val("dgnt"))))
+							if c := qscore.N(r.it.Val("giaNCC")); c != 0 {
+								r.it.Set("_ttCost", qscore.Round0(qscore.N(t)*c))
+							}
 						}
+					}
+				}
+				if ow != nil {
+					if err := ow.load(ctx, s, false, true); err != nil {
+						return nil, err
+					}
+					var rows []*ptRow
+					before := v
+					v, rows = ow.ptMerge(jsval.AsArray(cv), v.([]any))
+					for _, r := range rows {
+						if r.mode == "item" && r.it.Has("_kl") {
+							ptTotals(r.it)
+						}
+					}
+					// tờ bìa (mục 3.1 / 3) chụp từ bảng đã cắt: cộng lại phần tổng Phần thô bị ẩn
+					if c, ok := sn.Get("cover"); ok {
+						sn.Set("cover", ptCoverShift(c, before, v))
 					}
 				}
 				sn.Set("pt", v)
@@ -893,6 +1014,18 @@ func catCover(v any, lines, seen []any, cr contracts.CatRules) any {
 		}
 		out = append(out, x)
 	}
+	return coverShift(out, lines, seen)
+}
+
+// coverShift: bản sao tờ bìa v với mục LÁ có dòng thuộc mục khác nhau giữa from và to (số dòng hoặc tổng thành tiền bán): chiPhi
+// cộng phần chênh (to - from), không âm. Không phải mảng -> chính v.
+func coverShift(v any, from, to []any) any {
+	arr, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := make([]any, len(arr))
+	copy(out, arr)
 	for i, x := range out {
 		m, ok := x.(*omap.Map)
 		if !ok || m == nil {
@@ -909,8 +1042,8 @@ func catCover(v any, lines, seen []any, cr contracts.CatRules) any {
 		if !leaf {
 			continue
 		}
-		n0, t0 := snapSum(lines, st)
-		n1, t1 := snapSum(seen, st)
+		n0, t0 := snapSum(from, st)
+		n1, t1 := snapSum(to, st)
 		if n0 != n1 || t0 != t1 {
 			out[i] = m.Clone().Set("chiPhi", jsval.Round(math.Max(0, qscore.N(m.Val("chiPhi"))-(t0-t1))))
 		}

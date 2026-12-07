@@ -2,6 +2,7 @@ import * as api from '../../api/qsApi'
 import { anhUrl_ } from './ProjectImages'
 import { projCtx_ } from './projectShell'
 import { dashTotals_ } from '../../lib/totals.js'
+import { anCount } from '../../lib/lineOwner.js'
 
 /* Số dòng báo giá + tổng tiền bán của từng dự án (đọc dòng + dữ liệu rời từng dự án; nhớ trong phiên).
    "Dự án có báo giá" = dự án đã có ít nhất 1 dòng (database chưa có cột đánh dấu đã báo giá, mã báo giá đều trống).
@@ -28,7 +29,8 @@ async function readOne_(x) {
       const n = String(t || '').trim()
       if (n && !low.has(n.toLowerCase())) { low.add(n.toLowerCase()); ncc.push(n) }
     })
-    statCache[x.maDA] = { n: (ls || []).length, tong: (ls || []).reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0), cover: anhUrl_(anh[0]), nAnh: anh.length, ncc, nccN,
+    // an = số dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tong thiếu, nơi hiện phải đánh dấu
+    statCache[x.maDA] = { n: (ls || []).length, tong: (ls || []).reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0), an: anCount(ls), cover: anhUrl_(anh[0]), nAnh: anh.length, ncc, nccN,
       t: dashTotals_(ls || [], projCtx_(x, pd)) }   // số đủ như Bảng điều khiển (Phần thô, CK báo giá, VAT) - cột trái cộng theo bộ lọc
   } catch (e) { statCache[x.maDA] = { n: 0, tong: 0, err: true, errAt: Date.now() } }
 }

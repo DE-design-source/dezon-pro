@@ -293,15 +293,20 @@ func buildCoverM1(ws *xSheet, sorted []any, cost *omap.Map, total float64, r int
 				}
 			}
 			nd.align(xAlign{Wrap: true, V: "middle"})
+			an := dongAn(c, "chiPhi") // mục sửa tay bị ẩn theo người tạo: để trống, không in 0
 			costCell := ws.cell(r, 4)
-			costCell.set(val)
+			if !an {
+				costCell.set(val)
+			}
 			costCell.numFmt(fmtInt)
 			costCell.align(xAlign{H: "right", V: "middle"})
 			costCell.font(xFont{Name: "Arial", Bold: gop})
 			pctCell := ws.cell(r, 5)
-			if total > 0 {
+			switch {
+			case an:
+			case total > 0:
 				pctCell.set(val / total)
-			} else {
+			default:
 				pctCell.set(0.0)
 			}
 			pctCell.numFmt("0.00%")

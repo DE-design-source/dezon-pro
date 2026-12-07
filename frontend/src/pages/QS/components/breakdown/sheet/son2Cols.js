@@ -49,6 +49,21 @@ export function son2Live(l, k) {
   if (k !== 'moTa' && k !== 'kichThuoc') return null
   const p = spOf(l)
   if (!p || p.nganh !== 'son2') return null
-  return String((k === 'moTa' ? p.moTa : p.kichThuoc) || '')
+  if (k === 'moTa') return String(p.moTa || '')
+  const SP = spec()
+  return SP && SP.TSKT_BT ? tsktBT(p, SP) : String(p.kichThuoc || '')
+}
+/* Bóc tách chỉ hiện SON2_SPEC.TSKT_BT (đơn vị theo DV); thông tin SP, báo giá vẫn dùng p.kichThuoc đủ trường */
+function tsktBT(p, SP) {
+  const co = SP.labelsOf(p.hangMuc)
+  const out = []
+  SP.TSKT_BT.forEach(lb => {
+    if (co.indexOf(lb) < 0) return
+    const v = val(p, SP, lb)
+    if (!v) return
+    const u = SP.DV[lb] ? val(p, SP, SP.DV[lb]) : ''
+    out.push(SP.METRIC[lb][1] + ': ' + v + (u ? ' ' + u : ''))
+  })
+  return out.join('\n')
 }
 COL_EXT.live = son2Live

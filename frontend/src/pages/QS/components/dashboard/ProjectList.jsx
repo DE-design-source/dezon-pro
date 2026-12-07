@@ -5,6 +5,7 @@ import { useQs } from '../../state/QsData'
 import { useQsStore } from '../../state/store'
 import { canTab } from '../../../../services/workSession'
 import { dashSearch_, TT_DU_AN, groupStatus_, groupYear_ } from '../../lib/dashModel.js'
+import { anCount } from '../../lib/lineOwner.js'
 import { openProjDlg } from '../project/projectActions'
 import { useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
@@ -183,7 +184,7 @@ export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter
     const ls = lines || []
     const m = {}
     ls.forEach(l => { const k = String(l.thuongHieu || '').trim(); if (k) m[k] = (m[k] || 0) + 1 })
-    return { n: ls.length, tong: ls.reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0), ncc: Object.keys(m).sort((a, b) => m[b] - m[a] || a.localeCompare(b, 'vi')) }
+    return { n: ls.length, tong: ls.reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0), an: anCount(ls), ncc: Object.keys(m).sort((a, b) => m[b] - m[a] || a.localeCompare(b, 'vi')) }
   }, [lines])
   const statOf = g => (g.drafts.some(d => d.maDA === curMa) ? curSt : (statCache[g.drafts[g.drafts.length - 1].maDA] || null))
 
