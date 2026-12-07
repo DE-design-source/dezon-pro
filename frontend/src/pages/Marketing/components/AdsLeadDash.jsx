@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { listLeads } from '../../KinhDoanh/api'
 import { STAGE_LABEL } from '../../../data/kinhDoanhData'
 import DatePicker from '../../../components/ui/DatePicker'
@@ -18,9 +19,10 @@ const WON = ['chot-hd', 'bao-gia-thi-cong', 'thiet-ke', 'thi-cong']
 const VIEWS = [['tong', 'Tổng quan'], ['bieudo', 'Biểu đồ'], ['page', 'Từng page']]
 /* bộ lọc thời gian giống Bảng nhập chi tiêu hằng ngày (phiếu IT #76): Tháng (chuyển tháng trước / sau) · Tuần này · 7 ngày qua · Tuỳ chọn · Mọi lúc */
 const KY = [['thang', 'Tháng'], ['tuan', 'Tuần này'], ['7n', '7 ngày qua'], ['tuy', 'Tuỳ chọn'], ['tat', 'Mọi lúc']]
-/* Lọc lead theo sao đánh giá (kdOptions.rating) và giá trị ước tính, như bộ lọc của Kinh doanh (phiếu IT #75); chỉ lọc lead, không lọc chi tiêu */
-const SAO = [['', 'Mọi mức sao'], ['5', '5 sao'], ['4', '4 sao'], ['3', '3 sao'], ['2', '2 sao'], ['1', '1 sao'], ['0', 'Chưa đánh giá']]
-const GIA = [['', 'Mọi giá trị'], ['0', 'Chưa có giá trị', v => !(v > 0)], ['lt1', 'Dưới 1 tỷ', v => v > 0 && v < 1], ['1-3', '1 - 3 tỷ', v => v >= 1 && v < 3],
+/* Lọc lead theo sao đánh giá (kdOptions.rating) và giá trị ước tính, như bộ lọc của Kinh doanh (phiếu IT #75); chỉ lọc lead, không lọc chi tiêu.
+   Mỗi ô chọn được nhiều mục: lead đạt nếu thuộc 1 trong các mục đã chọn của ô (hoặc), và đạt cả hai ô; không chọn mục nào = không lọc */
+const SAO = [['5', '5 sao'], ['4', '4 sao'], ['3', '3 sao'], ['2', '2 sao'], ['1', '1 sao'], ['0', 'Chưa đánh giá']]
+const GIA = [['0', 'Chưa có giá trị', v => !(v > 0)], ['lt1', 'Dưới 1 tỷ', v => v > 0 && v < 1], ['1-3', '1 - 3 tỷ', v => v >= 1 && v < 3],
   ['3-5', '3 - 5 tỷ', v => v >= 3 && v < 5], ['5-10', '5 - 10 tỷ', v => v >= 5 && v < 10], ['gt10', 'Từ 10 tỷ', v => v >= 10]]
 const thangNay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
 const thangCong = (k, n) => { const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
@@ -87,6 +89,83 @@ function Days({ title, days, get, fmt, note }) {
   )
 }
 
+/* Ô lọc chọn nhiều (cùng kiểu hộp "Chọn kênh" của AdsSpendTab: .mk-ads-kpick + .mk-ads-pick, hộp vẽ ra .mk-page);
+   ds [[khoá, nhãn]], chon [khoá]; nhãn nút: không chọn = rong, 1 mục = tên mục, nhiều mục = tên nối dấu phẩy hoặc "nhom: n" khi dài */
+function LocPicker({ ds, chon, onChange, rong, nhom, ariaLabel, title }) {
+  const [mo, setMo] = useState(null)
+  const hop = useRef(null); const nut = useRef(null)
+  const idHop = useId()
+  useEffect(() => {
+    if (!mo) return undefined
+    const dong = e => { if (hop.current && !hop.current.contains(e.target) && nut.current && !nut.current.contains(e.target)) setMo(null) }
+    const esc = e => { if (e.key === 'Escape') { setMo(null); if (nut.current) nut.current.focus() } }
+    // focus chuyển ra ngoài hộp và nút (Tab, trình đọc màn hình) cũng đóng như bấm ngoài;
+    // hộp đặt cố định theo vị trí nút lúc mở: cuộn trang (trừ cuộn trong hộp) hoặc đổi cỡ cửa sổ thì đóng, không để hộp lệch khỏi nút
+    const cuon = e => { if (!(hop.current && hop.current.contains(e.target))) setMo(null) }
+    const doiCo = () => setMo(null)
+    document.addEventListener('mousedown', dong); document.addEventListener('keydown', esc); document.addEventListener('focusin', dong)
+    window.addEventListener('scroll', cuon, true); window.addEventListener('resize', doiCo)
+    const o = hop.current && hop.current.querySelector('input')
+    if (o) o.focus({ preventScroll: true })
+    return () => {
+      document.removeEventListener('mousedown', dong); document.removeEventListener('keydown', esc); document.removeEventListener('focusin', dong)
+      window.removeEventListener('scroll', cuon, true); window.removeEventListener('resize', doiCo)
+    }
+  }, [mo])
+  const moHop = () => {
+    if (mo) { setMo(null); return }
+    // getBoundingClientRect trả px đã nhân zoom của app (html { zoom: var(--z-app) }), top / left của hộp fixed lại bị nhân zoom lần nữa: chia về px CSS
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+    const r = nut.current.getBoundingClientRect()
+    setMo({ top: r.bottom / z + 6, left: Math.max(8, Math.min(r.left / z, window.innerWidth / z - 238)) })
+  }
+  const boChon = () => { onChange([]); const o = hop.current && hop.current.querySelector('.ds input'); if (o) o.focus() }
+  const doi = k => onChange(chon.indexOf(k) >= 0 ? chon.filter(x => x !== k) : ds.map(x => x[0]).filter(x => x === k || chon.indexOf(x) >= 0))
+  const ten = ds.filter(x => chon.indexOf(x[0]) >= 0).map(x => x[1])
+  const noi = ten.join(', ')
+  const nhan = !ten.length ? rong : ten.length === 1 || noi.length <= 22 ? noi : nhom + ': ' + ten.length
+  // mũi tên lên / xuống chuyển giữa các ô tích (đang ở nút chân hộp: xuống = ô đầu, lên = ô cuối);
+  // Tab ra khỏi hộp (sau nút cuối, hoặc Shift+Tab trước ô đầu) thì đóng hộp, trả focus về nút
+  const phim = e => {
+    if (e.key === 'Tab') {
+      const fs = [...hop.current.querySelectorAll('input, button')]
+      const i = fs.indexOf(document.activeElement)
+      if (i < 0 || (e.shiftKey ? i === 0 : i === fs.length - 1)) { e.preventDefault(); setMo(null); nut.current.focus() }
+      return
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const os = [...hop.current.querySelectorAll('.ds input')]
+    const i = os.indexOf(document.activeElement)
+    e.preventDefault()
+    const j = i < 0 ? (e.key === 'ArrowDown' ? 0 : os.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length
+    os[j].focus()
+  }
+  return (
+    <>
+      <button type="button" ref={nut} className={'mk-ads-kpick' + (ten.length ? ' on' : '')} onClick={moHop} aria-label={ariaLabel} aria-haspopup="dialog" aria-expanded={!!mo} aria-controls={mo ? idHop : undefined} title={ten.length > 1 ? title + ': ' + noi : title}>
+        <span className="nh">{nhan}</span> <span aria-hidden="true">▾</span>
+      </button>
+      {mo && createPortal(
+        <div ref={hop} id={idHop} className="mk-ads-pick mk-ld-lpick" role="dialog" aria-label={ariaLabel} style={{ top: mo.top, left: mo.left }} onKeyDown={phim}>
+          <div className="ds">
+            <label className={ten.length ? '' : 'on'}>
+              <input type="checkbox" checked={!ten.length} onChange={() => onChange([])} />
+              <span className="t"><b>{rong}</b><i>Tất cả, không lọc</i></span>
+            </label>
+            {ds.map(([k, l]) => (
+              <label key={k} className={chon.indexOf(k) >= 0 ? 'on' : ''}>
+                <input type="checkbox" checked={chon.indexOf(k) >= 0} onChange={() => doi(k)} />
+                <span className="t"><b>{l}</b></span>
+              </label>
+            ))}
+          </div>
+          <div className="ft"><span>Đã chọn {ten.length}</span>{ten.length > 0 && <button type="button" onClick={boChon}>Bỏ chọn</button>}<button type="button" className="xong" onClick={() => { setMo(null); nut.current.focus() }}>Xong</button></div>
+        </div>, (nut.current && nut.current.closest('.mk-page')) || document.body
+      )}
+    </>
+  )
+}
+
 let cache = null
 export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picker, combo = [], onSaveCombo, onDelCombo, onRange }) {
   /* Kênh = kênh quảng cáo đang xem + Zalo, Hotline (có ô tích như kênh quảng cáo, chi tiêu = 0 nếu bảng nhập không có cột cùng tên).
@@ -109,11 +188,12 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
   const [tuy, setTuy] = useState({ tu: '', den: '' })
   const [thang, setThangS] = useState(thangNay)
   const setThang = k => { setKy('thang'); setThangS(k) }
-  const [sao, setSao] = useState('')
-  const [gia, setGia] = useState('')
+  const [sao, setSao] = useState([])   // các mức sao đã chọn (rỗng = không lọc)
+  const [gia, setGia] = useState([])   // các khoảng giá trị đã chọn
   const rating = useKdMap('rating')
-  const okLoc = l => (!sao || String(Number(rating[String(l.id)]) || 0) === sao)
-    && (!gia || GIA.find(x => x[0] === gia)[2]((Number(l.valueVnd) || 0) / 1e9))
+  const giaFn = GIA.filter(x => gia.indexOf(x[0]) >= 0).map(x => x[2])
+  const okLoc = l => (!sao.length || sao.indexOf(String(Number(rating[String(l.id)]) || 0)) >= 0)
+    && (!giaFn.length || giaFn.some(f => f((Number(l.valueVnd) || 0) / 1e9)))
   const [page, setPage] = useState('')
   useEffect(() => {
     if (!visible) return undefined
@@ -199,12 +279,8 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
         )}
         {/* lọc lead theo sao / giá trị (phiếu IT #75) */}
         <div className="mk-ld-loc">
-          <select value={sao} onChange={e => setSao(e.target.value)} className={sao ? 'on' : ''} aria-label="Lọc lead theo sao đánh giá" title="Chỉ tính lead có mức sao này">
-            {SAO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-          <select value={gia} onChange={e => setGia(e.target.value)} className={gia ? 'on' : ''} aria-label="Lọc lead theo giá trị ước tính" title="Chỉ tính lead có giá trị ước tính trong khoảng này">
-            {GIA.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          <LocPicker ds={SAO} chon={sao} onChange={setSao} rong="Mọi mức sao" nhom="Mức sao" ariaLabel="Lọc lead theo sao đánh giá" title="Chỉ tính lead có các mức sao đã chọn" />
+          <LocPicker ds={GIA} chon={gia} onChange={setGia} rong="Mọi giá trị" nhom="Giá trị" ariaLabel="Lọc lead theo giá trị ước tính" title="Chỉ tính lead có giá trị ước tính trong các khoảng đã chọn" />
         </div>
         {/* chọn thời gian cùng kiểu Bảng nhập chi tiêu hằng ngày (phiếu IT #76) */}
         <div className="mk-ld-ky mk-ads-loc">

@@ -635,8 +635,14 @@ html[data-theme="dark"] .mk-tbl2-h{background:#1e3a5f;}
 .mk-ld-ky .tuy{display:inline-flex; align-items:center; gap:6px;}
 /* Lọc lead theo sao / giá trị ước tính (phiếu IT #75) */
 .mk-ld-loc{display:flex; align-items:center; gap:6px;}
-.mk-ld-loc select{height:34px; padding:0 8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;}
-.mk-ld-loc select.on{border-color:var(--marketing); background:var(--marketing-tint); color:var(--marketing);}
+/* mỗi ô chọn nhiều mục: nút kiểu "Chọn kênh" (.mk-ads-kpick) mở hộp ô tích (.mk-ads-pick); đang lọc = nền tint chữ màu nhấn */
+.mk-ld-loc .mk-ads-kpick{max-width:220px;}
+.mk-ld-loc .mk-ads-kpick .nh{min-width:0; font-size:12.5px; color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.mk-ld-loc .mk-ads-kpick[aria-expanded="true"]{border-color:var(--marketing);}
+.mk-ld-loc .mk-ads-kpick.on{border-color:var(--marketing); background:var(--marketing-tint); color:var(--marketing);}
+.mk-ld-loc .mk-ads-kpick:focus-visible{outline:2px solid var(--marketing); outline-offset:1px;}
+.mk-ads-pick.mk-ld-lpick{width:230px;}
+.mk-ads-pick .ds input:focus-visible{outline:2px solid var(--marketing); outline-offset:1px;}
 .mk-ld-ky .tuy .dp-trigger{height:30px; min-width:120px; font-size:12px;}
 .mk-ld-acc{margin-left:0;}
 .mk-ld-kpi > div > span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
