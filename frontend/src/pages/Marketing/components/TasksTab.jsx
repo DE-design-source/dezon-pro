@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { M_LEADERBOARD, initialsOfM, medalM } from '../../../data/marketingData'
 import { MK_FONT, kpiCard, kpiLabel, kpiSub, kpiGrid } from './CampaignsTab'
 import MissionPanel from './MissionPanel'
@@ -10,6 +10,10 @@ const TASK_TABS = [
   { id: 'rewards', label: 'Đổi quà' },
   { id: 'leaderboard', label: 'Bảng xếp hạng' },
 ]
+/* Nhớ tab con đang mở trong phiên (sessionStorage 'mk-nav-tasks'); giá trị hỏng -> Tổng quan */
+const TK_NAV = 'mk-nav-tasks'
+const readTkNav = () => { try { const v = JSON.parse(sessionStorage.getItem(TK_NAV) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const writeTkNav = v => { try { sessionStorage.setItem(TK_NAV, JSON.stringify(v)) } catch { /* bỏ qua */ } }
 const kpiNum = { fontFamily: MK_FONT, fontWeight: 800, fontSize: 26 }
 const megaphone = size => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg>
 const LB_COLS = '0.6fr 2fr 1.4fr 1fr 1fr'
@@ -125,7 +129,8 @@ function LeaderboardPanel({ visible }) {
 
 /* Tab "Nhiệm vụ" (nhiệm vụ & điểm thưởng) — 4 tab con, đều giữ mount và bật/tắt bằng display */
 export default function TasksTab({ visible, steps, onCheckSubtask, onOpenCreateTask }) {
-  const [sub, setSub] = useState('overview')
+  const [sub, setSub] = useState(() => { const s = readTkNav().sub; return TASK_TABS.some(t => t.id === s) ? s : 'overview' })
+  useEffect(() => { writeTkNav({ sub }) }, [sub])
   return (
     <div style={{ display: visible ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

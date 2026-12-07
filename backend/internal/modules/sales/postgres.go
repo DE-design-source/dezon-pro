@@ -20,6 +20,8 @@ type Repository interface {
 	DeleteLead(ctx context.Context, id float64) (int, error)
 	ListActivities(ctx context.Context, leadID float64) ([]*omap.Map, error)
 	InsertActivity(ctx context.Context, row *omap.Map) (*omap.Map, error)
+	GetActivity(ctx context.Context, id float64) (*omap.Map, error)
+	DeleteActivity(ctx context.Context, id float64) (int, error)
 	ListStaff(ctx context.Context) ([]*omap.Map, error)
 
 	// trang khách hàng dạng dashboard (migration 0053): kd_cham_diem, kd_lich_hen, kd_nhiem_vu_kh, kd_goi_y - bảng con,
@@ -126,6 +128,16 @@ func (r *pgRepo) ListActivities(ctx context.Context, leadID float64) ([]*omap.Ma
 
 func (r *pgRepo) InsertActivity(ctx context.Context, row *omap.Map) (*omap.Map, error) {
 	return first(r.db.InsertOne(ctx, "kd_cham_soc", row))
+}
+
+// GetActivity / DeleteActivity: 1 lần chăm sóc theo id (bảng con: công ty xét qua dòng cha kd_khach_hang).
+func (r *pgRepo) GetActivity(ctx context.Context, id float64) (*omap.Map, error) {
+	return first(r.db.Select(ctx, "kd_cham_soc", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1}))
+}
+
+func (r *pgRepo) DeleteActivity(ctx context.Context, id float64) (int, error) {
+	rows, err := r.db.Remove(ctx, "kd_cham_soc", database.Eq("id", id))
+	return len(rows), err
 }
 
 // ListStaff: tài khoản đang hoạt động của công ty (users thuộc TenantTables nên tự lọc theo công ty; super không có công ty nên không lẫn vào).

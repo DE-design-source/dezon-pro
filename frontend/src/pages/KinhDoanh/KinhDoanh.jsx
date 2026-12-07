@@ -18,7 +18,8 @@ import StaffRequestModal from './components/StaffRequestModal'
 import ConfirmDelete from './components/ConfirmDelete'
 import { useKdMap, saveKdOptionsMany, saveKdOptions } from './components/ShortlistSelect'
 import CustomerDashboard from './components/customer/CustomerDashboard'
-import { useLeadChange } from './customerApi'
+import { fmtD } from './components/customer/CdCare'
+import { useLeadChange, emitLeadChange } from './customerApi'
 import NotifBell from '../../components/ui/NotifBell'
 import HandoffModal from './components/HandoffModal'
 import TaskModal from './components/TaskModal'
@@ -63,6 +64,8 @@ function KinhDoanhPage() {
   const plDelete = kd('pipeline', 'delete')
   // ghi lịch sử chăm sóc: máy chủ (sales AddActivity) cần quyền Thêm ở 1 trong các tab ghi khách (tabsLeadWrite)
   const actCreate = ['pipeline', 'design-board', 'construction-board'].some(t => kd(t, 'create'))
+  // xoá 1 lần chăm sóc: máy chủ (sales DeleteActivity) cần quyền Xoá ở 1 trong các tab ghi khách, như xoá task
+  const actDelete = ['pipeline', 'design-board', 'construction-board'].some(t => kd(t, 'delete'))
   // tab ẩn ở Cài đặt > Hiển thị, không có quyền xem hoặc chỉ cho quản trị; tab đang mở không được hiện thì sang tab hiện đầu tiên
   // (không còn tab nào hiện -> về 'overview', không nhảy qua lại giữa 2 tab)
   const tabHiddenUser = usePageTabsHidden('/kinh-doanh')
@@ -514,6 +517,20 @@ function KinhDoanhPage() {
       return true
     }, e => { alert('Không lưu được lịch sử chăm sóc: ' + e.message); return false })
   }
+  /* Xoá 1 lần chăm sóc (nút thùng rác ở Cập nhật chăm sóc): hộp ConfirmDelete; đang xoá khoá nút, lỗi hiện trong hộp.
+     Xoá xong bỏ dòng ngay, bỏ lần tải đang dở rồi báo 'activities' -> tải lại từ máy chủ + các khối khác (chấm điểm, AI) */
+  const [delAct, setDelAct] = useState(null)   // {lead, act, busy, error}
+  function doDeleteAct() {
+    const d = delAct
+    if (!d || d.busy) return
+    setDelAct({ ...d, busy: true, error: '' })
+    kdApi.deleteActivity(d.lead.id, d.act.id).then(() => {
+      actSeq.current++
+      setInteractions(m => ({ ...m, [d.lead.id]: (m[d.lead.id] || []).filter(x => !sameId(x.id, d.act.id)) }))
+      setDelAct(null)
+      emitLeadChange(d.lead.id, 'activities')
+    }, e => setDelAct(v => (v && v.act === d.act ? { ...v, busy: false, error: 'Không xoá được: ' + e.message } : v)))
+  }
   /* Form thêm mới báo trùng > "Gộp vào khách này": bổ sung SĐT / email chưa có vào khách cũ, điền các ô khách cũ còn trống
      (địa chỉ, concept, loại dự án, quy mô, giá trị, nguồn, hạng mục; Tỉnh / Tên dự án / Thời gian / đính kèm ở kdOptions),
      ghi lịch sử chăm sóc "Khách liên hệ lại" đủ mọi thông tin đã nhập rồi mở trang khách cũ */
@@ -684,6 +701,7 @@ function KinhDoanhPage() {
             me={meName}
             interactions={interactions[detailLead.id] || []}
             onAddInteraction={plEdit && actCreate ? x => addInteraction(detailLead, x) : undefined}
+            onDeleteInteraction={plEdit && actDelete ? x => setDelAct({ lead: detailLead, act: x, busy: false, error: '' }) : undefined}
             onBack={() => { delete tabLead.current[ownerOf(detailLead.id)]; setDetail(d => ({ ...d, open: false })) }}
             onEdit={plEdit ? () => openLeadModal(detailLead.id) : undefined}
             onMove={plEdit ? moveLead : undefined}
@@ -755,6 +773,9 @@ function KinhDoanhPage() {
         onClose={() => setStaffReq(r => ({ ...r, open: false }))} onConfirm={confirmStaffReq} />
       <ConfirmDelete open={!!delLead} name={delLead ? delLead.name : ''} detail={delLead ? [delLead.type, STAGE_LABEL[delLead.stage]].filter(Boolean).join(' · ') : ''}
         onCancel={() => setDelId(null)} onConfirm={doDelete} />
+      <ConfirmDelete open={!!delAct} title="Xoá ghi nhận chăm sóc?" okLabel="Xoá ghi nhận" busy={!!delAct && delAct.busy} error={delAct ? delAct.error : ''}
+        message={delAct ? <>Ghi nhận <strong>{delAct.act.title || 'không tiêu đề'}</strong>{delAct.act.date ? <> ngày {fmtD(delAct.act.date)}</> : null} của khách {delAct.lead.name || ''} sẽ bị xoá khỏi lịch sử chăm sóc. Hành động này không thể hoàn tác.</> : null}
+        onCancel={() => setDelAct(v => (v && v.busy ? v : null))} onConfirm={doDeleteAct} />
       <HandoffModal key={`handoff-${handoff.seq}`} open={handoff.open} lead={handoffLead} stageKey={handoff.stageKey} onClose={closeHandoff} onSend={sendHandoff} onSelf={selfQuote} />
       <TaskModal key={`task-${taskModal.seq}`} open={taskModal.open} steps={steps} onClose={() => setTaskModal(m => ({ ...m, open: false }))} onSubmit={createTask} />
 

@@ -24,6 +24,13 @@ export const fmtDM = iso => (iso ? String(iso).slice(0, 10).split('-').reverse()
 const utc = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return Date.UTC(y, (m || 1) - 1, d || 1) }
 /* số ngày từ a tới b (b - a), theo lịch */
 export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 86400000)
+/* Mức "chưa tương tác" của ô đếm: số ngày từ lần liên hệ gần nhất xếp vào Dưới 1 / 3 / 5 / 7 / 10 / 14 ngày, từ 14 ngày trở lên là "Từ 14 ngày";
+   màu: dưới 3 ngày xanh, dưới 7 ngày vàng, từ 7 ngày đỏ */
+const GAP_MUC = [1, 3, 5, 7, 10, 14]
+export const gapMucOf = gap => {
+  const n = GAP_MUC.find(x => gap < x)
+  return { nhan: n ? 'Dưới ' + n + ' ngày' : 'Từ 14 ngày', cls: gap < 3 ? 'ok' : gap < 7 ? 'mid' : 'warn' }
+}
 const THU = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 export const weekdayOf = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return THU[new Date(y, m - 1, d).getDay()] }
 /* Người liên quan của khách hàng (khi khối cha chưa truyền people) */
@@ -43,8 +50,11 @@ const SYS_IC = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8
 const isLong = t => String(t).split('\n').length > 6
 const inTab = (x, tab, sub) => tab === 'all' || (tab === 'other' ? (sub ? x.type === sub : OTHER.indexOf(x.type) >= 0) : x.type === tab)
 
-/* readOnly (N21: không có quyền Sửa): chỉ xem lịch sử, ẩn ô ghi nhận nhanh / form ghi nhận */
-export default function CdCare({ lead, me, interactions, onAddInteraction, readOnly }) {
+const IC_TRASH = 'M3 6h18M19 6l-.9 14a2 2 0 0 1-2 1.9H7.9a2 2 0 0 1-2-1.9L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'
+
+/* readOnly (N21: không có quyền Sửa): chỉ xem lịch sử, ẩn ô ghi nhận nhanh / form ghi nhận.
+   onDeleteInteraction(x) (có quyền Xoá): nút thùng rác ở mỗi ghi nhận không phải log hệ thống; KinhDoanh.jsx hỏi lại rồi xoá */
+export default function CdCare({ lead, me, interactions, onAddInteraction, onDeleteInteraction, readOnly }) {
   const all = useMemo(() => (Array.isArray(interactions) ? interactions.slice().sort(newestFirst) : []), [interactions])   // mới nhất trên cùng
   const [tab, setTab] = useState('all')
   const [sub, setSub] = useState('')            // tab Khác: lọc thêm 1 loại (meeting / site / zalo / email / quote)
@@ -70,7 +80,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, readO
   useEffect(() => {
     if (!form) return undefined
     const k = e => {
-      if (e.key !== 'Escape' || document.querySelector('[role=dialog]')) return
+      if (e.key !== 'Escape' || document.querySelector('[role=dialog], [role=alertdialog]')) return
       e.preventDefault(); e.stopPropagation(); setForm(null)
     }
     window.addEventListener('keydown', k, true)
@@ -86,6 +96,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, readO
   const lastDate = real.reduce((m, x) => (x.date && String(x.date) > m ? String(x.date).slice(0, 10) : m), '')
   const today = todayIso()
   const gap = lastDate ? Math.max(0, daysBetween(lastDate, today)) : null
+  const gapMuc = gap === null ? null : gapMucOf(gap)
   const subCounts = OTHER.map(k => [k, base.filter(x => x.type === k).length]).filter(x => x[1])
 
   const pickTab = t => { setTab(t); setSub(''); if (t === 'call' || t === 'note') setQType(t) }
@@ -134,10 +145,10 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, readO
         <div><b>{real.length}</b><span>tương tác</span></div>
         {gap === null ? (
           <div className="warn"><b>Chưa có</b><span>chưa liên hệ lần nào</span></div>
-        ) : gap > 0 ? (
-          <div className="warn" title={'Liên hệ gần nhất: ' + fmtD(lastDate)}><b>{gap} ngày</b><span>chưa liên hệ · từ {fmtDM(lastDate)}</span></div>
         ) : (
-          <div title={'Liên hệ gần nhất: ' + fmtD(lastDate)}><b>Hôm nay</b><span>liên hệ gần nhất</span></div>
+          <div className={gapMuc.cls} title={'Liên hệ gần nhất: ' + fmtD(lastDate) + (gap > 0 ? ' (' + gap + ' ngày trước)' : ' (hôm nay)')}>
+            <b>{gapMuc.nhan}</b><span>{gap > 0 ? 'chưa tương tác · từ ' + fmtDM(lastDate) : 'liên hệ gần nhất · hôm nay'}</span>
+          </div>
         )}
       </div>
 
@@ -221,6 +232,10 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, readO
                   <div className="cd-tl-top">
                     <b>{x.title}</b>
                     {!sys && <span className="cd-tl-type">{t.label}</span>}
+                    {!sys && onDeleteInteraction && (
+                      <button type="button" className="cd-tl-del" title={'Xoá ghi nhận ' + (x.title || '')} aria-label={'Xoá ghi nhận ' + (x.title || '')}
+                        onClick={() => onDeleteInteraction(x)}><Ic d={IC_TRASH} size={14} /></button>
+                    )}
                   </div>
                   <div className="cd-tl-meta">
                     {o && <em className="cd-tl-out" style={{ '--o': o[1] }}>{o[0]}</em>}

@@ -669,6 +669,9 @@ html[data-theme="dark"] .kd-sl-dup{color:#FDB022;}
 @keyframes kd-del-pop{from{opacity:0; transform:scale(.95)}}
 /* đường gạch ngăn giữa tiêu đề và nội dung hộp xoá */
 .kd-del b{padding-bottom:12px; margin-bottom:4px; border-bottom:1px solid var(--border); align-self:stretch;}
+/* hộp xoá dùng chung (ghi nhận chăm sóc...): câu lỗi, nút khoá khi đang xoá */
+.kd-del p.kd-del-err{color:var(--danger); font-size:12.5px; font-weight:600;}
+.kd-del .bt button:disabled{opacity:.55; cursor:default; filter:none;}
 
 /* Giá trị ước tính: ô số · đơn vị tiền tệ · đọc thành chữ */
 .kd-money{display:grid; grid-template-columns:minmax(0, 1.3fr) 92px minmax(0, 1fr); gap:8px; align-items:center;}
@@ -1011,6 +1014,8 @@ html[data-theme="dark"] .ios-cal-g .dow{color:rgba(235,235,245,.3);}
 .kd-list-row.drop-after{box-shadow:inset 0 -2px 0 var(--sales);}
 .kd-list-grip{font-style:normal; font-size:14px; line-height:1; color:var(--text-muted); opacity:.55; cursor:grab;}
 .kd-list-row:hover .kd-list-grip{opacity:1; color:var(--sales);}
+/* dấu tích xác minh cạnh tên khách (kdOptions.verified) */
+.kd-vf-tick{flex:none; display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; background:var(--success); color:#fff;}
 .kd-dup-tag{flex:none; padding:1px 7px; border-radius:999px; background:var(--danger-tint); color:var(--danger); font-size:10px; font-weight:700; white-space:nowrap;}
 
 /* Form khách hàng: ô Concept / Ghi chú nội bộ tự giãn cao theo nội dung (JS đặt height, tối đa 50vh rồi cuộn), vẫn kéo giãn dọc tay */

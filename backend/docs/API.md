@@ -304,6 +304,7 @@ Route chỉ bản Go hiện có (danh sách đầy đủ luôn ở `/api-docs.js
 | `DELETE` | `/sales/leads/:id` | `kdDeleteLead` | `rpc.Login` | sales | Xoá khách hàng + lịch sử chăm sóc + hội thoại đã ghi (file ghi âm trong kho xoá sau khi commit) |
 | `GET` | `/sales/leads/:id/activities` | `kdListActivities` | `rpc.Login` | sales | Lịch sử chăm sóc |
 | `POST` | `/sales/leads/:id/activities` | `kdAddActivity` | `rpc.Login` | sales | Ghi 1 lần chăm sóc |
+| `DELETE` | `/sales/leads/:id/activities/:actId` | `kdDeleteActivity` | `rpc.Login` | sales | Xoá 1 lần chăm sóc (quyền Xoá ở tab ghi khách; log hệ thống không xoá được; hội thoại ghi lại gắn kèm giữ nguyên) |
 | `GET` | `/sales/leads/:id/score` | `kdGetScore` | `rpc.Login` | sales | Chỉ số chính 6 tiêu chí × 4 câu (`{checks, criteria, critScore, dealScore, locks, prevWeek, updatedAt, updatedBy}`) |
 | `PUT` | `/sales/leads/:id/score` | `kdSaveScore` | `rpc.Login` | sales | Lưu `checks` (mỗi câu chỉ nhận `true` / `false`) + thêm 1 điểm lịch sử khi điểm deal đổi (`prevWeek` = điểm mới nhất tại / trước 7 ngày trước) |
 | `GET` | `/sales/leads/:id/appointments` | `kdListAppointments` | `rpc.Login` | sales | Lịch hẹn (`{appointments: [...]}`) |

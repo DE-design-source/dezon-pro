@@ -86,6 +86,23 @@ func (f *fakeRepo) InsertActivity(ctx context.Context, row *omap.Map) (*omap.Map
 	f.acts = append(f.acts, row)
 	return row, nil
 }
+func (f *fakeRepo) GetActivity(ctx context.Context, id float64) (*omap.Map, error) {
+	for _, r := range f.acts {
+		if jsval.ToNumber(r.Val("id")) == id {
+			return r, nil
+		}
+	}
+	return nil, nil
+}
+func (f *fakeRepo) DeleteActivity(ctx context.Context, id float64) (int, error) {
+	for i, r := range f.acts {
+		if jsval.ToNumber(r.Val("id")) == id {
+			f.acts = append(f.acts[:i], f.acts[i+1:]...)
+			return 1, nil
+		}
+	}
+	return 0, nil
+}
 func (f *fakeRepo) ListStaff(ctx context.Context) ([]*omap.Map, error) { return f.staff, nil }
 
 type fakeUsers struct{ perms string }
@@ -468,9 +485,11 @@ func TestCachLyCongTyDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	idB := lb.(*omap.Map).Val("id").(float64)
-	if _, err := sb.AddActivity(ctxB, aB, idB, omap.Of("type", "call", "title", "ZZ gọi")); err != nil {
+	actB, err := sb.AddActivity(ctxB, aB, idB, omap.Of("type", "call", "title", "ZZ gọi"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	actIDB := jsval.ToNumber(actB.(*omap.Map).Val("id"))
 
 	list, err := sa.ListLeads(ctxA, aA)
 	if err != nil {
@@ -493,6 +512,12 @@ func TestCachLyCongTyDB(t *testing.T) {
 	if _, err := sa.AddActivity(ctxA, aA, idB, omap.Of("type", "call", "title", "x")); status(err) != 404 {
 		t.Errorf("A ghi chăm sóc vào khách của B phải 404: %v", err)
 	}
+	if _, err := sa.DeleteActivity(ctxA, aA, idB, actIDB); status(err) != 404 {
+		t.Errorf("A xoá chăm sóc của B phải 404: %v", err)
+	}
+	if r, err := sa.repo.GetActivity(ctxA, actIDB); err != nil || r != nil {
+		t.Errorf("A đọc thẳng được chăm sóc của B: %v %v", r, err)
+	}
 	// lớp dữ liệu cũng chặn khi gọi thẳng (bỏ qua bước kiểm của service)
 	if _, err := db.InsertOne(ctxA, "kd_cham_soc", omap.Of("khach_hang_id", idB, "ngay", "2026-10-28", "loai", "call", "tieu_de", "x")); err == nil {
 		t.Error("lớp dữ liệu cho A chèn chăm sóc vào khách của B")
@@ -505,6 +530,13 @@ func TestCachLyCongTyDB(t *testing.T) {
 	lb2, _ := sb.repo.GetLead(ctxB, idB)
 	if lb2 == nil || jsval.Str(lb2.Val("ten_khach")) != "ZZ_kd_B" || len(lb2.Val("phu_trach").([]any)) != 1 {
 		t.Errorf("khách của B bị đổi: %v", lb2)
+	}
+	// B xoá được lần chăm sóc của mình
+	if _, err := sb.DeleteActivity(ctxB, aB, idB, actIDB); err != nil {
+		t.Errorf("B xoá chăm sóc: %v", err)
+	}
+	if got, err := sb.ListActivities(ctxB, aB, idB); err != nil || len(got.([]any)) != 0 {
+		t.Errorf("B đọc chăm sóc sau khi xoá: %v %v", got, err)
 	}
 }
 

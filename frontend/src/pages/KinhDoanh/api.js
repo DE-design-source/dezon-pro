@@ -31,3 +31,4 @@ export const getLeadScope = (userId, signal, quiet) => request('GET', '/sales/le
 export const setLeadScope = (userId, d) => request('PUT', '/sales/lead-scopes/' + enc(userId), { body: d })
 export const listActivities =id => request('GET', '/sales/leads/' + enc(id) + '/activities')
 export const addActivity = (id, a) => request('POST', '/sales/leads/' + enc(id) + '/activities', { body: a })
+export const deleteActivity = (id, actId) => request('DELETE', '/sales/leads/' + enc(id) + '/activities/' + enc(actId))

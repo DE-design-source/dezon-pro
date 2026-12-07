@@ -1,10 +1,5 @@
-/* Phần Vua Thầu cuối thẻ Mời thầu (CdBidPublish.jsx trong CdOwners bid): nhà thầu đăng ký + thông tin đăng công khai.
-   Khung form, ô nhập, nút dùng chung care.css (.cd-task-form, .cd-task-in, .cd-cbtn, .cd-cbtn-or, .cd-care-foot); các lớp đó đọc
-   biến --cc-* vốn khai trên .cd-cc, thẻ Mời thầu là .cd-card nên khai lại ở đây từ --cd-* (customer.css, tự đổi ở nền tối). */
+/* Phần Vua Thầu cuối thẻ Mời thầu (CdBidPublish.jsx trong CdOwners bid): nhà thầu đăng ký + link trang công khai. */
 .cd-bp{
-  --cc-card:var(--cd-card); --cc-line:var(--cd-line); --cc-btnline:var(--cd-btn-line); --cc-soft:var(--cd-soft);
-  --cc-ink:var(--cd-text); --cc-muted:var(--cd-muted); --cc-faint:var(--cd-faint); --cc-or:var(--cd-orange); --cc-or-h:var(--cd-orange-d);
-  --cc-red:var(--cd-red);
   display:flex; flex-direction:column; gap:10px; min-width:0; border-top:1px solid var(--cd-line2); padding-top:12px;
 }
 .cd-bp-h{font-size:12px; font-weight:600; color:var(--cd-text3); text-transform:uppercase; letter-spacing:.05em;}
@@ -16,14 +11,3 @@
 .cd-bp-none.err{color:var(--cd-red);}
 .cd-bp-pub{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;}
 .cd-bp-pub a{font-size:12.5px; font-weight:500;}
-.cd-bp-tg{display:inline-flex; align-items:center; gap:4px; border:0; background:none; padding:0; font-size:12.5px; font-weight:600; color:var(--cd-text2); cursor:pointer;}
-.cd-bp-tg:hover{color:var(--cd-orange);}
-.cd-bp-tg svg{transition:transform .15s;}
-.cd-bp-tg[aria-expanded="true"] svg{transform:rotate(180deg);}
-.cd-bp-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px;}
-.cd-bp-f{display:flex; flex-direction:column; gap:4px; min-width:0;}
-.cd-bp-f > span{font-size:11.5px; font-weight:500; color:var(--cd-muted);}
-.cd-bp-f em, .cd-bp-hint{font-size:11px; font-style:normal; color:var(--cd-faint);}
-.cd-bp-f > .cd-bp-fh{display:flex; align-items:center; justify-content:space-between; gap:8px;}
-.cd-bp-copy{border:0; background:none; padding:0; font-size:11.5px; font-weight:600; color:var(--cd-orange); cursor:pointer;}
-.cd-bp-copy:hover{color:var(--cd-orange-d);}

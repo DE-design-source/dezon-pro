@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { STATUS_LABEL, STATUS_COLOR, STATUS_TINT, fmt, monthsBetween, campaignTotal } from '../../../data/marketingData'
 
 export const MK_FONT = "var(--app-font, 'Montserrat'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
@@ -35,11 +35,17 @@ export function KpiTile({ icon, color = 'var(--marketing)', tint = 'var(--market
 }
 
 const LOC = [['', 'Tất cả'], ['active', 'Đang chạy'], ['draft', 'Bản nháp'], ['done', 'Đã hoàn tất']]
+/* Nhớ lọc trạng thái + ô tìm trong phiên (sessionStorage 'mk-nav-campaigns'); giá trị hỏng -> mặc định */
+const CP_NAV = 'mk-nav-campaigns'
+const readCpNav = () => { try { const v = JSON.parse(sessionStorage.getItem(CP_NAV) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const writeCpNav = v => { try { sessionStorage.setItem(CP_NAV, JSON.stringify(v)) } catch { /* bỏ qua */ } }
 
 /* Tab "Chiến dịch" (kiểu QS): dải ô số có icon · module "Danh sách chiến dịch" (thanh tiêu đề: số đếm, lọc trạng thái, ô tìm) · lưới thẻ */
 export default function CampaignsTab({ visible, catalog, campaigns, onOpenDetail }) {
-  const [loc, setLoc] = useState('')
-  const [q, setQ] = useState('')
+  const [nav0] = useState(readCpNav)
+  const [loc, setLoc] = useState(() => (LOC.some(l => l[0] === nav0.loc) ? nav0.loc : ''))
+  const [q, setQ] = useState(() => (typeof nav0.q === 'string' ? nav0.q : ''))
+  useEffect(() => { writeCpNav({ loc, q }) }, [loc, q])
   const dem = k => campaigns.filter(c => !k || c.status === k).length
   const tim = q.trim().toLowerCase()
   const ds = campaigns.filter(c => (!loc || c.status === loc) && (!tim || (c.name + ' ' + c.type + ' ' + c.client + ' ' + c.owner).toLowerCase().indexOf(tim) >= 0))

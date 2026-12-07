@@ -46,6 +46,10 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-care-stats span{font-size:10.5px; color:var(--cc-muted); line-height:1.3;}
 .cd-care-stats > div.warn{background:var(--cc-red-tint);}
 .cd-care-stats > div.warn b{color:var(--cc-red);}
+.cd-care-stats > div.ok{background:var(--cc-green-tint);}
+.cd-care-stats > div.ok b{color:var(--cc-green);}
+.cd-care-stats > div.mid{background:var(--finance-tint);}
+.cd-care-stats > div.mid b{color:var(--finance);}
 .cd-care-quick{display:flex; gap:8px; align-items:center; border:1px solid var(--cc-line); border-radius:10px; padding:6px 8px 6px 8px;}
 .cd-care-quick:focus-within{border-color:var(--cc-or);}
 .cd-care-quick input{flex:1; min-width:0; border:0; background:none; outline:none; font:inherit; font-size:13px; color:var(--cc-ink); padding:4px 2px;}
@@ -90,6 +94,12 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-tl-i.sys .cd-tl-b{opacity:.75;}
 .cd-tl-i.sys .cd-tl-top b{font-size:12.5px;}
 .cd-tl-i.sys .cd-tl-ic{color:var(--cc-faint); background:var(--cc-seg);}
+/* nút xoá ghi nhận: hiện khi rê chuột / focus vào dòng (máy cảm ứng luôn hiện), đỏ khi rê */
+.cd-tl-del{flex:none; margin-left:auto; width:24px; height:24px; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:none; color:var(--cc-faint); cursor:pointer; opacity:0;}
+.cd-tl-i:hover .cd-tl-del, .cd-tl-i:focus-within .cd-tl-del{opacity:1;}
+.cd-tl-del:hover{color:var(--cc-red); background:var(--cc-red-tint);}
+.cd-tl-del:focus-visible{opacity:1; outline:2px solid var(--cc-or); outline-offset:1px;}
+@media (hover: none){ .cd-tl-del{opacity:1;} }
 
 /* ---- Việc tiếp theo ---- */
 .cd-next{padding:0; gap:0;}
@@ -172,13 +182,7 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-cmem-pop button{display:flex; align-items:center; gap:8px; padding:5px 7px; border:0; border-radius:7px; background:none; color:inherit; font:inherit; font-size:12.5px; text-align:left; cursor:pointer;}
 .cd-cmem-pop button:hover{background:var(--cc-soft);}
 .cd-cmem-pop em{padding:4px 7px; font-size:12px; font-style:normal; color:var(--cc-muted);}
-/* hộp đặt / dời lịch (lớp .ios-* ở KinhDoanh.css) */
-.ios-row.cd-sheet-modes{flex-wrap:wrap; gap:6px; padding:10px 14px; cursor:default;}
-.cd-sheet-modes button{font:inherit; font-size:14px; padding:5px 11px; border-radius:99px; border:0; background:rgba(118,118,128,.12); color:inherit; cursor:pointer;}
-.cd-sheet-modes button.on{background:#007AFF; color:#fff;}
-.ios-row.cd-sheet-mem{cursor:default;}
-.cd-sheet-mem .cd-cmem{justify-content:flex-end;}
-.cd-sheet-mem .cd-cmem-pop{left:auto; right:0;}
+/* hộp đặt / dời lịch: appt.css */
 
 /* ---- Danh sách Task ---- */
 .cd-tasks{padding:16px 18px;}
@@ -231,8 +235,5 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 /* Danh sách Task: nút "Thêm task" cuối danh sách khi đã có task */
 .cd-task-add{display:flex; margin-top:4px;}
 
-/* hộp đặt / dời lịch: lý do chưa Lưu được; lịch quá hạn trên dải xanh */
-.ios-sheet .cd-sheet-err{padding:8px 14px; font-size:12.5px; color:#B42318; background:#FEF3F2;}
-.ios-sheet .ios-row.cd-sheet-err{min-height:0;}
-html[data-theme="dark"] .ios-sheet .cd-sheet-err{background:rgba(180,35,24,.2); color:#FDA29B;}
+/* lịch quá hạn trên dải xanh */
 .cd-cc.cd-next .cd-next-cd.late{background:#D92D20;}

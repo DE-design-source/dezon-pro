@@ -837,6 +837,51 @@ func (s *Service) AddActivity(ctx context.Context, a *actor.Actor, id float64, b
 	return activityOut(out), nil
 }
 
+const msgSysActivity = "Không xoá được log hệ thống (ghi tự động khi phân công / chuyển giai đoạn)"
+
+// isSystemActivity: log hệ thống, cùng quy tắc isSystemEntry của giao diện (CdCare.jsx): người viết "Hệ thống", hoặc ghi chú
+// có tiêu đề bắt đầu bằng "Phân công" / "Chuyển giai đoạn".
+func isSystemActivity(r *omap.Map) bool {
+	if jsval.Trim(jsval.Str(r.Val("nguoi_viet"))) == "Hệ thống" {
+		return true
+	}
+	t := jsval.Trim(jsval.Str(r.Val("tieu_de")))
+	return jsval.Str(r.Val("loai")) == "note" && (strings.HasPrefix(t, "Phân công") || strings.HasPrefix(t, "Chuyển giai đoạn"))
+}
+
+// DeleteActivity: xoá 1 lần chăm sóc của khách leadID. Quyền như DeleteTask (Xoá ở 1 tab ghi khách, không xét người viết);
+// khách ngoài công ty / ngoài phạm vi (N25) hoặc lần chăm sóc không thuộc khách -> 404; log hệ thống -> 400.
+// Hội thoại ghi lại gắn với lần chăm sóc giữ nguyên cả file ghi âm (khoá ngoại activity_id on delete set null).
+func (s *Service) DeleteActivity(ctx context.Context, a *actor.Actor, leadID, actID float64) (any, error) {
+	if err := s.allow(ctx, a, "delete", tabsLeadWrite...); err != nil {
+		return nil, err
+	}
+	if err := s.leadVisible(ctx, a, leadID); err != nil {
+		return nil, err
+	}
+	if _, err := s.leadOr404(ctx, leadID); err != nil {
+		return nil, err
+	}
+	r, err := s.repo.GetActivity(ctx, actID)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil || jsval.ToNumber(r.Val("khach_hang_id")) != leadID {
+		return nil, apperr.NotFound("Không tìm thấy lần chăm sóc")
+	}
+	if isSystemActivity(r) {
+		return nil, apperr.BadRequest(msgSysActivity)
+	}
+	n, err := s.repo.DeleteActivity(ctx, actID)
+	if err == nil && n == 0 {
+		err = apperr.NotFound("Không tìm thấy lần chăm sóc")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("ok", true, "deleted", true, "id", actID), nil
+}
+
 // fields: đọc + kiểm các khoá của giao diện có trong body -> patch theo tên cột trong code. old = dòng đang có (nil khi tạo).
 func (s *Service) fields(ctx context.Context, b *omap.Map, old *omap.Map) (*omap.Map, error) {
 	p := omap.New()

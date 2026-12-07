@@ -1,0 +1,76 @@
+/* Hộp Đặt / Dời lịch hẹn (ApptSheet trong CdNext.jsx): cùng kiểu thẻ của trang khách hàng.
+   Màu theo biến --cc-* (care.css, lấy từ --cd-* của customer.css nên tự đổi khi html[data-theme="dark"]); font kế thừa của trang.
+   Lịch tháng / bánh xe giờ (IosWheel.jsx, lớp .ios-*) chỉ đổi màu trong hộp này, không đổi logic. */
+.cd-appt-ov{position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:16px; background:rgba(15,23,42,.45); backdrop-filter:blur(2px);}
+.cd-appt{width:min(520px, 100%); max-height:calc(100vh / var(--z-app, 1) - 32px); display:flex; flex-direction:column; overflow:hidden; border-radius:16px;
+  background:var(--cc-card); color:var(--cc-ink); border:1px solid var(--cc-line); box-shadow:0 24px 60px rgba(0,0,0,.28); font-family:inherit; text-align:left;}
+
+/* đầu: ô icon nhấn + tiêu đề 15/700 + nút đóng */
+.cd-appt-h{display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--cc-line);}
+.cd-appt-h b{flex:1; min-width:0; font-size:15px; font-weight:700;}
+.cd-appt-hic{flex:none; width:30px; height:30px; display:grid; place-items:center; border-radius:8px; background:var(--cc-or-tint); color:var(--cc-or);}
+.cd-appt-x{flex:none; width:30px; height:30px; display:grid; place-items:center; padding:0; border:0; border-radius:8px; background:none; color:var(--cc-muted); cursor:pointer;}
+.cd-appt-x:hover{background:var(--cc-seg); color:var(--cc-ink);}
+
+/* thân */
+.cd-appt-b{flex:1; min-height:0; overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:12px;}
+.cd-appt-f{display:flex; flex-direction:column; gap:5px; min-width:0;}
+.cd-appt-l{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:500; color:var(--cc-muted);}
+.cd-appt-in{width:100%; min-height:34px; font:inherit; font-size:13px; color:var(--cc-ink); background:var(--cc-card); border:1px solid var(--cc-btnline); border-radius:8px; padding:7px 10px; outline:none; resize:vertical;}
+.cd-appt-in::placeholder{color:var(--cc-faint);}
+.cd-appt-in:focus{border-color:var(--cc-or); box-shadow:0 0 0 3px var(--cc-or-tint);}
+
+/* chip mục đích / hình thức: như chip loại tương tác của khối Cập nhật chăm sóc */
+.cd-appt-chips{display:flex; flex-wrap:wrap; gap:6px;}
+.cd-appt-chips button{font:inherit; font-size:12px; font-weight:500; padding:5px 10px; border-radius:99px; border:1px solid var(--cc-line); background:var(--cc-card); color:var(--cc-muted); cursor:pointer;}
+.cd-appt-chips button:hover{border-color:var(--cc-or); color:var(--cc-or);}
+.cd-appt-chips button.on{border-color:var(--cc-or); color:var(--cc-or); background:var(--cc-or-tint); font-weight:600;}
+
+/* ngày / giờ */
+.cd-appt-when{display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); gap:10px;}
+.cd-appt-pick{display:flex; align-items:center; gap:8px; width:100%; min-height:34px; padding:6px 10px; border:1px solid var(--cc-btnline); border-radius:8px; background:var(--cc-card);
+  color:var(--cc-faint); font:inherit; text-align:left; cursor:pointer;}
+.cd-appt-pick b{flex:1; min-width:0; font-size:13px; font-weight:600; color:var(--cc-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;}
+.cd-appt-pick:hover{border-color:var(--cc-or);}
+.cd-appt-pick.on{border-color:var(--cc-or); color:var(--cc-or); box-shadow:0 0 0 3px var(--cc-or-tint);}
+.cd-appt-pick.bad{border-color:var(--cc-red); color:var(--cc-red);}
+.cd-appt-pick.bad.on{box-shadow:0 0 0 3px var(--cc-red-tint);}
+.cd-appt-pick.bad b{color:var(--cc-red);}
+.cd-appt-wheel{display:flex; justify-content:center; padding:8px; border:1px solid var(--cc-line); border-radius:10px; background:var(--cc-soft);}
+
+/* lịch tháng: độ đặc hiệu cao hơn khối dark của KinhDoanh.css (html[data-theme="dark"] .ios-cal-g ...) */
+.cd-appt .ios-cal{max-width:320px; padding:2px 4px 0;}
+.cd-appt .ios-cal .ios-cal-h{padding:2px 2px 6px;}
+.cd-appt .ios-cal .ios-cal-h b{font-size:13.5px; font-weight:600; color:var(--cc-ink);}
+.cd-appt .ios-cal .ios-cal-h button{width:28px; height:28px; border-radius:8px; color:var(--cc-muted); font-size:20px;}
+.cd-appt .ios-cal .ios-cal-h button:hover{background:var(--cc-seg); color:var(--cc-or);}
+.cd-appt .ios-cal .ios-cal-g .dow{font-size:11px; font-weight:600; color:var(--cc-faint);}
+.cd-appt .ios-cal .ios-cal-g .day{width:34px; height:34px; border-radius:8px; color:var(--cc-ink); font-size:13px;}
+.cd-appt .ios-cal .ios-cal-g .day:hover{background:var(--cc-seg);}
+.cd-appt .ios-cal .ios-cal-g .day.today{color:var(--cc-or); font-weight:700; box-shadow:inset 0 0 0 1px var(--cc-or);}
+.cd-appt .ios-cal .ios-cal-g .day.on, .cd-appt .ios-cal .ios-cal-g .day.on.today{background:var(--cc-or); color:#fff; font-weight:600; box-shadow:none;}
+/* bánh xe giờ */
+.cd-appt .ios-wheels .ios-wheel-i{font-size:17px; color:var(--cc-faint);}
+.cd-appt .ios-wheels .ios-wheel-i.on{color:var(--cc-or); font-weight:600;}
+.cd-appt .ios-wheels .ios-wheel-sep{font-size:17px; color:var(--cc-or);}
+.cd-appt .cd-appt-wheel .ios-wheels::before{background:var(--cc-or-tint); border-radius:8px;}
+
+/* người tham gia: ô thêm người mở lên trên (mục cuối của thân, mở xuống sẽ bị khung cuộn che) */
+.cd-appt .cd-cmem{align-self:flex-start;}
+.cd-appt .cd-cmem-pop{top:auto; bottom:calc(100% + 6px);}
+
+/* câu báo lỗi / thiếu */
+.cd-appt-err{padding:7px 10px; border-radius:8px; font-size:12px; font-weight:500; color:var(--cc-red); background:var(--cc-red-tint);}
+.cd-appt-warn{flex:1; min-width:0; font-size:12px; font-weight:500; color:var(--cc-red);}
+
+/* chân: nền soft, Huỷ + nút chính bên phải */
+.cd-appt-ft{display:flex; align-items:center; gap:8px; padding:12px 18px; border-top:1px solid var(--cc-line); background:var(--cc-soft);}
+.cd-appt-ft .cd-cbtn, .cd-appt-ft .cd-cbtn-or{height:32px; padding:0 14px; font-size:13px; font-weight:600; border-radius:8px;}
+.cd-appt-ft .cd-cbtn-or:disabled{opacity:.55;}
+
+@media (max-width:520px){
+  .cd-appt-when{grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);}
+  .cd-appt-when > :first-child{grid-column:1 / -1;}
+  .cd-appt-ft{flex-wrap:wrap;}
+  .cd-appt-warn{flex-basis:100%;}
+}

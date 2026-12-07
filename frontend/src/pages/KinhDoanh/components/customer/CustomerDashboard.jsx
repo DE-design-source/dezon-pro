@@ -31,11 +31,11 @@ import TrainingDialog from './TrainingDialog'
 
 const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
-export default function CustomerDashboard({ lead: l, me, interactions, onAddInteraction, onBack, onEdit, onMove, onSetCreated, onOpenNotif, onPatch, readOnly }) {
+export default function CustomerDashboard({ lead: l, me, interactions, onAddInteraction, onDeleteInteraction, onBack, onEdit, onMove, onSetCreated, onOpenNotif, onPatch, readOnly }) {
   useEffect(() => {
     const onKey = e => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (document.querySelector('[role=dialog]') || document.querySelector('.cd [data-cd-busy]') || typing(e.target)) return
+      if (document.querySelector('[role=dialog], [role=alertdialog]') || document.querySelector('.cd [data-cd-busy]') || typing(e.target)) return
       onBack()
     }
     document.addEventListener('keydown', onKey)
@@ -59,7 +59,7 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
         <div className="cd-col cd-col-main">
           <div className="cd-pair">
             <CdProfile {...bp} onSetCreated={readOnly ? undefined : onSetCreated} />
-            <CdCare {...bp} readOnly={!canAdd} />
+            <CdCare {...bp} readOnly={!canAdd} onDeleteInteraction={readOnly ? undefined : onDeleteInteraction} />
           </div>
           <LiveCoachCards leadId={l.id} live={live} />
           <CdScore {...bp} />

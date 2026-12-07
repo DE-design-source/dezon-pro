@@ -9,6 +9,10 @@ const TEXT_KEY = 'siteflow-quote-textcolor'
 const FONT_KEY = 'siteflow-quote-font'
 const SCALE_KEY = 'siteflow-quote-fontscale'
 const ZOOM_KEY = 'siteflow-quote-zoom'
+/* Nhớ mẫu báo giá đang chọn trong phiên (sessionStorage 'mk-nav-quote'); giá trị hỏng / mẫu không còn -> mặc định */
+const QT_NAV = 'mk-nav-quote'
+const readQtNav = () => { try { const v = JSON.parse(sessionStorage.getItem(QT_NAV) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const writeQtNav = v => { try { sessionStorage.setItem(QT_NAV, JSON.stringify(v)) } catch { /* bỏ qua */ } }
 /* Cỡ chữ của báo giá (hệ số so với mặc định) — áp dụng cho cả bản in */
 const FONT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20]
 const FONT_SIZE_BASE = 12 // cỡ hiển thị ứng với bản báo giá gốc (hệ số 1)
@@ -221,7 +225,8 @@ function QuoteBody({ catalog, camp, template, setTemplate, accent, setAccent, te
 /* N21: canExport = quyền Xuất ở Marketing > Báo giá; không có thì ẩn bước "Xuất báo giá" */
 export default function QuoteTab({ visible, catalog, campaigns, quoteCampaignId, renderKey, onSelectCampaign, canExport }) {
   /* Mẫu + tuỳ chỉnh giao diện giữ nguyên qua các lần dựng lại (biến toàn cục ở bản HTML) */
-  const [template, setTemplate] = useState('modern')
+  const [template, setTemplate] = useState(() => { const t = readQtNav().template; return QUOTE_TEMPLATES.some(x => x.id === t) ? t : 'modern' })
+  useEffect(() => { writeQtNav({ template }) }, [template])
   const [accent, setAccentState] = useState(() => loadStyle(ACCENT_KEY))
   const [textColor, setTextColorState] = useState(() => loadStyle(TEXT_KEY))
   const [font, setFontState] = useState(() => loadStyle(FONT_KEY))

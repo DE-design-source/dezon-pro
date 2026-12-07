@@ -116,6 +116,12 @@ const fmt = n => Math.round(Number(n) || 0).toLocaleString('vi-VN')
 
 function napLs() { try { const v = JSON.parse(localStorage.getItem(LS) || 'null'); return v && Array.isArray(v.kenh) && Array.isArray(v.ngay) ? v : null } catch (e) { return null } }
 function luuLs(v) { try { if (v) localStorage.setItem(LS, JSON.stringify(v)); else localStorage.removeItem(LS) } catch (e) { /* bỏ qua */ } }
+/* giao diện đang xem (trang con, kỳ, người xem, ngày nhập nhanh, vị trí cuộn bảng) giữ trong phiên: rời trang / Back / F5 quay lại đúng chỗ */
+const NAV = 'mk-nav-ads'
+const docNav = () => { try { const v = JSON.parse(sessionStorage.getItem(NAV) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch (e) { return {} } }
+const ghiNav = p => { try { sessionStorage.setItem(NAV, JSON.stringify({ ...docNav(), ...p })) } catch (e) { /* bỏ qua */ } }
+const laNgay = x => typeof x === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x)
+const laThang = x => typeof x === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(x)
 
 /* tách 1 dòng CSV (có ngoặc kép) */
 function tachDong(s) {
@@ -182,9 +188,10 @@ const KY_DS = [['thang', 'Tháng'], ['tuan', 'Tuần này'], ['7n', '7 ngày qua
 export default function AdsSpendTab({ visible, perm }) {
   const P = perm || {}
   const [data, setDataS] = useState(() => napLs() || { kenh: KENH_MAC.slice(), ngay: [] })
-  const [ky, setKy] = useState('thang')          // kiểu kỳ đang xem (KY_DS)
-  const [thang, setThangS] = useState(thangNay)  // tháng của kỳ 'thang'
-  const [tuy, setTuy] = useState({ tu: '', den: '' })
+  const [nav0] = useState(docNav)                 // giao diện đã lưu trong phiên (giá trị sai / không còn hợp lệ -> mặc định phần đó)
+  const [ky, setKy] = useState(() => (KY_DS.some(x => x[0] === nav0.ky) ? nav0.ky : 'thang'))          // kiểu kỳ đang xem (KY_DS)
+  const [thang, setThangS] = useState(() => (laThang(nav0.thang) ? nav0.thang : thangNay()))  // tháng của kỳ 'thang'
+  const [tuy, setTuy] = useState(() => { const t = nav0.tuy || {}; return { tu: laNgay(t.tu) ? t.tu : '', den: laNgay(t.den) ? t.den : '' } })
   const setThang = k => { setKy('thang'); setThangS(k) }
   const [loi, setLoi] = useState('')
   /* nút + thêm kênh: căn đúng giữa cột trống cuối bảng (đo vị trí ô th.them so với khung, đo lại khi đổi cỡ / cuộn ngang) */
@@ -273,9 +280,9 @@ export default function AdsSpendTab({ visible, perm }) {
   }, [online])  // eslint-disable-line react-hooks/exhaustive-deps
   /* 2 trang con: 'tong' = Tổng quan (quản trị: mọi kênh, giao kênh, sửa cấu trúc) · 'nhap' = Trang nhập (chỉ kênh của 1 nhân viên,
      nhập nhanh theo ngày). Nhân viên chỉ có Trang nhập; quản trị xem được Trang nhập của từng người (chọn người) */
-  const [trangS, setTrang] = useState('')
+  const [trangS, setTrang] = useState(() => (nav0.trang === 'tong' || nav0.trang === 'nhap' ? nav0.trang : ''))
   const trang = quanTri ? (trangS || 'tong') : 'nhap'
-  const [nguoiNhap, setNguoiNhap] = useState('')
+  const [nguoiNhap, setNguoiNhap] = useState(() => (typeof nav0.nguoi === 'string' ? nav0.nguoi.slice(0, 100) : ''))   // người không còn được giao kênh -> `ai` tự về mặc định
   /* nhân sự có kênh được giao: {tên đăng nhập (thường): số kênh} - danh sách chọn ở Trang nhập của quản trị */
   const nhanSuKenh = {}
   data.kenh.forEach(k => ptDs_(pt, k).forEach(u => { const x = u.toLowerCase(); nhanSuKenh[x] = (nhanSuKenh[x] || 0) + 1 }))
@@ -340,7 +347,9 @@ export default function AdsSpendTab({ visible, perm }) {
   }
   const boCombo = ten => { if (window.confirm('Xoá combo "' + ten + '"?')) setData({ ...data, combo: combo.filter(c => c.ten !== ten) }) }
   /* nhập nhanh: 1 ngày, nhiều kênh một lần (Trang nhập) */
-  const [nhanh, setNhanh] = useState(() => ({ d: isoNgay(new Date()), so: {} }))
+  const [nhanh, setNhanh] = useState(() => ({ d: laNgay(nav0.nhanhD) && nav0.nhanhD <= isoNgay(new Date()) ? nav0.nhanhD : isoNgay(new Date()), so: {} }))
+  // ghi giao diện đang xem vào phiên (phụ thuộc giá trị nguyên thuỷ, không vòng lặp)
+  useEffect(() => { ghiNav({ trang: trangS, nguoi: nguoiNhap, ky, thang, tuy: { tu: tuy.tu, den: tuy.den }, nhanhD: nhanh.d }) }, [trangS, nguoiNhap, ky, thang, tuy.tu, tuy.den, nhanh.d])
   function luuNhanh() {
     if (!nhap) return
     const ks = Object.keys(nhanh.so)
@@ -414,6 +423,25 @@ export default function AdsSpendTab({ visible, perm }) {
   }, [data, kyKhoa, quanTri, toi, trang, ai])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const dongBang = v.ngay.slice().reverse()     // bảng: mới nhất ở trên như file gốc
+  /* vị trí cuộn bảng nhập: khôi phục 1 lần (thử lại khi bảng đổi cỡ, vd dữ liệu máy chủ về sau), người dùng tự cuộn thì thôi; cuộn thì ghi phiên */
+  const cuonCho = useRef(null)
+  if (cuonCho.current === null) { const c = nav0.cuon; cuonCho.current = c && Number.isFinite(c.x) && Number.isFinite(c.y) && (c.x > 0 || c.y > 0) ? { x: Math.max(0, c.x), y: Math.max(0, c.y) } : false }
+  useEffect(() => {
+    const wrap = visible && boxRef.current ? boxRef.current.querySelector('.mk-ads-tblwrap') : null
+    if (!wrap) return undefined
+    const thu = () => {
+      const c = cuonCho.current; if (!c) return
+      wrap.scrollLeft = c.x; wrap.scrollTop = c.y
+      if (Math.abs(wrap.scrollLeft - c.x) < 2 && Math.abs(wrap.scrollTop - c.y) < 2) cuonCho.current = false
+    }
+    let hen = 0
+    const cuon = () => { if (cuonCho.current) return; cancelAnimationFrame(hen); hen = requestAnimationFrame(() => ghiNav({ cuon: { x: Math.round(wrap.scrollLeft), y: Math.round(wrap.scrollTop) } })) }
+    const tay = () => { cuonCho.current = false }
+    thu()
+    const raf = requestAnimationFrame(thu)
+    wrap.addEventListener('scroll', cuon); wrap.addEventListener('wheel', tay, { passive: true }); wrap.addEventListener('pointerdown', tay); wrap.addEventListener('keydown', tay)
+    return () => { cancelAnimationFrame(raf); cancelAnimationFrame(hen); wrap.removeEventListener('scroll', cuon); wrap.removeEventListener('wheel', tay); wrap.removeEventListener('pointerdown', tay); wrap.removeEventListener('keydown', tay) }
+  }, [visible, trang, kenhThay.length, dongBang.length, thayTong, data.kenh.length])
   /* Ô số (MarkUp 2026-11-17, theo bảng Lark cũ): lead = khách hàng Kinh doanh có "Nguồn khách hàng" trùng tên kênh quảng cáo
      (cùng quy tắc với Hiệu quả kênh). "/ngày" = hôm nay; "/tháng" = kỳ đang chọn. Không có quyền Kinh doanh -> ô lead hiện — */
   const [leads, setLeads] = useState(null)
@@ -452,8 +480,8 @@ export default function AdsSpendTab({ visible, perm }) {
     return Math.round((Date.parse(den + 'T00:00:00Z') - Date.parse(tu + 'T00:00:00Z')) / 864e5) + 1
   })()
   const theoThang = R.ky === 'thang' || /^Tháng /.test(R.nhan || '')
-  /* Leads/ngày = lead TRONG NGÀY: hôm nay; Tuỳ chọn đúng 1 ngày thì ngày đó (MarkUp 2026-11-17) */
-  const ngayLead = R.ky === 'tuy' && R.tu && R.tu === R.den ? R.tu : homNay
+  /* Leads/ngày = lead TRONG NGÀY: hôm nay; Tuỳ chọn đúng 1 ngày hoặc Hôm qua thì ngày đó (MarkUp 2026-11-17) */
+  const ngayLead = (R.ky === 'tuy' || R.ky === 'homqua') && R.tu && R.tu === R.den ? R.tu : homNay
   const leadNgay = leadQc.filter(l => String(l.createdAt || '').slice(0, 10) === ngayLead).length
 
   return (

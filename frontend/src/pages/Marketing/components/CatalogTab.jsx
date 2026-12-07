@@ -1,14 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { GROUP_ORDER, fmt } from '../../../data/marketingData'
 import { Ic } from './CampaignsTab'
+
+/* Nhớ ô tìm + nhóm đang lọc trong phiên (sessionStorage 'mk-nav-catalog'); giá trị hỏng / nhóm không còn -> mặc định */
+const CT_NAV = 'mk-nav-catalog'
+const readCtNav = () => { try { const v = JSON.parse(sessionStorage.getItem(CT_NAV) || 'null'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const writeCtNav = v => { try { sessionStorage.setItem(CT_NAV, JSON.stringify(v)) } catch { /* bỏ qua */ } }
 
 const COLS = '56px minmax(0,2.4fr) minmax(0,1fr) minmax(0,1.2fr)'
 
 /* Tab "Danh mục" (kiểu QS): module thanh công cụ (ô tìm + chip nhóm + số hạng mục) · mỗi nhóm 1 module bảng, hàng tiêu đề màu đậm */
 /* N21: không có onAddItem (không có quyền Thêm ở Marketing > Danh mục) -> ẩn nút thêm hạng mục */
 export default function CatalogTab({ visible, catalog, onAddItem }) {
-  const [q, setQ] = useState('')
-  const [nhom, setNhom] = useState('')
+  const [nav0] = useState(readCtNav)
+  const [q, setQ] = useState(() => (typeof nav0.q === 'string' ? nav0.q : ''))
+  const [nhom, setNhom] = useState(() => (GROUP_ORDER.indexOf(nav0.nhom) >= 0 && catalog.some(c => c.group === nav0.nhom) ? nav0.nhom : ''))
+  useEffect(() => { writeCtNav({ q, nhom }) }, [q, nhom])
   const tim = q.trim().toLowerCase()
   const khop = it => !tim || (it.name + ' ' + it.unit + ' ' + it.id).toLowerCase().indexOf(tim) >= 0
   const nhomDs = GROUP_ORDER.filter(g => catalog.some(c => c.group === g))

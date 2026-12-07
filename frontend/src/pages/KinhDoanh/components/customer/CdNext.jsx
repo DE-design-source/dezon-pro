@@ -6,6 +6,7 @@ import { lmInitials } from '../../utils'
 import { Ic, IC_EDIT, IC_X, IC_PLUS, IC_CAL, pad2, todayIso, fmtD, daysBetween, weekdayOf, peopleOf, isSystemEntry } from './CdCare'
 import './care.css'
 import './side2.css'
+import './appt.css'
 
 /* Thu gọn / mở rộng thẻ (nhớ theo trình duyệt, mặc định thu gọn để cột 2 không dài hơn hẳn cột Hồ sơ) */
 function useFoldPref(key) {
@@ -93,7 +94,7 @@ export function ApptMembers({ list, people, onChange, dark }) {
   )
 }
 
-/* Hộp đặt / dời lịch hẹn kiểu iOS (dùng lại lớp .ios-* của KinhDoanh.css). init = lịch đang sửa (null = đặt mới);
+/* Hộp đặt / dời lịch hẹn theo kiểu thẻ của trang khách hàng (appt.css, tiền tố cd-appt-). init = lịch đang sửa (null = đặt mới);
    seed = giá trị gợi ý cho lịch mới; focus = 'date' để mở sẵn lịch tháng (Dời lịch) */
 function ApptSheet({ init, seed, focus, people, me, onClose, onSave }) {
   const [a, setA] = useState(() => {
@@ -124,69 +125,69 @@ function ApptSheet({ init, seed, focus, people, me, onClose, onSave }) {
   }
   const setStart = v => setA(x => ({ ...x, start: v, end: !x.end || x.end <= v ? addMin(v, 60) : x.end }))
   const ttl = init ? 'Dời / sửa lịch hẹn' : 'Đặt lịch hẹn'
+  const why = badEnd ? 'Giờ kết thúc phải sau giờ bắt đầu' : 'Nhập tiêu đề, địa điểm hoặc mục tiêu để Lưu được'
+  // ô chọn ngày / giờ: bấm để xổ lịch tháng / bánh xe giờ ngay dưới hàng ô
+  const pick = (k, label, icon, value, bad) => (
+    <div className="cd-appt-f">
+      <span className="cd-appt-l">{label}</span>
+      <button type="button" className={'cd-appt-pick' + (open === k ? ' on' : '') + (bad ? ' bad' : '')} aria-expanded={open === k} onClick={() => toggle(k)}>
+        <Ic d={icon} size={14} /><b>{value}</b>
+      </button>
+    </div>
+  )
   return (
-    <div className="kd-appt-ov" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="ios-sheet" role="dialog" aria-modal="true" aria-label={ttl}>
-        <div className="ios-nav">
-          <button type="button" className="ios-link" onClick={onClose}>Hủy</button>
+    <div className="cd-appt-ov" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="cd-appt" role="dialog" aria-modal="true" aria-label={ttl}>
+        <div className="cd-appt-h">
+          <span className="cd-appt-hic"><Ic d={IC_CAL} size={16} /></span>
           <b>{ttl}</b>
-          <button type="button" className="ios-link strong" disabled={!ok || busy} onClick={save}
-            title={ok ? '' : (badEnd ? 'Giờ kết thúc phải sau giờ bắt đầu' : 'Nhập tiêu đề, địa điểm hoặc mục tiêu')}>Lưu</button>
+          <button type="button" className="cd-appt-x" title="Đóng" aria-label="Đóng hộp đặt lịch hẹn" onClick={onClose}><Ic d={IC_X} size={16} /></button>
         </div>
-        <div className="ios-body">
-          <div className="ios-group">
-            <label className="ios-row">
-              <span className="ios-ic gray"><Ic d={IC_TXT} size={14} /></span>
-              <input className="ios-in" autoFocus={!focus} value={a.title} placeholder="Tiêu đề (VD: Trình bày concept 3D)" onFocus={() => setOpen('')} onChange={e => setA({ ...a, title: e.target.value })} />
-            </label>
-            <div className="ios-row cd-sheet-modes" role="group" aria-label="Mục đích">
-              {PURPOSES.map(p => (
-                <button key={p} type="button" className={a.title.trim() === p ? 'on' : ''} aria-pressed={a.title.trim() === p}
-                  onClick={() => { setOpen(''); setA(x => ({ ...x, title: x.title.trim() === p ? '' : p })) }}>{p}</button>
-              ))}
-            </div>
+        <div className="cd-appt-b">
+          <label className="cd-appt-f">
+            <span className="cd-appt-l"><Ic d={IC_TXT} size={12} />Tiêu đề</span>
+            <input className="cd-appt-in" autoFocus={!focus} value={a.title} placeholder="VD: Trình bày concept 3D" onFocus={() => setOpen('')} onChange={e => setA({ ...a, title: e.target.value })} />
+          </label>
+          <div className="cd-appt-chips" role="group" aria-label="Mục đích">
+            {PURPOSES.map(p => (
+              <button key={p} type="button" className={a.title.trim() === p ? 'on' : ''} aria-pressed={a.title.trim() === p}
+                onClick={() => { setOpen(''); setA(x => ({ ...x, title: x.title.trim() === p ? '' : p })) }}>{p}</button>
+            ))}
           </div>
-          <div className="ios-group">
-            <div className="ios-row" onClick={() => toggle('date')}>
-              <span className="ios-ic red"><Ic d={IC_CAL} size={14} /></span>
-              <span className="ios-lbl">Ngày</span>
-              <button type="button" className={'ios-pill' + (open === 'date' ? ' on' : '')}>{weekdayOf(a.date)}, {dd} thg {mm}, {yy}</button>
-            </div>
-            {open === 'date' && <div className="ios-wheel-box"><MonthCalendar value={a.date} onChange={v => setA(x => ({ ...x, date: v }))} /></div>}
-            <div className="ios-row" onClick={() => toggle('start')}>
-              <span className="ios-ic blue"><Ic d={IC_CLOCK} size={14} /></span>
-              <span className="ios-lbl">Bắt đầu</span>
-              <button type="button" className={'ios-pill' + (open === 'start' ? ' on' : '')}>{a.start}</button>
-            </div>
-            {open === 'start' && <div className="ios-wheel-box"><TimeWheel value={a.start} onChange={setStart} /></div>}
-            <div className="ios-row" onClick={() => toggle('end')}>
-              <span className="ios-ic blue"><Ic d={IC_CLOCK} size={14} /></span>
-              <span className="ios-lbl">Kết thúc</span>
-              <button type="button" className={'ios-pill' + (open === 'end' ? ' on' : '')}>{a.end || '—'}</button>
-            </div>
-            {open === 'end' && <div className="ios-wheel-box"><TimeWheel value={a.end || addMin(a.start, 60) || '23:59'} onChange={v => setA(x => ({ ...x, end: v }))} /></div>}
-            {badEnd && <div className="ios-row cd-sheet-err" role="alert">Giờ kết thúc ({a.end}) phải sau giờ bắt đầu ({a.start}) - chỉnh lại giờ để Lưu được</div>}
+          <div className="cd-appt-when">
+            {pick('date', 'Ngày', IC_CAL, weekdayOf(a.date) + ', ' + dd + ' thg ' + mm + ', ' + yy)}
+            {pick('start', 'Bắt đầu', IC_CLOCK, a.start)}
+            {pick('end', 'Kết thúc', IC_CLOCK, a.end || '—', badEnd)}
           </div>
-          <div className="ios-group">
-            <div className="ios-row cd-sheet-modes">
+          {open === 'date' && <div className="cd-appt-wheel"><MonthCalendar value={a.date} onChange={v => setA(x => ({ ...x, date: v }))} /></div>}
+          {open === 'start' && <div className="cd-appt-wheel"><TimeWheel value={a.start} onChange={setStart} /></div>}
+          {open === 'end' && <div className="cd-appt-wheel"><TimeWheel value={a.end || addMin(a.start, 60) || '23:59'} onChange={v => setA(x => ({ ...x, end: v }))} /></div>}
+          {badEnd && <div className="cd-appt-err" role="alert">Giờ kết thúc ({a.end}) phải sau giờ bắt đầu ({a.start}) - chỉnh lại giờ để Lưu được</div>}
+          <div className="cd-appt-f">
+            <span className="cd-appt-l">Hình thức</span>
+            <div className="cd-appt-chips" role="group" aria-label="Hình thức">
               {MODES.map(m => (
                 <button key={m} type="button" className={a.mode === m ? 'on' : ''} aria-pressed={a.mode === m} onClick={() => setA(x => ({ ...x, mode: x.mode === m ? '' : m }))}>{m}</button>
               ))}
             </div>
-            <label className="ios-row">
-              <span className="ios-ic green"><Ic d={IC_PIN} size={14} /></span>
-              <input className="ios-in" value={a.place} placeholder="Địa điểm" onFocus={() => setOpen('')} onChange={e => setA({ ...a, place: e.target.value })} />
-            </label>
-            <label className="ios-row top">
-              <span className="ios-ic gray"><Ic d={IC_CHECK} size={14} /></span>
-              <textarea className="ios-in" rows={2} value={a.goal} placeholder="Mục tiêu (VD: Chốt hợp đồng thiết kế)" onFocus={() => setOpen('')} onChange={e => setA({ ...a, goal: e.target.value })} />
-            </label>
-            <div className="ios-row cd-sheet-mem">
-              <span className="ios-lbl">Tham gia</span>
-              <ApptMembers list={a.members} people={people} onChange={m => setA(x => ({ ...x, members: m }))} />
-            </div>
           </div>
-          {!ok && !badEnd && <div className="cd-sheet-err">Nhập tiêu đề, địa điểm hoặc mục tiêu để Lưu được</div>}
+          <label className="cd-appt-f">
+            <span className="cd-appt-l"><Ic d={IC_PIN} size={12} />Địa điểm</span>
+            <input className="cd-appt-in" value={a.place} placeholder="VD: Văn phòng Dezon, công trình..." onFocus={() => setOpen('')} onChange={e => setA({ ...a, place: e.target.value })} />
+          </label>
+          <label className="cd-appt-f">
+            <span className="cd-appt-l"><Ic d={IC_CHECK} size={12} />Mục tiêu</span>
+            <textarea className="cd-appt-in" rows={2} value={a.goal} placeholder="VD: Chốt hợp đồng thiết kế" onFocus={() => setOpen('')} onChange={e => setA({ ...a, goal: e.target.value })} />
+          </label>
+          <div className="cd-appt-f">
+            <span className="cd-appt-l">Người tham gia</span>
+            <ApptMembers list={a.members} people={people} onChange={m => setA(x => ({ ...x, members: m }))} />
+          </div>
+        </div>
+        <div className="cd-appt-ft">
+          {!ok && !badEnd ? <span className="cd-appt-warn" role="status">{why}</span> : <span className="cd-cflex" />}
+          <button type="button" className="cd-cbtn" onClick={onClose}>Huỷ</button>
+          <button type="button" className="cd-cbtn-or" disabled={!ok || busy} onClick={save} title={ok ? '' : why}>{busy ? 'Đang lưu…' : 'Lưu lịch hẹn'}</button>
         </div>
       </div>
     </div>

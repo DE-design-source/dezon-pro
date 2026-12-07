@@ -102,7 +102,14 @@ function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly, head,
 }
 const ADMIN_KD = 'Admin Kinh doanh'
 const srcKey = (l, ten) => srcFold(ten ? ten(l.source) : l.source) || NONE   // gộp cách viết chỉ khác hoa thường / khoảng trắng ("Vua Thầu" = "Vua thầu")
-const staffAsg = l => (l.assignees || []).filter(a => a && a.name && a.role !== ADMIN_KD && String(a.name).trim())
+/* người có tên trong khách: ô Quản lý (l.manager, vai trò "Quản lý") + mọi người phụ trách (trừ Admin Kinh doanh) -> lọc nhân sự chọn 1 người
+   thì hiện mọi khách có tên người đó ở bất kỳ vị trí nào */
+const QUAN_LY = 'Quản lý'
+const staffAsg = l => {
+  const m = String(l.manager || '').trim()
+  const ds = (l.assignees || []).filter(a => a && a.name && a.role !== ADMIN_KD && String(a.name).trim())
+  return m ? [{ name: m, role: QUAN_LY }, ...ds] : ds
+}
 const lc = x => String(x || '').trim().toLowerCase()
 /* Danh sách tài khoản -> tra cứu: byU (username thường -> tài khoản), byName (họ tên / tên đăng nhập thường -> username; trùng nhiều tài khoản -> null) */
 function staffIndex(list) {
@@ -208,7 +215,7 @@ const arrOf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || ty
 /* Bảng: cột (giai đoạn), nhãn, màu, khoá nhớ trạng thái. MAIN_BOARD = Pipeline khách hàng; BID_BOARD = Pipeline nhà thầu (khách đã gạt công tắc
    Mời thầu: nơi gọi truyền leads với stage = giai đoạn mời thầu, pipeStage = giai đoạn ở Pipeline khách hàng) */
 const MAIN_BOARD = { stages: STAGES, label: STAGE_LABEL, accent: stageAccent, nav: 'kd-nav-pipeline', sort: 'kd-list-sort' }
-export const BID_BOARD = { stages: BID_STAGES, label: BID_LABEL, accent: bidAccent, nav: 'kd-nav-bid', sort: 'kd-bid-list-sort', bid: true }
+export const BID_BOARD = { stages: BID_STAGES, label: BID_LABEL, accent: bidAccent, nav: 'kd-nav-bid', sort: 'kd-bid-list-sort', sortInit: { key: 'star', dir: -1 }, bid: true }
 
 /* board: MAIN_BOARD (mặc định) / BID_BOARD - hằng, không đổi trong lúc chạy. bidTotal: số khách đã mời thầu (chưa lọc), 0 = hiện hướng dẫn.
    readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): không kéo thẻ / đổi giai đoạn / xếp ưu tiên chăm sóc / đổi số sao;
@@ -216,7 +223,8 @@ export const BID_BOARD = { stages: BID_STAGES, label: BID_LABEL, accent: bidAcce
 const BUILDER_IC = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 18h20M4 18v-3a8 8 0 0 1 16 0v3M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
 export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChange, timeFilter, onTimeFilterChange, scrollRef, onMove, onDelete, onOpenDetail, onEdit, onAddAssignee, onRemoveAssignee, readOnly, board = MAIN_BOARD, bidTotal = 0 }) {
   const [nav0] = useState(() => readPlNav(board.nav))
-  const [view, setView] = useState(() => (nav0.view === 'list' ? 'list' : 'kanban'))
+  /* mặc định Danh sách; chỉ giữ Kanban khi người dùng đã chọn trong phiên này (quay lại từ trang khách) */
+  const [view, setView] = useState(() => (nav0.view === 'kanban' ? 'kanban' : 'list'))
   /* Tìm nhanh khách hàng (SĐT, tên...) - áp cho cả Kanban và Danh sách */
   const [q, setQ] = useState(() => (typeof nav0.q === 'string' ? nav0.q : ''))
   const geoMap = useKdMap('geo')
@@ -242,18 +250,26 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const [invF, setInvF] = useState(() => arrOf(nav0.invF).map(String))
   const invKeys = l => { const v = investorOf(l); return v ? [v] : [] }
   const okInv = l => { if (!isDA || !invF.length) return true; const v = investorOf(l); return invF.indexOf(v || NONE) >= 0 }
-  const leadsAll = leadsQ.filter(okInv)
+  /* Lọc khách đã mời thầu hay chưa (công tắc Mời thầu ở trang khách, kdOptions.moiThau); chỉ ở Pipeline khách hàng
+     (Pipeline nhà thầu chỉ có khách đã mời). Áp như Chủ đầu tư: trước các bộ lọc khác, số đếm tính trên các bộ lọc còn lại */
+  const bidMap = useKdMap('moiThau')
+  const [bidF, setBidF] = useState(() => arrOf(nav0.bidF).map(String).filter(v => v === 'moi' || v === 'chua'))
+  const bidKey = l => (bidMap[String(l.id)] ? 'moi' : 'chua')
+  const okBid = l => board.bid || !bidF.length || bidF.indexOf(bidKey(l)) >= 0
+  const leadsAll = leadsQ.filter(l => okInv(l) && okBid(l))
   /* Khách trùng SĐT / email (tính trên toàn bộ khách, không theo bộ lọc) */
   const everyLead = allLeads || leadsIn
   const dupIdx = useMemo(() => duplicateIndex(everyLead), [everyLead])
   /* Sắp xếp danh sách: theo cột (bấm tiêu đề) hoặc "Ưu tiên chăm sóc" = thứ tự kéo thả, lưu chung công ty kdOptions.careOrder {mã lead: hạng} */
-  const [sort, setSortRaw] = useState(() => readSort(board.sort))
+  /* sortInit: mỗi lần vào trang luôn bắt đầu bằng cách xếp này (Mời thầu: Sao, 5 sao trên cùng, chưa đánh giá cuối), bấm tiêu đề cột vẫn đổi được */
+  const [sort, setSortRaw] = useState(() => board.sortInit || readSort(board.sort))
   const setSort = v => { setSortRaw(v); try { localStorage.setItem(board.sort, JSON.stringify(v)) } catch { /* bỏ qua */ } }
   const careRank = useKdMap('careOrder')
   const [dragRow, setDragRow] = useState(null)
   const [dropAt, setDropAt] = useState(null) // {id, after}
   const stickyRef = useRef(null)
   const rating = useKdMap('rating')
+  const verifiedMap = useKdMap('verified')
   const [star, setStar] = useState(() => arrOf(nav0.star).map(Number).filter(n => STAR_FLT.indexOf(n) >= 0))   // các mức sao đang lọc ([] = tất cả)
   const [starSort, setStarSortRaw] = useState(() => { if (board.bid) return false; try { return localStorage.getItem('kd-star-sort') === '1' } catch { return false } })
   const setStarSort = v => { setStarSortRaw(v); try { localStorage.setItem('kd-star-sort', v ? '1' : '0') } catch { /* bỏ qua */ } }
@@ -284,6 +300,8 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const staffAsgR = l => staffAsg(l).filter(a => board.bid || !roleF || String(a.role || '').trim() === roleF)
   const staffOf = l => (board.bid ? [String(l.bidBy || '').trim()].filter(Boolean) : staffAcctOf(l))
   const staffAcctOf = l => [...new Set(staffAsgR(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
+  /* người phụ trách (không tính ô Quản lý) cho nhãn "(KD phụ trách)" ở ô chuyển giai đoạn */
+  const kdPtOf = l => [...new Set(staffAsgR(l).filter(a => a.role !== QUAN_LY).map(a => staffKeyIn(users, a)).filter(Boolean))]
   /* khoá '~tên' (tên trùng nhiều tài khoản): nhãn = tên gốc đã lưu ở người phụ trách (giữ hoa thường), không tra tài khoản */
   const tildeName = useMemo(() => {
     const m = new Map()
@@ -389,7 +407,9 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const forStart = leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l))
   const startOpts = [...START_BANDS.map(([v, label]) => ({ v, label })), { v: NONE, label: 'Chưa có ngày dự kiến' }].map(o => ({ ...o, n: forStart.filter(l => startBandOf(startOf(l)) === o.v).length }))
   const catOpts = board.bid ? optsOf(leadsAll.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr0(l) && okStart(l)), catsOf, 'Chưa có hạng mục', undefined, catF) : []
-  const invOpts = isDA ? optsOf(leadsQ.filter(l => okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l) && okStart(l)), invKeys, 'Chưa có chủ đầu tư') : []
+  const invOpts = isDA ? optsOf(leadsQ.filter(l => okBid(l) && okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l) && okStart(l)), invKeys, 'Chưa có chủ đầu tư') : []
+  const forBid = board.bid ? [] : leadsQ.filter(l => okInv(l) && okStar(l) && okSrc(l) && okStaff(l) && okStage(l) && okVal(l) && okAddr(l) && okCat(l) && okStart(l))
+  const bidOpts = [['moi', 'Đã mời thầu'], ['chua', 'Chưa mời thầu']].map(([v, label]) => ({ v, label, n: forBid.filter(l => bidKey(l) === v).length }))
   const [draggingId, setDraggingId] = useState(null)
   const [hoverStage, setHoverStage] = useState(null)
   const [memberOpenFor, setMemberOpenFor] = useState(null)
@@ -421,9 +441,9 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
   const kLeft = useRef(Number(nav0.left) > 0 ? Number(nav0.left) : 0)
   const kLeftWant = useRef(kLeft.current > 0 ? kLeft.current : null)
   const plSave = useRef(null)
-  plSave.current = () => writePlNav(board.nav, { view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, catF, startF, star, invF, left: kLeft.current })
+  plSave.current = () => writePlNav(board.nav, { view, q, srcF, staffF, staffAcct: staffAcct.current, stageF, valF, addrF, catF, startF, star, invF, bidF, left: kLeft.current })
   const plTimer = useRef(null)
-  useEffect(() => { plSave.current() }, [view, q, srcF, staffF, stageF, valF, addrF, catF, startF, star, invF])
+  useEffect(() => { plSave.current() }, [view, q, srcF, staffF, stageF, valF, addrF, catF, startF, star, invF, bidF])
   useEffect(() => () => { clearTimeout(plTimer.current); plSave.current() }, [])
   useEffect(() => {
     const k = kanbanRef.current
@@ -563,6 +583,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>} />
           <MultiFilter allLabel="Tất cả khởi công dự kiến" options={startOpts} value={startF} onChange={setStartF} iconOnly
             icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 20h20M4 20V10l6-5 6 5v10M10 20v-5h3v5M19 4v6M16 7h6" /></svg>} />
+          {!board.bid && <MultiFilter allLabel="Mời thầu: tất cả" options={bidOpts} value={bidF} onChange={setBidF} iconOnly icon={BUILDER_IC} />}
         </div>
         <MultiFilter allLabel={board.bid ? 'Nhà thầu' : 'Tất cả nguồn'} options={srcOpts} value={srcF} onChange={setSrcF}
           icon={board.bid ? BUILDER_IC : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 3H2l8 9.5V19l4 2v-8.5z" /></svg>} />
@@ -718,6 +739,17 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
               <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <b title={l.name} style={{ fontSize: 13, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name}</b>
+                  {(() => {
+                    /* dấu tích xác minh: khách đã gạt "Đã xác nhận" (Lead có nhu cầu, liên hệ được) ở Hồ sơ khách hàng, kdOptions.verified */
+                    const v = verifiedMap[String(l.id)]
+                    if (!v) return null
+                    const t = 'Đã xác minh: Lead có nhu cầu, liên hệ được' + (v.by ? ' - bởi ' + v.by : '')
+                    return (
+                      <span className="kd-vf-tick" title={t} aria-label={t} role="img">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                      </span>
+                    )
+                  })()}
                   {dups && dups.length ? (
                     <span className="kd-dup-tag" title={'Trùng SĐT/email với: ' + dups.map(d => d.name + (d.source ? ' (' + d.source + ')' : '')).join(', ')}>⚠ Trùng {dups.length}</span>
                   ) : null}
@@ -749,7 +781,7 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
                 style={{ width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', fontSize: 11, padding: '5px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontFamily: 'inherit' }}
               >
                 {/* đang ở "Nhân sự KD phụ trách": hiện luôn tên người phụ trách (phiếu IT #18) */}
-                {board.stages.map(s => <option key={s} value={s}>{!board.bid && s === 'giao-ns' && l.stage === s && staffOf(l).length ? staffOf(l).map(staffLabel).join(', ') + ' (KD phụ trách)' : board.label[s]}</option>)}
+                {board.stages.map(s => <option key={s} value={s}>{!board.bid && s === 'giao-ns' && l.stage === s && kdPtOf(l).length ? kdPtOf(l).map(staffLabel).join(', ') + ' (KD phụ trách)' : board.label[s]}</option>)}
               </select>
               {onEdit ? <button type="button" className="kd-list-edit" title="Sửa thông tin khách hàng" aria-label={'Sửa ' + l.name}
                 onClick={e => { e.stopPropagation(); onEdit(l.id) }}>

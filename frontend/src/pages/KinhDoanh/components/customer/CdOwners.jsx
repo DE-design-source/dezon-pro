@@ -11,7 +11,7 @@ import CdBidPublish from './CdBidPublish'
    bid: thẻ "Mời thầu" - chỉ các nhóm BID_KEYS (Nhà thầu), không có Quản lý; thẻ Phụ trách thì bỏ các nhóm đó. Dữ liệu chung assignees.
    Công tắc Mời thầu: kdOptions.moiThau { mã khách: { by, at, stage, stageBy, stageAt } } (lưu database, như xác nhận Lead ở
    Hồ sơ khách hàng); gạt bật thì khách vào tab Pipeline nhà thầu, stage = cột ở tab đó, và hiện ở bid.vuathau.com.vn (cuối thẻ:
-   nhà thầu đăng ký + thông tin đăng, CdBidPublish).
+   nhà thầu đăng ký + link Xem trang công khai, CdBidPublish).
    readOnly (N21: không có quyền Sửa): chỉ xem, ẩn "+ Gán" / "Đổi" (cả sửa / bỏ tên gợi ý kdOptions.ownerFree) và "×". */
 export const OWNER_GROUPS = [
   { key: 'kinhdoanh', label: 'Kinh doanh', color: '#D9661F', empty: 'Chưa có nhân sự kinh doanh' },
@@ -314,7 +314,7 @@ export default function CdOwners({ lead: l, me, onEdit: onEditIn, onPatch: onPat
           </div>
         ))}
       </div>
-      {bid && <CdBidPublish lead={l} onPatch={onPatch} />}
+      {bid && <CdBidPublish lead={l} />}
     </section>
   )
 }

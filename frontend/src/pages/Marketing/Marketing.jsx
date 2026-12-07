@@ -15,6 +15,20 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import DeptStaff from '../../components/hr/DeptStaff'
 import { useAccess } from '../../services/accessService'
 
+/* Nhớ giao diện trong phiên (sessionStorage 'mk-nav-shell'): tab đang mở, chiến dịch đang xem chi tiết / báo giá.
+   Rời trang rồi quay lại (menu, Back, F5) mở đúng chỗ cũ; giá trị hỏng / không còn hợp lệ -> mặc định */
+const NAV_KEY = 'mk-nav-shell'
+const readMkNav = () => { try { const v = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} } }
+const writeMkNav = v => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(v)) } catch { /* bỏ qua */ } }
+const campOk = id => typeof id === 'string' && CAMPAIGNS.some(c => c.id === id)
+function navInit() {
+  const v = readMkNav()
+  const detailId = campOk(v.detailId) ? v.detailId : null
+  let panel = typeof v.panel === 'string' ? v.panel : ''
+  if (panel === 'campaignDetail' ? !detailId : !MAIN_TABS.some(t => t.id === panel)) panel = 'campaigns'
+  return { panel, detailId, quoteCampaignId: campOk(v.quoteCampaignId) ? v.quoteCampaignId : (CAMPAIGNS.length ? CAMPAIGNS[0].id : null) }
+}
+
 const plusIcon = (size, stroke = 'currentColor') => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
 )
@@ -50,14 +64,16 @@ export default function Marketing() {
 
   /* ---- Tab chính / panel đang hiển thị ---- */
   const [tabs, setTabs] = useState(MAIN_TABS)            // {id, label, hidden?, custom?, panelName?}
-  const [panel, setPanel] = useState('campaigns')        // id tab | 'campaignDetail'
+  const [nav0] = useState(navInit)
+  const [panel, setPanel] = useState(nav0.panel)         // id tab | 'campaignDetail'
   const [editingTabs, setEditingTabs] = useState(false)
   const [hiddenTabs, setHiddenTabs] = useState([])       // thứ tự ẩn (mktHiddenTabs)
   const [renaming, setRenaming] = useState(null)         // {id, value}
-  const [detailId, setDetailId] = useState(null)
+  const [detailId, setDetailId] = useState(nav0.detailId)
 
   /* ---- Báo giá: chiến dịch đang xem + bộ đếm "dựng lại" (renderQuoteTab) ---- */
-  const [quoteCampaignId, setQuoteCampaignId] = useState(CAMPAIGNS.length ? CAMPAIGNS[0].id : null)
+  const [quoteCampaignId, setQuoteCampaignId] = useState(nav0.quoteCampaignId)
+  useEffect(() => { writeMkNav({ panel, detailId, quoteCampaignId }) }, [panel, detailId, quoteCampaignId])
   const [quoteRenderKey, setQuoteRenderKey] = useState(0)
   const rerenderQuote = () => setQuoteRenderKey(k => k + 1)
 

@@ -17,8 +17,8 @@ import { useKdMap } from '../../KinhDoanh/components/ShortlistSelect'
 const KHAC_K = '__nguon_khac__'   // khoá ô tích dòng Nguồn khác (không trùng tên kênh)
 const WON = ['chot-hd', 'bao-gia-thi-cong', 'thiet-ke', 'thi-cong']
 const VIEWS = [['tong', 'Tổng quan'], ['bieudo', 'Biểu đồ'], ['page', 'Từng page']]
-/* bộ lọc thời gian giống Bảng nhập chi tiêu hằng ngày (phiếu IT #76): Tháng (chuyển tháng trước / sau) · Tuần này · 7 ngày qua · Tuỳ chọn · Mọi lúc */
-const KY = [['thang', 'Tháng'], ['tuan', 'Tuần này'], ['7n', '7 ngày qua'], ['tuy', 'Tuỳ chọn'], ['tat', 'Mọi lúc']]
+/* bộ lọc thời gian giống Bảng nhập chi tiêu hằng ngày (phiếu IT #76): Hôm nay · Hôm qua · Tháng (chuyển tháng trước / sau) · Tuần này · 7 ngày qua · Tuỳ chọn · Mọi lúc */
+const KY = [['homnay', 'Hôm nay'], ['homqua', 'Hôm qua'], ['thang', 'Tháng'], ['tuan', 'Tuần này'], ['7n', '7 ngày qua'], ['tuy', 'Tuỳ chọn'], ['tat', 'Mọi lúc']]
 /* Lọc lead theo sao đánh giá (kdOptions.rating) và giá trị ước tính, như bộ lọc của Kinh doanh (phiếu IT #75); chỉ lọc lead, không lọc chi tiêu.
    Mỗi ô chọn được nhiều mục: lead đạt nếu thuộc 1 trong các mục đã chọn của ô (hoặc), và đạt cả hai ô; không chọn mục nào = không lọc */
 const SAO = [['5', '5 sao'], ['4', '4 sao'], ['3', '3 sao'], ['2', '2 sao'], ['1', '1 sao'], ['0', 'Chưa đánh giá']]
@@ -46,6 +46,8 @@ function range(ky, tuy, thang) {
   const khoang = (tu, den) => ({ tu, den, nhan: dm(tu) + ' – ' + dm(den) + '/' + den.slice(0, 4) })
   if (ky === 'thang') { const y = +thang.slice(0, 4), m = +thang.slice(5, 7) - 1; return { tu: iso(new Date(y, m, 1)), den: iso(new Date(y, m + 1, 0)), nhan: nhanThang(thang) } }
   if (ky === 'tuan') { const t2 = new Date(now); t2.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const cn = new Date(t2); cn.setDate(t2.getDate() + 6); return khoang(iso(t2), iso(cn)) }
+  if (ky === 'homnay') return { tu: today, den: today, nhan: 'Hôm nay ' + dm(today) + '/' + today.slice(0, 4) }
+  if (ky === 'homqua') { const hq = addD(today, -1); return { tu: hq, den: hq, nhan: 'Hôm qua ' + dm(hq) + '/' + hq.slice(0, 4) } }
   if (ky === '7n') return khoang(addD(today, -6), today)
   if (ky === 'tuy') return tuy.tu && tuy.den && tuy.tu <= tuy.den ? { tu: tuy.tu, den: tuy.den, nhan: dm(tuy.tu) + ' – ' + dm(tuy.den) + '/' + tuy.den.slice(0, 4) } : { tu: null, den: null, nhan: 'Chọn khoảng ngày', chua: true }
   return { tu: null, den: null, nhan: 'Mọi lúc' }
@@ -166,13 +168,23 @@ function LocPicker({ ds, chon, onChange, rong, nhom, ariaLabel, title }) {
   )
 }
 
+/* nhớ giao diện của khối trong phiên (rời trang / Back / F5 trả về đúng chỗ cũ); đọc hỏng hoặc giá trị không hợp lệ -> mặc định phần đó */
+const NAV_KEY = 'mk-nav-hq'
+const readHqNav = () => { try { const v = JSON.parse(sessionStorage.getItem(NAV_KEY) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} } }
+const writeHqNav = v => { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(v)) } catch { /* bỏ qua */ } }
+const khoaOf = (v, ds) => (Array.isArray(v) ? [...new Set(v.map(String))].filter(k => ds.some(x => x[0] === k)) : [])
+const ngayOk = s => (typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) ? s : '')
+const tuyOf = v => { const tu = ngayOk(v && v.tu), den = ngayOk(v && v.den); return tu && den && tu > den ? { tu: '', den: '' } : { tu, den } }
+const tatOf = v => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).filter(k => k && v[k] === 1).map(k => [k, 1])) : {})
+
 let cache = null
 export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picker, combo = [], onSaveCombo, onDelCombo, onRange }) {
   /* Kênh = kênh quảng cáo đang xem + Zalo, Hotline (có ô tích như kênh quảng cáo, chi tiêu = 0 nếu bảng nhập không có cột cùng tên).
      Lead thuộc kênh nào: cùng quy tắc với Nguồn khách hàng ở Kinh doanh (KinhDoanh/nguon.js, có tên cũ khi đổi tên kênh) */
   const kenhAll = kenhQc.concat(nguonKenh(data.kenh, data.biDanh).slice(data.kenh.length))
   const kenhOf = l => kenhCua(l.source, data.kenh, data.biDanh)
-  const [tat, setTat] = useState({})   // kênh bỏ khỏi báo cáo {tên: 1}
+  const [nav0] = useState(readHqNav)
+  const [tat, setTat] = useState(() => tatOf(nav0.tat))   // kênh bỏ khỏi báo cáo {tên: 1}
   const kenh = kenhAll.filter(k => !tat[k])
   // dòng Nguồn khác cũng có ô tích (MarkUp 2026-12-03: tổng gồm cả nguồn khác); Chọn kênh / combo không đổi ô này
   const khacOn = !tat[KHAC_K]
@@ -183,18 +195,23 @@ export default function AdsLeadDash({ data, kenh: kenhQc, visible, access, Picke
   const tichHet = () => setTat(hetOn ? Object.fromEntries([...kenhAll, KHAC_K].map(k => [k, 1])) : {})
   const [leads, setLeads] = useState(cache)
   const [loi, setLoi] = useState('')
-  const [view, setView] = useState('tong')
-  const [ky, setKy] = useState('thang')
-  const [tuy, setTuy] = useState({ tu: '', den: '' })
-  const [thang, setThangS] = useState(thangNay)
+  const [view, setView] = useState(() => (VIEWS.some(x => x[0] === nav0.view) ? nav0.view : 'tong'))
+  const [ky, setKy] = useState(() => (KY.some(x => x[0] === nav0.ky) ? nav0.ky : 'thang'))
+  const [tuy, setTuy] = useState(() => tuyOf(nav0.tuy))
+  const [thang, setThangS] = useState(() => (typeof nav0.thang === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(nav0.thang) ? nav0.thang : thangNay()))
   const setThang = k => { setKy('thang'); setThangS(k) }
-  const [sao, setSao] = useState([])   // các mức sao đã chọn (rỗng = không lọc)
-  const [gia, setGia] = useState([])   // các khoảng giá trị đã chọn
+  const [sao, setSao] = useState(() => khoaOf(nav0.sao, SAO))   // các mức sao đã chọn (rỗng = không lọc)
+  const [gia, setGia] = useState(() => khoaOf(nav0.gia, GIA))   // các khoảng giá trị đã chọn
   const rating = useKdMap('rating')
   const giaFn = GIA.filter(x => gia.indexOf(x[0]) >= 0).map(x => x[2])
   const okLoc = l => (!sao.length || sao.indexOf(String(Number(rating[String(l.id)]) || 0)) >= 0)
     && (!giaFn.length || giaFn.some(f => f((Number(l.valueVnd) || 0) / 1e9)))
-  const [page, setPage] = useState('')
+  const [page, setPage] = useState(() => (typeof nav0.page === 'string' ? nav0.page : ''))
+  // ghi lại mỗi khi đổi; phụ thuộc là chuỗi / giá trị nguyên thuỷ, effect không đặt state nên không lặp
+  const tatKhoa = Object.keys(tat).sort().join('\n')
+  useEffect(() => {
+    writeHqNav({ view, ky, thang, tuy: { tu: tuy.tu, den: tuy.den }, sao, gia, page, tat: Object.fromEntries(tatKhoa ? tatKhoa.split('\n').map(k => [k, 1]) : []) })
+  }, [view, ky, thang, tuy.tu, tuy.den, sao.join(','), gia.join(','), page, tatKhoa]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!visible) return undefined
     let live = true

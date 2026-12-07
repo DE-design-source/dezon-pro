@@ -90,6 +90,9 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "date", In: "body", Desc: "Ngày yyyy-mm-dd (trống = hôm nay)"}, {Name: "outcome", In: "body", Desc: "good / neutral / bad / rỗng"},
 			{Name: "next", In: "body", Desc: "Ngày hẹn chăm sóc tiếp yyyy-mm-dd"}, {Name: "nextNote", In: "body", Desc: "Việc cần làm lần sau"},
 			{Name: "by", In: "body", Desc: "Tên người ghi (trống = tên đăng nhập)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdDeleteActivity", Method: "DELETE", Path: "/sales/leads/:id/activities/:actId", Perm: rpc.Login, Tag: tag,
+		Summary: "Xoá một lần chăm sóc của khách hàng (log hệ thống không xoá được; hội thoại ghi lại gắn kèm giữ nguyên): {ok, deleted, id}",
+		Fields:  []rpc.GoField{idPath, {Name: "actId", In: "path", Desc: "Mã lần chăm sóc (số)"}}})
 
 	// trang khách hàng dạng dashboard (migration 0053)
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdGetScore", Method: "GET", Path: "/sales/leads/:id/score", Perm: rpc.Login, Tag: tag,
@@ -429,6 +432,13 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return nil, err
 		}
 		return s.AddActivity(ctx, a, id, body)
+	}))
+	g.DELETE("/leads/:id/activities/:actId", withID(func(ctx context.Context, a *actor.Actor, id float64, c *gin.Context) (any, error) {
+		actID, err := validator.ParamNum(c, "actId")
+		if err != nil {
+			return nil, err
+		}
+		return s.DeleteActivity(ctx, a, id, actID)
 	}))
 }
 
