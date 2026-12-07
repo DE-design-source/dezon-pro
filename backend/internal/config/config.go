@@ -48,6 +48,12 @@ type Config struct {
 	// (modules/sales/apikey.go). Rỗng = không có khoá.
 	SalesReadKeys string
 	UploadDir     string // UPLOAD_DIR: kho ảnh / tài liệu tải lên trên đĩa, mặc định "uploads" (tương đối với thư mục chạy)
+	// BID_SYNC_KEY: khoá bí mật bid.vuathau.com.vn gửi ở header X-Bid-Key khi ghi nhà thầu đăng ký về Pro
+	// (POST /api/v1/public/bids/:id/registrations, modules/sales/service_bid.go). Rỗng = tắt (403).
+	BidSyncKey string
+	// BID_SHEET: "<spreadsheet_token>!<sheet_id>" của Lark Sheet nhận 1 dòng mỗi nhà thầu đăng ký (mới nhất trên cùng), ghi bằng app
+	// LARK_APP_ID / LARK_APP_SECRET (modules/sales/service_bid_sheet.go). Rỗng = không ghi.
+	BidSheet string
 	// TRUSTED_PROXIES (IP / CIDR, cách nhau dấu phẩy): proxy được tin khi lấy IP client từ X-Forwarded-For
 	// cho RATE_LIMIT_RPS. Rỗng = không tin proxy nào, IP là địa chỉ kết nối trực tiếp.
 	TrustedProxies []string
@@ -143,6 +149,8 @@ func Load() *Config {
 	c.TokenTTLDays, _ = strconv.ParseFloat(strings.TrimSpace(os.Getenv("TOKEN_TTL_DAYS")), 64)
 	c.CORSOrigins = list(os.Getenv("CORS_ORIGINS"))
 	c.SalesReadKeys = os.Getenv("SALES_READ_KEYS")
+	c.BidSyncKey = strings.TrimSpace(os.Getenv("BID_SYNC_KEY"))
+	c.BidSheet = strings.TrimSpace(os.Getenv("BID_SHEET"))
 	c.TrustedProxies = list(os.Getenv("TRUSTED_PROXIES"))
 	c.ChatJWTSecret = os.Getenv("CHAT_JWT_SECRET")
 	c.ChatAccessTTLMin = positive(os.Getenv("CHAT_ACCESS_TTL_MIN"), 15)

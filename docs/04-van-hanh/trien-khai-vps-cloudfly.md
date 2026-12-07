@@ -211,6 +211,7 @@ nano /opt/qspro/infra/deploy/.env
 | `CHAT_S3_SECRET_KEY` | sinh ngẫu nhiên (lệnh dưới) | **Bắt buộc.** >= 8 ký tự. Đổi giá trị rồi deploy lại = `minio-init` đổi mật khẩu user ứng dụng |
 | `CHAT_MEDIA_*` | để trống | Giới hạn tệp chat: ảnh 25 MB, video / tệp 100 MB (tối đa 200), 2048 MB / người / 24 giờ, link xem 60 phút |
 | `CHAT_VAPID_*`, `SMTP_*`, `CHAT_JWT_SECRET` | tuỳ chọn | Push, email OTP, khoá token của chat - xem `backend/.env.example` |
+| `BID_SYNC_KEY` | tuỳ chọn, `openssl rand -hex 32` | Khoá bid.vuathau.com.vn gửi ở header `X-Bid-Key` khi ghi nhà thầu đăng ký về Pro (`POST /api/v1/public/bids/:id/registrations`); điền cùng giá trị ở trang Vua Thầu. Trống = tắt (403) |
 
 Sinh 2 khoá MinIO (`setup-server.sh` chưa tự sinh):
 

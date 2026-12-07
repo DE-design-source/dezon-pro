@@ -33,6 +33,15 @@ var leadBody = func() []rpc.GoField {
 	for _, k := range []string{"phone", "email", "address", "source", "projectType", "scale", "concept", "notes", "creator", "manager", "boqFile"} {
 		f = append(f, rpc.GoField{Name: k, In: "body", Desc: "Chuỗi tự do"})
 	}
+	// thông tin đăng trên Vua Thầu (service_bid.go), tuỳ chọn; khách hiện ở bid.vuathau.com.vn khi đang ở tab Mời thầu
+	for _, k := range [][2]string{{"bidTitle", "Tiêu đề dự án công khai; rỗng = loại công trình – tên khách"}, {"bidProvince", "Tỉnh / Thành phố"}, {"bidWard", "Phường / Xã"},
+		{"bidDescription", `Mô tả công khai: dòng "1. ..." là tiêu đề, dòng "- ..." là gạch đầu dòng`}, {"bidResult", "Thông báo kết quả"}} {
+		f = append(f, rpc.GoField{Name: k[0], In: "body", Desc: k[1]})
+	}
+	for _, k := range [][2]string{{"bidOpenDate", "Ngày mở thầu (rỗng = ngày gạt Mời thầu)"}, {"bidDeadline", "Hạn đóng thầu (rỗng = 30 ngày sau ngày gạt Mời thầu)"}, {"bidStartDate", "Ngày dự tính khởi công"},
+		{"bidFinishDate", "Ngày dự tính hoàn công"}} {
+		f = append(f, rpc.GoField{Name: k[0], In: "body", Desc: k[1] + " yyyy-mm-dd; rỗng = bỏ ngày"})
+	}
 	return f
 }()
 
@@ -193,10 +202,44 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Đặt khách hàng 1 tài khoản được thấy (quyền như GET); restricted false = bỏ giới hạn, id khách không có bị bỏ" + scopeSum,
 		Fields: []rpc.GoField{userPath, {Name: "restricted", In: "body", Type: "boolean", Required: true, Desc: "true = chỉ thấy khách trong leadIds"},
 			{Name: "leadIds", In: "body", Type: "array", Desc: "Mã khách hàng được thấy (số); subadmin chỉ đặt được khách chính mình thấy"}}})
+
+	// Vua Thầu (service_bid.go, migration 0062): công khai cho bid.vuathau.com.vn + nhà thầu đăng ký ở thẻ Mời thầu
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdPublicBids", Method: "GET", Path: "/public/bids", Perm: rpc.Public, Tag: tag,
+		Summary: "Công khai (không đăng nhập): khách của công ty Dezon đang ở tab Mời thầu (kdOptions.moiThau), mới gạt trước: [{id, code, slug, title, customer, province, ward, projectType, stage, bidStage, closed, categories, scale, valueVnd, publishedAt, openDate, deadline, startDate, finishDate, description, result, photos, files}]; không có SĐT, email, địa chỉ, ghi chú"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdRegisterBid", Method: "POST", Path: "/public/bids/:id/registrations", Perm: rpc.Public, Tag: tag,
+		Summary: "Không đăng nhập, header X-Bid-Key = BID_SYNC_KEY (chưa đặt / sai -> 403): bid.vuathau.com.vn ghi 1 nhà thầu đăng ký -> {id}; khách không thuộc Dezon / không ở tab Mời thầu -> 404",
+		Fields: []rpc.GoField{idPath, {Name: "name", In: "body", Required: true, Desc: "Tên nhà thầu, 2 đến 200 ký tự"},
+			{Name: "phone", In: "body", Required: true, Desc: "Số điện thoại, 9 đến 12 chữ số sau khi bỏ dấu cách, \".\", \"+\""},
+			{Name: "ref", In: "body", Desc: "Mã đăng ký bên Vua Thầu, tối đa 100 ký tự"}, {Name: "source", In: "body", Desc: "Nguồn, vd Vua Thầu, tối đa 100 ký tự"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdListBidRegistrations", Method: "GET", Path: "/sales/leads/:id/bid-registrations", Perm: rpc.Login, Tag: tag,
+		Summary: "Nhà thầu đã đăng ký mời thầu của khách (ghi từ bid.vuathau.com.vn), mới nhất trước: [{id, name, phone, ref, source, createdAt}]", Fields: []rpc.GoField{idPath}})
 }
 
 // RegisterRoutes: REST /api/v1/sales, khớp từng GoRoute ở trên.
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
+	// công khai, ngoài nhóm /sales (không middleware đăng nhập); bid.vuathau.com.vn đọc phía máy chủ và tự cache
+	v1.GET("/public/bids", func(c *gin.Context) {
+		r, err := s.PublicBids(c.Request.Context())
+		if err == nil {
+			c.Header("Cache-Control", "public, max-age=60")
+		}
+		response.Result(c, r, err)
+	})
+	// công khai; tự xác thực bằng header X-Bid-Key trong service
+	v1.POST("/public/bids/:id/registrations", func(c *gin.Context) {
+		id, err := validator.ParamNum(c, "id")
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		body, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.RegisterBid(c.Request.Context(), c.GetHeader("X-Bid-Key"), id, body)
+		response.Result(c, r, err)
+	})
 	g := v1.Group("/sales", s.readKeyAuth(), middleware.RequireLogin()) // readKeyAuth: khoá API chỉ đọc, apikey.go
 	withID := func(fn func(ctx context.Context, a *actor.Actor, id float64, c *gin.Context) (any, error)) gin.HandlerFunc {
 		return func(c *gin.Context) {
@@ -292,6 +335,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g.POST("/leads/:id/training/session", func(c *gin.Context) { c.Header("Cache-Control", "no-store") }, withParam("id", true, s.TrainingSession))
 	g.POST("/leads/:id/training/review", withParam("id", true, s.TrainingReview))
 	g.GET("/leads/:id/live-suggestions", withParam("id", false, noBody(s.ListLiveSuggestions)))
+	g.GET("/leads/:id/bid-registrations", withParam("id", false, noBody(s.ListBidRegistrations)))
 	// trả từng dòng JSON (NDJSON): {"part": {answers, ask}} mỗi khi có thêm câu, cuối cùng {"ok": true, "result": ...} hoặc {"error": ...};
 	// lỗi trước câu đầu tiên thì trả như route thường
 	g.POST("/leads/:id/live-suggest/stream", func(c *gin.Context) {

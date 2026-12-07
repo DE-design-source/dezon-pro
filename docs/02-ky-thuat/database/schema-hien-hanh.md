@@ -37,6 +37,10 @@
 > Cập nhật 2026-12-06 (0080): bảng mới `project_histories` (`du_an_history`, thuộc công ty, chỉ thêm; xoá dự án thì xoá luôn lịch sử của dự án đó) - lịch sử sửa thông tin dự án:
 > 1 dòng / trường đổi (nhãn tiếng Việt, giá trị cũ / mới, người sửa); ghi ở module projects, đọc ở báo cáo Lark. `project_code` tham chiếu mềm.
 > `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0080.
+> Cập nhật 2026-12-02 (0062, Vua Thầu): `sales_leads` thêm 9 cột `bid_*` (`moi_thau_*`, thông tin đăng công khai, đều tuỳ chọn) + bảng con
+> `sales_bid_registrations` (`kd_dang_ky_thau`, nhà thầu đăng ký, công ty qua `lead_id`). Khách của công ty mã `dezon` đang ở tab Mời thầu
+> (`kdOptions.moiThau`) hiện trên bid.vuathau.com.vn qua `GET /api/v1/public/bids` (không đăng nhập); Vua Thầu ghi nhà thầu đăng ký về qua
+> `POST /api/v1/public/bids/:id/registrations` (khoá `BID_SYNC_KEY`). Theo catalog sau `go run ./cmd/migrate` trên database thử. Cột: [data-dictionary.md](data-dictionary.md).
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 

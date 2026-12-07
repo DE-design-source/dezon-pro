@@ -138,6 +138,9 @@ export const startTraining = (leadId, { scenario, voice }, signal) =>
   request('POST', L(leadId) + '/training/session', { body: { scenario, voice }, signal })
 export const reviewTraining = (leadId, body, signal) => request('POST', L(leadId) + '/training/review', { body, signal })
 
+/* ---- Nhà thầu đăng ký mời thầu (bid.vuathau.com.vn ghi về, thẻ Mời thầu) ---- -> [{id, name, phone, ref, source, createdAt}] mới nhất trước */
+export const listBidRegistrations = id => request('GET', L(id) + '/bid-registrations').then(r => r || [])
+
 /* ---- Báo thay đổi giữa các khối của trang ---- part: 'score' | 'appointments' | 'tasks' | 'insights' | 'activities' | 'recordings' | 'lead' */
 const EV = 'kd:lead-change'
 export function emitLeadChange(leadId, part) {

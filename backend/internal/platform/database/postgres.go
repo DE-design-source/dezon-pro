@@ -50,7 +50,7 @@ var TenantTables = map[string]bool{
 	"hr_khoa_hoc": true, "hr_lo_trinh": true, "hr_lich_ngay": true, "hr_dia_diem": true,
 	"yeu_cau_sua_du_an": true, "it_yeu_cau": true, "it_thiet_bi": true, "phan_quyen": true,
 	"kd_pham_vi_khach": true, "kenh_lark": true, "mb_thu_vien": true, "mb_mau": true, "nhap_cho": true, "mau_son": true,
-	"phan_quyen_chu": true, "quyen_ncc": true, "du_an_history": true,
+	"phan_quyen_chu": true, "quyen_ncc": true, "du_an_history": true, "kd_dang_ky_thau": true,
 }
 
 // Config: cấu hình kết nối.
