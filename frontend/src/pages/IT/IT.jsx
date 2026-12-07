@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import './IT.css'
 import { useTheme } from '../../hooks/useTheme'
-import { TICKET_GROUPS, PRIO_LABEL, PRIO_COLOR, TICKET_CATEGORIES, IT_STAGES, IT_FLOW_TEMPLATES, categoryOf, statusFromTasks } from '../../data/itData'
+import { TICKET_GROUPS, PRIO_LABEL, PRIO_COLOR, TICKET_CATEGORIES, IT_STAGES, IT_FLOW_TEMPLATES, categoryOf, statusFromTasks, moveTicketStatus } from '../../data/itData'
 import { listTickets, createTicket as apiCreateTicket, updateTicket, listStaff, fileToDataUrl, rolesToServer } from './api'
 import { mediaUrl } from '../QS/api/files'
 import FlowBoard from '../../components/kanban/FlowBoard'
@@ -12,10 +12,12 @@ import DeptStaff from '../../components/hr/DeptStaff'
 import { IT_TABS } from '../../data/pageTabs'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
-import TicketList from './components/TicketList'
+import TicketBoard from './components/TicketBoard'
 import DashSide from './components/DashSide'
 import CreateTicketModal from './components/CreateTicketModal'
 import AssetsTab from './components/AssetsTab'
+import TicketDetail, { TicketImageViewer, TicketImg, DescText, cleanDesc } from './components/TicketDetail'
+import ItConfirm from './components/ItConfirm'
 
 const GROUP = Object.fromEntries(TICKET_GROUPS.map(([k, l, c]) => [k, { label: l, color: c }]))
 const CATEGORY = Object.fromEntries(TICKET_CATEGORIES)
@@ -67,7 +69,10 @@ export default function IT() {
   const toastTimer = useRef(null)
   const [newId, setNewId] = useState(null)
   const [boardId, setBoardId] = useState(null) // yêu cầu đang mở dạng kanban
+  const [detailId, setDetailId] = useState(null) // yêu cầu đang mở ở hộp chi tiết (kiểu Trello)
+  const [boardImg, setBoardImg] = useState(-1) // ảnh đang xem lớn ở bảng xử lý
   const [boardRev, setBoardRev] = useState(0) // tăng để dựng lại bảng (trả quy trình về như cũ)
+  const [closeAsk, setCloseAsk] = useState(null) // {id, plan}: hỏi lại trước khi chuyển yêu cầu sang Đóng
   const pending = useRef({}) // id -> {patch, prev, timer}: lệnh sửa chờ gửi
   const inflight = useRef({}) // id -> số lệnh đang gửi
   const loaded = useRef(false)
@@ -113,6 +118,7 @@ export default function IT() {
   const boardPeople = staff.map(e => ({ name: e.name, role: roleLabel(e), dept: e.department || 'Khác' }))
   const boardDepts = [...new Set(boardPeople.map(p => p.dept))]
   const boardTicket = tickets.find(t => t.id === boardId)
+  const detailTicket = tickets.find(t => t.id === detailId)
 
   const patchLocal = (id, patch) => setTickets(prev => prev.map(x => (x.id === id ? { ...x, ...patch } : x)))
 
@@ -151,9 +157,9 @@ export default function IT() {
   const readOnly = () => { showToast(canManageSrv ? 'Tài khoản chưa được cấp quyền sửa yêu cầu IT' : 'Chỉ phòng IT cập nhật được tiến độ'); setBoardRev(n => n + 1) }
 
   // Công việc thay đổi -> trạng thái + tiến độ yêu cầu theo bảng; giao diện đổi ngay, gửi máy chủ sau SAVE_DELAY
-  function changeTasks(fn) {
+  function changeTasksOf(ticketId, fn) {
     if (!canManage) { readOnly(); return }
-    const t = ticketsRef.current.find(x => x.id === boardId)
+    const t = ticketsRef.current.find(x => x.id === ticketId)
     if (!t) return
     const stages = stagesOf(t)
     const tasks = fn(tasksOf(t))
@@ -162,6 +168,7 @@ export default function IT() {
     patchLocal(t.id, { tasks, status, progress })
     queueSave(t, { tasks, status, progress })
   }
+  const changeTasks = fn => changeTasksOf(boardId, fn)
   function changeStages(stages) {
     if (!canManage) { readOnly(); return }
     const t = ticketsRef.current.find(x => x.id === boardId)
@@ -173,15 +180,35 @@ export default function IT() {
     queueSave(t, patch)
   }
 
-  /* Mở trang yêu cầu = IT đã tiếp nhận */
+  /* Đổi trạng thái bằng kéo thẻ sang cột khác (hoặc ô Trạng thái ở hộp chi tiết): dời công việc cho khớp cột đích
+     (moveTicketStatus), giao diện đổi ngay, lưu qua queueSave; lỗi lưu thì flush trả về + báo. Sang Đóng phải hỏi lại. */
+  function moveTicket(id, to, confirmed = false) {
+    if (!canManage) { readOnly(); return }
+    const t = ticketsRef.current.find(x => x.id === id)
+    if (!t || t.status === to || !GROUP[to]) return
+    const plan = moveTicketStatus(t, to, stagesOf(t))
+    if (plan.error) { showToast(plan.error, 5000); return }
+    if (to === 'dong' && !confirmed) { setCloseAsk({ id, plan }); return }
+    const patch = plan.tasks ? { tasks: plan.tasks, status: plan.status, progress: plan.progress } : { status: plan.status, progress: plan.progress }
+    patchLocal(t.id, patch)
+    queueSave(t, patch)
+    showToast(`Đã chuyển #${t.id} sang ${GROUP[to].label}` + (plan.moved ? ` · ${plan.moved} công việc sang "${plan.stage.label}"` : ''))
+  }
+  const closeAskTicket = closeAsk && tickets.find(t => t.id === closeAsk.id)
+  const cancelClose = useCallback(() => setCloseAsk(null), [])
+
+  /* Mở hộp chi tiết yêu cầu = IT đã tiếp nhận; bảng xử lý mở từ nút "Mở bảng xử lý" trong hộp */
   const openTicket = useCallback(t => {
-    setBoardId(t.id)
+    setBoardId(null)
+    setDetailId(t.id)
     setPageTab('main')
     if (canManage && !t.received) {
       patchLocal(t.id, { received: true })
       updateTicket(t.id, { received: true }).catch(() => patchLocal(t.id, { received: false }))
     }
   }, [canManage]) // eslint-disable-line react-hooks/exhaustive-deps
+  const closeDetail = useCallback(() => setDetailId(null), [])
+  const openBoard = useCallback(t => { setDetailId(null); setBoardImg(-1); setBoardId(t.id) }, [])
 
   /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số */
   const ticketParam = params.get('ticket')
@@ -260,12 +287,12 @@ export default function IT() {
             <button onClick={() => reload(true)}>Thử lại</button>
           </div>
         )}
-        {/* Bảng điều khiển: cột trái thẻ tóm tắt + thao tác nhanh, cột phải danh sách yêu cầu (cùng bố cục Bảng điều khiển QS) */}
+        {/* Bảng điều khiển: cột trái thẻ tóm tắt + thao tác nhanh, cột phải bảng yêu cầu kiểu Trello / danh sách (cùng bố cục Bảng điều khiển QS) */}
         {load.state === 'ready' && (
           <div className="it-dash">
             <DashSide tickets={tickets} onCreate={canCreate ? () => setCreateOpen(true) : undefined} onGoto={gotoSection} tabs={IT_TABS.map(t => t.key).filter(k => can('it', k))} />
             <div className="it-content it-dash-main">
-              <TicketList tickets={tickets} title={canManageSrv ? 'Danh sách yêu cầu' : 'Yêu cầu của tôi'} highlightId={newId} onOpen={openTicket} onCreate={canCreate ? () => setCreateOpen(true) : undefined} />
+              <TicketBoard tickets={tickets} title={canManageSrv ? 'Danh sách yêu cầu' : 'Yêu cầu của tôi'} highlightId={newId} onOpen={openTicket} onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined} />
             </div>
           </div>
         )}
@@ -290,7 +317,7 @@ export default function IT() {
           open
           variant="page"
           backLabel="Danh sách yêu cầu"
-          onClose={() => setBoardId(null)}
+          onClose={() => { setBoardId(null); setBoardImg(-1) }}
           accent="var(--it)"
           kicker={`Yêu cầu hỗ trợ #${boardTicket.id}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
@@ -317,12 +344,31 @@ export default function IT() {
           ]}
           info={(boardTicket.desc || boardTicket.images?.length) ? (
             <div className="it-board-info">
-              {/* phiếu Báo lỗi cũ có dòng "Trang: ... · gửi từ Dezbot" ghép vào mô tả: đã có ô "Trang báo lỗi" ở hàng thông tin nên bỏ */}
-              {boardTicket.desc && <p className="it-board-desc">{boardTicket.reported ? boardTicket.desc.replace(/\n*Trang: [^\n]*· gửi từ Dezbot\s*$/, '') : boardTicket.desc}</p>}
-              {boardTicket.images?.length > 0 && <div className="it-board-imgs">{boardTicket.images.map(im => <a key={im.url} href={mediaUrl(im.url)} target="_blank" rel="noreferrer" title={im.name}><img src={mediaUrl(im.url)} alt={im.name} /></a>)}</div>}
+              {/* mô tả đầy đủ (bỏ dòng "Trang: ... · gửi từ Dezbot" của phiếu Báo lỗi cũ); bấm ảnh xem lớn ngay trong trang */}
+              {boardTicket.desc && <DescText className="it-board-desc" text={cleanDesc(boardTicket)} />}
+              {boardTicket.images?.length > 0 && <div className="it-board-imgs">{boardTicket.images.map((im, i) => <button type="button" key={im.url + i} title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setBoardImg(i)}><TicketImg src={mediaUrl(im.url)} alt={im.name || ''} /></button>)}</div>}
             </div>
           ) : null}
         />
+      )}
+      {boardTicket && boardImg >= 0 && <TicketImageViewer images={boardTicket.images || []} index={boardImg} onIndex={setBoardImg} onClose={() => setBoardImg(-1)} />}
+      {detailTicket && !boardTicket && can('it', 'main') && (
+        <TicketDetail
+          key={detailTicket.id}
+          ticket={detailTicket}
+          canManage={canManage}
+          onClose={closeDetail}
+          onOpenBoard={openBoard}
+          onTasksChange={fn => changeTasksOf(detailTicket.id, fn)}
+          onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined}
+        />
+      )}
+      {closeAskTicket && (
+        <ItConfirm title={`Đóng yêu cầu #${closeAskTicket.id}?`} okLabel="Đóng yêu cầu" danger onCancel={cancelClose}
+          onOk={() => { setCloseAsk(null); moveTicket(closeAskTicket.id, 'dong', true) }}>
+          Yêu cầu <b>#{closeAskTicket.id} "{closeAskTicket.issue}"</b> sẽ chuyển sang Đóng (huỷ, không xử lý tiếp).
+          {closeAsk.plan.moved > 0 && <small>{closeAsk.plan.moved} công việc trên bảng xử lý sẽ chuyển sang công đoạn "{closeAsk.plan.stage.label}".</small>}
+        </ItConfirm>
       )}
       <CreateTicketModal open={createOpen} staff={staff} onClose={() => setCreateOpen(false)} onCreate={createTicket} />
       {toast && <div className="it-toast">{toast}</div>}

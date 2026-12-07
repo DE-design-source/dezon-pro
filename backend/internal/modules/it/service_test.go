@@ -24,6 +24,7 @@ type fakeRepo struct {
 	assets  map[float64]*omap.Map
 	staff   []*omap.Map
 	nextID  float64
+	allRead int // số lần đọc mọi yêu cầu của công ty (ListTickets nil)
 }
 
 func newFake() *fakeRepo {
@@ -31,9 +32,21 @@ func newFake() *fakeRepo {
 }
 
 func (f *fakeRepo) ListTickets(ctx context.Context, createdBy any) ([]*omap.Map, error) {
+	if createdBy == nil {
+		f.allRead++
+	}
 	out := []*omap.Map{}
 	for i := f.nextID; i >= 1; i-- {
 		if r, ok := f.tickets[i]; ok && (createdBy == nil || jsval.Str(r.Val("nguoi_tao")) == jsval.Str(createdBy)) {
+			out = append(out, r.Clone())
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListAssignedTickets(ctx context.Context, username string) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for i := f.nextID; i >= 1; i-- {
+		if r, ok := f.tickets[i]; ok && assignedTo(r, &actor.Actor{U: username}) {
 			out = append(out, r.Clone())
 		}
 	}
@@ -363,7 +376,7 @@ func TestRolesLamSach(t *testing.T) {
 	}
 }
 
-// Ảnh data URL lưu qua Uploader (it/<số>-<số>.png|jpg), url /files/... giữ nguyên.
+// Ảnh data URL lưu qua Uploader (it/<số>-<32 hex>.png|jpg), url /files/... giữ nguyên.
 func TestAnhDinhKem(t *testing.T) {
 	f := newFake()
 	s := newSvc(f, "")
@@ -378,8 +391,8 @@ func TestAnhDinhKem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(up.paths) != 2 || !regexp.MustCompile(`^it/\d+-\d+\.png$`).MatchString(up.paths[0]) ||
-		!regexp.MustCompile(`^it/\d+-\d+\.jpg$`).MatchString(up.paths[1]) || strings.Join(up.types, ",") != "image/png,image/jpeg" {
+	if len(up.paths) != 2 || !regexp.MustCompile(`^it/\d+-[0-9a-f]{32}\.png$`).MatchString(up.paths[0]) ||
+		!regexp.MustCompile(`^it/\d+-[0-9a-f]{32}\.jpg$`).MatchString(up.paths[1]) || strings.Join(up.types, ",") != "image/png,image/jpeg" {
 		t.Errorf("upload: %v %v", up.paths, up.types)
 	}
 	img := f.tickets[1].Val("hinh_anh").([]any)
@@ -442,6 +455,192 @@ func TestThongBao(t *testing.T) {
 	}
 	if len(n.got) != 0 {
 		t.Errorf("không đổi roles mà vẫn báo: %v", n.got)
+	}
+}
+
+// Nhân viên không có quyền IT: danh sách lấy bằng 2 truy vấn lọc ở database (mình gửi + mình được giao), không đọc mọi yêu cầu
+// của công ty rồi lọc trong bộ nhớ (giới hạn 2000 dòng làm mất yêu cầu cũ); gộp bỏ trùng, id giảm dần.
+func TestDanhSachKhongQuyenITLocODatabase(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 1.0, "username", "user-u1", "role", "staff", "perms", "boc"),
+		omap.Of("id", 3.0, "username", "user-u3", "role", "staff", "perms", "boc"),
+	}
+	s := newSvc(f, "boc")
+	ctx1, a1 := ctxAs("u1", "user", "ct-1")
+	ctx2, a2 := ctxAs("u2", "user", "ct-1")
+	giao := func(u string) []any {
+		return as(omap.Of("label", "Thực hiện", "people", as(omap.Of("name", u, "username", u))))
+	}
+	tao := func(ctx context.Context, a *actor.Actor, body *omap.Map) {
+		t.Helper()
+		if _, err := s.CreateTicket(ctx, a, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tao(ctx2, a2, omap.Of("title", "Giao cho u1", "roles", giao("user-u1")))     // 1: được giao
+	tao(ctx1, a1, omap.Of("title", "Của u1"))                                    // 2: mình gửi
+	tao(ctx2, a2, omap.Of("title", "Giao cho u3", "roles", giao("user-u3")))     // 3: không liên quan
+	tao(ctx1, a1, omap.Of("title", "Của u1, tự giao", "roles", giao("user-u1"))) // 4: cả hai
+	f.allRead = 0
+
+	r, err := s.ListTickets(ctx1, a1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, x := range r.(*omap.Map).Val("tickets").([]any) {
+		m := x.(*omap.Map)
+		out = append(out, jsval.Str(m.Val("id"))+"|"+jsval.Str(m.Val("mine"))+"|"+jsval.Str(m.Val("assigned")))
+	}
+	if got, want := strings.Join(out, ","), "4|true|true,2|true|false,1|false|true"; got != want {
+		t.Errorf("không quyền IT thấy %q, mong %q", got, want)
+	}
+	if f.allRead != 0 {
+		t.Errorf("không quyền IT vẫn đọc mọi yêu cầu của công ty %d lần", f.allRead)
+	}
+}
+
+// Báo lỗi (source report) từ nhân viên KHÔNG có quyền IT, chọn người sửa lỗi trong roles: roles được lưu; username không phải
+// tài khoản đang hoạt động của công ty bị bỏ (giữ tên); chỉ người được chọn nhận thông báo; người được giao (kể cả không có
+// quyền IT) thấy yêu cầu trong danh sách (assigned), ?mine=1 thì không; người khác không thấy.
+func TestBaoLoiChonNguoiSua(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 7.0, "username", "user-tuan", "role", "staff", "perms", "it"),
+		omap.Of("id", 8.0, "username", "user-mai", "role", "staff", "perms", "boc"),
+		omap.Of("id", 9.0, "username", "user-lan", "role", "staff", "perms", "it"),
+		omap.Of("id", 1.0, "username", "user-u1", "role", "staff", "perms", "boc"),
+	}
+	n := &fakeNotifier{}
+	staff := newSvc(f, "boc")
+	staff.notifier = n
+	ctx, a := ctxAs("u1", "user", "ct-1")
+	p := func(name, user string) *omap.Map { return omap.Of("name", name, "username", user) }
+	r, err := staff.CreateTicket(ctx, a, omap.Of("title", "Không lưu được báo giá", "source", "report", "roles", as(
+		omap.Of("label", "Nhân sự thực thi", "people", as(p("Mai", "user-mai"), p("Người công ty khác", "user-ngoai"))),
+	)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"label":"Nhân sự thực thi","people":[{"name":"Mai","username":"user-mai"},{"name":"Người công ty khác"}]}]`
+	if got := mustJSON(t, f.tickets[1].Val("vai_tro")); got != want {
+		t.Errorf("vai_tro = %s\nmong %s", got, want)
+	}
+	if got := mustJSON(t, r.(*omap.Map).Val("roles")); got != want {
+		t.Errorf("roles trả về = %s", got)
+	}
+	if w := "8|it_ticket|Yêu cầu IT mới #1|An Nguyễn: Không lưu được báo giá|1"; strings.Join(n.got, ",") != w {
+		t.Errorf("thông báo = %v, mong %v", n.got, w)
+	}
+
+	ids := func(ctx context.Context, a *actor.Actor, mine bool) string {
+		t.Helper()
+		r, err := staff.ListTickets(ctx, a, mine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, x := range r.(*omap.Map).Val("tickets").([]any) {
+			m := x.(*omap.Map)
+			out = append(out, jsval.Str(m.Val("id"))+"|"+jsval.Str(m.Val("mine"))+"|"+jsval.Str(m.Val("assigned")))
+		}
+		return strings.Join(out, ",")
+	}
+	ctxM, mai := ctxAs("mai", "user", "ct-1")
+	if got := ids(ctxM, mai, false); got != "1|false|true" {
+		t.Errorf("người được giao thấy: %q, mong 1|false|true", got)
+	}
+	if got := ids(ctxM, mai, true); got != "" {
+		t.Errorf("người được giao, mine=1: %q, mong rỗng", got)
+	}
+	if got := ids(ctx, a, false); got != "1|true|false" {
+		t.Errorf("người báo thấy: %q", got)
+	}
+	ctxB, binh := ctxAs("binh", "user", "ct-1")
+	if got := ids(ctxB, binh, false); got != "" {
+		t.Errorf("người không liên quan thấy: %q", got)
+	}
+	if _, err := staff.UpdateTicket(ctxM, mai, 1, omap.Of("status", "hoanthanh")); status(err) != 403 {
+		t.Errorf("người được giao không có quyền IT sửa: %v, mong 403", err)
+	}
+
+	// IT sửa: người cũ giữ nguyên dù tài khoản đã nghỉ; người mới thêm phải là tài khoản của công ty.
+	f.staff = f.staff[:1]
+	it := newSvc(f, "it")
+	it.notifier = n
+	n.got = nil
+	if _, err := it.UpdateTicket(ctx, a, 1, omap.Of("roles", as(
+		omap.Of("label", "Nhân sự thực thi", "people", as(p("Mai", "user-mai"), p("Tuấn", "user-tuan"), p("Lạ", "user-la"))),
+	))); err != nil {
+		t.Fatal(err)
+	}
+	want = `[{"label":"Nhân sự thực thi","people":[{"name":"Mai","username":"user-mai"},{"name":"Tuấn","username":"user-tuan"},{"name":"Lạ"}]}]`
+	if got := mustJSON(t, f.tickets[1].Val("vai_tro")); got != want {
+		t.Errorf("vai_tro sau sửa = %s\nmong %s", got, want)
+	}
+	if w := "7|it_assign|Bạn được giao xử lý yêu cầu IT #1|Không lưu được báo giá|1"; strings.Join(n.got, ",") != w {
+		t.Errorf("thông báo khi sửa = %v, mong %v", n.got, w)
+	}
+}
+
+// Người báo chỉ chọn chính mình, hoặc mọi người được chọn đều bị loại (không phải tài khoản của công ty): không ai trong vai trò
+// nhận thông báo -> báo nhân viên có quyền IT như yêu cầu không giao ai (người tạo có quyền IT vẫn không tự nhận).
+func TestThongBaoKhongConNguoiNhan(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 7.0, "username", "user-tuan", "role", "staff", "perms", "it"),
+		omap.Of("id", 8.0, "username", "user-mai", "role", "staff", "perms", "boc"),
+		omap.Of("id", 9.0, "username", "user-lan", "role", "staff", "perms", "boc,it"),
+		omap.Of("id", 1.0, "username", "user-u1", "role", "staff", "perms", "boc"),
+	}
+	n := &fakeNotifier{}
+	s := newSvc(f, "boc")
+	s.notifier = n
+	ctx, a := ctxAs("u1", "user", "ct-1")
+	p := func(name, user string) *omap.Map { return omap.Of("name", name, "username", user) }
+	fallback := func(id string) string {
+		return "7|it_ticket|Yêu cầu IT mới #" + id + "|An Nguyễn: Lỗi " + id + "|" + id + ",9|it_ticket|Yêu cầu IT mới #" + id + "|An Nguyễn: Lỗi " + id + "|" + id
+	}
+	cases := []struct {
+		name   string
+		people []any
+	}{
+		{"chỉ chọn chính mình", as(p("Tôi", "user-u1"))},
+		{"mọi người bị loại", as(p("Lạ", "user-ngoai"), p("Khác", "user-congtykhac"))},
+		{"chính mình + người bị loại + gõ tay", as(p("Tôi", "user-u1"), p("Lạ", "user-ngoai"), "Gõ tay")},
+	}
+	for i, c := range cases {
+		n.got = nil
+		id := jsval.Str(float64(i + 1))
+		if _, err := s.CreateTicket(ctx, a, omap.Of("title", "Lỗi "+id, "source", "report", "roles", as(
+			omap.Of("label", "Nhân sự thực thi", "people", c.people)))); err != nil {
+			t.Fatal(err)
+		}
+		if w := fallback(id); strings.Join(n.got, ",") != w {
+			t.Errorf("%s: thông báo = %v, mong %v", c.name, n.got, w)
+		}
+	}
+
+	// người tạo có quyền IT, chỉ chọn chính mình: báo người IT khác, không báo chính mình
+	n.got = nil
+	ctxT, tuan := ctxAs("tuan", "user", "ct-1")
+	if _, err := s.CreateTicket(ctxT, tuan, omap.Of("title", "Lỗi 4", "roles", as(
+		omap.Of("label", "Nhân sự thực thi", "people", as(p("Tuấn", "user-tuan")))))); err != nil {
+		t.Fatal(err)
+	}
+	if w := "9|it_ticket|Yêu cầu IT mới #4|An Nguyễn: Lỗi 4|4"; strings.Join(n.got, ",") != w {
+		t.Errorf("người IT tự giao mình: %v, mong %v", n.got, w)
+	}
+
+	// còn ít nhất 1 người được chọn hợp lệ: chỉ báo người đó, không báo phòng IT
+	n.got = nil
+	if _, err := s.CreateTicket(ctx, a, omap.Of("title", "Lỗi 5", "roles", as(
+		omap.Of("label", "Nhân sự thực thi", "people", as(p("Tôi", "user-u1"), p("Mai", "user-mai")))))); err != nil {
+		t.Fatal(err)
+	}
+	if w := "8|it_ticket|Yêu cầu IT mới #5|An Nguyễn: Lỗi 5|5"; strings.Join(n.got, ",") != w {
+		t.Errorf("còn người hợp lệ: %v, mong %v", n.got, w)
 	}
 }
 
@@ -523,9 +722,25 @@ func TestCachLyCongTyIT_DB(t *testing.T) {
 	}
 	sa, ctxA, aA := svcOf(cts[0].Val("id"))
 	sb, ctxB, aB := svcOf(cts[1].Val("id"))
+	// tài khoản đang hoạt động của mỗi công ty (lọc theo phiên): người của A gán vào yêu cầu của B phải bị bỏ username
+	userOf := func(ctx context.Context) string {
+		rows, err := db.Select(ctx, "users", database.SelectOpt{Select: "username", Filter: database.Eq("active", true), Order: "username.asc", Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) == 0 {
+			return ""
+		}
+		return jsval.Str(rows[0].Val("username"))
+	}
+	userA, userB := userOf(ctxA), userOf(ctxB)
+	people := []any{omap.Of("name", "Người B", "username", userB)}
+	if userA != "" && userA != userB {
+		people = append(people, omap.Of("name", "Người A", "username", userA))
+	}
 
 	tb, err := sb.CreateTicket(ctxB, aB, omap.Of("title", "ZZ_it_B", "priority", "high", "category", "network", "deadline", "2026-12-01",
-		"roles", as(omap.Of("label", "Thực hiện", "people", as(omap.Of("name", "Tuấn", "username", "tuan")))),
+		"roles", as(omap.Of("label", "Nhân sự thực thi", "people", people)),
 		"images", as(omap.Of("name", "a.png", "url", "/files/it/a.png"))))
 	if err != nil {
 		t.Fatal(err)
@@ -595,8 +810,30 @@ func TestCachLyCongTyIT_DB(t *testing.T) {
 	if !ok1 || !ok2 || !ok3 || !ok4 || len(roles) != 1 || len(imgs) != 1 || len(tasks) != 1 || len(stages) != 2 {
 		t.Errorf("jsonb đọc sai kiểu: %s", mustJSON(t, r))
 	}
-	if u := roleUsers(r); len(u) != 1 || u[0] != "tuan" {
-		t.Errorf("roleUsers từ jsonb = %v", u)
+	if u := roleUsers(r); userB != "" && (len(u) != 1 || u[0] != userB) {
+		t.Errorf("roleUsers từ jsonb = %v, mong chỉ [%s] (người công ty A %q phải bị bỏ username)", u, userB, userA)
+	}
+	if userB != "" && !assignedTo(r, &actor.Actor{U: userB}) {
+		t.Error("người được giao của B không thấy yêu cầu")
+	}
+	hasID := func(rows []*omap.Map) bool {
+		for _, x := range rows {
+			if jsval.ToNumber(x.Val("id")) == idB {
+				return true
+			}
+		}
+		return false
+	}
+	if userB != "" {
+		if rows, err := sb.repo.ListAssignedTickets(ctxB, userB); err != nil || !hasID(rows) {
+			t.Errorf("ListAssignedTickets của B không có yêu cầu được giao: %v", err)
+		}
+		if rows, err := sa.repo.ListAssignedTickets(ctxA, userB); err != nil || hasID(rows) {
+			t.Errorf("ListAssignedTickets của A thấy yêu cầu của B: %v", err)
+		}
+	}
+	if rows, err := sb.repo.ListAssignedTickets(ctxB, "ZZ_khong_ai"); err != nil || len(rows) != 0 {
+		t.Errorf("ListAssignedTickets người không được giao: %d dòng, %v", len(rows), err)
 	}
 	if out := ticketOut(r, aB); out.Val("deadline") != "2026-12-01" || !regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`).MatchString(jsval.Str(out.Val("date"))) {
 		t.Errorf("ticketOut từ DB = %s", mustJSON(t, out))
@@ -606,5 +843,41 @@ func TestCachLyCongTyIT_DB(t *testing.T) {
 	}
 	if _, err := sb.DeleteAsset(ctxB, aB, assetB); err != nil {
 		t.Errorf("B xoá thiết bị của mình: %v", err)
+	}
+}
+
+// Kéo thẻ sang cột khác ở Bảng điều khiển IT: 1 PATCH gửi cùng lúc status + tasks (đã dời công đoạn) + progress.
+// Lưu đủ cả ba, không gửi thông báo (không đổi người được giao); người không có quyền IT bị 403, dữ liệu giữ nguyên.
+func TestKeoTheDoiCot(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{omap.Of("id", 7.0, "username", "tuan", "role", "staff", "perms", "it")}
+	n := &fakeNotifier{}
+	s := newSvc(f, "it")
+	s.notifier, s.userFmt = n, fakeUsers{}
+	ctx, a := ctxAs("u1", "user", "ct-1")
+	if _, err := s.CreateTicket(ctx, a, omap.Of("title", "ZZ_keo_tha")); err != nil {
+		t.Fatal(err)
+	}
+	n.got = nil
+	tasks := as(omap.Of("id", "t1", "code", "#1.1", "title", "Thay chuột", "stage", "xong"),
+		omap.Of("id", "t2", "code", "#1.2", "title", "Việc huỷ", "stage", "huy"))
+	r, err := s.UpdateTicket(ctx, a, 1, omap.Of("tasks", tasks, "status", "hoanthanh", "progress", 100.0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := r.(*omap.Map)
+	if out.Val("status") != "hoanthanh" || out.Val("progress") != 100.0 || len(out.Val("tasks").([]any)) != 2 {
+		t.Errorf("PATCH kéo thả: %v", mustJSON(t, out))
+	}
+	if len(n.got) != 0 {
+		t.Errorf("đổi trạng thái bằng kéo thả không được báo: %v", n.got)
+	}
+
+	ctx2, a2 := ctxAs("u2", "user", "ct-1")
+	if _, err := newSvc(f, "boc").UpdateTicket(ctx2, a2, 1, omap.Of("status", "dong", "tasks", as(), "progress", 0.0)); status(err) != 403 {
+		t.Errorf("không có quyền IT kéo thả: %v", err)
+	}
+	if st := f.tickets[1].Val("trang_thai"); st != "hoanthanh" {
+		t.Errorf("bị 403 mà trạng thái đổi thành %v", st)
 	}
 }

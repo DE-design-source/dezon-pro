@@ -20,7 +20,7 @@ var ticketBody = []rpc.GoField{
 	{Name: "deadline", In: "body", Desc: "Deadline yyyy-mm-dd; rỗng = bỏ"},
 	{Name: "requester", In: "body", Desc: "Tên người yêu cầu (trống khi tạo = người đăng nhập)"},
 	{Name: "requesterUsername", In: "body", Desc: "Tên đăng nhập người yêu cầu (chọn từ GET /it/staff)"},
-	{Name: "roles", In: "body", Type: "array", Desc: "Người liên quan [{label, people: [{name, username}]}]; người có username nhận thông báo"},
+	{Name: "roles", In: "body", Type: "array", Desc: "Người liên quan [{label, people: [{name, username}]}]; username phải là tài khoản đang hoạt động của công ty (không thì bị bỏ, giữ tên), người có username nhận thông báo và thấy yêu cầu"},
 	{Name: "images", In: "body", Type: "array", Desc: "Ảnh [{name, url: /files/...}] hoặc [{name, data: data:image/...;base64,...}] (tối đa 8, mỗi ảnh 8 MB)"},
 }
 
@@ -30,10 +30,10 @@ var idPath = rpc.GoField{Name: "id", In: "path", Desc: "Mã (số)"}
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	tag := "IT"
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itListTickets", Method: "GET", Path: "/it/tickets", Perm: rpc.Login, Tag: tag,
-		Summary: "Yêu cầu hỗ trợ IT, mới nhất trước: quyền IT thấy tất cả, người khác (hoặc ?mine=1) chỉ thấy yêu cầu mình gửi; {tickets, canManage}",
+		Summary: "Yêu cầu hỗ trợ IT, mới nhất trước: quyền IT thấy tất cả, người khác thấy yêu cầu mình gửi + mình được giao (?mine=1: chỉ yêu cầu mình gửi); {tickets, canManage}; mỗi yêu cầu có assigned",
 		Fields:  []rpc.GoField{{Name: "mine", In: "query", Desc: "1 = chỉ yêu cầu của tôi"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itCreateTicket", Method: "POST", Path: "/it/tickets", Perm: rpc.Login, Tag: tag,
-		Summary: "Tạo yêu cầu (trang IT / nút Báo lỗi); báo người được giao, không ai thì báo nhân sự có quyền IT",
+		Summary: "Tạo yêu cầu (trang IT / nút Báo lỗi); báo người được giao (trừ người tạo), không còn ai nhận thì báo nhân sự có quyền IT",
 		Fields: append(append([]rpc.GoField{}, ticketBody...),
 			rpc.GoField{Name: "source", In: "body", Desc: "manual / report (Báo lỗi)"}, rpc.GoField{Name: "page", In: "body", Desc: "Trang gửi báo lỗi"})})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itUpdateTicket", Method: "PATCH", Path: "/it/tickets/:id", Perm: rpc.Login, Tag: tag,

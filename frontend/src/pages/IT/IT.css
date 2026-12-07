@@ -325,11 +325,16 @@ html[data-theme="dark"] .it-page{--bar-2:#7FA8F5;}
 
 /* Trang yêu cầu (kanban) — thông tin trên đầu */
 .it-meta-dot{display:inline-block; width:9px; height:9px; border-radius:50%;}
-.it-board-desc{margin:0; flex:1; min-width:0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere;}
-/* Khung mô tả + ảnh ở trang yêu cầu: mô tả chiếm phần còn lại, ảnh nhỏ xếp bên phải (hẹp thì xuống dưới) */
+/* Mô tả đầy đủ (giữ xuống dòng); dài thì cuộn trong khung để bảng công việc vẫn thấy */
+.it-board-desc{margin:0; flex:1; min-width:0; max-height:calc(30vh / var(--z-app, 1)); overflow-y:auto; font-size:13px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere;}
+.it-board-desc a{color:var(--it); text-decoration:underline;}
+/* Khung mô tả + ảnh ở trang yêu cầu: mô tả chiếm phần còn lại, ảnh xếp bên phải (hẹp thì xuống dưới); bấm ảnh xem lớn */
 .it-board-info{display:flex; align-items:flex-start; gap:14px; width:100%; min-width:0;}
 .it-board-imgs{flex:none; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:50%;}
-.it-board-imgs img{display:block; width:84px; height:62px; object-fit:cover; border-radius:8px; border:1px solid var(--border);}
+.it-board-imgs button{display:block; padding:0; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt); cursor:zoom-in;}
+.it-board-imgs button:hover{border-color:var(--it);}
+.it-board-imgs img{display:block; width:144px; height:108px; object-fit:cover;}
+.it-board-imgs .it-td-imgbad{width:144px; height:108px;}
 @media (max-width:760px){ .it-board-info{flex-direction:column;} .it-board-imgs{max-width:none; justify-content:flex-start;} }
 /* Thanh tiêu đề Danh sách yêu cầu gọn 1 dòng: nút Tạo yêu cầu cùng hàng với ô tìm (MarkUp 2026-11-12 18:00).
    Thiếu chỗ thì ô tìm co lại trước, rồi dải lọc trạng thái cuộn ngang; màn hẹp mới xuống dòng */

@@ -82,3 +82,57 @@ export function statusFromTasks(tasks, stages, fallback) {
   if (live.some(x => !k[x.stage]?.done && x.stage !== 'tiepnhan')) return 'dangxuly'
   return live.some(x => k[x.stage]?.done) ? 'dangxuly' : 'moi'
 }
+
+/* ---------- Kéo thẻ sang cột trạng thái khác (Bảng điều khiển IT) ---------- */
+const isWaitStage = s => !!s && (/cho/.test(s.key) || /chờ|mua hàng|duyệt/i.test(s.label || ''))
+const pctDone = (tasks, k) => {
+  const live = tasks.filter(x => !k[x.stage]?.closed)
+  return live.length ? Math.round(live.filter(x => k[x.stage]?.done).length / live.length * 100) : 0
+}
+/* Đổi yêu cầu sang trạng thái `to`, giữ đúng statusFromTasks(tasks mới, stages, to) === to.
+   Chưa có công việc: chỉ đổi trạng thái (Xong = 100%, Mở / Đang làm / Chờ = 0%, Đóng giữ tiến độ).
+   Có công việc: dời công việc sang công đoạn hợp với cột đích (Mở -> Tiếp nhận, Đang làm -> công đoạn thường đầu tiên,
+   Chờ -> công đoạn chờ, Xong -> công đoạn hoàn thành, Đóng -> công đoạn huỷ); công việc đã huỷ hết thì mở lại tất cả.
+   Trả { status, tasks?, progress, moved, stage } hoặc { error } (câu báo người dùng). */
+export function moveTicketStatus(t, to, stages = IT_STAGES) {
+  const tasks = t.tasks || []
+  if (!tasks.length) {
+    const progress = to === 'hoanthanh' ? 100 : to === 'dong' ? Math.round(t.progress || 0) : 0
+    return { status: to, progress, moved: 0, stage: null }
+  }
+  const k = Object.fromEntries(stages.map(s => [s.key, s]))
+  const normal = s => !s.done && !s.closed
+  const dest = {
+    moi: k.tiepnhan && normal(k.tiepnhan) ? k.tiepnhan : null,
+    dangxuly: stages.find(s => normal(s) && s.key !== 'tiepnhan' && !isWaitStage(s)),
+    chodoi: (k.cho && normal(k.cho) && isWaitStage(k.cho) ? k.cho : null) || stages.find(s => normal(s) && isWaitStage(s)),
+    hoanthanh: stages.find(s => s.done && !s.closed),
+    dong: stages.find(s => s.closed),
+  }[to]
+  if (!dest) {
+    const what = { moi: 'Tiếp nhận', dangxuly: 'xử lý', chodoi: 'chờ', hoanthanh: 'hoàn thành', dong: 'huỷ' }[to]
+    return { error: `Không đổi được trạng thái #${t.id}: quy trình của yêu cầu không có công đoạn ${what || to}` }
+  }
+  const revive = to !== 'dong' && tasks.every(x => k[x.stage]?.closed)
+  const live = x => revive || !k[x.stage]?.closed
+  const notDone = x => live(x) && !k[x.stage]?.done
+  let pick
+  if (revive || to === 'moi' || to === 'dong') pick = live
+  else if (to === 'hoanthanh') pick = notDone
+  else if (to === 'chodoi') pick = tasks.some(notDone) ? notDone : live
+  else {
+    pick = x => live(x) && (x.stage === 'tiepnhan' || /cho/.test(x.stage) || isWaitStage(k[x.stage]))
+    const after = tasks.map(x => (pick(x) ? dest.key : x.stage))
+    if (after.every((s, i) => !live(tasks[i]) || k[s]?.done)) pick = live
+  }
+  let moved = 0
+  const next = tasks.map(x => {
+    if (!pick(x) || x.stage === dest.key) return x
+    moved++
+    return { ...x, stage: dest.key }
+  })
+  if (statusFromTasks(next, stages, to) !== to) {
+    return { error: `Không đổi được trạng thái #${t.id}: công việc trên bảng xử lý không khớp với cột này` }
+  }
+  return { status: to, tasks: next, progress: pctDone(next, k), moved, stage: dest }
+}

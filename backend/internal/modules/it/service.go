@@ -6,9 +6,10 @@ package it
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
-	"math/rand/v2"
 	"regexp"
 	"sort"
 	"strings"
@@ -136,8 +137,9 @@ func (s *Service) allowIT(ctx context.Context, a *actor.Actor, tab, action strin
 
 /* ---------------- Yêu cầu hỗ trợ ---------------- */
 
-// ListTickets: người có quyền IT thấy mọi yêu cầu của công ty; người khác (hoặc mine=true) chỉ thấy yêu cầu mình gửi.
-// canManage cho giao diện biết có được mở bảng xử lý / quản lý thiết bị không.
+// ListTickets: người có quyền IT thấy mọi yêu cầu của công ty; người khác thấy yêu cầu mình gửi + yêu cầu mình được giao
+// (tên đăng nhập có trong vai trò); mine=true chỉ còn yêu cầu mình gửi. canManage cho giao diện biết có được mở bảng xử lý /
+// quản lý thiết bị không.
 func (s *Service) ListTickets(ctx context.Context, a *actor.Actor, mine bool) (any, error) {
 	if err := member(ctx, a); err != nil {
 		return nil, err
@@ -146,22 +148,79 @@ func (s *Service) ListTickets(ctx context.Context, a *actor.Actor, mine bool) (a
 	if err != nil {
 		return nil, err
 	}
-	var by any
-	if mine || !canManage {
-		if !jsval.Truthy(a.UID) {
-			return omap.Of("tickets", []any{}, "canManage", canManage), nil
-		}
-		by = a.UID
+	own := mine || !canManage
+	if own && !jsval.Truthy(a.UID) && (mine || a.U == "") {
+		return omap.Of("tickets", []any{}, "canManage", canManage), nil
 	}
-	rows, err := s.repo.ListTickets(ctx, by)
+	var rows []*omap.Map
+	switch {
+	case mine:
+		rows, err = s.repo.ListTickets(ctx, a.UID)
+	case own:
+		rows, err = s.ownAndAssigned(ctx, a)
+	default:
+		rows, err = s.repo.ListTickets(ctx, nil)
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, len(rows))
-	for i, r := range rows {
-		out[i] = ticketOut(r, a)
+	out := make([]any, 0, len(rows))
+	for _, r := range rows {
+		if own && !mine && !createdBy(r, a) && !assignedTo(r, a) {
+			continue
+		}
+		out = append(out, ticketOut(r, a))
 	}
 	return omap.Of("tickets", out, "canManage", canManage), nil
+}
+
+// ownAndAssigned: yêu cầu mình gửi + yêu cầu mình được giao, lọc ở database (không đọc mọi yêu cầu của công ty rồi lọc,
+// vì giới hạn số dòng làm mất yêu cầu cũ); gộp, bỏ trùng, xếp id giảm dần như danh sách đầy đủ.
+func (s *Service) ownAndAssigned(ctx context.Context, a *actor.Actor) ([]*omap.Map, error) {
+	var rows []*omap.Map
+	if jsval.Truthy(a.UID) {
+		r, err := s.repo.ListTickets(ctx, a.UID)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+	}
+	if a.U != "" {
+		r, err := s.repo.ListAssignedTickets(ctx, a.U)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+	}
+	seen := map[string]bool{}
+	out := make([]*omap.Map, 0, len(rows))
+	for _, r := range rows {
+		k := jsval.Str(r.Val("id"))
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, r)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return jsval.ToNumber(out[i].Val("id")) > jsval.ToNumber(out[j].Val("id")) })
+	return out, nil
+}
+
+func createdBy(r *omap.Map, a *actor.Actor) bool {
+	return a != nil && jsval.Truthy(a.UID) && jsval.Str(r.Val("nguoi_tao")) == jsval.Str(a.UID)
+}
+
+// assignedTo: tên đăng nhập của người đang xem có trong vai trò của yêu cầu.
+func assignedTo(r *omap.Map, a *actor.Actor) bool {
+	if a == nil || a.U == "" {
+		return false
+	}
+	for _, u := range roleUsers(r) {
+		if u == a.U {
+			return true
+		}
+	}
+	return false
 }
 
 // CreateTicket: tạo yêu cầu (trang IT hoặc nút Báo lỗi). Ảnh dạng data:image/...;base64 được lưu vào kho file.
@@ -174,6 +233,9 @@ func (s *Service) CreateTicket(ctx context.Context, a *actor.Actor, body *omap.M
 	}
 	row, err := s.ticketFields(ctx, body, true)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.companyRoleUsers(ctx, row, nil); err != nil {
 		return nil, err
 	}
 	if !row.Has("nguoi_yeu_cau") || row.Val("nguoi_yeu_cau") == "" {
@@ -210,6 +272,9 @@ func (s *Service) UpdateTicket(ctx context.Context, a *actor.Actor, id float64, 
 	}
 	patch, err := s.ticketFields(ctx, body, false)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.companyRoleUsers(ctx, patch, old); err != nil {
 		return nil, err
 	}
 	if body.Has("status") {
@@ -392,6 +457,49 @@ func rolesIn(v any) ([]any, error) {
 	return out, nil
 }
 
+// companyRoleUsers: tên đăng nhập trong vai trò (row.vai_tro, đầu ra của rolesIn) phải là tài khoản đang hoạt động của công ty
+// (như GET /it/staff); không phải thì bỏ username, giữ tên như người ghi tay (không nhận thông báo, không thấy yêu cầu).
+// Khi sửa: người đã có trong vai trò cũ (old) giữ nguyên, kể cả tài khoản đã nghỉ.
+func (s *Service) companyRoleUsers(ctx context.Context, row, old *omap.Map) error {
+	roles, _ := row.Val("vai_tro").([]any)
+	had := map[string]bool{}
+	for _, u := range roleUsers(old) {
+		had[u] = true
+	}
+	var active map[string]bool
+	for _, x := range roles {
+		m, _ := x.(*omap.Map)
+		if m == nil {
+			continue
+		}
+		ps, _ := m.Val("people").([]any)
+		for _, p := range ps {
+			pm, _ := p.(*omap.Map)
+			if pm == nil {
+				continue
+			}
+			u := jsval.Str(pm.Val("username"))
+			if u == "" || had[u] {
+				continue
+			}
+			if active == nil {
+				staff, err := s.repo.ListStaff(ctx)
+				if err != nil {
+					return err
+				}
+				active = map[string]bool{}
+				for _, r := range staff {
+					active[jsval.Str(r.Val("username"))] = true
+				}
+			}
+			if !active[u] {
+				pm.Delete("username")
+			}
+		}
+	}
+	return nil
+}
+
 // imagesIn: [{name, url}] (url /files/... giữ nguyên) hoặc [{name, data: "data:image/...;base64,..."}] (lưu vào kho file).
 func (s *Service) imagesIn(ctx context.Context, v any) ([]any, error) {
 	out := []any{}
@@ -437,7 +545,7 @@ func (s *Service) imagesIn(ctx context.Context, v any) ([]any, error) {
 		if s.uploader == nil {
 			return nil, apperr.New("Máy chủ chưa cấu hình kho file")
 		}
-		path := "it/" + jsval.NumberToString(jsval.NowMs()) + "-" + jsval.NumberToString(float64(rand.IntN(1000000))) + "." + strings.Replace(ext, "jpeg", "jpg", 1)
+		path := "it/" + jsval.NumberToString(jsval.NowMs()) + "-" + randHex() + "." + strings.Replace(ext, "jpeg", "jpg", 1)
 		url, err := s.uploader.Upload(ctx, buf, path, "image/"+ext)
 		if err != nil {
 			return nil, err
@@ -445,6 +553,13 @@ func (s *Service) imagesIn(ctx context.Context, v any) ([]any, error) {
 		out = append(out, omap.Of("name", name, "url", url))
 	}
 	return out, nil
+}
+
+// randHex: 128 bit ngẫu nhiên (crypto/rand) dạng hex, để tên file ảnh không đoán được.
+func randHex() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // Go 1.24+: không bao giờ trả lỗi
+	return hex.EncodeToString(b)
 }
 
 func sizeOK(v any, name string) error {
@@ -498,17 +613,27 @@ func asMap(v any) *omap.Map {
 	return nil
 }
 
-// notifyNew: yêu cầu mới -> báo người trong vai trò (trừ người tạo); không ai được giao thì báo những người có quyền IT
+// notifyNew: yêu cầu mới -> báo người trong vai trò (trừ người tạo, chỉ tài khoản đang hoạt động); không còn ai nhận
+// (không giao ai, chỉ giao chính mình, hoặc mọi người được chọn đều bị loại) thì báo những người có quyền IT
 // (nhân viên được cấp trang IT, không tính admin để khỏi làm phiền cả công ty).
 func (s *Service) notifyNew(ctx context.Context, a *actor.Actor, t *omap.Map) {
 	if s.notifier == nil || t == nil {
 		return
 	}
-	targets := roleUsers(t)
 	staff, err := s.repo.ListStaff(ctx)
 	if err != nil {
 		logger.Error("it", "báo yêu cầu mới: đọc tài khoản lỗi:", err.Error())
 		return
+	}
+	active := map[string]bool{}
+	for _, r := range staff {
+		active[jsval.Str(r.Val("username"))] = true
+	}
+	targets := []string{}
+	for _, u := range roleUsers(t) {
+		if active[u] && (a == nil || u != a.U) {
+			targets = append(targets, u)
+		}
 	}
 	if len(targets) == 0 {
 		for _, r := range staff {
@@ -739,7 +864,7 @@ func ngayVN(v any) string {
 // ticketOut: dòng it_yeu_cau -> object của giao diện (khoá như ticket trong itData.js: issue, requester, date...).
 func ticketOut(r *omap.Map, a *actor.Actor) *omap.Map {
 	src := jsval.Str(r.Val("nguon"))
-	mine := a != nil && jsval.Truthy(a.UID) && jsval.Str(r.Val("nguoi_tao")) == jsval.Str(a.UID)
+	mine := createdBy(r, a)
 	return omap.Of(
 		"id", r.Val("id"), "issue", r.Val("tieu_de"), "desc", r.Val("mo_ta"), "priority", r.Val("muc_do"),
 		"category", r.Val("hang_muc"), "status", r.Val("trang_thai"), "deadline", jsval.Or(r.Val("han_xu_ly"), ""),
@@ -749,6 +874,7 @@ func ticketOut(r *omap.Map, a *actor.Actor) *omap.Map {
 		"source", src, "reported", src == "report", "page", r.Val("trang_bao"),
 		"received", jsval.Truthy(r.Val("da_tiep_nhan")), "progress", jsval.ToNumber(r.Val("tien_do")),
 		"mine", mine, "date", ngayVN(r.Val("ngay_tao")), "createdAt", r.Val("ngay_tao"), "updatedAt", r.Val("cap_nhat"),
+		"assigned", assignedTo(r, a),
 	)
 }
 

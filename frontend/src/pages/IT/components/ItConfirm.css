@@ -1,0 +1,14 @@
+/* Hộp xác nhận trang IT (ItConfirm.jsx) - tiền tố it-cf-; nằm trên hộp chi tiết (150), dưới xem ảnh (160) và toast (200) */
+.it-cf-ov{position:fixed; inset:0; z-index:155; display:grid; place-items:center; padding:24px; background:rgba(15,23,42,.45); backdrop-filter:blur(2px);}
+.it-cf{width:min(440px, 100%); border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--text); box-shadow:0 24px 60px rgba(0,0,0,.28); overflow:hidden;}
+.it-cf h3{margin:0; padding:16px 20px 0; font-size:15px; font-weight:700; line-height:1.4; overflow-wrap:anywhere;}
+.it-cf-msg{padding:10px 20px 18px; font-size:13px; line-height:1.6; color:var(--text); overflow-wrap:anywhere;}
+.it-cf-msg b{font-weight:600;}
+.it-cf-msg small{display:block; margin-top:6px; font-size:12px; color:var(--text-muted);}
+.it-cf-foot{display:flex; justify-content:flex-end; gap:8px; padding:12px 20px; border-top:1px solid var(--border); background:var(--dash-soft);}
+.it-cf-btn{display:inline-flex; align-items:center; height:32px; padding:0 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-family:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+.it-cf-btn:hover{background:var(--surface-alt);}
+.it-cf-btn.primary{border-color:var(--dash-accent); background:var(--dash-accent); color:#fff;}
+.it-cf-btn.danger{border-color:var(--danger); background:var(--danger); color:#fff;}
+.it-cf-btn.primary:hover, .it-cf-btn.danger:hover{filter:brightness(1.08);}
+.it-cf-btn:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
