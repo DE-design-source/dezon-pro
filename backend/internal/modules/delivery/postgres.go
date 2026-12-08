@@ -26,6 +26,12 @@ type Repository interface {
 	Update(ctx context.Context, table string, project, item float64, patch *omap.Map) (*omap.Map, error)
 	// Remove: table "tk_du_an" xoá chính dự án (item bỏ qua); bảng con xoá dòng item của dự án.
 	Remove(ctx context.Context, table string, project, item float64) (int, error)
+	// CalendarTasks: công việc của các dự án ids hạn trong [from, to] hoặc hạn trước from mà chưa xong (tab Nhiệm vụ của Lịch).
+	CalendarTasks(ctx context.Context, ids []any, from, to string) ([]*omap.Map, error)
+	// TaskByID: công việc theo id (lọc công ty qua dự án cha), không thấy = nil.
+	TaskByID(ctx context.Context, id float64) (*omap.Map, error)
+	// UserNames: họ tên + tên đăng nhập của tài khoản uid (để so với danh sách phụ trách), không thấy = nil.
+	UserNames(ctx context.Context, uid any) (*omap.Map, error)
 }
 
 type pgRepo struct{ db *database.DB }
@@ -107,4 +113,18 @@ func (r *pgRepo) Remove(ctx context.Context, table string, project, item float64
 	}
 	rows, err := r.db.Remove(ctx, table, f)
 	return len(rows), err
+}
+
+func (r *pgRepo) CalendarTasks(ctx context.Context, ids []any, from, to string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "tk_cong_viec", database.SelectOpt{Select: "id,du_an_id,ten,ket_thuc,tien_do,phu_trach,mo_ta",
+		Filter: inIDs(ids) + "&ket_thuc=lte." + to + "&or=(ket_thuc.gte." + from + ",tien_do.lt.100,tien_do.is.null)",
+		Order:  "ket_thuc.asc,id.asc", Limit: 20000})
+}
+
+func (r *pgRepo) TaskByID(ctx context.Context, id float64) (*omap.Map, error) {
+	return first(r.db.Select(ctx, "tk_cong_viec", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1}))
+}
+
+func (r *pgRepo) UserNames(ctx context.Context, uid any) (*omap.Map, error) {
+	return first(r.db.Select(ctx, "users", database.SelectOpt{Select: "ho_ten,username", Filter: database.Eq("id", uid), Limit: 1}))
 }

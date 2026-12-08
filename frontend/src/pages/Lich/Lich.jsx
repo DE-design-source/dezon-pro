@@ -1,37 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './Lich.css'
 import { useTheme } from '../../hooks/useTheme'
-import {
-  INITIAL_EVENTS, CAL_COLOR_VARS, DAYCOL_ROW_HEIGHT, GRID_START, COLLEAGUE_DIRECTORY, COLLEAGUE_DEMO_SLOTS, FOLLOWED_CALENDARS,
-  CAL_DOW, WEEK_DATES, DAY_DATE_LABELS, TODAY_IDX, timeToDecimalHour, evdRandomLink,
-} from '../../data/lichData'
+import { CAL_DOW, EVENT_COLORS } from '../../data/lichData'
 import CalSidebar from './components/CalSidebar'
 import WeekView from './components/WeekView'
 import MonthView from './components/MonthView'
 import CreateEventModal from './components/CreateEventModal'
+import QuickCreatePopover from './components/QuickCreatePopover'
 import EventDetailPopover from './components/EventDetailPopover'
 import SyncStatus from './components/SyncStatus'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
+import { useWorkSession } from '../../services/workSession'
+import { isAbort } from '../QS/api/http'
+import { busy as fetchBusy } from './api'
+import { useCalendar, evDay, evKey } from './useCalendar'
+import { addDays, addMonths, fmtDayMonth, monthGrid, monthTitle, parseISO, sameMonth, toISO, weekDays } from './lib/lichDate'
 
 const VIEWS = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng']]
 
-/* Trạng thái ô đánh dấu ban đầu của các lịch ở sidebar */
-const INITIAL_CHECKED = FOLLOWED_CALENDARS.reduce((m, f) => ({ ...m, [f.key]: f.checked }), { me: true })
-
-let evSeq = 0
-const newEventId = () => 'n' + (++evSeq)
-
-/* Thêm đồng nghiệp vào danh sách "Đang quản lý" nếu chưa có (ensureColleagueTracked) */
-function ensureTracked(list, name) {
-  const found = list.find(c => c.name === name)
-  if (found) return [list, found]
-  const entry = COLLEAGUE_DIRECTORY.find(c => c.name === name)
-  const tracked = { name, calKey: 'colleague-' + list.length, color: entry ? entry.color : '#8892A6' }
-  return [[...list, tracked], tracked]
-}
-
-const noop = () => {}
+/* Trạng thái ô đánh dấu ban đầu ở sidebar (khoá = calendar của sự kiện; invited = sự kiện được mời; 'u:<id>' = đồng nghiệp) */
+const INITIAL_CHECKED = { me: true, qs: true, finance: true, project: true, hr: true, sales: true, invited: true }
+/* Màu khối bận của đồng nghiệp theo thứ tự thêm (bỏ ô "Theo lịch") */
+const COLLEAGUE_COLORS = EVENT_COLORS.filter(c => c.color).map(c => c.color)
 
 /* Phân quyền 3 cấp (N21, module lich, tab main): không được xem thì không mở trang */
 export default function Lich() {
@@ -42,140 +33,140 @@ export default function Lich() {
   return <LichPage />
 }
 
+/* Giờ thật, cập nhật mỗi phút (vạch giờ hiện tại, ngày hôm nay) */
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    let iv = null
+    const t = setTimeout(() => { setNow(new Date()); iv = setInterval(() => setNow(new Date()), 60000) }, 60000 - Date.now() % 60000)
+    return () => { clearTimeout(t); if (iv) clearInterval(iv) }
+  }, [])
+  return now
+}
+
 function LichPage() {
   const { can } = useAccess()
+  const { me } = useWorkSession()
   const { theme, toggleTheme } = useTheme()
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
 
+  const now = useNow()
+  const today = toISO(now)
   const [view, setView] = useState('week')
-  const [dayIdx, setDayIdx] = useState(TODAY_IDX)
-  const [events, setEvents] = useState(INITIAL_EVENTS)
+  const [anchor, setAnchor] = useState(today)
   const [checked, setChecked] = useState(INITIAL_CHECKED)
-  const [colleagues, setColleagues] = useState([]) // [{name, calKey, color}]
+  const [colleagues, setColleagues] = useState([]) // [{id, name, color}]
+  const [busyList, setBusyList] = useState([])
+  const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
-  const [detail, setDetail] = useState(null)
-  const [bannerShown, setBannerShown] = useState(true)
-  const [conflictOpen, setConflictOpen] = useState(false)
-  const conflictRef = useRef(null)
+  const [detailSel, setDetailSel] = useState(null) // {ev, rect}
+  const [quick, setQuick] = useState(null)   // tạo nhanh từ chỗ trống: {seq, date, top, height, rect, title}
+  const [preset, setPreset] = useState(null) // dữ liệu mang sang form đầy đủ ("Tùy chọn khác")
+  const [editEv, setEditEv] = useState(null) // sự kiện đang sửa bằng form đầy đủ (nút Sửa ở hộp chi tiết)
+  const quickSeq = useRef(0)
+  const closeQuick = useCallback(() => setQuick(null), [])
   const popRef = useRef(null)
 
-  /* Pop-up xung đột: bấm ra ngoài / Esc thì đóng */
+  /* Ngày đang hiện + khoảng tải từ máy chủ (dạng Ngày tải cả tuần để đổi ngày trong tuần không phải tải lại) */
+  const weekList = useMemo(() => weekDays(anchor), [anchor])
+  const monthList = useMemo(() => monthGrid(anchor), [anchor])
+  const days = view === 'day' ? [anchor] : weekList
+  const [from, to] = view === 'month' ? [monthList[0], monthList[41]] : [weekList[0], weekList[6]]
+  const { events, loading, error, reload, create, update, remove, respond } = useCalendar(from, to)
+
+  /* Lọc theo sidebar: ô của lịch, sự kiện được mời (không phải mình tạo) theo ô "Được mời" */
+  const shown = useMemo(() => events.filter(ev => {
+    const cal = ev.source === 'sales' ? 'sales' : (ev.calendar || 'me')
+    if (checked[cal] === false) return false
+    if (ev.source !== 'sales' && !ev.mine && !checked.invited) return false
+    return true
+  }), [events, checked])
+  const visibleDays = view === 'month' ? monthList.filter(d => sameMonth(d, anchor)) : days
+  const emptyRange = !loading && !error && !shown.some(ev => visibleDays.includes(evDay(ev)))
+
+  /* Khối bận của đồng nghiệp đang theo dõi (chỉ khung giờ, không có nội dung) */
+  const busyIds = colleagues.map(c => c.id).join(',')
   useEffect(() => {
-    if (!conflictOpen) return undefined
-    const down = e => { if (conflictRef.current && !conflictRef.current.contains(e.target)) setConflictOpen(false) }
-    const esc = e => { if (e.key === 'Escape') setConflictOpen(false) }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc) }
-  }, [conflictOpen])
+    if (!busyIds) { setBusyList([]); return undefined }
+    const ac = new AbortController()
+    fetchBusy(from, to, busyIds.split(','), ac.signal).then(
+      r => { if (!ac.signal.aborted) setBusyList((r && r.busy) || []) },
+      e => { if (!ac.signal.aborted && !isAbort(e)) setNotice('Không tải được lịch bận của đồng nghiệp: ' + (e.message || 'lỗi không rõ')) },
+    )
+    return () => ac.abort()
+  }, [busyIds, from, to])
+  const busyShown = useMemo(() => busyList
+    .map((b, i) => {
+      const c = colleagues.find(x => String(x.id) === String(b.userId))
+      return c && checked['u:' + c.id] !== false ? { ...b, key: 'b' + i, color: c.color, name: c.name } : null
+    })
+    .filter(Boolean), [busyList, colleagues, checked])
 
   /* Bấm chuột ra ngoài popover (và không phải vào sự kiện) thì đóng chi tiết */
   useEffect(() => {
-    if (!detail) return
+    if (!detailSel) return undefined
     function onDown(e) {
-      if (popRef.current && !popRef.current.contains(e.target) && !e.target.closest('.lc-cal-event')) setDetail(null)
+      if (popRef.current && !popRef.current.contains(e.target) && !e.target.closest('.lc-cal-event, .lc-cmc-chip')) setDetailSel(null)
     }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
-  }, [detail])
+  }, [detailSel])
 
-  /* Bật/tắt hiển thị: chỉ áp dụng cho các sự kiện đang có của lịch đó (như bản HTML) */
-  function toggleDot(key, cal) {
-    const on = !checked[key]
-    setChecked(prev => ({ ...prev, [key]: on }))
-    if (cal) setEvents(prev => prev.map(ev => (ev.cal === cal ? { ...ev, dim: !on } : ev)))
+  /* Chi tiết luôn lấy bản mới nhất của sự kiện (sau khi trả lời / sửa) */
+  const detail = useMemo(() => {
+    if (!detailSel) return null
+    const k = evKey(detailSel.ev)
+    return { ev: events.find(x => evKey(x) === k) || detailSel.ev, rect: detailSel.rect }
+  }, [detailSel, events])
+
+  function toggleCal(key) {
+    setChecked(prev => ({ ...prev, [key]: prev[key] === false }))
   }
 
-  function trackMany(names) {
-    let list = colleagues
-    const out = names.map(n => { const [l, t] = ensureTracked(list, n); list = l; return t })
-    if (list !== colleagues) {
-      const added = list.slice(colleagues.length)
-      setColleagues(list)
-      setChecked(prev => added.reduce((m, c) => ({ ...m, [c.calKey]: true }), prev))
-    }
-    return [list, out]
+  function addColleague(p) {
+    if (!p || colleagues.some(c => c.id === p.id)) return
+    const color = COLLEAGUE_COLORS[colleagues.length % COLLEAGUE_COLORS.length]
+    setColleagues(list => [...list, { id: p.id, name: p.name, color }])
+    setChecked(prev => ({ ...prev, ['u:' + p.id]: true }))
+  }
+  function removeColleague(id) {
+    setColleagues(list => list.filter(c => c.id !== id))
   }
 
-  /* Theo dõi lịch đồng nghiệp: thêm 1 khung giờ bận mẫu */
-  function addColleague(val) {
-    if (!val) return
-    const name = val.split('|')[0]
-    const [list, [tracked]] = trackMany([name])
-    const slot = COLLEAGUE_DEMO_SLOTS[(list.length - 1) % COLLEAGUE_DEMO_SLOTS.length]
-    setEvents(prev => [...prev, {
-      id: newEventId(), cal: tracked.calKey, day: slot.day, dim: false, allday: false, compact: false,
-      color: tracked.color, tint: tracked.color + '22',
-      top: (slot.start - GRID_START) * DAYCOL_ROW_HEIGHT, height: (slot.end - slot.start) * DAYCOL_ROW_HEIGHT,
-      title: name + ' — ' + slot.title,
-    }])
-  }
-
-  /* Tạo sự kiện từ modal (+ bản sao trên lịch của từng khách mời) */
-  function createEvent({ title, dayIdx: day, startStr, endStr, calKey, isAllDay, guests, color }) {
-    const guestSuffix = guests.length ? (' · ' + guests.map(g => g.name).join(', ')) : ''
-    let top, height, timeLabel
-    if (isAllDay) {
-      top = 2; height = 22; timeLabel = 'Cả ngày'
-    } else {
-      const startH = timeToDecimalHour(startStr)
-      const endH = timeToDecimalHour(endStr)
-      top = Math.max(0, (startH - GRID_START) * DAYCOL_ROW_HEIGHT)
-      height = Math.max(18, (endH - startH) * DAYCOL_ROW_HEIGHT)
-      timeLabel = startStr + ' - ' + endStr
-    }
-    let colors = CAL_COLOR_VARS[calKey] || CAL_COLOR_VARS.me
-    if (color) colors = [color, color + '22']
-    const isCompact = height < 34 && !isAllDay
-
-    const created = [{
-      id: newEventId(), cal: calKey, day, top, height, dim: false, allday: isAllDay, compact: isCompact,
-      color: colors[0], tint: colors[1], title, sub: isCompact ? startStr : (timeLabel + guestSuffix),
-    }]
-    /* Khách bên ngoài (nhập tay) chỉ ghi vào tên sự kiện, không tạo lịch theo dõi */
-    const [, trackedList] = trackMany(guests.filter(g => !g.external).map(g => g.name))
-    trackedList.forEach((tracked, i) => {
-      created.push({
-        id: newEventId(), cal: tracked.calKey, day, top, height, left: 18 + i * 10, dim: false, allday: isAllDay, compact: false,
-        color: tracked.color, tint: tracked.color + '22', title: title + ' · Bạn',
-      })
-    })
-    setEvents(prev => [...prev, ...created])
+  /* Kéo thả trên lưới: lưu khi thả chuột; lỗi thì useCalendar đã trả sự kiện về chỗ cũ */
+  function moveEvent(ev, patch) {
+    update(ev, { ...patch, version: ev.updatedAt }).catch(e => setNotice(e.message || 'Không lưu được thay đổi'))
   }
 
   function openDetail(ev, rect) {
-    setDetail({
-      id: ev.id,
-      title: ev.title.split(' · ')[0],
-      meta: DAY_DATE_LABELS[ev.day] + ' · ' + (ev.sub != null ? ev.sub.split(' · ')[0] : 'Cả ngày') + ' (GMT+7)',
-      color: ev.color || 'var(--primary)',
-      link: evdRandomLink(),
-      rect,
-    })
+    setQuick(null)
+    setDetailSel({ ev, rect })
   }
 
-  function deleteDetailEvent() {
-    if (detail) setEvents(prev => prev.filter(ev => ev.id !== detail.id))
-    setDetail(null)
-  }
+  function gotoDay(iso) { setAnchor(iso); setView('day') }
 
-  /* Trước / Sau / Hôm nay chỉ có tác dụng ở dạng xem Ngày (giống bản HTML) */
-  const prev = () => { if (view === 'day') setDayIdx(i => Math.max(0, i - 1)) }
-  const next = () => { if (view === 'day') setDayIdx(i => Math.min(6, i + 1)) }
-  const today = () => { if (view === 'day') setDayIdx(TODAY_IDX) }
+  /* Trước / Sau / Hôm nay cho cả 3 dạng xem */
+  const step = n => setAnchor(a => (view === 'day' ? addDays(a, n) : view === 'week' ? addDays(a, 7 * n) : addMonths(a, n)))
 
   /* Tiêu đề kiểu lịch macOS: phần chính đậm + năm nhạt; dạng Ngày có thêm dòng thứ */
-  const title = view === 'day'
-    ? { main: WEEK_DATES[dayIdx] + ' tháng 9', year: ', 2026', sub: CAL_DOW[dayIdx] }
-    : { main: 'Tháng 9', year: ' 2026', sub: view === 'week' ? '20 – 26/9' : '' }
-
-  function resolveConflict() {
-    const choice = confirm('Xung đột: "Họp Vua Thầu"\n\nGoogle Calendar: 15:00 - 16:00, phòng B122\nLark Calendar: 15:30 - 16:30, phòng B123\n\nBấm OK để giữ bản Google, Cancel để giữ bản Lark.')
-    setBannerShown(false)
-    alert('Đã áp dụng bản ' + (choice ? 'Google' : 'Lark') + ' và đồng bộ lại sang bên còn lại.')
+  let title
+  if (view === 'day') {
+    const d = parseISO(anchor)
+    title = { main: d.getDate() + ' tháng ' + (d.getMonth() + 1), year: ', ' + d.getFullYear(), sub: CAL_DOW[d.getDay()] }
+  } else if (view === 'week') {
+    const a = monthTitle(weekList[0]), b = monthTitle(weekList[6])
+    title = a.year === b.year
+      ? { main: a.main === b.main ? a.main : a.main + ' – ' + b.main.replace('Tháng ', ''), year: a.year }
+      : { main: a.main + a.year + ' – ' + b.main, year: b.year }
+    title.sub = fmtDayMonth(weekList[0]) + ' – ' + fmtDayMonth(weekList[6])
+  } else {
+    title = { ...monthTitle(anchor), sub: '' }
   }
+
+  const canCreate = can('lich', 'main', 'create')
+  const meName = me ? (me.hoTen || me.name || me.username || '') : ''
 
   return (
     <div
@@ -188,25 +179,6 @@ function LichPage() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
         </div>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Lịch</span>
-        {/* Xung đột đồng bộ (demo): icon cảnh báo ngay sau tiêu đề, bấm mở pop-up Xem & xử lý / Bỏ qua */}
-        {bannerShown && (
-          <div className="lc-conflict" ref={conflictRef}>
-            <button type="button" className={`lc-conflict-btn${conflictOpen ? ' on' : ''}`} title="1 xung đột lịch trình" aria-expanded={conflictOpen} onClick={() => setConflictOpen(o => !o)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4" /><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><path d="M12 17h.01" /></svg>
-              <span className="lc-conflict-n">1</span>
-            </button>
-            {conflictOpen && (
-              <div className="lc-conflict-pop" role="dialog" aria-label="Xung đột lịch trình">
-                <div className="lc-conflict-h">Xung đột lịch trình</div>
-                <div className="lc-conflict-msg">&quot;Họp Vua Thầu&quot; bị sửa khác nhau trên Google và Lark.</div>
-                <div className="lc-conflict-acts">
-                  <button type="button" className="lc-dismiss" onClick={() => { setConflictOpen(false); setBannerShown(false) }}>Bỏ qua</button>
-                  <button type="button" className="lc-go" onClick={() => { setConflictOpen(false); resolveConflict() }}>Xem &amp; xử lý</button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
         <div style={{ flex: 1 }} />
         <SyncStatus />
         <button title="Chuyển giao diện sáng/tối" onClick={toggleTheme} style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
@@ -220,7 +192,9 @@ function LichPage() {
 
         {/* BODY: 1 khung cửa sổ kiểu lịch macOS — sidebar nền mờ bên trái, thanh công cụ + lưới bên phải */}
         <div className="lc-cal-window">
-          <CalSidebar checkedMap={checked} onToggleDot={toggleDot} colleagues={colleagues} onAddColleague={addColleague} />
+          <CalSidebar checkedMap={checked} onToggle={toggleCal} colleagues={colleagues} onAddColleague={addColleague} onRemoveColleague={removeColleague}
+            meId={me && me.id} meName={meName} anchor={anchor} today={today} visibleDays={days} onPickDate={setAnchor}
+            range={{ from, to }} events={events} eventsLoading={loading} eventsError={error} onReloadEvents={reload} />
           <div className="lc-cal-main">
             <div className="lc-cal-toolbar">
               <div className="lc-cal-title">
@@ -234,26 +208,64 @@ function LichPage() {
               </div>
               <div className="lc-cal-toolbar-r">
                 <div className="lc-cal-nav">
-                  <button className="lc-cal-icon-btn" title="Trước" onClick={prev}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></button>
-                  <button className="lc-cal-today-btn" onClick={today}>Hôm nay</button>
-                  <button className="lc-cal-icon-btn" title="Sau" onClick={next}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg></button>
+                  <button className="lc-cal-icon-btn" title="Trước" aria-label="Trước" onClick={() => step(-1)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></button>
+                  <button className="lc-cal-today-btn" onClick={() => setAnchor(today)}>Hôm nay</button>
+                  <button className="lc-cal-icon-btn" title="Sau" aria-label="Sau" onClick={() => step(1)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg></button>
                 </div>
-                {can('lich', 'main', 'create') && (
-                  <button className="lc-cal-create-btn" onClick={() => setModalOpen(true)}>
+                {canCreate && (
+                  <button className="lc-cal-create-btn" onClick={() => { setPreset(null); setModalOpen(true) }}>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
                     Tạo sự kiện
                   </button>
                 )}
               </div>
             </div>
-            <WeekView hidden={view === 'month'} view={view} dayIdx={dayIdx} events={events} setEvents={can('lich', 'main', 'edit') ? setEvents : noop} onOpenDetail={openDetail} />
-            <MonthView hidden={view !== 'month'} onGotoDay={i => { setDayIdx(i); setView('day') }} />
+
+            {/* Trạng thái tải: đang tải / lỗi + Thử lại / rỗng; thông báo lỗi khi lưu */}
+            {(loading || error || emptyRange || notice) && (
+              <div className="lc-cal-status">
+                {loading && <span className="lc-cal-status-load">Đang tải lịch...</span>}
+                {!loading && error && (
+                  <span className="lc-cal-status-err">Không tải được lịch: {error}
+                    <button type="button" className="lc-cal-status-btn" onClick={reload}>Thử lại</button>
+                  </span>
+                )}
+                {emptyRange && !notice && (
+                  <span>{canCreate ? 'Chưa có sự kiện trong khoảng này. Bấm vào chỗ trống trên lưới hoặc nút Tạo sự kiện để thêm.' : 'Chưa có sự kiện trong khoảng này.'}</span>
+                )}
+                {notice && (
+                  <span className="lc-cal-status-err">{notice}
+                    <button type="button" className="lc-cal-status-x" title="Đóng thông báo" aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button>
+                  </span>
+                )}
+              </div>
+            )}
+
+            <WeekView hidden={view === 'month'} days={days} today={today} now={now} events={shown} busy={busyShown}
+              onMove={can('lich', 'main', 'edit') ? moveEvent : null} onOpenDetail={openDetail} onGotoDay={gotoDay}
+              draft={quick} onDraftChange={patch => setQuick(q => (q ? { ...q, ...patch } : q))}
+              onSlotSelect={canCreate ? slot => { setDetailSel(null); setQuick({ ...slot, seq: ++quickSeq.current, title: '' }) } : null} />
+            <MonthView hidden={view !== 'month'} days={monthList} anchor={anchor} today={today} now={now} events={shown} onGotoDay={gotoDay} onOpenDetail={openDetail} />
           </div>
         </div>
       </div>
 
-      <CreateEventModal open={modalOpen} onClose={() => setModalOpen(false)} onCreate={createEvent} events={events} />
-      <EventDetailPopover ref={popRef} detail={detail} onClose={() => setDetail(null)} onDelete={can('lich', 'main', 'delete') ? deleteDetailEvent : null} canEdit={can('lich', 'main', 'edit')} />
+      <CreateEventModal open={modalOpen} onClose={() => { setModalOpen(false); setPreset(null); setEditEv(null) }} onCreate={create} preset={preset}
+        editEvent={editEv} onUpdate={(ev, patch) => update(ev, patch)} defaultDate={visibleDays.includes(today) ? today : anchor} />
+      {quick && (
+        <QuickCreatePopover
+          key={quick.seq} slot={quick}
+          onChange={patch => setQuick(q => (q ? { ...q, ...patch } : q))}
+          onClose={closeQuick}
+          onSave={body => create(body).then(ev => { setQuick(null); return ev })}
+          onMore={p => { setQuick(null); setPreset(p); setModalOpen(true) }}
+        />
+      )}
+      <EventDetailPopover ref={popRef} detail={detail} onClose={() => setDetailSel(null)}
+        onDelete={can('lich', 'main', 'delete') ? ev => remove(ev).then(() => setDetailSel(null)) : null}
+        onRespond={(ev, r) => respond(ev, r)}
+        onEdit={ev => { setDetailSel(null); setQuick(null); setPreset(null); setEditEv(ev); setModalOpen(true) }}
+        canEdit={can('lich', 'main', 'edit')} />
 
       <Dezbot
         open={aiOpen}

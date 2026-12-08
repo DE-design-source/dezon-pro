@@ -88,6 +88,14 @@ type Repository interface {
 	PublicBidLeads(ctx context.Context, ids []float64) ([]*omap.Map, error)
 	ListBidRegistrations(ctx context.Context, leadID float64) ([]*omap.Map, error)
 	InsertBidRegistration(ctx context.Context, row *omap.Map) (*omap.Map, error)
+
+	// trang Lịch (service_calendar.go). AppointmentsInRange: lịch hẹn (kd_lich_hen, công ty qua dòng cha) có ngày trong [from, to]
+	// (YYYY-MM-DD), bỏ lịch đã huỷ, theo ngày / giờ / id. LeadNames: id + tên khách của các khách theo id (công ty đang làm việc).
+	AppointmentsInRange(ctx context.Context, from, to string) ([]*omap.Map, error)
+	LeadNames(ctx context.Context, ids []float64) ([]*omap.Map, error)
+	// TasksForCalendar: task của khách (kd_nhiem_vu_kh, công ty qua dòng cha) có hạn trong [from, to], cộng task chưa xong có hạn
+	// trước from hoặc không hạn (tab Nhiệm vụ của trang Lịch, service_calendar_tasks.go); theo hạn (không hạn cuối) / id.
+	TasksForCalendar(ctx context.Context, from, to string) ([]*omap.Map, error)
 }
 
 type pgRepo struct{ db *database.DB }
@@ -426,4 +434,28 @@ func (r *pgRepo) ListBidRegistrations(ctx context.Context, leadID float64) ([]*o
 
 func (r *pgRepo) InsertBidRegistration(ctx context.Context, row *omap.Map) (*omap.Map, error) {
 	return first(r.db.InsertOne(ctx, "kd_dang_ky_thau", row))
+}
+
+func (r *pgRepo) AppointmentsInRange(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "kd_lich_hen", database.SelectOpt{
+		Filter: "ngay=gte." + jsval.EncodeURIComponent(from) + "&ngay=lte." + jsval.EncodeURIComponent(to) + "&trang_thai=neq.cancelled",
+		Order:  "ngay.asc,gio_bat_dau.asc,id.asc", Limit: 5000})
+}
+
+func (r *pgRepo) LeadNames(ctx context.Context, ids []float64) ([]*omap.Map, error) {
+	if len(ids) == 0 {
+		return []*omap.Map{}, nil
+	}
+	s := make([]string, len(ids))
+	for i, id := range ids {
+		s[i] = jsval.Str(id)
+	}
+	return r.db.Select(ctx, "kd_khach_hang", database.SelectOpt{Select: "id,ten_khach", Filter: "id=in.(" + strings.Join(s, ",") + ")", Limit: len(ids)})
+}
+
+func (r *pgRepo) TasksForCalendar(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	f, t := jsval.EncodeURIComponent(from), jsval.EncodeURIComponent(to)
+	return r.db.Select(ctx, "kd_nhiem_vu_kh", database.SelectOpt{
+		Filter: "or=(and(han.gte." + f + ",han.lte." + t + "),and(xong.not.is.true,or(han.lt." + f + ",han.is.null)))",
+		Order:  "han.asc.nullslast,id.asc", Limit: 5000})
 }

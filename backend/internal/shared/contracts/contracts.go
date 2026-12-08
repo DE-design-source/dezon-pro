@@ -486,3 +486,22 @@ type LeadScopeManager interface {
 type LarkScheduler interface {
 	RunDueLarkChannels(ctx context.Context, now time.Time) error
 }
+
+// CalendarAppointmentSource: lịch hẹn Kinh doanh hiện trong trang Lịch (sales cài, calendar dùng).
+type CalendarAppointmentSource interface {
+	// MyAppointments: lịch hẹn trong [from, to] (YYYY-MM-DD) của khách a được thấy (quyền kinhdoanh view + phạm vi N25),
+	// mà a là người tạo hoặc tên hiển thị của a có trong members; bỏ lịch hẹn đã huỷ. Không có quyền Kinh doanh -> (nil, nil).
+	MyAppointments(ctx context.Context, a *actor.Actor, from, to string) ([]*omap.Map, error)
+}
+
+// CalendarTaskSource: việc cần làm của người dùng hiện ở tab Nhiệm vụ của trang Lịch (sales, delivery cài; calendar gom).
+type CalendarTaskSource interface {
+	TaskSourceKey() string // "sales" | "delivery" (tiền tố id)
+	// MyTasks: việc a tạo hoặc được giao (theo tên hiển thị / id có trong danh sách phụ trách), hạn trong [from, to] (YYYY-MM-DD),
+	// CỘNG việc chưa xong quá hạn (hạn < from). Không có quyền xem module -> (nil, nil). Tối đa 200 việc, sắp theo hạn tăng dần.
+	// Mỗi phần tử omap: id (string, id gốc của nguồn, KHÔNG tiền tố), title, due ("" nếu không hạn), done (bool), context (tên khách /
+	// tên dự án), contextId (id khách / dự án, string), note.
+	MyTasks(ctx context.Context, a *actor.Actor, from, to string) ([]*omap.Map, error)
+	// SetTaskDone: đánh dấu xong / chưa xong 1 việc (id KHÔNG tiền tố), kiểm quyền sửa của module + phạm vi như route sửa việc sẵn có.
+	SetTaskDone(ctx context.Context, a *actor.Actor, id string, done bool) error
+}

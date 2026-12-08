@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAccess } from '../../../../services/accessService'
 import { listAppointments, addAppointment, updateAppointment, deleteAppointment, emitLeadChange, useLeadChange } from '../../customerApi'
 import { useKdMap, saveKdOptions } from '../ShortlistSelect'
 import { MonthCalendar, TimeWheel } from '../IosWheel'
@@ -219,6 +221,9 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
     return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc, true) }
   }, [menu])
   const [copied, setCopied] = useState(false)
+  // lịch hẹn cũng hiện ở trang Lịch của người đặt và người tham gia (N53): link chỉ hiện khi được xem Lịch
+  const navigate = useNavigate()
+  const canCal = useAccess().can('lich', 'main', 'view')
   const apptMap = useKdMap('appt')
   const mapRef = useRef(apptMap)
   mapRef.current = apptMap
@@ -363,6 +368,9 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
   )
   const hasList = others.length || overdueRest.length || follow.length || followLate.length
   const listCount = others.length + overdueRest.length + follow.length + followLate.length
+  const calLink = canCal ? (
+    <button type="button" className="cd-next-past" title="Lịch hẹn hiện trong trang Lịch của người đặt và người tham gia" onClick={() => navigate('/lich')}>Xem trong Lịch</button>
+  ) : null
 
   return (
     <section className="cd-cc cd-next" aria-label="Việc tiếp theo">
@@ -419,6 +427,7 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
 
       {next && !open && (
         <div className="cd-next-b cd-next-b-fold">
+          {calLink}
           {hasList ? <button type="button" className="cd-next-past" onClick={toggle}>Xem {listCount} lịch khác{overdueRest.length + followLate.length ? ' (' + (overdueRest.length + followLate.length) + ' quá hạn)' : ''}</button> : null}
           {!readOnly && <button type="button" className="cd-cbtn-or cd-next-add" onClick={() => setSheet({ init: null })}><Ic d={IC_CAL} size={14} />+ Tạo lịch mới</button>}
         </div>
@@ -450,6 +459,7 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
             {!readOnly && <input className="cd-prep-in" value={prepText} placeholder="+ Thêm việc cần chuẩn bị (Enter)" aria-label="Thêm việc cần chuẩn bị"
               onChange={e => setPrepText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addPrep() } }} />}
           </div>
+          {calLink}
           {!readOnly && <button type="button" className="cd-cbtn-or cd-next-add" onClick={() => setSheet({ init: null })}><Ic d={IC_CAL} size={14} />+ Tạo lịch mới</button>}
         </div>
       )}

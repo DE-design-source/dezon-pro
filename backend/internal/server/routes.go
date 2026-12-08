@@ -11,6 +11,7 @@ import (
 	"qspro-backend/internal/middleware"
 	"qspro-backend/internal/modules/access"
 	"qspro-backend/internal/modules/auth"
+	"qspro-backend/internal/modules/calendar"
 	"qspro-backend/internal/modules/categories"
 	"qspro-backend/internal/modules/chat"
 	"qspro-backend/internal/modules/chat/realtime"
@@ -40,6 +41,7 @@ import (
 	"qspro-backend/internal/platform/objstore"
 	"qspro-backend/internal/platform/webpush"
 	"qspro-backend/internal/server/rpc"
+	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/response"
 )
 
@@ -188,6 +190,10 @@ func (s *Server) modules() []Module {
 	fpSvc := floorplan.New(floorplan.Deps{DB: d.DB, Files: d.Storage, Access: accessSvc})
 	// Bảng màu sơn theo hãng (bộ chọn màu ở Bóc tách), dùng chung trong công ty; không gọi module khác
 	paintSvc := paintcolors.New(paintcolors.Deps{DB: d.DB})
+	// Lịch: sự kiện + khách mời của công ty, kèm lịch hẹn Kinh doanh của người xem (Sales: contracts.CalendarAppointmentSource);
+	// tab Nhiệm vụ gom việc của Kinh doanh + Dự án triển khai (Tasks: contracts.CalendarTaskSource)
+	calSvc := calendar.New(calendar.Deps{DB: d.DB, Access: accessSvc, Sales: salesSvc,
+		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc})
@@ -198,7 +204,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc,
 	}
 }
 

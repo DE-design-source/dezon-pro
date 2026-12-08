@@ -1824,5 +1824,48 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "lich_su_kien": {
+  "table": "calendar_events",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tieu_de": "title",
+   "mo_ta": "description",
+   "ngay": "event_date",
+   "gio_bat_dau": "start_time",
+   "gio_ket_thuc": "end_time",
+   "ca_ngay": "is_all_day",
+   "mau": "color",
+   "lich": "calendar_key",
+   "lap_lai": "recurrence",
+   "hop_video": "meeting_provider",
+   "link_hop": "meeting_url",
+   "phong": "room",
+   "quyen_khach": "guest_permission",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "tep_dinh_kem": "attachments"
+  }
+ },
+ "lich_khach_moi": {
+  "table": "calendar_event_guests",
+  "columns": {
+   "id": "id",
+   "su_kien_id": "event_id",
+   "tai_khoan_id": "user_id",
+   "ten": "guest_name",
+   "email": "guest_email",
+   "ben_ngoai": "is_external",
+   "tra_loi": "response",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "event_id",
+   "parent": "calendar_events",
+   "key": "id"
+  }
  }
 }

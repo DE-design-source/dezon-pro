@@ -37,6 +37,14 @@
 > Cập nhật 2026-12-06 (0080): bảng mới `project_histories` (`du_an_history`, thuộc công ty, chỉ thêm; xoá dự án thì xoá luôn lịch sử của dự án đó) - lịch sử sửa thông tin dự án:
 > 1 dòng / trường đổi (nhãn tiếng Việt, giá trị cũ / mới, người sửa); ghi ở module projects, đọc ở báo cáo Lark. `project_code` tham chiếu mềm.
 > `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` sau 0080.
+> Cập nhật 2026-12-08 (0081): trang Lịch - bảng mới `calendar_events` (`lich_su_kien`, thuộc công ty) - sự kiện: ngày, giờ `HH:MM` ('' khi cả ngày),
+> lặp lại none / daily / weekly / monthly, lịch (me / qs / finance / project / hr), link họp do máy chủ sinh, phòng, người tạo (chỉ người tạo sửa / xoá);
+> bảng con `calendar_event_guests` (`lich_khach_moi`, công ty qua `event_id` -> `calendar_events`) - khách mời là tài khoản cùng công ty (`user_id`)
+> hoặc khách bên ngoài (tên + email), mỗi khách 1 câu trả lời; duy nhất theo (sự kiện, tài khoản). Theo catalog của `qspro_gotest` sau `go run ./cmd/migrate`;
+> `infra/db/schema.sql` thêm khối của hai bảng mới theo `pg_dump --schema-only`.
+> Cập nhật 2026-12-08 (0082): `calendar_events` thêm cột `attachments` (`tep_dinh_kem`, jsonb not null, mặc định `[]`, CHECK là mảng) - tài liệu
+> đính kèm của sự kiện, mỗi phần tử `{name, url, size}` (url do máy chủ cấp, vd `/files/...`; máy chủ kiểm tối đa 20 tệp). Theo catalog của
+> `qspro_gotest` sau `go run ./cmd/migrate`; `infra/db/schema.sql` sửa khối `calendar_events` theo `pg_dump --schema-only`.
 > Cập nhật 2026-12-02 (0062, Vua Thầu): `sales_leads` thêm 9 cột `bid_*` (`moi_thau_*`, thông tin đăng công khai, đều tuỳ chọn) + bảng con
 > `sales_bid_registrations` (`kd_dang_ky_thau`, nhà thầu đăng ký, công ty qua `lead_id`). Khách của công ty mã `dezon` đang ở tab Mời thầu
 > (`kdOptions.moiThau`) hiện trên bid.vuathau.com.vn qua `GET /api/v1/public/bids` (không đăng nhập); Vua Thầu ghi nhà thầu đăng ký về qua
@@ -85,6 +93,8 @@
 | Chat | `chat_direct_pairs` (`chat_cap_1_1`) | Tối đa 1 hội thoại 1-1 mỗi cặp tài khoản | 0 | không theo công ty: -> `chat_conversations`, `chat_users` |
 | Chat | `chat_messages` (`chat_tin_nhan`) | Tin nhắn (văn bản / hệ thống / ảnh / video / tệp / thoại), `seq` tăng dần theo hội thoại | 0 | không theo công ty: -> `chat_conversations` |
 | Chat | `chat_media` (`chat_tep`) | Tệp đính kèm chat trên MinIO (S3), chống trùng theo người tải + sha256 + loại | 0 | không theo công ty: `uploader_id` -> `chat_users` |
+| Lịch | `calendar_events` (`lich_su_kien`) | Sự kiện của trang Lịch (ngày, giờ, lặp lại, link họp, phòng, người tạo) | 0 | trực tiếp: `company_id` -> `companies` |
+| Lịch | `calendar_event_guests` (`lich_khach_moi`) | Khách mời của sự kiện (tài khoản cùng công ty hoặc khách bên ngoài) + câu trả lời | 0 | qua bảng cha: `event_id` -> `calendar_events` |
 | Hệ thống | `schema_migrations` | Sổ ghi migration đã chạy | 8 | - |
 
 View: `product_catalog` = `products` nối trái 4 bảng `product_*_specs`, trả đủ 141 cột; code đọc `db_san_pham` qua view này và ghi vào các bảng gốc.
@@ -143,6 +153,10 @@ erDiagram
     chat_users ||--o{ chat_messages : "sender_id RESTRICT"
     chat_users ||--o{ chat_media : "uploader_id RESTRICT"
     chat_media ||--o{ chat_messages : "media_id RESTRICT"
+    companies ||--o{ calendar_events : "company_id CASCADE"
+    users ||--o{ calendar_events : "created_by SET NULL"
+    calendar_events ||--o{ calendar_event_guests : "event_id CASCADE"
+    users ||--o{ calendar_event_guests : "user_id CASCADE"
 ```
 
 Tham chiếu mềm (cố ý không có khoá ngoại): `purchase_orders.project_code`, `purchase_proposals.project_code`, mọi `product_code` trên dòng báo giá / mua hàng / lịch sử, `audit_logs.user_id`, `audit_logs.company_id`, `work_item_histories.work_item_id`, `notifications.ref_id`, `chat_otp_codes.phone`, `chat_otp_codes.email`. Lý do ghi trong chú thích cột và ở [decisions.md](decisions.md) D-04 (`chat_otp_codes.phone` / `email`: tài khoản chat có thể chưa có khi xin mã).
@@ -1255,6 +1269,76 @@ Index `idx_chat_media_uploader_id_created_at (uploader_id, created_at)` (hạn m
 | `blurhash` | text | có |  |
 | `created_at` | timestamp with time zone | không | now() |
 | `updated_at` | timestamp with time zone | không | now() |
+
+### `calendar_events` (`lich_su_kien`)
+
+Sự kiện của trang Lịch (migration 0081, module `calendar`). Chỉ người tạo sửa / xoá; `updated_at` là phiên bản so khi sửa (lệch -> 409).
+Sự kiện lặp lại lưu 1 dòng (ngày của lần đầu), máy chủ trải ra từng lần khi đọc. 0 dòng.
+
+- CHECK `ck_calendar_events_title`: `CHECK (((title <> ''::text) AND (char_length(title) <= 300)))`
+- CHECK `ck_calendar_events_description`: `CHECK ((char_length(description) <= 5000))`
+- CHECK `ck_calendar_events_start_time`: `CHECK (((start_time = ''::text) OR (start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))`
+- CHECK `ck_calendar_events_end_time`: `CHECK (((end_time = ''::text) OR (end_time = '24:00'::text) OR (end_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))`
+- CHECK `ck_calendar_events_start_time_end_time`: `CHECK (((start_time = ''::text) OR (end_time = ''::text) OR (end_time > start_time)))`
+- CHECK `ck_calendar_events_color`: `CHECK (((color = ''::text) OR (color ~ '^#[0-9A-Fa-f]{6}$'::text)))`
+- CHECK `ck_calendar_events_calendar_key`: `CHECK ((calendar_key = ANY (ARRAY['me'::text, 'qs'::text, 'finance'::text, 'project'::text, 'hr'::text])))`
+- CHECK `ck_calendar_events_recurrence`: `CHECK ((recurrence = ANY (ARRAY['none'::text, 'daily'::text, 'weekly'::text, 'monthly'::text])))`
+- CHECK `ck_calendar_events_meeting_provider`: `CHECK ((meeting_provider = ANY (ARRAY['none'::text, 'google'::text, 'lark'::text])))`
+- CHECK `ck_calendar_events_room`: `CHECK ((char_length(room) <= 200))`
+- CHECK `ck_calendar_events_guest_permission`: `CHECK ((guest_permission = ANY (ARRAY['invite'::text, 'see_guests'::text, 'view_only'::text])))`
+- CHECK `ck_calendar_events_attachments`: `CHECK ((jsonb_typeof(attachments) = 'array'::text))`
+- FK `fk_calendar_events_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_calendar_events_created_by`: `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- PK `pk_calendar_events`: `PRIMARY KEY (id)`
+- INDEX `INDEX idx_calendar_events_company_id_event_date (company_id, event_date)`
+- INDEX `INDEX idx_calendar_events_created_by (created_by)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint identity | không |  |
+| `company_id` | uuid | không |  |
+| `title` | text | không |  |
+| `description` | text | không | ''::text |
+| `event_date` | date | không |  |
+| `start_time` | text | không | ''::text |
+| `end_time` | text | không | ''::text |
+| `is_all_day` | boolean | không | false |
+| `color` | text | không | ''::text |
+| `calendar_key` | text | không | 'me'::text |
+| `recurrence` | text | không | 'none'::text |
+| `meeting_provider` | text | không | 'none'::text |
+| `meeting_url` | text | không | ''::text |
+| `room` | text | không | ''::text |
+| `guest_permission` | text | không | 'invite'::text |
+| `created_by` | uuid | có |  |
+| `created_by_name` | text | không | ''::text |
+| `created_at` | timestamp with time zone | không | now() |
+| `updated_at` | timestamp with time zone | không | now() |
+| `attachments` | jsonb | không | '[]'::jsonb |
+
+### `calendar_event_guests` (`lich_khach_moi`)
+
+Khách mời của sự kiện (migration 0081). Bảng con không có `company_id`: công ty = công ty của sự kiện cha (`tenant` trong `db-map.json`).
+`user_id` NULL = khách bên ngoài (chỉ tên + email). 0 dòng.
+
+- CHECK `ck_calendar_event_guests_guest_name`: `CHECK ((guest_name <> ''::text))`
+- CHECK `ck_calendar_event_guests_response`: `CHECK ((response = ANY (ARRAY['pending'::text, 'yes'::text, 'no'::text, 'maybe'::text])))`
+- FK `fk_calendar_event_guests_event_id`: `FOREIGN KEY (event_id) REFERENCES calendar_events(id) ON DELETE CASCADE`
+- FK `fk_calendar_event_guests_user_id`: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- PK `pk_calendar_event_guests`: `PRIMARY KEY (id)`
+- UNIQUE `uq_calendar_event_guests_event_id_user_id`: `UNIQUE (event_id, user_id)`
+- INDEX `INDEX idx_calendar_event_guests_user_id (user_id)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint identity | không |  |
+| `event_id` | bigint | không |  |
+| `user_id` | uuid | có |  |
+| `guest_name` | text | không |  |
+| `guest_email` | text | không | ''::text |
+| `is_external` | boolean | không | false |
+| `response` | text | không | 'pending'::text |
+| `created_at` | timestamp with time zone | không | now() |
 
 ### `schema_migrations`
 

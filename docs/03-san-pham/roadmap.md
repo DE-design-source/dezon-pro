@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-12-07 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-08 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -74,6 +74,8 @@
 | [N43](#n43) | Kinh doanh - Pipeline > Danh sách: cột + bộ lọc Khởi công dự kiến (phiếu IT #71) | 🟡 | [N43](#n43): deploy |
 | [N50](#xong-n50) | Kinh doanh: nút xoá ghi nhận chăm sóc, ô chưa tương tác theo mức ngày, dấu tích xác minh, lọc Mời thầu / nhân sự gồm Quản lý, Mời thầu xếp theo Sao, mặc định Danh sách, thẻ Mời thầu bỏ form "Thông tin đăng trên Vua Thầu" (link "Xem") | ✅ | - |
 | [N51](#xong-n51) | Marketing giữ trạng thái giao diện khi rời trang / Back / F5 quay lại (tab, trang con, kỳ, bộ lọc, ô tìm, mẫu báo giá, vị trí cuộn) | ✅ | - |
+| [N52](#n52) | Lịch: bấm / kéo vào chỗ trống để tạo nhanh sự kiện; form Tạo sự kiện giãn đủ bảng so lịch khách | 🟡 | [N52](#n52): thử trên trình duyệt (đã lưu máy chủ qua [N53](#n53)) |
+| [N53](#n53) | Lịch có máy chủ: sự kiện lưu database theo công ty, khách mời là tài khoản trong công ty, xem lịch bận đồng nghiệp, lịch hẹn Kinh doanh hiện trong Lịch, đính kèm tài liệu | 🟡 | [N53](#n53): thử trên trình duyệt, chạy migration 0081 + 0082 dev + production, deploy |
 | [N45](#n45) | QS ngành "Sơn nước test" (son2, hạng mục 3.2.2.1 Sơn test): trường Sơn nước + 11 trường định mức / độ phủ, bảng màu sơn (Dulux) + 4 cột Mã màu / Màu / Hiệu ứng / Tên màu ở Bóc tách | 🟡 | [N45](#n45): thử trên app, deploy (migration 0073-0075, nhập bảng màu production) |
 | [N46](#n46) | Quyền theo người tạo: admin chỉnh tài khoản A xem / sửa được những trường nào trên sản phẩm, công tác do tài khoản B tạo (và ngược lại) | 🟡 | [N46](#n46): deploy production (migration 0078) |
 | [N47](#n47) | Giới hạn xem giá theo nhà cung cấp: admin chọn mỗi nhân viên / Admin phụ được thấy giá sản phẩm của những nhà cung cấp nào (luôn thấy giá sản phẩm mình tạo) | 🟡 | [N47](#n47): deploy production (migration 0079; mọi nhân viên mất giá SP người khác tới khi admin mở NCC) |
@@ -175,6 +177,8 @@
 | <a id="n29"></a>N29 | Phân quyền theo hạng mục (mở rộng N21): trong ma trận phân quyền (trần công ty, từng tài khoản), tab Bóc tách / Chi phí / Xuất báo giá có nhóm "Hạng mục" theo cây TREE; mỗi hạng mục bỏ Xem (ẩn mọi dòng, không tính tổng, không xuất) hoặc bỏ Xem / Sửa từng cột; hạng mục con theo cha, đặt riêng được. Lưu khoá `"^"` trong `access_grants` (không cần migration); máy chủ bỏ dòng / che cột khi đọc, chặn ghi (403), lọc file xuất báo giá và tờ bìa. Đã code + test Go + build + thử trình duyệt local, deploy production 2026-12-03 (0865cd8); còn: thử trên production, chưa cấp cho ai | Toàn hệ thống | 🟡 |
 | <a id="n48"></a>N48 | Trang IT + Báo lỗi (mở rộng [N18](#n18), [N15](#n15)): trang IT dạng bảng Trello, bấm thẻ mở hộp chi tiết yêu cầu (mô tả đầy đủ, ảnh bấm xem lớn); người có quyền IT kéo thả thẻ giữa các cột để đổi trạng thái (sang Đóng hỏi lại, công việc dời theo cho khớp; không dùng chuột thì đổi ở ô Trạng thái + nút Đổi trong hộp chi tiết; chưa hỗ trợ kéo bằng cảm ứng); hộp Báo lỗi chọn / di chuyển / sửa chữ đã ghi, chọn nhiều nét, nút xoá chỉ xoá nét đang chọn, "Xoá tất cả" hỏi lại; chọn "Người sửa lỗi" khi báo lỗi (người được giao nhận thông báo và thấy phiếu). Đã code ở máy (local 2026-12-06), chưa thử hết, chưa deploy | Toàn hệ thống | 🟡 |
 | <a id="n49"></a>N49 | Tăng tốc mở QS: `GET /bootstrap` có stamp (dữ liệu không đổi thì không tải lại gói 26 MB), tải song song, đệm 2 khoá, mount panel dần, xếp tên dự án nhanh; mở QS từ link Lark khi đã có đệm 13,4 s -> 1,5 s (đo ở local 2026-12-06). Chưa đo trên production, chưa deploy | User | 🟡 |
+| <a id="n52"></a>N52 | Lịch - tạo nhanh từ chỗ trống: bấm (30 phút) hoặc kéo chọn khung giờ trên lưới Tuần / Ngày, hiện khối "Sự kiện mới" + hộp tạo nhanh cạnh đó (tiêu đề, khách mời, ngày giờ, họp video, phòng, mô tả, lịch; Enter = Lưu, Esc = đóng), "Tùy chọn khác" mở form đầy đủ điền sẵn; form Tạo sự kiện: bảng so lịch khách giãn đủ cột, không bị cắt. Code xong ở local 2026-12-08, build đạt, chưa thử trên trình duyệt; họp video / phòng / mô tả chưa lưu (lịch vẫn là dữ liệu mẫu). (2026-12-08) Tạo nhanh / form đầy đủ nay lưu máy chủ (họp video, phòng, mô tả, khách mời) qua [N53](#n53) | User | 🟡 |
+| <a id="n53"></a>N53 | Lịch có máy chủ: trang Lịch bỏ dữ liệu mẫu, chạy theo ngày thật (Ngày / Tuần / Tháng, Trước / Sau / Hôm nay); sự kiện lưu database theo công ty (migration 0081 `calendar_events`, `calendar_event_guests`), module Go `calendar` (REST `/api/v1/calendar/events`, `/calendar/busy`, `/calendar/people`, quyền `lich/main`); tạo / sửa / kéo thả / xoá (chỉ người tạo), lặp lại ngày / tuần / tháng, họp video tự sinh link, khách mời là tài khoản trong công ty hoặc email bên ngoài, khách trả lời Có / Không / Có thể; bảng so lịch + cảnh báo trùng lấy lịch bận thật; theo dõi lịch bận đồng nghiệp. Lịch hẹn Kinh doanh (của người đặt / người tham gia, theo phạm vi khách N25) hiện trong Lịch, bấm "Mở khách hàng" về đúng khách (`/kinh-doanh?lead=<id>`); khối Việc tiếp theo ở trang khách có link "Xem trong Lịch". (2026-12-08) Đính kèm tài liệu thật cho sự kiện (migration 0082 cột `attachments` jsonb, tải qua `/upload/file`, tối đa 20 tệp, xem / mở trong hộp chi tiết); bỏ nút "Tạo nhóm chat" mẫu ở form; khách mời chỉ thêm bằng ô tìm (gợi ý thả xuống), không liệt kê cả danh bạ. Code ở local 2026-12-08, chưa thử trên trình duyệt, chưa deploy | User | 🟡 |
 ### 2.3 Cần credential 🔑
 
 | Mã | Tính năng | App | Trạng thái |
@@ -204,7 +208,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N52`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N54`), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 

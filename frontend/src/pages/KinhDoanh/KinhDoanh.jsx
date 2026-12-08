@@ -134,15 +134,19 @@ function KinhDoanhPage() {
     if (l) { setDetail({ open: true, id: l.id }); scrollWait.current = true }
     else restoreScroll.current = null
   }, [leadsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Chờ cả quyền (acc) nạp xong: khách không có trong danh sách (máy chủ đã lọc theo công ty + phạm vi N25) -> báo không tìm thấy;
+     có khách nhưng không được xem trang khách hàng (tab Pipeline) -> cũng báo không tìm thấy, không mở trang trống (vd mở từ trang Lịch) */
+  const accDone = acc.ready || !!acc.error
   useEffect(() => {
-    if (!leadParam || !leadsLoaded) return
+    if (!leadParam || !leadsLoaded || !accDone) return
     // đường dẫn đã khớp khách đang mở (vd vừa tự ghi link khi mở khách) -> không làm gì
     if (detail.open && sameId(detail.id, leadParam) && !params.get('lead')) { linkDone.current = true; return }
-    if (leads.some(l => sameId(l.id, leadParam))) setDetail({ open: true, id: leads.find(l => sameId(l.id, leadParam)).id })
+    const hit = leads.find(l => sameId(l.id, leadParam))
+    if (hit && plView) setDetail({ open: true, id: hit.id })
     else { alert('Không tìm thấy khách hàng (có thể đã bị xoá hoặc thuộc công ty khác)'); navigate('/kinh-doanh', { replace: true }) }
     linkDone.current = true
     if (params.get('lead')) setParams(p => { p.delete('lead'); return p }, { replace: true })
-  }, [leadParam, leadsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [leadParam, leadsLoaded, accDone]) // eslint-disable-line react-hooks/exhaustive-deps
   /* Đồng bộ thanh địa chỉ với khách đang mở: mở khách -> /kinh-doanh/<id>, quay lại danh sách -> /kinh-doanh */
   const pushNext = useRef(false)   // lần đổi đường dẫn kế tiếp thêm vào lịch sử (bấm sang tab khác khi đang xem khách -> nút Back về lại khách)
   useEffect(() => {
