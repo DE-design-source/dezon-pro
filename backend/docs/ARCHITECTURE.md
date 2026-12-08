@@ -1059,7 +1059,7 @@ Ngữ nghĩa chi tiết (nuốt lỗi, null, thứ tự khoá) nằm trong chú 
 | `UserCreator` | `AdminCreateUser(ctx, a, data *omap.Map) (*omap.Map, error)` | users | companies |
 | `SessionInvalidator` | `ForgetSession(uid any)`, `RevokeUserSessions(ctx, uid any, keep string) error` (M1.2) | auth | users |
 | `middleware.SessionResolver` | `SessionActor(ctx, token string) (*actor.Actor, error)` | auth | middleware, server (đã có ở mục 3.9, không nằm trong `contracts`) |
-| `CompanyReader` | `GetCongTy(ctx, id any) (*omap.Map, error)`, `HetHan(ct *omap.Map) bool` | companies | auth, users |
+| `CompanyReader` | `GetCongTy(ctx, id any) (*omap.Map, error)`, `HetHan(ct *omap.Map) bool` | companies | auth, users, assistant (N54) |
 | `Notifier` | `Notify(ctx, userID any, kind, title, body string, refID any)` | notifications | materials, purchasing |
 | `AdminLister` | `ActiveAdmins(ctx) ([]any, error)` | notifications | materials, companies (nhắc gia hạn) |
 | `PurchaseNotifier` | `NotifyPurchaseAdmins(ctx, a, orders []any) error`, `NotifyDeXuatAdmins(ctx, a, dx *omap.Map) error`, `DeXuatTen(loai string) string` | notifications | purchasing |
@@ -1068,7 +1068,18 @@ Ngữ nghĩa chi tiết (nuốt lỗi, null, thứ tự khoá) nằm trong chú 
 | `CatalogReader` | `GetProductsCached(ctx) ([]any, error)` | materials | projects (bootstrap) |
 | `ProductLister` | `GetProducts(ctx) ([]any, error)` | materials | xuất Excel sản phẩm (hiện nằm trong chính materials - chỉ cần nối nếu phần xuất tách sang module khác) |
 | `LineReader` | `GetLines(ctx, maDA any) ([]any, error)` | takeoff | projects (bootstrap), quotations |
-| `ProjectReader` | `GetProject(ctx, maDA any) (*omap.Map, error)` | projects | quotations |
+| `ProjectReader` | `GetProject(ctx, maDA any) (*omap.Map, error)` | projects | quotations, assistant |
+| `ProjectLister` | `GetProjects(ctx) ([]any, error)` | projects | assistant (N54) |
+| `LineViewer` | `GetLinesFor(ctx, a, maDA any) ([]any, error)` (đã cắt theo quyền của a) | takeoff | assistant (N54) |
+| `ProductViewer` | `GetProductsFor(ctx, a) ([]any, error)` (đã cắt theo quyền của a) | materials | assistant (N54) |
+| `WorkItemViewer` | `CtListFor(ctx, a) ([]any, error)` (đã cắt theo quyền của a) | estimates | assistant (N54) |
+| `WorkItemHistoryViewer` | `CtGetHistoryFor(ctx, a, id any) ([]any, error)` (đã cắt theo quyền của a) | estimates | assistant (N54) |
+| `ProjectDataViewer` | `GetProjDataFor(ctx, a, maDA any) (*omap.Map, error)` (dữ liệu phụ dự án / `__cty`, đã cắt theo quyền) | projects | assistant (N54) |
+| `ProjectEditRequestViewer` | `ListProjectEditRequests(ctx, a, maDA, status any) (*omap.Map, error)` | projects | assistant (N54) |
+| `CoverViewer` | `GetCoverOrInitFor(ctx, a, maDA any) ([]any, error)` (không ghi) | quotations | assistant (N54) |
+| `PurchaseViewer` | `PurchaseOrdersFor` / `ProposalsFor(ctx, a, maDA any) ([]any, error)` (kiểm quyền Mua hàng, cắt giá) | purchasing | assistant (N54) |
+| `ProductDetailViewer` | `GetDbProductFor` / `GetComboFor` / `GetBienTheFor` / `GetProductHistoryFor` (đã cắt theo quyền của a) | materials | assistant (N54) |
+| `ImportDraftViewer` | `GetImportDraft(ctx, a) (*omap.Map, error)` (giá CHƯA cắt: nơi dùng tự áp quyền) | materials | assistant (N54) |
 | `MediaDownloader` | `MediaDownload(ctx, fileToken string) (buf []byte, contentType string, err error)` | files | quotations (fetchImage) |
 | `Uploader` | `Upload(ctx, buf []byte, path, contentType string) (url string, err error)` | platform/storage (`*storage.Client`, ghi vào `UPLOAD_DIR`, trả `/files/<path>`) | materials |
 | `FileReader` | `ReadURL(url string, max int64) ([]byte, error)` | platform/storage (`*storage.Client`) | quotations (fetchImage) |

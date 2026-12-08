@@ -48,7 +48,7 @@ import { measureColW } from './breakdown/SheetGrid'
 import ColFilterPop from './breakdown/sheet/ColFilterPop'
 import LinePicker from './breakdown/sheet/LinePicker'
 import GachPop from './breakdown/sheet/GachPop'
-import ColorPalette, { MauCell } from './breakdown/sheet/ColorPalette'
+import ColorPalette, { MauCell, MauAskPop } from './breakdown/sheet/ColorPalette'
 import { mauProduct, mauLineOk, saveLineMau, useMauCols, mauColsOn, setMauCols, ctxKeys } from './breakdown/sheet/mauModel'
 import { son2Live } from './breakdown/sheet/son2Cols'
 import { mauNode } from '../lib/paintColor.js'
@@ -288,14 +288,15 @@ export default function BreakdownTab() {
     const floor = opts.tang != null ? opts.tang : targetFloor
     expandFloor(floor || CHUA_PHAN_TANG)
     let tmp = null
-    /* Sơn test (son2): mỗi màu là 1 dòng -> không cộng dồn; thêm xong mở bảng màu cho dòng mới (Bỏ qua = để trống màu) */
+    /* Sơn test (son2): mỗi màu là 1 dòng -> không cộng dồn; thêm xong hỏi có chọn màu không: Chọn màu = mở bảng màu, Để sau = để trống (ô "Chọn màu") */
     const mau = mauProduct(product, node)
     const r = await act.addProdObj(product, {
       floor, sl: opts.sl, node, sheet: sheetF, noMerge: mau,
       onTemp: id => { tmp = id; flashTo(id) },
     })
     if (r) { if (floor) setTargetId(floor); if (r.lineId !== tmp) flashTo(r.lineId) }
-    if (r && !r.merged && mau && canE && colEditable('boc', 'maMau') && catSua('maMau', { nhom: node })) setPop({ kind: 'mau', line: { lineId: r.lineId }, add: true })
+    if (!(r && !r.merged && mau && canE && colEditable('boc', 'maMau') && catSua('maMau', { nhom: node }))) return
+    setPop({ kind: 'mauAsk', line: { lineId: r.lineId }, ten: product.ten || '' })
   }
   async function addBlank() {
     const l = await act.addItemToFloor(targetFloor, node, sheetF)
@@ -1028,6 +1029,9 @@ export default function BreakdownTab() {
       {visible && pop && pop.kind === 'gach' && <GachPop anchor={pop.anchor} line={lineOf(pop.line.lineId) || pop.line} products={products} onApply={fl => { mutate.updateLine(pop.line.lineId, fl); toast('Đã quy đổi: ' + fl.soLuong + ' ' + fl.dvt) }} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'mau' && lineOf(pop.line.lineId) && (
         <ColorPalette line={lineOf(pop.line.lineId)} add={!!pop.add} onPick={(c, hang) => saveLineMau(pop.line.lineId, c, hang)} onClose={() => setPop(null)} />
+      )}
+      {visible && pop && pop.kind === 'mauAsk' && lineOf(pop.line.lineId) && (
+        <MauAskPop ten={pop.ten} onPick={() => setPop({ kind: 'mau', line: pop.line, add: true })} onClose={() => setPop(null)} />
       )}
       {visible && pop && pop.kind === 'pick' && pop.line &&<LinePicker anchor={pop.anchor} line={pop.line} products={products} onClose={() => setPop(null)} />}
       {visible && pop && pop.kind === 'lnupd' && <LineUpdatePop anchor={pop.anchor} line={lineOf(pop.line.lineId) || pop.line} products={products} onClose={() => setPop(null)} />}

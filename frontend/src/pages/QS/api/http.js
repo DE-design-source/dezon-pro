@@ -106,10 +106,10 @@ if (typeof window !== 'undefined') {
 
 /* Khoá ghi tạm thời: QS vừa vẽ từ bản đệm (state/bootCache.js) và đang tải bản mới (store.js boot()) -> chặn mọi request
    ghi (không phải GET) tới khi bản mới về, để thao tác không đè lên dữ liệu cũ của bản đệm. Đăng nhập / đăng xuất, chat,
-   thông báo không bị chặn. */
+   thông báo, trợ lý Dezbot (chỉ đọc) không bị chặn. */
 let writeLock = ''
 export function setWriteLock(msg) { writeLock = msg || '' }
-const LOCK_FREE = /^\/(auth|chat|notifications)(\/|$)/
+const LOCK_FREE = /^\/(auth|chat|notifications|assistant)(\/|$)/
 
 /* request(method, path, {body, query, signal}) -> result (đã bóc {ok,result}) */
 export async function request(method, path, opts = {}) {

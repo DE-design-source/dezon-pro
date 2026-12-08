@@ -89,3 +89,12 @@
 .qs-mau-pick:hover{background:var(--dash-accent-tint);}
 /* Màu chưa có mã trong bảng màu hãng (thiếu RGB / HEX): gạch chéo */
 .qs-mau-sw.none, .qs-mau-cell.none{background:repeating-linear-gradient(45deg, var(--surface) 0 6px, var(--surface-alt) 6px 12px);}
+/* Hỏi chọn màu sau khi thêm dòng Sơn test (MauAskPop): hộp giữa màn hình trên nền mờ của .qsc-ov */
+.qsc-ov.qs-mau-ask-ov{align-items:center;}
+.qsc-ov .qsc-dlg.qs-mau-ask{width:640px; padding:0; overflow:hidden;}
+.qs-mau-ask-h{display:flex; align-items:center; gap:12px; padding:22px 24px 6px;}
+.qs-mau-ask-h b{font-size:17px; font-weight:700;}
+.qs-mau-ask-ic{display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:12px; background:var(--dash-accent-tint); color:var(--dash-accent); flex:none;}
+.qs-mau-ask-b{padding:4px 24px 20px calc(24px + 40px + 12px); font-size:14px; color:var(--text-muted); line-height:1.5;}
+.qs-mau-ask-ten{color:var(--text); font-weight:600; margin-bottom:2px;}
+.qs-mau-ask-f{display:flex; justify-content:flex-end; gap:8px; padding:14px 24px; border-top:1px solid var(--border); background:var(--dash-soft);}

@@ -183,3 +183,8 @@ export function getLarkChanges(q, signal) {
   const x = q || {}
   return get('/lark-reports/changes', { da: x.da, spid: x.spid, from: x.from, to: x.to }, signal)
 }
+
+/* ---- Trợ lý Dezbot (N54, chỉ đọc): body {projectCode, tab, messages: [{role: 'user' | 'ai', text}]} -> {reply, engine, model, projectCode, tools, remaining};
+   status -> {aiEnabled, model, maxMessages, maxText, dailyLimit, remaining} ---- */
+export const askDezbot = (body, signal) => post('/assistant/qs/chat', body, signal)
+export const getDezbotStatus = signal => get('/assistant/qs/status', undefined, signal)

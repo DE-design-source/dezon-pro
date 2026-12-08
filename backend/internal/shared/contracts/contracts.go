@@ -431,6 +431,77 @@ type WorkItemLister interface {
 	CtList(ctx context.Context) ([]any, error)
 }
 
+// ProjectLister - chủ: projects. getProjects: mọi dự án của công ty trong ctx (dạng projToObj như ProjectReader). Chỉ đọc
+// (assistant, N54).
+type ProjectLister interface {
+	GetProjects(ctx context.Context) ([]any, error)
+}
+
+// LineViewer - chủ: takeoff. GetLines đã cắt theo quyền của a (số nhạy cảm bị ẩn đặt 0 giữ khoá, trường bị ẩn theo hạng mục
+// = "", dòng ẩn giá theo người tạo có khoá "_an"); nơi dùng tự bỏ các trường đó trước khi đưa ra ngoài. Chỉ đọc (assistant, N54).
+type LineViewer interface {
+	GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+}
+
+// ProductViewer - chủ: materials. getProducts đã cắt theo quyền mục nhỏ / người tạo của a (giá bị ẩn = 0). Chỉ đọc (assistant, N54).
+type ProductViewer interface {
+	GetProductsFor(ctx context.Context, a *actor.Actor) ([]any, error)
+}
+
+// WorkItemViewer - chủ: estimates. ctList đã cắt theo quyền của a (giá nhà thầu bị ẩn: dgnt = 0, bỏ giaNCC / ckNT / mkPct).
+// Chỉ đọc (assistant, N54).
+type WorkItemViewer interface {
+	CtListFor(ctx context.Context, a *actor.Actor) ([]any, error)
+}
+
+// WorkItemHistoryViewer - chủ: estimates. Lịch sử sửa 1 công tác đã cắt theo quyền của a (giá nhà thầu bị ẩn bỏ khỏi bản ghi).
+// Chỉ đọc (assistant, N54).
+type WorkItemHistoryViewer interface {
+	CtGetHistoryFor(ctx context.Context, a *actor.Actor, id any) ([]any, error)
+}
+
+// ProjectDataViewer - chủ: projects. Dữ liệu phụ của dự án (cài đặt công ty, rồi khoá riêng của dự án đè lên; maDA "__cty" = chỉ
+// cài đặt công ty) đã cắt theo quyền của a: số nhạy cảm bị bỏ, nhóm bị bỏ ở khoá "_an"; kdOptions theo phạm vi khách (N25).
+// Không kiểm quyền tab: nơi dùng tự kiểm. Chỉ đọc (assistant, N54).
+type ProjectDataViewer interface {
+	GetProjDataFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error)
+}
+
+// ProjectEditRequestViewer - chủ: projects. Phiếu yêu cầu sửa thông tin dự án {canApprove, items}: người duyệt thấy mọi phiếu
+// của công ty, người khác chỉ phiếu mình gửi; status "" / pending / approved / rejected. Chỉ đọc (assistant, N54).
+type ProjectEditRequestViewer interface {
+	ListProjectEditRequests(ctx context.Context, a *actor.Actor, maDA any, status any) (*omap.Map, error)
+}
+
+// CoverViewer - chủ: quotations. Tờ bìa báo giá của dự án (bản đã lưu, chưa có thì dựng từ mẫu, KHÔNG ghi) đã cắt theo quyền
+// hạng mục / người tạo của a. Không kiểm quyền tab. Chỉ đọc (assistant, N54).
+type CoverViewer interface {
+	GetCoverOrInitFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+}
+
+// PurchaseViewer - chủ: purchasing (access_view.go). Đơn mua hàng / phiếu đề xuất của 1 dự án cho người xem a: kiểm quyền xem
+// Mua hàng (403 khi không có) rồi cắt giá (nhóm "von" bị ẩn -> số tiền 0 + "an": ["von"]; ẩn theo người tạo -> "_an" ở dòng,
+// "an" ở đầu phiếu). Chỉ đọc (assistant, N54).
+type PurchaseViewer interface {
+	PurchaseOrdersFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+	ProposalsFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+}
+
+// ProductDetailViewer - chủ: materials (access_items.go). Chi tiết 1 sản phẩm / combo / biến thể / lịch sử sửa đã cắt theo quyền
+// mục nhỏ và người tạo của a (giá bị ẩn = 0 hoặc bỏ). Không kiểm quyền tab. Chỉ đọc (assistant, N54).
+type ProductDetailViewer interface {
+	GetDbProductFor(ctx context.Context, a *actor.Actor, key any) (*omap.Map, error)
+	GetComboFor(ctx context.Context, a *actor.Actor, key any) ([]any, error)
+	GetBienTheFor(ctx context.Context, a *actor.Actor, key any) ([]any, error)
+	GetProductHistoryFor(ctx context.Context, a *actor.Actor, ma any) ([]any, error)
+}
+
+// ImportDraftViewer - chủ: materials. Danh sách chờ nhập (tab Nhập dữ liệu) của chính tài khoản a {items, updatedAt}; giá trong
+// items là số người đó tự gõ, CHƯA cắt theo quyền. Chỉ đọc (assistant, N54).
+type ImportDraftViewer interface {
+	GetImportDraft(ctx context.Context, a *actor.Actor) (*omap.Map, error)
+}
+
 // AccessGranter - chủ: access (chỉ bản Go, N21). Gọi từ users (cửa ngõ Admin*Gated).
 //
 //   - CheckLegacyPerms: admin công ty / subadmin (a không phải super) cấp users.perms cho nhân viên - phần quyền perms cấp

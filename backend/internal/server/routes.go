@@ -10,6 +10,7 @@ import (
 	"qspro-backend/internal/config"
 	"qspro-backend/internal/middleware"
 	"qspro-backend/internal/modules/access"
+	"qspro-backend/internal/modules/assistant"
 	"qspro-backend/internal/modules/auth"
 	"qspro-backend/internal/modules/calendar"
 	"qspro-backend/internal/modules/categories"
@@ -163,8 +164,13 @@ func (s *Server) modules() []Module {
 	reportsSvc := reports.New(reports.Deps{DB: d.DB, Cfg: d.Cfg})
 	// Kinh doanh -> Quản lý thiết kế / Quản lý dự án: khách gửi tới phòng nào thì có dự án triển khai ở trang phòng đó (DeliveryFromLead)
 	delivSvc := delivery.New(delivery.Deps{DB: d.DB, Cfg: d.Cfg, Projects: projSvc, Access: accessSvc})
+	gc := geminiClient(d.Cfg) // 1 client Gemini dùng chung cho Kinh doanh và Dezbot QS; nil = chưa đặt GEMINI_API_KEY
 	salesSvc := sales.New(sales.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Lines: takeoffSvc, Projects: projSvc,
-		Delivery: delivSvc, Notifier: notifSvc, AI: salesAI(d.Cfg), Files: d.Storage, Access: accessSvc})
+		Delivery: delivSvc, Notifier: notifSvc, AI: salesAI(gc), Files: d.Storage, Access: accessSvc})
+	// Dezbot QS (N54, CHỈ ĐỌC): đọc dữ liệu mọi tab QS qua hàm "...For" / cổng xem đã cắt theo quyền của người hỏi
+	asstSvc := assistant.New(assistant.Deps{Access: accessSvc, Projects: projSvc, ProjectList: projSvc, ProjectData: projSvc,
+		EditRequests: projSvc, Lines: takeoffSvc, Cover: quoteSvc, Purchases: purchSvc, Products: matSvc, ProductInfo: matSvc,
+		ImportDrafts: matSvc, WorkItems: estSvc, WorkHistory: estSvc, Company: compSvc, AI: assistantAI(gc)})
 	// đổi họ tên tài khoản -> tên người phụ trách đã lưu ở Kinh doanh đổi theo (users dựng trước sales nên nối bằng setter)
 	usersSvc.SetRenameListener(salesSvc)
 	projSvc.SetLeadScoper(salesSvc) // N25: kdOptions chỉ còn mục của khách trong phạm vi (sales dựng sau projects)
@@ -204,7 +210,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc,
 	}
 }
 
@@ -226,19 +232,35 @@ func chatMail(cfg *config.Config) chat.MailSender {
 	return c
 }
 
-// salesAI: client Gemini cho phân tích khách hàng Kinh doanh khi đặt GEMINI_API_KEY; không có -> nil (gợi ý theo quy tắc).
-// Trả interface nil thật như chatPush. Không ghi khoá vào log.
-func salesAI(cfg *config.Config) sales.AIClient {
+// geminiClient: client Gemini dựng 1 lần khi đặt GEMINI_API_KEY; không có hoặc lỗi -> nil (ghi 1 dòng log, không ghi khoá).
+func geminiClient(cfg *config.Config) *gemini.Client {
 	if cfg.GeminiAPIKey == "" {
-		logger.Info("sales", "phân tích khách hàng bằng Gemini tắt: chưa đặt GEMINI_API_KEY, dùng gợi ý theo quy tắc")
+		logger.Info("gemini", "Gemini tắt: chưa đặt GEMINI_API_KEY (Kinh doanh dùng gợi ý theo quy tắc, Dezbot QS báo chưa bật)")
 		return nil
 	}
 	c, err := gemini.New(gemini.Config{APIKey: cfg.GeminiAPIKey, Model: cfg.GeminiModel})
 	if err != nil {
-		logger.Error("sales", "phân tích khách hàng bằng Gemini tắt:", err.Error())
+		logger.Error("gemini", "Gemini tắt:", err.Error())
 		return nil
 	}
 	return c
+}
+
+// salesAI: client Gemini cho phân tích khách hàng Kinh doanh; gc nil -> nil (gợi ý theo quy tắc).
+// Trả interface nil thật như chatPush.
+func salesAI(gc *gemini.Client) sales.AIClient {
+	if gc == nil {
+		return nil
+	}
+	return gc
+}
+
+// assistantAI: client Gemini cho Dezbot QS; gc nil -> interface nil thật (503 "Chưa cấu hình Gemini").
+func assistantAI(gc *gemini.Client) assistant.AIClient {
+	if gc == nil {
+		return nil
+	}
+	return gc
 }
 
 // chatPush: client Web Push của chat khi đủ 3 biến CHAT_VAPID_*; thiếu hoặc khoá sai -> nil (tắt push, ghi 1 dòng log).

@@ -15,7 +15,7 @@ import Pop from './breakdown/sheet/Pop'
 import { MH_MEMO, mhMemoSet, useMhMemo, fmtDateTime_, imgSrc1_, foldGet_, foldToggle_, payLsGet_, payLsSet_ } from './purchase/purchaseUi'
 import './purchase/purchase.css'
 import { useQs } from '../state/QsData'
-import { refreshNotifCount } from '../state/store'
+import { refreshNotifCount, useQsStore } from '../state/store'
 import { useQsSession } from '../session/QsSession'
 import { qsAlert } from './common/dialogs'
 import { larkLbl_, larkCls_ } from './admin/adminUtil'
@@ -135,6 +135,14 @@ export default function PurchaseTab() {
     // donMa/dxMa chỉ để biết đã tải chưa; không chạy lại khi tải xong
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, ma, loadDon, loadDx])
+
+  /* Trạng thái đơn đổi ngoài tab (Dezbot xác nhận đề xuất, state/store.js poSeq) -> tải lại "Đơn đã gửi" */
+  const poSeq = useQsStore(s => s.poSeq)
+  useEffect(() => {
+    if (poSeq && ma) loadDon(ma)
+    // chỉ chạy khi poSeq tăng, không chạy lại khi đổi dự án (đã có effect tải theo ma)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poSeq])
 
   /* Ý định từ thông báo: mở chi tiết phiếu (đọc lại mỗi lần tab được hiện) */
   useEffect(() => {

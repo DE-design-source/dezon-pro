@@ -1,0 +1,211 @@
+import { useState } from 'react'
+import { ptQty } from '../lib/format'
+import QsIcon from './common/QsIcon'
+import { splitIds } from './dezbot/registry'
+
+/* Thẻ đề xuất ghi của Dezbot (N54): xem trước trước -> sau, nút Huỷ / Xác nhận. Không tự ghi: Dezbot.jsx chạy hàm thực thi
+   (dezbot/executors.js) sau khi người dùng bấm Xác nhận (xoá: hỏi lại bằng qsConfirm nguy hiểm).
+   Props: p = thẻ máy chủ {id, nhom, thaoTac, tieuDe, doiTuong[{id, ten, ma, chiTiet}], thayDoi[{truong, nhan, truoc, sau, ma?, tid?}],
+   nguyHiem, soDong, canhBao[], thucThi}; st = {st: cho | dang | xong | loi | huy | het, msg, rows?: {tid: {st: dang | xong | loi, msg}}};
+   onConfirm(p, tids?), onCancel(p).
+   Thẻ nhiều đối tượng tách được (splitIds): mỗi đối tượng 1 dòng có ô chọn, điểm khác nhau (chiTiet), thay đổi riêng và nút Xác nhận
+   riêng; chân thẻ "Xác nhận đã chọn (n)". Dòng đã ghi hiện "Đã ghi", dòng còn lại xác nhận tiếp được tới khi hết hạn / Huỷ. */
+export const NHOM_VN = { boc: 'Bóc tách', sp: 'Sản phẩm', da: 'Dự án', mh: 'Mua hàng' }
+export const OP_VN = { sua: 'Sửa', them: 'Thêm', xoa: 'Xoá', duyet: 'Duyệt', doiTrangThai: 'Đổi trạng thái' }
+
+/* Tên đối tượng kèm điểm phân biệt (chiTiet) hoặc mã: dùng trong hộp hỏi lại, tin kết quả gửi Dezbot */
+export const dtLabel = d => (d.ten || d.ma || '') + (d.chiTiet ? ' [' + d.chiTiet + ']' : d.ma && d.ma !== d.ten ? ' (' + d.ma + ')' : '')
+
+const fmtVal = v => {
+  if (v == null || v === '') return <span className="qs-ai-prop-nil">(trống)</span>
+  if (typeof v === 'number') return ptQty(v)
+  if (typeof v === 'boolean') return v ? 'Có' : 'Không'
+  return String(v)
+}
+
+const ST_TEXT = { dang: 'Đang ghi...', huy: 'Đã huỷ, không ghi gì', xong: 'Đã ghi', loi: 'Không ghi được', het: 'Đề xuất đã hết hiệu lực, không ghi gì' }
+
+export default function DezbotProposal({ p, st, onConfirm, onCancel }) {
+  const ids = splitIds(p)
+  return ids ? <SplitCard p={p} st={st} ids={ids} onConfirm={onConfirm} onCancel={onCancel} /> : <OneCard p={p} st={st} onConfirm={onConfirm} onCancel={onCancel} />
+}
+
+function Head({ p }) {
+  return (
+    <div className="qs-ai-prop-head">
+      <span className="qs-ai-prop-tag">{OP_VN[p.thaoTac] || p.thaoTac} · {NHOM_VN[p.nhom] || p.nhom}</span>
+      <b className="qs-ai-prop-title">{p.tieuDe}</b>
+      <span className="qs-ai-prop-n">{p.soDong} mục</span>
+    </div>
+  )
+}
+
+function Warn({ list }) {
+  return list.length > 0 ? (
+    <ul className="qs-ai-prop-warn">
+      {list.map((w, i) => <li key={i}>{w}</li>)}
+    </ul>
+  ) : null
+}
+
+/* Thẻ 1 đối tượng / không tách được: bảng trước -> sau, xác nhận cả thẻ */
+function OneCard({ p, st, onConfirm, onCancel }) {
+  const s = (st && st.st) || 'cho'
+  const doiTuong = p.doiTuong || []
+  const thayDoi = p.thayDoi || []
+  const tenOf = ma => {
+    const d = doiTuong.find(x => x.ma === ma)
+    return d ? d.ten || d.ma : ma
+  }
+  const coDt = thayDoi.some(c => c.ma) || doiTuong.length > 1
+  const xoa = p.thaoTac === 'xoa'
+  const done = s !== 'cho' && s !== 'dang'
+  return (
+    <div className={`qs-ai-prop${p.nguyHiem ? ' danger' : ''}${done ? ' done' : ''}`} role="group" aria-label={'Đề xuất: ' + p.tieuDe}>
+      <Head p={p} />
+      {thayDoi.length > 0 ? (
+        <div className="qs-ai-prop-tbl">
+          <table>
+            <thead>
+              <tr>{coDt && <th>Đối tượng</th>}<th>Trường</th><th>Trước</th><th>Sau</th></tr>
+            </thead>
+            <tbody>
+              {thayDoi.map((c, i) => (
+                <tr key={i}>
+                  {coDt && <td className="qs-ai-prop-obj">{c.ma ? tenOf(c.ma) : 'Tất cả'}</td>}
+                  <td>{c.nhan || c.truong}</td>
+                  <td className={`qs-ai-prop-old${typeof c.truoc === 'number' ? ' num' : ''}`}>{fmtVal(c.truoc)}</td>
+                  <td className={`qs-ai-prop-new${typeof c.sau === 'number' ? ' num' : ''}`}>{fmtVal(c.sau)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {(thayDoi.length === 0 || xoa) && doiTuong.length > 0 && (
+        <ul className="qs-ai-prop-list">
+          {doiTuong.map((d, i) => <li key={i}><span>{d.ten}</span>{(d.chiTiet || d.ma) && <em>{d.chiTiet || d.ma}</em>}</li>)}
+        </ul>
+      )}
+      <Warn list={p.canhBao || []} />
+      <div className="qs-ai-prop-foot">
+        {s === 'cho' || s === 'dang' ? (
+          <>
+            {s === 'dang' && <span className="qs-ai-prop-st">{ST_TEXT.dang}</span>}
+            <button type="button" className="qsc-btn" disabled={s === 'dang'} title={'Huỷ đề xuất: ' + p.tieuDe} onClick={() => onCancel(p)}>Huỷ</button>
+            <button type="button" className={`qsc-btn ${p.nguyHiem ? 'red' : 'blue'}`} disabled={s === 'dang'} title={(xoa ? 'Xác nhận xoá: ' : 'Xác nhận: ') + p.tieuDe} onClick={() => onConfirm(p)}>
+              <QsIcon name={xoa ? 'trash' : 'check'} size={12} stroke={xoa ? 2 : 3} />
+              {xoa ? 'Xác nhận xoá' : 'Xác nhận'}
+            </button>
+          </>
+        ) : (
+          <span className={`qs-ai-prop-st ${s}`} role={s === 'loi' ? 'alert' : 'status'}>{(st && st.msg) || ST_TEXT[s] || ''}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* Thay đổi -> id đối tượng: theo tid; máy chủ chưa gửi tid thì theo mã khi mã chỉ thuộc 1 đối tượng; còn lại là thay đổi chung */
+function changesByTid(doiTuong, thayDoi) {
+  const ids = new Set(doiTuong.map(d => String(d.id)))
+  const byMa = {}
+  doiTuong.forEach(d => { if (d.ma) byMa[d.ma] = byMa[d.ma] === undefined ? String(d.id) : '' })
+  const out = {}, chung = []
+  thayDoi.forEach(c => {
+    const tid = c.tid != null && ids.has(String(c.tid)) ? String(c.tid) : !c.tid && c.ma ? byMa[c.ma] || '' : ''
+    if (tid) (out[tid] = out[tid] || []).push(c)
+    else chung.push(c)
+  })
+  return { out, chung }
+}
+
+function Changes({ list }) {
+  return list.map((c, i) => (
+    <div key={i} className="qs-ai-prop-chg">
+      <span className="qs-ai-prop-chg-lb">{c.nhan || c.truong}</span>
+      <span className="qs-ai-prop-old">{fmtVal(c.truoc)}</span>
+      <QsIcon name="left" size={10} stroke={2.4} className="qs-ai-prop-arr" />
+      <span className="qs-ai-prop-new">{fmtVal(c.sau)}</span>
+    </div>
+  ))
+}
+
+const ROW_TEXT = { dang: 'Đang ghi...', xong: 'Đã ghi', loi: 'Lỗi' }
+
+/* Thẻ nhiều đối tượng: chọn / xác nhận từng đối tượng */
+function SplitCard({ p, st, ids, onConfirm, onCancel }) {
+  const [off, setOff] = useState(() => new Set())   // id bỏ chọn (mặc định chọn hết)
+  const s = (st && st.st) || 'cho'
+  const rows = (st && st.rows) || {}
+  const doiTuong = p.doiTuong || []
+  const { out, chung } = changesByTid(doiTuong, p.thayDoi || [])
+  const xoa = p.thaoTac === 'xoa'
+  const mo = s === 'cho'                                   // còn xác nhận được (chưa hết hạn / huỷ / ghi hết)
+  const dang = ids.some(t => rows[t] && rows[t].st === 'dang')
+  const conLai = ids.filter(t => !(rows[t] && rows[t].st === 'xong'))
+  const chon = conLai.filter(t => !off.has(t))
+  const daGhi = ids.length - conLai.length
+  const flip = t => setOff(prev => { const n = new Set(prev); if (n.has(t)) n.delete(t); else n.add(t); return n })
+  const tenRow = d => (d.ten || d.ma || '') + (d.chiTiet ? ' (' + d.chiTiet + ')' : d.ma && d.ma !== d.ten ? ' (' + d.ma + ')' : '')
+  return (
+    <div className={`qs-ai-prop split${p.nguyHiem ? ' danger' : ''}${mo ? '' : ' done'}`} role="group" aria-label={'Đề xuất: ' + p.tieuDe}>
+      <Head p={p} />
+      {chung.length > 0 && (
+        <div className="qs-ai-prop-all">
+          <span className="qs-ai-prop-all-lb">Áp cho mọi đối tượng</span>
+          <Changes list={chung} />
+        </div>
+      )}
+      <ul className="qs-ai-prop-objs">
+        {doiTuong.map(d => {
+          const t = String(d.id)
+          const r = rows[t] || null
+          const xong = !!r && r.st === 'xong'
+          const coBtn = mo && !xong
+          return (
+            <li key={t} className={`qs-ai-prop-it${r ? ' ' + r.st : ''}${coBtn && off.has(t) ? ' off' : ''}`}>
+              <div className="qs-ai-prop-it-top">
+                {coBtn ? (
+                  <input type="checkbox" className="qs-ai-prop-chk" checked={!off.has(t)} disabled={dang} aria-label={'Chọn ' + tenRow(d)} onChange={() => flip(t)} />
+                ) : (
+                  <span className="qs-ai-prop-chk-ph">{xong && <QsIcon name="check" size={12} stroke={3} />}</span>
+                )}
+                <div className="qs-ai-prop-it-name">
+                  <b>{d.ten || d.ma}</b>
+                  {(d.chiTiet || (d.ma && d.ma !== d.ten)) && <span className="qs-ai-prop-it-sub">{d.chiTiet || d.ma}</span>}
+                </div>
+                {r && (r.st !== 'loi' || !coBtn) && <span className={`qs-ai-prop-badge ${r.st}`}>{ROW_TEXT[r.st] || ''}</span>}
+                {coBtn && (
+                  <button type="button" className={`qsc-btn ${p.nguyHiem ? 'red' : 'blue'} qs-ai-prop-it-btn`} disabled={dang}
+                    title={(xoa ? 'Xác nhận xoá: ' : 'Xác nhận: ') + tenRow(d)} onClick={() => onConfirm(p, [t])}>
+                    <QsIcon name={xoa ? 'trash' : 'check'} size={11} stroke={xoa ? 2 : 3} />
+                    {r && r.st === 'loi' ? 'Thử lại' : 'Xác nhận'}
+                  </button>
+                )}
+              </div>
+              {(out[t] || []).length > 0 && <div className="qs-ai-prop-it-chg"><Changes list={out[t]} /></div>}
+              {r && r.st === 'loi' && r.msg && <div className="qs-ai-prop-it-err" role="alert">{r.msg}</div>}
+            </li>
+          )
+        })}
+      </ul>
+      <Warn list={p.canhBao || []} />
+      <div className="qs-ai-prop-foot">
+        {mo ? (
+          <>
+            {(dang || daGhi > 0) && <span className="qs-ai-prop-st">{dang ? ST_TEXT.dang : 'Đã ghi ' + daGhi + '/' + ids.length + ' đối tượng'}</span>}
+            <button type="button" className="qsc-btn" disabled={dang} title={(daGhi ? 'Huỷ phần còn lại của đề xuất: ' : 'Huỷ đề xuất: ') + p.tieuDe} onClick={() => onCancel(p)}>Huỷ</button>
+            <button type="button" className={`qsc-btn ${p.nguyHiem ? 'red' : 'blue'}`} disabled={dang || !chon.length}
+              title={(xoa ? 'Xác nhận xoá ' : 'Xác nhận ') + chon.length + ' đối tượng đã chọn: ' + p.tieuDe} onClick={() => onConfirm(p, chon)}>
+              <QsIcon name={xoa ? 'trash' : 'check'} size={12} stroke={xoa ? 2 : 3} />
+              Xác nhận đã chọn ({chon.length})
+            </button>
+          </>
+        ) : (
+          <span className={`qs-ai-prop-st ${s}`} role={s === 'loi' ? 'alert' : 'status'}>{(st && st.msg) || ST_TEXT[s] || ''}</span>
+        )}
+      </div>
+    </div>
+  )
+}

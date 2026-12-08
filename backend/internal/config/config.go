@@ -86,7 +86,8 @@ type Config struct {
 	ChatMediaDailyMB    float64 // CHAT_MEDIA_DAILY_MB: dung lượng khai báo / người / 24 giờ (MB); trống / sai / <= 0 = 2048
 	ChatMediaURLTTLMin  float64 // CHAT_MEDIA_URL_TTL_MIN: hạn presigned GET (phút); trống / sai / <= 0 = 60; kẹp 5..720
 
-	// Phân tích khách hàng Kinh doanh bằng Gemini (internal/platform/gemini): GEMINI_API_KEY rỗng = dùng gợi ý theo quy tắc
+	// Gemini (internal/platform/gemini) cho phân tích khách hàng Kinh doanh và Dezbot QS (module assistant, chỉ đọc):
+	// GEMINI_API_KEY rỗng = Kinh doanh dùng gợi ý theo quy tắc, Dezbot QS trả 503 "chưa cấu hình"
 	GeminiAPIKey string // GEMINI_API_KEY: khoá Google AI Studio; bí mật, không ghi log
 	GeminiModel  string // GEMINI_MODEL, mặc định gemini-3.8-flash
 	// GEMINI_LIVE_MODEL: model cho gợi ý trực tiếp khi Live (cần trả trong ~1 giây), mặc định gemini-3.5-flash-lite

@@ -280,6 +280,7 @@ function QsRoot() {
         onClose={() => setAiOpen(false)}
         onResize={setAiWidth}
         onResizingChange={setAiResizing}
+        canAsk={ready && !!me}
       />
 
       {/* Đăng nhập: màn chung của ứng dụng (components/layout/AppGate.jsx), QS không còn thẻ đăng nhập riêng */}

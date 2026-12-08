@@ -239,3 +239,31 @@ export default function ColorPalette({ line, add = false, onPick, onClose }) {
     </MrootPortal>
   )
 }
+
+/* Hỏi chọn màu sau khi thêm dòng Sơn test: hộp giữa màn hình, nền mờ. Chọn màu = mở bảng màu; Để sau / Esc / bấm ra ngoài = để trống.
+   Enter = Chọn màu (nút được focus sẵn). */
+export function MauAskPop({ ten, onPick, onClose }) {
+  const okRef = useRef(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (okRef.current) okRef.current.focus()
+    const key = e => { if (e.key === 'Escape') closeRef.current() }
+    document.addEventListener("keydown", key)
+    return () => document.removeEventListener("keydown", key)
+  }, [])
+  return (
+    <MrootPortal>
+      <div className="qsc-ov qs-mau-ask-ov" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+        <div className="qsc-dlg qs-mau-ask" role="alertdialog" aria-modal="true" aria-label="Chọn màu sơn cho dòng vừa thêm">
+          <div className="qs-mau-ask-h"><span className="qs-mau-ask-ic"><QsIcon name="color" size={18} /></span><b>Chọn màu sơn cho dòng vừa thêm?</b></div>
+          <div className="qs-mau-ask-b">{ten ? <div className="qs-mau-ask-ten">{ten}</div> : null}Có thể chọn sau ở ô "Chọn màu" của dòng.</div>
+          <div className="qs-mau-ask-f">
+            <button type="button" className="qsc-btn" onClick={onClose}>Để sau</button>
+            <button type="button" ref={okRef} className="qsc-btn blue" onClick={onPick}>Chọn màu</button>
+          </div>
+        </div>
+      </div>
+    </MrootPortal>
+  )
+}

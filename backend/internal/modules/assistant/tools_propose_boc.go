@@ -1,0 +1,526 @@
+package assistant
+
+// Công cụ ĐỀ XUẤT ghi dòng bóc tách (proposal.go): proposeLineUpdate (số lượng, đơn giá bán, ghi chú, phòng, tầng),
+// proposeAddProduct (thêm sản phẩm vào dự án), proposeLineDelete. Không ghi gì: chỉ kiểm quyền như giao diện (state/qsGuard.js:
+// thao tác theo lineTab, cột theo mục nhỏ, hạng mục theo CatRules, dòng "_an" theo lib/lineOwner.js) rồi dựng thẻ; giao diện ghi
+// khi người dùng bấm Xác nhận (components/dezbot/exec_boc.js). Chỉ dự án đang mở (thẻ của dự án khác giao diện không ghi).
+
+import (
+	"context"
+	"strings"
+	"unicode/utf8"
+
+	"qspro-backend/internal/platform/gemini"
+	"qspro-backend/internal/shared/contracts"
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
+)
+
+// bocTabs: tab có bảng dòng bóc tách (như LINE_TABS của qsAccess.js).
+var bocTabs = []string{"boc", "chiphi", "export", "muahang", "duan"}
+
+// bocCatTabs: tab có quyền theo hạng mục (CatRules).
+var bocCatTabs = map[string]bool{"boc": true, "chiphi": true, "export": true}
+
+// bocField: 1 trường dòng sửa được qua đề xuất. arg = tham số công cụ, field = khoá của dòng, item = mục nhỏ (cột) của tab,
+// an = khoá "_an" chặn sửa trường (dòng bị ẩn giá theo người tạo).
+// srv = mục nhỏ máy chủ dùng để chặn ghi trường đó (takeoff/item_scope.go lineFields): tab đang mở không có mục item (vd Mua hàng)
+// thì vẫn bị chặn như lúc Xác nhận.
+type bocField struct {
+	arg, field, item, nhan string
+	so                     bool
+	an                     []string
+	srv                    []bocItem
+}
+
+// bocItem: 1 mục nhỏ ở 1 tab.
+type bocItem struct{ tab, item string }
+
+func bocAt(item string, tabs ...string) []bocItem {
+	out := make([]bocItem, len(tabs))
+	for i, tab := range tabs {
+		out[i] = bocItem{tab, item}
+	}
+	return out
+}
+
+var bocFields = []bocField{
+	{arg: "soLuong", field: "soLuong", item: "soLuong", nhan: "Số lượng", so: true, srv: bocAt("soLuong", "boc", "chiphi", "export", "duan")},
+	{arg: "donGia", field: "donGiaBan", item: "donGia", nhan: "Đơn giá bán", so: true, an: []string{"donGia", "donGiaBan"},
+		srv: append(append(bocAt("donGia", "boc", "chiphi", "export", "duan"), bocAt("lnPct", "boc", "chiphi", "export", "duan")...),
+			append(append(bocAt("markup", "boc", "chiphi", "export"), bocAt("margin", "boc", "chiphi", "export")...), bocAt("lnVnd", "boc", "chiphi", "export")...)...)},
+	{arg: "ghiChu", field: "ghiChu", item: "ghiChu", nhan: "Ghi chú", srv: bocAt("ghiChu", "boc", "export")},
+	{arg: "khuVuc", field: "khuVuc", item: "khuVuc", nhan: "Phòng", srv: bocAt("khuVuc", "boc", "export", "duan")},
+	{arg: "tang", field: "tang", nhan: "Tầng"},
+}
+
+// bocLocked: cột của trường bị bỏ sửa ở tab đang mở (như qsGuard), hoặc máy chủ sẽ chặn ghi (như takeoff itemLocked: có mục bị bỏ
+// và không còn tab nào vừa sửa được vừa còn mục đó).
+func bocLocked(ctx context.Context, t *turn, tab string, f bocField) bool {
+	if f.item != "" && fieldLocked(ctx, t, tab, f.item, "") {
+		return true
+	}
+	denied := make([]bool, len(f.srv))
+	n := 0
+	for i, it := range f.srv {
+		if fieldLocked(ctx, t, it.tab, it.item, "") {
+			denied[i] = true
+			n++
+		}
+	}
+	if n == 0 {
+		return false
+	}
+	for i, it := range f.srv {
+		if denied[i] || t.s.access == nil {
+			continue
+		}
+		if ok, err := t.s.access.Can(ctx, t.a, "qs", it.tab, "edit"); err == nil && ok {
+			return false
+		}
+	}
+	return true
+}
+
+const msgAnXoa = "bị ẩn giá theo người tạo nên không xoá được"
+
+// bocSelParams: tham số chọn dòng dùng chung (STT / lineId / bộ lọc).
+func bocSelParams(m map[string]*gemini.Schema) map[string]*gemini.Schema {
+	m["projectCode"] = str("Mã dự án; trống = dự án đang mở (chỉ đề xuất được cho dự án đang mở)")
+	m["stt"] = &gemini.Schema{Type: gemini.TypeArray, Items: &gemini.Schema{Type: gemini.TypeNumber}, Description: "STT các dòng (cột stt của lineSummary)"}
+	m["lineIds"] = &gemini.Schema{Type: gemini.TypeArray, Items: str("lineId"), Description: "Mã dòng nếu đã biết"}
+	m["nhom"] = str("Lọc theo mã hạng mục (vd 3.2.6, gồm mã con)")
+	m["q"] = str("Lọc theo từ khoá trong tên / mã SP / thương hiệu / phòng / NCC / ghi chú")
+	m["theoTang"] = str("Lọc theo tầng hiện tại của dòng")
+	return m
+}
+
+// bocOpen: dự án của lệnh phải là dự án đang mở; msg != "" -> errRes.
+func bocOpen(ctx context.Context, t *turn, args map[string]any) (string, string, error) {
+	code := projectArg(t, args)
+	if t.maDA == "" {
+		return "", "Chưa mở dự án nào: hãy mở dự án trên giao diện rồi hỏi lại", nil
+	}
+	if code != t.maDA {
+		return "", "Chỉ đề xuất sửa được dự án đang mở (" + t.maDA + "): hãy mở dự án " + clean(code, 64) + " rồi hỏi lại", nil
+	}
+	_, msg, err := projectOf(ctx, t, code)
+	return code, msg, err
+}
+
+// bocCats: luật hạng mục khi tab có quyền theo hạng mục (nil = không giới hạn), đọc 1 lần mỗi câu hỏi (dùng chung memo với costCat).
+func bocCats(ctx context.Context, t *turn, tab string) (contracts.CatRules, error) {
+	if !bocCatTabs[tab] {
+		return nil, nil
+	}
+	return costCat(ctx, t)
+}
+
+// bocPick: dòng xem được của dự án theo stt / lineIds / bộ lọc (dòng thuộc hạng mục bị ẩn ở tab bị bỏ). msg != "" -> errRes.
+func bocPick(ctx context.Context, t *turn, code, tab string, args map[string]any) ([]*omap.Map, []string, string, error) {
+	ids := map[string]bool{}
+	for _, x := range jsval.AsArray(args["lineIds"]) {
+		if s := strings.TrimSpace(jsval.S(x)); s != "" {
+			ids[s] = true
+		}
+	}
+	stts := map[string]bool{}
+	for _, x := range jsval.AsArray(args["stt"]) {
+		if f, ok := num(x); ok {
+			stts[jsval.ToString(f)] = true
+		}
+	}
+	nhom, ws, theoTang := argStr(args, "nhom"), words(argStr(args, "q")), argStr(args, "theoTang")
+	if len(ids) == 0 && len(stts) == 0 && nhom == "" && len(ws) == 0 && theoTang == "" {
+		return nil, nil, "Hãy chỉ rõ dòng: STT, lineId hoặc bộ lọc (hạng mục / từ khoá / tầng)", nil
+	}
+	ls, err := linesOf(ctx, t, code)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	cr, err := bocCats(ctx, t, tab)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	var out []*omap.Map
+	var warn []string
+	seen := map[string]int{}
+	for _, x := range ls {
+		l := jsval.AsMap(x)
+		if l == nil {
+			continue
+		}
+		ln := jsval.S(l.Val("nhom"))
+		if cr != nil && cr.Hidden(tab, ln) {
+			continue
+		}
+		id, stt := jsval.S(l.Val("lineId")), jsval.S(l.Val("stt"))
+		if len(ids) > 0 || len(stts) > 0 {
+			if !ids[id] && !stts[stt] {
+				continue
+			}
+		}
+		if nhom != "" && !qscore.InCode(ln, nhom) {
+			continue
+		}
+		if theoTang != "" && qscore.Normalize(l.Val("tang")) != qscore.Normalize(theoTang) {
+			continue
+		}
+		if !matchAll(ws, hayOf(l, "ten", "maSP", "thuongHieu", "khuVuc", "ncc", "ghiChu")) {
+			continue
+		}
+		if stts[stt] && !ids[id] {
+			seen[stt]++
+			if seen[stt] == 2 {
+				warn = append(warn, "Có nhiều dòng cùng STT "+stt+": đã gồm cả các dòng đó")
+			}
+		}
+		out = append(out, l)
+	}
+	if len(out) == 0 {
+		return nil, nil, "Không có dòng nào khớp trong dự án " + code, nil
+	}
+	if len(out) > maxPropRows {
+		return nil, nil, "Có " + jsval.ToString(float64(len(out))) + " dòng khớp, mỗi đề xuất tối đa 20 dòng: hãy lọc hẹp hơn", nil
+	}
+	return out, warn, "", nil
+}
+
+// bocMa: nhãn dòng hiện trên thẻ ("Dòng 3").
+func bocMa(l *omap.Map) string { return "Dòng " + jsval.S(l.Val("stt")) }
+
+// bocAttrs: thuộc tính phân biệt dòng trên thẻ (proposal.target -> chiTiet): tầng, phòng, mã SP, thương hiệu, NCC, đơn vị,
+// hạng mục. Cột bị bỏ xem ở tab (mục nhỏ) hoặc trường bị ẩn theo người tạo ("_an") không đưa vào.
+func bocAttrs(ctx context.Context, t *turn, tab string, l *omap.Map) []string {
+	an := anSet(l)
+	tang := strings.TrimSpace(jsval.S(l.Val("tang")))
+	if tang == "" {
+		tang = "Chưa phân tầng"
+	}
+	out := []string{"Tầng", tang}
+	for _, c := range [][3]string{{"Phòng", "khuVuc", "khuVuc"}, {"Mã SP", "maSP", "maSP"}, {"Thương hiệu", "thuongHieu", "thuongHieu"},
+		{"NCC", "ncc", "ncc"}, {"Đơn vị", "dvt", "dvt"}} {
+		if an[c[1]] || itemOff(ctx, t, tab, c[2]) {
+			continue
+		}
+		if v := attrStr(l.Val(c[1])); v != "" {
+			out = append(out, c[0], v)
+		}
+	}
+	if n := jsval.S(l.Val("nhom")); n != "" {
+		if tn := treeName(n); tn != "" {
+			n += " " + tn
+		}
+		out = append(out, "Hạng mục", n)
+	}
+	return out
+}
+
+// bocCur: giá trị hiện tại của trường (số / chữ).
+func bocCur(l *omap.Map, f bocField) any {
+	if f.so {
+		v, _ := num(l.Val(f.field))
+		return v
+	}
+	return jsval.S(l.Val(f.field))
+}
+
+func init() {
+	register(toolSpec{Name: "proposeLineUpdate", Tabs: bocTabs, Show: bocTabs, Act: "edit",
+		Desc: "ĐỀ XUẤT (chưa ghi) sửa tối đa 20 dòng bóc tách của dự án đang mở: số lượng, đơn giá bán, ghi chú, phòng, tầng. " +
+			"Chọn dòng theo stt (lấy từ lineSummary), lineIds hoặc bộ lọc. Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",
+		Params: obj(nil, bocSelParams(map[string]*gemini.Schema{
+			"soLuong": {Type: gemini.TypeNumber, Description: "Số lượng mới"},
+			"donGia":  {Type: gemini.TypeNumber, Description: "Đơn giá bán mới (VND)"},
+			"ghiChu":  str("Ghi chú mới (chuỗi rỗng = xoá ghi chú)"),
+			"khuVuc":  str("Phòng / vị trí mới"),
+			"tang":    str("Tầng mới (chuỗi rỗng = chưa phân tầng)"),
+		})),
+		Run: proposeLineUpdate})
+	register(toolSpec{Name: "proposeLineDelete", Tabs: bocTabs, Show: bocTabs, Act: "delete",
+		Desc: "ĐỀ XUẤT (chưa xoá) xoá tối đa 20 dòng bóc tách của dự án đang mở, chọn theo stt (lấy từ lineSummary), lineIds hoặc bộ lọc. " +
+			"Chỉ dùng khi người dùng yêu cầu xoá rõ ràng; người dùng phải bấm Xác nhận xoá.",
+		Params: obj(nil, bocSelParams(map[string]*gemini.Schema{})),
+		Run:    proposeLineDelete})
+	register(toolSpec{Name: "proposeAddProduct", Tabs: bocTabs, Show: append(append([]string{}, bocTabs...), "sanpham"),
+		Act: "create", ActTabs: []string{"boc", "export", "muahang", "duan"},
+		Desc: "ĐỀ XUẤT (chưa ghi) thêm 1 sản phẩm của danh mục vào bóc tách của dự án đang mở (đề mục theo ngành của sản phẩm). " +
+			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",
+		Params: obj([]string{"ma"}, map[string]*gemini.Schema{
+			"projectCode": str("Mã dự án; trống = dự án đang mở"),
+			"ma":          str("Mã sản phẩm (ưu tiên) hoặc tên đầy đủ"),
+			"soLuong":     {Type: gemini.TypeNumber, Description: "Số lượng (mặc định 1)"},
+			"tang":        str("Tầng; trống = chưa phân tầng"),
+			"nhom":        str("Mã hạng mục đặt dòng; trống = theo ngành của sản phẩm"),
+		}),
+		Run: proposeAddProduct})
+}
+
+func proposeLineUpdate(ctx context.Context, t *turn, args map[string]any) (any, error) {
+	code, msg, err := bocOpen(ctx, t, args)
+	if err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	tab := lineTab(t, "edit")
+	if msg, err := needAct(ctx, t, "edit", tab); err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	type want struct {
+		f   bocField
+		val any
+	}
+	var ws []want
+	for _, f := range bocFields {
+		v, ok := args[f.arg]
+		if !ok || v == nil {
+			continue
+		}
+		if bocLocked(ctx, t, tab, f) {
+			return errRes("Bạn không được sửa cột " + f.nhan + " ở QS > " + tabLabels[tab]), nil
+		}
+		if f.so {
+			n, ok := num(v)
+			if !ok || n < 0 {
+				return errRes(f.nhan + " không hợp lệ"), nil
+			}
+			ws = append(ws, want{f, n})
+			continue
+		}
+		s := strings.TrimSpace(jsval.ToString(v))
+		if utf8.RuneCountInString(s) > maxPropStr {
+			return errRes(f.nhan + " quá dài (tối đa 500 ký tự)"), nil
+		}
+		ws = append(ws, want{f, s})
+	}
+	if len(ws) == 0 {
+		return errRes("Chưa nói sửa trường nào (soLuong, donGia, ghiChu, khuVuc, tang)"), nil
+	}
+	rows, warn, msg, err := bocPick(ctx, t, code, tab, args)
+	if err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	cr, err := bocCats(ctx, t, tab)
+	if err != nil {
+		return nil, err
+	}
+	p := newProposal("boc", "sua", "")
+	for _, w := range warn {
+		p.warn(w)
+	}
+	edits := []any{}
+	same := 0
+	for _, l := range rows {
+		ma, an, nhom := bocMa(l), anSet(l), jsval.S(l.Val("nhom"))
+		skip := ""
+		for _, w := range ws {
+			for _, k := range w.f.an {
+				if an[k] {
+					skip = ma + " bị ẩn giá theo người tạo nên không sửa " + w.f.nhan + " được"
+				}
+			}
+			if skip == "" && cr != nil && w.f.item != "" && cr.Denied(tab, nhom, w.f.item, "edit") {
+				skip = ma + ": không được sửa cột " + w.f.nhan + " ở hạng mục này"
+			}
+		}
+		if skip != "" {
+			p.warn(skip)
+			continue
+		}
+		truoc, fields := omap.New(), omap.New()
+		for _, w := range ws {
+			cur := bocCur(l, w.f)
+			if cur == w.val {
+				continue
+			}
+			truoc.Set(w.f.field, cur)
+			fields.Set(w.f.field, w.val)
+		}
+		if fields.Len() == 0 {
+			same++
+			continue
+		}
+		p.target(jsval.S(l.Val("ten")), ma, bocAttrs(ctx, t, tab, l)...)
+		fields.Each(func(k string, v any) {
+			for _, w := range ws {
+				if w.f.field == k {
+					p.change(ma, k, w.f.nhan, truoc.Val(k), v)
+				}
+			}
+		})
+		edits = append(edits, p.item(omap.Of("lineId", jsval.S(l.Val("lineId")), "truoc", truoc, "fields", fields)))
+	}
+	if same > 0 {
+		p.warn(jsval.ToString(float64(same)) + " dòng đã đúng giá trị này nên bỏ qua")
+	}
+	if len(edits) == 0 {
+		return errRes("Không có dòng nào cần sửa" + bocWhy(p)), nil
+	}
+	nhan := make([]string, 0, len(ws))
+	for _, w := range ws {
+		nhan = append(nhan, strings.ToLower(w.f.nhan))
+	}
+	p.tieuDe = "Sửa " + strings.Join(nhan, ", ") + " " + jsval.ToString(float64(len(edits))) + " dòng"
+	return t.offer(p.exec(omap.Of("maDA", code, "edits", edits)))
+}
+
+// bocWhy: lý do (cảnh báo) gắn sau câu lỗi.
+func bocWhy(p *proposal) string {
+	if len(p.canhBao) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(p.canhBao, "; ")
+}
+
+func proposeLineDelete(ctx context.Context, t *turn, args map[string]any) (any, error) {
+	code, msg, err := bocOpen(ctx, t, args)
+	if err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	tab := lineTab(t, "delete")
+	if msg, err := needAct(ctx, t, "delete", tab); err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	rows, warn, msg, err := bocPick(ctx, t, code, tab, args)
+	if err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	p := newProposal("boc", "xoa", "")
+	for _, w := range warn {
+		p.warn(w)
+	}
+	lines := []any{}
+	for _, l := range rows {
+		ma := bocMa(l)
+		if len(anSet(l)) > 0 {
+			p.warn(ma + " " + msgAnXoa)
+			continue
+		}
+		sl, _ := num(l.Val("soLuong"))
+		ten := jsval.S(l.Val("ten"))
+		p.target(ten+" (SL "+jsval.ToString(sl)+")", ma, bocAttrs(ctx, t, tab, l)...)
+		lines = append(lines, p.item(omap.Of("lineId", jsval.S(l.Val("lineId")), "ten", ten, "soLuong", sl)))
+	}
+	if len(lines) == 0 {
+		return errRes("Không có dòng nào xoá được" + bocWhy(p)), nil
+	}
+	p.warn("Các dòng sẽ bị xoá khỏi bóc tách của dự án " + code + " (hoàn tác được bằng Ctrl+Z ngay sau khi xoá)")
+	p.tieuDe = "Xoá " + jsval.ToString(float64(len(lines))) + " dòng bóc tách"
+	return t.offer(p.exec(omap.Of("maDA", code, "lines", lines)))
+}
+
+func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, error) {
+	code, msg, err := bocOpen(ctx, t, args)
+	if err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	tab := lineTab(t, "create")
+	if msg, err := needAct(ctx, t, "create", tab); err != nil || msg != "" {
+		return errRes(msg), err
+	}
+	if t.s.products == nil {
+		return errRes("Chưa có dữ liệu sản phẩm"), nil
+	}
+	q := argStr(args, "ma")
+	if q == "" {
+		return errRes("Thiếu mã hoặc tên sản phẩm"), nil
+	}
+	sl := 1.0
+	if v, ok := args["soLuong"]; ok && v != nil {
+		n, ok := num(v)
+		if !ok || n < 1 {
+			return errRes("Số lượng không hợp lệ (tối thiểu 1)"), nil
+		}
+		sl = float64(int(n + 0.5)) // như addProdSl_: làm tròn, >= 1
+	}
+	tang := argStr(args, "tang")
+	if utf8.RuneCountInString(tang) > maxStr {
+		return errRes("Tên tầng quá dài"), nil
+	}
+	rows, err := t.s.spRows(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	dn := t.s.spDenied(ctx, t)
+	found := pdFind(rows, q, dn)
+	switch {
+	case len(found) == 0:
+		return errRes("Không tìm thấy sản phẩm " + clean(q, 64)), nil
+	case len(found) > 1:
+		ten := []string{}
+		for i, x := range found {
+			if i == 5 {
+				break
+			}
+			ten = append(ten, clean(jsval.S(x.Val("ten")), 64))
+		}
+		return errRes("Có " + jsval.ToString(float64(len(found))) + " sản phẩm khớp (" + strings.Join(ten, "; ") + "): hãy hỏi lại theo mã sản phẩm"), nil
+	}
+	sp := found[0]
+	if sp.Val("daDuyet") != true {
+		return errRes("Sản phẩm chưa được duyệt — không đưa vào bóc tách được"), nil
+	}
+	node := argStr(args, "nhom")
+	if node != "" && treeName(node) == "" {
+		return errRes("Không có hạng mục " + clean(node, 32)), nil
+	}
+	if node == "" {
+		node = nodeOfMuc(jsval.S(sp.Val("muc")))
+	}
+	cr, err := bocCats(ctx, t, tab)
+	if err != nil {
+		return nil, err
+	}
+	if node != "" && cr != nil && cr.Hidden(tab, node) {
+		return errRes("Bạn không có quyền ở hạng mục " + treeName(node) + " (QS > " + tabLabels[tab] + ")"), nil
+	}
+	ls, err := linesOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
+	an := anSet(sp)
+	maSP := jsval.S(sp.Val("ma"))
+	hienMa := maSP
+	if dn["ma"] || an["ma"] {
+		hienMa = ""
+	}
+	ten := jsval.S(sp.Val("ten"))
+	coTang, trung := tang == "", false
+	for _, x := range ls {
+		l := jsval.AsMap(x)
+		if l == nil {
+			continue
+		}
+		lt := jsval.S(l.Val("tang"))
+		if lt == tang {
+			coTang = true
+			if (maSP != "" && jsval.S(l.Val("maSP")) == maSP) || jsval.S(l.Val("ten")) == ten {
+				trung = true
+			}
+		}
+	}
+	p := newProposal("boc", "them", "Thêm "+clip(ten, 80)+" vào dự án "+code)
+	p.target(ten, hienMa)
+	p.change("", "soLuong", "Số lượng", nil, sl)
+	tangHien := tang
+	if tangHien == "" {
+		tangHien = "Chưa phân tầng"
+	}
+	p.change("", "tang", "Tầng", nil, tangHien)
+	hm := "Theo đề mục đang chọn ở Bóc tách"
+	if node != "" {
+		hm = node + " " + treeName(node)
+	}
+	p.change("", "nhom", "Hạng mục", nil, hm)
+	if !coTang {
+		p.warn("Tầng " + tang + " chưa có trong dự án: sẽ tạo tầng mới")
+	}
+	if trung {
+		p.warn("Dự án đã có dòng cùng sản phẩm ở tầng này: nếu cùng hạng mục và chưa ghi Phòng thì sẽ cộng dồn số lượng vào dòng đó")
+	}
+	ex := omap.Of("maDA", code, "recordId", jsval.S(sp.Val("recordId")), "ma", maSP, "ten", ten, "soLuong", sl, "tang", tang)
+	if argStr(args, "nhom") != "" {
+		ex.Set("nhom", node)
+	}
+	return t.offer(p.exec(ex))
+}

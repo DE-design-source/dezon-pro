@@ -1,12 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
-import { AI_KB, AI_TOPIC_LABELS, AI_SUGGESTIONS, matchTopic } from '../../../data/qsData'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openBugReport } from '../../../components/ui/BugReport'
 import { openCapture } from '../../../components/ui/CaptureTools'
+import { askDezbot, getDezbotStatus } from '../api/qsApi'
+import { isAbort } from '../api/http'
+import { getState, useQsStore } from '../state/store'
+import QsIcon, { QS_ICONS } from './common/QsIcon'
+import { qsConfirm, qsToast } from './common/dialogs'
+import DezbotText, { mdPlain } from './DezbotText'
+import DezbotProposal, { NHOM_VN, OP_VN, dtLabel } from './DezbotProposal'
+import { runProposal } from './dezbot/executors'
+import { splitIds } from './dezbot/registry'
 
 const MIN_W = 320
 const MAX_W = 720
 /* mặc định rộng bằng cột trái QS trên màn hình (CATALOG_DEFAULT 440 x zoom .75 = 330); khoá _v2 bỏ độ rộng 440 cũ đã nhớ */
 const WIDTH_KEY = 'siteflow-ai-panel-width-v2'
+/* giới hạn mặc định khi chưa đọc được /assistant/qs/status (khớp máy chủ: 20 tin, 2000 ký tự) */
+const MAX_MESSAGES = 20
+const MAX_TEXT = 2000
+/* thẻ đề xuất ghi hết hạn sau 10 phút kể từ lúc nhận (máy chủ cũng ghi hetHan) */
+const PROP_TTL = 10 * 60 * 1000
+const MSG_QUA_HAN = 'Đề xuất đã quá 10 phút nên hết hiệu lực, không ghi gì. Hãy hỏi lại Dezbot.'
+/* tin kết quả ghi từng phần: nêu tối đa 8 đối tượng */
+const ACT_MAX_DT = 8
+/* số dòng đã ghi của thẻ nhiều đối tượng; câu hết hiệu lực / huỷ khi đã ghi một phần không nói "không ghi gì" */
+const soXong = x => Object.values((x && x.rows) || {}).filter(r => r && r.st === 'xong').length
+const restMsg = (msg, x) => (soXong(x) ? msg.replace('không ghi gì', 'phần còn lại không ghi') : msg)
 
 export function loadAiPanelWidth() {
   try {
@@ -19,20 +38,93 @@ export function loadAiPanelWidth() {
 const Svg = ({ html }) => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: html }} />
 )
-const ToolSvg = ({ html }) => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: html }} />
-)
 
 const ICON_LINES = '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/>'
-const ICON_USERS = '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'
 const ICON_FOLDER = '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'
 
+/* chip chủ đề: gửi câu thật cho trợ lý (5 chip, đổi theo tab đang mở; tab không có bộ riêng dùng TOPICS) */
+const tp = (key, label, icon, q) => ({ key, label, icon, q })
 const TOPICS = [
-  { key: 'tiendo', label: 'Tiến độ', icon: ICON_LINES },
-  { key: 'chamcong', label: 'Chấm công', icon: ICON_USERS },
-  { key: 'dongtien', label: 'Dòng tiền', icon: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/>' },
-  { key: 'khachhang', label: 'Khách hàng', icon: '<path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><path d="M2 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="8" cy="7" r="4"/>' },
-  { key: 'tinnhan', label: 'Tin nhắn', icon: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>' },
+  tp('tiendo', 'Tiến độ dự án', ICON_LINES, 'Tiến độ và trạng thái dự án đang mở thế nào?'),
+  tp('tongboc', 'Tổng bóc tách', QS_ICONS.layers, 'Tổng thành tiền bóc tách theo hạng mục?'),
+  tp('ncc', 'Nhà cung cấp', QS_ICONS.building, 'Nhà cung cấp nào chiếm nhiều tiền nhất trong dự án?'),
+  tp('dangLam', 'Dự án đang làm', ICON_FOLDER, 'Liệt kê các dự án đang thực hiện'),
+  tp('timsp', 'Tìm sản phẩm', QS_ICONS.search, 'Tìm sản phẩm đèn âm trần'),
+]
+const TAB_TOPICS = {
+  dash: [
+    tp('dangLam', 'Dự án đang làm', ICON_FOLDER, 'Liệt kê các dự án đang thực hiện'),
+    tp('kpi', 'Doanh thu, lãi', QS_ICONS.money, 'Tổng doanh thu, vốn, lợi nhuận và biên của các dự án?'),
+    tp('sapxong', 'Sắp hoàn thành', QS_ICONS.clock, 'Dự án nào sắp hoàn thành?'),
+    tp('nhom', 'Theo nhóm hạng mục', QS_ICONS.layers, 'Giá trị bóc tách các dự án chia theo nhóm hạng mục?'),
+    tp('hd', 'Cách dùng tab', QS_ICONS.bulb, 'Hướng dẫn dùng tab Bảng điều khiển'),
+  ],
+  boc: [
+    tp('tongboc', 'Tổng bóc tách', QS_ICONS.layers, 'Tổng thành tiền bóc tách theo hạng mục?'),
+    tp('ncc', 'Nhà cung cấp', QS_ICONS.building, 'Nhà cung cấp nào chiếm nhiều tiền nhất trong dự án?'),
+    tp('hmlon', 'Hạng mục lớn', QS_ICONS.list, 'Hạng mục nào nhiều tiền nhất trong dự án đang mở?'),
+    tp('timsp', 'Tìm sản phẩm', QS_ICONS.search, 'Tìm sản phẩm đèn âm trần'),
+    tp('hd', 'Cách thêm SP', QS_ICONS.bulb, 'Cách thêm sản phẩm vào bóc tách?'),
+  ],
+  chiphi: [
+    tp('tongcp', 'Tổng chi phí', QS_ICONS.money, 'Tổng vốn, giá bán, lợi nhuận của dự án đang mở?'),
+    tp('bien', 'Biên lợi nhuận', QS_ICONS.gauge, 'Biên lợi nhuận của dự án đang mở là bao nhiêu?'),
+    tp('hmton', 'Hạng mục tốn nhất', QS_ICONS.layers, 'Hạng mục nào chiếm nhiều chi phí nhất?'),
+    tp('phantho', 'Phần thô', QS_ICONS.wrench, 'Tóm tắt chi phí Phần thô của dự án đang mở'),
+    tp('hd', 'Đặt biên mục tiêu', QS_ICONS.bulb, 'Cách đặt biên lợi nhuận mục tiêu ở tab Chi phí?'),
+  ],
+  export: [
+    tp('tobia', 'Tờ bìa báo giá', QS_ICONS.doc, 'Tờ bìa báo giá của dự án gồm những mục nào, tổng bao nhiêu?'),
+    tp('lichsu', 'Lịch sử báo giá', QS_ICONS.clock, 'Dự án đã xuất báo giá mấy lần, lần gần nhất khi nào?'),
+    tp('tongboc', 'Tổng bóc tách', QS_ICONS.layers, 'Tổng thành tiền bóc tách theo hạng mục?'),
+    tp('xuat', 'Cách xuất PDF', QS_ICONS.download, 'Cách xuất báo giá ra PDF hoặc Excel?'),
+    tp('hd', 'Cập nhật số', QS_ICONS.bulb, 'Làm sao cập nhật tờ bìa theo bóc tách mới nhất?'),
+  ],
+  muahang: [
+    tp('don', 'Đơn đã gửi', QS_ICONS.cart, 'Các đơn mua hàng đã gửi của dự án và trạng thái?'),
+    tp('dexuat', 'Đề xuất', QS_ICONS.doc, 'Các đề xuất chiết khấu / thanh toán đang chờ duyệt?'),
+    tp('ncc', 'Nhà cung cấp', QS_ICONS.building, 'Nhà cung cấp nào chiếm nhiều tiền nhất trong dự án?'),
+    tp('thanhtoan', 'Thanh toán', QS_ICONS.money, 'Tình hình thanh toán nhà cung cấp của dự án?'),
+    tp('hd', 'Cách gửi đơn', QS_ICONS.bulb, 'Cách gửi đơn mua hàng cho nhà cung cấp?'),
+  ],
+  duan: [
+    tp('tiendo', 'Tiến độ dự án', ICON_LINES, 'Tiến độ và trạng thái dự án đang mở thế nào?'),
+    tp('thongtin', 'Thông tin dự án', QS_ICONS.navDuan, 'Thông tin dự án đang mở: khách hàng, trạng thái, ngày?'),
+    tp('tailieu', 'Tài liệu', QS_ICONS.doc, 'Dự án đang mở có những tài liệu nào?'),
+    tp('yeucau', 'Yêu cầu sửa', QS_ICONS.edit, 'Có yêu cầu sửa dự án nào đang chờ duyệt?'),
+    tp('hd', 'Cách thêm ảnh', QS_ICONS.bulb, 'Cách thêm ảnh và tài liệu cho dự án?'),
+  ],
+  sanpham: [
+    tp('thongke', 'Thống kê SP', QS_ICONS.gauge, 'Có bao nhiêu sản phẩm, đã duyệt và chưa duyệt?'),
+    tp('chuaduyet', 'Chưa duyệt', QS_ICONS.clock, 'Liệt kê sản phẩm chưa duyệt'),
+    tp('thuonghieu', 'Thương hiệu', QS_ICONS.tag, 'Thương hiệu nào có nhiều sản phẩm nhất?'),
+    tp('timsp', 'Tìm sản phẩm', QS_ICONS.search, 'Tìm sản phẩm đèn âm trần'),
+    tp('timct', 'Tìm công tác', QS_ICONS.wrench, 'Tìm công tác trát tường'),
+  ],
+  import: [
+    tp('nhapdo', 'Bản nhập dở', QS_ICONS.doc, 'Bản nhập dữ liệu đang dở của tôi có những gì?'),
+    tp('hangloat', 'Nhập hàng loạt', QS_ICONS.navImport, 'Cách nhập sản phẩm hàng loạt từ file mẫu?'),
+    tp('congtac', 'Thêm công tác', QS_ICONS.wrench, 'Cách thêm công tác Phần thô mới?'),
+    tp('chuaduyet', 'Chưa duyệt', QS_ICONS.clock, 'Có bao nhiêu sản phẩm chưa duyệt?'),
+    tp('trung', 'Kiểm trùng', QS_ICONS.search, 'Tìm sản phẩm đã có trước khi nhập: đèn âm trần'),
+  ],
+  dsncc: [
+    tp('dsncc', 'Nhà cung cấp', QS_ICONS.building, 'Liệt kê các nhà cung cấp và số sản phẩm của mỗi bên'),
+    tp('nhieusp', 'Nhiều SP nhất', QS_ICONS.gauge, 'Nhà cung cấp nào có nhiều sản phẩm nhất?'),
+    tp('hoso', 'Chưa có hồ sơ', QS_ICONS.doc, 'Nhà cung cấp nào chưa có hồ sơ?'),
+    tp('thuonghieu', 'Thương hiệu', QS_ICONS.tag, 'Thương hiệu nào có nhiều sản phẩm nhất?'),
+    tp('timsp', 'Tìm sản phẩm', QS_ICONS.search, 'Tìm sản phẩm đèn âm trần'),
+  ],
+  dsntk: [
+    tp('dsntk', 'Đơn vị thiết kế', QS_ICONS.building, 'Liệt kê các đơn vị thiết kế đang hợp tác'),
+    tp('kts', 'Kiến trúc sư', QS_ICONS.edit, 'Có những kiến trúc sư nào?'),
+    tp('studio', 'Studio', QS_ICONS.layers, 'Có những studio thiết kế nào?'),
+    tp('nhieuda', 'Nhiều dự án nhất', QS_ICONS.gauge, 'Đơn vị thiết kế nào có nhiều dự án nhất?'),
+    tp('dangLam', 'Dự án đang làm', ICON_FOLDER, 'Liệt kê các dự án đang thực hiện'),
+  ],
+}
+/* chip công cụ: mở công cụ, không hỏi trợ lý (vẫn bấm được khi trợ lý chưa bật) */
+const TOOLS = [
   /* Báo lỗi: mở hộp chụp màn hình + gửi phòng IT (không hỏi trợ lý) */
   { key: 'baoloi', label: 'Báo lỗi', icon: '<path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.5 13H3M21 13h-3.5"/>', bug: true },
   /* Chụp hình / Ảnh -> chữ / Quay màn hình (CaptureTools, MarkUp 2026-11-16 18:51) */
@@ -40,36 +132,261 @@ const TOPICS = [
   { key: 'anhchu', label: 'Ảnh → chữ', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8h8M12 8v8"/>', cap: 'ocr' },
   { key: 'quaymh', label: 'Quay màn hình', icon: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4z"/>', cap: 'rec' },
 ]
+/* màn chào chia 2 nhóm: chủ đề hỏi trợ lý (theo tab) | công cụ (Báo lỗi, chụp / quay màn hình); dsduan dùng bộ của duan */
+const tabKey = tab => (tab === 'dsduan' ? 'duan' : tab)
+const topicGroups = tab => [['Chủ đề', TAB_TOPICS[tabKey(tab)] || TOPICS], ['Công cụ', TOOLS]]
+const SUGGESTIONS = ['Dự án nào sắp hoàn thành?', 'Hạng mục nào nhiều tiền nhất trong dự án đang mở?', 'Tìm công tác trát tường']
+const TAB_SUGGEST = {
+  dash: ['Có bao nhiêu dự án đang thực hiện?', 'Tổng giá trị các dự án đang thực hiện?', 'Cách tạo dự án mới?'],
+  boc: ['Bóc tách có bao nhiêu dòng?', 'Thương hiệu nào dùng nhiều nhất trong dự án?', 'Cách nhập dòng từ file CSV?'],
+  chiphi: ['Tổng tiền đã gồm VAT chưa?', 'Hạng mục nào đang lỗ hoặc biên thấp?', 'Cách xuất Excel chi phí?'],
+  export: ['Tổng báo giá chưa VAT là bao nhiêu?', 'Báo giá gồm bao nhiêu mục lớn?', 'Cách thêm đợt thanh toán?'],
+  muahang: ['Dòng nào đã quá ngày cần đặt hàng?', 'Đề xuất nào đang chờ duyệt?', 'Cách gửi đề xuất chiết khấu?'],
+  duan: ['Dự án đang mở do ai phụ trách?', 'Dự án có bao nhiêu bản nháp?', 'Cách đổi tên bản nháp?'],
+  sanpham: ['Hạng mục nào có nhiều sản phẩm nhất?', 'Nhà cung cấp nào có nhiều sản phẩm nhất?', 'Cách duyệt sản phẩm?'],
+  import: ['Bản nhập dở có bao nhiêu sản phẩm?', 'Tải file mẫu ở đâu?', 'Sản phẩm mới nhập khi nào được duyệt?'],
+  dsncc: ['Nhà cung cấp nào bán đèn?', 'Có bao nhiêu nhà cung cấp?', 'Nhà cung cấp nào có xuất xứ Nhật Bản?'],
+  dsntk: ['Có bao nhiêu đơn vị thiết kế?', 'Đơn vị thiết kế nào ở Hà Nội?', 'Studio nào làm phong cách hiện đại?'],
+}
+const TOOL_LABELS = { listProjects: 'Dự án', getProject: 'Dự án', lineSummary: 'Bóc tách', searchProducts: 'Sản phẩm', productStats: 'Sản phẩm', searchWorkItems: 'Công tác', qsHelp: 'Hướng dẫn',
+  costSummary: 'Chi phí', dashKpi: 'Bảng điều khiển', projectDetail: 'Dự án', projectEditRequests: 'Yêu cầu sửa dự án',
+  listQuotes: 'Báo giá', getQuote: 'Báo giá', purchaseOrders: 'Mua hàng', purchaseOrder: 'Mua hàng', proposals: 'Đề xuất mua',
+  purchaseLate: 'Mua hàng', productDetail: 'Sản phẩm', workItemHistory: 'Công tác', importDraft: 'Nhập dữ liệu',
+  listSuppliers: 'Nhà cung cấp', listDesigners: 'Đơn vị thiết kế', companyInfo: 'Công ty' }
+const ENGINE_LABELS = { gemini: 'Gemini' }
+const NOTE_OFF = 'Trợ lý AI chưa bật: máy chủ chưa cấu hình Gemini. Báo quản trị viên để bật.'
+const NOTE_LOGIN = 'Đăng nhập để hỏi trợ lý'
 
-export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange }) {
+/* Giờ gửi / nhận tin, dạng 09:05 */
+const hhmm = d => (d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '')
+
+/* Hình Dezbot nét đơn (ô logo ở đầu khung, ảnh đại diện tin trả lời) */
+const BotGlyph = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V5" /><circle cx="12" cy="3.5" r="1.5" /><path d="M2 13v3M22 13v3M9.5 13v1M14.5 13v1M10 17h4" />
+  </svg>
+)
+
+/* Chân tin trả lời: chip công cụ đã tra, máy trả lời, lượt còn lại */
+function MetaInfo({ m }) {
+  const tools = [...new Set((m.tools || []).map(t => TOOL_LABELS[t] || (/^propose/.test(t) ? 'Đề xuất sửa' : '')).filter(Boolean))]
+  return (
+    <>
+      {tools.length > 0 && <span className="qs-ai-tools">Đã tra: {tools.join(', ')}</span>}
+      <span className="qs-ai-engine">{ENGINE_LABELS[m.engine] || m.engine || 'Gemini'}</span>
+      {typeof m.remaining === 'number' && m.remaining < 20 && <span className="qs-ai-left">Còn {m.remaining} lượt hôm nay</span>}
+    </>
+  )
+}
+
+export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange, canAsk }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [resizing, setResizing] = useState(false)
+  const [status, setStatus] = useState(null)   // kết quả /assistant/qs/status; {failed:true} = không đọc được, vẫn cho hỏi
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(0)   // id tin vừa sao chép (hiện dấu tích 1,5 giây)
+  const [pst, setPst] = useState({})        // trạng thái thẻ đề xuất theo id: {st: cho | dang | xong | loi | huy | het, msg, rows?: {tid: {st: dang | xong | loi, msg}}}
+  const [now, setNow] = useState(() => Date.now())   // đồng hồ cho thẻ hết hạn
+  const running = useRef(new Set())         // thẻ đang xác nhận / đang ghi: bấm 2 lần không ghi 2 lần
+  const gen = useRef(0)                     // đổi khi Hội thoại mới / đăng xuất: kết quả ghi về sau không thêm vào hội thoại cũ
   const inputRef = useRef(null)
   const logRef = useRef(null)
   const panelRef = useRef(null)
-  const timers = useRef([])
   const seq = useRef(0)
+  const ctrlRef = useRef(null)   // AbortController của câu đang hỏi
+  const reqSeq = useRef(0)       // số thứ tự câu hỏi: kết quả về trễ (đã huỷ / đã hỏi câu khác) thì bỏ
+  const cur = useQsStore(s => s.cur)
+  const tab = useQsStore(s => s.tab)
+  const curMa = cur ? cur.maDA : ''
+
+  const aiOff = !!status && status.aiEnabled === false
+  const locked = !canAsk || aiOff
+  const maxText = (status && status.maxText) || MAX_TEXT
+  const maxMessages = (status && status.maxMessages) || MAX_MESSAGES
+  const tooLong = input.trim().length > maxText
 
   /* đóng Dezbot trước khi chụp để khung trợ lý không che màn hình cần báo lỗi */
   function openBug() { onClose(); setTimeout(() => openBugReport('QS'), 280) }
   function openCap(m) { onClose(); setTimeout(() => openCapture(m), 280) }
 
-  useEffect(() => { if (open) inputRef.current?.focus() }, [open])
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
-  }, [messages])
+  /* Huỷ câu đang hỏi: bỏ bong bóng chờ, không báo lỗi */
+  function cancelAsk() {
+    reqSeq.current++
+    if (ctrlRef.current) ctrlRef.current.abort()
+    ctrlRef.current = null
+    setBusy(false)
+  }
 
-  function sendMessage(raw) {
-    const text = (raw || '').trim()
-    if (!text) return
-    const botId = ++seq.current
-    setMessages(prev => [...prev, { id: ++seq.current, role: 'user', text }, { id: botId, role: 'bot', text: 'Đang tra dữ liệu workspace…' }])
-    setInput('')
-    timers.current.push(setTimeout(() => {
-      setMessages(prev => prev.map(m => m.id === botId ? { ...m, text: AI_KB[matchTopic(text)] || AI_KB.default } : m))
-    }, 550))
+  useEffect(() => { if (open) inputRef.current?.focus() }, [open])
+  useEffect(() => () => { reqSeq.current++; if (ctrlRef.current) ctrlRef.current.abort() }, [])
+  useEffect(() => { if (!open) cancelAsk() }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Đổi dự án: huỷ câu đang hỏi, thẻ đề xuất chưa xác nhận hết hiệu lực */
+  useEffect(() => { cancelAsk(); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Đăng xuất: quên hội thoại và trạng thái trợ lý của người trước */
+  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Còn thẻ chờ xác nhận: 15 giây xem lại hạn 1 lần */
+  const pendingProps = messages.some(m => (m.props || []).some(p => !pst[p.id] || pst[p.id].st === 'cho'))
+  useEffect(() => {
+    if (!pendingProps) return
+    const t = setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(t)
+  }, [pendingProps])
+  useEffect(() => {
+    if (!open || !canAsk || status) return
+    const c = new AbortController()
+    getDezbotStatus(c.signal).then(r => setStatus(r || { failed: true })).catch(e => { if (!isAbort(e)) setStatus({ failed: true }) })
+    return () => c.abort()
+  }, [open, canAsk, status])
+  /* có hội thoại: cuộn xuống tin mới nhất; màn chào: về đầu để thấy lời chào */
+  useEffect(() => {
+    const el = logRef.current
+    if (el) el.scrollTop = messages.length || busy ? el.scrollHeight : 0
+  }, [messages, busy])
+  /* Ô nhập tự cao theo nội dung, tối đa max-height trong CSS (~5 dòng) rồi cuộn */
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = el.scrollHeight + 'px'
+  }, [input, open])
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(0), 1500)
+    return () => clearTimeout(t)
+  }, [copied])
+
+  function copyReply(m) {
+    const done = () => setCopied(m.id)
+    try {
+      navigator.clipboard.writeText(mdPlain(m.text)).then(done, () => qsToast('Không sao chép được, hãy bôi đen rồi sao chép'))
+    } catch { qsToast('Không sao chép được, hãy bôi đen rồi sao chép') }
+  }
+
+  /* Thẻ chưa xác nhận -> hết hiệu lực (đổi dự án); thẻ nhiều đối tượng giữ nhãn các dòng đã ghi */
+  function expireAll(msg) {
+    setPst(prev => {
+      const out = { ...prev }
+      messages.forEach(m => (m.props || []).forEach(p => { if (!out[p.id] || out[p.id].st === 'cho') out[p.id] = { ...(out[p.id] || {}), st: 'het', msg: restMsg(msg, out[p.id]) } }))
+      return out
+    })
+  }
+  const propSt = p => {
+    const x = pst[p.id]
+    if (x && x.st !== 'cho') return x
+    if (now > p._exp) return { ...(x || {}), st: 'het', msg: restMsg(MSG_QUA_HAN, x) }
+    return x || { st: 'cho' }
+  }
+  /* Kết quả ghi / huỷ đề xuất thêm vào hội thoại (role act -> "action" gửi máy chủ) để lượt sau Dezbot biết.
+     dts = các đối tượng vừa ghi khi xác nhận từng phần (thẻ nhiều đối tượng) */
+  function addAct(g, p, ok, text, dts) {
+    if (g !== gen.current) return
+    let ai = ''
+    if (dts) {
+      const ten = dts.slice(0, ACT_MAX_DT).map(dtLabel).join('; ') + (dts.length > ACT_MAX_DT ? '; và ' + (dts.length - ACT_MAX_DT) + ' đối tượng khác' : '')
+      ai = ', ' + dts.length + '/' + (p.doiTuong || []).length + ' đối tượng: ' + ten
+    }
+    setMessages(prev => [...prev, { id: ++seq.current, role: 'act', ok, text: 'Đề xuất "' + p.tieuDe + '" (' + (OP_VN[p.thaoTac] || p.thaoTac) + ' · ' + (NHOM_VN[p.nhom] || p.nhom) + ')' + ai + ': ' + text, at: new Date() }])
+  }
+  function cancelProp(p) {
+    if (running.current.has(p.id) || propSt(p).st !== 'cho') return
+    const k = soXong(pst[p.id])
+    setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), st: 'huy', msg: k ? 'Đã huỷ phần còn lại, không ghi thêm' : '' } }))
+    addAct(gen.current, p, false, k ? 'người dùng đã huỷ phần còn lại (trước đó đã ghi ' + k + ' đối tượng), không ghi thêm' : 'người dùng đã huỷ, không ghi gì')
+  }
+  /* tids: thẻ nhiều đối tượng (splitIds) - chỉ ghi các đối tượng này (bỏ dòng đã ghi); thẻ thường: cả thẻ */
+  async function confirmProp(p, tids) {
+    if (running.current.has(p.id) || propSt(p).st !== 'cho') return
+    const ids = splitIds(p)
+    let part = null
+    if (ids) {
+      const rows = (pst[p.id] || {}).rows || {}
+      part = (Array.isArray(tids) ? tids.map(String) : ids).filter(t => ids.includes(t) && !(rows[t] && rows[t].st === 'xong'))
+      if (!part.length) return
+    }
+    running.current.add(p.id)
+    const g = gen.current
+    const upd = fn => { if (g === gen.current) setPst(prev => ({ ...prev, [p.id]: fn(prev[p.id] || { st: 'cho' }) })) }
+    const set = x => upd(cur => (cur.rows ? { ...x, rows: cur.rows } : x))
+    /* ghi trạng thái các dòng vừa xác nhận; đủ mọi dòng đã ghi -> cả thẻ xong */
+    const setRows = x => upd(cur => {
+      const rows = { ...(cur.rows || {}) }
+      part.forEach(t => { rows[t] = x })
+      return ids.every(t => rows[t] && rows[t].st === 'xong') ? { st: 'xong', msg: 'Đã ghi hết ' + ids.length + ' đối tượng', rows } : { ...cur, rows }
+    })
+    const dts = part ? (p.doiTuong || []).filter(d => part.includes(String(d.id))) : p.doiTuong || []
+    try {
+      if (p.nguyHiem) {
+        const ten = dts.map(d => d.ten + (d.chiTiet ? ' (' + d.chiTiet + ')' : d.ma && d.ma !== d.ten ? ' (' + d.ma + ')' : ''))
+        const ok = await qsConfirm({
+          title: p.tieuDe + '?',
+          note: (p.thaoTac === 'xoa' ? 'Sẽ xoá ' : 'Sẽ ' + (OP_VN[p.thaoTac] || p.thaoTac).toLowerCase() + ' ') + (part ? part.length : p.soDong) + ' mục ở ' + (NHOM_VN[p.nhom] || p.nhom)
+            + (p.thaoTac === 'xoa' ? '. Dữ liệu bị xoá có thể không lấy lại được.' : '.'),
+          dong: ten,
+          ok: p.thaoTac === 'xoa' ? 'Xoá' : 'Xác nhận',
+          nguyHiem: true,
+        })
+        if (!ok || g !== gen.current) return
+      }
+      const st = getState()
+      const ma = st.cur ? st.cur.maDA : ''
+      if (Date.now() > p._exp) { upd(cur => ({ ...cur, st: 'het', msg: restMsg(MSG_QUA_HAN, cur) })); return }
+      if ((p._maDA || '') !== ma) { upd(cur => ({ ...cur, st: 'het', msg: restMsg('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì', cur) })); return }
+      if (part) setRows({ st: 'dang' }); else set({ st: 'dang' })
+      const r = await runProposal(p, { maDA: ma, tab: st.tab || '' }, part || undefined)
+      if (r.ok) {
+        const msg = r.msg || 'Đã ghi ' + r.n + ' mục'
+        if (part) setRows({ st: 'xong', msg }); else set({ st: 'xong', msg })
+        qsToast(msg)
+        addAct(g, p, true, r.msg ? r.msg.charAt(0).toLowerCase() + r.msg.slice(1) : 'đã ghi ' + r.n + ' mục', part ? dts : null)
+      } else {
+        if (part) setRows({ st: 'loi', msg: r.error }); else set({ st: 'loi', msg: r.error })
+        qsToast(r.error)   // câu tổng kết của hàm ghi có thể đã đè câu lỗi máy chủ trên màn hình
+        addAct(g, p, false, (r.stale ? 'không ghi vì dữ liệu đã đổi: ' : 'lỗi, chưa ghi: ') + r.error, part ? dts : null)
+      }
+    } finally {
+      running.current.delete(p.id)
+    }
+  }
+
+  /* retry = gửi lại câu cuối (đã có bong bóng user), bỏ bong bóng lỗi */
+  function ask(raw, retry) {
+    if (busy || locked) return
+    const base = messages.filter(m => m.role !== 'err')
+    let list = base
+    if (!retry) {
+      const text = (raw || '').trim()
+      if (!text || text.length > maxText) return
+      list = [...base, { id: ++seq.current, role: 'user', text, at: new Date() }]
+      setInput('')
+    } else if (!base.length || base[base.length - 1].role !== 'user') return
+    setMessages(list)
+    const history = list.slice(-maxMessages).map(m => ({ role: m.role === 'bot' ? 'ai' : m.role === 'act' ? 'action' : 'user', text: m.text }))
+    const ctrl = new AbortController()
+    if (ctrlRef.current) ctrlRef.current.abort()
+    ctrlRef.current = ctrl
+    const my = ++reqSeq.current
+    setBusy(true)
+    askDezbot({ projectCode: curMa || '', tab: tab || '', messages: history }, ctrl.signal)
+      .then(r => {
+        if (my !== reqSeq.current) return
+        const x = r || {}
+        const exp = Date.now() + PROP_TTL
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, props, at: new Date() }])
+        if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
+      })
+      .catch(e => {
+        if (my !== reqSeq.current || isAbort(e)) return
+        if (e && e.status === 503) { setStatus(s => ({ ...(s || {}), aiEnabled: false })); return }
+        const text = e && e.status === 423 ? 'QS đang tải dữ liệu mới, thử lại sau giây lát' : String((e && e.message) || 'Không hỏi được trợ lý')
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'err', text }])
+      })
+      .finally(() => {
+        if (my !== reqSeq.current) return
+        ctrlRef.current = null
+        setBusy(false)
+      })
   }
 
   function startResize(e) {
@@ -94,6 +411,10 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     document.addEventListener('mouseup', onUp)
   }
 
+  const lastErr = messages.length ? messages[messages.length - 1].role === 'err' : false
+  const groups = topicGroups(tab)
+  const suggestions = TAB_SUGGEST[tabKey(tab)] || SUGGESTIONS
+
   return (
     <>
       <button className="qs-ai-fab" title="Trợ lý ảo Dezbot" onClick={onToggle}>
@@ -115,53 +436,135 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       <div ref={panelRef} className={`qs-ai-panel${open ? ' open' : ''}${resizing ? ' resizing' : ''}`}>
         <div className="qs-ai-resize" title="Kéo để thu hẹp / mở rộng" onMouseDown={startResize} />
         <div className="qs-ai-head">
-          <h4>Dezbot</h4>
-          <button className="qs-ai-newchat" onClick={() => setMessages([])}>Hội thoại mới</button>
-          <button className="qs-ai-close" onClick={onClose}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          <span className="qs-ai-logo"><BotGlyph size={16} /></span>
+          <div className="qs-ai-title">
+            <h4>Dezbot</h4>
+            <span>Trợ lý AI · chỉ ghi khi bạn xác nhận</span>
+          </div>
+          <button className="qs-ai-newchat" title="Xoá hội thoại đang có, bắt đầu hỏi lại" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}) }}>
+            <QsIcon name="plus" size={12} stroke={2.4} />Hội thoại mới
           </button>
+          <button className="qs-ai-close" title="Đóng Dezbot" aria-label="Đóng Dezbot" onClick={onClose}>
+            <QsIcon name="x" size={13} stroke={2.4} />
+          </button>
+        </div>
+        <div className="qs-ai-ctx" title={cur ? curMa + ' - ' + (cur.ten || '') : undefined}>
+          {cur ? (
+            <>
+              <span className="qs-ai-ctx-lb">Đang hỏi về</span>
+              <span className="qs-ai-ctx-chip">
+                <QsIcon name="navDuan" size={12} />
+                <b>{curMa}</b>
+                {cur.ten && <span className="qs-ai-ctx-name">{cur.ten}</span>}
+              </span>
+            </>
+          ) : <span className="qs-ai-ctx-none">Chưa chọn dự án: hỏi chung về danh sách dự án, sản phẩm</span>}
         </div>
         <div className="qs-ai-body" ref={logRef}>
           {messages.length === 0 ? (
             <div className="qs-ai-welcome">
-              {/* 2 module có viền: lời chào | chủ đề hỏi nhanh (chip 2 cột cao bằng nhau, kể cả Báo lỗi) */}
+              {/* lời chào | chủ đề hỏi nhanh + công cụ (chip 2 cột cao bằng nhau) */}
               <div className="qs-ai-welcome-card">
+                <span className="qs-ai-welcome-ico"><BotGlyph size={22} /></span>
                 <h2>Tôi có thể giúp gì,<br /><span className="muted">hôm nay?</span></h2>
-                <p>Hỏi về tiến độ, nhân công, dòng tiền, khách hàng, bóc tách hay quy trình — trợ lý đọc trực tiếp dữ liệu trong workspace.</p>
               </div>
               <div className="qs-ai-topic-card">
-              <b>Chủ đề</b>
-              <div className="qs-ai-topic-grid">
-                {TOPICS.map(t => (
-                  <div key={t.key} className={`qs-ai-topic-chip${t.wide ? ' wide' : ''}`}>
-                    <button className={`qs-ai-chip${t.bug ? ' qs-ai-bug' : ''}`} onClick={() => (t.bug ? openBug() : t.cap ? openCap(t.cap) : sendMessage(AI_TOPIC_LABELS[t.key] || t.label))}><Svg html={t.icon} />{t.label}</button>
-                  </div>
+                {groups.map(([title, list]) => (
+                  <Fragment key={title}>
+                    <b>{title}</b>
+                    <div className="qs-ai-topic-grid">
+                      {list.map(t => (
+                        <div key={t.key} className="qs-ai-topic-chip">
+                          <button className={`qs-ai-chip${t.bug ? ' qs-ai-bug' : ''}${t.cap ? ' qs-ai-tool' : ''}`} disabled={!t.bug && !t.cap && (locked || busy)} onClick={() => (t.bug ? openBug() : t.cap ? openCap(t.cap) : ask(t.q))}><Svg html={t.icon} />{t.label}</button>
+                        </div>
+                      ))}
+                    </div>
+                  </Fragment>
                 ))}
-              </div>
               </div>
             </div>
           ) : (
-            <div className="qs-ai-log">
-              {messages.map(m => <div key={m.id} className={`qs-ai-msg ${m.role}`}>{m.text}</div>)}
+            <div className="qs-ai-log" aria-live="polite">
+              {messages.map(m => {
+                if (m.role === 'err') return (
+                  <div key={m.id} className="qs-ai-row">
+                    <span className="qs-ai-ava err"><BotGlyph size={13} /></span>
+                    <div className="qs-ai-msg qs-ai-err" role="alert">
+                      <span>{m.text}</span>
+                      {lastErr && m === messages[messages.length - 1] && (
+                        <button className="qsc-btn" disabled={busy || locked} onClick={() => ask('', true)}>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+                          Thử lại
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+                if (m.role === 'bot') return (
+                  <div key={m.id} className="qs-ai-row">
+                    <span className="qs-ai-ava"><BotGlyph size={13} /></span>
+                    <div className="qs-ai-msg bot">
+                      <DezbotText text={m.text} />
+                      {(m.props || []).map(p => <DezbotProposal key={p.id} p={p} st={propSt(p)} onConfirm={confirmProp} onCancel={cancelProp} />)}
+                      <div className="qs-ai-meta">
+                        <MetaInfo m={m} />
+                        <span className="qs-ai-time">{hhmm(m.at)}</span>
+                        <button className={`qs-ai-copy${copied === m.id ? ' on' : ''}`} title="Sao chép câu trả lời" aria-label="Sao chép câu trả lời" onClick={() => copyReply(m)}>
+                          <QsIcon name={copied === m.id ? 'check' : 'copy'} size={12} stroke={copied === m.id ? 3 : 2} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+                if (m.role === 'act') return (
+                  <div key={m.id} className={`qs-ai-act${m.ok ? ' ok' : ''}`} role="status">
+                    <QsIcon name={m.ok ? 'check' : 'x'} size={11} stroke={m.ok ? 3 : 2.4} />
+                    <span>{m.text}</span>
+                    <span className="qs-ai-time">{hhmm(m.at)}</span>
+                  </div>
+                )
+                return (
+                  <div key={m.id} className="qs-ai-urow">
+                    <div className="qs-ai-msg user">{m.text}</div>
+                    <span className="qs-ai-time">{hhmm(m.at)}</span>
+                  </div>
+                )
+              })}
+              {busy && (
+                <div className="qs-ai-row">
+                  <span className="qs-ai-ava"><BotGlyph size={13} /></span>
+                  <div className="qs-ai-msg bot qs-ai-wait" role="status" aria-label="Đang trả lời">
+                    <span className="qs-ai-dots" aria-hidden="true"><i /><i /><i /></span>
+                    <span className="qs-ai-wait-tx">Đang trả lời...</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
+        {/* 1 hàng chip cuộn ngang (lăn chuột dọc cũng cuộn), không chiếm chỗ đọc câu trả lời */}
         <div className="qs-ai-suggest-row">
-          {AI_SUGGESTIONS.map(s => <button key={s} className="qs-ai-suggest-chip" onClick={() => sendMessage(s)}>{s}</button>)}
+          {suggestions.map(s => <button key={s} className="qs-ai-suggest-chip" disabled={locked || busy} onClick={() => ask(s)}>{s}</button>)}
         </div>
-        <div className="qs-ai-input-area">
+        {locked && <div className="qs-ai-note" role="status">{canAsk ? NOTE_OFF : NOTE_LOGIN}</div>}
+        <div className={`qs-ai-input-area${locked ? ' off' : ''}`}>
           <textarea
             ref={inputRef}
-            placeholder="Hỏi về tiến độ, chấm công, dòng tiền, khách hàng…"
+            rows={1}
+            placeholder="Hỏi về dự án, chi phí, mua hàng…"
+            aria-label="Câu hỏi cho Dezbot"
             value={input}
+            disabled={locked}
             onChange={e => setInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input) } }}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input) } }}
           />
+          {tooLong && <div className="qs-ai-note qs-ai-toolong" role="alert">Câu hỏi quá dài (tối đa {maxText} ký tự), đang có {input.trim().length} ký tự</div>}
           <div className="qs-ai-input-row">
-            <div className="qs-ai-tool-btn"><ToolSvg html={ICON_LINES} /></div>
-            <div className="qs-ai-tool-btn"><ToolSvg html={ICON_FOLDER} /></div>
-            <div className="qs-ai-tool-btn"><ToolSvg html={ICON_USERS} /></div>
-            <button className="qs-ai-send" onClick={() => sendMessage(input)}>Gửi</button>
+            <span className="qs-ai-hint">Enter để gửi · Shift + Enter xuống dòng</span>
+            <button className="qs-ai-send" title="Gửi câu hỏi" disabled={locked || busy || tooLong || !input.trim()} onClick={() => ask(input)}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>
+              Gửi
+            </button>
           </div>
         </div>
       </div>

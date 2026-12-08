@@ -94,35 +94,3 @@ export const PURCHASE_ORDERS = [
   { code: 'PO-004', supplier: 'Hồng Phúc', items: '1', total: '4.800.000', date: '02/10', status: 'pending' },
   { code: 'PO-005', supplier: 'Điện Quang', items: '1', total: '570.000', date: '24/09', status: 'ordered' },
 ]
-
-/* ---------- Dezbot ---------- */
-export const AI_KB = {
-  tiendo: 'Dự án "Chung cư Riverside GĐ2" đang hoàn thành 62% khối lượng — đúng tiến độ tổng thể. Hạng mục "Hoàn thiện" có 2 đầu việc đang trễ hạn, cần ưu tiên xử lý trong tuần này.',
-  chamcong: 'Hôm nay có 18/21 nhân sự đã chấm công đúng giờ, 2 người chấm công trễ và 1 người xin nghỉ phép. Tỷ lệ chuyên cần tuần này đạt 94%.',
-  dongtien: 'Dòng tiền tháng này: Thu về 1.85 tỷ, Chi ra 1.42 tỷ — dương 430 triệu. Có 3 hoá đơn nhà cung cấp sắp đến hạn thanh toán trong 7 ngày tới.',
-  khachhang: 'Hiện có 12 khách hàng đang trong giai đoạn đàm phán, 4 khách vừa ký hợp đồng trong tuần này. Cơ hội "Nhà phố Lô B12" có giá trị lớn nhất, đang chờ chốt hợp đồng.',
-  tinnhan: 'Bạn có 6 tin nhắn chưa đọc trong Chat, tập trung ở nhóm "Dự án Riverside" và "Ban giám đốc". Muốn mình tóm tắt nội dung chính không?',
-  boctach: 'Bóc tách khối lượng mới nhất ghi nhận tổng giá trị vật tư khoảng 11.93 triệu trên 5 đơn mua hàng, trong đó 2 đơn chưa đặt hàng. Có 1 bóc tách đang chờ duyệt báo giá.',
-  quytrinh: 'Quy trình thi công hiện tại gồm 5 bước: Khảo sát → Thiết kế → Xin phép → Thi công → Nghiệm thu. Bước "Thi công" đang được nhiều dự án thực hiện nhất.',
-  default: 'Mình đã tra trong dữ liệu workspace nhưng chưa tìm thấy câu trả lời chính xác cho câu hỏi này — bạn thử hỏi cụ thể hơn về tiến độ, chấm công, dòng tiền, khách hàng, bóc tách hoặc quy trình nhé.',
-}
-export const AI_TOPIC_LABELS = {
-  tiendo: 'Tiến độ dự án đang thế nào?',
-  chamcong: 'Tình hình chấm công hôm nay?',
-  dongtien: 'Dòng tiền tháng này ra sao?',
-  khachhang: 'Khách hàng nào đang tiềm năng?',
-  tinnhan: 'Tôi có tin nhắn nào chưa đọc?',
-}
-export const AI_SUGGESTIONS = ['Bóc tách nào chưa hoàn thành?', 'Đơn giá vật tư nào vừa thay đổi?', 'Tóm tắt báo giá gửi khách tuần này']
-export function matchTopic(text) {
-  const t = text.toLowerCase()
-  const has = (...keys) => keys.some(k => t.indexOf(k) > -1)
-  if (has('tiến độ', 'tien do', 'dự án')) return 'tiendo'
-  if (has('chấm công', 'nhân công', 'nhân sự', 'nghỉ phép')) return 'chamcong'
-  if (has('dòng tiền', 'hoá đơn', 'hóa đơn', 'thu', 'chi')) return 'dongtien'
-  if (has('khách hàng', 'hợp đồng', 'báo giá')) return 'khachhang'
-  if (has('tin nhắn', 'chat')) return 'tinnhan'
-  if (has('bóc tách', 'mua hàng', 'vật tư', 'đơn giá')) return 'boctach'
-  if (has('quy trình')) return 'quytrinh'
-  return 'default'
-}

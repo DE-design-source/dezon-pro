@@ -42,6 +42,7 @@ const dataInit = () => ({
   notifUnread: 0,
   syncing: false,   // đang vẽ từ bản đệm, chờ bản mới (khoá ghi) - boot()
   hist: {}, histVer: 0,
+  poSeq: 0,         // tăng khi trạng thái đơn mua đổi ngoài tab Mua hàng (Dezbot) -> PurchaseTab tải lại "Đơn đã gửi"
 })
 
 let S = {
