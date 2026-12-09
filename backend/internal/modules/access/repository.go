@@ -40,11 +40,11 @@ type OwnerRepository interface {
 // SupplierRepository: kho dữ liệu của giá theo nhà cung cấp (bảng quyen_ncc, migration 0079). Tách như OwnerRepository;
 // nil = không giới hạn theo nhà cung cấp (kho giả của module khác).
 type SupplierRepository interface {
-	// SupplierScope: dòng {tat_ca_ncc, ds_ncc} của tài khoản uid trong công ty; nil = chưa có dòng (chưa mở nhà cung cấp nào).
+	// SupplierScope: dòng {tat_ca_ncc, ds_ncc, tai_khoan_ncc} của tài khoản uid trong công ty; nil = chưa có dòng (chưa mở nhà cung cấp nào).
 	// Database chưa migrate 0079 -> lỗi (thieuBangNcc nhận ra).
 	SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error)
-	// SaveSupplierScope: ghi đè (chưa có thì thêm) dòng của tài khoản uid.
-	SaveSupplierScope(ctx context.Context, congTyID, uid string, all bool, suppliers []string, by, at string) error
+	// SaveSupplierScope: ghi đè (chưa có thì thêm) dòng của tài khoản uid; seller = tài khoản nhà cung cấp (migration 0084).
+	SaveSupplierScope(ctx context.Context, congTyID, uid string, all, seller bool, suppliers []string, by, at string) error
 	// SupplierNames: nhà cung cấp (nha_cung_cap) của mọi sản phẩm trong công ty, có thể lặp / rỗng.
 	SupplierNames(ctx context.Context, congTyID string) ([]string, error)
 	// SharedCatalogCompany: id công ty Dezon nếu công ty congTyID được dùng kho sản phẩm chung (dung_sp_dezon); không thì "".

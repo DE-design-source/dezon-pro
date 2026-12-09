@@ -1822,6 +1822,7 @@
    "tai_khoan_id": "user_id",
    "tat_ca_ncc": "all_suppliers",
    "ds_ncc": "suppliers",
+   "tai_khoan_ncc": "is_supplier_account",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }

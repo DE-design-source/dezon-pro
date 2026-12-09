@@ -137,7 +137,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			response.Fail(c, 400, msgNccShape)
 			return
 		}
-		r, err := s.SetSupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"))
+		r, err := s.SetSupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"), b.Val("supplierAccount"))
 		response.Result(c, r, err)
 	})
 }

@@ -92,7 +92,7 @@ func TestSupplierRepo_DB(t *testing.T) {
 		t.Errorf("id sai dạng = không có: %v %v", row, err)
 	}
 	for i := 0; i < 2; i++ { // lưu 2 lần: ghi đè, không nhân dòng
-		if err := r.SaveSupplierScope(bg, cta, ida, false, []string{"", "ZZ_NCC Dulux"}, "zz_test", jsval.NowISO()); err != nil {
+		if err := r.SaveSupplierScope(bg, cta, ida, false, false, []string{"", "ZZ_NCC Dulux"}, "zz_test", jsval.NowISO()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -111,7 +111,7 @@ func TestSupplierRepo_DB(t *testing.T) {
 	if row, err := r.SupplierScope(bg, ctb, ida); err != nil || row != nil {
 		t.Errorf("sai công ty: %v %v", row, err)
 	}
-	if err := r.SaveSupplierScope(bg, ctb, idb, true, nil, "zz_test", jsval.NowISO()); err != nil {
+	if err := r.SaveSupplierScope(bg, ctb, idb, true, false, nil, "zz_test", jsval.NowISO()); err != nil {
 		t.Fatal(err)
 	}
 	if row, _ := r.SupplierScope(bg, cta, idb); row != nil {
@@ -198,7 +198,7 @@ func TestSupplierRepo_DB(t *testing.T) {
 	}
 	// API lưu / đọc qua service: super lưu cho tài khoản công ty B (không phải admin)
 	if jsval.Str(ub.Val("role")) != "admin" {
-		out, err := s.SetSupplierAccess(bg, &actor.Actor{UID: "zz", U: "zz_super", R: "super"}, idb, false, []any{" ZZ_NCC B "})
+		out, err := s.SetSupplierAccess(bg, &actor.Actor{UID: "zz", U: "zz_super", R: "super"}, idb, false, []any{" ZZ_NCC B "}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -236,6 +236,7 @@ CREATE TABLE public.access_supplier_scopes (
     suppliers text[] DEFAULT '{}'::text[] NOT NULL,
     updated_by text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_supplier_account boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_access_supplier_scopes_suppliers CHECK ((array_position(suppliers, NULL::text) IS NULL))
 );
 
@@ -294,6 +295,13 @@ COMMENT ON COLUMN public.access_supplier_scopes.updated_by IS 'Username of the l
 --
 
 COMMENT ON COLUMN public.access_supplier_scopes.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN access_supplier_scopes.is_supplier_account; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.access_supplier_scopes.is_supplier_account IS 'True = supplier account: sees only products of the opened suppliers (or created by itself), and only projects it created or that contain lines of those suppliers.';
 
 
 --

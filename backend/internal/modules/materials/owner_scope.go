@@ -117,6 +117,47 @@ func (s *Service) luatChu(ctx context.Context, a *actor.Actor) (contracts.OwnerR
 	return contracts.OwnerRulesOf(s.access, ctx, a, "qs")
 }
 
+// rowHider: tuỳ chọn của contracts.OwnerRules (access): tài khoản nhà cung cấp (migration 0084, phiếu IT #103-#105) không thấy
+// cả dòng sản phẩm của nhà cung cấp chưa mở, không do mình tạo.
+type rowHider interface{ HidesRow(owner string) bool }
+
+func anDong(r contracts.OwnerRules, owner string) bool {
+	h, ok := r.(rowHider)
+	return ok && h.HidesRow(owner)
+}
+
+// chuAny: khoá chủ của sản phẩm dạng prodToObj trong []any.
+func chuAny(p any) string {
+	if m := jsval.AsMap(p); m != nil {
+		return chuSP(m)
+	}
+	return ""
+}
+
+// locDong: bỏ sản phẩm tài khoản nhà cung cấp không được thấy (chu: khoá chủ của phần tử). Không bỏ gì -> trả chính list.
+func locDong[T any](r contracts.OwnerRules, list []T, chu func(T) string) []T {
+	if _, ok := r.(rowHider); !ok {
+		return list
+	}
+	var out []T
+	bo := false
+	for i, p := range list {
+		if anDong(r, chu(p)) {
+			if !bo {
+				out, bo = append([]T(nil), list[:i]...), true
+			}
+			continue
+		}
+		if bo {
+			out = append(out, p)
+		}
+	}
+	if !bo {
+		return list
+	}
+	return out
+}
+
 // dongHet: luật "đóng" khi đọc quyền lỗi ở đường không trả được lỗi (VisibleProducts): ẩn mọi mục của sản phẩm người khác tạo,
 // kể cả sản phẩm không rõ người tạo (giới hạn theo nhà cung cấp vẫn có thể áp).
 type dongHet struct{ u string }

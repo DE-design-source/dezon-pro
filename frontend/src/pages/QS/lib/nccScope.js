@@ -37,9 +37,9 @@ export function nsInit(isEdit, tgtRole, r, cap) {
    quản trị công ty / super (đang hạ xuống) -> gửi cả khi chưa mở bước Phân quyền: "chưa mở NCC nào", ghi đè dòng cũ còn sót.
    ctMoved: super chuyển tài khoản sang công ty khác -> không gửi (danh sách NCC đang hiện là của công ty cũ, máy chủ lưu theo
    công ty hiện tại của tài khoản: gửi trước bước chuyển là ghi vào công ty cũ) */
-export function nsPayload(on, phase, ctMoved, wasAdm, all, sel, key0) {
+export function nsPayload(on, phase, ctMoved, wasAdm, all, sel, key0, seller = false, seller0 = false) {
   if (!on || ctMoved) return null
   if (phase !== 'ready') return wasAdm ? { all: false, suppliers: [] } : null
-  if (supplierKey(all, sel) === key0) return null
-  return { all: !!all, suppliers: supplierList(sel) }
+  if (supplierKey(all, sel) === key0 && !!seller === !!seller0) return null
+  return { all: !!all, suppliers: supplierList(sel), supplierAccount: !!seller }
 }

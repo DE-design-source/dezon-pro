@@ -70,11 +70,11 @@ func (f *nccFake) SupplierScope(_ context.Context, ct, uid string) (*omap.Map, e
 	return f.scope[ct+"|"+uid], nil
 }
 
-func (f *nccFake) SaveSupplierScope(_ context.Context, ct, uid string, all bool, list []string, by, at string) error {
+func (f *nccFake) SaveSupplierScope(_ context.Context, ct, uid string, all, seller bool, list []string, by, at string) error {
 	if f.nLoi != nil {
 		return f.nLoi
 	}
-	f.scope[ct+"|"+uid] = omap.Of("tat_ca_ncc", all, "ds_ncc", strsOut(list))
+	f.scope[ct+"|"+uid] = omap.Of("tat_ca_ncc", all, "ds_ncc", strsOut(list), "tai_khoan_ncc", seller)
 	return nil
 }
 
@@ -202,7 +202,7 @@ func TestNccCachedAndErrors(t *testing.T) {
 		t.Errorf("đọc %d lần, muốn 1", f.nReads)
 	}
 	// lưu trong cùng request -> bỏ bộ đệm
-	if _, err := s.SetSupplierAccess(ctx, adminA, "u1", true, nil); err != nil {
+	if _, err := s.SetSupplierAccess(ctx, adminA, "u1", true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ru, _ := s.OwnerRules(ctx, staffA, "qs"); ru != nil {
@@ -218,7 +218,7 @@ func TestNccCachedAndErrors(t *testing.T) {
 	if _, err := s.OwnerRules(context.Background(), staffA, "qs"); err == nil || !strings.HasPrefix(err.Error(), msgNccMig) {
 		t.Errorf("chưa migrate (đọc): %v", err)
 	}
-	if _, err := s.SetSupplierAccess(context.Background(), adminA, "u1", false, []any{}); err == nil || !strings.HasPrefix(err.Error(), msgNccMig) {
+	if _, err := s.SetSupplierAccess(context.Background(), adminA, "u1", false, []any{}, nil); err == nil || !strings.HasPrefix(err.Error(), msgNccMig) {
 		t.Errorf("chưa migrate (ghi): %v", err)
 	}
 }
@@ -229,11 +229,11 @@ func TestSetSupplierAccess(t *testing.T) {
 	f.names["c2"] = []string{"NCC công ty 2"}
 	s := nccSvc(f)
 	ctx := context.Background()
-	r, err := s.SetSupplierAccess(ctx, adminA, "u1", false, []any{" Dulux", "dulux", "", "Jotun"})
+	r, err := s.SetSupplierAccess(ctx, adminA, "u1", false, []any{" Dulux", "dulux", "", "Jotun"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"all":false,"suppliers":["","Dulux","Jotun"],"options":["","An Phát","Dulux","Jotun"]}`
+	want := `{"all":false,"suppliers":["","Dulux","Jotun"],"options":["","An Phát","Dulux","Jotun"],"supplierAccount":false}`
 	if got := js(t, r); got != want {
 		t.Errorf("PUT = %s", got)
 	}
@@ -241,14 +241,14 @@ func TestSetSupplierAccess(t *testing.T) {
 		t.Errorf("GET = %v %v", g, err)
 	}
 	// chưa có dòng: all false, suppliers rỗng; admin công ty: all true
-	if g, _ := s.SupplierAccess(ctx, adminA, "u2"); js(t, g) != `{"all":false,"suppliers":[],"options":["","An Phát","Dulux","Jotun"]}` {
+	if g, _ := s.SupplierAccess(ctx, adminA, "u2"); js(t, g) != `{"all":false,"suppliers":[],"options":["","An Phát","Dulux","Jotun"],"supplierAccount":false}` {
 		t.Errorf("GET chưa có dòng = %s", js(t, g))
 	}
-	if g, _ := s.SupplierAccess(ctx, superA, "a1"); js(t, g) != `{"all":true,"suppliers":[],"options":["","An Phát","Dulux","Jotun"]}` {
+	if g, _ := s.SupplierAccess(ctx, superA, "a1"); js(t, g) != `{"all":true,"suppliers":[],"options":["","An Phát","Dulux","Jotun"],"supplierAccount":false}` {
 		t.Errorf("GET admin = %s", js(t, g))
 	}
 	// suppliers null = []
-	if r, err := s.SetSupplierAccess(ctx, superA, "u2", true, nil); err != nil || js(t, r.Val("suppliers")) != `[]` || r.Val("all") != true {
+	if r, err := s.SetSupplierAccess(ctx, superA, "u2", true, nil, nil); err != nil || js(t, r.Val("suppliers")) != `[]` || r.Val("all") != true {
 		t.Errorf("suppliers null: %v %v", r, err)
 	}
 
@@ -274,7 +274,7 @@ func TestSetSupplierAccess(t *testing.T) {
 	}
 	before := js(t, f.scope)
 	for _, c := range cases {
-		_, err := s.SetSupplierAccess(ctx, c.a, c.id, c.all, c.list)
+		_, err := s.SetSupplierAccess(ctx, c.a, c.id, c.all, c.list, nil)
 		if status(err) != c.st || !strings.HasPrefix(err.Error(), c.msg) {
 			t.Errorf("%s: %v, muốn %d %q", c.name, err, c.st, c.msg)
 		}
@@ -283,7 +283,7 @@ func TestSetSupplierAccess(t *testing.T) {
 	for i := range many {
 		many[i] = "NCC " + strconv.Itoa(i)
 	}
-	if _, err := s.SetSupplierAccess(ctx, adminA, "u1", false, many); status(err) != 400 {
+	if _, err := s.SetSupplierAccess(ctx, adminA, "u1", false, many, nil); status(err) != 400 {
 		t.Errorf("quá nhiều: %v", err)
 	}
 	if js(t, f.scope) != before {
@@ -307,14 +307,14 @@ func TestSetSupplierAccessSubAdmin(t *testing.T) {
 	ctx := context.Background()
 	ok := func(name string, all bool, list []any, want string) {
 		t.Helper()
-		r, err := s.SetSupplierAccess(ctx, subA, "u1", all, list)
+		r, err := s.SetSupplierAccess(ctx, subA, "u1", all, list, nil)
 		if err != nil || js(t, r.Val("suppliers")) != want {
 			t.Errorf("%s: %v %v", name, r, err)
 		}
 	}
 	bad := func(name string, all bool, list []any, msg string) {
 		t.Helper()
-		_, err := s.SetSupplierAccess(ctx, subA, "u1", all, list)
+		_, err := s.SetSupplierAccess(ctx, subA, "u1", all, list, nil)
 		if status(err) != 403 || err.Error() != msg {
 			t.Errorf("%s: %v, muốn 403 %q", name, err, msg)
 		}
@@ -336,7 +336,7 @@ func TestSetSupplierAccessSubAdmin(t *testing.T) {
 	ok("subadmin Tất cả bật Tất cả", true, nil, `[]`)
 	// lỗi đọc phạm vi của subadmin: từ chối, không ghi
 	f.nLoi = errors.New("hỏng")
-	if _, err := s.SetSupplierAccess(ctx, subA, "u1", false, nil); err == nil {
+	if _, err := s.SetSupplierAccess(ctx, subA, "u1", false, nil, nil); err == nil {
 		t.Error("lỗi đọc: phải từ chối")
 	}
 }
@@ -408,7 +408,7 @@ func TestInheritSupplierScope(t *testing.T) {
 	if err := s.InheritOwnerRules(ctx, subA, "n1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := js(t, f.scope["c1|n1"]); got != `{"tat_ca_ncc":false,"ds_ncc":["","Dulux"]}` {
+	if got := js(t, f.scope["c1|n1"]); got != `{"tat_ca_ncc":false,"ds_ncc":["","Dulux"],"tai_khoan_ncc":false}` {
 		t.Errorf("chép phạm vi = %s", got)
 	}
 	if ru, _ := s.OwnerRules(ctx, n1, "qs"); ru == nil || ru.Denied("sanpham", sp("u_u2", "Dulux"), "gia_ban_le", "view") ||
@@ -473,7 +473,7 @@ func TestSupplierAccessHTTP(t *testing.T) {
 		t.Errorf("đích admin = %d %s", code, out)
 	}
 	code, out := call(adminA, "PUT", "/api/v1/users/u1/supplier-access", `{"all":false,"suppliers":["Dulux",""]}`)
-	if code != 200 || out != `{"ok":true,"result":{"all":false,"suppliers":["","Dulux"],"options":["","Dulux"]}}` {
+	if code != 200 || out != `{"ok":true,"result":{"all":false,"suppliers":["","Dulux"],"options":["","Dulux"],"supplierAccount":false}}` {
 		t.Errorf("PUT = %d %s", code, out)
 	}
 	if code, out2 := call(adminA, "GET", "/api/v1/users/u1/supplier-access", ""); code != 200 || out2 != out {

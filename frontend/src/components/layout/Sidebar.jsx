@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useSidebar } from '../../hooks/useSidebar'
@@ -7,7 +7,7 @@ import SidebarDock from './SidebarDock'
 import { useNavHidden } from '../../hooks/useNavHidden'
 import { DezonWordmark } from '../ui/DezonLogo'
 import { useChatUnreadTotal } from '../../pages/Chat/state/chatStore'
-import { useWorkSession } from '../../services/workSession'
+import { useWorkSession, otherAccounts, switchAccount, addAccount } from '../../services/workSession'
 import { ROLE_LBL, initials } from './Topbar'
 
 function NavIcon({ pathData }) {
@@ -54,19 +54,51 @@ function NavItem({ item, collapsed, badge = item.badge }) {
 }
 
 /* Tài khoản đang đăng nhập ở đáy sidebar (luôn hiện, kể cả tài khoản chỉ có QS + Cài đặt):
-   bấm avatar / tên mở Cài đặt > Tài khoản, nút bên cạnh Đăng xuất (như menu tài khoản ở thanh trên) */
+   bấm avatar / tên mở Cài đặt > Tài khoản, nút bên cạnh Đăng xuất (như menu tài khoản ở thanh trên).
+   Nút Chuyển tài khoản (phiếu IT #108): danh sách tài khoản khác đã đăng nhập trên trình duyệt này + Đăng nhập thêm tài khoản */
 function SidebarUser({ collapsed }) {
   const { me, congTy, logout } = useWorkSession()
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const out = e => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    const key = e => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', out)
+    document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', key) }
+  }, [open])
   if (!me) return null
+  const others = open ? otherAccounts() : []
   const name = me.hoTen || me.username || ''
   const cty = (congTy && congTy.ten) || (me.role === 'super' ? 'Toàn hệ thống' : '')
   const role = [ROLE_LBL[me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')
   return (
-    <div className={'sidebar-user' + (collapsed ? ' col' : '')}>
+    <div className={'sidebar-user' + (collapsed ? ' col' : '')} ref={box}>
+      {open && (
+        <div className="sidebar-acc" role="menu">
+          <div className="sidebar-acc-h">Chuyển tài khoản</div>
+          {others.map(a => (
+            <button key={a.uid} type="button" role="menuitem" className="sidebar-acc-i" onClick={() => switchAccount(a.uid)}>
+              <span className="sidebar-user-av">{initials(a.name)}</span>
+              <span className="sidebar-user-tx"><b>{a.name}</b><small>{[ROLE_LBL[a.role] || 'Nhân viên', a.cty].filter(Boolean).join(' · ')}</small></span>
+            </button>
+          ))}
+          {!others.length && <div className="sidebar-acc-empty">Chưa có tài khoản khác trên trình duyệt này.</div>}
+          <button type="button" role="menuitem" className="sidebar-acc-add" onClick={() => { setOpen(false); addAccount() }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            Đăng nhập thêm tài khoản
+          </button>
+        </div>
+      )}
       <Link to="/cai-dat?tab=account" className="sidebar-user-me" title={'Tài khoản: ' + name + (role ? ' (' + role + ')' : '')}>
         <span className="sidebar-user-av">{initials(name)}</span>
         {!collapsed && <span className="sidebar-user-tx"><b>{name}</b><small>{role}</small></span>}
       </Link>
+      <button type="button" className={'sidebar-user-out' + (open ? ' on' : '')} title="Chuyển tài khoản" aria-label="Chuyển tài khoản"
+        aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3l4 4-4 4M21 7H9M7 21l-4-4 4-4M3 17h12" /></svg>
+      </button>
       <button type="button" className="sidebar-user-out" title="Đăng xuất" aria-label="Đăng xuất" onClick={logout}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
       </button>
@@ -143,6 +175,15 @@ export default function Sidebar() {
         .sidebar-user-tx small { font-size: 11.5px; color: var(--sb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sidebar-user-out { width: 28px; height: 28px; flex: none; padding: 0; border: none; border-radius: 8px; background: none; color: var(--sb-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .sidebar-user-out:hover { background: var(--sb-hover); color: var(--danger); }
+        .sidebar-user-out.on, .sidebar-user-out[aria-label="Chuyển tài khoản"]:hover { background: var(--sb-hover); color: var(--sb-strong); }
+        .sidebar-user { position: relative; }
+        .sidebar-acc { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 60; padding: 6px; border: 1px solid var(--sb-border); border-radius: 12px; background: var(--surface); box-shadow: 0 14px 40px rgba(15,23,42,.14); display: flex; flex-direction: column; gap: 2px; }
+        .sidebar-acc-h { padding: 4px 8px 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--sb-muted); }
+        .sidebar-acc-i, .sidebar-acc-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: none; border-radius: 8px; background: none; color: var(--sb-text); font: inherit; text-align: left; cursor: pointer; }
+        .sidebar-acc-i:hover, .sidebar-acc-add:hover { background: var(--sb-hover); }
+        .sidebar-acc-add { margin-top: 4px; border-top: 1px solid var(--sb-border); border-radius: 0 0 8px 8px; padding-top: 10px; font-size: 13px; font-weight: 600; color: var(--sb-strong); }
+        .sidebar-user.col .sidebar-acc { position: fixed; left: 84px; right: auto; bottom: 16px; width: 240px; }
+        .sidebar-acc-empty { padding: 4px 8px; font-size: 12px; color: var(--sb-muted); }
       `}</style>
 
       <div

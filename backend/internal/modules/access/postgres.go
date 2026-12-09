@@ -189,16 +189,16 @@ func nccFilter(congTyID, uid string) string {
 
 func (r *pgRepo) SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error) {
 	// NoScope: AccessChecker được gọi cả khi ngữ cảnh chưa có công ty / super xem công ty khác; công ty ghi rõ trong filter
-	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "tat_ca_ncc,ds_ncc", Filter: nccFilter(congTyID, uid),
+	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "tat_ca_ncc,ds_ncc,tai_khoan_ncc", Filter: nccFilter(congTyID, uid),
 		Limit: 1, NoScope: true}))
 }
 
-func (r *pgRepo) SaveSupplierScope(ctx context.Context, congTyID, uid string, all bool, suppliers []string, by, at string) error {
+func (r *pgRepo) SaveSupplierScope(ctx context.Context, congTyID, uid string, all, seller bool, suppliers []string, by, at string) error {
 	list := make([]any, len(suppliers))
 	for i, x := range suppliers {
 		list[i] = x
 	}
-	row := omap.Of("tat_ca_ncc", all, "ds_ncc", list, "nguoi_sua", by, "cap_nhat", at)
+	row := omap.Of("tat_ca_ncc", all, "ds_ncc", list, "tai_khoan_ncc", seller, "nguoi_sua", by, "cap_nhat", at)
 	f := nccFilter(congTyID, uid)
 	// NoScope: super lưu cho công ty bất kỳ; công ty ghi rõ trong filter / dòng thêm
 	up, err := r.db.Update(ctx, tblNcc, f, row, database.Opt{NoScope: true})

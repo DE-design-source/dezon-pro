@@ -30,6 +30,44 @@ function rememberUid(me) {
   lastUid = uidOf(me)
   try { if (lastUid) localStorage.setItem('qs_user', lastUid) } catch (e) { /* bỏ qua */ }
 }
+/* Chuyển nhanh tài khoản (phiếu IT #108): các phiên đã đăng nhập trên trình duyệt này {uid, token, name, role, cty}, mới nhất
+   đứng đầu, tối đa ACC_MAX. Token nằm cùng chỗ với qs_token (localStorage); đăng xuất / hết phiên thì bỏ khỏi danh sách. */
+const ACC_KEY = 'qs_accounts'
+const ACC_MAX = 5
+function readAccounts() {
+  try {
+    const a = JSON.parse(localStorage.getItem(ACC_KEY) || '[]')
+    return Array.isArray(a) ? a.filter(x => x && x.uid && x.token) : []
+  } catch (e) { return [] }
+}
+function writeAccounts(a) { try { localStorage.setItem(ACC_KEY, JSON.stringify(a.slice(0, ACC_MAX))) } catch (e) { /* bỏ qua */ } }
+function saveAccount(me, congTy, token) {
+  const uid = uidOf(me)
+  if (!uid || !token) return
+  const row = { uid, token, name: me.hoTen || me.username || '', role: me.role || '', cty: (congTy && congTy.ten) || '' }
+  writeAccounts([row, ...readAccounts().filter(x => x.uid !== uid)])
+}
+const dropAccount = test => writeAccounts(readAccounts().filter(x => !test(x)))
+/* Tài khoản khác đã đăng nhập trên trình duyệt này (để chuyển nhanh) */
+export const otherAccounts = () => readAccounts().filter(x => x.uid !== uidOf(S.me))
+/* Chuyển sang tài khoản uid: gửi hết hàng đợi của QS, đổi token rồi nạp lại trang (store QS / Chat bắt đầu lại theo người mới) */
+export async function switchAccount(uid) {
+  const acc = readAccounts().find(x => x.uid === uid)
+  if (!acc) return
+  try { await qsStore.flushBeforeLogout() } catch (e) { /* bỏ qua */ }
+  writeToken(acc.token)
+  window.location.reload()
+}
+/* Đăng nhập thêm tài khoản: giữ phiên hiện tại trong danh sách (không thu hồi ở máy chủ), về màn đăng nhập */
+export async function addAccount() {
+  try { await qsStore.flushBeforeLogout() } catch (e) { /* bỏ qua */ }
+  writeToken('')
+  curToken = ''
+  startSeq++
+  qsStore.clearSession()
+  set({ auth: 'login', me: null, congTy: null, error: '' })
+}
+
 function forgetOtherUser(me) {
   const last = readLastUid()
   if (last && uidOf(me) && uidOf(me) !== last) qsStore.clearSession()
@@ -38,7 +76,7 @@ const set = patch => {
   const prev = S.auth
   S = { ...S, ...patch }
   subs.forEach(f => f())
-  if (patch.auth === 'ready') { rememberUid(S.me); qsStore.adoptSession(S.me, S.congTy); emit('ready') }
+  if (patch.auth === 'ready') { rememberUid(S.me); saveAccount(S.me, S.congTy, readToken()); qsStore.adoptSession(S.me, S.congTy); emit('ready') }
   else if (patch.auth === 'login' && prev !== 'login') emit('login')
 }
 let started = null
@@ -72,7 +110,7 @@ function start() {
 
 if (typeof window !== 'undefined') {
   // token hết hạn ở bất kỳ lệnh gọi nào (http.js phát 'qs:noauth') -> về màn đăng nhập chung (store QS tự dừng phần của nó)
-  window.addEventListener('qs:noauth', e => { curToken = ''; set({ auth: 'login', me: null, congTy: null, error: (e.detail && e.detail.message) || '' }) })
+  window.addEventListener('qs:noauth', e => { const t = curToken; if (t) dropAccount(x => x.token === t); curToken = ''; set({ auth: 'login', me: null, congTy: null, error: (e.detail && e.detail.message) || '' }) })
   /* Tab khác đăng xuất / đăng nhập (sự kiện 'storage' chỉ tới các tab KHÁC tab vừa ghi, không lặp qua lại):
      token bị xoá -> màn đăng nhập + dọn store QS; token đổi -> kiểm tra lại me / congTy, 'dezon:auth' ready báo người dùng mới */
   window.addEventListener('storage', e => {
@@ -111,6 +149,8 @@ export function logout() {
   loggingOut = (async () => {
     try { await qsStore.flushBeforeLogout() } catch (e) { /* bỏ qua */ }
     try { await qsApi.logout() } catch (e) { /* phiên đã hết thì thôi */ }
+    const uid = uidOf(S.me)
+    dropAccount(x => x.uid === uid)
     writeToken('')
     qsStore.clearSession()
     set({ auth: 'login', me: null, congTy: null, error: '' })

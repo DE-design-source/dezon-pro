@@ -392,7 +392,7 @@ func (s *Service) CatRules(ctx context.Context, a *actor.Actor, module string) (
 func (s *Service) CatalogOut() *omap.Map { return catOut }
 
 // Me: {grants: quyền thực, grantable: quyền được phép cấp cho người khác (super: mọi thứ; admin, subadmin: quyền thực của
-// mình; nhân viên: {})}.
+// mình; nhân viên: {}), supplierAccount: true chỉ khi là tài khoản nhà cung cấp}.
 func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, msgNoAuth, "NOAUTH")
@@ -405,7 +405,18 @@ func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a.CanManageStaff() {
 		grantable = eff.Out()
 	}
-	return omap.Of("grants", eff.Out(), "grantable", grantable), nil
+	out := omap.Of("grants", eff.Out(), "grantable", grantable)
+	// tài khoản nhà cung cấp (supplier.go, migration 0084): thêm supplierAccount: true, client chọn sẵn ngành hàng ở Nhập dữ liệu
+	if !a.IsAdmin() && jsval.Str(a.CT) != "" {
+		st, err := s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+		if err != nil {
+			return nil, err
+		}
+		if st.seller {
+			out.Set("supplierAccount", true)
+		}
+	}
+	return out, nil
 }
 
 func rawOrNil(row *omap.Map) any {

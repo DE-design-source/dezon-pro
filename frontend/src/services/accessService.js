@@ -30,7 +30,7 @@ function set(patch) {
 function reset() {
   seq++
   loading = null
-  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '' })
+  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false })
 }
 
 /* Nạp quyền thực của phiên hiện tại; lời gọi cũ (đổi phiên giữa chừng) bị bỏ */
@@ -39,12 +39,13 @@ export function reloadAccess() {
   if (s.auth !== 'ready' || !s.me) { reset(); return Promise.resolve(A) }
   const my = ++seq
   const uid = uidOf(s.me)
-  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid })
+  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false })
   loading = qsApi.getMyAccess().then(r => {
     if (my !== seq) return A
     // quyền không đổi: giữ object cũ để không báo đổi quyền (vẽ lại / nạp lại) vô ích
     const keep = (old, v) => (A.ready && JSON.stringify(old) === JSON.stringify(v) ? old : v)
-    set({ ready: true, grants: keep(A.grants, (r && r.grants) || EMPTY), grantable: keep(A.grantable, (r && r.grantable) || EMPTY), error: '', uid })
+    set({ ready: true, grants: keep(A.grants, (r && r.grants) || EMPTY), grantable: keep(A.grantable, (r && r.grantable) || EMPTY), error: '', uid,
+      supplierAccount: !!(r && r.supplierAccount) })
     return A
   }, e => {
     if (my !== seq) return A
@@ -222,7 +223,7 @@ export function useAccess() {
   return {
     ready: a.ready && !!s.me && a.uid === uidOf(s.me),
     can, canItem, canCat, canCatItem, hasCats, tabs,
-    grants: a.grants, grantable: a.grantable, error: a.error,
+    grants: a.grants, grantable: a.grantable, error: a.error, supplierAccount: !!a.supplierAccount,
     reload: reloadAccess,
   }
 }

@@ -3,6 +3,7 @@ import { useQs } from '../../state/QsData'
 import { IMP_LOAI, coSpec_, nganhCuaSP_, specNganh_ } from '../../lib/productFields'
 import { ptTemplateNew_, dtSync_, dtVals_, ctSyncTemplate_ } from '../../lib/phantho'
 import { pad2 } from '../../lib/format'
+import { useAccess } from '../../../../services/accessService'
 
 /* Thư viện công tác phần thô sau khi gộp dữ liệu CSDL (PT_TEMPLATE của bản gốc sau dtSync_ + ctSyncTemplate_).
    Số mục không phụ thuộc số liệu dự toán nên dùng số liệu mặc định của từng bộ. */
@@ -34,6 +35,16 @@ export default function NganhSel({ loai, onPick, specs }) {
   }, [products, specs])
   const ptN = useMemo(() => ptLibCount_(ptLibrary_(congTac)), [congTac])
   const count = v => (v === 'pt' ? ptN : dem[coSpec_(v) ? v : 'den'])
+  // Tài khoản nhà cung cấp (phiếu IT #106): chỉ hiện ngành có sản phẩm của mình, tự chọn ngành nhiều sản phẩm nhất một lần
+  const seller = !!useAccess().supplierAccount
+  const coSP = seller && IMP_LOAI.some(x => x[0] !== 'pt' && count(x[0]) > 0)
+  const auto = useRef(false)
+  useEffect(() => {
+    if (!coSP || auto.current) return
+    auto.current = true
+    const best = IMP_LOAI.filter(x => x[0] !== 'pt').reduce((b, x) => (count(x[0]) > count(b) ? x[0] : b), loai)
+    if (best !== loai) onPick(best)
+  }, [coSP])   // eslint-disable-line react-hooks/exhaustive-deps
   const ten = (IMP_LOAI.filter(x => x[0] === loai)[0] || ['', ''])[1]
 
   useEffect(() => {
@@ -70,7 +81,7 @@ export default function NganhSel({ loai, onPick, specs }) {
       {open && (
         <div ref={popRef} className="qsi-fltpop qsi-bgtree qsi-ngpop">
           <div className="qsi-bgt-h"><b>Chọn ngành hàng</b><button className="qsi-colpop-x" onClick={() => setOpen(false)}>✕</button></div>
-          <div className="qsi-bgt-b">{IMP_LOAI.filter(x => x[0] !== 'son2' || loai === 'son2' || specNganh_('son2', specs)).map(x => {
+          <div className="qsi-bgt-b">{IMP_LOAI.filter(x => (x[0] !== 'son2' || loai === 'son2' || specNganh_('son2', specs)) && (!coSP || x[0] === loai || (x[0] !== 'pt' && count(x[0]) > 0))).map(x => {
             const on = loai === x[0]
             return (
               <div key={x[0]} className={'qsi-bgt-i qsi-lvl1' + (on ? ' qsi-on' : '')} onClick={() => { setOpen(false); onPick(x[0]) }}>

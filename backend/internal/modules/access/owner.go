@@ -266,6 +266,13 @@ func (r ownerRules) Has(owner string) bool {
 // purchasing (userRuler).
 func (r ownerRules) HasUserRules() bool { return len(r.by) > 0 }
 
+// HidesRow: người xem là tài khoản nhà cung cấp (migration 0084) và dòng có khoá chủ owner (contracts.OwnerKey của sản phẩm,
+// hoặc OwnerKey("", nhà cung cấp) của dòng bóc tách) thuộc nhà cung cấp chưa mở, không do người xem tạo -> bỏ cả dòng.
+// Tuỳ chọn của contracts.OwnerRules: module tự khai interface rowHider như userRuler.
+func (r ownerRules) HidesRow(owner string) bool {
+	return r.ncc != nil && r.ncc.seller && r.ncc.hides(owner)
+}
+
 // ownerCacheKey: khoá bộ đệm theo request của luật theo người tạo (đọc mọi dòng của người xem 1 lần).
 const ownerCacheKey = "access.owner:"
 
@@ -379,7 +386,7 @@ func (s *Service) OwnerRules(ctx context.Context, a *actor.Actor, module string)
 			return nil, err
 		}
 		if !st.all {
-			ncc = &nccScope{viewer: ownerKey(a.U), open: st.open}
+			ncc = &nccScope{viewer: ownerKey(a.U), open: st.open, seller: st.seller}
 		}
 	}
 	if len(by) == 0 && ncc == nil {
@@ -580,7 +587,7 @@ func (s *Service) InheritOwnerRules(ctx context.Context, creator *actor.Actor, n
 		reqcache.Forget(ctx, ownerCacheKey)
 	}
 	if ncc.has {
-		if err := s.ncc.SaveSupplierScope(ctx, ct, vid, ncc.all, ncc.list, creator.U, s.now()); err != nil {
+		if err := s.ncc.SaveSupplierScope(ctx, ct, vid, ncc.all, ncc.seller, ncc.list, creator.U, s.now()); err != nil {
 			return nccMigErr(err)
 		}
 		reqcache.Forget(ctx, nccCacheKey)

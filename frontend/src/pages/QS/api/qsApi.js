@@ -169,7 +169,8 @@ export const getUserOwnerAccess = (id, signal) => get('/users/' + enc(id) + '/ow
 export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id) + '/owner-access', { rules: rules || [] }, signal)
 /* Giá theo nhà cung cấp (N47): {all, suppliers: [tên NCC, "" = Chưa ghi NCC], options: [NCC đang có trên sản phẩm, "" đứng đầu]} */
 export const getUserSupplierAccess = (id, signal) => get('/users/' + enc(id) + '/supplier-access', null, signal)
-export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access', { all: !!(v && v.all), suppliers: (v && v.suppliers) || [] }, signal)
+export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access',
+  { all: !!(v && v.all), suppliers: (v && v.suppliers) || [], ...(v && v.supplierAccount != null ? { supplierAccount: !!v.supplierAccount } : {}) }, signal)
 
 /* ---- Báo cáo (super) ---- */
 export const baoCaoNhapSP = (opts, signal) => post('/reports/new-products', opts || {}, signal)

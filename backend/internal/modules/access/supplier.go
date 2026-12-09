@@ -5,7 +5,9 @@ package access
 // Không có dòng = chưa mở nhà cung cấp nào: chỉ thấy giá sản phẩm do chính mình tạo. Admin công ty và super không bị giới hạn.
 // Áp qua contracts.OwnerRules (owner.go): khoá chủ của sản phẩm là contracts.OwnerKey(người tạo, nhà cung cấp); nhà cung cấp
 // chưa mở + người tạo khác người xem -> bỏ Xem nhóm giá của tab sanpham, bỏ Sửa nha_cung_cap (không tự đổi NCC để mở giá).
-// Dòng lưu: {cong_ty_id, tai_khoan_id, tat_ca_ncc, ds_ncc}; route GET / PUT /api/v1/users/:id/supplier-access.
+// Dòng lưu: {cong_ty_id, tai_khoan_id, tat_ca_ncc, ds_ncc, tai_khoan_ncc}; route GET / PUT /api/v1/users/:id/supplier-access.
+// tai_khoan_ncc (migration 0084, phiếu IT #103-#106, #108): tài khoản nhà cung cấp chỉ THẤY sản phẩm của nhà cung cấp đã mở
+// (hoặc do mình tạo) và dự án do mình tạo / có dòng của các nhà cung cấp đó (ownerRules.HidesRow, materials + projects).
 
 import (
 	"context"
@@ -24,7 +26,7 @@ import (
 
 // Thông báo lỗi của giá theo nhà cung cấp.
 const (
-	msgNccShape     = `Giá theo nhà cung cấp phải có dạng {"all": true | false, "suppliers": ["tên nhà cung cấp", ...]}`
+	msgNccShape     = `Giá theo nhà cung cấp phải có dạng {"all": true | false, "suppliers": ["tên nhà cung cấp", ...], "supplierAccount": true | false}`
 	msgNccAdmin     = "Giới hạn giá theo nhà cung cấp chỉ áp cho nhân viên và Admin phụ"
 	msgNccMig       = "Chưa có bảng giá theo nhà cung cấp (migration 0079_access_supplier_scopes). "
 	msgNccTooMany   = "Quá nhiều nhà cung cấp (tối đa 2000)"
@@ -62,6 +64,7 @@ func nccLabel(s string) string {
 type nccScope struct {
 	viewer string
 	open   map[string]bool
+	seller bool // tài khoản nhà cung cấp: bỏ hẳn dòng sản phẩm bị ẩn giá (ownerRules.HidesRow)
 }
 
 // hides: khoá chủ key là của sản phẩm (contracts.OwnerNcc), người tạo khác người xem, nhà cung cấp chưa mở.
@@ -90,6 +93,7 @@ func (n *nccScope) denied(tab, key, item, action string) bool {
 // nccRow: phạm vi đã lưu của 1 tài khoản; has = có dòng.
 type nccRow struct {
 	has, all bool
+	seller   bool // tai_khoan_ncc
 	list     []string
 	open     map[string]bool
 }
@@ -110,7 +114,7 @@ func (s *Service) nccState(ctx context.Context, uid, ct string) (nccRow, error) 
 	}
 	out := nccRow{open: map[string]bool{}}
 	if r != nil {
-		out.has, out.all = true, r.Val("tat_ca_ncc") == true
+		out.has, out.all, out.seller = true, r.Val("tat_ca_ncc") == true, r.Val("tai_khoan_ncc") == true
 		arr, _ := r.Val("ds_ncc").([]any)
 		raw := make([]string, 0, len(arr))
 		for _, x := range arr {
@@ -170,13 +174,13 @@ func (s *Service) SupplierAccess(ctx context.Context, a *actor.Actor, id string)
 
 func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, error) {
 	ct, uid := jsval.Str(u.Val("cong_ty_id")), jsval.Str(u.Val("id"))
-	all, list := true, []string{}
+	all, seller, list := true, false, []string{}
 	if r := roleOf(u); r != "admin" && r != "super" {
 		st, err := s.nccState(ctx, uid, ct)
 		if err != nil {
 			return nil, err
 		}
-		all, list = st.all, st.list
+		all, seller, list = st.all, st.seller, st.list
 	}
 	opts := []string{""}
 	if s.ncc != nil && ct != "" {
@@ -193,14 +197,14 @@ func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, erro
 		}
 		opts = nccClean(opts)
 	}
-	return omap.Of("all", all, "suppliers", strsOut(list), "options", strsOut(opts)), nil
+	return omap.Of("all", all, "suppliers", strsOut(list), "options", strsOut(opts), "supplierAccount", seller), nil
 }
 
 // SetSupplierAccess: đặt giá theo nhà cung cấp của tài khoản id (nhân viên / Admin phụ; admin công ty / super -> 400). all: bool;
 // suppliers: mảng tên (null / thiếu = []), lưu đã bỏ khoảng trắng đầu cuối, bỏ lặp. Ai sửa được: như PUT /users/:id/access.
 // Người gọi là subadmin chưa được xem mọi nhà cung cấp: chỉ mở được nhà cung cấp trong phạm vi của mình (cái tài khoản đích đang
 // có thì giữ được), không bật được "Tất cả" nếu đích chưa có -> 403.
-func (s *Service) SetSupplierAccess(ctx context.Context, a *actor.Actor, id string, all, suppliers any) (*omap.Map, error) {
+func (s *Service) SetSupplierAccess(ctx context.Context, a *actor.Actor, id string, all, suppliers, seller any) (*omap.Map, error) {
 	u, err := s.targetUser(ctx, a, id, true)
 	if err != nil {
 		return nil, err
@@ -233,6 +237,17 @@ func (s *Service) SetSupplierAccess(ctx context.Context, a *actor.Actor, id stri
 	if len(list) > nccMax {
 		return nil, apperr.BadRequest(msgNccTooMany)
 	}
+	sellerB, ok := seller.(bool)
+	if !ok && !jsval.IsNullish(seller) {
+		return nil, apperr.BadRequest(msgNccShape)
+	}
+	if !ok { // không gửi supplierAccount: giữ cờ đang lưu
+		cur, err := s.nccState(ctx, vid, ct)
+		if err != nil {
+			return nil, err
+		}
+		sellerB = cur.seller
+	}
 	if a.IsSubAdmin() {
 		mine, err := s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
 		if err != nil {
@@ -256,7 +271,7 @@ func (s *Service) SetSupplierAccess(ctx context.Context, a *actor.Actor, id stri
 	if s.ncc == nil {
 		return nil, apperr.New(msgNccMig + apperr.HDMig)
 	}
-	if err := s.ncc.SaveSupplierScope(ctx, ct, vid, allB, list, a.U, s.now()); err != nil {
+	if err := s.ncc.SaveSupplierScope(ctx, ct, vid, allB, sellerB, list, a.U, s.now()); err != nil {
 		return nil, nccMigErr(err)
 	}
 	reqcache.Forget(ctx, nccCacheKey)

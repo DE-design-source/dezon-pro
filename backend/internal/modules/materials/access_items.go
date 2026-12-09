@@ -183,6 +183,7 @@ func (s *Service) VisibleProductsErr(ctx context.Context, a *actor.Actor, list [
 	if err != nil {
 		return nil, err
 	}
+	list = locDong(chu, list, chuSP)
 	if an != 0 {
 		list = s.anDS(ctx, an, list)
 	}
@@ -212,6 +213,7 @@ func (s *Service) visibleAny(ctx context.Context, a *actor.Actor, list []any, nh
 	if an == 0 && chu == nil {
 		return list, nil
 	}
+	list = locDong(chu, list, chuAny)
 	ms := make([]*omap.Map, len(list))
 	for i, p := range list {
 		ms[i] = jsval.AsMap(p)
@@ -259,6 +261,9 @@ func (s *Service) GetDbProductFor(ctx context.Context, a *actor.Actor, key any) 
 	chu, err := s.luatChu(ctx, a)
 	if err != nil {
 		return nil, err
+	}
+	if anDong(chu, chuDong(r)) { // tài khoản nhà cung cấp: như không có sản phẩm
+		return nil, nil
 	}
 	out := r
 	if an != 0 {

@@ -25,7 +25,7 @@ function Tick({ on, lock, label, onClick }) {
    all, sel (Set tên NCC, "" = Chưa ghi NCC), onAll(bool), onSel(Set), onRetry(), unlimited (đích là quản trị / super), note.
    cap ({all, suppliers}) = phạm vi của Admin phụ đang sửa: chỉ mở được trong phạm vi đó (máy chủ cũng chặn).
    moved: super đang chuyển tài khoản sang công ty khác (danh sách là của công ty cũ, không chọn ở bước này) */
-export default function SupplierScope({ st, all, sel, onAll, onSel, onRetry, unlimited = false, moved = false, note = '' }) {
+export default function SupplierScope({ st, all, sel, onAll, onSel, seller = false, onSeller, onRetry, unlimited = false, moved = false, note = '' }) {
   const [q, setQ] = useState('')
   const opts = st.options || []
   // NCC đã lưu mà không còn sản phẩm nào vẫn hiện để bỏ được; "" luôn đứng đầu
@@ -65,6 +65,15 @@ export default function SupplierScope({ st, all, sel, onAll, onSel, onRetry, unl
           <button type="button" className="qsa-btn sm" onClick={onRetry}>Thử lại</button></div>
       ) : st.phase !== 'ready' ? <div className="qsa-empty" style={{ padding: 14 }}>Đang tải…</div> : (
         <>
+          {onSeller ? (
+            <label className={`qsa-ck${seller ? ' on' : ''}`}>
+              <Tick on={!!seller} label="Tài khoản nhà cung cấp" onClick={() => onSeller(!seller)} />
+              Tài khoản nhà cung cấp: chỉ thấy sản phẩm, dự án của các nhà cung cấp được mở dưới đây
+            </label>
+          ) : null}
+          {seller && all ? (
+            <div className="qsa-am-note warn"><QsIcon name="lock" size={13} /><span>Đang mở tất cả nhà cung cấp nên tài khoản vẫn thấy mọi sản phẩm. Bỏ "Tất cả" và chọn nhà cung cấp của tài khoản.</span></div>
+          ) : null}
           <label className={`qsa-ck${all ? ' on' : ''}${allLock ? ' dis' : ''}`}
             title={allLock ? 'Bạn chưa được mở mọi nhà cung cấp nên không cấp được mục này' : undefined}>
             <Tick on={!!all} lock={allLock} label="Mở giá tất cả nhà cung cấp, kể cả nhà cung cấp thêm sau" onClick={() => onAll(!all)} />

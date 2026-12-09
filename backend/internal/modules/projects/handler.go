@@ -17,8 +17,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.Register("bootstrap", rpc.Login, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
 		return s.BootstrapFor(ctx, a, args.ArgU(0))
 	})
-	reg.Register("getProjects", rpc.Login, func(ctx context.Context, _ *actor.Actor, _ rpc.Args) (any, error) {
-		return s.GetProjects(ctx)
+	reg.Register("getProjects", rpc.Login, func(ctx context.Context, a *actor.Actor, _ rpc.Args) (any, error) {
+		return s.GetProjectsFor(ctx, a)
 	})
 	reg.Register("createProject", rpc.Login, s.accRPC("create", "QS > Dự án", accProjCreate, func(ctx context.Context, _ *actor.Actor, args rpc.Args) (any, error) {
 		return s.CreateProject(ctx, args.ArgU(0))
@@ -92,7 +92,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g := v1.Group("/projects", middleware.RequireLogin())
 	g.GET("", func(c *gin.Context) {
-		r, err := s.GetProjects(c.Request.Context())
+		r, err := s.GetProjectsFor(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
 	g.POST("", s.accMW("create", "QS > Dự án", accProjCreate), func(c *gin.Context) {

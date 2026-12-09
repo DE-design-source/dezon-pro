@@ -140,6 +140,7 @@ func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]
 		}
 		ds = loc
 	}
+	ds = locDong(chu, ds, chuAny)
 	type cot struct {
 		header, col string
 		width       float64

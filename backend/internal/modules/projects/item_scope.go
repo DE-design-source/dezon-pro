@@ -173,6 +173,11 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
+	if mo, limited, err := s.duAnThay(ctx, a); err != nil {
+		return nil, err
+	} else if limited { // tài khoản nhà cung cấp (supplier_scope.go)
+		out.Set("projects", locDuAn(jsval.AsArray(out.Val("projects")), mo))
+	}
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, err
