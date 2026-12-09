@@ -158,7 +158,9 @@ export function downscaleImage_(file, maxDim, quality){
           var scale=Math.min(1,(maxDim||1600)/Math.max(w,h||1));
           var nw=Math.max(1,Math.round(w*scale)), nh=Math.max(1,Math.round(h*scale));
           var c=document.createElement('canvas'); c.width=nw; c.height=nh;
-          c.getContext('2d').drawImage(img,0,0,nw,nh);
+          var g=c.getContext('2d');
+          g.fillStyle='#fff'; g.fillRect(0,0,nw,nh);   // ảnh tách nền (PNG trong suốt) sang JPEG: nền trắng thay vì đen
+          g.drawImage(img,0,0,nw,nh);
           URL.revokeObjectURL(url);
           var out=c.toDataURL('image/jpeg', quality||0.82);
           if(out.length>5.5e6){ out=c.toDataURL('image/jpeg',0.6); }

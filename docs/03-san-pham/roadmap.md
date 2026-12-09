@@ -483,6 +483,7 @@
 
 - Tải ảnh sản phẩm: chọn file, kéo-thả, dán Ctrl+V
 - Tự thu nhỏ và nén ảnh trước khi tải
+- Ảnh tách nền (PNG trong suốt) nén ra nền trắng thay vì đen; lệnh `go run ./cmd/fixbg` đổi nền đen của ảnh đã đăng sang trắng (có sao lưu, mặc định chạy thử) (2026-12-09, local, chưa deploy)
 - Tự thử lại khi tải ảnh lỗi mạng
 - Dán link ảnh có sẵn thay cho tải lên
 - Hình đại diện một ảnh, hình chi tiết nhiều ảnh
