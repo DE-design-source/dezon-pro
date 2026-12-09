@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -573,6 +574,12 @@ var dzInfoKeys = [][2]string{
 	{"NHIẾP ẢNH GIA", "nhiepAnhGia"}, {"NHIẾP ẢNH", "nhiepAnhGia"},
 }
 
+// dzFutureYear: năm hoàn thiện sau năm nay (giờ VN) - dự án đã hoàn thành nên là gõ nhầm trên dezon.vn (phiếu IT #88: 2032), không lấy.
+func dzFutureYear(v string, now time.Time) bool {
+	y := jsval.ParseInt(strings.TrimSpace(v), 10)
+	return y > float64(now.UTC().Add(7*time.Hour).Year())
+}
+
 // dzIntroMax: số ký tự tối đa của phần giới thiệu ghi vào ghi chú.
 const dzIntroMax = 4000
 
@@ -591,6 +598,9 @@ func dzFields(it dzItem, d dzDetail) *omap.Map {
 	put("phanKhuc", dzCategory(d.Category, it.Title, it.Classes))
 	put("diaChi", dzAddress(d.Province, d.Country, d.Info["ĐỊA ĐIỂM"]))
 	for _, p := range dzInfoKeys {
+		if p[1] == "namHoanThien" && dzFutureYear(d.Info[p[0]], time.Now()) {
+			continue
+		}
 		put(p[1], d.Info[p[0]])
 	}
 	put("ghiChu", dzIntro(it.Content, dzIntroMax))

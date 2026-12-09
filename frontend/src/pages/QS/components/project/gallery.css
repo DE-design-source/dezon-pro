@@ -387,7 +387,10 @@
 .qs-pd-spgrid{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px;}
 .qs-pd-spcard{display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); min-width:0;}
 .qs-pd-spcard:hover{border-color:var(--dash-accent-border); box-shadow:0 8px 22px rgba(15,40,80,.08);}
-.qs-pd-spcard .img{display:flex; justify-content:center; padding:8px; border:none; border-radius:9px; background:var(--dash-soft); cursor:zoom-in;}
+.qs-pd-spcard .img{display:flex; justify-content:center; padding:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; aspect-ratio:1; background:var(--surface-alt); cursor:zoom-in;}
+/* phiếu IT #102: ảnh lấp kín khung vuông (không còn ô trắng nằm trong nền xám) */
+.qs-pd-spcard .img .qsc-thumb{width:100%; height:100%; border-radius:0;}
+.qs-pd-spcard .img .qsc-thumb img{object-fit:cover;}
 .qs-pd-spcard > b{font-size:13.5px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:4px;}
 .qs-pd-spcard .br{font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .qs-pd-spcard .ft{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:auto; padding-top:6px; border-top:1px solid var(--border); font-size:12.5px; color:var(--text-muted);}

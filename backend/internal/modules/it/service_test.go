@@ -20,11 +20,27 @@ import (
 // ---- đồ giả ----
 
 type fakeRepo struct {
-	tickets map[float64]*omap.Map
-	assets  map[float64]*omap.Map
-	staff   []*omap.Map
-	nextID  float64
-	allRead int // số lần đọc mọi yêu cầu của công ty (ListTickets nil)
+	tickets  map[float64]*omap.Map
+	assets   map[float64]*omap.Map
+	staff    []*omap.Map
+	nextID   float64
+	allRead  int // số lần đọc mọi yêu cầu của công ty (ListTickets nil)
+	comments []*omap.Map
+}
+
+func (f *fakeRepo) ListComments(ctx context.Context, ticketID float64) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for _, r := range f.comments {
+		if jsval.ToNumber(r.Val("yeu_cau_id")) == ticketID {
+			out = append(out, r.Clone())
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) InsertComment(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	r := row.Clone().Set("id", float64(len(f.comments)+1))
+	f.comments = append(f.comments, r)
+	return r.Clone(), nil
 }
 
 func newFake() *fakeRepo {
@@ -779,6 +795,22 @@ func TestCachLyCongTyIT_DB(t *testing.T) {
 	if rows, err := db.Update(ctxA, "it_yeu_cau", database.Eq("id", idB), omap.Of("tieu_de", "ZZ_it_hack")); err != nil || len(rows) != 0 {
 		t.Errorf("lớp dữ liệu cho A sửa yêu cầu của B: %v %v", rows, err)
 	}
+	// bình luận (migration 0085): B viết, A không đọc / không viết được, lớp dữ liệu của A không thấy dòng của B
+	if _, err := sb.AddComment(ctxB, aB, idB, omap.Of("body", "ZZ_it bình luận B")); err != nil {
+		t.Fatal(err)
+	}
+	if cl, err := sb.ListComments(ctxB, aB, idB); err != nil || len(cl.(*omap.Map).Val("comments").([]any)) != 1 {
+		t.Errorf("B đọc bình luận của mình: %v %v", cl, err)
+	}
+	if _, err := sa.ListComments(ctxA, aA, idB); status(err) != 404 {
+		t.Errorf("A đọc bình luận yêu cầu của B phải 404: %v", err)
+	}
+	if _, err := sa.AddComment(ctxA, aA, idB, omap.Of("body", "ZZ_it hack")); status(err) != 404 {
+		t.Errorf("A bình luận yêu cầu của B phải 404: %v", err)
+	}
+	if rows, err := db.Select(ctxA, "it_binh_luan", database.SelectOpt{Filter: database.Eq("yeu_cau_id", idB)}); err != nil || len(rows) != 0 {
+		t.Errorf("lớp dữ liệu cho A đọc bình luận của B: %v %v", rows, err)
+	}
 	al, err := sa.ListAssets(ctxA, aA)
 	if err != nil {
 		t.Fatal(err)
@@ -879,5 +911,92 @@ func TestKeoTheDoiCot(t *testing.T) {
 	}
 	if st := f.tickets[1].Val("trang_thai"); st != "hoanthanh" {
 		t.Errorf("bị 403 mà trạng thái đổi thành %v", st)
+	}
+}
+
+// Bình luận: ai xem được yêu cầu (người gửi, người được giao, phòng IT) thì đọc / viết được; người ngoài 404;
+// báo người yêu cầu + người được giao + người đã bình luận, trừ người viết.
+func TestBinhLuan(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 1.0, "username", "user-u1"), omap.Of("id", 2.0, "username", "mai"),
+		omap.Of("id", 3.0, "username", "user-u3"), omap.Of("id", 4.0, "username", "tuan"),
+	}
+	n := &fakeNotifier{}
+	s := newSvc(f, "")
+	s.notifier = n
+	ctx1, a1 := ctxAs("u1", "user", "ct-1")
+	tk, err := s.CreateTicket(ctx1, a1, omap.Of("title", "Máy in", "roles", as(
+		omap.Of("label", "Thực hiện", "people", as(omap.Of("name", "Mai", "username", "mai"))))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := tk.(*omap.Map).Val("id").(float64)
+	n.got = nil
+
+	ctx2, a2 := ctxAs("u2", "user", "ct-1")
+	a2.U = "mai"
+	if _, err := s.AddComment(ctx2, a2, id, omap.Of("body", "  ")); status(err) != 400 {
+		t.Errorf("bình luận rỗng phải 400: %v", err)
+	}
+	if _, err := s.AddComment(ctx2, a2, id, omap.Of("images", as(omap.Of("name", "x.png", "data", "data:text/html;base64,PGI+")))); status(err) != 400 {
+		t.Errorf("ảnh sai loại phải 400: %v", err)
+	}
+	if _, err := s.AddComment(ctx2, a2, id, omap.Of("body", strings.Repeat("a", 4001))); status(err) != 400 {
+		t.Errorf("bình luận 4001 ký tự phải 400: %v", err)
+	}
+	c, err := s.AddComment(ctx2, a2, id, omap.Of("body", " Đã thay mực "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, c); got != `{"id":1,"author":"An Nguyễn","username":"mai","body":"Đã thay mực","images":[],"at":"2026-10-28T20:00:00Z","mine":true}` {
+		t.Errorf("bình luận trả về: %s", got)
+	}
+	if want := "1|it_comment|An Nguyễn bình luận yêu cầu IT #1|Đã thay mực|1"; strings.Join(n.got, ",") != want {
+		t.Errorf("báo khi người được giao bình luận: %v, mong %v", n.got, want)
+	}
+
+	ctx3, a3 := ctxAs("u3", "user", "ct-1")
+	if _, err := s.ListComments(ctx3, a3, id); status(err) != 404 {
+		t.Errorf("người ngoài đọc bình luận phải 404: %v", err)
+	}
+	if _, err := s.AddComment(ctx3, a3, id, omap.Of("body", "x")); status(err) != 404 {
+		t.Errorf("người ngoài bình luận phải 404: %v", err)
+	}
+	if _, err := s.ListComments(ctx1, a1, 99); status(err) != 404 {
+		t.Errorf("yêu cầu không có phải 404: %v", err)
+	}
+
+	n.got = nil
+	sIT := newSvc(f, "it")
+	sIT.notifier = n
+	ctx4, a4 := ctxAs("u4", "user", "ct-1")
+	a4.U = "tuan"
+	if _, err := sIT.AddComment(ctx4, a4, id, omap.Of("body", "IT đã nhận")); err != nil {
+		t.Fatalf("phòng IT bình luận: %v", err)
+	}
+	if want := "1|it_comment|An Nguyễn bình luận yêu cầu IT #1|IT đã nhận|1,2|it_comment|An Nguyễn bình luận yêu cầu IT #1|IT đã nhận|1"; strings.Join(n.got, ",") != want {
+		t.Errorf("báo khi IT bình luận: %v, mong %v", n.got, want)
+	}
+	// chỉ ảnh, không chữ: được; ảnh lưu vào kho file, thông báo ghi "(đã gửi ảnh)"
+	up := &fakeUploader{}
+	sIT.uploader = up
+	n.got = nil
+	ci, err := sIT.AddComment(ctx4, a4, id, omap.Of("images", as(omap.Of("name", "loi.png", "data", "data:image/png;base64,iVBORw0KGgo="))))
+	if err != nil {
+		t.Fatalf("bình luận chỉ có ảnh: %v", err)
+	}
+	if im := ci.(*omap.Map).Val("images").([]any); len(im) != 1 || len(up.paths) != 1 || !strings.HasPrefix(jsval.Str(im[0].(*omap.Map).Val("url")), "/files/it/") {
+		t.Errorf("ảnh bình luận: %v %v", im, up.paths)
+	}
+	if len(n.got) == 0 || !strings.Contains(n.got[0], "|(đã gửi ảnh)|") {
+		t.Errorf("thông báo bình luận ảnh: %v", n.got)
+	}
+	cl, err := s.ListComments(ctx1, a1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, cl); !strings.Contains(got, `"body":"Đã thay mực","images":[],"at":"2026-10-28T20:00:00Z","mine":false},{"id":2`) {
+		t.Errorf("người gửi đọc bình luận: %s", got)
 	}
 }

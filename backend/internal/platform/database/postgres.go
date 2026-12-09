@@ -48,7 +48,7 @@ var TenantTables = map[string]bool{
 	"hr_cau_hinh_luong": true, "hr_dieu_chinh_luong": true, "hr_ky_luong": true, "hr_dinh_phi": true,
 	"hr_jd": true, "hr_tin_tuyen": true, "hr_ung_vien": true, "hr_muc_tieu": true, "hr_danh_gia": true, "hr_ghi_danh": true, "hr_bao_mat": true,
 	"hr_khoa_hoc": true, "hr_lo_trinh": true, "hr_lich_ngay": true, "hr_dia_diem": true,
-	"yeu_cau_sua_du_an": true, "it_yeu_cau": true, "it_thiet_bi": true, "phan_quyen": true,
+	"yeu_cau_sua_du_an": true, "it_yeu_cau": true, "it_binh_luan": true, "it_thiet_bi": true, "phan_quyen": true,
 	"kd_pham_vi_khach": true, "kenh_lark": true, "mb_thu_vien": true, "mb_mau": true, "nhap_cho": true, "mau_son": true,
 	"phan_quyen_chu": true, "quyen_ncc": true, "du_an_history": true, "kd_dang_ky_thau": true,
 	"lich_su_kien": true, "lich_khach_moi": true,

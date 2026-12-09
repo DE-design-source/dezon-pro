@@ -499,7 +499,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
             <div className="qs-pd-spgrid">
               {lsShown.map(l => (
                 <div key={l.lineId} className="qs-pd-spcard">
-                  <button type="button" className="img" onClick={() => l.hinhAnh && setView(img1(l.hinhAnh))}><ProductThumb product={l} size={150} src={img1(l.hinhAnh)} /></button>
+                  <button type="button" className="img" onClick={() => l.hinhAnh && setView(img1(l.hinhAnh))}><ProductThumb product={l} size={56} fill src={img1(l.hinhAnh)} /></button>
                   <b title={l.ten}>{l.ten}</b>
                   <span className="br">{[l.thuongHieu, tangOf_(l)].filter(Boolean).join(' · ')}</span>
                   {l.dz ? (

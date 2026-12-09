@@ -458,7 +458,7 @@ function SupplierDetail({ o, projs, statDone, onBack, L }) {
           <div className={'qs-pd-spgrid' + (spv === 'small' ? ' small' : '')}>
             {sp.map(p => (
               <div key={p.recordId || p.ma} className="qs-pd-spcard qs-sup-click" {...mo(p)}>
-                <div className="img"><ProductThumb product={p} size={150} src={img1(p.hinhAnh)} /></div>
+                <div className="img"><ProductThumb product={p} size={56} fill src={img1(p.hinhAnh)} /></div>
                 <b title={p.ten}>{p.ten}</b>
                 <span className="br">{[p.ma, p.hangMuc].filter(v => s_(v)).join(' · ')}</span>
                 <div className="ft"><span>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>{giaOn && (prodGiaHid(p) ? <b className="tt" title={NO_GIA}>—</b> : <b className="tt">{money(p.donGiaBan)} đ</b>)}</div>

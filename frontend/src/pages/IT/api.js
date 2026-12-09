@@ -37,6 +37,9 @@ export const createTicket = body => request('POST', '/it/tickets', { body }).the
 /* patch: bất kỳ khoá nào ở trên + status, tasks, stages, progress, received */
 export const updateTicket = (id, patch) => request('PATCH', '/it/tickets/' + enc(id), { body: patch }).then(fromServer)
 export const deleteTicket = id => request('DELETE', '/it/tickets/' + enc(id))
+// bình luận của yêu cầu: [{id, author, username, body, images: [{name, url}], at, mine}], cũ trước
+export const listComments = (id, signal) => request('GET', '/it/tickets/' + enc(id) + '/comments', { signal }).then(r => r.comments || [])
+export const addComment = (id, body, images) => request('POST', '/it/tickets/' + enc(id) + '/comments', { body: { body, images } })
 
 /* [{username, name, department, role, it}] - tài khoản đang hoạt động của công ty, người có quyền IT trước */
 export const listStaff = () => request('GET', '/it/staff').then(r => r.staff || [])

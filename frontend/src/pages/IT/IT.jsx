@@ -61,6 +61,7 @@ export default function IT() {
   const [detailId, setDetailId] = useState(null) // yêu cầu đang mở ở hộp chi tiết (kiểu Trello)
   const [boardImg, setBoardImg] = useState(-1) // ảnh đang xem lớn ở bảng xử lý
   const [boardRev, setBoardRev] = useState(0) // tăng để dựng lại bảng (trả quy trình về như cũ)
+  const [commentRev, setCommentRev] = useState(0) // tăng khi có thông báo bình luận: khung chi tiết tải lại bình luận
   const [closeAsk, setCloseAsk] = useState(null) // {id, plan}: hỏi lại trước khi chuyển yêu cầu sang Đóng
   const pending = useRef({}) // id -> {patch, prev, timer}: lệnh sửa chờ gửi
   const inflight = useRef({}) // id -> số lệnh đang gửi
@@ -211,6 +212,7 @@ export default function IT() {
   /* Thông báo it_* trên chuông: mở yêu cầu ngay trên trang, không điều hướng */
   function onNotif(n) {
     if (!/^it_/.test((n && n.kind) || '') || n.refId == null) return false
+    if (n.kind === 'it_comment') setCommentRev(x => x + 1)
     const t = ticketsRef.current.find(x => String(x.id) === String(n.refId))
     if (t) { openTicket(t); return true }
     reload().then(() => {
@@ -282,7 +284,7 @@ export default function IT() {
             onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined}
             pane={detailTicket && (
               <TicketPane key={detailTicket.id} ticket={detailTicket} canManage={canManage} onClose={closeDetail} onOpenBoard={openBoard}
-                onTasksChange={fn => changeTasksOf(detailTicket.id, fn)} onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined} />
+                onTasksChange={fn => changeTasksOf(detailTicket.id, fn)} onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined} commentRev={commentRev} />
             )} />
         )}
       </div>

@@ -50,7 +50,7 @@ export function draftName_(d,i){ return String(d.tenBanNhap||'').trim() || ('B�
 export function addDraftPayload_(g){ return {ten:g.name, khachHang:g.khachHang, sdt:g.sdt, diaChi:g.diaChi, vat:0}; }
 
 /* Chống trùng tên dự án (phiếu IT #82): so tên không phân biệt hoa thường / dấu / ký tự đặc biệt; "gốc" bỏ phần trong ngoặc
-   ("T-Villa Di Linh (Lâm Đồng)" ~ "T-Villa Di Linh"). sameNameGroups_ -> {exact: nhóm cùng tên y hệt | null, similar: [nhóm gần giống]};
+   ("T-Villa Di Linh (Lâm Đồng)" ~ "T-Villa Di Linh"), không tính khoảng trắng. sameNameGroups_ -> {exact: nhóm cùng tên y hệt | null, similar: [nhóm gần giống]};
    except = tên đang có của chính dự án (đổi tên) - nhóm đó không tính. */
 export function projNameKey_(v){ return String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
 export function projNameBase_(v){ return projNameKey_(String(v||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ')); }
@@ -62,8 +62,9 @@ export function sameNameGroups_(projects,ten,except){
     if(ex!=null && String(g.name||'').trim().toLowerCase()===ex) return;
     var gk=projNameKey_(g.name), gb=projNameBase_(g.name);
     if(gk===k){ if(!out.exact) out.exact=g; return; }
-    var short=gb.length<b.length?gb:b, long=gb.length<b.length?b:gb;
-    if(gb===b || (short.length>=8 && (' '+long+' ').indexOf(' '+short+' ')>=0)) out.similar.push(g);
+    // so cả bản bỏ khoảng trắng (phiếu IT #112: "Himlam Quận 6" ~ "anh Hùng - Him Lam Quận 6")
+    var gc=gb.replace(/ /g,''), bc=b.replace(/ /g,''), short=gc.length<bc.length?gc:bc, long=gc.length<bc.length?bc:gc;
+    if(gc===bc || (short.length>=8 && long.indexOf(short)>=0)) out.similar.push(g);
   });
   return out;
 }

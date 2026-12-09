@@ -322,6 +322,20 @@ func TestDzFieldsFillPatch(t *testing.T) {
 	}
 }
 
+func TestDzFutureYear(t *testing.T) {
+	now := time.Date(2026, 12, 31, 18, 0, 0, 0, time.UTC) // 01/01/2027 giờ VN
+	for v, want := range map[string]bool{"2032": true, "2028": true, "2027": false, "2026": false, " 2020 ": false, "": false, "khoảng 2030": false} {
+		if got := dzFutureYear(v, now); got != want {
+			t.Errorf("dzFutureYear(%q) = %v, muốn %v", v, got, want)
+		}
+	}
+	it := dzItem{ID: 1, Link: "https://dezon.vn/du-an/a/", Title: "A"}
+	f := dzFields(it, dzDetail{Info: map[string]string{"NĂM HOÀN THIỆN": "2999"}})
+	if f.Has("namHoanThien") {
+		t.Error("dzFields giữ năm hoàn thiện ở tương lai")
+	}
+}
+
 func TestDzSplitCover(t *testing.T) {
 	g := []dzImage{{dzU + "a.jpg", ""}, {dzU + "b.jpg", "Phòng khách"}, {dzU + "c.jpg", ""}}
 	c, rest := dzSplitCover(dzU+"b-720x400.jpg", g)

@@ -1680,6 +1680,20 @@
    "cap_nhat": "updated_at"
   }
  },
+ "it_binh_luan": {
+  "table": "it_ticket_comments",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "yeu_cau_id": "ticket_id",
+   "nguoi_viet": "author_id",
+   "ten_nguoi_viet": "author_name",
+   "tk_nguoi_viet": "author_username",
+   "noi_dung": "body",
+   "hinh_anh": "images",
+   "ngay_tao": "created_at"
+  }
+ },
  "it_thiet_bi": {
   "table": "it_assets",
   "columns": {

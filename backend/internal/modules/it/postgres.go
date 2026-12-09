@@ -23,6 +23,8 @@ type Repository interface {
 	UpdateAsset(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 	DeleteAsset(ctx context.Context, id float64) (int, error)
 	ListStaff(ctx context.Context) ([]*omap.Map, error)
+	ListComments(ctx context.Context, ticketID float64) ([]*omap.Map, error) // cũ trước
+	InsertComment(ctx context.Context, row *omap.Map) (*omap.Map, error)
 }
 
 type pgRepo struct{ db *database.DB }
@@ -109,4 +111,12 @@ func (r *pgRepo) DeleteAsset(ctx context.Context, id float64) (int, error) {
 // ListStaff: tài khoản đang hoạt động của công ty (chọn người yêu cầu / người liên quan, gửi thông báo).
 func (r *pgRepo) ListStaff(ctx context.Context) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,ho_ten,phong_ban,role,perms", Filter: database.Eq("active", true), Order: "username.asc", Limit: 1000})
+}
+
+func (r *pgRepo) ListComments(ctx context.Context, ticketID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "it_binh_luan", database.SelectOpt{Filter: database.Eq("yeu_cau_id", ticketID), Order: "id.asc"})
+}
+
+func (r *pgRepo) InsertComment(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	return first(r.db.InsertOne(ctx, "it_binh_luan", row))
 }

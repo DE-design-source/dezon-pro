@@ -5,6 +5,7 @@ import { PRIO_LABEL, PRIO_COLOR, IT_STAGES, categoryOf, isOpenTicket } from '../
 import { CATEGORY, GROUP, ageText, dueInfo } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
+import TicketComments from './TicketComments'
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g
 const Ic = ({ d, size = 16 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -82,11 +83,11 @@ export function TicketImageViewer({ images, index, onIndex, onClose }) {
 }
 
 /* Khung chi tiết yêu cầu (cột phải bàn xử lý IT, kiểu helpdesk): đầu khung (mã, nhãn, tiêu đề, đổi trạng thái, Mở bảng xử lý),
-   bảng thuộc tính (mức độ, hạn, người yêu cầu, người phụ trách, tiến độ), rồi mô tả, ảnh, trang báo lỗi, công việc theo công đoạn.
+   bảng thuộc tính (mức độ, hạn, người yêu cầu, người phụ trách, tiến độ), rồi mô tả, ảnh, trang báo lỗi, công việc theo công đoạn, bình luận.
    onTasksChange(fn): fn(tasks) -> tasks mới (trang IT tính lại trạng thái / tiến độ và lưu)
    onMove(trạng thái): đổi trạng thái như kéo thẻ sang cột (chỉ người sửa được yêu cầu IT; sang Đóng trang IT hỏi lại) */
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
-export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove }) {
+export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove, commentRev }) {
   const [view, setView] = useState(-1)
   const g = GROUP[t.status]
   const desc = cleanDesc(t).trim()
@@ -220,6 +221,8 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
               </div>
             )}
         </section>
+
+        <TicketComments ticketId={t.id} rev={commentRev} />
       </div>
       {view >= 0 && <TicketImageViewer images={images} index={view} onIndex={setView} onClose={() => setView(-1)} />}
     </aside>

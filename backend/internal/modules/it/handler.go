@@ -46,6 +46,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			rpc.GoField{Name: "received", In: "body", Type: "boolean", Desc: "IT đã tiếp nhận"})})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itDeleteTicket", Method: "DELETE", Path: "/it/tickets/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Xoá hẳn yêu cầu (chỉ admin)", Fields: []rpc.GoField{idPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "itListComments", Method: "GET", Path: "/it/tickets/:id/comments", Perm: rpc.Login, Tag: tag,
+		Summary: "Bình luận của yêu cầu (ai xem được yêu cầu): {comments: [{id, author, username, body, images, at, mine}]}", Fields: []rpc.GoField{idPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "itAddComment", Method: "POST", Path: "/it/tickets/:id/comments", Perm: rpc.Login, Tag: tag,
+		Summary: "Viết bình luận (ai xem được yêu cầu); báo người yêu cầu, người được giao, người đã bình luận",
+		Fields: []rpc.GoField{idPath, {Name: "body", In: "body", Desc: "Nội dung, tối đa 4000 ký tự (trống được khi có ảnh)"},
+			{Name: "images", In: "body", Type: "array", Desc: "Ảnh [{name, data: data:image/...;base64,...}] (tối đa 8, mỗi ảnh 8 MB)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itStaff", Method: "GET", Path: "/it/staff", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản đang hoạt động của công ty để chọn người: {staff: [{username, name, department, role, it}]}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "itListAssets", Method: "GET", Path: "/it/assets", Perm: rpc.Login, Tag: tag,
@@ -99,6 +105,16 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	}))
 	g.DELETE("/tickets/:id", withID(func(ctx context.Context, a *actor.Actor, id float64, _ *gin.Context) (any, error) {
 		return s.DeleteTicket(ctx, a, id)
+	}))
+	g.GET("/tickets/:id/comments", withID(func(ctx context.Context, a *actor.Actor, id float64, _ *gin.Context) (any, error) {
+		return s.ListComments(ctx, a, id)
+	}))
+	g.POST("/tickets/:id/comments", withID(func(ctx context.Context, a *actor.Actor, id float64, c *gin.Context) (any, error) {
+		body, err := validator.Body(c)
+		if err != nil {
+			return nil, err
+		}
+		return s.AddComment(ctx, a, id, body)
 	}))
 	g.GET("/staff", withBody(func(ctx context.Context, a *actor.Actor, _ *gin.Context) (any, error) { return s.ListStaff(ctx, a) }))
 	g.GET("/assets", withBody(func(ctx context.Context, a *actor.Actor, _ *gin.Context) (any, error) { return s.ListAssets(ctx, a) }))
