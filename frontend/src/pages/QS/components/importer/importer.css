@@ -169,6 +169,8 @@ html[data-theme="dark"] .qsi-field input.qsi-calc{color:var(--dash-bar-2);}
 .qsi-cb-info{flex:1; min-width:0;}
 .qsi-cb-nm{font-size:12.5px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .qsi-cb-sub{font-size:11px; color:var(--text-muted);}
+/* nhãn ứng viên combo chưa duyệt / chờ lưu (phiếu #110) */
+.qsi-cb-st{display:inline-block; margin-left:6px; padding:1px 6px; border-radius:6px; background:var(--finance-tint); color:var(--finance); font-size:10.5px; font-weight:600; vertical-align:1px;}
 .qsi-cb-sl{display:flex; align-items:center; gap:3px; font-size:12px; color:var(--text-muted); font-weight:600;}
 .qsi-cb-sl input{width:52px; border:1px solid var(--border); border-radius:6px; padding:4px 6px; font:inherit; font-size:12px; text-align:center; color:var(--text); background:var(--surface);}
 .qsi-cb-del{width:24px; height:24px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0;}

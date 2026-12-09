@@ -38,13 +38,14 @@ export function CatPop({ anchor, node, total, count, onPick, onClose, dock, top 
    công suất · nhiệt độ màu · góc chiếu · CRI, khoảng giá. Phạm vi = SP thuộc hạng mục đang lọc (scope). */
 /* Bảng neo bên phải panel "Sản phẩm trong dự án", đè lên phần đầu bảng (như bảng Bộ lọc / Chọn nhanh cột của Bóc tách, .qs-bd-pop):
    khung + tiêu đề + nút đóng, thân cuộn, chân (foot). ProductList đặt nó trong .qspl-main; top = ngay dưới thanh công cụ.
-   Bấm ra ngoài (trừ nút mở và popup trong .qs-mroot) hoặc Esc thì đóng. */
-function DockPanel({ title, anchor, top, onClose, foot, children, className = '', keep, headBtns }) {
+   Bấm ra ngoài (trừ nút mở và popup trong .qs-mroot) hoặc Esc thì đóng; pinned = chỉ đóng bằng nút mở, nút ✕ / Xong hoặc Esc. */
+function DockPanel({ title, anchor, top, onClose, foot, children, className = '', keep, headBtns, pinned }) {
   const ref = useRef(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
     const down = e => {
+      if (pinned) return
       const t = e.target
       if (ref.current && ref.current.contains(t)) return
       if (anchor && anchor.contains && anchor.contains(t)) return
@@ -56,7 +57,7 @@ function DockPanel({ title, anchor, top, onClose, foot, children, className = ''
     document.addEventListener('mousedown', down)
     document.addEventListener('keydown', key)
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
-  }, [anchor])
+  }, [anchor, pinned])
   return (
     <div className={'qspl-fdock ' + className} ref={ref} style={top != null ? { top } : undefined}>
       <div className="qspl-fdock-head"><span>{title}</span>{headBtns}<button type="button" className="qspl-fdock-x" title="Đóng" onClick={onClose}><QsIcon name="close" size={18} /></button></div>
@@ -244,7 +245,7 @@ export function FilterPop({ anchor, top, scope, f, onSel, onSpec, onNhieuXoa, on
   }
   const endDrag = () => { setDrag(null); setOver(null) }
   return (
-    <DockPanel title="Bộ lọc" anchor={anchor} top={top} onClose={onClose} className="qspl-fdock-flt" foot={<>
+    <DockPanel title="Bộ lọc" anchor={anchor} top={top} onClose={onClose} className="qspl-fdock-flt" pinned foot={<>
       <button type="button" className="qsc-btn" onClick={onReset}>Xoá lọc</button>
       <button type="button" className="qsc-btn blue" onClick={onClose}>Xong</button>
     </>}>

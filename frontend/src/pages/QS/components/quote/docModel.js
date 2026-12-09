@@ -9,7 +9,7 @@
      me  = người đang đăng nhập (ô ký "Người lập"), ver = bgVerInfo_()
    Khác bản gốc: tên class tài liệu đổi qua docClass_ (PLAN 1.8, không đụng .qs-page của trang QS); ảnh và logo dùng URL
    tuyệt đối tới máy chủ Go (mediaUrl); đầu cột không gắn onclick nội tuyến (kéo / chỉnh rộng xử lý ở QuotePreview). */
-import { esc, money, ptQty } from '../../lib/format.js'
+import { esc, money, ptQty, m2Text } from '../../lib/format.js'
 import { giaDaiLy_, donGiaCK_, ttBan_, lnVnd_, markup_, margin_ } from '../../lib/calc.js'
 import { nodeName } from '../../lib/tree.js'
 import { visCols } from '../../lib/columns.js'
@@ -520,10 +520,10 @@ export function bgBuildPages(ctx, ui, ver, me) {
       + (t3.length ? '<div class="t3"' + fz(cf.tdCo3) + '>' + t3.join(' · ') + '</div>' : '') + '</div></div>'
   function ip(k, v) { return '<td class="k">' + k + '</td><td class="v">' + v + '</td>' }
   const ttVal = {
-    kh: esc(p.khachHang || ''), ten: esc(p.ten || ''), dt: p.tongDT ? esc(p.tongDT + ' m²') : '', pc: esc(p.phanKhuc || ''),
+    kh: esc(p.khachHang || ''), ten: esc(p.ten || ''), dt: esc(m2Text(p.tongDT)), pc: esc(p.phanKhuc || ''),
     // Hiện trạng nhập bằng textarea (M8.3): giữ xuống dòng như Excel (service_export_opts.go writeHienTrang)
     ht: esc(p.hienTrang || '').replace(/\r\n?/g, '\n').replace(/\n/g, '<br>'), qm: esc(p.quyMo || ''), nc: esc(p.nhuCau || ''),
-    dtbg: p.dtBaoGia ? esc(p.dtBaoGia + ' m²') : '',
+    dtbg: esc(m2Text(p.dtBaoGia)),
     sdt: xem_('khachSdt') ? esc(p.sdt || '') : '', dc: esc(p.diaChi || ''), ma: esc(p.maBaoGia || ''), gc: esc(p.ghiChu || '').replace(/\r?\n/g, '<br>'),
   }
   cf.ttThem.forEach(function (x, i) { ttVal['them' + i] = esc(x.v || '') })

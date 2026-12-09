@@ -158,8 +158,8 @@ export async function tdSave_(specs, setBtn) {
     }
     const st2 = impGet(), dangSua = st2.pendEdit, viTri = (st2.pending || []).map(x => x.uid).indexOf(dangSua)
     if (dangSua && viTri >= 0) {
-      // SỬA: thay đúng dòng đang sửa (giữ vị trí)
-      items.forEach(x => { x.uid = pendUid_() })
+      // SỬA: thay đúng dòng đang sửa (giữ vị trí); dòng đầu giữ uid cũ để combo của SP khác trỏ tới nó không bị đứt
+      items.forEach((x, i) => { x.uid = i ? pendUid_() : dangSua })
       const p = st2.pending.slice(); p.splice(viTri, 1, ...items)
       impSet(s => ({ pending: p, pendEdit: null, form: emptyForm_(), bulk: bulkCleared_(s.bulk) }))
       toast('Đã cập nhật "' + ten + '" trong danh sách chờ')
@@ -222,6 +222,12 @@ export async function pendingCommit_(uids) {
   if (st.committing) return                          // đang lưu -> bỏ qua lần bấm thứ 2
   const chon = uids && uids.length ? new Set(uids) : null
   const ds = (st.pending || []).filter(x => !chon || chon.has(x.uid)); if (!ds.length) { toast('Chưa có sản phẩm nào chờ lưu'); return }
+  // phiếu #110: combo trỏ tới dòng Chờ lưu chưa tích -> lưu kèm dòng đó để gắn được combo (vòng for đi cả dòng vừa thêm)
+  const co = new Set(ds.map(x => x.uid))
+  for (let k = 0; k < ds.length; k++) (ds[k].combo || []).forEach(c => {
+    const p = c.pendUid && !co.has(c.pendUid) ? (st.pending || []).filter(x => x.uid === c.pendUid)[0] : null
+    if (p) { co.add(p.uid); ds.push(p) }
+  })
   if (st.pendEdit && !await qsConfirm('Bạn đang sửa 1 sản phẩm trong form nhưng chưa bấm "Cập nhật".\nLưu luôn bản CŨ của sản phẩm đó?')) return
   if (impGet().pendEdit) impSet(s => ({ pendEdit: null, form: emptyForm_(), bulk: bulkCleared_(s.bulk) }))
   impSet({ committing: true, commitText: '' })
@@ -247,16 +253,14 @@ async function pendingCommitRun_(ds) {
     dong: trung })) return
   impSet({ commitText: '⏳ Đang lưu 0/' + ds.length + '…' })
   let ok = 0, loi = 0, ghiN = 0
-  const conLai = [], ghiDs = []
+  const conLai = [], ghiDs = [], cbDs = [], fileXong = [], idCua = {}   // idCua: uid dòng chờ -> id SP đã lưu (combo trỏ dòng chờ)
   const form = ds.filter(x => x.kind === 'form'), file = ds.filter(x => x.kind === 'file')
   for (let k = 0; k < form.length; k++) {
     const it = form[k]
     try {
       const rs = await api.saveDbProduct(impStrip_(it.data)); ok++
-      if (it.combo && it.combo.length && rs && rs.id) {
-        try { await api.setCombo(String(rs.id), it.combo.map(x => ({ id: x.recordId, soLuong: Number(x.comboSL) || 1 }))) }
-        catch (e4) { toast('Lưu "' + it.ten + '" OK nhưng combo lỗi: ' + e4.message) }
-      }
+      if (rs && rs.id != null) idCua[it.uid] = String(rs.id)
+      if (it.combo && it.combo.length && rs && rs.id) cbDs.push({ it, id: String(rs.id) })   // ghi combo sau khi mọi dòng đã lưu
       sessionAdd_({ ten: it.ten + (it.bienThe ? ' (' + it.bienThe + ')' : ''), ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc, hinhAnh: it.hinhAnh })
       // ghi danh vào dự án: để dành, chạy sau khi tải lại danh mục (lấy đúng SP vừa lưu)
       if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: (rs && rs.id != null) ? String(rs.id) : '', ten: it.ten })
@@ -271,7 +275,7 @@ async function pendingCommitRun_(ds) {
       file.forEach((it, fi) => {
         if (bad[fi] != null) { loi++; it.loi = String(bad[fi]).slice(0, 160); conLai.push(it) }
         else {
-          ok++; sessionAdd_({ ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc, hinhAnh: it.hinhAnh })
+          ok++; fileXong.push(it); sessionAdd_({ ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc, hinhAnh: it.hinhAnh })
           if (it.ghi) ghiDs.push({ ghi: it.ghi, rid: '', ten: it.ten, ma: it.ma, thuongHieu: it.thuongHieu, ncc: it.ncc })   // dòng nhập file: tìm SP sau khi tải lại (timSpVuaLuu_)
         }
       })
@@ -280,6 +284,10 @@ async function pendingCommitRun_(ds) {
   // Chỉ bỏ những dòng đã lưu xong — dòng thêm/sửa TRONG LÚC đang lưu vẫn giữ lại
   const xong = {}; ds.forEach(x => { if (conLai.indexOf(x) < 0) xong[x.uid] = 1 })
   impSet(s => ({ pending: (s.pending || []).filter(x => !xong[x.uid]).map(x => ({ ...x })) }))
+  await comboGhi_(cbDs, idCua, fileXong)
+  // dòng chờ còn lại / form đang nhập có combo trỏ tới dòng vừa lưu -> đổi sang id thật (lần lưu sau vẫn gắn được)
+  const doi = cb => (cb || []).map(c => { if (!c.pendUid || !idCua[c.pendUid]) return c; const { pendUid, ...r } = c; return { ...r, recordId: idCua[pendUid] } })
+  impSet(s => ({ pending: (s.pending || []).map(x => (x.combo ? { ...x, combo: doi(x.combo) } : x)), form: { ...s.form, combo: doi(s.form.combo) } }))
   await reloadProducts()
   // Ghi danh vào dự án — SAU khi danh mục đã tải lại: dòng trong dự án có đủ thông số / ảnh của SP vừa lưu
   for (let gi = 0; gi < ghiDs.length; gi++) {
@@ -308,6 +316,25 @@ async function pendingCommitRun_(ds) {
   if (loi && getState().auth === 'login') afterLogin_(baoLoi)
   else if (loi) await baoLoi()
   else toast(msg)
+}
+/* Ghi combo của các SP vừa lưu; đi kèm là dòng Chờ lưu -> đổi sang id thật (dòng form: id máy chủ trả; dòng nhập file: tìm lại
+   sau khi tải danh mục). Dòng đi kèm chưa lưu được (lỗi, đã xoá khỏi danh sách chờ) -> bỏ khỏi combo và báo. */
+async function comboGhi_(cbDs, idCua, fileXong) {
+  if (!cbDs.length) return
+  if (fileXong.length && cbDs.some(j => j.it.combo.some(x => x.pendUid && !idCua[x.pendUid]))) {
+    await reloadProducts()
+    fileXong.forEach(it => { const p = timSpVuaLuu_(getState().products, it); if (p) idCua[it.uid] = String(p.recordId) })
+  }
+  for (const { it, id } of cbDs) {
+    const thieu = [], items = []
+    it.combo.forEach(x => {
+      const kid = x.pendUid ? idCua[x.pendUid] : x.recordId
+      if (kid) items.push({ id: kid, soLuong: Number(x.comboSL) || 1 }); else thieu.push(x.ten || '(không tên)')
+    })
+    if (thieu.length) toast('Combo của "' + it.ten + '": chưa gắn ' + thieu.join(', ') + ' vì sản phẩm đó chưa lưu được — gắn lại ở Danh sách sản phẩm')
+    if (!items.length) continue
+    try { await api.setCombo(id, items) } catch (e4) { toast('Lưu "' + it.ten + '" OK nhưng combo lỗi: ' + e4.message) }
+  }
 }
 function afterLogin_(fn) {
   const off = subscribe(() => {

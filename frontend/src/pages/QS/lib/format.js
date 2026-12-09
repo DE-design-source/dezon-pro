@@ -34,6 +34,8 @@ export function ptR0(x){ return Math.round(x||0); }
 export function ptR2(x){ return Math.round((x||0)*100)/100; }
 export function ptR4_(x){ return Math.round((x||0)*10000)/10000; }
 export function ptQty(x){ x=Number(x)||0; return x.toLocaleString('vi-VN',{maximumFractionDigits:2}); }
+// Diện tích lưu dạng chữ tự do ("220", "220m2", "220 m²") -> "220 m²" (đơn vị chỉ 1 lần), rỗng -> ""
+export function m2Text(v){ var t=String(v==null?'':v).trim().replace(/\s*m(2|²|\^2)$/i,''); return t?t+' m²':''; }
 // Ô tiền "10.000.000" -> số nguyên
 export function ptMoneyN_(v){ if(typeof v==='number') return v; var x=parseInt(String(v==null?'':v).replace(/[^\d-]/g,''),10); return isNaN(x)?0:x; }
 

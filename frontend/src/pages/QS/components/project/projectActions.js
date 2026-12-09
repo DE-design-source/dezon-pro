@@ -198,7 +198,7 @@ const formFields_ = f => {
     khachHang: t('khachHang'), sdt: t('sdt'), diaChi: t('diaChi'), linkDezon: link ? dezonUrl_(link) : '',
     loaiHinh: t('loaiHinh'), phanKhuc: t('phanKhuc'), nenTang: t('nenTang'), quyMo: t('quyMo'), tongDT: t('tongDT'), dtBaoGia: t('dtBaoGia'), maBaoGia: t('maBaoGia'),
     trangThai: t('trangThai'), tienDo: Number(f.tienDo) || 0, vat: Number(f.vat) || 0,
-    nhuCau: t('nhuCau'), hienTrang: t('hienTrang'), ghiChu: t('ghiChu'),
+    nhuCau: t('nhuCau'), hienTrang: t('hienTrang'), ghiChu: t('ghiChu'), gioiThieu: t('gioiThieu'),
   }
 }
 export async function importProjectForm(f, opts) {

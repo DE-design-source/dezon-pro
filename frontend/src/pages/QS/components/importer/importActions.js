@@ -4,9 +4,9 @@ import * as api from '../../api/qsApi'
 import { qsToast, qsConfirm } from '../common/dialogs'
 import { coSpec_, specNganh_, nganhCuaSP_, giaErr_ } from '../../lib/productFields'
 import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_ } from './importStore'
-import { pendNganhLoai_, pendFormOf_, ghiDs_, ndOfNganh_ } from './importLogic'
+import { pendNganhLoai_, pendFormOf_, pendItemData_, ghiDs_, ndOfNganh_ } from './importLogic'
 import { getState } from '../../state/store'
-import { qbNorm_ } from '../../lib/format'
+import { qbNorm_, tkNum_ } from '../../lib/format'
 import { readB64_ } from './imgUpload'
 import { impDeny, impHideLabel, impStripProd_ } from '../products/list/spItems'
 
@@ -34,8 +34,20 @@ export function cbLbl_(p, specs) {
 export function impCbAdd_(p) {
   const cb = impGet().form.combo || []
   if (cb.some(x => String(x.recordId) === String(p.recordId))) { toast('Sản phẩm này đã có trong combo'); return false }
-  impForm(f => ({ combo: (f.combo || []).concat({ recordId: p.recordId, ma: p.ma, ten: p.ten, hinhAnh: p.hinhAnh, donGiaBan: p.donGiaBan, comboSL: 1 }) }))
+  const x = { recordId: p.recordId, ma: p.ma, ten: p.ten, hinhAnh: p.hinhAnh, donGiaBan: p.donGiaBan, comboSL: 1 }
+  if (p.pendUid) x.pendUid = p.pendUid
+  impForm(f => ({ combo: (f.combo || []).concat(x) }))
   return true
+}
+/* Phiếu #110: dòng "Chờ lưu" (chưa vào Database) cũng chọn làm đi kèm được -> dạng giống SP, recordId tạm 'pend:<uid>';
+   khi bấm Thêm sản phẩm, pendingCommitRun_ đổi sang id thật sau khi các dòng đã lưu. Bỏ dòng đang sửa (không tự đi kèm chính nó). */
+export function cbPend_(pending, pendEdit) {
+  return (pending || []).filter(it => it.uid !== pendEdit).map(it => {
+    const d = pendItemData_(it), ng = pendNganhLoai_(it)
+    return { recordId: 'pend:' + it.uid, pendUid: it.uid, ten: (it.ten || '') + (it.bienThe ? ' (' + it.bienThe + ')' : ''), ma: it.ma || '',
+      thuongHieu: it.thuongHieu || '', hinhAnh: it.hinhAnh || '', hangMuc: d['HẠNG MỤC'] || '', nganh: ng === 'sp' ? '' : ng,
+      donGiaBan: tkNum_(d['GIÁ BÁN LẺ']) || 0, daDuyet: false }
+  })
 }
 export function impCbDel_(i) { impForm(f => ({ combo: (f.combo || []).filter((x, k) => k !== i) })) }
 export function impCbSL_(i, v) { impForm(f => ({ combo: (f.combo || []).map((x, k) => (k === i ? { ...x, comboSL: Math.max(1, Number(v) || 1) } : x)) })) }

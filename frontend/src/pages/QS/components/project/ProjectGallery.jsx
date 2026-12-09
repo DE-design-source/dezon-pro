@@ -133,11 +133,12 @@ export default function ProjectGallery() {
       <div className="qs-pg-head">
       <span className="qs-pg-total" title={shown.length + ' dự án đang hiện'}>{shown.length}</span>
       {fltOn && <div className="qs-pg-flt qs-pg-mod">
-        {/* danh sách lớn: bấm chip = đếm dòng báo giá của mọi dự án rồi lọc (lưới hiện dần theo số đã đếm) */}
+        {/* danh sách lớn: bấm chip = đếm dòng báo giá của mọi dự án rồi lọc (lưới hiện dần theo số đã đếm).
+            Đang đếm hiện % (tối đa 4 ký tự, ô số rộng cố định) để chip không đổi bề ngang, thanh công cụ không nhảy dòng (phiếu #111) */}
         <button type="button" className={`qs-pg-chip${coBG ? ' on' : ''}`} disabled={!statDone && !coBG && wantAll} aria-pressed={coBG}
           title={statDone ? 'Chỉ hiện dự án đã có dòng báo giá' : wantAll ? 'Đang đếm dòng báo giá của các dự án… (' + nStat + '/' + (projects || []).length + ')' : 'Bấm để đếm dòng báo giá của ' + (projects || []).length + ' dự án rồi lọc'}
           onClick={() => { setNeedAll(true); setCoBG(v => !v) }}>
-          {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : wantAll ? nStat + '/' + (projects || []).length : '…'}</small>
+          {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : wantAll ? Math.floor(nStat * 100 / (projects || []).length) + '%' : '…'}</small>
         </button>
         {FLT_GROUPS.map(g => {
           const cnt = {}

@@ -406,7 +406,8 @@
    "nhiep_anh_gia": "photographer",
    "nha_thau_thi_cong": "contractor",
    "nam_hoan_thien": "completion_year",
-   "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by"
+   "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by",
+   "gioi_thieu": "introduction"
   }
  },
  "du_an_history": {

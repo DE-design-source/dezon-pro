@@ -7,7 +7,7 @@ import './care2.css'
 import useDictation from './useDictation'
 
 /* Khối "Cập nhật chăm sóc" của trang khách hàng dạng dashboard: tab lọc theo loại, ẩn / hiện log hệ thống,
-   đếm tương tác + số ngày chưa liên hệ, ô ghi nhận nhanh, form đầy đủ (7 loại tương tác) và dòng thời gian chăm sóc.
+   đếm tương tác + số ngày chưa liên hệ, ô ghi nhận nhanh, form đầy đủ (loại lấy theo nút Gọi điện / Ghi chú của ô nhanh) và dòng thời gian chăm sóc.
    Dữ liệu = lịch sử chăm sóc (/sales/leads/:id/activities) do KinhDoanh.jsx tải, ghi qua onAddInteraction. */
 
 export const Ic = ({ d, size = 15 }) => (
@@ -172,7 +172,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
             aria-label="Ghi âm thành chữ" onClick={() => { openForm(); dict.start() }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v4" /></svg>
           </button>
-          <button type="button" className="cd-care-more" onClick={openForm} title="Mở form đầy đủ: loại, ngày, kết quả, hẹn chăm sóc tiếp">Chi tiết</button>
+          <button type="button" className="cd-care-more" onClick={openForm} title="Mở form đầy đủ: ngày, kết quả, hẹn chăm sóc tiếp">Chi tiết</button>
           <button type="button" className="cd-cbtn-or" disabled={!q.trim()} onClick={quick}>+ Ghi nhận</button>
         </div>
       )}
@@ -180,11 +180,6 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
       {form && !readOnly && (
         <div className="cd-care-form" data-cd-busy="1">
           <b className="cd-care-form-t">Ghi nhận tương tác mới</b>
-          <div className="cd-care-types">
-            {Object.entries(INTERACTION_TYPES).map(([k, t]) => (
-              <button key={k} type="button" className={form.type === k ? 'on' : ''} style={{ '--c': t.color }} onClick={() => setForm({ ...form, type: k })}><Ic d={t.icon} size={13} />{t.label}</button>
-            ))}
-          </div>
           <div className="cd-care-grid">
             <label><span>Ngày</span><input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></label>
             <label><span>Tiêu đề</span><input autoFocus value={form.title} placeholder={INTERACTION_TYPES[form.type].label} onChange={e => setForm({ ...form, title: e.target.value })} /></label>

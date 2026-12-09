@@ -4,7 +4,7 @@ import ProductThumb from '../common/ProductThumb'
 import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
-import { safeUrl_, money } from '../../lib/format.js'
+import { safeUrl_, money, m2Text } from '../../lib/format.js'
 import { lineOwnerAn, anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
@@ -82,13 +82,13 @@ const BASIC_ROWS = [
 const HS_LINK = { studio: 'studio', kienTrucSu: 'kts' }
 const INFO_ROWS = [
   ['Khách hàng', 'khachHang'], ['Điện thoại', 'sdt'],
-  ['Phân khúc', 'phanKhuc'], ['Nền tảng', 'nenTang', 'nt'],
+  ['Loại dự án', 'phanKhuc'], ['Nền tảng', 'nenTang', 'nt'],
   ['Quy mô', 'quyMo'],
   ['Tổng diện tích', 'tongDT', 'm2'], ['Diện tích báo giá', 'dtBaoGia', 'm2'],
   ['Trạng thái', 'trangThai', 'tt'], ['Tiến độ', 'tienDo', 'pct'],
   ['VAT', 'vat', 'vat', 'edit'], ['Link Dezon', 'linkDezon', 'url', 'edit'],
 ]
-const INTRO_ROWS = [['Nhu cầu', 'nhuCau', 'Nhu cầu của khách hàng'], ['Hiện trạng', 'hienTrang', 'Hiện trạng công trình / mặt bằng (in trên tờ bìa báo giá)'], ['Ghi chú', 'ghiChu', 'Ghi chú cho bản nháp này']]
+const INTRO_ROWS = [['Giới thiệu dự án', 'gioiThieu', 'Đoạn giới thiệu công trình (bố cục, vật liệu, điểm nổi bật)'], ['Nhu cầu', 'nhuCau', 'Nhu cầu của khách hàng'], ['Hiện trạng', 'hienTrang', 'Hiện trạng công trình / mặt bằng (in trên tờ bìa báo giá)'], ['Ghi chú', 'ghiChu', 'Ghi chú cho bản nháp này']]
 /* Nhãn của từng khoá (phiếu yêu cầu sửa hiện cũ -> mới) */
 const FIELD_LABELS = {}
 const ALL_ROWS = BASIC_ROWS.concat(INFO_ROWS, INTRO_ROWS)
@@ -295,7 +295,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     if (r[2] === 'bg') return lines == null ? '' : ls.length ? ls.length + ' dòng' + (tongOn && tong > 0 && !anN ? ' · ' + money(tong) + ' đ' : '') : ''
     if (!k) return kv_(p)
     const v = s_(p[k])
-    if (r[2] === 'm2') return v ? v + ' m²' : ''
+    if (r[2] === 'm2') return m2Text(v)
     if (r[2] === 'pct') return p.tienDo != null && p.tienDo !== '' ? (Number(p.tienDo) || 0) + '%' : ''
     if (r[2] === 'tt') return v || 'Bản nháp'
     if (r[2] === 'nt') return nenTangOf(p)
@@ -340,7 +340,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     }
     if (added.length) { await saveBoq([...(boq || []), ...added]); toast('Đã thêm ' + added.length + ' file BOQ') }
   }
-  const intro = [['Nhu cầu', p.nhuCau], ['Hiện trạng', p.hienTrang], ['Ghi chú', p.ghiChu]].filter(x => s_(x[1]))
+  const intro = [['Giới thiệu dự án', p.gioiThieu], ['Nhu cầu', p.nhuCau], ['Hiện trạng', p.hienTrang], ['Ghi chú', p.ghiChu]].filter(x => s_(x[1]))
 
   /* 1 ô của lưới thông tin: xem = giá trị (trống -> "—"), sửa = ô nhập. Trạng thái hiện dạng nhãn, Tiến độ có thanh */
   const kvItem = r => {
@@ -464,7 +464,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
               ))}
             </div>
           ) : intro.length ? intro.map(x => <IntroBlock key={x[0]} title={x[0]} text={x[1]} />)
-            : <div className="qs-pd-empty">Chưa có phần giới thiệu (Nhu cầu / Hiện trạng / Ghi chú) — bấm {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'} để nhập.</div>}
+            : <div className="qs-pd-empty">Chưa có phần giới thiệu (Giới thiệu dự án / Nhu cầu / Hiện trạng / Ghi chú) — bấm {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'} để nhập.</div>}
         </div>
       )}
       {tab === 'img' && (

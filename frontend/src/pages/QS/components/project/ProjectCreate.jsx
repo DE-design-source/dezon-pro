@@ -174,7 +174,7 @@ export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, b
             <span>Khu vực <i>(tự lấy từ Địa điểm)</i></span>
             <input value={kv} readOnly tabIndex={-1} placeholder="—" />
           </label>
-          {fld('Phân khúc', 'phanKhuc')}
+          {fld('Loại dự án', 'phanKhuc')}
           {fld('Quy mô', 'quyMo', { placeholder: 'VD: 1 trệt 2 lầu' })}
           {fld('Tổng diện tích (m²)', 'tongDT', { inputMode: 'decimal' })}
           {fld('Diện tích báo giá (m²)', 'dtBaoGia', { inputMode: 'decimal' })}

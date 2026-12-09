@@ -17,7 +17,7 @@ import { impGroups_, vsApply_, dbCalcDaiLy_, tdSave_ } from './importLogic'
 import VariantTable from '../common/VariantTable'
 import { varCols_ } from '../../lib/variants'
 import { useSpItems, impDeny, impHideLabel, impHideDl } from '../products/list/spItems'
-import { pendingEditCancel_, impCbAdd_, impCbDel_, impCbSL_, impCbSearch_, cbLbl_ } from './importActions'
+import { pendingEditCancel_, impCbAdd_, impCbDel_, impCbSL_, impCbSearch_, cbLbl_, cbPend_ } from './importActions'
 
 /* Cột trái tab Nhập dữ liệu (port renderImport / dbInput / dbCard_ / vsApplyHM_ / impCbRender_ / varPreview_, PUB/nhap.js:151-164,
    259-284, 455-459, 767-870). Giá trị form nằm ở importStore (giữ khi rời tab). Props: specs (null khi chưa nạp), specErr, onRetrySpecs. */
@@ -113,10 +113,13 @@ function ComboCard({ form, loai, specs }) {
   const dl = !impDeny('giaDaiLy')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
+  const pending = useImp(s => s.pending), pendEdit = useImp(s => s.pendEdit)
   const ds = form.combo || []
-  const sug = open ? impCbSearch_(q, loai, form.vals['HẠNG MỤC'], ds, products, specs) : null
+  // ứng viên: dòng Chờ lưu của phiên (lên trước) + danh mục (gồm cả SP Chưa duyệt)
+  const sug = open ? impCbSearch_(q, loai, form.vals['HẠNG MỤC'], ds, cbPend_(pending, pendEdit).concat(products || []), specs) : null
+  const nhan = p => (p.pendUid ? <span className="qsi-cb-st">Chờ lưu</span> : (p.daDuyet === false ? <span className="qsi-cb-st">Chưa duyệt</span> : null))
   return (
-    <DbCard title="Sản phẩm đi kèm (combo)" ic="layers" note="Chọn các sản phẩm luôn bán / lắp cùng sản phẩm này (VD bồn cầu + nắp rửa + vòi xịt). Lưu cùng lúc khi bấm Thêm sản phẩm.">
+    <DbCard title="Sản phẩm đi kèm (combo)" ic="layers" note="Chọn các sản phẩm luôn bán / lắp cùng sản phẩm này (VD bồn cầu + nắp rửa + vòi xịt), kể cả sản phẩm chưa duyệt hoặc đang Chờ lưu. Lưu cùng lúc khi bấm Thêm sản phẩm.">
       <div className="qsi-cb-find">
         <input placeholder="Tìm theo tên, mã hoặc thương hiệu…" autoComplete="off" value={q}
           onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)}
@@ -132,7 +135,7 @@ function ComboCard({ form, loai, specs }) {
                     <button key={p.recordId} className="qsi-cb-sug" onMouseDown={e => e.preventDefault()}
                       onClick={() => { if (impCbAdd_(p)) setQ('') }}>
                       {im ? <img src={mediaUrl(im)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qsi-cb-img" />}
-                      <span className="qsi-cb-sug-nm">{p.ten || ''}<i>{(p.ma || '') + (lbl ? ' · ' + lbl : '') + (dl && p.donGiaBan ? ' · ' + money(p.donGiaBan) + 'đ' : '')}</i></span>
+                      <span className="qsi-cb-sug-nm"><span>{p.ten || ''}{nhan(p)}</span><i>{(p.ma || '') + (lbl ? ' · ' + lbl : '') + (dl && p.donGiaBan ? ' · ' + money(p.donGiaBan) + 'đ' : '')}</i></span>
                     </button>
                   )
                 })}
@@ -146,7 +149,7 @@ function ComboCard({ form, loai, specs }) {
         return (
           <div className="qsi-cb-item" key={String(x.recordId)}>
             {im ? <img className="qsi-cb-img" src={mediaUrl(im)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="qsi-cb-img" />}
-            <div className="qsi-cb-info"><div className="qsi-cb-nm" title={x.ten || ''}>{x.ten || ''}</div>
+            <div className="qsi-cb-info"><div className="qsi-cb-nm" title={x.ten || ''}>{x.ten || ''}{nhan(x)}</div>
               <div className="qsi-cb-sub">{(x.ma || '') + (dl && x.donGiaBan ? ' · ' + money(x.donGiaBan) + 'đ' : '')}</div></div>
             <label className="qsi-cb-sl" title="Số lượng đi kèm cho mỗi sản phẩm chính">×<input type="number" min="1" step="1" value={Number(x.comboSL) || 1} onChange={e => impCbSL_(i, e.target.value)} /></label>
             <button className="qsi-cb-del" title="Bỏ khỏi combo" onClick={() => impCbDel_(i)}><QsIcon name="x" size={14} /></button>

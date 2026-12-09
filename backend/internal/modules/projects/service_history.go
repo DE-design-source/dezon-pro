@@ -92,7 +92,7 @@ var projHistLabels = map[string]string{
 	"nhom_tu_tao": "Hạng mục tự tạo", "tang_tu_tao": "Tầng tự tạo", "ten_ban_nhap": "Tên bản nháp", "link_dezon": "Link Dezon",
 	"hien_trang": "Hiện trạng", "kien_truc_su": "Kiến trúc sư", "studio": "Công ty", "nhom_thiet_ke": "Nhóm thiết kế",
 	"nhiep_anh_gia": "Nhiếp ảnh gia", "nha_thau_thi_cong": "Nhà thầu thi công", "nam_hoan_thien": "Năm hoàn thiện",
-	"nen_tang": "Nền tảng", "loai_hinh": "Loại hình dự án",
+	"nen_tang": "Nền tảng", "loai_hinh": "Loại hình dự án", "gioi_thieu": "Giới thiệu dự án",
 }
 
 // histVal: giá trị cột -> chữ để so và lưu (trống / null -> ""; % đọc như số để "10" và 10 là một).

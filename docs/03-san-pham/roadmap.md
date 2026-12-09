@@ -274,6 +274,7 @@
 - Mỗi công ty chỉ thấy dự án của mình
 - Ô chọn dự án và thẻ dự án phía trên các màn hình
 - Lối mở "Thông tin dự án" (M3.1, QT-09 Q-12): hộp Thông tin dự án (cùng nội dung trang `v-project` cũ, không dựng trang riêng) mở từ thẻ dự án ở Bóc tách, Chi phí, Xuất báo giá, Mua hàng, Dự án và từ banner, thẻ dự án, dòng bản nháp ở Bảng điều khiển; kiểm bằng admin + nhân viên 2026-10-15
+- Phiếu IT #89, #111 (2026-12-09, local, chưa deploy): Tổng diện tích / Diện tích báo giá không lặp đơn vị ("220m2" hiện "220 m²"), nhãn "Phân khúc" đổi "Loại dự án", thêm trường "Giới thiệu dự án" (migration 0083, cột `projects.introduction`); chip "Dự án có báo giá" giữ bề ngang khi đang đếm nên thanh công cụ Danh sách dự án không rung
 
 <a id="xong-4"></a>
 #### M4 - Bóc tách
@@ -442,6 +443,7 @@
 - Nhân viên gửi yêu cầu xoá; admin xoá trực tiếp một hoặc nhiều sản phẩm
 - Ghi chú cho từng sản phẩm đi kèm (M10.2): ô "Ghi chú" ở form Cập nhật sản phẩm cho liên kết do chính sản phẩm đặt; liên kết ngược (hai chiều) chỉ xem, kèm "Sửa ghi chú ở sản phẩm kia"; hiện "Ghi chú: …" ở hộp xem sản phẩm, dòng mở rộng của Danh sách sản phẩm, thẻ đi kèm ở thư viện Bóc tách và hộp chi tiết sản phẩm Bóc tách; lưu lại form (đổi số lượng) giữ nguyên ghi chú
 - Tạo bản sao riêng từ sản phẩm kho chung Dezon (M10.1): nút "Tạo bản sao riêng" ở hộp xem sản phẩm và cột thao tác của dòng "Kho Dezon"; hỏi lại rồi chép sang công ty mình (Chưa duyệt; không chép combo, biến thể, yêu thích), tải lại danh mục và mở form Cập nhật của bản sao. Trùng mã + trục biến thể -> "Công ty bạn đã có sản phẩm mã X" (tìm được đúng 1 bản riêng thì mở form của bản đó). Bản riêng chỉ che dòng kho chung trùng đủ khoá kiểm trùng, kể cả kích thước (chép sơn 15L không làm mất 1L / 5L). GIẢ ĐỊNH: `SpPerms` cho MỌI nhân viên quyền sửa nên máy chủ lặp lại phép thử `canTab('sanpham')` của giao diện: công ty có danh sách tính năng thiếu "sanpham" thì không ai chép được; nhân viên cần tab "sanpham"; admin chỉ xét tính năng công ty; quản trị hệ thống được hết. Đây là điều kiện riêng của bản Go, các đường tạo / nhập / sửa sản phẩm khác không xét tab hay tính năng
+- Phiếu IT #113 (2026-12-09, local, chưa deploy): bảng Bộ lọc của Danh sách sản phẩm giữ mở khi bấm ra ngoài (đóng bằng nút phễu, X, Xong, Esc)
 
 <a id="xong-11"></a>
 #### M11 - Nhập dữ liệu
@@ -471,6 +473,7 @@
 - Cảnh báo trùng trước khi lưu, cho chọn cập nhật đè hoặc xem lại
 - Lưu vào danh mục kèm ghi danh vào dự án; dòng lỗi ở lại kèm lý do
 - Lưu một dòng bóc tách thành sản phẩm mới trong danh mục
+- Phiếu IT #110 (2026-12-09, local, chưa deploy): ô Sản phẩm đi kèm (combo) gợi ý cả sản phẩm Chưa duyệt và dòng Chờ lưu (có nhãn); bấm Thêm sản phẩm thì lưu kèm dòng chờ được chọn rồi gắn combo bằng id thật
 
 <a id="xong-12"></a>
 #### M12 - Tệp & ảnh
@@ -639,6 +642,7 @@
 - Chạy React với server Go: đặt `CORS_ORIGINS` của server Go đúng origin của frontend (cấu hình chạy, không phải phần mã còn thiếu; deploy production thuộc [N2](#n2))
 - Backlog mục 2.1 (2026-10-15, 3 đợt) làm trên server Go + module QS React, mục 2.1 nay trống; mỗi việc ghi ở module của nó trong mục 5 (mã M). Kiểm tích hợp sau đợt 3: Go build / vet / gofmt / test toàn bộ đạt trên `qspro_gotest` (migration tới 0013), mọi tab QS chạy với admin / staff / super không lỗi trang
 - Kiểm thử 2026-10-15: build OK, 62.658 golden test công thức đạt (chạy lại sau backlog: 62.658 đạt / 0 khác; 2 ca thư viện công tác "giả", "mẫu+giả" nay đưa danh sách theo thứ tự máy chủ trả vì M5.3 sắp lại công tác ở máy), so từng tab với bản gốc không thiếu số tiền nào (admin, staff, super), file Excel báo giá trùng bản gốc, 20 trang SiteFlow khác không đổi pixel nào, chạy được không có thư mục file tĩnh riêng (cả bản Docker)
+- Phiếu IT #109 (2026-12-09, local, chưa deploy): đáy thanh bên luôn có khối tài khoản (chữ đầu, tên, vai trò · công ty, mở Cài đặt > Tài khoản) + nút Đăng xuất, mọi mức thu gọn
 
 <a id="xong-n4"></a>
 #### N4 - Kho file trên ổ đĩa máy chủ
@@ -754,6 +758,7 @@
 - Kinh doanh - trang khách hàng, khối "Cập nhật chăm sóc": nút thùng rác ở từng ghi nhận (ẩn với log hệ thống, cần quyền Xoá ở tab ghi khách như xoá task), hỏi lại bằng hộp xác nhận của trang; máy chủ `DELETE /api/v1/sales/leads/:id/activities/:actId` (kiểm công ty, phạm vi khách N25, ghi nhận đúng khách; hội thoại ghi lại gắn kèm giữ nguyên). Cùng đợt: ô "chưa tương tác" hiện theo mức Dưới 1 / 3 / 5 / 7 / 10 / 14 ngày, Từ 14 ngày (màu xanh / vàng / đỏ); dấu tích xác minh cạnh tên khách ở danh sách (khách đã xác minh); tab Khách hàng lọc Đã mời / Chưa mời thầu (nhớ trong phiên); lọc nhân sự phụ trách tính cả ô Quản lý; tab Mời thầu vào trang xếp theo Sao giảm dần; Khách hàng / Mời thầu mặc định Danh sách; thẻ Mời thầu ở trang khách bỏ form "Thông tin đăng trên Vua Thầu", link trang công khai đổi chữ thành "Xem"
 - Form Đặt / Dời lịch hẹn ở trang khách đổi sang cùng kiểu trang (màu, chữ, nút), không đổi dữ liệu gửi lên
 - Deploy 2026-12-07 (src_N 46b9a20)
+- Phiếu IT #107 (2026-12-09, local, chưa deploy): form "Ghi nhận tương tác mới" bỏ hàng nút chọn chủ đề (Gọi điện, Gặp mặt...), loại lấy theo nút ghi nhận nhanh
 
 <a id="xong-n51"></a>
 #### N51 - Marketing giữ trạng thái giao diện khi rời trang

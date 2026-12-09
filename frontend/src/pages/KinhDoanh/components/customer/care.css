@@ -63,10 +63,10 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-care-more:hover{color:var(--cc-or); text-decoration:underline;}
 .cd-care-form{display:flex; flex-direction:column; gap:10px; border:1px solid var(--cc-line); border-radius:10px; padding:12px; background:var(--cc-soft);}
 .cd-care-form-t{font-size:13.5px; font-weight:600;}
-.cd-care-types, .cd-care-outs{display:flex; flex-wrap:wrap; gap:6px;}
-.cd-care-types button, .cd-care-outs button{--c:var(--cc-muted); display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:12px; font-weight:500; padding:5px 10px; border-radius:99px;
+.cd-care-outs{display:flex; flex-wrap:wrap; gap:6px;}
+.cd-care-outs button{--c:var(--cc-muted); display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:12px; font-weight:500; padding:5px 10px; border-radius:99px;
   border:1px solid var(--cc-line); background:var(--cc-card); color:var(--cc-muted); cursor:pointer;}
-.cd-care-types button.on, .cd-care-outs button.on{border-color:var(--c); color:var(--c); background:color-mix(in srgb, var(--c) 12%, var(--cc-card));}
+.cd-care-outs button.on{border-color:var(--c); color:var(--c); background:color-mix(in srgb, var(--c) 12%, var(--cc-card));}
 .cd-care-grid{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 10px;}
 .cd-care-grid > *{display:flex; flex-direction:column; gap:4px; min-width:0;}
 .cd-care-grid .full{grid-column:1 / -1;}

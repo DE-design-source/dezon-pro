@@ -34,7 +34,7 @@
 .qs-pg-empty{padding:40px; text-align:center; color:var(--text-muted); border:1px dashed var(--border); border-radius:12px;}
 /* Chip "Dự án có báo giá" + dòng số liệu báo giá trên thẻ */
 .qs-pg-chip{height:36px; padding:0 14px; border:1px solid var(--border); border-radius:18px; background:var(--surface); color:var(--text); font-size:13.5px; font-weight:600; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap;}
-.qs-pg-chip small{min-width:22px; height:20px; padding:0 6px; border-radius:10px; background:var(--surface-alt); color:var(--text-muted); font-size:11.5px; font-weight:700; display:inline-grid; place-items:center;}
+.qs-pg-chip small{min-width:40px; height:20px; padding:0 6px; border-radius:10px; background:var(--surface-alt); color:var(--text-muted); font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; display:inline-grid; place-items:center;}
 .qs-pg-chip:hover:not(:disabled){border-color:var(--dash-accent-border);}
 .qs-pg-chip.on{border-color:var(--dash-accent); background:var(--dash-accent); color:#fff;}
 .qs-pg-chip.on small{background:rgba(255,255,255,.22); color:#fff;}

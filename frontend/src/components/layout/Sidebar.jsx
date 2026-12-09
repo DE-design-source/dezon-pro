@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useSidebar } from '../../hooks/useSidebar'
 import { NAV_MAIN, NAV_BOTTOM } from '../../data/navigation'
@@ -8,6 +8,7 @@ import { useNavHidden } from '../../hooks/useNavHidden'
 import { DezonWordmark } from '../ui/DezonLogo'
 import { useChatUnreadTotal } from '../../pages/Chat/state/chatStore'
 import { useWorkSession } from '../../services/workSession'
+import { ROLE_LBL, initials } from './Topbar'
 
 function NavIcon({ pathData }) {
   return (
@@ -49,6 +50,27 @@ function NavItem({ item, collapsed, badge = item.badge }) {
         }} />
       )}
     </NavLink>
+  )
+}
+
+/* Tài khoản đang đăng nhập ở đáy sidebar (luôn hiện, kể cả tài khoản chỉ có QS + Cài đặt):
+   bấm avatar / tên mở Cài đặt > Tài khoản, nút bên cạnh Đăng xuất (như menu tài khoản ở thanh trên) */
+function SidebarUser({ collapsed }) {
+  const { me, congTy, logout } = useWorkSession()
+  if (!me) return null
+  const name = me.hoTen || me.username || ''
+  const cty = (congTy && congTy.ten) || (me.role === 'super' ? 'Toàn hệ thống' : '')
+  const role = [ROLE_LBL[me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')
+  return (
+    <div className={'sidebar-user' + (collapsed ? ' col' : '')}>
+      <Link to="/cai-dat?tab=account" className="sidebar-user-me" title={'Tài khoản: ' + name + (role ? ' (' + role + ')' : '')}>
+        <span className="sidebar-user-av">{initials(name)}</span>
+        {!collapsed && <span className="sidebar-user-tx"><b>{name}</b><small>{role}</small></span>}
+      </Link>
+      <button type="button" className="sidebar-user-out" title="Đăng xuất" aria-label="Đăng xuất" onClick={logout}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
+      </button>
+    </div>
   )
 }
 
@@ -110,6 +132,17 @@ export default function Sidebar() {
           background: var(--sb-border);
           margin: 8px 0;
         }
+        .sidebar-user { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 10px 0 0; border-top: 1px solid var(--sb-border); }
+        .sidebar-user.col { flex-direction: column; }
+        .sidebar-user-me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 8px; color: var(--sb-text); text-decoration: none; }
+        .sidebar-user.col .sidebar-user-me { flex: none; padding: 4px; }
+        .sidebar-user-me:hover { background: var(--sb-hover); }
+        .sidebar-user-av { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--sb-chip); color: var(--sb-strong); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12.5px; }
+        .sidebar-user-tx { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+        .sidebar-user-tx b { font-size: 13px; font-weight: 600; color: var(--sb-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sidebar-user-tx small { font-size: 11.5px; color: var(--sb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sidebar-user-out { width: 28px; height: 28px; flex: none; padding: 0; border: none; border-radius: 8px; background: none; color: var(--sb-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .sidebar-user-out:hover { background: var(--sb-hover); color: var(--danger); }
       `}</style>
 
       <div
@@ -207,28 +240,7 @@ export default function Sidebar() {
         )}
 
 
-        {/* User Profile
-        {!isUltra && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '10px 6px 0', marginTop: 8, flex: 'none',
-            borderTop: '1px solid var(--sb-border)',
-            justifyContent: isCollapsed ? 'center' : undefined,
-          }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: '50%',
-              background: 'var(--sb-chip)', color: 'var(--sb-strong)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontWeight: 600, fontSize: '12.5px', flex: 'none',
-            }}>TA</div>
-            {!isCollapsed && (
-              <div style={{ minWidth: 0 }}>
-                <div style={{ color: 'var(--sb-strong)', fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap' }}>Trần Anh</div>
-                <div style={{ color: 'var(--sb-muted)', fontSize: 11.5, whiteSpace: 'nowrap' }}>Quản lý dự án</div>
-              </div>
-            )}
-          </div>
-        )} */}
+        {!isUltra && <SidebarUser collapsed={isCollapsed} />}
       </div>
 
       {isUltra && <SidebarDock onExpand={expand} />}
