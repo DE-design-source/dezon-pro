@@ -1,0 +1,55 @@
+/* Kiểu xem Bảng của bàn xử lý IT (KanbanBoard.jsx) - tiền tố it-tb-. Nằm trong vùng zoom .it-z (số đo QS).
+   Băng navy, thanh lọc, danh sách, nhãn, ảnh đại diện: IT.css. */
+
+/* ---------- Cột: lấp hết chiều cao còn lại, mỗi cột tự cuộn dọc, thiếu chỗ thì cả bảng cuộn ngang ---------- */
+.it-tb-board{flex:1 1 auto; min-height:0; display:flex; gap:12px; align-items:stretch; overflow-x:auto; overflow-y:hidden; padding-bottom:4px;}
+.it-tb-col{flex:1 0 296px; min-height:220px; display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px; background:var(--surface-alt); overflow:hidden; transition:border-color .12s ease, background-color .12s ease;}
+.it-tb-col-head{flex:none; display:flex; align-items:center; gap:8px; height:44px; padding:0 14px; border-top:3px solid var(--c); border-bottom:1px solid var(--border); background:var(--surface); font-size:13.5px; font-weight:700;}
+.it-tb-col-head i{width:8px; height:8px; flex:none; border-radius:50%; background:var(--c);}
+.it-tb-col-head span{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.it-tb-col-head small{min-width:24px; height:22px; padding:0 7px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums;}
+.it-tb-col-body{flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; gap:10px; padding:10px; scrollbar-width:thin;}
+.it-tb-col-empty{padding:20px 8px; border:1px dashed var(--border); border-radius:10px; text-align:center; font-size:12px; color:var(--text-muted);}
+/* kéo thẻ: cột đích viền accent + nền tint; trong lúc kéo thẻ không đổi màu khi rê qua */
+.it-tb-col.drop{border-color:var(--dash-accent); background:var(--dash-accent-tint); box-shadow:inset 0 0 0 1px var(--dash-accent);}
+.it-tb-col.drop .it-tb-col-empty{border-color:var(--dash-accent-border); color:var(--dash-accent);}
+.it-tb-board.dragging{user-select:none;}
+.it-tb-board.dragging .it-tb-card:hover{border-color:var(--border);}
+.it-tb-board.dragging .it-tb-card:hover .it-tb-title{color:inherit;}
+
+/* ---------- Thẻ ---------- */
+.it-tb-card{position:relative; flex:none; display:flex; flex-direction:column; gap:8px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); cursor:pointer; transition:border-color .12s ease;}
+.it-tb-card:hover{border-color:var(--dash-accent-border);}
+.it-tb-card:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.it-tb-card[draggable="true"]{cursor:grab;}
+.it-tb-card[draggable="true"]:active{cursor:grabbing;}
+.it-tb-card.dragging{opacity:.4; border-style:dashed;}
+.it-tb-card.new{box-shadow:inset 3px 0 0 var(--dash-accent);}
+.it-tb-card.sel{border-color:var(--dash-accent); box-shadow:0 0 0 1px var(--dash-accent);}
+.it-tb-cover{position:relative; height:120px; margin:-4px -6px 0; border-radius:8px; overflow:hidden; background:var(--surface-alt);}
+.it-tb-cover img{display:block; width:100%; height:100%; object-fit:cover;}
+.it-tb-cover span{position:absolute; right:6px; bottom:6px; padding:1px 7px; border-radius:6px; background:rgba(15,23,42,.65); color:#fff; font-size:11px; font-weight:600;}
+.it-tb-top{display:flex; align-items:center; gap:6px; min-height:24px;}
+.it-tb-id{font-size:12px; font-weight:700; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.it-tb-prio{margin-left:auto;}
+.it-tb-title{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:13.5px; font-weight:600; line-height:1.4; word-break:break-word;}
+.it-tb-card:hover .it-tb-title{color:var(--dash-accent);}
+.it-tb-cat{font-size:12px; color:var(--text-muted);}
+.it-tb-prog{display:flex; align-items:center; gap:8px;}
+.it-tb-bar{flex:1; height:6px; border-radius:99px; background:var(--surface-alt); overflow:hidden;}
+.it-tb-bar i{display:block; height:100%; border-radius:99px; background:var(--dash-accent);}
+.it-tb-bar i.full{background:var(--dash-profit);}
+.it-tb-pct{font-size:11.5px; font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.it-tb-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:8px; border-top:1px solid var(--border);}
+.it-tb-meta{display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-width:0; font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.it-tb-meta span{display:inline-flex; align-items:center; gap:4px;}
+.it-tb-meta .over{color:var(--danger); font-weight:600;}
+.it-tb-meta .ok{color:var(--success);}
+.it-tb-nil{flex:none; font-size:12px; color:var(--text-muted);}
+.it-tb-req{font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+
+/* Màn hẹp: trang cuộn dọc, bảng cao cố định */
+@media (max-width:760px){
+  .it-tb-board{flex:none; height:calc(80vh / var(--it-vz, .75));}
+  .it-tb-col{flex-basis:340px;}
+}

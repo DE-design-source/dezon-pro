@@ -23,7 +23,8 @@ export const DA_TABS = [
   { key: 'nhansu', label: 'Cơ cấu phòng ban' },
 ]
 export const MH_TABS = [{ key: 'main', label: 'Bảng điều khiển' }, { key: 'nhansu', label: 'Cơ cấu phòng ban' }]
-export const IT_TABS = [{ key: 'main', label: 'Bảng điều khiển' }, { key: 'thietbi', label: 'Thiết bị & tài sản' }, { key: 'nhansu', label: 'Cơ cấu phòng ban' }]
+/* IT: chỉ còn bàn xử lý yêu cầu (bỏ tab Thiết bị & tài sản, Cơ cấu phòng ban 2026-12-09; API /it/assets và quyền thietbi ở máy chủ giữ nguyên) */
+export const IT_TABS = [{ key: 'main', label: 'Bảng điều khiển' }]
 export const RD_TABS = [{ key: 'main', label: 'Tổng quan' }, { key: 'nhansu', label: 'Cơ cấu phòng ban' }]
 export const BIM_TABS = [{ key: 'main', label: 'Tổng quan' }, { key: 'nhansu', label: 'Cơ cấu phòng ban' }]
 /* Tài chính: danh mục chi phí + tab Cơ cấu phòng ban (khoá 'cocau' vì danh mục "Nhân sự" đã dùng khoá 'nhansu') */

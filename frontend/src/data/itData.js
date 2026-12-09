@@ -23,12 +23,6 @@ export const TICKET_STATUS = {
   dong: ['Đóng', 'var(--text-muted)', 'var(--surface-alt)'],
 }
 
-export const ASSET_STATUS = {
-  active: ['Đang hoạt động', 'var(--success)', 'var(--success-tint)'],
-  maintenance: ['Cần bảo trì', 'var(--warn)', 'var(--warn-tint)'],
-  broken: ['Hỏng, chờ sửa', 'var(--danger)', 'var(--danger-tint)'],
-}
-
 export const isOpenTicket = t => t.status !== 'hoanthanh' && t.status !== 'dong'
 
 /* ---------- Trang yêu cầu (kanban quy trình xử lý) ---------- */

@@ -43,9 +43,6 @@ export const listStaff = () => request('GET', '/it/staff').then(r => r.staff || 
 
 /* Thiết bị: {id, name, type, owner, status: active | maintenance | broken, note} */
 export const listAssets = () => request('GET', '/it/assets').then(r => r.assets || [])
-export const createAsset = body => request('POST', '/it/assets', { body })
-export const updateAsset = (id, patch) => request('PATCH', '/it/assets/' + enc(id), { body: patch })
-export const deleteAsset = id => request('DELETE', '/it/assets/' + enc(id))
 
 /* File ảnh (File / Blob) -> data URL để gửi trong images: [{name, data}] */
 export const fileToDataUrl = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file) })

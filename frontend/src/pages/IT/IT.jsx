@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import './IT.css'
 import { useTheme } from '../../hooks/useTheme'
@@ -8,15 +8,10 @@ import { mediaUrl } from '../QS/api/files'
 import FlowBoard from '../../components/kanban/FlowBoard'
 import NotifBell from '../../components/ui/NotifBell'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
-import DeptStaff from '../../components/hr/DeptStaff'
-import { IT_TABS } from '../../data/pageTabs'
-import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
-import TicketBoard from './components/TicketBoard'
-import DashSide from './components/DashSide'
+import TicketDesk from './components/TicketDesk'
 import CreateTicketModal from './components/CreateTicketModal'
-import AssetsTab from './components/AssetsTab'
-import TicketDetail, { TicketImageViewer, TicketImg, DescText, cleanDesc } from './components/TicketDetail'
+import TicketPane, { TicketImageViewer, TicketImg, DescText, cleanDesc } from './components/TicketPane'
 import ItConfirm from './components/ItConfirm'
 
 const GROUP = Object.fromEntries(TICKET_GROUPS.map(([k, l, c]) => [k, { label: l, color: c }]))
@@ -42,15 +37,9 @@ export default function IT() {
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
-  const [pageTab, setPageTab] = useState('main') // main | thietbi | nhansu
-  // tab ẩn ở Cài đặt > Hiển thị; tab đang mở bị ẩn thì sang tab hiện đầu tiên
-  // + tab không được xem theo phân quyền 3 cấp (N21, module it)
+  // trang IT chỉ còn bàn xử lý yêu cầu (tab main); không được xem theo phân quyền 3 cấp (N21, module it) thì báo chưa có quyền
   const { can } = useAccess()
-  const hiddenPref = usePageTabsHidden('/it')
-  const noViewKey = IT_TABS.filter(t => !can('it', t.key)).map(t => t.key).join(',')
-  const tabHidden = useMemo(() => (noViewKey ? hiddenPref.concat(noViewKey.split(',')) : hiddenPref), [hiddenPref, noViewKey])
-  useTabFallback(tabHidden, pageTab, IT_TABS.map(t => t.key), setPageTab)
-  const noTab = IT_TABS.every(t => !can('it', t.key))
+  const noTab = !can('it', 'main')
 
   const [tickets, setTicketsState] = useState([])
   const ticketsRef = useRef([])
@@ -201,14 +190,13 @@ export default function IT() {
   const openTicket = useCallback(t => {
     setBoardId(null)
     setDetailId(t.id)
-    setPageTab('main')
     if (canManage && !t.received) {
       patchLocal(t.id, { received: true })
       updateTicket(t.id, { received: true }).catch(() => patchLocal(t.id, { received: false }))
     }
   }, [canManage]) // eslint-disable-line react-hooks/exhaustive-deps
   const closeDetail = useCallback(() => setDetailId(null), [])
-  const openBoard = useCallback(t => { setDetailId(null); setBoardImg(-1); setBoardId(t.id) }, [])
+  const openBoard = useCallback(t => { setBoardImg(-1); setBoardId(t.id) }, [])
 
   /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số */
   const ticketParam = params.get('ticket')
@@ -243,16 +231,11 @@ export default function IT() {
     data.images.forEach(im => { try { URL.revokeObjectURL(im.url) } catch { /* bỏ qua */ } })
     setTickets(prev => [t, ...prev.filter(x => x.id !== t.id)])
     setCreateOpen(false)
-    setPageTab('main')
     setBoardId(null)
+    setDetailId(t.id)
     setNewId(t.id)
     const notified = [...new Set(data.roles.flatMap(r => r.people))]
     showToast(`Đã tạo yêu cầu #${t.id}${notified.length ? ` · đã gửi thông báo tới ${notified.join(', ')}` : ''}`)
-  }
-
-  /* Thao tác nhanh: sang tab Thiết bị / Cơ cấu phòng ban */
-  function gotoSection(key) {
-    setPageTab(key === 'assets' ? 'thietbi' : 'nhansu'); setBoardId(null)
   }
 
   return (
@@ -264,52 +247,45 @@ export default function IT() {
         <div className="it-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg>
         </div>
-        <span style={{ fontSize: 14.5, fontWeight: 700 }}>IT</span>
-        <div className="hdr-tabs" role="tablist">
-          {IT_TABS.filter(t => tabHidden.indexOf(t.key) < 0).map(t => (
-            <button key={t.key} className={`hdr-tab${pageTab === t.key ? ' active' : ''}`} onClick={() => { setPageTab(t.key); setBoardId(null) }}>{t.label}</button>
-          ))}
-        </div>
+        <span className="it-header-name">IT</span>
+        <span className="it-header-sub">Bàn xử lý yêu cầu</span>
         <NotifBell onOpen={onNotif} />
-        <button className="it-theme-toggle" title="Chuyển giao diện sáng/tối" onClick={toggleTheme}>
+        <button className="it-theme-toggle" title={theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'} aria-label="Chuyển giao diện sáng / tối" onClick={toggleTheme}>
           {theme === 'dark'
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
             : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" /></svg>}
         </button>
       </div>
 
-      {noTab && <div className="it-scroll"><div className="it-state">Tài khoản chưa được cấp quyền xem trang IT. Nhờ quản trị viên cấp quyền.</div></div>}
-      <div className="it-scroll it-scroll-dash" style={pageTab !== 'main' || !can('it', 'main') || boardTicket ? { display: 'none' } : undefined}>
-        {load.state === 'loading' && <div className="it-state">Đang tải danh sách yêu cầu…</div>}
+      {noTab && (
+        <div className="it-scroll it-z">
+          <div className="it-state">
+            <span className="it-state-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span>
+            <b>Chưa có quyền xem trang IT</b>
+            <span>Nhờ quản trị viên cấp quyền cho tài khoản này.</span>
+          </div>
+        </div>
+      )}
+      {/* Bảng điều khiển = bàn xử lý yêu cầu: hàng đợi | danh sách / bảng | khung chi tiết */}
+      <div className="it-scroll it-z it-fill" style={noTab || boardTicket ? { display: 'none' } : undefined}>
+        {load.state === 'loading' && <div className="it-state"><b>Đang tải danh sách yêu cầu…</b></div>}
         {load.state === 'error' && (
           <div className="it-state err">
-            <span>Không tải được danh sách yêu cầu: {load.error}</span>
-            <button onClick={() => reload(true)}>Thử lại</button>
+            <span className="it-state-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg></span>
+            <b>Không tải được danh sách yêu cầu</b>
+            <span>{load.error}. Kiểm tra kết nối mạng rồi thử lại.</span>
+            <button type="button" className="it-btn" onClick={() => reload(true)}>Thử lại</button>
           </div>
         )}
-        {/* Bảng điều khiển: cột trái thẻ tóm tắt + thao tác nhanh, cột phải bảng yêu cầu kiểu Trello / danh sách (cùng bố cục Bảng điều khiển QS) */}
         {load.state === 'ready' && (
-          <div className="it-dash">
-            <DashSide tickets={tickets} onCreate={canCreate ? () => setCreateOpen(true) : undefined} onGoto={gotoSection} tabs={IT_TABS.map(t => t.key).filter(k => can('it', k))} />
-            <div className="it-content it-dash-main">
-              <TicketBoard tickets={tickets} title={canManageSrv ? 'Danh sách yêu cầu' : 'Yêu cầu của tôi'} highlightId={newId} onOpen={openTicket} onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined} />
-            </div>
-          </div>
+          <TicketDesk tickets={tickets} canManage={canManageSrv} selectedId={detailTicket ? detailId : null} highlightId={newId} onOpen={openTicket}
+            onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined}
+            pane={detailTicket && (
+              <TicketPane key={detailTicket.id} ticket={detailTicket} canManage={canManage} onClose={closeDetail} onOpenBoard={openBoard}
+                onTasksChange={fn => changeTasksOf(detailTicket.id, fn)} onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined} />
+            )} />
         )}
       </div>
-
-      {/* Thiết bị & tài sản CNTT: module riêng (tab trên thanh tiêu đề), không hiện ở Bảng điều khiển */}
-      {pageTab === 'thietbi' && can('it', 'thietbi') && !boardTicket && (
-        <div className="it-scroll">
-          <AssetsTab canManage={canManageSrv} canCreate={can('it', 'thietbi', 'create')} canEdit={can('it', 'thietbi', 'edit')} canDelete={can('it', 'thietbi', 'delete')} />
-        </div>
-      )}
-
-      {pageTab === 'nhansu' && can('it', 'nhansu') && (
-        <div className="it-scroll">
-          <DeptStaff units={['it']} />
-        </div>
-      )}
 
       {boardTicket && can('it', 'main') && (
         <FlowBoard
@@ -318,7 +294,7 @@ export default function IT() {
           variant="page"
           backLabel="Danh sách yêu cầu"
           onClose={() => { setBoardId(null); setBoardImg(-1) }}
-          accent="var(--it)"
+          accent="var(--dash-accent)"
           kicker={`Yêu cầu hỗ trợ #${boardTicket.id}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
           itemNoun="công việc"
@@ -352,26 +328,15 @@ export default function IT() {
         />
       )}
       {boardTicket && boardImg >= 0 && <TicketImageViewer images={boardTicket.images || []} index={boardImg} onIndex={setBoardImg} onClose={() => setBoardImg(-1)} />}
-      {detailTicket && !boardTicket && can('it', 'main') && (
-        <TicketDetail
-          key={detailTicket.id}
-          ticket={detailTicket}
-          canManage={canManage}
-          onClose={closeDetail}
-          onOpenBoard={openBoard}
-          onTasksChange={fn => changeTasksOf(detailTicket.id, fn)}
-          onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined}
-        />
-      )}
-      {closeAskTicket && (
+      {closeAskTicket && <div className="it-z">
         <ItConfirm title={`Đóng yêu cầu #${closeAskTicket.id}?`} okLabel="Đóng yêu cầu" danger onCancel={cancelClose}
           onOk={() => { setCloseAsk(null); moveTicket(closeAskTicket.id, 'dong', true) }}>
           Yêu cầu <b>#{closeAskTicket.id} "{closeAskTicket.issue}"</b> sẽ chuyển sang Đóng (huỷ, không xử lý tiếp).
           {closeAsk.plan.moved > 0 && <small>{closeAsk.plan.moved} công việc trên bảng xử lý sẽ chuyển sang công đoạn "{closeAsk.plan.stage.label}".</small>}
         </ItConfirm>
-      )}
+      </div>}
       <CreateTicketModal open={createOpen} staff={staff} onClose={() => setCreateOpen(false)} onCreate={createTicket} />
-      {toast && <div className="it-toast">{toast}</div>}
+      {toast && <div className="it-toast" role="status">{toast}</div>}
 
       <Dezbot
         open={aiOpen}
