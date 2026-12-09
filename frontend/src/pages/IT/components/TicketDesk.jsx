@@ -5,6 +5,7 @@ import { getSession } from '../../../services/workSession'
 import { Svg, searchTickets, sortTickets, isMine, unassigned, isLateTicket, deadlineDate } from './ticketView'
 import TicketList from './TicketList'
 import KanbanBoard from './KanbanBoard'
+import DeskStats from './DeskStats'
 
 /* Hàng đợi (kiểu helpdesk): [khoá, nhãn, lọc(t, username), chỉ phòng IT thấy] */
 const QUEUES = [
@@ -67,6 +68,8 @@ export default function TicketDesk({ tickets, canManage, selectedId, highlightId
   )
 
   return (
+    <>
+    <DeskStats tickets={tickets} counts={counts} queue={queue} onQueue={setQueue} canManage={canManage} />
     <div className={`it-dk${pane ? ' has-pane' : ''}${view === 'board' ? ' board' : ''}`}>
       <nav className="it-dk-rail" aria-label="Hàng đợi yêu cầu">
         {onCreate && (
@@ -143,6 +146,7 @@ export default function TicketDesk({ tickets, canManage, selectedId, highlightId
         </div>
       )}
     </div>
+    </>
   )
 }
 
