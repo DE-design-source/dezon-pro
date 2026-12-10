@@ -68,8 +68,8 @@
 .it-td-row > b.soon{color:var(--finance);}
 .it-td-dot{flex:none; width:8px; height:8px; border-radius:50%; background:var(--c, var(--text-muted));}
 
-/* Xem ảnh lớn: nằm trên hộp chi tiết / bảng xử lý */
-.it-iv{position:fixed; inset:0; z-index:99; display:flex; align-items:center; justify-content:center; padding:40px 72px; background:rgba(15,23,42,.85);}
+/* Xem ảnh lớn: nằm trên hộp chi tiết / bảng xử lý; lề ngang = vị trí mũi tên (20) + rộng mũi tên (40) + khe 12 để ảnh không bị che */
+.it-iv{position:fixed; inset:0; z-index:99; display:flex; align-items:center; justify-content:center; padding:40px calc(20px + 40px + 12px); background:rgba(15,23,42,.85);}
 .it-iv img{display:block; max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; background:#fff; box-shadow:0 24px 60px rgba(0,0,0,.28);}
 .it-iv .it-td-imgbad{width:min(480px, 80%); height:auto; aspect-ratio:4 / 3; border:1px solid rgba(255,255,255,.18); border-radius:12px; background:rgba(255,255,255,.04); color:rgba(255,255,255,.75);}
 .it-iv .it-td-imgbad small{font-size:13px;}

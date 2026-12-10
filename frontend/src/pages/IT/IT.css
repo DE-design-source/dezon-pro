@@ -88,7 +88,7 @@ html[data-theme="dark"] .it-page {
 .it-btn:disabled{opacity:.55; cursor:default;}
 
 /* ---------- Trạng thái tải / lỗi / rỗng / không có quyền ---------- */
-.it-state{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:56px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text-muted); font-size:13.5px; text-align:center;}
+.it-state{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:40px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text-muted); font-size:13.5px; text-align:center;}
 .it-state b{font-size:14px; font-weight:700; color:var(--text);}
 .it-state.err b{color:var(--danger);}
 .it-state-ic{width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--dash-accent-tint); color:var(--dash-accent);}
