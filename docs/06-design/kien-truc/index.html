@@ -1,13 +1,825 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiến trúc QS Pro</title><link href="https://fonts.googleapis.com/css2?family=Newsreader:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiến trúc QS Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
 *{box-sizing:border-box}
-body{margin:0;background:#f4f4f2;color:#22252b;font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:1040px;margin:0 auto;padding:48px 16px 32px}
-.eyebrow{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.14em;color:#5c6672;text-transform:uppercase}
-h1{font-family:'Newsreader',serif;font-weight:400;font-size:28px;margin:8px 0 4px}
-h2{font-family:'Newsreader',serif;font-weight:400;font-size:22px;margin:56px 0 4px}
-.sub{color:#5c6672;font-size:14px;margin:0 0 24px}
-.fig{overflow-x:auto} .fig svg{display:block;width:100%;min-width:720px;height:auto}
-nav a{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#2b6cb0;margin-right:16px;text-decoration:none}
-a{color:#2b6cb0}
-footer{margin-top:48px;padding-top:12px;border-top:1px solid rgba(34,37,43,0.12);font-family:'IBM Plex Mono',monospace;font-size:10px;color:#5c6672}
-</style></head><body><main><div class="eyebrow">Kiến trúc hệ thống · commit 782b792 · 2026-11-26</div><h1>Kiến trúc QS Pro</h1><p class="sub">Năm sơ đồ sinh từ code hiện tại bằng lệnh /architecture. Tài liệu đi kèm: <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">kien-truc-he-thong.md</a></p><nav><a href="#d1">D1 · Tổng quan hệ thống</a><a href="#d2">D2 · Các tầng backend</a><a href="#d3">D3 · Bản đồ module</a><a href="#d4">D4 · Giao diện gọi backend</a><a href="#d5">D5 · Triển khai</a></nav><section id="d1"><h2>D1 · Tổng quan hệ thống</h2><p class="sub">Các khối chạy trên VPS và hệ thống ngoài. Lược: Redis (không triển khai), iframe QS Pro bản cũ. <a href="d1-tong-quan.html">Mở riêng</a></p><div class="fig"><svg viewBox="0 0 960 544" role="img" aria-labelledby="d1-ix-title d1-ix-desc" xmlns="http://www.w3.org/2000/svg"><title id="d1-ix-title">Tổng quan hệ thống QS Pro</title><desc id="d1-ix-desc">Người dùng vào qua Caddy; Caddy phục vụ giao diện React và chuyển request sang backend Go; backend lưu dữ liệu ở PostgreSQL, ổ đĩa và MinIO, gọi Lark, Gemini, SMTP và Web Push.</desc><defs><marker id="d1-ix-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker><marker id="d1-ix-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker><marker id="d1-ix-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker></defs><rect width="100%" height="100%" fill="#f4f4f2"/><path d="M 168 240 L 216 240" fill="none" stroke="#2b6cb0" stroke-width="1.2" marker-end="url(#d1-ix-arw-link)"/><path d="M 384 240 L 448 240" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d1-ix-arw-acc)"/><path d="M 300 272 L 300 400" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d1-ix-arw)"/><path d="M 568 280 L 568 400" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d1-ix-arw)"/><path d="M 608 280 L 608 376 Q 608 384 616 384 L 736 384 Q 744 384 744 392 L 744 400" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d1-ix-arw)"/><path d="M 464 280 L 464 424 Q 464 432 456 432 L 384 432" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d1-ix-arw)"/><path d="M 624 212 L 680 212 Q 688 212 688 204 L 688 120 Q 688 112 696 112 L 752 112" fill="none" stroke="#2b6cb0" stroke-width="1.2" marker-end="url(#d1-ix-arw-link)"/><path d="M 624 236 L 752 236" fill="none" stroke="#2b6cb0" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-ix-arw-link)"/><path d="M 624 260 L 680 260 Q 688 260 688 268 L 688 328 Q 688 336 696 336 L 752 336" fill="none" stroke="#2b6cb0" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-ix-arw-link)"/><rect x="32" y="208" width="136" height="64" rx="6" fill="#f4f4f2"/><rect x="32" y="208" width="136" height="64" rx="6" fill="rgba(92,102,114,0.10)" stroke="#8a94a2" stroke-width="1"/><rect x="40" y="214" width="34" height="12" rx="2" fill="none" stroke="#8a94a2" stroke-opacity="0.5" stroke-width="0.8"/><text x="57.0" y="223" fill="#8a94a2" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">USER</text><text x="100.0" y="242.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Người dùng</text><text x="100.0" y="257.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">trình duyệt / PWA</text><rect x="216" y="208" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="216" y="208" width="168" height="64" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="224" y="214" width="34" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="241.0" y="223" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">EDGE</text><text x="300.0" y="242.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Caddy + React</text><text x="300.0" y="257.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">web · :80 :443</text><rect x="448" y="200" width="176" height="80" rx="6" fill="#f4f4f2"/><rect x="448" y="200" width="176" height="80" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><rect x="456" y="206" width="34" height="12" rx="2" fill="none" stroke="#127d74" stroke-opacity="0.5" stroke-width="0.8"/><text x="473.0" y="215" fill="#127d74" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text><text x="536.0" y="236.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Backend Go</text><text x="536.0" y="251.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">api · Gin :3000</text><text x="536.0" y="263.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">20 module</text><rect x="216" y="400" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="216" y="400" width="168" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="224" y="406" width="28" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="238.0" y="415" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">S3</text><text x="300.0" y="434.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">MinIO</text><text x="300.0" y="449.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">tệp chat · :9000</text><rect x="496" y="400" width="144" height="64" rx="6" fill="#f4f4f2"/><rect x="496" y="400" width="144" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="504" y="406" width="28" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="518.0" y="415" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">DB</text><text x="568.0" y="434.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">PostgreSQL 17</text><text x="568.0" y="449.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">82 bảng</text><rect x="672" y="400" width="144" height="64" rx="6" fill="#f4f4f2"/><rect x="672" y="400" width="144" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="680" y="406" width="34" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="697.0" y="415" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">DISK</text><text x="744.0" y="434.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Ổ đĩa uploads</text><text x="744.0" y="449.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">/files/*</text><rect x="752" y="80" width="176" height="64" rx="6" fill="#f4f4f2"/><rect x="752" y="80" width="176" height="64" rx="6" fill="rgba(34,37,43,0.03)" stroke="rgba(34,37,43,0.28)" stroke-width="1"/><rect x="760" y="86" width="28" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.28)" stroke-opacity="0.5" stroke-width="0.8"/><text x="774.0" y="95" fill="rgba(34,37,43,0.28)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text><text x="840.0" y="114.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Lark</text><text x="840.0" y="129.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">webhook · Drive API</text><rect x="752" y="204" width="176" height="64" rx="6" fill="#f4f4f2"/><rect x="752" y="204" width="176" height="64" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="760" y="210" width="28" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="774.0" y="219" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">AI</text><text x="840.0" y="238.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Gemini</text><text x="840.0" y="253.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">GEMINI_API_KEY</text><rect x="752" y="304" width="176" height="64" rx="6" fill="#f4f4f2"/><rect x="752" y="304" width="176" height="64" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="760" y="310" width="34" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="777.0" y="319" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">CHAT</text><text x="840.0" y="338.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">SMTP + Web Push</text><text x="840.0" y="353.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">SMTP_HOST · CHAT_VAPID_*</text><rect x="174.0" y="220" width="36.0" height="12" rx="2" fill="#f4f4f2"/><text x="192" y="229" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text><rect x="381.2" y="220" width="69.6" height="12" rx="2" fill="#f4f4f2"/><text x="416" y="229" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">/API /FILES</text><rect x="233.6" y="330" width="58.4" height="12" rx="2" fill="#f4f4f2"/><text x="288" y="339" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="end" letter-spacing="0.06em">S3_DOMAIN</text><rect x="576" y="334" width="24.799999999999997" height="12" rx="2" fill="#f4f4f2"/><text x="580" y="343" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">SQL</text><rect x="648.0" y="364" width="64.0" height="12" rx="2" fill="#f4f4f2"/><text x="680" y="373" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">UPLOAD_DIR</text><rect x="394.8" y="412" width="58.4" height="12" rx="2" fill="#f4f4f2"/><text x="424" y="421" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">PRESIGNED</text><rect x="696.4" y="92" width="47.199999999999996" height="12" rx="2" fill="#f4f4f2"/><text x="720" y="101" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">WEBHOOK</text><rect x="681.6" y="216" width="52.8" height="12" rx="2" fill="#f4f4f2"/><text x="708" y="225" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">TUỲ CHỌN</text><line x1="32" y1="496" x2="928" y2="496" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/><text x="32" y="516" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text><rect x="104" y="508" width="24" height="12" rx="3" fill="rgba(18,125,116,0.10)" stroke="#127d74"/><text x="136" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Trọng tâm</text><rect x="208.6" y="508" width="24" height="12" rx="3" fill="#ffffff" stroke="#22252b"/><text x="240.6" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Xử lý</text><rect x="291.6" y="508" width="24" height="12" rx="3" fill="rgba(34,37,43,0.05)" stroke="#5c6672"/><text x="323.6" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Kho dữ liệu</text><rect x="407.0" y="508" width="24" height="12" rx="3" fill="rgba(34,37,43,0.03)" stroke="rgba(34,37,43,0.28)"/><text x="439.0" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Hệ thống ngoài</text><rect x="538.6" y="508" width="24" height="12" rx="3" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-dasharray="4,3"/><text x="570.6" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Tuỳ chọn</text><line x1="637.8000000000001" y1="513" x2="661.8000000000001" y2="513" stroke="#2b6cb0" stroke-width="1.2"/><text x="669.8000000000001" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">HTTP / ngoài</text><line x1="758.6000000000001" y1="513" x2="782.6000000000001" y2="513" stroke="#5c6672" stroke-width="1.2"/><text x="790.6000000000001" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Nội bộ</text></svg></div></section><section id="d2"><h2>D2 · Các tầng backend</h2><p class="sub">Một request đi từ trên xuống. Lược: job nền (cùng tiến trình, xem mục 8 tài liệu). <a href="d2-tang-backend.html">Mở riêng</a></p><div class="fig"><svg viewBox="0 0 960 584" role="img" aria-labelledby="d2-ix-title d2-ix-desc" xmlns="http://www.w3.org/2000/svg"><title id="d2-ix-title">Các tầng backend Go</title><desc id="d2-ix-desc">Request đi từ cổng vào qua middleware tới module nghiệp vụ; module gọi nhau qua contracts và chỉ chạm hạ tầng qua tầng platform.</desc><defs><marker id="d2-ix-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker><marker id="d2-ix-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker><marker id="d2-ix-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker></defs><rect width="100%" height="100%" fill="#f4f4f2"/><path d="M 480 96 L 480 120" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d2-ix-arw)"/><path d="M 480 176 L 480 200" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d2-ix-arw-acc)"/><path d="M 480 256 L 480 280" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d2-ix-arw-acc)"/><path d="M 480 336 L 480 360" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d2-ix-arw)"/><path d="M 480 416 L 480 440" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d2-ix-arw)"/><rect x="96" y="40" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="40" width="768" height="56" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="104" y="46" width="58" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="133.0" y="55" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">CỔNG VÀO</text><text x="480.0" y="70.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Cổng vào HTTP</text><text x="480.0" y="85.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">POST /api/:fn (80, đóng băng) · /api/v1 REST (170) · 9 route gốc · WS /api/v1/chat/ws</text><rect x="96" y="120" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="120" width="768" height="56" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="104" y="126" width="70" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="139.0" y="135" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">MIDDLEWARE</text><text x="480.0" y="150.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Middleware</text><text x="480.0" y="165.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">recovery → CORS → RateLimit → JSONBody 30MB → /files → assets │ v1: AppVer → Auth → Tenant → Require*</text><rect x="96" y="200" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="200" width="768" height="56" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><rect x="104" y="206" width="52" height="12" rx="2" fill="none" stroke="#127d74" stroke-opacity="0.5" stroke-width="0.8"/><text x="130.0" y="215" fill="#127d74" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">MODULES</text><text x="480.0" y="230.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">20 module nghiệp vụ</text><text x="480.0" y="245.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">handler.go → service.go → repository.go / postgres.go · nối trong routes.go:110</text><rect x="96" y="280" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="280" width="768" height="56" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="104" y="286" width="46" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="127.0" y="295" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">SHARED</text><text x="480.0" y="310.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">shared</text><text x="480.0" y="325.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">contracts (24 interface) · response · omap · jsval · qscore · specs · errors</text><rect x="96" y="360" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="360" width="768" height="56" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="104" y="366" width="58" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="133.0" y="375" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">PLATFORM</text><text x="480.0" y="390.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">platform</text><text x="480.0" y="405.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">database (db-map.json, TenantTables) · storage · objstore · mailer · webpush · gemini · redis · logger</text><rect x="96" y="440" width="768" height="56" rx="6" fill="#f4f4f2"/><rect x="96" y="440" width="768" height="56" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="104" y="446" width="52" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="130.0" y="455" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">HẠ TẦNG</text><text x="480.0" y="470.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Hạ tầng</text><text x="480.0" y="485.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">PostgreSQL · ổ đĩa UPLOAD_DIR · MinIO · Lark · Gemini · SMTP</text><line x1="32" y1="536" x2="928" y2="536" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/><text x="32" y="556" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text><rect x="104" y="548" width="24" height="12" rx="3" fill="rgba(18,125,116,0.10)" stroke="#127d74"/><text x="136" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Trọng tâm</text><rect x="208.6" y="548" width="24" height="12" rx="3" fill="#ffffff" stroke="#22252b"/><text x="240.6" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Tầng code</text><rect x="313.2" y="548" width="24" height="12" rx="3" fill="rgba(34,37,43,0.05)" stroke="#5c6672"/><text x="345.2" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Hạ tầng ngoài tiến trình</text><line x1="498.8" y1="553" x2="522.8" y2="553" stroke="#5c6672" stroke-width="1.2"/><text x="530.8" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Chiều gọi</text></svg></div></section><section id="d3"><h2>D3 · Bản đồ module</h2><p class="sub">Chỉ vẽ phụ thuộc giữa các nhóm. Lược: phụ thuộc trong cùng nhóm (xem bảng mục 4 tài liệu). <a href="d3-ban-do-module.html">Mở riêng</a></p><div class="fig"><svg viewBox="0 0 960 584" role="img" aria-labelledby="d3-ix-title d3-ix-desc" xmlns="http://www.w3.org/2000/svg"><title id="d3-ix-title">Bản đồ module backend</title><desc id="d3-ix-desc">20 module gom thành 4 nhóm nghiệp vụ; Vận hành, QS và Chat phụ thuộc Nền tảng, Vận hành dùng dự án và dòng bóc tách của QS, users báo đổi tên ngược về sales.</desc><defs><marker id="d3-ix-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker><marker id="d3-ix-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker><marker id="d3-ix-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker></defs><rect width="100%" height="100%" fill="#f4f4f2"/><rect x="32" y="48" width="896" height="112" rx="8" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1"/><text x="48" y="70" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">NỀN TẢNG</text><text x="912" y="70" fill="#8a94a2" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="end">6 module</text><rect x="32" y="224" width="272" height="256" rx="8" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1"/><text x="48" y="246" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">QS VÀ SẢN PHẨM</text><text x="288" y="246" fill="#8a94a2" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="end">7 module</text><rect x="368" y="224" width="288" height="208" rx="8" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1"/><text x="384" y="246" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">VẬN HÀNH</text><text x="640" y="246" fill="#8a94a2" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="end">6 module</text><rect x="704" y="224" width="224" height="112" rx="8" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1"/><text x="720" y="246" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">GIAO TIẾP</text><text x="912" y="246" fill="#8a94a2" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="end">1 module</text><path d="M 176 224 L 176 160" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d3-ix-arw)"/><path d="M 448 224 L 448 160" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d3-ix-arw)"/><path d="M 560 160 L 560 224" fill="none" stroke="#5c6672" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d3-ix-arw)"/><path d="M 800 224 L 800 160" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d3-ix-arw)"/><path d="M 368 328 L 304 328" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d3-ix-arw)"/><rect x="56" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="56" y="88" width="128" height="48" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="120.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">auth</text><text x="120.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">6 / 0</text><rect x="200" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="200" y="88" width="128" height="48" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="264.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">users</text><text x="264.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">7 / 1</text><rect x="344" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="344" y="88" width="128" height="48" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="408.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">companies</text><text x="408.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">6 / 1</text><rect x="488" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="488" y="88" width="128" height="48" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="552.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">notifications</text><text x="552.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">4 / 0</text><rect x="632" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="632" y="88" width="128" height="48" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><text x="696.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">settings</text><text x="696.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 2 · mới</text><rect x="776" y="88" width="128" height="48" rx="6" fill="#f4f4f2"/><rect x="776" y="88" width="128" height="48" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="840.0" y="110.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">system</text><text x="840.0" y="125.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">khuôn mẫu</text><rect x="48" y="260" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="48" y="260" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="106.0" y="280.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">categories</text><text x="106.0" y="295.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 2</text><rect x="172" y="260" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="172" y="260" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="230.0" y="280.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">materials</text><text x="230.0" y="295.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">20 / 1</text><rect x="48" y="312" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="48" y="312" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="106.0" y="332.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">takeoff</text><text x="106.0" y="347.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">6 / 0</text><rect x="172" y="312" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="172" y="312" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="230.0" y="332.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">estimates</text><text x="230.0" y="347.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">7 / 1</text><rect x="48" y="364" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="48" y="364" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="106.0" y="384.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">projects</text><text x="106.0" y="399.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">8 / 3</text><rect x="172" y="364" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="172" y="364" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="230.0" y="384.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">quotations</text><text x="230.0" y="399.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">4 / 0</text><rect x="48" y="416" width="116" height="44" rx="6" fill="#f4f4f2"/><rect x="48" y="416" width="116" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="106.0" y="436.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">files</text><text x="106.0" y="451.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">Lark Drive</text><rect x="384" y="260" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="384" y="260" width="124" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="446.0" y="280.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">sales</text><text x="446.0" y="295.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 25</text><rect x="516" y="260" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="516" y="260" width="124" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="578.0" y="280.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">delivery</text><text x="578.0" y="295.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 17</text><rect x="384" y="312" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="384" y="312" width="124" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="446.0" y="332.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">purchasing</text><text x="446.0" y="347.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">11 / 1</text><rect x="516" y="312" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="516" y="312" width="124" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="578.0" y="332.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">hr</text><text x="578.0" y="347.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 35</text><rect x="384" y="364" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="384" y="364" width="124" height="44" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><text x="446.0" y="384.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">it</text><text x="446.0" y="399.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 9 · mới</text><rect x="516" y="364" width="124" height="44" rx="6" fill="#f4f4f2"/><rect x="516" y="364" width="124" height="44" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="578.0" y="384.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">reports</text><text x="578.0" y="399.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">1 / 0</text><rect x="720" y="260" width="192" height="60" rx="6" fill="#f4f4f2"/><rect x="720" y="260" width="192" height="60" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="816.0" y="288.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">chat</text><text x="816.0" y="303.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">0 / 72 · ~13.4k dòng</text><text x="48" y="520" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">SỐ TRONG Ô = HÀM /api/:fn  /  ROUTE /api/v1 · gọi chéo qua shared/contracts, nối trong routes.go:110-175 · materials, reports import trực tiếp categories</text><rect x="184" y="186" width="80.8" height="12" rx="2" fill="#f4f4f2"/><text x="188" y="195" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">USERS · NOTIF</text><rect x="359.2" y="186" width="80.8" height="12" rx="2" fill="#f4f4f2"/><text x="436" y="195" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="end" letter-spacing="0.06em">USERS · NOTIF</text><rect x="568" y="186" width="47.199999999999996" height="12" rx="2" fill="#f4f4f2"/><text x="572" y="195" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">ĐỔI TÊN</text><rect x="808" y="186" width="36.0" height="12" rx="2" fill="#f4f4f2"/><text x="812" y="195" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">USERS</text><rect x="318.0" y="308" width="36.0" height="12" rx="2" fill="#f4f4f2"/><text x="336" y="317" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">DỰ ÁN</text><line x1="32" y1="536" x2="928" y2="536" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/><text x="32" y="556" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text><rect x="104" y="548" width="24" height="12" rx="3" fill="rgba(18,125,116,0.10)" stroke="#127d74"/><text x="136" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Module mới từ lần quét trước</text><rect x="311.20000000000005" y="548" width="24" height="12" rx="3" fill="#ffffff" stroke="#22252b"/><text x="343.20000000000005" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Module</text><rect x="399.6" y="548" width="24" height="12" rx="3" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)"/><text x="431.6" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Nhóm nghiệp vụ</text><line x1="531.2" y1="553" x2="555.2" y2="553" stroke="#5c6672" stroke-width="1.2"/><text x="563.2" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Phụ thuộc</text><line x1="635.8000000000001" y1="553" x2="659.8000000000001" y2="553" stroke="#5c6672" stroke-width="1.2" stroke-dasharray="5,4"/><text x="667.8000000000001" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Setter gắn sau</text></svg></div></section><section id="d4"><h2>D4 · Giao diện gọi backend</h2><p class="sub">Trang thật / trộn / mẫu và nhóm module chúng gọi. Lược: danh sách endpoint (xem bảng mục 5 tài liệu). <a href="d4-frontend-backend.html">Mở riêng</a></p><div class="fig"><svg viewBox="0 0 960 544" role="img" aria-labelledby="d4-ix-title d4-ix-desc" xmlns="http://www.w3.org/2000/svg"><title id="d4-ix-title">Giao diện gọi backend</title><desc id="d4-ix-desc">Trang thật và trang trộn gọi REST /api/v1 bằng token qs_token tới các nhóm module; Chat dùng REST, WebSocket và MinIO riêng; 12 trang mẫu chỉ dùng dữ liệu trong trình duyệt.</desc><defs><marker id="d4-ix-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker><marker id="d4-ix-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker><marker id="d4-ix-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker></defs><rect width="100%" height="100%" fill="#f4f4f2"/><path d="M 288 100 L 320 100 Q 328 100 328 108 L 328 156 Q 328 164 336 164 L 368 164" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d4-ix-arw-acc)"/><path d="M 288 212 L 320 212 Q 328 212 328 204 L 328 204 Q 328 196 336 196 L 368 196" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d4-ix-arw-acc)"/><path d="M 552 160 L 580 160 Q 588 160 588 152 L 588 92 Q 588 84 596 84 L 640 84" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d4-ix-arw)"/><path d="M 552 180 L 640 180" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d4-ix-arw)"/><path d="M 552 200 L 596 200 Q 604 200 604 208 L 604 272 Q 604 280 612 280 L 640 280" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d4-ix-arw)"/><path d="M 288 328 L 456 328 Q 464 328 464 336 L 464 384 Q 464 392 472 392 L 640 392" fill="none" stroke="#2b6cb0" stroke-width="1.2" marker-end="url(#d4-ix-arw-link)"/><text x="32" y="32" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.14em">GIAO DIỆN</text><text x="368" y="32" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.14em">CỔNG</text><text x="640" y="32" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.14em">BACKEND</text><rect x="32" y="64" width="256" height="72" rx="6" fill="#f4f4f2"/><rect x="32" y="64" width="256" height="72" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="40" y="70" width="52" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="66.0" y="79" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">4 TRANG</text><text x="160.0" y="102.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Trang thật</text><text x="160.0" y="117.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">QS · Mua hàng · IT</text><rect x="32" y="168" width="256" height="88" rx="6" fill="#f4f4f2"/><rect x="32" y="168" width="256" height="88" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="40" y="174" width="52" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="66.0" y="183" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">5 TRANG</text><text x="160.0" y="208.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Trang trộn</text><text x="160.0" y="223.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">Chấm công · Kinh doanh</text><text x="160.0" y="235.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">QL thiết kế · Marketing · Cài đặt</text><rect x="32" y="296" width="256" height="64" rx="6" fill="#f4f4f2"/><rect x="32" y="296" width="256" height="64" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="40" y="302" width="52" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="66.0" y="311" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">1 TRANG</text><text x="160.0" y="330.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Chat</text><text x="160.0" y="345.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">JWT chat riêng</text><rect x="32" y="400" width="256" height="72" rx="6" fill="#f4f4f2"/><rect x="32" y="400" width="256" height="72" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="40" y="406" width="34" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="57.0" y="415" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">MOCK</text><text x="160.0" y="438.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Trang mẫu (12)</text><text x="160.0" y="453.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">data/*Data.js · localStorage</text><rect x="368" y="136" width="184" height="88" rx="6" fill="#f4f4f2"/><rect x="368" y="136" width="184" height="88" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><text x="460.0" y="172.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">REST /api/v1</text><text x="460.0" y="187.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">Bearer qs_token</text><text x="460.0" y="199.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">http.js · VITE_API_URL</text><rect x="640" y="48" width="288" height="72" rx="6" fill="#f4f4f2"/><rect x="640" y="48" width="288" height="72" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="784.0" y="76.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">QS và mua hàng</text><text x="784.0" y="91.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">projects · takeoff · materials</text><text x="784.0" y="103.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">estimates · quotations · purchasing</text><rect x="640" y="152" width="288" height="72" rx="6" fill="#f4f4f2"/><rect x="640" y="152" width="288" height="72" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="784.0" y="186.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Vận hành</text><text x="784.0" y="201.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">sales · delivery · hr · it</text><rect x="640" y="248" width="288" height="64" rx="6" fill="#f4f4f2"/><rect x="640" y="248" width="288" height="64" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><text x="784.0" y="278.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Nền tảng</text><text x="784.0" y="293.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">auth · users · settings · notifications</text><rect x="640" y="360" width="288" height="64" rx="6" fill="#f4f4f2"/><rect x="640" y="360" width="288" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><text x="784.0" y="390.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">chat + MinIO</text><text x="784.0" y="405.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">/api/v1/chat · WS · S3_DOMAIN</text><text x="368" y="488" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">/qs-pro: iframe tới qs-pro-srgx.onrender.com (không qua backend)</text><rect x="332.8" y="308" width="86.39999999999999" height="12" rx="2" fill="#f4f4f2"/><text x="376" y="317" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">WS · PRESIGNED</text><line x1="32" y1="496" x2="928" y2="496" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/><text x="32" y="516" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text><rect x="104" y="508" width="24" height="12" rx="3" fill="rgba(18,125,116,0.10)" stroke="#127d74"/><text x="136" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Cổng chính</text><rect x="214.0" y="508" width="24" height="12" rx="3" fill="#ffffff" stroke="#22252b"/><text x="246.0" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Nhóm trang / module</text><rect x="372.6" y="508" width="24" height="12" rx="3" fill="rgba(34,37,43,0.05)" stroke="#5c6672"/><text x="404.6" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Kênh riêng của chat</text><rect x="531.2" y="508" width="24" height="12" rx="3" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-dasharray="4,3"/><text x="563.2" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Dữ liệu mẫu</text><line x1="646.6" y1="513" x2="670.6" y2="513" stroke="#2b6cb0" stroke-width="1.2"/><text x="678.6" y="517" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">WebSocket / S3</text></svg></div></section><section id="d5"><h2>D5 · Triển khai</h2><p class="sub">docker-compose trên VPS CloudFly. Lược: healthcheck, biến môi trường (xem mục 7 tài liệu). <a href="d5-trien-khai.html">Mở riêng</a></p><div class="fig"><svg viewBox="0 0 960 584" role="img" aria-labelledby="d5-ix-title d5-ix-desc" xmlns="http://www.w3.org/2000/svg"><title id="d5-ix-title">Triển khai trên VPS</title><desc id="d5-ix-desc">Docker Compose qspro trên VPS: Caddy nhận 80/443 và chuyển tiếp tới api; api dùng PostgreSQL và MinIO; migrate và minio-init chạy một lần; backup chạy theo cron.</desc><defs><marker id="d5-ix-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c6672"/></marker><marker id="d5-ix-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#127d74"/></marker><marker id="d5-ix-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2b6cb0"/></marker></defs><rect width="100%" height="100%" fill="#f4f4f2"/><rect x="192" y="48" width="736" height="464" rx="8" fill="rgba(18,125,116,0.05)" stroke="rgba(18,125,116,0.45)" stroke-width="1" stroke-dasharray="4,4"/><text x="208" y="70" fill="rgba(18,125,116,0.45)" font-size="9" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">VPS · DOCKER COMPOSE QSPRO</text><text x="912" y="70" fill="#8a94a2" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="end">172.30.0.0/24</text><path d="M 152 232 L 224 232" fill="none" stroke="#2b6cb0" stroke-width="1.2" marker-end="url(#d5-ix-arw-link)"/><path d="M 392 232 L 456 232" fill="none" stroke="#127d74" stroke-width="1.2" marker-end="url(#d5-ix-arw-acc)"/><path d="M 624 232 L 712 232" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d5-ix-arw)"/><path d="M 360 264 L 360 352 Q 360 360 368 360 L 456 360" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d5-ix-arw)"/><path d="M 540 264 L 540 344" fill="none" stroke="#5c6672" stroke-width="1.2" marker-end="url(#d5-ix-arw)"/><path d="M 804 152 L 804 200" fill="none" stroke="#5c6672" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-ix-arw)"/><path d="M 712 376 L 624 376" fill="none" stroke="#5c6672" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-ix-arw)"/><rect x="32" y="200" width="120" height="64" rx="6" fill="#f4f4f2"/><rect x="32" y="200" width="120" height="64" rx="6" fill="rgba(92,102,114,0.10)" stroke="#8a94a2" stroke-width="1"/><rect x="40" y="206" width="34" height="12" rx="2" fill="none" stroke="#8a94a2" stroke-opacity="0.5" stroke-width="0.8"/><text x="57.0" y="215" fill="#8a94a2" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">USER</text><text x="92.0" y="234.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">Internet</text><text x="92.0" y="249.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">pro.dezon.vn</text><rect x="224" y="200" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="224" y="200" width="168" height="64" rx="6" fill="#ffffff" stroke="#22252b" stroke-width="1"/><rect x="232" y="206" width="34" height="12" rx="2" fill="none" stroke="#22252b" stroke-opacity="0.5" stroke-width="0.8"/><text x="249.0" y="215" fill="#22252b" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">EDGE</text><text x="308.0" y="228.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">web</text><text x="308.0" y="243.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">Caddy 2.10 + React</text><text x="308.0" y="255.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">:80 :443</text><rect x="456" y="200" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="456" y="200" width="168" height="64" rx="6" fill="rgba(18,125,116,0.10)" stroke="#127d74" stroke-width="1"/><rect x="464" y="206" width="34" height="12" rx="2" fill="none" stroke="#127d74" stroke-opacity="0.5" stroke-width="0.8"/><text x="481.0" y="215" fill="#127d74" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text><text x="540.0" y="228.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">api</text><text x="540.0" y="243.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">Go 1.25 · :3000</text><text x="540.0" y="255.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">vol uploads</text><rect x="712" y="200" width="192" height="64" rx="6" fill="#f4f4f2"/><rect x="712" y="200" width="192" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="720" y="206" width="28" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="734.0" y="215" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">DB</text><text x="808.0" y="228.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">db</text><text x="808.0" y="243.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">postgres:17 · pgdata</text><text x="808.0" y="255.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">127.0.0.1:5432</text><rect x="712" y="88" width="192" height="64" rx="6" fill="#f4f4f2"/><rect x="712" y="88" width="192" height="64" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="720" y="94" width="58" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="749.0" y="103" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">ONE-SHOT</text><text x="808.0" y="122.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">migrate</text><text x="808.0" y="137.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">/app/qspro-migrate · 1 lần</text><rect x="456" y="344" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="456" y="344" width="168" height="64" rx="6" fill="rgba(34,37,43,0.05)" stroke="#5c6672" stroke-width="1"/><rect x="464" y="350" width="28" height="12" rx="2" fill="none" stroke="#5c6672" stroke-opacity="0.5" stroke-width="0.8"/><text x="478.0" y="359" fill="#5c6672" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">S3</text><text x="540.0" y="372.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">minio</text><text x="540.0" y="387.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">minio_data · :9000</text><text x="540.0" y="399.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">console 127.0.0.1:9001</text><rect x="712" y="344" width="192" height="64" rx="6" fill="#f4f4f2"/><rect x="712" y="344" width="192" height="64" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="720" y="350" width="58" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="749.0" y="359" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">ONE-SHOT</text><text x="808.0" y="378.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">minio-init</text><text x="808.0" y="393.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">bucket · user · ILM 1 ngày</text><rect x="224" y="416" width="168" height="64" rx="6" fill="#f4f4f2"/><rect x="224" y="416" width="168" height="64" rx="6" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-width="1" stroke-dasharray="4,3"/><rect x="232" y="422" width="34" height="12" rx="2" fill="none" stroke="rgba(34,37,43,0.18)" stroke-opacity="0.5" stroke-width="0.8"/><text x="249.0" y="431" fill="rgba(34,37,43,0.18)" font-size="7" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.08em">CRON</text><text x="308.0" y="444.0" fill="#22252b" font-size="12" font-weight="600" font-family="'Inter',sans-serif" text-anchor="middle">backup-db.sh</text><text x="308.0" y="459.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">cron 02:30 · giữ 14 ngày</text><text x="308.0" y="471.0" fill="#5c6672" font-size="9" font-family="'IBM Plex Mono',monospace" text-anchor="middle">pg_dump · uploads · mirror</text><rect x="161.6" y="212" width="52.8" height="12" rx="2" fill="#f4f4f2"/><text x="188" y="221" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">80 / 443</text><rect x="406.0" y="212" width="36.0" height="12" rx="2" fill="#f4f4f2"/><text x="424" y="221" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">PROXY</text><rect x="655.6" y="212" width="24.799999999999997" height="12" rx="2" fill="#f4f4f2"/><text x="668" y="221" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">SQL</text><rect x="378.8" y="340" width="58.4" height="12" rx="2" fill="#f4f4f2"/><text x="408" y="349" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="middle" letter-spacing="0.06em">S3_DOMAIN</text><rect x="548" y="298" width="58.4" height="12" rx="2" fill="#f4f4f2"/><text x="552" y="307" fill="#8a94a2" font-size="8" font-family="'IBM Plex Mono',monospace" text-anchor="start" letter-spacing="0.06em">PRESIGNED</text><line x1="32" y1="536" x2="928" y2="536" stroke="rgba(34,37,43,0.10)" stroke-width="0.8"/><text x="32" y="556" fill="#5c6672" font-size="8" font-family="'IBM Plex Mono',monospace" letter-spacing="0.14em">LEGEND</text><rect x="104" y="548" width="24" height="12" rx="3" fill="rgba(18,125,116,0.10)" stroke="#127d74"/><text x="136" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Trọng tâm</text><rect x="208.6" y="548" width="24" height="12" rx="3" fill="#ffffff" stroke="#22252b"/><text x="240.6" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Container</text><rect x="313.2" y="548" width="24" height="12" rx="3" fill="rgba(34,37,43,0.05)" stroke="#5c6672"/><text x="345.2" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Dữ liệu</text><rect x="407.0" y="548" width="24" height="12" rx="3" fill="rgba(34,37,43,0.02)" stroke="rgba(34,37,43,0.18)" stroke-dasharray="4,3"/><text x="439.0" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Chạy 1 lần / định kỳ</text><rect x="571.0" y="548" width="24" height="12" rx="3" fill="rgba(18,125,116,0.05)" stroke="rgba(18,125,116,0.45)" stroke-dasharray="4,4"/><text x="603.0" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Ranh giới VPS</text><line x1="697.2" y1="553" x2="721.2" y2="553" stroke="#2b6cb0" stroke-width="1.2"/><text x="729.2" y="557" fill="#5c6672" font-size="9" font-family="'Inter',sans-serif">Từ Internet</text></svg></div></section><footer>QS Pro · commit 782b792 · 2026-11-26 · /architecture</footer></main></body></html>
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+main{max-width:1120px;margin:0 auto;padding:48px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:#6B7280;text-transform:uppercase;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.2;margin:0 0 8px}
+h2{font-size:20px;font-weight:700;line-height:1.2;margin:0 0 8px}
+section{margin:56px 0 0;scroll-margin-top:16px}
+.sub{color:#6B7280;margin:0 0 24px;max-width:760px}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 8px}
+nav a,.sub a,footer a{color:#2E6BC6;text-decoration:none}
+nav a{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+a:hover{text-decoration:underline}
+.fig{overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:720px;height:auto}
+footer{margin-top:48px;border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280;display:flex;flex-wrap:wrap;gap:8px 20px}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Kiến trúc hệ thống · commit 61cdc03 · 2026-12-09</p>
+<h1>Kiến trúc QS Pro</h1>
+<p class="sub">Năm sơ đồ sinh từ code hiện tại bằng lệnh /architecture. Tài liệu đi kèm: <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">kien-truc-he-thong.md</a>.</p>
+<nav><a href="#d1">D1 · Tổng quan hệ thống</a><a href="#d2">D2 · Các tầng backend</a><a href="#d3">D3 · Bản đồ module</a><a href="#d4">D4 · Frontend gọi backend</a><a href="#d5">D5 · Triển khai trên VPS CloudFly</a></nav>
+<section id="d1"><p class="eyebrow">D1</p><h2>Tổng quan hệ thống</h2><p class="sub">Trình duyệt đi qua Caddy tới server Go; server giữ dữ liệu ở PostgreSQL, ổ đĩa và MinIO trong VPS, gọi Lark, Gemini, SMTP khi được bật. <a href="d1-tong-quan.html">Trang riêng, kèm ghi chú</a></p><div class="fig"><svg viewBox="0 0 1056 496" role="img" aria-labelledby="d1-title d1-desc" xmlns="http://www.w3.org/2000/svg">
+  <title id="d1-title">Tổng quan hệ thống QS Pro</title>
+  <desc id="d1-desc">Người dùng vào qua Caddy tới server Go; server ghi dữ liệu vào PostgreSQL và ổ đĩa UPLOAD_DIR, cấp URL ký sẵn cho MinIO trong VPS, gửi webhook Lark và gọi Gemini, SMTP, Web Push khi được bật; trình duyệt tải tệp chat thẳng lên MinIO bằng URL ký sẵn và nối Gemini Live bằng token tạm.</desc>
+  <defs>
+    <marker id="d1-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+    <marker id="d1-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+    <marker id="d1-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#F3F4F7"/>
+
+  <!-- Ranh giới VPS -->
+  <rect x="232" y="88" width="576" height="312" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+  <text x="248" y="108" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">VPS · DOCKER COMPOSE</text>
+
+  <!-- Mũi tên (vẽ trước hộp) -->
+  <g fill="none" stroke-width="1.2">
+    <path d="M176 200 H272" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
+    <path d="M432 200 H512" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
+    <path d="M552 248 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
+    <path d="M672 248 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
+    <path d="M528 248 V272 A8 8 0 0 1 520 280 H360 A8 8 0 0 0 352 288 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
+    <path d="M104 232 V336 A8 8 0 0 0 112 344 H272" stroke="#2E6BC6" marker-end="url(#d1-arw-link)"/>
+    <path d="M696 200 H864" stroke="#2E6BC6" marker-end="url(#d1-arw-link)"/>
+    <path d="M696 168 H824 A8 8 0 0 0 832 160 V120 A8 8 0 0 1 840 112 H864" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
+    <path d="M696 232 H824 A8 8 0 0 1 832 240 V280 A8 8 0 0 0 840 288 H864" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
+    <path d="M104 168 V56 A8 8 0 0 1 112 48 H936 A8 8 0 0 1 944 56 V80" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
+  </g>
+
+  <!-- Nhãn mũi tên: rect che + khe 8px -->
+  <g font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="0.06em" fill="#6B7280">
+    <rect x="184" y="180" width="40" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="204" y="188" text-anchor="middle">HTTPS</text>
+    <rect x="440" y="180" width="64" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="472" y="188" text-anchor="middle">/API /FILES</text>
+    <rect x="560" y="272" width="24" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="564" y="280">SQL</text>
+    <rect x="680" y="272" width="48" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="684" y="280">GHI FILE</text>
+    <rect x="412" y="260" width="48" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="436" y="268" text-anchor="middle">PRESIGN</text>
+    <rect x="136" y="324" width="64" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="168" y="332" text-anchor="middle" fill="#2E6BC6">PUT KÝ SẴN</text>
+    <rect x="736" y="180" width="48" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="760" y="188" text-anchor="middle" fill="#2E6BC6">WEBHOOK</text>
+    <rect x="488" y="28" width="80" height="12" rx="2" fill="#F3F4F7"/>
+    <text x="528" y="36" text-anchor="middle" fill="#2E6BC6">WSS TOKEN TẠM</text>
+  </g>
+
+  <!-- Hộp -->
+  <g font-family="'Montserrat',sans-serif">
+    <!-- Người dùng -->
+    <rect x="32" y="168" width="144" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="32" y="168" width="144" height="64" rx="6" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
+    <rect x="40" y="176" width="40" height="12" rx="2" fill="none" stroke="#98A0B3" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="60" y="184" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">VÀO</text>
+    <text x="104" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Người dùng</text>
+    <text x="104" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">trình duyệt / PWA</text>
+
+    <!-- Caddy -->
+    <rect x="272" y="168" width="160" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="272" y="168" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+    <rect x="280" y="176" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="300" y="184" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+    <text x="352" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Caddy + React tĩnh</text>
+    <text x="352" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">web · 80/443</text>
+
+    <!-- Backend Go (trọng tâm) -->
+    <rect x="512" y="152" width="184" height="96" rx="6" fill="#F3F4F7"/>
+    <rect x="512" y="152" width="184" height="96" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E" stroke-width="1.5"/>
+    <rect x="520" y="160" width="40" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="540" y="168" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+    <text x="604" y="200" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Backend Go</text>
+    <text x="604" y="216" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">api :3000 · 26 module</text>
+    <text x="604" y="232" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">Go 1.25 · Gin</text>
+
+    <!-- MinIO -->
+    <rect x="272" y="312" width="160" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="272" y="312" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+    <rect x="280" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="300" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
+    <text x="352" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">MinIO</text>
+    <text x="352" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">tệp chat · S3_DOMAIN</text>
+
+    <!-- PostgreSQL -->
+    <rect x="480" y="312" width="144" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="480" y="312" width="144" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+    <rect x="488" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="508" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
+    <text x="552" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">PostgreSQL 17</text>
+    <text x="552" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">98 bảng</text>
+
+    <!-- Ổ đĩa -->
+    <rect x="648" y="312" width="144" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="648" y="312" width="144" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+    <rect x="656" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+    <text x="676" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
+    <text x="720" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Ổ đĩa UPLOAD_DIR</text>
+    <text x="720" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">/files/*</text>
+
+    <!-- Gemini (tuỳ chọn) -->
+    <rect x="864" y="80" width="160" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="864" y="80" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+    <rect x="872" y="88" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
+    <text x="892" y="96" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
+    <text x="944" y="120" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Gemini</text>
+    <text x="944" y="136" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">REST + Live</text>
+
+    <!-- Lark -->
+    <rect x="864" y="168" width="160" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="864" y="168" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+    <rect x="872" y="176" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
+    <text x="892" y="184" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
+    <text x="944" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Lark</text>
+    <text x="944" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">webhook · Drive · Sheets</text>
+
+    <!-- SMTP + Web Push (tuỳ chọn) -->
+    <rect x="864" y="256" width="160" height="64" rx="6" fill="#F3F4F7"/>
+    <rect x="864" y="256" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+    <rect x="872" y="264" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
+    <text x="892" y="272" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
+    <text x="944" y="296" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">SMTP + Web Push</text>
+    <text x="944" y="312" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">OTP email · push chat</text>
+  </g>
+
+  <!-- Chú giải: dải ngang dưới cùng -->
+  <line x1="32" y1="424" x2="1024" y2="424" stroke="#E2E5EC" stroke-width="0.8"/>
+  <g font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="0.14em" fill="#6B7280">
+    <text x="32" y="452">HỘP</text>
+    <text x="32" y="480">MŨI TÊN</text>
+  </g>
+  <g font-family="'Montserrat',sans-serif" font-size="12" font-weight="500" fill="#6B7280">
+    <rect x="128" y="440" width="16" height="12" rx="2" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
+    <text x="152" y="452">Người dùng</text>
+    <rect x="256" y="440" width="16" height="12" rx="2" fill="#FFFFFF" stroke="#161A22"/>
+    <text x="280" y="452">Xử lý</text>
+    <rect x="384" y="440" width="16" height="12" rx="2" fill="#13406E" fill-opacity="0.10" stroke="#13406E" stroke-width="1.5"/>
+    <text x="408" y="452">Trọng tâm</text>
+    <rect x="512" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+    <text x="536" y="452">Kho dữ liệu</text>
+    <rect x="640" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+    <text x="664" y="452">Bên ngoài</text>
+    <rect x="768" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+    <text x="792" y="452">Tuỳ chọn</text>
+    <rect x="896" y="440" width="16" height="12" rx="2" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+    <text x="920" y="452">Ranh giới VPS</text>
+
+    <path d="M128 476 H152" fill="none" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
+    <text x="164" y="480">Luồng chính</text>
+    <path d="M320 476 H344" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-arw)"/>
+    <text x="356" y="480">Nội bộ</text>
+    <path d="M512 476 H536" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-arw-link)"/>
+    <text x="548" y="480">HTTP, hệ thống ngoài</text>
+    <path d="M736 476 H760" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
+    <text x="772" y="480">Tuỳ chọn (bật bằng biến môi trường)</text>
+  </g>
+</svg></div></section>
+<section id="d2"><p class="eyebrow">D2</p><h2>Các tầng backend</h2><p class="sub">Một request đi xuống qua cổng vào, middleware, module nghiệp vụ, gói dùng chung và platform tới hạ tầng; kết quả trả lên bằng JSON omap giữ thứ tự khoá. <a href="d2-tang-backend.html">Trang riêng, kèm ghi chú</a></p><div class="fig"><svg viewBox="0 0 1160 640" role="img" aria-labelledby="d2-title d2-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d2-title">Các tầng backend Go của QS Pro</title>
+<desc id="d2-desc">Sáu tầng của server Go: cổng vào, middleware, 26 module nghiệp vụ, gói shared, platform với database tự lọc theo công ty, và hạ tầng; request đi xuống, JSON omap trả lên.</desc>
+<defs>
+<style>
+.d2-n{font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;fill:#161A22}
+.d2-s{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#6B7280}
+.d2-t{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#98A0B3;letter-spacing:.14em}
+.d2-a{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#98A0B3;letter-spacing:.06em}
+.d2-m{font-family:'Montserrat',sans-serif;font-size:12px;font-weight:400;fill:#6B7280}
+</style>
+<marker id="d2-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+<marker id="d2-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+<marker id="d2-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+
+<!-- Dải tầng (khung chứa) -->
+<rect x="32" y="24" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="32" y="104" width="888" height="100" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="32" y="220" width="888" height="96" rx="8" fill="#F3F4F7"/>
+<rect x="32" y="220" width="888" height="96" rx="8" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<rect x="32" y="332" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="32" y="412" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="32" y="492" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
+<g stroke="#E2E5EC">
+<line x1="200" y1="36" x2="200" y2="76"/>
+<line x1="200" y1="116" x2="200" y2="192"/>
+<line x1="200" y1="344" x2="200" y2="384"/>
+<line x1="200" y1="424" x2="200" y2="464"/>
+<line x1="200" y1="504" x2="200" y2="544"/>
+</g>
+<line x1="200" y1="232" x2="200" y2="304" stroke="#13406E" stroke-opacity="0.25"/>
+
+<!-- Mũi tên (trước hộp) -->
+<g fill="none" stroke="#6B7280" stroke-width="1">
+<path d="M920 40 H1032 Q1040 40 1040 48 V516 Q1040 524 1032 524 H920" marker-end="url(#d2-arw)"/>
+<path d="M920 268 H944 Q952 268 952 260 V80 Q952 72 944 72 H920" stroke-dasharray="5,4" marker-end="url(#d2-arw)"/>
+<path d="M288 176 H312" marker-end="url(#d2-arw)"/>
+<path d="M368 176 H392" marker-end="url(#d2-arw)"/>
+<path d="M464 176 H488" marker-end="url(#d2-arw)"/>
+<path d="M304 248 H328" marker-end="url(#d2-arw)"/>
+<path d="M416 248 H440" marker-end="url(#d2-arw)"/>
+<path d="M552 248 H576" marker-end="url(#d2-arw)"/>
+</g>
+<rect x="960" y="160" width="56" height="16" rx="2" fill="#F3F4F7"/>
+<text x="988" y="172" class="d2-a" text-anchor="middle">JSON OMAP</text>
+<rect x="1048" y="272" width="48" height="16" rx="2" fill="#F3F4F7"/>
+<text x="1072" y="284" class="d2-a" text-anchor="middle">REQUEST</text>
+
+<!-- Nhãn tầng bên trái -->
+<text x="48" y="40" class="d2-t">TẦNG 01</text>
+<text x="48" y="60" class="d2-n">Cổng vào</text>
+<text x="48" y="76" class="d2-s">Gin · backend :3000</text>
+
+<text x="48" y="136" class="d2-t">TẦNG 02</text>
+<text x="48" y="156" class="d2-n">Middleware</text>
+<text x="48" y="172" class="d2-s">hàng trên: mọi request</text>
+<text x="48" y="184" class="d2-s">hàng dưới: nhóm /api/v1</text>
+
+<text x="48" y="252" class="d2-t" style="fill:#13406E">TẦNG 03</text>
+<text x="48" y="272" class="d2-n">Module nghiệp vụ</text>
+<text x="48" y="288" class="d2-s">26 module · internal/modules</text>
+
+<text x="48" y="348" class="d2-t">TẦNG 04</text>
+<text x="48" y="368" class="d2-n">Gói dùng chung</text>
+<text x="48" y="384" class="d2-s">internal/shared · 13 gói</text>
+
+<text x="48" y="428" class="d2-t">TẦNG 05</text>
+<text x="48" y="448" class="d2-n">Platform</text>
+<text x="48" y="464" class="d2-s">internal/platform</text>
+
+<text x="48" y="508" class="d2-t">TẦNG 06</text>
+<text x="48" y="528" class="d2-n">Hạ tầng</text>
+<text x="48" y="544" class="d2-s">ngoài tiến trình Go</text>
+
+<!-- Tầng 01: cổng vào -->
+<g fill="#FFFFFF" stroke="#161A22">
+<rect x="216" y="36" width="136" height="40" rx="6"/>
+<rect x="368" y="36" width="136" height="40" rx="6"/>
+<rect x="520" y="36" width="200" height="40" rx="6"/>
+<rect x="736" y="36" width="168" height="40" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="284" y="56" class="d2-n">POST /api/:fn</text>
+<text x="284" y="68" class="d2-s">80 hàm · đóng băng</text>
+<text x="436" y="56" class="d2-n">REST /api/v1</text>
+<text x="436" y="68" class="d2-s">319 route (80 + 239)</text>
+<text x="620" y="56" class="d2-n">9 route gốc</text>
+<text x="620" y="68" class="d2-s">/export /upload /media /healthz</text>
+<text x="820" y="56" class="d2-n">WebSocket chat</text>
+<text x="820" y="68" class="d2-s">WS /api/v1/chat/ws</text>
+</g>
+
+<!-- Tầng 02: middleware -->
+<g fill="#FFFFFF" stroke="#161A22">
+<rect x="216" y="116" width="72" height="32" rx="6"/>
+<rect x="300" y="116" width="56" height="32" rx="6"/>
+<rect x="368" y="116" width="80" height="32" rx="6"/>
+<rect x="460" y="116" width="88" height="32" rx="6"/>
+<rect x="560" y="116" width="120" height="32" rx="6"/>
+<rect x="692" y="116" width="56" height="32" rx="6"/>
+<rect x="760" y="116" width="64" height="32" rx="6"/>
+<rect x="216" y="160" width="72" height="32" rx="6"/>
+<rect x="312" y="160" width="56" height="32" rx="6"/>
+<rect x="392" y="160" width="72" height="32" rx="6"/>
+<rect x="488" y="160" width="88" height="32" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="252" y="136" class="d2-n">recovery</text>
+<text x="328" y="136" class="d2-n">CORS</text>
+<text x="408" y="136" class="d2-n">RateLimit</text>
+<text x="504" y="136" class="d2-n">DrainBody</text>
+<text x="620" y="136" class="d2-n">JSONBody 30MB</text>
+<text x="720" y="136" class="d2-n">/files</text>
+<text x="792" y="136" class="d2-n">assets</text>
+<text x="252" y="180" class="d2-n">AppVer</text>
+<text x="340" y="180" class="d2-n">Auth</text>
+<text x="428" y="180" class="d2-n">Tenant</text>
+<text x="532" y="180" class="d2-n">Require*</text>
+</g>
+<text x="592" y="180" class="d2-s">Login · Admin · Super · AdminSuper · StaffManager</text>
+
+<!-- Tầng 03: module nghiệp vụ (trọng tâm) -->
+<g fill="#FFFFFF" stroke="#161A22">
+<rect x="216" y="232" width="88" height="32" rx="6"/>
+<rect x="328" y="232" width="88" height="32" rx="6"/>
+<rect x="440" y="232" width="112" height="32" rx="6"/>
+<rect x="576" y="232" width="96" height="32" rx="6"/>
+<rect x="696" y="232" width="208" height="40" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="260" y="252" class="d2-n">handler.go</text>
+<text x="372" y="252" class="d2-n">service.go</text>
+<text x="496" y="252" class="d2-n">repository.go</text>
+<text x="624" y="252" class="d2-n">postgres.go</text>
+<text x="800" y="252" class="d2-n">routes.go</text>
+<text x="800" y="264" class="d2-s">MODULE WIRING · modules()</text>
+</g>
+<text x="216" y="300" class="d2-m">Module không import nhau, gọi chéo qua contracts (ngoại lệ: categories).</text>
+
+<!-- Tầng 04: shared -->
+<g fill="#FFFFFF" stroke="#161A22">
+<rect x="216" y="344" width="120" height="40" rx="6"/>
+<rect x="348" y="344" width="144" height="40" rx="6"/>
+<rect x="504" y="344" width="128" height="40" rx="6"/>
+<rect x="644" y="344" width="144" height="40" rx="6"/>
+<rect x="800" y="344" width="104" height="40" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="276" y="364" class="d2-n">contracts</text>
+<text x="276" y="376" class="d2-s">54 interface</text>
+<text x="420" y="364" class="d2-n">response · omap</text>
+<text x="420" y="376" class="d2-s">giữ thứ tự khoá</text>
+<text x="568" y="364" class="d2-n">jsval · qscore</text>
+<text x="568" y="376" class="d2-s">ép kiểu · ToNumber</text>
+<text x="716" y="364" class="d2-n">tenant · reqcache</text>
+<text x="716" y="376" class="d2-s">công ty · đệm request</text>
+<text x="852" y="364" class="d2-n">6 gói khác</text>
+<text x="852" y="376" class="d2-s">actor, specs, ...</text>
+</g>
+
+<!-- Tầng 05: platform -->
+<rect x="216" y="424" width="168" height="40" rx="6" fill="#FFFFFF"/>
+<rect x="216" y="424" width="168" height="40" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<g fill="#FFFFFF" stroke="#161A22">
+<rect x="392" y="424" width="72" height="40" rx="6"/>
+<rect x="472" y="424" width="80" height="40" rx="6"/>
+<rect x="560" y="424" width="56" height="40" rx="6"/>
+<rect x="624" y="424" width="64" height="40" rx="6"/>
+<rect x="696" y="424" width="56" height="40" rx="6"/>
+<rect x="760" y="424" width="72" height="40" rx="6"/>
+<rect x="840" y="424" width="64" height="40" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="300" y="444" class="d2-n">database</text>
+<text x="300" y="456" class="d2-s">db-map.json · TenantTables 72</text>
+<text x="428" y="444" class="d2-n">storage</text>
+<text x="428" y="456" class="d2-s">UPLOAD_DIR</text>
+<text x="512" y="444" class="d2-n">objstore</text>
+<text x="512" y="456" class="d2-s">MinIO / S3</text>
+<text x="588" y="444" class="d2-n">redis</text>
+<text x="588" y="456" class="d2-s">tuỳ chọn</text>
+<text x="656" y="444" class="d2-n">gemini</text>
+<text x="656" y="456" class="d2-s">REST/Live</text>
+<text x="724" y="444" class="d2-n">mailer</text>
+<text x="724" y="456" class="d2-s">SMTP</text>
+<text x="796" y="444" class="d2-n">webpush</text>
+<text x="796" y="456" class="d2-s">VAPID</text>
+<text x="872" y="444" class="d2-n">logger</text>
+<text x="872" y="456" class="d2-s">nhật ký</text>
+</g>
+
+<!-- Tầng 06: hạ tầng -->
+<g fill="#161A22" fill-opacity="0.05" stroke="#6B7280">
+<rect x="216" y="504" width="104" height="40" rx="6"/>
+<rect x="328" y="504" width="104" height="40" rx="6"/>
+<rect x="440" y="504" width="112" height="40" rx="6"/>
+</g>
+<rect x="560" y="504" width="96" height="40" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+<g fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28">
+<rect x="664" y="504" width="112" height="40" rx="6"/>
+<rect x="784" y="504" width="120" height="40" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="268" y="524" class="d2-n">PostgreSQL</text>
+<text x="268" y="536" class="d2-s">17 · 98 bảng</text>
+<text x="380" y="524" class="d2-n">Ổ đĩa</text>
+<text x="380" y="536" class="d2-s">UPLOAD_DIR</text>
+<text x="496" y="524" class="d2-n">MinIO</text>
+<text x="496" y="536" class="d2-s">CHAT_S3_*</text>
+<text x="608" y="524" class="d2-n">Redis</text>
+<text x="608" y="536" class="d2-s">REDIS_URL</text>
+<text x="720" y="524" class="d2-n">Gemini</text>
+<text x="720" y="536" class="d2-s">GEMINI_API_KEY</text>
+<text x="844" y="524" class="d2-n">Lark</text>
+<text x="844" y="536" class="d2-s">webhook · Drive</text>
+</g>
+
+<!-- Chú giải -->
+<line x1="32" y1="584" x2="1128" y2="584" stroke="#E2E5EC" stroke-width="0.8"/>
+<text x="32" y="612" class="d2-t" style="fill:#6B7280">CHÚ GIẢI</text>
+<rect x="112" y="600" width="16" height="16" rx="4" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<text x="136" y="612" class="d2-m">trọng tâm</text>
+<rect x="220" y="600" width="16" height="16" rx="4" fill="#FFFFFF" stroke="#161A22"/>
+<text x="244" y="612" class="d2-m">xử lý</text>
+<rect x="300" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+<text x="324" y="612" class="d2-m">kho dữ liệu</text>
+<rect x="420" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+<text x="444" y="612" class="d2-m">dịch vụ ngoài</text>
+<rect x="552" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+<text x="576" y="612" class="d2-m">tuỳ chọn</text>
+<path d="M652 608 H676" fill="none" stroke="#6B7280" marker-end="url(#d2-arw)"/>
+<text x="688" y="612" class="d2-m">chiều request</text>
+<path d="M796 608 H820" fill="none" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d2-arw)"/>
+<text x="832" y="612" class="d2-m">trả về JSON</text>
+</svg></div></section>
+<section id="d3"><p class="eyebrow">D3</p><h2>Bản đồ module</h2><p class="sub">26 module backend gom thành 5 nhóm; hình chỉ vẽ phụ thuộc giữa các nhóm, phụ thuộc trong nhóm xem bảng mục 4 của tài liệu. <a href="d3-ban-do-module.html">Trang riêng, kèm ghi chú</a></p><div class="fig"><svg viewBox="0 0 1120 448" role="img" aria-labelledby="d3-title d3-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d3-title">Bản đồ module backend QS Pro</title>
+<desc id="d3-desc">26 module gom thành 5 nhóm; QS, Kinh doanh, Nội bộ và Giao tiếp phụ thuộc nhóm Nền tảng và quyền, Kinh doanh và Dezbot đọc dữ liệu QS, users trong Nền tảng dùng HR của Nội bộ, còn setter gắn sau cắt các vòng phụ thuộc ngược từ Nền tảng và QS về Kinh doanh.</desc>
+<defs>
+<marker id="d3-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+<marker id="d3-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+<marker id="d3-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+
+<!-- mũi tên (vẽ trước hộp) -->
+<g fill="none" stroke="#6B7280" stroke-width="1.2">
+<path d="M 136 184 L 136 280" marker-end="url(#d3-arw)"/>
+<path d="M 468 184 L 468 280" marker-end="url(#d3-arw)"/>
+<path d="M 792 184 L 792 280" marker-end="url(#d3-arw)"/>
+<path d="M 1048 184 L 1048 280" marker-end="url(#d3-arw)"/>
+<path d="M 240 112 L 320 112" marker-end="url(#d3-arw)"/>
+<path d="M 724 100 L 620 100" marker-end="url(#d3-arw)"/>
+<path d="M 620 132 L 724 132" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<path d="M 864 280 L 864 184" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<path d="M 1008 280 L 1008 184" marker-end="url(#d3-arw)"/>
+</g>
+
+<!-- nhóm: Giao tiếp, AI và báo cáo -->
+<rect x="32" y="40" width="208" height="144" rx="8" fill="#F3F4F7"/>
+<rect x="32" y="40" width="208" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
+<text x="48" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Giao tiếp, AI và báo cáo</text>
+<text x="48" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">4 module · 2 mới</text>
+
+<!-- nhóm: QS và sản phẩm -->
+<rect x="320" y="40" width="300" height="144" rx="8" fill="#F3F4F7"/>
+<rect x="320" y="40" width="300" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
+<text x="336" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">QS và sản phẩm</text>
+<text x="336" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">9 module · 1 mới</text>
+
+<!-- nhóm: Kinh doanh và triển khai -->
+<rect x="724" y="40" width="208" height="144" rx="8" fill="#F3F4F7"/>
+<rect x="724" y="40" width="208" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
+<text x="740" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Kinh doanh và triển khai</text>
+<text x="740" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">4 module · 2 mới</text>
+
+<!-- nhóm: Nội bộ -->
+<rect x="972" y="40" width="116" height="144" rx="8" fill="#F3F4F7"/>
+<rect x="972" y="40" width="116" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
+<text x="988" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Nội bộ</text>
+<text x="988" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">2 module</text>
+
+<!-- nhóm trọng tâm: Nền tảng và quyền -->
+<rect x="32" y="280" width="1056" height="88" rx="8" fill="#F3F4F7"/>
+<rect x="32" y="280" width="1056" height="88" rx="8" fill="rgba(19,64,110,0.10)" stroke="#13406E"/>
+<text x="48" y="304" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Nền tảng và quyền</text>
+<text x="48" y="320" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">7 module · 1 mới · access truyền vào 16 module</text>
+
+<!-- chip module (không phải node) -->
+<g font-size="9" font-family="ui-monospace,Consolas,monospace" fill="#161A22">
+<g stroke="rgba(22,26,34,0.18)" fill="#F3F4F7">
+<rect x="48" y="88" width="84" height="24" rx="4"/><rect x="140" y="88" width="84" height="24" rx="4"/>
+<rect x="48" y="120" width="84" height="24" rx="4"/><rect x="140" y="120" width="84" height="24" rx="4"/>
+<rect x="336" y="88" width="84" height="24" rx="4"/><rect x="428" y="88" width="84" height="24" rx="4"/><rect x="520" y="88" width="84" height="24" rx="4"/>
+<rect x="336" y="120" width="84" height="24" rx="4"/><rect x="428" y="120" width="84" height="24" rx="4"/><rect x="520" y="120" width="84" height="24" rx="4"/>
+<rect x="336" y="152" width="84" height="24" rx="4"/><rect x="428" y="152" width="84" height="24" rx="4"/><rect x="520" y="152" width="84" height="24" rx="4"/>
+<rect x="740" y="88" width="84" height="24" rx="4"/><rect x="832" y="88" width="84" height="24" rx="4"/>
+<rect x="740" y="120" width="84" height="24" rx="4"/><rect x="832" y="120" width="84" height="24" rx="4"/>
+<rect x="988" y="88" width="84" height="24" rx="4"/>
+<rect x="988" y="120" width="84" height="24" rx="4"/>
+</g>
+<g stroke="rgba(19,64,110,0.28)" fill="#FFFFFF">
+<rect x="48" y="328" width="84" height="24" rx="4"/><rect x="204" y="328" width="84" height="24" rx="4"/><rect x="360" y="328" width="84" height="24" rx="4"/>
+<rect x="672" y="328" width="84" height="24" rx="4"/><rect x="828" y="328" width="84" height="24" rx="4"/><rect x="984" y="328" width="84" height="24" rx="4"/>
+</g>
+<rect x="516" y="328" width="84" height="24" rx="4" fill="#FFFFFF" stroke="#13406E" stroke-width="1.2"/>
+
+<text x="56" y="104">chat</text><text x="148" y="104">assistant</text>
+<text x="56" y="136">larkreport</text><text x="148" y="136">reports</text>
+<text x="344" y="104">categories</text><text x="436" y="104">materials</text><text x="528" y="104">takeoff</text>
+<text x="344" y="136">estimates</text><text x="436" y="136">projects</text><text x="528" y="136">quotations</text>
+<text x="344" y="168">files</text><text x="436" y="168">paintcolors</text><text x="528" y="168">purchasing</text>
+<text x="748" y="104">sales</text><text x="840" y="104">delivery</text>
+<text x="748" y="136">floorplan</text><text x="840" y="136">calendar</text>
+<text x="996" y="104">hr</text>
+<text x="996" y="136">it</text>
+<text x="56" y="344">auth</text><text x="212" y="344">users</text><text x="368" y="344">companies</text>
+<text x="524" y="344" fill="#13406E" font-weight="600">access</text>
+<text x="680" y="344">notifications</text><text x="836" y="344">settings</text><text x="992" y="344">system</text>
+
+<!-- chấm: module mới so với lần quét trước -->
+<circle cx="216" cy="100" r="2"/>
+<circle cx="124" cy="132" r="2"/>
+<circle cx="504" cy="164" r="2"/>
+<circle cx="908" cy="132" r="2"/>
+<circle cx="816" cy="132" r="2"/>
+<circle cx="592" cy="340" r="2" fill="#13406E"/>
+</g>
+
+<!-- nhãn mũi tên -->
+<g font-size="8" font-family="ui-monospace,Consolas,monospace" fill="#98A0B3" letter-spacing="0.06em">
+<rect x="252" y="92" width="56" height="12" rx="2" fill="#F3F4F7"/>
+<text x="280" y="100" text-anchor="middle">DEZBOT ĐỌC</text>
+<rect x="648" y="68" width="48" height="24" rx="2" fill="#F3F4F7"/>
+<text x="672" y="76" text-anchor="middle">DỰ ÁN,</text>
+<text x="672" y="88" text-anchor="middle">BÓC TÁCH</text>
+<rect x="636" y="140" width="72" height="12" rx="2" fill="#F3F4F7"/>
+<text x="672" y="148" text-anchor="middle">SETLEADSCOPER</text>
+<rect x="476" y="228" width="76" height="12" rx="2" fill="#F3F4F7"/>
+<text x="480" y="236">ACCESS, USERS</text>
+<rect x="872" y="212" width="40" height="12" rx="2" fill="#F3F4F7"/>
+<text x="876" y="220">SETTER</text>
+<rect x="928" y="244" width="72" height="12" rx="2" fill="#F3F4F7"/>
+<text x="996" y="252" text-anchor="end">USERS DÙNG HR</text>
+</g>
+
+<!-- chú giải -->
+<line x1="32" y1="392" x2="1088" y2="392" stroke="#E2E5EC" stroke-width="0.8"/>
+<text x="32" y="420" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
+<g font-size="9" font-family="'Montserrat',sans-serif" fill="#6B7280">
+<rect x="112" y="408" width="24" height="16" rx="4" fill="#FFFFFF" stroke="#161A22"/>
+<text x="144" y="420">Nhóm module</text>
+<rect x="232" y="408" width="24" height="16" rx="4" fill="rgba(19,64,110,0.10)" stroke="#13406E"/>
+<text x="264" y="420">Trọng tâm</text>
+<rect x="336" y="408" width="24" height="16" rx="4" fill="#F3F4F7" stroke="rgba(22,26,34,0.18)"/>
+<text x="368" y="420">Module (tên gói)</text>
+<circle cx="480" cy="416" r="2" fill="#161A22"/>
+<text x="488" y="420">Module mới so với lần quét trước</text>
+<line x1="680" y1="416" x2="704" y2="416" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d3-arw)"/>
+<text x="716" y="420">Phụ thuộc qua contracts</text>
+<line x1="860" y1="416" x2="884" y2="416" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<text x="896" y="420">Setter gắn sau, cắt vòng</text>
+</g>
+</svg></div></section>
+<section id="d4"><p class="eyebrow">D4</p><h2>Frontend gọi backend</h2><p class="sub">Mỗi nhóm trang React gọi nhóm module Go nào qua REST /api/v1, và kênh nào trình duyệt nối thẳng ra dịch vụ ngoài. <a href="d4-frontend-backend.html">Trang riêng, kèm ghi chú</a></p><div class="fig"><svg viewBox="0 0 960 696" role="img" aria-labelledby="d4-title d4-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d4-title">Frontend gọi backend</title>
+<desc id="d4-desc">Trang thật và trang trộn của frontend React gọi các nhóm module backend Go qua REST /api/v1; PageGuard của mọi trang hỏi quyền ở nhóm Nền tảng và quyền; Chat tải tệp thẳng lên MinIO, Kinh doanh nối thẳng Gemini Live; 10 trang mẫu không gọi máy chủ.</desc>
+<defs>
+<marker id="d4-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+<marker id="d4-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+<marker id="d4-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+
+<!-- ranh giới -->
+<rect x="24" y="96" width="264" height="432" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+<text x="40" y="116" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">FRONTEND REACT · 22 TRANG</text>
+<text x="280" y="504" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="end" letter-spacing="0.06em">PageGuard</text>
+<rect x="448" y="96" width="480" height="432" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+<text x="464" y="116" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">BACKEND GO · /api/v1</text>
+
+<!-- mũi tên (vẽ trước hộp) -->
+<path d="M 272 216 H 304 Q 312 216 312 208 V 56 Q 312 48 320 48 H 640" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d4-arw-link)"/>
+<path d="M 272 232 H 328 Q 336 232 336 224 V 176 Q 336 168 344 168 H 480" fill="none" stroke="#13406E" stroke-width="1.2" marker-end="url(#d4-arw-acc)"/>
+<path d="M 272 248 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 272 308 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 272 340 H 352 Q 360 340 360 348 V 376 Q 360 384 368 384 H 392 A 8 8 0 0 1 408 384 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 272 400 H 392 Q 400 400 400 392 V 340 Q 400 332 408 332 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 272 416 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 272 468 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 288 500 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<path d="M 156 488 V 560" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d4-arw-link)"/>
+
+<!-- nhãn mũi tên -->
+<rect x="448" y="28" width="64" height="12" rx="2" fill="#F3F4F7"/>
+<text x="480" y="36" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">PUT KÝ SẴN</text>
+<rect x="372" y="148" width="72" height="12" rx="2" fill="#F3F4F7"/>
+<text x="408" y="156" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">QS, MUA HÀNG</text>
+<rect x="360" y="228" width="80" height="12" rx="2" fill="#F3F4F7"/>
+<text x="400" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CHAT, QS, LỊCH</text>
+<rect x="360" y="288" width="80" height="12" rx="2" fill="#F3F4F7"/>
+<text x="400" y="296" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">LỊCH, MUA HÀNG</text>
+<rect x="416" y="364" width="24" height="12" rx="2" fill="#F3F4F7"/>
+<text x="428" y="372" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">IT</text>
+<rect x="352" y="424" width="56" height="12" rx="2" fill="#F3F4F7"/>
+<text x="380" y="432" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CHẤM CÔNG</text>
+<rect x="356" y="448" width="48" height="12" rx="2" fill="#F3F4F7"/>
+<text x="380" y="456" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CÀI ĐẶT</text>
+<rect x="308" y="508" width="64" height="12" rx="2" fill="#F3F4F7"/>
+<text x="340" y="516" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">/access/me</text>
+<rect x="164" y="536" width="76" height="12" rx="2" fill="#F3F4F7"/>
+<text x="168" y="544" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em">WSS TOKEN TẠM</text>
+
+<!-- cột trái: nhóm trang -->
+<rect x="40" y="128" width="232" height="48" rx="6" fill="#F3F4F7"/>
+<rect x="40" y="128" width="232" height="48" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+<rect x="48" y="136" width="32" height="12" rx="2" fill="none" stroke="#98A0B3" stroke-width="0.8"/>
+<text x="64" y="144" fill="#98A0B3" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">MẪU</text>
+<text x="156" y="148" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang mẫu (10)</text>
+<text x="156" y="164" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">data/*Data.js</text>
+
+<rect x="40" y="200" width="232" height="160" rx="6" fill="#F3F4F7"/>
+<rect x="40" y="200" width="232" height="160" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<rect x="48" y="208" width="48" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="72" y="216" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">5 TRANG</text>
+<text x="156" y="276" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang thật</text>
+<text x="156" y="292" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">QS · Mua hàng · IT · Lịch · Chat</text>
+
+<rect x="40" y="384" width="232" height="104" rx="6" fill="#F3F4F7"/>
+<rect x="40" y="384" width="232" height="104" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+<rect x="48" y="392" width="48" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="72" y="400" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">6 TRANG</text>
+<text x="156" y="424" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang trộn</text>
+<text x="156" y="444" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">Chấm công · Kinh doanh · QL thiết kế</text>
+<text x="156" y="460" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">Dự án · Marketing · Cài đặt</text>
+
+<!-- cột phải: nhóm module backend -->
+<rect x="480" y="140" width="416" height="56" rx="6" fill="#F3F4F7"/>
+<rect x="480" y="140" width="416" height="56" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<text x="688" y="164" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">QS và sản phẩm</text>
+<text x="688" y="180" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">projects · takeoff · materials · estimates · quotations · purchasing …</text>
+
+<rect x="480" y="216" width="416" height="56" rx="6" fill="#F3F4F7"/>
+<rect x="480" y="216" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+<text x="688" y="240" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Giao tiếp, AI và báo cáo</text>
+<text x="688" y="256" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">chat (REST + WS) · assistant (Dezbot) · larkreport · reports</text>
+
+<rect x="480" y="292" width="416" height="56" rx="6" fill="#F3F4F7"/>
+<rect x="480" y="292" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+<text x="688" y="316" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Kinh doanh và triển khai</text>
+<text x="688" y="332" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">sales · delivery · floorplan · calendar</text>
+
+<rect x="480" y="368" width="416" height="64" rx="6" fill="#F3F4F7"/>
+<rect x="480" y="368" width="416" height="64" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+<text x="688" y="396" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Nội bộ</text>
+<text x="688" y="412" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">hr · it</text>
+
+<rect x="480" y="452" width="416" height="56" rx="6" fill="#F3F4F7"/>
+<rect x="480" y="452" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+<text x="688" y="476" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Nền tảng và quyền</text>
+<text x="688" y="492" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">auth · users · companies · access · settings · notifications</text>
+
+<!-- dịch vụ ngoài -->
+<rect x="640" y="24" width="256" height="48" rx="6" fill="#F3F4F7"/>
+<rect x="640" y="24" width="256" height="48" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+<text x="768" y="44" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">MinIO</text>
+<text x="768" y="60" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">tệp chat · S3_DOMAIN</text>
+
+<rect x="40" y="560" width="232" height="48" rx="6" fill="#F3F4F7"/>
+<rect x="40" y="560" width="232" height="48" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+<text x="156" y="580" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Gemini Live</text>
+<text x="156" y="596" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">Live API · wss</text>
+
+<!-- chú giải -->
+<line x1="32" y1="628" x2="928" y2="628" stroke="#E2E5EC" stroke-width="0.8"/>
+<text x="32" y="652" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
+<rect x="112" y="644" width="24" height="12" rx="3" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+<text x="144" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trọng tâm</text>
+<rect x="216" y="644" width="24" height="12" rx="3" fill="#FFFFFF" stroke="#161A22"/>
+<text x="248" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Nhóm trang / module</text>
+<rect x="376" y="644" width="24" height="12" rx="3" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
+<text x="408" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Dịch vụ ngoài</text>
+<rect x="504" y="644" width="24" height="12" rx="3" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+<text x="536" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trang mẫu, không gọi máy chủ</text>
+<rect x="728" y="644" width="24" height="12" rx="3" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+<text x="760" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Ranh giới</text>
+<line x1="112" y1="672" x2="136" y2="672" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
+<text x="144" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Gọi REST /api/v1</text>
+<line x1="256" y1="672" x2="280" y2="672" stroke="#13406E" stroke-width="1.2" marker-end="url(#d4-arw-acc)"/>
+<text x="288" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Luồng chính</text>
+<line x1="372" y1="672" x2="396" y2="672" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d4-arw-link)"/>
+<text x="404" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trình duyệt nối thẳng dịch vụ ngoài</text>
+<line x1="640" y1="672" x2="664" y2="672" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d4-arw-link)"/>
+<text x="672" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Kênh tạm (wss, token tạm)</text>
+</svg></div></section>
+<section id="d5"><p class="eyebrow">D5</p><h2>Triển khai trên VPS CloudFly</h2><p class="sub">Docker Compose qspro chạy sáu dịch vụ trên một VPS: chỉ Caddy nhận kết nối từ Internet, database và console MinIO chỉ mở trên 127.0.0.1. <a href="d5-trien-khai.html">Trang riêng, kèm ghi chú</a></p><div class="fig"><svg viewBox="0 0 960 632" role="img" aria-labelledby="d5-title d5-desc" xmlns="http://www.w3.org/2000/svg">
+  <title id="d5-title">Triển khai QS Pro bằng Docker Compose trên VPS</title>
+  <desc id="d5-desc">Người dùng vào qua HTTPS tới Caddy, Caddy chuyển yêu cầu API tới backend Go và tên miền S3 tới MinIO; backend dùng PostgreSQL và MinIO; migrate và minio-init chạy một lần, cron sao lưu database lúc 02:30.</desc>
+  <defs>
+    <marker id="d5-arw" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+    <marker id="d5-arw-acc" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+    <marker id="d5-arw-link" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+  </defs>
+
+  <rect width="100%" height="100%" fill="#F3F4F7"/>
+
+  <!-- Ranh giới VPS -->
+  <rect x="168" y="40" width="776" height="504" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,4"/>
+  <text x="184" y="64" fill="#13406E" font-size="9" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em">VPS CloudFly · Docker Compose qspro · 172.30.0.0/24</text>
+
+  <!-- Mũi tên (vẽ trước hộp) -->
+  <g fill="none" stroke-width="1.2">
+    <path d="M128 220 H224" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
+    <path d="M416 220 H480" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
+    <path d="M320 256 V364 Q320 372 328 372 H480" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
+    <path d="M680 220 H744" stroke="#6B7280" marker-end="url(#d5-arw)"/>
+    <path d="M580 256 V336" stroke="#6B7280" marker-end="url(#d5-arw)"/>
+    <path d="M832 144 V184" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
+    <path d="M580 456 V408" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
+    <path d="M832 336 V256" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
+  </g>
+
+  <!-- Nhãn mũi tên -->
+  <g font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em" fill="#98A0B3">
+    <rect x="176" y="200" width="40" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="196" y="208" text-anchor="middle">HTTPS</text>
+    <rect x="424" y="200" width="48" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="448" y="208" text-anchor="middle">@BACKEND</text>
+    <rect x="372" y="352" width="56" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="400" y="360" text-anchor="middle">S3_DOMAIN</text>
+    <rect x="588" y="288" width="48" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="612" y="296" text-anchor="middle">TỆP CHAT</text>
+    <rect x="840" y="156" width="48" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="864" y="164" text-anchor="middle">MIGRATE</text>
+    <rect x="840" y="288" width="48" height="12" rx="2" fill="#E8EBF0"/>
+    <text x="864" y="296" text-anchor="middle">PG_DUMP</text>
+  </g>
+
+  <!-- Internet / người dùng (input, ngoài ranh giới) -->
+  <rect x="24" y="184" width="104" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="24" y="184" width="104" height="72" rx="6" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
+  <text x="76" y="216" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Internet</text>
+  <text x="76" y="232" fill="#6B7280" font-size="9" font-family="'Montserrat',sans-serif" text-anchor="middle">người dùng</text>
+
+  <!-- web: Caddy + React (xử lý) -->
+  <rect x="224" y="184" width="192" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="224" y="184" width="192" height="72" rx="6" fill="#FFFFFF" stroke="#161A22"/>
+  <rect x="232" y="192" width="32" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="248" y="200" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">PROXY</text>
+  <text x="320" y="224" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">web · Caddy 2.10 + React</text>
+  <text x="320" y="240" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">80 · 443 · 443/udp</text>
+
+  <!-- api: Backend Go (trọng tâm) -->
+  <rect x="480" y="184" width="200" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="480" y="184" width="200" height="72" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+  <rect x="488" y="192" width="24" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="500" y="200" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+  <text x="580" y="220" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">api · Backend Go</text>
+  <text x="580" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">:3000 · không mở ra host</text>
+  <text x="580" y="248" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">volume uploads</text>
+
+  <!-- db: PostgreSQL (kho) -->
+  <rect x="744" y="184" width="176" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="744" y="184" width="176" height="72" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+  <rect x="752" y="192" width="24" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="764" y="200" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">SQL</text>
+  <text x="832" y="220" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">db · PostgreSQL 17</text>
+  <text x="832" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">postgres:17-alpine</text>
+  <text x="832" y="248" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">127.0.0.1:5432 · pgdata</text>
+
+  <!-- migrate (chạy 1 lần) -->
+  <rect x="744" y="80" width="176" height="64" rx="6" fill="#F3F4F7"/>
+  <rect x="744" y="80" width="176" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+  <rect x="752" y="88" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="768" y="96" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">1 LẦN</text>
+  <text x="832" y="116" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">migrate</text>
+  <text x="832" y="132" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">/app/qspro-migrate</text>
+
+  <!-- minio (kho) -->
+  <rect x="480" y="336" width="200" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="480" y="336" width="200" height="72" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+  <rect x="488" y="344" width="24" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="500" y="352" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">S3</text>
+  <text x="580" y="372" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">minio</text>
+  <text x="580" y="388" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">:9000 qua S3_DOMAIN</text>
+  <text x="580" y="400" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">console 127.0.0.1:9001 · minio_data</text>
+
+  <!-- backup-db.sh (cron) -->
+  <rect x="744" y="336" width="176" height="72" rx="6" fill="#F3F4F7"/>
+  <rect x="744" y="336" width="176" height="72" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+  <rect x="752" y="344" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="768" y="352" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">CRON</text>
+  <text x="832" y="372" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">backup-db.sh</text>
+  <text x="832" y="388" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">02:30 · pg_dump giữ 14 ngày</text>
+  <text x="832" y="400" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">uploads 7 ngày · mirror chat</text>
+
+  <!-- minio-init (chạy 1 lần) -->
+  <rect x="480" y="456" width="200" height="64" rx="6" fill="#F3F4F7"/>
+  <rect x="480" y="456" width="200" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+  <rect x="488" y="464" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="504" y="472" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">1 LẦN</text>
+  <text x="580" y="492" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">minio-init</text>
+  <text x="580" y="508" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">bucket riêng tư · user ứng dụng</text>
+
+  <!-- Chú giải: dải ngang dưới cùng -->
+  <line x1="24" y1="564" x2="936" y2="564" stroke="#E2E5EC" stroke-width="0.8"/>
+  <text x="24" y="588" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
+  <g font-size="10" font-family="'Montserrat',sans-serif" fill="#6B7280">
+    <rect x="104" y="580" width="20" height="12" rx="2" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
+    <text x="132" y="588">trọng tâm</text>
+    <rect x="212" y="580" width="20" height="12" rx="2" fill="#FFFFFF" stroke="#161A22"/>
+    <text x="240" y="588">xử lý</text>
+    <rect x="296" y="580" width="20" height="12" rx="2" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
+    <text x="324" y="588">kho dữ liệu</text>
+    <rect x="412" y="580" width="20" height="12" rx="2" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
+    <text x="440" y="588">người dùng</text>
+    <rect x="528" y="580" width="20" height="12" rx="2" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
+    <text x="556" y="588">chạy 1 lần / cron</text>
+    <rect x="676" y="580" width="20" height="12" rx="2" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
+    <text x="704" y="588">ranh giới VPS</text>
+
+    <path d="M104 612 H128" stroke="#2E6BC6" stroke-width="1.2" fill="none" marker-end="url(#d5-arw-link)"/>
+    <text x="140" y="616">HTTP từ Internet</text>
+    <path d="M296 612 H320" stroke="#6B7280" stroke-width="1.2" fill="none" marker-end="url(#d5-arw)"/>
+    <text x="332" y="616">gọi nội bộ</text>
+    <path d="M412 612 H436" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" fill="none" marker-end="url(#d5-arw)"/>
+    <text x="448" y="616">chạy 1 lần / định kỳ</text>
+  </g>
+</svg></div></section>
+<footer><span>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture</span><a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc</a></footer>
+</main>
+</body>
+</html>
