@@ -6,6 +6,7 @@ import './scoreai2.css'
 
 /* Khối "Chỉ số đánh giá": điểm deal, cập nhật (liên hệ) gần nhất, so với tuần trước + 6 tiêu chí × 4 câu.
    Bấm câu -> đổi ngay trên giao diện (tính lại cùng công thức với máy chủ), lưu sau ~400ms; lỗi thì trả lại như cũ.
+   Câu có lựa chọn con (Phạm vi): tích được nhiều lựa chọn, tích ít nhất 1 thì câu được tính có.
    readOnly (N21: không có quyền Sửa): chỉ xem, các câu không bấm được. */
 const SAVE_DELAY = 400
 
@@ -53,17 +54,66 @@ function StatusPill({ status }) {
   )
 }
 
+/* Câu có lựa chọn con: gọn bằng 1 câu thường (tên + các mục đã chọn), bấm mở danh sách ô tích; bấm ra ngoài hoặc Esc thì đóng */
+function OptionItem({ item, on, sel, readOnly, onPick }) {
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const out = e => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false) }
+    const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false) } }
+    document.addEventListener('mousedown', out)
+    document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc, true) }
+  }, [open])
+  const picked = item.options.filter((op, j) => sel[j]).map(op => op.text)
+  const sum = picked.length > 1 ? picked.length + ' phạm vi đã chọn' : picked.length ? picked[0] : (readOnly ? 'Chưa chọn' : 'Bấm để chọn')
+  return (
+    <div className={'cd-sc-qopt' + (on ? ' is-on' : '')} ref={boxRef}>
+      <button type="button" className="cd-sc-q cd-sc-qopt-h" aria-expanded={open} aria-haspopup="true" title={picked.join(' · ') || item.text}
+        onClick={() => setOpen(v => !v)}>
+        <span className="cd-sc-box-ic" aria-hidden="true">{on ? '✓' : ''}</span>
+        <span className="cd-sc-qopt-tx">{item.text}<span className={'cd-sc-qopt-sum' + (picked.length ? ' is-set' : '')}>{sum}</span></span>
+        <span className="cd-sc-qopt-cv" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="cd-sc-qopt-pop" role="group" aria-label={item.text}>
+          {item.options.map((op, j) => (
+            <button key={j} type="button" role="checkbox" aria-checked={!!sel[j]} className={'cd-sc-opt' + (sel[j] ? ' is-on' : '')} disabled={!!readOnly}
+              onClick={() => onPick(j)}>
+              <span className="cd-sc-opt-ic" aria-hidden="true">{sel[j] ? '✓' : ''}</span>{op.text}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const copyChecks = c => Object.fromEntries(Object.entries(c || {}).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : []]))
+const copyOpts = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, (v || []).map(x => (Array.isArray(x) ? x.slice() : []))]))
+/* lựa chọn con đang có trong dữ liệu máy chủ: {tiêu chí: [[bool...] theo từng câu]} */
+const optsOf = r => {
+  const o = {}
+  for (const cr of (r && r.criteria) || []) {
+    const items = cr.items || []
+    if (items.some(it => Array.isArray(it.options))) o[cr.key] = items.map(it => (Array.isArray(it.options) ? it.options.map(x => !!x.on) : []))
+  }
+  return o
+}
 
 export default function CdScore({ lead, interactions, readOnly }) {
   const leadId = lead && lead.id
   const [data, setData] = useState(null)
   const [checks, setChecks] = useState({})
+  const [opts, setOpts] = useState({})
   const [loadErr, setLoadErr] = useState('')
   const [toast, setToast] = useState('')
 
   const savedRef = useRef({}) // bản đã lưu được trên máy chủ (để trả lại khi lỗi)
   const checksRef = useRef({})
+  const optsRef = useRef({})
+  const savedOptsRef = useRef({})
   const timerRef = useRef(null)
   const verRef = useRef(0) // tăng mỗi lần bấm: phản hồi cũ không ghi đè thay đổi mới hơn
   const selfEmit = useRef(false)
@@ -86,6 +136,10 @@ export default function CdScore({ lead, interactions, readOnly }) {
     setChecks(c)
     checksRef.current = c
     savedRef.current = copyChecks(c)
+    const o = optsOf(r)
+    setOpts(o)
+    optsRef.current = o
+    savedOptsRef.current = copyOpts(o)
   }, [])
 
   const load = useCallback(() => {
@@ -99,8 +153,8 @@ export default function CdScore({ lead, interactions, readOnly }) {
   }, [leadId, apply])
 
   useEffect(() => {
-    setData(null); setChecks({}); setLoadErr('')
-    checksRef.current = {}; savedRef.current = {}
+    setData(null); setChecks({}); setOpts({}); setLoadErr('')
+    checksRef.current = {}; savedRef.current = {}; optsRef.current = {}; savedOptsRef.current = {}
     load()
   }, [load])
 
@@ -113,10 +167,12 @@ export default function CdScore({ lead, interactions, readOnly }) {
     if (id == null) return
     pendIdRef.current = null
     const sent = copyChecks(checksRef.current)
+    const sentOpts = copyOpts(optsRef.current)
     const ver = verRef.current
-    saveScore(id, sent).then(r => {
+    saveScore(id, sent, sentOpts).then(r => {
       if (!same(id)) { emitLeadChange(id, 'score'); return }
       savedRef.current = sent
+      savedOptsRef.current = sentOpts
       if (ver === verRef.current && r && r.criteria) apply(r)
       else if (r && r.updatedAt) setData(d => (d ? { ...d, updatedAt: r.updatedAt, updatedBy: r.updatedBy, prevWeek: 'prevWeek' in r ? r.prevWeek : d.prevWeek } : d))
       selfEmit.current = true
@@ -126,6 +182,9 @@ export default function CdScore({ lead, interactions, readOnly }) {
         const back = copyChecks(savedRef.current)
         checksRef.current = back
         setChecks(back)
+        const backOpts = copyOpts(savedOptsRef.current)
+        optsRef.current = backOpts
+        setOpts(backOpts)
       }
       showToast('Không lưu được chỉ số: ' + ((e && e.message) || e))
     })
@@ -146,10 +205,34 @@ export default function CdScore({ lead, interactions, readOnly }) {
     const next = { ...checksRef.current, [key]: arr }
     checksRef.current = next
     setChecks(next)
+    schedule()
+  }
+
+  const schedule = () => {
     verRef.current++
     pendIdRef.current = leadId
     clearTimeout(timerRef.current)
     timerRef.current = setTimeout(flush, SAVE_DELAY)
+  }
+
+  /* tích / bỏ 1 lựa chọn con của câu i; câu được tính có khi còn ít nhất 1 lựa chọn */
+  const toggleOpt = (key, i, j, count) => {
+    if (readOnly) return
+    const rows = (optsRef.current[key] || []).map(x => x.slice())
+    while (rows.length <= i) rows.push([])
+    const row = Array.from({ length: count }, (_, k) => !!rows[i][k])
+    row[j] = !row[j]
+    rows[i] = row
+    const nextOpts = { ...optsRef.current, [key]: rows }
+    optsRef.current = nextOpts
+    setOpts(nextOpts)
+    const cur = checksRef.current[key] || []
+    const arr = Array.from({ length: Math.max(cur.length, 4) }, (_, k) => !!cur[k])
+    arr[i] = row.some(Boolean)
+    const next = { ...checksRef.current, [key]: arr }
+    checksRef.current = next
+    setChecks(next)
+    schedule()
   }
 
   const sc = useMemo(() => computeScore(data && data.criteria, checks), [data, checks])
@@ -216,7 +299,10 @@ export default function CdScore({ lead, interactions, readOnly }) {
               <div className="cd-sc-name-l2"><span className="cd-sc-w">Trọng số {c.weight}%</span><StatusPill status={c.status} /></div>
             </div>
             <div className="cd-sc-qs">
-              {(c.items || []).map((it, i) => (
+              {(c.items || []).map((it, i) => Array.isArray(it.options) ? (
+                <OptionItem key={i} item={it} on={!!c.on[i]} sel={(opts[c.key] || [])[i] || []} readOnly={readOnly}
+                  onPick={j => toggleOpt(c.key, i, j, it.options.length)} />
+              ) : (
                 <button key={i} type="button" role="checkbox" aria-checked={!!c.on[i]} className={'cd-sc-q' + (c.on[i] ? ' is-on' : '')} disabled={!!readOnly} onClick={() => toggle(c.key, i)}>
                   <span className="cd-sc-box-ic" aria-hidden="true">{c.on[i] ? '✓' : ''}</span>
                   <span>{it.text}{it.required ? <span className="cd-sc-req"> *</span> : null}</span>

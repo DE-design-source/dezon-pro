@@ -238,7 +238,7 @@ func (r *pgContent) NewProjects(ctx context.Context, companyID string, from, to 
 			extra = contentJoin(extra, strconv.Itoa(g.count)+" bản nháp")
 		}
 		items = append(items, Item{Title: g.p.title(), Sub: contentJoin(contentBy("Tạo", who), extra), Who: who, Extra: extra, At: g.at,
-			Link: contentLink("da", g.p.ma, "tab", "duan")})
+			Link: contentLink("da", g.p.ma, "tab", "dsduan")}) // mở trang chi tiết dự án ở Danh sách dự án
 	}
 	items, n := contentTop(items)
 	return items, n, nil
@@ -392,7 +392,7 @@ func (u *contentProjUpd) apply(it *Item, hidden func(cat string) bool) bool {
 		ma = u.base
 	}
 	it.Changes, it.At = ch, at
-	it.Link = contentWinLink(contentLink("da", ma, "tab", "duan"), u.from, u.to)
+	it.Link = contentWinLink(contentLink("da", ma, "tab", "dsduan"), u.from, u.to)
 	return true
 }
 
@@ -911,7 +911,7 @@ func (r *pgContent) ProjectProducts(ctx context.Context, companyID string, from,
 		}
 		sl := strings.TrimSpace(strings.Replace(jsval.NumberToString(g.sl), ".", ",", 1) + " " + g.dvt) // số lẻ dấu phẩy
 		items = append(items, Item{Title: title, Sub: contentJoin(g.p.title(), hm, g.th, "SL "+sl), Who: sl, Extra: g.p.title(), At: g.at,
-			Link: contentProdLink(g.sp), ProjLink: contentLink("da", g.p.ma, "tab", "duan"), cat: g.nhom, owners: []string{contentOwner(g.sp)}, ma: contentStr(g.sp.Val("ma_sp"))})
+			Link: contentProdLink(g.sp), ProjLink: contentLink("da", g.p.ma, "tab", "dsduan"), cat: g.nhom, owners: []string{contentOwner(g.sp)}, ma: contentStr(g.sp.Val("ma_sp"))})
 	}
 	items, n := contentTop(items)
 	return items, n, nil

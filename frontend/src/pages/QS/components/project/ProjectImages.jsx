@@ -6,7 +6,7 @@ import { MrootPortal } from '../common/Mroot'
 
 /* Ảnh công trình của dự án (dữ liệu phụ khoá 'anhDuAn', ảnh đầu = ảnh bìa). Mỗi phần tử là chuỗi URL (bản cũ, chưa phân phòng)
    hoặc {url, phong}.
-   HeroSlider: ảnh lớn đầu trang chi tiết như dezon.vn (‹ › + chấm); chưa có ảnh -> ô "Thêm hình ảnh dự án".
+   HeroSlider: lưới ảnh đầu trang chi tiết (1 ảnh bìa lớn + tối đa 4 ảnh nhỏ, ô cuối "+N ảnh"); chưa có ảnh -> ô "Thêm hình ảnh dự án".
    ImageManager: tab Hình ảnh như trang dự án dezon.vn — mỗi phòng 1 hàng: tên phòng bên trái, dải ảnh cuộn ngang ‹ › bên phải;
    ô kéo thả / bấm để tải ảnh vào phòng đang chọn; mỗi ảnh có nút đặt làm ảnh bìa / đổi phòng / xoá.
    onSave(list) ghi lên máy chủ (ProjectDetail gọi api.setProjData). */
@@ -16,8 +16,22 @@ const anhOf_ = (url, phong) => (phong ? { url, phong } : url)
 const KHAC = 'Chưa phân phòng'
 const PHONG_GOI_Y = ['Phòng khách', 'Phòng bếp', 'Phòng ăn', 'Phòng ngủ', 'Phòng tắm', 'Phòng làm việc', 'Sảnh', 'Cầu thang', 'Ngoại thất']
 
-export function HeroSlider({ list: raw, onAdd, onView }) {
-  const [i, setI] = useState(0)
+/* 1 ô ảnh của lưới: ảnh lỗi (file không còn trên máy chủ) -> ô báo "Không tải được ảnh" thay cho biểu tượng ảnh vỡ */
+function HeroTile({ src, idx, more, onView, onAll }) {
+  const [bad, setBad] = useState(false)
+  useEffect(() => { setBad(false) }, [src])
+  return (
+    <button type="button" className="qs-pd-hi" onClick={more ? onAll : () => onView(src)}
+      title={more ? 'Xem tất cả ảnh' : 'Xem ảnh ' + (idx + 1) + ' cỡ lớn'}>
+      {bad ? <span className="qs-pd-hbad"><Icon name="alert" size={18} /><span>Không tải được ảnh</span></span>
+        : <img src={src} alt={'Ảnh dự án ' + (idx + 1)} loading={idx ? 'lazy' : 'eager'} onError={() => setBad(true)} />}
+      {idx === 0 && <span className="qs-pd-hcv">Ảnh bìa</span>}
+      {more > 0 && <span className="more">+{more} ảnh</span>}
+    </button>
+  )
+}
+
+export function HeroSlider({ list: raw, onAdd, onView, onAll }) {
   const list = raw.map(anhUrl_)
   if (!list.length) {
     return (
@@ -28,18 +42,14 @@ export function HeroSlider({ list: raw, onAdd, onView }) {
       </button>
     )
   }
-  const k = Math.min(i, list.length - 1)
-  const go = d => setI((k + d + list.length) % list.length)
+  const shown = list.slice(0, 5)
+  const rest = list.length - shown.length
   return (
-    <div className="qs-pd-hero slider">
-      <button type="button" className="qs-pd-slide" onClick={() => onView(mediaUrl(list[k]))} title="Bấm để xem ảnh lớn"><img src={mediaUrl(list[k])} alt="" /></button>
-      {list.length > 1 && (
-        <>
-          <button type="button" className="qs-pd-nav l" aria-label="Ảnh trước" onClick={() => go(-1)}><Icon name="chevronRight" size={22} /></button>
-          <button type="button" className="qs-pd-nav r" aria-label="Ảnh sau" onClick={() => go(1)}><Icon name="chevronRight" size={22} /></button>
-          <div className="qs-pd-dots">{list.map((u, j) => <button type="button" key={u + j} className={j === k ? 'on' : ''} aria-label={'Ảnh ' + (j + 1)} onClick={() => setI(j)} />)}</div>
-        </>
-      )}
+    <div className={'qs-pd-hero n' + shown.length}>
+      {shown.map((u, j) => (
+        <HeroTile key={u + j} src={mediaUrl(u)} idx={j} more={j === shown.length - 1 ? rest : 0} onView={onView} onAll={onAll} />
+      ))}
+      {list.length > 1 && <button type="button" className="qs-pd-hall" onClick={onAll}><Icon name="grid" size={14} /> Xem tất cả {list.length} ảnh</button>}
     </div>
   )
 }

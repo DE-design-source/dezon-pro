@@ -294,7 +294,7 @@ func (f *itemsMixed) NewSuppliers(context.Context, string, time.Time, time.Time)
 	return []Item{{Title: "HangA", Extra: "2 sản phẩm", Link: "ncc=HangA"}}, 1, nil
 }
 func (f *itemsMixed) ProjectProducts(context.Context, string, time.Time, time.Time) ([]Item, int, error) {
-	return []Item{{Title: "SP-3", Extra: "Nhà B", Link: "sp=SP-3&spid=3", ProjLink: "da=DA-2&tab=duan", ma: "SP-3"}}, 1, nil
+	return []Item{{Title: "SP-3", Extra: "Nhà B", Link: "sp=SP-3&spid=3", ProjLink: "da=DA-2&tab=dsduan", ma: "SP-3"}}, 1, nil
 }
 func (f *itemsMixed) UpdatedProjects(context.Context, string, time.Time, time.Time) ([]Item, int, error) {
 	from, to := time.Unix(100, 0), time.Unix(200, 0)
@@ -338,7 +338,7 @@ func TestItemsItemRules(t *testing.T) {
 	cases := []struct{ key, want string }{
 		{KeySpMoi, `[{"title":"","extra":"","who":"","at":null,"link":"spid=1"},{"title":"Đèn 2","extra":"","who":"","at":null,"link":"spid=2"}]`},
 		{KeyNccMoi, `[{"title":"","extra":"2 sản phẩm","who":"","at":null,"link":""}]`},
-		{KeySpGhiDanh, `[{"title":"","extra":"Nhà B","who":"","at":null,"link":"spid=3","projectLink":"da=DA-2&tab=duan"}]`},
+		{KeySpGhiDanh, `[{"title":"","extra":"Nhà B","who":"","at":null,"link":"spid=3","projectLink":"da=DA-2&tab=dsduan"}]`},
 	}
 	for _, c := range cases {
 		if got := js(c.key); got != c.want {
@@ -365,7 +365,7 @@ func TestItemsItemRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := omap.MarshalString(r)
-	for _, w := range []string{`"title":"A","extra":"","who":"","at":"1970-01-01T00:02:30.000Z","link":"cf=100&ct=200&da=DA-A-2&tab=duan","changes":["Phần thô","Bóc tách: thêm 3 dòng"]`,
+	for _, w := range []string{`"title":"A","extra":"","who":"","at":"1970-01-01T00:02:30.000Z","link":"cf=100&ct=200&da=DA-A-2&tab=dsduan","changes":["Phần thô","Bóc tách: thêm 3 dòng"]`,
 		`"title":"B"`, `"count":3`} {
 		if !strings.Contains(b, w) {
 			t.Errorf("không ẩn: thiếu %s trong %s", w, b)
@@ -378,7 +378,7 @@ func TestItemsItemRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = omap.MarshalString(r)
-	if !strings.Contains(b, `"link":"cf=100&ct=200&da=DA-A-2&tab=duan","changes":["Phần thô","Bóc tách: thêm 1 dòng"]`) ||
+	if !strings.Contains(b, `"link":"cf=100&ct=200&da=DA-A-2&tab=dsduan","changes":["Phần thô","Bóc tách: thêm 1 dòng"]`) ||
 		strings.Contains(b, `"title":"B"`) || !strings.Contains(b, `"title":"C"`) || !strings.Contains(b, `"count":2`) {
 		t.Errorf("ẩn hạng mục 3.1: %s", b)
 	}
@@ -386,7 +386,7 @@ func TestItemsItemRules(t *testing.T) {
 	s.access = &itemsAccess{can: base.can, hidden: map[string]bool{"3.1": true, "4.2": true}}
 	r, _ = s.Items(co, a, KeyDuAnCapNhat, from, to)
 	b, _ = omap.MarshalString(r)
-	if !strings.Contains(b, `"title":"A","extra":"","who":"","at":"1970-01-01T00:01:50.000Z","link":"cf=100&ct=200&da=DA-A&tab=duan","changes":["Phần thô"]`) {
+	if !strings.Contains(b, `"title":"A","extra":"","who":"","at":"1970-01-01T00:01:50.000Z","link":"cf=100&ct=200&da=DA-A&tab=dsduan","changes":["Phần thô"]`) {
 		t.Errorf("ẩn 3.1, 4.2: %s", b)
 	}
 }

@@ -85,6 +85,26 @@ html[data-theme="dark"] .cd-score {
 .cd-sc-box-ic { flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 3px; border: 1.5px solid var(--cd-sc-box); background: var(--cd-sc-bg);
   color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; }
 .cd-sc-q.is-on .cd-sc-box-ic { border-color: var(--cd-sc-check); background: var(--cd-sc-check); }
+/* Câu có lựa chọn con (Phạm vi): gọn bằng 1 câu (tên + mục đã chọn), bấm mở danh sách ô tích nổi bên dưới */
+.cd-sc-qopt { position: relative; min-width: 0; }
+.cd-sc-qopt-h { width: 100%; }
+.cd-sc-qopt.is-on .cd-sc-box-ic { border-color: var(--cd-sc-check); background: var(--cd-sc-check); }
+.cd-sc-qopt-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cd-sc-qopt-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--cd-sc-muted); }
+.cd-sc-qopt-sum.is-set { color: var(--cd-sc-navy); font-weight: 600; }
+.cd-sc-qopt-cv { flex: none; font-size: 10px; color: var(--cd-sc-muted); transition: transform .15s; }
+.cd-sc-qopt-h[aria-expanded="true"] .cd-sc-qopt-cv { transform: rotate(180deg); }
+.cd-sc-qopt-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 100%; width: max-content; max-width: 320px;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--cd-sc-line); border-radius: 10px;
+  background: var(--cd-sc-bg); box-shadow: 0 14px 40px rgba(15,23,42,.14); }
+.cd-sc-opt { display: flex; align-items: flex-start; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; background: none;
+  color: var(--cd-sc-text2); font-family: inherit; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
+.cd-sc-opt:disabled { cursor: default; }
+.cd-sc-opt:focus-visible { outline: 2px solid var(--cd-sc-navy); outline-offset: 2px; border-radius: 3px; }
+.cd-sc-opt-ic { flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 3px; border: 1.5px solid var(--cd-sc-box); background: var(--cd-sc-bg);
+  color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; }
+.cd-sc-opt.is-on { color: var(--cd-sc-text); }
+.cd-sc-opt.is-on .cd-sc-opt-ic { border-color: var(--cd-sc-check); background: var(--cd-sc-check); }
 
 .cd-sc-btn { background: var(--cd-sc-bg); border: 1px solid var(--cd-sc-btn-line); border-radius: 8px; padding: 7px 10px; font-size: 12.5px;
   font-weight: 500; color: var(--cd-sc-text); cursor: pointer; }

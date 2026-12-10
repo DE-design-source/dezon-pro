@@ -12,7 +12,7 @@ const L = id => '/sales/leads/' + enc(id)
        criteria: [{key, label, weight, score, lock, status: 'lock'|'ok'|'watch', items: [{text, required, on}]}],
        critScore, dealScore, locks, prevWeek (điểm 7 ngày trước | null), updatedAt, updatedBy} */
 export const getScore = id => request('GET', L(id) + '/score')
-export const saveScore = (id, checks) => request('PUT', L(id) + '/score', { body: { checks } })
+export const saveScore = (id, checks, options) => request('PUT', L(id) + '/score', { body: { checks, options } })
 
 /* ---- Lịch hẹn (Việc tiếp theo) ----
    appointment: {id, date: 'yyyy-mm-dd', start: 'HH:MM', end: 'HH:MM', title, mode, place, goal, members: [string],

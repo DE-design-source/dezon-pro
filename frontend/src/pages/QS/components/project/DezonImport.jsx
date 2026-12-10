@@ -218,7 +218,7 @@ export default function DezonImportButton() {
   return (
     <>
       <button type="button" className="qs-pg-new qs-dzi-open" title="Nhập từ Dezon.vn: toàn bộ dự án đăng trên dezon.vn vào danh sách" aria-label="Nhập từ Dezon.vn" onClick={() => setOpen(true)}>
-        <Icon name="download" size={15} stroke={2.6} />Dezon.vn{st && st.running ? <small>{n_(st.done)}/{n_(st.total) || '…'}</small> : null}
+        <Icon name="download" size={15} stroke={2.6} /><span className="lb">Dezon.vn</span>{st && st.running ? <small>{n_(st.done)}/{n_(st.total) || '…'}</small> : null}
       </button>
       {open && <DezonImportModal onClose={() => setOpen(false)} />}
     </>

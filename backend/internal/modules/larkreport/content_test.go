@@ -166,18 +166,18 @@ func TestContentChanges(t *testing.T) {
 	u.line("", contentT("2026-11-22T00:00:00Z"), "DA-3")
 	it := Item{}
 	win := "cf=" + strconv.FormatInt(f0.Unix(), 10) + "&ct=" + strconv.FormatInt(t0.Unix(), 10)
-	if !u.apply(&it, nil) || strings.Join(it.Changes, "|") != "Bóc tách: thêm 4 dòng" || it.Link != win+"&da=DA-2&tab=duan" ||
+	if !u.apply(&it, nil) || strings.Join(it.Changes, "|") != "Bóc tách: thêm 4 dòng" || it.Link != win+"&da=DA-2&tab=dsduan" ||
 		!it.At.Equal(contentT("2026-11-25T00:00:00Z")) {
 		t.Errorf("không ẩn: %+v", it)
 	}
 	if !u.apply(&it, func(c string) bool { return c == "B" }) || strings.Join(it.Changes, "|") != "Bóc tách: thêm 2 dòng" ||
-		it.Link != win+"&da=DA-3&tab=duan" {
+		it.Link != win+"&da=DA-3&tab=dsduan" {
 		t.Errorf("ẩn B: %+v", it)
 	}
 	u.mark(contentT("2026-11-23T00:00:00Z"), "DA-1")
 	u.data[changeDataLabel("phanTho")] = true
 	if !u.apply(&it, func(c string) bool { return c != "" }) || strings.Join(it.Changes, "|") != "Phần thô|Bóc tách: thêm 1 dòng" ||
-		it.Link != win+"&da=DA-1&tab=duan" {
+		it.Link != win+"&da=DA-1&tab=dsduan" {
 		t.Errorf("ẩn A, B: %+v", it)
 	}
 	v := &contentProjUpd{data: map[string]bool{}, cats: map[string]*contentCatLines{}, base: "DA-1", from: f0, to: t0}
@@ -334,7 +334,7 @@ func TestContentRepoDB(t *testing.T) {
 	}
 	items, n, err := r.NewProjects(bg, co, from, to)
 	check("NewProjects", items, n, err, 1, "Nhà Mới | KH new · 2 bản nháp")
-	if items[0].Link != "da=ZZLC-"+tag+"-new&tab=duan" {
+	if items[0].Link != "da=ZZLC-"+tag+"-new&tab=dsduan" {
 		t.Errorf("link dự án: %q", items[0].Link)
 	}
 	items, n, err = r.UpdatedProjects(bg, co, from, to)
@@ -344,7 +344,7 @@ func TestContentRepoDB(t *testing.T) {
 		if got := strings.Join(items[i].Changes, "|"); got != w.ch {
 			t.Errorf("UpdatedProjects[%d] nội dung = %q, muốn %q", i, got, w.ch)
 		}
-		if want := win + "&da=ZZLC-" + tag + "-" + w.ma + "&tab=duan"; items[i].Link != want {
+		if want := win + "&da=ZZLC-" + tag + "-" + w.ma + "&tab=dsduan"; items[i].Link != want {
 			t.Errorf("UpdatedProjects[%d] link = %q, muốn %q", i, items[i].Link, want)
 		}
 	}
@@ -453,7 +453,7 @@ func TestContentRepoDB(t *testing.T) {
 		"Đèn P2 | Nhà Dữ Liệu · Hãng · SL 5 cái")
 	check("ProjectProducts", items, n, err, len(want), want...)
 	if items[1].Who != "2,5 cái" || items[1].Extra != "nhà  mới" || items[1].Link != "sp=P3&spid="+ids["P3"] || items[1].cat != "" ||
-		items[1].ProjLink != "da=ZZLC-"+tag+"-new2&tab=duan" || items[3].ProjLink != "da=ZZLC-"+tag+"-new&tab=duan" {
+		items[1].ProjLink != "da=ZZLC-"+tag+"-new2&tab=dsduan" || items[3].ProjLink != "da=ZZLC-"+tag+"-new&tab=dsduan" {
 		t.Errorf("dòng sản phẩm ghi danh: %+v", items[1])
 	}
 	links := map[string]string{}

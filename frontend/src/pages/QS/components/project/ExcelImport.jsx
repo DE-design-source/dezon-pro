@@ -194,7 +194,7 @@ export default function ExcelImportButton() {
   return (
     <>
       <button type="button" className="qs-pg-new qs-dzi-open" title="Nhập hàng loạt dự án từ file Excel / CSV (vd xuất từ Lark)" aria-label="Nhập Excel" onClick={() => setOpen(true)}>
-        <Icon name="upload" size={15} stroke={2.6} />Nhập Excel
+        <Icon name="upload" size={15} stroke={2.6} /><span className="lb">Nhập Excel</span>
       </button>
       {open && <ExcelImportModal onClose={() => setOpen(false)} />}
     </>

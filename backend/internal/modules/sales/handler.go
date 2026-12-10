@@ -99,7 +99,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Chỉ số chính: 6 tiêu chí × 4 câu -> {checks, criteria, critScore, dealScore, locks, prevWeek, updatedAt, updatedBy}", Fields: []rpc.GoField{idPath}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdSaveScore", Method: "PUT", Path: "/sales/leads/:id/score", Perm: rpc.Login, Tag: tag,
 		Summary: "Lưu câu trả lời 6 tiêu chí và thêm 1 điểm lịch sử (So với tuần trước)", Fields: []rpc.GoField{idPath,
-			{Name: "checks", In: "body", Type: "object", Desc: "{tien, quyetdinh, dat, thoidiem, nhucau, canhtranh: [bool×4]}"}}})
+			{Name: "checks", In: "body", Type: "object", Desc: "{tien, quyetdinh, dat, thoidiem, nhucau, canhtranh: [bool×4]}"},
+			{Name: "options", In: "body", Type: "object", Desc: "Lựa chọn con của câu có lựa chọn (tuỳ chọn): {nhucau: [[bool×5], [], [], []]}; tích ít nhất 1 = câu có"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdListAppointments", Method: "GET", Path: "/sales/leads/:id/appointments", Perm: rpc.Login, Tag: tag,
 		Summary: "Lịch hẹn của khách hàng, theo ngày giờ tăng dần: {appointments: [...]}", Fields: []rpc.GoField{idPath}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdAddAppointment", Method: "POST", Path: "/sales/leads/:id/appointments", Perm: rpc.Login, Tag: tag,

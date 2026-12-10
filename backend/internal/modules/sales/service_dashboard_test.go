@@ -283,6 +283,67 @@ func newLead(t *testing.T, s *Service, ctx context.Context, body *omap.Map) floa
 	return l.(*omap.Map).Val("id").(float64)
 }
 
+// Câu "Phạm vi" (nhucau, câu 1) có 5 lựa chọn con, tích nhiều được; tích ít nhất 1 = câu có.
+func TestScoreOptions(t *testing.T) {
+	f := newFake()
+	s := newSvc(f, "")
+	ctx, a := ctxAs("admin", "ct-1")
+	id := newLead(t, s, ctx, omap.Of("name", "Anh Ninh"))
+	nhucau := func(m any) *omap.Map {
+		for _, c := range m.(*omap.Map).Val("criteria").([]any) {
+			if c.(*omap.Map).Val("key") == "nhucau" {
+				return c.(*omap.Map)
+			}
+		}
+		t.Fatal("không có tiêu chí nhucau")
+		return nil
+	}
+	g, _ := s.GetScore(ctx, a, id)
+	it0 := nhucau(g).Val("items").([]any)[0].(*omap.Map)
+	if js(it0) != `{"text":"Phạm vi","required":false,"on":false,"options":[{"text":"Chỉ quan tâm thiết kế","on":false},{"text":"Đã có thiết kế, thi công xây dựng","on":false},{"text":"Đã có thiết kế, thi công hoàn thiện cơ bản","on":false},{"text":"Đã có thiết kế, thi công hoàn thiện nội thất","on":false},{"text":"Trọn gói chìa khoá trao tay","on":false}]}` {
+		t.Errorf("câu Phạm vi chưa chọn: %s", js(it0))
+	}
+	if _, ok := nhucau(g).Val("items").([]any)[1].(*omap.Map).Get("options"); ok {
+		t.Error("câu không có lựa chọn con không được có khoá options")
+	}
+	// tích 2 lựa chọn, checks không gửi câu 1 -> câu 1 vẫn được tính có
+	sv, err := s.SaveScore(ctx, a, id, omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{[]any{false, true, false, true}})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := nhucau(sv)
+	if c.Val("score") != 25.0 || js(sv.(*omap.Map).Val("checks").(*omap.Map).Val("nhucau")) != `[true,false,false,false]` {
+		t.Errorf("tích 2 phạm vi: %s", js(c))
+	}
+	if js(c.Val("items").([]any)[0].(*omap.Map).Val("options")) != `[{"text":"Chỉ quan tâm thiết kế","on":false},{"text":"Đã có thiết kế, thi công xây dựng","on":true},{"text":"Đã có thiết kế, thi công hoàn thiện cơ bản","on":false},{"text":"Đã có thiết kế, thi công hoàn thiện nội thất","on":true},{"text":"Trọn gói chìa khoá trao tay","on":false}]` {
+		t.Errorf("lựa chọn đã lưu: %s", js(c.Val("items")))
+	}
+	if js(f.scores[id].Val("tieu_chi").(*omap.Map).Val("options")) != `{"nhucau":[[false,true,false,true,false],[],[],[]]}` {
+		t.Errorf("lưu trong tieu_chi: %s", js(f.scores[id].Val("tieu_chi")))
+	}
+	// bỏ hết lựa chọn -> câu 1 thành chưa
+	sv, _ = s.SaveScore(ctx, a, id, omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{[]any{}})))
+	if nhucau(sv).Val("score") != 0.0 {
+		t.Errorf("bỏ hết phạm vi: %s", js(nhucau(sv)))
+	}
+	// dữ liệu cũ: câu 1 đã tích (trước khi có lựa chọn con) -> vẫn tính có
+	if r := computeScore(checksOf(omap.Of("nhucau", []any{true, false, false, false}))); r.crits[4].score != 25 {
+		t.Errorf("dữ liệu cũ: %v", r.crits[4].score)
+	}
+	for _, bad := range []*omap.Map{
+		omap.Of("checks", omap.Of(), "options", "x"),
+		omap.Of("checks", omap.Of(), "options", omap.Of("tien", []any{[]any{true}})),
+		omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{nil, []any{true}})),
+		omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{[]any{true, true, true, true, true, true}})),
+		omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{[]any{"có"}})),
+		omap.Of("checks", omap.Of(), "options", omap.Of("nhucau", []any{"x"})),
+	} {
+		if _, err := s.SaveScore(ctx, a, id, bad); status(err) != 400 {
+			t.Errorf("%s phải 400: %v", js(bad), err)
+		}
+	}
+}
+
 func TestScoreService(t *testing.T) {
 	f := newFake()
 	s := newSvc(f, "")
@@ -300,7 +361,7 @@ func TestScoreService(t *testing.T) {
 		t.Errorf("checks %s", js(m.Val("checks")))
 	}
 	c0 := m.Val("criteria").([]any)[0].(*omap.Map)
-	if js(c0) != `{"key":"tien","label":"Tiền","weight":25,"score":0,"lock":true,"status":"lock","items":[{"text":"Khách đã nói rõ ngân sách","required":false,"on":false},{"text":"Ngân sách khớp quy mô công trình","required":false,"on":false},{"text":"Khách đồng ý tiến độ thanh toán theo đợt","required":true,"on":false},{"text":"Khách đồng ý khung phí thiết kế","required":false,"on":false}]}` {
+	if js(c0) != `{"key":"tien","label":"Tiền","weight":25,"score":0,"lock":true,"status":"lock","items":[{"text":"Khách đã nói rõ ngân sách","required":false,"on":false},{"text":"Ngân sách khớp quy mô & phạm vi công việc","required":false,"on":false},{"text":"Khách đồng ý tiến độ thanh toán theo đợt","required":true,"on":false},{"text":"Khách đồng ý khung phí thiết kế","required":false,"on":false}]}` {
 		t.Errorf("tiêu chí 1: %s", js(c0))
 	}
 	sv, err := s.SaveScore(ctx, a, id, omap.Of("checks", omap.Of("tien", []any{true, true, true, true}, "quyetdinh", []any{true, true}, "dat", []any{true, true, true})))

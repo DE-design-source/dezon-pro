@@ -348,7 +348,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     const wide = r[2] === 'url'
     if (editing) return <div key={r[0]} className={'kv' + (wide ? ' wide' : '')}><dt>{r[0]}{k === 'ten' ? ' *' : ''}</dt><dd>{infoInput(r)}</dd></div>
     const v = infoVal(r)
-    let body = v || '—'
+    let body = v || (r[2] === 'bg' && lines == null ? 'Đang tải…' : 'Chưa có')
     if (v && r[2] === 'tt') body = <span className="pill">{v}</span>
     if (v && HS_LINK[k]) body = <button type="button" className="qs-pd-hs" title="Mở hồ sơ ở trang Đơn vị thiết kế" onClick={() => showTab('dsntk', { loai: HS_LINK[k], ten: v })}>{v}<Icon name="arrowRight" size={12} /></button>
     if (v && r[2] === 'pct') body = <span className="prog"><span className="tr"><i style={{ width: Math.min(100, Math.max(0, Number(p.tienDo) || 0)) + '%' }} /></span><b>{v}</b></span>
@@ -358,36 +358,44 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   const advFilled = advRows.filter(r => infoVal(r) && !(r[2] === 'tt' && !s_(p.trangThai)) && !(r[2] === 'pct' && !(Number(p.tienDo) > 0))).length
   const showVal = (k, v) => (s_(v) ? (k === 'tienDo' || k === 'vat' ? s_(v) + '%' : s_(v)) : '(trống)')
 
+  /* Băng navy đầu trang (chuẩn QS), một dòng: quay lại · tên + trạng thái · số dòng + tổng báo giá · nút thao tác.
+     Số đang tải hiện "…" (không hiện 0); tổng tiền bị ẩn theo quyền / có dòng ẩn giá hiện "—" */
+  const tt = p.trangThai || 'Bản nháp'
+  const kpis = [
+    ['Dòng báo giá', lines == null ? '…' : ls.length],
+    tongOn && ['Tổng báo giá', lines == null ? '…' : anN ? <span title={AN_TONG_TIP(anN)}>—</span> : tong > 0 ? money(tong) + ' đ' : '—'],
+  ].filter(Boolean)
   return (
     <div className="qs-pd">
-      <div className="qs-pd-top">
-        <button type="button" className="qs-pd-back" onClick={onBack}><Icon name="arrowLeft" size={16} /> Danh sách dự án</button>
-        <span style={{ flex: 1 }} />
-        {link && <a className="qs-pd-btn" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} /> Xem trên Dezon.vn</a>}
-        {editing ? (
-          <>
-            <button type="button" className="qs-pd-btn" disabled={saving} onClick={() => setEditing(false)}>Huỷ</button>
-            <button type="button" className="qs-pd-btn primary" disabled={saving || !f.ten.trim()} onClick={saveEdit}>
-              <Icon name={yc.canApprove ? 'check' : 'send'} size={14} />
-              {saving ? (yc.canApprove ? 'Đang lưu…' : 'Đang gửi…') : (yc.canApprove ? 'Lưu thông tin' : 'Gửi yêu cầu sửa')}
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="qs-pd-btn" title={yc.canApprove ? 'Sửa thông tin dự án (lưu thẳng, áp dụng ngay)' : 'Gửi yêu cầu sửa thông tin - Admin / người có quyền duyệt xem xét'}
-              onClick={startEdit}>
-              <Icon name="edit" size={14} /> {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'}
-            </button>
-            <button type="button" className="qs-pd-btn primary" onClick={() => onOpenBoc(p)}><Icon name="table" size={14} /> Mở ở Bóc tách</button>
-          </>
-        )}
-      </div>
-
-      <div className="qs-pd-title">
-        <h1>{p.ten}</h1>
-        <span className="st">{p.trangThai || 'Bản nháp'}</span>
-        {lines != null && <span className="sum"><b>{ls.length}</b> dòng báo giá{tongOn && anN ? <> · <b title={AN_TONG_TIP(anN)}>—</b></> : tongOn && tong > 0 ? <> · <b>{money(tong)} đ</b></> : null}</span>}
-      </div>
+      <header className="qs-pd-band">
+        <button type="button" className="qs-pd-back" onClick={onBack} title="Quay lại Danh sách dự án"><Icon name="arrowLeft" size={15} /><span className="lb">Danh sách dự án</span></button>
+        <div className="qs-pd-bt">
+          <div className="nm"><h1 title={p.ten}>{p.ten}</h1><span className={'st' + (tt === 'Hoàn thành' ? ' ok' : tt === 'Đang thực hiện' ? ' run' : '')}>{tt}</span></div>
+        </div>
+        <div className="qs-pd-kpi">
+          {kpis.map(k => <div key={k[0]}><span>{k[0]}</span><b>{k[1]}</b></div>)}
+        </div>
+        <div className="qs-pd-bact">
+          {link && <a className="qs-pd-bbtn ic" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Xem dự án trên Dezon.vn"><Icon name="link" size={14} /><span className="lb">Xem trên Dezon.vn</span></a>}
+          {editing ? (
+            <>
+              <button type="button" className="qs-pd-bbtn" disabled={saving} onClick={() => setEditing(false)}>Huỷ</button>
+              <button type="button" className="qs-pd-bbtn primary" disabled={saving || !f.ten.trim()} onClick={saveEdit}>
+                <Icon name={yc.canApprove ? 'check' : 'send'} size={14} />
+                {saving ? (yc.canApprove ? 'Đang lưu…' : 'Đang gửi…') : (yc.canApprove ? 'Lưu thông tin' : 'Gửi yêu cầu sửa')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="qs-pd-bbtn ic" title={yc.canApprove ? 'Sửa thông tin dự án (lưu thẳng, áp dụng ngay)' : 'Gửi yêu cầu sửa thông tin - Admin / người có quyền duyệt xem xét'}
+                onClick={startEdit}>
+                <Icon name="edit" size={14} /><span className="lb">{yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'}</span>
+              </button>
+              <button type="button" className="qs-pd-bbtn primary" onClick={() => onOpenBoc(p)}><Icon name="table" size={14} /> Mở ở Bóc tách</button>
+            </>
+          )}
+        </div>
+      </header>
 
       {editing && (
         <div className={`qs-pd-editbar${yc.canApprove ? ' ok' : ''}`}>
@@ -429,7 +437,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
           <span>Hình ảnh dự án{pics.length ? <small>{pics.length} ảnh</small> : null}</span><Icon name="chevronUp" size={16} />
         </button>
         {!fold.img && (anh == null ? <div className="qs-pd-hero empty"><span>Đang tải ảnh dự án…</span></div>
-          : <HeroSlider list={pics} onAdd={addPics} onView={setView} />)}
+          : <HeroSlider list={pics} onAdd={addPics} onView={setView} onAll={() => (imgOn ? setTab('img') : setView(picUrls[0]))} />)}
       </section>}
 
       <div className="qs-pd-tabs" role="tablist">

@@ -26,20 +26,29 @@ type criterion struct {
 }
 
 var criteria = []criterion{
-	{"tien", "Tiền", 25, []critItem{{"Khách đã nói rõ ngân sách", false}, {"Ngân sách khớp quy mô công trình", false},
+	{"tien", "Tiền", 25, []critItem{{"Khách đã nói rõ ngân sách", false}, {"Ngân sách khớp quy mô & phạm vi công việc", false},
 		{"Khách đồng ý tiến độ thanh toán theo đợt", true}, {"Khách đồng ý khung phí thiết kế", false}}},
 	{"quyetdinh", "Người quyết định", 20, []critItem{{"Đã xác định ai là người quyết định", false},
 		{"Đã gặp hoặc nói chuyện trực tiếp", true}, {"Người quyết định đã xem phương án 3D", false},
 		{"Người quyết định đồng ý hướng thiết kế", false}}},
-	{"dat", "Đất & pháp lý", 20, []critItem{{"Đã biết diện tích, quy mô xây dựng", false}, {"Đã xác nhận khách có đất", false},
+	{"dat", "Đất & pháp lý", 20, []critItem{{"Đã biết diện tích, quy mô xây dựng", false}, {"Khách đã có đất hoặc đã nhận nhà", false},
 		{"Sổ, giấy tờ đất hợp lệ", true}, {"Đủ điều kiện xin phép xây dựng", false}}},
-	{"thoidiem", "Thời điểm", 15, []critItem{{"Khách có mốc khởi công mong muốn", false}, {"Mốc đủ gần để tạo áp lực ký", false},
+	{"thoidiem", "Thời điểm", 15, []critItem{{"Đã có mốc khởi công hoặc thời điểm bàn giao dự kiến", false}, {"Mốc đủ gần để tạo áp lực ký", false},
 		{"Khách muốn ký sớm cho kịp mốc", false}, {"Lịch hồ sơ, giấy phép không vướng Tết", false}}},
-	{"nhucau", "Nhu cầu & quan tâm", 10, []critItem{{"Phạm vi rõ: trọn gói 4 hạng mục", false}, {"Khách đã xem phương án 3D", false},
-		{"Khách sẵn sàng chọn concept", false}, {"Tương tác gần đây tích cực", false}}},
+	{"nhucau", "Nhu cầu & quan tâm", 10, []critItem{{"Phạm vi", false}, {"Khách đã xem phương án 3D", false},
+		{"Khách sẵn sàng chọn concept", false}, {"Khách đã cung cấp thông tin, bản vẽ, tài liệu đầu vào", false}}},
 	{"canhtranh", "Cạnh tranh", 10, []critItem{{"Đã hỏi khách có so sánh đơn vị khác", false}, {"Biết đối thủ là ai, báo giá ra sao", false},
 		{"Khách nêu được lý do thích Vua Thầu", false}, {"Có lợi thế rõ: trọn gói TK + thi công", false}}},
 }
+
+// itemOptions: câu có lựa chọn con (tích được nhiều); tích ít nhất 1 lựa chọn thì câu được tính "có".
+// Lựa chọn lưu trong cột tieu_chi ở khoá optionsKey: {tiêu chí: [[bool...] theo từng câu]}.
+var itemOptions = map[string]map[int][]string{
+	"nhucau": {0: {"Chỉ quan tâm thiết kế", "Đã có thiết kế, thi công xây dựng", "Đã có thiết kế, thi công hoàn thiện cơ bản",
+		"Đã có thiết kế, thi công hoàn thiện nội thất", "Trọn gói chìa khoá trao tay"}},
+}
+
+const optionsKey = "options"
 
 const (
 	okScore     = 75  // tiêu chí >= 75 điểm -> Đạt
@@ -142,7 +151,141 @@ func parseChecks(v any) (map[string][]bool, error) {
 	return out, err
 }
 
-// checksOf: cột tieu_chi (jsonb) -> map; dữ liệu hỏng thì bỏ qua phần hỏng.
+// parseOptions: body.options {tiêu chí: [[bool...] theo từng câu]} -> map; thiếu = không chọn lựa chọn nào.
+// Khoá lạ, câu không có lựa chọn con mà gửi lựa chọn, quá số lựa chọn, giá trị không phải true / false -> 400.
+func parseOptions(v any) (map[string][][]bool, error) {
+	out := map[string][][]bool{}
+	if jsval.IsNullish(v) {
+		return out, nil
+	}
+	m, ok := v.(*omap.Map)
+	if !ok {
+		return nil, apperr.BadRequest("Danh sách lựa chọn (options) không hợp lệ")
+	}
+	var err error
+	m.Each(func(k string, x any) {
+		if err != nil {
+			return
+		}
+		opts, ok := itemOptions[k]
+		if !ok {
+			err = apperr.BadRequest("Tiêu chí không có lựa chọn: " + k)
+			return
+		}
+		arr, ok := x.([]any)
+		if !ok || len(arr) > 4 {
+			err = apperr.BadRequest("Lựa chọn của tiêu chí " + k + " phải là mảng theo từng câu")
+			return
+		}
+		rows := make([][]bool, len(arr))
+		for i, y := range arr {
+			if jsval.IsNullish(y) {
+				continue
+			}
+			list, isArr := y.([]any)
+			if !isArr {
+				err = apperr.BadRequest("Lựa chọn của tiêu chí " + k + " phải là mảng theo từng câu")
+				return
+			}
+			if len(list) == 0 {
+				continue
+			}
+			names := opts[i]
+			if len(list) > len(names) {
+				err = apperr.BadRequest("Câu " + jsval.NumberToString(float64(i+1)) + " của tiêu chí " + k + " không có đủ lựa chọn như đã gửi")
+				return
+			}
+			rows[i] = make([]bool, len(names))
+			for j, b := range list {
+				bv, ok := b.(bool)
+				if !ok {
+					err = apperr.BadRequest("Lựa chọn của tiêu chí " + k + " chỉ nhận true / false")
+					return
+				}
+				rows[i][j] = bv
+			}
+		}
+		out[k] = rows
+	})
+	return out, err
+}
+
+// optionsOf: khoá optionsKey của cột tieu_chi -> map; dữ liệu hỏng thì bỏ qua phần hỏng.
+func optionsOf(v any) map[string][][]bool {
+	out := map[string][][]bool{}
+	m, ok := v.(*omap.Map)
+	if !ok {
+		return out
+	}
+	om, ok := m.Val(optionsKey).(*omap.Map)
+	if !ok {
+		return out
+	}
+	for k, byItem := range itemOptions {
+		arr, _ := om.Val(k).([]any)
+		rows := make([][]bool, 4)
+		for i, names := range byItem {
+			if i >= len(arr) {
+				continue
+			}
+			list, _ := arr[i].([]any)
+			rows[i] = make([]bool, len(names))
+			for j := 0; j < len(list) && j < len(names); j++ {
+				rows[i][j] = jsval.Truthy(list[j])
+			}
+		}
+		out[k] = rows
+	}
+	return out
+}
+
+// mergeOptions: câu có lựa chọn con được tính "có" khi tích ít nhất 1 lựa chọn (hoặc câu đã được tích từ trước).
+func mergeOptions(checks map[string][]bool, opts map[string][][]bool) {
+	for k, rows := range opts {
+		for i, row := range rows {
+			for _, b := range row {
+				if b {
+					on := checks[k]
+					if len(on) <= i {
+						on = append(on, make([]bool, i+1-len(on))...)
+					}
+					on[i] = true
+					checks[k] = on
+					break
+				}
+			}
+		}
+	}
+}
+
+// optionsDoc: lựa chọn đã chọn -> object lưu vào cột tieu_chi (đủ số lựa chọn của từng câu, câu không có lựa chọn = []).
+func optionsDoc(opts map[string][][]bool) *omap.Map {
+	doc := omap.New()
+	for _, c := range criteria {
+		byItem, ok := itemOptions[c.key]
+		if !ok {
+			continue
+		}
+		arr := make([]any, len(c.items))
+		for i := range c.items {
+			row := []any{}
+			if names, ok := byItem[i]; ok {
+				for j := range names {
+					on := false
+					if rows := opts[c.key]; i < len(rows) && j < len(rows[i]) {
+						on = rows[i][j]
+					}
+					row = append(row, on)
+				}
+			}
+			arr[i] = row
+		}
+		doc.Set(c.key, arr)
+	}
+	return doc
+}
+
+// checksOf: cột tieu_chi (jsonb) -> map (đã tính câu có lựa chọn con); dữ liệu hỏng thì bỏ qua phần hỏng.
 func checksOf(v any) map[string][]bool {
 	out := map[string][]bool{}
 	m, ok := v.(*omap.Map)
@@ -158,6 +301,7 @@ func checksOf(v any) map[string][]bool {
 		}
 		out[c.key] = on
 	}
+	mergeOptions(out, optionsOf(v))
 	return out
 }
 
@@ -191,6 +335,7 @@ func scoreOut(row *omap.Map, now time.Time) *omap.Map {
 		checks, history, updatedAt, by = row.Val("tieu_chi"), row.Val("lich_su"), row.Val("cap_nhat"), jsval.Str(row.Val("nguoi_sua"))
 	}
 	r := computeScore(checksOf(checks))
+	opts := optionsOf(checks)
 	chk := omap.New()
 	list := make([]any, 0, len(r.crits))
 	for _, c := range r.crits {
@@ -198,7 +343,19 @@ func scoreOut(row *omap.Map, now time.Time) *omap.Map {
 		items := make([]any, len(c.on))
 		for i, b := range c.on {
 			on[i] = b
-			items[i] = omap.Of("text", c.c.items[i].text, "required", c.c.items[i].required, "on", b)
+			it := omap.Of("text", c.c.items[i].text, "required", c.c.items[i].required, "on", b)
+			if names, ok := itemOptions[c.c.key][i]; ok {
+				ol := make([]any, len(names))
+				for j, n := range names {
+					sel := false
+					if rows := opts[c.c.key]; i < len(rows) && j < len(rows[i]) {
+						sel = rows[i][j]
+					}
+					ol[j] = omap.Of("text", n, "on", sel)
+				}
+				it.Set("options", ol)
+			}
+			items[i] = it
 		}
 		chk.Set(c.c.key, on)
 		list = append(list, omap.Of("key", c.c.key, "label", c.c.label, "weight", c.c.weight, "score", c.score, "lock", c.lock,
@@ -260,6 +417,11 @@ func (s *Service) SaveScore(ctx context.Context, a *actor.Actor, id float64, bod
 	if err != nil {
 		return nil, err
 	}
+	opts, err := parseOptions(body.Val("options"))
+	if err != nil {
+		return nil, err
+	}
+	mergeOptions(checks, opts)
 	r := computeScore(checks)
 	doc := omap.New()
 	for _, c := range r.crits {
@@ -269,6 +431,7 @@ func (s *Service) SaveScore(ctx context.Context, a *actor.Actor, id float64, bod
 		}
 		doc.Set(c.c.key, on)
 	}
+	doc.Set(optionsKey, optionsDoc(opts))
 	now := s.now()
 	at := now.UTC().Format(time.RFC3339Nano)
 	by := s.displayName(ctx, a)

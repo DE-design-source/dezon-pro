@@ -5,7 +5,8 @@ import { qsToast } from '../components/common/dialogs'
 import { openLarkChanges, closeLarkChanges } from '../components/lark/LarkChangesDialog'
 
 /* Mở đúng đối tượng theo tham số link của thẻ Lark (backend larkreport: Item.Link, contentLink):
-   - da=<mã dự án>&tab=<tab>: mở dự án ở tab đó (tab lạ -> Dự án).
+   - da=<mã dự án>&tab=dsduan (mục Dự án mới / Cập nhật dữ liệu dự án): mở trang chi tiết dự án ở Danh sách dự án, không đổi
+     dự án đang làm việc. da=<mã dự án>&tab=<tab>: mở dự án ở tab đó (tab lạ -> Dự án).
    - sp=<mã SP>&spid=<id SP>: mở hộp chi tiết đúng sản phẩm đó (Danh sách SP xử lý ý định { spId, spMa });
      link cũ chỉ có sp=<mã> -> { spMa } (trùng mã thì Danh sách SP lọc theo mã ở mọi hạng mục).
    - ncc=<tên>: tìm sản phẩm của nhà cung ứng ở mọi hạng mục ({ spSearch, allNodes }).
@@ -35,7 +36,7 @@ const canView = t => qsCan(t, 'view') && canTab(t)
 function denied(t) {
   if (canView(t)) return false
   const x = PERM_TABS.find(r => r[0] === t)
-  qsToast('Bạn không có quyền xem ' + (x ? x[1] : t))
+  qsToast('Bạn không có quyền xem ' + (x ? x[1] : t === 'dsduan' ? 'Danh sách dự án' : t))
   return true
 }
 
@@ -105,12 +106,15 @@ async function openKind(kind, p, live) {
     return
   }
   const da = p.get('da'), t = p.get('tab')
-  const tab = PROJECT_TABS[t] ? t : 'duan'
+  const tab = PROJECT_TABS[t] || t === 'dsduan' ? t : 'duan'
   if (denied(tab)) return
   if (!getState().projects.some(x => x.maDA === da)) { projectMissing(da); return }
-  if (!(await selectProject(da)) || !live()) return
-  const ver = (p.get('ver') || '').trim()
-  showTab(tab, tab === 'export' ? (/^\d+$/.test(ver) && Number(ver) > 0 ? { ver: Number(ver), da } : null) : undefined)
+  if (tab === 'dsduan') showTab('dsduan', { detail: da })
+  else {
+    if (!(await selectProject(da)) || !live()) return
+    const ver = (p.get('ver') || '').trim()
+    showTab(tab, tab === 'export' ? (/^\d+$/.test(ver) && Number(ver) > 0 ? { ver: Number(ver), da } : null) : undefined)
+  }
   const rg = changeRange(p)
   if (rg) {
     const pj = getState().projects.find(x => x.maDA === da)
