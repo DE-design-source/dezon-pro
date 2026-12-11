@@ -98,10 +98,34 @@
 .it-cm-ft{display:flex; align-items:center; justify-content:flex-end; gap:10px;}
 .it-cm-ft small{font-size:11.5px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
 .it-cm-err{display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; color:var(--danger);}
-.it-cm-imgs{display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:8px; margin-top:6px;}
+.it-cm-imgs{display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; margin-top:8px;}
+/* 1 ảnh: hiện lớn nguyên khung (ảnh chụp màn hình đọc được chữ) */
+.it-cm-imgs.one{grid-template-columns:1fr;}
+.it-cm-imgs.one .it-td-img{aspect-ratio:auto; display:flex; justify-content:center;}
+.it-cm-imgs.one .it-td-img img{width:100%; height:auto; max-height:calc(46vh / var(--it-vz, .75)); object-fit:contain;}
 .it-cm-pend{display:flex; flex-wrap:wrap; gap:8px;}
 .it-cm-pend span{position:relative; width:72px; height:72px; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt);}
 .it-cm-pend img{display:block; width:100%; height:100%; object-fit:cover;}
 .it-cm-pend button{position:absolute; top:3px; right:3px; width:20px; height:20px; padding:0; border:none; border-radius:50%; background:rgba(15,23,42,.65); color:#fff; font-size:10px; cursor:pointer;}
 .it-cm-pend button:hover{background:var(--danger);}
 .it-cm-att{margin-right:auto;}
+
+/* Ảnh đính kèm (TicketGallery): 1 ảnh lớn nguyên khung + dải ảnh nhỏ; tiền tố it-gal- */
+.it-gal{display:flex; flex-direction:column; gap:8px;}
+.it-gal-hero{position:relative; display:flex; align-items:center; justify-content:center; width:100%; min-height:180px; padding:0; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface-alt); cursor:zoom-in;}
+.it-gal-hero:hover{border-color:var(--dash-accent-border);}
+.it-gal-hero:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.it-gal-hero img{display:block; width:100%; height:auto; max-height:calc(58vh / var(--it-vz, .75)); object-fit:contain;}
+.it-gal-hero .it-td-imgbad{aspect-ratio:16 / 9; height:auto;}
+.it-gal-zoom{position:absolute; right:10px; bottom:10px; display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:8px; background:rgba(15,23,42,.65); color:#fff; font-size:12px; font-weight:600; opacity:0; transition:opacity .12s ease;}
+.it-gal-hero:hover .it-gal-zoom, .it-gal-hero:focus-visible .it-gal-zoom{opacity:1;}
+.it-gal-strip{display:flex; gap:8px; overflow-x:auto; padding-bottom:2px;}
+.it-gal-strip button{flex:none; width:96px; height:72px; padding:0; border:2px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt); cursor:pointer;}
+.it-gal-strip button:hover{border-color:var(--dash-accent-border);}
+.it-gal-strip button.on{border-color:var(--dash-accent);}
+.it-gal-strip img{display:block; width:100%; height:100%; object-fit:cover;}
+.it-gal-strip .it-td-imgbad small{display:none;}
+
+/* Cột trái trang bảng xử lý (TicketPane inBoard): không viền / bo, lấp cột */
+.it-td.board{flex:1; border:none; border-radius:0;}
+.it-td.board .it-td-head{padding:14px 18px;}

@@ -85,7 +85,7 @@ export default function TicketComments({ ticketId, rev }) {
                 <div className="it-cm-h"><b>{c.author || c.username}</b><span title={fullTime(c.at)}>{ageText(c.at) || fullTime(c.at)}</span></div>
                 {c.body && <DescText className="it-cm-body" text={c.body} />}
                 {c.images?.length > 0 && (
-                  <div className="it-cm-imgs">
+                  <div className={`it-cm-imgs${c.images.length === 1 ? ' one' : ''}`}>
                     {c.images.map((im, i) => (
                       <button type="button" key={im.url + i} className="it-td-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView({ images: c.images, i })}>
                         <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />

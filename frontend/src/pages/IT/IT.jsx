@@ -2,20 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import './IT.css'
 import { useTheme } from '../../hooks/useTheme'
-import { TICKET_GROUPS, PRIO_LABEL, PRIO_COLOR, TICKET_CATEGORIES, IT_STAGES, IT_FLOW_TEMPLATES, categoryOf, statusFromTasks, moveTicketStatus } from '../../data/itData'
+import { TICKET_GROUPS, IT_STAGES, IT_FLOW_TEMPLATES, statusFromTasks, moveTicketStatus } from '../../data/itData'
 import { listTickets, createTicket as apiCreateTicket, updateTicket, listStaff, fileToDataUrl, rolesToServer } from './api'
-import { mediaUrl } from '../QS/api/files'
 import FlowBoard from '../../components/kanban/FlowBoard'
 import NotifBell from '../../components/ui/NotifBell'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import TicketDesk from './components/TicketDesk'
 import CreateTicketModal from './components/CreateTicketModal'
-import TicketPane, { TicketImageViewer, TicketImg, DescText, cleanDesc } from './components/TicketPane'
+import TicketPane from './components/TicketPane'
 import ItConfirm from './components/ItConfirm'
 
 const GROUP = Object.fromEntries(TICKET_GROUPS.map(([k, l, c]) => [k, { label: l, color: c }]))
-const CATEGORY = Object.fromEntries(TICKET_CATEGORIES)
 const POLL_MS = 30000 // hỏi lại danh sách (phiếu Báo lỗi mới, thay đổi của người khác)
 const SAVE_DELAY = 400 // gộp các lần sửa bảng liên tiếp thành 1 lệnh gửi
 const errMsg = e => (e && e.message) || 'Lỗi không xác định'
@@ -59,7 +57,6 @@ export default function IT() {
   const [newId, setNewId] = useState(null)
   const [boardId, setBoardId] = useState(null) // yêu cầu đang mở dạng kanban
   const [detailId, setDetailId] = useState(null) // yêu cầu đang mở ở hộp chi tiết (kiểu Trello)
-  const [boardImg, setBoardImg] = useState(-1) // ảnh đang xem lớn ở bảng xử lý
   const [boardRev, setBoardRev] = useState(0) // tăng để dựng lại bảng (trả quy trình về như cũ)
   const [commentRev, setCommentRev] = useState(0) // tăng khi có thông báo bình luận: khung chi tiết tải lại bình luận
   const [closeAsk, setCloseAsk] = useState(null) // {id, plan}: hỏi lại trước khi chuyển yêu cầu sang Đóng
@@ -197,7 +194,7 @@ export default function IT() {
     }
   }, [canManage]) // eslint-disable-line react-hooks/exhaustive-deps
   const closeDetail = useCallback(() => setDetailId(null), [])
-  const openBoard = useCallback(t => { setBoardImg(-1); setBoardId(t.id) }, [])
+  const openBoard = useCallback(t => setBoardId(t.id), [])
 
   /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số */
   const ticketParam = params.get('ticket')
@@ -295,7 +292,7 @@ export default function IT() {
           open
           variant="page"
           backLabel="Danh sách yêu cầu"
-          onClose={() => { setBoardId(null); setBoardImg(-1) }}
+          onClose={() => setBoardId(null)}
           accent="var(--dash-accent)"
           kicker={`Yêu cầu hỗ trợ #${boardTicket.id}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
@@ -309,27 +306,14 @@ export default function IT() {
           depts={boardDepts}
           items={tasksOf(boardTicket)}
           onItemsChange={changeTasks}
-          meta={[
-            { label: 'Trạng thái', value: <><i className="it-meta-dot" style={{ background: GROUP[boardTicket.status]?.color }} />{GROUP[boardTicket.status]?.label}</> },
-            { label: 'Tiến độ', value: `${Math.round(boardTicket.progress || 0)}%` },
-            { label: 'Người yêu cầu', value: boardTicket.requester },
-            { label: 'Mức độ', value: <><i className="it-meta-dot" style={{ background: PRIO_COLOR[boardTicket.priority] }} />{PRIO_LABEL[boardTicket.priority]}</> },
-            { label: 'Hạng mục', value: CATEGORY[categoryOf(boardTicket)] },
-            { label: 'Ngày tạo', value: boardTicket.date },
-            ...(boardTicket.deadline ? [{ label: 'Deadline dự kiến', value: boardTicket.deadline }] : []),
-            ...(boardTicket.page ? [{ label: 'Trang báo lỗi', value: boardTicket.page }] : []),
-            ...(boardTicket.roles?.length ? boardTicket.roles.map(r => ({ label: r.label, value: r.people.join(', ') })) : [{ label: 'Phụ trách', value: boardTicket.assignee || '—' }]),
-          ]}
-          info={(boardTicket.desc || boardTicket.images?.length) ? (
-            <div className="it-board-info">
-              {/* mô tả đầy đủ (bỏ dòng "Trang: ... · gửi từ Dezbot" của phiếu Báo lỗi cũ); bấm ảnh xem lớn ngay trong trang */}
-              {boardTicket.desc && <DescText className="it-board-desc" text={cleanDesc(boardTicket)} />}
-              {boardTicket.images?.length > 0 && <div className="it-board-imgs">{boardTicket.images.map((im, i) => <button type="button" key={im.url + i} title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setBoardImg(i)}><TicketImg src={mediaUrl(im.url)} alt={im.name || ''} /></button>)}</div>}
+          side={(
+            <div className="it-z it-bd-side">
+              <TicketPane ticket={boardTicket} canManage={canManage} inBoard onTasksChange={changeTasks}
+                onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} commentRev={commentRev} />
             </div>
-          ) : null}
+          )}
         />
       )}
-      {boardTicket && boardImg >= 0 && <TicketImageViewer images={boardTicket.images || []} index={boardImg} onIndex={setBoardImg} onClose={() => setBoardImg(-1)} />}
       {closeAskTicket && <div className="it-z">
         <ItConfirm title={`Đóng yêu cầu #${closeAskTicket.id}?`} okLabel="Đóng yêu cầu" danger onCancel={cancelClose}
           onOk={() => { setCloseAsk(null); moveTicket(closeAskTicket.id, 'dong', true) }}>

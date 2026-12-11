@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
 import { CATEGORY, GROUP, Avatars, ownersOf, ageText, dueInfo } from './ticketView'
+import { TicketImg } from './TicketPane'
+import { mediaUrl } from '../../QS/api/files'
 
 /* Danh sách công việc của bàn xử lý IT (cột giữa, kiểu hàng đợi helpdesk): mỗi yêu cầu 1 dòng gọn 2 tầng
    (mã + nhãn + tiêu đề / người yêu cầu · hạng mục · tạo bao lâu) + bên phải trạng thái, hạn, người phụ trách.
-   Vạch màu bên trái = mức độ. Dòng đang mở ở khung chi tiết được tô; ↑ ↓ đổi dòng (TicketDesk), Enter / bấm để mở. */
+   Có ảnh đính kèm: ảnh đầu tiên thu nhỏ ở đầu dòng (+ số ảnh). Vạch màu bên trái = mức độ. Dòng đang mở ở khung chi tiết được tô; ↑ ↓ đổi dòng (TicketDesk), Enter / bấm để mở. */
 export default function TicketList({ tickets = [], selectedId, highlightId, onOpen }) {
   const box = useRef(null)
   // dòng đang chọn luôn nằm trong khung nhìn (khi đổi bằng phím)
@@ -28,6 +30,12 @@ export default function TicketList({ tickets = [], selectedId, highlightId, onOp
             className={`it-wl-row${sel ? ' sel' : ''}${highlightId === t.id ? ' new' : ''}${isOpenTicket(t) ? '' : ' closed'}`}
             style={{ '--p': PRIO_COLOR[t.priority] || 'var(--text-muted)' }} onClick={open}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); open() } }}>
+            {t.images?.length > 0 && (
+              <span className="it-wl-thumb" title={`${t.images.length} ảnh đính kèm`}>
+                <TicketImg src={mediaUrl(t.images[0].url)} alt="" lazy />
+                {t.images.length > 1 && <small>+{t.images.length - 1}</small>}
+              </span>
+            )}
             <span className="it-wl-main">
               <span className="it-wl-l1">
                 <span className="it-wl-id">#{t.id}</span>

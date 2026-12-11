@@ -179,14 +179,6 @@ html[data-theme="dark"] .it-page {
 .it-foot-msg.err{color:var(--danger); font-weight:600;}
 
 /* ---------- Trang bảng xử lý (FlowBoard): khung mô tả + ảnh ---------- */
-.it-meta-dot{display:inline-block; width:9px; height:9px; border-radius:50%;}
-.it-board-info{display:flex; align-items:flex-start; gap:14px; width:100%; min-width:0;}
-.it-board-desc{margin:0; flex:1; min-width:0; max-height:calc(30vh / var(--z-app, 1)); overflow-y:auto; font-size:13px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere;}
-.it-board-desc a{color:var(--dash-accent); text-decoration:underline;}
-.it-board-imgs{flex:none; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:50%;}
-.it-board-imgs button{display:block; padding:0; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt); cursor:zoom-in;}
-.it-board-imgs button:hover{border-color:var(--dash-accent-border);}
-.it-board-imgs img, .it-board-imgs .it-td-imgbad{display:block; width:144px; height:108px; object-fit:cover;}
 
 /* ---------- Dezbot (nút nổi + khung trò chuyện, ngoài vùng zoom) ---------- */
 .it-close-btn{width:26px; height:26px; flex:none; border-radius:50%; border:none; background:var(--surface-alt); color:var(--text-muted); display:flex; align-items:center; justify-content:center; cursor:pointer;}
@@ -231,6 +223,7 @@ html[data-theme="dark"] .it-ai-newchat, html[data-theme="dark"] .it-ai-send{back
   .it-sel{flex:1 1 0; max-width:none;}
   .it-ct-body{grid-template-columns:minmax(0, 1fr);}
   .it-role{grid-template-columns:minmax(0, 1fr); gap:6px;}
-  .it-board-info{flex-direction:column;}
-  .it-board-imgs{max-width:none; justify-content:flex-start;}
 }
+
+/* Cột trái trang bảng xử lý (FlowBoard side): khung chi tiết yêu cầu trong vùng zoom */
+.it-bd-side{flex:1; min-height:0; display:flex; flex-direction:column;}
