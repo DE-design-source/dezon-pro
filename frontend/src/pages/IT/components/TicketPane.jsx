@@ -82,12 +82,39 @@ export function TicketImageViewer({ images, index, onIndex, onClose }) {
   )
 }
 
+/* Ảnh đính kèm: 1 ảnh lớn nhìn rõ (cả ảnh, không cắt) + dải ảnh nhỏ bên dưới để đổi ảnh lớn; bấm ảnh lớn xem toàn màn hình.
+   images: [{name, url}] (url chưa qua mediaUrl) */
+export function TicketGallery({ images, onView }) {
+  const [cur, setCur] = useState(0)
+  const i = Math.min(cur, images.length - 1)
+  if (!images.length) return null
+  const im = images[i]
+  return (
+    <div className="it-gal">
+      <button type="button" className="it-gal-hero" title={`Xem ảnh ${im.name || i + 1} cỡ lớn`} onClick={() => onView(i)}>
+        <TicketImg key={im.url} src={mediaUrl(im.url)} alt={im.name || ''} />
+        <span className="it-gal-zoom"><Ic d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" size={14} />Xem lớn</span>
+      </button>
+      {images.length > 1 && (
+        <div className="it-gal-strip" role="group" aria-label="Chọn ảnh">
+          {images.map((x, k) => (
+            <button type="button" key={x.url + k} className={k === i ? 'on' : ''} aria-pressed={k === i} title={`Ảnh ${x.name || k + 1}`} onClick={() => setCur(k)}>
+              <TicketImg src={mediaUrl(x.url)} alt={x.name || ''} lazy />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /* Khung chi tiết yêu cầu (cột phải bàn xử lý IT, kiểu helpdesk): đầu khung (mã, nhãn, tiêu đề, đổi trạng thái, Mở bảng xử lý),
    bảng thuộc tính (mức độ, hạn, người yêu cầu, người phụ trách, tiến độ), rồi mô tả, ảnh, trang báo lỗi, công việc theo công đoạn, bình luận.
    onTasksChange(fn): fn(tasks) -> tasks mới (trang IT tính lại trạng thái / tiến độ và lưu)
-   onMove(trạng thái): đổi trạng thái như kéo thẻ sang cột (chỉ người sửa được yêu cầu IT; sang Đóng trang IT hỏi lại) */
+   onMove(trạng thái): đổi trạng thái như kéo thẻ sang cột (chỉ người sửa được yêu cầu IT; sang Đóng trang IT hỏi lại)
+   inBoard: nằm ở cột trái trang bảng xử lý (bỏ tiêu đề, nút đóng, nút Mở bảng xử lý, danh sách công việc: bảng đã có) */
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
-export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove, commentRev }) {
+export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove, commentRev, inBoard }) {
   const [view, setView] = useState(-1)
   const g = GROUP[t.status]
   const desc = cleanDesc(t).trim()
@@ -132,16 +159,16 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
   const row = (label, value, cls) => <div className="it-td-row"><span>{label}</span><b className={cls}>{value}</b></div>
 
   return (
-    <aside className="it-td" aria-label={`Chi tiết yêu cầu #${t.id}`}>
+    <aside className={`it-td${inBoard ? ' board' : ''}`} aria-label={`Chi tiết yêu cầu #${t.id}`}>
       <div className="it-td-head">
         <div className="it-td-kicker">
           <span className="it-td-id">#{t.id}</span>
           {fromReport && <em className="it-tag bug">Báo lỗi</em>}
           {!t.received && isOpenTicket(t) && <em className="it-tag new">Chưa tiếp nhận</em>}
           <span className="it-td-age">{t.requester || '—'} · {ageText(t.createdAt) || t.date}</span>
-          <button type="button" className="it-x" title="Đóng khung chi tiết" aria-label={`Đóng chi tiết yêu cầu #${t.id}`} onClick={onClose}><Ic d="M18 6 6 18M6 6l12 12" size={18} /></button>
+          {!inBoard && <button type="button" className="it-x" title="Đóng khung chi tiết" aria-label={`Đóng chi tiết yêu cầu #${t.id}`} onClick={onClose}><Ic d="M18 6 6 18M6 6l12 12" size={18} /></button>}
         </div>
-        <h3>{t.issue}</h3>
+        {!inBoard && <h3>{t.issue}</h3>}
         <div className="it-td-acts">
           {onMove ? (
             <div className="it-td-sts" role="group" aria-label={`Đổi trạng thái yêu cầu #${t.id}`}>
@@ -152,13 +179,25 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
               ))}
             </div>
           ) : g && <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span>}
-          <button type="button" className="it-btn primary" onClick={() => onOpenBoard(t)} title="Chia việc theo công đoạn, giao người, đặt hạn">
+          {!inBoard && <button type="button" className="it-btn primary" onClick={() => onOpenBoard(t)} title="Chia việc theo công đoạn, giao người, đặt hạn">
             <Ic d="M3 3h7v18H3zM14 3h7v10h-7z" size={14} />Mở bảng xử lý
-          </button>
+          </button>}
         </div>
       </div>
 
       <div className="it-td-body">
+        {images.length > 0 && (
+          <section className="it-td-sec">
+            <h4>Ảnh đính kèm <small>{images.length}</small></h4>
+            <TicketGallery images={images} onView={setView} />
+          </section>
+        )}
+
+        <section className="it-td-sec">
+          <h4>Mô tả</h4>
+          {desc ? <DescText className="it-td-desc" text={desc} /> : <div className="it-td-nil">Không có mô tả.</div>}
+        </section>
+
         <div className="it-td-props">
           {row('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
           {row('Hạng mục', CATEGORY[categoryOf(t)])}
@@ -173,24 +212,6 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
           </div>
         </div>
 
-        <section className="it-td-sec">
-          <h4>Mô tả</h4>
-          {desc ? <DescText className="it-td-desc" text={desc} /> : <div className="it-td-nil">Không có mô tả.</div>}
-        </section>
-
-        {images.length > 0 && (
-          <section className="it-td-sec">
-            <h4>Ảnh đính kèm <small>{images.length}</small></h4>
-            <div className="it-td-imgs">
-              {images.map((im, i) => (
-                <button type="button" key={im.url + i} className="it-td-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView(i)}>
-                  <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
         {page && (
           <section className="it-td-sec">
             <h4>Trang báo lỗi</h4>
@@ -200,7 +221,7 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
           </section>
         )}
 
-        <section className="it-td-sec">
+        {!inBoard && <section className="it-td-sec">
           <h4>Công việc <small>{live.length ? `${doneN}/${live.length} xong` : ''}</small></h4>
           {tasks.length === 0
             ? <div className="it-td-nil">Chưa có công việc nào.{canManage ? ' Bấm "Mở bảng xử lý" để chia việc theo công đoạn.' : ''}</div>
@@ -220,7 +241,7 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
                 )}
               </div>
             )}
-        </section>
+        </section>}
 
         <TicketComments ticketId={t.id} rev={commentRev} />
       </div>
