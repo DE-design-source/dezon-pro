@@ -81,10 +81,11 @@ type Repository interface {
 	DeleteLeadScope(ctx context.Context, uid string) error
 	AppendLeadScope(ctx context.Context, uid string, leadID int64, by, at string) error
 
-	// Vua Thầu (migration 0062, service_bid.go). CompanyIDByCode: id công ty theo mã (NoScope), không có -> nil.
+	// Vua Thầu (migration 0062, service_bid.go). MainCompanyID: id công ty chính (cờ la_cong_ty_chinh, migration 0087; NoScope),
+	// chưa đánh dấu -> nil.
 	// PublicBidLeads: khách theo id trong công ty đang làm việc, CHỈ các cột công khai (bidCols). kd_dang_ky_thau: bảng con,
 	// công ty xét qua dòng cha kd_khach_hang (chèn với khách công ty khác -> lỗi, không chèn).
-	CompanyIDByCode(ctx context.Context, code string) (any, error)
+	MainCompanyID(ctx context.Context) (any, error)
 	PublicBidLeads(ctx context.Context, ids []float64) ([]*omap.Map, error)
 	ListBidRegistrations(ctx context.Context, leadID float64) ([]*omap.Map, error)
 	InsertBidRegistration(ctx context.Context, row *omap.Map) (*omap.Map, error)
@@ -148,7 +149,8 @@ func (r *pgRepo) DeleteActivity(ctx context.Context, id float64) (int, error) {
 	return len(rows), err
 }
 
-// ListStaff: tài khoản đang hoạt động của công ty (users thuộc TenantTables nên tự lọc theo công ty; super không có công ty nên không lẫn vào).
+// ListStaff: tài khoản đang hoạt động của công ty (users thuộc TenantTables nên tự lọc theo công ty; từ migration 0086 super
+// thuộc công ty của mình nên có trong danh sách của công ty đó, không lẫn vào công ty khác).
 func (r *pgRepo) ListStaff(ctx context.Context) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,ho_ten,phong_ban,role,perms", Filter: database.Eq("active", true), Order: "username.asc", Limit: 1000})
 }
@@ -408,9 +410,9 @@ func (r *pgRepo) AppendLeadScope(ctx context.Context, uid string, leadID int64, 
 const bidCols = "id,ten_khach,loai_cong_trinh,giai_doan,hang_muc,quy_mo,gia_tri_vnd,moi_thau_tieu_de,moi_thau_tinh,moi_thau_phuong," +
 	"moi_thau_mo_ta,moi_thau_ket_qua,moi_thau_ngay_mo,moi_thau_han,moi_thau_khoi_cong,moi_thau_hoan_cong,ghi_chu"
 
-func (r *pgRepo) CompanyIDByCode(ctx context.Context, code string) (any, error) {
-	// NoScope: API công khai không có phiên; tìm đúng 1 công ty theo mã (bảng cong_ty không thuộc TenantTables)
-	c, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", code), Limit: 1, NoScope: true}))
+func (r *pgRepo) MainCompanyID(ctx context.Context) (any, error) {
+	// NoScope: API công khai không có phiên; tìm công ty chính theo cờ (unique index một phần: tối đa 1), bảng cong_ty không thuộc TenantTables
+	c, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true}))
 	if err != nil || c == nil {
 		return nil, err
 	}

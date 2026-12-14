@@ -544,6 +544,35 @@ func TestSetUserAccessRules(t *testing.T) {
 	}
 }
 
+// tài khoản super thuộc công ty c1: admin / subadmin cùng công ty không đọc, không phân quyền được -> như không có.
+func TestSuperTargetHiddenFromNonSuper(t *testing.T) {
+	f := subFake().user("s3", "super", "", "c1")
+	s := newSvc(f)
+	ctx := context.Background()
+	for _, a := range []*actor.Actor{adminA, subA} {
+		calls := []struct {
+			name string
+			fn   func() error
+		}{
+			{"UserAccess", func() error { _, err := s.UserAccess(ctx, a, "s3"); return err }},
+			{"SetUserAccess", func() error { _, err := s.SetUserAccess(ctx, a, "s3", g("qs.boc:view")); return err }},
+			{"OwnerAccess", func() error { _, err := s.OwnerAccess(ctx, a, "s3"); return err }},
+			{"SupplierAccess", func() error { _, err := s.SupplierAccess(ctx, a, "s3"); return err }},
+		}
+		for _, c := range calls {
+			if err := c.fn(); status(err) != 404 || err.Error() != msgNoUser {
+				t.Errorf("%s %s: lỗi = %v (%d), muốn 404 %q", a.R, c.name, err, status(err), msgNoUser)
+			}
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("lỗi thì không được ghi: %v", f.calls)
+	}
+	if _, err := s.UserAccess(ctx, superA, "s3"); err != nil {
+		t.Errorf("super đọc super cùng công ty: %v", err)
+	}
+}
+
 // bỏ phân quyền riêng (grants null) = về users.perms: quyền suy từ perms cũng không được vượt quyền của admin.
 func TestSetUserAccessNullChecksLegacyPerms(t *testing.T) {
 	f := newFake().company("c1", "").user("a1", "admin", "", "c1").user("u1", "staff", "boc,hr", "c1").

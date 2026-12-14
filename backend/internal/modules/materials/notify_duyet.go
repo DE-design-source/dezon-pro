@@ -87,7 +87,8 @@ func (s *Service) guiDuyet(ctx context.Context, key, who string, uid any) {
 			nhan[jsval.ToString(u.Val("id"))] = u.Val("id")
 		}
 	}
-	// super không thuộc công ty nào: đọc không phạm vi
+	// super duyệt cho mọi công ty nhưng thuộc công ty riêng (Decox): đọc không phạm vi để báo cả super của công ty khác
+	// với người gửi; thông báo mang cong_ty_id của người gửi, chuông của super đọc theo user_id nên vẫn thấy
 	if sup, err := s.repo.Select(ctx, "users", database.SelectOpt{Select: "id,active", Filter: "role=eq.super", NoScope: true}); err == nil {
 		nhanTu(sup)
 	}

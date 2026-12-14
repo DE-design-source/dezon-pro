@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -433,5 +434,63 @@ func TestN21Of(t *testing.T) {
 	}
 	if m, _ = New(Deps{}).n21Of(ctx, a); m != nil {
 		t.Errorf("chưa nối Access: %v", m)
+	}
+}
+
+// Tài khoản super thuộc công ty (Decox): admin cùng công ty không thấy trong danh sách tài khoản của Phân quyền & bảo mật,
+// không gắn được vào hồ sơ HR; super thì thấy và gắn được.
+func TestSuperAnVoiAdmin(t *testing.T) {
+	db, cts := testDB(t)
+	sa, ctx, adm := svcAs(db, "admin", "", cts[0])
+	ss, sctx, sup := svcAs(db, "super", "", cts[0])
+	pool, err := db.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg := context.Background()
+	clean := func() {
+		_, _ = pool.Exec(bg, `update hr_employees set user_id = null where employee_code like 'ZZ\_hrS%'`)
+		_, _ = pool.Exec(bg, `delete from users where username like 'zz\_hrs\_%'`)
+	}
+	clean()
+	t.Cleanup(func() {
+		clean()
+		_, _ = pool.Exec(bg, `delete from audit_logs where action like 'hr.security.%' and detail like '%ZZ_hrS%'`)
+	})
+	var uS string
+	if err := pool.QueryRow(bg, `insert into users (username, full_name, password_hash, role, is_active, company_id)
+		values ('zz_hrs_super', 'zz_hrs_super', 'x', 'super', true, $1) returning id`, cts[0]).Scan(&uS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sa.SaveOrg(ctx, adm, omap.Of("units", []any{omap.Of("key", "zzhrsa", "label", "SA", "type", "dept")})); err != nil {
+		t.Fatal(err)
+	}
+	e := idFn(t)(sa.CreateEmployee(ctx, adm, omap.Of("code", "ZZ_hrS1", "name", "NV S", "dept", "zzhrsa")))
+	has := func(s *Service, c context.Context, a *actor.Actor) bool {
+		sec, err := s.SecurityState(c, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range sec.(*omap.Map).Val("accounts").([]any) {
+			if jsval.Str(x.(*omap.Map).Val("id")) == uS {
+				return true
+			}
+		}
+		return false
+	}
+	if has(sa, ctx, adm) {
+		t.Error("admin thấy tài khoản super trong danh sách tài khoản HR")
+	}
+	if !has(ss, sctx, sup) {
+		t.Error("super phải thấy tài khoản super cùng công ty")
+	}
+	if _, err := sa.SetUserRole(ctx, adm, omap.Of("empId", e, "userId", uS)); status(err) != 400 || err.Error() != "Không tìm thấy tài khoản trong công ty" {
+		t.Errorf("admin gắn tài khoản super phải 400 như không có: %v", err)
+	}
+	if rows, _ := db.Select(ctx, "hr_nhan_vien", database.SelectOpt{Select: "tai_khoan_id", Filter: database.Eq("id", e), Limit: 1}); len(rows) != 1 || rows[0].Val("tai_khoan_id") != nil {
+		t.Errorf("bị từ chối thì không được gắn: %v", rows)
+	}
+	if _, err := ss.SetUserRole(sctx, sup, omap.Of("empId", e, "userId", uS)); err != nil {
+		t.Errorf("super gắn tài khoản super: %v", err)
 	}
 }

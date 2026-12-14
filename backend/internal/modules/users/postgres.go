@@ -35,7 +35,21 @@ func (r *pgRepo) UsersByUsername(ctx context.Context, username string) ([]*omap.
 }
 
 func (r *pgRepo) CompanyUserIDs(ctx context.Context, congTyID any) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id", Filter: database.Eq("cong_ty_id", congTyID), Limit: 1000, NoScope: true})
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,role", Filter: database.Eq("cong_ty_id", congTyID), Limit: 1000, NoScope: true})
+}
+
+func (r *pgRepo) CompanyIDs(ctx context.Context) ([]any, error) {
+	// NoScope: tên đăng nhập là duy nhất toàn hệ thống, dữ liệu mang tên cũ có thể nằm ở bất kỳ công ty nào (công ty cũ của
+	// tài khoản đã chuyển công ty) nên phải lấy đủ mọi công ty, không theo công ty của người sửa.
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Order: "id.asc", NoScope: true})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]any, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.Val("id"))
+	}
+	return ids, nil
 }
 
 func (r *pgRepo) ActiveAdmins(ctx context.Context, congTyID any) ([]*omap.Map, error) {
@@ -69,6 +83,17 @@ func (r *pgRepo) UserByEmailInCompanyExcept(ctx context.Context, email string, c
 
 func (r *pgRepo) CompanyAdmins(ctx context.Context) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,duoc_duyet_sp", Filter: "role=eq.admin", Order: "created_at.asc", Limit: 500})
+}
+
+func (r *pgRepo) UnassignedUsers(ctx context.Context) ([]*omap.Map, error) {
+	// NoScope: tài khoản chưa thuộc công ty nào không nằm trong phạm vi công ty nào; chỉ super gọi (route RequireSuper)
+	return r.db.Select(ctx, "users", database.SelectOpt{Filter: "cong_ty_id=is.null&role=neq.super", Order: "created_at.asc", Limit: 1000, NoScope: true})
+}
+
+func (r *pgRepo) CompanyCodeExists(ctx context.Context, code string) (bool, error) {
+	// NoScope: mã công ty là duy nhất toàn hệ thống; dùng để bỏ đuôi ".<mã>" khi tài khoản chưa thuộc công ty được xếp vào công ty
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", code), Limit: 1, NoScope: true})
+	return len(rows) > 0, err
 }
 
 func (r *pgRepo) InsertUser(ctx context.Context, row *omap.Map) ([]*omap.Map, error) {

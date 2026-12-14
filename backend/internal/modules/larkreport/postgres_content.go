@@ -1041,7 +1041,8 @@ func contentEndsFold(t, unit string) bool {
 	return len(t) >= len(unit) && strings.EqualFold(t[len(t)-len(unit):], unit)
 }
 
-// sharedCo: id công ty Dezon nếu công ty được dùng kho chung (cong_ty.dung_sp_dezon, như materials.spChungID); không -> "".
+// sharedCo: id công ty chính (cong_ty.la_cong_ty_chinh) nếu công ty được dùng kho chung (cong_ty.dung_sp_dezon, như
+// materials.spChungID); không được dùng / không có công ty chính / chính là công ty chính -> "".
 func (r *pgContent) sharedCo(ctx context.Context, companyID string) (string, error) {
 	me, err := r.sel(ctx, "cong_ty", "dung_sp_dezon", database.Eq("id", companyID), "")
 	if err != nil {
@@ -1053,7 +1054,8 @@ func (r *pgContent) sharedCo(ctx context.Context, companyID string) (string, err
 	if len(me) == 0 || me[0].Val("dung_sp_dezon") != true {
 		return "", nil
 	}
-	dz, err := r.sel(ctx, "cong_ty", "id", database.Eq("ma", "dezon"), "")
+	// NoScope: tra công ty chính là truy cập xuyên công ty có chủ ý (kho chung thuộc công ty khác), chỉ đọc id
+	dz, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
 	if err != nil || len(dz) == 0 {
 		return "", err
 	}

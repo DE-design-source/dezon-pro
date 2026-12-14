@@ -123,7 +123,7 @@ func TestTxCongTyDB(t *testing.T) {
 		if n := dem("cong_ty", database.Eq("ma", "zz-cotx-mot")); n != 0 {
 			t.Errorf("rollback: còn %d công ty", n)
 		}
-		if n := dem("users", database.Eq("username", "zz_cotx_chu1")); n != 0 {
+		if n := dem("users", database.Eq("username", "zz_cotx_chu1.zz-cotx-mot")); n != 0 {
 			t.Errorf("rollback: còn %d tài khoản chủ", n)
 		}
 		if n := auditActor(); n != 0 {
@@ -137,7 +137,7 @@ func TestTxCongTyDB(t *testing.T) {
 		if _, err := s.CreateCongTy(ctx, SA, omap.Of("ten", "ZZ_cotx Đối chứng", "adminUser", "zz_cotx_chu0", "adminPass", "secret1")); err != errTiem {
 			t.Fatalf("đối chứng: %v", err)
 		}
-		if dem("cong_ty", database.Eq("ma", "zz-cotx-doi-chung")) != 1 || dem("users", database.Eq("username", "zz_cotx_chu0")) != 1 {
+		if dem("cong_ty", database.Eq("ma", "zz-cotx-doi-chung")) != 1 || dem("users", database.Eq("username", "zz_cotx_chu0.zz-cotx-doi-chung")) != 1 {
 			t.Error("đối chứng: không transaction phải còn công ty + tài khoản dở dang")
 		}
 	})
@@ -167,11 +167,11 @@ func TestTxCongTyDB(t *testing.T) {
 		if dem("cong_ty", database.Eq("id", ctID)) != 1 {
 			t.Error("công ty phải được commit")
 		}
-		u, err := db.Select(bg, "users", database.SelectOpt{Filter: database.Eq("username", "zz_cotx_chu3"), NoScope: true})
+		u, err := db.Select(bg, "users", database.SelectOpt{Filter: database.Eq("username", "zz_cotx_chu3.zz-cotx-ba"), NoScope: true})
 		if err != nil || len(u) != 1 || jsval.ToString(u[0].Val("cong_ty_id")) != jsval.ToString(ctID) || u[0].Val("role") != "admin" {
 			t.Fatalf("tài khoản chủ phải được commit cùng công ty: %v %v", u, err)
 		}
-		if dem("audit_log", database.Eq("detail", "Tạo tài khoản zz_cotx_chu3 (admin)")) != 1 {
+		if dem("audit_log", database.Eq("detail", "Tạo tài khoản zz_cotx_chu3.zz-cotx-ba (admin)")) != 1 {
 			t.Error("audit create_user (ghi trong transaction) phải được commit")
 		}
 		if js(t, au.calls) != `[{"action":"create_company","detail":"Tạo công ty ZZ_cotx Ba","uid":null}]` {
@@ -183,7 +183,7 @@ func TestTxCongTyDB(t *testing.T) {
 	}
 
 	// dữ liệu con của công ty: users (tài khoản chủ), notifications, audit_log
-	u, err := db.Select(bg, "users", database.SelectOpt{Filter: database.Eq("username", "zz_cotx_chu3"), NoScope: true})
+	u, err := db.Select(bg, "users", database.SelectOpt{Filter: database.Eq("username", "zz_cotx_chu3.zz-cotx-ba"), NoScope: true})
 	if err != nil || len(u) != 1 {
 		t.Fatal(err)
 	}
@@ -200,7 +200,8 @@ func TestTxCongTyDB(t *testing.T) {
 		return js(t, omap.Of("users", float64(dem("users", f)), "notifications", float64(dem("notifications", f)),
 			"audit_log", float64(dem("audit_log", f)), "cong_ty", float64(dem("cong_ty", database.Eq("id", ctID)))))
 	}
-	const day = `{"users":1,"notifications":1,"audit_log":1,"cong_ty":1}`
+	// audit_log 2 dòng: create_user của tài khoản chủ (users ghi nhật ký vào công ty đích, 2026-12-10) + 1 dòng chèn tay
+	const day = `{"users":1,"notifications":1,"audit_log":2,"cong_ty":1}`
 	if got := soDong(); got != day {
 		t.Fatalf("chuẩn bị: %s", got)
 	}

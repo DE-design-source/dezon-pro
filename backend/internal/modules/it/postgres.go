@@ -25,6 +25,10 @@ type Repository interface {
 	ListStaff(ctx context.Context) ([]*omap.Map, error)
 	ListComments(ctx context.Context, ticketID float64) ([]*omap.Map, error) // cũ trước
 	InsertComment(ctx context.Context, row *omap.Map) (*omap.Map, error)
+	// đổi tên đăng nhập (service_username_rename.go)
+	ScanTicketUsers(ctx context.Context) ([]*omap.Map, error)               // id, vai_tro của mọi yêu cầu trong công ty
+	RenameRequester(ctx context.Context, oldName, newName string) error     // it_yeu_cau.nguoi_yeu_cau_tk
+	RenameCommentAuthor(ctx context.Context, oldName, newName string) error // it_binh_luan.tk_nguoi_viet
 }
 
 type pgRepo struct{ db *database.DB }

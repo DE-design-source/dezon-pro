@@ -28,5 +28,33 @@ const (
 	msgOwnOnly     = "Chỉ sửa được công ty của bạn"
 	msgNotFound    = "Không tìm thấy công ty"
 	msgMauChinh    = "Màu chính phải dạng #RRGGBB" // chỉ bản Go (M17.2)
+	// chỉ bản Go: mọi tài khoản thuộc một công ty (migration 0086)
+	msgCtRequired = "Tài khoản phải thuộc một công ty — chọn công ty rồi tạo lại."
+	msgCoSuper    = "Công ty này đang chứa tài khoản quản trị hệ thống — chuyển tài khoản đó sang công ty khác trước khi xoá."
+	// chỉ bản Go: công ty chính (cong_ty.la_cong_ty_chinh, migration 0087)
+	msgCongTyChinh = "Đây là công ty chính của hệ thống — không xoá được."
 	msgNoShareCol  = `Chưa bật được kho SP chung: cơ sở dữ liệu thiếu cột dung_sp_dezon. Hãy chạy "npm run migrate" rồi khởi động lại server.`
+	// chỉ bản Go (2026-12-10): mã công ty là tiền tố đường dẫn (/<mã>/qs) nên không được trùng đoạn đầu route của app / máy chủ.
+	// Câu đầy đủ: msgMaDanhRiengA + mã + msgMaDanhRiengB.
+	msgMaDanhRiengA = `Mã công ty "`
+	msgMaDanhRiengB = `" trùng tên trang của hệ thống — chọn mã khác.`
+	// chỉ bản Go (2026-12-10): đổi mã công ty đổi đuôi tên đăng nhập; tên mới trùng tài khoản khác thì từ chối (409).
+	// Câu đầy đủ: msgDoiMaTrungTenA + danh sách tên ("a.x", "b.x") + msgDoiMaTrungTenB.
+	msgDoiMaTrungTenA = "Không đổi được mã công ty: tên đăng nhập "
+	msgDoiMaTrungTenB = " đã có người dùng — đổi tên các tài khoản đó trước."
 )
+
+// maDanhRieng (chỉ bản Go, 2026-12-10): mã công ty không được dùng vì trùng đoạn đầu đường dẫn của app hay máy chủ.
+// Nhóm 1 = ROUTE_SEGS của frontend/src/services/companyPath.js (thêm route mới ở App.jsx thì thêm cả ở đây);
+// nhóm 2 = đường dẫn máy chủ / tên dành sẵn.
+var maDanhRieng = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range []string{
+		"qs-pro", "chat", "marketing", "kinh-doanh", "du-an", "quan-ly-thiet-ke", "gantt", "nhiem-vu", "cham-cong",
+		"cham-cong-mobile", "tai-chinh", "qs", "bim", "mua-hang", "wiki", "lich", "ban-lam-viec", "san-xuat", "it", "rd", "cai-dat",
+		"api", "files", "media", "export", "upload", "healthz", "api-docs", "assets", "static", "login", "dang-nhap", "public", "favicon",
+	} {
+		m[k] = true
+	}
+	return m
+}()

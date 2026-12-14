@@ -141,9 +141,9 @@ func TestChangesRepoDB(t *testing.T) {
 	}
 
 	// sản phẩm kho chung Dezon (công ty được dùng): người sửa = tên công ty Dezon, không lộ họ tên nhân viên Dezon
-	dz, err := db.Select(bg, "cong_ty", database.SelectOpt{Select: "id,ten", Filter: database.Eq("ma", "dezon"), NoScope: true})
+	dz, err := db.Select(bg, "cong_ty", database.SelectOpt{Select: "id,ten", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
 	if err != nil || len(dz) == 0 {
-		t.Fatal("database thử cần công ty mã dezon:", err)
+		t.Fatal("database thử cần công ty chính (la_cong_ty_chinh):", err)
 	}
 	dzID, dzTen := jsval.S(dz[0].Val("id")), jsval.S(dz[0].Val("ten"))
 	dzUser, dzMa := "zz_chdz_"+tag, ma("DZ")

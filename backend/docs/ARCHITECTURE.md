@@ -909,6 +909,13 @@ materials:
     `ck_cost_estimate_lines_cost` -> 400) nên thứ tự kiểm giống rpc (dự án mất / khác công ty báo trước). Mã: `quotations/dto.go`
     `doiLoiChiPhiAm`, gọi ở route PUT cover của `handler.go`. rpc `saveCover` giữ lỗi ràng buộc DB (500) vì golden `save-neg` đóng
     băng. Ngoại lệ REST khác kết quả rpc, ghi cả ở `API.md` (luật chung + mục 2.1).
+- Migration 0086 (2026-12-10): `users.company_id` NOT NULL, mọi tài khoản kể cả super thuộc một công ty (tài khoản rỗng công ty gán về
+  công ty mã `dezon` / công ty duy nhất; tài khoản không phải super bị khoá). Hệ quả: `tenant.TenantID` của super = ViewAs hoặc công ty
+  của super (không còn rỗng = thấy hết). Kiểm mới (chỉ bản Go, câu lỗi ở `users/model.go`, `companies/model.go`): `adminUpdateUser` gửi
+  `congTyId` rỗng -> `msgCtRequired`; `createCongTyUser` id công ty rỗng -> `msgCtRequired`; `deleteCongTy` công ty còn super ->
+  `msgCoSuper`. Super không tính vào giới hạn tài khoản gói / số người dùng công ty; nhật ký của super ghi theo công ty bị tác động;
+  thông báo của chính người dùng không lọc theo công ty hiện hành. Golden users / auth cập nhật theo câu lỗi mới. Chi tiết route:
+  `API.md` mục 2.1 (Tham số / kiểm tra mới trên route cũ).
 - Đợt 3 của backlog (M10.1, M17.3; chi tiết route ở `API.md` mục 2.1). Không có cột mới, không có khoá kết quả mới trên hàm rpc cũ, không
   đổi fixture / golden (`TestRestRoutes` chỉ thêm đường dẫn mới vào danh sách route chỉ bản Go):
   - Route `POST /api/v1/products/:key/private-copy` (`copySharedProduct`, materials, `service_private_copy.go`): bản sao riêng Chưa duyệt

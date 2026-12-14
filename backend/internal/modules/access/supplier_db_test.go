@@ -174,7 +174,7 @@ func TestSupplierRepo_DB(t *testing.T) {
 	// kho chung: khớp cách materials.spChungID đọc
 	var want string
 	if err := pool.QueryRow(bg, `select coalesce((select d.id::text from companies c, companies d where c.id = $1
-		and c.has_dezon_catalog_access is true and d.code = 'dezon' and d.id <> c.id limit 1), '')`, cta).Scan(&want); err != nil {
+		and c.has_dezon_catalog_access is true and d.is_main is true and d.id <> c.id limit 1), '')`, cta).Scan(&want); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := r.SharedCatalogCompany(bg, cta); err != nil || got != want {

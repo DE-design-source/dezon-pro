@@ -14,7 +14,7 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// Trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0062): GET /public/bids chỉ trả khách của công ty mã 'dezon' có trong
+// Trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0087): GET /public/bids chỉ trả khách của công ty chính (is_main) có trong
 // kdOptions.moiThau của chính công ty đó (cách ly A / B: khách công ty khác, kể cả khi id lọt vào moiThau của Dezon, không ra),
 // không đọc SĐT / email / địa chỉ, ghi chú chỉ ra làm mô tả sau khi bỏ SĐT / email; POST đăng ký ghi 1 dòng kd_dang_ky_thau,
 // GET bid-registrations đọc lại được;
@@ -43,8 +43,12 @@ func TestMoiThau_DB(t *testing.T) {
 		return id
 	}
 	var dz string
-	if err := pool.QueryRow(bg, `select id::text from companies where code = 'dezon' limit 1`).Scan(&dz); err != nil {
-		dz = newCompany("ZZ_Dezon", "dezon")
+	// công ty chính theo cờ is_main (không theo mã); chưa có thì tạo tạm 1 công ty chính, xoá khi xong
+	if err := pool.QueryRow(bg, `select id::text from companies where is_main limit 1`).Scan(&dz); err != nil {
+		dz = newCompany("ZZ_Dezon", "zz_main_bid")
+		if _, err := pool.Exec(bg, `update companies set is_main = true where id = $1`, dz); err != nil {
+			t.Fatal(err)
+		}
 	}
 	other := newCompany("ZZ_Cong ty khac", "zz_khac_bid")
 	lead := func(company, name, typ string) float64 {

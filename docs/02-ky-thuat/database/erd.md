@@ -260,7 +260,7 @@ erDiagram
 | Tờ bìa <-> dòng bóc tách | Ngầm | `cost_estimate_lines.item_no` là tiền tố của `quotation_lines.takeoff_group` |
 | Tầng | Theo tên | `quotation_lines.floor` khớp phần tử của `projects.custom_floors` |
 | Công tác -> dự án | Sao chép | Chép vào JSON `phanTho` hoặc thành dòng bóc tách; không giữ id |
-| Kho sản phẩm chung | Chéo công ty, chỉ đọc | Công ty có `has_dezon_catalog_access` đọc sản phẩm của công ty `code = 'dezon'` |
+| Kho sản phẩm chung | Chéo công ty, chỉ đọc | Công ty có `has_dezon_catalog_access` đọc sản phẩm của công ty chính (`is_main = true`, migration 0087; trước đó `code = 'dezon'`) |
 | Tài khoản chat <-> tài khoản QS | Không liên kết | `chat_users` (số điện thoại hoặc email) tách hẳn `users`; không theo công ty (migration 0018, email từ 0019) |
 | Tài khoản chat số <-> tài khoản chat email | Không liên kết | Cùng một người đăng nhập bằng số và bằng email là hai dòng `chat_users` riêng (chưa gộp / liên kết) |
 | Bạn bè chat | Có hướng qua `chat_friendships` | Bạn bè = hai dòng `accepted` (A->B và B->A); lời mời = một dòng `pending`; chặn = dòng `blocked` của người chặn |

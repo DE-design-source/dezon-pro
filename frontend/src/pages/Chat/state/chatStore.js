@@ -28,6 +28,7 @@ import * as M from './chatMedia'
 import { putObject } from '../api/chatUpload'
 import { noAuth, readToken } from '../../QS/api/http'
 import { canPage, getSession } from '../../../services/workSession'
+import { withBase, fullUrl } from '../../../services/companyPath'
 
 const LEGACY_PINS_KEY = 'chat_pins' // ghim chung của bản một tài khoản -> chat_pins:<id>
 const PINS_PREFIX = 'chat_pins:'
@@ -2036,8 +2037,11 @@ export async function revokeInviteLink(cid) {
   setInviteLink(cid, null)
 }
 
-/* Link đầy đủ để sao chép (cần token: chỉ link tạo ở máy này) */
-export const inviteLinkUrl = link => L.inviteUrl(hasWindow ? window.location.origin : '', link)
+/* Link đầy đủ để sao chép (cần token: chỉ link tạo ở máy này), có tiền tố mã công ty (/<mã>/chat/join/<token>) */
+export const inviteLinkUrl = link => {
+  const path = L.inviteUrl('', link)
+  return path && hasWindow ? fullUrl(path) : path
+}
 
 /* Xem trước nhóm từ token (InvitePreview) - mọi tài khoản chat đã đăng nhập */
 export async function invitePreview(token) {
@@ -2899,7 +2903,7 @@ if (hasWindow) {
             switchAccount(uid)
           }
         }
-        window.history.pushState(null, '', u.pathname + L.withoutAccountParam(u.search) + hash)
+        window.history.pushState(null, '', withBase(u.pathname + L.withoutAccountParam(u.search) + hash)) // url của worker chưa có tiền tố công ty
         window.dispatchEvent(new PopStateEvent('popstate'))
       } catch (err) { /* bỏ qua */ }
     })

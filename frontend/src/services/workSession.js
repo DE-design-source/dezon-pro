@@ -222,8 +222,11 @@ export function useWorkSession() {
   const s = useSyncExternalStore(subscribe, snap)
   useSyncExternalStore(subscribeAccess, accessSnap)   // vẽ lại khi quyền thực (N21) nạp xong / đổi
   qsStore.useQsStore(x => x.viewAsCt)                 // super "xem như": vẽ lại khi nạp xong tính năng công ty đang xem
+  const viewAs = qsStore.useQsStore(x => x.viewAs)    // ... và khi đổi / thoát công ty đang xem
   return {
     ...s, canTab: tab => canTab(tab, s.me, s.congTy), canPage: perm => canPage(perm, s.me, s.congTy),
+    // tên / màu công ty ở khung: super đang xem công ty khác công ty của mình -> null (qsStore.effCongTy_)
+    congTy: qsStore.effCongTy_(s.me, s.congTy, viewAs), ownCongTy: s.congTy,   // ownCongTy: công ty của chính tài khoản
     login, logout, retry, saveProfile, changePassword,
   }
 }

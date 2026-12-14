@@ -307,9 +307,13 @@ func (s *Service) SecurityState(ctx context.Context, a *actor.Actor) (any, error
 	if err != nil {
 		return nil, err
 	}
-	accs := make([]any, len(users))
-	for i, u := range users {
-		accs[i] = omap.Of("id", u.Val("id"), "username", u.Val("username"), "name", u.Val("ho_ten"), "role", u.Val("role"), "active", !jsval.StrictEquals(u.Val("active"), false))
+	accs := make([]any, 0, len(users))
+	for _, u := range users {
+		// tài khoản super thuộc 1 công ty (Decox): người không phải super không thấy (Chỉ bản Go (2026-12-10))
+		if !a.IsSuper() && jsval.Str(u.Val("role")) == "super" {
+			continue
+		}
+		accs = append(accs, omap.Of("id", u.Val("id"), "username", u.Val("username"), "name", u.Val("ho_ten"), "role", u.Val("role"), "active", !jsval.StrictEquals(u.Val("active"), false)))
 	}
 	logs, err := s.db.Select(ctx, "audit_log", database.SelectOpt{Filter: "action=like.hr.*", Order: "created_at.desc", Limit: 500})
 	if err != nil {
@@ -481,11 +485,12 @@ func (s *Service) SetUserRole(ctx context.Context, a *actor.Actor, b *omap.Map) 
 			detail += ": bỏ gắn tài khoản"
 		} else {
 			// users thuộc TenantTables: tài khoản công ty khác không đọc được
-			u, err := s.db.Select(ctx, "users", database.SelectOpt{Select: "id,username", Filter: database.Eq("id", uid), Limit: 1})
+			u, err := s.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role", Filter: database.Eq("id", uid), Limit: 1})
 			if err != nil {
 				return nil, err
 			}
-			if len(u) == 0 {
+			// người không phải super không gắn được tài khoản super: coi như không có (Chỉ bản Go (2026-12-10))
+			if len(u) == 0 || (!a.IsSuper() && jsval.Str(u[0].Val("role")) == "super") {
 				return nil, apperr.BadRequest("Không tìm thấy tài khoản trong công ty")
 			}
 			p.Set("tai_khoan_id", uid)

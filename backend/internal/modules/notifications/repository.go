@@ -6,7 +6,9 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Repository: những truy vấn service cần. Tất cả CÓ phạm vi công ty của ctx (A:450-464).
+// Repository: những truy vấn service cần (A:450-464). AdminUsers, Insert có phạm vi công ty của ctx; UnreadIDs,
+// ListByUser, MarkRead, MarkAllRead chỉ lọc theo user_id của người nhận, không theo công ty (thông báo của riêng
+// người nhận, có thể do công ty khác gửi tới super).
 type Repository interface {
 	// AdminUsers: users có role = admin, không limit (A:450).
 	AdminUsers(ctx context.Context) ([]*omap.Map, error)

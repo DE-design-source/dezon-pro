@@ -26,7 +26,7 @@ Ví dụ bảng `users`:
 
 | username | role | company_id |
 |---|---|---|
-| superadmin | super | NULL (không thuộc công ty nào) |
+| superadmin | super | Dezon (từ migration 0086 mọi tài khoản, kể cả super, phải thuộc một công ty; cột NOT NULL) |
 | admin_a | admin | A |
 | nv_b | staff | B |
 
@@ -34,7 +34,7 @@ Sau khi đăng nhập, mỗi request mang token. Backend đọc phiên ra đư�
 
 | Người | Công ty đang làm việc |
 |---|---|
-| Super chưa chọn công ty | Không có (xem toàn hệ thống) |
+| Super chưa chọn công ty | Công ty của mình (Dezon) |
 | Super chọn "Xem như công ty A" | A |
 | admin_a | A (không tự đổi được) |
 | nv_b | B |
@@ -53,7 +53,7 @@ Khi mở danh sách dự án, code chỉ viết "lấy dự án"; tầng dữ li
 
 | Ai đang dùng | Câu SQL thật | Thấy |
 |---|---|---|
-| Super, chưa chọn công ty | `select * from projects` | DA-01, DA-02, DA-03 |
+| Super, chưa chọn công ty | `select * from projects where company_id = 'Dezon'` | dự án của Dezon (không thấy A, B) |
 | Super, "Xem như công ty A" | `select * from projects where company_id = 'A'` | DA-01, DA-02 |
 | admin_a | `select * from projects where company_id = 'A'` | DA-01, DA-02 |
 | nv_b | `select * from projects where company_id = 'B'` | DA-03 |
@@ -114,8 +114,16 @@ flowchart TD
 ```
 
 Super khác ở 2 điểm:
-- Chưa chọn công ty thì không bị thêm điều kiện, nên thấy và sửa được mọi công ty.
-- Có thêm các thao tác trên bảng `companies` (tạo / xoá công ty, đổi gói, đổi hạn) mà admin không có.
+- Được "Xem như" công ty bất kỳ (header `x-view-company`); chưa chọn thì làm việc trên công ty của mình (từ migration 0086 super cũng thuộc một công ty, không còn chế độ "không thuộc công ty nào").
+- Có thêm các thao tác trên bảng `companies` (tạo / xoá công ty, đổi gói, đổi hạn, đổi mã công ty) mà admin không có.
+
+Ngoại lệ có chủ ý: **công ty chính** (hiện là Decox) được đọc chéo ở vài chỗ (kho sản phẩm chung, khách Mời thầu công khai, báo cáo Lark, phạm vi nhà cung cấp). Backend tìm công ty chính bằng cờ `companies.is_main` (migration 0087, tối đa một công ty), không bằng mã công ty, nên Super đổi mã công ty chính được mà không mất các chức năng này:
+
+```sql
+-- tìm công ty chính (bỏ lọc công ty có chủ ý: bảng companies không theo công ty)
+select id from companies where is_main is true limit 1
+-- không có dòng nào -> chức năng của công ty chính tắt / trả rỗng
+```
 
 ## 7. Truy cập thẳng database thì sao
 

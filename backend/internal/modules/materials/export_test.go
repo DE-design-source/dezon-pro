@@ -175,9 +175,9 @@ func TestExportWriteFile(t *testing.T) {
 	db := database.New(database.Config{URL: url})
 	defer db.Close()
 	dz, err := db.Select(tenant.With(context.Background(), tenant.Ctx{Role: "super"}), "cong_ty",
-		database.SelectOpt{Select: "id", Filter: "ma=eq.dezon", NoScope: true})
+		database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", NoScope: true})
 	if err != nil || len(dz) == 0 {
-		t.Fatalf("không thấy công ty dezon: %v", err)
+		t.Fatalf("không thấy công ty chính: %v", err)
 	}
 	b, err := os.ReadFile(filepath.Join("testdata", "export-keys.json"))
 	if err != nil {

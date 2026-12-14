@@ -322,7 +322,7 @@ func (s *Service) nccWithin(ctx context.Context, a *actor.Actor, u *omap.Map) er
 	return nil
 }
 
-// nccCompanies: công ty ct + công ty Dezon nếu ct được dùng kho sản phẩm chung (nơi tài khoản của ct đọc được sản phẩm).
+// nccCompanies: công ty ct + công ty chính (la_cong_ty_chinh) nếu ct được dùng kho sản phẩm chung (nơi tài khoản của ct đọc được sản phẩm).
 func (s *Service) nccCompanies(ctx context.Context, ct string) ([]string, error) {
 	if ct == "" {
 		return nil, nil

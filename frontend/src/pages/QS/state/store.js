@@ -69,10 +69,18 @@ export function useQsStore(selector = ident) {
 
 export const toast = msg => qsToast(msg)
 
+/* Công ty của phiên dùng cho báo giá (bgOrg_), màu chủ đạo, tên công ty ở khung. Mọi tài khoản (kể cả super) thuộc 1 công ty;
+   super đang "Xem như" công ty KHÁC công ty của mình -> null: không đem thông tin / màu của công ty mình sang dữ liệu công ty đang xem.
+   S.congTy luôn là giá trị này; ownCt giữ công ty thật của tài khoản để thoát chế độ xem thì lấy lại. */
+let ownCt = null
+export function effCongTy_(me, congTy, viewAs = S.viewAs) {
+  if (me && me.role === 'super' && viewAs && String(viewAs) !== String(me.congTyId || '')) return null
+  return congTy || null
+}
 /* Công ty của phiên vừa được sửa (thẻ Thông tin công ty, M17.1): chỉ thay S.congTy -> màu / logo / tên đổi ngay, không tải lại.
-   Chỉ gọi khi me.congTyId === id của công ty vừa lưu: super đang xem công ty khác thì không được đổi S.congTy. */
+   Chỉ gọi khi me.congTyId === id của công ty vừa lưu: super đang xem công ty khác thì S.congTy vẫn null (effCongTy_). */
 export function setCongTyLocal(r) {
-  if (r && typeof r === 'object' && r.id) setState({ congTy: r })
+  if (r && typeof r === 'object' && r.id) { ownCt = r; setState({ congTy: effCongTy_(S.me, r) }) }
 }
 
 /* ---------- Quyền (port canTab / firstAllowedTab_ / ctHasFeature_) ---------- */
@@ -87,7 +95,7 @@ export function viewAsFeatures_() {
 const VA_LS = 'qs_viewAsCt'
 const vaRead_ = () => { try { const o = JSON.parse(localStorage.getItem(VA_LS) || 'null'); return o && o.id != null && String(o.id) === String(readViewAs()) ? o : null } catch (e) { return null } }
 const vaWrite_ = o => { try { if (o) localStorage.setItem(VA_LS, JSON.stringify(o)); else localStorage.removeItem(VA_LS) } catch (e) { /* bỏ qua */ } }
-const vaOf_ = c => ({ id: c.id, ten: c.ten || '', tinhNang: Array.isArray(c.tinhNang) ? c.tinhNang : [] })
+const vaOf_ = c => ({ id: c.id, ten: c.ten || '', tinhNang: Array.isArray(c.tinhNang) ? c.tinhNang : [], ma: c.ma || '' })
 function vaApply_(o) {
   vaWrite_(o)
   setState({ viewAsCt: o })
@@ -258,7 +266,8 @@ export function startSession() {
   setState({ auth: 'checking', bootStep: 'Đang xác thực tài khoản…' })
   sessionPromise = api.me(ctl.signal).then(u => {
     resetForKey(true)
-    setState({ me: u, congTy: u.congTy || null, auth: 'ready', loginMsg: '', viewAs: readViewAs() })
+    ownCt = u.congTy || null
+    setState({ me: u, congTy: effCongTy_(u, ownCt, readViewAs()), auth: 'ready', loginMsg: '', viewAs: readViewAs() })
     loadViewAsCt_()
     if (!canTab(S.tab)) { const f = firstAllowedTab_(); if (f) setState({ tab: f }) }
     startNotifPoll()
@@ -282,7 +291,8 @@ export function adoptSession(me, congTy) {
   if (!me) return
   if (S.key !== keyNow()) sessionPromise = null
   resetForKey(true)
-  setState({ me, congTy: congTy || null, auth: 'ready', loginMsg: '', viewAs: readViewAs() })
+  ownCt = congTy || null
+  setState({ me, congTy: effCongTy_(me, ownCt, readViewAs()), auth: 'ready', loginMsg: '', viewAs: readViewAs() })
   loadViewAsCt_()
   if (!canTab(S.tab)) { const f = firstAllowedTab_(); if (f) setState({ tab: f }) }
   if (mounted) { startNotifPoll(); startSession() }
@@ -298,6 +308,7 @@ export function clearSession() {
   bootCacheClear_()   // bản đệm khởi động (bootCache.js) không để lại sau khi đăng xuất
   setWriteLock('')
   bootPromise = null; sessionPromise = null; editSeq = {}
+  ownCt = null
   qsCloseDialogs()
   setState({ key: '', ...dataInit(), me: null, congTy: null, viewAs: '', viewAsCt: null, auth: 'login', loginMsg: '' })
 }
@@ -339,7 +350,7 @@ export async function setViewAs(id, ct) {
   // ct: công ty bấm "Xem dữ liệu" (tab Công ty đã có tinhNang) -> áp ngay, không chờ GET /companies
   const o = id && ct && String(ct.id) === String(id) ? vaOf_(ct) : null
   vaWrite_(o)
-  setState({ viewAs: id, viewAsCt: o })
+  setState({ viewAs: id, viewAsCt: o, congTy: effCongTy_(S.me, ownCt, id) })
   loadViewAsCt_()
   return boot().catch(e => toast('Lỗi tải dữ liệu công ty: ' + e.message))
 }

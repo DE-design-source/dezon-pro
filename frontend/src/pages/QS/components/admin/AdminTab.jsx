@@ -99,7 +99,7 @@ export default function AdminTab({ view = 'admin' }) {
   /* Vị trí trong cơ cấu HR của từng tài khoản (cột Bổ nhiệm): {userId: {unit, position, head}}; công ty không có HR / không đọc được -> null (ẩn cột) */
   const [hrPos, setHrPos] = useState(null)
   useEffect(() => {
-    // hồ sơ HR theo công ty đang làm việc: super chưa "xem như" công ty nào -> không có cột / nút Bổ nhiệm
+    // hồ sơ HR theo công ty đang làm việc (công ty "Xem như" của super, không thì công ty của tài khoản: mọi tài khoản, kể cả super, thuộc 1 công ty)
     const ctNow = (congTy && congTy.id) || (me && me.congTyId) || ''
     if (!vis || !isAdmin || !ctNow) { setHrPos(null); return undefined }
     let off = false
@@ -436,7 +436,8 @@ function RqItem({ cls, clickable, drq, icon, title, meta, badgeCls, badgeText, a
 function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts, approvers, hrPos, hrCt, onAppoint, addLabel = 'Thêm tài khoản', onCreate, onEdit, onResetPw, onToggle, onDelete }) {
   const lbl = {}
   PERM_TABS.forEach(t => { lbl[t[0]] = t[1] })
-  const ctTen = id => { const c = (cts || []).filter(x => x.id === id)[0]; return c ? (c.ten || c.ma || id) : '(công ty đã xoá)' }
+  // congTyId rỗng = tài khoản chưa được xếp vào công ty nào (không phải công ty đã xoá); super không thuộc công ty -> '—'
+  const ctTen = (id, role) => { if (!id) return role === 'super' ? '—' : 'Chưa thuộc công ty'; const c = (cts || []).filter(x => x.id === id)[0]; return c ? (c.ten || c.ma || id) : '(công ty đã xoá)' }
   const [detail, setDetail] = useState(null)   // id tài khoản đang mở hộp chi tiết
   const [vis, setVisRaw] = useState(readUCols)
   const setVis = s => { setVisRaw(s); try { localStorage.setItem(UCOL_KEY, JSON.stringify([...s])) } catch (e) { /* bỏ qua */ } }
@@ -470,7 +471,6 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
   const ro = u => (!isSuper && (isSubAdmin ? u.role !== 'staff' : u.role === 'admin') && String(u.id) !== String(meId)) || !!subLock(u)
   const apr = u => u.role === 'admin' && !!(approvers && approvers[String(u.id)])
   const du = detail != null ? users.filter(x => x.id === detail)[0] : null
-  const noCt = users.filter(u => !u.congTyId).length
   return (
     /* không có đầu thẻ: số tài khoản ở thanh thống kê, ghi chú quyền ở cạnh tiêu đề trang (MarkUp 2026-11-12 17:13) */
     <Card title="Tài khoản" icon="lock" card="users" bare>
@@ -478,11 +478,6 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
         <button type="button" className="qsa-btn blue sm" onClick={onCreate}><QsIcon name="plus" size={14} /> {addLabel}</button>
         <UserColPicker cols={cols} vis={vis} onChange={setVis} presets={UCOL_PRESETS.map(p => [p[0], p[1].filter(k => cols.some(c => c[0] === k))])} />
       </div>
-      {isSuper && noCt ? (
-        <div className="qsa-warn"><span className="qsa-warn-ic">!</span>
-          <span>Có <b>{noCt}</b> tài khoản chưa gán công ty. Tài khoản kiểu này không đăng nhập được và không hiện trong danh sách của công ty nào — bấm <b>Sửa</b> để gán công ty hoặc xoá đi.</span>
-        </div>
-      ) : null}
       <div className="qsa-tblwrap">
         <table className="qsa-tbl">
           <thead><tr>
@@ -508,10 +503,7 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
                           {hrPos[u.id].position ? <small>{hrPos[u.id].position}</small> : null}</button>
                       : <span className="qsa-muted">Chưa bổ nhiệm</span>}</td>
                   ) : null}
-                  {sh('ct') ? (
-                    <td>{u.congTyId ? ctTen(u.congTyId)
-                      : <span className="qsa-st-lk" title="Tài khoản không thuộc công ty nào — không đăng nhập được. Bấm Sửa để gán công ty.">⚠ Chưa gán công ty</span>}</td>
-                  ) : null}
+                  {sh('ct') ? <td className={u.congTyId ? undefined : 'qsa-muted'} title={u.congTyId || u.role === 'super' ? undefined : 'Chưa đăng nhập được cho tới khi được xếp vào công ty (kéo vào công ty ở Cài đặt > Quản lý công ty)'}>{ctTen(u.congTyId, u.role)}</td> : null}
                   {sh('st') ? <td>{u.active ? <span className="qsa-st-ok">● Hoạt động</span> : <span className="qsa-st-lk">● Đã khóa</span>}</td> : null}
                   {sh('last') ? <td className="qsa-muted">{u.lastLogin ? fmtDateTime_(u.lastLogin) : '—'}</td> : null}
                   <td title="" onClick={e => e.stopPropagation()}>{ro(u) ? <span className="qsa-muted qsa-ro" title={subLock(u) || undefined}>{isSubAdmin ? 'Chỉ quản trị công ty' : 'Chỉ quản trị hệ thống'}</span> : <div className="qsa-act">
@@ -528,7 +520,7 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
         </table>
       </div>
       {du ? (
-        <UserDetail u={du} approved={apr(du)} ctName={du.congTyId ? ctTen(du.congTyId) : ''} apt={hrPos ? hrPos[du.id] || null : null} aptKnown={canApt(du)} canAppoint={canApt(du)} readOnly={ro(du)} roWhy={subLock(du)} viewerSub={isSubAdmin}
+        <UserDetail u={du} approved={apr(du)} ctName={ctTen(du.congTyId, du.role)} apt={hrPos ? hrPos[du.id] || null : null} aptKnown={canApt(du)} canAppoint={canApt(du)} readOnly={ro(du)} roWhy={subLock(du)} viewerSub={isSubAdmin}
           onClose={() => setDetail(null)} onEdit={x => onEdit(x, () => setDetail(x.id))} onAppoint={onAppoint} onResetPw={onResetPw} onToggle={onToggle} onDelete={onDelete} />
       ) : null}
     </Card>

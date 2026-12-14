@@ -374,6 +374,13 @@ html[data-theme="dark"] .qsa-cs-av.adm{color:var(--qs);}
 .qsa-sub.dis{opacity:.55;}
 .qsa-um2-em{max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550 !important;}
 .qsco-f input:disabled{background:var(--surface-alt); color:var(--text-muted);}
+/* Ô tên đăng nhập có đuôi cố định ".<mã công ty>" dính bên phải (người dùng chỉ gõ phần đầu) */
+.qsa-um2-un{display:flex; align-items:stretch; min-width:0;}
+.qsco-f .qsa-um2-un input{flex:1 1 auto; min-width:0; border-top-right-radius:0; border-bottom-right-radius:0;}
+.qsa-um2-suf{flex:none; display:block; line-height:36px; max-width:55%; padding:0 11px; border:1px solid var(--border); border-left:none; border-radius:0 9px 9px 0;
+  background:var(--surface-alt); color:var(--text-muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.qsa-um2-un:focus-within .qsa-um2-suf{border-color:var(--dash-accent);}
+.qsco-f.bad .qsa-um2-suf{border-color:var(--danger);}
 @media (max-width: 640px){ .qsa-um2-roles, .qsa-um2-subs{grid-template-columns:1fr;} }
 /* 3 vai trò Nhân viên / Admin / Quản trị công ty: 3 cột bằng nhau, màn hẹp xếp dọc */
 .qsa-um2-roles.c3{grid-template-columns:repeat(3, minmax(0, 1fr));}
@@ -405,6 +412,8 @@ html[data-theme="dark"] .qsa-cs-pend{color:var(--finance);}
 .qsa-ro{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; white-space:nowrap;}
 .qsa-seg-i.dis{opacity:.5; cursor:not-allowed;}
 .qsa-um2-note{display:flex; align-items:center; gap:6px; margin:12px 2px 0; font-size:12px; color:var(--text-muted);}
+/* Cảnh báo super đổi cấp của tài khoản đang theo vai trò tự tạo (lưu xong máy chủ bỏ vai trò) */
+.qsa-um2-drop{margin:12px 0;}
 /* Admin được giao duyệt sản phẩm (M14.6) */
 .qsa-apr{display:inline-block; margin-left:6px; font-size:10.5px; font-weight:600; padding:1px 7px; border-radius:20px; white-space:nowrap; background:var(--success-tint); color:var(--success); vertical-align:middle;}
 .qsa-rd.dis, .qsa-ck.dis{opacity:.55; cursor:not-allowed;}

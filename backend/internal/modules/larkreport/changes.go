@@ -302,7 +302,7 @@ func (r *pgContent) ProductChanges(ctx context.Context, companyID, id string, fr
 	return out, nil
 }
 
-// coName: tên công ty id (cong_ty.ten); trống / không thấy -> "Dezon" (kho chung duy nhất là của công ty mã "dezon": sharedCo).
+// coName: tên công ty id (cong_ty.ten); trống / không thấy -> "Dezon" (kho chung duy nhất là của công ty chính, cong_ty.la_cong_ty_chinh: sharedCo).
 func (r *pgContent) coName(ctx context.Context, id string) (string, error) {
 	rows, err := r.sel(ctx, "cong_ty", "ten", database.Eq("id", id), "")
 	if err != nil {

@@ -142,7 +142,7 @@
   }
  },
  "s07_create_dup_user": {
-  "err": "Tên đăng nhập \"admin\" đã có người dùng — chọn tên khác"
+  "err": "Tên đăng nhập \"zz_companies_dup.zz-companies-ba\" đã có người dùng — chọn tên khác"
  },
  "s07b_orphan_check": {
   "ok": 0
@@ -186,7 +186,7 @@
  "s09_users_ct3": {
   "ok": [
    {
-    "username": "zz_companies_adm",
+    "username": "zz_companies_adm.zz-companies-bon",
     "hoTen": "Quản trị ZZ_companies Bốn",
     "role": "admin",
     "perms": [],
@@ -385,7 +385,7 @@
   "err": "DB PATCH cong_ty -> 400 {\"code\":\"22007\",\"details\":null,\"hint\":null,\"message\":\"invalid input syntax for type date: \\\"không phải ngày\\\"\"}"
  },
  "s11l_upd_neg_limit": {
-  "err": "DB PATCH cong_ty -> 409 {\"code\":\"23514\",\"details\":\"Failing row contains (<CT1>, ZZ_companies Một đổi, zz-companies-cong-ty-do-anh-1, , #123, k1,k2, -3, t, 2031-12-31, 5, <ts>, m@zz.vn, 123, null, null, t).\",\"hint\":null,\"message\":\"new row for relation \\\"companies\\\" violates check constraint \\\"ck_companies_user_limit\\\"\"}"
+  "err": "DB PATCH cong_ty -> 409 {\"code\":\"23514\",\"details\":\"Failing row contains (<CT1>, ZZ_companies Một đổi, zz-companies-cong-ty-do-anh-1, , #123, k1,k2, -3, t, 2031-12-31, 5, <ts>, m@zz.vn, 123, null, null, t, f).\",\"hint\":null,\"message\":\"new row for relation \\\"companies\\\" violates check constraint \\\"ck_companies_user_limit\\\"\"}"
  },
  "s11m_upd_undefined_id": {
   "err": "DB PATCH cong_ty -> 400 {\"code\":\"22P02\",\"details\":null,\"hint\":null,\"message\":\"invalid input syntax for type uuid: \\\"undefined\\\"\"}"

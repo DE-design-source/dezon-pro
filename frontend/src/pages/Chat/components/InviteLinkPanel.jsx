@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as L from '../state/chatLogic'
-import { createInviteLink, getInviteLink, revokeInviteLink } from '../state/chatStore'
+import { createInviteLink, getInviteLink, inviteLinkUrl, revokeInviteLink } from '../state/chatStore'
 import { errText } from './shared'
 import './GroupAdmin.css'
 
@@ -77,7 +77,7 @@ export default function InviteLinkPanel({ chat, conv, me, myRole }) {
     act('revoke', () => revokeInviteLink(cid))
   }
 
-  const url = link && link.token ? L.inviteUrl(window.location.origin, link) : ''
+  const url = link && link.token ? inviteLinkUrl(link) : ''
   const canRevoke = L.canRevokeInvite(myRole, link, me.id)
   /* tạo lại = thu hồi link hiện hành: member chỉ khi link đó do mình tạo (máy chủ trả 403 nếu không) */
   const canRegen = canCreate && (!link || canRevoke)

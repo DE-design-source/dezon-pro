@@ -9,6 +9,8 @@ import { DeptFilter, TimeFilter } from './Filters'
 import OverviewGrid from './OverviewGrid'
 import { useKdMap, useKdOptions, useMkChannels, useMkAliases } from './ShortlistSelect'
 import { ovTrendData, TrendLine, TrendBar, FunnelBars, FunnelColumns, FunnelDonut } from './OverviewCharts'
+import { NONE as STAFF_NONE, staffAsg, staffIndex, staffKeyIn } from './PipelineTab'
+import { listStaff } from '../api'
 
 /* ===================== Tab Tổng quan (Overview dashboard) ===================== */
 
@@ -90,8 +92,39 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
   const srcKey = srcList.join('\n')
   // kênh đang lọc bị đổi tên / bỏ ở Marketing (tải lại danh sách): bỏ lọc, không để số về 0 mà ô chọn hiện "Tất cả nguồn"
   useEffect(() => { if (source !== 'all' && srcList.indexOf(source) < 0) setSource('all') }, [srcKey, source]) // eslint-disable-line react-hooks/exhaustive-deps
-  const leads = source === 'all' ? leadsDept : leadsDept.filter(l => srcOf_(l) === source)
-  const allLeadsSrc = source === 'all' ? allLeads : allLeads.filter(l => srcOf_(l) === source)
+  /* Bộ lọc nhân sự phụ trách (riêng tab Tổng quan, cùng cách khớp với bộ lọc nhân sự ở Pipeline): khoá = tài khoản (username);
+     người có tên trong khách = ô Quản lý + người phụ trách (trừ Admin Kinh doanh). Chưa tải xong danh sách tài khoản thì khoá ô chọn
+     (khoá theo tên lúc chưa tải sẽ lệch khoá tài khoản sau khi tải); tải lỗi thì khớp theo tên như Pipeline */
+  const [staff, setStaff] = useState('all')
+  const [users, setUsers] = useState(null)
+  const [staffReady, setStaffReady] = useState(false)
+  useEffect(() => {
+    let off = false
+    listStaff().then(list => { if (!off) { setUsers(staffIndex(list)); setStaffReady(true) } }, () => { if (!off) setStaffReady(true) })
+    return () => { off = true }
+  }, [])
+  const staffOf_ = l => [...new Set(staffAsg(l).map(a => staffKeyIn(users, a)).filter(Boolean))]
+  const okStaff_ = l => { if (staff === 'all') return true; const ks = staffOf_(l); return ks.length ? ks.indexOf(staff) >= 0 : staff === STAFF_NONE }
+  const staffLabel_ = k => {
+    if (k === STAFF_NONE) return 'Chưa có người phụ trách'
+    if (!users) return k
+    if (k[0] === '~') {   // tên trùng nhiều tài khoản: nhãn = tên gốc đã lưu ở người phụ trách
+      for (const l of allLeads) { const a = staffAsg(l).find(x => '~' + String(x.name).trim().toLowerCase() === k); if (a) return String(a.name).trim() }
+      return k.slice(1)
+    }
+    const u = users.byU.get(k.toLowerCase())
+    if (!u) return k
+    return users.nameCnt.get(u.name.toLowerCase()) > 1 ? u.name + ' (@' + u.username + ')' : u.name
+  }
+  const leadsSrc = source === 'all' ? leadsDept : leadsDept.filter(l => srcOf_(l) === source)
+  /* danh sách người + số khách tính theo phòng ban, thời gian, nguồn đang lọc; người đang chọn luôn có trong danh sách (kể cả 0 khách) */
+  const staffCnt = new Map(staff !== 'all' ? [[staff, 0]] : [])
+  leadsSrc.forEach(l => { const ks = staffOf_(l); (ks.length ? ks : [STAFF_NONE]).forEach(k => staffCnt.set(k, (staffCnt.get(k) || 0) + 1)) })
+  const staffOpts = [...staffCnt.entries()].map(([v, n]) => ({ v, n, label: staffLabel_(v) }))
+    .sort((a, b) => (a.v === STAFF_NONE) - (b.v === STAFF_NONE) || b.n - a.n || a.label.localeCompare(b.label, 'vi'))
+  const leadsStaff = staff === 'all' ? leadsDept : leadsDept.filter(okStaff_)
+  const leads = staff === 'all' ? leadsSrc : leadsSrc.filter(okStaff_)
+  const allLeadsSrc = allLeads.filter(l => (source === 'all' || srcOf_(l) === source) && okStaff_(l))
   const [ovPeriod, setOvPeriod] = useState(loadPeriod)
   const [ovChartType, setOvChartType] = useState(loadChartType)
   const [provPeriod, setProvPeriodRaw] = useState(loadProvPeriod)
@@ -196,7 +229,7 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
     if (id === 'sources') {
       /* mỗi nguồn: số cơ hội, giá trị pipeline, tỷ lệ chốt; thanh dài theo nguồn nhiều cơ hội nhất; bấm dòng = lọc theo nguồn đó */
       const rows = srcList.map(k => {
-        const ls = leadsDept.filter(l => srcOf_(l) === k)
+        const ls = leadsStaff.filter(l => srcOf_(l) === k)
         const won = ls.filter(l => WON_[l.stage]).length
         return { k, n: ls.length, val: ls.reduce((t, l) => t + (Number(l.value) || 0), 0), rate: ls.length ? won / ls.length * 100 : 0 }
       }).filter(r => r.n > 0).sort((a, b) => b.n - a.n || b.val - a.val)
@@ -266,6 +299,13 @@ export default function OverviewTab({ allLeads, leads: leadsDept, dept, onDeptCh
             <select value={source} onChange={e => setSource(e.target.value)}>
               <option value="all">Tất cả nguồn</option>
               {srcList.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </label>
+          <label className={'kd-src-flt' + (staff !== 'all' ? ' on' : '')} title={staffReady ? 'Lọc theo nhân sự phụ trách' : 'Đang tải danh sách nhân sự…'}>
+            <span>Phụ trách</span>
+            <select value={staff} onChange={e => setStaff(e.target.value)} disabled={!staffReady}>
+              <option value="all">Tất cả nhân sự</option>
+              {staffOpts.map(o => <option key={o.v} value={o.v}>{o.label + ' (' + o.n + ')'}</option>)}
             </select>
           </label>
         </div>

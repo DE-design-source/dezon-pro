@@ -217,6 +217,7 @@ Cổng và quyền vào trang:
 - Mọi route nằm sau `AppGate`, cổng đăng nhập (`frontend/src/App.jsx:34`). Bên trong là `AppShell` (`App.jsx:37`), có `PageGuard`.
 - `PageGuard` chờ `GET /access/me` và tính năng của công ty đang "xem như", rồi mới mở trang. Không có quyền thì chuyển sang trang đầu tiên được phép (`frontend/src/components/layout/PageGuard.jsx:19-36`).
 - Riêng `/qs-pro` nằm ngoài `AppShell` và có `PageGuard` riêng (`App.jsx:36`).
+- Đường dẫn theo công ty (2026-12-10): mọi trang nằm dưới `/<mã công ty>/...` (`/decox/qs`, `/decox/cai-dat`); super đang "Xem như" thì là mã công ty đang xem. `main.jsx` đặt `basename` của router bằng `companyBase()` nên `navigate('/qs')`, `<Link to="/qs">` tự có tiền tố; code ngoài router (`history.pushState`, `window.open`, link sao chép) bọc `withBase()` / `fullUrl()` (`frontend/src/services/companyPath.js`). Đoạn đầu không thuộc `ROUTE_SEGS` coi là mã công ty; thêm route mới ở `App.jsx` thì thêm đoạn đầu vào `ROUTE_SEGS`, máy chủ cấm đặt mã công ty trùng các đoạn này.
 
 Tổng: 25 `<Route>` (23 đường dẫn, trang chủ, `*`) dẫn tới 22 trang. Trong đó 5 trang thật, 6 trang trộn, 10 trang mẫu, 1 trang nhúng ngoài.
 Phân loại dựa vào lời gọi `request` / `requestStream` thật trong code. Hai thứ dùng chung không tính:

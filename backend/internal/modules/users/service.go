@@ -36,6 +36,7 @@ type Deps struct {
 // Service: nghiệp vụ tài khoản.
 type Service struct {
 	repo      Repository
+	db        *database.DB // transaction khi đổi tên đăng nhập; nil (repo giả trong test unit) -> chạy thẳng
 	cfg       *config.Config
 	companies contracts.CompanyReader
 	sessions  contracts.SessionInvalidator
@@ -43,6 +44,11 @@ type Service struct {
 	access    contracts.AccessGranter
 	hr        contracts.HRRoleReader
 	scopes    contracts.LeadScopeManager
+	// renamers: module chủ dữ liệu lưu tên đăng nhập làm khoá (AddUsernameRenamer), gọi theo thứ tự đăng ký
+	renamers []contracts.UsernameRenamer
+	// roles: vai trò tự tạo (SetCustomRoleReader); dropper: xoá quyền riêng ở công ty cũ (SetUserAccessDropper). nil = không nối.
+	roles   contracts.CustomRoleReader
+	dropper contracts.UserAccessDropper
 }
 
 var (
@@ -50,11 +56,13 @@ var (
 	_ contracts.UserReader    = (*Service)(nil)
 	_ contracts.UserFormatter = (*Service)(nil)
 	_ contracts.UserCreator   = (*Service)(nil)
+
+	_ contracts.UsernameCascader = (*Service)(nil)
 )
 
 // New tạo service.
 func New(d Deps) *Service {
-	return &Service{repo: NewRepository(d.DB), cfg: d.Cfg, access: d.Access, hr: d.HR, scopes: d.LeadScopes}
+	return &Service{repo: NewRepository(d.DB), db: d.DB, cfg: d.Cfg, access: d.Access, hr: d.HR, scopes: d.LeadScopes}
 }
 
 // SetCompanyReader: users <- companies (getCongTy, A:340).
@@ -70,16 +78,23 @@ func (s *Service) SetRenameListener(l contracts.UserRenameListener) { s.renames 
 func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes = m }
 
 // notifyRename: sau khi đã lưu, họ tên (trim) thật sự đổi sang tên khác rỗng -> báo listener với công ty CỦA TÀI KHOẢN
-// (u = dòng trước khi sửa). Lỗi / panic chỉ ghi log, không đổi kết quả của hàm gọi.
-func (s *Service) notifyRename(ctx context.Context, u *omap.Map, newName any) {
+// (u = dòng trước khi sửa). username = tên đăng nhập SAU khi lưu (cùng lần lưu có đổi tên đăng nhập thì là tên mới: mục có
+// username đã được renamer đổi sang tên mới); rỗng = tên đang có của u. Tài khoản chưa có họ tên thì tên hiển thị cũ = tên
+// đăng nhập CŨ (u), truyền tường minh để listener không lấy nhầm tên mới. Lỗi / panic chỉ ghi log, không đổi kết quả của hàm gọi.
+func (s *Service) notifyRename(ctx context.Context, u *omap.Map, username string, newName any) {
 	if s.renames == nil || u == nil {
 		return
 	}
 	oldTen, newTen := jsval.Trim(jsval.StrOr(u.Val("ho_ten"), "")), jsval.Trim(jsval.StrOr(newName, ""))
+	if oldTen == "" {
+		oldTen = jsval.Trim(jsval.StrOr(u.Val("username"), ""))
+	}
 	if newTen == "" || newTen == oldTen {
 		return
 	}
-	username := jsval.StrOr(u.Val("username"), "")
+	if username == "" {
+		username = jsval.StrOr(u.Val("username"), "")
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Error("users", "đổi tên người phụ trách theo họ tên mới lỗi:", username, r)
@@ -165,16 +180,26 @@ func joinArr(v any) string {
 }
 
 // AdminListUsers = adminListUsers (A:311-318). Super xem toàn hệ thống, admin chỉ xem công ty mình.
+// Chỉ bản Go (2026-12-10): tài khoản super thuộc 1 công ty (migration 0086) nhưng người gọi không phải super không thấy nó.
 func (s *Service) AdminListUsers(ctx context.Context, a *actor.Actor) ([]any, error) {
-	rows, err := s.repo.ListUsers(ctx, a != nil && a.R == "super")
+	isSuper := a != nil && a.R == "super"
+	rows, err := s.repo.ListUsers(ctx, isSuper)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, len(rows))
-	for i, r := range rows {
-		out[i] = s.UserOut(r)
+	out := make([]any, 0, len(rows))
+	for _, r := range rows {
+		if !isSuper && jsval.StrictEquals(r.Val("role"), "super") {
+			continue
+		}
+		out = append(out, s.UserOut(r))
 	}
 	return out, nil
+}
+
+// ctEmpty (chỉ bản Go, 2026-12-10): congTyId gửi lên rỗng (null, undefined, false, 0, "", chỉ khoảng trắng) - như companies.
+func ctEmpty(v any) bool {
+	return jsval.IsNullish(v) || !jsval.Truthy(v) || strings.TrimSpace(jsval.ToString(v)) == ""
 }
 
 // AdminListUsersGated (chỉ bản Go, M14.7): như AdminListUsers; subadmin chỉ thấy nhân viên công ty mình và chính mình.
@@ -193,7 +218,7 @@ func (s *Service) AdminListUsersGated(ctx context.Context, a *actor.Actor) ([]an
 	return keep, nil
 }
 
-// AdminCreateUser =adminCreateUser (A:319-362).
+// AdminCreateUser =adminCreateUser (A:319-362). Chỉ bản Go (2026-12-10): tài khoản không phải super nhận tên "<tên>.<mã công ty>".
 func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
 	username := toLowerCase(jsval.Trim(jsval.StrOr(data.Val("username"), "")))
 	if !reUsername.MatchString(username) {
@@ -212,30 +237,6 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 	if !jsval.Truthy(ctID) {
 		return nil, apperr.New(msgNoCompany)
 	}
-	dup, err := s.repo.UsersByUsername(ctx, username)
-	if err != nil {
-		return nil, err
-	}
-	if len(dup) > 0 {
-		return nil, apperr.New(`Tên đăng nhập "` + username + `" đã có người dùng — chọn tên khác`)
-	}
-	if err := s.creatorNameFree(ctx, username); err != nil {
-		return nil, err
-	}
-	// Không vượt số user của gói dịch vụ
-	ct, err := s.companies.GetCongTy(ctx, ctID)
-	if err != nil {
-		return nil, err
-	}
-	if ct != nil && jsval.ToNumber(ct.Val("gioiHanUser")) > 0 {
-		cur, err := s.repo.CompanyUserIDs(ctx, ctID)
-		if err != nil {
-			return nil, err
-		}
-		if float64(len(cur)) >= jsval.ToNumber(ct.Val("gioiHanUser")) {
-			return nil, apperr.New("Đã đạt giới hạn " + jsval.ToString(ct.Val("gioiHanUser")) + " tài khoản của gói. Liên hệ để nâng gói.")
-		}
-	}
 	// Chỉ super mới tạo được super admin
 	role := "staff"
 	switch {
@@ -247,6 +248,48 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 		role = "admin"
 	case jsval.StrictEquals(data.Val("role"), actor.RoleSubAdmin): // chỉ bản Go (M14.7); giữ perms như nhân viên
 		role = actor.RoleSubAdmin
+	}
+	// Công ty đích: mã (đuôi tên đăng nhập) + giới hạn số user của gói
+	var ct *omap.Map
+	if s.companies != nil {
+		var err error
+		if ct, err = s.companies.GetCongTy(ctx, ctID); err != nil {
+			return nil, err
+		}
+	}
+	// Chỉ bản Go (2026-12-10): tài khoản không phải super có tên "<tên>.<mã công ty>" - chưa có đuôi thì máy chủ tự nối
+	if role != "super" {
+		var err error
+		if username, err = ctUsername(username, maOf(ct)); err != nil {
+			return nil, err
+		}
+	}
+	dup, err := s.repo.UsersByUsername(ctx, username)
+	if err != nil {
+		return nil, err
+	}
+	if len(dup) > 0 {
+		return nil, apperr.New(msgUsernameDup(username))
+	}
+	if err := s.creatorNameFree(ctx, username); err != nil {
+		return nil, err
+	}
+	// Không vượt số user của gói dịch vụ
+	if ct != nil && jsval.ToNumber(ct.Val("gioiHanUser")) > 0 {
+		cur, err := s.repo.CompanyUserIDs(ctx, ctID)
+		if err != nil {
+			return nil, err
+		}
+		// Chỉ bản Go (2026-12-10): tài khoản super thuộc công ty (migration 0086) nhưng không chiếm suất của gói
+		n := 0
+		for _, r := range cur {
+			if !jsval.StrictEquals(r.Val("role"), "super") {
+				n++
+			}
+		}
+		if float64(n) >= jsval.ToNumber(ct.Val("gioiHanUser")) {
+			return nil, apperr.New("Đã đạt giới hạn " + jsval.ToString(ct.Val("gioiHanUser")) + " tài khoản của gói. Liên hệ để nâng gói.")
+		}
 	}
 	perms := ""
 	if role != "admin" && role != "super" {
@@ -271,7 +314,8 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 			return nil, err
 		}
 	}
-	s.Audit(ctx, a, "create_user", "Tạo tài khoản "+username+" ("+role+")", nil)
+	// nhật ký vào công ty của tài khoản mới (super tạo cho công ty khác không rơi về công ty của super)
+	s.Audit(ctx, a, "create_user", "Tạo tài khoản "+username+" ("+role+")", ctID)
 	if len(res) == 0 {
 		return nil, apperr.New("Cannot read properties of undefined (reading 'id')")
 	}
@@ -297,8 +341,12 @@ func (s *Service) targetUser(ctx context.Context, a *actor.Actor, id any) (*omap
 }
 
 // keepLastAdmin = keepLastAdmin_ (A:373-379): không để công ty mất admin đang hoạt động cuối cùng.
+// Chỉ bản Go (2026-12-14): tài khoản chưa thuộc công ty nào -> không có công ty cần giữ admin, cho qua.
 func (s *Service) keepLastAdmin(ctx context.Context, u *omap.Map) error {
 	if !jsval.StrictEquals(u.Val("role"), "admin") || jsval.StrictEquals(u.Val("active"), false) {
+		return nil
+	}
+	if !jsval.Truthy(u.Val("cong_ty_id")) {
 		return nil
 	}
 	admins, err := s.repo.ActiveAdmins(ctx, u.Val("cong_ty_id"))
@@ -357,9 +405,16 @@ func (s *Service) AdminUpdateUser(ctx context.Context, a *actor.Actor, id any, f
 	if fields.Has("phongBan") {
 		patch.Set("phong_ban", jsval.Trim(jsval.StrOr(fields.Val("phongBan"), "")))
 	}
-	// Chỉ super được chuyển tài khoản sang công ty khác
+	// Chỉ super được chuyển tài khoản sang công ty khác; không được gỡ công ty (mọi tài khoản phải thuộc 1 công ty)
 	if fields.Has("congTyId") && a.R == "super" {
-		patch.Set("cong_ty_id", jsval.Or(fields.Val("congTyId"), nil))
+		if ctEmpty(fields.Val("congTyId")) {
+			return nil, apperr.New(msgCtRequired)
+		}
+		patch.Set("cong_ty_id", strings.TrimSpace(jsval.ToString(fields.Val("congTyId"))))
+	}
+	// Tên đăng nhập (chỉ bản Go, 2026-12-10; Node bỏ qua khoá này): đổi tên / chuyển công ty theo đuôi mã công ty
+	if err := s.renameUsername(ctx, u, fields, patch); err != nil {
+		return nil, err
 	}
 	// Email: đường chỉ bản Go (M14.1) - Node bỏ qua khoá này khi sửa
 	if fields.Has("email") {
@@ -378,15 +433,9 @@ func (s *Service) AdminUpdateUser(ctx context.Context, a *actor.Actor, id any, f
 	if patch.Len() == 0 {
 		return omap.Of("ok", true), nil
 	}
-	res, err := s.repo.UpdateUser(ctx, id, patch)
+	res, err := s.saveUser(ctx, u, id, patch)
 	if err != nil {
-		if !phongBanColErr(err) {
-			return nil, permsColErr(err)
-		}
-		patch.Delete("phong_ban")
-		if res, err = s.repo.UpdateUser(ctx, id, patch); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	s.forgetSession(id)
 	// res[0] && res[0].username: không có dòng nào -> in "undefined"
@@ -395,10 +444,15 @@ func (s *Service) AdminUpdateUser(ctx context.Context, a *actor.Actor, id any, f
 		name = res[0].Val("username")
 	}
 	js, _ := omap.MarshalString(patch)
-	s.Audit(ctx, a, "update_user", "Sửa tài khoản "+jsval.ToString(name)+" "+js, nil)
+	// nhật ký vào công ty của tài khoản (sau khi sửa: super chuyển công ty thì ghi vào công ty mới)
+	auditCt := u.Val("cong_ty_id")
+	if patch.Has("cong_ty_id") {
+		auditCt = patch.Val("cong_ty_id")
+	}
+	s.Audit(ctx, a, "update_user", "Sửa tài khoản "+jsval.ToString(name)+" "+js, auditCt)
 	if len(res) > 0 {
 		if patch.Has("ho_ten") {
-			s.notifyRename(ctx, u, patch.Val("ho_ten"))
+			s.notifyRename(ctx, u, jsval.StrOr(patch.Val("username"), ""), patch.Val("ho_ten"))
 		}
 		return s.UserOut(res[0]), nil
 	}
@@ -449,7 +503,7 @@ func (s *Service) UpdateMyProfile(ctx context.Context, a *actor.Actor, fields *o
 	js, _ := omap.MarshalString(patch)
 	s.Audit(ctx, a, "update_profile", "Tự sửa hồ sơ "+js, nil)
 	if patch.Has("ho_ten") {
-		s.notifyRename(ctx, u, patch.Val("ho_ten"))
+		s.notifyRename(ctx, u, "", patch.Val("ho_ten"))
 	}
 	return s.UserOut(res[0]), nil
 }
@@ -526,7 +580,7 @@ func (s *Service) AdminSetPassword(ctx context.Context, a *actor.Actor, id any, 
 			return nil, err
 		}
 	}
-	s.Audit(ctx, a, "reset_password", "Đặt lại mật khẩu cho "+jsval.ToString(u.Val("username")), nil)
+	s.Audit(ctx, a, "reset_password", "Đặt lại mật khẩu cho "+jsval.ToString(u.Val("username")), u.Val("cong_ty_id"))
 	return omap.Of("ok", true), nil
 }
 
@@ -550,7 +604,7 @@ func (s *Service) AdminSetActive(ctx context.Context, a *actor.Actor, id any, ac
 	if on {
 		action, verb = "unlock_user", "Mở khóa "
 	}
-	s.Audit(ctx, a, action, verb+jsval.ToString(u.Val("username")), nil)
+	s.Audit(ctx, a, action, verb+jsval.ToString(u.Val("username")), u.Val("cong_ty_id"))
 	return omap.Of("ok", true), nil
 }
 
@@ -573,7 +627,7 @@ func (s *Service) AdminDeleteUser(ctx context.Context, a *actor.Actor, id any) (
 		return nil, err
 	}
 	s.forgetSession(id)
-	s.Audit(ctx, a, "delete_user", "Xóa tài khoản "+jsval.ToString(u.Val("username")), nil)
+	s.Audit(ctx, a, "delete_user", "Xóa tài khoản "+jsval.ToString(u.Val("username")), u.Val("cong_ty_id"))
 	return omap.Of("ok", true), nil
 }
 

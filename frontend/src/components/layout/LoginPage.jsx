@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useWorkSession } from '../../services/workSession'
+import { splitPath } from '../../services/companyPath'
 import logo from '../../assets/logo/dezon-pro-logo-white.svg'
 import './AppGate.css'
 
@@ -14,6 +15,8 @@ export default function LoginPage() {
   const [err, setErr] = useState(error || '')
   const userRef = useRef(null)
   const pwRef = useRef(null)
+  // URL có tiền tố công ty (/decox/qs): chỉ dùng làm ví dụ trong gợi ý, KHÔNG tự nối đuôi vào tên gõ (tài khoản cũ không đuôi vẫn phải vào được)
+  const slug = splitPath(window.location.pathname).slug
 
   useEffect(() => { setErr(error || '') }, [error])
   useEffect(() => { const t = setTimeout(() => userRef.current && userRef.current.focus(), 60); return () => clearTimeout(t) }, [])
@@ -45,7 +48,10 @@ export default function LoginPage() {
           <div className="dz-login-field">
             <svg className="dz-login-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
             <input ref={userRef} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Tên đăng nhập"
-              value={user} onChange={e => setUser(e.target.value)} />
+              value={user} onChange={e => setUser(e.target.value)} aria-describedby="dz-login-hint" />
+          </div>
+          <div id="dz-login-hint" className="dz-login-sub dz-login-hint">
+            {slug ? 'Tên đăng nhập có dạng ten.macongty (vd: dung.' + slug + '), hoặc dùng email.' : 'Tên đăng nhập có dạng ten.macongty, hoặc dùng email.'}
           </div>
           <div className="dz-login-field">
             <svg className="dz-login-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>

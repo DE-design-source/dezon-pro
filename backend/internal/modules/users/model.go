@@ -10,6 +10,9 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 )
 
+// Chỉ bản Go (2026-12-10): mọi tài khoản phải thuộc 1 công ty (users.company_id NOT NULL, migration 0086).
+const msgCtRequired = "Tài khoản phải thuộc một công ty — chọn công ty rồi lưu lại."
+
 // Thông báo lỗi - nguyên văn của server/auth.js.
 const (
 	msgUsername   = "Tên đăng nhập ≥3 ký tự (chữ thường, số, . _ -)"

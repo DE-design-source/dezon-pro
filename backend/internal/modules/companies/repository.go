@@ -14,12 +14,22 @@ type Repository interface {
 	CongTyByMa(ctx context.Context, ma string) ([]*omap.Map, error)
 	// ListCongTy: order ngay_tao.desc, limit 500 (A:115).
 	ListCongTy(ctx context.Context) ([]*omap.Map, error)
-	// UserRefs: id, cong_ty_id, active của mọi tài khoản, limit 5000 (A:116).
+	// UserRefs: id, cong_ty_id, active (+ role, chỉ bản Go: không đếm super) của mọi tài khoản, limit 5000 (A:116).
 	UserRefs(ctx context.Context) ([]*omap.Map, error)
 	// UserIDsByName: kiểm tra trùng tên đăng nhập (A:143).
 	UserIDsByName(ctx context.Context, username string) ([]*omap.Map, error)
 	// UsersOfCongTy: order created_at.asc, limit 500 (A:159-160).
 	UsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error)
+	// SuperUsersOfCongTy (chỉ bản Go): tối đa 1 tài khoản role super của công ty, để chặn xoá công ty đang chứa super.
+	SuperUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error)
+	// TenUsersOfCongTy (chỉ bản Go): id, username, role của mọi tài khoản thuộc công ty (không giới hạn số dòng) - đổi đuôi tên khi đổi mã.
+	TenUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error)
+	// UsersByNames (chỉ bản Go): id, username của các tài khoản (mọi công ty) có tên nằm trong danh sách.
+	UsersByNames(ctx context.Context, names []string) ([]*omap.Map, error)
+	// DoiTenUser (chỉ bản Go): đổi username của tài khoản id.
+	DoiTenUser(ctx context.Context, id any, username string) error
+	// LaCongTyChinh (chỉ bản Go): công ty id có cờ la_cong_ty_chinh (migration 0087) không, để chặn xoá công ty chính.
+	LaCongTyChinh(ctx context.Context, id any) (bool, error)
 	InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error)
 	UpdateCongTy(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error)
 	// RemoveTenantRows: xoá dòng của 1 bảng theo bộ lọc cong_ty_id (A:206).

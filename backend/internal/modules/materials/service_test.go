@@ -773,7 +773,7 @@ func TestCopySharedProduct(t *testing.T) {
 				return []*omap.Map{omap.Of("id", "U2", "perms", c.perms)}
 			case table == "cong_ty" && filter == "id=eq.c1":
 				return []*omap.Map{omap.Of("id", "c1", "dung_sp_dezon", c.dungKho)}
-			case table == "cong_ty" && filter == "ma=eq.dezon":
+			case table == "cong_ty" && filter == "la_cong_ty_chinh=is.true":
 				return []*omap.Map{omap.Of("id", "dz")}
 			case table == "db_san_pham" && noScope:
 				if !c.coSP || filter != "id=eq.55&cong_ty_id=eq.dz" {
@@ -866,7 +866,7 @@ func TestCopySharedProductNhanh(t *testing.T) {
 		{name: "đèn có kích thước", a: admin, src: denKT, dup: strings.TrimSuffix(dupDen, ")") + ",kich_thuoc.eq.%22D90%22)"},
 		{name: "lỗi đọc công ty", a: admin, src: den, loi: "boom",
 			selErr: func(table, filter string) error {
-				if table == "cong_ty" && filter == "ma=eq.dezon" {
+				if table == "cong_ty" && filter == "la_cong_ty_chinh=is.true" {
 					return errors.New("boom")
 				}
 				return nil
@@ -905,7 +905,7 @@ func TestCopySharedProductNhanh(t *testing.T) {
 				return []*omap.Map{omap.Of("id", "U2", "perms", c.perms)}
 			case table == "cong_ty" && filter == "id=eq.c1":
 				return []*omap.Map{omap.Of("id", "c1", "dung_sp_dezon", true, "tinh_nang", c.tinhNang)}
-			case table == "cong_ty" && filter == "ma=eq.dezon":
+			case table == "cong_ty" && filter == "la_cong_ty_chinh=is.true":
 				return []*omap.Map{omap.Of("id", "dz")}
 			case table == "db_san_pham" && noScope:
 				return []*omap.Map{c.src.Clone()}
@@ -963,7 +963,7 @@ func TestGhepKhoChungKichThuoc(t *testing.T) {
 		switch {
 		case table == "cong_ty" && filter == "id=eq.c1":
 			return []*omap.Map{omap.Of("id", "c1", "dung_sp_dezon", true)}
-		case table == "cong_ty" && filter == "ma=eq.dezon":
+		case table == "cong_ty" && filter == "la_cong_ty_chinh=is.true":
 			return []*omap.Map{omap.Of("id", "dz")}
 		case table == "db_san_pham" && noScope:
 			return shared
@@ -1029,7 +1029,7 @@ func TestCopySharedProductDB(t *testing.T) {
 	defer db.Close()
 	root := tenant.With(context.Background(), tenant.Ctx{Role: "super"})
 	ns := database.Opt{NoScope: true}
-	dz, err := db.Select(root, "cong_ty", database.SelectOpt{Filter: database.Eq("ma", "dezon"), Limit: 1, NoScope: true})
+	dz, err := db.Select(root, "cong_ty", database.SelectOpt{Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
 	if err != nil || len(dz) == 0 {
 		t.Skipf("qspro_gotest không có công ty dezon: %v", err)
 	}

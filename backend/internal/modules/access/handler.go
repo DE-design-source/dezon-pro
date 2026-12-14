@@ -27,6 +27,33 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Quyền thực của tài khoản đang đăng nhập -> {grants, grantable} (grantable: super = mọi quyền, admin và Admin (subadmin) = quyền của mình, nhân viên = {}); " +
 			"module có mục nhỏ bị bỏ thì kèm khoá \"!\" {tab: {mục: [thao tác]}}",
 	})
+	roleGrantsField := rpc.GoField{Name: "grants", In: "body", Type: "object",
+		Desc: `cùng dạng grants của PUT /users/:id/access (null / thiếu = không quyền nào); module không gửi "!" thì giữ danh sách đang lưu`}
+	roleIDField := rpc.GoField{Name: "id", In: "path", Type: "string", Required: true, Desc: "id vai trò"}
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessRoles", Method: "GET", Path: "/access/roles", Perm: rpc.Super, Tag: tag,
+		Summary: "Vai trò tự tạo (dùng chung mọi công ty) -> {roles: [{id, name, baseRole (admin | subadmin | staff), grants, sortOrder, " +
+			"userIds: [id tài khoản đang theo vai trò]}]}",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessCreateRole", Method: "POST", Path: "/access/roles", Perm: rpc.Super, Tag: tag,
+		Summary: "Tạo vai trò -> {role}. Tên trùng (không phân biệt hoa thường) -> 409; cấp gốc cố định sau khi tạo",
+		Fields: []rpc.GoField{{Name: "name", In: "body", Type: "string", Required: true, Desc: "tên vai trò (tối đa 80 ký tự)"},
+			{Name: "baseRole", In: "body", Type: "string", Required: true, Desc: "admin | subadmin | staff"}, roleGrantsField,
+			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị (thiếu = xếp cuối)"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessUpdateRole", Method: "PATCH", Path: "/access/roles/:id", Perm: rpc.Super, Tag: tag,
+		Summary: "Sửa tên / quyền / thứ tự của vai trò (chỉ đụng khoá gửi lên; có hiệu lực ngay với mọi tài khoản theo vai trò) -> {role}. " +
+			"baseRole khác cấp đang lưu -> 400",
+		Fields: []rpc.GoField{roleIDField, {Name: "name", In: "body", Type: "string", Desc: "tên mới"}, roleGrantsField,
+			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessDeleteRole", Method: "DELETE", Path: "/access/roles/:id", Perm: rpc.Super, Tag: tag,
+		Summary: "Xoá vai trò -> {id}. Còn tài khoản theo vai trò -> 409",
+		Fields:  []rpc.GoField{roleIDField},
+	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "companyAccess", Method: "GET", Path: "/companies/:id/access", Perm: rpc.Super, Tag: tag,
 		Summary: "Trần quyền của 1 công ty -> {grants: đã đặt | null (theo tính năng công ty), effective}",
@@ -88,6 +115,22 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g.GET("/catalog", func(c *gin.Context) { response.OK(c, s.CatalogOut()) })
 	g.GET("/me", func(c *gin.Context) {
 		r, err := s.Me(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.GET("/roles", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.Roles(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.POST("/roles", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.CreateRole(c.Request.Context(), actor.FromGin(c), middleware.BodyMap(c))
+		response.Result(c, r, err)
+	})
+	g.PATCH("/roles/:id", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.UpdateRole(c.Request.Context(), actor.FromGin(c), c.Param("id"), middleware.BodyMap(c))
+		response.Result(c, r, err)
+	})
+	g.DELETE("/roles/:id", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.DeleteRole(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	v1.GET("/companies/:id/access", middleware.RequireSuper(), func(c *gin.Context) {

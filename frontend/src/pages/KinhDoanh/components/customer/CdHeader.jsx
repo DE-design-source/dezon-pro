@@ -6,6 +6,7 @@ import { fmtTy, phoneNorms } from '../../utils'
 import { notifCount } from '../../../QS/api/qsApi'
 import { isAbort } from '../../../QS/api/http'
 import { leadOwner, fmtSince } from './CdOwners'
+import { fullUrl } from '../../../../services/companyPath'
 
 /* Header trang khách hàng dạng dashboard (dải tràn viền nền gradient, CSS .cd-h-* trong customer.css):
    tên, tóm tắt, Mức độ (sao), Quản lý / người phụ trách chính (chỉ chữ, viền trái mờ), giai đoạn + dải 9 bước,
@@ -60,10 +61,10 @@ export default function CdHeader({ lead: l, onBack, onMove, readOnly }) {
   const geoMap = useKdMap('geo')
   const projNameMap = useKdMap('projName')
   const id = String(l.id)
-  /* Sao chép link riêng của khách (/kinh-doanh/<mã khách>) để gửi nhân viên */
+  /* Sao chép link riêng của khách (/<mã công ty>/kinh-doanh/<mã khách>) để gửi nhân viên */
   const [copied, setCopied] = useState(false)
   const copyLink = async () => {
-    const url = window.location.origin + '/kinh-doanh/' + encodeURIComponent(id)
+    const url = fullUrl('/kinh-doanh/' + encodeURIComponent(id))
     let ok = false
     try { await navigator.clipboard.writeText(url); ok = true } catch {
       try { const ta = document.createElement('textarea'); ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove() } catch { ok = false }
@@ -124,7 +125,7 @@ export default function CdHeader({ lead: l, onBack, onMove, readOnly }) {
       </div>
       <div className="cd-h-acts">
         <NotifBadge leadId={id} />
-        <button type="button" className="cd-hbtn" onClick={copyLink} title={'Sao chép link khách này để gửi nhân viên: ' + window.location.origin + '/kinh-doanh/' + id}>{copied ? 'Đã chép link' : 'Sao chép link'}</button>
+        <button type="button" className="cd-hbtn" onClick={copyLink} title={'Sao chép link khách này để gửi nhân viên: ' + fullUrl('/kinh-doanh/' + id)}>{copied ? 'Đã chép link' : 'Sao chép link'}</button>
         {phone
           ? <a className="cd-hbtn zalo" href={'https://zalo.me/' + phone} target="_blank" rel="noopener noreferrer" title={'Zalo ' + phone}>Nhắn tin Zalo</a>
           : <button type="button" className="cd-hbtn zalo" disabled title="Khách chưa có số điện thoại">Nhắn tin Zalo</button>}

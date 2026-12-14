@@ -203,6 +203,17 @@ func (s *Server) modules() []Module {
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc})
+	// Đổi tên đăng nhập (admin sửa / super chuyển công ty / super đổi mã công ty): dữ liệu lưu tên đăng nhập làm khoá đổi theo
+	// trong cùng transaction (luật ẩn giá theo người tạo, dự án của mình, nháp nhập, phiếu IT, người phụ trách...).
+	// delivery chưa cài UsernameRenamer: thêm delivSvc vào đây khi có.
+	for _, r := range []contracts.UsernameRenamer{matSvc, estSvc, projSvc, itSvc, salesSvc} {
+		usersSvc.AddUsernameRenamer(r)
+	}
+	compSvc.SetUsernameCascader(usersSvc)
+	// Vai trò tự tạo + kéo thả tài khoản giữa công ty / vai trò (chỉ super): users đọc cấp gốc của vai trò và xoá phân quyền
+	// riêng ở công ty cũ khi tài khoản rời công ty, qua module access.
+	usersSvc.SetCustomRoleReader(accessSvc)
+	usersSvc.SetUserAccessDropper(accessSvc)
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc

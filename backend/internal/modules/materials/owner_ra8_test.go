@@ -61,7 +61,7 @@ func comboRepo(dungKho bool) *pcRepo {
 			if filter == "id=eq.c1" {
 				return []*omap.Map{omap.Of("id", "c1", "dung_sp_dezon", dungKho)}
 			}
-			if filter == "ma=eq.dezon" {
+			if filter == "la_cong_ty_chinh=is.true" {
 				return []*omap.Map{omap.Of("id", "dz", "ma", "dezon")}
 			}
 		}

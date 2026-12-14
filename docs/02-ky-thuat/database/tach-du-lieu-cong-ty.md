@@ -154,10 +154,10 @@ flowchart TD
 
 | Trường hợp | Cách làm | File |
 |---|---|---|
-| Super chưa chọn công ty | `TenantID` rỗng: không lọc, thấy toàn hệ thống | `shared/tenant/tenant.go:64-68` |
+| Super không "Xem như" | Từ migration 0086 super cũng thuộc một công ty (mặc định công ty chính: cờ `companies.is_main`, migration 0087): `TenantID` = công ty của super, lọc như mọi tài khoản; công ty khác xem bằng "Xem như" (header `x-view-company`). Nhánh `TenantID` rỗng (không lọc, thấy toàn hệ thống) không còn xảy ra với phiên hợp lệ | `shared/tenant/tenant.go` |
 | Bỏ lọc có chủ đích (`NoScope: true`) | Chỉ dùng cho truy cập xuyên công ty thật sự: đăng nhập, phiên, Super quản lý công ty và tài khoản, báo cáo của Super, đọc gói tính năng của công ty | `modules/auth`, `companies`, `users`, `reports` (`postgres.go`) |
-| Kho sản phẩm chung của Dezon | Công ty có `has_dezon_catalog_access` được đọc thêm sản phẩm có `company_id` = Dezon, chỉ đọc | `modules/materials/service_catalog.go:72-84` |
-| Cài đặt công ty `__cty` | Dữ liệu dùng chung của công ty (vd `mkAds`, `kdOptions`) lưu trong `company_settings` theo `company_id`; Super chưa chọn công ty đọc dòng `company_id IS NULL` | `modules/projects/service_data.go`, `projects/postgres.go:84-95` |
+| Kho sản phẩm chung của Dezon | Công ty có `has_dezon_catalog_access` được đọc thêm sản phẩm có `company_id` = công ty chính, chỉ đọc. Từ migration 0087 công ty chính nhận theo cờ `companies.is_main` (`la_cong_ty_chinh=is.true`), không theo mã `dezon`, nên super sửa được mã công ty | `modules/materials/service_catalog.go:72-84` |
+| Cài đặt công ty `__cty` | Dữ liệu dùng chung của công ty (vd `mkAds`, `kdOptions`) lưu trong `company_settings` theo `company_id`; Super chưa chọn công ty đọc theo công ty của mình (từ migration 0086 mọi tài khoản, kể cả super, thuộc một công ty) | `modules/projects/service_data.go`, `projects/postgres.go:84-95` |
 | Sản phẩm nhiều ngành | Đọc qua view `product_catalog`; ghi tách vào `products` + 6 bảng `product_*_specs` (khoá `product_id`, công ty theo `products`) | `db-map.json` (`view`, `parts`) |
 | Chat | Module `chat` viết SQL thô qua `DB.Pool()`; bảng `chat_*` không đi qua cơ chế lọc này | `backend/internal/modules/chat` |
 | Xoá công ty | Khoá ngoại `company_id ... ON DELETE CASCADE` + thứ tự xoá bảng trong `tenantTablesOrder` | `modules/companies` |
