@@ -170,11 +170,11 @@
     {"n": "s_staff_deleted", "fn": "$sessionActor", "args": ["{{login_staff_new_pw.token}}"]},
     {"n": "me_staff_deleted", "as": "staff", "fn": "me", "args": []},
     {"n": "adm_create", "as": "admin", "fn": "adminCreateUser", "args": [{"username": "zz_authusers_{{P}}_made", "password": "tạo-mới-1", "perms": ["sp_edit"], "phongBan": "QS"}]},
-    {"n": "login_created", "fn": "login", "args": ["zz_authusers_{{P}}_made", "tạo-mới-1"]},
+    {"n": "login_created", "fn": "login", "args": ["zz_authusers_{{P}}_made.zz-authusers-{{P}}-main", "tạo-mới-1"]},
     {"n": "s_created", "fn": "$sessionActor", "args": ["{{login_created.token}}"]},
     {"n": "adm_reset_pw", "as": "admin", "fn": "adminSetPassword", "args": ["{{adm_create.id}}", "đặt-lại-2"]},
-    {"n": "login_created_old_pw", "fn": "login", "args": ["zz_authusers_{{P}}_made", "tạo-mới-1"]},
-    {"n": "login_created_new_pw", "fn": "login", "args": ["zz_authusers_{{P}}_made", "đặt-lại-2"]},
+    {"n": "login_created_old_pw", "fn": "login", "args": ["zz_authusers_{{P}}_made.zz-authusers-{{P}}-main", "tạo-mới-1"]},
+    {"n": "login_created_new_pw", "fn": "login", "args": ["zz_authusers_{{P}}_made.zz-authusers-{{P}}-main", "đặt-lại-2"]},
     {"n": "log_admin", "as": "admin", "fn": "getAuditLog", "args": [500]},
 
     {"n": "final", "fn": "$snapshot", "args": []}

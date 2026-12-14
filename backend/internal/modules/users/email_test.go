@@ -136,3 +136,18 @@ func TestReEmail(t *testing.T) {
 		t.Fatal("reEmail khác /^[^\\s@]+@[^\\s@]+$/")
 	}
 }
+
+// Mọi tài khoản phải thuộc 1 công ty: super gửi congTyId rỗng / null -> lỗi, không ghi gì.
+func TestAdminUpdateUserCtRequired(t *testing.T) {
+	sa := &actor.Actor{UID: "s", U: "sa", R: "super"}
+	for _, v := range []any{nil, "", false} {
+		r := &emailRepo{user: omap.Of("id", "u1", "username", "nv", "role", "staff", "cong_ty_id", "c1", "email", "")}
+		_, err := (&Service{repo: r}).AdminUpdateUser(context.Background(), sa, "u1", omap.Of("congTyId", v, "hoTen", "A"))
+		if err == nil || err.Error() != msgCtRequired {
+			t.Errorf("congTyId=%#v: lỗi = %v, muốn %q", v, err, msgCtRequired)
+		}
+		if len(r.patches) != 0 {
+			t.Errorf("congTyId=%#v: lỗi mà vẫn ghi: %s", v, js(r.patches))
+		}
+	}
+}

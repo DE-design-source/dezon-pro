@@ -1,6 +1,6 @@
 package sales
 
-// Vua Thầu (migration 0062): bid.vuathau.com.vn liệt kê khách của công ty Dezon đang ở tab "Mời thầu" (công tắc Mời thầu ở trang
+// Vua Thầu (migration 0062): bid.vuathau.com.vn liệt kê khách của công ty chính (companies.is_main, migration 0087) đang ở tab "Mời thầu" (công tắc Mời thầu ở trang
 // khách hàng = cài đặt công ty kdOptions khoá moiThau {mã khách: {by, at, stage, stageBy, stageAt}}), đọc GET /api/v1/public/bids
 // (không đăng nhập). Nhà thầu đăng ký trên trang đó được ghi về qua POST /api/v1/public/bids/:id/registrations (header X-Bid-Key
 // = BID_SYNC_KEY) và hiện ở thẻ Mời thầu (GET /sales/leads/:id/bid-registrations). Hợp đồng API: SPEC.md của repo DE-design-source/moi-thau.
@@ -25,10 +25,7 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-const (
-	bidCompany = "dezon" // mã công ty (companies.code) có dự án mời thầu công khai
-	bidDays    = 30      // hạn đóng thầu mặc định: 30 ngày sau ngày gạt Mời thầu
-)
+const bidDays = 30 // hạn đóng thầu mặc định: 30 ngày sau ngày gạt Mời thầu
 
 var (
 	// khoá chữ của giao diện -> cột trong code
@@ -66,10 +63,10 @@ func bidFields(b, p *omap.Map) error {
 	return nil
 }
 
-// dezonCtx: route công khai không có phiên -> ctx gắn công ty mã 'dezon', mọi lệnh sau đó tự lọc theo đúng công ty này
-// (TenantTables). Chưa có công ty Dezon -> ok false.
-func (s *Service) dezonCtx(ctx context.Context) (context.Context, bool, error) {
-	id, err := s.repo.CompanyIDByCode(ctx, bidCompany)
+// mainCtx: route công khai không có phiên -> ctx gắn công ty chính (cờ la_cong_ty_chinh, không theo mã: super đổi được mã công ty),
+// mọi lệnh sau đó tự lọc theo đúng công ty này (TenantTables). Chưa đánh dấu công ty chính -> ok false.
+func (s *Service) mainCtx(ctx context.Context) (context.Context, bool, error) {
+	id, err := s.repo.MainCompanyID(ctx)
 	if err != nil || !jsval.Truthy(id) {
 		return ctx, false, err
 	}
@@ -93,10 +90,10 @@ func (s *Service) bidMaps(ctx context.Context) (moiThau, geo, attach *omap.Map, 
 	return moiThau, geo, attach, nil
 }
 
-// PublicBids: GET /api/v1/public/bids (công khai) - khách của công ty Dezon đang ở tab Mời thầu, mới gạt trước.
+// PublicBids: GET /api/v1/public/bids (công khai) - khách của công ty chính đang ở tab Mời thầu, mới gạt trước.
 func (s *Service) PublicBids(ctx context.Context) (any, error) {
 	out := []any{}
-	ctx, ok, err := s.dezonCtx(ctx)
+	ctx, ok, err := s.mainCtx(ctx)
 	if err != nil || !ok {
 		return out, err
 	}
@@ -346,7 +343,7 @@ func bidRegistration(b *omap.Map) (*omap.Map, error) {
 }
 
 // RegisterBid: POST /api/v1/public/bids/:id/registrations (không đăng nhập) - bid.vuathau.com.vn ghi 1 nhà thầu đăng ký.
-// Kiểm thân trước (không đụng database), rồi khoá: BID_SYNC_KEY chưa đặt / key sai -> 403. Khách phải thuộc công ty Dezon và
+// Kiểm thân trước (không đụng database), rồi khoá: BID_SYNC_KEY chưa đặt / key sai -> 403. Khách phải thuộc công ty chính và
 // đang ở tab Mời thầu, không thì 404. Trả {id}. Có BID_SHEET thì ghi thêm 1 dòng vào Lark Sheet chăm sóc (service_bid_sheet.go).
 func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body *omap.Map) (any, error) {
 	row, err := bidRegistration(body)
@@ -361,7 +358,7 @@ func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body 
 		return nil, apperr.Forbidden("Sai khoá đồng bộ Vua Thầu (X-Bid-Key)")
 	}
 	notFound := apperr.NotFound("Không tìm thấy dự án mời thầu")
-	ctx, ok, err := s.dezonCtx(ctx)
+	ctx, ok, err := s.mainCtx(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +372,7 @@ func (s *Service) RegisterBid(ctx context.Context, key string, id float64, body 
 	if !mt.Has(jsval.Str(id)) {
 		return nil, notFound
 	}
-	l, err := s.repo.GetLead(ctx, id) // ctx của Dezon: khách công ty khác -> nil
+	l, err := s.repo.GetLead(ctx, id) // ctx của công ty chính: khách công ty khác -> nil
 	if err != nil {
 		return nil, err
 	}

@@ -71,7 +71,7 @@ Tài khoản thử được tạo trong database tạm. Không gọi `sendPurcha
 
 ## 5. Kiểm thử multi-tenant
 
-Hai công ty A, B và công ty `dezon` trong database tạm.
+Hai công ty A, B và công ty chính (`is_main = true`, vd mã `dezon`) trong database tạm.
 
 | # | Ca | Mong đợi |
 |---|---|---|

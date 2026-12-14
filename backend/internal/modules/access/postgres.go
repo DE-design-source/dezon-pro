@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/jsval"
@@ -13,9 +14,15 @@ const (
 	tblGrants = "phan_quyen"
 	tblOwner  = "phan_quyen_chu"
 	tblNcc    = "quyen_ncc"
+	tblRoles  = "phan_quyen_vai_tro"
 )
 
-type pgRepo struct{ db *database.DB }
+type pgRepo struct {
+	db *database.DB
+	// noRoleCol: database chưa migrate 0088 (users chưa có cột vai_tro_id) - nhớ để không thử lại mỗi lần đọc tài khoản
+	// (chạy migration xong phải khởi động lại server như mọi cột mới).
+	noRoleCol atomic.Bool
+}
 
 // NewRepository: Repository trên tầng dữ liệu chung.
 // NoScope ở mọi lệnh: super đọc / ghi quyền của công ty bất kỳ (không theo công ty đang "xem như"), và AccessChecker
@@ -32,8 +39,18 @@ func first(rows []*omap.Map, err error) (*omap.Map, error) {
 	return rows[0], nil
 }
 
+const userCols = "id,username,role,perms,cong_ty_id"
+
 func (r *pgRepo) UserByID(ctx context.Context, id string) (*omap.Map, error) {
-	return first(r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role,perms,cong_ty_id",
+	if !r.noRoleCol.Load() {
+		row, err := first(r.db.Select(ctx, "users", database.SelectOpt{Select: userCols + ",vai_tro_id",
+			Filter: database.Eq("id", id), Limit: 1, NoScope: true}))
+		if database.CodeOf(err) != "42703" {
+			return row, err
+		}
+		r.noRoleCol.Store(true) // chưa migrate 0088: tài khoản chưa gắn vai trò nào
+	}
+	return first(r.db.Select(ctx, "users", database.SelectOpt{Select: userCols,
 		Filter: database.Eq("id", id), Limit: 1, NoScope: true}))
 }
 
@@ -236,8 +253,8 @@ func (r *pgRepo) SharedCatalogCompany(ctx context.Context, congTyID string) (str
 	if err != nil || me == nil || me.Val("dung_sp_dezon") != true {
 		return "", err
 	}
-	// NoScope: kho chung là sản phẩm của công ty mã "dezon" (như materials.spChungID)
-	dz, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", "dezon"), Limit: 1,
+	// NoScope: kho chung là sản phẩm của công ty chính (cờ la_cong_ty_chinh, như materials.spChungID); không có công ty chính thì không có kho chung
+	dz, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1,
 		NoScope: true}))
 	if err != nil || dz == nil || jsval.Str(dz.Val("id")) == congTyID {
 		return "", err
@@ -295,4 +312,84 @@ func thieuBangNcc(err error) bool {
 	}
 	m := err.Error()
 	return strings.Contains(m, "access_supplier_scopes") && strings.Contains(m, "does not exist")
+}
+
+// ---------- vai trò tự tạo (RoleRepository) ----------
+
+const roleCols = "id,ten,cap,quyen,thu_tu"
+
+func (r *pgRepo) Roles(ctx context.Context) ([]*omap.Map, error) {
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id), chỉ super đọc / ghi
+	return r.db.Select(ctx, tblRoles, database.SelectOpt{Select: roleCols, Order: "thu_tu.asc,ngay_tao.asc,id.asc", NoScope: true})
+}
+
+func (r *pgRepo) RoleByID(ctx context.Context, id string) (*omap.Map, error) {
+	if id == "" {
+		return nil, nil
+	}
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id)
+	return first(r.db.Select(ctx, tblRoles, database.SelectOpt{Select: roleCols, Filter: database.Eq("id", id), Limit: 1,
+		NoScope: true}))
+}
+
+func (r *pgRepo) InsertRole(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id)
+	return first(r.db.InsertOne(ctx, tblRoles, row, database.Opt{NoScope: true}))
+}
+
+func (r *pgRepo) UpdateRole(ctx context.Context, id string, patch *omap.Map) (*omap.Map, error) {
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id)
+	return first(r.db.Update(ctx, tblRoles, database.Eq("id", id), patch, database.Opt{NoScope: true}))
+}
+
+func (r *pgRepo) DeleteRole(ctx context.Context, id string) (bool, error) {
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id)
+	rows, err := r.db.Remove(ctx, tblRoles, database.Eq("id", id), database.Opt{NoScope: true})
+	if database.CodeOf(err) == "22P02" {
+		return false, nil
+	}
+	return len(rows) > 0, err
+}
+
+func (r *pgRepo) RoleUsers(ctx context.Context, roleID string) ([]*omap.Map, error) {
+	f := "vai_tro_id=not.is.null"
+	if roleID != "" {
+		f = database.Eq("vai_tro_id", roleID)
+	}
+	// NoScope: vai trò dùng chung mọi công ty - đếm / liệt kê tài khoản của mọi công ty (chỉ super gọi)
+	rows, err := r.db.Select(ctx, "users", database.SelectOpt{Select: "id,vai_tro_id", Filter: f, Order: "id.asc", NoScope: true})
+	if database.CodeOf(err) == "22P02" {
+		return nil, nil
+	}
+	return rows, err
+}
+
+func (r *pgRepo) DropUserAccess(ctx context.Context, congTyID, uid string) error {
+	if congTyID == "" || uid == "" { // uid rỗng = dòng trần công ty: không bao giờ xoá ở đây
+		return nil
+	}
+	return r.db.Tx(ctx, func(ctx context.Context) error {
+		// NoScope: super chuyển tài khoản giữa các công ty; công ty cũ ghi rõ trong filter
+		if _, err := r.db.Remove(ctx, tblGrants, grantFilter(congTyID, uid), database.Opt{NoScope: true}); err != nil {
+			return err
+		}
+		if _, err := r.db.Remove(ctx, tblOwner, ownerFilter(congTyID, uid), database.Opt{NoScope: true}); err != nil {
+			return err
+		}
+		_, err := r.db.Remove(ctx, tblNcc, nccFilter(congTyID, uid), database.Opt{NoScope: true})
+		return err
+	})
+}
+
+// thieuBangVaiTro: database chưa chạy migration 0088 (bảng access_roles / cột users.custom_role_id chưa có).
+func thieuBangVaiTro(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch database.CodeOf(err) {
+	case "PGRST205", "42P01":
+		return true
+	}
+	m := err.Error()
+	return (strings.Contains(m, "access_roles") || strings.Contains(m, "vai_tro")) && strings.Contains(m, "does not exist")
 }

@@ -4,6 +4,7 @@ package companies
 import (
 	"context"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,9 @@ type Service struct {
 	admins contracts.AdminLister
 	nhacMu sync.Mutex
 
+	// cascade (chỉ bản Go): đổi tên đăng nhập ở mọi bảng lưu username khi đổi mã công ty; nil (test cũ) -> bỏ qua.
+	cascade contracts.UsernameCascader
+
 	// _shareCol (A:93): nil = chưa dò; dò 1 lần rồi giữ suốt đời tiến trình, kể cả khi lần dò lỗi.
 	shareMu  sync.Mutex
 	shareCol *bool
@@ -60,6 +64,10 @@ func New(d Deps) *Service {
 	return &Service{repo: newPgRepo(d.DB), db: d.DB, cfg: d.Cfg, creator: d.UserCreator, fmtUser: d.UserFormatter,
 		auditor: d.Auditor, now: time.Now, admins: d.Admins}
 }
+
+// SetUsernameCascader (chỉ bản Go): nối trong MODULE WIRING (module users cài) - đổi mã công ty thì đổi theo tên đăng nhập
+// ở dữ liệu các module (người tạo sản phẩm, dự án, phiếu IT...), cùng transaction với việc đổi tên tài khoản.
+func (s *Service) SetUsernameCascader(c contracts.UsernameCascader) { s.cascade = c }
 
 // tx: chạy fn trong 1 transaction (D-13). Repo giả trong test unit không có DB -> chạy thẳng.
 func (s *Service) tx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -85,8 +93,14 @@ func needActor(a *actor.Actor) error {
 }
 
 func (s *Service) audit(ctx context.Context, a *actor.Actor, action, detail string) {
+	s.auditCT(ctx, a, action, detail, nil)
+}
+
+// auditCT (chỉ bản Go, 2026-12-10): ghi nhật ký vào công ty đích ct thay vì công ty đang làm việc của super, để admin
+// công ty của super không đọc được nhật ký về công ty khác. ct falsy -> như audit.
+func (s *Service) auditCT(ctx context.Context, a *actor.Actor, action, detail string, ct any) {
 	if s.auditor != nil {
-		s.auditor.Audit(ctx, a, action, detail, nil)
+		s.auditor.Audit(ctx, a, action, detail, ct)
 	}
 }
 
@@ -200,7 +214,8 @@ func (s *Service) ListCongTy(ctx context.Context, a *actor.Actor) ([]any, error)
 		id := jsval.ToString(r.Val("id"))
 		n := 0
 		for _, u := range users {
-			if jsval.ToString(u.Val("cong_ty_id")) == id {
+			// chỉ bản Go (2026-12-10): tài khoản super thuộc một công ty nhưng không tính vào số người dùng của công ty đó
+			if jsval.ToString(u.Val("cong_ty_id")) == id && u.Val("role") != "super" {
 				n++
 			}
 		}
@@ -252,6 +267,25 @@ func slugMa(s string) string {
 	return jsval.Slice(s, 0, 32)
 }
 
+// checkMaDanhRieng (chỉ bản Go, 2026-12-10): mã công ty là tiền tố đường dẫn (/<mã>/qs) nên không được trùng route của app /
+// đường dẫn máy chủ (maDanhRieng) -> 400. Mã "mau-nhap" hoặc bắt đầu bằng "mau-nhap-" cũng chặn: Caddy chuyển /mau-nhap-* sang máy chủ
+// (file mẫu nhập /mau-nhap-<ngành>.xlsx).
+func checkMaDanhRieng(ma string) error {
+	if maDanhRieng[ma] || ma == "mau-nhap" || strings.HasPrefix(ma, "mau-nhap-") {
+		return apperr.BadRequest(msgMaDanhRiengA + ma + msgMaDanhRiengB)
+	}
+	return nil
+}
+
+// tenCoDuoi (chỉ bản Go, 2026-12-10): tài khoản không phải super có tên đăng nhập dạng <tên>.<mã công ty>; tên chưa có đuôi
+// ".<mã>" thì nối thêm (cùng quy tắc module users áp khi tạo / đổi tên). Mã rỗng (dữ liệu cũ): giữ nguyên.
+func tenCoDuoi(ten, ma string) string {
+	if ma == "" || strings.HasSuffix(ten, "."+ma) {
+		return ten
+	}
+	return ten + "." + ma
+}
+
 // tinhNangStr: Array.isArray(v) ? v.join(",") : String(v) - nơi gọi tự lo giá trị falsy.
 func tinhNangStr(v any) string {
 	return jsval.ToString(v) // String(mảng) = join(",") với null / undefined thành rỗng
@@ -280,6 +314,10 @@ func (s *Service) CreateCongTy(ctx context.Context, a *actor.Actor, data any) (*
 		return nil, err
 	}
 	ma := slugMa(jsval.ToString(jsval.Or(get("ma"), ten)))
+	// chỉ bản Go: mã tự sinh từ tên trùng mã dành riêng cũng báo (không tự đổi), để super chọn mã khác
+	if err := checkMaDanhRieng(ma); err != nil {
+		return nil, err
+	}
 	dup, err := s.repo.CongTyByMa(ctx, ma)
 	if err != nil {
 		return nil, err
@@ -307,6 +345,8 @@ func (s *Service) CreateCongTy(ctx context.Context, a *actor.Actor, data any) (*
 	adminUser := adminUserOf(get("adminUser"))
 	coChu := adminUser != "" && jsval.Truthy(get("adminPass"))
 	if coChu { // kiểm tra trước để không tạo công ty mồ côi
+		// chỉ bản Go (2026-12-10): tên cuối có đuôi ".<mã>"; kiểm trùng và gửi module users đúng tên cuối (users thấy đã có đuôi nên không nối lần hai)
+		adminUser = tenCoDuoi(adminUser, ma)
 		du, err := s.repo.UserIDsByName(ctx, adminUser)
 		if err != nil {
 			return nil, err
@@ -341,7 +381,7 @@ func (s *Service) CreateCongTy(ctx context.Context, a *actor.Actor, data any) (*
 	if err != nil {
 		return nil, err
 	}
-	s.audit(ctx, a, "create_company", "Tạo công ty "+ten)
+	s.auditCT(ctx, a, "create_company", "Tạo công ty "+ten, ct.Val("id"))
 	return ct, nil
 }
 
@@ -384,6 +424,10 @@ func (s *Service) CreateCongTyUser(ctx context.Context, a *actor.Actor, congTyID
 		for i, v := range jsval.AsArray(data) {
 			d.Set(strconv.Itoa(i), v)
 		}
+	}
+	// Chỉ bản Go: mọi tài khoản phải thuộc một công ty, không để rơi về công ty khác (migration 0086).
+	if !jsval.Truthy(congTyID) || strings.TrimSpace(jsval.ToString(congTyID)) == "" {
+		return nil, apperr.New(msgCtRequired)
 	}
 	d.Set("congTyId", congTyID)
 	return s.creator.AdminCreateUser(ctx, a, d)
@@ -428,6 +472,39 @@ func (s *Service) UpdateCongTy(ctx context.Context, a *actor.Actor, id, data any
 	patch := omap.New()
 	if has("ten") {
 		patch.Set("ten", jsval.ToString(get("ten")))
+	}
+	// Chỉ bản Go (2026-12-10): super đổi được mã công ty, kể cả công ty chính (nhận ra bằng cờ la_cong_ty_chinh, không theo mã).
+	// Người khác gửi "ma" thì bỏ qua như trước.
+	var maCu, maMoi string
+	if isSuper && has("ma") {
+		ma := slugMa(jsval.ToString(get("ma"))) // cùng cách làm mã như lúc tạo (tối đa 32 ký tự)
+		rows, err := s.repo.CongTyByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, apperr.E(404, msgNotFound)
+		}
+		maCu = jsval.ToString(jsval.Or(rows[0].Val("ma"), ""))
+		if ma != maCu {
+			if ma == "" {
+				return nil, apperr.BadRequest("Mã công ty không được để trống.")
+			}
+			if err := checkMaDanhRieng(ma); err != nil {
+				return nil, err
+			}
+			dup, err := s.repo.CongTyByMa(ctx, ma)
+			if err != nil {
+				return nil, err
+			}
+			for _, r := range dup {
+				if jsval.ToString(r.Val("id")) != jsval.ToString(id) {
+					return nil, apperr.E(409, `Mã công ty "`+ma+`" đã tồn tại`) // cùng câu với lúc tạo
+				}
+			}
+			patch.Set("ma", ma)
+			maMoi = ma
+		}
 	}
 	if has("logoUrl") {
 		patch.Set("logo_url", jsval.ToString(get("logoUrl")))
@@ -480,18 +557,151 @@ func (s *Service) UpdateCongTy(ctx context.Context, a *actor.Actor, id, data any
 			truoc = rows[0]
 		}
 	}
-	res, err := s.repo.UpdateCongTy(ctx, id, patch)
+	var res []*omap.Map
+	var doiIDs []any // tài khoản đã đổi đuôi tên đăng nhập theo mã mới
+	ghi := func(ctx context.Context) error {
+		var err error
+		if res, err = s.repo.UpdateCongTy(ctx, id, patch); err != nil {
+			if maMoi != "" && database.CodeOf(err) == "23505" { // hai người cùng đổi sang một mã: uq_companies_code chặn, báo như kiểm trùng
+				return apperr.E(409, `Mã công ty "`+maMoi+`" đã tồn tại`)
+			}
+			return err
+		}
+		if maMoi != "" {
+			ctID := id // id đúng kiểu của database (client có thể gửi chuỗi)
+			if len(res) > 0 && !jsval.IsNullish(res[0].Val("id")) {
+				ctID = res[0].Val("id")
+			}
+			doiIDs, err = s.doiDuoiTen(ctx, ctID, maCu, maMoi)
+		}
+		return err
+	}
+	var err error
+	if maMoi != "" { // chỉ bản Go: đổi mã + đổi tên tài khoản trong CÙNG một transaction; audit ghi sau commit
+		err = s.tx(ctx, ghi)
+	} else {
+		err = ghi(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
+	if s.cascade != nil { // sau commit: bỏ đệm phiên để tên mới có hiệu lực ngay
+		for _, uid := range doiIDs {
+			s.cascade.ForgetUserSession(uid)
+		}
+	}
+	doiTen := len(doiIDs)
 	if len(res) > 0 {
 		s.xoaMocNeuDoiHan(ctx, id, truoc, res[0])
 	}
-	s.audit(ctx, a, "update_company", "Cập nhật công ty "+jsval.ToString(jsval.Or(patch.Val("ten"), id)))
+	var auditCt any // chỉ bản Go: super ghi nhật ký vào công ty đích; admin sửa công ty của mình như cũ
+	if isSuper {
+		auditCt = id
+		if len(res) > 0 {
+			auditCt = res[0].Val("id")
+		}
+	}
+	detail := "Cập nhật công ty " + jsval.ToString(jsval.Or(patch.Val("ten"), id))
+	if maMoi != "" {
+		detail += " (đổi mã " + maCu + " -> " + maMoi
+		if doiTen > 0 {
+			detail += ", đổi tên " + jsval.NumberToString(float64(doiTen)) + " tài khoản"
+		}
+		detail += ")"
+	}
+	s.auditCT(ctx, a, "update_company", detail, auditCt)
 	if len(res) > 0 {
 		return ctOut(res[0]), nil
 	}
 	return s.GetCongTy(ctx, id)
+}
+
+// doiDuoiTen (chỉ bản Go, 2026-12-10): super đổi mã công ty maCu -> maMoi thì mọi tài khoản của công ty có tên đuôi ".<maCu>"
+// đổi thành ".<maMoi>" (tài khoản không theo quy tắc và tài khoản super - miễn quy tắc đuôi - giữ nguyên). Chạy trong transaction
+// của UpdateCongTy. Tên mới trùng tài khoản khác (mọi công ty) hoặc còn nằm trong dữ liệu các module (s.cascade.UsernameFree báo 409)
+// -> 409 liệt kê các tên, transaction huỷ nên mã cũng không đổi.
+// Phiên đăng nhập (user_sessions) chỉ lưu user_id; tên trong phiên đọc lại từ database (auth.SessionActor, đệm 30 giây) nên phiên cũ vẫn chạy;
+// nơi gọi bỏ đệm phiên của các tài khoản trả về sau commit.
+// Mỗi tài khoản đổi tên thì đổi theo tên ở dữ liệu các module (s.cascade: người tạo sản phẩm / dự án, phiếu IT...) trong cùng transaction;
+// lỗi -> trả lỗi, transaction huỷ. Trả id các tài khoản đã đổi tên.
+func (s *Service) doiDuoiTen(ctx context.Context, id any, maCu, maMoi string) ([]any, error) {
+	if maCu == "" {
+		return nil, nil
+	}
+	rows, err := s.repo.TenUsersOfCongTy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	duoi := "." + maCu
+	var ids []any
+	var cu, moi []string
+	for _, r := range rows {
+		if jsval.StrOr(r.Val("role"), "") == "super" { // super miễn quy tắc đuôi tên: giữ nguyên tên
+			continue
+		}
+		un := jsval.StrOr(r.Val("username"), "")
+		if len(un) > len(duoi) && strings.HasSuffix(un, duoi) {
+			ids = append(ids, r.Val("id"))
+			cu = append(cu, un)
+			moi = append(moi, un[:len(un)-len(maCu)]+maMoi)
+		}
+	}
+	if len(moi) == 0 {
+		return nil, nil
+	}
+	trung, err := s.repo.UsersByNames(ctx, moi)
+	if err != nil {
+		return nil, err
+	}
+	ten := make([]string, 0, len(trung))
+	for _, r := range trung {
+		ten = append(ten, jsval.StrOr(r.Val("username"), ""))
+	}
+	if s.cascade != nil { // tên mới còn nằm trong dữ liệu các module (người tạo sản phẩm / dự án... của tài khoản đã xoá): cũng là trùng
+		daCo := map[string]bool{}
+		for _, t := range ten {
+			daCo[strings.ToLower(t)] = true
+		}
+		for _, tm := range moi {
+			if daCo[strings.ToLower(tm)] {
+				continue
+			}
+			if err := s.cascade.UsernameFree(ctx, tm); err != nil {
+				if st, _ := apperr.Status(err); st != 409 {
+					return nil, err
+				}
+				daCo[strings.ToLower(tm)] = true
+				ten = append(ten, tm)
+			}
+		}
+	}
+	if len(ten) > 0 {
+		return nil, apperr.E(409, msgDoiMaTrung(ten))
+	}
+	for i, uid := range ids {
+		if err := s.repo.DoiTenUser(ctx, uid, moi[i]); err != nil {
+			if database.CodeOf(err) == "23505" { // tài khoản trùng tên vừa được tạo song song: uq_users_lower_username chặn
+				return nil, apperr.E(409, msgDoiMaTrung([]string{moi[i]}))
+			}
+			return nil, err
+		}
+		if s.cascade != nil {
+			if err := s.cascade.CascadeUsername(ctx, id, cu[i], moi[i]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ids, nil
+}
+
+// msgDoiMaTrung: câu lỗi trùng tên khi đổi mã, liệt kê tên theo thứ tự chữ cái: "a.x", "b.x".
+func msgDoiMaTrung(ten []string) string {
+	sort.Strings(ten)
+	q := make([]string, len(ten))
+	for i, t := range ten {
+		q[i] = `"` + t + `"`
+	}
+	return msgDoiMaTrungTenA + strings.Join(q, ", ") + msgDoiMaTrungTenB
 }
 
 // DeleteCongTy: xoá toàn bộ dữ liệu của công ty rồi xoá công ty - chỉ super (A:199-211).
@@ -514,6 +724,24 @@ func (s *Service) DeleteCongTy(ctx context.Context, a *actor.Actor, id any) (*om
 	// savepoint riêng nên lệnh hỏng không làm hỏng transaction). Khác Node CHỈ khi xoá công ty lỗi (kể cả request bị
 	// huỷ giữa chừng): Node đã xoá mất dữ liệu các bảng, bản Go nay rollback hết. Audit ghi SAU commit.
 	if err := s.tx(ctx, func(ctx context.Context) error {
+		// Chỉ bản Go: công ty chính (kho sản phẩm chung, mời thầu công khai...) không xoá được. Kiểm trong cùng
+		// transaction, trước lệnh xoá đầu tiên (như kiểm super bên dưới).
+		chinh, err := s.repo.LaCongTyChinh(ctx, id)
+		if err != nil {
+			return err
+		}
+		if chinh {
+			return apperr.New(msgCongTyChinh)
+		}
+		// Chỉ bản Go: xoá công ty xoá luôn bảng users của nó, nên chặn khi còn tài khoản super (không xoá mất quản trị
+		// hệ thống).
+		sup, err := s.repo.SuperUsersOfCongTy(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(sup) > 0 {
+			return apperr.New(msgCoSuper)
+		}
 		for _, t := range tenantTablesOrder {
 			_ = s.repo.RemoveTenantRows(ctx, t, f) // bỏ qua bảng chưa có cột
 		}
@@ -522,6 +750,7 @@ func (s *Service) DeleteCongTy(ctx context.Context, a *actor.Actor, id any) (*om
 		return nil, err
 	}
 	ten := jsval.ToString(ct.Val("ten"))
-	s.audit(ctx, a, "delete_company", "Xoá công ty "+ten+" và toàn bộ dữ liệu")
+	// chỉ bản Go: nhật ký ghi vào công ty vừa xoá (audit_logs.company_id không có FK) để admin công ty của super không đọc được
+	s.auditCT(ctx, a, "delete_company", "Xoá công ty "+ten+" và toàn bộ dữ liệu", ct.Val("id"))
 	return omap.Of("ok", true, "ten", ct.Val("ten")), nil
 }

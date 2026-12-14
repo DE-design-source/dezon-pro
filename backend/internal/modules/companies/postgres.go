@@ -3,8 +3,10 @@ package companies
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -30,7 +32,7 @@ func (r *pgRepo) ListCongTy(ctx context.Context) ([]*omap.Map, error) {
 }
 
 func (r *pgRepo) UserRefs(ctx context.Context) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,cong_ty_id,active", Limit: 5000, NoScope: true})
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,cong_ty_id,active,role", Limit: 5000, NoScope: true})
 }
 
 func (r *pgRepo) UserIDsByName(ctx context.Context, username string) ([]*omap.Map, error) {
@@ -40,6 +42,60 @@ func (r *pgRepo) UserIDsByName(ctx context.Context, username string) ([]*omap.Ma
 func (r *pgRepo) UsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "users", database.SelectOpt{
 		Filter: database.Eq("cong_ty_id", congTyID), Order: "created_at.asc", Limit: 500, NoScope: true})
+}
+
+// SuperUsersOfCongTy: NoScope vì super thao tác trên công ty bất kỳ (không phải công ty đang làm việc của mình);
+// điều kiện công ty ghi tường minh ở bộ lọc.
+func (r *pgRepo) SuperUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id",
+		Filter: database.Eq("cong_ty_id", congTyID) + "&" + database.Eq("role", "super"), Limit: 1, NoScope: true})
+}
+
+// TenUsersOfCongTy: NoScope vì super đổi mã của công ty bất kỳ (không phải công ty đang làm việc của mình);
+// điều kiện công ty ghi tường minh ở bộ lọc.
+func (r *pgRepo) TenUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role",
+		Filter: database.Eq("cong_ty_id", congTyID), Order: "created_at.asc", NoScope: true})
+}
+
+// tenInChunk: số tên tối đa trong 1 bộ lọc in.(...).
+const tenInChunk = 200
+
+// UsersByNames: NoScope vì tên đăng nhập là duy nhất toàn hệ thống (uq_users_lower_username), phải xét mọi công ty.
+// Mỗi tên bọc "..." (thoát \ và ") rồi mã hoá URL để dấu phẩy, ngoặc trong tên không làm vỡ bộ lọc.
+func (r *pgRepo) UsersByNames(ctx context.Context, names []string) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for i := 0; i < len(names); i += tenInChunk {
+		end := i + tenInChunk
+		if end > len(names) {
+			end = len(names)
+		}
+		parts := make([]string, 0, end-i)
+		for _, n := range names[i:end] {
+			n = strings.ReplaceAll(strings.ReplaceAll(n, `\`, `\\`), `"`, `\"`)
+			parts = append(parts, jsval.EncodeURIComponent(`"`+n+`"`))
+		}
+		rows, err := r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username",
+			Filter: "username=in.(" + strings.Join(parts, ",") + ")", NoScope: true})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// DoiTenUser: NoScope vì tài khoản thuộc công ty đang được super sửa, không phải công ty đang làm việc; lọc theo id.
+func (r *pgRepo) DoiTenUser(ctx context.Context, id any, username string) error {
+	_, err := r.db.Update(ctx, "users", database.Eq("id", id), omap.Of("username", username), database.Opt{NoScope: true})
+	return err
+}
+
+// LaCongTyChinh: NoScope vì super thao tác trên công ty bất kỳ; điều kiện công ty ghi tường minh ở bộ lọc.
+func (r *pgRepo) LaCongTyChinh(ctx context.Context, id any) (bool, error) {
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id",
+		Filter: database.Eq("id", id) + "&la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
+	return len(rows) > 0, err
 }
 
 func (r *pgRepo) InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error) {

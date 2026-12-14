@@ -88,23 +88,17 @@ func (d *dezonEnv) company() string {
 	return id
 }
 
-// qsUser: tài khoản Dezon Pro trong công ty company ("" = không công ty, phải tự dọn - chỉ dùng cho super).
+// qsUser: tài khoản Dezon Pro trong công ty company (mọi tài khoản, kể cả super, phải thuộc một công ty - migration 0086;
+// dọn theo công ty).
 func (d *dezonEnv) qsUser(company, role, perms, name string) *actor.Actor {
 	d.t.Helper()
-	var ct any
-	if company != "" {
-		ct = company
-	}
 	var id string
 	username := "chat.thu." + strings.ReplaceAll(newUUID(), "-", "")[:12]
 	if err := d.pool.QueryRow(context.Background(), `insert into users (username, full_name, password_hash, role, permissions, company_id)
-		values ($1, $2, 'x', $3, $4, $5::uuid) returning id::text`, username, name, role, perms, ct).Scan(&id); err != nil {
+		values ($1, $2, 'x', $3, $4, $5::uuid) returning id::text`, username, name, role, perms, company).Scan(&id); err != nil {
 		d.t.Fatal(err)
 	}
-	if company == "" {
-		d.t.Cleanup(func() { _, _ = d.pool.Exec(context.Background(), `delete from users where id = $1::uuid`, id) })
-	}
-	return &actor.Actor{UID: id, U: username, R: role, CT: ct}
+	return &actor.Actor{UID: id, U: username, R: role, CT: company}
 }
 
 func (d *dezonEnv) login(a *actor.Actor) (*AuthResult, error) {
@@ -191,12 +185,17 @@ func TestDezonLoginPermsDB(t *testing.T) {
 	if !strings.Contains(err.Error(), "Tài khoản chưa được cấp quyền Chat. Nhờ quản trị viên cấp quyền.") {
 		t.Fatalf("thông báo: %v", err)
 	}
-	d.mustLogin(d.qsUser(co, "admin", "", "Quản trị"))
-	sup := d.mustLogin(d.qsUser("", "super", "", "Hệ thống"))
+	ad := d.mustLogin(d.qsUser(co, "admin", "", "Quản trị"))
+	// super không cần quyền "chat"; từ migration 0086 super là người của công ty mình (vd Decox) nên được kết bạn sẵn với
+	// đồng nghiệp đã có tài khoản chat như mọi nhân viên (ở đây chỉ có Quản trị: "Không quyền" chưa vào được chat)
+	sup := d.mustLogin(d.qsUser(co, "super", "", "Hệ thống"))
+	if d.status(sup.User.ID, ad.User.ID) != "accepted" || d.status(ad.User.ID, sup.User.ID) != "accepted" {
+		t.Fatalf("super cùng công ty phải là bạn của đồng nghiệp: %q %q", d.status(sup.User.ID, ad.User.ID), d.status(ad.User.ID, sup.User.ID))
+	}
 	var n int
 	if err := d.pool.QueryRow(context.Background(), `select count(*) from chat_friendships where user_id = $1 or friend_id = $1`,
-		sup.User.ID).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("super không có đồng nghiệp: %d %v", n, err)
+		sup.User.ID).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("super chỉ kết bạn trong công ty mình (2 dòng với Quản trị): %d %v", n, err)
 	}
 
 	off := d.qsUser(co, "staff", "chat", "Đã khoá")
@@ -419,4 +418,40 @@ func TestDezonLoginMoveCompanyDB(t *testing.T) {
 	}
 	d.mustLogin(aq)
 	both("huỷ kết bạn ở công ty mới", c.User.ID, "")
+}
+
+// Tài khoản chat của super tạo trước migration 0086 (users.company_id còn rỗng -> chat_users.qs_company_id null). Sau 0086
+// super thuộc công ty: lần đăng nhập sau chạy chuyển công ty "" -> công ty (dezonMoveTx), kết bạn đồng nghiệp, ghi
+// qs_company_id; không bỏ kết bạn ai, không tạo tài khoản chat thứ hai.
+func TestDezonLoginSuperGetsCompanyDB(t *testing.T) {
+	d := newDezonEnv(t)
+	ctx := context.Background()
+	co, other := d.company(), d.company()
+	a := d.mustLogin(d.qsUser(co, "staff", "chat", "An"))
+	c := d.mustLogin(d.qsUser(other, "staff", "chat", "Chi"))
+	sq := d.qsUser(co, "super", "", "Hệ thống")
+	var sid int64
+	if err := d.pool.QueryRow(ctx, `insert into chat_users (qs_user_id, qs_company_id, display_name) values ($1::uuid, null, 'Hệ thống')
+		returning id`, sq.UID).Scan(&sid); err != nil {
+		t.Fatal(err)
+	}
+	d.track(sid)
+	d.friends(&tu{id: sid}, &tu{id: c.User.ID}) // bạn tự kết từ trước, ở công ty khác: giữ nguyên
+
+	s := d.mustLogin(sq)
+	if s.IsNew == nil || *s.IsNew || s.User.ID != sid {
+		t.Fatalf("phải dùng lại tài khoản chat cũ: new=%v id=%d/%d", s.IsNew, s.User.ID, sid)
+	}
+	if d.status(sid, a.User.ID) != "accepted" || d.status(a.User.ID, sid) != "accepted" {
+		t.Fatalf("đồng nghiệp công ty mới: %q %q", d.status(sid, a.User.ID), d.status(a.User.ID, sid))
+	}
+	if d.status(sid, c.User.ID) != "accepted" || d.status(c.User.ID, sid) != "accepted" {
+		t.Fatal("bạn ở công ty khác bị bỏ kết bạn")
+	}
+	var qsCo string
+	var n int
+	if err := d.pool.QueryRow(ctx, `select coalesce(qs_company_id::text, ''), (select count(*) from chat_users where qs_user_id = $2::uuid)
+		from chat_users where id = $1`, sid, sq.UID).Scan(&qsCo, &n); err != nil || qsCo != co || n != 1 {
+		t.Fatalf("qs_company_id %q (muốn %q), số tài khoản chat %d: %v", qsCo, co, n, err)
+	}
 }

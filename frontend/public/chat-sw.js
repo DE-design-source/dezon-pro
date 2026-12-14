@@ -93,8 +93,9 @@ self.addEventListener('notificationclick', event => {
     const same = list.filter(c => {
       try { return new URL(c.url).origin === self.location.origin } catch (e) { return false }
     })
-    /* Ưu tiên cửa sổ đang ở trang /chat, sau đó cửa sổ bất kỳ của app; trang nhận 'open' tự đổi sang tài khoản user_id */
-    const target = same.find(c => new URL(c.url).pathname === '/chat') || same[0]
+    /* Ưu tiên cửa sổ đang ở trang /chat (hoặc /<mã công ty>/chat), sau đó cửa sổ bất kỳ của app; trang nhận 'open' tự đổi
+       sang tài khoản user_id và tự thêm tiền tố công ty. Cửa sổ mới mở tới /chat...: app tự chuyển về đường dẫn có tiền tố. */
+    const target = same.find(c => /^(\/[^/]+)?\/chat$/.test(new URL(c.url).pathname)) || same[0]
     if (target) {
       try { await target.focus() } catch (e) { /* bỏ qua */ }
       target.postMessage({ type: 'open', url, user_id: uid || null })

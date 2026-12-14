@@ -29,7 +29,7 @@ Cột "Đề xuất" tham chiếu mã quyết định trong [decisions.md](decis
 
 | Bảng / cột | Mục đích | Nơi đọc | Nơi ghi | Phụ thuộc | Đề xuất |
 |---|---|---|---|---|---|
-| `cong_ty` (cả dòng) | Tenant + gói dịch vụ | `getCongTy` (login, me, sessionActor) `A:107`; `listCongTy` `A:113`; `spChungId_` `S:171`; báo cáo `I:478` | `createCongTy` `A:123`; `updateCongTy` `A:169`; `deleteCongTy` `A:208` | `ma='dezon'` là giá trị đặc biệt của kho SP chung `S:173` | Giữ |
+| `cong_ty` (cả dòng) | Tenant + gói dịch vụ | `getCongTy` (login, me, sessionActor) `A:107`; `listCongTy` `A:113`; `spChungId_` `S:171`; báo cáo `I:478` | `createCongTy` `A:123`; `updateCongTy` `A:169`; `deleteCongTy` `A:208` | `ma='dezon'` là giá trị đặc biệt của kho SP chung `S:173` (bản cũ; bản Go từ migration 0087 nhận ra công ty chính bằng cờ `is_main` / `la_cong_ty_chinh`, mã sửa tự do) | Giữ |
 | `cong_ty.tinh_nang` | Module theo gói (danh sách cách dấu phẩy) | Trả về client `A:102`; **chỉ trình duyệt kiểm** `public/app.js:2486` | create/update | Khoá: dash, boc, chiphi, export, muahang, duan, sanpham, import | D-08 |
 | `cong_ty.han_dung`, `active` | Khoá / hết hạn công ty | `login` `A:249-250`; mỗi request `A:52` | updateCongTy (super) | Cache phiên 30 giây | Giữ |
 | `cong_ty.gioi_han_user` | Giới hạn số tài khoản | `adminCreateUser` `A:339-345` | create/update | Đếm cả tài khoản bị khoá; không nguyên tử | Giữ |

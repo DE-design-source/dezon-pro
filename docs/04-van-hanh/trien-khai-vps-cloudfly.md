@@ -282,8 +282,26 @@ Tạo tài khoản quản trị cao nhất (super):
 bash /opt/qspro/infra/scripts/create-super.sh admin "Quản trị hệ thống"
 ```
 
-Nhập mật khẩu 2 lần (không hiện trên màn hình, tối thiểu 8 ký tự). Sau đó đăng nhập `https://<tên miền>/qs`
-bằng `admin`, vào **Công ty** để tạo công ty và tài khoản cho người dùng.
+Nhập mật khẩu 2 lần (không hiện trên màn hình, tối thiểu 8 ký tự). Mọi tài khoản, kể cả super, phải thuộc một công ty
+(`users.company_id` NOT NULL, migration 0086). Script gắn super mới vào **công ty chính** (cờ `companies.is_main`, migration 0087;
+không theo mã công ty, vì super sửa được mã của mọi công ty), theo thứ tự:
+
+- có công ty chính -> công ty đó;
+- chưa có công ty nào -> tạo công ty Dezon (mã `dezon`) và đánh dấu là công ty chính;
+- có đúng 1 công ty mà chưa có công ty chính -> đánh dấu công ty đó là công ty chính rồi dùng;
+- nhiều công ty mà không có công ty chính -> báo lỗi và dừng: `update companies set is_main = true where code = '<mã>'` rồi chạy lại.
+
+Tên đăng nhập đã có (đặt lại mật khẩu super) thì giữ công ty cũ, không đụng tới công ty chính.
+
+Migration 0086 (chạy trong `deploy.sh`, trước khi có cờ `is_main`) gán tài khoản đang rỗng công ty về công ty mã `dezon`, không có thì
+công ty duy nhất; chưa có công ty nào hoặc nhiều công ty mà không có `dezon` thì migration báo lỗi và dừng. Super giữ nguyên trạng thái;
+tài khoản không phải super được gán ở trạng thái KHOÁ (`is_active = false`, danh sách in trong NOTICE `0086: đã gán ...`): admin xem lại
+rồi mở khoá hoặc chuyển công ty. Migration 0087 sau đó đánh dấu công ty mã `dezon` là công ty chính (không có công ty mã `dezon` thì không
+có công ty chính: kho sản phẩm chung, Mời thầu công khai, báo cáo Lark sản phẩm, phạm vi nhà cung cấp tắt; đánh dấu bằng lệnh `update`
+ở trên). Từ đó super đổi mã công ty chính trong **Công ty** được mà không mất các chức năng này.
+
+Sau đó đăng nhập `https://<tên miền>/qs` bằng `admin` (mặc định làm việc trên công ty của mình, xem công ty khác bằng "Xem như"),
+vào **Công ty** để tạo công ty và tài khoản cho người dùng.
 
 ### Cách B - Chuyển dữ liệu từ PostgreSQL trên máy tính của bạn
 
@@ -346,6 +364,7 @@ rm -f /root/qspro.dump /root/qspro-files-*.tar.gz
 | HTTPS | Mở `https://<tên miền>` | Có ổ khoá, không cảnh báo |
 | Giao diện QS | Mở `https://<tên miền>/qs`, bấm F5 | Không báo 404, không báo "Chưa cấu hình VITE_API_URL" |
 | Đăng nhập | Đăng nhập tài khoản super / tài khoản thật | Vào được, thấy danh sách dự án |
+| Link theo công ty | Đăng nhập tài khoản của công ty mã `<mã>`, mở `https://<tên miền>/<mã>/qs`, bấm F5; mở `https://dezon.tech/<mã>/qs` | Thanh địa chỉ có tiền tố `/<mã>`; F5 không báo 404; dezon.tech chuyển về `https://<tên miền>/<mã>/qs` (giữ đường dẫn) |
 | Backend | `curl https://<tên miền>/healthz` trên máy chủ | `{"ok":true}` |
 | Ảnh sản phẩm | Mở một sản phẩm có ảnh | Ảnh hiện (đường dẫn `/files/...`, ảnh rất cũ qua `/media` từ Lark) |
 | Tải ảnh / tài liệu | Sửa một sản phẩm, tải ảnh mới lên rồi mở lại | Ảnh mới hiện; `docker compose exec api ls /app/uploads/sp` có file vừa tải |
@@ -469,6 +488,12 @@ scp -r root@<IP máy chủ>:/opt/qspro-backups/qspro-media .
   (hạn 60 phút) do backend cấp cho thành viên cuộc trò chuyện. Cổng 9000 của MinIO không mở ra ngoài; chỉ đi qua Caddy ở `https://<S3_DOMAIN>`.
 - **Image MinIO** dựng từ mã nguồn (`infra/docker/minio.Dockerfile`, bản ghim ở `MINIO_RELEASE` / `MC_RELEASE`): lần build đầu lâu hơn vài phút.
 - **Thêm route gốc mới ở backend** (ngoài `/api`, `/export`, `/upload`, `/files`, `/media`) → thêm đường dẫn vào dòng `@backend` trong `infra/deploy/Caddyfile`, nếu không route đó trả về trang React.
+- **Link theo công ty** (2026-12-10): đăng nhập tài khoản công ty nào thì đường dẫn có tiền tố mã công ty đó: `https://pro.dezon.vn/<mã>`, `/<mã>/qs`, `/<mã>/cai-dat`...
+  (super đang "Xem như" công ty khác: tiền tố là mã công ty đang xem). Không cần sửa `Caddyfile`: đường dẫn lạ đã trả `index.html`
+  (`try_files {path} /index.html`), giao diện tự đọc tiền tố (`frontend/src/services/companyPath.js`); `dezon.tech/<mã>/...` và
+  `www.dezon.tech/<mã>/...` chuyển 301 về `https://pro.dezon.vn/<mã>/...` giữ nguyên đường dẫn (`redir ... {uri}`). Vì vậy mã công ty
+  không được trùng đường dẫn máy chủ ở dòng `@backend` hay `/assets`: máy chủ từ chối các mã này khi tạo / đổi mã công ty. Thêm route gốc
+  mới ở backend thì thêm cả vào danh sách mã dành riêng (`companies/model.go`).
 - **Cập nhật hệ điều hành:** bản vá bảo mật tự cài. Thỉnh thoảng `apt-get upgrade` và khởi động lại máy chủ (`reboot`); các container tự bật lại.
 
 ---

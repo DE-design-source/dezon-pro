@@ -72,7 +72,7 @@ func TestUserByEmailInCompanyExceptDB(t *testing.T) {
 	user("star1", A, "star1x@y")
 	user("punct", A, `p,q(r)&s+t"u@x`)
 	user("khac", B, "khac@x")
-	user("none", nil, "none@x")
+	user("none", B, "none@x") // mọi tài khoản thuộc 1 công ty (0086)
 
 	r := &pgRepo{db: db}
 	cases := []struct {
@@ -92,8 +92,8 @@ func TestUserByEmailInCompanyExceptDB(t *testing.T) {
 		{"* khớp đúng chữ", "star*x@y", A, "self", "star"},
 		{"* không khớp ký tự khác", "star*x@y", A, "star", ""},
 		{"dấu câu", `p,q(r)&s+t"u@x`, A, "self", "punct"},
-		{"không công ty", "none@x", nil, "self", "none"},
-		{"không công ty, tìm trong A", "none@x", A, "self", ""},
+		{"tìm không công ty -> không khớp ai", "none@x", nil, "self", ""},
+		{"email ở B, tìm trong A", "none@x", A, "self", ""},
 		{"công ty B", "khac@x", B, "self", "khac"},
 	}
 	for _, c := range cases {

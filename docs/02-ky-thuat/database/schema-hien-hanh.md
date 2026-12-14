@@ -46,9 +46,22 @@
 > đính kèm của sự kiện, mỗi phần tử `{name, url, size}` (url do máy chủ cấp, vd `/files/...`; máy chủ kiểm tối đa 20 tệp). Theo catalog của
 > `qspro_gotest` sau `go run ./cmd/migrate`; `infra/db/schema.sql` sửa khối `calendar_events` theo `pg_dump --schema-only`.
 > Cập nhật 2026-12-02 (0062, Vua Thầu): `sales_leads` thêm 9 cột `bid_*` (`moi_thau_*`, thông tin đăng công khai, đều tuỳ chọn) + bảng con
-> `sales_bid_registrations` (`kd_dang_ky_thau`, nhà thầu đăng ký, công ty qua `lead_id`). Khách của công ty mã `dezon` đang ở tab Mời thầu
+> `sales_bid_registrations` (`kd_dang_ky_thau`, nhà thầu đăng ký, công ty qua `lead_id`). Khách của công ty chính (từ 0087 là cờ `is_main`, trước đó mã `dezon`) đang ở tab Mời thầu
 > (`kdOptions.moiThau`) hiện trên bid.vuathau.com.vn qua `GET /api/v1/public/bids` (không đăng nhập); Vua Thầu ghi nhà thầu đăng ký về qua
 > `POST /api/v1/public/bids/:id/registrations` (khoá `BID_SYNC_KEY`). Theo catalog sau `go run ./cmd/migrate` trên database thử. Cột: [data-dictionary.md](data-dictionary.md).
+> Cập nhật 2026-12-10 (0086): `users.company_id` thôi cho NULL - mọi tài khoản, kể cả super, phải thuộc một công ty. Migration gán tài khoản
+> chưa có công ty về công ty mã `dezon` (không có thì công ty `created_at` sớm nhất) rồi `SET NOT NULL`. Đã chạy trên `qspro_gotest`.
+> Cập nhật 2026-12-10 (0087): `companies` thêm cột `is_main` (`la_cong_ty_chinh`, boolean not null, mặc định false) - cờ "công ty chính"
+> (kho sản phẩm chung, mời thầu công khai Vua Thầu, báo cáo Lark, phạm vi nhà cung cấp) + unique index một phần `uq_companies_is_main`
+> (`(is_main) WHERE is_main`: tối đa 1 công ty chính). Migration đánh dấu công ty mã `dezon`; không có thì không đánh dấu (tính năng của công ty
+> chính tắt như trước). Code nhận ra công ty chính theo cờ (`la_cong_ty_chinh=is.true`), không theo mã, nên super sửa được mã công ty, kể cả
+> công ty chính. Đã chạy trên `qspro_gotest`, `qspro_en2`; `infra/db/schema.sql` cập nhật theo.
+> Cập nhật 2026-12-14 (0088): bảng mới `access_roles` (`phan_quyen_vai_tro`, KHÔNG thuộc công ty, không nằm trong `TenantTables`) - vai trò
+> tự tạo dùng chung mọi công ty, chỉ super quản lý: tên duy nhất không phân biệt hoa thường (`uq_access_roles_lower_name`), cấp gốc cố định
+> `admin` | `subadmin` | `staff`, bộ quyền jsonb cùng dạng `access_grants.grants`. `users` thêm `custom_role_id` (`vai_tro_id`, uuid null,
+> khoá ngoại `fk_users_custom_role_id` -> `access_roles` ON DELETE RESTRICT, index `idx_users_custom_role_id`); tài khoản gắn vai trò có quyền
+> = trần công ty ∩ quyền vai trò. `users.company_id` lại cho NULL (bỏ NOT NULL của 0086): tài khoản "Chưa thuộc công ty"; tài khoản không phải
+> super chưa thuộc công ty vẫn không đăng nhập được. CHƯA chạy trên database nào; `infra/db/schema.sql` đã sửa tay theo migration.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -58,7 +71,8 @@
 |---|---|---|---:|---|
 | Công ty, tài khoản | `companies` (`cong_ty`) | Công ty (tenant) và gói dịch vụ | 3 | - |
 | Công ty, tài khoản | `company_settings` (`cai_dat_cong_ty`) | Tài liệu cấu hình theo công ty (ptInfo, bgOrg) | 0 | trực tiếp: `company_id` -> `companies` |
-| Công ty, tài khoản | `users` (`users`) | Tài khoản, vai trò, quyền | 8 | trực tiếp: `company_id` -> `companies` |
+| Công ty, tài khoản | `users` (`users`) | Tài khoản, vai trò, quyền | 8 | trực tiếp: `company_id` -> `companies` (null = chưa thuộc công ty, 0088) |
+| Công ty, tài khoản | `access_roles` (`phan_quyen_vai_tro`) | Vai trò tự tạo dùng chung mọi công ty (0088) | 0 | không theo công ty (chỉ super, `NoScope`) |
 | Công ty, tài khoản | `user_sessions` (`phien_dang_nhap`) | Phiên đăng nhập: 1 dòng / lần đăng nhập, token mang id (M1.2) | 0 | xuyên công ty (chỉ truy cập `NoScope`); công ty = công ty của `users` |
 | Nhật ký, thông báo | `audit_logs` (`audit_log`) | Nhật ký thao tác (chỉ thêm) | 2933 | `company_id` (tham chiếu mềm, không khoá ngoại) |
 | Nhật ký, thông báo | `notifications` (`notifications`) | Thông báo cho từng user | 24 | trực tiếp: `company_id` -> `companies` |
@@ -136,6 +150,7 @@ erDiagram
     users ||--o{ purchase_proposals : "requester_id SET NULL"
     projects ||--o{ quotation_lines : "project_code CASCADE"
     companies ||--o{ users : "company_id CASCADE"
+    access_roles ||--o{ users : "custom_role_id RESTRICT"
     users ||--o{ work_item_histories : "changed_by_id SET NULL"
     companies ||--o{ work_item_histories : "company_id CASCADE"
     companies ||--o{ work_items : "company_id CASCADE"
@@ -170,6 +185,7 @@ Công ty (tenant) và gói dịch vụ. 3 dòng.
 - CHECK `ck_companies_user_limit`: `CHECK ((user_limit >= 0))`
 - PK `pk_companies`: `PRIMARY KEY (id)`
 - UNIQUE `uq_companies_code`: `UNIQUE (code)`
+- UNIQUE INDEX `uq_companies_is_main`: `(is_main) WHERE is_main` (0087, tối đa 1 công ty chính)
 
 | Cột | Kiểu | NULL | Mặc định |
 |---|---|---|---|
@@ -189,6 +205,7 @@ Công ty (tenant) và gói dịch vụ. 3 dòng.
 | `last_reminder_date` | date | có |  |
 | `reminder_milestone` | integer | có |  |
 | `has_dezon_catalog_access` | boolean | có | false |
+| `is_main` | boolean | không | false |
 
 ### `company_settings` (`cai_dat_cong_ty`)
 
@@ -215,7 +232,9 @@ Tài khoản, vai trò, quyền. 8 dòng.
 - CHECK `ck_users_role`: `CHECK ((role = ANY (ARRAY['super'::text, 'admin'::text, 'subadmin'::text, 'staff'::text])))` (0057)
 - CHECK `ck_users_username`: `CHECK ((username = lower(username)))`
 - FK `fk_users_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_users_custom_role_id`: `FOREIGN KEY (custom_role_id) REFERENCES access_roles(id) ON DELETE RESTRICT` (0088)
 - PK `pk_users`: `PRIMARY KEY (id)`
+- INDEX `INDEX idx_users_custom_role_id (custom_role_id)` (0088)
 - INDEX `INDEX idx_users_username (username)`
 - INDEX `UNIQUE INDEX uq_users_company_id_username (company_id, username)`
 - INDEX `UNIQUE INDEX uq_users_lower_username (lower(username))`
@@ -231,10 +250,33 @@ Tài khoản, vai trò, quyền. 8 dòng.
 | `created_at` | timestamp with time zone | không | now() |
 | `last_login_at` | timestamp with time zone | có |  |
 | `permissions` | text | có | ''::text |
-| `company_id` | uuid | có |  |
+| `company_id` | uuid | có (0088; 0086 đến 0087: không) |  |
 | `email` | text | có |  |
 | `department` | text | có |  |
 | `ui_preferences` | jsonb | không | '{}'::jsonb |
+| `custom_role_id` | uuid | có (0088) |  |
+
+### `access_roles` (`phan_quyen_vai_tro`)
+
+Vai trò tự tạo dùng chung mọi công ty (migration 0088). Không có `company_id`, không nằm trong `TenantTables`; chỉ super đọc / ghi (module access,
+`NoScope`). Tài khoản gắn qua `users.custom_role_id`; xoá vai trò còn tài khoản bị khoá ngoại chặn (RESTRICT).
+
+- CHECK `ck_access_roles_base_role`: `CHECK ((base_role = ANY (ARRAY['admin'::text, 'subadmin'::text, 'staff'::text])))`
+- CHECK `ck_access_roles_grants`: `CHECK ((jsonb_typeof(grants) = 'object'::text))`
+- CHECK `ck_access_roles_name`: `CHECK ((btrim(name) <> ''::text))`
+- PK `pk_access_roles`: `PRIMARY KEY (id)`
+- INDEX `UNIQUE INDEX uq_access_roles_lower_name (lower(name))`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | uuid | không | gen_random_uuid() |
+| `name` | text | không |  |
+| `base_role` | text | không |  |
+| `grants` | jsonb | không | '{}'::jsonb |
+| `sort_order` | integer | không | 0 |
+| `created_by` | text | có |  |
+| `created_at` | timestamp with time zone | không | now() |
+| `updated_at` | timestamp with time zone | không | now() |
 
 ### `user_sessions` (`phien_dang_nhap`)
 

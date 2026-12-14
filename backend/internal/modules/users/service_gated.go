@@ -396,8 +396,39 @@ func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data
 	return res, nil
 }
 
+// msgRoleLinked (vai trò tự tạo, 2026-12-14): contracts.CustomRoleReader chưa cho đọc tên vai trò nên câu không nêu tên.
+const msgRoleLinked = "Tài khoản đang theo vai trò tự tạo - đổi vai trò ở tab Công ty (chỉ quản trị hệ thống)."
+
+// roleLinkGate (AdminUpdateUserGated, không phải super): tài khoản đang theo vai trò tự tạo (vai_tro_id) thì không đổi cấp
+// -> 409, chưa ghi gì. Cấp mới tính như lệnh lõi AdminUpdateUser (người không phải super gửi "super" = giữ cấp cũ, lạ / rỗng
+// = staff); form luôn gửi lại role nên gửi đúng cấp đang có thì cho qua.
+func roleLinkGate(u, fields *omap.Map) error {
+	if fields == nil || !fields.Has("role") || !jsval.Truthy(u.Val("vai_tro_id")) {
+		return nil
+	}
+	cur := jsval.StrOr(u.Val("role"), "")
+	next := "staff"
+	switch r := fields.Val("role"); {
+	case cur == "super" || jsval.StrictEquals(r, "super"):
+		next = cur
+	case jsval.StrictEquals(r, "admin"):
+		next = "admin"
+	case jsval.StrictEquals(r, actor.RoleSubAdmin):
+		next = actor.RoleSubAdmin
+	}
+	if next != cur {
+		return apperr.E(409, msgRoleLinked)
+	}
+	return nil
+}
+
 // AdminUpdateUserGated: không sửa admin khác, không nâng lên admin, không tự đổi vai trò; cấp mới sp_duyet cần được giao duyệt.
 func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id any, fields *omap.Map) (*omap.Map, error) {
+	// Chỉ bản Go (2026-12-10): mọi tài khoản phải thuộc 1 công ty - super gỡ công ty bị chặn trước mọi ghi (freezeGrants coi
+	// congTyId rỗng là chuyển công ty). Không phải super thì lệnh lõi bỏ qua congTyId, như AdminUpdateUser.
+	if a != nil && a.R == "super" && fields != nil && fields.Has("congTyId") && ctEmpty(fields.Val("congTyId")) {
+		return nil, apperr.New(msgCtRequired)
+	}
 	var role, pinID any
 	if fields != nil && fields.Has("role") {
 		role = fields.Val("role")
@@ -417,6 +448,9 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 			fields = fields.Clone()
 			fields.Delete("perms")
 			fields.Delete("role")
+		}
+		if err := roleLinkGate(u, fields); err != nil {
+			return nil, err
 		}
 		if err := s.subTargetGate(ctx, a, u); err != nil {
 			return nil, err
@@ -455,9 +489,17 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 			return nil, err
 		}
 	}
+	// vai trò tự tạo (2026-12-14): đổi vai trò khác cấp gốc của vai trò đang theo -> bỏ liên kết sau khi lưu
+	linked, err := s.roleLinkBefore(ctx, id, fields)
+	if err != nil {
+		return nil, err
+	}
 	res, err := s.AdminUpdateUser(ctx, a, id, fields)
 	if err != nil {
 		return res, err
+	}
+	if err := s.unlinkRole(ctx, linked, res); err != nil {
+		return nil, err
 	}
 	if release != nil {
 		if err := s.access.ReleaseGrantsBy(ctx, a, release); err != nil {

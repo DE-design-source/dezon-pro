@@ -21,7 +21,7 @@
 |---|---|---|
 | Bảng tenant | `companies` | Không có `company_id` |
 | Tenant-owned | `projects`, `quotation_lines`, `cost_estimate_lines`, `project_data_entries`, `products`, `product_combos`, `delete_requests`, `work_items`, `purchase_orders`, `purchase_order_items`, `purchase_proposals`, `purchase_proposal_items` | Luôn lọc theo công ty |
-| Tenant-owned, có chia sẻ có chủ ý | `products` (hàng của Dezon), `favorite_products` | Công ty bật `has_dezon_catalog_access` đọc được sản phẩm của công ty `dezon` (chỉ đọc) và đánh dấu yêu thích chúng |
+| Tenant-owned, có chia sẻ có chủ ý | `products` (hàng của Dezon), `favorite_products` | Công ty bật `has_dezon_catalog_access` đọc được sản phẩm của công ty chính (`companies.is_main`, migration 0087; trước đó công ty mã `dezon`) (chỉ đọc) và đánh dấu yêu thích chúng |
 | User-owned | `users`, `notifications` | Có `company_id`; thông báo lọc thêm theo `user_id` |
 | Lịch sử / nhật ký | `audit_logs`, `product_histories`, `work_item_histories` | `audit_logs` có dòng hệ thống không thuộc công ty nào |
 | Global / system | (không có) | Mẫu tờ bìa, cây hạng mục, danh sách ngành nằm trong code, không trong database |

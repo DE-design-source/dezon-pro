@@ -174,7 +174,8 @@ func (s *Service) dezonCreateTx(ctx context.Context, tx pgx.Tx, qsID, company, n
 	return dezonFriendMatesTx(ctx, tx, *uid, company)
 }
 
-// dezonMoveTx: tài khoản chat uid đã gắn Dezon Pro, công ty Dezon Pro đổi oldCo -> company ("" = không công ty). Bỏ kết bạn
+// dezonMoveTx: tài khoản chat uid đã gắn Dezon Pro, công ty Dezon Pro đổi oldCo -> company. oldCo "" = tài khoản chat tạo
+// khi users.company_id còn được rỗng (super trước migration 0086); company luôn có từ 0086 ("" chỉ là phòng hờ). Bỏ kết bạn
 // (chỉ dòng accepted) với tài khoản gắn Dezon Pro đang thuộc công ty cũ, kết bạn với đồng nghiệp công ty mới, ghi công ty
 // mới. Không đụng tài khoản OTP / QR, dòng blocked / pending, bạn ở công ty thứ ba. Trả id những người vừa bỏ kết bạn.
 func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, company string) ([]int64, error) {
@@ -207,11 +208,11 @@ func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, 
 }
 
 // dezonFriendMatesTx: kết bạn (accepted hai chiều) uid với tài khoản chat gắn Dezon Pro của mọi người đang hoạt động trong
-// company. Bỏ qua người đã có dòng quan hệ bất kỳ với uid (blocked / pending / accepted, chiều nào cũng vậy). Người gọi giữ
+// company, kể cả super (từ 0086 super là người của công ty mình, vd Decox). Bỏ qua người đã có dòng quan hệ bất kỳ với uid (blocked / pending / accepted, chiều nào cũng vậy). Người gọi giữ
 // khoá qsco:company.
 func dezonFriendMatesTx(ctx context.Context, tx pgx.Tx, uid int64, company string) error {
 	if company == "" {
-		return nil // super / tài khoản không thuộc công ty: không có đồng nghiệp
+		return nil // phòng hờ: users.company_id đã NOT NULL (migration 0086, kể cả super) nên thực tế luôn có công ty
 	}
 	_, err := tx.Exec(ctx, `with mates as (
 			select c.id from chat_users c join users u on u.id = c.qs_user_id

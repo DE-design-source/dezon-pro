@@ -184,8 +184,8 @@ func TestDiffNode(t *testing.T) {
 			switch c.Fn {
 			case "$getUserById":
 				u, err := svc.GetByID(w.Ctx, args[0])
-				if u != nil { // cột chỉ bản Go (migration 0051, M14.6): Node không có
-					return goonly.Strip(u, "duoc_duyet_sp"), err
+				if u != nil { // cột chỉ bản Go (migration 0051, M14.6; 0088 vai trò tự tạo): Node không có
+					return goonly.Strip(u, "duoc_duyet_sp", "vai_tro_id"), err
 				}
 				return u, err
 			case "$audit":
@@ -228,7 +228,8 @@ func TestRoutes(t *testing.T) {
 	want := map[string]bool{"GET /api/v1/users": true, "POST /api/v1/users": true, "PATCH /api/v1/users/:id": true,
 		"PUT /api/v1/users/:id/password": true, "PUT /api/v1/users/:id/active": true, "DELETE /api/v1/users/:id": true,
 		"GET /api/v1/audit-log": true, "PATCH /api/v1/auth/me": true,
-		"GET /api/v1/users/product-approvers": true, "PUT /api/v1/users/:id/product-approval": true} // chỉ bản Go M14.6
+		"GET /api/v1/users/product-approvers": true, "PUT /api/v1/users/:id/product-approval": true, // chỉ bản Go M14.6
+		"GET /api/v1/users/unassigned": true, "POST /api/v1/users/placed": true, "PUT /api/v1/users/:id/placement": true} // xếp tài khoản (2026-12-14)
 	for _, r := range e.Routes() {
 		k := r.Method + " " + r.Path
 		if !want[k] {

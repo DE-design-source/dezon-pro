@@ -154,6 +154,12 @@ export const updateCongTy = (id, d, signal) => patch('/companies/' + enc(id), d 
 export const deleteCongTy = (id, signal) => del('/companies/' + enc(id), signal)
 export const listCongTyUsers = (id, signal) => get('/companies/' + enc(id) + '/users', null, signal)
 export const createCongTyUser = (id, d, signal) => post('/companies/' + enc(id) + '/users', d || {}, signal)
+/* Bảng vai trò x công ty (tab Công ty, chỉ super): tài khoản chưa thuộc công ty, tạo tài khoản vào một ô, kéo thả đổi công ty / vai trò.
+   congTyId null = chưa thuộc công ty; roleId = vai trò tự tạo (máy chủ đặt role theo cấp của vai trò) hoặc null */
+export const listUnassignedUsers = signal => get('/users/unassigned', null, signal)
+export const createPlacedUser = (d, signal) => post('/users/placed', d || {}, signal)
+export const placeUser = (id, d, signal) => put('/users/' + enc(id) + '/placement',
+  { congTyId: (d && d.congTyId) || null, role: d && d.role, roleId: (d && d.roleId) || null }, signal)
 
 /* ---- Phân quyền 3 cấp (N21, chỉ bản Go; services/accessService.js) ----
    grants = {"<module>": {"<tab>" | "*": ["view","create","edit","delete","approve","export"]}}; null = bỏ phân quyền riêng (về cách cũ) */
@@ -171,6 +177,12 @@ export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id)
 export const getUserSupplierAccess = (id, signal) => get('/users/' + enc(id) + '/supplier-access', null, signal)
 export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access',
   { all: !!(v && v.all), suppliers: (v && v.suppliers) || [], ...(v && v.supplierAccount != null ? { supplierAccount: !!v.supplierAccount } : {}) }, signal)
+/* Vai trò tự tạo (chỉ super, dùng chung mọi công ty): {roles: [{id, name, baseRole, grants, sortOrder, userIds}]}.
+   baseRole cố định sau khi tạo; quyền thực của tài khoản theo vai trò = trần công ty ∩ grants của vai trò */
+export const listRoles = signal => get('/access/roles', null, signal)
+export const createRole = (d, signal) => post('/access/roles', d || {}, signal)
+export const updateRole = (id, d, signal) => patch('/access/roles/' + enc(id), d || {}, signal)
+export const deleteRole = (id, signal) => del('/access/roles/' + enc(id), signal)
 
 /* ---- Báo cáo (super) ---- */
 export const baoCaoNhapSP = (opts, signal) => post('/reports/new-products', opts || {}, signal)

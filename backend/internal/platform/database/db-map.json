@@ -17,7 +17,8 @@
    "sdt": "phone",
    "nhac_lan_cuoi": "last_reminder_date",
    "nhac_moc": "reminder_milestone",
-   "dung_sp_dezon": "has_dezon_catalog_access"
+   "dung_sp_dezon": "has_dezon_catalog_access",
+   "la_cong_ty_chinh": "is_main"
   }
  },
  "users": {
@@ -36,7 +37,8 @@
    "email": "email",
    "phong_ban": "department",
    "ui_prefs": "ui_preferences",
-   "duoc_duyet_sp": "has_product_approval"
+   "duoc_duyet_sp": "has_product_approval",
+   "vai_tro_id": "custom_role_id"
   }
  },
  "phien_dang_nhap": {
@@ -1825,6 +1827,19 @@
    "chu_id": "owner_user_id",
    "muc_bo": "denied_items",
    "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "phan_quyen_vai_tro": {
+  "table": "access_roles",
+  "columns": {
+   "id": "id",
+   "ten": "name",
+   "cap": "base_role",
+   "quyen": "grants",
+   "thu_tu": "sort_order",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
   }
  },

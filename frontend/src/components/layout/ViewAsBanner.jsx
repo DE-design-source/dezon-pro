@@ -4,6 +4,7 @@ import { useWorkSession } from '../../services/workSession'
 import * as qsStore from '../../pages/QS/state/store'
 import * as qsApi from '../../pages/QS/api/qsApi'
 import { writeViewAs, isAbort } from '../../pages/QS/api/http'
+import { splitPath } from '../../services/companyPath'
 import './ViewAsBanner.css'
 
 /* Dải "Đang xem dữ liệu của <công ty> · Thoát chế độ xem" cho quản trị hệ thống đang "Xem dữ liệu" 1 công ty (qs_viewAs).
@@ -30,7 +31,11 @@ export default function ViewAsBanner({ hide }) {
   function exit() {
     if (/^\/(qs|cai-dat)/.test(loc.pathname)) { qsStore.setViewAs(null); return }
     writeViewAs('')
-    window.location.reload()
+    /* bỏ tiền tố mã công ty đang xem: tải lại tại đường dẫn không tiền tố, app tự gắn tiền tố của tài khoản (nếu có) */
+    const l = window.location
+    const rest = splitPath(l.pathname).rest
+    if (rest === l.pathname) l.reload()   // không có tiền tố: replace cùng đường dẫn + #hash sẽ không tải lại
+    else l.replace(rest + l.search + l.hash)
   }
   return (
     <div className="va-bar" role="status">

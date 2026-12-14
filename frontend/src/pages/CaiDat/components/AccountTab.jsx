@@ -19,7 +19,7 @@ function Note({ msg }) {
 }
 
 function Profile() {
-  const { me, congTy, saveProfile, logout } = useWorkSession()
+  const { me, ownCongTy: congTy, saveProfile, logout } = useWorkSession()
   const [hoTen, setHoTen] = useState(me.hoTen || '')
   const [email, setEmail] = useState(me.email || '')
   const [busy, setBusy] = useState(false)

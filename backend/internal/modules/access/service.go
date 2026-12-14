@@ -71,6 +71,8 @@ type Deps struct {
 	OwnerRepo OwnerRepository
 	// SupplierRepo: kho giá theo nhà cung cấp; bỏ trống = Repo nếu Repo cài SupplierRepository, không thì Postgres khi có DB.
 	SupplierRepo SupplierRepository
+	// RoleRepo: kho vai trò tự tạo; bỏ trống = Repo nếu Repo cài RoleRepository, không thì Postgres khi có DB.
+	RoleRepo RoleRepository
 }
 
 // Service: nghiệp vụ phân quyền 3 cấp; cài contracts.AccessChecker.
@@ -78,6 +80,7 @@ type Service struct {
 	repo   Repository
 	owners OwnerRepository    // quyền theo người tạo (owner.go); nil = không có luật nào
 	ncc    SupplierRepository // giá theo nhà cung cấp (supplier.go); nil = không giới hạn theo nhà cung cấp
+	roles  RoleRepository     // vai trò tự tạo (roles.go); nil = không có vai trò nào
 	now    func() string
 	scopes contracts.LeadScopeManager // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
 }
@@ -92,6 +95,8 @@ var (
 	_ contracts.CatChecker         = (*Service)(nil)
 	_ contracts.OwnerChecker       = (*Service)(nil)
 	_ contracts.CreatorNameChecker = (*Service)(nil)
+	_ contracts.CustomRoleReader   = (*Service)(nil)
+	_ contracts.UserAccessDropper  = (*Service)(nil)
 )
 
 // New tạo service.
@@ -116,7 +121,15 @@ func New(d Deps) *Service {
 			ncc = &pgRepo{db: d.DB}
 		}
 	}
-	return &Service{repo: repo, owners: owners, ncc: ncc, now: jsval.NowISO}
+	roles := d.RoleRepo
+	if roles == nil {
+		if o, ok := repo.(RoleRepository); ok {
+			roles = o
+		} else if d.DB != nil {
+			roles = &pgRepo{db: d.DB}
+		}
+	}
+	return &Service{repo: repo, owners: owners, ncc: ncc, roles: roles, now: jsval.NowISO}
 }
 
 // ---------- tính quyền thực ----------
@@ -153,11 +166,14 @@ func (s *Service) userEffective(ctx context.Context, u *omap.Map) (Set, *omap.Ma
 // state: quyền thực + dòng riêng (nil = chưa có) + legacy (chưa phân quyền: không có dòng riêng lẫn dòng trần công ty).
 // own: mục bị bỏ do dòng riêng và chuỗi người cấp, KHÔNG gồm trần công ty (trần luôn giao lại lúc đọc nên không chép vào dòng
 // của người khác, tránh kẹt lại khi công ty được mở mục đó).
+// Tài khoản gắn vai trò tự tạo (roleID khác rỗng, roles.go): eff = trần công ty ∩ quyền vai trò, row = {quyen: quyền vai trò}.
 type state struct {
-	eff    Set
-	row    *omap.Map
-	legacy bool
-	own    Set
+	eff      Set
+	row      *omap.Map
+	legacy   bool
+	own      Set
+	roleID   string
+	roleName string
 }
 
 func (s *Service) userState(ctx context.Context, u *omap.Map) (state, error) {
@@ -177,6 +193,10 @@ func (s *Service) userStateD(ctx context.Context, u *omap.Map, seen map[string]b
 	ceil, ceilRow, err := s.companyCeiling(ctx, ctID)
 	if err != nil || ceil == nil {
 		return state{eff: Set{}}, err
+	}
+	// vai trò tự tạo: bỏ qua dòng riêng và chuỗi người cấp
+	if rid := jsval.Str(u.Val("vai_tro_id")); rid != "" {
+		return s.roleState(ctx, ceil, rid)
 	}
 	uid := jsval.Str(u.Val("id"))
 	row, err := s.repo.GrantRow(ctx, ctID, uid)
@@ -205,7 +225,7 @@ func (s *Service) userStateD(ctx context.Context, u *omap.Map, seen map[string]b
 			return state{}, err
 		}
 		if g != nil && roleOf(g) == "admin" && jsval.Str(g.Val("cong_ty_id")) == ctID {
-			gRow, err := s.repo.GrantRow(ctx, ctID, by)
+			gRow, err := s.granterRow(ctx, ctID, g)
 			if err != nil {
 				return state{}, err
 			}
@@ -467,11 +487,16 @@ func (s *Service) UserAccess(ctx context.Context, a *actor.Actor, id string) (*o
 	if err != nil {
 		return nil, err
 	}
-	eff, row, err := s.userEffective(ctx, u)
+	st, err := s.userState(ctx, u)
 	if err != nil {
 		return nil, err
 	}
-	return omap.Of("grants", rawOrNil(row), "effective", eff.Out()), nil
+	out := omap.Of("grants", rawOrNil(st.row), "effective", st.eff.Out())
+	// tài khoản theo vai trò tự tạo: grants = quyền của vai trò (sửa ở vai trò, PUT /users/:id/access báo 409)
+	if st.roleID != "" {
+		out.Set("roleId", st.roleID).Set("roleName", st.roleName)
+	}
+	return out, nil
 }
 
 // SetUserAccess: đặt quyền của 1 tài khoản; grants null / thiếu = xoá (về cách cũ).
@@ -486,6 +511,9 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 	role := roleOf(u)
 	if role == "super" {
 		return nil, apperr.BadRequest(msgSuperTarget)
+	}
+	if err := s.refuseRoleLinked(ctx, u); err != nil {
+		return nil, err
 	}
 	ctID := jsval.Str(u.Val("cong_ty_id"))
 	if ctID == "" {
@@ -706,7 +734,9 @@ func (s *Service) targetUser(ctx context.Context, a *actor.Actor, id string, wri
 	if err != nil {
 		return nil, err
 	}
-	if u == nil {
+	// tài khoản super thuộc 1 công ty (Decox) nhưng người không phải super không được thấy: coi như không có
+	// (Chỉ bản Go (2026-12-10))
+	if u == nil || (!a.IsSuper() && roleOf(u) == "super") {
 		return nil, apperr.NotFound(msgNoUser)
 	}
 	if !a.IsSuper() {
@@ -801,6 +831,9 @@ func (s *Service) PinGrantedBy(ctx context.Context, a *actor.Actor, userID any) 
 	if r := roleOf(u); r != "staff" && (a.IsSubAdmin() || r != actor.RoleSubAdmin) {
 		return nil
 	}
+	if jsval.Str(u.Val("vai_tro_id")) != "" { // theo vai trò tự tạo: dòng riêng không được dùng, không ghim
+		return nil
+	}
 	ctID := jsval.Str(u.Val("cong_ty_id"))
 	if ctID == "" || ctID != jsval.Str(a.CT) {
 		return apperr.Forbidden(msgOtherCompany)
@@ -843,18 +876,7 @@ func (s *Service) prepare(ctx context.Context, a *actor.Actor, ctID, uid string,
 		return nil, err
 	}
 	if row != nil {
-		raw, _ := grants.(*omap.Map)
-		keep := expand(row.Val("quyen")).onlyDenies()
-		for _, m := range cat.Modules {
-			mo, ok := raw.Val(m.Key).(*omap.Map)
-			if ok && mo.Has(DenyKey) {
-				delete(keep, DenyKey+m.Key)
-			}
-			if ok && mo.Has(CatKey) {
-				delete(keep, CatKey+m.Key)
-			}
-		}
-		g = withDenies(g, keep)
+		g = keepStored(g, grants, row.Val("quyen"))
 	}
 	if a == nil || a.IsSuper() {
 		return g, nil

@@ -433,7 +433,7 @@ func TestContentRepoDB(t *testing.T) {
 		"so_luong", 1.0, "tu_nhap", 1.0, "created_at", "2026-11-22T06:20:00Z")) // dòng tự nhập -> không tính
 	// kho chung Dezon: công ty được dùng -> dòng trỏ sản phẩm của Dezon vẫn tính, link mở đúng sản phẩm đó
 	idDZ := ""
-	if dz, err := db.Select(bg, "cong_ty", database.SelectOpt{Select: "id", Filter: database.Eq("ma", "dezon"), NoScope: true}); err == nil && len(dz) > 0 {
+	if dz, err := db.Select(bg, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true}); err == nil && len(dz) > 0 {
 		idDZ = src(jsval.S(dz[0].Val("id")), "ZZLC-"+tag+"-DZ", "Đèn Dezon", "Hãng DZ", "")
 		defer func() { _, _ = db.Remove(bg, "db_san_pham", database.Eq("id", idDZ), ns) }()
 		if _, err := db.Update(bg, "cong_ty", database.Eq("id", co), omap.Of("dung_sp_dezon", true), ns); err != nil {

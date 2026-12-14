@@ -70,9 +70,10 @@ function SearchAdd({ placeholder, options, onPick }) {
 }
 
 export default function FlowBoard({
-  open, onClose, kicker, title, meta, info, stages: initialStages, onStagesChange, templates = [], people = [], depts = [],
+  open, onClose, kicker, title, side, stages: initialStages, onStagesChange, templates = [], people = [], depts = [],
   items, onItemsChange, codePrefix = 'CV', codeSep = '-', itemNoun = 'việc', accent,
   variant = 'modal', backLabel = 'Quay lại', // variant 'page': hiển thị như một trang (nút quay lại, không lớp phủ)
+  // side: cột trái cạnh bảng (thông tin của đối tượng đang xử lý: ảnh, mô tả, bình luận...)
 }) {
   const [stages, setStagesState] = useState(initialStages)
   const [dragId, setDragId] = useState(null)
@@ -213,10 +214,8 @@ export default function FlowBoard({
           {variant !== 'page' && <button className="fb-btn icon" onClick={onClose} title="Đóng (Esc)">{IcX}</button>}
         </div>
 
-        {meta?.length > 0 && <div className="fb-meta">{meta.map(m => <div key={m.label} className="fb-meta-item"><span>{m.label}</span><div>{m.value}</div></div>)}</div>}
-        {info && <div className="fb-info">{info}</div>}
-
         <div className="fb-body">
+          {side && <aside className="fb-side">{side}</aside>}
           <div className="fb-board" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(230px, 1fr))` }}>
             {stages.map(stage => {
               const cards = list.filter(it => it.stage === stage.key)

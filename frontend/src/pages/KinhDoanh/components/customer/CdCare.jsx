@@ -68,11 +68,51 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   const leadId = lead ? lead.id : ''
   /* Ghi âm -> chữ (nút micro): câu nói xong được nối vào ô Nội dung trao đổi của form (đang mở) hoặc ô ghi nhận nhanh */
   const joinTxt = (a, b) => (a && a.trim() ? a.replace(/\s+$/, '') + ' ' + b : b)
-  const dict = useDictation(text => setForm(f => (f ? { ...f, content: joinTxt(f.content, text) } : f)))
+  // nội dung mới nhất của form, giữ ngoài state: câu nói cuối về ngay trước lúc lưu (React chưa kịp vẽ lại) vẫn được lưu
+  const contentRef = useRef('')
+  const openRef = useRef(false)
+  openRef.current = !!form
+  const dict = useDictation(text => {
+    if (!openRef.current) return
+    const c = joinTxt(contentRef.current, text)
+    contentRef.current = c
+    setForm(f => (f ? { ...f, content: c } : f))
+  })
 
   useEffect(() => { setTab('all'); setSub(''); setExpand(false); setQ(''); setForm(null); dict.stop() }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
   // đóng form thì tắt micro
   useEffect(() => { if (!form) dict.stop() }, [form]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Bàn phím khi ghi âm, không cần chuột: Enter lần 1 dừng ghi âm, Enter lần 2 lưu tương tác.
+     Shift + Enter vẫn xuống dòng; gõ phím khác sau khi dừng thì Enter trở lại như thường. */
+  const [recDone, setRecDone] = useState(false)  // vừa dừng ghi âm bằng Enter: Enter tiếp theo sẽ lưu
+  const keyRef = useRef(null)
+  const formEl = useRef(null)
+  useEffect(() => { if (dict.listening || !form) setRecDone(false) }, [dict.listening, form])
+  useEffect(() => {
+    if (!form) return undefined
+    const k = e => {
+      const s = keyRef.current
+      if (!s || (!s.listening && !s.recDone)) return
+      // chỉ nhận phím khi đang đứng trong form (hoặc chưa đứng ở ô nào); ô nhập khác trên trang giữ Enter như thường
+      const t = e.target
+      const inForm = formEl.current && t instanceof Node && formEl.current.contains(t)
+      if (!inForm && t !== document.body && t !== document.documentElement) { if (s.recDone) setRecDone(false); return }
+      if (e.key !== 'Enter') {
+        if (s.recDone && !['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'CapsLock'].includes(e.key)) setRecDone(false)
+        return
+      }
+      if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.keyCode === 229) return
+      if (document.querySelector('[role=dialog], [role=alertdialog]')) return
+      // đang đứng ở nút khác nút micro (Hủy, Kết quả, Lưu): để nút tự chạy
+      const btn = t instanceof Element ? t.closest('button') : null
+      if (btn && !btn.classList.contains('cd-care-mic')) { if (s.recDone) setRecDone(false); return }
+      e.preventDefault(); e.stopPropagation()
+      if (e.repeat) return
+      if (s.listening) { s.stop(); setRecDone(true) } else { setRecDone(false); s.save() }
+    }
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [form])
   // lịch sử chăm sóc đổi sau khi ghi -> báo các khối khác (chấm điểm, AI) tải lại
   const sig = all.length + ':' + (all[0] ? all[0].id : '')
   useEffect(() => { if (pending.current) { pending.current = false; emitLeadChange(leadId, 'activities') } }, [sig, leadId])
@@ -114,12 +154,22 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
     submit({ type: qType, date: today, title, content: t === title ? '' : t, outcome: '', next: '', nextNote: '' })
     setQ('')
   }
-  const openForm = () => setForm({ type: qType, date: today, title: '', content: q.trim(), outcome: 'good', next: '', nextNote: '' })
+  const openForm = () => {
+    contentRef.current = q.trim()
+    openRef.current = true
+    setForm({ type: qType, date: today, title: '', content: contentRef.current, outcome: 'good', next: '', nextNote: '' })
+  }
   const saveForm = () => {
-    if (!form || (!form.title.trim() && !form.content.trim())) return
-    submit({ ...form, title: form.title.trim() || INTERACTION_TYPES[form.type].label, content: form.content.trim() })
+    if (!form) return
+    // đang ghi âm / vừa dừng mà trình duyệt chưa trả câu cuối: lấy luôn câu đang nói dở vào nội dung
+    dict.stop()
+    const p = dict.takePending()
+    const content = (p ? joinTxt(contentRef.current, p) : contentRef.current).trim()
+    if (!form.title.trim() && !content) return
+    submit({ ...form, title: form.title.trim() || INTERACTION_TYPES[form.type].label, content })
     setForm(null); setQ('')
   }
+  keyRef.current = { listening: dict.listening, recDone, stop: dict.stop, save: saveForm }
 
   return (
     <section className="cd-cc cd-care" aria-label="Cập nhật chăm sóc">
@@ -178,7 +228,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
       )}
 
       {form && !readOnly && (
-        <div className="cd-care-form" data-cd-busy="1">
+        <div className="cd-care-form" data-cd-busy="1" ref={formEl}>
           <b className="cd-care-form-t">Ghi nhận tương tác mới</b>
           <div className="cd-care-grid">
             <label><span>Ngày</span><input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></label>
@@ -187,14 +237,15 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
               <span className="cd-care-dict-h">
                 <label htmlFor={'cd-care-content-' + leadId}>Nội dung trao đổi</label>
                 <button type="button" className={'cd-care-mic' + (dict.listening ? ' on' : '')} disabled={!dict.supported} aria-pressed={dict.listening}
-                  title={!dict.supported ? 'Trình duyệt này chưa hỗ trợ ghi âm thành chữ (dùng Chrome / Edge)' : dict.listening ? 'Đang nghe - bấm để dừng' : 'Ghi âm: bấm rồi nói, lời nói chuyển thành chữ'}
+                  title={!dict.supported ? 'Trình duyệt này chưa hỗ trợ ghi âm thành chữ (dùng Chrome / Edge)' : dict.listening ? 'Đang nghe - nhấn Enter hoặc bấm để dừng' : 'Ghi âm: bấm rồi nói, lời nói chuyển thành chữ'}
                   onClick={dict.toggle}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v4" /></svg>
-                  {dict.listening ? 'Đang nghe… bấm để dừng' : 'Ghi âm'}
+                  {dict.listening ? 'Đang nghe… Enter để dừng' : 'Ghi âm'}
                 </button>
               </span>
-              <textarea id={'cd-care-content-' + leadId} rows={3} value={form.content} placeholder="Khách hỏi gì, đã tư vấn gì, phản hồi của khách… (hoặc bấm Ghi âm rồi nói)" onChange={e => setForm({ ...form, content: e.target.value })} />
+              <textarea id={'cd-care-content-' + leadId} rows={3} value={form.content} placeholder="Khách hỏi gì, đã tư vấn gì, phản hồi của khách… (hoặc bấm Ghi âm rồi nói)" onChange={e => { contentRef.current = e.target.value; setForm({ ...form, content: e.target.value }) }} />
               {dict.listening && dict.interim ? <em className="cd-care-interim">{dict.interim}</em> : null}
+              {recDone && !dict.listening && (form.title.trim() || form.content.trim()) ? <em className="cd-care-interim">Đã dừng ghi âm. Nhấn Enter lần nữa để lưu tương tác.</em> : null}
               {dict.error ? <em className="cd-care-dict-err" role="alert">{dict.error}</em> : null}
             </div>
             <div className="full"><span>Kết quả</span>

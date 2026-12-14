@@ -55,7 +55,7 @@ function StarFilter({ value, onChange, count, sortOn, onSort, iconOnly }) {
 }
 /* Bộ lọc chọn nhiều (Nguồn, Nhân sự phụ trách - MarkUp 2026-11-16 17:42): cùng kiểu nút + hộp tích của bộ lọc sao, có ô tìm.
    options [{v, label, n}]; value [] = tất cả */
-const NONE = '__none__'
+export const NONE = '__none__'
 function MultiFilter({ icon, allLabel, options, value, onChange, iconOnly, head, active }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -105,14 +105,14 @@ const srcKey = (l, ten) => srcFold(ten ? ten(l.source) : l.source) || NONE   // 
 /* người có tên trong khách: ô Quản lý (l.manager, vai trò "Quản lý") + mọi người phụ trách (trừ Admin Kinh doanh) -> lọc nhân sự chọn 1 người
    thì hiện mọi khách có tên người đó ở bất kỳ vị trí nào */
 const QUAN_LY = 'Quản lý'
-const staffAsg = l => {
+export const staffAsg = l => {
   const m = String(l.manager || '').trim()
   const ds = (l.assignees || []).filter(a => a && a.name && a.role !== ADMIN_KD && String(a.name).trim())
   return m ? [{ name: m, role: QUAN_LY }, ...ds] : ds
 }
 const lc = x => String(x || '').trim().toLowerCase()
 /* Danh sách tài khoản -> tra cứu: byU (username thường -> tài khoản), byName (họ tên / tên đăng nhập thường -> username; trùng nhiều tài khoản -> null) */
-function staffIndex(list) {
+export function staffIndex(list) {
   const byU = new Map(), byName = new Map(), nameCnt = new Map()
   ;(list || []).forEach(u => { if (u && lc(u.username)) byU.set(lc(u.username), { username: String(u.username).trim(), name: String(u.name || '').trim() || String(u.username).trim() }) })
   byU.forEach(u => nameCnt.set(lc(u.name), (nameCnt.get(lc(u.name)) || 0) + 1))
@@ -121,7 +121,7 @@ function staffIndex(list) {
   return { byU, byName, nameCnt }
 }
 /* Khoá lọc của 1 người phụ trách: username tài khoản; tên trùng nhiều tài khoản -> '~tên'; không khớp -> '' (chưa tải danh sách -> tên) */
-function staffKeyIn(ix, a) {
+export function staffKeyIn(ix, a) {
   const nm = String(a.name).trim()
   if (!ix) return nm
   const hit = ix.byU.get(lc(a.username))
@@ -569,10 +569,10 @@ export default function PipelineTab({ leads: leadsIn, allLeads, dept, onDeptChan
           <MultiFilter allLabel={board.bid ? 'Tất cả người mời' : roleF ? 'Nhân sự: ' + roleF : 'Tất cả nhân sự'} options={staffOpts} value={staffF} onChange={setStaffF} iconOnly active={!!roleF}
             head={roleOpts.length > 1 ? (
               <div className="kd-pl-roles" role="radiogroup" aria-label="Vai trò">
-                <button type="button" role="radio" aria-checked={!roleF} className={roleF ? '' : 'on'} onClick={() => setRoleF('')}>Mọi vai trò</button>
+                <label className={roleF ? '' : 'on'}><input type="radio" name="kd-pl-role" checked={!roleF} onChange={() => setRoleF('')} />Mọi vai trò</label>
                 {roleOpts.map(o => (
-                  <button type="button" key={o.v} role="radio" aria-checked={roleF === o.v} className={roleF === o.v ? 'on' : ''} onClick={() => setRoleF(o.v)}
-                    title={o.n + ' khách có người phụ trách ' + o.v}>{o.v}<i>{o.n}</i></button>
+                  <label key={o.v} className={roleF === o.v ? 'on' : ''} title={o.n + ' khách có người phụ trách ' + o.v}>
+                    <input type="radio" name="kd-pl-role" checked={roleF === o.v} onChange={() => setRoleF(o.v)} />{o.v}<i>{o.n}</i></label>
                 ))}
               </div>
             ) : null}

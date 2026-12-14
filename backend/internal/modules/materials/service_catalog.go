@@ -16,7 +16,8 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// spChungID = spChungId_ (S:169-176): id công ty Dezon nếu công ty hiện hành được dùng kho chung; không thì nil.
+// spChungID = spChungId_ (S:169-176): id công ty chính (cờ la_cong_ty_chinh, chủ kho sản phẩm chung) nếu công ty hiện hành
+// được dùng kho chung; không thì nil. Không có công ty chính = không có kho chung.
 func (s *Service) spChungID(ctx context.Context) (any, error) {
 	t := tenant.TenantID(ctx)
 	if !jsval.Truthy(t) { // super admin xem toàn hệ thống
@@ -29,11 +30,12 @@ func (s *Service) spChungID(ctx context.Context) (any, error) {
 	if len(me) == 0 || me[0].Val("dung_sp_dezon") != true {
 		return nil, nil
 	}
-	dz, err := s.repo.Select(ctx, "cong_ty", database.SelectOpt{Filter: database.Eq("ma", "dezon"), Limit: 1, NoScope: true})
+	// NoScope: công ty chính là công ty khác công ty đang đăng nhập (kho chung xuyên công ty), lọc tường minh theo cờ
+	dz, err := s.repo.Select(ctx, "cong_ty", database.SelectOpt{Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
 	if err != nil {
 		return nil, err
 	}
-	if len(dz) == 0 || jsval.ToString(dz[0].Val("id")) == jsval.ToString(t) { // chính Dezon thì thôi
+	if len(dz) == 0 || jsval.ToString(dz[0].Val("id")) == jsval.ToString(t) { // chính công ty chính thì thôi
 		return nil, nil
 	}
 	return dz[0].Val("id"), nil

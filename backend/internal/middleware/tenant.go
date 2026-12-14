@@ -20,7 +20,8 @@ func ViewCompany(r *http.Request) string {
 
 // RequestContext dựng context cho tầng service, đúng như dispatcher của Node:
 //   - ngữ cảnh CÔNG TY: mọi truy vấn bên dưới tự lọc theo công ty của người đăng nhập;
-//     super admin không gán công ty -> thấy toàn hệ thống, có thể "xem như" 1 công ty qua header x-view-company;
+//     từ migration 0086 mọi tài khoản (kể cả super) thuộc một công ty: super mặc định làm việc trên công ty của mình,
+//     công ty khác thì "xem như" qua header x-view-company (viewAs thắng congTyId, tenant.TenantID);
 //   - chưa đăng nhập -> không có ngữ cảnh (không lọc);
 //   - KHÔNG huỷ theo kết nối của client: Node vẫn chạy hết handler khi client ngắt giữa chừng;
 //   - bộ đệm theo request (reqcache): quyền thực của phân quyền 3 cấp chỉ tính 1 lần mỗi request.

@@ -20,8 +20,8 @@ import (
 // ---- Vua Thầu trên kho giả: lưu ngoài struct fakeRepo (khai ở service_test.go) theo con trỏ kho ----
 
 type fakeBidState struct {
-	dezon any         // id công ty mã 'dezon'; nil = chưa có
-	regs  []*omap.Map // kd_dang_ky_thau, mới nhất trước
+	main any         // id công ty chính (la_cong_ty_chinh); nil = chưa đánh dấu
+	regs []*omap.Map // kd_dang_ky_thau, mới nhất trước
 }
 
 var fakeBids = map[*fakeRepo]*fakeBidState{}
@@ -33,11 +33,8 @@ func (f *fakeRepo) bid() *fakeBidState {
 	return fakeBids[f]
 }
 
-func (f *fakeRepo) CompanyIDByCode(ctx context.Context, code string) (any, error) {
-	if code != bidCompany {
-		return nil, nil
-	}
-	return f.bid().dezon, nil
+func (f *fakeRepo) MainCompanyID(ctx context.Context) (any, error) {
+	return f.bid().main, nil
 }
 
 // PublicBidLeads giả: Postgres lọc id + công ty và chỉ đọc bidCols (postgres.go); bản giả trả MỌI khách, đủ cột (SĐT, email...)
@@ -71,7 +68,7 @@ func setMoiThau(f *fakeRepo, m *omap.Map) {
 	f.settings["kdOptions"] = omap.Of("khoa", "kdOptions", "gia_tri", omap.Of("source", []any{"Facebook"}, "moiThau", m))
 }
 
-// Khách ở tab Mời thầu (kdOptions.moiThau) của công ty Dezon hiện ở API công khai; mặc định tiêu đề / ngày mở / hạn 30 ngày;
+// Khách ở tab Mời thầu (kdOptions.moiThau) của công ty chính hiện ở API công khai; mặc định tiêu đề / ngày mở / hạn 30 ngày;
 // chọn thầu / không chọn = closed; không lộ SĐT / email / địa chỉ / ghi chú / người phụ trách. Khoá bid* đều tuỳ chọn.
 func TestMoiThauCongKhai(t *testing.T) {
 	f := newFake()
@@ -106,12 +103,12 @@ func TestMoiThauCongKhai(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// chưa có công ty Dezon -> rỗng
+	// chưa đánh dấu công ty chính -> rỗng
 	setMoiThau(f, omap.Of("1", omap.Of("by", "An", "at", "2026-12-01T02:00:00.000Z")))
 	if r, err := s.PublicBids(context.Background()); err != nil || len(r.([]any)) != 0 {
-		t.Fatalf("chưa có Dezon: %v %v", r, err)
+		t.Fatalf("chưa có công ty chính: %v %v", r, err)
 	}
-	f.bid().dezon = "ct-1"
+	f.bid().main = "ct-1"
 	setMoiThau(f, omap.Of(
 		"1", omap.Of("by", "An", "at", "2026-12-01T02:00:00.000Z"), // 9:00 giờ VN
 		"3", omap.Of("by", "An", "at", "2026-12-05T02:00:00Z", "stage", "chon-thau", "stageBy", "An"),
@@ -174,7 +171,7 @@ func TestMoiThauCongKhai(t *testing.T) {
 }
 
 // POST /public/bids/:id/registrations: thân sai -> 400, chưa đặt BID_SYNC_KEY / thiếu / sai khoá -> 403, khách không ở tab Mời thầu
-// của Dezon -> 404; hợp lệ -> ghi 1 dòng, hiện ở GET /sales/leads/:id/bid-registrations (mới nhất trước).
+// của công ty chính -> 404; hợp lệ -> ghi 1 dòng, hiện ở GET /sales/leads/:id/bid-registrations (mới nhất trước).
 func TestNhaThauDangKy(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	f := newFake()
@@ -185,7 +182,7 @@ func TestNhaThauDangKy(t *testing.T) {
 		}
 	}
 	setMoiThau(f, omap.Of("1", omap.Of("by", "An", "at", "2026-12-01T02:00:00Z"), "99", omap.Of("by", "An")))
-	f.bid().dezon = "ct-1"
+	f.bid().main = "ct-1"
 	mk := func(key string) (*Service, *gin.Engine) {
 		s := New(Deps{Repo: f, Users: fakeUsers{}, UserFmt: fakeUsers{}, Access: legacyAccess{}, Cfg: &config.Config{BidSyncKey: key}})
 		e := gin.New()
@@ -242,12 +239,12 @@ func TestNhaThauDangKy(t *testing.T) {
 	if st, body := post(e, "1", "khoa-bi-mat-123", `{"name":"Anh Ba","phone":"0987 654 321"}`); st != 200 || body != `{"ok":true,"result":{"id":2}}` {
 		t.Fatalf("hợp lệ lần 2: %d %s", st, body)
 	}
-	// chưa có công ty Dezon -> 404
-	f.bid().dezon = nil
+	// chưa đánh dấu công ty chính -> 404
+	f.bid().main = nil
 	if st, _ := post(e, "1", "khoa-bi-mat-123", ok); st != 404 {
-		t.Errorf("chưa có Dezon: %d", st)
+		t.Errorf("chưa có công ty chính: %d", st)
 	}
-	f.bid().dezon = "ct-1"
+	f.bid().main = "ct-1"
 
 	r, err := s.ListBidRegistrations(ctx, a, 1)
 	if err != nil {
@@ -346,7 +343,7 @@ func TestNhaThauDangKySheet(t *testing.T) {
 	}
 	setMoiThau(f, omap.Of("1", omap.Of("by", "An", "at", "2026-12-01T02:00:00Z")))
 	f.settings["kdOptions"].Val("gia_tri").(*omap.Map).Set("geo", omap.Of("1", omap.Of("tinh", "Thanh Hóa", "map", " https://maps.app.goo.gl/zz ")))
-	f.bid().dezon = "ct-1"
+	f.bid().main = "ct-1"
 	mk := func(sheet, app string) *Service {
 		s := New(Deps{Repo: f, Users: fakeUsers{}, UserFmt: fakeUsers{}, Access: legacyAccess{},
 			Cfg: &config.Config{BidSyncKey: "k", BidSheet: sheet, LarkDomain: lk.URL, LarkAppID: app, LarkAppSecret: "s"}})

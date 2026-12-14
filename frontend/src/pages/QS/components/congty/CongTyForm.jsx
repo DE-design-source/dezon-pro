@@ -2,24 +2,34 @@ import { useEffect, useRef, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { mediaUrl } from '../../api/files'
-import { qsToast, qsAsk } from '../common/dialogs'
+import { qsToast, qsAsk, qsConfirm } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from '../admin/AdmDlg'
 import { CT_FEATURES, ngayConLai } from '../admin/adminUtil'
 import { fmtDate } from '../../lib/format'
 import { MauChinhField, MAU_RE, MAU_ERR, EMAIL_RE } from '../admin/CompanyCard'
 import { downscaleImage_, uploadImg_ } from './logoUpload'
-import { GRANT_TABS } from '../../state/store'
+import { GRANT_TABS, useQsStore, setCongTyLocal, getState, viewAsCtFromList_ } from '../../state/store'
 import { SUB_LBL } from '../admin/UserDetail'
 import { ROLE_LBL, roleCls_ } from '../admin/adminUtil'
 import AccessMatrix from '../admin/AccessMatrix'
 import { expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
+import { ROUTE_SEGS } from '../../../../services/companyPath'
+
+// Mã công ty là đoạn đầu đường dẫn (/<mã>/qs): không được trùng route của app hay đường dẫn máy chủ (máy chủ cũng chặn)
+const MA_CAM = ROUTE_SEGS.concat(['api', 'files', 'media', 'export', 'upload', 'healthz', 'api-docs', 'assets', 'static',
+  'login', 'dang-nhap', 'public', 'favicon'])
+// "mau-nhap" / "mau-nhap-...": Caddy chuyển /mau-nhap-* sang máy chủ (file mẫu nhập), máy chủ chặn y vậy (checkMaDanhRieng)
+const maCamErr = m => (m && (MA_CAM.indexOf(m) >= 0 || m === 'mau-nhap' || m.indexOf('mau-nhap-') === 0) ?'Mã "' + m + '" trùng đường dẫn của hệ thống, chọn mã khác' : '')
 
 /* Hộp Tạo / Phân quyền công ty #ctOv (port ctForm_, ctLogo*, ctTab_, ctToggleAll_, ctLoadUsers_, ctAddUser_, ctSave,
    PUB/congty.js:90-257). Props: c (null = tạo mới), startTab (bước mở đầu khi sửa: info / tn), onClose(), onSaved() (tải lại danh sách công ty). */
 export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const isNew = !c
+  const me = useQsStore(s => s.me)
+  // Super sửa được mã của mọi công ty (kể cả công ty chính); người khác chỉ đặt mã khi tạo
+  const maSua = !isNew && !!me && me.role === 'super'
   const c0 = c || { tinhNang: CT_FEATURES.map(f => f[0]), gioiHanUser: 10, active: true }
   const [tab, setTabRaw] = useState(() => (c && startTab) || 'info')
   const [seen, setSeen] = useState(() => ({ info: true, goi: !isNew }))
@@ -102,9 +112,35 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     const mauDoi = isNew || mau !== old('mauChinh')
     if (mauDoi && mau && !MAU_RE.test(mau)) { qsToast(MAU_ERR); setTab('info'); return }
     if (d.email && (isNew || d.email !== old('email')) && !EMAIL_RE.test(d.email)) { qsToast('Email không hợp lệ'); setTab('info'); return }
+    const maMoi = slugMa(v('ma'))
+    const maDoi = maSua && maMoi !== old('ma') && v('ma') !== old('ma')
+    if (maDoi) {
+      const e = fieldErrs('info').ma
+      if (e) { qsToast(e); setTried(s => ({ ...s, info: true })); setTab('info'); return }
+      // Máy chủ đổi đuôi ".<mã cũ>" của tên đăng nhập thành ".<mã mới>" cùng lúc: báo trước số tài khoản bị đổi tên
+      // (không tải được danh sách thì vẫn hỏi, bỏ phần số)
+      setSaving(true)
+      let us = null
+      try { us = await api.listCongTyUsers(c.id) } catch (e) { us = null }
+      if (!alive.current) return
+      setSaving(false)
+      const duoi = '.' + old('ma')
+      // cùng cách đếm với máy chủ (companies doiDuoiTen): bỏ tài khoản super, tên dài hơn phần đuôi và kết thúc bằng ".<mã cũ>"
+      const doiTen = Array.isArray(us) ? us.filter(u => u.role !== 'super' && String(u.username || '').length > duoi.length && String(u.username || '').endsWith(duoi)) : null
+      const vd = doiTen && doiTen.length ? String(doiTen[0].username).slice(0, -duoi.length) : 'dung'
+      const ok = await qsConfirm({
+        title: 'Đổi mã công ty?',
+        note: 'Mã công ty "' + c.ten + '" sẽ đổi từ "' + old('ma') + '" thành "' + maMoi + '".'
+          + (doiTen && doiTen.length ? ' ' + doiTen.length + ' tài khoản có đuôi ' + duoi + ' sẽ đổi thành .' + maMoi
+            + ' (vd ' + vd + duoi + ' -> ' + vd + '.' + maMoi + '). Đăng nhập bằng tên mới hoặc email.' : ''),
+        ok: 'Đổi mã',
+      })
+      if (!ok || !alive.current) return
+      d.ma = maMoi
+    }
     if (isNew) {
       // Email đăng nhập của quản trị (M14.1): trim + chữ thường, kiểm dạng; trống thì máy chủ dùng email công ty (đã kiểm ở trên)
-      d.ma = v('ma'); d.adminUser = v('adU'); d.adminHoTen = v('adN'); d.adminPass = v('adP')
+      d.ma = v('ma'); d.adminUser = adFull; d.adminHoTen = v('adN'); d.adminPass = v('adP')
       d.adminEmail = (v('adE') || d.email).toLowerCase()
       if (d.adminUser && d.adminEmail && !EMAIL_RE.test(d.adminEmail)) { qsToast('Email đăng nhập không hợp lệ'); setTab('ad'); return }
       if (d.adminUser && String(d.adminPass).length < 4) { qsToast('Mật khẩu quản trị tối thiểu 4 ký tự'); setTab('ad'); return }
@@ -119,7 +155,12 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     try {
       if (!isNew) {
         if (mauDoi) d.mauChinh = mau
-        await api.updateCongTy(c.id, d)
+        const r = await api.updateCongTy(c.id, d)
+        // Công ty của chính người dùng: áp ngay vào phiên (tên, mã, màu, logo) như thẻ Thông tin công ty
+        if (r && me && me.congTyId && String(me.congTyId) === String(r.id)) setCongTyLocal(r)
+        // Super đang "xem như" chính công ty này (vừa đổi mã): cập nhật ngay viewAsCt (có ma) để tiền tố URL đổi theo, không chờ tải lại danh sách.
+        // viewAsCtFromList_ tự bỏ qua khi không phải super / không xem như / khác công ty
+        if (r && r.id != null && String(r.id) === String(getState().viewAs || '')) viewAsCtFromList_([r])
         qsToast('Đã cập nhật công ty' + await savePq(c.id))
       } else {
         const r = await api.createCongTy(d)
@@ -133,6 +174,12 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
       onClose(); onSaved()
     } catch (e) { qsToast('Lỗi: ' + e.message); if (alive.current) setSaving(false) }
   }
+
+  // Tên đăng nhập quản trị = <phần gõ>.<mã công ty> (mã như máy chủ lưu: slugMa của ô mã, trống thì của tên).
+  // Dán cả tên có đuôi thì bỏ đuôi trùng; máy chủ cũng tự nối đuôi khi thiếu.
+  const maTao = isNew ? (slugMa(v('ma')) || slugMa(v('ten'))) : ''
+  const adCore = boDuoi(v('adU'), maTao)
+  const adFull = adCore ? (maTao ? adCore + '.' + maTao : adCore) : ''
 
   const steps = [
     ['info', 'Thông tin', 'Tên, logo, liên hệ', 'building'],
@@ -150,6 +197,9 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     if (t === 'info') {
       if (!v('ten')) e.ten = 'Chưa nhập tên công ty'
       if (v('mau') && !MAU_RE.test(v('mau'))) e.mau = MAU_ERR
+      if ((isNew || (maSua && v('ma') !== old('ma'))) && maCamErr(slugMa(v('ma')))) e.ma = maCamErr(slugMa(v('ma')))
+      // Super sửa mã: cùng quy tắc chuẩn hoá như khi tạo; mã cũ để nguyên thì không kiểm
+      if (maSua && v('ma') !== old('ma') && !slugMa(v('ma'))) e.ma = v('ma') ? 'Mã công ty phải có chữ hoặc số' : 'Chưa nhập mã công ty'
       if (isNew) {
         if (!slugMa(v('ma'))) e.ma = v('ma') ? 'Mã công ty phải có chữ hoặc số' : 'Chưa nhập mã công ty'
         if (logoBusy) e.logo = 'Logo đang tải lên, đợi một chút'
@@ -163,7 +213,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     if (t === 'goi' && isNew) { const n = Number(v('limit')); if (!(Number.isInteger(n) && n >= 1)) e.limit = 'Số người dùng tối đa phải là số nguyên từ 1' }
     if (t === 'tn' && !feats.length) e.feats = 'Chọn ít nhất 1 tính năng'
     if (t === 'ad' && isNew) {
-      if (!v('adU')) e.adU = 'Chưa nhập tên đăng nhập'
+      if (!adCore) e.adU = 'Chưa nhập tên đăng nhập'
       if (!v('adE')) e.adE = 'Chưa nhập email đăng nhập'
       else if (!EMAIL_RE.test(v('adE').toLowerCase())) e.adE = 'Email đăng nhập không hợp lệ'
       if (!v('adN')) e.adN = 'Chưa nhập họ tên'
@@ -177,6 +227,10 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     return ks.length > 1 ? 'Vui lòng nhập đủ các trường bắt buộc (' + ks.length + ' trường còn thiếu / sai)' : e[ks[0]]
   }
   const E = tried[tab] ? fieldErrs(tab) : {}
+  // Mã trùng đường dẫn hệ thống: báo ngay dưới ô mã (tạo mới, hoặc super đang đổi mã)
+  const maCam = (isNew || (maSua && v('ma') !== old('ma'))) ? maCamErr(slugMa(v('ma'))) : ''
+  // Super đang sửa mã: báo trước mã thật sẽ lưu khi khác chữ đang gõ (máy chủ chuẩn hoá như slugMa)
+  const maHint = maSua && v('ma') !== old('ma') && slugMa(v('ma')) && slugMa(v('ma')) !== v('ma') ? 'Lưu thành: ' + slugMa(v('ma')) : ''
   const done = isNew ? {
     info: idx > 0 && !stepErr('info'),
     goi: idx > 1,
@@ -255,8 +309,9 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
                   </div>
                   <div className="qsco-form qsco-brand-r">
                     <Fld label="Tên công ty" req wide err={E.ten}><input value={f.ten} onChange={e => set('ten', e.target.value)} placeholder="VD: Nội thất An Phát" autoFocus={isNew} /></Fld>
-                    <Fld label="Mã công ty" req={isNew} hint={isNew ? '' : 'Không đổi được'} err={E.ma}>
-                      <input value={f.ma} onChange={e => set('ma', e.target.value)} placeholder="vd: an-phat" readOnly={!isNew} /></Fld>
+                    <Fld label="Mã công ty" req={isNew || maSua} hint={isNew ? '' : maSua ? maHint : 'Không đổi được'} err={E.ma || maCam}>
+                      <input value={f.ma} onChange={e => set('ma', e.target.value)} placeholder="vd: an-phat" readOnly={!isNew && !maSua} />
+                      {maCam ? <div className="qsco-ferr">{maCam}</div> : null}</Fld>
                     <Fld label="Màu chính" err={E.mau}><MauChinhField value={f.mau} onChange={x => set('mau', x)} /></Fld>
                     <Fld label="Link ảnh logo" wide>
                       <div className="qsco-upurl">
@@ -367,7 +422,14 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
               </div>
               <div className="qsco-grp">
                 <div className="qsco-form">
-                  <Fld label="Tên đăng nhập" req err={E.adU}><input value={f.adU} onChange={e => set('adU', e.target.value)} placeholder="vd: anphat.admin" autoComplete="off" /></Fld>
+                  <Fld label="Tên đăng nhập" req err={E.adU}>
+                    <div className="qsco-sfx">
+                      <input value={f.adU} onChange={e => set('adU', e.target.value)} onBlur={() => { if (adCore !== v('adU')) set('adU', adCore) }}
+                        placeholder="vd: anphat" autoComplete="off" />
+                      {maTao ? <span className="qsco-sfx-t" title="Đuôi mã công ty, tự thêm">.{maTao}</span> : null}
+                    </div>
+                    {adFull ? <div className="qsco-fnote">Tên đăng nhập: <b>{adFull}</b></div> : null}
+                  </Fld>
                   <Fld label="Email đăng nhập" req err={E.adE}><input type="email" value={f.adE} onChange={e => set('adE', e.target.value)} placeholder="admin@congty.vn" autoComplete="off" /></Fld>
                   <Fld label="Họ tên" req err={E.adN}><input value={f.adN} onChange={e => set('adN', e.target.value)} placeholder="Nguyễn Văn A" /></Fld>
                   <Fld label="Mật khẩu" req hint="Tối thiểu 4 ký tự" err={E.adP}><PassInput value={f.adP} onChange={x => set('adP', x)} /></Fld>
@@ -395,6 +457,12 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
       </div>
     </AdmDlg>
   )
+}
+
+/* Bỏ đuôi ".<mã>" (không phân biệt hoa thường) khỏi tên đăng nhập người dùng gõ / dán */
+function boDuoi(s, ma) {
+  const t = String(s || '').trim(), sx = '.' + ma
+  return ma && t.length > sx.length && t.toLowerCase().endsWith(sx) ? t.slice(0, -sx.length) : t
 }
 
 /* Như slugMa của máy chủ (companies/service.go): bỏ dấu, đ -> d, ký tự khác a-z0-9 -> "-", tối đa 32 ký tự */
@@ -498,7 +566,7 @@ function CtUsers({ c, seq, onAdded }) {
   async function addUser() {
     const r = await qsAsk({
       title: 'Thêm tài khoản cho ' + c.ten, confirmText: 'Tạo tài khoản', required: false, fields: [
-        { key: 'u', label: 'Tên đăng nhập' }, { key: 'e', label: 'Email (đăng nhập được)' },
+        { key: 'u', label: c.ma ? 'Tên đăng nhập (tự thêm đuôi .' + c.ma + ')' : 'Tên đăng nhập', placeholder: 'vd: dung' }, { key: 'e', label: 'Email (đăng nhập được)' },
         { key: 'n', label: 'Họ tên' }, { key: 'p', label: 'Mật khẩu (≥4 ký tự)', type: 'password' }],
     })
     if (!r) return
@@ -506,8 +574,11 @@ function CtUsers({ c, seq, onAdded }) {
     const em = String(r.e || '').trim().toLowerCase()   // như hộp Thêm tài khoản (M14.1)
     if (em && !EMAIL_RE.test(em)) { qsToast('Email không hợp lệ'); return }
     try {
-      await api.createCongTyUser(c.id, { username: r.u, email: em, hoTen: r.n, password: r.p, role: 'staff', perms: [] })
-      qsToast('Đã tạo tài khoản ' + r.u); onAdded()
+      // Máy chủ tự nối đuôi ".<mã công ty>" khi thiếu; dán cả tên có đuôi thì bỏ đuôi trùng
+      const core = boDuoi(r.u, c.ma || '')
+      const un = c.ma ? core + '.' + c.ma : core
+      await api.createCongTyUser(c.id, { username: un, email: em, hoTen: r.n, password: r.p, role: 'staff', perms: [] })
+      qsToast('Đã tạo tài khoản ' + un); onAdded()
     } catch (e) { qsToast('Lỗi: ' + e.message) }
   }
 

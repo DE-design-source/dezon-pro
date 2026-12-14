@@ -21,10 +21,11 @@ Cột `users.role` chỉ nhận `super` / `admin` / `staff` (CHECK trong `infra/
 
 | | Super (Quản trị hệ thống) | Admin (Quản trị công ty) | Staff (Nhân viên) |
 |---|---|---|---|
-| Thuộc công ty | Không (`company_id` null) | 1 công ty | 1 công ty |
-| Thấy dữ liệu | Mọi công ty; chọn "Xem như công ty" để làm việc trong 1 công ty | Chỉ công ty mình | Chỉ công ty mình, chỉ tab được cấp |
+| Thuộc công ty | 1 công ty (từ migration 0086; mặc định công ty chính `companies.is_main`, hiện là Decox) | 1 công ty | 1 công ty |
+| Thấy dữ liệu | Công ty của mình; công ty khác bằng "Xem như công ty" (header `x-view-company`) | Chỉ công ty mình | Chỉ công ty mình, chỉ tab được cấp |
 | Tạo / xoá công ty, sửa gói, hạn dùng, số tài khoản | Có | Không | Không |
 | Sửa tên, logo, email, SĐT công ty | Có | Có (công ty mình) | Không |
+| Sửa mã công ty | Có, mọi công ty kể cả công ty chính (migration 0087) | Không | Không |
 | Tạo tài khoản | Mọi công ty, mọi vai trò (kể cả super) | Trong công ty mình, vai trò staff hoặc admin | Không |
 | Chuyển tài khoản sang công ty khác | Có | Không | Không |
 | Vào tab | Mọi tab, không bị gói công ty chặn | Mọi tab trong gói công ty | Tab được admin tick và có trong gói |
@@ -61,19 +62,20 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    S[Super] -->|"không chọn công ty"| ALL["TenantID = nil<br/>không lọc, thấy toàn hệ thống"]
+    S[Super] -->|"mặc định"| OWN["TenantID = công ty của mình"]
     S -->|"Xem như công ty X"| VX["TenantID = X"]
+    OWN --> F
     AD[Admin / Staff] --> CT["TenantID = công ty của mình<br/>(header x-view-company bị bỏ qua)"]
     VX --> F["Select / Update / Remove:<br/>thêm cong_ty_id=eq.TenantID"]
     CT --> F
     F --> I["Insert: tự gắn cong_ty_id<br/>nếu dòng chưa có"]
 ```
 
-- `TenantID` = ViewAs nếu có, không thì công ty của người đăng nhập (`backend/internal/shared/tenant/tenant.go:36-45`).
+- `TenantID` = ViewAs nếu có, không thì công ty của người đăng nhập (`backend/internal/shared/tenant/tenant.go:36-45`). Từ migration 0086 super cũng có công ty, nên mặc định super xem công ty của mình; xem công ty khác bằng "Xem như" (header `x-view-company`).
 - 61 bảng theo công ty khai trong `TenantTables` (`backend/internal/platform/database/postgres.go:38-51`); `withScope` tự thêm điều kiện lọc cho Select / Update / Remove.
 - Tài khoản không phải super mà không có công ty thì bị chặn với lỗi "Tài khoản chưa gắn với công ty nào" (`postgres.go:266-287`).
 - `NoScope` bỏ lọc, chỉ dùng cho truy cập xuyên công ty thật sự (đăng nhập, phiên, super liệt kê tài khoản toàn hệ thống).
-- Các module Kinh doanh, HR, Triển khai bắt super phải chọn "Xem như công ty" trước khi dùng.
+- Các module Kinh doanh, HR, Triển khai không còn bắt super chọn "Xem như công ty" trước khi dùng: super làm việc trên công ty đang làm việc (công ty của mình, hoặc công ty đang "Xem như").
 - Một tài khoản chỉ thuộc một công ty; tên đăng nhập là duy nhất toàn hệ thống.
 
 ## 5. Quản lý tài khoản và công ty
@@ -103,9 +105,16 @@ Nguồn: `backend/internal/modules/companies/service.go:261-340`. Super còn có
 - Không cho công ty mất admin đang hoạt động cuối cùng: chặn khi khoá, xoá hoặc hạ vai trò (`keepLastAdmin`, `:237-249`).
 - Chặn tạo khi vượt `user_limit` của công ty (0 = không giới hạn; mặc định 10 khi tạo công ty) (`:164-177`).
 - Tên đăng nhập: chữ thường, khớp `^[a-z0-9._-]{3,}$`, duy nhất toàn hệ thống; mật khẩu tối thiểu 4 ký tự.
-- Chỉ super chuyển được tài khoản sang công ty khác (`:295-298`).
+- Tên đăng nhập đuôi mã công ty (2026-12-10): tài khoản admin, subadmin, staff phải có tên dạng `<tên>.<mã công ty>` (công ty mã `decox` -> `dung.decox`). Chỉ super được miễn (đặt tên tự do). Máy chủ quyết định: tên gửi lên chưa có đuôi `.<mã>` thì tự nối thêm; giao diện hiện sẵn đuôi cạnh ô nhập, người dùng chỉ gõ phần đầu. Áp khi tạo mới (tab Admin, tạo tài khoản cho công ty, admin tạo kèm công ty mới) và khi đổi tên đăng nhập. Tài khoản đang có không theo quy tắc giữ nguyên tên, không bị đổi.
+- Chỉ super chuyển được tài khoản sang công ty khác (`:295-298`); tên đăng nhập đuôi `.<mã cũ>` đổi thành `.<mã mới>`.
+- Super đổi mã công ty (vd `decox` -> `decox2`): mọi tài khoản của công ty đó có tên đuôi `.decox` đổi thành `.decox2` trong cùng một transaction với lệnh đổi mã; trùng tên tài khoản khác thì không đổi gì (409). Hộp xác nhận ở giao diện báo trước số tài khoản bị đổi tên. Đăng nhập bằng email không ảnh hưởng.
+- Đường link theo công ty (2026-12-10): đăng nhập tài khoản công ty nào thì đường dẫn giao diện có tiền tố mã công ty đó (`https://pro.dezon.vn/decox/qs`); super đang "Xem như" công ty khác thì tiền tố là mã công ty đang xem. Tiền tố chỉ để hiển thị và chia sẻ link: quyền và công ty vẫn do máy chủ quyết định theo phiên + header `x-view-company`, không theo URL. Mã công ty không được trùng đoạn đầu route của app hay đường dẫn máy chủ (`api`, `files`, `assets`...): danh sách ở `frontend/src/services/companyPath.js` (`ROUTE_SEGS`) và `companies/model.go`.
 - Admin sửa công ty mình được: tên, logo, màu, email, SĐT. Gói tính năng, giới hạn tài khoản, bật / tắt, hạn dùng chỉ super sửa (`companies/service.go:408-472`).
-- Tài khoản super đầu tiên tạo bằng `infra/scripts/create-super.sh` (role super, company_id null).
+- Mã công ty (`companies.code`, `ma`) chỉ super sửa, sửa được cho mọi công ty kể cả công ty chính (`PATCH /companies/:id` gửi `ma`, `backend/docs/API.md` mục 2.1). Công ty chính (chủ kho sản phẩm chung, khách Mời thầu công khai, báo cáo Lark, phạm vi nhà cung cấp) nhận ra bằng cờ `companies.is_main` (`la_cong_ty_chinh` trong code, migration 0087, tối đa một công ty), không còn bằng mã cứng `dezon`, nên đổi mã không làm mất vai trò công ty chính. Không xoá được công ty chính. Không có công ty chính -> các tính năng trên tắt / rỗng.
+- Mọi tài khoản, kể cả super, phải thuộc một công ty: `users.company_id` NOT NULL (migration 0086, 2026-12-10; tài khoản cũ chưa có công ty được gán về công ty chính, xem dưới). Super sửa tài khoản mà gửi `congTyId` rỗng bị chặn với lỗi "Tài khoản phải thuộc một công ty — chọn công ty rồi lưu lại." (`users/model.go`, `msgCtRequired`).
+- Tài khoản super đầu tiên tạo bằng `infra/scripts/create-super.sh` (role super). Chọn công ty theo cờ `is_main` (từ migration 0087, không theo mã): có công ty chính -> công ty đó; chưa có công ty nào -> tạo công ty Dezon (mã `dezon`, đánh dấu công ty chính); có đúng 1 công ty mà chưa có công ty chính -> đánh dấu công ty đó là công ty chính rồi dùng; nhiều công ty mà không có công ty chính -> script báo lỗi và dừng (`update companies set is_main = true where code = '<mã>'` rồi chạy lại).
+- Migration 0086 (chạy trước khi có cờ `is_main`) gán tài khoản đang rỗng công ty về công ty mã `dezon`, không có thì công ty duy nhất (chưa có công ty nào hoặc nhiều công ty mà không có `dezon` thì migration báo lỗi và dừng); migration 0087 sau đó đánh dấu công ty mã `dezon` là công ty chính. Super giữ trạng thái; tài khoản không phải super được gán ở trạng thái KHOÁ (`is_active = false`), admin xem lại rồi mở khoá hoặc chuyển công ty.
+- Super không tính vào giới hạn tài khoản của gói và số người dùng của công ty. Không xoá được công ty còn chứa super ("Công ty này đang chứa tài khoản quản trị hệ thống — chuyển tài khoản đó sang công ty khác trước khi xoá."); tạo tài khoản cho công ty mà `congTyId` rỗng bị chặn ("Tài khoản phải thuộc một công ty — chọn công ty rồi tạo lại.").
 
 ## 6. Quyền theo tab
 
@@ -126,8 +135,7 @@ flowchart TD
     A[Vào tab T] --> B{Đã đăng nhập?}
     B -->|không| N401[Chưa đăng nhập]
     B -->|có| C{Có công ty đang làm việc?}
-    C -->|"super chưa chọn"| NS["Chọn công ty (Xem như công ty)"]
-    C -->|"người khác không có"| N403[403]
+    C -->|"không có (từ 0086 không còn xảy ra)"| N403[403]
     C -->|có| D{Super?}
     D -->|có| OK[Được]
     D -->|không| E{"Gói công ty có T?<br/>(gói rỗng = có)"}

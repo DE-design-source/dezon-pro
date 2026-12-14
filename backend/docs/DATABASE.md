@@ -30,8 +30,18 @@ Các bảng trong `database.TenantTables` tự được lọc theo công ty củ
 delete_requests, audit_log, users, sp_combo, sp_yeu_thich, cong_tac, de_xuat, chi_tiet_de_xuat_ck, chi_tiet_de_xuat_tt,
 cong_tac_history, du_an_data, cai_dat_cong_ty`
 
-- Không có ngữ cảnh (đang login, job nền) hoặc super chưa chọn công ty: không lọc.
-- Người không phải super mà không có công ty: lỗi `Tài khoản chưa gắn với công ty nào`.
+- Không có ngữ cảnh (đang login, job nền): không lọc.
+- Tài khoản thuộc một công ty; từ migration 0088 `users.company_id` lại cho phép rỗng (tài khoản "Chưa thuộc công ty" do super kéo ra
+  hoặc tạo chưa gán, 0086 từng đặt NOT NULL). Tài khoản không phải super chưa thuộc công ty vẫn không đăng nhập được. Super chưa chọn
+  "Xem như" thì lọc theo công ty của mình, chọn "Xem như" (header `x-view-company`) thì lọc theo công ty đó.
+- Ngữ cảnh không phải super mà không có công ty: lỗi `Tài khoản chưa gắn với công ty nào`.
+- Vai trò tự tạo (`phan_quyen_vai_tro` -> `access_roles`, migration 0088) dùng chung mọi công ty: KHÔNG có `cong_ty_id`, không nằm trong
+  `TenantTables`; module access đọc / ghi với `NoScope: true` (chỉ super). Tài khoản gắn vai trò qua `users.vai_tro_id`
+  (`custom_role_id`, khoá ngoại ON DELETE RESTRICT, index `idx_users_custom_role_id`).
+- Công ty chính (kho sản phẩm chung, mời thầu công khai, báo cáo Lark, phạm vi nhà cung cấp) nhận theo cờ `cong_ty.la_cong_ty_chinh`
+  (`companies.is_main`, migration 0087, unique index một phần `uq_companies_is_main`: tối đa 1 công ty), KHÔNG theo mã `dezon`:
+  `Select(ctx, "cong_ty", SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})`. Vì vậy super sửa được
+  mã của mọi công ty, kể cả công ty chính. Không có công ty chính thì các tính năng đó tắt / rỗng.
 - `NoScope: true`: bỏ lọc cho lệnh gọi đó.
 - INSERT tự gắn `cong_ty_id` cho dòng chưa có; bảng con thì kiểm tra dòng cha thuộc công ty (sai -> lỗi 409 / 23503, không chèn dòng nào).
 - 9 bảng `chat_*` (migration 0018, Chat MVP) KHÔNG thuộc công ty và không nằm trong `TenantTables`: tài khoản chat theo số điện thoại HOẶC

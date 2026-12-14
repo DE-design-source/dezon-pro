@@ -254,7 +254,7 @@ func TestNccSaoChep(t *testing.T) {
 			switch {
 			case table == "cong_ty" && filter == "id=eq.c1":
 				return []*omap.Map{omap.Of("id", "c1", "dung_sp_dezon", true)}
-			case table == "cong_ty" && filter == "ma=eq.dezon":
+			case table == "cong_ty" && filter == "la_cong_ty_chinh=is.true":
 				return []*omap.Map{omap.Of("id", "dz")}
 			case table == "db_san_pham" && noScope:
 				return []*omap.Map{src.Clone()}

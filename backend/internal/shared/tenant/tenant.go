@@ -63,6 +63,7 @@ func UID(ctx context.Context) any {
 
 // Scoped: có áp bộ lọc công ty không.
 //   - Không có ngữ cảnh (vd đang login)  -> KHÔNG lọc
-//   - Super admin chưa chọn công ty nào  -> KHÔNG lọc (thấy toàn hệ thống)
-//   - Còn lại                            -> lọc theo công ty
+//   - Không có công ty (viewAs, congTyId đều rỗng) -> KHÔNG lọc; từ migration 0086 mọi tài khoản (kể cả super) thuộc
+//     một công ty nên nhánh này chỉ còn là phòng hờ
+//   - Còn lại (gồm super: công ty "xem như" hoặc công ty của mình) -> lọc theo công ty
 func Scoped(ctx context.Context) bool { return TenantID(ctx) != nil }

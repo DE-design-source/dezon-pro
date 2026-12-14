@@ -23433,7 +23433,7 @@
      "table": "cong_ty",
      "a": {
       "select": null,
-      "filter": "ma=eq.dezon",
+      "filter": "la_cong_ty_chinh=is.true",
       "order": null,
       "limit": 1,
       "noScope": true
@@ -26381,7 +26381,7 @@
      "table": "cong_ty",
      "a": {
       "select": null,
-      "filter": "ma=eq.dezon",
+      "filter": "la_cong_ty_chinh=is.true",
       "order": null,
       "limit": 1,
       "noScope": true
@@ -27282,7 +27282,7 @@
      "table": "cong_ty",
      "a": {
       "select": null,
-      "filter": "ma=eq.dezon",
+      "filter": "la_cong_ty_chinh=is.true",
       "order": null,
       "limit": 1,
       "noScope": true

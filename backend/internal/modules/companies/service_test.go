@@ -113,6 +113,7 @@ func TestTenantTablesOrder(t *testing.T) {
 type auditStub struct {
 	adminID any
 	calls   []any
+	cts     []any // congTyID từng lần ghi (chỉ bản Go: super ghi nhật ký vào công ty đích), tách riêng để không đổi golden
 }
 
 func (s *auditStub) Audit(_ context.Context, a *actor.Actor, action, detail string, congTyID any) {
@@ -121,9 +122,7 @@ func (s *auditStub) Audit(_ context.Context, a *actor.Actor, action, detail stri
 		uid = "<admin>"
 	}
 	s.calls = append(s.calls, omap.Of("action", action, "detail", detail, "uid", uid))
-	if congTyID != nil {
-		panic("companies không bao giờ truyền congTyID cho audit")
-	}
+	s.cts = append(s.cts, congTyID)
 }
 
 type fmtStub struct{}
@@ -170,6 +169,12 @@ type fakeRepo struct {
 	probeErr error
 	inserted *omap.Map
 	removed  []string
+	supers   []*omap.Map
+	supErr   error
+}
+
+func (f *fakeRepo) SuperUsersOfCongTy(context.Context, any) ([]*omap.Map, error) {
+	return f.supers, f.supErr
 }
 
 func (f *fakeRepo) ProbeShareCol(context.Context) error { f.probes++; return f.probeErr }
@@ -239,7 +244,7 @@ func TestCreateCongTyOwnerDataAndOrphan(t *testing.T) {
 	if len(au.calls) != 0 {
 		t.Error("tạo tài khoản chủ lỗi thì không ghi audit create_company")
 	}
-	want := `{"username":"chủ.a","password":"abc","role":"admin","congTyId":"ID-1","hoTen":"Quản trị Cty Ê","email":"c@x.vn"}`
+	want := `{"username":"chủ.a.cty-e","password":"abc","role":"admin","congTyId":"ID-1","hoTen":"Quản trị Cty Ê","email":"c@x.vn"}`
 	if got := js(t, cr.calls[0]); got != want {
 		t.Errorf("data gửi adminCreateUser\n Go:  %s\n cần: %s", got, want)
 	}
@@ -287,7 +292,6 @@ func TestCreateCongTyUserData(t *testing.T) {
 	}{
 		{"C1", in, `{"username":"a","congTyId":"C1","role":"staff"}`},
 		{"C1", nil, `{"congTyId":"C1"}`},
-		{jsval.Undefined, jsval.Undefined, `{}`},
 		// giá trị mong đợi lấy từ Node: Object.assign({}, data || {}, {congTyId})
 		{7.0, "aé", `{"0":"a","1":"é","congTyId":7}`},
 		{7.0, []any{"x", nil, omap.Of("a", 1.0)}, `{"0":"x","1":null,"2":{"a":1},"congTyId":7}`},
@@ -303,6 +307,38 @@ func TestCreateCongTyUserData(t *testing.T) {
 	}
 	if js(t, in) != `{"username":"a","congTyId":"bị đè","role":"staff"}` {
 		t.Error("không được sửa object của client (Object.assign({}, data, ...))")
+	}
+}
+
+// Chỉ bản Go: thiếu công ty thì từ chối, không gọi tạo tài khoản (không rơi về công ty khác).
+func TestCreateCongTyUserCtRequired(t *testing.T) {
+	cr := &creatorStub{}
+	s := &Service{creator: cr}
+	for _, id := range []any{jsval.Undefined, nil, "", "   ", 0.0, false} {
+		if _, err := s.CreateCongTyUser(context.Background(), super, id, omap.Of("username", "a")); err == nil || err.Error() != msgCtRequired {
+			t.Errorf("congTyId %s: muốn %q, được %v", js(t, id), msgCtRequired, err)
+		}
+	}
+	if len(cr.calls) != 0 {
+		t.Errorf("không được gọi AdminCreateUser khi thiếu công ty, đã gọi %d lần", len(cr.calls))
+	}
+}
+
+// Chỉ bản Go: công ty còn tài khoản super thì không xoá gì cả; lỗi đọc cũng không xoá.
+func TestDeleteCongTyCoSuper(t *testing.T) {
+	repo := &fakeRepo{supers: []*omap.Map{omap.Of("id", "S1")}}
+	au := &auditStub{}
+	s := &Service{repo: repo, now: time.Now, auditor: au}
+	if _, err := s.DeleteCongTy(context.Background(), super, "C1"); err == nil || err.Error() != msgCoSuper {
+		t.Fatalf("muốn %q, được %v", msgCoSuper, err)
+	}
+	repo2 := &fakeRepo{supErr: errors.New("mất kết nối")}
+	s2 := &Service{repo: repo2, now: time.Now, auditor: au}
+	if _, err := s2.DeleteCongTy(context.Background(), super, "C1"); err == nil || err.Error() != "mất kết nối" {
+		t.Fatalf("lỗi đọc phải đi ra, được %v", err)
+	}
+	if len(repo.removed)+len(repo2.removed) != 0 || len(au.calls) != 0 {
+		t.Errorf("không được xoá / ghi audit: removed=%v audit=%d", append(repo.removed, repo2.removed...), len(au.calls))
 	}
 }
 
@@ -489,7 +525,13 @@ func TestDiffDB(t *testing.T) {
 	ct2 := created("s06_create_ma", "<CT2>", omap.Of("ten", "ZZ_companies Hai", "ma", "ZZ_companies_Mã 2", "tinhNang", "x, y",
 		"gioiHanUser", 0.0, "hanDung", "", "active", nil, "email", 5.0, "logoUrl", 0.0, "dungSpDezon", "true"))
 	{
-		r, err := s.CreateCongTy(ctx, SA, omap.Of("ten", "ZZ_companies Ba", "adminUser", " Admin ", "adminPass", "secret1"))
+		// chỉ bản Go (2026-12-10): tên chủ công ty có đuôi ".<mã>" nên "admin" thành "admin.zz-companies-ba" (không còn trùng);
+		// tạo sẵn tài khoản đúng tên cuối để bước này vẫn thử nhánh trùng tên (golden s07 đổi theo tên cuối).
+		if _, err := db.InsertOne(bg, "users", omap.Of("username", "zz_companies_dup.zz-companies-ba", "ho_ten", "", "email", "",
+			"password_hash", "x", "role", "staff", "perms", "", "active", true, "cong_ty_id", dezon.Val("id")), database.Opt{NoScope: true}); err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.CreateCongTy(ctx, SA, omap.Of("ten", "ZZ_companies Ba", "adminUser", " ZZ_companies_Dup ", "adminPass", "secret1"))
 		d.check("s07_create_dup_user", r, err)
 		rows, err := db.Select(bg, "cong_ty", database.SelectOpt{Filter: database.Eq("ma", "zz-companies-ba"), NoScope: true})
 		d.check("s07b_orphan_check", float64(len(rows)), err)
@@ -499,7 +541,7 @@ func TestDiffDB(t *testing.T) {
 	if len(cr.calls) != 1 {
 		t.Fatalf("adminCreateUser được gọi %d lần, cần đúng 1", len(cr.calls))
 	}
-	if got, want := d.norm(cr.calls[0]), `{"username":"zz_companies_adm","password":"secret1","role":"admin","congTyId":"<CT3>","hoTen":"Quản trị ZZ_companies Bốn","email":"e@zz.vn"}`; got != want {
+	if got, want := d.norm(cr.calls[0]), `{"username":"zz_companies_adm.zz-companies-bon","password":"secret1","role":"admin","congTyId":"<CT3>","hoTen":"Quản trị ZZ_companies Bốn","email":"e@zz.vn"}`; got != want {
 		t.Errorf("data gửi adminCreateUser\n Go:  %s\n cần: %s", got, want)
 	}
 	created("s08b_owner_no_pass", "<CT5>", omap.Of("ten", "ZZ_companies Năm", "adminUser", "zz_companies_nopass", "adminPass", "",
