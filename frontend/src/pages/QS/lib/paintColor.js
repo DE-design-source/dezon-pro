@@ -5,8 +5,8 @@
 
 export const MAU_KEYS = ['maMau', 'mau', 'hieuUng', 'tenMau']
 export const MAU_K = { maMau: 1, mau: 1, hieuUng: 1, tenMau: 1 }
-/* Đề mục "Sơn test" (ngành son2) và các mục con */
-export const MAU_NODE = '3.2.2.1'
+/* Đề mục "Sơn nước" (ngành son2) và các mục con (gồm mã cũ 3.2.2.1) */
+export const MAU_NODE = '3.2.2'
 export const mauNode = code => { const c = String(code || ''); return c === MAU_NODE || c.indexOf(MAU_NODE + '.') === 0 }
 
 /* Họ màu theo thứ tự hiện trên dải chip */

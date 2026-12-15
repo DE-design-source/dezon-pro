@@ -13,9 +13,9 @@ import { MAU_K, mauText } from './paintColor.js'
 export const COLS=[
   ['stt','STT',1],['khuVuc','Phòng',1],['maBanVe','Mã số bản vẽ',0],['nganh','Dòng sản phẩm',0],
   ['maSP','Mã sản phẩm',0],['ten','Tên sản phẩm',1],
-  // màu sơn của dòng (extra.mau, lib/paintColor.js): mặc định ẩn; đề mục Sơn test tự hiện (breakdown/sheet/mauCols.js)
+  // màu sơn của dòng (extra.mau, lib/paintColor.js): mặc định ẩn; đề mục Sơn nước tự hiện (breakdown/sheet/mauModel.js)
   ['maMau','Mã màu',0],['mau','Màu',0],['hieuUng','Hiệu ứng',0],['tenMau','Tên màu',0],['thuongHieu','Thương hiệu',1],['ncc','Nhà cung cấp',0],
-  // hạng mục + Key Product Info của SP gốc (đọc sống từ danh mục, breakdown/sheet/son2Cols.js): đề mục Sơn test tự hiện
+  // hạng mục + Key Product Info của SP gốc (đọc sống từ danh mục, breakdown/sheet/son2Cols.js): đề mục Sơn nước tự hiện
   ['hmSp','Hạng mục',0],['kpi','Key Product Info',0],
   ['moTa','Thông tin chính',1],['kichThuoc','Thông số thiết kế',1],['hinhAnh','Hình ảnh',1],['taiLieu','Tài liệu',1],['dvt','Đơn vị tính',1],
   ['soLuong','Số lượng',1],['giaNCC','Giá bán lẻ',1],['chietKhau','Chiết khấu của đại lý (%)',1],
@@ -88,10 +88,8 @@ export const SON2_ORDER=['stt','khuVuc','maBanVe','maMau','mau','hieuUng','tenMa
   'kpi','moTa','kichThuoc','hinhAnh','dvt','soLuong','giaNCC','chietKhau','giaDaiLy','lnPct','donGia','ckKhach','donGiaCK',
   'markup','margin','lnVnd','trangThai','ghiChu'];
 export function visCols(colOrder, cols, nganh){ var byK={}; COLS.forEach(function(c){ byK[c[0]]=c; });
-  // đề mục Sơn nước: cột thứ 2 là "Tính năng sản phẩm"
-  if(nganh==='son') byK.kichThuoc=['kichThuoc','Tính năng sản phẩm',byK.kichThuoc[2]];
   var order=colOrder||COLS.map(function(c){return c[0];});
-  // Sơn test: thứ tự + tên cột theo đúng file "sơn nước v2.xlsx"; cột app có mà file không có xếp sau
+  // Sơn nước: thứ tự + tên cột theo đúng file "sơn nước v2.xlsx"; cột app có mà file không có xếp sau
   if(nganh==='son2'){ byK.kichThuoc=['kichThuoc','Thông số kỹ thuật',byK.kichThuoc[2]];
     order=SON2_ORDER.concat(order.filter(function(k){ return SON2_ORDER.indexOf(k)<0; })); }
   return order.map(function(k){ return byK[k]; }).filter(function(c){ return c && (cols||{})[c[0]]; }); }

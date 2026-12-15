@@ -141,7 +141,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.POST("", login, s.accMW("create", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
-		r, err := s.CreateProductGated(ctx(c), actor.FromGin(c), middleware.Body(c))
+		r, err := s.CreateProductGated(ctx(c), actor.FromGin(c), sonNuocSP(middleware.Body(c)))
 		response.Result(c, r, err)
 	})
 	p.GET("/:key", login, func(c *gin.Context) {
@@ -149,7 +149,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	p.PATCH("/:key", login, s.accMW("edit", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
-		r, err := s.UpdateProductGated(ctx(c), actor.FromGin(c), c.Param("key"), middleware.Body(c))
+		r, err := s.UpdateProductGated(ctx(c), actor.FromGin(c), c.Param("key"), sonNuocSua(middleware.Body(c)))
 		response.Result(c, r, err)
 	})
 	p.DELETE("/:key", admin, s.accMW("delete", "QS > Danh sách sản phẩm", accProduct), func(c *gin.Context) {
@@ -212,7 +212,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	v1.POST("/product-imports/commit", login, s.accMW("create", "QS > Nhập dữ liệu", accImport), func(c *gin.Context) {
-		r, err := s.ImportGated(ctx(c), actor.FromGin(c), bodyVal(c, "products"))
+		r, err := s.ImportGated(ctx(c), actor.FromGin(c), sonNuocNhap(bodyVal(c, "products")))
 		response.Result(c, r, err)
 	})
 

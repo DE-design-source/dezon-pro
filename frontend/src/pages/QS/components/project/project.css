@@ -284,7 +284,9 @@ html[data-theme="dark"] .qs-pc-node .qs-bd-seg button.on{background:var(--dash-a
    1 = bỏ gióng mép bảng của khối tên dự án, khe / đệm / chữ gọn hơn, nút sửa nổi đè lên nhãn trạng thái thay vì giữ chỗ
    2 = nút kiểu bảng chỉ còn biểu tượng, bỏ chữ "Cột hiển thị" (rê chuột thấy tên)
    3 = bỏ chữ "Hạng mục đã bóc" (còn nút + số dòng)
-   4 = băng xuống 2 hàng, phần tiền chiếm trọn hàng dưới */
+   4 = bỏ nhãn trạng thái, ô chọn dự án hẹp lại (tên dài cắt "..."), tên hạng mục cắt "..."
+   5 = bỏ ô VAT (sửa VAT ở Thông tin dự án)
+   6 = bỏ ô % Lợi nhuận; băng luôn 1 hàng, không xuống dòng */
 .qs-pc[data-fit]:not([data-fit="0"]){
   gap:16px;
   & .qs-pc-main.has-node{width:auto;}
@@ -309,16 +311,20 @@ html[data-theme="dark"] .qs-pc-node .qs-bd-seg button.on{background:var(--dash-a
   & .qs-pc-node .m-view .qs-bd-seg button{flex:none; padding:0 6px; gap:4px;}
   & .qs-pc-node .m-view .qs-bd-cols-label{padding:0 7px; gap:4px;}
 }
-.qs-pc:is([data-fit="2"], [data-fit="3"], [data-fit="4"]){
+.qs-pc:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]){
   & .qs-pc-node .qs-bd-seg-t, & .qs-pc-node .qs-bd-cols-t{display:none;}
 }
-.qs-pc:is([data-fit="3"], [data-fit="4"]){
+.qs-pc:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]){
   & .qs-pc-node .qs-bd-node-lbl .qs-bd-h{display:none;}
 }
-.qs-pc.qs-pc[data-fit="4"]{
-  flex-wrap:wrap; row-gap:8px;
-  & .qs-pc-main.has-node ~ .qs-pc-money{flex:1 1 100%;}
+.qs-pc:is([data-fit="4"], [data-fit="5"], [data-fit="6"]){
+  & .qs-pc-main.has-node .qs-pc-status{display:none;}
+  & .qs-pc-ss{width:150px;}
+  & .qs-pc-node .m-node .qs-bd-category{min-width:60px;}
 }
+.qs-pc:is([data-fit="5"], [data-fit="6"]) .qs-pc-money .qs-bd-vathm{display:none;}
+.qs-pc[data-fit="6"] .qs-pc-money .qs-pc-kpi .qs-pc-k:nth-child(2){display:none;}
+.qs-pc[data-fit="6"] .qs-pc-money .qs-pc-kpi .qs-pc-k:first-child{padding-right:0;}
 
 /* Ô tìm kiếm nằm trong hàng "Hạng mục đã bóc" (PageHead, qbSlot.js): giữa hàng, co giãn */
 .qs-qb-slot{flex:1 1 auto; min-width:0; display:flex; justify-content:center; align-items:center;}

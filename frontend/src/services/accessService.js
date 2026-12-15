@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react'
 import * as qsApi from '../pages/QS/api/qsApi'
 import * as qsStore from '../pages/QS/state/store'
+import { readToken, readViewAs } from '../pages/QS/api/http'
 import { legacyCanPage, getSession, useWorkSession } from './workSession'
 
 const EMPTY = {}
@@ -22,15 +23,29 @@ let lastViewAs = qsStore.getState().viewAs || ''
 
 const uidOf = me => (me && me.id != null ? String(me.id) : '')
 function set(patch) {
-  const was = A.ready && A.grants
+  const was = A.ready && A.grants, wasNcc = !!A.supplierAccount
   A = { ...A, ...patch }
   subs.forEach(f => f())
-  if ((A.ready && A.grants) !== was) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
+  if ((A.ready && A.grants) !== was || (A.ready && !!A.supplierAccount !== wasNcc)) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
 }
 function reset() {
   seq++
   loading = null
   if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false })
+}
+
+/* Mở trang có sẵn token: workSession gửi GET /access/me cùng lúc với /auth/me (bớt 1 lượt chờ). Chỉ là lời gọi đi trước: kết quả
+   vẫn chỉ áp trong reloadAccess(), sau khi phiên sẵn sàng và token + công ty đang xem chưa đổi; dùng 1 lần, lỗi thì gọi lại như cũ */
+let early = null
+const reqKey = () => readToken() + '|' + readViewAs()
+export function earlyAccess() {
+  early = { key: reqKey(), p: qsApi.getMyAccess() }
+  return early.p.catch(() => null)
+}
+function askAccess() {
+  const e = early
+  early = null
+  return e && e.key === reqKey() ? e.p.catch(() => qsApi.getMyAccess()) : qsApi.getMyAccess()
 }
 
 /* Nạp quyền thực của phiên hiện tại; lời gọi cũ (đổi phiên giữa chừng) bị bỏ */
@@ -40,7 +55,7 @@ export function reloadAccess() {
   const my = ++seq
   const uid = uidOf(s.me)
   if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false })
-  loading = qsApi.getMyAccess().then(r => {
+  loading = askAccess().then(r => {
     if (my !== seq) return A
     // quyền không đổi: giữ object cũ để không báo đổi quyền (vẽ lại / nạp lại) vô ích
     const keep = (old, v) => (A.ready && JSON.stringify(old) === JSON.stringify(v) ? old : v)
@@ -177,12 +192,13 @@ export function canCatItem(module, tab, code, item, action = 'view') {
 }
 
 /* Dấu vết mục bị bỏ của tài khoản đang đăng nhập, cho bản đệm / dữ liệu khởi động của QS (store.js): máy chủ không gửi số nhạy cảm
-   khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó. '' = không bị bỏ mục nào; null = chưa biết */
+   khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó, và cờ tài khoản nhà cung cấp (máy chủ bỏ
+   dòng của nhà cung cấp khác). '' = không bị bỏ gì; null = chưa biết */
 export function denySig() {
   const me = getSession().me
   if (isSuper(me)) return ''
   if (!applies(me)) return null
-  const out = []
+  const out = A.supplierAccount ? ['ncc'] : []
   Object.keys(A.grants).forEach(m => {
     const d = A.grants[m]['!']
     const c = A.grants[m]['^']

@@ -34,15 +34,20 @@ html[data-theme="dark"] .mh-page{
 .mh-sm-sub{margin-left:auto; display:inline-flex; align-items:center; gap:5px; min-width:0; font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .mh-sm-more{flex:none; width:26px; height:26px; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--dash-accent); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
 .mh-sm-more:hover{border-color:var(--dash-accent); background:var(--dash-accent-tint);}
-.mh-sum-load{position:relative; margin-top:10px; display:flex; align-items:center; height:28px; padding:0 14px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:11.5px; font-weight:600;}
-.mh-sum-load i{position:absolute; left:0; bottom:0; height:2px; background:var(--dash-accent); transition:width .3s ease;}
+/* Chưa có số nào: dòng đang tải đứng đúng chỗ dòng số phiếu; .mh-wait = chưa tới lúc hiện (giữ chỗ, chưa vẽ) */
+.mh-sum-load{min-height:26px;}
+.mh-wait .mh-sum-load, .mh-wait .mh-sk{visibility:hidden;}
 .mh-sum-warn{display:flex; align-items:center; gap:6px; margin-top:8px; padding:7px 14px; background:var(--danger-tint); color:var(--danger); font-size:11.5px; font-weight:600;}
 .mh-sum-warn svg{flex:none;}
+.mh-sum-warn span{flex:1; min-width:0;}
+.mh-sum-warn.old{background:var(--finance-tint); color:var(--finance);}
+.mh-sum-retry{flex:none; padding:0; border:none; background:none; color:inherit; font-family:inherit; font-size:inherit; font-weight:700; text-decoration:underline; cursor:pointer;}
+.mh-sum-retry:disabled{opacity:.6; cursor:default;}
 .mh-sum-empty{padding:4px 0 8px; font-size:12.5px; color:var(--text-muted);}
 
 .mh-sm-hero{display:flex; flex-direction:column; padding:4px 14px 14px;}
 .mh-sm-big{font-size:34px; font-weight:600; line-height:1.15; letter-spacing:-.02em; font-variant-numeric:tabular-nums;}
-.mh-sm-bigsk{width:170px; height:40px; margin:6px 0;}
+.mh-sm-bigsk{width:170px; height:.8em;}
 .mh-sm-chiprow{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; font-size:11.5px; color:var(--text-muted);}
 .mh-sm-chip{display:inline-flex; align-items:center; height:26px; padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); box-shadow:0 1px 3px rgba(15,23,42,.08); font-size:12.5px; font-weight:700; color:var(--text);}
 .mh-sm-split{display:flex; flex-direction:column; margin-top:12px; padding:10px 12px; border:1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius:10px; background:var(--dash-soft);}
@@ -267,7 +272,8 @@ html[data-theme="dark"] .mh-st.g-xong{background:#14301F; color:#4ADE80;}
 .mh-scroll-dash .mh-sm-big{font-size:calc(24.2px * 1.7); line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .mh-scroll-dash .mh-sm-chip, .mh-scroll-dash .mh-sm-cap, .mh-scroll-dash .mh-sm-legend{font-size:13px;}
 .mh-scroll-dash .mh-sm-chiprow, .mh-scroll-dash .mh-sum-load, .mh-scroll-dash .mh-sum-warn{font-size:12.65px;}
-.mh-scroll-dash .mh-sum-load, .mh-scroll-dash .mh-sum-warn{padding-left:18px; padding-right:18px;}
+.mh-scroll-dash .mh-sum-warn{padding-left:18px; padding-right:18px;}
+.mh-scroll-dash .mh-sum-load{min-height:58px; align-content:flex-start;}   /* bằng dòng số phiếu + chú thích (2 dòng ở cột 440) */
 .mh-scroll-dash .mh-sum-empty{font-size:13px;}
 .mh-scroll-dash .mh-sm-rows{padding:0 10px 6px;}
 .mh-scroll-dash .mh-sm-row{min-height:44px;}
@@ -309,3 +315,5 @@ html[data-theme="dark"] .mh-st.g-xong{background:#14301F; color:#4ADE80;}
 /* Nút tải lại ở đầu thẻ Giá trị mua hàng (nền trắng), cạnh "Tất cả nguồn" - MarkUp 2026-11-12 18:01 */
 .mh-dash-reload.sm{width:26px; height:26px; border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted);}
 .mh-dash-reload.sm:hover{background:var(--surface-alt); color:var(--text);}
+.mh-dash-reload.spin svg{animation:mh-spin .8s linear infinite;}
+@keyframes mh-spin{to{transform:rotate(360deg);}}

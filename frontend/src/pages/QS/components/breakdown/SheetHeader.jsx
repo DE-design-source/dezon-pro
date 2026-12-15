@@ -111,18 +111,23 @@ export default function SheetHeader({
       {pcSlot && !collapsed && createPortal(totals, pcSlot)}
     </>
   )
-  if (pcNode && !sheetChips) return portals
+  /* portals luôn đứng cùng một chỗ trong cây React: đổi hạng mục có / không có chip Nhân công / Vật tư không dựng lại nút chọn hạng mục
+     (ô Hạng mục đang mở neo vào nút đó, dựng lại thì ô nhảy lên góc màn hình) */
   return (
-    <div className={`qs-card qs-bd-head${oneRow ? ' collapsed' : ''}`}>
-      <div className="qs-bd-head-row">
-        {!pcNode && nodeTools}
-        {sheetChips}
-        <span style={{ flex: 1 }} />
-        {!pcNode && seg}
-        {pcNode ? null : (oneRow ? <div className="qs-bd-head-cols">{colTools}</div> : totals)}
-      </div>
-      {!oneRow && colTools && <div className="qs-bd-head-row second">{colTools}</div>}
+    <>
       {portals}
-    </div>
+      {!(pcNode && !sheetChips) && (
+        <div className={`qs-card qs-bd-head${oneRow ? ' collapsed' : ''}`}>
+          <div className="qs-bd-head-row">
+            {!pcNode && nodeTools}
+            {sheetChips}
+            <span style={{ flex: 1 }} />
+            {!pcNode && seg}
+            {pcNode ? null : (oneRow ? <div className="qs-bd-head-cols">{colTools}</div> : totals)}
+          </div>
+          {!oneRow && colTools && <div className="qs-bd-head-row second">{colTools}</div>}
+        </div>
+      )}
+    </>
   )
 }

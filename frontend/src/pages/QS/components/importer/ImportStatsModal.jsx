@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import QsIcon from '../common/QsIcon'
 import { MrootPortal } from '../common/Mroot'
-import { IMP_LOAI } from '../../lib/productFields'
+import { IMP_LOAI, ngUI_ } from '../../lib/productFields'
 import '../products/edit/productEdit.css'
 
 /* Bảng thống kê nhập liệu: tổng SP đã nhập theo NGÀY x NHÂN SỰ (người tạo), tách theo ngành, kèm số đã duyệt.
@@ -26,7 +26,7 @@ export default function ImportStatsModal({ products, onClose }) {
       const k = d + '|' + u
       const r = m[k] || (m[k] = { d, u, n: 0, duyet: 0, ng: {} })
       const t = T[u] || (T[u] = { u, n: 0, duyet: 0, ng: {} })
-      const ng = NG.some(x => x[0] === p.nganh) ? p.nganh : 'den'
+      const n0 = ngUI_(p), ng = NG.some(x => x[0] === n0) ? n0 : 'den'   // CB - tủ điện là cột riêng, không gộp vào công tắc
       ;[r, t].forEach(x => { x.n++; if (p.daDuyet) x.duyet++; x.ng[ng] = (x.ng[ng] || 0) + 1 })
     })
     return { rows: Object.values(m).sort((a, b) => b.d.localeCompare(a.d) || a.u.localeCompare(b.u)), tong: Object.values(T).sort((a, b) => b.n - a.n) }

@@ -80,4 +80,16 @@ export function cachePut(k, data, valid) {
   else setTimeout(go, 500)
 }
 
-export function cacheClear() { epoch++; return run('readwrite', s => { s.delete(ID); s.delete(DATA) }) }
+/* Số liệu gộp của 1 trang (Bảng điều khiển QS, Tổng quan Mua hàng): mở trang vẽ ngay số lần trước rồi tải bản mới ở nền.
+   Cùng luật với bản khởi động: gắn khoá phiên k, quá 7 ngày bỏ, đăng xuất / đổi quyền thì xoá hết.
+   -> {data, savedAt} hoặc null */
+export async function viewGet(id, k) {
+  const r = await withTimeout(run('readonly', s => { const q = s.get('view:' + id); return () => q.result }))
+  return r && r.k === k && r.data && Date.now() - r.savedAt < MAX_AGE ? { data: r.data, savedAt: r.savedAt } : null
+}
+export function viewPut(id, k, data) {
+  const e = epoch
+  return db().then(() => { if (e === epoch) return run('readwrite', s => { s.put({ k, data, savedAt: Date.now() }, 'view:' + id) }) }).catch(() => undefined)
+}
+
+export function cacheClear() { epoch++; return run('readwrite', s => { s.clear() }) }

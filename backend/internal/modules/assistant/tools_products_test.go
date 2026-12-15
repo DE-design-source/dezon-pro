@@ -16,7 +16,7 @@ func sp(ma, ten, muc, nganh, th, ncc string, da bool) *omap.Map {
 		"dvt", "Cái", "moTa", "", "giaBanLe", bait, "ckDaiLy", bait, "donGiaVon", bait, "daDuyet", da, "nguoiTao", "an")
 }
 
-// spData: 8 sản phẩm: 4 Thiết bị đèn (1 dòng bị ẩn thương hiệu / NCC theo người tạo), 1 vệ sinh, 1 công tắc, 1 sơn test, 1 kho chung.
+// spData: 8 sản phẩm: 4 Thiết bị đèn (1 dòng bị ẩn thương hiệu / NCC theo người tạo), 1 vệ sinh, 1 công tắc, 1 sơn nước, 1 kho chung.
 func spData() *fakeData {
 	d := newData()
 	h := sp("H1", "Sản phẩm ẩn", "Thiết bị đèn", "den", "", "", true)
@@ -29,7 +29,7 @@ func spData() *fakeData {
 		sp("D3", "Đèn rọi ray", "Thiết bị đèn", "den", "Panasonic", "NCC B", false),
 		sp("V1", "Bồn cầu 1 khối", "Thiết bị vệ sinh", "vs", "TOTO", "NCC C", true),
 		sp("C1", "Công tắc đôi", "Công tắc - ổ cắm", "ct", "Panasonic", "NCC B", true),
-		sp("S1", "Sơn mẫu", "Sơn test", "son2", "Dulux", "NCC D", false),
+		sp("S1", "Sơn mẫu", "Sơn nước", "son2", "Dulux", "NCC D", false),
 		h, k,
 	}
 	return d
@@ -49,7 +49,7 @@ func TestProductStatsCounts(t *testing.T) {
 	s := newSvc(nil, &fakeAccess{}, spData())
 	got := runJS(t, s, "productStats", nil)
 	want := `{"phamVi":"Toàn bộ danh mục sản phẩm người hỏi xem được (mọi hạng mục)","boLoc":{},"tong":8,"daDuyet":5,"chuaDuyet":3,"khoChungDezon":1,` +
-		`"theoHangMuc":[{"ma":"3.2.2.1","ten":"Sơn test","nganh":"son2","tong":1,"daDuyet":0,"chuaDuyet":1},` +
+		`"theoHangMuc":[{"ma":"3.2.2","ten":"Sơn nước","nganh":"son2","tong":1,"daDuyet":0,"chuaDuyet":1},` +
 		`{"ma":"3.2.4","ten":"Ốp lát","nganh":"gach","tong":1,"daDuyet":1,"chuaDuyet":0},` +
 		`{"ma":"3.2.5","ten":"Thiết bị vệ sinh","nganh":"vs","tong":1,"daDuyet":1,"chuaDuyet":0},` +
 		`{"ma":"3.2.6.1","ten":"Thiết bị đèn","nganh":"den","tong":4,"daDuyet":2,"chuaDuyet":2},` +
@@ -113,7 +113,7 @@ func TestProductStatsBadArgs(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"hangMuc": "3.9"}, `{"error":"Không có hạng mục mã 3.9 trong cây hạng mục (vd 3.2.5 Thiết bị vệ sinh, 3.2.6.1 Thiết bị đèn)"}`},
-		{map[string]any{"nganh": "xyz"}, `{"error":"Ngành chỉ nhận vs, son, son2, den, ct, dl, gach hoặc tên hạng mục (vd Thiết bị đèn)"}`},
+		{map[string]any{"nganh": "xyz"}, `{"error":"Ngành chỉ nhận vs, son2, den, ct, cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) hoặc tên hạng mục (vd Thiết bị đèn)"}`},
 		{map[string]any{"trangThaiDuyet": "abc"}, `{"error":"Trạng thái duyệt chỉ nhận da_duyet, chua_duyet hoặc tat_ca"}`},
 	} {
 		if got := runJS(t, s, "productStats", c.args); got != c.want {
@@ -365,21 +365,103 @@ func TestSpTreeMatchesFrontend(t *testing.T) {
 	}
 }
 
-// Sản phẩm trùng mã, trùng tên ở hai ngành (Sơn nước / Sơn test): đề mục phải có trong ứng viên để phân biệt.
-func TestDeMucPhanBietNganh(t *testing.T) {
+// Ngành son (cũ, gồm sản phẩm chưa đóng dấu) và son2 cùng đề mục 3.2.2 Sơn nước: đếm chung một dòng, lọc theo đề mục
+// hay theo mã ngành nào cũng ra cả hai; mã 3.2.2.1 không còn.
+func TestSonNuocGopHaiNganh(t *testing.T) {
+	d := spData()
+	d.products = append(d.products, sp("S2", "Sơn cũ", "Sơn nước", "son", "Dulux", "NCC D", true))
+	s := newSvc(nil, &fakeAccess{}, d)
+	if got := runJS(t, s, "productStats", nil); strings.Count(got, `"ma":"3.2.2`) != 1 ||
+		!strings.Contains(got, `{"ma":"3.2.2","ten":"Sơn nước","nganh":"son,son2","tong":2,"daDuyet":1,"chuaDuyet":1}`) {
+		t.Errorf("đếm theo hạng mục: %s", got)
+	}
+	for _, args := range []map[string]any{{"hangMuc": "3.2.2"}, {"hangMuc": "Sơn nước"}, {"nganh": "son"}, {"nganh": "son2"}, {"nganh": "Sơn nước"}} {
+		if got := runJS(t, s, "productStats", args); !strings.Contains(got, `"tong":2,"daDuyet":1,"chuaDuyet":1,`) {
+			t.Errorf("%v: %s", args, got)
+		}
+	}
+	if got := runJS(t, s, "productStats", map[string]any{"hangMuc": "3.2.2.1"}); !strings.HasPrefix(got, `{"error":"Không có hạng mục mã 3.2.2.1`) {
+		t.Errorf("mã cũ 3.2.2.1: %s", got)
+	}
+}
+
+// Sản phẩm trùng mã, trùng tên ở hai ngành son / son2: cùng đề mục 3.2.2, ứng viên phân biệt bằng khoá riêng.
+func TestDeMucSonSon2(t *testing.T) {
 	son := omap.Of("ma", "B347", "ten", "Bột trét", "hangMuc", "Bả matit", "muc", "Sơn nước", "recordId", "1487")
-	son2 := omap.Of("ma", "B347", "ten", "Bột trét", "hangMuc", "Bả matit", "muc", "Sơn test", "recordId", "5366")
+	son2 := omap.Of("ma", "B347", "ten", "Bột trét", "hangMuc", "Bả matit", "muc", "Sơn nước", "recordId", "5366")
 	if d := deMucOf(son); d != "3.2.2 Sơn nước" {
 		t.Errorf("deMucOf son: %q", d)
 	}
-	if d := deMucOf(son2); d != "3.2.2.1 Sơn test" {
+	if d := deMucOf(son2); d != "3.2.2 Sơn nước" {
 		t.Errorf("deMucOf son2: %q", d)
 	}
 	if d := deMucOf(omap.Of("ma", "X")); d != "" {
 		t.Errorf("không có đề mục phải rỗng: %q", d)
 	}
 	a, b := spPickInfo(son, spDeny{}), spPickInfo(son2, spDeny{})
-	if a == b || !strings.Contains(a, "đề mục 3.2.2 Sơn nước") || !strings.Contains(b, "đề mục 3.2.2.1 Sơn test") {
-		t.Errorf("ứng viên không phân biệt được ngành: %q / %q", a, b)
+	if a == b || !strings.Contains(a, "đề mục 3.2.2 Sơn nước") || !strings.Contains(b, "đề mục 3.2.2 Sơn nước") {
+		t.Errorf("ứng viên thiếu đề mục / không phân biệt được: %q / %q", a, b)
+	}
+}
+
+// Ngành giao diện "cb" = sản phẩm ct có hạng mục CB (đề mục 3.2.6.3); "ct" không gồm phần đó; thống kê ghi ngành cb ở đề mục CB.
+func TestProductStatsNganhCB(t *testing.T) {
+	d := newData()
+	d.products = []any{
+		sp("C1", "Công tắc đôi", "Công tắc - ổ cắm", "ct", "Panasonic", "NCC B", true),
+		sp("C2", "Ổ cắm đôi", "Công tắc - ổ cắm", "ct", "Panasonic", "NCC B", false),
+		sp("B1", "MCB 1P 16A", "CB - tủ điện", "ct", "Schneider", "NCC E", true),
+	}
+	s := newSvc(nil, &fakeAccess{}, d)
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"nganh": "cb"}, `"tong":1,"daDuyet":1,"chuaDuyet":0,`},
+		{map[string]any{"nganh": "CB"}, `"tong":1,`},
+		{map[string]any{"nganh": "CB - tủ điện"}, `"tong":1,`},
+		{map[string]any{"nganh": "ct"}, `"tong":2,"daDuyet":1,"chuaDuyet":1,`},
+		{map[string]any{"hangMuc": "3.2.6"}, `"tong":3,`},
+	} {
+		if got := runJS(t, s, "productStats", c.args); !strings.Contains(got, c.want) {
+			t.Errorf("%v: %s", c.args, got)
+		}
+	}
+	got := runJS(t, s, "productStats", nil)
+	if !strings.Contains(got, `{"ma":"3.2.6.2","ten":"Công tắc - ổ cắm","nganh":"ct","tong":2,`) ||
+		!strings.Contains(got, `{"ma":"3.2.6.3","ten":"CB - tủ điện","nganh":"cb","tong":1,`) {
+		t.Errorf("theoHangMuc: %s", got)
+	}
+	if got := runJS(t, s, "productStats", map[string]any{"nganh": "cb"}); !strings.Contains(got, `lọc theo hạng mục 3.2.6.3 CB - tủ điện"`) {
+		t.Errorf("phạm vi cb: %s", got)
+	}
+}
+
+// Ngành cua (Cửa nội thất, chỉ bản Go): lọc theo mã ngành, theo tên / mã đề mục 3.2.8.2; cửa ngoại thất 3.2.8.1 không lẫn vào.
+func TestProductStatsNganhCua(t *testing.T) {
+	d := newData()
+	d.products = []any{
+		sp("AC-1", "Cửa giấu khuôn An Cường", "Cửa nội thất", "cua", "An Cường", "NCC A", true),
+		sp("HF-1", "Bản lề âm 3D Häfele", "Cửa nội thất", "cua", "Häfele", "NCC B", false),
+		sp("D1", "Đèn âm trần 9W", "Thiết bị đèn", "den", "Philips", "NCC A", true),
+	}
+	s := newSvc(nil, &fakeAccess{}, d)
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"nganh": "cua"}, `"tong":2,"daDuyet":1,"chuaDuyet":1,`},
+		{map[string]any{"nganh": "CUA"}, `"tong":2,`},
+		{map[string]any{"nganh": "Cửa nội thất"}, `"tong":2,`},
+		{map[string]any{"hangMuc": "3.2.8.2"}, `"tong":2,`},
+		{map[string]any{"hangMuc": "3.2.8"}, `"tong":2,`},
+		{map[string]any{"hangMuc": "3.2.8.1"}, `"tong":0,`},
+	} {
+		if got := runJS(t, s, "productStats", c.args); !strings.Contains(got, c.want) {
+			t.Errorf("%v: %s", c.args, got)
+		}
+	}
+	if got := runJS(t, s, "productStats", nil); !strings.Contains(got, `{"ma":"3.2.8.2","ten":"Cửa nội thất","nganh":"cua","tong":2,`) {
+		t.Errorf("theoHangMuc: %s", got)
 	}
 }

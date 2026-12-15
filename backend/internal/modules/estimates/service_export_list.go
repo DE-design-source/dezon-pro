@@ -258,7 +258,7 @@ func cxBuild(cols []cxCol, list []*omap.Map) ([]byte, error) {
 	giua := excelize.Alignment{Vertical: "top", Horizontal: "center"}
 	so := "#,##0.##"
 	defs := []*excelize.Style{
-		{Font: &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11}, Alignment: &excelize.Alignment{Vertical: "center", Horizontal: "center", WrapText: true},
+		{Font: &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11, Family: "Calibri"}, Alignment: &excelize.Alignment{Vertical: "center", Horizontal: "center", WrapText: true},
 			Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"14304F"}}},
 		{Alignment: &top},                    // cxChu
 		{Alignment: &giua},                   // cxGiua

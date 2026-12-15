@@ -230,7 +230,7 @@ Phân loại dựa vào lời gọi `request` / `requestStream` thật trong cod
 | MuaHang | `/mua-hang` | Thật | projects, purchasing, delivery (`frontend/src/pages/MuaHang/api.js:53-56`, `:82-85`) | DeptStaff, Dezbot mẫu |
 | IT | `/it` | Thật | it (`/it/tickets`, `/it/assets`, `/it/staff`), poll 30 giây | DeptStaff, Dezbot mẫu |
 | Lich | `/lich` | **Thật (mới)** | calendar (`frontend/src/pages/Lich/api.js:4-22`), chat (thanh bên), tài liệu qua `mediaUrl` | Dezbot mẫu |
-| Chat | `/chat`, `/chat/join/:token`, `/chat/qr` | Thật | chat (REST + WebSocket), MinIO trực tiếp | Hội thoại bot mẫu; yêu cầu chuyển giao Kinh doanh đọc từ localStorage |
+| Chat | `/chat`, `/chat/join/:token`, `/chat/qr` | Thật | chat (REST + WebSocket), MinIO trực tiếp | - |
 | ChamCong | `/cham-cong` | Trộn | hr (`/hr/*`, cả lương và tuyển dụng) | Tab Hành chính (`ChamCong.jsx:663`), Dezbot |
 | KinhDoanh | `/kinh-doanh/:leadId?` | Trộn | sales (45 route, có `requestStream` gợi ý Live), floorplan (Mặt bằng), WebSocket thẳng tới Gemini Live (`frontend/src/pages/KinhDoanh/components/customer/useVoiceTraining.js:400`) | Tab nhiệm vụ / thưởng, Dezbot; yêu cầu chuyển giao lưu localStorage |
 | QuanLyThietKe | `/quan-ly-thiet-ke` | Trộn | delivery (`kind=design`), projects (`du_an_data` của `__cty`) | PurchaseBoard, TaskGameTab, Dezbot |
@@ -260,7 +260,7 @@ Phiên và trạng thái:
 ## 6. Dữ liệu
 
 PostgreSQL schema `public` có 98 bảng và 1 view `product_catalog` (`infra/db/schema.sql:8990`).
-Schema `quarantine` có 10 bảng chứa dữ liệu cách ly cũ. Tổng cộng 166 khoá ngoại.
+Schema `quarantine` chứa dữ liệu cách ly cũ; từ migration 0089 có thêm `products`, `product_paint_specs` (sản phẩm Sơn nước cũ). Tổng cộng 166 khoá ngoại.
 Migration: 78 file, từ `0001_dealer_price_generated.sql` đến `0082_calendar_event_attachments.sql`. Không có số 0063-0066, vì các số này đã đổi thành 0068-0071 khi gộp nhánh.
 `schema.sql` là bản `pg_dump` 17.11 sinh lại sau 0082 (`infra/db/schema.sql:6-7`).
 

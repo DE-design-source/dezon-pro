@@ -66,3 +66,21 @@ func TestSupplierAccount(t *testing.T) {
 }
 
 type rowHiderT interface{ HidesRow(owner string) bool }
+
+// SupplierAccount chỉ bật theo cờ: nhân viên có giới hạn giá nhưng không bật cờ không phải tài khoản nhà cung cấp.
+func TestSupplierAccountCo(t *testing.T) {
+	f := newNccFake(newOwnerFake().fakeRepo)
+	s := nccSvc(f)
+	for _, seller := range []bool{false, true} {
+		if _, err := s.SetSupplierAccess(context.Background(), adminA, "u1", false, []any{"Dulux"}, seller); err != nil {
+			t.Fatal(err)
+		}
+		ru, err := s.OwnerRules(context.Background(), staffA, "qs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x, ok := ru.(interface{ SupplierAccount() bool }); !ok || x.SupplierAccount() != seller {
+			t.Errorf("cờ %v: SupplierAccount sai (cài = %v)", seller, ok)
+		}
+	}
+}

@@ -125,6 +125,7 @@ type xImage struct {
 	buf                      []byte
 	ext                      string // png | jpeg
 	col, colOff, row, rowOff int    // xdr:from (cột / dòng tính từ 0, lệch tính bằng EMU)
+	rong, cao                int    // cỡ ảnh (EMU) do anhDung đặt; 0 = 60 x 48 px như ExcelJS
 }
 
 type xSheet struct {
@@ -134,6 +135,7 @@ type xSheet struct {
 	merges [][4]int // top, left, bottom, right
 	ySplit int      // > 0: cố định ySplit dòng đầu
 	images []xImage
+	in     *xPrint   // trang in (trangIn); nil = mặc định của ExcelJS
 	pend   []pendImg // ảnh chờ tải (bảng dep của buildBang): BuildBangXlsx tải rồi nhúng; không ghi ra file
 }
 
@@ -384,6 +386,9 @@ func (b *xBook) write() ([]byte, error) {
 		do(f.SetPageLayout(sh, &excelize.PageLayoutOptions{
 			Orientation: ptr("portrait"), AdjustTo: ptr(uint(100)), FitToWidth: ptr(1), FitToHeight: ptr(1),
 		}))
+		if ws.in != nil {
+			do(ws.in.ghi(f, sh))
+		}
 		for _, c := range sortedKeys(ws.widths) {
 			// ExcelJS coi độ rộng 9 là mặc định và KHÔNG ghi thẻ <col> cho cột đó
 			if w := ws.widths[c]; w != 9 {
@@ -576,9 +581,13 @@ const (
 // anchorXML: 1 ảnh trong drawing, đúng dạng ExcelJS ghi (oneCellAnchor, ext 60 x 48 px = 571500 x 457200 EMU).
 func anchorXML(im xImage, n int) string {
 	i := strconv.Itoa
+	rong, cao := 571500, 457200
+	if im.rong > 0 && im.cao > 0 {
+		rong, cao = im.rong, im.cao
+	}
 	return `<xdr:oneCellAnchor editAs="oneCell"><xdr:from><xdr:col>` + i(im.col) + `</xdr:col><xdr:colOff>` + i(im.colOff) +
 		`</xdr:colOff><xdr:row>` + i(im.row) + `</xdr:row><xdr:rowOff>` + i(im.rowOff) + `</xdr:rowOff></xdr:from>` +
-		`<xdr:ext cx="571500" cy="457200"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="` + i(n) + `" name="Picture ` + i(n) + `">` +
+		`<xdr:ext cx="` + i(rong) + `" cy="` + i(cao) + `"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="` + i(n) + `" name="Picture ` + i(n) + `">` +
 		`<a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" id="{00000000-0008-0000-0000-000002000000}"/></a:ext></a:extLst></xdr:cNvPr>` +
 		`<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="` + relNS + `" r:embed="rId` + i(n) + `" cstate="print"/>` +
 		`<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
@@ -656,6 +665,9 @@ func (b *xBook) repack(src []byte) ([]byte, error) {
 		if m := reSheetFile.FindStringSubmatch(zf.Name); m != nil {
 			n, _ := strconv.Atoi(m[1])
 			data = b.fixSheet(data, drawingOf[n])
+			if n >= 1 && n <= len(b.sheets) && b.sheets[n-1].in != nil {
+				data = boCanhBaoSo(data)
+			}
 		} else if zf.Name == "[Content_Types].xml" && nDrawing > 0 {
 			var add strings.Builder
 			for _, e := range extOrder {

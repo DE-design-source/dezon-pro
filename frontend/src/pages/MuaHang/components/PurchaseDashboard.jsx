@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Icon from '../../../components/ui/Icon'
 import { money, fmtDate } from '../../QS/lib/format'
-import { loadPurchaseHub, SOURCES, SRC, GROUPS, GRP } from '../api'
+import { useQsStore } from '../../QS/state/store'
+import { useAccess } from '../../../services/accessService'
+import { usePageTabsHidden } from '../../../hooks/usePageTabs'
+import { loadPurchaseHub, subscribeHub, hubSnap, hubKey, offKeys, hubRows, hubSrc, MOVED, MOVED_MSG, SOURCES, SRC, GROUPS, GRP } from '../api'
 import './dashboard.css'
 
 /* Tab "Tổng quan" của Mua hàng: bảng điều khiển cùng dáng Bảng điều khiển QS (cột trái thẻ tóm tắt | danh sách bên phải,
    thanh tiêu đề danh sách nền xanh đậm). Dữ liệu gom từ QS, Quản lý thiết kế, Quản lý dự án (api.js), chỉ đọc;
+   mở trang vẽ ngay số lần trước rồi thay bằng bản mới tải ở nền, không báo gì trừ khi tải lỗi;
    bấm 1 dòng mở chi tiết ngay tại chỗ để phòng Mua hàng không phải vào trang của bộ phận khác. */
 const short = v => {
   const a = Math.abs(v)
@@ -63,12 +67,25 @@ function dayMs(s) {
   return s && !isNaN(t) ? t : null
 }
 const fmtD = s => (s ? s.split('-').reverse().join('/') : '…')
+const p2 = n => String(n).padStart(2, '0')
+const luuLuc = ms => { const d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) }
+const WAIT_MS = 500   // chưa có số nào: quá chừng này mới hiện khung xám, dòng đang tải (chỗ vẫn giữ sẵn)
 
 export default function PurchaseDashboard() {
   const nav = useNavigate()
-  const [data, setData] = useState(null)
-  const [prog, setProg] = useState({ done: 0, total: 0 })
-  const [loading, setLoading] = useState(true)
+  /* Số chỉ vẽ khi đúng khoá (phiên, công ty đang xem, mục bị bỏ) và nguồn còn quyền xem NGAY LÚC VẼ */
+  useAccess()   // vẽ lại khi quyền đổi
+  const key = useQsStore(hubKey)
+  const off = offKeys()
+  const hubAny = useSyncExternalStore(subscribeHub, hubSnap)
+  const hub = hubAny && hubAny.k === key ? hubAny : null
+  const at = hub ? hub.at : null
+  const allRows = useMemo(() => hubRows(at, off), [at, off])
+  const st = useMemo(() => hubSrc(hub, off), [hub, off])
+  // layout effect: đánh dấu đang tải trước khi trình duyệt vẽ khung hình đầu
+  useLayoutEffect(() => { loadPurchaseHub() }, [key, off])
+  const [spin, setSpin] = useState(false)   // người dùng bấm tải lại (tải nền thì không báo)
+  const reload = () => { setSpin(true); loadPurchaseHub().finally(() => setSpin(false)) }
   const [src, setSrc] = useState('all')
   const [grp, setGrp] = useState('all')
   const [q, setQ] = useState('')
@@ -77,15 +94,6 @@ export default function PurchaseDashboard() {
   const setMode = m => { setModeSt(m); try { localStorage.setItem(MODE_LS, m) } catch (e) { /* bỏ qua */ } }
   const [projOpen, setProjOpen] = useState(() => new Set())
   const toggleProj = k => setProjOpen(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
-
-  const load = useCallback(() => {
-    setLoading(true); setProg({ done: 0, total: 0 })
-    let alive = true
-    loadPurchaseHub((done, total) => { if (alive) setProg({ done, total }) })
-      .then(r => { if (alive) { setData(r); setLoading(false) } })
-    return () => { alive = false }
-  }, [])
-  useEffect(() => load(), [load])
 
   const [time, setTimeSt] = useState(readTime)
   const setTime = t => { setTimeSt(t); try { localStorage.setItem(TIME_LS, JSON.stringify(t)) } catch (e) { /* bỏ qua */ } }
@@ -100,7 +108,6 @@ export default function PurchaseDashboard() {
   const timeLb = time.k === 'custom' ? fmtD(time.from) + ' – ' + fmtD(time.to) : (TIMES.find(x => x[0] === time.k) || TIMES[0])[1]
 
   /* Bộ lọc thời gian áp cho cả cột trái (số tóm tắt) lẫn danh sách; phiếu không có ngày bị loại khi đang lọc */
-  const allRows = data ? data.rows : []
   const rows = useMemo(() => {
     const [a, b] = timeRange(time)
     if (a == null && b == null) return allRows
@@ -150,32 +157,47 @@ export default function PurchaseDashboard() {
     return { total, n: live.length, projects, srcV, g, ncc: nccL, act }
   }, [inSrc])
 
-  function openPage(r) {
-    const s = SRC[r.src]
-    if (s.kind && r.deliveryId) { try { localStorage.setItem('siteflow-delivery-current-' + s.kind, String(r.deliveryId)) } catch (e) { /* bỏ qua */ } }
-    nav(s.page)
-  }
+  /* Mở đúng phiếu ở trang của bộ phận; tab chứa phiếu không được xem / đang bị ẩn thì không có nút Mở */
+  const hiddenTabs = { qs: usePageTabsHidden('/qs'), tk: usePageTabsHidden('/quan-ly-thiet-ke'), da: usePageTabsHidden('/du-an') }
+  const canOpen = r => hiddenTabs[r.src].indexOf(SRC[r.src].openTab) < 0
 
-  const warn = data ? SOURCES.filter(s => data.src[s.key].state !== 'ok' || data.src[s.key].fail > 0) : []
+  /* Nguồn chưa có số nào; busy = phần đang chọn còn thiếu nguồn, chưa được hiện số tổng */
+  const pending = SOURCES.filter(s => st[s.key].state === 'load')
+  const waits = k => pending.some(s => k === 'all' || s.key === k)
+  const busy = waits(src)
+  const anyWait = pending.length > 0
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!anyWait) { setSlow(false); return undefined }
+    const t = setTimeout(() => setSlow(true), WAIT_MS)
+    return () => clearTimeout(t)
+  }, [anyWait])
+  const noNum = k => k !== 'all' && (st[k].state === 'err' || st[k].state === 'off')
+  const warn = SOURCES.filter(s => noNum(s.key))
+  /* nguồn đang vẽ số lần trước vì lần tải gần nhất lỗi, gom theo giờ lưu: {'HH:mm dd/MM': [nguồn]} */
+  const olds = {}
+  SOURCES.forEach(s => { const x = st[s.key]; if (x.state === 'old') (olds[luuLuc(x.savedAt)] = olds[luuLuc(x.savedAt)] || []).push(s) })
+  /* lỗi tải mà phần đang chọn không có phiếu nào: hiện '—', không hiện số 0 */
+  const failed = !inSrc.length && SOURCES.some(s => st[s.key].state === 'err' && (src === 'all' || src === s.key))
+  const retry = <button type="button" className="mh-sum-retry" onClick={reload} disabled={spin}>Thử lại</button>
   const nccMax = S.ncc.length ? S.ncc[0].v || 1 : 1
 
   return (
-    <div className="mh-dash-main">
+    <div className={'mh-dash-main' + (anyWait && !slow ? ' mh-wait' : '')}>
       <div className="mh-dash-side mh-thin-scroll">
         <section className="mh-sm" aria-label="Giá trị mua hàng">
           <div className="mh-sm-h"><h3>Giá trị mua hàng</h3>
             <span className="mh-sm-sub"><Icon name="filter" size={11} />{src === 'all' ? 'Tất cả nguồn' : 'Từ ' + SRC[src].pageLabel}{time.k ? ' · ' + timeLb : ''}</span>
             {/* nút tải lại dời từ thanh đầu danh sách lên đây cho thanh đó gọn (MarkUp 2026-11-12 18:01) */}
-            <button type="button" className="mh-dash-reload sm" onClick={load} disabled={loading} title="Tải lại dữ liệu"><Icon name="refresh" size={13} /></button>
+            <button type="button" className={'mh-dash-reload sm' + (spin ? ' spin' : '')} onClick={reload} disabled={spin} title="Tải lại dữ liệu"><Icon name="refresh" size={13} /></button>
           </div>
-          {loading && <div className="mh-sum-load"><i style={{ width: (prog.total ? prog.done / prog.total * 100 : 5) + '%' }} />Đang gom dữ liệu {prog.done}/{prog.total || '…'} dự án…</div>}
-          {!loading && warn.map(s => {
-            const x = data.src[s.key]
-            return <div key={s.key} className="mh-sum-warn"><Icon name="alert" size={13} />{s.pageLabel}: {x.state === 'ok' ? x.fail + ' dự án chưa tải được' : x.msg}</div>
-          })}
+          {Object.keys(olds).map(t => <div key={t} className="mh-sum-warn old" role="status" title={olds[t].map(s => s.pageLabel + ': ' + st[s.key].msg).join('\n')}><Icon name="alert" size={13} /><span>{olds[t].map(s => s.label).join(', ')}: Số lưu lúc {t}, chưa cập nhật được</span>{retry}</div>)}
+          {key === MOVED && <div className="mh-sum-warn" role="alert"><Icon name="alert" size={13} /><span>{MOVED_MSG}</span><button type="button" className="mh-sum-retry" onClick={() => window.location.reload()}>Tải lại</button></div>}
+          {key !== MOVED && warn.map(s => <div key={s.key} className="mh-sum-warn"><Icon name="alert" size={13} /><span>{s.pageLabel}: {st[s.key].msg}</span>{st[s.key].state === 'err' && retry}</div>)}
           <div className="mh-sm-hero">
-            {loading ? <span className="mh-sk mh-sm-bigsk" /> : <b className="mh-sm-big" title={tienD(S.total)}>{S.total === null ? '—' : short(S.total)}</b>}
-            {!loading && (
+            {busy ? <b className="mh-sm-big"><span className="mh-sk mh-sm-bigsk" /></b> : <b className="mh-sm-big" title={failed ? '' : tienD(S.total)}>{failed || S.total === null ? '—' : short(S.total)}</b>}
+            {busy && <div className="mh-sm-chiprow mh-sum-load" role="status">Đang tải phiếu từ {pending.map(s => s.label).join(', ')}…</div>}
+            {!busy && !failed && (
               <div className="mh-sm-chiprow">
                 <span className="mh-sm-chip">{S.n.toLocaleString('vi-VN')} phiếu</span>
                 <span>trên {S.projects} dự án · không tính phiếu từ chối / huỷ</span>
@@ -184,31 +206,31 @@ export default function PurchaseDashboard() {
             <div className="mh-sm-split">
               <span className="mh-sm-cap">Theo bộ phận gửi</span>
               <div className="mh-sm-bar" aria-hidden="true">
-                {!loading && S.total > 0 && S.srcV.map(s => s.v > 0 && <i key={s.key} className={'s-' + s.key} style={{ width: s.v / S.total * 100 + '%' }} />)}
+                {!busy && S.total > 0 && S.srcV.map(s => s.v > 0 && <i key={s.key} className={'s-' + s.key} style={{ width: s.v / S.total * 100 + '%' }} />)}
               </div>
               <div className="mh-sm-legend">
-                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{loading ? '' : s.v === null ? '—' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
+                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{busy || waits(s.key) ? '' : failed || s.v === null || noNum(s.key) ? '—' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
               </div>
             </div>
           </div>
           <dl className="mh-sm-rows">
             {S.g.map(g => (
               <div key={g.key} className={'mh-sm-row' + (grp === g.key ? ' on' : '')} onClick={() => setGrp(v => (v === g.key ? 'all' : g.key))} title={'Lọc: ' + g.label}>
-                <dt><span className={'mh-dot g-' + g.key} />{g.label} <em>{loading ? '' : g.n}</em></dt>
-                <dd>{loading ? <span className="mh-sk" /> : <b>{tien(g.v)}</b>}</dd>
+                <dt><span className={'mh-dot g-' + g.key} />{g.label} <em>{busy || failed ? '' : g.n}</em></dt>
+                <dd>{busy ? <span className="mh-sk" /> : <b>{failed ? '—' : tien(g.v)}</b>}</dd>
               </div>
             ))}
           </dl>
         </section>
 
         <section className="mh-sm" aria-label="Cần xử lý">
-          <div className="mh-sm-h"><h3>Cần xử lý</h3>{!loading && <span className="mh-sm-sub">{S.act.length} phiếu</span>}
-            {!loading && S.act.length > SIDE_N && <button type="button" className="mh-sm-more" onClick={() => setGrp('can')} title="Xem tất cả trong danh sách"><Icon name="chevronRight" size={14} /></button>}
+          <div className="mh-sm-h"><h3>Cần xử lý</h3>{!busy && !failed && <span className="mh-sm-sub">{S.act.length} phiếu</span>}
+            {!busy && S.act.length > SIDE_N && <button type="button" className="mh-sm-more" onClick={() => setGrp('can')} title="Xem tất cả trong danh sách"><Icon name="chevronRight" size={14} /></button>}
           </div>
           <div className="mh-act">
-            {loading && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
-            {!loading && !S.act.length && <div className="mh-sum-empty">Không có phiếu chờ duyệt hoặc sắp tới hạn.</div>}
-            {!loading && S.act.slice(0, SIDE_N).map(r => (
+            {busy && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
+            {!busy && !S.act.length && <div className="mh-sum-empty">{failed ? 'Chưa tải được dữ liệu.' : 'Không có phiếu chờ duyệt hoặc sắp tới hạn.'}</div>}
+            {!busy && S.act.slice(0, SIDE_N).map(r => (
               <button type="button" key={r.id} className="mh-act-i" onClick={() => { setGrp('all'); setQ(''); setOpen(r.id); setProjOpen(s => new Set(s).add(r.src + '|' + r.project)) }}>
                 <span className={'mh-src-pill s-' + r.src}>{SRC[r.src].label}</span>
                 <span className="mh-act-t"><b>{r.code || r.title}</b><small>{r.project}{r.title && r.code ? ' · ' + r.title : ''}</small></span>
@@ -219,11 +241,11 @@ export default function PurchaseDashboard() {
         </section>
 
         <section className="mh-sm mh-sm-grow" aria-label="Nhà cung cấp">
-          <div className="mh-sm-h"><h3>Nhà cung cấp</h3>{!loading && <span className="mh-sm-sub">{S.ncc.length} nhà cung cấp</span>}</div>
+          <div className="mh-sm-h"><h3>Nhà cung cấp</h3>{!busy && !failed && <span className="mh-sm-sub">{S.ncc.length} nhà cung cấp</span>}</div>
           <div className="mh-sm-grp">
-            {loading && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
-            {!loading && !S.ncc.length && <div className="mh-sum-empty">Chưa có phiếu mua hàng.</div>}
-            {!loading && S.ncc.slice(0, SIDE_N).map((x, i) => (
+            {busy && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
+            {!busy && !S.ncc.length && <div className="mh-sum-empty">{failed ? 'Chưa tải được dữ liệu.' : 'Chưa có phiếu mua hàng.'}</div>}
+            {!busy && S.ncc.slice(0, SIDE_N).map((x, i) => (
               <div key={x.name} className="mh-sm-g" onClick={() => setQ(x.name === 'Chưa chọn NCC' ? '' : x.name)} title={x.name + ': ' + tienD(x.v) + ' · ' + x.n + ' phiếu'}>
                 <div className="t"><span className="nm">{x.name} <em>{x.n} phiếu</em></span><b>{tien(x.v)}</b></div>
                 <span className="track"><i className={i === 0 ? 'top' : ''} style={{ width: Math.max(1.5, x.v / nccMax * 100) + '%' }} /></span>
@@ -236,13 +258,13 @@ export default function PurchaseDashboard() {
       <div className="mh-dash-list">
         <div className="mh-dash-list-head">
           <div className="mh-views" role="tablist" aria-label="Cách xem">
-            <button type="button" className={'mh-view' + (mode === 'project' ? ' on' : '')} onClick={() => setMode('project')} title="Gom theo dự án - bấm dự án để xổ các phiếu"><Icon name="folder" size={13} />Theo dự án <small>{projGroups.length}</small></button>
+            <button type="button" className={'mh-view' + (mode === 'project' ? ' on' : '')} onClick={() => setMode('project')} title="Gom theo dự án - bấm dự án để xổ các phiếu"><Icon name="folder" size={13} />Theo dự án <small>{busy ? '…' : failed ? '—' : projGroups.length}</small></button>
             <button type="button" className={'mh-view' + (mode === 'list' ? ' on' : '')} onClick={() => setMode('list')} title="Từng phiếu"><Icon name="listLines" size={13} />Từng phiếu</button>
           </div>
           <div className="mh-views" role="tablist" aria-label="Nguồn">
             {[{ key: 'all', label: 'Tất cả' }].concat(SOURCES).map(s => (
               <button key={s.key} type="button" className={'mh-view' + (src === s.key ? ' on' : '')} onClick={() => setSrc(s.key)} title={s.pageLabel || 'Mọi bộ phận'}>
-                {s.label} <small>{bySrc[s.key] || 0}</small>
+                {s.label} <small>{waits(s.key) ? '…' : noNum(s.key) || (s.key === 'all' && failed && !bySrc.all) ? '—' : bySrc[s.key] || 0}</small>
               </button>
             ))}
           </div>
@@ -295,8 +317,8 @@ export default function PurchaseDashboard() {
             <span className="mh-bar-sp" /><span>{mode === 'project' ? 'Dự án' : 'Phiếu'}</span><span>Hạng mục / nội dung</span><span className="c">Nguồn</span>
             <span className="r">Giá trị (đ)</span><span className="c">Ngày</span><span className="c">{mode === 'project' ? 'Phiếu' : 'Mức độ'}</span><span className="c">Trạng thái</span><span>Nhà cung cấp</span>
           </div>
-          {loading && !data && [0, 1, 2, 3, 4].map(i => <div key={i} className="mh-row-main"><span className="mh-sk w" style={{ gridColumn: '1 / -1' }} /></div>)}
-          {!loading && !shown.length && <div className="mh-dash-empty">{allRows.length ? 'Không có phiếu khớp bộ lọc.' : 'Chưa có thông tin mua hàng từ QS, Quản lý thiết kế, Quản lý dự án.'}</div>}
+          {busy && !shown.length && [0, 1, 2, 3, 4].map(i => <div key={i} className="mh-row-main"><span className="mh-sk w" style={{ gridColumn: '1 / -1' }} /></div>)}
+          {!busy && !shown.length && <div className="mh-dash-empty">{failed ? 'Chưa tải được dữ liệu mua hàng, bấm nút Tải lại ở thẻ Giá trị mua hàng.' : allRows.length ? 'Không có phiếu khớp bộ lọc.' : 'Chưa có thông tin mua hàng từ QS, Quản lý thiết kế, Quản lý dự án.'}</div>}
           {mode === 'list' && shown.map(r => rowEl(r))}
           {mode === 'project' && projGroups.map(g => {
             const on = projOpen.has(g.key)
@@ -355,7 +377,7 @@ export default function PurchaseDashboard() {
             {URGENT[r.level] && <span className={'mh-lv ' + r.level} title={lvTitle(r)}>{URGENT[r.level]}</span>}
             <span className={'mh-st g-' + r.grp} title={GRP[r.grp].label}>{r.stLabel}</span>
           </span>
-          <button type="button" className="mh-draft-go" onClick={e => { e.stopPropagation(); openPage(r) }} title={'Mở ở ' + SRC[r.src].pageLabel}>Mở</button>
+          {canOpen(r) && <button type="button" className="mh-draft-go" onClick={e => { e.stopPropagation(); nav(r.link) }} title={'Mở ' + (r.code || 'phiếu') + ' ở ' + SRC[r.src].pageLabel}>Mở</button>}
         </div>
         {on && rowBody(r)}
       </div>
@@ -408,7 +430,7 @@ export default function PurchaseDashboard() {
                         {r.items.length > 8 && <div className="mh-items-more">+ {r.items.length - 8} dòng khác</div>}
                       </div>
                     )}
-                    <button type="button" className="mh-row-open" onClick={() => openPage(r)}>Mở ở {SRC[r.src].pageLabel} <Icon name="arrowRight" size={13} /></button>
+                    {canOpen(r) && <button type="button" className="mh-row-open" onClick={() => nav(r.link)}>Mở ở {SRC[r.src].pageLabel} <Icon name="arrowRight" size={13} /></button>}
                   </div>
                 )
   }

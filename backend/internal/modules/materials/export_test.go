@@ -127,7 +127,7 @@ func TestExportProductsXlsx(t *testing.T) {
 		t.Errorf("khung cố định: %+v", p)
 	}
 	sid, _ := f.GetCellStyle(exportSheet, "C1")
-	if st, _ := f.GetStyle(sid); st == nil || st.Font == nil || !st.Font.Bold || st.Font.Color != "FFFFFF" || len(st.Fill.Color) != 1 ||
+	if st, _ := f.GetStyle(sid); st == nil || st.Font == nil || !st.Font.Bold || st.Font.Color != "FFFFFF" || st.Font.Family != "Calibri" || len(st.Fill.Color) != 1 ||
 		st.Fill.Color[0] != "12324C" || st.Alignment == nil || st.Alignment.Vertical != "center" || !st.Alignment.WrapText {
 		t.Errorf("style tiêu đề: %+v", st)
 	}

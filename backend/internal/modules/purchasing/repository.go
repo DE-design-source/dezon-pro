@@ -41,4 +41,14 @@ type Repository interface {
 
 	// ProjectExists: dự án maDA còn trong du_an (phạm vi công ty) - quyền theo người tạo: dự án đã xoá thì nguồn giá mơ hồ.
 	ProjectExists(ctx context.Context, maDA any) (bool, error)
+
+	// Đọc gộp cả công ty cho GET /purchase-overview (service_overview.go): phân trang theo id tới hết, không cắt ở qscore.LIM.
+	// AllOrders / AllProposals: thứ tự như OrdersOfProject / ProposalsOfProject (ngay_gui.desc, id.asc).
+	AllOrders(ctx context.Context) ([]*omap.Map, error)
+	AllProposals(ctx context.Context) ([]*omap.Map, error)
+	// AllOrderItems / AllProposalItems: thứ tự trong cùng phiếu như OrderItems / ProposalItems (sort_no.asc, id.asc).
+	AllOrderItems(ctx context.Context) ([]*omap.Map, error)
+	AllProposalItems(ctx context.Context, table string) ([]*omap.Map, error)
+	// LinesOfProjects: dòng bóc tách thô (chỉ cột tìm nguồn giá) của các dự án maDAs.
+	LinesOfProjects(ctx context.Context, maDAs []string) ([]*omap.Map, error)
 }

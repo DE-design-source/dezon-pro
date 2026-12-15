@@ -27,9 +27,10 @@ export default function SheetToolbar({ s, a, formula }) {
   const wrapOn = s.wrapOn !== undefined ? s.wrapOn : !s.fmt.nowrap
   const colorRef = useRef(null)
   const bgRef = useRef(null)
-  /* Thiếu chỗ: 1 = nút Tầng / phòng + Hạng mục chỉ còn biểu tượng, 2 = xuống hàng (QS.css, chỉ áp trong khung .qs-bd-toolmod) */
+  /* Thiếu chỗ (QS.css), luôn 1 hàng: 1 = nút Tầng / phòng + Hạng mục chỉ còn biểu tượng, 2 = khe giữa nút hẹp lại,
+     3 = ẩn Hoàn tác / Làm lại / Cắt / Sao chép / Dán (vẫn dùng phím tắt) */
   const barRef = useRef(null)
-  useFitLevel(barRef, s.addTools ? 2 : 0, '.qs-tk-addgrp', [!!s.addTools])
+  useFitLevel(barRef, 3, '.qs-tk-addgrp', [!!s.addTools])
   /* Mở bảng màu của trình duyệt, neo ngay dưới nút */
   const pickColor = ref => { const el = ref.current; if (!el) return; if (el.showPicker) el.showPicker(); else el.click() }
 
@@ -49,11 +50,13 @@ export default function SheetToolbar({ s, a, formula }) {
   const favBtn = <Btn icon="star" title="Lọc nhanh: chỉ hiện sản phẩm yêu thích" active={s.favOnly} onClick={a.toggleFav} className="qs-bd-tb-gon" />
   const formatTools = (
     <>
+      <span className="qs-bd-tb-kb">
       <Btn icon="undo" title="Hoàn tác (Ctrl+Z)" disabled={!s.canUndo} onClick={a.undo} />
       <Btn icon="redo" title="Làm lại (Ctrl+Y)" disabled={!s.canRedo} onClick={a.redo} />
       <Sep />
       <Btn icon="scissors" title="Cắt (Ctrl+X)" onClick={a.cut} /><Btn icon="copy" title="Sao chép (Ctrl+C)" onClick={a.copy} /><Btn icon="clipboard" title="Dán (Ctrl+V)" onClick={a.paste} />
       <Sep />
+      </span>
       <Btn icon="minus" title="Giảm cỡ chữ" onClick={a.fontDown} />
       <span className="qs-bd-tb-size">{s.fontSize}</span>
       <Btn icon="plus" title="Tăng cỡ chữ" onClick={a.fontUp} />

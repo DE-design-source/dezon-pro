@@ -49,9 +49,9 @@ export default function PCard() {
     const sc = daScope_(visibleLines(catTab, lines), hm)
     return { ...cpTong_(sc, hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] }), an: anCount(sc) }
   }, [cur, lines, projData, hm, catTab, cat])   // eslint-disable-line react-hooks/exhaustive-deps
-  /* Băng thiếu chỗ thì gọn dần theo mức data-fit 0..4 (project.css): đo tràn chữ ở các cụm, nút, tên hạng mục */
+  /* Băng thiếu chỗ thì gọn dần theo mức data-fit 0..6 (project.css), luôn 1 hàng: đo tràn chữ ở các cụm, nút, tên hạng mục */
   const bandRef = useRef(null)
-  useFitLevel(bandRef, 4, '.qs-pc-mod, .qs-pc-main, .qs-pc-node, .qs-bd-node-lbl, .qs-bd-category b, .qs-bd-seg button, .qs-bd-cols-label', [folded, tab])
+  useFitLevel(bandRef, 6, '.qs-pc-mod, .qs-pc-main, .qs-pc-node, .qs-bd-node-lbl, .qs-bd-category b, .qs-bd-seg button, .qs-bd-cols-label', [folded, tab])
 
   /* Chi phí / Dự án: chỗ trống trên băng cho "Hạng mục đã bóc" + kiểu bảng + cột hiển thị (PageHead portal vào, qbSlot 'pc:<tab>') */
   const nodeKey = tab === 'chiphi' || tab === 'duan' ? 'pc:' + tab : ''

@@ -1,10 +1,11 @@
-/* Màu sơn của dòng Bóc tách (ngành Sơn test - son2): nạp bảng màu hãng, ghi màu vào dòng, bật / tắt 4 cột màu.
+/* Màu sơn của dòng Bóc tách (ngành Sơn nước - son2): nạp bảng màu hãng, ghi màu vào dòng, bật / tắt 4 cột màu.
    Hàm thuần (họ màu, HEX, chú thích) ở lib/paintColor.js. */
 import { useSyncExternalStore } from 'react'
 import * as api from '../../../api/qsApi'
 import { getState, lineOf_ } from '../../../state/store'
 import { updateLine } from '../../../state/qsGuard'
 import { qbNorm_ } from '../../../lib/format.js'
+import { spSon2_ } from '../../../lib/catalogFilters.js'
 import { MAU_HO, MAU_KEYS, hsl, mauHo, hexOf, mauFromColor, lineMau, mauNode } from '../../../lib/paintColor.js'
 import { qsToast as toast } from '../../common/dialogs'
 
@@ -12,10 +13,10 @@ export const MAU_HANG = 'Dulux'
 const HO_IDX = {}
 MAU_HO.forEach((h, i) => { HO_IDX[h[0]] = i })
 
-/* Sản phẩm ngành Sơn test, hoặc thêm vào đề mục Sơn test -> mở bảng màu sau khi thêm */
-export const mauProduct = (p, node) => String((p && p.nganh) || '').trim() === 'son2' || mauNode(node)
-/* Dòng chọn màu được: đã có màu, thuộc đề mục Sơn test, hoặc sản phẩm của dòng thuộc ngành Sơn test */
-export const mauLineOk = (l, sp) => !!lineMau(l) || mauNode(l && l.nhom) || String((sp && sp.nganh) || '').trim() === 'son2'
+/* Sản phẩm ngành Sơn nước, hoặc thêm vào đề mục Sơn nước -> mở bảng màu sau khi thêm; công tác sơn (thư viện công tác) thì không hỏi, vẫn cộng dồn như đề mục khác */
+export const mauProduct = (p, node) => spSon2_(p) || (mauNode(node) && !(p && p.laCongTac))
+/* Dòng chọn màu được: đã có màu, thuộc đề mục Sơn nước, hoặc sản phẩm của dòng thuộc ngành Sơn nước */
+export const mauLineOk = (l, sp) => !!lineMau(l) || mauNode(l && l.nhom) || spSon2_(sp)
 export const mauBrand = l => String((l && l.thuongHieu) || '').trim() || MAU_HANG
 
 /* ---- Bảng màu theo hãng: nạp 1 lần / phiên, giữ trong bộ nhớ ---- */
@@ -62,7 +63,7 @@ export function saveLineMau(id, color, hang) {
   })
 }
 
-/* ---- Bật / tắt 4 cột màu: tách khỏi bộ cột chung. Ngữ cảnh 'son2' (đề mục có Sơn test) mặc định hiện, 'khac' mặc định ẩn.
+/* ---- Bật / tắt 4 cột màu: tách khỏi bộ cột chung. Ngữ cảnh 'son2' (đề mục có Sơn nước) mặc định hiện, 'khac' mặc định ẩn.
    Lưu trên máy theo tài khoản (localStorage qs_tkmau_<user>) ---- */
 const DEF = { son2: true, khac: false }
 /* Cột bật / tắt theo ngữ cảnh: 'son2' thêm các cột của file "sơn nước v2.xlsx" mà bộ cột chung mặc định ẩn.

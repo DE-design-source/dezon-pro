@@ -7,6 +7,7 @@
    PT_LOAI_NGAN / ptLoaiLabel_ / ptLoaiNgan_ sanpham.js:1326-1328 */
 import { parseWatt, parseKelvin } from '../../../lib/catalogFilters.js'
 import { nganhCuaSP_, specNganh_, vsChip_, vsNhom_, vsVal_ } from '../../../lib/productFields.js'
+import { chuanNode_ } from '../../../lib/tree.js'
 import { PT_LOAI, ptLoaiGop_, ctSyncTemplate_, ctOf_, ctAn_, ptLibDg_ } from '../../../lib/phantho.js'
 
 // khoá 1 SP trong danh mục (recordId, dự phòng mã) - dùng cho combo, yêu thích, kéo thả
@@ -71,7 +72,7 @@ export function pdImgs_(p){ return String(p.anhTatCa||p.hinhAnh||'').split('\n')
 /* Key Product Info (pdMedia_): [[icon, chữ]]; sơn / công tắc / điện lạnh không có khối này (do pdSpecsSon_ / pdSpecsCT_ / pdSpecsDL_ vẽ) */
 export function pdKeyItems_(p, specs){
   var ng=nganhCuaSP_(p, specs);
-  if(ng==='son'||ng==='son2'||ng==='ct'||ng==='dl'||ng==='gach') return [];
+  if(ng==='son2'||ng==='ct'||ng==='dl'||ng==='gach'||ng==='cua') return [];
   if(ng==='vs') return vsChip_(p, specs).map(function(x){ return [x[0], x[1]]; });
   var cong=p.congSuat||parseWatt(p.ten), nd=p.nhietDo||parseKelvin(p.ten);
   return [
@@ -86,9 +87,9 @@ export function pdKeyItems_(p, specs){
 export function pdSpecBlocks_(p, specs){
   var ng=nganhCuaSP_(p, specs), out;
   if(ng==='vs') out=pdSpecsVS_(p, specs);
-  else if(ng==='son'||ng==='son2') out=pdSpecsSon_(p, specs, ng);
+  else if(ng==='son2') out=pdSpecsSon_(p, specs);
   else if(ng==='ct') out=pdSpecsCT_(p, specs);
-  else if(ng==='dl'||ng==='gach') out=pdSpecsDL_(p, specs, ng);
+  else if(ng==='dl'||ng==='gach'||ng==='cua') out=pdSpecsDL_(p, specs, ng);
   else {
     out=[sec_('Design Specifications|Thông số thiết kế',[
         ['Chất liệu',p.chatLieu],['Chiều cao',p.chieuCao],['Đường kính',p.duongKinh],
@@ -119,20 +120,20 @@ function pdSpecsVS_(p, specs){
     sec_('Design Specifications|Thông số thiết kế', rows(g.tk)),
     bullets_('Features','Tính năng',p.tinhNang)];
 }
-function pdSpecsSon_(p, specs, ng){
-  var SON=specNganh_(ng||'son', specs); if(!SON) return [];
-  // Sơn nước test: trường mới (không có ở Sơn nước) vẫn hiện khi trống, ghi "—" để biết còn thiếu
-  var SON1=ng==='son2'?specNganh_('son', specs):null;
+function pdSpecsSon_(p, specs){
+  var SON=specNganh_('son2', specs); if(!SON) return [];
+  // trường mới của SON2_SPEC (không có ở SON_SPEC) vẫn hiện khi trống, ghi "—" để biết còn thiếu
+  var SON1=specs.SON_SPEC;
   var g=vsNhom_(p, specs), rows=function(ds){ return ds.map(function(lb){ var v=vsVal_(p,lb,specs);
     if((v==null||v==='') && SON1 && !SON1.METRIC[lb]) v='—';
     return [SON.METRIC[lb][1], v]; }); };
-  if(ng==='son2' && SON.KPI){
+  if(SON.KPI){
     // Key Product Info theo đúng file "sơn nước v2.xlsx": đủ dòng theo thứ tự (trống ghi "—"), bỏ thông số hạng mục không có
     var co=SON.labelsOf(p.hangMuc);
     var kpi=SON.KPI.filter(function(lb){ return lb==='@HẠNG MỤC' || co.indexOf(lb)>=0; }).map(function(lb){
       if(lb==='@HẠNG MỤC') return ['Hạng mục', SON.chuanHM(p.hangMuc)||p.hangMuc||'—'];
       return [SON.METRIC[lb][1], vsVal_(p,lb,specs)||'—']; });
-    // Sơn test: Mô tả sản phẩm xếp sau khối tính chất lý hoá
+    // Mô tả sản phẩm xếp sau khối tính chất lý hoá
     return [sec_('Key Product Info|Thông tin chính', kpi),
       sec_(SON.TEN_TK, rows(g.tk)),
       bullets_('Mô tả sản phẩm','',p.tinhNang)];
@@ -143,12 +144,16 @@ function pdSpecsSon_(p, specs, ng){
     sec_(SON.TEN_TK, rows(g.tk))];
 }
 /* Điện lạnh: 4 khối theo DL_SPEC.KHOI (Thông tin chính · Hiệu suất · Kết nối · Lắp đặt); vật tư / phụ kiện chỉ có khối đầu
-   (Quy cách · Xuất xứ) - sec_ tự bỏ khối rỗng. Gạch ốp lát (ng='gach'): 1 khối Key Product Info gồm 8 thông số + Dòng SP · Hạng mục · Bảo hành */
+   (Quy cách · Xuất xứ) - sec_ tự bỏ khối rỗng. Gạch ốp lát (ng='gach'): 1 khối Key Product Info gồm 8 thông số + Dòng SP · Hạng mục · Bảo hành.
+   Cửa nội thất (ng='cua'): 2 khối theo CUA_SPEC.KHOI (Thông tin chính = chinh, Thông số thiết kế = tk của hạng mục cửa / phụ kiện cửa);
+   "Thời gian bảo hành" chữ đã có trong chinh nên chỉ thêm số năm khi chưa ghi */
 function pdSpecsDL_(p, specs, ng){
-  var DL=specNganh_(ng||'dl', specs); if(!DL) return [];
-  var h=DL.hmOf(p.hangMuc), raw=p.raw||{}, M=h?h.nhom:(ng==='gach'?{chinh:DL.ALL}:{chinh:DL.CHINH_ALL,hs:[],ket:[],lap:DL.TK_ALL});
-  function rows(ds){ return ds.map(function(lb){ return DL.dong(lb, function(c){ return raw[c]; })||['','']; }); }
-  var chung=[['Dòng sản phẩm',p.dongSanPham||p.nhom],['Hạng mục',DL.chuanHM(p.hangMuc)||p.hangMuc],['Thời gian bảo hành',p.baoHanh]];
+  var DL=specNganh_(ng||'dl', specs); if(!DL || !DL.KHOI) return [];
+  var h=DL.hmOf(p.hangMuc), raw=p.raw||{};
+  var M=h?h.nhom:(ng==='gach'?{chinh:DL.ALL}:(ng==='cua'?{chinh:DL.CHINH_ALL,tk:DL.TK_ALL}:{chinh:DL.CHINH_ALL,hs:[],ket:[],lap:DL.TK_ALL}));
+  function rows(ds){ return (ds||[]).map(function(lb){ return DL.dong(lb, function(c){ return raw[c]; })||['','']; }); }
+  var bh=ng==='cua'&&String(raw.thoi_gian_bh==null?'':raw.thoi_gian_bh).trim()?[]:[['Thời gian bảo hành',p.baoHanh]];
+  var chung=[['Dòng sản phẩm',p.dongSanPham||p.nhom],['Hạng mục',DL.chuanHM(p.hangMuc)||p.hangMuc]].concat(bh);
   return DL.KHOI.map(function(k,i){ return sec_(k[1], rows(M[k[0]]).concat(i===0?chung:[])); })
     .concat([bullets_('Features','Tính năng',p.tinhNang)]);
 }
@@ -201,7 +206,7 @@ export function ctLibDg_(sec,a){ return ctAn_(ctOf_(a),'dg')?0:ptLibDg_(sec,a,{}
 // đã có trong bảng bóc tách của đề mục đang chọn chưa
 export function ctDa_(lines, node, a){
   var ten=String(a[0]).split('\n')[0];
-  return (lines||[]).some(function(l){ return l.nhom===node && l.ten===ten; });
+  return (lines||[]).some(function(l){ return chuanNode_(l.nhom)===node && l.ten===ten; });
 }
 // SP tạm dựng từ 1 công tác để thêm vào bảng (phần dữ liệu của ctAddToBoc_)
 export function ctProdOf_(sec,a){
@@ -211,7 +216,7 @@ export function ctProdOf_(sec,a){
   // công tác và tự điền giá bị ẩn
   var an=(ctAn_(c,'dgnt')?['donGiaVon']:[]).concat(ctAn_(c,'dg')?['donGiaBan']:[]);
   var p={ ten:String(a[0]).split('\n')[0], ma:'', thuongHieu:'', ncc:c.ncc||'', moTa:String(c.gc||c.thongSo||'').trim(),
-    kichThuoc:'', dvt:a[1]||c.dvt||'', hinhAnh:anh, donGiaVon:von, donGiaBan:dg, nhom:String(sec.t).split('\n')[0] };
+    kichThuoc:'', dvt:a[1]||c.dvt||'', hinhAnh:anh, donGiaVon:von, donGiaBan:dg, nhom:String(sec.t).split('\n')[0], laCongTac:true };
   if(c.id!=null && c.id!=='') p.ctId=String(c.id);
   if(an.length) p._an=an;
   return p;

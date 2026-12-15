@@ -57,6 +57,9 @@
 .dz-card-btn.ghost { background: var(--surface-alt, #f1f4f8); color: var(--text, #1f2b38); border: 1px solid var(--border, #e3e8ef); }
 .dz-inline { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--bg, #f4f6fa); overflow: auto; }
 
+.dz-late .dz-card { animation: dz-late .15s .6s both; }
+@keyframes dz-late { from { opacity: 0; } }
+
 @media (max-width: 480px) {
   .dz-login-brand { padding: 22px 20px 18px; }
   .dz-login-body { padding: 20px 18px 22px; }

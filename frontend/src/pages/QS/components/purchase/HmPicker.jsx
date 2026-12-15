@@ -37,6 +37,14 @@ export default function HmPicker({ anchor, cur, lines, tab, onPick, onClose }) {
     pop.style.top = (top - a.top) / z + 'px'
   }, [anchor])
 
+  /* Mở ra là thấy ngay mục đang chọn (Tất cả hạng mục ở đầu danh sách, mục khác cuộn vào giữa khung) */
+  useLayoutEffect(() => {
+    const list = ref.current && ref.current.querySelector('.qs-po-hm-b')
+    const on = list && list.querySelector('.qs-po-hm-i.on')
+    if (!list || !on) return
+    list.scrollTop = cur ? Math.max(0, on.offsetTop - list.offsetTop - (list.clientHeight - on.offsetHeight) / 2) : 0
+  }, [anchor])   // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const out = e => {
       if (ref.current && ref.current.contains(e.target)) return

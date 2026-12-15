@@ -1,35 +1,35 @@
 /* Nghiệp vụ tab Nhập dữ liệu (port nguyên văn PUB/nhap.js): bộ trường theo ngành, lưu form vào danh sách chờ (tdSave),
    sửa dòng chờ (pendItemData_ / pendFillForm_), biến thể (bảng VariantTable, lib/variants.js), lưu danh sách chờ vào Database (pendingCommit_),
-   đồng bộ danh sách "vừa nhập" sau khi sửa (impSyncSession_). Spec ngành là tham số specs = {VS_SPEC, SON_SPEC, CT_SPEC, DL_SPEC}. */
+   đồng bộ danh sách "vừa nhập" sau khi sửa (impSyncSession_). Spec ngành là tham số specs = {VS_SPEC, SON_SPEC, SON2_SPEC, CT_SPEC, DL_SPEC, GACH_SPEC, CUA_SPEC}. Sơn nước = ngành son2 (mã cũ 'son' đổi qua chuanNganh_). */
 import * as api from '../../api/qsApi'
 import { getState, subscribe, reloadProducts, reloadLines } from '../../state/store'
 import { denyQs } from '../../state/qsAccess'
 import { qsToast, qsConfirm, qsAlert } from '../common/dialogs'
-import { coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_, giaErr_ } from '../../lib/productFields'
+import { chuanNganh_, coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_, giaErr_, CB_NG, ngUI_, ngDB_, hmOfNg_ } from '../../lib/productFields'
 import { tkNum_ } from '../../lib/format'
 import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
-import { nodeName } from '../../lib/tree'
+import { nodeName, ctNodeOf_, spNodeCodeOf_, ctCbHm_, CT_CB_NODE, CUA_NG, CUA_NODE } from '../../lib/tree'
 import { impDeny, impHideLabel, impStrip_, impStripProd_ } from '../products/list/spItems'
 import { impGet, impSet, emptyForm_, pendingAdd_, pendUid_, sessionAdd_, waitUploads_, nowIsoClient_, bulkCleared_ } from './importStore'
 
 const toast = qsToast
 
-/* Ngành đang chọn -> bộ nhóm trường (impGroups_); 'sp' = đèn */
-export function impGroups_(loai, specs) { return groupsOfNganh_(coSpec_(loai) ? loai : 'den', specs || {}) }
+/* Ngành giao diện -> ngành của bộ thông số (CB - tủ điện 'cb' dùng chung thông số, cột và file mẫu của ct) */
+export function ngSp_(loai) { return chuanNganh_(ngDB_(loai || '')) }
+/* Ngành giao diện của 1 dòng chờ / dòng file theo ngành lưu + hạng mục: ct mà hạng mục thuộc nhóm CB -> 'cb' */
+export function ngDong_(n, hm) { return n === 'ct' ? ngUI_({ nganh: n, hangMuc: hm }) : n }
+/* Ngành đang chọn -> bộ nhóm trường (impGroups_); 'sp' = đèn. ct / cb: ô Hạng mục chỉ gồm hạng mục của ngành đó (groupsOfNganh_ lọc theo hmOfNg_) */
+export function impGroups_(loai, specs) { return groupsOfNganh_(coSpec_(loai) ? chuanNganh_(loai) : 'den', specs || {}) }
 export function impFlat_(loai, specs) { return flat_(impGroups_(loai, specs)) }
 
 /* vsApplyHM_ (PUB/nhap.js:261-278) ở dạng tính toán: hạng mục -> {SPEC, hm, cho} — ô thông số nào hiện, thứ tự, dấu *, gợi ý chọn */
 export function vsApply_(hmRaw, loai, specs) {
   if (!specs || !specs.SON_SPEC) return { SPEC: null, hm: '', cho: [] }
-  // Sơn test (son2) trùng tên hạng mục với Sơn nước: chọn theo ngành trước, không để SON_SPEC thắng
-  if (loai === 'son2') {
-    const S2 = specNganh_('son2', specs); if (!S2) return { SPEC: null, hm: '', cho: [] }
-    const h2 = S2.chuanHM(hmRaw)
-    return { SPEC: S2, hm: h2, cho: h2 ? S2.labelsOf(h2) : [] }
-  }
-  const SPEC = specs.SON_SPEC.chuanHM(hmRaw) ? specs.SON_SPEC : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
+  const SON = specNganh_('son2', specs)   // Sơn nước
+  const SPEC = chuanNganh_(loai) === 'son2' || SON.chuanHM(hmRaw) ? SON : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
     : (specs.DL_SPEC && specs.DL_SPEC.chuanHM(hmRaw) ? specs.DL_SPEC
-      : (specs.GACH_SPEC && specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC : specNganh_(loai, specs))))
+      : (specs.GACH_SPEC && specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC
+        : (specs.CUA_SPEC && specs.CUA_SPEC.chuanHM(hmRaw) ? specs.CUA_SPEC : specNganh_(ngSp_(loai), specs)))))
   const hm = SPEC.chuanHM(hmRaw)
   return { SPEC, hm, cho: hm ? SPEC.labelsOf(hm) : [] }
 }
@@ -54,14 +54,14 @@ export function pendItemData_(it) {
   if (p.hinhAnh) d['ẢNH SẢN PHẨM'] = p.hinhAnh
   return d
 }
-export function pendNganhLoai_(it) { const n = it.nganh || pendItemData_(it)['NGÀNH HÀNG']; return coSpec_(n) ? n : 'sp' }
+export function pendNganhLoai_(it) { const d = pendItemData_(it), n = ngSp_(it.nganh || d['NGÀNH HÀNG']); return coSpec_(n) ? ngDong_(n, d['HẠNG MỤC']) : 'sp' }
 
 /* pendFillForm_ (nhap.js:560-578): nạp dòng chờ vào form */
 export function pendFormOf_(it, loai, specs) {
   const d = pendItemData_(it), form = emptyForm_(), vals = {}
   impFlat_(loai, specs).forEach(f => {
     let v = d[f[0]]
-    if (f[0] === 'HẠNG MỤC' && coSpec_(loai)) { const SP = specNganh_(loai, specs); v = (SP && SP.chuanHM(v)) || v }
+    if (f[0] === 'HẠNG MỤC' && coSpec_(ngSp_(loai))) { const SP = specNganh_(ngSp_(loai), specs); v = (SP && SP.chuanHM(v)) || v }
     if (v != null && v !== '' && f[2] === 'num') v = tkNum_(v)   // "1.200.000" / "12,5" -> ô kiểu số nhận được
     if (v != null && v !== '') {
       // ô chọn hạng mục: giá trị ngoài danh sách thì ô hiện trống, như <select> của bản gốc
@@ -77,18 +77,19 @@ export function pendFormOf_(it, loai, specs) {
   return form
 }
 
-/* Đề mục ghi danh theo NGÀNH: sơn 3.2.2, sơn test 3.2.2.1, công tắc 3.2.6.2, điện lạnh 3.2.7, gạch 3.2.4, vệ sinh 3.2.5, đèn 3.2.6.1 */
-export function ndOfNganh_(ng) { return ng === 'son' ? '3.2.2' : ng === 'son2' ? '3.2.2.1' : (ng === 'ct' ? '3.2.6.2' : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === 'vs' ? '3.2.5' : '3.2.6.1')))) }
+/* Đề mục ghi danh theo NGÀNH: sơn nước (son2, mã cũ son) 3.2.2, công tắc 3.2.6.2 (hạng mục CB / tủ điện 3.2.6.3), CB - tủ điện 3.2.6.3,
+   điện lạnh 3.2.7, gạch 3.2.4, cửa nội thất (cửa + phụ kiện cửa) 3.2.8.2, vệ sinh 3.2.5, đèn 3.2.6.1 */
+export function ndOfNganh_(ng, hm) { return ng === CB_NG ? CT_CB_NODE : chuanNganh_(ng) === 'son2' ? '3.2.2' : (ng === 'ct' ? ctNodeOf_(hm) : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === CUA_NG ? CUA_NODE : (ng === 'vs' ? '3.2.5' : '3.2.6.1'))))) }
 /* Dự án ghi danh của form: ghi.ds; chưa chọn lần nào (null) = dự án đang mở */
 export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA ? [cur.maDA] : []) : g.ds).filter(Boolean) }
 
 /* ===== tdSave (nhap.js:1332-1401): form -> danh sách chờ ===== */
 export async function tdSave_(specs, setBtn) {
-  const st = impGet(), F = st.form, ngIn = st.loai, laVS = coSpec_(ngIn), SPEC = laVS ? specNganh_(ngIn, specs) : null
+  const st = impGet(), F = st.form, ngIn = ngSp_(st.loai), laVS = coSpec_(ngIn), SPEC = laVS ? specNganh_(ngIn, specs) : null
   const data = {}
   if (laVS && !SPEC) { toast('Không tải được thông số ngành'); return }
   const hmVS = laVS ? SPEC.chuanHM(F.vals['HẠNG MỤC'] || '') : ''
-  impFlat_(ngIn, specs).forEach(f => {
+  impFlat_(st.loai, specs).forEach(f => {   // bộ trường theo ngành giao diện: 'cb' có thông số CB (SỐ CỰC...) mà bộ 'ct' không có
     if (f[2] === 'calc') return              // ô tự tính, bị bỏ trước khi lưu
     if (impHideLabel(f[0])) return           // trường giá bị bỏ quyền (mục nhỏ): không gửi
     if (laVS && f[6] === 'vs' && SPEC.labelsOf(hmVS).indexOf(f[0]) < 0) return   // thông số của hạng mục khác
@@ -108,18 +109,21 @@ export async function tdSave_(specs, setBtn) {
   if (vRows.some(r => tkNum_(r.gia) < 0)) { toast('Giá bán lẻ của biến thể không được âm'); return }
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
-    if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son' || ngIn === 'son2' ? 'sơn nước' : (ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : 'thiết bị vệ sinh'))))); return }
+    if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son2' ? 'sơn nước' : (st.loai === CB_NG ? 'CB - tủ điện' : ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : (ngIn === CUA_NG ? 'cửa nội thất (Cửa nội thất / Phụ kiện cửa)' : 'thiết bị vệ sinh')))))); return }
+    // ngành CB - tủ điện chỉ nhận hạng mục nhóm CB; hạng mục khác (kể cả tự điền) sẽ lưu thành SP công tắc - ổ cắm
+    if (st.loai === CB_NG && !(hmVS && ctCbHm_(hmVS))) { toast('Ngành CB - tủ điện chỉ nhận hạng mục ' + (hmOfNg_(CB_NG, specs) || []).join(' / ') + ' — chọn lại Hạng mục hoặc đổi ngành hàng'); return }
     let thieu = hmVS ? SPEC.HM[hmVS].req.filter(lb => !data[lb]) : []
     // trục biến thể điền đủ ở MỌI dòng của bảng Biến thể thì không tính là thiếu
     if (vRows.length) thieu = thieu.filter(lb => !vRows.every(r => String((r.v || {})[lb] || '').trim()))
     if (thieu.length) { toast(hmVS + ' cần nhập: ' + thieu.map(lb => SPEC.METRIC[lb][1]).join(', ')); return }
   }
   // thiếu trường có dấu * -> hỏi trước; không đồng ý thì giữ nguyên mọi thứ đã nhập trong form (phiếu IT #40)
-  const thieuCo = impFlat_(ngIn, specs).filter(f => f[3] && f[2] !== 'calc' && f[6] !== 'vs' && f[0] !== 'ĐƠN VỊ TÍNH' && f[0] !== 'TRẠNG THÁI' && !data[f[0]]
+  const thieuCo = impFlat_(st.loai, specs).filter(f => f[3] && f[2] !== 'calc' && f[6] !== 'vs' && f[0] !== 'ĐƠN VỊ TÍNH' && f[0] !== 'TRẠNG THÁI' && !data[f[0]]
     && !(vRows.length && vRows.every(r => (f[0] === 'MÃ SẢN PHẨM' ? String(r.ma || '').trim() : f[0] === 'GIÁ BÁN LẺ' ? tkNum_(r.gia) > 0 : String((r.v || {})[f[0]] || '').trim()))))
   if (thieuCo.length && !await qsConfirm('Sản phẩm "' + ten + '" còn thiếu ' + thieuCo.length + ' trường bắt buộc (*): ' + thieuCo.map(f => f[1]).join(', ') + '. Vẫn đưa vào danh sách chờ? Bấm Huỷ để nhập tiếp, thông tin đã nhập được giữ nguyên.')) return
   delete data['GIÁ ĐẠI LÝ']
-  if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son' || ngIn === 'son2' ? 'Thùng' : 'Cái')
+  // cửa nội thất bán theo bộ (cánh + khung bao), phụ kiện cửa theo cái
+  if (!data['ĐƠN VỊ TÍNH']) data['ĐƠN VỊ TÍNH'] = (ngIn === 'son2' ? 'Thùng' : (ngIn === CUA_NG && hmVS === 'Cửa nội thất' ? 'Bộ' : 'Cái'))
   if (!data['TRẠNG THÁI']) data['TRẠNG THÁI'] = 'Đang kinh doanh'
   setBtn(true, '')
   try {
@@ -150,10 +154,10 @@ export async function tdSave_(specs, setBtn) {
     if (g.on && !maDAs.length) { toast('Đã tick "Thêm vào dự án" nhưng chưa chọn dự án — chọn dự án ở ô bên cạnh'); return 'focusProj' }
     if (g.on && maDAs.length) {
       const gia = Number(data['GIÁ BÁN LẺ']) || 0, qty = Math.max(1, Number(g.qty) || 1)
-      // Đề mục theo NGÀNH đang nhập: sơn 3.2.2, công tắc 3.2.6.2, điện lạnh 3.2.7, gạch 3.2.4, vệ sinh 3.2.5, đèn 3.2.6.1
-      const ndGhi = ndOfNganh_(ngIn)
+      // Đề mục theo NGÀNH đang nhập: sơn 3.2.2, công tắc 3.2.6.2 (CB / tủ điện 3.2.6.3), điện lạnh 3.2.7, gạch 3.2.4, vệ sinh 3.2.5, đèn 3.2.6.1
+      const ndGhi = ndOfNganh_(st.loai === CB_NG ? CB_NG : ngIn, hmVS)
       items[0].ghi = { maDA: maDAs[0], maDAs, qty, prod: { ten, ma: data['MÃ SẢN PHẨM'] || '', thuongHieu: data['THƯƠNG HIỆU'] || '', ncc: data['NHÀ CUNG CẤP'] || '',
-        moTa: data['MÔ TẢ'] || '', kichThuoc: data['KÍCH THƯỚC'] || '', dvt: data['ĐƠN VỊ TÍNH'] || 'Cái', hinhAnh: data['ẢNH SẢN PHẨM'] || '',
+        moTa: data['MÔ TẢ'] || '', kichThuoc: data['KÍCH THƯỚC'] || data['KÍCH THƯỚC PHỦ BÌ'] || '', dvt: data['ĐƠN VỊ TÍNH'] || 'Cái', hinhAnh: data['ẢNH SẢN PHẨM'] || '',
         donGiaVon: gia, donGiaBan: gia, nhom: ndGhi, hangMuc: nodeName(ndGhi), loai: nodeName(ndGhi), tang: '', extra: { nganh: data['DÒNG SẢN PHẨM'] || '' } } }
     }
     const st2 = impGet(), dangSua = st2.pendEdit, viTri = (st2.pending || []).map(x => x.uid).indexOf(dangSua)
@@ -293,8 +297,9 @@ async function pendingCommitRun_(ds) {
   for (let gi = 0; gi < ghiDs.length; gi++) {
     const g = ghiDs[gi]
     let pr = g.ghi.prod
-    const nd = String(pr.nhom || '3.2.6.1')
     const real = g.rid ? (getState().products || []).filter(x => String(x.recordId || '') === g.rid)[0] : timSpVuaLuu_(getState().products, g)
+    // ngành ct: đề mục theo hạng mục của SP vừa lưu (CB / tủ điện 3.2.6.3), lô nhập file chỉ biết ngành
+    const nd = (real && real.nganh === 'ct' && spNodeCodeOf_(real)) || String(pr.nhom || '3.2.6.1')
     if (!g.rid && !real) { toast('Lưu "' + g.ten + '" OK nhưng chưa tìm thấy SP để ghi danh dự án — thêm tay ở Danh sách sản phẩm'); continue }
     if (real) pr = Object.assign({}, real, { nhom: nd, hangMuc: nodeName(nd), loai: nodeName(nd), tang: '', extra: { nganh: real.nhom || '' } })
     // ghi danh vào từng dự án đã chọn (chọn nhiều ở bảng Ghi danh vào nhiều dự án); bản cũ chỉ có maDA

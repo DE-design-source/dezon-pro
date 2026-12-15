@@ -1,5 +1,9 @@
 import PageShell from '../../components/layout/PageShell'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
+
+/* Icon đầu trang (như mục Nhiệm vụ của Cài đặt): bấm để mở / đóng thanh menu bên trái */
+const PAGE_ICON = <SidebarToggle><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg></SidebarToggle>
 
 const PRIORITY = {
   Cao: { bg: '#fee2e2', color: '#dc2626' },
@@ -56,13 +60,13 @@ export default function NhiemVu() {
   const { can } = useAccess()
   if (!can('banlamviec', 'main') && !can('lich', 'main')) {
     return (
-      <PageShell title="Nhiệm vụ" subtitle="Quản lý việc cần làm">
+      <PageShell icon={PAGE_ICON} title="Nhiệm vụ" subtitle="Quản lý việc cần làm">
         <div style={{ ...cardStyle, marginTop: 0, color: '#6b7280', fontSize: 14 }}>Tài khoản chưa được cấp quyền xem phần này. Nhờ quản trị viên cấp quyền.</div>
       </PageShell>
     )
   }
   return (
-    <PageShell title="Nhiệm vụ" subtitle="Quản lý việc cần làm">
+    <PageShell icon={PAGE_ICON} title="Nhiệm vụ" subtitle="Quản lý việc cần làm">
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
         {columns.map(col_ => (
           <div key={col_.title} style={col}>

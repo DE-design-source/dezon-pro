@@ -1,0 +1,10 @@
+/* Icon đầu trang bấm được (SidebarToggle): bỏ kiểu mặc định của nút, giữ khung / màu của ô icon sẵn có */
+.dz-sbtg { border: none; padding: 0; font: inherit; cursor: pointer; transition: box-shadow .15s ease; }
+.dz-sbtg:hover { box-shadow: 0 0 0 3px var(--dash-accent-tint, var(--primary-tint)); }
+.dz-sbtg:focus-visible { outline: 2px solid var(--dash-accent, var(--primary)); outline-offset: 2px; }
+/* Ô icon chuẩn cho trang chưa có (ngoài QS: 30 thật, bo 8) */
+.dz-pgico {
+  width: 30px; height: 30px; flex: none; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--dash-accent-tint, var(--primary-tint)); color: var(--dash-accent, var(--primary));
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/qscore"
 )
@@ -15,6 +16,15 @@ func NewRepository(db *database.DB) Repository { return &pgRepo{db: db} }
 
 func (r *pgRepo) ListLines(ctx context.Context, maDA any) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Filter: database.Eq("ma_du_an", maDA), Order: "sort_no.asc", Limit: qscore.LIM})
+}
+
+// ListAllLines: 1 trang dòng (cột statCols) của mọi dự án trong công ty, theo id tăng dần, sau id afterID (nil = từ đầu).
+func (r *pgRepo) ListAllLines(ctx context.Context, afterID any, limit int) ([]*omap.Map, error) {
+	loc := ""
+	if afterID != nil {
+		loc = "id=gt." + jsval.EncodeURIComponent(afterID)
+	}
+	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Select: statCols, Filter: loc, Order: "id.asc", Limit: limit})
 }
 
 // Lấy sort_no LỚN NHẤT đang có (không đếm số dòng: xoá dòng giữa rồi thêm mới sẽ trùng STT).

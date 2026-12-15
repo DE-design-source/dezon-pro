@@ -1867,6 +1867,13 @@ export async function startDirect(userId) {
   upsertDetail(d)
   return d.id
 }
+export async function startColleague(qsUserId) {
+  const ep = epoch
+  const d = await api.directColleague(qsUserId)
+  sameAccount(ep)
+  upsertDetail(d)
+  return d.id
+}
 export async function createGroup(name, memberIds) {
   const ep = epoch
   const d = await api.createGroup(name, memberIds)

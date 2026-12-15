@@ -10,6 +10,7 @@ import { mediaUrl } from '../../api/files'
 import { loadSpecs, specsNow } from '../../api/specs'
 import { money, ptQty, spNorm_, safeUrl_ } from '../../lib/format'
 import { parseWatt, parseKelvin } from '../../lib/catalogFilters'
+import { nodeName } from '../../lib/tree'
 import { nganhCuaSP_, specNganh_, vsNhom_, vsVal_, vsChip_ } from '../../lib/productFields'
 import { mhPrice, mhDx_, mhDisc_, mhPriceCK_ } from '../../lib/purchase'
 import { imgSrc1_ } from './purchaseUi'
@@ -74,26 +75,27 @@ function Specs({ p, specs, ng }) {
       </>
     )
   }
-  if (ng === 'son' || ng === 'son2') {
+  if (ng === 'son2') {
     const SON = specNganh_(ng, specs), g = vsNhom_(p, specs)
-    if (!SON) return null   // Sơn test: máy chủ chưa có son2-spec.js
     const rows = ds => ds.map(lb => [SON.METRIC[lb][1], vsVal_(p, lb, specs)])
     return (
       <>
         <Section title="Key Product Info|Thông tin chính"
-          rows={rows(g.chinh).concat([['Dòng sản phẩm', p.dongSanPham || SON.chuanHM(p.hangMuc) || p.hangMuc], ['Hạng mục', SON.MUC]])} />
-        {ng !== 'son2' && <Features p={p} title="Tính năng sản phẩm" />}
+          rows={rows(g.chinh).concat([['Dòng sản phẩm', p.dongSanPham || SON.chuanHM(p.hangMuc) || p.hangMuc], ['Hạng mục', nodeName('3.2.2')]])} />
         <Section title={SON.TEN_TK} rows={rows(g.tk)} />
-        {ng === 'son2' && <Features p={p} title="Mô tả sản phẩm" />}
+        <Features p={p} title="Mô tả sản phẩm" />
       </>
     )
   }
-  if (ng === 'dl' || ng === 'gach') {
-    // Điện lạnh: 4 khối theo DL_SPEC.KHOI · Gạch: 1 khối Key Product Info (8 thông số)
-    const DL = ng === 'gach' ? specs.GACH_SPEC : specs.DL_SPEC, h = DL.hmOf(p.hangMuc), raw = p.raw || {}
-    const M = h ? h.nhom : (ng === 'gach' ? { chinh: DL.ALL } : { chinh: DL.CHINH_ALL, hs: [], ket: [], lap: DL.TK_ALL })
+  const DL = ng === 'gach' ? specs.GACH_SPEC : ng === 'cua' ? specs.CUA_SPEC : ng === 'dl' ? specs.DL_SPEC : null
+  if (DL) {
+    // Điện lạnh: 4 khối theo DL_SPEC.KHOI · Gạch: 1 khối Key Product Info (8 thông số) · Cửa nội thất: Thông tin chính + Thông số thiết kế
+    const h = DL.hmOf(p.hangMuc), raw = p.raw || {}
+    const M = h ? h.nhom : (ng === 'gach' ? { chinh: DL.ALL } : ng === 'cua' ? { chinh: DL.CHINH_ALL, tk: DL.TK_ALL } : { chinh: DL.CHINH_ALL, hs: [], ket: [], lap: DL.TK_ALL })
     const rows = ds => ds.map(lb => DL.dong(lb, c => raw[c]) || ['', ''])
-    const chung = [['Dòng sản phẩm', p.dongSanPham || p.nhom], ['Hạng mục', DL.chuanHM(p.hangMuc) || p.hangMuc], ['Thời gian bảo hành', p.baoHanh]]
+    // Cửa: "Thời gian bảo hành" là thông số chữ của khối chính (12 tháng...); chưa ghi thì lấy số năm bảo hành chung
+    const bh = ng === 'cua' && String(raw.thoi_gian_bh || '').trim() ? [] : [['Thời gian bảo hành', p.baoHanh]]
+    const chung = [['Dòng sản phẩm', p.dongSanPham || p.nhom], ['Hạng mục', DL.chuanHM(p.hangMuc) || p.hangMuc]].concat(bh)
     return (
       <>
         {DL.KHOI.map((k, i) => <Section key={k[0]} title={k[1]} rows={rows(M[k[0]]).concat(i === 0 ? chung : [])} />)}
@@ -149,7 +151,7 @@ function Specs({ p, specs, ng }) {
 /* pdMedia_: gallery + mã + tên + Key Product Info */
 function Media({ p, specs, ng, idx, setIdx, onZoom }) {
   let keyItems
-  if (ng === 'son' || ng === 'son2' || ng === 'ct' || ng === 'dl' || ng === 'gach') keyItems = []
+  if (ng === 'son2' || ng === 'ct' || ng === 'dl' || ng === 'gach' || ng === 'cua') keyItems = []
   else if (ng === 'vs') keyItems = vsChip_(p, specs)
   else {
     const cong = p.congSuat || parseWatt(p.ten), nd = p.nhietDo || parseKelvin(p.ten)

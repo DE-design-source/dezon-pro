@@ -36,6 +36,8 @@ type Deps struct {
 	Catalog          contracts.CatalogReader  // danh mục sản phẩm (materials): tìm người tạo sản phẩm của dòng (owner_scope.go)
 	WorkItems        contracts.WorkItemLister // thư viện công tác (estimates): người tạo công tác của dòng không mã (owner_scope.go)
 	Lines            contracts.LineReader     // dòng bóc tách (takeoff): nguồn của dòng đã lưu + phiếu thanh toán (owner_scope.go)
+	// Projects: dự án người xem thấy ở GET /projects, cho đường đọc gộp (service_overview.go); nil = đường đó báo lỗi (đóng)
+	Projects contracts.ProjectVisibility
 }
 
 // Service: nghiệp vụ mua hàng.
@@ -51,6 +53,7 @@ type Service struct {
 	catalog contracts.CatalogReader  // nil + người xem có luật theo người tạo = mọi dòng bị ẩn giá (đóng)
 	works   contracts.WorkItemLister // nil + người xem có luật = dòng cần tra công tác bị ẩn giá (đóng)
 	lines   contracts.LineReader     // nil + người xem có luật = dòng hàng của dự án / phiếu thanh toán bị ẩn giá (đóng)
+	projs   contracts.ProjectVisibility
 	http    *http.Client
 	now     func() time.Time // Date.now() / new Date()
 	rnd     func() float64   // Math.random()
@@ -68,7 +71,7 @@ func New(d Deps) *Service {
 		hc = &http.Client{Timeout: 300 * time.Second}
 	}
 	return &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, pn: d.PurchaseNotifier, notify: d.Notifier, users: d.Users,
-		auditor: d.Auditor, catalog: d.Catalog, works: d.WorkItems, lines: d.Lines,
+		auditor: d.Auditor, catalog: d.Catalog, works: d.WorkItems, lines: d.Lines, projs: d.Projects,
 		http: hc, now: time.Now, rnd: rand.Float64}
 }
 
@@ -204,6 +207,11 @@ func (s *Service) GetPurchaseOrders(ctx context.Context, maDA any) ([]any, error
 	if err != nil {
 		return nil, err
 	}
+	return s.donKemDong(ctx, heads)
+}
+
+// donKemDong: các dòng don_mua_hang -> object cho client kèm chi tiết.
+func (s *Service) donKemDong(ctx context.Context, heads []*omap.Map) ([]any, error) {
 	out := []any{}
 	for _, h := range heads {
 		dt, err := s.repo.OrderItems(ctx, h.Val("ma_don"))

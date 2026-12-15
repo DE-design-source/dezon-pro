@@ -30,6 +30,11 @@ func (r *pgRepo) LineSuppliers(ctx context.Context) ([]*omap.Map, error) {
 
 // duAnThay: mã dự án người xem a được thấy; limited = false -> không giới hạn (không phải tài khoản nhà cung cấp).
 func (s *Service) duAnThay(ctx context.Context, a *actor.Actor) (map[string]bool, bool, error) {
+	return s.duAnThayTu(ctx, a, s.repo.ListProjects)
+}
+
+// duAnThayTu: duAnThay với danh sách dự án lấy từ doc (cần cột ma_da, nguoi_tao); chỉ gọi doc khi phải lọc.
+func (s *Service) duAnThayTu(ctx context.Context, a *actor.Actor, doc func(context.Context) ([]*omap.Map, error)) (map[string]bool, bool, error) {
 	if s.access == nil || a == nil {
 		return nil, false, nil
 	}
@@ -42,7 +47,7 @@ func (s *Service) duAnThay(ctx context.Context, a *actor.Actor) (map[string]bool
 		return nil, false, nil
 	}
 	mo := map[string]bool{}
-	rows, err := s.repo.ListProjects(ctx)
+	rows, err := doc(ctx)
 	if err != nil {
 		return nil, false, err
 	}
@@ -64,6 +69,38 @@ func (s *Service) duAnThay(ctx context.Context, a *actor.Actor) (map[string]bool
 		}
 	}
 	return mo, true, nil
+}
+
+// supplierAccounter: tuỳ chọn của contracts.OwnerRules (access): người xem có bật cờ tài khoản nhà cung cấp.
+type supplierAccounter interface{ SupplierAccount() bool }
+
+// VisibleProjects (contracts.ProjectVisibility): dự án của GetProjectsFor (cùng phép lọc duAnThay, cùng thứ tự), chỉ đọc cột cần.
+// supplier = false với mọi tài khoản không bật cờ nhà cung cấp, kể cả nhân viên có luật giá (danh sách của họ vẫn lọc như GET /projects);
+// luật không cài supplierAccounter -> theo duAnThay (không chắc thì đóng).
+func (s *Service) VisibleProjects(ctx context.Context, a *actor.Actor) ([]contracts.ProjectBrief, bool, error) {
+	rows, err := s.repo.ListProjectBriefs(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	mo, limited, err := s.duAnThayTu(ctx, a, func(context.Context) ([]*omap.Map, error) { return rows, nil })
+	if err != nil {
+		return nil, false, err
+	}
+	list := make([]contracts.ProjectBrief, 0, len(rows))
+	for _, r := range rows {
+		if ma := jsval.S(r.Val("ma_da")); !limited || mo[ma] {
+			list = append(list, contracts.ProjectBrief{MaDA: ma, Ten: jsval.S(r.Val("ten_du_an")), TenBanNhap: jsval.S(r.Val("ten_ban_nhap"))})
+		}
+	}
+	if !limited {
+		return list, false, nil
+	}
+	r, err := contracts.OwnerRulesOf(s.access, ctx, a, "qs")
+	if err != nil {
+		return nil, false, err
+	}
+	x, ok := r.(supplierAccounter)
+	return list, !ok || x.SupplierAccount(), nil
 }
 
 // locDuAn: bỏ dự án (dạng projToObj) không thuộc mo.

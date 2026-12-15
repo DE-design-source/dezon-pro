@@ -201,6 +201,11 @@ func (f *fakeRepo) ListProposals(context.Context, any) ([]*omap.Map, error)     
 func (f *fakeRepo) ProposalByCode(context.Context, any) (*omap.Map, error)          { return f.proposal, nil }
 func (f *fakeRepo) ResolveProposal(context.Context, any, *omap.Map) (int, error)    { return 0, nil }
 func (f *fakeRepo) ProjectExists(context.Context, any) (bool, error)                { return !f.duAnMat, nil }
+func (f *fakeRepo) AllOrders(context.Context) ([]*omap.Map, error)                  { return f.orders, nil }
+func (f *fakeRepo) AllProposals(context.Context) ([]*omap.Map, error)               { return nil, f.failList }
+func (f *fakeRepo) AllOrderItems(context.Context) ([]*omap.Map, error)              { return nil, nil }
+func (f *fakeRepo) AllProposalItems(context.Context, string) ([]*omap.Map, error)   { return nil, nil }
+func (f *fakeRepo) LinesOfProjects(context.Context, []string) ([]*omap.Map, error)  { return nil, nil }
 
 var reMa = regexp.MustCompile(`(MH|CK|TT)-[0-9A-Z]+-\d+`)
 
@@ -593,7 +598,8 @@ func TestRegister(t *testing.T) {
 	if len(reg.Names()) != len(want) {
 		t.Errorf("số hàm rpc = %d", len(reg.Names()))
 	}
-	if g := reg.GoRoutes(); len(g) != 1 || g[0].Name != "getMyDeXuat" || g[0].Method != "GET" || g[0].Path != "/my-proposals/:code" || g[0].Perm != rpc.Login {
+	if g := reg.GoRoutes(); len(g) != 2 || g[0].Name != "getMyDeXuat" || g[0].Method != "GET" || g[0].Path != "/my-proposals/:code" || g[0].Perm != rpc.Login ||
+		g[1].Name != "purchaseOverview" || g[1].Method != "GET" || g[1].Path != "/purchase-overview" || g[1].Perm != rpc.Login {
 		t.Errorf("route chỉ bản Go: %+v", g)
 	}
 	for name, perm := range want {

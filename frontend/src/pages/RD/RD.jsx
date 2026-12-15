@@ -7,6 +7,7 @@ import DeptStaff from '../../components/hr/DeptStaff'
 import { RD_TABS } from '../../data/pageTabs'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 function Kpi({ label, value, valueColor, children }) {
   return (
@@ -60,9 +61,9 @@ export default function RD() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="rd-header">
-        <div className="rd-header-icon">
+        <SidebarToggle className="rd-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{BULB_PATHS}</svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>R&amp;D</span>
         <div className="hdr-tabs" role="tablist">
           {RD_TABS.filter(t => tabHidden.indexOf(t.key) < 0).map(t => (

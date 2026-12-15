@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import StatusView from '../common/StatusView'
 import { useQs } from '../../state/QsData'
 import { useQsStore } from '../../state/store'
-import { coSpec_, nganhCuaSP_, giaErr_ } from '../../lib/productFields'
+import { coSpec_, ngUI_, giaErr_ } from '../../lib/productFields'
 import { money } from '../../lib/format'
 import { mediaUrl } from '../../api/files'
 import ImgUpBlock from './ImgUpBlock'
@@ -13,7 +13,7 @@ import DbCard from './DbCard'
 import '../products/list/list.css'
 import { useImp, impForm } from './importStore'
 import GhiPicker from './GhiPicker'
-import { impGroups_, vsApply_, dbCalcDaiLy_, tdSave_ } from './importLogic'
+import { impGroups_, vsApply_, dbCalcDaiLy_, tdSave_, ngSp_ } from './importLogic'
 import VariantTable from '../common/VariantTable'
 import { varCols_ } from '../../lib/variants'
 import { useSpItems, impDeny, impHideLabel, impHideDl } from '../products/list/spItems'
@@ -164,7 +164,7 @@ function ComboCard({ form, loai, specs }) {
 
 /* Biến thể: bảng mỗi dòng 1 biến thể (VariantTable) - trục theo ngành, Mã / Giá / Ảnh riêng; ô trống = theo giá trị chung ở trên */
 function VarCard({ form, loai, vs }) {
-  const cols = varCols_(loai, vs && vs.SPEC, vs && vs.hm)
+  const cols = varCols_(ngSp_(loai), vs && vs.SPEC, vs && vs.hm)
   return (
     <DbCard title="Biến thể (tuỳ chọn)" ic="sliders" note="Mỗi dòng = 1 sản phẩm (cùng tên, thông số chung ở trên). Ô để trống dùng giá trị chung; mỗi biến thể có Mã, Giá, Ảnh riêng.">
       <VariantTable cols={cols} rows={form.varRows || []} onChange={fn => impForm(F => ({ varRows: fn(F.varRows || []) }))}
@@ -187,11 +187,11 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
   useSpItems()   // mục nhỏ bị bỏ quyền: ô giá, combo, biến thể, ghi danh, nhập từ file
   const loai = useImp(s => s.loai)
   /* danh sách Thương hiệu / NCC đã có (không trùng theo chữ thường), xếp theo chữ cái. Thương hiệu chỉ GỢI Ý của ngành đang chọn
-     (SP cùng ngành, nganhCuaSP_); ngành chưa có SP nào thì gợi ý tất cả. Gõ thương hiệu mới vẫn được. */
+     (SP cùng ngành giao diện, ngUI_: CB - tủ điện tách khỏi công tắc); ngành chưa có SP nào thì gợi ý tất cả. Gõ thương hiệu mới vẫn được. */
   const goiY = useMemo(() => {
     const o = {}
     const ds_ = arr => { const m = {}; arr.forEach(p => { const v = String(p || '').trim(); if (v && !m[khoaTen_(v)]) m[khoaTen_(v)] = v }); return Object.values(m).sort((a, b) => a.localeCompare(b, 'vi')) }
-    const cungNganh = loai && loai !== 'pt' ? (dsSP || []).filter(p => nganhCuaSP_(p, specs) === (loai === 'sp' ? 'den' : loai)) : []   // 'sp' = ngành đèn
+    const cungNganh = loai && loai !== 'pt' ? (dsSP || []).filter(p => ngUI_(p, specs) === (loai === 'sp' ? 'den' : loai)) : []   // 'sp' = ngành đèn
     Object.keys(GOI_Y).forEach(lb => {
       const all = ds_((dsSP || []).map(p => p[GOI_Y[lb]]))
       const rieng = lb === 'THƯƠNG HIỆU' ? ds_(cungNganh.map(p => p[GOI_Y[lb]])) : []
@@ -210,8 +210,9 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
   const projSelRef = useRef(null)
   const rootRef = useRef(null)
   const groups = impGroups_(loai, specs)
-  const thieuSpec = coSpec_(loai) && !specs
-  const vs = coSpec_(loai) && specs ? vsApply_(form.vals['HẠNG MỤC'] || '', loai, specs) : { SPEC: null, hm: '', cho: [] }
+  const laSpec = coSpec_(ngSp_(loai))   // 'cb' dùng thông số ct
+  const thieuSpec = laSpec && !specs
+  const vs = laSpec && specs ? vsApply_(form.vals['HẠNG MỤC'] || '', loai, specs) : { SPEC: null, hm: '', cho: [] }
   const acc = {
     main: form.imgMain, list: form.imgList,
     put: fn => impForm(F => { const r = fn({ main: F.imgMain, list: F.imgList }); return { imgMain: r.main, imgList: r.list } }),

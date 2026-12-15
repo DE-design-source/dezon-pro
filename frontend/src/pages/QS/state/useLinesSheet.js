@@ -20,7 +20,7 @@ import { lineVisible } from '../lib/itemCols.js'
 import { updateLine, addLine, deleteLines, moveLine, reorderLines, histRunAddDel } from './qsGuard'
 import { projDataSet_ } from './projData'
 import { tkFieldsFor_, editProfit_ } from '../lib/calc.js'
-import { nodeName } from '../lib/tree.js'
+import { nodeName, chuanNode_ } from '../lib/tree.js'
 import { floorsList, CHUA_PHAN_TANG as NO_TANG, btToFmt_, fmtToBt_ } from '../lib/sheetModel.js'
 
 /* Khoá Line ghi thẳng được (không qua bảng cột). Cột dẫn xuất / id / stt / tang không nằm đây. */
@@ -239,7 +239,7 @@ export function useLinesSheet(scope) {
     }))
     for (const a of added) {
       const tang = tangOfGroup(a.g)
-      const nd = a.r.nhom || (mode === 'node' ? code : '') || getState().node || DEFAULT_NODE
+      const nd = chuanNode_(a.r.nhom) || (mode === 'node' ? code : '') || getState().node || DEFAULT_NODE
       /* Dòng mới mang khoá cột (giaNCC, donGia...) hoặc khoá Line: đổi qua cùng bảng cột như khi sửa ô,
          bỏ mọi khoá riêng của bảng clone (id, values...) để payload chỉ còn trường Line / sản phẩm */
       let f = {}

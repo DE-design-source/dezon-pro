@@ -6,6 +6,13 @@
    spSpec_ / vsVal_ / vsNhom_ / vsChip_ app.js:1178-1184, 1220-1224 */
 
 import { tkNum_ } from './format.js'
+import { ctCbHm_, CUA_NG } from './tree.js'
+
+export { CUA_NG }
+
+/* Ngành giao diện ảo "CB - tủ điện" (đề mục 3.2.6.3): lưu xuống máy chủ vẫn là ngành 'ct' + hạng mục CB (dùng chung cột thông số ct).
+   SP là 'cb' khi ngành ct và ctCbHm_(hạng mục); ngành 'ct' ở giao diện = ct trừ CB */
+export const CB_NG='cb';
 
 /* Giá bán lẻ âm / %Chiết khấu ngoài 0-100 -> câu báo lỗi ('' = hợp lệ); máy chủ kiểm lại: kiemGia (materials/service_write.go) */
 export function giaErr_(d){
@@ -84,10 +91,10 @@ export function dbGroupsVs(VS_SPEC){
       ['HƯỚNG DẪN CÀI ĐẶT','Hướng dẫn cài đặt','doc',0],['FILE BẢN VẼ','File bản vẽ','doc',0] ]},
   ];
 }
-/* Sơn nước (đề mục 3.2.2): sinh từ SON_SPEC (nhap.js:80-105); Sơn test (3.2.2.1) dùng lại với SON2_SPEC */
+/* Sơn nước (đề mục 3.2.2, ngành son2): sinh từ SON2_SPEC; máy chủ chưa có son2-spec.js thì từ SON_SPEC (nhap.js:80-105) */
 export function dbGroupsSon(SON_SPEC){
   function sonField_(lb){ var m=SON_SPEC.METRIC[lb]; return [lb, m[1], m[2], 0, [], m[3]||'', 'vs']; }
-  var S2=!!SON_SPEC.KPI;   // Sơn test: tên nhóm / chú thích theo file "sơn nước v2.xlsx"
+  var S2=!!SON_SPEC.KPI;   // SON2_SPEC: tên nhóm / chú thích theo file "sơn nước v2.xlsx"
   return [
     {g:'Thông tin cơ bản', f:[
       ['THƯƠNG HIỆU','Thương hiệu','text',1],['NHÀ CUNG CẤP','Nhà cung cấp','text',1],
@@ -115,24 +122,26 @@ export function dbGroupsSon(SON_SPEC){
       ['HƯỚNG DẪN CÀI ĐẶT','Hướng dẫn thi công','doc',0],['FILE BẢN VẼ','Bảng màu / File bản vẽ','doc',0] ]},
   ];
 }
-/* Công tắc - ổ cắm (đề mục 3.2.6.2): sinh từ CT_SPEC (nhap.js:109-135) */
-export function dbGroupsCt(CT_SPEC){
+/* Công tắc - ổ cắm (đề mục 3.2.6.2) / CB - tủ điện (3.2.6.3): sinh từ CT_SPEC (nhap.js:109-135).
+   ng: 'ct' = hạng mục ct trừ CB, 'cb' = chỉ hạng mục CB, bỏ trống = mọi hạng mục ct (cột bảng Danh sách SP) */
+export function dbGroupsCt(CT_SPEC, ng){
   function ctField_(lb){ var m=CT_SPEC.METRIC[lb]; return [lb, m[1], m[2], 0, [], m[3]||'', 'vs']; }
+  var hms=ng===CB_NG||ng==='ct'?CT_SPEC.HANG_MUC.filter(function(h){ return ctCbHm_(h)===(ng===CB_NG); }):CT_SPEC.HANG_MUC;
   var daCo={}; // 1 nhãn chỉ ở 1 khối (CB / tủ điện xếp QUY CÁCH ĐÓNG GÓI ở khối khác ổ cắm) -> không hiện 2 ô
-  function ctKhoi_(k){ var out=[]; CT_SPEC.HANG_MUC.forEach(function(h){ CT_SPEC.HM[h].nhom[k].forEach(function(lb){ if(!daCo[lb]){ daCo[lb]=1; out.push(lb); } }); }); return out; }
+  function ctKhoi_(k){ var out=[]; hms.forEach(function(h){ CT_SPEC.HM[h].nhom[k].forEach(function(lb){ if(!daCo[lb]){ daCo[lb]=1; out.push(lb); } }); }); return out; }
   return [
     {g:'Thông tin cơ bản', f:[
       ['THƯƠNG HIỆU','Thương hiệu','text',1],['NHÀ CUNG CẤP','Nhà cung cấp','text',1],
-      ['HẠNG MỤC','Hạng mục','hm',1,CT_SPEC.HANG_MUC],
-      ['DÒNG SẢN PHẨM','Dòng sản phẩm','text',1,null,'VD: Ổ cắm đôi 3 chấu · Công tắc 2 nút 1 chiều'],
+      ['HẠNG MỤC','Hạng mục','hm',1,hms],
+      ['DÒNG SẢN PHẨM','Dòng sản phẩm','text',1,null,ng===CB_NG?'VD: MCB 1P 16A · Tủ điện âm tường 8 module':'VD: Ổ cắm đôi 3 chấu · Công tắc 2 nút 1 chiều'],
       ['NHÓM SẢN PHẨM','Nhóm sản phẩm (series)','text',0,null,'Tên series của NCC — để trống = lấy theo Dòng sản phẩm'],
-      ['TÊN SẢN PHẨM','Tên sản phẩm','text',1],['MÃ SẢN PHẨM','Mã sản phẩm','text',1,null,'Hãng bán rời mặt / hạt / đế: mỗi cấu kiện 1 mã'] ]},
+      ['TÊN SẢN PHẨM','Tên sản phẩm','text',1],['MÃ SẢN PHẨM','Mã sản phẩm','text',1,null,ng===CB_NG?'Mỗi model 1 mã':'Hãng bán rời mặt / hạt / đế: mỗi cấu kiện 1 mã'] ]},
     {g:'Thông tin giá bán', note:'Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu).', f:[
       ['GIÁ BÁN LẺ','Giá bán lẻ','num',1],['CHIẾT KHẤU ĐẠI LÝ (%)','%Chiết khấu','num',1],['GIÁ ĐẠI LÝ','Giá đại lý','calc',0] ]},
     {g:'Key Product Info (Thông tin chính)', vs:1, note:'Thông số theo hạng mục đã chọn — lên cột "Thông tin chính" của bảng bóc tách.', f:ctKhoi_('chinh').map(ctField_)},
     {g:'Electrical Specifications (Thông số điện & an toàn)', vs:1, f:ctKhoi_('dien').map(ctField_)},
-    {g:'USB / Tín hiệu / Thông minh · Môi trường & đóng gói', vs:1, f:ctKhoi_('tm').map(ctField_)},
-    {g:'Installation Specifications (Thông số lắp đặt)', vs:1, note:'Rộng × Cao × Dày ghép thành "Kích thước mặt" trên bảng bóc tách.', f:ctKhoi_('lap').map(ctField_)},
+    {g:ng===CB_NG?'Môi trường & đóng gói':(ng==='ct'?'USB / Tín hiệu / Thông minh':'USB / Tín hiệu / Thông minh · Môi trường & đóng gói'), vs:1, f:ctKhoi_('tm').map(ctField_)},
+    {g:'Installation Specifications (Thông số lắp đặt)', vs:1, note:ng===CB_NG?undefined:'Rộng × Cao × Dày ghép thành "Kích thước mặt" trên bảng bóc tách.', f:ctKhoi_('lap').map(ctField_)},
     {g:'Tính năng', note:'Mỗi dòng một tính năng — hiện ở phần Thông tin sản phẩm (mở rộng).', f:[
       ['TÍNH NĂNG','Tính năng','area',0,null,'• Chống giật\n• Mặt phẳng chống bám bụi'] ]},
     {g:'Thương mại', f:[
@@ -204,30 +213,81 @@ export function dbGroupsGach(GACH_SPEC){
   ]);
 }
 
-/* Ngành có BỘ THÔNG SỐ THEO HẠNG MỤC (khác đèn): vệ sinh · sơn nước · công tắc - ổ cắm · điện lạnh · gạch ốp lát */
-export function coSpec_(n){ return n==='vs'||n==='son'||n==='son2'||n==='ct'||n==='dl'||n==='gach'; }
+/* Cửa nội thất (đề mục 3.2.8.2, file "Du_Lieu_Mau_Cua_Giau_Khuon_An_Cuong.xlsx"): sinh từ CUA_SPEC. 2 hạng mục (Cửa nội thất · Phụ kiện cửa),
+   2 khối theo CUA_SPEC.KHOI (Thông tin chính · Thông số thiết kế); khối gộp thông số mọi hạng mục, form lọc theo hạng mục đã chọn (labelsOf) */
+export function dbGroupsCua(CUA_SPEC){
+  function cField_(lb){ var m=CUA_SPEC.METRIC[lb]; return [lb, m[1], m[2], 0, [], m[3]||'', 'vs']; }
+  function cKhoi_(k){ var out=[]; CUA_SPEC.HANG_MUC.forEach(function(h){ CUA_SPEC.HM[h].nhom[k].forEach(function(lb){ if(out.indexOf(lb)<0) out.push(lb); }); }); return out; }
+  return [
+    {g:'Thông tin cơ bản', f:[
+      ['THƯƠNG HIỆU','Thương hiệu','text',1],['NHÀ CUNG CẤP','Nhà cung cấp','text',1],
+      ['HẠNG MỤC','Hạng mục','hm',1,CUA_SPEC.HANG_MUC],
+      ['DÒNG SẢN PHẨM','Dòng sản phẩm','text',1,null,'VD: Cửa giấu khuôn (Flush Door) · Bản lề âm 3D · Khóa từ âm'],
+      ['NHÓM SẢN PHẨM','Nhóm sản phẩm (series)','text',0,null,'Tên series của NCC — để trống = lấy theo Dòng sản phẩm'],
+      ['TÊN SẢN PHẨM','Tên sản phẩm','text',1],['MÃ SẢN PHẨM','Mã sản phẩm (SKU)','text',1,null,'Mỗi mã SKU 1 mã'] ]},
+    {g:'Thông tin giá bán', note:'Giá đại lý tự tính = Giá bán lẻ × (1 − %Chiết khấu).', f:[
+      ['GIÁ BÁN LẺ','Giá bán lẻ','num',1],['CHIẾT KHẤU ĐẠI LÝ (%)','%Chiết khấu','num',1],['GIÁ ĐẠI LÝ','Giá đại lý','calc',0] ]},
+  ].concat(CUA_SPEC.KHOI.map(function(k,i){ var t=k[1].split('|');
+    return {g:t[0]+' ('+t[1]+')', vs:1, note:i===0?'Thông số theo hạng mục đã chọn (cửa hoặc phụ kiện cửa) — lên cột "Thông tin chính" của bảng bóc tách.':'Lên cột "Thông số thiết kế" của bảng bóc tách.', f:cKhoi_(k[0]).map(cField_)}; })
+  ).concat([
+    {g:'Tính năng', note:'Mỗi dòng một tính năng — hiện ở phần Thông tin sản phẩm (mở rộng).', f:[
+      ['TÍNH NĂNG','Tính năng nổi bật','area',0,null,'• Mặt cánh đồng phẳng với tường, không nẹp chỉ\n• Cốt MDF lõi xanh chống ẩm'] ]},
+    {g:'Thương mại', f:[
+      ['BẢO HÀNH (năm)','Bảo hành (năm)','num',0],
+      ['ĐƠN VỊ TÍNH','Đơn vị tính','sel',1,['Bộ','Cái','Cánh','Lô']],
+      ['TRẠNG THÁI','Trạng thái','sel',0,['Đang kinh doanh','Ngưng kinh doanh','Đặt hàng']],
+      ['GHI CHÚ','Ghi chú','area',0] ]},
+    {g:'Tài liệu', note:'Tải file lên (PDF, ảnh, ZIP…) hoặc dán link — hiện thành nút mở trong Thông tin sản phẩm.', f:[
+      ['LINK DATASHEET','Catalogue / Tài liệu kỹ thuật','doc',0],['THÔNG SỐ KỸ THUẬT','Thông số kỹ thuật','doc',0],
+      ['HƯỚNG DẪN CÀI ĐẶT','Hướng dẫn lắp đặt','doc',0],['FILE BẢN VẼ','File bản vẽ','doc',0] ]},
+  ]);
+}
+
+/* Ngành có BỘ THÔNG SỐ THEO HẠNG MỤC (khác đèn): vệ sinh · sơn nước · công tắc - ổ cắm · điện lạnh · gạch ốp lát · cửa nội thất */
+export function coSpec_(n){ return n==='vs'||n==='son'||n==='son2'||n==='ct'||n===CB_NG||n==='dl'||n==='gach'||n===CUA_NG; }
 /* Spec tải bất đồng bộ (api/specs.js loadSpecs, PLAN D6): khi CHƯA có / tải lỗi, các hàm dưới KHÔNG ném lỗi mà coi như
    chưa biết ngành: specNganh_ -> null, nganhCuaSP_ -> '' (trừ SP ghi sẵn ngành vs/son/ct), groups*_ -> [], bản đồ nhãn chỉ còn cột chung.
    Người gọi kiểm specsOk_ để hiện "Không tải được thông số ngành" (PLAN 1.6). Có đủ spec thì kết quả đúng như bản gốc. */
-export function specsOk_(specs){ return !!(specs && specs.VS_SPEC && specs.SON_SPEC && specs.CT_SPEC && specs.DL_SPEC && specs.GACH_SPEC); }
-// Bộ thông số theo ngành
-export function specNganh_(ng, specs){ specs=specs||{}; return (ng==='son'?specs.SON_SPEC:ng==='son2'?specs.SON2_SPEC:(ng==='ct'?specs.CT_SPEC:(ng==='dl'?specs.DL_SPEC:(ng==='gach'?specs.GACH_SPEC:specs.VS_SPEC))))||null; }
+export function specsOk_(specs){ return !!(specs && specs.VS_SPEC && specs.SON_SPEC && specs.CT_SPEC && specs.DL_SPEC && specs.GACH_SPEC && specs.CUA_SPEC); }
+/* Sơn nước chỉ còn 1 ngành 'son2'; 'son' (SP cũ, hoặc máy chủ đoán khi SP chưa ghi ngành) đọc như 'son2'. 'cb' giữ nguyên (ngành giao diện) */
+export function chuanNganh_(n){ return n==='son'?'son2':n; }
+// Bộ thông số theo ngành (sơn: SON2_SPEC, máy chủ chưa có file đó thì SON_SPEC; cb dùng CT_SPEC)
+export function specNganh_(ng, specs){ specs=specs||{}; return (chuanNganh_(ng)==='son2'?(specs.SON2_SPEC||specs.SON_SPEC):(ng==='ct'||ng===CB_NG?specs.CT_SPEC:(ng==='dl'?specs.DL_SPEC:(ng==='gach'?specs.GACH_SPEC:(ng===CUA_NG?specs.CUA_SPEC:specs.VS_SPEC)))))||null; }
+// Ngành lưu ở máy chủ: 'cb' (và SP nháp còn ghi 'cb') đọc như 'ct'. Ngành giao diện của SP: ngUI_
 export function nganhCuaSP_(p, specs){
   if(!p) return 'den';
-  var n=String(p.nganh||'').trim(); if(coSpec_(n)) return n;
+  var n=String(p.nganh||'').trim(); if(coSpec_(n)) return ngDB_(chuanNganh_(n));
   if(!specsOk_(specs)) return '';
-  if(!n && specs.SON_SPEC.chuanHM(p.hangMuc)) return 'son';
+  if(!n && specs.SON_SPEC.chuanHM(p.hangMuc)) return 'son2';
   if(!n && specs.CT_SPEC.chuanHM(p.hangMuc)) return 'ct';
   if(specs.VS_SPEC.nganhOf(p.nganh,p.hangMuc)==='vs') return 'vs';
   // Điện lạnh: xét sau vệ sinh như máy chủ (categories.NganhCua) - hạng mục chuẩn hoặc ghi chung ("Điện lạnh", "Máy lạnh"...)
   if(!n && (specs.DL_SPEC.chuanHM(p.hangMuc)||specs.DL_SPEC.laChung(p.hangMuc))) return 'dl';
   // Gạch ốp lát: xét cuối như máy chủ - hạng mục chuẩn hoặc ghi chung ("Gạch", "Ốp lát"...)
   if(!n && (specs.GACH_SPEC.chuanHM(p.hangMuc)||specs.GACH_SPEC.laChung(p.hangMuc))) return 'gach';
+  // Cửa nội thất: hạng mục "Cửa nội thất" / "Phụ kiện cửa" (CUA_SPEC không có hạng mục ghi chung)
+  if(!n && specs.CUA_SPEC.chuanHM(p.hangMuc)) return CUA_NG;
   return 'den';
 }
-// Bộ nhóm trường theo ngành (impGroups_ / groupsCuaSP_): 'son' | 'ct' | 'vs' | còn lại = đèn
-export function groupsOfNganh_(ng, specs){ if(coSpec_(ng) && !specNganh_(ng, specs)) return []; return ng==='son'?dbGroupsSon(specs.SON_SPEC):ng==='son2'?dbGroupsSon(specs.SON2_SPEC):(ng==='ct'?dbGroupsCt(specs.CT_SPEC):(ng==='dl'?dbGroupsDl(specs.DL_SPEC):(ng==='gach'?dbGroupsGach(specs.GACH_SPEC):(ng==='vs'?dbGroupsVs(specs.VS_SPEC):DB_GROUPS)))); }
-export function groupsCuaSP_(p, specs){ var ng=nganhCuaSP_(p, specs); return ng?groupsOfNganh_(ng, specs):[]; }
+// Ngành giao diện của SP: 'cb' nếu ngành ct (hoặc nháp ghi 'cb') và hạng mục CB, ngược lại như nganhCuaSP_
+export function ngUI_(p, specs){
+  if(p && String(p.nganh||'').trim()===CB_NG) return CB_NG;
+  var ng=nganhCuaSP_(p, specs);
+  return (ng==='ct' && ctCbHm_((p&&(p.hangMuc||(p.raw&&p.raw.hang_muc)))||''))?CB_NG:ng;
+}
+// Ngành lưu xuống máy chủ: 'cb' -> 'ct', khác giữ nguyên
+export function ngDB_(ng){ return ng===CB_NG?'ct':ng; }
+// Tên hạng mục chọn được theo ngành giao diện: cb chỉ 2 hạng mục CB, ct mọi hạng mục ct trừ CB; đèn: danh sách của DB_GROUPS
+export function hmOfNg_(ng, specs){
+  ng=chuanNganh_(ng);
+  if(!coSpec_(ng)) return DB_GROUPS[0].f[2][4].slice();
+  var SP=specNganh_(ng, specs); if(!SP) return [];
+  if(ng===CB_NG||ng==='ct') return SP.HANG_MUC.filter(function(h){ return ctCbHm_(h)===(ng===CB_NG); });
+  return SP.HANG_MUC.slice();
+}
+// Bộ nhóm trường theo ngành (impGroups_ / groupsCuaSP_): 'son2' | 'ct' (trừ CB) | 'cb' (chỉ CB) | 'vs' | còn lại = đèn
+export function groupsOfNganh_(ng, specs){ if(coSpec_(ng) && !specNganh_(ng, specs)) return []; return chuanNganh_(ng)==='son2'?dbGroupsSon(specNganh_(ng, specs)):(ng==='ct'||ng===CB_NG?dbGroupsCt(specs.CT_SPEC, ng):(ng==='dl'?dbGroupsDl(specs.DL_SPEC):(ng==='gach'?dbGroupsGach(specs.GACH_SPEC):(ng===CUA_NG?dbGroupsCua(specs.CUA_SPEC):(ng==='vs'?dbGroupsVs(specs.VS_SPEC):DB_GROUPS))))); }
+export function groupsCuaSP_(p, specs){ var ng=ngUI_(p, specs); return ng?groupsOfNganh_(ng, specs):[]; }
 
 /* ═══ TÀI LIỆU SẢN PHẨM - mỗi trường chứa NHIỀU file (mỗi dòng 1 link) ═══ */
 export const DOC_GROUPS=[['link_datasheet','linkDatasheet','Tài liệu kỹ thuật'],['thong_so_file','thongSoFile','Thông số kỹ thuật'],
@@ -250,8 +310,8 @@ export const IMP_TRUC=[['MÀU SẮC','mauSac','mau_sac'],['NHIỆT ĐỘ MÀU (K
   ['GÓC CHIẾU (°)','gocChieu','goc_chieu_deg'],['KÍCH THƯỚC','kichThuoc','kich_thuoc']];
 export function impGon_(v){ return String(v==null?'':v).toLowerCase().replace(/[^0-9a-z.À-ỹ]/g,''); }
 // Ngành hàng ở trang Nhập dữ liệu
-export const IMP_LOAI=[['sp','Thiết bị đèn · sản phẩm'],['vs','Thiết bị vệ sinh · sản phẩm'],
-  ['son','Sơn nước · sản phẩm'],['son2','Sơn nước test · sản phẩm'],['ct','Công tắc - ổ cắm · sản phẩm'],['dl','Điện lạnh · sản phẩm'],['gach','Gạch ốp lát · sản phẩm'],['pt','Xây dựng · công tác phần thô']];
+export const IMP_LOAI=[['sp','Thiết bị đèn'],['vs','Thiết bị vệ sinh'],
+  ['son2','Sơn nước'],['ct','Công tắc - ổ cắm'],[CB_NG,'CB - tủ điện'],['dl','Điện lạnh'],['gach','Gạch ốp lát'],[CUA_NG,'Cửa nội thất'],['pt','Xây dựng · công tác phần thô']];
 
 // cột DB -> thuộc tính đã format sẵn trong object sản phẩm
 export const COL2PROP={ thuong_hieu:'thuongHieu', nha_cung_cap:'ncc', hang_muc:'hangMuc', dong_sp:'dongSanPham',
@@ -291,7 +351,7 @@ export function dbLabelMaps_(specs){
     'ÁP LỰC NƯỚC':'ap_luc_nuoc','LƯU Ý':'luu_y','TÍNH NĂNG':'tinh_nang',
     'GIÁ ĐẠI LÝ':'gia_dai_ly'   // chỉ HIỂN THỊ: cột tự tính, server bỏ qua khi lưu
   };
-  ['VS_SPEC','SON_SPEC','SON2_SPEC','CT_SPEC','DL_SPEC','GACH_SPEC'].forEach(function(k){ var SP=specs&&specs[k]; if(!SP) return;
+  ['VS_SPEC','SON_SPEC','SON2_SPEC','CT_SPEC','DL_SPEC','GACH_SPEC','CUA_SPEC'].forEach(function(k){ var SP=specs&&specs[k]; if(!SP) return;
     Object.keys(SP.METRIC).forEach(function(lb){ if(!DB_LABEL2COL_[lb]) DB_LABEL2COL_[lb]=SP.METRIC[lb][0]; }); });
   Object.assign(DB_LABEL2COL_,{'THÔNG SỐ KỸ THUẬT':'thong_so_file','HƯỚNG DẪN CÀI ĐẶT':'huong_dan_lap_dat','FILE BẢN VẼ':'file_ban_ve'});
   var SP_COL2LABEL_={}; Object.keys(DB_LABEL2COL_).forEach(function(k){ SP_COL2LABEL_[DB_LABEL2COL_[k]]=k; });

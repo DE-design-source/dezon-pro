@@ -1,7 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import QsIcon from '../common/QsIcon'
 import { qsToast, qsConfirm, qsAsk } from '../common/dialogs'
-import { coSpec_ } from '../../lib/productFields'
+import { coSpec_, specNganh_, CB_NG } from '../../lib/productFields'
+import { ctCbHm_ } from '../../lib/tree'
+import { ngSp_ } from './importLogic'
 import { mediaUrl, templateUrl } from '../../api/files'
 import { useImp, impSet } from './importStore'
 import GhiPicker from './GhiPicker'
@@ -11,7 +13,7 @@ import DbCard from './DbCard'
 import { impDeny, impHideLabel } from '../products/list/spItems'
 import { docName_ } from './DocField'
 import { docList_, docExt_ } from '../../lib/productFields'
-import { safeUrl_ } from '../../lib/format'
+import { safeUrl_, qbNorm_ } from '../../lib/format'
 import { uploadRaw, DOC_MAX_MB } from '../../api/files'
 import { upBusy_ } from './importStore'
 
@@ -34,20 +36,23 @@ async function dlTpl_(e, name) {
 }
 function TplBtn({ loai, hmVal, specs }) {
   if (loai === 'vs') return <a className="qsi-btn qsi-sm" href={templateUrl('vs')} download="Mau-nhap-thiet-bi-ve-sinh-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-thiet-bi-ve-sinh-DezonQS.xlsx')}><QsIcon name="download" size={14} /> Tải file mẫu thiết bị vệ sinh</a>
-  if (loai === 'ct') {
-    // CB / tủ điện: file mẫu riêng theo hạng mục đang chọn (file chung chỉ gồm ổ cắm + công tắc)
-    const CT = specs && specs.CT_SPEC, hm = CT ? (CT.chuanHM(hmVal) || '') : '', l = hm && CT.HM[hm] ? CT.HM[hm].loai : ''
-    if (l === 'cb' || l === 'td') return <a className="qsi-btn qsi-sm" href={templateUrl('ct', hm)} download={'Mau-nhap-' + l + '-DezonQS.xlsx'} onClick={e => dlTpl_(e, 'Mau-nhap-' + (l === 'cb' ? 'thiet-bi-dong-cat' : 'tu-dien') + '-DezonQS.xlsx')} title={'File mẫu chỉ gồm thông số của hạng mục ' + hm}><QsIcon name="download" size={14} /> Tải file mẫu · {hm}</a>
+  if (loai === CB_NG) {
+    // CB - tủ điện (route /product-templates/cb-tu-dien): đã chọn hạng mục CB ở form -> file chỉ của hạng mục đó, chưa chọn -> cả 2 hạng mục CB
+    const CT = specs && specs.CT_SPEC, hm0 = CT ? (CT.chuanHM(hmVal) || '') : '', hm = hm0 && ctCbHm_(hm0) ? hm0 : ''
+    const ten = 'Mau-nhap-cb-tu-dien' + (hm ? '-' + qbNorm_(hm).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '') + '-DezonQS.xlsx'
+    return <a className="qsi-btn qsi-sm" href={templateUrl(CB_NG, hm)} download={ten} onClick={e => dlTpl_(e, ten)} title={hm ? 'File mẫu chỉ gồm thông số của hạng mục ' + hm : '1 file cho thiết bị đóng cắt và tủ điện — cột HẠNG MỤC quyết định bộ thông số'}><QsIcon name="download" size={14} /> Tải file mẫu CB - tủ điện{hm ? ' · ' + hm : ''}</a>
   }
-  if (loai === 'ct') return <a className="qsi-btn qsi-sm" href={templateUrl('ct')} download="Mau-nhap-cong-tac-o-cam-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-cong-tac-o-cam-DezonQS.xlsx')} title="1 file cho cả ổ cắm và công tắc — cột HẠNG MỤC quyết định bộ thông số. CB / tủ điện: chọn hạng mục ở form để tải file mẫu riêng"><QsIcon name="download" size={14} /> Tải file mẫu công tắc - ổ cắm</a>
+  if (loai === 'ct') return <a className="qsi-btn qsi-sm" href={templateUrl('ct')} download="Mau-nhap-cong-tac-o-cam-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-cong-tac-o-cam-DezonQS.xlsx')} title="1 file cho cả ổ cắm và công tắc — cột HẠNG MỤC quyết định bộ thông số. CB / tủ điện: chọn ngành CB - tủ điện"><QsIcon name="download" size={14} /> Tải file mẫu công tắc - ổ cắm</a>
   if (loai === 'dl') return <a className="qsi-btn qsi-sm" href={templateUrl('dl')} download="Mau-nhap-dien-lanh-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-dien-lanh-DezonQS.xlsx')} title="1 file cho điều hoà, vật tư lắp đặt và thông gió — cột HẠNG MỤC quyết định bộ thông số"><QsIcon name="download" size={14} /> Tải file mẫu điện lạnh</a>
   if (loai === 'gach') return <a className="qsi-btn qsi-sm" href={templateUrl('gach')} download="Mau-nhap-gach-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-gach-DezonQS.xlsx')} title="1 file cho mọi hạng mục gạch — cột HẠNG MỤC: Gạch lát nền / ốp tường / ngoài trời / trang trí"><QsIcon name="download" size={14} /> Tải file mẫu gạch ốp lát</a>
-  if (loai === 'son' || loai === 'son2') {
-    // file mẫu sơn nước chỉ gồm thông số của hạng mục đang chọn ở form (Sơn test: bộ thông số SON2_SPEC)
-    const SP = specs && (loai === 'son2' ? specs.SON2_SPEC : specs.SON_SPEC)
+  if (loai === 'cua') return <a className="qsi-btn qsi-sm" href={templateUrl('cua')} download="Mau-nhap-cua-noi-that-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-cua-noi-that-DezonQS.xlsx')} title="1 file cho cửa và phụ kiện cửa — cột HẠNG MỤC: Cửa nội thất / Phụ kiện cửa (file mẫu An Cường 2 sheet cũng đọc được)"><QsIcon name="download" size={14} /> Tải file mẫu cửa nội thất</a>
+  if (loai === 'son2') {
+    // file mẫu sơn nước chỉ gồm thông số của hạng mục đang chọn ở form
+    const SP = specs && specNganh_('son2', specs)
     const hm = SP ? (SP.chuanHM(hmVal) || '') : ''
     if (!hm) return <button className="qsi-btn qsi-sm" disabled title="Chọn Hạng mục ở khối Thông tin cơ bản trước — file mẫu sẽ đúng bộ thông số của hạng mục đó"><QsIcon name="download" size={14} /> Tải file mẫu — chọn hạng mục trước</button>
-    return <a className="qsi-btn qsi-sm" href={templateUrl(loai, hm)} title={'File mẫu chỉ gồm thông số của hạng mục ' + hm}><QsIcon name="download" size={14} /> Tải file mẫu · {hm}</a>
+    const ten = 'Mau-nhap-son-nuoc-' + qbNorm_(hm).replace(/^son /, '').replace(/[^a-z0-9]+/g, '-') + '-DezonQS.xlsx'
+    return <a className="qsi-btn qsi-sm" href={templateUrl('son2', hm)} download={ten} onClick={e => dlTpl_(e, ten)} title={'File mẫu chỉ gồm thông số của hạng mục ' + hm}><QsIcon name="download" size={14} /> Tải file mẫu Sơn nước · {hm}</a>
   }
   return <a className="qsi-btn qsi-sm" href={templateUrl('sp')} download="Mau-nhap-hang-loat-DezonQS.xlsx" onClick={e => dlTpl_(e, 'Mau-nhap-hang-loat-DezonQS.xlsx')}><QsIcon name="download" size={14} /> Tải file mẫu</a>
 }
@@ -156,7 +161,7 @@ function DocCell({ p, h, onChange }) {
 
 /* Một dòng: chỉ vẽ lại khi rowVer đổi (rời ô HẠNG MỤC, đổi ảnh) để con trỏ không nhảy khi đang gõ */
 const PvRow = memo(function PvRow({ p, i, heads, nganh, specs, sel, onSel, onEdited, onRerow }) {
-  const vs = coSpec_(nganh), ck = vs ? impVsCheck_(p, nganh, specs) : null
+  const vs = coSpec_(ngSp_(nganh)), ck = vs ? impVsCheck_(p, nganh, specs) : null
   const err = ck && ck.loi.length
   const edit = (e, h) => {
     const el = e.currentTarget
@@ -200,7 +205,7 @@ function Preview({ bulk, specs }) {
   const [, setTick] = useState(0)
   const [btn, setBtnSt] = useState({ dis: false, text: '' })
   const ps = bulk.products || [], heads = (bulk.headers || []).filter(h => !impHideLabel(h)), res = bulk.res || {}
-  const vs = coSpec_(bulk.nganh)
+  const vs = coSpec_(ngSp_(bulk.nganh))
   const nImg = ps.filter(p => p.hinhAnh).length
   const loiN = vs ? ps.filter(p => impVsCheck_(p, bulk.nganh, specs).loi.length).length : 0
   const rerow = p => setRowVer(r => ({ ...r, [rowId_(p)]: (r[rowId_(p)] || 0) + 1 }))
@@ -251,7 +256,7 @@ function Preview({ bulk, specs }) {
         </table>
       </div>
       <div className="qsi-pv-foot">
-        <button className="qsi-btn qsi-blue" disabled={btn.dis} onClick={() => impCommitBulk_((dis, text) => setBtnSt({ dis, text }))}>
+        <button className="qsi-btn qsi-blue" disabled={btn.dis} onClick={() => impCommitBulk_((dis, text) => setBtnSt({ dis, text }), specs)}>
           {btn.text || <><QsIcon name="check" size={15} /> Đưa {ps.length} sản phẩm vào danh sách chờ</>}</button>
         <span className="qsi-pv-note">Cột nhận diện &amp; map DB: {recog}</span>
       </div>

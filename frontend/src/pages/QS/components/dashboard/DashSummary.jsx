@@ -3,9 +3,11 @@ import Icon from '../../../../components/ui/Icon'
 import { money } from '../../lib/format.js'
 import { TT_DU_AN } from '../../lib/dashModel.js'
 import { useItemOff } from '../project/itemAccess'
+import { useStatOld } from '../project/StatFail'
+import { useQsStore } from '../../state/store'
 
 /* Cột trái Bảng điều khiển: 2 thẻ cộng theo bộ lọc của Danh sách dự án (kiểu thẻ "Gross margin" + "Last 12 weeks").
-   A = số đã cộng {n, von, ban, total, ln, bien, vats, groups:[{key, name, value}], done, fail, ready}; nDa = số dự án; label = nhãn bộ lọc.
+   A = số đã cộng {n, von, ban, total, ln, bien, vats, groups:[{key, name, value}], done, fail, ready, loi}; nDa = số dự án; label = nhãn bộ lọc.
    Thẻ 1 "Biên lợi nhuận": số % lớn -> chip lợi nhuận -> thanh Giá vốn (gạch chéo) | Lợi nhuận -> 4 dòng số.
    Thẻ 2 "Giá trị theo nhóm": mỗi nhóm 1 dòng tên + số tiền, dưới là thanh ngang (dài theo nhóm lớn nhất, nhóm lớn nhất tô đặc,
    còn lại gạch chéo) + % trên tổng. Tên dài xuống dòng, không bị cắt.
@@ -21,8 +23,12 @@ const GRP_LS = 'qs_dash_grp'
 const loadPick_ = () => { try { const v = JSON.parse(localStorage.getItem(GRP_LS) || 'null'); return Array.isArray(v) ? v.map(String) : null } catch (e) { return null } }
 const savePick_ = v => { try { if (v) localStorage.setItem(GRP_LS, JSON.stringify(v)); else localStorage.removeItem(GRP_LS) } catch (e) { /* bỏ qua */ } }
 
-export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, onTt = null, onSumAll = null }) {
+export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, onTt = null, onRetry }) {
   const ok = A.ready
+  const statOld = useStatOld()   // đang hiện số lần trước vì làm mới lỗi
+  const bootOld = useQsStore(s => !!s.bootOld)
+  const old = bootOld ? '' : statOld   // cả trang đang là bản đệm: dải báo chung (QS.jsx) đã nói và có nút Thử lại
+  const cho = !ok && !A.loi
   /* Phân quyền N21 cấp 4 (QS > Bảng điều khiển): số / khối bị bỏ thì không vẽ; thanh Giá vốn | Lợi nhuận cần cả Biên lẫn Giá vốn */
   const off = useItemOff()
   const on = k => !off('dash', k)
@@ -36,7 +42,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
   const vonPct = ok && A.ban > 0 ? Math.min(100, Math.max(0, A.von / A.ban * 100)) : 0
   const sum = A.groups.reduce((t, g) => t + g.value, 0) || 1
   const max = A.groups.reduce((m, g) => Math.max(m, g.value), 0) || 1
-  const num = (x, cls) => (ok ? <b className={cls} title={money(x) + ' đ'}>{money(x)}</b> : <span className="qs-sum-sk" />)
+  const num = (x, cls) => (ok ? <b className={cls} title={money(x) + ' đ'}>{money(x)}</b> : A.loi ? <b>—</b> : <span className="qs-sum-sk" />)
   const pct = x => (x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%'
   const grpRef = useRef(null)
   const [more, setMore] = useState(false)     // danh sách nhóm dài hơn khung nhìn
@@ -140,30 +146,33 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
             </button>
           )}
           {scope}</div>
-        {/* A.paused: nhiều dự án (vd sau khi nhập dự án dezon.vn) -> chưa tự đọc dòng của từng dự án, bấm "Tính tổng" mới đọc */}
-        {(oKpi || oGrp) && !ok && A.paused && (
-          <div className="qs-sum-load" style={{ gap: 8 }}><i style={{ width: (nDa ? (A.done + A.fail) / nDa * 100 : 100) + '%' }} />
-            Mới cộng {A.done + A.fail}/{nDa} dự án
-            {onSumAll && <button type="button" className="qsc-btn blue" style={{ marginLeft: 'auto', height: 22, padding: '0 10px', fontSize: 'inherit' }}
-              title="Đọc dòng báo giá của mọi dự án đang lọc để cộng tổng (nhiều dự án nên có thể mất một lúc)" onClick={onSumAll}>Tính tổng</button>}
+        {(oKpi || oGrp) && cho && !(oBien || oLn) && <div className="qs-sum-load" role="status">Đang tính số liệu dự án…</div>}
+        {old && (
+          <div className="qs-sum-warn cu" role="alert"><Icon name="alert" size={13} />{old}
+            <button type="button" className="qsc-btn" onClick={onRetry}>Thử lại</button>
           </div>
         )}
-        {(oKpi || oGrp) && !ok && !A.paused && <div className="qs-sum-load"><i style={{ width: (nDa ? (A.done + A.fail) / nDa * 100 : 100) + '%' }} />Đang tính {A.done + A.fail}/{nDa} dự án…</div>}
-        {(oKpi || oGrp) && ok && A.fail > 0 && <div className="qs-sum-warn"><Icon name="alert" size={13} />{A.fail} dự án chưa tải được, chưa cộng vào tổng</div>}
+        {(oKpi || oGrp) && (ok || A.loi) && A.fail > 0 && (
+          <div className="qs-sum-warn" role="alert"><Icon name="alert" size={13} />{A.fail} dự án chưa tải được{ok ? ', chưa cộng vào tổng' : ', chưa tính được tổng'}
+            <button type="button" className="qsc-btn" onClick={onRetry}>Thử lại</button>
+          </div>
+        )}
 
         {(oBien || oLn) && <div className="qs-sm-hero">
-          {oBien && (ok ? <b className={'qs-sm-big' + (neg ? ' neg' : '')}>{f1(A.bien)}</b> : <span className="qs-sum-sk qs-sm-bigsk" />)}
+          {oBien && (ok ? <b className={'qs-sm-big' + (neg ? ' neg' : '')}>{f1(A.bien)}</b> : A.loi ? <b className="qs-sm-big">—</b> : <span className="qs-sum-sk qs-sm-bigsk" />)}
+          {/* đang chờ: dòng báo nằm đúng chỗ của chip lợi nhuận, có số thì không nhảy bố cục */}
+          {cho && <div className="qs-sm-chiprow"><span className="qs-sum-load" role="status">Đang tính số liệu dự án…</span></div>}
           {ok && oLn && (
             <div className="qs-sm-chiprow">
               <span className={'qs-sm-chip' + (neg ? ' neg' : '')}><i aria-hidden="true">{neg ? '▼' : '▲'}</i>{money(A.ln)} đ</span>
             </div>
           )}
           {/* 1 module có viền mờ: câu giải thích + thanh Giá vốn | Lợi nhuận + chú thích */}
-          {oSplit && <div className="qs-sm-split">
+          {oSplit && !A.loi && <div className="qs-sm-split">
             <span className="qs-sm-cap">{neg ? 'Lỗ' : 'Lợi nhuận'} trên giá bán chưa VAT</span>
             <div className={'qs-sm-bar' + (neg ? ' neg' : '')} aria-hidden="true">
               <i className="von" style={{ width: vonPct + '%' }} />
-              {!neg && <i className="ln" style={{ width: (100 - vonPct) + '%' }} />}
+              {ok && !neg && <i className="ln" style={{ width: (100 - vonPct) + '%' }} />}
             </div>
             <div className="qs-sm-barl"><span>Giá vốn {ok ? f1(vonPct) : ''}</span><span className={neg ? 'neg' : 'pos'}>Lợi nhuận {ok ? f1(A.bien) : ''}</span></div>
           </div>}
@@ -173,7 +182,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
           {oTotal && <div><dt>Tổng thanh toán <em>{vat}</em></dt><dd>{num(A.total)}</dd></div>}
           {oBan && <div><dt>Giá bán <em>chưa VAT</em></dt><dd>{num(A.ban)}</dd></div>}
           {oVon && <div><dt>Giá vốn</dt><dd>{num(A.von)}</dd></div>}
-          {oN && <div><dt>Dòng sản phẩm</dt><dd>{ok ? <b>{A.n.toLocaleString('vi-VN')}</b> : <span className="qs-sum-sk" />}</dd></div>}
+          {oN && <div><dt>Dòng sản phẩm</dt><dd>{ok ? <b>{A.n.toLocaleString('vi-VN')}</b> : A.loi ? <b>—</b> : <span className="qs-sum-sk" />}</dd></div>}
         </dl>}
       </section>}
 
@@ -189,7 +198,7 @@ export default function DashSummary({ A, nDa, label, tt = '', ttCount = null, on
           )}
         </div>
         <div className={'qs-sm-grp' + (more ? ' cut' : '')} ref={grpRef}>
-          {!ok && [0, 1, 2].map(i => <div key={i} className="qs-sm-g"><span className="qs-sum-sk w" /></div>)}
+          {!ok && !A.loi && [0, 1, 2].map(i => <div key={i} className="qs-sm-g"><span className="qs-sum-sk w" /></div>)}
           {ok && !A.groups.length && <div className="qs-sum-empty">Chưa có hạng mục nào trong các dự án đang lọc.</div>}
           {ok && shown.map(g => row(g))}
         </div>

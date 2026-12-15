@@ -437,10 +437,25 @@ type ProjectLister interface {
 	GetProjects(ctx context.Context) ([]any, error)
 }
 
+// ProjectBrief: mã, tên, tên bản nháp của 1 dự án (khoá maDA, ten, tenBanNhap của projToObj).
+type ProjectBrief struct{ MaDA, Ten, TenBanNhap string }
+
+// ProjectVisibility - chủ: projects. list = đúng các dự án GET /projects trả cho a, cùng thứ tự. supplier = true: a là tài khoản nhà
+// cung cấp (migration 0084), dữ liệu của dự án ngoài list phải bỏ ở máy chủ. Lỗi đọc quyền trả nguyên. Chỉ đọc (purchasing).
+type ProjectVisibility interface {
+	VisibleProjects(ctx context.Context, a *actor.Actor) (list []ProjectBrief, supplier bool, err error)
+}
+
 // LineViewer - chủ: takeoff. GetLines đã cắt theo quyền của a (số nhạy cảm bị ẩn đặt 0 giữ khoá, trường bị ẩn theo hạng mục
 // = "", dòng ẩn giá theo người tạo có khoá "_an"); nơi dùng tự bỏ các trường đó trước khi đưa ra ngoài. Chỉ đọc (assistant, N54).
 type LineViewer interface {
 	GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+}
+
+// LineStatViewer - chủ: takeoff. Dòng gọn của MỌI dự án trong công ty theo mã dự án, từng dòng như GetLinesFor của a nhưng chỉ giữ
+// khoá mà công thức giá của giao diện đọc; số lệnh đọc không tăng theo số dự án. Chỉ đọc (projects, GET /project-stats).
+type LineStatViewer interface {
+	StatLinesFor(ctx context.Context, a *actor.Actor) (map[string][]any, error)
 }
 
 // ProductViewer - chủ: materials. getProducts đã cắt theo quyền mục nhỏ / người tạo của a (giá bị ẩn = 0). Chỉ đọc (assistant, N54).

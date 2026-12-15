@@ -6,6 +6,7 @@ import WikiTree from './components/WikiTree'
 import ArticleView from './components/ArticleView'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 export default function Wiki() {
   const { can } = useAccess()
@@ -51,9 +52,9 @@ export default function Wiki() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="wk-header">
-        <div className="wk-header-icon">
+        <SidebarToggle className="wk-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Wiki công ty</span>
         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sổ tay, nội quy &amp; quy trình nội bộ — áp dụng toàn công ty</span>
         <span style={{ flex: 1 }} />

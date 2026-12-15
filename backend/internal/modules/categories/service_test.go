@@ -69,7 +69,7 @@ func TestNganhCuaGolden(t *testing.T) {
 }
 
 func TestSpecNganhVaMuc(t *testing.T) {
-	for ng, want := range map[string]*specs.Spec{"vs": specs.VS, "son": specs.SON, "ct": specs.CT, "dl": specs.DL, "gach": specs.GACH, "son2": specs.SON2, "den": nil, "": nil, "VS": nil, " vs": nil} {
+	for ng, want := range map[string]*specs.Spec{"vs": specs.VS, "son": specs.SON, "ct": specs.CT, "dl": specs.DL, "gach": specs.GACH, "son2": specs.SON2, "cua": specs.CUA, "den": nil, "": nil, "VS": nil, " vs": nil} {
 		if got := SpecNganh(ng); got != want {
 			t.Errorf("SpecNganh(%q) sai", ng)
 		}
@@ -77,13 +77,13 @@ func TestSpecNganhVaMuc(t *testing.T) {
 	got := []any{}
 	MucNganh.Each(func(k string, v any) { got = append(got, []any{k, v}) })
 	g := loadGolden(t)
-	// golden của Node chưa có dl, gach, son2 (ngành chỉ bản Go, nối cuối): so phần Node + kiểm riêng 3 ngành này.
-	// son2 -> "Sơn test" phải trùng tên nút 3.2.2.1 của TREE (frontend/src/pages/QS/lib/tree.js).
-	if js(t, got[len(got)-3:]) != js(t, []any{[]any{"dl", "Điện lạnh"}, []any{"gach", "Ốp lát"}, []any{"son2", "Sơn test"}}) ||
-		Muc("dl") != "Điện lạnh" || Muc("gach") != "Ốp lát" || Muc("son2") != "Sơn test" || Muc("son") != "Sơn nước" {
-		t.Errorf("MUC_NGANH thiếu dl, gach, son2 ở cuối: %s", js(t, got))
+	// golden của Node chưa có dl, gach, son2, cua (ngành chỉ bản Go, nối cuối): so phần Node + kiểm riêng 4 ngành này.
+	// son2 thay son: cùng đề mục "Sơn nước", trùng tên nút 3.2.2 của TREE (frontend/src/pages/QS/lib/tree.js); cua = nút 3.2.8.2.
+	if js(t, got[len(got)-4:]) != js(t, []any{[]any{"dl", "Điện lạnh"}, []any{"gach", "Ốp lát"}, []any{"son2", "Sơn nước"}, []any{"cua", "Cửa nội thất"}}) ||
+		Muc("dl") != "Điện lạnh" || Muc("gach") != "Ốp lát" || Muc("son2") != "Sơn nước" || Muc("son") != "Sơn nước" || Muc("cua") != "Cửa nội thất" {
+		t.Errorf("MUC_NGANH thiếu dl, gach, son2, cua ở cuối: %s", js(t, got))
 	}
-	got = got[:len(got)-3]
+	got = got[:len(got)-4]
 	if a, b := js(t, got), js(t, g.Val("mucNganh")); a != b {
 		t.Errorf("MUC_NGANH\n go:   %s\n node: %s", a, b)
 	}
@@ -98,16 +98,49 @@ func TestSpecNganhVaMuc(t *testing.T) {
 	}
 }
 
-// nodePart: bảng nhãn <-> cột của Go = bảng của Node + nhãn Điện lạnh, Gạch, Sơn nước test nối cuối (ngành chỉ bản Go).
-// Trả phần đầu dài n để so với golden; mọi phần thêm phải là nhãn của dl-spec.js / gach-spec.js / son2-spec.js (lbAt = vị trí nhãn trong cặp).
+func TestMucSP(t *testing.T) {
+	for _, c := range []struct {
+		ng   string
+		hm   any
+		want string
+	}{
+		{"ct", "Thiết bị đóng cắt", MucCB},
+		{"ct", "  thiet bi dong cat ", MucCB},
+		{"ct", "Tủ điện / Vỏ tủ điện", MucCB},
+		{"ct", "TỦ ĐIỆN / VỎ TỦ ĐIỆN", MucCB},
+		{"ct", "Ổ cắm", specs.CT.Muc},
+		{"ct", "", specs.CT.Muc},
+		{"ct", nil, specs.CT.Muc},
+		{"ct", "Hạng mục lạ", specs.CT.Muc},
+		{"den", "Thiết bị đóng cắt", "Thiết bị đèn"},
+		{"vs", "Thiết bị đóng cắt", "Thiết bị vệ sinh"},
+		{"dl", "Tủ điện / Vỏ tủ điện", "Điện lạnh"},
+		{"", "Thiết bị đóng cắt", "Thiết bị đèn"},
+		{"cua", "Cửa nội thất", "Cửa nội thất"},
+		{"cua", "Phụ kiện cửa", "Cửa nội thất"},
+		{"cua", "", "Cửa nội thất"},
+		{NganhCua("", "phu kien cua"), "phu kien cua", "Cửa nội thất"},
+	} {
+		if got := MucSP(c.ng, c.hm); got != c.want {
+			t.Errorf("MucSP(%q, %v) = %q, muốn %q", c.ng, c.hm, got, c.want)
+		}
+	}
+	if specs.CT.Muc != "Công tắc - ổ cắm" || MucCB != "CB - tủ điện" {
+		t.Errorf("tên đề mục lệch TREE: %q, %q", specs.CT.Muc, MucCB)
+	}
+}
+
+// nodePart: bảng nhãn <-> cột của Go = bảng của Node + nhãn Điện lạnh, Gạch, Sơn nước son2, Cửa nội thất nối cuối (ngành chỉ bản Go).
+// Trả phần đầu dài n để so với golden; mọi phần thêm phải là nhãn của dl / gach / son2 / cua-spec.js (lbAt = vị trí nhãn trong cặp).
 func nodePart(t *testing.T, ds []any, n, lbAt int) []any {
 	t.Helper()
 	if len(ds) < n {
 		t.Fatalf("bảng ngắn hơn bản Node: %d < %d", len(ds), n)
 	}
 	for _, x := range ds[n:] {
-		if lb := jsval.AsString(jsval.AsArray(x)[lbAt]); specs.DL.Metric.Val(lb) == nil && specs.GACH.Metric.Val(lb) == nil && specs.SON2.Metric.Val(lb) == nil {
-			t.Errorf("thêm ngoài bản Node mà không phải nhãn Điện lạnh / Gạch / Sơn nước test: %s", js(t, x))
+		if lb := jsval.AsString(jsval.AsArray(x)[lbAt]); specs.DL.Metric.Val(lb) == nil && specs.GACH.Metric.Val(lb) == nil && specs.SON2.Metric.Val(lb) == nil &&
+			specs.CUA.Metric.Val(lb) == nil {
+			t.Errorf("thêm ngoài bản Node mà không phải nhãn Điện lạnh / Gạch / Sơn nước son2 / Cửa nội thất: %s", js(t, x))
 		}
 	}
 	return ds[:n]

@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"strings"
 
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/omap"
@@ -15,6 +16,10 @@ func NewRepository(db *database.DB) Repository { return &pgRepo{db: db} }
 
 func (r *pgRepo) ListProjects(ctx context.Context) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "du_an", database.SelectOpt{Select: "*", Order: "ngay_tao.desc", Limit: 2000})
+}
+
+func (r *pgRepo) ListProjectBriefs(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "du_an", database.SelectOpt{Select: "ma_da,ten_du_an,ten_ban_nhap,nguoi_tao", Order: "ngay_tao.desc", Limit: 2000})
 }
 
 func (r *pgRepo) FindProject(ctx context.Context, maDA any) ([]*omap.Map, error) {
@@ -92,6 +97,21 @@ func (r *pgRepo) ListCompanySettings(ctx context.Context, khongCongTy bool) ([]*
 			Limit: 50, NoScope: true})
 	}
 	return r.db.Select(ctx, "cai_dat_cong_ty", database.SelectOpt{Select: "khoa,gia_tri", Filter: settingsNotProj, Limit: 50})
+}
+
+// ListAllProjData: các khoá keys trong dữ liệu rời của mọi dự án thuộc công ty. Không đặt Limit (mỗi dự án tối đa len(keys) dòng):
+// khoá chính (ma_da, khoa) là chữ, thứ tự sắp xếp phụ thuộc collation nên không chia trang theo khoá được.
+func (r *pgRepo) ListAllProjData(ctx context.Context, keys []string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "du_an_data", database.SelectOpt{Select: "ma_da,khoa,gia_tri", Filter: "khoa=in.(" + strings.Join(keys, ",") + ")"})
+}
+
+// ListCompanySettingKeys: như ListCompanySettings, chỉ các khoá keys.
+func (r *pgRepo) ListCompanySettingKeys(ctx context.Context, keys []string, khongCongTy bool) ([]*omap.Map, error) {
+	loc := "khoa=in.(" + strings.Join(keys, ",") + ")"
+	if khongCongTy { // super chưa chọn công ty: chỉ dòng cong_ty_id NULL, bỏ lọc tự động (như ListCompanySettings)
+		return r.db.Select(ctx, "cai_dat_cong_ty", database.SelectOpt{Select: "khoa,gia_tri", Filter: "cong_ty_id=is.null&" + loc, NoScope: true})
+	}
+	return r.db.Select(ctx, "cai_dat_cong_ty", database.SelectOpt{Select: "khoa,gia_tri", Filter: loc})
 }
 
 func (r *pgRepo) FindCompanySetting(ctx context.Context, loc string, khongCongTy bool) ([]*omap.Map, error) {

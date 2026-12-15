@@ -14,10 +14,11 @@ import { projDataSet_ } from '../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
 import { money, esc, pctIn_ } from '../../lib/format.js'
 import { donGiaCK_, ttBan_ } from '../../lib/calc.js'
+import { nodeName } from '../../lib/tree.js'
 import {
   bgOptSet_ as bgOptNew_, bgToggleAn_, bgMauDat_ as bgMauChon_, coverTayMap_, bgOpt_, coverEditVal_, coverAddBig_, coverAddSmall_,
   coverCosts, coverHasChild, areaSetVal_, areaCompute_, areaApplyFields_, bgChot_ as bgChotNew_, bgTong_, bgVatParts_, computeQuoteLocal,
-  bgSelCodes_, bgPTSecs_, bgAn_, bgSub_, bgOrg_, bgHist_, bgHistAnTong_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_,
+  bgSelCodes_, bgPTSecs_, bgAn_, bgSub_, bgOrg_, bgHist_, bgHistAnTong_, bgTongKetData_, bgSoLaiOn_, vatOf_, bgLines_, fmtVN_,
 } from '../../lib/quote.js'
 import { exportBaoGiaOpts, logoXuat_ } from './quoteApi'
 import {
@@ -206,7 +207,8 @@ export function printDoc(pages, css) {
     const m = freshModel()
     pages = m.pages(); css = bgDocCss_(m.mau, bgChu_(m.ctx.bgCfg))
   }
-  const html = pages.map(pg => pg.html).join('')
+  // .qsd-to = 1 tờ giấy (printCss_): trang tự thu nhỏ khi giấy máy in nhỏ hơn khổ chọn
+  const html = pages.map(pg => '<div class="qsd-to">' + pg.html + '</div>').join('')
   const fm = css ? null : freshModel()
   const pcss = printCss_(css || bgDocCss_(fm.mau, bgChu_(fm.ctx.bgCfg)), bgChu_((pdNow() || {}).bgCfg).kho)
   /* font báo giá (Montserrat / font Google) nạp trong cửa sổ in; chờ font tải xong mới in */
@@ -256,7 +258,13 @@ export async function doExport(fmt, lech) {
     // file Excel đọc tờ bìa ĐÃ LƯU -> lưu đúng số đang hiện (kể cả số tự cộng từ bóc tách) trước khi xuất.
     // Lưu trọn tờ bìa với số tính trên bản đủ dữ liệu (m.full): quyền theo hạng mục không làm mất mục / đổi số đã lưu
     const rows = m.full.cover || []
-    if (rows.length) {
+    let chiPhiBia = null
+    if (rows.length && !qsCan('export', 'edit')) {
+      // chỉ có quyền Xuất: không lưu tờ bìa (máy chủ trả 403), gửi số mục lá đang hiện kèm lệnh xuất
+      const cc = coverCosts(m.full)
+      chiPhiBia = {}
+      rows.forEach(r => { if (!coverHasChild(rows, r.stt) && !cc.an[r.stt]) chiPhiBia[r.stt] = cc.cost[r.stt] })
+    } else if (rows.length) {
       const cc = coverCosts(m.full)
       const nr = rows.map(r => (coverHasChild(rows, r.stt) || cc.an[r.stt] ? r : { ...r, chiPhi: cc.cost[r.stt] }))   // mục bị ẩn chi phí: gửi nguyên (máy chủ giữ số đang lưu)
       coverCancelPending()
@@ -288,7 +296,13 @@ export async function doExport(fmt, lech) {
     }
     /* VAT theo hạng mục: khối tổng tờ bìa (cùng số với bản xem trước) + % của từng hạng mục cho sheet hạng mục */
     const CP = bgCoverParts_(coverCosts(m.ctx), m.ctx, 'm2')
-    if (CP.T) opts.vatBia = { nhan: CP.T.vatNhan, vat: CP.T.vat }
+    if (CP.T) opts.vatBia = { nhan: CP.T.vatNhan, vat: CP.T.vat, ck: CP.T.ck || 0, ckNhan: o.ckKieu === 'pct' ? o.ck + '%' : '', sau: CP.T.sau, tong: CP.T.total }
+    if (chiPhiBia) opts.chiPhiBia = chiPhiBia
+    /* dòng mã như bản in (docModel t3); xuất xong mới chốt phiên bản nên nội dung mới ghi sẵn "đã chốt" khi tài khoản được chốt */
+    const v = m.ver
+    if (v) opts.ma = [v.ma, v.trung || !qsCan('export', 'edit') ? v.nhan : 'v' + v.ver + ' (đã chốt)', 'Ngày ' + fmtVN_(o.ngay)].filter(Boolean).join(' · ')
+    opts.tenHm = {}
+    bgLines_(m.ctx).forEach(l => { const k = String(l.nhom || '').trim(); const ten = k && nodeName(k); if (ten) opts.tenHm[k] = ten })
     const vatHm = {}
     bgLines_(m.ctx).forEach(l => { const k = String(l.nhom || '').trim(); if (k && vatHm[k] == null) vatHm[k] = vatOf_(m.ctx, k) })
     opts.vatHm = vatHm

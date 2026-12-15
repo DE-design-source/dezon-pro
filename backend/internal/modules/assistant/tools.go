@@ -67,7 +67,7 @@ func init() {
 	register(toolSpec{Name: "productStats", Tabs: []string{"sanpham"},
 		Desc: "Đếm / thống kê sản phẩm trong danh mục (đúng số của tab Danh sách sản phẩm): tổng, đã duyệt, chưa duyệt; nhóm theo hạng mục (kèm ngành), thương hiệu top N, nhà cung cấp top N. Không truyền gì = toàn danh mục. Kết quả có phamVi nói rõ phạm vi đã đếm.",
 		Params: obj(nil, map[string]*gemini.Schema{
-			"hangMuc": str(hangMucDesc), "nganh": str("Ngành: vs, son, son2, den, ct, dl, gach (hoặc tên hạng mục)"),
+			"hangMuc": str(hangMucDesc), "nganh": str("Ngành: vs, son2 (Sơn nước), den, ct (Công tắc - ổ cắm), cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) (hoặc tên hạng mục)"),
 			"thuongHieu": str("Thương hiệu (trùng tên thì lọc đúng tên, không thì chứa chuỗi)"), "ncc": str("Nhà cung cấp (trùng tên thì lọc đúng tên, không thì chứa chuỗi)"), "q": str("Từ khoá trong mã / tên / thương hiệu / hạng mục / nhóm / nhà cung cấp / mô tả"),
 			"trangThaiDuyet": duyetSchema(), "top": integer("Số thương hiệu / nhà cung cấp tối đa mỗi nhóm, 1-30, mặc định 10")}),
 		Run: func(ctx context.Context, t *turn, args map[string]any) (any, error) {

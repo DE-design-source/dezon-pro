@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { newestFirst } from '../../utils'
 import { INTERACTION_TYPES, OUTCOMES } from '../CustomerPage'
-import { emitLeadChange } from '../../customerApi'
+import { emitLeadChange, fixDictation } from '../../customerApi'
 import './care.css'
 import './care2.css'
 import useDictation from './useDictation'
+import useAudioRecorder from './useAudioRecorder'
+
+const FIX_MAX = 10 << 20   // byte, như dictMaxAudio của máy chủ
+const FIX_WAIT = 20000     // ms: lưu khi AI chưa chỉnh xong thì chờ tối đa chừng này rồi lưu bản nháp
+let fixOff = false         // máy chủ chưa cấu hình AI (503): không ghi âm kèm nữa
 
 /* Khối "Cập nhật chăm sóc" của trang khách hàng dạng dashboard: tab lọc theo loại, ẩn / hiện log hệ thống,
    đếm tương tác + số ngày chưa liên hệ, ô ghi nhận nhanh, form đầy đủ (loại lấy theo nút Gọi điện / Ghi chú của ô nhanh) và dòng thời gian chăm sóc.
@@ -72,16 +77,85 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   const contentRef = useRef('')
   const openRef = useRef(false)
   openRef.current = !!form
+  const putContent = c => { contentRef.current = c; setForm(f => (f ? { ...f, content: c } : f)) }
   const dict = useDictation(text => {
     if (!openRef.current) return
-    const c = joinTxt(contentRef.current, text)
-    contentRef.current = c
-    setForm(f => (f ? { ...f, content: c } : f))
+    putContent(joinTxt(contentRef.current, text))
+    if (ses.current) ses.current.parts.push(text)
   })
+  /* Trình duyệt chỉ nhận giọng theo tiếng Việt nên từ tiếng Anh chen giữa câu bị viết sai ("con xép"): mỗi lượt bấm micro ghi âm
+     song song, dừng thì gửi đoạn ghi âm + chữ của lượt đó cho AI (POST /sales/dictation) chỉnh chính tả, rồi thay đúng đoạn chữ
+     đó trong ô nội dung (người dùng đã sửa tay đoạn đó thì giữ nguyên). AI lỗi / chưa cấu hình: giữ chữ của trình duyệt. */
+  const rec = useAudioRecorder()
+  const ses = useRef(null)          // lượt nghe đang chạy: {parts: câu đã nối vào ô nội dung, p: promise lúc kết thúc}
+  const fixRef = useRef(null)       // promise chỉnh chính tả đang chạy
+  const ctlRef = useRef(null)
+  const [fixing, setFixing] = useState(false)
+  const [fixErr, setFixErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const formRef = useRef(null)
+  formRef.current = form
+  const micStart = () => {
+    setFixErr('')
+    if (ses.current && ses.current.p) ses.current = null   // lượt trước đang kết thúc: bỏ phần chỉnh của lượt đó
+    if (!ses.current && dict.supported) {
+      ses.current = { parts: [], p: null }
+      rec.discard()
+      if (!fixOff && rec.supported) rec.start()
+    }
+    dict.start()
+  }
+  const micCancel = () => {
+    ses.current = null
+    rec.discard()
+    if (ctlRef.current) ctlRef.current.abort()
+    ctlRef.current = null; fixRef.current = null
+    setFixing(false)
+  }
+  // kết thúc lượt nghe (bấm dừng, Enter, lưu, trình duyệt tự tắt micro): lấy câu đang nói dở, gửi AI chỉnh
+  const finish = () => {
+    const sx = ses.current
+    if (!sx) return fixRef.current || Promise.resolve()
+    if (sx.p) return sx.p
+    dict.stop()
+    sx.p = (async () => {
+      const blob = await rec.stop()
+      if (ses.current !== sx) return
+      const p = dict.takePending()
+      if (p && openRef.current) { putContent(joinTxt(contentRef.current, p)); sx.parts.push(p) }
+      ses.current = null
+      rec.discard()
+      const draft = sx.parts.join(' ')
+      if (!draft.trim() || !blob || !blob.size || blob.size > FIX_MAX || fixOff) return
+      const ctl = new AbortController()
+      ctlRef.current = ctl
+      setFixing(true)
+      try {
+        const r = await fixDictation({ audio: blob, text: draft }, ctl.signal)
+        const t = r && String(r.text || '').trim()
+        const c = contentRef.current
+        const at = c.lastIndexOf(draft)
+        if (ctlRef.current === ctl && t && at >= 0 && openRef.current) putContent(c.slice(0, at) + t + c.slice(at + draft.length))
+      } catch (e) {
+        if (e && e.status === 503) fixOff = true
+        else if (ctlRef.current === ctl && !ctl.signal.aborted) setFixErr('Chưa chỉnh được chính tả bằng AI (' + (e && e.message ? e.message : 'lỗi') + '), giữ nguyên chữ đã nhận.')
+      } finally {
+        if (ctlRef.current === ctl) { ctlRef.current = null; setFixing(false) }
+      }
+    })()
+    fixRef.current = sx.p
+    sx.p.finally(() => { if (fixRef.current === sx.p) fixRef.current = null })
+    return sx.p
+  }
+  const micStop = () => { finish() }
+  const micToggle = () => (dict.listening ? micStop() : micStart())
+  // trình duyệt tự tắt micro (lỗi, khối khác giành micro): vẫn chỉnh phần đã nghe
+  useEffect(() => { if (!dict.listening && ses.current && !ses.current.p) finish() }, [dict.listening]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setTab('all'); setSub(''); setExpand(false); setQ(''); setForm(null); dict.stop() }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTab('all'); setSub(''); setExpand(false); setQ(''); setForm(null); dict.stop(); micCancel() }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
   // đóng form thì tắt micro
-  useEffect(() => { if (!form) dict.stop() }, [form]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!form) { dict.stop(); micCancel() } }, [!form]) // eslint-disable-line react-hooks/exhaustive-deps
   /* Bàn phím khi ghi âm, không cần chuột: Enter lần 1 dừng ghi âm, Enter lần 2 lưu tương tác.
      Shift + Enter vẫn xuống dòng; gõ phím khác sau khi dừng thì Enter trở lại như thường. */
   const [recDone, setRecDone] = useState(false)  // vừa dừng ghi âm bằng Enter: Enter tiếp theo sẽ lưu
@@ -159,17 +233,30 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
     openRef.current = true
     setForm({ type: qType, date: today, title: '', content: contentRef.current, outcome: 'good', next: '', nextNote: '' })
   }
-  const saveForm = () => {
-    if (!form) return
-    // đang ghi âm / vừa dừng mà trình duyệt chưa trả câu cuối: lấy luôn câu đang nói dở vào nội dung
-    dict.stop()
-    const p = dict.takePending()
-    const content = (p ? joinTxt(contentRef.current, p) : contentRef.current).trim()
-    if (!form.title.trim() && !content) return
-    submit({ ...form, title: form.title.trim() || INTERACTION_TYPES[form.type].label, content })
+  const saveForm = async () => {
+    if (!form || savingRef.current) return
+    // đang ghi âm / vừa dừng: chờ AI chỉnh chính tả xong (tối đa FIX_WAIT) rồi mới lưu; không ghi âm kèm thì lấy luôn câu đang nói dở
+    const wait = ses.current || fixRef.current
+    if (wait) {
+      savingRef.current = true
+      setSaving(true)
+      await Promise.race([finish(), new Promise(r => setTimeout(r, FIX_WAIT))])
+      savingRef.current = false
+      setSaving(false)
+      if (!openRef.current) return
+    } else {
+      dict.stop()
+      const p = dict.takePending()
+      if (p) contentRef.current = joinTxt(contentRef.current, p)
+    }
+    micCancel()
+    const f = formRef.current
+    const content = contentRef.current.trim()
+    if (!f || (!f.title.trim() && !content)) return
+    submit({ ...f, title: f.title.trim() || INTERACTION_TYPES[f.type].label, content })
     setForm(null); setQ('')
   }
-  keyRef.current = { listening: dict.listening, recDone, stop: dict.stop, save: saveForm }
+  keyRef.current = { listening: dict.listening, recDone, stop: micStop, save: saveForm }
 
   return (
     <section className="cd-cc cd-care" aria-label="Cập nhật chăm sóc">
@@ -219,7 +306,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
             onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); quick() } }} />
           <button type="button" className="cd-care-mic" disabled={!dict.supported}
             title={dict.supported ? 'Ghi âm: bấm rồi nói, lời nói chuyển thành chữ trong ô Nội dung trao đổi' : 'Trình duyệt này chưa hỗ trợ ghi âm thành chữ (dùng Chrome / Edge)'}
-            aria-label="Ghi âm thành chữ" onClick={() => { openForm(); dict.start() }}>
+            aria-label="Ghi âm thành chữ" onClick={() => { openForm(); micStart() }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v4" /></svg>
           </button>
           <button type="button" className="cd-care-more" onClick={openForm} title="Mở form đầy đủ: ngày, kết quả, hẹn chăm sóc tiếp">Chi tiết</button>
@@ -238,7 +325,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
                 <label htmlFor={'cd-care-content-' + leadId}>Nội dung trao đổi</label>
                 <button type="button" className={'cd-care-mic' + (dict.listening ? ' on' : '')} disabled={!dict.supported} aria-pressed={dict.listening}
                   title={!dict.supported ? 'Trình duyệt này chưa hỗ trợ ghi âm thành chữ (dùng Chrome / Edge)' : dict.listening ? 'Đang nghe - nhấn Enter hoặc bấm để dừng' : 'Ghi âm: bấm rồi nói, lời nói chuyển thành chữ'}
-                  onClick={dict.toggle}>
+                  onClick={micToggle}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v4" /></svg>
                   {dict.listening ? 'Đang nghe… Enter để dừng' : 'Ghi âm'}
                 </button>
@@ -246,7 +333,9 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
               <textarea id={'cd-care-content-' + leadId} rows={3} value={form.content} placeholder="Khách hỏi gì, đã tư vấn gì, phản hồi của khách… (hoặc bấm Ghi âm rồi nói)" onChange={e => { contentRef.current = e.target.value; setForm({ ...form, content: e.target.value }) }} />
               {dict.listening && dict.interim ? <em className="cd-care-interim">{dict.interim}</em> : null}
               {recDone && !dict.listening && (form.title.trim() || form.content.trim()) ? <em className="cd-care-interim">Đã dừng ghi âm. Nhấn Enter lần nữa để lưu tương tác.</em> : null}
+              {fixing && !dict.listening ? <em className="cd-care-interim">AI đang chỉnh chính tả đoạn vừa đọc…</em> : null}
               {dict.error ? <em className="cd-care-dict-err" role="alert">{dict.error}</em> : null}
+              {fixErr && !dict.error ? <em className="cd-care-dict-err" role="alert">{fixErr}</em> : null}
             </div>
             <div className="full"><span>Kết quả</span>
               <div className="cd-care-outs">{Object.entries(OUTCOMES).map(([k, [lab, c]]) => (
@@ -258,7 +347,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
           </div>
           <div className="cd-care-foot">
             <button type="button" className="cd-cbtn" onClick={() => setForm(null)}>Hủy</button>
-            <button type="button" className="cd-cbtn-or" disabled={!form.title.trim() && !form.content.trim()} onClick={saveForm}>Lưu tương tác</button>
+            <button type="button" className="cd-cbtn-or" disabled={saving || (!form.title.trim() && !form.content.trim())} onClick={saveForm}>{saving ? 'Đang chỉnh chính tả…' : 'Lưu tương tác'}</button>
           </div>
         </div>
       )}

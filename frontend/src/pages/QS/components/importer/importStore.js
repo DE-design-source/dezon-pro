@@ -4,6 +4,8 @@
 import { useSyncExternalStore } from 'react'
 import { getState as qsGet, subscribe as qsSub } from '../../state/store'
 import * as api from '../../api/qsApi'
+import { chuanNganh_ } from '../../lib/productFields'
+import { chuanNode_, nodeName } from '../../lib/tree'
 
 let formSeq = 0
 let pendSeq = 0
@@ -38,14 +40,29 @@ function snap_(s) {
   return { v: 1, loai: s.loai, pending: s.pending, pendAt: s.pendAt || 0, sessionAdded: s.sessionAdded,
     form: { ...f, imgMain: noData_(f.imgMain), imgList: (f.imgList || []).filter(x => noData_(x)), varRows: (f.varRows || []).map(r => ({ ...r, anh: noData_(r.anh) })) } }
 }
+/* Dòng chờ lưu từ trước khi Sơn nước chuyển sang ngành son2: đổi ngành cũ 'son' và đề mục ghi danh 3.2.2.1 về mã đang dùng */
+const NG_LB = 'NGÀNH HÀNG'
+const doiNg_ = (o, k) => (o && o[k] && chuanNganh_(o[k]) !== o[k] ? { ...o, [k]: chuanNganh_(o[k]) } : o)
+function pendChuan_(it) {
+  if (!it || typeof it !== 'object') return it
+  const r = { ...doiNg_(it, 'nganh') }
+  if (r.data) r.data = doiNg_(r.data, NG_LB)
+  if (r.prod) { r.prod = { ...doiNg_(r.prod, '_nganh') }; if (r.prod._raw) r.prod._raw = doiNg_(r.prod._raw, NG_LB) }
+  const g = r.ghi && r.ghi.prod
+  if (g && chuanNode_(g.nhom) !== g.nhom) {
+    const ten = nodeName(g.nhom)
+    r.ghi = { ...r.ghi, prod: { ...g, nhom: chuanNode_(g.nhom), ...(g.hangMuc ? { hangMuc: ten } : {}), ...(g.loai ? { loai: ten } : {}) } }
+  }
+  return r
+}
 function restore_(key) {
   if (!key) return null
   try {
     const j = JSON.parse(localStorage.getItem(LS_(key)) || 'null')
     if (!j || j.v !== 1) return null
     const s = initial(key)
-    if (j.loai) s.loai = j.loai
-    if (Array.isArray(j.pending)) s.pending = j.pending
+    if (j.loai) s.loai = chuanNganh_(j.loai)
+    if (Array.isArray(j.pending)) s.pending = j.pending.map(pendChuan_)
     s.pendAt = Number(j.pendAt) || 0
     if (Array.isArray(j.sessionAdded)) s.sessionAdded = j.sessionAdded
     if (j.form && typeof j.form === 'object') s.form = { ...emptyForm_(), ...j.form, seq: ++formSeq }
@@ -93,7 +110,7 @@ function loadDraft_(key) {
   if (!key) return
   api.getImportDraft().then(r => {
     if (S.key !== key) return
-    const items = Array.isArray(r && r.items) ? r.items : []
+    const items = (Array.isArray(r && r.items) ? r.items : []).map(pendChuan_)
     const at = r && r.updatedAt ? Date.parse(r.updatedAt) || 0 : 0
     if (items.length && at > (S.pendAt || 0)) {
       S = { ...S, pending: items, pendAt: at }

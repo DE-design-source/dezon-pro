@@ -29,6 +29,7 @@ import WorkGate from '../../components/ui/WorkGate'
 import { usePageTabsHidden } from '../../hooks/usePageTabs'
 import { useWorkSession } from '../../services/workSession'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import * as kdApi from './api'
 
 const hintStyle = { fontSize: 11.5, color: 'var(--text-muted)' }
@@ -664,9 +665,9 @@ function KinhDoanhPage() {
     >
       {/* ---------- Header ---------- */}
       <div style={{ height: 64, flex: 'none', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', padding: '0 var(--page-gutter)', boxSizing: 'border-box', background: 'var(--surface)', gap: 12 }}>
-        <div style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--sales-tint)', color: 'var(--sales)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+        <SidebarToggle className="kd-hdr-ico">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Kinh doanh</span>
         <div className="hdr-tabs" role="tablist">
           {visibleTabs.map(([key, label]) => (

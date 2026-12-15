@@ -12,7 +12,29 @@ const (
 	bangNavy    = "FF12324C"
 	bangMaxCols = 60
 	bangMaxRows = 20000
+	bangAnhCao  = 52  // chiều cao dòng có ảnh (pt)
+	bangDongCao = 15  // 1 dòng chữ cỡ 11
+	excelMaxCao = 409 // trần chiều cao dòng của Excel
 )
+
+// bangCaoDong: chiều cao dòng có ảnh, đủ chỗ cho ô chữ dài nhất. Dòng có chiều cao cố định thì Excel không tự giãn,
+// chữ xuống dòng quá 3 dòng bị khuất.
+func bangCaoDong(cells []any, isNum, isImg []bool, widths map[int]float64) float64 {
+	dong := 1
+	for i, v := range cells {
+		s, ok := v.(string)
+		if !ok || isNum[i] || isImg[i] {
+			continue
+		}
+		n := 0
+		for _, l := range strings.Split(s, "\n") {
+			// 0,85: chữ ngắt theo từ nên không dùng hết bề rộng cột
+			n += max(1, int(math.Ceil(float64(jsval.Len16(l))/(widths[i+1]*0.85))))
+		}
+		dong = max(dong, n)
+	}
+	return min(excelMaxCao, max(bangAnhCao, float64(dong*bangDongCao+4)))
+}
 
 // buildBang dựng workbook của buildBangXlsx (X:527-565).
 func buildBang(b any) (*xBook, error) {
@@ -31,11 +53,22 @@ func buildBang(b any) (*xBook, error) {
 	// dep (chỉ bản Go, client mới gửi true): bảng có viền, canh giữa theo chiều dọc, số nguyên không còn dấu chấm thừa,
 	// cột {img: true} nhúng ảnh theo url trong ô, cột {w: số} đặt độ rộng. Không có dep = đúng file của bản Node.
 	dep := jsval.Truthy(prop(b, "dep"))
+	// font (client mới gửi, dep đã gồm): ghi đủ tên + cỡ font. Bản Node bỏ trống nên WPS chọn font khác, chữ Việt vỡ dấu.
+	coFont := dep || jsval.Truthy(prop(b, "font"))
+	chu := func(f xFont) xFont {
+		if coFont {
+			f.Name = "Calibri"
+			if f.Size == 0 {
+				f.Size = 11
+			}
+		}
+		return f
+	}
 	isImg := make([]bool, n)
 	r := 1
 	if ten := prop(b, "ten"); jsval.Truthy(ten) {
 		ws.cell(r, 1).set(jsval.ToString(ten))
-		ws.cell(r, 1).font(xFont{Bold: true, Size: 14, Color: bangNavy})
+		ws.cell(r, 1).font(chu(xFont{Bold: true, Size: 14, Color: bangNavy}))
 		r += 2
 	}
 	isNum := make([]bool, n)
@@ -46,7 +79,7 @@ func buildBang(b any) (*xBook, error) {
 		isNum[i] = jsval.Truthy(prop(c, "num"))
 		cell := ws.cell(r, i+1)
 		cell.set(jsval.StrOr(prop(c, "label"), ""))
-		cell.font(xFont{Bold: true, Color: mauWhite})
+		cell.font(chu(xFont{Bold: true, Color: mauWhite}))
 		cell.fill(bangNavy)
 		h := "left"
 		if isNum[i] {
@@ -80,7 +113,7 @@ func buildBang(b any) (*xBook, error) {
 			if g := prop(row, "group"); !jsval.IsNullish(g) {
 				c := ws.cell(r, 1)
 				c.set(jsval.ToString(g))
-				c.font(xFont{Bold: true, Color: bangNavy})
+				c.font(chu(xFont{Bold: true, Color: bangNavy}))
 				c.fill("FFEEF2F7")
 				if dep {
 					c.align(xAlign{V: "middle"})
@@ -110,7 +143,7 @@ func buildBang(b any) (*xBook, error) {
 				// ô ảnh: không ghi chữ, chờ BuildBangXlsx tải + nhúng ảnh đầu tiên
 				if u := jsval.Trim(strings.SplitN(jsval.StrOr(v, ""), "\n", 2)[0]); u != "" {
 					ws.pend = append(ws.pend, pendImg{r, i + 1, u})
-					ws.row(r).ht = 52
+					ws.row(r).ht = bangCaoDong(cells[:min(len(cells), n)], isNum, isImg, ws.widths)
 				}
 				continue
 			}
@@ -147,11 +180,11 @@ func buildBang(b any) (*xBook, error) {
 				return nil, typeErrRead(t, "0")
 			}
 			ws.cell(r, n-1).set(jsval.StrOr(prop(t, "0"), ""))
-			ws.cell(r, n-1).font(xFont{Bold: true})
+			ws.cell(r, n-1).font(chu(xFont{Bold: true}))
 			c := ws.cell(r, n)
 			c.set(jsval.Num0(prop(t, "1")))
 			c.numFmt(fmtInt)
-			c.font(xFont{Bold: true})
+			c.font(chu(xFont{Bold: true}))
 			r++
 		}
 	}
@@ -159,7 +192,7 @@ func buildBang(b any) (*xBook, error) {
 }
 
 // BuildBangXlsx = buildBangXlsx (X:527-567): 1 bảng do client dựng sẵn -> file Excel.
-// b = {ten, sheet, cols: [{label, num, img?, w?}], rows: [{cells: []} | {group: ""}], tong: [[nhãn, số]], dep?}. Không đọc database;
+// b = {ten, sheet, cols: [{label, num, img?, w?}], rows: [{cells: []} | {group: ""}], tong: [[nhãn, số]], dep?, font?}. Không đọc database;
 // ảnh của cột img (chỉ khi dep) tải như file báo giá (fetchImage, best-effort: ảnh lỗi thì bỏ trống ô).
 func (s *Service) BuildBangXlsx(ctx context.Context, b any) ([]byte, error) {
 	wb, err := buildBang(b)
@@ -171,6 +204,9 @@ func (s *Service) BuildBangXlsx(ctx context.Context, b any) ([]byte, error) {
 			if data := s.fetchImage(ctx, p.url); data != nil {
 				ws.addImage(data.buf, data.ext, float64(p.col-1)+0.1, float64(p.row-1)+0.1)
 			}
+		}
+		if len(ws.pend) > 0 {
+			anhDungSheet(ws, false)
 		}
 	}
 	return wb.write()

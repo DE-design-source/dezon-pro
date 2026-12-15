@@ -3,7 +3,7 @@
    tkFieldsFor_ boc.js:953-972 · prodNode_ boc.js:285-290 · addProdObj (gộp dòng + dòng tạm + payload) boc.js:291-322
    S.products / S.node / S.sheet của bản gốc thành tham số. */
 import { tkNum_ } from './format.js'
-import { nodeName, spNodeCodeOf_ } from './tree.js'
+import { nodeName, spNodeCodeOf_, chuanNode_ } from './tree.js'
 import { TXT_COL, NUM_COL, TK_RO_COL, tkSheetCo_, tkSheetOf_ } from './columns.js'
 
 /* Giá SP trong danh mục -> giá trên DÒNG bóc tách:
@@ -99,7 +99,7 @@ var spIdOf_=function(l){ var x=l&&l.extra&&l.extra.spId; return x==null||x===''?
 export function addProdSame_(lines, p, floor, nd, sheet, node){
   var cur=(tkSheetCo_(node)&&sheet)||'';
   return (lines||[]).filter(function(l){
-    return !l._pending && l.nhom===nd && (l.tang||'')===floor
+    return !l._pending && chuanNode_(l.nhom)===nd && (l.tang||'')===floor
       && ((p.ma&&l.maSP&&l.maSP===p.ma)||l.ten===p.ten)
       && String(l.moTa||'').trim()===String(p.moTa||'').trim()
       // biến thể cùng mã / tên là dòng riêng (phiếu IT #81): dòng mới lưu extra.spId = id sản phẩm thì so theo id;

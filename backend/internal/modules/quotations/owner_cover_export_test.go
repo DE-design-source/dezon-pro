@@ -71,7 +71,7 @@ func TestCoverAnXuatDeTrong(t *testing.T) {
 		}
 	}
 	ws := &xSheet{name: "3.2", widths: map[int]float64{}, rows: map[int]*xRow{}}
-	buildSection32(ws, omap.New(), cut, lines, nil)
+	buildSection32(ws, omap.New(), cut, lines, nil, nil)
 	son, gach := tim(ws, 2, "Sơn"), tim(ws, 2, "Gạch")
 	if val(son, 7) != nil || val(son, 8) != nil {
 		t.Errorf("3.2: mục bị ẩn phải để trống: chi phí %v, tỷ trọng %v", val(son, 7), val(son, 8))

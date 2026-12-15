@@ -1,12 +1,12 @@
 /* Hàm thuần cho modal Cập nhật sản phẩm (P6) và Tạo nhanh biến thể (P7). Port nguyên văn PUB/sanpham.js + nhap.js,
-   spec ngành là THAM SỐ (specs = {VS_SPEC, SON_SPEC, CT_SPEC, DL_SPEC}). Không React, không gọi API ngoài uploadImg_.
+   spec ngành là THAM SỐ (specs = {VS_SPEC, SON_SPEC, SON2_SPEC, CT_SPEC, DL_SPEC}). Không React, không gọi API ngoài uploadImg_.
    Nguồn: fmtDateTime_ sanpham.js:1988-1993 · btLbl_ 2066-2071 · cbLbl_ 2029-2032 · SP_MAU_CSS / spMauCss_ 2182-2191
    NBT_BM 2203 · spNbtDong_ 2228-2229 · spNhieuBTDan_ 2250-2260 · BT_TRUC 2303-2304 · speField_ 1964-1987 · vsApplyHM_ nhap.js:249-268
    imgSrc1_ nhap.js:350 · downscaleImage_ / readB64_ / uploadImg_ nhap.js:1078-1114, 1232 */
 import { API_BASE } from '../../../api/http'
 import { imgUrl } from '../../../api/files'
 import * as api from '../../../api/qsApi'
-import { coSpec_, specNganh_, nganhCuaSP_ } from '../../../lib/productFields'
+import { chuanNganh_, coSpec_, specNganh_, nganhCuaSP_, ngUI_ } from '../../../lib/productFields'
 import { safeUrl_ } from '../../../lib/format'
 import { spSon2_ } from '../../../lib/catalogFilters'
 
@@ -40,7 +40,9 @@ export function spMauCss_(ten){
 
 // Nhãn phụ của 1 biến thể (sơn: mã / màu / bề mặt / dung tích; vệ sinh: màu / kích thước; đèn: công suất, nhiệt độ, góc, màu)
 export function btLbl_(x){
-  if(x.nganh==='son'||x.nganh==='son2') return [x.ma, x.mauSac, x.raw&&x.raw.be_mat, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
+  if(chuanNganh_(x.nganh)==='son2') return [x.ma, x.mauSac, x.raw&&x.raw.be_mat, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
+  // cửa nội thất: các trục biến thể của CUA_SPEC (cửa: cốt cánh / bề mặt / khung / kiểu mở / màu; phụ kiện: loại / tải trọng / chất liệu / màu)
+  if(x.nganh==='cua'){ var r=x.raw||{}; return [r.cot_canh, r.be_mat, r.khung_bao, r.kieu_mo, r.loai_pk_cua, r.tai_trong, r.chat_lieu, x.mauSac||r.mau_sac].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · '); }
   if(x.nganh==='vs') return [x.mauSac, x.raw&&x.raw.kich_thuoc].map(function(v){ return String(v==null?'':v).trim(); }).filter(Boolean).join(' · ');
   return [x.congSuat,x.nhietDo,x.gocChieu,x.mauSac].map(function(v){ return String(v==null?'':v).trim(); })
     .filter(Boolean).join(' · ');
@@ -69,7 +71,7 @@ export function cbSuggest_(q, me, curId, combo, products, specs){
     hit=(products||[]).filter(function(p){
       return ok(p) && ((p.ten||'')+' '+(p.ma||'')+' '+(p.thuongHieu||'')+' '+(p.hangMuc||'')).toLowerCase().indexOf(q)>=0;
     });
-    hit.sort(function(a,b){ return (nganhCuaSP_(a, specs)===ng?0:1)-(nganhCuaSP_(b, specs)===ng?0:1); });
+    var ngU=ngUI_(me||{}, specs); hit.sort(function(a,b){ return (ngUI_(a, specs)===ngU?0:1)-(ngUI_(b, specs)===ngU?0:1); });   // cùng ngành giao diện (CB tách khỏi công tắc) lên trước
     hit=hit.slice(0,8);
   }
   return {show:true, title:title, hits:hit};
@@ -133,9 +135,10 @@ export function chuQuyen_(raw){
 export function vsApply_(hmRaw, ng, larks, specs){
   var out={};
   if(!specs||!specs.VS_SPEC||!specs.SON_SPEC||!specs.CT_SPEC||!specs.DL_SPEC||!specs.GACH_SPEC) return out;
-  // Sơn test (son2) trùng tên hạng mục với Sơn nước: lấy theo ngành của SP, không để SON_SPEC thắng
-  var SP=ng==='son2' ? specNganh_('son2', specs) : specs.SON_SPEC.chuanHM(hmRaw) ? specs.SON_SPEC : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
-    : (specs.DL_SPEC.chuanHM(hmRaw) ? specs.DL_SPEC : (specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC : specNganh_(ng, specs))));
+  var SON=specNganh_('son2', specs);   // Sơn nước
+  var SP=chuanNganh_(ng)==='son2'||SON.chuanHM(hmRaw) ? SON : (specs.CT_SPEC.chuanHM(hmRaw) ? specs.CT_SPEC
+    : (specs.DL_SPEC.chuanHM(hmRaw) ? specs.DL_SPEC : (specs.GACH_SPEC.chuanHM(hmRaw) ? specs.GACH_SPEC
+    : (specs.CUA_SPEC && specs.CUA_SPEC.chuanHM(hmRaw) ? specs.CUA_SPEC : specNganh_(ng, specs)))));
   if(!SP) return out;
   var hm=SP.chuanHM(hmRaw), cho=hm?SP.labelsOf(hm):SP.ALL;
   larks.forEach(function(lb){

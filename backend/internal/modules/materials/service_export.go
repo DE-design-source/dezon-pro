@@ -182,9 +182,10 @@ func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]
 	}); err != nil {
 		return nil, err
 	}
-	// dòng tiêu đề: h.font / h.fill / h.alignment đặt cho cả dòng lẫn từng ô đã có
+	// dòng tiêu đề: h.font / h.fill / h.alignment đặt cho cả dòng lẫn từng ô đã có. Ghi đủ tên + cỡ font (bản Node bỏ trống):
+	// thiếu tên font thì WPS chọn font khác, chữ Việt vỡ dấu.
 	head, err := f.NewStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Color: "FFFFFF"},
+		Font:      &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11, Family: "Calibri"},
 		Fill:      excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"12324C"}},
 		Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
 	})

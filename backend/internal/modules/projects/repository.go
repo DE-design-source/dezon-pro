@@ -31,4 +31,10 @@ type Repository interface {
 	FindProjData(ctx context.Context, maDA, khoa string) ([]*omap.Map, error)                    // S:1143
 	UpdateProjData(ctx context.Context, maDA, khoa string, row *omap.Map) error                  // S:1144
 	InsertProjData(ctx context.Context, row *omap.Map) error                                     // S:1145
+
+	// chỉ bản Go: ListProjects chỉ gồm các cột ma_da, ten_du_an, ten_ban_nhap, nguoi_tao (supplier_scope.go)
+	ListProjectBriefs(ctx context.Context) ([]*omap.Map, error)
+	// chỉ bản Go (service_stats.go)
+	ListAllProjData(ctx context.Context, keys []string) ([]*omap.Map, error)
+	ListCompanySettingKeys(ctx context.Context, keys []string, khongCongTy bool) ([]*omap.Map, error)
 }

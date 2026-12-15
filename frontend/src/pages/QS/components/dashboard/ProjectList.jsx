@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { listLeads } from '../../../KinhDoanh/api'
 import { useQs } from '../../state/QsData'
-import { useQsStore } from '../../state/store'
+import { useQsStore, getState, viewKey } from '../../state/store'
 import { canTab } from '../../../../services/workSession'
 import { dashSearch_, TT_DU_AN, groupStatus_, groupYear_ } from '../../lib/dashModel.js'
 import { anCount } from '../../lib/lineOwner.js'
@@ -10,7 +10,7 @@ import { openProjDlg } from '../project/projectActions'
 import { useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import { usePhuTrach, setPhuTrach, ptRoles_ } from './ptStore'
-import { statCache, loadStats_ } from '../project/projectStats'
+import { statCache } from '../project/projectStats'
 import ProjectCard from './ProjectCard'
 import { ProjectRow, ProjectTile, BarHeader, BAR_COLS, BAR_DENSITY, barVars } from './ProjectViews'
 import { useFitLevel } from '../common/useFitLevel'
@@ -44,6 +44,9 @@ const saveLs_ = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { /* b�
    · 'qs' phòng QS tự tạo (không khách hàng nào gắn) */
 const SRC_LS = 'qs_dash_src'
 const SRCS = [['', 'Tất cả', 'Tất cả'], ['kd', 'Từ kinh doanh', 'KD'], ['qs', 'Từ phòng QS', 'QS']]
+/* Mã dự án đã gắn khách Kinh doanh, nhớ lần tải gần nhất theo khoá phiên: rời trang quay lại là có ngay, rồi tải bản mới ở nền */
+let kdNho = { k: '', ma: null }
+const kdKey_ = () => viewKey() || '?' + getState().key
 function readSrc_() {
   try { const v = localStorage.getItem(SRC_LS); return SRCS.some(x => x[0] === v) ? v : '' } catch (e) { return '' }
 }
@@ -98,8 +101,6 @@ export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter
   const [tt, setTtSt] = useState(() => { try { const v = localStorage.getItem('qs_dash_tt') || ''; return TT_DU_AN.indexOf(v) >= 0 ? v : '' } catch (e) { return '' } })
   const setTt = v => { setTtSt(v); saveLs_('qs_dash_tt', v) }
   const q = query.toLowerCase().trim()
-  // Mã dự án đã gắn với khách hàng Kinh doanh; null = chưa tải được (ẩn bộ lọc nguồn)
-  const [kdMa, setKdMa] = useState(null)
   /* Nhân sự phụ trách từng dự án (ptStore, dùng chung với hộp Thông tin dự án): quản trị giao / bỏ ở cột Phụ trách, người khác chỉ xem */
   const { map: ptMap, users: ptUsers, canEdit: canEditPt } = usePhuTrach()
   // Không có quyền Kinh doanh thì không gọi /sales/leads (server trả 403, hiện lỗi đỏ ở console)
@@ -108,12 +109,19 @@ export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter
   const kdOk = oSrc && canTab('kinhdoanh', me, congTy)
   const { lines, panelVisible } = useQs()
   const vis = panelVisible('dash')
+  // Mã dự án đã gắn với khách hàng Kinh doanh; kdMa null = chưa có: đang tải (kdCho, giữ chỗ bộ lọc nguồn) hoặc lỗi (ẩn bộ lọc)
+  const kdK = useQsStore(kdKey_)
+  const [kd, setKd] = useState(kdNho)
+  const kdNow = kd.k === kdK ? kd : kdNho.k === kdK ? kdNho : null
+  const kdMa = kdOk && kdNow ? kdNow.ma : null
+  const kdCho = kdOk && !kdNow
   useEffect(() => {
+    if (!kdOk) return undefined
     let off = false
-    if (!kdOk) { setKdMa(null); return undefined }
-    listLeads().then(ls => { if (!off) setKdMa(new Set(ls.map(l => l.maDA).filter(Boolean))) }, () => { if (!off) setKdMa(null) })
+    const xong = ma => { if (!off && kdKey_() === kdK) { kdNho = { k: ma ? kdK : '', ma }; setKd({ k: kdK, ma }) } }
+    listLeads().then(ls => xong(new Set(ls.map(l => l.maDA).filter(Boolean))), () => xong(null))
     return () => { off = true }
-  }, [groups.length, kdOk])
+  }, [groups.length, kdOk, kdK])
   const [src, setSrcSt] = useState(readSrc_)
   const setSrc = v => { setSrcSt(v); saveLs_(SRC_LS, v) }
   const isKd = g => g.drafts.some(d => kdMa.has(d.maDA))
@@ -169,17 +177,8 @@ export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter
   shownRef.current = shown
   useEffect(() => { if (onFilter) onFilter({ groups: shownRef.current, label: fltLb, tt, ttCount, setTt }) }, [shownKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Số dòng + giá trị + nhà cung cấp của bản đang dùng (đọc thẳng dòng đang mở) hoặc bản mới nhất (projectStats, đếm 1 lần / phiên)
-     - chỉ Dạng thanh cần, chỉ đếm các dòng đang vẽ (vẽ thêm thì đếm thêm), chỉ khi Bảng điều khiển đang hiện */
-  const [, setStatVer] = useState(0)   // tăng mỗi khi đếm xong 1 dự án -> vẽ lại
-  const drawn = blocks.reduce((a, b) => a.concat(b.ds), [])
-  const drawnKey = view === 'bar' ? drawn.map(g => g.drafts[g.drafts.length - 1].maDA).join('|') : ''
-  useEffect(() => {
-    if (view !== 'bar' || !vis) return undefined
-    const ctl = new AbortController()
-    loadStats_(drawn.map(g => g.drafts[g.drafts.length - 1]), () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal, front: true })
-    return () => ctl.abort()
-  }, [drawnKey, view, vis])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Số dòng + giá trị + nhà cung cấp của bản đang dùng (đọc thẳng dòng đang mở) hoặc bản mới nhất (projectStats: Bảng điều khiển
+     đọc cho mọi dự án của danh sách rồi vẽ lại) */
   const curSt = useMemo(() => {
     const ls = lines || []
     const m = {}
@@ -217,12 +216,12 @@ export default function ProjectList({ groups: groups0, curMa, onCreate, onFilter
       <div className="qs-dash-list-head" ref={headRef}>
         {/* không tiêu đề "Danh sách dự án" (MarkUp 2026-11-12 15:12): số dự án đã có ở nút nguồn "Tất cả";
             ô tìm đứng ngay sau bộ lọc thời gian, giãn hết chỗ trống để cả thanh nằm 1 hàng */}
-        {kdMa && (
+        {(kdMa || kdCho) && (
           <div className="qs-dash-views qs-dash-src" role="radiogroup" aria-label="Nguồn dự án">
             {SRCS.map(([k, lb, sh]) => (
-              <button key={k || 'all'} type="button" role="radio" aria-checked={src === k}
+              <button key={k || 'all'} type="button" role="radio" aria-checked={(kdMa ? src : '') === k} disabled={kdCho}
                 title={k === 'kd' ? 'Dự án có khách hàng ở trang Kinh doanh gắn vào' : k === 'qs' ? 'Dự án phòng QS tự tạo, chưa gắn khách hàng Kinh doanh' : 'Mọi dự án'}
-                className={`qs-dash-view${src === k ? ' on' : ''}`} onClick={() => setSrc(k)}><span className="lf">{lb}</span><span className="ls">{sh}</span><small>{srcCnt[k]}</small></button>
+                className={`qs-dash-view${(kdMa ? src : '') === k ? ' on' : ''}`} onClick={() => setSrc(k)}><span className="lf">{lb}</span><span className="ls">{sh}</span><small className={kdCho && k ? 'cho' : ''}>{kdCho ? srcCnt[''] : srcCnt[k]}</small></button>
             ))}
           </div>
         )}

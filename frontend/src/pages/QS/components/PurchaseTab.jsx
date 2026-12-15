@@ -37,7 +37,8 @@ import {
    (ncc || thuongHieu || 'Khác'), cùng sản phẩm ở nhiều tầng gộp 1 dòng đơn. % giảm NCC lưu trên dòng (giamGiaNcc),
    % đề xuất lưu ở extra.dxGiam, kế hoạch thanh toán ở projData.mhPay. Gửi đơn / đề xuất qua API; đơn và phiếu đã gửi
    tải lại khi đổi dự án và bằng nút tải lại. Mọi công thức ở lib/purchase.js.
-   Ý định điều hướng (từ thông báo de_xuat*, M13.1): {dxDetail: ma} mở chi tiết phiếu - kể cả khi chưa mở dự án nào. */
+   Ý định điều hướng (từ thông báo de_xuat*, M13.1): {dxDetail: ma} mở chi tiết phiếu - kể cả khi chưa mở dự án nào;
+   từ trang Mua hàng: {donMo: mã đơn} cuộn tới và tô đơn đó ở "Đơn đã gửi". */
 const TAB = 'muahang'
 // Tiến độ hàng của dòng (extra.tienDo); '' = chưa đặt
 const MH_TIEN_DO = ['', 'Đã đặt', 'Đang sản xuất', 'Đang giao', 'Đã nhận đủ', 'Giao thiếu']
@@ -84,6 +85,8 @@ export default function PurchaseTab() {
   const [dx, setDxSt] = useState(loadState)
   const [hmPop, setHmPop] = useState(null)
   const [dxOpen, setDxOpen] = useState(null)
+  const [donHit, setDonHit] = useState(null)   // {ma: mã đơn, da: dự án} vừa mở từ trang Mua hàng
+  const donHitRef = useRef(null)
   const [prodLine, setProdLine] = useState(null)
   const [addFor, setAddFor] = useState(null)
   const [foldTot, setFoldTot] = useState(() => !!foldGet_().totals)
@@ -148,9 +151,17 @@ export default function PurchaseTab() {
   useEffect(() => {
     if (!visible) return
     const it = consumeIntent(TAB)
-    if (it && it.dxDetail) setDxOpen(String(it.dxDetail))
+    if (it && it.dxDetail) { if (off('proposals')) toast('Bạn không có quyền xem phiếu đề xuất'); else setDxOpen(String(it.dxDetail)) }
+    if (it && it.donMo) { if (off('orders')) toast('Bạn không có quyền xem đơn đã gửi'); else setDonHit({ ma: String(it.donMo), da: ma }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, visN])
+  useEffect(() => {
+    if (!donHit || don.ma !== donHit.da || don.loading) return
+    if (donHitRef.current) donHitRef.current.scrollIntoView({ block: 'center' })
+    else { toast('Không tìm thấy đơn ' + donHit.ma + ' trong dự án này (có thể đã bị xoá)'); setDonHit(null) }
+    // chỉ chạy khi mở đơn khác hoặc danh sách đơn vừa tải xong
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [donHit, don.ma, don.loading])
 
   /* dxResolve (muahang.js:383-391): từ tab Mua hàng thì tải lại phiếu của dự án */
   const dxResolve = async (m, approve) => {
@@ -371,7 +382,7 @@ export default function PurchaseTab() {
     setBusyK(key, true)
     try {
       await downloadPost('/export/bang', {
-        ten: 'ĐƠN MUA HÀNG ' + d.maDon + ' — ' + d.ncc + ' — ' + (cur.ten || ''), sheet: 'Don mua hang',
+        ten: 'ĐƠN MUA HÀNG ' + d.maDon + ' — ' + d.ncc + ' — ' + (cur.ten || ''), sheet: 'Don mua hang', font: true,
         cols: [{ label: 'STT' }, { label: 'Mã SP' }, { label: 'Tên sản phẩm' }, { label: 'Thương hiệu' }, { label: 'Vị trí' }, { label: 'ĐVT' }, { label: 'SL', num: true }].concat(anG ? [] : [{ label: 'Đơn giá', num: true }, { label: 'Thành tiền', num: true }]),
         // dòng bị ẩn giá theo người tạo (_an): ô trống, tổng của đơn (an 'chu') bỏ hẳn
         rows: (d.items || []).map((it, k) => ({ cells: [k + 1, it.ma, it.ten, it.thuongHieu, it.khuVuc, it.dvt, it.sl].concat(anG ? [] : [
@@ -473,7 +484,7 @@ export default function PurchaseTab() {
           )}
         </div>
 
-        <div className="qs-po-side">
+        <div className={'qs-po-side' + (donHit && donHit.da === ma ? ' roll' : '')}>
           {moneyEl && (
             <div className="qs-card qs-po-box qs-po-hmbox">
               <div className="qs-po-box-head"><Icon name="layers" size={15} /><b>Hạng mục đã bóc</b><span className="qs-bd-badge">{pad2(n)}</span></div>
@@ -516,9 +527,10 @@ export default function PurchaseTab() {
             {don.ma !== ma
               ? <LoadMsg st={don} onRetry={() => loadDon(ma)} />
               : dons.map(d => {
+                const hit = !!donHit && donHit.da === ma && donHit.ma === d.maDon
                 const buoc = d.trangThai === 'Đã duyệt' ? 'Đã đặt hàng' : (d.trangThai === 'Đã đặt hàng' ? 'Đã nhận hàng' : '')
                 return (
-                  <div key={d.maDon} className="qs-po-order">
+                  <div key={d.maDon} ref={hit ? donHitRef : undefined} className={'qs-po-order' + (hit ? ' hit' : '')}>
                     <div><b>{d.maDon}</b><span className={`qs-po-tt ${MH_TT[d.trangThai] || ''}`}>{d.trangThai || ''}</span></div>
                     <small>{d.ncc} · {(d.items || []).length} SP{noGia || anTong_(d) ? '' : ' · ' + money(d.tongCong) + ' đ'}{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
                     <div className="qs-po-order-meta">

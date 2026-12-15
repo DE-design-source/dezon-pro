@@ -240,7 +240,7 @@ export default function ColorPalette({ line, add = false, onPick, onClose }) {
   )
 }
 
-/* Hỏi chọn màu sau khi thêm dòng Sơn test: hộp giữa màn hình, nền mờ. Chọn màu = mở bảng màu; Để sau / Esc / bấm ra ngoài = để trống.
+/* Hỏi chọn màu sau khi thêm dòng Sơn nước: hộp giữa màn hình, nền mờ. Chọn màu = mở bảng màu; Để sau / Esc / bấm ra ngoài = để trống.
    Enter = Chọn màu (nút được focus sẵn). */
 export function MauAskPop({ ten, onPick, onClose }) {
   const okRef = useRef(null)

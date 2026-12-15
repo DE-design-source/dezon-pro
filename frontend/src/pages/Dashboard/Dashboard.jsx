@@ -7,6 +7,7 @@ import RankTab from './components/RankTab'
 import Dezbot from './components/Dezbot'
 import NotificationBell from '../../components/layout/NotificationBell'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 export default function Dashboard() {
   const { theme, toggleTheme } = useTheme()
@@ -26,10 +27,13 @@ export default function Dashboard() {
       {/* Topbar riêng của Newsfeed (cao 56px, có hai tab chính, ô tìm kiếm, chuông, đổi giao diện, avatar) */}
       <div className="db-topbar">
         {/* Hai tab chính nằm ngay trên thanh đầu trang (bên trái vốn để trống) để nội dung không bị đẩy xuống */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {tabs.map(t => (
-            <button key={t.key} type="button" className={`db-newsfeed-tab${activeTab === t.key ? ' active' : ''}`} onClick={() => setActiveTab(t.key)}>{t.label}</button>
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <SidebarToggle path="/" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {tabs.map(t => (
+              <button key={t.key} type="button" className={`db-newsfeed-tab${activeTab === t.key ? ' active' : ''}`} onClick={() => setActiveTab(t.key)}>{t.label}</button>
+            ))}
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div className="db-search">

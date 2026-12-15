@@ -91,8 +91,8 @@ func (s *Service) ImportCommit(ctx context.Context, a *actor.Actor, products any
 		tenLoi := jsval.S(data.Val(nhanTen))
 		// Ngành có bộ thông số theo hạng mục -> tự nhận theo hạng mục
 		var ngRow string
-		if ng := p.Val("_nganh"); ng == "vs" || ng == "son" || ng == "ct" || ng == "dl" || ng == "gach" || ng == "son2" {
-			ngRow = ng.(string)
+		if ng, _ := p.Val("_nganh").(string); categories.SpecNganh(ng) != nil { // vs, son, ct, dl, gach, son2, cua
+			ngRow = ng
 		} else {
 			ngRow = categories.NganhCua(data.Val(nhanNganh), data.Val(nhanHangMuc))
 		}
@@ -125,6 +125,10 @@ func (s *Service) ImportCommit(ctx context.Context, a *actor.Actor, products any
 			if len(thieu) > 0 {
 				errs = append(errs, omap.Of("i", float64(i), "ten", tenLoi, "error", hm+" thiếu: "+strings.Join(thieu, ", ")))
 				continue
+			}
+			if ngRow == "cua" {
+				cuaBaoHanhNam(data)
+				cuaDvt(macDinh, hm, p.Val("dvt"))
 			}
 		}
 		if err := kiemGia(data); err != nil {

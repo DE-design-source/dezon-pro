@@ -45,6 +45,7 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     const goc = {}
     Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly' && !chu.an(col) && !(COT_GIA[col] && (spLockCol(col) || chu.khoa(col)))) goc[lb] = raw[col] })
     goc['TÊN SẢN PHẨM'] = p.ten
+    if (ng === 'son2') goc['NGÀNH HÀNG'] = 'son2'   // SP gốc còn ngành cũ 'son' / chưa ghi ngành: biến thể mới đóng dấu ngành đang dùng
     if (!chu.an('anh_sp')) goc['ẢNH SẢN PHẨM'] = p.anhTatCa || p.hinhAnh || ''
     // dữ liệu từng biến thể: SP gốc + ô đã nhập (ô trống = giữ giá trị của SP gốc)
     const dOf = r => {
@@ -58,7 +59,7 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     if (!noGia && ds.some(r => !(dOf(r)['GIÁ BÁN LẺ'] > 0))) return setErr('Sản phẩm gốc chưa có giá — nhập Giá bán lẻ cho từng biến thể.')
     // Khoá trùng GIỐNG máy chủ: mã + màu + kích thước / dung tích. Đã có -> bỏ qua (không ghi đè SP cũ)
     const khoa = (ma, m, kt) => spNorm_(ma) + '|' + spNorm_(m) + '|' + spNorm_(kt)
-    const co = {}; (getState().products || []).forEach(x => { if (spSon2_(x) === spSon2_(p)) co[khoa(x.ma, x.mauSac, x.raw && x.raw.kich_thuoc)] = 1 })   // son2 tách khỏi son
+    const co = {}; (getState().products || []).forEach(x => { if (spSon2_(x) === spSon2_(p)) co[khoa(x.ma, x.mauSac, x.raw && x.raw.kich_thuoc)] = 1 })
     const trongDs = {}, tao = [], trung = []
     ds.forEach(r => {
       const d = dOf(r), kk = khoa(d['MÃ SẢN PHẨM'], d['MÀU SẮC'], d['KÍCH THƯỚC'])

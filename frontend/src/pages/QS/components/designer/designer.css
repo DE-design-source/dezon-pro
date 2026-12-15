@@ -147,7 +147,12 @@
 
 /* Ghi danh studio / dự án trong Quá trình làm việc */
 .qs-ntk-kne .lg, .qs-ntk-tl .lg{overflow:hidden;}
-.qs-ntk-kne .lg img, .qs-ntk-tl .lg img{width:100%; height:100%; object-fit:cover; background:#fff;}
+.qs-ntk-kne .lg img, .qs-ntk-tl .lg img{width:100%; height:100%; box-sizing:border-box; padding:10%; object-fit:contain; background:#fff;}
+/* Logo studio (thẻ, đầu trang chi tiết, hộp hồ sơ): hiện đủ (contain) trên nền trắng, lề trong 10%, khung vuông bo góc để logo không bị cắt;
+   ảnh chân dung KTS giữ cover trong khung tròn. Nền trắng cả giao diện tối vì logo thường vẽ cho nền trắng */
+.qs-ntk-card .av.qs-ntk-lgo, .qs-ntk-dav.qs-ntk-lgo{border-radius:12px;}
+.qs-ntk-card .av.qs-ntk-lgo:has(img), .qs-ntk-dav.qs-ntk-lgo:has(img){border:1px solid var(--border);}
+.qs-ntk-card .av.qs-ntk-lgo img, .qs-ntk-dav.qs-ntk-lgo img, .qs-ntk-avup:not(.round) img{box-sizing:border-box; padding:10%; object-fit:contain; background:#fff;}
 .qs-ntk-lk{display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:12px; font-weight:500; color:var(--text-muted);}
 .qs-ntk-lk.ok{color:#15803D;}
 .qs-ntk-lk b{font-weight:700;}
@@ -244,3 +249,4 @@
 .qs-ntk-chips button.qs-ntk-chipmoi{border-style:dashed; border-color:var(--dash-accent-border); color:var(--dash-accent); display:inline-flex; align-items:center; gap:4px;}
 .qs-ntk-chips button.qs-ntk-chipmoi:hover{background:var(--dash-accent-tint);}
 .qs-ntk-dmain .qs-ntk-chips .qs-ntk-chipin{width:200px; height:30px; padding:0 10px; border:1.5px solid var(--dash-accent); border-radius:5px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; outline:none;}
+.qs-pg-head .qs-ntk-dz:disabled{opacity:.55; cursor:default;}

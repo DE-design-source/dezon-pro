@@ -13,6 +13,13 @@ export function varCols_(ng, SPEC, hm) {
   if (ng === 'son' || ng === 'son2') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Mờ'), c('KÍCH THƯỚC', 'Dung tích', 'VD: 5L')]
   if (ng === 'vs') return [mau, c('BỀ MẶT HOÀN THIỆN', 'Bề mặt', 'VD: Bóng'), c('KÍCH THƯỚC', 'Kích thước', 'VD: L580 x W380')]
   if (ng === 'ct' || ng === 'dl') return [mau]
+  /* Cửa nội thất: đúng các cột "Biến thể n" của hạng mục (HM[hm].bt; chưa chọn hạng mục = gộp mọi hạng mục), nhãn theo METRIC */
+  if (ng === 'cua') {
+    if (!SPEC || !SPEC.METRIC) return [mau]
+    const h = SPEC.hmOf ? SPEC.hmOf(hm || '') : null
+    const truc = h && h.bt ? h.bt : (SPEC.gom ? SPEC.gom('bt') : [])
+    return truc.filter(lb => SPEC.METRIC[lb]).map(lb => c(lb, SPEC.METRIC[lb][1], SPEC.METRIC[lb][3] || ''))
+  }
   // phiếu IT #9: thêm Quang thông, CRI, kích thước (đường kính / chiều cao) theo từng biến thể đèn
   return [c('NHIỆT ĐỘ MÀU (K)', 'Nhiệt độ màu (K)', 'VD: 3000'), c('CÔNG SUẤT (W)', 'Công suất (W)', 'VD: 9'), c('GÓC CHIẾU (°)', 'Góc chiếu (°)', 'VD: 36'), mau,
     c('QUANG THÔNG (lm)', 'Quang thông (lm)', 'VD: 650'), c('CRI', 'CRI', 'VD: Ra>90'), c('ĐƯỜNG KÍNH (mm)', 'Đường kính (mm)', 'VD: 90'), c('CHIỀU CAO (mm)', 'Chiều cao (mm)', 'VD: 72')]

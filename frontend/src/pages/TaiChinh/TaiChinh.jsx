@@ -9,6 +9,7 @@ import DeptStaff from '../../components/hr/DeptStaff'
 import { TC_COCAU } from '../../data/pageTabs'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 export default function TaiChinh() {
   const { theme, toggleTheme } = useTheme()
@@ -42,9 +43,9 @@ export default function TaiChinh() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="tc-header">
-        <div className="tc-header-icon">
+        <SidebarToggle className="tc-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
-        </div>
+        </SidebarToggle>
         <span className="tc-header-title">Tài chính</span>
         <div className="hdr-tabs" role="tablist">
           {FIN_CATEGORIES.filter(c => tabHidden.indexOf(c.key) < 0).map(c => (

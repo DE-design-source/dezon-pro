@@ -550,17 +550,25 @@ export function fitA4_(root, pageH, opt) {
   return ds.map(x => x.f)
 }
 
-/* printDoc: CSS của cửa sổ in (khổ theo bgKho_, mặc định A4 ngang; bỏ khung, mỗi trang 1 tờ, ẩn tay kéo cột) */
+/* printDoc: CSS của cửa sổ in (khổ theo bgKho_, mặc định A4 ngang; bỏ khung, mỗi trang 1 tờ, ẩn tay kéo cột).
+   Máy in thật bỏ qua cỡ @page (chỉ theo hướng giấy), nên mỗi .qsd-pg nằm trong .qsd-to = đúng 1 tờ giấy thật (100vw x 100vh lúc in, nguyên khối,
+   không tràn sang tờ sau); giấy nhỏ hơn khổ chọn thì trang tự thu nhỏ cho vừa, canh giữa ngang, giấy đủ khổ giữ 100% (chừa 1mm sai số làm tròn).
+   tan(atan2(a, b)) = tỉ số a / b của hai độ dài, ra số cho scale() */
 export function printCss_(css, kho) {
   const k = kho || bgKho_(null)
   const pgCss = k.k === 'A4L' ? '' : '.qsd-pg{width:' + k.mmW + 'mm;min-height:' + (k.mmH - 1) + 'mm;height:' + (k.mmH - 1) + 'mm}'
   return css
     + '@page{size:' + k.page + ';margin:0}'
     + 'body{margin:0;background:#fff}'
-    + '.qsd-doc{margin:0;display:block}'
-    + '.qsd-pg{border:none;border-radius:0;box-shadow:none;margin:0 auto;page-break-after:always;width:297mm;min-height:209mm;height:209mm;overflow:hidden;padding:16mm 15mm 18mm}'
-    + '.qsd-pg:last-child{page-break-after:auto}'
+    + '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' // in đủ màu nền đã chọn, không để trình duyệt bỏ nền
+    + '.qsd-doc{margin:0;padding:0;display:block;overflow:visible}'
+    + '.qsd-pg{border:none;border-radius:0;box-shadow:none;margin:0 auto;width:297mm;min-height:209mm;height:209mm;overflow:hidden;padding:16mm 15mm 18mm}'
     + '.qsd-qp-foot{left:15mm;right:15mm;bottom:8mm}'
     + '.qsd-qxrsz{display:none}'
     + pgCss
+    + '@media print{'
+    + '.qsd-to{position:relative;width:100%;height:calc(100vh - 1px);overflow:hidden;contain:size;break-inside:avoid;break-after:page}'
+    + '.qsd-to:last-child{break-after:auto}'
+    + '.qsd-to>.qsd-pg{position:absolute;top:0;left:50%;margin:0;transform-origin:0 0;transform:scale(min(1,tan(atan2(100vw,' + (k.mmW - 1) + 'mm)),tan(atan2(100vh,' + (k.mmH - 1) + 'mm)))) translateX(-50%)}'
+    + '}'
 }

@@ -10,13 +10,14 @@
    activeFilterCount 822-831 · catActiveChips_ (thẻ) 841-868 · activeFiltCount_ 886-898 · FLT_REG / vsFltSecs_ / FLT_DEN / FLT_CHUNG /
    fltSecs_ / fltDefShow_ / fltShowMap_ / fltHien_ 913-946 · fltActiveN_ 965-971 · catVarGroups_ / spTenDay_ / catVarLbl_ 2633-2663 */
 import { money, spNorm_ } from './format.js'
-import { nodeName } from './tree.js'
-import { nganhCuaSP_, coSpec_, specNganh_ } from './productFields.js'
+import { nodeName, chuanMuc_, spNodeCodeOf_, ctNodeOf_ } from './tree.js'
+import { nganhCuaSP_, coSpec_, specNganh_, chuanNganh_ } from './productFields.js'
 
 /* Duyệt sản phẩm theo phân cấp (M14.6): SP chưa duyệt không hiện ở Bóc tách và không đưa vào dòng bóc tách được.
    Dòng bóc tách đã có giữ nguyên -> tra cứu dòng cũ (spOfLine_, lnDiff_, giá...) vẫn dùng danh mục đầy đủ. */
 export const SP_CHUA_DUYET_BOC='Sản phẩm chưa được duyệt — không đưa vào bóc tách được';
-export function spBocOk_(p){ return !!(p && p.daDuyet); }
+// công tác (thư viện Xây tô, Thạch cao...) không phải sản phẩm: luật M14.6 chỉ áp cho SP. Trạng thái duyệt riêng của công tác không chặn thêm, như ở Phần thô
+export function spBocOk_(p){ return !!(p && (p.daDuyet || p.laCongTac)); }
 export function spBocList_(products){ return (products||[]).filter(spBocOk_); }
 
 export const WATTS=['3W','5W','7W','9W','11W','12W','15W','17W','20W','25W'];
@@ -48,10 +49,11 @@ export function prodHmuc_(p, specs){ var h=(p&&p.hangMuc)||'';
   var SP=coSpec_(ng)&&specNganh_(ng, specs);
   return (h && SP && SP.chuanHM(h)) || h; }
 export function hmucOptions(products, node, specs){ var s={}, ngF=vsFltNganh_(node);   // đề mục có spec riêng: chỉ liệt kê hạng mục của ngành đó
-  (products||[]).forEach(function(p){ if(ngF&&nganhCuaSP_(p, specs)!==ngF) return; var n=prodHmuc_(p, specs); if(n) s[n]=(s[n]||0)+1; }); return s; }
+  (products||[]).forEach(function(p){ if(ngF&&(nganhCuaSP_(p, specs)!==ngF||!ctNodeOk_(p, node, ngF))) return; var n=prodHmuc_(p, specs); if(n) s[n]=(s[n]||0)+1; }); return s; }
 
-/* Đề mục có bộ thông số riêng: 3.2.5 vệ sinh · 3.2.2 sơn nước · 3.2.2.1 sơn test · 3.2.6.2 công tắc - ổ cắm · 3.2.7 điện lạnh · 3.2.4 gạch ốp lát */
-export const VS_FLT_NODE={'3.2.5':'vs','3.2.2':'son','3.2.2.1':'son2','3.2.6.2':'ct','3.2.7':'dl','3.2.4':'gach'};
+/* Đề mục có bộ thông số riêng: 3.2.5 vệ sinh · 3.2.2 sơn nước (son2) · 3.2.6.2 công tắc - ổ cắm · 3.2.6.3 CB - tủ điện (cũng ngành ct)
+   · 3.2.7 điện lạnh · 3.2.4 gạch ốp lát · 3.2.8.2 cửa nội thất (cửa + phụ kiện cửa) */
+export const VS_FLT_NODE={'3.2.5':'vs','3.2.2':'son2','3.2.6.2':'ct','3.2.6.3':'ct','3.2.7':'dl','3.2.4':'gach','3.2.8.2':'cua'};
 export function vsFltNganh_(node){ return VS_FLT_NODE[node]||''; }
 export function vsFltOn_(node){ return !!vsFltNganh_(node); }
 export function vsFltSpec_(node, specs){ return specNganh_(vsFltNganh_(node)||'vs', specs); }
@@ -63,10 +65,22 @@ export function vsFltHM_(fNhomSet, node, specs){
 }
 export function vsFltKeys_(fNhomSet, node, specs){
   var SP=vsFltSpec_(node, specs), hm=vsFltHM_(fNhomSet, node, specs);
-  if(!hm) return (vsFltNganh_(node)==='son'||vsFltNganh_(node)==='son2')?['BỀ MẶT HOÀN THIỆN','KÍCH THƯỚC']:((vsFltNganh_(node)==='ct')?['LOẠI CẤU KIỆN','MÀU SẮC','KIỂU LẮP ĐẶT']:((vsFltNganh_(node)==='dl')?['LOẠI MÁY','CHẾ ĐỘ VẬN HÀNH','CÔNG NGHỆ MÁY NÉN','MÔI CHẤT LẠNH (GAS)']:((vsFltNganh_(node)==='gach')?['KÍCH THƯỚC','BỀ MẶT HOÀN THIỆN','XƯƠNG GẠCH','CHỐNG TRƠN']:['MÀU SẮC','KIỂU LẮP ĐẶT'])));
+  if(vsFltNganh_(node)==='cua') return cuaFltKeys_(SP, hm);
+  if(!hm) return vsFltNganh_(node)==='son2'?['BỀ MẶT HOÀN THIỆN','KÍCH THƯỚC']:((vsFltNganh_(node)==='ct')?(node==='3.2.6.3'?['SỐ CỰC','DÒNG CẮT NGẮN MẠCH','SỨC CHỨA','KIỂU LẮP ĐẶT']:['LOẠI CẤU KIỆN','MÀU SẮC','KIỂU LẮP ĐẶT']):((vsFltNganh_(node)==='dl')?['LOẠI MÁY','CHẾ ĐỘ VẬN HÀNH','CÔNG NGHỆ MÁY NÉN','MÔI CHẤT LẠNH (GAS)']:((vsFltNganh_(node)==='gach')?['KÍCH THƯỚC','BỀ MẶT HOÀN THIỆN','XƯƠNG GẠCH','CHỐNG TRƠN']:['MÀU SẮC','KIỂU LẮP ĐẶT'])));
   return SP.labelsOf(hm).filter(function(lb){ return SP.METRIC[lb][2]==='sel'; });
 }
-export function vsProds_(products, node, specs){ var ng=vsFltNganh_(node)||'vs'; return (products||[]).filter(function(p){ return nganhCuaSP_(p, specs)===ng; }); }
+/* Cửa nội thất: lọc theo các trục biến thể (bt) của hạng mục - có cả Màu sắc dù nhập tự do; chọn đúng 1 hạng mục thì thêm
+   các thông số dạng chọn còn lại (độ dày, tiêu chuẩn, xuất xứ...). Chưa chọn hạng mục: trục biến thể của cả cửa và phụ kiện */
+function cuaFltKeys_(SP, hm){
+  if(!SP || !SP.gom) return [];
+  if(!hm) return SP.gom('bt');
+  var bt=(SP.HM[hm]&&SP.HM[hm].bt)||[];
+  return bt.concat(SP.labelsOf(hm).filter(function(lb){ return bt.indexOf(lb)<0 && SP.METRIC[lb][2]==='sel'; }));
+}
+// ngành ct chia 2 đề mục (3.2.6.2 công tắc - ổ cắm, 3.2.6.3 CB - tủ điện): chỉ lấy SP của đúng đề mục đang xem, xét theo hạng mục
+// (như ngUI_: CB ở 3.2.6.3, còn lại 3.2.6.2) để SP chưa có / sai "muc" vẫn vào đúng chỗ
+function ctNodeOk_(p, node, ng){ return ng!=='ct' || ctNodeOf_((p&&(p.hangMuc||(p.raw&&p.raw.hang_muc)))||'')===node; }
+export function vsProds_(products, node, specs){ var ng=vsFltNganh_(node)||'vs'; return (products||[]).filter(function(p){ return nganhCuaSP_(p, specs)===ng && ctNodeOk_(p, node, ng); }); }
 export function vsFltCount_(fVs){ var n=0, f=fVs||{}; Object.keys(f).forEach(function(c){ if(Object.keys(f[c]).some(function(v){ return f[c][v]; })) n++; }); return n; }
 export function vsFltMatch_(p, fVs){
   var f=fVs||{};
@@ -122,8 +136,8 @@ export function favCount_(products){ return (products||[]).filter(function(p){ r
 
 /* ═══ GOM BIẾN THỂ VỀ CẠNH NHAU ═══ nhóm do người dùng tự đặt (nhomBT) đứng trước, chưa gom thì theo MÃ SP */
 // cùng mã nhưng khác thương hiệu (phiếu IT #19) là 2 sản phẩm riêng, không gộp thành biến thể
-// Sơn test (son2) chép từ Sơn nước cùng mã + hãng: tách nhóm theo ngành, khoá của ngành khác giữ nguyên
-export function spSon2_(p){ return String((p&&p.nganh)||'').trim()==='son2'; }
+// SP sơn nước: ngành son2, hoặc son của SP cũ (cùng một ngành, chung nhóm biến thể)
+export function spSon2_(p){ return chuanNganh_(String((p&&p.nganh)||'').trim())==='son2'; }
 export function spVarKey_(p){ var ma=spNorm_(p.ma||''); var k=spNorm_(p.nhomBT||'')||(ma&&p.thuongHieu?ma+'|'+spNorm_(p.thuongHieu):ma)||spNorm_(p.ten||''); return k&&spSon2_(p)?k+'|son2':k; }
 export function spNum1_(v){ var m=String(v==null?'':v).match(/-?\d+(?:[.,]\d+)?/); return m?parseFloat(m[0].replace(',','.')):-1; }
 export function spGroupVariants_(list){
@@ -191,7 +205,7 @@ export function filteredProducts(st, specs){
     if(usedKeys){ var uk=String(p.ma||p.ten||'').toLowerCase().trim(); if(!usedKeys[uk]) return false; }
     if(brandSel.length && brandSel.indexOf(p.thuongHieu)<0) return false;   // thương hiệu: chọn nhiều
     if(q && (p.ten+' '+p.ma+' '+p.thuongHieu+' '+(p.ncc||'')+' '+(p.nhom||'')).toLowerCase().indexOf(q)<0) return false;
-    if(dk){ var muc=String(p.muc||'').toLowerCase().trim(); if(muc.indexOf(dk)<0) return false; }   // lọc theo cột "Mục"
+    if(dk){ var muc=String((spNodeCodeOf_(p)&&nodeName(spNodeCodeOf_(p)))||chuanMuc_(p.muc)||'').toLowerCase().trim(); if(muc.indexOf(dk)<0) return false; }   // lọc theo cột "Mục"
     var pr=Number(p.donGiaBan)||0; if(mn&&pr<mn) return false; if(mx&&pr>mx) return false;
     if(isVS) return vsFltMatch_(p, st.fVs);   // đề mục có spec: lọc theo thông số ngành, KHÔNG áp bộ lọc đèn còn sót
     if(watts.length){ var pw=splitVals(p.congSuat); if(!pw.some(function(x){return watts.indexOf(x)>=0;})) return false; }
@@ -241,7 +255,7 @@ export function catActiveTags_(st, specs, SP_COL2LABEL_){
   if(vsFltOn_(st.node)){
     Object.keys(st.fVs||{}).forEach(function(col){ var v=Object.keys(st.fVs[col]).filter(function(x){ return st.fVs[col][x]; });
       var SP=vsFltSpec_(st.node, specs), VS=specs&&specs.VS_SPEC, lb=(SP_COL2LABEL_||{})[col];
-      var m=(SP&&SP.METRIC[lb])||(VS&&VS.METRIC[lb]);
+      var m=(SP&&SP.METRIC[lb])||(VS&&VS.METRIC[lb])||(SP&&metricOfCol_(SP, col));
       if(v.length) tag(m?m[1]:col, v.length>2?(v.length+' giá trị'):v.join(', '), 'vs:'+col); });
   } else
   [['fWatt','Công suất'],['fKelvin','Nhiệt độ'],['fAngle','Góc chiếu'],['fCRI','CRI'],['fIP','IP'],['fVolt','Điện áp']]
@@ -253,6 +267,9 @@ export function catActiveTags_(st, specs, SP_COL2LABEL_){
     tag('Khoảng giá', (st.min?money(st.min):'0')+' – '+(st.max?money(st.max):'∞'), 'gia');
   return out;
 }
+
+// nhãn spec của 1 cột DB (cột riêng của ngành mới chưa có trong bảng nhãn chung dbLabelMaps_)
+function metricOfCol_(SP, col){ var lb=Object.keys(SP.METRIC||{}).filter(function(k){ return SP.METRIC[k][0]===col; })[0]; return lb?SP.METRIC[lb]:null; }
 
 /* ═══ BẢNG "BỘ LỌC": khối nào hiện trên panel ═══ */
 export const FLT_REG=[['watt','Công suất'],['kelvin','Nhiệt độ màu'],['angle','Góc chiếu sáng'],

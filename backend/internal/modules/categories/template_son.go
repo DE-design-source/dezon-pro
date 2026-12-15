@@ -11,7 +11,7 @@ import (
 // sonCotMau = cotMau(hm) của son-template.js; hm rỗng = file gộp mọi hạng mục.
 func sonCotMau(hm string) []cot { return sonCotMauOf(specs.SON, hm) }
 
-// sonCotMauOf: cột file mẫu của Sơn nước (specs.SON) hoặc Sơn nước test (specs.SON2, chỉ bản Go).
+// sonCotMauOf: cột file mẫu của Sơn nước cũ (specs.SON) hoặc Sơn nước (specs.SON2, chỉ bản Go).
 func sonCotMauOf(sp *specs.Spec, hm string) []cot {
 	cols := cotDau(16, 18, 16)
 	for _, lb := range metricCua(sp, hm) {
@@ -50,9 +50,9 @@ func BuildSonTemplate(hangMuc any) ([]byte, error) {
 	return buildSonTemplateOf(specs.SON, hangMuc, "SƠN NƯỚC", "Sơn nước")
 }
 
-// BuildSon2Template: file mẫu ngành Sơn nước test · sản phẩm (son2, chỉ bản Go) - cùng khuôn Sơn nước, thêm khối định mức.
+// BuildSon2Template: file mẫu ngành Sơn nước (son2, chỉ bản Go) - cùng khuôn file của son, thêm khối định mức.
 func BuildSon2Template(hangMuc any) ([]byte, error) {
-	return buildSonTemplateOf(specs.SON2, hangMuc, "SƠN NƯỚC TEST", "Sơn nước test · sản phẩm")
+	return buildSonTemplateOf(specs.SON2, hangMuc, "SƠN NƯỚC", "Sơn nước")
 }
 
 // buildSonTemplateOf: tieuDe = tên ngành IN HOA trên tiêu đề sheet hướng dẫn, tenNganh = tên ngành ở ô chọn ngành của Nhập dữ liệu.
@@ -124,6 +124,3 @@ func SonTemplateName(hangMuc any) string {
 	}
 	return b.String()
 }
-
-// Son2TemplateName: tên file tải về của file mẫu son2 = tên file Sơn nước + "-test" (vd "Mau-nhap-son-nuoc-test").
-func Son2TemplateName(hangMuc any) string { return SonTemplateName(hangMuc) + "-test" }

@@ -61,7 +61,14 @@
 > `admin` | `subadmin` | `staff`, bộ quyền jsonb cùng dạng `access_grants.grants`. `users` thêm `custom_role_id` (`vai_tro_id`, uuid null,
 > khoá ngoại `fk_users_custom_role_id` -> `access_roles` ON DELETE RESTRICT, index `idx_users_custom_role_id`); tài khoản gắn vai trò có quyền
 > = trần công ty ∩ quyền vai trò. `users.company_id` lại cho NULL (bỏ NOT NULL của 0086): tài khoản "Chưa thuộc công ty"; tài khoản không phải
-> super chưa thuộc công ty vẫn không đăng nhập được. CHƯA chạy trên database nào; `infra/db/schema.sql` đã sửa tay theo migration.
+> super chưa thuộc công ty vẫn không đăng nhập được. Đã chạy trên `qspro_gotest`, `qspro_en2`; `infra/db/schema.sql` cập nhật theo.
+> Cập nhật 2026-12-14 (0089, roadmap N45): ngành `son2` (tên cũ "Sơn nước test") thành Sơn nước 3.2.2, thay `son` cũ. Bảng `public` không đổi cấu trúc, chỉ chuyển dữ liệu:
+> dòng bóc tách 3.2.2.1 về 3.2.2 (tên đề mục "Sơn test" -> "Sơn nước"). Sản phẩm `son`, hoặc chưa đóng dấu ngành mà hạng mục là hạng mục sơn:
+> đã có bản `son2` trùng khoá (công ty, mã, 5 trục biến thể, hãng, nhà cung cấp) thì combo, yêu thích, dòng bóc tách trỏ sang bản `son2`, bản cũ cất ở `quarantine`;
+> chưa có (hoặc sản phẩm không có mã / công ty) thì đổi ngành tại chỗ thành `son2`, giữ nguyên id. Hai bảng mới `quarantine.products`, `quarantine.product_paint_specs` = các cột của bảng gốc
+> + `quarantine_reason`, `quarantined_at` (khoá chính `id` / `product_id`, không khoá ngoại). Migration dừng lại, không đổi gì, nếu còn quyền đặt riêng cho 3.2.2.1
+> (`access_grants`, `access_roles`, `access_owner_grants`) hoặc dự án có VAT riêng cho 3.2.2.1 (`project_data_entries`, khoá `vatHm`): bỏ đặt riêng rồi chạy lại.
+> Đã chạy trên `qspro_gotest` (cất 0 sản phẩm), `qspro_en2` (cất 149); production chưa chạy. `infra/db/schema.sql` cập nhật theo `pg_dump --schema-only` của `qspro_gotest`.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 

@@ -4,6 +4,7 @@ import './ChamCong.css'
 import './hr/hr.css'
 import { useTheme } from '../../hooks/useTheme'
 import Icon from '../../components/ui/Icon'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import {
   HR_TODAY, EMPTY_EMPLOYEE, syncDepts, syncAttendance, syncSites, syncCompanyName, addDaysIso,
   deptOf, monthlySummary, MONTHS, MOTHER_KEY, PARENT_COMPANY, HOLDING, HOLDING_KEY } from '../../data/hrData'
@@ -607,7 +608,7 @@ function ChamCongPage() {
         style={{ '--ai-panel-width': `${aiWidth}px` }}
       >
         <div className={`cc-header fit-${navFit}`}>
-          <div className="cc-header-icon"><Icon name="users" size={16} /></div>
+          <SidebarToggle className="cc-header-icon"><Icon name="users" size={16} /></SidebarToggle>
           <span className="cc-header-title">Nhân sự (HR)</span>
           <nav className="hdr-tabs cc-hdr-mods" aria-label="Phân hệ HR" ref={modNavRef}>
             {shownMods.map(m => (

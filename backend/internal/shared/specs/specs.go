@@ -80,7 +80,7 @@ var son2JSON []byte
 
 // Spec: toàn bộ export của một file *-spec.js.
 type Spec struct {
-	Name string    // "vs" | "son" | "ct" | "dl" | "gach" | "son2"
+	Name string    // "vs" | "son" | "ct" | "dl" | "gach" | "son2" | "cua" (cua.go)
 	Data *omap.Map // mọi export không phải hàm, đúng thứ tự khoá của object api
 
 	Metric   *omap.Map
@@ -104,7 +104,7 @@ var (
 	CT   = load("ct", ctJSON)
 	DL   = load("dl", dlJSON)
 	GACH = load("gach", gachJSON)
-	// SON2: Sơn nước test · sản phẩm (chỉ bản Go) = mọi thông số Sơn nước + khối định mức / độ phủ
+	// SON2: Sơn nước, thay SON (chỉ bản Go) = mọi thông số của SON + khối định mức / độ phủ
 	SON2 = load("son2", son2JSON)
 )
 

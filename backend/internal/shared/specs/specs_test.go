@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"qspro-backend/internal/shared/jsval"
@@ -42,6 +43,8 @@ func byName(t *testing.T, name string) *Spec {
 		return GACH
 	case "son2":
 		return SON2
+	case "cua":
+		return CUA
 	}
 	t.Fatalf("spec lạ: %q", name)
 	return nil
@@ -49,7 +52,7 @@ func byName(t *testing.T, name string) *Spec {
 
 // Ghi lại Data phải ra đúng từng byte của JSON.stringify bên Node: thứ tự khoá không đổi qua nhúng + giải mã.
 func TestDataRoundTrip(t *testing.T) {
-	for name, raw := range map[string][]byte{"vs": vsJSON, "son": sonJSON, "ct": ctJSON, "dl": dlJSON, "gach": gachJSON, "son2": son2JSON} {
+	for name, raw := range map[string][]byte{"vs": vsJSON, "son": sonJSON, "ct": ctJSON, "dl": dlJSON, "gach": gachJSON, "son2": son2JSON, "cua": cuaJSON} {
 		got, err := omap.Marshal(byName(t, name).Data)
 		if err != nil {
 			t.Fatal(err)
@@ -61,7 +64,7 @@ func TestDataRoundTrip(t *testing.T) {
 }
 
 func TestDerivedLists(t *testing.T) {
-	for _, s := range []*Spec{VS, SON, CT, DL, GACH, SON2} {
+	for _, s := range []*Spec{VS, SON, CT, DL, GACH, SON2, CUA} {
 		if !reflect.DeepEqual(s.HangMuc, s.HM.Keys()) {
 			t.Errorf("%s: HANG_MUC khác Object.keys(HM)", s.Name)
 		}
@@ -76,7 +79,7 @@ func TestDerivedLists(t *testing.T) {
 		}
 	}
 	if VS.Muc != "" || SON.Muc == "" || CT.Muc == "" || SON.TenTk == "" || CT.Opt == nil || VS.Opt != nil || DL.Muc != "Điện lạnh" || DL.Opt == nil || GACH.Muc != "Ốp lát" || GACH.Opt == nil ||
-		SON2.Muc != "Sơn test" || "IX. "+SON2.TenTk != SON.TenTk {
+		SON2.Muc != "Sơn nước" || "IX. "+SON2.TenTk != SON.TenTk || CUA.Muc != "Cửa nội thất" || CUA.Opt == nil {
 		t.Error("MUC / TEN_TK / OPT không đúng spec")
 	}
 }
@@ -209,7 +212,7 @@ func TestSourceMatchesGenerated(t *testing.T) {
 	}
 }
 
-// Sơn nước test (son2, chỉ bản Go): cùng hạng mục với Sơn nước, giữ mọi thông số Sơn nước (cùng cột DB),
+// Sơn nước (son2, chỉ bản Go): cùng hạng mục với Sơn nước cũ (son), giữ mọi thông số của son (cùng cột DB),
 // thêm 11 thông số định mức / độ phủ nối sau khối chính; dung môi bỏ khối định mức nhưng giữ phân khúc, vai trò.
 func TestSon2(t *testing.T) {
 	if !reflect.DeepEqual(SON2.HangMuc, SON.HangMuc) {
@@ -247,5 +250,52 @@ func TestSon2(t *testing.T) {
 	}
 	if SON2.MetricLabel("ĐỘ PHỦ") != "Độ phủ gốc (TDS)" || SON.MetricLabel("ĐỘ PHỦ") != "Độ phủ" {
 		t.Error("nhãn hiển thị ĐỘ PHỦ: son2 là Độ phủ gốc (TDS), Sơn nước giữ Độ phủ")
+	}
+}
+
+// Cửa nội thất (cua, chỉ bản Go, file mẫu An Cường): 2 hạng mục; nhãn trùng ngành khác phải cùng cột DB;
+// mọi nhãn của chinh / tk / bt / req có trong METRIC, trục biến thể (bt) nằm trong chinh; ALIAS trỏ tới nhãn có thật.
+func TestCua(t *testing.T) {
+	if !reflect.DeepEqual(CUA.HangMuc, []string{"Cửa nội thất", "Phụ kiện cửa"}) {
+		t.Errorf("HANG_MUC = %v", CUA.HangMuc)
+	}
+	for _, sp := range []*Spec{VS, SON, CT, DL, GACH, SON2} {
+		for _, lb := range CUA.All {
+			if c := sp.MetricCol(lb); c != "" && c != CUA.MetricCol(lb) {
+				t.Errorf("%s: cua -> %q, %s -> %q (nhãn trùng phải cùng cột)", lb, CUA.MetricCol(lb), sp.Name, c)
+			}
+		}
+	}
+	for _, hm := range CUA.HangMuc {
+		chinh := map[string]bool{}
+		for _, lb := range CUA.HMList(hm, "chinh") {
+			chinh[lb] = true
+		}
+		for _, k := range []string{"chinh", "tk", "bt", "req", "dong"} {
+			if len(CUA.HMList(hm, k)) == 0 {
+				t.Errorf("%s: thiếu %s", hm, k)
+			}
+			for _, lb := range CUA.HMList(hm, k) {
+				if k != "dong" && CUA.MetricCol(lb) == "" {
+					t.Errorf("%s.%s: nhãn %q không có trong METRIC", hm, k, lb)
+				}
+				if k == "bt" && !chinh[lb] {
+					t.Errorf("%s: trục biến thể %q phải nằm trong chinh", hm, lb)
+				}
+			}
+		}
+		if CUA.ChuanHM(BoDau(hm)) != hm || CUA.HmOf(hm) == nil {
+			t.Errorf("chuanHM(%q) sai", hm)
+		}
+	}
+	al := jsval.AsMap(CUA.Data.Val("ALIAS"))
+	for _, k := range al.Keys() {
+		lb := jsval.AsString(al.Val(k))
+		if CUA.MetricCol(lb) == "" && !slices.Contains(CUA.Chung, lb) {
+			t.Errorf("ALIAS %q -> %q không phải nhãn của cua", k, lb)
+		}
+	}
+	if VS.ChuanHM("Cửa nội thất") != "" || GACH.ChuanHM("Phụ kiện cửa") != "" || CT.ChuanHM("Phụ kiện cửa") != "" {
+		t.Error("tên hạng mục cửa trùng hạng mục ngành khác")
 	}
 }

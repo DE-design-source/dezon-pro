@@ -12,6 +12,7 @@ import {
 } from '../api/http'
 import { qsToast, qsConfirm, qsCloseDialogs } from '../components/common/dialogs'
 import { recalcLine_ } from '../lib/calc.js'
+import { chuanNode_ } from '../lib/tree.js'
 import { lineOwnerAn, lineAnChan, MSG_AN_DOI } from '../lib/lineOwner.js'
 import { projDataLoad_, projDataFlush_, projDataReset_, projDataSet_, projDataFetch_, projDataApply_ } from './projData'
 import { qbRecentPush_ } from './useRecentNodes'
@@ -41,6 +42,7 @@ const dataInit = () => ({
   congTac: [], ctStatus: 'idle', ctError: '',
   notifUnread: 0,
   syncing: false,   // đang vẽ từ bản đệm, chờ bản mới (khoá ghi) - boot()
+  bootOld: null,    // {at, busy}: đang xem bản đệm lưu lúc at mà tải bản mới lỗi (vẫn khoá ghi); busy = đang thử lại
   hist: {}, histVer: 0,
   poSeq: 0,         // tăng khi trạng thái đơn mua đổi ngoài tab Mua hàng (Dezbot) -> PurchaseTab tải lại "Đơn đã gửi"
 })
@@ -224,6 +226,8 @@ export function detach() {
     if (mounted) return
     stopNotifPoll()
     projDataFlush_()
+    // đang xem bản đệm vì tải lỗi: rời trang thì mở khoá ghi cho các trang khác, lần mở /qs sau nạp lại
+    if (S.bootOld && !S.bootOld.busy) { setWriteLock(''); bootPromise = null; setState({ boot: 'idle', syncing: false, bootOld: null }) }
     ctl.abort()
     qsCloseDialogs()
   }, 0)
@@ -231,6 +235,17 @@ export function detach() {
 
 /* ---------- Phiên ---------- */
 const keyNow = () => readToken() + '|' + readViewAs()
+/* Tài khoản + công ty + vai trò: quản trị chuyển tài khoản sang công ty / vai trò khác thì token vẫn giữ nguyên, nên khoá bản đệm
+   phải có thêm phần này */
+const whoOf_ = me => (me ? [me.id, me.congTyId, me.role].map(v => String(v == null ? '' : v)).join('|') : '')
+/* GET /auth/me (hoặc đăng nhập) trả tài khoản / công ty / vai trò khác lần trước trên máy này: xoá bản đệm; trang đang mở mà cùng token
+   thì bỏ cả dữ liệu đang giữ (resetForKey gọi ngay sau đó) */
+const WHO_LS = 'qs_bootWho'
+function whoCheck_(me) {
+  const w = cacheKey(whoOf_(me)), cu = readLs(WHO_LS)
+  if (cu !== w) { if (cu) bootCacheClear_(); writeLs(WHO_LS, w) }
+  if (S.me && S.key === keyNow() && whoOf_(S.me) !== whoOf_(me)) setState({ key: '', me: null })
+}
 
 /* Đổi tài khoản / công ty xem: bỏ dữ liệu cũ, giữ mã dự án + hạng mục để mở lại nếu vẫn còn */
 function resetForKey(keepCur) {
@@ -265,6 +280,7 @@ export function startSession() {
   }
   setState({ auth: 'checking', bootStep: 'Đang xác thực tài khoản…' })
   sessionPromise = api.me(ctl.signal).then(u => {
+    whoCheck_(u)
     resetForKey(true)
     ownCt = u.congTy || null
     setState({ me: u, congTy: effCongTy_(u, ownCt, readViewAs()), auth: 'ready', loginMsg: '', viewAs: readViewAs() })
@@ -289,6 +305,7 @@ export function retrySession() { sessionPromise = null; return startSession() }
    đổi token / công ty xem thì bỏ dữ liệu cũ; /qs đang mở thì nạp ngay, không thì lần attach() sau startSession() boot luôn */
 export function adoptSession(me, congTy) {
   if (!me) return
+  whoCheck_(me)
   if (S.key !== keyNow()) sessionPromise = null
   resetForKey(true)
   ownCt = congTy || null
@@ -368,30 +385,48 @@ function stampSet_(k, s) {
 function bootCacheClear_() { stampSet_('', ''); return cacheClear() }
 const settle_ = p => p.then(r => ({ r }), e => ({ e }))   // lời hứa chạy trước, chờ sau: không để lỗi "chưa ai bắt"
 const unwrap_ = o => { if (o.e) throw o.e; return o.r }
+/* Khoá bản đệm: k = token|công ty "xem như", me = tài khoản của phiên (whoOf_), d = dấu vết mục bị bỏ */
+const ckOf_ = (k, me, d) => cacheKey(k + '|' + whoOf_(me) + (d ? '|' + d : ''))
+/* Khoá của số liệu trang nhớ trong bản đệm (bootCache viewGet / viewPut): phiên + công ty đang xem + mục bị bỏ, như bản khởi động.
+   null = chưa đăng nhập / chưa biết quyền: không đọc, không ghi bản đệm */
+export function viewKey() {
+  const d = S.me && S.key === keyNow() ? accessDeny() : null
+  return d === null ? null : ckOf_(keyNow(), S.me, d)
+}
+/* Tab khác vừa đổi token / công ty "xem như": lời gọi của tab này đã đi theo phiên kia, không còn khớp khung đang hiện */
+export const sessionMoved = () => !!S.key && S.key !== keyNow()
+/* Lỗi do mạng / máy chủ bận (không phải bị từ chối): giữ được số cũ đang hiện */
+const isDown_ = e => !!e && (e.name === 'QsUnreachableError' || e.status >= 500 || e.status === 429 || e.status === 408)
 let bootPromise = null
 export function boot(force, soft) {
   if (bootPromise && !force) return bootPromise
   const sig = ctl.signal
-  const myKey = S.key
+  const myKey = S.key, me = S.me
   // khoá đệm theo token + công ty THẬT đang gửi đi (keyNow), không theo S.key có thể đã cũ (đa tab, super đổi "xem như")
   const realKey = keyNow()
   // ... và theo danh sách mục bị bỏ (máy chủ bớt số nhạy cảm theo đó); chưa biết (null) thì không dùng bản đệm
   const deny = accessDeny()
-  const ckOf = d => cacheKey(realKey + (d ? '|' + d : ''))
-  const mine = () => S.key === myKey && keyNow() === realKey
+  const ckOf = d => ckOf_(realKey, me, d)
+  const mine = () => S.key === myKey && keyNow() === realKey && whoOf_(S.me) === whoOf_(me)
   /* Có bản đệm IndexedDB (bootCache.js) của đúng phiên + dự án đang nhớ -> vẽ ngay rồi tải bản mới ở nền. Trong lúc chờ:
      syncing = true (QS.jsx phủ lớp chặn bấm / gõ / phím tắt trên vùng nội dung) và KHOÁ GHI ở tầng API (http.js setWriteLock)
      để không thao tác nào dựa trên dữ liệu cũ. Bản mới về thì THAY TOÀN BỘ (dự án, danh mục, dòng của ĐÚNG dự án đang hiện,
-     xoá lịch sử hoàn tác), mở khoá ghi, nạp projData, rồi mới bỏ lớp chặn. Lỗi / huỷ: như khi không có đệm
-     (huỷ -> 'idle' để lần mở /qs sau nạp lại; lỗi -> thẻ lỗi + Thử lại). Mọi bước kiểm phiên còn đúng (mine). */
+     xoá lịch sử hoàn tác), mở khoá ghi, nạp projData, rồi mới bỏ lớp chặn. Huỷ -> 'idle' để lần mở /qs sau nạp lại.
+     Mạng / máy chủ lỗi: giữ bản đệm đang vẽ, vẫn khoá, báo giờ lưu + Thử lại (bootOld); lỗi khác hoặc chưa vẽ được gì -> thẻ lỗi.
+     Mọi bước kiểm phiên còn đúng (mine). */
   let shown = false
-  const unlock = () => { if (shown && mine()) { setWriteLock(''); setState({ syncing: false }) } }
+  let luuLuc = 0   // giờ lưu của bản đệm đang vẽ
+  const unlock = () => { if (shown && mine()) { setWriteLock(''); setState({ syncing: false, bootOld: null }) } }
   bootPromise = (async () => {
     const remembered = (S.cur && S.cur.maDA) || readSs('qs_cur') || null
     if (soft && S.boot === 'ready') {   // tải lại ngầm khi quyền mục đổi (reloadForDeny_): giữ màn đang mở, chặn thao tác như khi vẽ từ đệm
       shown = true
       setWriteLock('Quyền vừa thay đổi, đang tải lại dữ liệu, thử lại sau giây lát')
-      setState({ syncing: true })
+      setState({ syncing: true, bootOld: null })
+    } else if (S.boot === 'ready' && S.bootOld) {   // Thử lại khi đang xem bản đệm: giữ màn đang mở
+      shown = true
+      luuLuc = S.bootOld.at
+      setState({ bootOld: { at: luuLuc, busy: true } })
     }
     /* Gửi /bootstrap NGAY, song song với đọc + vẽ bản đệm (vài chục MB, vài giây). Kèm stamp = dấu bản đệm đang có (nhớ ở
        localStorage để có trước khi đọc xong IndexedDB): máy chủ thấy dự án + danh mục không đổi thì chỉ trả {unchanged}.
@@ -407,6 +442,7 @@ export function boot(force, soft) {
       if (c && cc && c.cur === cc.maDA && Array.isArray(c.lines)) {
         shown = true
         fromCache = c
+        luuLuc = c.savedAt
         setWriteLock('Đang đồng bộ dữ liệu mới nhất, thử lại sau giây lát')
         setState({ projects: c.projects, products: c.products, cur: cc, lines: c.lines, syncing: true })
         writeSs('qs_cur', cc.maDA)
@@ -481,6 +517,7 @@ export function boot(force, soft) {
   })().catch(e => {
     if (!mine()) return   // boot của phiên / công ty cũ: không đụng khoá, trạng thái của boot mới
     bootPromise = null
+    if (luuLuc && S.boot === 'ready' && isDown_(e)) { setState({ bootOld: { at: luuLuc, busy: false } }); return }
     unlock()
     if (isAbort(e)) { setState({ boot: 'idle' }); return }
     if (e && e.name === 'QsAuthError') return
@@ -494,7 +531,7 @@ export function retryBoot() { bootPromise = null; return boot(true) }
 export function hmGet_() { return S.hmNode || '' }
 /* from: 'sp' | 'bg' | 'init' | ... (tab gọi) — tab Xuất báo giá / Danh sách SP đọc hmFrom để làm đúng như hmSet_ */
 export function setHmNode(code, from) {
-  code = String(code || '')
+  code = String(chuanNode_(code) || '')
   if (code) qbRecentPush_(code)
   writeLs('qs_hm', code)
   const patch = { hmNode: code, hmFrom: from || '' }
@@ -503,12 +540,13 @@ export function setHmNode(code, from) {
 }
 /* Chọn đề mục trên cây Bóc tách (PUB/app.js:1592) */
 export function setNode(code) {
-  code = String(code || '') || DEFAULT_NODE
+  code = String(chuanNode_(code) || '') || DEFAULT_NODE
   qbRecentPush_(code)
   setState({ node: code })
 }
 function hmInit_() {
-  const luu = readLs('qs_hm')
+  const cu = readLs('qs_hm'), luu = chuanNode_(cu)
+  if (luu !== cu) writeLs('qs_hm', luu)   // mã đề mục đã gộp (3.2.2.1 -> 3.2.2): ghi lại trước vì Danh sách SP đọc thẳng khoá này
   setState({ hmNode: luu || S.node || '' })
   if (luu) setHmNode(luu, 'init')
 }

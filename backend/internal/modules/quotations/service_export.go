@@ -3,7 +3,9 @@ package quotations
 import (
 	"context"
 	"encoding/base64"
+	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -139,7 +141,11 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 	c.fill(mauNavy2)
 	ws.row(r).ht = 30
 	r++
-	for _, t := range []string{"[Tư vấn thiết kế, thi công chuyên nghiệp]", plus("Mã báo giá số : ", jsval.Or(p.Val("maBaoGia"), ""))} {
+	maBG := jsval.Or(p.Val("maBaoGia"), "")
+	if o != nil && o.ma != "" {
+		maBG = o.ma // mã · phiên bản · ngày như bản in
+	}
+	for _, t := range []string{"[Tư vấn thiết kế, thi công chuyên nghiệp]", plus("Mã báo giá số : ", maBG)} {
 		ws.merge(r, 1, r, ncol)
 		c := ws.cell(r, 1)
 		c.set(t)
@@ -220,7 +226,7 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 		return stt
 	}
 	if ncol == 6 {
-		buildCoverM1(ws, sorted, cost, total, r, noOf)
+		buildCoverM1(ws, sorted, cost, total, r, noOf, o.vatBia)
 		return
 	}
 	for _, cv := range sorted {
@@ -258,7 +264,11 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 		default:
 			pctCell.set(0.0)
 		}
-		pctCell.numFmt("0.0%")
+		if o != nil {
+			pctCell.numFmt("0.00%") // 2 số lẻ như bản in
+		} else {
+			pctCell.numFmt("0.0%")
+		}
 		pctCell.align(xAlign{H: "right"})
 		pctCell.font(xFont{Name: "Arial", Bold: lvl <= 2})
 		if lvl == 1 {
@@ -284,26 +294,13 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 	tVal.align(xAlign{H: "right"})
 	tVal.fill(mauNavy2)
 	ws.cell(r, 4).fill(mauNavy2)
-	// khối tổng như bản xem trước: VAT (theo % từng hạng mục, client tính) + TỔNG CHI PHÍ DỰ KIẾN (GỒM VAT)
-	if o != nil && o.vatBia != nil {
-		dong := func(nhan string, v float64, nen, chu string, size float64) {
-			r++
-			ws.merge(r, 1, r, 2)
-			l := ws.cell(r, 1)
-			l.set(nhan)
-			l.font(xFont{Name: "Arial", Bold: true, Color: chu})
-			l.align(xAlign{H: "right"})
-			l.fill(nen)
-			c := ws.cell(r, 3)
-			c.set(v)
-			c.numFmt(fmtInt)
-			c.font(xFont{Name: "Arial", Bold: true, Size: size, Color: chu})
-			c.align(xAlign{H: "right"})
-			c.fill(nen)
-			ws.cell(r, 4).fill(nen)
-		}
-		dong("VAT "+o.vatBia.nhan, o.vatBia.vat, "FFEEF1F5", "FF12233A", 11)
-		dong("TỔNG CHI PHÍ DỰ KIẾN (GỒM VAT)", total+o.vatBia.vat, mauNavy2, mauWhite, 12)
+	if o != nil {
+		tPct := ws.cell(r, 4)
+		tPct.set(1.0)
+		tPct.numFmt("0%")
+		tPct.font(xFont{Name: "Arial", Bold: true, Color: mauWhite})
+		tPct.align(xAlign{H: "right"})
+		r = writeTongVat(ws, r, ncol, o.vatBia, total)
 	}
 
 	for rr := headerRow; rr <= r; rr++ {
@@ -316,8 +313,42 @@ func buildCoverSheet(ws *xSheet, p *omap.Map, cover []any, o *exportOpts, logo *
 
 /*** ===== 3.2 Phần hoàn thiện ===== ***/
 
-// buildSection32 (X:167-231). h (chỉ bản Go) = mục nhỏ không được xem; nil = đủ cột.
-func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *exportHide) {
+// s32Hien: các mục 3.2.x còn trên tờ bìa (người dùng có thể đã ẩn bớt).
+func s32Hien(cover []any) []string {
+	co := map[string]bool{}
+	for _, c := range cover {
+		co[jsval.ToString(jsval.Get(c, "stt"))] = true
+	}
+	var out []string
+	for _, s := range qscore.S32Subs {
+		if co[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// soBia: số in ở cột NO của tờ bìa khi đánh số lại (coverSoLai cần các mục đã sắp theo mã).
+func soBia(cover []any) map[string]string {
+	ma := func(c any) []float64 {
+		var out []float64
+		for _, x := range strings.Split(jsval.ToString(jsval.Get(c, "stt")), ".") {
+			n := jsval.ParseInt(x, 10)
+			if n != n {
+				n = 0
+			}
+			out = append(out, n)
+		}
+		return out
+	}
+	sorted := append([]any{}, cover...)
+	sort.SliceStable(sorted, func(i, j int) bool { return slices.Compare(ma(sorted[i]), ma(sorted[j])) < 0 })
+	return coverSoLai(sorted)
+}
+
+// buildSection32 (X:167-231). h (chỉ bản Go) = mục nhỏ không được xem; nil = đủ cột. o = tuỳ chọn chỉ bản Go (nil = đúng bản Node):
+// bỏ mục đã ẩn khỏi tờ bìa, số theo tờ bìa, không in 100% / 0 khi chưa có tổng hay diện tích.
+func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *exportHide, o *exportOpts) {
 	s32Cols := s32Cols
 	if h != nil && h.ncc {
 		s32Cols = s32Cols[:len(s32Cols)-1] // cột NHÀ CUNG CẤP ở cuối
@@ -336,6 +367,19 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 		covBy[k] = c
 	}
 	subs := qscore.S32Subs
+	so := map[string]string{}
+	if o != nil {
+		subs = s32Hien(cover)
+		if o.soLai {
+			so = soBia(cover)
+		}
+	}
+	noOf := func(s string) string {
+		if d, ok := so[s]; ok {
+			return d
+		}
+		return s
+	}
 	total32 := 0.0
 	for _, s := range subs {
 		total32 += byStt[s]
@@ -351,7 +395,7 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 	r := 1
 	ws.merge(r, 1, r, ncol)
 	c1 := ws.cell(r, 1)
-	c1.set("3.2. PHẦN HOÀN THIỆN CƠ BẢN")
+	c1.set(noOf("3.2") + ". PHẦN HOÀN THIỆN CƠ BẢN")
 	c1.font(xFont{Name: "Arial", Bold: true, Size: 15, Color: mauWhite})
 	c1.align(xAlign{H: "center", V: "middle"})
 	c1.fill(mauNavy)
@@ -376,7 +420,20 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 	if kl > 0 {
 		donGia = total32 / kl
 	}
-	data := [][]any{{"3.2", "PHẦN HOÀN THIỆN CƠ BẢN", "", "m2", kl, donGia, total32, 1.0, ""}}
+	var klO, dgO any = kl, donGia
+	tyTrong, fmtKL := 1.0, fmtInt
+	if o != nil {
+		if kl <= 0 { // chưa nhập diện tích
+			klO, dgO = nil, nil
+		}
+		if total32 == 0 {
+			tyTrong = 0
+		}
+		if x := math.Round(kl * 100); math.Mod(x, 100) != 0 {
+			fmtKL = "#,##0.##"
+		}
+	}
+	data := [][]any{{noOf("3.2"), "PHẦN HOÀN THIỆN CƠ BẢN", "", "m2", klO, dgO, total32, tyTrong, ""}}
 	const dash = " — "
 	for _, s := range subs {
 		if h.catHidden(s) { // quyền hạng mục: không có dòng cho hạng mục bị ẩn
@@ -433,7 +490,7 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 		} else if total32 > 0 {
 			ratio = chiPhi / total32
 		}
-		data = append(data, []any{s, jsval.Or(jsval.Get(cov, "hangMuc"), s), jsval.Or(jsval.Get(cov, "moTa"), ""), "gói", 1.0, "",
+		data = append(data, []any{noOf(s), jsval.Or(jsval.Get(cov, "hangMuc"), s), jsval.Or(jsval.Get(cov, "moTa"), ""), "gói", 1.0, "",
 			cp, ratio, first})
 		for k := 1; k < len(sup); k++ {
 			data = append(data, []any{"", "", "", "", "", "", "", "", supText(sup[k])})
@@ -457,6 +514,7 @@ func buildSection32(ws *xSheet, p *omap.Map, cover []any, lines []any, h *export
 		}
 		r++
 	}
+	ws.cell(firstData, 5).numFmt(fmtKL)
 	for cc := 1; cc <= ncol; cc++ {
 		ws.cell(firstData, cc).fill("FFC9CCD1")
 		ws.cell(firstData, cc).font(fontBold)
@@ -496,8 +554,17 @@ func jsAdd(a, b any) any {
 
 // buildDetailSheet (X:234-324): 1 sheet của 1 nhóm, gom theo Tầng, nhúng ảnh (lỗi ảnh thì bỏ qua ảnh đó).
 // vatPct < 0: không in dòng VAT (không có opts.vatHm - đúng bố cục Node). anTT (chỉ bản Go): không được xem Thành tiền
-// -> không in số của các dòng cộng.
-func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any, p *omap.Map, excols []exCol, catName string, vatPct float64, anTT bool) error {
+// -> không in số của các dòng cộng. d (chỉ bản Go): khớp bản in (service_export_detail.go); nil = đúng bản Node.
+func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any, p *omap.Map, excols []exCol, catName string, vatPct float64, anTT bool, d *detailOpt) error {
+	tieuDe, tenTong, nhomTrong := catName, catName, "CHƯA PHÂN TẦNG"
+	if d != nil {
+		if d.ten != "" {
+			tieuDe, tenTong = catName+" "+d.ten, jsUpper(d.ten)
+		}
+		if khongTang(items) {
+			nhomTrong = "HẠNG MỤC"
+		}
+	}
 	ncol := len(excols)
 	colIdx := func(key string) int {
 		for i, c := range excols {
@@ -534,7 +601,7 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 	for _, l := range items {
 		k := jsval.Trim(jsval.StrOr(jsval.Get(l, "tang"), ""))
 		if k == "" {
-			k = "CHƯA PHÂN TẦNG"
+			k = nhomTrong
 		}
 		if protoKeys[k] {
 			return errPush()
@@ -565,7 +632,7 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 	r++
 	ws.merge(r, 1, r, ncol)
 	h2 := ws.cell(r, 1)
-	h2.set("BÁO GIÁ CHI TIẾT — " + jsUpper(catName))
+	h2.set("BÁO GIÁ CHI TIẾT — " + jsUpper(tieuDe))
 	h2.font(xFont{Name: "Arial", Bold: true, Size: 15, Color: mauNavy})
 	h2.align(xAlign{H: "center"})
 	ws.row(r).ht = 24
@@ -660,6 +727,22 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 				if c.Bold {
 					cell.font(fontBold)
 				}
+				if d != nil && !dongAn(l, jsval.ToString(c.K)) {
+					if chu, nen, ok := oMau(l, ks); ok {
+						cell.set(chu)
+						if nen != "" {
+							cell.fill("FF" + nen)
+							cell.font(xFont{Name: "Arial", Color: chuTrenNen(nen)})
+							cell.align(xAlign{H: "center", V: "middle"})
+						}
+					}
+					if ks == "chietKhau" || ks == "lnPct" || ks == "ckKhach" { // 0 in "0" như bản in, không để trống
+						cell.set(nz(jsval.Get(l, ks)))
+					}
+					if cotSoLe[ks] {
+						cell.numFmt(fmtSo(cell.val))
+					}
+				}
 			}
 			if idx%2 == 1 {
 				for x := 1; x <= ncol; x++ {
@@ -691,7 +774,7 @@ func (s *Service) buildDetailSheet(ctx context.Context, ws *xSheet, items []any,
 	if ttCol-1 > 0 {
 		lbl = ttCol - 1
 	}
-	ws.cell(r, lbl).set("TỔNG " + catName)
+	ws.cell(r, lbl).set("TỔNG " + tenTong)
 	ws.cell(r, lbl).font(fontBold)
 	ws.cell(r, lbl).align(xAlign{H: "right"})
 	if !anTT {
@@ -1078,6 +1161,8 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		all = ownerCoverRows(all, q.Lines, h.catHidden, oc)
 	} else if h != nil && h.cat != nil { // quyền hạng mục: chi phí mục lá không gồm dòng của hạng mục bị ẩn
 		all = catCoverCost(all, q.Lines, h.catHidden)
+	} else if o != nil { // chỉ khi không có luật theo quyền ở trên: số của client không lấn số tính theo quyền
+		all = coverChiPhiBia(all, o.chiPhiBia)
 	}
 	cover := []any{}
 	for _, c := range all {
@@ -1106,18 +1191,24 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		}
 		if coTongKet {
 			writeTongKet(ws, o.tongKet, 3+min(len(tg), 20)+1)
+			ws.widths[1] = 40 // đủ cho nhãn "VAT (theo VAT từng hạng mục / dòng)"
 		}
 	}
-	if ws, err = wb.addWorksheet("3.2 Phần hoàn thiện"); err != nil {
-		return nil, nil, err
+	if o == nil || len(s32Hien(cover)) > 0 { // mọi mục 3.2.x đã ẩn khỏi tờ bìa thì không có sheet này
+		if ws, err = wb.addWorksheet("3.2 Phần hoàn thiện"); err != nil {
+			return nil, nil, err
+		}
+		buildSection32(ws, p, cover, lines, h, o)
 	}
-	buildSection32(ws, p, cover, lines, h)
 	if pt := jsval.AsArray(phanTho); len(pt) > 0 && !h.catHidden("3.1") {
 		if ws, err = wb.addWorksheet("3.1 Phần thô"); err != nil {
 			return nil, nil, err
 		}
 		if err := buildPhanThoSheet(ws, p, pt, h != nil && h.pt, h != nil && h.own != nil); err != nil {
 			return nil, nil, err
+		}
+		if o != nil {
+			soLeSheet(ws)
 		}
 	}
 
@@ -1147,7 +1238,7 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		if ws, err = wb.addWorksheet("Báo giá"); err != nil {
 			return nil, nil, err
 		}
-		if err := s.buildDetailSheet(ctx, ws, nil, p, excols, "Báo giá", -1, h != nil && h.tt); err != nil {
+		if err := s.buildDetailSheet(ctx, ws, nil, p, excols, "Báo giá", -1, h != nil && h.tt, nil); err != nil {
 			return nil, nil, err
 		}
 	} else {
@@ -1156,6 +1247,13 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 		for _, c := range cats {
 			// Excel so tên sheet không phân biệt hoa thường; cắt base để hậu tố " k" luôn vừa
 			nm := sheetName(c.name)
+			var d *detailOpt
+			if o != nil {
+				d = &detailOpt{ten: tenHangMuc(o.tenHm, c.name)}
+				if d.ten != "" {
+					nm = tenSheetHm(c.name, d.ten)
+				}
+			}
 			base := jsval.Slice(nm, 0, 26)
 			for k := 2; used[jsLower(nm)]; k++ {
 				nm = base + " " + jsval.ToString(float64(k))
@@ -1181,10 +1279,17 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 			}
 			// cột Thành tiền bị bỏ xem ở hạng mục: không in dòng tổng (như h.tt)
 			anTT := h != nil && (h.tt || (h.cat != nil && h.cat.Denied("export", c.name, "thanhTien", "view")))
-			if err := s.buildDetailSheet(ctx, ws, c.items, p, h.catKeep(cc, c.name), c.name, vp, anTT); err != nil {
+			if err := s.buildDetailSheet(ctx, ws, c.items, p, h.catKeep(cc, c.name), c.name, vp, anTT, d); err != nil {
 				return nil, nil, err
 			}
 		}
+	}
+	if o != nil {
+		lamDep(wb)
+		noiCot(wb)
+		trangIn(wb)
+		vuaDong(wb)
+		anhDung(wb)
 	}
 	return wb, p, nil
 }
@@ -1206,8 +1311,12 @@ func (s *Service) exportBaoGia(ctx context.Context, maDA, cols, format, nodes, p
 	if err != nil {
 		return nil, err
 	}
+	ten := jsval.Or(p.Val("ten"), maDA, "BaoGia")
+	if parseExportOpts(opts) != nil { // NFD không tách Đ / đ; file không opts giữ tên như bản Node
+		ten = strings.NewReplacer("Đ", "D", "đ", "d").Replace(jsval.ToString(ten))
+	}
 	return &ExportFile{
-		Name:     tenFile(jsval.Or(p.Val("ten"), maDA, "BaoGia")),
+		Name:     tenFile(ten),
 		MimeType: xlsxMime,
 		Base64:   base64.StdEncoding.EncodeToString(buf),
 	}, nil

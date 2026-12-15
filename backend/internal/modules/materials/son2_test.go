@@ -14,15 +14,15 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// Sơn nước test (son2, chỉ bản Go): ngành đã đóng dấu thì giữ, đề mục "Sơn test", THÔNG TIN CHÍNH theo khuôn Sơn nước
-// kèm khối định mức; cùng hạng mục nhưng chưa đóng dấu vẫn là Sơn nước.
+// Sơn nước (son2, chỉ bản Go): ngành đã đóng dấu thì giữ, đề mục "Sơn nước", THÔNG TIN CHÍNH theo file "sơn nước v2.xlsx"
+// kèm khối định mức; cùng hạng mục nhưng chưa đóng dấu vẫn đoán là son (cùng đề mục).
 func TestProdToObjSon2(t *testing.T) {
 	p := prodToObj(omap.Of("ma_sp", "WS-RS", "ten_sp", "Sơn ngoại thất Weathershield Royal Shine", "nganh", "son2",
 		"hang_muc", "Sơn ngoại thất", "mau_sac", "Màu trắng", "do_phu", "11 - 13 m2/lít/lớp", "kich_thuoc", "18L",
 		"phan_khuc_son", "Siêu cao cấp", "vai_tro", "phủ", "do_phu_min", "11", "do_phu_max", "13", "dv_do_phu", "m2/L",
 		"co_so_do_phu", "Mỗi lớp", "do_phu_tinh", "11", "dinh_muc_m2", "0.182", "dv_dinh_muc", "L/m2", "so_lop_min", "2", "so_lop_max", "2",
 		"be_mat", "Bề mặt bóng", "thoi_gian_kho", "30 phút", "mui", "Đặc tính"))
-	if p.Val("nganh") != "son2" || p.Val("muc") != "Sơn test" {
+	if p.Val("nganh") != "son2" || p.Val("muc") != "Sơn nước" {
 		t.Errorf("nganh %v, muc %v", p.Val("nganh"), p.Val("muc"))
 	}
 	// Theo đúng file "sơn nước v2.xlsx": Thông tin chính 5 dòng, Thông số kỹ thuật có đơn vị sau độ phủ / định mức
@@ -36,7 +36,7 @@ func TestProdToObjSon2(t *testing.T) {
 	}
 	son := prodToObj(omap.Of("ma_sp", "X", "ten_sp", "X", "hang_muc", "Sơn ngoại thất", "do_phu", "13"))
 	if son.Val("nganh") != "son" || son.Val("muc") != "Sơn nước" || !strings.Contains(jsval.ToString(son.Val("moTa")), "Độ phủ: 13") {
-		t.Errorf("Sơn nước đổi: %s", js(son))
+		t.Errorf("son đổi: %s", js(son))
 	}
 }
 

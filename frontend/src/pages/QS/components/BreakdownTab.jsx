@@ -131,7 +131,7 @@ export default function BreakdownTab() {
   const facade = useLinesSheet({ node, tab: 'boc' })
   const { groups } = facade
   const colState = useTkCols()
-  /* 4 cột màu sơn (Mã màu · Màu · Hiệu ứng · Tên màu) bật / tắt riêng theo ngữ cảnh (mauModel): đề mục Sơn test hoặc có dòng màu
+  /* 4 cột màu sơn (Mã màu · Màu · Hiệu ứng · Tên màu) bật / tắt riêng theo ngữ cảnh (mauModel): đề mục Sơn nước hoặc có dòng màu
      thì mặc định hiện, đề mục khác mặc định ẩn. tkOn = cột đang bật (bộ cột chung + cột màu của ngữ cảnh) */
   const mauSt = useMauCols()
   const mauCtx = mauNode(node) || nodeLines.some(l => mauLineOk(l)) ? 'son2' : 'khac'
@@ -288,7 +288,7 @@ export default function BreakdownTab() {
     const floor = opts.tang != null ? opts.tang : targetFloor
     expandFloor(floor || CHUA_PHAN_TANG)
     let tmp = null
-    /* Sơn test (son2): mỗi màu là 1 dòng -> không cộng dồn; thêm xong hỏi có chọn màu không: Chọn màu = mở bảng màu, Để sau = để trống (ô "Chọn màu") */
+    /* Sơn nước (son2): mỗi màu là 1 dòng -> không cộng dồn; thêm xong hỏi có chọn màu không: Chọn màu = mở bảng màu, Để sau = để trống (ô "Chọn màu") */
     const mau = mauProduct(product, node)
     const r = await act.addProdObj(product, {
       floor, sl: opts.sl, node, sheet: sheetF, noMerge: mau,
@@ -668,10 +668,9 @@ export default function BreakdownTab() {
   /* Thêm / xoá hạng mục tự tạo (ô cây bên dưới) chỉ đặt S.node như addCustomGroup / delCustomGroup app.js:1597-1612:
      không ghi qs_hm, không thêm chip gần đây -> dùng setState({node}) thay cho pickNode.
      fromTree: chọn trên ô Hạng mục -> đề mục có cấp phụ (Phần thô, Nhân công / Vật tư) giữ ô mở để chọn tiếp (mmPick_ app.js:1572-1578) */
-  function pickNode(code, fromTree) {
+  function pickNode(code) {
     setNode(code); setHmNode(code, 'boc')
-    const coPhu = code === '3.1' || tkSheetCo_(code)
-    if (!(fromTree && coPhu)) setPop(null)
+    setPop(null) // chọn hạng mục nào cũng đóng danh sách; Loại báo giá / Nhân công - Vật tư chọn ở dải chip trên thanh công cụ
   }
   function setSheet(v, close) {
     const nv = close ? (v || '') : (sheetSel === v ? '' : (v || ''))
@@ -938,7 +937,7 @@ export default function BreakdownTab() {
                 fileName={`boc-tach-${cur ? cur.maDA : ''}`}
                 printTitle={((cur && cur.ten) || '') + ' — ' + (nodeName(node) || 'Bóc tách')}
                 columns={columns} flatten={flatten} extraPred={basePred} initialSel={INITIAL_SEL} rowClass={rowClass}
-                adapter={adapter} wrapKey="wrap" hideTools={[...(catTools ? ['import', 'csv', 'cols', 'history', ...(quickTool ? ['quick'] : [])] : ['import', 'csv', 'cols']), ...(canX ? [] : ['export']), ...(coCols ? [] : ['quick']), ...(coHist ? [] : ['history'])]} extraTools={catTools || !coHist ? null : recentTool} leadTools={(plain || !catTools) && (plain || giaLead) ? <>{!catTools && giaLead}{plain && rowEditBtn}</> : null} quickTool={quickTool} noTools={!coToolbar}
+                adapter={adapter} compactDefault={false} wrapKey="wrap" hideTools={[...(catTools ? ['import', 'csv', 'cols', 'history', ...(quickTool ? ['quick'] : [])] : ['import', 'csv', 'cols']), ...(canX ? [] : ['export']), ...(coCols ? [] : ['quick']), ...(coHist ? [] : ['history'])]} extraTools={catTools || !coHist ? null : recentTool} leadTools={(plain || !catTools) && (plain || giaLead) ? <>{!catTools && giaLead}{plain && rowEditBtn}</> : null} quickTool={quickTool} noTools={!coToolbar}
                 onRenameGroup={(g, name) => { if (g.id !== CHUA_PHAN_TANG) act.renameFloor(g.id, name) }}
                 onInsertRow={e => (e.type === 'item' ? act.insertRowBelow(e.r.lineId, node, sheetF) : A.addToFloor(e.g))}
                 onDuplicate={ids => act.dupRows(ids)}
@@ -974,7 +973,7 @@ export default function BreakdownTab() {
 
       {visible && coTree && pop && pop.kind === 'tree' && (
         <TreePopover anchor={pop.anchor} node={node} cur={cur} lines={bocLines} tab="boc" sheet={sheetSel} ptLoai={ptLoai}
-          onPick={code => pickNode(code, true)} onSheet={v => setSheet(v, true)}
+          onPick={code => pickNode(code)} onSheet={v => setSheet(v, true)}
           onLoai={v => { if (mmLoai_(v)) setPop(null) }}
           onAdd={async () => { setPop(null); const nm = await act.addCustomGroup(); if (nm) setState({ node: nm }) }}
           onDelete={async code => { setPop(null); if (await act.delCustomGroup(code) && node === code) setState({ node: DEFAULT_NODE }) }}

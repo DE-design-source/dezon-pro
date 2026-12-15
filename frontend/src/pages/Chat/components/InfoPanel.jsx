@@ -3,7 +3,7 @@ import * as L from '../state/chatLogic'
 import {
   acceptFriend, blockUser, cancelFriendRequest, removeMember, sendFriendRequest, setMemberRole, setMute, unblockUser,
 } from '../state/chatStore'
-import { IconSvg, avatarConv, colorFor, errText, initials } from './shared'
+import { avatarConv, colorFor, errText, initials } from './shared'
 import AddMemberPopover from './AddMemberPopover'
 import GroupInfoEditor, { GroupAvatarImg } from './GroupInfoEditor'
 import GroupSettingsPanel from './GroupSettingsPanel'
@@ -19,8 +19,7 @@ const MUTE_OPTIONS = [
 
 const ico = { width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
 
-/* Cột thông tin hội thoại bên phải — renderInfo() trong chat.html.
-   Hội thoại cục bộ SiteFlow Bot: chỉ phần đầu (như bản cũ). Hội thoại thật: thành viên + vai trò, thêm / xoá / rời nhóm,
+/* Cột thông tin hội thoại bên phải — renderInfo() trong chat.html: thành viên + vai trò, thêm / xoá / rời nhóm,
    đổi tên, đặt / bỏ quản trị viên (trưởng nhóm), tắt thông báo, kết bạn / chặn (chat 1-1).
    Quản trị nhóm (0022): ảnh + mô tả, sửa thông tin, yêu cầu vào nhóm, link mời, cài đặt quyền, chuyển trưởng nhóm, giải tán;
    hiện / ẩn theo L.canDo. Nhóm đã giải tán: chỉ đọc, chỉ còn nút "Xoá khỏi danh sách". */
@@ -28,18 +27,6 @@ export default function InfoPanel({ chat, conv, memberPopOpen, onToggleMemberPop
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [muteOpen, setMuteOpen] = useState(false)
-
-  if (conv.local) {
-    return (
-      <div className="ch-info-panel">
-        <div className="ch-info-hero">
-          <div className="ch-avatar-lg" style={{ background: conv.color }}><IconSvg kind="bot" /></div>
-          <div className="ch-name">{conv.name}</div>
-          <div className="ch-sub">{conv.sub}</div>
-        </div>
-      </div>
-    )
-  }
 
   const me = chat.me
   const c = conv

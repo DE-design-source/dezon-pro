@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQs } from '../state/QsData'
+import { getState } from '../state/store'
 import { dashTotals_, cpTong_ } from '../lib/totals.js'
 import { nodeName } from '../lib/tree.js'
 import { projectGroups } from '../lib/dashModel.js'
-import { statCache, loadStats_, STAT_AUTO_MAX } from './project/projectStats'
+import { statCache, statT_, loadStats_, lineChanged_, onStatsReset, retryStats_ } from './project/projectStats'
 import ProjectList from './dashboard/ProjectList'
 import DashSummary from './dashboard/DashSummary'
 import QuickActions from './dashboard/QuickActions'
@@ -25,11 +26,8 @@ function readSide_() {
    Props: onGoto (giữ để tương thích QS.jsx, không dùng: điều hướng qua useQs().navigate).
    Panel này luôn được mount nên cũng là nơi vẽ các hộp thoại của phần dự án (<ProjectDialogs/>).
    Danh sách dự án + hộp thoại giữ CÙNG vị trí trong cây ở mọi trạng thái (không mất ô tìm khi cur tạm null).
-   Chưa có dữ liệu rời của bản nháp (projData) thì số tiền hiện "Đang tải…", lỗi thì báo + "Thử lại" (usePdState). */
-/* Danh sách lớn (> STAT_AUTO_MAX dự án sau bộ lọc): không tự đọc dòng của mọi dự án khi mở trang; người dùng bấm "Tính tổng"
-   thì đọc (nhớ trong phiên: các lần mở lại / đổi bộ lọc sau đó tự tính) */
-let sumAllSes = false
-
+   Chưa có dữ liệu rời của bản nháp (projData) thì tạm dùng số đã đếm của nó (projectStats); chưa có số đó mới báo đang tải.
+   Lỗi thì báo + "Thử lại" (usePdState). */
 export default function OverviewTab() {
   const { cur, lines, projects, projData, status, selectProject, panelVisible } = useQs()
   const vis = panelVisible('dash')
@@ -37,8 +35,6 @@ export default function OverviewTab() {
   const off = useItemOff()
   const listOn = !off('dash', 'projectList')
   const sideOn = ['kpiBien', 'kpiLn', 'kpiVon', 'kpiBan', 'kpiTotal', 'kpiN', 'groups', 'quick'].some(k => !off('dash', k))
-  const [sumAll, setSumAllSt] = useState(sumAllSes)
-  const setSumAll = () => { sumAllSes = true; setSumAllSt(true) }
   const pd = usePdState(cur, status)
   const T = useMemo(() => {
     if (!cur) return null
@@ -52,30 +48,41 @@ export default function OverviewTab() {
   const ok = has && pd.ready
 
   /* Cột trái cộng số của các dự án ĐANG HIỆN sau bộ lọc của Danh sách dự án (nguồn, thời gian, ô tìm).
-     Mỗi dự án lấy 1 bản: bản đang mở (số trực tiếp T) hoặc bản nháp mới nhất (projectStats, đọc 1 lần / phiên) */
+     Mỗi dự án lấy 1 bản: bản đang mở (số trực tiếp T) hoặc bản nháp mới nhất (projectStats, đọc gộp 1 lần / phiên) */
   const [flt0, setFlt] = useState(null)   // {groups, label} do ProjectList báo lên
   const flt = listOn ? flt0 : null
   const [, setStatVer] = useState(0)
   const fGroups = flt ? flt.groups : groups
   const curMa = cur ? cur.maDA : ''
-  // rời bản đang mở -> bỏ số cũ trong bộ nhớ (có thể vừa sửa), lần sau đọc lại
-  useEffect(() => () => { if (curMa) delete statCache[curMa] }, [curMa])
-  /* Chỉ đọc khi Bảng điều khiển đang hiện (các tab luôn được mount); rời tab / đổi bộ lọc thì huỷ phần chưa đọc
-     (mã đang đọc dở vẫn xong và lần lọc mới vẫn được báo - loadStats_ dùng chung hàng đợi) */
-  const auto = sumAll || fGroups.length <= STAT_AUTO_MAX
+  // sửa dòng của bản đang mở / rời bản đang mở -> bỏ số cũ trong bộ nhớ, trang cần (Danh sách dự án, Nhà cung cấp...) đọc lại.
+  // Chỉ gỡ trang (hoặc StrictMode gỡ rồi gắn lại) mà dòng, dự án vẫn vậy thì số còn đúng: giữ
+  useEffect(() => () => {
+    const s = getState()
+    if (s.lines !== lines || (s.cur ? s.cur.maDA : '') !== curMa) lineChanged_(curMa)
+  }, [curMa, lines])
+  /* Chỉ đọc khi Bảng điều khiển đang hiện (các tab luôn được mount); rời tab / đổi bộ lọc thì thôi chờ
+     (lần đọc gộp đang chạy vẫn xong và lần lọc mới vẫn được báo - loadStats_ dùng chung việc đang đọc) */
+  const [rv, setRv] = useState(0)   // tăng khi số đã đếm bị xoá (resetStats, Thử lại) -> đếm lại
+  useEffect(() => onStatsReset(() => setRv(v => v + 1)), [])
   useEffect(() => {
-    if (!vis || !auto) return undefined
+    if (!vis) return undefined
     const ctl = new AbortController()
     loadStats_(fGroups.filter(g => !g.drafts.some(d => d.maDA === curMa)).map(g => g.drafts[g.drafts.length - 1]), () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal })
     return () => ctl.abort()
-  }, [fGroups, curMa, vis, auto])
+  }, [fGroups, curMa, vis, rv])
+  // VAT lấy từ danh sách mới nhất: fGroups chỉ đổi khi tập dự án đổi nên có thể còn giữ bản ghi cũ
+  const byMa = useMemo(() => new Map((projects || []).map(x => [x.maDA, x])), [projects])
+  /* Bản đang mở chưa có dữ liệu rời: dùng số đã đếm (tải lỗi mà dòng vừa sửa thì số đó không còn đúng, không dùng) */
+  const curSt = statCache[curMa]
+  const curT = ok ? T : has && !(pd.err && curSt && curSt.cu) ? statT_(cur) : null
   const A = (() => {
     const r = { n: 0, von: 0, ban: 0, total: 0, ln: 0, done: 0, fail: 0, vats: new Set() }
     const gm = {}
     fGroups.forEach(g => {
       const isCur = g.drafts.some(d => d.maDA === curMa)
-      const st = isCur ? null : statCache[g.drafts[g.drafts.length - 1].maDA]
-      const t = isCur ? (ok ? T : null) : (st && st.t)
+      const x = g.drafts[g.drafts.length - 1]
+      const st = isCur ? null : statCache[x.maDA]
+      const t = isCur ? curT : statT_(byMa.get(x.maDA) || x)
       if (!t) { if (isCur ? pd.err : st && st.err) r.fail++; return }
       r.done++; r.n += t.n; r.von += t.von; r.ban += t.ban; r.total += t.total; r.ln += t.ln; r.vats.add(t.vatPct)
       t.groups.forEach(x => { gm[x.k] = (gm[x.k] || 0) + x.ban })
@@ -85,8 +92,9 @@ export default function OverviewTab() {
     byG.forEach(x => { x.pct = Math.round(x.value / max * 100) })
     r.groups = byG
     r.bien = r.ban > 0 ? r.ln / r.ban * 100 : 0
-    r.ready = r.done + r.fail >= fGroups.length
-    r.paused = !r.ready && !auto   // chờ người dùng bấm "Tính tổng"
+    const het = r.done + r.fail >= fGroups.length
+    r.loi = het && r.fail > 0 && r.fail * 2 >= fGroups.length   // hỏng từ nửa số dự án (lần đọc gộp lỗi): tổng không còn nghĩa, không hiện
+    r.ready = het && !r.loi
     return r
   })()
   const nDa = fGroups.length
@@ -132,12 +140,13 @@ export default function OverviewTab() {
     <>
       {!listOn && !sideOn && <div className="qs-card qs-dash-empty" style={{ flex: 'none' }}>Tài khoản chưa được cấp quyền xem mục nào của Bảng điều khiển.</div>}
       {/* chưa chọn bản nháp: không chèn thẻ báo trống to (đẩy cả trang xuống); thẻ Tổng quan + Danh sách dự án bên dưới tự đủ */}
-      {has && !pd.ready && (
+      {/* tải bình thường thì thẻ tổng đã tự báo chờ, không chèn thêm băng đẩy trang xuống */}
+      {has && !pd.ready && (pd.err || (pd.slow && !curT)) && (
         <div className={`qsc-note qs-dash-pd${pd.err ? ' err' : ''}`} role={pd.err ? 'alert' : 'status'}>
           <span>{pd.err
-            ? pd.err + ' Số tiền chưa hiện vì sẽ thiếu Phần thô và chiết khấu báo giá.'
-            : 'Đang tải dữ liệu dự án (Phần thô, chiết khấu báo giá)…' + (pd.slow ? ' Lâu hơn bình thường.' : '')}</span>
-          {(pd.err || pd.slow) && <button type="button" className="qsc-btn blue" onClick={() => pdRetry_(cur.maDA)}>Thử lại</button>}
+            ? pd.err + (curT ? ' Dự án đang mở tạm dùng số đã đếm trước đó.' : ' Số tiền chưa hiện vì sẽ thiếu Phần thô và chiết khấu báo giá.')
+            : 'Đang tải dữ liệu dự án (Phần thô, chiết khấu báo giá)… Lâu hơn bình thường.'}</span>
+          <button type="button" className="qsc-btn blue" onClick={() => pdRetry_(cur.maDA)}>Thử lại</button>
         </div>
       )}
       {ok && T.ptErr && <div className="qsc-note err qs-dash-pd" role="alert">Phần thô lỗi, chưa tính vào tổng: {T.ptErr}</div>}
@@ -149,7 +158,7 @@ export default function OverviewTab() {
           onPointerDown={splitDown} onPointerMove={splitMove} onPointerUp={splitUp} onPointerCancel={splitUp}
           onDoubleClick={() => saveSide(SIDE_DEF)} />}
         <div className="qs-dash-side">
-          <DashSummary A={A} nDa={nDa} label={flt ? flt.label : ''} tt={flt ? flt.tt : ''} ttCount={flt ? flt.ttCount : null} onTt={flt ? flt.setTt : null} onSumAll={setSumAll} />
+          <DashSummary A={A} nDa={nDa} label={flt ? flt.label : ''} tt={flt ? flt.tt : ''} ttCount={flt ? flt.ttCount : null} onTt={flt ? flt.setTt : null} onRetry={() => { if (pd.err) pdRetry_(curMa); retryStats_() }} />
           <QuickActions />
         </div>
         {listOn && <ProjectList groups={groups} curMa={has ? cur.maDA : ''} onCreate={() => toCreate(true)} onFilter={setFlt} />}

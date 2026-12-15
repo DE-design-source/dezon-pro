@@ -61,6 +61,7 @@ type Service struct {
 	genMa    func() string        // genMaDA_()
 	random   func() float64       // Math.random()
 	dz       *dezonImporter       // nhập dự án từ dezon.vn
+	dzLogo   *dezonImporter       // lấy ảnh đại diện NCC / nhà thiết kế từ dezon.vn + shop.dezon.vn (service_dezonvn_logos.go)
 	dzOK     bool                 // có database (hoặc repo giả của test) để chạy lượt nhập
 	leads    contracts.LeadScoper // N25: phạm vi khách hàng Kinh doanh (kdoptions_scope.go); nil = không lọc
 	works    contracts.WorkItemLister
@@ -77,7 +78,7 @@ func New(d Deps) *Service {
 	}
 	s := &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, catalog: d.Catalog, lines: d.Lines, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, now: jsval.NowISO, random: rand.Float64,
-		dz: newDezonImporter(d.Files), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope, works: d.WorkItems}
+		dz: newDezonImporter(d.Files), dzLogo: newDzClient(d.Files, dzLogoHostOK), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope, works: d.WorkItems}
 	s.genMa = func() string { return genMaDA(time.Now(), s.random()) }
 	if s.hist = d.History; s.hist == nil && d.DB != nil {
 		s.hist = &pgHistory{db: d.DB}

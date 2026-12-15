@@ -14,7 +14,8 @@ import { uploadRaw } from '../../api/files'
 import { qsAsk } from '../common/dialogs'
 import { showTab } from '../../state/store'
 import { resolveProjectEdit, editProjectForm } from './projectActions'
-import { statCache, loadStats_ } from './projectStats'
+import { statCache, loadStats_, statErr_ } from './projectStats'
+import StatFail from './StatFail'
 import { itemOff, useItemOff } from './itemAccess'
 import { useQs } from '../../state/QsData'
 import SearchSelect from '../common/SearchSelect'
@@ -274,7 +275,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
   useEffect(() => {
     if (tab !== 'rel' || !relShown.length) return undefined
     const ctl = new AbortController()
-    loadStats_(relShown, () => { if (!ctl.signal.aborted) setRelVer(v => v + 1) }, { signal: ctl.signal, front: true })
+    loadStats_(relShown, () => { if (!ctl.signal.aborted) setRelVer(v => v + 1) }, { signal: ctl.signal })
     return () => ctl.abort()
   }, [tab, relKey])   // eslint-disable-line react-hooks/exhaustive-deps
   const link = s_(p.linkDezon)
@@ -604,6 +605,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
       )}
       {tab === 'rel' && (
         <div className="qs-pd-sec">
+          <StatFail n={statErr_(relShown)} />
           {related.length ? (
             /* Thẻ như tab Dự án đang dùng của Nhà cung cấp: ảnh bìa, trạng thái, số sản phẩm, số ảnh, địa điểm · phân khúc · năm */
             <div className="qs-sup-pj">

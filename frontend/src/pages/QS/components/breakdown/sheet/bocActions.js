@@ -14,7 +14,7 @@ import { son2Live } from './son2Cols.js'
 import { projDataSet_ } from '../../../state/projData'
 import { qsToast as toast, qsConfirm, qsAsk } from '../../common/dialogs'
 import { addProdSame_, addProdBuild_, addProdSl_, addProdFloor_, giaDongTuSP_, tkFieldsFor_ } from '../../../lib/calc.js'
-import { nodeName, customGroups } from '../../../lib/tree.js'
+import { nodeName, customGroups, chuanNode_ } from '../../../lib/tree.js'
 import { FR_FIELDS, tkSheetCo_, tkSheetLbl_ } from '../../../lib/columns.js'
 import { floorsList, CHUA_PHAN_TANG } from '../../../lib/sheetModel.js'
 import { spBocOk_, spSon2_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
@@ -108,7 +108,7 @@ export async function addItemToFloor(tang, node, sheet) {
 export async function insertRowBelow(lineId, node, sheet) {
   const c = cur(); if (!c) return null
   const l = lineOf_(lineId)
-  const nd = (l && l.nhom) || node
+  const nd = (l && chuanNode_(l.nhom)) || node
   const tang = l ? (l.tang || '') : ''
   const nl = await addLine({ ten: 'Hạng mục mới', dvt: 'Cái', donGiaVon: 0, donGiaBan: 0, nhom: nd, loai: nodeName(nd), tang,
     extra: sheetExtra(sheet, node) }, 0)
@@ -286,7 +286,7 @@ export function lnDiffQ(l, products) {
   const ds = d.ds.filter(x => {
     if ((x.k === 'donGiaVon' || x.k === 'chietKhau') && !qsItem('boc', 'priceSync')) return false
     const k = x.k === 'donGiaVon' ? 'giaNCC' : x.k
-    // dòng Sơn test: Thông tin chính / Thông số kỹ thuật luôn đọc từ SP (son2Cols.js), không còn gì để đồng bộ
+    // dòng Sơn nước: Thông tin chính / Thông số kỹ thuật luôn đọc từ SP (son2Cols.js), không còn gì để đồng bộ
     return !colDenied('boc', k) && suaO(k, l) && son2Live(l, x.k) == null
   })
   return ds.length === d.ds.length ? d : (ds.length ? { ...d, ds } : null)

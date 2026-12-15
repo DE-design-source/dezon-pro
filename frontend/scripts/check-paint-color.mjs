@@ -21,7 +21,7 @@ assert.equal(mauText(l, 'hieuUng'), 'Thường')
 assert.equal(mauText(l, 'tenMau'), 'WHISKERS')
 assert.equal(mauText({ extra: {} }, 'maMau'), '')
 assert.equal(mauTip(m), '00YY 41/475 · WHISKERS\nCMYK 2 · 8 · 23 · 22 · RGB 200, 184, 154 · HEX #C8B89A')
-assert.ok(mauNode('3.2.2.1') && mauNode('3.2.2.1.4') && !mauNode('3.2.2') && !mauNode('3.2.2.10'))
+assert.ok(mauNode('3.2.2') && mauNode('3.2.2.1') && !mauNode('3.2') && !mauNode('3.2.20') && !mauNode('3.2.3'))
 // màu thiếu RGB trong bảng màu hãng (hex "", r/g/b null): không thuộc họ nào, ô gạch chéo, vẫn lưu được
 const thieu = { code: '10BB 83/014', name: 'X', effect: '', hex: '', r: null, g: null, b: null, c: null, m: null, y: null, k: null }
 assert.equal(mauHo(null, null, null), '')

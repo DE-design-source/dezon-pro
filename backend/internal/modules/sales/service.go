@@ -92,6 +92,7 @@ type Service struct {
 	liveBackup string                 // model dự phòng gọi song song khi liveModel chậm (service_live_coach.go); rỗng = không
 	liveModel  string                 // GEMINI_LIVE_MODEL: model nhanh cho gợi ý Live; rỗng = như phân tích
 	landAt     map[string]time.Time   // lần đọc sổ đỏ gần nhất theo người (service_land_ocr.go)
+	dictAt     map[string]time.Time   // lần chỉnh chính tả lời đọc gần nhất theo người (service_dictation.go)
 	trainUse   map[string][]time.Time // các lượt cấp token huấn luyện trong 24 giờ theo người / công ty (service_training_guard.go)
 	reviewAt   map[string]time.Time   // lần chấm buổi huấn luyện gần nhất theo người (service_training_review.go)
 	voiceModel string                 // GEMINI_VOICE_MODEL: model nói chuyện trực tiếp cho huấn luyện tư vấn

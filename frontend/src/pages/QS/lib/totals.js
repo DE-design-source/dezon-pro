@@ -4,7 +4,7 @@
    cpTong_ 414-422 · biểu đồ hạng mục + tỷ trọng NCC 438-453 · so sánh bản nháp 483-500 · nhóm sai ngành 179-190
    dash.js:152-178 (renderDash) · duan.js:22-25 (Excel), 58-66 (tổng) · boc.js:583-587 (tkTongTien_) */
 import { ttVon_, ttBan_, lnVnd_, donGiaCK_, giaDaiLy_ } from './calc.js'
-import { nodeName, inNode_, spNodeCodeOf_ } from './tree.js'
+import { nodeName, inNode_, spNodeCodeOf_, chuanNode_ } from './tree.js'
 import { ptComputeAll } from './phantho.js'
 import { bgTong_, lineVatOwn_ } from './quote.js'
 import { pctIn_ } from './format.js'
@@ -51,7 +51,7 @@ export function cpWarn_(l,minBien){
 }
 // Đếm cảnh báo của phạm vi (cpOverview_)
 export function cpWarnCount_(scope,minBien){ var w={lo:0,thap:0,chuaGia:0,chuaVon:0}; scope.forEach(function(l){ var k=cpWarn_(l,minBien); if(k) w[k]++; }); return w; }
-export function cpKeyOf_(l,by){ var v=String((by==='tang'?l.tang:(by==='ncc'?l.ncc:l.nhom))||'').trim(); return v||'__k'; }
+export function cpKeyOf_(l,by){ var v=String((by==='tang'?l.tang:(by==='ncc'?l.ncc:chuanNode_(l.nhom)))||'').trim(); return v||'__k'; }
 export function cpKeyName_(k,by){
   if(k==='__k') return by==='ncc'?'Chưa có nhà cung cấp':(by==='tang'?'Chưa phân tầng':'Chưa xếp hạng mục');
   return by==='hm'?(nodeName(k)||k):k; }
@@ -142,7 +142,7 @@ export function hmSaiFields_(l,products){
 export function hmLac_(lines,hm,soHien){
   if(!hm || soHien || hm==='3.1') return null;
   var all=(lines||[]); if(!all.length) return null;
-  var dem={}; all.forEach(function(l){ var c=String(l.nhom||'')||'(chưa rõ)'; dem[c]=(dem[c]||0)+1; });
+  var dem={}; all.forEach(function(l){ var c=String(chuanNode_(l.nhom)||'')||'(chưa rõ)'; dem[c]=(dem[c]||0)+1; });
   var ds=Object.keys(dem).sort(function(a,b){ return dem[b]-dem[a]; });
   return {n:all.length, dem:dem, ds:ds};
 }

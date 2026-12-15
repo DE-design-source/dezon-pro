@@ -30,7 +30,7 @@ import { spPickOpen_, spOpenPatch_, spOpenNode_, spOpenQ_ } from './spOpen'
 import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spCardDl, spGiaHid } from './spItems'
 import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
-  spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
+  spColsNg_, spColScope_, spColsLoad_, spCfgLoad_, spCfgSave_, spQuickLoad_, spCustoms_, spOrder_, spColOn_, SP_PRICE_COLS, spColList_, spVisCols_, SP_COL_CB, spColset_, spMoveCol_,
   SP_PER, spPageNums_, spNodeCount_, spScopeProducts_, SP_FLT_EMPTY, spFltCount_, spAnyFilter_, spSortNext_,
   spDataList_, spFltAllow_, spVarGroups2_, spNhomBienThe_, spPageRows_, spSelProds_, spBulkFields_, spLabel2Col_, spColsCoData_, spTrungSet_, spTrungK_, spTrungCo_, spDistinctVals_,
 } from './spModel'
@@ -221,8 +221,8 @@ export default function ProductList() {
   const quick = csQuickLabel_(tab, onMap, mine)
   /* Bộ tự đặt tên chỉ thuộc hạng mục lúc tạo (c.node = khoá hạng mục); bộ cũ chưa có node coi như của "Tất cả hạng mục" */
   const cuKey = 'qs_spcols_custom_' + String(username || '').toLowerCase()
-  const [customsAll, setCustomsAll] = useState(() => lsJson(cuKey, []))
-  useEffect(() => { setCustomsAll(lsJson(cuKey, [])) }, [cuKey])
+  const [customsAll, setCustomsAll] = useState(() => spCustoms_(lsJson(cuKey, [])))
+  useEffect(() => { setCustomsAll(spCustoms_(lsJson(cuKey, []))) }, [cuKey])
   const customs = useMemo(() => (customsAll || []).filter(c => (c.node || '*') === sc), [customsAll, sc])
   // bản để vẽ: bỏ cột không được xem; bản lưu giữ nguyên
   // eslint-disable-next-line react-hooks/exhaustive-deps

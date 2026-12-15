@@ -25,16 +25,23 @@ var spTree = [][2]string{
 	{"2", "Tư vấn thiết kế"}, {"2.1", "Tư vấn thiết kế kiến trúc"}, {"2.2", "Tư vấn thiết kế nội thất"},
 	{"2.3", "Tư vấn thiết kế kết cấu"}, {"2.4", "Tư vấn thiết kế MEP"},
 	{"3", "Xây dựng"}, {"3.1", "Phần thô"}, {"3.2", "Phần hoàn thiện cơ bản"},
-	{"3.2.1", "Thạch cao"}, {"3.2.2", "Sơn nước"}, {"3.2.2.1", "Sơn test"}, {"3.2.3", "Xây tô"}, {"3.2.4", "Ốp lát"},
+	{"3.2.1", "Thạch cao"}, {"3.2.2", "Sơn nước"}, {"3.2.3", "Xây tô"}, {"3.2.4", "Ốp lát"},
 	{"3.2.5", "Thiết bị vệ sinh"}, {"3.2.6", "Thiết bị điện"}, {"3.2.6.1", "Thiết bị đèn"},
-	{"3.2.6.2", "Công tắc - ổ cắm"}, {"3.2.7", "Điện lạnh"}, {"3.2.8", "Cửa"},
+	{"3.2.6.2", "Công tắc - ổ cắm"}, {"3.2.6.3", "CB - tủ điện"}, {"3.2.7", "Điện lạnh"}, {"3.2.8", "Cửa"},
 	{"3.2.8.1", "Cửa ngoại thất"}, {"3.2.8.2", "Cửa nội thất"},
 	{"4", "Hoàn thiện nội thất"}, {"4.1", "Nội thất liền tường"}, {"4.2", "Nội thất rời"},
 	{"4.3", "Rèm cửa"}, {"4.4", "Đồ trang trí"}, {"5", "Bảo dưỡng"},
 }
 
-// spNganh: ngành của sản phẩm (khoá "nganh" của prodToObj, categories.MucNganh).
-var spNganh = map[string]bool{"vs": true, "son": true, "son2": true, "den": true, "ct": true, "dl": true, "gach": true}
+// spNganh: ngành của sản phẩm (khoá "nganh" của prodToObj, categories.MucNganh) + ngành giao diện "cb".
+var spNganh = map[string]bool{"vs": true, "son": true, "son2": true, "den": true, "ct": true, "cb": true, "dl": true, "gach": true, "cua": true}
+
+// Ngành giao diện "CB - tủ điện" (mã cb) = sản phẩm ngành ct có hạng mục CB / tủ điện, máy chủ xếp vào đề mục 3.2.6.3
+// (categories.MucSP); ngành ct ở giao diện = ct trừ phần đó, đề mục 3.2.6.2.
+const (
+	nodeCT = "3.2.6.2"
+	nodeCB = "3.2.6.3"
+)
 
 // nodeOfMuc = spNodeCodeOf_: tên đề mục (p.muc) -> mã cây; không có -> "".
 func nodeOfMuc(muc string) string {
@@ -201,14 +208,27 @@ func readSpFilter(args map[string]any, dn spDeny) (*spFilter, string) {
 		if spNganh[lo] && dn["nganh"] {
 			return nil, "Bạn không có quyền xem cột Ngành của sản phẩm; hỏi theo hạng mục (vd 3.2.6.1 Thiết bị đèn)"
 		}
-		if spNganh[lo] {
+		theoDeMuc := ""
+		switch lo {
+		case "son", "son2": // hai mã ngành cùng một đề mục Sơn nước: lọc theo đề mục để không sót
+			ng, theoDeMuc = "Sơn nước", "3.2.2"
+		case "cb": // ngành giao diện, không có trong database: lọc theo đề mục CB - tủ điện
+			theoDeMuc = nodeCB
+		}
+		if spNganh[lo] && theoDeMuc == "" {
 			f.nganh = lo
+			if lo == "ct" { // ct ở giao diện không gồm CB - tủ điện
+				f.nodes = append(f.nodes, nodeCT)
+			}
 			f.moTa = append(f.moTa, "ngành "+lo)
-		} else if code, _ := treeCode(ng); code != "" {
+		} else if code, _ := treeCode(ng); theoDeMuc != "" || code != "" {
+			if theoDeMuc != "" {
+				code = theoDeMuc
+			}
 			f.nodes = append(f.nodes, code)
 			f.moTa = append(f.moTa, "hạng mục "+code+" "+treeName(code))
 		} else {
-			return nil, "Ngành chỉ nhận vs, son, son2, den, ct, dl, gach hoặc tên hạng mục (vd Thiết bị đèn)"
+			return nil, "Ngành chỉ nhận vs, son2, den, ct, cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) hoặc tên hạng mục (vd Thiết bị đèn)"
 		}
 		f.boLoc.Set("nganh", ng)
 	}
@@ -438,6 +458,9 @@ func (s *Service) toolProductStats(ctx context.Context, t *turn, args map[string
 		code := nodeOfMuc(muc)
 		c := addCnt(byNode, code+"\x00"+muc, muc, dd)
 		if ng := strings.ToLower(strings.TrimSpace(jsval.S(p.Val("nganh")))); ng != "" && !dn["nganh"] {
+			if ng == "ct" && code == nodeCB {
+				ng = "cb"
+			}
 			if c.nganh == nil {
 				c.nganh = map[string]bool{}
 			}

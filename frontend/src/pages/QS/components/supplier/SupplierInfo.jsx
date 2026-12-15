@@ -3,7 +3,7 @@ import Icon from '../../../../components/ui/Icon'
 import { mediaUrl, uploadRaw, saveBlob, DOC_MAX_MB } from '../../api/files'
 import * as api from '../../api/qsApi'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
-import { safeUrl_ } from '../../lib/format.js'
+import { safeUrl_, qbNorm_ } from '../../lib/format.js'
 import { prodDocs_ } from '../../lib/productFields.js'
 import { denyQs } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
@@ -13,21 +13,115 @@ import { useItemOff } from '../project/itemAccess'
    doiTac: [{ten, loai, link, logo}], catalogue: [{url, name, at}]}} (api.getProjData / setProjData với mã '__cty', như nccLogo). */
 const s_ = v => String(v == null ? '' : v).trim()
 let infoCache = null
+// Mọi nơi đang dùng useNccInfo (trang, nút xoá...) cùng nhận bản mới khi một nơi ghi
+const infoSubs = new Set()
+const putInfo = v => { infoCache = v; infoSubs.forEach(fn => fn(v)) }
+const errMsg = e => (e && e.message) || e
+// khoá so tên: bỏ dấu, không phân biệt hoa thường, gộp khoảng trắng
+export const nccKey_ = v => qbNorm_(s_(v)).replace(/\s+/g, ' ')
+async function freshInfo() {
+  const d = await api.getProjData('__cty')
+  return (d && d.nccInfo && typeof d.nccInfo === 'object') ? d.nccInfo : {}
+}
+/* Mọi lần ghi nccInfo xếp hàng, mỗi lần đọc bản mới nhất trên máy chủ rồi mới ghi (không mất phần người khác / lần ghi trước vừa lưu).
+   mod(bản mới nhất) -> bản ghi; trả null = không ghi. Kết quả: bản đã ghi hoặc null. */
+let infoQ = Promise.resolve()
+function writeInfo(mod) {
+  const p = infoQ.then(async () => {
+    const cur = await freshInfo()
+    const next = mod(cur)
+    if (!next) { putInfo(cur); return null }
+    await api.setProjData('__cty', 'nccInfo', next)
+    putInfo(next)
+    return next
+  })
+  infoQ = p.catch(() => {})
+  return p
+}
 export function useNccInfo() {
   const [info, setInfo] = useState(infoCache || {})
   useEffect(() => {
-    if (infoCache) return
-    api.getProjData('__cty').then(d => { infoCache = (d && d.nccInfo && typeof d.nccInfo === 'object') ? d.nccInfo : {}; setInfo(infoCache) }, () => {})
+    infoSubs.add(setInfo)
+    if (infoCache) setInfo(infoCache)
+    else freshInfo().then(putInfo, () => {})
+    return () => { infoSubs.delete(setInfo) }
   }, [])
-  /* Ghi đè 1 phần hồ sơ của 1 thương hiệu; lỗi thì trả lại bản cũ */
+  /* Ghi đè 1 phần hồ sơ của 1 thương hiệu (hiện ngay, ghi lên bản mới nhất); lỗi thì nạp lại bản trên máy chủ */
   async function patch(ten, part) {
     if (denyQs('dsncc', 'edit')) return false   // N21: Nhà cung cấp dùng quyền QS > Danh sách sản phẩm
     const old = infoCache || {}
-    const next = { ...old, [ten]: { ...(old[ten] || {}), ...part } }
-    infoCache = next; setInfo(next)
-    try { await api.setProjData('__cty', 'nccInfo', next); return true } catch (e) { infoCache = old; setInfo(old); toast('Lỗi lưu hồ sơ nhà cung cấp: ' + ((e && e.message) || e)); return false }
+    putInfo({ ...old, [ten]: { ...(old[ten] || {}), ...part } })
+    try { await writeInfo(cur => ({ ...cur, [ten]: { ...(cur[ten] || {}), ...part } })); return true } catch (e) {
+      try { putInfo(await freshInfo()) } catch (e2) { putInfo(old) }
+      toast('Lỗi lưu hồ sơ nhà cung cấp: ' + errMsg(e)); return false
+    }
   }
-  return { info, patch }
+  /* Tạo nhà cung cấp tay. Trả tên đã lưu (khoá trong nccInfo), hoặc false.
+     Tên trùng nhà cung cấp tạo tay khác (bỏ dấu, không phân biệt hoa thường) thì báo và trả false.
+     Trùng hồ sơ cũ của thương hiệu không còn sản phẩm (trang đã chặn tên của thương hiệu đang có sản phẩm):
+     dùng lại hồ sơ đó (giữ đối tác, catalogue), ô vừa nhập thì ghi đè. */
+  async function create(ten, part) {
+    if (denyQs('dsncc', 'edit')) return false
+    const t = s_(ten).replace(/\s+/g, ' ')
+    if (!t) { toast('Nhập tên nhà cung cấp'); return false }
+    let key = t, trung = ''
+    try {
+      const r = await writeInfo(cur => {
+        const x = Object.keys(cur).find(y => nccKey_(y) === nccKey_(t))
+        if (x && cur[x] && cur[x].taoTay) { trung = x; return null }
+        if (!x) return { ...cur, [t]: { ...(part || {}) } }
+        key = x
+        const moi = {}
+        Object.keys(part || {}).forEach(k => { if (part[k] !== '' && part[k] != null) moi[k] = part[k] })
+        return { ...cur, [x]: { ...(cur[x] || {}), ...moi } }
+      })
+      if (!r) { toast('Nhà cung cấp ' + trung + ' đã có'); return false }
+    } catch (e) { toast('Lỗi tạo nhà cung cấp: ' + errMsg(e)); return false }
+    return key
+  }
+  /* Xoá hồ sơ nhà cung cấp tạo tay (mục có taoTay); nhà cung cấp lấy từ sản phẩm không xoá ở đây */
+  async function remove(ten) {
+    if (denyQs('dsncc', 'edit')) return false
+    let khongXoa = false
+    try {
+      await writeInfo(cur => {
+        const x = cur[ten] ? ten : Object.keys(cur).find(y => s_(y) === s_(ten))
+        if (!x) return null   // người khác đã xoá: coi như xong
+        if (!cur[x] || !cur[x].taoTay) { khongXoa = true; return null }
+        const next = { ...cur }
+        delete next[x]
+        return next
+      })
+    } catch (e) { toast('Lỗi xoá nhà cung cấp: ' + errMsg(e)); return false }
+    if (khongXoa) { toast('Chỉ xoá được nhà cung cấp tạo tay'); return false }
+    return true
+  }
+  return { info, patch, create, remove }
+}
+
+/* Nút xoá nhà cung cấp tạo tay: hỏi lại, nói rõ tên và hậu quả */
+export function DeleteSupplierButton({ ten, onDone }) {
+  const { remove } = useNccInfo()
+  const [busy, setBusy] = useState(false)
+  async function del() {
+    if (busy) return
+    const ok = await qsConfirm({
+      title: 'Xoá nhà cung cấp ' + ten + '?',
+      note: 'Hồ sơ (giới thiệu, liên hệ, đối tác, catalogue) của ' + ten + ' sẽ bị xoá và không khôi phục được. Logo giữ nguyên.',
+      ok: 'Xoá nhà cung cấp',
+      nguyHiem: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    const done = await remove(ten)
+    setBusy(false)
+    if (done) { toast('Đã xoá nhà cung cấp ' + ten); if (onDone) onDone() }
+  }
+  return (
+    <button type="button" className="qs-pd-btn danger qs-sup-del" disabled={busy} title={'Xoá nhà cung cấp ' + ten} onClick={del}>
+      <Icon name="trash" size={14} /> Xoá nhà cung cấp
+    </button>
+  )
 }
 
 /* ---- Giới thiệu: đoạn giới thiệu bên trái, thẻ thông tin liên hệ bên phải; nút Sửa -> form tại chỗ ---- */

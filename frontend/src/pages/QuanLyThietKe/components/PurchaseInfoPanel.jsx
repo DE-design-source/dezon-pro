@@ -7,10 +7,10 @@ import { PO_STAGES, STATUS_LABEL, avatarColor, initials, fmtFull, statusOf, fmtM
    (số đơn, tổng giá trị, số đơn theo từng bước quy trình) và danh sách đơn (mã, vật tư, NCC, SL, giá trị, hạn, bước).
    "Mở bảng mua hàng" = trang kanban đầy đủ (PurchaseBoard) để chuyển bước / sửa đơn. Esc / ✕ để đóng.
    Bấm 1 đơn (hoặc "+ Thêm đơn mua hàng") -> phiếu chi tiết đơn ngay trong khung (3 chế độ xem), "← Danh sách đơn" để quay lại.
-   Props: task, items (đơn mua hàng của công việc), open, projectName, meName, onClose(), onOpenBoard(), onUpdateItems(taskId, fn) */
+   Props: task, items (đơn mua hàng của công việc), itemId (đơn cần mở, trống = đơn đầu tiên), open, projectName, meName, onClose(), onOpenBoard(), onUpdateItems(taskId, fn) */
 const assigneesOf = it => it.assignees || (it.owner ? [it.owner] : [])
 
-export default function PurchaseInfoPanel({ task, items, open, projectName, meName, onClose, onOpenBoard, onUpdateItems, readOnly = false }) {
+export default function PurchaseInfoPanel({ task, items, itemId, open, projectName, meName, onClose, onOpenBoard, onUpdateItems, readOnly = false }) {
   // Đơn đang xem: 'auto' = mở thẳng phiếu chi tiết (đơn đầu tiên, chưa có đơn thì phiếu nháp), null = danh sách, còn lại = id đơn
   const [selId, setSelId] = useState('auto')
   const [draft, setDraft] = useState(null) // phiếu nháp khi công việc chưa có đơn: chỉ lưu khi sửa ô đầu tiên
@@ -19,7 +19,7 @@ export default function PurchaseInfoPanel({ task, items, open, projectName, meNa
   // dưới thanh tiêu đề (mép trái = mép trái thanh tiêu đề trang, chừa sidebar ứng dụng)
   const [geo, setGeo] = useState({ left: null, top: null, headH: null })
   const taskId = task && task.id
-  useEffect(() => { setSelId('auto'); setDraft(null) }, [taskId, open])
+  useEffect(() => { setSelId(itemId || 'auto'); setDraft(null) }, [taskId, open, itemId])
   useEffect(() => {
     if (!open) return undefined
     const k = e => { if (e.key !== 'Escape') return; if (selId) setSelId(null); else onClose() }

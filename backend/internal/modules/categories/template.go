@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,12 +57,17 @@ type book struct {
 	xa map[string][2]int
 }
 
-func newBook() *book {
+func newBook() *book { return newBookSheets(sheetSP) }
+
+// newBookSheets: workbook có các sheet sản phẩm theo thứ tự ds (ít nhất 1) rồi sheet "Hướng dẫn" ở cuối.
+func newBookSheets(ds ...string) *book {
 	b := &book{f: excelize.NewFile(), styles: map[kieu]int{}, xa: map[string][2]int{}}
-	b.do(b.f.SetSheetName("Sheet1", sheetSP))
-	_, err := b.f.NewSheet(sheetHD)
-	b.do(err)
-	for _, sh := range []string{sheetSP, sheetHD} {
+	b.do(b.f.SetSheetName("Sheet1", ds[0]))
+	for _, sh := range append(append([]string{}, ds[1:]...), sheetHD) {
+		_, err := b.f.NewSheet(sh)
+		b.do(err)
+	}
+	for _, sh := range append(append([]string{}, ds...), sheetHD) {
 		// ExcelJS luôn ghi sheetFormatPr và pageMargins mặc định
 		b.do(b.f.SetSheetProps(sh, &excelize.SheetPropsOptions{DefaultRowHeight: ptr(15.0)}))
 		b.do(b.f.SetPageMargins(sh, &excelize.PageLayoutMarginsOptions{
@@ -187,9 +193,11 @@ func (b *book) finish() ([]byte, error) {
 			return nil, err
 		}
 	}
-	// docProps/app.xml theo đúng dạng ExcelJS ghi (tên 2 sheet cố định, không có ký tự cần escape)
+	// docProps/app.xml theo đúng dạng ExcelJS ghi (tên sheet của file mẫu không có ký tự cần escape)
+	ten := b.f.GetSheetList()
+	n := strconv.Itoa(len(ten))
 	b.f.Pkg.Store("docProps/app.xml", []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Excel</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant><vt:variant><vt:i4>2</vt:i4></vt:variant></vt:vector></HeadingPairs><TitlesOfParts><vt:vector size="2" baseType="lpstr"><vt:lpstr>`+sheetSP+`</vt:lpstr><vt:lpstr>`+sheetHD+`</vt:lpstr></vt:vector></TitlesOfParts><Company></Company><Manager></Manager><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>16.0300</AppVersion></Properties>`))
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Excel</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant><vt:variant><vt:i4>`+n+`</vt:i4></vt:variant></vt:vector></HeadingPairs><TitlesOfParts><vt:vector size="`+n+`" baseType="lpstr"><vt:lpstr>`+strings.Join(ten, `</vt:lpstr><vt:lpstr>`)+`</vt:lpstr></vt:vector></TitlesOfParts><Company></Company><Manager></Manager><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>16.0300</AppVersion></Properties>`))
 	// excelize.SetDocProps ghi <lastModifiedBy> không kèm tiền tố cp: - ExcelJS 4.4 không đọc được file như vậy,
 	// nên phần này được ghi thẳng theo đúng dạng ExcelJS xuất ra (wb.creator, ngày tạo = ngày sửa = lúc dựng).
 	now := time.Now().UTC().Format("2006-01-02T15:04:05Z")
@@ -271,7 +279,10 @@ func kieuTieuDe(req bool) kieu {
 var kieuViDu = kieu{Italic: true, Size: 10, Color: mauVDFont, Fill: mauVDFill, Border: true}
 
 // sheetSanPham: sheet 1 - dòng tiêu đề (cao 34, cố định khi cuộn) + các dòng ví dụ.
-func (b *book) sheetSanPham(cols []cot, rows []*omap.Map) {
+func (b *book) sheetSanPham(cols []cot, rows []*omap.Map) { b.sheetSanPhamTen(sheetSP, cols, rows) }
+
+// sheetSanPhamTen: như sheetSanPham nhưng ghi vào sheet tên sheetSP (tham số che hằng cùng tên; file mẫu nhiều sheet, mỗi sheet 1 hạng mục).
+func (b *book) sheetSanPhamTen(sheetSP string, cols []cot, rows []*omap.Map) {
 	b.do(b.f.SetPanes(sheetSP, &excelize.Panes{
 		Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft",
 		Selection: []excelize.Selection{{SQRef: "A1", ActiveCell: "A1", Pane: "bottomLeft"}},
@@ -400,7 +411,12 @@ func hmRieng(sp *specs.Spec, hm string) bool {
 
 // batBuoc = batBuoc(lb, hm): nhãn bắt buộc với ít nhất 1 hạng mục trong phạm vi.
 func batBuoc(sp *specs.Spec, lb, hm string) bool {
-	for _, h := range dsHM(sp, hm) {
+	return batBuocDS(sp, lb, dsHM(sp, hm))
+}
+
+// batBuocDS: nhãn bắt buộc với ít nhất 1 hạng mục trong danh sách ds.
+func batBuocDS(sp *specs.Spec, lb string, ds []string) bool {
+	for _, h := range ds {
 		if has(sp.HMList(h, "req"), lb) {
 			return true
 		}
@@ -422,19 +438,24 @@ func metricCua(sp *specs.Spec, hm string) []string {
 	if hm != "" {
 		return append(sp.HMList(hm, "chinh"), sp.HMList(hm, "tk")...)
 	}
+	return metricCuaDS(sp, dsHM(sp, ""))
+}
+
+// metricCuaDS: hợp nhãn thông số của các hạng mục trong ds, theo thứ tự ChinhAll + TkAll.
+func metricCuaDS(sp *specs.Spec, ds []string) []string {
 	dung := map[string]bool{}
-	for _, h := range dsHM(sp, "") {
+	for _, h := range ds {
 		for _, lb := range append(sp.HMList(h, "chinh"), sp.HMList(h, "tk")...) {
 			dung[lb] = true
 		}
 	}
-	ds := []string{}
+	out := []string{}
 	for _, lb := range append(append([]string{}, sp.ChinhAll...), sp.TkAll...) {
 		if dung[lb] {
-			ds = append(ds, lb)
+			out = append(out, lb)
 		}
 	}
-	return ds
+	return out
 }
 
 // mk = Object.assign({mặc định}, HM[hm].mau, thêm): 1 dòng ví dụ.
