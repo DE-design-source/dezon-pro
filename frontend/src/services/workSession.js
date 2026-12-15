@@ -11,7 +11,7 @@ import * as qsApi from '../pages/QS/api/qsApi'
 import * as qsStore from '../pages/QS/state/store'
 import { loadSysDefaults } from './systemDefaultsService'
 // vòng import với accessService chỉ dùng lúc gọi hàm (không dùng khi nạp module)
-import { viewFor, subscribeAccess, accessSnap } from './accessService'
+import { viewFor, subscribeAccess, accessSnap, earlyAccess } from './accessService'
 
 let S = { auth: apiConfigured() ? 'checking' : 'unconfigured', me: null, congTy: null, error: '' }
 const subs = new Set()
@@ -91,9 +91,11 @@ function start() {
   const seq = ++startSeq
   const live = () => seq === startSeq
   started = (async () => {
+    let acc = null   // quyền gửi đi cùng lúc với /auth/me (accessService.earlyAccess)
     try {
       curToken = readToken()
       if (!curToken) { await ping(); if (live() && !(await devLogin()) && live()) set({ auth: 'login' }); return }
+      acc = earlyAccess()
       const u = await qsApi.me()
       if (!live()) return
       forgetOtherUser(u)
@@ -102,7 +104,7 @@ function start() {
     } catch (e) {
       if (!live()) return
       if (e && e.name === 'QsUnreachableError') set({ auth: 'unreachable', error: e.message })
-      else { writeToken(''); curToken = ''; cacheClear(); if (!(await devLogin()) && live()) set({ auth: 'login', me: null, congTy: null }) }
+      else { writeToken(''); curToken = ''; cacheClear(); if (DEV_USER) await acc; if (!(await devLogin()) && live()) set({ auth: 'login', me: null, congTy: null }) }
     }
   })()
   return started

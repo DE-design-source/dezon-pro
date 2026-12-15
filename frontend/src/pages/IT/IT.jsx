@@ -6,6 +6,7 @@ import { TICKET_GROUPS, IT_STAGES, IT_FLOW_TEMPLATES, statusFromTasks, moveTicke
 import { listTickets, createTicket as apiCreateTicket, updateTicket, listStaff, fileToDataUrl, rolesToServer } from './api'
 import FlowBoard from '../../components/kanban/FlowBoard'
 import NotifBell from '../../components/ui/NotifBell'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import TicketDesk from './components/TicketDesk'
@@ -243,9 +244,9 @@ export default function IT() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="it-header">
-        <div className="it-header-icon">
+        <SidebarToggle className="it-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg>
-        </div>
+        </SidebarToggle>
         <span className="it-header-name">IT</span>
         <span className="it-header-sub">Bàn xử lý yêu cầu</span>
         <NotifBell onOpen={onNotif} />

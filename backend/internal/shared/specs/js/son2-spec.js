@@ -1,5 +1,5 @@
-/* ═══ SƠN NƯỚC TEST · SẢN PHẨM — BỘ THÔNG SỐ THEO TỪNG HẠNG MỤC (nguồn DUY NHẤT, ngành "son2", chỉ bản Go) ═══
-   Bản thử của son-spec.js (Sơn nước): CÙNG hạng mục, CÙNG mọi thông số của Sơn nước, thêm khối định mức / độ phủ
+/* ═══ SƠN NƯỚC — BỘ THÔNG SỐ THEO TỪNG HẠNG MỤC (nguồn DUY NHẤT, ngành "son2", chỉ bản Go) ═══
+   Ngành của đề mục 3.2.2 Sơn nước, thay son-spec.js (Sơn nước cũ): CÙNG hạng mục, CÙNG mọi thông số, thêm khối định mức / độ phủ
    theo file "sơn nước v2.xlsx" của Dezon (khối "Key Product Info"): Phân khúc · Vai trò · Độ phủ min / max ·
    Đơn vị độ phủ · Cơ sở độ phủ · Độ phủ dùng tính · Định mức (/m²) · Đơn vị định mức · Số lớp min / max.
    "ĐỘ PHỦ" cũ ở đây là "Độ phủ gốc (TDS)" (cùng cột do_phu).
@@ -66,7 +66,7 @@
   var DV_DO_PHU = ['m2/L', 'm2/kg'];
   var CO_SO_DO_PHU = ['Mỗi lớp', 'Tổng các lớp'];
   var DV_DINH_MUC = ['L/m2', 'kg/m2'];
-  // Khối định mức / độ phủ (thêm so với Sơn nước), nối sau CHINH của Sơn nước
+  // Khối định mức / độ phủ (thêm so với son-spec.js), nối sau CHINH của son-spec.js
   var DINH_MUC = ['PHÂN KHÚC', 'VAI TRÒ', 'ĐỘ PHỦ MIN', 'ĐỘ PHỦ MAX', 'ĐƠN VỊ ĐỘ PHỦ', 'CƠ SỞ ĐỘ PHỦ', 'ĐỘ PHỦ DÙNG TÍNH',
     'ĐỊNH MỨC (/M²)', 'ĐƠN VỊ ĐỊNH MỨC', 'SỐ LỚP MIN', 'SỐ LỚP MAX'];
   // Thông số chỉ có nghĩa với lớp sơn (độ phủ, định mức, số lớp): dung môi / phụ gia bỏ cả khối này
@@ -154,7 +154,7 @@
       { req: ['KÍCH THƯỚC'], boChinh: ['BỀ MẶT HOÀN THIỆN', 'ĐỘ PHỦ', 'THỜI GIAN KHÔ', 'SỐ LỚP'].concat(DINH_MUC_LOP) })
   };
   var HANG_MUC = Object.keys(HM);
-  // Trường CHUNG của mọi SP sơn nước test — cột nào ngoài CHUNG + thông số của hạng mục đều bị bỏ khi nhập
+  // Trường CHUNG của mọi SP sơn nước — cột nào ngoài CHUNG + thông số của hạng mục đều bị bỏ khi nhập
   var CHUNG = ['THƯƠNG HIỆU', 'NHÀ CUNG CẤP', 'HẠNG MỤC', 'DÒNG SẢN PHẨM', 'NHÓM SẢN PHẨM', 'TÊN SẢN PHẨM', 'MÃ SẢN PHẨM',
     'GIÁ BÁN LẺ', 'CHIẾT KHẤU ĐẠI LÝ (%)', 'TÍNH NĂNG', 'BẢO HÀNH (năm)', 'ĐƠN VỊ TÍNH', 'TRẠNG THÁI',
     'LINK DATASHEET', 'THÔNG SỐ KỸ THUẬT', 'HƯỚNG DẪN CÀI ĐẶT', 'FILE BẢN VẼ', 'GHI CHÚ', 'ẢNH SẢN PHẨM', 'NGÀNH HÀNG'];
@@ -183,8 +183,8 @@
   var api = { METRIC: METRIC, HM: HM, HANG_MUC: HANG_MUC, ALL: ALL, CHUNG: CHUNG,
     gom: gom, CHINH_ALL: CHINH_ALL, TK_ALL: TK_ALL, KPI: KPI, TTC: TTC, TSKT: TSKT, TSKT_BT: TSKT_BT, DV: DV,
     chuanHM: chuanHM, hmOf: hmOf, labelsOf: labelsOf, optsOf: optsOf, isReq: isReq,
-    MUC: 'Sơn test',                              // giá trị dòng "Hạng mục" trên bảng dự toán / trang thông tin SP
-    TEN_TK: 'Các tính chất vật lý và hóa học và đặc tính an toàn',   // Sơn test bỏ số "IX." (Sơn nước giữ)
+    MUC: 'Sơn nước',                              // giá trị dòng "Hạng mục" trên bảng dự toán / trang thông tin SP
+    TEN_TK: 'Các tính chất vật lý và hóa học và đặc tính an toàn',   // không có số "IX." như son-spec.js
     VD: '[VÍ DỤ]' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SON2_SPEC = api;

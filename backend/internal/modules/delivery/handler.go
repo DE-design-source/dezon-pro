@@ -62,6 +62,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	two := []rpc.GoField{pID, pItem}
 	add("tkListProjects", "GET", "/delivery/projects", "Danh sách dự án thiết kế / thi công kèm tiến độ",
 		rpc.GoField{Name: "kind", In: "query", Desc: "design (Quản lý thiết kế) / construction (Quản lý dự án)"})
+	add("tkPurchaseItems", "GET", "/delivery/purchase-items", "Đơn mua hàng trong công việc của mọi dự án thiết kế / thi công (đọc gộp 1 lần)",
+		rpc.GoField{Name: "kind", In: "query", Desc: "design (Quản lý thiết kế) / construction (Quản lý dự án)"})
 	add("tkCreateProject", "POST", "/delivery/projects", "Tạo dự án bằng tay", with(body([2]string{"kind", "design / construction"}), projectBody)...)
 	add("tkGetProject", "GET", "/delivery/projects/:id", "Chi tiết dự án: thành viên, thầu phụ, giai đoạn + công việc, bình luận", one...)
 	add("tkUpdateProject", "PATCH", "/delivery/projects/:id", "Sửa thông tin dự án (chỉ khoá gửi lên)", with(one, projectBody)...)
@@ -86,6 +88,10 @@ type h2 func(ctx context.Context, a *actor.Actor, id, item float64, b *omap.Map)
 
 // RegisterRoutes: REST /api/v1/delivery, khớp từng GoRoute ở trên. Route DELETE / GET không đọc thân request.
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
+	v1.GET("/delivery/purchase-items", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.PurchaseItems(c.Request.Context(), actor.FromGin(c), validator.Query(c, "kind"))
+		response.Result(c, r, err)
+	})
 	g := v1.Group("/delivery/projects", middleware.RequireLogin())
 	run := func(c *gin.Context, needBody, needItem bool, fn1 h1, fn2 h2) {
 		id, err := validator.ParamNum(c, "id")

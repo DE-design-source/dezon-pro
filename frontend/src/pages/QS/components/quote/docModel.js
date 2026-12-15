@@ -199,7 +199,7 @@ export function bgDocCell_(l, k, ctx) {
     case 'ckKhach': return (Number(l.ckKhach) || 0) + '%'
     // VAT (%) của dòng (phiếu IT #63): % riêng của dòng, chưa đặt thì % của hạng mục / dự án
     case 'vat': return (ctx ? lineVat_(ctx, l) : (l.extra && l.extra.vatPct != null && l.extra.vatPct !== '' ? Number(l.extra.vatPct) : '')) + '%'
-    case 'soLuong': return String(Number(l.soLuong) || 0)
+    case 'soLuong': return ptQty(l.soLuong)
     case 'nganh': return esc((l.extra && l.extra.nganh) || '')
     // màu sơn của dòng (extra.mau): ô Màu là ô tô màu (màu là dữ liệu), còn lại là chữ
     case 'mau': { const bg = swatchBg(lineMau(l)); return bg ? '<span title="' + esc(mauText(l, 'mau')) + '" style="display:inline-block;width:28px;height:16px;vertical-align:middle;border:1px solid rgba(0,0,0,.2);background:' + bg + '"></span>' : '' }

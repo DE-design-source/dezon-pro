@@ -47,12 +47,17 @@ type tongKetOpt struct {
 }
 
 // vatBiaOpt: VAT của khối tổng tờ bìa do client tính theo % từng hạng mục (bản xem trước) - nhan = "10%" hoặc "5% · 8% · 10%".
+// ck > 0: có chiết khấu tổng -> thêm dòng CHIẾT KHẤU (ckNhan, vd "10%") + SAU CHIẾT KHẤU (sau). tong = tổng gồm VAT của bản xem trước
+// (nil: client cũ, lấy tổng tờ bìa + vat).
 type vatBiaOpt struct {
-	nhan string
-	vat  float64
+	nhan, ckNhan string
+	vat, ck, sau float64
+	tong         *float64
 }
 
 type exportOpts struct {
+	ma      string    // dòng mã báo giá như bản in ("BG-... · v2 (đã chốt) · Ngày ..."); rỗng = mã nhập tay của dự án
+	tenHm   *omap.Map // tên hạng mục: {mã l.nhom: tên} - tên sheet, tiêu đề, dòng tổng của sheet hạng mục
 	vatBia  *vatBiaOpt
 	vatHm   *omap.Map // % VAT của từng hạng mục (mã l.nhom -> %): sheet của hạng mục thêm dòng VAT + THÀNH TIỀN (VAT)
 	m1      bool
@@ -60,6 +65,8 @@ type exportOpts struct {
 	colsHm  *omap.Map // cột riêng từng hạng mục: {mã hạng mục (l.nhom): danh sách cột như tham số cols} - sheet của hạng mục dùng thay cols
 	org     *orgOpt
 	tongKet *tongKetOpt
+
+	chiPhiBia map[string]float64 // chi phí mục lá tờ bìa client tự tính (người chỉ có quyền Xuất, không lưu tờ bìa): {stt: số}
 }
 
 // optStr: chuỗi đã cắt khoảng trắng hai đầu, tối đa n ký tự; số được đổi ra chữ, giá trị khác -> rỗng.
@@ -115,11 +122,20 @@ func parseExportOpts(v any) *exportOpts {
 	if h := jsval.AsMap(m.Val("colsHm")); h != nil {
 		o.colsHm = h
 	}
+	o.chiPhiBia = optChiPhiBia(m.Val("chiPhiBia"))
 	if h := jsval.AsMap(m.Val("vatHm")); h != nil {
 		o.vatHm = h
 	}
+	o.ma = optStr(m.Val("ma"), 200)
+	if h := jsval.AsMap(m.Val("tenHm")); h != nil {
+		o.tenHm = h
+	}
 	if b := jsval.AsMap(m.Val("vatBia")); b != nil {
-		o.vatBia = &vatBiaOpt{nhan: optStr(b.Val("nhan"), 60), vat: optNum(b.Val("vat"))}
+		o.vatBia = &vatBiaOpt{nhan: optStr(b.Val("nhan"), 60), ckNhan: optStr(b.Val("ckNhan"), 60),
+			vat: optNum(b.Val("vat")), ck: optNum(b.Val("ck")), sau: optNum(b.Val("sau"))}
+		if v := b.Val("tong"); jsval.IsNumber(v) {
+			o.vatBia.tong = ptr(optNum(v))
+		}
 	}
 	if g := jsval.AsMap(m.Val("org")); g != nil {
 		org := &orgOpt{ten: optStr(g.Val("ten"), 200), logo: optStr(g.Val("logo"), optLogoMax), lines: optLines(g.Val("lines"), optLinesMax)}
@@ -144,6 +160,44 @@ func parseExportOpts(v any) *exportOpts {
 		o.tongKet = tk
 	}
 	return o
+}
+
+// optChiPhiBia: {stt: số}, chỉ giữ số hữu hạn >= 0.
+func optChiPhiBia(v any) map[string]float64 {
+	m := jsval.AsMap(v)
+	if m == nil {
+		return nil
+	}
+	out := map[string]float64{}
+	for _, k := range m.Keys() {
+		x := m.Val(k)
+		if !jsval.IsNumber(x) {
+			continue
+		}
+		if n := jsval.ToNumber(x); n >= 0 && !math.IsInf(n, 0) {
+			out[k] = n
+		}
+	}
+	return out
+}
+
+// coverChiPhiBia: bản sao rows với chi phí mục LÁ thay bằng số client tự tính (opts.chiPhiBia), bỏ qua mục bị ẩn chi phí; không ghi database.
+func coverChiPhiBia(rows []any, cp map[string]float64) []any {
+	if len(cp) == 0 {
+		return rows
+	}
+	out := make([]any, len(rows))
+	for i, r := range rows {
+		out[i] = r
+		st := coverStt(r)
+		v, ok := cp[st]
+		m := jsval.AsMap(r)
+		if !ok || m == nil || dongAn(r, "chiPhi") || !coverLeaf(rows, st) {
+			continue
+		}
+		out[i] = m.Clone().Set("chiPhi", v)
+	}
+	return out
 }
 
 // applyColWidths: cols[i].w (px, bề rộng cột trên bản xem trước) thay bề rộng mặc định của cột chi tiết thứ i.
@@ -235,9 +289,51 @@ func writeHienTrang(ws *xSheet, r, ncol int, p *omap.Map) {
 	}
 }
 
+// writeTongVat: phần dưới dòng TỔNG CHI PHÍ DỰ KIẾN (dòng r) của khối tổng tờ bìa như bản xem trước (bgCoverParts_): chiết khấu,
+// sau chiết khấu, VAT, tổng gồm VAT. Dùng chung Mẫu 2 (4 cột) và Mẫu 1 (6 cột). b nil: không thêm dòng. Trả dòng cuối đã ghi.
+func writeTongVat(ws *xSheet, r, ncol int, b *vatBiaOpt, total float64) int {
+	if b == nil {
+		return r
+	}
+	cot := 3 // cột CHI PHÍ DỰ KIẾN
+	if ncol == 6 {
+		cot = 4
+	}
+	dong := func(nhan string, v float64, nen, chu string, size float64) {
+		r++
+		ws.merge(r, 1, r, cot-1)
+		l := ws.cell(r, 1)
+		l.set(strings.TrimSpace(nhan))
+		l.font(xFont{Name: "Arial", Bold: true, Color: chu})
+		l.align(xAlign{H: "right"})
+		l.fill(nen)
+		c := ws.cell(r, cot)
+		c.set(v)
+		c.numFmt(fmtInt)
+		c.font(xFont{Name: "Arial", Bold: true, Size: size, Color: chu})
+		c.align(xAlign{H: "right"})
+		c.fill(nen)
+		for k := cot + 1; k <= ncol; k++ {
+			ws.cell(r, k).fill(nen)
+		}
+	}
+	const nen, chu = "FFEEF1F5", "FF12233A"
+	if b.ck > 0 {
+		dong("CHIẾT KHẤU "+b.ckNhan, -b.ck, nen, chu, 11)
+		dong("SAU CHIẾT KHẤU", b.sau, nen, chu, 11)
+	}
+	dong("VAT "+b.nhan, b.vat, nen, chu, 11)
+	tong := total + b.vat // client cũ không gửi tong
+	if b.tong != nil {
+		tong = *b.tong
+	}
+	dong("TỔNG CHI PHÍ DỰ KIẾN (GỒM VAT)", tong, mauNavy2, mauWhite, 12)
+	return r
+}
+
 // buildCoverM1: bảng tờ bìa Mẫu 1 (bgCoverPage_ 158-181): gộp NO / HẠNG MỤC theo mục lớn, cột NỘI DUNG là mục con
 // (mục có con in đậm kèm "(gồm các mục dưới)", mục cấp 3 trở đi thụt vào), MÔ TẢ ở cột cuối. sorted = tờ bìa đã sắp.
-func buildCoverM1(ws *xSheet, sorted []any, cost *omap.Map, total float64, r int, noOf func(any) any) {
+func buildCoverM1(ws *xSheet, sorted []any, cost *omap.Map, total float64, r int, noOf func(any) any, b *vatBiaOpt) {
 	const ncol = 6
 	headerRow := r
 	for i, h := range []string{"NO", "HẠNG MỤC", "NỘI DUNG", "CHI PHÍ DỰ KIẾN", "TỶ TRỌNG", "MÔ TẢ"} {
@@ -350,6 +446,7 @@ func buildCoverM1(ws *xSheet, sorted []any, cost *omap.Map, total float64, r int
 	tPct.align(xAlign{H: "right"})
 	tPct.fill(mauNavy2)
 	ws.cell(r, 6).fill(mauNavy2)
+	r = writeTongVat(ws, r, ncol, b, total)
 	for rr := headerRow; rr <= r; rr++ {
 		for cc := 1; cc <= ncol; cc++ {
 			ws.cell(rr, cc).border()

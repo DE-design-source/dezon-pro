@@ -70,8 +70,8 @@ func spRef(p *omap.Map) string {
 	return ""
 }
 
-// deMucOf: đề mục trên cây của sản phẩm (ngành), dạng "3.2.2.1 Sơn test"; khác hangMuc (loại sản phẩm, vd "Bả matit").
-// Phân biệt sản phẩm trùng mã, trùng tên ở hai ngành (vd Sơn nước / Sơn test). Không có đề mục -> "".
+// deMucOf: đề mục trên cây của sản phẩm (ngành), dạng "3.2.2 Sơn nước"; khác hangMuc (loại sản phẩm, vd "Bả matit").
+// Ngành son và son2 cùng đề mục 3.2.2. Không có đề mục -> "".
 func deMucOf(p *omap.Map) string {
 	muc := strings.TrimSpace(jsval.S(p.Val("muc")))
 	if c := nodeOfMuc(muc); c != "" {

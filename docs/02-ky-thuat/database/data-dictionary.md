@@ -1073,7 +1073,7 @@ Danh mục sản phẩm (đèn, thiết bị vệ sinh, sơn, công tắc - ổ 
 | `led_chip_name` | `ten_chip_led` | text | có |  |  | LED chip maker / model (Bridgelux, Cree, ...) |  |
 | `driver_price` | `gia_ban_bo_nguon` | numeric | có |  | CHECK | Selling price of the driver (VND) |  |
 | `variant_group` | `nhom_bt` | text | có |  |  | User-defined variant group key (e.g. BT-1412); NULL = group by product code | **Khoá tổng hợp**: Chuỗi 'BT-<id sản phẩm>' gom biến thể khác mã. |
-| `sector` | `nganh` | text | có |  |  | Product sector: 'den' lighting (assumed when NULL), 'vs' sanitary ware, 'son' paint | **Phân loại**: den / vs / son / ct; quyết định nhóm cột thông số áp dụng. |
+| `sector` | `nganh` | text | có |  |  | Product sector: 'den' lighting (assumed when NULL), 'vs' sanitary ware, 'son' paint | **Phân loại**: den / vs / ct / dl / gach / son2; quyết định nhóm cột thông số áp dụng. `son2` = Sơn nước (3.2.2), thay `son` cũ từ migration 0089: bảng không còn `son`, bản cũ trùng khoá cất ở `quarantine.products` + `quarantine.product_paint_specs`. Máy chủ đổi `son` -> `son2` ở cửa vào (`materials/son_nuoc.go`). |
 | `size` | `kich_thuoc` | text | có |  |  | Dimensions or pack size (e.g. 'L580 x W380 x H335', '18L'); variant axis | **Trục biến thể (vs, son)** |
 | `flush_system` | `he_thong_xa` | text | có |  |  | Sanitary: flush system (e.g. Tornado) |  |
 | `flush_volume` | `luong_nuoc_xa` | text | có |  |  | Sanitary: flush water volume (e.g. 4.5/3L) |  |
@@ -1121,17 +1121,17 @@ Danh mục sản phẩm (đèn, thiết bị vệ sinh, sơn, công tắc - ổ 
 | `viscosity` | `tinh_deo` | text | có |  |  | Paint SDS: viscosity (e.g. 2477 mm2/s) |  |
 | `particle_characteristics` | `dac_tinh_hat` | text | có |  |  | Paint SDS: particle characteristics |  |
 | `relative_density` | `mat_do_tuong_doi` | text | có |  |  | Paint SDS: relative density (distinct from vapor density) |  |
-| `market_segment` | `phan_khuc_son` | text | có |  |  | Paint (son2): market segment (Phổ thông / Trung cấp / Cao cấp / Siêu cao cấp) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coat_role` | `vai_tro` | text | có |  |  | Paint (son2): role in the paint system (lót / phủ / bả / chống thấm / dung môi) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coverage_min` | `do_phu_min` | text | có |  |  | Paint (son2): minimum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coverage_max` | `do_phu_max` | text | có |  |  | Paint (son2): maximum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coverage_unit` | `dv_do_phu` | text | có |  |  | Paint (son2): coverage unit (m2/L or m2/kg) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coverage_basis` | `co_so_do_phu` | text | có |  |  | Paint (son2): coverage per coat or for all coats (Mỗi lớp / Tổng các lớp) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coverage_calc` | `do_phu_tinh` | text | có |  |  | Paint (son2): spreading rate used for take-off | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `consumption_rate` | `dinh_muc_m2` | text | có |  |  | Paint (son2): consumption per m2 used for take-off (e.g. 0.182) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `consumption_unit` | `dv_dinh_muc` | text | có |  |  | Paint (son2): consumption unit (L/m2 or kg/m2) | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coats_min` | `so_lop_min` | text | có |  |  | Paint (son2): minimum number of coats | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
-| `coats_max` | `so_lop_max` | text | có |  |  | Paint (son2): maximum number of coats | Migration 0073, ngành Sơn nước test (`son2-spec.js`) |
+| `market_segment` | `phan_khuc_son` | text | có |  |  | Paint (son2): market segment (Phổ thông / Trung cấp / Cao cấp / Siêu cao cấp) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coat_role` | `vai_tro` | text | có |  |  | Paint (son2): role in the paint system (lót / phủ / bả / chống thấm / dung môi) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coverage_min` | `do_phu_min` | text | có |  |  | Paint (son2): minimum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coverage_max` | `do_phu_max` | text | có |  |  | Paint (son2): maximum spreading rate (number, unit in coverage_unit) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coverage_unit` | `dv_do_phu` | text | có |  |  | Paint (son2): coverage unit (m2/L or m2/kg) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coverage_basis` | `co_so_do_phu` | text | có |  |  | Paint (son2): coverage per coat or for all coats (Mỗi lớp / Tổng các lớp) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coverage_calc` | `do_phu_tinh` | text | có |  |  | Paint (son2): spreading rate used for take-off | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `consumption_rate` | `dinh_muc_m2` | text | có |  |  | Paint (son2): consumption per m2 used for take-off (e.g. 0.182) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `consumption_unit` | `dv_dinh_muc` | text | có |  |  | Paint (son2): consumption unit (L/m2 or kg/m2) | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coats_min` | `so_lop_min` | text | có |  |  | Paint (son2): minimum number of coats | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
+| `coats_max` | `so_lop_max` | text | có |  |  | Paint (son2): maximum number of coats | Migration 0073, ngành Sơn nước (`son2`, `son2-spec.js`) |
 | `component_type` | `thanh_phan` | text | có |  |  | Switch/socket spec (was: thanh_phan) |  |
 | `socket_count` | `so_o_cam` | text | có |  |  | Switch/socket spec (was: so_o_cam) |  |
 | `plug_type` | `kieu_chau` | text | có |  |  | Switch/socket spec (was: kieu_chau) |  |

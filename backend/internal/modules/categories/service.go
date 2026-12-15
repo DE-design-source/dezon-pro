@@ -21,8 +21,8 @@ type Service struct{}
 func New(Deps) *Service { return &Service{} }
 
 // NganhCua = nganhCua_(nganh, hangMuc): ngành đã đóng dấu thì giữ; chưa thì đoán theo hạng mục,
-// thứ tự son -> ct -> vs -> dl -> gach -> den (KHÁC specs.NganhOf, vốn chỉ biết vs / den).
-// son2 (Sơn nước test) cùng hạng mục với son nên không bao giờ được đoán: chỉ có khi đã đóng dấu nganh = "son2".
+// thứ tự son -> ct -> vs -> dl -> gach -> cua -> den (KHÁC specs.NganhOf, vốn chỉ biết vs / den).
+// son2 (Sơn nước hiện hành, thay son) cùng hạng mục với son nên không bao giờ được đoán: chỉ có khi đã đóng dấu nganh = "son2".
 // dl (chỉ bản Go, theo QS Pro ea787b6): hạng mục điện lạnh chuẩn hoặc ghi chung ("Điện lạnh", "Máy lạnh"...);
 // xét sau vs để chữ chung ("thông gió"...) không giành hạng mục vệ sinh.
 func NganhCua(nganh, hangMuc any) string {
@@ -45,6 +45,10 @@ func NganhCua(nganh, hangMuc any) string {
 	if specs.GACH.ChuanHM(hangMuc) != "" || specs.GachLaChung(hangMuc) {
 		return "gach"
 	}
+	// cua (chỉ bản Go): hạng mục Cửa nội thất / Phụ kiện cửa của cua-spec.js, xét sau mọi ngành có sẵn
+	if specs.CUA.ChuanHM(hangMuc) != "" {
+		return "cua"
+	}
 	return "den"
 }
 
@@ -63,17 +67,33 @@ func SpecNganh(ng string) *specs.Spec {
 		return specs.GACH
 	case "son2":
 		return specs.SON2
+	case "cua":
+		return specs.CUA
 	}
 	return nil
 }
 
 // MucNganh = MUC_NGANH: ngành -> tên đề mục trên cây (phải trùng tên nút TREE ở frontend/src/pages/QS/lib/tree.js). Chỉ đọc.
 var MucNganh = omap.Of("vs", "Thiết bị vệ sinh", "son", "Sơn nước", "den", "Thiết bị đèn", "ct", specs.CT.Muc, "dl", specs.DL.Muc, "gach", specs.GACH.Muc,
-	"son2", specs.SON2.Muc) // son2 = Sơn nước test · sản phẩm (chỉ bản Go): đề mục "Sơn test" (3.2.2.1 của TREE)
+	"son2", specs.SON2.Muc, // son2 (chỉ bản Go) thay son: cùng đề mục "Sơn nước" (3.2.2 của TREE)
+	"cua", specs.CUA.Muc) // cua (chỉ bản Go): đề mục "Cửa nội thất" (3.2.8.2 của TREE), gồm cả hạng mục Phụ kiện cửa
 
 // Muc = MUC_NGANH[ng] || "Thiết bị đèn" (cả hai nơi dùng bên Node đều kèm giá trị mặc định này).
 func Muc(ng string) string {
 	return jsval.ToString(jsval.Or(MucNganh.Val(ng), "Thiết bị đèn"))
+}
+
+// MucCB: đề mục 3.2.6.3 của TREE (frontend/src/pages/QS/lib/tree.js) cho sản phẩm CB / Aptomat / tủ điện.
+const MucCB = "CB - tủ điện"
+
+// MucSP: đề mục của 1 sản phẩm. Ngành ct có hạng mục loại cb / td (ct-spec.js) -> MucCB; còn lại Muc(ng).
+func MucSP(ng string, hangMuc any) string {
+	if ng == "ct" {
+		if l := jsval.ToString(specs.CT.HmOf(hangMuc).Val("loai")); l == "cb" || l == "td" {
+			return MucCB
+		}
+	}
+	return Muc(ng)
 }
 
 // dbLabel2ColBase: phần viết tay của DB_LABEL2COL (S:449-466), đúng thứ tự khai báo.
@@ -113,7 +133,7 @@ func init() {
 	for _, lc := range dbLabel2ColBase {
 		m.Set(lc.Label, lc.Col)
 	}
-	for _, sp := range []*specs.Spec{specs.VS, specs.SON, specs.CT, specs.DL, specs.GACH, specs.SON2} {
+	for _, sp := range []*specs.Spec{specs.VS, specs.SON, specs.CT, specs.DL, specs.GACH, specs.SON2, specs.CUA} {
 		for _, lb := range sp.Metric.Keys() {
 			if !jsval.Truthy(m.Val(lb)) {
 				m.Set(lb, sp.MetricCol(lb))

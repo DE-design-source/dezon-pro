@@ -168,6 +168,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdReadLandCert", Method: "POST", Path: "/sales/land-cert/read", Perm: rpc.Login, Tag: tag,
 		Summary: "AI đọc ảnh sổ đỏ đã tải lên (không lưu): {docType, area (m²), width, length (m), shapeNote, plotNo, mapSheet, purpose, address, note, model}",
 		Fields:  []rpc.GoField{{Name: "url", In: "body", Required: true, Desc: "Đường dẫn ảnh trong kho tệp (/files/...), JPG / PNG / WEBP / GIF, tối đa 15 MB"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdFixDictation", Method: "POST", Path: "/sales/dictation", Perm: rpc.Login, Tag: tag,
+		Summary: "AI nghe lại đoạn đọc bằng micro, chỉnh chính tả, giữ đúng từ tiếng Anh (multipart/form-data, không lưu): {text, model}",
+		Fields: []rpc.GoField{
+			{Name: "meta", In: "body", Required: true, Desc: `Chuỗi JSON {text: bản nháp trình duyệt nhận dạng, tối đa 8000 ký tự}`},
+			{Name: "audio", In: "body", Desc: "Đoạn ghi âm (tuỳ chọn, tối đa 10 MB): audio/webm, ogg, mp4, mpeg, wav; không có thì chỉ sửa chính tả bản nháp"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdLiveSuggest", Method: "POST", Path: "/sales/leads/:id/live-suggest", Perm: rpc.Login, Tag: tag,
 		Summary: "AI gợi ý cho nhân viên trong lúc Live (lưu lại lượt gợi ý): {stage, insight, answers: [{q, a}], ask, missing, engine, model, at}",
 		Fields: []rpc.GoField{idPath, {Name: "lines", In: "body", Type: "array", Required: true, Desc: "Hội thoại gần nhất [{who: nv | kh, t, at (giây)}]; giữ 60 dòng / 8000 ký tự cuối"},
@@ -382,6 +387,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		}
 	})
 	g.POST("/land-cert/read", withBody(s.ReadLandCert))
+	g.POST("/dictation", func(c *gin.Context) {
+		up, err := readRecordingForm(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.FixDictation(c.Request.Context(), actor.FromGin(c), up)
+		response.Result(c, r, err)
+	})
 	g.POST("/ai-config/preview", middleware.RequireAdmin(), withBody(s.PreviewAiPrompt))
 	g.POST("/ai-config/test", middleware.RequireAdmin(), withBody(s.TestAiPrompt))
 	g.GET("/lead-scopes/:userId", func(c *gin.Context) {

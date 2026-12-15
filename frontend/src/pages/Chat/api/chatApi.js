@@ -481,6 +481,10 @@ export const patchMe = (patch, uid) => call('PATCH', '/me', { body: patch, uid }
 export const searchUser = query => call('GET', '/users/search', { query: contactOf(query) })
 export const matchContacts = ({ phones, phone_hashes }) => call('POST', '/contacts/match', { body: phones ? { phones } : { phone_hashes } })
 export const friends = () => call('GET', '/friends')
+/* đồng nghiệp cùng công ty Dezon Pro: {colleagues: [user + department], not_joined: [{qs_user_id, name, department}] chưa vào Chat} */
+export const colleagues = () => call('GET', '/colleagues')
+/* nhắn 1-1 đồng nghiệp chưa vào Chat: máy chủ tạo sẵn tài khoản chat cho họ -> ConversationDetail như createDirect */
+export const directColleague = qsUserId => call('POST', '/colleagues/' + encodeURIComponent(qsUserId) + '/direct')
 export const unfriend = userId => call('DELETE', '/friends/' + userId)
 export const friendRequests = () => call('GET', '/friend-requests')
 export const sendFriendRequest = userId => call('POST', '/friend-requests', { body: { user_id: userId } })

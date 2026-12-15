@@ -77,29 +77,14 @@ export function SchedulePicker({ disabled, onPick, note = 'Máy chủ tự gửi
   )
 }
 
-/* SiteFlow Bot (#bot) không có máy chủ chat: tin hẹn giờ lưu trên máy này (localStorage), gửi khi đến giờ mà trang Chat
-   đang mở (mở lại trang sau giờ hẹn thì gửi ngay). Cùng giao diện list / update / remove với API máy chủ */
-const BOT_LS = 'ch-bot-scheduled'
-const botRead = () => { try { const v = JSON.parse(localStorage.getItem(BOT_LS) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
-const botWrite = v => { try { localStorage.setItem(BOT_LS, JSON.stringify(v)) } catch { /* bỏ qua */ } }
-export const botScheduled = {
-  list: () => Promise.resolve({ items: botRead().sort((a, b) => a.send_at.localeCompare(b.send_at)) }),
-  create: (content, sendAt) => { const it = { id: 'b' + Date.now(), content, send_at: sendAt, status: 'pending' }; botWrite(botRead().concat([it])); return Promise.resolve(it) },
-  update: (id, patch) => { botWrite(botRead().map(x => (x.id === id ? { ...x, ...patch } : x))); return Promise.resolve({ ok: true }) },
-  remove: id => { botWrite(botRead().filter(x => x.id !== id)); return Promise.resolve({ ok: true }) },
-  /* lấy ra các tin đã đến giờ (xoá khỏi danh sách) */
-  takeDue: () => { const now = Date.now(); const all = botRead(); const due = all.filter(x => Date.parse(x.send_at) <= now); if (due.length) botWrite(all.filter(x => Date.parse(x.send_at) > now)); return due },
-}
-const serverApi = { list: listScheduled, update: updateScheduled, remove: deleteScheduled }
-
-/* cid: hội thoại; seq: tăng sau mỗi lần hẹn mới để tải lại; api: mặc định máy chủ chat, bot dùng botScheduled */
-export function ScheduledBar({ cid, seq, api = serverApi }) {
+/* cid: hội thoại; seq: tăng sau mỗi lần hẹn mới để tải lại */
+export function ScheduledBar({ cid, seq }) {
   const [items, setItems] = useState([])
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')
   const [editId, setEditId] = useState(null)
   const [editAt, setEditAt] = useState('')
-  const load = () => api.list(cid).then(r => setItems((r && r.items) || []), () => setItems([]))
+  const load = () => listScheduled(cid).then(r => setItems((r && r.items) || []), () => setItems([]))
   useEffect(() => { setOpen(false); setEditId(null); load() }, [cid, seq]) // eslint-disable-line react-hooks/exhaustive-deps
   // tin đến giờ thì máy chủ gửi và bỏ khỏi danh sách: tải lại mỗi phút khi còn tin chờ
   useEffect(() => {
@@ -110,12 +95,12 @@ export function ScheduledBar({ cid, seq, api = serverApi }) {
   if (!items.length) return null
   const cancel = it => {
     if (!window.confirm('Huỷ tin hẹn giờ này?')) return
-    api.remove(it.id).then(load, e => setErr(errText(e)))
+    deleteScheduled(it.id).then(load, e => setErr(errText(e)))
   }
   const saveAt = it => {
     const d = new Date(editAt)
     if (isNaN(d) || d.getTime() < Date.now() + 60000) { setErr('Giờ hẹn phải sau thời điểm hiện tại ít nhất 1 phút'); return }
-    api.update(it.id, { send_at: d.toISOString() }).then(() => { setEditId(null); setErr(''); load() }, e => setErr(errText(e)))
+    updateScheduled(it.id, { send_at: d.toISOString() }).then(() => { setEditId(null); setErr(''); load() }, e => setErr(errText(e)))
   }
   return (
     <div className={'ch-schbar' + (open ? ' open' : '')}>

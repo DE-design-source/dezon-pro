@@ -80,6 +80,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		rpc.GoField{Name: "phones", In: "body", Type: "array", Desc: "Số điện thoại (tối đa 1000)"},
 		rpc.GoField{Name: "phone_hashes", In: "body", Type: "array", Desc: "sha256 hex của số E.164 (tối đa 1000)"})
 	r("chatListFriends", "GET", "/friends", rpc.SelfAuth, "Bạn bè, sắp theo tên")
+	r("chatListColleagues", "GET", "/colleagues", rpc.SelfAuth,
+		"Đồng nghiệp đang hoạt động cùng công ty Dezon Pro (tài khoản chat gắn Dezon Pro), sắp theo tên: {colleagues: [user + department], not_joined: [{qs_user_id, name, department}] chưa vào Chat (nhắn qua /colleagues/:qs_user_id/direct), friends: bạn bè công ty khác còn tài khoản Dezon Pro}; không gồm tài khoản chỉ có số điện thoại / email hay tài khoản Dezon Pro đã xoá")
+	r("chatDirectColleague", "POST", "/colleagues/:qs_user_id/direct", rpc.SelfAuth,
+		"Nhắn 1-1 với đồng nghiệp cùng công ty (kể cả người chưa vào Chat: tạo sẵn tài khoản chat cho họ, cần họ có quyền Chat); trả như tạo hội thoại 1-1",
+		rpc.GoField{Name: "qs_user_id", In: "path", Type: "string", Required: true, Desc: "users.id (uuid) của đồng nghiệp"})
 	r("chatUnfriend", "DELETE", "/friends/:user_id", rpc.SelfAuth, "Huỷ kết bạn", userPath)
 	r("chatListFriendRequests", "GET", "/friend-requests", rpc.SelfAuth, "Lời mời kết bạn tới tôi (incoming) và tôi đã gửi (outgoing)")
 	r("chatSendFriendRequest", "POST", "/friend-requests", rpc.SelfAuth,
@@ -443,6 +448,18 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		reply(c, struct {
 			Users []MatchedUserDTO `json:"users"`
 		}{us}, err)
+	})
+	a.POST("/colleagues/:qs_user_id/direct", func(c *gin.Context) {
+		r, err := s.DirectColleague(c.Request.Context(), uidOf(c), c.Param("qs_user_id"))
+		reply(c, r, err)
+	})
+	a.GET("/colleagues", func(c *gin.Context) {
+		us, nj, fs, err := s.Colleagues(c.Request.Context(), uidOf(c))
+		reply(c, struct {
+			Colleagues []ColleagueDTO `json:"colleagues"`
+			NotJoined  []NotJoinedDTO `json:"not_joined"`
+			Friends    []UserDTO      `json:"friends"`
+		}{us, nj, fs}, err)
 	})
 	a.GET("/friends", func(c *gin.Context) {
 		us, err := s.Friends(c.Request.Context(), uidOf(c))

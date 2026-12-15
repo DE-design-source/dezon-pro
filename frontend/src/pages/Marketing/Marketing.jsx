@@ -14,6 +14,7 @@ import CreateTaskModal from './components/CreateTaskModal'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import DeptStaff from '../../components/hr/DeptStaff'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 /* Nhớ giao diện trong phiên (sessionStorage 'mk-nav-shell'): tab đang mở, chiến dịch đang xem chi tiết / báo giá.
    Rời trang rồi quay lại (menu, Back, F5) mở đúng chỗ cũ; giá trị hỏng / không còn hợp lệ -> mặc định */
@@ -216,9 +217,9 @@ export default function Marketing() {
     >
       {/* ---------- Header ---------- */}
       <div style={{ height: 64, flex: 'none', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', padding: '0 var(--page-gutter)', boxSizing: 'border-box', background: 'var(--surface)', gap: 12 }}>
-        <div style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--marketing-tint)', color: 'var(--marketing)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+        <SidebarToggle className="mk-hdr-ico">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Marketing</span>
         <div className="hdr-tabs plain">
           <div className={`mk-tab-list${editingTabs ? ' editing' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0, overflowX: 'auto' }}>

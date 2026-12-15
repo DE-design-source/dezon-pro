@@ -123,6 +123,13 @@ export function createRecording(leadId, { audio, meta } = {}, signal) {
   if (audio && audio.size) fd.append('audio', audio, audio.name || audioName(audio.type))
   return requestForm('POST', L(leadId) + '/recordings', fd, signal)
 }
+/* AI nghe lại đoạn vừa đọc bằng micro, chỉnh chính tả, giữ đúng từ tiếng Anh: {audio: Blob (tuỳ chọn), text: bản nháp} -> {text, model} */
+export function fixDictation({ audio, text } = {}, signal) {
+  const fd = new FormData()
+  fd.append('meta', JSON.stringify({ text: String(text || '') }))
+  if (audio && audio.size) fd.append('audio', audio, audioName(audio.type))
+  return requestForm('POST', '/sales/dictation', fd, signal)
+}
 export const updateRecording = (recId, { lines }) => request('PATCH', R(recId), { body: { lines: lines || [] } })
 export const reprocessRecording = recId => request('POST', R(recId) + '/reprocess', { body: {} })
 export const deleteRecording = recId => request('DELETE', R(recId))

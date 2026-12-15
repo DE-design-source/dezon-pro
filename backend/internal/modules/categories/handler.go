@@ -19,11 +19,18 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Gạch ốp lát (.xlsx), tạo động từ gach-spec.js",
 		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (vd Gạch lát nền); trống = mọi hạng mục"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mauNhapSonNuocTest", Method: "GET", Path: "/product-templates/son-nuoc-test", Perm: rpc.Public,
-		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Sơn nước test · sản phẩm (.xlsx), tạo động từ son2-spec.js",
+		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Sơn nước (.xlsx), tạo động từ son2-spec.js",
 		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (vd Sơn ngoại thất); trống = mọi hạng mục"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mauNhapCbTuDien", Method: "GET", Path: "/product-templates/cb-tu-dien", Perm: rpc.Public,
+		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt CB - tủ điện (.xlsx), tạo động từ các hạng mục CB / tủ điện của ct-spec.js",
+		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (Thiết bị đóng cắt hoặc Tủ điện / Vỏ tủ điện); trống = cả hai"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mauNhapCua", Method: "GET", Path: "/product-templates/cua", Perm: rpc.Public,
+		Tag: "Sản phẩm", Summary: "File mẫu nhập hàng loạt Cửa nội thất (.xlsx), tạo động từ cua-spec.js; mỗi hạng mục 1 sheet",
+		Fields: []rpc.GoField{{Name: "hm", In: "query", Desc: "Hạng mục (Cửa nội thất hoặc Phụ kiện cửa); trống = cả hai"}}})
 }
 
-// RegisterRoutes: GET /api/v1/product-templates/{dien-lanh,gach,son-nuoc-test}, công khai như các file mẫu ở gốc.
+// RegisterRoutes: GET /api/v1/product-templates/{dien-lanh,gach,son-nuoc-test,cb-tu-dien,cua}, công khai như các file mẫu ở gốc.
+// son-nuoc-test: đường dẫn đã công bố, giữ tên cũ; nay là file mẫu ngành Sơn nước (son2).
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/product-templates/dien-lanh", func(c *gin.Context) {
 		hm, err := queryHM(c)
@@ -47,7 +54,23 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		if err == nil {
 			buf, err = BuildSon2Template(hm)
 		}
-		sendTemplate(c, Son2TemplateName(hm), buf, err)
+		sendTemplate(c, SonTemplateName(hm), buf, err)
+	})
+	v1.GET("/product-templates/cb-tu-dien", func(c *gin.Context) {
+		hm, err := queryHM(c)
+		var buf []byte
+		if err == nil {
+			buf, err = BuildCbTemplate(hm)
+		}
+		sendTemplate(c, CbTemplateName, buf, err)
+	})
+	v1.GET("/product-templates/cua", func(c *gin.Context) {
+		hm, err := queryHM(c)
+		var buf []byte
+		if err == nil {
+			buf, err = BuildCuaTemplate(hm)
+		}
+		sendTemplate(c, CuaTemplateName, buf, err)
 	})
 }
 

@@ -1,10 +1,10 @@
 /* Mô hình thuần của tab Danh sách sản phẩm (không React, không fetch) - port PUB/sanpham.js:160-1130, 1508-1666.
-   Biến toàn cục S._sp* của bản gốc thành tham số; spec ngành truyền vào (specs = {VS_SPEC, SON_SPEC, CT_SPEC} hoặc null). */
+   Biến toàn cục S._sp* của bản gốc thành tham số; spec ngành truyền vào (specs = {VS_SPEC, SON_SPEC, SON2_SPEC, CT_SPEC} hoặc null). */
 import { money, tkNum_, spNorm_ } from '../../../lib/format.js'
-import { TREE, spNodeCodeOf_ } from '../../../lib/tree.js'
+import { TREE, spNodeCodeOf_, chuanNode_, CUA_NODE } from '../../../lib/tree.js'
 import {
-  DB_FLAT, flat_, dbGroupsVs, dbGroupsSon, dbGroupsCt, dbGroupsDl, dbGroupsGach, coSpec_, dbLabelMaps_,
-  COL2PROP, SP_NUMCOL, SP_CTCOL, SP_SFX, SP_MONEY, SP_SKIP, SP_COLLBL,
+  DB_FLAT, flat_, dbGroupsVs, dbGroupsSon, dbGroupsCt, dbGroupsDl, dbGroupsGach, coSpec_, specNganh_, dbLabelMaps_, groupsOfNganh_,
+  COL2PROP, SP_NUMCOL, SP_CTCOL, SP_SFX, SP_MONEY, SP_SKIP, SP_COLLBL, CB_NG, hmOfNg_,
 } from '../../../lib/productFields.js'
 import { splitVals, spVarKey_, spGroupVariants_ } from '../../../lib/catalogFilters.js'
 import { spHideCol, spRowHid } from './spItems'
@@ -28,50 +28,56 @@ export function foldColsToggle_() {
 }
 
 /* ---------- Ngành đang xem + bộ cột (sanpham.js:202-268) ---------- */
+/* Đề mục 3.2.2.1 cũ đã gộp vào Sơn nước 3.2.2 (chuanNode_): bộ cột, nút nhanh lưu trong máy theo mã cũ đọc như của 3.2.2 */
+const SON_ND = '3.2.2', SON_ND_CU = '3.2.2.1'
+const CUA_ND = CUA_NODE   // Cửa nội thất 3.2.8.2: cửa + phụ kiện cửa (CUA_SPEC)
 export function spNganhCur_(node) {
-  const nd = node || ''
+  const nd = chuanNode_(node || '')
   if (nd === '3.2.5') return 'vs'
-  if (nd === '3.2.2.1') return 'son2'
-  if (nd === '3.2.2') return 'son'
+  if (nd === SON_ND) return 'son2'
   if (nd === '3.2.6.2') return 'ct'
+  if (nd === '3.2.6.3') return CB_NG   // CB - tủ điện: ngành riêng ở giao diện (lưu vẫn là ct, ngDB_)
   if (nd === '3.2.7') return 'dl'
   if (nd === '3.2.4') return 'gach'
-  if (nd === '3.2.6' || nd === '3.2.6.1') return 'den'
+  if (nd === CUA_ND || nd === '3.2.8') return 'cua'   // Cửa (3.2.8): chỉ cửa nội thất có bộ thông số
+  if (nd === '3.2.6'|| nd === '3.2.6.1') return 'den'
   return ''
 }
 export const spPTMode_ = node => String(node || '') === '3.1'
 function flats_(specs) {
-  const s = specs || {}
+  const s = specs || {}, SON = specNganh_('son2', s)
   return {
     vs: s.VS_SPEC ? flat_(dbGroupsVs(s.VS_SPEC)) : [],
-    son: s.SON_SPEC ? flat_(dbGroupsSon(s.SON_SPEC)) : [],
-    son2: s.SON2_SPEC ? flat_(dbGroupsSon(s.SON2_SPEC)) : [],
-    ct: s.CT_SPEC ? flat_(dbGroupsCt(s.CT_SPEC)) : [],
+    son2: SON ? flat_(dbGroupsSon(SON)) : [],
+    // ct ở giao diện tách 2 (ct = công tắc - ổ cắm, cb = CB - tủ điện), chung cột ct: mỗi bên chỉ thông số của hạng mục thuộc nó
+    ct: s.CT_SPEC ? flat_(dbGroupsCt(s.CT_SPEC, 'ct')) : [],
+    cb: s.CT_SPEC ? flat_(dbGroupsCt(s.CT_SPEC, CB_NG)) : [],
     dl: s.DL_SPEC ? flat_(dbGroupsDl(s.DL_SPEC)) : [],
     gach: s.GACH_SPEC ? flat_(dbGroupsGach(s.GACH_SPEC)) : [],
+    cua: s.CUA_SPEC && coSpec_('cua') ? flat_(groupsOfNganh_('cua', s)) : [],
   }
 }
 export function spColFlat_(ng, specs) {
   const F = flats_(specs)
   if (ng === 'vs') return F.vs
-  if (ng === 'son') return F.son
   if (ng === 'son2') return F.son2
   if (ng === 'ct') return F.ct
+  if (ng === CB_NG) return F.cb
   if (ng === 'dl') return F.dl
   if (ng === 'gach') return F.gach
+  if (ng === 'cua') return F.cua
   if (ng === 'den') return DB_FLAT
-  return DB_FLAT.concat(F.vs).concat(F.son).concat(F.son2).concat(F.ct).concat(F.dl).concat(F.gach)
+  return DB_FLAT.concat(F.vs).concat(F.son2).concat(F.ct).concat(F.cb).concat(F.dl).concat(F.gach).concat(F.cua)
 }
-/* Ngành nằm trong 1 hạng mục: hạng mục ngành -> ngành đó; Thiết bị điện (3.2.6) -> đèn + công tắc; Tất cả / 3 / 3.2 -> mọi ngành;
-   hạng mục chưa có bộ thông số (Thạch cao, Cửa…) -> rỗng */
-const SP_NG_NODE = [['3.2.6.1', 'den'], ['3.2.5', 'vs'], ['3.2.2', 'son'], ['3.2.2.1', 'son2'], ['3.2.6.2', 'ct'], ['3.2.7', 'dl'], ['3.2.4', 'gach']]
+/* Ngành nằm trong 1 hạng mục: hạng mục ngành -> ngành đó; Thiết bị điện (3.2.6) -> đèn + công tắc + CB; Cửa (3.2.8) -> cửa nội thất;
+   Tất cả / 3 / 3.2 -> mọi ngành; hạng mục chưa có bộ thông số (Thạch cao, Cửa ngoại thất…) -> rỗng */
+const SP_NG_NODE = [['3.2.6.1', 'den'], ['3.2.5', 'vs'], [SON_ND, 'son2'], ['3.2.6.2', 'ct'], ['3.2.6.3', CB_NG], ['3.2.7', 'dl'], ['3.2.4', 'gach'], [CUA_ND, 'cua']]
 export function spHmNgs_(node) {
-  const nd = String(node || '')
-  return SP_NG_NODE.filter(x => !nd || x[0] === nd || x[0].indexOf(nd + '.') === 0).map(x => x[1])
+  const nd = chuanNode_(String(node || ''))
+  return SP_NG_NODE.filter(x => !nd || x[0] === nd || x[0].indexOf(nd + '.') === 0).map(x => x[1]).filter((g, i, a) => a.indexOf(g) === i)
 }
 /* Lọc "Hạng mục SP" (hm) trùng 1 loại của ngành trong hạng mục: ngành đó + thông số của loại (HM[loại].chinh + tk; null = mọi thông số,
    như loại đèn) */
-const SPEC_OF = { vs: 'VS_SPEC', son: 'SON_SPEC', son2: 'SON2_SPEC', ct: 'CT_SPEC', dl: 'DL_SPEC', gach: 'GACH_SPEC' }
 function spLoai_(ngs, specs, hm) {
   const n = spNorm_(hm)
   if (!n) return null
@@ -81,8 +87,10 @@ function spLoai_(ngs, specs, hm) {
       if (hmDen.some(x => spNorm_(x) === n)) return { g, keep: null }
       continue
     }
-    const S = specs && specs[SPEC_OF[g]]
-    const h = S && (S.HANG_MUC || []).find(x => spNorm_(x) === n)
+    // ct / cb chung CT_SPEC: loại chỉ thuộc ngành giao diện có nó (hmOfNg_), không thì cột lọc theo ngành kia thiếu thông số của loại
+    const S = specNganh_(g, specs)
+    const ds = g === 'ct' || g === CB_NG ? (hmOfNg_(g, specs) || []) : ((S && S.HANG_MUC) || [])
+    const h = S && ds.find(x => spNorm_(x) === n)
     if (h && S.HM && S.HM[h]) return { g, keep: [].concat(S.HM[h].chinh || [], S.HM[h].tk || []) }
   }
   return null
@@ -94,7 +102,7 @@ export function spColFlatHm_(node, specs, hm) {
   const loai = spLoai_(ngs, specs, hm)
   if (loai) return spColFlat_(loai.g, specs).filter(f => !loai.keep || f[6] !== 'vs' || loai.keep.indexOf(f[0]) >= 0)
   if (ngs.length) return [].concat(...ngs.map(g => spColFlat_(g, specs)))
-  const F = flats_(specs), ds = [F.vs, F.son, F.ct].filter(l => l.length)
+  const F = flats_(specs), ds = [F.vs, F.son2, F.ct].filter(l => l.length)
   return DB_FLAT.filter(f => ds.every(l => l.some(x => x[0] === f[0])))
 }
 /* Cột = {k, label, cls, kind, e}. kind: stt|thumb|ten|duyet|sku|gen|giaDaiLy|nguoiTao|ngayTao|nguoiSua.
@@ -208,31 +216,37 @@ export const SP_DEFW = { stt: 52, thumb: 56, ten: 215, ma_sp: 140, duyet: 124, s
   tuoi_tho: 104, ten_chip_led: 126, loai_chip_led: 110, lap_nguon_roi: 108, ten_bo_nguon: 134,
   ma_bo_nguon: 120, hang_bo_nguon: 134, vi_tri_lap_nguon: 134, dieu_khien: 140,
   dong_ra_max_ma: 116, cutout_mm: 134, class_rating: 116, bao_hanh_nam: 104, dvt: 88,
-  trang_thai: 126, link_datasheet: 112, ghi_chu: 170 }
+  trang_thai: 126, link_datasheet: 112, ghi_chu: 170,
+  kt_phu_bi: 150, kt_o_cho: 160, cot_canh: 170, khung_bao: 200, kieu_mo: 170, khe_ho: 190, tieu_chuan_vl: 150,
+  loai_pk_cua: 130, tai_trong: 150, kt_lo_khoet: 170, day_canh_ad: 150, do_ben_mo: 150 }
 export const spColW_ = (w, k) => (w && w[k]) || SP_DEFW[k] || 124
 export function spColsDefault_(ng) {
   const b = { thumb: 1, ten: 1, ma_sp: 1, duyet: 1, sku: 1, thuong_hieu: 1, hang_muc: 1, gia_ban_le: 1, ck_dai_ly_pct: 1, giaDaiLy: 1 }
   if (ng === 'vs') { b.kich_thuoc = 1; b.mau_sac = 1; b.kieu_lap_dat = 1; b.he_thong_xa = 1; return b }
   if (ng === 'ct') { b.thanh_phan = 1; b.mau_sac = 1; b.dong_dm_a = 1; b.kieu_lap_dat = 1; return b }
-  if (ng === 'son' || ng === 'son2') { b.mau_sac = 1; b.be_mat = 1; b.do_phu = 1; b.kich_thuoc = 1; return b }
+  if (ng === CB_NG) { b.so_cuc = 1; b.dong_dm_a = 1; b.dong_cat_nm = 1; b.suc_chua = 1; return b }
+  if (ng === 'son2') { b.mau_sac = 1; b.be_mat = 1; b.do_phu = 1; b.kich_thuoc = 1; return b }
   if (ng === 'gach') { b.kich_thuoc = 1; b.be_mat = 1; b.xuong_gach = 1; b.mau_sac = 1; return b }
+  if (ng === 'cua') { b.dong_sp = 1; b.kt_phu_bi = 1; b.be_mat = 1; b.kieu_mo = 1; b.mau_sac = 1; b.loai_pk_cua = 1; return b }
   if (ng === 'dl') { b.loai_may = 1; b.cs_hp = 1; b.cs_lanh_kw = 1; b.quy_cach_vt = 1; return b }
   b.cong_suat_w = 1; b.nhiet_do_mau_k = 1; b.cri = 1; b.goc_chieu_deg = 1; return b
 }
 /* Ngành của BỘ CỘT: '' (chưa lọc) và ngành lạ dùng bộ cột đèn (spColsSync_) */
 export const spColsNg_ = ng => (coSpec_(ng) ? ng : 'den')
-const ON_KEY = { vs: 'onVs', son: 'onSon', son2: 'onSon2', ct: 'onCt', dl: 'onDl', gach: 'onGach' }
+const ON_KEY = { vs: 'onVs', son2: 'onSon2', ct: 'onCt', cb: 'onCb', dl: 'onDl', gach: 'onGach', cua: 'onCua' }
 /* Khoá hạng mục của bộ cột: mã hạng mục, '*' = Tất cả hạng mục. Cột đang hiện, bộ tự đặt tên, nút nhanh đều tách theo khoá này */
 export const spColScope_ = node => String(node || '') || '*'
 /* sc: cột đã lưu của hạng mục (byNode); hạng mục chưa lưu lần nào thì dùng bộ theo ngành như trước */
+/* Sơn nước: chưa lưu ở 3.2.2 thì lấy bộ đã lưu ở đề mục cũ 3.2.2.1; chưa có bộ ngành son2 thì lấy bộ của ngành cũ (onSon) */
+const coCot_ = o => !!(o && Object.keys(o).length)
 export function spColsLoad_(ngCols, sc) {
-  const j = lsJson('qs_spcolcfg', {}) || {}
-  const theoHm = sc && j.byNode && j.byNode[sc]
-  if (theoHm && Object.keys(theoHm).length) return theoHm._maSp ? theoHm : { ...theoHm, ma_sp: 1, _maSp: 1 }
-  const luu = j[ON_KEY[ngCols] || 'on']
+  const j = lsJson('qs_spcolcfg', {}) || {}, nd = j.byNode || {}
+  const theoHm = sc && (sc === SON_ND && !coCot_(nd[sc]) ? nd[SON_ND_CU] : nd[sc])
+  if (coCot_(theoHm)) return theoHm._maSp ? theoHm : { ...theoHm, ma_sp: 1, _maSp: 1 }
+  const luu = ngCols === 'son2' && !coCot_(j.onSon2) ? j.onSon : j[ON_KEY[ngCols] || 'on']
   // bộ cột đã lưu từ trước khi có cột Mã sản phẩm: bật cột này 1 lần (_maSp đánh dấu, người dùng tắt sau thì giữ tắt)
-  if (luu && Object.keys(luu).length && !luu._maSp) return { ...luu, ma_sp: 1, _maSp: 1 }
-  return (luu && Object.keys(luu).length) ? luu : { ...spColsDefault_(ngCols), _maSp: 1 }
+  if (coCot_(luu) && !luu._maSp) return { ...luu, ma_sp: 1, _maSp: 1 }
+  return coCot_(luu) ? luu : { ...spColsDefault_(ngCols), _maSp: 1 }
 }
 export function spCfgLoad_() {
   const j = lsJson('qs_spcolcfg', {}) || {}
@@ -256,7 +270,21 @@ export function spCfgSave_(order, w, ngCols, on, sc) {
 /* Nút nhanh (1)(2) theo hạng mục: {[khoá hạng mục]: [id, id]}; bản cũ lưu 1 mảng chung -> coi như của "Tất cả hạng mục" */
 export function spQuickLoad_(key) {
   const v = lsJson(key, null)
-  return Array.isArray(v) ? { '*': v } : (v && typeof v === 'object' ? v : {})
+  if (Array.isArray(v)) return { '*': v }
+  if (!v || typeof v !== 'object') return {}
+  return v[SON_ND_CU] && !v[SON_ND] ? { ...v, [SON_ND]: v[SON_ND_CU] } : v
+}
+/* Bộ cột tự đặt tên: bộ của đề mục cũ 3.2.2.1 chuyển về 3.2.2, trùng tên bộ đang có thì thêm số */
+export function spCustoms_(ds) {
+  const list = Array.isArray(ds) ? ds : [], ten = {}
+  list.forEach(c => { if (c.node === SON_ND) ten[c.name] = 1 })
+  return list.map(c => {
+    if (c.node !== SON_ND_CU) return c
+    let name = c.name, k = 2
+    while (ten[name]) name = c.name + ' (' + k++ + ')'
+    ten[name] = 1
+    return { ...c, node: SON_ND, name }
+  })
 }
 /* spOrder_: thứ tự đã lưu + cột mới (stt lên đầu, cột khác nối cuối), bỏ cột không còn */
 export function spOrder_(saved, cols) {

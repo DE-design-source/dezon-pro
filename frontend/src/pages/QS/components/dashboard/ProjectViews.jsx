@@ -81,7 +81,7 @@ export function BarHeader({ widths, onResize }) {
 
 /* Dạng thanh: 1 dòng / dự án, chia cột theo BAR_COLS + Nhà cung cấp. Bấm dòng = mở / thu các bản nháp (DraftItem như trong thẻ);
    bấm tên = Thông tin dự án; "Mở" = mở bản nháp mới nhất ở Bóc tách. Dự án chứa bản nháp đang mở thì mở sẵn.
-   kd = có khách hàng Kinh doanh gắn (null = chưa biết); st = {n, tong, ncc[]} của bản đang dùng / mới nhất (null = đang đếm) */
+   kd = có khách hàng Kinh doanh gắn (null = chưa biết); st = {n, tong, ncc[]} của bản đang dùng / mới nhất (null = đang đếm, err = chưa tải được) */
 /* Ô "Phụ trách": mỗi người 1 ô tròn chữ cái đầu (rê chuột = tên), 1 người thì kèm tên; quản trị có nút "+" mở hộp gõ tìm +
    tích chọn nhiều nhân sự (ghi ngay). ds = [tên đăng nhập]; users = danh sách tài khoản (rỗng khi không phải quản trị) */
 const AV_MAU = ['#13406E', '#2E6BC6', '#1f8a5b', '#b7791f', '#6b46c1', '#c05621', '#2c7a7b', '#9b2c2c']
@@ -161,7 +161,7 @@ export function ProjectRow({ group: g, curMa, kd, st, pt, users, canEditPt, onPt
           </button>}
         </div>
         {barColOn('val') && <div className="qs-dash-row-2 qs-dash-row-val" title={hasCur ? 'Bản nháp đang dùng' : 'Bản nháp mới nhất'}>
-          {st ? (st.n ? <>{st.an ? <b title={AN_TONG_TIP(st.an)}>—</b> : <b>{money(st.tong)} đ</b>}<small>{st.n} dòng sản phẩm</small></> : <span className="nil">Chưa có báo giá</span>) : <span className="nil">Đang đếm…</span>}
+          {st && st.err ? <span className="nil">Chưa tải được</span> : st ? (st.n ? <>{st.an ? <b title={AN_TONG_TIP(st.an)}>—</b> : <b>{money(st.tong)} đ</b>}<small>{st.n} dòng sản phẩm</small></> : <span className="nil">Chưa có báo giá</span>) : <span className="nil">Đang đếm…</span>}
         </div>}
         {barColOn('date') && <span className="qs-dash-row-date" title="Ngày tạo bản nháp mới nhất">{fmtDate(last.ngayTao)}</span>}
         {barColOn('n') && <div className="qs-dash-row-n"><span className="qs-dash-count">{g.drafts.length} bản</span></div>}

@@ -58,6 +58,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "getMyDeXuat", Method: "GET", Path: "/my-proposals/:code", Perm: rpc.Login,
 		Tag: "Mua hàng", Summary: "Chi tiết phiếu đề xuất của chính mình (admin / super: mọi phiếu của công ty)",
 		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã phiếu đề xuất (CK-... / TT-...)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "purchaseOverview", Method: "GET", Path: "/purchase-overview", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Mọi đơn mua hàng và phiếu đề xuất của công ty kèm chi tiết, đọc gộp 1 lần (đơn có thêm maDA)"})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A), gọi đúng các phương thức mà cổng rpc gọi.
@@ -106,6 +108,11 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.GetMyDeXuat(c.Request.Context(), actor.FromGin(c), c.Param("code"))
 		out, err := s.giaFor(c.Request.Context(), actor.FromGin(c), r, err)
 		response.Result(c, out, err)
+	})
+
+	v1.GET("/purchase-overview", login, s.accMW("view", "Mua hàng", accMua), func(c *gin.Context) {
+		r, err := s.PurchaseOverview(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
 	})
 
 	dx := v1.Group("/proposals")

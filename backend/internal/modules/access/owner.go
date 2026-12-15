@@ -270,8 +270,11 @@ func (r ownerRules) HasUserRules() bool { return len(r.by) > 0 }
 // hoặc OwnerKey("", nhà cung cấp) của dòng bóc tách) thuộc nhà cung cấp chưa mở, không do người xem tạo -> bỏ cả dòng.
 // Tuỳ chọn của contracts.OwnerRules: module tự khai interface rowHider như userRuler.
 func (r ownerRules) HidesRow(owner string) bool {
-	return r.ncc != nil && r.ncc.seller && r.ncc.hides(owner)
+	return r.SupplierAccount() && r.ncc.hides(owner)
 }
+
+// SupplierAccount: người xem có bật cờ tài khoản nhà cung cấp (migration 0084). Tuỳ chọn của contracts.OwnerRules như HidesRow.
+func (r ownerRules) SupplierAccount() bool { return r.ncc != nil && r.ncc.seller }
 
 // ownerCacheKey: khoá bộ đệm theo request của luật theo người tạo (đọc mọi dòng của người xem 1 lần).
 const ownerCacheKey = "access.owner:"

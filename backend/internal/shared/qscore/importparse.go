@@ -157,8 +157,8 @@ func decodeBase64(s string) []byte {
 	return out
 }
 
-// specOf: bộ thông số theo hạng mục của ngành - 'vs' (thiết bị vệ sinh) · 'son' (sơn nước) · 'ct' (công tắc - ổ cắm)
-// · 'dl' (điện lạnh) · 'gach' (gạch ốp lát) · 'son2' (sơn nước test) - ba ngành chỉ bản Go
+// specOf: bộ thông số theo hạng mục của ngành - 'vs' (thiết bị vệ sinh) · 'son' (sơn nước cũ) · 'ct' (công tắc - ổ cắm)
+// · 'dl' (điện lạnh) · 'gach' (gạch ốp lát) · 'son2' (sơn nước) · 'cua' (cửa nội thất) - bốn ngành chỉ bản Go
 func specOf(nganh any) *specs.Spec {
 	switch nganh {
 	case "vs":
@@ -173,6 +173,8 @@ func specOf(nganh any) *specs.Spec {
 		return specs.GACH
 	case "son2":
 		return specs.SON2
+	case "cua":
+		return specs.CUA
 	}
 	return nil
 }

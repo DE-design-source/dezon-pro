@@ -243,7 +243,7 @@
 .qs-bd-category.on, .qs-bd-preset.on, .qs-bd-cols-label.on{border-color:var(--dash-accent); color:var(--dash-accent);}
 
 /* ---------- Lưới bảng Bóc tách ---------- */
-/* Gọn (mặc định, như bảng tính bản gốc "gs-gon"): mỗi dòng 1 hàng chữ, chữ dài cắt bằng … (rê chuột xem đủ) */
+/* Gọn (như bảng tính bản gốc "gs-gon"; Bóc tách mở ra ở chế độ đủ chữ, Chi phí / Dự án mặc định gọn): mỗi dòng 1 hàng chữ, chữ dài cắt bằng … (rê chuột xem đủ) */
 .qs-tk-grid.compact .qs-bd-row td{white-space:nowrap; text-overflow:ellipsis; padding-top:5px; padding-bottom:5px;}
 .qs-tk-grid.compact .qs-bd-row td.c-hinhAnh{padding-top:3px; padding-bottom:3px;}
 .qs-tk-grid .qs-bd-row td.c-dvt, .qs-tk-grid .qs-bd-row td.c-ghiChu{font-style:italic;}

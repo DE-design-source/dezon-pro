@@ -140,17 +140,23 @@ type dezonImporter struct {
 	last      time.Time
 	mu        sync.Mutex
 	jobs      map[string]*dzJob // khoá = công ty
+	hostOK    func(string) bool // host được tải (mặc định dzHostOK; lấy ảnh đại diện thêm shop.dezon.vn)
+	busy      map[string]bool   // lượt lấy ảnh đại diện đang chạy (service_dezonvn_logos.go), khoá = công ty + loại
 }
 
-func newDezonImporter(files ImageStore) *dezonImporter {
+func newDezonImporter(files ImageStore) *dezonImporter { return newDzClient(files, dzHostOK) }
+
+// newDzClient: client tới các host hostOK chấp nhận (chuyển hướng sang host khác -> lỗi).
+func newDzClient(files ImageStore, hostOK func(string) bool) *dezonImporter {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil
 	return &dezonImporter{files: files, delay: 200 * time.Millisecond, retryWait: time.Second, jobs: map[string]*dzJob{},
+		hostOK: hostOK, busy: map[string]bool{},
 		client: &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("chuyển hướng quá nhiều lần")
 			}
-			if !dzHostOK(req.URL.Hostname()) {
+			if !hostOK(req.URL.Hostname()) {
 				return errDzHost
 			}
 			return nil
@@ -977,7 +983,7 @@ func (d *dezonImporter) post(ctx context.Context, raw, form string, timeout time
 
 func (d *dezonImporter) do(ctx context.Context, method, raw, form string, timeout time.Duration, max int64) ([]byte, http.Header, error) {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || !dzHostOK(u.Hostname()) {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || !d.hostOK(u.Hostname()) {
 		return nil, nil, errDzHost
 	}
 	var lastErr error

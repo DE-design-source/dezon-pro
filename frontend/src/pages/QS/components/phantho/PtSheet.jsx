@@ -239,7 +239,7 @@ export default function PtSheet({ data, tpl, visible, tools, toolsSlot = null, p
           printTitle={'Bảng ước tính chi phí — Xây dựng thô'}
           columns={columns} flatten={flatten} initialSel={INITIAL_SEL}
           footerInTools={coToolbar} noTools={!coToolbar} addNode={addNode}
-          adapter={adapter} wrapKey="wrap" hideTools={['import', 'csv', 'fav', 'cols', ...(qi('boc', 'history') ? [] : ['history'])]} extraTools={tools}
+          adapter={adapter} compactDefault={false} wrapKey="wrap" hideTools={['import', 'csv', 'fav', 'cols', ...(qi('boc', 'history') ? [] : ['history'])]} extraTools={tools}
           onRenameGroup={(g, name) => A.ptSheetWrite([{ si: g.si, ii: -1, f: 't', val: name }], 'Đổi tên hạng mục')}
           onInsertRow={e => (e.type === 'item' ? A.ptInsertItem(e.r.si, e.r.ii) : (e.type === 'group' ? A.ptAddItem(e.gi) : null))}
           onDuplicate={ids => A.ptDupMany(ids.map(parseId))}

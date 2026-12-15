@@ -151,14 +151,15 @@ export function tkEntryText(e, k, tab) {
   return (e.cells && e.cells[k]) || ''
 }
 
-/* Dữ liệu cho POST /export/bang (btXlsx_): bỏ cột ảnh / tài liệu, dòng tầng = {group}, ô số giữ kiểu số; tab: ô bị che theo hạng mục để trống */
+/* Dữ liệu cho POST /export/bang (btXlsx_): bỏ cột ảnh / tài liệu, dòng tầng = {group}, ô số giữ kiểu số; tab: ô bị che theo hạng mục để trống.
+   font: true -> máy chủ ghi tên font vào mọi ô (thiếu thì WPS vỡ dấu tiếng Việt) */
 export function tkXlsxBody(flat, cols, tenBang, tab) {
   const giu = cols.filter(c => c.key !== 'hinhAnh' && c.key !== 'taiLieu')
   const rows = flat.filter(e => e.type === 'group' || e.type === 'item').map(e => {
     if (e.type === 'group') return { group: roman(e.gi) + '. ' + e.g.name }
     return { cells: giu.map(c => { const v = lineTextAt(tab, e.r, c.key, e.stt); return (TK_SO[c.key] && v) ? tkNum_(v) : v }) }
   })
-  return { ten: tenBang, sheet: 'Boc tach', cols: giu.map(c => ({ label: c.label, num: !!TK_SO[c.key] })), rows }
+  return { ten: tenBang, sheet: 'Boc tach', font: true, cols: giu.map(c => ({ label: c.label, num: !!TK_SO[c.key] })), rows }
 }
 
 export { COLS, colPlain, ptQty }

@@ -76,6 +76,9 @@ func TestExportWorkItems(t *testing.T) {
 	if res.Count != 3 || res.Name != "cong-tac-xay-dung.xlsx" {
 		t.Errorf("count / name: %d %s", res.Count, res.Name)
 	}
+	if st := exportParts(t, res.Buf)["xl/styles.xml"]; strings.Count(st, `<name val="Calibri">`) != strings.Count(st, "<font>") {
+		t.Errorf("styles.xml: font thiếu tên (WPS vỡ dấu tiếng Việt): %s", st)
+	}
 	rows, head, _ := cxRead(t, res.Buf)
 	if len(head) != len(cxCols) || head[0] != "STT" || head[1] != "Mã sản phẩm" || head[3] != "Tên sản phẩm" {
 		t.Errorf("tiêu đề: %v", head)

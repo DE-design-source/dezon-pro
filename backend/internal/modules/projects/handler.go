@@ -52,6 +52,9 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Tag: "Dự án", Summary: "Duyệt (áp thay đổi) / từ chối yêu cầu sửa dự án",
 		Fields: []rpc.GoField{{Name: "rid", In: "path", Desc: "Mã phiếu"}, {Name: "approve", In: "body", Desc: "true = duyệt"},
 			{Name: "lyDo", In: "body", Desc: "Lý do từ chối (tuỳ chọn)"}}})
+	// Số liệu mọi dự án gộp 1 lần (service_stats.go): thay cho GET /projects/:id/lines + /projects/:id/data từng dự án
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "projectStats", Method: "GET", Path: "/project-stats", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Dòng bóc tách (bản gọn), khoá công thức, ảnh bìa, nhà cung cấp của mọi dự án có dữ liệu -> {projects, shared}; cắt quyền như đọc từng dự án"})
 	// Nhập dự án từ website dezon.vn (service_dezonvn.go): chạy nền, mỗi công ty 1 lượt; super phải chọn công ty (x-view-company)
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "importDezonvn", Method: "POST", Path: "/projects/import-dezonvn", Perm: rpc.Admin,
 		Tag: "Dự án", Summary: "Bắt đầu nhập dự án từ dezon.vn vào Danh sách dự án (chạy nền) -> trạng thái lượt nhập; đang chạy -> 409",
@@ -59,6 +62,10 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "dryRun", In: "body", Type: "boolean", Desc: "true = chỉ đọc và đếm, không ghi gì, không tải ảnh"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "importDezonvnStatus", Method: "GET", Path: "/projects/import-dezonvn", Perm: rpc.Admin,
 		Tag: "Dự án", Summary: "Trạng thái lượt nhập dự án từ dezon.vn gần nhất của công ty"})
+	// Lấy ảnh đại diện NCC / KTS / studio từ dezon.vn + shop.dezon.vn về kho file (service_dezonvn_logos.go): chạy đồng bộ, tối đa ~3 phút
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "importDezonvnLogos", Method: "POST", Path: "/projects/dezonvn-logos", Perm: rpc.Admin,
+		Tag: "Dự án", Summary: "Lấy ảnh đại diện từ dezon.vn: logo nhà cung cấp (nccLogo) hoặc ảnh KTS / studio (ntkInfo); chỉ điền chỗ chưa có ảnh -> {target, total, matched, saved, skipped, failed, errors}",
+		Fields: []rpc.GoField{{Name: "target", In: "body", Desc: "suppliers | designers"}}})
 	// Nhập hàng loạt dự án từ Excel (phiếu IT #61, service_import_excel.go): chỉ đọc file + dò cột, giao diện tạo từng dự án
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "projectExcelParse", Method: "POST", Path: "/projects/excel-parse", Perm: rpc.Login,
 		Tag: "Dự án", Summary: "Đọc file Excel / CSV danh sách dự án (vd xuất từ Lark) -> {headers, mapped, rows, skipped}; không ghi gì",
@@ -79,6 +86,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.BootstrapFor(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"))
 		response.Result(c, r, err)
 	})
+	v1.GET("/project-stats", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.ProjectStatsFor(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
 	// nhập từ dezon.vn: admin / super (gắn ngoài nhóm /projects: middleware quyền khớp Perm rpc.Admin) + phân quyền 3 cấp (N21)
 	// như tạo dự án: bắt đầu nhập = thêm, xem trạng thái = xem ở tab Dự án / Bóc tách / Danh sách dự án
 	v1.POST("/projects/import-dezonvn", middleware.RequireAdmin(), s.accMW("create", "QS > Dự án", accProjCreate), func(c *gin.Context) {
@@ -88,6 +99,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	v1.GET("/projects/import-dezonvn", middleware.RequireAdmin(), s.accMW("view", "QS > Dự án", accProjCreate), func(c *gin.Context) {
 		r, err := s.DezonImportStatus(c.Request.Context())
+		response.Result(c, r, err)
+	})
+	v1.POST("/projects/dezonvn-logos", middleware.RequireAdmin(), s.accMW("edit", "QS > Dự án", accProjCreate), func(c *gin.Context) {
+		r, err := s.ImportDezonvnLogos(c.Request.Context(), actor.FromGin(c), middleware.BodyMap(c).Val("target"))
 		response.Result(c, r, err)
 	})
 	g := v1.Group("/projects", middleware.RequireLogin())

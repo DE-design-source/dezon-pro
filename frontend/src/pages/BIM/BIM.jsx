@@ -3,6 +3,7 @@ import './BIM.css'
 import { useTheme } from '../../hooks/useTheme'
 import { BIM_STORAGE, INITIAL_PROJECTS, INITIAL_LEVELS, INITIAL_MATERIALS, answerTopic } from '../../data/bimData'
 import { Icon } from './components/shared'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import UnlinkedView from './components/UnlinkedView'
 import ProjectListView from './components/ProjectListView'
 import LinkedView from './components/LinkedView'
@@ -110,7 +111,7 @@ export default function BIM() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="bim-header">
-        <div className="bim-header-icon"><Icon name="cube" size={16} /></div>
+        <SidebarToggle className="bim-header-icon"><Icon name="cube" size={16} /></SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>BIM</span>
         <div className="hdr-tabs" role="tablist">
           {BIM_TABS.filter(t => tabHidden.indexOf(t.key) < 0).map(t => (

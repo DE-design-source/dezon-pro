@@ -7,6 +7,7 @@ import (
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 )
 
 // Repository: truy cập dữ liệu. Mọi bảng tk_* nằm trong TenantTables nên tự lọc theo công ty (bảng con xét qua tk_du_an).
@@ -30,6 +31,10 @@ type Repository interface {
 	CalendarTasks(ctx context.Context, ids []any, from, to string) ([]*omap.Map, error)
 	// TaskByID: công việc theo id (lọc công ty qua dự án cha), không thấy = nil.
 	TaskByID(ctx context.Context, id float64) (*omap.Map, error)
+	// PurchaseTasks: công việc có đơn mua hàng của các dự án (chỉ cột cần), đọc hết, theo id.
+	PurchaseTasks(ctx context.Context, projectIDs []any) ([]*omap.Map, error)
+	// PhaseOrders: id + thứ tự giai đoạn của các dự án, đọc hết, theo id.
+	PhaseOrders(ctx context.Context, projectIDs []any) ([]*omap.Map, error)
 	// UserNames: họ tên + tên đăng nhập của tài khoản uid (để so với danh sách phụ trách), không thấy = nil.
 	UserNames(ctx context.Context, uid any) (*omap.Map, error)
 }
@@ -123,6 +128,35 @@ func (r *pgRepo) CalendarTasks(ctx context.Context, ids []any, from, to string) 
 
 func (r *pgRepo) TaskByID(ctx context.Context, id float64) (*omap.Map, error) {
 	return first(r.db.Select(ctx, "tk_cong_viec", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1}))
+}
+
+// readAll: đọc hết bảng theo trang size dòng, nối bằng id (không cắt khi vượt trần một lần đọc).
+func readAll(size int, read func(after string, limit int) ([]*omap.Map, error)) ([]*omap.Map, error) {
+	out, after := []*omap.Map{}, ""
+	for {
+		rows, err := read(after, size)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+		if len(rows) < size {
+			return out, nil
+		}
+		after = "&id=gt." + jsval.Str(rows[len(rows)-1].Val("id"))
+	}
+}
+
+func (r *pgRepo) PurchaseTasks(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	return readAll(qscore.LIM, func(after string, limit int) ([]*omap.Map, error) {
+		return r.db.Select(ctx, "tk_cong_viec", database.SelectOpt{Select: "id,du_an_id,giai_doan_id,ten,thu_tu,don_mua,quy_trinh_mua",
+			Filter: inIDs(ids) + "&don_mua=neq.[]" + after, Order: "id.asc", Limit: limit})
+	})
+}
+
+func (r *pgRepo) PhaseOrders(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	return readAll(qscore.LIM, func(after string, limit int) ([]*omap.Map, error) {
+		return r.db.Select(ctx, "tk_giai_doan", database.SelectOpt{Select: "id,thu_tu", Filter: inIDs(ids) + after, Order: "id.asc", Limit: limit})
+	})
 }
 
 func (r *pgRepo) UserNames(ctx context.Context, uid any) (*omap.Map, error) {

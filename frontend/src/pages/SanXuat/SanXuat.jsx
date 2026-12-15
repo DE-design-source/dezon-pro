@@ -12,6 +12,7 @@ import StockModal from './components/StockModal'
 import DetailModal from './components/DetailModal'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import DeptStaff from '../../components/hr/DeptStaff'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
 
@@ -69,9 +70,9 @@ export default function SanXuat() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="sx-header">
-        <div className="sx-header-icon">
+        <SidebarToggle className="sx-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Sản xuất</span>
         <div className="hdr-tabs" role="tablist">
           {SX_TABS.filter(t => tabHidden.indexOf(t.key) < 0).map(t => (

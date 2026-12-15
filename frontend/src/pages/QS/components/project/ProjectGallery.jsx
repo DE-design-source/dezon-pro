@@ -7,7 +7,8 @@ import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { mediaUrl } from '../../api/files'
 import { dezonUrl_, nenTangOf } from '../../lib/dashModel.js'
 import ProjectDetail from './ProjectDetail'
-import { statCache, loadStats_, onStatsReset, statCount_, STAT_AUTO_MAX } from './projectStats'
+import { statCache, loadStats_, onStatsReset, dropStat_, statErr_ } from './projectStats'
+import StatFail from './StatFail'
 import { useMoreOnScroll } from '../common/useMoreOnScroll'
 import { useItemOff } from './itemAccess'
 import ProjectCreate from './ProjectCreate'
@@ -55,26 +56,22 @@ export default function ProjectGallery() {
   const [cols, setColsSt] = useState(() => { try { return { ...COLS_DEF, ...JSON.parse(localStorage.getItem('qs_pg_cols') || '{}') } } catch (e) { return COLS_DEF } })
   const setCols = n => setColsSt(c => { const x = { ...c, [pgv]: n }; try { localStorage.setItem('qs_pg_cols', JSON.stringify(x)) } catch (e) { /* bỏ qua */ } return x })
   const nCol = cols[pgv] || COLS_DEF[pgv] || 4
-  /* Số liệu thẻ (statCache) chỉ đếm khi trang đang hiện: danh sách nhỏ (<= STAT_AUTO_MAX) đếm hết như cũ; danh sách lớn chỉ đếm
-     các thẻ đang vẽ (PAGE thẻ đầu, kéo xuống vẽ thêm thì đếm thêm), đếm hết khi người dùng dùng bộ lọc cần số mọi dự án
-     (chip "Dự án có báo giá", mở bộ lọc Nhà cung cấp) - needAll. Rời trang / đổi bộ lọc thì huỷ phần chưa đọc. */
+  /* Số liệu thẻ (statCache) của mọi dự án chỉ đọc khi trang đang hiện (1 lần gọi gộp); rời trang thì thôi chờ */
   const PAGE = 60
   const vis = panelVisible('dsduan')
-  const big = (projects || []).length > STAT_AUTO_MAX
-  const [needAll, setNeedAll] = useState(false)
-  const wantAll = !big || needAll
   const [statVer, setStatVer] = useState(0)
-  const [rv, setRv] = useState(0)   // tăng khi số đã đếm bị xoá (resetStats, về từ trang chi tiết) -> đếm lại phần cần
+  const [rv, setRv] = useState(0)   // tăng khi số đã đếm bị xoá (resetStats, về từ trang chi tiết) -> đếm lại
   useEffect(() => onStatsReset(() => { setStatVer(v => v + 1); setRv(v => v + 1) }), [])
   useEffect(() => {
-    if (!vis || !wantAll) return undefined
+    if (!vis) return undefined
     setStatVer(v => v + 1)   // số đã do trang khác đếm xong (loadStats_ không báo): bộ lọc theo số tính lại
     const ctl = new AbortController()
     loadStats_(projects || [], () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal })
     return () => ctl.abort()
-  }, [projects, vis, wantAll, rv])
-  const statDone = (projects || []).every(x => statCache[x.maDA])
-  const nStat = statDone ? (projects || []).length : statCount_(projects)
+  }, [projects, vis, rv])
+  const nErr = statErr_(projects)   // đọc lỗi: chưa biết dự án có gì, không coi là 0
+  const statDone = !nErr && (projects || []).every(x => statCache[x.maDA])
+  const chuaTxt = nErr ? 'Chưa tải được số liệu của ' + nErr + ' dự án.' : 'Đang đếm dòng báo giá của các dự án…'
   const nCoBG = (projects || []).filter(x => statCache[x.maDA] && statCache[x.maDA].n > 0).length
   const qq = q.trim().toLowerCase()
   const val_ = (g, x) => { const v = g[2](x); return Array.isArray(v) ? v : (v ? [v] : []) }
@@ -95,18 +92,10 @@ export default function ProjectGallery() {
     document.addEventListener('mousedown', down); document.addEventListener('keydown', key)
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
   }, [open])
-  useEffect(() => { if (open === 'ncc') setNeedAll(true) }, [open])   // bộ lọc Nhà cung cấp cần thương hiệu của mọi dự án
   /* Vẽ dần: lim thẻ đầu, mốc cuối lưới vào gần khung nhìn (hoặc bấm "Xem thêm") thì vẽ thêm PAGE thẻ; đổi tìm / lọc về lại đầu */
   const [lim, setLim] = useState(PAGE)
   useEffect(() => { setLim(PAGE) }, [qq, flt, coBG])
   const page = shown.length > lim ? shown.slice(0, lim) : shown
-  const pageKey = page.map(x => x.maDA).join('|')
-  useEffect(() => {
-    if (!vis) return undefined
-    const ctl = new AbortController()
-    loadStats_(page, () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal, front: true })
-    return () => ctl.abort()
-  }, [pageKey, vis, rv])   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Bấm thẻ = trang chi tiết dự án (ProjectDetail); nút "Mở ở Bóc tách" trong trang chi tiết mới chuyển dự án + tab */
   const [detail, setDetail] = useState('')
@@ -127,18 +116,17 @@ export default function ProjectGallery() {
   const moreRef = useRef(null)
   useMoreOnScroll(moreRef, () => setLim(l => l + PAGE), [lim, shown.length > lim, vis, detail, creating])
   if (creating) return <ProjectCreate onBack={() => setCreating(false)} onCreated={p => { setCreating(false); showDetail(p.maDA) }} onOpen={ma => { setCreating(false); showDetail(ma) }} />
-  if (dp) return <ProjectDetail p={dp} projects={projects} onBack={() => { delete statCache[detail]; setDetail(''); setRv(v => v + 1) }} onOpenBoc={openProject} onOpen={x => showDetail(x.maDA)} />
+  if (dp) return <ProjectDetail p={dp} projects={projects} onBack={() => { dropStat_(detail); setDetail(''); setRv(v => v + 1) }} onOpenBoc={openProject} onOpen={x => showDetail(x.maDA)} />
   return (
     <div className="qs-pg">
       <div className="qs-pg-head">
       <span className="qs-pg-total" style={{ minWidth: 'calc(' + String((projects || []).length).length + 'ch + 20px)' }} title={shown.length + ' dự án đang hiện'}>{shown.length}</span>
       {fltOn && <div className="qs-pg-flt qs-pg-mod">
-        {/* danh sách lớn: bấm chip = đếm dòng báo giá của mọi dự án rồi lọc (lưới hiện dần theo số đã đếm).
-            Đang đếm hiện % (tối đa 4 ký tự, ô số rộng cố định) để chip không đổi bề ngang, thanh công cụ không nhảy dòng (phiếu #111) */}
-        <button type="button" className={`qs-pg-chip${coBG ? ' on' : ''}`} disabled={!statDone && !coBG && wantAll} aria-pressed={coBG}
-          title={statDone ? 'Chỉ hiện dự án đã có dòng báo giá' : wantAll ? 'Đang đếm dòng báo giá của các dự án… (' + nStat + '/' + (projects || []).length + ')' : 'Bấm để đếm dòng báo giá của ' + (projects || []).length + ' dự án rồi lọc'}
-          onClick={() => { setNeedAll(true); setCoBG(v => !v) }}>
-          {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : wantAll ? Math.floor(nStat * 100 / (projects || []).length) + '%' : '…'}</small>
+        {/* Đang đếm hiện "…" (ô số rộng cố định) để chip không đổi bề ngang, thanh công cụ không nhảy dòng (phiếu #111) */}
+        <button type="button" className={`qs-pg-chip${coBG ? ' on' : ''}`} disabled={!statDone && !coBG} aria-pressed={coBG}
+          title={statDone ? 'Chỉ hiện dự án đã có dòng báo giá' : chuaTxt}
+          onClick={() => setCoBG(v => !v)}>
+          {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : '…'}</small>
         </button>
         {FLT_GROUPS.map(g => {
           const cnt = {}
@@ -146,7 +134,7 @@ export default function ProjectGallery() {
           const keys = Object.keys(cnt).sort((a, b) => a.localeCompare(b, 'vi'))
           const picked = sel_(g[0])
           picked.forEach(v => { if (keys.indexOf(v) < 0) keys.push(v) })
-          // Nhà cung cấp lấy từ số đã đếm: chưa đếm xong vẫn hiện nút (mở ra = đếm mọi dự án, needAll)
+          // Nhà cung cấp lấy từ số đã đếm: chưa đếm xong vẫn hiện nút
           const counting = g[0] === 'ncc' && !statDone
           if (!keys.length && !counting) return null
           const isOpen = open === g[0]
@@ -163,7 +151,7 @@ export default function ProjectGallery() {
                   {keys.length > 6 && (
                     <div className="qs-pg-ddq"><Icon name="search" size={14} /><input autoFocus placeholder={'Tìm ' + g[1].toLowerCase() + '…'} value={ddq} onChange={e => setDdq(e.target.value)} /></div>
                   )}
-                  {counting && <div className="qs-pg-ddnone">Đang đếm nhà cung cấp {nStat}/{(projects || []).length} dự án…</div>}
+                  {counting && <div className="qs-pg-ddnone">{nErr ? chuaTxt : 'Đang đếm nhà cung cấp…'}</div>}
                   <div className="qs-pg-ddl">
                     {list.map(k => (
                       <label key={k} className={`qs-pg-ddi${(flt[g[0]] || {})[k] ? ' on' : ''}`}>
@@ -210,15 +198,15 @@ export default function ProjectGallery() {
         {q && <button type="button" className="qs-pg-x" title="Xoá" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
       </div>
       </div>
-      {(coBG || sel_('ncc').length > 0) && !statDone && (
-        <div className="qs-pg-ddnone" role="status">Đang đếm dòng báo giá {nStat}/{(projects || []).length} dự án… danh sách lọc sẽ đủ khi đếm xong.</div>
-      )}
+      <StatFail n={nErr} />
       {shown.length ? (
         <div className={'qs-pg-grid ' + pgv} style={pgv !== 'list' ? { '--cols': nCol } : undefined}>
           {page.map(x => {
             const link = String(x.linkDezon || '').trim()
             const isCur = cur && cur.maDA === x.maDA
-            const st = statCache[x.maDA]
+            const st0 = statCache[x.maDA]
+            const loi = !!(st0 && st0.err)
+            const st = loi ? null : st0
             return (
               <div key={x.maDA} className="qs-pg-card" onClick={() => showDetail(x.maDA)} title={'Xem chi tiết dự án ' + x.ten}>
                 <div className="qs-pg-cover" style={{ '--h': hue_(x.ten) }}>
@@ -235,13 +223,13 @@ export default function ProjectGallery() {
                 <div className="qs-pg-name">{x.ten}</div>
                 {/* luôn đủ 3 dòng (tên · [n] nhà cung cấp · [n SKU] tiền) để mọi thẻ cao bằng nhau */}
                 {nccOn && <div className="qs-pg-ncc" title={st && st.ncc && st.ncc.length ? 'Nhà cung cấp tham gia: ' + st.ncc.join(', ') : undefined}>
-                  <b className="lb" title="Số nhà cung cấp tham gia">[{st ? (st.ncc || []).length : '…'}]</b>
+                  <b className="lb" title="Số nhà cung cấp tham gia">[{st ? (st.ncc || []).length : loi ? '?' : '…'}]</b>
                   {st && st.ncc && st.ncc.length
                     ? <>{st.ncc.slice(0, 4).map(n => <span key={n}>{n}</span>)}{st.ncc.length > 4 && <span className="more">+{st.ncc.length - 4}</span>}</>
-                    : <i className="nil">{st ? 'Chưa có nhà cung cấp' : 'Đang đếm…'}</i>}
+                    : <i className="nil">{st ? 'Chưa có nhà cung cấp' : loi ? 'Chưa tải được' : 'Đang đếm…'}</i>}
                 </div>}
                 <div className="qs-pg-bg">
-                  <b>[{st ? st.n : '…'} SKU]</b>
+                  <b>[{st ? st.n : loi ? '?' : '…'} SKU]</b>
                   {!tongOn ? null : st && st.n && st.an ? <> · <b title={AN_TONG_TIP(st.an)}>—</b></> : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
                 </div>
                 </div>
@@ -249,7 +237,7 @@ export default function ProjectGallery() {
             )
           })}
         </div>
-      ) : <div className="qs-pg-empty">{(coBG || sel_('ncc').length > 0) && !statDone ? 'Đang đếm…' : 'Không có dự án khớp tìm kiếm / bộ lọc.'}</div>}
+      ) : <div className="qs-pg-empty">{(coBG || sel_('ncc').length > 0) && !statDone ? (nErr ? 'Chưa lọc được vì chưa tải đủ số liệu dự án.' : 'Đang đếm…') : 'Không có dự án khớp tìm kiếm / bộ lọc.'}</div>}
       {shown.length > lim && (
         <div ref={moreRef} style={{ display: 'flex', justifyContent: 'center', padding: '16px 0' }}>
           <button type="button" className="qs-pg-chip" onClick={() => setLim(l => l + PAGE)}>Xem thêm ({shown.length - lim} dự án)</button>

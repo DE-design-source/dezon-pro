@@ -175,6 +175,11 @@ func (s *Service) GetDeXuatList(ctx context.Context, maDA any) ([]any, error) {
 		}
 		return nil, err
 	}
+	return s.dxKemDong(ctx, heads)
+}
+
+// dxKemDong: các dòng de_xuat -> object cho client kèm chi tiết.
+func (s *Service) dxKemDong(ctx context.Context, heads []*omap.Map) ([]any, error) {
 	out := []any{}
 	for _, h := range heads {
 		o, err := s.dxFull(ctx, h, h.Val("ma_de_xuat"))

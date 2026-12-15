@@ -1288,11 +1288,15 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
    thanh công cụ trong khung module không cắt phần tràn để hộp chọn tầng mở xuống được */
 .qs-bd-toolmod .qs-bd-tb-one{overflow:visible;}
 /* Thanh công cụ luôn 1 dòng: nút Tầng / phòng + Hạng mục gọn lại; thiếu chỗ thì theo mức data-fit do SheetToolbar đo (useFitLevel):
-   1 = 2 nút chỉ còn biểu tượng (chữ ở chú thích khi rê chuột), 2 = xuống hàng (cột Hạng mục cao theo, --qs-toolmod-h) */
+   1 = 2 nút chỉ còn biểu tượng (chữ ở chú thích khi rê chuột), 2 = khe giữa nút hẹp lại, 3 = ẩn cụm Hoàn tác ... Dán (còn phím tắt); không xuống hàng */
 .qs-bd-tb .qs-tk-addgrp{gap:6px;}
 .qs-bd-tb .qs-tk-addgrp .qs-bd-add-row, .qs-bd-tb .qs-tk-addgrp .qs-bd-add-group{height:28px; padding:0 10px; font-size:12.5px; gap:5px;}
-.qs-bd-tb-one:is([data-fit="1"], [data-fit="2"]) .qs-tk-addgrp :is(.qs-bd-add-row, .qs-bd-add-group){font-size:0; gap:0; padding:0 8px;}
-.qs-bd-toolmod .qs-bd-tb-one[data-fit="2"]{flex-wrap:wrap; height:auto; min-height:43px; padding-top:6px; padding-bottom:6px; row-gap:4px;}
+.qs-bd-tb-one:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .qs-tk-addgrp :is(.qs-bd-add-row, .qs-bd-add-group){font-size:0; gap:0; padding:0 8px;}
+.qs-bd-tb-kb{display:contents;}
+.qs-bd-tb-one:is([data-fit="2"], [data-fit="3"]) .qs-bd-tb-sep{margin:0 2px;}
+.qs-bd-tb-one:is([data-fit="2"], [data-fit="3"]) .qs-bd-tb-btn{min-width:26px; padding:0 2px;}
+.qs-bd-tb-one:is([data-fit="2"], [data-fit="3"]) .qs-tk-addgrp{margin:0 2px;}
+.qs-bd-tb-one[data-fit="3"] .qs-bd-tb-kb{display:none;}
 .qs-bd-tb .qs-tk-addgrp{flex:none; margin:0 4px;}
 /* nút Vừa thêm + Lịch sử thao tác ở đầu cột Hạng mục (giữa ô đếm SKU và Bộ lọc) */
 .qs-bd-headtools{display:flex; align-items:center; gap:2px; margin-left:4px;}
@@ -1532,9 +1536,15 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 /* Dezbot cao bằng thẻ nội dung: mép trên / dưới = lề của .qs-scroll tab đang mở (--qs-pad-t / -b đặt ở QS.jsx; mặc định = .qs-scroll-dash 8 / 10), x zoom */
 .qs-ai-panel{top:calc((85.33px + var(--qs-pad-t, 8px)) * var(--qs-zoom, .75)); bottom:calc(var(--qs-pad-b, 10px) * var(--qs-zoom, .75));}
 
-/* Đang đồng bộ sau khi vẽ từ bản đệm (QS.jsx syncing): vùng nội dung chỉ xem, nhãn nhỏ ở giữa trên */
+/* Đang đồng bộ sau khi vẽ từ bản đệm (QS.jsx syncing): vùng nội dung chỉ xem; nhãn nhỏ ở giữa đáy (trên chỗ của toast, không đè thanh lọc) */
 .qs-scroll.qs-syncing, .qs-scroll.qs-syncing *{pointer-events:none !important;}
-.qs-sync-pill{position:fixed; top:70px; left:50%; transform:translateX(-50%); z-index:50; padding:5px 14px; border-radius:99px; background:var(--surface); border:1px solid var(--border); box-shadow:0 6px 18px rgba(15,23,42,.12); font-size:12px; font-weight:600; color:var(--text-muted); pointer-events:none;}
+.qs-sync-pill{position:fixed; bottom:80px; left:50%; transform:translateX(-50%); z-index:50; padding:5px 14px; border-radius:99px; background:var(--surface); border:1px solid var(--border); box-shadow:0 6px 18px rgba(15,23,42,.12); font-size:12px; font-weight:600; color:var(--text-muted); pointer-events:none;}
+/* Tải bản mới lỗi, đang xem bản đệm: dải báo giờ lưu + Thử lại dưới thanh tab */
+.qs-boot-old{flex:none; display:flex; align-items:center; gap:10px; margin:8px 8px 0;}
+.qs-boot-old .qsc-note-retry{flex:none;}
+/* Dòng "Đang tải…" của trang: quá 0,5 giây mới hiện (đọc bản đệm thường xong trước đó, không nháy chữ) */
+.qs-load-late{animation:qs-load-late .15s .5s backwards;}
+@keyframes qs-load-late{from{opacity:0;}}
 
 /* Dezbot: thẻ đề xuất ghi (DezbotProposal.jsx) + dòng kết quả ghi / huỷ trong hội thoại. Khung Dezbot không nằm trong vùng zoom .75
    nên px ở đây là px thật; chữ theo thang --t-* của .qs-ai-panel. Xoá / nguy hiểm: viền + nút đỏ. */

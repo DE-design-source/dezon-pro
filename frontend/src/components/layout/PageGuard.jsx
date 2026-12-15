@@ -21,11 +21,11 @@ export default function PageGuard({ children, inline }) {
   const access = useAccess()
   const perm = permOfPath(pathname)
   if (perm && s.me && s.me.role !== 'super' && !access.ready && !access.error) {
-    return <StatusCard inline={inline} text="Đang tải phân quyền…" />
+    return <StatusCard late inline={inline} text="Đang tải phân quyền…" />
   }
   // super "Xem dữ liệu" 1 công ty: chờ biết tính năng công ty đó rồi mới mở trang (không lộ module công ty đã tắt)
   // (useWorkSession đã theo dõi viewAsCt nên nạp xong là vẽ lại)
-  if (perm && qsStore.viewAsPending_(s.me)) return <StatusCard inline={inline} text="Đang tải tính năng công ty…" />
+  if (perm && qsStore.viewAsPending_(s.me)) return <StatusCard late inline={inline} text="Đang tải tính năng công ty…" />
   if (s.canPage(perm)) return children
   const to = firstAllowedPath(s.canPage)
   if (to) return <Navigate to={to} replace />

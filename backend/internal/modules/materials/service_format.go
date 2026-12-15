@@ -255,7 +255,7 @@ func prodToObj(r *omap.Map) *omap.Map {
 			thongSoTK = ghep(specs.Strs(jsval.GetPath(h, "nhom", "tsk")))
 		}
 		if nganh == "son2" {
-			// Sơn nước test (chỉ bản Go): hai cột theo đúng file "sơn nước v2.xlsx" (TTC, TSKT trong son2-spec.js)
+			// Sơn nước (son2, chỉ bản Go): hai cột theo đúng file "sơn nước v2.xlsx" (TTC, TSKT trong son2-spec.js)
 			coHM := map[string]bool{}
 			for _, lb := range spec.LabelsOf(v("hang_muc")) {
 				coHM[lb] = true
@@ -334,7 +334,7 @@ func prodToObj(r *omap.Map) *omap.Map {
 		"ma", s(v("ma_sp")), "ten", s(v("ten_sp")), "dongSanPham", dong, "hangMuc", s(v("hang_muc")),
 		"nhom", jsval.Or(s(v("nhom_sp")), dong),
 		"nganh", nganh,
-		"muc", categories.Muc(nganh),
+		"muc", categories.MucSP(nganh, v("hang_muc")),
 		"kichThuocVS", s(v("kich_thuoc")), "heThongXa", s(v("he_thong_xa")), "luongNuocXa", s(v("luong_nuoc_xa")),
 		"thietKe", s(v("thiet_ke")), "tamXa", s(v("tam_xa")), "apLucNuoc", s(v("ap_luc_nuoc")),
 		"luuY", s(v("luu_y")), "tinhNang", s(v("tinh_nang")),

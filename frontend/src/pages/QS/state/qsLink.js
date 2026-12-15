@@ -12,6 +12,7 @@ import { openLarkChanges, closeLarkChanges } from '../components/lark/LarkChange
    - ncc=<tên>: tìm sản phẩm của nhà cung ứng ở mọi hạng mục ({ spSearch, allNodes }).
    - da=<mã>&tab=export&ver=<số> (mục "Báo giá khởi tạo trong tuần"): Xuất báo giá nhận ý định { ver, da }, nạp xong lịch sử thì
      mở bản xem phiên bản đó (QuoteTab). Mở tab Xuất báo giá không kèm ver thì ghi ý định null để bỏ ý định cũ còn sót.
+   - da=<mã>&tab=muahang&po=<mã đơn> | &dx=<mã phiếu> (nút Mở ở trang Mua hàng): tab Mua hàng cuộn tới và tô đơn đó | mở chi tiết phiếu đề xuất.
    - cf=<giây>&ct=<giây> (mục "cập nhật" của thẻ): mở xong đối tượng thì hiện hộp Nội dung cập nhật (LarkChangesDialog) của
      dự án (da) / sản phẩm (spid) trong khoảng đó; hộp nằm trên hộp Thông tin sản phẩm. Lần mở mới đóng hộp của lần cũ.
    Chờ dữ liệu QS (boot xong, không còn vẽ từ bản đệm) và quyền thực (/access/me) nạp xong rồi mới kết luận
@@ -113,7 +114,9 @@ async function openKind(kind, p, live) {
   else {
     if (!(await selectProject(da)) || !live()) return
     const ver = (p.get('ver') || '').trim()
-    showTab(tab, tab === 'export' ? (/^\d+$/.test(ver) && Number(ver) > 0 ? { ver: Number(ver), da } : null) : undefined)
+    const po = (p.get('po') || '').trim(), dx = (p.get('dx') || '').trim()
+    if (tab === 'muahang' && (po || dx)) showTab(tab, po ? { donMo: po } : { dxDetail: dx })
+    else showTab(tab, tab === 'export' ? (/^\d+$/.test(ver) && Number(ver) > 0 ? { ver: Number(ver), da } : null) : undefined)
   }
   const rg = changeRange(p)
   if (rg) {

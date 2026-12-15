@@ -4,6 +4,7 @@ import './QS.css'
 import { useTheme } from '../../hooks/useTheme'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import Icon from '../../components/ui/Icon'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import OverviewTab from './components/OverviewTab'
 import ProjectsTab from './components/ProjectsTab'
 import BreakdownTab from './components/BreakdownTab'
@@ -30,6 +31,7 @@ import { QsDataProvider } from './state/QsData'
 import { useQsStore, showTab, retryBoot, canTab as legacyCanTab } from './state/store'
 import { openQsLink, cancelQsLinks } from './state/qsLink'
 import { useQsCan } from './state/qsAccess'
+import { retryStats_ } from './components/project/projectStats'
 import { useQsSession } from './session/QsSession'
 import { API_BASE, apiConfigured, reportClientError } from './api/http'
 import DevSheetProbe from './state/DevSheetProbe'
@@ -52,6 +54,9 @@ const SETTINGS_TABS = { admin: 1, congty: 1 }
 const QB_TABS = { boc: 1, chiphi: 1, duan: 1, muahang: 1 }
 /* Thứ tự chọn tab thay thế khi tab đang mở không còn quyền xem */
 const FALLBACK_TABS = ['dash', 'boc', 'chiphi', 'export', 'muahang', 'duan', 'sanpham', 'import', 'dsduan', 'dsncc', 'dsntk']
+
+const SYNC_SLOW = 5000
+const luuLuc_ = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + p(d.getDate()) + '/' + p(d.getMonth() + 1) }
 
 /* Hướng bố cục và khoảng cách của từng tab (giống style inline của các .qs-panel trong bản HTML) */
 const PANEL_LAYOUT = {
@@ -90,15 +95,21 @@ function QsRoot() {
   /* Vẽ từ bản đệm, đang chờ bản mới (store.js boot()): chặn bấm / gõ / phím tắt trên vùng nội dung để không thao tác nào
      dựa trên dữ liệu cũ (thường dưới 1-2 s); chỉ chuyển trang / F5 vẫn được */
   const syncing = useQsStore(s => s.syncing)
+  const bootOld = useQsStore(s => s.bootOld)   // tải bản mới lỗi: vẫn xem bản đệm, vẫn khoá, có dải báo + Thử lại
+  /* Đồng bộ bình thường thì không báo gì; chỉ hiện nhãn khi người dùng bấm / gõ vào vùng đang khoá hoặc chờ quá SYNC_SLOW */
+  const [syncNote, setSyncNote] = useState(false)
   useEffect(() => {
     if (!syncing) return undefined
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
     const block = e => {
       if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && /^[rRlL]$/.test(e.key))) return
+      if (e.target.closest && e.target.closest('.qs-boot-old')) return
+      if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) setSyncNote(true)
       e.preventDefault(); e.stopImmediatePropagation()
     }
+    const t = setTimeout(() => setSyncNote(true), SYNC_SLOW)
     window.addEventListener('keydown', block, true)
-    return () => window.removeEventListener('keydown', block, true)
+    return () => { clearTimeout(t); setSyncNote(false); window.removeEventListener('keydown', block, true) }
   }, [syncing])
   const visSeq = useQsStore(s => s.visSeq)
   /* Panel chưa mở lần nào thì chưa mount lúc đang nạp / đồng bộ: mỗi lần store đổi (dự án, SP, dòng, projData...) mọi panel
@@ -160,7 +171,7 @@ function QsRoot() {
   }, [])
   const dataReady = boot === 'ready' && !syncing
   useEffect(() => {
-    const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver']
+    const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver', 'po', 'dx']
     const keyOf = q => LINK_KEYS.map(x => q.get(x) || '').join('\u0001')
     const k = keyOf(params)
     if (!params.get('da') && !params.get('sp') && !params.get('spid') && !params.get('ncc')) { linkDone.current = ''; return }
@@ -205,7 +216,7 @@ function QsRoot() {
     body = <StatusView kind="unreachable" apiUrl={API_BASE} onRetry={() => (auth === 'unreachable' ? session.retry() : retryBoot())} />
   else if (ready && boot === 'error') body = <StatusView kind="error" message={bootError} onRetry={() => retryBoot()} />
   /* Đang xác thực / tải dữ liệu: 1 dòng "Đang tải…" trong vùng nội dung (bỏ màn chờ phủ kín kiểu intro, 2026-11-16) */
-  else if (loading) body = <StatusView kind="loading" message={bootStep || 'Đang tải…'} />
+  else if (loading) body = <div className="qs-load-late"><StatusView kind="loading" message={bootStep || 'Đang tải…'} /></div>
   else if (me && !tabOk && !firstOk) body = <StatusView kind="empty" icon="lock" title="Chưa được cấp quyền" message="Tài khoản chưa được cấp quyền xem phần nào của QS. Liên hệ quản trị công ty để được cấp quyền." />
   else if (me) {
     body = (
@@ -234,13 +245,15 @@ function QsRoot() {
     <div
       className={`qs-page${aiOpen ? ' qs-ai-open' : ''}${aiResizing ? ' qs-ai-resizing' : ''}`}
       /* lề trên / dưới của .qs-scroll theo tab (px trước zoom): Dezbot đặt đúng mép thẻ nội dung để cao bằng nhau (MarkUp 2026-11-12 18:04) */
+      /* vùng đang khoá không nhận chuột: bấm vào đó rơi xuống khung trang này */
+      onPointerDown={syncing ? e => { if (e.target === e.currentTarget) setSyncNote(true) } : undefined}
       style={{ '--ai-panel-width': `${aiWidth}px`, ...brand, ...(tab === 'boc' || tab === 'export' || tab === 'sanpham' ? { '--qs-pad-t': '12px', '--qs-pad-b': '12px' } : tab === 'dash' ? { '--qs-pad-t': '16px', '--qs-pad-b': '16px' } : null) }}
     >
       <div className="qs-topbar" ref={topRef}>
         {/* đầu trang giống các trang khác (vd. Tài chính): ô biểu tượng + tên trang | vạch | các tab */}
-        <div className="qs-hdr-icon" aria-hidden="true">
+        <SidebarToggle className="qs-hdr-icon">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 14l2 2 4-4" /></svg>
-        </div>
+        </SidebarToggle>
         <span className="qs-hdr-title">QS</span>
         <div className="qs-tabs-row">
           {me && TABS.filter(t => can(t.key) && tabHidden.indexOf(t.key) < 0).map(t => (
@@ -262,7 +275,13 @@ function QsRoot() {
         </div>
       </div>
 
-      {syncing && <div className="qs-sync-pill" role="status">Đang đồng bộ dữ liệu mới nhất…</div>}
+      {syncing && syncNote && (!bootOld || bootOld.busy) && <div className="qs-sync-pill" role="status">Đang đồng bộ dữ liệu mới nhất…</div>}
+      {bootOld && (
+        <div className="qsc-note qs-boot-old" role="alert">
+          <span>Số lưu lúc {luuLuc_(bootOld.at)}, chưa cập nhật được. Tạm thời chỉ xem, chưa sửa được.</span>
+          <button type="button" className="qsc-btn qsc-note-retry" disabled={bootOld.busy} onClick={() => { retryBoot(); retryStats_() }}>Thử lại</button>
+        </div>
+      )}
       <div className={`qs-scroll${tab === 'sanpham' ? '' : ' qs-scroll-dash'}${tab === 'dash' ? ' qs-scroll-home' : ''}${syncing ? ' qs-syncing' : ''}`} aria-busy={syncing || undefined} style={tab === 'boc' || tab === 'export' ? { display: 'flex', flexDirection: 'column', gap: 12, padding: 12 } : (tab === 'sanpham' ? { padding: 12 } : undefined)}>
         {body}
       </div>

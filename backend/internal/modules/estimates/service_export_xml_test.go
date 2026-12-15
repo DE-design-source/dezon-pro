@@ -55,6 +55,10 @@ func TestExportXMLLikeExcelJS(t *testing.T) {
 	if !strings.Contains(styles, `<scheme val="minor">`) {
 		t.Errorf("styles.xml: font mặc định thiếu <scheme val=\"minor\">")
 	}
+	// thiếu tên font: WPS hiện chữ Việt vỡ dấu
+	if n := strings.Count(styles, "<font>"); n < 2 || strings.Count(styles, `<name val="Calibri">`) != n {
+		t.Errorf("styles.xml: font thiếu tên: %s", styles)
+	}
 	if strings.Contains(wb, `_xlnm._FilterDatabase`) || strings.Contains(wb, `<definedName`) {
 		t.Errorf("workbook.xml còn tên định nghĩa của autoFilter")
 	}

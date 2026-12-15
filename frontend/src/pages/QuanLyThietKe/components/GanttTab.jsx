@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import * as QLTK_DATA from '../../../data/quanLyThietKeData'
 import TaskDrawer from './TaskDrawer'
 import GanttItemModal from './GanttItemModal'
+import { useLocation, useNavigate } from 'react-router-dom'
 import PurchaseBoard from './PurchaseBoard'
 import PurchaseInfoPanel from './PurchaseInfoPanel'
 import { useDelivery, projectSub, createSamplePhases, CORE_PHASES } from '../delivery'
@@ -287,6 +288,32 @@ export default function GanttTab({ active, data = QLTK_DATA }) {
     if (purchaseTaskIds.has(t.id)) { setDrawer(d => ({ ...d, open: false })); setPinfo({ taskId: t.id, open: true }) }
     else { setPinfo(p => ({ ...p, open: false })); setDrawer({ taskId: t.id, open: true }) }
   }
+  /* Nút Mở ở trang Mua hàng: ?da=<id dự án>&cv=<id công việc>&don=<id đơn> -> chọn dự án, mở phiếu của đúng đơn, rồi xoá tham số khỏi địa chỉ */
+  const loc = useLocation(), nav = useNavigate()
+  const [linkMsg, setLinkMsg] = useState('')
+  useEffect(() => {
+    const p = new URLSearchParams(loc.search), da = p.get('da'), cv = p.get('cv'), don = p.get('don')
+    if (!active || !da || !cv || !dv.projects.length) return
+    if (!dv.projects.some(x => String(x.id) === da)) setLinkMsg('Không tìm thấy dự án của phiếu này (có thể đã bị xoá)')
+    else if (String(dv.currentId) !== da) { dv.select(da); return }
+    else if (!dv.detail) return
+    else {
+      const t = phases.flatMap(x => x.tasks).find(x => String(x.id) === cv)
+      if (!t) setLinkMsg('Không tìm thấy công việc của phiếu này (có thể đã bị xoá)')
+      else {
+        const it = (t.purchaseItems || []).find(x => String(x.id) === don)
+        setSelectedTaskId(t.id)
+        setPinfo({ taskId: t.id, itemId: it ? it.id : don, open: true })
+        if (!it) setLinkMsg('Đơn này không còn trong công việc, đang hiện danh sách đơn hiện có')
+      }
+    }
+    nav({ search: '', hash: loc.hash }, { replace: true })
+  }, [active, loc.search, dv.projects, dv.currentId, dv.detail]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!linkMsg) return undefined
+    const t = setTimeout(() => setLinkMsg(''), 5000)
+    return () => clearTimeout(t)
+  }, [linkMsg])
   function closeDrawer() {
     setDrawer(d => ({ ...d, open: false }))
     setSelectedTaskId(null)
@@ -775,9 +802,11 @@ export default function GanttTab({ active, data = QLTK_DATA }) {
         canEdit={canEdit}
         canComment={canCreate}
       />
+      {linkMsg && <div className="tk-link-msg" role="status">{linkMsg}</div>}
       <PurchaseInfoPanel
         task={pinfo.taskId ? phases.flatMap(p => p.tasks).find(t => t.id === pinfo.taskId) : null}
         items={pinfo.taskId ? purchaseItems[pinfo.taskId] : null}
+        itemId={pinfo.itemId}
         open={pinfo.open}
         projectName={dv.current ? currentProject.name + (currentProject.maDA ? ' - [' + currentProject.maDA + ']' : '') : ''}
         meName={dv.meName}

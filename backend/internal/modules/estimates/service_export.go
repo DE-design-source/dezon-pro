@@ -307,7 +307,7 @@ func (s *Service) ExportCongTacXlsx(rows []any) (*ExportResult, error) {
 
 	top := func(a excelize.Alignment) *excelize.Alignment { a.Vertical = "top"; return &a }
 	headAlign := &excelize.Alignment{Vertical: "center", Horizontal: "center", WrapText: true}
-	headFont := &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11}
+	headFont := &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11, Family: "Calibri"} // thiếu tên font: WPS chọn font khác, chữ Việt vỡ dấu
 	numFmt2 := "#,##0.##"
 	styles := []*excelize.Style{
 		{Font: headFont, Alignment: headAlign}, // 0: dòng tiêu đề

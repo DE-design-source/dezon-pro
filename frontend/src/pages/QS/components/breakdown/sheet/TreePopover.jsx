@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Pop from './Pop'
 import { TREE, nodeCount, customGroups } from '../../../lib/tree.js'
 import { tkSheetCo_ } from '../../../lib/columns.js'
@@ -46,14 +46,35 @@ export default function TreePopover({ anchor, node, cur, lines, tab, sheet, ptLo
      (Phân loại / Loại báo giá / Thêm hạng mục) và lề. Popup nằm trong vùng zoom nên đổi px màn hình -> px CSS theo tỉ lệ z.
      Chạy sau khi Pop đặt vị trí (effect của con chạy trước); vẫn vừa dưới nút nên Pop không phải lật lên trên. */
   const listRef = useRef(null)
+  /* Nút neo đổi cỡ (tên hạng mục mới) hoặc băng dự án tự gọn (data-fit, useFitLevel ghi thẳng vào DOM, không vẽ lại React)
+     làm nút dịch chỗ: vẽ lại để Pop đặt ô theo vị trí mới của nút */
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!anchor || !anchor.getBoundingClientRect) return undefined
+    const bump = () => setTick(t => t + 1)
+    const ro = new ResizeObserver(bump)
+    ro.observe(anchor)
+    const host = anchor.closest && anchor.closest('[data-fit]')
+    const mo = host ? new MutationObserver(bump) : null
+    if (mo) mo.observe(host, { attributes: true, attributeFilter: ['data-fit'] })
+    return () => { ro.disconnect(); if (mo) mo.disconnect() }
+  }, [anchor])
   useLayoutEffect(() => {
     const list = listRef.current
     const pop = list && list.closest('.qs-tkp')
     if (!pop || !anchor || !anchor.getBoundingClientRect) return
     const z = (list.getBoundingClientRect().width / list.offsetWidth) || 1
     const rest = pop.getBoundingClientRect().height - list.getBoundingClientRect().height
-    const avail = window.innerHeight - anchor.getBoundingClientRect().bottom - rest - 14 * z
+    const ab = anchor.getBoundingClientRect().bottom
+    const avail = window.innerHeight - ab - rest - 18 * z   // 18 = khe 6 dưới nút + lề đáy 10 của Pop + 2 dư: Pop vẽ lại vẫn thấy vừa, không lật lên
     list.style.maxHeight = Math.round(Math.max(220 * z, avail) / z) + 'px'
+    /* Đổi hạng mục làm ô cao thêm (hiện "Phân loại" / "Loại báo giá"): Pop đo trước lúc thu danh sách nên đã lật ô lên đỉnh màn hình.
+       Danh sách đã thu vừa chỗ dưới nút nên đặt lại ngay dưới nút: ô nằm yên một chỗ khi chọn hạng mục khác
+       (màn hình quá thấp, danh sách dừng ở 220 thì giữ chỗ Pop chọn) */
+    const pr = pop.getBoundingClientRect()
+    if (pr.top < ab && avail >= 220 * z) {
+      pop.style.top = (parseFloat(pop.style.top) || 0) + (ab + 6 * z - pr.top) / z + 'px'
+    }
   }, [anchor, node, sheet, ptLoai])
   return (
     <Pop anchor={anchor} width={330} className="qs-tk-tree" onClose={onClose}>

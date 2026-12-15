@@ -3,6 +3,7 @@ import * as L from '../state/chatLogic'
 import { enablePush, loadMoreConversations, sortedConversations, togglePin, unreadFor } from '../state/chatStore'
 import { ConvAvatar, PIN_PATH, SearchIcon, UsersIcon, avatarConv } from './shared'
 import AccountSwitcher from './AccountSwitcher'
+import SidebarToggle from '../../../components/ui/SidebarToggle'
 import './Mention.css'
 import './Search.css'
 
@@ -14,10 +15,9 @@ const TABS = [
 
 const NET_TEXT = { connecting: 'Đang kết nối…', authing: 'Đang kết nối…', waiting: 'Mất kết nối, đang thử lại…', idle: 'Đang kết nối…' }
 
-/* Cột danh sách hội thoại — renderConvList() trong chat.html.
-   Dòng đầu luôn là hội thoại cục bộ SiteFlow Bot (ghim cố định), sau đó là hội thoại thật của máy chủ chat.
+/* Cột danh sách hội thoại — renderConvList() trong chat.html: hội thoại thật của máy chủ chat.
    Cạnh tiêu đề "Chat": chip tài khoản chat (đăng nhập bằng tài khoản Dezon Pro). */
-export default function ConversationList({ chat, bot, activeId, filterTab, searchTerm, onTab, onSearch, onSelect, onOpenDirectory, onNewChat, onSearchMessages }) {
+export default function ConversationList({ chat, activeId, filterTab, searchTerm, onTab, onSearch, onSelect, onOpenDirectory, onNewChat, onSearchMessages }) {
   /* Chuỗi người dùng gõ (giữ hoa / dấu) cho dòng "Tìm tin nhắn chứa ..." - searchTerm đã lowercase */
   const [rawTerm, setRawTerm] = useState('')
   const ready = chat.auth === 'ready'
@@ -27,25 +27,6 @@ export default function ConversationList({ chat, bot, activeId, filterTab, searc
   const match = name => !searchTerm || String(name || '').toLowerCase().includes(searchTerm)
 
   const rows = []
-  if ((filterTab === 'all' || (filterTab === 'unread' && bot.unread > 0)) && match(bot.name)) {
-    rows.push(
-      <div key="bot" className={'ch-conv-item' + (activeId === 'bot' ? ' active' : '')} onClick={() => onSelect('bot')}>
-        <ConvAvatar conv={bot.conv} />
-        <div className="ch-conv-body">
-          <div className="ch-conv-top">
-            <svg className="ch-conv-pinned-icon" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d={PIN_PATH} /></svg>
-            <span className="ch-conv-name">{bot.name}</span>
-            <span className="ch-conv-time">{bot.time}</span>
-          </div>
-          <div className="ch-conv-bottom">
-            <span className="ch-conv-preview">{bot.preview}</span>
-            {bot.unread > 0 && <span className="ch-conv-unread">{bot.unread}</span>}
-          </div>
-        </div>
-      </div>,
-    )
-  }
-
   if (ready) {
     for (const c of sortedConversations(chat)) {
       const title = L.convTitle(c)
@@ -104,7 +85,7 @@ export default function ConversationList({ chat, bot, activeId, filterTab, searc
   if (!ready) note = chat.auth === 'unconfigured' ? 'Chưa cấu hình máy chủ chat.' : chat.auth === 'checking' ? 'Đang kết nối Dezon Chat…' : chat.auth === 'denied' ? 'Chưa được cấp quyền Chat.' : 'Chưa kết nối được Dezon Chat.'
   else if (!chat.listLoaded && chat.listLoading) note = 'Đang tải hội thoại…'
   else if (!chat.listLoaded && chat.listError) note = chat.listError
-  else if (chat.listLoaded && rows.length <= 1 && filterTab === 'all' && !searchTerm) note = 'Chưa có cuộc trò chuyện nào. Bấm + để nhắn tin mới.'
+  else if (chat.listLoaded && !rows.length && filterTab === 'all' && !searchTerm) note = 'Chưa có cuộc trò chuyện nào. Bấm + để nhắn tin mới.'
 
   function onScroll(e) {
     const el = e.currentTarget
@@ -118,6 +99,7 @@ export default function ConversationList({ chat, bot, activeId, filterTab, searc
       <div className="ch-conv-head">
         <div className="ch-row1">
           <div className="ch-row1-title">
+            <SidebarToggle path="/chat" />
             <h2>Chat</h2>
             <AccountSwitcher chat={chat} />
           </div>

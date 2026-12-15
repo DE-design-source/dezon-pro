@@ -59,7 +59,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
 
   const ng = nganhCuaSP_(p, specs)
   const keyItems = hTS ? [] : pdKeyItems_(p, specs)
-  const son2 = p.nganh === 'son2'   // Sơn test: khối thông số trải hết bề ngang, cột trái đứng yên (list.css .son2)
+  const son2 = ng === 'son2'   // Sơn nước: khối thông số trải hết bề ngang, cột trái đứng yên (list.css .son2)
   const blocks = pdSpecBlocks_(p, specs).filter(b => (b.type === 'bullets' ? !hTN : !hTS))
     .map(b => ({ ...b, rows: b.rows && b.rows.filter(r => !ROW_COL[r[0]] || !spHideCol(ROW_COL[r[0]])) })).filter(b => b.type === 'bullets' || b.rows.length)
   const docs = prodDocs_(p)

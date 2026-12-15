@@ -5,6 +5,7 @@ import { useTheme } from '../../hooks/useTheme'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import DeptStaff from '../../components/hr/DeptStaff'
 import WorkGate from '../../components/ui/WorkGate'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 import { MH_TABS } from '../../data/pageTabs'
 import { usePageTabsHidden, useTabFallback } from '../../hooks/usePageTabs'
 import { useAccess } from '../../services/accessService'
@@ -31,9 +32,9 @@ export default function MuaHang() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="mh-header">
-        <div className="mh-header-icon">
+        <SidebarToggle className="mh-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Mua hàng</span>
         <div className="hdr-tabs" role="tablist">
           {MH_TABS.filter(t => tabHidden.indexOf(t.key) < 0).map(t => (

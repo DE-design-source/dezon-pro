@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { COLORS } from '../../../data/chatData'
 import * as L from '../state/chatLogic'
 import { discardPending, getDraft, loadNewer, loadOlder, noteTyping, openMessages, removeMember, retryMedia, retrySend, sendMedia, sendText, sendVoice, setDraft, stopTyping, unblockUser } from '../state/chatStore'
 import MentionText from './MentionText'
@@ -9,7 +8,7 @@ import PinnedBar from './PinnedBar'
 import { ConvAvatar, SearchIcon, StatusIcon, UsersIcon, avatarConv, colorFor, errText, initials } from './shared'
 import AddMemberPopover from './AddMemberPopover'
 import Composer from './Composer'
-import { ScheduledBar, botScheduled } from './Scheduled'
+import { ScheduledBar } from './Scheduled'
 import { createScheduled } from '../api/chatApi'
 import ForwardDialog from './ForwardDialog'
 import Lightbox from './Lightbox'
@@ -20,7 +19,6 @@ import ReactionPicker from './ReactionPicker'
 import ReactionUsersDialog from './ReactionUsersDialog'
 import ReadByDialog from './ReadByDialog'
 import ReplyPreview from './ReplyPreview'
-import RequestCard from './RequestCard'
 import './MessageActions.css'
 
 const isMediaType = t => t === 'image' || t === 'video' || t === 'file' || t === 'voice'
@@ -51,18 +49,6 @@ const ICON_REPLY = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" s
 /* Kéo tệp từ máy (không phải kéo chữ / link trong trang) */
 const hasFiles = e => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')
 
-/* Thẻ thông báo của SiteFlow Bot */
-function BotCard({ m }) {
-  /* Bản HTML: mức "amber" tô màu bằng inline style */
-  const style = m.level === 'amber' ? { borderColor: 'var(--finance)', background: 'var(--finance-tint)', color: 'var(--finance)' } : undefined
-  return (
-    <div className={'ch-bot-card' + (m.level === 'info' ? ' info' : '')} style={style}>
-      <span className="ch-bc-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l10 18H2z" /><line x1="12" y1="10" x2="12" y2="15" /><circle cx="12" cy="18" r="0.6" fill="currentColor" stroke="none" /></svg></span>
-      <div className="ch-bc-text"><strong>{m.title}</strong>{m.text}<div className="ch-bc-meta">{m.meta} · {m.time}</div></div>
-    </div>
-  )
-}
-
 /* Đồng hồ cho các nhãn tương đối ("Truy cập 5 phút trước") */
 function useMinuteTick() {
   const [, setTick] = useState(0)
@@ -70,69 +56,6 @@ function useMinuteTick() {
     const t = setInterval(() => setTick(x => x + 1), 60000)
     return () => clearInterval(t)
   }, [])
-}
-
-/* Hội thoại cục bộ SiteFlow Bot: thông báo hệ thống + thẻ phiếu yêu cầu (RequestCard) như bản cũ.
-   Tin gõ ở đây chỉ hiện trên máy này (bot không có máy chủ chat). */
-export function BotThread({ conv, requests, onUpdateRequest, onSend, meName }) {
-  const boxRef = useRef(null)
-  const [schedSeq, setSchedSeq] = useState(0)
-  const sendRef = useRef(onSend)
-  sendRef.current = onSend
-  // tin hẹn giờ cho bot: kiểm mỗi 15 giây, đến giờ thì gửi như gõ tay
-  useEffect(() => {
-    const tick = () => { const due = botScheduled.takeDue(); if (due.length) { due.forEach(x => sendRef.current(x.content)); setSchedSeq(n => n + 1) } }
-    tick()
-    const t = setInterval(tick, 15000)
-    return () => clearInterval(t)
-  }, [])
-  useEffect(() => {
-    if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
-  }, [conv.messages])
-
-  let lastOwn = false
-  const items = conv.messages.map((m, idx) => {
-    if (m.bot) {
-      lastOwn = false
-      if (m.request) {
-        const req = requests.find(r => r.id === m.reqId)
-        return req ? <RequestCard key={m.reqId} req={req} onUpdate={onUpdateRequest} /> : null
-      }
-      return <BotCard key={idx} m={m} />
-    }
-    const same = lastOwn
-    lastOwn = true
-    return (
-      <div key={idx} className="ch-msg-group own">
-        {same ? <div style={{ width: 34, flex: 'none' }} /> : <div className="ch-g-avatar" style={{ background: COLORS.purple }}>{initials(meName)}</div>}
-        <div className="ch-g-col">
-          <div className="ch-bubble ch-text">{m.text}</div>
-          <span className="ch-msg-time">{m.time}</span>
-        </div>
-      </div>
-    )
-  })
-
-  return (
-    <div className="ch-thread">
-      <div className="ch-thread-head">
-        <ConvAvatar conv={conv} size={36} extraClass="ch-t-avatar" />
-        <div>
-          <div className="ch-t-name">{conv.name}</div>
-          <div className="ch-t-sub">{conv.sub}</div>
-        </div>
-      </div>
-      <div className="ch-thread-messages" ref={boxRef}>
-        <div className="ch-date-divider">Hôm nay</div>
-        {items}
-      </div>
-      <div className="ch-typing" />
-      <ScheduledBar cid="bot" seq={schedSeq} api={botScheduled} />
-      <Composer onSend={onSend} placeholder="Nhập tin nhắn... (Enter để gửi)"
-        scheduleNote="Bot không có máy chủ: tin gửi khi đến giờ mà trang Chat đang mở (mở lại sau giờ hẹn thì gửi ngay)."
-        onSchedule={(t, ms, iso) => botScheduled.create(t, iso).then(() => setSchedSeq(n => n + 1))} />
-    </div>
-  )
 }
 
 /* Cột hội thoại thật (máy chủ chat): đầu thread, lịch sử (cuộn lên tải thêm), trạng thái tin, đang soạn, khung soạn tin */

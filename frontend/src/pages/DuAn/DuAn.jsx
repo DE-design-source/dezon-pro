@@ -13,6 +13,7 @@ import DeptStaff from '../../components/hr/DeptStaff'
 import { DeliveryProvider, DeliveryGate, useDelivery } from '../QuanLyThietKe/delivery'
 import { DA_TABS } from '../../data/pageTabs'
 import { usePageTabsHidden } from '../../hooks/usePageTabs'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 /* Tab đầu trang: data/pageTabs.js (dùng chung với Cài đặt > Hiển thị) */
 const MAIN_TABS = DA_TABS
@@ -76,9 +77,9 @@ function DuAnPage() {
         style={{ '--ai-panel-width': `${aiWidth}px` }}
       >
         <div className="da-header">
-          <div className="da-header-icon">
+          <SidebarToggle className="da-header-icon">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
-          </div>
+          </SidebarToggle>
           <span className="da-header-title">Quản lý dự án</span>
           <div className="hdr-tabs" role="tablist">
             {shownTabs.map(t => (

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import './Chat.css'
-import { BOT_CONVERSATION } from '../../data/chatData'
 import ConversationList from './components/ConversationList'
-import Thread, { BotThread } from './components/Thread'
+import Thread from './components/Thread'
 import InfoPanel from './components/InfoPanel'
 import ContactsView from './components/ContactsView'
 import ChatGate from './components/ChatGate'
@@ -12,7 +11,6 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import JoinGroup from './components/JoinGroup'
 import SearchPanel from './components/SearchPanel'
 import QrApprove from './components/QrApprove'
-import { loadKdRequests, saveKdRequests } from '../../services/kdRequestService'
 import { jumpToMessage, setOpenConversation, takeOpenTarget, useChat } from './state/chatStore'
 import { JOIN_TOKEN_KEY, joinTokenFromPath } from './state/chatLogic'
 import { useAccess } from '../../services/accessService'
@@ -43,20 +41,9 @@ function qrCodeFromHash(hash) {
   try { return decodeURIComponent(h) } catch (e) { return h }
 }
 
-/* Phiếu yêu cầu gửi từ trang Kinh doanh: thêm vào cuối hội thoại cục bộ SiteFlow Bot (như bản cũ) */
-function buildBotMessages() {
-  const requestMsgs = loadKdRequests().map(r => ({
-    bot: true, request: true, reqId: r.id, title: r.title, text: r.leadName,
-    time: new Date(r.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-  }))
-  return BOT_CONVERSATION.messages.map(m => ({ ...m })).concat(requestMsgs)
-}
-const waitingRequests = list => list.filter(r => r.status !== 'approved' && r.status !== 'rejected').length
-
-/* #c<id> = hội thoại thật (link trong thông báo đẩy), #bot = SiteFlow Bot */
+/* #c<id> = hội thoại thật (link trong thông báo đẩy) */
 function idFromHash(hash) {
   const h = String(hash || '').replace('#', '')
-  if (h === 'bot') return 'bot'
   const m = /^c(\d+)$/.exec(h)
   return m ? Number(m[1]) : null
 }
@@ -84,9 +71,6 @@ function ChatPage() {
   const navigate = useNavigate()
   const chat = useChat()
   const ready = chat.auth === 'ready'
-  const [requests, setRequests] = useState(loadKdRequests)
-  const [botMsgs, setBotMsgs] = useState(buildBotMessages)
-  const [botUnread, setBotUnread] = useState(() => BOT_CONVERSATION.unread + waitingRequests(loadKdRequests()))
   const [activeId, setActiveId] = useState(() => (isQrPath(location.pathname) ? null : idFromHash(location.hash)))
   /* Bảng tìm tin ở cột phải (thay cột thông tin): null | {cid: id hội thoại | null (mọi hội thoại), q: từ khoá ban đầu} */
   const [search, setSearch] = useState(null)
@@ -178,7 +162,7 @@ function ChatPage() {
     setView('chat')
     setDialog(null)
     setMemberPop(null)
-    setActiveId(a => (typeof a === 'number' ? null : a))
+    setActiveId(null)
     setOpenConversation(null)
     if (/^#c\d+$/.test(location.hash)) navigate({ pathname: location.pathname, hash: '' }, { replace: true })
   }, [meId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,12 +181,11 @@ function ChatPage() {
   }, [memberPop])
 
   function select(id) {
-    if (id === 'bot') setBotUnread(0)
     setActiveId(id)
     setMemberPop(null)
     setView('chat')
     if (joinToken) pendingJoin('')
-    navigate({ pathname: joinToken || qrPath ? '/chat' : location.pathname, hash: id === 'bot' ? '#bot' : id == null ? '' : '#c' + id }, { replace: true })
+    navigate({ pathname: joinToken || qrPath ? '/chat' : location.pathname, hash: id == null ? '' : '#c' + id }, { replace: true })
   }
 
   /* Bấm một kết quả tìm: mở hội thoại đó rồi cuộn tới tin (tải trang quanh seq nếu chưa có). Trả promise để bảng tìm
@@ -214,28 +197,8 @@ function ChatPage() {
     return p
   }
 
-  /* Cập nhật một phiếu yêu cầu (xác nhận / điều phối / duyệt) và lưu lại */
-  function updateRequest(id, patch) {
-    const next = requests.map(r => (r.id === id ? { ...r, ...patch } : r))
-    setRequests(next)
-    saveKdRequests(next)
-  }
-
-  function sendBotMessage(text) {
-    setBotMsgs(ms => [...ms, { own: true, text, time: 'Vừa xong' }])
-  }
-
   const toggleMemberPop = which => setMemberPop(cur => (cur === which ? null : which))
 
-  const botConv = { ...BOT_CONVERSATION, local: true, messages: botMsgs }
-  const lastBot = botMsgs[botMsgs.length - 1]
-  const botItem = {
-    name: BOT_CONVERSATION.name,
-    conv: botConv,
-    unread: botUnread,
-    time: lastBot ? lastBot.time : '',
-    preview: !lastBot ? '' : lastBot.bot ? (lastBot.title + ': ' + lastBot.text) : 'Bạn: ' + lastBot.text,
-  }
   const meName = (chat.me && chat.me.display_name) || 'Bạn'
 
   /* Bảng tìm tin (cột phải, thay cột thông tin) */
@@ -258,13 +221,6 @@ function ChatPage() {
     main = <QrApprove key={'q' + qrCode} initialCode={qrCode} onClose={() => navigate('/chat', { replace: true })} />
   } else if (qrPath) {
     main = <ChatGate chat={chat} />
-  } else if (activeId === 'bot') {
-    main = (
-      <>
-        <BotThread conv={botConv} requests={requests} onUpdateRequest={updateRequest} onSend={sendBotMessage} meName={meName} />
-        <InfoPanel chat={chat} conv={botConv} />
-      </>
-    )
   } else if (!ready) {
     main = <ChatGate chat={chat} />
   } else if (activeConv) {
@@ -332,7 +288,6 @@ function ChatPage() {
           <div className="ch-chat-shell">
             <ConversationList
               chat={chat}
-              bot={botItem}
               activeId={activeId}
               filterTab={filterTab}
               searchTerm={searchTerm}
@@ -349,7 +304,7 @@ function ChatPage() {
       </div>
 
       {dialog && ready && (
-        <NewChatDialog chat={chat} initialTab={dialog} onClose={() => setDialog(null)} onOpened={id => { setDialog(null); select(id) }} />
+        <NewChatDialog initialTab={dialog} onClose={() => setDialog(null)} onOpened={id => { setDialog(null); select(id) }} />
       )}
 
       <Dezbot

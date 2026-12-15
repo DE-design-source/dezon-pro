@@ -321,7 +321,20 @@
    "dinh_muc_m2": "consumption_rate",
    "dv_dinh_muc": "consumption_unit",
    "so_lop_min": "coats_min",
-   "so_lop_max": "coats_max"
+   "so_lop_max": "coats_max",
+   "cot_canh": "leaf_core_material",
+   "khung_bao": "frame_system",
+   "kieu_mo": "opening_type",
+   "kt_o_cho": "wall_opening_size",
+   "day_canh": "leaf_thickness",
+   "day_tuong": "wall_thickness_range",
+   "khe_ho": "technical_gap",
+   "tieu_chuan_vl": "material_standard",
+   "loai_pk_cua": "door_accessory_type",
+   "tai_trong": "load_rating",
+   "day_canh_ad": "applicable_leaf_thickness",
+   "goc_mo": "max_opening_angle",
+   "do_ben_mo": "open_close_cycles"
   },
   "view": "product_catalog",
   "parts": {
@@ -330,7 +343,8 @@
    "product_paint_specs": "product_id",
    "product_switch_socket_specs": "product_id",
    "product_hvac_specs": "product_id",
-   "product_tile_specs": "product_id"
+   "product_tile_specs": "product_id",
+   "product_door_specs": "product_id"
   }
  },
  "db_san_pham_history": {

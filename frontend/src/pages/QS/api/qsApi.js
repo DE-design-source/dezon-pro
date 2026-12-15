@@ -58,6 +58,12 @@ export const resolveProjectEditRequest = (id, approve, lyDo, signal) =>
 /* Nhập toàn bộ dự án của dezon.vn (chỉ bản Go, admin/super): opts = {limit?, dryRun?} -> trạng thái job; GET đọc trạng thái hiện tại */
 export const importDezonvn = (opts, signal) => post('/projects/import-dezonvn', opts || {}, signal)
 export const getImportDezonvn = signal => get('/projects/import-dezonvn', null, signal)
+/* Lấy logo thương hiệu / đơn vị thiết kế từ dezon.vn (chỉ bản Go, admin/super): target = 'suppliers' | 'designers'
+   -> {target, total, matched, saved, skipped, failed, errors}; chỉ điền mục chưa có logo */
+export const dezonvnLogos = (target, signal) => post('/projects/dezonvn-logos', { target }, signal)
+/* Dòng gọn + dữ liệu công thức + ảnh bìa + nhà cung cấp của mọi dự án trong 1 lần gọi (chỉ bản Go):
+   {projects: {maDA: {lines, data, anh, nAnh, ncc}}, shared}; dự án vắng mặt = không có gì */
+export const getProjectStats = signal => get('/project-stats', null, signal)
 
 /* ---- Dòng bóc tách ---- */
 export const getLines = (maDA, signal) => get('/projects/' + enc(maDA) + '/lines', null, signal)

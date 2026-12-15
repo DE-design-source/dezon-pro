@@ -17,18 +17,17 @@ export function colorFor(id) {
   return PALETTE[n % PALETTE.length]
 }
 
-/* iconSvg(kind) — icon trắng 19px của nhóm / bot */
+/* iconSvg(kind) — icon trắng 19px của nhóm */
 export function IconSvg({ kind }) {
   const p = { width: 19, height: 19, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
   if (kind === 'building') return <svg {...p}><path d="M6 22V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v18" /><path d="M6 12h12M6 8h12M6 16h12" /><path d="M10 22v-4h4v4" /></svg>
   if (kind === 'hardhat') return <svg {...p}><path d="M3 18h18" /><path d="M5 18a7 7 0 0 1 14 0" /><path d="M12 8v3" /><path d="M9 4h6" /></svg>
-  if (kind === 'bot') return <svg {...p}><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4" /><circle cx="9" cy="14" r="1.2" fill="#fff" stroke="none" /><circle cx="15" cy="14" r="1.2" fill="#fff" stroke="none" /></svg>
   if (kind === 'group') return <svg {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2 20a7 7 0 0 1 14 0" /><circle cx="17" cy="9" r="2.5" /><path d="M17.5 14.5A5 5 0 0 1 22 19" /></svg>
   return null
 }
 
 /* convAvatarHTML(c, size) — extraClass dùng cho đầu thread ("conv-avatar t-avatar").
-   conv: {type: 'dm' | 'group' | 'bot', name, color, icon, online, avatar?} */
+   conv: {type: 'dm' | 'group', name, color, icon, online, avatar?} */
 export function ConvAvatar({ conv, size = 42, extraClass = '' }) {
   const [broken, setBroken] = useState('')
   const style = { width: size, height: size, background: conv.color }
@@ -51,7 +50,7 @@ export function ConvAvatar({ conv, size = 42, extraClass = '' }) {
       </div>
     )
   }
-  return <div className={cls} style={style}><IconSvg kind={conv.type === 'bot' ? 'bot' : conv.icon} /></div>
+  return <div className={cls} style={style}><IconSvg kind={conv.icon} /></div>
 }
 
 /* Hội thoại máy chủ -> dạng ConvAvatar cần (1-1 tròn có chấm online, nhóm vuông icon nhóm) */

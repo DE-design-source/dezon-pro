@@ -9,6 +9,7 @@ import DonTuModal from './components/DonTuModal'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import Icon from '../../components/ui/Icon'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
 
 export default function BanLamViec() {
   const { can } = useAccess()
@@ -70,9 +71,9 @@ export default function BanLamViec() {
       style={{ '--ai-panel-width': `${aiWidth}px` }}
     >
       <div className="blv-header">
-        <div className="blv-header-icon">
+        <SidebarToggle className="blv-header-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="13" rx="2.5" /><path d="M8 7V5.5A2.5 2.5 0 0 1 10.5 3h3A2.5 2.5 0 0 1 16 5.5V7" /><path d="M2 13h20" /></svg>
-        </div>
+        </SidebarToggle>
         <span style={{ fontSize: 14.5, fontWeight: 700 }}>Bàn làm việc của tôi</span>
         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Nhiệm vụ, chấm công &amp; ngày phép cá nhân</span>
         <span style={{ flex: 1 }} />

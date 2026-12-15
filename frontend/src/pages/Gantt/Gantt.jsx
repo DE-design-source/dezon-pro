@@ -1,5 +1,9 @@
 import PageShell from '../../components/layout/PageShell'
 import { useAccess } from '../../services/accessService'
+import SidebarToggle from '../../components/ui/SidebarToggle'
+
+/* Icon đầu trang (như Quản lý dự án): bấm để mở / đóng thanh menu bên trái */
+const PAGE_ICON = <SidebarToggle><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="12" height="3" rx="1" /><rect x="3" y="11" width="17" height="3" rx="1" /><rect x="3" y="17" width="8" height="3" rx="1" /></svg></SidebarToggle>
 
 const tasks = [
   { name: 'Khởi động dự án', owner: 'Nguyễn A', start: '01/10', end: '05/10', pct: 100 },
@@ -33,13 +37,13 @@ export default function Gantt() {
   const { can } = useAccess()
   if (!can('thicong', 'tiendo') && !can('banlamviec', 'main')) {
     return (
-      <PageShell title="Gantt Chart" subtitle="Biểu đồ tiến độ dự án">
+      <PageShell icon={PAGE_ICON} title="Gantt Chart" subtitle="Biểu đồ tiến độ dự án">
         <div style={{ ...card, color: '#6b7280', fontSize: 14 }}>Tài khoản chưa được cấp quyền xem phần này. Nhờ quản trị viên cấp quyền.</div>
       </PageShell>
     )
   }
   return (
-    <PageShell title="Gantt Chart" subtitle="Biểu đồ tiến độ dự án">
+    <PageShell icon={PAGE_ICON} title="Gantt Chart" subtitle="Biểu đồ tiến độ dự án">
       <div style={card}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>

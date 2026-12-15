@@ -15,4 +15,7 @@ type Repository interface {
 	FindLine(ctx context.Context, lineID any) ([]*omap.Map, error)                    // S:380
 	UpdateLine(ctx context.Context, lineID any, patch *omap.Map) ([]*omap.Map, error) // S:402
 	DeleteLine(ctx context.Context, lineID any) error                                 // S:405
+
+	// chỉ bản Go (service_stats.go)
+	ListAllLines(ctx context.Context, afterID any, limit int) ([]*omap.Map, error)
 }

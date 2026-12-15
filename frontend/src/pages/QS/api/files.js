@@ -112,8 +112,9 @@ const TEMPLATES = {
   ct: '/mau-nhap-cong-tac-o-cam.xlsx',
   dl: '/api/v1/product-templates/dien-lanh', // ngành Điện lạnh: route chỉ bản Go
   gach: '/api/v1/product-templates/gach', // ngành Gạch ốp lát: route chỉ bản Go
-  son: '/mau-nhap-son-nuoc.xlsx',
-  son2: '/api/v1/product-templates/son-nuoc-test', // ngành Sơn nước test: route chỉ bản Go
+  cua: '/api/v1/product-templates/cua', // ngành Cửa nội thất (cửa + phụ kiện cửa, đề mục 3.2.8.2): route chỉ bản Go
+  son2: '/api/v1/product-templates/son-nuoc-test', // ngành Sơn nước (mã trong code son2): route chỉ bản Go
+  cb: '/api/v1/product-templates/cb-tu-dien', // ngành giao diện CB - tủ điện (lưu là ct + hạng mục CB): route chỉ bản Go
   sp: '/mau-nhap-hang-loat.xlsx',
 }
 export function templateUrl(name, hm) {

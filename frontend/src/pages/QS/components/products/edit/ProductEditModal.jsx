@@ -4,7 +4,7 @@ import { loadSpecs } from '../../../api/specs'
 import { isAbort } from '../../../api/http'
 import { useQsStore, getState, reloadProducts } from '../../../state/store'
 import { fmtDate, spNorm_ } from '../../../lib/format'
-import { groupsCuaSP_, groupsOfNganh_, nganhCuaSP_, coSpec_, dbLabelMaps_, specNganh_, IMP_LOAI, giaErr_ } from '../../../lib/productFields'
+import { groupsCuaSP_, groupsOfNganh_, coSpec_, dbLabelMaps_, specNganh_, IMP_LOAI, giaErr_, CB_NG, ngUI_, ngDB_, hmOfNg_ } from '../../../lib/productFields'
 import { MrootPortal } from '../../common/Mroot'
 import QsIcon from '../../common/QsIcon'
 import { qsToast, qsConfirm, qsAlert, qsAsk } from '../../common/dialogs'
@@ -107,6 +107,8 @@ const KHOA = 'Bạn chưa được cấp quyền sửa trường này'
 const KHOA_CHU = spChuLyDo('', '', false)
 const CHU0 = chuQuyen_(null)
 const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
+// ct và cb (CB - tủ điện) chung bộ thông số ct ở máy chủ, giao diện tách: mỗi bên chỉ chọn được hạng mục của mình (hmOfNg_)
+const tachCt_ = ng => ng === 'ct' || ng === CB_NG
 
 function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   /* Mục nhỏ bị bỏ quyền (spItems.js): trường bị ẩn không vẽ, không gửi; trường bị khoá chỉ đọc, không gửi */
@@ -197,7 +199,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   const anF = d => chu.an(d.col) && !(copy && d.col === 'ma_sp')
   const chuKhoaF = d => chu.khoa(d.col) && !(copy && d.col === 'ma_sp')
   const lockF = d => (spLockCol(d.col) || !!(permRef.current && permRef.current.lock(d.col)) || chuKhoaF(d)) && !(copy && d.col === 'ma_sp')
-  const ng = useMemo(() => ngSel || nganhCuaSP_(me, data && data.specs), [ngSel, me, data])
+  const ng = useMemo(() => ngSel || ngUI_(me, data && data.specs), [ngSel, me, data])
+  const ngLuu = ngDB_(ng)   // ngành gửi máy chủ / tra bộ thông số: cb -> ct
 
   /* Đổi NGÀNH HÀNG (SP nhập nhầm ngành, vd đèn vào thiết bị vệ sinh): dựng lại bộ trường theo ngành mới như form Nhập dữ liệu.
      Ô dùng chung (tên, mã, giá, thương hiệu…) giữ giá trị đang sửa; ô riêng của ngành mới lấy theo dữ liệu đang có trong database.
@@ -209,17 +212,19 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     setVals(s => {
       const v = { ...s }
       groups.forEach(gr => gr.f.forEach(d => { if (!Object.prototype.hasOwnProperty.call(v, d.col)) { const x = data.chu.an(d.col) ? '' : d.init; v[d.col] = x; initRef.current[d.col] = x } }))
-      const SP = coSpec_(n) ? specNganh_(n, data.specs) : null
-      if (SP && !SP.chuanHM(v.hang_muc)) v.hang_muc = ''
+      const SP = coSpec_(ngDB_(n)) ? specNganh_(ngDB_(n), data.specs) : null
+      const hm = SP ? SP.chuanHM(v.hang_muc) : ''
+      // ct <-> cb: hạng mục của ngành kia (vd Thiết bị đóng cắt khi về Công tắc - ổ cắm) cũng để trống để chọn lại
+      if (SP && (!hm || (tachCt_(n) && (hmOfNg_(n, data.specs) || []).indexOf(hm) < 0))) v.hang_muc = ''
       return v
     })
     setNgSel(n)
   }
   // Thiết bị vệ sinh / sơn / công tắc: chỉ hiện thông số của hạng mục đang chọn (vsApplyHM_ với hienHetKhiTrong=1)
   const vsSt = useMemo(() => {
-    if (!data || !coSpec_(ng)) return {}
-    return vsApply_(vals.hang_muc, ng, defs.filter(d => d.vs).map(d => d.lark), data.specs)
-  }, [data, ng, defs, vals.hang_muc])
+    if (!data || !coSpec_(ngLuu)) return {}
+    return vsApply_(vals.hang_muc, ngLuu, defs.filter(d => d.vs).map(d => d.lark), data.specs)
+  }, [data, ngLuu, defs, vals.hang_muc])
 
   function setVal(col, v) {
     setVals(s => {
@@ -286,7 +291,9 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
       out[lbl] = isOff(d) ? '' : String(vals[d.col] == null ? '' : vals[d.col])
     })
     if (md === 'edit' && !p0.ma && !String(out['MÃ SẢN PHẨM'] || '').trim()) delete out['MÃ SẢN PHẨM']
-    if (ngSel) out['NGÀNH HÀNG'] = ngSel             // đã đổi ngành trong modal -> SP về đúng đề mục của ngành đó
+    if (ngSel) out['NGÀNH HÀNG'] = ngDB_(ngSel)      // đã đổi ngành trong modal -> SP về đúng đề mục của ngành đó (cb lưu là ct, đề mục theo hạng mục)
+    // Sơn nước: bản sao / biến thể luôn mang ngành; SP cũ ngành 'son' hoặc chưa ghi ngành thì lưu là son2 (trừ khi ngành bị khoá theo người tạo)
+    else if (ng === 'son2' && (moi || (String((data.raw || {}).nganh || '') !== 'son2' && !chu.khoa('nganh')))) out['NGÀNH HÀNG'] = 'son2'
     setSaving('Đang lưu…')
     if (upN.current > 0) {
       setSaving('⏳ Đợi tải ảnh…')
@@ -459,7 +466,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
           <option value="">— Chọn hạng mục —</option>
           {d.opts.map(o => <option key={o} value={o}>{o}</option>)}
           {v && d.opts.indexOf(v) < 0 ? <option value={v}>{v} (tự điền)</option> : null}
-          <option value="__khac__">＋ Khác — tự điền…</option>
+          {/* CB - tủ điện: hạng mục tự điền không thuộc nhóm CB, lưu xong SP sẽ về Công tắc - ổ cắm -> không cho */}
+          {ng !== CB_NG && <option value="__khac__">＋ Khác — tự điền…</option>}
         </select>
       )
     } else if (d.type === 'area') {
@@ -510,8 +518,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   <div className="qspe-grp-h">Ngành hàng</div>
                   <div className="qspe-fields">
                     <div className="qspe-f"><label>Ngành hàng</label>
-                      <select value={ng === 'den' || !coSpec_(ng) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc') || ngChu} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : (ngChu ? KHOA_CHU : undefined)} onChange={e => doiNganh(e.target.value)}>
-                        {IMP_LOAI.filter(x => x[0] !== 'pt' && (x[0] !== 'son2' || ng === 'son2' || specNganh_('son2', data.specs))).map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
+                      <select value={ng === 'den' || !coSpec_(ngLuu) ? 'den' : ng} disabled={spLockItem('thongSo') || spLockItem('hang_muc') || ngChu} title={spLockItem('thongSo') || spLockItem('hang_muc') ? KHOA : (ngChu ? KHOA_CHU : undefined)} onChange={e => doiNganh(e.target.value)}>
+                        {IMP_LOAI.filter(x => x[0] !== 'pt').map(x => <option key={x[0]} value={x[0] === 'sp' ? 'den' : x[0]}>{x[1].split(' · ')[0]}</option>)}
                       </select></div>
                     <div className="qspe-nganh-note">{ngSel
                       ? <>Đã đổi ngành — các ô bên dưới đã chuyển sang bộ trường của ngành này. Chọn lại <b>Hạng mục</b> nếu đang trống, rồi lưu.</>
