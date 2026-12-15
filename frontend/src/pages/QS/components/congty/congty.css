@@ -320,7 +320,7 @@ html[data-theme="dark"] .qsco-uav.adm{color:var(--qs);}
 .qsco-mx{width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px;}
 .qsco-mx thead th{background:var(--dash-navy); color:#fff; font-size:11.5px; font-weight:600; text-align:left; vertical-align:middle; padding:8px; min-width:220px; border-right:1px solid rgba(255,255,255,.14);}
 .qsco-mx thead th:last-child{border-right:0;}
-.qsco-mx .qsco-mx-rh{position:sticky; left:0; z-index:2; width:160px; min-width:160px; white-space:nowrap;}
+.qsco-mx .qsco-mx-rh{position:sticky; left:0; z-index:2; width:280px; min-width:280px; white-space:nowrap;}
 .qsco-mx thead .qsco-mx-rh{z-index:3; text-transform:uppercase; padding:8px 12px;}
 .qsco-mx tbody .qsco-mx-rh{background:var(--surface); text-align:left; font-weight:600; padding:10px 12px; border-right:1px solid var(--border); border-bottom:1px solid var(--border);}
 .qsco-mx tbody td{padding:10px 12px; vertical-align:top; border-right:1px solid var(--border); border-bottom:1px solid var(--border);}
@@ -357,6 +357,29 @@ html[data-theme="dark"] .qsco-mx-ct.on .qsco-mx-t em{color:#fff;}
 .qsco-mx-muted{color:var(--text-muted);}
 .qsco-mx-err{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--danger);}
 .qsco-mx-detail{max-width:420px; margin-bottom:12px;}
+/* Quản lý công ty theo bước: lưới thẻ công ty -> trang công ty (Thông tin / Phân quyền) */
+.qsco-cl{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin-bottom:12px;}
+.qsco-cl-i{display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer; transition:border-color .15s, background .15s;}
+.qsco-cl-i:hover{border-color:var(--dash-accent-border); background:var(--dash-soft);}
+.qsco-cl-i:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.qsco-cl-i.off{opacity:.75;}
+.qsco-cl-i.none{border-style:dashed;}
+.qsco-cl-h{display:flex; align-items:center; gap:10px; min-width:0;}
+.qsco-cl-t{display:flex; flex-direction:column; min-width:0; flex:1;}
+.qsco-cl-t b{font-size:14px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsco-cl-t i{font-style:normal; font-size:12px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsco-cl-tags{display:flex; flex-wrap:wrap; align-items:center; gap:6px;}
+.qsco-cl-r{display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px solid var(--border); font-size:12px; color:var(--text-muted);}
+.qsco-cl-r b{font-size:13px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums;}
+.qsco-pg-hd{flex-wrap:wrap;}
+.qsco-pg-hd > .qsa-btn{margin-right:4px;}
+.qs-bd-seg.qsco-pg-seg{height:32px; margin:0; align-items:center;}
+.qs-bd-seg.qsco-pg-seg button{display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:0 14px;}
+.qsco-pg-bar{display:flex; align-items:center; gap:12px; margin-bottom:12px; font-size:12.5px; color:var(--text-muted);}
+.qsco-pg-bar > span{flex:1; min-width:0;}
+.qsco-pg-bar b{color:var(--text); font-weight:600;}
+.qsco-pg-info{max-width:640px; margin-bottom:12px;}
+div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.2);}
 .qsco-mx-hint{font-size:12px; color:var(--text-muted); margin:0 0 12px;}
 
 /* Kéo thả tài khoản giữa các ô (đổi công ty / vai trò), nút + thêm tài khoản vào ô, hàng vai trò tự tạo */
@@ -365,14 +388,13 @@ html[data-theme="dark"] .qsco-mx-ct.on .qsco-mx-t em{color:#fff;}
 .qsco-mx-u.drag{opacity:.45;}
 .qsco-mx-u.busy{opacity:.55; cursor:progress;}
 .qsco-mx tbody td.drop{background:var(--dash-accent-tint); box-shadow:inset 0 0 0 2px var(--dash-accent);}
-.qsco-mx.dragging tbody td.ro{background:var(--surface-alt);}
 .qsco-mx-add{display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:1px dashed var(--border); border-radius:50%; background:var(--surface); color:var(--text-muted); cursor:pointer;}
 .qsco-mx-add:hover{border-color:var(--dash-accent); border-style:solid; color:var(--dash-accent); background:var(--dash-accent-tint);}
 .qsco-mx-add:focus-visible, .qsco-mx-role:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
 .qsco-mx-us{align-items:center;}
 .qsco-mx-ct.none{cursor:default; border-style:dashed;}
 .qsco-mx-ct.none:hover{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.2);}
-.qsco-mx-role{display:flex; flex-direction:column; align-items:flex-start; width:100%; max-width:160px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer;}
+.qsco-mx-role{display:flex; flex-direction:column; align-items:flex-start; width:100%; max-width:256px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer;}
 .qsco-mx-role:hover{border-color:var(--dash-accent-border); background:var(--dash-accent-tint);}
 .qsco-mx-role b{max-width:100%; font-size:12.5px; font-weight:700; color:var(--dash-accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .qsco-mx-role i{font-style:normal; font-size:11px; font-weight:500; color:var(--text-muted); white-space:nowrap;}
@@ -396,3 +418,85 @@ html[data-theme="dark"] .qsco-mx-ct.on .qsco-mx-t em{color:#fff;}
 .qsco-pu-ctx span{display:flex; flex-direction:column; min-width:0;}
 .qsco-pu-ctx i{font-style:normal; font-size:11px; color:var(--text-muted);}
 .qsco-pu-ctx b{font-size:13px; font-weight:600; color:var(--text);}
+
+/* ---------- Cấp 1: Quản trị Dezon Pro (PlatformCard.jsx, ModDlg.jsx, PkgDlg.jsx) ---------- */
+.qsco-pf{margin-bottom:24px;}
+.qsco-pf-g{display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:12px; margin-bottom:12px;}
+.qsco-pf-g.c3{grid-template-columns:repeat(3, minmax(0, 1fr));}
+/* cột hẹp: chữ mô tả giữ tối thiểu 200, thiếu chỗ thì nút Thêm xuống dòng; nút thao tác giữ một hàng */
+.qsco-pf-g.c3 .qsco-pf-h{flex-wrap:wrap;}
+.qsco-pf-g.c3 .qsco-pf-t{flex:1 1 200px;}
+.qsco-pf-g.c3 .qsco-pf-a .qsa-act{flex-wrap:nowrap;}
+/* màn chưa đủ rộng cho 3 cột một dòng: mỗi tài khoản 2 dòng (tên, rồi nút thao tác) thay vì cắt nút */
+@media (max-width: 1700px){
+  .qsco-pf-g.c3 .qsa-tbl thead{display:none;}
+  .qsco-pf-g.c3 .qsa-tbl tr{display:block; border-bottom:1px solid var(--border);}
+  .qsco-pf-g.c3 .qsa-tbl tr:last-child{border-bottom:0;}
+  .qsco-pf-g.c3 .qsa-tbl td{display:block; border-bottom:0;}
+  .qsco-pf-g.c3 .qsa-tbl td.qsco-pf-a{width:auto; padding-top:0;}
+  .qsco-pf-g.c3 .qsco-pf-a .qsa-act{justify-content:flex-start;}
+}
+.qsco-pf-sub{display:block; margin-top:4px; font-size:11.5px; color:var(--text-muted);}
+.qsco-pf-c{display:flex; flex-direction:column; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden;}
+.qsco-pf-h{display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--dash-soft); border-bottom:1px solid var(--border);}
+.qsco-pf-t{flex:1; min-width:0;}
+.qsco-pf-t h3{display:flex; align-items:center; gap:8px; margin:0; font-size:14px; font-weight:700; color:var(--text);}
+.qsco-pf-t i{display:block; font-style:normal; font-size:11.5px; color:var(--text-muted);}
+.qsco-pf-tw{overflow:auto; max-height:340px;}
+.qsco-pf-tw .qsa-tbl thead th{position:sticky; top:0; z-index:2;}
+.qsco-pf-tw .qsa-mail{display:block; margin:0;}
+.qsco-pf-a{width:1%;}
+.qsco-pf-a .qsa-act{justify-content:flex-end; align-items:center;}
+.qsco-pf-me{font-size:11px; color:var(--text-muted); padding:0 6px;}
+.qsco-pf-st{padding:20px 16px; font-size:12.5px; color:var(--text-muted);}
+.qsco-pf-cts{display:inline-flex; flex-wrap:wrap; gap:4px;}
+.qsco-pf-all{display:inline-block; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); white-space:nowrap;}
+.qsco-pf-d{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));}
+.qsco-pf-i{padding:14px 16px; min-width:0;}
+.qsco-pf-i + .qsco-pf-i{border-left:1px solid var(--border);}
+.qsco-pf-d.c4{grid-template-columns:repeat(2, minmax(0, 1fr));}
+.qsco-pf-d.c4 .qsco-pf-i:nth-child(odd){border-left:0;}
+.qsco-pf-d.c4 .qsco-pf-i:nth-child(n+3){border-top:1px solid var(--border);}
+.qsco-pf-i h4{margin:0; font-size:13px; font-weight:700; color:var(--text);}
+.qsco-pf-i p{margin:2px 0 10px; font-size:11.5px; line-height:1.5; color:var(--text-muted);}
+.qsco-pf-i > .qsa-btn{margin-top:8px;}
+.qsco-pf-chips{display:flex; flex-wrap:wrap; gap:6px;}
+.qsco-pf-chips .qsco-chip{display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px; font-size:12px;}
+.qsco-pf-chips .qsco-chip.add{border-style:dashed;}
+.qsco-pf-kv{display:flex; align-items:center; gap:10px; padding:4px 0; font-size:12.5px; color:var(--text);}
+.qsco-pf-kv > span{flex:1; min-width:0; color:var(--text-muted);}
+.qsco-pf-kv b{font-weight:600; font-variant-numeric:tabular-nums;}
+.qsco-pf-kv em{font-style:normal; font-size:11.5px; color:var(--text-muted);}
+.qsco-pf-kv em.on{color:var(--success); font-weight:600;}
+.qsco-pf-kv a{font-size:12px; font-weight:600; color:var(--dash-accent); text-decoration:none;}
+.qsco-pf-kv a:hover{text-decoration:underline;}
+.qsco-md-h{margin-top:18px;}
+.qsco-md-find{margin-top:10px;}
+.qsco-md-cts{display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:260px; margin-top:10px; overflow:auto;}
+.qsco-feat-b.qsco-pk{grid-template-columns:1fr 1fr;}
+.qsco-pk-n{margin-top:16px;}
+.qsco-pu > .qsco-f + .qsco-sw, .qsco-pu > .qsco-f + .qsco-feat, .qsco-pu > .qsco-sw + .qsco-feat{margin-top:12px;}
+.qsco-pk-off .qsco-fchk, .qsco-pk-n input:disabled{opacity:.55; cursor:not-allowed;}
+.qsco-f input:disabled{background:var(--surface-alt);}
+/* Phân loại công ty: ô chọn trong form, nhãn loại, bộ lọc ở Quản lý công ty */
+.qsco-ty{display:grid; grid-template-columns:max-content minmax(0, 1fr); align-items:center; gap:8px 12px; border:1px solid var(--border); border-radius:12px; padding:12px 14px;}
+.qsco-ty.bad{border-color:var(--danger);}
+.qsco-ty-r{display:contents;}
+.qsco-ty-g{white-space:nowrap; font-size:12px; font-weight:600; color:var(--text-muted);}
+.qsco-ty-c{display:flex; flex-wrap:wrap; gap:6px;}
+.qsco-ty-c .qsco-chip{height:28px; padding:0 12px; font-size:12px;}
+.qsco-ty + .qsco-ferr, .qsco-ty + .qsco-fnote{margin-top:6px;}
+.qsco-tt{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:99px; font-size:10.5px; font-weight:600; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;}
+.qsco-tt.to-chuc{background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsco-tt.ca-nhan{background:var(--success-tint); color:var(--success);}
+.qsco-tt.end-user{background:var(--finance-tint); color:var(--finance);}
+.qsco-tt.none{background:var(--surface-alt); color:var(--text-muted);}
+.qsco-flt{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 12px;}
+.qsco-flt .qsco-chip{display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 12px; font-size:12px;}
+.qsco-flt .qsco-chip b{font-weight:700; font-variant-numeric:tabular-nums;}
+.qsco-flt-sub{display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; padding-left:12px; border-left:2px solid var(--dash-accent-border);}
+@media (max-width: 1100px){
+  .qsco-pf-g, .qsco-pf-d, .qsco-pf-g.c3, .qsco-pf-d.c4{grid-template-columns:minmax(0, 1fr);}
+  .qsco-pf-d.c4 .qsco-pf-i + .qsco-pf-i{border-top:1px solid var(--border);}
+  .qsco-pf-i + .qsco-pf-i{border-left:0; border-top:1px solid var(--border);}
+}

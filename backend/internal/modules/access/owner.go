@@ -381,7 +381,7 @@ func (s *Service) OwnerRules(ctx context.Context, a *actor.Actor, module string)
 	}
 	var ncc *nccScope
 	if module == nccModule {
-		st, err := s.nccState(ctx, uid, ct)
+		st, err := s.nccOfActor(ctx, a)
 		if err != nil {
 			return nil, err
 		}

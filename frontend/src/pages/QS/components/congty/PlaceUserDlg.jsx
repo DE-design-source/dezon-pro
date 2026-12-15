@@ -4,16 +4,16 @@ import { qsConfirm } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from '../admin/AdmDlg'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+$/   // như máy chủ (users.reEmail)
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+$/   // như máy chủ (users.reEmail)
 const BAD_MSG = { username: 'Chưa nhập tên đăng nhập', hoTen: 'Chưa nhập họ tên', pw: 'Mật khẩu tối thiểu 4 ký tự', email: 'Email không hợp lệ' }
 /* Đuôi ".<mã công ty>" của tên đăng nhập: ô nhập giữ phần đầu, đuôi trùng (dán cả "dung.decox") bỏ khi rời ô và khi gửi, như UserModal */
-const unHead = (v, ma) => {
+export const unHead = (v, ma) => {
   let s = String(v || '')
   const suf = ma ? '.' + String(ma).toLowerCase() : ''
   while (suf && s.trim().toLowerCase().endsWith(suf)) s = s.trim().slice(0, -suf.length)
   return s
 }
-const unFull = (v, ma) => {
+export const unFull = (v, ma) => {
   const h = unHead(v, ma).trim()
   return h && ma ? h + '.' + ma : h
 }

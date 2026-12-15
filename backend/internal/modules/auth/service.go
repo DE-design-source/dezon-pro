@@ -173,8 +173,18 @@ func (s *Service) Login(ctx context.Context, username, password any) (*omap.Map,
 		patch.Set("password_hash", hash)
 	}
 	// Công ty bị khoá hoặc hết hạn thì không cho vào (super miễn trừ)
-	var ct *omap.Map
-	if !jsval.StrictEquals(u.Val("role"), "super") {
+	var ct, mod *omap.Map
+	if isMod(u) {
+		cts, err := s.modCompanies(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		if len(cts) == 0 {
+			return nil, apperr.New(msgModNoCompany)
+		}
+		ct, mod = cts[0], modOut(cts)
+		u = u.Clone().Set("cong_ty_id", ct.Val("id")) // công ty làm việc lúc vừa đăng nhập; không ghi database
+	} else if !jsval.StrictEquals(u.Val("role"), "super") {
 		if ct, err = s.companies.GetCongTy(ctx, u.Val("cong_ty_id")); err != nil {
 			return nil, err
 		}
@@ -206,6 +216,9 @@ func (s *Service) Login(ctx context.Context, username, password any) (*omap.Map,
 	}
 	s.auditor.Audit(ctx, &actor.Actor{UID: u.Val("id"), U: jsval.StrOr(u.Val("username"), "")}, "login", detail, u.Val("cong_ty_id"))
 	user := omap.Assign(s.fmt.UserOut(u), omap.Of("uiPrefs", prefsOf(u)))
+	if mod != nil {
+		user = omap.Assign(user, mod)
+	}
 	return omap.Of("token", token, "user", user, "congTy", orNull(ct)), nil
 }
 
@@ -217,6 +230,14 @@ func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	}
 	if u == nil || jsval.StrictEquals(u.Val("active"), false) {
 		return nil, apperr.New(msgBadSession)
+	}
+	if a.Mod {
+		ct, mod, err := s.modMe(ctx, a, u)
+		if err != nil {
+			return nil, err
+		}
+		out := omap.Assign(s.fmt.UserOut(u.Clone().Set("cong_ty_id", ct.Val("id"))), omap.Of("uiPrefs", prefsOf(u), "congTy", ct))
+		return omap.Assign(out, mod), nil
 	}
 	out := s.fmt.UserOut(u)
 	out.Set("uiPrefs", prefsOf(u))

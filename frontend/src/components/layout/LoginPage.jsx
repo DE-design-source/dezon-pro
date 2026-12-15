@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useWorkSession } from '../../services/workSession'
 import { splitPath } from '../../services/companyPath'
 import logo from '../../assets/logo/dezon-pro-logo-white.svg'
@@ -8,6 +9,7 @@ import './AppGate.css'
    Tài khoản do quản trị viên công ty tạo; trang nào hiện ra tuỳ quyền được cấp. */
 export default function LoginPage() {
   const { login, error } = useWorkSession()
+  const nav = useNavigate()
   const [user, setUser] = useState('')
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
@@ -63,6 +65,7 @@ export default function LoginPage() {
             </button>
           </div>
           <button type="submit" className="dz-login-btn" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+          <div className="dz-login-sub dz-login-reg">Chưa có tài khoản? <button type="button" onClick={() => nav('/dang-ky')}>Đăng ký</button></div>
           <div className="dz-login-foot">© Dezon Pro</div>
         </div>
       </form>

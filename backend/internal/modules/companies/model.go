@@ -13,7 +13,7 @@ var tenantTablesOrder = []string{
 	"hr_kiem_nhiem", "hr_lich_ngay", "hr_lich_tuan", "hr_cham_cong", "hr_don_tu", "hr_dieu_chinh_luong", "hr_dinh_phi", "hr_danh_gia", "hr_ghi_danh", "hr_ung_vien", "hr_tin_tuyen", "hr_jd", "hr_muc_tieu", "hr_nhan_vien", "hr_ca", "hr_don_vi",
 	"hr_cau_hinh_luong", "hr_ky_luong", "hr_bao_mat", "hr_khoa_hoc", "hr_lo_trinh", "hr_dia_diem",
 	"yeu_cau_sua_du_an", "it_binh_luan", "it_yeu_cau", "it_thiet_bi", "phan_quyen", "phan_quyen_chu", "quyen_ncc", "kd_pham_vi_khach", "kenh_lark", "mb_thu_vien", "mb_mau", "nhap_cho", "mau_son", "du_an_history",
-	"lich_khach_moi", "lich_su_kien",
+	"lich_khach_moi", "lich_su_kien", "mod_cong_ty",
 	"users",
 }
 
@@ -51,8 +51,9 @@ var maDanhRieng = func() map[string]bool {
 	m := map[string]bool{}
 	for _, k := range []string{
 		"qs-pro", "chat", "marketing", "kinh-doanh", "du-an", "quan-ly-thiet-ke", "gantt", "nhiem-vu", "cham-cong",
-		"cham-cong-mobile", "tai-chinh", "qs", "bim", "mua-hang", "wiki", "lich", "ban-lam-viec", "san-xuat", "it", "rd", "cai-dat",
+		"cham-cong-mobile", "tai-chinh", "qs", "bim", "mua-hang", "wiki", "lich", "ban-lam-viec", "san-xuat", "it", "rd", "cai-dat", "dang-ky",
 		"api", "files", "media", "export", "upload", "healthz", "api-docs", "assets", "static", "login", "dang-nhap", "public", "favicon",
+		"admin", "dezonpro", // /admin = đường dẫn cấp hệ thống; .dezonpro = đuôi tên đăng nhập của tài khoản Dezon Pro
 	} {
 		m[k] = true
 	}

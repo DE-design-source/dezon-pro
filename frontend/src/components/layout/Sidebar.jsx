@@ -8,7 +8,7 @@ import { useNavHidden } from '../../hooks/useNavHidden'
 import { DezonWordmark } from '../ui/DezonLogo'
 import { useChatUnreadTotal } from '../../pages/Chat/state/chatStore'
 import { useWorkSession, otherAccounts, switchAccount, addAccount } from '../../services/workSession'
-import { ROLE_LBL, initials } from './Topbar'
+import { ROLE_LBL, roleKey, initials } from './Topbar'
 
 function NavIcon({ pathData }) {
   return (
@@ -72,7 +72,7 @@ function SidebarUser({ collapsed }) {
   const others = open ? otherAccounts() : []
   const name = me.hoTen || me.username || ''
   const cty = (congTy && congTy.ten) || (me.role === 'super' ? 'Toàn hệ thống' : '')
-  const role = [ROLE_LBL[me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')
+  const role = [ROLE_LBL[roleKey(me)] || 'Nhân viên', cty].filter(Boolean).join(' · ')
   return (
     <div className={'sidebar-user' + (collapsed ? ' col' : '')} ref={box}>
       {open && (

@@ -131,6 +131,15 @@ func (s *Service) nccState(ctx context.Context, uid, ct string) (nccRow, error) 
 	return out, nil
 }
 
+// nccOfActor: phạm vi của người đang đăng nhập. Mod của Dezon Pro: không giới hạn theo nhà cung cấp (không có màn hình cấp riêng cho
+// Mod ở từng công ty) - giá vốn / giá NCC vẫn theo mục nhỏ của vai trò.
+func (s *Service) nccOfActor(ctx context.Context, a *actor.Actor) (nccRow, error) {
+	if a.Mod {
+		return nccRow{all: true}, nil
+	}
+	return s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+}
+
 // nccClean: bỏ khoảng trắng đầu cuối, bỏ lặp (không phân biệt hoa thường, giữ cách viết gặp trước), "" đứng đầu, còn lại theo chữ thường.
 func nccClean(in []string) []string {
 	seen := map[string]bool{}

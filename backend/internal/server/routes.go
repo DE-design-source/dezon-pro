@@ -214,6 +214,7 @@ func (s *Server) modules() []Module {
 	// riêng ở công ty cũ khi tài khoản rời công ty, qua module access.
 	usersSvc.SetCustomRoleReader(accessSvc)
 	usersSvc.SetUserAccessDropper(accessSvc)
+	usersSvc.SetStaffRoleChecker(accessSvc)
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc

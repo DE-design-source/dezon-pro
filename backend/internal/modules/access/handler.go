@@ -55,6 +55,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields:  []rpc.GoField{roleIDField},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessStaffRoles", Method: "GET", Path: "/access/staff-roles", Perm: rpc.Admin, Tag: tag,
+		Summary: "Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên) để quản trị công ty xếp nhân viên -> {roles: [{id, name, allowed}]}; " +
+			"allowed = false khi vượt quyền của người xem",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "companyAccess", Method: "GET", Path: "/companies/:id/access", Perm: rpc.Super, Tag: tag,
 		Summary: "Trần quyền của 1 công ty -> {grants: đã đặt | null (theo tính năng công ty), effective}",
 		Fields:  []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty"}},
@@ -131,6 +136,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.DELETE("/roles/:id", middleware.RequireSuper(), func(c *gin.Context) {
 		r, err := s.DeleteRole(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.GET("/staff-roles", middleware.RequireAdmin(), func(c *gin.Context) {
+		r, err := s.StaffRoles(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
 	v1.GET("/companies/:id/access", middleware.RequireSuper(), func(c *gin.Context) {

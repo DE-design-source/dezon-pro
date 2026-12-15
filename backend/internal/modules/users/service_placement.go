@@ -34,6 +34,9 @@ func (s *Service) SetCustomRoleReader(r contracts.CustomRoleReader) { s.roles = 
 // SetUserAccessDropper: users <- access (tài khoản rời công ty: xoá quyền riêng ở công ty cũ).
 func (s *Service) SetUserAccessDropper(d contracts.UserAccessDropper) { s.dropper = d }
 
+// SetStaffRoleChecker: users <- access (quản trị công ty xếp nhân viên vào nhóm quyền phòng ban).
+func (s *Service) SetStaffRoleChecker(c contracts.StaffRoleChecker) { s.staffRoles = c }
+
 func superOnly(a *actor.Actor) error {
 	if !a.IsSuper() {
 		return apperr.Forbidden(msgSuperOnly)
@@ -151,7 +154,7 @@ func (s *Service) UnassignedUsers(ctx context.Context, a *actor.Actor) (*omap.Ma
 	}
 	out := make([]any, 0, len(rows))
 	for _, r := range rows {
-		if jsval.StrictEquals(r.Val("role"), "super") || jsval.Truthy(r.Val("cong_ty_id")) {
+		if jsval.StrictEquals(r.Val("role"), "super") || jsval.Truthy(r.Val("cong_ty_id")) || isMod(r) {
 			continue
 		}
 		out = append(out, s.UserOut(r))
@@ -268,6 +271,9 @@ func (s *Service) Placement(ctx context.Context, a *actor.Actor, id any, data *o
 	}
 	if jsval.StrictEquals(u.Val("role"), "super") {
 		return nil, apperr.BadRequest(msgPlaceSuper)
+	}
+	if isMod(u) {
+		return nil, apperr.BadRequest(msgModFixed)
 	}
 	role, roleID, err := s.placeRole(ctx, data)
 	if err != nil {

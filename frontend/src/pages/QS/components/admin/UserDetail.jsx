@@ -4,7 +4,7 @@ import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import '../congty/congty.css'
 import { PERM_TABS, WORK_TABS, PAGE_TABS } from '../../state/store'
-import { ROLE_LBL, roleCls_, fmtDateTime_ } from './adminUtil'
+import { roleLbl_, roleCls_, fmtDateTime_ } from './adminUtil'
 import { expandGrants, countModules, countItems } from './accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { getLeadScope } from '../../../KinhDoanh/api'
@@ -56,7 +56,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
               <span>@{u.username}</span>
             </div>
           </div>
-          <span className={`qsa-role ${roleCls_(u.role)}`} style={{ alignSelf: 'flex-start' }}>{ROLE_LBL[u.role] || u.role}</span>
+          <span className={`qsa-role ${roleCls_(u.role)}`} style={{ alignSelf: 'flex-start' }}>{roleLbl_(u)}</span>
           {approved ? <span className="qsa-apr" style={{ alignSelf: 'flex-start', marginLeft: 0 }} title="Được quản trị hệ thống giao quyền duyệt sản phẩm">Duyệt SP</span> : null}
           <div className="qsa-ud-info">
             <div><i>Email</i><b title={u.email || ''}>{u.email || '—'}</b></div>
@@ -75,8 +75,8 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
             <>
               <div className="qsco-sec-h"><h4>Quyền truy cập <span className="qsa-ud-cnt">{countModules(acc.eff)} / {acc.cat.modules.length} phân hệ</span>
                 <span className="qsa-ud-mode">{acc.custom ? 'Tuỳ chỉnh' : 'Theo mặc định cũ'}</span></h4>
-                <p>{u.role === 'admin' ? 'Quản trị công ty: quyền trong trần của công ty' + (acc.custom ? ', đã giới hạn riêng.' : '.')
-                  : u.role === 'subadmin' ? 'Quyền thực = trần công ty ∩ quyền được cấp. Admin cấp quyền cho nhân viên trong phạm vi các quyền này.'
+                <p>{u.role === 'admin' ? 'Admin: quyền trong trần của công ty' + (acc.custom ? ', đã giới hạn riêng.' : '.')
+                  : u.role === 'subadmin' ? 'Quyền thực = trần công ty ∩ quyền được cấp. Admin phụ cấp quyền cho nhân viên trong phạm vi các quyền này.'
                   : 'Quyền thực = trần công ty ∩ quyền được cấp. Tab chỉ ghi tên = đủ mọi thao tác và mọi mục.'}</p></div>
               {accMods.map(m => (
                 <div key={m.key} className="qsa-ud-grp">
@@ -104,7 +104,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
             </>
           ) : (
           <div className="qsco-sec-h"><h4>Quyền truy cập {full ? <span className="qsa-ud-cnt">Toàn quyền</span> : <span className="qsa-ud-cnt">{p.length} quyền</span>}</h4>
-            <p>{full ? (ROLE_LBL[u.role] || u.role) + ' dùng được mọi trang và tính năng của công ty.' : 'Quyền đã cấp có dấu ✓; quyền chưa cấp hiện mờ.'}</p></div>
+            <p>{full ? roleLbl_(u) + ' dùng được mọi trang và tính năng của công ty.' : 'Quyền đã cấp có dấu ✓; quyền chưa cấp hiện mờ.'}</p></div>
           )}
           {full || acc ? null : GROUPS.map(g => (
             <div key={g[0]} className="qsa-ud-grp">
@@ -127,9 +127,10 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
       </div>
 
       {readOnly ? (
-        <div className="qsco-f-btn"><span className="qsa-muted qsa-ro"><QsIcon name="lock" size={13} /> {roWhy ? roWhy + ' — chỉ quản trị công ty sửa được' : viewerSub
-          ? 'Tài khoản ' + (ROLE_LBL[u.role] || u.role) + ' — Admin chỉ sửa được tài khoản nhân viên'
-          : 'Tài khoản quản trị công ty — chỉ quản trị hệ thống sửa được'}</span>
+        <div className="qsco-f-btn"><span className="qsa-muted qsa-ro"><QsIcon name="lock" size={13} /> {roWhy ? roWhy + ' — chỉ Admin sửa được' : viewerSub
+          ? 'Tài khoản ' + roleLbl_(u) + ' — Admin phụ chỉ sửa được tài khoản nhân viên'
+          : u.role === 'super' ? 'Tài khoản Super Admin — chỉ Super Admin sửa được'
+            : 'Tài khoản Admin — chỉ Siêu quản trị viên sửa được'}</span>
           <span className="qsco-f-sp" /><button type="button" className="qsa-btn ghost sm" onClick={onClose}>Đóng</button></div>
       ) : (
       <div className="qsco-f-btn">

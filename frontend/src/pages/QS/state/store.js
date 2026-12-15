@@ -137,7 +137,9 @@ export function ctHasFeature_(tab, me, congTy) {
 export function isAdminRole_(me) { const r = (me || {}).role; return r === 'admin' || r === 'super' }
 /* Vai trò 'subadmin' (nhãn "Admin"): chỉ quản lý tài khoản nhân viên của công ty mình; dữ liệu như nhân viên, isAdminRole_ vẫn false */
 export function isSubAdminRole_(me) { return (me || {}).role === 'subadmin' }
-export function canManageUsers_(me) { return isAdminRole_(me) || isSubAdminRole_(me) }
+/* Mod (bảng phân cấp 2026-12-15): tạo và phân quyền tài khoản Admin / Nhân viên ở công ty được giao, máy chủ kiểm phạm vi */
+export function isModRole_(me) { return !!(me || {}).mod }
+export function canManageUsers_(me) { return isAdminRole_(me) || isSubAdminRole_(me) || isModRole_(me) }
 /* Phân quyền 3 cấp (N21): services/accessService.js gắn hàm (me, tab) -> true / false theo quyền xem thực, null = chưa áp được
    (chưa nạp, lỗi, super, tài khoản khác) -> canTab theo cách cũ. Gắn từ ngoài để store không import ngược accessService */
 let accessView = null

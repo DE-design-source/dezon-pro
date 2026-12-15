@@ -6,7 +6,9 @@ import { useSidebar } from '../../hooks/useSidebar'
 import NotificationBell from './NotificationBell'
 import { useWorkSession } from '../../services/workSession'
 
-export const ROLE_LBL = { super: 'Quản trị hệ thống', admin: 'Quản trị công ty', subadmin: 'Admin', staff: 'Nhân viên' }
+export const ROLE_LBL = { super: 'Super Admin', dev: 'Dev', mod: 'Mod', admin: 'Admin', subadmin: 'Admin phụ (cũ)', staff: 'Nhân viên' }
+/* Khoá nhãn vai trò của tài khoản đang đăng nhập: Mod, Dev (Super có cờ dev) hay vai trò gốc */
+export const roleKey = me => (me.mod ? 'mod' : me.dev ? 'dev' : me.role)
 // chữ đầu của từ đầu + từ cuối: "Trần Anh" -> "TA"
 export const initials = s => { const w = String(s || '').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : '')).toUpperCase() }
 const menuItem = { display: 'block', width: '100%', textAlign: 'left', padding: '9px 14px', fontSize: 13, color: 'var(--text)', background: 'transparent', border: 'none', cursor: 'pointer', textDecoration: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }
@@ -43,7 +45,7 @@ function UserMenu() {
         }}>
           <div style={{ padding: '10px 14px 9px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
             <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{[ROLE_LBL[me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{[ROLE_LBL[roleKey(me)] || 'Nhân viên', cty].filter(Boolean).join(' · ')}</div>
           </div>
           <Link role="menuitem" to="/cai-dat?tab=account" style={menuItem} onClick={() => setOpen(false)}>Tài khoản</Link>
           <button role="menuitem" type="button" style={{ ...menuItem, color: 'var(--danger)' }} onClick={() => { setOpen(false); logout() }}>Đăng xuất</button>

@@ -29,7 +29,7 @@ import CompanyCard from './CompanyCard'
 import PurDetail from './PurDetail'
 import DxDetail from './DxDetail'
 import {
-  admActionLabel_, fmtDateTime_, PUR_CLS, DRQ_LBL, ROLE_LBL, roleCls_, DX_TEN_, DX_ICO_, dxStatusCls_, LY_DO_MAX,
+  admActionLabel_, fmtDateTime_, PUR_CLS, DRQ_LBL, roleLbl_, roleCls_, DX_TEN_, DX_ICO_, dxStatusCls_, LY_DO_MAX,
 } from './adminUtil'
 import './admin.css'
 
@@ -45,7 +45,9 @@ export default function AdminTab({ view = 'admin' }) {
   const { visibleSeq, panelVisible, consumeIntent, reloadProducts, congTy } = useQsData()
   /* Admin (subadmin, M14.7): chỉ thẻ Tài khoản - tạo / phân quyền nhân viên trong phạm vi quyền của mình; isAdmin = false
      (không thẻ công ty, không yêu cầu / nhật ký / HR). canManageUsers = admin | super | subadmin */
-  const { me, isAdmin, isSuper, viewAs, isSubAdmin, canManageUsers } = useQsSession()
+  const { me, isAdmin, isSuper, viewAs, isSubAdmin, isMod, isDev, canManageUsers } = useQsSession()
+  // Mod ở công ty được giao: như Admin phụ chỉ có thẻ Tài khoản, nhưng tạo / sửa được cả tài khoản Admin
+  const usersOnly = isSubAdmin || isMod
   const seq = visibleSeq('admin')
   const vis = panelVisible('admin')
   const [st, setSt] = useState({ phase: 'idle', err: '', d: null })
@@ -128,8 +130,8 @@ export default function AdminTab({ view = 'admin' }) {
     const sig = ac.signal
     setSt(s => ({ ...s, phase: 'loading', err: '' }))
     ;(async () => {
-      if (isSubAdmin) {
-        // Admin (subadmin): chỉ danh sách tài khoản (máy chủ lọc: nhân viên công ty mình + chính mình) và quyền duyệt SP của mình;
+      if (usersOnly) {
+        // Admin phụ (subadmin) / Mod: chỉ danh sách tài khoản (máy chủ lọc: nhân viên công ty mình + chính mình) và quyền duyệt SP của mình;
         // các route yêu cầu / nhật ký / đề xuất / người được giao duyệt chỉ cho quản trị công ty (403) nên không gọi
         const users = await api.adminListUsers(sig)
         const rights = await api.getSpApprovalRights(sig).catch(e => { if (isAbort(e)) throw e; return null })
@@ -160,7 +162,7 @@ export default function AdminTab({ view = 'admin' }) {
       setSt({ phase: 'error', err: e.message, d: null })
     })
     return () => ac.abort()
-  }, [seq, reloadN, canManageUsers, isSubAdmin])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [seq, reloadN, canManageUsers, usersOnly])   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Thông báo yêu cầu xoá: cuộn tới và nháy sáng đúng thẻ (notifHighlight_, PUB/app.js:56-60) */
   useEffect(() => {
@@ -251,7 +253,7 @@ export default function AdminTab({ view = 'admin' }) {
   const d = st.d
   // Tài khoản công ty (không gồm super). Super đang xem 1 công ty (viewAs) chỉ thấy tài khoản của công ty đó;
   // admin công ty đã được máy chủ lọc sẵn theo công ty mình.
-  const coUsers = d ? d.users.filter(u => u.role !== 'super' && (!isSuper || !viewAs || String(u.congTyId) === String(viewAs))) : []
+  const coUsers = d ? d.users.filter(u => u.role !== 'super' && !u.mod && (!isSuper || !viewAs || String(u.congTyId) === String(viewAs))) : []
   let body
   if (st.phase === 'error') {
     body = <div className="qsa-empty">Lỗi tải: {st.err}</div>
@@ -259,9 +261,9 @@ export default function AdminTab({ view = 'admin' }) {
     body = <div className="qsa-empty">Đang tải…</div>
   } else if (view === 'super') {
     body = (
-      <UsersCard meId={me && me.id} users={d.users.filter(u => u.role === 'super')} isSuper={isSuper} cts={d.cts} hrPos={null} hrCt="" onAppoint={setAptUser}
-        addLabel="Thêm tài khoản siêu quản trị viên"
-        onCreate={() => setUserDlg({ user: null, superMode: true })} onEdit={(u, back) => setUserDlg({ user: u, superMode: true, back })}
+      <UsersCard meId={me && me.id} users={d.users.filter(u => u.role === 'super')} isSuper={isSuper} isDev={isDev} cts={d.cts} hrPos={null} hrCt="" onAppoint={setAptUser}
+        addLabel={isDev ? 'Thêm Dev' : 'Thêm Super Admin'}
+        onCreate={() => setUserDlg({ user: null, superMode: true, dev: isDev })} onEdit={(u, back) => setUserDlg({ user: u, superMode: true, back })}
         onResetPw={admResetPw} onToggle={admToggleActive} onDelete={admDelete} />
     )
   } else if (coView && isSuper && !viewAs && !selCo) {
@@ -296,11 +298,11 @@ export default function AdminTab({ view = 'admin' }) {
   } else {
     body = (
       <>
-        <Stats d={d} nUsers={coUsers.length} usersOnly={isSubAdmin} />
+        <Stats d={d} nUsers={coUsers.length} usersOnly={usersOnly} />
         {coEdit ? (
           <CompanyCard c={coEdit} onSaved={coSaved} />
         ) : null}
-        <UsersCard meId={me && me.id} mePerms={(me && me.perms) || []} users={coUsers} isSuper={isSuper} isSubAdmin={isSubAdmin} cts={d.cts} approvers={d.approvers} hrPos={hrPos} hrCt={(congTy && congTy.id) || (me && me.congTyId) || ''} onAppoint={setAptUser}
+        <UsersCard meId={me && me.id} mePerms={(me && me.perms) || []} users={coUsers} isSuper={isSuper} isMod={isMod} isSubAdmin={isSubAdmin} cts={d.cts} approvers={d.approvers} hrPos={hrPos} hrCt={(congTy && congTy.id) || (me && me.congTyId) || ''} onAppoint={setAptUser}
           onCreate={() => setUserDlg({ user: null })} onEdit={(u, back) => setUserDlg({ user: u, back })}
           onResetPw={admResetPw} onToggle={admToggleActive} onDelete={admDelete} />
       </>
@@ -311,8 +313,9 @@ export default function AdminTab({ view = 'admin' }) {
   return (
     <div className="qsa-root" ref={bodyRef}>
       <div className="qsa-hd"><h2>{view === 'super' ? 'Tài khoản siêu quản trị viên' : view === 'nhatky' ? 'Nhật ký hoạt động' : view === 'yeucau' ? 'Yêu cầu — Xóa sản phẩm, mua hàng & đề xuất' :<>Quản trị — Tài khoản &amp; phân quyền</>}</h2>
-        {view === 'admin' ? <span className="qsa-hd-note">{isSubAdmin ? 'Admin chỉ tạo và phân quyền tài khoản nhân viên, trong phạm vi quyền của mình.'
-          : 'Quản trị công ty toàn quyền · Admin tạo và phân quyền nhân viên · Nhân viên không mở được trang này.'}</span> : null}</div>
+        {view === 'admin' ? <span className="qsa-hd-note">{isSubAdmin ? 'Admin phụ chỉ tạo và phân quyền tài khoản nhân viên, trong phạm vi quyền của mình.'
+          : isMod ? 'Mod tạo và phân quyền tài khoản Admin, Nhân viên ở công ty được giao.'
+            : 'Admin quản lý tài khoản doanh nghiệp, tạo và phân quyền tài khoản trong công ty · Nhân viên không mở được trang này.'}</span> : null}</div>
       {view === 'super' ? (
         /* Vai trò Siêu quản trị viên (MarkUp 2026-11-12 17:47, N17) */
         <p className="qsa-super-note">
@@ -324,7 +327,7 @@ export default function AdminTab({ view = 'admin' }) {
       ) : null}
       {body}
       {userDlg ? (
-        <UserModal user={userDlg.user} superMode={!!userDlg.superMode} isSuper={isSuper} isSubAdmin={isSubAdmin} viewer={me} companies={d ? d.cts : []} defaultCt={defaultCt}
+        <UserModal user={userDlg.user} superMode={!!userDlg.superMode} dev={!!userDlg.dev} isSuper={isSuper} isSubAdmin={isSubAdmin} viewer={me} companies={d ? d.cts : []} defaultCt={defaultCt}
           rights={d ? d.rights : null} approved={!!(d && userDlg.user && d.approvers[String(userDlg.user.id)])} users={d ? d.users : []}
           onClose={() => { const b = userDlg.back; setUserDlg(null); if (b) b() }} onSaved={msg => { qsToast(msg); setUserDlg(null); reload() }} />
       ) : null}
@@ -433,7 +436,7 @@ function RqItem({ cls, clickable, drq, icon, title, meta, badgeCls, badgeText, a
   )
 }
 
-function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts, approvers, hrPos, hrCt, onAppoint, addLabel = 'Thêm tài khoản', onCreate, onEdit, onResetPw, onToggle, onDelete }) {
+function UsersCard({ meId, mePerms = [], users, isSuper, isDev = false, isMod = false, isSubAdmin = false, cts, approvers, hrPos, hrCt, onAppoint, addLabel = 'Thêm tài khoản', onCreate, onEdit, onResetPw, onToggle, onDelete }) {
   const lbl = {}
   PERM_TABS.forEach(t => { lbl[t[0]] = t[1] })
   // congTyId rỗng = tài khoản chưa được xếp vào công ty nào (không phải công ty đã xoá); super không thuộc công ty -> '—'
@@ -468,7 +471,10 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
     if (!has(p, 'sp_duyet') && !has(p, 'sp_edit') && !has(mePerms, 'sp_duyet') && has(mePerms, 'sp_edit')) return 'Nhân viên này được sửa sản phẩm không cần duyệt, bạn chỉ được sửa chờ duyệt'
     return ''
   }
-  const ro = u => (!isSuper && (isSubAdmin ? u.role !== 'staff' : u.role === 'admin') && String(u.id) !== String(meId)) || !!subLock(u)
+  // Mod ở công ty được giao sửa được cả tài khoản Admin (như super, trong phạm vi công ty)
+  // Dev không sửa / đặt MK / khoá / xoá tài khoản Super Admin (Super có cờ dev thì là Dev)
+  const devLock = u => isDev && u.role === 'super' && !u.dev
+  const ro = u => devLock(u) || (!isSuper && !isMod && (isSubAdmin ? u.role !== 'staff' : u.role === 'admin') && String(u.id) !== String(meId)) || !!subLock(u)
   const apr = u => u.role === 'admin' && !!(approvers && approvers[String(u.id)])
   const du = detail != null ? users.filter(x => x.id === detail)[0] : null
   return (
@@ -493,7 +499,7 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
                   <td><span className={`qsa-uav${u.role !== 'staff' ? ' adm' : ''}`}>{av}</span><b>{u.username}</b>
                     {u.email ? <span className="qsa-mail">{u.email}</span> : null}</td>
                   {sh('hoTen') ? <td>{u.hoTen || ''}</td> : null}
-                  {sh('role') ? <td><span className={`qsa-role ${roleCls_(u.role)}`}>{ROLE_LBL[u.role] || u.role}</span>
+                  {sh('role') ? <td><span className={`qsa-role ${roleCls_(u.role)}`}>{roleLbl_(u)}</span>
                     {apr(u) ? <span className="qsa-apr" title="Được quản trị hệ thống giao quyền duyệt sản phẩm">Duyệt SP</span> : null}</td> : null}
                   {sh('perms') ? <td className="qsa-permcol">{permCell(u)}</td> : null}
                   {sh('apt') ? (
@@ -506,7 +512,7 @@ function UsersCard({ meId, mePerms = [], users, isSuper, isSubAdmin = false, cts
                   {sh('ct') ? <td className={u.congTyId ? undefined : 'qsa-muted'} title={u.congTyId || u.role === 'super' ? undefined : 'Chưa đăng nhập được cho tới khi được xếp vào công ty (kéo vào công ty ở Cài đặt > Quản lý công ty)'}>{ctTen(u.congTyId, u.role)}</td> : null}
                   {sh('st') ? <td>{u.active ? <span className="qsa-st-ok">● Hoạt động</span> : <span className="qsa-st-lk">● Đã khóa</span>}</td> : null}
                   {sh('last') ? <td className="qsa-muted">{u.lastLogin ? fmtDateTime_(u.lastLogin) : '—'}</td> : null}
-                  <td title="" onClick={e => e.stopPropagation()}>{ro(u) ? <span className="qsa-muted qsa-ro" title={subLock(u) || undefined}>{isSubAdmin ? 'Chỉ quản trị công ty' : 'Chỉ quản trị hệ thống'}</span> : <div className="qsa-act">
+                  <td title="" onClick={e => e.stopPropagation()}>{ro(u) ? <span className="qsa-muted qsa-ro" title={subLock(u) || undefined}>{devLock(u) ? 'Chỉ Super Admin' : isSubAdmin ? 'Chỉ Admin' : 'Chỉ Siêu quản trị viên'}</span> : <div className="qsa-act">
                     <button type="button" className="qsa-btn ghost xs" onClick={() => onEdit(u)}>Sửa</button>
                     {hrPos && u.role !== 'super' && String(u.congTyId || '') === String(hrCt || '') ? <button type="button" className="qsa-btn ghost xs" title="Bổ nhiệm vào phòng ban / cơ cấu tổ chức (HR)" onClick={() => onAppoint(u)}>Bổ nhiệm</button> : null}
                     <button type="button" className="qsa-btn ghost xs" onClick={() => onResetPw(u.id)}>Đặt MK</button>

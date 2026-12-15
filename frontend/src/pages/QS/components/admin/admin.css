@@ -617,3 +617,6 @@ html[data-theme="dark"] .qsa-ud-chip i.hid{color:var(--finance);}
 .qsa-ns-nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
 .qsa-ns-nm.none{font-style:italic; font-weight:500; color:var(--text-muted);}
 .qsa-ns-tag{flex:none; font-style:normal; font-size:10.5px; font-weight:600; padding:1px 8px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted);}
+
+/* Ô chọn nhóm quyền phòng ban ở bước Phân quyền (DeptRolePick.jsx) */
+.qsa-dept{max-width:520px; margin-bottom:14px;}

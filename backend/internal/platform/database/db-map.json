@@ -38,7 +38,9 @@
    "phong_ban": "department",
    "ui_prefs": "ui_preferences",
    "duoc_duyet_sp": "has_product_approval",
-   "vai_tro_id": "custom_role_id"
+   "vai_tro_id": "custom_role_id",
+   "mod_he_thong": "is_platform_mod",
+   "mod_tat_ca_ct": "has_all_companies"
   }
  },
  "phien_dang_nhap": {
@@ -1841,6 +1843,16 @@
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
+  }
+ },
+ "mod_cong_ty": {
+  "table": "platform_mod_companies",
+  "columns": {
+   "id": "id",
+   "tai_khoan_id": "user_id",
+   "cong_ty_id": "company_id",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
   }
  },
  "quyen_ncc": {

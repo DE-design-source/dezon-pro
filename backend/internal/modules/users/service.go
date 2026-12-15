@@ -49,6 +49,9 @@ type Service struct {
 	// roles: vai trò tự tạo (SetCustomRoleReader); dropper: xoá quyền riêng ở công ty cũ (SetUserAccessDropper). nil = không nối.
 	roles   contracts.CustomRoleReader
 	dropper contracts.UserAccessDropper
+	// platform: tài khoản cấp hệ thống (service_platform.go); staffRoles: kiểm nhóm quyền phòng ban (SetStaffRoleChecker)
+	platform   PlatformRepository
+	staffRoles contracts.StaffRoleChecker
 }
 
 var (
@@ -62,7 +65,8 @@ var (
 
 // New tạo service.
 func New(d Deps) *Service {
-	return &Service{repo: NewRepository(d.DB), db: d.DB, cfg: d.Cfg, access: d.Access, hr: d.HR, scopes: d.LeadScopes}
+	repo := &pgRepo{db: d.DB}
+	return &Service{repo: repo, platform: repo, db: d.DB, cfg: d.Cfg, access: d.Access, hr: d.HR, scopes: d.LeadScopes}
 }
 
 // SetCompanyReader: users <- companies (getCongTy, A:340).
@@ -142,18 +146,27 @@ func (s *Service) PermsArr(v any) []any {
 
 // UserOut = userOut (A:73-77).
 func (s *Service) UserOut(r *omap.Map) *omap.Map {
-	return omap.Of(
+	out := omap.Of(
 		"id", r.Val("id"), "username", r.Val("username"), "hoTen", jsval.Or(r.Val("ho_ten"), ""),
 		"role", jsval.Or(r.Val("role"), "staff"), "perms", s.PermsArr(r.Val("perms")),
 		"active", !jsval.StrictEquals(r.Val("active"), false),
 		"createdAt", r.Val("created_at"), "lastLogin", r.Val("last_login"),
 		"congTyId", jsval.Or(r.Val("cong_ty_id"), nil), "email", jsval.Or(r.Val("email"), ""),
 		"phongBan", jsval.Or(r.Val("phong_ban"), ""))
+	if isMod(r) { // chỉ bản Go (migration 0089): Mod của Dezon Pro
+		out.Set("mod", true)
+	}
+	return out
 }
 
 // GetByID = getUserById (A:212-215).
+// Mod của Dezon Pro đọc chính mình: cong_ty_id = công ty đang làm việc (trong database là rỗng) để module khác coi như nhân viên công ty đó.
 func (s *Service) GetByID(ctx context.Context, id any) (*omap.Map, error) {
-	return s.repo.UserByID(ctx, id)
+	u, err := s.repo.UserByID(ctx, id)
+	if a := actor.From(ctx); err == nil && u != nil && a != nil && a.Mod && jsval.ToString(u.Val("id")) == jsval.ToString(a.UID) {
+		u = u.Clone().Set("cong_ty_id", a.CT)
+	}
+	return u, err
 }
 
 // phongBanColErr = phongBanColErr_ (A:300-303): chưa có cột phong_ban -> bỏ qua cột, không chặn thao tác.

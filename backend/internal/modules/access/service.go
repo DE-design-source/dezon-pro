@@ -97,6 +97,7 @@ var (
 	_ contracts.CreatorNameChecker = (*Service)(nil)
 	_ contracts.CustomRoleReader   = (*Service)(nil)
 	_ contracts.UserAccessDropper  = (*Service)(nil)
+	_ contracts.StaffRoleChecker   = (*Service)(nil)
 )
 
 // New tạo service.
@@ -276,6 +277,9 @@ func (s *Service) actorState(ctx context.Context, a *actor.Actor) (state, error)
 	if err != nil || u == nil {
 		return state{eff: Set{}}, err
 	}
+	if a.Mod { // Mod của Dezon Pro không thuộc công ty nào: quyền = trần công ty đang làm việc ∩ quyền vai trò
+		u = u.Clone().Set("cong_ty_id", a.CT)
+	}
 	st, err := s.userState(ctx, u)
 	if err != nil {
 		return state{}, err
@@ -428,7 +432,7 @@ func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	out := omap.Of("grants", eff.Out(), "grantable", grantable)
 	// tài khoản nhà cung cấp (supplier.go, migration 0084): thêm supplierAccount: true, client chọn sẵn ngành hàng ở Nhập dữ liệu
 	if !a.IsAdmin() && jsval.Str(a.CT) != "" {
-		st, err := s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+		st, err := s.nccOfActor(ctx, a)
 		if err != nil {
 			return nil, err
 		}

@@ -7,3 +7,10 @@
 html[data-theme="dark"] .va-bar{background:var(--finance-tint, #2b2412); border-color:#5c4718;}
 html[data-theme="dark"] .va-bar b{color:var(--finance, #f5c35a);}
 @media (max-width: 640px){ .va-bar{flex-wrap:wrap;} .va-bar-x{margin-left:0;} }
+
+/* Dải chọn công ty làm việc của Mod Dezon Pro: trung tính (không phải cảnh báo như "đang xem") */
+.va-bar.va-mod, html[data-theme="dark"] .va-bar.va-mod{background:var(--surface); border-color:var(--border);}
+.va-mod svg{color:var(--primary);}
+.va-bar-sel{height:28px; max-width:320px; padding:0 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+.va-bar-sel:focus-visible{outline:2px solid var(--primary); outline-offset:1px;}
+.va-bar-n{font-size:12px; color:var(--text-muted);}

@@ -4,11 +4,12 @@ import { useWorkSession } from '../../services/workSession'
 import { useQsStore } from '../../pages/QS/state/store'
 import * as qsApi from '../../pages/QS/api/qsApi'
 import { isAbort } from '../../pages/QS/api/http'
-import { setCompanyBase, companyBase, splitPath, usableCode } from '../../services/companyPath'
+import { setCompanyBase, companyBase, splitPath, usableCode, PLATFORM_CODE } from '../../services/companyPath'
 
 const FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true }
 
-/* Mã công ty hiệu lực của phiên: công ty của tài khoản; super đang "xem như" công ty khác -> mã công ty đang xem.
+/* Mã công ty hiệu lực của phiên: công ty của tài khoản (Mod: công ty đang làm việc); super đang "xem như" 1 công ty -> mã công ty đang xem,
+   không xem công ty nào -> 'admin' (cấp Quản trị Dezon Pro).
    null = chưa biết (chưa đăng nhập, đang kiểm tra phiên, đang tìm mã công ty super đang xem) -> giữ tiền tố đang có trên URL.
    '' = tài khoản không thuộc công ty nào -> không tiền tố. */
 function useCompanyCode() {
@@ -32,6 +33,7 @@ function useCompanyCode() {
     return () => ac.abort()
   }, [other, vaMa, viewAs, va])
   if (!me) return null
+  if (me.role === 'super' && !viewAs) return PLATFORM_CODE
   if (other) return vaMa || (found && found.id === String(viewAs) ? found.ma : null)
   // công ty của mình vừa được sửa (đổi mã) ở QS: store QS có bản mới (setCongTyLocal), phiên chung còn bản lúc đăng nhập
   const own = s.ownCongTy

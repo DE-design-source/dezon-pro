@@ -5,11 +5,12 @@
    auth: 'unconfigured' | 'checking' | 'login' | 'unreachable' | 'ready'.
    Mỗi lần auth thành 'ready' / 'login' phát window CustomEvent 'dezon:auth' {state, me} (Chat nghe để đổi phiên chat). */
 import { useSyncExternalStore } from 'react'
-import { apiConfigured, readToken, writeToken, readViewAs, ping } from '../pages/QS/api/http'
+import { apiConfigured, readToken, writeToken, readViewAs, writeViewAs, ping } from '../pages/QS/api/http'
 import { cacheClear } from '../pages/QS/state/bootCache'
 import * as qsApi from '../pages/QS/api/qsApi'
 import * as qsStore from '../pages/QS/state/store'
 import { loadSysDefaults } from './systemDefaultsService'
+import { splitPath } from './companyPath'
 // vòng import với accessService chỉ dùng lúc gọi hàm (không dùng khi nạp module)
 import { viewFor, subscribeAccess, accessSnap } from './accessService'
 
@@ -44,7 +45,7 @@ function writeAccounts(a) { try { localStorage.setItem(ACC_KEY, JSON.stringify(a
 function saveAccount(me, congTy, token) {
   const uid = uidOf(me)
   if (!uid || !token) return
-  const row = { uid, token, name: me.hoTen || me.username || '', role: me.role || '', cty: (congTy && congTy.ten) || '' }
+  const row = { uid, token, name: me.hoTen || me.username || '', role: me.mod ? 'mod' : me.dev ? 'dev' : me.role || '', cty: (congTy && congTy.ten) || '' }
   writeAccounts([row, ...readAccounts().filter(x => x.uid !== uid)])
 }
 const dropAccount = test => writeAccounts(readAccounts().filter(x => !test(x)))
@@ -66,6 +67,27 @@ export async function addAccount() {
   startSeq++
   qsStore.clearSession()
   set({ auth: 'login', me: null, congTy: null, error: '' })
+}
+
+/* Mod của Dezon Pro: luôn gửi rõ công ty đang làm việc (x-view-company = qs_viewAs), không để máy chủ tự chọn giữa chừng.
+   Gọi trước khi phiên sẵn sàng để store QS nhận đúng khoá công ty */
+function pinModCompany(me, congTy) {
+  if (me && me.mod && congTy && congTy.id != null) writeViewAs(String(congTy.id))
+}
+/* Mod đổi công ty làm việc: gửi hết hàng đợi của QS theo công ty CŨ rồi nạp lại cả trang ở công ty mới */
+export async function switchModCompany(id) {
+  const me = S.me
+  if (!me || !me.mod || !id || String(id) === readViewAs()) return
+  try { await qsStore.flushBeforeLogout() } catch (e) { /* bỏ qua */ }
+  writeViewAs(String(id))
+  reloadNoBase()
+}
+/* Nạp lại trang tại đường dẫn không tiền tố công ty: app tự gắn tiền tố của công ty hiệu lực */
+export function reloadNoBase() {
+  const l = window.location
+  const rest = splitPath(l.pathname).rest
+  if (rest === l.pathname) l.reload()   // không có tiền tố: replace cùng đường dẫn + #hash sẽ không tải lại
+  else l.replace(rest + l.search + l.hash)
 }
 
 function forgetOtherUser(me) {
@@ -97,6 +119,7 @@ function start() {
       const u = await qsApi.me()
       if (!live()) return
       forgetOtherUser(u)
+      pinModCompany(u, u.congTy)
       set({ auth: 'ready', me: u, congTy: u.congTy || null, error: '' })
       loadSysDefaults()   // mặc định toàn hệ thống của Siêu quản trị viên (N17)
     } catch (e) {
@@ -114,6 +137,8 @@ if (typeof window !== 'undefined') {
   /* Tab khác đăng xuất / đăng nhập (sự kiện 'storage' chỉ tới các tab KHÁC tab vừa ghi, không lặp qua lại):
      token bị xoá -> màn đăng nhập + dọn store QS; token đổi -> kiểm tra lại me / congTy, 'dezon:auth' ready báo người dùng mới */
   window.addEventListener('storage', e => {
+    // Mod đổi công ty ở tab khác: tab này còn hiện dữ liệu công ty cũ mà request đã đi theo công ty mới -> nạp lại
+    if (e.key === 'qs_viewAs' && e.newValue && S.auth === 'ready' && S.me && S.me.mod && S.congTy && e.newValue !== String(S.congTy.id)) { reloadNoBase(); return }
     if ((e.key !== 'qs_token' && e.key !== null) || !apiConfigured()) return
     const t = readToken()
     if (t === curToken) return
@@ -137,6 +162,7 @@ export async function login(user, pw) {
   curToken = r.token || ''
   startSeq++
   forgetOtherUser(r.user)
+  pinModCompany(r.user, r.congTy)
   set({ auth: 'ready', me: r.user, congTy: r.congTy || null, error: '' })
   loadSysDefaults()
   return r

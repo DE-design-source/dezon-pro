@@ -1,0 +1,90 @@
+/* Trang đăng ký tự phục vụ (/dang-ky): nền và đầu thẻ dùng chung màn đăng nhập (AppGate.css), thân thẻ theo màu chuẩn QS */
+.dk-page {
+  --dash-accent: #13406E; --dash-accent-tint: #E8EEF5; --dash-accent-border: #A9BCD3;
+  --dash-navy: #0B2545; --dash-soft: #FAFBFD;
+  color: var(--text);
+}
+html[data-theme="dark"] .dk-page {
+  --dash-accent: #0088FF; --dash-accent-tint: #0B2238; --dash-accent-border: #164A78;
+  --dash-navy: #0B2545; --dash-soft: #1E222C;
+}
+/* Giao diện kính (liquid-glass.css) đổi --surface / --border của mọi lớp "-page" thành nửa trong suốt: thẻ đăng ký nằm trên nền navy
+   nên giữ bề mặt đặc như thẻ đăng nhập (giá trị chuẩn của tab QS) */
+html[data-theme="light"][data-ui-theme="glass"] body .dk-page.dk-page,
+html[data-theme="light"][data-ui-theme="super-glass"] body .dk-page.dk-page {
+  --surface: #FFFFFF; --surface-alt: #EDEFF4; --border: #E2E5EC;
+}
+html[data-theme="dark"][data-ui-theme="glass"] body .dk-page.dk-page,
+html[data-theme="dark"][data-ui-theme="super-glass"] body .dk-page.dk-page {
+  --surface: #1A1E27; --surface-alt: #20242F; --border: #2B303C;
+}
+.dk-card {
+  width: 560px; max-width: 100%; margin: auto; background: var(--surface); border-radius: 16px; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+}
+.dk-body { display: flex; flex-direction: column; padding: 22px 28px 24px; }
+.dk-h { margin: 0; font-size: 20px; font-weight: 700; color: var(--text); }
+.dk-sub { margin: 2px 0 12px; font-size: 12.5px; color: var(--text-muted); }
+.dk-sec { margin: 14px 0 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+
+.dk-seg { display: flex; gap: 4px; padding: 3px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; }
+.dk-seg-b {
+  flex: 1; height: 32px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.dk-seg-b:hover { color: var(--text); }
+.dk-seg-b.on { background: var(--dash-navy); color: #fff; }
+html[data-theme="dark"] .dk-seg-b.on { background: var(--dash-accent); }
+.dk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dk-chips.bad .dk-chip { border-color: var(--danger); }
+.dk-chip {
+  height: 30px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.dk-chip:hover { border-color: var(--dash-accent-border); }
+.dk-chip.on { border-color: var(--dash-accent); background: var(--dash-accent-tint); color: var(--dash-accent); }
+.dk-seg-b:focus-visible, .dk-chip:focus-visible, .dk-btn:focus-visible, .dk-link:focus-visible { outline: 2px solid var(--dash-accent); outline-offset: 2px; }
+
+.dk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.dk-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dk-f-l { font-size: 12px; font-weight: 500; color: var(--text); }
+.dk-f-l em { font-style: normal; color: var(--danger); margin-left: 2px; }
+.dk-f input {
+  width: 100%; height: 38px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px;
+  font: inherit; font-size: 13px; background: var(--surface); color: var(--text);
+}
+.dk-f input:hover { border-color: var(--dash-accent-border); }
+.dk-f input:focus { border-color: var(--dash-accent); box-shadow: 0 0 0 3px var(--dash-accent-tint); outline: none; }
+.dk-f.bad input, .dk-f.bad .dk-sfx { border-color: var(--danger); }
+.dk-f-err { font-size: 11.5px; color: var(--danger); }
+.dk-chips + .dk-f-err { margin-top: 6px; }
+.dk-f-hint { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-sfx { display: flex; align-items: center; height: 38px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.dk-sfx:focus-within { border-color: var(--dash-accent); box-shadow: 0 0 0 3px var(--dash-accent-tint); }
+.dk-f .dk-sfx input, .dk-f .dk-sfx input:focus { flex: 1; height: 100%; min-width: 0; border: none; box-shadow: none; }
+.dk-sfx-t {
+  flex: none; align-self: stretch; display: flex; align-items: center; max-width: 55%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; border-left: 1px solid var(--border); background: var(--dash-soft); color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+}
+
+.dk-note { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--finance); border-radius: 10px; background: var(--finance-tint); color: var(--text); font-size: 12.5px; line-height: 1.5; }
+.dk-msg { margin-top: 14px; padding: 9px 12px; border-radius: 8px; background: var(--danger-tint); color: var(--danger); font-size: 12.5px; }
+.dk-btn {
+  width: 100%; height: 40px; margin-top: 16px; border: none; border-radius: 8px; background: var(--dash-accent); color: #fff;
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.dk-btn:hover { filter: brightness(1.08); }
+.dk-btn:disabled { opacity: .55; cursor: not-allowed; filter: none; }
+.dk-foot { margin-top: 14px; text-align: center; font-size: 12.5px; color: var(--text-muted); }
+.dk-link { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--dash-accent); cursor: pointer; }
+.dk-link:hover { text-decoration: underline; }
+
+.dk-done { align-items: center; text-align: center; }
+.dk-ok-ic { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin-bottom: 10px; border-radius: 50%; background: var(--success-tint); color: var(--success); }
+.dk-ok-ic svg { width: 24px; height: 24px; }
+.dk-acc { padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--dash-soft); font-size: 14px; font-weight: 700; color: var(--text); }
+
+@media (max-width: 560px) {
+  .dk-body { padding: 18px 16px 20px; }
+  .dk-grid { grid-template-columns: 1fr; }
+}

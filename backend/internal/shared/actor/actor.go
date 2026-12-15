@@ -21,6 +21,10 @@ type Actor struct {
 	// SID: id phiên (user_sessions.id) trong token - đăng xuất thu hồi đúng phiên này (M1.2).
 	// Không ra JSON / Map(): kết quả trả client và golden Node giữ nguyên dạng {uid, u, r, ct, exp}.
 	SID string `json:"-"`
+	// Mod: tài khoản Mod của Dezon Pro (migration 0089) - nhân viên của công ty CT trong request này; Cts = id các công ty được giao
+	// (CT luôn là một trong số đó). Không ra JSON / Map().
+	Mod bool     `json:"-"`
+	Cts []string `json:"-"`
 }
 
 // IsAdmin: r là "admin" hoặc "super" ("super" có mọi quyền của admin).

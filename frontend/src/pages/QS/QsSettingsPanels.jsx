@@ -15,7 +15,9 @@ import { reportClientError } from './api/http'
    Cài đặt tương ứng đang mở thì đặt tab của store sang 'admin' / 'congty', rời mục thì trả lại tab cũ cho trang /qs.
    Trang Cài đặt phải bọc trong <QsDataProvider> (phiên QS + thông báo). */
 export const QS_SETTINGS = [
-  { key: 'qs-congty', tab: 'congty', label: 'Công ty' },
+  /* Quản trị Dezon Pro tách khỏi Công ty thành mục riêng (MarkUp 2026-12-15): cùng tab 'congty' của store, CongTyTab view='platform' */
+  { key: 'qs-dezonpro', tab: 'congty', view: 'platform', label: 'Quản trị Dezon Pro' },
+  { key: 'qs-congty', tab: 'congty', view: 'companies', label: 'Công ty' },
   { key: 'qs-admin', tab: 'admin', label: 'Admin' },
   /* Yêu cầu xoá sản phẩm + mua hàng tách khỏi Admin (MarkUp 2026-11-12): cùng tab 'admin' của store, AdminTab view='yeucau' */
   { key: 'qs-yeucau', tab: 'admin', view: 'yeucau', label: 'Yêu cầu', adminOnly: true },
@@ -28,7 +30,7 @@ export const QS_SETTINGS = [
 /* Đường dẫn mở thẳng 1 mục (vd. chuông thông báo của /qs mở chi tiết đơn ở Admin) */
 export const qsSettingsPath = tab => '/cai-dat?tab=qs-' + tab
 
-/* Các mục QS tài khoản đang đăng nhập được thấy (Công ty: super; Admin: admin / super / subadmin; Yêu cầu, Nhật ký: admin / super) */
+/* Các mục QS tài khoản đang đăng nhập được thấy (Quản trị Dezon Pro, Công ty: super; Admin: admin / super / subadmin; Yêu cầu, Nhật ký: admin / super) */
 export function useQsSettingsTabs() {
   const { me, canTab, isSuper, isAdmin } = useQsSession()
   return me ? QS_SETTINGS.filter(t => canTab(t.tab) && (!t.superOnly || isSuper) && (!t.adminOnly || isAdmin)) : []
@@ -36,7 +38,7 @@ export function useQsSettingsTabs() {
 
 const PANEL_STYLE = { flexDirection: 'column', gap: 10 }
 
-/* Props: active = khoá mục Cài đặt đang mở ('qs-admin' / 'qs-congty' / mục khác của Cài đặt) */
+/* Props: active = khoá mục Cài đặt đang mở ('qs-admin' / 'qs-dezonpro' / 'qs-congty' / mục khác của Cài đặt) */
 export default function QsSettingsPanels({ active }) {
   const session = useQsSession()
   const visSeq = useQsStore(s => s.visSeq)
@@ -73,7 +75,7 @@ export default function QsSettingsPanels({ active }) {
     <div className="qs-page qs-embed" style={{ ...brand, display: cur ? 'flex' : 'none' }}>
       <div className="qs-scroll qs-scroll-dash">
         {note && <div className="qsc-state">{note}</div>}
-        {me && session.canTab('congty') && <div style={panel('congty')}>{guard('congty', <CongTyTab />)}</div>}
+        {me && session.canTab('congty') && <div style={panel('congty')}>{guard('congty', <CongTyTab view={(allowed && cur && cur.view) || 'companies'} />)}</div>}
         {me && session.canTab('admin') && <div style={panel('admin')}>{guard('admin', <AdminTab view={(allowed && cur && cur.view) || 'admin'} />)}</div>}
       </div>
       <ModalHost />

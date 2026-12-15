@@ -110,7 +110,12 @@ func (s *Service) DezonLogin(ctx context.Context, a *actor.Actor, in DezonInput)
 		return nil, errRateLimit
 	}
 	name := dezonName(jsval.AsString(row.Val("ho_ten")), jsval.AsString(row.Val("username")))
-	company := jsval.AsString(row.Val("cong_ty_id"))
+	// Mod của Dezon Pro (migration 0089): cột công ty rỗng, không theo công ty đang chọn - mỗi lần đổi công ty làm việc không kéo theo
+	// bỏ / thêm kết bạn cả công ty
+	company := ""
+	if !a.Mod {
+		company = jsval.AsString(row.Val("cong_ty_id"))
+	}
 	var raw string
 	var uid, did int64
 	var isNew bool

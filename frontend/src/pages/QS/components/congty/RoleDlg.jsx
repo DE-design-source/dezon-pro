@@ -11,13 +11,26 @@ import { loadAccessCatalog } from '../../../../services/accessService'
 
 /* Hộp Thêm / Sửa vai trò tự tạo (tab Công ty, chỉ super). Vai trò dùng chung mọi công ty: tài khoản theo vai trò nhận
    quyền = trần quyền công ty ∩ quyền của vai trò; sửa quyền ở đây áp ngay cho mọi tài khoản đang theo vai trò.
-   Cấp (Quản trị công ty / Admin / Nhân viên) chỉ chọn lúc tạo, sau đó cố định.
-   Props: role (null = tạo mới), onClose(), onSaved(msg). */
-export const BASE_ROLES = ['admin', 'subadmin', 'staff']
+   Cấp (Admin / Nhân viên) chỉ chọn lúc tạo, sau đó cố định.
+   Props: role (null = tạo mới), preset ({name, modules}: phòng ban gợi ý, chỉ khi tạo mới - điền sẵn tên và các phân hệ của phòng),
+   onClose(), onSaved(msg). */
+export const BASE_ROLES = ['admin', 'staff']   // chỉ cấp trong bảng phân cấp; vai trò cũ cấp 'subadmin' vẫn sửa được (cấp cố định)
 
-export default function RoleDlg({ role, onClose, onSaved }) {
+/* Quyền gợi ý của phòng ban: xem, tạo, sửa ở các phân hệ / tab của phòng ({qs: ['boc', ...]} hoặc {marketing: '*'}); xoá, duyệt, xuất tự bật */
+function presetGrants(preset, cat) {
+  const out = {}
+  cat.modules.forEach(m => {
+    const want = (preset.modules || {})[m.key]
+    if (!want) return
+    out[m.key] = {}
+    m.tabs.forEach(t => { if (want === '*' || want.indexOf(t.key) >= 0) out[m.key][t.key] = ['view', 'create', 'edit'] })
+  })
+  return out
+}
+
+export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
   const isNew = !role
-  const [name, setName] = useState(role ? role.name || '' : '')
+  const [name, setName] = useState(role ? role.name || '' : (preset && preset.name) || '')
   const [base, setBase] = useState(role ? role.baseRole || 'staff' : 'staff')
   const [pq, setPq] = useState({ phase: 'loading', cat: null, g0: '', err: '' })
   const [acc, setAcc] = useState({})
@@ -32,7 +45,7 @@ export default function RoleDlg({ role, onClose, onSaved }) {
     setPq(s => ({ ...s, phase: 'loading', err: '' }))
     loadAccessCatalog().then(cat => {
       if (off) return
-      const a0 = role ? expandGrants(role.grants || {}, cat) : {}
+      const a0 = role ? expandGrants(role.grants || {}, cat) : preset ? expandGrants(presetGrants(preset, cat), cat) : {}
       setAcc(a0)
       setPq({ phase: 'ready', cat, g0: JSON.stringify(toGrants(a0, cat)), err: '' })
     }, e => { if (!off && !isAbort(e)) setPq(s => ({ ...s, phase: 'error', err: e.message })) })
@@ -40,7 +53,7 @@ export default function RoleDlg({ role, onClose, onSaved }) {
   }, [loadN])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const grantsNow = () => toGrants(acc || {}, pq.cat)
-  const dirty = name.trim() !== (role ? role.name || '' : '') || (isNew && base !== 'staff')
+  const dirty = name.trim() !== (role ? role.name || '' : (preset && preset.name) || '') || (isNew && base !== 'staff')
     || (pq.phase === 'ready' && JSON.stringify(grantsNow()) !== pq.g0)
   const nameBad = tried && !name.trim()
 
