@@ -25,11 +25,14 @@ import SanXuat from './pages/SanXuat/SanXuat'
 import IT from './pages/IT/IT'
 import RD from './pages/RD/RD'
 import CaiDat from './pages/CaiDat/CaiDat'
+import DangKy from './pages/DangKy/DangKy'
 
 export default function App() {
   return (
     <ThemeProvider>
       <Routes>
+        {/* Đăng ký tự phục vụ: không cần đăng nhập nên nằm ngoài AppGate; 'dang-ky' có trong ROUTE_SEGS (services/companyPath.js) */}
+        <Route path="dang-ky" element={<DangKy />} />
         {/* Một đăng nhập cho mọi trang (AppGate); quyền từng trang kiểm trong AppShell / QSPro theo data/navigation.js */}
         <Route element={<AppGate />}>
           {/* QS Pro (trang ngoài) phủ kín màn hình, nằm ngoài AppShell nên không có sidebar */}

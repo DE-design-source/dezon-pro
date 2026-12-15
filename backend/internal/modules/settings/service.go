@@ -19,6 +19,10 @@ import (
 // sections: các mục mặc định, đúng thứ tự khoá của kết quả GET.
 var sections = []string{"appearance", "general", "display"}
 
+// secNewCompany: gói mặc định của công ty tạo mới {tinhNang: [...], gioiHanUser: n} (form Tạo công ty điền sẵn). Chỉ có trong kết quả GET
+// khi đã lưu; công ty đang có không đổi.
+const secNewCompany = "newCompany"
+
 // maxValueBytes: giới hạn kích thước JSON của 1 mục.
 const maxValueBytes = 64 * 1024
 
@@ -60,7 +64,7 @@ func validSection(sec string) bool {
 			return true
 		}
 	}
-	return false
+	return sec == secNewCompany
 }
 
 func emptyDefaults() *omap.Map {
@@ -71,7 +75,7 @@ func emptyDefaults() *omap.Map {
 	return out.Set("updatedAt", nil).Set("updatedBy", nil)
 }
 
-// GetDefaults: {appearance, general, display, updatedAt, updatedBy}; mục chưa lưu = null.
+// GetDefaults: {appearance, general, display, updatedAt, updatedBy, newCompany?}; mục chưa lưu = null.
 // updatedAt / updatedBy lấy từ dòng sửa gần nhất. Chưa có bảng -> toàn null (ghi log), app vẫn chạy.
 func (s *Service) GetDefaults(ctx context.Context) (*omap.Map, error) {
 	rows, err := s.repo.ListSettings(ctx)

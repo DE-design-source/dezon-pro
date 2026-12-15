@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/jsval"
@@ -14,8 +15,33 @@ type pgRepo struct{ db *database.DB }
 func NewRepository(db *database.DB) Repository { return &pgRepo{db: db} }
 
 func (r *pgRepo) SessionUser(ctx context.Context, uid any) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role,active,cong_ty_id",
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role,active,cong_ty_id,mod_he_thong,mod_tat_ca_ct",
 		Filter: database.Eq("id", uid), Limit: 1, NoScope: true})
+}
+
+// ModCompanyIDs: NoScope - Mod không thuộc công ty nào, danh sách công ty được giao đọc lúc kiểm phiên (chưa có ngữ cảnh công ty).
+func (r *pgRepo) ModCompanyIDs(ctx context.Context, uid any, all bool) ([]any, error) {
+	f := ""
+	if !all {
+		rows, err := r.db.Select(ctx, "mod_cong_ty", database.SelectOpt{Select: "cong_ty_id", Filter: database.Eq("tai_khoan_id", uid), NoScope: true})
+		if err != nil || len(rows) == 0 {
+			return nil, err
+		}
+		ids := make([]string, len(rows))
+		for i, row := range rows {
+			ids[i] = jsval.ToString(row.Val("cong_ty_id"))
+		}
+		f = "id=in.(" + strings.Join(ids, ",") + ")"
+	}
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: f, Order: "ten.asc,id.asc", NoScope: true})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, len(rows))
+	for i, row := range rows {
+		out[i] = row.Val("id")
+	}
+	return out, nil
 }
 
 func (r *pgRepo) UsersByUsername(ctx context.Context, username string) ([]*omap.Map, error) {

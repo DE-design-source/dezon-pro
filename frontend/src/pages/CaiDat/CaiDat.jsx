@@ -61,9 +61,10 @@ const TABS = [
 const NAV_GROUP_H = { margin: '14px 0 6px', padding: '14px 14px 0', borderTop: '1px solid var(--border)', fontSize: 13.5, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--text)' }
 
 /* Mục của nhóm Siêu quản trị viên (chỉ tài khoản super thấy) */
-const SUPER_KEYS = ['qs-congty', 'qs-sieu']
+const SUPER_KEYS = ['qs-dezonpro', 'qs-congty', 'qs-sieu']
 
 const QS_ICONS = {
+  'qs-dezonpro': <svg {...tabIcon}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>,
   'qs-congty': <svg {...tabIcon}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>,
   'qs-admin': <svg {...tabIcon}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></svg>,
   'qs-sieu': <svg {...tabIcon}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m17 8 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" /></svg>,
@@ -161,7 +162,7 @@ function CaiDatRoot() {
               {t.label}
             </button>
           ))}
-          {/* Đầu mục lớn Siêu quản trị viên (MarkUp 2026-11-12 17:36 / 17:39): mục Công ty (chỉ tài khoản super thấy) */}
+          {/* Đầu mục lớn Siêu quản trị viên (MarkUp 2026-11-12 17:36 / 17:39): mục Quản trị Dezon Pro, Công ty, Tài khoản siêu quản trị viên (chỉ tài khoản super thấy) */}
           {qsTabs.some(t => SUPER_KEYS.includes(t.key)) && (
             <div style={NAV_GROUP_H}>Siêu quản trị viên</div>
           )}

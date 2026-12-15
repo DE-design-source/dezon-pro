@@ -429,6 +429,15 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 	if a != nil && a.R == "super" && fields != nil && fields.Has("congTyId") && ctEmpty(fields.Val("congTyId")) {
 		return nil, apperr.New(msgCtRequired)
 	}
+	if a != nil && a.R == "super" && fields != nil {
+		u, err := s.GetByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := modFieldsGate(u, fields); err != nil {
+			return nil, err
+		}
+	}
 	var role, pinID any
 	if fields != nil && fields.Has("role") {
 		role = fields.Val("role")

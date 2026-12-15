@@ -10,6 +10,8 @@ import (
 type Repository interface {
 	// SessionUser: A:48 - select id,username,role,active,cong_ty_id theo id, limit 1.
 	SessionUser(ctx context.Context, uid any) ([]*omap.Map, error)
+	// ModCompanyIDs (migration 0091): id công ty giao cho Mod uid (all = mọi công ty), theo tên công ty.
+	ModCompanyIDs(ctx context.Context, uid any, all bool) ([]any, error)
 	// UsersByUsername: A:84 - username = key (đã viết thường), limit 20.
 	UsersByUsername(ctx context.Context, username string) ([]*omap.Map, error)
 	// UsersByEmail: A:87 - email ilike pattern (đã thoát "_"), limit 20.

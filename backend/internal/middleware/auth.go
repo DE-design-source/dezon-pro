@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/gin-gonic/gin"
@@ -88,6 +90,30 @@ func ActorOf(c *gin.Context, s SessionResolver) *actor.Actor {
 		}
 		return nil
 	}
+	return modCompany(c, a)
+}
+
+// Mod của Dezon Pro (migration 0091) gửi x-view-company = công ty đang làm việc.
+const (
+	msgModCompany  = "Bạn không còn được giao công ty này — chọn lại công ty làm việc"
+	CodeModCompany = "MOD_COMPANY"
+)
+
+// modCompany: Mod làm việc ở công ty ghi trong header x-view-company nếu công ty đó được giao; công ty khác -> 403 (không tự lùi về
+// công ty khác: ghi nhầm dữ liệu). Không có header -> công ty được giao đầu tiên (SessionActor đã đặt). Đăng xuất luôn qua được.
+func modCompany(c *gin.Context, a *actor.Actor) *actor.Actor {
+	if a == nil || !a.Mod {
+		return a
+	}
+	v := ViewCompany(c.Request)
+	if v == "" || strings.HasSuffix(c.Request.URL.Path, "/logout") {
+		return a
+	}
+	if !slices.Contains(a.Cts, v) {
+		response.Fail(c, 403, msgModCompany, CodeModCompany)
+		return nil
+	}
+	a.CT = v
 	return a
 }
 

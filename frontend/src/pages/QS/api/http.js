@@ -50,6 +50,14 @@ export function authHeaders(hasBody, viewAs) {
   return h
 }
 
+/* Mod của Dezon Pro (tài khoản làm việc ở nhiều công ty được giao): công ty đang ghi ở qs_viewAs không còn được giao -> bỏ chọn.
+   Trả true khi vừa bỏ (nơi gọi thử lại / tải lại trang), false khi không có gì để bỏ (không lặp) */
+function dropModCompany() {
+  if (!readViewAs()) return false
+  writeViewAs('')
+  return true
+}
+
 export function noAuth(message) {
   writeToken('')
   try { window.dispatchEvent(new CustomEvent('qs:noauth', { detail: { message: message || 'Phiên đã hết, mời đăng nhập lại.' } })) } catch (e) { /* bỏ qua */ }
@@ -142,6 +150,11 @@ export async function request(method, path, opts = {}) {
     d = null
   }
   if (d && d.code === 'NOAUTH') throw noAuth()
+  if (d && d.code === 'MOD_COMPANY' && !viewAs && dropModCompany()) {
+    if (path === '/auth/me') return request(method, path, opts)   // mở trang: về công ty được giao đầu tiên
+    window.location.reload()   // đang làm dở: dữ liệu trên màn hình là của công ty vừa bị thu -> nạp lại cả trang
+    throw new QsAbortError()
+  }
   let err = null
   if (!d || typeof d !== 'object') err = new QsApiError('HTTP ' + res.status, res.status)
   else if (d.error) err = new QsApiError(String(d.error), res.status)

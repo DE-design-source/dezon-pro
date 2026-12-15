@@ -16,12 +16,16 @@ import AccessMatrix from '../admin/AccessMatrix'
 import { expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { ROUTE_SEGS } from '../../../../services/companyPath'
+import { getSysDefaults } from '../../../../services/systemDefaultsService'
+import { newCompanyPkg } from './platformUtil'
+import { CT_GROUPS, ctType } from '../../lib/companyTypes'
+import TypeTag from './TypeTag'
 
 // Mã công ty là đoạn đầu đường dẫn (/<mã>/qs): không được trùng route của app hay đường dẫn máy chủ (máy chủ cũng chặn)
 const MA_CAM = ROUTE_SEGS.concat(['api', 'files', 'media', 'export', 'upload', 'healthz', 'api-docs', 'assets', 'static',
-  'login', 'dang-nhap', 'public', 'favicon'])
+  'login', 'dang-nhap', 'public', 'favicon', 'admin', 'dezonpro'])
 // "mau-nhap" / "mau-nhap-...": Caddy chuyển /mau-nhap-* sang máy chủ (file mẫu nhập), máy chủ chặn y vậy (checkMaDanhRieng)
-const maCamErr = m => (m && (MA_CAM.indexOf(m) >= 0 || m === 'mau-nhap' || m.indexOf('mau-nhap-') === 0) ?'Mã "' + m + '" trùng đường dẫn của hệ thống, chọn mã khác' : '')
+export const maCamErr = m => (m && (MA_CAM.indexOf(m) >= 0 || m === 'mau-nhap' || m.indexOf('mau-nhap-') === 0) ?'Mã "' + m + '" trùng đường dẫn của hệ thống, chọn mã khác' : '')
 
 /* Hộp Tạo / Phân quyền công ty #ctOv (port ctForm_, ctLogo*, ctTab_, ctToggleAll_, ctLoadUsers_, ctAddUser_, ctSave,
    PUB/congty.js:90-257). Props: c (null = tạo mới), startTab (bước mở đầu khi sửa: info / tn), onClose(), onSaved() (tải lại danh sách công ty). */
@@ -30,7 +34,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const me = useQsStore(s => s.me)
   // Super sửa được mã của mọi công ty (kể cả công ty chính); người khác chỉ đặt mã khi tạo
   const maSua = !isNew && !!me && me.role === 'super'
-  const c0 = c || { tinhNang: CT_FEATURES.map(f => f[0]), gioiHanUser: 10, active: true }
+  const c0 = c || { ...newCompanyPkg(getSysDefaults()), active: true }
   const [tab, setTabRaw] = useState(() => (c && startTab) || 'info')
   const [seen, setSeen] = useState(() => ({ info: true, goi: !isNew }))
   const [tried, setTried] = useState({})
@@ -38,7 +42,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const [f, setF] = useState(() => ({
     ten: c0.ten || '', ma: c0.ma || '', email: c0.email || '', sdt: c0.sdt || '',
     limit: String(c0.gioiHanUser || 10), han: c0.hanDung || '', active: c0.active !== false ? '1' : '0', ghiChu: c0.ghiChu || '',
-    share: !!c0.dungSpDezon, adU: '', adE: '', adN: '', adP: '', mau: c0.mauChinh || '',
+    share: !!c0.dungSpDezon, adU: '', adE: '', adN: '', adP: '', mau: c0.mauChinh || '', loai: ctType(c0.phanLoai) ? c0.phanLoai : '',
   }))
   const [feats, setFeats] = useState(() => CT_FEATURES.map(x => x[0]).filter(k => (c0.tinhNang || []).indexOf(k) >= 0))
   const [logo, setLogo] = useState(c0.logoUrl || '')
@@ -58,13 +62,25 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     setPq(s => ({ ...s, phase: 'loading', err: '' }))
     Promise.all([loadAccessCatalog(), isNew ? null : api.getCompanyAccess(c.id, ac.signal)]).then(([cat, r]) => {
       const a0 = r && r.grants ? expandGrants(r.grants, cat) : null
-      setPq({ phase: 'ready', cat, acc0: a0, err: '' }); setAcc(a0)
+      // tạo mới: điền sẵn trần quyền mặc định của công ty mới (khối Quyền truy cập mặc định, newCompany.quyen); acc0 vẫn null nên được lưu sau khi tạo
+      const nc = isNew ? getSysDefaults().newCompany : null
+      setPq({ phase: 'ready', cat, acc0: a0, err: '' }); setAcc(nc && nc.quyen ? expandGrants(nc.quyen, cat) : a0)
     }, e => { if (!isAbort(e)) setPq(s => ({ ...s, phase: 'error', err: e.message })) })
     return () => ac.abort()
   }, [pqSeq])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
   const v = k => String(f[k] == null ? '' : f[k]).trim()
+  // Chọn loại khi tạo mới: điền gói mặc định của loại (PkgDlg) nếu gói đang là gói mặc định của loại trước, không đè phần đã sửa tay
+  function pickLoai(k) {
+    if (k === f.loai) return
+    set('loai', k)
+    if (!isNew) return
+    const sys = getSysDefaults(), p0 = newCompanyPkg(sys, f.loai), p1 = newCompanyPkg(sys, k)
+    if (feats.join() === p0.tinhNang.join() && v('limit') === String(p0.gioiHanUser)) {
+      if (feats.join() !== p1.tinhNang.join() || v('limit') !== String(p1.gioiHanUser)) { setFeats(p1.tinhNang.slice()); set('limit', String(p1.gioiHanUser)); qsToast('Đã điền gói mặc định của loại ' + ctType(k).ten) }
+    } else if (feats.join() !== p1.tinhNang.join() || v('limit') !== String(p1.gioiHanUser)) qsToast('Gói đã sửa tay nên giữ nguyên, không điền gói của loại ' + ctType(k).ten)
+  }
   const old = k => String(c0[k] == null ? '' : c0[k]).trim()
 
   /* ---- Logo: kéo/thả · bấm chọn · hoặc link ---- */
@@ -105,6 +121,8 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
       gioiHanUser: Number(v('limit')) || 0, hanDung: v('han') || null,
       active: v('active') === '1', ghiChu: v('ghiChu'), dungSpDezon: !!f.share,
     }
+    // Phân loại (máy chủ chưa lưu trường này, làm sau): chỉ gửi khi tạo mới hoặc khi đổi
+    if (f.loai && (isNew || f.loai !== old('phanLoai'))) d.phanLoai = f.loai
     if (!d.ten) { qsToast('Chưa nhập tên công ty'); setTab('info'); return }
     if (!feats.length) { qsToast('Chọn ít nhất 1 tính năng cho công ty'); setTab('tn'); return }
     const mau = v('mau')
@@ -143,7 +161,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
       d.ma = v('ma'); d.adminUser = adFull; d.adminHoTen = v('adN'); d.adminPass = v('adP')
       d.adminEmail = (v('adE') || d.email).toLowerCase()
       if (d.adminUser && d.adminEmail && !EMAIL_RE.test(d.adminEmail)) { qsToast('Email đăng nhập không hợp lệ'); setTab('ad'); return }
-      if (d.adminUser && String(d.adminPass).length < 4) { qsToast('Mật khẩu quản trị tối thiểu 4 ký tự'); setTab('ad'); return }
+      if (d.adminUser && String(d.adminPass).length < 4) { qsToast('Mật khẩu Admin tối thiểu 4 ký tự'); setTab('ad'); return }
     }
     setSaving(true)
     // Lưu trần phân quyền sau khi lưu công ty (chỉ khi đã đổi); lỗi bước này không huỷ phần đã lưu
@@ -182,11 +200,11 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const adFull = adCore ? (maTao ? adCore + '.' + maTao : adCore) : ''
 
   const steps = [
-    ['info', 'Thông tin', 'Tên, logo, liên hệ', 'building'],
+    ['info', 'Thông tin', 'Tên, phân loại, liên hệ', 'building'],
     ['goi', 'Gói sử dụng', 'Người dùng, hạn dùng', 'clock'],
     ['tn', 'Tính năng', 'Phân hệ, kho SP Dezon', 'layers'],
     ['pq', 'Phân quyền', 'Trần quyền theo phân hệ', 'lock'],
-    isNew ? ['ad', 'Tài khoản quản trị', 'Đăng nhập để bàn giao', 'lock'] : ['users', 'Người dùng', 'Tài khoản của công ty', 'list'],
+    isNew ? ['ad', 'Tài khoản Admin', 'Đăng nhập để bàn giao', 'lock'] : ['users', 'Người dùng', 'Tài khoản của công ty', 'list'],
   ]
   const idx = Math.max(0, steps.findIndex(s => s[0] === tab))
   const last = idx === steps.length - 1
@@ -196,6 +214,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     const e = {}
     if (t === 'info') {
       if (!v('ten')) e.ten = 'Chưa nhập tên công ty'
+      if (isNew && !f.loai) e.loai = 'Chưa chọn phân loại'
       if (v('mau') && !MAU_RE.test(v('mau'))) e.mau = MAU_ERR
       if ((isNew || (maSua && v('ma') !== old('ma'))) && maCamErr(slugMa(v('ma')))) e.ma = maCamErr(slugMa(v('ma')))
       // Super sửa mã: cùng quy tắc chuẩn hoá như khi tạo; mã cũ để nguyên thì không kiểm
@@ -258,7 +277,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     goi: ['Gói sử dụng', 'Số tài khoản, thời hạn sử dụng và trạng thái của công ty.'],
     tn: ['Tính năng', 'Các phân hệ công ty được dùng và quyền xem kho sản phẩm của Dezon.'],
     pq: ['Phân quyền', 'Trần quyền Phân hệ > Tab > Thao tác (và từng mục trong tab) của công ty. Quản trị và nhân viên công ty chỉ được cấp trong phạm vi này.'],
-    ad: ['Tài khoản quản trị', 'Tài khoản quản trị đầu tiên của công ty, dùng để bàn giao.'],
+    ad: ['Tài khoản Admin', 'Tài khoản Admin đầu tiên của công ty, dùng để bàn giao.'],
     users: ['Người dùng', 'Danh sách tài khoản thuộc công ty này.'],
   }[tab]
 
@@ -323,6 +342,24 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
                     </Fld>
                   </div>
                 </div>
+              </div>
+              <div className="qsco-grp">
+                <div className="qsco-grp-t">Phân loại{isNew ? <em className="qsco-req">*</em> : null}</div>
+                <div className={`qsco-ty${E.loai ? ' bad' : ''}`} role="radiogroup" aria-label="Phân loại">
+                  {CT_GROUPS.map(g => (
+                    <div key={g.key} className="qsco-ty-r">
+                      <span className="qsco-ty-g">{g.ten}</span>
+                      <div className="qsco-ty-c">
+                        {g.items.map(([k, ten]) => (
+                          <button key={k} type="button" role="radio" aria-checked={f.loai === k} className={`qsco-chip${f.loai === k ? ' on' : ''}`} onClick={() => pickLoai(k)}>{ten}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {E.loai ? <div className="qsco-ferr">{E.loai}</div>
+                  : f.loai === 'khach' ? <div className="qsco-fnote">Khách mua hàng sẽ dùng trang riêng cho khách (đang làm).</div>
+                    : isNew ? <div className="qsco-fnote">Chọn loại để điền sẵn gói tính năng mặc định của loại đó.</div> : null}
               </div>
               <div className="qsco-grp">
                 <div className="qsco-grp-t">Liên hệ</div>
@@ -466,7 +503,7 @@ function boDuoi(s, ma) {
 }
 
 /* Như slugMa của máy chủ (companies/service.go): bỏ dấu, đ -> d, ký tự khác a-z0-9 -> "-", tối đa 32 ký tự */
-function slugMa(s) {
+export function slugMa(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
 }
@@ -536,6 +573,7 @@ function Preview({ c, f, logo, feats }) {
           </div>
         </div>
         <span className={`qsco-badge ${on ? 'ok' : 'locked'}`}>{on ? 'Đang hoạt động' : 'Tạm khoá'}</span>
+        <div className="qsco-pv-row"><span>Phân loại</span><TypeTag loai={f.loai} /></div>
         <div className="qsco-pv-row"><span>Người dùng</span><b>{c ? (c.soUser || 0) : 0} / {lim || '∞'}</b></div>
         <div className="qsco-pv-row"><span>Hạn dùng</span>{hanTxt}</div>
         <div className="qsco-pv-row"><span>Tính năng</span><b>{feats.length} / {CT_FEATURES.length}</b></div>

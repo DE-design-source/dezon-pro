@@ -167,6 +167,16 @@ export const createPlacedUser = (d, signal) => post('/users/placed', d || {}, si
 export const placeUser = (id, d, signal) => put('/users/' + enc(id) + '/placement',
   { congTyId: (d && d.congTyId) || null, role: d && d.role, roleId: (d && d.roleId) || null }, signal)
 
+/* Cấp hệ thống "Quản trị Dezon Pro" (chỉ super): {admins: [quản trị hệ thống], mods: [Mod + roleId, allCompanies, companyIds]}.
+   Mod d = {username, password (khi tạo), hoTen, email, roleId, allCompanies, companyIds} */
+export const listPlatformUsers = signal => get('/users/platform', null, signal)
+export const createMod = (d, signal) => post('/users/platform', d || {}, signal)
+export const updateMod = (id, d, signal) => put('/users/' + enc(id) + '/platform', d || {}, signal)
+/* Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt): quản trị công ty đọc tên [{id, name, allowed}] và xếp nhân viên vào;
+   roleId null = bỏ nhóm quyền */
+export const listStaffRoles = signal => get('/access/staff-roles', null, signal)
+export const setDepartmentRole = (id, roleId, signal) => put('/users/' + enc(id) + '/department-role', { roleId: roleId || null }, signal)
+
 /* ---- Phân quyền 3 cấp (N21, chỉ bản Go; services/accessService.js) ----
    grants = {"<module>": {"<tab>" | "*": ["view","create","edit","delete","approve","export"]}}; null = bỏ phân quyền riêng (về cách cũ) */
 export const getAccessCatalog = signal => get('/access/catalog', null, signal)

@@ -87,7 +87,7 @@ func (r *pgRepo) CompanyAdmins(ctx context.Context) ([]*omap.Map, error) {
 
 func (r *pgRepo) UnassignedUsers(ctx context.Context) ([]*omap.Map, error) {
 	// NoScope: tài khoản chưa thuộc công ty nào không nằm trong phạm vi công ty nào; chỉ super gọi (route RequireSuper)
-	return r.db.Select(ctx, "users", database.SelectOpt{Filter: "cong_ty_id=is.null&role=neq.super", Order: "created_at.asc", Limit: 1000, NoScope: true})
+	return r.db.Select(ctx, "users", database.SelectOpt{Filter: "cong_ty_id=is.null&role=neq.super&mod_he_thong=eq.false", Order: "created_at.asc", Limit: 1000, NoScope: true})
 }
 
 func (r *pgRepo) CompanyCodeExists(ctx context.Context, code string) (bool, error) {

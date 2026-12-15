@@ -229,7 +229,9 @@ func TestRoutes(t *testing.T) {
 		"PUT /api/v1/users/:id/password": true, "PUT /api/v1/users/:id/active": true, "DELETE /api/v1/users/:id": true,
 		"GET /api/v1/audit-log": true, "PATCH /api/v1/auth/me": true,
 		"GET /api/v1/users/product-approvers": true, "PUT /api/v1/users/:id/product-approval": true, // chỉ bản Go M14.6
-		"GET /api/v1/users/unassigned": true, "POST /api/v1/users/placed": true, "PUT /api/v1/users/:id/placement": true} // xếp tài khoản (2026-12-14)
+		"GET /api/v1/users/unassigned": true, "POST /api/v1/users/placed": true, "PUT /api/v1/users/:id/placement": true, // xếp tài khoản (2026-12-14)
+		"GET /api/v1/users/platform": true, "POST /api/v1/users/platform": true, "PUT /api/v1/users/:id/platform": true, // cấp hệ thống (0091)
+		"PUT /api/v1/users/:id/department-role": true}
 	for _, r := range e.Routes() {
 		k := r.Method + " " + r.Path
 		if !want[k] {

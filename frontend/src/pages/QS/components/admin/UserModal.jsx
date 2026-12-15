@@ -9,11 +9,13 @@ import { qsToast } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from './AdmDlg'
 import AccessMatrix from './AccessMatrix'
+import DeptRolePick from './DeptRolePick'
 import LeadScope from './LeadScope'
 import OwnerScope, { OWNER_ITEMS, cleanOwnerRules, ownerRulesKey } from './OwnerScope'
 import SupplierScope from './SupplierScope'
 import { listRoles, roleLinkOf, roleOfUser } from './rolesApi'
 import { supplierKey, nsInit, nsPayload } from '../../lib/nccScope'
+import { PLATFORM_MA } from '../congty/platformUtil'
 import * as kdApi from '../../../KinhDoanh/api'
 import { expandGrants, clipSet, clipOwn, sameSet, toGrants, legacyKeys, legacyStaffSet, setHas, countModules } from './accessUtil'
 import './admin.css'
@@ -46,12 +48,15 @@ const unFull = (v, ma) => {
    rights ({duyet, giaoDuyet} của tài khoản đang đăng nhập, M14.6), approved (tài khoản admin đang sửa đã được giao duyệt SP).
    Như #admModal gốc: chỉ đóng bằng ✕ / Huỷ / bấm nền, không đóng bằng Esc để khỏi mất phần đã gõ. */
 /* superMode (mục Tài khoản siêu quản trị viên, MarkUp 2026-11-12 17:55): tạo / sửa tài khoản vai trò super - tài khoản can thiệp
-   hệ thống, không phải nhân viên cũng không phải admin công ty: không có lựa chọn vai trò, không có khối quyền */
+   hệ thống, không phải nhân viên cũng không phải admin công ty: không có lựa chọn vai trò, không có khối quyền.
+   dev = tạo tài khoản Dev (Super có cờ dev, bảng phân cấp 2026-12-15): như Super nhưng không đụng được tài khoản Super Admin.
+   viewer.mod = Mod đang làm việc ở công ty được giao: tạo được Nhân viên và Admin như Super (máy chủ kiểm phạm vi công ty).
+   Cấp tài khoản công ty chỉ còn Admin (role 'admin') và Nhân viên; 'subadmin' cũ chỉ hiện khi sửa tài khoản đang ở cấp đó. */
 /* Vai trò Admin (subadmin, M14.7): quyền dữ liệu như nhân viên (ma trận / khoá cũ), thêm quản lý tài khoản nhân viên.
    isSubAdmin = người đang đăng nhập là Admin: chỉ tạo / sửa nhân viên, trong phạm vi quyền của mình (ma trận, SP, dự án),
    không đặt "Theo mặc định cũ", không tự đổi vai trò / quyền. viewer = tài khoản đang đăng nhập (me: id, perms)
    users = danh sách tài khoản đã tải ở trang Quản trị (chọn người tạo ở khối Quyền theo người tạo) */
-export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = null, companies, defaultCt, onClose, onSaved, superMode = false, rights = null, approved = false, users = [] }) {
+export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = null, companies, defaultCt, onClose, onSaved, superMode = false, dev = false, rights = null, approved = false, users = [] }) {
   const isEdit = !!user
   const u = user || { role: 'staff', perms: [] }
   const perms0 = u.perms || []
@@ -77,9 +82,9 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const role0 = superMode || u.role === 'super' ? 'super' : (u.role === 'admin' || u.role === 'subadmin' ? u.role : 'staff')
   const [role, setRole] = useState(role0)
   /* Mã công ty làm đuôi tên đăng nhập: super lấy theo công ty chọn trong form; admin / Admin theo công ty của phiên
-     (thiếu thì theo tiền tố công ty trên đường dẫn). Vai trò super không có đuôi */
+     (thiếu thì theo tiền tố công ty trên đường dẫn). Tạo tài khoản super: đuôi cấp hệ thống .dezonpro */
   const maOf = id => { const c = (companies || []).filter(x => String(x.id) === String(id))[0]; return (c && c.ma) || '' }
-  const unMa = role === 'super' ? '' : isSuper ? maOf(ct) : ((sessCt && sessCt.ma) || companyBase().slice(1))
+  const unMa = role === 'super' ? (superMode && !isEdit ? PLATFORM_MA : '') : isSuper ? maOf(ct) : ((sessCt && sessCt.ma) || companyBase().slice(1))
   const unFullNow = unFull(username, unMa)
   // Super chuyển tài khoản sang công ty khác: máy chủ đổi đuôi ".<mã cũ>" thành ".<mã mới>"; tên không theo quy tắc thì giữ nguyên
   const maOld = isEdit && isSuper && u.role !== 'super' ? maOf(u.congTyId) : ''
@@ -115,7 +120,8 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
      pq.raw0 = tập quyền đã lưu (null = chưa đặt); pq.mine = quyền được cấp cho người khác của người đang đăng nhập (không phải super);
      accBy = tập quyền đang sửa theo vai trò (đổi vai trò Nhân viên <-> Admin <-> Quản trị không trộn lẫn); ctCeil = trần quyền công ty (super).
      Admin (subadmin) đang đăng nhập: chỉ phân quyền nhân viên khác, không tự phân quyền cho mình */
-  const pqOn = !superMode && u.role !== 'super' && (isSuper || u.role !== 'admin') && !(isSubAdmin && (isSelf || u.role !== 'staff'))
+  // Mod hạ Admin xuống Nhân viên: vẫn có bước Phân quyền như Super
+  const pqOn = !superMode && u.role !== 'super' && (isSuper || !!(viewer && viewer.mod) || u.role !== 'admin') && !(isSubAdmin && (isSelf || u.role !== 'staff'))
   const [pq, setPq] = useState({ phase: 'loading', cat: null, raw0: null, mine: null, err: '', link: null })
   const [accBy, setAccBy] = useState({ staff: isEdit ? null : {}, subadmin: isEdit ? null : {}, admin: null })
   const [ctCeil, setCtCeil] = useState({ ct: '', set: null, err: '' })
@@ -135,7 +141,12 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const linkBase = (link && rl && String(rl.id) === link.id && rl.baseRole) || role0
   // super đổi cấp khác cấp gốc của vai trò: lưu xong máy chủ bỏ vai trò -> hiện lại ma trận, lưu quyền riêng như thường
   const linkDrop = !!link && isSuper && role !== linkBase
-  const linkedRole = link && !linkDrop ? link : null
+  /* Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt): quản trị công ty xếp nhân viên của mình vào. dept = lựa chọn đang sửa
+     ({v: {id, name} | null}), null = chưa đụng tới -> theo nhóm đang gắn; lưu ở setDept */
+  const deptOn = pqOn && !isSuper && !isSubAdmin && role === 'staff' && (!isEdit || u.role === 'staff')
+  const [dept, setDeptSel] = useState(null)
+  const linkedRole = deptOn && dept ? dept.v : link && !linkDrop ? link : null
+  const deptChanged = deptOn && !!dept && ((dept.v && dept.v.id) || '') !== ((link && link.id) || '')
   useEffect(() => {
     if (!pqOn) return undefined
     const ac = new AbortController()
@@ -342,6 +353,9 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       if (!isSuper || role !== 'admin' || id == null || want === !!(isEdit && approved)) return Promise.resolve(msg)
       return api.setProductApproval(id, want).then(() => msg, e => msg + ' — lỗi giao quyền duyệt sản phẩm: ' + e.message)
     }
+    // Nhóm quyền phòng ban: máy chủ xoá quyền riêng khi đổi nhóm nên BỎ nhóm trước khi lưu tài khoản (quyền riêng lưu sau đó), XẾP nhóm sau khi lưu
+    const setDept = (id, msg) => (!deptChanged || !dept.v || id == null ? Promise.resolve(msg)
+      : api.setDepartmentRole(id, dept.v.id).then(() => msg, e => msg + ' — lỗi xếp nhóm quyền: ' + e.message))
     // Lưu ma trận phân quyền sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
     const setAccess = (id, msg) => {
       // tài khoản theo vai trò tự tạo (super không đổi cấp): quyền sửa ở vai trò, máy chủ từ chối 409. Chưa tải xong -> accChanged false, không gửi
@@ -411,22 +425,27 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       const osFirst = u.role === 'staff' || u.role === 'subadmin'
       // giá theo NCC đi cùng quyền theo người tạo (trước khi sửa tài khoản khi đích đang là nhân viên / Admin phụ)
       const pre = osFirst ? setOwnerScope(u.id, '', isSubAdmin && !isSelf).then(m => setSupplierScope(u.id, m)) : Promise.resolve('')
-      pre.then(osMsg => api.adminUpdateUser(u.id, patch).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật' + osMsg)
-        .then(m => setAccess(u.id, m)).then(m => setScope(u.id, m)).then(m => (osFirst ? m : setOwnerScope(u.id, m).then(m2 => setSupplierScope(u.id, m2)))).then(done)), fail)
+      const boNhom = deptChanged && !dept.v ? api.setDepartmentRole(u.id, null) : Promise.resolve()
+      boNhom.then(() => pre).then(osMsg => api.adminUpdateUser(u.id, patch).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật' + osMsg)
+        .then(m => setDept(u.id, m)).then(m => setAccess(u.id, m)).then(m => setScope(u.id, m)).then(m => (osFirst ? m : setOwnerScope(u.id, m).then(m2 => setSupplierScope(u.id, m2)))).then(done)), fail)
     } else {
-      api.adminCreateUser({ username: unFullNow, hoTen, email: em, role, password: pw, perms: ps, phongBan, congTyId: (isSuper && ct) || undefined })
-        .then(r => setApproval(r && r.id, 'Đã tạo tài khoản').then(m => setAccess(r && r.id, m)).then(m => setScope(r && r.id, m)).then(m => setOwnerScope(r && r.id, m))
+      api.adminCreateUser({ username: unFullNow, hoTen, email: em, role, password: pw, perms: ps, phongBan, congTyId: (isSuper && ct) || undefined, dev: devAcc || undefined })
+        .then(r => setApproval(r && r.id, 'Đã tạo tài khoản').then(m => setDept(r && r.id, m)).then(m => setAccess(r && r.id, m)).then(m => setScope(r && r.id, m)).then(m => setOwnerScope(r && r.id, m))
           .then(m => setSupplierScope(r && r.id, m)).then(done), fail)
     }
   }
 
   const isSup = role === 'super'
+  const devAcc = isSup && (isEdit ? !!u.dev : dev)
+  const vMod = !!(viewer && viewer.mod)
+  const canAdm = isSuper || vMod   // tạo / đổi sang cấp Admin công ty
+  const subLegacy = role0 === 'subadmin'
   // admin công ty (không phải super) sửa chính mình: vai trò cố định (máy chủ chặn tự đổi vai trò); Admin (subadmin) sửa chính mình cũng vậy
   // không phải super: tài khoản theo vai trò tự tạo khoá cấp (máy chủ 409), câu giải thích là ghi chú vai trò
   const linkLock = !isSuper && isEdit && !!link && u.role !== 'admin' && !(isSubAdmin && isSelf)
-  const roleLocked = !isSuper && isEdit && (u.role === 'admin' || (isSubAdmin && isSelf) || linkLock)
-  const showCtAdm = isSuper || (isEdit && u.role === 'admin')
-  const steps = [['info', 'Thông tin', 'Đăng nhập, liên hệ', 'lock'], ['role', 'Vai trò', isSup ? 'Siêu quản trị viên' : showCtAdm ? 'Nhân viên / Admin / Quản trị' : 'Nhân viên / Admin', 'building']]
+  const roleLocked = !isSuper && isEdit && ((u.role === 'admin' && !vMod) || (isSubAdmin && isSelf) || linkLock)
+  const showCtAdm = canAdm || (isEdit && u.role === 'admin')
+  const steps = [['info', 'Thông tin', 'Đăng nhập, liên hệ', 'lock'], ['role', 'Vai trò', isSup ? (devAcc ? 'Dev' : 'Super Admin') : showCtAdm ? 'Nhân viên / Admin' : 'Nhân viên', 'building']]
   // Bước Phân quyền: nhân viên, Admin (subadmin); tài khoản quản trị công ty khi super sửa (giới hạn trong trần công ty)
   const pqStep = pqOn && (staffLike || (isSuper && role === 'admin'))
   if (pqStep) steps.push(['pq', 'Phân quyền', staffLike ? 'Phân hệ, tab, thao tác' : 'Trong trần công ty', 'layers'])
@@ -473,14 +492,15 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const done = isEdit ? {} : { info: idx > 0 && !stepMsg('info'), role: idx > 1 }
   const sec = {
     info: ['Thông tin tài khoản', 'Tên đăng nhập, họ tên, email và mật khẩu để đăng nhập.'],
-    role: ['Vai trò', isSup ? 'Tài khoản can thiệp hệ thống của nhà phát triển.'
-      : 'Nhân viên chỉ vào được mục được cấp; Admin tạo và phân quyền nhân viên trong phạm vi quyền của mình' + (showCtAdm ? '; quản trị công ty có toàn quyền.' : '.')],
+    role: ['Vai trò', isSup ? 'Tài khoản thuộc dòng Siêu quản trị viên của Dezon Pro.'
+      : 'Nhân viên dùng các chức năng được Admin cấp; Admin quản lý tài khoản doanh nghiệp, tạo và phân quyền tài khoản trong công ty.'],
     pq: ['Phân quyền', staffLike
       ? 'Cấp quyền theo Phân hệ > Tab > Thao tác, mở từng tab để ẩn bớt mục bên trong; chỉ trong phạm vi quyền của người cấp. Thu quyền ở cấp trên thì cấp dưới tự mất theo.'
-      : 'Giới hạn quyền của quản trị công ty trong trần quyền của công ty; nhân viên do tài khoản này cấp cũng bị giới hạn theo.'],
+      : 'Giới hạn quyền của Admin trong trần quyền của công ty; nhân viên do tài khoản này cấp cũng bị giới hạn theo.'],
   }[tab] || ['', '']
   const ctName = (companies || []).filter(c => String(c.id) === String(ct))[0]
-  const title = isSup ? (isEdit ? 'Sửa tài khoản siêu quản trị viên' : 'Thêm tài khoản siêu quản trị viên') : (isEdit ? 'Sửa tài khoản' : 'Thêm tài khoản')
+  const supTen = devAcc ? 'Dev' : 'Super Admin'
+  const title = isSup ? (isEdit ? 'Sửa ' + supTen : 'Thêm ' + supTen) : (isEdit ? 'Sửa tài khoản' : 'Thêm tài khoản')
 
   return (
     <AdmDlg icon="lock" title={title} wide className="qsco-dlg qsco-xl qsa-um2" onClose={onClose}>
@@ -508,7 +528,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                   <div className="qsco-sub">{unShow ? '@' + unShow : 'tên đăng nhập'}</div>
                 </div>
               </div>
-              <span className={`qsa-role ${isSup ? 'sup' : (role === 'admin' ? 'adm' : role === 'subadmin' ? 'sub' : 'stf')}`} style={{ alignSelf: 'flex-start' }}>{isSup ? 'Siêu quản trị viên' : role === 'admin' ? 'Quản trị công ty' : role === 'subadmin' ? 'Admin' : 'Nhân viên'}</span>
+              <span className={`qsa-role ${isSup ? 'sup' : (role === 'admin' ? 'adm' : role === 'subadmin' ? 'sub' : 'stf')}`} style={{ alignSelf: 'flex-start' }}>{isSup ? supTen : role === 'admin' ? 'Admin' : role === 'subadmin' ? 'Admin phụ (cũ)' : 'Nhân viên'}</span>
               {isSuper ? <div className="qsco-pv-row"><span>Công ty</span><b className="qsa-um2-em" title={ctName ? (ctName.ten || ctName.ma) : ''}>{ctName ? (ctName.ten || ctName.ma) : unassigned && !ct ? 'Chưa thuộc công ty' : '—'}</b></div> : null}
               <div className="qsco-pv-row"><span>Email</span><b className="qsa-um2-em">{normEmail(email) || '—'}</b></div>
               <div className="qsco-pv-row"><span>Quyền</span><b className={linkedRole ? 'qsa-um2-em' : undefined} title={linkedRole ? linkedRole.name : undefined}>{linkedRole ?'Vai trò "' + (linkedRole.name || '') + '"' : staffLike ?(accEff ? countModules(accEff) + ' phân hệ' : perms.length + ' / ' + GRANT_KEYS.length)
@@ -582,27 +602,29 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
               <div className="qsa-seg qsa-um2-roles">
                 <label className="qsa-seg-i on">
                   <input type="radio" name="qsa_role" value="super" checked readOnly />
-                  <span><b>Siêu quản trị viên</b><i>Tài khoản can thiệp hệ thống: cấp tài khoản công ty, đặt mặc định toàn hệ thống. Không phải nhân viên, cũng không phải admin công ty.</i></span>
+                  <span><b>{supTen}</b><i>{devAcc ? 'Quản lý toàn bộ hệ thống. Tạo được mọi tài khoản trừ Super Admin; không sửa, khoá hay xoá được Super Admin.'
+                    : 'Quản lý toàn bộ hệ thống, tạo được mọi tài khoản.'}</i></span>
                 </label>
               </div>
             ) : (
               <>
-              <div className={`qsa-seg qsa-um2-roles${showCtAdm ? ' c3' : ''}`}>
+              <div className={`qsa-seg qsa-um2-roles${showCtAdm && subLegacy ? ' c3' : ''}`}>
                 <label className={`qsa-seg-i${role === 'staff' ? ' on' : ''}${roleLocked ? ' dis' : ''}`}>
                   <input type="radio" name="qsa_role" value="staff" checked={role === 'staff'} disabled={roleLocked} onChange={() => setRole('staff')} />
-                  <span><b>Nhân viên</b><i>Chỉ vào được các mục được cấp. Chọn quyền ở bước Phân quyền.</i></span>
+                  <span><b>Nhân viên</b><i>Dùng các chức năng được Admin cấp. Chọn quyền ở bước Phân quyền.</i></span>
                 </label>
-                {/* Admin (subadmin, M14.7): super / quản trị công ty tạo được; Admin không tạo được Admin khác */}
-                <label className={`qsa-seg-i${role === 'subadmin' ? ' on' : ''}${roleLocked || isSubAdmin ? ' dis' : ''}`}
-                  title={isSubAdmin && !roleLocked ? 'Admin chỉ tạo được tài khoản nhân viên' : undefined}>
-                  <input type="radio" name="qsa_role" value="subadmin" checked={role === 'subadmin'} disabled={roleLocked || isSubAdmin} onChange={() => setRole('subadmin')} />
-                  <span><b>Admin</b><i>Tạo và phân quyền tài khoản nhân viên trong phạm vi quyền của mình. Không sửa cài đặt công ty.</i></span>
-                </label>
-                {/* Quản trị công ty: chỉ quản trị hệ thống tạo được; người khác không thấy lựa chọn này (trừ khi đang sửa chính tài khoản quản trị công ty) */}
+                {/* Admin phụ (subadmin, M14.7) không tạo mới nữa: chỉ hiện khi sửa tài khoản đang ở cấp này, để giữ hoặc chuyển sang cấp khác */}
+                {subLegacy ? (
+                  <label className={`qsa-seg-i${role === 'subadmin' ? ' on' : ''}${roleLocked || isSubAdmin ? ' dis' : ''}`}>
+                    <input type="radio" name="qsa_role" value="subadmin" checked={role === 'subadmin'} disabled={roleLocked || isSubAdmin} onChange={() => setRole('subadmin')} />
+                    <span><b>Admin phụ (cũ)</b><i>Cấp cũ, không tạo mới. Chuyển sang Admin hoặc Nhân viên khi cần.</i></span>
+                  </label>
+                ) : null}
+                {/* Admin công ty: Super / Dev / Mod tạo được; Admin công ty không thấy lựa chọn này (trừ khi đang sửa chính tài khoản Admin) */}
                 {showCtAdm ? (
-                  <label className={`qsa-seg-i${role === 'admin' ? ' on' : ''}${!isSuper ? ' dis' : ''}`}>
-                    <input type="radio" name="qsa_role" value="admin" checked={role === 'admin'} disabled={!isSuper} onChange={() => setRole('admin')} />
-                    <span><b>Quản trị công ty</b><i>Toàn quyền trong công ty, tạo và phân quyền nhân viên. Chỉ quản trị hệ thống tạo được.</i></span>
+                  <label className={`qsa-seg-i${role === 'admin' ? ' on' : ''}${!canAdm ? ' dis' : ''}`}>
+                    <input type="radio" name="qsa_role" value="admin" checked={role === 'admin'} disabled={!canAdm} onChange={() => setRole('admin')} />
+                    <span><b>Admin</b><i>Quản lý tài khoản doanh nghiệp được Siêu quản trị viên cấp: tạo và phân quyền tài khoản trong công ty.</i></span>
                   </label>
                 ) : null}
               </div>
@@ -618,27 +640,30 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
               {linkDrop ? <div className="qsa-warn qsa-um2-drop"><span className="qsa-warn-ic">!</span><span>Đổi cấp sẽ bỏ vai trò "{link.name}"</span></div> : null}
               {!isSuper && !linkLock ? <p className="qsa-um2-note"><QsIcon name="lock" size={13} /> {roleLocked
                 ? 'Bạn không tự đổi được vai trò của tài khoản đang đăng nhập.'
-                : isSubAdmin ? 'Admin chỉ tạo và phân quyền được nhân viên, trong phạm vi quyền của mình.'
-                  : 'Bạn tạo được tài khoản Nhân viên và Admin.'}</p> : null}
+                : isSubAdmin ? 'Admin phụ chỉ tạo và phân quyền được nhân viên, trong phạm vi quyền của mình.'
+                  : vMod ? 'Mod tạo được tài khoản Nhân viên và Admin ở công ty được giao.'
+                    : 'Bạn tạo được tài khoản Nhân viên. Tài khoản Admin do Siêu quản trị viên cấp.'}</p> : null}
               </>
             )
           ) : null}
 
           {tab === 'pq' && pqStep ? (
             <>
+              {deptOn && pq.phase === 'ready' ? <DeptRolePick value={linkedRole} onChange={v => setDeptSel({ v })} /> : null}
               {pq.phase === 'error' || ctCeil.err ? (
                 <div className="qsa-am-err">Không tải được phân quyền: {pq.err || ctCeil.err}
                   <button type="button" className="qsa-btn sm" onClick={() => setPqSeq(x => x + 1)}>Thử lại</button></div>
               ) : isSuper && !ct ? <div className="qsa-empty" style={{ padding: 20 }}>Chọn công ty ở bước Thông tin trước.</div>
                 : !pqReady ? <div className="qsa-empty" style={{ padding: 20 }}>Đang tải…</div>
-                : linkedRole ? <p className="qsa-um2-note"><QsIcon name="layers" size={13} /> Tài khoản đang theo vai trò "{linkedRole.name}". Quyền sửa ở Cài đặt &gt; Quản lý công ty (bấm tên vai trò).</p> : (
+                : linkedRole ? <p className="qsa-um2-note"><QsIcon name="layers" size={13} /> {isSuper ? 'Tài khoản đang theo vai trò "' + linkedRole.name + '". Quyền sửa ở Cài đặt > Quản lý công ty (bấm tên vai trò).'
+                  : 'Nhân viên dùng quyền của nhóm "' + linkedRole.name + '" do Dezon Pro đặt, trong phạm vi quyền của công ty. Quyền riêng không áp dụng.'}</p> : (
                   <>
                   {linkDrop ? <div className="qsa-warn qsa-um2-drop"><span className="qsa-warn-ic">!</span><span>Đổi cấp sẽ bỏ vai trò "{link.name}"</span></div> : null}
                   <AccessMatrix catalog={pq.cat} value={acc} onChange={setAcc} ceiling={ceiling} allowDefault={!isSubAdmin}
                     fallback={staffLike ? staffFallback : ceiling}
                     defaultText={staffLike
                       ? 'Chưa đặt riêng: quyền theo các trang / tab đã cấp kiểu cũ (mỗi trang được cấp = mọi thao tác). Chọn "Tuỳ chỉnh" để cấp đến từng thao tác.'
-                      : 'Chưa đặt riêng: quản trị có toàn bộ quyền trong trần của công ty. Chọn "Tuỳ chỉnh" để giới hạn.'} />
+                      : 'Chưa đặt riêng: Admin có toàn bộ quyền trong trần của công ty. Chọn "Tuỳ chỉnh" để giới hạn.'} />
                   </>
                 )}
               {staffLike ? (
@@ -651,7 +676,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                       const noGrant = r[0] === 'sp_duyet' && !canGrantDuyet && !hadDuyet
                       // Admin chỉ được sửa SP: không cấp được "Không giới hạn" (= sửa + duyệt)
                       const capped = r[0] === '' && lvCap
-                      const why = noGrant ? (isSubAdmin ? 'Admin không cấp được quyền duyệt sản phẩm' : 'Cần quản trị hệ thống giao quyền duyệt sản phẩm')
+                      const why = noGrant ? (isSubAdmin ? 'Admin phụ không cấp được quyền duyệt sản phẩm' : 'Cần Siêu quản trị viên giao quyền duyệt sản phẩm')
                         : capped ? 'Bạn chỉ được sửa sản phẩm (chờ duyệt) nên không cấp được mức này' : ''
                       return (
                         <label key={r[0]} className={`qsa-rd${lv === r[0] ? ' on' : ''}${noGrant || capped ? ' dis' : ''}`}

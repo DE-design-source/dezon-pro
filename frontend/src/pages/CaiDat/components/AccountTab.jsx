@@ -6,7 +6,7 @@ import { cardStyle, titleStyle, descStyle, primaryBtnStyle, Field } from './shar
 /* Tab "Tài khoản" — tài khoản Dezon Pro (chung với QS) đang đăng nhập, đọc từ /auth/me (services/workSession).
    Tự sửa được Họ tên + Email (PATCH /auth/me); tên đăng nhập, vai trò, phòng ban, công ty chỉ admin đổi (Cài đặt > Admin).
    Đổi mật khẩu: /auth/change-password (đổi xong các phiên khác của tài khoản bị đăng xuất). */
-const ROLE_LBL = { super: 'Quản trị hệ thống', admin: 'Quản trị công ty', subadmin: 'Admin', staff: 'Nhân viên' }
+const ROLE_LBL = { super: 'Super Admin', dev: 'Dev', mod: 'Mod', admin: 'Admin', subadmin: 'Admin phụ (cũ)', staff: 'Nhân viên' }
 const readOnly = { readOnly: true, style: { padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontSize: 13, fontFamily: 'inherit', cursor: 'default' } }
 const ghostBtn = { border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text)', padding: '9px 16px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }
 // chữ đầu của từ đầu + từ cuối: "Trần Anh" -> "TA", "Nguyễn Văn A" -> "NA"
@@ -47,14 +47,14 @@ function Profile() {
         <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--primary-tint)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18, flex: 'none' }}>{initials(me.hoTen || me.username)}</div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 15, fontWeight: 700 }}>{me.hoTen || me.username}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{[ROLE_LBL[me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{[ROLE_LBL[me.mod ? 'mod' : me.dev ? 'dev' : me.role] || 'Nhân viên', cty].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
       <Field label="Họ tên" type="text" value={hoTen} maxLength={100} placeholder="Chưa đặt họ tên" onChange={e => setHoTen(e.target.value)} />
       <Field label="Email" type="email" value={email} placeholder="Chưa có email" onChange={e => setEmail(e.target.value)} />
       <Field label="Tên đăng nhập" type="text" value={me.username || ''} {...readOnly} />
       <Field label="Phòng ban" type="text" value={me.phongBan || '—'} {...readOnly} />
-      <Field label="Vai trò" type="text" value={ROLE_LBL[me.role] || 'Nhân viên'} {...readOnly} />
+      <Field label="Vai trò" type="text" value={ROLE_LBL[me.mod ? 'mod' : me.dev ? 'dev' : me.role] || 'Nhân viên'} {...readOnly} />
       <Field label="Công ty" type="text" value={cty || '—'} {...readOnly} last />
       <p style={{ ...descStyle, margin: '10px 0 0' }}>Tên đăng nhập, phòng ban, vai trò và công ty do admin công ty quản lý.</p>
       <Note msg={msg} />

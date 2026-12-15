@@ -40,6 +40,9 @@
 }
 .dz-login-btn:hover { filter: brightness(1.06); }
 .dz-login-btn:disabled { opacity: .65; cursor: default; }
+/* Link Đăng ký: thẻ đăng nhập luôn nền trắng nên dùng màu chữ phụ của thẻ (.dz-login-sub), không theo biến giao diện sáng / tối */
+.dz-login-sub.dz-login-reg { margin: 14px 0 0; text-align: center; }
+.dz-login-reg button { border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
 .dz-login-foot { text-align: center; font-size: 11px; color: #aab3c0; margin-top: 16px; }
 
 .dz-card {

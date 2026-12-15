@@ -21,6 +21,7 @@ type sessEntry struct {
 	at  float64
 	uid string
 	u   *omap.Map // {r, ct, u} theo database
+	cts []string  // Mod (migration 0091): công ty được giao đang vào được; nil = không phải Mod
 }
 
 // phienErr: lỗi của bảng phiên. Thiếu bảng (chưa chạy 0014) -> SessionStoreError mang thông báo đích danh
@@ -140,6 +141,14 @@ func overlay(p, u *omap.Map) *actor.Actor {
 	return actor.FromMap(omap.Assign(p.Clone(), u))
 }
 
+// withMod: đánh dấu actor là Mod (cts khác rỗng); actor vừa dựng riêng cho request nên sửa thẳng.
+func withMod(a *actor.Actor, cts []string) *actor.Actor {
+	if a != nil && len(cts) > 0 {
+		a.Mod, a.Cts = true, cts
+	}
+	return a
+}
+
 // SessionActor = sessionActor (A:43-56) + kiểm phiên (M1.2). Token sống 7 ngày nên khoá / đổi vai trò / đổi công ty
 // phải có hiệu lực ngay: đối chiếu database, giữ kết quả 30 giây. Thứ tự: tài khoản -> công ty -> phiên còn dòng.
 // Không khoá trong lúc truy vấn (Node cũng cho các request đan xen).
@@ -159,7 +168,7 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 		if hit.u == nil {
 			return nil, nil
 		}
-		return overlay(p, hit.u), nil
+		return withMod(overlay(p, hit.u), hit.cts), nil
 	}
 	rows, err := s.repo.SessionUser(ctx, p.Val("uid"))
 	if err != nil {
@@ -169,7 +178,21 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 	if len(rows) > 0 && !jsval.StrictEquals(rows[0].Val("active"), false) {
 		u = omap.Of("r", rows[0].Val("role"), "ct", jsval.Or(rows[0].Val("cong_ty_id"), nil), "u", rows[0].Val("username"))
 	}
-	if u != nil && !jsval.StrictEquals(u.Val("r"), "super") {
+	var modCts []string
+	if u != nil && isMod(rows[0]) {
+		cts, err := s.modCompanies(ctx, rows[0])
+		if err != nil {
+			return nil, err
+		}
+		if len(cts) == 0 {
+			u = nil
+		} else {
+			for _, id := range companyIDs(cts) {
+				modCts = append(modCts, jsval.ToString(id))
+			}
+			u.Set("ct", cts[0].Val("id"))
+		}
+	} else if u != nil && !jsval.StrictEquals(u.Val("r"), "super") {
 		var ct *omap.Map
 		if jsval.Truthy(u.Val("ct")) {
 			if ct, err = s.companies.GetCongTy(ctx, u.Val("ct")); err != nil {
@@ -195,10 +218,10 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 	}
 	now := s.now()
 	s.sweepCache(now)
-	s.sess[sid] = sessEntry{at: now, uid: jsval.ToString(p.Val("uid")), u: u}
+	s.sess[sid] = sessEntry{at: now, uid: jsval.ToString(p.Val("uid")), u: u, cts: modCts}
 	s.mu.Unlock()
 	if u == nil {
 		return nil, nil
 	}
-	return overlay(p, u), nil
+	return withMod(overlay(p, u), modCts), nil
 }

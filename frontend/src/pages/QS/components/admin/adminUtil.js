@@ -15,8 +15,11 @@ export function fmtDateTime_(v) {
 /* Trạng thái đơn mua hàng -> lớp màu badge */
 export const PUR_CLS = { 'Đã duyệt': 'approved', 'Từ chối': 'rejected', 'Chờ duyệt': 'pending', 'Đã gửi': 'pending' }
 export const DRQ_LBL = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' }
-/* subadmin (nhãn "Admin", M14.7): quản lý tài khoản nhân viên trong phạm vi quyền của mình; admin = quản trị công ty */
-export const ROLE_LBL = { super: 'Quản trị hệ thống', admin: 'Quản trị công ty', subadmin: 'Admin', staff: 'Nhân viên' }
+/* Tên theo bảng phân cấp (2026-12-15): Super Admin / Dev / Mod (Siêu quản trị viên), Admin (role 'admin', quản trị công ty) / Nhân viên.
+   subadmin (M14.7) là cấp cũ "Admin phụ", không tạo mới */
+export const ROLE_LBL = { super: 'Super Admin', dev: 'Dev', mod: 'Mod', admin: 'Admin', subadmin: 'Admin phụ (cũ)', staff: 'Nhân viên' }
+/* Nhãn vai trò của 1 tài khoản: Mod / Dev là cờ trên tài khoản (mod; super có dev), còn lại theo role */
+export const roleLbl_ = u => ROLE_LBL[u.mod ? 'mod' : u.dev ? 'dev' : u.role] || u.role
 /* Lớp màu badge vai trò (.qsa-role.<lớp>, admin.css) */
 export const roleCls_ = r => (r === 'super' ? 'sup' : r === 'admin' ? 'adm' : r === 'subadmin' ? 'sub' : 'stf')
 export const DX_TEN_ = { ck: 'Đề xuất chiết khấu', tt: 'Đề xuất thanh toán' }

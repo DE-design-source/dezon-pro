@@ -57,6 +57,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		},
 	})
 	s.registerPlacementRPC(reg)
+	s.registerPlatformRPC(reg)
 }
 
 // RegisterRoutes: REST /api/v1 - gọi đúng phương thức service mà hàm rpc gọi (bản Gated của 5 hàm quản lý tài khoản).
@@ -110,4 +111,5 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	s.registerPlacementRoutes(v1)
+	s.registerPlatformRoutes(v1)
 }
