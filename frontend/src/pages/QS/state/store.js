@@ -189,6 +189,7 @@ export function canTab(tab, me = S.me, congTy = S.congTy) {
 }
 export function legacyCanTab(tab, me = S.me, congTy = S.congTy) {
   me = me || {}
+  if (tab === 'dsdon') return isAdminRole_(me)   // Quản lý đơn hàng: admin; tài khoản nhà cung cấp qua accessView (accessService viewFor)
   tab = tabAlias(tab)   // dsduan / dsntk: trang Danh sách dự án, Nhà thiết kế dùng chung quyền tab Dự án; dsncc: Nhà cung cấp theo Danh sách sản phẩm
   if (tab === 'congty') return me.role === 'super'
   if (tab === 'admin') return canManageUsers_(me)

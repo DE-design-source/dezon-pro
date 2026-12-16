@@ -275,6 +275,9 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   // tài khoản nhà cung cấp (migration 0084): seller0 = cờ đang lưu
   const [nsSeller, setNsSeller] = useState(false)
   const [nsSeller0, setNsSeller0] = useState(false)
+  // tài khoản nhà cung cấp tự duyệt sản phẩm của NCC mình (phiếu IT #114, migration 0093): mặc định bật
+  const [nsSelf, setNsSelf] = useState(true)
+  const [nsSelf0, setNsSelf0] = useState(true)
   const [nsSel, setNsSel] = useState(() => new Set())
   const nsOn = lsOn
   const [nsTry, setNsTry] = useState(0)
@@ -302,6 +305,8 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       setNsSel(new Set(sup0))
       setNsSeller(!!(isEdit && r && r.supplierAccount))
       setNsSeller0(!!(isEdit && r && r.supplierAccount))
+      setNsSelf(!(isEdit && r && r.selfApprove === false))
+      setNsSelf0(!(isEdit && r && r.selfApprove === false))
     }, e => {
       done = true
       if (ac.signal.aborted || isAbort(e)) return
@@ -399,7 +404,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       // super chuyển tài khoản sang công ty khác: danh sách NCC đang hiện là của công ty cũ, lưu lúc này sẽ ghi vào công ty cũ.
       // Không gửi, báo mở lại tài khoản sau khi chuyển để chọn NCC của công ty mới
       if (nsOn && id != null && ctMoved) return Promise.resolve(msg + ' — đã chuyển công ty: mở lại tài khoản để chọn giá theo nhà cung cấp của công ty mới')
-      const body = id == null ? null : nsPayload(nsOn, ns.phase, ctMoved, isEdit && (u.role === 'admin' || u.role === 'super'), nsAll, nsSel, ns.key0, nsSeller, nsSeller0)
+      const body = id == null ? null : nsPayload(nsOn, ns.phase, ctMoved, isEdit && (u.role === 'admin' || u.role === 'super'), nsAll, nsSel, ns.key0, nsSeller, nsSeller0, nsSelf, nsSelf0)
       if (!body) return Promise.resolve(msg)
       return api.setUserSupplierAccess(id, body)
         .then(() => msg, e => msg + ' — lỗi lưu giá theo nhà cung cấp: ' + e.message)
@@ -709,7 +714,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                   note={isSubAdmin ? 'Admin phụ: các hạn chế của bạn tự áp cho nhân viên bạn quản lý' : ''} />
               ) : null}
               {nsOn || role === 'admin' ? (
-                <SupplierScope st={ns} all={nsAll} sel={nsSel} onAll={setNsAll} onSel={setNsSel} seller={nsSeller} onSeller={setNsSeller} onRetry={() => setNsTry(n => n + 1)}
+                <SupplierScope st={ns} all={nsAll} sel={nsSel} onAll={setNsAll} onSel={setNsSel} seller={nsSeller} onSeller={setNsSeller} selfOK={nsSelf} onSelfOK={setNsSelf} onRetry={() => setNsTry(n => n + 1)}
                   unlimited={!nsOn} moved={nsOn && ctMoved}
                   note={isSubAdmin ? (isEdit ? 'Admin phụ: chỉ mở được các nhà cung cấp bạn đang được mở.'
                     : 'Admin phụ: tài khoản mới nhận đúng phạm vi nhà cung cấp của bạn; chỉ mở được các nhà cung cấp bạn đang được mở.') : ''} />

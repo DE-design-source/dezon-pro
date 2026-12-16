@@ -186,6 +186,15 @@ export async function askCreateProject() {
   } catch (e) { if (!isAuth(e)) toast('Lỗi: ' + errMsg(e)); return null }
 }
 
+/* Duyệt dự án do tài khoản nhà cung cấp tạo (phiếu IT #118): nhân sự Dezon bấm Duyệt trên thẻ "Chờ duyệt"; máy chủ kiểm quyền */
+export async function approveSupplierProject(x) {
+  try {
+    await api.approveProject(x.maDA)
+    await reloadProjects()
+    toast('Đã duyệt dự án "' + (x.ten || x.maDA) + '"')
+  } catch (e) { if (!isAuth(e)) toast('Lỗi: ' + errMsg(e)) }
+}
+
 /* Trang "Nhập dự án" (Danh sách dự án): đủ trường như trang chi tiết -> dự án vừa nhập, null nếu lỗi / thiếu tên.
    Khác "Tạo dự án" của Bảng điều khiển: chỉ thêm vào danh sách, KHÔNG mở thành dự án đang làm (cur giữ nguyên).
    opts.open (nút "Tạo BOQ từ Dezon Pro"): tạo như Bảng điều khiển - mở luôn thành dự án đang làm */
@@ -209,7 +218,7 @@ export async function importProjectForm(f, opts) {
     let p
     if (opts && opts.open) p = await createProject(d)
     else { p = await api.createProject(d); await reloadProjects() }
-    toast((opts && opts.open ? 'Đã tạo dự án "' : 'Đã nhập dự án "') + d.ten + '"')
+    toast((opts && opts.open ? 'Đã tạo dự án "' : 'Đã nhập dự án "') + d.ten + '"' + (p && p.choDuyet ? ' - đang chờ nhân sự Dezon duyệt' : ''))
     return p
   } catch (e) { if (!isAuth(e)) toast('Lỗi: ' + errMsg(e)); return null }
 }

@@ -43,6 +43,9 @@ export const projectExcelParse = (base64, ext, signal) => post('/projects/excel-
 export const updateProject = (maDA, fields, signal) => patch('/projects/' + enc(maDA), fields || {}, signal)
 export const deleteProject = (maDA, signal) => del('/projects/' + enc(maDA), signal)
 export const duplicateProject = (maDA, opts, signal) => post('/projects/' + enc(maDA) + '/duplicate', opts || {}, signal)
+/* Tài khoản nhà cung cấp (phiếu IT #118): dự án đề xuất -> {supplierAccount, projects}; duyệt dự án nhà cung cấp tạo -> dự án */
+export const getProjectSuggestions = signal => get('/project-suggestions', null, signal)
+export const approveProject = (maDA, signal) => post('/projects/' + enc(maDA) + '/approve', {}, signal)
 export const getProjData = (maDA, signal) => get('/projects/' + enc(maDA) + '/data', null, signal)
 /* an (tuỳ chọn): các nhóm số máy chủ đã che (_an) khi đọc giá trị này -> máy chủ giữ số đang lưu của các nhóm đó */
 export const setProjData = (maDA, khoa, giaTri, signal, an) =>
@@ -130,6 +133,14 @@ export const exportBaoGia = (maDA, cols, format, nodes, phanTho, anMuc, tong, or
 export const sendPurchaseRequest = (order, signal) => post('/purchase-orders', order || {}, signal)
 export const getPurchaseOrders = (maDA, signal) => get('/projects/' + enc(maDA) + '/purchase-orders', null, signal)
 export const setPurchaseStatus = (code, status, signal) => patch('/purchase-orders/' + enc(code) + '/status', { status }, signal)
+/* Quản lý đơn hàng (phiếu IT #116, #117): tài khoản nhà cung cấp chỉ thấy đơn của mình, admin thấy mọi đơn.
+   list -> {orders, summary: {tongDon, doanhThu, daThu, congNo}, suppliers, statuses, seller}; detail -> dòng đơn + items + payments */
+export const listSupplierOrders = signal => get('/supplier-orders', null, signal)
+export const getSupplierOrder = (code, signal) => get('/supplier-orders/' + enc(code), null, signal)
+export const setSupplierOrderStatus = (code, status, signal) => patch('/supplier-orders/' + enc(code) + '/status', { status }, signal)
+export const addSupplierPayment = (code, p, signal) => post('/supplier-orders/' + enc(code) + '/payments',
+  { amount: p && p.amount, date: (p && p.date) || '', note: (p && p.note) || '' }, signal)
+export const deleteSupplierPayment = (code, id, signal) => del('/supplier-orders/' + enc(code) + '/payments/' + enc(id), signal)
 export const sendDeXuat = (dx, signal) => post('/proposals', dx || {}, signal)
 export const getDeXuatList = (maDA, signal) => get('/projects/' + enc(maDA) + '/proposals', null, signal)
 export const getDeXuat = (ma, signal) => get('/proposals/' + enc(ma), null, signal)
@@ -192,7 +203,12 @@ export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id)
 /* Giá theo nhà cung cấp (N47): {all, suppliers: [tên NCC, "" = Chưa ghi NCC], options: [NCC đang có trên sản phẩm, "" đứng đầu]} */
 export const getUserSupplierAccess = (id, signal) => get('/users/' + enc(id) + '/supplier-access', null, signal)
 export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access',
-  { all: !!(v && v.all), suppliers: (v && v.suppliers) || [], ...(v && v.supplierAccount != null ? { supplierAccount: !!v.supplierAccount } : {}) }, signal)
+  { all: !!(v && v.all), suppliers: (v && v.suppliers) || [], ...(v && v.supplierAccount != null ? { supplierAccount: !!v.supplierAccount } : {}),
+    ...(v && v.selfApprove != null ? { selfApprove: !!v.selfApprove } : {}) }, signal)
+/* Đơn vị thiết kế của tài khoản nhà cung cấp (phiếu IT #115): {supplierAccount, suppliers: [NCC đã mở], kts: [tên chọn thêm], studio: [tên chọn thêm]};
+   PUT ghi đè danh sách chọn thêm (chỉ tài khoản nhà cung cấp) */
+export const getMyDesigners = signal => get('/access/me/designers', null, signal)
+export const setMyDesigners = (v, signal) => put('/access/me/designers', { kts: (v && v.kts) || [], studio: (v && v.studio) || [] }, signal)
 /* Vai trò tự tạo (chỉ super, dùng chung mọi công ty): {roles: [{id, name, baseRole, grants, sortOrder, userIds}]}.
    baseRole cố định sau khi tạo; quyền thực của tài khoản theo vai trò = trần công ty ∩ grants của vai trò */
 export const listRoles = signal => get('/access/roles', null, signal)

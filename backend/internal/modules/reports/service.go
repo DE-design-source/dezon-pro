@@ -181,7 +181,7 @@ func tenNganh(r *omap.Map) string {
 	if s, ok := protoMuc(ng); ok {
 		return s
 	}
-	return categories.Muc(ng)
+	return categories.MucSP(ng, r.Val("hang_muc")) // ct có hạng mục CB / tủ điện -> "CB - tủ điện" (3.2.6.3)
 }
 
 // setAdd = obj[k] = 1 trên object thường của JS: gán "__proto__" bằng một số không tạo khoá.

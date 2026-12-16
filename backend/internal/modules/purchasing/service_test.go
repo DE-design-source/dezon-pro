@@ -598,7 +598,7 @@ func TestRegister(t *testing.T) {
 	if len(reg.Names()) != len(want) {
 		t.Errorf("số hàm rpc = %d", len(reg.Names()))
 	}
-	if g := reg.GoRoutes(); len(g) != 2 || g[0].Name != "getMyDeXuat" || g[0].Method != "GET" || g[0].Path != "/my-proposals/:code" || g[0].Perm != rpc.Login ||
+	if g := reg.GoRoutes(); len(g) != 7 || g[0].Name != "getMyDeXuat" || g[0].Method != "GET" || g[0].Path != "/my-proposals/:code" || g[0].Perm != rpc.Login ||
 		g[1].Name != "purchaseOverview" || g[1].Method != "GET" || g[1].Path != "/purchase-overview" || g[1].Perm != rpc.Login {
 		t.Errorf("route chỉ bản Go: %+v", g)
 	}

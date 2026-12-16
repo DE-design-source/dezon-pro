@@ -65,6 +65,12 @@ type nccScope struct {
 	viewer string
 	open   map[string]bool
 	seller bool // tài khoản nhà cung cấp: bỏ hẳn dòng sản phẩm bị ẩn giá (ownerRules.HidesRow)
+	selfOK bool // tài khoản nhà cung cấp được tự duyệt sản phẩm của nhà cung cấp đã mở (tu_duyet_sp, migration 0093, phiếu IT #114)
+}
+
+// owns: nhà cung cấp ncc (khác rỗng) nằm trong danh sách đã mở của người xem.
+func (n *nccScope) owns(ncc string) bool {
+	return n != nil && strings.TrimSpace(ncc) != "" && n.open[nccNorm(ncc)]
 }
 
 // hides: khoá chủ key là của sản phẩm (contracts.OwnerNcc), người tạo khác người xem, nhà cung cấp chưa mở.
@@ -94,6 +100,7 @@ func (n *nccScope) denied(tab, key, item, action string) bool {
 type nccRow struct {
 	has, all bool
 	seller   bool // tai_khoan_ncc
+	selfOK   bool // tu_duyet_sp (migration 0093; thiếu khoá = bật)
 	list     []string
 	open     map[string]bool
 }
@@ -115,6 +122,7 @@ func (s *Service) nccState(ctx context.Context, uid, ct string) (nccRow, error) 
 	out := nccRow{open: map[string]bool{}}
 	if r != nil {
 		out.has, out.all, out.seller = true, r.Val("tat_ca_ncc") == true, r.Val("tai_khoan_ncc") == true
+		out.selfOK = r.Val("tu_duyet_sp") != false
 		arr, _ := r.Val("ds_ncc").([]any)
 		raw := make([]string, 0, len(arr))
 		for _, x := range arr {
@@ -138,6 +146,18 @@ func (s *Service) nccOfActor(ctx context.Context, a *actor.Actor) (nccRow, error
 		return nccRow{all: true}, nil
 	}
 	return s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+}
+
+// SupplierAccountOf (contracts.SupplierAccountReader): phạm vi tài khoản nhà cung cấp của người đang đăng nhập.
+func (s *Service) SupplierAccountOf(ctx context.Context, a *actor.Actor) (bool, bool, []string, error) {
+	if a == nil || a.IsAdmin() || a.Mod {
+		return false, true, nil, nil
+	}
+	st, err := s.nccOfActor(ctx, a)
+	if err != nil {
+		return false, false, nil, err
+	}
+	return st.seller, st.all, st.list, nil
 }
 
 // nccClean: bỏ khoảng trắng đầu cuối, bỏ lặp (không phân biệt hoa thường, giữ cách viết gặp trước), "" đứng đầu, còn lại theo chữ thường.
@@ -183,13 +203,13 @@ func (s *Service) SupplierAccess(ctx context.Context, a *actor.Actor, id string)
 
 func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, error) {
 	ct, uid := jsval.Str(u.Val("cong_ty_id")), jsval.Str(u.Val("id"))
-	all, seller, list := true, false, []string{}
+	all, seller, selfOK, list := true, false, false, []string{}
 	if r := roleOf(u); r != "admin" && r != "super" {
 		st, err := s.nccState(ctx, uid, ct)
 		if err != nil {
 			return nil, err
 		}
-		all, seller, list = st.all, st.seller, st.list
+		all, seller, selfOK, list = st.all, st.seller, st.selfOK, st.list
 	}
 	opts := []string{""}
 	if s.ncc != nil && ct != "" {
@@ -206,7 +226,39 @@ func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, erro
 		}
 		opts = nccClean(opts)
 	}
-	return omap.Of("all", all, "suppliers", strsOut(list), "options", strsOut(opts), "supplierAccount", seller), nil
+	out := omap.Of("all", all, "suppliers", strsOut(list), "options", strsOut(opts), "supplierAccount", seller)
+	if seller { // phiếu IT #114: chỉ tài khoản nhà cung cấp mới có cờ tự duyệt sản phẩm
+		out.Set("selfApprove", selfOK)
+	}
+	return out, nil
+}
+
+// selfApproveSaver: tuỳ chọn của SupplierRepository (pgRepo cài): ghi cờ tự duyệt sản phẩm (tu_duyet_sp, migration 0093) lên dòng đã có.
+type selfApproveSaver interface {
+	SaveSupplierSelfApprove(ctx context.Context, congTyID, uid string, on bool) error
+}
+
+// SetSupplierAccessFull: SetSupplierAccess + cờ tự duyệt sản phẩm của tài khoản nhà cung cấp (phiếu IT #114). selfApprove không phải
+// bool (thiếu / null) = giữ cờ đang lưu; kho không cài selfApproveSaver thì bỏ qua cờ.
+func (s *Service) SetSupplierAccessFull(ctx context.Context, a *actor.Actor, id string, all, suppliers, seller, selfApprove any) (*omap.Map, error) {
+	out, err := s.SetSupplierAccess(ctx, a, id, all, suppliers, seller)
+	if err != nil {
+		return nil, err
+	}
+	on, ok := selfApprove.(bool)
+	sv, can := s.ncc.(selfApproveSaver)
+	if !ok || !can {
+		return out, nil
+	}
+	u, err := s.targetUser(ctx, a, id, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := sv.SaveSupplierSelfApprove(ctx, jsval.Str(u.Val("cong_ty_id")), jsval.Str(u.Val("id")), on); err != nil {
+		return nil, nccMigErr(err)
+	}
+	reqcache.Forget(ctx, nccCacheKey)
+	return s.supplierOut(ctx, u)
 }
 
 // SetSupplierAccess: đặt giá theo nhà cung cấp của tài khoản id (nhân viên / Admin phụ; admin công ty / super -> 400). all: bool;

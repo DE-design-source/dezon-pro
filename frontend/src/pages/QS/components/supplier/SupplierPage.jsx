@@ -20,6 +20,7 @@ import { MrootPortal } from '../common/Mroot'
 import { spAddToProject } from '../products/list/spActions'
 import { useNccInfo, nccKey_, IntroTab, PartnerTab, CatalogueTab, DeleteSupplierButton } from './SupplierInfo'
 import SupplierCreateDlg from './SupplierCreateDlg'
+import { LOAI_NCC, loaiOf_, loaiLabel_, tags_, hrefOf_, isDezon_ } from './nccFields'
 import { logoBg_ } from './logoBg'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
@@ -233,6 +234,7 @@ export default function SupplierPage() {
   const { products, projects, panelVisible } = useQs()
   const [q, setQ] = useState('')
   const [nganhF, setNganhF] = useState({})
+  const [loaiF, setLoaiF] = useState('')        // lọc Loại tài khoản (phiếu IT #123): '' tất cả · Supplier · Brand · '-' chưa phân loại
   const [open, setOpen] = useState(false)
   const [ddq, setDdq] = useState('')            // ô tìm trong danh sách Ngành hàng
   const [view, setViewSt] = useState(vGet)
@@ -302,8 +304,13 @@ export default function SupplierPage() {
 
   const qq = q.trim().toLowerCase()
   const nSel = Object.keys(nganhF)
-  const shown = sups.filter(o => (!qq || o.ten.toLowerCase().indexOf(qq) >= 0 || Object.keys(o.dist).some(d => d.toLowerCase().indexOf(qq) >= 0))
-    && (!nSel.length || nSel.some(n => o.nganh[n] != null)))
+  const hsOf = o => (NI.info || {})[o.ten] || {}
+  const loaiCnt = { '-': 0 }
+  sups.forEach(o => { const l = loaiOf_(hsOf(o)) || '-'; loaiCnt[l] = (loaiCnt[l] || 0) + 1 })
+  const shown = sups.filter(o => (!qq || o.ten.toLowerCase().indexOf(qq) >= 0 || Object.keys(o.dist).some(d => d.toLowerCase().indexOf(qq) >= 0)
+      || String(hsOf(o).tenCongTy || '').toLowerCase().indexOf(qq) >= 0)
+    && (!nSel.length || nSel.some(n => o.nganh[n] != null))
+    && (!loaiF || (loaiOf_(hsOf(o)) || '-') === loaiF))
   const nganhCnt = {}
   sups.forEach(o => Object.keys(o.nganh).forEach(n => { nganhCnt[n] = (nganhCnt[n] || 0) + 1 }))
 
@@ -320,10 +327,12 @@ export default function SupplierPage() {
     setCreating(false); setQ(''); setNganhF({}); setDetail(key)
     return true
   }
-  const createDlg = <SupplierCreateDlg open={creating} onClose={() => setCreating(false)} onSave={taoNcc} exists={trung} />
+  // gợi ý ô Ngành hàng của hộp Tạo / Sửa: tên ngành trên cây hạng mục của các nhà cung cấp + ngành đã nhập tay
+  const nganhSugg = [...new Set([...Object.keys(nganhCnt).map(nodeName), ...Object.values(NI.info || {}).flatMap(h => tags_(h && h.nganhHang))].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'))
+  const createDlg = <SupplierCreateDlg open={creating} onClose={() => setCreating(false)} onSave={taoNcc} exists={trung} lhOff={useItemOff()('dsncc', 'lienHe')} sugg={nganhSugg} />
 
   const ds = detail ? sups.find(o => o.ten === detail) : null
-  if (ds) return <SupplierDetail o={ds} projs={projOf[qbNorm_(ds.ten)] || []} statDone={statDone} nErr={nErr} onBack={() => setDetail('')} L={L} canEdit={canEdit} />
+  if (ds) return <SupplierDetail o={ds} projs={projOf[qbNorm_(ds.ten)] || []} statDone={statDone} nErr={nErr} onBack={() => setDetail('')} L={L} canEdit={canEdit} sugg={nganhSugg} />
 
   return (
     <div className="qs-sup">
@@ -365,6 +374,12 @@ export default function SupplierPage() {
             <b>{nCol}</b>
           </label>
         )}
+        <div className="qs-pg-mod qs-pg-views qs-sup-loaif" role="group" aria-label="Lọc loại tài khoản">
+          {[['', 'Tất cả', sups.length], ...LOAI_NCC.map(r => [r[0], r[1], loaiCnt[r[0]] || 0]), ['-', 'Chưa phân loại', loaiCnt['-']]].map(r => (
+            <button type="button" key={r[0] || 'all'} className={loaiF === r[0] ? 'on' : ''} title={r[0] ? 'Chỉ hiện nhà cung cấp loại ' + r[1] : 'Mọi loại tài khoản'}
+              onClick={() => setLoaiF(r[0])}><span>{r[1]}</span><small>{r[2]}</small></button>
+          ))}
+        </div>
         <span className="qs-pg-n">{shown.length} nhà cung cấp</span>
         {canEdit && (
           <div className="qs-pg-acts">
@@ -407,9 +422,9 @@ export default function SupplierPage() {
                 )}
                 {/* Module 3: thông tin (tên, gạch ngang, ngành hàng, số liệu, giá) */}
                 <div className="qs-sup-body">
-                  <div className="qs-sup-name">{view === 'logo' && logo && <img className="mini" src={mediaUrl(logo)} alt="" />}{o.ten}</div>
+                  <div className="qs-sup-name">{view === 'logo' && logo && <img className="mini" src={mediaUrl(logo)} alt="" />}{o.ten}{(l => l ? <span className={'qs-sup-loai ' + (l === 'Brand' ? 'b' : 's')}>{loaiLabel_(l)}</span> : null)(loaiOf_(hsOf(o)))}</div>
                   <hr className="qs-sup-hr" />
-                  <div className="qs-sup-tags">{ngs.length ? ngs.map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}</div>
+                  <div className="qs-sup-tags">{ngs.length ? ngs.map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : tags_(hsOf(o).nganhHang).length ? tags_(hsOf(o).nganhHang).map(n => <span key={n}>{n}</span>) : <i>Chưa rõ ngành hàng</i>}</div>
                   <div className="qs-sup-meta">{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{statDone ? pj.length : nErr ? '?' : '…'}]</b> dự án</span></div>
                   {giaOn && o.sp.length > 0 && <div className="qs-sup-price" title={o.max > 0 || !o.an ? undefined : NO_GIA}>{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : o.an ? '—' : 'Chưa có giá'}</div>}
                 </div>
@@ -442,7 +457,7 @@ function SpActs({ p, cur, has, onMulti, compact }) {
 }
 /* Tab con -> mục quyền (N21 cấp 4) */
 const TAB_ITEM = { sp: 'tabSp', pj: 'tabPj', dist: 'tabDist', intro: 'tabIntro', partner: 'tabPartner', cat: 'tabCat' }
-function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
+function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit, sugg }) {
   const off = useItemOff()
   const giaOn = !off('dsncc', 'price'), lhOn = !off('dsncc', 'lienHe'), spOn = !off('dsncc', 'tabSp')
   const { cur, lines } = useQs()
@@ -511,6 +526,8 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
           {L.logos[o.ten] ? <LogoImg src={mediaUrl(L.logos[o.ten])} alt={'Logo ' + o.ten} ini={<span>{o.ten.slice(0, 2).toUpperCase()}</span>} /> : <span>{o.ten.slice(0, 2).toUpperCase()}</span>}
         </div>
         <h1>{o.ten}</h1>
+        {(l => l ? <span className={'qs-sup-loai ' + (l === 'Brand' ? 'b' : 's')}>{loaiLabel_(l)}</span> : null)(loaiOf_(hs))}
+        {isDezon_(hs.linkDezon) && <a className="qs-pd-btn" href={hrefOf_(hs.linkDezon)} target="_blank" rel="noopener noreferrer" title="Mở trang nhà cung cấp trên dezon.vn"><Icon name="link" size={14} /> dezon.vn</a>}
         <LogoPick className="qs-pd-btn" onFile={f => L.upload(o.ten, f)}><Icon name="upload" size={14} /> {L.logos[o.ten] ? 'Đổi logo' : 'Thêm logo'}</LogoPick>
         {L.logos[o.ten] && <button type="button" className="qs-pd-btn" onClick={() => L.remove(o.ten)}><Icon name="x" size={14} /> Xoá logo</button>}
         {canEdit && o.taoTay && !o.sp.length && <DeleteSupplierButton ten={o.ten} onDone={onBack} />}
@@ -642,7 +659,7 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
           ) : <div className="qs-pd-empty">{o.sp.length ? 'Sản phẩm chưa ghi nhà phân phối.' : 'Chưa có sản phẩm nên chưa có nhà phân phối.'}</div>}
         </div>
       )}
-      {tab === 'intro' && <div className="qs-pd-sec"><IntroTab key={o.ten} ten={o.ten} d={hs} onSave={saveHs} /></div>}
+      {tab === 'intro' && <div className="qs-pd-sec"><IntroTab key={o.ten} ten={o.ten} d={hs} onSave={saveHs} sugg={sugg} /></div>}
       {tab === 'partner' && <div className="qs-pd-sec"><PartnerTab ten={o.ten} d={hs} onSave={saveHs} projs={projs} /></div>}
       {tab === 'cat' && <div className="qs-pd-sec"><CatalogueTab key={o.ten} ten={o.ten} d={hs} onSave={saveHs} sp={o.sp} /></div>}
     </div>

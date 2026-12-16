@@ -60,6 +60,21 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã phiếu đề xuất (CK-... / TT-...)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "purchaseOverview", Method: "GET", Path: "/purchase-overview", Perm: rpc.Login,
 		Tag: "Mua hàng", Summary: "Mọi đơn mua hàng và phiếu đề xuất của công ty kèm chi tiết, đọc gộp 1 lần (đơn có thêm maDA)"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "supplierOrders", Method: "GET", Path: "/supplier-orders", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Quản lý đơn hàng: đơn mua hàng gửi tới nhà cung cấp (tài khoản NCC: chỉ NCC của mình; admin: mọi đơn) kèm đã trả, công nợ, tổng hợp"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "supplierOrder", Method: "GET", Path: "/supplier-orders/:code", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Chi tiết 1 đơn ở Quản lý đơn hàng: dòng sản phẩm + các lần thanh toán",
+		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã đơn (MH-...)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "supplierOrderStatus", Method: "PATCH", Path: "/supplier-orders/:code/status", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Nhà cung cấp / admin đổi trạng thái xử lý đơn (Mới, Đã xác nhận, Đang giao, Đã giao, Huỷ)",
+		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã đơn (MH-...)"}, {Name: "status", In: "body", Desc: "Trạng thái mới"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "supplierOrderPay", Method: "POST", Path: "/supplier-orders/:code/payments", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Ghi nhận 1 lần thanh toán của đơn (không vượt công nợ còn lại)",
+		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã đơn (MH-...)"}, {Name: "amount", In: "body", Desc: "Số tiền (VND, > 0)"},
+			{Name: "date", In: "body", Desc: "Ngày thanh toán YYYY-MM-DD (trống = hôm nay)"}, {Name: "note", In: "body", Desc: "Ghi chú, tối đa 500 ký tự"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "supplierOrderPayDelete", Method: "DELETE", Path: "/supplier-orders/:code/payments/:pid", Perm: rpc.Login,
+		Tag: "Mua hàng", Summary: "Xoá 1 lần thanh toán ghi nhầm",
+		Fields: []rpc.GoField{{Name: "code", In: "path", Desc: "Mã đơn (MH-...)"}, {Name: "pid", In: "path", Desc: "Id lần thanh toán"}}})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A), gọi đúng các phương thức mà cổng rpc gọi.
@@ -132,6 +147,29 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	dx.POST("/:code/resolve", admin, s.accMW("approve", "Mua hàng", accMua), func(c *gin.Context) {
 		r, err := s.ResolveDeXuat(c.Request.Context(), actor.FromGin(c), c.Param("code"), bodyKey(c, "approve"))
+		response.Result(c, r, err)
+	})
+
+	// Quản lý đơn hàng (phiếu IT #116, #117, service_supplier_orders.go): quyền kiểm trong service (tài khoản NCC hoặc admin)
+	so := v1.Group("/supplier-orders", login)
+	so.GET("", func(c *gin.Context) {
+		r, err := s.SupplierOrders(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	so.GET("/:code", func(c *gin.Context) {
+		r, err := s.SupplierOrder(c.Request.Context(), actor.FromGin(c), c.Param("code"))
+		response.Result(c, r, err)
+	})
+	so.PATCH("/:code/status", func(c *gin.Context) {
+		r, err := s.SetSupplierOrderStatus(c.Request.Context(), actor.FromGin(c), c.Param("code"), bodyKey(c, "status"))
+		response.Result(c, r, err)
+	})
+	so.POST("/:code/payments", func(c *gin.Context) {
+		r, err := s.AddSupplierPayment(c.Request.Context(), actor.FromGin(c), c.Param("code"), middleware.Body(c))
+		response.Result(c, r, err)
+	})
+	so.DELETE("/:code/payments/:pid", func(c *gin.Context) {
+		r, err := s.DeleteSupplierPayment(c.Request.Context(), actor.FromGin(c), c.Param("code"), c.Param("pid"))
 		response.Result(c, r, err)
 	})
 }

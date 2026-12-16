@@ -195,11 +195,16 @@ func (s *Service) RequestProjectEdit(ctx context.Context, a *actor.Actor, maDA a
 
 // notifyDuyet: báo admin đang hoạt động + tài khoản có quyền da_duyet (trừ chính người gửi). Lỗi chỉ ghi log.
 func (s *Service) notifyDuyet(ctx context.Context, a *actor.Actor, id any, body, lyDo string) {
-	if s.notifier == nil {
-		return
-	}
 	if lyDo != "" {
 		body += ": " + lyDo
+	}
+	s.notifyNguoiDuyet(ctx, a, "project_edit_request", "Yêu cầu sửa thông tin dự án", body, id)
+}
+
+// notifyNguoiDuyet: gửi thông báo loại kind tới admin đang hoạt động + tài khoản có quyền da_duyet (trừ a).
+func (s *Service) notifyNguoiDuyet(ctx context.Context, a *actor.Actor, kind, title, body string, id any) {
+	if s.notifier == nil || a == nil {
+		return
 	}
 	sent := map[string]bool{jsval.ToString(a.UID): true}
 	send := func(uid any) {
@@ -208,7 +213,7 @@ func (s *Service) notifyDuyet(ctx context.Context, a *actor.Actor, id any, body,
 			return
 		}
 		sent[k] = true
-		s.notifier.Notify(ctx, uid, "project_edit_request", "Yêu cầu sửa thông tin dự án", body, id)
+		s.notifier.Notify(ctx, uid, kind, title, body, id)
 	}
 	if s.admins != nil {
 		if ads, err := s.admins.ActiveAdmins(ctx); err == nil {

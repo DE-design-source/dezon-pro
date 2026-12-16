@@ -390,7 +390,8 @@ export async function spLoadPerm_(signal) {
     api.spMyPerms(signal).then(r => r || { edit: true, duyet: true }, e => { abort(e); return { edit: true, duyet: true } }),
     api.getSpApprovalRights(signal).then(r => r || {}, e => { abort(e); return {} }),
   ])
-  return { ...pm, duyetSp: rt.duyet === true, giaoDuyet: rt.giaoDuyet === true }
+  /* nccOnly: tài khoản nhà cung cấp chỉ duyệt được sản phẩm của NCC mình (phiếu IT #114; máy chủ chặn sản phẩm khác) */
+  return { ...pm, duyetSp: rt.duyet === true, giaoDuyet: rt.giaoDuyet === true, nccOnly: rt.nccOnly === true }
 }
 
 /* Combo của 1 SP (dùng chung cho dòng mở combo và modal chi tiết) */

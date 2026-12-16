@@ -630,3 +630,9 @@ html[data-theme="dark"] .qs-pd-bbtn.primary, html[data-theme="dark"] .qs-pd-bbtn
 .qs-pd-hs{border:none; background:none; padding:0; font:inherit; color:var(--dash-accent); cursor:pointer; display:inline-flex; align-items:center; gap:4px; text-align:left;}
 .qs-pd-hs:hover{text-decoration:underline;}
 .qs-pd-hs svg{opacity:.6;}
+
+/* Phiếu IT #118: dự án tài khoản nhà cung cấp tạo - nhãn "Chờ duyệt" (góc trên phải) + nút Duyệt cho nhân sự Dezon (dưới nhãn) */
+.qs-pg-cover .qs-pg-pend{position:absolute; right:10px; top:10px; padding:3px 10px; border-radius:12px; background:#F59E0B; color:#fff; font-size:12px; font-weight:700;}
+.qs-pg-cover .qs-pg-apv{position:absolute; right:10px; top:38px; display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border:0; border-radius:12px;
+  background:#fff; color:#0B2545; font-size:12px; font-weight:700; cursor:pointer;}
+.qs-pg-cover .qs-pg-apv:hover{background:#22C55E; color:#fff;}

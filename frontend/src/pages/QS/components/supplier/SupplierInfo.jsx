@@ -7,9 +7,12 @@ import { safeUrl_, qbNorm_ } from '../../lib/format.js'
 import { prodDocs_ } from '../../lib/productFields.js'
 import { denyQs } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+import SupplierCreateDlg from './SupplierCreateDlg'
+import { LIEN_HE, loaiOf_, loaiLabel_, tags_, arr_, hrefOf_ } from './nccFields'
 
 /* 3 tab hồ sơ nhà cung cấp ở trang chi tiết: Giới thiệu · Đối tác ("Được tin dùng bởi") · Catalogue.
-   Dữ liệu công ty 'nccInfo' = {thương hiệu: {gioiThieu, xuatXu, website, dienThoai, email, diaChi,
+   Dữ liệu công ty 'nccInfo' = {thương hiệu: {gioiThieu, xuatXu, website, dienThoai, email, diaChi, loai, tenCongTy, nganhHang, mapLink,
+   linkDezon, ghiChu, lienHeTen, chinhSach, baoGia (phiếu IT #122 #123, xem nccFields.js),
    doiTac: [{ten, loai, link, logo}], catalogue: [{url, name, at}]}} (api.getProjData / setProjData với mã '__cty', như nccLogo). */
 const s_ = v => String(v == null ? '' : v).trim()
 let infoCache = null
@@ -124,68 +127,61 @@ export function DeleteSupplierButton({ ten, onDone }) {
   )
 }
 
-/* ---- Giới thiệu: đoạn giới thiệu bên trái, thẻ thông tin liên hệ bên phải; nút Sửa -> form tại chỗ ---- */
-const INTRO_ALL = [['xuatXu', 'Xuất xứ', 'VD: Đức, Việt Nam'], ['website', 'Website', 'https://…'], ['dienThoai', 'Điện thoại', ''],
-  ['email', 'Email', ''], ['diaChi', 'Địa chỉ / showroom', '']]
-const LIEN_HE = ['dienThoai', 'email', 'diaChi']
-export function IntroTab({ ten, d, onSave }) {
+/* ---- Giới thiệu (phiếu IT #122): đoạn giới thiệu + ghi chú bên trái, thẻ thông tin (loại, công ty, ngành hàng, địa chỉ, link, tệp, liên hệ)
+   bên phải; nút Sửa mở hộp Sửa thông tin (cùng hộp Tạo nhà cung cấp) ---- */
+const INTRO_KV = [['tenCongTy', 'Tên công ty'], ['xuatXu', 'Xuất xứ'], ['diaChi', 'Địa chỉ công ty'], ['mapLink', 'Google Maps', 'url'],
+  ['website', 'Link web nhà cung ứng', 'url'], ['linkDezon', 'dezon.vn', 'url']]
+const LH_KV = [['lienHeTen', 'Họ & tên'], ['email', 'Email', 'mail'], ['dienThoai', 'Số điện thoại']]
+const FILE_KV = [['chinhSach', 'Chính sách hợp tác'], ['baoGia', 'Báo giá sản phẩm']]
+export function IntroTab({ ten, d, onSave, sugg }) {
   const lhOff = useItemOff()('dsncc', 'lienHe')   // N21 cấp 4: không thấy, không ghi các trường liên hệ (patch gộp nên giữ nguyên)
-  const INTRO_F = lhOff ? INTRO_ALL.filter(r => LIEN_HE.indexOf(r[0]) < 0) : INTRO_ALL
-  const [f, setF] = useState(null)
-  const filled = s_(d.gioiThieu) || INTRO_F.some(r => s_(d[r[0]]))
-  const edit = () => { const o = { gioiThieu: s_(d.gioiThieu) }; INTRO_F.forEach(r => { o[r[0]] = s_(d[r[0]]) }); setF(o) }
-  async function save() {
-    const o = {}
-    Object.keys(f).forEach(k => { o[k] = s_(f[k]) })
-    if (await onSave(o)) { setF(null); toast('Đã lưu giới thiệu ' + ten) }
+  const [sua, setSua] = useState(false)
+  const kv = INTRO_KV.filter(r => !(lhOff && LIEN_HE.includes(r[0])))
+  const loai = loaiOf_(d)
+  const ng = tags_(d.nganhHang)
+  const filled = !!(s_(d.gioiThieu) || s_(d.ghiChu) || loai || ng.length || kv.some(r => s_(d[r[0]])) || FILE_KV.some(r => arr_(d[r[0]]).length)
+    || (!lhOff && LH_KV.some(r => s_(d[r[0]]))))
+  async function save({ info }) {
+    if (await onSave(info)) { toast('Đã lưu thông tin ' + ten); return true }
+    return false
   }
-  if (f) {
-    return (
-      <div className="qs-sui-intro editing">
-        <label className="qs-sui-fld wide"><span>Giới thiệu</span>
-          <textarea rows={9} value={f.gioiThieu} autoFocus placeholder={'Lịch sử thương hiệu, thế mạnh, dòng sản phẩm chính của ' + ten + '…'} onChange={e => setF({ ...f, gioiThieu: e.target.value })} />
-        </label>
-        <div className="qs-sui-side">
-          {INTRO_F.map(r => (
-            <label key={r[0]} className="qs-sui-fld"><span>{r[1]}</span>
-              <input value={f[r[0]]} placeholder={r[2]} type={r[0] === 'website' ? 'url' : 'text'} onChange={e => setF({ ...f, [r[0]]: e.target.value })} />
-            </label>
-          ))}
-          <div className="qs-sui-btns">
-            <button type="button" className="qs-pd-btn" onClick={() => setF(null)}>Huỷ</button>
-            <button type="button" className="qs-pd-btn primary" onClick={save}><Icon name="check" size={14} /> Lưu</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const dlg = <SupplierCreateDlg open={sua} onClose={() => setSua(false)} onSave={save} init={d} ten={ten} lhOff={lhOff} sugg={sugg} />
   if (!filled) {
     return (
       <div className="qs-pd-empty qs-sui-empty">
+        {dlg}
         <b>Chưa có giới thiệu về {ten}</b>
-        <button type="button" className="qs-pd-btn primary" onClick={edit}><Icon name="edit" size={14} /> Viết giới thiệu</button>
+        <button type="button" className="qs-pd-btn primary" onClick={() => setSua(true)}><Icon name="edit" size={14} /> Nhập thông tin</button>
       </div>
     )
   }
-  const web = s_(d.website)
+  const val = (r, v) => (r[2] === 'url' ? <a href={hrefOf_(v)} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</a>
+    : r[2] === 'mail' ? <a href={'mailto:' + v}>{v}</a> : v)
+  const row = r => { const v = s_(d[r[0]]); return <div key={r[0]}><dt>{r[1]}</dt><dd className={v ? '' : 'nil'}>{v ? val(r, v) : '—'}</dd></div> }
   return (
     <div className="qs-sui-intro">
+      {dlg}
       <div className="qs-sui-text">
         {s_(d.gioiThieu) ? s_(d.gioiThieu).split(/\n{2,}/).map((pa, i) => <p key={i}>{pa}</p>) : <p className="nil">Chưa có đoạn giới thiệu.</p>}
+        {s_(d.ghiChu) && <><h4 className="qs-sui-sub">Ghi chú</h4><div className="qs-sui-note">{s_(d.ghiChu)}</div></>}
       </div>
       <div className="qs-sui-side">
         <dl className="qs-sui-kv">
-          {INTRO_F.map(r => {
-            const v = s_(d[r[0]])
+          <div><dt>Loại tài khoản</dt><dd className={loai ? '' : 'nil'}>{loai ? <span className={'qs-sup-loai ' + (loai === 'Brand' ? 'b' : 's')}>{loaiLabel_(loai)}</span> : 'Chưa phân loại'}</dd></div>
+          {ng.length > 0 && <div><dt>Ngành hàng</dt><dd><span className="qs-sui-tags">{ng.map(x => <span key={x}>{x}</span>)}</span></dd></div>}
+          {kv.map(row)}
+          {FILE_KV.map(r => {
+            const fl = arr_(d[r[0]])
+            if (!fl.length) return null
             return (
-              <div key={r[0]}><dt>{r[1]}</dt>
-                <dd className={v ? '' : 'nil'}>{!v ? '—' : r[0] === 'website' ? <a href={safeUrl_(/^https?:/i.test(v) ? v : 'https://' + v)} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\//i, '')}</a>
-                  : r[0] === 'email' ? <a href={'mailto:' + v}>{v}</a> : v}</dd>
-              </div>
+              <div key={r[0]}><dt>{r[1]}</dt><dd><span className="fl">{fl.map((x, j) => (
+                <a key={x.url + j} href={isHttp_(x.url) ? hrefOf_(x.url) : safeUrl_(mediaUrl(x.url))} target="_blank" rel="noopener noreferrer" title={x.name}>
+                  <Icon name={isHttp_(x.url) ? 'link' : 'file'} size={13} />{x.name || x.url}</a>))}</span></dd></div>
             )
           })}
         </dl>
-        <button type="button" className="qs-pd-btn" onClick={edit}><Icon name="edit" size={14} /> Sửa giới thiệu</button>
+        {!lhOff && <><h4 className="qs-sui-sub">Thông tin liên hệ</h4><dl className="qs-sui-kv">{LH_KV.map(row)}</dl></>}
+        <button type="button" className="qs-pd-btn" onClick={() => setSua(true)}><Icon name="edit" size={14} /> Sửa thông tin</button>
       </div>
     </div>
   )

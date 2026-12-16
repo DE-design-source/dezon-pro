@@ -4,7 +4,7 @@ package companies
 // database.TenantTables là map của Go (không giữ thứ tự) nên thứ tự của Node (supa.js:34-40) chép lại ở đây;
 // test TestTenantTablesOrder giữ cho danh sách này khớp với map đó.
 var tenantTablesOrder = []string{
-	"du_an", "db_bao_gia", "khai_toan", "db_san_pham", "db_san_pham_history",
+	"du_an", "db_bao_gia", "khai_toan", "db_san_pham", "db_san_pham_history", "thanh_toan_ncc",
 	"don_mua_hang", "chi_tiet_mua_hang", "notifications", "delete_requests",
 	"audit_log", "sp_combo", "sp_yeu_thich", "cong_tac",
 	"de_xuat", "chi_tiet_de_xuat_ck", "chi_tiet_de_xuat_tt", "cong_tac_history",

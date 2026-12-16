@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-12-15 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-16 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -105,6 +105,8 @@
 | [N57](#n57) | Ngành Cửa nội thất (cửa giấu khuôn + phụ kiện cửa, đề mục 3.2.8.2) theo file mẫu An Cường: Nhập dữ liệu, Danh sách sản phẩm, Bóc tách | 🟡 | [N57](#n57): thử trên app, deploy |
 | [N55](#n55) | Phân loại người dùng (Tổ chức / Cá nhân / Người dùng cuối, mỗi công ty một loại): nhãn, lọc, thống kê, gói tính năng mặc định theo loại, trang Đăng ký tự phục vụ | 🟡 | [N55](#n55): duyệt giao diện, làm máy chủ (cột phân loại, route đăng ký), deploy |
 | [N58](#n58) | Trang riêng cho khách mua hàng (Người dùng cuối) | ⬜ | [N58](#n58) |
+| [N59](#n59) | Quản lý đơn hàng cho tài khoản nhà cung cấp: trạng thái đơn, thanh toán, công nợ (phiếu IT #116, #117) | 🟡 | [N59](#n59): thử trên app, deploy, tồn kho |
+| [N60](#n60) | Tài khoản nhà cung cấp tự duyệt sản phẩm của mình; Danh sách dự án của NCC + Dự án đề xuất + dự án NCC tạo chờ Dezon duyệt (phiếu IT #114, #118) | 🟡 | [N60](#n60): thử trên app, deploy |
 | [N6](#xong-n6) | Kinh doanh, Quản lý thiết kế, Quản lý dự án chạy dữ liệu thật (API Go + PostgreSQL), liên kết với nhau | 🟡 | [N6](#n6): thử trên dữ liệu thật, phần còn dữ liệu mẫu |
 | [N8](#xong-n8) | Chat realtime MVP: đăng nhập số điện thoại + OTP, danh bạ, kết bạn, chat 1-1 / nhóm, đã gửi / đã nhận / đã xem, online, đang soạn tin, push | 🟡 | [N8](#n8): thấy thông báo push trên Chrome thường, người dùng thử, triển khai production; [N8.1](#n8-1) SMS thật, [N8.2](#n8-2) FCM / APNs, [N8.3](#n8-3) giai đoạn 2-3 (giai đoạn 2 đã code: tệp, trả lời / chuyển tiếp / thu hồi / sửa, reaction, tìm kiếm, đa thiết bị + QR - còn thử trên trình duyệt; còn gọi, E2E), [N8.4](#n8-4) đăng nhập / kết bạn bằng email, [N8.5](#n8-5) chat nhóm nâng cao (đã code, còn thử trên trình duyệt) |
 
@@ -194,6 +196,8 @@
 | <a id="n57"></a>N57 | Ngành Cửa nội thất (khoá `cua`, đề mục 3.2.8.2 của cây hạng mục) theo file `Du_Lieu_Mau_Cua_Giau_Khuon_An_Cuong.xlsx`: 2 hạng mục Cửa nội thất / Phụ kiện cửa, thông số ở `cua-spec.js` (nhãn trùng ngành khác dùng chung cột cũ, 13 cột mới ở bảng `product_door_specs`, migration 0090, view `product_catalog`), trục biến thể theo cột "Biến thể n" của file; file mẫu `GET /api/v1/product-templates/cua` (mỗi hạng mục 1 sheet), nhập được nguyên file An Cường (2 sheet, Mã SKU, Link Catalogue, Thời gian bảo hành đổi ra số năm, Cửa nội thất mặc định đơn vị Bộ); Danh sách SP có bộ cột, sửa SP, tạo nhanh biến thể; Bóc tách 3.2.8.2 có bộ lọc thông số và khối Thông tin sản phẩm. (2026-12-15) Đã code + test Go + build, chưa thử trên app, chưa deploy | User | 🟡 |
 | <a id="n55"></a>N55 | Phân loại người dùng (2026-12-15): mỗi công ty mang một loại (Tổ chức: Nhà cung cấp, Công ty xây dựng, Công ty thiết kế, Công ty thiết kế xây dựng, Công ty khác; Cá nhân = công ty một người: Kiến trúc sư, Nhà thiết kế, QS; Người dùng cuối: Khách mua hàng), danh mục ở `frontend/src/pages/QS/lib/companyTypes.js`. Giao diện đã có ở local: chọn Phân loại khi tạo / sửa công ty (tự điền gói của loại), nhãn loại trên thẻ công ty, lọc và đếm theo nhóm / loại ở Quản lý công ty, gói tính năng mặc định riêng theo loại (mục `newCompany.theoLoai` của mặc định hệ thống, hộp "Đặt gói"), trang Đăng ký `/dang-ky` (link ở màn đăng nhập). Còn lại: người dùng duyệt giao diện; máy chủ lưu `phanLoai` của công ty (migration), route `POST /api/v1/auth/register` (tự kích hoạt hay chờ duyệt: chưa chốt), áp gói theo loại ở máy chủ | Admin | 🟡 |
 | <a id="n58"></a>N58 | Trang riêng cho khách mua hàng (Người dùng cuối của [N55](#n55)): đăng ký, xem sản phẩm / báo giá dành cho khách; hiện trang Đăng ký báo "đang xây dựng" và khoá nút gửi | User | ⬜ |
+| <a id="n59"></a>N59 | Quản lý đơn hàng (phiếu IT #116, #117; 2026-12-16): nút "Đơn hàng" ở đầu trang QS (tài khoản nhà cung cấp + admin công ty), danh sách đơn mua hàng gửi tới nhà cung cấp (máy chủ lọc theo NCC đã mở của tài khoản; admin thấy mọi đơn), băng tổng đơn / doanh thu / đã thu / công nợ, lọc trạng thái / thanh toán / NCC, chi tiết đơn (sản phẩm, đổi trạng thái Mới / Đã xác nhận / Đang giao / Đã giao / Huỷ, ghi nhận / xoá thanh toán). Migration 0094 (`purchase_orders.supplier_status`, bảng `purchase_order_payments`), route `/api/v1/supplier-orders`. Đã code + test Go trên database thử, chưa thử trên app, chưa deploy. Còn lại: tồn kho theo sản phẩm của NCC | User | 🟡 |
+| <a id="n60"></a>N60 | Tài khoản nhà cung cấp (phiếu IT #114, #118; 2026-12-16): (1) tự duyệt / bỏ duyệt sản phẩm của các NCC đã mở (chỉ những sản phẩm đó, đơn lẻ và hàng loạt; máy chủ chặn sản phẩm NCC khác / chưa ghi NCC), cờ "Tự duyệt sản phẩm của nhà cung cấp mình" ở Giá theo nhà cung cấp, mặc định bật (`access_supplier_scopes.can_self_approve`); (2) Danh sách dự án mặc định chỉ dự án của NCC (dòng bóc tách, NCC gắn trên dezon.vn, tự tạo), chế độ "Dự án đề xuất" (`GET /api/v1/project-suggestions`, tóm tắt chỉ đọc, không giá); (3) dự án NCC tạo / sao chép ở trạng thái Chờ duyệt (`projects.is_pending_approval`), chỉ người tạo và nhân sự công ty thấy, admin / super / quyền da_duyet (không phải NCC) bấm Duyệt (`POST /api/v1/projects/:id/approve`), người duyệt được báo khi có dự án mới. Migration 0093. Đã code + test Go, chưa thử trên app, chưa deploy | User | 🟡 |
 ### 2.3 Cần credential 🔑
 
 | Mã | Tính năng | App | Trạng thái |
@@ -223,7 +227,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N59`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N61`), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 
@@ -763,6 +767,7 @@
 #### N11 - Trang Nhà cung cấp
 
 - Tạo nhà cung cấp tay ở QS > Nhà cung cấp: tên, logo, xuất xứ, liên hệ, giới thiệu; thẻ hiện cả khi chưa có sản phẩm; xoá được nhà cung cấp tạo tay chưa có sản phẩm; hộp Tạo nhà cung cấp lớn hơn (2026-12-15, local, chưa deploy) - 🟡 phần còn lại ở 2.2
+- Hồ sơ nhà cung cấp đủ trường như Lark (phiếu IT #122, #123): Loại tài khoản Supplier / Thương hiệu (huy hiệu trên thẻ, lọc ở thanh công cụ), tên công ty, ngành hàng nhiều thẻ, catalogue / chính sách hợp tác / báo giá (tệp hoặc link), địa chỉ + link Google Maps, website, link dezon.vn, ghi chú, liên hệ (họ tên, email, SĐT); hộp Tạo dùng lại để Sửa thông tin ở tab Giới thiệu (2026-12-16, local, chưa chạy thử trên app) - 🟡
 
 <a id="xong-n24"></a>
 #### N24 - QS: nhập toàn bộ dự án từ dezon.vn vào Danh sách dự án

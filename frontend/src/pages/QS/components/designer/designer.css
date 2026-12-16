@@ -250,3 +250,16 @@
 .qs-ntk-chips button.qs-ntk-chipmoi:hover{background:var(--dash-accent-tint);}
 .qs-ntk-dmain .qs-ntk-chips .qs-ntk-chipin{width:200px; height:30px; padding:0 10px; border:1.5px solid var(--dash-accent); border-radius:5px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; outline:none;}
 .qs-pg-head .qs-ntk-dz:disabled{opacity:.55; cursor:default;}
+/* Phiếu IT #124: trang này luôn ghi chữ trên nút băng đầu trang (gallery.css ẩn chữ, chỉ còn icon + số -> khó nhớ) */
+.qs-ntk .qs-pg-head .qs-pg-views button span, .qs-ntk .qs-pg-head .qs-dzi-open .lb{display:inline;}
+.qs-ntk .qs-pg-head .qs-pg-views button{padding:0 12px;}
+.qs-ntk .qs-pg-head .qs-ntk-scope{margin-left:0;}
+@media (min-width:1600px){ .qs-ntk .qs-pg-head{flex-wrap:wrap;} }
+/* tên trên thẻ luôn đậm màu chữ chính; logo studio bớt lề trong cho rõ */
+.qs-ntk-card .nm b{color:var(--text); opacity:1;}
+.qs-ntk-card .av.qs-ntk-lgo img{padding:5%;}
+/* Tài khoản nhà cung cấp (phiếu IT #115): nút thêm / bỏ khỏi danh sách của tôi ở chân thẻ */
+.qs-ntk-pick{align-self:flex-start; display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 12px; border:1px solid var(--dash-accent); border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:12.5px; font-weight:700; cursor:pointer;}
+.qs-ntk-pick:hover{background:var(--dash-accent); color:#fff;}
+.qs-ntk-pick.rm{border-color:var(--border); background:var(--surface); color:var(--text-muted); font-weight:600;}
+.qs-ntk-pick.rm:hover{border-color:var(--danger); background:var(--surface); color:var(--danger);}

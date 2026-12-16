@@ -922,6 +922,7 @@ export default function ProductList() {
           ) : (
             <>
               {!canDuyet && <div className="qspl-vt-note">Bạn chỉ được sửa — sản phẩm sửa xong sẽ chờ người có quyền duyệt</div>}
+              {canDuyet && U.perm && U.perm.nccOnly && <div className="qspl-vt-note">Bạn duyệt được sản phẩm của nhà cung cấp mình - sản phẩm của nhà cung cấp khác hoặc chưa ghi nhà cung cấp vẫn chờ nhân sự Dezon duyệt</div>}
               {/* dải chip cột (mở / đóng bằng nút Cột hiển thị trên thanh công cụ), cuối dải: Hiện tất cả · Cột cơ bản; nút đóng góc phải */}
               {!folded && (
                 <div className="qs-bd-strip qs-bd-colmod qspl-colbox">

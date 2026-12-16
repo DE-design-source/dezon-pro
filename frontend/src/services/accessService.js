@@ -127,6 +127,7 @@ function applies(me) {
    key: khoá tab QS hoặc khoá module. prefer 'qs' (store QS: 'muahang' = tab Mua hàng của QS) / 'page' ('muahang' = trang Mua hàng) */
 export function viewFor(me, key, prefer = 'page') {
   if (!applies(me)) return null
+  if (key === 'dsdon') return me.role === 'admin' || !!A.supplierAccount   // Quản lý đơn hàng (phiếu IT #116, #117): admin hoặc tài khoản nhà cung cấp
   const qsTab = QS_TAB_KEYS.has(key), mod = MODULE_KEYS.has(key)
   if (qsTab && (prefer === 'qs' || !mod)) return tabOk((A.grants.qs || EMPTY)[key], 'view')
   if (mod) return anyTab(A.grants[key], 'view')

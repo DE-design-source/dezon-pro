@@ -149,8 +149,15 @@ func (s *Service) SetSpDuyetGated(ctx context.Context, a *actor.Actor, keys any,
 	if err != nil {
 		return nil, err
 	}
-	if !duyet {
-		return nil, apperr.New(msgKhongDuyet)
+	if !duyet { // tài khoản nhà cung cấp được tự duyệt: chỉ sản phẩm của nhà cung cấp mình (phiếu IT #114, service_approve_ncc.go)
+		x, err := s.nccDuyet(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if x == nil {
+			return nil, apperr.New(msgKhongDuyet)
+		}
+		return s.setSpDuyetNcc(ctx, a, x, keys, approve != false)
 	}
 	return s.SetSpDuyet(ctx, a, keys, approve != false)
 }

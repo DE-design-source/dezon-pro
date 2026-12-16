@@ -19,7 +19,7 @@ func (r *pgRepo) ListProjects(ctx context.Context) ([]*omap.Map, error) {
 }
 
 func (r *pgRepo) ListProjectBriefs(ctx context.Context) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "du_an", database.SelectOpt{Select: "ma_da,ten_du_an,ten_ban_nhap,nguoi_tao", Order: "ngay_tao.desc", Limit: 2000})
+	return r.db.Select(ctx, "du_an", database.SelectOpt{Select: "ma_da,ten_du_an,ten_ban_nhap,nguoi_tao,cho_duyet", Order: "ngay_tao.desc", Limit: 2000})
 }
 
 func (r *pgRepo) FindProject(ctx context.Context, maDA any) ([]*omap.Map, error) {

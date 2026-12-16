@@ -112,6 +112,9 @@ func projToObj(r *omap.Map) *omap.Map {
 			o.Set(p[0], jsval.S(r.Val(p[1])))
 		}
 	}
+	if r.Val("cho_duyet") == true { // chỉ bản Go (phiếu IT #118, supplier_projects.go): dự án nhà cung cấp tạo, chờ nhân sự Dezon duyệt
+		o.Set("choDuyet", true)
+	}
 	return o
 }
 
@@ -218,12 +221,22 @@ func (s *Service) CreateProject(ctx context.Context, data any) (*omap.Map, error
 	if !jsval.Truthy(row.Val("trang_thai")) {
 		row.Set("trang_thai", "Bản nháp")
 	}
+	pending, err := s.choDuyetKhiTao(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pending {
+		row.Set("cho_duyet", true)
+	}
 	res, err := s.repo.InsertProject(ctx, row)
 	if err != nil {
 		return nil, apperr.ColErr(err)
 	}
 	if len(res) == 0 || res[0] == nil {
 		return nil, apperr.New("Cannot read properties of undefined (reading 'ma_da')")
+	}
+	if pending {
+		s.baoDuAnChoDuyet(ctx, res[0])
 	}
 	return projToObj(res[0]), nil
 }
@@ -354,6 +367,15 @@ func (s *Service) DuplicateProjectFor(ctx context.Context, a *actor.Actor, maDA 
 	projRow.Set("ma_da", newMa).Set("ngay_tao", s.now()).Set("cap_nhat", s.now())
 	if u := actorUser(ctx); u != "" { // bản sao: người tạo = người bấm sao chép, không chép của bản gốc
 		projRow.Set("nguoi_tao", u).Set("nguoi_sua", u)
+	}
+	// phiếu IT #118: bản sao không mang trạng thái duyệt của bản gốc; tài khoản nhà cung cấp sao chép -> chờ duyệt
+	projRow.Delete("cho_duyet")
+	projRow.Delete("nguoi_duyet")
+	projRow.Delete("ngay_duyet")
+	if pending, err := s.choDuyetKhiTao(ctx); err != nil {
+		return nil, err
+	} else if pending {
+		projRow.Set("cho_duyet", true)
 	}
 	var ins []*omap.Map
 	err = s.tx(ctx, func(ctx context.Context) error {

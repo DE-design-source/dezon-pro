@@ -68,6 +68,16 @@ func (s *Service) duAnThayTu(ctx context.Context, a *actor.Actor, doc func(conte
 			}
 		}
 	}
+	// phiếu IT #118: nhà cung cấp gắn với dự án trên dezon.vn (nccDezon / spDezon) cũng tính là dự án của nhà cung cấp
+	if err := s.moTheoDezon(ctx, h, mo); err != nil {
+		return nil, false, err
+	}
+	// dự án chờ duyệt (supplier_projects.go): chỉ người tạo thấy
+	for _, p := range rows {
+		if p.Val("cho_duyet") == true && (me == "" || !strings.EqualFold(strings.TrimSpace(jsval.S(p.Val("nguoi_tao"))), me)) {
+			delete(mo, jsval.S(p.Val("ma_da")))
+		}
+	}
 	return mo, true, nil
 }
 

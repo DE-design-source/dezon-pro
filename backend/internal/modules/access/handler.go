@@ -27,6 +27,19 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Quyền thực của tài khoản đang đăng nhập -> {grants, grantable} (grantable: super = mọi quyền, admin và Admin (subadmin) = quyền của mình, nhân viên = {}); " +
 			"module có mục nhỏ bị bỏ thì kèm khoá \"!\" {tab: {mục: [thao tác]}}",
 	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessMyDesigners", Method: "GET", Path: "/access/me/designers", Perm: rpc.Login, Tag: tag,
+		Summary: "Đơn vị thiết kế của tài khoản nhà cung cấp đang đăng nhập (phiếu IT #115) -> {supplierAccount, suppliers: [nhà cung cấp đã mở], " +
+			"kts: [tên chọn thêm], studio: [tên chọn thêm]}; tài khoản khác: supplierAccount = false, mảng rỗng",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessSetMyDesigners", Method: "PUT", Path: "/access/me/designers", Perm: rpc.Login, Tag: tag,
+		Summary: "Ghi đè danh sách kiến trúc sư / studio chọn thêm của tài khoản nhà cung cấp đang đăng nhập (tài khoản khác 403) -> như GET",
+		Fields: []rpc.GoField{
+			{Name: "kts", In: "body", Type: "array", Desc: "tên kiến trúc sư (null / thiếu = [])"},
+			{Name: "studio", In: "body", Type: "array", Desc: "tên studio / công ty thiết kế (null / thiếu = [])"},
+		},
+	})
 	roleGrantsField := rpc.GoField{Name: "grants", In: "body", Type: "object",
 		Desc: `cùng dạng grants của PUT /users/:id/access (null / thiếu = không quyền nào); module không gửi "!" thì giữ danh sách đang lưu`}
 	roleIDField := rpc.GoField{Name: "id", In: "path", Type: "string", Required: true, Desc: "id vai trò"}
@@ -122,6 +135,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Me(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
+	g.GET("/me/designers", func(c *gin.Context) {
+		r, err := s.MyDesigners(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.PUT("/me/designers", func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		r, err := s.SetMyDesigners(c.Request.Context(), actor.FromGin(c), b.Val("kts"), b.Val("studio"))
+		response.Result(c, r, err)
+	})
 	g.GET("/roles", middleware.RequireSuper(), func(c *gin.Context) {
 		r, err := s.Roles(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
@@ -189,7 +211,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			response.Fail(c, 400, msgNccShape)
 			return
 		}
-		r, err := s.SetSupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"), b.Val("supplierAccount"))
+		r, err := s.SetSupplierAccessFull(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"), b.Val("supplierAccount"), b.Val("selfApprove"))
 		response.Result(c, r, err)
 	})
 }

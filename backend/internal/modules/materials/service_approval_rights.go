@@ -50,7 +50,17 @@ func (s *Service) SpApprovalRightsOut(ctx context.Context, a *actor.Actor) (*oma
 	if err != nil {
 		return nil, err
 	}
-	return omap.Of("duyet", duyet, "giaoDuyet", giao), nil
+	out := omap.Of("duyet", duyet, "giaoDuyet", giao)
+	if !duyet { // tài khoản nhà cung cấp tự duyệt sản phẩm của mình (phiếu IT #114): duyet + nccOnly = chỉ sản phẩm của NCC đã mở
+		x, err := s.nccDuyet(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if x != nil {
+			out.Set("duyet", true).Set("nccOnly", true)
+		}
+	}
+	return out, nil
 }
 
 // ChuaDuyet (contracts.ApprovalChecker): mã có trong danh mục của công ty trong ctx mà chưa dòng nào được duyệt.

@@ -425,7 +425,8 @@
    "nha_thau_thi_cong": "contractor",
    "nam_hoan_thien": "completion_year",
    "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by",
-   "gioi_thieu": "introduction"
+   "gioi_thieu": "introduction",
+   "cho_duyet": "is_pending_approval", "nguoi_duyet": "approved_by", "ngay_duyet": "approved_at"
   }
  },
  "du_an_history": {
@@ -545,7 +546,23 @@
    "requester_id": "requester_id",
    "nguoi_duyet": "resolver_name",
    "ngay_duyet": "resolved_at",
-   "cong_ty_id": "company_id"
+   "cong_ty_id": "company_id",
+   "tt_ncc": "supplier_status",
+   "ngay_tt_ncc": "supplier_status_at",
+   "nguoi_tt_ncc": "supplier_status_by"
+  }
+ },
+ "thanh_toan_ncc": {
+  "table": "purchase_order_payments",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ma_don": "order_code",
+   "so_tien": "amount",
+   "ngay_tra": "paid_date",
+   "ghi_chu": "note",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
   }
  },
  "chi_tiet_mua_hang": {
@@ -1878,6 +1895,9 @@
    "tat_ca_ncc": "all_suppliers",
    "ds_ncc": "suppliers",
    "tai_khoan_ncc": "is_supplier_account",
+   "tu_duyet_sp": "can_self_approve",
+   "ntk_kts": "picked_architects",
+   "ntk_studio": "picked_studios",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }

@@ -18,6 +18,7 @@ import '../project/gallery.css'
 import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+import { useAccess } from '../../../../services/accessService'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
    các trường của HS_GROUPS, phongCach[], loaiCT[], phanKhuc[], danhGia (1-5), gioiThieu}] (api.getProjData / setProjData với mã '__cty', như nccInfo) */
@@ -105,6 +106,17 @@ const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const hue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
 const ini_ = t => s_(t).replace(/^(KTS|Ks|Kts)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
 const loaiOf_ = l => (l === 'Kiến trúc sư' ? 'kts' : l === 'Công ty thiết kế' || l === 'Studio thiết kế' ? 'studio' : '')
+const myOf_ = r => ({ suppliers: (r && r.suppliers) || [], kts: (r && r.kts) || [], studio: (r && r.studio) || [] })
+/* Ảnh đại diện / logo trên thẻ: ảnh tải lỗi thì về chữ tắt (không để icon ảnh hỏng mờ trên thẻ - phiếu IT #124) */
+function NtkAv({ o, studio }) {
+  const [bad, setBad] = useState('')
+  const anh = (o.hs && o.hs.anh) || ''
+  return (
+    <span className={'av' + (studio ? ' qs-ntk-lgo' : '')}>
+      {anh && bad !== anh ? <img src={mediaUrl(anh)} alt="" onError={() => setBad(anh)} /> : (ini_(o.ten) || '?')}
+    </span>
+  )
+}
 
 export default function DesignerPage() {
   const { projects, panelVisible, visibleSeq, consumeIntent } = useQs()
@@ -117,6 +129,18 @@ export default function DesignerPage() {
   const off = useItemOff()
   const subs = SUBS.filter(x => !off('dsntk', SUB_ITEM[x[0]]))
   const tongOn = !off('dsntk', 'tong')
+  /* Tài khoản nhà cung cấp (phiếu IT #115): mặc định chỉ hiện KTS / studio đã hợp tác (dự án được thấy - máy chủ đã lọc, đối tác ghi ở
+     hồ sơ nhà cung cấp của mình) + danh sách tự chọn thêm (GET / PUT /access/me/designers); tab "Kiến trúc sư, studio khác" để tìm và chọn thêm */
+  const sa = !!useAccess().supplierAccount
+  const [mine, setMine] = useState(null)        // {suppliers, kts, studio} của tài khoản nhà cung cấp
+  const [scope, setScope] = useState('mine')    // 'mine' | 'other' (chỉ tài khoản nhà cung cấp)
+  useEffect(() => {
+    if (!sa) { setMine(null); return undefined }
+    const ctl = new AbortController()
+    api.getMyDesigners(ctl.signal).then(r => { if (!ctl.signal.aborted) setMine(myOf_(r)) },
+      e => { if (!ctl.signal.aborted) toast('Lỗi tải danh sách đơn vị thiết kế của bạn: ' + ((e && e.message) || e)) })
+    return () => ctl.abort()
+  }, [sa])
   const [sub0, setSubSt] = useState(subGet)
   const sub = !subs.length || subs.some(x => x[0] === sub0) ? sub0 : subs[0][0]
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
@@ -200,8 +224,25 @@ export default function DesignerPage() {
     const nNcc = n < o.projs.length ? (nErr ? '?' : '…') : Object.keys(ncc).length
     return { tong, counted: n, nNcc, ncc: Object.keys(ncc).sort((a, b) => ncc[b] - ncc[a] || a.localeCompare(b, 'vi')), nccN: ncc }
   }
-  const list = t => Object.values(all[t]).sort((a, b) => b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi'))
-  const cnt = { kts: Object.keys(all.kts).length, studio: Object.keys(all.studio).length }
+  /* tài khoản nhà cung cấp: đã hợp tác = có dự án được thấy hoặc ghi là đối tác của nhà cung cấp mình; danh sách của tôi = đã hợp tác + tự chọn thêm */
+  const myD = mine || myOf_(null)
+  const supK = new Set(myD.suppliers.map(x => qbNorm_(s_(x))))
+  const pickK = { kts: new Set(myD.kts.map(x => qbNorm_(s_(x)))), studio: new Set(myD.studio.map(x => qbNorm_(s_(x)))) }
+  const worked = o => o.projs.length > 0 || Object.keys(o.brands).some(b => supK.has(qbNorm_(b)))
+  const inMine = (t, o) => worked(o) || pickK[t].has(o.key)
+  const inScope = (t, o, sc) => !sa || (sc === 'mine') === inMine(t, o)
+  const list = (t, sc = scope) => Object.values(all[t]).filter(o => inScope(t, o, sc)).sort((a, b) => b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi'))
+  const cnt = { kts: list('kts').length, studio: list('studio').length }
+  async function togglePick(t, o) {
+    if (!mine) return
+    const has = pickK[t].has(o.key)
+    const next = { ...mine, [t]: has ? mine[t].filter(x => qbNorm_(s_(x)) !== o.key) : [...mine[t], o.ten] }
+    setMine(next)
+    try {
+      setMine(myOf_(await api.setMyDesigners(next)))
+      toast(has ? 'Đã bỏ ' + o.ten + ' khỏi danh sách của bạn' : 'Đã thêm ' + o.ten + ' vào danh sách của bạn')
+    } catch (e) { setMine(mine); toast('Lỗi lưu danh sách: ' + ((e && e.message) || e)) }
+  }
 
   /* Lưu hồ sơ: trùng tên (không phân biệt hoa thường / dấu) cùng loại với hồ sơ khác thì báo; đổi tên thì trang chi tiết theo tên mới */
   async function saveHs(f) {
@@ -294,6 +335,17 @@ export default function DesignerPage() {
             </button>
           ))}
         </div>
+        {sa && (
+          <div className="qs-pg-mod qs-pg-views qs-ntk-scope" role="tablist" aria-label="Phạm vi đơn vị thiết kế">
+            {[['mine', 'Đã hợp tác', 'checkCircle'], ['other', 'Kiến trúc sư, studio khác', 'search']].map(([k, lb, ic]) => (
+              <button type="button" key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''}
+                title={k === 'mine' ? 'Kiến trúc sư / studio bạn đã hợp tác và đã chọn thêm' : 'Tìm kiến trúc sư / studio khác để thêm vào danh sách của bạn'}
+                onClick={() => { setScope(k); setDetail('') }}>
+                <Icon name={ic} size={14} /><span>{lb}</span><small className="qs-ntk-n">[{list(sub, k).length}]</small>
+              </button>
+            ))}
+          </div>
+        )}
         <button type="button" className="qs-pg-new" title="Tạo hồ sơ kiến trúc sư hoặc studio" onClick={newHs}><Icon name="plus" size={15} stroke={3} />Tạo hồ sơ</button>
         {isAdminRole_(me) && canEdit && (
           <button type="button" className="qs-pg-new qs-dzi-open qs-ntk-dz" disabled={logoBusy} aria-busy={logoBusy}
@@ -303,7 +355,7 @@ export default function DesignerPage() {
         )}
         <div className="qs-pg-search qs-pg-mod">
           <Icon name="search" size={16} />
-          <input placeholder={'Tìm ' + subLb.toLowerCase() + ', dự án…'} value={q} onChange={e => setQ(e.target.value)} />
+          <input placeholder={'Tìm ' + subLb.toLowerCase() + (sa && scope === 'other' ? ' khác…' : ', dự án…')} value={q} onChange={e => setQ(e.target.value)} />
           {q && <button type="button" className="qs-pg-x" title="Xoá" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
         </div>
       </div>
@@ -317,8 +369,8 @@ export default function DesignerPage() {
             return (
               <button type="button" key={o.key} className="qs-ntk-card" style={{ '--h': hue_(o.ten) }} onClick={() => setDetail(o.key)} title={'Xem ' + o.ten}>
                 <div className="hd">
-                  <span className={'av' + (sub === 'studio' ? ' qs-ntk-lgo' : '')}>{o.hs && o.hs.anh ? <img src={mediaUrl(o.hs.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
-                  <div className="nm"><b>{o.ten}</b><span>{[o.hs && s_(o.hs.chucDanh) ? s_(o.hs.chucDanh) : subLb, o.hs && sub === 'kts' ? s_(o.hs.studio) : '', o.hs ? s_(o.hs.khuVuc) : ''].filter(Boolean).join(' · ')}</span></div>
+                  <NtkAv o={o} studio={sub === 'studio'} />
+                  <div className="nm"><b title={o.ten}>{o.ten}</b><span>{[o.hs && s_(o.hs.chucDanh) ? s_(o.hs.chucDanh) : subLb, o.hs && sub === 'kts' ? s_(o.hs.studio) : '', o.hs ? s_(o.hs.khuVuc) : ''].filter(Boolean).join(' · ')}</span></div>
                 </div>
                 <hr />
                 <div className="meta">
@@ -331,6 +383,13 @@ export default function DesignerPage() {
                   {sm.ncc.length > 4 && <em>+{sm.ncc.length - 4}</em>}
                   {!sm.ncc.length && brands.length > 0 && <em className="tin">Tin dùng: {brands.slice(0, 3).join(', ')}{brands.length > 3 ? '…' : ''}</em>}
                 </div>
+                {sa && mine && (scope === 'other' || (pickK[sub].has(o.key) && !worked(o))) && (
+                  <span role="button" tabIndex={0} className={'qs-ntk-pick' + (scope === 'other' ? '' : ' rm')}
+                    onClick={e => { e.stopPropagation(); togglePick(sub, o) }}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); togglePick(sub, o) } }}>
+                    <Icon name={scope === 'other' ? 'plus' : 'x'} size={13} stroke={3} />{scope === 'other' ? 'Thêm vào danh sách của tôi' : 'Bỏ khỏi danh sách của tôi'}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -338,6 +397,8 @@ export default function DesignerPage() {
       ) : (
         <div className="qs-pg-empty">
           {nq ? 'Không có ' + subLb.toLowerCase() + ' khớp tìm kiếm.'
+            : sa && scope === 'mine' ? <>Chưa có {subLb.toLowerCase()} nào đã hợp tác. Mở tab <b>Kiến trúc sư, studio khác</b> để tìm và thêm vào danh sách của bạn.</>
+            : sa ? 'Không còn ' + subLb.toLowerCase() + ' nào khác.'
             : <>Chưa có {subLb.toLowerCase()} nào. Bấm <b>Tạo hồ sơ</b>, ghi ô <b>{sub === 'kts' ? 'Kiến trúc sư' : 'Công ty'}</b> ở thông tin dự án, hoặc thêm đối tác ở tab <b>Đối tác</b> của nhà cung cấp.
               <div style={{ marginTop: 14 }}><button type="button" className="qs-pd-btn primary" onClick={newHs}><Icon name="plus" size={14} stroke={3} /> Tạo hồ sơ {subLb.toLowerCase()}</button></div></>}
         </div>

@@ -14,6 +14,9 @@ import { useItemOff } from './itemAccess'
 import ProjectCreate from './ProjectCreate'
 import DezonImportButton from './DezonImport'
 import ExcelImportButton from './ExcelImport'
+import ProjectSuggest from './ProjectSuggest'
+import { approveSupplierProject } from './projectActions'
+import { useAccess } from '../../../../services/accessService'
 import './gallery.css'
 
 /* Trang "Danh sách dự án" (tham khảo dezon.vn/du-an): ô tìm lớn, hàng lọc (Nền tảng · Trạng thái · Khu vực · Phân khúc),
@@ -49,6 +52,13 @@ export default function ProjectGallery() {
   const [open, setOpen] = useState('')       // nhóm lọc đang mở danh sách
   const [coBG0, setCoBG] = useState(false)    // chip "Dự án có báo giá"
   const coBG = fltOn && coBG0
+  /* Phiếu IT #118: tài khoản nhà cung cấp - máy chủ chỉ trả dự án của NCC (projects); thêm chế độ "Dự án đề xuất" (ProjectSuggest).
+     Dự án NCC tạo mang choDuyet: nhân sự Dezon thấy chip "Chờ duyệt" + nút Duyệt trên thẻ (máy chủ kiểm quyền) */
+  const seller = !!useAccess().supplierAccount
+  const [mode, setMode] = useState('mine')   // mine | goiy (chỉ tài khoản nhà cung cấp)
+  const [choDuyet0, setChoDuyet] = useState(false)
+  const nCho = (projects || []).filter(x => x.choDuyet).length
+  const choDuyet = choDuyet0 && nCho > 0
   const [pgv, setPgvSt] = useState(pgvGet)
   const setPgv = v => { setPgvSt(v); try { localStorage.setItem(PGV_LS, v) } catch (e) { /* bỏ qua */ } }
   /* Số cột của lưới (kéo thanh trượt 2-9, mốc 3 · 6 · 9; nhớ trong máy theo từng chế độ lưới). Mặc định: Lưới lớn 4, Lưới nhỏ 6 */
@@ -78,8 +88,8 @@ export default function ProjectGallery() {
   const sel_ = k => (FLT_GROUPS.some(g => g[0] === k) ? Object.keys(flt[k] || {}) : [])
   const pass = (x, skip) => FLT_GROUPS.every(g => { if (g[0] === skip) return true; const m = flt[g[0]]; if (!m || !Object.keys(m).length) return true; return val_(g, x).some(v => m[v]) })
   const passQ = x => !qq || [x.ten, x.kienTrucSu, x.khachHang, x.diaChi, x.phanKhuc, x.nhuCau, x.quyMo, x.trangThai].some(v => String(v || '').toLowerCase().indexOf(qq) >= 0)
-  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
-  const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0)
+  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0)) && (!choDuyet || x.choDuyet)), [projects, qq, flt, coBG, choDuyet, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
+  const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0) + (choDuyet ? 1 : 0)
   const togVal = (k, v) => setFlt(f => { const m = { ...(f[k] || {}) }; if (m[v]) delete m[v]; else m[v] = 1; return { ...f, [k]: m } })
   const setAll = (k, vals) => setFlt(f => { const m = { ...(f[k] || {}) }; vals.forEach(v => { m[v] = 1 }); return { ...f, [k]: m } })
   const [ddq, setDdq] = useState('')            // ô tìm trong danh sách đang mở
@@ -94,7 +104,7 @@ export default function ProjectGallery() {
   }, [open])
   /* Vẽ dần: lim thẻ đầu, mốc cuối lưới vào gần khung nhìn (hoặc bấm "Xem thêm") thì vẽ thêm PAGE thẻ; đổi tìm / lọc về lại đầu */
   const [lim, setLim] = useState(PAGE)
-  useEffect(() => { setLim(PAGE) }, [qq, flt, coBG])
+  useEffect(() => { setLim(PAGE) }, [qq, flt, coBG, choDuyet])
   const page = shown.length > lim ? shown.slice(0, lim) : shown
 
   /* Bấm thẻ = trang chi tiết dự án (ProjectDetail); nút "Mở ở Bóc tách" trong trang chi tiết mới chuyển dự án + tab */
@@ -117,9 +127,17 @@ export default function ProjectGallery() {
   useMoreOnScroll(moreRef, () => setLim(l => l + PAGE), [lim, shown.length > lim, vis, detail, creating])
   if (creating) return <ProjectCreate onBack={() => setCreating(false)} onCreated={p => { setCreating(false); showDetail(p.maDA) }} onOpen={ma => { setCreating(false); showDetail(ma) }} />
   if (dp) return <ProjectDetail p={dp} projects={projects} onBack={() => { dropStat_(detail); setDetail(''); setRv(v => v + 1) }} onOpenBoc={openProject} onOpen={x => showDetail(x.maDA)} />
+  const modeBar = seller ? (
+    <div className="qs-pg-mod qs-pg-views" role="group" aria-label="Dự án của nhà cung cấp">
+      <button type="button" className={mode === 'mine' ? 'on' : ''} title="Dự án có sản phẩm / tham gia của nhà cung cấp, và dự án bạn tạo" onClick={() => setMode('mine')}><Icon name="grid" size={15} /><span>Dự án của tôi</span></button>
+      <button type="button" className={mode === 'goiy' ? 'on' : ''} title="Các dự án khác để tìm thêm dự án" onClick={() => setMode('goiy')}><Icon name="search" size={15} /><span>Dự án đề xuất</span></button>
+    </div>
+  ) : null
+  if (seller && mode === 'goiy') return <div className="qs-pg"><ProjectSuggest bar={modeBar} nCol={nCol} pgv={pgv} hue={hue_} ini={initials_} /></div>
   return (
     <div className="qs-pg">
       <div className="qs-pg-head">
+      {modeBar}
       <span className="qs-pg-total" style={{ minWidth: 'calc(' + String((projects || []).length).length + 'ch + 20px)' }} title={shown.length + ' dự án đang hiện'}>{shown.length}</span>
       {fltOn && <div className="qs-pg-flt qs-pg-mod">
         {/* Đang đếm hiện "…" (ô số rộng cố định) để chip không đổi bề ngang, thanh công cụ không nhảy dòng (phiếu #111) */}
@@ -128,6 +146,13 @@ export default function ProjectGallery() {
           onClick={() => setCoBG(v => !v)}>
           {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : '…'}</small>
         </button>
+        {nCho > 0 && (
+          <button type="button" className={`qs-pg-chip${choDuyet ? ' on' : ''}`} aria-pressed={choDuyet}
+            title={seller ? 'Dự án bạn tạo đang chờ nhân sự Dezon duyệt' : 'Dự án do tài khoản nhà cung cấp tạo, đang chờ duyệt'}
+            onClick={() => setChoDuyet(v => !v)}>
+            {choDuyet && <Icon name="check" size={14} />}Chờ duyệt<small>{nCho}</small>
+          </button>
+        )}
         {FLT_GROUPS.map(g => {
           const cnt = {}
           ;(projects || []).forEach(x => { if (!passQ(x) || !pass(x, g[0])) return; val_(g, x).forEach(v => { cnt[v] = (cnt[v] || 0) + 1 }) })
@@ -171,7 +196,7 @@ export default function ProjectGallery() {
             </div>
           )
         })}
-        {nFlt > 0 && <button type="button" className="qs-pg-clear" onClick={() => { setFlt({}); setCoBG(false) }}>Xoá lọc ({nFlt})</button>}
+        {nFlt > 0 && <button type="button" className="qs-pg-clear" onClick={() => { setFlt({}); setCoBG(false); setChoDuyet(false) }}>Xoá lọc ({nFlt})</button>}
       </div>}
       <div className="qs-pg-mod qs-pg-views" role="group" aria-label="Chế độ xem">
         {PG_VIEWS.map(v => (
@@ -213,6 +238,11 @@ export default function ProjectGallery() {
                   {st && st.cover ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{initials_(x.ten)}</span>}
                   <span className="st">{x.trangThai || 'Bản nháp'}</span>
                   {isCur && <span className="cur">Đang mở</span>}
+                  {x.choDuyet && <span className="qs-pg-pend" title="Dự án nhà cung cấp tạo, chờ nhân sự Dezon duyệt">Chờ duyệt</span>}
+                  {x.choDuyet && !seller && (
+                    <button type="button" className="qs-pg-apv" title="Duyệt dự án nhà cung cấp tạo"
+                      onClick={e => { e.stopPropagation(); approveSupplierProject(x) }}><Icon name="check" size={13} />Duyệt</button>
+                  )}
                   {link && (
                     <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
                       onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>

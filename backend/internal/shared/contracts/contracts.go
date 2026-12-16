@@ -330,6 +330,12 @@ func SecureHiddenErr(acc AccessChecker, ctx context.Context, a *actor.Actor, mod
 	return SecureHidden(acc, ctx, a, module, secure), nil
 }
 
+// SupplierAccountReader (tuỳ chọn của AccessChecker) - chủ: access (migration 0084): a là tài khoản nhà cung cấp -> seller = true,
+// all = được mọi nhà cung cấp, suppliers = tên nhà cung cấp đã mở (đã bỏ khoảng trắng, bỏ lặp). Admin công ty / super / Mod: seller = false.
+type SupplierAccountReader interface {
+	SupplierAccountOf(ctx context.Context, a *actor.Actor) (seller, all bool, suppliers []string, err error)
+}
+
 // CatChecker (tuỳ chọn của AccessChecker) - chủ: access: quyền theo hạng mục (mã cây TREE "3.2.6.1" = cột nhom của dòng bóc tách;
 // con theo cha) ở tab có hạng mục (QS: boc, chiphi, export). Gọi qua CatRulesOf.
 type CatChecker interface {

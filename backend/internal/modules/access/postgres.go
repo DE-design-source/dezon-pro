@@ -206,7 +206,7 @@ func nccFilter(congTyID, uid string) string {
 
 func (r *pgRepo) SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error) {
 	// NoScope: AccessChecker được gọi cả khi ngữ cảnh chưa có công ty / super xem công ty khác; công ty ghi rõ trong filter
-	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "tat_ca_ncc,ds_ncc,tai_khoan_ncc", Filter: nccFilter(congTyID, uid),
+	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "tat_ca_ncc,ds_ncc,tai_khoan_ncc,tu_duyet_sp", Filter: nccFilter(congTyID, uid),
 		Limit: 1, NoScope: true}))
 }
 
@@ -226,6 +226,13 @@ func (r *pgRepo) SaveSupplierScope(ctx context.Context, congTyID, uid string, al
 	if database.CodeOf(err) == "23505" { // 2 lần lưu cùng lúc: lần sau ghi đè
 		_, err = r.db.Update(ctx, tblNcc, f, row, database.Opt{NoScope: true})
 	}
+	return err
+}
+
+// SaveSupplierSelfApprove (selfApproveSaver): cờ tự duyệt sản phẩm của tài khoản nhà cung cấp (migration 0093).
+func (r *pgRepo) SaveSupplierSelfApprove(ctx context.Context, congTyID, uid string, on bool) error {
+	// NoScope: như SaveSupplierScope, công ty ghi rõ trong filter
+	_, err := r.db.Update(ctx, tblNcc, nccFilter(congTyID, uid), omap.Of("tu_duyet_sp", on), database.Opt{NoScope: true})
 	return err
 }
 

@@ -25,7 +25,7 @@ function Tick({ on, lock, label, onClick }) {
    all, sel (Set tên NCC, "" = Chưa ghi NCC), onAll(bool), onSel(Set), onRetry(), unlimited (đích là quản trị / super), note.
    cap ({all, suppliers}) = phạm vi của Admin phụ đang sửa: chỉ mở được trong phạm vi đó (máy chủ cũng chặn).
    moved: super đang chuyển tài khoản sang công ty khác (danh sách là của công ty cũ, không chọn ở bước này) */
-export default function SupplierScope({ st, all, sel, onAll, onSel, seller = false, onSeller, onRetry, unlimited = false, moved = false, note = '' }) {
+export default function SupplierScope({ st, all, sel, onAll, onSel, seller = false, onSeller, selfOK = true, onSelfOK, onRetry, unlimited = false, moved = false, note = '' }) {
   const [q, setQ] = useState('')
   const opts = st.options || []
   // NCC đã lưu mà không còn sản phẩm nào vẫn hiện để bỏ được; "" luôn đứng đầu
@@ -69,6 +69,12 @@ export default function SupplierScope({ st, all, sel, onAll, onSel, seller = fal
             <label className={`qsa-ck${seller ? ' on' : ''}`}>
               <Tick on={!!seller} label="Tài khoản nhà cung cấp" onClick={() => onSeller(!seller)} />
               Tài khoản nhà cung cấp: chỉ thấy sản phẩm, dự án của các nhà cung cấp được mở dưới đây
+            </label>
+          ) : null}
+          {onSeller && seller && onSelfOK ? (
+            <label className={`qsa-ck${selfOK ? ' on' : ''}`} style={{ marginLeft: 24 }}>
+              <Tick on={!!selfOK} label="Tự duyệt sản phẩm của nhà cung cấp mình" onClick={() => onSelfOK(!selfOK)} />
+              Tự duyệt sản phẩm của nhà cung cấp mình (chỉ sản phẩm của các nhà cung cấp được mở; dự án mới vẫn chờ nhân sự Dezon duyệt)
             </label>
           ) : null}
           {seller && all ? (

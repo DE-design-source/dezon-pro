@@ -276,6 +276,12 @@ func (r ownerRules) HidesRow(owner string) bool {
 // SupplierAccount: người xem có bật cờ tài khoản nhà cung cấp (migration 0084). Tuỳ chọn của contracts.OwnerRules như HidesRow.
 func (r ownerRules) SupplierAccount() bool { return r.ncc != nil && r.ncc.seller }
 
+// SupplierSelfApprove (phiếu IT #114, migration 0093): tài khoản nhà cung cấp được tự duyệt sản phẩm của nhà cung cấp đã mở.
+func (r ownerRules) SupplierSelfApprove() bool { return r.SupplierAccount() && r.ncc.selfOK }
+
+// SupplierOwns: nhà cung cấp ncc (khác rỗng) là của tài khoản nhà cung cấp này (đã mở); dùng cho tự duyệt sản phẩm.
+func (r ownerRules) SupplierOwns(ncc string) bool { return r.SupplierAccount() && r.ncc.owns(ncc) }
+
 // ownerCacheKey: khoá bộ đệm theo request của luật theo người tạo (đọc mọi dòng của người xem 1 lần).
 const ownerCacheKey = "access.owner:"
 
@@ -389,7 +395,7 @@ func (s *Service) OwnerRules(ctx context.Context, a *actor.Actor, module string)
 			return nil, err
 		}
 		if !st.all {
-			ncc = &nccScope{viewer: ownerKey(a.U), open: st.open, seller: st.seller}
+			ncc = &nccScope{viewer: ownerKey(a.U), open: st.open, seller: st.seller, selfOK: st.selfOK}
 		}
 	}
 	if len(by) == 0 && ncc == nil {

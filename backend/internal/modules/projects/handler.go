@@ -71,6 +71,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Tag: "Dự án", Summary: "Đọc file Excel / CSV danh sách dự án (vd xuất từ Lark) -> {headers, mapped, rows, skipped}; không ghi gì",
 		Fields: []rpc.GoField{{Name: "base64", In: "body", Desc: "Nội dung file (base64)"},
 			{Name: "ext", In: "body", Desc: "Đuôi file: xlsx | csv"}}})
+	// Tài khoản nhà cung cấp (phiếu IT #118, supplier_projects.go): dự án đề xuất + duyệt dự án nhà cung cấp tạo
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "projectSuggestions", Method: "GET", Path: "/project-suggestions", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Dự án đề xuất cho tài khoản nhà cung cấp: dự án khác của công ty (không chờ duyệt) dạng tóm tắt, không giá -> {supplierAccount, projects}; tài khoản khác: []"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "approveSupplierProject", Method: "POST", Path: "/projects/:id/approve", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Duyệt dự án do tài khoản nhà cung cấp tạo (bỏ Chờ duyệt) -> dự án; chỉ admin / super / quyền da_duyet, không phải tài khoản nhà cung cấp",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Desc: "Mã dự án"}}})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A). :id là mã dự án (ma_da); với .../data/:khoa có thể là "__cty".
@@ -105,7 +111,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.ImportDezonvnLogos(c.Request.Context(), actor.FromGin(c), middleware.BodyMap(c).Val("target"))
 		response.Result(c, r, err)
 	})
+	v1.GET("/project-suggestions", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.SuggestedProjects(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
 	g := v1.Group("/projects", middleware.RequireLogin())
+	g.POST("/:id/approve", func(c *gin.Context) {
+		r, err := s.ApproveSupplierProject(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
 	g.GET("", func(c *gin.Context) {
 		r, err := s.GetProjectsFor(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
