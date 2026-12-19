@@ -274,8 +274,6 @@ html[data-theme="dark"] .qsa-tblwrap:hover, html[data-theme="dark"] .qsa-tblwrap
 .qsa-card[data-card="users"] .qsa-tblwrap{max-height:calc((100vh - 170px) / var(--qs-zoom, .75));}
 .qsa-card[data-card="users"] .qsa-tbl thead th{position:sticky; top:0; z-index:2;}
 /* Mô tả vai trò ở mục Tài khoản siêu quản trị viên (N17) */
-.qsa-super-note{margin:0 0 12px; padding:10px 14px; border:1px solid var(--border); border-left:3px solid var(--dash-accent, var(--primary)); border-radius:10px; background:var(--surface); font-size:12.5px; line-height:1.55; color:var(--text-muted);}
-.qsa-super-note b{color:var(--text);}
 
 /* Hộp chi tiết tài khoản (UserDetail.jsx) */
 .qsa-ud-hd{display:flex; align-items:center; gap:12px; padding:4px 0 14px; border-bottom:1px solid var(--border);}
@@ -605,18 +603,47 @@ html[data-theme="dark"] .qsa-ud-chip i.hid{color:var(--finance);}
   .qsa-ow-it .qsa-am-lbl{padding-left:14px;}
 }
 
-/* Giá theo nhà cung cấp (SupplierScope.jsx, N47); thanh tìm / danh sách dùng chung qsa-ls-bar, qsa-ls-q, qsa-ls-list */
-.qsa-ns .qsa-ls-bar .qsco-cnt{font-size:12px; padding:4px 10px;}
-.qsa-ns-i{display:flex; align-items:center; gap:10px; padding:7px 12px; border-bottom:1px solid var(--border); font-size:12.5px; color:var(--text); cursor:pointer;}
-.qsa-ns-i:last-child{border-bottom:none;}
-.qsa-ns-i:hover{background:var(--dash-soft);}
-.qsa-ns-i.on{background:var(--dash-accent-tint);}
-.qsa-ns-i.dis{opacity:.55; cursor:not-allowed;}
-.qsa-ns .qsa-am-ck{width:22px; height:22px;}
-.qsa-ns .qsa-am-ck:disabled{cursor:not-allowed;}
-.qsa-ns-nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
-.qsa-ns-nm.none{font-style:italic; font-weight:500; color:var(--text-muted);}
+/* Thương hiệu được xem (BrandScope.jsx); thanh tìm / danh sách dùng chung qsa-ls-bar, qsa-ls-q, qsa-ls-list */
 .qsa-ns-tag{flex:none; font-style:normal; font-size:10.5px; font-weight:600; padding:1px 8px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted);}
+.qs-bd-seg.qsa-bs-seg{flex:none; height:32px; margin:0; align-items:center; background:var(--surface);}
+.qs-bd-seg.qsa-bs-seg button{font-size:13px; padding:0 12px; white-space:nowrap;}
+.qs-bd-seg.qsa-bs-seg button:hover:not(.on):not(:disabled){color:var(--text); background:var(--surface-alt);}
+.qs-bd-seg.qsa-bs-seg button:disabled{opacity:.55; cursor:not-allowed;}
+.qs-bd-seg.qsa-bs-seg button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qsa-bs-def{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--dash-soft);}
+.qsa-bs-def-l{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.qsa-bs-def-l b{font-size:13px; font-weight:700; color:var(--text);}
+.qsa-bs-def-l i{font-style:normal; font-size:12px; color:var(--text-muted);}
+.qsa-bs-cnt{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin-right:auto;}
+.qsa-bs-n{font-size:11.5px; font-weight:600; padding:2px 10px; border-radius:99px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted);}
+.qsa-bs-n b{font-weight:700;}
+.qsa-bs-n.qsa-bs-hidden b{color:var(--danger);}
+.qsa-bs-n.qsa-bs-view b{color:var(--finance);}
+.qsa-bs-n.qsa-bs-price b{color:var(--success);}
+.qsa-bs-i{display:flex; align-items:center; gap:10px; min-height:42px; padding:5px 8px 5px 12px; border-bottom:1px solid var(--border); font-size:12.5px; color:var(--text);}
+.qsa-bs-i:last-child{border-bottom:none;}
+.qsa-bs-i:hover{background:var(--dash-soft);}
+.qsa-bs-i.own{background:var(--dash-accent-tint);}
+.qsa-bs-nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
+.qsa-bs-nm.none{font-style:italic; font-weight:500; color:var(--text-muted);}
+.qsa-bs-dft{flex:none; font-style:normal; font-size:11px; color:var(--text-muted);}
+.qsa-bs-warn{flex:none; display:inline-flex; align-items:center; gap:4px; font-style:normal; font-size:11px; font-weight:600; color:var(--danger);}
+.qsa-bs-i .qs-bd-seg.qsa-bs-seg{height:28px;}
+.qsa-bs-i .qs-bd-seg.qsa-bs-seg button{font-size:12px; padding:0 10px;}
+@media (max-width: 640px){
+  .qsa-bs-i{flex-wrap:wrap;}
+  .qsa-bs-i .qs-bd-seg.qsa-bs-seg{width:100%;}
+  .qsa-bs-i .qs-bd-seg.qsa-bs-seg button{flex:1; justify-content:center;}
+}
 
 /* Ô chọn nhóm quyền phòng ban ở bước Phân quyền (DeptRolePick.jsx) */
 .qsa-dept{max-width:520px; margin-bottom:14px;}
+/* Hộp của mục Cài đặt khác mục đang mở (AdmDlg, QsSecCtx): ẩn cả lớp phủ */
+.qsa-ov:has(> .qsa-off){display:none;}
+
+/* ---------- Duyệt sản phẩm / nhà cung cấp lên kho Dezon (Cài đặt > Yêu cầu) ---------- */
+.qsa-rv-lead{display:flex; align-items:center; gap:8px; flex:none;}
+.qsa-rv-chk{width:15px; height:15px; margin:0; accent-color:var(--dash-accent); cursor:pointer;}
+.qsa-rv-bar{display:flex; align-items:center; gap:8px; padding:6px 10px 10px; border-bottom:1px solid var(--border); flex-wrap:wrap;}
+.qsa-rv-all{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:var(--text-muted); margin-right:auto; cursor:pointer;}
+.qsa-badge.qsa-rv-dz{background:var(--dash-accent-tint); color:var(--dash-accent);}

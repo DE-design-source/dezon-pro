@@ -28,6 +28,8 @@ type Deps struct {
 	// thư viện công tác (estimates): tìm người tạo công tác nguồn của dòng (owner_scope.go); nil + người xem có luật theo người tạo
 	// = dòng cần tra công tác bị ẩn giá (đóng)
 	WorkItems contracts.WorkItemLister
+	// Share: dữ liệu công ty chính (Dezon) được chia sẻ cho công ty của phiên (access, contracts.DezonShareReader); nil = không chia sẻ.
+	Share contracts.DezonShareReader
 }
 
 // Service: nghiệp vụ dòng bóc tách.
@@ -38,8 +40,10 @@ type Service struct {
 	perms    contracts.ProductPerms
 	saver    contracts.ProductSaver
 	approval contracts.ApprovalChecker
-	works    contracts.WorkItemLister // thư viện công tác (quyền theo người tạo, owner_scope.go)
-	deleted  delMemory                // dòng vừa xoá bởi người không thấy giá (item_scope.go)
+	works    contracts.WorkItemLister      // thư viện công tác (quyền theo người tạo, owner_scope.go)
+	deleted  delMemory                     // dòng vừa xoá bởi người không thấy giá (item_scope.go)
+	share    contracts.DezonShareReader    // dữ liệu Dezon được chia sẻ (access); nil = không chia sẻ
+	opener   contracts.SharedProjectOpener // dự án Dezon được chia sẻ (projects, shared.go); nil = không có
 }
 
 var _ contracts.LineReader = (*Service)(nil)
@@ -51,7 +55,7 @@ func New(d Deps) *Service {
 		repo = NewRepository(d.DB)
 	}
 	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, perms: d.Perms, saver: d.Saver, approval: d.Approval,
-		works: d.WorkItems}
+		works: d.WorkItems, share: d.Share}
 }
 
 func bit(v any) float64 {

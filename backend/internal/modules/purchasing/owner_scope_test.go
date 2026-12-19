@@ -15,16 +15,16 @@ import (
 
 // ownerRulesFake: người xem ("an") bị bỏ xem %Chiết khấu trên sản phẩm do "b" tạo, Giá nhà thầu (ptDgnt) trên công tác do "c" tạo,
 // Đơn giá (ptDg) trên công tác do "d" tạo (so không phân biệt hoa thường như access). Hiểu khoá chủ sản phẩm
-// (contracts.OwnerKey = người tạo + nhà cung cấp, N47): sản phẩm của nhà cung cấp "NCC Ẩn" (so chữ thường, bỏ khoảng trắng) do
-// người khác tạo bị bỏ xem nhóm giá.
+// (contracts.OwnerKey = người tạo + thương hiệu): sản phẩm thương hiệu "NCC Ẩn" (mức "Thấy, không giá"; so chữ thường, bỏ khoảng
+// trắng) do người khác tạo bị bỏ xem nhóm giá.
 type ownerRulesFake struct{}
 
 const fakeNguoiXem, fakeNccAn = "an", "ncc ẩn"
 
-// fakeNccDenied: luật nhà cung cấp của fake trên khoá chủ k (chỉ khoá sản phẩm; username thường không áp).
+// fakeNccDenied: mức theo thương hiệu của fake trên khoá chủ k (chỉ khoá sản phẩm; username thường không áp).
 func fakeNccDenied(k string) bool {
-	ncc, ok := contracts.OwnerNcc(k)
-	return ok && !strings.EqualFold(contracts.OwnerUser(k), fakeNguoiXem) && strings.ToLower(strings.TrimSpace(ncc)) == fakeNccAn
+	th, ok := contracts.OwnerBrand(k)
+	return ok && !strings.EqualFold(contracts.OwnerUser(k), fakeNguoiXem) && strings.ToLower(strings.TrimSpace(th)) == fakeNccAn
 }
 
 func (ownerRulesFake) Denied(tab, owner, item, _ string) bool {

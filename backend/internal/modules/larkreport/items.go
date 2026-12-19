@@ -121,9 +121,11 @@ func (s *Service) Items(ctx context.Context, a *actor.Actor, key, fromS, toS str
 		}
 	}
 	items = itemCutItems(ctx, s.access, a, key, items)
+	truoc := len(items)
 	if items, err = ownerCutItems(ctx, s.access, a, key, items); err != nil {
 		return nil, err
 	}
+	n -= truoc - len(items) // dòng của thương hiệu mức "Ẩn" bị bỏ hẳn
 	if len(items) > maxRowsAll {
 		items = items[:maxRowsAll]
 	}
@@ -207,9 +209,9 @@ func itemHideBrand(key string, it *Item) {
 	}
 }
 
-// ownerCutItems (quyền theo người tạo, tab qs/sanpham): mã SP / thương hiệu của sản phẩm do chủ bị bỏ Xem -> chuỗi rỗng, giữ
-// dòng (link bỏ tham số mã sp, giữ spid; link nhà cung ứng mang thương hiệu thì bỏ hẳn). Người xem không có luật -> giữ nguyên.
-// Lỗi đọc luật -> trả lỗi.
+// ownerCutItems (quyền theo người tạo, tab qs/sanpham): sản phẩm thuộc thương hiệu mức "Ẩn" -> bỏ cả dòng (ownerRowHidden);
+// mã SP / thương hiệu của sản phẩm do chủ bị bỏ Xem -> chuỗi rỗng, giữ dòng (link bỏ tham số mã sp, giữ spid; link nhà cung
+// ứng mang thương hiệu thì bỏ hẳn). Người xem không có luật -> giữ nguyên. Lỗi đọc luật -> trả lỗi.
 func ownerCutItems(ctx context.Context, acc contracts.AccessChecker, a *actor.Actor, key string, items []Item) ([]Item, error) {
 	if acc == nil {
 		return items, nil
@@ -217,6 +219,15 @@ func ownerCutItems(ctx context.Context, acc contracts.AccessChecker, a *actor.Ac
 	rules, err := contracts.OwnerRulesOf(acc, ctx, a, "qs")
 	if err != nil || rules == nil {
 		return items, err
+	}
+	if h, ok := rules.(rowHider); ok {
+		kept := items[:0:0]
+		for _, it := range items {
+			if !ownerRowHidden(h, key, it.owners) {
+				kept = append(kept, it)
+			}
+		}
+		items = kept
 	}
 	for i := range items {
 		it := &items[i]
@@ -228,6 +239,30 @@ func ownerCutItems(ctx context.Context, acc contracts.AccessChecker, a *actor.Ac
 		}
 	}
 	return items, nil
+}
+
+// rowHider: tuỳ chọn của contracts.OwnerRules (access): thương hiệu mức "Ẩn" -> người xem không thấy cả dòng sản phẩm không do
+// mình tạo (như materials.anDong).
+type rowHider interface{ HidesRow(owner string) bool }
+
+// ownerRowHidden: bỏ cả dòng của mục sản phẩm khi sản phẩm nguồn thuộc thương hiệu bị Ẩn. Nhà cung ứng mới: bỏ khi MỌI sản phẩm
+// đều bị Ẩn (như ownerHid); mục sản phẩm khác: 1 nguồn bị Ẩn là bỏ. Mục không có nguồn sản phẩm (dự án...) -> giữ.
+func ownerRowHidden(h rowHider, key string, owners []string) bool {
+	switch key {
+	case KeySpMoi, KeySpCapNhat, KeySpGhiDanh, KeyNccMoi:
+	default:
+		return false
+	}
+	if len(owners) == 0 {
+		return false
+	}
+	all := key == KeyNccMoi
+	for _, o := range owners {
+		if d := h.HidesRow(o); d != all {
+			return d
+		}
+	}
+	return all
 }
 
 // ownerHid: mục item của sản phẩm nguồn bị bỏ Xem. Nhà cung ứng mới (gộp nhiều sản phẩm cùng thương hiệu): ẩn khi MỌI sản phẩm

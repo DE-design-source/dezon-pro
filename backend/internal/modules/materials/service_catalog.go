@@ -85,6 +85,14 @@ func (s *Service) ghepKhoChung(ctx context.Context, out []any) ([]any, error) {
 	if err != nil {
 		return out, err
 	}
+	// bản chép ở kho Dezon của SP do chính công ty này tạo (duyệt lên kho Dezon, service_dezon_publish.go): đã có bản gốc, bỏ.
+	// Không nối chia sẻ Dezon (share nil, test golden đối chiếu Node) thì không có việc duyệt lên kho Dezon: bỏ qua.
+	var cuaMinh map[string]bool
+	if s.share != nil {
+		if cuaMinh, err = s.banChepCuaMinh(ctx); err != nil {
+			return out, err
+		}
+	}
 	// sản phẩm riêng đè kho chung khi trùng ĐỦ khoá kiểm trùng của bản sao riêng (trungBienThe): mã + 4 trục,
 	// thêm kích thước khi dòng kho chung có trục này. Chỉ so mã + 4 trục (như Node) thì sao chép biến thể 15L
 	// làm ẩn luôn biến thể 1L / 5L cùng mã (M10.1).
@@ -95,6 +103,9 @@ func (s *Service) ghepKhoChung(ctx context.Context, out []any) ([]any, error) {
 		has[k] = append(has[k], jsval.S(m.Val("kichThuocVS")))
 	}
 	for _, r := range shared {
+		if cuaMinh[jsval.ToString(r.Val("id"))] {
+			continue
+		}
 		o := prodToObj(r)
 		if biDe(has[khoaBienThe(o)], r) {
 			continue
@@ -110,7 +121,21 @@ func (s *Service) ghepKhoChung(ctx context.Context, out []any) ([]any, error) {
 }
 
 // GetProducts = getProducts (S:177-200): danh mục + kho chung + dấu yêu thích / combo; luôn đọc lại và ghi đè cache.
+// Dòng kho chung theo mức thương hiệu Dezon của công ty (capChiaSe, dezon_share.go); cache giữ bản đủ giá.
 func (s *Service) GetProducts(ctx context.Context) ([]any, error) {
+	sh, err := s.shareOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.getProducts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.capChiaSe(ctx, sh, out), nil
+}
+
+// getProducts: phần đọc database của GetProducts (chưa áp mức thương hiệu Dezon), ghi đè cache.
+func (s *Service) getProducts(ctx context.Context) ([]any, error) {
 	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Order: "ten_sp.asc", Limit: qscore.LIM})
 	if err != nil {
 		return nil, err
@@ -134,17 +159,24 @@ func (s *Service) GetProducts(ctx context.Context) ([]any, error) {
 	return out, nil
 }
 
-// GetProductsCached = getProductsCached (S:209-213): bản cache 5 phút; trả CHÍNH slice trong cache (chỉ đọc).
+// GetProductsCached = getProductsCached (S:209-213): bản cache 5 phút; trả CHÍNH slice trong cache (chỉ đọc). Công ty có thương
+// hiệu kho chung dưới mức price: slice mới đã áp mức (capChiaSe), phần tử vẫn chỉ đọc.
 func (s *Service) GetProductsCached(ctx context.Context) ([]any, error) {
+	sh, err := s.shareOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	k := ckey(ctx)
 	s.mu.Lock()
 	c, ok := s.cache[k]
 	at := s.cacheAt[k]
 	s.mu.Unlock()
-	if ok && jsval.NowMs()-at < 300000 {
-		return c, nil
+	if !ok || jsval.NowMs()-at >= 300000 {
+		if c, err = s.getProducts(ctx); err != nil {
+			return nil, err
+		}
 	}
-	return s.GetProducts(ctx)
+	return s.capChiaSe(ctx, sh, c), nil
 }
 
 // GetCatalogSheets = getCatalogSheets (S:214-219): danh sách nhom không trùng, theo thứ tự xuất hiện.

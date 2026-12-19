@@ -22,16 +22,18 @@ let loading = null
 let lastViewAs = qsStore.getState().viewAs || ''
 
 const uidOf = me => (me && me.id != null ? String(me.id) : '')
+/* Mức xem theo thương hiệu của người xem (GET /access/me brandScope: {defaultLevel, brands: {"<tên>": "<mức>"}}); null = không giới hạn */
+const bsSig = v => (v ? JSON.stringify(v) : '')
 function set(patch) {
-  const was = A.ready && A.grants, wasNcc = !!A.supplierAccount
+  const was = A.ready && A.grants, wasNcc = !!A.supplierAccount, wasBs = bsSig(A.brandScope)
   A = { ...A, ...patch }
   subs.forEach(f => f())
-  if ((A.ready && A.grants) !== was || (A.ready && !!A.supplierAccount !== wasNcc)) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
+  if ((A.ready && A.grants) !== was || (A.ready && (!!A.supplierAccount !== wasNcc || bsSig(A.brandScope) !== wasBs))) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
 }
 function reset() {
   seq++
   loading = null
-  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false })
+  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false, brandScope: null })
 }
 
 /* Mở trang có sẵn token: workSession gửi GET /access/me cùng lúc với /auth/me (bớt 1 lượt chờ). Chỉ là lời gọi đi trước: kết quả
@@ -54,13 +56,14 @@ export function reloadAccess() {
   if (s.auth !== 'ready' || !s.me) { reset(); return Promise.resolve(A) }
   const my = ++seq
   const uid = uidOf(s.me)
-  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false })
+  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false, brandScope: null })
   loading = askAccess().then(r => {
     if (my !== seq) return A
     // quyền không đổi: giữ object cũ để không báo đổi quyền (vẽ lại / nạp lại) vô ích
     const keep = (old, v) => (A.ready && JSON.stringify(old) === JSON.stringify(v) ? old : v)
     set({ ready: true, grants: keep(A.grants, (r && r.grants) || EMPTY), grantable: keep(A.grantable, (r && r.grantable) || EMPTY), error: '', uid,
-      supplierAccount: !!(r && r.supplierAccount) })
+      supplierAccount: !!(r && r.supplierAccount),
+      brandScope: keep(A.brandScope, (r && r.brandScope && typeof r.brandScope === 'object') ? r.brandScope : null) })
     return A
   }, e => {
     if (my !== seq) return A
@@ -192,13 +195,14 @@ export function canCatItem(module, tab, code, item, action = 'view') {
 }
 
 /* Dấu vết mục bị bỏ của tài khoản đang đăng nhập, cho bản đệm / dữ liệu khởi động của QS (store.js): máy chủ không gửi số nhạy cảm
-   khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó, và cờ tài khoản nhà cung cấp (máy chủ bỏ
-   dòng của nhà cung cấp khác). '' = không bị bỏ gì; null = chưa biết */
+   khi mục bị bỏ ở mọi tab còn xem được -> gồm danh sách bỏ + các tab xem được của module đó, cờ tài khoản nhà cung cấp và mức theo
+   thương hiệu (máy chủ bỏ sản phẩm của thương hiệu bị ẩn, ẩn giá). '' = không bị bỏ gì; null = chưa biết */
 export function denySig() {
   const me = getSession().me
   if (isSuper(me)) return ''
   if (!applies(me)) return null
   const out = A.supplierAccount ? ['ncc'] : []
+  if (A.brandScope) out.push(['brand', A.brandScope])
   Object.keys(A.grants).forEach(m => {
     const d = A.grants[m]['!']
     const c = A.grants[m]['^']
@@ -239,7 +243,7 @@ export function useAccess() {
   return {
     ready: a.ready && !!s.me && a.uid === uidOf(s.me),
     can, canItem, canCat, canCatItem, hasCats, tabs,
-    grants: a.grants, grantable: a.grantable, error: a.error, supplierAccount: !!a.supplierAccount,
+    grants: a.grants, grantable: a.grantable, error: a.error, supplierAccount: !!a.supplierAccount, brandScope: a.brandScope || null,
     reload: reloadAccess,
   }
 }

@@ -78,8 +78,8 @@ func TestModLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := jsval.AsMap(out.Val("user"))
-	if got := js(omap.Of("ct", u.Val("congTyId"), "mod", u.Val("mod"), "ds", u.Val("modCongTy"))); got !=
-		`{"ct":"cB","mod":true,"ds":[{"id":"cB","ten":"B","ma":"b"},{"id":"cA","ten":"A","ma":"a"}]}` {
+	if got := js(omap.Of("ct", u.Val("congTyId"), "mod", u.Val("mod"), "ds", u.Val("modCongTy"), "all", u.Val("modTatCaCt"))); got !=
+		`{"ct":"cB","mod":true,"ds":[{"id":"cB","ten":"B","ma":"b"},{"id":"cA","ten":"A","ma":"a"}],"all":false}` {
 		t.Errorf("user = %s", got)
 	}
 	if jsval.AsMap(out.Val("congTy")).Val("id") != "cB" || aud.rows[0].Val("ct") != "cB" {
@@ -107,6 +107,13 @@ func TestModMe(t *testing.T) {
 	}
 	if out.Val("congTyId") != "cB" || jsval.AsMap(out.Val("congTy")).Val("ma") != "b" || len(jsval.AsArray(out.Val("modCongTy"))) != 2 {
 		t.Errorf("me = %s", js(out))
+	}
+	if out.Val("modTatCaCt") != false {
+		t.Errorf("modTatCaCt = %v", out.Val("modTatCaCt"))
+	}
+	repo.rows[0].Set("mod_tat_ca_ct", true)
+	if out, err = s.Me(context.Background(), &actor.Actor{UID: "m1", R: "staff", CT: "cB", Mod: true, Cts: []string{"cA", "cB"}}); err != nil || out.Val("modTatCaCt") != true {
+		t.Errorf("Mod được giao mọi công ty: modTatCaCt = %v, err = %v", out.Val("modTatCaCt"), err)
 	}
 	if _, err := s.Me(context.Background(), &actor.Actor{UID: "m1", R: "staff", CT: "cZ", Mod: true}); err == nil {
 		t.Error("công ty không được giao phải báo lỗi")

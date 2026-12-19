@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
+	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/tenant"
 )
@@ -30,6 +32,13 @@ func (f *fakeRepo) List(_ context.Context, brand string) ([]*omap.Map, error) {
 	return f.rows, nil
 }
 func (f *fakeRepo) Brands(context.Context) ([]string, error) { return []string{"Dulux"}, nil }
+func (f *fakeRepo) SharedID(context.Context) (any, error)    { return nil, nil }
+func (f *fakeRepo) ListOf(context.Context, any, string) ([]*omap.Map, error) {
+	return nil, errors.New("không được đọc bảng chung")
+}
+func (f *fakeRepo) BrandsOf(context.Context, any) ([]string, error) {
+	return nil, errors.New("không được đọc bảng chung")
+}
 func (f *fakeRepo) Replace(_ context.Context, brand string, rows []*omap.Map) (int, error) {
 	f.brand, f.replaced = brand, rows
 	return len(rows), nil
@@ -169,9 +178,97 @@ func TestDanhSach(t *testing.T) {
 	}
 	got, _ := omap.MarshalString(r)
 	want := `{"colors":[{"code":"00YY 41/475","effect":"Thường","name":"WHISKERS","hex":"E09851","r":224,"g":152,"b":81,"c":0,"m":0.32,"y":0.64,"k":0.12,"status":""},` +
-		`{"code":"72180","effect":"","name":"","hex":"","r":null,"g":null,"b":null,"c":null,"m":null,"y":null,"k":null,"status":"Thiếu RGB"}],"brands":["Dulux"]}`
+		`{"code":"72180","effect":"","name":"","hex":"","r":null,"g":null,"b":null,"c":null,"m":null,"y":null,"k":null,"status":"Thiếu RGB"}],"brands":["Dulux"],"shared":[]}`
 	if got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// chungRepo: công ty c2 bật Kho SP Dezon, công ty chính "dz" có bảng màu Dulux + Jotun; c2 tự nạp Jotun.
+type chungRepo struct {
+	own, dz map[string][]*omap.Map
+	sharedT any
+	gotCT   any
+}
+
+func mau(brand, code string) *omap.Map { return omap.Of("thuong_hieu", brand, "ma_mau", code) }
+
+func keys(m map[string][]*omap.Map) []string {
+	out := []string{}
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+func pick(m map[string][]*omap.Map, brand string) []*omap.Map {
+	if brand != "" {
+		return m[brand]
+	}
+	var out []*omap.Map
+	for _, k := range keys(m) {
+		out = append(out, m[k]...)
+	}
+	return out
+}
+func (f *chungRepo) List(_ context.Context, brand string) ([]*omap.Map, error) {
+	return pick(f.own, brand), nil
+}
+func (f *chungRepo) Brands(context.Context) ([]string, error) { return keys(f.own), nil }
+func (f *chungRepo) SharedID(context.Context) (any, error)    { return f.sharedT, nil }
+func (f *chungRepo) ListOf(_ context.Context, ct any, brand string) ([]*omap.Map, error) {
+	f.gotCT = ct
+	return pick(f.dz, brand), nil
+}
+func (f *chungRepo) BrandsOf(_ context.Context, ct any) ([]string, error) { return keys(f.dz), nil }
+func (f *chungRepo) Replace(context.Context, string, []*omap.Map) (int, error) {
+	return 0, nil
+}
+
+func codes(t *testing.T, r any) string {
+	t.Helper()
+	m := r.(*omap.Map)
+	var out []string
+	for _, c := range m.Val("colors").([]any) {
+		out = append(out, jsval.Str(c.(*omap.Map).Val("code")))
+	}
+	b, _ := omap.MarshalString(omap.Of("brands", m.Val("brands"), "shared", m.Val("shared")))
+	return strings.Join(out, ",") + " " + b
+}
+
+// Bảng màu chung theo Kho SP Dezon: hãng chưa có thì lấy của công ty chính, hãng tự nạp thì dùng bản riêng;
+// công ty không bật kho chung thì không thấy gì của công ty khác.
+func TestBangMauChung(t *testing.T) {
+	dz := map[string][]*omap.Map{"Dulux": {mau("Dulux", "D1"), mau("Dulux", "D2")}, "Jotun": {mau("Jotun", "JDZ")}}
+	own := map[string][]*omap.Map{"Jotun": {mau("Jotun", "J1")}}
+	st := &actor.Actor{R: "staff", CT: "c2"}
+	cases := []struct{ name, brand, want string }{
+		{"Dulux lấy chung", "Dulux", `D1,D2 {"brands":["Dulux","Jotun"],"shared":["Dulux"]}`},
+		{"Jotun dùng bản riêng", "Jotun", `J1 {"brands":["Dulux","Jotun"],"shared":["Dulux"]}`},
+		{"mọi hãng", "", `D1,D2,J1 {"brands":["Dulux","Jotun"],"shared":["Dulux"]}`},
+		{"hãng lạ", "Kova", ` {"brands":["Dulux","Jotun"],"shared":["Dulux"]}`},
+	}
+	for _, c := range cases {
+		f := &chungRepo{own: own, dz: dz, sharedT: "dz"}
+		r, err := New(Deps{Repo: f}).List(ctxOf("c2"), st, c.brand)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := codes(t, r); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+		if f.gotCT != nil && f.gotCT != "dz" {
+			t.Errorf("%s: đọc bảng chung của %v", c.name, f.gotCT)
+		}
+	}
+	// Không bật kho chung: chỉ thấy bảng của mình.
+	f := &chungRepo{own: own, dz: dz}
+	r, err := New(Deps{Repo: f}).List(ctxOf("c2"), st, "Dulux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := codes(t, r); got != ` {"brands":["Jotun"],"shared":[]}` || f.gotCT != nil {
+		t.Errorf("không bật kho chung: %s (đọc %v)", got, f.gotCT)
 	}
 }
 
@@ -196,7 +293,7 @@ func TestHTTP(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	staff := &actor.Actor{U: "nv", R: "staff", CT: "c1"}
-	if st, b := call(staff, "GET", "/api/v1/paint-colors?brand=Dulux", ""); st != 200 || b != `{"ok":true,"result":{"colors":[],"brands":["Dulux"]}}` || f.brand != "Dulux" {
+	if st, b := call(staff, "GET", "/api/v1/paint-colors?brand=Dulux", ""); st != 200 || b != `{"ok":true,"result":{"colors":[],"brands":["Dulux"],"shared":[]}}` || f.brand != "Dulux" {
 		t.Errorf("GET = %d %s (hãng %q)", st, b, f.brand)
 	}
 	if st, b := call(nil, "GET", "/api/v1/paint-colors", ""); st != 401 || !strings.Contains(b, "NOAUTH") {

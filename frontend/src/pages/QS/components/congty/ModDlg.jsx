@@ -11,12 +11,14 @@ const BAD_MSG = {
   username: 'Chưa nhập tên đăng nhập', hoTen: 'Chưa nhập họ tên', pw: 'Mật khẩu tối thiểu 4 ký tự', email: 'Email không hợp lệ',
   role: 'Chưa chọn nhóm quyền', cts: 'Chọn ít nhất một công ty hoặc Tất cả công ty',
 }
+const CTS_ONE = 'Chọn ít nhất một công ty'   // người tạo không có "Tất cả công ty" (Mod chỉ giao trong công ty của mình)
 const FIND_MIN = 9   // từ chừng này công ty thì hiện ô tìm
 
-/* Hộp Thêm / Sửa Mod của Dezon Pro (chỉ super): nhân viên Dezon Pro làm việc ở các công ty được giao, theo một nhóm quyền.
-   mod = null (tạo mới) | {id, username, hoTen, email, roleId, allCompanies, companyIds}; roles = vai trò tự tạo; companies = mọi công ty;
-   onClose(), onSaved(msg). */
-export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
+/* Hộp Thêm / Sửa Mod của Dezon Pro: nhân viên Dezon Pro làm việc ở các công ty được giao, theo một nhóm quyền.
+   Super / Dev mở ở tab Công ty; Mod mở ở tab Admin để tạo Mod khác, chỉ giao trong công ty của chính mình (máy chủ kiểm tập con).
+   mod = null (tạo mới) | {id, username, hoTen, email, roleId, allCompanies, companyIds}; roles = vai trò tự tạo; companies = công ty chọn được;
+   allowAll = có lựa chọn "Tất cả công ty" (Mod chỉ có khi chính mình được giao tất cả); onClose(), onSaved(msg). */
+export default function ModDlg({ mod, roles, companies, allowAll = true, onClose, onSaved }) {
   const isNew = !mod
   const m = mod || {}
   const [username, setUsername] = useState('')
@@ -25,7 +27,7 @@ export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
   const [roleId, setRoleId] = useState(m.roleId ? String(m.roleId) : '')
-  const [all, setAll] = useState(!!m.allCompanies)
+  const [all, setAll] = useState(allowAll && !!m.allCompanies)
   const [cts, setCts] = useState(() => (m.companyIds || []).map(String))
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,7 +58,7 @@ export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
 
   async function save() {
     setTried(true)
-    const msg = Object.keys(BAD_MSG).map(k => (bad[k] ? BAD_MSG[k] : '')).filter(Boolean)[0] || ''
+    const msg = Object.keys(BAD_MSG).map(k => (bad[k] ? errMsg(k) : '')).filter(Boolean)[0] || ''
     if (msg) { setErr(msg); return }
     setBusy(true); setErr('')
     const d = { hoTen: hoTen.trim(), email: em, roleId, allCompanies: all, companyIds: all ? [] : cts }
@@ -71,8 +73,9 @@ export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
     } catch (e) { setErr(e.message); setBusy(false) }
   }
 
+  function errMsg(k) { return k === 'cts' && !allowAll ? CTS_ONE : BAD_MSG[k] }
   const fCls = k => `qsco-f${tried && bad[k] ? ' bad' : ''}`
-  const fErr = k => (tried && bad[k] ? <i className="qsco-ferr">{BAD_MSG[k]}</i> : null)
+  const fErr = k => (tried && bad[k] ? <i className="qsco-ferr">{errMsg(k)}</i> : null)
   return (
     <AdmDlg icon={isNew ? 'plus' : 'edit'} title={isNew ? 'Thêm Mod Dezon Pro' : 'Sửa Mod: ' + m.username} className="qsco-pu" onClose={close}>
       <div className="qsco-form">
@@ -117,11 +120,13 @@ export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
         </div>
       </div>
       <div className="qsco-grp-t qsco-md-h">Công ty được giao</div>
-      <label className={`qsco-sw${all ? ' on' : ''}`}>
-        <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />
-        <span className="qsco-sw-b" />
-        <span className="qsco-sw-t"><b>Tất cả công ty</b><i>Gồm cả công ty tạo sau này.</i></span>
-      </label>
+      {allowAll ? (
+        <label className={`qsco-sw${all ? ' on' : ''}`}>
+          <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />
+          <span className="qsco-sw-b" />
+          <span className="qsco-sw-t"><b>Tất cả công ty</b><i>Gồm cả công ty tạo sau này.</i></span>
+        </label>
+      ) : null}
       {!all ? (
         <>
           {companies.length >= FIND_MIN ? (
@@ -140,7 +145,7 @@ export default function ModDlg({ mod, roles, companies, onClose, onSaved }) {
             })}
             {!shown.length ? <span className="qsco-mx-muted">{companies.length ? 'Không có công ty khớp.' : 'Chưa có công ty nào.'}</span> : null}
           </div>
-          {tried && bad.cts ? <i className="qsco-ferr">{BAD_MSG.cts}</i> : null}
+          {tried && bad.cts ? <i className="qsco-ferr">{errMsg('cts')}</i> : null}
         </>
       ) : null}
       <div className="qsco-rd-f">

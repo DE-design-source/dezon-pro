@@ -6,9 +6,9 @@
 import { useSyncExternalStore } from 'react'
 import * as api from '../../api/qsApi'
 import { uploadRaw } from '../../api/files'
-import { getState, selectProject, showTab, reloadProjects } from '../../state/store'
+import { getState, selectProject, showTab, reloadProjects, isSharedMa, SHARE_RO_MSG } from '../../state/store'
 import { createProject, updateProject, deleteProject, duplicateProject } from '../../state/qsGuard'
-import { denyQs } from '../../state/qsAccess'
+import { denyQs, qsCanOwn } from '../../state/qsAccess'
 import { itemOff } from './itemAccess'
 import { qsToast as toast, qsConfirm, qsAsk } from '../common/dialogs'
 import { projectGroups, projGroupOf_, currentGroup, addDraftPayload_, dezonHost_, dezonUrl_, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
@@ -20,7 +20,15 @@ function emit(v) { dlg = v; subs.forEach(fn => fn()) }
 /* Phân quyền N21 (QS > Dự án): tạo / nhân bản = Thêm, đổi tên = Sửa; bị chặn thì báo và không mở hộp thoại */
 const DLG_ACT = { create: 'create', dup: 'create', rename: 'edit' }
 const noDuan = a => denyQs('duan', a)
-export function openProjDlg(kind, maDA) { if (DLG_ACT[kind] && noDuan(DLG_ACT[kind])) return; emit({ kind, maDA: maDA || '', id: Date.now() }) }
+/* Thao tác trên dự án maDA (không nhất thiết là dự án đang mở): dự án của Dezon được chia sẻ chỉ xem -> báo và chặn;
+   dự án của mình xét quyền QS > Dự án, không xét dự án đang mở (đang mở dự án Dezon vẫn sửa được dự án của mình) */
+function noProj(a, maDA) {
+  if (isSharedMa(maDA)) { toast(SHARE_RO_MSG); return true }
+  return qsCanOwn('duan', a) ? false : noDuan(a)
+}
+/* Cả nhóm bản nháp của dự án mã key có bản nháp của Dezon (nhóm theo tên có thể lẫn): chặn như noProj */
+const noGroup = (a, g) => (g && g.drafts.some(d => isSharedMa(d.maDA)) ? noProj(a, g.drafts.find(d => isSharedMa(d.maDA)).maDA) : noProj(a))
+export function openProjDlg(kind, maDA) { if (DLG_ACT[kind] && noProj(DLG_ACT[kind], maDA)) return; emit({ kind, maDA: maDA || '', id: Date.now() }) }
 export function closeProjDlg(kind) { if (dlg && (!kind || dlg.kind === kind)) emit(null) }
 export function useProjDlg() {
   return useSyncExternalStore(fn => { subs.add(fn); return () => subs.delete(fn) }, () => dlg, () => dlg)
@@ -55,7 +63,7 @@ export async function projInfoModal(maDA) {
 
 /* Chip link bài dự án trên dezon.vn */
 export async function dezonSet_(maDA) {
-  if (noDuan('edit')) return
+  if (noProj('edit', maDA)) return
   maDA = String(maDA || '')
   const S = getState()
   const p = (S.projects || []).filter(x => x.maDA === maDA)[0] || ((S.cur && S.cur.maDA === maDA) ? S.cur : null)
@@ -76,8 +84,8 @@ export async function dezonSet_(maDA) {
 
 /* Thêm 1 bản nháp cho dự án có bản nháp mã key (nút "Thêm bản nháp" trên thẻ dự án) */
 export async function addDraft(key) {
-  if (noDuan('create')) return
   const g = projGroupOf_(getState().projects, key)
+  if (noGroup('create', g)) return
   if (!g) { toast('Không tìm thấy dự án này — bấm F5 tải lại trang'); return }
   try {
     await createProject(addDraftPayload_(g))
@@ -87,8 +95,8 @@ export async function addDraft(key) {
 
 /* Thêm bản nháp cho dự án đang mở (trong hộp Thông tin dự án) */
 export async function addDraftForCur() {
-  if (noDuan('create')) return
   const S = getState()
+  if (noProj('create', S.cur && S.cur.maDA)) return
   const gr = currentGroup(S.projects, S.cur); if (!gr) return
   try {
     await createProject({ ten: gr.name, khachHang: S.cur.khachHang, sdt: S.cur.sdt, diaChi: S.cur.diaChi, vat: Number(S.cur.vat) || 0 })
@@ -98,7 +106,7 @@ export async function addDraftForCur() {
 
 /* Xoá 1 bản nháp */
 export async function removeProject(maDA) {
-  if (noDuan('delete')) return
+  if (noProj('delete', maDA)) return
   if (!(await qsConfirm('Xoá bản nháp này?'))) return
   try { await deleteProject(maDA) } catch (e) { if (!isAuth(e)) toast('Lỗi xoá bản nháp: ' + errMsg(e)); return }
   closeProjDlg()
@@ -107,8 +115,8 @@ export async function removeProject(maDA) {
 
 /* Xoá NHANH cả dự án (mọi bản nháp): nút thùng rác ở góc thẻ dự án */
 export async function removeProjectGroup(key) {
-  if (noDuan('delete')) return
   const g = projGroupOf_(getState().projects, key)
+  if (noGroup('delete', g)) return
   if (!g) { toast('Không tìm thấy dự án này — bấm F5 tải lại trang'); return }
   const n = g.drafts.length
   if (!(await qsConfirm('Xoá cả dự án "' + g.name + '" cùng ' + n + ' bản nháp?\n\nToàn bộ hạng mục đã bóc trong các bản nháp này sẽ mất và KHÔNG khôi phục được.'))) return
@@ -126,7 +134,7 @@ export async function removeProjectGroup(key) {
 
 /* Đổi tên bản nháp (hộp Đổi tên: tên trống = bỏ tên tuỳ chỉnh) -> true nếu đã lưu */
 export async function renameDraftSave(maDA, name) {
-  if (noDuan('edit')) return false
+  if (noProj('edit', maDA)) return false
   try {
     await updateProject(maDA, { tenBanNhap: name })
     toast('Đã đổi tên bản nháp')
@@ -136,7 +144,7 @@ export async function renameDraftSave(maDA, name) {
 
 /* Nhân bản bản nháp; mở luôn bản mới. Ném lỗi để hộp Nhân bản bật lại nút */
 export async function duplicateDraft(maDA, opts) {
-  if (noDuan('create')) return
+  if (noProj('create', maDA)) return
   await duplicateProject(maDA, opts)
   toast('Đã nhân bản (' + ((getState().lines || []).length) + ' hạng mục)')
 }
@@ -216,7 +224,7 @@ export async function importProjectForm(f, opts) {
 
 /* Đính file BOQ (PDF / Excel) vào dữ liệu 'boqFiles' của dự án vừa tạo (cùng dạng tab BOQ của trang chi tiết) */
 export async function attachBoqFiles(maDA, files) {
-  if (noDuan('edit')) return
+  if (noProj('edit', maDA)) return
   const added = []
   for (const x of files) {
     try { const r = await uploadRaw(x); if (r && r.url) added.push({ url: r.url, name: x.name, at: new Date().toISOString() }) } catch (e) { toast('Tải "' + x.name + '" lỗi: ' + errMsg(e)) }
@@ -227,7 +235,7 @@ export async function attachBoqFiles(maDA, files) {
 
 /* Ảnh dự án chọn ở trang Nhập dự án (phiếu IT #51): tải lên kho tệp rồi ghi vào dữ liệu 'anhDuAn' của dự án vừa tạo */
 export async function attachProjImages(maDA, files) {
-  if (noDuan('edit')) return
+  if (noProj('edit', maDA)) return
   const urls = []
   for (const x of files) {
     try { const r = await uploadRaw(x); if (r && r.url) urls.push(r.url) } catch (e) { toast('Tải ảnh "' + x.name + '" lỗi: ' + errMsg(e)) }
@@ -240,7 +248,7 @@ export async function attachProjImages(maDA, files) {
    -> kết quả của máy chủ ({applied, project} | {pending, id}) hoặc null nếu lỗi / không đổi gì.
    drop = khoá không gửi (trường người dùng không được xem, N21 cấp 4): máy chủ giữ nguyên giá trị đang có */
 export async function editProjectForm(p, f, lyDo, drop) {
-  if (noDuan('edit')) return
+  if (noProj('edit', p.maDA)) return null
   const d = formFields_(f)
   ;(drop || []).forEach(k => { delete d[k] })
   if (!d.ten) { toast('Nhập tên dự án'); return null }
@@ -277,9 +285,10 @@ export async function saveProjectShared(f) {
   if (!shared.linkDezon && !(S.cur && S.cur.linkDezon)) delete shared.linkDezon   // không đụng cột khi không có link
   const gr = currentGroup(S.projects, S.cur); if (!gr) return false
   if (projNameKey_(shared.ten) !== projNameKey_(gr.name) && !(await confirmName_(shared.ten, gr.name))) return false
+  const ds = gr.drafts.filter(d => !isSharedMa(d.maDA))   // bản nháp của Dezon cùng tên (chỉ xem) không ghi
   try {
-    for (let i = 0; i < gr.drafts.length; i++) await updateProject(gr.drafts[i].maDA, shared)
-    toast('Đã lưu thông tin dự án (' + gr.drafts.length + ' bản nháp)')
+    for (let i = 0; i < ds.length; i++) await updateProject(ds[i].maDA, shared)
+    toast('Đã lưu thông tin dự án (' + ds.length + ' bản nháp)')
     return true
   } catch (e) { if (!isAuth(e)) toast('Lỗi: ' + errMsg(e)); return false }
 }

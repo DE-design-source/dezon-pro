@@ -84,7 +84,7 @@ type Item struct {
 	// upd: mục du_an_cap_nhat - các phần đã đổi chưa cắt theo quyền (dòng bóc tách theo hạng mục) để "Xem tất cả" tính lại
 	// Changes / At / Link sau khi bỏ hạng mục bị ẩn với người xem. Không ra JSON / thẻ.
 	upd *contentProjUpd
-	// quyền theo người tạo (GET /lark-reports/items): khoá chủ (contracts.OwnerKey: người tạo + nhà cung cấp) của sản phẩm
+	// quyền theo người tạo (GET /lark-reports/items): khoá chủ (contracts.OwnerKey: người tạo + thương hiệu) của sản phẩm
 	// nguồn và mã SP của dòng (Title == ma: tên trống nên hiện mã). Thẻ gửi theo lịch không dùng; không ra JSON.
 	owners []string
 	ma     string
@@ -145,6 +145,8 @@ type Deps struct {
 	Client  *http.Client
 	AppURL  string                  // địa chỉ giao diện cho link trên thẻ (config APP_URL); rỗng = https://pro.dezon.vn
 	Access  contracts.AccessChecker // kiểm quyền xem tab của GET /lark-reports/items; nil = không kiểm (test)
+	// Share: mức thương hiệu của kho chung Dezon với công ty đang xem (access, contracts.DezonShareReader); nil = như cũ (có giá).
+	Share contracts.DezonShareReader
 }
 
 // Service: nghiệp vụ kênh Lark.
@@ -156,4 +158,5 @@ type Service struct {
 	client      *http.Client           // gửi webhook (test thay bằng httptest)
 	validateURL func(raw string) error // test thay để trỏ tới httptest; mặc định validateWebhook
 	now         func() time.Time       // giờ hiện tại (test thay)
+	share       contracts.DezonShareReader
 }

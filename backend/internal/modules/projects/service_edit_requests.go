@@ -128,6 +128,9 @@ func (s *Service) RequestProjectEdit(ctx context.Context, a *actor.Actor, maDA a
 	if ma == "" {
 		return nil, apperr.New("Thiếu mã dự án")
 	}
+	if err := s.shareRO(ctx, a, ma); err != nil { // dự án Dezon được chia sẻ: chỉ xem
+		return nil, err
+	}
 	cur, err := s.GetProject(ctx, ma)
 	if err != nil {
 		return nil, err

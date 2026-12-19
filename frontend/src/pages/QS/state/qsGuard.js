@@ -8,7 +8,7 @@
    - Quyền theo hạng mục (tab boc / chiphi / export): dòng thuộc hạng mục bị ẩn ở tab đó thì không sửa / thêm được, cột bị bỏ Sửa
      ở hạng mục của dòng tính như cột bị bỏ quyền (lib/itemCols colEditableAt). Tab không đặt hạng mục: như cũ. */
 import * as S from './store'
-import { denyQs, lineTab, qsCan, qsHasCats } from './qsAccess'
+import { denyQs, lineTab, qsCanOwn, qsHasCats } from './qsAccess'
 import { colDenied, colEditableAt, lineVisible } from '../lib/itemCols.js'
 import { nodeName } from '../lib/tree.js'
 import { COLS, NUM_COL, TXT_COL } from '../lib/columns.js'
@@ -90,12 +90,14 @@ export function histRunAddDel(e, dir) {
 
 const ACT_VN = { create: 'Thêm', edit: 'Sửa', delete: 'Xoá' }
 const TAB_VN = { duan: 'Dự án', boc: 'Bóc tách', chiphi: 'Chi phí', export: 'Xuất báo giá', muahang: 'Mua hàng' }
-function projGate(action) {
+/* maDA: dự án bị sửa / xoá / nhân bản; dự án của Dezon được chia sẻ thì chỉ xem (máy chủ cũng chặn 403) */
+function projGate(action, maDA) {
+  if (S.isSharedMa(maDA)) return Promise.reject(new Error(S.SHARE_RO_MSG))
   const t = action === 'edit' ? lineTab('edit', 'duan') : 'duan'
-  if (qsCan(t, action)) return null
+  if (qsCanOwn(t, action)) return null
   return Promise.reject(new Error('Bạn chưa được cấp quyền ' + ACT_VN[action] + ' ở QS > ' + (TAB_VN[t] || t)))
 }
 export const createProject = d => projGate('create') || S.createProject(d)
-export const updateProject = (maDA, fields) => projGate('edit') || S.updateProject(maDA, fields)
-export const deleteProject = maDA => projGate('delete') || S.deleteProject(maDA)
-export const duplicateProject = (maDA, opts) => projGate('create') || S.duplicateProject(maDA, opts)
+export const updateProject = (maDA, fields) => projGate('edit', maDA) || S.updateProject(maDA, fields)
+export const deleteProject = maDA => projGate('delete', maDA) || S.deleteProject(maDA)
+export const duplicateProject = (maDA, opts) => projGate('create', maDA) || S.duplicateProject(maDA, opts)

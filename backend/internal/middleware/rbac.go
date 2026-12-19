@@ -45,8 +45,8 @@ func RequireLogin() gin.HandlerFunc { return require(false, false) }
 // RequireAdmin: admin hoặc super.
 func RequireAdmin() gin.HandlerFunc { return require(true, false) }
 
-// RequireStaffManager (M14.7): admin, super hoặc subadmin (route quản lý tài khoản nhân viên). Chặn giống hệt RequireAdmin:
-// chưa đăng nhập 401 NOAUTH, nhân viên 403 "Không có quyền (chỉ Admin)".
+// RequireStaffManager (M14.7): admin, super, subadmin hoặc Mod ở công ty được giao (actor.CanManageStaff; route quản lý tài khoản).
+// Chặn giống hệt RequireAdmin: chưa đăng nhập 401 NOAUTH, nhân viên 403 "Không có quyền (chỉ Admin)".
 func RequireStaffManager() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		a := actor.FromGin(c)

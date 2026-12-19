@@ -22,6 +22,7 @@ type sessEntry struct {
 	uid string
 	u   *omap.Map // {r, ct, u} theo database
 	cts []string  // Mod (migration 0091): công ty được giao đang vào được; nil = không phải Mod
+	dev bool      // Dev (migration 0096): super có cờ users.la_dev
 }
 
 // phienErr: lỗi của bảng phiên. Thiếu bảng (chưa chạy 0014) -> SessionStoreError mang thông báo đích danh
@@ -149,6 +150,14 @@ func withMod(a *actor.Actor, cts []string) *actor.Actor {
 	return a
 }
 
+// withDev: đánh dấu actor là Dev (super có cờ users.la_dev, migration 0096).
+func withDev(a *actor.Actor, dev bool) *actor.Actor {
+	if a != nil && dev && a.R == "super" {
+		a.Dev = true
+	}
+	return a
+}
+
 // SessionActor = sessionActor (A:43-56) + kiểm phiên (M1.2). Token sống 7 ngày nên khoá / đổi vai trò / đổi công ty
 // phải có hiệu lực ngay: đối chiếu database, giữ kết quả 30 giây. Thứ tự: tài khoản -> công ty -> phiên còn dòng.
 // Không khoá trong lúc truy vấn (Node cũng cho các request đan xen).
@@ -168,7 +177,7 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 		if hit.u == nil {
 			return nil, nil
 		}
-		return withMod(overlay(p, hit.u), hit.cts), nil
+		return withDev(withMod(overlay(p, hit.u), hit.cts), hit.dev), nil
 	}
 	rows, err := s.repo.SessionUser(ctx, p.Val("uid"))
 	if err != nil {
@@ -178,6 +187,7 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 	if len(rows) > 0 && !jsval.StrictEquals(rows[0].Val("active"), false) {
 		u = omap.Of("r", rows[0].Val("role"), "ct", jsval.Or(rows[0].Val("cong_ty_id"), nil), "u", rows[0].Val("username"))
 	}
+	dev := u != nil && rows[0].Val("la_dev") == true
 	var modCts []string
 	if u != nil && isMod(rows[0]) {
 		cts, err := s.modCompanies(ctx, rows[0])
@@ -218,10 +228,10 @@ func (s *Service) SessionActor(ctx context.Context, token string) (*actor.Actor,
 	}
 	now := s.now()
 	s.sweepCache(now)
-	s.sess[sid] = sessEntry{at: now, uid: jsval.ToString(p.Val("uid")), u: u, cts: modCts}
+	s.sess[sid] = sessEntry{at: now, uid: jsval.ToString(p.Val("uid")), u: u, cts: modCts, dev: dev}
 	s.mu.Unlock()
 	if u == nil {
 		return nil, nil
 	}
-	return withMod(overlay(p, u), modCts), nil
+	return withDev(withMod(overlay(p, u), modCts), dev), nil
 }

@@ -2,10 +2,10 @@ package access
 
 import "testing"
 
-// TestOwnerRulesHasUserRules: chỉ có giới hạn nhà cung cấp -> HasUserRules false; có luật theo người tạo -> true.
+// TestOwnerRulesHasUserRules: chỉ có giới hạn thương hiệu -> HasUserRules false; có luật theo người tạo -> true.
 func TestOwnerRulesHasUserRules(t *testing.T) {
-	if (ownerRules{ncc: &nccScope{}}).HasUserRules() {
-		t.Error("chỉ có giới hạn nhà cung cấp mà HasUserRules = true")
+	if (ownerRules{brand: &brandScope{}}).HasUserRules() {
+		t.Error("chỉ có giới hạn thương hiệu mà HasUserRules = true")
 	}
 	r := ownerRules{by: map[string]map[string]mask{"b": {"sanpham#ghi_chu": actionBit["edit"]}}}
 	if !r.HasUserRules() {

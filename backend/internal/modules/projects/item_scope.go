@@ -167,16 +167,62 @@ func (s *Service) catRules(ctx context.Context, a *actor.Actor) (contracts.CatRu
 	return contracts.CatRulesOf(s.access, ctx, a, "qs")
 }
 
-// BootstrapFor: Bootstrap cho người xem a.
+// BootstrapFor: Bootstrap cho người xem a; dự án Dezon được chia sẻ nối cuối danh sách, maDA là dự án được chia sẻ thì lines là
+// dòng của dự án đó đã cắt theo phần chia sẻ + quyền của a (shared_project.go). Không xem được tab QS cần dữ liệu thì phần đó
+// rỗng (item_scope_boot.go).
 func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	proj, prod, err := s.bootSee(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !proj && !prod {
+		return emptyBoot(), nil
+	}
+	if !proj {
+		maDA = nil // không đọc dòng
+	}
+	out, err := s.bootstrapOwn(ctx, a, maDA)
+	if err != nil {
+		return nil, err
+	}
+	if s.share == nil || !proj {
+		return bootCut(out, proj, prod), nil
+	}
+	// tài khoản bị lọc theo thương hiệu không thấy dự án được chia sẻ (canSeeShared): còn lại projects là đủ dự án của mình
+	cur := jsval.AsArray(out.Val("projects"))
+	list, err := s.withShared(ctx, a, cur, cur)
+	if err != nil {
+		return nil, err
+	}
+	out.Set("projects", list)
+	if _, _, shared, err := s.SharedProject(ctx, a, maDA); err != nil {
+		return nil, err
+	} else if shared {
+		lv, ok := s.lines.(contracts.LineViewer)
+		ls := []any{}
+		if ok {
+			if ls, err = lv.GetLinesFor(ctx, a, maDA); err != nil {
+				return nil, err
+			}
+		}
+		out.Set("lines", ls)
+	}
+	return bootCut(out, proj, prod), nil
+}
+
+// bootstrapOwn: Bootstrap cho người xem a, chỉ dữ liệu của công ty của phiên.
+func (s *Service) bootstrapOwn(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
 	out, err := s.Bootstrap(ctx, maDA)
 	if err != nil {
 		return nil, err
 	}
 	if mo, limited, err := s.duAnThay(ctx, a); err != nil {
 		return nil, err
-	} else if limited { // tài khoản nhà cung cấp (supplier_scope.go)
+	} else if limited { // mức mặc định "Ẩn" theo thương hiệu (supplier_scope.go)
 		out.Set("projects", locDuAn(jsval.AsArray(out.Val("projects")), mo))
+		if jsval.Truthy(maDA) && !mo[jsval.S(maDA)] { // dự án không được thấy: như dự án không có (Bootstrap trả lines rỗng)
+			out.Set("lines", []any{})
+		}
 	}
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
@@ -190,7 +236,14 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
+	lim, err := s.catLimited(ctx, a) // phạm vi danh mục sản phẩm theo tài khoản (N60, product_scope.go)
+	if err != nil {
+		return nil, err
+	}
 	if !h.any() && cr == nil && ow == nil {
+		if lim {
+			return s.cutCatalog(ctx, a, out)
+		}
 		return out, nil
 	}
 	// bộ đọc không cài phần lọc: trả rỗng (đóng), không để lọt số
@@ -203,7 +256,10 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	} else {
 		out.Set("lines", []any{})
 	}
-	if !h.any() && ow == nil { // chỉ giới hạn theo hạng mục: danh mục sản phẩm không đổi
+	if !h.any() && ow == nil { // chỉ giới hạn theo hạng mục: danh mục sản phẩm chỉ cắt theo phạm vi
+		if lim {
+			return s.cutCatalog(ctx, a, out)
+		}
 		return out, nil
 	}
 	src := jsval.AsArray(out.Val("products"))
@@ -501,6 +557,9 @@ func (s *Service) itemLocked(ctx context.Context, a *actor.Actor, items []itemRe
 
 // UpdateProjectFor: UpdateProject; người bị bỏ quyền sửa VAT không đổi được vat (gửi lại giá trị đang lưu thì được).
 func (s *Service) UpdateProjectFor(ctx context.Context, a *actor.Actor, maDA, fields any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil { // dự án Dezon được chia sẻ: chỉ xem
+		return nil, err
+	}
 	if f := jsval.AsMap(fields); f.Has("vat") && s.itemLocked(ctx, a, vatItems) {
 		cur, err := s.GetProject(ctx, maDA)
 		if err != nil {

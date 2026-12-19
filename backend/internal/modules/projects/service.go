@@ -43,6 +43,8 @@ type Deps struct {
 	WorkItems contracts.WorkItemLister
 	// History: lịch sử sửa thông tin dự án (du_an_history, service_history.go); trống mà có DB thì dùng PostgreSQL, không có cả hai = không ghi.
 	History HistoryStore
+	// Share: dữ liệu công ty chính (Dezon) được chia sẻ cho công ty của phiên (access, contracts.DezonShareReader); nil = không chia sẻ.
+	Share contracts.DezonShareReader
 }
 
 // Service: nghiệp vụ dự án.
@@ -65,7 +67,8 @@ type Service struct {
 	dzOK     bool                 // có database (hoặc repo giả của test) để chạy lượt nhập
 	leads    contracts.LeadScoper // N25: phạm vi khách hàng Kinh doanh (kdoptions_scope.go); nil = không lọc
 	works    contracts.WorkItemLister
-	hist     HistoryStore // lịch sử sửa thông tin dự án (service_history.go); nil = không ghi
+	hist     HistoryStore               // lịch sử sửa thông tin dự án (service_history.go); nil = không ghi
+	share    contracts.DezonShareReader // dữ liệu Dezon được chia sẻ (access); nil = không chia sẻ
 }
 
 var _ contracts.ProjectReader = (*Service)(nil)
@@ -78,7 +81,8 @@ func New(d Deps) *Service {
 	}
 	s := &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, catalog: d.Catalog, lines: d.Lines, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, now: jsval.NowISO, random: rand.Float64,
-		dz: newDezonImporter(d.Files), dzLogo: newDzClient(d.Files, dzLogoHostOK), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope, works: d.WorkItems}
+		dz: newDezonImporter(d.Files), dzLogo: newDzClient(d.Files, dzLogoHostOK), dzOK: d.DB != nil || d.Repo != nil, leads: d.LeadScope, works: d.WorkItems,
+		share: d.Share}
 	s.genMa = func() string { return genMaDA(time.Now(), s.random()) }
 	if s.hist = d.History; s.hist == nil && d.DB != nil {
 		s.hist = &pgHistory{db: d.DB}
@@ -307,6 +311,9 @@ const msgXoaDuAnAn = "Dự án có dữ liệu bạn chưa được cấp quyề
 // DeleteProjectFor: DeleteProject cho người xoá a: a có luật theo người tạo mà dự án maDA có dòng bóc tách / Phần thô bị ẩn giá
 // (mhCopyAn: mơ hồ / thiếu bộ đọc -> đóng) -> 403. Không có luật: như cũ, không đọc thêm.
 func (s *Service) DeleteProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil { // dự án Dezon được chia sẻ: chỉ xem
+		return nil, err
+	}
 	v, err := s.chuOf(ctx, a, nil)
 	if err != nil {
 		return nil, err
@@ -338,6 +345,9 @@ func (s *Service) DuplicateProject(ctx context.Context, maDA any, opts any) (*om
 // DuplicateProjectFor: DuplicateProject cho người sao chép a (quyền theo người tạo: mhCopyAn).
 // D-13: chèn dự án + chép dòng con chung 1 transaction; hỏng giữa chừng -> rollback, không còn bản nháp dở.
 func (s *Service) DuplicateProjectFor(ctx context.Context, a *actor.Actor, maDA any, opts any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil { // dự án Dezon được chia sẻ: chỉ xem, không chép sang công ty khác
+		return nil, err
+	}
 	o := jsval.AsMap(opts)
 	cpBoc := !jsval.StrictEquals(o.Val("boc"), false)
 	cpCover := !jsval.StrictEquals(o.Val("cover"), false)

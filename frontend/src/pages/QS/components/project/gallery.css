@@ -29,6 +29,8 @@
 .qs-pg-cover .cur{position:absolute; left:14px; top:14px; padding:3px 10px; border-radius:12px; background:#22C55E; color:#fff; font-size:12px; font-weight:600;}
 .qs-pg-cover .dz{position:absolute; right:14px; bottom:14px; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:12px; background:#fff; color:#0B2545; font-size:12px; font-weight:700; text-decoration:none;}
 .qs-pg-cover .dz:hover{background:var(--dash-accent); color:#fff;}
+/* Dự án của Dezon được chia sẻ (chỉ xem): nhãn góc trên phải ảnh bìa */
+.qs-pg-cover .sh{position:absolute; right:14px; top:14px; display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:12px; background:var(--dash-navy); color:#fff; font-size:12px; font-weight:600;}
 .qs-pg-name{font-size:16px; font-weight:600; color:var(--text); line-height:1.35; margin-top:6px;}
 .qs-pg-meta{font-size:13px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .qs-pg-empty{padding:40px; text-align:center; color:var(--text-muted); border:1px dashed var(--border); border-radius:12px;}
@@ -228,6 +230,8 @@ button.qs-pd-hero.empty:focus-visible{outline:2px solid var(--dash-accent); outl
 .qs-pd-bt .st{flex:none; padding:2px 10px; border:1px solid rgba(255,255,255,.25); border-radius:99px; background:rgba(255,255,255,.08); color:#cfe0f3; font-size:11.5px; font-weight:600; white-space:nowrap;}
 .qs-pd-bt .st.ok{color:#7be3a4;}
 .qs-pd-bt .st.run{color:#fcd38a;}
+/* Dự án của Dezon được chia sẻ: nhãn "chỉ xem" cạnh trạng thái (chip trên băng navy) */
+.qs-pd-ro{flex:none; display:inline-flex; align-items:center; gap:5px; padding:2px 10px; border:1px solid rgba(255,255,255,.55); border-radius:99px; background:rgba(255,255,255,.14); color:#fff; font-size:11.5px; font-weight:600; white-space:nowrap;}
 /* Ô số liệu */
 .qs-pd-kpi{flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px;}
 .qs-pd-kpi > div{flex:1 1 0; min-width:0; height:32px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 12px; border:1px solid rgba(255,255,255,.18); border-radius:10px; background:rgba(255,255,255,.04);}
@@ -535,6 +539,7 @@ html[data-theme="dark"] .qs-pd-bbtn.primary, html[data-theme="dark"] .qs-pd-bbtn
   --pg-in:calc(4px + 40px / var(--cols, 4)); font-size:calc(9px + 18px / var(--cols, 4)); padding:2px calc(3px + 24px / var(--cols, 4)); line-height:1.4;}
 .qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .st{left:var(--pg-in); bottom:var(--pg-in); max-width:calc(55% - var(--pg-in)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; box-sizing:border-box;}
 .qs-pg-grid.big .qs-pg-cover .cur, .qs-pg-grid.small .qs-pg-cover .cur{left:var(--pg-in); top:var(--pg-in);}
+.qs-pg-grid.big .qs-pg-cover .sh, .qs-pg-grid.small .qs-pg-cover .sh{--pg-in:calc(4px + 40px / var(--cols, 4)); right:var(--pg-in); top:var(--pg-in); font-size:calc(9px + 18px / var(--cols, 4)); padding:2px calc(3px + 24px / var(--cols, 4)); line-height:1.4;}
 .qs-pg-grid.big .qs-pg-cover .dz, .qs-pg-grid.small .qs-pg-cover .dz{right:var(--pg-in); bottom:var(--pg-in); gap:3px; box-sizing:border-box; white-space:nowrap;}
 .qs-pg-cover .dz svg{flex:none;}
 @container (max-width:260px){

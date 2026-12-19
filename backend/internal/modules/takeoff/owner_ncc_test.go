@@ -1,6 +1,6 @@
 package takeoff
 
-// N47: giới hạn xem giá theo nhà cung cấp - khoá chủ của dòng lấy từ SẢN PHẨM nguồn = contracts.OwnerKey(người tạo, NCC của sản phẩm).
+// Mức theo thương hiệu - khoá chủ của dòng lấy từ SẢN PHẨM nguồn = contracts.OwnerKey(người tạo, thương hiệu của sản phẩm).
 
 import (
 	"context"
@@ -14,19 +14,19 @@ import (
 	"qspro-backend/internal/shared/qscore"
 )
 
-// fakeNcc: luật giả theo nhà cung cấp: người xem viewer chỉ thấy giá sản phẩm do mình tạo hoặc thuộc NCC trong open (chữ thường,
-// "" = Chưa ghi NCC). Khoá không phải của sản phẩm (username công tác) -> không áp.
+// fakeNcc: luật giả theo thương hiệu: người xem viewer chỉ thấy giá sản phẩm do mình tạo hoặc thuộc thương hiệu trong open (chữ
+// thường, "" = Chưa ghi thương hiệu). Khoá không phải của sản phẩm (username công tác) -> không áp.
 type fakeNcc struct {
 	viewer string
 	open   map[string]bool
 }
 
 func (f fakeNcc) hidden(owner string) bool {
-	ncc, ok := contracts.OwnerNcc(owner)
+	th, ok := contracts.OwnerBrand(owner)
 	if !ok || strings.EqualFold(contracts.OwnerUser(owner), f.viewer) {
 		return false
 	}
-	return !f.open[strings.ToLower(strings.TrimSpace(ncc))]
+	return !f.open[strings.ToLower(strings.TrimSpace(th))]
 }
 
 func (f fakeNcc) Denied(tab, owner, item, action string) bool {
@@ -36,7 +36,7 @@ func (f fakeNcc) Denied(tab, owner, item, action string) bool {
 	switch item {
 	case "gia_ban_le", "ck_dai_ly_pct", "giaDaiLy", "gia_ban_bo_nguon":
 		return true
-	case "nha_cung_cap":
+	case "thuong_hieu":
 		return action == "edit"
 	}
 	return false
@@ -60,8 +60,8 @@ func nccOpen(list ...string) fakeNcc {
 	return fakeNcc{viewer: "an", open: m}
 }
 
-// nccSvc: sản phẩm 1 (M1, chi, NCC-A), 2 (M1, Binh, NCC-B), 3 (M3, An = người xem, NCC-B), 4 (M4, không rõ người tạo, chưa ghi
-// NCC), 5 / 6 (M5, cùng binh, NCC-A / NCC-B).
+// nccSvc: sản phẩm (thương hiệu) 1 (M1, chi, TH-A), 2 (M1, Binh, TH-B), 3 (M3, An = người xem, TH-B), 4 (M4, không rõ người tạo,
+// chưa ghi thương hiệu), 5 / 6 (M5, cùng binh, TH-A / TH-B). Nhà cung cấp của sản phẩm ngược với thương hiệu (không được tính).
 func nccSvc(t *testing.T, rules contracts.OwnerRules, row string) (*Service, *fakeRepo) {
 	t.Helper()
 	v, err := omap.DecodeString(row)
@@ -70,19 +70,19 @@ func nccSvc(t *testing.T, rules contracts.OwnerRules, row string) (*Service, *fa
 	}
 	f := &fakeRepo{ret: omap.Of("FindLine", v, "ListLines", v)}
 	sv := &catSaver{products: []any{
-		omap.Of("recordId", 1.0, "ma", "M1", "ten", "Đèn khác", "giaBanLe", 900.0, "ckDaiLy", 20.0, "donGiaVon", 720.0, "donGiaBan", 720.0, "nguoiTao", "chi", "ncc", "NCC-A"),
-		omap.Of("recordId", 2.0, "ma", "M1", "ten", "Đèn", "giaBanLe", 2000.0, "ckDaiLy", 40.0, "donGiaVon", 1200.0, "donGiaBan", 1200.0, "nguoiTao", "Binh", "ncc", " NCC-B "),
-		omap.Of("recordId", 3.0, "ma", "M3", "ten", "Tủ", "giaBanLe", 500.0, "nguoiTao", "An", "ncc", "NCC-B"),
-		omap.Of("recordId", 4.0, "ma", "M4", "ten", "Kệ", "giaBanLe", 400.0, "ncc", ""),
-		omap.Of("recordId", 5.0, "ma", "M5", "ten", "Ống", "giaBanLe", 100.0, "nguoiTao", "binh", "ncc", "NCC-A"),
-		omap.Of("recordId", 6.0, "ma", "M5", "ten", "Ống", "giaBanLe", 110.0, "nguoiTao", "binh", "ncc", "NCC-B"),
+		omap.Of("recordId", 1.0, "ma", "M1", "ten", "Đèn khác", "giaBanLe", 900.0, "ckDaiLy", 20.0, "donGiaVon", 720.0, "donGiaBan", 720.0, "nguoiTao", "chi", "thuongHieu", "TH-A", "ncc", "TH-B"),
+		omap.Of("recordId", 2.0, "ma", "M1", "ten", "Đèn", "giaBanLe", 2000.0, "ckDaiLy", 40.0, "donGiaVon", 1200.0, "donGiaBan", 1200.0, "nguoiTao", "Binh", "thuongHieu", " TH-B ", "ncc", "TH-A"),
+		omap.Of("recordId", 3.0, "ma", "M3", "ten", "Tủ", "giaBanLe", 500.0, "nguoiTao", "An", "thuongHieu", "TH-B"),
+		omap.Of("recordId", 4.0, "ma", "M4", "ten", "Kệ", "giaBanLe", 400.0, "thuongHieu", ""),
+		omap.Of("recordId", 5.0, "ma", "M5", "ten", "Ống", "giaBanLe", 100.0, "nguoiTao", "binh", "thuongHieu", "TH-A"),
+		omap.Of("recordId", 6.0, "ma", "M5", "ten", "Ống", "giaBanLe", 110.0, "nguoiTao", "binh", "thuongHieu", "TH-B"),
 	}}
 	return New(Deps{Repo: f, Perms: stubPerms{}, Saver: sv, Access: nccAccess{itemAccess: itemAccess{tabs: "*"}, rules: rules}, WorkItems: ownerWorks()}), f
 }
 
-// rowSp: lineRow với mã ma, extra.spId sp ("" = không có), nhà cung cấp của dòng ncc.
-func rowSp(ma, sp, ncc string) string {
-	r := strings.Replace(lineRow, `"ma_sp":"M1"`, `"ma_sp":"`+ma+`","nha_cung_cap":"`+ncc+`"`, 1)
+// rowSp: lineRow với mã ma, extra.spId sp ("" = không có), nhà cung cấp và thương hiệu của dòng th.
+func rowSp(ma, sp, th string) string {
+	r := strings.Replace(lineRow, `"ma_sp":"M1"`, `"ma_sp":"`+ma+`","nha_cung_cap":"`+th+`","thuong_hieu":"`+th+`"`, 1)
 	if sp != "" {
 		r = strings.Replace(r, `"extra":{"nganh":"DL"`, `"extra":{"spId":"`+sp+`","nganh":"DL"`, 1)
 	}
@@ -96,16 +96,16 @@ func TestNccRead(t *testing.T) {
 		rules     fakeNcc
 		hidden    bool
 	}{
-		{"spId sản phẩm NCC đã mở", rowSp("M1", "1", ""), nccOpen("ncc-a"), false},
-		{"spId sản phẩm NCC chưa mở", rowSp("M1", "2", ""), nccOpen("ncc-a"), true},
-		{"NCC lấy từ sản phẩm, không lấy NCC của dòng", rowSp("M1", "2", "NCC-A"), nccOpen("ncc-a"), true},
-		{"NCC sản phẩm có khoảng trắng hai đầu: so đã bỏ", rowSp("M1", "2", ""), nccOpen("ncc-b"), false},
-		{"theo mã, nhiều chủ: hợp (NCC-B chưa mở)", rowSp("M1", "", ""), nccOpen("ncc-a"), true},
-		{"theo mã, nhiều chủ: mở đủ cả hai NCC", rowSp("M1", "", ""), nccOpen("ncc-a", "ncc-b"), false},
-		{"sản phẩm của chính người xem: thấy dù NCC chưa mở", rowSp("M3", "3", ""), nccOpen(), false},
-		{"sản phẩm không rõ người tạo, chưa ghi NCC: ẩn", rowSp("M4", "4", ""), nccOpen(), true},
-		{"sản phẩm không rõ người tạo, mở Chưa ghi NCC", rowSp("M4", "4", ""), nccOpen(""), false},
-		{"cùng người tạo khác NCC: không gộp theo người", rowSp("M5", "", ""), nccOpen("ncc-a"), true},
+		{"spId sản phẩm thương hiệu có giá", rowSp("M1", "1", ""), nccOpen("th-a"), false},
+		{"spId sản phẩm thương hiệu ẩn giá", rowSp("M1", "2", ""), nccOpen("th-a"), true},
+		{"thương hiệu lấy từ sản phẩm, không lấy của dòng", rowSp("M1", "2", "TH-A"), nccOpen("th-a"), true},
+		{"thương hiệu sản phẩm có khoảng trắng hai đầu: so đã bỏ", rowSp("M1", "2", ""), nccOpen("th-b"), false},
+		{"theo mã, nhiều chủ: hợp (TH-B ẩn giá)", rowSp("M1", "", ""), nccOpen("th-a"), true},
+		{"theo mã, nhiều chủ: có giá cả hai thương hiệu", rowSp("M1", "", ""), nccOpen("th-a", "th-b"), false},
+		{"sản phẩm của chính người xem: thấy dù thương hiệu ẩn giá", rowSp("M3", "3", ""), nccOpen(), false},
+		{"sản phẩm không rõ người tạo, chưa ghi thương hiệu: ẩn", rowSp("M4", "4", ""), nccOpen(), true},
+		{"sản phẩm không rõ người tạo, Chưa ghi thương hiệu có giá", rowSp("M4", "4", ""), nccOpen(""), false},
+		{"cùng người tạo khác thương hiệu: không gộp theo người", rowSp("M5", "", ""), nccOpen("th-a"), true},
 		{"mã không có trong danh mục: không ẩn", rowSp("ZZ", "", ""), nccOpen(), false},
 	} {
 		s, _ := nccSvc(t, c.rules, c.row)
@@ -125,9 +125,9 @@ func TestNccRead(t *testing.T) {
 
 func TestNccWrite(t *testing.T) {
 	ctx, a := context.Background(), scopeActor()
-	rules := nccOpen("ncc-a")
+	rules := nccOpen("th-a")
 
-	// dòng bị ẩn (sản phẩm NCC-B): số gửi lên không đè bản đang lưu
+	// dòng bị ẩn (sản phẩm TH-B): số gửi lên không đè bản đang lưu
 	s, f := nccSvc(t, rules, rowSp("M1", "2", ""))
 	if _, err := s.UpdateLineFor(ctx, a, "7", omap.Of("donGiaVon", 0.0, "donGiaBan", 0.0, "ghiChu", "g")); err != nil {
 		t.Fatal(err)
@@ -140,16 +140,18 @@ func TestNccWrite(t *testing.T) {
 	if _, err := s.UpdateLineFor(ctx, a, "7", omap.Of("maSP", "M1", "recordId", "1", "ten", "Đèn khác")); err == nil || err.Error() != msgAnDoiNguon || nCalls(f, "UpdateLine") != 0 {
 		t.Errorf("đổi nguồn dòng bị ẩn phải 403: %v", err)
 	}
-	// đổi nhà cung cấp / xoá dòng bị ẩn: 403
-	s, _ = nccSvc(t, rules, rowSp("M1", "2", ""))
-	if _, err := s.UpdateLineFor(ctx, a, "7", omap.Of("ncc", "NCC-A")); err == nil || err.Error() != msgAnDoi {
-		t.Errorf("đổi NCC dòng bị ẩn phải 403: %v", err)
+	// đổi nhà cung cấp / thương hiệu / xoá dòng bị ẩn: 403
+	for _, k := range []string{"ncc", "thuongHieu"} {
+		s, _ = nccSvc(t, rules, rowSp("M1", "2", ""))
+		if _, err := s.UpdateLineFor(ctx, a, "7", omap.Of(k, "TH-A")); err == nil || err.Error() != msgAnDoi {
+			t.Errorf("đổi %s dòng bị ẩn phải 403: %v", k, err)
+		}
 	}
 	s, f = nccSvc(t, rules, rowSp("M1", "2", ""))
 	if _, err := s.DeleteLineFor(ctx, a, "7"); err == nil || err.Error() != msgAnDoi || nCalls(f, "DeleteLine") != 0 {
 		t.Errorf("xoá dòng bị ẩn phải 403: %v", err)
 	}
-	// dòng thấy giá (NCC-A) đổi nguồn sang sản phẩm NCC-B: máy chủ điền giá theo danh mục, trả về đã ẩn
+	// dòng thấy giá (TH-A) đổi nguồn sang sản phẩm TH-B: máy chủ điền giá theo danh mục, trả về đã ẩn
 	s, f = nccSvc(t, rules, rowSp("M1", "1", ""))
 	r, err := s.UpdateLineFor(ctx, a, "7", omap.Of("maSP", "M1", "recordId", "2", "ten", "Đèn", "donGiaVon", 0.0, "donGiaBan", 0.0, "chietKhau", 0.0))
 	if err != nil {
@@ -178,7 +180,7 @@ func TestNccWrite(t *testing.T) {
 	}
 }
 
-// nccOnlyRules: luật của access khi người xem chỉ có giới hạn giá theo nhà cung cấp (không luật theo người tạo, HasUserRules = false).
+// nccOnlyRules: luật của access khi người xem chỉ có mức theo thương hiệu (không luật theo người tạo, HasUserRules = false).
 type nccOnlyRules struct{ fakeNcc }
 
 func (nccOnlyRules) HasUserRules() bool { return false }
@@ -253,5 +255,30 @@ func TestNccOnlyKhongAnCongTac(t *testing.T) {
 	}
 	if !r[0].(*omap.Map).Has("_an") {
 		t.Errorf("chỉ luật NCC: sản phẩm NCC chưa mở phải ẩn: %s", mustJSON(t, r[0]))
+	}
+}
+
+// hideRows: mức mặc định "Ẩn" như access.ownerRules (HidesRow, SupplierAccount): sản phẩm bị ẩn thì bỏ dòng ở danh mục, nhưng dòng
+// bóc tách trong dự án KHÔNG bị bỏ (xoá dòng làm hỏng tổng / ghi đè), chỉ ẩn giá.
+type hideRows struct{ nccOnlyRules }
+
+func (h hideRows) HidesRow(owner string) bool { return h.hidden(owner) }
+func (hideRows) SupplierAccount() bool        { return true }
+
+func TestBrandHiddenLineKept(t *testing.T) {
+	rows := "[" + strings.Trim(rowSp("M1", "2", ""), "[]") + "," + strings.Replace(strings.Trim(rowSp("M3", "3", ""), "[]"), `"id":7`, `"id":8`, 1) + "]"
+	s, _ := nccSvc(t, hideRows{nccOnlyRules{nccOpen("th-a")}}, rows)
+	r, err := s.GetLinesFor(context.Background(), scopeActor(), "DA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r) != 2 {
+		t.Fatalf("dòng bóc tách bị bỏ: %s", mustJSON(t, r))
+	}
+	if l := r[0].(*omap.Map); !l.Has("_an") || l.Val("donGiaVon") != 0.0 || l.Val("maSP") != "M1" {
+		t.Errorf("dòng sản phẩm thương hiệu bị ẩn: phải còn, ẩn giá: %s", mustJSON(t, l))
+	}
+	if l := r[1].(*omap.Map); l.Has("_an") {
+		t.Errorf("dòng sản phẩm của chính người xem: %s", mustJSON(t, l))
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/database"
@@ -59,28 +60,74 @@ func scope(ctx context.Context, a *actor.Actor) error {
 }
 
 // List: màu của 1 hãng (brand rỗng = mọi hãng) của công ty đang đăng nhập, xếp theo mã màu, kèm danh sách hãng đã có.
+// Công ty bật "Dùng danh sách sản phẩm của Dezon" thấy thêm bảng màu của công ty chính (chỉ xem); hãng nào công ty tự nạp
+// thì dùng bản riêng. Khoá "shared" (cuối) = các hãng đang lấy từ bảng màu chung.
 func (s *Service) List(ctx context.Context, a *actor.Actor, brand string) (any, error) {
 	if err := scope(ctx, a); err != nil {
 		return nil, err
 	}
 	brand = jsval.Trim(brand)
-	rows, err := s.repo.List(ctx, brand)
+	own, err := s.repo.Brands(ctx)
 	if err != nil {
 		return nil, err
 	}
-	brands, err := s.repo.Brands(ctx)
+	dz, err := s.repo.SharedID(ctx)
 	if err != nil {
 		return nil, err
+	}
+	co := map[string]bool{}
+	for _, b := range own {
+		co[b] = true
+	}
+	shared := []string{}
+	if dz != nil {
+		sb, err := s.repo.BrandsOf(ctx, dz)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range sb {
+			if !co[b] {
+				shared = append(shared, b)
+			}
+		}
+	}
+	var rows []*omap.Map
+	if brand == "" || co[brand] || !slices.Contains(shared, brand) {
+		if rows, err = s.repo.List(ctx, brand); err != nil {
+			return nil, err
+		}
+	}
+	if len(shared) > 0 && (brand == "" || slices.Contains(shared, brand)) {
+		sr, err := s.repo.ListOf(ctx, dz, brand)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range sr {
+			if !co[jsval.Str(r.Val("thuong_hieu"))] {
+				rows = append(rows, r)
+			}
+		}
+		if brand == "" {
+			slices.SortStableFunc(rows, func(x, y *omap.Map) int {
+				return strings.Compare(jsval.Str(x.Val("thuong_hieu")), jsval.Str(y.Val("thuong_hieu")))
+			})
+		}
 	}
 	colors := make([]any, 0, len(rows))
 	for _, r := range rows {
 		colors = append(colors, colorOut(r))
 	}
-	bs := make([]any, 0, len(brands))
-	for _, b := range brands {
+	all := append(append([]string{}, own...), shared...)
+	slices.Sort(all)
+	bs := make([]any, 0, len(all))
+	for _, b := range all {
 		bs = append(bs, b)
 	}
-	return omap.Of("colors", colors, "brands", bs), nil
+	sh := make([]any, 0, len(shared))
+	for _, b := range shared {
+		sh = append(sh, b)
+	}
+	return omap.Of("colors", colors, "brands", bs, "shared", sh), nil
 }
 
 // colorOut: dòng database -> màu trả client. Chữ thiếu = "", số thiếu = null.

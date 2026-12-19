@@ -15,6 +15,7 @@ func TestAdminGate(t *testing.T) {
 	sup := &actor.Actor{UID: "s", R: "super"}
 	adm := &actor.Actor{UID: "a", R: "admin"}
 	sub := &actor.Actor{UID: "m", R: "subadmin"}
+	mod := &actor.Actor{UID: "md", R: "staff", CT: "c1", Mod: true, Cts: []string{"c1"}}
 	cases := []struct {
 		n       string
 		a       *actor.Actor
@@ -51,12 +52,22 @@ func TestAdminGate(t *testing.T) {
 		{"subadmin tự sửa mình (không gửi vai trò)", sub, "subadmin", nil, true, ""},
 		{"subadmin tự hạ mình xuống nhân viên", sub, "subadmin", "staff", true, msgSelfRole},
 		{"subadmin tự nâng mình lên admin", sub, "subadmin", "admin", true, msgSelfRole},
-		{"admin tạo subadmin", adm, "", "subadmin", false, ""},
+		// 2026-12-17: không ai tạo mới / nâng lên subadmin nữa (kể cả super); subadmin đang có vẫn sửa / hạ được
+		{"admin tạo subadmin", adm, "", "subadmin", false, msgSubAdminShut},
+		{"super tạo subadmin", sup, "", "subadmin", false, msgSubAdminShut},
 		{"admin sửa subadmin", adm, "subadmin", "subadmin", false, ""},
 		{"admin sửa subadmin (không gửi vai trò)", adm, "subadmin", nil, false, ""},
 		{"admin hạ subadmin xuống nhân viên", adm, "subadmin", "staff", false, ""},
-		{"admin nâng nhân viên lên subadmin", adm, "staff", "subadmin", false, ""},
+		{"admin nâng nhân viên lên subadmin", adm, "staff", "subadmin", false, msgSubAdminShut},
+		{"super hạ admin xuống subadmin", sup, "admin", "subadmin", false, msgSubAdminShut},
 		{"admin nâng subadmin lên admin", adm, "subadmin", "admin", false, msgAdminOnlySuper},
+		// Mod (2026-12-17): như quản trị công ty và quản lý được cả quản trị công ty
+		{"Mod tạo admin", mod, "", "admin", false, ""},
+		{"Mod tạo nhân viên", mod, "", "staff", false, ""},
+		{"Mod sửa admin", mod, "admin", nil, false, ""},
+		{"Mod hạ admin xuống nhân viên", mod, "admin", "staff", false, ""},
+		{"Mod nâng nhân viên lên admin", mod, "staff", "admin", false, ""},
+		{"Mod tạo subadmin", mod, "", "subadmin", false, msgSubAdminShut},
 	}
 	for _, c := range cases {
 		err := adminGate(c.a, c.cur, c.newRole, c.self)

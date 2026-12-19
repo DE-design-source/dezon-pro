@@ -28,7 +28,8 @@ type ProductChanges struct {
 	Title     string
 	Ma        string // mã SP ("" = sản phẩm không mã)
 	CompanyID string // công ty sở hữu sản phẩm: công ty đang xem hoặc kho chung Dezon công ty được dùng
-	Owner     string // contracts.OwnerKey(người tạo, nhà cung cấp) của chính sản phẩm
+	Owner     string // contracts.OwnerKey(người tạo, thương hiệu) của chính sản phẩm
+	Brand     string // thương hiệu của chính sản phẩm (mức thương hiệu Dezon khi là sản phẩm kho chung)
 	Changes   []Change
 }
 

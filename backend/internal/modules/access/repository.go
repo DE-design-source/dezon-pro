@@ -10,7 +10,7 @@ import (
 type Repository interface {
 	// UserByID: {id, username, role, perms, cong_ty_id} của 1 tài khoản; nil = không có.
 	UserByID(ctx context.Context, id string) (*omap.Map, error)
-	// CompanyByID: {id, tinh_nang}; nil = không có.
+	// CompanyByID: {id, tinh_nang, phan_loai}; nil = không có.
 	CompanyByID(ctx context.Context, id string) (*omap.Map, error)
 	// GrantRow: dòng phan_quyen {quyen, nguoi_cap, nguoi_sua, cap_nhat} của công ty (uid "" = trần công ty) hoặc của 1 tài khoản;
 	// nil = chưa có (hoặc database chưa migrate 0052).
@@ -37,21 +37,21 @@ type OwnerRepository interface {
 	OwnerGrantsByOwner(ctx context.Context, ownerID string) ([]*omap.Map, error)
 }
 
-// SupplierRepository: kho dữ liệu của giá theo nhà cung cấp (bảng quyen_ncc, migration 0079). Tách như OwnerRepository;
-// nil = không giới hạn theo nhà cung cấp (kho giả của module khác).
-type SupplierRepository interface {
-	// SupplierScope: dòng {tat_ca_ncc, ds_ncc, tai_khoan_ncc} của tài khoản uid trong công ty; nil = chưa có dòng (chưa mở nhà cung cấp nào).
-	// Database chưa migrate 0079 -> lỗi (thieuBangNcc nhận ra).
-	SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error)
-	// SaveSupplierScope: ghi đè (chưa có thì thêm) dòng của tài khoản uid; seller = tài khoản nhà cung cấp (migration 0084).
-	SaveSupplierScope(ctx context.Context, congTyID, uid string, all, seller bool, suppliers []string, by, at string) error
-	// SupplierNames: nhà cung cấp (nha_cung_cap) của mọi sản phẩm trong công ty, có thể lặp / rỗng.
-	SupplierNames(ctx context.Context, congTyID string) ([]string, error)
+// BrandRepository: kho dữ liệu của mức xem theo thương hiệu (bảng quyen_ncc, migration 0079 / 0093). Tách như OwnerRepository;
+// nil = không giới hạn theo thương hiệu (kho giả của module khác).
+type BrandRepository interface {
+	// BrandScope: dòng {muc_mac_dinh, muc_thuong_hieu} của tài khoản uid trong công ty; nil = chưa có dòng (mặc định view).
+	// Database chưa migrate 0093 -> lỗi (thieuCotThuongHieu nhận ra).
+	BrandScope(ctx context.Context, congTyID, uid string) (*omap.Map, error)
+	// SaveBrandScope: ghi đè (chưa có thì thêm) dòng của tài khoản uid: mức mặc định def + mức riêng levels {"<tên>": "<mức>"}.
+	SaveBrandScope(ctx context.Context, congTyID, uid, def string, levels *omap.Map, by, at string) error
+	// BrandNames: thương hiệu (thuong_hieu) của mọi sản phẩm trong công ty, có thể lặp / rỗng.
+	BrandNames(ctx context.Context, congTyID string) ([]string, error)
 	// SharedCatalogCompany: id công ty chính (la_cong_ty_chinh) nếu công ty congTyID được dùng kho sản phẩm chung (dung_sp_dezon); không thì "".
 	SharedCatalogCompany(ctx context.Context, congTyID string) (string, error)
-	// CreatorSuppliers: nhà cung cấp của mọi sản phẩm có người tạo = username (không phân biệt hoa thường) trong các công ty
+	// CreatorBrands: thương hiệu của mọi sản phẩm có người tạo = username (không phân biệt hoa thường) trong các công ty
 	// congTyIDs, có thể lặp / rỗng.
-	CreatorSuppliers(ctx context.Context, congTyIDs []string, username string) ([]string, error)
+	CreatorBrands(ctx context.Context, congTyIDs []string, username string) ([]string, error)
 	// CreatorNameInUse: có sản phẩm nào (mọi công ty) có người tạo = username (không phân biệt hoa thường).
 	CreatorNameInUse(ctx context.Context, username string) (bool, error)
 }
@@ -59,11 +59,14 @@ type SupplierRepository interface {
 // RoleRepository: kho vai trò tự tạo (bảng phan_quyen_vai_tro, migration 0088; toàn hệ thống, không thuộc công ty) + gỡ phân quyền
 // riêng của tài khoản ở 1 công ty. Tách như OwnerRepository; nil = không có vai trò nào (kho giả của module khác).
 type RoleRepository interface {
-	// Roles: mọi vai trò {id, ten, cap, quyen, thu_tu} theo thu_tu rồi ngày tạo. Database chưa migrate 0088 -> lỗi (thieuBangVaiTro nhận ra).
+	// Roles: mọi vai trò {id, ten, cap, quyen, thu_tu, loai_cong_ty} theo thu_tu rồi ngày tạo. Database chưa migrate 0088 -> lỗi
+	// (thieuBangVaiTro nhận ra); chưa migrate 0094 -> không có loai_cong_ty (= mọi loại công ty).
 	Roles(ctx context.Context) ([]*omap.Map, error)
-	// RoleByID: vai trò {id, ten, cap, quyen, thu_tu}; nil = không có (id không phải uuid cũng vậy).
+	// RoleByID: vai trò {id, ten, cap, quyen, thu_tu, loai_cong_ty}; nil = không có (id không phải uuid cũng vậy).
 	RoleByID(ctx context.Context, id string) (*omap.Map, error)
-	// InsertRole: thêm vai trò (row gồm ten, cap, quyen, thu_tu, nguoi_tao, ngay_tao, cap_nhat) -> dòng vừa thêm.
+	// CompanyType: loại công ty (cong_ty.phan_loai, "" = chưa phân loại) của công ty congTyID; ok=false = không có công ty đó.
+	CompanyType(ctx context.Context, congTyID string) (loai string, ok bool, err error)
+	// InsertRole: thêm vai trò (row gồm ten, cap, quyen, thu_tu, nguoi_tao, ngay_tao, cap_nhat, loai_cong_ty?) -> dòng vừa thêm.
 	InsertRole(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	// UpdateRole: ghi các cột của patch -> dòng sau khi ghi; nil = không có.
 	UpdateRole(ctx context.Context, id string, patch *omap.Map) (*omap.Map, error)
@@ -74,4 +77,24 @@ type RoleRepository interface {
 	// DropUserAccess: xoá phân quyền riêng của tài khoản uid ở công ty congTyID (phan_quyen, phan_quyen_chu theo người xem,
 	// quyen_ncc) trong 1 transaction.
 	DropUserAccess(ctx context.Context, congTyID, uid string) error
+}
+
+// ShareRepository: kho chia sẻ dữ liệu của công ty chính cho công ty khác (bảng chia_se_dezon, migration 0095; dezon_share.go).
+// Tách như OwnerRepository; nil = không chia sẻ gì (kho giả của module khác).
+type ShareRepository interface {
+	// MainCompanyID: id công ty chính (la_cong_ty_chinh); "" = chưa có công ty chính.
+	MainCompanyID(ctx context.Context) (string, error)
+	// ShareRow: dòng {che_do_du_an, ma_du_an, phan_du_an, muc_mac_dinh, muc_thuong_hieu, noi_sp, muc_noi} của công ty nhận congTyID;
+	// nil = chưa có dòng (hoặc database chưa migrate 0095). Chưa migrate 0098: dòng không có noi_sp (coi như mọi nơi hiện); chưa
+	// migrate 0099: không có muc_noi (mọi nơi theo mức chung).
+	ShareRow(ctx context.Context, congTyID string) (*omap.Map, error)
+	// SaveShare: ghi đè (chưa có thì thêm) dòng của công ty nhận; row gồm che_do_du_an, ma_du_an, phan_du_an, muc_mac_dinh,
+	// muc_thuong_hieu, noi_sp, muc_noi, nguoi_sua, cap_nhat. Database chưa migrate 0095 -> lỗi (thieuBangChiaSe nhận ra); chưa migrate
+	// 0098: lưu không kèm noi_sp nếu mọi nơi đều bật, không thì lỗi msgShareNoiMig; chưa migrate 0099: lưu không kèm muc_noi nếu
+	// muc_noi rỗng, không thì lỗi msgShareMucNoiMig.
+	SaveShare(ctx context.Context, congTyID string, row *omap.Map) error
+	// CompanyProjects: dự án {ma_da, ten_du_an} của công ty congTyID, theo tên rồi mã.
+	CompanyProjects(ctx context.Context, congTyID string) ([]*omap.Map, error)
+	// BrandNames: thương hiệu (thuong_hieu) của mọi sản phẩm trong công ty, có thể lặp / rỗng (như BrandRepository).
+	BrandNames(ctx context.Context, congTyID string) ([]string, error)
 }

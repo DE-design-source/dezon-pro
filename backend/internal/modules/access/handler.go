@@ -30,24 +30,26 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	roleGrantsField := rpc.GoField{Name: "grants", In: "body", Type: "object",
 		Desc: `cùng dạng grants của PUT /users/:id/access (null / thiếu = không quyền nào); module không gửi "!" thì giữ danh sách đang lưu`}
 	roleIDField := rpc.GoField{Name: "id", In: "path", Type: "string", Required: true, Desc: "id vai trò"}
+	roleTypesField := rpc.GoField{Name: "companyTypes", In: "body", Type: "array",
+		Desc: "khoá loại công ty được dùng vai trò (cong_ty.phan_loai: loại có sẵn hoặc loại tự thêm; tối đa 50); rỗng = mọi loại"}
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessRoles", Method: "GET", Path: "/access/roles", Perm: rpc.Super, Tag: tag,
 		Summary: "Vai trò tự tạo (dùng chung mọi công ty) -> {roles: [{id, name, baseRole (admin | subadmin | staff), grants, sortOrder, " +
-			"userIds: [id tài khoản đang theo vai trò]}]}",
+			"userIds: [id tài khoản đang theo vai trò], companyTypes: [khoá loại công ty; rỗng = mọi loại]}]}",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessCreateRole", Method: "POST", Path: "/access/roles", Perm: rpc.Super, Tag: tag,
 		Summary: "Tạo vai trò -> {role}. Tên trùng (không phân biệt hoa thường) -> 409; cấp gốc cố định sau khi tạo",
 		Fields: []rpc.GoField{{Name: "name", In: "body", Type: "string", Required: true, Desc: "tên vai trò (tối đa 80 ký tự)"},
 			{Name: "baseRole", In: "body", Type: "string", Required: true, Desc: "admin | subadmin | staff"}, roleGrantsField,
-			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị (thiếu = xếp cuối)"}},
+			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị (thiếu = xếp cuối)"}, roleTypesField},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessUpdateRole", Method: "PATCH", Path: "/access/roles/:id", Perm: rpc.Super, Tag: tag,
-		Summary: "Sửa tên / quyền / thứ tự của vai trò (chỉ đụng khoá gửi lên; có hiệu lực ngay với mọi tài khoản theo vai trò) -> {role}. " +
+		Summary: "Sửa tên / quyền / thứ tự / loại công ty của vai trò (chỉ đụng khoá gửi lên; có hiệu lực ngay với mọi tài khoản theo vai trò) -> {role}. " +
 			"baseRole khác cấp đang lưu -> 400",
 		Fields: []rpc.GoField{roleIDField, {Name: "name", In: "body", Type: "string", Desc: "tên mới"}, roleGrantsField,
-			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị"}},
+			{Name: "sortOrder", In: "body", Type: "number", Desc: "thứ tự hiển thị"}, roleTypesField},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessDeleteRole", Method: "DELETE", Path: "/access/roles/:id", Perm: rpc.Super, Tag: tag,
@@ -56,8 +58,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessStaffRoles", Method: "GET", Path: "/access/staff-roles", Perm: rpc.Admin, Tag: tag,
-		Summary: "Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên) để quản trị công ty xếp nhân viên -> {roles: [{id, name, allowed}]}; " +
-			"allowed = false khi vượt quyền của người xem",
+		Summary: "Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên) để quản trị công ty xếp nhân viên -> {roles: [{id, name, allowed, companyTypes}]}; " +
+			"allowed = false khi vượt quyền của người xem; chỉ vai trò dùng được cho loại công ty của người xem (super thấy hết)",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "companyAccess", Method: "GET", Path: "/companies/:id/access", Perm: rpc.Super, Tag: tag,
@@ -68,6 +70,41 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Name: "setCompanyAccess", Method: "PUT", Path: "/companies/:id/access", Perm: rpc.Super, Tag: tag,
 		Summary: "Quản trị hệ thống đặt trần quyền của 1 công ty -> {grants, effective}",
 		Fields:  []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty"}, grantsField},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "companyDezonShare", Method: "GET", Path: "/companies/:id/dezon-share", Perm: rpc.Super, Tag: tag,
+		Summary: "Dữ liệu của công ty chính (Dezon) mà 1 công ty khác được XEM -> {share: {projects: \"none\" | \"all\" | \"selected\", " +
+			"projectCodes, parts: {gia, von, khach, boc, anh, taiLieu}, brandDefault: \"hidden\" | \"view\" | \"price\", brandLevels: " +
+			"{\"<thương hiệu>\": mức}, spNoi: {sanpham, boc}} | null (công ty chính), options: {projects: [{maDA, ten}] (dự án của công ty chính theo tên), " +
+			"brands: [thương hiệu trên sản phẩm của công ty chính]}, isMain}; chưa đặt = none, phần mặc định, price",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty nhận"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "dezonShareOptions", Method: "GET", Path: "/dezon-share/options", Perm: rpc.Super, Tag: tag,
+		Summary: "Danh sách chọn của chia sẻ dữ liệu Dezon, không gắn công ty nhận (chia sẻ mặc định theo loại công ty, form tạo công ty) -> " +
+			"{projects: [{maDA, ten}] (dự án của công ty chính theo tên), brands: [thương hiệu trên sản phẩm của công ty chính]}; chưa có công ty chính = rỗng",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessDezonShareMine", Method: "GET", Path: "/dezon-share/mine", Perm: rpc.Login, Tag: tag,
+		Summary: "Nơi hiện sản phẩm kho chung Dezon của công ty đang đăng nhập -> {spNoi: {sanpham: tab Danh sách sản phẩm, " +
+			"boc: danh mục sản phẩm của Bóc tách}}; chưa đặt / công ty chính / không có công ty = cả hai true",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "setCompanyDezonShare", Method: "PUT", Path: "/companies/:id/dezon-share", Perm: rpc.Super, Tag: tag,
+		Summary: "Quản trị hệ thống đặt dữ liệu Dezon mà 1 công ty được xem (chỉ xem; khoá không gửi = giữ như đang có) -> share như GET. " +
+			"Mã dự án không thuộc công ty chính / công ty là công ty chính -> 400",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty nhận"},
+			{Name: "projects", In: "body", Type: "string", Desc: "none | all | selected"},
+			{Name: "projectCodes", In: "body", Type: "array", Desc: "mã dự án của công ty chính (dùng khi projects = selected; tối đa 2000)"},
+			{Name: "parts", In: "body", Type: "object",
+				Desc: `{"gia", "von", "khach", "boc", "anh", "taiLieu": true | false} (khoá không gửi giữ như đang có; null = mặc định: ` +
+					`gia, boc, anh, taiLieu bật, von, khach tắt)`},
+			{Name: "brandDefault", In: "body", Type: "string", Desc: "hidden | view | price: mức của thương hiệu kho chung không đặt riêng"},
+			{Name: "brandLevels", In: "body", Type: "object",
+				Desc: `{"<thương hiệu>": "hidden" | "view" | "price"} (mục bằng brandDefault bị bỏ; tối đa 2000)`},
+			{Name: "spNoi", In: "body", Type: "object",
+				Desc: `{"sanpham": true | false, "boc": true | false}: nơi hiện sản phẩm kho chung Dezon (tab Danh sách sản phẩm, danh mục ` +
+					`Bóc tách; khoá không gửi giữ như đang có; null = cả hai true); tắt cả hai = không gửi sản phẩm kho chung`}},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "userAccess", Method: "GET", Path: "/users/:id/access", Perm: rpc.Admin, Tag: tag,
@@ -99,18 +136,38 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 					`(bỏ view = bỏ luôn edit; mục không có trong items -> 400)`}},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
-		Name: "userSupplierAccess", Method: "GET", Path: "/users/:id/supplier-access", Perm: rpc.Admin, Tag: tag,
-		Summary: "Giá theo nhà cung cấp của 1 tài khoản (ai xem được như GET /users/:id/access) -> {all, suppliers: [tên], " +
-			"options: [tên nhà cung cấp đang có trên sản phẩm của công ty, \"\" (Chưa ghi NCC) đứng đầu]}; admin công ty / super: all = true",
+		Name: "userBrandAccess", Method: "GET", Path: "/users/:id/brand-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Mức xem theo thương hiệu của 1 tài khoản (ai xem được như GET /users/:id/access) -> {defaultLevel: \"hidden\" | \"view\" | " +
+			"\"price\", brands: [{name, level}], options: [tên thương hiệu đang có trên sản phẩm của công ty + kho chung, \"\" (Chưa ghi thương hiệu) " +
+			"đứng đầu]}; admin công ty / super: defaultLevel price, brands []",
 		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"}},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
-		Name: "setUserSupplierAccess", Method: "PUT", Path: "/users/:id/supplier-access", Perm: rpc.Admin, Tag: tag,
-		Summary: "Đặt nhà cung cấp mà 1 nhân viên / Admin phụ được xem giá sản phẩm (luôn thấy giá sản phẩm do chính mình tạo; chưa có " +
-			"dòng = chưa mở nhà cung cấp nào). Ai sửa được như PUT /users/:id/access; Admin phụ chỉ mở trong phạm vi của mình -> như GET",
+		Name: "setUserBrandAccess", Method: "PUT", Path: "/users/:id/brand-access", Perm: rpc.Admin, Tag: tag,
+		Summary: "Đặt mức xem sản phẩm theo thương hiệu của 1 nhân viên / Admin phụ: hidden (không thấy sản phẩm), view (thấy, không giá), " +
+			"price (thấy cả giá); luôn thấy giá sản phẩm do chính mình tạo; chưa có dòng = mặc định view. Ai sửa được như PUT /users/:id/access; " +
+			"Admin phụ không cấp mức cao hơn mức của mình -> như GET",
 		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"},
-			{Name: "all", In: "body", Type: "boolean", Required: true, Desc: "true = mọi nhà cung cấp (kể cả thêm sau này)"},
-			{Name: "suppliers", In: "body", Type: "array", Desc: `["Tên nhà cung cấp", ""] ("" = sản phẩm chưa ghi nhà cung cấp)`}},
+			{Name: "defaultLevel", In: "body", Type: "string", Required: true,
+				Desc: "hidden | view | price: mức của thương hiệu không đặt riêng (kể cả thương hiệu thêm sau này)"},
+			{Name: "brands", In: "body", Type: "array",
+				Desc: `[{"name": "Tên thương hiệu", "level": "hidden" | "view" | "price"}] ("" = sản phẩm chưa ghi thương hiệu; lặp tên giữ mục sau cùng; ` +
+					`mục bằng defaultLevel bị bỏ; tối đa 2000)`}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "userProductScope", Method: "GET", Path: "/users/:id/product-scope", Perm: rpc.Admin, Tag: tag,
+		Summary: "N60: phạm vi Danh sách sản phẩm của 1 tài khoản (ai xem được như GET /users/:id/brand-access; tài khoản khác công ty đang " +
+			"làm việc -> 404) -> {mode: \"all\" | \"own\" | \"none\", dezon: bool}; admin công ty / super / Mod: all, true",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"}},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "setUserProductScope", Method: "PUT", Path: "/users/:id/product-scope", Perm: rpc.Admin, Tag: tag,
+		Summary: "N60: đặt phạm vi Danh sách sản phẩm của 1 nhân viên / Admin phụ: all (mọi sản phẩm), own (chỉ sản phẩm của công ty do " +
+			"chính tài khoản nhập), none (không thấy sản phẩm nào, kể cả Kho SP Dezon); dezon = thấy Kho SP Dezon. all + dezon true = về mặc " +
+			"định. Ai sửa được như PUT /users/:id/brand-access; Admin phụ không cấp rộng hơn phạm vi của mình -> như GET",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id tài khoản"},
+			{Name: "mode", In: "body", Type: "string", Required: true, Desc: "all | own | none"},
+			{Name: "dezon", In: "body", Type: "boolean", Desc: "thấy dòng Kho SP Dezon (thiếu / null = true)"}},
 	})
 }
 
@@ -138,7 +195,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.DeleteRole(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
-	g.GET("/staff-roles", middleware.RequireAdmin(), func(c *gin.Context) {
+	g.GET("/staff-roles", middleware.RequireStaffManager(), func(c *gin.Context) { // Mod ở công ty được giao; subadmin bị service chặn
 		r, err := s.StaffRoles(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
@@ -152,6 +209,22 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetCompanyAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), g)
+		response.Result(c, r, err)
+	})
+	v1.GET("/companies/:id/dezon-share", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.DezonShare(c.Request.Context(), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/dezon-share/options", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.DezonShareOptions(c.Request.Context())
+		response.Result(c, r, err)
+	})
+	v1.GET("/dezon-share/mine", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.MyDezonShare(c.Request.Context())
+		response.Result(c, r, err)
+	})
+	v1.PUT("/companies/:id/dezon-share", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.SetDezonShare(c.Request.Context(), actor.FromGin(c), c.Param("id"), middleware.BodyMap(c))
 		response.Result(c, r, err)
 	})
 	v1.GET("/users/:id/access", middleware.RequireStaffManager(), func(c *gin.Context) {
@@ -179,17 +252,26 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.SetOwnerAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("rules"))
 		response.Result(c, r, err)
 	})
-	v1.GET("/users/:id/supplier-access", middleware.RequireStaffManager(), func(c *gin.Context) {
-		r, err := s.SupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+	v1.GET("/users/:id/brand-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+		r, err := s.BrandAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
-	v1.PUT("/users/:id/supplier-access", middleware.RequireStaffManager(), func(c *gin.Context) {
+	v1.PUT("/users/:id/brand-access", middleware.RequireStaffManager(), func(c *gin.Context) {
 		b := middleware.BodyMap(c)
-		if !b.Has("all") {
-			response.Fail(c, 400, msgNccShape)
+		if !b.Has("defaultLevel") {
+			response.Fail(c, 400, msgBrandShape)
 			return
 		}
-		r, err := s.SetSupplierAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("all"), b.Val("suppliers"), b.Val("supplierAccount"))
+		r, err := s.SetBrandAccess(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("defaultLevel"), b.Val("brands"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/users/:id/product-scope", middleware.RequireStaffManager(), func(c *gin.Context) {
+		r, err := s.ProductScope(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	v1.PUT("/users/:id/product-scope", middleware.RequireStaffManager(), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		r, err := s.SetProductScope(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Val("mode"), b.Val("dezon"))
 		response.Result(c, r, err)
 	})
 }

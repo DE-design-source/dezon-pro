@@ -69,6 +69,48 @@
 > + `quarantine_reason`, `quarantined_at` (khoá chính `id` / `product_id`, không khoá ngoại). Migration dừng lại, không đổi gì, nếu còn quyền đặt riêng cho 3.2.2.1
 > (`access_grants`, `access_roles`, `access_owner_grants`) hoặc dự án có VAT riêng cho 3.2.2.1 (`project_data_entries`, khoá `vatHm`): bỏ đặt riêng rồi chạy lại.
 > Đã chạy trên `qspro_gotest` (cất 0 sản phẩm), `qspro_en2` (cất 149); production chưa chạy. `infra/db/schema.sql` cập nhật theo `pg_dump --schema-only` của `qspro_gotest`.
+> Cập nhật 2026-12-15 (0092, roadmap M17.6): `companies` thêm 5 cột cho đăng ký tự phục vụ: `company_type` (`phan_loai`, text null - khoá phân loại người dùng), `registrant_name` (`khach_hang`, text null - người điền đăng ký,
+> cột Khách hàng), `manager_username` (`nguoi_phu_trach`, text null - username người duyệt hoặc người tạo, cột Người phụ trách), `approved_at`
+> (`duyet_luc`, timestamptz null), `registration_status` (`trang_thai_dk`, text null, CHECK `pending` | `approved` | `rejected`; NULL = công ty super tạo tay).
+> Công ty `pending` có `is_active = false`, tài khoản của công ty chưa đăng nhập được tới khi duyệt. Đã chạy trên `qspro_gotest`; `qspro_en2` và production chưa chạy.
+> Cập nhật 2026-12-16 (0093): `access_supplier_scopes` (`quyen_ncc`) thêm 2 cột cho phân quyền 3 mức theo thương hiệu (thay "Giá theo nhà cung cấp" N47):
+> `default_brand_level` (`muc_mac_dinh`, text not null, mặc định `view`, CHECK `hidden` | `view` | `price`) - mức của thương hiệu không đặt riêng;
+> `brand_levels` (`muc_thuong_hieu`, jsonb not null, mặc định `{}`, CHECK là object và mọi giá trị là một trong 3 mức) - `{"<tên thương hiệu>": "<mức>"}`.
+> `hidden` = không thấy sản phẩm của thương hiệu (`products.brand`), `view` = thấy, ẩn giá, `price` = thấy cả giá; không có dòng = `view`.
+> Cột cũ `all_suppliers`, `suppliers`, `is_supplier_account` deprecated (giữ để quay lui, xoá ở lần phát hành sau). Chuyển dữ liệu: mặc định `price` nếu
+> `all_suppliers`, `hidden` nếu `is_supplier_account`, còn lại `view`; dòng không `all_suppliers`: thương hiệu của sản phẩm thuộc nhà cung cấp đã mở
+> (công ty của dòng + kho chung) -> `price`. Đã chạy trên `qspro_gotest`, `qspro_en2` (1 dòng: mặc định `view`, 1 thương hiệu `price`); production chưa chạy.
+> `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest`.
+> Cập nhật 2026-12-16 (0094): `access_roles` (`phan_quyen_vai_tro`) thêm `company_types` (`loai_cong_ty`, text[] not null, mặc định `{}`,
+> CHECK `ck_access_roles_company_types` tối đa 50 phần tử) - vai trò tự tạo phân theo loại công ty (`companies.company_type`); `{}` = mọi loại
+> (vai trò cũ giữ `{}`). Chỉ chặn khi gắn tài khoản vào vai trò ở công ty sai loại; đổi loại sau không gỡ. Đã chạy trên `qspro_gotest`;
+> `qspro_en2` và production chưa chạy. `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest`.
+> Cập nhật 2026-12-17 (0095): bảng mới `dezon_shares` (`chia_se_dezon`, thuộc công ty NHẬN, có trong `TenantTables`) - super đặt cho từng công ty
+> không phải công ty chính được XEM gì của công ty chính (Dezon): dự án `projects_mode` (`che_do_du_an`: `none` | `all` | `selected`) +
+> `project_codes` (`ma_du_an`, text[]) + phần được xem `project_parts` (`phan_du_an`, jsonb `{gia, von, khach, boc, anh, taiLieu}`), thương hiệu
+> kho chung `default_brand_level` (`muc_mac_dinh`, mặc định `price`) + `brand_levels` (`muc_thuong_hieu`, jsonb). Tối đa 1 dòng / công ty
+> (`uq_dezon_shares_company_id`), xoá công ty thì xoá theo (CASCADE). Không có dòng = không thấy dự án, thương hiệu `price` (như trước).
+> Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy. `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest`.
+> Cập nhật 2026-12-17 (0096): `users` thêm `is_dev` (`la_dev`, boolean not null, mặc định false) - tài khoản Dev của Dezon Pro: super có mọi
+> quyền trừ tạo / sửa / khoá / xoá / đặt lại mật khẩu Super Admin (super không có cờ). Ràng buộc `ck_users_is_dev` (`NOT is_dev OR role = 'super'`).
+> Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy. `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest`.
+> Cập nhật 2026-12-17 (0097, N60): bảng mới `user_product_scopes` (`pham_vi_san_pham`, có trong `TenantTables`) - phạm vi Danh sách sản phẩm của
+> từng tài khoản nhân viên: `mode` (`che_do`: `all` | `own` = chỉ sản phẩm của công ty do chính tài khoản nhập | `none`) + `show_dezon`
+> (`thay_dezon`, thấy Kho SP Dezon). Tối đa 1 dòng / tài khoản (`uq_user_product_scopes_user_id`), xoá công ty / tài khoản thì xoá theo (CASCADE).
+> Không có dòng = `all` + `true`. Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy. `infra/db/schema.sql`: chèn phần bảng mới
+> từ `pg_dump --schema-only` của `qspro_en2`.
+> Cập nhật 2026-12-18 (0098): `dezon_shares` thêm `catalog_places` (`noi_sp`, jsonb not null, mặc định `{"sanpham": true, "boc": true}`,
+> CHECK `ck_dezon_shares_catalog_places` là object) - nơi công ty nhận thấy sản phẩm kho chung Dezon: `sanpham` = tab Danh sách sản phẩm,
+> `boc` = danh mục sản phẩm của Bóc tách; khoá thiếu = true. Tắt cả hai = máy chủ coi dòng kho chung như thương hiệu `hidden`; sản phẩm của
+> chính công ty nhận luôn hiện. Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy. `infra/db/schema.sql` sinh lại bằng
+> `pg_dump --schema-only` của `qspro_gotest` (chỉ khác phần cột mới).
+> Cập nhật 2026-12-18 (0100): bảng mới `dezon_reviews` (`duyet_dezon`, thuộc công ty TẠO, có trong `TenantTables`) - duyệt lên kho Dezon:
+> sản phẩm / nhà cung cấp của công ty không phải công ty chính chỉ super duyệt; duyệt xong chép sang công ty chính. Cột `kind` (`loai`: `sp` | `ncc`),
+> `ref_key` (`khoa`: id sản phẩm dạng chữ / tên nhà cung cấp chuẩn hoá), `ref_name` (`ten`), `status` (`trang_thai`: `pending` | `approved` | `rejected`,
+> mặc định `pending`), `note` (`ly_do`), `requested_by` / `reviewed_by` / `reviewed_at` (`nguoi_gui` / `nguoi_duyet` / `ngay_duyet`), `main_ref`
+> (`ma_dezon`: bản chép ở công ty chính). Một dòng / (công ty, loại, khoá) (`uq_dezon_reviews_company_id_kind_ref_key`), index
+> `idx_dezon_reviews_company_id_kind_status`, xoá công ty thì xoá theo (CASCADE). Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy.
+> `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` (chỉ khác phần bảng mới).
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -80,6 +122,9 @@
 | Công ty, tài khoản | `company_settings` (`cai_dat_cong_ty`) | Tài liệu cấu hình theo công ty (ptInfo, bgOrg) | 0 | trực tiếp: `company_id` -> `companies` |
 | Công ty, tài khoản | `users` (`users`) | Tài khoản, vai trò, quyền | 8 | trực tiếp: `company_id` -> `companies` (null = chưa thuộc công ty, 0088) |
 | Công ty, tài khoản | `access_roles` (`phan_quyen_vai_tro`) | Vai trò tự tạo dùng chung mọi công ty (0088) | 0 | không theo công ty (chỉ super, `NoScope`) |
+| Công ty, tài khoản | `dezon_shares` (`chia_se_dezon`) | Dữ liệu của công ty chính được chia sẻ (chỉ xem) cho công ty khác (0095) | 0 | `company_id` (công ty nhận) |
+| Công ty, tài khoản | `user_product_scopes` (`pham_vi_san_pham`) | Phạm vi Danh sách sản phẩm của tài khoản nhân viên (0097, N60) | 0 | trực tiếp: `company_id` -> `companies` |
+| Công ty, tài khoản | `dezon_reviews` (`duyet_dezon`) | Duyệt sản phẩm / nhà cung cấp của công ty con lên kho Dezon (0100) | 0 | trực tiếp: `company_id` -> `companies` (công ty tạo) |
 | Công ty, tài khoản | `user_sessions` (`phien_dang_nhap`) | Phiên đăng nhập: 1 dòng / lần đăng nhập, token mang id (M1.2) | 0 | xuyên công ty (chỉ truy cập `NoScope`); công ty = công ty của `users` |
 | Nhật ký, thông báo | `audit_logs` (`audit_log`) | Nhật ký thao tác (chỉ thêm) | 2933 | `company_id` (tham chiếu mềm, không khoá ngoại) |
 | Nhật ký, thông báo | `notifications` (`notifications`) | Thông báo cho từng user | 24 | trực tiếp: `company_id` -> `companies` |
@@ -158,6 +203,10 @@ erDiagram
     projects ||--o{ quotation_lines : "project_code CASCADE"
     companies ||--o{ users : "company_id CASCADE"
     access_roles ||--o{ users : "custom_role_id RESTRICT"
+    companies ||--o| dezon_shares : "company_id CASCADE"
+    companies ||--o{ user_product_scopes : "company_id CASCADE"
+    companies ||--o{ dezon_reviews : "company_id CASCADE"
+    users ||--o| user_product_scopes : "user_id CASCADE"
     users ||--o{ work_item_histories : "changed_by_id SET NULL"
     companies ||--o{ work_item_histories : "company_id CASCADE"
     companies ||--o{ work_items : "company_id CASCADE"
@@ -193,6 +242,7 @@ Công ty (tenant) và gói dịch vụ. 3 dòng.
 - PK `pk_companies`: `PRIMARY KEY (id)`
 - UNIQUE `uq_companies_code`: `UNIQUE (code)`
 - UNIQUE INDEX `uq_companies_is_main`: `(is_main) WHERE is_main` (0087, tối đa 1 công ty chính)
+- CHECK `ck_companies_registration_status`: `registration_status IN ('pending', 'approved', 'rejected')` (0092, NULL = công ty tạo tay)
 
 | Cột | Kiểu | NULL | Mặc định |
 |---|---|---|---|
@@ -213,6 +263,11 @@ Công ty (tenant) và gói dịch vụ. 3 dòng.
 | `reminder_milestone` | integer | có |  |
 | `has_dezon_catalog_access` | boolean | có | false |
 | `is_main` | boolean | không | false |
+| `company_type` | text | có |  |
+| `registrant_name` | text | có |  |
+| `manager_username` | text | có |  |
+| `approved_at` | timestamp with time zone | có |  |
+| `registration_status` | text | có |  |
 
 ### `company_settings` (`cai_dat_cong_ty`)
 
@@ -266,8 +321,10 @@ Tài khoản, vai trò, quyền. 8 dòng.
 ### `access_roles` (`phan_quyen_vai_tro`)
 
 Vai trò tự tạo dùng chung mọi công ty (migration 0088). Không có `company_id`, không nằm trong `TenantTables`; chỉ super đọc / ghi (module access,
-`NoScope`). Tài khoản gắn qua `users.custom_role_id`; xoá vai trò còn tài khoản bị khoá ngoại chặn (RESTRICT).
+`NoScope`). Tài khoản gắn qua `users.custom_role_id`; xoá vai trò còn tài khoản bị khoá ngoại chặn (RESTRICT). Từ 0094 `company_types`
+(`loai_cong_ty`): khoá loại công ty (`companies.company_type`) được dùng vai trò, `{}` = mọi loại; chỉ kiểm khi gắn tài khoản.
 
+- CHECK `ck_access_roles_company_types`: `CHECK ((cardinality(company_types) <= 50))` (0094)
 - CHECK `ck_access_roles_base_role`: `CHECK ((base_role = ANY (ARRAY['admin'::text, 'subadmin'::text, 'staff'::text])))`
 - CHECK `ck_access_roles_grants`: `CHECK ((jsonb_typeof(grants) = 'object'::text))`
 - CHECK `ck_access_roles_name`: `CHECK ((btrim(name) <> ''::text))`
@@ -282,6 +339,90 @@ Vai trò tự tạo dùng chung mọi công ty (migration 0088). Không có `com
 | `grants` | jsonb | không | '{}'::jsonb |
 | `sort_order` | integer | không | 0 |
 | `created_by` | text | có |  |
+| `created_at` | timestamp with time zone | không | now() |
+| `updated_at` | timestamp with time zone | không | now() |
+| `company_types` | text[] | không (0094) | '{}'::text[] |
+
+### `dezon_shares` (`chia_se_dezon`)
+
+Dữ liệu của công ty chính (`companies.is_main`) mà công ty `company_id` được XEM (migration 0095; chỉ xem, công ty nhận không ghi được dữ liệu
+công ty chính). Chỉ super đặt (`GET` / `PUT /api/v1/companies/:id/dezon-share`, module access, `NoScope` + điều kiện công ty ghi rõ);
+module khác đọc qua `contracts.DezonShareReader`. Không có dòng = dự án `none`, thương hiệu `price`, sản phẩm Dezon hiện ở mọi nơi.
+
+- CHECK `ck_dezon_shares_brand_levels`: `CHECK (((jsonb_typeof(brand_levels) = 'object'::text) AND (NOT jsonb_path_exists(brand_levels, '$.*?(@.type() != "string" || (@ != "hidden" && @ != "view") && @ != "price")'::jsonpath))))`
+- CHECK `ck_dezon_shares_catalog_places`: `CHECK ((jsonb_typeof(catalog_places) = 'object'::text))`
+- CHECK `ck_dezon_shares_default_brand_level`: `CHECK ((default_brand_level = ANY (ARRAY['hidden'::text, 'view'::text, 'price'::text])))`
+- CHECK `ck_dezon_shares_project_parts`: `CHECK ((jsonb_typeof(project_parts) = 'object'::text))`
+- CHECK `ck_dezon_shares_projects_mode`: `CHECK ((projects_mode = ANY (ARRAY['none'::text, 'all'::text, 'selected'::text])))`
+- FK `fk_dezon_shares_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- PK `pk_dezon_shares`: `PRIMARY KEY (id)`
+- UNIQUE `uq_dezon_shares_company_id`: `UNIQUE (company_id)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | uuid | không | gen_random_uuid() |
+| `company_id` | uuid | không |  |
+| `projects_mode` | text | không | 'none'::text |
+| `project_codes` | text[] | không | '{}'::text[] |
+| `project_parts` | jsonb | không | '{}'::jsonb |
+| `default_brand_level` | text | không | 'price'::text |
+| `brand_levels` | jsonb | không | '{}'::jsonb |
+| `updated_by` | text | có |  |
+| `updated_at` | timestamp with time zone | không | now() |
+| `catalog_places` | jsonb | không (0098) | '{"boc": true, "sanpham": true}'::jsonb |
+
+### `user_product_scopes` (`pham_vi_san_pham`)
+
+Phạm vi Danh sách sản phẩm của 1 tài khoản nhân viên (migration 0097, N60): `all` = mọi sản phẩm, `own` = chỉ sản phẩm của công ty do chính tài
+khoản nhập (`products.created_by` = username), `none` = không thấy sản phẩm nào; `show_dezon` = thấy dòng Kho SP Dezon. Super, admin công ty, Mod
+không bị giới hạn. Đặt qua `GET` / `PUT /api/v1/users/:id/product-scope` (module access); module khác đọc qua `contracts.ProductScopeReader`.
+Không có dòng = `all` + `true`; đọc lọc theo cả `company_id` và `user_id`.
+
+- CHECK `ck_user_product_scopes_mode`: `CHECK ((mode = ANY (ARRAY['all'::text, 'own'::text, 'none'::text])))`
+- FK `fk_user_product_scopes_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_user_product_scopes_user_id`: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- PK `pk_user_product_scopes`: `PRIMARY KEY (id)`
+- UNIQUE `uq_user_product_scopes_user_id`: `UNIQUE (user_id)`
+- INDEX `idx_user_product_scopes_company_id`: `(company_id)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | uuid | không | gen_random_uuid() |
+| `company_id` | uuid | không |  |
+| `user_id` | uuid | không |  |
+| `mode` | text | không | 'all'::text |
+| `show_dezon` | boolean | không | true |
+| `updated_by` | text | có |  |
+| `updated_at` | timestamp with time zone | không | now() |
+
+### `dezon_reviews` (`duyet_dezon`)
+
+Duyệt lên kho Dezon (migration 0100): sản phẩm (`sp`) và nhà cung cấp (`ncc`) do công ty KHÔNG phải công ty chính tạo chỉ super duyệt / từ chối
+ở Cài đặt > QS PRO > Yêu cầu; admin / nhân viên công ty đó chỉ xem trạng thái. Duyệt = CHÉP sang công ty chính (sản phẩm; nhà cung cấp: mục
+`nccInfo` / `nccLogo` của `company_settings`), bản gốc giữ nguyên; `main_ref` trỏ bản chép để lần duyệt sau cập nhật đúng bản đó. Bỏ duyệt sản phẩm
+gỡ bản chép. Công ty con sửa lại -> `pending`, xoá `note`. Route: `GET /api/v1/product-reviews`, `POST /api/v1/product-reviews/reject`,
+`POST /api/v1/product-approvals` (materials), `GET /api/v1/supplier-reviews`, `POST /api/v1/supplier-reviews/resolve` (projects).
+
+- CHECK `ck_dezon_reviews_kind`: `CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text])))`
+- CHECK `ck_dezon_reviews_status`: `CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))`
+- FK `fk_dezon_reviews_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- PK `pk_dezon_reviews`: `PRIMARY KEY (id)`
+- UNIQUE `uq_dezon_reviews_company_id_kind_ref_key`: `UNIQUE (company_id, kind, ref_key)`
+- INDEX `idx_dezon_reviews_company_id_kind_status`: `(company_id, kind, status)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint | không | nextval('dezon_reviews_id_seq'::regclass) |
+| `company_id` | uuid | không |  |
+| `kind` | text | không |  |
+| `ref_key` | text | không |  |
+| `ref_name` | text | có |  |
+| `status` | text | không | 'pending'::text |
+| `note` | text | có |  |
+| `requested_by` | text | có |  |
+| `reviewed_by` | text | có |  |
+| `reviewed_at` | timestamp with time zone | có |  |
+| `main_ref` | text | có |  |
 | `created_at` | timestamp with time zone | không | now() |
 | `updated_at` | timestamp with time zone | không | now() |
 

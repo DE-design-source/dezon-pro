@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"qspro-backend/internal/platform/database"
+	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
@@ -15,6 +16,7 @@ const (
 	tblOwner  = "phan_quyen_chu"
 	tblNcc    = "quyen_ncc"
 	tblRoles  = "phan_quyen_vai_tro"
+	tblShare  = "chia_se_dezon"
 )
 
 type pgRepo struct {
@@ -22,6 +24,12 @@ type pgRepo struct {
 	// noRoleCol: database chưa migrate 0088 (users chưa có cột vai_tro_id) - nhớ để không thử lại mỗi lần đọc tài khoản
 	// (chạy migration xong phải khởi động lại server như mọi cột mới).
 	noRoleCol atomic.Bool
+	// noRoleTypes: database chưa migrate 0094 (access_roles chưa có cột company_types): đọc vai trò không kèm loai_cong_ty.
+	noRoleTypes atomic.Bool
+	// noShareNoi: database chưa migrate 0098 (dezon_shares chưa có cột catalog_places): đọc / ghi chia sẻ không kèm noi_sp.
+	noShareNoi atomic.Bool
+	// noShareMucNoi: database chưa migrate 0099 (dezon_shares chưa có cột place_brand_levels): đọc / ghi chia sẻ không kèm muc_noi.
+	noShareMucNoi atomic.Bool
 }
 
 // NewRepository: Repository trên tầng dữ liệu chung.
@@ -55,7 +63,7 @@ func (r *pgRepo) UserByID(ctx context.Context, id string) (*omap.Map, error) {
 }
 
 func (r *pgRepo) CompanyByID(ctx context.Context, id string) (*omap.Map, error) {
-	return first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id,tinh_nang", Filter: database.Eq("id", id), Limit: 1,
+	return first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id,tinh_nang,phan_loai", Filter: database.Eq("id", id), Limit: 1,
 		NoScope: true}))
 }
 
@@ -198,24 +206,23 @@ func thieuBangChu(err error) bool {
 	return strings.Contains(m, "access_owner_grants") && strings.Contains(m, "does not exist")
 }
 
-// ---------- giá theo nhà cung cấp (SupplierRepository) ----------
+// ---------- mức xem theo thương hiệu (BrandRepository) ----------
 
 func nccFilter(congTyID, uid string) string {
 	return database.Eq("cong_ty_id", congTyID) + "&" + database.Eq("tai_khoan_id", uid)
 }
 
-func (r *pgRepo) SupplierScope(ctx context.Context, congTyID, uid string) (*omap.Map, error) {
+func (r *pgRepo) BrandScope(ctx context.Context, congTyID, uid string) (*omap.Map, error) {
 	// NoScope: AccessChecker được gọi cả khi ngữ cảnh chưa có công ty / super xem công ty khác; công ty ghi rõ trong filter
-	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "tat_ca_ncc,ds_ncc,tai_khoan_ncc", Filter: nccFilter(congTyID, uid),
+	return first(r.db.Select(ctx, tblNcc, database.SelectOpt{Select: "muc_mac_dinh,muc_thuong_hieu", Filter: nccFilter(congTyID, uid),
 		Limit: 1, NoScope: true}))
 }
 
-func (r *pgRepo) SaveSupplierScope(ctx context.Context, congTyID, uid string, all, seller bool, suppliers []string, by, at string) error {
-	list := make([]any, len(suppliers))
-	for i, x := range suppliers {
-		list[i] = x
+func (r *pgRepo) SaveBrandScope(ctx context.Context, congTyID, uid, def string, levels *omap.Map, by, at string) error {
+	if levels == nil {
+		levels = omap.New()
 	}
-	row := omap.Of("tat_ca_ncc", all, "ds_ncc", list, "tai_khoan_ncc", seller, "nguoi_sua", by, "cap_nhat", at)
+	row := omap.Of("muc_mac_dinh", def, "muc_thuong_hieu", levels, "nguoi_sua", by, "cap_nhat", at)
 	f := nccFilter(congTyID, uid)
 	// NoScope: super lưu cho công ty bất kỳ; công ty ghi rõ trong filter / dòng thêm
 	up, err := r.db.Update(ctx, tblNcc, f, row, database.Opt{NoScope: true})
@@ -229,9 +236,9 @@ func (r *pgRepo) SaveSupplierScope(ctx context.Context, congTyID, uid string, al
 	return err
 }
 
-func (r *pgRepo) SupplierNames(ctx context.Context, congTyID string) ([]string, error) {
+func (r *pgRepo) BrandNames(ctx context.Context, congTyID string) ([]string, error) {
 	// NoScope: super xem tài khoản của công ty bất kỳ; công ty ghi rõ trong filter
-	rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nha_cung_cap", Filter: database.Eq("cong_ty_id", congTyID),
+	rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "thuong_hieu", Filter: database.Eq("cong_ty_id", congTyID),
 		NoScope: true})
 	if database.CodeOf(err) == "22P02" {
 		return nil, nil
@@ -241,7 +248,7 @@ func (r *pgRepo) SupplierNames(ctx context.Context, congTyID string) ([]string, 
 	}
 	out := make([]string, len(rows))
 	for i, x := range rows {
-		out[i] = jsval.Str(x.Val("nha_cung_cap"))
+		out[i] = jsval.Str(x.Val("thuong_hieu"))
 	}
 	return out, nil
 }
@@ -267,7 +274,7 @@ func likeExact(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-func (r *pgRepo) CreatorSuppliers(ctx context.Context, congTyIDs []string, username string) ([]string, error) {
+func (r *pgRepo) CreatorBrands(ctx context.Context, congTyIDs []string, username string) ([]string, error) {
 	parts := make([]string, 0, len(congTyIDs))
 	for _, id := range congTyIDs {
 		if id != "" {
@@ -278,7 +285,7 @@ func (r *pgRepo) CreatorSuppliers(ctx context.Context, congTyIDs []string, usern
 		return nil, nil
 	}
 	// NoScope: kiểm tài khoản đích của Admin phụ (super gọi cho công ty bất kỳ); công ty ghi rõ trong filter (công ty của đích + kho chung)
-	rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nha_cung_cap",
+	rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "thuong_hieu",
 		Filter:  "cong_ty_id=in.(" + strings.Join(parts, ",") + ")&nguoi_tao=ilike." + jsval.EncodeURIComponent(likeExact(username)),
 		NoScope: true})
 	if err != nil {
@@ -286,7 +293,7 @@ func (r *pgRepo) CreatorSuppliers(ctx context.Context, congTyIDs []string, usern
 	}
 	out := make([]string, len(rows))
 	for i, x := range rows {
-		out[i] = jsval.Str(x.Val("nha_cung_cap"))
+		out[i] = jsval.Str(x.Val("thuong_hieu"))
 	}
 	return out, nil
 }
@@ -301,35 +308,63 @@ func (r *pgRepo) CreatorNameInUse(ctx context.Context, username string) (bool, e
 	return len(rows) > 0, err
 }
 
-// thieuBangNcc: database chưa chạy migration 0079 (bảng access_supplier_scopes chưa có).
-func thieuBangNcc(err error) bool {
+// thieuCotThuongHieu: database chưa chạy migration 0079 (bảng access_supplier_scopes chưa có) hoặc 0093 (cột default_brand_level /
+// brand_levels chưa có).
+func thieuCotThuongHieu(err error) bool {
 	if err == nil {
 		return false
 	}
 	switch database.CodeOf(err) {
-	case "PGRST205", "42P01":
+	case "PGRST205", "42P01", "PGRST204", "42703":
 		return true
 	}
 	m := err.Error()
-	return strings.Contains(m, "access_supplier_scopes") && strings.Contains(m, "does not exist")
+	return (strings.Contains(m, "access_supplier_scopes") || strings.Contains(m, "brand_level")) && strings.Contains(m, "does not exist")
 }
 
 // ---------- vai trò tự tạo (RoleRepository) ----------
 
 const roleCols = "id,ten,cap,quyen,thu_tu"
 
+// selectRoles: đọc vai trò kèm loai_cong_ty; database chưa migrate 0094 thì nhớ lại và đọc không kèm cột đó.
+func (r *pgRepo) selectRoles(ctx context.Context, opt database.SelectOpt) ([]*omap.Map, error) {
+	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id), chỉ super ghi
+	opt.NoScope = true
+	if !r.noRoleTypes.Load() {
+		o := opt
+		o.Select = roleCols + ",loai_cong_ty"
+		rows, err := r.db.Select(ctx, tblRoles, o)
+		if !thieuCotLoaiCongTy(err) {
+			return rows, err
+		}
+		r.noRoleTypes.Store(true)
+	}
+	opt.Select = roleCols
+	return r.db.Select(ctx, tblRoles, opt)
+}
+
 func (r *pgRepo) Roles(ctx context.Context) ([]*omap.Map, error) {
-	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id), chỉ super đọc / ghi
-	return r.db.Select(ctx, tblRoles, database.SelectOpt{Select: roleCols, Order: "thu_tu.asc,ngay_tao.asc,id.asc", NoScope: true})
+	return r.selectRoles(ctx, database.SelectOpt{Order: "thu_tu.asc,ngay_tao.asc,id.asc"})
 }
 
 func (r *pgRepo) RoleByID(ctx context.Context, id string) (*omap.Map, error) {
 	if id == "" {
 		return nil, nil
 	}
-	// NoScope: bảng vai trò dùng chung mọi công ty (không có cong_ty_id)
-	return first(r.db.Select(ctx, tblRoles, database.SelectOpt{Select: roleCols, Filter: database.Eq("id", id), Limit: 1,
-		NoScope: true}))
+	return first(r.selectRoles(ctx, database.SelectOpt{Filter: database.Eq("id", id), Limit: 1}))
+}
+
+func (r *pgRepo) CompanyType(ctx context.Context, congTyID string) (string, bool, error) {
+	if congTyID == "" {
+		return "", false, nil
+	}
+	// NoScope: super / quản trị công ty kiểm vai trò cho công ty ghi rõ trong filter (công ty đích có thể khác công ty đang xem)
+	row, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id,phan_loai", Filter: database.Eq("id", congTyID),
+		Limit: 1, NoScope: true}))
+	if err != nil || row == nil {
+		return "", false, err
+	}
+	return jsval.Trim(jsval.Str(row.Val("phan_loai"))), true, nil
 }
 
 func (r *pgRepo) InsertRole(ctx context.Context, row *omap.Map) (*omap.Map, error) {
@@ -381,6 +416,19 @@ func (r *pgRepo) DropUserAccess(ctx context.Context, congTyID, uid string) error
 	})
 }
 
+// thieuCotLoaiCongTy: database chưa chạy migration 0094 (cột access_roles.company_types chưa có).
+func thieuCotLoaiCongTy(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch database.CodeOf(err) {
+	case "PGRST204", "42703":
+		return true
+	}
+	m := err.Error()
+	return (strings.Contains(m, "company_types") || strings.Contains(m, "loai_cong_ty")) && strings.Contains(m, "does not exist")
+}
+
 // thieuBangVaiTro: database chưa chạy migration 0088 (bảng access_roles / cột users.custom_role_id chưa có).
 func thieuBangVaiTro(err error) bool {
 	if err == nil {
@@ -392,4 +440,177 @@ func thieuBangVaiTro(err error) bool {
 	}
 	m := err.Error()
 	return (strings.Contains(m, "access_roles") || strings.Contains(m, "vai_tro")) && strings.Contains(m, "does not exist")
+}
+
+// ---------- chia sẻ dữ liệu của công ty chính (ShareRepository) ----------
+
+func (r *pgRepo) MainCompanyID(ctx context.Context) (string, error) {
+	// NoScope: bảng công ty (không thuộc công ty); công ty chính là dòng la_cong_ty_chinh (tối đa 1, uq_companies_is_main)
+	row, err := first(r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1,
+		NoScope: true}))
+	if err != nil || row == nil {
+		return "", err
+	}
+	return jsval.Str(row.Val("id")), nil
+}
+
+const shareCols = "che_do_du_an,ma_du_an,phan_du_an,muc_mac_dinh,muc_thuong_hieu"
+
+// shareSelect: cột đọc chia sẻ theo các cột database đang có (noi_sp từ 0098, muc_noi từ 0099).
+func (r *pgRepo) shareSelect() string {
+	cols := shareCols
+	if !r.noShareNoi.Load() {
+		cols += ",noi_sp"
+	}
+	if !r.noShareMucNoi.Load() {
+		cols += ",muc_noi"
+	}
+	return cols
+}
+
+// shareColMissing: lỗi do thiếu cột noi_sp / muc_noi -> nhớ lại (không thử lại cột đó) và báo true để đọc / ghi lại không kèm cột.
+func (r *pgRepo) shareColMissing(err error) bool {
+	switch {
+	case thieuCotNoiSp(err) && !r.noShareNoi.Load():
+		r.noShareNoi.Store(true) // chưa migrate 0098: noi_sp coi như mặc định (mọi nơi hiện)
+	case thieuCotMucNoi(err) && !r.noShareMucNoi.Load():
+		r.noShareMucNoi.Store(true) // chưa migrate 0099: muc_noi coi như chưa đặt (mọi nơi theo mức chung)
+	default:
+		return false
+	}
+	return true
+}
+
+func (r *pgRepo) ShareRow(ctx context.Context, congTyID string) (*omap.Map, error) {
+	for {
+		// NoScope: super đọc cho công ty bất kỳ; công ty nhận ghi rõ trong filter
+		row, err := first(r.db.Select(ctx, tblShare, database.SelectOpt{Select: r.shareSelect(), Filter: database.Eq("cong_ty_id", congTyID),
+			Limit: 1, NoScope: true}))
+		if r.shareColMissing(err) {
+			continue
+		}
+		if thieuBangChiaSe(err) {
+			return nil, nil // chưa migrate 0095: không chia sẻ gì (như trước)
+		}
+		return row, err
+	}
+}
+
+func (r *pgRepo) SaveShare(ctx context.Context, congTyID string, row *omap.Map) error {
+	for {
+		if r.noShareNoi.Load() && row.Has("noi_sp") {
+			if noi, ok := row.Val("noi_sp").(*omap.Map); ok && (noi.Val("sanpham") == false || noi.Val("boc") == false) {
+				return apperr.New(msgShareNoiMig + apperr.HDMig) // không lưu im lặng mất lựa chọn tắt
+			}
+			row = row.Clone()
+			row.Delete("noi_sp")
+		}
+		if r.noShareMucNoi.Load() && row.Has("muc_noi") {
+			if m, ok := row.Val("muc_noi").(*omap.Map); ok && len(m.Keys()) > 0 {
+				return apperr.New(msgShareMucNoiMig + apperr.HDMig) // không lưu im lặng mất mức theo nơi
+			}
+			row = row.Clone()
+			row.Delete("muc_noi")
+		}
+		err := r.saveShare(ctx, congTyID, row)
+		if r.shareColMissing(err) {
+			continue
+		}
+		return err
+	}
+}
+
+func (r *pgRepo) saveShare(ctx context.Context, congTyID string, row *omap.Map) error {
+	f := database.Eq("cong_ty_id", congTyID)
+	// NoScope: super lưu cho công ty bất kỳ; công ty nhận ghi rõ trong filter / dòng thêm
+	up, err := r.db.Update(ctx, tblShare, f, row, database.Opt{NoScope: true})
+	if err != nil || len(up) > 0 {
+		return err
+	}
+	_, err = r.db.InsertOne(ctx, tblShare, row.Clone().Set("cong_ty_id", congTyID), database.Opt{NoScope: true})
+	if database.CodeOf(err) == "23505" { // 2 lần lưu cùng lúc: lần sau ghi đè
+		_, err = r.db.Update(ctx, tblShare, f, row, database.Opt{NoScope: true})
+	}
+	return err
+}
+
+func (r *pgRepo) CompanyProjects(ctx context.Context, congTyID string) ([]*omap.Map, error) {
+	// NoScope: super đọc dự án của công ty chính (khác công ty đang xem); công ty ghi rõ trong filter
+	rows, err := r.db.Select(ctx, "du_an", database.SelectOpt{Select: "ma_da,ten_du_an", Filter: database.Eq("cong_ty_id", congTyID),
+		Order: "ten_du_an.asc,ma_da.asc", NoScope: true})
+	if database.CodeOf(err) == "22P02" {
+		return nil, nil
+	}
+	return rows, err
+}
+
+// thieuBangChiaSe: database chưa chạy migration 0095 (bảng dezon_shares chưa có).
+func thieuBangChiaSe(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch database.CodeOf(err) {
+	case "PGRST205", "42P01":
+		return true
+	}
+	m := err.Error()
+	return (strings.Contains(m, "dezon_shares") || strings.Contains(m, tblShare)) && strings.Contains(m, "does not exist")
+}
+
+// thieuCotNoiSp: database chưa chạy migration 0098 (cột dezon_shares.catalog_places chưa có).
+func thieuCotNoiSp(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	switch database.CodeOf(err) {
+	case "PGRST204", "42703":
+		return strings.Contains(m, "catalog_places") || strings.Contains(m, "noi_sp")
+	}
+	return (strings.Contains(m, "catalog_places") || strings.Contains(m, "noi_sp")) && strings.Contains(m, "does not exist")
+}
+
+// thieuCotMucNoi: database chưa chạy migration 0099 (cột dezon_shares.place_brand_levels chưa có).
+func thieuCotMucNoi(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	switch database.CodeOf(err) {
+	case "PGRST204", "42703":
+		return strings.Contains(m, "place_brand_levels") || strings.Contains(m, "muc_noi")
+	}
+	return (strings.Contains(m, "place_brand_levels") || strings.Contains(m, "muc_noi")) && strings.Contains(m, "does not exist")
+}
+
+// ---------- phạm vi sản phẩm N60 (ProductScopeRepository, product_scope.go) ----------
+
+func (r *pgRepo) ProductScope(ctx context.Context, congTyID, uid string) (*omap.Map, error) {
+	// NoScope: đọc cả khi ngữ cảnh chưa có công ty / super xem công ty khác; công ty ghi rõ trong filter
+	return first(r.db.Select(ctx, tblPScope, database.SelectOpt{Select: "che_do,thay_dezon",
+		Filter: database.Eq("cong_ty_id", congTyID) + "&" + database.Eq("nguoi_dung_id", uid), Limit: 1, NoScope: true}))
+}
+
+func (r *pgRepo) SaveProductScope(ctx context.Context, congTyID, uid, mode string, dezon bool, by, at string) error {
+	row := omap.Of("cong_ty_id", congTyID, "che_do", mode, "thay_dezon", dezon, "cap_nhat_boi", by, "cap_nhat_luc", at)
+	f := database.Eq("nguoi_dung_id", uid)
+	// NoScope: super lưu cho công ty bất kỳ; mỗi tài khoản 1 dòng (unique user_id), công ty ghi rõ trong dòng
+	up, err := r.db.Update(ctx, tblPScope, f, row, database.Opt{NoScope: true})
+	if err != nil || len(up) > 0 {
+		return err
+	}
+	_, err = r.db.InsertOne(ctx, tblPScope, row.Clone().Set("nguoi_dung_id", uid), database.Opt{NoScope: true})
+	if database.CodeOf(err) == "23505" { // 2 lần lưu cùng lúc: lần sau ghi đè
+		_, err = r.db.Update(ctx, tblPScope, f, row, database.Opt{NoScope: true})
+	}
+	return err
+}
+
+func (r *pgRepo) DeleteProductScope(ctx context.Context, uid string) error {
+	// NoScope: super xoá cho công ty bất kỳ; tài khoản đích đã được kiểm cùng công ty ở service
+	_, err := r.db.Remove(ctx, tblPScope, database.Eq("nguoi_dung_id", uid), database.Opt{NoScope: true})
+	if database.CodeOf(err) == "22P02" {
+		return nil
+	}
+	return err
 }

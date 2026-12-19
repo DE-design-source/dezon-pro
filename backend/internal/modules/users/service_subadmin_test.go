@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"qspro-backend/internal/shared/actor"
+	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/tenant"
@@ -279,7 +280,7 @@ func TestSubAdminGated(t *testing.T) {
 			_, err := s.AdminUpdateUserGated(actx, a1, "m1", omap.Of("role", "subadmin"))
 			return err
 		}},
-		{"admin hạ admin (như cũ)", "freeze:a2", func(s *Service) error {
+		{"hạ admin xuống subadmin: bị chặn, không cắt", "", func(s *Service) error {
 			_, err := s.AdminUpdateUserGated(actx, sup, "a2", omap.Of("role", "subadmin"))
 			return err
 		}},
@@ -368,32 +369,34 @@ func TestSubAdminHRRole(t *testing.T) {
 	}
 }
 
-// admin công ty bị hạ xuống subadmin: sau khi lưu, nhân viên do nó cấp chuyển người cấp (ReleaseGrantsBy); hạ về nhân viên /
-// lưu lỗi thì không.
-func TestDemoteAdminToSubAdminReleases(t *testing.T) {
+// Vai trò subadmin đóng (2026-12-17): super cũng không hạ admin / nâng nhân viên lên subadmin (400, không cắt / chuyển quyền ai);
+// subadmin đang có giữ vai trò được; hạ admin về nhân viên vẫn cắt quyền như cũ.
+func TestNoDemoteAdminToSubAdmin(t *testing.T) {
 	ctx := tenant.With(context.Background(), tenant.Ctx{UID: "s", Role: "super", CongTyID: "c1"})
 	sup := &actor.Actor{UID: "s", U: "sa", R: "super"}
 	cases := []struct {
-		n       string
-		id      string
-		role    string
-		okWrite bool
-		want    string
+		n      string
+		id     string
+		role   string
+		status int
+		want   string
 	}{
-		{"admin -> subadmin", "a2", "subadmin", true, "freeze:a2;release:s a2"},
-		{"admin -> subadmin, lưu lỗi", "a2", "subadmin", false, "freeze:a2"},
-		{"admin -> nhân viên", "a2", "staff", true, "freeze:a2"},
-		{"subadmin giữ vai trò", "m1", "subadmin", true, ""},
-		{"nhân viên -> subadmin", "n1", "subadmin", true, ""},
+		{"admin -> subadmin", "a2", "subadmin", 400, ""},
+		{"admin -> nhân viên", "a2", "staff", 0, "freeze:a2"},
+		{"subadmin giữ vai trò", "m1", "subadmin", 0, ""},
+		{"nhân viên -> subadmin", "n1", "subadmin", 400, ""},
 	}
 	for _, c := range cases {
 		r := newSubRepo()
-		r.okWrite = c.okWrite
+		r.okWrite = true
 		g := &fakeGranter{legacyOK: true, freezeOK: true}
 		s := &Service{repo: r, access: g, companies: noCompanies{}}
 		_, err := s.AdminUpdateUserGated(ctx, sup, c.id, omap.Of("role", c.role))
-		if got := strings.Join(g.calls, ";"); got != c.want {
+		if got := strings.Join(g.calls, ";"); got != c.want || (c.status == 0) != (err == nil) || (err != nil && statusOf(err) != c.status) {
 			t.Errorf("%s: gọi %q, muốn %q (lỗi %v)", c.n, got, c.want, err)
+		}
+		if c.status == 400 && (apperr.Message(err) != msgSubAdminShut || len(r.patches) != 0) {
+			t.Errorf("%s: %v, đã ghi %v", c.n, err, r.patches)
 		}
 	}
 }

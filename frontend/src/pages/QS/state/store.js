@@ -14,6 +14,7 @@ import { qsToast, qsConfirm, qsCloseDialogs } from '../components/common/dialogs
 import { recalcLine_ } from '../lib/calc.js'
 import { chuanNode_ } from '../lib/tree.js'
 import { lineOwnerAn, lineAnChan, MSG_AN_DOI } from '../lib/lineOwner.js'
+import { NOI_ALL, dezonNoiOf, dezonNoiSame } from '../lib/dezonPlace.js'
 import { projDataLoad_, projDataFlush_, projDataReset_, projDataSet_, projDataFetch_, projDataApply_ } from './projData'
 import { qbRecentPush_ } from './useRecentNodes'
 import { cacheKey, cacheGet, cachePut, cacheClear } from './bootCache'
@@ -37,6 +38,7 @@ function writeSs(k, v) { try { if (v) sessionStorage.setItem(k, v); else session
 const dataInit = () => ({
   boot: 'idle', bootStep: '', bootError: '', bootErrorKind: '',
   projects: [], products: [], cur: null, lines: [],
+  dezonNoi: NOI_ALL,   // sản phẩm Dezon (dòng spChung) của công ty phiên theo nơi (lib/dezonPlace.js): {sanpham, boc, brand}; chưa nạp, lỗi = không cắt
   selFloor: null,   // S.selFloor: tầng đang chọn ở Bóc tách (null = chưa chọn); Bóc tách ghi, Danh sách SP đọc (requests/2-fixer-2C.txt)
   projData: {}, pdOk: null, pdErr: null, pdSeq: 0,
   congTac: [], ctStatus: 'idle', ctError: '',
@@ -142,6 +144,14 @@ export function isSubAdminRole_(me) { return (me || {}).role === 'subadmin' }
 /* Mod (bảng phân cấp 2026-12-15): tạo và phân quyền tài khoản Admin / Nhân viên ở công ty được giao, máy chủ kiểm phạm vi */
 export function isModRole_(me) { return !!(me || {}).mod }
 export function canManageUsers_(me) { return isAdminRole_(me) || isSubAdminRole_(me) || isModRole_(me) }
+/* Dự án của công ty chính (Dezon) được chia sẻ cho công ty này (máy chủ gắn dungChung + phanChiaSe ở cuối đối tượng dự án): chỉ xem,
+   máy chủ trả 403 khi ghi. qsAccess.qsCan coi các thao tác ghi trên dự án đang mở là không có quyền; sharedPart(p, phần) = phần
+   gia / von / khach / boc / anh / taiLieu có được xem không (dự án của mình luôn true) */
+export const SHARE_RO_MSG = 'Dự án của Dezon chỉ được xem, không sửa được'
+export const isSharedProj = p => !!(p && p.dungChung)
+export const sharedPart = (p, k) => !isSharedProj(p) || !!(p.phanChiaSe && p.phanChiaSe[k])
+export const isSharedRO = () => isSharedProj(S.cur)
+export const isSharedMa = maDA => !!maDA && S.projects.some(x => x.maDA === maDA && isSharedProj(x))
 /* Phân quyền 3 cấp (N21): services/accessService.js gắn hàm (me, tab) -> true / false theo quyền xem thực, null = chưa áp được
    (chưa nạp, lỗi, super, tài khoản khác) -> canTab theo cách cũ. Gắn từ ngoài để store không import ngược accessService */
 let accessView = null
@@ -436,6 +446,7 @@ export function boot(force, soft) {
     const useCache = !force && deny !== null
     const sent = useCache ? stampGet_(ckOf(deny)) : ''
     const bootP = settle_(api.bootstrap(null, sig, sent))
+    dezonNoiLoad_(sig, mine)
     let fromCache = null   // bản đệm đang vẽ
     if (useCache) {
       const c = await cacheGet(ckOf(deny))
@@ -624,7 +635,20 @@ export async function reloadProjects() {
   bumpVisible(S.tab)
 }
 
+/* Nạp sản phẩm Dezon theo nơi (GET /dezon-share/mine: spNoi + brandNoi hiệu lực của Danh sách SP / Bóc tách) song song với danh mục;
+   lỗi / máy chủ cũ thì giữ giá trị đang có (mặc định: không cắt). Không đổi thì giữ nguyên đối tượng (useMemo cắt của
+   Danh sách SP / Bóc tách không tính lại). mine: phiên còn đúng */
+function dezonNoiLoad_(sig, mine) {
+  api.getMyDezonShare(sig).then(r => {
+    if (!mine()) return
+    const v = dezonNoiOf(r)
+    if (!dezonNoiSame(v, S.dezonNoi)) setState({ dezonNoi: dezonNoiSame(v, NOI_ALL) ? NOI_ALL : v })
+  }, () => { /* giữ giá trị đang có */ })
+}
+
 export async function reloadProducts() {
+  const k = S.key
+  dezonNoiLoad_(ctl.signal, () => S.key === k)
   try { setState({ products: (await api.getProducts(ctl.signal)) || [] }) } catch (e) { if (!isAbort(e) && !(e && e.name === 'QsAuthError')) toast('Lỗi tải danh mục sản phẩm: ' + e.message) }
 }
 export async function reloadLines() {

@@ -371,27 +371,28 @@ type OwnerRules interface {
 	Has(owner string) bool
 }
 
-// OwnerKey: khoá chủ dữ liệu của 1 SẢN PHẨM truyền cho OwnerRules.Denied / Has: người tạo (createdBy, username) + nhà cung cấp
-// (trường nha_cung_cap) của sản phẩm, để áp cả giới hạn giá theo nhà cung cấp (bảng access_supplier_scopes, migration 0079).
-// Dòng không phải sản phẩm (công tác, dữ liệu khác) truyền thẳng username: không áp giới hạn theo nhà cung cấp.
-func OwnerKey(createdBy, ncc string) string {
-	return createdBy + ownerNccSep + strings.TrimSpace(ncc)
+// OwnerKey: khoá chủ dữ liệu của 1 SẢN PHẨM truyền cho OwnerRules.Denied / Has / HidesRow: người tạo (createdBy, username) +
+// THƯƠNG HIỆU (trường thuong_hieu) của sản phẩm, để áp cả 3 mức xem theo thương hiệu (Ẩn / Thấy, không giá / Thấy, có giá;
+// bảng access_supplier_scopes, migration 0093). Dòng không phải sản phẩm (công tác, dữ liệu khác) truyền thẳng username:
+// không áp giới hạn theo thương hiệu.
+func OwnerKey(createdBy, brand string) string {
+	return createdBy + ownerBrandSep + strings.TrimSpace(brand)
 }
 
-const ownerNccSep = ""
+const ownerBrandSep = "\x1f"
 
 // OwnerUser: username người tạo trong khoá chủ (OwnerKey hoặc username thường), dùng cho câu báo lỗi / so người xem.
 func OwnerUser(key string) string {
-	if i := strings.Index(key, ownerNccSep); i >= 0 {
+	if i := strings.Index(key, ownerBrandSep); i >= 0 {
 		return key[:i]
 	}
 	return key
 }
 
-// OwnerNcc: nhà cung cấp trong khoá chủ; ok = false khi khoá không phải của sản phẩm (không áp giới hạn theo nhà cung cấp).
-func OwnerNcc(key string) (ncc string, ok bool) {
-	if i := strings.Index(key, ownerNccSep); i >= 0 {
-		return key[i+len(ownerNccSep):], true
+// OwnerBrand: thương hiệu trong khoá chủ; ok = false khi khoá không phải của sản phẩm (không áp giới hạn theo thương hiệu).
+func OwnerBrand(key string) (brand string, ok bool) {
+	if i := strings.Index(key, ownerBrandSep); i >= 0 {
+		return key[i+len(ownerBrandSep):], true
 	}
 	return "", false
 }

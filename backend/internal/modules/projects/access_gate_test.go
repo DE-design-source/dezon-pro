@@ -13,7 +13,7 @@ import (
 )
 
 // Phân quyền 3 cấp (N21): dữ liệu phụ của dự án / công ty ghi được từ QS, Kinh doanh, Marketing; tạo / xoá dự án theo tab
-// Dự án (tạo còn từ Bóc tách); sửa thuộc tính dự án ở tab có bảng dòng. Chưa phân quyền (không dòng) = như cũ: vào được QS là ghi.
+// Dự án (tạo còn từ Bóc tách); sửa thuộc tính dự án ở tab có bảng dòng. Chưa phân quyền (không dòng) = quyền cũ: nhân viên ghi theo tab trong users.perms.
 func TestAccessGate(t *testing.T) {
 	ctx := context.Background()
 	s := New(Deps{Repo: &fakeRepo{}})
@@ -25,8 +25,9 @@ func TestAccessGate(t *testing.T) {
 		grant                   *omap.Map
 		data, create, edit, del bool
 	}{
-		{"perms boc (cách cũ)", "boc", nil, true, true, true, true},
-		{"perms dash (cách cũ: vào được QS là ghi)", "dash", nil, true, true, true, true},
+		{"perms boc (cách cũ)", "boc", nil, true, true, true, false},
+		{"perms dash (cách cũ: chỉ xem, không ghi)", "dash", nil, false, false, false, false},
+		{"perms duan (cách cũ)", "duan", nil, true, true, true, true},
 		{"perms kinhdoanh", "kinhdoanh", nil, true, false, false, false},
 		{"perms marketing", "marketing", nil, true, false, false, false},
 		{"perms thietke", "thietke", nil, false, false, false, false},

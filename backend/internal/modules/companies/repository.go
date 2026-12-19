@@ -24,7 +24,7 @@ type Repository interface {
 	SuperUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error)
 	// TenUsersOfCongTy (chỉ bản Go): id, username, role của mọi tài khoản thuộc công ty (không giới hạn số dòng) - đổi đuôi tên khi đổi mã.
 	TenUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Map, error)
-	// UsersByNames (chỉ bản Go): id, username của các tài khoản (mọi công ty) có tên nằm trong danh sách.
+	// UsersByNames (chỉ bản Go): id, username, ho_ten của các tài khoản (mọi công ty) có tên nằm trong danh sách.
 	UsersByNames(ctx context.Context, names []string) ([]*omap.Map, error)
 	// DoiTenUser (chỉ bản Go): đổi username của tài khoản id.
 	DoiTenUser(ctx context.Context, id any, username string) error
@@ -32,6 +32,8 @@ type Repository interface {
 	LaCongTyChinh(ctx context.Context, id any) (bool, error)
 	InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error)
 	UpdateCongTy(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error)
+	// UpdateCongTyCho (chỉ bản Go, migration 0092): ghi patch chỉ khi công ty id đang chờ duyệt (trang_thai_dk = pending) -> dòng đã ghi.
+	UpdateCongTyCho(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error)
 	// RemoveTenantRows: xoá dòng của 1 bảng theo bộ lọc cong_ty_id (A:206).
 	RemoveTenantRows(ctx context.Context, table, filter string) error
 	RemoveCongTy(ctx context.Context, id any) error

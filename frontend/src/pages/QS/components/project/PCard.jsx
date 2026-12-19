@@ -8,7 +8,7 @@ import { projOptsCached } from '../common/projOptsCache'
 import SearchSelect from '../common/SearchSelect'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectShell'
 import { projInfoModal, dezonSet_ } from './projectActions'
-import { useQsStore } from '../../state/store'
+import { useQsStore, isSharedProj, sharedPart } from '../../state/store'
 import { useItemOff } from './itemAccess'
 import { useQsCat } from '../../state/qsAccess'
 import { lineVisible, visibleLines } from '../../lib/itemCols.js'
@@ -30,7 +30,9 @@ export default function PCard() {
   const pd = usePdState(cur, status)
   /* Phân quyền N21 cấp 4: Lợi nhuận / % Lợi nhuận theo mục của tab đang mở; nút Sửa thông tin theo QS > Dự án > Thông tin dự án */
   const off = useItemOff()
-  const lnOn = !off(tab, 'kpiLoiNhuan'), bienOn = !off(tab, 'kpiBien'), infoOn = !off('duan', 'info')
+  /* Dự án của Dezon được chia sẻ (ro): nhãn "Dezon · chỉ xem" trên băng; không chia sẻ giá vốn thì không có lợi nhuận để hiện */
+  const ro = isSharedProj(cur), vonOn = sharedPart(cur, 'von')
+  const lnOn = vonOn && !off(tab, 'kpiLoiNhuan'), bienOn = vonOn && !off(tab, 'kpiBien'), infoOn = !off('duan', 'info')
   const folded = useFold('pcard')
   const p = cur || {}
   const pct = Math.max(0, Math.min(100, Number(p.tienDo) || 0))
@@ -78,14 +80,17 @@ export default function PCard() {
       <Icon name={folded ? 'chevronDown' : 'chevronUp'} size={14} />
     </button>
   )
-  const dz = cur ? <DezonChip p={cur} cls={folded ? 'qs-bd-bar-link' : 'qs-pc-dz'} /> : null
+  const dz = cur && !(ro && !cur.linkDezon) ? <DezonChip p={cur} cls={folded ? 'qs-bd-bar-link' : 'qs-pc-dz'} /> : null
+  const roTag = ro ? <span className="qs-pc-ro" title="Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được"><Icon name="lock" size={11} /><span className="t">Dezon · chỉ xem</span></span> : null
+  const infoTip = ro ? 'Xem thông tin dự án' : 'Sửa thông tin dự án'
 
   if (folded) {
     return (
       <div className="qs-bd-bar qs-pc-folded">
         <span className="qs-pc-proj-f" onClick={stop}>{sel}</span>
-        {infoOn && <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={13} /></button>}
+        {infoOn && <button type="button" className="qs-pc-edit" title={infoTip} aria-label={infoTip} onClick={openInfo}><Icon name={ro ? 'fileText' : 'edit'} size={13} /></button>}
         <span className="qs-bd-bar-status">{ttChuan_(p.trangThai)}</span>
+        {roTag}
         {dz}
         <span style={{ flex: 1 }} />
         <span className="qs-bd-bar-pct">{pct}%</span>
@@ -103,7 +108,8 @@ export default function PCard() {
         <div className="qs-pc-top">
           <span className="qs-pc-proj" onClick={stop}>{sel}</span>
           <span className="qs-pc-status">{ttChuan_(p.trangThai)}</span>
-          {infoOn && <button type="button" className="qs-pc-edit" title="Sửa thông tin dự án" aria-label="Sửa thông tin dự án" onClick={openInfo}><Icon name="edit" size={14} /></button>}
+          {roTag}
+          {infoOn && <button type="button" className="qs-pc-edit" title={infoTip} aria-label={infoTip} onClick={openInfo}><Icon name={ro ? 'fileText' : 'edit'} size={14} /></button>}
         </div>
       </div>
       {tab === 'boc' && <div className="qs-pc-node" ref={setPcNodeEl} onClick={stop} />}

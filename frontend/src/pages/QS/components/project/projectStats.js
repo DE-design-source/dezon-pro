@@ -89,11 +89,17 @@ const nguyen_ = (ma, b) => (sua.get(ma) || 0) <= b.luot
 /* Dự án vắng mặt trong bản gộp chỉ coi là "chưa có gì" khi nó đã có lúc gọi; dự án tạo sau đó thì phải đọc */
 const co_ = (x, b) => nguyen_(x.maDA, b) && (!!b.r.projects[x.maDA] || daCo_(x, b))
 const daCo_ = (x, b) => b.known.has(x.maDA) || !(Date.parse(x.ngayTao) > b.at - SKEW)
+/* Dự án của Dezon được chia sẻ (dungChung) cũng có trong bản gộp (máy chủ cắt theo phần chia sẻ như khi đọc riêng): xử lý như dự án
+   thường, vắng mặt = chưa có gì */
 const have_ = m => { const st = statCache[m]; return !!st && !st.cu && (!st.err || Date.now() - (st.errAt || 0) < ERR_RETRY) }
 
 /* Việc đang chờ: jobs = mã -> {x, subs (người chờ), running, gop (chờ lần gộp đang chạy), luot}; queue = mã chưa bắt đầu đọc.
    Nhiều trang cùng xin 1 mã thì chỉ đọc 1 lần. Hàng chờ quá BULK_MIN mã -> 1 lần đọc gộp, còn lại đọc riêng từng dự án. */
 const BULK_MIN = 3
+/* Đọc riêng tối đa chừng này dự án cùng lúc: công ty được chia sẻ hàng trăm dự án Dezon mà gửi hết một lần thì trình duyệt
+   từ chối (ERR_INSUFFICIENT_RESOURCES) và các dự án đó báo lỗi số liệu */
+const MAX_ONE = 6
+let dangDoc = 0
 const jobs = new Map()
 let queue = []
 let gen = 0   // tăng khi đổi tài khoản / công ty / quyền: kết quả đang tải của phiên cũ bỏ hết
@@ -176,23 +182,25 @@ function pump_() {
     lamMoi_()
     queue.forEach(ma => { const j = jobs.get(ma); j.running = j.gop = true })
     queue = []
-    return
   }
-  const g = gen, js = queue.map(ma => jobs.get(ma))
-  queue = []
-  js.forEach(j => {
-    const ma = j.x.maDA
+  const g = gen
+  while (queue.length && dangDoc < MAX_ONE) {
+    const ma = queue.shift(), j = jobs.get(ma)
+    if (!j) continue
+    dangDoc++
     j.running = true
     j.luot = luot
     readOne_(j.x).then(st => {
-      if (g !== gen || jobs.get(ma) !== j) return
+      dangDoc--
+      if (g !== gen || jobs.get(ma) !== j) { pump_(); return }
       if (!nguyen_(ma, j)) { j.running = false; queue.push(ma); pump_(); return }   // sửa giữa lúc đọc: đọc lại rồi mới báo
       statCache[ma] = st
       const wake = new Set()
       xong_(ma, wake)
       wake.forEach(bao_)
+      pump_()
     })
-  })
+  }
 }
 /* Đếm các dự án của list chưa có trong statCache; onOne() gọi mỗi khi có thêm số (đọc gộp: 1 lần cho mọi dự án).
    Trả Promise xong khi đủ hoặc khi huỷ. opts.signal (AbortSignal): huỷ = thôi chờ, mã chưa bắt đầu đọc mà không ai cần nữa thì bỏ.

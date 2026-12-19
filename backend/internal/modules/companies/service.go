@@ -33,6 +33,13 @@ type Deps struct {
 	UserFormatter contracts.UserFormatter
 	Auditor       contracts.Auditor
 	Admins        contracts.AdminLister
+	// Ceiling (module access): đặt trần quyền theo gói hạng mục khi đăng ký tự phục vụ; nil -> không đặt.
+	Ceiling contracts.CompanyCeilingSetter
+	// NewCompany (module settings): gói công ty mới theo hạng mục; nil -> đăng ký dùng gói cũ (đủ tính năng, 10 tài khoản).
+	// settings dựng sau companies nên thường nối bằng SetNewCompanyDefaulter.
+	NewCompany contracts.NewCompanyDefaulter
+	// DezonShare (module access): đặt chia sẻ dữ liệu Dezon theo gói hạng mục khi đăng ký tự phục vụ; nil -> không đặt.
+	DezonShare contracts.DezonShareSetter
 }
 
 // Service: nghiệp vụ công ty.
@@ -52,6 +59,13 @@ type Service struct {
 	// cascade (chỉ bản Go): đổi tên đăng nhập ở mọi bảng lưu username khi đổi mã công ty; nil (test cũ) -> bỏ qua.
 	cascade contracts.UsernameCascader
 
+	// gói công ty mới theo hạng mục + trần quyền khi đăng ký tự phục vụ (service_register.go); nil -> hành vi cũ.
+	newCompany contracts.NewCompanyDefaulter
+	ceiling    contracts.CompanyCeilingSetter
+	dezonShare contracts.DezonShareSetter
+	// catalog (materials): bỏ danh mục đệm khi đổi dung_sp_dezon; nil -> không làm gì (danh mục tự làm mới sau 5 phút)
+	catalog contracts.CatalogCacheClearer
+
 	// _shareCol (A:93): nil = chưa dò; dò 1 lần rồi giữ suốt đời tiến trình, kể cả khi lần dò lỗi.
 	shareMu  sync.Mutex
 	shareCol *bool
@@ -62,12 +76,19 @@ var _ contracts.CompanyReader = (*Service)(nil)
 // New tạo service.
 func New(d Deps) *Service {
 	return &Service{repo: newPgRepo(d.DB), db: d.DB, cfg: d.Cfg, creator: d.UserCreator, fmtUser: d.UserFormatter,
-		auditor: d.Auditor, now: time.Now, admins: d.Admins}
+		auditor: d.Auditor, now: time.Now, admins: d.Admins, newCompany: d.NewCompany, ceiling: d.Ceiling,
+		dezonShare: d.DezonShare}
 }
+
+// SetNewCompanyDefaulter: nối trong MODULE WIRING (module settings dựng sau companies) - gói theo hạng mục cho đăng ký tự phục vụ.
+func (s *Service) SetNewCompanyDefaulter(d contracts.NewCompanyDefaulter) { s.newCompany = d }
 
 // SetUsernameCascader (chỉ bản Go): nối trong MODULE WIRING (module users cài) - đổi mã công ty thì đổi theo tên đăng nhập
 // ở dữ liệu các module (người tạo sản phẩm, dự án, phiếu IT...), cùng transaction với việc đổi tên tài khoản.
 func (s *Service) SetUsernameCascader(c contracts.UsernameCascader) { s.cascade = c }
+
+// SetCatalogCacheClearer: nối trong MODULE WIRING (module materials dựng sau companies).
+func (s *Service) SetCatalogCacheClearer(c contracts.CatalogCacheClearer) { s.catalog = c }
 
 // tx: chạy fn trong 1 transaction (D-13). Repo giả trong test unit không có DB -> chạy thẳng.
 func (s *Service) tx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -194,6 +215,11 @@ func (s *Service) GetCongTy(ctx context.Context, id any) (*omap.Map, error) {
 
 // ListCongTy: mọi công ty kèm số tài khoản - chỉ super (A:113-122).
 func (s *Service) ListCongTy(ctx context.Context, a *actor.Actor) ([]any, error) {
+	return s.listCongTy(ctx, a, false)
+}
+
+// listCongTy: dk = thêm khoá đăng ký (ctOutDk, chỉ bản Go) sau soUser.
+func (s *Service) listCongTy(ctx context.Context, a *actor.Actor, dk bool) ([]any, error) {
 	if err := needActor(a); err != nil {
 		return nil, err
 	}
@@ -208,6 +234,12 @@ func (s *Service) ListCongTy(ctx context.Context, a *actor.Actor) ([]any, error)
 	if err != nil {
 		return nil, err
 	}
+	var tenPT map[string]string
+	if dk {
+		if tenPT, err = s.tenNguoiPT(ctx, rows); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]any, len(rows))
 	for i, r := range rows {
 		o := ctOut(r)
@@ -220,6 +252,9 @@ func (s *Service) ListCongTy(ctx context.Context, a *actor.Actor) ([]any, error)
 			}
 		}
 		o.Set("soUser", float64(n))
+		if dk {
+			o = omap.Assign(o, ctOutDk(r, tenPTOf(tenPT, r)))
+		}
 		out[i] = o
 	}
 	return out, nil
@@ -341,6 +376,10 @@ func (s *Service) CreateCongTy(ctx context.Context, a *actor.Actor, data any) (*
 			return nil, apperr.New(msgNoShareCol)
 		}
 		row.Set("dung_sp_dezon", true)
+	}
+	// chỉ bản Go (migration 0092): phân loại, khách hàng, người phụ trách (mặc định = người tạo)
+	if err := s.dkCreateFields(ctx, a, get, row); err != nil {
+		return nil, err
 	}
 	adminUser := adminUserOf(get("adminUser"))
 	coChu := adminUser != "" && jsval.Truthy(get("adminPass"))
@@ -547,6 +586,10 @@ func (s *Service) UpdateCongTy(ctx context.Context, a *actor.Actor, id, data any
 			patch.Set("ghi_chu", jsval.ToString(get("ghiChu")))
 		}
 	}
+	// chỉ bản Go (migration 0092): phân loại, khách hàng, người phụ trách - chỉ super
+	if err := s.dkUpdateFields(ctx, isSuper, get, has, patch); err != nil {
+		return nil, err
+	}
 	if patch.Len() == 0 {
 		return s.GetCongTy(ctx, id)
 	}
@@ -589,6 +632,9 @@ func (s *Service) UpdateCongTy(ctx context.Context, a *actor.Actor, id, data any
 		for _, uid := range doiIDs {
 			s.cascade.ForgetUserSession(uid)
 		}
+	}
+	if s.catalog != nil && patch.Has("dung_sp_dezon") { // sau commit: công ty thấy / thôi thấy kho chung ngay
+		s.catalog.ClearCatalogCache()
 	}
 	doiTen := len(doiIDs)
 	if len(res) > 0 {

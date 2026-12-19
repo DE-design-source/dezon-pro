@@ -133,11 +133,12 @@ type visKey struct {
 	an spAn
 }
 
-// visClear: bỏ bản đã ẩn số của 1 công ty; gọi khi đang giữ s.mu.
+// visClear: bỏ bản đã ẩn số (kể cả bản ẩn giá theo mức thương hiệu Dezon) của 1 công ty; gọi khi đang giữ s.mu.
 func (s *Service) visClear(ct string) {
 	for _, an := range []spAn{anVon, anGia, anVon | anGia} {
 		delete(s.vis, visKey{ct, an})
 	}
+	delete(s.shareVis, ct)
 }
 
 // anDS: danh mục đã ẩn số. Nhớ bản đã ẩn theo (công ty, mặt nạ) và con trỏ sản phẩm gốc; GetProducts / cacheClear xoá.
@@ -175,6 +176,11 @@ func (s *Service) anDS(ctx context.Context, an spAn, list []*omap.Map) []*omap.M
 // đã bỏ số (list không bị sửa). Sản phẩm trả về dùng chung giữa các lần gọi: chỉ đọc. Lỗi đọc quyền -> nil + lỗi.
 // Sau đó cắt theo người tạo (owner_scope.go): dòng bị cắt là bản sao riêng, không vào bản nhớ.
 func (s *Service) VisibleProductsErr(ctx context.Context, a *actor.Actor, list []*omap.Map) ([]*omap.Map, error) {
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+	if err != nil {
+		return nil, err
+	}
+	list = locPhamVi(pv, list, func(p *omap.Map) bool { return pv.thaySP(p) })
 	an, err := s.anCua(ctx, a)
 	if err != nil {
 		return nil, err
@@ -195,6 +201,11 @@ func (s *Service) VisibleProducts(ctx context.Context, a *actor.Actor, list []*o
 	out, err := s.VisibleProductsErr(ctx, a, list)
 	if err != nil {
 		logger.Error("danh mục", "đọc quyền số nhạy cảm lỗi:", err.Error())
+		pv, perr := s.phamViCua(ctx, a)
+		if perr != nil { // không đọc được phạm vi danh mục: đóng hết
+			return []*omap.Map{}
+		}
+		list = locPhamVi(pv, list, func(p *omap.Map) bool { return pv.thaySP(p) })
 		return chuDS(s.anDS(ctx, anVon|anGia, list), moiBoChu(dongHet{a.U}))
 	}
 	return out
@@ -245,7 +256,11 @@ func (s *Service) GetProductsFor(ctx context.Context, a *actor.Actor) ([]any, er
 	if err != nil {
 		return nil, err
 	}
-	return s.visibleAny(ctx, a, r, true)
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60)
+	if err != nil {
+		return nil, err
+	}
+	return s.visibleAny(ctx, a, locPhamVi(pv, r, pv.thaySP), true)
 }
 
 // GetDbProductFor: dòng thô đã bỏ số bị ẩn.
@@ -253,6 +268,13 @@ func (s *Service) GetDbProductFor(ctx context.Context, a *actor.Actor, key any) 
 	r, err := s.GetDbProduct(ctx, key)
 	if err != nil || r == nil {
 		return r, err
+	}
+	pv, err := s.phamViCua(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if !pv.thayDong(r) { // ngoài phạm vi danh mục (N60): như không có sản phẩm
+		return nil, nil
 	}
 	an, err := s.anCua(ctx, a)
 	if err != nil {
@@ -262,7 +284,7 @@ func (s *Service) GetDbProductFor(ctx context.Context, a *actor.Actor, key any) 
 	if err != nil {
 		return nil, err
 	}
-	if anDong(chu, chuDong(r)) { // tài khoản nhà cung cấp: như không có sản phẩm
+	if anDong(chu, chuDong(r)) { // thương hiệu mức "Ẩn": như không có sản phẩm
 		return nil, nil
 	}
 	out := r
@@ -287,22 +309,82 @@ func (s *Service) GetDbProductFor(ctx context.Context, a *actor.Actor, key any) 
 	return out, nil
 }
 
-// GetComboFor: GetCombo theo quyền mục nhỏ của a.
+// spAnVoi: sản phẩm theo khoá key thuộc thương hiệu mức "Ẩn" với a, hoặc ngoài phạm vi danh mục pv (GetDbProductFor trả null).
+// Luật không có HidesRow và không giới hạn phạm vi -> không đọc thêm database.
+func (s *Service) spAnVoi(ctx context.Context, a *actor.Actor, pv *phamVi, key any) (bool, error) {
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	if _, ok := chu.(rowHider); !ok && pv == nil {
+		return false, nil
+	}
+	cur, err := s.GetDbProduct(ctx, key)
+	if err != nil || cur == nil {
+		return false, err
+	}
+	return anDong(chu, chuDong(cur)) || !pv.thayDong(cur), nil
+}
+
+// GetComboFor: GetCombo theo quyền mục nhỏ của a. Sản phẩm chính bị Ẩn -> [] (như không có sản phẩm).
 func (s *Service) GetComboFor(ctx context.Context, a *actor.Actor, key any) ([]any, error) {
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60)
+	if err != nil {
+		return nil, err
+	}
+	if an, err := s.spAnVoi(ctx, a, pv, key); err != nil || an {
+		return []any{}, err
+	}
 	r, err := s.GetCombo(ctx, key)
 	if err != nil {
+		return nil, err
+	}
+	if r, err = s.locIDPhamVi(ctx, pv, r); err != nil {
 		return nil, err
 	}
 	return s.visibleAny(ctx, a, r, false)
 }
 
-// GetBienTheFor: GetBienThe theo quyền mục nhỏ của a.
+// GetBienTheFor: GetBienThe theo quyền mục nhỏ của a. Sản phẩm chính bị Ẩn -> [].
 func (s *Service) GetBienTheFor(ctx context.Context, a *actor.Actor, key any) ([]any, error) {
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60)
+	if err != nil {
+		return nil, err
+	}
+	if an, err := s.spAnVoi(ctx, a, pv, key); err != nil || an {
+		return []any{}, err
+	}
 	r, err := s.GetBienThe(ctx, key)
 	if err != nil {
 		return nil, err
 	}
+	if r, err = s.locIDPhamVi(ctx, pv, r); err != nil {
+		return nil, err
+	}
 	return s.visibleAny(ctx, a, r, false)
+}
+
+// maCoDongAn: có sản phẩm đang mang mã ma thuộc thương hiệu mức "Ẩn" với người xem (lịch sử gộp theo mã, không tách được theo
+// sản phẩm -> nơi gọi đóng cả lịch sử).
+func (s *Service) maCoDongAn(ctx context.Context, chu contracts.OwnerRules, ma any) (bool, error) {
+	m := jsval.Trim(jsval.S(ma))
+	if _, ok := chu.(rowHider); !ok || m == "" {
+		return false, nil
+	}
+	cot := "nguoi_tao,thuong_hieu"
+	if s.whoColMissing.Load() {
+		cot = "thuong_hieu"
+	}
+	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: cot, Filter: database.Eq("ma_sp", m)})
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if anDong(chu, chuDong(r)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // lsNhayCam: trường của dòng lịch sử (nhãn, hoặc tên cột khi cột không có nhãn) thuộc nhóm số nào.
@@ -316,7 +398,8 @@ func lsNhayCam(field string) spAn {
 	return cotNhayCam[categories.ColOf(field)]
 }
 
-// GetProductHistoryFor: lịch sử không còn dòng đổi giá bị ẩn, không còn dòng của cột bị ẩn theo người tạo.
+// GetProductHistoryFor: lịch sử không còn dòng đổi giá bị ẩn, không còn dòng của cột bị ẩn theo người tạo; mã có sản phẩm thuộc
+// thương hiệu mức "Ẩn" -> [].
 func (s *Service) GetProductHistoryFor(ctx context.Context, a *actor.Actor, ma any) ([]any, error) {
 	r, err := s.GetProductHistory(ctx, ma)
 	if err != nil {
@@ -329,6 +412,16 @@ func (s *Service) GetProductHistoryFor(ctx context.Context, a *actor.Actor, ma a
 	chu, err := s.luatChu(ctx, a)
 	if err != nil {
 		return nil, err
+	}
+	if an, err := s.maCoDongAn(ctx, chu, ma); err != nil || an {
+		return []any{}, err
+	}
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60)
+	if err != nil {
+		return nil, err
+	}
+	if thay, err := s.lichSuThay(ctx, pv, ma); err != nil || !thay {
+		return []any{}, err
 	}
 	bo, err := s.anLichSu(ctx, moiBoChu(chu), ma)
 	if err != nil {
@@ -437,6 +530,9 @@ type luuO struct {
 //
 // Sau đó lọc theo người tạo của dòng sẽ được cập nhật (luuChu). Không bị bỏ mục nào -> trả chính data, không đọc database.
 func (s *Service) luuData(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
+	if err := s.chanLuuPhamVi(ctx, a, data); err != nil { // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+		return nil, err
+	}
 	if s.access == nil {
 		return data, nil
 	}

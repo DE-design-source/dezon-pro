@@ -20,6 +20,7 @@ import { useComboCache, loadCombo } from '../../breakdown/catalog/comboCache'
 import ProjPanel from './ProjPanel'
 import ProductInfo from '../../breakdown/ProductInfo'
 import { lineProd_ } from '../../../lib/productFields.js'
+import { placeCfg, cutRows, viewRow } from '../../../lib/dezonPlace.js'
 import SpTable from './SpTable'
 import SpCards from './SpCards'
 import { useFitLevel } from '../../common/useFitLevel'
@@ -68,8 +69,13 @@ export default function ProductList() {
   const visible = qs.panelVisible('sanpham')
   /* Panel luôn mount: tab đang ẩn thì các phép tính trên danh mục (lọc, nhóm biến thể, đếm trùng...) giữ bản cũ, không chạy lại
      mỗi lần danh mục đổi (vẽ từ bản đệm rồi đồng bộ = 2 lần 4000+ SP); hiện tab thì tính theo danh mục mới nhất ngay lần vẽ đó */
-  const prodRef = useRef(products)
-  if (visible) prodRef.current = products
+  /* Mức nhà cung cấp Dezon ở nơi "Danh sách sản phẩm" (chia sẻ Dezon, dezonNoi, lib/dezonPlace.js): dòng kho chung mức Ẩn bỏ khỏi
+     danh sách và bộ đếm, mức Không giá hiện bản đã ẩn giá. Chỉ là cách hiện; tra cứu, biến thể vẫn dùng products đủ */
+  const dzNoi = useQsStore(s => s.dezonNoi)
+  const dzCfg = useMemo(() => placeCfg(dzNoi, 'sanpham'), [dzNoi])
+  const prodShown = useMemo(() => cutRows(products, dzCfg), [products, dzCfg])
+  const prodRef = useRef(prodShown)
+  if (visible) prodRef.current = prodShown
   const productsV = prodRef.current
   const seq = useQsStore(s => (s.visSeq && s.visSeq.sanpham) || 0)
   const me = useQsStore(s => s.me)
@@ -728,7 +734,7 @@ export default function ProductList() {
   if (trungN || U.view === 'trung') viewTabs.push(['trung', 'Trùng SP', trungN ? String(trungN) : ''])
   const favN = scope.filter(p => p.yeuThich).length
   const catLabel = node ? (node + '.' + nodeName(node)) : 'Tất cả hạng mục'
-  const catCnt = node ? nodeCount(node) : (products || []).length
+  const catCnt = node ? nodeCount(node) : (productsV || []).length
   const catBtn = (
     <div className="qspl-scope">
       <button type="button" className="qspl-catbtn" onClick={e => { const a = e.currentTarget; setPop(p => (p && p.kind === 'cat' ? null : { kind: 'cat', anchor: a })) }}>
@@ -760,7 +766,8 @@ export default function ProductList() {
   const editOn = U.edit && quickOk
   const showLayout = editOn ? 'table' : layout   // sửa nhanh chỉ có ở dạng Bảng
   /* hộp mở sớm từ bản đệm: đồng bộ xong mà SP không còn trong danh mục mới thì không vẽ bản cũ (openIntent đóng hộp + báo ngay sau đó) */
-  const live = dlg ? ((products || []).filter(x => spKey_(x) === spKey_(dlg.p))[0] || (dlg.early && spReady ? null : dlg.p)) : null
+  // dòng kho chung chưa "Có giá" ở Danh sách sản phẩm: hộp chi tiết cũng ẩn giá (viewRow)
+  const live = viewRow(dlg ? ((products || []).filter(x => spKey_(x) === spKey_(dlg.p))[0] || (dlg.early && spReady ? null : dlg.p)) : null, dzCfg)
   /* Bảng / thẻ: tab đang ẩn thì giữ nguyên element lần vẽ trước (React bỏ qua vẽ lại cả khối, không đo lại thanh cuộn ngang);
      hiện tab thì dựng lại theo dữ liệu mới nhất */
   const tblEl = useRef(null)
@@ -1034,7 +1041,7 @@ export default function ProductList() {
           onSort={so => setU({ sort: so, page: 1 })} onHide={() => colToggle(pop.col.k)} onClose={() => setPop(null)} />
       )}
       {pop && pop.kind === 'cat' && (
-        <CatPop anchor={pop.anchor} node={node} total={(products || []).length} count={nodeCount} onPick={catPick} onClose={() => setPop(null)}
+        <CatPop anchor={pop.anchor} node={node} total={(productsV || []).length} count={nodeCount} onPick={catPick} onClose={() => setPop(null)}
           dock={!PT} top={!PT && tbRef.current && tbRef.current.parentElement ? tbRef.current.parentElement.offsetHeight + 12 : 0} />
       )}
       {prog && (

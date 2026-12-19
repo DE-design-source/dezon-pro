@@ -31,8 +31,9 @@ function HeroTile({ src, idx, more, onView, onAll }) {
   )
 }
 
-export function HeroSlider({ list: raw, onAdd, onView, onAll }) {
+export function HeroSlider({ list: raw, onAdd, onView, onAll, readOnly }) {
   const list = raw.map(anhUrl_)
+  if (!list.length && readOnly) return <div className="qs-pd-hero empty"><b>Chưa có hình ảnh dự án</b></div>
   if (!list.length) {
     return (
       <button type="button" className="qs-pd-hero empty" onClick={onAdd}>
@@ -71,7 +72,8 @@ const isImg_ = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic|avif|
 /* Tab Hình ảnh: khung thêm ảnh (chọn ảnh · chọn thư mục · dán link · Ctrl+V · ảnh sản phẩm · chụp ảnh; cả khung nhận kéo thả file / thư mục)
    + các phòng. Thư mục: thư mục con cấp 1 = tên phòng (vd Verona/Phòng khách/a.jpg -> Phòng khách); ảnh lẻ vào phòng đang chọn.
    spImgs: ảnh sản phẩm của các dòng bóc tách (giá trị thô hinhAnh) cho cách "Ảnh sản phẩm" */
-export function ImageManager({ list, onSave, onView, inputRef, spImgs }) {
+/* readOnly (dự án của Dezon được chia sẻ, chỉ xem): không có khung tải ảnh, không dán ảnh, ảnh không có nút sửa */
+export function ImageManager({ list, onSave, onView, inputRef, spImgs, readOnly }) {
   const [prog, setProg] = useState(null)        // {done, total} khi đang tải lên
   const [over, setOver] = useState(false)
   const [phong, setPhong] = useState('')       // phòng gán cho ảnh lẻ thêm tiếp theo
@@ -160,7 +162,7 @@ export function ImageManager({ list, onSave, onView, inputRef, spImgs }) {
   const pasteRef = useRef(null)
   pasteRef.current = e => {
     const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(isImg_)
-    if (!fs.length || prog) return
+    if (readOnly || !fs.length || prog) return
     e.preventDefault()
     const t = Date.now()
     upload(fs.map((f, k) => ({ file: new File([f], 'dan-anh-' + t + '-' + k + '.' + ((f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), { type: f.type || 'image/png' }), phong: ph0() })))
@@ -204,7 +206,8 @@ export function ImageManager({ list, onSave, onView, inputRef, spImgs }) {
       <input ref={inp} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
       <input ref={dirRef} type="file" multiple hidden onChange={e => { addDir(e.target.files); e.target.value = '' }} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
-      <div className={'qs-pim-up' + (over ? ' over' : '') + (list.length ? '' : ' first')}
+      {readOnly && !list.length && <div className="qs-pd-empty">Chưa có hình ảnh dự án.</div>}
+      {!readOnly && <div className={'qs-pim-up' + (over ? ' over' : '') + (list.length ? '' : ' first')}
         onDragOver={e => { e.preventDefault(); if (!over) setOver(true) }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }} onDrop={onDrop}>
         <div className="qs-pim-uph">
@@ -233,9 +236,9 @@ export function ImageManager({ list, onSave, onView, inputRef, spImgs }) {
           </div>
         )}
         {over && <div className="qs-pim-ovl"><Icon name="upload" size={30} /><b>Thả ảnh / thư mục vào đây</b><span>{ph0() ? 'Ảnh lẻ vào: ' + ph0() : 'Thư mục con = tên phòng'}</span></div>}
-      </div>
+      </div>}
       {rooms.map(r => (
-        <RoomRow key={r.ten} r={r} onView={onView} onPick={() => pick(r.ten)} onRename={() => rename(r)}
+        <RoomRow key={r.ten} r={r} readOnly={readOnly} onView={onView} onPick={() => pick(r.ten)} onRename={() => rename(r)}
           onCover={cover} onMove={move} onDel={del} />
       ))}
       {spPick && (
@@ -263,7 +266,7 @@ export function ImageManager({ list, onSave, onView, inputRef, spImgs }) {
 }
 
 /* 1 phòng: tên bên trái, dải ảnh cuộn ngang bên phải (từ 6 ảnh xếp 2 hàng như dezon.vn); ‹ › chỉ hiện khi còn ảnh để cuộn */
-function RoomRow({ r, onView, onPick, onRename, onCover, onMove, onDel }) {
+function RoomRow({ r, readOnly, onView, onPick, onRename, onCover, onMove, onDel }) {
   const ref = useRef(null)
   const [nav, setNav] = useState([false, false])
   const upd = () => {
@@ -282,10 +285,10 @@ function RoomRow({ r, onView, onPick, onRename, onCover, onMove, onDel }) {
       <div className="qs-pim-rh">
         <h3 className={r.ten === KHAC ? 'nil' : ''}>{r.ten}</h3>
         <small>{r.items.length} ảnh</small>
-        <div className="acts">
+        {!readOnly && <div className="acts">
           <button type="button" title="Thêm ảnh vào phòng này" onClick={onPick}><Icon name="plus" size={14} />Thêm ảnh</button>
           <button type="button" title="Đổi tên phòng (mọi ảnh trong phòng)" onClick={onRename}><Icon name="edit" size={13} />Đổi tên</button>
-        </div>
+        </div>}
       </div>
       <div className="qs-pim-rail">
         <div ref={ref} className={'qs-pim-track' + (r.items.length >= 6 ? ' r2' : '')} onScroll={upd}>
@@ -293,9 +296,9 @@ function RoomRow({ r, onView, onPick, onRename, onCover, onMove, onDel }) {
             <div key={u + j} className="qs-pim-it">
               <button type="button" className="img" onClick={() => onView(mediaUrl(u))}><img src={mediaUrl(u)} alt="" loading="lazy" /></button>
               {j === 0 ? <span className="cover">Ảnh bìa</span>
-                : <button type="button" className="act cv" title="Đặt làm ảnh bìa" onClick={() => onCover(j)}><Icon name="star" size={14} /></button>}
-              <button type="button" className="act mv" title="Đổi phòng" onClick={() => onMove(j)}><Icon name="tag" size={13} /></button>
-              <button type="button" className="act del" title="Xoá ảnh" onClick={() => onDel(j)}><Icon name="x" size={14} /></button>
+                : !readOnly && <button type="button" className="act cv" title="Đặt làm ảnh bìa" onClick={() => onCover(j)}><Icon name="star" size={14} /></button>}
+              {!readOnly && <button type="button" className="act mv" title="Đổi phòng" onClick={() => onMove(j)}><Icon name="tag" size={13} /></button>}
+              {!readOnly && <button type="button" className="act del" title="Xoá ảnh" onClick={() => onDel(j)}><Icon name="x" size={14} /></button>}
             </div>
           ))}
         </div>

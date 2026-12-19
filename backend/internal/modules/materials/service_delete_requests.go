@@ -84,6 +84,9 @@ func (s *Service) RequestDeleteProducts(ctx context.Context, a *actor.Actor, ite
 	if err != nil {
 		return nil, err
 	}
+	if err := s.chanYeuCauXoaPhamVi(ctx, a, list); err != nil { // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+		return nil, err
+	}
 	if err := s.chanYeuCauXoa(ctx, a, list); err != nil {
 		return nil, err
 	}

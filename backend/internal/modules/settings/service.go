@@ -11,6 +11,7 @@ import (
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -31,12 +32,15 @@ type Deps struct {
 	DB   *database.DB
 	Cfg  *config.Config
 	Repo Repository
+	// ShareCheck (module access): kiểm newCompany.theoLoai[loai].chiaSe theo luật PUT dezon-share; nil -> chỉ kiểm là object.
+	ShareCheck contracts.DezonShareChecker
 }
 
 // Service: nghiệp vụ cài đặt mặc định hệ thống.
 type Service struct {
-	repo Repository
-	now  func() string
+	repo       Repository
+	now        func() string
+	shareCheck contracts.DezonShareChecker
 }
 
 // New tạo service.
@@ -45,7 +49,7 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = NewRepository(d.DB)
 	}
-	return &Service{repo: repo, now: jsval.NowISO}
+	return &Service{repo: repo, now: jsval.NowISO, shareCheck: d.ShareCheck}
 }
 
 // thieuBang: database chưa chạy migration 0047 (bảng system_settings chưa có).
@@ -64,7 +68,7 @@ func validSection(sec string) bool {
 			return true
 		}
 	}
-	return sec == secNewCompany
+	return sec == secNewCompany || sec == secCompanyTypes
 }
 
 func emptyDefaults() *omap.Map {
@@ -127,6 +131,18 @@ func (s *Service) SaveDefault(ctx context.Context, a *actor.Actor, section strin
 	}
 	if _, ok := value.(*omap.Map); !ok {
 		return nil, apperr.BadRequest("Giá trị mặc định phải là object")
+	}
+	if section == secNewCompany {
+		if err := s.checkNewCompany(value.(*omap.Map)); err != nil {
+			return nil, err
+		}
+	}
+	if section == secCompanyTypes {
+		v, err := cleanCompanyTypes(value)
+		if err != nil {
+			return nil, err
+		}
+		value = v
 	}
 	js, err := omap.MarshalString(value)
 	if err != nil {

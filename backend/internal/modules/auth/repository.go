@@ -16,6 +16,8 @@ type Repository interface {
 	UsersByUsername(ctx context.Context, username string) ([]*omap.Map, error)
 	// UsersByEmail: A:87 - email ilike pattern (đã thoát "_"), limit 20.
 	UsersByEmail(ctx context.Context, pattern string) ([]*omap.Map, error)
+	// CongTyTrangThaiDk (chỉ bản Go, migration 0092): trạng thái đăng ký tự phục vụ của công ty id ("" = không đăng ký / không có).
+	CongTyTrangThaiDk(ctx context.Context, id any) (string, error)
 	// UpdateUser: A:253, 279, 293.
 	UpdateUser(ctx context.Context, id any, patch *omap.Map) error
 

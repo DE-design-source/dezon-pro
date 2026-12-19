@@ -17,7 +17,7 @@ package projects
 //   - ghi: ô bị ẩn của dòng đã có giữ số đang lưu; dòng Phần thô MỚI có ô giá bị ẩn gửi trống / 0 -> điền theo công tác nguồn
 //     (ptMakeItem_ của giao diện bỏ giá ẩn, chờ máy chủ điền); up của hạng mục diện tích bị ẩn: hạng mục đã có giữ số đang lưu,
 //     hạng mục mới điền theo công tác nguồn.
-// Người xem chỉ có giới hạn giá theo nhà cung cấp (N47, hasUserRules = false): luật không chạm công tác -> giá công tác / Phần thô
+// Người xem chỉ có mức theo thương hiệu (không luật theo người tạo, hasUserRules = false): luật không chạm công tác -> giá công tác / Phần thô
 // không bao giờ bị ẩn (ctLost, noWorks không đóng), không nạp thư viện công tác khi client không khai nhóm chuAnG.
 // Chỉ ẩn khi bị bỏ XEM (giá trong dự án là bản chép của dự án; bỏ sửa không chặn ghi), như dòng bóc tách của takeoff.
 // Không có luật (contracts.OwnerRulesOf = nil) và client không khai nhóm chuAnG lúc đọc: y như cũ, không đọc thêm gì.
@@ -61,7 +61,7 @@ var (
 type chuView struct {
 	r        contracts.OwnerRules // nil: chỉ ghép theo dữ liệu client khai (luật đã gỡ giữa chừng)
 	claim    bool                 // client khai chuAnG lúc đọc
-	byID     map[string]string    // recordId -> khoá chủ sản phẩm (prodKey: người tạo + nhà cung cấp)
+	byID     map[string]string    // recordId -> khoá chủ sản phẩm (prodKey: người tạo + thương hiệu)
 	idCode   map[string]string    // recordId -> mã (chữ thường)
 	byCode   map[string][]*omap.Map
 	ctByID   map[string]*omap.Map
@@ -71,7 +71,7 @@ type chuView struct {
 	ctByGrp  map[string][]*omap.Map // loại + hạng mục (nhóm của thư viện, ctSyncTemplate_), theo thứ tự thuTu
 	noProds  bool                   // thiếu bộ đọc danh mục sản phẩm
 	noWorks  bool                   // thiếu bộ đọc thư viện công tác
-	nccOnly  bool                   // chỉ có giới hạn giá theo nhà cung cấp (không luật theo người tạo): công tác không bị ẩn
+	nccOnly  bool                   // chỉ có mức theo thương hiệu (không luật theo người tạo): công tác không bị ẩn
 	giaMemo  map[string]bool
 	ptMemo   map[string][2]bool
 }
@@ -94,7 +94,7 @@ func (s *Service) chuOf(ctx context.Context, a *actor.Actor, an any) (*chuView, 
 }
 
 // userRuler: tuỳ chọn của contracts.OwnerRules (access): HasUserRules = có luật theo người tạo (N46, bảng access_owner_grants);
-// false = chỉ có giới hạn giá theo nhà cung cấp (N47, chỉ áp cho sản phẩm).
+// false = chỉ có mức theo thương hiệu (chỉ áp cho sản phẩm).
 type userRuler interface{ HasUserRules() bool }
 
 // hasUserRules: r có luật theo người tạo; r không cài userRuler -> coi như có (không chắc thì đóng).
@@ -139,7 +139,7 @@ func (v *chuView) load(ctx context.Context, s *Service, prods, works bool) error
 		v.ctByMa, v.ctByTen, v.ctByDong = map[string][]*omap.Map{}, map[string][]*omap.Map{}, map[string][]*omap.Map{}
 		v.ctByID, v.ctByGrp = map[string]*omap.Map{}, map[string][]*omap.Map{}
 		v.noWorks = s.works == nil && !v.nccOnly
-		if s.works != nil && (!v.nccOnly || v.claim) { // luật nhà cung cấp không ẩn công tác: chỉ nạp để điền theo "_an" client khai
+		if s.works != nil && (!v.nccOnly || v.claim) { // mức theo thương hiệu không ẩn công tác: chỉ nạp để điền theo "_an" client khai
 			list, err := s.works.CtList(ctx)
 			if err != nil {
 				v.ctByMa = nil
@@ -218,13 +218,13 @@ func owners(list []*omap.Map) []string {
 	return out
 }
 
-// prodKey: khoá chủ của sản phẩm m (dạng danh mục) truyền cho OwnerRules: người tạo + nhà cung cấp của chính sản phẩm đó (giới
-// hạn giá theo nhà cung cấp, N47); không bao giờ rỗng - sản phẩm không rõ người tạo vẫn chịu giới hạn theo nhà cung cấp.
+// prodKey: khoá chủ của sản phẩm m (dạng danh mục) truyền cho OwnerRules: người tạo + thương hiệu của chính sản phẩm đó (mức theo
+// thương hiệu); không bao giờ rỗng - sản phẩm không rõ người tạo vẫn chịu mức theo thương hiệu.
 func prodKey(m *omap.Map) string {
-	return contracts.OwnerKey(jsval.S(m.Val("nguoiTao")), jsval.S(m.Val("ncc")))
+	return contracts.OwnerKey(jsval.S(m.Val("nguoiTao")), jsval.S(m.Val("thuongHieu")))
 }
 
-// prodOwners: khoá chủ (prodKey) không lặp (so cả khoá, chữ thường: cùng người tạo khác nhà cung cấp là hai chủ) của first (khoá
+// prodOwners: khoá chủ (prodKey) không lặp (so cả khoá, chữ thường: cùng người tạo khác thương hiệu là hai chủ) của first (khoá
 // đã tính, "" = bỏ) và các sản phẩm list.
 func prodOwners(first string, list []*omap.Map) []string {
 	var out []string

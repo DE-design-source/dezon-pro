@@ -13,13 +13,15 @@ import {
 } from './projectActions'
 import { escOnTop_ } from './projectShell'
 import { useQsCan } from '../../state/qsAccess'
-import { useQsStore } from '../../state/store'
+import { useQsStore, isSharedProj, sharedPart } from '../../state/store'
 import { useItemOff } from './itemAccess'
 import './project.css'
 
 /* Hộp "Thông tin dự án" (port projInfoModal / projInfoInner_, PUB/app.js:2117-2172; shot modal-project-info.png).
    Luôn hiện bản nháp ĐANG MỞ (cur): projInfoModal(maDA) mở bản nháp trước rồi mới mở hộp.
-   Props: onClose(). Chọn tab bản nháp khác = mở bản đó và ở lại hộp (openDraft). */
+   Props: onClose(). Chọn tab bản nháp khác = mở bản đó và ở lại hộp (openDraft).
+   Dự án của Dezon được chia sẻ (isSharedProj): chỉ xem (qsCan chặn Sửa / Xoá, không có Thêm bản nháp), không giao nhân sự;
+   không chia sẻ khách hàng thì ẩn khách hàng / điện thoại / địa chỉ, không chia sẻ giá / giá vốn thì ẩn giá trị / lợi nhuận. */
 // Phân loại dự án ở Danh sách dự án (TT_DU_AN, lib/dashModel); giá trị cũ Bản nháp / Hoàn thành được đổi tên khi mở
 const TRANG_THAI = TT_DU_AN
 const s = v => (v == null ? '' : String(v))
@@ -58,7 +60,7 @@ export default function ProjectInfoModal({ onClose }) {
                 <span className="qs-pi-sw-ic"><Icon name="building" size={18} /></span>
                 <div style={{ minWidth: 0 }}>
                   <div className="qs-pi-sw-name">{gr.name}</div>
-                  <div className="qs-pi-sw-sub">{(cur.khachHang || 'Chưa có khách hàng') + (cur.sdt && !off('duan', 'khachSdt') ? ' · ' + cur.sdt : '') + ' · ' + gr.drafts.length + ' bản nháp'}</div>
+                  <div className="qs-pi-sw-sub">{(sharedPart(cur, 'khach') ? (cur.khachHang || 'Chưa có khách hàng') + (cur.sdt && !off('duan', 'khachSdt') ? ' · ' + cur.sdt : '') + ' · ' : '') + gr.drafts.length + ' bản nháp'}</div>
                 </div>
               </div>
               <div className="qs-pi-tabs">
@@ -67,7 +69,7 @@ export default function ProjectInfoModal({ onClose }) {
                     <Icon name="fileText" size={12} />{draftName_(d, i)}
                   </button>
                 ))}
-                {qsCan('duan', 'create') && <button type="button" className="qs-pi-tab add" onClick={addDraftForCur}><Icon name="plus" size={13} />Thêm bản nháp</button>}
+                {qsCan('duan', 'create') && !isSharedProj(cur) && <button type="button" className="qs-pi-tab add" onClick={addDraftForCur}><Icon name="plus" size={13} />Thêm bản nháp</button>}
               </div>
             </div>
             <button type="button" className="qsc-x" onClick={onClose}>✕</button>
@@ -96,8 +98,9 @@ function ReportCard({ gr, cur }) {
   /* N21 cấp 4: khối Báo cáo + từng số theo mục của QS > Dự án; Lợi nhuận còn theo mục lợi nhuận của tab đang mở */
   const off = useItemOff()
   const tab = useQsStore(st => st.tab)
-  const lnOn = !off('duan', 'kpiLoiNhuan') && !off(tab, 'kpiLoiNhuan') && !off(tab, 'kpiLn')
-  const bienOn = !off('duan', 'kpiBien') && !off(tab, 'kpiBien')
+  const ro = isSharedProj(cur), giaOk = sharedPart(cur, 'gia'), vonOk = sharedPart(cur, 'von')
+  const lnOn = vonOk && !off('duan', 'kpiLoiNhuan') && !off(tab, 'kpiLoiNhuan') && !off(tab, 'kpiLn')
+  const bienOn = vonOk && !off('duan', 'kpiBien') && !off(tab, 'kpiBien')
   const key = gr.drafts.length ? gr.drafts[0].maDA : cur.maDA
   const roles = ptRoles_(map[key])
   const nPt = new Set([...roles.ql, ...roles.dp, ...roles.th].map(u => String(u).toLowerCase())).size
@@ -116,11 +119,11 @@ function ReportCard({ gr, cur }) {
           {PT_ROLES.map(([k, nhan]) => (
             <div key={k} className="qs-pi-role">
               <span className="lb">{nhan}</span>
-              <PtCell ds={roles[k]} users={users} canEdit={canEdit} onChange={list => setPhuTrach(key, list, k)} />
+              <PtCell ds={roles[k]} users={users} canEdit={canEdit && !ro} onChange={list => setPhuTrach(key, list, k)} />
               {roles[k].length > 1 && <small className="ppl">{roles[k].map(ten).join(', ')}</small>}
             </div>
           ))}
-          {!canEdit && !nPt && <small className="qs-pi-rp-hint">Quản trị giao nhân sự ở đây hoặc cột Phụ trách của Danh sách dự án.</small>}
+          {!canEdit && !ro && !nPt && <small className="qs-pi-rp-hint">Quản trị giao nhân sự ở đây hoặc cột Phụ trách của Danh sách dự án.</small>}
         </div>
       </section>
       {!off('duan', 'infoReport') && <section className="qs-pi-scard">
@@ -132,7 +135,7 @@ function ReportCard({ gr, cur }) {
           {row('Số bản nháp', gr.drafts.length)}
           {row('Kiến trúc sư', cur.kienTrucSu || '—')}
           {row('Dòng sản phẩm', ls.length)}
-          {!off('duan', 'statTong') && row('Giá trị báo giá', T ? money(T.total) + ' đ' : 'Chưa có báo giá')}
+          {giaOk && !off('duan', 'statTong') && row('Giá trị báo giá', T ? money(T.total) + ' đ' : 'Chưa có báo giá')}
           {T && (lnOn || bienOn) && row('Lợi nhuận', [lnOn && money(T.ln) + ' đ', bienOn && (Math.round(T.bien * 10) / 10).toLocaleString('vi-VN') + '%'].filter(Boolean).join(' · '))}
           <div className="qs-pi-rp-r col"><span>Nhà cung cấp</span>
             {ncc.length ? <div className="qs-pi-rp-ncc">{ncc.map(n => <i key={n}>{n}</i>)}</div> : <b>—</b>}
@@ -155,6 +158,7 @@ function Field({ label, value, onChange, type, wide, ro, children }) {
 function SharedCard({ p, onSaved }) {
   const canE = useQsCan()('duan', 'edit')   // N21: không có quyền Sửa = chỉ xem
   const sdtOff = useItemOff()('duan', 'khachSdt')   // N21 cấp 4: không thấy và không gửi số điện thoại
+  const khachOn = sharedPart(p, 'khach')   // dự án Dezon không chia sẻ khách hàng: ẩn khách hàng / điện thoại / địa chỉ
   const [f, setF] = useState({ ten: s(p.ten), kienTrucSu: s(p.kienTrucSu), khachHang: s(p.khachHang), sdt: s(p.sdt), diaChi: s(p.diaChi), linkDezon: s(p.linkDezon) })
   const [busy, setBusy] = useState(false)
   const set = k => v => setF(x => ({ ...x, [k]: v }))
@@ -167,9 +171,9 @@ function SharedCard({ p, onSaved }) {
         <div className="qs-pi-grid">
           <Field label="Tên dự án" value={f.ten} onChange={set('ten')} ro={!canE} />
           <Field label="Kiến trúc sư" value={f.kienTrucSu} onChange={set('kienTrucSu')} ro={!canE} />
-          <Field label="Khách hàng" value={f.khachHang} onChange={set('khachHang')} ro={!canE} />
-          {!sdtOff && <Field label="Số điện thoại" value={f.sdt} onChange={set('sdt')} ro={!canE} />}
-          <Field label="Địa chỉ" value={f.diaChi} onChange={set('diaChi')} ro={!canE} />
+          {khachOn && <Field label="Khách hàng" value={f.khachHang} onChange={set('khachHang')} ro={!canE} />}
+          {khachOn && !sdtOff && <Field label="Số điện thoại" value={f.sdt} onChange={set('sdt')} ro={!canE} />}
+          {khachOn && <Field label="Địa chỉ" value={f.diaChi} onChange={set('diaChi')} ro={!canE} />}
           <Field label="Link dự án trên Dezon" wide>
             <div className="qs-pi-link">
               <input type="url" placeholder="https://dezon.vn/…" value={f.linkDezon} readOnly={!canE} onChange={e => set('linkDezon')(e.target.value)} />

@@ -17,7 +17,7 @@ import (
 )
 
 // chuAccess: itemAccess có thêm quyền theo người tạo. luat: chủ (chữ thường) -> "mục/thao tác" bị bỏ (bỏ view = bỏ edit).
-// ncc: giới hạn giá theo nhà cung cấp (N47) như access làm; nil = không giới hạn.
+// ncc: mức theo thương hiệu như access làm; nil = không giới hạn.
 type chuAccess struct {
 	itemAccess
 	luat map[string]map[string]bool
@@ -25,7 +25,7 @@ type chuAccess struct {
 	ncc  *nccLuat
 }
 
-// chuLuat: khoá chủ là contracts.OwnerKey (sản phẩm) hoặc username; luật N46 theo người tạo (OwnerUser), cộng luật NCC.
+// chuLuat: khoá chủ là contracts.OwnerKey (sản phẩm) hoặc username; luật N46 theo người tạo (OwnerUser), cộng mức theo thương hiệu.
 type chuLuat struct {
 	m   map[string]map[string]bool
 	ncc *nccLuat
@@ -46,29 +46,46 @@ func (l chuLuat) Denied(tab, owner, item, action string) bool {
 		return true
 	}
 	if l.ncc.an(owner) {
-		return giaTheoNCC[item] || (item == "nha_cung_cap" && action == "edit")
+		return giaTheoNCC[item] || (item == "thuong_hieu" && action == "edit")
 	}
 	return false
 }
 
-// nccLuat: người xem u chỉ được mở giá các NCC trong mo (chữ thường, bỏ khoảng trắng; "" = Chưa ghi NCC).
+// HidesRow: như access.ownerRules - thương hiệu mức "Ẩn", không do người xem tạo -> bỏ cả dòng.
+func (l chuLuat) HidesRow(owner string) bool { return l.ncc.boDong(owner) }
+
+// nccLuat: người xem u chỉ thấy giá các thương hiệu trong mo (mức "Thấy, có giá"; chữ thường, bỏ khoảng trắng; "" = Chưa ghi
+// thương hiệu); thương hiệu trong bo có mức "Ẩn" (bỏ cả dòng); còn lại "Thấy, không giá".
 type nccLuat struct {
 	u  string
 	mo map[string]bool
+	bo map[string]bool
 }
 
 var giaTheoNCC = tap("gia_ban_le", "ck_dai_ly_pct", "giaDaiLy", "gia_ban_bo_nguon")
 
-// an: sản phẩm (khoá OwnerKey) của người khác, NCC chưa được mở.
+// an: sản phẩm (khoá OwnerKey) của người khác, thương hiệu chưa có mức "Thấy, có giá".
 func (n *nccLuat) an(key string) bool {
+	th, ok := n.cua(key)
+	return ok && !n.mo[th]
+}
+
+// boDong: sản phẩm của người khác, thương hiệu mức "Ẩn".
+func (n *nccLuat) boDong(key string) bool {
+	th, ok := n.cua(key)
+	return ok && n.bo[th]
+}
+
+// cua: thương hiệu (chữ thường) của sản phẩm do người khác tạo; ok = false khi không áp (không luật, không phải sản phẩm, của mình).
+func (n *nccLuat) cua(key string) (string, bool) {
 	if n == nil {
-		return false
+		return "", false
 	}
-	ncc, ok := contracts.OwnerNcc(key)
+	th, ok := contracts.OwnerBrand(key)
 	if !ok || strings.EqualFold(contracts.OwnerUser(key), n.u) {
-		return false
+		return "", false
 	}
-	return !n.mo[strings.ToLower(strings.TrimSpace(ncc))]
+	return strings.ToLower(strings.TrimSpace(th)), true
 }
 
 func (f chuAccess) OwnerRules(_ context.Context, a *actor.Actor, _ string) (contracts.OwnerRules, error) {

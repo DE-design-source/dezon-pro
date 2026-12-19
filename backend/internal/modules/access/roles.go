@@ -5,6 +5,8 @@ package access
 // cùng dạng phan_quyen.quyen. Tài khoản gắn vai trò (users.vai_tro_id; users.role luôn bằng cấp gốc, module users giữ):
 // quyền thực = trần công ty ∩ quyền vai trò, bỏ qua dòng phan_quyen riêng và chuỗi người cấp; sửa quyền vai trò có hiệu lực ngay
 // (chỉ bộ đệm theo request). PUT /users/:id/access cho tài khoản gắn vai trò -> 409 (sửa ở vai trò).
+// Loại công ty (migration 0094, cột loai_cong_ty): vai trò chỉ gắn được cho tài khoản ở công ty có cong_ty.phan_loai thuộc danh sách
+// (rỗng = mọi loại, kể cả công ty chưa phân loại); đổi danh sách / đổi loại công ty sau đó không gỡ tài khoản đang theo vai trò.
 // Chỉ bản Go: REST /api/v1/access/roles (không có hàm /api/:fn).
 
 import (
@@ -14,6 +16,7 @@ import (
 
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -34,7 +37,15 @@ const (
 	fmtRoleDup        = `Vai trò "%s" đã có.`
 	fmtRoleInUse      = "Vai trò còn %d tài khoản - chuyển các tài khoản này sang vai trò khác rồi xoá lại."
 	fmtRoleLinkedUser = `Tài khoản đang theo vai trò "%s" - sửa quyền ở vai trò trong tab Công ty.`
+	msgRoleTypesShape = "Loại công ty của vai trò phải là danh sách khoá loại"
+	msgRoleTypesMany  = "Vai trò áp cho tối đa 50 loại công ty"
+	msgRoleTypeBad    = "Loại công ty không hợp lệ: "
+	fmtRoleTypeDenied = `Vai trò "%s" không dùng cho loại công ty này`
+	msgRoleTypesMig   = "Chưa có cột loại công ty của vai trò (migration 0094_access_role_company_types). "
 )
+
+// roleTypesMax: số loại công ty tối đa của 1 vai trò (khớp ck_access_roles_company_types).
+const roleTypesMax = 50
 
 // roleNameMax: độ dài tối đa của tên vai trò (ký tự).
 const roleNameMax = 80
@@ -148,9 +159,132 @@ func (s *Service) DropUserAccess(ctx context.Context, companyID, userID any) err
 	return s.roles.DropUserAccess(ctx, ctID, uid)
 }
 
+// CheckRoleCompany (contracts.RoleCompanyChecker): vai trò roleID dùng được ở công ty companyID (loại công ty của công ty thuộc
+// loai_cong_ty của vai trò; rỗng = mọi loại), không thì 400. roleID / companyID rỗng, công ty không có -> nil (người gọi tự kiểm);
+// vai trò không có -> 404.
+func (s *Service) CheckRoleCompany(ctx context.Context, roleID, companyID string) error {
+	if roleID == "" || companyID == "" {
+		return nil
+	}
+	if s.roles == nil {
+		return apperr.E(503, msgRoleNoRepo)
+	}
+	r, err := s.roles.RoleByID(ctx, roleID)
+	if err != nil {
+		return roleMigErr(err)
+	}
+	if r == nil {
+		return apperr.NotFound(msgRoleNotFound)
+	}
+	if len(roleTypes(r.Val("loai_cong_ty"))) == 0 {
+		return nil
+	}
+	loai, ok, err := s.roles.CompanyType(ctx, companyID)
+	if err != nil || !ok {
+		return err
+	}
+	return roleFitsErr(r, loai)
+}
+
+// ---------- loại công ty ----------
+
+// roleTypes: cột loai_cong_ty đọc từ database / kho giả -> []any chuỗi (không bao giờ nil).
+func roleTypes(v any) []any {
+	out := []any{}
+	switch x := v.(type) {
+	case []any:
+		for _, it := range x {
+			if k := jsval.Str(it); k != "" {
+				out = append(out, k)
+			}
+		}
+	case []string:
+		for _, k := range x {
+			if k != "" {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// roleFits: vai trò r dùng được cho công ty loại loai (danh sách rỗng = mọi loại).
+func roleFits(r *omap.Map, loai string) bool {
+	ts := roleTypes(r.Val("loai_cong_ty"))
+	if len(ts) == 0 {
+		return true
+	}
+	for _, t := range ts {
+		if t == loai {
+			return true
+		}
+	}
+	return false
+}
+
+// roleFitsErr: roleFits sai -> 400 nêu tên vai trò.
+func roleFitsErr(r *omap.Map, loai string) error {
+	if roleFits(r, loai) {
+		return nil
+	}
+	return apperr.BadRequest(strings.Replace(fmtRoleTypeDenied, "%s", jsval.Str(r.Val("ten")), 1))
+}
+
+// SetCompanyTypeChecker: access <- settings (loại công ty do quản trị hệ thống tự thêm); nối trong MODULE WIRING vì settings dựng sau.
+func (s *Service) SetCompanyTypeChecker(c contracts.CompanyTypeChecker) { s.ctypes = c }
+
+// roleCompanyTypes: companyTypes gửi lên -> danh sách khoá đã cắt khoảng trắng, bỏ trùng (null / thiếu = rỗng = mọi loại).
+// Mỗi khoá phải là loại có sẵn (contracts.IsBuiltinCompanyType) hoặc loại tự thêm (CompanyTypeChecker), không thì 400.
+func (s *Service) roleCompanyTypes(ctx context.Context, v any) ([]any, error) {
+	out := []any{}
+	if jsval.IsNullish(v) {
+		return out, nil
+	}
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, apperr.BadRequest(msgRoleTypesShape)
+	}
+	seen := map[string]bool{}
+	for _, x := range arr {
+		k, ok := x.(string)
+		if !ok {
+			return nil, apperr.BadRequest(msgRoleTypeBad + jsval.ToString(x))
+		}
+		k = jsval.Trim(k)
+		if seen[k] {
+			continue
+		}
+		valid := k != "" && contracts.IsBuiltinCompanyType(k)
+		if !valid && k != "" && s.ctypes != nil {
+			c, err := s.ctypes.CustomCompanyType(ctx, k)
+			if err != nil {
+				return nil, err
+			}
+			valid = c
+		}
+		if !valid {
+			return nil, apperr.BadRequest(msgRoleTypeBad + k)
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	if len(out) > roleTypesMax {
+		return nil, apperr.BadRequest(msgRoleTypesMany)
+	}
+	return out, nil
+}
+
+// roleWriteErr: lỗi ghi vai trò; database chưa migrate 0094 (thiếu cột company_types) -> báo đúng nguyên nhân.
+func roleWriteErr(err error) error {
+	if thieuCotLoaiCongTy(err) {
+		return apperr.New(msgRoleTypesMig + apperr.HDMig)
+	}
+	return roleMigErr(err)
+}
+
 // ---------- route ----------
 
-// roleOut: vai trò -> {id, name, baseRole, grants, sortOrder, userIds}.
+// roleOut: vai trò -> {id, name, baseRole, grants, sortOrder, userIds, companyTypes}.
 func roleOut(r *omap.Map, userIDs []any) *omap.Map {
 	g, ok := r.Val("quyen").(*omap.Map)
 	if !ok {
@@ -160,7 +294,7 @@ func roleOut(r *omap.Map, userIDs []any) *omap.Map {
 		userIDs = []any{}
 	}
 	return omap.Of("id", jsval.Str(r.Val("id")), "name", jsval.Str(r.Val("ten")), "baseRole", jsval.Str(r.Val("cap")), "grants", g,
-		"sortOrder", jsval.Num0(r.Val("thu_tu")), "userIds", userIDs)
+		"sortOrder", jsval.Num0(r.Val("thu_tu")), "userIds", userIDs, "companyTypes", roleTypes(r.Val("loai_cong_ty")))
 }
 
 // roleGate: chỉ super; có kho vai trò.
@@ -199,7 +333,7 @@ func (s *Service) roleUsers(ctx context.Context, roleID string) (map[string][]an
 	return out, nil
 }
 
-// Roles: GET /access/roles -> {roles: [{id, name, baseRole, grants, sortOrder, userIds}]}. Chỉ super.
+// Roles: GET /access/roles -> {roles: [{id, name, baseRole, grants, sortOrder, userIds, companyTypes}]}. Chỉ super.
 func (s *Service) Roles(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if err := s.roleGate(a); err != nil {
 		return nil, err
@@ -260,7 +394,8 @@ func nameTaken(rows []*omap.Map, name, except string) error {
 
 func roleDup(name string) error { return apperr.E(409, strings.Replace(fmtRoleDup, "%s", name, 1)) }
 
-// CreateRole: POST /access/roles {name, baseRole, grants, sortOrder?} -> {role}. Chỉ super. Thiếu sortOrder = xếp cuối.
+// CreateRole: POST /access/roles {name, baseRole, grants, sortOrder?, companyTypes?} -> {role}. Chỉ super. Thiếu sortOrder = xếp cuối;
+// thiếu companyTypes = mọi loại công ty.
 func (s *Service) CreateRole(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
 	if err := s.roleGate(a); err != nil {
 		return nil, err
@@ -274,6 +409,10 @@ func (s *Service) CreateRole(ctx context.Context, a *actor.Actor, body *omap.Map
 		return nil, apperr.BadRequest(msgRoleBase)
 	}
 	g, err := roleGrants(body.Val("grants"))
+	if err != nil {
+		return nil, err
+	}
+	types, err := s.roleCompanyTypes(ctx, body.Val("companyTypes"))
 	if err != nil {
 		return nil, err
 	}
@@ -297,13 +436,16 @@ func (s *Service) CreateRole(ctx context.Context, a *actor.Actor, body *omap.Map
 		}
 	}
 	now := s.now()
-	r, err := s.roles.InsertRole(ctx, omap.Of("ten", name, "cap", base, "quyen", g, "thu_tu", sort, "nguoi_tao", a.U,
-		"ngay_tao", now, "cap_nhat", now))
+	row := omap.Of("ten", name, "cap", base, "quyen", g, "thu_tu", sort, "nguoi_tao", a.U, "ngay_tao", now, "cap_nhat", now)
+	if len(types) > 0 { // rỗng = mặc định của cột: database chưa migrate 0094 vẫn tạo được vai trò dùng cho mọi loại
+		row.Set("loai_cong_ty", types)
+	}
+	r, err := s.roles.InsertRole(ctx, row)
 	if database.CodeOf(err) == "23505" { // 2 lần tạo cùng tên cùng lúc
 		return nil, roleDup(name)
 	}
 	if err != nil {
-		return nil, roleMigErr(err)
+		return nil, roleWriteErr(err)
 	}
 	if r == nil {
 		return nil, apperr.New("Không tạo được vai trò")
@@ -311,7 +453,7 @@ func (s *Service) CreateRole(ctx context.Context, a *actor.Actor, body *omap.Map
 	return omap.Of("role", roleOut(r, nil)), nil
 }
 
-// UpdateRole: PATCH /access/roles/:id {name?, grants?, sortOrder?} -> {role}. Chỉ super. baseRole khác cấp đang lưu -> 400
+// UpdateRole: PATCH /access/roles/:id {name?, grants?, sortOrder?, companyTypes?} -> {role}. Chỉ super. baseRole khác cấp đang lưu -> 400
 // (cấp gốc cố định). Quyền mới có hiệu lực ngay với mọi tài khoản gắn vai trò; module không gửi "!" / "^" giữ danh sách đang lưu.
 func (s *Service) UpdateRole(ctx context.Context, a *actor.Actor, id string, body *omap.Map) (*omap.Map, error) {
 	if err := s.roleGate(a); err != nil {
@@ -359,13 +501,20 @@ func (s *Service) UpdateRole(ctx context.Context, a *actor.Actor, id string, bod
 		}
 		patch.Set("thu_tu", n)
 	}
+	if body.Has("companyTypes") { // đổi danh sách không gỡ tài khoản đang theo vai trò (chỉ chặn khi gắn mới)
+		types, err := s.roleCompanyTypes(ctx, body.Val("companyTypes"))
+		if err != nil {
+			return nil, err
+		}
+		patch.Set("loai_cong_ty", types)
+	}
 	patch.Set("cap_nhat", s.now())
 	r, err := s.roles.UpdateRole(ctx, jsval.Str(cur.Val("id")), patch)
 	if database.CodeOf(err) == "23505" {
 		return nil, roleDup(jsval.Str(patch.Val("ten")))
 	}
 	if err != nil {
-		return nil, roleMigErr(err)
+		return nil, roleWriteErr(err)
 	}
 	if r == nil {
 		return nil, apperr.NotFound(msgRoleNotFound)

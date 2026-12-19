@@ -14,8 +14,17 @@ type pgRepo struct{ db *database.DB }
 // NewRepository: Repository trên platform/database.
 func NewRepository(db *database.DB) Repository { return &pgRepo{db: db} }
 
+// CongTyTrangThaiDk: NoScope vì lúc đăng nhập chưa có ngữ cảnh công ty; lọc tường minh theo id công ty của tài khoản.
+func (r *pgRepo) CongTyTrangThaiDk(ctx context.Context, id any) (string, error) {
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "trang_thai_dk", Filter: database.Eq("id", id), Limit: 1, NoScope: true})
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return jsval.StrOr(rows[0].Val("trang_thai_dk"), ""), nil
+}
+
 func (r *pgRepo) SessionUser(ctx context.Context, uid any) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role,active,cong_ty_id,mod_he_thong,mod_tat_ca_ct",
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role,active,cong_ty_id,mod_he_thong,mod_tat_ca_ct,la_dev",
 		Filter: database.Eq("id", uid), Limit: 1, NoScope: true})
 }
 

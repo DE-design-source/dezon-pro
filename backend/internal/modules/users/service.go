@@ -52,6 +52,8 @@ type Service struct {
 	// platform: tài khoản cấp hệ thống (service_platform.go); staffRoles: kiểm nhóm quyền phòng ban (SetStaffRoleChecker)
 	platform   PlatformRepository
 	staffRoles contracts.StaffRoleChecker
+	// roleCompany: vai trò tự tạo chỉ gắn được ở công ty đúng loại (SetRoleCompanyChecker); nil = không kiểm
+	roleCompany contracts.RoleCompanyChecker
 }
 
 var (
@@ -156,6 +158,9 @@ func (s *Service) UserOut(r *omap.Map) *omap.Map {
 	if isMod(r) { // chỉ bản Go (migration 0091): Mod của Dezon Pro
 		out.Set("mod", true)
 	}
+	if isDev(r) { // chỉ bản Go (migration 0096): Dev của Dezon Pro; không phải Dev thì không có khoá (golden giữ nguyên)
+		out.Set("dev", true)
+	}
 	return out
 }
 
@@ -216,7 +221,11 @@ func ctEmpty(v any) bool {
 }
 
 // AdminListUsersGated (chỉ bản Go, M14.7): như AdminListUsers; subadmin chỉ thấy nhân viên công ty mình và chính mình.
+// Mod (2026-12-17): tài khoản của công ty đang làm việc (phải được giao), như quản trị công ty.
 func (s *Service) AdminListUsersGated(ctx context.Context, a *actor.Actor) ([]any, error) {
+	if err := modActorGate(a); err != nil {
+		return nil, err
+	}
 	out, err := s.AdminListUsers(ctx, a)
 	if err != nil || !a.IsSubAdmin() {
 		return out, err
@@ -261,6 +270,11 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 		role = "admin"
 	case jsval.StrictEquals(data.Val("role"), actor.RoleSubAdmin): // chỉ bản Go (M14.7); giữ perms như nhân viên
 		role = actor.RoleSubAdmin
+	}
+	// Chỉ bản Go (migration 0096): cờ Dev chỉ đi với super; Dev không tạo được Super Admin
+	dev, err := devCreate(a, role, data)
+	if err != nil {
+		return nil, err
 	}
 	// Công ty đích: mã (đuôi tên đăng nhập) + giới hạn số user của gói
 	var ct *omap.Map
@@ -317,6 +331,9 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 	if jsval.Trim(jsval.StrOr(data.Val("phongBan"), "")) != "" {
 		row.Set("phong_ban", jsval.Trim(jsval.ToString(data.Val("phongBan"))))
 	}
+	if dev {
+		row.Set("la_dev", true)
+	}
 	res, err := s.repo.InsertUser(ctx, row)
 	if err != nil {
 		if !phongBanColErr(err) {
@@ -328,7 +345,11 @@ func (s *Service) AdminCreateUser(ctx context.Context, a *actor.Actor, data *oma
 		}
 	}
 	// nhật ký vào công ty của tài khoản mới (super tạo cho công ty khác không rơi về công ty của super)
-	s.Audit(ctx, a, "create_user", "Tạo tài khoản "+username+" ("+role+")", ctID)
+	lbl := role
+	if dev {
+		lbl = "super, dev"
+	}
+	s.Audit(ctx, a, "create_user", "Tạo tài khoản "+username+" ("+lbl+")", ctID)
 	if len(res) == 0 {
 		return nil, apperr.New("Cannot read properties of undefined (reading 'id')")
 	}
@@ -349,6 +370,10 @@ func (s *Service) targetUser(ctx context.Context, a *actor.Actor, id any) (*omap
 			jsval.StrOr(u.Val("cong_ty_id"), "") != jsval.StrOr(tenant.TenantID(ctx), "") {
 			return nil, apperr.New(msgNotFound)
 		}
+	}
+	// Chỉ bản Go (migration 0096): Dev không đụng Super Admin
+	if err := devGate(a, u); err != nil {
+		return nil, err
 	}
 	return u, nil
 }
@@ -412,6 +437,14 @@ func (s *Service) AdminUpdateUser(ctx context.Context, a *actor.Actor, id any, f
 			}
 		}
 	}
+	// Cờ Dev (chỉ bản Go, migration 0096): chỉ Super Admin đổi; Dev nâng ai lên super thì người đó ra Dev
+	finalRole := u.Val("role")
+	if patch.Has("role") {
+		finalRole = patch.Val("role")
+	}
+	if err := devPatch(a, u, fields, patch, finalRole); err != nil {
+		return nil, err
+	}
 	if fields.Has("perms") {
 		patch.Set("perms", joinArr(fields.Val("perms")))
 	}
@@ -424,6 +457,12 @@ func (s *Service) AdminUpdateUser(ctx context.Context, a *actor.Actor, id any, f
 			return nil, apperr.New(msgCtRequired)
 		}
 		patch.Set("cong_ty_id", strings.TrimSpace(jsval.ToString(fields.Val("congTyId"))))
+		// tài khoản theo vai trò tự tạo kéo sang công ty khác: công ty đích phải đúng loại của vai trò (như Placement)
+		if jsval.StrOr(patch.Val("cong_ty_id"), "") != jsval.StrOr(u.Val("cong_ty_id"), "") {
+			if err := s.roleCompanyOK(ctx, u.Val("vai_tro_id"), patch.Val("cong_ty_id")); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Tên đăng nhập (chỉ bản Go, 2026-12-10; Node bỏ qua khoá này): đổi tên / chuyển công ty theo đuôi mã công ty
 	if err := s.renameUsername(ctx, u, fields, patch); err != nil {

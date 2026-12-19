@@ -13,7 +13,7 @@ import (
 	"qspro-backend/internal/shared/qscore"
 )
 
-// nccOnlyRules: luật của access khi người xem chỉ có giới hạn giá theo nhà cung cấp (N47): sản phẩm nhà cung cấp "NCC Ẩn" do người
+// nccOnlyRules: luật của access khi người xem chỉ có mức theo thương hiệu: sản phẩm thương hiệu "NCC Ẩn" do người
 // khác tạo bị bỏ xem nhóm giá; không có luật theo người tạo (HasUserRules = false).
 type nccOnlyRules struct{}
 
@@ -54,13 +54,13 @@ func TestNccDanhMucCongTyCongKhoChung(t *testing.T) {
 	a := &actor.Actor{UID: "u", U: "an", R: "user", CT: "ct"}
 	half := qscore.LIM / 2
 	cat := make(fakeCatalog, 0, qscore.LIM)
-	cat = append(cat, omap.Of("recordId", "1", "ma", "N-1", "ten", "Gạch", "ncc", "NCC Ẩn", "nguoiTao", "a"),
-		omap.Of("recordId", "3", "ma", "N-3", "ten", "Đá", "ncc", "NCC Mở", "nguoiTao", "a"))
+	cat = append(cat, omap.Of("recordId", "1", "ma", "N-1", "ten", "Gạch", "thuongHieu", "NCC Ẩn", "nguoiTao", "a"),
+		omap.Of("recordId", "3", "ma", "N-3", "ten", "Đá", "thuongHieu", "NCC Mở", "nguoiTao", "a"))
 	for i := len(cat); i < half; i++ {
-		cat = append(cat, omap.Of("recordId", "r", "ma", "", "ten", "x", "ncc", "NCC Mở", "nguoiTao", "a"))
+		cat = append(cat, omap.Of("recordId", "r", "ma", "", "ten", "x", "thuongHieu", "NCC Mở", "nguoiTao", "a"))
 	}
 	for range half {
-		cat = append(cat, omap.Of("recordId", "c", "ma", "", "ten", "y", "ncc", "NCC Mở", "nguoiTao", "dz", "spChung", true))
+		cat = append(cat, omap.Of("recordId", "c", "ma", "", "ten", "y", "thuongHieu", "NCC Mở", "nguoiTao", "dz", "spChung", true))
 	}
 	s, _, _ := ownerSvc(cat, nccAccess{r: nccOnlyRules{}})
 	if err := s.chanChu(ctx, a, "", []any{omap.Of("ma", "N-3", "ten", "Đá")}); err != nil {
@@ -72,7 +72,7 @@ func TestNccDanhMucCongTyCongKhoChung(t *testing.T) {
 	// phần kho chung đủ LIM (có thể bị cắt): đóng
 	full := append(fakeCatalog{}, cat[:2]...)
 	for range qscore.LIM {
-		full = append(full, omap.Of("recordId", "c", "ma", "", "ten", "y", "ncc", "NCC Mở", "nguoiTao", "dz", "spChung", true))
+		full = append(full, omap.Of("recordId", "c", "ma", "", "ten", "y", "thuongHieu", "NCC Mở", "nguoiTao", "dz", "spChung", true))
 	}
 	s, _, _ = ownerSvc(full, nccAccess{r: nccOnlyRules{}})
 	if err := s.chanChu(ctx, a, "", []any{omap.Of("ma", "N-3", "ten", "Đá")}); err == nil {

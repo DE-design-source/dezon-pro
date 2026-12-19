@@ -1,0 +1,7 @@
+/* Phạm vi danh sách sản phẩm (ProductScopeBox.jsx); khung, dải chọn, công tắc dùng chung qsa-ow, qsa-bs-def, qsa-bs-seg, qsco-sw */
+.qsa-ps-row .qsa-bs-def-l{flex:1 1 220px;}
+.qsa-ps-seg button.on{cursor:default;}
+@media (max-width: 640px){
+  .qs-bd-seg.qsa-bs-seg.qsa-ps-seg{width:100%; height:auto; flex-wrap:wrap; border-radius:12px;}
+  .qs-bd-seg.qsa-bs-seg.qsa-ps-seg button{flex:1 1 auto; justify-content:center; min-height:28px;}
+}

@@ -24,8 +24,18 @@ import (
 // adminGate: lỗi nếu actor (không phải super) đụng tới tài khoản admin khác mình, nâng ai lên admin, hoặc tự đổi vai trò.
 // curRole = vai trò hiện tại của tài khoản đích ("" = tạo mới); newRole = vai trò gửi lên (nil = không đổi); self = đích là chính mình.
 // subadmin: chỉ đích là nhân viên (hoặc tạo mới) và vai trò mới là nhân viên; tự sửa mình thì giữ subadmin.
+// Mod (2026-12-17): tạo / sửa được quản trị công ty (đích super / Mod đã bị modGate chặn). Sau cùng: không ai tạo mới hay nâng
+// tài khoản lên subadmin (subAdminShut, kể cả super).
 func adminGate(a *actor.Actor, curRole string, newRole any, self bool) error {
-	if a == nil || a.R == "super" {
+	if err := roleGate(a, curRole, newRole, self); err != nil {
+		return err
+	}
+	return subAdminShut(curRole, newRole)
+}
+
+// roleGate: phần theo người thao tác của adminGate.
+func roleGate(a *actor.Actor, curRole string, newRole any, self bool) error {
+	if a == nil || a.R == "super" || a.Mod {
 		return nil
 	}
 	if a.IsSubAdmin() {
@@ -55,8 +65,19 @@ func adminGate(a *actor.Actor, curRole string, newRole any, self bool) error {
 	return nil
 }
 
-// gateTarget: đọc tài khoản đích (như targetUser) rồi kiểm adminGate.
+// gateTarget: đọc tài khoản đích (như targetUser) rồi kiểm adminGate. Super: chỉ Dev bị kiểm (không đụng Super Admin, migration 0096),
+// trước mọi lệnh ghi của bản Gated (ownerInUse, freezeGrants).
 func (s *Service) gateTarget(ctx context.Context, a *actor.Actor, id any, newRole any) error {
+	if err := s.modGate(ctx, a, id, nil); err != nil {
+		return err
+	}
+	if a.IsDev() {
+		u, err := s.GetByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		return devGate(a, u)
+	}
 	if a == nil || a.R == "super" {
 		return nil
 	}
@@ -360,6 +381,9 @@ func (s *Service) creatorNameFree(ctx context.Context, username string) error {
 
 // AdminCreateUserGated: không phải super thì không tạo được tài khoản admin; cấp sp_duyet cần được giao duyệt.
 func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
+	if err := s.modGate(ctx, a, nil, data); err != nil {
+		return nil, err
+	}
 	var role, perms any
 	if data != nil && data.Has("role") {
 		role = data.Val("role")
@@ -376,7 +400,13 @@ func (s *Service) AdminCreateUserGated(ctx context.Context, a *actor.Actor, data
 	if err := s.subPermsGate(ctx, a, nil, perms); err != nil {
 		return nil, err
 	}
-	if err := s.permsGate(ctx, a, "", nil, perms); err != nil {
+	// đích admin (Mod tạo): lệnh lõi bỏ perms, không kiểm. Chỉ "admin" mới bỏ kiểm: "super" của người không phải super bị lệnh lõi
+	// hạ về nhân viên và vẫn ghi perms
+	target := ""
+	if jsval.StrictEquals(role, "admin") {
+		target = "admin"
+	}
+	if err := s.permsGate(ctx, a, target, nil, perms); err != nil {
 		return nil, err
 	}
 	res, err := s.AdminCreateUser(ctx, a, data)
@@ -424,6 +454,9 @@ func roleLinkGate(u, fields *omap.Map) error {
 
 // AdminUpdateUserGated: không sửa admin khác, không nâng lên admin, không tự đổi vai trò; cấp mới sp_duyet cần được giao duyệt.
 func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id any, fields *omap.Map) (*omap.Map, error) {
+	if err := s.modGate(ctx, a, id, fields); err != nil {
+		return nil, err
+	}
 	// Chỉ bản Go (2026-12-10): mọi tài khoản phải thuộc 1 công ty - super gỡ công ty bị chặn trước mọi ghi (freezeGrants coi
 	// congTyId rỗng là chuyển công ty). Không phải super thì lệnh lõi bỏ qua congTyId, như AdminUpdateUser.
 	if a != nil && a.R == "super" && fields != nil && fields.Has("congTyId") && ctEmpty(fields.Val("congTyId")) {
@@ -436,6 +469,18 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 		}
 		if err := modFieldsGate(u, fields); err != nil {
 			return nil, err
+		}
+		// Dev (migration 0096): chặn trước freezeGrants / roleLinkBefore
+		if err := devGate(a, u); err != nil {
+			return nil, err
+		}
+		if err := devFieldGate(a, fields); err != nil {
+			return nil, err
+		}
+		if fields.Has("role") && u != nil {
+			if err := subAdminShut(jsval.StrOr(u.Val("role"), ""), fields.Val("role")); err != nil {
+				return nil, err
+			}
 		}
 	}
 	var role, pinID any
@@ -481,18 +526,6 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 			}
 		}
 	}
-	// admin công ty bị hạ xuống subadmin (M14.7): sau khi lưu, nhân viên do nó cấp thôi bị giới hạn theo quyền subadmin
-	// (thường nhỏ hơn quyền admin cũ) - FreezeGrantsBy đã cắt sẵn theo quyền admin cuối, quyền thực của họ giữ nguyên
-	var release any
-	if s.access != nil && fields != nil && fields.Has("role") && jsval.StrictEquals(fields.Val("role"), actor.RoleSubAdmin) {
-		cur, err := s.GetByID(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if cur != nil && jsval.StrictEquals(cur.Val("role"), "admin") {
-			release = cur.Val("id")
-		}
-	}
 	if fields != nil && (fields.Has("role") || fields.Has("congTyId")) {
 		if err := s.freezeGrants(ctx, id, fields); err != nil {
 			return nil, err
@@ -509,11 +542,6 @@ func (s *Service) AdminUpdateUserGated(ctx context.Context, a *actor.Actor, id a
 	}
 	if err := s.unlinkRole(ctx, linked, res); err != nil {
 		return nil, err
-	}
-	if release != nil {
-		if err := s.access.ReleaseGrantsBy(ctx, a, release); err != nil {
-			return nil, err
-		}
 	}
 	if pinID == nil {
 		return res, nil

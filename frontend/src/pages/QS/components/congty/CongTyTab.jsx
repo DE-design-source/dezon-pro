@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { mediaUrl } from '../../api/files'
-import { fmtDate } from '../../lib/format'
+import { fmtDate, qbNorm_ } from '../../lib/format'
 import { useQs } from '../../state/QsData'
 import { useQsSession } from '../../session/QsSession'
 import { viewAsCtFromList_ } from '../../state/store'
@@ -12,20 +12,22 @@ import CongTyForm from './CongTyForm'
 import CongTyMatrix, { NONE, tenOf, ctStatus } from './CongTyMatrix'
 import RoleDlg from './RoleDlg'
 import PlatformCard from './PlatformCard'
+import { roleFits } from './platformUtil'
 import PlaceUserDlg from './PlaceUserDlg'
 import ReportCard from './ReportCard'
 import ExpiryCard from './ExpiryCard'
 import ErrorBoundary from '../common/ErrorBoundary'
 import LarkChannelsCard from './LarkChannelsCard'
 import TypeTag from './TypeTag'
-import { CT_GROUPS, ctType } from '../../lib/companyTypes'
+import { CT_GROUPS, ctType, useCompanyTypes } from '../../lib/companyTypes'
 import { CT_FEATURES, ROLE_LBL, ngayConLai } from '../admin/adminUtil'
 import '../admin/admin.css'
 import './congty.css'
 
 /* Tab Công ty (chỉ super admin), hai mục Cài đặt dùng chung một tab của store (MarkUp 2026-12-15):
    view="platform" = Quản trị Dezon Pro (PlatformCard: admin hệ thống, Mod, mặc định cho mọi công ty);
-   view="companies" = Quản lý công ty — cấp / khoá / gia hạn công ty, tính năng, logo, tài khoản của công ty, các thẻ báo cáo bên dưới.
+   view="companies" = Quản lý công ty — cấp / khoá / gia hạn công ty, tính năng, logo, tài khoản của công ty;
+   view="lark" = Báo cáo & Lark (mục riêng của Cài đặt, MarkUp 2026-12-15): các thẻ báo cáo / nhắc / Lark bên dưới.
    Port PUB/congty.js: renderCongTy 8-80, ctViewAs 82-87, ctCreate/ctEdit 88-89, ctDelete 259-267.
    Tải lại danh sách mỗi lần tab được mở (visibleSeq); "Xem dữ liệu" đổi công ty xem (x-view-company) qua setViewAs của phiên,
    phiên nạp lại dữ liệu rồi tăng visibleSeq nên danh sách tự tải lại.
@@ -35,6 +37,7 @@ import './congty.css'
    (LarkChannelsCard, N26, dùng lại danh sách công ty của tab) nằm ở vị trí cố định ngoài phần tải lại nên giữ kết quả chạy thử. */
 const HIDE = { display: 'none' }
 export default function CongTyTab({ view = 'companies' }) {
+  useCompanyTypes()
   const { visibleSeq, panelVisible } = useQs()
   const { isSuper, viewAs, setViewAs } = useQsSession()
   const seq = visibleSeq('congty')
@@ -42,10 +45,10 @@ export default function CongTyTab({ view = 'companies' }) {
   const [st, setSt] = useState({ phase: 'idle', list: [], err: '' })
   const [reloadN, setReloadN] = useState(0)
   const [form, setForm] = useState(null)   // {c, tab} | null
-  // công ty đang mở trang (bấm thẻ ở danh sách) | NONE; giữ ở đây để không mất khi danh sách tải lại sau Sửa / Phân quyền
+  // công ty đang mở trang (bấm dòng ở danh sách) | NONE; giữ ở đây để không mất khi danh sách tải lại sau Sửa / Phân quyền
   const [selId, setSelId] = useState(null)
   const [sub, setSub] = useState('info')   // mục đang mở ở trang công ty: info | pq
-  const [flt, setFlt] = useState('')       // lọc theo phân loại ở lưới công ty (giữ qua lần tải lại)
+  const [flt, setFlt] = useState('')       // lọc theo phân loại ở danh sách công ty (giữ qua lần tải lại)
 
   // loadN tăng mỗi lần tải đủ danh sách (bảng vai trò x công ty tải lại hết); tải lặng sau kéo thả chỉ thay list, giữ loadN
   useEffect(() => {
@@ -113,7 +116,7 @@ export default function CongTyTab({ view = 'companies' }) {
   }, [seq, reloadN, isSuper])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const [busyIds, setBusyIds] = useState({})   // tài khoản đang chuyển: {[id]: true}
-  const [roleDlg, setRoleDlg] = useState(null)   // {role: null | vai trò, preset: phòng ban gợi ý} | null
+  const [roleDlg, setRoleDlg] = useState(null)   // {role: null | vai trò, preset: phòng ban gợi ý, types: loại công ty chọn sẵn khi tạo} | null
   const [placeDlg, setPlaceDlg] = useState(null) // ô đang thêm tài khoản (PlaceUserDlg) | null
   const reloadCol = col => (col === NONE ? loadUnassigned(curSig(), true) : loadUsers(col, curSig(), true))
   const colTen = col => (col === NONE ? 'Chưa thuộc công ty' : ((st.list.filter(c => String(c.id) === String(col))[0] || {}).ten || '?'))
@@ -133,6 +136,8 @@ export default function CongTyTab({ view = 'companies' }) {
     const ctDoi = from.col !== to.col
     const toRole = to.row.indexOf('c:') === 0 ? roleById(to.row.slice(2)) : null
     if (to.row.indexOf('c:') === 0 && !toRole) return
+    const toCt = to.col === NONE ? null : st.list.filter(c => String(c.id) === String(to.col))[0]
+    if (toRole && toCt && !roleFits(toRole, toCt.phanLoai)) { qsToast('Vai trò "' + toRole.name + '" không dùng cho loại công ty này'); return }
     const body = { congTyId: to.col === NONE ? null : to.col, role: toRole ? toRole.baseRole : to.row.slice(2), roleId: toRole ? toRole.id : null }
     const dong = ['Từ: ' + colTen(from.col) + ' - ' + rowTen(from.row), 'Sang: ' + colTen(to.col) + ' - ' + rowTen(to.row)]
     if (ctDoi && to.col !== NONE) dong.push('Tên đăng nhập đổi đuôi theo mã công ty mới (.' + colMa(to.col) + ').')
@@ -184,16 +189,15 @@ export default function CongTyTab({ view = 'companies' }) {
   const mx = {
     users, unassigned, roles, busyIds,
     onRetry: id => loadUsers(id, curSig()), onRetryUnassigned: () => loadUnassigned(curSig()), onRetryRoles: () => loadRoles(curSig()),
-    onMove: moveUser, onAdd: setPlaceDlg, onRole: r => setRoleDlg({ role: r }),
+    onMove: moveUser, onAdd: setPlaceDlg, onRole: (r, types) => setRoleDlg({ role: r, types: types || null }),
   }
   const pf = {
     roles, onRole: (r, preset) => setRoleDlg({ role: r, preset: preset || null }),
     onRetryRoles: () => loadRoles(curSig()), onRolesChanged: () => loadRoles(curSig(), true),
   }
   const plat = view === 'platform'
-  // đang mở trang một công ty (hoặc trang Chưa thuộc công ty): ẩn các thẻ báo cáo / nhắc / Lark của cả hệ thống
-  const pgOpen = selId === NONE || st.list.some(c => String(c.id) === String(selId))
-  // tải lại (sau Sửa, Xoá, tạo tài khoản) vẫn giữ danh sách cũ trên màn hình tới khi có bản mới: không về lưới, không mất bộ lọc
+  const lark = view === 'lark'
+  // tải lại (sau Sửa, Xoá, tạo tài khoản) vẫn giữ danh sách cũ trên màn hình tới khi có bản mới: không về danh sách, không mất bộ lọc
   const showList = st.phase === 'ready' || (st.phase === 'loading' && !!st.loadN)
   return (
     <div className="qsa-root">
@@ -204,50 +208,73 @@ export default function CongTyTab({ view = 'companies' }) {
           </ErrorBoundary>
         ) : null}
       </div>
-      <div style={plat ? HIDE : undefined}>
-        {showList ? <ListView list={st.list} viewAs={viewAs} onCreate={() => setForm({ c: null })}
+      <div style={plat || lark ? HIDE : undefined}>
+        {showList ? <ListView list={st.list} viewAs={viewAs} onCreate={() => setForm({ c: null })} onReload={reload}
           mx={mx} openId={selId} setOpenId={setSelId} sub={sub} setSub={setSub} flt={flt} setFlt={setFlt}
           onView={ctViewAs} onEdit={(c, tab) => setForm({ c, tab })} onDelete={ctDelete} /> : (
           <div className="qsa-hd"><h2>Quản lý công ty</h2></div>
         )}
         {showList ? null : <div className="qsa-empty" style={{ padding: 26 }}>{st.phase === 'error' ? st.err : 'Đang tải…'}</div>}
-        <div style={pgOpen ? HIDE : undefined}>
-          {isSuper ? <ReportCard /> : null}
-          {isSuper ? <ExpiryCard /> : null}
-          {isSuper ? <LarkChannelsCard companies={st.list} listPhase={st.phase} /> : null}
-        </div>
+      </div>
+      {/* Mục riêng "Báo cáo & Lark" của Cài đặt (view="lark"): luôn mount, chỉ ẩn, nên giữ kết quả chạy thử khi đổi mục */}
+      <div style={lark ? undefined : HIDE}>
+        {isSuper ? <ReportCard /> : null}
+        {isSuper ? <ExpiryCard /> : null}
+        {isSuper ? <LarkChannelsCard companies={st.list} listPhase={st.phase} /> : null}
       </div>
       {formEl}
-      {roleDlg ? <RoleDlg role={roleDlg.role} preset={roleDlg.preset} onClose={() => setRoleDlg(null)}
+      {roleDlg ? <RoleDlg role={roleDlg.role} preset={roleDlg.preset} types={roleDlg.types} onClose={() => setRoleDlg(null)}
         onSaved={msg => { setRoleDlg(null); qsToast(msg); loadRoles(curSig(), true) }} /> : null}
       {placeDlg ? <PlaceUserDlg cell={placeDlg} onClose={() => setPlaceDlg(null)} onSaved={(u, msg) => placedSaved(placeDlg, msg)} /> : null}
     </div>
   )
 }
 
-/* Lọc theo phân loại (lib/companyTypes.js): '' = tất cả, 'g:<nhóm>', 't:<hạng mục>', 'none' = chưa phân loại */
+/* Lọc theo phân loại (lib/companyTypes.js): '' = tất cả, 'g:<nhóm>', 't:<hạng mục>', 'none' = chưa phân loại, 'pending' = đăng ký chờ duyệt */
 const loaiOf = c => (ctType(c.phanLoai) ? c.phanLoai : '')
+const isPending = c => c.trangThaiDk === 'pending'
 const fltHit = (flt, c) => {
   const k = loaiOf(c)
   if (!flt) return true
+  if (flt === 'pending') return isPending(c)
   if (flt === 'none') return !k
   if (flt.indexOf('g:') === 0) return !!k && ctType(k).group === flt.slice(2)
   return k === flt.slice(2)
 }
 
-/* Luồng Quản lý công ty (MarkUp 2026-12-15): chọn công ty trước (lưới thẻ, có lọc theo phân loại) -> trang công ty (Thông tin)
-   -> trang Phân quyền (vai trò x tài khoản của riêng công ty đó). openId = id công ty đang mở | NONE (tài khoản chưa thuộc công ty) | null.
-   openId, sub giữ ở CongTyTab để danh sách tải lại (sau Sửa, chuyển tài khoản) không đưa về lưới. */
-function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, onCreate, onView, onEdit, onDelete }) {
+/* Luồng Quản lý công ty (MarkUp 2026-12-15): chọn công ty trước (danh sách dạng bảng như Danh sách dự án, có lọc theo phân loại) -> trang công ty (Thông tin)
+   -> trang Phân quyền (vai trò x tài khoản của riêng công ty đó). openId = id công ty đang mở | null.
+   openId, sub giữ ở CongTyTab để danh sách tải lại (sau Sửa, chuyển tài khoản) không đưa về danh sách. */
+function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, onCreate, onReload, onView, onEdit, onDelete }) {
+  const [q, setQ] = useState('')   // tìm trong danh sách công ty (tên, mã, email, điện thoại, khách hàng, người phụ trách)
+  const [busy, setBusy] = useState({})   // công ty đang gửi Duyệt / Từ chối: {[id]: true}
+  /* Duyệt / từ chối đăng ký (công ty trangThaiDk = pending): hỏi lại, gửi, báo, tải lại danh sách; khoá nút khi đang gửi */
+  async function xetDuyet(c, duyet) {
+    const ok = await qsConfirm(duyet
+      ? { title: 'Duyệt đăng ký', note: 'Duyệt đăng ký công ty "' + c.ten + '" (' + c.ma + ')?', ok: 'Duyệt',
+        dong: ['Công ty được mở, tài khoản quản trị đã đăng ký đăng nhập được ngay.', 'Bạn trở thành người phụ trách công ty này.'] }
+      : { title: 'Từ chối đăng ký', note: 'Từ chối đăng ký công ty "' + c.ten + '" (' + c.ma + ')?', ok: 'Từ chối', nguyHiem: true,
+        dong: ['Công ty giữ trạng thái khoá, tài khoản đã đăng ký không đăng nhập được.'] })
+    if (!ok) return
+    const id = String(c.id)
+    setBusy(b => ({ ...b, [id]: true }))
+    try {
+      if (duyet) await api.approveCongTy(c.id)
+      else await api.rejectCongTy(c.id)
+      qsToast((duyet ? 'Đã duyệt' : 'Đã từ chối') + ' đăng ký công ty "' + c.ten + '"')
+      onReload()
+    } catch (e) { qsToast('Lỗi: ' + e.message) }
+    finally { setBusy(b => { const n = { ...b }; delete n[id]; return n }) }
+  }
   const shown = list.filter(c => fltHit(flt, c))
-  const open = openId === NONE ? null : list.filter(c => String(c.id) === String(openId))[0] || null
-  const go = id => { setOpenId(id); setSub('info') }
-  if (openId === NONE) return <NonePage mx={mx} onBack={() => setOpenId(null)} />
+  const open = list.filter(c => String(c.id) === String(openId))[0] || null
   if (open) return <CtPage c={open} mx={mx} sub={sub} setSub={setSub} onBack={() => setOpenId(null)} onView={() => onView(open.id)} onEdit={tab => onEdit(open, tab)} onDelete={() => onDelete(open)} />
   const n = key => list.filter(c => fltHit(key, c)).length
   const grpOn = flt.indexOf('g:') === 0 ? flt.slice(2) : flt.indexOf('t:') === 0 ? ctType(flt.slice(2)).group : ''
   const grp = CT_GROUPS.filter(g => g.key === grpOn)[0] || null
-  const un = mx.unassigned
+  const qn = qbNorm_(q.trim())
+  const rows = qn ? shown.filter(c => qbNorm_([c.ten, c.ma, c.email, c.sdt, c.khachHang, c.nguoiPhuTrachTen, c.nguoiPhuTrach].join(' ')).indexOf(qn) >= 0) : shown
+  const nCho = list.filter(isPending).length
   // ---- thống kê nhanh (theo bộ lọc đang chọn) ----
   let dangHD = 0, sapHet = 0, tongUser = 0
   shown.forEach(c => {
@@ -269,11 +296,15 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, onCre
         <Stat ic="building" v={shown.length} l={flt ? 'Công ty (đang lọc)' : 'Công ty'} />
         <Stat cls="ok" ic="check" v={dangHD} l="Đang hoạt động" />
         <Stat cls="warn" ic="clock" v={sapHet} l="Sắp hết hạn (30 ngày)" />
-        <Stat ic="list" v={tongUser} l="Tổng người dùng" />
+        {nCho ? <Stat cls="warn" ic="bell" v={nCho} l="Đăng ký chờ duyệt" /> : <Stat ic="list" v={tongUser} l="Tổng người dùng" />}
       </div>
       {list.length ? (
         <div className="qsco-flt" role="group" aria-label="Lọc theo phân loại">
           <button type="button" className={`qsco-chip${!flt ? ' on' : ''}`} aria-pressed={!flt} onClick={() => setFlt('')}>Tất cả <b>{list.length}</b></button>
+          {nCho || flt === 'pending' ? (
+            <button type="button" className={`qsco-chip wait${flt === 'pending' ? ' on' : ''}`} aria-pressed={flt === 'pending'}
+              onClick={() => setFlt(flt === 'pending' ? '' : 'pending')}>Chờ duyệt <b>{nCho}</b></button>
+          ) : null}
           {CT_GROUPS.map(g => (
             <button key={g.key} type="button" className={`qsco-chip${grpOn === g.key ? ' on' : ''}`} aria-pressed={flt === 'g:' + g.key}
               onClick={() => setFlt('g:' + g.key)}>{g.ten} <b>{n('g:' + g.key)}</b></button>
@@ -294,37 +325,97 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, onCre
       ) : !list.length ? (
         <div className="qsa-empty" style={{ padding: 40, textAlign: 'center' }}>Chưa có công ty nào. Bấm <b>Tạo công ty</b> để bắt đầu.</div>
       ) : null}
-      <div className="qsco-cl">
-        {shown.map(c => <CtTile key={c.id} c={c} onOpen={() => go(c.id)} />)}
-        {!flt ? (
-          <button type="button" className="qsco-cl-i none" onClick={() => go(NONE)} title="Tài khoản chưa gắn công ty nào: không đăng nhập được cho tới khi được xếp vào một công ty">
-            <span className="qsco-cl-h">
-              <span className="qsco-ini"><QsIcon name="building" size={18} /></span>
-              <span className="qsco-cl-t"><b>Chưa thuộc công ty</b><i>Không đăng nhập được</i></span>
-            </span>
-            <span className="qsco-cl-r"><span>Tài khoản</span><b>{un.phase === 'ready' ? un.list.length : un.phase === 'error' ? 'Lỗi tải' : '…'}</b></span>
-          </button>
-        ) : null}
-      </div>
+      {shown.length || !flt ? (
+        <div className="qsco-tb">
+          <div className="qsco-tb-hd">
+            <span className="qsco-tb-ic"><QsIcon name="building" size={16} /></span>
+            <b>Danh sách công ty</b>
+            <span className="qsco-tb-n">{rows.length}{q.trim() ? ' / ' + shown.length : ''}</span>
+            <span className="qsa-sp" />
+            <label className="qsco-tb-q">
+              <QsIcon name="search" size={14} />
+              <input value={q} placeholder="Tìm tên, mã, khách hàng, phụ trách…" aria-label="Tìm công ty" onChange={e => setQ(e.target.value)} />
+              {q ? <button type="button" title="Xoá ô tìm" aria-label="Xoá ô tìm" onClick={() => setQ('')}><QsIcon name="x" size={12} /></button> : null}
+            </label>
+          </div>
+          <div className="qsco-tb-body">
+            <div className="qsco-rows" aria-label="Danh sách công ty">
+              <div className="qsco-row qsco-th">
+                <span />
+                <span>Công ty</span>
+                <span>Khách hàng</span>
+                <span>Người phụ trách</span>
+                <span>Phân loại</span>
+                <span>Tính năng</span>
+                <span>Hạn dùng</span>
+                <span>Ngày tạo</span>
+                <span className="r">Thao tác</span>
+              </div>
+              {rows.map(c => <CtRow key={c.id} c={c} busy={!!busy[String(c.id)]} onOpen={() => onEdit(c, 'info')} onPq={() => { setOpenId(c.id); setSub('pq') }}
+                onView={() => onView(c.id)} onDelete={() => onDelete(c)} onDuyet={duyet => xetDuyet(c, duyet)} />)}
+              {q.trim() && !rows.length ? <div className="qsco-tb-nil">Không tìm thấy công ty khớp “{q.trim()}”.</div> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   )
 }
 
-/* Thẻ công ty ở bước 1: bấm để mở trang công ty */
-function CtTile({ c, onOpen }) {
-  const [logoBad, setLogoBad] = useState(false)
-  const stt = ctStatus(c)
+/* Thanh tiến độ nhỏ trong ô bảng (người dùng / tính năng) */
+function Meter({ pct, warn }) {
+  return <span className="qsco-meter"><i className={warn ? 'full' : undefined} style={{ width: Math.max(0, Math.min(100, pct)) + '%' }} /></span>
+}
+
+/* Một dòng công ty ở danh sách dạng bảng (như Danh sách dự án ở Bảng điều khiển): bấm dòng mở hộp thông tin công ty
+   (CongTyForm: Thông tin, Gói sử dụng, Tính năng, Phân quyền, Người dùng); nút khoá mở trang vai trò và tài khoản (kéo thả) */
+function CtRow({ c, busy, onOpen, onPq, onView, onDelete, onDuyet }) {
+  const [badUrl, setBadUrl] = useState('')   // logo lỗi theo từng URL: đổi logo mới thì thử lại
+  const cho = isPending(c)
+  const stt = ctStatus(c)   // pending = Chờ duyệt, rejected = Đã từ chối (CongTyMatrix)
+  const lienHe = [c.email, c.sdt].filter(Boolean).join(' · ')
+  const pt = c.nguoiPhuTrachTen || c.nguoiPhuTrach || ''
+  const tn = c.tinhNang || []
+  const on = CT_FEATURES.filter(f => tn.indexOf(f[0]) >= 0)
+  const d = ngayConLai(c.hanDung), het = d !== null && d < 0
+  const stop = e => e.stopPropagation()
   return (
-    <button type="button" className={`qsco-cl-i${c.active ? '' : ' off'}`} onClick={onOpen} title={'Mở trang công ty ' + c.ten}>
-      <span className="qsco-cl-h">
-        {c.logoUrl && !logoBad
-          ? <img className="qsco-lg" src={mediaUrl(c.logoUrl)} alt="" onError={() => setLogoBad(true)} />
-          : <span className="qsco-ini">{(c.ten || '?').trim().charAt(0).toUpperCase()}</span>}
-        <span className="qsco-cl-t"><b>{c.ten}</b><i>{c.ma}</i></span>
+    <div className={`qsco-row${c.active || cho ? '' : ' off'}`} tabIndex={0} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen() }}
+      title={'Mở thông tin công ty ' + c.ten}>
+      {c.logoUrl && badUrl !== c.logoUrl
+        ? <span className="qsco-ini lg"><img src={mediaUrl(c.logoUrl)} alt="" onError={() => setBadUrl(c.logoUrl)} /></span>
+        : <span className="qsco-ini">{(c.ten || '?').trim().charAt(0).toUpperCase()}</span>}
+      <span className="qsco-r2 nm" title={c.ten}><b>{c.ten}</b><small><em>{c.ma}</em>{stt[0] !== 'ok' ? <span className={`qsco-badge ${stt[0]}`}>{stt[1]}</span> : null}</small></span>
+      <span className="qsco-r2" title={[c.khachHang, lienHe].filter(Boolean).join(' - ')}>
+        {c.khachHang ? <b>{c.khachHang}</b> : <b className="mu">Chưa có</b>}
       </span>
-      <span className="qsco-cl-tags"><TypeTag loai={c.phanLoai} /><span className={`qsco-badge ${stt[0]}`}>{stt[1]}</span></span>
-      <span className="qsco-cl-r"><span>Người dùng</span><b>{c.soUser || 0} / {c.gioiHanUser || '∞'}</b></span>
-    </button>
+      <span className="qsco-pt" title={pt ? pt + (c.nguoiPhuTrach && c.nguoiPhuTrach !== pt ? ' (' + c.nguoiPhuTrach + ')' : '') : 'Chưa giao người phụ trách'}>
+        {pt ? <><span className="qsco-av">{pt.trim().charAt(0).toUpperCase()}</span><span className="qsco-pt-nm">{pt}</span></>
+          : <span className="qsco-pt-nil">Chưa giao</span>}
+      </span>
+      <span className="qsco-r2 qsco-r-ty"><TypeTag loai={c.phanLoai} /></span>
+      <span className="qsco-r2 qsco-mt" title={on.length ? on.map(f => f[1]).join(', ') : 'Chưa bật tính năng nào'}>
+        <span className="qsco-mt-h"><b>{on.length}</b><small>/ {CT_FEATURES.length}</small></span>
+        <Meter pct={on.length / CT_FEATURES.length * 100} />
+      </span>
+      <span className="qsco-r2">
+        {!c.hanDung ? <b className="mu">Không giới hạn</b>
+          : het ? <><b className="qsco-han expired">{fmtDate(c.hanDung)}</b><small className="qsco-han expired">Đã hết hạn</small></>
+            : <><b>{fmtDate(c.hanDung)}</b><small className={d <= 30 ? 'qsco-han warn' : undefined}>Còn {d} ngày</small></>}
+      </span>
+      <span className="qsco-dt">{c.ngayTao ? fmtDate(c.ngayTao) : '-'}</span>
+      {cho ? (
+        <span className="qsco-ra">
+          <button type="button" className="qsco-open no" disabled={busy} title={'Từ chối đăng ký công ty ' + c.ten} onClick={e => { stop(e); onDuyet(false) }}>Từ chối</button>
+          <button type="button" className="qsco-open pri" disabled={busy} title={'Duyệt đăng ký công ty ' + c.ten} onClick={e => { stop(e); onDuyet(true) }}>{busy ? 'Đang gửi…' : 'Duyệt'}</button>
+        </span>
+      ) : <span className="qsco-ra">
+        <button type="button" className="qsco-ib" title={'Xem dữ liệu của ' + c.ten} aria-label={'Xem dữ liệu của ' + c.ten} onClick={e => { stop(e); onView() }}><QsIcon name="eye" size={16} /></button>
+        <button type="button" className="qsco-ib" title={'Vai trò và tài khoản của ' + c.ten} aria-label={'Vai trò và tài khoản của ' + c.ten} onClick={e => { stop(e); onPq() }}><QsIcon name="lock" size={16} /></button>
+        <button type="button" className="qsco-ib del" title={'Xoá công ty ' + c.ten + ' và toàn bộ dữ liệu'} aria-label={'Xoá công ty ' + c.ten} onClick={e => { stop(e); onDelete() }}><QsIcon name="trash" size={16} /></button>
+        <button type="button" className="qsco-open" title={'Mở thông tin công ty ' + c.ten} onClick={e => { stop(e); onOpen() }}>Mở</button>
+      </span>}
+    </div>
   )
 }
 
@@ -341,6 +432,7 @@ function PgHead({ onBack, children }) {
 /* Bước 2 + 3: trang công ty, hai mục Thông tin / Phân quyền */
 function CtPage({ c, mx, sub, setSub, onBack, onView, onEdit, onDelete }) {
   const stt = ctStatus(c)
+  const t = ctType(c.phanLoai)
   return (
     <>
       <PgHead onBack={onBack}>
@@ -357,28 +449,17 @@ function CtPage({ c, mx, sub, setSub, onBack, onView, onEdit, onDelete }) {
       {sub === 'pq' ? (
         <>
           <div className="qsco-pg-bar">
-            <span>Vai trò và tài khoản của <b>{c.ten}</b>. Kéo thẻ sang hàng khác để đổi vai trò, sang cột Chưa thuộc công ty để rút khỏi công ty; bấm + để tạo tài khoản.</span>
+            <span>Vai trò và tài khoản của <b>{c.ten}</b>. Kéo thẻ sang hàng khác để đổi vai trò; bấm + để tạo tài khoản.</span>
             <button type="button" className="qsa-btn sm" title="Phân hệ được bật và trần quyền của cả công ty" onClick={() => onEdit('pq')}><QsIcon name="layers" size={13} /> Tính năng và trần quyền</button>
           </div>
-          <CongTyMatrix list={[c]} {...mx} selId={null}
-            note="Vai trò tự tạo dùng chung cho mọi công ty: tài khoản theo vai trò nhận quyền của vai trò trong phạm vi quyền của công ty. Chuyển tài khoản sang công ty khác: kéo sang cột Chưa thuộc công ty, rồi mở trang Phân quyền của công ty mới và kéo từ cột đó vào." />
+          {/* "+ Thêm vai trò" ở trang một công ty: chọn sẵn loại của công ty (nếu đã phân loại) */}
+          <CongTyMatrix list={[c]} {...mx} showNone={false} selId={null} onRole={r => mx.onRole(r, !r && t ? [c.phanLoai] : null)} />
         </>
       ) : (
         <div className="qsco-pg-info">
           <CtCard key={c.id} c={c} onView={onView} onEdit={onEdit} onDelete={onDelete} onPq={() => setSub('pq')} />
         </div>
       )}
-    </>
-  )
-}
-
-/* Trang tài khoản chưa thuộc công ty */
-function NonePage({ mx, onBack }) {
-  return (
-    <>
-      <PgHead onBack={onBack}><h2>Chưa thuộc công ty</h2><span className="qsa-hd-note">Tài khoản ở đây không đăng nhập được cho tới khi được xếp vào một công ty.</span></PgHead>
-      <CongTyMatrix list={[]} {...mx} selId={null}
-        note="Muốn xếp tài khoản vào công ty: mở trang Phân quyền của công ty đó, kéo thẻ từ cột Chưa thuộc công ty sang ô vai trò của công ty." />
     </>
   )
 }

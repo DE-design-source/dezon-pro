@@ -20,8 +20,8 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// GET /purchase-overview trên server thật (database THỬ qspro_gotest): tài khoản nhà cung cấp chỉ nhận đơn / phiếu của dự án có dòng của
-// nhà cung cấp đã mở; nhân viên thường (có / không có giới hạn giá) vẫn nhận mọi đơn của công ty; không ai nhận đơn của công ty khác.
+// GET /purchase-overview trên server thật (database THỬ qspro_gotest): tài khoản mặc định Ẩn theo thương hiệu chỉ nhận đơn / phiếu của dự án
+// có dòng của thương hiệu không bị ẩn; nhân viên thường (có / không có giới hạn giá) vẫn nhận mọi đơn của công ty; không ai nhận đơn của công ty khác.
 // projects = đúng phần có đơn / phiếu của GET /projects cùng tài khoản, cùng thứ tự; soDuAn = số dự án ở đó.
 func TestPurchaseOverviewNhaCungCap_DB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -54,8 +54,12 @@ func TestPurchaseOverviewNhaCungCap_DB(t *testing.T) {
 		if !luat {
 			return
 		}
-		if _, err := pool.Exec(bg, `insert into access_supplier_scopes (company_id, user_id, all_suppliers, suppliers, is_supplier_account, updated_by, updated_at)
-			values ($1, $2, false, '{"NCC Y"}', $3, 'zz', now())`, ct, id, seller); err != nil {
+		muc := "view"
+		if seller {
+			muc = "hidden"
+		}
+		if _, err := pool.Exec(bg, `insert into access_supplier_scopes (company_id, user_id, default_brand_level, brand_levels, updated_by, updated_at)
+			values ($1, $2, $3, '{"TH Y": "price"}', 'zz', now())`, ct, id, muc); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -86,7 +90,7 @@ func TestPurchaseOverviewNhaCungCap_DB(t *testing.T) {
 			}{
 				{"du_an", omap.Of("ma_da", ma, "ten_du_an", "Nhà "+p, "ten_ban_nhap", "V"+p, "nguoi_tao", "zz",
 					"ngay_tao", fmt.Sprintf("2026-12-0%dT00:00:00Z", i+1))},
-				{"db_bao_gia", omap.Of("ma_du_an", ma, "sort_no", 1.0, "ten_sp", "Đèn", "nha_cung_cap", "NCC "+ncc, "so_luong", 1.0)},
+				{"db_bao_gia", omap.Of("ma_du_an", ma, "sort_no", 1.0, "ten_sp", "Đèn", "nha_cung_cap", "NCC "+ncc, "thuong_hieu", "TH "+ncc, "so_luong", 1.0)},
 				{"don_mua_hang", omap.Of("ma_don", "MH-"+ma, "ma_du_an", ma, "nha_cung_cap", "NCC "+ncc, "ngay_gui", "2026-12-01T00:00:00Z")},
 				{"de_xuat", omap.Of("ma_de_xuat", "CK-"+ma, "loai", "ck", "ma_du_an", ma, "nha_cung_cap", "NCC "+ncc, "ngay_gui", "2026-12-01T00:00:00Z")},
 			} {

@@ -12,6 +12,7 @@ import (
 
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
+	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -27,13 +28,28 @@ func (s *Service) SetLeadScoper(l contracts.LeadScoper) { s.leads = l }
 
 // GetProjDataFor: GetProjData cho người xem a; số nhạy cảm a không thấy bị bỏ, nhóm bị bỏ ghi ở khoá "_an" (item_scope.go); a bị
 // giới hạn phạm vi khách -> kdOptions chỉ còn mục của khách a thấy.
+// maDA là dự án Dezon được chia sẻ: cài đặt công ty của phiên + khoá của dự án theo phần chia sẻ (shared_project.go).
 func (s *Service) GetProjDataFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	ctx2, sh, shared, err := s.SharedProject(ctx, a, maDA)
+	if err != nil {
+		return nil, err
+	}
 	out, err := s.GetProjData(ctx, maDA)
 	if err != nil {
 		return out, err
 	}
+	if shared {
+		raw, err := s.sharedRaw(ctx2, sh, jsval.Trim(jsval.S(maDA)))
+		if err != nil {
+			return nil, err
+		}
+		raw.Each(func(k string, v any) { out.Set(k, v) })
+	}
 	if err := s.hideBlobs(ctx, a, maDA, out); err != nil {
 		return nil, err
+	}
+	if shared {
+		addGroups(out, shareGroups(sh))
 	}
 	if s.leads == nil {
 		return out, nil

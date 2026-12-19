@@ -2,6 +2,7 @@ package materials
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/modules/categories"
@@ -18,20 +19,28 @@ import (
 // Đọc: dòng bị cắt giữ nguyên khoá và thứ tự, số -> 0, chuỗi -> "", thêm khoá cuối "_an" (khoá đã ẩn; raw / dòng thô: tên cột).
 // Ghi: mục bị bỏ xem -> bỏ khỏi thân (giữ giá trị đang lưu); chỉ bị bỏ sửa mà đổi giá trị -> 403.
 // Không có luật (nil) = không chép, không đọc thêm database. Cắt sau bản nhớ danh mục (anDS), không ghi vào bản nhớ.
-// N47 (giới hạn xem giá theo nhà cung cấp): chủ của một sản phẩm truyền cho luật là contracts.OwnerKey(người tạo, NCC của chính
-// sản phẩm đó) (chuSP / chuDong); access quyết định ẩn giá / khoá NCC theo NCC. Câu báo lỗi chỉ ghi người tạo (OwnerUser).
+// Mức theo thương hiệu (ẩn / thấy không giá / thấy có giá): chủ của một sản phẩm truyền cho luật là contracts.OwnerKey(người tạo,
+// thương hiệu của chính sản phẩm đó) (chuSP / chuDong); access quyết định bỏ dòng / ẩn giá / khoá thương hiệu theo mức. Câu báo lỗi
+// chỉ ghi người tạo (OwnerUser).
 
 const tabChu = "sanpham"
 
-// chuSP: khoá chủ (người tạo + nhà cung cấp) của sản phẩm dạng prodToObj.
+// chuSP: khoá chủ (người tạo + thương hiệu) của sản phẩm dạng prodToObj.
 func chuSP(p *omap.Map) string {
-	return contracts.OwnerKey(jsval.S(p.Val("nguoiTao")), jsval.S(p.Val("ncc")))
+	return contracts.OwnerKey(jsval.S(p.Val("nguoiTao")), jsval.S(p.Val("thuongHieu")))
 }
 
 // chuDong: khoá chủ của dòng thô db_san_pham.
 func chuDong(r *omap.Map) string {
-	return contracts.OwnerKey(jsval.S(r.Val("nguoi_tao")), jsval.S(r.Val("nha_cung_cap")))
+	return contracts.OwnerKey(jsval.S(r.Val("nguoi_tao")), jsval.S(r.Val("thuong_hieu")))
 }
+
+// loiKhongThaySP: câu của hàm lõi khi không có sản phẩm (diffDbProduct, SetCombo, SetBienThe); sản phẩm thuộc thương hiệu mức
+// "Ẩn" với người ghi trả đúng câu này để không phân biệt được với sản phẩm không có.
+const loiKhongThaySP = "Không tìm thấy sản phẩm."
+
+// loiTrungDongAn: lưu (nhập liệu) trúng mã + thương hiệu của sản phẩm thuộc thương hiệu mức "Ẩn" với người lưu.
+const loiTrungDongAn = "Đã có sản phẩm cùng mã và thương hiệu mà bạn không được xem nên không lưu được"
 
 // lsXoaSP: trường của dòng lịch sử khi xoá sản phẩm (DeleteDbProduct, service_write.go).
 const lsXoaSP = "XOÁ SẢN PHẨM"
@@ -101,7 +110,7 @@ func khongDuocSuaCua(nhan, chu string) error {
 }
 
 // spCua: "sản phẩm do <người tạo> tạo" trong câu báo lỗi (khoá chủ chỉ lấy người tạo); sản phẩm không rõ người tạo (bị giới
-// hạn theo nhà cung cấp) -> "sản phẩm này".
+// hạn theo mức thương hiệu) -> "sản phẩm này".
 func spCua(chu string) string {
 	if u := contracts.OwnerUser(chu); u != "" {
 		return "sản phẩm do " + u + " tạo"
@@ -117,8 +126,8 @@ func (s *Service) luatChu(ctx context.Context, a *actor.Actor) (contracts.OwnerR
 	return contracts.OwnerRulesOf(s.access, ctx, a, "qs")
 }
 
-// rowHider: tuỳ chọn của contracts.OwnerRules (access): tài khoản nhà cung cấp (migration 0084, phiếu IT #103-#105) không thấy
-// cả dòng sản phẩm của nhà cung cấp chưa mở, không do mình tạo.
+// rowHider: tuỳ chọn của contracts.OwnerRules (access): người xem có mức "Ẩn" với thương hiệu không thấy cả dòng sản phẩm của
+// thương hiệu đó, không do mình tạo.
 type rowHider interface{ HidesRow(owner string) bool }
 
 func anDong(r contracts.OwnerRules, owner string) bool {
@@ -134,7 +143,7 @@ func chuAny(p any) string {
 	return ""
 }
 
-// locDong: bỏ sản phẩm tài khoản nhà cung cấp không được thấy (chu: khoá chủ của phần tử). Không bỏ gì -> trả chính list.
+// locDong: bỏ sản phẩm người xem không được thấy (thương hiệu mức "Ẩn"; chu: khoá chủ của phần tử). Không bỏ gì -> trả chính list.
 func locDong[T any](r contracts.OwnerRules, list []T, chu func(T) string) []T {
 	if _, ok := r.(rowHider); !ok {
 		return list
@@ -159,13 +168,13 @@ func locDong[T any](r contracts.OwnerRules, list []T, chu func(T) string) []T {
 }
 
 // dongHet: luật "đóng" khi đọc quyền lỗi ở đường không trả được lỗi (VisibleProducts): ẩn mọi mục của sản phẩm người khác tạo,
-// kể cả sản phẩm không rõ người tạo (giới hạn theo nhà cung cấp vẫn có thể áp).
+// kể cả sản phẩm không rõ người tạo (mức theo thương hiệu vẫn có thể áp).
 type dongHet struct{ u string }
 
 func (d dongHet) Has(owner string) bool {
 	u := contracts.OwnerUser(owner)
 	if u == "" {
-		_, sp := contracts.OwnerNcc(owner)
+		_, sp := contracts.OwnerBrand(owner)
 		return sp
 	}
 	return !strings.EqualFold(u, d.u)
@@ -343,11 +352,11 @@ func coMuc(items []string, an map[string]bool) bool {
 // catCot: bản sao của m (raw / dòng thô, khoá là tên cột) đã bỏ cột bị ẩn, thêm "_an" khi có cột bị ẩn.
 func catCot(m *omap.Map, an map[string]bool) *omap.Map {
 	out := m.Clone()
-	hid := []any{}
+	hid := anCu(m)
 	for _, c := range m.Keys() {
 		if it := mucCot(c); it != "" && an[it] {
 			out.Set(c, giaTriRong(m.Val(c)))
-			hid = append(hid, c)
+			hid = themAn(hid, c)
 		}
 	}
 	if len(hid) > 0 {
@@ -356,14 +365,33 @@ func catCot(m *omap.Map, an map[string]bool) *omap.Map {
 	return out
 }
 
+// anCu: bản chép "_an" đang có của m (dòng kho chung đã ẩn giá theo mức thương hiệu Dezon, dezon_share.go): cắt thêm theo người
+// tạo thì giữ cả khoá đã ẩn trước đó.
+func anCu(m *omap.Map) []any {
+	if a, ok := m.Val("_an").([]any); ok {
+		return append([]any{}, a...)
+	}
+	return []any{}
+}
+
+// themAn: thêm khoá k vào hid nếu chưa có.
+func themAn(hid []any, k string) []any {
+	for _, x := range hid {
+		if x == k {
+			return hid
+		}
+	}
+	return append(hid, k)
+}
+
 // catSP: bản sao của sản phẩm (prodToObj, kể cả raw) đã bỏ mục bị ẩn, thêm "_an" cuối; không sửa p (có thể là bản nhớ).
 func catSP(p *omap.Map, an map[string]bool) *omap.Map {
 	out := p.Clone()
-	hid := []any{}
+	hid := anCu(p)
 	for _, k := range p.Keys() {
 		if coMuc(khoaChu[k], an) {
 			out.Set(k, giaTriRong(p.Val(k)))
-			hid = append(hid, k)
+			hid = themAn(hid, k)
 		}
 	}
 	if raw := jsval.AsMap(p.Val("raw")); raw != nil {
@@ -413,19 +441,19 @@ func (s *Service) anLichSu(ctx context.Context, b *boChu, ma any) (map[string]bo
 	if b == nil || m == "" || s.whoColMissing.Load() {
 		return nil, nil
 	}
-	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nguoi_tao,nha_cung_cap", Filter: database.Eq("ma_sp", m)})
+	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nguoi_tao,thuong_hieu", Filter: database.Eq("ma_sp", m)})
 	if err != nil {
 		return nil, err
 	}
 	roi := false
-	var nccCu []string
+	var thCu []string
 	if len(rows) > 0 {
 		if roi, err = s.lsRoiMa(ctx, m); err != nil {
 			return nil, err
 		}
 		if !roi {
-			// quá nhiều dòng đổi NCC, không chắc đọc đủ: đóng như mã có sản phẩm đã rời
-			if nccCu, roi, err = s.lsNccCu(ctx, m); err != nil {
+			// quá nhiều dòng đổi thương hiệu, không chắc đọc đủ: đóng như mã có sản phẩm đã rời
+			if thCu, roi, err = s.lsThCu(ctx, m); err != nil {
 				return nil, err
 			}
 		}
@@ -436,7 +464,7 @@ func (s *Service) anLichSu(ctx context.Context, b *boChu, ma any) (map[string]bo
 		for _, g := range giaSP {
 			an[g] = true
 		}
-		if rows, err = s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nguoi_tao,nha_cung_cap"}); err != nil {
+		if rows, err = s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "nguoi_tao,thuong_hieu"}); err != nil {
 			return nil, err
 		}
 	}
@@ -450,27 +478,27 @@ func (s *Service) anLichSu(ctx context.Context, b *boChu, ma any) (map[string]bo
 	}
 	for _, r := range rows {
 		gop(chuDong(r))
-		// lịch sử còn dòng của thời sản phẩm mang NCC cũ: xét cả khoá chủ theo NCC cũ
-		for _, ncc := range nccCu {
-			gop(contracts.OwnerKey(jsval.S(r.Val("nguoi_tao")), ncc))
+		// lịch sử còn dòng của thời sản phẩm mang thương hiệu cũ: xét cả khoá chủ theo thương hiệu cũ
+		for _, th := range thCu {
+			gop(contracts.OwnerKey(jsval.S(r.Val("nguoi_tao")), th))
 		}
 	}
 	return an, nil
 }
 
-// lsNccToiDa: số dòng đổi NCC đọc tối đa; chạm mức này = không chắc đọc đủ.
-const lsNccToiDa = 500
+// lsThToiDa: số dòng đổi thương hiệu đọc tối đa; chạm mức này = không chắc đọc đủ.
+const lsThToiDa = 500
 
-// lsNccCu: giá trị nhà cung cấp cũ / mới trong các dòng đổi NCC của lịch sử mã ma (N47: giá ghi lúc sản phẩm thuộc NCC cũ).
-// thieu = có thể còn dòng chưa đọc (chạm lsNccToiDa).
-func (s *Service) lsNccCu(ctx context.Context, ma string) (out []string, thieu bool, err error) {
-	nhan := categories.LabelOf("nha_cung_cap")
+// lsThCu: giá trị thương hiệu cũ / mới trong các dòng đổi thương hiệu của lịch sử mã ma (mức theo thương hiệu: giá ghi lúc sản
+// phẩm thuộc thương hiệu cũ). thieu = có thể còn dòng chưa đọc (chạm lsThToiDa).
+func (s *Service) lsThCu(ctx context.Context, ma string) (out []string, thieu bool, err error) {
+	nhan := categories.LabelOf("thuong_hieu")
 	rows, err := s.repo.Select(ctx, "db_san_pham_history", database.SelectOpt{Select: "field,old_value,new_value",
-		Filter: database.Eq("ma_sp", ma) + "&" + database.Eq("field", nhan), Limit: lsNccToiDa})
+		Filter: database.Eq("ma_sp", ma) + "&" + database.Eq("field", nhan), Limit: lsThToiDa})
 	if err != nil {
 		return nil, false, err
 	}
-	if len(rows) >= lsNccToiDa {
+	if len(rows) >= lsThToiDa {
 		return nil, true, nil
 	}
 	for _, r := range rows {
@@ -518,7 +546,7 @@ func locChu(b *boChu, d, cur *omap.Map, giu bool) (*omap.Map, error) {
 			continue
 		}
 		cam := b.camSua(owner, it)
-		if !cam && col != "nha_cung_cap" {
+		if !cam && col != "thuong_hieu" {
 			continue
 		}
 		v := d.Val(lb)
@@ -534,7 +562,7 @@ func locChu(b *boChu, d, cur *omap.Map, giu bool) (*omap.Map, error) {
 		if bang {
 			continue
 		}
-		// N47: không chuyển sản phẩm người khác tạo sang NCC đang bị khoá với người này (NCC mới bị ẩn giá).
+		// mức theo thương hiệu: không chuyển sản phẩm người khác tạo sang thương hiệu chưa có mức "Thấy, có giá" với người này.
 		if cam || b.camSua(contracts.OwnerKey(contracts.OwnerUser(owner), moi), it) {
 			return nil, khongDuocSuaCua(nhanMucChu(col), owner)
 		}
@@ -555,6 +583,9 @@ func (s *Service) suaChu(ctx context.Context, a *actor.Actor, key, data any) (an
 	cur, err := s.GetDbProduct(ctx, key)
 	if err != nil {
 		return nil, err
+	}
+	if cur != nil && anDong(r, chuDong(cur)) { // thương hiệu mức "Ẩn": như không có sản phẩm (không ghi, không trả tên / mã)
+		return nil, apperr.New(loiKhongThaySP)
 	}
 	b := moiBoChu(r)
 	out, err := locChu(b, d, cur, false)
@@ -580,6 +611,9 @@ func (s *Service) luuChu(ctx context.Context, a *actor.Actor, data *omap.Map) (*
 	cur, err := s.dongTrung(ctx, data)
 	if err != nil {
 		return nil, err
+	}
+	if cur != nil && anDong(r, chuDong(cur)) { // trúng dòng thương hiệu mức "Ẩn": không cập nhật, không trả id
+		return nil, apperr.Forbidden(loiTrungDongAn)
 	}
 	b := moiBoChu(r)
 	out, err := locChu(b, data, cur, true)
@@ -643,6 +677,9 @@ func (s *Service) chanXoaChu(ctx context.Context, a *actor.Actor, cur *omap.Map)
 	if err != nil || r == nil {
 		return err
 	}
+	if anDong(r, chuDong(cur)) { // thương hiệu mức "Ẩn": như không có sản phẩm
+		return apperr.New("Không tìm thấy sản phẩm để xoá.")
+	}
 	if owner := chuDong(cur); moiBoChu(r).an(owner) != nil {
 		return khongXoaDoiMa(owner)
 	}
@@ -665,7 +702,7 @@ func (s *Service) chanYeuCauXoa(ctx context.Context, a *actor.Actor, list []any)
 		if err != nil {
 			return err
 		}
-		if cur == nil {
+		if cur == nil || anDong(r, chuDong(cur)) {
 			return apperr.NotFound("Không tìm thấy sản phẩm " + jsval.S(it.Val("maSP")) + " để yêu cầu xoá. Tải lại trang rồi thử lại.")
 		}
 		if owner := chuDong(cur); b.an(owner) != nil {
@@ -700,8 +737,14 @@ func (s *Service) chanBienTheChu(ctx context.Context, a *actor.Actor, cur *omap.
 		rows = append(rows, x...)
 	}
 	b := moiBoChu(r)
-	for _, x := range rows {
+	for i, x := range rows {
 		owner := chuDong(x)
+		if anDong(r, owner) { // thương hiệu mức "Ẩn": chính sản phẩm / id gửi lên -> như không có; sản phẩm khác trong nhóm cũ -> 403
+			if i == 0 || slices.ContainsFunc(list, func(id any) bool { return jsval.ToString(id) == jsval.ToString(x.Val("id")) }) {
+				return apperr.New(loiKhongThaySP)
+			}
+			return apperr.Forbidden("Nhóm biến thể có sản phẩm bạn không được xem nên không gom / bỏ biến thể được")
+		}
 		if b.an(owner) != nil {
 			return apperr.Forbidden("Bạn chưa được cấp quyền xem đủ " + spCua(owner) + " nên không gom / bỏ biến thể được")
 		}
@@ -723,6 +766,9 @@ func (s *Service) suaMucChu(ctx context.Context, a *actor.Actor, key any, item, 
 		return err
 	}
 	owner := chuDong(cur)
+	if anDong(r, owner) { // thương hiệu mức "Ẩn": như không có sản phẩm
+		return apperr.New(loiKhongThaySP)
+	}
 	if r.Has(owner) && r.Denied(tabChu, owner, item, "edit") {
 		return khongDuocSuaCua(nhan, owner)
 	}

@@ -38,6 +38,8 @@ type Deps struct {
 	Lines            contracts.LineReader     // dòng bóc tách (takeoff): nguồn của dòng đã lưu + phiếu thanh toán (owner_scope.go)
 	// Projects: dự án người xem thấy ở GET /projects, cho đường đọc gộp (service_overview.go); nil = đường đó báo lỗi (đóng)
 	Projects contracts.ProjectVisibility
+	// Shared: dự án Dezon được chia sẻ (projects): chỉ xem, không tạo đơn / phiếu đề xuất cho dự án đó; nil = không kiểm
+	Shared contracts.SharedProjectOpener
 }
 
 // Service: nghiệp vụ mua hàng.
@@ -54,6 +56,7 @@ type Service struct {
 	works   contracts.WorkItemLister // nil + người xem có luật = dòng cần tra công tác bị ẩn giá (đóng)
 	lines   contracts.LineReader     // nil + người xem có luật = dòng hàng của dự án / phiếu thanh toán bị ẩn giá (đóng)
 	projs   contracts.ProjectVisibility
+	shared  contracts.SharedProjectOpener
 	http    *http.Client
 	now     func() time.Time // Date.now() / new Date()
 	rnd     func() float64   // Math.random()
@@ -71,7 +74,7 @@ func New(d Deps) *Service {
 		hc = &http.Client{Timeout: 300 * time.Second}
 	}
 	return &Service{access: d.Access, repo: repo, db: d.DB, cfg: d.Cfg, pn: d.PurchaseNotifier, notify: d.Notifier, users: d.Users,
-		auditor: d.Auditor, catalog: d.Catalog, works: d.WorkItems, lines: d.Lines, projs: d.Projects,
+		auditor: d.Auditor, catalog: d.Catalog, works: d.WorkItems, lines: d.Lines, projs: d.Projects, shared: d.Shared,
 		http: hc, now: time.Now, rnd: rand.Float64}
 }
 

@@ -15,9 +15,19 @@ type CustomRoleReader interface {
 
 // StaffRoleChecker - chủ: access. Gọi từ users khi quản trị công ty xếp nhân viên vào nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên).
 //
-//   - CheckStaffRole: quyền của vai trò roleID trong phạm vi công ty của a không vượt quyền của a (super luôn được), không thì 403.
+//   - CheckStaffRole: quyền của vai trò roleID trong phạm vi công ty của a không vượt quyền của a (super luôn được), không thì 403;
+//     vai trò không dùng cho loại công ty của a (super bỏ qua) -> 400.
 type StaffRoleChecker interface {
 	CheckStaffRole(ctx context.Context, a *actor.Actor, roleID string) error
+}
+
+// RoleCompanyChecker - chủ: access. Gọi từ users khi gắn tài khoản vào vai trò tự tạo ở một công ty (super tạo / kéo thả tài khoản,
+// quản trị công ty xếp nhóm quyền phòng ban), kể cả khi kéo tài khoản sang công ty khác mà vẫn giữ vai trò.
+//
+//   - CheckRoleCompany: loại của công ty companyID (cong_ty.phan_loai) thuộc danh sách loại công ty của vai trò roleID (rỗng = mọi
+//     loại), không thì 400. roleID / companyID rỗng hoặc công ty không có -> nil; vai trò không có -> 404.
+type RoleCompanyChecker interface {
+	CheckRoleCompany(ctx context.Context, roleID, companyID string) error
 }
 
 // UserAccessDropper - chủ: access. Gọi từ users khi tài khoản rời một công ty (kéo sang công ty khác / sang "Chưa thuộc công ty"):

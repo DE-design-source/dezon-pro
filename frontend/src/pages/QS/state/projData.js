@@ -4,7 +4,7 @@
    đổi dự án thì đẩy nốt hàng đợi của dự án cũ trước. Giá trị hiện hành nằm ở store.projData;
    pdSeq tăng mỗi lần nạp -> tab nào giữ bản dựng tạm (vd kế hoạch thanh toán Mua hàng) thì bỏ đi và đọc lại. */
 import * as api from '../api/qsApi'
-import { getState, setState, toast } from './store'
+import { getState, isSharedProj, setState, SHARE_RO_MSG, toast } from './store'
 import { isAbort } from '../api/http'
 
 export const PD_CTY_KEYS = { ptInfo: 1, bgOrg: 1 }
@@ -18,17 +18,23 @@ let pdCanh = null
 let pdDang = null
 let pdLoi = 0
 let pdAn = null      // _an của lần nạp đang dùng
+let pdRo = null      // dự án Dezon chỉ xem đã báo "không lưu" (báo 1 lần / dự án)
 
 /* Đăng xuất / đổi công ty: bỏ trạng thái nạp (hàng đợi đã được flush trước đó) */
 export function projDataReset_() {
   clearTimeout(pdTimer); pdTimer = null
-  pdQueue = {}; pdCanh = null; pdDang = null; pdLoi = 0; pdAn = null
+  pdQueue = {}; pdCanh = null; pdDang = null; pdLoi = 0; pdAn = null; pdRo = null
 }
 
 export function projDataSet_(khoa, val) {
   const S = getState()
   setState(s => ({ projData: { ...s.projData, [khoa]: val } }))
   if (!S.cur || !S.cur.maDA) return
+  // Dự án của Dezon được chia sẻ: chỉ xem, không gửi lên máy chủ (khoá theo công ty '__cty' vẫn là của công ty mình)
+  if (isSharedProj(S.cur) && !PD_CTY_KEYS[khoa]) {
+    if (pdRo !== S.cur.maDA) { pdRo = S.cur.maDA; toast(SHARE_RO_MSG) }
+    return
+  }
   /* Dữ liệu dự án CHƯA tải xong (hoặc lần tải bị lỗi): giá trị đang có dựng từ mặc định rỗng — lưu lúc này sẽ ĐÈ MẤT
      cấu hình thật trên máy chủ. Không lưu, báo 1 lần và tải lại. */
   if (S.pdOk !== S.cur.maDA) {

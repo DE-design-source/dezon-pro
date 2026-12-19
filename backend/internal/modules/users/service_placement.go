@@ -37,6 +37,19 @@ func (s *Service) SetUserAccessDropper(d contracts.UserAccessDropper) { s.droppe
 // SetStaffRoleChecker: users <- access (quản trị công ty xếp nhân viên vào nhóm quyền phòng ban).
 func (s *Service) SetStaffRoleChecker(c contracts.StaffRoleChecker) { s.staffRoles = c }
 
+// SetRoleCompanyChecker: users <- access (vai trò tự tạo chỉ gắn được ở công ty có loại thuộc loại công ty của vai trò).
+func (s *Service) SetRoleCompanyChecker(c contracts.RoleCompanyChecker) { s.roleCompany = c }
+
+// roleCompanyOK: vai trò roleID gắn được ở công ty ctID (theo loại công ty); roleID / ctID rỗng (tài khoản chưa thuộc công ty) hoặc
+// chưa nối access -> nil.
+func (s *Service) roleCompanyOK(ctx context.Context, roleID, ctID any) error {
+	rid, cid := jsval.StrOr(roleID, ""), jsval.StrOr(ctID, "")
+	if s.roleCompany == nil || rid == "" || cid == "" {
+		return nil
+	}
+	return s.roleCompany.CheckRoleCompany(ctx, rid, cid)
+}
+
 func superOnly(a *actor.Actor) error {
 	if !a.IsSuper() {
 		return apperr.Forbidden(msgSuperOnly)
@@ -183,6 +196,9 @@ func (s *Service) CreatePlaced(ctx context.Context, a *actor.Actor, data *omap.M
 	if err != nil {
 		return nil, err
 	}
+	if err := s.roleCompanyOK(ctx, roleID, ctID); err != nil {
+		return nil, err
+	}
 	if ctID != nil {
 		if username, err = ctUsername(username, maOf(ct)); err != nil {
 			return nil, apperr.BadRequest(msgUsername)
@@ -294,6 +310,12 @@ func (s *Service) Placement(ctx context.Context, a *actor.Actor, id any, data *o
 	link := roleIDChange && roleID != nil && !move
 	if !move && !roleChange && !roleIDChange {
 		return omap.Of("user", s.UserOut(u)), nil
+	}
+	// gắn vai trò mới, hoặc kéo sang công ty khác mà vẫn giữ vai trò: công ty đích phải đúng loại của vai trò
+	if move || roleIDChange {
+		if err := s.roleCompanyOK(ctx, roleID, newCt); err != nil {
+			return nil, err
+		}
 	}
 	patch := omap.New()
 	if roleChange {
