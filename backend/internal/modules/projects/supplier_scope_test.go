@@ -14,7 +14,7 @@ import (
 
 var _ contracts.ProjectVisibility = (*Service)(nil)
 
-// coCo: luật có HidesRow và cờ tài khoản nhà cung cấp như access.ownerRules.
+// coCo: luật có HidesRow và SupplierAccount (mức mặc định "Ẩn") như access.ownerRules.
 type coCo struct {
 	statHider
 	seller bool
@@ -23,22 +23,24 @@ type coCo struct {
 func (c coCo) HidesRow(owner string) bool { return c.seller && c.statHider.HidesRow(owner) }
 func (c coCo) SupplierAccount() bool      { return c.seller }
 
-// VisibleProjects = đúng danh sách GetProjectsFor (mã, tên, tên bản nháp, thứ tự) với mọi loại tài khoản; supplier chỉ bật với tài khoản
-// nhà cung cấp; lỗi đọc quyền trả nguyên.
+// VisibleProjects = đúng danh sách GetProjectsFor (mã, tên, tên bản nháp, thứ tự) với mọi loại tài khoản; supplier (lọc dự án) chỉ
+// bật khi mức mặc định là "Ẩn"; mặc định "Thấy" có mức riêng từng thương hiệu vẫn thấy mọi dự án, kể cả dự án chưa có dòng; lỗi đọc
+// quyền trả nguyên.
 func TestVisibleProjects(t *testing.T) {
 	all := itemAccess{tabs: "*"}
-	h := statHider{fakeNcc{viewer: "nv1", open: map[string]bool{"ncc-a": true}}}
+	h := statHider{fakeNcc{viewer: "nv1", open: map[string]bool{"hãng a": true}}}
+	const het = "A0,B0,C0,D0,P,H"
 	for _, c := range []struct {
 		ten      string
 		acc      contracts.AccessChecker
 		supplier bool
 		want     string
 	}{
-		{"không nối quyền", nil, false, ""},
-		{"không có luật", all, false, ""},
-		{"nhân viên có luật giá", statAccess{itemAccess: all, rules: coCo{h, false}}, false, ""},
-		{"tài khoản nhà cung cấp", statAccess{itemAccess: all, rules: coCo{h, true}}, true, "A0,D0"},
-		{"luật không khai cờ: đóng", statAccess{itemAccess: all, rules: h}, true, "A0,D0"},
+		{"không nối quyền", nil, false, het},
+		{"không có luật", all, false, het},
+		{"mặc định Thấy, có mức riêng", statAccess{itemAccess: all, rules: coCo{h, false}}, false, het},
+		{"mặc định Ẩn", statAccess{itemAccess: all, rules: coCo{h, true}}, true, "A0,D0"},
+		{"luật không khai mặc định: không lọc", statAccess{itemAccess: all, rules: h}, false, het},
 	} {
 		s, _, r, _ := statSvc(t, c.acc, 1)
 		r.projects[3].Set("nguoi_tao", "NV1") // D0: người xem tự tạo, chưa có dòng
@@ -79,4 +81,21 @@ type loiLuat struct {
 
 func (l loiLuat) OwnerRules(context.Context, *actor.Actor, string) (contracts.OwnerRules, error) {
 	return nil, l.loi
+}
+
+// Mặc định "Ẩn": bootstrap với mã dự án không được thấy trả lines rỗng như dự án không có (không lộ dòng qua đoán mã); dự án được
+// thấy vẫn có dòng.
+func TestBootstrapHiddenProject(t *testing.T) {
+	all := itemAccess{tabs: "*"}
+	h := statHider{fakeNcc{viewer: "nv1", open: map[string]bool{"hãng a": true}}}
+	s, _, _, _ := statSvc(t, statAccess{itemAccess: all, rules: coCo{h, true}}, 1)
+	for ma, co := range map[string]bool{"A0": true, "B0": false} {
+		out, err := s.BootstrapFor(kdCtx(), kdStaff(), ma)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(jsval.AsArray(out.Val("lines"))); (n > 0) != co {
+			t.Errorf("%s: %d dòng, muốn có dòng = %v", ma, n, co)
+		}
+	}
 }

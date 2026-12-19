@@ -210,6 +210,11 @@ func (s *Service) coverOwnerCov(ctx context.Context, a *actor.Actor, maDA any, o
 
 // BuildCoverFromTemplateFor: BuildCoverFromTemplate cho người xem a (dòng của hạng mục bị ẩn và dòng bị ẩn giá theo người tạo không cộng).
 func (s *Service) BuildCoverFromTemplateFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error) {
+	if ctx2, sh, ok, err := s.openShared(ctx, a, maDA); err != nil {
+		return nil, err
+	} else if ok { // dự án Dezon được chia sẻ (shared.go)
+		return s.sharedCover(ctx, ctx2, a, sh, maDA, true)
+	}
 	cr, ow, err := s.coverRules(ctx, a)
 	if err != nil {
 		return nil, err
@@ -235,6 +240,11 @@ func (s *Service) BuildCoverFromTemplateFor(ctx context.Context, a *actor.Actor,
 
 // GetCoverOrInitFor: GetCoverOrInit cho người xem a.
 func (s *Service) GetCoverOrInitFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error) {
+	if ctx2, sh, ok, err := s.openShared(ctx, a, maDA); err != nil {
+		return nil, err
+	} else if ok { // dự án Dezon được chia sẻ (shared.go)
+		return s.sharedCover(ctx, ctx2, a, sh, maDA, false)
+	}
 	cr, ow, err := s.coverRules(ctx, a)
 	if err != nil {
 		return nil, err
@@ -264,6 +274,9 @@ func (s *Service) GetCoverOrInitFor(ctx context.Context, a *actor.Actor, maDA an
 // bị ẩn hoặc dòng bị ẩn giá theo người tạo giữ chi phí đang lưu; kết quả bỏ mục bị ẩn, chi phí đã trừ như GetCoverOrInitFor.
 // rows sai kiểu / có phần tử null: để hàm lõi báo đúng lỗi cũ.
 func (s *Service) SaveCoverFor(ctx context.Context, a *actor.Actor, maDA, rows any) ([]any, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil { // dự án Dezon được chia sẻ: chỉ xem
+		return nil, err
+	}
 	cr, ow, err := s.coverRules(ctx, a)
 	if err != nil {
 		return nil, err

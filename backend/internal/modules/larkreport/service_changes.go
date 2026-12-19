@@ -92,9 +92,19 @@ func (s *Service) Changes(ctx context.Context, a *actor.Actor, da, spid, fromS, 
 		if pc == nil {
 			return nil, apperr.NotFound(msgChgNoSP)
 		}
+		lv, err := s.chgDezonLevel(ctx, co, pc)
+		if err != nil {
+			return nil, err
+		}
+		if lv == "hidden" { // sản phẩm kho chung, thương hiệu Dezon mức "Ẩn" với công ty: như không có sản phẩm
+			return nil, apperr.NotFound(msgChgNoSP)
+		}
 		title = pc.Title
 		if list, title, err = s.chgCutProduct(ctx, a, repo, pc); err != nil {
 			return nil, err
+		}
+		if lv == "view" { // mức "Thấy, không giá": ẩn chi tiết mọi dòng đổi giá
+			list = chgHideGia(list)
 		}
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].At.After(list[j].At) })
@@ -311,6 +321,37 @@ func chgPriceLike(field, col string) bool {
 		strings.HasPrefix(col, "gia_") || strings.Contains(col, "_gia")
 }
 
+// chgDezonLevel: mức thương hiệu Dezon (contracts.DezonShare.ProductLevel: cao hơn giữa Danh sách sản phẩm và Bóc tách) của sản
+// phẩm kho chung pc với công ty đang xem co; sản phẩm của chính công ty, chưa nối Share, không có cấu hình -> "price". Đọc trước mọi
+// việc khác (công ty hiện hành của ctx).
+func (s *Service) chgDezonLevel(ctx context.Context, co string, pc *ProductChanges) (string, error) {
+	if s.share == nil || pc.CompanyID == co {
+		return "price", nil
+	}
+	sh, err := s.share.ShareOf(ctx)
+	if err != nil {
+		return "", err
+	}
+	return sh.ProductLevel(pc.Brand), nil
+}
+
+// chgHideGia: bản sao list đã ẩn chi tiết các dòng đổi giá (nhóm số nhạy cảm, ba giá, trường có vẻ là giá).
+func chgHideGia(list []Change) []Change {
+	gia := map[string]bool{}
+	for _, g := range chgGiaSP {
+		gia[g] = true
+	}
+	out := make([]Change, len(list))
+	for i, c := range list {
+		col := chgCol(c.field)
+		if chgNhayCam[col] != 0 || gia[chgItem(col)] || chgPriceLike(c.field, col) {
+			c.Detail, c.Hidden = "", true
+		}
+		out[i] = c
+	}
+	return out
+}
+
 // chgCutProduct: ẩn chi tiết các dòng lịch sử người xem không được thấy; tên = mã SP bị ẩn -> tên rỗng.
 func (s *Service) chgCutProduct(ctx context.Context, a *actor.Actor, repo ChangesRepo, pc *ProductChanges) ([]Change, string, error) {
 	title := pc.Title
@@ -341,6 +382,9 @@ func (s *Service) chgCutProduct(ctx context.Context, a *actor.Actor, repo Change
 		return nil, "", err
 	}
 	if rules != nil {
+		if h, ok := rules.(rowHider); ok && h.HidesRow(pc.Owner) { // thương hiệu mức "Ẩn": như không có sản phẩm
+			return nil, "", apperr.NotFound(msgChgNoSP)
+		}
 		if rules.Denied("sanpham", pc.Owner, "ma_sp", "view") {
 			bo["ma_sp"] = true
 		}

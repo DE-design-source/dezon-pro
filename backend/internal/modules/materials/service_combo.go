@@ -41,7 +41,12 @@ func joinIDs(ids []any) string { // ids.join(',')
 }
 
 // GetCombo = getCombo (S:806-836): đối tác combo của 1 sản phẩm, gộp HAI chiều (chiều xuôi được ưu tiên nếu trùng).
+// Sản phẩm đi kèm thuộc kho chung Dezon theo mức thương hiệu của công ty (dezon_share.go): hidden bỏ, view ẩn giá.
 func (s *Service) GetCombo(ctx context.Context, key any) ([]any, error) {
+	sh, err := s.shareOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	cur, err := s.GetDbProduct(ctx, key)
 	if err != nil {
 		return nil, err
@@ -111,7 +116,14 @@ func (s *Service) GetCombo(ctx context.Context, key any) ([]any, error) {
 		if r == nil {
 			continue
 		}
+		lv := mucDongChung(ctx, sh, r)
+		if lv == "hidden" {
+			continue
+		}
 		o := prodToObj(r)
+		if lv == "view" {
+			o = catSP(o, giaChiaSe)
+		}
 		o.Set("comboSL", x.sl).Set("comboGhiChu", x.gc).Set("comboId", x.rowID)
 		o.Set("comboNguoc", x.nguoc) // liên kết được đặt từ phía sản phẩm kia
 		if x.nguoc {
@@ -394,6 +406,9 @@ func (s *Service) SetBienThe(ctx context.Context, a *actor.Actor, key any, ids a
 		return nil, apperr.New("Danh sách biến thể không hợp lệ (thiếu id) — không thay đổi nhóm. Tải lại trang rồi thử lại.")
 	}
 	cu := jsval.Trim(jsval.S(cur.Val("nhom_bt")))
+	if err := s.chanBienThePhamVi(ctx, a, cur, cu, list); err != nil { // phạm vi danh mục theo tài khoản (N60)
+		return nil, err
+	}
 	if err := s.chanBienTheChu(ctx, a, cur, cu, list); err != nil {
 		return nil, err
 	}
@@ -478,6 +493,12 @@ func (s *Service) SetComboGated(ctx context.Context, a *actor.Actor, key any, it
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
 	}
+	if err := s.chanSuaPhamVi(ctx, a, key); err != nil { // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+		return nil, err
+	}
+	if err := s.chanComboPhamVi(ctx, a, key, items); err != nil {
+		return nil, err
+	}
 	if err := s.suaMuc(ctx, a, key, "combo", "Sản phẩm đi kèm (combo)"); err != nil {
 		return nil, err
 	}
@@ -492,6 +513,9 @@ func (s *Service) SetBienTheGated(ctx context.Context, a *actor.Actor, key any, 
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
+	}
+	if err := s.chanSuaPhamVi(ctx, a, key); err != nil { // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+		return nil, err
 	}
 	if err := s.suaMuc(ctx, a, key, "variants", "Biến thể"); err != nil {
 		return nil, err

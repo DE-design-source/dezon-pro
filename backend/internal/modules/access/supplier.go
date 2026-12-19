@@ -1,13 +1,14 @@
 package access
 
-// Giới hạn xem giá theo nhà cung cấp (N47, bảng access_supplier_scopes - migration 0079): quản trị viên chọn mỗi tài khoản nhân
-// viên / Admin phụ được xem GIÁ của sản phẩm thuộc nhà cung cấp nào (trường nha_cung_cap; "" = "Chưa ghi NCC"), hoặc "Tất cả".
-// Không có dòng = chưa mở nhà cung cấp nào: chỉ thấy giá sản phẩm do chính mình tạo. Admin công ty và super không bị giới hạn.
-// Áp qua contracts.OwnerRules (owner.go): khoá chủ của sản phẩm là contracts.OwnerKey(người tạo, nhà cung cấp); nhà cung cấp
-// chưa mở + người tạo khác người xem -> bỏ Xem nhóm giá của tab sanpham, bỏ Sửa nha_cung_cap (không tự đổi NCC để mở giá).
-// Dòng lưu: {cong_ty_id, tai_khoan_id, tat_ca_ncc, ds_ncc, tai_khoan_ncc}; route GET / PUT /api/v1/users/:id/supplier-access.
-// tai_khoan_ncc (migration 0084, phiếu IT #103-#106, #108): tài khoản nhà cung cấp chỉ THẤY sản phẩm của nhà cung cấp đã mở
-// (hoặc do mình tạo) và dự án do mình tạo / có dòng của các nhà cung cấp đó (ownerRules.HidesRow, materials + projects).
+// Phân quyền 3 mức theo thương hiệu (thay "Giá theo nhà cung cấp" N47; bảng access_supplier_scopes, migration 0079 / 0084 / 0093):
+// quản trị viên đặt cho mỗi tài khoản nhân viên / Admin phụ mức xem sản phẩm theo thương hiệu (trường thuong_hieu; "" = "Chưa ghi
+// thương hiệu"): hidden (Ẩn: không thấy sản phẩm), view (Thấy, không giá), price (Thấy, có giá). Mỗi tài khoản có 1 mức mặc định
+// (thương hiệu không đặt riêng, kể cả thương hiệu thêm sau) + mức riêng từng thương hiệu. Không có dòng = mặc định view.
+// Sản phẩm do chính người xem tạo luôn thấy cả giá. Admin công ty, super, Mod Dezon Pro không bị giới hạn.
+// Áp qua contracts.OwnerRules (owner.go): khoá chủ của sản phẩm là contracts.OwnerKey(người tạo, thương hiệu); mức < price ->
+// bỏ Xem nhóm giá của tab sanpham, bỏ Sửa thuong_hieu (không tự đổi thương hiệu để mở giá); mức hidden -> HidesRow (bỏ cả dòng).
+// Dòng lưu: {cong_ty_id, tai_khoan_id, muc_mac_dinh, muc_thuong_hieu: {"<tên>": "<mức>"}}; route GET / PUT /api/v1/users/:id/brand-access.
+// Cột cũ tat_ca_ncc, ds_ncc, tai_khoan_ncc: deprecated từ 0093, không đọc / ghi nữa.
 
 import (
 	"context"
@@ -24,123 +25,75 @@ import (
 	"qspro-backend/internal/shared/reqcache"
 )
 
-// Thông báo lỗi của giá theo nhà cung cấp.
+// Thông báo lỗi của mức xem theo thương hiệu.
 const (
-	msgNccShape     = `Giá theo nhà cung cấp phải có dạng {"all": true | false, "suppliers": ["tên nhà cung cấp", ...], "supplierAccount": true | false}`
-	msgNccAdmin     = "Giới hạn giá theo nhà cung cấp chỉ áp cho nhân viên và Admin phụ"
-	msgNccMig       = "Chưa có bảng giá theo nhà cung cấp (migration 0079_access_supplier_scopes). "
-	msgNccTooMany   = "Quá nhiều nhà cung cấp (tối đa 2000)"
-	msgNccExceed    = "Bạn chỉ mở được giá của nhà cung cấp trong phạm vi của mình: "
-	msgNccAllExceed = "Bạn chưa được xem giá của mọi nhà cung cấp nên không mở được Tất cả nhà cung cấp"
-	nccEmptyLabel   = "Chưa ghi NCC"        // tên hiển thị của mục "" (sản phẩm chưa ghi nhà cung cấp)
-	nccAllLabel     = "Tất cả nhà cung cấp" // cho câu báo lỗi vượt quyền
-	nccMax          = 2000
+	msgBrandShape     = `Thương hiệu được xem phải có dạng {"defaultLevel": "hidden" | "view" | "price", "brands": [{"name": "tên thương hiệu", "level": "hidden" | "view" | "price"}]}`
+	msgBrandAdmin     = "Mức xem theo thương hiệu chỉ áp cho nhân viên và Admin phụ"
+	msgBrandMig       = "Chưa có cột mức xem theo thương hiệu (migration 0093_access_brand_levels). "
+	msgBrandTooMany   = "Quá nhiều thương hiệu (tối đa 2000)"
+	msgBrandExceed    = "Bạn chỉ cấp được mức xem thương hiệu trong phạm vi của mình: "
+	brandEmptyLabel   = "Chưa ghi thương hiệu" // tên hiển thị của mục "" (sản phẩm chưa ghi thương hiệu)
+	brandDefaultLabel = "Mức mặc định"         // cho câu báo lỗi vượt quyền ở mức mặc định
+	brandMax          = 2000
 )
 
 const (
-	nccModule   = "qs"
-	nccTab      = "sanpham"
-	nccCacheKey = "access.ncc:"
+	brandModule   = "qs"
+	brandTab      = "sanpham"
+	brandCacheKey = "access.brand:"
 )
 
-// nccGia: mục nhóm giá của tab sanpham bị ẩn khi nhà cung cấp chưa mở; nccItem: mục nhà cung cấp (bị bỏ Sửa).
-var nccGia = map[string]bool{"gia_ban_le": true, "ck_dai_ly_pct": true, "giaDaiLy": true, "gia_ban_bo_nguon": true}
+// brandGia: mục nhóm giá của tab sanpham bị ẩn khi mức < price; brandItem: mục thương hiệu (bị bỏ Sửa cùng điều kiện).
+var brandGia = map[string]bool{"gia_ban_le": true, "ck_dai_ly_pct": true, "giaDaiLy": true, "gia_ban_bo_nguon": true}
 
-const nccItem = "nha_cung_cap"
+const brandItem = "thuong_hieu"
 
-// nccNorm: dạng so sánh tên nhà cung cấp: NFC (dấu tiếng Việt dựng sẵn / tổ hợp như nhau), gộp khoảng trắng, chữ thường.
+// level: mức xem theo thương hiệu, thứ tự hidden < view < price.
+type level int8
+
+const (
+	lvHidden level = iota
+	lvView
+	lvPrice
+)
+
+var (
+	levelKeys   = [...]string{"hidden", "view", "price"}
+	levelLabels = [...]string{"Ẩn", "Thấy, không giá", "Thấy, có giá"}
+)
+
+func parseLevel(v any) (level, bool) {
+	s, _ := v.(string)
+	for i, k := range levelKeys {
+		if s == k {
+			return level(i), true
+		}
+	}
+	return lvView, false
+}
+
+// nccNorm: dạng so sánh tên thương hiệu: NFC (dấu tiếng Việt dựng sẵn / tổ hợp như nhau), gộp khoảng trắng, chữ thường.
 func nccNorm(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(norm.NFC.String(s)), " "))
 }
 
 func nccLabel(s string) string {
 	if s == "" {
-		return nccEmptyLabel
+		return brandEmptyLabel
 	}
 	return s
 }
 
-// nccScope: giới hạn của 1 người xem: viewer = username chữ thường, open = nhà cung cấp đã mở (nccNorm).
-type nccScope struct {
-	viewer string
-	open   map[string]bool
-	seller bool // tài khoản nhà cung cấp: bỏ hẳn dòng sản phẩm bị ẩn giá (ownerRules.HidesRow)
+// nccLess: thứ tự hiển thị: theo dạng so sánh, rồi theo cách viết.
+func nccLess(x, y string) bool {
+	a, b := nccNorm(x), nccNorm(y)
+	if a != b {
+		return a < b
+	}
+	return x < y
 }
 
-// hides: khoá chủ key là của sản phẩm (contracts.OwnerNcc), người tạo khác người xem, nhà cung cấp chưa mở.
-func (n *nccScope) hides(key string) bool {
-	if n == nil {
-		return false
-	}
-	ncc, ok := contracts.OwnerNcc(key)
-	if !ok {
-		return false
-	}
-	if n.viewer != "" && ownerKey(contracts.OwnerUser(key)) == n.viewer {
-		return false
-	}
-	return !n.open[nccNorm(ncc)]
-}
-
-// denied: luật nhà cung cấp của Denied (action đã chuẩn hoá, "" -> "view").
-func (n *nccScope) denied(tab, key, item, action string) bool {
-	if tab != nccTab || (!nccGia[item] && (item != nccItem || action != "edit")) {
-		return false
-	}
-	return n.hides(key)
-}
-
-// nccRow: phạm vi đã lưu của 1 tài khoản; has = có dòng.
-type nccRow struct {
-	has, all bool
-	seller   bool // tai_khoan_ncc
-	list     []string
-	open     map[string]bool
-}
-
-// nccState: phạm vi của tài khoản uid ở công ty ct (bộ đệm theo request). Không có kho -> không giới hạn (all).
-// Chưa migrate 0079 -> lỗi msgNccMig; lỗi khác trả nguyên.
-func (s *Service) nccState(ctx context.Context, uid, ct string) (nccRow, error) {
-	if s.ncc == nil {
-		return nccRow{all: true}, nil
-	}
-	key := nccCacheKey + uid + "|" + ct
-	if v, ok := reqcache.Get(ctx, key); ok {
-		return v.(nccRow), nil
-	}
-	r, err := s.ncc.SupplierScope(ctx, ct, uid)
-	if err != nil {
-		return nccRow{}, nccMigErr(err)
-	}
-	out := nccRow{open: map[string]bool{}}
-	if r != nil {
-		out.has, out.all, out.seller = true, r.Val("tat_ca_ncc") == true, r.Val("tai_khoan_ncc") == true
-		arr, _ := r.Val("ds_ncc").([]any)
-		raw := make([]string, 0, len(arr))
-		for _, x := range arr {
-			if str, ok := x.(string); ok {
-				raw = append(raw, str)
-			}
-		}
-		out.list = nccClean(raw)
-		for _, x := range out.list {
-			out.open[nccNorm(x)] = true
-		}
-	}
-	reqcache.Set(ctx, key, out)
-	return out, nil
-}
-
-// nccOfActor: phạm vi của người đang đăng nhập. Mod của Dezon Pro: không giới hạn theo nhà cung cấp (không có màn hình cấp riêng cho
-// Mod ở từng công ty) - giá vốn / giá NCC vẫn theo mục nhỏ của vai trò.
-func (s *Service) nccOfActor(ctx context.Context, a *actor.Actor) (nccRow, error) {
-	if a.Mod {
-		return nccRow{all: true}, nil
-	}
-	return s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
-}
-
-// nccClean: bỏ khoảng trắng đầu cuối, bỏ lặp (không phân biệt hoa thường, giữ cách viết gặp trước), "" đứng đầu, còn lại theo chữ thường.
+// nccClean: bỏ khoảng trắng đầu cuối, bỏ lặp (theo nccNorm, giữ cách viết gặp trước), "" đứng đầu, còn lại theo chữ thường.
 func nccClean(in []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
@@ -153,13 +106,7 @@ func nccClean(in []string) []string {
 		seen[k] = true
 		out = append(out, x)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := nccNorm(out[i]), nccNorm(out[j])
-		if a != b {
-			return a < b
-		}
-		return out[i] < out[j]
-	})
+	sort.SliceStable(out, func(i, j int) bool { return nccLess(out[i], out[j]) })
 	return out
 }
 
@@ -171,34 +118,180 @@ func strsOut(in []string) []any {
 	return out
 }
 
-// SupplierAccess: giá theo nhà cung cấp của tài khoản id -> {all, suppliers, options} (options: nhà cung cấp đang có trên sản
-// phẩm của công ty, "" đứng đầu). Tài khoản admin công ty / super: all = true (không giới hạn). Ai xem được: như GET /users/:id/access.
-func (s *Service) SupplierAccess(ctx context.Context, a *actor.Actor, id string) (*omap.Map, error) {
+// brandEntry: mức riêng của 1 thương hiệu (tên đã bỏ khoảng trắng đầu cuối).
+type brandEntry struct {
+	name string
+	lv   level
+}
+
+// brandRow: mức đã tính của 1 tài khoản: has = có dòng lưu; levels: nccNorm(tên) -> mức riêng (khác def); list: mục riêng theo thứ tự hiển thị.
+type brandRow struct {
+	has    bool
+	def    level
+	levels map[string]level
+	list   []brandEntry
+}
+
+// newBrandRow: entries đã bỏ lặp (brandDedup); bỏ mục bằng mặc định, xếp theo nccLess.
+func newBrandRow(def level, entries []brandEntry) brandRow {
+	out := brandRow{def: def, levels: map[string]level{}}
+	for _, e := range entries {
+		if e.lv == def {
+			continue
+		}
+		out.levels[nccNorm(e.name)] = e.lv
+		out.list = append(out.list, e)
+	}
+	sort.SliceStable(out.list, func(i, j int) bool { return nccLess(out.list[i].name, out.list[j].name) })
+	return out
+}
+
+// brandDedup: bỏ khoảng trắng đầu cuối, lặp tên (theo nccNorm) -> giữ mục sau cùng.
+func brandDedup(in []brandEntry) []brandEntry {
+	at := map[string]int{}
+	out := []brandEntry{}
+	for _, e := range in {
+		e.name = strings.TrimSpace(e.name)
+		k := nccNorm(e.name)
+		if i, ok := at[k]; ok {
+			out[i] = e
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, e)
+	}
+	return out
+}
+
+// of: mức của thương hiệu brand.
+func (b brandRow) of(brand string) level {
+	if lv, ok := b.levels[nccNorm(brand)]; ok {
+		return lv
+	}
+	return b.def
+}
+
+// free: không giới hạn gì (mặc định price, không có mục riêng).
+func (b brandRow) free() bool { return b.def == lvPrice && len(b.levels) == 0 }
+
+// levelsOut: dạng lưu {"<tên>": "<mức>"} theo thứ tự hiển thị.
+func (b brandRow) levelsOut() *omap.Map {
+	out := omap.New()
+	for _, e := range b.list {
+		out.Set(e.name, levelKeys[e.lv])
+	}
+	return out
+}
+
+// listOut: dạng trả client [{name, level}].
+func (b brandRow) listOut() []any {
+	out := make([]any, len(b.list))
+	for i, e := range b.list {
+		out[i] = omap.Of("name", e.name, "level", levelKeys[e.lv])
+	}
+	return out
+}
+
+// brandScope: giới hạn của 1 người xem: viewer = username chữ thường.
+type brandScope struct {
+	viewer string
+	row    brandRow
+}
+
+// levelOf: mức áp cho dòng có khoá chủ key: khoá không phải của sản phẩm (contracts.OwnerBrand) / sản phẩm do người xem tạo -> price.
+func (n *brandScope) levelOf(key string) level {
+	if n == nil {
+		return lvPrice
+	}
+	brand, ok := contracts.OwnerBrand(key)
+	if !ok || (n.viewer != "" && ownerKey(contracts.OwnerUser(key)) == n.viewer) {
+		return lvPrice
+	}
+	return n.row.of(brand)
+}
+
+// hidesPrice: dòng bị ẩn giá (mức < price).
+func (n *brandScope) hidesPrice(key string) bool { return n.levelOf(key) < lvPrice }
+
+// hidesRow: dòng bị bỏ hẳn (mức hidden).
+func (n *brandScope) hidesRow(key string) bool { return n.levelOf(key) == lvHidden }
+
+// denied: luật thương hiệu của Denied (action đã chuẩn hoá, "" -> "view").
+func (n *brandScope) denied(tab, key, item, action string) bool {
+	if tab != brandTab || (!brandGia[item] && (item != brandItem || action != "edit")) {
+		return false
+	}
+	return n.hidesPrice(key)
+}
+
+// brandState: mức của tài khoản uid ở công ty ct (bộ đệm theo request). Không có kho -> không giới hạn (price).
+// Chưa migrate 0093 -> lỗi msgBrandMig; lỗi khác trả nguyên.
+func (s *Service) brandState(ctx context.Context, uid, ct string) (brandRow, error) {
+	if s.brands == nil {
+		return brandRow{def: lvPrice}, nil
+	}
+	key := brandCacheKey + uid + "|" + ct
+	if v, ok := reqcache.Get(ctx, key); ok {
+		return v.(brandRow), nil
+	}
+	r, err := s.brands.BrandScope(ctx, ct, uid)
+	if err != nil {
+		return brandRow{}, brandMigErr(err)
+	}
+	out := newBrandRow(lvView, nil)
+	if r != nil {
+		def, _ := parseLevel(r.Val("muc_mac_dinh")) // CHECK của 0093 giữ giá trị hợp lệ; lạ -> view
+		var entries []brandEntry
+		if m, ok := r.Val("muc_thuong_hieu").(*omap.Map); ok {
+			for _, k := range m.Keys() {
+				if lv, ok := parseLevel(m.Val(k)); ok {
+					entries = append(entries, brandEntry{k, lv})
+				}
+			}
+		}
+		out = newBrandRow(def, brandDedup(entries))
+		out.has = true
+	}
+	reqcache.Set(ctx, key, out)
+	return out, nil
+}
+
+// brandOfActor: mức của người đang đăng nhập. Mod của Dezon Pro: không giới hạn theo thương hiệu (không có màn hình cấp riêng cho
+// Mod ở từng công ty) - giá vốn / giá NCC vẫn theo mục nhỏ của vai trò.
+func (s *Service) brandOfActor(ctx context.Context, a *actor.Actor) (brandRow, error) {
+	if a.Mod {
+		return brandRow{def: lvPrice}, nil
+	}
+	return s.brandState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+}
+
+// BrandAccess: mức xem theo thương hiệu của tài khoản id -> {defaultLevel, brands: [{name, level}], options} (options: thương
+// hiệu đang có trên sản phẩm của công ty + kho chung, "" đứng đầu). Admin công ty / super: price, brands []. Ai xem được: như GET /users/:id/access.
+func (s *Service) BrandAccess(ctx context.Context, a *actor.Actor, id string) (*omap.Map, error) {
 	u, err := s.targetUser(ctx, a, id, false)
 	if err != nil {
 		return nil, err
 	}
-	return s.supplierOut(ctx, u)
+	return s.brandOut(ctx, u)
 }
 
-func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, error) {
+func (s *Service) brandOut(ctx context.Context, u *omap.Map) (*omap.Map, error) {
 	ct, uid := jsval.Str(u.Val("cong_ty_id")), jsval.Str(u.Val("id"))
-	all, seller, list := true, false, []string{}
+	st := brandRow{def: lvPrice}
 	if r := roleOf(u); r != "admin" && r != "super" {
-		st, err := s.nccState(ctx, uid, ct)
-		if err != nil {
+		var err error
+		if st, err = s.brandState(ctx, uid, ct); err != nil {
 			return nil, err
 		}
-		all, seller, list = st.all, st.seller, st.list
 	}
 	opts := []string{""}
-	if s.ncc != nil && ct != "" {
+	if s.brands != nil && ct != "" {
 		cts, err := s.nccCompanies(ctx, ct)
 		if err != nil {
 			return nil, err
 		}
 		for _, c := range cts {
-			names, err := s.ncc.SupplierNames(ctx, c)
+			names, err := s.brands.BrandNames(ctx, c)
 			if err != nil {
 				return nil, err
 			}
@@ -206,125 +299,151 @@ func (s *Service) supplierOut(ctx context.Context, u *omap.Map) (*omap.Map, erro
 		}
 		opts = nccClean(opts)
 	}
-	return omap.Of("all", all, "suppliers", strsOut(list), "options", strsOut(opts), "supplierAccount", seller), nil
+	return omap.Of("defaultLevel", levelKeys[st.def], "brands", st.listOut(), "options", strsOut(opts)), nil
 }
 
-// SetSupplierAccess: đặt giá theo nhà cung cấp của tài khoản id (nhân viên / Admin phụ; admin công ty / super -> 400). all: bool;
-// suppliers: mảng tên (null / thiếu = []), lưu đã bỏ khoảng trắng đầu cuối, bỏ lặp. Ai sửa được: như PUT /users/:id/access.
-// Người gọi là subadmin chưa được xem mọi nhà cung cấp: chỉ mở được nhà cung cấp trong phạm vi của mình (cái tài khoản đích đang
-// có thì giữ được), không bật được "Tất cả" nếu đích chưa có -> 403.
-func (s *Service) SetSupplierAccess(ctx context.Context, a *actor.Actor, id string, all, suppliers, seller any) (*omap.Map, error) {
+// parseBrands: brands client gửi (null / thiếu = []) -> mục đã bỏ lặp (giữ mục sau cùng). Sai dạng -> 400 msgBrandShape.
+func parseBrands(v any) ([]brandEntry, error) {
+	arr, ok := v.([]any)
+	if !ok && !jsval.IsNullish(v) {
+		return nil, apperr.BadRequest(msgBrandShape)
+	}
+	out := make([]brandEntry, 0, len(arr))
+	for _, x := range arr {
+		m, ok := x.(*omap.Map)
+		if !ok {
+			return nil, apperr.BadRequest(msgBrandShape)
+		}
+		name, ok := m.Val("name").(string)
+		if !ok {
+			return nil, apperr.BadRequest(msgBrandShape)
+		}
+		lv, ok := parseLevel(m.Val("level"))
+		if !ok {
+			return nil, apperr.BadRequest(msgBrandShape)
+		}
+		out = append(out, brandEntry{name, lv})
+	}
+	return brandDedup(out), nil
+}
+
+// SetBrandAccess: đặt mức xem theo thương hiệu của tài khoản id (nhân viên / Admin phụ; admin công ty / super -> 400).
+// defaultLevel: "hidden" | "view" | "price"; brands: [{name, level}] (null / thiếu = []), lặp tên giữ mục sau cùng, mục bằng mặc
+// định bị bỏ. Ai sửa được: như PUT /users/:id/access. Người gọi là subadmin còn bị giới hạn: không cấp mức cao hơn mức của chính
+// mình (mặc định và từng thương hiệu); mức đích đang có thì giữ được -> 403.
+func (s *Service) SetBrandAccess(ctx context.Context, a *actor.Actor, id string, defaultLevel, brands any) (*omap.Map, error) {
 	u, err := s.targetUser(ctx, a, id, true)
 	if err != nil {
 		return nil, err
 	}
 	switch roleOf(u) {
 	case "super", "admin":
-		return nil, apperr.BadRequest(msgNccAdmin)
+		return nil, apperr.BadRequest(msgBrandAdmin)
 	}
 	ct, vid := jsval.Str(u.Val("cong_ty_id")), jsval.Str(u.Val("id"))
 	if ct == "" {
 		return nil, apperr.BadRequest(msgUserNoCt)
 	}
-	allB, ok := all.(bool)
+	def, ok := parseLevel(defaultLevel)
 	if !ok {
-		return nil, apperr.BadRequest(msgNccShape)
+		return nil, apperr.BadRequest(msgBrandShape)
 	}
-	arr, ok := suppliers.([]any)
-	if !ok && !jsval.IsNullish(suppliers) {
-		return nil, apperr.BadRequest(msgNccShape)
+	entries, err := parseBrands(brands)
+	if err != nil {
+		return nil, err
 	}
-	raw := make([]string, 0, len(arr))
-	for _, x := range arr {
-		str, ok := x.(string)
-		if !ok {
-			return nil, apperr.BadRequest(msgNccShape)
-		}
-		raw = append(raw, str)
+	if len(entries) > brandMax {
+		return nil, apperr.BadRequest(msgBrandTooMany)
 	}
-	list := nccClean(raw)
-	if len(list) > nccMax {
-		return nil, apperr.BadRequest(msgNccTooMany)
-	}
-	sellerB, ok := seller.(bool)
-	if !ok && !jsval.IsNullish(seller) {
-		return nil, apperr.BadRequest(msgNccShape)
-	}
-	if !ok { // không gửi supplierAccount: giữ cờ đang lưu
-		cur, err := s.nccState(ctx, vid, ct)
-		if err != nil {
-			return nil, err
-		}
-		sellerB = cur.seller
-	}
+	want := newBrandRow(def, entries)
 	if a.IsSubAdmin() {
-		mine, err := s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+		mine, err := s.brandState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
 		if err != nil {
 			return nil, err
 		}
-		if !mine.all {
-			cur, err := s.nccState(ctx, vid, ct)
+		if !mine.free() {
+			cur, err := s.brandState(ctx, vid, ct)
 			if err != nil {
 				return nil, err
 			}
-			if allB && !cur.all {
-				return nil, apperr.Forbidden(msgNccAllExceed)
-			}
-			for _, x := range list {
-				if k := nccNorm(x); !mine.open[k] && !cur.open[k] {
-					return nil, apperr.Forbidden(msgNccExceed + nccLabel(x))
-				}
+			if name, lv, bad := brandExceed(want, mine, cur); bad {
+				return nil, apperr.Forbidden(msgBrandExceed + name + " (" + levelLabels[lv] + ")")
 			}
 		}
 	}
-	if s.ncc == nil {
-		return nil, apperr.New(msgNccMig + apperr.HDMig)
+	if s.brands == nil {
+		return nil, apperr.New(msgBrandMig + apperr.HDMig)
 	}
-	if err := s.ncc.SaveSupplierScope(ctx, ct, vid, allB, sellerB, list, a.U, s.now()); err != nil {
-		return nil, nccMigErr(err)
+	if err := s.brands.SaveBrandScope(ctx, ct, vid, levelKeys[want.def], want.levelsOut(), a.U, s.now()); err != nil {
+		return nil, brandMigErr(err)
 	}
-	reqcache.Forget(ctx, nccCacheKey)
-	return s.supplierOut(ctx, u)
+	reqcache.Forget(ctx, brandCacheKey)
+	return s.brandOut(ctx, u)
 }
 
-// nccWithin: a (subadmin) chưa được xem giá mọi nhà cung cấp thì tài khoản đích u không được xem giá nhà cung cấp nào ngoài
-// phạm vi của a (kể cả "Tất cả"), không thì 403 msgTargetExceed.
+// brandNames: tên thương hiệu của các mục riêng trong rows (bỏ lặp theo nccNorm, thứ tự hiển thị).
+func brandNames(rows ...brandRow) []string {
+	var names []string
+	for _, r := range rows {
+		for _, e := range r.list {
+			names = append(names, e.name)
+		}
+	}
+	return nccClean(names)
+}
+
+// brandExceed: mức mới want vượt cả mức của subadmin mine lẫn mức đích đang có cur ở đâu: mặc định trước, rồi từng thương hiệu
+// có mục riêng ở một trong ba bên -> (nhãn, mức mới, true).
+func brandExceed(want, mine, cur brandRow) (string, level, bool) {
+	if want.def > mine.def && want.def > cur.def {
+		return brandDefaultLabel, want.def, true
+	}
+	for _, n := range brandNames(want, mine, cur) {
+		if w := want.of(n); w > mine.of(n) && w > cur.of(n) {
+			return nccLabel(n), w, true
+		}
+	}
+	return "", 0, false
+}
+
+// nccWithin: a (subadmin) còn bị giới hạn theo thương hiệu thì mọi mức của tài khoản đích u (mặc định và từng thương hiệu) không
+// được cao hơn mức của a, và thương hiệu của sản phẩm do u tự tạo (u luôn thấy giá) phải có mức price ở a; không thì 403 msgTargetExceed.
 func (s *Service) nccWithin(ctx context.Context, a *actor.Actor, u *omap.Map) error {
-	mine, err := s.nccState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
-	if err != nil || mine.all {
+	mine, err := s.brandState(ctx, jsval.Str(a.UID), jsval.Str(a.CT))
+	if err != nil || mine.free() {
 		return err
 	}
-	pre := msgTargetExceed + "Giá theo nhà cung cấp > "
+	pre := msgTargetExceed + "Thương hiệu được xem > "
 	if r := roleOf(u); r == "admin" || r == "super" {
-		return apperr.Forbidden(pre + nccAllLabel)
+		return apperr.Forbidden(pre + brandDefaultLabel + " (" + levelLabels[lvPrice] + ")")
 	}
-	theirs, err := s.nccState(ctx, jsval.Str(u.Val("id")), jsval.Str(u.Val("cong_ty_id")))
+	theirs, err := s.brandState(ctx, jsval.Str(u.Val("id")), jsval.Str(u.Val("cong_ty_id")))
 	if err != nil {
 		return err
 	}
-	if theirs.all {
-		return apperr.Forbidden(pre + nccAllLabel)
+	if theirs.def > mine.def {
+		return apperr.Forbidden(pre + brandDefaultLabel + " (" + levelLabels[theirs.def] + ")")
 	}
-	for _, x := range theirs.list {
-		if !mine.open[nccNorm(x)] {
-			return apperr.Forbidden(pre + nccLabel(x))
+	for _, n := range brandNames(mine, theirs) {
+		if lv := theirs.of(n); lv > mine.of(n) {
+			return apperr.Forbidden(pre + nccLabel(n) + " (" + levelLabels[lv] + ")")
 		}
 	}
-	// u luôn thấy giá sản phẩm do chính u tạo: đăng nhập thay u sẽ thấy giá các nhà cung cấp đó
+	// u luôn thấy giá sản phẩm do chính u tạo: đăng nhập thay u sẽ thấy giá các thương hiệu đó
 	name := jsval.Str(u.Val("username"))
-	if name == "" || s.ncc == nil {
+	if name == "" || s.brands == nil {
 		return nil
 	}
 	cts, err := s.nccCompanies(ctx, jsval.Str(u.Val("cong_ty_id")))
 	if err != nil {
 		return err
 	}
-	own, err := s.ncc.CreatorSuppliers(ctx, cts, name)
+	own, err := s.brands.CreatorBrands(ctx, cts, name)
 	if err != nil {
 		return err
 	}
 	for _, x := range nccClean(own) {
-		if !mine.open[nccNorm(x)] {
+		if mine.of(x) < lvPrice {
 			return apperr.Forbidden(pre + nccLabel(x) + " (sản phẩm do " + name + " tạo)")
 		}
 	}
@@ -336,7 +455,7 @@ func (s *Service) nccCompanies(ctx context.Context, ct string) ([]string, error)
 	if ct == "" {
 		return nil, nil
 	}
-	dz, err := s.ncc.SharedCatalogCompany(ctx, ct)
+	dz, err := s.brands.SharedCatalogCompany(ctx, ct)
 	if err != nil {
 		return nil, err
 	}
@@ -347,18 +466,18 @@ func (s *Service) nccCompanies(ctx context.Context, ct string) ([]string, error)
 }
 
 // CreatorNameInUse (contracts.CreatorNameChecker): username đang là người tạo của sản phẩm nào đó (mọi công ty). Tài khoản mới
-// mang username này sẽ được coi là người tạo các sản phẩm đó và thấy giá bất kể phạm vi nhà cung cấp.
+// mang username này sẽ được coi là người tạo các sản phẩm đó và thấy giá bất kể mức theo thương hiệu.
 func (s *Service) CreatorNameInUse(ctx context.Context, username string) (bool, error) {
-	if s.ncc == nil {
+	if s.brands == nil {
 		return false, nil
 	}
-	return s.ncc.CreatorNameInUse(ctx, strings.TrimSpace(username))
+	return s.brands.CreatorNameInUse(ctx, strings.TrimSpace(username))
 }
 
-// nccMigErr: chưa chạy migration 0079 -> báo đúng nguyên nhân; lỗi khác trả nguyên.
-func nccMigErr(err error) error {
-	if thieuBangNcc(err) {
-		return apperr.New(msgNccMig + apperr.HDMig)
+// brandMigErr: chưa chạy migration 0093 (hoặc 0079) -> báo đúng nguyên nhân; lỗi khác trả nguyên.
+func brandMigErr(err error) error {
+	if thieuCotThuongHieu(err) {
+		return apperr.New(msgBrandMig + apperr.HDMig)
 	}
 	return err
 }

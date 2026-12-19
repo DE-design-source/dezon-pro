@@ -3,7 +3,8 @@ import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 
 /* Ô chọn nhóm quyền phòng ban ở bước Phân quyền (UserModal), cho quản trị công ty khi tạo / sửa NHÂN VIÊN của mình.
-   Nhóm quyền do Dezon Pro đặt, dùng chung mọi công ty (GET /access/staff-roles); nhóm có quyền vượt quyền của người xếp thì khoá.
+   Nhóm quyền do Dezon Pro đặt theo loại công ty (GET /access/staff-roles: máy chủ chỉ trả nhóm áp cho loại công ty của người xem);
+   nhóm có quyền vượt quyền của người xếp thì khoá.
    Props: value {id, name} | null = nhóm đang chọn, onChange({id, name} | null). Chưa có nhóm nào thì không hiện. */
 export default function DeptRolePick({ value, onChange }) {
   const [st, setSt] = useState({ phase: 'loading', list: [], err: '' })
@@ -24,7 +25,7 @@ export default function DeptRolePick({ value, onChange }) {
   const miss = value && !st.list.some(r => String(r.id) === cur)
   return (
     <div className="qsco-f qsa-dept">
-      <label htmlFor="qsa-dept-sel"><span>Nhóm quyền phòng ban</span><i className="qsco-fhint">Dezon Pro đặt sẵn, dùng chung mọi công ty</i></label>
+      <label htmlFor="qsa-dept-sel"><span>Nhóm quyền phòng ban</span><i className="qsco-fhint">Dezon Pro đặt sẵn theo loại công ty</i></label>
       <select id="qsa-dept-sel" value={cur} disabled={st.phase === 'loading'}
         onChange={e => { const r = st.list.find(x => String(x.id) === e.target.value); onChange(r ? { id: String(r.id), name: r.name } : null) }}>
         <option value="">Không theo nhóm - tự chọn quyền bên dưới</option>

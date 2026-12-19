@@ -15,6 +15,7 @@ import (
 // Gom theo (công ty, người nhập) trong duyetDelay rồi gửi 1 thông báo, để nhập file 50 SP không thành 50 thông báo.
 // Người nhận (M14.6): quản trị hệ thống (super) + admin công ty được super giao duyệt (duoc_duyet_sp) + nhân viên có quyền
 // sp_duyet, đang hoạt động, trừ chính người nhập. Người nhập tự duyệt được (super, admin được giao) thì không báo.
+// Công ty không phải công ty chính (laCongTyCon): chỉ super duyệt nên chỉ báo super. Việc duyệt ở Cài đặt > Yêu cầu.
 // ponytail: gom trong bộ nhớ tiến trình; server khởi động lại giữa chừng thì mất lượt báo đang gom (SP vẫn ở Chưa duyệt).
 
 type duyetBatch struct {
@@ -39,7 +40,7 @@ func duyetMsg(who string, them, sua int, vd string) string {
 	if vd != "" {
 		m += " (vd: " + vd + ")"
 	}
-	return m + " — đang Chưa duyệt, vào Danh sách sản phẩm lọc Chưa duyệt để duyệt."
+	return m + " — đang Chưa duyệt, vào Cài đặt > Yêu cầu để duyệt."
 }
 
 // baoDuyet ghi nhận 1 thao tác thêm (them) / sửa (sua) của a; lần đầu trong lượt gom thì hẹn giờ gửi.
@@ -92,7 +93,8 @@ func (s *Service) guiDuyet(ctx context.Context, key, who string, uid any) {
 	if sup, err := s.repo.Select(ctx, "users", database.SelectOpt{Select: "id,active", Filter: "role=eq.super", NoScope: true}); err == nil {
 		nhanTu(sup)
 	}
-	if us, err := s.repo.Select(ctx, "users"); err == nil {
+	con, _ := s.laCongTyCon(ctx, &actor.Actor{}) // công ty của người gửi theo ctx; đọc lỗi thì báo như công ty chính
+	if us, err := s.repo.Select(ctx, "users"); err == nil && !con {
 		var duyet []*omap.Map
 		for _, u := range us {
 			switch {

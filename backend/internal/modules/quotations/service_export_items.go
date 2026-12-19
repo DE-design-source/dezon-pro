@@ -6,6 +6,7 @@ import (
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
 )
 
 /* Phân quyền mục nhỏ (chỉ bản Go) của file báo giá: cột bị bỏ ở tab Xuất báo giá, hoặc thuộc nhóm số nhạy cảm tài khoản
@@ -21,6 +22,7 @@ type exportHide struct {
 	cat    contracts.CatRules         // quyền hạng mục (tab export): dòng / mục tờ bìa bị ẩn, cột bị bỏ theo hạng mục; nil = không giới hạn
 	own    func([]any) ([]any, error) // quyền theo người tạo (owner_scope.go): đánh dấu dòng bị ẩn giá; nil = không giới hạn
 	ownCov func() (ownerCov, error)   // mục sửa tay + tổng Phần thô cho tờ bìa khi có luật theo người tạo (owner_pt.go); có khi own có
+	proj   func(p *omap.Map)          // dự án Dezon được chia sẻ (shared.go): bỏ thông tin không được chia sẻ trên bản sao dự án; nil = giữ
 }
 
 // exportColItems: khoá cột -> mục của tab export (thiếu mục nào là bỏ cột).
@@ -111,6 +113,15 @@ func (h *exportHide) keep(cols []exCol) []exCol {
 
 // ExportBaoGiaFor = ExportBaoGia theo quyền mục nhỏ của a (cổng rpc / REST gọi hàm này).
 func (s *Service) ExportBaoGiaFor(ctx context.Context, a *actor.Actor, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts any) (*ExportFile, error) {
+	if ctx2, sh, ok, err := s.openShared(ctx, a, maDA); err != nil {
+		return nil, err
+	} else if ok { // dự án Dezon được chia sẻ (shared.go)
+		h, err := s.sharedExportHide(ctx, a, sh)
+		if err != nil {
+			return nil, err
+		}
+		return s.exportBaoGia(ctx2, maDA, cols, format, nodes, phanTho, anMuc, tong, org, opts, h)
+	}
 	h := s.exportHideOf(ctx, a)
 	cr, err := s.catRules(ctx, a)
 	if err != nil {

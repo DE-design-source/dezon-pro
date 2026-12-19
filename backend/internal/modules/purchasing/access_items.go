@@ -95,6 +95,9 @@ func zero(m *omap.Map, keys []string) {
 
 // SendPurchaseRequestGated / SendDeXuatGated: cửa ngõ rpc / REST của gửi đơn mua hàng / gửi phiếu đề xuất (chiết khấu, thanh toán).
 func (s *Service) SendPurchaseRequestGated(ctx context.Context, a *actor.Actor, order any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, jsval.Get(order, "maDA")); err != nil {
+		return nil, err
+	}
 	if s.anGia(ctx, a) {
 		return nil, apperr.Forbidden(errAnGia)
 	}
@@ -109,6 +112,9 @@ func (s *Service) SendPurchaseRequestGated(ctx context.Context, a *actor.Actor, 
 }
 
 func (s *Service) SendDeXuatGated(ctx context.Context, a *actor.Actor, dx any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, jsval.Get(dx, "maDA")); err != nil {
+		return nil, err
+	}
 	if s.anGia(ctx, a) {
 		return nil, apperr.Forbidden(errAnGia)
 	}
@@ -119,4 +125,19 @@ func (s *Service) SendDeXuatGated(ctx context.Context, a *actor.Actor, dx any) (
 		return nil, err
 	}
 	return s.SendDeXuat(ctx, a, dx)
+}
+
+// shareRO: maDA là dự án Dezon được chia sẻ cho công ty của phiên (chỉ xem) -> 403; chưa nối bộ mở dự án = không kiểm.
+func (s *Service) shareRO(ctx context.Context, a *actor.Actor, maDA any) error {
+	if s.shared == nil || !jsval.Truthy(maDA) {
+		return nil
+	}
+	_, _, ok, err := s.shared.SharedProject(ctx, a, maDA)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return apperr.Forbidden(contracts.MsgDezonShareRO)
+	}
+	return nil
 }

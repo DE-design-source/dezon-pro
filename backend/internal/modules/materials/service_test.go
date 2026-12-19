@@ -549,16 +549,17 @@ func TestRESTRoutes(t *testing.T) {
 	s, _ := newSvc(nil, nil)
 	e := testEngine(s, &actor.Actor{UID: "u", U: "nv", R: "staff"})
 	admin := map[string]bool{"DELETE /api/v1/products/:key": true, "GET /api/v1/product-delete-requests": true,
-		"POST /api/v1/product-delete-requests/:id/resolve": true}
+		"POST /api/v1/product-delete-requests/:id/resolve": true, "GET /api/v1/product-reviews": true, "POST /api/v1/product-reviews/reject": true}
 	want := map[string]bool{"POST /export/san-pham": true, "POST /upload/file": true}
 	for _, k := range []string{"GET /products", "POST /products", "GET /products/:key", "PATCH /products/:key", "DELETE /products/:key",
 		"GET /products/:key/combo", "PUT /products/:key/combo", "GET /products/:key/variants", "PUT /products/:key/variants",
 		"GET /products/:key/history", "POST /product-approvals", "POST /product-favorites", "GET /product-permissions",
 		"POST /uploads/images", "POST /uploads/files-base64", "POST /product-imports/parse", "POST /product-imports/commit",
 		"POST /product-delete-requests", "GET /product-delete-requests", "POST /product-delete-requests/:id/resolve",
-		"POST /products/:key/private-copy",           // route chỉ bản Go M10.1
-		"GET /product-approval-rights",               // route chỉ bản Go M14.6
-		"GET /import-drafts", "PUT /import-drafts"} { // route chỉ bản Go, phiếu IT #60
+		"POST /products/:key/private-copy",         // route chỉ bản Go M10.1
+		"GET /product-approval-rights",             // route chỉ bản Go M14.6
+		"GET /import-drafts", "PUT /import-drafts", // route chỉ bản Go, phiếu IT #60
+		"GET /product-reviews", "POST /product-reviews/reject"} { // route chỉ bản Go, duyệt lên kho Dezon (0100)
 		method, path, _ := strings.Cut(k, " ")
 		want[method+" /api/v1"+path] = true
 	}
@@ -996,12 +997,17 @@ func TestCopySharedProductRoute(t *testing.T) {
 	r := &pcRepo{sel: func(string, string, bool) []*omap.Map { return nil }}
 	s, reg := newSvc(r, nil)
 	gr := reg.GoRoutes()
-	if len(gr) != 4 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
+	if len(gr) != 6 || gr[0].Name != "copySharedProduct" || gr[0].Method != "POST" || gr[0].Path != "/products/:key/private-copy" || gr[0].Perm != rpc.Login {
 		t.Fatalf("route chỉ bản Go: %+v", gr)
 	}
 	// M14.6: quyền duyệt theo phân cấp
 	if gr[1].Name != "spApprovalRights" || gr[1].Method != "GET" || gr[1].Path != "/product-approval-rights" || gr[1].Perm != rpc.Login {
 		t.Errorf("route chỉ bản Go M14.6: %+v", gr[1])
+	}
+	// 0100: duyệt sản phẩm lên kho Dezon (Yêu cầu > Sản phẩm chờ duyệt), chỉ admin / super
+	if gr[2].Path != "/product-reviews" || gr[2].Method != "GET" || gr[2].Perm != rpc.Admin ||
+		gr[3].Path != "/product-reviews/reject" || gr[3].Method != "POST" || gr[3].Perm != rpc.Admin {
+		t.Errorf("route chỉ bản Go 0100: %+v %+v", gr[2], gr[3])
 	}
 	if _, ok := reg.PermOf("copySharedProduct"); ok {
 		t.Error("route chỉ bản Go không được thành hàm /api/:fn")

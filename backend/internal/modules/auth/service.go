@@ -182,7 +182,7 @@ func (s *Service) Login(ctx context.Context, username, password any) (*omap.Map,
 		if len(cts) == 0 {
 			return nil, apperr.New(msgModNoCompany)
 		}
-		ct, mod = cts[0], modOut(cts)
+		ct, mod = cts[0], modOut(u, cts)
 		u = u.Clone().Set("cong_ty_id", ct.Val("id")) // công ty làm việc lúc vừa đăng nhập; không ghi database
 	} else if !jsval.StrictEquals(u.Val("role"), "super") {
 		if ct, err = s.companies.GetCongTy(ctx, u.Val("cong_ty_id")); err != nil {
@@ -192,6 +192,15 @@ func (s *Service) Login(ctx context.Context, username, password any) (*omap.Map,
 			return nil, apperr.New(msgNoCompany)
 		}
 		if !jsval.Truthy(ct.Val("active")) {
+			// chỉ bản Go (migration 0092): công ty tự đăng ký chưa được duyệt / bị từ chối; lỗi đọc (chưa migrate) -> câu cũ
+			dk, dkErr := s.repo.CongTyTrangThaiDk(ctx, ct.Val("id"))
+			switch {
+			case dkErr != nil:
+			case dk == "pending":
+				return nil, apperr.New(msgDkPending)
+			case dk == "rejected":
+				return nil, apperr.New(msgDkRejected)
+			}
 			return nil, apperr.New(`Công ty "` + jsval.ToString(ct.Val("ten")) + `" đang bị tạm khoá`)
 		}
 		if s.companies.HetHan(ct) {

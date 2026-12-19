@@ -37,11 +37,33 @@ cong_tac_history, du_an_data, cai_dat_cong_ty`
 - Ngữ cảnh không phải super mà không có công ty: lỗi `Tài khoản chưa gắn với công ty nào`.
 - Vai trò tự tạo (`phan_quyen_vai_tro` -> `access_roles`, migration 0088) dùng chung mọi công ty: KHÔNG có `cong_ty_id`, không nằm trong
   `TenantTables`; module access đọc / ghi với `NoScope: true` (chỉ super). Tài khoản gắn vai trò qua `users.vai_tro_id`
-  (`custom_role_id`, khoá ngoại ON DELETE RESTRICT, index `idx_users_custom_role_id`).
+  (`custom_role_id`, khoá ngoại ON DELETE RESTRICT, index `idx_users_custom_role_id`). Từ 0094 vai trò có `loai_cong_ty`
+  (`company_types`, text[] not null mặc định `{}`, tối đa 50): `{}` = mọi loại công ty; có phần tử thì chỉ gắn được tài khoản ở công ty có
+  `companies.company_type` thuộc mảng (kiểm khi gắn, không gỡ khi đổi sau).
+- Tài khoản Dev của Dezon Pro: `users.la_dev` (`is_dev`, migration 0096, ràng buộc `ck_users_is_dev`: chỉ đi với `role = 'super'`). Phiên nạp
+  cờ vào `actor.Actor.Dev` (auth `SessionUser`); module users chặn Dev đụng tài khoản super không có cờ (`service_dev.go`).
 - Công ty chính (kho sản phẩm chung, mời thầu công khai, báo cáo Lark, phạm vi nhà cung cấp) nhận theo cờ `cong_ty.la_cong_ty_chinh`
   (`companies.is_main`, migration 0087, unique index một phần `uq_companies_is_main`: tối đa 1 công ty), KHÔNG theo mã `dezon`:
   `Select(ctx, "cong_ty", SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})`. Vì vậy super sửa được
   mã của mọi công ty, kể cả công ty chính. Không có công ty chính thì các tính năng đó tắt / rỗng.
+- Chia sẻ dữ liệu của công ty chính (`chia_se_dezon` -> `dezon_shares`, migration 0095, có trong `TenantTables`, `cong_ty_id` = công ty NHẬN,
+  tối đa 1 dòng / công ty): super đặt công ty khác được XEM dự án nào của công ty chính (`che_do_du_an` `none` | `all` | `selected` +
+  `ma_du_an` text[]), phần nào (`phan_du_an` jsonb `{gia, von, khach, boc, anh, taiLieu}`) và mức của từng thương hiệu kho chung
+  (`muc_mac_dinh` + `muc_thuong_hieu`: `hidden` | `view` | `price`), nơi hiện sản phẩm kho chung (`noi_sp` -> `catalog_places`, migration 0098,
+  jsonb `{sanpham, boc}`: tab Danh sách sản phẩm, danh mục Bóc tách; khoá thiếu = true; tắt cả hai = materials coi dòng kho chung như `hidden`;
+  database chưa migrate 0098: access đọc không kèm cột, coi như mọi nơi hiện), mức thương hiệu theo nơi (`muc_noi` -> `place_brand_levels`,
+  migration 0099, jsonb `{"ncc" | "sanpham" | "boc": {default, levels}}`: tab Nhà cung cấp, Danh sách sản phẩm, Bóc tách; nơi thiếu = theo
+  `muc_mac_dinh` / `muc_thuong_hieu`; database chưa migrate 0099: access đọc không kèm cột, coi như chưa đặt). Chỉ xem: công ty nhận không ghi dữ liệu công ty chính. Module access
+  đọc / ghi với `NoScope` + điều kiện công ty ghi rõ; module khác đọc qua `contracts.DezonShareReader.ShareOf(ctx)` (công ty hiện hành
+  `tenant.TenantID(ctx)`, gọi TRƯỚC khi đổi công ty trong ctx). Không có dòng = không thấy dự án, thương hiệu `price`, sản phẩm Dezon hiện ở mọi nơi (như trước 0095).
+- Duyệt lên kho Dezon (`duyet_dezon` -> `dezon_reviews`, migration 0100, có trong `TenantTables`, `cong_ty_id` = công ty TẠO sản phẩm / nhà cung cấp):
+  sản phẩm và nhà cung cấp của công ty KHÔNG phải công ty chính chỉ super duyệt / từ chối (Cài đặt > QS PRO > Yêu cầu; `materials.SpApprovalRights`:
+  admin / nhân viên công ty đó chỉ xem). Một dòng / (công ty, `loai` `sp` | `ncc`, `khoa`) (`uq_dezon_reviews_company_id_kind_ref_key`):
+  `khoa` = id sản phẩm dạng chữ hoặc tên nhà cung cấp chuẩn hoá (như `nccTen` của projects), `ten` = tên hiển thị, `trang_thai` `pending` |
+  `approved` | `rejected`, `ly_do` = lý do từ chối, `nguoi_gui`, `nguoi_duyet`, `ngay_duyet`, `ma_dezon` = bản chép ở công ty chính (id sản phẩm
+  hoặc tên nhà cung cấp trong `cai_dat_cong_ty` nccInfo / nccLogo). Duyệt = CHÉP sang công ty chính (bản gốc giữ nguyên, `da_duyet` = true); lần duyệt
+  sau cập nhật đúng bản chép theo `ma_dezon`; bỏ duyệt sản phẩm = gỡ bản chép. Công ty con sửa lại -> dòng về `pending`, xoá `ly_do`.
+  Ghi vào công ty chính đổi tenant của ctx sang công ty chính (hoặc `NoScope` có điều kiện công ty ghi rõ).
 - `NoScope: true`: bỏ lọc cho lệnh gọi đó.
 - INSERT tự gắn `cong_ty_id` cho dòng chưa có; bảng con thì kiểm tra dòng cha thuộc công ty (sai -> lỗi 409 / 23503, không chèn dòng nào).
 - 9 bảng `chat_*` (migration 0018, Chat MVP) KHÔNG thuộc công ty và không nằm trong `TenantTables`: tài khoản chat theo số điện thoại HOẶC

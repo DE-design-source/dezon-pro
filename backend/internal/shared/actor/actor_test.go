@@ -29,3 +29,23 @@ func TestRoles(t *testing.T) {
 		t.Errorf("RoleSubAdmin = %q", RoleSubAdmin)
 	}
 }
+
+// Mod (2026-12-17): quản lý tài khoản chỉ khi đang làm việc ở công ty được giao.
+func TestModInCompany(t *testing.T) {
+	cases := []struct {
+		n   string
+		a   *Actor
+		can bool
+	}{
+		{"công ty được giao", &Actor{R: "staff", CT: "c1", Mod: true, Cts: []string{"c1", "c2"}}, true},
+		{"công ty không giao", &Actor{R: "staff", CT: "c9", Mod: true, Cts: []string{"c1"}}, false},
+		{"chưa có công ty", &Actor{R: "staff", Mod: true, Cts: []string{"c1"}}, false},
+		{"không còn công ty nào", &Actor{R: "staff", CT: "c1", Mod: true}, false},
+		{"nhân viên thường", &Actor{R: "staff", CT: "c1", Cts: []string{"c1"}}, false},
+	}
+	for _, c := range cases {
+		if c.a.ModInCompany() != c.can || c.a.CanManageStaff() != c.can {
+			t.Errorf("%s: ModInCompany=%v CanManageStaff=%v, muốn %v", c.n, c.a.ModInCompany(), c.a.CanManageStaff(), c.can)
+		}
+	}
+}

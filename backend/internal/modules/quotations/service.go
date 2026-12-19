@@ -29,6 +29,10 @@ type Deps struct {
 	Repo     Repository
 	HTTP     *http.Client
 	Access   contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	// Share: dữ liệu công ty chính (Dezon) được chia sẻ cho công ty của phiên (access, contracts.DezonShareReader); nil = không chia sẻ.
+	Share contracts.DezonShareReader
+	// Shared: mở dự án Dezon được chia sẻ (projects, shared.go); nil = không có dự án được chia sẻ.
+	Shared contracts.SharedProjectOpener
 }
 
 type Service struct {
@@ -40,10 +44,13 @@ type Service struct {
 	media    contracts.MediaDownloader
 	files    contracts.FileReader
 	http     *http.Client
+	share    contracts.DezonShareReader // dữ liệu Dezon được chia sẻ (access); nil = không chia sẻ
+	opener   contracts.SharedProjectOpener
 }
 
 func New(d Deps) *Service {
-	s := &Service{access: d.Access, db: d.DB, repo: d.Repo, lines: d.Lines, projects: d.Projects, media: d.Media, files: d.Files, http: d.HTTP}
+	s := &Service{access: d.Access, db: d.DB, repo: d.Repo, lines: d.Lines, projects: d.Projects, media: d.Media, files: d.Files, http: d.HTTP,
+		share: d.Share, opener: d.Shared}
 	if s.repo == nil {
 		s.repo = newPgRepo(d.DB)
 	}

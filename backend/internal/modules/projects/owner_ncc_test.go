@@ -1,6 +1,6 @@
 package projects
 
-// N47: giới hạn xem giá theo nhà cung cấp - khoá chủ của dòng lấy từ SẢN PHẨM nguồn = contracts.OwnerKey(người tạo, NCC của sản phẩm);
+// Mức theo thương hiệu - khoá chủ của dòng lấy từ SẢN PHẨM nguồn = contracts.OwnerKey(người tạo, thương hiệu của sản phẩm);
 // lịch sử báo giá, mhPay, nhân bản / xoá dự án theo cùng nguyên tắc đóng của quyền theo người tạo.
 
 import (
@@ -13,19 +13,19 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// fakeNcc: luật giả theo nhà cung cấp: người xem viewer chỉ thấy giá sản phẩm do mình tạo hoặc thuộc NCC trong open (chữ thường,
-// "" = Chưa ghi NCC). Khoá không phải của sản phẩm (username công tác) -> không áp.
+// fakeNcc: luật giả theo thương hiệu: người xem viewer chỉ thấy giá sản phẩm do mình tạo hoặc thuộc thương hiệu trong open (chữ
+// thường, "" = Chưa ghi thương hiệu). Khoá không phải của sản phẩm (username công tác) -> không áp.
 type fakeNcc struct {
 	viewer string
 	open   map[string]bool
 }
 
 func (f fakeNcc) hidden(owner string) bool {
-	ncc, ok := contracts.OwnerNcc(owner)
+	th, ok := contracts.OwnerBrand(owner)
 	if !ok || strings.EqualFold(contracts.OwnerUser(owner), f.viewer) {
 		return false
 	}
-	return !f.open[strings.ToLower(strings.TrimSpace(ncc))]
+	return !f.open[strings.ToLower(strings.TrimSpace(th))]
 }
 
 func (f fakeNcc) Denied(tab, owner, item, action string) bool {
@@ -35,27 +35,27 @@ func (f fakeNcc) Denied(tab, owner, item, action string) bool {
 	switch item {
 	case "gia_ban_le", "ck_dai_ly_pct", "giaDaiLy", "gia_ban_bo_nguon":
 		return true
-	case "nha_cung_cap":
+	case "thuong_hieu":
 		return action == "edit"
 	}
 	return false
 }
 func (f fakeNcc) Has(owner string) bool { return f.hidden(owner) }
 
-// nccAcc: người xem nv1 (kdStaff) chỉ được mở NCC-A.
+// nccAcc: người xem nv1 (kdStaff) chỉ thấy giá thương hiệu TH-A.
 func nccAcc() ownAccess {
-	return ownAccess{itemAccess: itemAccess{tabs: "*"}, rules: fakeNcc{viewer: "nv1", open: map[string]bool{"ncc-a": true}}}
+	return ownAccess{itemAccess: itemAccess{tabs: "*"}, rules: fakeNcc{viewer: "nv1", open: map[string]bool{"th-a": true}}}
 }
 
-// nccSvc: như owFixSvc, danh mục: p1 (M1, b, NCC-A), p2 (M2, c, NCC-B), p3 (M3, nv1 = người xem, NCC-B), p5 / p6 (M5, cùng b,
-// NCC-A / NCC-B).
+// nccSvc: như owFixSvc, danh mục: p1 (M1, b, TH-A), p2 (M2, c, TH-B), p3 (M3, nv1 = người xem, TH-B), p5 / p6 (M5, cùng b,
+// TH-A / TH-B). Nhà cung cấp của sản phẩm ngược với thương hiệu để chắc luật không xét nhà cung cấp.
 func nccSvc(t *testing.T, lines string, kv ...string) (*Service, *fakeRepo) {
 	t.Helper()
 	s, f := owFixSvc(t, nccAcc(), lines, kv...)
-	s.catalog = &stubCatalog{products: jsval.AsArray(mustDecode(t, `[{"recordId":"p1","ma":"M1","ten":"Đèn","giaBanLe":2000,"nguoiTao":"b","ncc":"NCC-A"},`+
-		`{"recordId":"p2","ma":"M2","ten":"Quạt","giaBanLe":900,"nguoiTao":"c","ncc":"NCC-B"},`+
-		`{"recordId":"p3","ma":"M3","ten":"Tủ","giaBanLe":500,"nguoiTao":"NV1","ncc":"NCC-B"},`+
-		`{"recordId":"p5","ma":"M5","ten":"Ống","nguoiTao":"b","ncc":"NCC-A"},{"recordId":"p6","ma":"M5","ten":"Ống","nguoiTao":"b","ncc":"NCC-B"}]`))}
+	s.catalog = &stubCatalog{products: jsval.AsArray(mustDecode(t, `[{"recordId":"p1","ma":"M1","ten":"Đèn","giaBanLe":2000,"nguoiTao":"b","thuongHieu":"TH-A","ncc":"NCC-B"},`+
+		`{"recordId":"p2","ma":"M2","ten":"Quạt","giaBanLe":900,"nguoiTao":"c","thuongHieu":"TH-B","ncc":"NCC-A"},`+
+		`{"recordId":"p3","ma":"M3","ten":"Tủ","giaBanLe":500,"nguoiTao":"NV1","thuongHieu":"TH-B"},`+
+		`{"recordId":"p5","ma":"M5","ten":"Ống","nguoiTao":"b","thuongHieu":"TH-A"},{"recordId":"p6","ma":"M5","ten":"Ống","nguoiTao":"b","thuongHieu":"TH-B"}]`))}
 	return s, f
 }
 
@@ -72,18 +72,18 @@ func TestNccLineHid(t *testing.T) {
 		line string
 		hid  bool
 	}{
-		{"sản phẩm NCC đã mở (NCC của dòng khác không tính)", nccLineA, false},
-		{"sản phẩm NCC chưa mở (NCC của dòng là NCC đã mở)", nccLineB, true},
+		{"sản phẩm thương hiệu có giá (NCC của dòng không tính)", nccLineA, false},
+		{"sản phẩm thương hiệu ẩn giá (NCC của dòng không tính)", nccLineB, true},
 		{"sản phẩm của chính người xem", `{"maSP":"M3","extra":{"spId":"p3"}}`, false},
-		{"cùng người tạo khác NCC: hợp theo khoá, không gộp theo người", `{"maSP":"M5"}`, true},
-		{"công tác (không có NCC): không áp", `{"ten":"Xây","dvt":"m2","extra":{"ctId":"wb"}}`, false},
+		{"cùng người tạo khác thương hiệu: hợp theo khoá, không gộp theo người", `{"maSP":"M5"}`, true},
+		{"công tác (không có thương hiệu): không áp", `{"ten":"Xây","dvt":"m2","extra":{"ctId":"wb"}}`, false},
 	} {
 		if got := v.lineHid(jsval.AsMap(mustDecode(t, c.line))); got != c.hid {
 			t.Errorf("%s: ẩn = %v, muốn %v", c.ten, got, c.hid)
 		}
 	}
 	if os, _ := v.lineOwners(omap.Of("maSP", "M5")); mustJSON(t, ownerUsers(os)) != `["b","b"]` {
-		t.Errorf("hai sản phẩm cùng b khác NCC phải là hai chủ: %v", ownerUsers(os))
+		t.Errorf("hai sản phẩm cùng b khác thương hiệu phải là hai chủ: %v", ownerUsers(os))
 	}
 }
 
@@ -142,7 +142,7 @@ func TestNccProjData(t *testing.T) {
 	}
 }
 
-// nccOnlyRules: luật của access khi người xem chỉ có giới hạn giá theo nhà cung cấp (không luật theo người tạo, HasUserRules = false).
+// nccOnlyRules: luật của access khi người xem chỉ có mức theo thương hiệu (không luật theo người tạo, HasUserRules = false).
 type nccOnlyRules struct{ fakeNcc }
 
 func (nccOnlyRules) HasUserRules() bool { return false }
@@ -165,7 +165,7 @@ func TestNccOnlyKhongAnCongTac(t *testing.T) {
 	line := `{"lineId":"9","ten":"Xây cũ","dvt":"m2","soLuong":1,"donGiaVon":60,"donGiaBan":100,"extra":{"ctId":"zz"}}`
 	pt := `[{"t":"Móng","loai":"kt_chitiet","items":[{"n":"Đào","dvt":"m3","ctId":"zz","kl":2,"dgnt":40,"dg":70}]},` +
 		`{"t":"Sàn","loai":"kt_chitiet","mode":"area","ctId":"zz","up":120,"items":[{"n":"Lát","dvt":"m2","kl":3}]}]`
-	only := nccOnlyRules{fakeNcc{viewer: "nv1", open: map[string]bool{"ncc-a": true}}}
+	only := nccOnlyRules{fakeNcc{viewer: "nv1", open: map[string]bool{"th-a": true}}}
 	for _, c := range []struct {
 		ten    string
 		rules  contracts.OwnerRules

@@ -53,8 +53,18 @@ func (s *Service) SetSpDuyet(ctx context.Context, a *actor.Actor, keys any, appr
 	errs := []any{}
 	type histRow struct{ ma, old, new, ten string }
 	var hist []histRow
+	var doi []*omap.Map           // dòng đã đổi trạng thái, cho dezonPublishRows
+	chu, err := s.luatChu(ctx, a) // thương hiệu mức "Ẩn" với người duyệt: như không có sản phẩm
+	if err != nil {
+		return nil, err
+	}
+	pv, err := s.phamViCua(ctx, a) // ngoài phạm vi danh mục theo tài khoản (N60): như thương hiệu mức "Ẩn"
+	if err != nil {
+		return nil, err
+	}
 	// Khoá là MÃ -> duyệt HẾT nhóm biến thể dùng chung mã (tối đa 200 dòng)
 	ids := []string{}
+	tuMa := map[string]bool{} // id có từ khoá là mã: biến thể bị Ẩn thì bỏ qua lặng lẽ
 	for _, k := range asKeys(keys) {
 		raw := jsval.ToString(k)
 		kt := jsval.Trim(raw)
@@ -69,6 +79,7 @@ func (s *Service) SetSpDuyet(ctx context.Context, a *actor.Actor, keys any, appr
 		}
 		for _, r := range rows {
 			ids = append(ids, jsval.ToString(r.Val("id")))
+			tuMa[jsval.ToString(r.Val("id"))] = true
 		}
 	}
 	for _, k := range ids {
@@ -76,6 +87,12 @@ func (s *Service) SetSpDuyet(ctx context.Context, a *actor.Actor, keys any, appr
 			cur, err := s.getDbProduct(ctx, jsval.Trim(k))
 			if err != nil {
 				return err
+			}
+			if cur != nil && (anDong(chu, chuDong(cur)) || !pv.thayDong(cur)) {
+				if tuMa[k] {
+					return nil
+				}
+				cur = nil
 			}
 			if cur == nil { // không qua giới hạn 5 lỗi (S:687)
 				errs = append(errs, errItem(k, "Không tìm thấy sản phẩm"))
@@ -93,8 +110,15 @@ func (s *Service) SetSpDuyet(ctx context.Context, a *actor.Actor, keys any, appr
 			if approve {
 				patch = omap.Of("da_duyet", true, "nguoi_duyet", who, "ngay_duyet", now)
 			}
-			if _, err := s.repo.Update(ctx, "db_san_pham", database.Eq("id", cur.Val("id")), patch); err != nil {
+			moi, err := s.repo.Update(ctx, "db_san_pham", database.Eq("id", cur.Val("id")), patch)
+			if err != nil {
 				return apperr.ColErr(err)
+			}
+			if len(moi) > 0 && moi[0] != nil {
+				doi = append(doi, moi[0])
+			} else {
+				patch.Each(func(c string, v any) { cur.Set(c, v) })
+				doi = append(doi, cur)
 			}
 			h := histRow{ma: jsval.S(cur.Val("ma_sp")), old: "Đã duyệt", new: "Chưa duyệt", ten: jsval.S(cur.Val("ten_sp"))}
 			if approve {
@@ -134,7 +158,16 @@ func (s *Service) SetSpDuyet(ctx context.Context, a *actor.Actor, keys any, appr
 		}
 		s.logAudit(ctx, a, action, dau+jsval.ToString(float64(ok))+" sản phẩm: "+strings.Join(ten, ", ")+duoi)
 	}
+	// Duyệt lên kho Dezon (0100): SP của công ty không phải công ty chính được chép / gỡ ở kho Dezon. Không nối kho Dezon (share
+	// nil, test golden đối chiếu Node) thì bỏ qua.
+	var loiChep error
+	if len(doi) > 0 && s.share != nil {
+		loiChep = s.dezonPublishRows(ctx, doi, approve)
+	}
 	s.cacheClear()
+	if loiChep != nil {
+		return nil, loiChep
+	}
 	out := omap.Of("ok", float64(ok), "daDung", float64(daDung))
 	if len(errs) > 0 {
 		out.Set("errors", errs)
@@ -181,11 +214,24 @@ func (s *Service) SetYeuThich(ctx context.Context, a *actor.Actor, keys any, on 
 	}
 	ok := 0
 	errs := []any{}
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60): sản phẩm ngoài phạm vi như không có
+	if err != nil {
+		return nil, err
+	}
+	var thay map[string]bool
+	if pv != nil {
+		if thay, err = s.idThay(ctx, pv); err != nil {
+			return nil, err
+		}
+	}
 	for _, k := range asKeys(keys) {
 		err := func() error {
 			cur, err := s.findSpAny(ctx, k)
 			if err != nil {
 				return err
+			}
+			if cur != nil && pv != nil && !thay[jsval.ToString(cur.Val("id"))] {
+				cur = nil
 			}
 			if cur == nil {
 				errs = append(errs, errItem(k, "Không tìm thấy sản phẩm"))

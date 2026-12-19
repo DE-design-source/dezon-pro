@@ -533,10 +533,10 @@ func (r *pgContent) UpdatedProjects(ctx context.Context, companyID string, from,
 
 // ───────────── Sản phẩm ─────────────
 
-// contentOwner: khoá chủ của dòng sản phẩm x (người tạo + nhà cung cấp, contracts.OwnerKey) cho quyền theo người tạo / giới hạn
-// giá theo nhà cung cấp ở "Xem tất cả"; chỉ dùng nội bộ (Item.owners), không ra thẻ / JSON.
+// contentOwner: khoá chủ của dòng sản phẩm x (người tạo + thương hiệu, contracts.OwnerKey) cho quyền theo người tạo / mức theo
+// thương hiệu ở "Xem tất cả"; chỉ dùng nội bộ (Item.owners), không ra thẻ / JSON.
 func contentOwner(x *omap.Map) string {
-	return contracts.OwnerKey(contentStr(x.Val("nguoi_tao")), contentStr(x.Val("nha_cung_cap")))
+	return contracts.OwnerKey(contentStr(x.Val("nguoi_tao")), contentStr(x.Val("thuong_hieu")))
 }
 
 func contentProdTitle(x *omap.Map) string {

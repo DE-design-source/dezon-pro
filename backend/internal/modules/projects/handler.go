@@ -36,7 +36,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		return s.GetProjDataFor(ctx, a, args.ArgU(0))
 	})
 	reg.Register("setProjData", rpc.Login, s.accRPC("edit", "QS", accProjData, func(ctx context.Context, a *actor.Actor, args rpc.Args) (any, error) {
-		return s.SetProjData(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2), args.Arg(3))
+		return s.SetProjDataFor(ctx, a, args.ArgU(0), args.ArgU(1), args.ArgU(2), args.Arg(3))
 	}))
 	// Route chỉ bản Go (migration 0037): yêu cầu sửa thông tin dự án; quyền duyệt kiểm trong service (admin / super / da_duyet)
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "requestProjectEdit", Method: "POST", Path: "/projects/:id/edit-requests", Perm: rpc.Login,
@@ -54,7 +54,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "lyDo", In: "body", Desc: "Lý do từ chối (tuỳ chọn)"}}})
 	// Số liệu mọi dự án gộp 1 lần (service_stats.go): thay cho GET /projects/:id/lines + /projects/:id/data từng dự án
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "projectStats", Method: "GET", Path: "/project-stats", Perm: rpc.Login,
-		Tag: "Dự án", Summary: "Dòng bóc tách (bản gọn), khoá công thức, ảnh bìa, nhà cung cấp của mọi dự án có dữ liệu -> {projects, shared}; cắt quyền như đọc từng dự án"})
+		Tag: "Dự án", Summary: "Dòng bóc tách (bản gọn), khoá công thức, ảnh bìa, nhà cung cấp của mọi dự án có dữ liệu -> {projects, shared}; cắt quyền như đọc từng dự án",
+		Fields: []rpc.GoField{{Name: "maDA", In: "query", Desc: "Mã dự án Dezon được chia sẻ: chỉ số liệu của dự án đó (bỏ trống = mọi dự án của công ty)"}}})
 	// Nhập dự án từ website dezon.vn (service_dezonvn.go): chạy nền, mỗi công ty 1 lượt; super phải chọn công ty (x-view-company)
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "importDezonvn", Method: "POST", Path: "/projects/import-dezonvn", Perm: rpc.Admin,
 		Tag: "Dự án", Summary: "Bắt đầu nhập dự án từ dezon.vn vào Danh sách dự án (chạy nền) -> trạng thái lượt nhập; đang chạy -> 409",
@@ -71,6 +72,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Tag: "Dự án", Summary: "Đọc file Excel / CSV danh sách dự án (vd xuất từ Lark) -> {headers, mapped, rows, skipped}; không ghi gì",
 		Fields: []rpc.GoField{{Name: "base64", In: "body", Desc: "Nội dung file (base64)"},
 			{Name: "ext", In: "body", Desc: "Đuôi file: xlsx | csv"}}})
+	// Duyệt nhà cung cấp của công ty con lên kho Dezon (supplier_reviews.go, migration 0100): công ty xem trạng thái, chỉ super duyệt
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "listSupplierReviews", Method: "GET", Path: "/supplier-reviews", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Trạng thái duyệt nhà cung cấp (tạo tay / đã sửa) của công ty lên kho Dezon -> {items, duyet}; super xem công ty khác bằng x-view-company"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "resolveSupplierReview", Method: "POST", Path: "/supplier-reviews/resolve", Perm: rpc.Super,
+		Tag: "Dự án", Summary: "Super duyệt (chép hồ sơ + logo sang công ty chính, vào kho Dezon) / từ chối nhà cung cấp của công ty đang xem (x-view-company)",
+		Fields: []rpc.GoField{{Name: "ten", In: "body", Desc: "Tên nhà cung cấp"},
+			{Name: "approve", In: "body", Type: "boolean", Desc: "true = duyệt, false = từ chối"},
+			{Name: "note", In: "body", Desc: "Lý do (bắt buộc khi từ chối)"}}})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A). :id là mã dự án (ma_da); với .../data/:khoa có thể là "__cty".
@@ -87,7 +96,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		response.Result(c, r, err)
 	})
 	v1.GET("/project-stats", middleware.RequireLogin(), func(c *gin.Context) {
-		r, err := s.ProjectStatsFor(c.Request.Context(), actor.FromGin(c))
+		r, err := s.ProjectStatsOf(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"))
 		response.Result(c, r, err)
 	})
 	// nhập từ dezon.vn: admin / super (gắn ngoài nhóm /projects: middleware quyền khớp Perm rpc.Admin) + phân quyền 3 cấp (N21)
@@ -103,6 +112,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	v1.POST("/projects/dezonvn-logos", middleware.RequireAdmin(), s.accMW("edit", "QS > Dự án", accProjCreate), func(c *gin.Context) {
 		r, err := s.ImportDezonvnLogos(c.Request.Context(), actor.FromGin(c), middleware.BodyMap(c).Val("target"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/supplier-reviews", middleware.RequireLogin(), func(c *gin.Context) {
+		r, err := s.ListSupplierReviews(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.POST("/supplier-reviews/resolve", middleware.RequireSuper(), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		r, err := s.ResolveSupplierReview(c.Request.Context(), actor.FromGin(c), b.Val("ten"), b.Val("approve"), b.Val("note"))
 		response.Result(c, r, err)
 	})
 	g := v1.Group("/projects", middleware.RequireLogin())
@@ -153,7 +171,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.PUT("/:id/data/:khoa", s.accMW("edit", "QS", accProjData), func(c *gin.Context) {
 		b := readSetDataBody(c)
-		r, err := s.SetProjData(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("khoa"), b.GiaTri, b.An)
+		r, err := s.SetProjDataFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("khoa"), b.GiaTri, b.An)
 		response.Result(c, r, err)
 	})
 }

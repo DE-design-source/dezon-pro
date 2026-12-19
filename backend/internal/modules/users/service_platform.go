@@ -10,7 +10,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Cấp hệ thống "Quản trị Dezon Pro" (chỉ bản Go, migration 0091): chỉ super quản lý. Gồm quản trị hệ thống (role super) và Mod:
+// Cấp hệ thống "Quản trị Dezon Pro" (chỉ bản Go, migration 0091): super quản lý; Mod tạo / sửa được Mod khác trong phạm vi công ty
+// của mình (2026-12-17, modPlatformGate). Gồm quản trị hệ thống (role super) và Mod:
 // tài khoản không thuộc công ty nào, theo một vai trò tự tạo cấp Nhân viên, làm việc ở các công ty được giao (hoặc mọi công ty).
 // Tên đăng nhập của Mod có đuôi ".dezonpro" (máy chủ tự nối; mã công ty "dezonpro" bị cấm nên không trùng đuôi công ty).
 
@@ -177,9 +178,10 @@ func scopeText(all bool, ids []string) string {
 	return jsval.NumberToString(float64(len(ids))) + " công ty"
 }
 
-// CreateMod (POST /users/platform): super tạo tài khoản Mod {username, password, hoTen, email, roleId, allCompanies, companyIds} -> {user}.
+// CreateMod (POST /users/platform): super hoặc Mod tạo tài khoản Mod {username, password, hoTen, email, roleId, allCompanies,
+// companyIds} -> {user}. Mod chỉ giao công ty trong phạm vi của mình.
 func (s *Service) CreateMod(ctx context.Context, a *actor.Actor, data *omap.Map) (*omap.Map, error) {
-	if err := superOnly(a); err != nil {
+	if err := platformActor(a); err != nil {
 		return nil, err
 	}
 	username, err := ctUsername(toLowerCase(jsval.Trim(jsval.StrOr(data.Val("username"), ""))), platformMa)
@@ -195,6 +197,9 @@ func (s *Service) CreateMod(ctx context.Context, a *actor.Actor, data *omap.Map)
 	}
 	all, ids, err := s.modScope(ctx, data)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.modPlatformGate(ctx, a, nil, all, ids); err != nil {
 		return nil, err
 	}
 	if err := s.nameFree(ctx, username, nil); err != nil {
@@ -229,10 +234,11 @@ func (s *Service) CreateMod(ctx context.Context, a *actor.Actor, data *omap.Map)
 	return omap.Of("user", s.modOut(u, anyIDs(ids))), nil
 }
 
-// UpdateMod (PUT /users/:id/platform): super sửa Mod {hoTen, email, roleId, allCompanies, companyIds}; công ty giao luôn thay cả danh sách.
+// UpdateMod (PUT /users/:id/platform): super hoặc Mod sửa Mod {hoTen, email, roleId, allCompanies, companyIds}; công ty giao luôn thay
+// cả danh sách. Mod không sửa chính mình / Mod có công ty ngoài phạm vi của mình, không giao công ty ngoài phạm vi.
 // Có hiệu lực ngay: bỏ bộ đệm phiên nên request sau của Mod đọc lại công ty được giao.
 func (s *Service) UpdateMod(ctx context.Context, a *actor.Actor, id any, data *omap.Map) (*omap.Map, error) {
-	if err := superOnly(a); err != nil {
+	if err := platformActor(a); err != nil {
 		return nil, err
 	}
 	u, err := s.GetByID(ctx, id)
@@ -248,6 +254,9 @@ func (s *Service) UpdateMod(ctx context.Context, a *actor.Actor, id any, data *o
 	}
 	all, ids, err := s.modScope(ctx, data)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.modPlatformGate(ctx, a, u, all, ids); err != nil {
 		return nil, err
 	}
 	patch := omap.Of("vai_tro_id", roleID, "mod_tat_ca_ct", all)
@@ -277,7 +286,7 @@ func (s *Service) UpdateMod(ctx context.Context, a *actor.Actor, id any, data *o
 // (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt, dùng chung mọi công ty); roleId null = bỏ nhóm quyền. Super dùng Placement.
 // Nhóm quyền trong phạm vi công ty không được vượt quyền của người xếp (access.CheckStaffRole).
 func (s *Service) SetDepartmentRole(ctx context.Context, a *actor.Actor, id any, data *omap.Map) (*omap.Map, error) {
-	if a == nil || !a.IsAdmin() {
+	if a == nil || (!a.IsAdmin() && !a.ModInCompany()) { // Mod ở công ty được giao xếp như quản trị công ty đó (2026-12-17)
 		return nil, apperr.Forbidden(msgDeptAdmin)
 	}
 	u, err := s.targetUser(ctx, a, id)
@@ -308,6 +317,10 @@ func (s *Service) SetDepartmentRole(ctx context.Context, a *actor.Actor, id any,
 	}
 	if jsval.StrOr(u.Val("vai_tro_id"), "") == jsval.StrOr(roleID, "") {
 		return omap.Of("user", s.UserOut(u)), nil
+	}
+	// công ty của nhân viên phải đúng loại của vai trò (super xếp hộ cũng vậy)
+	if err := s.roleCompanyOK(ctx, roleID, u.Val("cong_ty_id")); err != nil {
+		return nil, err
 	}
 	// như Placement khi gắn vai trò: bỏ quyền riêng để lúc gỡ nhóm quyền không hiện lại quyền cũ
 	var res []*omap.Map

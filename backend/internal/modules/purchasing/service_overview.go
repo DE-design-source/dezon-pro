@@ -64,7 +64,7 @@ func (s *Service) PurchaseOverview(ctx context.Context, a *actor.Actor) (*omap.M
 	return omap.Of("orders", orders, "proposals", dxs, "projects", projects, "soDuAn", n), nil
 }
 
-// chiDuAnThay: dự án người xem thấy ở GET /projects; tài khoản nhà cung cấp -> bỏ đơn / phiếu của dự án không được thấy và loại không gắn
+// chiDuAnThay: dự án người xem thấy ở GET /projects; người xem mặc định "Ẩn" theo thương hiệu -> bỏ đơn / phiếu của dự án không được thấy và loại không gắn
 // dự án. API đọc từng dự án phải biết mã dự án (GET /projects đã giấu), đường gộp không có rào đó nên lọc ở đây.
 func (s *Service) chiDuAnThay(ctx context.Context, a *actor.Actor, g *gopRepo) ([]contracts.ProjectBrief, error) {
 	if s.projs == nil {

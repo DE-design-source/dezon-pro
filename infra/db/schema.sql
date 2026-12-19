@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict L0ygtdiy1dDZwsL02IDcZyzl1JyVTzeYq3YLVhmxEpUQNmIdORf1p7vLDcz1hKM
+\restrict kk1rSC3XAldKD5ThDNRamuNKxvcvfx1Laf2Okd46IH6WKuO3jRrbA86OYbmVFVq
 
 -- Dumped from database version 17.11
 -- Dumped by pg_dump version 17.11
@@ -237,7 +237,9 @@ CREATE TABLE public.access_roles (
     created_by text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    company_types text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT ck_access_roles_base_role CHECK ((base_role = ANY (ARRAY['admin'::text, 'subadmin'::text, 'staff'::text]))),
+    CONSTRAINT ck_access_roles_company_types CHECK ((cardinality(company_types) <= 50)),
     CONSTRAINT ck_access_roles_grants CHECK ((jsonb_typeof(grants) = 'object'::text)),
     CONSTRAINT ck_access_roles_name CHECK ((btrim(name) <> ''::text))
 );
@@ -307,6 +309,13 @@ COMMENT ON COLUMN public.access_roles.updated_at IS 'Last change time.';
 
 
 --
+-- Name: COLUMN access_roles.company_types; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.access_roles.company_types IS 'Company type keys (companies.company_type) allowed to use the role; empty = every type, unclassified companies included. Checked only when an account is linked to the role (migration 0094).';
+
+
+--
 -- Name: access_supplier_scopes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -319,6 +328,10 @@ CREATE TABLE public.access_supplier_scopes (
     updated_by text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     is_supplier_account boolean DEFAULT false NOT NULL,
+    default_brand_level text DEFAULT 'view'::text NOT NULL,
+    brand_levels jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT ck_access_supplier_scopes_brand_levels CHECK (((jsonb_typeof(brand_levels) = 'object'::text) AND (NOT jsonb_path_exists(brand_levels, '$.*?(@.type() != "string" || (@ != "hidden" && @ != "view") && @ != "price")'::jsonpath)))),
+    CONSTRAINT ck_access_supplier_scopes_default_brand_level CHECK ((default_brand_level = ANY (ARRAY['hidden'::text, 'view'::text, 'price'::text]))),
     CONSTRAINT ck_access_supplier_scopes_suppliers CHECK ((array_position(suppliers, NULL::text) IS NULL))
 );
 
@@ -327,7 +340,7 @@ CREATE TABLE public.access_supplier_scopes (
 -- Name: TABLE access_supplier_scopes; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.access_supplier_scopes IS 'Per-account supplier price scope: the suppliers whose product prices a staff / sub-admin account may view. No row = no supplier opened (only prices of products the account created). Company admins and super admins are never limited.';
+COMMENT ON TABLE public.access_supplier_scopes IS 'Per-account brand levels (hidden / view / price) for staff / sub-admin accounts; since 0093 the supplier columns are deprecated. No row = default view (products visible, prices only of products the account created). Company admins and super admins are never limited.';
 
 
 --
@@ -355,14 +368,14 @@ COMMENT ON COLUMN public.access_supplier_scopes.user_id IS 'Account whose price 
 -- Name: COLUMN access_supplier_scopes.all_suppliers; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.access_supplier_scopes.all_suppliers IS 'True = may view prices of every supplier, including suppliers added later.';
+COMMENT ON COLUMN public.access_supplier_scopes.all_suppliers IS 'Deprecated since 0093 (replaced by default_brand_level / brand_levels; kept for rollback, drop in a later release). True = may view prices of every supplier.';
 
 
 --
 -- Name: COLUMN access_supplier_scopes.suppliers; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.access_supplier_scopes.suppliers IS 'Opened supplier names as stored in products.supplier_name (trimmed, matched case-insensitively); empty string = products without a supplier.';
+COMMENT ON COLUMN public.access_supplier_scopes.suppliers IS 'Deprecated since 0093 (replaced by default_brand_level / brand_levels; kept for rollback, drop in a later release). Opened supplier names (products.supplier_name).';
 
 
 --
@@ -383,7 +396,21 @@ COMMENT ON COLUMN public.access_supplier_scopes.updated_at IS 'Last change time.
 -- Name: COLUMN access_supplier_scopes.is_supplier_account; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.access_supplier_scopes.is_supplier_account IS 'True = supplier account: sees only products of the opened suppliers (or created by itself), and only projects it created or that contain lines of those suppliers.';
+COMMENT ON COLUMN public.access_supplier_scopes.is_supplier_account IS 'Deprecated since 0093 (now default_brand_level = hidden; kept for rollback, drop in a later release). True = supplier account.';
+
+
+--
+-- Name: COLUMN access_supplier_scopes.default_brand_level; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.access_supplier_scopes.default_brand_level IS 'Default brand level for brands without an own entry (including brands added later): hidden = products not visible, view = products visible without prices, price = products and prices visible. Products created by the account itself always show prices.';
+
+
+--
+-- Name: COLUMN access_supplier_scopes.brand_levels; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.access_supplier_scopes.brand_levels IS 'Per-brand levels {"<brand name as chosen by the admin>": "hidden" | "view" | "price"}; names matched after NFC, whitespace collapsing and lower-casing; empty name = products without a brand. Entries equal to the default are not stored.';
 
 
 --
@@ -2524,6 +2551,12 @@ CREATE TABLE public.companies (
     reminder_milestone integer,
     has_dezon_catalog_access boolean DEFAULT false,
     is_main boolean DEFAULT false NOT NULL,
+    company_type text,
+    registrant_name text,
+    manager_username text,
+    approved_at timestamp with time zone,
+    registration_status text,
+    CONSTRAINT ck_companies_registration_status CHECK (((registration_status IS NULL) OR (registration_status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))),
     CONSTRAINT ck_companies_user_limit CHECK ((user_limit >= 0))
 );
 
@@ -2645,6 +2678,41 @@ COMMENT ON COLUMN public.companies.has_dezon_catalog_access IS 'Whether the comp
 --
 
 COMMENT ON COLUMN public.companies.is_main IS 'Main (owner) company: shared product catalog, public bids, Lark product report, supplier scope. At most one row is true.';
+
+
+--
+-- Name: COLUMN companies.company_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.companies.company_type IS 'User classification key (ncc, xay-dung, thiet-ke, tk-xd, cty-khac, kts, ntk, qs, khach); NULL or empty = not classified.';
+
+
+--
+-- Name: COLUMN companies.registrant_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.companies.registrant_name IS 'Full name of the person who filled in the self-service registration form (shown as "Khách hàng").';
+
+
+--
+-- Name: COLUMN companies.manager_username; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.companies.manager_username IS 'Username of the super admin in charge: who approved the registration or created the company (shown as "Người phụ trách").';
+
+
+--
+-- Name: COLUMN companies.approved_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.companies.approved_at IS 'Time the self-service registration was approved.';
+
+
+--
+-- Name: COLUMN companies.registration_status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.companies.registration_status IS 'Self-service registration state: pending, approved, rejected; NULL = company created by a super admin.';
 
 
 --
@@ -3689,6 +3757,255 @@ ALTER TABLE public.delivery_tasks ALTER COLUMN id ADD GENERATED BY DEFAULT AS ID
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: dezon_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.dezon_reviews (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    kind text NOT NULL,
+    ref_key text NOT NULL,
+    ref_name text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    note text,
+    requested_by text,
+    reviewed_by text,
+    reviewed_at timestamp with time zone,
+    main_ref text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_dezon_reviews_kind CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text]))),
+    CONSTRAINT ck_dezon_reviews_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
+);
+
+
+--
+-- Name: TABLE dezon_reviews; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.dezon_reviews IS 'Review by the system admin (super) of products and suppliers created by a non-main company before they enter the Dezon catalog (main company, companies.is_main). Approved items are COPIED to the main company; main_ref links the copy so later approvals update it instead of creating duplicates.';
+
+
+--
+-- Name: COLUMN dezon_reviews.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.id IS 'Primary key.';
+
+
+--
+-- Name: COLUMN dezon_reviews.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.company_id IS 'Company that created the product / supplier (never the main company).';
+
+
+--
+-- Name: COLUMN dezon_reviews.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.kind IS 'sp = product, ncc = supplier.';
+
+
+--
+-- Name: COLUMN dezon_reviews.ref_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.ref_key IS 'Product: products.id as text. Supplier: normalized supplier name (NFC, collapsed whitespace, lower case).';
+
+
+--
+-- Name: COLUMN dezon_reviews.ref_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.ref_name IS 'Display name (product name or supplier name as typed).';
+
+
+--
+-- Name: COLUMN dezon_reviews.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.status IS 'pending, approved (copied to the Dezon catalog) or rejected (note = reason).';
+
+
+--
+-- Name: COLUMN dezon_reviews.note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.note IS 'Rejection reason; cleared when the item goes back to pending.';
+
+
+--
+-- Name: COLUMN dezon_reviews.requested_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.requested_by IS 'Username who created / last edited the item (sent it for review).';
+
+
+--
+-- Name: COLUMN dezon_reviews.reviewed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.reviewed_by IS 'Username of the super admin who approved or rejected.';
+
+
+--
+-- Name: COLUMN dezon_reviews.reviewed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.reviewed_at IS 'Approval / rejection time.';
+
+
+--
+-- Name: COLUMN dezon_reviews.main_ref; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.main_ref IS 'Copy in the main company: product id as text (products.id) or supplier name (company_settings nccInfo key). Null = not copied yet or copy removed.';
+
+
+--
+-- Name: COLUMN dezon_reviews.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN dezon_reviews.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_reviews.updated_at IS 'Last change time.';
+
+
+--
+-- Name: dezon_reviews_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.dezon_reviews_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: dezon_reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.dezon_reviews_id_seq OWNED BY public.dezon_reviews.id;
+
+
+--
+-- Name: dezon_shares; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.dezon_shares (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    projects_mode text DEFAULT 'none'::text NOT NULL,
+    project_codes text[] DEFAULT '{}'::text[] NOT NULL,
+    project_parts jsonb DEFAULT '{}'::jsonb NOT NULL,
+    default_brand_level text DEFAULT 'price'::text NOT NULL,
+    brand_levels jsonb DEFAULT '{}'::jsonb NOT NULL,
+    updated_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    catalog_places jsonb DEFAULT '{"boc": true, "sanpham": true}'::jsonb NOT NULL,
+    place_brand_levels jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT ck_dezon_shares_brand_levels CHECK (((jsonb_typeof(brand_levels) = 'object'::text) AND (NOT jsonb_path_exists(brand_levels, '$.*?(@.type() != "string" || (@ != "hidden" && @ != "view") && @ != "price")'::jsonpath)))),
+    CONSTRAINT ck_dezon_shares_catalog_places CHECK ((jsonb_typeof(catalog_places) = 'object'::text)),
+    CONSTRAINT ck_dezon_shares_default_brand_level CHECK ((default_brand_level = ANY (ARRAY['hidden'::text, 'view'::text, 'price'::text]))),
+    CONSTRAINT ck_dezon_shares_place_brand_levels CHECK ((jsonb_typeof(place_brand_levels) = 'object'::text)),
+    CONSTRAINT ck_dezon_shares_project_parts CHECK ((jsonb_typeof(project_parts) = 'object'::text)),
+    CONSTRAINT ck_dezon_shares_projects_mode CHECK ((projects_mode = ANY (ARRAY['none'::text, 'all'::text, 'selected'::text])))
+);
+
+
+--
+-- Name: TABLE dezon_shares; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.dezon_shares IS 'What a recipient company may VIEW of the main company (companies.is_main) data: projects (mode, codes, visible parts) and shared catalog brands (hidden / view / price). Read only for the recipient. No row = no projects, every brand with prices (behaviour before 0095).';
+
+
+--
+-- Name: COLUMN dezon_shares.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.id IS 'Primary key.';
+
+
+--
+-- Name: COLUMN dezon_shares.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.company_id IS 'Recipient company (never the main company); one row per company.';
+
+
+--
+-- Name: COLUMN dezon_shares.projects_mode; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.projects_mode IS 'Main company projects visible to the recipient: none, all, or selected (project_codes).';
+
+
+--
+-- Name: COLUMN dezon_shares.project_codes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.project_codes IS 'Main company project codes (projects.project_code) shared when projects_mode = selected.';
+
+
+--
+-- Name: COLUMN dezon_shares.project_parts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.project_parts IS 'Visible parts of shared projects {"gia","von","khach","boc","anh","taiLieu": bool}: sale prices, cost / supplier prices and margins, customer info, takeoff lines, project images, documents.';
+
+
+--
+-- Name: COLUMN dezon_shares.default_brand_level; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.default_brand_level IS 'Level of shared catalog brands without an own entry: hidden = brand and its main company products not visible, view = visible without prices, price = visible with prices.';
+
+
+--
+-- Name: COLUMN dezon_shares.brand_levels; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.brand_levels IS 'Per-brand levels {"<brand name>": "hidden" | "view" | "price"}; names matched after NFC, whitespace collapsing and lower-casing; empty name = products without a brand.';
+
+
+--
+-- Name: COLUMN dezon_shares.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.updated_by IS 'Username of the super admin who last changed the row.';
+
+
+--
+-- Name: COLUMN dezon_shares.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN dezon_shares.catalog_places; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.catalog_places IS 'Where the recipient sees shared catalog (main company) products {"sanpham": bool, "boc": bool}: product list tab, takeoff catalog panel. Missing key = true. Both false = shared catalog rows treated as brand level hidden; the recipient''s own products are always visible.';
+
+
+--
+-- Name: COLUMN dezon_shares.place_brand_levels; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.place_brand_levels IS 'Shared catalog brand levels per place {"ncc" | "sanpham" | "boc": {"default": level, "levels": {"<brand name>": level}}}, level = hidden | view | price: suppliers tab (hidden or shown only), product list tab, takeoff catalog panel. Missing place = default_brand_level / brand_levels. Brand names matched like brand_levels.';
 
 
 --
@@ -12872,6 +13189,78 @@ COMMENT ON COLUMN public.system_settings.updated_by IS 'Username of the last edi
 
 
 --
+-- Name: user_product_scopes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_product_scopes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    mode text DEFAULT 'all'::text NOT NULL,
+    show_dezon boolean DEFAULT true NOT NULL,
+    updated_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_user_product_scopes_mode CHECK ((mode = ANY (ARRAY['all'::text, 'own'::text, 'none'::text])))
+);
+
+
+--
+-- Name: TABLE user_product_scopes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.user_product_scopes IS 'Which catalog products a staff account may see (N60): all, only products the account created in its company (own), or none; plus whether shared Dezon catalog products are visible. No row = all + show_dezon true. Super, company admins and platform Mods are never limited.';
+
+
+--
+-- Name: COLUMN user_product_scopes.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.id IS 'Primary key.';
+
+
+--
+-- Name: COLUMN user_product_scopes.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.company_id IS 'Company of the account (users.company_id) when the row was saved; rows of another company are ignored.';
+
+
+--
+-- Name: COLUMN user_product_scopes.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.user_id IS 'Staff account the scope applies to; one row per account.';
+
+
+--
+-- Name: COLUMN user_product_scopes.mode; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.mode IS 'all = every catalog product, own = only products of the company created by this account (products.created_by = username), none = no product.';
+
+
+--
+-- Name: COLUMN user_product_scopes.show_dezon; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.show_dezon IS 'Whether shared Dezon catalog products are visible (ignored when mode = none).';
+
+
+--
+-- Name: COLUMN user_product_scopes.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.updated_by IS 'Username of the account that last changed the row.';
+
+
+--
+-- Name: COLUMN user_product_scopes.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_product_scopes.updated_at IS 'Last change time.';
+
+
+--
 -- Name: user_sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12941,7 +13330,9 @@ CREATE TABLE public.users (
     custom_role_id uuid,
     is_platform_mod boolean DEFAULT false NOT NULL,
     has_all_companies boolean DEFAULT false NOT NULL,
+    is_dev boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_users_all_companies CHECK (((NOT has_all_companies) OR is_platform_mod)),
+    CONSTRAINT ck_users_is_dev CHECK (((NOT is_dev) OR (role = 'super'::text))),
     CONSTRAINT ck_users_platform_mod CHECK (((NOT is_platform_mod) OR ((company_id IS NULL) AND (role = 'staff'::text) AND (custom_role_id IS NOT NULL)))),
     CONSTRAINT ck_users_role CHECK ((role = ANY (ARRAY['super'::text, 'admin'::text, 'subadmin'::text, 'staff'::text]))),
     CONSTRAINT ck_users_username CHECK ((username = lower(username)))
@@ -13065,6 +13456,13 @@ COMMENT ON COLUMN public.users.is_platform_mod IS 'Platform (Dezon Pro) moderato
 --
 
 COMMENT ON COLUMN public.users.has_all_companies IS 'Platform moderator may work in every company, including companies created later; false = only platform_mod_companies rows.';
+
+
+--
+-- Name: COLUMN users.is_dev; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.users.is_dev IS 'Dezon Pro developer: a super admin (role super) that cannot create, edit, lock, delete or reset the password of super admins without this flag. Only super admins without this flag may set or clear it.';
 
 
 --
@@ -13798,6 +14196,13 @@ CREATE TABLE quarantine.users (
 
 
 --
+-- Name: dezon_reviews id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_reviews ALTER COLUMN id SET DEFAULT nextval('public.dezon_reviews_id_seq'::regclass);
+
+
+--
 -- Name: access_grants pk_access_grants; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14059,6 +14464,22 @@ ALTER TABLE ONLY public.delivery_task_comments
 
 ALTER TABLE ONLY public.delivery_tasks
     ADD CONSTRAINT pk_delivery_tasks PRIMARY KEY (id);
+
+
+--
+-- Name: dezon_reviews pk_dezon_reviews; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_reviews
+    ADD CONSTRAINT pk_dezon_reviews PRIMARY KEY (id);
+
+
+--
+-- Name: dezon_shares pk_dezon_shares; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_shares
+    ADD CONSTRAINT pk_dezon_shares PRIMARY KEY (id);
 
 
 --
@@ -14574,6 +14995,14 @@ ALTER TABLE ONLY public.system_settings
 
 
 --
+-- Name: user_product_scopes pk_user_product_scopes; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_product_scopes
+    ADD CONSTRAINT pk_user_product_scopes PRIMARY KEY (id);
+
+
+--
 -- Name: user_sessions pk_user_sessions; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14766,6 +15195,22 @@ ALTER TABLE ONLY public.delivery_tasks
 
 
 --
+-- Name: dezon_reviews uq_dezon_reviews_company_id_kind_ref_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_reviews
+    ADD CONSTRAINT uq_dezon_reviews_company_id_kind_ref_key UNIQUE (company_id, kind, ref_key);
+
+
+--
+-- Name: dezon_shares uq_dezon_shares_company_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_shares
+    ADD CONSTRAINT uq_dezon_shares_company_id UNIQUE (company_id);
+
+
+--
 -- Name: hr_attendance_logs uq_hr_attendance_logs_employee_id_work_date; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14939,6 +15384,14 @@ ALTER TABLE ONLY public.purchase_proposals
 
 ALTER TABLE ONLY public.sales_lead_scopes
     ADD CONSTRAINT uq_sales_lead_scopes_company_id_user_id UNIQUE (company_id, user_id);
+
+
+--
+-- Name: user_product_scopes uq_user_product_scopes_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_product_scopes
+    ADD CONSTRAINT uq_user_product_scopes_user_id UNIQUE (user_id);
 
 
 --
@@ -15285,6 +15738,13 @@ CREATE INDEX idx_delivery_tasks_phase_id ON public.delivery_tasks USING btree (p
 --
 
 CREATE INDEX idx_delivery_tasks_project_id ON public.delivery_tasks USING btree (project_id);
+
+
+--
+-- Name: idx_dezon_reviews_company_id_kind_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_dezon_reviews_company_id_kind_status ON public.dezon_reviews USING btree (company_id, kind, status);
 
 
 --
@@ -15761,6 +16221,13 @@ CREATE INDEX idx_sales_leads_project_code ON public.sales_leads USING btree (pro
 --
 
 CREATE INDEX idx_sales_live_suggestions_lead_id_created_at ON public.sales_live_suggestions USING btree (lead_id, created_at DESC);
+
+
+--
+-- Name: idx_user_product_scopes_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_user_product_scopes_company_id ON public.user_product_scopes USING btree (company_id);
 
 
 --
@@ -16366,6 +16833,22 @@ ALTER TABLE ONLY public.delivery_tasks
 
 ALTER TABLE ONLY public.delivery_tasks
     ADD CONSTRAINT fk_delivery_tasks_project_id FOREIGN KEY (project_id) REFERENCES public.delivery_projects(id) ON DELETE CASCADE;
+
+
+--
+-- Name: dezon_reviews fk_dezon_reviews_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_reviews
+    ADD CONSTRAINT fk_dezon_reviews_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: dezon_shares fk_dezon_shares_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dezon_shares
+    ADD CONSTRAINT fk_dezon_shares_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 
 --
@@ -17233,6 +17716,22 @@ ALTER TABLE ONLY public.sales_live_suggestions
 
 
 --
+-- Name: user_product_scopes fk_user_product_scopes_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_product_scopes
+    ADD CONSTRAINT fk_user_product_scopes_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_product_scopes fk_user_product_scopes_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_product_scopes
+    ADD CONSTRAINT fk_user_product_scopes_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: user_sessions fk_user_sessions_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17284,5 +17783,5 @@ ALTER TABLE ONLY public.work_items
 -- PostgreSQL database dump complete
 --
 
-\unrestrict L0ygtdiy1dDZwsL02IDcZyzl1JyVTzeYq3YLVhmxEpUQNmIdORf1p7vLDcz1hKM
+\unrestrict kk1rSC3XAldKD5ThDNRamuNKxvcvfx1Laf2Okd46IH6WKuO3jRrbA86OYbmVFVq
 

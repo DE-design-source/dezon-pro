@@ -16,7 +16,7 @@ import (
 
 // Trên database thử (TEST_DATABASE_URL): dòng sản phẩm / nhà cung ứng / ghi danh mang người tạo của sản phẩm nguồn
 // (quyền theo người tạo ở "Xem tất cả"); dòng ghi danh lấy chủ theo sản phẩm nguồn khớp được trong công ty. Chủ là khoá
-// contracts.OwnerKey (người tạo + nhà cung cấp, bỏ khoảng trắng hai đầu) để áp cả giới hạn giá theo nhà cung cấp (N47).
+// contracts.OwnerKey (người tạo + thương hiệu, bỏ khoảng trắng hai đầu) để áp cả mức theo thương hiệu; nhà cung cấp không tính.
 func TestContentOwnersDB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -52,7 +52,7 @@ func TestContentOwnersDB(t *testing.T) {
 		ins("db_san_pham", omap.Of("ma_sp", ma(m), "ten_sp", "Đèn "+m, "thuong_hieu", hieu, "ngay_tao", tao, "ngay_cap_nhat", sua,
 			"nguoi_tao", nguoiTao, "nha_cung_cap", ncc, "nguoi_sua", "zz_sua", "cong_ty_id", co))
 	}
-	sp("1", "Hãng Một", in1, in1, "zz_b", " NCC Một ")
+	sp("1", " Hãng Một ", in1, in1, "zz_b", "NCC Một")
 	sp("2", "hãng một", in2, in2, "zz_c", "")
 	sp("3", "Hãng Cũ", before, in2, "zz_b", "NCC Ba")
 	ins("du_an", omap.Of("ma_da", ma("da"), "ten_du_an", "Nhà Chủ", "ngay_tao", before, "cong_ty_id", co))
@@ -71,30 +71,30 @@ func TestContentOwnersDB(t *testing.T) {
 		}
 		out := []string{}
 		for _, it := range items {
-			ows := []string{} // khoá chủ = người tạo + nhà cung cấp (contracts.OwnerKey) -> "người/ncc"
+			ows := []string{} // khoá chủ = người tạo + thương hiệu (contracts.OwnerKey) -> "người/thương hiệu"
 			for _, o := range it.owners {
-				ncc, _ := contracts.OwnerNcc(o)
-				ows = append(ows, contracts.OwnerUser(o)+"/"+ncc)
+				th, _ := contracts.OwnerBrand(o)
+				ows = append(ows, contracts.OwnerUser(o)+"/"+th)
 			}
 			out = append(out, it.Title+"|"+strings.TrimPrefix(it.ma, "ZZLO-"+tag+"-")+"|"+strings.Join(ows, ","))
 		}
 		return strings.Join(out, ";")
 	}
 	items, _, err := r.NewProducts(bg, co, from, to)
-	if g := got(items, err); g != "Đèn 2|2|zz_c/;Đèn 1|1|zz_b/NCC Một" {
+	if g := got(items, err); g != "Đèn 2|2|zz_c/hãng một;Đèn 1|1|zz_b/Hãng Một" {
 		t.Errorf("NewProducts = %q", g)
 	}
 	items, _, err = r.UpdatedProducts(bg, co, from, to)
-	if g := got(items, err); g != "Đèn 3|3|zz_b/NCC Ba" {
+	if g := got(items, err); g != "Đèn 3|3|zz_b/Hãng Cũ" {
 		t.Errorf("UpdatedProducts = %q", g)
 	}
 	items, _, err = r.NewSuppliers(bg, co, from, to)
-	if g := got(items, err); g != "Hãng Một||zz_c/,zz_b/NCC Một" {
+	if g := got(items, err); g != "Hãng Một||zz_c/hãng một,zz_b/Hãng Một" {
 		t.Errorf("NewSuppliers = %q", g)
 	}
 	items, _, err = r.ProjectProducts(bg, co, from, to)
 	g := got(items, err)
-	for _, w := range []string{"Đèn 1|1|zz_b/NCC Một", "Đèn 2|2|zz_c/"} {
+	for _, w := range []string{"Đèn 1|1|zz_b/Hãng Một", "Đèn 2|2|zz_c/hãng một"} {
 		if !strings.Contains(";"+g+";", ";"+w+";") {
 			t.Errorf("ProjectProducts = %q, thiếu %q", g, w)
 		}

@@ -90,7 +90,9 @@ export const setCombo = (key, items, signal) => put('/products/' + enc(key) + '/
 export const getBienThe = (key, signal) => get('/products/' + enc(key) + '/variants', null, signal)
 export const setBienThe = (key, ids, signal) => put('/products/' + enc(key) + '/variants', { ids: ids || [] }, signal)
 export const getProductHistory = (maSP, signal) => get('/products/' + enc(maSP) + '/history', null, signal)
-export const setSpDuyet = (keys, approve, signal) => post('/product-approvals', { keys: keys || [], approve: yes(approve) }, signal)
+// ct (tuỳ chọn): công ty xem riêng cho request này (x-view-company, chỉ super) - duyệt SP công ty khác ở Cài đặt > Yêu cầu
+export const setSpDuyet = (keys, approve, signal, ct) =>
+  request('POST', '/product-approvals', { body: { keys: keys || [], approve: yes(approve) }, signal, viewAs: ct })
 export const setYeuThich = (keys, on, signal) => post('/product-favorites', { keys: keys || [], on: yes(on) }, signal)
 export const spMyPerms = signal => get('/product-permissions', null, signal)
 // Duyệt sản phẩm theo phân cấp (M14.6, chỉ bản Go): quyền của tài khoản đang đăng nhập {duyet, giaoDuyet};
@@ -98,6 +100,14 @@ export const spMyPerms = signal => get('/product-permissions', null, signal)
 export const getSpApprovalRights = signal => get('/product-approval-rights', null, signal)
 export const listProductApprovers = signal => get('/users/product-approvers', null, signal)
 export const setProductApproval = (id, on, signal) => put('/users/' + enc(id) + '/product-approval', { on: truthy(on) }, signal)
+/* Duyệt SP / NCC của công ty không phải công ty chính lên kho Dezon (chỉ bản Go): danh sách {items, duyet} theo công ty
+   (ct = x-view-company của super); từ chối SP cần lý do; NCC chỉ super duyệt / từ chối */
+export const listProductReviews = (signal, ct) => request('GET', '/product-reviews', { signal, viewAs: ct })
+export const rejectProductReviews = (ids, note, ct, signal) =>
+  request('POST', '/product-reviews/reject', { body: { ids: (ids || []).map(String), note: String(note == null ? '' : note).trim() }, signal, viewAs: ct })
+export const listSupplierReviews = (signal, ct) => request('GET', '/supplier-reviews', { signal, viewAs: ct })
+export const resolveSupplierReview = (ten, approve, note, ct, signal) =>
+  request('POST', '/supplier-reviews/resolve', { body: { ten: String(ten || ''), approve: truthy(approve), note: String(note == null ? '' : note).trim() }, signal, viewAs: ct })
 export const requestDeleteProducts = (items, lyDo, signal) => post('/product-delete-requests', withLyDo({ items: items || [] }, lyDo), signal)
 export const uploadImage = (base64, fileName, signal) => post('/uploads/images', { base64, fileName }, signal)
 export const uploadFile = (base64, fileName, signal) => post('/uploads/files-base64', { base64, fileName }, signal)
@@ -158,6 +168,9 @@ export const listCongTy = signal => get('/companies', null, signal)
 export const createCongTy = (d, signal) => post('/companies', d || {}, signal)
 export const updateCongTy = (id, d, signal) => patch('/companies/' + enc(id), d || {}, signal)
 export const deleteCongTy = (id, signal) => del('/companies/' + enc(id), signal)
+// Duyệt / từ chối công ty tự đăng ký (super; chỉ khi đang chờ duyệt), trả object công ty
+export const approveCongTy = (id, signal) => post('/companies/' + enc(id) + '/approve', {}, signal)
+export const rejectCongTy = (id, signal) => post('/companies/' + enc(id) + '/reject', {}, signal)
 export const listCongTyUsers = (id, signal) => get('/companies/' + enc(id) + '/users', null, signal)
 export const createCongTyUser = (id, d, signal) => post('/companies/' + enc(id) + '/users', d || {}, signal)
 /* Bảng vai trò x công ty (tab Công ty, chỉ super): tài khoản chưa thuộc công ty, tạo tài khoản vào một ô, kéo thả đổi công ty / vai trò.
@@ -172,8 +185,8 @@ export const placeUser = (id, d, signal) => put('/users/' + enc(id) + '/placemen
 export const listPlatformUsers = signal => get('/users/platform', null, signal)
 export const createMod = (d, signal) => post('/users/platform', d || {}, signal)
 export const updateMod = (id, d, signal) => put('/users/' + enc(id) + '/platform', d || {}, signal)
-/* Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt): quản trị công ty đọc tên [{id, name, allowed}] và xếp nhân viên vào;
-   roleId null = bỏ nhóm quyền */
+/* Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt): quản trị công ty đọc tên [{id, name, allowed, companyTypes}]
+   (máy chủ chỉ trả nhóm áp cho loại công ty của người xem) và xếp nhân viên vào; roleId null = bỏ nhóm quyền */
 export const listStaffRoles = signal => get('/access/staff-roles', null, signal)
 export const setDepartmentRole = (id, roleId, signal) => put('/users/' + enc(id) + '/department-role', { roleId: roleId || null }, signal)
 
@@ -183,17 +196,34 @@ export const getAccessCatalog = signal => get('/access/catalog', null, signal)
 export const getMyAccess = signal => get('/access/me', null, signal)
 export const getCompanyAccess = (id, signal) => get('/companies/' + enc(id) + '/access', null, signal)
 export const setCompanyAccess = (id, grants, signal) => put('/companies/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
+/* Chia sẻ dữ liệu Dezon cho công ty id (chỉ super, chỉ xem). GET trả {share: {projects: "none" | "all" | "selected", projectCodes,
+   parts: {gia, von, khach, boc, anh, taiLieu}, brandDefault: "hidden" | "view" | "price", brandLevels: {"<thương hiệu>": mức}, spNoi: {sanpham, boc}} | null,
+   options: {projects: [{maDA, ten}], brands: [...]}, isMain}. PUT nhận cùng dạng share (khoá không gửi = giữ), trả thẳng share */
+export const getDezonShare = (id, signal) => get('/companies/' + enc(id) + '/dezon-share', null, signal)
+export const setDezonShare = (id, body, signal) => put('/companies/' + enc(id) + '/dezon-share', body || {}, signal)
+export const getDezonShareOptions = signal => get('/dezon-share/options', null, signal)
+/* Sản phẩm Dezon của công ty phiên theo nơi (mọi tài khoản đăng nhập): {spNoi: {sanpham, boc}, brandNoi: {sanpham: {default, levels},
+   boc: {...}}} - brandNoi là mức hiệu lực (đã tính nơi tắt, mức chung, trần); máy chủ cũ không có brandNoi. Đọc: lib/dezonPlace.js */
+export const getMyDezonShare = signal => get('/dezon-share/mine', null, signal)
 export const getUserAccess = (id, signal) => get('/users/' + enc(id) + '/access', null, signal)
 export const setUserAccess = (id, grants, signal) => put('/users/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
 /* Quyền theo người tạo: rules = [{ownerId, denied: {"qs": {"sanpham": {"<mục>": ["view" | "edit"]}}}}]; PUT thay toàn bộ, [] = xoá hết.
    Trả {rules: [{ownerId, ownerName, fullName, denied}], items: [{module, tab, key}]} */
 export const getUserOwnerAccess = (id, signal) => get('/users/' + enc(id) + '/owner-access', null, signal)
 export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id) + '/owner-access', { rules: rules || [] }, signal)
-/* Giá theo nhà cung cấp (N47): {all, suppliers: [tên NCC, "" = Chưa ghi NCC], options: [NCC đang có trên sản phẩm, "" đứng đầu]} */
-export const getUserSupplierAccess = (id, signal) => get('/users/' + enc(id) + '/supplier-access', null, signal)
-export const setUserSupplierAccess = (id, v, signal) => put('/users/' + enc(id) + '/supplier-access',
-  { all: !!(v && v.all), suppliers: (v && v.suppliers) || [], ...(v && v.supplierAccount != null ? { supplierAccount: !!v.supplierAccount } : {}) }, signal)
-/* Vai trò tự tạo (chỉ super, dùng chung mọi công ty): {roles: [{id, name, baseRole, grants, sortOrder, userIds}]}.
+/* Mức xem theo thương hiệu: {defaultLevel: "hidden" | "view" | "price", brands: [{name, level}] (thương hiệu đặt riêng, "" = Chưa ghi thương hiệu),
+   options: [thương hiệu đang có trên sản phẩm, "" đứng đầu]}. PUT thay toàn bộ, trả như GET */
+export const getUserBrandAccess = (id, signal) => get('/users/' + enc(id) + '/brand-access', null, signal)
+export const setUserBrandAccess = (id, v, signal) => put('/users/' + enc(id) + '/brand-access',
+  { defaultLevel: (v && v.defaultLevel) || 'view', brands: (v && v.brands) || [] }, signal)
+/* Phạm vi Danh sách sản phẩm của nhân viên (N60): {mode: "all" | "own" | "none", dezon: true | false}.
+   own = chỉ sản phẩm tài khoản tự nhập; dezon = thấy Kho SP Dezon. PUT trả như GET; "all" + dezon true = bỏ giới hạn */
+export const getUserProductScope = (id, signal) => get('/users/' + enc(id) + '/product-scope', null, signal)
+export const setUserProductScope = (id, v, signal) => put('/users/' + enc(id) + '/product-scope',
+  { mode: (v && v.mode) || 'all', dezon: !(v && v.dezon === false) }, signal)
+/* Vai trò tự tạo (chỉ super): {roles: [{id, name, baseRole, grants, sortOrder, userIds, companyTypes}]}.
+   companyTypes = khoá loại công ty dùng được vai trò ([] = mọi loại, kể cả chưa phân loại); POST / PATCH nhận companyTypes
+   (PATCH chỉ đổi khi có gửi), gắn tài khoản của công ty khác loại thì máy chủ từ chối (400).
    baseRole cố định sau khi tạo; quyền thực của tài khoản theo vai trò = trần công ty ∩ grants của vai trò */
 export const listRoles = signal => get('/access/roles', null, signal)
 export const createRole = (d, signal) => post('/access/roles', d || {}, signal)

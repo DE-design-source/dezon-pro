@@ -13,8 +13,9 @@ import (
 
 // Phân quyền 3 cấp (N21, chỉ bản Go): cổng rpc / REST của module bọc hàm lõi bằng accRPC / accMW - người đăng nhập phải có
 // thao tác (view / create / edit / delete / approve / export) ở ít nhất 1 chỗ (module, tab) của danh mục quyền - đúng tab của
-// giao diện gọi lệnh (pages/QS/state/qsAccess.js). Chưa có dòng phân quyền nào (không dòng riêng, không trần công ty) = như
-// cũ: vào được ít nhất 1 tab QS là ghi được (LegacyAny). Hàm lõi giữ nguyên như bản Node: test golden đối chiếu
+// giao diện gọi lệnh (pages/QS/state/qsAccess.js). Chưa có dòng phân quyền nào (không dòng riêng, không trần công ty) = Can
+// theo quyền cũ (nhân viên: tab trong users.perms; admin: trần công ty); riêng admin / subadmin cũ còn được ghi mọi tab QS khi
+// vào được QS (LegacyAny). Hàm lõi giữ nguyên như bản Node: test golden đối chiếu
 // Node dựng Service không có Access nên không kiểm (như Approval của takeoff). Đọc dữ liệu dùng chung không kiểm ở đây:
 // bootstrap (mọi trang gọi khi mở) đã trả dự án + danh mục sản phẩm + dòng bóc tách cho mọi tài khoản đăng nhập.
 
@@ -49,8 +50,9 @@ func (s *Service) accGate(ctx context.Context, a *actor.Actor, action, area stri
 		}
 		qs = qs || w.module == "qs"
 	}
-	// chưa phân quyền N21 (không dòng riêng, không trần công ty): như cũ - vào được QS là ghi được mọi tab QS
-	if qs {
+	// chưa phân quyền N21 (không dòng riêng, không trần công ty): Can đã tính quyền cũ - nhân viên chỉ ghi ở tab users.perms cho,
+	// không còn "vào được 1 tab QS là ghi được mọi tab". Riêng admin / subadmin cũ giữ cách cũ (không mất quyền ghi đang có).
+	if qs && a.CanManageStaff() {
 		if ok, err := s.access.LegacyAny(ctx, a, "qs"); err != nil || ok {
 			return err
 		}

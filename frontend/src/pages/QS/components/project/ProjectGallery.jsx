@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
-import { showTab } from '../../state/store'
+import { showTab, isSharedProj, sharedPart } from '../../state/store'
 import { safeUrl_, money, qbNorm_ } from '../../lib/format.js'
 import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { mediaUrl } from '../../api/files'
@@ -18,7 +18,9 @@ import './gallery.css'
 
 /* Trang "Danh sách dự án" (tham khảo dezon.vn/du-an): ô tìm lớn, hàng lọc (Nền tảng · Trạng thái · Khu vực · Phân khúc),
    lưới thẻ dự án 3 cột. Bấm thẻ = trang chi tiết dự án (ProjectDetail). Dự án chưa có ảnh bìa nên thẻ dùng nền màu theo tên + chữ cái đầu.
-   Khu vực = đoạn cuối của địa chỉ; Nền tảng: nenTangOf (giá trị đã chọn, chưa chọn thì theo link dezon.vn). */
+   Khu vực = đoạn cuối của địa chỉ; Nền tảng: nenTangOf (giá trị đã chọn, chưa chọn thì theo link dezon.vn).
+   Dự án của Dezon được chia sẻ cho công ty (dungChung): nhãn "Dezon" trên ảnh bìa, chip lọc "Dự án Dezon", chỉ xem
+   (trang chi tiết không sửa được; phần không được chia sẻ như ảnh / giá thì không hiện). */
 const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()).filter(Boolean); return a.length ? a[a.length - 1] : '' }
 const nenTang_ = nenTangOf
 const GROUPS = [
@@ -49,6 +51,9 @@ export default function ProjectGallery() {
   const [open, setOpen] = useState('')       // nhóm lọc đang mở danh sách
   const [coBG0, setCoBG] = useState(false)    // chip "Dự án có báo giá"
   const coBG = fltOn && coBG0
+  const nDz = (projects || []).filter(isSharedProj).length
+  const [dz0, setDz] = useState(false)        // chip "Dự án Dezon" (chỉ hiện khi có dự án Dezon được chia sẻ)
+  const dzOnly = fltOn && nDz > 0 && dz0
   const [pgv, setPgvSt] = useState(pgvGet)
   const setPgv = v => { setPgvSt(v); try { localStorage.setItem(PGV_LS, v) } catch (e) { /* bỏ qua */ } }
   /* Số cột của lưới (kéo thanh trượt 2-9, mốc 3 · 6 · 9; nhớ trong máy theo từng chế độ lưới). Mặc định: Lưới lớn 4, Lưới nhỏ 6 */
@@ -78,8 +83,8 @@ export default function ProjectGallery() {
   const sel_ = k => (FLT_GROUPS.some(g => g[0] === k) ? Object.keys(flt[k] || {}) : [])
   const pass = (x, skip) => FLT_GROUPS.every(g => { if (g[0] === skip) return true; const m = flt[g[0]]; if (!m || !Object.keys(m).length) return true; return val_(g, x).some(v => m[v]) })
   const passQ = x => !qq || [x.ten, x.kienTrucSu, x.khachHang, x.diaChi, x.phanKhuc, x.nhuCau, x.quyMo, x.trangThai].some(v => String(v || '').toLowerCase().indexOf(qq) >= 0)
-  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
-  const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0)
+  const shown = useMemo(() => (projects || []).filter(x => passQ(x) && pass(x) && (!dzOnly || isSharedProj(x)) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, dzOnly, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
+  const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0) + (dzOnly ? 1 : 0)
   const togVal = (k, v) => setFlt(f => { const m = { ...(f[k] || {}) }; if (m[v]) delete m[v]; else m[v] = 1; return { ...f, [k]: m } })
   const setAll = (k, vals) => setFlt(f => { const m = { ...(f[k] || {}) }; vals.forEach(v => { m[v] = 1 }); return { ...f, [k]: m } })
   const [ddq, setDdq] = useState('')            // ô tìm trong danh sách đang mở
@@ -94,7 +99,7 @@ export default function ProjectGallery() {
   }, [open])
   /* Vẽ dần: lim thẻ đầu, mốc cuối lưới vào gần khung nhìn (hoặc bấm "Xem thêm") thì vẽ thêm PAGE thẻ; đổi tìm / lọc về lại đầu */
   const [lim, setLim] = useState(PAGE)
-  useEffect(() => { setLim(PAGE) }, [qq, flt, coBG])
+  useEffect(() => { setLim(PAGE) }, [qq, flt, coBG, dzOnly])
   const page = shown.length > lim ? shown.slice(0, lim) : shown
 
   /* Bấm thẻ = trang chi tiết dự án (ProjectDetail); nút "Mở ở Bóc tách" trong trang chi tiết mới chuyển dự án + tab */
@@ -108,6 +113,7 @@ export default function ProjectGallery() {
     if (it && it.detail) showDetail(String(it.detail))
   }, [dsVis]) // eslint-disable-line react-hooks/exhaustive-deps
   async function openProject(x) {
+    if (!sharedPart(x, 'boc')) return   // dự án Dezon không chia sẻ bảng bóc tách: chỉ xem trang chi tiết
     if (!cur || cur.maDA !== x.maDA) { const ok = await selectProject(x.maDA); if (ok === false) return }
     showTab('boc')
   }
@@ -128,6 +134,10 @@ export default function ProjectGallery() {
           onClick={() => setCoBG(v => !v)}>
           {coBG && <Icon name="check" size={14} />}Dự án có báo giá<small>{statDone ? nCoBG : '…'}</small>
         </button>
+        {nDz > 0 && <button type="button" className={`qs-pg-chip${dzOnly ? ' on' : ''}`} aria-pressed={dzOnly}
+          title="Chỉ hiện dự án của Dezon được chia sẻ cho công ty (chỉ xem)" onClick={() => setDz(v => !v)}>
+          {dzOnly && <Icon name="check" size={14} />}Dự án Dezon<small>{nDz}</small>
+        </button>}
         {FLT_GROUPS.map(g => {
           const cnt = {}
           ;(projects || []).forEach(x => { if (!passQ(x) || !pass(x, g[0])) return; val_(g, x).forEach(v => { cnt[v] = (cnt[v] || 0) + 1 }) })
@@ -171,7 +181,7 @@ export default function ProjectGallery() {
             </div>
           )
         })}
-        {nFlt > 0 && <button type="button" className="qs-pg-clear" onClick={() => { setFlt({}); setCoBG(false) }}>Xoá lọc ({nFlt})</button>}
+        {nFlt > 0 && <button type="button" className="qs-pg-clear" onClick={() => { setFlt({}); setCoBG(false); setDz(false) }}>Xoá lọc ({nFlt})</button>}
       </div>}
       <div className="qs-pg-mod qs-pg-views" role="group" aria-label="Chế độ xem">
         {PG_VIEWS.map(v => (
@@ -207,12 +217,15 @@ export default function ProjectGallery() {
             const st0 = statCache[x.maDA]
             const loi = !!(st0 && st0.err)
             const st = loi ? null : st0
+            const sh = isSharedProj(x)
+            const anhOk = sharedPart(x, 'anh'), tienOk = tongOn && sharedPart(x, 'gia')
             return (
               <div key={x.maDA} className="qs-pg-card" onClick={() => showDetail(x.maDA)} title={'Xem chi tiết dự án ' + x.ten}>
                 <div className="qs-pg-cover" style={{ '--h': hue_(x.ten) }}>
-                  {st && st.cover ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{initials_(x.ten)}</span>}
+                  {st && st.cover && anhOk ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{initials_(x.ten)}</span>}
                   <span className="st">{x.trangThai || 'Bản nháp'}</span>
                   {isCur && <span className="cur">Đang mở</span>}
+                  {sh && <span className="sh" title="Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem"><Icon name="lock" size={11} />Dezon</span>}
                   {link && (
                     <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
                       onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>
@@ -230,7 +243,7 @@ export default function ProjectGallery() {
                 </div>}
                 <div className="qs-pg-bg">
                   <b>[{st ? st.n : loi ? '?' : '…'} SKU]</b>
-                  {!tongOn ? null : st && st.n && st.an ? <> · <b title={AN_TONG_TIP(st.an)}>—</b></> : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
+                  {!tienOk ? null : st && st.n && st.an ? <> · <b title={AN_TONG_TIP(st.an)}>—</b></> : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
                 </div>
                 </div>
               </div>

@@ -171,8 +171,8 @@ func TestChangesRepoDB(t *testing.T) {
 }
 
 // Trên database thử: ProductOwners (= phần đọc database của materials.anLichSu) - chủ của mọi sản phẩm mang mã, thêm khoá theo
-// NCC cũ / mới của dòng đổi NCC; mã có dòng xoá / đổi mã, hoặc không còn sản phẩm -> đóng (chủ = mọi sản phẩm của công ty,
-// không xét NCC cũ). Không đọc sản phẩm / lịch sử công ty khác.
+// thương hiệu cũ / mới của dòng đổi thương hiệu; mã có dòng xoá / đổi mã, hoặc không còn sản phẩm -> đóng (chủ = mọi sản phẩm của công ty,
+// không xét thương hiệu cũ). Không đọc sản phẩm / lịch sử công ty khác.
 func TestProductOwnersDB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -207,13 +207,13 @@ func TestProductOwnersDB(t *testing.T) {
 	})
 	tag := strconv.FormatInt(time.Now().UnixNano(), 36)
 	ma := func(s string) string { return "ZZPO-" + tag + "-" + s }
-	sp := func(c, m, ten, who, ncc string) {
-		ins("db_san_pham", omap.Of("ma_sp", m, "ten_sp", ten, "nguoi_tao", who, "nha_cung_cap", ncc, "cong_ty_id", c))
+	sp := func(c, m, ten, who, th string) {
+		ins("db_san_pham", omap.Of("ma_sp", m, "ten_sp", ten, "nguoi_tao", who, "thuong_hieu", th, "nha_cung_cap", "NCC "+th, "cong_ty_id", c))
 	}
 	hist := func(c, m, field, old, new string) {
 		ins("db_san_pham_history", omap.Of("ma_sp", m, "field", field, "old_value", old, "new_value", new, "cong_ty_id", c))
 	}
-	nccLabel := "NHÀ CUNG CẤP"
+	nccLabel := "THƯƠNG HIỆU"
 	sp(co, ma("A"), "Đèn A1", "u1", "N1")
 	sp(co, ma("A"), "Đèn A2", "u2", "N2") // biến thể cùng mã, người tạo khác
 	hist(co, ma("A"), nccLabel, "N0", "N1")
@@ -221,7 +221,7 @@ func TestProductOwnersDB(t *testing.T) {
 	hist(other, ma("A"), nccLabel, "N8", "N9")
 	sp(co, ma("D"), "Đèn D", "u3", "N3")
 	hist(co, ma("D"), chgDeleteSP, "Đèn cũ", "")
-	hist(co, ma("D"), nccLabel, "N7", "N3") // đóng: không xét NCC cũ
+	hist(co, ma("D"), nccLabel, "N7", "N3") // đóng: không xét thương hiệu cũ
 
 	r := NewContentRepo(db).(*pgContent)
 	key := contracts.OwnerKey

@@ -103,7 +103,7 @@ function snapOf_(defs, vals, imgs, combo, bt) {
 /* Trường giá: bản sao / biến thể không mang theo giá bị ẩn hoặc bị bỏ quyền sửa */
 const KHOA = 'Bạn chưa được cấp quyền sửa trường này'
 /* Quyền theo người tạo / giá theo nhà cung cấp ("_an" / "_khoa" của sản phẩm, chuQuyen_): ẩn = hiện "—", khoá = hiện giá trị;
-   cả hai không gửi khi lưu. Câu giải thích: spChuLyDo (cột giá, Nhà cung cấp nói thêm khả năng chưa được mở NCC) */
+   cả hai không gửi khi lưu. Câu giải thích: spChuLyDo (cột giá, Thương hiệu nói thêm khả năng chưa được xem giá thương hiệu) */
 const KHOA_CHU = spChuLyDo('', '', false)
 const CHU0 = chuQuyen_(null)
 const COT_GIA = { gia_ban_le: 1, ck_dai_ly_pct: 1, gia_ban_bo_nguon: 1 }
@@ -424,7 +424,7 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
   const coGia = !defs.length || !defs.some(d => COT_GIA[d.col] && lockF(d))
   // đổi ngành dựng lại bộ thông số + xoá hạng mục: không cho khi hạng mục / ngành bị ẩn hoặc khoá theo người tạo
   const ngChu = !!data && (chu.khoa('hang_muc') || chu.khoa(data.L2C['NGÀNH HÀNG'] || 'nganh'))
-  const nccGoc = data ? data.raw[data.L2C['NHÀ CUNG CẤP'] || 'nha_cung_cap'] : ''   // NCC đang lưu: câu giải thích ô giá bị ẩn / khoá
+  const thGoc = data ? data.raw[data.L2C['THƯƠNG HIỆU'] || 'thuong_hieu'] : ''   // thương hiệu đang lưu: câu giải thích ô giá / thương hiệu bị ẩn / khoá
 
   function field(d) {
     const v = vals[d.col] == null ? '' : String(vals[d.col])
@@ -433,13 +433,13 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const star = st ? st.star : !!d.req
     if (hideF(d)) return null
     const khoa = lockF(d)
-    const tt = chuKhoaF(d) ? spChuLyDo(d.col, nccGoc, false) : KHOA
+    const tt = chuKhoaF(d) ? spChuLyDo(d.col, thGoc, false) : KHOA
     const lab = <label>{label}{star && !khoa ? <> <span className="qspe-req">*</span></> : null}</label>
     if (anF(d)) {
       // ẩn theo người tạo / NCC: máy chủ đã đặt 0 / "" -> hiện "—", không cho sửa
       const ws = st ? { display: st.on ? '' : 'none', order: st.on ? st.order : '' } : undefined
       return <div className={'qspe-f' + (d.type === 'area' || d.type === 'doc' ? ' wide' : '') + (st && !st.on ? ' qspe-vs-off' : '')} key={d.col}
-        data-vs={d.vs ? d.lark : undefined} style={ws}>{lab}<input data-col={d.col} className="calc" value="—" readOnly title={spChuLyDo(d.col, nccGoc, true)} /></div>
+        data-vs={d.vs ? d.lark : undefined} style={ws}>{lab}<input data-col={d.col} className="calc" value="—" readOnly title={spChuLyDo(d.col, thGoc, true)} /></div>
     }
     if (d.type === 'doc' && khoa) {
       return <div className="qspe-f wide" key={d.col}><label>{d.label}</label><textarea data-col={d.col} value={v} readOnly title={tt} /></div>

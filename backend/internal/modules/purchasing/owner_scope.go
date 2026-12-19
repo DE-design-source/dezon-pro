@@ -19,8 +19,8 @@ package purchasing
 // Phiếu thanh toán (tt, dòng "Đợt n" không mã): ẩn % / tiền / tổng khi dự án có BẤT KỲ dòng bóc tách bị ẩn (bỏ xem ptDgnt hoặc ptDg,
 // không xét nhà cung cấp của dòng vì người xem tự đổi được) hoặc đơn / phiếu chiết khấu cùng dự án + nhà cung cấp có dòng bị ẩn;
 // gửi phiếu đó bị từ chối.
-// Người xem CHỈ có giới hạn giá theo nhà cung cấp (N47, không luật theo người tạo - nccOnly): dòng đang bị ẩn không đổi được nhà
-// cung cấp / không xoá được (takeoff, msgAnDoi) nên phiếu thanh toán chỉ ẩn khi dòng bị ẩn thuộc đúng nhà cung cấp của phiếu
+// Người xem CHỈ có mức theo thương hiệu (không luật theo người tạo - nccOnly): dòng đang bị ẩn không đổi được nhà cung cấp /
+// thương hiệu, không xoá được (takeoff, msgAnDoi) nên phiếu thanh toán chỉ ẩn khi dòng bị ẩn thuộc đúng nhà cung cấp của phiếu
 // (mhNcc của dòng); dòng hàng gõ tay (không nguồn) chỉ ẩn khi dự án có dòng bị ẩn không mã (đổi tên được nên khớp tên mơ hồ);
 // dự án chưa có dòng bóc tách không làm ẩn dòng gõ tay. Luật không khai HasUserRules -> coi như có luật theo người tạo (đóng).
 // Không có luật nào: y như cũ, không đọc thêm gì.
@@ -63,7 +63,7 @@ var ttItemChu = []string{"pct", "thanhTien"}
 // chuGia: luật theo người tạo của 1 người xem + chỉ mục danh mục / công tác (đọc 1 lần mỗi request). nil = không giới hạn.
 type chuGia struct {
 	r       contracts.OwnerRules
-	nccOnly bool                   // chỉ có giới hạn giá theo nhà cung cấp (không luật theo người tạo): ẩn theo nhà cung cấp của dòng
+	nccOnly bool                   // chỉ có mức theo thương hiệu (không luật theo người tạo): phiếu thanh toán ẩn theo nhà cung cấp của dòng
 	byCode  map[string][]*omap.Map // mã (chữ thường) -> sản phẩm; nil = chưa nối danh mục
 	byID    map[string]string      // recordId sản phẩm -> khoá chủ (spChu)
 	noCt    bool                   // chưa nối thư viện công tác: dòng cần tra công tác bị ẩn (đóng)
@@ -120,7 +120,7 @@ func (s *Service) chuGiaOf(ctx context.Context, a *actor.Actor) (*chuGia, error)
 }
 
 // userRuler: tuỳ chọn của contracts.OwnerRules (access): HasUserRules = có luật theo người tạo (N46, bảng access_owner_grants);
-// false = chỉ có giới hạn giá theo nhà cung cấp (N47, chỉ áp cho sản phẩm).
+// false = chỉ có mức theo thương hiệu (chỉ áp cho sản phẩm).
 type userRuler interface{ HasUserRules() bool }
 
 // hasUserRules: r có luật theo người tạo; r không cài userRuler -> coi như có (không chắc thì đóng).
@@ -180,10 +180,10 @@ func (v *chuGia) ctDoc(ctx context.Context, s *Service) (*chuGia, error) {
 	return v, nil
 }
 
-// spChu: khoá chủ của sản phẩm p trong danh mục (người tạo + nhà cung cấp, contracts.OwnerKey) để áp cả giới hạn giá theo nhà
-// cung cấp; công tác giữ username thường (ctLuat).
+// spChu: khoá chủ của sản phẩm p trong danh mục (người tạo + thương hiệu, contracts.OwnerKey) để áp cả mức theo thương hiệu;
+// công tác giữ username thường (ctLuat).
 func spChu(p *omap.Map) string {
-	return contracts.OwnerKey(jsval.S(p.Val("nguoiTao")), jsval.S(p.Val("ncc")))
+	return contracts.OwnerKey(jsval.S(p.Val("nguoiTao")), jsval.S(p.Val("thuongHieu")))
 }
 
 func normMa(v any) string { return strings.ToLower(jsval.Trim(jsval.S(v))) }
@@ -615,7 +615,7 @@ func (s *Service) ttAnDoc(ctx context.Context, v *chuGia, maDA any, ncc string) 
 }
 
 // btNccAn: dòng bóc tách làm ẩn phiếu thanh toán của nhà cung cấp ncc. Có luật theo người tạo: bất kỳ dòng bị ẩn (btCoAn, như
-// cũ). Chỉ có giới hạn theo nhà cung cấp: dòng bị ẩn có nhà cung cấp (mhNcc, như kế hoạch thanh toán gom) trùng ncc (không phân biệt
+// cũ). Chỉ có mức theo thương hiệu: dòng bị ẩn có nhà cung cấp (mhNcc, như kế hoạch thanh toán gom) trùng ncc (không phân biệt
 // hoa thường); phiếu không ghi nhà cung cấp hoặc dự án không còn dòng nào (mơ hồ) -> như btCoAn (đóng).
 func (v *chuGia) btNccAn(bt *btIdx, ncc string) bool {
 	if !v.nccOnly || ncc == "" || bt.mat {

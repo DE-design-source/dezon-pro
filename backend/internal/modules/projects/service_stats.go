@@ -24,7 +24,8 @@ var (
 
 // ProjectStatsFor: {projects: {mã dự án: {lines, data, anh, nAnh, ncc}}, shared}. Chỉ có dự án có dữ liệu, khoá rỗng bỏ. shared = khoá
 // công thức từ cài đặt công ty; {...shared, ...data} = phần tương ứng của GetProjDataFor. "_an" (nhóm bị ẩn, như hideBlobs) chỉ theo người
-// xem: luôn có ở shared, có ở data khi data có khoá khác. Tài khoản nhà cung cấp: chỉ dự án được thấy (duAnThay).
+// xem: luôn có ở shared, có ở data khi data có khoá khác. Mức mặc định "Ẩn" theo thương hiệu: chỉ dự án được thấy (duAnThay). Dự án
+// Dezon được chia sẻ cho công ty nối sau dự án của công ty (statShared, service_stats_shared.go).
 func (s *Service) ProjectStatsFor(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	lv, ok := s.lines.(contracts.LineStatViewer)
 	if !ok {
@@ -109,6 +110,9 @@ func (s *Service) ProjectStatsFor(ctx context.Context, a *actor.Actor) (*omap.Ma
 		if p.Len() > 0 {
 			out.Set(ma, p)
 		}
+	}
+	if err := s.statShared(ctx, a, cut, out); err != nil {
+		return nil, err
 	}
 	return omap.Of("projects", out, "shared", shared), nil
 }

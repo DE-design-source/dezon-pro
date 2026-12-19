@@ -10,13 +10,13 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// N47 - giới hạn giá theo nhà cung cấp: chủ sản phẩm là khoá người tạo + nhà cung cấp (contracts.OwnerKey) nên luật nhà cung cấp
+// Mức theo thương hiệu: chủ sản phẩm là khoá người tạo + thương hiệu (contracts.OwnerKey) nên mức theo thương hiệu
 // của fake ("NCC Ẩn") áp lên đơn / phiếu như luật theo người tạo; sản phẩm do chính người xem tạo vẫn thấy giá.
 var nccCatalog = fakeCatalog{
-	omap.Of("recordId", "1", "ma", "N-1", "ten", "Gạch", "ncc", " NCC ẩn ", "nguoiTao", "a"),
-	omap.Of("recordId", "2", "ma", "N-2", "ten", "Gạch của tôi", "ncc", "NCC Ẩn", "nguoiTao", "AN"),
-	omap.Of("recordId", "3", "ma", "N-3", "ten", "Đá", "ncc", "NCC Mở", "nguoiTao", "a"),
-	omap.Of("recordId", "4", "ma", "", "ten", "Sơn không mã", "ncc", "ncc ẩn", "nguoiTao", ""),
+	omap.Of("recordId", "1", "ma", "N-1", "ten", "Gạch", "thuongHieu", " NCC ẩn ", "nguoiTao", "a"),
+	omap.Of("recordId", "2", "ma", "N-2", "ten", "Gạch của tôi", "thuongHieu", "NCC Ẩn", "nguoiTao", "AN"),
+	omap.Of("recordId", "3", "ma", "N-3", "ten", "Đá", "thuongHieu", "NCC Mở", "nguoiTao", "a"),
+	omap.Of("recordId", "4", "ma", "", "ten", "Sơn không mã", "thuongHieu", "ncc ẩn", "nguoiTao", ""),
 }
 
 func TestGiaTheoNcc(t *testing.T) {

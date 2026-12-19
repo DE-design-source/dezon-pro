@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQs } from '../state/QsData'
-import { getState } from '../state/store'
+import { getState, isSharedProj } from '../state/store'
 import { dashTotals_, cpTong_ } from '../lib/totals.js'
 import { nodeName } from '../lib/tree.js'
 import { projectGroups } from '../lib/dashModel.js'
@@ -53,6 +53,8 @@ export default function OverviewTab() {
   const flt = listOn ? flt0 : null
   const [, setStatVer] = useState(0)
   const fGroups = flt ? flt.groups : groups
+  // Dự án Dezon được chia sẻ (chỉ xem) không phải số của công ty: không cộng vào cột trái
+  const sGroups = useMemo(() => fGroups.filter(g => !g.drafts.some(isSharedProj)), [fGroups])
   const curMa = cur ? cur.maDA : ''
   // sửa dòng của bản đang mở / rời bản đang mở -> bỏ số cũ trong bộ nhớ, trang cần (Danh sách dự án, Nhà cung cấp...) đọc lại.
   // Chỉ gỡ trang (hoặc StrictMode gỡ rồi gắn lại) mà dòng, dự án vẫn vậy thì số còn đúng: giữ
@@ -67,9 +69,9 @@ export default function OverviewTab() {
   useEffect(() => {
     if (!vis) return undefined
     const ctl = new AbortController()
-    loadStats_(fGroups.filter(g => !g.drafts.some(d => d.maDA === curMa)).map(g => g.drafts[g.drafts.length - 1]), () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal })
+    loadStats_(sGroups.filter(g => !g.drafts.some(d => d.maDA === curMa)).map(g => g.drafts[g.drafts.length - 1]), () => { if (!ctl.signal.aborted) setStatVer(v => v + 1) }, { signal: ctl.signal })
     return () => ctl.abort()
-  }, [fGroups, curMa, vis, rv])
+  }, [sGroups, curMa, vis, rv])
   // VAT lấy từ danh sách mới nhất: fGroups chỉ đổi khi tập dự án đổi nên có thể còn giữ bản ghi cũ
   const byMa = useMemo(() => new Map((projects || []).map(x => [x.maDA, x])), [projects])
   /* Bản đang mở chưa có dữ liệu rời: dùng số đã đếm (tải lỗi mà dòng vừa sửa thì số đó không còn đúng, không dùng) */
@@ -78,7 +80,7 @@ export default function OverviewTab() {
   const A = (() => {
     const r = { n: 0, von: 0, ban: 0, total: 0, ln: 0, done: 0, fail: 0, vats: new Set() }
     const gm = {}
-    fGroups.forEach(g => {
+    sGroups.forEach(g => {
       const isCur = g.drafts.some(d => d.maDA === curMa)
       const x = g.drafts[g.drafts.length - 1]
       const st = isCur ? null : statCache[x.maDA]
@@ -92,12 +94,12 @@ export default function OverviewTab() {
     byG.forEach(x => { x.pct = Math.round(x.value / max * 100) })
     r.groups = byG
     r.bien = r.ban > 0 ? r.ln / r.ban * 100 : 0
-    const het = r.done + r.fail >= fGroups.length
-    r.loi = het && r.fail > 0 && r.fail * 2 >= fGroups.length   // hỏng từ nửa số dự án (lần đọc gộp lỗi): tổng không còn nghĩa, không hiện
+    const het = r.done + r.fail >= sGroups.length
+    r.loi = het && r.fail > 0 && r.fail * 2 >= sGroups.length   // hỏng từ nửa số dự án (lần đọc gộp lỗi): tổng không còn nghĩa, không hiện
     r.ready = het && !r.loi
     return r
   })()
-  const nDa = fGroups.length
+  const nDa = sGroups.length
 
   /* Độ rộng cột phải (px của vùng QS), kéo vạch giữa 2 cột; nhớ ở localStorage qs_dash_side_w */
   const [sideW, setSideW] = useState(readSide_)

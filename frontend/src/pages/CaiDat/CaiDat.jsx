@@ -61,13 +61,13 @@ const TABS = [
 const NAV_GROUP_H = { margin: '14px 0 6px', padding: '14px 14px 0', borderTop: '1px solid var(--border)', fontSize: 13.5, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--text)' }
 
 /* Mục của nhóm Siêu quản trị viên (chỉ tài khoản super thấy) */
-const SUPER_KEYS = ['qs-dezonpro', 'qs-congty', 'qs-sieu']
+const SUPER_KEYS = ['qs-dezonpro', 'qs-congty', 'qs-lark']
 
 const QS_ICONS = {
   'qs-dezonpro': <svg {...tabIcon}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>,
   'qs-congty': <svg {...tabIcon}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>,
+  'qs-lark': <svg {...tabIcon}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>,
   'qs-admin': <svg {...tabIcon}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></svg>,
-  'qs-sieu': <svg {...tabIcon}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m17 8 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" /></svg>,
   'qs-nhatky': <svg {...tabIcon}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg>,
   'qs-yeucau':<svg {...tabIcon}><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></svg>,
 }
@@ -130,10 +130,10 @@ function CaiDatRoot() {
         </button>
       </div>
 
-      {/* Menu trái cố định (không cuộn theo nội dung), rộng bằng cột trái của QS trên màn hình:
-          CATALOG_DEFAULT 440 (BreakdownTab) x zoom .75 của .qs-page (QS.css) = 330px; khung nội dung bên phải tự cuộn, rộng hết phần còn lại */}
+      {/* Menu trái cố định (không cuộn theo nội dung), rộng 250 (thu nhỏ theo MarkUp 2026-12-16; trước là cột trái của QS:
+          CATALOG_DEFAULT 440 (BreakdownTab) x zoom .75 của .qs-page (QS.css) = 330px); khung nội dung bên phải tự cuộn, rộng hết phần còn lại */}
       <div style={{ flex: 1, minWidth: 0, minHeight: 0, padding: 'var(--page-gutter)', boxSizing: 'border-box', overflow: 'hidden', display: 'flex', gap: 12 }}>
-        <div className="cd-settings-nav" style={{ width: 330, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 10 }}>
+        <div className="cd-settings-nav" style={{ width: 250, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 10 }}>
           {TABS.map(t => (
             <button key={t.key} className={`cd-settings-tab${activeTab === t.key ? ' active' : ''}`} onClick={() => setActiveTab(t.key)}>
               {t.icon}

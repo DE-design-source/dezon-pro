@@ -15,9 +15,9 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// Trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0079): lưu / đọc / ghi đè phạm vi giá theo nhà cung cấp, text[] đọc ra đúng
-// dạng, ràng buộc không phần tử null, cách ly công ty A / B (bộ lọc ghi rõ + TenantTables), OwnerRules qua Postgres.
-func TestSupplierRepo_DB(t *testing.T) {
+// Trên qspro_gotest (TEST_DATABASE_URL, đã migrate 0093): lưu / đọc / ghi đè mức xem theo thương hiệu, jsonb đọc ra đúng dạng,
+// ràng buộc mức hợp lệ, cách ly công ty A / B (bộ lọc ghi rõ + TenantTables), OwnerRules qua Postgres.
+func TestBrandRepo_DB(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("chưa đặt TEST_DATABASE_URL")
@@ -49,30 +49,36 @@ func TestSupplierRepo_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	// chỉ đụng dòng của 2 tài khoản dùng trong test: chụp dòng có sẵn, xoá để thử, cuối test trả lại như cũ
-	type nccSnap struct {
-		all      bool
-		list     []string
-		by       string
-		at       any
+	type snap struct {
 		has      bool
 		ct, user string
+		row      []any
 	}
-	snaps := []*nccSnap{{ct: cta, user: ida}, {ct: ctb, user: idb}}
+	const cols = `all_suppliers, suppliers, is_supplier_account, default_brand_level, brand_levels, updated_by, updated_at`
+	snaps := []*snap{{ct: cta, user: ida}, {ct: ctb, user: idb}}
 	for _, x := range snaps {
-		err := pool.QueryRow(bg, `select all_suppliers, suppliers, updated_by, updated_at from access_supplier_scopes
-			where company_id = $1 and user_id = $2`, x.ct, x.user).Scan(&x.all, &x.list, &x.by, &x.at)
-		x.has = err == nil
+		rows, err := pool.Query(bg, `select `+cols+` from access_supplier_scopes where company_id = $1 and user_id = $2`, x.ct, x.user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows.Next() {
+			x.has = true
+			if x.row, err = rows.Values(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows.Close()
 	}
 	zzSP := func() {
-		_, _ = pool.Exec(bg, `delete from products where product_code like 'ZZ\_NCCT\_%'`)
+		_, _ = pool.Exec(bg, `delete from products where product_code like 'ZZ\_THT\_%'`)
 	}
 	restore := func() {
 		zzSP()
 		for _, x := range snaps {
 			_, _ = pool.Exec(bg, `delete from access_supplier_scopes where company_id = $1 and user_id = $2`, x.ct, x.user)
 			if x.has {
-				_, _ = pool.Exec(bg, `insert into access_supplier_scopes (company_id, user_id, all_suppliers, suppliers, updated_by, updated_at)
-					values ($1, $2, $3, $4, $5, $6)`, x.ct, x.user, x.all, x.list, x.by, x.at)
+				_, _ = pool.Exec(bg, `insert into access_supplier_scopes (company_id, user_id, `+cols+`)
+					values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, append([]any{x.ct, x.user}, x.row...)...)
 			}
 		}
 	}
@@ -85,14 +91,15 @@ func TestSupplierRepo_DB(t *testing.T) {
 	}
 
 	r := NewRepository(db).(*pgRepo)
-	if row, err := r.SupplierScope(bg, cta, ida); err != nil || row != nil {
+	if row, err := r.BrandScope(bg, cta, ida); err != nil || row != nil {
 		t.Fatalf("chưa có dòng: %v %v", row, err)
 	}
-	if row, err := r.SupplierScope(bg, cta, "khong-phai-uuid"); err != nil || row != nil {
+	if row, err := r.BrandScope(bg, cta, "khong-phai-uuid"); err != nil || row != nil {
 		t.Errorf("id sai dạng = không có: %v %v", row, err)
 	}
+	lv := omap.Of("", "price", "ZZ_TH Uten", "hidden")
 	for i := 0; i < 2; i++ { // lưu 2 lần: ghi đè, không nhân dòng
-		if err := r.SaveSupplierScope(bg, cta, ida, false, false, []string{"", "ZZ_NCC Dulux"}, "zz_test", jsval.NowISO()); err != nil {
+		if err := r.SaveBrandScope(bg, cta, ida, "view", lv, "zz_test", jsval.NowISO()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,24 +107,32 @@ func TestSupplierRepo_DB(t *testing.T) {
 	if err := pool.QueryRow(bg, `select count(*) from access_supplier_scopes where user_id = $1`, ida).Scan(&n); err != nil || n != 1 {
 		t.Errorf("số dòng = %d %v", n, err)
 	}
-	row, err := r.SupplierScope(bg, cta, ida)
+	row, err := r.BrandScope(bg, cta, ida)
 	if err != nil || row == nil {
 		t.Fatalf("đọc: %v %v", row, err)
 	}
-	if got, _ := omap.MarshalString(row); got != `{"tat_ca_ncc":false,"ds_ncc":["","ZZ_NCC Dulux"]}` {
-		t.Errorf("dòng = %s", got)
+	if got, _ := omap.MarshalString(row.Val("muc_mac_dinh")); got != `"view"` {
+		t.Errorf("muc_mac_dinh = %s", got)
+	}
+	if m, ok := row.Val("muc_thuong_hieu").(*omap.Map); !ok || m.Len() != 2 || m.Val("") != "price" || m.Val("ZZ_TH Uten") != "hidden" {
+		t.Errorf("muc_thuong_hieu = %v", row.Val("muc_thuong_hieu"))
+	}
+	// cột cũ (deprecated 0093) giữ mặc định khi thêm dòng mới
+	var all, seller bool
+	if err := pool.QueryRow(bg, `select all_suppliers, is_supplier_account from access_supplier_scopes where user_id = $1`, ida).Scan(&all, &seller); err != nil || all || seller {
+		t.Errorf("cột cũ = %v %v %v", all, seller, err)
 	}
 	// cách ly: đúng tài khoản nhưng sai công ty / công ty B không thấy dòng của A
-	if row, err := r.SupplierScope(bg, ctb, ida); err != nil || row != nil {
+	if row, err := r.BrandScope(bg, ctb, ida); err != nil || row != nil {
 		t.Errorf("sai công ty: %v %v", row, err)
 	}
-	if err := r.SaveSupplierScope(bg, ctb, idb, true, false, nil, "zz_test", jsval.NowISO()); err != nil {
+	if err := r.SaveBrandScope(bg, ctb, idb, "price", nil, "zz_test", jsval.NowISO()); err != nil {
 		t.Fatal(err)
 	}
-	if row, _ := r.SupplierScope(bg, cta, idb); row != nil {
+	if row, _ := r.BrandScope(bg, cta, idb); row != nil {
 		t.Error("dòng của công ty B đọc được dưới công ty A")
 	}
-	if row, _ := r.SupplierScope(bg, cta, ida); row == nil || row.Val("tat_ca_ncc") != false {
+	if row, _ := r.BrandScope(bg, cta, ida); row == nil || row.Val("muc_mac_dinh") != "view" {
 		t.Error("lưu cho công ty B làm đổi dòng của A")
 	}
 	// TenantTables: đọc không NoScope trong ngữ cảnh công ty A chỉ thấy dòng của A
@@ -134,32 +149,39 @@ func TestSupplierRepo_DB(t *testing.T) {
 	if len(rows) == 0 {
 		t.Error("ngữ cảnh công ty A phải thấy dòng của A")
 	}
-	// phần tử null: ràng buộc CHECK chặn
-	if _, err := pool.Exec(bg, `update access_supplier_scopes set suppliers = array[null]::text[] where user_id = $1`, ida); err == nil {
-		t.Error("phần tử null phải bị chặn")
+	// ràng buộc: mức lạ, mức riêng không phải chuỗi, không phải object -> bị chặn
+	for _, q := range []string{
+		`update access_supplier_scopes set default_brand_level = 'all' where user_id = $1`,
+		`update access_supplier_scopes set brand_levels = '{"a": "all"}' where user_id = $1`,
+		`update access_supplier_scopes set brand_levels = '{"a": 1}' where user_id = $1`,
+		`update access_supplier_scopes set brand_levels = '["price"]' where user_id = $1`,
+	} {
+		if _, err := pool.Exec(bg, q, ida); err == nil {
+			t.Errorf("phải bị chặn: %s", q)
+		}
 	}
-	// tên nhà cung cấp của sản phẩm: đúng số sản phẩm của công ty A
-	names, err := r.SupplierNames(bg, cta)
+	// tên thương hiệu của sản phẩm: đúng số sản phẩm của công ty A
+	names, err := r.BrandNames(bg, cta)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(bg, `select count(*) from products where company_id = $1`, cta).Scan(&n); err != nil || n != len(names) {
-		t.Errorf("SupplierNames = %d tên, sản phẩm = %d (%v)", len(names), n, err)
+		t.Errorf("BrandNames = %d tên, sản phẩm = %d (%v)", len(names), n, err)
 	}
 
 	// sản phẩm theo người tạo: so không phân biệt hoa thường, "_" trong username không phải ký tự đại diện, chỉ trong công ty đã cho
-	if _, err := pool.Exec(bg, `insert into products (product_name, product_code, supplier_name, company_id, created_by) values
-		('ZZ thử NCC', 'ZZ_NCCT_1', 'ZZ_NCC Một', $1, 'ZZ_T1'), ('ZZ thử NCC', 'ZZ_NCCT_2', 'ZZ_NCC Hai', $1, 'zzxt1'),
-		('ZZ thử NCC', 'ZZ_NCCT_3', 'ZZ_NCC Ba', $2, 'zz_t1')`, cta, ctb); err != nil {
+	if _, err := pool.Exec(bg, `insert into products (product_name, product_code, brand, supplier_name, company_id, created_by) values
+		('ZZ thử TH', 'ZZ_THT_1', 'ZZ_TH Một', 'NCC X', $1, 'ZZ_T1'), ('ZZ thử TH', 'ZZ_THT_2', 'ZZ_TH Hai', 'NCC X', $1, 'zzxt1'),
+		('ZZ thử TH', 'ZZ_THT_3', 'ZZ_TH Ba', 'NCC X', $2, 'zz_t1')`, cta, ctb); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.CreatorSuppliers(bg, []string{cta}, "zz_t1"); err != nil || len(got) != 1 || got[0] != "ZZ_NCC Một" {
-		t.Errorf("CreatorSuppliers công ty A = %v %v", got, err)
+	if got, err := r.CreatorBrands(bg, []string{cta}, "zz_t1"); err != nil || len(got) != 1 || got[0] != "ZZ_TH Một" {
+		t.Errorf("CreatorBrands công ty A = %v %v", got, err)
 	}
-	if got, err := r.CreatorSuppliers(bg, []string{cta, ctb}, "zz_t1"); err != nil || len(got) != 2 {
-		t.Errorf("CreatorSuppliers A + B = %v %v", got, err)
+	if got, err := r.CreatorBrands(bg, []string{cta, ctb}, "zz_t1"); err != nil || len(got) != 2 {
+		t.Errorf("CreatorBrands A + B = %v %v", got, err)
 	}
-	if got, err := r.CreatorSuppliers(bg, []string{cta}, ""); err != nil || len(got) != 0 {
+	if got, err := r.CreatorBrands(bg, []string{cta}, ""); err != nil || len(got) != 0 {
 		t.Errorf("username rỗng = %v %v", got, err)
 	}
 	if used, err := r.CreatorNameInUse(bg, "ZZ_t1"); !used || err != nil {
@@ -182,7 +204,7 @@ func TestSupplierRepo_DB(t *testing.T) {
 	}
 	zzSP()
 
-	// OwnerRules qua Postgres: mở "ZZ_NCC Dulux" + "Chưa ghi NCC"; nhà cung cấp khác bị ẩn giá; sản phẩm của chính mình thấy giá
+	// OwnerRules qua Postgres: mặc định view, "Chưa ghi thương hiệu" có giá, "ZZ_TH Uten" Ẩn; sản phẩm của chính mình thấy giá
 	s := New(Deps{DB: db})
 	ctx := reqcache.With(bg)
 	a := &actor.Actor{UID: ida, U: jsval.Str(ua.Val("username")), R: "staff", CT: cta}
@@ -190,22 +212,24 @@ func TestSupplierRepo_DB(t *testing.T) {
 	if err != nil || ru == nil {
 		t.Fatalf("OwnerRules: %v %v", ru, err)
 	}
-	if ru.Denied("sanpham", contracts.OwnerKey("zz_khac", "zz_ncc dulux"), "gia_ban_le", "view") ||
-		ru.Denied("sanpham", contracts.OwnerKey("zz_khac", ""), "giaDaiLy", "view") ||
-		!ru.Denied("sanpham", contracts.OwnerKey("zz_khac", "ZZ_NCC Khác"), "gia_ban_le", "view") ||
-		ru.Denied("sanpham", contracts.OwnerKey(a.U, "ZZ_NCC Khác"), "gia_ban_le", "view") {
-		t.Error("Denied sai")
+	h, _ := ru.(rowHiderT)
+	if ru.Denied("sanpham", contracts.OwnerKey("zz_khac", ""), "giaDaiLy", "view") ||
+		!ru.Denied("sanpham", contracts.OwnerKey("zz_khac", "ZZ_TH Khác"), "gia_ban_le", "view") ||
+		ru.Denied("sanpham", contracts.OwnerKey(a.U, "ZZ_TH Khác"), "gia_ban_le", "view") ||
+		h == nil || !h.HidesRow(contracts.OwnerKey("zz_khac", "zz_th uten")) || h.HidesRow(contracts.OwnerKey("zz_khac", "ZZ_TH Khác")) {
+		t.Error("Denied / HidesRow sai")
 	}
 	// API lưu / đọc qua service: super lưu cho tài khoản công ty B (không phải admin)
 	if jsval.Str(ub.Val("role")) != "admin" {
-		out, err := s.SetSupplierAccess(bg, &actor.Actor{UID: "zz", U: "zz_super", R: "super"}, idb, false, []any{" ZZ_NCC B "}, nil)
+		out, err := s.SetBrandAccess(bg, &actor.Actor{UID: "zz", U: "zz_super", R: "super"}, idb, "hidden",
+			[]any{omap.Of("name", " ZZ_TH B ", "level", "price"), omap.Of("name", "ZZ_TH C", "level", "hidden")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := omap.MarshalString(out.Val("suppliers")); got != `["ZZ_NCC B"]` {
-			t.Errorf("suppliers = %s", got)
+		if got, _ := omap.MarshalString(out.Val("brands")); got != `[{"name":"ZZ_TH B","level":"price"}]` || out.Val("defaultLevel") != "hidden" {
+			t.Errorf("brands = %s", got)
 		}
-		if row, _ := r.SupplierScope(bg, cta, ida); row == nil || row.Val("tat_ca_ncc") != false {
+		if row, _ := r.BrandScope(bg, cta, ida); row == nil || row.Val("muc_mac_dinh") != "view" {
 			t.Error("lưu qua service cho B làm đổi dòng của A")
 		}
 	}

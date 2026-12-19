@@ -27,7 +27,6 @@ func TestUpdateGatedRoleLinkDenied(t *testing.T) {
 	}{
 		{"hạ subadmin xuống nhân viên", "m1", omap.Of("role", "staff")},
 		{"role null = nhân viên", "m1", omap.Of("role", nil, "hoTen", "Mai")},
-		{"nâng nhân viên lên subadmin", "k1", omap.Of("role", "subadmin", "perms", []any{})},
 	}
 	for _, c := range cases {
 		f := newF()
@@ -44,6 +43,12 @@ func TestUpdateGatedRoleLinkDenied(t *testing.T) {
 		}
 	}
 
+	// nâng lên subadmin (2026-12-17): đóng -> 400 trước cả kiểm vai trò tự tạo, không ghi gì
+	f0 := newF()
+	if _, err := f0.s.AdminUpdateUserGated(ctx, adm, "k1", omap.Of("role", "subadmin", "perms", []any{})); statusOf(err) != 400 ||
+		apperr.Message(err) != msgSubAdminShut || len(f0.r.patches) != 0 || len(f0.acc.frozen) != 0 {
+		t.Errorf("nâng nhân viên lên subadmin: %v, đã ghi %v", err, f0.r.patches)
+	}
 	// gửi lại đúng cấp đang có (form luôn gửi role) -> lưu bình thường, giữ liên kết
 	f := newF()
 	if _, err := f.s.AdminUpdateUserGated(ctx, adm, "m1", omap.Of("role", "subadmin", "hoTen", "Mai")); err != nil {
@@ -57,9 +62,10 @@ func TestUpdateGatedRoleLinkDenied(t *testing.T) {
 	if _, err := f.s.AdminUpdateUserGated(ctx, adm, "k1", omap.Of("role", "super")); err != nil || f.r.users["k1"].Val("role") != "staff" {
 		t.Errorf("role super: %v, role %v", err, f.r.users["k1"].Val("role"))
 	}
-	// tài khoản không theo vai trò tự tạo: admin vẫn đổi cấp được
+	// tài khoản không theo vai trò tự tạo: admin vẫn đổi cấp được (subadmin không theo vai trò -> nhân viên; nâng lên subadmin đã đóng)
 	f = newF()
-	if _, err := f.s.AdminUpdateUserGated(ctx, adm, "n1", omap.Of("role", "subadmin")); err != nil || f.r.users["n1"].Val("role") != "subadmin" {
+	f.r.users["n1"].Set("role", "subadmin")
+	if _, err := f.s.AdminUpdateUserGated(ctx, adm, "n1", omap.Of("role", "staff")); err != nil || f.r.users["n1"].Val("role") != "staff" {
 		t.Errorf("không theo vai trò: %v, role %v", err, f.r.users["n1"].Val("role"))
 	}
 	// không gửi role: không kiểm

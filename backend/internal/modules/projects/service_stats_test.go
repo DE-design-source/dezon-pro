@@ -115,7 +115,7 @@ func (s statAccess) OwnerRules(context.Context, *actor.Actor, string) (contracts
 	return s.rules, nil
 }
 
-// statHider: tài khoản nhà cung cấp (supplier_scope.go): chỉ thấy dòng của NCC-A.
+// statHider: luật có HidesRow (supplier_scope.go): chỉ thấy dòng của thương hiệu Hãng A.
 type statHider struct{ fakeNcc }
 
 func (h statHider) HidesRow(owner string) bool { return h.hidden(owner) }
@@ -174,8 +174,8 @@ func statSvc(t *testing.T, acc contracts.AccessChecker, n int) (*Service, *int, 
 	}
 	r.ctys = []*omap.Map{omap.Of("khoa", "kdOptions", "gia_tri", omap.Of("source", []any{"x"})),
 		omap.Of("khoa", "bgCfg", "gia_tri", omap.Of("ck", 5.0)), omap.Of("khoa", "cpCfg", "gia_tri", omap.Of("minBien", 9.0, "a", 1.0))}
-	cat := statCat{cnt, jsval.AsArray(mustDecode(t, `[{"recordId":"p1","ma":"M1","ten":"Đèn","giaBanLe":2000,"nguoiTao":"b","ncc":"NCC-A"},`+
-		`{"recordId":"p2","ma":"M2","ten":"Quạt","giaBanLe":900,"nguoiTao":"c","ncc":"NCC-B"}]`))}
+	cat := statCat{cnt, jsval.AsArray(mustDecode(t, `[{"recordId":"p1","ma":"M1","ten":"Đèn","giaBanLe":2000,"nguoiTao":"b","thuongHieu":"Hãng A","ncc":"NCC-A"},`+
+		`{"recordId":"p2","ma":"M2","ten":"Quạt","giaBanLe":900,"nguoiTao":"c","thuongHieu":"Hãng B","ncc":"NCC-B"}]`))}
 	works := cntWorks{owWorks{jsval.AsArray(mustDecode(t, owFixWorks))}, cnt}
 	tk := takeoff.New(takeoff.Deps{Repo: l, Saver: cat, Access: acc, WorkItems: works})
 	return New(Deps{Repo: statSuppliers{r, l}, Lines: tk, Catalog: cat, Access: acc, WorkItems: works}), cnt, r, l
@@ -255,7 +255,7 @@ func statGot(t *testing.T, r *omap.Map, ma string) string {
 
 func TestProjectStatsTuongDuong(t *testing.T) {
 	all := itemAccess{tabs: "*"}
-	ncc := fakeNcc{viewer: "nv1", open: map[string]bool{"ncc-a": true}}
+	ncc := fakeNcc{viewer: "nv1", open: map[string]bool{"hãng a": true}}
 	catGrant := jsval.AsMap(mustDecode(t, `{"qs":{"boc":["view","edit"],"^":{"boc":{"3.2":{"*":["view"]},"3.3":{"giaNCC":["view"],"giaDaiLy":["view"],`+
 		`"markup":["view"],"margin":["view"],"lnVnd":["view"]}}}}}`))
 	staff, sup := kdStaff(), &actor.Actor{UID: "s", U: "sup", R: "super"}
@@ -278,8 +278,9 @@ func TestProjectStatsTuongDuong(t *testing.T) {
 		{"hạng mục Phần thô", statAccess{itemAccess: all, cat: catRulesFake{hide: "3.1"}}, staff, `["cat","catPt"]`, "x"},
 		{"hạng mục, quyền thật", legacyAccess{grant: catGrant}, &actor.Actor{UID: "u", U: "an", R: "staff", CT: "ct"}, "*", "x"},
 		{"theo người tạo", statAccess{itemAccess: all, rules: owRules}, staff, `["chu"]`, "x"},
-		{"theo nhà cung cấp", statAccess{itemAccess: all, rules: nccOnlyRules{fakeNcc{viewer: "nv1", open: map[string]bool{}}}}, staff, `["chu"]`, "x"},
-		{"tài khoản nhà cung cấp", statAccess{itemAccess: all, rules: statHider{ncc}}, staff, `["chu"]`, "x"},
+		{"theo thương hiệu", statAccess{itemAccess: all, rules: nccOnlyRules{fakeNcc{viewer: "nv1", open: map[string]bool{}}}}, staff, `["chu"]`, "x"},
+		{"mặc định Ẩn", statAccess{itemAccess: all, rules: coCo{statHider{ncc}, true}}, staff, `["chu"]`, "x"},
+		{"HidesRow, không khai mặc định", statAccess{itemAccess: all, rules: statHider{ncc}}, staff, `["chu"]`, "x"},
 		{"gộp mọi loại", statAccess{itemAccess: itemAccess{tabs: "*", hide: "von pt"}, cat: catRulesFake{hide: "3.4"}, rules: owRules}, staff,
 			`["von","pt","cat","chu"]`, "x"},
 	} {

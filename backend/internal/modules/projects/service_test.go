@@ -664,7 +664,8 @@ func TestDiffDB(t *testing.T) {
 }
 
 // Route REST: đăng ký không panic (trùng tham số / trùng đường dẫn) và đủ 8 route của PORTING_MAP mục A
-// + 3 route chỉ bản Go của yêu cầu sửa dự án (migration 0037) + 2 route nhập dự án từ dezon.vn + 1 route số liệu gộp + 1 route lấy ảnh đại diện từ dezon.vn.
+// + 3 route chỉ bản Go của yêu cầu sửa dự án (migration 0037) + 2 route nhập dự án từ dezon.vn + 1 route số liệu gộp + 1 route lấy ảnh đại diện từ dezon.vn
+// + 2 route duyệt nhà cung cấp lên kho Dezon (migration 0100).
 func TestRESTRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
@@ -677,7 +678,8 @@ func TestRESTRoutes(t *testing.T) {
 		"DELETE /api/v1/projects/:id", "POST /api/v1/projects/:id/duplicate", "GET /api/v1/projects/:id/data", "PUT /api/v1/projects/:id/data/:khoa",
 		"POST /api/v1/projects/:id/edit-requests", "GET /api/v1/project-edit-requests", "POST /api/v1/project-edit-requests/:rid/resolve",
 		"POST /api/v1/projects/import-dezonvn", "GET /api/v1/projects/import-dezonvn", "POST /api/v1/projects/excel-parse",
-		"GET /api/v1/project-stats", "POST /api/v1/projects/dezonvn-logos"}
+		"GET /api/v1/project-stats", "POST /api/v1/projects/dezonvn-logos",
+		"GET /api/v1/supplier-reviews", "POST /api/v1/supplier-reviews/resolve"}
 	if len(got) != len(want) {
 		t.Errorf("số route = %d, cần %d", len(got), len(want))
 	}

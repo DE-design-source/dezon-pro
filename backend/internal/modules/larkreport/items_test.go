@@ -150,7 +150,7 @@ func (r itemsOwnerRules) Has(owner string) bool {
 	return r[u+"|ma_sp"] || r[u+"|thuong_hieu"]
 }
 
-// itemsOw: khoá chủ (người tạo + nhà cung cấp) của các sản phẩm nguồn do users tạo, như pgContent.
+// itemsOw: khoá chủ (người tạo + thương hiệu) của các sản phẩm nguồn do users tạo, như pgContent.
 func itemsOw(users ...string) []string {
 	out := make([]string, len(users))
 	for i, u := range users {

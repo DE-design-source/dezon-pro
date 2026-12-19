@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import './QS.css'
 import './qsSettings.css'
 import AdminTab from './components/admin/AdminTab'
 import CongTyTab from './components/congty/CongTyTab'
 import ModalHost from './components/common/ModalHost'
+import { QsSecCtx } from './components/common/Mroot'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { useQsStore, getState, setState, showTab } from './state/store'
 import { useQsSession } from './session/QsSession'
@@ -18,13 +19,13 @@ export const QS_SETTINGS = [
   /* Quản trị Dezon Pro tách khỏi Công ty thành mục riêng (MarkUp 2026-12-15): cùng tab 'congty' của store, CongTyTab view='platform' */
   { key: 'qs-dezonpro', tab: 'congty', view: 'platform', label: 'Quản trị Dezon Pro' },
   { key: 'qs-congty', tab: 'congty', view: 'companies', label: 'Công ty' },
+  /* Báo cáo SP nhập mới, nhắc gia hạn, thông báo Lark theo lịch tách khỏi Công ty thành mục riêng (MarkUp 2026-12-15): CongTyTab view='lark' */
+  { key: 'qs-lark', tab: 'congty', view: 'lark', label: 'Báo cáo & Lark' },
   { key: 'qs-admin', tab: 'admin', label: 'Admin' },
   /* Yêu cầu xoá sản phẩm + mua hàng tách khỏi Admin (MarkUp 2026-11-12): cùng tab 'admin' của store, AdminTab view='yeucau' */
   { key: 'qs-yeucau', tab: 'admin', view: 'yeucau', label: 'Yêu cầu', adminOnly: true },
   { key: 'qs-nhatky', tab: 'admin', view: 'nhatky', label: 'Nhật ký hoạt động', adminOnly: true },
   /* adminOnly: chỉ admin / super (vai trò 'subadmin' vào tab 'admin' nhưng chỉ thấy mục Admin = tài khoản nhân viên) */
-  /* Tài khoản super tách khỏi bảng của Admin (MarkUp 2026-11-12 17:43); chỉ super thấy */
-  { key: 'qs-sieu', tab: 'admin', view: 'super', label: 'Tài khoản siêu quản trị viên', superOnly: true },
 ]
 
 /* Đường dẫn mở thẳng 1 mục (vd. chuông thông báo của /qs mở chi tiết đơn ở Admin) */
@@ -46,6 +47,28 @@ export default function QsSettingsPanels({ active }) {
   const tab = cur ? cur.tab : ''
   const me = session.me
   const allowed = !!me && !!tab && session.canTab(tab) && !(cur.superOnly && !session.isSuper) && !(cur.adminOnly && !session.isAdmin)
+
+  /* Khung cột nội dung bên phải của Cài đặt (px của khung nhìn) -> biến --emb-* trên .qs-embed: hộp Sửa công ty
+     phủ đúng cột này, không che menu trái và thanh đầu trang (congty.css, MarkUp 2026-12-15) */
+  const rootRef = useRef(null)
+  useEffect(() => {
+    const root = rootRef.current
+    const col = root && root.parentElement
+    if (!col) return undefined
+    const put = () => {
+      const r = col.getBoundingClientRect()
+      const st = root.style
+      st.setProperty('--emb-t', Math.max(0, r.top) + 'px')
+      st.setProperty('--emb-l', Math.max(0, r.left) + 'px')
+      st.setProperty('--emb-r', Math.max(0, window.innerWidth - r.right) + 'px')
+      st.setProperty('--emb-b', Math.max(0, window.innerHeight - r.bottom) + 'px')
+    }
+    put()
+    const ro = new ResizeObserver(put)
+    ro.observe(col)
+    window.addEventListener('resize', put)
+    return () => { ro.disconnect(); window.removeEventListener('resize', put) }
+  }, [])
 
   useEffect(() => {
     if (!allowed) return undefined
@@ -72,12 +95,14 @@ export default function QsSettingsPanels({ active }) {
   }
 
   return (
-    <div className="qs-page qs-embed" style={{ ...brand, display: cur ? 'flex' : 'none' }}>
+    <div ref={rootRef} className="qs-page qs-embed" style={{ ...brand, display: cur ? 'flex' : 'none' }}>
+      <QsSecCtx.Provider value={active || null}>
       <div className="qs-scroll qs-scroll-dash">
         {note && <div className="qsc-state">{note}</div>}
         {me && session.canTab('congty') && <div style={panel('congty')}>{guard('congty', <CongTyTab view={(allowed && cur && cur.view) || 'companies'} />)}</div>}
         {me && session.canTab('admin') && <div style={panel('admin')}>{guard('admin', <AdminTab view={(allowed && cur && cur.view) || 'admin'} />)}</div>}
       </div>
+      </QsSecCtx.Provider>
       <ModalHost />
     </div>
   )

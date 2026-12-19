@@ -4,6 +4,7 @@ package actor
 
 import (
 	"context"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,6 +26,9 @@ type Actor struct {
 	// (CT luôn là một trong số đó). Không ra JSON / Map().
 	Mod bool     `json:"-"`
 	Cts []string `json:"-"`
+	// Dev: tài khoản Dev của Dezon Pro (migration 0096, users.la_dev) - vẫn là super (R == "super") nhưng không đụng được Super Admin
+	// (super không có cờ Dev). Không ra JSON / Map().
+	Dev bool `json:"-"`
 }
 
 // IsAdmin: r là "admin" hoặc "super" ("super" có mọi quyền của admin).
@@ -33,6 +37,9 @@ func (a *Actor) IsAdmin() bool { return a != nil && (a.R == "admin" || a.R == "s
 // IsSuper: r === "super".
 func (a *Actor) IsSuper() bool { return a != nil && a.R == "super" }
 
+// IsDev: super có cờ Dev (migration 0096).
+func (a *Actor) IsDev() bool { return a != nil && a.R == "super" && a.Dev }
+
 // RoleSubAdmin: vai trò "Admin" trên giao diện (roadmap M14.7) - giữa nhân viên và quản trị công ty: chỉ quản lý tài khoản
 // nhân viên của công ty mình trong phạm vi quyền của chính mình. Không phải IsAdmin (quyền dữ liệu như nhân viên).
 const RoleSubAdmin = "subadmin"
@@ -40,8 +47,17 @@ const RoleSubAdmin = "subadmin"
 // IsSubAdmin: r === "subadmin".
 func (a *Actor) IsSubAdmin() bool { return a != nil && a.R == RoleSubAdmin }
 
-// CanManageStaff: được vào các route quản lý tài khoản nhân viên (admin, super hoặc subadmin).
-func (a *Actor) CanManageStaff() bool { return a.IsAdmin() || a.IsSubAdmin() }
+// ModInCompany: Mod đang làm việc ở một công ty được giao (CT thuộc Cts; middleware auth đã chặn header công ty khác).
+func (a *Actor) ModInCompany() bool {
+	if a == nil || !a.Mod {
+		return false
+	}
+	ct := jsval.Str(a.CT)
+	return ct != "" && slices.Contains(a.Cts, ct)
+}
+
+// CanManageStaff: được vào các route quản lý tài khoản (admin, super, subadmin, hoặc Mod ở công ty được giao - 2026-12-17).
+func (a *Actor) CanManageStaff() bool { return a.IsAdmin() || a.IsSubAdmin() || a.ModInCompany() }
 
 // Map đổi sang object JS (khi mã Node dùng actor như object thường).
 func (a *Actor) Map() *omap.Map {

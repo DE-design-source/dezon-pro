@@ -135,8 +135,9 @@ func (s *Server) modules() []Module {
 	usersSvc := users.New(users.Deps{DB: d.DB, Cfg: d.Cfg, Access: accessSvc, HR: hrSvc})
 	// notifications dựng trước companies: nhắc gia hạn (M17.3) lấy admin đang hoạt động qua Admins
 	notifSvc := notifications.New(notifications.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, Auditor: usersSvc})
+	// Ceiling, DezonShare: đăng ký tự phục vụ đặt trần quyền + chia sẻ dữ liệu Dezon theo gói hạng mục (Quản trị Dezon Pro) qua module access
 	compSvc := companies.New(companies.Deps{DB: d.DB, Cfg: d.Cfg, UserCreator: usersSvc, UserFormatter: usersSvc, Auditor: usersSvc,
-		Admins: notifSvc})
+		Admins: notifSvc, Ceiling: accessSvc, DezonShare: accessSvc})
 	authSvc := auth.New(auth.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFormatter: usersSvc, Auditor: usersSvc, Companies: compSvc})
 	usersSvc.SetCompanyReader(compSvc)
 	usersSvc.SetSessionInvalidator(authSvc)
@@ -146,21 +147,23 @@ func (s *Server) modules() []Module {
 	catSvc := categories.New(categories.Deps{})
 	filesSvc := files.New(files.Deps{Cfg: d.Cfg})
 	matSvc := materials.New(materials.Deps{DuyetDelay: time.Minute, DB: d.DB, Cfg: d.Cfg, Auditor: usersSvc, Users: usersSvc, UserFmt: usersSvc,
-		Notifier: notifSvc, Admins: notifSvc, Uploader: d.Storage, Access: accessSvc})
+		Notifier: notifSvc, Admins: notifSvc, Uploader: d.Storage, Access: accessSvc, Share: accessSvc, ProductScope: accessSvc})
 	// estimates dựng trước takeoff (không phụ thuộc takeoff): takeoff đọc thư viện công tác (WorkItems) để tìm người tạo công tác
 	// nguồn của dòng bóc tách (quyền theo người tạo)
 	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
 	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc.Saver(), Approval: matSvc, Access: accessSvc,
-		WorkItems: estSvc})
+		WorkItems: estSvc, Share: accessSvc})
 	// projects đọc thư viện công tác (WorkItems) để cắt / điền giá Phần thô theo người tạo
 	projSvc := projects.New(projects.Deps{DB: d.DB, Cfg: d.Cfg, Catalog: matSvc, Lines: takeoffSvc, Users: usersSvc, UserFmt: usersSvc,
-		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc})
+		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc, Share: accessSvc})
+	takeoffSvc.SetSharedOpener(projSvc) // dự án Dezon được chia sẻ: chỉ xem (projects dựng sau takeoff)
 	quoteSvc := quotations.New(quotations.Deps{DB: d.DB, Cfg: d.Cfg, Lines: takeoffSvc, Projects: projSvc, Media: filesSvc,
-		Files: d.Storage, Access: accessSvc})
+		Files: d.Storage, Access: accessSvc, Share: accessSvc, Shared: projSvc})
 	// purchasing đọc danh mục (Catalog) + thư viện công tác (WorkItems) để tìm người tạo nguồn của dòng mua hàng (quyền theo người
 	// tạo; nil = ẩn giá dòng cần tra nguồn đó)
 	purchSvc := purchasing.New(purchasing.Deps{DB: d.DB, Cfg: d.Cfg, PurchaseNotifier: notifSvc, Notifier: notifSvc,
-		Users: usersSvc, Auditor: usersSvc, Access: accessSvc, Catalog: matSvc, WorkItems: estSvc, Lines: takeoffSvc, Projects: projSvc})
+		Users: usersSvc, Auditor: usersSvc, Access: accessSvc, Catalog: matSvc, WorkItems: estSvc, Lines: takeoffSvc, Projects: projSvc,
+		Shared: projSvc})
 	reportsSvc := reports.New(reports.Deps{DB: d.DB, Cfg: d.Cfg})
 	// Kinh doanh -> Quản lý thiết kế / Quản lý dự án: khách gửi tới phòng nào thì có dự án triển khai ở trang phòng đó (DeliveryFromLead)
 	delivSvc := delivery.New(delivery.Deps{DB: d.DB, Cfg: d.Cfg, Projects: projSvc, Access: accessSvc})
@@ -188,8 +191,14 @@ func (s *Server) modules() []Module {
 	s.OnShutdownFirst(chatHub.Drain) // chỉ đóng kết nối; bộ chạy phân phối dừng trong chatSvc.Shutdown (sau HTTP)
 	s.OnShutdown(chatSvc.Shutdown)
 	s.chatSched = chatSvc.StartScheduler // worker tin hẹn giờ: cmd/api bật qua Server.StartChatScheduler
-	// cài đặt mặc định toàn hệ thống (super lưu, mọi tài khoản đăng nhập đọc), không gọi module khác
-	settingsSvc := settings.New(settings.Deps{DB: d.DB, Cfg: d.Cfg})
+	// cài đặt mặc định toàn hệ thống (super lưu, mọi tài khoản đăng nhập đọc); access kiểm chia sẻ Dezon của gói công ty mới
+	settingsSvc := settings.New(settings.Deps{DB: d.DB, Cfg: d.Cfg, ShareCheck: accessSvc})
+	// đăng ký tự phục vụ lấy gói công ty mới theo hạng mục (newCompany.theoLoai) từ mặc định hệ thống
+	compSvc.SetNewCompanyDefaulter(settingsSvc)
+	// chia sẻ Dezon mặc định theo loại công ty = trần áp ngay cho mọi công ty thuộc loại (công ty chỉ chỉnh hẹp hơn)
+	accessSvc.SetNewCompanyDefaulter(settingsSvc)
+	// vai trò tự tạo theo loại công ty: access nhận cả loại công ty do quản trị hệ thống tự thêm (settings)
+	accessSvc.SetCompanyTypeChecker(settingsSvc)
 	// IT: yêu cầu hỗ trợ + thiết bị; báo người được giao qua Notifier, ảnh đính kèm lưu vào kho file
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
 	// Mặt bằng (Kinh doanh): thư viện nội thất + mặt bằng mẫu dùng chung trong công ty
@@ -202,7 +211,7 @@ func (s *Server) modules() []Module {
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
-	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc})
+	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})
 	// Đổi tên đăng nhập (admin sửa / super chuyển công ty / super đổi mã công ty): dữ liệu lưu tên đăng nhập làm khoá đổi theo
 	// trong cùng transaction (luật ẩn giá theo người tạo, dự án của mình, nháp nhập, phiếu IT, người phụ trách...).
 	// delivery chưa cài UsernameRenamer: thêm delivSvc vào đây khi có.
@@ -210,11 +219,13 @@ func (s *Server) modules() []Module {
 		usersSvc.AddUsernameRenamer(r)
 	}
 	compSvc.SetUsernameCascader(usersSvc)
+	compSvc.SetCatalogCacheClearer(matSvc)
 	// Vai trò tự tạo + kéo thả tài khoản giữa công ty / vai trò (chỉ super): users đọc cấp gốc của vai trò và xoá phân quyền
 	// riêng ở công ty cũ khi tài khoản rời công ty, qua module access.
 	usersSvc.SetCustomRoleReader(accessSvc)
 	usersSvc.SetUserAccessDropper(accessSvc)
 	usersSvc.SetStaffRoleChecker(accessSvc)
+	usersSvc.SetRoleCompanyChecker(accessSvc) // vai trò chỉ gắn được ở công ty có loại thuộc loại công ty của vai trò
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc

@@ -8,12 +8,15 @@ import AccessMatrix from '../admin/AccessMatrix'
 import { expandGrants, toGrants } from '../admin/accessUtil'
 import { ROLE_LBL, roleCls_ } from '../admin/adminUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
+import { CT_GROUPS, CT_TYPES, typesLoaded, useCompanyTypes } from '../../lib/companyTypes'
+import { roleTypes } from './platformUtil'
 
-/* Hộp Thêm / Sửa vai trò tự tạo (tab Công ty, chỉ super). Vai trò dùng chung mọi công ty: tài khoản theo vai trò nhận
+/* Hộp Thêm / Sửa vai trò tự tạo (tab Công ty, chỉ super). Vai trò áp cho các loại công ty đã chọn (companyTypes; không chọn = mọi loại,
+   kể cả công ty chưa phân loại): chỉ công ty thuộc loại đó gắn được tài khoản vào vai trò. Tài khoản theo vai trò nhận
    quyền = trần quyền công ty ∩ quyền của vai trò; sửa quyền ở đây áp ngay cho mọi tài khoản đang theo vai trò.
    Cấp (Admin / Nhân viên) chỉ chọn lúc tạo, sau đó cố định.
    Props: role (null = tạo mới), preset ({name, modules}: phòng ban gợi ý, chỉ khi tạo mới - điền sẵn tên và các phân hệ của phòng),
-   onClose(), onSaved(msg). */
+   types (khoá loại chọn sẵn khi tạo mới, vd loại của công ty đang mở), onClose(), onSaved(msg). */
 export const BASE_ROLES = ['admin', 'staff']   // chỉ cấp trong bảng phân cấp; vai trò cũ cấp 'subadmin' vẫn sửa được (cấp cố định)
 
 /* Quyền gợi ý của phòng ban: xem, tạo, sửa ở các phân hệ / tab của phòng ({qs: ['boc', ...]} hoặc {marketing: '*'}); xoá, duyệt, xuất tự bật */
@@ -28,8 +31,14 @@ function presetGrants(preset, cat) {
   return out
 }
 
-export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
+/* Giữ thứ tự danh mục loại; khoá không còn trong danh mục (loại tự thêm đã bỏ) để cuối */
+const sortTypes = list => CT_TYPES.map(t => t.key).filter(k => list.indexOf(k) >= 0).concat(list.filter(k => !CT_TYPES.some(t => t.key === k)))
+
+export default function RoleDlg({ role, preset = null, types = null, onClose, onSaved }) {
+  useCompanyTypes()
   const isNew = !role
+  const types0 = role ? roleTypes(role) : Array.isArray(types) ? types : []
+  const [loai, setLoai] = useState(types0)
   const [name, setName] = useState(role ? role.name || '' : (preset && preset.name) || '')
   const [base, setBase] = useState(role ? role.baseRole || 'staff' : 'staff')
   const [pq, setPq] = useState({ phase: 'loading', cat: null, g0: '', err: '' })
@@ -39,6 +48,9 @@ export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
   const [tried, setTried] = useState(false)
   const [loadN, setLoadN] = useState(0)
   const soTK = role && Array.isArray(role.userIds) ? role.userIds.length : 0
+  const loaiNow = () => sortTypes(loai)
+  const khac = !typesLoaded() ? [] : loai.filter(k => !CT_TYPES.some(t => t.key === k))   // khoá loại không còn trong danh mục: vẫn hiện để bỏ chọn được
+  const togLoai = k => setLoai(l => (l.indexOf(k) >= 0 ? l.filter(x => x !== k) : l.concat(k)))
 
   useEffect(() => {
     let off = false
@@ -54,7 +66,7 @@ export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
 
   const grantsNow = () => toGrants(acc || {}, pq.cat)
   const dirty = name.trim() !== (role ? role.name || '' : (preset && preset.name) || '') || (isNew && base !== 'staff')
-    || (pq.phase === 'ready' && JSON.stringify(grantsNow()) !== pq.g0)
+    || (pq.phase === 'ready' && JSON.stringify(grantsNow()) !== pq.g0) || loaiNow().join(',') !== sortTypes(types0).join(',')
   const nameBad = tried && !name.trim()
 
   async function close() {
@@ -69,8 +81,8 @@ export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
     if (pq.phase !== 'ready') { setErr('Chưa tải được danh mục quyền'); return }
     setBusy(true); setErr('')
     try {
-      if (isNew) await api.createRole({ name: name.trim(), baseRole: base, grants: grantsNow() })
-      else await api.updateRole(role.id, { name: name.trim(), grants: grantsNow() })
+      if (isNew) await api.createRole({ name: name.trim(), baseRole: base, grants: grantsNow(), companyTypes: loaiNow() })
+      else await api.updateRole(role.id, { name: name.trim(), grants: grantsNow(), companyTypes: loaiNow() })
       onSaved(isNew ? 'Đã tạo vai trò "' + name.trim() + '"' : 'Đã lưu vai trò "' + name.trim() + '"')
     } catch (e) { setErr(e.message); setBusy(false) }
   }
@@ -115,6 +127,39 @@ export default function RoleDlg({ role, preset = null, onClose, onSaved }) {
                 <i>{soTK ? soTK + ' tài khoản đang theo vai trò này' : 'Chưa có tài khoản nào'}</i></div>
             )}
           </div>
+        </div>
+        <div className="qsco-f">
+          <label><span>Áp dụng cho loại công ty</span><i className="qsco-fhint">{loai.length ? loai.length + ' loại đã chọn' : 'Mọi loại công ty'}</i></label>
+          <div className="qsco-ty qsco-rd-ty" role="group" aria-label="Loại công ty dùng được vai trò">
+            <div className="qsco-ty-r">
+              <span className="qsco-ty-g">Tất cả</span>
+              <div className="qsco-ty-c">
+                <button type="button" aria-pressed={!loai.length} className={`qsco-chip${!loai.length ? ' on' : ''}`} onClick={() => setLoai([])}
+                  title="Vai trò dùng được ở mọi công ty, kể cả công ty chưa phân loại">Mọi loại công ty</button>
+              </div>
+            </div>
+            {CT_GROUPS.map(g => (
+              <div key={g.key} className="qsco-ty-r">
+                <span className="qsco-ty-g">{g.ten}</span>
+                <div className="qsco-ty-c">
+                  {g.items.map(([k, ten]) => {
+                    const on = loai.indexOf(k) >= 0
+                    return <button key={k} type="button" aria-pressed={on} className={`qsco-chip${on ? ' on' : ''}`} onClick={() => togLoai(k)}>{ten}</button>
+                  })}
+                </div>
+              </div>
+            ))}
+            {khac.length ? (
+              <div className="qsco-ty-r">
+                <span className="qsco-ty-g">Không còn trong danh mục</span>
+                <div className="qsco-ty-c">
+                  {khac.map(k => <button key={k} type="button" aria-pressed className="qsco-chip on" title={'Bỏ chọn loại ' + k} onClick={() => togLoai(k)}>{k}</button>)}
+                </div>
+              </div>
+            ) : null}
+          </div>
+          <span className="qsco-fnote">Không chọn loại nào = dùng cho mọi loại công ty (cả công ty chưa phân loại). Chỉ công ty thuộc loại đã chọn mới xếp được tài khoản vào vai trò;
+            bỏ bớt loại không gỡ tài khoản đang theo vai trò.</span>
         </div>
         <div className="qsco-rd-note"><QsIcon name="lock" size={13} />
           <span>Tài khoản theo vai trò dùng quyền của vai trò, giới hạn trong phần công ty được cấp (bước Phân quyền của công ty). Quyền riêng của tài khoản không áp dụng; sửa quyền ở đây áp ngay cho mọi tài khoản đang theo vai trò.</span>

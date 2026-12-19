@@ -19,6 +19,8 @@ import './notifications.css'
      de_xuat*   : Admin -> tab Admin + chi tiết phiếu ({dxDetail}); người khác -> tab Mua hàng + chi tiết phiếu ({dxDetail},
                   đọc qua GET /my-proposals/:code - chỉ phiếu của chính mình) (M13.1)
      sp_edit*   : Danh sách SP tìm mã và mở sản phẩm ({spSearch, openFirst})
+     sp_cho_duyet, ncc_cho_duyet : Admin / super -> Cài đặt > Yêu cầu, mở khối duyệt SP / NCC ({revCard}); người khác -> Danh sách SP / Nhà cung cấp
+     sp_tu_choi : Danh sách SP (tìm mã nếu có); ncc_duyet, ncc_tu_choi : tab Nhà cung cấp
      kd_*       : Kinh doanh (kd_assign = được giao phụ trách khách hàng, refId = id khách) -> /kinh-doanh?lead=<id>
      it_*       : IT (it_ticket = yêu cầu mới, it_assign = được giao; refId = id yêu cầu) -> /it?ticket=<id>
      expiry_*   : nhắc gia hạn công ty (M17.3, chỉ bản Go; chỉ admin nhận) -> hiện lại dải nhắc gia hạn ở tab đang mở
@@ -75,6 +77,15 @@ export default function NotificationBell() {
       return
     }
     if (/^sp_edit/.test(kind)) { showTab('sanpham', refId ? { spSearch: refId, openFirst: true } : undefined); return }
+    // Duyệt SP / NCC lên kho Dezon: chờ duyệt -> Cài đặt > Yêu cầu, mở sẵn đúng khối; kết quả -> Danh sách SP / tab Nhà cung cấp
+    if (kind === 'sp_cho_duyet' || kind === 'ncc_cho_duyet') {
+      if (isAdmin) openAdmin({ revCard: kind === 'sp_cho_duyet' ? 'sprv' : 'nccrv' }, 'yeucau')
+      else if (kind === 'sp_cho_duyet') showTab('sanpham')
+      else showTab('dsncc')
+      return
+    }
+    if (kind === 'sp_tu_choi') { showTab('sanpham', refId ? { spSearch: refId, openFirst: true } : undefined); return }
+    if (kind === 'ncc_duyet' || kind === 'ncc_tu_choi') { showTab('dsncc'); return }
     if (/^kd_/.test(kind)) { navigate(refId ? '/kinh-doanh?lead=' + encodeURIComponent(refId) : '/kinh-doanh'); return }
     if (/^it_/.test(kind)) { navigate(refId ? '/it?ticket=' + encodeURIComponent(refId) : '/it'); return }
     if (/^expiry_/.test(kind)) {
@@ -111,9 +122,9 @@ export default function NotificationBell() {
 
 function NotifItem({ n, onClick }) {
   const k = n.kind || ''
-  const cls = /_approved$/.test(k) ? 'ok' : (/_rejected$/.test(k) ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
+  const cls = /_approved$/.test(k) || k === 'ncc_duyet' ? 'ok' : (/_rejected$/.test(k) || /_tu_choi$/.test(k) ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
   let ic = /^purchase_/.test(k) ? 'cart' : (/^delete_/.test(k) ? 'trash' : (/^de_xuat/.test(k) ? 'gauge' : (/^sp_edit/.test(k) ? 'edit' : (/^expiry_/.test(k) ? 'clock' : (/^it_/.test(k) ? 'wrench' : 'bell')))))
-  if (/_approved$/.test(k)) ic = 'check'; else if (/_rejected$/.test(k)) ic = 'x'
+  if (/_approved$/.test(k) || k === 'ncc_duyet') ic = 'check'; else if (/_rejected$/.test(k) || /_tu_choi$/.test(k)) ic = 'x'
   return (
     <div className={`qsn-item${n.read ? '' : ' unread'}`} title="Bấm để xem chi tiết" onClick={onClick}>
       <div className={`qsn-ic ${cls}`}><QsIcon name={ic} size={15} /></div>

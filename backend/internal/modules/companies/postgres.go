@@ -75,7 +75,7 @@ func (r *pgRepo) UsersByNames(ctx context.Context, names []string) ([]*omap.Map,
 			n = strings.ReplaceAll(strings.ReplaceAll(n, `\`, `\\`), `"`, `\"`)
 			parts = append(parts, jsval.EncodeURIComponent(`"`+n+`"`))
 		}
-		rows, err := r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username",
+		rows, err := r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,ho_ten",
 			Filter: "username=in.(" + strings.Join(parts, ",") + ")", NoScope: true})
 		if err != nil {
 			return nil, err
@@ -104,6 +104,12 @@ func (r *pgRepo) InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, 
 
 func (r *pgRepo) UpdateCongTy(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error) {
 	return r.db.Update(ctx, "cong_ty", database.Eq("id", id), patch, database.Opt{NoScope: true})
+}
+
+// UpdateCongTyCho: NoScope vì super duyệt công ty bất kỳ; điều kiện công ty (id) và trạng thái ghi tường minh ở bộ lọc,
+// nên hai người bấm duyệt / từ chối cùng lúc chỉ một người ghi được.
+func (r *pgRepo) UpdateCongTyCho(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error) {
+	return r.db.Update(ctx, "cong_ty", database.Eq("id", id)+"&"+database.Eq("trang_thai_dk", "pending"), patch, database.Opt{NoScope: true})
 }
 
 func (r *pgRepo) RemoveTenantRows(ctx context.Context, table, filter string) error {

@@ -36,11 +36,17 @@ type Deps struct {
 	// người duyệt 1 lần (notify_duyet.go). 0 = tắt (test golden không có thông báo này).
 	DuyetDelay time.Duration
 	Access     contracts.AccessChecker // phân quyền 3 cấp (N21, access_gate.go); nil = không kiểm (test golden đối chiếu Node)
+	// Share: dữ liệu công ty chính (Dezon) được chia sẻ cho công ty của phiên (access, contracts.DezonShareReader); nil = không chia sẻ.
+	Share contracts.DezonShareReader
+	// ProductScope: phạm vi Danh sách sản phẩm theo tài khoản (N60, access, product_scope.go); nil = không giới hạn.
+	ProductScope contracts.ProductScopeReader
 }
 
 // Service: nghiệp vụ danh mục sản phẩm.
 type Service struct {
-	access   contracts.AccessChecker // N21: cổng rpc / REST kiểm quyền (access_gate.go)
+	access   contracts.AccessChecker      // N21: cổng rpc / REST kiểm quyền (access_gate.go)
+	share    contracts.DezonShareReader   // dữ liệu Dezon được chia sẻ (access); nil = không chia sẻ
+	scope    contracts.ProductScopeReader // N60: phạm vi danh mục theo tài khoản (product_scope.go); nil = không giới hạn
 	repo     Repository
 	cfg      *config.Config
 	aud      contracts.Auditor
@@ -57,7 +63,8 @@ type Service struct {
 	cacheAt map[string]float64
 
 	// _hasWhoCol === false (S:488): đã biết database thiếu cột nguoi_tao / ngay_tao / nguoi_sua. Không bao giờ bật lại.
-	vis map[visKey]map[*omap.Map]*omap.Map // danh mục đã ẩn số theo quyền mục nhỏ (access_items.go), khoá mu
+	vis      map[visKey]map[*omap.Map]*omap.Map // danh mục đã ẩn số theo quyền mục nhỏ (access_items.go), khoá mu
+	shareVis map[string]map[*omap.Map]*omap.Map // dòng kho chung đã ẩn giá theo mức thương hiệu Dezon (dezon_share.go), khoá mu
 
 	whoColMissing atomic.Bool
 
@@ -79,7 +86,7 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = NewRepository(d.DB)
 	}
-	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, aud: d.Auditor, users: d.Users, userFmt: d.UserFmt,
+	return &Service{access: d.Access, share: d.Share, scope: d.ProductScope, repo: repo, cfg: d.Cfg, aud: d.Auditor, users: d.Users, userFmt: d.UserFmt,
 		notifier: d.Notifier, admins: d.Admins, uploader: d.Uploader, db: d.DB,
 		cache: map[string][]any{}, cacheAt: map[string]float64{},
 		duyetDelay: d.DuyetDelay, duyetPend: map[string]*duyetBatch{}}
@@ -117,10 +124,13 @@ func ckey(ctx context.Context) string {
 	return jsval.ToString(jsval.Or(tenant.TenantID(ctx), "_all"))
 }
 
+// ClearCatalogCache (contracts.CatalogCacheClearer): companies gọi khi bật / tắt dung_sp_dezon.
+func (s *Service) ClearCatalogCache() { s.cacheClear() }
+
 // cacheClear = _cacheClear_ (S:167): xoá cache của MỌI công ty.
 func (s *Service) cacheClear() {
 	s.mu.Lock()
-	s.cache, s.cacheAt, s.vis = map[string][]any{}, map[string]float64{}, nil
+	s.cache, s.cacheAt, s.vis, s.shareVis = map[string][]any{}, map[string]float64{}, nil, nil
 	s.mu.Unlock()
 }
 

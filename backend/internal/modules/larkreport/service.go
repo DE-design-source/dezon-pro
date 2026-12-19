@@ -42,7 +42,8 @@ var reCompanyID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 
 // New dựng Service. Repo / Content nil -> bản Postgres trên d.DB; Client nil -> client riêng 10 giây, không chuyển hướng.
 func New(d Deps) *Service {
-	s := &Service{appURL: strings.TrimRight(strings.TrimSpace(d.AppURL), "/"), access: d.Access, repo: d.Repo, content: d.Content, client: newHTTPClient(d.Client), validateURL: validateWebhook, now: time.Now}
+	s := &Service{appURL: strings.TrimRight(strings.TrimSpace(d.AppURL), "/"), access: d.Access, repo: d.Repo, content: d.Content, client: newHTTPClient(d.Client), validateURL: validateWebhook, now: time.Now,
+		share: d.Share}
 	if s.repo == nil {
 		s.repo = NewRepository(d.DB)
 	}

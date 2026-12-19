@@ -3,7 +3,7 @@ import Icon from '../../../../components/ui/Icon'
 import ProductThumb from '../common/ProductThumb'
 import { useQs } from '../../state/QsData'
 import { showTab, useQsStore, isAdminRole_ } from '../../state/store'
-import { mediaUrl, uploadRaw } from '../../api/files'
+import { imgUrl, mediaUrl, uploadRaw } from '../../api/files'
 import * as api from '../../api/qsApi'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { money, qbNorm_ } from '../../lib/format.js'
@@ -23,6 +23,9 @@ import SupplierCreateDlg from './SupplierCreateDlg'
 import { logoBg_ } from './logoBg'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+import { useAccess } from '../../../../services/accessService'
+import { scopeLevel } from '../../lib/brandScope'
+import { placeCfg, levelAt } from '../../lib/dezonPlace.js'
 
 // giá bị ẩn theo người tạo / NCC: máy chủ trả số 0 giả -> hiện "—"
 const NO_GIA = 'Bạn chưa được cấp quyền xem giá của sản phẩm này'
@@ -32,7 +35,14 @@ const NO_GIA = 'Bạn chưa được cấp quyền xem giá của sản phẩm n
    Bấm thẻ = trang chi tiết: tab Sản phẩm (lọc hạng mục) · Dự án đang dùng · Nhà phân phối (cột NCC của sản phẩm)
    · Giới thiệu · Đối tác · Catalogue (hồ sơ nhập tay, SupplierInfo.jsx).
    Số dự án đang dùng đọc từ projectStats (dùng chung với Danh sách dự án). */
-const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
+/* Ảnh sản phẩm: như Danh sách sản phẩm (imgUrl: link chia sẻ Google Drive -> ảnh thu nhỏ của file) */
+const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
+/* 1 ô ảnh sản phẩm của thẻ nhà cung cấp: ảnh lỗi (link hỏng, file đã xoá) -> ô trống như khi không có ảnh (như ProductThumb) */
+function SpCell({ src, Tag = 'span' }) {
+  const [bad, setBad] = useState('')
+  const ok = !!src && bad !== src
+  return <Tag className={ok ? '' : 'emp'}>{ok ? <img src={src} alt="" loading="lazy" onError={() => setBad(src)} /> : null}</Tag>
+}
 const s_ = v => String(v == null ? '' : v).trim()
 /* Chế độ xem: Lưới lớn (ảnh 2x2) · Lưới nhỏ (1 ảnh) · Logo (chỉ tên + số liệu) · Danh sách (1 hàng / nhà cung cấp) */
 const VIEWS = [['grid', 'Lưới lớn', 'grid'], ['small', 'Lưới nhỏ', 'table'], ['logo', 'Thẻ gọn', 'tag'], ['list', 'Danh sách', 'listLines']]
@@ -224,6 +234,9 @@ function LogoPick({ onFile, children, className, title }) {
   )
 }
 
+/* Khoá so tên NCC với danh sách duyệt lên kho Dezon (máy chủ chuẩn hoá như nccTen): NFC, chữ thường, gộp khoảng trắng */
+const nccRvKey_ = s => String(s || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+
 export default function SupplierPage() {
   const giaOn = !useItemOff()('dsncc', 'price')   // N21 cấp 4: Giá và khoảng giá
   const L = useLogos()
@@ -231,6 +244,13 @@ export default function SupplierPage() {
   const canEdit = useQsCan()('dsncc', 'edit')
   const [creating, setCreating] = useState(false)
   const { products, projects, panelVisible } = useQs()
+  /* Mức theo thương hiệu của người xem (me.brandScope): thương hiệu mức Ẩn không có thẻ (kể cả thẻ tạo tay). Máy chủ đã bỏ sản phẩm
+     của thương hiệu đó trừ sản phẩm do chính người xem tạo; ở đây bỏ thêm phần còn sót (bản đệm cũ) */
+  const brandScope = useAccess().brandScope
+  const meName = String(useQsStore(s => s.me && s.me.username) || '')
+  /* Chia sẻ Dezon, nơi "ncc" (dezonNoi, lib/dezonPlace.js): dòng kho chung của thương hiệu mức Ẩn ở tab này không gom vào thẻ */
+  const dzNoi = useQsStore(s => s.dezonNoi)
+  const dzNcc = useMemo(() => placeCfg(dzNoi, 'ncc'), [dzNoi])
   const [q, setQ] = useState('')
   const [nganhF, setNganhF] = useState({})
   const [open, setOpen] = useState(false)
@@ -248,6 +268,19 @@ export default function SupplierPage() {
   const vis = panelVisible('dsncc')
   const [rv, setRv] = useState(0)
   useEffect(() => onStatsReset(() => { setStatVer(v => v + 1); setRv(v => v + 1) }), [])
+  /* NCC công ty tạo đang chờ Dezon Pro duyệt lên kho Dezon / bị từ chối: {khoá tên: mục}; lỗi tải thì không gắn nhãn */
+  const [ncRv, setNcRv] = useState({})
+  useEffect(() => {
+    if (!vis) return undefined
+    const ac = new AbortController()
+    api.listSupplierReviews(ac.signal).then(r => {
+      if (ac.signal.aborted) return
+      const m = {}
+      ;((r && r.items) || []).forEach(x => { const k = nccRvKey_(x && x.ten); if (k && (x.trangThai === 'cho' || x.trangThai === 'tuChoi')) m[k] = x })
+      setNcRv(m)
+    }, () => { /* bỏ qua: không có nhãn */ })
+    return () => ac.abort()
+  }, [vis, NI.info, rv])
   useEffect(() => {
     if (!vis) return undefined
     setStatVer(v => v + 1)   // số đã do trang khác đếm xong (loadStats_ không còn mã cần đọc nên không báo): projOf tính lại
@@ -265,8 +298,13 @@ export default function SupplierPage() {
   /* Gom sản phẩm theo thương hiệu */
   const sups = useMemo(() => {
     const m = {}
+    const lvOf = scopeLevel(brandScope)
+    const an = ten => lvOf(ten) === 'hidden'
     ;(products || []).forEach(p => {
       const k = s_(p.thuongHieu); if (!k) return
+      // sản phẩm không rõ người tạo (cột bị ẩn) thì theo máy chủ; người khác tạo thì bỏ
+      if (an(k) && p.nguoiTao !== undefined && s_(p.nguoiTao) !== meName) return
+      if (dzNcc && p.spChung === true && levelAt(dzNcc, k) === 'hidden') return
       const o = m[k] || (m[k] = { ten: k, sp: [], nganh: {}, hm: {}, dist: {}, min: Infinity, max: 0 })
       o.sp.push(p)
       /* ngành hàng = hạng mục của sản phẩm trên cây hạng mục (cùng tên với trang Danh sách sản phẩm, vd 3.2.6.1 Thiết bị đèn) */
@@ -282,13 +320,13 @@ export default function SupplierPage() {
     const daCo = new Set(Object.keys(m).map(qbNorm_))
     Object.keys(NI.info || {}).forEach(k => {
       const h = NI.info[k]; const ten = s_(k)
-      if (!ten || !h || !h.taoTay || daCo.has(qbNorm_(ten))) return
+      if (!ten || !h || !h.taoTay || daCo.has(qbNorm_(ten)) || an(ten)) return
       daCo.add(qbNorm_(ten))
       const ng = s_(h.nganh)
       m[ten] = { ten, sp: [], nganh: ng ? { [ng]: 0 } : {}, hm: {}, dist: {}, min: Infinity, max: 0, taoTay: true }
     })
     return Object.values(m).sort((a, b) => b.sp.length - a.sp.length || a.ten.localeCompare(b.ten, 'vi'))
-  }, [products, NI.info])
+  }, [products, NI.info, brandScope, meName, dzNcc])
   /* Dự án đang dùng từng thương hiệu (theo dòng báo giá) */
   const projOf = useMemo(() => {
     const m = {}
@@ -390,6 +428,8 @@ export default function SupplierPage() {
             const pj = projOf[qbNorm_(o.ten)] || []
             const ngs = Object.keys(o.nganh).sort((a, b) => o.nganh[b] - o.nganh[a])
             const logo = L.logos[o.ten]
+            const rvo = ncRv[nccRvKey_(o.ten)]
+            const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
             return (
               <div key={o.ten} className="qs-sup-card" style={{ '--h': hue_(o.ten) }} onClick={() => setDetail(o.ten)} title={'Xem nhà cung cấp ' + o.ten}>
                 {/* Module 1: logo thương hiệu (chưa có -> chữ viết tắt + nút Thêm logo) */}
@@ -402,7 +442,7 @@ export default function SupplierPage() {
                 {/* Module 2: 3 hình ảnh sản phẩm tiêu biểu (thiếu ảnh -> ô trống) */}
                 {(view === 'grid' || view === 'list') && (
                   <div className="qs-sup-m2">
-                    {[0, 1, 2].map(j => <span key={j} className={imgs[j] ? '' : 'emp'}>{imgs[j] ? <img src={imgs[j]} alt="" loading="lazy" /> : null}</span>)}
+                    {[0, 1, 2].map(j => <SpCell key={j} src={imgs[j]} />)}
                   </div>
                 )}
                 {/* Module 3: thông tin (tên, gạch ngang, ngành hàng, số liệu, giá) */}
@@ -410,7 +450,9 @@ export default function SupplierPage() {
                   <div className="qs-sup-name">{view === 'logo' && logo && <img className="mini" src={mediaUrl(logo)} alt="" />}{o.ten}</div>
                   <hr className="qs-sup-hr" />
                   <div className="qs-sup-tags">{ngs.length ? ngs.map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}</div>
-                  <div className="qs-sup-meta">{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{statDone ? pj.length : nErr ? '?' : '…'}]</b> dự án</span></div>
+                  <div className="qs-sup-meta">{rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
+                    title={tuChoi ? ('Dezon Pro từ chối' + (rvo.lyDo ? ': ' + rvo.lyDo : '') + '. Sửa lại thông tin để gửi duyệt lại.') : 'Đang chờ Dezon Pro duyệt lên kho Dezon'}>
+                    {tuChoi ? 'Từ chối' : 'Chờ duyệt'}</span> : null}{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{statDone ? pj.length : nErr ? '?' : '…'}]</b> dự án</span></div>
                   {giaOn && o.sp.length > 0 && <div className="qs-sup-price" title={o.max > 0 || !o.an ? undefined : NO_GIA}>{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : o.an ? '—' : 'Chưa có giá'}</div>}
                 </div>
               </div>
@@ -624,7 +666,7 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
                     onClick={e => { if (e.target.closest && e.target.closest('input,.qs-sup-logobtn')) return; toDist(d) }} onKeyDown={e => { if (e.key === 'Enter') toDist(d) }}>
                     <span className={'cv' + (logo ? '' : x.imgs.length ? ' col' : '')} style={{ '--h': hue_(d) }} {...L.dropProps(d)}>
                       {logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + d} lazy ini={<b className="ini">{d.slice(0, 2).toUpperCase()}</b>} />
-                        : x.imgs.length ? x.imgs.map((u, j) => <i key={j}><img src={u} alt="" loading="lazy" /></i>)
+                        : x.imgs.length ? x.imgs.map((u, j) => <SpCell key={j} Tag="i" src={u} />)
                           : <b className="ini">{d.slice(0, 2).toUpperCase()}</b>}
                       <span className="n">{o.dist[d]} sản phẩm</span>
                       <LogoPick className="qs-sup-logobtn" title={logo ? 'Đổi logo' : 'Thêm logo'} onFile={f => L.upload(d, f)}><Icon name={logo ? 'edit' : 'upload'} size={13} /><span>{logo ? 'Đổi logo' : 'Thêm logo'}</span></LogoPick>

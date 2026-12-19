@@ -14,7 +14,7 @@ import (
 var _ contracts.UsernameRenamer = (*Service)(nil)
 
 // projUserCols: cột lưu tên đăng nhập (actorUser) cần đổi khi tài khoản đổi tên đăng nhập.
-//   - du_an.nguoi_tao: khoá "dự án do chính tài khoản tạo" của tài khoản nhà cung cấp (supplier_scope.go); không đổi theo
+//   - du_an.nguoi_tao: khoá "dự án do chính tài khoản tạo" của người xem mặc định "Ẩn" theo thương hiệu (supplier_scope.go); không đổi theo
 //     thì tài khoản mất dự án của mình. du_an.nguoi_sua: hiển thị / báo cáo Lark, đổi cùng cho nhất quán.
 //   - du_an_data.nguoi_sua, cai_dat_cong_ty.nguoi_sua: chỉ hiển thị, đổi cùng (rẻ, cùng nguồn actorUser).
 //

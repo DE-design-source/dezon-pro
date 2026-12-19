@@ -1,12 +1,15 @@
 /* Phân quyền 3 cấp (N21) cho trang QS: can('qs', tab, thao tác) của services/accessService.js, quy đổi tab của trang QS.
    - Trang phụ dùng chung quyền tab: Danh sách dự án / Đơn vị thiết kế -> Dự án, Nhà cung cấp -> Danh sách sản phẩm (như canTab cũ).
-   - Không nạp được /access/me (máy chủ cũ, lỗi mạng): theo quyền cũ canTab cho mọi thao tác (máy chủ vẫn kiểm lại).
+   - Không nạp được /access/me (máy chủ cũ, lỗi mạng): xem / xuất theo quyền cũ canTab, thao tác ghi (thêm / sửa / xoá / duyệt)
+     coi như chưa có (nút ẩn / khoá); máy chủ vẫn là nơi quyết định.
    - Duyệt sản phẩm (M14.6) và duyệt sửa dự án không thuộc ma trận này.
    useQsCan() -> (tab, action = 'view') => bool (vẽ lại khi quyền đổi); qsCan(tab, action) dùng ngoài React;
-   denyQs(tab, action) báo "chưa được cấp quyền" (gộp các lần báo trùng) và trả true khi bị chặn. */
+   denyQs(tab, action) báo "chưa được cấp quyền" (gộp các lần báo trùng) và trả true khi bị chặn.
+   - Dự án đang mở là dự án của Dezon được chia sẻ (store isSharedRO): mọi thao tác ghi trên dữ liệu dự án (Bóc tách, Chi phí,
+     Xuất báo giá, Mua hàng, Dự án) tính như không có quyền, kể cả mục nhỏ / hạng mục; riêng Thêm ở tab Dự án (tạo dự án mới) giữ nguyên. */
 import { useEffect, useMemo } from 'react'
 import { can as accCan, canCat as accCanCat, canCatItem as accCanCatItem, canItem as accCanItem, getAccess, hasCats as accHasCats, loadAccessCatalog, useAccess } from '../../../services/accessService'
-import { canTab, getState, PERM_TABS, toast } from './store'
+import { canTab, getState, isSharedProj, isSharedRO, PERM_TABS, SHARE_RO_MSG, toast, useQsStore } from './store'
 
 // Quyền cũ (chưa nạp được quyền thực): trang phụ dùng chung quyền tab như tabAlias của store
 const TAB_OF = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham' }
@@ -16,22 +19,39 @@ const EXTRA_LABEL = { dsduan: 'Danh sách dự án', dsncc: 'Nhà cung cấp', d
 const ACTION_LABEL = { view: 'Xem', create: 'Thêm', edit: 'Sửa', delete: 'Xoá', approve: 'Duyệt', export: 'Xuất' }
 const tabLabel = t => { const x = PERM_TABS.find(p => p[0] === t); return x ? x[1] : (EXTRA_LABEL[t] || t) }
 
+const RO_TABS = { boc: 1, chiphi: 1, export: 1, muahang: 1, duan: 1 }
+const RO_ACTS = { create: 1, edit: 1, delete: 1, approve: 1 }
+/* Chưa nạp được quyền thực: chỉ xem / xuất theo canTab, thao tác ghi coi như chưa có */
+const offlineCan = (tab, action) => !RO_ACTS[action] && !!canTab(qsTabOf(tab))
+/* Thao tác ghi bị chặn vì dự án đang mở là dự án Dezon chỉ xem */
+export function sharedDeny(tab, action) {
+  const t = qsTabOf(tab)
+  if (!RO_ACTS[action] || !RO_TABS[t] || (t === 'duan' && action === 'create')) return false
+  return isSharedRO()
+}
+
 export function qsCan(tab, action = 'view') {
+  return !sharedDeny(tab, action) && qsCanOwn(tab, action)
+}
+/* Quyền theo bảng quyền, không xét dự án đang mở (sửa / xoá một dự án KHÁC dự án đang mở: qsGuard tự kiểm dự án đó) */
+export function qsCanOwn(tab, action = 'view') {
   const a = getAccess()
-  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  if (!a.ready && a.error) return offlineCan(tab, action)
   return !!accCan('qs', tab, action)
 }
 
 /* Mục nhỏ của tab QS (cột, số liệu, khối; khoá = items trong backend access/catalog.json). useQsItem() -> (tab, item, action) => bool, vẽ lại khi quyền đổi */
 export function qsItem(tab, item, action = 'view') {
+  if (sharedDeny(tab, action)) return false
   const a = getAccess()
-  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  if (!a.ready && a.error) return offlineCan(tab, action)
   return !!accCanItem('qs', tab, item, action)
 }
 export function useQsItem() {
   const a = useAccess()
-  // hàm mới mỗi khi quyền đổi, không đổi thì giữ nguyên: dùng làm deps của useMemo / useEffect được
-  return useMemo(() => (tab, item, action = 'view') => qsItem(tab, item, action), [a.grants, a.ready, a.error])   // eslint-disable-line react-hooks/exhaustive-deps
+  const ro = useQsStore(s => isSharedProj(s.cur))
+  // hàm mới mỗi khi quyền (hoặc dự án Dezon chỉ xem) đổi, không đổi thì giữ nguyên: dùng làm deps của useMemo / useEffect được
+  return useMemo(() => (tab, item, action = 'view') => qsItem(tab, item, action), [a.grants, a.ready, a.error, ro])   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /* Quyền theo hạng mục (tab boc / chiphi / export; code = line.nhom, con theo cha): qsCat = xem được dòng; qsCatItem = cột item được
@@ -42,8 +62,9 @@ export function qsCat(tab, code) {
   return !!accCanCat('qs', tab, code)
 }
 export function qsCatItem(tab, code, item, action = 'view') {
+  if (sharedDeny(tab, action)) return false
   const a = getAccess()
-  if (!a.ready && a.error) return !!canTab(qsTabOf(tab))
+  if (!a.ready && a.error) return offlineCan(tab, action)
   return !!accCanCatItem('qs', tab, code, item, action)
 }
 export function qsHasCats(tab) {
@@ -52,7 +73,8 @@ export function qsHasCats(tab) {
 }
 export function useQsCat() {
   const a = useAccess()
-  return useMemo(() => ({ cat: qsCat, catItem: qsCatItem, has: qsHasCats, sig: a.grants }), [a.grants, a.ready, a.error])   // eslint-disable-line react-hooks/exhaustive-deps
+  const ro = useQsStore(s => isSharedProj(s.cur))
+  return useMemo(() => ({ cat: qsCat, catItem: qsCatItem, has: qsHasCats, sig: a.grants, ro }), [a.grants, a.ready, a.error, ro])   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /* Thao tác tab hỗ trợ (danh mục máy chủ, nạp 1 lần); chưa nạp xong = null */
@@ -85,7 +107,7 @@ let lastAt = 0
 export function denyQs(tab, action) {
   if (qsCan(tab, action)) return false
   const t = qsTabOf(tab)
-  const msg = 'Bạn chưa được cấp quyền ' + (ACTION_LABEL[action] || action) + ' ở QS > ' + tabLabel(t)
+  const msg = sharedDeny(tab, action) && qsCanOwn(tab, action) ? SHARE_RO_MSG : 'Bạn chưa được cấp quyền ' + (ACTION_LABEL[action] || action) + ' ở QS > ' + tabLabel(t)
   const now = Date.now()
   if (msg !== lastMsg || now - lastAt > 2000) toast(msg)
   lastMsg = msg
@@ -95,6 +117,7 @@ export function denyQs(tab, action) {
 
 export function useQsCan() {
   const acc = useAccess()   // vẽ lại khi quyền / phiên đổi
+  useQsStore(s => isSharedProj(s.cur))   // vẽ lại khi mở / rời dự án Dezon chỉ xem
   useEffect(() => { if (acc.ready) loadSupport() }, [acc.ready])
   return qsCan
 }

@@ -1099,6 +1099,9 @@ func (s *Service) buildBaoGiaHide(ctx context.Context, maDA, cols, nodes, phanTh
 	if q.Project != nil {
 		p = q.Project.Clone()
 	}
+	if h != nil && h.proj != nil {
+		h.proj(p)
+	}
 	if jsval.Truthy(org) {
 		if t := jsval.Trim(jsval.ToString(org)); t != "" {
 			p.Set("_org", jsval.Slice(t, 0, 120))

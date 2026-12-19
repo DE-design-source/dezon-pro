@@ -6,7 +6,7 @@ import { money, fmtDate, safeUrl_, ptQty } from '../../../lib/format.js'
 import { SP_ALWAYS, spColVal_, spEditRaw_, spColW_, spKey_, fmtDateTime_, spMauCss_ } from './spModel'
 import { spInlineSave, spPrivateCopy } from './spActions'
 import SpImgCell from './SpImgCell'
-import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl, spRowHid, spRowKhoa, spChuLyDo, spNcc } from './spItems'
+import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl, spRowHid, spRowKhoa, spChuLyDo, spBrand } from './spItems'
 
 /* Bảng Danh sách SP (spRenderHead_ / spFilter / spAllCols_ / spInp_ / spNameEdit_ / spEditCell_ / spRowActions_ / spFreeze_ /
    spInitCols_, PUB/sanpham.js:218-293, 597-600, 616-655, 803-856, 920-950, 1488-1666).
@@ -210,15 +210,15 @@ function thCls(c) {
   const cl = c.cls || '', hl = cl.indexOf('sp-hl') >= 0 ? ' sp-hl' : ''   // 3 cột giá: tiêu đề tô màu nổi bật
   if (cl.indexOf('num') >= 0) return 'num' + hl; if (cl.indexOf('ct') >= 0) return 'ct' + hl; if (cl.indexOf('thumbcol') >= 0) return 'thumbcol'; return hl.trim()
 }
-/* Ô bị ẩn theo người tạo (khoá "_an" của dòng): hiện trống, không cho sửa; bị bỏ sửa theo người tạo / NCC ("_khoa"): chỉ xem */
+/* Ô bị ẩn theo người tạo (khoá "_an" của dòng): hiện trống, không cho sửa; bị bỏ sửa theo người tạo / thương hiệu ("_khoa"): chỉ xem */
 const rowLock = (c, p) => spRowKhoa(p, c.e ? c.e.col : c.k)
 function editable(c, p) { return (!!c.e || c.kind === 'thumb') && !p.spChung && !spLockCol(c.k) && !rowLock(c, p) }
-/* title của ô bị ẩn (luôn có) / chỉ bị khoá sửa (khi đang sửa nhanh, hoặc cột luôn sửa được) theo người tạo / NCC */
+/* title của ô bị ẩn (luôn có) / chỉ bị khoá sửa (khi đang sửa nhanh, hoặc cột luôn sửa được) theo người tạo / thương hiệu */
 function rowLyDo(c, p, edit) {
   if (p.spChung || (!c.e && c.kind !== 'thumb' && c.kind !== 'giaDaiLy')) return undefined
   const col = c.e ? c.e.col : c.k
-  if (spRowHid(p, col)) return spChuLyDo(col, spNcc(p), true)
-  return (edit || SP_ALWAYS[col]) && !spLockCol(c.k) && rowLock(c, p) ? spChuLyDo(col, spNcc(p), false) : undefined
+  if (spRowHid(p, col)) return spChuLyDo(col, spBrand(p), true)
+  return (edit || SP_ALWAYS[col]) && !spLockCol(c.k) && rowLock(c, p) ? spChuLyDo(col, spBrand(p), false) : undefined
 }
 
 /* Ô hiển thị (cột ở chế độ xem) */

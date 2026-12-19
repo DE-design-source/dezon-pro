@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom'
 /* Ngữ cảnh trỏ tới phần tử .qs-mroot do <ModalHost> tạo (tách file riêng để hộp thoại dùng được mà không vòng import) */
 export const MrootCtx = createContext(null)
 
+/* Mục Cài đặt đang mở (QsSettingsPanels); null ngoài Cài đặt. Hộp quản trị (AdmDlg) nhớ mục lúc mở để ẩn khi sang mục khác */
+export const QsSecCtx = createContext(null)
+
 /* Phần tử .qs-mroot đang gắn, giữ ở cấp module: các panel nằm cạnh <ModalHost/> (không phải con của nó)
    nên không nhận được ngữ cảnh, vẫn phải tìm ra lớp gốc (PLAN 1.8). */
 let mrootEl = null

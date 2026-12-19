@@ -2,3 +2,9 @@
    vùng cuộn là cột nội dung của Cài đặt; vẫn giữ zoom + cỡ chữ của .qs-scroll để giống hệt trong /qs */
 .qs-page.qs-embed{flex:none; height:auto; min-height:0; background:none;}
 .qs-embed .qs-scroll{flex:none; padding:0; overflow:visible;}
+/* Hộp Tạo / Sửa công ty (CongTyForm, .qsco-dlg) trong Cài đặt: phủ cột nội dung bên phải (--emb-* do QsSettingsPanels đo,
+   px khung nhìn nên chia --qs-vz vì .qs-mroot bị thu nhỏ), hộp lấp đầy đúng cột (không lề, không nền mờ: như một trang của Cài đặt) thay vì gần trọn màn hình */
+@media (min-width: 901px){
+  .qs-embed .qsa-ov:has(> .qsco-dlg){top:calc(var(--emb-t, 0px) / var(--qs-vz, .75)); left:calc(var(--emb-l, 0px) / var(--qs-vz, .75)); right:calc(var(--emb-r, 0px) / var(--qs-vz, .75)); bottom:calc(var(--emb-b, 0px) / var(--qs-vz, .75)); padding:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none;}
+  .qs-embed .qsa-dlg.qsco-dlg.qsco-xl{width:100%; height:100%; max-width:none; max-height:none; border:1px solid var(--border); border-radius:14px; box-shadow:none;}
+}

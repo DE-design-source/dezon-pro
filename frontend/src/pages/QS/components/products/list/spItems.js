@@ -56,16 +56,19 @@ export function spRowKhoa(p, col) {
 /* Giá đại lý / giá bán lẻ của sản phẩm bị ẩn theo người tạo (cùng nhóm 3 giá) */
 export const spGiaHid = p => spRowHid(p, 'giaDaiLy')
 
-/* Câu giải thích ô bị ẩn / khoá theo "_an" / "_khoa". Máy chủ không nói lý do: cột giá và Nhà cung cấp còn có thể do
-   giới hạn xem giá theo nhà cung cấp, nên câu nói cả hai khả năng. ncc = nhà cung cấp đang lưu của sản phẩm. */
-const NCC_COL = { gia_ban_le: 1, ck_dai_ly_pct: 1, giaDaiLy: 1, gia_dai_ly: 1, gia_ban_bo_nguon: 1, nha_cung_cap: 1 }
-export function spChuLyDo(col, ncc, xem) {
+/* Câu giải thích ô bị ẩn / khoá theo "_an" / "_khoa". Máy chủ không nói lý do: cột giá và Thương hiệu còn có thể do mức
+   xem theo thương hiệu (chưa "Thấy, có giá": ẩn giá, khoá sửa thương hiệu), nên câu nói cả hai khả năng.
+   th = thương hiệu đang lưu của sản phẩm. */
+const GIA_COL = { gia_ban_le: 1, ck_dai_ly_pct: 1, giaDaiLy: 1, gia_dai_ly: 1, gia_ban_bo_nguon: 1 }
+const TH_COL = { thuong_hieu: 1, thuongHieu: 1 }
+export function spChuLyDo(col, th, xem) {
   const chu = 'chưa được cấp quyền ' + (xem ? 'xem' : 'sửa') + ' trường này của sản phẩm do người khác tạo'
-  if (!NCC_COL[col]) return 'Bạn ' + chu
-  const n = String(ncc == null ? '' : ncc).trim()
-  return 'Bạn chưa được mở xem giá ' + (n ? 'nhà cung cấp ' + n : 'sản phẩm chưa ghi nhà cung cấp') + ' (hoặc ' + chu + ')'
+  if (!GIA_COL[col] && !TH_COL[col]) return 'Bạn ' + chu
+  const n = String(th == null ? '' : th).trim()
+  const gia = 'Bạn chưa được xem giá ' + (n ? 'thương hiệu ' + n : 'sản phẩm chưa ghi thương hiệu')
+  return gia + (TH_COL[col] ? ' nên không đổi được thương hiệu' : '') + ' (hoặc ' + chu + ')'
 }
-export const spNcc = p => (!p ? '' : (p.ncc != null ? p.ncc : (p.raw && p.raw.nha_cung_cap) || ''))
+export const spBrand = p => (!p ? '' : (p.thuongHieu != null ? p.thuongHieu : (p.raw && p.raw.thuong_hieu) || ''))
 
 /* Phần thô (3.1) của Danh sách sản phẩm: cột dgnt / dg của công tác */
 const PT_ITEM = { dgnt: 'ptDgnt', dg: 'ptDg' }

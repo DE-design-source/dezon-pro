@@ -103,6 +103,19 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Name: "spApprovalRights", Method: "GET", Path: "/product-approval-rights", Perm: rpc.Login, Tag: "Sản phẩm",
 		Summary: "Quyền duyệt sản phẩm của tài khoản đang đăng nhập -> {duyet, giaoDuyet} (super luôn có; admin khi được super giao; nhân viên có sp_duyet thì duyệt được, không giao được)",
 	})
+	// Route chỉ bản Go (migration 0100): Cài đặt > QS PRO > Yêu cầu > Sản phẩm chờ duyệt lên kho Dezon.
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "spReviewList", Method: "GET", Path: "/product-reviews", Perm: rpc.Admin, Tag: "Sản phẩm",
+		Summary: "Sản phẩm chờ duyệt / bị từ chối của công ty (super xem công ty khác bằng x-view-company) + tối đa 50 SP duyệt gần nhất -> {items, duyet}",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "spReviewReject", Method: "POST", Path: "/product-reviews/reject", Perm: rpc.Admin, Tag: "Sản phẩm",
+		Summary: "Từ chối sản phẩm chờ duyệt (cùng quyền với duyệt; công ty không phải công ty chính chỉ super), báo người tạo -> {n}",
+		Fields: []rpc.GoField{
+			{Name: "ids", In: "body", Type: "array", Required: true, Desc: "id dòng các sản phẩm cần từ chối"},
+			{Name: "note", In: "body", Type: "string", Required: true, Desc: "Lý do từ chối (tối đa 500 ký tự)"},
+		},
+	})
 	// Route chỉ bản Go (phiếu IT #60): danh sách chờ lưu của màn Nhập dữ liệu, theo tài khoản, để máy khác cũng thấy.
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "importDraftGet", Method: "GET", Path: "/import-drafts", Perm: rpc.Login, Tag: "Sản phẩm",
@@ -199,6 +212,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.SpApprovalRightsOut(ctx(c), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
+	// route chỉ bản Go (0100), khai ở RegisterRPC
+	v1.GET("/product-reviews", admin, func(c *gin.Context) {
+		r, err := s.ListProductReviews(ctx(c), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.POST("/product-reviews/reject", admin, func(c *gin.Context) {
+		r, err := s.RejectProductReviews(ctx(c), actor.FromGin(c), bodyVal(c, "ids"), bodyVal(c, "note"))
+		response.Result(c, r, err)
+	})
 	v1.POST("/uploads/images", login, func(c *gin.Context) {
 		r, err := s.UploadImage(ctx(c), bodyVal(c, "base64"), bodyVal(c, "fileName"))
 		response.Result(c, r, err)
@@ -257,9 +279,13 @@ func (s *Service) exportSanPham(c *gin.Context) {
 	if err == nil {
 		chu, err = s.luatChu(rctx, actor.FromGin(c))
 	}
+	var pv *phamVi
+	if err == nil {
+		pv, err = s.phamViCua(rctx, actor.FromGin(c)) // phạm vi danh mục theo tài khoản (N60)
+	}
 	var out *ExportResult
 	if err == nil {
-		out, err = s.exportProducts(rctx, keys, bo, chu)
+		out, err = s.exportProductsPV(rctx, keys, bo, chu, pv)
 	}
 	if err != nil {
 		logger.Error("export SP", "lỗi:", err.Error())

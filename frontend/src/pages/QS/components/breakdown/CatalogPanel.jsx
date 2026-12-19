@@ -9,12 +9,13 @@ import CtLibrary from './catalog/CtLibrary'
 import './catalog/catalog.css'
 import { useQs } from '../../state/QsData'
 import { useQsItem } from '../../state/qsAccess'
-import { setState } from '../../state/store'
+import { setState, useQsStore } from '../../state/store'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { money, ptQty } from '../../lib/format.js'
 import { prodGiaHid } from '../../lib/itemCols.js'
 import { nodeName } from '../../lib/tree.js'
+import { placeCfg, cutRows } from '../../lib/dezonPlace.js'
 import { coSpec_, nganhCuaSP_, dbLabelMaps_ } from '../../lib/productFields.js'
 import {
   filteredProducts, vsFilterModel_, vsFltOn_, vsFltNganh_, fltSecs_, activeFiltCount_, catActiveTags_, hmucOptions,
@@ -77,7 +78,11 @@ const FAV_SCOPE = { fWatt: {}, fKelvin: {}, fAngle: {}, fIP: {}, fCRI: {}, fVolt
 export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, width, dragId, onDragProduct, onDragEnd, onOpenCt, activeCt, ptCount, ptFilters, ptLib, headTools = null }) {
   const { products: allProducts, lines, projects, cur, node, congTac, toast } = useQs()
   /* Bóc tách chỉ thấy SP đã duyệt (M14.6): mọi bộ lọc / số đếm / danh sách tính trên danh mục đã gọt */
-  const products = useMemo(() => spBocList_(allProducts), [allProducts])
+  /* Mức nhà cung cấp Dezon ở nơi "Bóc tách" (chia sẻ Dezon, dezonNoi, lib/dezonPlace.js): dòng kho chung mức Ẩn bỏ khỏi danh mục chọn,
+     mức Không giá hiện bản đã ẩn giá; dòng đã bóc không đổi */
+  const dzNoi = useQsStore(s => s.dezonNoi)
+  const dzCfg = useMemo(() => placeCfg(dzNoi, 'boc'), [dzNoi])
+  const products = useMemo(() => cutRows(spBocList_(allProducts), dzCfg), [allProducts, dzCfg])
   const { specs, error: specErr } = useSpecs()
   const qi = useQsItem()
   const coGia = qi('boc', 'catalogPrice')   // giá trên thẻ / thẻ kéo / tổng combo / lọc khoảng giá

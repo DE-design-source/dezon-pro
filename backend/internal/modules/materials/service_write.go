@@ -165,10 +165,12 @@ func (s *Service) SaveDbProduct(ctx context.Context, a *actor.Actor, data *omap.
 				}
 			}
 			s.cacheClear()
+			s.choDuyetLai(ctx, a, ex[0]) // duyệt lên kho Dezon (0100): đã duyệt / bị từ chối -> Chờ duyệt
 			ls := []change{{"CẬP NHẬT (nhập liệu)", "", ten}}
-			// N47: đổi NCC qua nhập liệu phải để lại dòng lịch sử, anLichSu dựa vào đó để ẩn giá ghi thời NCC cũ
-			if moi, cu := trimS(row.Val("nha_cung_cap")), trimS(ex[0].Val("nha_cung_cap")); moi != "" && moi != cu {
-				ls = append(ls, change{categories.LabelOf("nha_cung_cap"), cu, moi})
+			// mức theo thương hiệu: đổi thương hiệu qua nhập liệu phải để lại dòng lịch sử, anLichSu dựa vào đó để ẩn giá ghi thời
+			// thương hiệu cũ
+			if moi, cu := trimS(row.Val("thuong_hieu")), trimS(ex[0].Val("thuong_hieu")); moi != "" && moi != cu {
+				ls = append(ls, change{categories.LabelOf("thuong_hieu"), cu, moi})
 			}
 			s.spHistory(ctx, a, ma, ls)
 			if !jsval.Truthy(opts.Val("noAudit")) {
@@ -338,6 +340,11 @@ func (s *Service) DeleteDbProduct(ctx context.Context, a *actor.Actor, key any) 
 	if cur == nil {
 		return nil, apperr.New("Không tìm thấy sản phẩm để xoá.")
 	}
+	if pv, err := s.phamViCua(ctx, a); err != nil {
+		return nil, err
+	} else if !pv.thayDong(cur) { // ngoài phạm vi danh mục (N60): như không có sản phẩm
+		return nil, apperr.NotFound("Không tìm thấy sản phẩm để xoá.")
+	}
 	if err := s.chanXoaChu(ctx, a, cur); err != nil { // quyền theo người tạo (owner_scope.go)
 		return nil, err
 	}
@@ -486,6 +493,9 @@ func (s *Service) UpdateDbProductTracked(ctx context.Context, a *actor.Actor, ke
 		}
 	}
 	s.cacheClear()
+	if !jsval.Truthy(opts.Val("giuDuyet")) {
+		s.choDuyetLai(ctx, a, cur) // duyệt lên kho Dezon (0100): đã duyệt / bị từ chối -> Chờ duyệt
+	}
 	who := actorName(a, anDanh)
 	hist := make([]*omap.Map, len(changes))
 	fields := make([]string, len(changes))
@@ -530,6 +540,9 @@ func (s *Service) UpdateProductGated(ctx context.Context, a *actor.Actor, key an
 	}
 	if !edit {
 		return nil, apperr.New("Tài khoản không có quyền sửa sản phẩm")
+	}
+	if err := s.chanSuaPhamVi(ctx, a, key); err != nil { // phạm vi danh mục theo tài khoản (N60, product_scope.go)
+		return nil, err
 	}
 	if data, err = s.suaData(ctx, a, key, data); err != nil { // quyền mục nhỏ (access_items.go)
 		return nil, err

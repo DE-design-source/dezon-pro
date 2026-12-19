@@ -120,7 +120,12 @@ func (s *Service) trungBienThe(ctx context.Context, ma string, row *omap.Map) (b
 
 // CopySharedProduct: chép sản phẩm kho chung Dezon (key = id dòng) thành sản phẩm riêng, Chưa duyệt, của công ty hiện hành.
 // Giữ mã, tên, thông số, ảnh, tài liệu; không chép combo / biến thể. Trùng mã + trục biến thể -> báo lỗi, không ghi.
+// Mức thương hiệu Dezon của công ty (dezon_share.go): hidden -> như không có trong kho; view -> không chép giá.
 func (s *Service) CopySharedProduct(ctx context.Context, a *actor.Actor, key any) (*omap.Map, error) {
+	sh, err := s.shareOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	ok, err := s.quyenSaoChep(ctx, a)
 	if err != nil {
 		return nil, err
@@ -147,9 +152,31 @@ func (s *Service) CopySharedProduct(ctx context.Context, a *actor.Actor, key any
 	if len(src) == 0 {
 		return nil, apperr.New(loiKhongCoTrongKho)
 	}
+	chu, err := s.luatChu(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	lv := mucDongChung(ctx, sh, src[0])
+	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60): không thấy Kho SP Dezon = như không có trong kho
+	if err != nil {
+		return nil, err
+	}
+	if lv == "hidden" || anDong(chu, chuDong(src[0])) || !pv.thay(src[0].Val("nguoi_tao"), true) { // thương hiệu mức "Ẩn": như không có trong kho (bản chép sẽ thành của a, lộ cả dòng)
+		return nil, apperr.New(loiKhongCoTrongKho)
+	}
 	an, err := s.boCotSaoChep(ctx, a, src[0]) // quyền theo người tạo: không chép cột bị ẩn với a
 	if err != nil {
 		return nil, err
+	}
+	if lv == "view" { // thương hiệu Dezon "Thấy, không giá" với công ty: bản sao không mang giá
+		if an == nil {
+			an = map[string]bool{}
+		}
+		for _, c := range src[0].Keys() {
+			if giaChiaSe[mucCot(c)] {
+				an[c] = true
+			}
+		}
 	}
 	row := omap.New()
 	src[0].Each(func(col string, v any) {

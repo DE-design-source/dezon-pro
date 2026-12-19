@@ -110,8 +110,13 @@ func (s *Service) VisibleLines(ctx context.Context, a *actor.Actor, lines []any)
 	return out, nil
 }
 
-// GetLinesFor: GetLines cho người xem a.
+// GetLinesFor: GetLines cho người xem a (dự án Dezon được chia sẻ: shared.go).
 func (s *Service) GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error) {
+	if ctx2, sh, ok, err := s.openShared(ctx, a, maDA); err != nil {
+		return nil, err
+	} else if ok {
+		return s.sharedLines(ctx, ctx2, a, sh, maDA)
+	}
 	r, err := s.GetLines(ctx, maDA)
 	if err != nil {
 		return nil, err
@@ -121,6 +126,9 @@ func (s *Service) GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]
 
 // AddLineFor: AddLineGated; người không thấy giá thì máy chủ tự điền giá (fillAdd) rồi trả dòng đã bỏ số nhạy cảm.
 func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product, soLuong any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil {
+		return nil, err
+	}
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, err
@@ -171,6 +179,9 @@ func (s *Service) AddLineFor(ctx context.Context, a *actor.Actor, maDA, product,
 
 // AddBlankLineFor: AddBlankLine cho người gọi a.
 func (s *Service) AddBlankLineFor(ctx context.Context, a *actor.Actor, maDA, opts any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, maDA); err != nil {
+		return nil, err
+	}
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, err
@@ -287,6 +298,9 @@ func (s *Service) DeleteLineFor(ctx context.Context, a *actor.Actor, lineID any)
 // SaveLineAsProductFor: SaveLineAsProductGated; người không thấy giá bán lẻ không gửi được giá lên danh mục (sản phẩm có sẵn
 // giữ giá đang lưu), người bị bỏ quyền sửa giá bán lẻ gửi giá thì bị từ chối.
 func (s *Service) SaveLineAsProductFor(ctx context.Context, a *actor.Actor, line any) (*omap.Map, error) {
+	if err := s.shareRO(ctx, a, jsval.Get(line, "maDA")); err != nil { // dòng của dự án Dezon được chia sẻ
+		return nil, err
+	}
 	if p := jsval.AsMap(line); p != nil && s.access != nil && a != nil {
 		h, err := s.hideOf(ctx, a)
 		if err != nil {

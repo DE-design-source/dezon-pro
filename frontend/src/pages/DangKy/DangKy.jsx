@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import logo from '../../assets/logo/dezon-pro-logo-white.svg'
 import '../../components/layout/AppGate.css'
 import './DangKy.css'
-import { CT_GROUPS, ctType } from '../QS/lib/companyTypes'
+import { CT_GROUPS, ctType, useCompanyTypes } from '../QS/lib/companyTypes'
 import { maCamErr, slugMa } from '../QS/components/congty/CongTyForm'
 import { register } from './api'
 
@@ -14,6 +14,7 @@ const SDT_OK = s => /^[0-9+().\s-]+$/.test(s) && s.replace(/\D/g, '').length >= 
    Tổ chức: tạo công ty + tài khoản Admin; Cá nhân: công ty một người. Khách mua hàng dùng trang riêng (làm sau).
    Gói tính năng lấy theo gói mặc định của loại (máy chủ quyết định). */
 export default function DangKy() {
+  useCompanyTypes()
   const nav = useNavigate()
   const [grp, setGrp] = useState('to-chuc')
   const [loai, setLoai] = useState('')
@@ -71,8 +72,10 @@ export default function DangKy() {
       sent.current = true
       setDone({ user: (r && r.username) || userFull, choDuyet: !!(r && r.choDuyet) })
     } catch (x) {
-      setErr(x && x.status === 404 ? 'Máy chủ chưa mở chức năng đăng ký (đang làm). Vui lòng liên hệ Dezon để được cấp tài khoản.'
-        : (x && x.message) || 'Đăng ký không thành công, thử lại sau')
+      const st = x && x.status
+      setErr(st === 429 ? 'Gửi quá nhiều lần, thử lại sau ít phút'
+        : st === 404 ? 'Máy chủ chưa mở chức năng đăng ký. Vui lòng liên hệ Dezon để được cấp tài khoản.'
+          : (x && x.message) || 'Đăng ký không thành công, thử lại sau')
       setBusy(false)
     }
   }
@@ -98,8 +101,10 @@ export default function DangKy() {
             <div className="dk-ok-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
             </div>
-            <h1 className="dk-h">Đã gửi đăng ký</h1>
-            <p className="dk-sub">{done.choDuyet ? 'Dezon sẽ duyệt và báo qua email. Sau khi được duyệt, đăng nhập bằng:' : 'Tài khoản đã sẵn sàng. Đăng nhập bằng:'}</p>
+            <h1 className="dk-h">{done.choDuyet ? 'Đã gửi đăng ký, đang chờ duyệt' : 'Đã đăng ký'}</h1>
+            <p className="dk-sub">{done.choDuyet
+              ? 'Tài khoản chưa đăng nhập được cho tới khi Dezon duyệt. Dezon sẽ báo qua email; sau khi được duyệt, đăng nhập bằng:'
+              : 'Tài khoản đã sẵn sàng. Đăng nhập bằng:'}</p>
             <div className="dk-acc">{done.user}</div>
             <button type="button" className="dk-btn" onClick={() => nav('/')}>Đến trang đăng nhập</button>
           </div>
@@ -114,7 +119,7 @@ export default function DangKy() {
                 <button key={x.key} type="button" role="radio" aria-checked={grp === x.key} className={`dk-seg-b${grp === x.key ? ' on' : ''}`} onClick={() => pickGrp(x.key)}>{x.ten}</button>
               ))}
             </div>
-            {g.items.length > 1 ? (
+            {g.items.length ? (
               <div className={`dk-chips${shown.loai ? ' bad' : ''}`} role="radiogroup" aria-label="Loại">
                 {g.items.map(([k, ten]) => (
                   <button key={k} type="button" role="radio" aria-checked={loai === k} className={`dk-chip${loai === k ? ' on' : ''}`} onClick={() => { setLoai(k); setErr('') }}>{ten}</button>
@@ -123,10 +128,8 @@ export default function DangKy() {
             ) : null}
             {shown.loai ? <div className="dk-f-err">{shown.loai}</div> : null}
 
-            {khach ? (
-              <div className="dk-note">Trang riêng cho khách mua hàng đang được xây dựng. Hiện chưa đăng ký được, vui lòng quay lại sau.</div>
-            ) : (
-              <>
+            <div className={`dk-forms${khach ? ' off' : ''}`}>
+              {khach ? <div className="dk-note dk-cover">Trang riêng cho khách mua hàng đang được xây dựng. Hiện chưa đăng ký được, vui lòng quay lại sau.</div> : null}
                 <div className="dk-sec">{caNhan ? 'Thông tin của bạn' : 'Thông tin tổ chức'}</div>
                 <div className="dk-grid">
                   {caNhan ? fld('hoTen', 'Họ tên', inp('hoTen', 'VD: Nguyễn Văn A', { autoComplete: 'name' }))
@@ -150,8 +153,7 @@ export default function DangKy() {
                   {fld('pw', 'Mật khẩu', inp('pw', 'Tối thiểu 4 ký tự', { type: 'password', autoComplete: 'new-password' }))}
                   {fld('pw2', 'Nhập lại mật khẩu', inp('pw2', 'Nhập lại', { type: 'password', autoComplete: 'new-password' }))}
                 </div>
-              </>
-            )}
+            </div>
 
             {err ? <div className="dk-msg" role="alert">{err}</div> : null}
             <button type="submit" className="dk-btn" disabled={busy || khach}>{busy ? 'Đang gửi…' : 'Đăng ký'}</button>

@@ -179,7 +179,7 @@ func TestRoles_DB(t *testing.T) {
 		if err := s.repo.SaveGrant(bg, x.ct, x.u, omap.Of("quyen", g("qs.boc:view"), "cap_nhat", "2026-12-14T00:00:00Z")); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.ncc.SaveSupplierScope(bg, x.ct, x.u, true, false, nil, "zz", "2026-12-14T00:00:00Z"); err != nil {
+		if err := s.brands.SaveBrandScope(bg, x.ct, x.u, "price", nil, "zz", "2026-12-14T00:00:00Z"); err != nil {
 			t.Fatal(err)
 		}
 	}

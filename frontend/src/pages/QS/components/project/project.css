@@ -13,6 +13,9 @@
 .qs-pc-top{display:flex; align-items:center; gap:10px;}
 .qs-pc-top h1{margin:0; font-size:19px; font-weight:700; line-height:1.2; white-space:nowrap; max-width:320px; overflow:hidden; text-overflow:ellipsis;}
 .qs-pc-status{border:1px solid rgba(255,255,255,.5); border-radius:7px; padding:2px 9px; font-weight:600; font-size:11px; white-space:nowrap;}
+/* Dự án của Dezon được chia sẻ: nhãn "Dezon · chỉ xem" (mọi thao tác ghi bị khoá, state/qsAccess.js sharedDeny) */
+.qs-pc-ro{flex:none; display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 8px; border:1px solid rgba(255,255,255,.55); border-radius:7px; background:rgba(255,255,255,.14); color:#fff; font-size:11px; font-weight:600; white-space:nowrap;}
+.qs-pc-folded .qs-pc-ro{height:18px; padding:0 7px; font-size:10.5px;}
 /* chữ gợi ý chỉ hiện khi rê chuột: đặt nổi dưới dòng mã để không chiếm bề ngang của băng */
 /* nút sửa thông tin dự án: chỉ hiện khi rê chuột vào băng, bấm mở trang Thông tin dự án */
 .qs-pc-edit{display:inline-grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:1px solid rgba(255,255,255,.2); border-radius:8px; background:rgba(255,255,255,.08); color:#cfe0f3; cursor:pointer; opacity:0; transition:opacity .12s;}
@@ -319,6 +322,7 @@ html[data-theme="dark"] .qs-pc-node .qs-bd-seg button.on{background:var(--dash-a
 }
 .qs-pc:is([data-fit="4"], [data-fit="5"], [data-fit="6"]){
   & .qs-pc-main.has-node .qs-pc-status{display:none;}
+  & .qs-pc-ro .t{display:none;}
   & .qs-pc-ss{width:150px;}
   & .qs-pc-node .m-node .qs-bd-category{min-width:60px;}
 }

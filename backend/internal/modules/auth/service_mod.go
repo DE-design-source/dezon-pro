@@ -46,13 +46,14 @@ func companyIDs(cts []*omap.Map) []any {
 	return ids
 }
 
-// modOut: phần thêm vào thông tin đăng nhập của Mod: danh sách công ty để chọn (không kèm thông tin khác của công ty).
-func modOut(cts []*omap.Map) *omap.Map {
+// modOut: phần thêm vào thông tin đăng nhập của Mod: danh sách công ty để chọn (không kèm thông tin khác của công ty) và
+// modTatCaCt = được giao mọi công ty (giao diện dùng để cho Mod giao "Tất cả công ty" khi tạo Mod khác).
+func modOut(u *omap.Map, cts []*omap.Map) *omap.Map {
 	list := make([]any, len(cts))
 	for i, ct := range cts {
 		list[i] = omap.Of("id", ct.Val("id"), "ten", ct.Val("ten"), "ma", ct.Val("ma"))
 	}
-	return omap.Of("mod", true, "modCongTy", list)
+	return omap.Of("mod", true, "modCongTy", list, "modTatCaCt", u.Val("mod_tat_ca_ct") == true)
 }
 
 // modMe (Me): công ty đang làm việc của Mod (Actor.CT của request) + danh sách công ty được giao.
@@ -63,7 +64,7 @@ func (s *Service) modMe(ctx context.Context, a *actor.Actor, u *omap.Map) (*omap
 	}
 	for _, ct := range cts {
 		if jsval.ToString(ct.Val("id")) == jsval.ToString(a.CT) {
-			return ct, modOut(cts), nil
+			return ct, modOut(u, cts), nil
 		}
 	}
 	return nil, nil, apperr.New(msgBadSession)

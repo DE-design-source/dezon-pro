@@ -34,6 +34,9 @@ const (
 	msgLocked     = "Tài khoản đã bị khóa"
 	msgNoCompany  = "Tài khoản chưa được gán công ty — liên hệ quản trị hệ thống"
 	msgBadSession = "Phiên không hợp lệ"
+	// chỉ bản Go (migration 0092): công ty tự đăng ký chưa được duyệt / bị từ chối
+	msgDkPending  = "Đăng ký đang chờ Dezon duyệt"
+	msgDkRejected = "Đăng ký đã bị Dezon từ chối — liên hệ Dezon để biết thêm"
 	msgPrefKey    = "Khoá cài đặt không hợp lệ"
 	msgPrefCols   = "Bộ cột không hợp lệ"
 	msgPrefsCol   = `Cơ sở dữ liệu chưa có cột "ui_prefs". Hãy chạy "npm run migrate" rồi khởi động lại server.`

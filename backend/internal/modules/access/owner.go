@@ -232,21 +232,21 @@ func parseOwnerDenied(v any, strict bool) (ownerDeny, error) {
 func ownerKey(username string) string { return strings.ToLower(strings.TrimSpace(username)) }
 
 // ownerRules: luật của 1 người xem ở 1 module (contracts.OwnerRules): chủ (username chữ thường) -> "tab#mục" -> thao tác bị bỏ,
-// cộng giới hạn giá theo nhà cung cấp (ncc, supplier.go; nil = không giới hạn).
+// cộng mức xem theo thương hiệu (brand, supplier.go; nil = không giới hạn).
 type ownerRules struct {
-	by  map[string]map[string]mask
-	ncc *nccScope
+	by    map[string]map[string]mask
+	brand *brandScope
 }
 
 var _ contracts.OwnerRules = ownerRules{}
 
 // Denied: mục item của tab bị bỏ action ("" = view; bỏ view = bỏ mọi thao tác) trên dòng có khoá chủ owner (username, hoặc
-// contracts.OwnerKey của sản phẩm): luật theo người tạo của username HOẶC luật nhà cung cấp (nccDenied).
+// contracts.OwnerKey của sản phẩm): luật theo người tạo của username HOẶC luật thương hiệu (mức < price: nhóm giá, Sửa thuong_hieu).
 func (r ownerRules) Denied(tab, owner, item, action string) bool {
 	if action == "" {
 		action = "view"
 	}
-	if r.ncc.denied(tab, owner, item, action) {
+	if r.brand.denied(tab, owner, item, action) {
 		return true
 	}
 	d := r.by[ownerKey(contracts.OwnerUser(owner))][itemID(tab, item)]
@@ -256,25 +256,24 @@ func (r ownerRules) Denied(tab, owner, item, action string) bool {
 	return d&(actionBit[action]|actionBit["view"]) != 0
 }
 
-// Has: có ít nhất 1 mục bị bỏ với khoá chủ owner (luật theo người tạo hoặc nhà cung cấp đang ẩn giá của sản phẩm).
+// Has: có ít nhất 1 mục bị bỏ với khoá chủ owner (luật theo người tạo hoặc thương hiệu đang ẩn giá của sản phẩm).
 func (r ownerRules) Has(owner string) bool {
-	return len(r.by[ownerKey(contracts.OwnerUser(owner))]) > 0 || r.ncc.hides(owner)
+	return len(r.by[ownerKey(contracts.OwnerUser(owner))]) > 0 || r.brand.hidesPrice(owner)
 }
 
-// HasUserRules: người xem có luật theo người tạo (N46, access_owner_grants) ở module này. false = chỉ bị giới hạn giá theo nhà
-// cung cấp: module bỏ các khoá "không chắc thì đóng" của công tác (luật nhà cung cấp không chạm công tác), xem takeoff / projects /
+// HasUserRules: người xem có luật theo người tạo (N46, access_owner_grants) ở module này. false = chỉ bị giới hạn theo thương
+// hiệu: module bỏ các khoá "không chắc thì đóng" của công tác (luật thương hiệu không chạm công tác), xem takeoff / projects /
 // purchasing (userRuler).
 func (r ownerRules) HasUserRules() bool { return len(r.by) > 0 }
 
-// HidesRow: người xem là tài khoản nhà cung cấp (migration 0084) và dòng có khoá chủ owner (contracts.OwnerKey của sản phẩm,
-// hoặc OwnerKey("", nhà cung cấp) của dòng bóc tách) thuộc nhà cung cấp chưa mở, không do người xem tạo -> bỏ cả dòng.
+// HidesRow: dòng có khoá chủ owner (contracts.OwnerKey của sản phẩm, hoặc OwnerKey("", thương hiệu) của dòng bóc tách) thuộc
+// thương hiệu có mức Ẩn với người xem, không do người xem tạo -> bỏ cả dòng (mọi tài khoản có mức Ẩn, không cần cờ riêng).
 // Tuỳ chọn của contracts.OwnerRules: module tự khai interface rowHider như userRuler.
-func (r ownerRules) HidesRow(owner string) bool {
-	return r.SupplierAccount() && r.ncc.hides(owner)
-}
+func (r ownerRules) HidesRow(owner string) bool { return r.brand.hidesRow(owner) }
 
-// SupplierAccount: người xem có bật cờ tài khoản nhà cung cấp (migration 0084). Tuỳ chọn của contracts.OwnerRules như HidesRow.
-func (r ownerRules) SupplierAccount() bool { return r.ncc != nil && r.ncc.seller }
+// SupplierAccount: mức mặc định theo thương hiệu của người xem là Ẩn (tương đương tài khoản nhà cung cấp cũ, migration 0084):
+// projects lọc danh sách dự án. Tuỳ chọn của contracts.OwnerRules như HidesRow.
+func (r ownerRules) SupplierAccount() bool { return r.brand != nil && r.brand.row.def == lvHidden }
 
 // ownerCacheKey: khoá bộ đệm theo request của luật theo người tạo (đọc mọi dòng của người xem 1 lần).
 const ownerCacheKey = "access.owner:"
@@ -359,8 +358,8 @@ func (s *Service) ownerRows(ctx context.Context, ct, uid string) ([]*omap.Map, m
 	return rows, names, nil
 }
 
-// OwnerRules (contracts.OwnerChecker): luật theo người tạo + giới hạn giá theo nhà cung cấp (supplier.go) của a ở module;
-// nil = không giới hạn (super, admin công ty, chưa có luật nào ở module và được xem giá mọi nhà cung cấp, chưa gắn công ty).
+// OwnerRules (contracts.OwnerChecker): luật theo người tạo + mức xem theo thương hiệu (supplier.go) của a ở module;
+// nil = không giới hạn (super, admin công ty, chưa có luật nào ở module và mọi thương hiệu mức price, chưa gắn công ty).
 // Lỗi đọc quyền trả nguyên (đường đọc báo lỗi, đường ghi từ chối).
 func (s *Service) OwnerRules(ctx context.Context, a *actor.Actor, module string) (contracts.OwnerRules, error) {
 	if a == nil || a.IsAdmin() || ownerMask[module] == nil { // IsAdmin: admin công ty hoặc super
@@ -382,20 +381,20 @@ func (s *Service) OwnerRules(ctx context.Context, a *actor.Actor, module string)
 			}
 		}
 	}
-	var ncc *nccScope
-	if module == nccModule {
-		st, err := s.nccOfActor(ctx, a)
+	var brand *brandScope
+	if module == brandModule {
+		st, err := s.brandOfActor(ctx, a)
 		if err != nil {
 			return nil, err
 		}
-		if !st.all {
-			ncc = &nccScope{viewer: ownerKey(a.U), open: st.open, seller: st.seller}
+		if !st.free() {
+			brand = &brandScope{viewer: ownerKey(a.U), row: st}
 		}
 	}
-	if len(by) == 0 && ncc == nil {
+	if len(by) == 0 && brand == nil {
 		return nil, nil
 	}
-	return ownerRules{by: by, ncc: ncc}, nil
+	return ownerRules{by: by, brand: brand}, nil
 }
 
 // OwnerAccess: luật theo người tạo của tài khoản id (người xem) -> {rules: [{ownerId, ownerName, fullName, denied}],
@@ -547,8 +546,8 @@ func ownerRowsOut(deny map[string]ownerDeny, order []string) []*omap.Map {
 
 // InheritOwnerRules (contracts.OwnerRulesInheritor): subadmin creator vừa tạo tài khoản newUID cùng công ty - tài khoản mới
 // nhận đúng luật theo người tạo creator đang chịu (không thì đặt mật khẩu rồi đăng nhập bằng tài khoản mới để xem).
-// Cùng lúc nhận đúng phạm vi giá theo nhà cung cấp của creator (dòng quyen_ncc; creator chưa có dòng = tài khoản mới cũng chưa
-// mở nhà cung cấp nào, không ghi gì).
+// Cùng lúc nhận đúng mức xem theo thương hiệu của creator (mặc định + mức riêng, dòng quyen_ncc; creator chưa có dòng = tài khoản
+// mới cũng theo mặc định view, không ghi gì).
 // creator không phải subadmin / không có luật -> nil. Lỗi trả nguyên (users huỷ / khoá tài khoản vừa tạo).
 func (s *Service) InheritOwnerRules(ctx context.Context, creator *actor.Actor, newUID string) error {
 	if creator == nil || !creator.IsSubAdmin() {
@@ -559,13 +558,13 @@ func (s *Service) InheritOwnerRules(ctx context.Context, creator *actor.Actor, n
 	if err != nil {
 		return err
 	}
-	var ncc nccRow
-	if s.ncc != nil {
-		if ncc, err = s.nccState(ctx, jsval.Str(creator.UID), ct); err != nil {
+	var brand brandRow
+	if s.brands != nil {
+		if brand, err = s.brandState(ctx, jsval.Str(creator.UID), ct); err != nil {
 			return err
 		}
 	}
-	if len(mine) == 0 && !ncc.has {
+	if len(mine) == 0 && !brand.has {
 		return nil
 	}
 	if newUID == "" {
@@ -589,11 +588,11 @@ func (s *Service) InheritOwnerRules(ctx context.Context, creator *actor.Actor, n
 		}
 		reqcache.Forget(ctx, ownerCacheKey)
 	}
-	if ncc.has {
-		if err := s.ncc.SaveSupplierScope(ctx, ct, vid, ncc.all, ncc.seller, ncc.list, creator.U, s.now()); err != nil {
-			return nccMigErr(err)
+	if brand.has {
+		if err := s.brands.SaveBrandScope(ctx, ct, vid, levelKeys[brand.def], brand.levelsOut(), creator.U, s.now()); err != nil {
+			return brandMigErr(err)
 		}
-		reqcache.Forget(ctx, nccCacheKey)
+		reqcache.Forget(ctx, brandCacheKey)
 	}
 	return nil
 }

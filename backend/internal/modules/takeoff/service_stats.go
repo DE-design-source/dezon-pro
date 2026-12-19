@@ -37,14 +37,31 @@ func (s *Service) StatLinesFor(ctx context.Context, a *actor.Actor) (map[string]
 
 // statLines: page = số dòng mỗi lần đọc; đọc tiếp theo id tới khi hết (dòng thêm / xoá giữa chừng không làm sót, lặp dòng khác).
 func (s *Service) statLines(ctx context.Context, a *actor.Actor, page int) (map[string][]any, error) {
+	lines, err := statRead(func(after any) ([]*omap.Map, error) { return s.repo.ListAllLines(ctx, after, page) }, page, nil)
+	if err != nil {
+		return nil, err
+	}
+	if lines, err = s.VisibleLines(ctx, a, lines); err != nil {
+		return nil, err
+	}
+	return statGroup(lines), nil
+}
+
+// statRead: đọc hết các trang (page dòng mỗi trang, tiếp theo id), chỉ giữ dòng của mã trong keep (nil = mọi mã), xếp như ListLines
+// rồi đổi sang dạng lineToObj.
+func statRead(read func(after any) ([]*omap.Map, error), page int, keep map[string]bool) ([]any, error) {
 	var rows []*omap.Map
 	var after any
 	for {
-		p, err := s.repo.ListAllLines(ctx, after, page)
+		p, err := read(after)
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, p...)
+		for _, r := range p {
+			if keep == nil || keep[jsval.S(r.Val("ma_du_an"))] {
+				rows = append(rows, r)
+			}
+		}
 		if len(p) < page {
 			break
 		}
@@ -72,17 +89,18 @@ func (s *Service) statLines(ctx context.Context, a *actor.Actor, page int) (map[
 	for i, r := range rows {
 		lines[i] = lineToObj(r)
 	}
-	lines, err := s.VisibleLines(ctx, a, lines)
-	if err != nil {
-		return nil, err
-	}
+	return lines, nil
+}
+
+// statGroup: dòng đã cắt quyền -> dòng gọn theo mã dự án.
+func statGroup(lines []any) map[string][]any {
 	out := map[string][]any{}
 	for _, x := range lines {
 		l := jsval.AsMap(x)
 		ma := jsval.S(l.Val("maDA"))
 		out[ma] = append(out[ma], statLine(l))
 	}
-	return out, nil
+	return out
 }
 
 // statLine: bản gọn của dòng l (đã cắt quyền): khoá vắng ở l thì vẫn vắng.

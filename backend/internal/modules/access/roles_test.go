@@ -59,6 +59,13 @@ func (f *roleFake) RoleByID(_ context.Context, id string) (*omap.Map, error) {
 	}
 	return nil, nil
 }
+func (f *roleFake) CompanyType(_ context.Context, id string) (string, bool, error) {
+	c := f.companies[id]
+	if c == nil {
+		return "", false, nil
+	}
+	return jsval.Str(c.Val("phan_loai")), true, nil
+}
 func (f *roleFake) InsertRole(_ context.Context, row *omap.Map) (*omap.Map, error) {
 	f.seq++
 	id := "r" + jsval.NumberToString(float64(100+f.seq))
@@ -231,8 +238,8 @@ func TestRoleCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := js(t, out); got != `{"roles":[{"id":"r1","name":"Kỹ sư QS","baseRole":"staff","grants":`+js(t, f.roles["r1"].Val("quyen"))+
-		`,"sortOrder":0,"userIds":["u1","u2"]},{"id":"r2","name":"Quản lý","baseRole":"admin","grants":{"qs":{"boc":["view"]}},`+
-		`"sortOrder":1,"userIds":[]}]}` {
+		`,"sortOrder":0,"userIds":["u1","u2"],"companyTypes":[]},{"id":"r2","name":"Quản lý","baseRole":"admin","grants":{"qs":{"boc":["view"]}},`+
+		`"sortOrder":1,"userIds":[],"companyTypes":[]}]}` {
 		t.Errorf("danh sách = %s", got)
 	}
 	for _, a := range []*actor.Actor{adminA, staffA, subA} {
@@ -271,7 +278,7 @@ func TestRoleCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := js(t, out); got != `{"role":{"id":"r101","name":"Kế toán","baseRole":"subadmin","grants":{"qs":{"boc":["view"]}},"sortOrder":2,"userIds":[]}}` {
+	if got := js(t, out); got != `{"role":{"id":"r101","name":"Kế toán","baseRole":"subadmin","grants":{"qs":{"boc":["view"]}},"sortOrder":2,"userIds":[],"companyTypes":[]}}` {
 		t.Errorf("tạo = %s", got)
 	}
 	if r := f.roles["r101"]; r.Val("nguoi_tao") != "sa" || r.Val("ngay_tao") != "2026-12-14T00:00:00.000Z" {
@@ -300,7 +307,7 @@ func TestRoleCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := js(t, out); !strings.HasPrefix(got, `{"role":{"id":"r1","name":"kỹ sư qs","baseRole":"staff","grants":`) ||
-		!strings.HasSuffix(got, `"sortOrder":5,"userIds":["u1","u2"]}}`) {
+		!strings.HasSuffix(got, `"sortOrder":5,"userIds":["u1","u2"],"companyTypes":[]}}`) {
 		t.Errorf("sửa = %s", got)
 	}
 

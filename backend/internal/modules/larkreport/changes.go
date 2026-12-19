@@ -23,7 +23,7 @@ import (
 
 const (
 	chgHistLimit = 2000 // số dòng lịch sử sản phẩm đọc tối đa trong 1 khoảng (service chỉ trả chgMax dòng)
-	chgNccLimit  = 500  // = materials.lsNccToiDa: chạm mức này = không chắc đọc đủ dòng đổi NCC
+	chgNccLimit  = 500  // = materials.lsThToiDa: chạm mức này = không chắc đọc đủ dòng đổi thương hiệu
 	chgCreateSP  = contentProdCreate
 	chgDeleteSP  = "XOÁ SẢN PHẨM" // = materials.lsXoaSP
 )
@@ -247,7 +247,7 @@ func chgLineGroups(lines []*omap.Map, draftOf func(ma string) string) []Change {
 
 // ProductChanges: sản phẩm id (của công ty, rồi kho chung Dezon công ty được dùng) + lịch sử theo mã trong khoảng.
 func (r *pgContent) ProductChanges(ctx context.Context, companyID, id string, from, to time.Time) (*ProductChanges, error) {
-	const cols = "id,ma_sp,ten_sp,nguoi_tao,nha_cung_cap"
+	const cols = "id,ma_sp,ten_sp,nguoi_tao,thuong_hieu"
 	idF := database.Eq("id", id)
 	rows, err := r.selLimit(ctx, "db_san_pham", cols, contentCo(companyID)+"&"+idF, "", 1)
 	if err != nil {
@@ -269,7 +269,7 @@ func (r *pgContent) ProductChanges(ctx context.Context, companyID, id string, fr
 	}
 	x := rows[0]
 	ma, ten := contentStr(x.Val("ma_sp")), contentStr(x.Val("ten_sp"))
-	out := &ProductChanges{Title: contentProdTitle(x), Ma: ma, CompanyID: pco, Owner: contentOwner(x)}
+	out := &ProductChanges{Title: contentProdTitle(x), Ma: ma, CompanyID: pco, Owner: contentOwner(x), Brand: contentStr(x.Val("thuong_hieu"))}
 	key := ma // lịch sử ghi theo mã; sản phẩm không mã ghi theo tên (materials.SaveDbProduct)
 	if key == "" {
 		key = ten
@@ -439,12 +439,12 @@ func chgDocDetail(old, new []string) (string, bool) {
 // ProductOwners: như materials.anLichSu (phần đọc database).
 func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]string, bool, error) {
 	co := contentCo(productCo)
-	prods, err := r.sel(ctx, "db_san_pham", "nguoi_tao,nha_cung_cap", co+"&"+database.Eq("ma_sp", ma), "")
+	prods, err := r.sel(ctx, "db_san_pham", "nguoi_tao,thuong_hieu", co+"&"+database.Eq("ma_sp", ma), "")
 	if err != nil {
 		return nil, false, err
 	}
 	closed := len(prods) == 0
-	var nccCu []string
+	var thCu []string
 	if !closed {
 		roi, err := r.selLimit(ctx, "db_san_pham_history", "field",
 			co+"&"+database.Eq("ma_sp", ma)+"&"+contentInList("field", []string{chgDeleteSP, categories.LabelOf("ma_sp")}), "", 1)
@@ -454,7 +454,7 @@ func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]
 		closed = len(roi) > 0
 	}
 	if !closed {
-		nhan := categories.LabelOf("nha_cung_cap")
+		nhan := categories.LabelOf("thuong_hieu")
 		hs, err := r.selLimit(ctx, "db_san_pham_history", "field,old_value,new_value",
 			co+"&"+database.Eq("ma_sp", ma)+"&"+database.Eq("field", nhan), "", chgNccLimit)
 		if err != nil {
@@ -464,12 +464,12 @@ func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]
 			closed = true
 		}
 		for _, h := range hs {
-			nccCu = append(nccCu, jsval.S(h.Val("old_value")), jsval.S(h.Val("new_value")))
+			thCu = append(thCu, jsval.S(h.Val("old_value")), jsval.S(h.Val("new_value")))
 		}
 	}
 	if closed {
-		nccCu = nil
-		if prods, err = r.sel(ctx, "db_san_pham", "nguoi_tao,nha_cung_cap", co, ""); err != nil {
+		thCu = nil
+		if prods, err = r.sel(ctx, "db_san_pham", "nguoi_tao,thuong_hieu", co, ""); err != nil {
 			return nil, false, err
 		}
 	}
@@ -483,7 +483,7 @@ func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]
 	}
 	for _, p := range prods {
 		add(contentOwner(p))
-		for _, n := range nccCu {
+		for _, n := range thCu {
 			add(contracts.OwnerKey(contentStr(p.Val("nguoi_tao")), n))
 		}
 	}

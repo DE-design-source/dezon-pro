@@ -59,6 +59,11 @@ func (s *Service) GetProjData(ctx context.Context, maDA any) (*omap.Map, error) 
 	for _, r := range rows {
 		out.Set(jsval.S(r.Val("khoa")), r.Val("gia_tri"))
 	}
+	if ma == "__cty" { // logo / hồ sơ nhà cung cấp của công ty chính cho công ty dùng kho chung (dezon_ncc.go)
+		if err := s.ghepNccDezon(ctx, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
@@ -109,17 +114,31 @@ func (s *Service) SetProjData(ctx context.Context, a *actor.Actor, maDA, khoa, g
 		if kc {
 			loc += "&cong_ty_id=is.null"
 		}
-		co, err := s.repo.FindCompanySetting(ctx, loc, kc)
+		ghi := func(ctx context.Context) error {
+			co, err := s.repo.FindCompanySetting(ctx, loc, kc)
+			if err != nil {
+				return err
+			}
+			if len(co) > 0 {
+				return s.repo.UpdateCompanySetting(ctx, loc, cr, kc)
+			}
+			return s.repo.InsertCompanySetting(ctx, cr, kc)
+		}
+		// nccInfo / nccLogo của công ty con: thẻ tạo tay mới / đổi nội dung -> chờ Dezon Pro duyệt (supplier_reviews.go)
+		hook, err := s.nccReviewHook(ctx, a, k)
 		if err != nil {
 			return nil, err
 		}
-		if len(co) > 0 {
-			err = s.repo.UpdateCompanySetting(ctx, loc, cr, kc)
+		if hook == nil {
+			err = ghi(ctx)
 		} else {
-			err = s.repo.InsertCompanySetting(ctx, cr, kc)
+			err = s.tx(ctx, func(ctx context.Context) error { return hook.run(ctx, giaTri, ghi) })
 		}
 		if err != nil {
 			return nil, err
+		}
+		if hook != nil {
+			hook.notify(ctx)
 		}
 		return omap.Of("ok", true), nil
 	}

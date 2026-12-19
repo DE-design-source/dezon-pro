@@ -69,24 +69,32 @@ type Deps struct {
 	Repo Repository
 	// OwnerRepo: kho quyền theo người tạo; bỏ trống = Repo nếu Repo cài OwnerRepository, không thì Postgres khi có DB.
 	OwnerRepo OwnerRepository
-	// SupplierRepo: kho giá theo nhà cung cấp; bỏ trống = Repo nếu Repo cài SupplierRepository, không thì Postgres khi có DB.
-	SupplierRepo SupplierRepository
+	// BrandRepo: kho mức xem theo thương hiệu; bỏ trống = Repo nếu Repo cài BrandRepository, không thì Postgres khi có DB.
+	BrandRepo BrandRepository
 	// RoleRepo: kho vai trò tự tạo; bỏ trống = Repo nếu Repo cài RoleRepository, không thì Postgres khi có DB.
 	RoleRepo RoleRepository
+	// ShareRepo: kho chia sẻ dữ liệu của công ty chính; bỏ trống = Repo nếu Repo cài ShareRepository, không thì Postgres khi có DB.
+	ShareRepo ShareRepository
 }
 
 // Service: nghiệp vụ phân quyền 3 cấp; cài contracts.AccessChecker.
 type Service struct {
 	repo   Repository
-	owners OwnerRepository    // quyền theo người tạo (owner.go); nil = không có luật nào
-	ncc    SupplierRepository // giá theo nhà cung cấp (supplier.go); nil = không giới hạn theo nhà cung cấp
-	roles  RoleRepository     // vai trò tự tạo (roles.go); nil = không có vai trò nào
+	owners OwnerRepository // quyền theo người tạo (owner.go); nil = không có luật nào
+	brands BrandRepository // mức xem theo thương hiệu (supplier.go); nil = không giới hạn theo thương hiệu
+	roles  RoleRepository  // vai trò tự tạo (roles.go); nil = không có vai trò nào
+	shares ShareRepository // chia sẻ dữ liệu của công ty chính (dezon_share.go); nil = không chia sẻ gì
 	now    func() string
-	scopes contracts.LeadScopeManager // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
+	scopes contracts.LeadScopeManager    // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
+	ctypes contracts.CompanyTypeChecker  // loại công ty tự thêm (settings, roles.go); nil = chỉ nhận loại có sẵn
+	nc     contracts.NewCompanyDefaulter // chia sẻ Dezon mặc định theo loại = trần của công ty (settings, dezon_share.go); nil = không có trần
 }
 
 // SetLeadScopeManager (N25): nối sales sau khi dựng (access dựng trước sales trong routes.go).
 func (s *Service) SetLeadScopeManager(m contracts.LeadScopeManager) { s.scopes = m }
+
+// SetNewCompanyDefaulter: nối settings sau khi dựng (settings dựng sau access trong routes.go); trần chia sẻ Dezon theo loại công ty.
+func (s *Service) SetNewCompanyDefaulter(d contracts.NewCompanyDefaulter) { s.nc = d }
 
 var (
 	_ contracts.AccessChecker      = (*Service)(nil)
@@ -98,6 +106,10 @@ var (
 	_ contracts.CustomRoleReader   = (*Service)(nil)
 	_ contracts.UserAccessDropper  = (*Service)(nil)
 	_ contracts.StaffRoleChecker   = (*Service)(nil)
+	_ contracts.RoleCompanyChecker = (*Service)(nil)
+	_ contracts.DezonShareReader   = (*Service)(nil)
+
+	_ contracts.CompanyCeilingSetter = (*Service)(nil)
 )
 
 // New tạo service.
@@ -114,12 +126,12 @@ func New(d Deps) *Service {
 			owners = &pgRepo{db: d.DB}
 		}
 	}
-	ncc := d.SupplierRepo
-	if ncc == nil {
-		if o, ok := repo.(SupplierRepository); ok {
-			ncc = o
+	brands := d.BrandRepo
+	if brands == nil {
+		if o, ok := repo.(BrandRepository); ok {
+			brands = o
 		} else if d.DB != nil {
-			ncc = &pgRepo{db: d.DB}
+			brands = &pgRepo{db: d.DB}
 		}
 	}
 	roles := d.RoleRepo
@@ -130,7 +142,15 @@ func New(d Deps) *Service {
 			roles = &pgRepo{db: d.DB}
 		}
 	}
-	return &Service{repo: repo, owners: owners, ncc: ncc, roles: roles, now: jsval.NowISO}
+	shares := d.ShareRepo
+	if shares == nil {
+		if o, ok := repo.(ShareRepository); ok {
+			shares = o
+		} else if d.DB != nil {
+			shares = &pgRepo{db: d.DB}
+		}
+	}
+	return &Service{repo: repo, owners: owners, brands: brands, roles: roles, shares: shares, now: jsval.NowISO}
 }
 
 // ---------- tính quyền thực ----------
@@ -321,7 +341,8 @@ func (s *Service) Can(ctx context.Context, a *actor.Actor, module, tab, action s
 }
 
 // LegacyAny: tài khoản chưa phân quyền theo N21 (không có dòng riêng, công ty không có dòng trần) và xem được ít nhất 1 tab
-// của module -> true (contracts.AccessChecker). Cổng ghi của QS dùng để giữ cách cũ (đăng nhập + vào được QS là ghi được).
+// của module -> true (contracts.AccessChecker). Cổng ghi của QS (accGate) chỉ dùng cho admin / subadmin để giữ cách cũ (vào được
+// QS là ghi được); nhân viên cũ ghi theo Can (tab trong users.perms, legacyStaff).
 // Super / a nil -> false.
 func (s *Service) LegacyAny(ctx context.Context, a *actor.Actor, module string) (bool, error) {
 	if a == nil || a.IsSuper() || modIdx[module] == nil {
@@ -416,7 +437,8 @@ func (s *Service) CatRules(ctx context.Context, a *actor.Actor, module string) (
 func (s *Service) CatalogOut() *omap.Map { return catOut }
 
 // Me: {grants: quyền thực, grantable: quyền được phép cấp cho người khác (super: mọi thứ; admin, subadmin: quyền thực của
-// mình; nhân viên: {}), supplierAccount: true chỉ khi là tài khoản nhà cung cấp}.
+// mình; nhân viên: {}), supplierAccount: true chỉ khi mức mặc định theo thương hiệu là Ẩn, brandScope: {defaultLevel, brands:
+// {"<tên>": "<mức>"}} chỉ khi bị giới hạn theo thương hiệu (supplier.go)}.
 func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, msgNoAuth, "NOAUTH")
@@ -430,14 +452,18 @@ func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 		grantable = eff.Out()
 	}
 	out := omap.Of("grants", eff.Out(), "grantable", grantable)
-	// tài khoản nhà cung cấp (supplier.go, migration 0084): thêm supplierAccount: true, client chọn sẵn ngành hàng ở Nhập dữ liệu
+	// mức xem theo thương hiệu (supplier.go, migration 0093): mặc định Ẩn = tài khoản nhà cung cấp (supplierAccount: true, client chọn
+	// sẵn ngành hàng ở Nhập dữ liệu); còn bị giới hạn thì thêm brandScope để client ẩn thẻ thương hiệu bị ẩn
 	if !a.IsAdmin() && jsval.Str(a.CT) != "" {
-		st, err := s.nccOfActor(ctx, a)
+		st, err := s.brandOfActor(ctx, a)
 		if err != nil {
 			return nil, err
 		}
-		if st.seller {
+		if st.def == lvHidden {
 			out.Set("supplierAccount", true)
+		}
+		if !st.free() {
+			out.Set("brandScope", omap.Of("defaultLevel", levelKeys[st.def], "brands", st.levelsOut()))
 		}
 	}
 	return out, nil
@@ -484,6 +510,24 @@ func (s *Service) SetCompanyAccess(ctx context.Context, a *actor.Actor, id strin
 	return s.CompanyAccess(ctx, id)
 }
 
+// systemActor: người ghi khi hệ thống tự đặt trần quyền (không có người đăng nhập): super nội bộ, không có id (người cấp null).
+var systemActor = &actor.Actor{U: "he-thong", R: "super"}
+
+// SetCompanyCeiling (contracts.CompanyCeilingSetter): hệ thống đặt trần quyền của công ty companyID (vd lúc đăng ký tự phục vụ,
+// theo gói công ty mới ở Quản trị Dezon Pro). grants nil / null = không làm gì; sai dạng -> 400 như SetCompanyAccess.
+// Không kiểm công ty tồn tại (công ty có thể vừa thêm trong cùng Tx của ctx); repo ghi rõ công ty trong filter (NoScope)
+// nên không cần ngữ cảnh công ty trong ctx.
+func (s *Service) SetCompanyCeiling(ctx context.Context, companyID any, grants any) error {
+	if jsval.IsNullish(grants) {
+		return nil
+	}
+	id := jsval.Str(companyID)
+	if id == "" {
+		return apperr.NotFound(msgNoCompany)
+	}
+	return s.save(ctx, systemActor, id, "", grants)
+}
+
 // UserAccess: quyền của 1 tài khoản -> {grants: dòng đã lưu | null (chưa đặt = cách cũ), effective}.
 // super: mọi tài khoản; admin: tài khoản cùng công ty; subadmin: nhân viên cùng công ty và chính mình.
 func (s *Service) UserAccess(ctx context.Context, a *actor.Actor, id string) (*omap.Map, error) {
@@ -504,7 +548,7 @@ func (s *Service) UserAccess(ctx context.Context, a *actor.Actor, id string) (*o
 }
 
 // SetUserAccess: đặt quyền của 1 tài khoản; grants null / thiếu = xoá (về cách cũ).
-// super: đặt cho admin và nhân viên; admin: chỉ nhân viên (kể cả subadmin) cùng công ty, chỉ tập con quyền thực của mình;
+// super, Mod ở công ty được giao (trong quyền thực của Mod): đặt cho admin và nhân viên; admin: chỉ nhân viên (kể cả subadmin) cùng công ty, chỉ tập con quyền thực của mình;
 // subadmin: chỉ nhân viên KHÁC cùng công ty, quyền hiện tại của nhân viên không vượt mình, grants phải cụ thể (không null),
 // chỉ tập con quyền thực của mình; không ai đặt cho tài khoản super.
 func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, grants any) (*omap.Map, error) {
@@ -524,7 +568,8 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 		return nil, apperr.BadRequest(msgUserNoCt)
 	}
 	if !a.IsSuper() {
-		if role == "admin" {
+		// Mod của Dezon Pro ở công ty được giao phân quyền được cho quản trị công ty, trong quyền thực của chính Mod
+		if role == "admin" && !a.ModInCompany() {
 			return nil, apperr.Forbidden(msgAdminTarget)
 		}
 		if a.IsSubAdmin() {
@@ -575,7 +620,11 @@ func (s *Service) SetUserAccess(ctx context.Context, a *actor.Actor, id string, 
 		if err != nil {
 			return nil, err
 		}
-		if err := exceed(msgExceed, intersect(ceil, legacyStaff(u.Val("perms"))), have); err != nil {
+		want := intersect(ceil, legacyStaff(u.Val("perms")))
+		if role == "admin" { // admin không có dòng riêng = trọn trần công ty
+			want = ceil
+		}
+		if err := exceed(msgExceed, want, have); err != nil {
 			return nil, err
 		}
 	}

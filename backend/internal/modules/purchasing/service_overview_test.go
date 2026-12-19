@@ -151,7 +151,7 @@ func khoMau(n int) *khoGop {
 
 func (k *khoGop) svc(acc contracts.AccessChecker) *Service {
 	s, _, _, _ := unitSvc(k.fakeRepo, "")
-	cat := append(append(fakeCatalog{}, ownerCatalog...), omap.Of("recordId", "9", "ma", "N-1", "ten", "Gạch", "ncc", "NCC Ẩn", "nguoiTao", "a"))
+	cat := append(append(fakeCatalog{}, ownerCatalog...), omap.Of("recordId", "9", "ma", "N-1", "ten", "Gạch", "thuongHieu", "NCC Ẩn", "nguoiTao", "a"))
 	s.repo, s.access, s.catalog, s.works, s.lines = k, acc, cat, ownerWorks, khoDong{k}
 	s.projs = duAnGia{list: k.duAn()}
 	return s

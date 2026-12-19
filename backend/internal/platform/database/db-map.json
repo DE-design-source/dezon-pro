@@ -18,7 +18,12 @@
    "nhac_lan_cuoi": "last_reminder_date",
    "nhac_moc": "reminder_milestone",
    "dung_sp_dezon": "has_dezon_catalog_access",
-   "la_cong_ty_chinh": "is_main"
+   "la_cong_ty_chinh": "is_main",
+   "phan_loai": "company_type",
+   "khach_hang": "registrant_name",
+   "nguoi_phu_trach": "manager_username",
+   "duyet_luc": "approved_at",
+   "trang_thai_dk": "registration_status"
   }
  },
  "users": {
@@ -40,7 +45,8 @@
    "duoc_duyet_sp": "has_product_approval",
    "vai_tro_id": "custom_role_id",
    "mod_he_thong": "is_platform_mod",
-   "mod_tat_ca_ct": "has_all_companies"
+   "mod_tat_ca_ct": "has_all_companies",
+   "la_dev": "is_dev"
   }
  },
  "phien_dang_nhap": {
@@ -1856,7 +1862,8 @@
    "thu_tu": "sort_order",
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
-   "cap_nhat": "updated_at"
+   "cap_nhat": "updated_at",
+   "loai_cong_ty": "company_types"
   }
  },
  "mod_cong_ty": {
@@ -1878,6 +1885,8 @@
    "tat_ca_ncc": "all_suppliers",
    "ds_ncc": "suppliers",
    "tai_khoan_ncc": "is_supplier_account",
+   "muc_mac_dinh": "default_brand_level",
+   "muc_thuong_hieu": "brand_levels",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
@@ -1923,6 +1932,52 @@
    "via": "event_id",
    "parent": "calendar_events",
    "key": "id"
+  }
+ },
+ "chia_se_dezon": {
+  "table": "dezon_shares",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "che_do_du_an": "projects_mode",
+   "ma_du_an": "project_codes",
+   "phan_du_an": "project_parts",
+   "muc_mac_dinh": "default_brand_level",
+   "muc_thuong_hieu": "brand_levels",
+   "noi_sp": "catalog_places",
+   "muc_noi": "place_brand_levels",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "pham_vi_san_pham": {
+  "table": "user_product_scopes",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_dung_id": "user_id",
+   "che_do": "mode",
+   "thay_dezon": "show_dezon",
+   "cap_nhat_boi": "updated_by",
+   "cap_nhat_luc": "updated_at"
+  }
+ },
+ "duyet_dezon": {
+  "table": "dezon_reviews",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "kind",
+   "khoa": "ref_key",
+   "ten": "ref_name",
+   "trang_thai": "status",
+   "ly_do": "note",
+   "nguoi_gui": "requested_by",
+   "nguoi_duyet": "reviewed_by",
+   "ngay_duyet": "reviewed_at",
+   "ma_dezon": "main_ref",
+   "created_at": "created_at",
+   "updated_at": "updated_at"
   }
  }
 }

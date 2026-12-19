@@ -557,7 +557,7 @@ func TestSuperTargetHiddenFromNonSuper(t *testing.T) {
 			{"UserAccess", func() error { _, err := s.UserAccess(ctx, a, "s3"); return err }},
 			{"SetUserAccess", func() error { _, err := s.SetUserAccess(ctx, a, "s3", g("qs.boc:view")); return err }},
 			{"OwnerAccess", func() error { _, err := s.OwnerAccess(ctx, a, "s3"); return err }},
-			{"SupplierAccess", func() error { _, err := s.SupplierAccess(ctx, a, "s3"); return err }},
+			{"BrandAccess", func() error { _, err := s.BrandAccess(ctx, a, "s3"); return err }},
 		}
 		for _, c := range calls {
 			if err := c.fn(); status(err) != 404 || err.Error() != msgNoUser {

@@ -4,8 +4,8 @@ import QsIcon from '../common/QsIcon'
 import AdmDlg from '../admin/AdmDlg'
 import { CT_FEATURES } from '../admin/adminUtil'
 import { saveSysDefault, getSysDefaults } from '../../../../services/systemDefaultsService'
-import { CT_GROUPS, ctTypeTen } from '../../lib/companyTypes'
-import { newCompanyPkg } from './platformUtil'
+import { CT_GROUPS, ctTypeTen, useCompanyTypes } from '../../lib/companyTypes'
+import { newCompanyPkg, hasTypePkg, typeQuyenMap } from './platformUtil'
 
 const ALL = CT_FEATURES.map(f => f[0])
 const pkOf = p => ({ feats: p.tinhNang.slice(), limit: String(p.gioiHanUser) })
@@ -15,17 +15,24 @@ const sameP = (a, b) => (!a && !b) || (!!a && !!b && a.limit.trim() === b.limit.
    Gói chung + gói riêng theo hạng mục phân loại (theoLoai, lib/companyTypes.js); hạng mục chưa có gói riêng dùng gói chung.
    Chỉ điền sẵn vào form Tạo công ty / đăng ký, công ty đang có không đổi. loai0 = hạng mục mở sẵn ('' = gói chung). onClose(), onSaved(msg). */
 export default function PkgDlg({ loai0 = '', onClose, onSaved }) {
+  useCompanyTypes()
   const [s0] = useState(() => {
     const sys = getSysDefaults(), nc = sys.newCompany, tl = (nc && nc.theoLoai) || {}
     const m = { '': pkOf(newCompanyPkg(sys)) }
-    Object.keys(tl).forEach(k => { m[k] = pkOf(newCompanyPkg(sys, k)) })
+    Object.keys(tl).filter(k => hasTypePkg(sys, k)).forEach(k => { m[k] = pkOf(newCompanyPkg(sys, k)) })
     return m
   })
-  // newCompany còn giữ khoá quyen (trần quyền mặc định, AccessDefDlg): lưu / bỏ gói không đụng tới khoá đó
+  // newCompany còn giữ theoLoai[loai].quyen (trần quyền theo loại, AccessDefDlg): lưu / bỏ gói không đụng tới; khoá quyen ở gốc
+  // (trần quyền chung đã bỏ) không giữ lại
   const nc0 = getSysDefaults().newCompany
-  const quyen = nc0 && nc0.quyen ? nc0.quyen : null
-  const has = !!(nc0 && (nc0.tinhNang || nc0.gioiHanUser || nc0.theoLoai))
+  const tq = typeQuyenMap(nc0)
   const nRieng = Object.keys(s0).filter(Boolean).length
+  const has = !!(nc0 && (nc0.tinhNang || nc0.gioiHanUser || nRieng))
+  // Giữ trần quyền theo loại (theoLoai[k].quyen, kể cả loại không có gói riêng)
+  const keepQuyen = v => {
+    Object.keys(tq).forEach(k => { v.theoLoai = v.theoLoai || {}; v.theoLoai[k] = { ...(v.theoLoai[k] || {}), quyen: tq[k] } })
+    return Object.keys(v).length ? v : null
+  }
   const [pk, setPk] = useState(s0)
   const [sel, setSel] = useState(loai0)
   const [busy, setBusy] = useState(false)
@@ -56,7 +63,7 @@ export default function PkgDlg({ loai0 = '', onClose, onSaved }) {
       note: 'Bỏ gói chung' + (nRieng ? ' và ' + nRieng + ' gói riêng theo loại' : '') + '. Công ty tạo mới sẽ dùng đủ tính năng, 10 người dùng. Công ty đang có không đổi.',
       ok: 'Bỏ mặc định', nguyHiem: true,
     })
-    if (ok) run(quyen ? { quyen } : null, 'Đã bỏ gói mặc định')
+    if (ok) run(keepQuyen({}), 'Đã bỏ gói mặc định')
   }
   function save() {
     for (const k of Object.keys(pk)) {
@@ -68,8 +75,7 @@ export default function PkgDlg({ loai0 = '', onClose, onSaved }) {
     Object.keys(pk).filter(Boolean).forEach(k => { theoLoai[k] = { tinhNang: pk[k].feats, gioiHanUser: nOf(pk[k]) } })
     const v = { tinhNang: pk[''].feats, gioiHanUser: nOf(pk['']) }
     if (Object.keys(theoLoai).length) v.theoLoai = theoLoai
-    if (quyen) v.quyen = quyen
-    run(v, 'Đã lưu gói mặc định cho công ty mới')
+    run(keepQuyen(v), 'Đã lưu gói mặc định cho công ty mới')
   }
 
   return (

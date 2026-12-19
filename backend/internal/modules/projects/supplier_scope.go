@@ -1,8 +1,9 @@
 package projects
 
-// Tài khoản nhà cung cấp (migration 0084, phiếu IT #104): danh sách dự án (GET /projects, getProjects, bootstrap) chỉ còn dự án do
-// chính tài khoản tạo (du_an.nguoi_tao) hoặc có dòng bóc tách (db_bao_gia.nha_cung_cap) của nhà cung cấp đã mở.
-// Access báo qua tuỳ chọn HidesRow của contracts.OwnerRules (như userRuler).
+// Mức theo thương hiệu: người xem có mức MẶC ĐỊNH "Ẩn" (contracts.OwnerRules cài supplierAccounter, SupplierAccount() == true) chỉ
+// còn dự án (GET /projects, getProjects, bootstrap) do chính mình tạo (du_an.nguoi_tao) hoặc có ít nhất một dòng bóc tách
+// (db_bao_gia.thuong_hieu) mà thương hiệu không bị ẩn (tuỳ chọn HidesRow, như userRuler). Mặc định "Thấy" / "Thấy, có giá": không
+// lọc dự án. Dòng bóc tách trong dự án không bị bỏ, chỉ ẩn giá (owner_scope.go).
 
 import (
 	"context"
@@ -17,18 +18,21 @@ import (
 
 type rowHider interface{ HidesRow(owner string) bool }
 
-// lineSupplierLister: tuỳ chọn của Repository (pgRepo cài): cặp {ma_du_an, nha_cung_cap} của mọi dòng bóc tách trong công ty.
+// supplierAccounter: tuỳ chọn của contracts.OwnerRules (access): mức mặc định của người xem là "Ẩn".
+type supplierAccounter interface{ SupplierAccount() bool }
+
+// lineSupplierLister: tuỳ chọn của Repository (pgRepo cài): cặp {ma_du_an, thuong_hieu} của mọi dòng bóc tách trong công ty.
 // Kho không cài -> chỉ còn dự án tự tạo.
 type lineSupplierLister interface {
 	LineSuppliers(ctx context.Context) ([]*omap.Map, error)
 }
 
-// ponytail: đọc mọi dòng bóc tách mỗi lần tài khoản nhà cung cấp mở danh sách; thêm bảng tóm tắt NCC theo dự án nếu chậm.
+// ponytail: đọc mọi dòng bóc tách mỗi lần người xem mặc định "Ẩn" mở danh sách; thêm bảng tóm tắt thương hiệu theo dự án nếu chậm.
 func (r *pgRepo) LineSuppliers(ctx context.Context) ([]*omap.Map, error) {
-	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Select: "ma_du_an,nha_cung_cap"})
+	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Select: "ma_du_an,thuong_hieu"})
 }
 
-// duAnThay: mã dự án người xem a được thấy; limited = false -> không giới hạn (không phải tài khoản nhà cung cấp).
+// duAnThay: mã dự án người xem a được thấy; limited = false -> không giới hạn (mức mặc định không phải "Ẩn").
 func (s *Service) duAnThay(ctx context.Context, a *actor.Actor) (map[string]bool, bool, error) {
 	return s.duAnThayTu(ctx, a, s.repo.ListProjects)
 }
@@ -42,10 +46,11 @@ func (s *Service) duAnThayTu(ctx context.Context, a *actor.Actor, doc func(conte
 	if err != nil {
 		return nil, false, err
 	}
-	h, ok := r.(rowHider)
-	if !ok {
+	sa, ok := r.(supplierAccounter)
+	if !ok || !sa.SupplierAccount() {
 		return nil, false, nil
 	}
+	h, _ := r.(rowHider)
 	mo := map[string]bool{}
 	rows, err := doc(ctx)
 	if err != nil {
@@ -57,13 +62,13 @@ func (s *Service) duAnThayTu(ctx context.Context, a *actor.Actor, doc func(conte
 			mo[jsval.S(p.Val("ma_da"))] = true
 		}
 	}
-	if l, ok := s.repo.(lineSupplierLister); ok {
+	if l, ok := s.repo.(lineSupplierLister); ok && h != nil {
 		ls, err := l.LineSuppliers(ctx)
 		if err != nil {
 			return nil, false, err
 		}
 		for _, x := range ls {
-			if !h.HidesRow(contracts.OwnerKey("", jsval.S(x.Val("nha_cung_cap")))) {
+			if !h.HidesRow(contracts.OwnerKey("", jsval.S(x.Val("thuong_hieu")))) {
 				mo[jsval.S(x.Val("ma_du_an"))] = true
 			}
 		}
@@ -71,12 +76,8 @@ func (s *Service) duAnThayTu(ctx context.Context, a *actor.Actor, doc func(conte
 	return mo, true, nil
 }
 
-// supplierAccounter: tuỳ chọn của contracts.OwnerRules (access): người xem có bật cờ tài khoản nhà cung cấp.
-type supplierAccounter interface{ SupplierAccount() bool }
-
 // VisibleProjects (contracts.ProjectVisibility): dự án của GetProjectsFor (cùng phép lọc duAnThay, cùng thứ tự), chỉ đọc cột cần.
-// supplier = false với mọi tài khoản không bật cờ nhà cung cấp, kể cả nhân viên có luật giá (danh sách của họ vẫn lọc như GET /projects);
-// luật không cài supplierAccounter -> theo duAnThay (không chắc thì đóng).
+// supplier = true chỉ với người xem mặc định "Ẩn" (danh sách bị lọc); nhân viên mặc định "Thấy" có mức riêng từng thương hiệu: false.
 func (s *Service) VisibleProjects(ctx context.Context, a *actor.Actor) ([]contracts.ProjectBrief, bool, error) {
 	rows, err := s.repo.ListProjectBriefs(ctx)
 	if err != nil {
@@ -92,15 +93,7 @@ func (s *Service) VisibleProjects(ctx context.Context, a *actor.Actor) ([]contra
 			list = append(list, contracts.ProjectBrief{MaDA: ma, Ten: jsval.S(r.Val("ten_du_an")), TenBanNhap: jsval.S(r.Val("ten_ban_nhap"))})
 		}
 	}
-	if !limited {
-		return list, false, nil
-	}
-	r, err := contracts.OwnerRulesOf(s.access, ctx, a, "qs")
-	if err != nil {
-		return nil, false, err
-	}
-	x, ok := r.(supplierAccounter)
-	return list, !ok || x.SupplierAccount(), nil
+	return list, limited, nil
 }
 
 // locDuAn: bỏ dự án (dạng projToObj) không thuộc mo.
@@ -114,15 +107,20 @@ func locDuAn(list []any, mo map[string]bool) []any {
 	return out
 }
 
-// GetProjectsFor: GetProjects cho người xem a (tài khoản nhà cung cấp: chỉ dự án được thấy).
+// GetProjectsFor: GetProjects cho người xem a (mức mặc định "Ẩn": chỉ dự án được thấy), nối dự án Dezon được chia sẻ ở cuối
+// (shared_project.go).
 func (s *Service) GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error) {
-	list, err := s.GetProjects(ctx)
+	own, err := s.GetProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
 	mo, limited, err := s.duAnThay(ctx, a)
-	if err != nil || !limited {
-		return list, err
+	if err != nil {
+		return own, err
 	}
-	return locDuAn(list, mo), nil
+	list := own
+	if limited {
+		list = locDuAn(own, mo)
+	}
+	return s.withShared(ctx, a, own, list)
 }

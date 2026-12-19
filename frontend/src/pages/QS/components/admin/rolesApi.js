@@ -1,6 +1,6 @@
 import { request } from '../../api/http'
 
-/* Vai trò tuỳ chỉnh (chỉ super): GET /access/roles -> {roles:[{id, name, baseRole, grants, sortOrder, userIds}]} */
+/* Vai trò tuỳ chỉnh (chỉ super): GET /access/roles -> {roles:[{id, name, baseRole, grants, sortOrder, userIds, companyTypes}]} (companyTypes [] = mọi loại công ty) */
 export const listRoles = signal => request('GET', '/access/roles', { signal, noLog: true }).then(r => (r && Array.isArray(r.roles) ? r.roles : []))
 
 /* Vai trò tự tạo đang gắn, đọc từ GET /users/:id/access (khoá roleId, roleName; mọi người gọi đều thấy) -> {id, name}, không gắn -> null */

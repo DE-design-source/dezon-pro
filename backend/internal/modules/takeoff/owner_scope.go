@@ -15,7 +15,7 @@ package takeoff
 // mà người xem có luật -> dòng cần tra nguồn đó bị ẩn hết (kể cả danh mục / thư viện đọc về chạm giới hạn qscore.LIM dòng: có thể
 // thiếu nguồn); extra.ctId trỏ công tác đã xoá -> ẩn nhóm giá công tác (ctLost); recordId / extra.spId trỏ sản phẩm không còn
 // trong danh mục -> ẩn hết (spLost).
-// Người xem chỉ có giới hạn giá theo nhà cung cấp (N47, hasUserRules = false): luật không chạm công tác -> không nạp thư viện
+// Người xem chỉ có mức theo thương hiệu (không luật theo người tạo, hasUserRules = false): luật không chạm công tác -> không nạp thư viện
 // công tác, ctLost / noCt không đóng (không có luật theo người tạo nào để ẩn giá công tác của chủ cũ).
 // Không tìm được nguồn (không ctId, không mã, tên không khớp công tác nào) -> không ẩn (dòng tự nhập: không có cờ nguồn công tác).
 // Không có luật nào (contracts.OwnerRulesOf = nil): y như cũ, không đọc thêm gì.
@@ -55,8 +55,8 @@ type ownerView struct {
 	r       contracts.OwnerRules
 	noCat   bool                   // thiếu bộ đọc danh mục sản phẩm: dòng cần tra sản phẩm bị ẩn hết (đóng)
 	noCt    bool                   // thiếu bộ đọc thư viện công tác: dòng cần tra công tác bị ẩn hết (đóng)
-	nccOnly bool                   // chỉ có giới hạn giá theo nhà cung cấp (không luật theo người tạo): công tác không bao giờ bị ẩn
-	byID    map[string]string      // recordId -> khoá chủ sản phẩm (contracts.OwnerKey: người tạo + nhà cung cấp)
+	nccOnly bool                   // chỉ có mức theo thương hiệu (không luật theo người tạo): công tác không bao giờ bị ẩn
+	byID    map[string]string      // recordId -> khoá chủ sản phẩm (contracts.OwnerKey: người tạo + thương hiệu)
 	idCode  map[string]string      // recordId -> mã (chữ thường)
 	byCode  map[string][]*omap.Map // mã (chữ thường) -> sản phẩm
 	ctByID  map[string]*omap.Map   // id công tác -> công tác
@@ -100,7 +100,7 @@ func (s *Service) ownerOf(ctx context.Context, a *actor.Actor) (*ownerView, erro
 		v.noCat = true
 	}
 	if v.nccOnly = !hasUserRules(r); v.nccOnly {
-		return v, nil // luật nhà cung cấp không chạm công tác: không đọc thư viện công tác
+		return v, nil // mức theo thương hiệu không chạm công tác: không đọc thư viện công tác
 	}
 	if s.works == nil {
 		v.noCt = true
@@ -132,7 +132,7 @@ func (s *Service) ownerOf(ctx context.Context, a *actor.Actor) (*ownerView, erro
 }
 
 // userRuler: tuỳ chọn của contracts.OwnerRules (access): HasUserRules = có luật theo người tạo (N46, bảng access_owner_grants);
-// false = chỉ có giới hạn giá theo nhà cung cấp (N47, chỉ áp cho sản phẩm).
+// false = chỉ có mức theo thương hiệu (chỉ áp cho sản phẩm).
 type userRuler interface{ HasUserRules() bool }
 
 // hasUserRules: r có luật theo người tạo; r không cài userRuler -> coi như có (không chắc thì đóng).
@@ -170,16 +170,16 @@ func ctIDOf(p *omap.Map) string {
 	return jsval.S(p.Val("ctId"))
 }
 
-// prodKey: khoá chủ của sản phẩm m (dạng danh mục): người tạo + nhà cung cấp của chính sản phẩm đó (giới hạn giá theo nhà cung
-// cấp, N47); không bao giờ rỗng - sản phẩm không rõ người tạo vẫn chịu giới hạn theo nhà cung cấp.
+// prodKey: khoá chủ của sản phẩm m (dạng danh mục): người tạo + thương hiệu của chính sản phẩm đó (mức theo thương hiệu); không
+// bao giờ rỗng - sản phẩm không rõ người tạo vẫn chịu mức theo thương hiệu.
 func prodKey(m *omap.Map) string {
-	return contracts.OwnerKey(jsval.S(m.Val("nguoiTao")), jsval.S(m.Val("ncc")))
+	return contracts.OwnerKey(jsval.S(m.Val("nguoiTao")), jsval.S(m.Val("thuongHieu")))
 }
 
 // creators: khoá chủ (prodKey) của sản phẩm nguồn của dòng / payload p; found = tìm thấy sản phẩm nguồn (theo id hoặc mã).
 // recordId hoặc extra.spId thấy trong danh mục -> chủ của sản phẩm đó (sản phẩm khác mã của dòng -> hợp thêm mọi chủ của mã);
 // không thì theo mã: hợp mọi chủ của mã (nhiều chủ: không chọn biến thể theo tên / thông số vì người xem tự sửa được tên dòng và
-// danh mục -> đóng). Không lặp theo cả khoá (cùng người tạo, khác nhà cung cấp là hai chủ).
+// danh mục -> đóng). Không lặp theo cả khoá (cùng người tạo, khác thương hiệu là hai chủ).
 func (v *ownerView) creators(p *omap.Map) (owners []string, found bool) {
 	code := normCode(jsval.Or(p.Val("maSP"), p.Val("ma")))
 	seen := map[string]bool{}
@@ -240,7 +240,7 @@ func (v *ownerView) hideOf(p *omap.Map) lineHide {
 	h, byCt := lineHide{}, false
 	if id := ctIDOf(p); id != "" {
 		if v.nccOnly {
-			byCt = true // luật nhà cung cấp không ẩn giá công tác (thư viện không nạp)
+			byCt = true // mức theo thương hiệu không ẩn giá công tác (thư viện không nạp)
 		} else if v.noCt {
 			return ownerAll
 		} else if ct := v.ctByID[id]; ct != nil {

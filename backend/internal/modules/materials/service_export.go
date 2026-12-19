@@ -122,6 +122,11 @@ func (s *Service) ExportProductsXlsx(ctx context.Context, keys []any) (*ExportRe
 // exportProducts: bo = cột không đưa vào file (quyền mục nhỏ, exportBo); nil = đủ cột. chu = luật theo người tạo
 // (owner_scope.go): ô của mục bị ẩn trên dòng do người khác tạo để trống; nil = không giới hạn.
 func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]bool, chu contracts.OwnerRules) (*ExportResult, error) {
+	return s.exportProductsPV(ctx, keys, bo, chu, nil)
+}
+
+// exportProductsPV: exportProducts cắt thêm theo phạm vi danh mục của người xuất (N60, product_scope.go); pv nil = không giới hạn.
+func (s *Service) exportProductsPV(ctx context.Context, keys []any, bo map[string]bool, chu contracts.OwnerRules, pv *phamVi) (*ExportResult, error) {
 	ds, err := s.GetProducts(ctx)
 	if err != nil {
 		return nil, err
@@ -140,7 +145,7 @@ func (s *Service) exportProducts(ctx context.Context, keys []any, bo map[string]
 		}
 		ds = loc
 	}
-	ds = locDong(chu, ds, chuAny)
+	ds = locDong(chu, locPhamVi(pv, ds, pv.thaySP), chuAny)
 	type cot struct {
 		header, col string
 		width       float64

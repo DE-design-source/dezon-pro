@@ -338,6 +338,7 @@
 .qs-sup-dc .cv.col{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:1px; background:var(--border); place-items:stretch;}
 .qs-sup-dc .cv.col i{position:relative; background:#fff; min-width:0;}
 .qs-sup-dc .cv.col i img{position:absolute; inset:12%; width:76%; height:76%; object-fit:contain;}
+.qs-sup-dc .cv.col i.emp{background:var(--dash-soft);}
 .qs-sup-dc:hover .qs-sup-logobtn{opacity:1;}
 /* Logo nhà phân phối hiện đủ (contain, không cắt) trên nền trắng, lề trong 10%; khung có viền để tách khỏi nền */
 .qs-sup-dc .cv > img{box-sizing:border-box; padding:0; object-fit:contain;}
@@ -401,3 +402,6 @@
 .qs-pd-btn.qs-sup-del{color:var(--danger);}
 .qs-pd-btn.qs-sup-del:not(:disabled):hover{border-color:var(--danger); background:var(--danger-tint); filter:none;}
 .qs-pd-btn.qs-sup-del:disabled{opacity:.55; cursor:default;}
+/* Nhãn duyệt lên kho Dezon (NCC công ty tạo): chờ = finance, từ chối = danger (lý do ở title) */
+.qs-sup-meta .qs-sup-rv{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:6px; font-size:11px; font-weight:600; background:var(--finance-tint); color:var(--finance); flex:none;}
+.qs-sup-meta .qs-sup-rv.no{background:var(--danger-tint); color:var(--danger); cursor:help;}
