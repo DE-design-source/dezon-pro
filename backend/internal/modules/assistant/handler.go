@@ -18,7 +18,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Trạng thái Dezbot của QS (không đọc database, không gọi Gemini): {aiEnabled, model, maxMessages, maxText, dailyLimit, remaining}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "assistantQsChat", Method: "POST", Path: "/assistant/qs/chat", Perm: rpc.Login, Tag: tag,
 		Summary: "Hỏi Dezbot (Gemini, CHỈ ĐỌC dữ liệu QS người hỏi được xem, ghi chỉ qua thẻ đề xuất giao diện xác nhận; không lưu hội thoại): " +
-			"{reply, engine, model, projectCode, tools, remaining, proposals: [{id, nhom, thaoTac, tieuDe, doiTuong, thayDoi, nguyHiem, soDong, canhBao, hetHan, thucThi}]}",
+			"{reply, engine, model, projectCode, tools, remaining, products?, proposals: [{id, nhom, thaoTac, tieuDe, doiTuong, thayDoi, nguyHiem, soDong, canhBao, hetHan, thucThi}]}",
 		Fields: []rpc.GoField{
 			{Name: "messages", In: "body", Type: "array", Required: true,
 				Desc: "[{role: user|ai|action, text}], tin cuối là câu hỏi (user, tối đa 2000 ký tự); action = kết quả ghi đề xuất người dùng đã xác nhận; giữ 20 tin cuối"},

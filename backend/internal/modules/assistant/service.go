@@ -125,8 +125,10 @@ type turn struct {
 	can  map[string]bool // quyền xem tab đã đọc (canTab)
 	memo map[string]any  // dữ liệu / quyền mục nhỏ đã đọc trong câu hỏi (memo, itemOff)
 	// đề xuất ghi của câu hỏi (proposal.go: t.offer), trả giao diện trong khoá "proposals"; propIDs cùng thứ tự
-	props   []*proposal
-	propIDs []string
+	props       []*proposal
+	propIDs     []string
+	searchCards []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
+	detailCards []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).
@@ -256,8 +258,13 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	for i, n := range used {
 		tl[i] = n
 	}
-	return omap.Of("reply", text, "engine", "gemini", "model", s.ai.Model(), "projectCode", maDA, "tools", tl,
-		"remaining", float64(remaining), "proposals", t.propCards()), nil
+	res := omap.Of("reply", text, "engine", "gemini", "model", s.ai.Model(), "projectCode", maDA, "tools", tl,
+		"remaining", float64(remaining))
+	if cards := t.prodCards(); len(cards) > 0 {
+		res.Set("products", cards)
+	}
+	res.Set("proposals", t.propCards())
+	return res, nil
 }
 
 // readProjectCode: dự án đang mở = "projectCode" (gốc body) hoặc "context": {"projectCode"}; gốc body có giá trị thì dùng gốc.
