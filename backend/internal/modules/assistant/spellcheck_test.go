@@ -96,12 +96,12 @@ func TestReadExcelForSpellcheck(t *testing.T) {
 		}
 	})
 
-	t.Run("từ chối .xls và file vượt 15MB", func(t *testing.T) {
+	t.Run("từ chối .xls và file vượt 30MB", func(t *testing.T) {
 		if _, err := readExcelForSpellcheck("cu.xls", []byte("abc")); err == nil {
 			t.Fatal("expected error for .xls")
 		}
 		if _, err := readExcelForSpellcheck("lon.xlsx", make([]byte, spellcheckMaxBytes+1)); err == nil {
-			t.Fatal("expected error for >15MB")
+			t.Fatal("expected error for >30MB")
 		}
 	})
 

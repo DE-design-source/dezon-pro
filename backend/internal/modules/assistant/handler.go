@@ -60,7 +60,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		if fh.Size > spellcheckMaxBytes {
-			response.Error(c, apperr.E(413, "File quá lớn (tối đa 15MB)"))
+			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
 			return
 		}
 		f, err := fh.Open()
@@ -75,7 +75,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		if len(data) > spellcheckMaxBytes {
-			response.Error(c, apperr.E(413, "File quá lớn (tối đa 15MB)"))
+			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
 			return
 		}
 		r, err := s.SpellcheckExcel(c.Request.Context(), actor.FromGin(c), SpellcheckInput{

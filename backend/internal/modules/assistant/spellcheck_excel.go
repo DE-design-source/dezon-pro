@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	spellcheckMaxBytes        = 15 << 20 // 15 MB
+	spellcheckMaxBytes        = 30 << 20 // 30 MB
 	spellcheckMaxSheets       = 100
 	spellcheckMaxRowsPerSheet = 50000
 	spellcheckMaxTotalRows    = 100000
@@ -154,7 +154,7 @@ func readExcelForSpellcheck(fileName string, data []byte) (*parsedWorkbook, erro
 		return nil, apperr.BadRequest("File trống, không có dữ liệu để kiểm tra")
 	}
 	if len(data) > spellcheckMaxBytes {
-		return nil, apperr.E(413, "File quá lớn (tối đa 15MB)")
+		return nil, apperr.E(413, "File quá lớn (tối đa 30MB)")
 	}
 	ext := strings.ToLower(strings.TrimSpace(filepath.Ext(fileName)))
 	wb := &parsedWorkbook{}

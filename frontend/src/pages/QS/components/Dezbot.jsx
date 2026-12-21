@@ -23,7 +23,7 @@ const WIDTH_KEY = 'siteflow-ai-panel-width-v4'
 /* giới hạn mặc định khi chưa đọc được /assistant/qs/status (khớp máy chủ: 20 tin, 2000 ký tự) */
 const MAX_MESSAGES = 20
 const MAX_TEXT = 2000
-const MAX_EXCEL_BYTES = 15 * 1024 * 1024
+const MAX_EXCEL_BYTES = 30 * 1024 * 1024
 /* thẻ đề xuất ghi hết hạn sau 10 phút kể từ lúc nhận (máy chủ cũng ghi hetHan) */
 const PROP_TTL = 10 * 60 * 1000
 const MSG_QUA_HAN = 'Đề xuất đã quá 10 phút nên hết hiệu lực, không ghi gì. Hãy hỏi lại Dezbot.'
@@ -396,7 +396,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       return
     }
     if (f.size > MAX_EXCEL_BYTES) {
-      qsToast('File quá lớn (tối đa 15MB)')
+      qsToast('File quá lớn (tối đa 30MB)')
       return
     }
     setExcelFile(f)
