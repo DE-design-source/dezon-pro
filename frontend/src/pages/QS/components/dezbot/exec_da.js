@@ -30,8 +30,8 @@ registerExecutor('da.sua', async t => {
   const r = await api.requestProjectEdit(ma, fields, t.lyDo || '')
   if (r && r.applied) {
     await reloadProjects()
-    return { ok: true, n, msg: 'Đã lưu ' + n + ' thông tin dự án' }
+    return { ok: true, n, msg: 'Đã lưu ' + n + ' thông tin dự án', meta: { applied: true, pending: false } }
   }
-  if (r && r.pending) return { ok: true, n, msg: 'Đã gửi yêu cầu sửa ' + n + ' thông tin - chờ Admin / người có quyền duyệt' }
+  if (r && r.pending) return { ok: true, n, msg: 'Đã gửi yêu cầu sửa ' + n + ' thông tin - chờ Admin / người có quyền duyệt', meta: { applied: false, pending: true } }
   return { ok: false, n: 0, error: 'Máy chủ không ghi thay đổi nào' }
 })

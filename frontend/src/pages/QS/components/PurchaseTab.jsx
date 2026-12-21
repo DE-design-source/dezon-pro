@@ -85,8 +85,17 @@ export default function PurchaseTab() {
   const [dx, setDxSt] = useState(loadState)
   const [hmPop, setHmPop] = useState(null)
   const [dxOpen, setDxOpen] = useState(null)
-  const [donHit, setDonHit] = useState(null)   // {ma: mã đơn, da: dự án} vừa mở từ trang Mua hàng
+  const [donHit, setDonHit] = useState(null)   // {ma: mã đơn, da: dự án, seq} vừa mở từ trang Mua hàng / Dezbot
+  const [donPulse, setDonPulse] = useState(false)
   const donHitRef = useRef(null)
+  const donTimerRef = useRef(null)
+  const [lineHit, setLineHit] = useState(null) // {id: lineId, da: dự án, seq} vừa mở từ Dezbot
+  const lineHitRef = useRef(null)
+  const lineTimerRef = useRef(null)
+  useEffect(() => () => {
+    if (donTimerRef.current) clearTimeout(donTimerRef.current)
+    if (lineTimerRef.current) clearTimeout(lineTimerRef.current)
+  }, [])
   const [prodLine, setProdLine] = useState(null)
   const [addFor, setAddFor] = useState(null)
   const [foldTot, setFoldTot] = useState(() => !!foldGet_().totals)
@@ -147,21 +156,55 @@ export default function PurchaseTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poSeq])
 
-  /* Ý định từ thông báo: mở chi tiết phiếu (đọc lại mỗi lần tab được hiện) */
+  /* Ý định từ thông báo / Dezbot: mở chi tiết phiếu, cuộn tới đơn hoặc dòng NCC (đọc lại mỗi lần tab được hiện) */
   useEffect(() => {
     if (!visible) return
     const it = consumeIntent(TAB)
     if (it && it.dxDetail) { if (off('proposals')) toast('Bạn không có quyền xem phiếu đề xuất'); else setDxOpen(String(it.dxDetail)) }
-    if (it && it.donMo) { if (off('orders')) toast('Bạn không có quyền xem đơn đã gửi'); else setDonHit({ ma: String(it.donMo), da: ma }) }
+    if (it && it.donMo) {
+      if (off('orders')) toast('Bạn không có quyền xem đơn đã gửi')
+      else setDonHit({ ma: String(it.donMo), da: it.maDA || ma, seq: it.seq || Date.now() })
+    }
+    if (it && it.lineMo) {
+      setLineHit({ id: String(it.lineMo), da: it.maDA || ma, seq: it.seq || Date.now() })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, visN])
   useEffect(() => {
     if (!donHit || don.ma !== donHit.da || don.loading) return
-    if (donHitRef.current) donHitRef.current.scrollIntoView({ block: 'center' })
-    else { toast('Không tìm thấy đơn ' + donHit.ma + ' trong dự án này (có thể đã bị xoá)'); setDonHit(null) }
+    if (donHitRef.current) {
+      donHitRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setDonPulse(false)
+      requestAnimationFrame(() => setDonPulse(true))
+      if (donTimerRef.current) clearTimeout(donTimerRef.current)
+      donTimerRef.current = setTimeout(() => setDonPulse(false), 3600)
+    } else {
+      toast('Không tìm thấy đơn ' + donHit.ma + ' trong dự án này (có thể đã bị xoá)')
+      setDonHit(null)
+    }
     // chỉ chạy khi mở đơn khác hoặc danh sách đơn vừa tải xong
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [donHit, don.ma, don.loading])
+  useEffect(() => {
+    if (!visible || !lineHit || lineHit.da !== ma) return
+    const line = (lines || []).find(l => l.lineId === lineHit.id)
+    if (!line) {
+      toast('Không tìm thấy dòng trong dự án này')
+      setLineHit(null)
+      return
+    }
+    if (hmNode && !mhLines_(lines, hmNode).some(l => l.lineId === lineHit.id)) {
+      setHmNode('')
+      return
+    }
+    const raf = requestAnimationFrame(() => {
+      if (lineHitRef.current) lineHitRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+    if (lineTimerRef.current) clearTimeout(lineTimerRef.current)
+    lineTimerRef.current = setTimeout(() => setLineHit(null), 3600)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, lineHit && lineHit.seq, lineHit && lineHit.id, lineHit && lineHit.da, ma, hmNode, lines])
 
   /* dxResolve (muahang.js:383-391): từ tab Mua hàng thì tải lại phiếu của dự án */
   const dxResolve = async (m, approve) => {
@@ -477,7 +520,8 @@ export default function PurchaseTab() {
               onPayChia={k => { if (payLock(g.ncc)) return; payAll()[g.ncc] = mhPayChia_(mhTot_(g.items, vatOf(g)), k); paySave() }}
               onPaySend={() => sendPay(g)} busy={busy} canSend={canC}
               onSend={() => send(g)} onSendDx={() => sendDx(g)} onMh={setMh} onAddRow={canC ? () => setAddFor(g) : null}
-              ex={mhExOf_(mhEx, g.ncc)} onEx={p => exSave(g.ncc, p)} />
+              ex={mhExOf_(mhEx, g.ncc)} onEx={p => exSave(g.ncc, p)}
+              hitLineId={lineHit && lineHit.da === ma ? lineHit.id : ''} hitLineRef={lineHitRef} />
           ))}
           {!groups.length && (
             <div className="qs-card qs-po-empty">Chưa có sản phẩm trong hạng mục này.<br />Vào tab <b>Bóc tách</b> thêm sản phẩm trước.</div>
@@ -530,7 +574,7 @@ export default function PurchaseTab() {
                 const hit = !!donHit && donHit.da === ma && donHit.ma === d.maDon
                 const buoc = d.trangThai === 'Đã duyệt' ? 'Đã đặt hàng' : (d.trangThai === 'Đã đặt hàng' ? 'Đã nhận hàng' : '')
                 return (
-                  <div key={d.maDon} ref={hit ? donHitRef : undefined} className={'qs-po-order' + (hit ? ' hit' : '')}>
+                  <div key={d.maDon} ref={hit ? donHitRef : undefined} className={'qs-po-order' + (hit ? ' hit' + (donPulse ? ' pulse' : '') : '')}>
                     <div><b>{d.maDon}</b><span className={`qs-po-tt ${MH_TT[d.trangThai] || ''}`}>{d.trangThai || ''}</span></div>
                     <small>{d.ncc} · {(d.items || []).length} SP{noGia || anTong_(d) ? '' : ' · ' + money(d.tongCong) + ' đ'}{d.ngayGui ? ' · ' + fmtDate(d.ngayGui) : ''}</small>
                     <div className="qs-po-order-meta">
@@ -618,7 +662,7 @@ function VatSelfInput({ onPick }) {
    thêm / đổi tên / xoá cột tự đặt (nhập chữ từng dòng; gửi kèm đơn trong ô khu vực), ghi chú riêng cho NCC. Lưu ở projData.mhExtra[ncc] (ex / onEx). */
 const COT = ['anh', 'dvt', 'sl', 'donGia', 'thanhTien', 'dxGiam', 'giamGiaNcc', 'thanhTienCK', 'ngayCanDat', 'tienDo']
 function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onProd, onDisc, onDiscAll, onDx, onDxAll, pay, payOpen, onPayToggle,
-  onPaySet, onPayAdd, onPayDel, onPayChia, onPaySend, busy, onSend, onSendDx, ex, onEx, onMh, onAddRow, canSend = true, noGia }) {
+  onPaySet, onPayAdd, onPayDel, onPayChia, onPaySend, busy, onSend, onSendDx, ex, onEx, onMh, onAddRow, canSend = true, noGia, hitLineId, hitLineRef }) {
   const ncc = g.ncc, items = g.items
   /* Cột được xem (mục nhỏ của quyền); hàng / cột thêm tay bị bỏ thì không hiện nhưng vẫn nằm trong tổng và đơn gửi */
   const C = {}
@@ -696,8 +740,9 @@ function SupplierCard({ g, gi, vatPct, projVat, onVat, on, dons, onToggle, onPro
     const sub2 = [G.viTri.length > 1 ? (G.viTri.length + ' vị trí: ' + G.viTri.join(', ')) : (G.viTri[0] || ''), l.thuongHieu]
       .map(x => String(x || '').trim()).filter(Boolean).join(' · ')
     const src = String(l.hinhAnh || '').split('\n')[0] ? imgSrc1_(l.hinhAnh) : ''
+    const isHit = !!hitLineId && mhIds_(G.ids).includes(hitLineId)
     return (
-      <tr key={G.ids}>
+      <tr key={G.ids} ref={isHit ? hitLineRef : undefined} className={isHit ? 'qs-po-row-hit' : undefined}>
         <td className="c no">{(gi + 1) + '.' + (i + 1)}</td>
         {C.anh && <td className="c"><ProductThumb className="qs-po-thumb-img" product={l} size={36} src={src} /></td>}
         <td className="prod">

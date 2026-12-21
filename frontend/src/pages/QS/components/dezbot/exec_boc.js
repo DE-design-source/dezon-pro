@@ -50,5 +50,5 @@ registerExecutor('boc.them', async t => {
   const st = getState()
   const node = t.nhom || String(prodNode_(p, st.node, false) || st.node || '')
   const { r, toasts } = await withToasts(() => addProdObj(p, { sl: Number(t.soLuong) || 1, floor: t.tang || '', node }))
-  return r ? { ok: true, n: 1 } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
+  return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: t.tang || '', merged: !!r.merged } } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
 })

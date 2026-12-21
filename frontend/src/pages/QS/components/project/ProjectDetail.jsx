@@ -110,13 +110,13 @@ const spvGet = () => { try { const v = localStorage.getItem(SPV_LS); return SP_V
 
 /* Khối Nhu cầu / Hiện trạng / Ghi chú: khung thẻ, tách đoạn theo dòng trống; chữ dài (bài giới thiệu dự án) thu gọn còn ~5 dòng + Xem thêm */
 const INTRO_LONG = 480
-function IntroBlock({ title, text }) {
+function IntroBlock({ title, text, fieldKey, hit }) {
   const t = s_(text)
   const long = t.length > INTRO_LONG
   const [open, setOpen] = useState(false)
   const paras = t.split(/\n\s*\n|\n/).map(s_).filter(Boolean)
   return (
-    <section className={'qs-pd-intro' + (long && !open ? ' clamp' : '')}>
+    <section data-pd-field={fieldKey || undefined} className={'qs-pd-intro' + (long && !open ? ' clamp' : '') + (hit ? ' qs-pd-hit' : '')}>
       <h3><Icon name="fileText" size={15} /> {title}</h3>
       <div className="tx">{paras.map((x, i) => <p key={i}>{x}</p>)}</div>
       {long && <button type="button" className="more" onClick={() => setOpen(!open)}>{open ? 'Thu gọn' : 'Xem thêm'}<Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} /></button>}
@@ -124,10 +124,16 @@ function IntroBlock({ title, text }) {
   )
 }
 
-export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }) {
+export default function ProjectDetail({ p, projects, locate, onLocateDone, onBack, onOpenBoc, onOpen }) {
   const [lines, setLines] = useState(null)
   const [err, setErr] = useState('')
   const [tab0, setTab] = useState('info')
+  const pdRef = useRef(null)
+  const ycRef = useRef(null)
+  const [hitFields, setHitFields] = useState(() => new Set())
+  const [hitYc, setHitYc] = useState(false)
+  const hitTimerRef = useRef(null)
+  useEffect(() => () => { if (hitTimerRef.current) clearTimeout(hitTimerRef.current) }, [])
   /* Phân quyền N21 cấp 4 (QS > Danh sách dự án): tab con, Thông tin nâng cao, điện thoại, tiền */
   const off = useItemOff()
   /* Dự án của Dezon được chia sẻ (ro): chỉ xem, không sửa / tải lên / gửi yêu cầu sửa; phần không được chia sẻ thì ẩn hẳn:
@@ -218,6 +224,38 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     r => setYc({ canApprove: !!(r && r.canApprove), items: (r && r.items) || [], err: '' }),
     e => setYc(y => ({ ...y, items: [], err: String((e && e.message) || e) })))
   useEffect(() => { setEditing(false); setF(null); if (!ro) loadYc(); else setYc({ canApprove: false, items: [], err: '' }) }, [p.maDA, ro])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!locate || !locate.seq) return
+    const fields = Array.isArray(locate.fields) ? locate.fields : []
+    setTab('info')
+    if (locate.pending && !ro) loadYc()
+    if (advOn && !fold.advOpen && INFO_ROWS.some(r => r[1] && fields.includes(r[1]))) {
+      setFoldSt(prev => { const n = { ...prev, advOpen: true }; foldSet(n); return n })
+    }
+    setHitFields(new Set(fields))
+    setHitYc(!!locate.pending)
+    if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
+    hitTimerRef.current = setTimeout(() => { setHitFields(new Set()); setHitYc(false) }, 3600)
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        let el = null
+        if (locate.pending && ycRef.current) el = ycRef.current
+        if (!el && pdRef.current) {
+          for (const fk of fields) {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(fk) : String(fk).replace(/"/g, '\\"')
+            const found = pdRef.current.querySelector('[data-pd-field="' + esc + '"]')
+            if (found) { el = found; break }
+          }
+        }
+        if (!el) el = pdRef.current
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        if (onLocateDone) onLocateDone()
+      })
+    })
+    return () => { cancelAnimationFrame(raf1); if (raf2) cancelAnimationFrame(raf2) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locate && locate.seq, p.maDA])
   async function resolveYc(r, approve) {
     let lyDo = ''
     if (!approve) {
@@ -350,7 +388,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     }
     if (added.length) { await saveBoq([...(boq || []), ...added]); toast('Đã thêm ' + added.length + ' file BOQ') }
   }
-  const intro = [['Giới thiệu dự án', p.gioiThieu], ['Nhu cầu', p.nhuCau], ['Hiện trạng', p.hienTrang], ['Ghi chú', p.ghiChu]].filter(x => s_(x[1]))
+  const intro = [['Giới thiệu dự án', 'gioiThieu', p.gioiThieu], ['Nhu cầu', 'nhuCau', p.nhuCau], ['Hiện trạng', 'hienTrang', p.hienTrang], ['Ghi chú', 'ghiChu', p.ghiChu]].filter(x => s_(x[2]))
 
   /* 1 ô của lưới thông tin: xem = giá trị (trống -> "—"), sửa = ô nhập. Trạng thái hiện dạng nhãn, Tiến độ có thanh */
   const kvItem = r => {
@@ -362,7 +400,8 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     if (v && r[2] === 'tt') body = <span className="pill">{v}</span>
     if (v && HS_LINK[k]) body = <button type="button" className="qs-pd-hs" title="Mở hồ sơ ở trang Đơn vị thiết kế" onClick={() => showTab('dsntk', { loai: HS_LINK[k], ten: v })}>{v}<Icon name="arrowRight" size={12} /></button>
     if (v && r[2] === 'pct') body = <span className="prog"><span className="tr"><i style={{ width: Math.min(100, Math.max(0, Number(p.tienDo) || 0)) + '%' }} /></span><b>{v}</b></span>
-    return <div key={r[0]} className={'kv' + (wide ? ' wide' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
+    const isHit = !!(k && hitFields.has(k))
+    return <div key={r[0]} data-pd-field={k || undefined} className={'kv' + (wide ? ' wide' : '') + (isHit ? ' qs-pd-hit' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
   }
   const advRows = (editing ? INFO_ROWS : INFO_ROWS.filter(r => r[3] !== 'edit')).filter(r => hideF.indexOf(r[1]) < 0)
   const advFilled = advRows.filter(r => infoVal(r) && !(r[2] === 'tt' && !s_(p.trangThai)) && !(r[2] === 'pct' && !(Number(p.tienDo) > 0))).length
@@ -376,7 +415,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     tongOn && ['Tổng báo giá', lines == null ? '…' : anN ? <span title={AN_TONG_TIP(anN)}>—</span> : tong > 0 ? money(tong) + ' đ' : '—'],
   ].filter(Boolean)
   return (
-    <div className="qs-pd">
+    <div ref={pdRef} className="qs-pd">
       <header className="qs-pd-band">
         <button type="button" className="qs-pd-back" onClick={onBack} title="Quay lại Danh sách dự án"><Icon name="arrowLeft" size={15} /><span className="lb">Danh sách dự án</span></button>
         <div className="qs-pd-bt">
@@ -419,7 +458,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
       )}
 
       {yc.items.length > 0 && (
-        <section className="qs-pd-yc">
+        <section ref={ycRef} className={'qs-pd-yc' + (hitYc ? ' qs-pd-hit' : '')}>
           <div className="h"><Icon name="clock" size={15} /><b>{yc.items.length} yêu cầu sửa đang chờ duyệt</b>
             {!yc.canApprove && <span>Thông tin bên dưới vẫn là bản cũ cho tới khi được duyệt</span>}</div>
           {yc.items.map(r => (
@@ -482,7 +521,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                 <label key={r[1]}><h3>{r[0]}</h3><textarea value={f[r[1]]} onChange={setFld(r[1])} placeholder={r[2]} /></label>
               ))}
             </div>
-          ) : intro.length ? intro.map(x => <IntroBlock key={x[0]} title={x[0]} text={x[1]} />)
+          ) : intro.length ? intro.map(x => <IntroBlock key={x[1]} fieldKey={x[1]} title={x[0]} text={x[2]} hit={hitFields.has(x[1])} />)
             : <div className="qs-pd-empty">{ro ? 'Chưa có phần giới thiệu dự án.' : <>Chưa có phần giới thiệu (Giới thiệu dự án / Nhu cầu / Hiện trạng / Ghi chú) — bấm {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'} để nhập.</>}</div>}
         </div>
       )}

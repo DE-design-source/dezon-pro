@@ -52,7 +52,7 @@ const btMode = () => (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet')
    ("Của tôi" lưu theo tài khoản), Excel du-an-<maDA>.xlsx. Ô sửa dùng chung với Bóc tách (useLinesSheet({hm})). */
 export default function ProjectsTab() {
   const qs = useQs()
-  const { cur, lines, products, projData, hmNode, setHmNode, mutate, toast, navigate, status } = qs
+  const { cur, lines, products, projData, hmNode, setHmNode, mutate, toast, navigate, status, consumeIntent } = qs
   const visible = qs.panelVisible(TAB)
   /* Phân quyền N21: QS > Dự án > Sửa / Xuất (thêm / xoá dòng, sửa thông tin dự án: state/qsGuard.js) */
   const qsCan = useQsCan()
@@ -90,10 +90,22 @@ export default function ProjectsTab() {
   const [pop, setPop] = useState(null)
   const [xls, setXls] = useState(false)
   const [flash, setFlash] = useState(null)
+  const [locateLine, setLocateLine] = useState(null)
+  const [hitRowId, setHitRowId] = useState('')
+  const hitTimerRef = useRef(null)
+  useEffect(() => () => { if (hitTimerRef.current) clearTimeout(hitTimerRef.current) }, [])
   const [imgView, setImgView] = useState('')
   const [xemSP, setXemSP] = useState(null)        // xem nhanh SP của 1 dòng (ảnh lớn + thông số), bấm ảnh dòng để mở
 
   useEffect(() => { if (visible) setViewState(btMode()) }, [visible, seq])
+  useEffect(() => {
+    if (!visible) return
+    const it = consumeIntent(TAB)
+    if (it && it.locateLine && it.locateLine.lineId) {
+      setLocateLine({ lineId: String(it.locateLine.lineId), seq: it.locateLine.seq || Date.now() })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, seq])
   function setView(v) {
     if (v === view) return
     setViewState(v); lsSet('qs_bt_mode', v === 'plain' ? 'cu' : 'moi')
@@ -141,7 +153,7 @@ export default function ProjectsTab() {
   const tickSet = useMemo(() => new Set(ticks), [ticks])
   const tickLines = useMemo(() => (ticks.length ? lines.filter(l => tickSet.has(l.lineId)) : []), [lines, ticks, tickSet])
   const shownIds = useMemo(() => (plain ? dg.order.reduce((a, g) => (closed.has(g) ? a : a.concat(dg.groups[g].map(l => l.lineId))), []) : []), [plain, dg, closed])
-  const rowClass = e => (plain && e.type === 'item' && tickSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '')
+  const rowClass = e => (e.type === 'item' ? (plain && tickSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '') + (e.r.lineId === hitRowId ? ' qs-bd-row-hit' : '') : '')
   const toggleGroup = useCallback(id => setClosed(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }), [])
 
   /* Ô vẽ riêng: tên tầng ở cột dữ liệu đầu tiên (Bảng thường: kèm "Tổng tầng", duan.js:99), ô tick STT (Bảng thường), ảnh, tài liệu */
@@ -207,6 +219,39 @@ export default function ProjectsTab() {
     </>
   )
   const flashTo = id => setFlash(f => ({ rowId: id, text: null, mark: true, n: (f ? f.n : 0) + 1 }))
+  useEffect(() => {
+    if (!visible || !locateLine) return
+    const line = (lines || []).find(l => l.lineId === locateLine.lineId)
+    if (!line) {
+      toast('Không tìm thấy dòng trong dự án này')
+      setLocateLine(null)
+      return
+    }
+    if (hmNode && !scope.some(l => l.lineId === line.lineId)) {
+      setHmNode('')
+      return
+    }
+    if (q && !visibleLines.some(l => l.lineId === line.lineId)) {
+      setQ('')
+      return
+    }
+    const fid = line.tang || CHUA_PHAN_TANG
+    if (closed.has(fid)) {
+      setClosed(s => { const n = new Set(s); n.delete(fid); return n })
+      return
+    }
+    flashTo(line.lineId)
+    setHitRowId(line.lineId)
+    if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
+    hitTimerRef.current = setTimeout(() => setHitRowId(curId => (curId === line.lineId ? '' : curId)), 3600)
+    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(line.lineId) : line.lineId.replace(/"/g, '\\"')
+    requestAnimationFrame(() => {
+      const tr = sheetBox.current && sheetBox.current.querySelector('tr[data-row="' + esc + '"]')
+      if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    })
+    setLocateLine(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, locateLine, lines, scope, visibleLines, hmNode, q, closed])
   /* Bảng thường: hàng đầu khối công cụ "Công cụ bảng" (pgColFrame_ chiphi.js:47-61: 2 nút pgToolsHtml_ + nút gập qs_fold.tools;
      gập thì chỉ còn hàng này, index.html:6260-6264). Bảng tính không có hàng này: 2 nút nằm trên thanh bảng tính */
   const toolHr = () => (

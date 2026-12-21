@@ -87,8 +87,9 @@ const pad2 = n => (n < 10 ? '0' : '') + n
    dòng lệch danh mục, cập nhật giá, sheet Nhân công / Vật tư), app.js (cây hạng mục, bộ cột, % LN nhanh, VAT), bangtinh.js (btFmt, Excel). */
 export default function BreakdownTab() {
   const qs = useQs()
-  const { cur, lines, products, node, setNode, setHmNode, mutate, navigate, toast, confirm } = qs
+  const { cur, lines, products, node, setNode, setHmNode, mutate, navigate, toast, confirm, consumeIntent } = qs
   const visible = qs.panelVisible('boc')
+  const bocVisSeq = qs.visibleSeq('boc')
   const isPT = node === '3.1'
   /* Phân quyền N21: QS > Bóc tách > Thêm / Sửa / Xoá / Xuất (ghi dòng còn được chặn ở state/qsGuard.js) */
   const qsCan = useQsCan()
@@ -102,6 +103,24 @@ export default function BreakdownTab() {
   // ô ẩn theo người tạo / giá theo NCC: không sửa; dòng bị ẩn giá cũng không đổi NCC / thương hiệu / mã SP (máy chủ 403)
   const catSua = (k, l) => (!qsHasCats('boc') || colEditableAt('boc', k, l && l.nhom)) && !cellAn(l, k) && !cellKhoaChu(l, k)
   const nodeAn = !lineVisible('boc', node)   // đề mục đang chọn bị ẩn (Phần thô 3.1: không hiện bảng ước tính)
+  /* Ý định nhảy tới sản phẩm hoặc dòng bóc tách từ Dezbot */
+  useEffect(() => {
+    if (!visible) return
+    const it = consumeIntent('boc')
+    if (!it) return
+    if (it.locateSp) {
+      setCatalogOpen(true)
+      if (it.locateSp.node && it.locateSp.node !== node) {
+        setNode(it.locateSp.node)
+        setHmNode(it.locateSp.node, 'boc')
+      }
+      setLocateSp(it.locateSp)
+    }
+    if (it.locateLine && it.locateLine.lineId) {
+      setLocateLine({ lineId: String(it.locateLine.lineId), seq: it.locateLine.seq || Date.now() })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, bocVisSeq])
   /* Đề mục đang chọn (S.node: qs_hm đã lưu, mặc định 3.2.6.1) bị ẩn ở Bóc tách: khi mở tab / quyền đổi chuyển sang hạng mục đầu tiên
      xem được có dòng (không có thì hạng mục đầu tiên xem được). Không ghi qs_hm, không thêm chip gần đây như chọn tay */
   useEffect(() => {
@@ -156,6 +175,12 @@ export default function BreakdownTab() {
   const [detailSel, setDetail] = useState(null)
   const detail = coInfo ? detailSel : null
   const [detailSl, setDetailSl] = useState(null)
+  const [locateSp, setLocateSp] = useState(null)   // {key, node, seq}: cuộn & highlight sản phẩm trong cột danh mục từ Dezbot
+  const [locateLine, setLocateLine] = useState(null) // {lineId, seq}: cuộn & highlight dòng bóc tách từ Dezbot
+  const [hitRowId, setHitRowId] = useState('')
+  const hitTimerRef = useRef(null)
+  const sheetWrapRef = useRef(null)
+  useEffect(() => () => { if (hitTimerRef.current) clearTimeout(hitTimerRef.current) }, [])
   const [flash, setFlash] = useState(null)
   const [sortSel, setSort] = useState(NO_SORT)
   const [colFilterSel, setColFilter] = useState({})
@@ -283,6 +308,51 @@ export default function BreakdownTab() {
   /* ---- Thêm sản phẩm / dòng ---- */
   const flashTo = useCallback((rowId, mark = true) => setFlash(f => ({ rowId, text: null, mark, n: (f ? f.n : 0) + 1 })), [])
   const expandFloor = useCallback(fid => facade.patch(gs => (gs.some(g => g.id === fid && g.collapsed) ? gs.map(g => (g.id === fid ? { ...g, collapsed: false } : g)) : gs)), [facade])
+  useEffect(() => {
+    if (!visible || !locateLine) return
+    const line = bocLines.find(l => l.lineId === locateLine.lineId)
+    if (!line) {
+      toast('Không tìm thấy dòng trong bảng Bóc tách (có thể đã bị xoá hoặc hạng mục bị ẩn)')
+      setLocateLine(null)
+      return
+    }
+    const targetNode = String(line.nhom || '')
+    const sameNode = targetNode === node || targetNode.indexOf(node + '.') === 0
+    if (targetNode && !sameNode) {
+      setNode(targetNode)
+      setHmNode(targetNode, 'boc')
+      return
+    }
+    if (sheetF && tkSheetOf_(line) !== sheetF) {
+      setSheetSel('')
+      lsSet('qs_sheet', '')
+      return
+    }
+    if (colFilterKeys.length && basePred && !basePred(line)) {
+      setColFilter({})
+      return
+    }
+    const fid = line.tang || CHUA_PHAN_TANG
+    if (groups.some(g => g.id === fid && g.collapsed)) {
+      expandFloor(fid)
+      return
+    }
+    if (!dispFlat.some(e => e.type === 'item' && e.r.lineId === line.lineId)) {
+      setLocateLine(null)
+      return
+    }
+    flashTo(line.lineId, true)
+    setHitRowId(line.lineId)
+    if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
+    hitTimerRef.current = setTimeout(() => setHitRowId(curId => (curId === line.lineId ? '' : curId)), 3600)
+    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(line.lineId) : line.lineId.replace(/"/g, '\\"')
+    requestAnimationFrame(() => {
+      const tr = sheetWrapRef.current && sheetWrapRef.current.querySelector('tr[data-row="' + esc + '"]')
+      if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    })
+    setLocateLine(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, locateLine, node, bocLines, dispFlat, sheetF, colFilterKeys.length, groups])
   async function addProduct(product, opts = {}) {
     if (!product) return
     const floor = opts.tang != null ? opts.tang : targetFloor
@@ -508,7 +578,7 @@ export default function BreakdownTab() {
     if (r.sl0 && okCol.has('soLuong') && cellOk('boc', l, 'soLuong') && !(Number(l.soLuong) || 0)) s += ' cf-grey'
     return s
   }
-  const rowClass = e => (e.type === 'item' ? cfClass(e.r) + (selSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '') : '')
+  const rowClass = e => (e.type === 'item' ? cfClass(e.r) + (selSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '') + (e.r.lineId === hitRowId ? ' qs-bd-row-hit' : '') : '')
 
   /* ---- Chọn dòng cho thanh hàng loạt (tkSelClick_ / tkSelAllVisible_ / tkClearSel / tkSelPrune_ boc.js:914-949) ---- */
   const shownIds = dispItems.map(x => x.r.lineId)
@@ -852,6 +922,7 @@ export default function BreakdownTab() {
               onAdd={(product, opts) => addProduct(product, opts || {})} noAdd={!canC}
               onOpen={(product, opts) => { setDetail(product); setDetailSl((opts && opts.sl) || null) }}
               activeId={detail ? String(detail.recordId || detail.ma) : null}
+              locateSp={locateSp}
               dragId={dragProduct ? String(dragProduct.recordId || dragProduct.ma) : null}
               onDragProduct={onDragProduct}
               onDragEnd={endDragProduct}
@@ -914,6 +985,7 @@ export default function BreakdownTab() {
           {isPT && nodeAn ? <div className="qs-card qs-bd-sheet"><div className="qs-tk-empty"><Icon name="layers" size={30} /><b>Bạn chưa được cấp quyền xem hạng mục này</b><span>Chọn hạng mục khác ở ô Hạng mục phía trên.</span></div></div>
             : isPT ? <PhanThoPanel tools={catalogOpen || !coHist ? null : recentTool} toolsSlot={toolSlot} view={view} /> : (
             <div
+              ref={sheetWrapRef}
               className={`qs-card qs-bd-sheet${dragProduct ? ' drop-active' : ''}${full ? ' full' : ''}`}
               style={{ ...(grpH ? { '--qs-grp-h': grpH + 'px' } : null), ...(headH ? { '--qs-head-h': headH + 'px' } : null) }}
               onDragOver={onDragOver}

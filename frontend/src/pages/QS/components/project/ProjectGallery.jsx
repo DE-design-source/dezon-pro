@@ -104,13 +104,21 @@ export default function ProjectGallery() {
 
   /* Bấm thẻ = trang chi tiết dự án (ProjectDetail); nút "Mở ở Bóc tách" trong trang chi tiết mới chuyển dự án + tab */
   const [detail, setDetail] = useState('')
+  const [detailLocate, setDetailLocate] = useState(null)
   const dp = detail ? (projects || []).find(x => x.maDA === detail) : null
   const showDetail = ma => { setDetail(ma); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
-  // Trang khác (Nhà cung cấp > Dự án đang dùng) mở thẳng chi tiết 1 dự án: showTab('dsduan', { detail: maDA })
+  // Trang khác (Nhà cung cấp > Dự án đang dùng) / Dezbot mở thẳng chi tiết 1 dự án: showTab('dsduan', { detail: maDA, locateFields?, pending?, seq? })
   const dsVis = visibleSeq('dsduan')
   useEffect(() => {
     const it = consumeIntent('dsduan')
-    if (it && it.detail) showDetail(String(it.detail))
+    if (it && it.detail) {
+      showDetail(String(it.detail))
+      if ((it.locateFields && it.locateFields.length) || it.pending) {
+        setDetailLocate({ fields: it.locateFields || [], pending: !!it.pending, seq: it.seq || Date.now() })
+      } else {
+        setDetailLocate(null)
+      }
+    }
   }, [dsVis]) // eslint-disable-line react-hooks/exhaustive-deps
   async function openProject(x) {
     if (!sharedPart(x, 'boc')) return   // dự án Dezon không chia sẻ bảng bóc tách: chỉ xem trang chi tiết
@@ -122,7 +130,7 @@ export default function ProjectGallery() {
   const moreRef = useRef(null)
   useMoreOnScroll(moreRef, () => setLim(l => l + PAGE), [lim, shown.length > lim, vis, detail, creating])
   if (creating) return <ProjectCreate onBack={() => setCreating(false)} onCreated={p => { setCreating(false); showDetail(p.maDA) }} onOpen={ma => { setCreating(false); showDetail(ma) }} />
-  if (dp) return <ProjectDetail p={dp} projects={projects} onBack={() => { dropStat_(detail); setDetail(''); setRv(v => v + 1) }} onOpenBoc={openProject} onOpen={x => showDetail(x.maDA)} />
+  if (dp) return <ProjectDetail p={dp} projects={projects} locate={detailLocate} onLocateDone={() => setDetailLocate(null)} onBack={() => { setDetailLocate(null); dropStat_(detail); setDetail(''); setRv(v => v + 1) }} onOpenBoc={openProject} onOpen={x => { setDetailLocate(null); showDetail(x.maDA) }} />
   return (
     <div className="qs-pg">
       <div className="qs-pg-head">
