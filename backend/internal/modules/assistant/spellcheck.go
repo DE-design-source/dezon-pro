@@ -21,9 +21,34 @@ import (
 )
 
 const (
-	spellcheckTimeout    = 90 * time.Second
-	spellcheckMaxMissing = 30
+	spellcheckTimeout      = 90 * time.Second
+	spellcheckMaxMissing   = 500
+	spellcheckMaxSpecCache = 64
 )
+
+func (s *Service) getCachedSpec(sig string) *extractionSpec {
+	if sig == "" {
+		return nil
+	}
+	s.specMu.Lock()
+	defer s.specMu.Unlock()
+	if s.specCache == nil {
+		return nil
+	}
+	return s.specCache[sig]
+}
+
+func (s *Service) putCachedSpec(sig string, spec *extractionSpec) {
+	if sig == "" || spec == nil {
+		return
+	}
+	s.specMu.Lock()
+	defer s.specMu.Unlock()
+	if s.specCache == nil || len(s.specCache) >= spellcheckMaxSpecCache {
+		s.specCache = map[string]*extractionSpec{}
+	}
+	s.specCache[sig] = spec
+}
 
 func callExtractJSON(ctx context.Context, ai AIClient, system, prompt string) (string, error) {
 	rep, err := ai.Chat(ctx, "", system, []gemini.Message{{Role: gemini.RoleUser, Text: prompt}}, nil,
@@ -66,8 +91,8 @@ func diffsToAny(list []spellDiff) []any {
 			"field", d.Key,
 			"label", d.Label,
 			"kind", d.Kind,
-			"db", clip(d.DBVal, maxPropStr),
-			"excel", clip(d.ExcelVal, maxPropStr),
+			"db", clip(d.DBVal, spellcheckMaxCellRunes),
+			"excel", clip(d.ExcelVal, spellcheckMaxCellRunes),
 			"editable", d.Editable,
 		)
 	}
@@ -124,34 +149,66 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 	note := clean(in.Note, 300)
 	warnings := append([]string{}, wb.Warnings...)
 	var extracted []excelProduct
-	chunksUsed := 0
+	specBySig := map[string]*extractionSpec{}
+	aiCalls := 0
 	for _, sh := range wb.Sheets {
-		chunks := formatSheetChunks(sh)
-		for _, ch := range chunks {
-			if chunksUsed >= spellcheckMaxChunks {
-				warnings = append(warnings, "File quá dài: chỉ trích xuất tối đa "+strconv.Itoa(spellcheckMaxChunks)+" phần đầu")
+		// Đường nhanh 0-token: nhận diện bảng cột chuẩn (lõi + toàn bộ 7 ngành specs.*)
+		if std := matchStandardSheetSpec(sh); std != nil {
+			extracted = append(extracted, applyExtractionSpec(sh, std, &warnings)...)
+			continue
+		}
+		sig := sheetHeaderSig(sh)
+		spec, cached := specBySig[sig]
+		if !cached && sig != "" {
+			if sc := s.getCachedSpec(sig); sc != nil {
+				spec, cached = sc, true
+				specBySig[sig] = sc
+			}
+		}
+		if sig == "" || !cached {
+			if aiCalls >= spellcheckMaxRuleCalls {
+				warnings = append(warnings, "File có nhiều mẫu bảng khác nhau, chỉ phân tích tối đa "+strconv.Itoa(spellcheckMaxRuleCalls)+" mẫu đầu")
 				break
 			}
-			chunksUsed++
-			prompt := ch
+			aiCalls++
+			sample := formatSheetSample(sh)
 			if note != "" {
-				prompt = "Ghi chú của người dùng: <<<" + note + ">>>\n\n" + ch
+				sample = "Ghi chú của người dùng: <<<" + note + ">>>\n\n" + sample
 			}
-			rawJSON, err := callExtractJSON(tctx, s.ai, spellcheckExtractSystem, prompt)
+			rawJSON, err := callExtractJSON(tctx, s.ai, spellcheckRuleSystem, sample)
 			if err != nil {
-				logger.Infof("assistant", "spellcheck uid=%v ct=%v model=%s chunks=%d ms=%d kq=loi_gemini",
-					a.UID, tenant.TenantID(ctx), s.ai.Model(), chunksUsed, time.Since(t0).Milliseconds())
+				logger.Infof("assistant", "spellcheck uid=%v ct=%v model=%s ai=%d ms=%d kq=loi_gemini",
+					a.UID, tenant.TenantID(ctx), s.ai.Model(), aiCalls, time.Since(t0).Milliseconds())
 				return nil, apperr.E(502, "Không gọi được Gemini: "+clip(err.Error(), 200))
 			}
-			rows, perr := parseExtractedJSON(rawJSON, sh.Name)
+			parsed, perr := parseExtractionSpec(rawJSON)
 			if perr != nil {
-				warnings = append(warnings, "Không đọc được JSON trích xuất ở sheet \""+clip(sh.Name, 40)+"\"")
+				// Fallback an toàn: bóc trực tiếp chunk đầu nếu AI trả JSON quy tắc không hợp lệ
+				warnings = append(warnings, "Sheet \""+clip(sh.Name, 40)+"\": không dựng được quy tắc tự động, chuyển sang trích xuất trực tiếp phần đầu")
+				chunks := formatSheetChunks(sh)
+				if len(chunks) > 0 {
+					fbPrompt := chunks[0]
+					if note != "" {
+						fbPrompt = "Ghi chú của người dùng: <<<" + note + ">>>\n\n" + fbPrompt
+					}
+					fbRaw, fbErr := callExtractJSON(tctx, s.ai, spellcheckExtractSystem, fbPrompt)
+					aiCalls++
+					if fbErr == nil {
+						if rows, rerr := parseExtractedJSON(fbRaw, sh.Name); rerr == nil {
+							extracted = append(extracted, rows...)
+						}
+					}
+				}
 				continue
 			}
-			extracted = append(extracted, rows...)
+			spec = parsed
+			if sig != "" {
+				specBySig[sig] = spec
+				s.putCachedSpec(sig, spec)
+			}
 		}
-		if chunksUsed >= spellcheckMaxChunks {
-			break
+		if spec != nil && !spec.SkipSheet {
+			extracted = append(extracted, applyExtractionSpec(sh, spec, &warnings)...)
 		}
 	}
 
@@ -203,7 +260,10 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 		}
 	}
 	if canEditTab && canEditSp {
-		buildSpellcheckProposals(tctx, t, outcome.Errors, dn)
+		if totalEdit := buildSpellcheckProposals(tctx, t, outcome.Errors, dn); totalEdit > maxPropRows*maxProps {
+			warnings = append(warnings, "Có "+strconv.Itoa(totalEdit)+" sản phẩm sửa được, đợt này tạo đề xuất cho "+
+				strconv.Itoa(maxPropRows*maxProps)+" sản phẩm đầu — áp dụng xong hãy quét lại để sửa tiếp")
+		}
 	}
 
 	// Chuyển kết quả thành JSON an toàn cho UI
@@ -272,6 +332,7 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 	summary := omap.Of(
 		"sheets", float64(len(wb.Sheets)),
 		"skippedHidden", float64(len(wb.SkippedHidden)),
+		"aiCalls", float64(aiCalls),
 		"extracted", float64(outcome.Extracted),
 		"matchedClean", float64(outcome.MatchedClean),
 		"withErrors", float64(len(outcome.Errors)),
@@ -284,8 +345,8 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 	)
 
 	reply := buildSpellcheckReply(in.FileName, outcome, nSpell, nFmt, nContent, len(t.props), len(wb.SkippedHidden))
-	logger.Infof("assistant", "spellcheck uid=%v ct=%v model=%s sheets=%d chunks=%d trich=%d loi=%d dx=%d ms=%d kq=ok",
-		a.UID, tenant.TenantID(ctx), s.ai.Model(), len(wb.Sheets), chunksUsed, outcome.Extracted,
+	logger.Infof("assistant", "spellcheck uid=%v ct=%v model=%s sheets=%d ai=%d trich=%d loi=%d dx=%d ms=%d kq=ok",
+		a.UID, tenant.TenantID(ctx), s.ai.Model(), len(wb.Sheets), aiCalls, outcome.Extracted,
 		len(outcome.Errors), len(t.props), time.Since(t0).Milliseconds())
 
 	return omap.Of(
@@ -308,7 +369,7 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 	), nil
 }
 
-func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorItem, dn spDeny) {
+func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorItem, dn spDeny) int {
 	type editEntry struct {
 		it        spellErrorItem
 		fs        []any
@@ -330,15 +391,26 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 			if !d.Editable {
 				continue
 			}
-			f, ok := spFieldByKey(d.Key)
-			if !ok || spFieldLocked(ctx, t, f) {
+			var f spField
+			if sf, ok := spFieldByKey(d.Key); ok {
+				f = sf
+			} else if d.Lark != "" && d.Col != "" {
+				def, dok := productColByCol(d.Col)
+				if !dok {
+					continue
+				}
+				f = spField{key: d.Key, nhan: d.Label, lark: d.Lark, col: d.Col, prop: def.Prop, item: def.Item}
+			} else {
 				continue
 			}
-			if an[f.prop] || ran[f.col] || khoa[f.prop] || rkhoa[f.col] {
+			if spFieldLocked(ctx, t, f) {
+				continue
+			}
+			if (f.prop != "" && (an[f.prop] || khoa[f.prop])) || ran[f.col] || rkhoa[f.col] {
 				continue
 			}
 			cur := spVal(p, f)
-			sau := clip(strings.TrimSpace(d.ExcelVal), maxPropStr)
+			sau := clip(strings.TrimSpace(d.ExcelVal), spellcheckMaxCellRunes)
 			if sau == "" || cur == sau {
 				continue
 			}
@@ -352,7 +424,7 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 		entries = append(entries, editEntry{it: it, fs: fs, chs: chs, isApprove: p.Val("daDuyet") == true})
 	}
 	if len(entries) == 0 {
-		return
+		return 0
 	}
 	for start := 0; start < len(entries) && len(t.props) < maxProps; start += maxPropRows {
 		end := start + maxPropRows
@@ -383,6 +455,7 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 		}
 		_, _ = t.offer(pr.exec(omap.Of("edits", edits)))
 	}
+	return len(entries)
 }
 
 func buildSpellcheckReply(fileName string, out *spellcheckOutcome, nSpell, nFmt, nContent, nProps, nHidden int) string {

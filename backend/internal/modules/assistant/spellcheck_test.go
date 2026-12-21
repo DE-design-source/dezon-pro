@@ -205,10 +205,35 @@ func TestSpellcheckMatchAndDiff(t *testing.T) {
 	})
 }
 
+func makeFlatTestXLSX(t *testing.T) []byte {
+	t.Helper()
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	f.SetSheetName("Sheet1", "SanPham")
+	_ = f.SetCellValue("SanPham", "A1", "Mã SP")
+	_ = f.SetCellValue("SanPham", "B1", "Tên sản phẩm")
+	_ = f.SetCellValue("SanPham", "C1", "Thương hiệu")
+	_ = f.SetCellValue("SanPham", "D1", "NCC")
+	_ = f.SetCellValue("SanPham", "A2", "SP01")
+	_ = f.SetCellValue("SanPham", "B2", "Đèn âm trần chuẩn")
+	_ = f.SetCellValue("SanPham", "C2", "Philips")
+	_ = f.SetCellValue("SanPham", "D2", "Bí mật NCC")
+	_ = f.SetCellValue("SanPham", "A3", "SP02")
+	_ = f.SetCellValue("SanPham", "B3", "Đèn kho chung chuẩn")
+	_ = f.SetCellValue("SanPham", "C3", "ADES")
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("ghi flat xlsx thử lỗi: %v", err)
+	}
+	return buf.Bytes()
+}
+
 func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
-	extracted := `{"products":[
-		{"row":2,"ma":"SP01","ten":"Đèn âm trần chuẩn","thuongHieu":"Philips","ncc":"Bí mật NCC"},
-		{"row":3,"ma":"SP02","ten":"Đèn kho chung chuẩn","thuongHieu":"ADES"}
+	ruleJSON := `{"skipSheet":false,"headerRow":1,"dataStartRow":2,"stopKeywords":[],"skipPrefixes":[],"columns":[
+		{"col":"A","field":"ma","mode":"direct"},
+		{"col":"B","field":"ten","mode":"direct"},
+		{"col":"C","field":"thuongHieu","mode":"direct"},
+		{"col":"D","field":"ncc","mode":"direct"}
 	]}`
 	data := &spellSpData{
 		fakeData: &fakeData{
@@ -222,11 +247,11 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 		},
 		canEdit: true,
 	}
-	in := SpellcheckInput{FileName: "test.xlsx", Data: makeTestXLSX(t)}
+	in := SpellcheckInput{FileName: "test.xlsx", Data: makeFlatTestXLSX(t)}
 
 	t.Run("thiếu quyền xem sanpham -> 403", func(t *testing.T) {
 		acc := &fakeAccess{noTab: map[string]bool{"sanpham": true}}
-		ai := &fakeAI{script: []*gemini.Reply{say(extracted)}}
+		ai := &fakeAI{script: []*gemini.Reply{say(ruleJSON)}}
 		svc := New(Deps{Access: acc, Products: data, AI: ai, Now: (&clock{}).now})
 		_, err := svc.SpellcheckExcel(ctxCo(), staff, in)
 		if code(err) != 403 {
@@ -234,13 +259,16 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 		}
 	})
 
-	t.Run("có quyền xem + sửa -> trả báo cáo, proposal chỉ gồm SP riêng, ẩn cột NCC bị deny", func(t *testing.T) {
+	t.Run("có quyền xem + sửa -> trả báo cáo, proposal chỉ gồm SP riêng, ẩn cột NCC bị deny (0 AI call)", func(t *testing.T) {
 		acc := &fakeAccess{denied: map[string]bool{"sanpham/nha_cung_cap": true}}
-		ai := &fakeAI{script: []*gemini.Reply{say(extracted)}}
+		ai := &fakeAI{script: []*gemini.Reply{say(ruleJSON)}}
 		svc := New(Deps{Access: acc, Products: data, AI: ai, Now: (&clock{}).now})
 		res, err := svc.SpellcheckExcel(ctxCo(), staff, in)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
+		}
+		if ai.calls != 0 {
+			t.Fatalf("expected 0 AI calls for standard flat sheet, got %d", ai.calls)
 		}
 		rawJSON, _ := omap.MarshalString(res)
 		if strings.Contains(rawJSON, "NCC ẨN") {
@@ -267,11 +295,14 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 		if len(jsval.AsArray(sc.Val("errors"))) != 2 {
 			t.Fatalf("expected 2 errors reported (including spChung), got %+v", sc.Val("errors"))
 		}
+		if sum := jsval.AsMap(sc.Val("summary")); sum.Val("aiCalls") != float64(0) {
+			t.Fatalf("expected summary.aiCalls=0 for standard sheet, got %v", sum.Val("aiCalls"))
+		}
 	})
 
 	t.Run("không có quyền sửa -> vẫn trả báo cáo, proposals rỗng", func(t *testing.T) {
 		acc := &fakeAccess{noAct: map[string]bool{"sanpham/edit": true}}
-		ai := &fakeAI{script: []*gemini.Reply{say(extracted)}}
+		ai := &fakeAI{script: []*gemini.Reply{say(ruleJSON)}}
 		svc := New(Deps{Access: acc, Products: data, AI: ai, Now: (&clock{}).now})
 		res, err := svc.SpellcheckExcel(ctxCo(), staff, in)
 		if err != nil {

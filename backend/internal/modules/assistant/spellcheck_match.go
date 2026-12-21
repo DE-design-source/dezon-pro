@@ -39,22 +39,23 @@ Chỉ trả về JSON hợp lệ theo đúng mẫu:
 {"products":[{"row":13,"ma":"","ten":"","thuongHieu":"","dongSanPham":"","nhomSanPham":"","ncc":"","dvt":"","congSuat":"","nhietDo":"","gocChieu":"","kichThuoc":"","mauSac":"","baoHanh":""}]}`
 
 type excelProduct struct {
-	Sheet       string   `json:"sheet"`
-	Row         int      `json:"row"`
-	Sources     []string `json:"-"`
-	Ma          string   `json:"ma"`
-	Ten         string   `json:"ten"`
-	ThuongHieu  string   `json:"thuongHieu"`
-	DongSanPham string   `json:"dongSanPham"`
-	NhomSanPham string   `json:"nhomSanPham"`
-	NCC         string   `json:"ncc"`
-	DVT         string   `json:"dvt"`
-	CongSuat    string   `json:"congSuat"`
-	NhietDo     string   `json:"nhietDo"`
-	GocChieu    string   `json:"gocChieu"`
-	KichThuoc   string   `json:"kichThuoc"`
-	MauSac      string   `json:"mauSac"`
-	BaoHanh     string   `json:"baoHanh"`
+	Sheet       string            `json:"sheet"`
+	Row         int               `json:"row"`
+	Sources     []string          `json:"-"`
+	Ma          string            `json:"ma"`
+	Ten         string            `json:"ten"`
+	ThuongHieu  string            `json:"thuongHieu"`
+	DongSanPham string            `json:"dongSanPham"`
+	NhomSanPham string            `json:"nhomSanPham"`
+	NCC         string            `json:"ncc"`
+	DVT         string            `json:"dvt"`
+	CongSuat    string            `json:"congSuat"`
+	NhietDo     string            `json:"nhietDo"`
+	GocChieu    string            `json:"gocChieu"`
+	KichThuoc   string            `json:"kichThuoc"`
+	MauSac      string            `json:"mauSac"`
+	BaoHanh     string            `json:"baoHanh"`
+	Extra       map[string]string `json:"-"`
 }
 
 func stripCodeFence(s string) string {
@@ -262,11 +263,28 @@ func dedupeExcelProducts(items []excelProduct) []excelProduct {
 					out[pos].Sources = append(out[pos].Sources, src)
 				}
 			}
+			for ek, ev := range it.Extra {
+				if ev == "" {
+					continue
+				}
+				if out[pos].Extra == nil {
+					out[pos].Extra = map[string]string{}
+				}
+				if out[pos].Extra[ek] == "" {
+					out[pos].Extra[ek] = ev
+				}
+			}
 			continue
 		}
 		idx[k] = len(out)
 		cp := it
 		cp.Sources = append([]string{}, it.Sources...)
+		if len(it.Extra) > 0 {
+			cp.Extra = make(map[string]string, len(it.Extra))
+			for ek, ev := range it.Extra {
+				cp.Extra[ek] = ev
+			}
+		}
 		out = append(out, cp)
 	}
 	return out
@@ -336,7 +354,9 @@ func classifySpecDiff(dbVal, exVal string) (bool, string) {
 // ───────────── đối chiếu 3 tầng ─────────────
 
 type spellDiff struct {
-	Key      string // khoá trong spFields (nếu sửa được qua sp.sua) hoặc tên trường chẩn đoán
+	Key      string // khoá trong spFields (nếu sửa được qua sp.sua) hoặc tên cột DB
+	Col      string // tên cột DB (raw)
+	Lark     string // nhãn cột PATCH /products/:key
 	Label    string
 	Kind     string // chinh_ta | dinh_dang | noi_dung
 	DBVal    string
@@ -455,37 +475,88 @@ func makeDBView(ctx context.Context, t *turn, p *omap.Map, dn spDeny) dbView {
 
 func firstVal(s string, _ bool) string { return s }
 
-func diffProduct(ex excelProduct, dv dbView) []spellDiff {
+func diffProduct(ctx context.Context, t *turn, ex excelProduct, dv dbView, dn spDeny) []spellDiff {
 	var diffs []spellDiff
-	addText := func(key, label, dbVal, exVal string, editable bool) {
+	addText := func(key, col, label, dbVal, exVal string, editable bool) {
 		if dv.hideField[key] || strings.TrimSpace(exVal) == "" {
 			return
 		}
 		if ok, kind := classifyFieldDiff(dbVal, exVal); ok {
-			diffs = append(diffs, spellDiff{Key: key, Label: label, Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: editable})
+			def, _ := productColByCol(col)
+			diffs = append(diffs, spellDiff{Key: key, Col: col, Lark: def.Lark, Label: label, Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: editable})
 		}
 	}
-	addSpec := func(key, label, dbVal, exVal string) {
+	addSpec := func(key, col, label, dbVal, exVal string) {
 		if dv.hideField[key] || strings.TrimSpace(exVal) == "" {
 			return
 		}
 		if ok, kind := classifySpecDiff(dbVal, exVal); ok {
-			diffs = append(diffs, spellDiff{Key: key, Label: label, Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: false})
+			def, _ := productColByCol(col)
+			diffs = append(diffs, spellDiff{Key: key, Col: col, Lark: def.Lark, Label: label, Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: false})
 		}
 	}
-	addText("ten", "Tên sản phẩm", dv.ten, ex.Ten, true)
-	addText("thuongHieu", "Thương hiệu", dv.thuongHieu, ex.ThuongHieu, true)
-	addText("dongSanPham", "Dòng sản phẩm", dv.dongSanPham, ex.DongSanPham, true)
-	addText("nhomSanPham", "Nhóm sản phẩm", dv.nhomSanPham, ex.NhomSanPham, true)
-	addText("ncc", "Nhà cung cấp", dv.ncc, ex.NCC, true)
-	addText("dvt", "Đơn vị tính", dv.dvt, ex.DVT, true)
-	addText("ma", "Mã sản phẩm", dv.ma, ex.Ma, false)
-	addSpec("congSuat", "Công suất", dv.congSuat, ex.CongSuat)
-	addSpec("nhietDo", "Nhiệt độ màu", dv.nhietDo, ex.NhietDo)
-	addSpec("gocChieu", "Góc chiếu", dv.gocChieu, ex.GocChieu)
-	addSpec("kichThuoc", "Kích thước", dv.kichThuoc, ex.KichThuoc)
-	addSpec("mauSac", "Màu sắc", dv.mauSac, ex.MauSac)
-	addSpec("baoHanh", "Bảo hành", dv.baoHanh, ex.BaoHanh)
+	addText("ten", "ten_sp", "Tên sản phẩm", dv.ten, ex.Ten, true)
+	addText("thuongHieu", "thuong_hieu", "Thương hiệu", dv.thuongHieu, ex.ThuongHieu, true)
+	addText("dongSanPham", "dong_sp", "Dòng sản phẩm", dv.dongSanPham, ex.DongSanPham, true)
+	addText("nhomSanPham", "nhom_sp", "Nhóm sản phẩm", dv.nhomSanPham, ex.NhomSanPham, true)
+	addText("ncc", "nha_cung_cap", "Nhà cung cấp", dv.ncc, ex.NCC, true)
+	addText("dvt", "dvt", "Đơn vị tính", dv.dvt, ex.DVT, true)
+	addText("ma", "ma_sp", "Mã sản phẩm", dv.ma, ex.Ma, false)
+	addSpec("congSuat", "cong_suat_w", "Công suất", dv.congSuat, ex.CongSuat)
+	addSpec("nhietDo", "nhiet_do_mau_k", "Nhiệt độ màu", dv.nhietDo, ex.NhietDo)
+	addSpec("gocChieu", "goc_chieu_deg", "Góc chiếu", dv.gocChieu, ex.GocChieu)
+	addSpec("kichThuoc", "kich_thuoc", "Kích thước", dv.kichThuoc, ex.KichThuoc)
+	addSpec("mauSac", "mau_sac", "Màu sắc", dv.mauSac, ex.MauSac)
+	addSpec("baoHanh", "bao_hanh_nam", "Bảo hành", dv.baoHanh, ex.BaoHanh)
+
+	// Đối chiếu toàn bộ các cột mở rộng & thông số ngành trong ex.Extra
+	if len(ex.Extra) > 0 {
+		an := anSet(dv.raw)
+		raw := jsval.AsMap(dv.raw.Val("raw"))
+		ran := strSet(raw, "_an")
+		tsOff := itemOff(ctx, t, "sanpham", "thongSo")
+		extraKeys := make([]string, 0, len(ex.Extra))
+		for col := range ex.Extra {
+			extraKeys = append(extraKeys, col)
+		}
+		sort.Strings(extraKeys)
+		for _, col := range extraKeys {
+			exVal := strings.TrimSpace(ex.Extra[col])
+			if exVal == "" {
+				continue
+			}
+			def, ok := productColByCol(col)
+			if !ok {
+				continue
+			}
+			if (def.Spec && tsOff) ||
+				(def.Item != "" && itemOff(ctx, t, "sanpham", def.Item)) ||
+				(def.Prop != "" && (dn[def.Prop] || an[def.Prop])) ||
+				ran[col] {
+				continue
+			}
+			dbVal := ""
+			if raw != nil && raw.Has(col) {
+				dbVal = strings.TrimSpace(jsval.S(raw.Val(col)))
+			}
+			if dbVal == "" && def.Prop != "" {
+				dbVal = strings.TrimSpace(jsval.S(dv.raw.Val(def.Prop)))
+			}
+			var diff bool
+			var kind string
+			if def.Spec {
+				diff, kind = classifySpecDiff(dbVal, exVal)
+			} else {
+				diff, kind = classifyFieldDiff(dbVal, exVal)
+			}
+			if diff {
+				diffs = append(diffs, spellDiff{
+					Key: col, Col: def.Col, Lark: def.Lark, Label: def.Label,
+					Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: def.Editable,
+				})
+			}
+		}
+	}
 	return diffs
 }
 
@@ -615,7 +686,7 @@ func matchAndDiffProducts(ctx context.Context, t *turn, items []excelProduct, db
 
 		if len(cands) == 1 {
 			dv := views[cands[0]]
-			diffs := diffProduct(ex, dv)
+			diffs := diffProduct(ctx, t, ex, dv, dn)
 			if len(diffs) == 0 {
 				out.MatchedClean++
 			} else {
@@ -641,7 +712,7 @@ func matchAndDiffProducts(ctx context.Context, t *turn, items []excelProduct, db
 			dv := views[bestIdx]
 			out.Fuzzy = append(out.Fuzzy, spellFuzzyItem{
 				Excel: ex, DB: dv.raw, Key: dv.key, Ma: dv.ma, Ten: dv.ten,
-				Score: int(math.Round(bestSc * 100)), Diffs: diffProduct(ex, dv),
+				Score: int(math.Round(bestSc * 100)), Diffs: diffProduct(ctx, t, ex, dv, dn),
 			})
 			continue
 		}
