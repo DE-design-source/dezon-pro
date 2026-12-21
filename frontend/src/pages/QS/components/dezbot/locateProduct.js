@@ -1,0 +1,102 @@
+import { getState, showTab, canTab, reloadProducts } from '../../state/store'
+import { qsCan, qsItem } from '../../state/qsAccess'
+import { lineVisible } from '../../lib/itemCols.js'
+import { spBocOk_ } from '../../lib/catalogFilters.js'
+import { placeCfg, cutRow } from '../../lib/dezonPlace.js'
+import { qsToast } from '../common/dialogs'
+import { spKey_ } from '../products/list/spModel'
+import { spOpenNode_ } from '../products/list/spOpen'
+
+/* Điều hướng khi người dùng bấm vào sản phẩm trong khung chat Dezbot:
+   - Đang ở tab Bóc tách và sản phẩm xem được ở cột danh mục Bóc tách -> cuộn & highlight ngay tại Bóc tách.
+   - Các trường hợp khác -> chuyển sang tab Danh sách sản phẩm, chuyển đúng hạng mục / trang / xổ biến thể, cuộn & highlight.
+   Trả true khi đã phát lệnh điều hướng, false khi không tìm thấy hoặc không có quyền xem. */
+const norm = v => String(v == null ? '' : v).trim().toLowerCase()
+
+function findLive(products, card) {
+  const ds = products || []
+  const id = norm(card.recordId)
+  if (id) {
+    const p = ds.find(x => x && x.recordId != null && norm(x.recordId) === id)
+    if (p) return p
+  }
+  const key = String(card.key || '').trim()
+  if (key) {
+    const p = ds.find(x => x && spKey_(x) === key)
+    if (p) return p
+  }
+  const ma = norm(card.ma)
+  if (ma) {
+    const hits = ds.filter(x => x && norm(x.ma) === ma)
+    if (hits.length === 1) return hits[0]
+  }
+  return null
+}
+
+function canOpenInBoc(live, st) {
+  const nd = spOpenNode_(live)
+  return !!(
+    nd
+    && qsCan('boc', 'view')
+    && canTab('boc')
+    && qsItem('boc', 'catalog')
+    && spBocOk_(live)
+    && lineVisible('boc', nd)
+    && cutRow(live, placeCfg(st.dezonNoi, 'boc')) !== null
+  )
+}
+
+export async function locateProduct(card) {
+  if (!card || (!card.key && !card.recordId && !card.ma)) return false
+  const st0 = getState()
+  if (st0.boot !== 'ready') {
+    qsToast('Danh mục sản phẩm đang tải, thử lại sau giây lát')
+    return false
+  }
+  let live = findLive(st0.products, card)
+  if (!live && !st0.syncing) {
+    await reloadProducts()
+    live = findLive(getState().products, card)
+  }
+  if (!live) {
+    qsToast('Không tìm thấy sản phẩm trong danh mục hiện tại (có thể đã bị xoá hoặc bạn không có quyền xem)')
+    return false
+  }
+  const st = getState()
+  const key = spKey_(live)
+  const nd = spOpenNode_(live)
+  const seq = Date.now()
+
+  if (st.tab === 'boc' && canOpenInBoc(live, st)) {
+    showTab('boc', { locateSp: { key, node: nd, seq } })
+    return true
+  }
+
+  const canSp = canTab('sanpham') && qsCan('sanpham', 'view')
+  if (!canSp) {
+    if (canOpenInBoc(live, st)) {
+      showTab('boc', { locateSp: { key, node: nd, seq } })
+      return true
+    }
+    qsToast('Bạn không có quyền xem Danh sách sản phẩm')
+    return false
+  }
+
+  if (cutRow(live, placeCfg(st.dezonNoi, 'sanpham')) === null) {
+    if (canOpenInBoc(live, st)) {
+      showTab('boc', { locateSp: { key, node: nd, seq } })
+      return true
+    }
+    qsToast('Sản phẩm này đang bị ẩn trong Danh sách sản phẩm theo cấu hình chia sẻ Dezon')
+    return false
+  }
+
+  showTab('sanpham', {
+    locateSp: true,
+    spId: live.recordId != null ? String(live.recordId) : '',
+    spKey: key,
+    spMa: live.ma || '',
+    seq,
+  })
+  return true
+}

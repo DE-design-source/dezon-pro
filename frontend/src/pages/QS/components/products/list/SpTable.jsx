@@ -25,7 +25,7 @@ const Dash = () => <span className="qspl-muted">—</span>
 const THUMB_MIN = 112   // ảnh 96px (khung vuông tối thiểu) + đệm 2 x 8px; đủ chỗ tiêu đề "ẢNH" + nút lọc
 const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
 
-export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
+export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey = '', skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
   useSpItems()   // mục nhỏ bị bỏ quyền đổi -> vẽ lại ô
   const [dragCol, setDragCol] = useState(null)
   const [drop, setDrop] = useState(null)   // {k, left}
@@ -169,10 +169,11 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCoun
                 <span className="qspl-cbsl">{spCardDl() ? 'Tổng combo · ' : ''}{m.n} sản phẩm đi kèm</span>{spCardDl() && <b>{money(m.tong)} đ</b>}
               </td></tr>
             )
-            const key = spKey_(p), isSel = !!sel[key]
+            const key = spKey_(p), isSel = !!sel[key], isHit = m.k !== 'cb' && !!hitKey && key === hitKey
             return (
               <tr key={(m.k === 'cb' ? 'c' + i + '_' : 'r') + key}
-                className={`qspl-row${isSel ? ' selrow' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
+                data-sp-key={m.k === 'cb' ? undefined : key}
+                className={`qspl-row${isSel ? ' selrow' : ''}${isHit ? ' qspl-hit' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
                 draggable={!edit}
                 onDragStart={!edit ? e => on.dragStart(e, p) : undefined}
                 onDragEnd={!edit ? () => on.dragEnd() : undefined}

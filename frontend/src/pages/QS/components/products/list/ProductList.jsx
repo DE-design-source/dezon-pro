@@ -27,7 +27,7 @@ import { useFitLevel } from '../../common/useFitLevel'
 import SpModal, { MultiProjPop } from './SpModal'
 import { CatPop, FilterPop, PresetPop, BulkEditPop, MorePop, CopyMenu, ColMenu, OverPop } from './SpPops'
 import { useSpUi, getU, setU, setPer, clearSel } from './spStore'
-import { spPickOpen_, spOpenPatch_, spOpenNode_, spOpenQ_ } from './spOpen'
+import { spPickOpen_, spOpenPatch_, spOpenNode_, spOpenQ_, spLocatePlan_, scrollToElInWrap_ } from './spOpen'
 import { useSpItems, spDeny, spLockItem, spHideCol, spLockCol, spCardDl, spGiaHid } from './spItems'
 import {
   lsJson, lsSet, spKey_, spPanelHidden_, foldCols_, foldColsToggle_, spNganhCur_, spPTMode_, spAllCols_, spSkuMap_, spSkuCount_,
@@ -112,6 +112,10 @@ export default function ProductList() {
   const [ppInfo, setPpInfo] = useState(null)   // {lineId, p}: SP đang xem ở cột Thông tin sản phẩm (bấm từ panel trái)
   const [multiP, setMultiP] = useState(null)   // sản phẩm đang mở bảng Ghi danh vào nhiều dự án
   const [dlg, setDlg] = useState(null)          // {kind: 'detail' | 'edit', p, mode?: 'edit' | 'copy' | 'variant' | 'nbt'}
+  const [hitSp, setHitSp] = useState(null)      // {key, seq}: dòng / thẻ được highlight khi nhảy từ Dezbot
+  const hitTimer = useRef(null)
+  const scrolledSeq = useRef(0)
+  useEffect(() => () => { if (hitTimer.current) clearTimeout(hitTimer.current) }, [])
   const [xlsBusy, setXlsBusy] = useState(false)
   const [dragOn, setDragOn] = useState(false)
   const [wrapW, setWrapW] = useState(0)
@@ -407,7 +411,9 @@ export default function ProductList() {
     if (!visible) return
     const it = consumeIntent('sanpham')
     if (!it) return
-    if (it.spId || it.spMa || (it.spSearch && (it.openFirst || it.allNodes))) {
+    if (it.locateSp) {
+      pendingOpen.current = { ...it, key: sessKey }
+    } else if (it.spId || it.spMa || (it.spSearch && (it.openFirst || it.allNodes))) {
       pendingOpen.current = { ...it, key: sessKey }
       if (U.q) setU({ q: '' })
     } else if (it.spSearch) setU({ q: String(it.spSearch), page: 1 })
@@ -420,6 +426,7 @@ export default function ProductList() {
     const nhan = String(it.spMa || it.spSearch || '')
     if (boot === 'error') { pendingOpen.current = null; toast('Chưa tải được danh mục sản phẩm nên chưa mở được ' + (nhan || 'sản phẩm') + '. Tải lại trang rồi thử lại'); return }
     if (!spReady) {
+      if (it.locateSp) return
       /* Đang vẽ từ bản đệm (boot xong, còn đồng bộ): SP có đúng 1 bản trong đệm thì mở hộp ngay (chỉ xem: ghi đang bị khoá);
          ý định vẫn chờ, đồng bộ xong thì xét lại trên danh mục mới (openIntent: còn -> hộp theo bản mới, không còn -> đóng + báo) */
       if (boot === 'ready' && !it.early && (it.spId || it.spMa) && !hideInfo) {
@@ -434,8 +441,37 @@ export default function ProductList() {
       return
     }
     pendingOpen.current = null
-    openIntent(it, nhan)
+    if (it.locateSp) locateIntent(it)
+    else openIntent(it, nhan)
   })
+  function locateIntent(it) {
+    let p = it.spKey ? prodShown.find(x => spKey_(x) === it.spKey) : null
+    if (!p && (it.spId || it.spMa)) {
+      const r = spPickOpen_(prodShown, { spId: it.spId, spMa: it.spMa })
+      if (r.kind === 'one') p = r.p
+    }
+    if (!p) { toast('Không tìm thấy sản phẩm trong Danh sách sản phẩm'); return }
+    const u0 = getU()
+    const plan = spLocatePlan_(
+      prodShown,
+      p,
+      { node: u0.node || '', q: u0.q, view: viewU, f: u0.f, sort: sortU, per: u0.per, btOpen: u0.btOpen },
+      {
+        gopBT,
+        hideFlt,
+        anTim,
+        colsOf: (nd, hm) => spAllCols_(nd, specs, hm && (hideFlt || spHideCol('hang_muc')) ? '' : hm).filter(c => !spHideCol(c.k)),
+      },
+    )
+    if (!plan) { toast('Không tìm thấy sản phẩm trong Danh sách sản phẩm'); return }
+    if (dlg && dlg.kind === 'detail') setDlg(null)
+    if (plan.nodeChanged) setHmNode(plan.node, 'sp')
+    setU({ node: plan.node, q: plan.q, view: plan.view, f: plan.f, page: plan.page, btOpen: plan.btOpen })
+    const hSeq = it.seq || Date.now()
+    setHitSp({ key: plan.key, seq: hSeq })
+    if (hitTimer.current) clearTimeout(hitTimer.current)
+    hitTimer.current = setTimeout(() => setHitSp(curH => (curH && curH.seq === hSeq ? null : curH)), 4000)
+  }
   function openIntent(it, nhan) {
     // hộp mở sớm từ bản đệm: SP không còn đúng 1 bản trong danh mục mới thì đóng trước khi báo; người dùng đã tự đóng thì không mở lại
     const early = !!it.early, dongSom = early && !(dlg && dlg.kind === 'detail')
@@ -765,6 +801,24 @@ export default function ProductList() {
   }
   const editOn = U.edit && quickOk
   const showLayout = editOn ? 'table' : layout   // sửa nhanh chỉ có ở dạng Bảng
+  /* Cuộn mượt tới đúng dòng / thẻ sản phẩm vừa bấm từ Dezbot (chờ 2 nhịp rAF để layout effect đo xong chiều cao khung) */
+  useEffect(() => {
+    if (!hitSp || !visible || scrolledSeq.current === hitSp.seq) return undefined
+    let f1 = 0, f2 = 0
+    f1 = requestAnimationFrame(() => {
+      f2 = requestAnimationFrame(() => {
+        const wrap = wsRef.current && wsRef.current.querySelector('[data-sp-wrap]')
+        const el = wrap && wrap.querySelector('[data-sp-key="' + CSS.escape(hitSp.key) + '"]')
+        if (!wrap || !el) return
+        scrolledSeq.current = hitSp.seq
+        scrollToElInWrap_(wrap, el, showLayout === 'table' ? 'thead' : null)
+        el.classList.remove('qspl-hit-pulse')
+        void el.offsetWidth
+        el.classList.add('qspl-hit-pulse')
+      })
+    })
+    return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2) }
+  }, [hitSp, visible, showLayout, pr.cur, pr.rows])
   /* hộp mở sớm từ bản đệm: đồng bộ xong mà SP không còn trong danh mục mới thì không vẽ bản cũ (openIntent đóng hộp + báo ngay sau đó) */
   // dòng kho chung chưa "Có giá" ở Danh sách sản phẩm: hộp chi tiết cũng ẩn giá (viewRow)
   const live = viewRow(dlg ? ((products || []).filter(x => spKey_(x) === spKey_(dlg.p))[0] || (dlg.early && spReady ? null : dlg.p)) : null, dzCfg)
@@ -773,10 +827,10 @@ export default function ProductList() {
   const tblEl = useRef(null)
   if (visible || !tblEl.current) {
     tblEl.current = showLayout === 'table' ? (
-      <SpTable cols={visCols} rows={pr.rows} w={w} sel={U.sel} edit={editOn} sort={sortU} wrapW={wrapW}
+      <SpTable cols={visCols} rows={pr.rows} w={w} sel={U.sel} edit={editOn} sort={sortU} wrapW={wrapW} hitKey={hitSp ? hitSp.key : ''}
         skuCount={p => spSkuCount_(skuMap, p)} canEdit={canEdit} quickOk={!spDeny('quickEdit')} canDuyet={canDuyet} isAdmin={isAdmin && canDel} on={tableOn} />
     ) : (
-      <SpCards layout={showLayout} cols={visCols} rows={pr.rows} sel={U.sel}
+      <SpCards layout={showLayout} cols={visCols} rows={pr.rows} sel={U.sel} hitKey={hitSp ? hitSp.key : ''}
         skuCount={p => spSkuCount_(skuMap, p)} canDuyet={canDuyet} on={tableOn} />
     )
   }

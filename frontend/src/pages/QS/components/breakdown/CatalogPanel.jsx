@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import ProductThumb from '../common/ProductThumb'
 import FilterPopover from './FilterPopover'
@@ -47,7 +47,8 @@ function PtNhomChips() {
     </span>
   )
 }
-import { useFilters, setF, toggleIn, clearAllFilters, clearTag } from './catalog/filterStore'
+import { useFilters, EMPTY, setF, toggleIn, clearAllFilters, clearTag } from './catalog/filterStore'
+import { scrollToElInWrap_ } from '../products/list/spOpen'
 
 const Caret = ({ up }) => <span className={`qs-bd-caret${up ? ' up' : ''}`} />
 const LIMIT = 300      // bản gốc chỉ vẽ 300 thẻ đầu (app.js:1040), số đếm vẫn là cả danh sách
@@ -75,7 +76,7 @@ const LIMIT = 300      // bản gốc chỉ vẽ 300 thẻ đầu (app.js:1040),
 /* Bảng "Sản phẩm yêu thích" (nút ★ ở đầu cột): mọi SP yêu thích trong hạng mục đang chọn - bỏ các lọc khác */
 const FAV_SCOPE = { fWatt: {}, fKelvin: {}, fAngle: {}, fIP: {}, fCRI: {}, fVolt: {}, fBrand: '', fCombo: '', fVs: {}, min: '', max: '', q: '', fFav: true }
 
-export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, width, dragId, onDragProduct, onDragEnd, onOpenCt, activeCt, ptCount, ptFilters, ptLib, headTools = null }) {
+export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, locateSp = null, width, dragId, onDragProduct, onDragEnd, onOpenCt, activeCt, ptCount, ptFilters, ptLib, headTools = null }) {
   const { products: allProducts, lines, projects, cur, node, congTac, toast } = useQs()
   /* Bóc tách chỉ thấy SP đã duyệt (M14.6): mọi bộ lọc / số đếm / danh sách tính trên danh mục đã gọt */
   /* Mức nhà cung cấp Dezon ở nơi "Bóc tách" (chia sẻ Dezon, dezonNoi, lib/dezonPlace.js): dòng kho chung mức Ẩn bỏ khỏi danh mục chọn,
@@ -95,7 +96,13 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
   const [accQ, setAccQ] = useState({ nhom: '', inproj: '' })
   const [filterH, setFilterH] = useState(null)
   const [dragging, setDragging] = useState(false)
+  const [renderLimit, setRenderLimit] = useState(LIMIT)
+  const [hitKey, setHitKey] = useState('')
   const filtersRef = useRef(null)
+  const productsRef = useRef(null)
+  const locDoneSeq = useRef(0)
+  const locClearedSeq = useRef(0)
+  const hitTimer = useRef(null)
   const dragRef = useRef(null)
   const scaleRef = useRef(1)
   const filtBtnRef = useRef(null)
@@ -129,8 +136,50 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
   const list = useMemo(() => (isPT ? [] : filteredProducts(stEff, specs)), [isPT, stEff, specs])
   const favList = useMemo(() => (popOpen === 'fav' && !isPT ? filteredProducts({ ...stEff, ...FAV_SCOPE }, specs) : []), [popOpen, isPT, stEff, specs])
   const ctSecs = useMemo(() => (isPT ? [] : ctSecsOfNode_(node, congTac)), [isPT, node, congTac])
-  const shown = useMemo(() => list.slice(0, LIMIT), [list])
+  const shown = useMemo(() => list.slice(0, renderLimit), [list, renderLimit])
   const groups = useMemo(() => catVarGroups_(shown), [shown])
+  useEffect(() => { setRenderLimit(LIMIT) }, [node])
+  useEffect(() => () => { if (hitTimer.current) clearTimeout(hitTimer.current) }, [])
+  /* Nhảy tới đúng sản phẩm (hoặc biến thể con) trong danh sách khi người dùng bấm thẻ trong Dezbot */
+  useEffect(() => {
+    if (!locateSp || !locateSp.key || isPT || node !== locateSp.node || locDoneSeq.current === locateSp.seq) return undefined
+    const idx = list.findIndex(p => catCbKey_(p) === locateSp.key)
+    if (idx < 0) {
+      if (locClearedSeq.current !== locateSp.seq) {
+        locClearedSeq.current = locateSp.seq
+        setF({ ...EMPTY })
+      }
+      return undefined
+    }
+    if (idx >= renderLimit) {
+      setRenderLimit(idx + 50)
+      return undefined
+    }
+    const parentG = groups.find(G => G.kids.indexOf(idx) >= 0)
+    if (parentG) {
+      const pk = catCbKey_(shown[parentG.i])
+      if (pk && !st.varOpen[pk]) {
+        setF(f => ({ varOpen: { ...f.varOpen, [pk]: 1 } }))
+        return undefined
+      }
+    }
+    locDoneSeq.current = locateSp.seq
+    const hSeq = locateSp.seq
+    setHitKey(locateSp.key)
+    if (hitTimer.current) clearTimeout(hitTimer.current)
+    hitTimer.current = setTimeout(() => setHitKey(cur => (cur === locateSp.key && locDoneSeq.current === hSeq ? '' : cur)), 4000)
+    const f1 = requestAnimationFrame(() => {
+      const wrap = productsRef.current
+      if (!wrap) return
+      const el = wrap.querySelector('[data-sp-key="' + CSS.escape(locateSp.key) + '"]')
+      if (!el) return
+      scrollToElInWrap_(wrap, el, null)
+      el.classList.remove('qs-bd-sp-pulse')
+      void el.offsetWidth
+      el.classList.add('qs-bd-sp-pulse')
+    })
+    return () => cancelAnimationFrame(f1)
+  }, [locateSp, isPT, node, list, renderLimit, groups, shown, st.varOpen])
   const favN = favCount_(products)
   const nCt = ctSecs.reduce((a, s) => a + s.items.length, 0)
   const countText = ctSecs.length ? nCt + ' công tác' + (list.length ? ' · ' + list.length + ' SKU' : '') : list.length + ' SKU'
@@ -263,7 +312,8 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
     const out = [(
       <div
         key={'p' + i}
-        className={`qs-bd-product${isKey(dragId, p) ? ' dragging' : ''}${isKey(activeId, p) ? ' active' : ''}${cbMo ? ' qs-bdc-cbopen' : ''}`}
+        data-sp-key={k}
+        className={`qs-bd-product${isKey(dragId, p) ? ' dragging' : ''}${isKey(activeId, p) ? ' active' : ''}${hitKey === k ? ' qs-bd-sp-hit' : ''}${cbMo ? ' qs-bdc-cbopen' : ''}`}
         onClick={() => open(p)}
         draggable
         title={coInfo ? 'Bấm để xem thông tin · kéo thả vào bảng để bóc sản phẩm này' : 'Kéo thả vào bảng để bóc sản phẩm này'}
@@ -339,7 +389,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
     }
     if (varMo && kids.length) {
       out.push(
-        <ChildBox key={'v' + i} title="Biến thể của sản phẩm" n={kids.length + 1} cls="bt"
+        <ChildBox key={'v' + i} title="Biến thể của sản phẩm" n={kids.length + 1} cls="bt" hitKey={hitKey} markSpKey
           rows={G.kids.map((ix, j) => {
             const x = shown[ix]
             const lbl = catVarLbl_(x) || x.ten || ''
@@ -541,7 +591,7 @@ export default function CatalogPanel({ onAdd, noAdd = false, onOpen, activeId, w
         </div>
       )}
 
-      <div className="qs-bd-products">
+      <div className="qs-bd-products" ref={productsRef}>
         {ctSecs.length > 0 && <CtLibrary secs={ctSecs} node={node} lines={lines} col={st.ctCol} onAdd={prod => onAdd(prod)} onOpenCt={onOpenCt} activeCt={activeCt} />}
         {isPT && ptLib}
         {ctSecs.length > 0 && list.length > 0 && <div className="qs-bdc-sph"><Icon name="tag" size={13} /> Sản phẩm<span>{list.length}</span></div>}
