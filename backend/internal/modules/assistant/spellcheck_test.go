@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -310,6 +311,425 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 		}
 		if len(jsval.AsArray(res.Val("proposals"))) != 0 {
 			t.Fatalf("expected empty proposals without edit permission, got %+v", res.Val("proposals"))
+		}
+	})
+}
+
+func TestExtractionRules_ADESRealFile(t *testing.T) {
+	samplePath := filepath.Join("..", "..", "..", "..", "tmp", "26.09.17_ADES-DECOX-MS.YẾN SYCAMORE_BOQ-2 OPTIONS.xlsx")
+	raw, err := os.ReadFile(samplePath)
+	if err != nil {
+		t.Skip("không có file mẫu ADES trong tmp")
+	}
+	wb, err := readExcelForSpellcheck(filepath.Base(samplePath), raw)
+	if err != nil {
+		t.Fatalf("read ADES failed: %v", err)
+	}
+	if len(wb.Sheets) != 2 {
+		t.Fatalf("expected 2 visible sheets, got %d", len(wb.Sheets))
+	}
+
+	// 1. Mẫu gửi AI phải gọn (<= 15 dòng nội dung), có đủ R12 header và R31 tổng kết
+	sample := formatSheetSample(wb.Sheets[0])
+	sampleLines := strings.Split(strings.TrimSpace(sample), "\n")
+	if len(sampleLines) > 16 { // 1 dòng SHEET: + <=15 dòng dữ liệu
+		t.Fatalf("sample too long (%d lines):\n%s", len(sampleLines), sample)
+	}
+	if !strings.Contains(sample, "R12:") || !strings.Contains(sample, "R31:") {
+		t.Fatalf("sample missing header R12 or stop marker R31:\n%s", sample)
+	}
+
+	// 2. Hai sheet cùng chữ ký tiêu đề -> tái sử dụng 1 quy tắc (chỉ 1 lần gọi AI)
+	sig0, sig1 := sheetHeaderSig(wb.Sheets[0]), sheetHeaderSig(wb.Sheets[1])
+	if sig0 == "" || sig0 != sig1 {
+		t.Fatalf("expected matching header signatures, got %q vs %q", sig0, sig1)
+	}
+
+	adesRuleJSON := `{
+		"skipSheet": false,
+		"headerRow": 12,
+		"dataStartRow": 13,
+		"stopKeywords": ["TỔNG TIỀN HÀNG"],
+		"skipPrefixes": [],
+		"columns": [
+			{"col": "C", "field": "thuongHieu", "mode": "line", "lineIndex": 0, "dropLines": ["New"]},
+			{"col": "D", "mode": "splitFirstRest", "firstField": "dongSanPham", "restField": "ma", "singleTo": "auto"},
+			{"col": "I", "field": "dvt", "mode": "direct"}
+		],
+		"pairedKV": {
+			"keyCol": "G",
+			"valCol": "H",
+			"keyMap": {
+				"Loại đèn": "ten",
+				"Công suất": "congSuat",
+				"Power max": "congSuat",
+				"Nhiệt độ màu": "nhietDo",
+				"Góc chiếu": "gocChieu",
+				"Kích thước": "kichThuoc",
+				"Bảo hành": "baoHanh"
+			}
+		}
+	}`
+	spec, err := parseExtractionSpec(adesRuleJSON)
+	if err != nil {
+		t.Fatalf("parse ADES rule failed: %v", err)
+	}
+	var warns []string
+	var all []excelProduct
+	for _, sh := range wb.Sheets {
+		all = append(all, applyExtractionSpec(sh, spec, &warns)...)
+	}
+	dedup := dedupeExcelProducts(all)
+
+	findAll := func(ma string) []excelProduct {
+		var res []excelProduct
+		for _, p := range dedup {
+			if p.Ma == ma {
+				res = append(res, p)
+			}
+		}
+		return res
+	}
+
+	// M9515A dòng 13 (kể cả fallback tự bắt cutout_mm & cri từ pairedKV mà không có trong keyMap)
+	m95 := findAll("M9515A")
+	if len(m95) != 1 || m95[0].ThuongHieu != "ADES" || m95[0].DongSanPham != "Mars" ||
+		m95[0].CongSuat != "15W" || m95[0].NhietDo != "4000K" || m95[0].DVT != "Bộ" {
+		t.Fatalf("unexpected M9515A: %+v", m95)
+	}
+	if m95[0].Extra["cutout_mm"] != "Ø95mm" || m95[0].Extra["loai_chip_led"] != "Ra 95" {
+		t.Fatalf("expected pairedKV fallback to capture cutout_mm & loai_chip_led into Extra, got %+v", m95[0].Extra)
+	}
+
+	// M7512A phải tách đúng 3 biến thể (12W 4000K, 10W 4000K, 10W 3000K)
+	m75 := findAll("M7512A")
+	if len(m75) != 3 {
+		t.Fatalf("expected 3 M7512A variants, got %d: %+v", len(m75), m75)
+	}
+	var found10w3k *excelProduct
+	for i := range m75 {
+		if m75[i].CongSuat == "10W" && m75[i].NhietDo == "3000K" {
+			found10w3k = &m75[i]
+		}
+	}
+	if found10w3k == nil || len(found10w3k.Sources) < 4 {
+		t.Fatalf("expected M7512A 10W 3000K merged across Op 1/Op 2 rows 17 & 18, got %+v", found10w3k)
+	}
+
+	// RW13506-02 phải giữ nguyên văn Unicode NFD "Gắn tường ,  IP65, white"
+	rw := findAll("RW13506-02")
+	if len(rw) != 1 || rw[0].Ten != "Gắn tường ,  IP65, white" {
+		t.Fatalf("expected verbatim NFD text for RW13506-02, got %+v", rw)
+	}
+
+	// Element dòng 28 nối đúng mã "60/220-240/24 G2", congSuat "60W" và fallback chi_so_ip "20"
+	el := findAll("60/220-240/24 G2")
+	if len(el) != 1 || el[0].ThuongHieu != "Osram" || el[0].DongSanPham != "Element" || el[0].CongSuat != "60W" {
+		t.Fatalf("unexpected Osram Element 60W: %+v", el)
+	}
+	if el[0].Extra["chi_so_ip"] != "20" {
+		t.Fatalf("expected pairedKV fallback to capture chi_so_ip=20, got %+v", el[0].Extra)
+	}
+
+	// Kawasan CẢM BIẾN: ma rỗng, ten = "CẢM BIẾN"
+	foundCamBien := false
+	for _, p := range dedup {
+		if p.ThuongHieu == "Kawasan" && p.Ten == "CẢM BIẾN" && p.Ma == "" {
+			foundCamBien = true
+		}
+		if strings.Contains(strings.ToUpper(p.Ten), "TỔNG TIỀN") || strings.Contains(strings.ToUpper(p.Ma), "TỔNG TIỀN") {
+			t.Fatalf("stopKeyword failed, extracted summary row: %+v", p)
+		}
+	}
+	if !foundCamBien {
+		t.Fatalf("expected Kawasan CẢM BIẾN with empty ma")
+	}
+}
+
+func TestSpellcheckLargeFileSingleAICall(t *testing.T) {
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	f.SetSheetName("Sheet1", "Part1")
+	_, _ = f.NewSheet("Part2")
+	for _, sh := range []string{"Part1", "Part2"} {
+		_ = f.SetCellValue(sh, "A1", "Mã SP")
+		_ = f.SetCellValue(sh, "B1", "Tên\nMã SP")
+		_ = f.SetCellValue(sh, "C1", "Thương hiệu")
+		_ = f.SetCellValue(sh, "D1", "Thông số sản phẩm")
+		for i := 1; i <= 250; i++ {
+			row := i + 1
+			idx := i
+			if sh == "Part2" {
+				idx += 250
+			}
+			_ = f.SetCellValue(sh, "A"+strconv.Itoa(row), "SP-"+strconv.Itoa(idx))
+			_ = f.SetCellValue(sh, "B"+strconv.Itoa(row), "Đèn LED số "+strconv.Itoa(idx))
+			_ = f.SetCellValue(sh, "C"+strconv.Itoa(row), "ADES")
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("write large xlsx failed: %v", err)
+	}
+
+	ruleJSON := `{"skipSheet":false,"headerRow":1,"dataStartRow":2,"stopKeywords":[],"columns":[
+		{"col":"A","field":"ma","mode":"direct"},
+		{"col":"B","field":"ten","mode":"direct"},
+		{"col":"C","field":"thuongHieu","mode":"direct"}
+	]}`
+	data := &spellSpData{
+		fakeData: &fakeData{
+			products: []any{
+				omap.Of("recordId", "499", "ma", "SP-499", "ten", "Đèn LÉD số 499", "thuongHieu", "ADES",
+					"raw", omap.Of("ma_sp", "SP-499", "ten_sp", "Đèn LÉD số 499", "thuong_hieu", "ADES")),
+			},
+		},
+		canEdit: true,
+	}
+	ai := &fakeAI{script: []*gemini.Reply{say(ruleJSON)}}
+	svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+	res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "large.xlsx", Data: buf.Bytes()})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ai.calls != 1 {
+		t.Fatalf("expected O(1) single AI call for 500 rows / 2 identical-header sheets, got %d", ai.calls)
+	}
+	sc := jsval.AsMap(res.Val("spellcheck"))
+	sum := jsval.AsMap(sc.Val("summary"))
+	if sum.Val("extracted") != float64(500) || sum.Val("aiCalls") != float64(1) {
+		t.Fatalf("unexpected summary: extracted=%v aiCalls=%v", sum.Val("extracted"), sum.Val("aiCalls"))
+	}
+	errs := jsval.AsArray(sc.Val("errors"))
+	if len(errs) != 1 || jsval.AsMap(errs[0]).Val("ma") != "SP-499" {
+		t.Fatalf("expected error caught on row 499 (SP-499), got %+v", errs)
+	}
+
+	// Lần quét thứ 2 cùng bố cục trên cùng Service phải dùng cache spec -> 0 lần gọi AI thêm
+	res2, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "large.xlsx", Data: buf.Bytes()})
+	if err != nil {
+		t.Fatalf("second scan failed: %v", err)
+	}
+	if ai.calls != 1 {
+		t.Fatalf("expected cached extractionSpec (still 1 total AI call), got %d", ai.calls)
+	}
+	sum2 := jsval.AsMap(jsval.AsMap(res2.Val("spellcheck")).Val("summary"))
+	if sum2.Val("aiCalls") != float64(0) {
+		t.Fatalf("expected summary.aiCalls=0 on second cached scan, got %v", sum2.Val("aiCalls"))
+	}
+}
+
+func TestSpellcheckFullScanWideLongAndStreaming(t *testing.T) {
+	t.Run("quét >35 cột, mô tả dài >1000 ký tự, thông số ngành mở rộng, chặn giá và ẩn quyền thongSo", func(t *testing.T) {
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "Wide")
+		// 38 cột: để trống phần lớn giữa để đẩy cột thật ra sau cột 35 (AJ, AK, AL)
+		_ = f.SetCellValue("Wide", "A1", "Mã SP")
+		_ = f.SetCellValue("Wide", "B1", "Tên sản phẩm")
+		_ = f.SetCellValue("Wide", "C1", "Giá bán lẻ")
+		_ = f.SetCellValue("Wide", "D1", "Chiết khấu đại lý (%)")
+		_ = f.SetCellValue("Wide", "AJ1", "Hạng mục")
+		_ = f.SetCellValue("Wide", "AK1", "Chỉ số IP")
+		_ = f.SetCellValue("Wide", "AL1", "Tính năng nổi bật")
+		longDesc := strings.Repeat("Thiết kế chống ẩm bền bỉ. ", 45) + "CHUỖI_CUỐI_MÔ_TẢ"
+		_ = f.SetCellValue("Wide", "A2", "SP-W1")
+		_ = f.SetCellValue("Wide", "B2", "Đèn ngoài trời")
+		_ = f.SetCellValue("Wide", "C2", "9999999")
+		_ = f.SetCellValue("Wide", "D2", "45")
+		_ = f.SetCellValue("Wide", "AJ2", "Đèn sân vườn")
+		_ = f.SetCellValue("Wide", "AK2", "IP65")
+		_ = f.SetCellValue("Wide", "AL2", longDesc)
+
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write wide xlsx failed: %v", err)
+		}
+
+		data := &spellSpData{
+			fakeData: &fakeData{
+				products: []any{
+					omap.Of("recordId", "1", "ma", "SP-W1", "ten", "Đèn ngoài trời", "hangMuc", "Đèn sân vươn", "capBaoVe", "IP54", "tinhNang", "Mô tả cũ",
+						"giaBanLe", 5000000.0,
+						"raw", omap.Of("ma_sp", "SP-W1", "ten_sp", "Đèn ngoài trời", "hang_muc", "Đèn sân vươn", "chi_so_ip", "IP54", "tinh_nang", "Mô tả cũ", "gia_ban_le", "5000000")),
+				},
+			},
+			canEdit: true,
+		}
+		ai := &fakeAI{script: []*gemini.Reply{}}
+		svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "wide.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if ai.calls != 0 {
+			t.Fatalf("expected 0 AI calls on standard wide sheet, got %d", ai.calls)
+		}
+		rawJSON, _ := omap.MarshalString(res)
+		if strings.Contains(rawJSON, "9999999") || strings.Contains(rawJSON, "gia_ban_le") {
+			t.Fatalf("price column leaked into spellcheck result: %s", rawJSON)
+		}
+		if !strings.Contains(rawJSON, "CHUỖI_CUỐI_MÔ_TẢ") {
+			t.Fatalf("long description (>1000 chars) was truncated: %s", rawJSON)
+		}
+		errs := jsval.AsArray(jsval.AsMap(res.Val("spellcheck")).Val("errors"))
+		if len(errs) != 1 {
+			t.Fatalf("expected 1 product error, got %+v", errs)
+		}
+		diffs := jsval.AsArray(jsval.AsMap(errs[0]).Val("diffs"))
+		if len(diffs) != 3 {
+			t.Fatalf("expected 3 diffs (hang_muc, chi_so_ip, tinh_nang), got %+v", diffs)
+		}
+		props := jsval.AsArray(res.Val("proposals"))
+		if len(props) != 1 {
+			t.Fatalf("expected 1 editable proposal for extended text fields, got %d", len(props))
+		}
+
+		// Khi bị ẩn mục thongSo: chi_so_ip không được đối chiếu hoặc trả về
+		accHide := &fakeAccess{denied: map[string]bool{"sanpham/thongSo": true}}
+		svcHide := New(Deps{Access: accHide, Products: data, AI: ai, Now: (&clock{}).now})
+		resHide, err := svcHide.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "wide.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		hideJSON, _ := omap.MarshalString(resHide)
+		if strings.Contains(hideJSON, "IP54") || strings.Contains(hideJSON, "IP65") {
+			t.Fatalf("denied thongSo leaked: %s", hideJSON)
+		}
+	})
+
+	t.Run("streaming > 2500 dòng trên 1 sheet không bị cắt ở 2000", func(t *testing.T) {
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "Big")
+		_ = f.SetCellValue("Big", "A1", "Mã SP")
+		_ = f.SetCellValue("Big", "B1", "Tên sản phẩm")
+		_ = f.SetCellValue("Big", "C1", "Thương hiệu")
+		for i := 1; i <= 2500; i++ {
+			r := strconv.Itoa(i + 1)
+			_ = f.SetCellValue("Big", "A"+r, "B-"+strconv.Itoa(i))
+			_ = f.SetCellValue("Big", "B"+r, "Sản phẩm "+strconv.Itoa(i))
+			_ = f.SetCellValue("Big", "C"+r, "ADES")
+		}
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write big xlsx failed: %v", err)
+		}
+		ai := &fakeAI{}
+		svc := New(Deps{Access: &fakeAccess{}, Products: &fakeData{}, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "big.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		sum := jsval.AsMap(jsval.AsMap(res.Val("spellcheck")).Val("summary"))
+		if sum.Val("extracted") != float64(2500) || sum.Val("aiCalls") != float64(0) {
+			t.Fatalf("expected 2500 extracted with 0 AI calls, got extracted=%v aiCalls=%v", sum.Val("extracted"), sum.Val("aiCalls"))
+		}
+	})
+
+	t.Run("file mẫu An Cường thật ở gốc repo: 0 AI call", func(t *testing.T) {
+		p := filepath.Join("..", "..", "..", "..", "Du_Lieu_Mau_Cua_Giau_Khuon_An_Cuong.xlsx")
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Skip("không có file mẫu An Cường")
+		}
+		ai := &fakeAI{}
+		svc := New(Deps{Access: &fakeAccess{}, Products: &fakeData{}, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: filepath.Base(p), Data: raw})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if ai.calls != 0 {
+			t.Fatalf("expected 0 AI calls for An Cường standard template, got %d", ai.calls)
+		}
+		sum := jsval.AsMap(jsval.AsMap(res.Val("spellcheck")).Val("summary"))
+		if jsval.Num0(sum.Val("extracted")) < 4 {
+			t.Fatalf("expected >=4 products extracted from An Cường template, got %v", sum.Val("extracted"))
+		}
+	})
+}
+
+func TestExtractionRules_EdgeCases(t *testing.T) {
+	t.Run("skipSheet true", func(t *testing.T) {
+		spec, err := parseExtractionSpec(`{"skipSheet":true}`)
+		if err != nil || !spec.SkipSheet {
+			t.Fatalf("expected skipSheet=true, got %+v err=%v", spec, err)
+		}
+		sh := excelSheetData{Name: "ColorMap", Rows: []excelRowData{{RowNum: 1, Cells: map[string]string{"A": "x"}}}}
+		if got := applyExtractionSpec(sh, spec, nil); len(got) != 0 {
+			t.Fatalf("expected no products for skipped sheet, got %+v", got)
+		}
+	})
+
+	t.Run("bỏ VD, cảnh báo lệch pairedKV, inlineKV, regex", func(t *testing.T) {
+		spec, err := parseExtractionSpec(`{
+			"headerRow": 1, "dataStartRow": 2,
+			"columns": [
+				{"col": "A", "field": "ma", "mode": "direct"},
+				{"col": "B", "field": "congSuat", "mode": "regex", "pattern": "(\\d+W)"}
+			],
+			"pairedKV": {"keyCol": "C", "valCol": "D", "keyMap": {"Bảo hành": "baoHanh", "Nhiệt độ màu": "nhietDo"}},
+			"inlineKV": {"col": "E", "sep": ":", "keyMap": {"Màu sắc": "mauSac", "Thương hiệu": "thuongHieu"}}
+		}`)
+		if err != nil {
+			t.Fatalf("parse failed: %v", err)
+		}
+		sh := excelSheetData{
+			Name:       "Mix",
+			ColLetters: []string{"A", "B", "C", "D", "E"},
+			Rows: []excelRowData{
+				{RowNum: 1, Cells: map[string]string{"A": "Ma", "B": "Ten", "C": "Key", "D": "Val", "E": "Extra"}},
+				{RowNum: 2, Cells: map[string]string{"A": "VD: SP00", "B": "10W"}},
+				{RowNum: 3, Cells: map[string]string{
+					"A": "SP01",
+					"B": "Đèn rọi 15W góc hẹp",
+					"C": "Bảo hành\nNhiệt độ màu\nDư nhãn",
+					"D": "3 năm\n4000K",
+					"E": "Màu sắc: Đen\nThương hiệu: ADES",
+				}},
+			},
+		}
+		var warns []string
+		got := applyExtractionSpec(sh, spec, &warns)
+		if len(got) != 1 {
+			t.Fatalf("expected 1 row (VD skipped), got %+v", got)
+		}
+		p := got[0]
+		if p.Ma != "SP01" || p.CongSuat != "15W" || p.BaoHanh != "3 năm" || p.NhietDo != "4000K" || p.MauSac != "Đen" || p.ThuongHieu != "ADES" {
+			t.Fatalf("unexpected extracted fields: %+v", p)
+		}
+		if len(warns) != 1 || !strings.Contains(warns[0], "3/2") {
+			t.Fatalf("expected pairedKV mismatch warning, got %v", warns)
+		}
+	})
+
+	t.Run("fallback bóc trực tiếp khi AI trả JSON quy tắc không hợp lệ", func(t *testing.T) {
+		badRule := `{"skipSheet":false,"columns":[]}`
+		fallbackExtract := `{"products":[{"row":2,"ma":"SP01","ten":"Đèn âm trần chuẩn"}]}`
+		ai := &fakeAI{script: []*gemini.Reply{say(badRule), say(fallbackExtract)}}
+		data := &spellSpData{
+			fakeData: &fakeData{
+				products: []any{
+					omap.Of("recordId", "1", "ma", "SP01", "ten", "Đèn âm tràn chuẩn",
+						"raw", omap.Of("ma_sp", "SP01", "ten_sp", "Đèn âm tràn chuẩn")),
+				},
+			},
+			canEdit: false,
+		}
+		svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "bad.xlsx", Data: makeTestXLSX(t)})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if ai.calls != 2 {
+			t.Fatalf("expected 2 AI calls (1 bad rule + 1 fallback), got %d", ai.calls)
+		}
+		sc := jsval.AsMap(res.Val("spellcheck"))
+		if len(jsval.AsArray(sc.Val("errors"))) != 1 {
+			t.Fatalf("expected fallback to still catch SP01 error, got %+v", sc.Val("errors"))
+		}
+		if len(jsval.AsArray(sc.Val("warnings"))) == 0 {
+			t.Fatalf("expected warning explaining fallback")
 		}
 	})
 }
