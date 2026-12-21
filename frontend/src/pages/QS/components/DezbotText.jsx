@@ -45,19 +45,35 @@ function plain(s, key) {
   return out
 }
 
-function inline(s, key = 'i') {
+function inline(s, key = 'i', codeMap = null, onLocateProduct = null) {
   const out = []
   let last = 0
   for (const m of s.matchAll(INLINE)) {
     if (m.index > last) out.push(...plain(s.slice(last, m.index), key + last))
     const k = key + '-' + m.index
-    if (m[1] != null) out.push(<code key={k} className={m[1].length <= 32 ? 'nw' : undefined}>{m[1]}</code>)   // mã ngắn không gãy giữa chừng
-    else if (m[2] != null) {
+    if (m[1] != null) {
+      const sp = onLocateProduct && codeMap ? codeMap.get(m[1].trim().toLowerCase()) : null
+      if (sp) {
+        out.push(
+          <button
+            key={k}
+            type="button"
+            className="qs-ai-sp-code"
+            title={'Đi tới sản phẩm ' + (sp.ten || sp.ma || m[1])}
+            onClick={() => onLocateProduct(sp)}
+          >
+            {m[1]}
+          </button>,
+        )
+      } else {
+        out.push(<code key={k} className={m[1].length <= 32 ? 'nw' : undefined}>{m[1]}</code>)   // mã ngắn không gãy giữa chừng
+      }
+    } else if (m[2] != null) {
       const href = linkOf(m[3])
-      out.push(href ? <a key={k} href={href} target="_blank" rel="noopener noreferrer">{inline(m[2], k)}</a> : <span key={k}>{inline(m[2], k)}</span>)
-    } else if (m[4] != null) out.push(<strong key={k}><em>{inline(m[4], k)}</em></strong>)
-    else if (m[5] != null || m[6] != null) out.push(<strong key={k}>{inline(m[5] ?? m[6], k)}</strong>)
-    else out.push(<em key={k}>{inline(m[7] ?? m[8], k)}</em>)
+      out.push(href ? <a key={k} href={href} target="_blank" rel="noopener noreferrer">{inline(m[2], k, codeMap, onLocateProduct)}</a> : <span key={k}>{inline(m[2], k, codeMap, onLocateProduct)}</span>)
+    } else if (m[4] != null) out.push(<strong key={k}><em>{inline(m[4], k, codeMap, onLocateProduct)}</em></strong>)
+    else if (m[5] != null || m[6] != null) out.push(<strong key={k}>{inline(m[5] ?? m[6], k, codeMap, onLocateProduct)}</strong>)
+    else out.push(<em key={k}>{inline(m[7] ?? m[8], k, codeMap, onLocateProduct)}</em>)
     last = m.index + m[0].length
   }
   if (last < s.length) out.push(...plain(s.slice(last), key + last))
@@ -65,8 +81,8 @@ function inline(s, key = 'i') {
 }
 
 /* Nhiều dòng trong 1 đoạn / 1 mục: nối bằng <br> */
-function lines(arr, key) {
-  return arr.flatMap((l, i) => (i ? [<br key={key + 'br' + i} />, ...inline(l, key + i)] : inline(l, key + i)))
+function lines(arr, key, codeMap, onLocateProduct) {
+  return arr.flatMap((l, i) => (i ? [<br key={key + 'br' + i} />, ...inline(l, key + i, codeMap, onLocateProduct)] : inline(l, key + i, codeMap, onLocateProduct)))
 }
 
 /* "## Tiêu đề ##" -> "Tiêu đề" (vòng lặp thay regex để không backtrack) */
@@ -166,30 +182,30 @@ function parse(text) {
   return blocks
 }
 
-function List({ list, k }) {
+function List({ list, k, codeMap, onLocateProduct }) {
   const items = list.items.map((it, j) => (
     <li key={j}>
-      {lines(it.lines, k + 'l' + j)}
-      {it.children.map((c, ci) => <List key={ci} list={c} k={k + 'c' + j + '-' + ci} />)}
+      {lines(it.lines, k + 'l' + j, codeMap, onLocateProduct)}
+      {it.children.map((c, ci) => <List key={ci} list={c} k={k + 'c' + j + '-' + ci} codeMap={codeMap} onLocateProduct={onLocateProduct} />)}
     </li>
   ))
   return list.ordered ? <ol start={list.start}>{items}</ol> : <ul>{items}</ul>
 }
 
 /* Bảng nhỏ trong thẻ: đầu navy; cột số (hoặc khai --:) căn phải */
-function Table({ b, k }) {
+function Table({ b, k, codeMap, onLocateProduct }) {
   const cols = b.head.length
   const al = (j, txt) => b.aligns[j] || (NUMCELL.test(txt) && /\d/.test(txt) ? 'r' : '')
   return (
     <div className="qs-ai-md-tbl">
       <table>
-        <thead><tr>{b.head.map((c, j) => <th key={j} className={b.aligns[j] || undefined}>{inline(c, k + 'h' + j)}</th>)}</tr></thead>
+        <thead><tr>{b.head.map((c, j) => <th key={j} className={b.aligns[j] || undefined}>{inline(c, k + 'h' + j, codeMap, onLocateProduct)}</th>)}</tr></thead>
         <tbody>
           {b.rows.map((r, ri) => (
             <tr key={ri}>
               {Array.from({ length: cols }, (_, j) => {
                 const txt = r[j] || ''
-                return <td key={j} className={al(j, txt) || undefined}>{inline(txt, k + 'r' + ri + 'c' + j)}</td>
+                return <td key={j} className={al(j, txt) || undefined}>{inline(txt, k + 'r' + ri + 'c' + j, codeMap, onLocateProduct)}</td>
               })}
             </tr>
           ))}
@@ -199,17 +215,32 @@ function Table({ b, k }) {
   )
 }
 
-function DezbotText({ text }) {
+/* Ánh xạ mã SP duy nhất (không trùng) trong products để chip `mã` trong lời đáp cũng bấm nhảy tới sản phẩm */
+function buildCodeMap(products) {
+  if (!Array.isArray(products) || !products.length) return null
+  const m = new Map()
+  const dup = new Set()
+  for (const p of products) {
+    const code = String((p && p.ma) || '').trim().toLowerCase()
+    if (!code) continue
+    if (dup.has(code)) continue
+    if (m.has(code)) { m.delete(code); dup.add(code) } else m.set(code, p)
+  }
+  return m.size ? m : null
+}
+
+function DezbotText({ text, products, onLocateProduct }) {
+  const codeMap = onLocateProduct ? buildCodeMap(products) : null
   return (
     <div className="qs-ai-md">
       {parse(text).map((b, i) => {
         if (b.type === 'hr') return <hr key={i} />
-        if (b.type === 'h') return <div key={i} className={'qs-ai-md-h' + (b.level <= 2 ? ' lg' : '')} role="heading" aria-level={Math.min(b.level + 2, 6)}>{inline(b.text, 'h' + i)}</div>
-        if (b.type === 'p') return <p key={i}>{lines(b.lines, 'p' + i)}</p>
+        if (b.type === 'h') return <div key={i} className={'qs-ai-md-h' + (b.level <= 2 ? ' lg' : '')} role="heading" aria-level={Math.min(b.level + 2, 6)}>{inline(b.text, 'h' + i, codeMap, onLocateProduct)}</div>
+        if (b.type === 'p') return <p key={i}>{lines(b.lines, 'p' + i, codeMap, onLocateProduct)}</p>
         if (b.type === 'code') return <pre key={i} className="qs-ai-md-pre">{b.text}</pre>
-        if (b.type === 'quote') return <div key={i} className="qs-ai-md-quote">{lines(b.lines, 'q' + i)}</div>
-        if (b.type === 'table') return <Table key={i} b={b} k={'T' + i} />
-        return <List key={i} list={b} k={'L' + i} />
+        if (b.type === 'quote') return <div key={i} className="qs-ai-md-quote">{lines(b.lines, 'q' + i, codeMap, onLocateProduct)}</div>
+        if (b.type === 'table') return <Table key={i} b={b} k={'T' + i} codeMap={codeMap} onLocateProduct={onLocateProduct} />
+        return <List key={i} list={b} k={'L' + i} codeMap={codeMap} onLocateProduct={onLocateProduct} />
       })}
     </div>
   )

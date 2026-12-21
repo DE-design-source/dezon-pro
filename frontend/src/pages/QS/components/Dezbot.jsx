@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openBugReport } from '../../../components/ui/BugReport'
 import { openCapture } from '../../../components/ui/CaptureTools'
 import { askDezbot, getDezbotStatus } from '../api/qsApi'
@@ -7,14 +7,18 @@ import { getState, useQsStore } from '../state/store'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
 import { qsConfirm, qsToast } from './common/dialogs'
 import DezbotText, { mdPlain } from './DezbotText'
+import DezbotProducts from './DezbotProducts'
 import DezbotProposal, { NHOM_VN, OP_VN, dtLabel } from './DezbotProposal'
 import { runProposal } from './dezbot/executors'
+import { locateProduct } from './dezbot/locateProduct'
+import { locateTarget } from './dezbot/locateTarget'
+import { extractProposalTargets, targetForRow } from './dezbot/proposalTargets'
 import { splitIds } from './dezbot/registry'
 
-const MIN_W = 320
+const MIN_W = 340
 const MAX_W = 720
-/* mặc định rộng bằng cột trái QS trên màn hình (CATALOG_DEFAULT 440 x zoom .75 = 330); khoá _v2 bỏ độ rộng 440 cũ đã nhớ */
-const WIDTH_KEY = 'siteflow-ai-panel-width-v2'
+/* mặc định 380px để thẻ đối tượng dọc (sản phẩm, đề xuất) to và thoáng; khoá _v3 bỏ độ rộng cũ đã nhớ */
+const WIDTH_KEY = 'siteflow-ai-panel-width-v3'
 /* giới hạn mặc định khi chưa đọc được /assistant/qs/status (khớp máy chủ: 20 tin, 2000 ký tự) */
 const MAX_MESSAGES = 20
 const MAX_TEXT = 2000
@@ -32,7 +36,7 @@ export function loadAiPanelWidth() {
     const saved = parseInt(localStorage.getItem(WIDTH_KEY), 10)
     if (saved) return saved
   } catch { /* localStorage không khả dụng */ }
-  return 330
+  return 380
 }
 
 const Svg = ({ html }) => (
@@ -148,35 +152,23 @@ const TAB_SUGGEST = {
   dsncc: ['Nhà cung cấp nào bán đèn?', 'Có bao nhiêu nhà cung cấp?', 'Nhà cung cấp nào có xuất xứ Nhật Bản?'],
   dsntk: ['Có bao nhiêu đơn vị thiết kế?', 'Đơn vị thiết kế nào ở Hà Nội?', 'Studio nào làm phong cách hiện đại?'],
 }
-const TOOL_LABELS = { listProjects: 'Dự án', getProject: 'Dự án', lineSummary: 'Bóc tách', searchProducts: 'Sản phẩm', productStats: 'Sản phẩm', searchWorkItems: 'Công tác', qsHelp: 'Hướng dẫn',
-  costSummary: 'Chi phí', dashKpi: 'Bảng điều khiển', projectDetail: 'Dự án', projectEditRequests: 'Yêu cầu sửa dự án',
-  listQuotes: 'Báo giá', getQuote: 'Báo giá', purchaseOrders: 'Mua hàng', purchaseOrder: 'Mua hàng', proposals: 'Đề xuất mua',
-  purchaseLate: 'Mua hàng', productDetail: 'Sản phẩm', workItemHistory: 'Công tác', importDraft: 'Nhập dữ liệu',
-  listSuppliers: 'Nhà cung cấp', listDesigners: 'Đơn vị thiết kế', companyInfo: 'Công ty' }
-const ENGINE_LABELS = { gemini: 'Gemini' }
-const NOTE_OFF = 'Trợ lý AI chưa bật: máy chủ chưa cấu hình Gemini. Báo quản trị viên để bật.'
-const NOTE_LOGIN = 'Đăng nhập để hỏi trợ lý'
+const NOTE_OFF = 'Trợ lý AI chưa bật trên máy chủ'
+const NOTE_LOGIN = 'Đăng nhập để hỏi Dezbot'
 
 /* Giờ gửi / nhận tin, dạng 09:05 */
 const hhmm = d => (d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '')
 
-/* Hình Dezbot nét đơn (ô logo ở đầu khung, ảnh đại diện tin trả lời) */
+/* Hình Dezbot nét đơn (ô logo ở đầu khung, lời chào) */
 const BotGlyph = ({ size = 14 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V5" /><circle cx="12" cy="3.5" r="1.5" /><path d="M2 13v3M22 13v3M9.5 13v1M14.5 13v1M10 17h4" />
   </svg>
 )
 
-/* Chân tin trả lời: chip công cụ đã tra, máy trả lời, lượt còn lại */
+/* Chân tin trả lời: cảnh báo lượt (khi < 20) */
 function MetaInfo({ m }) {
-  const tools = [...new Set((m.tools || []).map(t => TOOL_LABELS[t] || (/^propose/.test(t) ? 'Đề xuất sửa' : '')).filter(Boolean))]
-  return (
-    <>
-      {tools.length > 0 && <span className="qs-ai-tools">Đã tra: {tools.join(', ')}</span>}
-      <span className="qs-ai-engine">{ENGINE_LABELS[m.engine] || m.engine || 'Gemini'}</span>
-      {typeof m.remaining === 'number' && m.remaining < 20 && <span className="qs-ai-left">Còn {m.remaining} lượt hôm nay</span>}
-    </>
-  )
+  if (typeof m.remaining !== 'number' || m.remaining >= 20) return null
+  return <span className="qs-ai-left">Còn {m.remaining} lượt</span>
 }
 
 export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange, canAsk }) {
@@ -186,6 +178,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const [status, setStatus] = useState(null)   // kết quả /assistant/qs/status; {failed:true} = không đọc được, vẫn cho hỏi
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(0)   // id tin vừa sao chép (hiện dấu tích 1,5 giây)
+  const [activeNavKey, setActiveNavKey] = useState('')   // khoá thẻ vừa bấm định vị (sp:<key>, boc:..., da:..., mh-...)
   const [pst, setPst] = useState({})        // trạng thái thẻ đề xuất theo id: {st: cho | dang | xong | loi | huy | het, msg, rows?: {tid: {st: dang | xong | loi, msg}}}
   const [now, setNow] = useState(() => Date.now())   // đồng hồ cho thẻ hết hạn
   const running = useRef(new Set())         // thẻ đang xác nhận / đang ghi: bấm 2 lần không ghi 2 lần
@@ -224,7 +217,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   /* Đổi dự án: huỷ câu đang hỏi, thẻ đề xuất chưa xác nhận hết hiệu lực */
   useEffect(() => { cancelAsk(); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Đăng xuất: quên hội thoại và trạng thái trợ lý của người trước */
-  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Còn thẻ chờ xác nhận: 15 giây xem lại hạn 1 lần */
   const pendingProps = messages.some(m => (m.props || []).some(p => !pst[p.id] || pst[p.id].st === 'cho'))
   useEffect(() => {
@@ -279,14 +272,15 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   }
   /* Kết quả ghi / huỷ đề xuất thêm vào hội thoại (role act -> "action" gửi máy chủ) để lượt sau Dezbot biết.
      dts = các đối tượng vừa ghi khi xác nhận từng phần (thẻ nhiều đối tượng) */
-  function addAct(g, p, ok, text, dts) {
+  function addAct(g, p, ok, text, dts, meta) {
     if (g !== gen.current) return
     let ai = ''
     if (dts) {
       const ten = dts.slice(0, ACT_MAX_DT).map(dtLabel).join('; ') + (dts.length > ACT_MAX_DT ? '; và ' + (dts.length - ACT_MAX_DT) + ' đối tượng khác' : '')
       ai = ', ' + dts.length + '/' + (p.doiTuong || []).length + ' đối tượng: ' + ten
     }
-    setMessages(prev => [...prev, { id: ++seq.current, role: 'act', ok, text: 'Đề xuất "' + p.tieuDe + '" (' + (OP_VN[p.thaoTac] || p.thaoTac) + ' · ' + (NHOM_VN[p.nhom] || p.nhom) + ')' + ai + ': ' + text, at: new Date() }])
+    const extra = meta && typeof meta === 'object' ? { title: meta.title, tag: meta.tag, summary: meta.summary, targets: meta.targets } : {}
+    setMessages(prev => [...prev, { id: ++seq.current, role: 'act', ok, text: 'Đề xuất "' + p.tieuDe + '" (' + (OP_VN[p.thaoTac] || p.thaoTac) + ' · ' + (NHOM_VN[p.nhom] || p.nhom) + ')' + ai + ': ' + text, ...extra, at: new Date() }])
   }
   function cancelProp(p) {
     if (running.current.has(p.id) || propSt(p).st !== 'cho') return
@@ -309,9 +303,12 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     const upd = fn => { if (g === gen.current) setPst(prev => ({ ...prev, [p.id]: fn(prev[p.id] || { st: 'cho' }) })) }
     const set = x => upd(cur => (cur.rows ? { ...x, rows: cur.rows } : x))
     /* ghi trạng thái các dòng vừa xác nhận; đủ mọi dòng đã ghi -> cả thẻ xong */
-    const setRows = x => upd(cur => {
+    const setRows = (x, rowTargets) => upd(cur => {
       const rows = { ...(cur.rows || {}) }
-      part.forEach(t => { rows[t] = x })
+      part.forEach(t => {
+        const tgt = rowTargets ? targetForRow(rowTargets, t) : null
+        rows[t] = tgt ? { ...x, target: tgt } : x
+      })
       return ids.every(t => rows[t] && rows[t].st === 'xong') ? { st: 'xong', msg: 'Đã ghi hết ' + ids.length + ' đối tượng', rows } : { ...cur, rows }
     })
     const dts = part ? (p.doiTuong || []).filter(d => part.includes(String(d.id))) : p.doiTuong || []
@@ -336,9 +333,16 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       const r = await runProposal(p, { maDA: ma, tab: st.tab || '' }, part || undefined)
       if (r.ok) {
         const msg = r.msg || 'Đã ghi ' + r.n + ' mục'
-        if (part) setRows({ st: 'xong', msg }); else set({ st: 'xong', msg })
+        const targets = extractProposalTargets(p, part, r, getState())
+        if (part) setRows({ st: 'xong', msg }, targets); else set({ st: 'xong', msg, targets })
         qsToast(msg)
-        addAct(g, p, true, r.msg ? r.msg.charAt(0).toLowerCase() + r.msg.slice(1) : 'đã ghi ' + r.n + ' mục', part ? dts : null)
+        const actMeta = {
+          title: p.tieuDe,
+          tag: (OP_VN[p.thaoTac] || p.thaoTac) + ' · ' + (NHOM_VN[p.nhom] || p.nhom),
+          summary: msg,
+          targets,
+        }
+        addAct(g, p, true, r.msg ? r.msg.charAt(0).toLowerCase() + r.msg.slice(1) : 'đã ghi ' + r.n + ' mục', part ? dts : null, actMeta)
       } else {
         if (part) setRows({ st: 'loi', msg: r.error }); else set({ st: 'loi', msg: r.error })
         qsToast(r.error)   // câu tổng kết của hàm ghi có thể đã đè câu lỗi máy chủ trên màn hình
@@ -348,6 +352,18 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       running.current.delete(p.id)
     }
   }
+
+  const handleLocateProduct = useCallback(async card => {
+    if (!card) return
+    const ok = await locateProduct(card)
+    if (ok) setActiveNavKey('sp:' + String(card.key || ''))
+  }, [])
+
+  const handleLocateTarget = useCallback(async target => {
+    if (!target) return
+    const ok = await locateTarget(target)
+    if (ok) setActiveNavKey(String(target.navKey || ''))
+  }, [])
 
   /* retry = gửi lại câu cuối (đã có bong bóng user), bỏ bong bóng lỗi */
   function ask(raw, retry) {
@@ -373,7 +389,8 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         const x = r || {}
         const exp = Date.now() + PROP_TTL
         const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
-        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, props, at: new Date() }])
+        const products = (Array.isArray(x.products) ? x.products : []).filter(p => p && p.key)
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, products, props, at: new Date() }])
         if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
       })
       .catch(e => {
@@ -439,47 +456,47 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
           <span className="qs-ai-logo"><BotGlyph size={16} /></span>
           <div className="qs-ai-title">
             <h4>Dezbot</h4>
-            <span>Trợ lý AI · chỉ ghi khi bạn xác nhận</span>
           </div>
-          <button className="qs-ai-newchat" title="Xoá hội thoại đang có, bắt đầu hỏi lại" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}) }}>
-            <QsIcon name="plus" size={12} stroke={2.4} />Hội thoại mới
-          </button>
+          {messages.length > 0 && (
+            <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey('') }}>
+              <QsIcon name="plus" size={12} stroke={2.4} />Mới
+            </button>
+          )}
           <button className="qs-ai-close" title="Đóng Dezbot" aria-label="Đóng Dezbot" onClick={onClose}>
             <QsIcon name="x" size={13} stroke={2.4} />
           </button>
         </div>
-        <div className="qs-ai-ctx" title={cur ? curMa + ' - ' + (cur.ten || '') : undefined}>
-          {cur ? (
-            <>
-              <span className="qs-ai-ctx-lb">Đang hỏi về</span>
-              <span className="qs-ai-ctx-chip">
-                <QsIcon name="navDuan" size={12} />
-                <b>{curMa}</b>
-                {cur.ten && <span className="qs-ai-ctx-name">{cur.ten}</span>}
-              </span>
-            </>
-          ) : <span className="qs-ai-ctx-none">Chưa chọn dự án: hỏi chung về danh sách dự án, sản phẩm</span>}
-        </div>
+        {cur && (
+          <div className="qs-ai-ctx" title={curMa + ' - ' + (cur.ten || '')}>
+            <span className="qs-ai-ctx-chip">
+              <QsIcon name="navDuan" size={12} />
+              <b>{curMa}</b>
+              {cur.ten && <span className="qs-ai-ctx-name">{cur.ten}</span>}
+            </span>
+          </div>
+        )}
         <div className="qs-ai-body" ref={logRef}>
           {messages.length === 0 ? (
             <div className="qs-ai-welcome">
-              {/* lời chào | chủ đề hỏi nhanh + công cụ (chip 2 cột cao bằng nhau) */}
-              <div className="qs-ai-welcome-card">
-                <span className="qs-ai-welcome-ico"><BotGlyph size={22} /></span>
-                <h2>Tôi có thể giúp gì,<br /><span className="muted">hôm nay?</span></h2>
+              <div className="qs-ai-welcome-head">
+                <span className="qs-ai-welcome-ico"><BotGlyph size={20} /></span>
+                <h2>Hỏi Dezbot về QS</h2>
               </div>
               <div className="qs-ai-topic-card">
-                {groups.map(([title, list]) => (
-                  <Fragment key={title}>
-                    <b>{title}</b>
-                    <div className="qs-ai-topic-grid">
-                      {list.map(t => (
-                        <div key={t.key} className="qs-ai-topic-chip">
-                          <button className={`qs-ai-chip${t.bug ? ' qs-ai-bug' : ''}${t.cap ? ' qs-ai-tool' : ''}`} disabled={!t.bug && !t.cap && (locked || busy)} onClick={() => (t.bug ? openBug() : t.cap ? openCap(t.cap) : ask(t.q))}><Svg html={t.icon} />{t.label}</button>
-                        </div>
-                      ))}
+                <div className="qs-ai-topic-grid">
+                  {groups[0][1].map(t => (
+                    <div key={t.key} className="qs-ai-topic-chip">
+                      <button className="qs-ai-chip" disabled={locked || busy} onClick={() => ask(t.q)}><Svg html={t.icon} />{t.label}</button>
                     </div>
-                  </Fragment>
+                  ))}
+                </div>
+              </div>
+              <div className="qs-ai-suggest-list">
+                {suggestions.map(s => <button key={s} className="qs-ai-suggest-chip" disabled={locked || busy} onClick={() => ask(s)}>{s}</button>)}
+              </div>
+              <div className="qs-ai-tools-row">
+                {groups[1][1].map(t => (
+                  <button key={t.key} className={`qs-ai-chip qs-ai-tool${t.bug ? ' qs-ai-bug' : ''}`} onClick={() => (t.bug ? openBug() : openCap(t.cap))}><Svg html={t.icon} />{t.label}</button>
                 ))}
               </div>
             </div>
@@ -487,85 +504,119 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
             <div className="qs-ai-log" aria-live="polite">
               {messages.map(m => {
                 if (m.role === 'err') return (
-                  <div key={m.id} className="qs-ai-row">
-                    <span className="qs-ai-ava err"><BotGlyph size={13} /></span>
-                    <div className="qs-ai-msg qs-ai-err" role="alert">
-                      <span>{m.text}</span>
-                      {lastErr && m === messages[messages.length - 1] && (
-                        <button className="qsc-btn" disabled={busy || locked} onClick={() => ask('', true)}>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
-                          Thử lại
-                        </button>
-                      )}
-                    </div>
+                  <div key={m.id} className="qs-ai-msg qs-ai-err" role="alert">
+                    <span>{m.text}</span>
+                    {lastErr && m === messages[messages.length - 1] && (
+                      <button className="qsc-btn" disabled={busy || locked} onClick={() => ask('', true)}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+                        Thử lại
+                      </button>
+                    )}
                   </div>
                 )
                 if (m.role === 'bot') return (
-                  <div key={m.id} className="qs-ai-row">
-                    <span className="qs-ai-ava"><BotGlyph size={13} /></span>
-                    <div className="qs-ai-msg bot">
-                      <DezbotText text={m.text} />
-                      {(m.props || []).map(p => <DezbotProposal key={p.id} p={p} st={propSt(p)} onConfirm={confirmProp} onCancel={cancelProp} />)}
-                      <div className="qs-ai-meta">
-                        <MetaInfo m={m} />
-                        <span className="qs-ai-time">{hhmm(m.at)}</span>
-                        <button className={`qs-ai-copy${copied === m.id ? ' on' : ''}`} title="Sao chép câu trả lời" aria-label="Sao chép câu trả lời" onClick={() => copyReply(m)}>
-                          <QsIcon name={copied === m.id ? 'check' : 'copy'} size={12} stroke={copied === m.id ? 3 : 2} />
-                        </button>
-                      </div>
+                  <div key={m.id} className="qs-ai-bot">
+                    {m.text && <DezbotText text={m.text} products={m.products} onLocateProduct={handleLocateProduct} />}
+                    <DezbotProducts products={m.products} activeKey={activeNavKey.startsWith('sp:') ? activeNavKey.slice(3) : ''} onSelect={handleLocateProduct} />
+                    {(m.props || []).map(p => <DezbotProposal key={p.id} p={p} st={propSt(p)} onConfirm={confirmProp} onCancel={cancelProp} onLocate={handleLocateTarget} activeNavKey={activeNavKey} />)}
+                    <div className="qs-ai-meta">
+                      <MetaInfo m={m} />
+                      <span className="qs-ai-time">{hhmm(m.at)}</span>
+                      <button className={`qs-ai-copy${copied === m.id ? ' on' : ''}`} title="Sao chép câu trả lời" aria-label="Sao chép câu trả lời" onClick={() => copyReply(m)}>
+                        <QsIcon name={copied === m.id ? 'check' : 'copy'} size={12} stroke={copied === m.id ? 3 : 2} />
+                      </button>
                     </div>
                   </div>
                 )
-                if (m.role === 'act') return (
-                  <div key={m.id} className={`qs-ai-act${m.ok ? ' ok' : ''}`} role="status">
-                    <QsIcon name={m.ok ? 'check' : 'x'} size={11} stroke={m.ok ? 3 : 2.4} />
-                    <span>{m.text}</span>
-                    <span className="qs-ai-time">{hhmm(m.at)}</span>
-                  </div>
-                )
+                if (m.role === 'act') {
+                  const targets = m.ok && Array.isArray(m.targets) ? m.targets : []
+                  if (targets.length === 1) {
+                    const t = targets[0]
+                    return (
+                      <button key={m.id} type="button" className={`qs-ai-act-card ok single${activeNavKey === t.navKey ? ' active' : ''}`}
+                        title={'Mở ' + t.label + ' trên ' + t.tabLabel} onClick={() => handleLocateTarget(t)}>
+                        <span className="qs-ai-act-top">
+                          <QsIcon name="check" size={11} stroke={3} />
+                          <span className="qs-ai-act-status">{m.summary || m.title}</span>
+                          <span className="qs-ai-time">{hhmm(m.at)}</span>
+                        </span>
+                        <span className="qs-ai-act-main">
+                          <span className="qs-ai-act-info">
+                            <b>{t.label}</b>
+                            {t.sub && <span className="qs-ai-act-sub">{t.sub}</span>}
+                          </span>
+                          <span className="qs-ai-act-go" aria-hidden="true">
+                            <QsIcon name="left" size={12} stroke={2.4} className="qs-ai-act-arr" />
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  }
+                  if (targets.length > 1) {
+                    return (
+                      <div key={m.id} className="qs-ai-act-card ok multi" role="status">
+                        <div className="qs-ai-act-top">
+                          <QsIcon name="check" size={11} stroke={3} />
+                          <span className="qs-ai-act-status">{m.summary || m.title}</span>
+                          <span className="qs-ai-time">{hhmm(m.at)}</span>
+                        </div>
+                        <div className="qs-ai-act-list">
+                          {targets.map(t => (
+                            <button key={t.navKey} type="button" className={`qs-ai-act-item${activeNavKey === t.navKey ? ' active' : ''}`}
+                              title={'Mở ' + t.label + ' trên ' + t.tabLabel} onClick={() => handleLocateTarget(t)}>
+                              <span className="qs-ai-act-info">
+                                <b>{t.label}</b>
+                                {t.sub && <span className="qs-ai-act-sub">{t.sub}</span>}
+                              </span>
+                              <span className="qs-ai-act-go" aria-hidden="true">
+                                <QsIcon name="left" size={12} stroke={2.4} className="qs-ai-act-arr" />
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div key={m.id} className={`qs-ai-act${m.ok ? ' ok' : ''}`} role="status">
+                      <QsIcon name={m.ok ? 'check' : 'x'} size={11} stroke={m.ok ? 3 : 2.4} />
+                      <span>{m.text}</span>
+                      <span className="qs-ai-time">{hhmm(m.at)}</span>
+                    </div>
+                  )
+                }
                 return (
                   <div key={m.id} className="qs-ai-urow">
-                    <div className="qs-ai-msg user">{m.text}</div>
-                    <span className="qs-ai-time">{hhmm(m.at)}</span>
+                    <div className="qs-ai-msg user" title={hhmm(m.at)}>{m.text}</div>
                   </div>
                 )
               })}
               {busy && (
-                <div className="qs-ai-row">
-                  <span className="qs-ai-ava"><BotGlyph size={13} /></span>
-                  <div className="qs-ai-msg bot qs-ai-wait" role="status" aria-label="Đang trả lời">
-                    <span className="qs-ai-dots" aria-hidden="true"><i /><i /><i /></span>
-                    <span className="qs-ai-wait-tx">Đang trả lời...</span>
-                  </div>
+                <div className="qs-ai-wait" role="status" aria-label="Đang trả lời">
+                  <span className="qs-ai-dots" aria-hidden="true"><i /><i /><i /></span>
                 </div>
               )}
             </div>
           )}
         </div>
-        {/* 1 hàng chip cuộn ngang (lăn chuột dọc cũng cuộn), không chiếm chỗ đọc câu trả lời */}
-        <div className="qs-ai-suggest-row">
-          {suggestions.map(s => <button key={s} className="qs-ai-suggest-chip" disabled={locked || busy} onClick={() => ask(s)}>{s}</button>)}
-        </div>
         {locked && <div className="qs-ai-note" role="status">{canAsk ? NOTE_OFF : NOTE_LOGIN}</div>}
         <div className={`qs-ai-input-area${locked ? ' off' : ''}`}>
-          <textarea
-            ref={inputRef}
-            rows={1}
-            placeholder="Hỏi về dự án, chi phí, mua hàng…"
-            aria-label="Câu hỏi cho Dezbot"
-            value={input}
-            disabled={locked}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input) } }}
-          />
-          {tooLong && <div className="qs-ai-note qs-ai-toolong" role="alert">Câu hỏi quá dài (tối đa {maxText} ký tự), đang có {input.trim().length} ký tự</div>}
-          <div className="qs-ai-input-row">
-            <span className="qs-ai-hint">Enter để gửi · Shift + Enter xuống dòng</span>
-            <button className="qs-ai-send" title="Gửi câu hỏi" disabled={locked || busy || tooLong || !input.trim()} onClick={() => ask(input)}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>
-              Gửi
+          <div className="qs-ai-input-main">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              placeholder="Hỏi về sản phẩm, dự án, chi phí…"
+              aria-label="Câu hỏi cho Dezbot"
+              value={input}
+              disabled={locked}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input) } }}
+            />
+            <button className="qs-ai-send" title="Gửi câu hỏi (Enter · Shift+Enter xuống dòng)" aria-label="Gửi câu hỏi" disabled={locked || busy || tooLong || !input.trim()} onClick={() => ask(input)}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>
             </button>
           </div>
+          {tooLong && <div className="qs-ai-note qs-ai-toolong" role="alert">Quá dài ({input.trim().length}/{maxText} ký tự)</div>}
         </div>
       </div>
     </>
