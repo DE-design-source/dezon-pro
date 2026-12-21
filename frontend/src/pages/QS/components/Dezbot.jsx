@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openBugReport } from '../../../components/ui/BugReport'
 import { openCapture } from '../../../components/ui/CaptureTools'
-import { askDezbot, getDezbotStatus } from '../api/qsApi'
+import { askDezbot, getDezbotStatus, spellcheckDezbotExcel } from '../api/qsApi'
 import { isAbort } from '../api/http'
 import { getState, useQsStore } from '../state/store'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
@@ -9,19 +9,21 @@ import { qsConfirm, qsToast } from './common/dialogs'
 import DezbotText, { mdPlain } from './DezbotText'
 import DezbotProducts from './DezbotProducts'
 import DezbotProposal, { NHOM_VN, OP_VN, dtLabel } from './DezbotProposal'
+import DezbotSpellcheck from './DezbotSpellcheck'
 import { runProposal } from './dezbot/executors'
 import { locateProduct } from './dezbot/locateProduct'
 import { locateTarget } from './dezbot/locateTarget'
-import { extractProposalTargets, targetForRow } from './dezbot/proposalTargets'
+import { extractProposalTargets, previewProposalTargets, targetForRow } from './dezbot/proposalTargets'
 import { splitIds } from './dezbot/registry'
 
-const MIN_W = 340
+const MIN_W = 220
 const MAX_W = 720
-/* mặc định 380px để thẻ đối tượng dọc (sản phẩm, đề xuất) to và thoáng; khoá _v3 bỏ độ rộng cũ đã nhớ */
-const WIDTH_KEY = 'siteflow-ai-panel-width-v3'
+/* mặc định 1/6 bề rộng trang khi mới mở khung chat; khoá _v4 bỏ độ rộng 380 cũ đã nhớ */
+const WIDTH_KEY = 'siteflow-ai-panel-width-v4'
 /* giới hạn mặc định khi chưa đọc được /assistant/qs/status (khớp máy chủ: 20 tin, 2000 ký tự) */
 const MAX_MESSAGES = 20
 const MAX_TEXT = 2000
+const MAX_EXCEL_BYTES = 15 * 1024 * 1024
 /* thẻ đề xuất ghi hết hạn sau 10 phút kể từ lúc nhận (máy chủ cũng ghi hetHan) */
 const PROP_TTL = 10 * 60 * 1000
 const MSG_QUA_HAN = 'Đề xuất đã quá 10 phút nên hết hiệu lực, không ghi gì. Hãy hỏi lại Dezbot.'
@@ -31,12 +33,17 @@ const ACT_MAX_DT = 8
 const soXong = x => Object.values((x && x.rows) || {}).filter(r => r && r.st === 'xong').length
 const restMsg = (msg, x) => (soXong(x) ? msg.replace('không ghi gì', 'phần còn lại không ghi') : msg)
 
+function defaultAiPanelWidth() {
+  const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1920
+  return Math.max(MIN_W, Math.min(MAX_W, Math.round(vw / 6)))
+}
+
 export function loadAiPanelWidth() {
   try {
     const saved = parseInt(localStorage.getItem(WIDTH_KEY), 10)
-    if (saved) return saved
+    if (saved) return Math.max(MIN_W, Math.min(MAX_W, saved))
   } catch { /* localStorage không khả dụng */ }
-  return 380
+  return defaultAiPanelWidth()
 }
 
 const Svg = ({ html }) => (
@@ -131,6 +138,7 @@ const TAB_TOPICS = {
 const TOOLS = [
   /* Báo lỗi: mở hộp chụp màn hình + gửi phòng IT (không hỏi trợ lý) */
   { key: 'baoloi', label: 'Báo lỗi', icon: '<path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.5 13H3M21 13h-3.5"/>', bug: true },
+  { key: 'kiemexcel', label: 'Kiểm tra Excel', icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>', excel: true },
   /* Chụp hình / Ảnh -> chữ / Quay màn hình (CaptureTools, MarkUp 2026-11-16 18:51) */
   { key: 'chuphinh', label: 'Chụp hình', icon: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>', cap: 'shot' },
   { key: 'anhchu', label: 'Ảnh → chữ', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8h8M12 8v8"/>', cap: 'ocr' },
@@ -174,6 +182,7 @@ function MetaInfo({ m }) {
 export default function Dezbot({ open, onToggle, onClose, onResize, onResizingChange, canAsk }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
+  const [excelFile, setExcelFile] = useState(null)
   const [resizing, setResizing] = useState(false)
   const [status, setStatus] = useState(null)   // kết quả /assistant/qs/status; {failed:true} = không đọc được, vẫn cho hỏi
   const [busy, setBusy] = useState(false)
@@ -184,6 +193,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const running = useRef(new Set())         // thẻ đang xác nhận / đang ghi: bấm 2 lần không ghi 2 lần
   const gen = useRef(0)                     // đổi khi Hội thoại mới / đăng xuất: kết quả ghi về sau không thêm vào hội thoại cũ
   const inputRef = useRef(null)
+  const fileInputRef = useRef(null)
   const logRef = useRef(null)
   const panelRef = useRef(null)
   const seq = useRef(0)
@@ -211,13 +221,19 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     setBusy(false)
   }
 
-  useEffect(() => { if (open) inputRef.current?.focus() }, [open])
+  useEffect(() => {
+    if (!open) return
+    try {
+      if (!parseInt(localStorage.getItem(WIDTH_KEY), 10)) onResize(defaultAiPanelWidth())
+    } catch { /* localStorage không khả dụng */ }
+    inputRef.current?.focus()
+  }, [open, onResize])
   useEffect(() => () => { reqSeq.current++; if (ctrlRef.current) ctrlRef.current.abort() }, [])
   useEffect(() => { if (!open) cancelAsk() }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Đổi dự án: huỷ câu đang hỏi, thẻ đề xuất chưa xác nhận hết hiệu lực */
   useEffect(() => { cancelAsk(); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Đăng xuất: quên hội thoại và trạng thái trợ lý của người trước */
-  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setExcelFile(null); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Còn thẻ chờ xác nhận: 15 giây xem lại hạn 1 lần */
   const pendingProps = messages.some(m => (m.props || []).some(p => !pst[p.id] || pst[p.id].st === 'cho'))
   useEffect(() => {
@@ -365,9 +381,67 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     if (ok) setActiveNavKey(String(target.navKey || ''))
   }, [])
 
+  function pickExcelFile(e) {
+    const f = e && e.target && e.target.files && e.target.files[0]
+    if (e && e.target) e.target.value = ''
+    if (!f) return
+    const name = String(f.name || '')
+    const lower = name.toLowerCase()
+    if (lower.endsWith('.xls')) {
+      qsToast('Định dạng .xls cũ chưa hỗ trợ — hãy lưu lại thành .xlsx rồi chọn lại')
+      return
+    }
+    if (!lower.endsWith('.xlsx') && !lower.endsWith('.csv')) {
+      qsToast('Chỉ hỗ trợ file .xlsx hoặc .csv')
+      return
+    }
+    if (f.size > MAX_EXCEL_BYTES) {
+      qsToast('File quá lớn (tối đa 15MB)')
+      return
+    }
+    setExcelFile(f)
+    inputRef.current?.focus()
+  }
+
+  function runSpellcheck(file, rawNote) {
+    if (busy || locked || !file) return
+    const note = (rawNote || '').trim()
+    const base = messages.filter(m => m.role !== 'err')
+    const userText = note ? 'Kiểm tra file ' + file.name + ': ' + note : 'Kiểm tra lỗi chính tả sản phẩm theo file ' + file.name
+    setMessages([...base, { id: ++seq.current, role: 'user', text: userText, at: new Date() }])
+    setInput('')
+    setExcelFile(null)
+    const ctrl = new AbortController()
+    if (ctrlRef.current) ctrlRef.current.abort()
+    ctrlRef.current = ctrl
+    const my = ++reqSeq.current
+    setBusy(true)
+    spellcheckDezbotExcel(file, note, tab || '', ctrl.signal)
+      .then(r => {
+        if (my !== reqSeq.current) return
+        const x = r || {}
+        const exp = Date.now() + PROP_TTL
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', engine: x.engine, remaining: x.remaining, spellcheck: x.spellcheck || null, props, at: new Date() }])
+        if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
+      })
+      .catch(e => {
+        if (my !== reqSeq.current || isAbort(e)) return
+        if (e && e.status === 503) { setStatus(s => ({ ...(s || {}), aiEnabled: false })); return }
+        const text = e && e.status === 423 ? 'QS đang tải dữ liệu mới, thử lại sau giây lát' : String((e && e.message) || 'Không kiểm tra được file Excel')
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'err', text }])
+      })
+      .finally(() => {
+        if (my !== reqSeq.current) return
+        ctrlRef.current = null
+        setBusy(false)
+      })
+  }
+
   /* retry = gửi lại câu cuối (đã có bong bóng user), bỏ bong bóng lỗi */
   function ask(raw, retry) {
     if (busy || locked) return
+    if (!retry && excelFile) { runSpellcheck(excelFile, raw); return }
     const base = messages.filter(m => m.role !== 'err')
     let list = base
     if (!retry) {
@@ -458,7 +532,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
             <h4>Dezbot</h4>
           </div>
           {messages.length > 0 && (
-            <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey('') }}>
+            <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setExcelFile(null) }}>
               <QsIcon name="plus" size={12} stroke={2.4} />Mới
             </button>
           )}
@@ -496,7 +570,14 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
               </div>
               <div className="qs-ai-tools-row">
                 {groups[1][1].map(t => (
-                  <button key={t.key} className={`qs-ai-chip qs-ai-tool${t.bug ? ' qs-ai-bug' : ''}`} onClick={() => (t.bug ? openBug() : openCap(t.cap))}><Svg html={t.icon} />{t.label}</button>
+                  <button
+                    key={t.key}
+                    className={`qs-ai-chip qs-ai-tool${t.bug ? ' qs-ai-bug' : ''}`}
+                    disabled={t.excel ? (locked || busy) : false}
+                    onClick={() => (t.bug ? openBug() : t.excel ? fileInputRef.current?.click() : openCap(t.cap))}
+                  >
+                    <Svg html={t.icon} />{t.label}
+                  </button>
                 ))}
               </div>
             </div>
@@ -514,20 +595,59 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                     )}
                   </div>
                 )
-                if (m.role === 'bot') return (
-                  <div key={m.id} className="qs-ai-bot">
-                    {m.text && <DezbotText text={m.text} products={m.products} onLocateProduct={handleLocateProduct} />}
-                    <DezbotProducts products={m.products} activeKey={activeNavKey.startsWith('sp:') ? activeNavKey.slice(3) : ''} onSelect={handleLocateProduct} />
-                    {(m.props || []).map(p => <DezbotProposal key={p.id} p={p} st={propSt(p)} onConfirm={confirmProp} onCancel={cancelProp} onLocate={handleLocateTarget} activeNavKey={activeNavKey} />)}
-                    <div className="qs-ai-meta">
-                      <MetaInfo m={m} />
-                      <span className="qs-ai-time">{hhmm(m.at)}</span>
-                      <button className={`qs-ai-copy${copied === m.id ? ' on' : ''}`} title="Sao chép câu trả lời" aria-label="Sao chép câu trả lời" onClick={() => copyReply(m)}>
-                        <QsIcon name={copied === m.id ? 'check' : 'copy'} size={12} stroke={copied === m.id ? 3 : 2} />
-                      </button>
+                if (m.role === 'bot') {
+                  const allProds = Array.isArray(m.products) ? m.products : []
+                  const allProps = Array.isArray(m.props) ? m.props : []
+                  const prodByKey = {}
+                  allProds.forEach(pr => { if (pr && pr.key != null) prodByKey[String(pr.key)] = pr })
+                  const coveredSpKeys = new Set()
+                  allProps.forEach(p => {
+                    previewProposalTargets(p).forEach(t => { if (t && t.key != null) coveredSpKeys.add(String(t.key)) })
+                  })
+                  if (m.spellcheck && Array.isArray(m.spellcheck.errors)) {
+                    m.spellcheck.errors.forEach(it => { if (it && it.key != null) coveredSpKeys.add(String(it.key)) })
+                  }
+                  const visibleProducts = allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
+                  const scProps = m.spellcheck ? allProps.filter(p => p.nhom === 'sp' && p.thaoTac === 'sua') : []
+                  const restProps = m.spellcheck ? allProps.filter(p => !(p.nhom === 'sp' && p.thaoTac === 'sua')) : allProps
+                  const activeSpKey = activeNavKey.startsWith('sp:') ? activeNavKey.slice(3) : ''
+                  return (
+                    <div key={m.id} className="qs-ai-bot">
+                      {m.text && <DezbotText text={m.text} products={m.products} onLocateProduct={handleLocateProduct} />}
+                      <DezbotProducts products={visibleProducts} activeKey={activeSpKey} onSelect={handleLocateProduct} />
+                      {m.spellcheck && (
+                        <DezbotSpellcheck
+                          report={m.spellcheck}
+                          activeKey={activeSpKey}
+                          onLocateProduct={handleLocateProduct}
+                          proposals={scProps}
+                          propSt={propSt}
+                          onConfirm={confirmProp}
+                          onCancel={cancelProp}
+                        />
+                      )}
+                      {restProps.map(p => (
+                        <DezbotProposal
+                          key={p.id}
+                          p={p}
+                          st={propSt(p)}
+                          productsMap={prodByKey}
+                          onConfirm={confirmProp}
+                          onCancel={cancelProp}
+                          onLocate={handleLocateTarget}
+                          activeNavKey={activeNavKey}
+                        />
+                      ))}
+                      <div className="qs-ai-meta">
+                        <MetaInfo m={m} />
+                        <span className="qs-ai-time">{hhmm(m.at)}</span>
+                        <button className={`qs-ai-copy${copied === m.id ? ' on' : ''}`} title="Sao chép câu trả lời" aria-label="Sao chép câu trả lời" onClick={() => copyReply(m)}>
+                          <QsIcon name={copied === m.id ? 'check' : 'copy'} size={12} stroke={copied === m.id ? 3 : 2} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )
+                  )
+                }
                 if (m.role === 'act') {
                   const targets = m.ok && Array.isArray(m.targets) ? m.targets : []
                   if (targets.length === 1) {
@@ -601,18 +721,39 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         </div>
         {locked && <div className="qs-ai-note" role="status">{canAsk ? NOTE_OFF : NOTE_LOGIN}</div>}
         <div className={`qs-ai-input-area${locked ? ' off' : ''}`}>
+          {excelFile && (
+            <div className="qs-ai-filechip" role="status">
+              <QsIcon name="doc" size={13} />
+              <span className="qs-ai-filechip-name" title={excelFile.name}>{excelFile.name}</span>
+              <span className="qs-ai-filechip-size">{(excelFile.size / 1024 < 1024 ? Math.max(1, Math.round(excelFile.size / 1024)) + ' KB' : (excelFile.size / 1048576).toFixed(1) + ' MB')}</span>
+              <button type="button" className="qs-ai-filechip-rm" title="Bỏ chọn file" aria-label="Bỏ chọn file" onClick={() => setExcelFile(null)}>
+                <QsIcon name="x" size={11} stroke={2.4} />
+              </button>
+            </div>
+          )}
           <div className="qs-ai-input-main">
+            <input type="file" accept=".xlsx,.csv" hidden ref={fileInputRef} onChange={pickExcelFile} />
+            <button
+              type="button"
+              className="qs-ai-attach"
+              disabled={locked || busy}
+              title="Đính kèm file Excel / CSV để kiểm tra lỗi chính tả sản phẩm"
+              aria-label="Đính kèm file Excel kiểm tra lỗi chính tả"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <QsIcon name="navImport" size={14} stroke={2.2} />
+            </button>
             <textarea
               ref={inputRef}
               rows={1}
-              placeholder="Hỏi về sản phẩm, dự án, chi phí…"
+              placeholder={excelFile ? 'Thêm ghi chú kiểm tra (tuỳ chọn), Enter để chạy…' : 'Hỏi về sản phẩm, dự án, chi phí…'}
               aria-label="Câu hỏi cho Dezbot"
               value={input}
               disabled={locked}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input) } }}
             />
-            <button className="qs-ai-send" title="Gửi câu hỏi (Enter · Shift+Enter xuống dòng)" aria-label="Gửi câu hỏi" disabled={locked || busy || tooLong || !input.trim()} onClick={() => ask(input)}>
+            <button className="qs-ai-send" title="Gửi câu hỏi (Enter · Shift+Enter xuống dòng)" aria-label="Gửi câu hỏi" disabled={locked || busy || tooLong || (!excelFile && !input.trim())} onClick={() => ask(input)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>
             </button>
           </div>

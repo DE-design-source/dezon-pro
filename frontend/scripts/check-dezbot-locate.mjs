@@ -14,7 +14,7 @@ registerHooks({
 
 const { spLocatePlan_ } = await import('../src/pages/QS/components/products/list/spOpen.js')
 const { SP_FLT_EMPTY } = await import('../src/pages/QS/components/products/list/spModel.js')
-const { extractProposalTargets, targetForRow } = await import('../src/pages/QS/components/dezbot/proposalTargets.js')
+const { extractProposalTargets, previewProposalTargets, targetForRow } = await import('../src/pages/QS/components/dezbot/proposalTargets.js')
 
 function mkProd(id, ma, ten, muc, extra = {}) {
   return {
@@ -265,6 +265,56 @@ const list = [
   assert.equal(orderTargets.length, 1)
   assert.equal(orderTargets[0].kind, 'mh-order')
   assert.equal(orderTargets[0].sub, 'Đã duyệt → Đã đặt hàng')
+}
+
+// 13. previewProposalTargets: chỉ cho nhóm sp (sua, duyet, xoa kể cả hard delete trước khi xác nhận)
+{
+  const spSua = {
+    nhom: 'sp',
+    thaoTac: 'sua',
+    doiTuong: [
+      { id: 't1', ma: 'SP-01', ten: 'Đèn 1' },
+      { id: 't2', ma: 'SP-02', ten: 'Đèn 2' },
+    ],
+    thucThi: {
+      edits: [
+        { key: '1', ten: 'Đèn 1', tid: 't1', fields: [] },
+        { key: '2', ten: 'Đèn 2', tid: 't2', fields: [] },
+      ],
+    },
+  }
+  const pvSua = previewProposalTargets(spSua)
+  assert.equal(pvSua.length, 2)
+  assert.equal(pvSua[0].navKey, 'sp:1')
+  assert.equal(pvSua[0].tid, 't1')
+  assert.equal(pvSua[1].kind, 'sp')
+
+  const spDuyet = {
+    nhom: 'sp',
+    thaoTac: 'duyet',
+    doiTuong: [{ id: 't1', ma: 'SP-01', ten: 'Đèn 1' }],
+    thucThi: { approve: true, items: [{ key: '1', ten: 'Đèn 1', tid: 't1' }] },
+  }
+  const pvDuyet = previewProposalTargets(spDuyet)
+  assert.equal(pvDuyet.length, 1)
+  assert.equal(pvDuyet[0].navKey, 'sp:1')
+
+  const spXoaHard = {
+    nhom: 'sp',
+    thaoTac: 'xoa',
+    doiTuong: [{ id: 't1', ma: 'SP-01', ten: 'Đèn 1' }],
+    thucThi: { mode: 'xoa', items: [{ key: '1', ma: 'SP-01', ten: 'Đèn 1', tid: 't1' }] },
+  }
+  const pvXoaHard = previewProposalTargets(spXoaHard)
+  assert.equal(pvXoaHard.length, 1)
+  assert.equal(pvXoaHard[0].navKey, 'sp:1')
+  assert.equal(pvXoaHard[0].kind, 'sp')
+
+  const spXoaYC = { ...spXoaHard, thucThi: { ...spXoaHard.thucThi, mode: 'yeuCau' } }
+  assert.equal(previewProposalTargets(spXoaYC).length, 1)
+
+  assert.deepEqual(previewProposalTargets({ nhom: 'boc', thaoTac: 'sua', thucThi: { edits: [{ lineId: 'L1' }] } }), [])
+  assert.deepEqual(previewProposalTargets({ nhom: 'da', thaoTac: 'sua', thucThi: { maDA: 'DA-01' } }), [])
 }
 
 console.log('check-dezbot-locate: OK')

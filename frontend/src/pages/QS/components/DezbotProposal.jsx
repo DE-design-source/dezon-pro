@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { ptQty } from '../lib/format'
+import { imgUrl } from '../api/files'
+import ProductThumb from './common/ProductThumb'
 import QsIcon from './common/QsIcon'
 import { splitIds } from './dezbot/registry'
-import { targetForRow } from './dezbot/proposalTargets'
+import { previewProposalTargets, targetForRow } from './dezbot/proposalTargets'
+
+const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 
 /* Thẻ đề xuất ghi của Dezbot (N54): xem trước trước -> sau, nút Huỷ / Xác nhận. Không tự ghi: Dezbot.jsx chạy hàm thực thi
    (dezbot/executors.js) sau khi người dùng bấm Xác nhận (xoá: hỏi lại bằng qsConfirm nguy hiểm).
@@ -26,10 +30,10 @@ const fmtVal = v => {
 
 const ST_TEXT = { dang: 'Đang ghi...', huy: 'Đã huỷ, không ghi gì', xong: 'Đã ghi', loi: 'Không ghi được', het: 'Đề xuất đã hết hiệu lực, không ghi gì' }
 
-export default function DezbotProposal({ p, st, onConfirm, onCancel, onLocate, activeNavKey }) {
+export default function DezbotProposal({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavKey }) {
   const ids = splitIds(p)
-  return ids ? <SplitCard p={p} st={st} ids={ids} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
-    : <OneCard p={p} st={st} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
+  return ids ? <SplitCard p={p} st={st} ids={ids} productsMap={productsMap} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
+    : <OneCard p={p} st={st} productsMap={productsMap} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
 }
 
 function Head({ p }) {
@@ -51,7 +55,7 @@ function Warn({ list }) {
 }
 
 /* Thẻ 1 đối tượng / không tách được: bảng trước -> sau, xác nhận cả thẻ */
-function OneCard({ p, st, onConfirm, onCancel, onLocate, activeNavKey }) {
+function OneCard({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavKey }) {
   const s = (st && st.st) || 'cho'
   const doiTuong = p.doiTuong || []
   const thayDoi = p.thayDoi || []
@@ -62,18 +66,46 @@ function OneCard({ p, st, onConfirm, onCancel, onLocate, activeNavKey }) {
   const coDt = thayDoi.some(c => c.ma) || doiTuong.length > 1
   const xoa = p.thaoTac === 'xoa'
   const done = s !== 'cho' && s !== 'dang'
-  const navTargets = s === 'xong' && Array.isArray(st && st.targets) ? st.targets : []
+  const navTargets = s === 'xong' ? (Array.isArray(st && st.targets) ? st.targets : []) : previewProposalTargets(p)
   const canNav = navTargets.length > 0 && typeof onLocate === 'function'
+  const spTarget = p.nhom === 'sp' && doiTuong.length === 1 && !xoa && canNav ? navTargets[0] : null
+  const spProd = spTarget && productsMap ? productsMap[String(spTarget.key)] || null : null
+  const hasSpStrip = !!spTarget
+  const spSub = hasSpStrip
+    ? [
+        (spProd && spProd.ma) || spTarget.ma,
+        spProd && spProd.thuongHieu,
+        (spProd && (spProd.deMuc || spProd.hangMuc)) || '',
+      ].filter(x => x && x !== spTarget.label).join(' · ')
+    : ''
+  const showObj = !hasSpStrip && coDt
   return (
     <div className={`qs-ai-prop${p.nguyHiem ? ' danger' : ''}${done ? ' done' : ''}`} role="group" aria-label={'Đề xuất: ' + p.tieuDe}>
       <Head p={p} />
+      {hasSpStrip && (
+        <button
+          type="button"
+          className={`qs-ai-prop-sp${activeNavKey === spTarget.navKey ? ' active' : ''}`}
+          title={'Mở ' + spTarget.label + ' trên ' + spTarget.tabLabel}
+          onClick={() => onLocate(spTarget)}
+        >
+          {spProd && spProd.hinhAnh && (
+            <ProductThumb product={spProd} src={img1(spProd.hinhAnh)} size={36} className="qs-ai-prop-sp-thumb" />
+          )}
+          <span className="qs-ai-prop-sp-info">
+            <b>{spTarget.label}</b>
+            {spSub && <span className="qs-ai-prop-sp-sub">{spSub}</span>}
+          </span>
+          <QsIcon name="left" size={11} stroke={2.4} className="qs-ai-prop-rarr" />
+        </button>
+      )}
       {thayDoi.length > 0 ? (
         <div className="qs-ai-prop-vlist">
           {thayDoi.map((c, i) => {
-            const rowTarget = canNav ? targetForRow(navTargets, c.tid, c.ma) : null
+            const rowTarget = !hasSpStrip && canNav ? targetForRow(navTargets, c.tid, c.ma) : null
             const inner = (
               <>
-                {coDt && <span className="qs-ai-prop-vobj">{c.ma ? tenOf(c.ma) : 'Tất cả'}</span>}
+                {showObj && <span className="qs-ai-prop-vobj">{c.ma ? tenOf(c.ma) : 'Tất cả'}</span>}
                 <span className="qs-ai-prop-vlb">{c.nhan || c.truong}</span>
                 <span className="qs-ai-prop-vval">
                   <span className="qs-ai-prop-old">{fmtVal(c.truoc)}</span>
@@ -172,12 +204,13 @@ function Changes({ list }) {
 const ROW_TEXT = { dang: 'Đang ghi...', xong: 'Đã ghi', loi: 'Lỗi' }
 
 /* Thẻ nhiều đối tượng: chọn / xác nhận từng đối tượng */
-function SplitCard({ p, st, ids, onConfirm, onCancel, onLocate, activeNavKey }) {
+function SplitCard({ p, st, ids, productsMap, onConfirm, onCancel, onLocate, activeNavKey }) {
   const [off, setOff] = useState(() => new Set())   // id bỏ chọn (mặc định chọn hết)
   const s = (st && st.st) || 'cho'
   const rows = (st && st.rows) || {}
   const doiTuong = p.doiTuong || []
   const { out, chung } = changesByTid(doiTuong, p.thayDoi || [])
+  const previewTargets = previewProposalTargets(p)
   const xoa = p.thaoTac === 'xoa'
   const mo = s === 'cho'                                   // còn xác nhận được (chưa hết hạn / huỷ / ghi hết)
   const dang = ids.some(t => rows[t] && rows[t].st === 'dang')
@@ -201,7 +234,14 @@ function SplitCard({ p, st, ids, onConfirm, onCancel, onLocate, activeNavKey }) 
           const r = rows[t] || null
           const xong = !!r && r.st === 'xong'
           const coBtn = mo && !xong
-          const rowTarget = xong && r && r.target && typeof onLocate === 'function' ? r.target : null
+          const doneTarget = xong && r && r.target && typeof onLocate === 'function' ? r.target : null
+          const liveTarget = !doneTarget && typeof onLocate === 'function' ? targetForRow(previewTargets, t, d.ma) : null
+          const rowTarget = doneTarget
+          const navRef = doneTarget || liveTarget
+          const prod = productsMap && navRef ? productsMap[String(navRef.key)] || null : null
+          const thumb = prod && prod.hinhAnh ? (
+            <ProductThumb product={prod} src={img1(prod.hinhAnh)} size={30} className="qs-ai-prop-sp-thumb" />
+          ) : null
           const rowBody = (
             <>
               <div className="qs-ai-prop-it-top">
@@ -210,10 +250,29 @@ function SplitCard({ p, st, ids, onConfirm, onCancel, onLocate, activeNavKey }) 
                 ) : (
                   <span className="qs-ai-prop-chk-ph">{xong && <QsIcon name="check" size={12} stroke={3} />}</span>
                 )}
-                <div className="qs-ai-prop-it-name">
-                  <b>{d.ten || d.ma}</b>
-                  {(d.chiTiet || (d.ma && d.ma !== d.ten)) && <span className="qs-ai-prop-it-sub">{d.chiTiet || d.ma}</span>}
-                </div>
+                {liveTarget ? (
+                  <button
+                    type="button"
+                    className="qs-ai-prop-it-name qs-ai-prop-it-link"
+                    title={'Mở ' + liveTarget.label + ' trên ' + liveTarget.tabLabel}
+                    onClick={() => onLocate(liveTarget)}
+                  >
+                    {thumb}
+                    <span className="qs-ai-prop-it-txt">
+                      <b>{d.ten || d.ma}</b>
+                      {(d.chiTiet || (d.ma && d.ma !== d.ten)) && <span className="qs-ai-prop-it-sub">{d.chiTiet || d.ma}</span>}
+                    </span>
+                    <QsIcon name="left" size={10} stroke={2.4} className="qs-ai-prop-rarr" />
+                  </button>
+                ) : (
+                  <div className={`qs-ai-prop-it-name${thumb ? ' has-thumb' : ''}`}>
+                    {thumb}
+                    <span className="qs-ai-prop-it-txt">
+                      <b>{d.ten || d.ma}</b>
+                      {(d.chiTiet || (d.ma && d.ma !== d.ten)) && <span className="qs-ai-prop-it-sub">{d.chiTiet || d.ma}</span>}
+                    </span>
+                  </div>
+                )}
                 {r && (r.st !== 'loi' || !coBtn) && <span className={`qs-ai-prop-badge ${r.st}`}>{ROW_TEXT[r.st] || ''}</span>}
                 {rowTarget && <QsIcon name="left" size={11} stroke={2.4} className="qs-ai-prop-rarr" />}
                 {coBtn && (
@@ -229,7 +288,7 @@ function SplitCard({ p, st, ids, onConfirm, onCancel, onLocate, activeNavKey }) 
             </>
           )
           return (
-            <li key={t} className={`qs-ai-prop-it${r ? ' ' + r.st : ''}${coBtn && off.has(t) ? ' off' : ''}${rowTarget ? ' is-nav' : ''}`}>
+            <li key={t} className={`qs-ai-prop-it${r ? ' ' + r.st : ''}${coBtn && off.has(t) ? ' off' : ''}${rowTarget ? ' is-nav' : ''}${liveTarget && activeNavKey === liveTarget.navKey ? ' active' : ''}`}>
               {rowTarget ? (
                 <button type="button" className={`qs-ai-prop-it-nav${activeNavKey === rowTarget.navKey ? ' active' : ''}`}
                   title={'Mở ' + rowTarget.label + ' trên ' + rowTarget.tabLabel} onClick={() => onLocate(rowTarget)}>

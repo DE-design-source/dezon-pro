@@ -167,6 +167,51 @@ export async function request(method, path, opts = {}) {
   return d.result === undefined ? null : d.result
 }
 
+/* POST multipart/form-data (đính kèm file trên RAM, không tự đặt Content-Type để trình duyệt gắn boundary). */
+export async function requestForm(path, formData, opts = {}) {
+  const { query, signal, noLog, viewAs } = opts
+  if (!API_BASE) throw new QsNotConfiguredError()
+  if (writeLock && !LOCK_FREE.test(path)) {
+    const e = new QsApiError(writeLock, 423)
+    e.src = 'POST ' + path
+    e.noLog = true
+    throw e
+  }
+  let res
+  try {
+    res = await fetch(buildUrl(path, query), {
+      method: 'POST',
+      headers: authHeaders(false, viewAs),
+      body: formData,
+      signal,
+    })
+  } catch (e) {
+    if (isAbort(e) || (signal && signal.aborted) || roiTrang) throw new QsAbortError()
+    throw new QsUnreachableError()
+  }
+  noteAppVer(res.headers.get('x-app-ver'))
+  let d
+  try { d = await res.json() } catch (e) {
+    if (isAbort(e) || (signal && signal.aborted) || roiTrang) throw new QsAbortError()
+    d = null
+  }
+  if (d && d.code === 'NOAUTH') throw noAuth()
+  if (d && d.code === 'MOD_COMPANY' && !viewAs && dropModCompany()) {
+    window.location.reload()
+    throw new QsAbortError()
+  }
+  let err = null
+  if (!d || typeof d !== 'object') err = new QsApiError('HTTP ' + res.status, res.status)
+  else if (d.error) err = new QsApiError(String(d.error), res.status)
+  else if (!res.ok) err = new QsApiError('HTTP ' + res.status, res.status)
+  if (err) {
+    err.src = 'POST ' + path
+    if (noLog) err.noLog = true
+    throw err
+  }
+  return d.result === undefined ? null : d.result
+}
+
 /* POST nhận dần từng dòng JSON (application/x-ndjson): onPart(dòng.part) mỗi dòng có part, trả result của dòng cuối.
    Máy chủ trả JSON thường (lỗi trước khi bắt đầu, hoặc không nhận dần được) thì xử lý như request(). */
 export async function requestStream(path, body, { signal, onPart } = {}) {

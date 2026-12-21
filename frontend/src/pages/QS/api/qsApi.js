@@ -3,7 +3,7 @@
    Tham số cuối (tuỳ chọn) của mọi hàm là AbortSignal.
    Cờ approve/on luôn gửi tường minh: server hiểu "thiếu" khác nhau tuỳ endpoint (thiếu = true ở duyệt/yêu thích,
    = false ở các endpoint resolve). Khoá sản phẩm: truyền recordId nếu có (chuỗi toàn số = id dòng). */
-import { request, enc } from './http'
+import { request, requestForm, enc } from './http'
 import { downloadPost } from './files'
 
 const get = (path, query, signal) => request('GET', path, { query, signal })
@@ -247,3 +247,10 @@ export function getLarkChanges(q, signal) {
    status -> {aiEnabled, model, maxMessages, maxText, dailyLimit, remaining} ---- */
 export const askDezbot = (body, signal) => post('/assistant/qs/chat', body, signal)
 export const getDezbotStatus = signal => get('/assistant/qs/status', undefined, signal)
+export function spellcheckDezbotExcel(file, note, tab, signal) {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (note) fd.append('note', note)
+  if (tab) fd.append('tab', tab)
+  return requestForm('/assistant/qs/spellcheck', fd, { signal })
+}
