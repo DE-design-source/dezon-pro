@@ -43,8 +43,8 @@ type AIClient interface {
 // dùng nguồn đó báo không có dữ liệu.
 type Deps struct {
 	Access       contracts.AccessChecker
-	Projects     contracts.ProjectReader            // projects: 1 dự án
-	ProjectList  contracts.ProjectLister            // projects: mọi dự án của công ty
+	Projects     contracts.ProjectViewer            // projects: 1 dự án theo quyền + dự án chia sẻ Dezon
+	ProjectList  contracts.ProjectLister            // projects: mọi dự án người hỏi được xem
 	ProjectData  contracts.ProjectDataViewer        // projects: dữ liệu phụ dự án / công ty ("__cty") theo quyền
 	EditRequests contracts.ProjectEditRequestViewer // projects: phiếu yêu cầu sửa thông tin dự án
 	Lines        contracts.LineViewer               // takeoff: dòng bóc tách theo quyền
@@ -64,7 +64,7 @@ type Deps struct {
 // Service: nghiệp vụ trợ lý Dezbot.
 type Service struct {
 	access       contracts.AccessChecker
-	projects     contracts.ProjectReader
+	projects     contracts.ProjectViewer
 	projList     contracts.ProjectLister
 	projData     contracts.ProjectDataViewer
 	editReqs     contracts.ProjectEditRequestViewer
@@ -179,7 +179,7 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		if s.projects == nil {
 			return nil, apperr.NotFound("Không tìm thấy dự án")
 		}
-		p, err := s.projects.GetProject(ctx, maDA)
+		p, err := s.projects.GetProjectFor(ctx, a, maDA)
 		if err != nil {
 			return nil, err
 		}

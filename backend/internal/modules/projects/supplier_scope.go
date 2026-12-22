@@ -107,6 +107,38 @@ func locDuAn(list []any, mo map[string]bool) []any {
 	return out
 }
 
+var (
+	_ contracts.ProjectViewer = (*Service)(nil)
+	_ contracts.ProjectLister = (*Service)(nil)
+)
+
+// GetProjectFor: GetProject cho người xem a (mức mặc định "Ẩn": chỉ dự án được thấy), hỗ trợ dự án Dezon chia sẻ (dungChung: true).
+func (s *Service) GetProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	p, err := s.GetProject(ctx, maDA)
+	if err != nil {
+		return nil, err
+	}
+	if p != nil {
+		mo, limited, err := s.duAnThay(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if limited && !mo[jsval.S(p.Val("maDA"))] {
+			return nil, nil
+		}
+		return p, nil
+	}
+	ctx2, sh, ok, err := s.SharedProject(ctx, a, maDA)
+	if err != nil || !ok {
+		return nil, err
+	}
+	rows, err := s.repo.FindProject(ctx2, maDA)
+	if err != nil || len(rows) == 0 || rows[0] == nil {
+		return nil, err
+	}
+	return shareObj(rows[0], sh), nil
+}
+
 // GetProjectsFor: GetProjects cho người xem a (mức mặc định "Ẩn": chỉ dự án được thấy), nối dự án Dezon được chia sẻ ở cuối
 // (shared_project.go).
 func (s *Service) GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error) {

@@ -267,7 +267,7 @@ func daNameClash(ctx context.Context, t *turn, p *omap.Map, nt string) (string, 
 	if t.s.projList == nil {
 		return "", nil
 	}
-	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjects(ctx) })
+	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjectsFor(ctx, t.a) })
 	if err != nil {
 		return "", err
 	}

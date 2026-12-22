@@ -438,7 +438,7 @@ func projectOf(ctx context.Context, t *turn, code string) (p *omap.Map, msg stri
 	if t.s.projects == nil {
 		return nil, "Không tìm thấy dự án " + code, nil
 	}
-	p, err = memo(t, "project|"+code, func() (*omap.Map, error) { return t.s.projects.GetProject(ctx, code) })
+	p, err = memo(t, "project|"+code, func() (*omap.Map, error) { return t.s.projects.GetProjectFor(ctx, t.a, code) })
 	if err != nil {
 		return nil, "", err
 	}

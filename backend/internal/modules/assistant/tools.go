@@ -224,7 +224,7 @@ func (s *Service) toolListProjects(ctx context.Context, t *turn, args map[string
 	if !ok || s.projList == nil {
 		return errRes(noProjTab), nil
 	}
-	rows, err := s.projList.GetProjects(ctx)
+	rows, err := s.projList.GetProjectsFor(ctx, t.a)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func (s *Service) toolGetProject(ctx context.Context, t *turn, args map[string]a
 	if code == "" {
 		return errRes("Thiếu mã dự án"), nil
 	}
-	p, err := s.projects.GetProject(ctx, code)
+	p, err := s.projects.GetProjectFor(ctx, t.a, code)
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +281,9 @@ func (s *Service) toolGetProject(ctx context.Context, t *turn, args map[string]a
 		} else {
 			o.Set(k, txt(p.Val(k)))
 		}
+	}
+	if p.Val("dungChung") == true {
+		o.Set("dungChung", true)
 	}
 	return o, nil
 }

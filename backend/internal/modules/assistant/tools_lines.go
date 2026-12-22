@@ -85,7 +85,7 @@ func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]
 		return errRes("Thiếu mã dự án"), nil
 	}
 	if s.projects != nil {
-		p, err := s.projects.GetProject(ctx, code)
+		p, err := s.projects.GetProjectFor(ctx, t.a, code)
 		if err != nil {
 			return nil, err
 		}

@@ -86,7 +86,7 @@ func msDrafts(ctx context.Context, t *turn, p *omap.Map) ([]*omap.Map, error) {
 	if t.s.projList == nil {
 		return self, nil
 	}
-	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjects(ctx) })
+	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjectsFor(ctx, t.a) })
 	if err != nil {
 		return nil, err
 	}
@@ -421,7 +421,7 @@ func msListDesigners(ctx context.Context, t *turn, args map[string]any) (any, er
 		}
 	}
 	if t.s.projList != nil {
-		rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjects(ctx) })
+		rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjectsFor(ctx, t.a) })
 		if err != nil {
 			return nil, err
 		}

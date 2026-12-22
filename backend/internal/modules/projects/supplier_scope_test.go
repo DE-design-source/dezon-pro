@@ -99,3 +99,22 @@ func TestBootstrapHiddenProject(t *testing.T) {
 		}
 	}
 }
+
+func TestGetProjectFor_SupplierAndShared(t *testing.T) {
+	all := itemAccess{tabs: "*"}
+	h := statHider{fakeNcc{viewer: "nv1", open: map[string]bool{"hãng a": true}}}
+	s, _, _, _ := statSvc(t, statAccess{itemAccess: all, rules: coCo{h, true}}, 1)
+	if p, err := s.GetProjectFor(kdCtx(), kdStaff(), "A0"); err != nil || p == nil || p.Val("maDA") != "A0" {
+		t.Fatalf("dự án được thấy A0: %v %v", p, err)
+	}
+	if p, err := s.GetProjectFor(kdCtx(), kdStaff(), "B0"); err != nil || p != nil {
+		t.Fatalf("dự án bị ẩn B0 phải trả nil: %v %v", p, err)
+	}
+	shSvc, shCtx, shActor := zzShareSvc(zzShare("selected", "DZ1"))
+	if p, err := shSvc.GetProjectFor(shCtx, shActor, "DZ1"); err != nil || p == nil || p.Val("dungChung") != true {
+		t.Fatalf("dự án chia sẻ DZ1 phải trả dungChung=true: %v %v", p, err)
+	}
+	if p, err := shSvc.GetProjectFor(shCtx, shActor, "DZ2"); err != nil || p != nil {
+		t.Fatalf("dự án không chia sẻ phải trả nil: %v %v", p, err)
+	}
+}

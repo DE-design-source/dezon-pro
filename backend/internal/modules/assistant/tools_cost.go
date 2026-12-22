@@ -604,7 +604,7 @@ func dashKpiRun(ctx context.Context, t *turn, args map[string]any) (any, error) 
 	if t.s.projList == nil {
 		return errRes("Chưa có dữ liệu dự án"), nil
 	}
-	rows, err := t.s.projList.GetProjects(ctx)
+	rows, err := t.s.projList.GetProjectsFor(ctx, t.a)
 	if err != nil {
 		return nil, err
 	}

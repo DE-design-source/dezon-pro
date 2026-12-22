@@ -149,6 +149,9 @@ func (f *fakeData) read() {
 }
 
 func (f *fakeData) GetProjects(ctx context.Context) ([]any, error) { f.read(); return f.projects, nil }
+func (f *fakeData) GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error) {
+	return f.GetProjects(ctx)
+}
 func (f *fakeData) GetProject(ctx context.Context, maDA any) (*omap.Map, error) {
 	f.read()
 	for _, p := range f.projects {
@@ -157,6 +160,9 @@ func (f *fakeData) GetProject(ctx context.Context, maDA any) (*omap.Map, error) 
 		}
 	}
 	return nil, nil
+}
+func (f *fakeData) GetProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	return f.GetProject(ctx, maDA)
 }
 func (f *fakeData) GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error) {
 	f.read()

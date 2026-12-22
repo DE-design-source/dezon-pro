@@ -198,6 +198,12 @@ type ProjectReader interface {
 	GetProject(ctx context.Context, maDA any) (*omap.Map, error)
 }
 
+// ProjectViewer - chủ: projects. GetProjectFor: 1 dự án mà a được thấy (lọc SupplierAccount và hỗ trợ dự án Dezon chia sẻ
+// với dungChung: true). Không có / không được thấy -> (nil, nil). Chỉ đọc (assistant, N54).
+type ProjectViewer interface {
+	GetProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error)
+}
+
 // MediaDownloader - chủ: files. lark.mediaDownload (lark.js:25-32).
 //
 // Tải 1 file_token từ Lark (tự lấy / giữ tenant_access_token). contentType = header content-type của Lark,
@@ -432,10 +438,10 @@ type WorkItemLister interface {
 	CtList(ctx context.Context) ([]any, error)
 }
 
-// ProjectLister - chủ: projects. getProjects: mọi dự án của công ty trong ctx (dạng projToObj như ProjectReader). Chỉ đọc
+// ProjectLister - chủ: projects. GetProjectsFor: mọi dự án a được thấy (lọc SupplierAccount và nối dự án Dezon chia sẻ). Chỉ đọc
 // (assistant, N54).
 type ProjectLister interface {
-	GetProjects(ctx context.Context) ([]any, error)
+	GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error)
 }
 
 // ProjectBrief: mã, tên, tên bản nháp của 1 dự án (khoá maDA, ten, tenBanNhap của projToObj).
