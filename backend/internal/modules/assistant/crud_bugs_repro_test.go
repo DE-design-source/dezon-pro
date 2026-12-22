@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,11 +9,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-func requireRepro(t *testing.T, bugID string) {
+func requireRepro(t *testing.T, _ string) {
 	t.Helper()
-	if os.Getenv("DEZBOT_REPRO") != "1" {
-		t.Skipf("tái hiện %s: chạy với DEZBOT_REPRO=1 go test -v -run TestRepro ./internal/modules/assistant/...", bugID)
-	}
 }
 
 // ───────────── Nhóm test luôn chạy (PASS — bảo vệ hồi quy CRUD) ─────────────
