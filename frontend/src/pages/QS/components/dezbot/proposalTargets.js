@@ -250,6 +250,41 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
   })
 }
 
+export function previewProposalTargets(p) {
+  if (!p || p.nhom !== 'sp') return []
+  if (p.thaoTac === 'sua' || p.thaoTac === 'duyet') {
+    return extractProposalTargets(p, null, null, {})
+  }
+  if (p.thaoTac === 'xoa') {
+    const items = (p.thucThi && Array.isArray(p.thucThi.items)) ? p.thucThi.items : []
+    const out = []
+    const seen = new Set()
+    for (const it of items) {
+      if (!it || !it.key) continue
+      const dt = findDt(p, it.tid, it.ma, it.ten) || {}
+      const ten = str(it.ten || dt.ten)
+      const ma = str(it.ma || dt.ma)
+      const navKey = 'sp:' + String(it.key)
+      if (seen.has(navKey)) continue
+      seen.add(navKey)
+      out.push({
+        navKey,
+        tid: str(it.tid),
+        ma,
+        kind: 'sp',
+        key: String(it.key),
+        recordId: '',
+        ten,
+        label: ten || ma || String(it.key),
+        sub: joinNonEmpty([ma && ma !== ten ? ma : '', dt.chiTiet]),
+        tabLabel: 'Sản phẩm',
+      })
+    }
+    return out
+  }
+  return []
+}
+
 export function targetForRow(targets, tid, ma) {
   const list = Array.isArray(targets) ? targets : []
   if (!list.length) return null

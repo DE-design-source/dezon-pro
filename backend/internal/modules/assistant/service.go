@@ -9,6 +9,7 @@ package assistant
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"qspro-backend/internal/platform/gemini"
@@ -79,6 +80,8 @@ type Service struct {
 	ai           AIClient
 	now          func() time.Time
 	lim          *limiter
+	specMu       sync.Mutex
+	specCache    map[string]*extractionSpec
 }
 
 // New dựng Service.

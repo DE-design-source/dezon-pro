@@ -1,11 +1,14 @@
 package assistant
 
 import (
+	"io"
+
 	"github.com/gin-gonic/gin"
 
 	"qspro-backend/internal/middleware"
 	"qspro-backend/internal/server/rpc"
 	"qspro-backend/internal/shared/actor"
+	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/response"
 	"qspro-backend/internal/shared/validator"
 )
@@ -26,6 +29,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "tab", In: "body", Type: "string", Desc: "Tab QS đang mở (khoá trong catalog.json), không bắt buộc; chọn bộ công cụ gửi Gemini"},
 			{Name: "context", In: "body", Type: "object", Desc: "{projectCode}: dự án đang mở khi không gửi projectCode ở gốc body"},
 		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "assistantQsSpellcheck", Method: "POST", Path: "/assistant/qs/spellcheck", Perm: rpc.Login, Tag: tag,
+		Summary: "Kiểm tra lỗi chính tả sản phẩm từ file Excel / CSV đọc trên RAM (không lưu file), Gemini trích xuất nguyên văn, Go so khớp 3 tầng với danh mục sản phẩm và trả thẻ đề xuất sửa (sp.sua)"})
 }
 
 // RegisterRoutes: REST /api/v1/assistant, khớp từng GoRoute ở trên.
@@ -42,6 +47,43 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.Chat(c.Request.Context(), actor.FromGin(c), body)
+		response.Result(c, r, err)
+	})
+	g.POST("/qs/spellcheck", middleware.RequireLogin(), func(c *gin.Context) {
+		if err := c.Request.Context().Err(); err != nil {
+			response.Error(c, err)
+			return
+		}
+		fh, err := c.FormFile("file")
+		if err != nil {
+			response.Error(c, apperr.BadRequest("Thiếu file Excel cần kiểm tra"))
+			return
+		}
+		if fh.Size > spellcheckMaxBytes {
+			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
+			return
+		}
+		f, err := fh.Open()
+		if err != nil {
+			response.Error(c, apperr.BadRequest("Không mở được file tải lên"))
+			return
+		}
+		defer func() { _ = f.Close() }()
+		data, err := io.ReadAll(io.LimitReader(f, spellcheckMaxBytes+1))
+		if err != nil {
+			response.Error(c, apperr.BadRequest("Không đọc được nội dung file"))
+			return
+		}
+		if len(data) > spellcheckMaxBytes {
+			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
+			return
+		}
+		r, err := s.SpellcheckExcel(c.Request.Context(), actor.FromGin(c), SpellcheckInput{
+			FileName: fh.Filename,
+			Data:     data,
+			Note:     c.PostForm("note"),
+			Tab:      c.PostForm("tab"),
+		})
 		response.Result(c, r, err)
 	})
 }

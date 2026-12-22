@@ -1749,6 +1749,10 @@ button.qs-ai-act-card:focus-visible{outline:2px solid var(--dash-accent); outlin
 .qs-ai-prop-it-nav:active{transform:scale(0.985);}
 .qs-ai-prop-it-nav:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
 .qs-ai-prop-it-nav.active{background:var(--dash-accent-tint);}
+.qs-ai-prop-it.active{background:var(--dash-accent-tint);}
+.qs-ai-prop-it-link{border:0; background:transparent; text-align:left; font-family:inherit; cursor:pointer; padding:2px 4px; margin:-2px -4px; border-radius:6px; flex-direction:row; align-items:center; justify-content:space-between; gap:6px; transition:background-color 150ms ease;}
+.qs-ai-prop-it-link:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qs-ai-prop-it-txt{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
 .qs-ai-prop-go{flex:none; display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px; border:1px solid var(--dash-accent-border); border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); font-family:inherit; font-size:var(--t-xs); font-weight:600; cursor:pointer; transition:background-color 150ms ease, color 150ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);}
 .qs-ai-prop-go:active{transform:scale(0.95);}
 .qs-ai-prop-go:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
@@ -1757,12 +1761,115 @@ button.qs-ai-act-card:focus-visible{outline:2px solid var(--dash-accent); outlin
 @media (hover: hover) and (pointer: fine){
   button.qs-ai-act-card:hover{border-color:var(--dash-accent-border); box-shadow:0 4px 12px rgba(15,23,42,.08);}
   button.qs-ai-act-card:hover .qs-ai-act-arr, .qs-ai-act-item:hover .qs-ai-act-arr,
-  .qs-ai-prop-vrow.is-nav:hover .qs-ai-prop-rarr, .qs-ai-prop-li-btn:hover .qs-ai-prop-rarr, .qs-ai-prop-it-nav:hover .qs-ai-prop-rarr{transform:rotate(180deg) translateX(-2px);}
-  .qs-ai-act-item:hover, .qs-ai-prop-vrow.is-nav:hover, .qs-ai-prop-li-btn:hover, .qs-ai-prop-it-nav:hover{background:var(--dash-soft);}
+  .qs-ai-prop-vrow.is-nav:hover .qs-ai-prop-rarr, .qs-ai-prop-li-btn:hover .qs-ai-prop-rarr, .qs-ai-prop-it-nav:hover .qs-ai-prop-rarr,
+  .qs-ai-prop-it-link:hover .qs-ai-prop-rarr{transform:rotate(180deg) translateX(-2px);}
+  .qs-ai-act-item:hover, .qs-ai-prop-vrow.is-nav:hover, .qs-ai-prop-li-btn:hover, .qs-ai-prop-it-nav:hover,
+  .qs-ai-prop-it-link:hover{background:var(--dash-soft);}
+  .qs-ai-prop-it-link:hover b{color:var(--dash-accent);}
   .qs-ai-prop-go:hover{background:var(--dash-accent); border-color:var(--dash-accent); color:#fff;}
 }
 @media (prefers-reduced-motion: reduce){
   .qs-bd-grid tr.qs-bd-row-hit td{animation:none;}
-  button.qs-ai-act-card, .qs-ai-act-item, .qs-ai-act-arr, .qs-ai-prop-vrow.is-nav, .qs-ai-prop-rarr, .qs-ai-prop-it-nav, .qs-ai-prop-go{transition:none;}
+  button.qs-ai-act-card, .qs-ai-act-item, .qs-ai-act-arr, .qs-ai-prop-vrow.is-nav, .qs-ai-prop-rarr, .qs-ai-prop-it-nav, .qs-ai-prop-it-link, .qs-ai-prop-go{transition:none;}
   button.qs-ai-act-card:active, .qs-ai-act-item:active, .qs-ai-prop-vrow.is-nav:active, .qs-ai-prop-it-nav:active, .qs-ai-prop-go:active{transform:none;}
 }
+
+/* Dezbot: đính kèm Excel & thẻ báo cáo kiểm tra lỗi chính tả (DezbotSpellcheck.jsx). */
+.qs-ai-attach{flex:none; width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
+.qs-ai-attach:hover:not(:disabled){border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-ai-attach:disabled{opacity:.55; cursor:not-allowed;}
+.qs-ai-attach:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+
+.qs-ai-filechip{display:flex; align-items:center; gap:6px; margin-bottom:8px; padding:6px 8px; border:1px solid var(--dash-accent-border); border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:var(--t-xs); line-height:1.35;}
+.qs-ai-filechip-name{flex:1; min-width:0; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qs-ai-filechip-size{flex:none; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.qs-ai-filechip-rm{flex:none; width:20px; height:20px; padding:0; border:0; border-radius:99px; background:transparent; color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
+.qs-ai-filechip-rm:hover{background:var(--surface); color:var(--danger);}
+
+.qs-ai-sc{width:100%; border:1px solid var(--border); border-radius:12px; background:var(--surface); overflow:hidden;}
+.qs-ai-sc-head{padding:10px 12px; background:var(--dash-soft); border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:6px;}
+.qs-ai-sc-title-row{display:flex; align-items:center; gap:6px; color:var(--dash-accent); min-width:0;}
+.qs-ai-sc-fname{flex:1; min-width:0; font-size:var(--t-sm); font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qs-ai-sc-stats{display:flex; flex-wrap:wrap; gap:6px; font-size:var(--t-xs);}
+.qs-ai-sc-stat{padding:2px 8px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.qs-ai-sc-stat.ok{background:var(--success-tint); color:var(--success);}
+.qs-ai-sc-stat.err{background:var(--danger-tint); color:var(--danger);}
+.qs-ai-sc-stat b{font-weight:700;}
+
+.qs-ai-sc-tabs{display:flex; flex-wrap:wrap; gap:4px; padding:8px 10px; border-bottom:1px solid var(--border); background:var(--surface);}
+.qs-ai-sc-tab{display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--text-muted); font-family:inherit; font-size:var(--t-xs); font-weight:600; cursor:pointer;}
+.qs-ai-sc-tab span{font-variant-numeric:tabular-nums;}
+.qs-ai-sc-tab.on{border-color:var(--dash-accent); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-ai-sc-tab:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+
+.qs-ai-sc-list{max-height:360px; overflow:auto; display:flex; flex-direction:column;}
+.qs-ai-sc-empty{padding:12px; font-size:var(--t-xs); color:var(--text-muted); text-align:center;}
+.qs-ai-sc-item{border-bottom:1px solid var(--border); background:var(--surface);}
+.qs-ai-sc-item:last-child{border-bottom:0;}
+.qs-ai-sc-item.active{background:var(--dash-accent-tint);}
+.qs-ai-sc-item-head{width:100%; display:flex; align-items:center; gap:8px; padding:8px 12px; border:0; background:transparent; color:var(--text); text-align:left; font-family:inherit; cursor:pointer;}
+.qs-ai-sc-item-head:hover{background:var(--dash-soft);}
+.qs-ai-sc-item-head:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+.qs-ai-sc-item-static{display:flex; flex-direction:column; gap:2px; padding:8px 12px; font-size:var(--t-xs); color:var(--text);}
+.qs-ai-sc-item-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.qs-ai-sc-item-info b{font-size:var(--t-xs); font-weight:700; color:var(--text); overflow-wrap:anywhere;}
+.qs-ai-sc-sub{font-size:var(--t-xs); color:var(--text-muted); overflow-wrap:anywhere;}
+.qs-ai-sc-badge{flex:none; padding:2px 6px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:var(--t-xs); font-weight:600; white-space:nowrap;}
+.qs-ai-sc-score{flex:none; padding:2px 6px; border-radius:99px; background:var(--finance-tint); color:var(--finance); font-size:var(--t-xs); font-weight:700; font-variant-numeric:tabular-nums;}
+.qs-ai-sc-go{flex:none; transform:rotate(180deg); color:var(--dash-accent);}
+
+.qs-ai-sc-diffs{padding:0 12px 10px; display:flex; flex-direction:column; gap:6px;}
+.qs-ai-sc-diff{padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--dash-soft); display:flex; flex-direction:column; gap:4px;}
+.qs-ai-sc-diff-top{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+.qs-ai-sc-field{font-size:var(--t-xs); font-weight:600; color:var(--text-muted);}
+.qs-ai-sc-kind{flex:none; padding:1px 6px; border-radius:99px; font-size:var(--t-xs); font-weight:600;}
+.qs-ai-sc-kind.chinh_ta{background:var(--danger-tint); color:var(--danger);}
+.qs-ai-sc-kind.dinh_dang{background:var(--finance-tint); color:var(--finance);}
+.qs-ai-sc-kind.noi_dung{background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-ai-sc-vals{display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; font-size:var(--t-xs); line-height:1.4; overflow-wrap:anywhere;}
+.qs-ai-sc-old{color:var(--danger); text-decoration:line-through;}
+.qs-ai-sc-new{color:var(--success); font-weight:600;}
+.qs-ai-sc-arr{flex:none; transform:rotate(180deg); color:var(--text-muted);}
+
+.qs-ai-sc-cands{padding:0 12px 10px; display:flex; flex-direction:column; gap:4px;}
+.qs-ai-sc-cand{width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--dash-soft); color:var(--text); font-family:inherit; font-size:var(--t-xs); text-align:left; cursor:pointer;}
+.qs-ai-sc-cand:hover{border-color:var(--dash-accent-border); background:var(--dash-accent-tint);}
+
+.qs-ai-sc-warn{margin:0; padding:8px 12px 8px 24px; background:var(--finance-tint); color:var(--finance); font-size:var(--t-xs); line-height:1.4; border-top:1px solid var(--border);}
+
+/* Thanh sản phẩm gọn tích hợp trong thẻ DezbotProposal (thay thế thẻ DezbotProducts lặp). */
+.qs-ai-prop-sp{width:100%; display:flex; align-items:center; gap:10px; padding:10px 12px; border:0; border-bottom:1px solid var(--border); background:var(--surface); color:var(--text); text-align:left; font-family:inherit; cursor:pointer; transition:background-color 150ms ease;}
+.qs-ai-prop-sp:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+.qs-ai-prop-sp.active{background:var(--dash-accent-tint);}
+.qs-ai-prop-sp-thumb{flex:none; border-radius:6px;}
+.qs-ai-prop-sp-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.qs-ai-prop-sp-info b{font-size:var(--t-sm); font-weight:700; line-height:1.35; color:var(--text); overflow-wrap:anywhere;}
+.qs-ai-prop-sp-sub{font-size:var(--t-xs); line-height:1.35; color:var(--text-muted); overflow-wrap:anywhere;}
+.qs-ai-prop-it-name.has-thumb{flex-direction:row; align-items:center; gap:8px;}
+@media (hover: hover) and (pointer: fine){
+  .qs-ai-prop-sp:hover{background:var(--dash-soft);}
+  .qs-ai-prop-sp:hover .qs-ai-prop-sp-info b{color:var(--dash-accent);}
+  .qs-ai-prop-sp:hover .qs-ai-prop-rarr{transform:rotate(180deg) translateX(-2px);}
+}
+
+/* Chọn & xác nhận sửa tích hợp trong thẻ DezbotSpellcheck. */
+.qs-ai-sc-item.done{background:var(--success-tint);}
+.qs-ai-sc-item.off .qs-ai-sc-item-info, .qs-ai-sc-item.off .qs-ai-sc-diffs{opacity:.55;}
+.qs-ai-sc-item-top{display:flex; align-items:center; gap:8px; padding:8px 12px;}
+.qs-ai-sc-chk{flex:none; width:14px; height:14px; margin:0; accent-color:var(--dash-accent); cursor:pointer;}
+.qs-ai-sc-chk:disabled{cursor:not-allowed;}
+.qs-ai-sc-chk-ph{flex:none; width:14px; display:inline-flex; align-items:center; justify-content:center; color:var(--success);}
+.qs-ai-sc-item-head.in-row{flex:1; min-width:0; padding:2px 4px; margin:-2px -4px; border-radius:6px;}
+.qs-ai-sc-fix-btn{flex:none; height:24px; padding:0 8px; font-size:var(--t-xs);}
+.qs-ai-sc-st{flex:none; padding:2px 8px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:var(--t-xs); font-weight:600; white-space:nowrap;}
+.qs-ai-sc-st.ok{background:var(--surface); color:var(--success); border:1px solid color-mix(in srgb, var(--success) 40%, var(--border));}
+.qs-ai-sc-err{padding:0 12px 10px 34px; font-size:var(--t-xs); line-height:1.4; color:var(--danger); overflow-wrap:anywhere;}
+.qs-ai-sc-foot{display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; padding:10px 12px; background:var(--dash-soft); border-top:1px solid var(--border);}
+.qs-ai-sc-foot .qsc-btn{height:28px; padding:0 12px; font-size:var(--t-xs);}
+.qs-ai-sc-foot-st{margin-right:auto; font-size:var(--t-xs); font-weight:600; color:var(--text-muted);}
+.qs-ai-sc-foot-st.ok{color:var(--success);}
+.qs-ai-sc-stat.ref{background:var(--finance-tint); color:var(--finance);}
+.qs-ai-sc-diff.ref{background:var(--surface); border-style:dashed;}
+.qs-ai-sc-diff-tags{display:flex; align-items:center; gap:4px; flex:none;}
+.qs-ai-sc-ref-tag{flex:none; padding:1px 6px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:var(--t-xs); font-weight:600; white-space:nowrap;}
+.qs-ai-sc-ref-note{padding:8px 12px; font-size:var(--t-xs); line-height:1.4; color:var(--text-muted); background:var(--dash-soft); border-bottom:1px solid var(--border);}
