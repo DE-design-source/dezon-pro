@@ -12,6 +12,7 @@ package assistant
 import (
 	"context"
 	"math"
+	"regexp"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -20,6 +21,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/qscore"
 )
+
+var reSpNum = regexp.MustCompile(`(?i)^-?\d[\d.,\s]*(%|đ|vnd)?$`)
 
 // spEditRights / spApproveRights: quyền sửa / duyệt sản phẩm theo tài khoản; materials.Service (nguồn của Deps.Products) cài
 // cả hai. Nguồn sản phẩm không cài -> coi như KHÔNG có quyền (không đề xuất), máy chủ vẫn là nơi quyết định khi ghi.
@@ -333,12 +336,25 @@ func spNew(args map[string]any, f spField) (v any, has bool, msg string) {
 		return nil, false, ""
 	}
 	if f.num {
-		n, ok := x.(float64)
-		if !ok {
-			n = qscore.ToNumber(x)
-			if s := strings.TrimSpace(jsval.S(x)); s == "" {
+		var n float64
+		switch val := x.(type) {
+		case float64:
+			n = val
+		case int:
+			n = float64(val)
+		case int64:
+			n = float64(val)
+		case string:
+			s := strings.TrimSpace(val)
+			if s == "" {
 				return nil, false, ""
 			}
+			if !reSpNum.MatchString(s) {
+				return nil, true, f.nhan + " phải là số hợp lệ"
+			}
+			n = qscore.ToNumber(s)
+		default:
+			return nil, true, f.nhan + " phải là số hợp lệ"
 		}
 		switch {
 		case math.IsNaN(n) || math.IsInf(n, 0) || n < 0:
@@ -351,8 +367,14 @@ func spNew(args map[string]any, f spField) (v any, has bool, msg string) {
 		return n, true, ""
 	}
 	s := strings.TrimSpace(clip(jsval.S(x), maxPropStr))
-	if s == "" { // chuỗi rỗng = không đổi (model hay gửi "" cho tham số không dùng)
+	if s == "" {
+		if f.key == "ghiChu" {
+			return "", true, ""
+		}
 		return nil, false, ""
+	}
+	if (f.key == "ghiChu" || f.key == "dongSanPham" || f.key == "nhomSanPham") && qscore.Normalize(s) == "XOA" {
+		return "", true, ""
 	}
 	if len(f.opt) > 0 {
 		for _, o := range f.opt {
