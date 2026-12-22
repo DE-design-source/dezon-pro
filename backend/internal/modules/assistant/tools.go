@@ -47,7 +47,7 @@ func init() {
 		Run: func(ctx context.Context, t *turn, args map[string]any) (any, error) {
 			return t.s.toolGetProject(ctx, t, args)
 		}})
-	register(toolSpec{Name: "lineSummary", Tabs: []string{"boc"},
+	register(toolSpec{Name: "lineSummary", Tabs: bocTabs,
 		Desc: "Tóm tắt bóc tách khối lượng của 1 dự án: số dòng, tổng thành tiền bán chưa VAT theo hạng mục / nhà cung cấp, và các dòng khớp bộ lọc.",
 		Params: obj([]string{"projectCode"}, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án"), "nhom": str("Mã hạng mục theo cây hạng mục, vd \"3.2\" (gồm cả hạng mục con)"),

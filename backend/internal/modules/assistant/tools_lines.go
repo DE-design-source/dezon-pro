@@ -73,11 +73,25 @@ func fromCt(l *omap.Map) bool {
 }
 
 func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]any) (any, error) {
-	ok, err := canTab(ctx, t, "boc")
-	if err != nil {
-		return nil, err
+	tab := ""
+	if contains(bocTabs, t.tab) {
+		if ok, err := canTab(ctx, t, t.tab); err != nil {
+			return nil, err
+		} else if ok {
+			tab = t.tab
+		}
 	}
-	if !ok || s.lines == nil {
+	if tab == "" {
+		for _, cand := range bocTabs {
+			if ok, err := canTab(ctx, t, cand); err != nil {
+				return nil, err
+			} else if ok {
+				tab = cand
+				break
+			}
+		}
+	}
+	if tab == "" || s.lines == nil {
 		return errRes("Bạn không có quyền xem tab Bóc tách"), nil
 	}
 	code := argStr(args, "projectCode")
@@ -97,21 +111,22 @@ func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]
 	if err != nil {
 		return nil, err
 	}
-	// quyền theo hạng mục của tab Bóc tách (như visibleLines('boc')): dòng thuộc hạng mục bị ẩn không đếm, không cộng
+	// quyền theo hạng mục của tab đang xem (chỉ boc / chiphi / export có CatRules)
 	cr, err := costCat(ctx, t)
 	if err != nil {
 		return nil, err
 	}
 	h := t.hid
-	show := struct{ donGia, tien, giaVon, ln, ck, ttVon, tongVon bool }{
-		donGia: !s.denied(ctx, t, "boc", "donGia"),
-		tien:   !s.denied(ctx, t, "boc", "thanhTien"),
-		giaVon: !h.gia && !s.denied(ctx, t, "boc", "giaNCC"),
-		ln:     !h.gia && !s.denied(ctx, t, "boc", "lnPct"),
-		ck:     !h.von && !h.gia && !s.denied(ctx, t, "boc", "chietKhau"), // % CK + thành tiền vốn suy ra giá NCC
-		ttVon:  !h.von && !s.denied(ctx, t, "boc", "giaDaiLy"),
+	show := struct{ donGia, tien, giaVon, ln, ck, ckKhach, ttVon, tongVon bool }{
+		donGia:  !s.denied(ctx, t, tab, "donGia"),
+		tien:    !s.denied(ctx, t, tab, "thanhTien"),
+		giaVon:  !h.gia && !s.denied(ctx, t, tab, "giaNCC"),
+		ln:      !h.gia && !s.denied(ctx, t, tab, "lnPct"),
+		ck:      !h.von && !h.gia && !s.denied(ctx, t, tab, "chietKhau"), // % CK + thành tiền vốn suy ra giá NCC
+		ckKhach: !s.denied(ctx, t, tab, "ckKhach"),
+		ttVon:   !h.von && !s.denied(ctx, t, tab, "giaDaiLy"),
 	}
-	show.tongVon = !h.von && !s.denied(ctx, t, "boc", "kpiLoiNhuan")
+	show.tongVon = !h.von && !s.denied(ctx, t, tab, "kpiLoiNhuan")
 
 	nhom, ncc, ws := argStr(args, "nhom"), qscore.Normalize(argStr(args, "ncc")), words(argStr(args, "q"))
 	limit := argInt(args, "limit", 15, 0, 30)
@@ -131,7 +146,7 @@ func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]
 		if nhom != "" && !qscore.InCode(ln, nhom) {
 			continue
 		}
-		if cr != nil && cr.Hidden("boc", ln) {
+		if cr != nil && bocCatTabs[tab] && cr.Hidden(tab, ln) {
 			continue
 		}
 		if ncc != "" && !strings.Contains(qscore.Normalize(l.Val("ncc")), ncc) {
@@ -179,8 +194,9 @@ func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]
 			continue
 		}
 		o := omap.New()
+		copyStr(o, l, "lineId")
 		putNum(o, "stt", l.Val("stt"))
-		copyStr(o, l, "nhom", "khuVuc", "maSP", "ten", "thuongHieu", "ncc", "dvt")
+		copyStr(o, l, "nhom", "tang", "khuVuc", "maSP", "ten", "thuongHieu", "ncc", "dvt")
 		putNum(o, "soLuong", l.Val("soLuong"))
 		put := func(on bool, k string) {
 			v, ok := l.Get(k)
@@ -193,6 +209,8 @@ func (s *Service) toolLineSummary(ctx context.Context, t *turn, args map[string]
 			}
 			putNum(o, k, v)
 		}
+		put(show.donGia, "donGiaBan")
+		put(show.ckKhach, "ckKhach")
 		put(show.donGia, "donGia")
 		put(show.giaVon, "donGiaVon")
 		put(show.ck, "chietKhau")

@@ -117,7 +117,7 @@ func TestToolsHidePT(t *testing.T) {
 func TestToolsItemDenied(t *testing.T) {
 	h := runAll(t, &fakeAccess{denied: map[string]bool{"boc/thanhTien": true, "boc/donGia": true, "sanpham/gia_ban_le": true,
 		"sanpham/ptDg": true, "boc/kpiLoiNhuan": true}}, newData())
-	for _, k := range []string{"thanhTienBan", "tongTienBan", "tienBan", "donGia", "giaBanLe", "dg", "tongVon", "loiNhuan"} {
+	for _, k := range []string{"thanhTienBan", "tongTienBan", "tienBan", "donGia", "donGiaBan", "giaBanLe", "dg", "tongVon", "loiNhuan"} {
 		if leak(h, k) {
 			t.Errorf("bỏ mục mà lộ %s", k)
 		}
@@ -143,8 +143,8 @@ func TestToolsOwnerHiddenLine(t *testing.T) {
 	h := ai.hist[1]
 	for _, want := range []string{`"soDong":3,"boLoc":{"nhom":"3.2.1","ncc":"","q":""},"tongTienBan":1000000,"tongVon":777777,"loiNhuan":222223`,
 		`"dongAnGia":2`,
-		`{"stt":4,"nhom":"3.2.1","khuVuc":"Phòng khách","maSP":"SPTấm ẩn","ten":"Tấm ẩn","thuongHieu":"Hãng","ncc":"Vĩnh Tường","dvt":"Cái","soLuong":2,"donGia":"bị ẩn theo quyền","donGiaVon":777777,"chietKhau":777777,"lnPct":"bị ẩn theo quyền","thanhTienBan":"bị ẩn theo quyền","thanhTienVon":777777,"trangThai":"","ghiChu":""}`,
-		`{"stt":5,"nhom":"3.2.1","khuVuc":"Phòng khách","maSP":"SPTấm hạng mục","ten":"Tấm hạng mục","thuongHieu":"Hãng","ncc":"Vĩnh Tường","dvt":"Cái","donGia":"bị ẩn theo quyền","donGiaVon":777777,"chietKhau":777777,"lnPct":30,"thanhTienBan":"bị ẩn theo quyền","thanhTienVon":777777,"trangThai":"","ghiChu":""}`} {
+		`{"lineId":"1","stt":4,"nhom":"3.2.1","tang":"","khuVuc":"Phòng khách","maSP":"SPTấm ẩn","ten":"Tấm ẩn","thuongHieu":"Hãng","ncc":"Vĩnh Tường","dvt":"Cái","soLuong":2,"donGiaBan":"bị ẩn theo quyền","ckKhach":0,"donGia":"bị ẩn theo quyền","donGiaVon":777777,"chietKhau":777777,"lnPct":"bị ẩn theo quyền","thanhTienBan":"bị ẩn theo quyền","thanhTienVon":777777,"trangThai":"","ghiChu":""}`,
+		`{"lineId":"1","stt":5,"nhom":"3.2.1","tang":"","khuVuc":"Phòng khách","maSP":"SPTấm hạng mục","ten":"Tấm hạng mục","thuongHieu":"Hãng","ncc":"Vĩnh Tường","dvt":"Cái","donGiaBan":0,"ckKhach":0,"donGia":"bị ẩn theo quyền","donGiaVon":777777,"chietKhau":777777,"lnPct":30,"thanhTienBan":"bị ẩn theo quyền","thanhTienVon":777777,"trangThai":"","ghiChu":""}`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("thiếu %s:\n%s", want, h)
 		}
@@ -241,8 +241,8 @@ func TestToolsHidePTCtLine(t *testing.T) {
 	}
 	h := ai.hist[1]
 	for _, want := range []string{`"soDong":2,"boLoc":{"nhom":"3.2.6","ncc":"","q":""},"tongTienBan":2000000,"tongVon":777777,"loiNhuan":1222223`,
-		`{"stt":2,"nhom":"3.2.6.1","khuVuc":"Phòng khách","maSP":"SPBồn cầu","ten":"Bồn cầu","thuongHieu":"Hãng","ncc":"Đông Á","dvt":"Cái","soLuong":2,"donGia":1500000,"donGiaVon":"bị ẩn theo quyền","chietKhau":"bị ẩn theo quyền","lnPct":"bị ẩn theo quyền","thanhTienBan":3000000,"thanhTienVon":"bị ẩn theo quyền","trangThai":"","ghiChu":""}`,
-		`{"stt":3,"nhom":"3.2.6.1","khuVuc":"Phòng khách","maSP":"SPLavabo","ten":"Lavabo","thuongHieu":"Hãng","ncc":"Đông Á","dvt":"Cái","soLuong":2,"donGia":1000000,"donGiaVon":777777,`,
+		`{"lineId":"1","stt":2,"nhom":"3.2.6.1","tang":"","khuVuc":"Phòng khách","maSP":"SPBồn cầu","ten":"Bồn cầu","thuongHieu":"Hãng","ncc":"Đông Á","dvt":"Cái","soLuong":2,"donGiaBan":1500000,"ckKhach":0,"donGia":1500000,"donGiaVon":"bị ẩn theo quyền","chietKhau":"bị ẩn theo quyền","lnPct":"bị ẩn theo quyền","thanhTienBan":3000000,"thanhTienVon":"bị ẩn theo quyền","trangThai":"","ghiChu":""}`,
+		`{"lineId":"1","stt":3,"nhom":"3.2.6.1","tang":"","khuVuc":"Phòng khách","maSP":"SPLavabo","ten":"Lavabo","thuongHieu":"Hãng","ncc":"Đông Á","dvt":"Cái","soLuong":2,"donGiaBan":1000000,"ckKhach":0,"donGia":1000000,"donGiaVon":777777,`,
 		`"dongAnGia":1,"anTheoQuyen":["pt"]`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("thiếu %s:\n%s", want, h)

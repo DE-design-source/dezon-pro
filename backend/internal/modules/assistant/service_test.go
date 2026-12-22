@@ -479,7 +479,7 @@ func TestChatNoTabPermission(t *testing.T) {
 		say("Bạn không có quyền xem phần này."),
 	}}
 	d := newData()
-	s := newSvc(ai, &fakeAccess{noTab: map[string]bool{"boc": true, "sanpham": true, "duan": true, "dsduan": true, "dash": true}}, d)
+	s := newSvc(ai, &fakeAccess{noTab: map[string]bool{"boc": true, "chiphi": true, "export": true, "muahang": true, "sanpham": true, "duan": true, "dsduan": true, "dash": true}}, d)
 	r, err := s.Chat(ctxCo(), staff, ask("tổng?"))
 	if err != nil {
 		t.Fatal(err)
