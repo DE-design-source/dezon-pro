@@ -578,6 +578,14 @@ func spProposeDelete(ctx context.Context, t *turn, args map[string]any) (any, er
 	var items []any
 	for _, p := range ps {
 		ten, ma := spLabel(p, dn)
+		lb := ma
+		if lb == "" {
+			lb = ten
+		}
+		if len(anSet(p)) > 0 || len(strSet(jsval.AsMap(p.Val("raw")), "_an")) > 0 {
+			pr.warn(lb + " có thông tin bị ẩn theo người tạo / thương hiệu nên không xoá được")
+			continue
+		}
 		pr.target(ten, ma, spAttrs(ctx, t, p, dn)...)
 		items = append(items, pr.item(omap.Of("key", spKeyOf(p), "ma", ma, "ten", ten)))
 	}
