@@ -13,6 +13,8 @@ import CongTyMatrix, { NONE, tenOf, ctStatus, ctUser } from './CongTyMatrix'
 import CompanyUsers from '../admin/CompanyUsers'
 import RoleDlg from './RoleDlg'
 import PlatformCard from './PlatformCard'
+import SupplierAccounts from './SupplierAccounts'
+import { resetPwAsk } from './platformUtil'
 import { roleFits } from './platformUtil'
 import PlaceUserDlg from './PlaceUserDlg'
 import ReportCard from './ReportCard'
@@ -218,7 +220,7 @@ export default function CongTyTab({ view = 'companies' }) {
       <div style={plat ? undefined : HIDE}>
         {st.phase !== 'idle' ? (
           <ErrorBoundary resetKey={seq} title="Có lỗi khi hiển thị Quản trị Dezon Pro">
-            <PlatformCard key={seq} open={plat} companies={st.list} {...pf} />
+            <PlatformCard key={seq} companies={st.list} {...pf} />
           </ErrorBoundary>
         ) : null}
       </div>
@@ -230,6 +232,12 @@ export default function CongTyTab({ view = 'companies' }) {
           <div className="qsa-hd"><h2>Quản lý công ty</h2></div>
         )}
         {showList ? null : <div className="qsa-empty" style={{ padding: 26 }}>{st.phase === 'error' ? st.err : 'Đang tải…'}</div>}
+        {/* MarkUp 2026-12-22: Tài khoản nhà cung cấp chuyển từ Quản trị Dezon Pro sang đây, dưới danh sách công ty (chỉ super, ẩn khi đang mở một công ty) */}
+        {isSuper ? (
+          <section className="qsco-pf qsco-pf-sup" style={selId == null ? undefined : HIDE}>
+            <SupplierAccounts open={!plat && !lark && selId == null} companies={st.list} onResetPw={resetPwAsk} onCompaniesChanged={pf.onCompaniesChanged} />
+          </section>
+        ) : null}
       </div>
       {/* Mục riêng "Báo cáo & Lark" của Cài đặt (view="lark"): luôn mount, chỉ ẩn, nên giữ kết quả chạy thử khi đổi mục */}
       <div style={lark ? undefined : HIDE}>
