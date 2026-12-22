@@ -30,9 +30,11 @@ type toolSpec struct {
 	Show   []string       // tab đang mở thì gửi công cụ; rỗng = công cụ chung, luôn gửi (khi có quyền Tabs)
 	NoTab  string         // câu báo khi không có quyền tab; "" = "Bạn không có quyền xem tab <tên tab đầu của Tabs>"
 	// Công cụ ĐỀ XUẤT ghi (proposal.go): Act = thao tác quyền cần (create | edit | delete | approve) ở ít nhất 1 tab của ActTabs
-	// (nil = Tabs); thiếu quyền thì không gửi công cụ và runTool trả {"error"}. Run dựng thẻ bằng newProposal + t.offer, không ghi.
-	Act     string
-	ActTabs []string
+	// (nil = Tabs); LineTabAct = chỉ kiểm theo đúng lineTab(t, Act) giống lúc chạy và qsGuard. Thiếu quyền thì không gửi công cụ
+	// và runTool trả {"error"}. Run dựng thẻ bằng newProposal + t.offer, không ghi.
+	Act        string
+	ActTabs    []string
+	LineTabAct bool
 	// Allow: quyền riêng ngoài ma trận tab (vd quyền sửa / duyệt sản phẩm của tài khoản); "" = được, khác "" = câu báo. Thiếu
 	// quyền thì như Act: không gửi công cụ, runTool trả {"error"}. nil = không kiểm thêm.
 	Allow func(ctx context.Context, t *turn) (string, error)
@@ -42,7 +44,11 @@ type toolSpec struct {
 // gate: quyền thao tác của công cụ đề xuất (Act ở ActTabs, rồi Allow); "" = được.
 func (sp *toolSpec) gate(ctx context.Context, t *turn) (string, error) {
 	if sp.Act != "" {
-		if msg, err := needAct(ctx, t, sp.Act, sp.actTabs()...); err != nil || msg != "" {
+		tabs := sp.actTabs()
+		if sp.LineTabAct {
+			tabs = []string{lineTab(t, sp.Act)}
+		}
+		if msg, err := needAct(ctx, t, sp.Act, tabs...); err != nil || msg != "" {
 			return msg, err
 		}
 	}

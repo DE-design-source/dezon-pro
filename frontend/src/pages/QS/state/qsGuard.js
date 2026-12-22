@@ -79,7 +79,15 @@ export function updateLine(id, fields) {
   const f = lineFields(id, fields)
   return f ? S.updateLine(id, f) : Promise.resolve(null)
 }
-export const deleteLines = (ids, opts) => (lineDeny('delete') ? Promise.resolve(0) : S.deleteLines(ids, opts))
+export function deleteLines(ids, opts) {
+  if (lineDeny('delete')) return Promise.resolve(0)
+  const list = Array.isArray(ids) ? ids : []
+  for (let i = 0; i < list.length; i++) {
+    const cu = S.lineOf_(list[i])
+    if (cu && hmDeny('delete', cu.nhom)) return Promise.resolve(0)
+  }
+  return S.deleteLines(ids, opts)
+}
 export const moveLine = (dragId, floor, targetId, before) => (lineDeny('edit') ? Promise.resolve([]) : S.moveLine(dragId, floor, targetId, before))
 export const reorderLines = arr => (lineDeny('edit') ? Promise.resolve([]) : S.reorderLines(arr))
 /* Hoàn tác / làm lại thêm-xoá dòng: cần cả quyền thêm và xoá */
