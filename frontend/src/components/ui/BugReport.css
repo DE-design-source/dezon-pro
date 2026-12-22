@@ -92,6 +92,10 @@ html[data-theme="dark"] .bgr{--it:#6FA8E8; --it-tint:#1E2E42;}
 .bgr-acts .primary{border:none; background:var(--it); color:#fff;}
 .bgr-acts .primary:hover{filter:brightness(1.07);}
 
+/* Gửi xong: hộp nhỏ gọn ở giữa màn hình thay vì phủ full màn hình */
+.bgr.bgr-success{width:min(100%, 440px); height:auto; max-height:calc(100vh - 32px); align-self:center; justify-self:center;}
+.bgr-success .bgr-done{padding:28px 24px 22px; overflow-y:auto; min-height:0;}
+.bgr-success .bgr-acts{flex-wrap:wrap; justify-content:center;}
 .bgr-done{display:flex; flex-direction:column; align-items:center; gap:8px; padding:34px 24px 26px; text-align:center;}
 .bgr-ok{width:52px; height:52px; border-radius:50%; background:#E7F6EE; color:#1E8E5A; font-size:26px; font-weight:700; display:flex; align-items:center; justify-content:center;}
 .bgr-done h4{margin:6px 0 0; font-size:17px; font-weight:800;}

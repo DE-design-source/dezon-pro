@@ -500,8 +500,14 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     /* Chặn mặc định của lần bấm: không thì trình duyệt chuyển focus khỏi ô gõ chữ vừa mở -> ô đóng ngay (không gõ được) */
     if (tool === 'text') {
       e.preventDefault()
-      const ti = textHit(p)   // bấm trúng chữ đã ghi: mở lại ô sửa chữ đó
-      if (ti >= 0) { editText(ti); return }
+      const ti = textHit(p)
+      if (ti >= 0) {
+        // Chữ đã ghi: kéo để di chuyển vị trí; bấm không kéo mới mở lại ô sửa chữ
+        e.currentTarget.setPointerCapture(e.pointerId)
+        setSelSet([ti])
+        drag.current = { ids: [ti], os: [cur[ti]], mode: 'move', x: p.x, y: p.y, before: cur, moved: false, only: null, editOnUp: ti }
+        return
+      }
       textDone.current = false
       setTextAt(p)
       return
@@ -533,6 +539,8 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     const g = drag.current
     if (g) {
       const p = pt(e), dx = p.x - g.x, dy = p.y - g.y
+      // Chữ: bấm hơi lệch vài px vẫn tính là bấm để sửa, phải kéo quá ngưỡng mới di chuyển
+      if (g.editOnUp != null && !g.moved && Math.abs(dx) < 4 * p.k && Math.abs(dy) < 4 * p.k) return
       g.moved = true
       setShapes(s => s.map((x, i) => { const j = g.ids.indexOf(i); return j < 0 ? x : dragShape(g.os[j], g.mode, dx, dy) }))
       return
@@ -540,6 +548,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     const d = draft.current
     if (!d) {
       // rê chuột: đổi con trỏ theo chỗ trúng nét (kéo cạnh / góc / đầu mũi tên / di chuyển)
+      if (tool === 'text' && canvasRef.current) { canvasRef.current.style.cursor = textHit(pt(e)) >= 0 ? 'move' : ''; return }
       if ((tool === 'select' || EDITABLE[tool]) && canvasRef.current) { const h = shapeHit(pt(e)); canvasRef.current.style.cursor = h ? CURSOR[h.mode] : (tool === 'select' ? 'default' : '') }
       return
     }
@@ -552,6 +561,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     if (g) {
       drag.current = null
       if (g.moved) commit(shapesRef.current.map((x, j) => (g.ids.includes(j) ? fixShape(x) : x)), g.before)
+      else if (g.editOnUp != null) editText(g.editOnUp)
       else if (g.only != null) setSel(g.only)
       return
     }
@@ -673,17 +683,19 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
 
   return createPortal(
     <div className="bgr-ov" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="bgr" role="dialog" aria-modal="true" aria-label="Báo lỗi">
+      <div className={'bgr' + (view === 'done' && sent ? ' bgr-success' : '')} role="dialog" aria-modal="true" aria-label="Báo lỗi">
         <div className="bgr-h">
           <span className="bgr-hic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1" /><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z" /><path d="M12 20v-9M6.5 13H3M21 13h-3.5M6 9.5 3 8M18 9.5 21 8M6 17l-3 1.5M18 17l3 1.5" /></svg></span>
           <h3>Báo lỗi cho phòng IT</h3>
-          <div className="bgr-tabs">
-            <button className={view === 'new' || view === 'done' ? 'on' : ''} onClick={() => { if (view === 'mine' || view === 'assigned') { setView('new'); reset() } }}>Báo lỗi mới</button>
-            <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
-            {(asg.list.length > 0 || view === 'assigned') && (
-              <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
-            )}
-          </div>
+          {view !== 'done' && (
+            <div className="bgr-tabs">
+              <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view === 'mine' || view === 'assigned') { setView('new'); reset() } }}>Báo lỗi mới</button>
+              <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
+              {(asg.list.length > 0 || view === 'assigned') && (
+                <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
+              )}
+            </div>
+          )}
           <button className="bgr-x" onClick={onClose} aria-label="Đóng">✕</button>
         </div>
 
