@@ -7,6 +7,7 @@ package assistant
 
 import (
 	"context"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -55,10 +56,40 @@ var bocFields = []bocField{
 	{arg: "tang", field: "tang", nhan: "Tầng"},
 }
 
+// bocBanCols: các cột cho phép sửa giá bán ở tab boc / chiphi / export (khớp qsGuard.js BAN_COLS).
+var bocBanCols = []string{"donGia", "markup", "margin", "lnVnd"}
+
+// normTang: chuẩn hoá "Chưa phân tầng" (không phân biệt hoa thường / dấu) thành "" để không tạo tầng rác.
+func normTang(s string) string {
+	s = strings.TrimSpace(s)
+	if qscore.Normalize(s) == "CHUA PHAN TANG" {
+		return ""
+	}
+	return s
+}
+
 // bocLocked: cột của trường bị bỏ sửa ở tab đang mở (như qsGuard), hoặc máy chủ sẽ chặn ghi (như takeoff itemLocked: có mục bị bỏ
 // và không còn tab nào vừa sửa được vừa còn mục đó).
 func bocLocked(ctx context.Context, t *turn, tab string, f bocField) bool {
-	if f.item != "" && fieldLocked(ctx, t, tab, f.item, "") {
+	if f.field == "donGiaBan" {
+		switch tab {
+		case "duan":
+			if fieldLocked(ctx, t, tab, "donGia", "") {
+				return true
+			}
+		case "boc", "chiphi", "export":
+			allLocked := true
+			for _, c := range bocBanCols {
+				if !fieldLocked(ctx, t, tab, c, "") {
+					allLocked = false
+					break
+				}
+			}
+			if allLocked {
+				return true
+			}
+		}
+	} else if f.item != "" && fieldLocked(ctx, t, tab, f.item, "") {
 		return true
 	}
 	denied := make([]bool, len(f.srv))
@@ -73,14 +104,48 @@ func bocLocked(ctx context.Context, t *turn, tab string, f bocField) bool {
 		return false
 	}
 	for i, it := range f.srv {
-		if denied[i] || t.s.access == nil {
+		if denied[i] {
 			continue
 		}
-		if ok, err := t.s.access.Can(ctx, t.a, "qs", it.tab, "edit"); err == nil && ok {
+		if ok, err := canAct(ctx, t, it.tab, "edit"); err == nil && ok {
 			return false
 		}
 	}
 	return true
+}
+
+// bocCatLocked: kiểm quyền sửa cột theo hạng mục trên đúng tập tab máy chủ dùng (takeoff/cat_scope.go catLocked).
+func bocCatLocked(cr contracts.CatRules, tab, nhom string, f bocField) bool {
+	if cr == nil {
+		return false
+	}
+	if bocCatTabs[tab] {
+		if f.field == "donGiaBan" {
+			allDenied := true
+			for _, c := range bocBanCols {
+				if !cr.Denied(tab, nhom, c, "edit") {
+					allDenied = false
+					break
+				}
+			}
+			if allDenied {
+				return true
+			}
+		} else if f.item != "" && cr.Denied(tab, nhom, f.item, "edit") {
+			return true
+		}
+	}
+	has := false
+	for _, it := range f.srv {
+		if !cr.Can(it.tab, "edit") {
+			continue
+		}
+		has = true
+		if !cr.Denied(it.tab, nhom, it.item, "edit") {
+			return false
+		}
+	}
+	return has
 }
 
 const msgAnXoa = "bị ẩn giá theo người tạo nên không xoá được"
@@ -287,13 +352,16 @@ func proposeLineUpdate(ctx context.Context, t *turn, args map[string]any) (any, 
 		}
 		if f.so {
 			n, ok := num(v)
-			if !ok || n < 0 {
+			if !ok || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
 				return errRes(f.nhan + " không hợp lệ"), nil
 			}
 			ws = append(ws, want{f, n})
 			continue
 		}
 		s := strings.TrimSpace(jsval.ToString(v))
+		if f.field == "tang" {
+			s = normTang(s)
+		}
 		if utf8.RuneCountInString(s) > maxPropStr {
 			return errRes(f.nhan + " quá dài (tối đa 500 ký tự)"), nil
 		}
@@ -306,7 +374,7 @@ func proposeLineUpdate(ctx context.Context, t *turn, args map[string]any) (any, 
 	if err != nil || msg != "" {
 		return errRes(msg), err
 	}
-	cr, err := bocCats(ctx, t, tab)
+	cr, err := costCat(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +393,7 @@ func proposeLineUpdate(ctx context.Context, t *turn, args map[string]any) (any, 
 					skip = ma + " bị ẩn giá theo người tạo nên không sửa " + w.f.nhan + " được"
 				}
 			}
-			if skip == "" && cr != nil && w.f.item != "" && cr.Denied(tab, nhom, w.f.item, "edit") {
+			if skip == "" && bocCatLocked(cr, tab, nhom, w.f) {
 				skip = ma + ": không được sửa cột " + w.f.nhan + " ở hạng mục này"
 			}
 		}

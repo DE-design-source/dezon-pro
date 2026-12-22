@@ -121,7 +121,7 @@ func TestProposeLineUpdateDenied(t *testing.T) {
 		{&fakeAccess{noAct: map[string]bool{"boc/edit": true}}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không có quyền Sửa ở QS > Bóc tách"},
 		{&fakeAccess{noAct: map[string]bool{"chiphi/edit": true}}, "chiphi", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không có quyền Sửa ở QS > Chi phí"},
 		{&fakeAccess{denied: map[string]bool{"boc/soLuong": true}}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không được sửa cột Số lượng"},
-		{&fakeAccess{denied: map[string]bool{"boc/donGia": true}}, "boc", map[string]any{"stt": []any{1.0}, "donGia": 3.0}, "Bạn không được sửa cột Đơn giá bán"},
+		{&fakeAccess{denied: map[string]bool{"boc/donGia": true, "boc/markup": true, "boc/margin": true, "boc/lnVnd": true, "boc/lnPct": true}}, "boc", map[string]any{"stt": []any{1.0}, "donGia": 3.0}, "Bạn không được sửa cột Đơn giá bán"},
 		{&fakeAccess{}, "boc", map[string]any{"projectCode": "DA-2", "stt": []any{1.0}, "soLuong": 3.0}, "Chỉ đề xuất sửa được dự án đang mở"},
 		{&fakeAccess{}, "boc", map[string]any{"soLuong": 3.0}, "Hãy chỉ rõ dòng"},
 		{&fakeAccess{}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": -1.0}, "Số lượng không hợp lệ"},
