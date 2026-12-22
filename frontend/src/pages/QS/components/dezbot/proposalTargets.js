@@ -202,6 +202,27 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
         tabLabel: 'Bóc tách',
       })
     }
+  } else if (op === 'boc.thayThe') {
+    const maDA = str(t.maDA)
+    const done = Array.isArray(runRes && runRes.meta && runRes.meta.xong) ? runRes.meta.xong : []
+    for (const x of done) {
+      if (!x || !x.lineId) continue
+      const dt = findDt(p, x.tid, x.ma, x.ten) || {}
+      const tang = str(x.tang)
+      out.push({
+        navKey: 'boc:' + maDA + ':' + String(x.lineId),
+        tid: str(x.tid),
+        ma: str(x.ma || dt.ma),
+        kind: 'boc',
+        maDA,
+        lineId: String(x.lineId),
+        nhom: str(x.nhom),
+        tang,
+        label: str(x.ten || (t.moi && t.moi.ten) || 'Sản phẩm mới'),
+        sub: joinNonEmpty(['Đã thay thế', tang, x.soLuong ? 'SL ' + x.soLuong : '']),
+        tabLabel: 'Bóc tách',
+      })
+    }
   } else if (op === 'boc.xoa') {
     return []
   } else if (op === 'da.sua') {
@@ -278,6 +299,22 @@ export function previewProposalTargets(p) {
     const k = str(t.recordId || t.ma)
     if (!k) return []
     return [{ navKey: 'sp:' + k, tid: '', ma: str(t.ma), kind: 'sp', key: k, recordId: str(t.recordId), ten: str(t.ten), label: str(t.ten || t.ma || k), sub: str(t.ma), tabLabel: 'Sản phẩm' }]
+  }
+  if (p.nhom === 'boc' && p.thaoTac === 'thayThe') {
+    const t = p.thucThi || {}
+    const out = []
+    const seen = new Set()
+    const pushSp = (key, ma, ten) => {
+      const k = str(key)
+      if (!k) return
+      const navKey = 'sp:' + k
+      if (seen.has(navKey)) return
+      seen.add(navKey)
+      out.push({ navKey, tid: '', ma: str(ma), kind: 'sp', key: k, recordId: '', ten: str(ten), label: str(ten || ma || k), sub: str(ma), tabLabel: 'Sản phẩm' })
+    }
+    if (t.moi && typeof t.moi === 'object') pushSp(t.moi.key, t.moi.ma, t.moi.ten)
+    ;(Array.isArray(t.items) ? t.items : []).forEach(it => { if (it && it.spKeyCu) pushSp(it.spKeyCu, it.maCu, it.tenCu) })
+    return out
   }
   if (p.nhom !== 'sp') return []
   if (p.thaoTac === 'sua' || p.thaoTac === 'duyet') {

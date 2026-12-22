@@ -3,7 +3,7 @@
    vẽ lạc quan, 1 bước hoàn tác), xoá = qsGuard.deleteLines (bước hoàn tác xoá), thêm = bocActions.addProdObj (gộp số lượng như khi
    kéo sản phẩm vào, bước hoàn tác thêm). Kiểm hết trước khi ghi: lệch 1 dòng so với lúc đề xuất thì không ghi dòng nào. */
 import { registerExecutor, sameVal, staleRes, withToasts, withToastErr } from './registry'
-import { deleteLines } from '../../state/qsGuard'
+import { deleteLines, updateLine } from '../../state/qsGuard'
 import { getState, lineOf_, reloadProducts } from '../../state/store'
 import { applyEditsRec } from '../cost/costActions'
 import { addProdObj } from '../breakdown/sheet/bocActions'
@@ -158,3 +158,103 @@ registerExecutor('boc.themLo', async t => {
   }
 })
 
+registerExecutor('boc.thayThe', async t => {
+  const items = (Array.isArray(t.items) ? t.items : []).filter(it => it && it.lineId)
+  const moi = (t.moi && typeof t.moi === 'object') ? t.moi : null
+  if (!items.length || !moi) return { ok: false, n: 0, error: 'Đề xuất thay thế thiếu thông tin dòng cũ hoặc sản phẩm mới' }
+  const st0 = getState()
+  if (st0.syncing) return { ok: false, n: 0, error: 'QS đang đồng bộ dữ liệu, chưa thay thế được — thử lại sau giây lát' }
+  if (!st0.cur || st0.cur.maDA !== t.maDA) return staleRes('Đã đổi dự án kể từ lúc đề xuất nên chưa thay thế gì')
+
+  // Kiểm stale TOÀN BỘ dòng cũ trước khi ghi bất kỳ dòng nào
+  for (const it of items) {
+    const l = lineOf_(it.lineId)
+    if (!l) return staleRes(MSG_XOA)
+    if (l._pending) return staleRes(MSG_TAM)
+    if (it.tenCu && !sameVal(l.ten, it.tenCu)) return staleRes()
+    if (it.soLuongCu !== undefined && !sameVal(l.soLuong, it.soLuongCu)) return staleRes()
+    if (it.tang !== undefined && !sameVal(l.tang, it.tang)) return staleRes()
+  }
+
+  let prodB = findProdForBatch(getState().products, moi)
+  if (!prodB) {
+    await reloadProducts()
+    prodB = findProdForBatch(getState().products, moi)
+  }
+  if (!prodB) return staleRes('Không còn thấy sản phẩm thay thế ' + (moi.ten || moi.ma || '') + ' trong danh mục')
+
+  const xong = []
+  const loi = []
+  const rowErrors = {}
+  const { toasts } = await withToasts(async () => {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      const tid = it.tid != null ? String(it.tid) : String(i + 1)
+      const st = getState()
+      if (!st.cur || st.cur.maDA !== t.maDA) {
+        const msg = 'Đã đổi dự án giữa chừng nên dừng thay thế'
+        loi.push({ tid, msg })
+        rowErrors[tid] = msg
+        break
+      }
+      const node = it.nhomMoi || moi.nhom || String(spNodeCodeOf_(prodB) || prodNode_(prodB, st.node, false) || it.nhomCu || st.node || '')
+      const sl = Number(it.soLuongMoi) > 0 ? Number(it.soLuongMoi) : (Number(it.soLuongCu) > 0 ? Number(it.soLuongCu) : 1)
+      const tang = it.tang || ''
+      // Bước 1: THÊM SP B trước (an toàn: lỗi thì không xoá dòng A cũ)
+      const { r: added, toasts: addToasts } = await withToasts(() => addProdObj(prodB, { sl, floor: tang, node, noMerge: true }))
+      if (!added || !added.lineId) {
+        const msg = withToastErr('Chưa thêm được sản phẩm thay thế ' + (prodB.ten || moi.ten || ''), addToasts)
+        loi.push({ tid, msg })
+        rowErrors[tid] = msg
+        continue
+      }
+      // Bước 2: Chép Phòng / Ghi chú từ dòng cũ (best-effort)
+      const patch = {}
+      if (it.khuVuc) patch.khuVuc = it.khuVuc
+      if (it.ghiChu) patch.ghiChu = it.ghiChu
+      if (Object.keys(patch).length > 0) {
+        await updateLine(added.lineId, patch)
+      }
+      // Bước 3: XOÁ dòng A cũ sau khi đã thêm thành công B
+      const delN = await deleteLines([it.lineId], { confirm: false })
+      if (!delN) {
+        const msg = 'Đã thêm dòng mới nhưng chưa xoá được dòng cũ ' + (it.tenCu || '') + ', hãy xoá thủ công dòng cũ'
+        loi.push({ tid, msg })
+        rowErrors[tid] = msg
+        continue
+      }
+      xong.push({
+        tid,
+        lineId: added.lineId,
+        oldLineId: it.lineId,
+        nhom: node,
+        tang,
+        ten: prodB.ten || moi.ten || '',
+        ma: prodB.ma || moi.ma || '',
+        soLuong: sl,
+      })
+    }
+  })
+
+  const okTids = xong.map(x => x.tid)
+  const failedTids = loi.map(x => x.tid)
+  if (!loi.length) {
+    return {
+      ok: true,
+      n: xong.length,
+      msg: xong.length === 1
+        ? 'Đã thay thế bằng ' + (prodB.ten || moi.ten || 'sản phẩm mới')
+        : 'Đã thay thế ' + xong.length + ' dòng bằng ' + (prodB.ten || moi.ten || 'sản phẩm mới'),
+      meta: { xong, loi },
+    }
+  }
+  return {
+    ok: false,
+    n: xong.length,
+    error: withToastErr('Thay thế được ' + xong.length + '/' + items.length + ' dòng', toasts),
+    okTids,
+    failedTids,
+    rowErrors,
+    meta: { xong, loi },
+  }
+})

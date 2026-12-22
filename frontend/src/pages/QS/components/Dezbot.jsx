@@ -714,8 +714,19 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                   if (m.spellcheck && Array.isArray(m.spellcheck.reference)) {
                     m.spellcheck.reference.forEach(it => { if (it && it.key != null) coveredSpKeys.add(String(it.key)) })
                   }
-                  const hasBocAddProp = allProps.some(p => p && p.nhom === 'boc' && (p.thaoTac === 'them' || p.thaoTac === 'themLo'))
-                  const visibleProducts = hasBocAddProp ? [] : allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
+                  const hasCompareProds = allProds.some(pr => pr && (pr.vaiTro === 'hienTai' || pr.vaiTro === 'thayThe'))
+                  const hasBocReplace = allProps.some(p => p && p.nhom === 'boc' && p.thaoTac === 'thayThe')
+                  const hasBocAddProp = allProps.some(p => p && p.nhom === 'boc' && (p.thaoTac === 'thayThe' || p.thaoTac === 'them' || p.thaoTac === 'themLo'))
+                  let visibleProducts
+                  if (hasCompareProds) {
+                    // Không cắt nửa cặp so sánh: có thẻ đề xuất thay thế gộp thì ẩn cả khối compare trùng lặp
+                    visibleProducts = hasBocReplace ? [] : allProds
+                  } else if (hasBocAddProp) {
+                    // Đã có thẻ đề xuất bóc tách thì ẩn danh sách thẻ tìm kiếm rời thừa phía trên
+                    visibleProducts = []
+                  } else {
+                    visibleProducts = allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
+                  }
                   const scProps = m.spellcheck ? allProps.filter(p => p.nhom === 'sp' && p.thaoTac === 'sua') : []
                   const restProps = m.spellcheck ? allProps.filter(p => !(p.nhom === 'sp' && p.thaoTac === 'sua')) : allProps
                   const activeSpKey = activeNavKey.startsWith('sp:') ? activeNavKey.slice(3) : ''
