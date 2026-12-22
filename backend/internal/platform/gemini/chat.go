@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // Vai trò của 1 lượt hội thoại.
@@ -95,8 +96,16 @@ type Reply struct {
 type ChatOptions struct {
 	MaxOutputTokens int    // 0 = 2048
 	NoTools         bool   // functionCallingConfig mode NONE, ép model trả chữ; tools vẫn gửi
-	Thinking        string // "" = không gửi thinkingConfig; "low" | "minimal"
+	Thinking        string // "" = không gửi thinkingConfig; "minimal" | "low" | "medium" | "high"
 }
+
+// Bộ nhớ cấp gói cho các mức thinking cao của Chat (khoá: base URL + "|" + model),
+// tránh sửa struct Client ở gemini.go và không đụng noMin/noFast dùng chung.
+var (
+	chatThinkMu sync.Mutex
+	chatNoHigh  = map[string]bool{}
+	chatNoMed   = map[string]bool{}
+)
 
 type chatContent struct {
 	Role  string            `json:"role,omitempty"`
@@ -166,6 +175,15 @@ func (c *Client) Chat(ctx context.Context, model, system string, history []Messa
 		return nil, err
 	}
 	think := opt.Thinking
+	key := c.base + "|" + model
+	chatThinkMu.Lock()
+	if think == "high" && chatNoHigh[key] {
+		think = "medium"
+	}
+	if think == "medium" && chatNoMed[key] {
+		think = "low"
+	}
+	chatThinkMu.Unlock()
 	c.fastMu.Lock()
 	if think == "minimal" && c.noMin[model] {
 		think = "low"
@@ -184,10 +202,34 @@ func (c *Client) Chat(ctx context.Context, model, system string, history []Messa
 		if think == "" || err == nil || !strings.Contains(err.Error(), "HTTP 400") || !strings.Contains(strings.ToLower(err.Error()), "think") {
 			return rep, err
 		}
-		// Model không nhận mức thinking này: nhớ lại rồi gọi lại với mức nhẹ hơn (minimal -> low -> không gửi).
-		c.fastMu.Lock()
+		// Model không nhận mức thinking này: nhớ lại rồi gọi lại với mức nhẹ hơn (high -> medium -> low -> không gửi; minimal -> low -> không gửi).
 		switch think {
+		case "high":
+			chatThinkMu.Lock()
+			chatNoHigh[key] = true
+			noMed := chatNoMed[key]
+			chatThinkMu.Unlock()
+			think = "medium"
+			if noMed {
+				think = "low"
+			}
+			c.fastMu.Lock()
+			if think == "low" && c.noFast[model] {
+				think = ""
+			}
+			c.fastMu.Unlock()
+		case "medium":
+			chatThinkMu.Lock()
+			chatNoMed[key] = true
+			chatThinkMu.Unlock()
+			think = "low"
+			c.fastMu.Lock()
+			if c.noFast[model] {
+				think = ""
+			}
+			c.fastMu.Unlock()
 		case "minimal":
+			c.fastMu.Lock()
 			if c.noMin == nil {
 				c.noMin = map[string]bool{}
 			}
@@ -196,16 +238,18 @@ func (c *Client) Chat(ctx context.Context, model, system string, history []Messa
 			if c.noFast[model] {
 				think = ""
 			}
+			c.fastMu.Unlock()
 		case "low":
+			c.fastMu.Lock()
 			if c.noFast == nil {
 				c.noFast = map[string]bool{}
 			}
 			c.noFast[model] = true
 			think = ""
+			c.fastMu.Unlock()
 		default:
 			think = ""
 		}
-		c.fastMu.Unlock()
 	}
 }
 
@@ -351,7 +395,7 @@ func (c *Client) chatOnce(ctx context.Context, model string, body *chatRequest) 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", c.key)
-	res, err := c.http.Do(req)
+	res, err := c.httpParts.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("gemini: không gọi được API: %w", scrub(err, c.key))
 	}
