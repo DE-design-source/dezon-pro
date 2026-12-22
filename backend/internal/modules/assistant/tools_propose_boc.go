@@ -473,7 +473,13 @@ func proposeLineDelete(ctx context.Context, t *turn, args map[string]any) (any, 
 		sl, _ := num(l.Val("soLuong"))
 		ten := jsval.S(l.Val("ten"))
 		p.target(ten+" (SL "+jsval.ToString(sl)+")", ma, bocAttrs(ctx, t, tab, l)...)
-		lines = append(lines, p.item(omap.Of("lineId", jsval.S(l.Val("lineId")), "ten", ten, "soLuong", sl)))
+		item := omap.Of("lineId", jsval.S(l.Val("lineId")), "ten", ten, "soLuong", sl,
+			"tang", jsval.S(l.Val("tang")), "khuVuc", jsval.S(l.Val("khuVuc")))
+		if !itemOff(ctx, t, tab, "donGia") {
+			dg, _ := num(l.Val("donGiaBan"))
+			item.Set("donGiaBan", dg)
+		}
+		lines = append(lines, p.item(item))
 	}
 	if len(lines) == 0 {
 		return errRes("Không có dòng nào xoá được" + bocWhy(p)), nil

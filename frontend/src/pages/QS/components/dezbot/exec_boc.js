@@ -36,6 +36,9 @@ registerExecutor('boc.xoa', async t => {
     if (!l) return staleRes(MSG_XOA)
     if (l._pending) return staleRes(MSG_TAM)
     if (!sameVal(l.ten, x.ten) || !sameVal(l.soLuong, x.soLuong)) return staleRes()
+    if (x.donGiaBan !== undefined && !sameVal(l.donGiaBan, x.donGiaBan)) return staleRes()
+    if (x.tang !== undefined && !sameVal(l.tang, x.tang)) return staleRes()
+    if (x.khuVuc !== undefined && !sameVal(l.khuVuc, x.khuVuc)) return staleRes()
   }
   const { r: n, toasts } = await withToasts(() => deleteLines(ls.map(x => x.lineId), { confirm: false }))
   return n === ls.length ? { ok: true, n } : loiN(n, ls.length, toasts)

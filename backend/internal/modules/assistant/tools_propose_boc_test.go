@@ -185,7 +185,7 @@ func TestProposeLineDelete(t *testing.T) {
 	s := bocSvc(&fakeAccess{}, d)
 	_, cards := bocRun(t, s, "boc", "proposeLineDelete", map[string]any{"nhom": "3.2.6.1"})
 	for _, want := range []string{`"thaoTac":"xoa","tieuDe":"Xoá 1 dòng bóc tách"`, `"nguyHiem":true`, `"ten":"Bồn cầu (SL 2)","ma":"Dòng 2"`,
-		`"thucThi":{"maDA":"DA-1","lines":[{"lineId":"L2","ten":"Bồn cầu","soLuong":2,"tid":"t1"}]}`, "Dòng 3 " + msgAnXoa} {
+		`"thucThi":{"maDA":"DA-1","lines":[{"lineId":"L2","ten":"Bồn cầu","soLuong":2,"tang":"","khuVuc":"Phòng khách","donGiaBan":1500000,"tid":"t1"}]}`, "Dòng 3 " + msgAnXoa} {
 		if !strings.Contains(cards, want) {
 			t.Errorf("thẻ thiếu %s: %s", want, cards)
 		}
