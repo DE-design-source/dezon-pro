@@ -28,7 +28,7 @@ export async function runProposal(p, ctx, tids) {
       error: r.ok ? '' : String(r.error || 'Không ghi được'),
       stale: !!r.stale,
       msg: r.ok ? String(r.msg || '') : '',
-      meta: r.ok && r.meta ? r.meta : undefined,
+      meta: r.meta || undefined,
       ...(Array.isArray(r.okTids) ? { okTids: r.okTids } : {}),
       ...(Array.isArray(r.failedTids) ? { failedTids: r.failedTids } : {}),
       ...(r.rowErrors ? { rowErrors: r.rowErrors } : {}),

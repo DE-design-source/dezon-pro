@@ -16,7 +16,7 @@ const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
    Thẻ nhiều đối tượng tách được (splitIds): mỗi đối tượng 1 dòng có ô chọn, điểm khác nhau (chiTiet), thay đổi riêng và nút Xác nhận
    riêng; chân thẻ "Xác nhận đã chọn (n)". Dòng đã ghi hiện "Đã ghi", dòng còn lại xác nhận tiếp được tới khi hết hạn / Huỷ. */
 export const NHOM_VN = { boc: 'Bóc tách', sp: 'Sản phẩm', da: 'Dự án', mh: 'Mua hàng' }
-export const OP_VN = { sua: 'Sửa', them: 'Thêm', xoa: 'Xoá', duyet: 'Duyệt', doiTrangThai: 'Đổi trạng thái' }
+export const OP_VN = { sua: 'Sửa', them: 'Thêm', themLo: 'Thêm lô', xoa: 'Xoá', duyet: 'Duyệt', doiTrangThai: 'Đổi trạng thái' }
 
 /* Tên đối tượng kèm điểm phân biệt (chiTiet) hoặc mã: dùng trong hộp hỏi lại, tin kết quả gửi Dezbot */
 export const dtLabel = d => (d.ten || d.ma || '') + (d.chiTiet ? ' [' + d.chiTiet + ']' : d.ma && d.ma !== d.ten ? ' (' + d.ma + ')' : '')
@@ -30,10 +30,74 @@ const fmtVal = v => {
 
 const ST_TEXT = { dang: 'Đang ghi...', huy: 'Đã huỷ, không ghi gì', xong: 'Đã ghi', loi: 'Không ghi được', het: 'Đề xuất đã hết hiệu lực, không ghi gì' }
 
-export default function DezbotProposal({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavKey }) {
+export default function DezbotProposal({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavKey, onOpenBatch, onUndoBatch }) {
+  if (p && p.nhom === 'boc' && p.thaoTac === 'themLo') {
+    return <BatchCard p={p} st={st} onCancel={onCancel} onOpenBatch={onOpenBatch} onUndoBatch={onUndoBatch} />
+  }
   const ids = splitIds(p)
   return ids ? <SplitCard p={p} st={st} ids={ids} productsMap={productsMap} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
     : <OneCard p={p} st={st} productsMap={productsMap} onConfirm={onConfirm} onCancel={onCancel} onLocate={onLocate} activeNavKey={activeNavKey} />
+}
+
+/* Thẻ tóm tắt riêng cho đề xuất thêm lô bóc tách (boc.themLo): tách khỏi SplitCard, không liệt kê 50 dòng trong khung chat */
+function BatchCard({ p, st, onCancel, onOpenBatch, onUndoBatch }) {
+  const s = (st && st.st) || 'cho'
+  const t = p.thucThi || {}
+  const items = Array.isArray(t.items) ? t.items : []
+  const meta = (t.meta && typeof t.meta === 'object') ? t.meta : {}
+  const hmSet = new Set(items.map(it => String((it && it.nhom) || '')).filter(Boolean))
+  const highRisk = items.filter(it => it && it.riskLevel === 'high').length
+  const doneRows = Array.isArray(st && st.xong) ? st.xong : []
+  const errRows = Array.isArray(st && st.loi) ? st.loi : []
+  const undone = !!(st && st.undone)
+  const canOpen = (s === 'cho' || (errRows.length > 0 && s !== 'het' && s !== 'huy')) && s !== 'dang'
+  const canUndo = doneRows.length > 0 && !undone && s !== 'dang' && typeof onUndoBatch === 'function'
+  const nganSach = Number(meta.nganSach || 0)
+  const baoGomVAT = meta.baoGomVAT !== false
+
+  return (
+    <div className={`qs-ai-prop${s !== 'cho' && s !== 'dang' ? ' done' : ''}`} role="group" aria-label={'Đề xuất thêm lô: ' + p.tieuDe}>
+      <Head p={p} />
+      <div className="qs-ai-prop-vlist">
+        <div className="qs-ai-prop-vrow">
+          <span className="qs-ai-prop-vlb">Quy mô bản nháp</span>
+          <span className="qs-ai-prop-vval">
+            <b>{items.length || p.soDong} dòng</b>
+            {hmSet.size > 0 && <span>· {hmSet.size} hạng mục</span>}
+            {highRisk > 0 && <span>· {highRisk} dòng cần rà soát kỹ</span>}
+          </span>
+        </div>
+        {nganSach > 0 && (
+          <div className="qs-ai-prop-vrow">
+            <span className="qs-ai-prop-vlb">Mục tiêu ngân sách ({baoGomVAT ? 'sau VAT' : 'trước VAT'})</span>
+            <span className="qs-ai-prop-vval"><b>{ptQty(nganSach)} đ</b></span>
+          </div>
+        )}
+      </div>
+      <Warn list={p.canhBao || []} />
+      <div className="qs-ai-prop-foot">
+        {s === 'dang' && <span className="qs-ai-prop-st">{ST_TEXT.dang}</span>}
+        {s !== 'cho' && s !== 'dang' && (
+          <span className={`qs-ai-prop-st ${s}`} role={s === 'loi' ? 'alert' : 'status'}>
+            {(st && st.msg) || ST_TEXT[s] || ''}
+          </span>
+        )}
+        {canUndo && (
+          <button type="button" className="qsc-btn" onClick={() => onUndoBatch(p)}>
+            Gỡ lô vừa thêm ({doneRows.length})
+          </button>
+        )}
+        {s === 'cho' && (
+          <button type="button" className="qsc-btn" onClick={() => onCancel(p)}>Huỷ</button>
+        )}
+        {canOpen && (
+          <button type="button" className="qsc-btn blue" onClick={() => onOpenBatch && onOpenBatch(p)}>
+            {errRows.length > 0 ? 'Thử lại phần lỗi (' + errRows.length + ')' : 'Mở bảng duyệt (' + (items.length || p.soDong) + ' dòng)'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function Head({ p }) {

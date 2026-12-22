@@ -4,6 +4,7 @@ import { openCapture } from '../../../components/ui/CaptureTools'
 import { askDezbot, getDezbotStatus, spellcheckDezbotExcel } from '../api/qsApi'
 import { isAbort } from '../api/http'
 import { getState, useQsStore } from '../state/store'
+import { deleteLines } from '../state/qsGuard'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
 import { qsConfirm, qsToast } from './common/dialogs'
 import DezbotText, { mdPlain } from './DezbotText'
@@ -11,6 +12,7 @@ import DezbotProducts from './DezbotProducts'
 import DezbotProposal, { NHOM_VN, OP_VN, dtLabel } from './DezbotProposal'
 import DezbotSpellcheck from './DezbotSpellcheck'
 import DezbotCharts from './dezbot/DezbotCharts'
+import DezbotTakeoffModal from './dezbot/DezbotTakeoffModal'
 import { runProposal } from './dezbot/executors'
 import { locateProduct } from './dezbot/locateProduct'
 import { locateTarget } from './dezbot/locateTarget'
@@ -25,9 +27,11 @@ const WIDTH_KEY = 'siteflow-ai-panel-width-v2'
 const MAX_MESSAGES = 20
 const MAX_TEXT = 2000
 const MAX_EXCEL_BYTES = 30 * 1024 * 1024
-/* thẻ đề xuất ghi hết hạn sau 10 phút kể từ lúc nhận (máy chủ cũng ghi hetHan) */
+/* thẻ đề xuất ghi hết hạn sau 10 phút kể từ lúc nhận (thẻ boc.themLo là 60 phút; máy chủ cũng ghi hetHan) */
 const PROP_TTL = 10 * 60 * 1000
-const MSG_QUA_HAN = 'Đề xuất đã quá 10 phút nên hết hiệu lực, không ghi gì. Hãy hỏi lại Dezbot.'
+const BATCH_PROP_TTL = 60 * 60 * 1000
+const propTtlOf = p => (p && p.nhom === 'boc' && p.thaoTac === 'themLo' ? BATCH_PROP_TTL : PROP_TTL)
+const msgQuaHan = p => 'Đề xuất đã quá ' + Math.round(propTtlOf(p) / 60000) + ' phút nên hết hiệu lực, không ghi gì. Hãy hỏi lại Dezbot.'
 /* tin kết quả ghi từng phần: nêu tối đa 8 đối tượng */
 const ACT_MAX_DT = 8
 /* số dòng đã ghi của thẻ nhiều đối tượng; câu hết hiệu lực / huỷ khi đã ghi một phần không nói "không ghi gì" */
@@ -164,6 +168,41 @@ const NOTE_LOGIN = 'Đăng nhập để hỏi Dezbot'
 /* Giờ gửi / nhận tin, dạng 09:05 */
 const hhmm = d => (d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '')
 
+const ACT_LIST_FOLD = 5
+function ActCardMulti({ m, targets, activeNavKey, onLocate }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? targets : targets.slice(0, ACT_LIST_FOLD)
+  const rest = targets.length - shown.length
+  return (
+    <div className="qs-ai-act-card ok multi" role="status">
+      <div className="qs-ai-act-top">
+        <QsIcon name="check" size={11} stroke={3} />
+        <span className="qs-ai-act-status">{m.summary || m.title}</span>
+        <span className="qs-ai-time">{hhmm(m.at)}</span>
+      </div>
+      <div className="qs-ai-act-list">
+        {shown.map(t => (
+          <button key={t.navKey} type="button" className={`qs-ai-act-item${activeNavKey === t.navKey ? ' active' : ''}`}
+            title={'Mở ' + t.label + ' trên ' + t.tabLabel} onClick={() => onLocate(t)}>
+            <span className="qs-ai-act-info">
+              <b>{t.label}</b>
+              {t.sub && <span className="qs-ai-act-sub">{t.sub}</span>}
+            </span>
+            <span className="qs-ai-act-go" aria-hidden="true">
+              <QsIcon name="left" size={12} stroke={2.4} className="qs-ai-act-arr" />
+            </span>
+          </button>
+        ))}
+      </div>
+      {targets.length > ACT_LIST_FOLD && (
+        <button type="button" className="qs-ai-act-more" onClick={() => setExpanded(v => !v)}>
+          {expanded ? 'Thu gọn' : 'Xem thêm ' + rest + ' dòng'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /* Chân tin trả lời: cảnh báo lượt (khi < 20) */
 function MetaInfo({ m }) {
   if (typeof m.remaining !== 'number' || m.remaining >= 20) return null
@@ -180,8 +219,10 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const [copied, setCopied] = useState(0)   // id tin vừa sao chép (hiện dấu tích 1,5 giây)
   const [activeNavKey, setActiveNavKey] = useState('')   // khoá thẻ vừa bấm định vị (sp:<key>, boc:..., da:..., mh-...)
   const [pst, setPst] = useState({})        // trạng thái thẻ đề xuất theo id: {st: cho | dang | xong | loi | huy | het, msg, rows?: {tid: {st: dang | xong | loi, msg}}}
+  const [batchModalProp, setBatchModalProp] = useState(null)
   const [now, setNow] = useState(() => Date.now())   // đồng hồ cho thẻ hết hạn
   const running = useRef(new Set())         // thẻ đang xác nhận / đang ghi: bấm 2 lần không ghi 2 lần
+  const batchDoneRef = useRef({})           // lưu danh sách dòng đã ghi của từng thẻ boc.themLo để tránh stale closure
   const gen = useRef(0)                     // đổi khi Hội thoại mới / đăng xuất: kết quả ghi về sau không thêm vào hội thoại cũ
   const inputRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -214,11 +255,10 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
 
   useEffect(() => { if (open) inputRef.current?.focus() }, [open])
   useEffect(() => () => { reqSeq.current++; if (ctrlRef.current) ctrlRef.current.abort() }, [])
-  useEffect(() => { if (!open) cancelAsk() }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
-  /* Đổi dự án: huỷ câu đang hỏi, thẻ đề xuất chưa xác nhận hết hiệu lực */
-  useEffect(() => { cancelAsk(); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Đổi dự án: huỷ câu đang hỏi, đóng modal lô, thẻ đề xuất chưa xác nhận hết hiệu lực (đóng tạm drawer KHÔNG huỷ câu AI đang chạy) */
+  useEffect(() => { cancelAsk(); batchDoneRef.current = {}; setBatchModalProp(null); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Đăng xuất: quên hội thoại và trạng thái trợ lý của người trước */
-  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setExcelFile(null); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; batchDoneRef.current = {}; setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Còn thẻ chờ xác nhận: 15 giây xem lại hạn 1 lần */
   const pendingProps = messages.some(m => (m.props || []).some(p => !pst[p.id] || pst[p.id].st === 'cho'))
   useEffect(() => {
@@ -268,7 +308,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const propSt = p => {
     const x = pst[p.id]
     if (x && x.st !== 'cho') return x
-    if (now > p._exp) return { ...(x || {}), st: 'het', msg: restMsg(MSG_QUA_HAN, x) }
+    if (now > p._exp) return { ...(x || {}), st: 'het', msg: restMsg(msgQuaHan(p), x) }
     return x || { st: 'cho' }
   }
   /* Kết quả ghi / huỷ đề xuất thêm vào hội thoại (role act -> "action" gửi máy chủ) để lượt sau Dezbot biết.
@@ -328,7 +368,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       }
       const st = getState()
       const ma = st.cur ? st.cur.maDA : ''
-      if (Date.now() > p._exp) { upd(cur => ({ ...cur, st: 'het', msg: restMsg(MSG_QUA_HAN, cur) })); return }
+      if (Date.now() > p._exp) { upd(cur => ({ ...cur, st: 'het', msg: restMsg(msgQuaHan(p), cur) })); return }
       if (isProjProp(p) && (p._maDA || '') !== ma) { upd(cur => ({ ...cur, st: 'het', msg: restMsg('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì', cur) })); return }
       if (part) setRows({ st: 'dang' }); else set({ st: 'dang' })
       const r = await runProposal(p, { maDA: ma, tab: st.tab || '' }, part || undefined)
@@ -363,6 +403,83 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         } else if (part) setRows({ st: 'loi', msg: r.error }); else set({ st: 'loi', msg: r.error })
         qsToast(r.error)   // câu tổng kết của hàm ghi có thể đã đè câu lỗi máy chủ trên màn hình
         addAct(g, p, false, (r.stale ? 'không ghi vì dữ liệu đã đổi: ' : 'lỗi, chưa ghi: ') + r.error, part ? dts : null)
+      }
+    } finally {
+      running.current.delete(p.id)
+    }
+  }
+
+  async function applyBatchProp(p, selectedItems) {
+    if (!p || running.current.has(p.id) || !Array.isArray(selectedItems) || !selectedItems.length) return { ok: false, error: 'Chưa chọn dòng nào' }
+    if (Date.now() > p._exp) {
+      setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), st: 'het', msg: restMsg(msgQuaHan(p), prev[p.id]) } }))
+      return { ok: false, error: msgQuaHan(p) }
+    }
+    const st = getState()
+    const ma = st.cur ? st.cur.maDA : ''
+    if ((p._maDA || '') !== ma) {
+      const msg = 'Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì'
+      setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), st: 'het', msg } }))
+      return { ok: false, error: msg }
+    }
+    running.current.add(p.id)
+    const g = gen.current
+    setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), st: 'dang', msg: 'Đang thêm ' + selectedItems.length + ' dòng...' } }))
+    try {
+      const patched = { ...p, thucThi: { ...(p.thucThi || {}), items: selectedItems } }
+      const r = await runProposal(patched, { maDA: ma, tab: st.tab || '' })
+      const newXong = Array.isArray(r.meta && r.meta.xong) ? r.meta.xong : []
+      const newLoi = Array.isArray(r.meta && r.meta.loi) ? r.meta.loi : []
+      const prevXong = Array.isArray(batchDoneRef.current[p.id]) ? batchDoneRef.current[p.id] : []
+      const allXong = [...prevXong, ...newXong]
+      if (g === gen.current) {
+        batchDoneRef.current[p.id] = allXong
+        if (r.ok) {
+          const msg = r.msg || 'Đã thêm ' + allXong.length + ' dòng'
+          const targets = extractProposalTargets(p, null, { ...r, meta: { ...(r.meta || {}), xong: allXong } }, getState())
+          setPst(prev => {
+            const pXong = Array.isArray(prev[p.id] && prev[p.id].xong) ? prev[p.id].xong : prevXong
+            const merged = pXong.length >= allXong.length ? pXong : allXong
+            return { ...prev, [p.id]: { st: 'xong', msg, xong: merged, loi: [], undone: false, targets } }
+          })
+          qsToast(msg)
+          addAct(g, p, true, msg.charAt(0).toLowerCase() + msg.slice(1), null, {
+            title: p.tieuDe,
+            tag: (OP_VN[p.thaoTac] || p.thaoTac) + ' · ' + (NHOM_VN[p.nhom] || p.nhom),
+            summary: msg,
+            targets,
+          })
+          setBatchModalProp(null)
+        } else {
+          setPst(prev => {
+            const pXong = Array.isArray(prev[p.id] && prev[p.id].xong) ? prev[p.id].xong : prevXong
+            const merged = pXong.length > prevXong.length ? [...pXong, ...newXong] : allXong
+            batchDoneRef.current[p.id] = merged
+            return { ...prev, [p.id]: { st: merged.length ? 'cho' : 'loi', msg: r.error, xong: merged, loi: newLoi, undone: false } }
+          })
+          qsToast(r.error)
+          addAct(g, p, false, 'lỗi khi thêm lô: ' + r.error)
+        }
+      }
+      return r
+    } finally {
+      running.current.delete(p.id)
+    }
+  }
+
+  async function undoBatchProp(p) {
+    if (!p || running.current.has(p.id)) return
+    const doneRows = Array.isArray((pst[p.id] || {}).xong) ? pst[p.id].xong : []
+    const lineIds = doneRows.map(x => x && x.lineId).filter(Boolean)
+    if (!lineIds.length) return
+    running.current.add(p.id)
+    const g = gen.current
+    try {
+      const n = await deleteLines(lineIds, { confirm: true })
+      if (n > 0 && g === gen.current) {
+        delete batchDoneRef.current[p.id]
+        setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), undone: true, st: 'huy', msg: 'Đã gỡ ' + n + ' dòng vừa thêm' } }))
+        addAct(g, p, true, 'đã gỡ ' + n + ' dòng của lô vừa thêm')
       }
     } finally {
       running.current.delete(p.id)
@@ -420,8 +537,8 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       .then(r => {
         if (my !== reqSeq.current) return
         const x = r || {}
-        const exp = Date.now() + PROP_TTL
-        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: isProjProp(p) ? (curMa || '') : '' }))
+        const nowMs = Date.now()
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: nowMs + propTtlOf(p), _maDA: isProjProp(p) ? (curMa || '') : '' }))
         setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', engine: x.engine, remaining: x.remaining, spellcheck: x.spellcheck || null, props, at: new Date() }])
         if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
       })
@@ -461,8 +578,8 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       .then(r => {
         if (my !== reqSeq.current) return
         const x = r || {}
-        const exp = Date.now() + PROP_TTL
-        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: isProjProp(p) ? (curMa || '') : '' }))
+        const nowMs = Date.now()
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: nowMs + propTtlOf(p), _maDA: isProjProp(p) ? (curMa || '') : '' }))
         const products = (Array.isArray(x.products) ? x.products : []).filter(p => p && p.key)
         const charts = (Array.isArray(x.charts) ? x.charts : []).filter(
           c => c && c.type && Array.isArray(c.labels) && c.labels.length > 0 && Array.isArray(c.series) && c.series.length > 0,
@@ -531,7 +648,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         <div className="qs-ai-resize" title="Kéo để thu hẹp / mở rộng" onMouseDown={startResize} />
         <div className="qs-ai-head">
           <h4>Dezbot</h4>
-          <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; setMessages([]); setPst({}); setActiveNavKey(''); setExcelFile(null) }}>Hội thoại mới</button>
+          <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; batchDoneRef.current = {}; setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null) }}>Hội thoại mới</button>
           <button className="qs-ai-close" title="Đóng Dezbot" aria-label="Đóng Dezbot" onClick={onClose}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
@@ -597,7 +714,8 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                   if (m.spellcheck && Array.isArray(m.spellcheck.reference)) {
                     m.spellcheck.reference.forEach(it => { if (it && it.key != null) coveredSpKeys.add(String(it.key)) })
                   }
-                  const visibleProducts = allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
+                  const hasBocAddProp = allProps.some(p => p && p.nhom === 'boc' && (p.thaoTac === 'them' || p.thaoTac === 'themLo'))
+                  const visibleProducts = hasBocAddProp ? [] : allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
                   const scProps = m.spellcheck ? allProps.filter(p => p.nhom === 'sp' && p.thaoTac === 'sua') : []
                   const restProps = m.spellcheck ? allProps.filter(p => !(p.nhom === 'sp' && p.thaoTac === 'sua')) : allProps
                   const activeSpKey = activeNavKey.startsWith('sp:') ? activeNavKey.slice(3) : ''
@@ -627,6 +745,8 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                           onCancel={cancelProp}
                           onLocate={handleLocateTarget}
                           activeNavKey={activeNavKey}
+                          onOpenBatch={p => setBatchModalProp(p)}
+                          onUndoBatch={undoBatchProp}
                         />
                       ))}
                       <div className="qs-ai-meta">
@@ -664,29 +784,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                     )
                   }
                   if (targets.length > 1) {
-                    return (
-                      <div key={m.id} className="qs-ai-act-card ok multi" role="status">
-                        <div className="qs-ai-act-top">
-                          <QsIcon name="check" size={11} stroke={3} />
-                          <span className="qs-ai-act-status">{m.summary || m.title}</span>
-                          <span className="qs-ai-time">{hhmm(m.at)}</span>
-                        </div>
-                        <div className="qs-ai-act-list">
-                          {targets.map(t => (
-                            <button key={t.navKey} type="button" className={`qs-ai-act-item${activeNavKey === t.navKey ? ' active' : ''}`}
-                              title={'Mở ' + t.label + ' trên ' + t.tabLabel} onClick={() => handleLocateTarget(t)}>
-                              <span className="qs-ai-act-info">
-                                <b>{t.label}</b>
-                                {t.sub && <span className="qs-ai-act-sub">{t.sub}</span>}
-                              </span>
-                              <span className="qs-ai-act-go" aria-hidden="true">
-                                <QsIcon name="left" size={12} stroke={2.4} className="qs-ai-act-arr" />
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )
+                    return <ActCardMulti key={m.id} m={m} targets={targets} activeNavKey={activeNavKey} onLocate={handleLocateTarget} />
                   }
                   return (
                     <div key={m.id} className={`qs-ai-act${m.ok ? ' ok' : ''}`} role="status">
@@ -705,6 +803,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
               {busy && (
                 <div className="qs-ai-wait" role="status" aria-label="Đang trả lời">
                   <span className="qs-ai-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <button type="button" className="qs-ai-stop" onClick={cancelAsk}>Dừng</button>
                 </div>
               )}
             </div>
@@ -769,6 +868,15 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
           {tooLong && <div className="qs-ai-note qs-ai-toolong" role="alert">Quá dài ({input.trim().length}/{maxText} ký tự)</div>}
         </div>
       </div>
+      {batchModalProp && (
+        <DezbotTakeoffModal
+          p={batchModalProp}
+          st={propSt(batchModalProp)}
+          onClose={() => setBatchModalProp(null)}
+          onApply={selected => applyBatchProp(batchModalProp, selected)}
+          onRefine={text => { setBatchModalProp(null); ask(text) }}
+        />
+      )}
     </>
   )
 }

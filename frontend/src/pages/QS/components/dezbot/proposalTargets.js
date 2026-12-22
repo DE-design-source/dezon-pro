@@ -181,6 +181,27 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
         tabLabel: 'Sản phẩm',
       })
     }
+  } else if (op === 'boc.themLo') {
+    const maDA = str(t.maDA)
+    const done = Array.isArray(runRes && runRes.meta && runRes.meta.xong) ? runRes.meta.xong : []
+    for (const x of done) {
+      if (!x || !x.lineId) continue
+      const dt = findDt(p, x.tid, x.ma, x.ten) || {}
+      const tang = str(x.tang)
+      out.push({
+        navKey: 'boc:' + maDA + ':' + String(x.lineId),
+        tid: str(x.tid),
+        ma: str(x.ma || dt.ma),
+        kind: 'boc',
+        maDA,
+        lineId: String(x.lineId),
+        nhom: str(x.nhom),
+        tang,
+        label: str(x.ten || dt.ten || x.ma || 'Sản phẩm'),
+        sub: joinNonEmpty([tang, x.soLuong ? 'SL ' + x.soLuong : '']),
+        tabLabel: 'Bóc tách',
+      })
+    }
   } else if (op === 'boc.xoa') {
     return []
   } else if (op === 'da.sua') {
@@ -251,7 +272,14 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
 }
 
 export function previewProposalTargets(p) {
-  if (!p || p.nhom !== 'sp') return []
+  if (!p) return []
+  if (p.nhom === 'boc' && p.thaoTac === 'them') {
+    const t = p.thucThi || {}
+    const k = str(t.recordId || t.ma)
+    if (!k) return []
+    return [{ navKey: 'sp:' + k, tid: '', ma: str(t.ma), kind: 'sp', key: k, recordId: str(t.recordId), ten: str(t.ten), label: str(t.ten || t.ma || k), sub: str(t.ma), tabLabel: 'Sản phẩm' }]
+  }
+  if (p.nhom !== 'sp') return []
   if (p.thaoTac === 'sua' || p.thaoTac === 'duyet') {
     return extractProposalTargets(p, null, null, {})
   }
