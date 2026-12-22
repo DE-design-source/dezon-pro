@@ -320,7 +320,7 @@ func init() {
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",
 		Params: obj([]string{"ma"}, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
-			"ma":          str("Mã sản phẩm (ưu tiên) hoặc tên đầy đủ"),
+			"ma":          str("Khoá sản phẩm dạng sp:... (ưu tiên khi nhiều biến thể trùng mã), mã sản phẩm hoặc tên đầy đủ"),
 			"soLuong":     {Type: gemini.TypeNumber, Description: "Số lượng (mặc định 1)"},
 			"tang":        str("Tầng; trống = chưa phân tầng"),
 			"nhom":        str("Mã hạng mục đặt dòng; trống = theo ngành của sản phẩm"),
@@ -521,14 +521,15 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 	case len(found) == 0:
 		return errRes("Không tìm thấy sản phẩm " + clean(q, 64)), nil
 	case len(found) > 1:
-		ten := []string{}
+		var amb []string
 		for i, x := range found {
-			if i == 5 {
+			if i == 8 {
+				amb = append(amb, "... và "+jsval.ToString(float64(len(found)-8))+" sản phẩm nữa")
 				break
 			}
-			ten = append(ten, clean(jsval.S(x.Val("ten")), 64))
+			amb = append(amb, spPickInfo(x, dn))
 		}
-		return errRes("Có " + jsval.ToString(float64(len(found))) + " sản phẩm khớp (" + strings.Join(ten, "; ") + "): hãy hỏi lại theo mã sản phẩm"), nil
+		return spAmb(errRes("Có "+jsval.ToString(float64(len(found)))+" sản phẩm khớp: chọn đúng biến thể theo khoá sp:..."), amb), nil
 	}
 	sp := found[0]
 	if sp.Val("daDuyet") != true {
