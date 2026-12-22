@@ -132,6 +132,7 @@ type turn struct {
 	propIDs     []string
 	searchCards []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
 	detailCards []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
+	charts      []*omap.Map // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).
@@ -263,6 +264,9 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	}
 	res := omap.Of("reply", text, "engine", "gemini", "model", s.ai.Model(), "projectCode", maDA, "tools", tl,
 		"remaining", float64(remaining))
+	if charts := t.chartCards(); len(charts) > 0 {
+		res.Set("charts", charts)
+	}
 	if cards := t.prodCards(); len(cards) > 0 {
 		res.Set("products", cards)
 	}
