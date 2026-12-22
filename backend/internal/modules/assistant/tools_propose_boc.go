@@ -105,8 +105,14 @@ func bocOpen(ctx context.Context, t *turn, args map[string]any) (string, string,
 	if code != t.maDA {
 		return "", "Chỉ đề xuất sửa được dự án đang mở (" + t.maDA + "): hãy mở dự án " + clean(code, 64) + " rồi hỏi lại", nil
 	}
-	_, msg, err := projectOf(ctx, t, code)
-	return code, msg, err
+	p, msg, err := projectOf(ctx, t, code)
+	if err != nil || msg != "" {
+		return "", msg, err
+	}
+	if m := projectWritable(p); m != "" {
+		return "", m, nil
+	}
+	return code, "", nil
 }
 
 // bocCats: luật hạng mục khi tab có quyền theo hạng mục (nil = không giới hạn), đọc 1 lần mỗi câu hỏi (dùng chung memo với costCat).

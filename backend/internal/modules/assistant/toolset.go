@@ -448,6 +448,14 @@ func projectOf(ctx context.Context, t *turn, code string) (p *omap.Map, msg stri
 	return p, "", nil
 }
 
+// projectWritable: dự án chia sẻ Dezon (dungChung: true) chỉ xem -> câu báo 403.
+func projectWritable(p *omap.Map) string {
+	if p != nil && p.Val("dungChung") == true {
+		return contracts.MsgDezonShareRO
+	}
+	return ""
+}
+
 // linesOf: dòng bóc tách của dự án code đã cắt theo quyền (LineViewer.GetLinesFor), đọc 1 lần mỗi câu hỏi; chưa nối -> rỗng.
 // Gọi sau projectOf. Dòng có "_an" = bị ẩn giá theo người tạo; số nhạy cảm bị ẩn là 0 (vẫn còn khoá): xem t.hid / itemOff.
 func linesOf(ctx context.Context, t *turn, code string) ([]any, error) {

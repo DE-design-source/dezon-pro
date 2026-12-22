@@ -107,8 +107,12 @@ func toolProposePurchaseProposal(ctx context.Context, t *turn, args map[string]a
 	if msg := muaOpenOnly(t, code); msg != "" {
 		return errRes(msg), nil
 	}
-	if _, msg, err := projectOf(ctx, t, code); err != nil || msg != "" {
+	proj, msg, err := projectOf(ctx, t, code)
+	if err != nil || msg != "" {
 		return errRes(msg), err
+	}
+	if m := projectWritable(proj); m != "" {
+		return errRes(m), nil
 	}
 	var fs []muaField
 	for _, c := range []struct{ k, nhan string }{{"dxGiam", "Đề xuất giảm (%)"}, {"giamGiaNcc", "Giảm giá NCC (%)"}} {
@@ -246,6 +250,11 @@ func toolProposeOrderStatus(ctx context.Context, t *turn, args map[string]any) (
 	code, msg, err := muaProject(ctx, t, args)
 	if err != nil || msg != "" {
 		return errRes(msg), err
+	}
+	if proj, _, perr := projectOf(ctx, t, code); perr == nil {
+		if m := projectWritable(proj); m != "" {
+			return errRes(m), nil
+		}
 	}
 	rows, err := muaOrders(ctx, t, code)
 	if err != nil {

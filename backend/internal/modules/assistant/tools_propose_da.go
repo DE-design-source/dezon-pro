@@ -161,6 +161,9 @@ func daProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 	if err != nil || msg != "" {
 		return errRes(msg), err
 	}
+	if m := projectWritable(p); m != "" {
+		return errRes(m), nil
+	}
 	adv := fieldLocked(ctx, t, "dsduan", "infoAdv", "")
 	fields, truoc := omap.New(), omap.New()
 	pr := newProposal("da", "sua", "")
