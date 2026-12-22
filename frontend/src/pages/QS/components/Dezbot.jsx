@@ -10,6 +10,7 @@ import DezbotText, { mdPlain } from './DezbotText'
 import DezbotProducts from './DezbotProducts'
 import DezbotProposal, { NHOM_VN, OP_VN, dtLabel } from './DezbotProposal'
 import DezbotSpellcheck from './DezbotSpellcheck'
+import DezbotCharts from './dezbot/DezbotCharts'
 import { runProposal } from './dezbot/executors'
 import { locateProduct } from './dezbot/locateProduct'
 import { locateTarget } from './dezbot/locateTarget'
@@ -464,7 +465,10 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         const exp = Date.now() + PROP_TTL
         const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
         const products = (Array.isArray(x.products) ? x.products : []).filter(p => p && p.key)
-        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, products, props, at: new Date() }])
+        const charts = (Array.isArray(x.charts) ? x.charts : []).filter(
+          c => c && c.type && Array.isArray(c.labels) && c.labels.length > 0 && Array.isArray(c.series) && c.series.length > 0,
+        )
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, charts, products, props, at: new Date() }])
         if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
       })
       .catch(e => {
@@ -614,6 +618,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                   return (
                     <div key={m.id} className="qs-ai-bot">
                       {m.text && <DezbotText text={m.text} products={m.products} onLocateProduct={handleLocateProduct} />}
+                      <DezbotCharts charts={m.charts} />
                       <DezbotProducts products={visibleProducts} activeKey={activeSpKey} onSelect={handleLocateProduct} />
                       {m.spellcheck && (
                         <DezbotSpellcheck
@@ -746,7 +751,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
             <textarea
               ref={inputRef}
               rows={1}
-              placeholder={excelFile ? 'Thêm ghi chú kiểm tra (tuỳ chọn), Enter để chạy…' : 'Hỏi về sản phẩm, dự án, chi phí…'}
+              placeholder={excelFile ? 'Thêm ghi chú kiểm tra (tuỳ chọn), Enter để chạy…' : 'Hỏi sản phẩm, dự án, chi phí, vẽ biểu đồ…'}
               aria-label="Câu hỏi cho Dezbot"
               value={input}
               disabled={locked}
