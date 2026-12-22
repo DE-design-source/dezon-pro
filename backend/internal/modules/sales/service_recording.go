@@ -326,6 +326,11 @@ func (s *Service) CreateRecording(ctx context.Context, a *actor.Actor, id float6
 	if len(live) == 0 && len(up.Audio) == 0 {
 		return nil, apperr.BadRequest("Chưa có nội dung hội thoại để lưu")
 	}
+	// H1/N62: lưu hội thoại Live cũng là ghi nhận chăm sóc -> khách đang hoạt động phải có bước tiếp theo + hạn chót.
+	ns, err := s.readNextStep(meta, jsval.Str(lead.Val("giai_doan")), false)
+	if err != nil {
+		return nil, err
+	}
 	staff := clip(str(meta, "staffName"), 200)
 	author := clip(s.displayName(ctx, a), 200)
 	if staff == "" {
@@ -345,8 +350,8 @@ func (s *Service) CreateRecording(ctx context.Context, a *actor.Actor, id float6
 	var stored string // file đã ghi vào kho: transaction lỗi sau đó -> xoá
 	err = s.tx(ctx, func(ctx context.Context) error {
 		act, err := s.repo.InsertActivity(ctx, omap.Of("khach_hang_id", id, "ngay", s.now().In(vn).Format("2006-01-02"), "loai", kind,
-			"tieu_de", title, "noi_dung", recContent("", live, staff, cust), "ket_qua", "", "hen_tiep", nil, "ghi_chu_hen", "",
-			"nguoi_viet", author, "nguoi_tao", a.UID))
+			"tieu_de", title, "noi_dung", recContent("", live, staff, cust), "ket_qua", "", "hen_tiep", ns.dateAny(), "ghi_chu_hen", ns.Note,
+			"buoc_tiep", ns.Step, "han_buoc_tiep", ns.dueAny(), "nguoi_viet", author, "nguoi_tao", a.UID))
 		if err != nil {
 			return err
 		}

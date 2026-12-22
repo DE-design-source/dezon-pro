@@ -88,6 +88,7 @@ type Service struct {
 	testMu     sync.Mutex
 	testAt     map[string]time.Time   // lần chạy thử hướng dẫn AI gần nhất theo người (service_aiconfig.go)
 	chatAt     map[string]time.Time   // lần hỏi AI về bản phân tích gần nhất theo người (service_insight_chat.go)
+	scopeAt    map[string]time.Time   // lần AI tách số liệu Phạm vi gần nhất theo người (service_scope_ai.go)
 	liveAt     map[string]time.Time   // lần gợi ý Live gần nhất theo người (service_live_coach.go)
 	liveBackup string                 // model dự phòng gọi song song khi liveModel chậm (service_live_coach.go); rỗng = không
 	liveModel  string                 // GEMINI_LIVE_MODEL: model nhanh cho gợi ý Live; rỗng = như phân tích
@@ -796,7 +797,8 @@ func (s *Service) AddActivity(ctx context.Context, a *actor.Actor, id float64, b
 	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
-	if l, err := s.repo.GetLead(ctx, id); err != nil || l == nil {
+	lead, err := s.repo.GetLead(ctx, id)
+	if err != nil || lead == nil {
 		if err == nil {
 			err = apperr.NotFound("Không tìm thấy khách hàng")
 		}
@@ -818,19 +820,17 @@ func (s *Service) AddActivity(ctx context.Context, a *actor.Actor, id float64, b
 	if !isoDate.MatchString(date) {
 		date = s.now().In(vn).Format("2006-01-02")
 	}
-	var next any
-	if n := str(body, "next"); n != "" {
-		if !isoDate.MatchString(n) {
-			return nil, apperr.BadRequest("Ngày hẹn không hợp lệ")
-		}
-		next = n
-	}
 	by := str(body, "by")
 	if by == "" {
 		by = a.U
 	}
+	ns, err := s.readNextStep(body, jsval.Str(lead.Val("giai_doan")), isAutoLogActivity(kind, title, by))
+	if err != nil {
+		return nil, err
+	}
 	row := omap.Of("khach_hang_id", id, "ngay", date, "loai", kind, "tieu_de", title, "noi_dung", content, "ket_qua", outcome,
-		"hen_tiep", next, "ghi_chu_hen", str(body, "nextNote"), "nguoi_viet", by, "nguoi_tao", a.UID)
+		"hen_tiep", ns.dateAny(), "ghi_chu_hen", ns.Note, "buoc_tiep", ns.Step, "han_buoc_tiep", ns.dueAny(),
+		"nguoi_viet", by, "nguoi_tao", a.UID)
 	out, err := s.repo.InsertActivity(ctx, row)
 	if err != nil {
 		return nil, err
@@ -985,6 +985,9 @@ func (s *Service) fields(ctx context.Context, b *omap.Map, old *omap.Map) (*omap
 		}
 	}
 	if err := bidFields(b, p); err != nil {
+		return nil, err
+	}
+	if err := scopeFields(b, p); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -1152,11 +1155,22 @@ func leadOut(r *omap.Map, quote any) *omap.Map {
 		"bidWard", str(r, "moi_thau_phuong"), "bidDescription", str(r, "moi_thau_mo_ta"), "bidResult", str(r, "moi_thau_ket_qua"),
 		"bidOpenDate", str(r, "moi_thau_ngay_mo"), "bidDeadline", str(r, "moi_thau_han"), "bidStartDate", str(r, "moi_thau_khoi_cong"),
 		"bidFinishDate", str(r, "moi_thau_hoan_cong"),
+		// Phạm vi công việc + số liệu có cấu trúc (H3/N64, migration 0102)
+		"workScope", scopeArr(r.Val("pham_vi")), "workScopeNote", jsval.Or(r.Val("pham_vi_khac"), ""),
+		"floorAreaM2", floorAreaOut(r.Val("dien_tich_san")), "dimensions", jsval.Or(r.Val("kich_thuoc"), ""),
 	)
 }
 
 func activityOut(r *omap.Map) *omap.Map {
+	step := jsval.Str(r.Val("buoc_tiep"))
+	if step == "" {
+		step = jsval.Str(r.Val("ghi_chu_hen")) // dữ liệu cũ chỉ có next_note
+	}
+	var due any
+	if t, ok := activityDueAt(r); ok {
+		due = dueOut(t)
+	}
 	return omap.Of("id", r.Val("id"), "date", r.Val("ngay"), "type", r.Val("loai"), "title", r.Val("tieu_de"),
 		"content", r.Val("noi_dung"), "outcome", r.Val("ket_qua"), "next", jsval.Or(r.Val("hen_tiep"), ""),
-		"nextNote", r.Val("ghi_chu_hen"), "by", r.Val("nguoi_viet"), "createdAt", r.Val("ngay_tao"))
+		"nextNote", r.Val("ghi_chu_hen"), "nextStep", step, "nextDueAt", due, "by", r.Val("nguoi_viet"), "createdAt", r.Val("ngay_tao"))
 }

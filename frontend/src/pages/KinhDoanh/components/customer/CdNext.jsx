@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../../../services/accessService'
-import { listAppointments, addAppointment, updateAppointment, deleteAppointment, emitLeadChange, useLeadChange } from '../../customerApi'
+import { listAppointments, addAppointment, updateAppointment, deleteAppointment, addTask, getNextStepSummary, emitLeadChange, useLeadChange } from '../../customerApi'
 import { useKdMap, saveKdOptions } from '../ShortlistSelect'
 import { MonthCalendar, TimeWheel } from '../IosWheel'
 import { lmInitials } from '../../utils'
 import { Ic, IC_EDIT, IC_X, IC_PLUS, IC_CAL, pad2, todayIso, fmtD, daysBetween, weekdayOf, peopleOf, isSystemEntry } from './CdCare'
+import { dueParts, overdueDaysOf } from './NextStepFields'
+import NextStepsBoard from './NextStepsBoard'
 import './care.css'
 import './side2.css'
 import './appt.css'
@@ -47,6 +49,7 @@ const IC_PIN = 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0
 const IC_CLOCK = 'M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z'
 const IC_TXT = 'M4 6h16M4 12h16M4 18h10'
 const IC_CHECK = 'M20 6 9 17l-5-5'
+const IC_REMIND = 'M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9M10 21h4'
 
 /* lịch hẹn cũ (kdOptions.appt: {id, date, time, place, content, by, members}) -> lịch hẹn database */
 function fromLegacy(a) {
@@ -209,6 +212,11 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
   const [prepText, setPrepText] = useState('')
   const [showPast, setShowPast] = useState(false)
   const [open, toggle] = useFoldPref('kd-cd-next-open')
+  // H1/N62: trạng thái việc tiếp theo (có lịch hẹn planned / bước tiếp theo tương lai / task mở hay không)
+  const [summary, setSummary] = useState(null)
+  const [reminded, setReminded] = useState({})
+  const [reminding, setReminding] = useState('')
+  const [remindErr, setRemindErr] = useState('')
   // Menu "⋯" trên dải xanh: Dời lịch, Nhắc khách qua Zalo, Đã xong, Huỷ lịch, Xoá (thân thẻ chỉ còn nút "+ Tạo lịch mới")
   const [menu, setMenu] = useState(false)
   const menuRef = useRef(null)
@@ -239,6 +247,12 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
   const selfEmit = useRef(false)
   const emitSelf = id => { selfEmit.current = true; try { emitLeadChange(id, 'appointments') } finally { selfEmit.current = false } }
   useLeadChange(leadId, ['appointments'], () => { if (!selfEmit.current) load() })
+  const loadSummary = useCallback(() => {
+    if (!leadId) return Promise.resolve()
+    return getNextStepSummary(leadId).then(setSummary, () => {})
+  }, [leadId])
+  useEffect(() => { setSummary(null); setReminded({}); setReminding(''); setRemindErr(''); loadSummary() }, [loadSummary])
+  useLeadChange(leadId, ['activities', 'appointments', 'tasks'], () => { loadSummary() })
   // nút "Đặt lịch hẹn" ở khối khác của trang: window 'kd:open-appt' {leadId}
   useEffect(() => {
     const on = e => { const d = (e && e.detail) || {}; if (String(d.leadId) === key) setSheet({ init: null, seed: d.seed || null }) }
@@ -289,13 +303,44 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
   const nextLate = !!next && String(next.date) < today
   const others = upcoming.slice(1)
   const overdueRest = overdue.filter(a => a !== next)
-  // mốc "Hẹn chăm sóc tiếp" ghi ở lịch sử chăm sóc: chưa tới hạn + quá hạn (quá hạn bỏ qua mốc đã có tương tác từ ngày hẹn trở đi)
+  // mốc follow-up ghi ở lịch sử chăm sóc: nextStep/nextDueAt (fallback dữ liệu cũ next/nextNote) + quá hạn
   const acts = (interactions || []).filter(x => x && !isSystemEntry(x))
-  const toFollow = x => ({ date: String(x.next).slice(0, 10), note: x.nextNote || 'Theo dõi sau: ' + x.title, from: x })
-  const follow = acts.filter(x => x.next && String(x.next).slice(0, 10) >= today).map(toFollow).sort((a, b) => a.date.localeCompare(b.date))
-  const followLate = acts.filter(x => x.next && String(x.next).slice(0, 10) < today).map(toFollow)
+  const nowMs = Date.now()
+  const followOf = x => {
+    const step = String(x.nextStep || x.nextNote || ('Theo dõi sau: ' + (x.title || ''))).trim()
+    const iso = x.nextDueAt || (x.next ? String(x.next).slice(0, 10) + 'T09:00:00+07:00' : '')
+    const p = dueParts(iso)
+    if (!p) return null
+    return { step, iso, date: p.date, dateShort: p.dateShort, time: p.time, weekday: p.weekday, label: p.label, ms: p.ms,
+      note: step, from: x, key: String(x.id != null ? x.id : p.ms) }
+  }
+  const allFollows = acts.map(followOf).filter(Boolean).sort((a, b) => a.ms - b.ms)
+  const follow = allFollows.filter(f => f.ms >= nowMs)
+  const followLate = allFollows.filter(f => f.ms < nowMs)
     .filter(f => !acts.some(y => y !== f.from && y.date && String(y.date).slice(0, 10) >= f.date))
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => a.ms - b.ms)
+  const topFollows = []
+  if (followLate.length) topFollows.push({ f: followLate[followLate.length - 1], late: true })
+  if (follow.length) topFollows.push({ f: follow[0], late: false })
+
+  // Tạo nhắc = tạo 1 task thường (Nhắc: <bước tiếp theo>, hạn ngày + ghi chú giờ); tránh tạo trùng trong phiên
+  const makeRemind = async f => {
+    if (readOnly || reminded[f.key] || reminding) return
+    setReminding(f.key)
+    setRemindErr('')
+    try {
+      await addTask(leadId, {
+        title: ('Nhắc: ' + f.step).slice(0, 500),
+        dueDate: f.date,
+        note: 'Hạn ' + f.time + ' ngày ' + f.dateShort + ' · Khách: ' + String(lead.name || '').trim(),
+        assignees: [], done: false,
+      })
+      setReminded(m => ({ ...m, [f.key]: true }))
+      emitLeadChange(leadId, 'tasks')
+    } catch (e) {
+      setRemindErr('Không tạo được nhắc: ' + ((e && e.message) || e))
+    } finally { setReminding('') }
+  }
 
   const fail = e => { alert('Không lưu được lịch hẹn: ' + ((e && e.message) || e)); load() }
   const after = () => { emitSelf(leadId); return load() }
@@ -355,17 +400,26 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
       </span>}
     </li>
   )
-  const followRow = (f, i, late) => (
-    <li key={(late ? 'fl' : 'f') + i} className={'cd-next-row follow' + (late ? ' late' : '')} title={fmtD(f.date)}>
-      {dayBox(f.date)}
-      <span className="cd-next-rt"><b>{f.note}</b><em>{weekdayOf(f.date)} · Hẹn chăm sóc tiếp{f.from.by ? ' · ' + f.from.by : ''}</em></span>
-      <span className="cd-next-tag">{late ? 'Quá hạn' : 'Hẹn tiếp'}</span>
-      {!readOnly && <span className="cd-next-ra">
-        <button type="button" title="Đặt thành lịch hẹn" aria-label="Đặt thành lịch hẹn"
-          onClick={() => setSheet({ init: null, seed: { date: late ? today : f.date, title: f.from.nextNote || f.from.title } })}><Ic d={IC_CAL} size={13} /></button>
-      </span>}
-    </li>
-  )
+  const followRow = (f, i, late) => {
+    const od = late ? overdueDaysOf(f.iso) : 0
+    return (
+      <li key={(late ? 'fl' : 'f') + i} className={'cd-next-row follow' + (late ? ' late' : '')} title={f.label}>
+        {dayBox(f.date)}
+        <span className="cd-next-rt">
+          <b>{f.step}</b>
+          <em>{[f.weekday, f.dateShort, f.time, f.from.by ? 'Hẹn bởi ' + f.from.by : ''].filter(Boolean).join(' · ')}</em>
+        </span>
+        <span className="cd-next-tag">{late ? (od > 0 ? 'Quá hạn ' + od + ' ngày' : 'Quá hạn') : 'Hẹn tiếp'}</span>
+        {!readOnly && <span className="cd-next-ra">
+          <button type="button" title={reminded[f.key] ? 'Đã tạo nhắc' : 'Tạo nhắc task cho bước tiếp theo'} aria-label="Tạo nhắc"
+            disabled={!!reminded[f.key] || reminding === f.key} onClick={() => makeRemind(f)}><Ic d={IC_REMIND} size={13} /></button>
+          <button type="button" title="Đặt thành lịch hẹn" aria-label="Đặt thành lịch hẹn"
+            onClick={() => setSheet({ init: null, seed: { date: late ? today : f.date, start: f.time, title: f.step } })}><Ic d={IC_CAL} size={13} /></button>
+        </span>}
+      </li>
+    )
+  }
+  const missSummary = !!summary && summary.required === true && summary.status === 'missing'
   const hasList = others.length || overdueRest.length || follow.length || followLate.length
   const listCount = others.length + overdueRest.length + follow.length + followLate.length
   const calLink = canCal ? (
@@ -423,6 +477,38 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
             {loaded && !readOnly && <button type="button" className="cd-cbtn-or" onClick={() => setSheet({ init: null })}><Ic d={IC_CAL} size={13} />Đặt lịch hẹn</button>}
           </div>
         )}
+        {missSummary && (
+          <div className="cd-next-miss" role="status">
+            <span className="cd-next-miss-t">Chưa có việc tiếp theo</span>
+            {!readOnly && <span className="cd-next-miss-a">
+              <button type="button" className="cd-next-miss-b" onClick={() => setSheet({ init: null })}><Ic d={IC_CAL} size={12} />Đặt lịch hẹn</button>
+              <button type="button" className="cd-next-miss-b" onClick={() => {
+                const el = document.querySelector('.cd-care-quick input, .cd-care-form input, .cd-care-empty .cd-cbtn-or')
+                if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                if (el && el.focus) el.focus()
+              }}>Ghi nhận chăm sóc</button>
+            </span>}
+          </div>
+        )}
+        {topFollows.length > 0 && (
+          <div className="cd-next-fus" aria-label="Bước tiếp theo từ lịch sử chăm sóc">
+            {topFollows.map(({ f, late }) => {
+              const od = late ? overdueDaysOf(f.iso) : 0
+              return (
+                <div key={(late ? 'tl' : 'tf') + f.key} className={'cd-next-fu' + (late ? ' late' : '')}>
+                  <span className="cd-next-fu-w">{f.weekday} · {f.dateShort} · {f.time}</span>
+                  <b className="cd-next-fu-s">{f.step}</b>
+                  <span className={'cd-next-fu-tag' + (late ? ' late' : '')}>{late ? (od > 0 ? 'Quá hạn ' + od + ' ngày' : 'Quá hạn') : 'Hẹn tiếp'}</span>
+                  {!readOnly && <button type="button" className="cd-next-fu-btn" disabled={!!reminded[f.key] || reminding === f.key}
+                    title="Tạo nhắc task cho bước tiếp theo" onClick={() => makeRemind(f)}>
+                    <Ic d={IC_REMIND} size={12} />{reminded[f.key] ? 'Đã nhắc' : 'Tạo nhắc'}
+                  </button>}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {remindErr && <div className="cd-next-fu-err" role="alert">{remindErr}</div>}
       </div>
 
       {next && !open && (
@@ -487,6 +573,8 @@ export default function CdNext({ lead, me, interactions, people, readOnly }) {
           )}
         </div>
       )}
+
+      <NextStepsBoard leadId={leadId} />
 
       {sheet && !readOnly && (
         <ApptSheet key={sheet.init ? sheet.init.id : 'new'} init={sheet.init} seed={sheet.seed} focus={sheet.focus} people={ppl} me={me}

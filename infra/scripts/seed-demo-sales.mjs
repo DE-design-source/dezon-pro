@@ -44,6 +44,14 @@ function seedInteractions(l, start) {
   const list = steps.slice(0, n).map((s, i) => ({ date: addDays(start, i * 4), by, ...s }))
   if (l.stage === 'truot-thau') list.push({ date: addDays(start, 14), by, type: 'call', title: 'Khách chọn đơn vị khác', content: 'Khách phản hồi giá cao hơn đối thủ ~8%. Lưu hồ sơ để chăm sóc lại sau 6 tháng.', outcome: 'bad' })
   if (l.notes) list.push({ date: start, by: l.creator || by, type: 'note', title: 'Ghi chú khi tạo khách hàng', content: l.notes, outcome: '' })
+  // H1/N62: khách đang hoạt động phải có bước tiếp theo + hạn chót (tương lai so với hiện tại); giai đoạn kết thúc miễn.
+  if (!['khong-tham-gia', 'truot-thau', 'spam'].includes(l.stage)) {
+    const nextByType = { call: 'Gọi lại', meeting: 'Hẹn gặp khách', site: 'Hẹn khảo sát', quote: 'Gửi báo giá', note: 'Chăm sóc sau' }
+    list.forEach((x, i) => {
+      x.nextStep = nextByType[x.type] || 'Chăm sóc sau'
+      x.nextDueAt = addDays(today, i + 1) + 'T09:00:00+07:00'
+    })
+  }
   return list
 }
 

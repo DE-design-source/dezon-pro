@@ -58,6 +58,7 @@ Yêu cầu ghi `docs/database/<TÊN>.md`; quy tắc của repo (`.claude/rules/d
 | Tài liệu | Nội dung | Loại |
 |---|---|---|
 | [roadmap.md](03-san-pham/roadmap.md) | Tiến độ theo module (M) và tính năng mới (N), backlog, ưu tiên, danh sách đã xong; cập nhật theo `.claude/rules/docs/roadmap-sync.md` | **Hiện hành** |
+| [specs/kinh-doanh-khach-hang/00-tong-quan.md](03-san-pham/specs/kinh-doanh-khach-hang/00-tong-quan.md) | Bộ spec 3 đề xuất cải tiến trang khách hàng Kinh doanh (H1→N62 bước tiếp theo bắt buộc, H2→N63 gợi ý chuyển bước checklist, H3→N64 phạm vi công việc + AI tách số liệu): mapping code, file sửa, API, migration, ước lượng, câu hỏi mở | **Đã duyệt** — H1/N62, H2/N63, H3/N64 đã triển khai local 2026-12-21 (chờ deploy production) |
 
 ## 04-van-hanh
 

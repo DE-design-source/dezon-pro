@@ -167,9 +167,19 @@ function activities(l, i) {
     'bao-gia-thi-cong': 'Gọi xác nhận báo giá thi công', 'chot-hd': 'Họp kick-off với phòng Thiết kế', 'thiet-ke': 'Lấy ý kiến khách về hồ sơ thiết kế',
     'thi-cong': 'Ghé công trình cùng khách', 'truot-thau': 'Chăm sóc lại khách',
   }[l.stage]
-  last.next = l.stage === 'truot-thau' ? add(end, 180) : D(2 + (i % 6))
-  last.nextNote = followUp
   if (l.notes) list.unshift({ type: 'note', title: 'Ghi chú khi tạo khách hàng', content: l.notes, outcome: '', date: start, by: sales(l.dept)[1] })
+  if (l.stage === 'truot-thau') {
+    last.next = add(end, 180)
+    last.nextNote = followUp
+  } else if (!['khong-tham-gia', 'spam'].includes(l.stage)) {
+    // H1/N62: mọi lần chăm sóc trên khách đang hoạt động phải có bước tiếp theo + hạn chót tương lai.
+    const nextBy = { call: 'Gọi lại', zalo: 'Chăm sóc sau', site: 'Hẹn khảo sát', meeting: 'Hẹn gặp khách', quote: 'Gửi báo giá', email: 'Gọi chốt báo giá', note: 'Chăm sóc sau' }
+    list.forEach((x, j) => {
+      x.nextStep = nextBy[x.type] || 'Chăm sóc sau'
+      x.nextDueAt = D(2 + ((i + j) % 10)) + 'T09:00:00+07:00'
+    })
+    last.nextStep = followUp
+  }
   return list.slice(-6)
 }
 

@@ -5,9 +5,9 @@
    Đo theo bề rộng khung .cd (container cd, customer.css) thay vì cửa sổ: panel AI của trang mở bên phải cũng tính. */
 .cd.cd2{
   --cd-head-bg:linear-gradient(90deg, #0E2142 0%, #123069 55%, #183C8F 100%);
-  /* tràn viền: bù lề --page-gutter của vùng cuộn trang Kinh doanh (KinhDoanh.jsx) ở trên + 2 bên */
+  /* dùng chung lề hai bên --page-gutter của vùng cuộn trang Kinh doanh, giống trang danh sách khách hàng */
   max-width:none; width:auto;
-  margin:calc(-1 * var(--page-gutter, 0px)) calc(-1 * var(--page-gutter, 0px)) 0;
+  margin:0;
   gap:0;
 }
 html[data-theme="dark"] .cd.cd2{
@@ -17,8 +17,11 @@ html[data-theme="dark"] .cd.cd2{
 
 .cd2 .cd-grid{
   display:grid; grid-template-columns:minmax(0,2.8fr) minmax(0,1fr); gap:16px; align-items:start;
-  width:100%; max-width:1680px; margin:0 auto; padding:12px;
+  width:100%; padding:12px 0;
 }
+/* Khối gợi ý chuyển bước (H2) chiếm trọn hàng trên của cùng lưới với hàng 3 cột bên dưới */
+.cd2 .cd-grid > #cd-stage-suggestion,
+.cd2 .cd-grid > .cd-sg-state{grid-column:1 / -1; min-width:0;}
 /* Hồ sơ | Cập nhật chăm sóc: cùng hàng, kéo bằng nhau (stretch) */
 .cd2 .cd-pair{display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:16px; align-items:stretch; min-width:0;}
 

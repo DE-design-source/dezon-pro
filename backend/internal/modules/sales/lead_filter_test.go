@@ -73,7 +73,7 @@ func TestLeadFilter(t *testing.T) {
 	if _, err := s.UpdateLead(scopeCtx(), staff, 2, omap.Of("name", "Đổi")); err != nil {
 		t.Errorf("sửa khách 2: %v", err)
 	}
-	if _, err := s.AddActivity(scopeCtx(), staff, 2, omap.Of("type", "call", "title", "x")); err != nil {
+	if _, err := s.AddActivity(scopeCtx(), staff, 2, withNext(omap.Of("type", "call", "title", "x"))); err != nil {
 		t.Errorf("ghi chăm sóc khách 2: %v", err)
 	}
 	if _, err := s.ListActivities(scopeCtx(), staff, 2); err != nil {

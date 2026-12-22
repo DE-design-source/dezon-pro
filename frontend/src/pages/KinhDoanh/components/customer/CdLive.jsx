@@ -3,6 +3,7 @@ import { createRecording, emitLeadChange } from '../../customerApi'
 import useDictation from './useDictation'
 import useAudioRecorder from './useAudioRecorder'
 import CdLiveCoach, { scrollToCoach } from './CdLiveCoach'
+import NextStepFields, { defaultNextDue, nextStepRequired, toNextStepPayload, validateNextStep } from './NextStepFields'
 import './live.css'
 
 /* Khối "Live" (cột phụ trang khách hàng, mở bằng nút Live ở đầu phần AI): ghi lại cuộc trò chuyện nhân viên - khách thành chữ.
@@ -62,6 +63,9 @@ function LiveBody({ lead, me, onClose }) {
   const kind = draft && draft.kind === 'call' ? 'call' : 'meeting'
   const [saving, setSaving] = useState(false)
   const [saveErr, setSaveErr] = useState('')
+  const [askNext, setAskNext] = useState(false)
+  const [next, setNext] = useState(defaultNextDue)
+  const [nextErr, setNextErr] = useState({})
   const [restored, setRestored] = useState(!!draft)
   const brk = useRef(!!draft)          // câu kế tiếp luôn sang dòng mới (sau khi tạm dừng / mở lại bản ghi dở)
   const secRef = useRef(0)
@@ -170,7 +174,7 @@ function LiveBody({ lead, me, onClose }) {
     dropDraft(id, meName)
     onClose()
   }
-  const finish = async () => {
+  const finish = async extra => {
     if (saving) return
     // câu đang nhận dạng dở lúc bấm: lấy luôn phần đang hiện rồi bỏ phiên nhận giọng (không chờ trình duyệt trả câu muộn);
     // vừa Tạm dừng mà trình duyệt chưa trả câu cuối: lấy phần đang chờ của phiên đã dừng (phiên đó không trả câu nữa)
@@ -194,6 +198,7 @@ function LiveBody({ lead, me, onClose }) {
       kind, durationSec: sec, staffName: meName, customerName: khName,
       liveLines: all.map(x => ({ who: x.who, t: x.t, at: x.at })),
       audioComplete: !!blob && !gap.current && !audio.capped,
+      nextStep: (extra && extra.nextStep) || '', nextDueAt: (extra && extra.nextDueAt) || '',
     }
     const upKey = KEY(id, meName)
     uploading.add(upKey)
@@ -215,6 +220,24 @@ function LiveBody({ lead, me, onClose }) {
     if (alive.current) onClose()      // đã rời khối lúc đang tải: không đóng khối Live mới mở lại của khách này
   }
 
+  /* H1/N62: lưu hội thoại Live cũng là ghi nhận chăm sóc -> khách đang hoạt động phải chọn bước tiếp theo + hạn chót. */
+  const requestFinish = () => {
+    if (saving) return
+    const required = nextStepRequired(lead && lead.stage)
+    if (required && !String(next.step || '').trim()) { setNextErr({}); setAskNext(true); return }
+    const errs = validateNextStep(next, required)
+    if (errs.step || errs.due) { setNextErr(errs); setAskNext(true); return }
+    setNextErr({})
+    finish(toNextStepPayload(next, required))
+  }
+  const confirmNext = () => {
+    const required = nextStepRequired(lead && lead.stage)
+    const errs = validateNextStep(next, required)
+    if (errs.step || errs.due) { setNextErr(errs); return }
+    setAskNext(false); setNextErr({})
+    finish(toNextStepPayload(next, required))
+  }
+
   return (
     <section className={'cd-card cd-live' + (listening ? ' rec' : '')} aria-label="Ghi lại cuộc trò chuyện (Live)" data-cd-busy={busy ? '' : undefined}>
       <div className="cd-card-h">
@@ -232,10 +255,26 @@ function LiveBody({ lead, me, onClose }) {
 
       <CdLiveCoach leadId={id} lines={lines} elapsed={elapsed} interim={listening ? dict.interim : ''} />
 
+      {askNext && (
+        <div className="cd-live-next" role="group" aria-label="Bước tiếp theo trước khi lưu">
+          <div className="cd-live-next-h">
+            <b>Chọn bước tiếp theo trước khi lưu</b>
+            <span>Khách đang hoạt động: cần bước kế tiếp + hạn chót (ngày, giờ).</span>
+          </div>
+          <NextStepFields value={next} required compact idPrefix="cd-live-ns"
+            onChange={v => { setNext(v); if (nextErr.step || nextErr.due) setNextErr({}) }}
+            errors={nextErr} />
+          <div className="cd-live-next-ft">
+            <button type="button" className="cd-cbtn" disabled={saving} onClick={() => { setAskNext(false); setNextErr({}) }}>Huỷ</button>
+            <button type="button" className="cd-live-save" disabled={saving} onClick={confirmNext}>{saving ? 'Đang tải bản ghi…' : 'Lưu bản ghi'}</button>
+          </div>
+        </div>
+      )}
+
       <div className="cd-live-foot">
         {dict.supported && <button type="button" className={'cd-live-mic' + (listening ? ' on' : '')} disabled={saving} onClick={toggle}><IcMic />{listening ? 'Tạm dừng' : lines.length || acc ? 'Tiếp tục' : 'Bắt đầu'}</button>}
         <button type="button" className="cd-cbtn" disabled={saving} onClick={cancel}>Huỷ</button>
-        <button type="button" className="cd-live-save" disabled={(!lines.length && !(listening && dict.interim) && !hasAudio) || saving} onClick={finish}
+        <button type="button" className="cd-live-save" disabled={(!lines.length && !(listening && dict.interim) && !hasAudio) || saving} onClick={requestFinish}
           title={!lines.length && !hasAudio ? 'Chưa có gì để lưu' : 'Lưu vào Cập nhật chăm sóc, AI tách lời Nhân viên / Khách'}>
           {saving ? 'Đang tải bản ghi…' : 'Kết thúc & lưu'}
         </button>

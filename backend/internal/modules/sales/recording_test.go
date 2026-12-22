@@ -275,8 +275,8 @@ func TestRecordingService(t *testing.T) {
 	ctx, a := ctxAs("admin", "ct-1")
 	id := newLead(t, s, ctx, omap.Of("name", "Anh Ninh"))
 	audio := []byte("RIFF-giả")
-	meta := omap.Of("kind", "meeting", "durationSec", 95.0, "staffName", "Lan", "liveLines", liveOf("nv", "chào anh em là lan", "nv", "chào em anh cần thiết kế nhà"),
-		"audioComplete", true)
+	meta := withNext(omap.Of("kind", "meeting", "durationSec", 95.0, "staffName", "Lan", "liveLines", liveOf("nv", "chào anh em là lan", "nv", "chào em anh cần thiết kế nhà"),
+		"audioComplete", true))
 	r := mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: meta, Audio: audio, AudioMIME: "audio/webm;codecs=opus"}))
 
 	keys := []string{}
@@ -362,8 +362,8 @@ func TestRecordingService(t *testing.T) {
 
 	// xoá khách hàng: dòng hội thoại xoá theo khoá ngoại, file ghi âm xoá khỏi kho sau khi commit
 	other := newLead(t, s, ctx, omap.Of("name", "Chị Hoa"))
-	mustRec(t)(s.CreateRecording(ctx, a, other, RecordingUpload{Meta: omap.Of("liveLines", liveOf("nv", "Chào chị")), Audio: audio, AudioMIME: "audio/webm"}))
-	mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: omap.Of("liveLines", liveOf("nv", "Chào anh")), Audio: audio, AudioMIME: "audio/webm"}))
+	mustRec(t)(s.CreateRecording(ctx, a, other, RecordingUpload{Meta: withNext(omap.Of("liveLines", liveOf("nv", "Chào chị"))), Audio: audio, AudioMIME: "audio/webm"}))
+	mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: withNext(omap.Of("liveLines", liveOf("nv", "Chào anh"))), Audio: audio, AudioMIME: "audio/webm"}))
 	if len(st.files) != 2 {
 		t.Fatalf("kho có %d file", len(st.files))
 	}
@@ -417,7 +417,7 @@ func TestRecordingValidate(t *testing.T) {
 	}
 
 	// không có AI: xong ngay, lời thoại = bản chép trực tiếp; chạy lại -> 400
-	r := mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: omap.Of("kind", "call", "durationSec", 30.0, "liveLines", ok)}))
+	r := mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: withNext(omap.Of("kind", "call", "durationSec", 30.0, "liveLines", ok))}))
 	if r.Val("status") != "done" || r.Val("engine") != "live" || len(r.Val("lines").([]any)) != 1 || r.Val("audioUrl") != "" || r.Val("kind") != "call" {
 		t.Errorf("không AI: %s", js(r))
 	}
@@ -445,7 +445,7 @@ func TestRecordingAIFlow(t *testing.T) {
 	live := liveOf("nv", "Chào anh", "kh", "Chào em")
 
 	// ghi âm không đủ + có bản chép: AI chỉ dùng chữ
-	r := mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: omap.Of("durationSec", 20.0, "liveLines", live, "audioComplete", false),
+	r := mustRec(t)(s.CreateRecording(ctx, a, id, RecordingUpload{Meta: withNext(omap.Of("durationSec", 20.0, "liveLines", live, "audioComplete", false)),
 		Audio: []byte("abc"), AudioMIME: "audio/ogg"}))
 	recID := jsval.ToNumber(r.Val("id"))
 	if _, err := s.UpdateRecording(ctx, a, recID, omap.Of("lines", live)); status(err) != 409 {
@@ -620,7 +620,7 @@ func TestRecordingDB(t *testing.T) {
 	_, aB := ctxAs("super", cts[1].Val("id"))
 	aA.UID, aB.UID = nil, nil
 
-	lb, err := sb.CreateLead(ctxB, aB, omap.Of("name", "ZZ_rec_B"))
+	lb, err := sb.CreateLead(ctxB, aB, omap.Of("name", "ZZ_rec_B", "stage", "spam"))
 	if err != nil {
 		t.Fatal(err)
 	}

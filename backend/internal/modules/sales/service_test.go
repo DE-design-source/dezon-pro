@@ -76,7 +76,14 @@ func (f *fakeRepo) DeleteLead(ctx context.Context, id float64) (int, error) {
 	return 1, nil
 }
 func (f *fakeRepo) ListActivities(ctx context.Context, leadID float64) ([]*omap.Map, error) {
-	return f.acts, nil
+	out := []*omap.Map{}
+	for _, r := range f.acts {
+		// dòng ghi thẳng trong test cũ (không có khach_hang_id) vẫn trả như trước; dòng thật lọc theo khách như database
+		if !r.Has("khach_hang_id") || jsval.ToNumber(r.Val("khach_hang_id")) == leadID {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 func (f *fakeRepo) InsertActivity(ctx context.Context, row *omap.Map) (*omap.Map, error) {
 	if !row.Has("id") {
@@ -432,11 +439,12 @@ func TestChamSoc(t *testing.T) {
 	if _, err := s.AddActivity(ctx, a, 99, omap.Of("type", "call", "title", "x")); status(err) != 404 {
 		t.Errorf("khách không có phải 404: %v", err)
 	}
-	r, err := s.AddActivity(ctx, a, id, omap.Of("type", "call", "title", "Gọi", "outcome", "good", "next", "2026-11-02"))
+	r, err := s.AddActivity(ctx, a, id, withNext(omap.Of("type", "call", "title", "Gọi", "outcome", "good", "next", "2026-11-02")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := r.(*omap.Map); m.Val("date") != "2026-10-29" || m.Val("by") != "an" || m.Val("next") != "2026-11-02" {
+	if m := r.(*omap.Map); m.Val("date") != "2026-10-29" || m.Val("by") != "an" || m.Val("next") != "2026-11-02" ||
+		m.Val("nextStep") != "Gọi lại" || m.Val("nextDueAt") != testNextAt {
 		t.Errorf("chăm sóc: %s", mustJSON(t, m))
 	}
 }
@@ -485,7 +493,8 @@ func TestCachLyCongTyDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	idB := lb.(*omap.Map).Val("id").(float64)
-	actB, err := sb.AddActivity(ctxB, aB, idB, omap.Of("type", "call", "title", "ZZ gọi"))
+	actB, err := sb.AddActivity(ctxB, aB, idB, omap.Of("type", "call", "title", "ZZ gọi",
+		"nextStep", "Gọi lại", "nextDueAt", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339)))
 	if err != nil {
 		t.Fatal(err)
 	}

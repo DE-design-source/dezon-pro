@@ -429,10 +429,44 @@ func (s *Service) UpdateTask(ctx context.Context, a *actor.Actor, taskID float64
 	if err != nil {
 		return nil, err
 	}
-	now := s.now().UTC().Format(time.RFC3339Nano)
+	nowT := s.now()
+	now := nowT.UTC().Format(time.RFC3339Nano)
 	patch, err := taskFields(body, now)
 	if err != nil {
 		return nil, err
+	}
+	// H1/N62: tick xong task trên khách đang hoạt động phải còn việc tiếp theo (4.3) hoặc gửi kèm nextStep + nextDueAt.
+	if v, ok := patch.Get("xong"); ok && jsval.Truthy(v) && !jsval.Truthy(old.Val("xong")) {
+		leadID := jsval.ToNumber(old.Val("khach_hang_id"))
+		lead, err := s.leadOr404(ctx, leadID)
+		if err != nil {
+			return nil, err
+		}
+		stage := jsval.Str(lead.Val("giai_doan"))
+		hasInline := body.Has("nextStep") || body.Has("nextDueAt")
+		var ns nextStepInput
+		if hasInline {
+			if ns, err = s.readNextStep(body, stage, false); err != nil {
+				return nil, err
+			}
+		}
+		if nextStepRequired(stage) {
+			if ns.Due == nil {
+				hasWork, err := s.hasNextWork(ctx, leadID, taskID, nowT)
+				if err != nil {
+					return nil, err
+				}
+				if !hasWork {
+					return nil, apperr.E(409, "Cần tạo việc tiếp theo trước khi hoàn thành task", "NEXT_STEP_REQUIRED")
+				}
+			}
+		}
+		if ns.Due != nil && ns.Step != "" {
+			note := "Hoàn thành task: " + clip(jsval.Trim(jsval.Str(old.Val("tieu_de"))), 200)
+			if err := s.insertNextStepActivity(ctx, a, leadID, ns, nowT, note); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if v, ok := patch.Get("xong"); ok && jsval.Truthy(v) == jsval.Truthy(old.Val("xong")) {
 		patch.Delete("ngay_xong")

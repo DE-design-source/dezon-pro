@@ -14,6 +14,7 @@ import LandCertFields from './LandCertFields'
 import { NoteToolbar, noteHotkey } from './RichNote'
 import DatePicker from '../../../components/ui/DatePicker'
 import { OWNER_GROUPS } from './customer/CdOwners'
+import { ScopeFields, normalizeScope, fmtAreaInput, buildScopePayload } from './customer/ScopeBlock'
 const GROUP_LABEL = Object.fromEntries(OWNER_GROUPS.map(g => [g.key, g.label]))
 
 /* ===================== Trang thêm / chỉnh sửa khách hàng tiềm năng =====================
@@ -70,6 +71,10 @@ function initForm(lead, me) {
     type: lead && lead.projectType ? lead.projectType : 'Nhà phố',
     stage: lead ? lead.stage : 'tiep-can',
     categories: lead && lead.categories ? LEAD_CATEGORIES.filter(c => lead.categories.indexOf(c) !== -1) : [],
+    workScope: lead && Array.isArray(lead.workScope) ? normalizeScope(lead.workScope) : [],
+    workScopeNote: lead ? (lead.workScopeNote || '') : '',
+    floorAreaM2: lead && lead.floorAreaM2 != null && lead.floorAreaM2 !== '' && Number.isFinite(Number(lead.floorAreaM2)) ? fmtAreaInput(lead.floorAreaM2) : '',
+    dimensions: lead ? (lead.dimensions || '') : '',
   }
 }
 
@@ -447,6 +452,10 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
   const fieldOfErr = m => {
     const s = String(m || '')
     if (/Giá trị/i.test(s)) return 'value'
+    if (/Phạm vi Khác|mô tả phạm vi/i.test(s)) return 'workScopeNote'
+    if (/Phạm vi/i.test(s)) return 'workScope'
+    if (/Diện tích/i.test(s)) return 'floorAreaM2'
+    if (/Kích thước/i.test(s)) return 'dimensions'
     if (/Phòng kinh doanh/i.test(s)) return 'dept'
     if (/tên khách/i.test(s)) return 'name'
     if (/Giai đoạn/i.test(s)) return 'stage'
@@ -478,6 +487,13 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
     const name = form.name.trim()
     if (!name) { setNameWarn(true); setNameFocusTick(t => t + 1); return }
     if (projBad() || srcBad(!lead) || mapBad() || fbBad()) return
+    const scopeBuilt = buildScopePayload({
+      workScope: form.workScope,
+      workScopeNote: form.workScopeNote,
+      floorArea: form.floorAreaM2,
+      dimensions: form.dimensions,
+    })
+    if (scopeBuilt.error) { showErr(scopeBuilt.field, scopeBuilt.error); return }
     if (!lead && strongDups.length && !window.confirm('Khách này trùng SĐT/email với: '
       + strongDups.slice(0, 5).map(d => d.lead.name + (d.lead.source ? ' (' + d.lead.source + ')' : '')).join(', ') + (strongDups.length > 5 ? '...' : '')
       + '\nVẫn lưu thành lead mới? (Bấm Huỷ để quay lại, có thể Gộp vào khách cũ)')) { scrollTo(sec1Ref); return }
@@ -520,6 +536,10 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
       projectType: type,
       scale,
       categories: form.categories,
+      workScope: scopeBuilt.payload.workScope,
+      workScopeNote: scopeBuilt.payload.workScopeNote,
+      floorAreaM2: scopeBuilt.payload.floorAreaM2,
+      dimensions: scopeBuilt.payload.dimensions,
       boqFile,
       concept: form.concept.trim(),
       notes: form.notes.trim(),
@@ -534,6 +554,9 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
 
   const stageInOptions = LEAD_STAGE_OPTIONS.some(([v]) => v === form.stage)
   const rateDefault = (CURRENCIES.find(c => c[0] === form.cur) || [0, 1])[1]
+  const scopeErrField = saveErr && ['workScope', 'workScopeNote', 'floorAreaM2', 'dimensions'].indexOf(saveErr.field) >= 0 ? saveErr.field : ''
+  const scopeErrors = scopeErrField ? { [scopeErrField]: saveErr.msg } : null
+  const clearScopeErr = () => { if (scopeErrField) setSaveErr(null) }
 
   return (
     <>
@@ -718,6 +741,27 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
                   </select>
                 </div>
               </div>
+              <div ref={el => {
+                if (!el) return
+                fieldRefs.current.scope = el
+                fieldRefs.current.workScope = el
+                fieldRefs.current.workScopeNote = el
+                fieldRefs.current.floorAreaM2 = el
+                fieldRefs.current.dimensions = el
+              }} className={'kd-lf-full sc-lead-field' + (scopeErrField ? ' kd-lf-err' : '')}>
+                <ScopeFields
+                  idPrefix={fid('scope')}
+                  workScope={form.workScope}
+                  onWorkScopeChange={v => { set('workScope', v); clearScopeErr() }}
+                  workScopeNote={form.workScopeNote}
+                  onWorkScopeNoteChange={v => { set('workScopeNote', v); clearScopeErr() }}
+                  floorArea={form.floorAreaM2}
+                  onFloorAreaChange={v => { set('floorAreaM2', v); clearScopeErr() }}
+                  dimensions={form.dimensions}
+                  onDimensionsChange={v => { set('dimensions', v); clearScopeErr() }}
+                  errors={scopeErrors}
+                />
+              </div>
               <div ref={fref('value')} className={'kd-field kd-lf-full' + (errOn('value') ? ' kd-lf-err' : '')}><label htmlFor={fid('value')}>Giá trị ước tính</label>
                 <div className="kd-money">
                   <input id={fid('value')} type="text" inputMode="numeric" placeholder="VD: 5.100.000.000" value={groupNum_(form.value)} aria-invalid={errOn('value') || undefined} onChange={e => { set('value', digits_(e.target.value)); if (errOn('value')) setSaveErr(null) }} />
@@ -845,7 +889,7 @@ export default function LeadModal({ open, lead, me, leads, onClose, onSave, onOp
             </div>
             <div className="kd-field"><label>Ghi chú nội bộ</label>
               <div className="rn-wrap">
-                <AutoTextarea active={open && advOpen} inputRef={notesRef} placeholder="Ghi chú cho đội kinh doanh / kỹ thuật... (bôi đen chữ rồi bấm B để in đậm)" value={form.notes}
+                <AutoTextarea active={open && advOpen} inputRef={notesRef} placeholder="Chỉ ghi ý định tính; số liệu nhập ở Phạm vi công việc. Ghi chú cho đội kinh doanh / kỹ thuật... (bôi đen chữ rồi bấm B để in đậm)" value={form.notes}
                   onChange={e => set('notes', e.target.value)} onKeyDown={e => noteHotkey(e, form.notes, v => set('notes', v))} />
                 <NoteToolbar taRef={notesRef} value={form.notes} onChange={v => set('notes', v)} />
               </div>

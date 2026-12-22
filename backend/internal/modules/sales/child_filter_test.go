@@ -57,7 +57,7 @@ func TestChildFilterLeadScope(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rc, err := s.CreateRecording(ctx, admin, lead, RecordingUpload{Meta: omap.Of("kind", "call", "liveLines", liveOf("nv", "chào anh"))})
+		rc, err := s.CreateRecording(ctx, admin, lead, RecordingUpload{Meta: withNext(omap.Of("kind", "call", "liveLines", liveOf("nv", "chào anh")))})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +91,7 @@ func TestChildFilterLeadScope(t *testing.T) {
 		{"UpdateTask", func(_, _, tk, _ float64) error { return e(s.UpdateTask(ctx, staff, tk, omap.Of("done", true))) }},
 		{"ListRecordings", func(l, _, _, _ float64) error { return e(s.ListRecordings(ctx, staff, l)) }},
 		{"CreateRecording", func(l, _, _, _ float64) error {
-			return e(s.CreateRecording(ctx, staff, l, RecordingUpload{Meta: omap.Of("kind", "call", "liveLines", liveOf("nv", "alo"))}))
+			return e(s.CreateRecording(ctx, staff, l, RecordingUpload{Meta: withNext(omap.Of("kind", "call", "liveLines", liveOf("nv", "alo")))}))
 		}},
 		{"UpdateRecording", func(_, _, _, rc float64) error {
 			return e(s.UpdateRecording(ctx, staff, rc, omap.Of("lines", liveOf("nv", "chào chị"))))

@@ -67,7 +67,8 @@ func trainFixture(t *testing.T) (*Service, *fakeRepo, *trainAI, context.Context,
 			t.Fatal(err)
 		}
 	}
-	must(s.AddActivity(ctx, a, id, omap.Of("type", "call", "title", "NOIBO-TIEUDE", "content", "NOIBO-NOIDUNG", "date", "2026-10-20", "nextNote", "NOIBO-HEN")))
+	must(s.AddActivity(ctx, a, id, omap.Of("type", "call", "title", "NOIBO-TIEUDE", "content", "NOIBO-NOIDUNG", "date", "2026-10-20",
+		"nextNote", "NOIBO-HEN", "nextStep", "NOIBO-HEN", "nextDueAt", "2026-11-05T09:00:00+07:00")))
 	must(s.AddTask(ctx, a, id, omap.Of("title", "NOIBO-TASK")))
 	must(s.AddAppointment(ctx, a, id, omap.Of("date", "2026-11-05", "start", "09:00", "title", "NOIBO-LICH", "goal", "NOIBO-MUCTIEU", "mode", "Online")))
 	must(s.SaveScore(ctx, a, id, omap.Of("checks", omap.Of("tien", []any{true, true, false, false}))))

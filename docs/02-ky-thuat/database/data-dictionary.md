@@ -116,6 +116,10 @@ Khách hàng tiềm năng / cơ hội của trang Kinh doanh - migration 0015 (2
 | `bid_deadline` | `moi_thau_han` | date | có |  |  | Last day to join the bid (business date, Vietnam time); null = 30 days after the lead was switched to Mời thầu. | Migration 0062. Null: API công khai lấy ngày gạt + 30. |
 | `bid_start_date` | `moi_thau_khoi_cong` | date | có |  |  | Expected construction start date; null = not set. | Migration 0062. |
 | `bid_finish_date` | `moi_thau_hoan_cong` | date | có |  |  | Expected completion date; null = not set. | Migration 0062. |
+| `work_scope` | `pham_vi` | text[] | không | '{}' | CHECK | Work scope keys chosen on the customer form (multi-select, max 10; allowed keys `thiet-ke-kien-truc`, `thiet-ke-noi-that`, `thi-cong-phan-tho`, `thi-cong-hoan-thien-co-ban`, `thi-cong-noi-that`, `cung-cap-do-roi`, `tron-goi`, `noi-that`, `khac`). | Migration 0102. Display-only list; service validates keys. |
+| `work_scope_note` | `pham_vi_khac` | text | không | '' | CHECK | Free-text note when `work_scope` includes `khac` (max 300 chars). | Migration 0102. |
+| `floor_area_m2` | `dien_tich_san` | numeric(12,2) | có |  | CHECK | Floor area in square metres (structured field, 0..1,000,000); null = not set. | Migration 0102. |
+| `dimensions` | `kich_thuoc` | text | không | '' | CHECK | Free-text dimensions, e.g. `4.6 x 18 m` (max 100 chars). | Migration 0102. |
 
 ## `sales_lead_activities` (`kd_cham_soc`)
 
@@ -132,6 +136,8 @@ Lịch sử chăm sóc khách hàng - migration 0015. **Bảng con** của `sale
 | `outcome` | `ket_qua` | text | không | '' | CHECK | Customer reaction: good / neutral / bad, empty for plain notes. |  |
 | `next_follow_up_date` | `hen_tiep` | date | có |  |  | Planned next contact date; null = none. |  |
 | `next_note` | `ghi_chu_hen` | text | không | '' |  | What to do at the next contact. |  |
+| `next_step` | `buoc_tiep` | text | không | '' |  | Next step label chosen when logging care (required on active leads); empty on legacy rows / system logs / terminal stages. | Migration 0101. |
+| `next_due_at` | `han_buoc_tiep` | timestamp with time zone | có |  |  | Deadline of the next step (UTC instant, entered as Vietnam date + time); required when `next_step` is required. | Migration 0101; partial index `idx_sales_lead_activities_next_due` (`lead_id, next_due_at`) `WHERE next_due_at IS NOT NULL`. |
 | `author_name` | `nguoi_viet` | text | không | '' |  | Display name of the writer at the time (snapshot). | **B (snapshot)**: tên người viết tại thời điểm ghi. |
 | `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | User who wrote the row; set null if the user is deleted. |  |
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Row creation time. |  |

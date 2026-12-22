@@ -3,6 +3,7 @@ import { listTasks, addTask, updateTask, deleteTask, emitLeadChange, useLeadChan
 import { listStaff } from '../../api'
 import DatePicker from '../../../../components/ui/DatePicker'
 import { Ic, IC_EDIT, IC_X, IC_PLUS, todayIso, fmtDM, daysBetween, peopleOf } from './CdCare'
+import { NextStepDialog, defaultNextDue, nextStepRequired, toNextStepPayload, validateNextStep } from './NextStepFields'
 import './care.css'
 
 /* Khối "Danh sách Task" của khách hàng: việc cần làm có hạn, người làm, ghi chú; tick = xong (gạch ngang).
@@ -69,12 +70,14 @@ export default function CdTasks({ lead, me, people, readOnly }) {
   const [loaded, setLoaded] = useState(false)
   const [err, setErr] = useState('')
   const [edit, setEdit] = useState(null)   // null | 'new' | id task đang sửa
+  const [busyId, setBusyId] = useState(null)
+  const [dialog, setDialog] = useState(null) // { task, next, errors, err, busy } khi tick xong mà chưa còn việc tiếp theo
   const load = useCallback(() => {
     if (!leadId) return Promise.resolve()
     return listTasks(leadId).then(list => { setTasks(Array.isArray(list) ? list : []); setErr(''); setLoaded(true) },
       e => { setErr('Lỗi tải task: ' + ((e && e.message) || e)); setLoaded(true) })
   }, [leadId])
-  useEffect(() => { setTasks([]); setLoaded(false); setEdit(null); load() }, [load])
+  useEffect(() => { setTasks([]); setLoaded(false); setEdit(null); setBusyId(null); setDialog(null); load() }, [load])
   // mở form task -> nạp lại tài khoản (họ tên có thể vừa đổi ở Cài đặt > Tài khoản)
   useEffect(() => { if (edit) { staffP = null; staffMap() } }, [edit])
   // sự kiện do chính khối này phát (đã tự tải lại) thì bỏ qua, tránh GET 2 lần; sự kiện từ khối khác (AI "Tạo task") vẫn tải lại
@@ -84,9 +87,12 @@ export default function CdTasks({ lead, me, people, readOnly }) {
 
   const ppl = peopleOf(lead, me, people)
   const today = todayIso()
-  const after = () => {
+  const after = withActs => {
     selfEmit.current = true
-    try { emitLeadChange(leadId, 'tasks') } finally { selfEmit.current = false }
+    try {
+      emitLeadChange(leadId, 'tasks')
+      if (withActs) emitLeadChange(leadId, 'activities')
+    } finally { selfEmit.current = false }
     return load()
   }
   const fail = e => { alert('Không lưu được task: ' + ((e && e.message) || e)); load() }
@@ -102,10 +108,43 @@ export default function CdTasks({ lead, me, people, readOnly }) {
       setEdit(null); await after()
     } catch (e) { alert('Không lưu được task: ' + ((e && e.message) || e)) }
   }
-  const toggle = t => {
-    if (readOnly) return
-    setTasks(list => list.map(x => (x.id === t.id ? { ...x, done: !t.done } : x)))
-    updateTask(t.id, { done: !t.done }).then(after, fail)
+  /* H1/N62: tick xong -> máy chủ trả 409 NEXT_STEP_REQUIRED nếu khách đang hoạt động mà không còn việc tiếp theo nào;
+     khi đó giữ task nguyên trạng và mở hộp tạo bước tiếp theo (gửi kèm nextStep + nextDueAt vào PATCH). */
+  const toggle = async t => {
+    if (readOnly || busyId) return
+    setBusyId(t.id)
+    try {
+      await updateTask(t.id, { done: !t.done })
+      await after()
+    } catch (e) {
+      if (!t.done && e && e.status === 409) {
+        setDialog({ task: t, next: defaultNextDue(), errors: {}, err: '', busy: false })
+      } else {
+        fail(e)
+      }
+    } finally { setBusyId('') }
+  }
+  const cancelDialog = () => setDialog(v => (v && v.busy ? v : null))
+  const confirmDialog = async () => {
+    const d = dialog
+    if (!d || d.busy) return
+    const required = nextStepRequired(lead && lead.stage)
+    const errs = validateNextStep(d.next, required)
+    if (errs.step || errs.due) { setDialog({ ...d, errors: errs, err: '' }); return }
+    const payload = toNextStepPayload(d.next, required)
+    setDialog({ ...d, busy: true, errors: {}, err: '' })
+    try {
+      await updateTask(d.task.id, { done: true, ...payload })
+      setDialog(null)
+      await after(true)
+    } catch (e) {
+      if (e && (e.status === 400 || e.status === 409)) {
+        setDialog(v => (v ? { ...v, busy: false, err: (e && e.message) || 'Không lưu được bước tiếp theo' } : v))
+      } else {
+        setDialog(null)
+        fail(e)
+      }
+    }
   }
   const del = t => { if (window.confirm('Xoá task "' + (t.title || '') + '"?')) deleteTask(t.id).then(after, fail) }
   const list = sortTasks(tasks)
@@ -148,13 +187,26 @@ export default function CdTasks({ lead, me, people, readOnly }) {
               <button type="button" title="Sửa task" aria-label="Sửa task" onClick={() => setEdit(t.id)}><Ic d={IC_EDIT} size={13} /></button>
               <button type="button" title="Xoá task" aria-label="Xoá task" onClick={() => del(t)}><Ic d={IC_X} size={13} /></button>
             </span>}
-            <button type="button" className="cd-cchk lg" role="checkbox" aria-checked={!!t.done} title={t.done ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong'} disabled={readOnly} onClick={() => toggle(t)}>{t.done ? '✓' : ''}</button>
+            <button type="button" className="cd-cchk lg" role="checkbox" aria-checked={!!t.done} title={t.done ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong'}
+              disabled={readOnly || busyId === t.id} onClick={() => toggle(t)}>{t.done ? '✓' : ''}</button>
           </div>
         )
       })}
       {/* đã có task: nút thêm nằm cuối danh sách (người dùng yêu cầu bỏ nút ở góc trên thẻ, MarkUp 2026-11-22) */}
       {loaded && !err && tasks.length > 0 && edit !== 'new' && !readOnly && (
         <div className="cd-task-add"><button type="button" className="cd-cbtn-or" onClick={() => setEdit('new')}><Ic d={IC_PLUS} size={13} />Thêm task</button></div>
+      )}
+      {dialog && (
+        <NextStepDialog
+          title="Tạo việc tiếp theo"
+          intro={'Trước khi hoàn thành task "' + (dialog.task.title || '') + '", chọn bước tiếp theo và hạn chót cho khách hàng này.'}
+          value={dialog.next}
+          onChange={next => setDialog(v => (v ? { ...v, next, errors: {}, err: '' } : v))}
+          errors={dialog.errors}
+          err={dialog.err}
+          busy={dialog.busy}
+          onCancel={cancelDialog}
+          onConfirm={confirmDialog} />
       )}
     </section>
   )

@@ -758,7 +758,11 @@
    "moi_thau_ngay_mo": "bid_open_date",
    "moi_thau_han": "bid_deadline",
    "moi_thau_khoi_cong": "bid_start_date",
-   "moi_thau_hoan_cong": "bid_finish_date"
+   "moi_thau_hoan_cong": "bid_finish_date",
+   "pham_vi": "work_scope",
+   "pham_vi_khac": "work_scope_note",
+   "dien_tich_san": "floor_area_m2",
+   "kich_thuoc": "dimensions"
   }
  },
  "kd_dang_ky_thau": {
@@ -790,6 +794,8 @@
    "ket_qua": "outcome",
    "hen_tiep": "next_follow_up_date",
    "ghi_chu_hen": "next_note",
+   "buoc_tiep": "next_step",
+   "han_buoc_tiep": "next_due_at",
    "nguoi_viet": "author_name",
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at"

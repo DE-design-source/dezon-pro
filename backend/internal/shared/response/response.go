@@ -102,8 +102,25 @@ func Fail(c *gin.Context, status int, msg string, code ...string) {
 }
 
 // Error: dùng cho REST - mã HTTP lấy từ AppError, lỗi thường -> 500 (như dispatcher Node).
+// Lỗi có kèm Details() *omap.Map (vd thiếu mục checklist) -> {"error":..., "code":..., ...details}.
 func Error(c *gin.Context, err error) {
 	status, code := apperr.Status(err)
+	if d, ok := err.(interface{ Details() *omap.Map }); ok {
+		m := omap.Of("error", apperr.Message(err))
+		if code != "" {
+			m.Set("code", code)
+		}
+		if extra := d.Details(); extra != nil {
+			extra.Each(func(k string, v any) {
+				if k != "error" && k != "code" {
+					m.Set(k, v)
+				}
+			})
+		}
+		JSON(c, status, m)
+		c.Abort()
+		return
+	}
 	Fail(c, status, apperr.Message(err), code)
 }
 

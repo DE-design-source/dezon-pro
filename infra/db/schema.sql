@@ -11856,6 +11856,8 @@ CREATE TABLE public.sales_lead_activities (
     author_name text DEFAULT ''::text NOT NULL,
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    next_step text DEFAULT ''::text NOT NULL,
+    next_due_at timestamp with time zone,
     CONSTRAINT ck_sales_lead_activities_activity_kind CHECK ((activity_kind = ANY (ARRAY['call'::text, 'meeting'::text, 'site'::text, 'zalo'::text, 'email'::text, 'quote'::text, 'note'::text]))),
     CONSTRAINT ck_sales_lead_activities_outcome CHECK ((outcome = ANY (ARRAY[''::text, 'good'::text, 'neutral'::text, 'bad'::text]))),
     CONSTRAINT ck_sales_lead_activities_title CHECK ((title <> ''::text))
@@ -11930,6 +11932,20 @@ COMMENT ON COLUMN public.sales_lead_activities.next_follow_up_date IS 'Planned n
 --
 
 COMMENT ON COLUMN public.sales_lead_activities.next_note IS 'What to do at the next contact.';
+
+
+--
+-- Name: COLUMN sales_lead_activities.next_step; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_lead_activities.next_step IS 'Next step label chosen when logging care (required for active leads; empty on legacy rows / system logs / terminal stages).';
+
+
+--
+-- Name: COLUMN sales_lead_activities.next_due_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_lead_activities.next_due_at IS 'Deadline of the next step (instant; entered as Vietnam date + time; required when next_step is required).';
 
 
 --
@@ -12768,13 +12784,21 @@ CREATE TABLE public.sales_leads (
     bid_deadline date,
     bid_start_date date,
     bid_finish_date date,
+    work_scope text[] DEFAULT '{}'::text[] NOT NULL,
+    work_scope_note text DEFAULT ''::text NOT NULL,
+    floor_area_m2 numeric(12,2),
+    dimensions text DEFAULT ''::text NOT NULL,
     CONSTRAINT ck_sales_leads_assignees CHECK ((jsonb_typeof(assignees) = 'array'::text)),
     CONSTRAINT ck_sales_leads_board_stage CHECK (((board_stage IS NULL) OR (board_stage = ANY (ARRAY['intake'::text, 'concept'::text, 'drafting'::text, 'review'::text, 'approved'::text, 'prep'::text, 'structure'::text, 'finishing'::text, 'acceptance'::text, 'handover'::text])))),
     CONSTRAINT ck_sales_leads_customer_name CHECK ((customer_name <> ''::text)),
+    CONSTRAINT ck_sales_leads_dimensions_len CHECK ((char_length(dimensions) <= 100)),
     CONSTRAINT ck_sales_leads_estimated_value_vnd CHECK ((estimated_value_vnd >= (0)::numeric)),
+    CONSTRAINT ck_sales_leads_floor_area CHECK (((floor_area_m2 IS NULL) OR ((floor_area_m2 >= (0)::numeric) AND (floor_area_m2 <= (1000000)::numeric)))),
     CONSTRAINT ck_sales_leads_handoff CHECK (((handoff IS NULL) OR (jsonb_typeof(handoff) = 'object'::text))),
     CONSTRAINT ck_sales_leads_sales_unit CHECK ((sales_unit = ANY (ARRAY['dan-dung'::text, 'du-an'::text]))),
-    CONSTRAINT ck_sales_leads_stage CHECK ((stage = ANY (ARRAY['tiep-can'::text, 'giao-ns'::text, 'tu-van'::text, 'bao-gia'::text, 'dam-phan'::text, 'chot-hd'::text, 'bao-gia-thi-cong'::text, 'thiet-ke'::text, 'thi-cong'::text, 'khong-tham-gia'::text, 'truot-thau'::text, 'spam'::text])))
+    CONSTRAINT ck_sales_leads_stage CHECK ((stage = ANY (ARRAY['tiep-can'::text, 'giao-ns'::text, 'tu-van'::text, 'bao-gia'::text, 'dam-phan'::text, 'chot-hd'::text, 'bao-gia-thi-cong'::text, 'thiet-ke'::text, 'thi-cong'::text, 'khong-tham-gia'::text, 'truot-thau'::text, 'spam'::text]))),
+    CONSTRAINT ck_sales_leads_work_scope_len CHECK ((cardinality(work_scope) <= 10)),
+    CONSTRAINT ck_sales_leads_work_scope_note_len CHECK ((char_length(work_scope_note) <= 300))
 );
 
 
@@ -13042,6 +13066,34 @@ COMMENT ON COLUMN public.sales_leads.bid_start_date IS 'Expected construction st
 --
 
 COMMENT ON COLUMN public.sales_leads.bid_finish_date IS 'Expected completion date; null = not set.';
+
+
+--
+-- Name: COLUMN sales_leads.work_scope; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.work_scope IS 'Work scope keys chosen on the customer form (multi-select; max 10; keys validated by the service).';
+
+
+--
+-- Name: COLUMN sales_leads.work_scope_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.work_scope_note IS 'Free-text note when work_scope includes "khac" (max 300 chars).';
+
+
+--
+-- Name: COLUMN sales_leads.floor_area_m2; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.floor_area_m2 IS 'Floor area in square metres (structured field; null = not set; 0..1,000,000).';
+
+
+--
+-- Name: COLUMN sales_leads.dimensions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales_leads.dimensions IS 'Free-text dimensions, e.g. "4.6 x 18 m" (max 100 chars).';
 
 
 --
@@ -16158,6 +16210,13 @@ CREATE INDEX idx_sales_bid_registrations_lead_id_created_at ON public.sales_bid_
 --
 
 CREATE INDEX idx_sales_lead_activities_lead_id ON public.sales_lead_activities USING btree (lead_id);
+
+
+--
+-- Name: idx_sales_lead_activities_next_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_sales_lead_activities_next_due ON public.sales_lead_activities USING btree (lead_id, next_due_at) WHERE (next_due_at IS NOT NULL);
 
 
 --

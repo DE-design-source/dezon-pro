@@ -18,7 +18,7 @@ func TestXoaChamSoc(t *testing.T) {
 	id1, id2 := l1.(*omap.Map).Val("id").(float64), l2.(*omap.Map).Val("id").(float64)
 	add := func(lead float64, body *omap.Map) float64 {
 		t.Helper()
-		r, err := s.AddActivity(ctx, a, lead, body)
+		r, err := s.AddActivity(ctx, a, lead, withNext(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +84,7 @@ func TestXoaChamSocPhamVi(t *testing.T) {
 	f.setScope(uStaff, 2)
 	staff := act(uStaff, "staff")
 	admin := act(uAdmin, "admin")
-	r3, err := s.AddActivity(scopeCtx(), admin, 3, omap.Of("type", "call", "title", "x"))
+	r3, err := s.AddActivity(scopeCtx(), admin, 3, withNext(omap.Of("type", "call", "title", "x")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestXoaChamSocPhamVi(t *testing.T) {
 	if len(f.acts) != 1 {
 		t.Fatalf("bị xoá: %d", len(f.acts))
 	}
-	r2, _ := s.AddActivity(scopeCtx(), staff, 2, omap.Of("type", "call", "title", "y"))
+	r2, _ := s.AddActivity(scopeCtx(), staff, 2, withNext(omap.Of("type", "call", "title", "y")))
 	if _, err := s.DeleteActivity(scopeCtx(), staff, 2, jsval.ToNumber(r2.(*omap.Map).Val("id"))); err != nil {
 		t.Errorf("xoá lần chăm sóc khách 2: %v", err)
 	}

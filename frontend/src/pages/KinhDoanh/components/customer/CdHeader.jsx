@@ -56,8 +56,10 @@ function NotifBadge({ leadId }) {
   )
 }
 
-/* readOnly (N21: không có quyền Sửa): sao Mức độ chỉ xem, các bước giai đoạn không bấm chuyển được */
-export default function CdHeader({ lead: l, onBack, onMove, readOnly }) {
+/* readOnly (N21: không có quyền Sửa): sao Mức độ chỉ xem, các bước giai đoạn không bấm chuyển được.
+   H2/N63: nextStage = bước kế tiếp đang được StageSuggestion gợi ý; bấm vào bước đó thì cuộn tới panel gợi ý
+   thay vì chuyển ngay (các bước khác giữ onMove cũ; riêng 'giao-ns' vẫn gọi onMove để mở StaffRequestModal). */
+export default function CdHeader({ lead: l, onBack, onMove, readOnly, nextStage }) {
   const geoMap = useKdMap('geo')
   const projNameMap = useKdMap('projName')
   const id = String(l.id)
@@ -81,6 +83,17 @@ export default function CdHeader({ lead: l, onBack, onMove, readOnly }) {
   const n = daysSince(l.stageChangedAt || l.updatedAt)
   /* phoneNorms không nhận dạng được (số nước ngoài, số lẻ) -> gọi thẳng chữ số đã gõ */
   const phone = phoneNorms(l.phone)[0] || String(l.phone || '').replace(/[^\d+]/g, '')
+  const suggested = s => !!nextStage && s === nextStage && s !== 'giao-ns'
+  const goStep = s => {
+    if (suggested(s)) {
+      const el = document.getElementById('cd-stage-suggestion')
+      if (el) {
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }) } catch (e) { /* bỏ qua */ }
+        return
+      }
+    }
+    if (onMove) onMove(l.id, s)
+  }
   return (
     <div className="cd-head">
       <button type="button" className="cd-back" onClick={onBack} title="Quay lại danh sách khách hàng (Esc)" aria-label="Quay lại"><Ic d="M15 5l-7 7 7 7" w={2.4} /></button>
@@ -115,7 +128,8 @@ export default function CdHeader({ lead: l, onBack, onMove, readOnly }) {
         <div className="cd-steps">
           {FLOW.map((s, i) => (
             <button key={s} type="button" className={'cd-step' + (i < cur ? ' done' : '') + (i === cur ? ' now' : '')}
-              onClick={readOnly ? undefined : () => onMove(l.id, s)} disabled={readOnly} title={readOnly ? STAGE_LABEL[s] : 'Chuyển sang "' + STAGE_LABEL[s] + '"'}>
+              onClick={readOnly ? undefined : () => goStep(s)} disabled={readOnly}
+              title={readOnly ? STAGE_LABEL[s] : suggested(s) ? 'Xem điều kiện chuyển sang "' + STAGE_LABEL[s] + '"' : 'Chuyển sang "' + STAGE_LABEL[s] + '"'}>
               {i < FLOW.length - 1 && <i className="cd-step-line" />}
               <span className="cd-step-dot">{i < cur ? '✓' : i + 1}</span>
               <span className="cd-step-lbl">{SHORT[s] || STAGE_LABEL[s]}</span>

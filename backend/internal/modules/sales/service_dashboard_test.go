@@ -507,7 +507,7 @@ func TestTasks(t *testing.T) {
 	f := newFake()
 	s := newSvc(f, "")
 	ctx, a := ctxAs("admin", "ct-1")
-	id := newLead(t, s, ctx, omap.Of("name", "Anh Ninh"))
+	id := newLead(t, s, ctx, omap.Of("name", "Anh Ninh", "stage", "spam"))
 	for _, b := range []*omap.Map{omap.Of(), omap.Of("title", ""), omap.Of("title", "x", "dueDate", "1/12"), omap.Of("title", "x", "source", "bot"),
 		omap.Of("title", "x", "assignees", "Tuấn"), omap.Of("title", "x", "assignees", omap.Of("name", "Tuấn")),
 		omap.Of("title", "x", "done", 1.0), omap.Of("title", "x", "done", "true"), omap.Of("title", "x", "done", nil)} {
@@ -784,7 +784,7 @@ func TestGenerateInsights(t *testing.T) {
 	s := newSvc(f, "")
 	ctx, a := ctxAs("admin", "ct-1")
 	id := newLead(t, s, ctx, omap.Of("name", "Anh Ninh", "source", "Facebook"))
-	if _, err := s.AddActivity(ctx, a, id, omap.Of("type", "call", "title", "Gọi điện", "date", "2026-10-27", "content", "Khai thác nhu cầu")); err != nil {
+	if _, err := s.AddActivity(ctx, a, id, withNext(omap.Of("type", "call", "title", "Gọi điện", "date", "2026-10-27", "content", "Khai thác nhu cầu"))); err != nil {
 		t.Fatal(err)
 	}
 	g, _ := s.GetInsights(ctx, a, id)
@@ -1030,7 +1030,7 @@ func TestDashboardDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	tkID := tk.(*omap.Map).Val("id").(float64)
-	if u, err := sb.UpdateTask(ctxB, aB, tkID, omap.Of("done", true)); err != nil || u.(*omap.Map).Val("doneAt") == nil {
+	if u, err := sb.UpdateTask(ctxB, aB, tkID, omap.Of("done", true, "nextStep", "Gọi lại", "nextDueAt", time.Now().Add(72*time.Hour).UTC().Format(time.RFC3339))); err != nil || u.(*omap.Map).Val("doneAt") == nil {
 		t.Errorf("tick task %v %v", js(u), err)
 	}
 	ins, err := sb.GenerateInsights(ctxB, aB, idB, omap.Of("start", "2027-02-15"))

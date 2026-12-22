@@ -6,6 +6,7 @@ import './care.css'
 import './care2.css'
 import useDictation from './useDictation'
 import useAudioRecorder from './useAudioRecorder'
+import NextStepFields, { defaultNextDue, dueParts, nextStepRequired, toNextStepPayload, validateNextStep } from './NextStepFields'
 
 const FIX_MAX = 10 << 20   // byte, như dictMaxAudio của máy chủ
 const FIX_WAIT = 20000     // ms: lưu khi AI chưa chỉnh xong thì chờ tối đa chừng này rồi lưu bản nháp
@@ -68,6 +69,7 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   const [q, setQ] = useState('')
   const [qType, setQType] = useState('call')
   const [form, setForm] = useState(null)        // form đầy đủ đang mở (null = đóng)
+  const [formErr, setFormErr] = useState({})    // lỗi bước tiếp theo / hạn chót hiển thị trong form
   const [open, setOpen] = useState({})          // nội dung dài (vd bản ghi Live) đang mở hết: {id: true}
   const pending = useRef(false)
   const leadId = lead ? lead.id : ''
@@ -153,9 +155,9 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   // trình duyệt tự tắt micro (lỗi, khối khác giành micro): vẫn chỉnh phần đã nghe
   useEffect(() => { if (!dict.listening && ses.current && !ses.current.p) finish() }, [dict.listening]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setTab('all'); setSub(''); setExpand(false); setQ(''); setForm(null); dict.stop(); micCancel() }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTab('all'); setSub(''); setExpand(false); setQ(''); setForm(null); setFormErr({}); dict.stop(); micCancel() }, [leadId]) // eslint-disable-line react-hooks/exhaustive-deps
   // đóng form thì tắt micro
-  useEffect(() => { if (!form) { dict.stop(); micCancel() } }, [!form]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!form) { dict.stop(); micCancel(); setFormErr({}) } }, [!form]) // eslint-disable-line react-hooks/exhaustive-deps
   /* Bàn phím khi ghi âm, không cần chuột: Enter lần 1 dừng ghi âm, Enter lần 2 lưu tương tác.
      Shift + Enter vẫn xuống dòng; gõ phím khác sau khi dừng thì Enter trở lại như thường. */
   const [recDone, setRecDone] = useState(false)  // vừa dừng ghi âm bằng Enter: Enter tiếp theo sẽ lưu
@@ -218,23 +220,34 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
   const pickTab = t => { setTab(t); setSub(''); if (t === 'call' || t === 'note') setQType(t) }
   const submit = x => {
     pending.current = true
-    onAddInteraction({ ...x, id: 'i' + Date.now(), by: me || '' })
+    const p = onAddInteraction({ ...x, id: 'i' + Date.now(), by: me || '' })
+    return p && typeof p.then === 'function' ? p : Promise.resolve(true)
   }
+  /* Ghi nhanh (H1/N62): mở form đầy đủ đã điền sẵn nội dung để chọn Bước tiếp theo + Hạn chót bắt buộc rồi mới lưu. */
   const quick = () => {
     const t = q.trim()
     if (!t) return
     const first = t.split('\n')[0].trim()
     const title = first.length > 60 ? first.slice(0, 57).trimEnd() + '…' : first
-    submit({ type: qType, date: today, title, content: t === title ? '' : t, outcome: '', next: '', nextNote: '' })
+    const content = t === title ? '' : t
+    contentRef.current = content
+    openRef.current = true
+    setFormErr({})
+    setForm({ type: qType, date: today, title, content, outcome: '', next: defaultNextDue() })
     setQ('')
   }
   const openForm = () => {
     contentRef.current = q.trim()
     openRef.current = true
-    setForm({ type: qType, date: today, title: '', content: contentRef.current, outcome: 'good', next: '', nextNote: '' })
+    setFormErr({})
+    setForm({ type: qType, date: today, title: '', content: contentRef.current, outcome: 'good', next: defaultNextDue() })
   }
   const saveForm = async () => {
     if (!form || savingRef.current) return
+    if (!form.title.trim() && !form.content.trim()) return
+    const required = nextStepRequired(lead && lead.stage)
+    const preErr = validateNextStep(form.next, required)
+    if (preErr.step || preErr.due) { setFormErr(preErr); return }
     // đang ghi âm / vừa dừng: chờ AI chỉnh chính tả xong (tối đa FIX_WAIT) rồi mới lưu; không ghi âm kèm thì lấy luôn câu đang nói dở
     const wait = ses.current || fixRef.current
     if (wait) {
@@ -253,8 +266,13 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
     const f = formRef.current
     const content = contentRef.current.trim()
     if (!f || (!f.title.trim() && !content)) return
-    submit({ ...f, title: f.title.trim() || INTERACTION_TYPES[f.type].label, content })
-    setForm(null); setQ('')
+    const errs = validateNextStep(f.next, required)
+    if (errs.step || errs.due) { setFormErr(errs); return }
+    const payload = toNextStepPayload(f.next, required)
+    const { next: _next, ...rest } = f
+    const ok = await submit({ ...rest, ...payload, title: f.title.trim() || INTERACTION_TYPES[f.type].label, content })
+    if (ok === false) return
+    setForm(null); setQ(''); setFormErr({})
   }
   keyRef.current = { listening: dict.listening, recDone, stop: micStop, save: saveForm }
 
@@ -317,6 +335,14 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
       {form && !readOnly && (
         <div className="cd-care-form" data-cd-busy="1" ref={formEl}>
           <b className="cd-care-form-t">Ghi nhận tương tác mới</b>
+          <div className="cd-care-types" role="group" aria-label="Loại hoạt động">
+            {Object.entries(INTERACTION_TYPES).map(([k, t]) => (
+              <button key={k} type="button" className={form.type === k ? 'on' : ''} style={{ '--c': t.color }} aria-pressed={form.type === k}
+                title={'Loại: ' + t.label} onClick={() => setForm(f => (f ? { ...f, type: k } : f))}>
+                <Ic d={t.icon} size={13} />{t.label}
+              </button>
+            ))}
+          </div>
           <div className="cd-care-grid">
             <label><span>Ngày</span><input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></label>
             <label><span>Tiêu đề</span><input autoFocus value={form.title} placeholder={INTERACTION_TYPES[form.type].label} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
@@ -342,8 +368,10 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
                 <button key={k} type="button" className={form.outcome === k ? 'on' : ''} style={{ '--c': c }} onClick={() => setForm({ ...form, outcome: form.outcome === k ? '' : k })}>{lab}</button>
               ))}</div>
             </div>
-            <label><span>Hẹn chăm sóc tiếp</span><input type="date" value={form.next} onChange={e => setForm({ ...form, next: e.target.value })} /></label>
-            <label><span>Việc cần làm</span><input value={form.nextNote} placeholder="VD: Gửi phương án vật liệu 2" onChange={e => setForm({ ...form, nextNote: e.target.value })} /></label>
+            <div className="full cd-care-next">
+              <NextStepFields value={form.next} required={nextStepRequired(lead && lead.stage)} errors={formErr} idPrefix="cd-care-ns"
+                onChange={next => { setForm(f => (f ? { ...f, next } : f)); if (formErr.step || formErr.due) setFormErr({}) }} />
+            </div>
           </div>
           <div className="cd-care-foot">
             <button type="button" className="cd-cbtn" onClick={() => setForm(null)}>Hủy</button>
@@ -368,6 +396,9 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
             const sys = isSystemEntry(x)
             const t = INTERACTION_TYPES[x.type] || INTERACTION_TYPES.note
             const o = OUTCOMES[x.outcome]
+            const nextStep = x.nextStep || x.nextNote || ''
+            const dueIso = x.nextDueAt || (x.next ? String(x.next).slice(0, 10) + 'T09:00:00+07:00' : '')
+            const due = dueIso ? dueParts(dueIso) : null
             return (
               <li key={x.id} className={'cd-tl-i' + (sys ? ' sys' : '')} style={{ '--c': sys ? '#98A2B3' : t.color }}>
                 <div className="cd-tl-rail"><span className="cd-tl-ic" title={sys ? 'Log hệ thống' : t.label}><Ic d={sys ? SYS_IC : t.icon} size={14} /></span><i /></div>
@@ -390,7 +421,11 @@ export default function CdCare({ lead, me, interactions, onAddInteraction, onDel
                   )}
                   <div className="cd-tl-by">
                     {x.by}
-                    {x.next && <span className="cd-tl-next">{x.by ? ' · ' : ''}Hẹn tiếp {fmtDM(x.next)}{x.nextNote ? ': ' + x.nextNote : ''}</span>}
+                    {(nextStep || due) && (
+                      <span className="cd-tl-next" title={due ? 'Hạn ' + due.label : undefined}>
+                        {x.by ? ' · ' : ''}Bước tiếp theo: {nextStep || '—'}{due ? ' · Hạn ' + due.dateShort + ' ' + due.time : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
               </li>

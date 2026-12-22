@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -84,12 +85,38 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdListActivities", Method: "GET", Path: "/sales/leads/:id/activities", Perm: rpc.Login, Tag: tag,
 		Summary: "Lịch sử chăm sóc khách hàng, mới nhất trước", Fields: []rpc.GoField{idPath}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdAddActivity", Method: "POST", Path: "/sales/leads/:id/activities", Perm: rpc.Login, Tag: tag,
-		Summary: "Ghi một lần chăm sóc khách hàng", Fields: []rpc.GoField{idPath,
+		Summary: "Ghi một lần chăm sóc khách hàng (khách đang hoạt động: bắt buộc nextStep + nextDueAt; miễn giai đoạn kết thúc / log hệ thống)",
+		Fields: []rpc.GoField{idPath,
 			{Name: "type", In: "body", Desc: "call / meeting / site / zalo / email / quote / note"},
 			{Name: "title", In: "body", Desc: "Tiêu đề (bắt buộc)"}, {Name: "content", In: "body", Desc: "Nội dung"},
 			{Name: "date", In: "body", Desc: "Ngày yyyy-mm-dd (trống = hôm nay)"}, {Name: "outcome", In: "body", Desc: "good / neutral / bad / rỗng"},
-			{Name: "next", In: "body", Desc: "Ngày hẹn chăm sóc tiếp yyyy-mm-dd"}, {Name: "nextNote", In: "body", Desc: "Việc cần làm lần sau"},
+			{Name: "nextStep", In: "body", Desc: "Bước tiếp theo (bắt buộc với khách đang hoạt động, tối đa 200 ký tự)"},
+			{Name: "nextDueAt", In: "body", Desc: "Hạn chót bước tiếp theo: ISO 8601 (yyyy-mm-ddTHH:mm[:ss] giờ VN hoặc RFC3339), phải sau hiện tại"},
+			{Name: "next", In: "body", Desc: "Tương thích cũ: ngày hẹn chăm sóc tiếp yyyy-mm-dd (quy đổi nextDueAt 09:00 VN nếu thiếu nextDueAt)"},
+			{Name: "nextNote", In: "body", Desc: "Tương thích cũ: việc cần làm lần sau (dùng làm nextStep khi thiếu nextStep)"},
 			{Name: "by", In: "body", Desc: "Tên người ghi (trống = tên đăng nhập)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdNextStepBoard", Method: "GET", Path: "/sales/leads/next-steps", Perm: rpc.Login, Tag: tag,
+		Summary: "Khách đang hoạt động chờ việc tiếp theo: {summary: {overdue, missing}, items: [{leadId, name, projectName, stage, stageLabel, nextStep, nextDueAt, overdueDays, status}]}",
+		Fields: []rpc.GoField{
+			{Name: "filter", In: "query", Desc: "waiting (mặc định = overdue + missing) / overdue / missing"},
+			{Name: "limit", In: "query", Type: "number", Desc: "Mặc định 20, tối đa 100"},
+			{Name: "offset", In: "query", Type: "number", Desc: "Bỏ qua bao nhiêu mục đầu (mặc định 0)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdNextStepSummary", Method: "GET", Path: "/sales/leads/:id/next-step", Perm: rpc.Login, Tag: tag,
+		Summary: "Trạng thái việc tiếp theo của khách: {leadId, required, status: ok|overdue|missing, nextStep, nextDueAt, overdueDays, source}",
+		Fields:  []rpc.GoField{idPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdStageSuggestion", Method: "GET", Path: "/sales/leads/:id/stage-suggestion", Perm: rpc.Login, Tag: tag,
+		Summary: "Gợi ý bước kế tiếp theo checklist: {currentStage, currentLabel, nextStage, nextLabel, eligible, checklist: [{key, label, required, loai: auto|manual, met, evidence}], missing, snoozedUntil, updatedAt}",
+		Fields:  []rpc.GoField{idPath}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdAdvanceStage", Method: "POST", Path: "/sales/leads/:id/advance-stage", Perm: rpc.Login, Tag: tag,
+		Summary: "Chuyển giai đoạn qua gợi ý checklist (cần quyền Sửa): body {toStage, checklistAck: [key manual đã tích], note}; thiếu mục bắt buộc -> 422 CHECKLIST_INCOMPLETE kèm missing; trả {lead, suggestion}",
+		Fields: []rpc.GoField{idPath,
+			{Name: "toStage", In: "body", Desc: "Bước kế tiếp trong luồng 9 bước (bắt buộc)"},
+			{Name: "checklistAck", In: "body", Type: "array", Desc: "Các key mục manual đã tích (mục auto tính từ dữ liệu)"},
+			{Name: "note", In: "body", Desc: "Ghi chú chuyển bước, tối đa 1000 ký tự"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdExtractScope", Method: "POST", Path: "/sales/leads/:id/scope-extract", Perm: rpc.Login, Tag: tag,
+		Summary: "AI tách số liệu Phạm vi / Ngân sách / Khởi công / Diện tích sàn / Đất từ ghi chú / concept / quy mô / tối đa 10 hoạt động (không lưu DB, dùng quyền Sửa): {suggestion: {workScope, floorAreaM2, dimensions, budgetVnd, startDate, land, categories, notesKeep, warnings, evidence}, engine: gemini|rules, model, ms}",
+		Fields: []rpc.GoField{idPath,
+			{Name: "includeActivities", In: "body", Type: "boolean", Desc: "Có đưa tối đa 10 hoạt động chăm sóc gần nhất vào nguồn không (mặc định true)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdDeleteActivity", Method: "DELETE", Path: "/sales/leads/:id/activities/:actId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xoá một lần chăm sóc của khách hàng (log hệ thống không xoá được; hội thoại ghi lại gắn kèm giữ nguyên): {ok, deleted, id}",
 		Fields:  []rpc.GoField{idPath, {Name: "actId", In: "path", Desc: "Mã lần chăm sóc (số)"}}})
@@ -114,7 +141,10 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdAddTask", Method: "POST", Path: "/sales/leads/:id/tasks", Perm: rpc.Login, Tag: tag,
 		Summary: "Thêm task cho khách hàng", Fields: append([]rpc.GoField{idPath}, taskBody...)})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdUpdateTask", Method: "PATCH", Path: "/sales/tasks/:taskId", Perm: rpc.Login, Tag: tag,
-		Summary: "Sửa task (chỉ các khoá gửi lên): tick xong, hạn, người làm", Fields: append([]rpc.GoField{taskPath}, taskBody...)})
+		Summary: "Sửa task (chỉ các khoá gửi lên): tick xong, hạn, người làm; khách đang hoạt động tick xong mà không còn việc tiếp theo -> 409 NEXT_STEP_REQUIRED (gửi kèm nextStep + nextDueAt để tạo bước tiếp theo rồi hoàn thành task)",
+		Fields: append(append([]rpc.GoField{taskPath}, taskBody...),
+			rpc.GoField{Name: "nextStep", In: "body", Desc: "Bước tiếp theo tạo kèm khi done=true (tuỳ chọn, cùng nextDueAt)"},
+			rpc.GoField{Name: "nextDueAt", In: "body", Desc: "Hạn chót bước tiếp theo tạo kèm khi done=true (ISO 8601)"})})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdDeleteTask", Method: "DELETE", Path: "/sales/tasks/:taskId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xoá task", Fields: []rpc.GoField{taskPath}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "kdGetInsights", Method: "GET", Path: "/sales/leads/:id/insights", Perm: rpc.Login, Tag: tag,
@@ -290,6 +320,32 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g.PATCH("/appointments/:apptId", withParam("apptId", true, s.UpdateAppointment))
 	g.DELETE("/appointments/:apptId", withParam("apptId", false, noBody(s.DeleteAppointment)))
 	g.GET("/leads/:id/tasks", withParam("id", false, noBody(s.ListTasks)))
+	g.GET("/leads/next-steps", func(c *gin.Context) {
+		filter := c.Query("filter")
+		limit, offset := 20, 0
+		if v := c.Query("limit"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				response.Error(c, apperr.BadRequest("limit phải là số dương"))
+				return
+			}
+			limit = n
+		}
+		if v := c.Query("offset"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				response.Error(c, apperr.BadRequest("offset không hợp lệ"))
+				return
+			}
+			offset = n
+		}
+		r, err := s.ListNextStepBoard(c.Request.Context(), actor.FromGin(c), filter, limit, offset)
+		response.Result(c, r, err)
+	})
+	g.GET("/leads/:id/next-step", withParam("id", false, noBody(s.NextStepSummary)))
+	g.GET("/leads/:id/stage-suggestion", withParam("id", false, noBody(s.StageSuggestion)))
+	g.POST("/leads/:id/advance-stage", withParam("id", true, s.AdvanceStage))
+	g.POST("/leads/:id/scope-extract", withParam("id", true, s.ExtractScope))
 	g.POST("/leads/:id/tasks", withParam("id", true, s.AddTask))
 	g.PATCH("/tasks/:taskId", withParam("taskId", true, s.UpdateTask))
 	g.DELETE("/tasks/:taskId", withParam("taskId", false, noBody(s.DeleteTask)))

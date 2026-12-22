@@ -34,6 +34,9 @@ html[data-theme="dark"] .cd-profile{--pf-acc:#F0A06A; --pf-chip:var(--cd-chip); 
 .cd-profile .cd-docs-side .cd-row{font-size:14px;}
 .cd-profile .cd-gold{color:var(--pf-hand); font-weight:600;}
 .cd-profile .cd-note{font-size:13.5px; color:var(--cd-text);}
+.cd-note-block{display:flex; flex-direction:column; gap:6px; min-width:0;}
+.cd-note-h{font-size:12.5px; font-weight:700; color:var(--cd-text); line-height:1.4;}
+.cd-note-foot{font-size:11.5px; color:var(--cd-muted, var(--text-muted)); line-height:1.45;}
 .pf2-grp{display:flex; flex-direction:column; gap:8px; min-width:0;}
 .cd-profile .cd-sub-t{color:var(--cd-text3); letter-spacing:.08em; margin-top:0;}
 .cd-profile .cd-none{font-size:13.5px; color:var(--cd-muted);}

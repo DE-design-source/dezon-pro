@@ -19,7 +19,7 @@ import ConfirmDelete from './components/ConfirmDelete'
 import { useKdMap, saveKdOptionsMany, saveKdOptions } from './components/ShortlistSelect'
 import CustomerDashboard from './components/customer/CustomerDashboard'
 import { fmtD } from './components/customer/CdCare'
-import { useLeadChange, emitLeadChange } from './customerApi'
+import { useLeadChange, emitLeadChange, advanceStage } from './customerApi'
 import NotifBell from '../../components/ui/NotifBell'
 import HandoffModal from './components/HandoffModal'
 import TaskModal from './components/TaskModal'
@@ -260,6 +260,21 @@ function KinhDoanhPage() {
     const cfg = HANDOFF_CONFIG[newStage]
     /* Cột nào có cấu hình phiếu thì kéo thẻ vào (từ bất kỳ cột nào) đều hiện phiếu */
     if (cfg) setHandoff(h => ({ open: true, leadId: lead.id, stageKey: newStage, seq: h.seq + 1 }))
+  }
+  /* H2/N63: chuyển bước qua gợi ý checklist (máy chủ kiểm điều kiện, trả {lead, suggestion}).
+     Lỗi (vd 422 CHECKLIST_INCOMPLETE) trả nguyên cho StageSuggestion hiện inline, không báo alert, không đổi state. */
+  function advanceLead(id, body) {
+    const lead = leads.find(l => sameId(l.id, id))
+    if (!lead || !plEdit) return Promise.reject(new Error('Bạn không có quyền chuyển bước'))
+    const toStage = String((body && body.toStage) || '')
+    if (!toStage) return Promise.reject(new Error('Thiếu bước cần chuyển'))
+    return advanceStage(lead.id, body).then(res => {
+      const saved = res && res.lead
+      if (saved) replaceLead(kdApi.fromServer(saved))
+      emitLeadChange(lead.id, 'activities')
+      if (HANDOFF_CONFIG[toStage]) setHandoff(h => ({ open: true, leadId: lead.id, stageKey: toStage, seq: h.seq + 1 }))
+      return res
+    })
   }
 
   /* Pipeline nhà thầu: kdOptions.moiThau { mã khách: {by, at, stage, stageBy, stageAt} } (công tắc Mời thầu ở trang khách hàng) */
@@ -714,6 +729,7 @@ function KinhDoanhPage() {
             onBack={() => { delete tabLead.current[ownerOf(detailLead.id)]; setDetail(d => ({ ...d, open: false })) }}
             onEdit={plEdit ? () => openLeadModal(detailLead.id) : undefined}
             onMove={plEdit ? moveLead : undefined}
+            onAdvance={plEdit ? body => advanceLead(detailLead.id, body) : undefined}
             onSetCreated={plEdit ? d => setCreatedAt(detailLead.id, d) : undefined}
             onPatch={plEdit ? changes => patchLead(detailLead.id, changes) : undefined}
             onOpenNotif={openNotif}

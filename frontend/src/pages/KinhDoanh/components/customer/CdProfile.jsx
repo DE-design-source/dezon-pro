@@ -9,6 +9,7 @@ import DatePicker from '../../../../components/ui/DatePicker'
 import { HANDOFF_CONFIG } from '../../../../data/kinhDoanhData'
 import './profile2.css'
 import RichNote from '../RichNote'
+import ScopeBlock from './ScopeBlock'
 
 /* Khối "Hồ sơ khách hàng" dạng 2 trang (lưới tự xuống dòng):
    Trang 1 = ô số liệu dự án, hạng mục, liên hệ (SĐT / email che bớt, bấm Hiện / Ẩn), các trường của khách Phòng KD Dự Án,
@@ -100,7 +101,7 @@ function Row({ k, children }) {
 }
 
 /* readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): ẩn nút Sửa, công tắc Xác nhận Lead chỉ xem */
-export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly }) {
+export default function CdProfile({ lead: l, me, onEdit, onSetCreated, onPatch, readOnly }) {
   const [reveal, setReveal] = useState({})
   const [suaNgay, setSuaNgay] = useState(false)
   const geoMap = useKdMap('geo')
@@ -189,6 +190,7 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
         ))}
       </div>
       {l.categories?.length > 0 && <div className="cd-chips">{l.categories.map(c => <span key={c}>{c}</span>)}</div>}
+      <ScopeBlock lead={l} readOnly={readOnly} onPatch={onPatch} />
       <div className="cd-rows">
         {/* khách Phòng KD Dự Án: Chủ đầu tư -> Người phụ trách (= tên khách) -> Chức vụ -> Phòng ban phụ trách, đều bên CĐT */}
         {l.dept === 'du-an' ? (
@@ -204,8 +206,8 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
         <Row k="Địa chỉ">{l.address || '—'}</Row>
         <Row k="Google Maps">{mapUrl ? <LinkRow url={mapUrl} icon={PIN} label="link Google Maps" copy /> : '—'}</Row>
         <Row k="Facebook">{fbUrl ? <LinkRow url={fbUrl} icon={FB} label="link Facebook" copy /> : '—'}</Row>
-        <Row k="Diện tích đất">{land.area ? fmtM(land.area) + ' m²' : '—'}{land.area && land.src === 'ai' ? <em className="pf2-ai" title="Đọc từ ảnh sổ đỏ bằng AI">AI</em> : null}</Row>
-        <Row k="Dài × rộng">{land.dai || land.rong ? [land.dai ? fmtM(land.dai) : '?', land.rong ? fmtM(land.rong) : '?'].join(' × ') + ' m' : '—'}{(land.dai || land.rong) && land.src === 'ai' ? <em className="pf2-ai" title="Đọc từ ảnh sổ đỏ bằng AI">AI</em> : null}</Row>
+        <Row k="Diện tích đất">{land.area ? fmtM(land.area) + ' m²' : '—'}{land.area && land.src === 'ai' ? <em className="pf2-ai" title="AI đọc từ ảnh sổ đỏ / ghi chú">AI</em> : null}</Row>
+        <Row k="Dài × rộng">{land.dai || land.rong ? [land.dai ? fmtM(land.dai) : '?', land.rong ? fmtM(land.rong) : '?'].join(' × ') + ' m' : '—'}{(land.dai || land.rong) && land.src === 'ai' ? <em className="pf2-ai" title="AI đọc từ ảnh sổ đỏ / ghi chú">AI</em> : null}</Row>
         <Row k="Tỉnh thành">{[geo.kv, geo.tinh].filter(Boolean).join(' · ') || '—'}</Row>
         <Row k="Hoàn công">{tl.end ? fmtD(tl.end) : '—'}</Row>
         <Row k="Ngày tạo">
@@ -242,7 +244,11 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
               ? <a className="cd-file" href={mediaUrl(b.url)} target="_blank" rel="noopener noreferrer" title="Mở file BOQ"><Ic d={FILE_IC} /><span>{b.name}</span></a>
               : <div className="cd-file" title="Bản cũ chỉ lưu tên file (mô phỏng), chưa có file thật - Sửa > Nâng cao > BOQ để tải file lên"><Ic d={FILE_IC} /><span>{b.name} <em style={{ fontStyle: 'normal', fontWeight: 500, color: 'var(--cd-danger, #D92D20)' }}>· chưa tải file</em></span></div> })()}
             {l.concept && <p className="cd-note"><b>Concept:</b> {l.concept}</p>}
-            {l.notes && <div className="cd-note"><b>Ghi chú nội bộ:</b> <RichNote text={l.notes} /></div>}
+            <div className="cd-note-block">
+              <div className="cd-note-h">Ghi chú nội bộ: chỉ giữ ý không có ô riêng</div>
+              {l.notes ? <div className="cd-note"><RichNote text={l.notes} /></div> : <em className="cd-none">Chưa có ghi chú</em>}
+              <div className="cd-note-foot">Không chép lại ngân sách, diện tích, ngày khởi công (đã có ô)</div>
+            </div>
             {!l.boqFile && !l.concept && !l.notes && <em className="cd-none">Chưa có BOQ, concept hay ghi chú</em>}
             <div className="pf2-grp">
               <div className="cd-sub-t">Ảnh sổ đỏ{soImgs.length ? ' (' + soImgs.length + ')' : ''}</div>

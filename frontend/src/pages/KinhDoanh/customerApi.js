@@ -29,6 +29,25 @@ export const addTask = (id, t) => request('POST', L(id) + '/tasks', { body: t })
 export const updateTask = (taskId, patch) => request('PATCH', '/sales/tasks/' + enc(taskId), { body: patch })
 export const deleteTask = taskId => request('DELETE', '/sales/tasks/' + enc(taskId))
 
+/* ---- H1/N62: việc tiếp theo ----
+   summary: {leadId, required, status: 'ok' | 'overdue' | 'missing', nextStep, nextDueAt, overdueDays, source}
+   board: {summary: {overdue, missing}, items: [{leadId, name, projectName, stage, stageLabel, nextStep, nextDueAt, overdueDays, status}]} */
+export const getNextStepSummary = id => request('GET', L(id) + '/next-step')
+export const listNextSteps = ({ filter = 'waiting', limit = 20, offset = 0 } = {}) =>
+  request('GET', '/sales/leads/next-steps', { query: { filter, limit, offset } })
+
+/* ---- H2/N63: gợi ý chuyển bước theo checklist ----
+   getStageSuggestion -> {currentStage, currentLabel, nextStage, nextLabel, eligible,
+     checklist: [{key, label, required, loai: 'auto'|'manual', met, evidence}], missing: [key], snoozedUntil, updatedAt}
+   advanceStage(id, {toStage, checklistAck: [key manual đã tích], note}) -> {lead, suggestion}; thiếu mục bắt buộc -> 422 code CHECKLIST_INCOMPLETE */
+export const getStageSuggestion = id => request('GET', L(id) + '/stage-suggestion')
+export const advanceStage = (id, body) => request('POST', L(id) + '/advance-stage', { body })
+
+/* ---- H3/N64: Phạm vi công việc + AI tách số liệu ----
+   extractScope(id, {includeActivities}) -> {suggestion: {workScope: [key chuẩn], floorAreaM2: number|null, dimensions, categories, notesKeep, warnings: [string], evidence: [{field, text, from}]}, engine: 'gemini'|'rules', model, ms}
+   Không lưu DB; người dùng xem đề xuất, sửa rồi PATCH /sales/leads/:id (workScope / workScopeNote / floorAreaM2 / dimensions). */
+export const extractScope = (id, body) => request('POST', L(id) + '/scope-extract', { body: body || {} })
+
 /* ---- Phân tích AI (Gemini; chưa có GEMINI_API_KEY / lỗi -> máy chủ tự tính theo quy tắc, engine 'rules') ----
    insight: {engine: 'gemini'|'rules', model, generatedAt, warning,
      actions: {main: {priority, why, title, zalo}, side: [{tag, when, title, why}]},

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import './customer.css'
 import './layout2.css'
 import CdHeader from './CdHeader'
+import StageSuggestion from './StageSuggestion'
 import CdProfile from './CdProfile'
 import CdOwners from './CdOwners'
 import CdCare from './CdCare'
@@ -31,7 +32,7 @@ import TrainingDialog from './TrainingDialog'
 
 const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
-export default function CustomerDashboard({ lead: l, me, interactions, onAddInteraction, onDeleteInteraction, onBack, onEdit, onMove, onSetCreated, onOpenNotif, onPatch, readOnly }) {
+export default function CustomerDashboard({ lead: l, me, interactions, onAddInteraction, onDeleteInteraction, onBack, onEdit, onMove, onAdvance, onSetCreated, onOpenNotif, onPatch, readOnly }) {
   useEffect(() => {
     const onKey = e => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
@@ -46,16 +47,23 @@ export default function CustomerDashboard({ lead: l, me, interactions, onAddInte
   const [liveId, setLiveId] = useState(() => (lid && readLiveDraft(lid, me) ? lid : ''))
   useEffect(() => { setLiveId(lid && readLiveDraft(lid, me) ? lid : '') }, [lid]) // eslint-disable-line react-hooks/exhaustive-deps
   const trainRef = useRef(null)
+  // H2/N63: gợi ý chuyển bước (StageSuggestion tự tải); giữ nextStage cho CdHeader để bấm bước kế tiếp thì cuộn tới panel
+  const [stageSug, setStageSug] = useState(null)
   if (!l) return null
   const canAdd = !readOnly && !!onAddInteraction   // ghi tương tác / lưu bản ghi Live: máy chủ cần quyền Thêm
   const live = canAdd && liveId === lid
   const people = [...new Set([me, l.manager, l.creator, ...(l.assignees || []).map(x => x && x.name)].map(x => String(x || '').trim()).filter(Boolean))]
-  const bp = { lead: l, me, interactions: interactions || [], onAddInteraction: readOnly ? undefined : onAddInteraction, onEdit: readOnly ? undefined : onEdit, people, readOnly: !!readOnly }
+  const bp = { lead: l, me, interactions: interactions || [], onAddInteraction: readOnly ? undefined : onAddInteraction, onEdit: readOnly ? undefined : onEdit, onPatch: readOnly ? undefined : onPatch, people, readOnly: !!readOnly }
+  const sugKey = lid + '|' + String(l.stage || '')
+  const nextStage = stageSug && stageSug.key === sugKey ? stageSug.nextStage : ''
   return (
     <div className="cd cd2">
-      <CdHeader lead={l} me={me} people={people} onBack={onBack} onMove={onMove} onOpenNotif={onOpenNotif} readOnly={!!readOnly} />
-      {/* key = khách: đổi khách khi trang đang mở (bấm thông báo) thì các khối dựng lại, bỏ trạng thái của khách cũ */}
+      <CdHeader lead={l} me={me} people={people} onBack={onBack} onMove={onMove} onOpenNotif={onOpenNotif} readOnly={!!readOnly} nextStage={nextStage} />
+      {/* key = khách: đổi khách khi trang đang mở (bấm thông báo) thì các khối dựng lại, bỏ trạng thái của khách cũ.
+          Khối gợi ý chuyển bước nằm trong cùng .cd-grid để thẳng mép với hàng 3 cột bên dưới. */}
       <div className="cd-grid" key={String(l.id)}>
+        <StageSuggestion key={sugKey} lead={l} me={me} readOnly={!!readOnly} onAdvance={readOnly ? undefined : onAdvance}
+          onSuggestion={s => setStageSug(s ? { key: sugKey, nextStage: s.nextStage ? String(s.nextStage) : '' } : null)} />
         <div className="cd-col cd-col-main">
           <div className="cd-pair">
             <CdProfile {...bp} onSetCreated={readOnly ? undefined : onSetCreated} />

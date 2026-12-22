@@ -140,6 +140,12 @@ func TestSetTaskDone(t *testing.T) {
 	ctx, admin := ctxAs("admin", "ct-1")
 	l1 := newLead(t, s, ctx, omap.Of("name", "Anh Ninh"))
 	l2 := newLead(t, s, ctx, omap.Of("name", "Chị Hà"))
+	// H1: khách đang hoạt động cần còn việc tiếp theo mới tick xong task được
+	for _, lid := range []float64{l1, l2} {
+		if _, err := s.AddAppointment(ctx, admin, lid, omap.Of("date", "2026-12-10", "start", "09:00", "title", "Gặp lại")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	id := calTask(t, f, l1, "2026-12-10", false, "u-admin", []any{})
 	id2 := calTask(t, f, l2, "2026-12-10", false, "u-admin", []any{})
 	row := f.tasks[jsval.ToNumber(id)]
@@ -217,7 +223,7 @@ func TestMyTasksDB(t *testing.T) {
 	sb, ctxB, adminB, _ := svcOf(ctB)
 
 	lead := func(s *Service, ctx context.Context, a *actor.Actor, name string) float64 {
-		l, err := s.CreateLead(ctx, a, omap.Of("name", name))
+		l, err := s.CreateLead(ctx, a, omap.Of("name", name, "stage", "spam"))
 		if err != nil {
 			t.Fatal(err)
 		}
