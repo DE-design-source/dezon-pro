@@ -40,6 +40,8 @@ type Deps struct {
 	NewCompany contracts.NewCompanyDefaulter
 	// DezonShare (module access): đặt chia sẻ dữ liệu Dezon theo gói hạng mục khi đăng ký tự phục vụ; nil -> không đặt.
 	DezonShare contracts.DezonShareSetter
+	// SupplierAssigner (module access): nhà cung cấp trong kho Dezon chỉ định cho từng tài khoản của công ty nhà cung cấp (service_supplier.go).
+	SupplierAssigner contracts.SupplierAssigner
 }
 
 // Service: nghiệp vụ công ty.
@@ -63,6 +65,7 @@ type Service struct {
 	newCompany contracts.NewCompanyDefaulter
 	ceiling    contracts.CompanyCeilingSetter
 	dezonShare contracts.DezonShareSetter
+	assigner   contracts.SupplierAssigner
 	// catalog (materials): bỏ danh mục đệm khi đổi dung_sp_dezon; nil -> không làm gì (danh mục tự làm mới sau 5 phút)
 	catalog contracts.CatalogCacheClearer
 
@@ -77,7 +80,7 @@ var _ contracts.CompanyReader = (*Service)(nil)
 func New(d Deps) *Service {
 	return &Service{repo: newPgRepo(d.DB), db: d.DB, cfg: d.Cfg, creator: d.UserCreator, fmtUser: d.UserFormatter,
 		auditor: d.Auditor, now: time.Now, admins: d.Admins, newCompany: d.NewCompany, ceiling: d.Ceiling,
-		dezonShare: d.DezonShare}
+		dezonShare: d.DezonShare, assigner: d.SupplierAssigner}
 }
 
 // SetNewCompanyDefaulter: nối trong MODULE WIRING (module settings dựng sau companies) - gói theo hạng mục cho đăng ký tự phục vụ.

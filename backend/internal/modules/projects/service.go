@@ -278,6 +278,9 @@ func (s *Service) DeleteProject(ctx context.Context, maDA any) (*omap.Map, error
 				return err
 			}
 		}
+		if err := s.xoaDaReview(ctx, maDA); err != nil { // dòng duyệt lên Danh sách dự án (project_reviews.go)
+			return err
+		}
 		if err := s.repo.DeleteLines(ctx, maDA); err != nil {
 			return err
 		}

@@ -104,6 +104,12 @@
 > `boc` = danh mục sản phẩm của Bóc tách; khoá thiếu = true. Tắt cả hai = máy chủ coi dòng kho chung như thương hiệu `hidden`; sản phẩm của
 > chính công ty nhận luôn hiện. Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy. `infra/db/schema.sql` sinh lại bằng
 > `pg_dump --schema-only` của `qspro_gotest` (chỉ khác phần cột mới).
+> Cập nhật 2026-12-21 (0101): `dezon_shares` thêm `is_on_dashboard` (`hien_bang_dk`, boolean not null, mặc định false) - dự án Dezon được chia sẻ
+> hiện cả ở Bảng điều khiển của công ty nhận; false = chỉ ở Danh sách dự án. Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy.
+> Cập nhật 2026-12-21 (0102): `dezon_shares` thêm `own_suppliers` (`nha_cung_cap_rieng`, `text[]` not null, mặc định `{}`) - tên nhà cung cấp ghi trên
+> sản phẩm của công ty chính (`products.supplier_name`) được chỉ định cho công ty nhà cung cấp: công ty đó thấy các sản phẩm này đủ giá ở mọi nơi,
+> chỉ xem, không sao chép, không bị trần của loại công ty ẩn; hàng cùng thương hiệu của nhà cung cấp khác không đổi. Dòng chỉ để giữ `own_suppliers` có `project_parts` = `{}`, máy chủ coi như chưa có dòng (đúng trần).
+> Đã chạy trên `qspro_gotest`; `qspro_en2`, production chưa chạy.
 > Cập nhật 2026-12-18 (0100): bảng mới `dezon_reviews` (`duyet_dezon`, thuộc công ty TẠO, có trong `TenantTables`) - duyệt lên kho Dezon:
 > sản phẩm / nhà cung cấp của công ty không phải công ty chính chỉ super duyệt; duyệt xong chép sang công ty chính. Cột `kind` (`loai`: `sp` | `ncc`),
 > `ref_key` (`khoa`: id sản phẩm dạng chữ / tên nhà cung cấp chuẩn hoá), `ref_name` (`ten`), `status` (`trang_thai`: `pending` | `approved` | `rejected`,
@@ -111,6 +117,12 @@
 > (`ma_dezon`: bản chép ở công ty chính). Một dòng / (công ty, loại, khoá) (`uq_dezon_reviews_company_id_kind_ref_key`), index
 > `idx_dezon_reviews_company_id_kind_status`, xoá công ty thì xoá theo (CASCADE). Đã chạy trên `qspro_gotest`, `qspro_en2`; production chưa chạy.
 > `infra/db/schema.sql` sinh lại bằng `pg_dump --schema-only` của `qspro_gotest` (chỉ khác phần bảng mới).
+> Cập nhật 2026-12-21 (0103, N63): `dezon_reviews.kind` (`loai`) nhận thêm `da` (dự án xin lên Danh sách dự án: `ref_key` = mã dự án, `ref_name` = tên
+> dự án); chỉ đổi CHECK `ck_dezon_reviews_kind`, không thêm cột. Production chưa chạy.
+> Cập nhật 2026-12-21 (0104, N62): bảng mới `user_dezon_suppliers` (`chi_dinh_ncc`, có trong `TenantTables`) - nhà cung cấp trong kho công ty chính
+> được chỉ định cho TỪNG TÀI KHOẢN của công ty nhà cung cấp, thay `dezon_shares.own_suppliers` (0102, theo cả công ty). Migration chép danh sách đang có
+> của mỗi công ty sang mọi tài khoản của công ty đó (trừ super); cột `own_suppliers` giữ nguyên dữ liệu nhưng server không đọc, không ghi nữa, bỏ ở lần
+> phát hành sau. Tối đa 1 dòng / tài khoản, xoá công ty / tài khoản thì xoá theo (CASCADE); không có dòng = không được chỉ định. Production chưa chạy.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -124,7 +136,8 @@
 | Công ty, tài khoản | `access_roles` (`phan_quyen_vai_tro`) | Vai trò tự tạo dùng chung mọi công ty (0088) | 0 | không theo công ty (chỉ super, `NoScope`) |
 | Công ty, tài khoản | `dezon_shares` (`chia_se_dezon`) | Dữ liệu của công ty chính được chia sẻ (chỉ xem) cho công ty khác (0095) | 0 | `company_id` (công ty nhận) |
 | Công ty, tài khoản | `user_product_scopes` (`pham_vi_san_pham`) | Phạm vi Danh sách sản phẩm của tài khoản nhân viên (0097, N60) | 0 | trực tiếp: `company_id` -> `companies` |
-| Công ty, tài khoản | `dezon_reviews` (`duyet_dezon`) | Duyệt sản phẩm / nhà cung cấp của công ty con lên kho Dezon (0100) | 0 | trực tiếp: `company_id` -> `companies` (công ty tạo) |
+| Công ty, tài khoản | `user_dezon_suppliers` (`chi_dinh_ncc`) | Nhà cung cấp trong kho công ty chính được chỉ định cho tài khoản nhà cung cấp (0104, N62) | 0 | trực tiếp: `company_id` -> `companies` |
+| Công ty, tài khoản | `dezon_reviews` (`duyet_dezon`) | Duyệt sản phẩm / nhà cung cấp của công ty con lên kho Dezon (0100), duyệt dự án lên Danh sách dự án (0103) | 0 | trực tiếp: `company_id` -> `companies` (công ty tạo) |
 | Công ty, tài khoản | `user_sessions` (`phien_dang_nhap`) | Phiên đăng nhập: 1 dòng / lần đăng nhập, token mang id (M1.2) | 0 | xuyên công ty (chỉ truy cập `NoScope`); công ty = công ty của `users` |
 | Nhật ký, thông báo | `audit_logs` (`audit_log`) | Nhật ký thao tác (chỉ thêm) | 2933 | `company_id` (tham chiếu mềm, không khoá ngoại) |
 | Nhật ký, thông báo | `notifications` (`notifications`) | Thông báo cho từng user | 24 | trực tiếp: `company_id` -> `companies` |
@@ -205,8 +218,10 @@ erDiagram
     access_roles ||--o{ users : "custom_role_id RESTRICT"
     companies ||--o| dezon_shares : "company_id CASCADE"
     companies ||--o{ user_product_scopes : "company_id CASCADE"
+    companies ||--o{ user_dezon_suppliers : "company_id CASCADE"
     companies ||--o{ dezon_reviews : "company_id CASCADE"
     users ||--o| user_product_scopes : "user_id CASCADE"
+    users ||--o| user_dezon_suppliers : "user_id CASCADE"
     users ||--o{ work_item_histories : "changed_by_id SET NULL"
     companies ||--o{ work_item_histories : "company_id CASCADE"
     companies ||--o{ work_items : "company_id CASCADE"
@@ -370,6 +385,9 @@ module khác đọc qua `contracts.DezonShareReader`. Không có dòng = dự á
 | `updated_by` | text | có |  |
 | `updated_at` | timestamp with time zone | không | now() |
 | `catalog_places` | jsonb | không (0098) | '{"boc": true, "sanpham": true}'::jsonb |
+| `place_brand_levels` | jsonb | không (0099) | '{}'::jsonb |
+| `is_on_dashboard` | boolean | không (0101) | false |
+| `own_suppliers` | text[] | không (0102; không còn dùng từ 0104) | '{}'::text[] |
 
 ### `user_product_scopes` (`pham_vi_san_pham`)
 
@@ -395,6 +413,28 @@ Không có dòng = `all` + `true`; đọc lọc theo cả `company_id` và `user
 | `updated_by` | text | có |  |
 | `updated_at` | timestamp with time zone | không | now() |
 
+### `user_dezon_suppliers` (`chi_dinh_ncc`)
+
+Nhà cung cấp trong kho công ty chính được chỉ định cho 1 tài khoản của công ty nhà cung cấp (migration 0104, N62): tài khoản đó xem đủ sản phẩm có
+`products.supplier_name` thuộc `supplier_names`, tài khoản khác cùng công ty không thấy theo. Chỉ super đặt
+(`PUT /api/v1/supplier-accounts/:id/accounts/:userId/suppliers`, module companies gọi `contracts.SupplierAssigner` của access); module khác đọc qua
+`contracts.DezonShareReader` (`OwnNcc`). Không có dòng = không được chỉ định; dòng của công ty cũ (tài khoản đã chuyển công ty) bị bỏ qua.
+
+- FK `fk_user_dezon_suppliers_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_user_dezon_suppliers_user_id`: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- PK `pk_user_dezon_suppliers`: `PRIMARY KEY (id)`
+- UNIQUE `uq_user_dezon_suppliers_user_id`: `UNIQUE (user_id)`
+- INDEX `idx_user_dezon_suppliers_company_id`: `(company_id)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | uuid | không | gen_random_uuid() |
+| `company_id` | uuid | không |  |
+| `user_id` | uuid | không |  |
+| `supplier_names` | text[] | không | '{}'::text[] |
+| `updated_by` | text | có |  |
+| `updated_at` | timestamp with time zone | không | now() |
+
 ### `dezon_reviews` (`duyet_dezon`)
 
 Duyệt lên kho Dezon (migration 0100): sản phẩm (`sp`) và nhà cung cấp (`ncc`) do công ty KHÔNG phải công ty chính tạo chỉ super duyệt / từ chối
@@ -403,7 +443,11 @@ Duyệt lên kho Dezon (migration 0100): sản phẩm (`sp`) và nhà cung cấp
 gỡ bản chép. Công ty con sửa lại -> `pending`, xoá `note`. Route: `GET /api/v1/product-reviews`, `POST /api/v1/product-reviews/reject`,
 `POST /api/v1/product-approvals` (materials), `GET /api/v1/supplier-reviews`, `POST /api/v1/supplier-reviews/resolve` (projects).
 
-- CHECK `ck_dezon_reviews_kind`: `CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text])))`
+Dự án (`da`, migration 0103, N63): `ref_key` = mã dự án, `ref_name` = tên dự án. Công ty bấm Gửi duyệt mới có dòng; super duyệt thì mọi công ty xem
+được ở Danh sách dự án (không có khách hàng và giá), không chép sang công ty chính. Route: `POST` / `DELETE /api/v1/projects/:id/list-request`,
+`GET /api/v1/project-reviews`, `POST /api/v1/project-reviews/resolve` (projects). Quy trình: [QT-19](../../03-san-pham/flows/QT-19-duyet-du-an-len-danh-sach.md).
+
+- CHECK `ck_dezon_reviews_kind`: `CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text, 'da'::text])))`
 - CHECK `ck_dezon_reviews_status`: `CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))`
 - FK `fk_dezon_reviews_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
 - PK `pk_dezon_reviews`: `PRIMARY KEY (id)`

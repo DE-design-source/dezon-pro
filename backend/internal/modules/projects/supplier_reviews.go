@@ -139,15 +139,20 @@ func (r *pgRepo) UserIDByName(ctx context.Context, congTy any, username string) 
 
 // dzRvErr: chưa chạy migration 0100 -> báo đúng nguyên nhân; lỗi khác trả nguyên.
 func dzRvErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	m := err.Error()
-	if (strings.Contains(m, "dezon_reviews") || strings.Contains(m, tblDuyetDz)) &&
-		(strings.Contains(m, "does not exist") || strings.Contains(m, "không có bảng") || strings.Contains(m, "Không có bảng")) {
+	if dzRvThieuBang(err) {
 		return apperr.New("Chưa có bảng duyệt kho Dezon (migration 0100_dezon_reviews). " + apperr.HDMig)
 	}
 	return err
+}
+
+// dzRvThieuBang: lỗi do chưa có bảng duyet_dezon (chưa chạy migration 0100).
+func dzRvThieuBang(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	return (strings.Contains(m, "dezon_reviews") || strings.Contains(m, tblDuyetDz)) &&
+		(strings.Contains(m, "does not exist") || strings.Contains(m, "không có bảng") || strings.Contains(m, "Không có bảng"))
 }
 
 // ───────────── so bản cũ / mới (hàm thuần) ─────────────

@@ -48,3 +48,21 @@ func TestNccDezonGhepTheoNoi(t *testing.T) {
 		}
 	}
 }
+
+// Tài khoản được chỉ định nhà cung cấp trong kho Dezon (OwnNcc): thấy logo / hồ sơ của thương hiệu và tên nhà cung cấp thuộc phần đó dù
+// nơi "ncc" Ẩn; mục khác vẫn bị bỏ.
+func TestNccDezonGhepChiDinh(t *testing.T) {
+	r := nccFixture(t, true)
+	sh := &contracts.DezonShare{MainID: "dz", BrandDefault: "hidden", SpNoi: map[string]bool{"sanpham": false, "boc": false},
+		OwnNcc: []string{"moi"}, OwnBrands: []string{"INAX"}}
+	out, err := New(Deps{Repo: r, Share: &nccShare{sh: sh}}).GetProjData(nccCtx("c1"), "__cty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := njs(out.Val("nccLogo")); got != `{"TOTO":"own.png","Inax":"inax.png"}` {
+		t.Errorf("nccLogo %s", got)
+	}
+	if got := njs(out.Val("nccInfo")); got != `{"Toto":{"gioiThieu":"của mình"},"Moi":{"taoTay":true,"gioiThieu":"tạo tay"}}` {
+		t.Errorf("nccInfo %s", got)
+	}
+}

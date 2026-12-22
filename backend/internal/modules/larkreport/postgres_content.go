@@ -14,14 +14,20 @@ import (
 	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/tenant"
 )
 
 // pgContent: đọc dữ liệu 1 công ty cho thẻ Lark. Job chạy không có ngữ cảnh công ty -> mọi truy vấn NoScope + lọc
 // cong_ty_id tường minh (bảng con du_an_data / db_bao_gia lọc qua cột ảo cong_ty_id của bảng cha).
-type pgContent struct{ db *database.DB }
+type pgContent struct {
+	db    *database.DB
+	share contracts.DezonShareReader // mức sản phẩm kho chung Dezon với công ty của kênh; nil = không ẩn
+}
 
 // NewContentRepo: ContentRepo đọc PostgreSQL qua tầng database.
-func NewContentRepo(db *database.DB) ContentRepo { return &pgContent{db: db} }
+func NewContentRepo(db *database.DB, share contracts.DezonShareReader) ContentRepo {
+	return &pgContent{db: db, share: share}
+}
 
 func (r *pgContent) sel(ctx context.Context, tbl, cols, filter, order string) ([]*omap.Map, error) {
 	return r.db.Select(ctx, tbl, database.SelectOpt{Select: cols, Filter: filter, Order: order, NoScope: true})
@@ -918,7 +924,7 @@ func (r *pgContent) ProjectProducts(ctx context.Context, companyID string, from,
 }
 
 // contentProdIdx: sản phẩm còn tồn tại mà dòng bóc tách của công ty có thể trỏ tới: của công ty trước, rồi kho chung Dezon
-// (nếu công ty được dùng, bỏ bản bị sản phẩm riêng đè); tra theo id, mã (không phân biệt hoa thường), tên.
+// (nếu công ty được dùng, bỏ bản bị sản phẩm riêng đè và bản ở mức Ẩn với công ty); tra theo id, mã (không phân biệt hoa thường), tên.
 // byID của bản kho chung bị đè trỏ sang bản riêng đè nó (danh mục giao diện chỉ hiện bản riêng).
 type contentProdIdx struct {
 	byID           map[string]*omap.Map
@@ -938,17 +944,25 @@ func (r *pgContent) prodIndex(ctx context.Context, companyID string) (*contentPr
 		return nil, err
 	}
 	var shared []*omap.Map
+	var sh *contracts.DezonShare
 	if dz != "" {
+		if r.share != nil { // mức theo công ty của kênh, không theo phiên (super xem kênh công ty khác, job không có phiên);
+			// ctx không có UID: chỉ định nhà cung cấp là hợp của mọi tài khoản công ty
+			if sh, err = r.share.ShareOf(tenant.With(ctx, tenant.Ctx{CongTyID: companyID})); err != nil {
+				return nil, err
+			}
+		}
 		if shared, err = r.sel(ctx, "db_san_pham", contentProdCols, contentCo(dz), "id.asc"); err != nil {
 			return nil, err
 		}
 	}
-	return newContentProdIdx(own, shared), nil
+	return newContentProdIdx(own, shared, sh), nil
 }
 
 // newContentProdIdx: lập chỉ mục từ sản phẩm của công ty (own) và kho chung (shared). Bản kho chung bị đè theo đúng luật
 // materials.ghepKhoChung (khoaBienThe + biDe): cùng mã + 4 trục, thêm kích thước khi bản kho chung có trục kích thước.
-func newContentProdIdx(own, shared []*omap.Map) *contentProdIdx {
+// Bản kho chung ở mức Ẩn với công ty (sh) bị bỏ, trừ khi có bản riêng đè (id vẫn trỏ sang bản riêng).
+func newContentProdIdx(own, shared []*omap.Map, sh *contracts.DezonShare) *contentProdIdx {
 	ix := &contentProdIdx{byID: map[string]*omap.Map{}, byCode: map[string][]*omap.Map{}, byName: map[string][]*omap.Map{}}
 	add := func(x *omap.Map) {
 		ix.byID[contentStr(x.Val("id"))] = x
@@ -968,6 +982,9 @@ func newContentProdIdx(own, shared []*omap.Map) *contentProdIdx {
 	for _, x := range shared {
 		if p := contentOverrider(has[contentVariantKey(x)], x); p != nil {
 			ix.byID[contentStr(x.Val("id"))] = p
+			continue
+		}
+		if sh.ProductLevelOf(contentStr(x.Val("thuong_hieu")), contentStr(x.Val("nha_cung_cap"))) == "hidden" {
 			continue
 		}
 		add(x)

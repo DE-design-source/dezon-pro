@@ -39,7 +39,7 @@ export function newCompanyPkg(sys, loai) {
 /* Hạng mục đã có gói riêng (tính năng / giới hạn người dùng) */
 export const hasTypePkg = (sys, loai) => isPkg(typeOf(sys, loai))
 
-/* Trần quyền (grants) của công ty mới thuộc hạng mục loai: trần riêng của loại; null = theo gói tính năng (trần quyền chung đã bỏ) */
+/* Trần quyền (grants) của công ty mới thuộc hạng mục loai: trần riêng của loại; null = mặc định chung (trần quyền chung đã bỏ) */
 export function newCompanyQuyen(sys, loai) {
   const t = typeOf(sys, loai)
   return t && isObj(t.quyen) ? t.quyen : null
@@ -56,17 +56,21 @@ export function typeQuyenMap(nc) {
   return out
 }
 
-/* Tính năng riêng theo loại (hộp TypeFeatureDlg): theoLoai[loai].tinhNang (phân hệ) và .dungSpDezon (kho SP Dezon, boolean;
-   thiếu = không đặt riêng, công ty mới không dùng kho SP Dezon) */
-export const hasTypeFeat = (sys, loai) => { const t = typeOf(sys, loai); return !!t && (t.tinhNang != null || t.dungSpDezon != null) }
+/* Kho SP Dezon theo loại (công tắc ở hộp TypeShareDlg): theoLoai[loai].dungSpDezon, boolean; thiếu = công ty mới không dùng kho SP Dezon */
 export function newCompanySp(sys, loai) { const t = typeOf(sys, loai); return !!t && t.dungSpDezon === true }
 
 /* Chia sẻ Dezon mặc định theo loại (hộp TypeShareDlg): theoLoai[loai].chiaSe, cùng dạng thân PUT /companies/:id/dezon-share; null = chưa đặt */
 export function newCompanyShare(sys, loai) { const t = typeOf(sys, loai); return t && isObj(t.chiaSe) ? t.chiaSe : null }
 export const hasTypeShare = (sys, loai) => !!newCompanyShare(sys, loai)
 
-/* Giới hạn người dùng của gói chung (newCompany.gioiHanUser), 0 = chưa đặt */
-export function ncLimit(nc) { const n = nc ? Math.round(Number(nc.gioiHanUser)) : 0; return n > 0 ? n : 0 }
+/* Patch bỏ danh sách phân hệ riêng cũ của loại (theoLoai[loai].tinhNang, hộp Tính năng công ty mới đã bỏ 2026-12-21: phân hệ suy từ trần
+   quyền), kèm giới hạn người dùng đã chép từ gói chung lúc lưu danh sách đó */
+export function dropTypeFeat(nc, loai) {
+  const lim = nc ? Math.round(Number(nc.gioiHanUser)) : 0
+  const patch = { tinhNang: undefined }
+  if (lim > 0 && Math.round(Number(typeNc(nc, loai).gioiHanUser)) === lim) patch.gioiHanUser = undefined
+  return patch
+}
 
 /* newCompany sau khi đổi các khoá của theoLoai[loai] theo patch ({khoá: giá trị}, undefined = xoá khoá); giữ mọi khoá khác.
    theoLoai[loai] / theoLoai rỗng thì bỏ; trả null khi newCompany rỗng (saveSysDefault(null) = xoá mục) */
@@ -83,7 +87,7 @@ export function patchTypeNc(nc, loai, patch) {
 }
 
 /* Bản đang lưu của theoLoai[loai] (object, có thể rỗng) */
-export function typeNc(nc, loai) { const tl = isObj(nc) && isObj(nc.theoLoai) ? nc.theoLoai : {}; return isObj(tl[loai]) ? tl[loai] : {} }
+function typeNc(nc, loai) { const tl = isObj(nc) && isObj(nc.theoLoai) ? nc.theoLoai : {}; return isObj(tl[loai]) ? tl[loai] : {} }
 
 /* Nhóm quyền phòng ban = vai trò tự tạo cấp Nhân viên */
 export const staffRoles = roles => (roles || []).filter(r => r.baseRole === 'staff')

@@ -647,3 +647,4 @@ html[data-theme="dark"] .qsa-ud-chip i.hid{color:var(--finance);}
 .qsa-rv-bar{display:flex; align-items:center; gap:8px; padding:6px 10px 10px; border-bottom:1px solid var(--border); flex-wrap:wrap;}
 .qsa-rv-all{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:var(--text-muted); margin-right:auto; cursor:pointer;}
 .qsa-badge.qsa-rv-dz{background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsa-rv-note{color:var(--text-muted); font-size:12px; margin:0; padding:6px 10px 8px;}

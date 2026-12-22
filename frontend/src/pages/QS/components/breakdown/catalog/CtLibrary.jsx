@@ -1,6 +1,7 @@
 import Icon from '../../../../../components/ui/Icon'
 import { money } from '../../../lib/format.js'
 import { nodeName } from '../../../lib/tree.js'
+import { ctAn_, ctOf_ } from '../../../lib/phantho.js'
 import { ctLibDg_, ctDa_, ctProdOf_, ptLoaiNgan_ } from './catalogModel'
 import { setF } from './filterStore'
 import { useQsItem } from '../../../state/qsAccess'
@@ -41,7 +42,7 @@ export default function CtLibrary({ secs, node, lines, col, onAdd, onOpenCt, act
                   <div className="qs-bdc-ctit-nm" title={String(a[0]).replace(/\n/g, ' ')}>{String(a[0]).split('\n')[0]}</div>
                   <div className="qs-bdc-ctit-meta">
                     <span className="qs-bdc-ctit-dvt">{a[1] || ''}</span>
-                    {coGia && <span className="qs-bdc-ctit-dg">{dg ? money(dg) + ' đ' : '—'}</span>}
+                    {coGia && !ctAn_(ctOf_(a), 'dg') && <span className="qs-bdc-ctit-dg">{dg ? money(dg) + ' đ' : '—'}</span>}
                     {da && <span className="qs-bdc-ctit-da" title="Đã có trong bảng bóc tách">✓ đã thêm</span>}
                   </div>
                   <button className="qs-bd-add" title="Thêm vào bảng bóc tách" onClick={e => { e.stopPropagation(); onAdd(ctProdOf_(sec, a)) }}><Icon name="plus" size={14} /></button>

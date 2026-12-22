@@ -11,6 +11,7 @@ import (
 type DezonShare struct {
 	MainID       any               // id công ty chính
 	Projects     string            // "none" | "all" | "selected"
+	Unset        bool              // công ty chưa ai cấu hình chia sẻ và loại công ty không có trần: "none" chỉ là mặc định, không phải bị tắt
 	ProjectCodes []string          // khi Projects = "selected"
 	Parts        map[string]bool   // gia, von, khach, boc, anh, taiLieu
 	BrandDefault string            // "hidden" | "view" | "price"
@@ -19,6 +20,23 @@ type DezonShare struct {
 	// BrandNoi: mức thương hiệu riêng theo nơi (migration 0099): "ncc" (tab Nhà cung cấp), "sanpham", "boc". Thiếu nơi = theo
 	// BrandDefault / BrandLevels chung.
 	BrandNoi map[string]PlaceLevels
+	// ProjectDash: dự án Dezon hiện cả ở Bảng điều khiển (migration 0101); false = chỉ ở Danh sách dự án.
+	ProjectDash bool
+	// OwnNcc: tên nhà cung cấp ghi trên sản phẩm kho công ty chính được CHỈ ĐỊNH cho TÀI KHOẢN đang gọi (bảng user_dezon_suppliers,
+	// migration 0104, N62); super đang xem như công ty, Mod, ctx không có người (job): hợp mọi tài khoản của công ty. Kết quả đã áp
+	// OwnNcc không được nhớ theo công ty. Sản phẩm của các tên này luôn ở mức "price" tại mọi nơi, không theo trần / mức thương hiệu /
+	// nơi tắt. Rỗng = không chỉ định.
+	OwnNcc []string
+	// OwnBrands: thương hiệu có trên các sản phẩm đó; chỉ để hiện tên, logo, hồ sơ, bảng màu. KHÔNG dùng để lọc sản phẩm: cùng
+	// thương hiệu có thể còn hàng của nhà cung cấp khác.
+	OwnBrands []string
+	// Ncc: công ty là loại nhà cung cấp (chỉ định theo từng tài khoản): tài khoản chưa được chỉ định cũng phải chịu mức Ẩn ở những nơi
+	// công ty loại khác được miễn (bảng màu sơn), không thì đồng nghiệp thấy nhiều hơn người được chỉ định.
+	Ncc bool
+	// Peer: DỰ ÁN CHUNG (N63, projects/shared_peer.go): dự án của công ty KHÁC (không phải công ty chính) đã được Dezon Pro duyệt lên
+	// Danh sách dự án; MainID là công ty sở hữu. Chỉ tên, ảnh, khu vực, sản phẩm, nhà cung cấp: nơi đọc phải bỏ thêm giá, ghi chú, dữ
+	// liệu tự do mà Parts không nói tới. Chỉ có ở cấu hình SharedProject trả về, ShareOf không bao giờ đặt.
+	Peer bool
 }
 
 // Nơi xem thương hiệu Dezon.
@@ -64,13 +82,58 @@ func (s *DezonShare) LevelAt(place, brand string) string {
 	return pl.Default
 }
 
-// ProductLevel: mức máy chủ áp cho dòng kho chung của thương hiệu brand (GET /products dùng chung cho Danh sách sản phẩm và
-// Bóc tách) = mức cao hơn giữa hai nơi; giao diện tự cắt tiếp theo từng nơi.
+// ProductLevel: mức máy chủ áp cho dòng kho chung của thương hiệu brand (GET /products dùng chung cho Danh sách sản phẩm,
+// Bóc tách và tab Nhà cung cấp) = mức cao nhất của các nơi; giao diện tự cắt tiếp theo từng nơi. Nơi "ncc" chỉ tính khi có cấu hình
+// riêng (BrandNoi): chưa đặt thì như trước, tắt cả hai nơi kia là không gửi dòng nào.
 func (s *DezonShare) ProductLevel(brand string) string {
 	if s == nil {
 		return "price"
 	}
-	return maxLevel(s.LevelAt("sanpham", brand), s.LevelAt("boc", brand))
+	lv := maxLevel(s.LevelAt("sanpham", brand), s.LevelAt("boc", brand))
+	if _, ok := s.BrandNoi["ncc"]; ok {
+		lv = maxLevel(lv, s.LevelAt("ncc", brand))
+	}
+	return lv
+}
+
+// OwnProduct: sản phẩm kho chung ghi nhà cung cấp ncc có thuộc phần được chỉ định cho người gọi không (so tên như BrandLevel).
+func (s *DezonShare) OwnProduct(ncc string) bool {
+	return s != nil && hasKey(s.OwnNcc, ncc)
+}
+
+// OwnBrand: brand là thương hiệu (hoặc tên nhà cung cấp) của phần được chỉ định: được hiện tên, logo, hồ sơ.
+func (s *DezonShare) OwnBrand(brand string) bool {
+	return s != nil && (hasKey(s.OwnBrands, brand) || hasKey(s.OwnNcc, brand))
+}
+
+// LevelAtOf: mức của MỘT SẢN PHẨM kho chung (thương hiệu brand, nhà cung cấp ncc) ở nơi place: phần được chỉ định -> "price",
+// còn lại như LevelAt.
+func (s *DezonShare) LevelAtOf(place, brand, ncc string) string {
+	if s.OwnProduct(ncc) {
+		return "price"
+	}
+	return s.LevelAt(place, brand)
+}
+
+// ProductLevelOf: như ProductLevel nhưng cho một sản phẩm cụ thể (tính cả phần được chỉ định). Lọc sản phẩm phải dùng hàm này.
+func (s *DezonShare) ProductLevelOf(brand, ncc string) string {
+	if s.OwnProduct(ncc) {
+		return "price"
+	}
+	return s.ProductLevel(brand)
+}
+
+func hasKey(list []string, name string) bool {
+	k := brandKey(name)
+	if k == "" {
+		return false
+	}
+	for _, n := range list {
+		if brandKey(n) == k {
+			return true
+		}
+	}
+	return false
 }
 
 // SpAt: sản phẩm kho chung Dezon có hiện ở nơi place ("sanpham" | "boc") không; nil hoặc thiếu khoá -> true (như trước 0098).
@@ -139,7 +202,7 @@ func brandKey(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(norm.NFC.String(s)), " "))
 }
 
-// DezonShareReader: đọc cấu hình cho công ty của phiên (tenant.TenantID(ctx)). nil, nil = không có công ty chính, công ty của phiên
+// DezonShareReader: đọc cấu hình cho công ty của phiên (tenant.TenantID(ctx)), riêng OwnNcc / OwnBrands theo người trong ctx. nil, nil = không có công ty chính, công ty của phiên
 // là công ty chính, hoặc không có công ty (super chưa chọn). Gọi TRƯỚC khi đổi công ty trong ctx (đọc công ty hiện hành).
 type DezonShareReader interface {
 	ShareOf(ctx context.Context) (*DezonShare, error)

@@ -6,13 +6,13 @@ import { expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/acce
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { saveSysDefault, getSysDefaults, useSysDefaults } from '../../../../services/systemDefaultsService'
 import { CT_GROUPS, ctType, ctTypeTen, useCompanyTypes, customTypes, saveCompanyTypes, typeOverrides } from '../../lib/companyTypes'
-import { newCompanyPkg, newCompanyQuyen, hasTypeQuyen } from './platformUtil'
+import { newCompanyPkg, newCompanyQuyen, hasTypeQuyen, patchTypeNc, dropTypeFeat } from './platformUtil'
 import TypePicker from './TypePicker'
 import TypeAddDlg from './TypeAddDlg'
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
 
-/* Bản đang lưu của hạng mục loai: own = có trần riêng; không có thì công ty loại đó nhận quyền theo gói tính năng */
+/* Bản đang lưu của hạng mục loai: own = có trần riêng; không có thì công ty loại đó nhận quyền mặc định chung */
 function stored(loai, cat) {
   const sys = getSysDefaults()
   if (!hasTypeQuyen(sys, loai)) return { own: false, acc: null }
@@ -23,8 +23,9 @@ const LOAI_DAU = CT_GROUPS[0].items[0][0]
 
 /* Hộp "Trần quyền công ty mới" (khối Quyền truy cập mặc định, chỉ super): tập quyền điền sẵn ở bước Phân quyền của form Tạo công ty
    và áp cho công ty tự đăng ký. Trần quyền đặt riêng theo hạng mục (lib/companyTypes.js), lưu ở newCompany.theoLoai[loai].quyen (dạng grants
-   như PUT /companies/:id/access); loại chưa đặt riêng nhận quyền theo gói tính năng. Trần quyền chung (newCompany.quyen) đã bỏ: lưu thì xoá khoá đó.
-   Giữ nguyên các khoá khác của newCompany (gói tính năng, gói theo loại). Lưu xong hộp vẫn mở để đặt loại khác. onClose(), onSaved(msg). */
+   như PUT /companies/:id/access); loại chưa đặt riêng nhận quyền mặc định chung. Phân hệ của công ty mới suy từ trần này (form Tạo công ty: companyFeats, tự đăng ký: máy chủ),
+   nên lưu thì bỏ danh sách phân hệ riêng cũ của loại (tinhNang). Trần quyền chung (newCompany.quyen) đã bỏ: lưu thì xoá khoá đó.
+   Giữ nguyên các khoá khác của newCompany. Lưu xong hộp vẫn mở để đặt loại khác. onClose(), onSaved(msg). */
 export default function AccessDefDlg({ onClose, onSaved }) {
   useCompanyTypes()
   const sys = useSysDefaults()
@@ -101,40 +102,33 @@ export default function AccessDefDlg({ onClose, onSaved }) {
   async function save() {
     if (!ready || busy) return
     const nc = getSysDefaults().newCompany
-    const v = { ...(isObj(nc) ? nc : {}) }
     const g = own && acc != null ? toGrants(acc, st.cat, true) : null
-    delete v.quyen
-    const tl = { ...(isObj(v.theoLoai) ? v.theoLoai : {}) }
-    const t = { ...(isObj(tl[sel]) ? tl[sel] : {}) }
-    if (g) t.quyen = g
-    else delete t.quyen
-    if (Object.keys(t).length) tl[sel] = t
-    else delete tl[sel]
-    if (Object.keys(tl).length) v.theoLoai = tl
-    else delete v.theoLoai
+    const v0 = { ...(isObj(nc) ? nc : {}) }
+    delete v0.quyen
+    const v = patchTypeNc(v0, sel, { ...dropTypeFeat(v0, sel), quyen: g || undefined })
     setBusy(true); setErr('')
     try {
-      await saveSysDefault('newCompany', Object.keys(v).length ? v : null)
+      await saveSysDefault('newCompany', v)
       load(sel, st.cat); setBusy(false)
-      onSaved(g ? 'Đã lưu trần quyền riêng cho ' + tenSel : tenSel + ' dùng quyền theo gói tính năng')
+      onSaved(g ? 'Đã lưu trần quyền riêng cho ' + tenSel : tenSel + ' dùng quyền mặc định chung')
     } catch (e) { setErr(e.message); setBusy(false) }
   }
 
-  const defaultText = 'Chưa đặt trần riêng: công ty loại ' + tenSel + ' nhận trần quyền suy từ gói tính năng của loại (' + feats.length + ' tính năng). Bấm "Đặt trần riêng" để giới hạn riêng cho loại này.'
+  const defaultText = 'Chưa đặt trần riêng: công ty loại ' + tenSel + ' dùng đủ mọi thao tác ở ' + feats.length + ' phân hệ mặc định. Bấm "Đặt trần riêng" để giới hạn riêng cho loại này.'
 
   return (
     <AdmDlg icon="lock" title="Trần quyền mặc định của công ty mới" wide className="qsco-adw" onClose={close}>
       <div className="qsco-ad-bar">
         <div className="qsco-f">
-          <label><span>Áp cho</span><i className="qsco-fhint">Loại chưa đặt riêng dùng quyền theo gói tính năng</i></label>
+          <label><span>Áp cho</span><i className="qsco-fhint">Loại chưa đặt riêng dùng quyền mặc định chung</i></label>
           <TypePicker value={sel} disabled={!ready || busy} onPick={pick} note={k => (hasTypeQuyen(sys, k) ? 'trần riêng' : '')}
             onAdd={nhom => { setErr(''); setAdd(nhom) }} onEdit={editType} onDel={delType} />
         </div>
         {own ? <>
             <span className="qsco-fnote">Trần quyền riêng cho <b>{tenSel}</b>{base.own ? '' : ' (chưa lưu)'}. Công ty loại này đăng ký hoặc được tạo mới chỉ có các quyền này.</span>
-            <button type="button" className="qsa-btn sm" disabled={!ready || busy} title={'Bỏ trần quyền riêng của ' + tenSel + ', dùng quyền theo gói tính năng'} onClick={() => setOwn(false)}>Bỏ trần riêng</button>
+            <button type="button" className="qsa-btn sm" disabled={!ready || busy} title={'Bỏ trần quyền riêng của ' + tenSel + ', dùng quyền mặc định chung'} onClick={() => setOwn(false)}>Bỏ trần riêng</button>
           </> : <>
-            <span className="qsco-fnote"><b>{tenSel}</b> đang dùng quyền theo gói tính năng{base.own ? ' (chưa lưu)' : ''}.</span>
+            <span className="qsco-fnote"><b>{tenSel}</b> đang dùng quyền mặc định chung{base.own ? ' (chưa lưu)' : ''}.</span>
             <button type="button" className="qsa-btn sm" disabled={!ready || busy} title={'Đặt trần quyền riêng cho ' + tenSel} onClick={startOwn}>Đặt trần riêng</button>
           </>}
       </div>

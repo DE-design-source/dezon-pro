@@ -23,6 +23,8 @@ package purchasing
 // thương hiệu, không xoá được (takeoff, msgAnDoi) nên phiếu thanh toán chỉ ẩn khi dòng bị ẩn thuộc đúng nhà cung cấp của phiếu
 // (mhNcc của dòng); dòng hàng gõ tay (không nguồn) chỉ ẩn khi dự án có dòng bị ẩn không mã (đổi tên được nên khớp tên mơ hồ);
 // dự án chưa có dòng bóc tách không làm ẩn dòng gõ tay. Luật không khai HasUserRules -> coi như có luật theo người tạo (đóng).
+// Mã của sản phẩm kho Dezon bị Ẩn với người xem nhưng đồng nghiệp được chỉ định thì thấy (HiddenSharedReader): xét luật như sản phẩm
+// có trong danh mục, không coi là dòng gõ tay.
 // Không có luật nào: y như cũ, không đọc thêm gì.
 
 import (
@@ -65,6 +67,7 @@ type chuGia struct {
 	r       contracts.OwnerRules
 	nccOnly bool                   // chỉ có mức theo thương hiệu (không luật theo người tạo): phiếu thanh toán ẩn theo nhà cung cấp của dòng
 	byCode  map[string][]*omap.Map // mã (chữ thường) -> sản phẩm; nil = chưa nối danh mục
+	khuat   map[string][]*omap.Map // mã (chữ thường) -> sản phẩm kho Dezon bị Ẩn với người xem (không có trong byCode)
 	byID    map[string]string      // recordId sản phẩm -> khoá chủ (spChu)
 	noCt    bool                   // chưa nối thư viện công tác: dòng cần tra công tác bị ẩn (đóng)
 	ctByID  map[string]*omap.Map   // id công tác -> công tác
@@ -103,6 +106,20 @@ func (s *Service) chuGiaOf(ctx context.Context, a *actor.Actor) (*chuGia, error)
 		}
 		if catTrunc(list) { // có thể bị cắt: coi như chưa nối danh mục (đóng)
 			return v.ctDoc(ctx, s)
+		}
+		if h, ok := s.catalog.(contracts.HiddenSharedReader); ok {
+			an, err := h.HiddenShared(ctx)
+			if err != nil {
+				return nil, err
+			}
+			v.khuat = map[string][]*omap.Map{}
+			for _, x := range an {
+				if m := jsval.AsMap(x); m != nil {
+					if c := normMa(m.Val("ma")); c != "" {
+						v.khuat[c] = append(v.khuat[c], m)
+					}
+				}
+			}
 		}
 		v.byCode, v.byID = map[string][]*omap.Map{}, map[string]string{}
 		for _, x := range list {
@@ -375,6 +392,9 @@ func (v *chuGia) dongAn(l *omap.Map, ca func(*omap.Map) bool) bool {
 		}
 		who, spFound := v.byID[spID]
 		if spID != "" && (!spFound || v.chuAn(who)) { // spId không còn trong danh mục (đã xoá): không tra được người tạo -> ẩn
+			return true
+		}
+		if v.spAn(v.khuat[code]) {
 			return true
 		}
 		if ps := v.byCode[code]; len(ps) > 0 {

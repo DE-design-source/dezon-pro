@@ -266,7 +266,7 @@ func (s *Service) brandOfActor(ctx context.Context, a *actor.Actor) (brandRow, e
 }
 
 // BrandAccess: mức xem theo thương hiệu của tài khoản id -> {defaultLevel, brands: [{name, level}], options} (options: thương
-// hiệu đang có trên sản phẩm của công ty + kho chung, "" đứng đầu). Admin công ty / super: price, brands []. Ai xem được: như GET /users/:id/access.
+// hiệu đang có trên sản phẩm của công ty + kho chung (chỉ thương hiệu Dezon mà tài khoản được thấy, sharedBrands), "" đứng đầu). Admin công ty / super: price, brands []. Ai xem được: như GET /users/:id/access.
 func (s *Service) BrandAccess(ctx context.Context, a *actor.Actor, id string) (*omap.Map, error) {
 	u, err := s.targetUser(ctx, a, id, false)
 	if err != nil {
@@ -295,11 +295,40 @@ func (s *Service) brandOut(ctx context.Context, u *omap.Map) (*omap.Map, error) 
 			if err != nil {
 				return nil, err
 			}
+			if c != ct {
+				own := uid
+				if roleOf(u) == "super" {
+					own = ""
+				}
+				if names, err = s.sharedBrands(ctx, ct, own, names); err != nil {
+					return nil, err
+				}
+			}
 			opts = append(opts, names...)
 		}
 		opts = nccClean(opts)
 	}
 	return omap.Of("defaultLevel", levelKeys[st.def], "brands", st.listOut(), "options", strsOut(opts)), nil
+}
+
+// sharedBrands: trong names (thương hiệu của công ty chính) chỉ giữ tên công ty ct được thấy ở ít nhất 1 nơi hoặc thuộc nhà cung cấp
+// được chỉ định cho tài khoản uid ("" = hợp mọi tài khoản của ct), để danh sách chọn không lộ tên thương hiệu đang ẩn.
+func (s *Service) sharedBrands(ctx context.Context, ct, uid string, names []string) ([]string, error) {
+	sh, err := s.shareOfUser(ctx, ct, uid)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range names {
+		see := sh.OwnBrand(n)
+		for _, p := range contracts.DezonPlaces {
+			see = see || sh.LevelAt(p, n) != "hidden"
+		}
+		if see {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 // parseBrands: brands client gửi (null / thiếu = []) -> mục đã bỏ lặp (giữ mục sau cùng). Sai dạng -> 400 msgBrandShape.

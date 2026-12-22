@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
-import { showTab } from '../../state/store'
+import { showTab, ownProjs } from '../../state/store'
 import { importProjectForm, attachBoqFiles, attachProjImages } from './projectActions'
 import { NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_ } from '../../lib/dashModel.js'
 import './gallery.css'
@@ -31,7 +31,8 @@ const BOQ_ACCEPT = '.xlsx,.xls,.csv,.pdf'
 const norm_ = v => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 
 export default function ProjectCreate({ onBack, onCreated, onOpen, openOnSave, backLabel, saveLabel, note, noDash }) {
-  const { projects } = useQs()
+  const { projects: tatCa } = useQs()
+  const projects = useMemo(() => ownProjs(tatCa), [tatCa])   // không gợi ý, không báo trùng tên với dự án chung của công ty khác
   const [f, setF] = useState(EMPTY)
   const [boqFiles, setBoqFiles] = useState([])   // File chờ tải lên sau khi lưu dự án
   const boqRef = useRef(null)

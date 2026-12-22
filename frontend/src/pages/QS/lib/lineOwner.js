@@ -43,5 +43,4 @@ export function khoaCo_(p, keys) {
 
 /* Tổng có dòng bị ẩn giá (số máy chủ đặt 0): tổng thiếu, không được hiện như số đủ */
 export const anCount = list => (list || []).filter(lineOwnerAn).length
-export const AN_TONG_TIP = n => 'Chưa tính được tổng: ' + n + ' dòng bạn chưa được cấp quyền xem giá'
 export const anNote = n => (n ? ' · chưa gồm ' + n + ' dòng bị ẩn giá' : '')

@@ -11,6 +11,8 @@ type Repository interface {
 	// ProbeShareCol: đọc thử cột dung_sp_dezon (A:96).
 	ProbeShareCol(ctx context.Context) error
 	CongTyByID(ctx context.Context, id any) ([]*omap.Map, error)
+	// KhoaCongTy (chỉ bản Go): như CongTyByID nhưng khoá dòng tới hết transaction.
+	KhoaCongTy(ctx context.Context, id any) ([]*omap.Map, error)
 	CongTyByMa(ctx context.Context, ma string) ([]*omap.Map, error)
 	// ListCongTy: order ngay_tao.desc, limit 500 (A:115).
 	ListCongTy(ctx context.Context) ([]*omap.Map, error)
@@ -30,6 +32,15 @@ type Repository interface {
 	DoiTenUser(ctx context.Context, id any, username string) error
 	// LaCongTyChinh (chỉ bản Go): công ty id có cờ la_cong_ty_chinh (migration 0087) không, để chặn xoá công ty chính.
 	LaCongTyChinh(ctx context.Context, id any) (bool, error)
+	// CongTyTheoLoai (chỉ bản Go): mọi công ty có phan_loai = loai, mới nhất trước, không giới hạn số dòng.
+	CongTyTheoLoai(ctx context.Context, loai string) ([]*omap.Map, error)
+	// TaiKhoanCuaCacCongTy (chỉ bản Go): id, cong_ty_id, username, ho_ten, role, active của mọi tài khoản thuộc các công ty ids, cũ nhất trước.
+	TaiKhoanCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error)
+	// SanPhamCuaCacCongTy (chỉ bản Go): cong_ty_id, da_duyet của mọi sản phẩm riêng của các công ty ids, không giới hạn số dòng.
+	SanPhamCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error)
+	// BanChepDezon (chỉ bản Go): cong_ty_id, nha_cung_cap của mỗi sản phẩm ở kho công ty chính là bản chép (duyet_dezon.ma_dezon) sản phẩm do
+	// chính một trong các công ty ids tạo; mỗi (công ty, bản chép) một dòng.
+	BanChepDezon(ctx context.Context, ids []any) ([]*omap.Map, error)
 	InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error)
 	UpdateCongTy(ctx context.Context, id any, patch *omap.Map) ([]*omap.Map, error)
 	// UpdateCongTyCho (chỉ bản Go, migration 0092): ghi patch chỉ khi công ty id đang chờ duyệt (trang_thai_dk = pending) -> dòng đã ghi.

@@ -21,7 +21,7 @@ var _ contracts.UsernameRenamer = (*Service)(nil)
 // Giữ nguyên: du_an_history.changed_by_name (bản ghi lịch sử ai làm lúc đó), yeu_cau_sua_du_an.requester_name /
 // resolver_name (họ tên hiển thị; yêu cầu tra người gửi theo requester_id).
 var projUserCols = [][2]string{{"du_an", "nguoi_tao"}, {"du_an", "nguoi_sua"}, {"du_an_data", "nguoi_sua"},
-	{"cai_dat_cong_ty", "nguoi_sua"}}
+	{"cai_dat_cong_ty", "nguoi_sua"}, {tblDuyetDz, "nguoi_gui"}}
 
 // userDocKeys: khoá cài đặt dùng chung công ty (getProjData('__cty'), lưu ở cai_dat_cong_ty) có tên đăng nhập trong tài liệu:
 //   - mkAds (Marketing > Chi tiêu quảng cáo, AdsSpendTab.jsx): phuTrach {kênh: [tên] hoặc "tên" (bản cũ)}, xemTong, xemHq
@@ -90,6 +90,9 @@ func (s *Service) RenameUsername(ctx context.Context, companyID any, oldName, ne
 	ctx = tenant.With(ctx, tenant.Ctx{UID: tenant.UID(ctx), Role: "super", CongTyID: companyID, ViewAs: companyID})
 	for _, tc := range projUserCols {
 		if _, err := r.RenameUserCol(ctx, tc[0], tc[1], oldName, newName); err != nil {
+			if tc[0] == tblDuyetDz && dzRvThieuBang(err) { // chưa migrate 0100: không có gì để đổi
+				continue
+			}
 			return err
 		}
 	}

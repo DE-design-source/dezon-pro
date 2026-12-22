@@ -1,14 +1,15 @@
 package projects
 
 // Dự án của công ty chính (Dezon) chia sẻ cho công ty của phiên (contracts.DezonShare, cấu hình ở access): CHỈ XEM.
-//   - danh sách (GetProjectsFor, BootstrapFor): nối dự án được chia sẻ vào cuối, mỗi dự án thêm 2 khoá ở cuối "dungChung": true,
-//     "phanChiaSe": {gia, von, khach, boc, anh, taiLieu}; không có phần "khach" thì khachHang / sdt / diaChi = "".
+//   - danh sách (GetProjectsFor, BootstrapFor): nối dự án được chia sẻ vào cuối, mỗi dự án thêm 3 khoá ở cuối "dungChung": true,
+//     "phanChiaSe": {gia, von, khach, boc, anh, taiLieu}, "hienBangDK": bool (hiện cả ở Bảng điều khiển; giao diện lọc); không có phần "khach" thì khachHang / sdt / diaChi = "".
 //   - mở 1 dự án (SharedProject, contracts.SharedProjectOpener): đọc dưới ngữ cảnh công ty chính (ctx2), dự án của chính công ty
 //     của phiên luôn thắng (cùng mã thì là dự án của mình).
 //   - dữ liệu rời (GetProjDataFor, ?maDA= của project-stats): chỉ khoá theo phần được chia sẻ (shareRaw), cài đặt công ty vẫn là của
 //     công ty của phiên; quyền mục nhỏ của chính người xem áp tiếp (hideBlobs).
 //   - ghi (sửa, xoá, nhân bản, dữ liệu rời, yêu cầu sửa): 403 contracts.MsgDezonShareRO. Không bao giờ ghi dưới ctx2.
 // Đọc dưới ctx2 = lọc theo công ty chính ở tầng dữ liệu (company_id = id công ty chính), không dùng NoScope.
+// Dự án chung đã duyệt của công ty khác (N63, shared_peer.go) đi cùng đường này: ctx2 = công ty sở hữu, cấu hình hẹp (DezonShare.Peer).
 
 import (
 	"context"
@@ -60,21 +61,25 @@ func (s *Service) SharedProject(ctx context.Context, a *actor.Actor, maDA any) (
 		return ctx, nil, false, nil
 	}
 	sh, err := s.shareOf(ctx)
-	if err != nil || sh == nil || !sh.ProjectShared(ma) {
+	if err != nil {
 		return ctx, nil, false, err
 	}
-	key := "projects.shared:" + jsval.ToString(tenant.TenantID(ctx)) + "|" + ma
 	ok := false
-	if v, hit := reqcache.Get(ctx, key); hit {
-		ok = v.(bool)
-	} else {
-		if ok, err = s.isShared(ctx, sh, ma); err != nil {
-			return ctx, nil, false, err
+	if sh != nil && sh.ProjectShared(ma) {
+		key := "projects.shared:" + jsval.ToString(tenant.TenantID(ctx)) + "|" + ma
+		if v, hit := reqcache.Get(ctx, key); hit {
+			ok = v.(bool)
+		} else {
+			if ok, err = s.isShared(ctx, sh, ma); err != nil {
+				return ctx, nil, false, err
+			}
+			reqcache.Set(ctx, key, ok)
 		}
-		reqcache.Set(ctx, key, ok)
 	}
 	if !ok {
-		return ctx, nil, false, nil
+		if sh, err = s.peerShare(ctx, ma); err != nil || sh == nil {
+			return ctx, nil, false, err
+		}
 	}
 	// người xem không được thấy dự án được chia sẻ (canSeeShared: không xem được danh sách dự án, mức mặc định "Ẩn" theo thương
 	// hiệu) -> như dự án không có, kể cả khi gõ thẳng mã (danh sách đã không có dự án này)
@@ -100,14 +105,27 @@ func (s *Service) isShared(ctx context.Context, sh *contracts.DezonShare, ma str
 	return len(main) > 0 && main[0] != nil, nil
 }
 
-// shareRO: maDA là dự án Dezon được chia sẻ (chỉ xem) -> 403.
+// peerShare: cấu hình đọc dự án chung ma (shared_peer.go); nil = không phải dự án chung công ty của phiên xem được, hoặc là dự án của mình.
+func (s *Service) peerShare(ctx context.Context, ma string) (*contracts.DezonShare, error) {
+	v, err := s.peersOf(ctx)
+	if err != nil || v.owner(ma) == "" {
+		return nil, err
+	}
+	own, err := s.repo.FindProject(ctx, ma)
+	if err != nil || (len(own) > 0 && own[0] != nil) {
+		return nil, err
+	}
+	return v.share(v.owner(ma), ma), nil
+}
+
+// shareRO: maDA là dự án Dezon được chia sẻ / dự án chung của công ty khác (chỉ xem) -> 403.
 func (s *Service) shareRO(ctx context.Context, a *actor.Actor, maDA any) error {
-	_, _, shared, err := s.SharedProject(ctx, a, maDA)
+	_, sh, shared, err := s.SharedProject(ctx, a, maDA)
 	if err != nil {
 		return err
 	}
 	if shared {
-		return apperr.Forbidden(contracts.MsgDezonShareRO)
+		return apperr.Forbidden(sh.ROMsg())
 	}
 	return nil
 }
@@ -136,11 +154,15 @@ func (s *Service) canSeeShared(ctx context.Context, a *actor.Actor) (bool, error
 	return s.access.LegacyAny(ctx, a, "qs")
 }
 
-// sharedProjects: dự án của công ty chính được chia sẻ cho a (dạng projToObj + dungChung + phanChiaSe), bỏ mã trùng dự án của
-// chính công ty (own: danh sách dự án của mình dạng projToObj, chưa lọc).
+// sharedProjects: dự án của công ty chính được chia sẻ cho a (dạng projToObj + dungChung + phanChiaSe + hienBangDK), bỏ mã trùng dự án của
+// chính công ty (own: danh sách dự án của mình dạng projToObj, chưa lọc); rồi dự án chung của công ty khác (shared_peer.go).
 func (s *Service) sharedProjects(ctx context.Context, a *actor.Actor, own []any) ([]any, error) {
 	sh, err := s.shareOf(ctx)
-	if err != nil || sh == nil {
+	if err != nil {
+		return nil, err
+	}
+	peers, err := s.peersOf(ctx)
+	if err != nil || (sh == nil && peers == nil) {
 		return nil, err
 	}
 	if ok, err := s.canSeeShared(ctx, a); err != nil || !ok {
@@ -150,19 +172,22 @@ func (s *Service) sharedProjects(ctx context.Context, a *actor.Actor, own []any)
 	for _, p := range own {
 		mine[jsval.S(jsval.Get(p, "maDA"))] = true
 	}
-	rows, err := s.repo.ListProjects(mainCtx(ctx, sh.MainID))
-	if err != nil {
-		return nil, err
-	}
 	out := []any{}
-	for _, r := range rows {
-		ma := jsval.S(r.Val("ma_da"))
-		if mine[ma] || !sh.ProjectShared(ma) {
-			continue
+	if sh != nil {
+		rows, err := s.repo.ListProjects(mainCtx(ctx, sh.MainID))
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, shareObj(r, sh))
+		for _, r := range rows {
+			ma := jsval.S(r.Val("ma_da"))
+			if mine[ma] || !sh.ProjectShared(ma) {
+				continue
+			}
+			mine[ma] = true
+			out = append(out, shareObj(r, sh))
+		}
 	}
-	return out, nil
+	return append(out, peers.projects(mine)...), nil
 }
 
 // shareObj: dự án được chia sẻ cho client.
@@ -177,11 +202,14 @@ func shareObj(r *omap.Map, sh *contracts.DezonShare) *omap.Map {
 	for _, p := range shareParts {
 		parts.Set(p, sh.Part(p))
 	}
-	return o.Set("dungChung", true).Set("phanChiaSe", parts)
+	return o.Set("dungChung", true).Set("phanChiaSe", parts).Set("hienBangDK", sh.ProjectDash)
 }
 
-// withShared: list (dự án của mình) nối dự án được chia sẻ.
+// withShared: list (dự án của mình, thêm duyetDS tại chỗ) nối dự án được chia sẻ.
 func (s *Service) withShared(ctx context.Context, a *actor.Actor, own, list []any) ([]any, error) {
+	if err := s.addDuyetDS(ctx, list); err != nil {
+		return nil, err
+	}
 	sh, err := s.sharedProjects(ctx, a, own)
 	if err != nil || len(sh) == 0 {
 		return list, err
@@ -194,6 +222,9 @@ func (s *Service) withShared(ctx context.Context, a *actor.Actor, own, list []an
 // shareKeyOK: khoá dữ liệu rời của dự án Dezon được trả theo phần chia sẻ. Khoá mua hàng (mhPay, mhExtra) và khoá lưu theo công ty
 // không bao giờ trả.
 func shareKeyOK(k string, sh *contracts.DezonShare) bool {
+	if sh.Peer {
+		return peerDataKeys[k]
+	}
 	switch k {
 	case "anhDuAn":
 		return sh.Part("anh")
@@ -269,6 +300,10 @@ func shareRaw(raw *omap.Map, sh *contracts.DezonShare) *omap.Map {
 	h := shareHide(sh)
 	raw.Each(func(k string, v any) {
 		if !shareKeyOK(k, sh) {
+			return
+		}
+		if sh.Peer {
+			out.Set(k, peerVal(k, v))
 			return
 		}
 		switch k {

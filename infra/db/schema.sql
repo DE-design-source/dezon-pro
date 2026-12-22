@@ -3777,7 +3777,7 @@ CREATE TABLE public.dezon_reviews (
     main_ref text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_dezon_reviews_kind CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text]))),
+    CONSTRAINT ck_dezon_reviews_kind CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text, 'da'::text]))),
     CONSTRAINT ck_dezon_reviews_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
 );
 
@@ -3786,7 +3786,7 @@ CREATE TABLE public.dezon_reviews (
 -- Name: TABLE dezon_reviews; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.dezon_reviews IS 'Review by the system admin (super) of products and suppliers created by a non-main company before they enter the Dezon catalog (main company, companies.is_main). Approved items are COPIED to the main company; main_ref links the copy so later approvals update it instead of creating duplicates.';
+COMMENT ON TABLE public.dezon_reviews IS 'Review by the system admin (super) of products, suppliers and projects created by a non-main company. Approved products / suppliers are COPIED to the main company catalog (companies.is_main); main_ref links the copy so later approvals update it instead of creating duplicates. Approved projects are not copied: every company can view the original read only, without customer data and prices.';
 
 
 --
@@ -3800,35 +3800,35 @@ COMMENT ON COLUMN public.dezon_reviews.id IS 'Primary key.';
 -- Name: COLUMN dezon_reviews.company_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.company_id IS 'Company that created the product / supplier (never the main company).';
+COMMENT ON COLUMN public.dezon_reviews.company_id IS 'Company that created the product / supplier / project (never the main company).';
 
 
 --
 -- Name: COLUMN dezon_reviews.kind; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.kind IS 'sp = product, ncc = supplier.';
+COMMENT ON COLUMN public.dezon_reviews.kind IS 'sp = product, ncc = supplier, da = project (listing in the shared project list).';
 
 
 --
 -- Name: COLUMN dezon_reviews.ref_key; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.ref_key IS 'Product: products.id as text. Supplier: normalized supplier name (NFC, collapsed whitespace, lower case).';
+COMMENT ON COLUMN public.dezon_reviews.ref_key IS 'Product: products.id as text. Supplier: normalized supplier name (NFC, collapsed whitespace, lower case). Project: projects.project_code.';
 
 
 --
 -- Name: COLUMN dezon_reviews.ref_name; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.ref_name IS 'Display name (product name or supplier name as typed).';
+COMMENT ON COLUMN public.dezon_reviews.ref_name IS 'Display name (product name, supplier name as typed, or project name when it was sent).';
 
 
 --
 -- Name: COLUMN dezon_reviews.status; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.status IS 'pending, approved (copied to the Dezon catalog) or rejected (note = reason).';
+COMMENT ON COLUMN public.dezon_reviews.status IS 'pending, approved (product / supplier copied to the Dezon catalog; project listed for every company) or rejected (note = reason).';
 
 
 --
@@ -3863,7 +3863,7 @@ COMMENT ON COLUMN public.dezon_reviews.reviewed_at IS 'Approval / rejection time
 -- Name: COLUMN dezon_reviews.main_ref; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dezon_reviews.main_ref IS 'Copy in the main company: product id as text (products.id) or supplier name (company_settings nccInfo key). Null = not copied yet or copy removed.';
+COMMENT ON COLUMN public.dezon_reviews.main_ref IS 'Copy in the main company: product id as text (products.id) or supplier name (company_settings nccInfo key). Null = not copied yet or copy removed; always null for projects.';
 
 
 --
@@ -3915,6 +3915,8 @@ CREATE TABLE public.dezon_shares (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     catalog_places jsonb DEFAULT '{"boc": true, "sanpham": true}'::jsonb NOT NULL,
     place_brand_levels jsonb DEFAULT '{}'::jsonb NOT NULL,
+    is_on_dashboard boolean DEFAULT false NOT NULL,
+    own_suppliers text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT ck_dezon_shares_brand_levels CHECK (((jsonb_typeof(brand_levels) = 'object'::text) AND (NOT jsonb_path_exists(brand_levels, '$.*?(@.type() != "string" || (@ != "hidden" && @ != "view") && @ != "price")'::jsonpath)))),
     CONSTRAINT ck_dezon_shares_catalog_places CHECK ((jsonb_typeof(catalog_places) = 'object'::text)),
     CONSTRAINT ck_dezon_shares_default_brand_level CHECK ((default_brand_level = ANY (ARRAY['hidden'::text, 'view'::text, 'price'::text]))),
@@ -4006,6 +4008,20 @@ COMMENT ON COLUMN public.dezon_shares.catalog_places IS 'Where the recipient see
 --
 
 COMMENT ON COLUMN public.dezon_shares.place_brand_levels IS 'Shared catalog brand levels per place {"ncc" | "sanpham" | "boc": {"default": level, "levels": {"<brand name>": level}}}, level = hidden | view | price: suppliers tab (hidden or shown only), product list tab, takeoff catalog panel. Missing place = default_brand_level / brand_levels. Brand names matched like brand_levels.';
+
+
+--
+-- Name: COLUMN dezon_shares.is_on_dashboard; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.is_on_dashboard IS 'Shared projects also appear on the dashboard tab of the receiving company; false = project list tab only.';
+
+
+--
+-- Name: COLUMN dezon_shares.own_suppliers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.dezon_shares.own_suppliers IS 'No longer used since migration 0104 (replaced by user_dezon_suppliers, one row per account): not read or written by the server, kept for rollback and dropped in a later release. A row created only to hold own_suppliers has project_parts = {} and counts as not configured.';
 
 
 --
@@ -13189,6 +13205,69 @@ COMMENT ON COLUMN public.system_settings.updated_by IS 'Username of the last edi
 
 
 --
+-- Name: user_dezon_suppliers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_dezon_suppliers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    supplier_names text[] DEFAULT '{}'::text[] NOT NULL,
+    updated_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE user_dezon_suppliers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.user_dezon_suppliers IS 'Suppliers of the main company catalog designated to one account of a supplier company (N62): the account always sees products of these suppliers with prices in every place (read only, nothing copied), bypassing the company type ceiling. Other accounts of the company are not affected. No row = nothing designated. Only effective while companies.company_type = ncc.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.id IS 'Primary key.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.company_id IS 'Company of the account (users.company_id) when the row was saved; rows of another company are ignored.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.user_id IS 'Account the suppliers are designated to; one row per account.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.supplier_names; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.supplier_names IS 'Supplier names (products.supplier_name of the main company catalog), matched ignoring case and extra spaces. Same-brand products of other suppliers are not affected.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.updated_by IS 'Username of the account that last changed the row.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.updated_at IS 'Last change time.';
+
+
+--
 -- Name: user_product_scopes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14995,6 +15074,14 @@ ALTER TABLE ONLY public.system_settings
 
 
 --
+-- Name: user_dezon_suppliers pk_user_dezon_suppliers; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dezon_suppliers
+    ADD CONSTRAINT pk_user_dezon_suppliers PRIMARY KEY (id);
+
+
+--
 -- Name: user_product_scopes pk_user_product_scopes; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15387,6 +15474,14 @@ ALTER TABLE ONLY public.sales_lead_scopes
 
 
 --
+-- Name: user_dezon_suppliers uq_user_dezon_suppliers_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dezon_suppliers
+    ADD CONSTRAINT uq_user_dezon_suppliers_user_id UNIQUE (user_id);
+
+
+--
 -- Name: user_product_scopes uq_user_product_scopes_user_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15745,6 +15840,13 @@ CREATE INDEX idx_delivery_tasks_project_id ON public.delivery_tasks USING btree 
 --
 
 CREATE INDEX idx_dezon_reviews_company_id_kind_status ON public.dezon_reviews USING btree (company_id, kind, status);
+
+
+--
+-- Name: idx_dezon_reviews_ref_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_dezon_reviews_ref_key ON public.dezon_reviews USING btree (ref_key) WHERE ((kind = 'da'::text) AND (status = 'approved'::text));
 
 
 --
@@ -16221,6 +16323,13 @@ CREATE INDEX idx_sales_leads_project_code ON public.sales_leads USING btree (pro
 --
 
 CREATE INDEX idx_sales_live_suggestions_lead_id_created_at ON public.sales_live_suggestions USING btree (lead_id, created_at DESC);
+
+
+--
+-- Name: idx_user_dezon_suppliers_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_user_dezon_suppliers_company_id ON public.user_dezon_suppliers USING btree (company_id);
 
 
 --
@@ -17713,6 +17822,22 @@ ALTER TABLE ONLY public.sales_live_suggestions
 
 ALTER TABLE ONLY public.sales_live_suggestions
     ADD CONSTRAINT fk_sales_live_suggestions_lead_id FOREIGN KEY (lead_id) REFERENCES public.sales_leads(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_dezon_suppliers fk_user_dezon_suppliers_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dezon_suppliers
+    ADD CONSTRAINT fk_user_dezon_suppliers_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_dezon_suppliers fk_user_dezon_suppliers_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_dezon_suppliers
+    ADD CONSTRAINT fk_user_dezon_suppliers_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 
 --

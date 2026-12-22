@@ -13,6 +13,8 @@ import './congty.css'
    Máy chủ: GET / PUT /companies/:id/dezon-share (module access). Lưu cùng nút "Lưu thay đổi" của hộp (useDezonShare().save). */
 
 const MODES = [['none', 'Không'], ['all', 'Tất cả'], ['selected', 'Chọn dự án']]
+/* Nơi thấy dự án Dezon: khoá projectDash (mặc định tắt = chỉ Danh sách dự án) */
+const PJ_NOI = [['list', 'Chỉ Danh sách dự án'], ['dash', 'Cả Bảng điều khiển']]
 export const SHARE_PARTS = [
   ['gia', 'Giá bán', 'Giá bán, thành tiền bán, tổng bán'],
   ['von', 'Giá vốn / NCC', 'Giá vốn, giá NCC / đại lý, chiết khấu, lợi nhuận, % lợi nhuận'],
@@ -23,24 +25,24 @@ export const SHARE_PARTS = [
 ]
 const PART_DEF = { gia: true, von: false, khach: false, boc: true, anh: true, taiLieu: true }
 
-/* share của máy chủ -> giá trị sửa {projects, codes, parts, pl: {ncc, sanpham, boc: {def, map: {khoá brandNorm: {name, level}}}}} */
+/* share của máy chủ -> giá trị sửa {projects, codes, parts, dash, pl: {ncc, sanpham, boc: {def, map: {khoá brandNorm: {name, level}}}}} */
 export function fromServer(s) {
   const parts = {}
   SHARE_PARTS.forEach(([k]) => { parts[k] = s.parts && typeof s.parts[k] === 'boolean' ? s.parts[k] : PART_DEF[k] })
   return {
     projects: MODES.some(m => m[0] === s.projects) ? s.projects : 'none',
     codes: Array.isArray(s.projectCodes) ? s.projectCodes.map(String) : [],
-    parts, pl: placesFrom(s),
+    parts, dash: s.projectDash === true, pl: placesFrom(s),
   }
 }
 
 /* Thân PUT: gửi đủ khoá; brandNoi đủ 3 nơi (mức bằng mặc định của nơi không gửi, máy chủ cũng bỏ) */
 export function toBody(v) {
-  return { projects: v.projects, projectCodes: v.codes.slice(), parts: { ...v.parts }, ...placesBody(v.pl) }
+  return { projects: v.projects, projectCodes: v.codes.slice(), parts: { ...v.parts }, projectDash: !!v.dash, ...placesBody(v.pl) }
 }
 
 /* So theo mức hiệu lực từng nơi: thân cũ chưa có brandNoi và thân mới tương đương cho cùng khoá */
-export const keyOf = v => JSON.stringify([v.projects, v.codes.slice().sort(), SHARE_PARTS.map(([k]) => !!v.parts[k]), placesKey(v.pl)])
+export const keyOf = v => JSON.stringify([v.projects, v.codes.slice().sort(), SHARE_PARTS.map(([k]) => !!v.parts[k]), !!v.dash, placesKey(v.pl)])
 
 /* Trạng thái + lưu của bước Chia sẻ Dezon. on = super đang sửa công ty có sẵn. st.isMain: công ty chính (không chia sẻ cho chính nó).
    st.ceiling: trần theo loại công ty (Quản trị Dezon Pro, cùng dạng giá trị sửa; null = không có trần), st.typeKey: loại của công ty.
@@ -109,7 +111,7 @@ export function useDezonShareDef(on) {
   return { st, val, setVal, dirty, reset, body, retry: () => setSeq(x => x + 1) }
 }
 
-/* Props: dz = useDezonShare(...) hoặc useDezonShareDef(...), spOn = công ty đang bật "Cho dùng danh sách sản phẩm của Dezon" (ô ở bước Tính năng);
+/* Props: dz = useDezonShare(...) hoặc useDezonShareDef(...), spOn = công ty đang bật "Cho dùng danh sách sản phẩm của Dezon" (công tắc ở đầu bước này);
    def = chế độ mặc định theo loại công ty (chỉ đổi câu chữ: nói về công ty loại đang chọn, không phải một công ty) */
 export default function DezonShareSection({ dz, spOn, def }) {
   const { st, val, setVal, retry } = dz
@@ -137,6 +139,7 @@ export default function DezonShareSection({ dz, spOn, def }) {
     const add = pjHits.map(p => String(p.maDA)).filter(c => !sel.has(c) && pjOk(c))
     if (add.length) upd({ projects: 'selected', codes: baseCodes.concat(add) })
   }
+  const dashOn = !!val.dash && (!cap || !!cap.dash)
   const partOn = k => !!val.parts[k] && (!cap || !!cap.parts[k])
 
   return (
@@ -189,6 +192,17 @@ export default function DezonShareSection({ dz, spOn, def }) {
         ) : pjMode === 'all' ? <div className="qsco-fnote qsco-dz-note">Công ty thấy mọi dự án của Dezon, kể cả dự án tạo sau.</div>
           : <div className="qsco-fnote qsco-dz-note">Công ty không thấy dự án nào của Dezon.</div>}
       </div>
+
+      {pjMode !== 'none' ? (
+        <div className="qsco-grp">
+          <div className="qsa-bs-def">
+            <span className="qsa-bs-def-l"><b>Nơi hiện dự án Dezon</b><i>{dashOn ? 'Hiện ở Danh sách dự án và Bảng điều khiển; số tổng của công ty không cộng dự án Dezon'
+              : 'Xem được ở Danh sách dự án, không hiện ở Bảng điều khiển'}</i></span>
+            <Seg items={PJ_NOI} value={dashOn ? 'dash' : 'list'} onPick={m => upd({ dash: m === 'dash' })} label="Nơi hiện dự án Dezon"
+              off={cap && !cap.dash ? new Set(['dash']) : null} />
+          </div>
+        </div>
+      ) : null}
 
       {pjMode !== 'none' ? (
         <div className="qsco-grp">

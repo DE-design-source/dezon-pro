@@ -1946,6 +1946,8 @@
    "muc_thuong_hieu": "brand_levels",
    "noi_sp": "catalog_places",
    "muc_noi": "place_brand_levels",
+   "hien_bang_dk": "is_on_dashboard",
+   "nha_cung_cap_rieng": "own_suppliers",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
@@ -1958,6 +1960,17 @@
    "nguoi_dung_id": "user_id",
    "che_do": "mode",
    "thay_dezon": "show_dezon",
+   "cap_nhat_boi": "updated_by",
+   "cap_nhat_luc": "updated_at"
+  }
+ },
+ "chi_dinh_ncc": {
+  "table": "user_dezon_suppliers",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_dung_id": "user_id",
+   "nha_cung_cap": "supplier_names",
    "cap_nhat_boi": "updated_by",
    "cap_nhat_luc": "updated_at"
   }

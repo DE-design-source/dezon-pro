@@ -74,10 +74,11 @@ type Service struct {
 }
 
 var (
-	_ contracts.ProductPerms  = (*Service)(nil)
-	_ contracts.ProductSaver  = (*Service)(nil)
-	_ contracts.CatalogReader = (*Service)(nil)
-	_ contracts.ProductLister = (*Service)(nil)
+	_ contracts.ProductPerms       = (*Service)(nil)
+	_ contracts.ProductSaver       = (*Service)(nil)
+	_ contracts.CatalogReader      = (*Service)(nil)
+	_ contracts.HiddenSharedReader = (*Service)(nil)
+	_ contracts.ProductLister      = (*Service)(nil)
 )
 
 // New tạo service.

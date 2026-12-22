@@ -102,6 +102,25 @@ func TestShareNoneOnlyOwn(t *testing.T) {
 	}
 }
 
+// hienBangDK: theo ProjectDash của chia sẻ, mặc định false (dự án Dezon chỉ ở Danh sách dự án); dự án của mình không có khoá này.
+func TestShareHienBangDK(t *testing.T) {
+	for _, bat := range []bool{false, true} {
+		cfg := zzShare("selected", "DZ1")
+		cfg.ProjectDash = bat
+		s, ctx, a := zzShareSvc(cfg)
+		list, err := s.GetProjectsFor(ctx, a)
+		if err != nil || len(list) != 2 {
+			t.Fatalf("danh sách: %v %v", codesOf(list), err)
+		}
+		if own := jsval.AsMap(list[0]); own.Has("hienBangDK") {
+			t.Fatalf("dự án của mình có hienBangDK: %v", own.Keys())
+		}
+		if got := jsval.AsMap(list[1]).Val("hienBangDK"); got != bat {
+			t.Fatalf("ProjectDash %v: hienBangDK = %v", bat, got)
+		}
+	}
+}
+
 func TestShareSelectedList(t *testing.T) {
 	s, ctx, a := zzShareSvc(zzShare("selected", "DZ1", "BB1", "CC1"))
 	list, err := s.GetProjectsFor(ctx, a)
@@ -117,7 +136,7 @@ func TestShareSelectedList(t *testing.T) {
 		t.Fatalf("dự án của mình bị đổi: %v", own)
 	}
 	keys := sh.Keys()
-	if keys[len(keys)-2] != "dungChung" || keys[len(keys)-1] != "phanChiaSe" || sh.Val("dungChung") != true {
+	if strings.Join(keys[len(keys)-3:], ",") != "dungChung,phanChiaSe,hienBangDK" || sh.Val("dungChung") != true {
 		t.Fatalf("khoá cuối của dự án chia sẻ: %v", keys)
 	}
 	for _, k := range shareKhach {

@@ -116,7 +116,7 @@ export default function Sidebar() {
   const isCollapsed = level === 'icons'
   const isUltra = level === 'logo'
   const chatUnread = useChatUnreadTotal() // 0 = không hiện số (chưa đăng nhập chat / không có tin chưa đọc)
-  // chỉ hiện trang tài khoản được cấp quyền (Cài đặt > Admin) và chưa bị người dùng ẩn ở Cài đặt > Hiển thị; Cài đặt luôn hiện
+  // chỉ hiện trang tài khoản được cấp quyền (Cài đặt > Công ty) và chưa bị người dùng ẩn ở Cài đặt > Hiển thị; Cài đặt luôn hiện
   const navHidden = useNavHidden()
   const shown = item => navHidden.indexOf(item.path) < 0
   const { canPage } = useWorkSession()

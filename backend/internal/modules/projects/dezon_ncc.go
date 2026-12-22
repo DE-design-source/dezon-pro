@@ -15,7 +15,8 @@ import (
 // Logo / hồ sơ nhà cung cấp của công ty chính (Dezon) cho công ty dùng kho sản phẩm chung (cong_ty.dung_sp_dezon, không phải
 // công ty chính - như spChungID của materials): getProjData('__cty') ghép nccLogo / nccInfo của công ty chính vào bản của công ty.
 // Mục của chính công ty thắng (so tên thương hiệu không phân biệt hoa thường / khoảng trắng); thương hiệu mức "hidden" ở nơi "ncc"
-// theo cấu hình chia sẻ (contracts.DezonShare.LevelAt, thiếu nơi = mức chung) bị bỏ, kể cả thẻ tạo tay (taoTay). Chỉ đọc: SetProjData vẫn ghi vào công ty của phiên.
+// theo cấu hình chia sẻ (contracts.DezonShare.LevelAt, thiếu nơi = mức chung) bị bỏ, kể cả thẻ tạo tay (taoTay), trừ
+// thương hiệu / nhà cung cấp của phần được chỉ định cho tài khoản đang gọi (DezonShare.OwnBrand). Chỉ đọc: SetProjData vẫn ghi vào công ty của phiên.
 
 // dzNccKeys: khoá cài đặt công ty được ghép từ công ty chính.
 var dzNccKeys = []string{"nccLogo", "nccInfo"}
@@ -95,7 +96,7 @@ func (s *Service) ghepNccDezon(ctx context.Context, out *omap.Map) error {
 		var moi *omap.Map
 		for _, b := range dz.Keys() {
 			n := nccTen(b)
-			if n == "" || co[n] || sh.LevelAt("ncc", b) == "hidden" {
+			if n == "" || co[n] || (sh.LevelAt("ncc", b) == "hidden" && !sh.OwnBrand(b)) {
 				continue
 			}
 			if moi == nil {

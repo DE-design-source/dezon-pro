@@ -89,7 +89,7 @@ function DetailBody({ o, noGia, noPct, anTong, canResolve, onResolve }) {
     rows = items.length ? items.map((it, i) => (
       <tr key={i}>
         <td className="c b">{it.ten || ('Đợt ' + (i + 1))}</td>
-        <td className="c">{anDong_(it, 'pct') ? '' : <b className="qs-po-dx-pct">{anVon_(o) ? '—' : (it.pct || 0) + '%'}</b>}</td>
+        <td className="c">{anDong_(it, 'pct') || anVon_(o) ? '' : <b className="qs-po-dx-pct">{(it.pct || 0) + '%'}</b>}</td>
         {!noGia && <td className="n b">{anTong || anDong_(it, 'thanhTien') ? '' : money(it.thanhTien)}</td>}
         <td className="c">{it.ngay ? fmtDate(it.ngay) : '—'}</td>
         <td>{it.ghiChu || ''}</td>

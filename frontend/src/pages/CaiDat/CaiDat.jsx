@@ -21,7 +21,7 @@ import PermissionsTab from './components/PermissionsTab'
 import DisplayTab from './components/DisplayTab'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { QsDataProvider } from '../QS/state/QsData'
-import QsSettingsPanels, { useQsSettingsTabs } from '../QS/QsSettingsPanels'
+import QsSettingsPanels, { qsSettingsKey, useQsSettingsTabs } from '../QS/QsSettingsPanels'
 import { useQsSession } from '../QS/session/QsSession'
 import AiSettingsPanel from './components/AiSettingsPanel'
 import SysDefaultBar from './components/SysDefaultBar'
@@ -56,23 +56,24 @@ const TABS = [
   { key: 'display', label: 'Hiển thị', Panel: DisplayTab, icon: <svg {...tabIcon}><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" /><path d="M13 8h5M13 12h5M13 16h3" /></svg> },
 ]
 
-/* Mục của QS Pro (Công ty / Admin, chuyển từ thanh tab của /qs): chỉ hiện với tài khoản QS có quyền */
+/* Mục của QS Pro (Công ty, Yêu cầu..., chuyển từ thanh tab của /qs): chỉ hiện với tài khoản QS có quyền */
 /* Đầu mục lớn của menu (QS Pro, Siêu quản trị viên): to + đậm + vạch ngăn phía trên (MarkUp 2026-11-12 17:37) */
 const NAV_GROUP_H = { margin: '14px 0 6px', padding: '14px 14px 0', borderTop: '1px solid var(--border)', fontSize: 13.5, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--text)' }
 
 /* Mục của nhóm Siêu quản trị viên (chỉ tài khoản super thấy) */
 const SUPER_KEYS = ['qs-dezonpro', 'qs-congty', 'qs-lark']
 
+const CTY_ICON = <svg {...tabIcon}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>
 const QS_ICONS = {
   'qs-dezonpro': <svg {...tabIcon}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>,
-  'qs-congty': <svg {...tabIcon}><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" /></svg>,
+  'qs-congty': CTY_ICON,
   'qs-lark': <svg {...tabIcon}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>,
-  'qs-admin': <svg {...tabIcon}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></svg>,
+  'qs-admin': CTY_ICON,   // mục Công ty của quản trị công ty (không phải super)
   'qs-nhatky': <svg {...tabIcon}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg>,
   'qs-yeucau':<svg {...tabIcon}><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></svg>,
 }
 
-/* Cấu hình AI của Kinh doanh (chuyển từ tab của trang Kinh doanh): ngay dưới Admin, chỉ admin / super */
+/* Cấu hình AI của Kinh doanh (chuyển từ tab của trang Kinh doanh): ngay dưới Công ty của admin (super: dưới Hiển thị), chỉ admin / super */
 const AI_KEY = 'ai-config'
 const AI_ICON = <svg {...tabIcon}><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z" /><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></svg>
 
@@ -87,13 +88,14 @@ export default function CaiDat() {
 function CaiDatRoot() {
   const { theme, toggleTheme } = useTheme()
   const [params, setParams] = useSearchParams()
-  const [activeTab, setTab] = useState(() => params.get('tab') || 'account')
+  const [tabKey, setTab] = useState(() => params.get('tab') || 'account')
   const setActiveTab = key => { setTab(key); if (params.get('tab')) setParams({}, { replace: true }) }
   // Cài đặt đang mở mà đi tới ?tab=... (vd. menu Tài khoản ở thanh trên) thì đổi tab
   const tabParam = params.get('tab')
   useEffect(() => { if (tabParam) setTab(tabParam) }, [tabParam])
   const qsTabs = useQsSettingsTabs()
   const { me, isAdmin, isSuper } = useQsSession()
+  const activeTab = qsSettingsKey(tabKey, me)   // link cũ ?tab=qs-admin / qs-congty mở đúng mục Công ty của tài khoản
   const aiOk = !!me && (isAdmin || isSuper)
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
@@ -140,7 +142,7 @@ function CaiDatRoot() {
               {t.label}
             </button>
           ))}
-          {/* Admin dời lên cuối danh sách chung, ngay dưới Hiển thị (MarkUp 2026-11-12 17:11); các mục QS còn lại dưới nhãn QS Pro */}
+          {/* Công ty của admin / subadmin / Mod (khoá qs-admin; super dùng qs-congty ở nhóm dưới) nằm cuối danh sách chung, ngay dưới Hiển thị (MarkUp 2026-11-12 17:11); các mục QS còn lại dưới nhãn QS Pro */}
           {qsTabs.filter(t => t.key === 'qs-admin').map(t => (
             <button key={t.key} className={`cd-settings-tab${activeTab === t.key ? ' active' : ''}`} onClick={() => setActiveTab(t.key)}>
               {QS_ICONS[t.key]}
@@ -162,7 +164,7 @@ function CaiDatRoot() {
               {t.label}
             </button>
           ))}
-          {/* Đầu mục lớn Siêu quản trị viên (MarkUp 2026-11-12 17:36 / 17:39): mục Quản trị Dezon Pro, Công ty, Tài khoản siêu quản trị viên (chỉ tài khoản super thấy) */}
+          {/* Đầu mục lớn Siêu quản trị viên (MarkUp 2026-11-12 17:36 / 17:39): mục Quản trị Dezon Pro, Công ty, Báo cáo & Lark (chỉ tài khoản super thấy) */}
           {qsTabs.some(t => SUPER_KEYS.includes(t.key)) && (
             <div style={NAV_GROUP_H}>Siêu quản trị viên</div>
           )}
@@ -175,7 +177,7 @@ function CaiDatRoot() {
         </div>
 
         {/* Các panel — luôn mount (ẩn bằng display) để giữ giá trị đã nhập khi đổi tab, giống HTML.
-            Rộng hết khung bên phải (kể cả mục QS Công ty / Admin) */}
+            Rộng hết khung bên phải (kể cả mục QS Công ty) */}
         <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', overflowX: 'hidden' }}>
           <SettingsContext.Provider value={settings}>
             {TABS.map(({ key, Panel }) => (

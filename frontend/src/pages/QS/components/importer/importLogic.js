@@ -81,7 +81,7 @@ export function pendFormOf_(it, loai, specs) {
    điện lạnh 3.2.7, gạch 3.2.4, cửa nội thất (cửa + phụ kiện cửa) 3.2.8.2, vệ sinh 3.2.5, đèn 3.2.6.1 */
 export function ndOfNganh_(ng, hm) { return ng === CB_NG ? CT_CB_NODE : chuanNganh_(ng) === 'son2' ? '3.2.2' : (ng === 'ct' ? ctNodeOf_(hm) : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === CUA_NG ? CUA_NODE : (ng === 'vs' ? '3.2.5' : '3.2.6.1'))))) }
 /* Dự án ghi danh của form: ghi.ds; chưa chọn lần nào (null) = dự án đang mở */
-export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA ? [cur.maDA] : []) : g.ds).filter(Boolean) }
+export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA && !cur.dungChung ? [cur.maDA] : []) : g.ds).filter(Boolean) }
 
 /* ===== tdSave (nhap.js:1332-1401): form -> danh sách chờ ===== */
 export async function tdSave_(specs, setBtn) {

@@ -1,12 +1,13 @@
 /* Mức thương hiệu Dezon theo nơi (chia sẻ Dezon, GET /dezon-share/mine): cắt dòng kho chung (spChung) ở Danh sách sản phẩm
-   ("sanpham") và khung chọn sản phẩm của Bóc tách ("boc"). Máy chủ gửi dòng theo mức cao hơn giữa hai nơi (ProductLevel); ở đây
+   ("sanpham") và khung chọn sản phẩm của Bóc tách ("boc"). Máy chủ gửi dòng theo mức cao nhất của các nơi (ProductLevel); ở đây
    cắt tiếp theo đúng nơi: hidden = bỏ dòng, view = bản sao đã ẩn giá như máy chủ (catSP với giaChiaSe: số -> 0, chuỗi -> "",
    khoá "_an" liệt kê khoá đã ẩn), price = giữ nguyên. Nơi "ncc" (tab Nhà cung cấp): thương hiệu mức hidden không gom dòng kho chung
-   vào thẻ nhà cung cấp. Chỉ là cách hiện; máy chủ là nơi quyết định. */
+   vào thẻ nhà cung cấp, mức view thì ẩn giá. Dòng kho chung ghi nhà cung cấp được chỉ định cho tài khoản đang đăng nhập (ownNcc, N62) luôn giữ nguyên, có giá ở cả ba nơi.
+   Chỉ là cách hiện; máy chủ là nơi quyết định. */
 import { brandNorm, lvOk } from './brandScope.js'
 
 const NOI_KEYS = ['sanpham', 'boc', 'ncc']
-export const NOI_ALL = Object.freeze({ sanpham: true, boc: true, brand: null })
+export const NOI_ALL = Object.freeze({ sanpham: true, boc: true, brand: null, own: null })
 const HIDE_ALL = Object.freeze({ default: 'hidden', levels: Object.freeze({}) })
 
 /* {default, levels: {"<tên>": mức}} của máy chủ -> {default, levels: {brandNorm: mức}}; lặp tên giữ mục sau cùng */
@@ -18,11 +19,18 @@ function placeNorm(x) {
   return { default: lvOk(x.default) ? x.default : 'price', levels }
 }
 
-/* Thân GET /dezon-share/mine -> store.dezonNoi {sanpham, boc, brand: {sanpham, boc, ncc} | null}; máy chủ cũ (chưa có brandNoi) -> brand null */
+/* Tên nhà cung cấp được chỉ định -> mảng khoá brandNorm đã sắp, bỏ trùng (so JSON ở dezonNoiSame không phụ thuộc thứ tự); không có -> null */
+function ownNorm(x) {
+  const ks = [...new Set((Array.isArray(x) ? x : []).map(brandNorm).filter(Boolean))].sort()
+  return ks.length ? ks : null
+}
+
+/* Thân GET /dezon-share/mine -> store.dezonNoi {sanpham, boc, brand: {sanpham, boc, ncc} | null, own: [khoá nhà cung cấp] | null};
+   máy chủ cũ (chưa có brandNoi / ownNcc) -> null */
 export function dezonNoiOf(r) {
   const n = r && r.spNoi && typeof r.spNoi === 'object' ? r.spNoi : {}
   const b = r && r.brandNoi && typeof r.brandNoi === 'object' ? r.brandNoi : null
-  const out = { sanpham: n.sanpham !== false, boc: n.boc !== false, brand: null }
+  const out = { sanpham: n.sanpham !== false, boc: n.boc !== false, brand: null, own: ownNorm(r && r.ownNcc) }
   if (b) {
     const brand = {}
     NOI_KEYS.forEach(p => { const v = placeNorm(b[p]); if (v) brand[p] = v })
@@ -34,8 +42,14 @@ export function dezonNoiOf(r) {
 /* Hai giá trị dezonNoi giống nhau (để store giữ nguyên đối tượng, useMemo không tính lại) */
 export const dezonNoiSame = (a, b) => JSON.stringify(a || NOI_ALL) === JSON.stringify(b || NOI_ALL)
 
-/* Cấu hình của 1 nơi để cắt; null = không cắt gì (chưa nạp, lỗi, mọi thương hiệu có giá). Nơi bị tắt hẳn = mọi thương hiệu Ẩn */
+/* Cấu hình của 1 nơi để cắt; null = không cắt gì (chưa nạp, lỗi, mọi thương hiệu có giá). Nơi bị tắt hẳn = mọi thương hiệu Ẩn.
+   own (Set khoá) = nhà cung cấp được chỉ định, không bị cắt */
 export function placeCfg(noi, place) {
+  const c = baseCfg(noi, place)
+  return c && noi.own ? { ...c, own: new Set(noi.own) } : c
+}
+
+function baseCfg(noi, place) {
   if (!noi) return null
   if (noi[place] === false) return HIDE_ALL
   const c = noi.brand && noi.brand[place]
@@ -44,16 +58,24 @@ export function placeCfg(noi, place) {
   return c
 }
 
-/* Mức của thương hiệu brand theo cấu hình nơi cfg; null = "price" */
-export function levelAt(cfg, brand) {
-  if (!cfg) return 'price'
-  const k = brandNorm(brand)
-  return Object.prototype.hasOwnProperty.call(cfg.levels, k) ? cfg.levels[k] : cfg.default
-}
-
 const brandOf = p => {
   const v = p.thuongHieu != null && p.thuongHieu !== '' ? p.thuongHieu : (p.raw && p.raw.thuong_hieu)
   return v == null ? '' : v
+}
+export const nccOf = p => (p.ncc != null && p.ncc !== '' ? p.ncc : (p.raw && p.raw.nha_cung_cap))
+
+/* Dòng kho chung ghi nhà cung cấp được chỉ định cho tài khoản đang đăng nhập */
+export const isOwnRow = (p, noi) => !!(noi && noi.own && p && p.spChung === true && noi.own.indexOf(brandNorm(nccOf(p))) >= 0)
+
+/* Dòng được chỉ định mà công ty không được thấy thương hiệu ở nơi nào: chỉ xem, không "Tạo bản sao riêng" (máy chủ trả 403, CopySharedProduct) */
+export const isCopyOff = (p, noi) => isOwnRow(p, noi) && NOI_KEYS.every(k => rowLevel(p, baseCfg(noi, k)) === 'hidden')
+
+/* Mức của dòng p theo cấu hình nơi cfg: không cắt, dòng của công ty mình, dòng được chỉ định = "price"; còn lại theo thương hiệu */
+export function rowLevel(p, cfg) {
+  if (!cfg || !p || p.spChung !== true) return 'price'
+  if (cfg.own && cfg.own.has(brandNorm(nccOf(p)))) return 'price'
+  const k = brandNorm(brandOf(p))
+  return has(cfg.levels, k) ? cfg.levels[k] : cfg.default
 }
 
 /* Khoá giá bị ẩn ở mức view (materials giaChiaSe qua khoaChu / mucCot): object, raw */
@@ -75,6 +97,7 @@ function anKhoa(o, keys, always) {
 }
 
 const anGiaNho = new WeakMap()
+const goc = new WeakMap()   // bản sao đã ẩn giá -> dòng máy chủ gửi
 /* Bản sao đã ẩn giá của sản phẩm p (nhớ theo p); p đã ẩn đủ thì trả chính p */
 export function hidePrice(p) {
   if (!p || typeof p !== 'object') return p
@@ -89,21 +112,24 @@ export function hidePrice(p) {
     if (!top) { const an = Array.isArray(p._an) ? p._an.slice() : []; delete out._an; out._an = an }
   }
   anGiaNho.set(p, out)
+  if (out !== p) goc.set(out, p)
   return out
 }
 
+/* Dòng máy chủ gửi của bản sao đã ẩn giá theo nơi (không phải bản sao thì trả chính nó): thêm vào dự án dùng dòng này, không thì
+   dòng bóc tách nhận giá 0 dù nơi khác được thấy giá */
+export const srcRow = p => (p && goc.get(p)) || p
+
 /* Một dòng theo nơi: null = bỏ (hidden), dòng không thuộc kho chung giữ nguyên */
 export function cutRow(p, cfg) {
-  if (!cfg || !p || p.spChung !== true) return p
-  const lv = levelAt(cfg, brandOf(p))
+  const lv = rowLevel(p, cfg)
   if (lv === 'hidden') return null
   return lv === 'view' ? hidePrice(p) : p
 }
 
 /* Dòng chỉ để xem (hộp chi tiết mở từ chỗ khác): mức dưới price thì ẩn giá, không bỏ dòng */
 export function viewRow(p, cfg) {
-  if (!cfg || !p || p.spChung !== true) return p
-  return levelAt(cfg, brandOf(p)) === 'price' ? p : hidePrice(p)
+  return rowLevel(p, cfg) === 'price' ? p : hidePrice(p)
 }
 
 const cutNho = new WeakMap()   // rows -> WeakMap(cfg -> kết quả)

@@ -6,6 +6,7 @@ import { ctCbHm_ } from '../../lib/tree'
 import { ngSp_ } from './importLogic'
 import { mediaUrl, templateUrl } from '../../api/files'
 import { useImp, impSet } from './importStore'
+import { viewAsNcc_ } from '../../state/store'
 import GhiPicker from './GhiPicker'
 import { impUploadFiles_, pickFiles_ } from './imgUpload'
 import { impParseFile_, impVsCheck_, impSpec_, impImgs_, impCommitBulk_, impRemoveRows_, impThieu_ } from './importActions'
@@ -173,6 +174,7 @@ const PvRow = memo(function PvRow({ p, i, heads, nganh, specs, sel, onSel, onEdi
     if (h === 'TÊN SẢN PHẨM') p.ten = el.textContent
     else if (h === 'THƯƠNG HIỆU') p.thuongHieu = el.textContent
     else if (h === 'MÃ SẢN PHẨM') p.ma = el.textContent
+    else if (h === 'NHÀ CUNG CẤP' && viewAsNcc_()) p.ncc = el.textContent   // ncc điền sẵn: xoá ô thì không để máy chủ lấy lại p.ncc
     onEdited()
   }
   return (

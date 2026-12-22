@@ -53,9 +53,20 @@ cong_tac_history, du_an_data, cai_dat_cong_ty`
   jsonb `{sanpham, boc}`: tab Danh sách sản phẩm, danh mục Bóc tách; khoá thiếu = true; tắt cả hai = materials coi dòng kho chung như `hidden`;
   database chưa migrate 0098: access đọc không kèm cột, coi như mọi nơi hiện), mức thương hiệu theo nơi (`muc_noi` -> `place_brand_levels`,
   migration 0099, jsonb `{"ncc" | "sanpham" | "boc": {default, levels}}`: tab Nhà cung cấp, Danh sách sản phẩm, Bóc tách; nơi thiếu = theo
-  `muc_mac_dinh` / `muc_thuong_hieu`; database chưa migrate 0099: access đọc không kèm cột, coi như chưa đặt). Chỉ xem: công ty nhận không ghi dữ liệu công ty chính. Module access
+  `muc_mac_dinh` / `muc_thuong_hieu`; database chưa migrate 0099: access đọc không kèm cột, coi như chưa đặt),
+  dự án Dezon có hiện ở Bảng điều khiển không (`hien_bang_dk` -> `is_on_dashboard`, migration 0101, mặc định false = chỉ ở Danh sách dự án),
+  `nha_cung_cap_rieng` (-> `own_suppliers`, migration 0102) KHÔNG còn dùng từ 0104 (server không đọc, không ghi; cột bỏ ở lần phát hành sau):
+  chỉ định nhà cung cấp nay theo tài khoản, xem mục dưới. Dòng có `phan_du_an` = `{}` (0102 từng tạo chỉ để giữ danh sách) được coi như chưa có
+  dòng. Chỉ xem: công ty nhận không ghi dữ liệu công ty chính. Module access
   đọc / ghi với `NoScope` + điều kiện công ty ghi rõ; module khác đọc qua `contracts.DezonShareReader.ShareOf(ctx)` (công ty hiện hành
   `tenant.TenantID(ctx)`, gọi TRƯỚC khi đổi công ty trong ctx). Không có dòng = không thấy dự án, thương hiệu `price`, sản phẩm Dezon hiện ở mọi nơi (như trước 0095).
+- Nhà cung cấp chỉ định cho tài khoản (`chi_dinh_ncc` -> `user_dezon_suppliers`, migration 0104, N62, có trong `TenantTables`; tối đa 1 dòng / tài khoản):
+  `nha_cung_cap` text[] = tên nhà cung cấp ghi trên sản phẩm kho công ty chính mà tài khoản `nguoi_dung_id` của công ty nhà cung cấp `cong_ty_id` được
+  xem: sản phẩm ghi các tên này luôn mức `price` ở mọi nơi, không qua trần của loại công ty; hàng cùng thương hiệu của nhà cung cấp khác không đổi, lọc
+  sản phẩm bằng `DezonShare.ProductLevelOf`. Không có dòng = không được chỉ định. `ShareOf(ctx)` trả `OwnNcc` theo NGƯỜI trong ctx; hợp mọi tài khoản đang
+  thuộc công ty khi super "xem như" công ty, Mod, hoặc ctx không có UID (job Lark). Chỉ có hiệu lực khi công ty là loại `ncc`; dòng có `cong_ty_id` khác
+  công ty hiện tại của tài khoản bị bỏ qua. Ghi qua `contracts.SupplierAssigner`, `PUT dezon-share` không đụng tới. Bộ nhớ đệm trong tiến trình khoá theo
+  công ty (danh mục 5 phút của materials) chỉ được giữ bản CHƯA áp `OwnNcc`.
 - Duyệt lên kho Dezon (`duyet_dezon` -> `dezon_reviews`, migration 0100, có trong `TenantTables`, `cong_ty_id` = công ty TẠO sản phẩm / nhà cung cấp):
   sản phẩm và nhà cung cấp của công ty KHÔNG phải công ty chính chỉ super duyệt / từ chối (Cài đặt > QS PRO > Yêu cầu; `materials.SpApprovalRights`:
   admin / nhân viên công ty đó chỉ xem). Một dòng / (công ty, `loai` `sp` | `ncc`, `khoa`) (`uq_dezon_reviews_company_id_kind_ref_key`):
@@ -64,6 +75,11 @@ cong_tac_history, du_an_data, cai_dat_cong_ty`
   hoặc tên nhà cung cấp trong `cai_dat_cong_ty` nccInfo / nccLogo). Duyệt = CHÉP sang công ty chính (bản gốc giữ nguyên, `da_duyet` = true); lần duyệt
   sau cập nhật đúng bản chép theo `ma_dezon`; bỏ duyệt sản phẩm = gỡ bản chép. Công ty con sửa lại -> dòng về `pending`, xoá `ly_do`.
   Ghi vào công ty chính đổi tenant của ctx sang công ty chính (hoặc `NoScope` có điều kiện công ty ghi rõ).
+  Loại `da` (migration 0103, N63): dự án xin lên Danh sách dự án, `khoa` = `ma_da`, `ten` = tên lúc gửi (hiển thị đọc tên đang có), `ma_dezon` luôn null.
+  Duyệt KHÔNG chép: mọi công ty đọc thẳng dự án gốc, chỉ xem, đã cắt khách và giá (`projects/shared_peer.go`). Lệnh đọc dòng đã duyệt của mọi công ty và
+  dự án gốc dùng `NoScope` + điều kiện tường minh (`loai=eq.da&trang_thai=eq.approved`, mã đã duyệt, chỉ cột được phép), nhớ trong request (`reqcache`); index
+  `idx_dezon_reviews_ref_key` (một phần, đúng điều kiện đó). Xoá dự án xoá dòng duyệt cùng transaction; dòng mồ côi hoặc sai công ty sở hữu không mở được gì.
+  Mỗi module chỉ đọc loại của mình: `sp` materials, `ncc` và `da` projects.
 - `NoScope: true`: bỏ lọc cho lệnh gọi đó.
 - INSERT tự gắn `cong_ty_id` cho dòng chưa có; bảng con thì kiểm tra dòng cha thuộc công ty (sai -> lỗi 409 / 23503, không chèn dòng nào).
 - 9 bảng `chat_*` (migration 0018, Chat MVP) KHÔNG thuộc công ty và không nằm trong `TenantTables`: tài khoản chat theo số điện thoại HOẶC

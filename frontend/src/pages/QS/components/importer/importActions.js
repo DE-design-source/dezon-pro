@@ -4,7 +4,7 @@ import * as api from '../../api/qsApi'
 import { qsToast, qsConfirm } from '../common/dialogs'
 import { chuanNganh_, coSpec_, specNganh_, nganhCuaSP_, giaErr_, CB_NG, ngUI_, ngDB_ } from '../../lib/productFields'
 import { ctCbHm_, CUA_NG } from '../../lib/tree'
-import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_ } from './importStore'
+import { impGet, impSet, impForm, emptyForm_, pendingAdd_, waitUploads_, bulkCleared_, nccMacDinh_ } from './importStore'
 import { pendNganhLoai_, pendFormOf_, pendItemData_, ghiDs_, ndOfNganh_, ngSp_, ngDong_ } from './importLogic'
 import { getState } from '../../state/store'
 import { tkNum_ } from '../../lib/format'
@@ -103,6 +103,16 @@ export function ckTile_(products) {
   rows.forEach(p => { p._raw[CK_LB] = String(Math.round(num(p) * 10000) / 100) })
   return true
 }
+/* Nhập hộ nhà cung cấp: dòng của file để trống Thương hiệu / Nhà cung cấp thì điền tên công ty đang xem; thêm cột nếu file không có để thấy và sửa được */
+const NCC_COT = { 'THƯƠNG HIỆU': 'thuongHieu', 'NHÀ CUNG CẤP': 'ncc' }
+function nccDien_(products, headers) {
+  const d = nccMacDinh_(), trong = v => !String(v == null ? '' : v).trim()
+  Object.keys(d).forEach(lb => {
+    const k = NCC_COT[lb], ds = products.filter(p => trong((p._raw || {})[lb]) && trong(p[k]))
+    ds.forEach(p => { p._raw = { ...p._raw, [lb]: d[lb] }; p[k] = d[lb] })
+    if (ds.length && headers.indexOf(lb) < 0) headers.push(lb)
+  })
+}
 export async function impParseFile_(f, specs) {
   const ext = (f.name.split('.').pop() || '').toLowerCase()
   bulkSet_({ products: [], headers: [], res: null, msg: { kind: 'wait', text: 'Đang đọc file "' + f.name + '"…' } })
@@ -136,6 +146,7 @@ export async function impParseFile_(f, specs) {
     const headers = (res.headers || []).filter(h => !impHideLabel(h))
     // Ảnh KHÔNG lấy từ file: người dùng tự tải ảnh chính / chi tiết cho từng SP sau khi đọc file
     products.forEach(p => { p.hinhAnh = '' })
+    nccDien_(products, headers)
     if (ckTile_(products)) toast('Cột chiết khấu trong file là dạng phần trăm (0,6 = 60%) — đã đổi về số %')
     if (!res.count) {
       bulkSet_({ products, headers, nganh, res, msg: { kind: 'err', text: 'Không đọc được sản phẩm nào (kiểm tra cột Tên sản phẩm).' } })

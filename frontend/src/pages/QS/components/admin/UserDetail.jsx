@@ -15,8 +15,9 @@ const GROUPS = [['Trang QS Pro', PERM_TABS], ['Nghiệp vụ', WORK_TABS], ['Tra
 
 /* Hộp chi tiết 1 tài khoản (bấm vào dòng ở bảng Tài khoản): thông tin + toàn bộ quyền theo nhóm + thao tác.
    Props: u, approved (admin được giao duyệt sản phẩm, M14.6), ctName (tên công ty hoặc ''), apt ({unit, position, head} | null), aptKnown (có dữ liệu bổ nhiệm HR của tài khoản này), canAppoint, các hàm thao tác như UsersCard.
-   viewerSub: người đang xem là Admin (subadmin, M14.7) - chỉ quản lý được tài khoản nhân viên. */
-export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppoint, readOnly, roWhy = '', viewerSub = false, onClose, onEdit, onAppoint, onResetPw, onToggle, onDelete }) {
+   viewerSub: người đang xem là Admin (subadmin, M14.7) - chỉ quản lý được tài khoản nhân viên.
+   scopeCt (tuỳ chọn): công ty riêng cho mọi request của hộp (x-view-company), khi mở từ hộp sửa công ty; bỏ trống = theo phiên. */
+export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppoint, readOnly, roWhy = '', viewerSub = false, scopeCt, onClose, onEdit, onAppoint, onResetPw, onToggle, onDelete }) {
   const full = u.role === 'admin' || u.role === 'super'
   const p = u.perms || []
   const av = (u.hoTen || u.username || '?').trim().charAt(0).toUpperCase()
@@ -29,18 +30,18 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
   useEffect(() => {
     if (u.role === 'super') return undefined
     const ctl = new AbortController()
-    Promise.all([loadAccessCatalog(), api.getUserAccess(u.id, ctl.signal)])
+    Promise.all([loadAccessCatalog(), api.getUserAccess(u.id, ctl.signal, scopeCt)])
       .then(([cat, r]) => setAcc({ cat, eff: expandGrants(r && r.effective, cat), custom: !!(r && r.grants) }), () => {})
     return () => ctl.abort()
-  }, [u.id, u.role])
+  }, [u.id, u.role, scopeCt])
   // Khách hàng được thấy trong Kinh doanh (N25): chỉ nhân viên / Admin (subadmin); không đọc được thì ẩn dòng
   const [lsc, setLsc] = useState(null)
   useEffect(() => {
     if (u.role !== 'staff' && u.role !== 'subadmin') return undefined
     const ctl = new AbortController()
-    getLeadScope(u.id, ctl.signal, true).then(r => setLsc(r || null), () => {})
+    getLeadScope(u.id, ctl.signal, true, scopeCt).then(r => setLsc(r || null), () => {})
     return () => ctl.abort()
-  }, [u.id, u.role])
+  }, [u.id, u.role, scopeCt])
   const accMods = acc ? acc.cat.modules.filter(m => acc.eff[m.key]) : []
   const accNone = acc ? acc.cat.modules.filter(m => !acc.eff[m.key]) : []
   const actLbl = {}

@@ -1,6 +1,6 @@
 // Kiểm ptEdit / ptDgTuMk_ / ptGiaCsdl_ (lib/phantho.js): sửa giá 1 dòng Phần thô ở Bóc tách và ở danh sách công tác (CSDL).
 // Chạy: node frontend/scripts/check-pt-edit.mjs
-import { ptEdit, ptDgTuMk_, ptGiaCsdl_ } from '../src/pages/QS/lib/phantho.js'
+import { ptEdit, ptDgTuMk_, ptGiaCsdl_, ptAnCount_ } from '../src/pages/QS/lib/phantho.js'
 
 const K = ['giaNCC', 'ckNT', 'dgnt', 'mkPct', 'dg', 'ckKH']
 let loi = 0
@@ -88,6 +88,13 @@ eq('Thư viện: gõ CK nhà thầu 120: báo lỗi',
   thuVien(thuong, 'ckNT', '120').loi, 'CK nhà thầu không thể lớn hơn 100%')
 eq('Thư viện: gõ CK nhà thầu 100: gửi được',
   thuVien(thuong, 'ckNT', '100').loi, '')
+
+eq('Đếm công tác bị ẩn giá: chỉ tính dòng có tham gia tiền',
+  ptAnCount_([
+    { mode: 'item', items: [{ _an: ['dg'] }, { _an: ['dgnt'] }, { _an: ['moTa'] }, {}] },
+    { mode: 'area', _an: ['up'], items: [{ _an: ['dg'] }] },
+    { mode: 'none', items: [{ _an: ['dg'] }] },
+  ]), 3)
 
 if (loi) { console.log('\n' + loi + ' kịch bản SAI'); process.exit(1) }
 console.log('\nOK: mọi kịch bản đạt')

@@ -12,7 +12,7 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// brandNoi: khoá cuối của share; mỗi nơi {default, levels}: levels bỏ lặp theo nccNorm (giữ sau cùng), bỏ mục bằng default của nơi,
+// brandNoi: khoá áp chót của share (trước projectDash); mỗi nơi {default, levels}: levels bỏ lặp theo nccNorm (giữ sau cùng), bỏ mục bằng default của nơi,
 // default thiếu = mức chung; dòng lưu có muc_noi (trước người sửa), đọc lại ra đúng như PUT trả.
 func TestDezonShareBrandNoi(t *testing.T) {
 	f := newShareFake()
@@ -25,11 +25,11 @@ func TestDezonShareBrandNoi(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"ncc":{"default":"hidden","levels":{"toto":"view"}},"sanpham":{"default":"price","levels":{"Inax":"view"}}}`
-	if got := js(t, out.Val("brandNoi")); got != want || out.Keys()[len(out.Keys())-1] != "brandNoi" {
+	if got := js(t, out.Val("brandNoi")); got != want || out.Keys()[len(out.Keys())-2] != "brandNoi" {
 		t.Fatalf("PUT brandNoi:\n%s\nmuốn\n%s", js(t, out), want)
 	}
 	row := f.rows["c1"]
-	if keys := strings.Join(row.Keys(), ","); keys != "che_do_du_an,ma_du_an,phan_du_an,muc_mac_dinh,muc_thuong_hieu,noi_sp,muc_noi,nguoi_sua,cap_nhat" {
+	if keys := strings.Join(row.Keys(), ","); keys != "che_do_du_an,ma_du_an,phan_du_an,muc_mac_dinh,muc_thuong_hieu,noi_sp,muc_noi,hien_bang_dk,nguoi_sua,cap_nhat" {
 		t.Fatalf("dòng lưu: %s", keys)
 	}
 	if got := js(t, row.Val("muc_noi")); got != want {
@@ -183,7 +183,7 @@ func TestMyDezonShareBrandNoi(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"spNoi":{"sanpham":true,"boc":false},"brandNoi":{"sanpham":{"default":"hidden","levels":{"Inax":"price","Toto":"hidden"}},` +
-		`"boc":{"default":"hidden","levels":{"Toto":"hidden"}},"ncc":{"default":"price","levels":{"Toto":"price"}}}}`
+		`"boc":{"default":"hidden","levels":{"Toto":"hidden"}},"ncc":{"default":"price","levels":{"Toto":"price"}}},"ownNcc":[]}`
 	if got := js(t, out); got != want {
 		t.Fatalf("mine:\n%s\nmuốn\n%s", got, want)
 	}
@@ -193,7 +193,7 @@ func TestMyDezonShareBrandNoi(t *testing.T) {
 	}
 	out, err = s.MyDezonShare(ceilCtx("c2"))
 	want = `{"spNoi":{"sanpham":true,"boc":true},"brandNoi":{"sanpham":{"default":"view","levels":{"Toto":"hidden"}},` +
-		`"boc":{"default":"view","levels":{"Toto":"hidden"}},"ncc":{"default":"view","levels":{"Toto":"hidden"}}}}`
+		`"boc":{"default":"view","levels":{"Toto":"hidden"}},"ncc":{"default":"view","levels":{"Toto":"hidden"}}},"ownNcc":[]}`
 	if err != nil || js(t, out) != want {
 		t.Fatalf("c2: %s %v", js(t, out), err)
 	}

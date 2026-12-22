@@ -9,21 +9,22 @@ import QsIcon from '../common/QsIcon'
 import UserModal from '../admin/UserModal'
 import ModDlg from './ModDlg'
 import AccessDefDlg from './AccessDefDlg'
-import TypeFeatureDlg from './TypeFeatureDlg'
 import TypeShareDlg from './TypeShareDlg'
 import TypeTag from './TypeTag'
-import { hasTypeQuyen, hasTypeFeat, hasTypeShare, staffRoles, roleTypes, roleTypeNames } from './platformUtil'
-import { CT_TYPES, useCompanyTypes } from '../../lib/companyTypes'
+import SupplierAccounts from './SupplierAccounts'
+import { staffRoles, roleTypes, roleTypeNames } from './platformUtil'
+import { useCompanyTypes } from '../../lib/companyTypes'
 
 const MAX_CT = 3   // số tên công ty hiện trong ô "Công ty được giao", còn lại gom "+N"
-const SYS_LINKS = [['appearance', 'Giao diện'], ['general', 'Cài đặt chung'], ['display', 'Hiển thị menu']]   // khoá mục = khoá tab Cài đặt
+const SYS_LINKS = [['appearance', 'Giao diện', 'eye'], ['general', 'Cài đặt chung', 'sliders'], ['display', 'Hiển thị menu', 'list']]   // khoá mục = khoá tab Cài đặt
 const ten = u => String(u.hoTen || u.username || '').trim()
 
 /* Cấp 1 của tab Công ty (chỉ super): Quản trị Dezon Pro. Gồm admin hệ thống, Mod (nhân viên Dezon Pro làm việc ở các công ty được
    giao theo một nhóm quyền) và các mặc định dùng cho mọi công ty (trần quyền công ty mới, nhóm quyền phòng ban, giao diện và cài đặt chung).
-   companies = danh sách công ty; roles = {phase, list, err} vai trò tự tạo (CongTyTab tải, dùng chung với bảng vai trò);
-   onRole(vai trò | null, phòng ban gợi ý) mở hộp vai trò; onRolesChanged() tải lại vai trò (số tài khoản) sau khi đổi Mod. */
-export default function PlatformCard({ companies, roles, onRole, onRetryRoles, onRolesChanged }) {
+   open = mục Quản trị Dezon Pro đang hiện; companies = danh sách công ty; roles = {phase, list, err} vai trò tự tạo (CongTyTab tải, dùng chung với bảng vai trò);
+   onRole(vai trò | null, phòng ban gợi ý) mở hộp vai trò; onRolesChanged() tải lại vai trò (số tài khoản) sau khi đổi Mod;
+   onCompaniesChanged(id) tải lặng danh sách công ty sau khi tạo / đổi tài khoản nhà cung cấp. */
+export default function PlatformCard({ open, companies, roles, onRole, onRetryRoles, onRolesChanged, onCompaniesChanged }) {
   useCompanyTypes()
   const { me, congTy } = useQsSession()
   const sys = useSysDefaults()
@@ -32,7 +33,6 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
   const [modDlg, setModDlg] = useState(null)     // {mod: null | Mod} | null
   const [admDlg, setAdmDlg] = useState(null)     // {user: null | tài khoản, dev: tạo Dev} | null
   const [accDlg, setAccDlg] = useState(false)
-  const [featDlg, setFeatDlg] = useState(false)
   const [shareDlg, setShareDlg] = useState(false)
   const [busy, setBusy] = useState('')           // id tài khoản đang khoá / mở / xoá
   const [delRole, setDelRole] = useState('')     // id nhóm quyền đang xoá
@@ -48,15 +48,13 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
 
   const groups = staffRoles(roles.list)
   const roleTen = id => (roles.list.filter(r => String(r.id) === String(id))[0] || {}).name || ''
-  const nTypeQuyen = CT_TYPES.filter(t => hasTypeQuyen(sys, t.key)).length
-  const nTypeFeat = CT_TYPES.filter(t => hasTypeFeat(sys, t.key)).length
-  const nTypeShare = CT_TYPES.filter(t => hasTypeShare(sys, t.key)).length
 
-  async function resetPw(u) {
+  // ct: công ty của tài khoản, khi thẻ Tài khoản nhà cung cấp dùng lại
+  async function resetPw(u, ct) {
     const np = await qsAsk({ title: 'Đặt lại mật khẩu', note: 'Tài khoản ' + u.username, label: 'Mật khẩu mới (≥4 ký tự)', type: 'password', confirmText: 'Đặt lại' })
     if (!np) return
     if (String(np).length < 4) { qsToast('Mật khẩu phải từ 4 ký tự'); return }
-    api.adminSetPassword(u.id, np).then(() => qsToast('Đã đặt lại mật khẩu của ' + u.username), e => qsToast('Lỗi: ' + e.message))
+    api.adminSetPassword(u.id, np, undefined, ct).then(() => qsToast('Đã đặt lại mật khẩu của ' + u.username), e => qsToast('Lỗi: ' + e.message))
   }
   async function act(u, fn, msg) {
     setBusy(String(u.id))
@@ -82,14 +80,15 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
       <div className="qsa-act">
         <button type="button" className="qsa-btn ghost xs" disabled={off} title={'Sửa' + t} onClick={onEdit}>Sửa</button>
         <button type="button" className="qsa-btn ghost xs" disabled={off} title={'Đặt mật khẩu cho' + t} onClick={() => resetPw(u)}>Đặt MK</button>
-        {self ? <span className="qsco-pf-me">Đang dùng</span> : <>
+        {self ? <span className="qsco-badge ok" title="Tài khoản bạn đang đăng nhập">Đang dùng</span> : <>
           <button type="button" className="qsa-btn ghost xs" disabled={off} title={(u.active ? 'Khoá' : 'Mở khoá') + t} onClick={() => toggle(u)}>{u.active ? 'Khoá' : 'Mở'}</button>
           <button type="button" className="qsa-btn ghost xs danger" disabled={off} title={'Xoá' + t} onClick={() => remove(u)}>Xoá</button>
         </>}
       </div>
     )
   }
-  const nameCell = u => <td><b>{ten(u)}</b><span className="qsa-mail">{u.username}{u.active ? '' : ' · đã khoá'}</span></td>
+  // chỉ hiện tên; tên đăng nhập xem khi rê chuột
+  const nameOf = u => <><b title={'Tên đăng nhập: ' + u.username}>{ten(u)}</b>{u.active ? null : <span className="qsco-badge locked qsco-pf-lk">Đã khoá</span>}</>
   const ctCell = u => {
     if (u.allCompanies) return <span className="qsco-pf-all">Tất cả công ty</span>
     const names = (u.companyIds || []).map(id => (companies.filter(c => String(c.id) === String(id))[0] || {}).ten).filter(Boolean)
@@ -109,7 +108,7 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
   const supTbl = (list, empty) => (list.length ? (
     <div className="qsco-pf-tw"><table className="qsa-tbl">
       <thead><tr><th>Tài khoản</th><th /></tr></thead>
-      <tbody>{list.map(u => <tr key={u.id} className={u.active ? undefined : 'locked'}>{nameCell(u)}<td className="qsco-pf-a">{acts(u, () => setAdmDlg({ user: u, dev: !!u.dev }))}</td></tr>)}</tbody>
+      <tbody>{list.map(u => <tr key={u.id} className={u.active ? undefined : 'locked'}><td>{nameOf(u)}</td><td className="qsco-pf-a">{acts(u, () => setAdmDlg({ user: u, dev: !!u.dev }))}</td></tr>)}</tbody>
     </table></div>
   ) : <div className="qsco-pf-st">{empty}</div>)
   const cnt = n => <span className="qsco-cnt">{st.phase === 'ready' ? n : '…'}</span>
@@ -139,7 +138,7 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
           </div>
           {body(supTbl(supers, 'Chưa có Super Admin.'))}
         </div>
-        <div className="qsco-pf-c">
+        <div className="qsco-pf-c dev">
           <div className="qsco-pf-h">
             <span className="qsa-card-ic"><QsIcon name="wrench" size={16} /></span>
             <div className="qsco-pf-t"><h3>Dev {cnt(devs.length)}</h3><i>Quản lý toàn bộ hệ thống, tạo được mọi tài khoản trừ Super Admin</i></div>
@@ -159,9 +158,8 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
               <tbody>
                 {st.mods.map(u => (
                   <tr key={u.id} className={u.active ? undefined : 'locked'}>
-                    <td><b>{ten(u)}</b><span className="qsa-mail">{u.username}{u.active ? '' : ' · đã khoá'}</span>
-                      <span className="qsco-pf-sub" title="Nhóm quyền">{roleTen(u.roleId) || (roles.phase === 'ready' ? 'Chưa có nhóm quyền' : '…')}</span>
-                      <span className="qsco-pf-sub">{ctCell(u)}</span></td>
+                    <td>{nameOf(u)}
+                      <span className="qsco-pf-sub" title={'Nhóm quyền: ' + (roleTen(u.roleId) || (roles.phase === 'ready' ? 'chưa có' : '…'))}>{ctCell(u)}</span></td>
                     <td className="qsco-pf-a">{acts(u, () => editMod(u))}</td>
                   </tr>
                 ))}
@@ -171,40 +169,36 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
         </div>
       </div>
 
+      <SupplierAccounts open={open} companies={companies} onResetPw={resetPw} onCompaniesChanged={onCompaniesChanged} />
+
       <div className="qsco-pf-c">
         <div className="qsco-pf-h">
           <span className="qsa-card-ic"><QsIcon name="sliders" size={16} /></span>
           <div className="qsco-pf-t"><h3>Quyền truy cập mặc định</h3><i>Đặt một lần ở đây, công ty và tài khoản mới tự nhận</i></div>
         </div>
-        <div className="qsco-pf-d c4">
+        <div className="qsco-pf-d">
           <div className="qsco-pf-i">
             <h4>Trần quyền công ty mới</h4>
-            <p>Phân hệ, tab, thao tác công ty mới được dùng, đặt riêng theo loại; loại chưa đặt dùng quyền theo gói tính năng. Áp khi tạo hoặc tự đăng ký công ty, công ty đang có không đổi.</p>
-            <div className="qsco-pf-kv" title="Loại công ty có trần quyền riêng; loại khác dùng quyền theo gói tính năng"><span>Trần quyền riêng theo loại</span><b>{nTypeQuyen} / {CT_TYPES.length}</b></div>
-            <button type="button" className="qsa-btn xs" onClick={() => setAccDlg(true)}><QsIcon name="lock" size={12} /> Đặt quyền</button>
-          </div>
-          <div className="qsco-pf-i">
-            <h4>Tính năng công ty mới</h4>
-            <p>Phân hệ được dùng và kho sản phẩm Dezon, đặt riêng theo loại; loại chưa đặt dùng gói chung. Áp khi tạo hoặc tự đăng ký công ty, công ty đang có không đổi.</p>
-            <div className="qsco-pf-kv" title="Loại công ty có tính năng riêng; loại khác dùng gói chung"><span>Loại có tính năng riêng</span><b>{nTypeFeat} / {CT_TYPES.length}</b></div>
-            <button type="button" className="qsa-btn xs" onClick={() => setFeatDlg(true)}><QsIcon name="layers" size={12} /> Đặt tính năng</button>
+            <p>Phân hệ, tab, thao tác công ty mới được dùng, đặt riêng theo loại công ty. Công ty đang có không đổi.</p>
+            <div className="qsco-pf-bt"><button type="button" className="qsa-btn xs" onClick={() => setAccDlg(true)}><QsIcon name="lock" size={12} /> Đặt quyền</button></div>
           </div>
           <div className="qsco-pf-i">
             <h4>Chia sẻ Dezon mặc định</h4>
-            <p>Dự án Dezon, phần được xem và mức thương hiệu nhà cung cấp Dezon, đặt riêng theo loại. Áp ngay cho mọi công ty loại này, kể cả công ty đang có. Từng công ty chỉ chỉnh hẹp hơn ở bước Chia sẻ Dezon.</p>
-            <div className="qsco-pf-kv" title="Loại công ty có chia sẻ Dezon riêng; loại khác dùng chia sẻ mặc định của hệ thống"><span>Loại có chia sẻ riêng</span><b>{nTypeShare} / {CT_TYPES.length}</b></div>
-            <button type="button" className="qsa-btn xs" onClick={() => setShareDlg(true)}><QsIcon name="eye" size={12} /> Đặt chia sẻ</button>
+            <p>Kho sản phẩm, dự án, nhà cung cấp Dezon, đặt riêng theo loại công ty. Trừ kho sản phẩm, áp ngay cho cả công ty đang có.</p>
+            <div className="qsco-pf-bt"><button type="button" className="qsa-btn xs" onClick={() => setShareDlg(true)}><QsIcon name="eye" size={12} /> Đặt chia sẻ</button></div>
           </div>
           <div className="qsco-pf-i">
             <h4>Giao diện và cài đặt chung</h4>
-            <p>Áp cho người dùng chưa tự chỉnh. Mở mục rồi bấm Lưu làm mặc định toàn hệ thống.</p>
-            {SYS_LINKS.map(([k, label]) => {
-              const on = !!sysSection(k, sys)
-              return (
-                <div key={k} className="qsco-pf-kv"><span>{label}</span><em className={on ? 'on' : undefined}>{on ? 'Đã đặt' : 'Chưa đặt'}</em>
-                  <Link to={'/cai-dat?tab=' + k} title={'Mở mục ' + label}>Mở</Link></div>
-              )
-            })}
+            <p>Áp cho người dùng chưa tự chỉnh. Mở mục cần đặt rồi bấm "Lưu làm mặc định toàn hệ thống".</p>
+            <div className="qsco-pf-bt">
+              {SYS_LINKS.map(([k, label, icon]) => {
+                const on = !!sysSection(k, sys)
+                return (
+                  <Link key={k} className="qsa-btn xs" to={'/cai-dat?tab=' + k} title={'Mở mục ' + label + (on ? ' (đã đặt mặc định)' : ' (chưa đặt mặc định)')}>
+                    <QsIcon name={on ? 'check' : icon} size={12} /> {label}</Link>
+                )
+              })}
+            </div>
           </div>
           <div className="qsco-pf-i wide">
             <div className="qsco-dr-h">
@@ -253,7 +247,6 @@ export default function PlatformCard({ companies, roles, onRole, onRetryRoles, o
       {admDlg ? <UserModal user={admDlg.user} superMode dev={!!admDlg.dev} isSuper viewer={me} companies={companies} defaultCt={(congTy && congTy.id) || (me && me.congTyId) || ''}
         onClose={() => setAdmDlg(null)} onSaved={saved} /> : null}
       {accDlg ? <AccessDefDlg onClose={() => setAccDlg(false)} onSaved={msg => qsToast(msg)} /> : null}
-      {featDlg ? <TypeFeatureDlg onClose={() => setFeatDlg(false)} onSaved={msg => qsToast(msg)} /> : null}
       {shareDlg ? <TypeShareDlg onClose={() => setShareDlg(false)} onSaved={msg => qsToast(msg)} /> : null}
     </section>
   )

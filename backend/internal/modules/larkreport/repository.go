@@ -30,8 +30,17 @@ type ProductChanges struct {
 	CompanyID string // công ty sở hữu sản phẩm: công ty đang xem hoặc kho chung Dezon công ty được dùng
 	Owner     string // contracts.OwnerKey(người tạo, thương hiệu) của chính sản phẩm
 	Brand     string // thương hiệu của chính sản phẩm (mức thương hiệu Dezon khi là sản phẩm kho chung)
+	Supplier  string // nhà cung cấp ghi trên chính sản phẩm (phần kho Dezon được chỉ định cho tài khoản nhà cung cấp)
 	Changes   []Change
+	// SameKey: sản phẩm kho chung: các sản phẩm KHÁC của công ty sở hữu dùng chung lịch sử (cùng mã, hoặc cùng tên khi không có mã).
+	SameKey []ProductBrand
+	// CodeLeft: sản phẩm kho chung: lịch sử của mã có dòng xoá sản phẩm / đổi mã (mọi thời điểm): có sản phẩm đã rời mã, không còn trong
+	// SameKey nhưng dòng lịch sử của nó vẫn nằm chung.
+	CodeLeft bool
 }
+
+// ProductBrand: thương hiệu + nhà cung cấp của 1 sản phẩm.
+type ProductBrand struct{ Brand, Supplier string }
 
 // ChangesRepo: đọc chi tiết thay đổi cho GET /lark-reports/changes (postgres: changes.go trên pgContent). Mọi hàm lọc công ty
 // tường minh; đối tượng không thuộc công ty -> nil, nil. Service lấy qua ép kiểu Deps.Content (ContentRepo mặc định cài cả hai).

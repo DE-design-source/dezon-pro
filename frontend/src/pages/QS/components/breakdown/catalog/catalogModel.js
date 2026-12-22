@@ -124,15 +124,17 @@ function pdSpecsSon_(p, specs){
   var SON=specNganh_('son2', specs); if(!SON) return [];
   // trường mới của SON2_SPEC (không có ở SON_SPEC) vẫn hiện khi trống, ghi "—" để biết còn thiếu
   var SON1=specs.SON_SPEC;
+  // thông số bị ẩn theo quyền (_an của dòng thô): bỏ dòng, không ghi "—"
+  var hid=function(lb){ var m=SON.METRIC[lb]; return !!m && ctAn_(p.raw, m[0]); };
   var g=vsNhom_(p, specs), rows=function(ds){ return ds.map(function(lb){ var v=vsVal_(p,lb,specs);
-    if((v==null||v==='') && SON1 && !SON1.METRIC[lb]) v='—';
+    if((v==null||v==='') && SON1 && !SON1.METRIC[lb] && !hid(lb)) v='—';
     return [SON.METRIC[lb][1], v]; }); };
   if(SON.KPI){
     // Key Product Info theo đúng file "sơn nước v2.xlsx": đủ dòng theo thứ tự (trống ghi "—"), bỏ thông số hạng mục không có
     var co=SON.labelsOf(p.hangMuc);
     var kpi=SON.KPI.filter(function(lb){ return lb==='@HẠNG MỤC' || co.indexOf(lb)>=0; }).map(function(lb){
-      if(lb==='@HẠNG MỤC') return ['Hạng mục', SON.chuanHM(p.hangMuc)||p.hangMuc||'—'];
-      return [SON.METRIC[lb][1], vsVal_(p,lb,specs)||'—']; });
+      if(lb==='@HẠNG MỤC') return ['Hạng mục', SON.chuanHM(p.hangMuc)||p.hangMuc||(ctAn_(p,'hangMuc')?'':'—')];
+      return [SON.METRIC[lb][1], vsVal_(p,lb,specs)||(hid(lb)?'':'—')]; });
     // Mô tả sản phẩm xếp sau khối tính chất lý hoá
     return [sec_('Key Product Info|Thông tin chính', kpi),
       sec_(SON.TEN_TK, rows(g.tk)),
@@ -202,7 +204,7 @@ export function ctSecsOfNode_(node, congTac){
   });
 }
 // đơn giá hiển thị của 1 công tác trong thư viện (công tác CSDL không có giá sửa tay)
-export function ctLibDg_(sec,a){ return ctAn_(ctOf_(a),'dg')?0:ptLibDg_(sec,a,{}); }   // giá ẩn theo người tạo: 0 = hiện "—"
+export function ctLibDg_(sec,a){ return ctAn_(ctOf_(a),'dg')?0:ptLibDg_(sec,a,{}); }   // giá ẩn theo người tạo: 0, nơi gọi bỏ hẳn giá
 // đã có trong bảng bóc tách của đề mục đang chọn chưa
 export function ctDa_(lines, node, a){
   var ten=String(a[0]).split('\n')[0];

@@ -961,7 +961,7 @@ export default function BreakdownTab() {
             count={isPT ? (nodeAn ? 0 : ptTot.count) : sheetLines.length} treeCount={isPT ? sheetLines.length : undefined} nodeLabel={treeSel}
             onOpenTree={e => { const at = e.currentTarget; setPop(p => (p && p.kind === 'tree' ? null : { kind: 'tree', anchor: at })) }}
             treeOpen={!!pop && pop.kind === 'tree'} sheetChips={isPT ? null : sheetChips}
-            subtotal={isPT ? (nodeAn ? 0 : ptTot.grand) : subtotal} anN={isPT ? 0 : anCount(shownLines)} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} vatTien={isPT ? null : vatTienDong} onVat={act.setVat}
+            subtotal={isPT ? (nodeAn ? 0 : ptTot.grand) : subtotal} anN={isPT ? (nodeAn ? 0 : ptTot.an) : anCount(shownLines)} vat={isPT ? ptTot.vatPct : vatOf_({ vatHm: qs.projData && qs.projData.vatHm, cur }, node)} vatTien={isPT ? null : vatTienDong} onVat={act.setVat}
             vatRieng={!isPT && cur && qs.projData && qs.projData.vatHm && qs.projData.vatHm[node] != null}
             onVatHm={!cur ? null : (isPT ? v => ptSetVat(v) : v => act.setVatHm(node, v))}
             view={view} onView={setView} hideCols={!coCols}

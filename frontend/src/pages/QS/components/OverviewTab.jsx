@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQs } from '../state/QsData'
-import { getState, isSharedProj } from '../state/store'
+import { getState, isSharedProj, onDash } from '../state/store'
 import { dashTotals_, cpTong_ } from '../lib/totals.js'
 import { nodeName } from '../lib/tree.js'
 import { projectGroups } from '../lib/dashModel.js'
@@ -43,7 +43,8 @@ export default function OverviewTab() {
     r.ptErr = cpTong_(lines || [], '', ctx).ptErr || ''
     return r
   }, [cur, lines, projData])
-  const groups = useMemo(() => projectGroups(projects), [projects])
+  // Dự án Dezon được chia sẻ (chỉ xem) mặc định chỉ nằm ở Danh sách dự án (ProjectGallery), bật ở Chia sẻ Dezon mới hiện ở đây
+  const groups = useMemo(() => projectGroups((projects || []).filter(onDash)), [projects])
   const has = !!(cur && T)
   const ok = has && pd.ready
 

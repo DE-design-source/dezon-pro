@@ -30,7 +30,7 @@ import { DA_KEYS, PHONG_LIST, cpLabel_ } from '../lib/columns.js'
 import { allowedCols } from '../lib/itemCols.js'
 import { money, spNorm_ } from '../lib/format.js'
 import { daScope_, daTotals_, cpTong_ } from '../lib/totals.js'
-import { anCount, AN_TONG_TIP } from '../lib/lineOwner.js'
+import { anCount } from '../lib/lineOwner.js'
 import { lineDocs_ } from '../lib/productFields.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
 import { CHUA_PHAN_TANG } from '../lib/sheetModel.js'
@@ -122,7 +122,7 @@ export default function ProjectsTab() {
     return dq ? scope.filter(l => spNorm_(ks.map(k => l[k]).join(' ')).indexOf(dq) >= 0) : scope
   }, [scope, q, okCol])
   const TT = daTotals_(scope, visibleLines, hmNode, ctx)
-  const ptErr = cpTong_(scope, hmNode, ctx).ptErr
+  const { ptErr, ptAn } = cpTong_(scope, hmNode, ctx)
   const plain = view === 'plain'
   const dg = useMemo(() => daGroups_(visibleLines, cur, lines, sort.key, sort.dir), [visibleLines, cur, lines, sort])
   const pending = pd.err
@@ -306,19 +306,18 @@ export default function ProjectsTab() {
     )
   }
 
-  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tiền tổng thiếu -> hiện "—", không để tưởng là số đủ
-  const anN = anCount(scope)
-  const anV = <span title={AN_TONG_TIP(anN)}>—</span>
+  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tiền tổng thiếu -> bỏ hẳn, không để tưởng là số đủ
+  const anN = anCount(scope) + ptAn
   const stats = (
     <>
       {!off(TAB, 'statN') && <Stat label="Sản phẩm" value={TT.n} />}
       {!off(TAB, 'statSl') && <Stat label="Số lượng" value={TT.sl} />}
-      {!off(TAB, 'statBan') && <Stat label="Chưa VAT" value={anN ? anV : pd.ready ? dong(TT.ban) : pending} />}
-      {!off(TAB, 'statVat') && <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={anN ? anV : pd.ready ? null : pending} onVat={off(TAB, 'statVat', 'edit') ? null : bocAct.setVat} />}
-      {!off(TAB, 'statTong') && <Stat label="Tổng" value={anN ? anV : pd.ready ? dong(TT.total) : pending} cls="grand" />}
+      {!anN && !off(TAB, 'statBan') && <Stat label="Chưa VAT" value={pd.ready ? dong(TT.ban) : pending} />}
+      {!off(TAB, 'statVat') && <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={anN ? '' : pd.ready ? null : pending} onVat={off(TAB, 'statVat', 'edit') ? null : bocAct.setVat} />}
+      {!anN && !off(TAB, 'statTong') && <Stat label="Tổng" value={pd.ready ? dong(TT.total) : pending} cls="grand" />}
     </>
   )
-  const noStats = ['statN', 'statSl', 'statBan', 'statVat', 'statTong'].every(k => off(TAB, k))
+  const noStats = ['statN', 'statSl', 'statBan', 'statVat', 'statTong'].every(k => off(TAB, k) || (anN > 0 && (k === 'statBan' || k === 'statTong')))
   const emptyNode = <div className="qs-tk-emptyrow">Chưa có sản phẩm. Vào <b>Danh sách sản phẩm</b> bấm ＋ để ghi danh, hoặc <b>Bóc tách</b> để thêm.</div>
 
   return (

@@ -61,7 +61,7 @@ func TestRenameUsernameProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "du_an.nguoi_tao:dung.old->dung.new@ct-A|du_an.nguoi_sua:dung.old->dung.new@ct-A|du_an_data.nguoi_sua:dung.old->dung.new@ct-A|" +
-		"cai_dat_cong_ty.nguoi_sua:dung.old->dung.new@ct-A|docs:mkAds,daPhuTrach@ct-A"
+		"cai_dat_cong_ty.nguoi_sua:dung.old->dung.new@ct-A|duyet_dezon.nguoi_gui:dung.old->dung.new@ct-A|docs:mkAds,daPhuTrach@ct-A"
 	if got := strings.Join(r.calls, "|"); got != want {
 		t.Errorf("gọi = %s\nmuốn %s", got, want)
 	}

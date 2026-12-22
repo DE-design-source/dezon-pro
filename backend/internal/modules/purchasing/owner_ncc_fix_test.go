@@ -2,6 +2,7 @@ package purchasing
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -144,5 +145,48 @@ func TestNccThanhToanVaDongGoTay(t *testing.T) {
 	}
 	if err := s.chanChu(ctx, a, "DA-MOI", vc); err == nil {
 		t.Error("luật không khai HasUserRules: dòng gõ tay ở dự án chưa bóc tách vẫn đóng như N46")
+	}
+}
+
+// khuatCatalog: danh mục của người xem + sản phẩm kho Dezon bị Ẩn với họ (contracts.HiddenSharedReader).
+type khuatCatalog struct {
+	fakeCatalog
+	an  []any
+	err error
+}
+
+func (c khuatCatalog) HiddenShared(context.Context) ([]any, error) { return c.an, c.err }
+
+// Hai tài khoản cùng công ty, danh mục khác nhau: sản phẩm kho Dezon chỉ định cho Y không có trong danh mục của X. Đơn có mã đó, dòng bóc
+// tách đã xoá: X (mức thương hiệu "Thấy, không giá") cũng bị ẩn giá như Y, không được coi là dòng gõ tay.
+func TestNccSanPhamChiDinhChoNguoiKhac(t *testing.T) {
+	ctx := context.Background()
+	a := &actor.Actor{UID: "u", U: "an", R: "user", CT: "ct"}
+	abc := omap.Of("recordId", "9", "ma", "ABC", "ten", "Sơn", "thuongHieu", "NCC Ẩn", "nguoiTao", "dz", "spChung", true)
+	mo := omap.Of("recordId", "8", "ma", "MO-1", "ten", "Đá", "thuongHieu", "NCC Mở", "nguoiTao", "dz", "spChung", true)
+	conLai := fakeLines{"DA1": {btLine("N-3", "Đá", "m2", "NCC Mở", nil)}}
+	cat := map[string]khuatCatalog{
+		"Y được chỉ định":      {fakeCatalog: append(fakeCatalog{abc, mo}, nccCatalog...)},
+		"X chưa được chỉ định": {fakeCatalog: nccCatalog, an: []any{abc, mo}},
+	}
+	for ten, c := range cat {
+		for _, da := range []string{"DA1", ""} { // còn dự án (dòng ABC đã xoá khỏi bóc tách) và phiếu không ghi dự án
+			s, _, _ := ownerSvc(c, nccAccess{r: nccOnlyRules{}})
+			s.lines = conLai
+			v, err := s.chuGiaOf(ctx, a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for ma, want := range map[string]bool{" abc": true, "MO-1": false, "GO-TAY": false} {
+				if hid, err := s.anRow(ctx, v, da, dongHang(ma, "Hàng")); err != nil || hid != want {
+					t.Errorf("%s, dự án %q, mã %q: ẩn = %v %v, muốn %v", ten, da, ma, hid, err, want)
+				}
+			}
+		}
+	}
+	loi := errors.New("đọc danh mục lỗi")
+	s, _, _ := ownerSvc(khuatCatalog{fakeCatalog: nccCatalog, err: loi}, nccAccess{r: nccOnlyRules{}})
+	if _, err := s.chuGiaOf(ctx, a); !errors.Is(err, loi) {
+		t.Errorf("lỗi đọc phần bị Ẩn phải báo lên: %v", err)
 	}
 }

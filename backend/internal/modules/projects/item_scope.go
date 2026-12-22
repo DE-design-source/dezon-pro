@@ -185,7 +185,7 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
-	if s.share == nil || !proj {
+	if !proj {
 		return bootCut(out, proj, prod), nil
 	}
 	// tài khoản bị lọc theo thương hiệu không thấy dự án được chia sẻ (canSeeShared): còn lại projects là đủ dự án của mình
@@ -194,7 +194,9 @@ func (s *Service) BootstrapFor(ctx context.Context, a *actor.Actor, maDA any) (*
 	if err != nil {
 		return nil, err
 	}
-	out.Set("projects", list)
+	if len(list) != len(cur) {
+		out.Set("projects", list)
+	}
 	if _, _, shared, err := s.SharedProject(ctx, a, maDA); err != nil {
 		return nil, err
 	} else if shared {

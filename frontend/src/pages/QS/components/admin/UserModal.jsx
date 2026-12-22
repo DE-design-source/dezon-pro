@@ -56,8 +56,10 @@ const unFull = (v, ma) => {
 /* Vai trò Admin (subadmin, M14.7): quyền dữ liệu như nhân viên (ma trận / khoá cũ), thêm quản lý tài khoản nhân viên.
    isSubAdmin = người đang đăng nhập là Admin: chỉ tạo / sửa nhân viên, trong phạm vi quyền của mình (ma trận, SP, dự án),
    không đặt "Theo mặc định cũ", không tự đổi vai trò / quyền. viewer = tài khoản đang đăng nhập (me: id, perms)
-   users = danh sách tài khoản đã tải ở trang Quản trị (chọn người tạo ở khối Quyền theo người tạo) */
-export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = null, companies, defaultCt, onClose, onSaved, superMode = false, dev = false, rights = null, approved = false, users = [] }) {
+   users = danh sách tài khoản đã tải ở trang Quản trị (chọn người tạo ở khối Quyền theo người tạo)
+   scopeCt (tuỳ chọn) = công ty của hộp sửa công ty đang mở hộp này: mọi request chạy trong công ty đó (x-view-company), tạo mới
+   mặc định vào công ty đó; bỏ trống = theo phiên */
+export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = null, companies, defaultCt, onClose, onSaved, superMode = false, dev = false, rights = null, approved = false, users = [], scopeCt }) {
   const isEdit = !!user
   const u = user || { role: 'staff', perms: [] }
   const perms0 = u.perms || []
@@ -77,9 +79,11 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   /* Tài khoản chưa thuộc công ty (congTyId rỗng, chỉ super thấy): không đăng nhập được cho tới khi được xếp vào công ty.
      Sửa tài khoản này không tự chọn sẵn công ty nào (lưu mà không chọn = vẫn chưa thuộc công ty, không gửi congTyId) */
   const unassigned = isEdit && u.role !== 'super' && !u.congTyId
-  // mặc định = công ty đang làm việc (super đang "xem như" -> công ty đang xem); super chỉ đổi khi muốn tạo cho công ty khác
-  const mac = unassigned ? '' : (u.congTyId || (isSuper && viewAs) || defaultCt || '')
+  // mặc định = công ty của hộp sửa công ty (scopeCt), không có thì công ty đang làm việc (super đang "xem như" -> công ty đang xem); super chỉ đổi khi muốn tạo cho công ty khác
+  const mac = unassigned ? '' : (u.congTyId || scopeCt || (isSuper && viewAs) || defaultCt || '')
   const [ct, setCt] = useState(mac)
+  // Công ty cho từng request: tạo mới theo công ty đang chọn trong form (khách, phạm vi SP của tài khoản chỉ đọc / ghi được trong công ty của nó)
+  const reqCt = scopeCt ? (!isEdit && ct) || scopeCt : undefined
   const role0 = superMode || u.role === 'super' ? 'super' : (u.role === 'admin' || u.role === 'subadmin' ? u.role : 'staff')
   const [role, setRole] = useState(role0)
   /* Mã công ty làm đuôi tên đăng nhập: super lấy theo công ty chọn trong form; admin / Admin theo công ty của phiên
@@ -152,7 +156,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     if (!pqOn) return undefined
     const ac = new AbortController()
     setPq(s => ({ ...s, phase: 'loading', err: '' }))
-    Promise.all([loadAccessCatalog(), isEdit ? api.getUserAccess(u.id, ac.signal) : null, isSuper ? null : api.getMyAccess(ac.signal)]).then(([cat, r, me]) => {
+    Promise.all([loadAccessCatalog(), isEdit ? api.getUserAccess(u.id, ac.signal, reqCt) : null, isSuper ? null : api.getMyAccess(ac.signal, reqCt)]).then(([cat, r, me]) => {
       const raw0 = r && r.grants ? expandGrants(r.grants, cat) : null
       const mine = me ? expandGrants(me.grantable, cat) : null
       const lk = roleLinkOf(r)
@@ -171,14 +175,14 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     if (!pqOn || !isSuper || !ct) return undefined
     const ac = new AbortController()
     setCtCeil({ ct, set: null, err: '' })
-    Promise.all([loadAccessCatalog(), api.getCompanyAccess(ct, ac.signal)]).then(([cat, r]) => setCtCeil({ ct, set: expandGrants(r && r.effective, cat), err: '' }),
+    Promise.all([loadAccessCatalog(), api.getCompanyAccess(ct, ac.signal, reqCt)]).then(([cat, r]) => setCtCeil({ ct, set: expandGrants(r && r.effective, cat), err: '' }),
       e => { if (!isAbort(e)) setCtCeil({ ct, set: null, err: e.message }) })
     return () => ac.abort()
   }, [ct, pqSeq])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Admin (subadmin) không gắn hồ sơ HR (việc của quản trị công ty) -> không tải, ẩn ô chọn
-    if (isSubAdmin || !isEdit || unassigned || String(u.congTyId || '') !== String(defaultCt || '')) return
-    hrApi.load().then(st => {
+    if (isSubAdmin || !isEdit || unassigned || String(u.congTyId || '') !== String(scopeCt || defaultCt || '')) return
+    hrApi.load(reqCt).then(st => {
       const list = (st.employees || []).filter(e => e.status !== 'left' || e.userId === u.id)
       const mine = list.find(e => e.userId === u.id)
       hrOld.current = mine ? mine.id : null
@@ -192,7 +196,8 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
   const [ls, setLs] = useState({ phase: 'idle', leads: [], err: '', r0: false, ids0: [], updatedAt: '', updatedBy: '' })
   const [lsRes, setLsRes] = useState(false)
   const [lsSel, setLsSel] = useState(() => new Set())
-  const lsOn = pqOn && (role === 'staff' || role === 'subadmin')
+  // tài khoản chưa thuộc công ty: máy chủ không có phạm vi khách / sản phẩm / thương hiệu (404) -> xếp vào công ty, lưu rồi mở lại để đặt
+  const lsOn = pqOn && !unassigned && (role === 'staff' || role === 'subadmin')
   /* lsTry: tăng khi bấm Thử lại. Không đưa ls.phase vào deps: effect tự đặt phase 'loading' -> chạy lại -> hàm dọn
      của lần đầu bỏ kết quả mà lần chạy lại thấy phase không còn 'idle' nên không tải -> đứng mãi ở "Đang tải…" */
   const [lsTry, setLsTry] = useState(0)
@@ -203,7 +208,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     lsLoaded.current = lsTry
     let live = true, done = false
     setLs(s => ({ ...s, phase: 'loading', err: '' }))
-    Promise.all([kdApi.listLeads(), isEdit ? kdApi.getLeadScope(u.id) : null]).then(([leads, r]) => {
+    Promise.all([kdApi.listLeads(reqCt), isEdit ? kdApi.getLeadScope(u.id, undefined, false, reqCt) : null]).then(([leads, r]) => {
       done = true
       if (!live) return
       const r0 = !!(r && r.restricted)
@@ -249,7 +254,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     const ac = new AbortController()
     let done = false
     setOs(s => ({ ...s, phase: 'loading', err: '' }))
-    Promise.all([loadAccessCatalog(), isEdit ? api.getUserOwnerAccess(u.id, ac.signal) : null]).then(([cat, r]) => {
+    Promise.all([loadAccessCatalog(), isEdit ? api.getUserOwnerAccess(u.id, ac.signal, reqCt) : null]).then(([cat, r]) => {
       done = true
       if (ac.signal.aborted) return
       const rules = ownerRulesOf(r)
@@ -286,9 +291,9 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     let done = false
     setBs(s => ({ ...s, phase: 'loading', err: '' }))
     const vid = viewer && viewer.id != null ? viewer.id : null
-    const mineP = isSubAdmin && vid != null ? api.getUserBrandAccess(vid, ac.signal) : Promise.resolve(null)
-    const tgtP = isEdit ? api.getUserBrandAccess(u.id, ac.signal) : Promise.resolve(null)
-    Promise.all([tgtP, mineP, !isEdit && !isSuper && !isSubAdmin && vid != null ? api.getUserBrandAccess(vid, ac.signal) : null]).then(([r, mine, self]) => {
+    const mineP = isSubAdmin && vid != null ? api.getUserBrandAccess(vid, ac.signal, reqCt) : Promise.resolve(null)
+    const tgtP = isEdit ? api.getUserBrandAccess(u.id, ac.signal, reqCt) : Promise.resolve(null)
+    Promise.all([tgtP, mineP, !isEdit && !isSuper && !isSubAdmin && vid != null ? api.getUserBrandAccess(vid, ac.signal, reqCt) : null]).then(([r, mine, self]) => {
       done = true
       if (ac.signal.aborted) return
       // Admin phụ có mặc định "Thấy, có giá" và không thương hiệu nào thấp hơn: không giới hạn
@@ -355,24 +360,26 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     const setApproval = (id, msg) => {
       const want = isSuper && role === 'admin' && apr
       if (!isSuper || role !== 'admin' || id == null || want === !!(isEdit && approved)) return Promise.resolve(msg)
-      return api.setProductApproval(id, want).then(() => msg, e => msg + ' — lỗi giao quyền duyệt sản phẩm: ' + e.message)
+      return api.setProductApproval(id, want, undefined, reqCt).then(() => msg, e => msg + ' — lỗi giao quyền duyệt sản phẩm: ' + e.message)
     }
     // Nhóm quyền phòng ban: máy chủ xoá quyền riêng khi đổi nhóm nên BỎ nhóm trước khi lưu tài khoản (quyền riêng lưu sau đó), XẾP nhóm sau khi lưu
     const setDept = (id, msg) => (!deptChanged || !dept.v || id == null ? Promise.resolve(msg)
-      : api.setDepartmentRole(id, dept.v.id).then(() => msg, e => msg + ' — lỗi xếp nhóm quyền: ' + e.message))
+      : api.setDepartmentRole(id, dept.v.id, undefined, reqCt).then(() => msg, e => msg + ' — lỗi xếp nhóm quyền: ' + e.message))
     // Lưu ma trận phân quyền sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
     const setAccess = (id, msg) => {
       // tài khoản theo vai trò tự tạo (super không đổi cấp): quyền sửa ở vai trò, máy chủ từ chối 409. Chưa tải xong -> accChanged false, không gửi
       if (linkedRole) return Promise.resolve(msg)
       if (!pqStep || !accChanged || id == null || (acc == null && (!isEdit || pq.raw0 == null))) return Promise.resolve(msg)
-      return api.setUserAccess(id, acc == null ? null : toGrants(clipOwn(acc, ceiling, pq.cat), pq.cat)).then(() => msg, e => msg + ' — lỗi lưu phân quyền: ' + e.message)
+      return api.setUserAccess(id, acc == null ? null : toGrants(clipOwn(acc, ceiling, pq.cat), pq.cat), undefined, reqCt).then(() => msg, e => msg + ' — lỗi lưu phân quyền: ' + e.message)
     }
     // Lưu phạm vi khách được thấy (N25) sau khi lưu tài khoản (chỉ khi đổi); lỗi bước này không huỷ phần đã lưu
     const setScope = (id, msg) => {
+      // chuyển công ty: danh sách khách đang hiện là của công ty cũ, không gửi (máy chủ 404)
+      if (ctMoved) return Promise.resolve(lsOn && lsChanged() ? msg + ' — phạm vi khách hàng: mở lại tài khoản để đặt ở công ty mới' : msg)
       // Nhân viên / Admin (subadmin) chuyển thành quản trị công ty: xoá phạm vi cũ (quản trị luôn thấy mọi khách) để không còn dòng sót.
       // Lỗi 4xx (tài khoản không có phạm vi, không đủ quyền...) bỏ qua; chỉ báo khi không kết nối được máy chủ
       if (isEdit && role === 'admin' && (u.role === 'staff' || u.role === 'subadmin') && id != null) {
-        return kdApi.setLeadScope(id, { restricted: false, leadIds: [] }).then(() => msg, e => {
+        return kdApi.setLeadScope(id, { restricted: false, leadIds: [] }, reqCt).then(() => msg, e => {
           if (e && e.name === 'QsUnreachableError') qsToast('Lỗi xoá phạm vi khách hàng được thấy: ' + e.message)
           else if (!(e && e.status >= 400 && e.status < 500)) return msg + ' — lỗi xoá phạm vi khách hàng được thấy: ' + e.message
           return msg
@@ -383,7 +390,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       if (!isEdit && !lsRes) return Promise.resolve(msg)
       if (!lsOn || id == null || !lsChanged()) return Promise.resolve(msg)
       const leadIds = lsRes ? lsIds().map(x => (/^\d+$/.test(x) ? Number(x) : x)) : []
-      return kdApi.setLeadScope(id, { restricted: lsRes, leadIds }).then(() => msg, e => msg + ' — lỗi lưu khách hàng được thấy: ' + e.message)
+      return kdApi.setLeadScope(id, { restricted: lsRes, leadIds }, reqCt).then(() => msg, e => msg + ' — lỗi lưu khách hàng được thấy: ' + e.message)
     }
     // Lưu quyền theo người tạo sau khi lưu tài khoản (chỉ khi đổi, PUT thay toàn bộ); lỗi bước này không huỷ phần đã lưu
     // force: Admin (subadmin) sửa nhân viên thì gửi cả khi không đổi để máy chủ gộp hạn chế của Admin vào luật
@@ -392,21 +399,21 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       if (!osOn || id == null) return Promise.resolve(msg)
       // chưa mở bước Phân quyền (hoặc đang tải / lỗi): đọc luật đang lưu rồi gửi lại nguyên văn để máy chủ gộp, không thì bước sửa bị chặn 403
       if (force && os.phase !== 'ready') {
-        return api.getUserOwnerAccess(id).then(r => api.setUserOwnerAccess(id, cleanOwnerRules(ownerRulesOf(r)))).then(() => msg, loi)
+        return api.getUserOwnerAccess(id, undefined, reqCt).then(r => api.setUserOwnerAccess(id, cleanOwnerRules(ownerRulesOf(r)), undefined, reqCt)).then(() => msg, loi)
       }
       if (os.phase !== 'ready' || (!force && ownerRulesKey(osRules) === os.key0)) return Promise.resolve(msg)
-      return api.setUserOwnerAccess(id, cleanOwnerRules(osRules)).then(() => msg, loi)
+      return api.setUserOwnerAccess(id, cleanOwnerRules(osRules), undefined, reqCt).then(() => msg, loi)
     }
     // Lưu thương hiệu được xem (PUT thay toàn bộ) sau khi lưu tài khoản; chưa tải xong / không đổi thì không gửi (không ghi đè).
     // Lỗi (vd Admin phụ cấp mức cao hơn mức của mình) không huỷ phần đã lưu, câu lỗi của máy chủ hiện trong thông báo
-    const setBrandScope = (id, msg) => setBrandOnly(id, msg).then(m => psSave(psSt, id, m, lsOn && !ctMoved))
+    const setBrandScope = (id, msg) => setBrandOnly(id, msg).then(m => psSave(psSt, id, m, lsOn && !ctMoved, reqCt))
     const setBrandOnly = (id, msg) => {
       // super chuyển tài khoản sang công ty khác: danh sách thương hiệu đang hiện là của công ty cũ, lưu lúc này sẽ ghi vào công ty cũ.
       // Không gửi, báo mở lại tài khoản sau khi chuyển để chọn thương hiệu của công ty mới
       if (bsOn && id != null && ctMoved) return Promise.resolve(msg + ' — đã chuyển công ty: mở lại tài khoản để chọn thương hiệu được xem của công ty mới')
       const body = id == null ? null : bsPayload(bsOn, bs.phase, ctMoved, isEdit && (u.role === 'admin' || u.role === 'super'), bsDef, bsMap, bs.key0)
       if (!body) return Promise.resolve(msg)
-      return api.setUserBrandAccess(id, body)
+      return api.setUserBrandAccess(id, body, undefined, reqCt)
         .then(() => msg, e => msg + ' — lỗi lưu thương hiệu được xem: ' + e.message)
     }
     const done = msg => onSaved(msg)
@@ -421,20 +428,21 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
       // đổi hồ sơ HR: bỏ gắn hồ sơ cũ trước (1 tài khoản chỉ gắn 1 hồ sơ), rồi gắn hồ sơ mới
       const to = hrEmp ? Number(hrEmp) : null
       const linkHr = async () => {
-        if (!hrEmps || to === hrOld.current) return
-        if (hrOld.current) await hrApi.setUserRole({ empId: hrOld.current, userId: '' })
-        if (to) await hrApi.setUserRole({ empId: to, userId: u.id })
+        // chuyển công ty: danh sách hồ sơ là của công ty cũ, không gắn / gỡ
+        if (!hrEmps || ctMoved || to === hrOld.current) return
+        if (hrOld.current) await hrApi.setUserRole({ empId: hrOld.current, userId: '' }, reqCt)
+        if (to) await hrApi.setUserRole({ empId: to, userId: u.id }, reqCt)
       }
       // Tài khoản đang là nhân viên / Admin: lưu quyền theo người tạo TRƯỚC khi sửa tài khoản. Admin (subadmin) sửa nhân viên chưa chịu đủ
       // hạn chế của mình thì bước sửa bị chặn; máy chủ tự gộp hạn chế của Admin vào luật khi lưu nên đi trước là gỡ được
       const osFirst = u.role === 'staff' || u.role === 'subadmin'
       // thương hiệu được xem đi cùng quyền theo người tạo (trước khi sửa tài khoản khi đích đang là nhân viên / Admin phụ)
       const pre = osFirst ? setOwnerScope(u.id, '', isSubAdmin && !isSelf).then(m => setBrandScope(u.id, m)) : Promise.resolve('')
-      const boNhom = deptChanged && !dept.v ? api.setDepartmentRole(u.id, null) : Promise.resolve()
-      boNhom.then(() => pre).then(osMsg => api.adminUpdateUser(u.id, patch).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật' + osMsg)
+      const boNhom = deptChanged && !dept.v ? api.setDepartmentRole(u.id, null, undefined, reqCt) : Promise.resolve()
+      boNhom.then(() => pre).then(osMsg => api.adminUpdateUser(u.id, patch, undefined, reqCt).then(linkHr).then(() => setApproval(u.id, 'Đã cập nhật' + osMsg)
         .then(m => setDept(u.id, m)).then(m => setAccess(u.id, m)).then(m => setScope(u.id, m)).then(m => (osFirst ? m : setOwnerScope(u.id, m).then(m2 => setBrandScope(u.id, m2)))).then(done)), fail)
     } else {
-      api.adminCreateUser({ username: unFullNow, hoTen, email: em, role, password: pw, perms: ps, phongBan, congTyId: (isSuper && ct) || undefined, dev: devAcc || undefined })
+      api.adminCreateUser({ username: unFullNow, hoTen, email: em, role, password: pw, perms: ps, phongBan, congTyId: (isSuper && ct) || undefined, dev: devAcc || undefined }, undefined, reqCt)
         .then(r => setApproval(r && r.id, 'Đã tạo tài khoản').then(m => setDept(r && r.id, m)).then(m => setAccess(r && r.id, m)).then(m => setScope(r && r.id, m)).then(m => setOwnerScope(r && r.id, m))
           .then(m => setBrandScope(r && r.id, m)).then(done), fail)
     }
@@ -581,16 +589,16 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                   <Fld label="Họ tên" req={!isEdit} bad={E.hoTen}><input value={hoTen} onChange={e => setHoTen(e.target.value)} placeholder="Nguyễn Văn A" /></Fld>
                   <Fld label="Phòng ban"><input value={phongBan} onChange={e => setPhongBan(e.target.value)} placeholder="vd: Kinh doanh, Thiết kế" /></Fld>
                   {isSuper ? (
-                    <Fld label="Công ty" req={!unassigned} bad={E.ct} hint={unassigned ? '' : 'Mặc định: công ty đang làm việc'}>
-                      <select value={ct} onChange={e => setCt(e.target.value)}>
+                    <Fld label="Công ty" req={!unassigned} bad={E.ct} hint={unassigned ? '' : scopeCt ? 'Mặc định: công ty đang sửa' : 'Mặc định: công ty đang làm việc'}>
+                      <select value={ct} onChange={e => { setCt(e.target.value); if (scopeCt && !isEdit) lsLoaded.current = -1 /* danh sách khách theo công ty: mở bước Phân quyền thì tải lại */ }}>
                         {(companies || []).map(c => <option key={c.id} value={c.id}>{c.ten || c.ma}</option>)}
                         {mac ? null : <option value="">{unassigned ? '— Chưa thuộc công ty —' : '— Chọn công ty —'}</option>}
                       </select>
-                      {roleNoFit ? <i className="qsa-f-warn">Vai trò "{link.name}" không dùng cho loại của công ty này nên không lưu được. Kéo tài khoản sang vai trò khác ở Cài đặt &gt; Quản lý công ty trước.</i> : null}
-                      {unassigned && !ct ? <i className="qsa-f-warn">Tài khoản chưa thuộc công ty nào nên chưa đăng nhập được. Chọn công ty ở đây, hoặc kéo tài khoản vào một công ty ở Cài đặt &gt; Quản lý công ty.</i> : null}
+                      {roleNoFit ? <i className="qsa-f-warn">Vai trò "{link.name}" không dùng cho loại của công ty này nên không lưu được. Kéo tài khoản sang vai trò khác ở Cài đặt &gt; Công ty trước.</i> : null}
+                      {unassigned && !ct ? <i className="qsa-f-warn">Tài khoản chưa thuộc công ty nào nên chưa đăng nhập được. Chọn công ty ở đây, hoặc kéo tài khoản vào một công ty ở Cài đặt &gt; Công ty.</i> : null}
                     </Fld>
                   ) : null}
-                  {hrEmps && !isSubAdmin ? (
+                  {hrEmps && !isSubAdmin && !ctMoved ? (
                     <Fld label="Hồ sơ nhân sự (HR)" hint="Cần gắn để dùng tab Nhân sự">
                       <select value={hrEmp} onChange={e => setHrEmp(e.target.value)}>
                         <option value="">— Chưa gắn —</option>
@@ -643,7 +651,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                     <i>Sản phẩm chưa duyệt không hiện trong Bóc tách. Tắt thì tài khoản này không duyệt được và không cấp được quyền “Được sửa và duyệt” cho nhân viên.</i></span>
                 </label>
               ) : null}
-              {linkedRole ? <p className="qsa-um2-note"><QsIcon name={isSuper ? 'layers' : 'lock'} size={13} /> Tài khoản đang theo vai trò "{linkedRole.name}". Quyền sửa ở Cài đặt &gt; Quản lý công ty (bấm tên vai trò).</p> : null}
+              {linkedRole ? <p className="qsa-um2-note"><QsIcon name={isSuper ? 'layers' : 'lock'} size={13} /> Tài khoản đang theo vai trò "{linkedRole.name}". Quyền sửa ở Cài đặt &gt; Công ty (bấm tên vai trò).</p> : null}
               {linkDrop ? <div className="qsa-warn qsa-um2-drop"><span className="qsa-warn-ic">!</span><span>Đổi cấp sẽ bỏ vai trò "{link.name}"</span></div> : null}
               {!isSuper && !linkLock ? <p className="qsa-um2-note"><QsIcon name="lock" size={13} /> {roleLocked
                 ? 'Bạn không tự đổi được vai trò của tài khoản đang đăng nhập.'
@@ -656,13 +664,13 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
 
           {tab === 'pq' && pqStep ? (
             <>
-              {deptOn && pq.phase === 'ready' ? <DeptRolePick value={linkedRole} onChange={v => setDeptSel({ v })} /> : null}
+              {deptOn && pq.phase === 'ready' ? <DeptRolePick value={linkedRole} onChange={v => setDeptSel({ v })} scopeCt={reqCt} /> : null}
               {pq.phase === 'error' || ctCeil.err ? (
                 <div className="qsa-am-err">Không tải được phân quyền: {pq.err || ctCeil.err}
                   <button type="button" className="qsa-btn sm" onClick={() => setPqSeq(x => x + 1)}>Thử lại</button></div>
               ) : isSuper && !ct ? <div className="qsa-empty" style={{ padding: 20 }}>Chọn công ty ở bước Thông tin trước.</div>
                 : !pqReady ? <div className="qsa-empty" style={{ padding: 20 }}>Đang tải…</div>
-                : linkedRole ? <p className="qsa-um2-note"><QsIcon name="layers" size={13} /> {isSuper ? 'Tài khoản đang theo vai trò "' + linkedRole.name + '". Quyền sửa ở Cài đặt > Quản lý công ty (bấm tên vai trò).'
+                : linkedRole ? <p className="qsa-um2-note"><QsIcon name="layers" size={13} /> {isSuper ? 'Tài khoản đang theo vai trò "' + linkedRole.name + '". Quyền sửa ở Cài đặt > Công ty (bấm tên vai trò).'
                   : 'Nhân viên dùng quyền của nhóm "' + linkedRole.name + '" do Dezon Pro đặt, trong phạm vi quyền của công ty. Quyền riêng không áp dụng.'}</p> : (
                   <>
                   {linkDrop ? <div className="qsa-warn qsa-um2-drop"><span className="qsa-warn-ic">!</span><span>Đổi cấp sẽ bỏ vai trò "{link.name}"</span></div> : null}
@@ -715,7 +723,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                 <OwnerScope st={os} rules={osRules} onRules={setOsRules} onRetry={() => setOsTry(n => n + 1)} owners={osOwners}
                   note={isSubAdmin ? 'Admin phụ: các hạn chế của bạn tự áp cho nhân viên bạn quản lý' : ''} />
               ) : null}
-              {lsOn ? <ProductScopeBox st={psSt} userId={isEdit ? u.id : null} moved={ctMoved} /> : null}
+              {lsOn ? <ProductScopeBox st={psSt} userId={isEdit ? u.id : null} moved={ctMoved} scopeCt={reqCt} /> : null}
               {bsOn || role === 'admin' ? (
                 <BrandScope st={bs} def={bsDef} map={bsMap} onDef={setBsDef} onMap={setBsMap} onRetry={() => setBsTry(n => n + 1)}
                   unlimited={!bsOn} moved={bsOn && ctMoved}

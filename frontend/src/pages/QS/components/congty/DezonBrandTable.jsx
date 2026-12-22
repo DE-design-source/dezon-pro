@@ -4,7 +4,7 @@ import { qbNorm_ } from '../../lib/format'
 import { LEVELS, brandNorm, brandLabel, brandList, levelOf } from '../../lib/brandScope'
 
 /* Khối "Nhà cung cấp Dezon" của bước Chia sẻ Dezon: mức của từng thương hiệu Dezon RIÊNG theo 3 nơi (khoá brandNoi của thân chia sẻ):
-   ncc = tab Nhà cung cấp (chỉ Ẩn / Hiện), sanpham = tab Danh sách sản phẩm, boc = khung chọn sản phẩm của Bóc tách.
+   ncc = tab Nhà cung cấp, sanpham = tab Danh sách sản phẩm, boc = khung chọn sản phẩm của Bóc tách.
    Giá trị sửa mỗi nơi: {def, map: {khoá brandNorm: {name, level}}}. */
 
 export const CAP_TIP = 'Vượt trần của loại'
@@ -18,11 +18,14 @@ const LV_HINT = {
   view: 'Thấy sản phẩm Dezon, ẩn mọi giá',
   price: 'Thấy sản phẩm Dezon và giá',
 }
-const NCC_LV = { hidden: 'Ẩn', price: 'Hiện' }
-const NCC_HINT = { hidden: 'Không thấy thương hiệu ở tab Nhà cung cấp', price: 'Thấy thương hiệu ở tab Nhà cung cấp' }
+const NCC_HINT = {
+  hidden: 'Không thấy thương hiệu ở tab Nhà cung cấp',
+  view: 'Thấy thương hiệu và sản phẩm ở tab Nhà cung cấp, ẩn mọi giá',
+  price: 'Thấy thương hiệu, sản phẩm và giá ở tab Nhà cung cấp',
+}
 /* [khoá, tên cột, chú thích, mức chọn được, nhãn mức, gợi ý mức] */
 export const PLACES = [
-  ['ncc', 'Nhà cung cấp', 'Tab Nhà cung cấp', ['hidden', 'price'], NCC_LV, NCC_HINT],
+  ['ncc', 'Nhà cung cấp', 'Tab Nhà cung cấp', LEVELS, LV_SHORT, NCC_HINT],
   ['sanpham', 'Danh sách sản phẩm', 'Tab Danh sách sản phẩm', LEVELS, LV_SHORT, LV_HINT],
   ['boc', 'Bóc tách', 'Khung chọn sản phẩm bên trái của Bóc tách', LEVELS, LV_SHORT, LV_HINT],
 ]
@@ -30,8 +33,6 @@ const DEF = '__def__'
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const lvOf = (x, d) => (LEVELS.indexOf(x) >= 0 ? x : d)
-/* Tab Nhà cung cấp chỉ có hiện / ẩn: "view" cũng là hiện */
-const nccLv = l => (l === 'hidden' ? 'hidden' : 'price')
 
 function mapOf(obj) {
   const m = {}
@@ -52,11 +53,6 @@ export function placesFrom(s) {
     if (p !== 'ncc' && sn[p] === false) v = { def: 'hidden', map: {} }
     else if (isObj(bn[p])) v = { def: lvOf(bn[p].default, def0), map: mapOf(bn[p].levels) }
     else v = { def: def0, map: { ...map0 } }
-    if (p === 'ncc') {
-      const m = {}
-      Object.keys(v.map).forEach(k => { m[k] = { name: v.map[k].name, level: nccLv(v.map[k].level) } })
-      v = { def: nccLv(v.def), map: m }
-    }
     pl[p] = v
   })
   return pl
@@ -138,8 +134,7 @@ export default function DezonBrandTable({ pl, setPl, cap, opts, spOn, def }) {
       <div className="qsco-fnote qsco-dz-note">Sản phẩm {def ? 'công ty loại này' : 'công ty'} tự nhập luôn hiện. "Không giá": thấy sản phẩm Dezon nhưng ẩn mọi giá.</div>
       {!spOn ? (
         <div className="qsa-am-note qsco-dz-note"><QsIcon name="lock" size={13} />
-          <span>{def ? "Bật 'Cho dùng danh sách sản phẩm của Dezon' (mục Tính năng công ty mới của loại này) để nhà cung cấp, sản phẩm Dezon hiện ở công ty loại này."
-            : "Bật 'Cho dùng danh sách sản phẩm của Dezon' (bước Tính năng) để nhà cung cấp, sản phẩm Dezon hiện ở công ty này."}</span></div>
+          <span>{"Bật 'Cho dùng danh sách sản phẩm của Dezon' (ngay trên) để nhà cung cấp, sản phẩm Dezon hiện ở " + ai + '.'}</span></div>
       ) : null}
       {allHidden ? (
         <div className="qsa-am-note qsco-dz-note"><QsIcon name="bulb" size={13} />
@@ -155,7 +150,7 @@ export default function DezonBrandTable({ pl, setPl, cap, opts, spOn, def }) {
           {PLACES.map(([p, ten, , lvs, lab]) => {
             const n = {}
             lvs.forEach(l => { n[l] = 0 })
-            all.forEach(b => { const l = eff(p, b); n[p === 'ncc' ? nccLv(l) : l]++ })
+            all.forEach(b => { n[eff(p, b)]++ })
             return (
               <span key={p} className="qsco-dz-cg"><b>{ten}</b>
                 {lvs.map(l => <span key={l} className={`qsa-bs-n qsa-bs-${l}`}>{lab[l]} <b>{n[l]}</b></span>)}
@@ -198,7 +193,7 @@ export default function DezonBrandTable({ pl, setPl, cap, opts, spOn, def }) {
                           <Seg items={[[DEF, 'Mặc định']].concat(lvs.map(l => [l, lab[l]]))} value={o ? lvMin(o, cb) : DEF}
                             onPick={l => pickCell(p, b, l)} label={ten + ': mức của thương hiệu ' + brandLabel(b)}
                             hint={{ [DEF]: 'Theo dòng Mặc định', ...hint }} off={cap ? lvAbove(cb) : null} />
-                          {!o ? <i className="qsa-bs-dft">{cap && ef !== pl[p].def ? 'theo trần của loại' : 'theo mặc định'}: {lab[p === 'ncc' ? nccLv(ef) : ef]}</i> : null}
+                          {!o ? <i className="qsa-bs-dft">{cap && ef !== pl[p].def ? 'theo trần của loại' : 'theo mặc định'}: {lab[ef]}</i> : null}
                         </div>
                       </td>
                     )

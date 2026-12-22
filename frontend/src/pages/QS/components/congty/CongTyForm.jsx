@@ -2,27 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { mediaUrl } from '../../api/files'
-import { qsToast, qsAsk, qsConfirm } from '../common/dialogs'
+import { qsToast, qsConfirm } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import AdmDlg from '../admin/AdmDlg'
 import { CT_FEATURES, ngayConLai } from '../admin/adminUtil'
 import { fmtDate } from '../../lib/format'
 import { MauChinhField, MAU_RE, MAU_ERR, EMAIL_RE } from '../admin/CompanyCard'
 import { downscaleImage_, uploadImg_ } from './logoUpload'
-import { GRANT_TABS, useQsStore, setCongTyLocal, getState, viewAsCtFromList_ } from '../../state/store'
-import { SUB_LBL } from '../admin/UserDetail'
-import { ROLE_LBL, roleCls_ } from '../admin/adminUtil'
+import { useQsStore, setCongTyLocal, getState, viewAsCtFromList_ } from '../../state/store'
+import CompanyUsers from '../admin/CompanyUsers'
 import AccessMatrix from '../admin/AccessMatrix'
-import { expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/accessUtil'
+import { companyFeats, expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { ROUTE_SEGS } from '../../../../services/companyPath'
 import { getSysDefaults } from '../../../../services/systemDefaultsService'
-import { newCompanyPkg, newCompanyQuyen, hasTypeFeat, newCompanySp, newCompanyShare } from './platformUtil'
+import { newCompanyPkg, newCompanyQuyen, newCompanySp, newCompanyShare } from './platformUtil'
 import { CT_GROUPS, ctType, useCompanyTypes } from '../../lib/companyTypes'
 import TypeTag from './TypeTag'
 import SearchSelect from '../common/SearchSelect'
 import DezonShareSection, { useDezonShare, useDezonShareDef, fromServer, keyOf } from './DezonShareSection'
-import FeatureStep from './FeatureStep'
+import SpDezonSwitch from './SpDezonSwitch'
 
 // Mã công ty là đoạn đầu đường dẫn (/<mã>/qs): không được trùng route của app hay đường dẫn máy chủ (máy chủ cũng chặn)
 const MA_CAM = ROUTE_SEGS.concat(['api', 'files', 'media', 'export', 'upload', 'healthz', 'api-docs', 'assets', 'static',
@@ -30,9 +29,9 @@ const MA_CAM = ROUTE_SEGS.concat(['api', 'files', 'media', 'export', 'upload', '
 // "mau-nhap" / "mau-nhap-...": Caddy chuyển /mau-nhap-* sang máy chủ (file mẫu nhập), máy chủ chặn y vậy (checkMaDanhRieng)
 export const maCamErr = m => (m && (MA_CAM.indexOf(m) >= 0 || m === 'mau-nhap' || m.indexOf('mau-nhap-') === 0) ?'Mã "' + m + '" trùng đường dẫn của hệ thống, chọn mã khác' : '')
 
-/* Hộp Tạo / Phân quyền công ty #ctOv (port ctForm_, ctLogo*, ctTab_, ctToggleAll_, ctLoadUsers_, ctAddUser_, ctSave,
-   PUB/congty.js:90-257). Props: c (null = tạo mới), startTab (bước mở đầu khi sửa: info / tn), onClose(), onSaved() (tải lại danh sách công ty). */
-export default function CongTyForm({ c, startTab, onClose, onSaved }) {
+/* Hộp Tạo / Phân quyền công ty #ctOv (port ctForm_, ctLogo*, ctTab_, ctToggleAll_, ctSave,
+   PUB/congty.js:90-257). Props: c (null = tạo mới), startTab (bước mở đầu khi sửa: info / goi / pq / dz / users), soUser (số tài khoản mới nhất), onClose(), onSaved() (tải lại danh sách công ty). */
+export default function CongTyForm({ c, startTab, soUser = 0, onClose, onSaved }) {
   useCompanyTypes()
   const isNew = !c
   const me = useQsStore(s => s.me)
@@ -70,19 +69,21 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   // Trạng thái đăng ký tự phục vụ: đổi tại chỗ sau khi Duyệt / Từ chối (hộp vẫn mở)
   const [dk, setDk] = useState(c0.trangThaiDk || '')
   const [dkBusy, setDkBusy] = useState(false)
+  // Gói phân hệ (cong_ty.tinh_nang): chỉ dùng khi chưa đặt trần quyền riêng; đã đặt thì suy từ Phân quyền (featsLuu)
   const [feats, setFeats] = useState(() => CT_FEATURES.map(x => x[0]).filter(k => (c0.tinhNang || []).indexOf(k) >= 0))
   const [logo, setLogo] = useState(c0.logoUrl || '')
   const [logoUrlIn, setLogoUrlIn] = useState('')
   const [logoBusy, setLogoBusy] = useState(false)
   const [drag, setDrag] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [usersSeq, setUsersSeq] = useState(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  // Trần phân quyền của công ty (N21): acc = tập quyền | null (chưa đặt = suy từ Tính năng); acc0 = bản đã lưu để biết có đổi không
+  // Trần phân quyền của công ty (N21): acc = tập quyền | null (chưa đặt = suy từ gói phân hệ); acc0 = bản đã lưu để biết có đổi không
   const [pq, setPq] = useState({ phase: 'loading', cat: null, acc0: null, err: '' })
   const [acc, setAcc] = useState(null)
   const [pqSeq, setPqSeq] = useState(0)
+  const featsAcc = pq.phase === 'ready' && acc != null ? companyFeats(acc) : feats
+  const featsLuu = featsAcc.length ? featsAcc : feats
   const loaiRef = useRef(f.loai)
   loaiRef.current = f.loai
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     Promise.all([loadAccessCatalog(), isNew ? null : api.getCompanyAccess(c.id, ac.signal)]).then(([cat, r]) => {
       const a0 = r && r.grants ? expandGrants(r.grants, cat) : null
       // tạo mới: điền sẵn trần quyền mặc định của công ty mới theo loại đang chọn (khối Quyền truy cập mặc định: theoLoai[loai].quyen,
-      // không có thì theo gói tính năng); acc0 vẫn null nên được lưu sau khi tạo
+      // không có thì mặc định chung); acc0 vẫn null nên được lưu sau khi tạo
       const q = isNew ? newCompanyQuyen(getSysDefaults(), loaiRef.current) : null
       setPq({ phase: 'ready', cat, acc0: a0, err: '' }); setAcc(q ? expandGrants(q, cat) : a0)
     }, e => { if (!isAbort(e)) setPq(s => ({ ...s, phase: 'error', err: e.message })) })
@@ -188,13 +189,13 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
 
   async function save() {
     if (isNew) {
-      for (const t of ['info', 'goi', 'tn', 'ad']) {
+      for (const t of ['info', 'goi', 'pq', 'ad']) {
         const e = stepErr(t)
         if (e) { qsToast(e); setTried(s => ({ ...s, [t]: true })); setTab(t); return }
       }
     }
     const d = {
-      ten: v('ten'), logoUrl: String(logo || '').trim(), email: v('email'), sdt: v('sdt'), tinhNang: feats.slice(),
+      ten: v('ten'), logoUrl: String(logo || '').trim(), email: v('email'), sdt: v('sdt'), tinhNang: featsLuu.slice(),
       gioiHanUser: Number(v('limit')) || 0, hanDung: v('han') || null,
       active: v('active') === '1', ghiChu: v('ghiChu'), dungSpDezon: !!f.share,
     }
@@ -204,7 +205,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
     if (isNew ? !!v('kh') : v('kh') !== old('khachHang')) d.khachHang = v('kh')
     if (isSuper && (isNew ? !!v('npt') : v('npt') !== old('nguoiPhuTrach'))) d.nguoiPhuTrach = v('npt')
     if (!d.ten) { qsToast('Chưa nhập tên công ty'); setTab('info'); return }
-    if (!feats.length) { qsToast('Chọn ít nhất 1 tính năng cho công ty'); setTab('tn'); return }
+    if (fieldErrs('pq').pq) { qsToast(fieldErrs('pq').pq); setTab('pq'); return }
     const mau = v('mau')
     // Chỉ kiểm dạng khi đổi (sửa công ty): email / màu cũ lưu nguyên văn không chặn việc sửa trường khác
     const mauDoi = isNew || mau !== old('mauChinh')
@@ -291,10 +292,9 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const steps = [
     ['info', 'Thông tin', 'Tên, phân loại, liên hệ', 'building'],
     ['goi', 'Gói sử dụng', 'Người dùng, hạn dùng', 'clock'],
-    ['tn', 'Tính năng', 'Phân hệ, kho SP Dezon', 'layers'],
-    ['pq', 'Phân quyền', 'Trần quyền theo phân hệ', 'lock'],
-    dzOn ? ['dz', 'Chia sẻ Dezon', 'Dự án, nhà cung cấp Dezon', 'eye'] : null,
-    isNew ? ['ad', 'Tài khoản Admin', 'Đăng nhập để bàn giao', 'lock'] : ['users', 'Người dùng', 'Tài khoản của công ty', 'list'],
+    ['pq', 'Phân quyền', 'Phân hệ, tab, thao tác', 'lock'],
+    dzOn ? ['dz', 'Chia sẻ Dezon', 'Sản phẩm, dự án, nhà cung cấp', 'eye'] : null,
+    isNew ? ['ad', 'Tài khoản Admin', 'Đăng nhập để bàn giao', 'lock'] : ['users', 'Người dùng', 'Tài khoản, phân quyền', 'list'],
   ].filter(Boolean)
   // Đang ở bước Chia sẻ Dezon mà máy chủ báo đây là công ty chính: về bước đầu
   useEffect(() => { if (tab === 'dz' && !dzOn) setTabRaw('info') }, [tab, dzOn])
@@ -322,7 +322,8 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
       } else if (v('email') && !EMAIL_RE.test(v('email'))) e.email = 'Email không hợp lệ'
     }
     if (t === 'goi' && isNew) { const n = Number(v('limit')); if (!(Number.isInteger(n) && n >= 1)) e.limit = 'Số người dùng tối đa phải là số nguyên từ 1' }
-    if (t === 'tn' && !feats.length) e.feats = 'Chọn ít nhất 1 tính năng'
+    // Không cho đặt trần quyền tắt hết phân hệ; công ty cũ đã lưu như vậy thì vẫn sửa được phần khác
+    if (t === 'pq' && acc != null && !featsAcc.length && (isNew || !sameSet(acc, pq.acc0, pq.cat))) e.pq = 'Bật ít nhất 1 phân hệ (tab QS, Kinh doanh, Thiết kế, Thi công, HR hoặc Mua hàng) cho công ty'
     if (t === 'ad' && isNew) {
       if (!adCore) e.adU = 'Chưa nhập tên đăng nhập'
       if (!v('adE')) e.adE = 'Chưa nhập email đăng nhập'
@@ -345,9 +346,8 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   const done = isNew ? {
     info: idx > 0 && !stepErr('info'),
     goi: idx > 1,
-    tn: idx > 2 && !stepErr('tn'),
-    pq: idx > 3,
-    dz: idx > 4,
+    pq: idx > 2 && !stepErr('pq'),
+    dz: idx > 3,
     ad: !!seen.ad && tab !== 'ad' && !stepErr('ad'),
   } : {}
   const stepAt = useRef(0)
@@ -364,18 +364,17 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
   }
   // Dòng "Theo mặc định của loại ...": tạo mới, loại có đặt riêng bước đó và bước đang đúng mặc định của loại
   const sysD = isNew && f.loai && ctType(f.loai) ? getSysDefaults() : null
-  const typeTn = !!sysD && hasTypeFeat(sysD, f.loai) && feats.join() === newCompanyPkg(sysD, f.loai).tinhNang.join() && !!f.share === newCompanySp(sysD, f.loai)
   const typeDz = !!sysD && !!dzNew.val && !!newCompanyShare(sysD, f.loai) && keyOf(dzNew.val) === shareK(newCompanyShare(sysD, f.loai))
+    && !!f.share === newCompanySp(sysD, f.loai)
   // Bỏ cú bấm lặp (bấm đúp "Tiếp tục" không được rơi vào nút "Tạo công ty" vừa hiện cùng chỗ)
   const once = fn => e => { if ((e && e.detail > 1) || Date.now() - stepAt.current < 400) return; fn() }
   const sec = {
     info: ['Thông tin công ty', 'Tên, logo, màu thương hiệu và thông tin liên hệ của công ty.'],
     goi: ['Gói sử dụng', 'Số tài khoản, thời hạn sử dụng và trạng thái của công ty.'],
-    tn: ['Tính năng', 'Các phân hệ công ty được dùng và quyền xem kho sản phẩm của Dezon.'],
-    pq: ['Phân quyền', 'Trần quyền Phân hệ > Tab > Thao tác (và từng mục trong tab) của công ty. Quản trị và nhân viên công ty chỉ được cấp trong phạm vi này.'],
+    pq: ['Phân quyền', 'Phân hệ, tab, thao tác (và từng mục trong tab) công ty được dùng. Quản trị và nhân viên công ty chỉ được cấp trong phạm vi này.'],
     ad: ['Tài khoản Admin', 'Tài khoản Admin đầu tiên của công ty, dùng để bàn giao.'],
-    users: ['Người dùng', 'Danh sách tài khoản thuộc công ty này.'],
-    dz: ['Chia sẻ dữ liệu Dezon', 'Dự án và nhà cung cấp của Dezon mà công ty này được xem. Chỉ xem, không sửa được dữ liệu của Dezon.'],
+    users: ['Người dùng', 'Tạo tài khoản, phân quyền, bổ nhiệm, đặt mật khẩu, khoá và xoá tài khoản của công ty này.'],
+    dz: ['Chia sẻ dữ liệu Dezon', 'Sản phẩm, dự án và nhà cung cấp của Dezon mà công ty này được xem. Chỉ xem, không sửa được dữ liệu của Dezon.'],
   }[tab]
 
   return (
@@ -393,7 +392,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
               </li>
             ))}
           </ol>
-          <Preview c={c} f={f} logo={logo} feats={feats} dk={dk} nptTen={pfTen(v('npt'))} />
+          <Preview soUser={soUser} c={c} f={f} logo={logo} feats={featsLuu} dk={dk} nptTen={pfTen(v('npt'))} />
         </aside>
 
         <section className="qsco-wz-main">
@@ -469,7 +468,7 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
                 </div>
                 {E.loai ? <div className="qsco-ferr">{E.loai}</div>
                   : f.loai === 'khach' ? <div className="qsco-fnote">Khách mua hàng sẽ dùng trang riêng cho khách (đang làm).</div>
-                    : isNew ? <div className="qsco-fnote">Chọn loại để điền sẵn gói tính năng, trần quyền và chia sẻ Dezon mặc định của loại đó (đặt ở Quản trị Dezon Pro).</div> : null}
+                    : isNew ? <div className="qsco-fnote">Chọn loại để điền sẵn trần quyền và chia sẻ Dezon mặc định của loại đó (đặt ở Quản trị Dezon Pro).</div> : null}
               </div>
               <div className="qsco-grp">
                 <div className="qsco-grp-t">Liên hệ</div>
@@ -529,18 +528,10 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
             </>
           ) : null}
 
-          {tab === 'tn' ? (
-            <>
-              {typeTn ? <div className="qsco-fnote">Theo mặc định của loại {ctType(f.loai).ten}</div> : null}
-              <FeatureStep share={f.share} onShare={x => set('share', x)} feats={feats} setFeats={setFeats} bad={!!E.feats} />
-            </>
-          ) : null}
-
           {tab === 'pq' ? (
             pq.phase === 'ready' ? (
               <AccessMatrix catalog={pq.cat} value={acc} onChange={setAcc} fallback={legacyCompanySet(feats, pq.cat)}
-                defaultText={'Chưa đặt riêng: trần quyền suy từ bước Tính năng (' + (feats.length ? feats.length + ' tính năng' : 'không chọn = mọi phân hệ')
-                  + '). Chọn "Tuỳ chỉnh" để giới hạn đến từng tab và thao tác. Các trang Kinh doanh, Thiết kế, Thi công, HR, Mua hàng và tab QS vẫn cần bật ở bước Tính năng.'} />
+                defaultText="Chưa đặt riêng: công ty dùng đủ mọi thao tác ở các phân hệ đang tích bên dưới. Bấm Tuỳ chỉnh để bật / tắt từng phân hệ, tab, thao tác." />
             ) : pq.phase === 'error' ? (
               <div className="qsa-am-err">Không tải được phân quyền: {pq.err}
                 <button type="button" className="qsa-btn sm" onClick={() => setPqSeq(x => x + 1)}>Thử lại</button></div>
@@ -574,11 +565,12 @@ export default function CongTyForm({ c, startTab, onClose, onSaved }) {
           {tab === 'dz' && dzOn ? (
             <>
               {typeDz ? <div className="qsco-fnote">Theo mặc định của loại {ctType(f.loai).ten}</div> : null}
+              <SpDezonSwitch share={f.share} onShare={x => set('share', x)} />
               <DezonShareSection dz={isNew ? dzNew : dz} spOn={!!f.share} />
             </>
           ) : null}
 
-          {tab === 'users' && !isNew ? <CtUsers c={c} seq={usersSeq} onAdded={() => { setUsersSeq(s => s + 1); onSaved() }} /> : null}
+          {tab === 'users' && !isNew ? <CompanyUsers c={c} onChanged={onSaved} /> : null}
         </section>
       </div>
 
@@ -650,7 +642,7 @@ function onColor(hex) {
 }
 
 /* Thẻ xem trước: giống thẻ công ty ở lưới tab Công ty, cập nhật theo form */
-function Preview({ c, f, logo, feats, dk, nptTen }) {
+function Preview({ soUser, c, f, logo, feats, dk, nptTen }) {
   const [bad, setBad] = useState(false)
   useEffect(() => { setBad(false) }, [logo])
   const ten = String(f.ten || '').trim()
@@ -664,7 +656,7 @@ function Preview({ c, f, logo, feats, dk, nptTen }) {
         : <span className="qsco-han">Đến {fmtDate(han)}</span>
   const on = f.active === '1'
   const kh = String(f.kh || '').trim()
-  const fpct = Math.round(feats.length / CT_FEATURES.length * 100)
+  const fpct = Math.round((feats.length || CT_FEATURES.length) / CT_FEATURES.length * 100)
   const pv = MAU_RE.test(mau) ? { '--pv-accent': mau, '--pv-on': onColor(mau) } : undefined
   return (
     <div className="qsco-pv">
@@ -685,9 +677,9 @@ function Preview({ c, f, logo, feats, dk, nptTen }) {
         <div className="qsco-pv-row"><span>Phân loại</span><TypeTag loai={f.loai} /></div>
         {kh ? <div className="qsco-pv-row"><span>Khách hàng</span><b className="qsco-own-pv" title={kh}>{kh}</b></div> : null}
         {nptTen ? <div className="qsco-pv-row"><span>Phụ trách</span><b className="qsco-own-pv" title={nptTen}>{nptTen}</b></div> : null}
-        <div className="qsco-pv-row"><span>Người dùng</span><b>{c ? (c.soUser || 0) : 0} / {lim || '∞'}</b></div>
+        <div className="qsco-pv-row"><span>Người dùng</span><b>{soUser || 0} / {lim || '∞'}</b></div>
         <div className="qsco-pv-row"><span>Hạn dùng</span>{hanTxt}</div>
-        <div className="qsco-pv-row"><span>Tính năng</span><b>{feats.length} / {CT_FEATURES.length}</b></div>
+        <div className="qsco-pv-row"><span>Phân hệ</span><b>{feats.length || CT_FEATURES.length} / {CT_FEATURES.length}</b></div>
         <div className="qsco-bar"><i style={{ width: fpct + '%' }} /></div>
         {f.share ? <span className="qsco-sharetag"><QsIcon name="layers" size={11} /> Kho SP Dezon</span> : null}
       </div>
@@ -698,78 +690,4 @@ function Preview({ c, f, logo, feats, dk, nptTen }) {
 function LogoImg({ src }) {
   const [bad, setBad] = useState(false)
   return <img src={src} alt="" style={bad ? { visibility: 'hidden' } : undefined} onError={() => setBad(true)} />
-}
-
-/* Thẻ "Người dùng" khi sửa công ty (ctLoadUsers_ / ctAddUser_, PUB/congty.js:206-233) */
-function CtUsers({ c, seq, onAdded }) {
-  const [st, setSt] = useState({ phase: 'loading', us: [], err: '' })
-  const [openId, setOpenId] = useState(null)   // tài khoản đang mở xem đủ quyền
-  useEffect(() => {
-    const ac = new AbortController()
-    setSt(s => ({ ...s, phase: 'loading' }))
-    api.listCongTyUsers(c.id, ac.signal).then(us => setSt({ phase: 'ready', us: us || [], err: '' }),
-      e => { if (!isAbort(e)) setSt({ phase: 'error', us: [], err: e.message }) })
-    return () => ac.abort()
-  }, [c.id, seq])
-
-  async function addUser() {
-    const r = await qsAsk({
-      title: 'Thêm tài khoản cho ' + c.ten, confirmText: 'Tạo tài khoản', required: false, fields: [
-        { key: 'u', label: c.ma ? 'Tên đăng nhập (tự thêm đuôi .' + c.ma + ')' : 'Tên đăng nhập', placeholder: 'vd: dung' }, { key: 'e', label: 'Email (đăng nhập được)' },
-        { key: 'n', label: 'Họ tên' }, { key: 'p', label: 'Mật khẩu (≥4 ký tự)', type: 'password' }],
-    })
-    if (!r) return
-    if (!r.u || String(r.p).length < 4) { qsToast('Cần tên đăng nhập và mật khẩu ≥4 ký tự'); return }
-    const em = String(r.e || '').trim().toLowerCase()   // như hộp Thêm tài khoản (M14.1)
-    if (em && !EMAIL_RE.test(em)) { qsToast('Email không hợp lệ'); return }
-    try {
-      // Máy chủ tự nối đuôi ".<mã công ty>" khi thiếu; dán cả tên có đuôi thì bỏ đuôi trùng
-      const core = boDuoi(r.u, c.ma || '')
-      const un = c.ma ? core + '.' + c.ma : core
-      await api.createCongTyUser(c.id, { username: un, email: em, hoTen: r.n, password: r.p, role: 'staff', perms: [] })
-      qsToast('Đã tạo tài khoản ' + un); onAdded()
-    } catch (e) { qsToast('Lỗi: ' + e.message) }
-  }
-
-  if (st.phase === 'error') return <div className="qsa-empty" style={{ padding: 20 }}>Lỗi: {st.err}</div>
-  if (st.phase !== 'ready') return <div className="qsa-empty" style={{ padding: 20 }}>Đang tải…</div>
-  const lbl = {}
-  GRANT_TABS.forEach(x => { lbl[x[0]] = x[1] })
-  const name = k => lbl[k] || SUB_LBL[k] || k
-  return (
-    <div>
-      <div className="qsco-uhead"><span>{st.us.length} / {c.gioiHanUser || '∞'} tài khoản</span>
-        <button type="button" className="qsa-btn blue xs" onClick={addUser}><QsIcon name="plus" size={13} /> Thêm tài khoản</button></div>
-      {/* Mỗi tài khoản 1 dòng gọn: quyền chỉ hiện 2 mục đầu + "+N"; bấm dòng để xem đủ quyền ngay bên dưới */}
-      <div className="qsco-ulist">
-        {st.us.length ? st.us.map(u => {
-          const p = u.perms || []
-          // Admin (subadmin, M14.7) có quyền như nhân viên -> hiện quyền đã cấp, không phải "Toàn quyền"
-          const full = u.role === 'admin' || u.role === 'super'
-          const open = openId === u.id
-          const av = (u.hoTen || u.username || '?').trim().charAt(0).toUpperCase()
-          return (
-            <div key={u.id} className={`qsco-urow${open ? ' open' : ''}${u.active ? '' : ' off'}`}>
-              <button type="button" className="qsco-urow-h" aria-expanded={open} onClick={() => setOpenId(open ? null : u.id)}>
-                <span className={`qsco-uav${full ? ' adm' : ''}`}>{av}</span>
-                <span className="qsco-un"><b>{u.hoTen || u.username}</b><i>@{u.username}{u.email ? ' · ' + u.email : ''}</i></span>
-                <span className={`qsa-role ${roleCls_(u.role)}`}>{ROLE_LBL[u.role] || u.role}</span>
-                <span className="qsco-up">{full ? <span className="qsa-muted">Toàn quyền</span>
-                  : p.length ? <>{p.slice(0, 2).map(k => <span key={k} className="qsa-permchip">{name(k)}</span>)}{p.length > 2 ? <span className="qsa-permmore">+{p.length - 2}</span> : null}</>
-                    : <span className="qsa-st-lk">Chưa cấp</span>}</span>
-                <span className={`qsco-badge ${u.active ? 'ok' : 'locked'}`}>{u.active ? 'Hoạt động' : 'Khoá'}</span>
-                <svg className="qsco-ucar" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} /></svg>
-              </button>
-              {open ? (
-                <div className="qsco-urow-b">
-                  {full ? <span className="qsa-muted">{ROLE_LBL[u.role] || u.role} dùng được mọi trang và tính năng của công ty.</span>
-                    : p.length ? p.map(k => <span key={k} className="qsa-permchip">{name(k)}</span>) : <span className="qsa-st-lk">Chưa cấp quyền nào.</span>}
-                </div>
-              ) : null}
-            </div>
-          )
-        }) : <div className="qsa-empty" style={{ padding: 18 }}>Công ty chưa có tài khoản nào.</div>}
-      </div>
-    </div>
-  )
 }

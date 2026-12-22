@@ -69,6 +69,45 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Từ chối đăng ký (công ty giữ khoá) -> công ty; không chờ duyệt -> 409",
 		Fields:  []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty"}},
 	})
+	// Tài khoản nhà cung cấp (service_supplier.go): mỗi nhà cung cấp là một công ty loại ncc có kho sản phẩm riêng.
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "dsTaiKhoanNcc", Method: "GET", Path: "/supplier-accounts", Perm: rpc.Super, Tag: "Công ty",
+		Summary: "Tài khoản nhà cung cấp: mọi công ty loại ncc, mới nhất trước -> {suppliers: [{id, ten, ma, active, trangThaiDk, dungSpDezon, " +
+			"soSp, choDuyet, taiKhoan: [{id, username, hoTen, role, active, nhaCungCap: [tên], soChiDinh}], nhaCungCap: [tên], soChiDinh}]}; soSp / " +
+			"choDuyet chỉ đếm sản phẩm của chính công ty đó, soChiDinh = số sản phẩm kho Dezon ghi các nhà cung cấp được chỉ định (nhaCungCap): " +
+			"riêng từng tài khoản, ở cấp công ty là hợp mọi tài khoản",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "taoTaiKhoanNcc", Method: "POST", Path: "/supplier-accounts", Perm: rpc.Super, Tag: "Công ty",
+		Summary: "Tạo tài khoản nhà cung cấp: công ty loại ncc (hoạt động ngay, kho sản phẩm trống, không dùng kho Dezon) + tài khoản admin " +
+			"trong một giao dịch, gói theo loại ncc -> {company, user: {id, username, hoTen}, nhaCungCap, soChiDinh}; trùng mã / tên đăng nhập " +
+			"-> 409; có nhaCungCap thì tài khoản admin đó xem thẳng sản phẩm kho Dezon ghi các nhà cung cấp đó (không sao chép)",
+		Fields: []rpc.GoField{
+			{Name: "ten", In: "body", Type: "string", Required: true, Desc: "tên nhà cung cấp"},
+			{Name: "ma", In: "body", Type: "string", Desc: "mã công ty; bỏ trống = sinh từ tên"},
+			{Name: "username", In: "body", Type: "string", Required: true, Desc: "tên đăng nhập <tên>.<mã>; thiếu đuôi thì máy chủ nối"},
+			{Name: "hoTen", In: "body", Type: "string", Desc: "họ tên người dùng tài khoản; bỏ trống = tên nhà cung cấp"},
+			{Name: "email", In: "body", Type: "string"},
+			{Name: "sdt", In: "body", Type: "string"},
+			{Name: "password", In: "body", Type: "string", Required: true, Desc: ">= 4 ký tự"},
+			{Name: "nhaCungCap", In: "body", Type: "array", Desc: "tên nhà cung cấp trong kho Dezon chỉ định cho tài khoản admin vừa tạo; tên không có trong kho -> 400"},
+		},
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "dsNccChiDinh", Method: "GET", Path: "/supplier-accounts/supplier-options", Perm: rpc.Super, Tag: "Công ty",
+		Summary: "Nhà cung cấp ghi trên sản phẩm kho Dezon để chỉ định cho tài khoản nhà cung cấp -> {suppliers: [{ten, soSp, thuongHieu: [tên]}]}",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "datNccChiDinh", Method: "PUT", Path: "/supplier-accounts/:id/accounts/:userId/suppliers", Perm: rpc.Super, Tag: "Công ty",
+		Summary: "Thay danh sách nhà cung cấp trong kho Dezon chỉ định cho một tài khoản của công ty nhà cung cấp ([] = bỏ hết), không đụng tài khoản " +
+			"khác -> {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon}} (congTy = hợp mọi tài khoản); công ty chưa dùng kho Dezon " +
+			"thì bật, mọi thứ khác của kho vẫn ẩn; không phải nhà cung cấp, tài khoản không thuộc công ty -> 404",
+		Fields: []rpc.GoField{
+			{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty nhà cung cấp"},
+			{Name: "userId", In: "path", Type: "string", Required: true, Desc: "id tài khoản thuộc công ty đó"},
+			{Name: "nhaCungCap", In: "body", Type: "array", Required: true, Desc: "tên nhà cung cấp trong kho Dezon, tối đa 200"},
+		},
+	})
 }
 
 // registerRPS: số lần gọi POST /auth/register mỗi giây của 1 IP (1 lần / 5 giây), đếm trong bộ nhớ, tách khỏi giới hạn chung.
@@ -79,6 +118,22 @@ const registerRPS = 0.2
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.POST("/auth/register", middleware.RateLimit(registerRPS, nil), func(c *gin.Context) {
 		r, err := s.Register(c.Request.Context(), middleware.Body(c))
+		response.Result(c, r, err)
+	})
+	v1.GET("/supplier-accounts", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.ListSupplierAccounts(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.POST("/supplier-accounts", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.CreateSupplierAccount(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
+		response.Result(c, r, err)
+	})
+	v1.GET("/supplier-accounts/supplier-options", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.SupplierOptions(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.PUT("/supplier-accounts/:id/accounts/:userId/suppliers", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.SetSupplierAssign(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("userId"), middleware.Body(c))
 		response.Result(c, r, err)
 	})
 	g := v1.Group("/companies")

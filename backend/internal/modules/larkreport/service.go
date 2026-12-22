@@ -48,7 +48,7 @@ func New(d Deps) *Service {
 		s.repo = NewRepository(d.DB)
 	}
 	if s.content == nil {
-		s.content = NewContentRepo(d.DB)
+		s.content = NewContentRepo(d.DB, d.Share)
 	}
 	return s
 }

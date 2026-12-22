@@ -92,7 +92,7 @@ func (s *Service) Changes(ctx context.Context, a *actor.Actor, da, spid, fromS, 
 		if pc == nil {
 			return nil, apperr.NotFound(msgChgNoSP)
 		}
-		lv, err := s.chgDezonLevel(ctx, co, pc)
+		lv, hist, err := s.chgDezonLevel(ctx, co, pc)
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +103,10 @@ func (s *Service) Changes(ctx context.Context, a *actor.Actor, da, spid, fromS, 
 		if list, title, err = s.chgCutProduct(ctx, a, repo, pc); err != nil {
 			return nil, err
 		}
-		if lv == "view" { // mức "Thấy, không giá": ẩn chi tiết mọi dòng đổi giá
+		switch hist {
+		case "hidden": // sản phẩm khác cùng mã bị ẩn với công ty: lịch sử không tách được theo sản phẩm -> không trả dòng nào
+			list = nil
+		case "view": // mức "Thấy, không giá": ẩn chi tiết mọi dòng đổi giá
 			list = chgHideGia(list)
 		}
 	}
@@ -321,18 +324,29 @@ func chgPriceLike(field, col string) bool {
 		strings.HasPrefix(col, "gia_") || strings.Contains(col, "_gia")
 }
 
-// chgDezonLevel: mức thương hiệu Dezon (contracts.DezonShare.ProductLevel: cao hơn giữa Danh sách sản phẩm và Bóc tách) của sản
-// phẩm kho chung pc với công ty đang xem co; sản phẩm của chính công ty, chưa nối Share, không có cấu hình -> "price". Đọc trước mọi
-// việc khác (công ty hiện hành của ctx).
-func (s *Service) chgDezonLevel(ctx context.Context, co string, pc *ProductChanges) (string, error) {
+// chgDezonLevel: mức Dezon (contracts.DezonShare.ProductLevelOf: cao hơn giữa Danh sách sản phẩm và Bóc tách) của sản phẩm kho chung
+// pc với người đang xem ở công ty co; hist = mức áp cho lịch sử: thấp nhất giữa pc và các sản phẩm dùng chung lịch sử (SameKey); tài khoản
+// được chỉ định nhà cung cấp (OwnNcc) mà từng có sản phẩm rời mã (CodeLeft) -> "hidden", vì dòng cũ có thể là của nhà cung cấp khác. Sản phẩm của
+// chính công ty, chưa nối Share, không có cấu hình -> "price". Đọc trước mọi việc khác (công ty hiện hành của ctx).
+func (s *Service) chgDezonLevel(ctx context.Context, co string, pc *ProductChanges) (lv, hist string, err error) {
 	if s.share == nil || pc.CompanyID == co {
-		return "price", nil
+		return "price", "price", nil
 	}
 	sh, err := s.share.ShareOf(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return sh.ProductLevel(pc.Brand), nil
+	lv = sh.ProductLevelOf(pc.Brand, pc.Supplier)
+	hist = lv
+	for _, p := range pc.SameKey {
+		if l := sh.ProductLevelOf(p.Brand, p.Supplier); l == "hidden" || (l == "view" && hist == "price") {
+			hist = l
+		}
+	}
+	if pc.CodeLeft && sh != nil && len(sh.OwnNcc) > 0 {
+		hist = "hidden"
+	}
+	return lv, hist, nil
 }
 
 // chgHideGia: bản sao list đã ẩn chi tiết các dòng đổi giá (nhóm số nhạy cảm, ba giá, trường có vẻ là giá).

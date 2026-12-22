@@ -7,6 +7,7 @@ package takeoff
 //     quyền theo người tạo).
 //   - ghi (thêm dòng, thêm dòng trống, lưu dòng thành sản phẩm): 403 contracts.MsgDezonShareRO. Sửa / xoá theo id dòng: dòng của
 //     công ty chính không đọc được trong công ty của phiên nên như dòng không có (như cũ).
+//   - dự án chung của công ty khác (share.Peer, N63): dòng dựng lại từ danh sách khoá được phép (peerLine), mọi số tiền và % = 0.
 
 import (
 	"context"
@@ -31,12 +32,12 @@ func (s *Service) openShared(ctx context.Context, a *actor.Actor, maDA any) (con
 
 // shareRO: maDA là dự án Dezon được chia sẻ -> 403.
 func (s *Service) shareRO(ctx context.Context, a *actor.Actor, maDA any) error {
-	_, _, ok, err := s.openShared(ctx, a, maDA)
+	_, sh, ok, err := s.openShared(ctx, a, maDA)
 	if err != nil {
 		return err
 	}
 	if ok {
-		return apperr.Forbidden(contracts.MsgDezonShareRO)
+		return apperr.Forbidden(sh.ROMsg())
 	}
 	return nil
 }
@@ -76,6 +77,10 @@ func shareStrip(r []any, sh *contracts.DezonShare) []any {
 			out[i] = x
 			continue
 		}
+		if sh.Peer {
+			out[i] = peerLine(m)
+			continue
+		}
 		l := stripLine(m, h)
 		an := append([]any{}, jsval.AsArray(l.Val("_an"))...)
 		for _, k := range anKeys(l, h) {
@@ -86,6 +91,44 @@ func shareStrip(r []any, sh *contracts.DezonShare) []any {
 		out[i] = l.Set("_an", an)
 	}
 	return out
+}
+
+// peerKeys: khoá của dòng được giữ ở dự án chung của công ty khác: vị trí trong bảng, sản phẩm, thương hiệu, nhà cung cấp, số lượng.
+var peerKeys = map[string]bool{"lineId": true, "maDA": true, "stt": true, "nhom": true, "loai": true, "tang": true, "maSP": true, "ten": true,
+	"thuongHieu": true, "ncc": true, "moTa": true, "kichThuoc": true, "hinhAnh": true, "dvt": true, "khuVuc": true, "soLuong": true}
+
+// peerNum: khoá tiền / % của dòng: luôn 0 và ghi ở "_an" (ô trống, không phải số 0 thật).
+var peerNum = []string{"donGiaVon", "chietKhau", "lnPct", "donGiaBan", "ckKhach", "donGia", "giamGiaNcc", "thanhTienVon", "thanhTienBan"}
+
+// peerLine: dòng của dự án chung: giữ đủ khoá và thứ tự như lineToObj; ngoài peerKeys thì số -> 0, chữ (ghi chú, mã bản vẽ, trạng
+// thái) -> "", cờ -> false, extra -> {} (link nội bộ, % đề xuất giảm, ngày đặt hàng... không trả).
+func peerLine(l *omap.Map) *omap.Map {
+	out := omap.NewSized(l.Len() + 1)
+	l.Each(func(k string, v any) {
+		switch {
+		case peerKeys[k]:
+			out.Set(k, v)
+		case k == "extra":
+			out.Set(k, omap.New())
+		case k == "_an":
+		default:
+			switch v.(type) {
+			case string:
+				out.Set(k, "")
+			case bool:
+				out.Set(k, false)
+			default:
+				out.Set(k, 0.0)
+			}
+		}
+	})
+	an := []any{}
+	for _, k := range peerNum {
+		if out.Has(k) {
+			an = append(an, k)
+		}
+	}
+	return out.Set("_an", an)
 }
 
 func hasAn(an []any, k any) bool {

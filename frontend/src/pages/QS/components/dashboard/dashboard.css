@@ -612,3 +612,12 @@ button.qs-dash-draft-info:hover{border-color:var(--dash-accent-border); backgrou
 .qs-sm-fit.on b{background:var(--dash-accent); color:#fff;}
 .qs-sm-fnote{margin:12px 0 0; font-size:var(--t-xs, 11.5px); line-height:1.5; color:var(--text-muted);}
 .qs-sm-fft{flex:none; display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid var(--border);}
+/* Duyệt lên Danh sách dự án (N63): dòng riêng ở đáy bản nháp (cao thêm 27), thẳng mép chữ tên; chữ và các nút sẵn có giữ nguyên chỗ */
+.qs-dash-draft.has-ds{min-height:83px; padding-bottom:36px;}
+.qs-dash-draft-ds{position:absolute; left:54px; right:10px; bottom:8px; display:flex;}
+.qs-dash-tree-i:has(.has-ds)::after{height:calc(50% - 13px);}
+.qs-dash-tree-i:first-child:has(.has-ds)::after{height:calc(50% - 13px + var(--tree-up));}
+@media (min-width:901px){
+  .qs-dash-rows .qs-dash-row-body .has-ds .qs-dash-draft-acts, .qs-dash-rows .qs-dash-row-body .has-ds .qs-dash-draft-tools{bottom:27px;}
+}
+.qs-dash-tile-ds{margin-top:5px; display:flex;}

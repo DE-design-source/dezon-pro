@@ -210,3 +210,24 @@ func TestNccOnlyKhongAnCongTac(t *testing.T) {
 		}
 	}
 }
+
+// khuatCatalog: danh mục kèm sản phẩm kho Dezon bị Ẩn với người xem (chỉ định cho đồng nghiệp).
+type khuatCatalog struct {
+	*stubCatalog
+	an []any
+}
+
+func (k khuatCatalog) HiddenShared(context.Context) ([]any, error) { return k.an, nil }
+
+// Dòng chỉ có mã (không spId) của sản phẩm chỉ định cho đồng nghiệp chịu mức theo thương hiệu; mã đã có trong danh mục thì theo danh mục.
+func TestNccSanPhamChiDinhChoDongNghiep(t *testing.T) {
+	s, _ := nccSvc(t, `[]`)
+	s.catalog = khuatCatalog{s.catalog.(*stubCatalog), jsval.AsArray(mustDecode(t, `[{"recordId":"d1","ma":"DZ1","thuongHieu":"TH-B","spChung":true},`+
+		`{"recordId":"d2","ma":"DZ2","thuongHieu":"TH-A","spChung":true},{"recordId":"d3","ma":"M3","thuongHieu":"TH-C","spChung":true}]`))}
+	v := owFixView(t, s)
+	for ma, want := range map[string]bool{"dz1": true, "DZ2": false, "M3": false, "GO-TAY": false} {
+		if got := v.lineHid(omap.Of("maSP", ma, "ten", "Hàng")); got != want {
+			t.Errorf("mã %s: ẩn = %v, muốn %v", ma, got, want)
+		}
+	}
+}

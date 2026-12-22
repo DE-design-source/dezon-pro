@@ -85,11 +85,11 @@ func (s *Service) ghepKhoChung(ctx context.Context, out []any) ([]any, error) {
 	if err != nil {
 		return out, err
 	}
-	// bản chép ở kho Dezon của SP do chính công ty này tạo (duyệt lên kho Dezon, service_dezon_publish.go): đã có bản gốc, bỏ.
+	// bản chép ở kho Dezon của SP do chính công ty này tạo (duyệt lên kho Dezon, service_dezon_publish.go): còn bản gốc thì bỏ.
 	// Không nối chia sẻ Dezon (share nil, test golden đối chiếu Node) thì không có việc duyệt lên kho Dezon: bỏ qua.
 	var cuaMinh map[string]bool
 	if s.share != nil {
-		if cuaMinh, err = s.banChepCuaMinh(ctx); err != nil {
+		if cuaMinh, err = s.banChepCuaMinh(ctx, out); err != nil {
 			return out, err
 		}
 	}
@@ -166,17 +166,44 @@ func (s *Service) GetProductsCached(ctx context.Context) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	c, err := s.productsNho(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.capChiaSe(ctx, sh, c), nil
+}
+
+// productsNho: danh mục đủ giá trong cache 5 phút (chưa áp mức thương hiệu Dezon).
+func (s *Service) productsNho(ctx context.Context) ([]any, error) {
 	k := ckey(ctx)
 	s.mu.Lock()
 	c, ok := s.cache[k]
 	at := s.cacheAt[k]
 	s.mu.Unlock()
 	if !ok || jsval.NowMs()-at >= 300000 {
-		if c, err = s.getProducts(ctx); err != nil {
-			return nil, err
+		return s.getProducts(ctx)
+	}
+	return c, nil
+}
+
+// HiddenShared (contracts.HiddenSharedReader): dòng kho chung Dezon mức Ẩn với người gọi, tức phần capChiaSe đã bỏ.
+func (s *Service) HiddenShared(ctx context.Context) ([]any, error) {
+	sh, err := s.shareOf(ctx)
+	if err != nil || !coGioiHanTH(sh) {
+		return nil, err
+	}
+	c, err := s.productsNho(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []any
+	for _, p := range c {
+		if m := jsval.AsMap(p); m != nil && m.Val("spChung") == true &&
+			sh.ProductLevelOf(jsval.S(m.Val("thuongHieu")), jsval.S(m.Val("ncc"))) == "hidden" {
+			out = append(out, p)
 		}
 	}
-	return s.capChiaSe(ctx, sh, c), nil
+	return out, nil
 }
 
 // GetCatalogSheets = getCatalogSheets (S:214-219): danh sách nhom không trùng, theo thứ tự xuất hiện.

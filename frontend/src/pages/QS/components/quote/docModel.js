@@ -23,8 +23,8 @@ import { qsHasCats, qsItem } from '../../state/qsAccess'
 import { allowedCols, anyColAt, colOkAt } from '../../lib/itemCols.js'
 import { appFontValue_, bgChu_ } from './docCss'
 import { cellAn } from '../breakdown/sheet/tkModel'
-import { PT_COLS } from '../phantho/ptModel'
-import { ptMoTaHien_ } from '../../lib/phantho.js'
+import { PT_COLS, ptItAn_ } from '../phantho/ptModel'
+import { ctAn_, ptMoTaHien_ } from '../../lib/phantho.js'
 import { lineMau, mauText, swatchBg } from '../../lib/paintColor.js'
 
 /* Quyền mục nhỏ của tab Xuất báo giá: cột bị bỏ quyền xem không có trong bản xem trước, PDF / In, Excel (cả cột riêng từng hạng mục,
@@ -242,6 +242,7 @@ export function bgPTCols_(secs, ctx) {
 const pct_ = v => (v === '' || v == null || !Number(v)) ? '' : (String(Math.round(Number(v) * 100) / 100).replace('.', ',') + '%')
 const so_ = v => (v === '' || v == null || !Number(v)) ? '' : String(v).replace('.', ',')
 export function bgPTCell_(it, k) {
+  if (ptItAn_(it, k)) return ''   // ẩn theo người tạo: ô trống
   switch (k) {
     case 'noidung': return '<b>' + esc(it.n || '') + '</b>'
     case 'moTa': return '<span class="qx-desc">' + esc(ptMoTaHien_(it.moTa)).replace(/\n/g, '<br>') + '</span>'
@@ -660,22 +661,25 @@ export function bgBuildPages(ctx, ui, ver, me) {
   if (ptSecs.length) {
     const pcols = bgPTCols_(ptSecs, ctx)
     const pcolg = bgColg_(pcols, 30, ui.bgColW); const pthead = bgTh_(pcols, true)
-    const pSecRow = function (nhan, tien) { return bgSecRow_(pcols, nhan, tien, 'tt') }
+    const pSecRow = function (nhan, tien, an) { return bgSecRow_(pcols, nhan, tien, 'tt', an) }
+    // hạng mục có tiền bị ẩn theo người tạo: tiền hạng mục và tổng để trống, không in số thiếu
+    const secAn = function (sec) { return ctAn_(sec, 'up') || sec.items.some(function (it) { return it.tt != null && ptItAn_(it, 'tt') }) }
+    const ptAn = ptSecs.some(secAn)
     const flatP = []; const metaP = []
     ptSecs.forEach(function (sec, gi) {
       ptTong += Number(sec.tt) || 0
-      flatP.push(pSecRow((ROMAN_[gi] || (gi + 1)) + '. ' + esc(String(sec.ten).toUpperCase()), sec.tt)); metaP.push(null)
+      flatP.push(pSecRow((ROMAN_[gi] || (gi + 1)) + '. ' + esc(String(sec.ten).toUpperCase()), sec.tt, secAn(sec))); metaP.push(null)
       sec.items.forEach(function (it, ri) {
         flatP.push('<tr><td class="ct">' + (ri + 1) + '</td>'
           + pcols.map(function (c) { return '<td class="' + bgDocAlign_(c[0]) + '">' + bgPTCell_(it, c[0]) + '</td>' }).join('') + '</tr>')
         metaP.push(Number(it.tt) || 0)
       })
     })
-    flatP.push(pSecRow('<b>TỔNG PHẦN THÔ</b>', ptTong)); metaP.push(null)
+    flatP.push(pSecRow('<b>TỔNG PHẦN THÔ</b>', ptTong, ptAn)); metaP.push(null)
     for (let qp = 0; qp < flatP.length; qp += PER) {
       themTrang('<div class="qx-secttl">PHẦN THÔ — ƯỚC TÍNH CHI PHÍ XÂY DỰNG' + (qp ? ' (tiếp)' : '') + '</div>'
         + '<table class="qx-tbl">' + pcolg + pthead + flatP.slice(qp, qp + PER).join('') + '</table>',
-      bgMetaTrang_('Phần thô', metaP.slice(qp, qp + PER)))
+      bgMetaTrang_('Phần thô', metaP.slice(qp, qp + PER), ptAn))
     }
   }
   // ===== Hộp tổng + ghi chú + ô ký: tổng ĐÚNG phạm vi đang xuất =====

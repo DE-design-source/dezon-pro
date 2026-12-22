@@ -1,9 +1,9 @@
-/* Hàm thuần dùng cho tab Admin / Công ty / thông báo — port nguyên văn từ bản gốc. Không React, không fetch.
+/* Hàm thuần dùng cho Cài đặt > Công ty, Yêu cầu, Nhật ký / thông báo — port nguyên văn từ bản gốc. Không React, không fetch.
    Nguồn: admActionLabel_ PUB/admin.js:4 · fmtDateTime_ sanpham.js:1988-1992 · DX_TEN_/DX_ICO_/dxStatusCls_ muahang.js:355-358
    · nhãn trạng thái đơn admin.js:79,116 · imgSrc1_ nhap.js:350 · CT_FEATURES congty.js:5-7 · ngayConLai congty.js:15-16 */
 import { mediaUrl } from '../../api/files'
 
-export function admActionLabel_(a) { var m = { loi_giao_dien: 'Lỗi giao diện', login: 'Đăng nhập', logout: 'Đăng xuất', login_fail: 'ĐN lỗi', create_user: 'Tạo TK', update_user: 'Sửa TK', delete_user: 'Xóa TK', reset_password: 'Đặt lại MK', change_password: 'Đổi MK', lock_user: 'Khóa TK', unlock_user: 'Mở khóa' }; return m[a] || a }
+export function admActionLabel_(a) { var m = { loi_giao_dien: 'Lỗi giao diện', login: 'Đăng nhập', logout: 'Đăng xuất', login_fail: 'ĐN lỗi', create_user: 'Tạo TK', update_user: 'Sửa TK', delete_user: 'Xóa TK', reset_password: 'Đặt lại MK', change_password: 'Đổi MK', lock_user: 'Khóa TK', unlock_user: 'Mở khóa', da_gui_duyet: 'Gửi duyệt dự án', da_rut_duyet: 'Rút dự án khỏi DS', da_duyet_dezon: 'Duyệt dự án', da_tu_choi_dezon: 'Từ chối dự án' }; return m[a] || a }
 
 export function fmtDateTime_(v) {
   if (v == null || v === '') return '—'

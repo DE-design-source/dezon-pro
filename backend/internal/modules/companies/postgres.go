@@ -2,6 +2,8 @@ package companies
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +23,11 @@ func (r *pgRepo) ProbeShareCol(ctx context.Context) error {
 
 func (r *pgRepo) CongTyByID(ctx context.Context, id any) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "cong_ty", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1, NoScope: true})
+}
+
+// KhoaCongTy: NoScope vì super sửa công ty bất kỳ; lọc theo id.
+func (r *pgRepo) KhoaCongTy(ctx context.Context, id any) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "cong_ty", database.SelectOpt{Filter: database.Eq("id", id), Limit: 1, NoScope: true, Lock: true})
 }
 
 func (r *pgRepo) CongTyByMa(ctx context.Context, ma string) ([]*omap.Map, error) {
@@ -57,6 +64,9 @@ func (r *pgRepo) TenUsersOfCongTy(ctx context.Context, congTyID any) ([]*omap.Ma
 	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,role",
 		Filter: database.Eq("cong_ty_id", congTyID), Order: "created_at.asc", NoScope: true})
 }
+
+// reSoID: mã sản phẩm hợp lệ (bigint); duyet_dezon.ma_dezon là chữ.
+var reSoID = regexp.MustCompile(`^[0-9]{1,18}$`)
 
 // tenInChunk: số tên tối đa trong 1 bộ lọc in.(...).
 const tenInChunk = 200
@@ -96,6 +106,80 @@ func (r *pgRepo) LaCongTyChinh(ctx context.Context, id any) (bool, error) {
 	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id",
 		Filter: database.Eq("id", id) + "&la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
 	return len(rows) > 0, err
+}
+
+// CongTyTheoLoai: NoScope vì super xem mọi nhà cung cấp, không phải công ty đang làm việc; không đặt Limit (0 = không giới hạn).
+func (r *pgRepo) CongTyTheoLoai(ctx context.Context, loai string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id,ten,ma,active,trang_thai_dk,dung_sp_dezon",
+		Filter: database.Eq("phan_loai", loai), Order: "ngay_tao.desc", NoScope: true})
+}
+
+// theoCongTy: đọc bảng tbl của các công ty ids, mỗi lượt tối đa tenInChunk công ty, không giới hạn số dòng.
+// NoScope vì super xem nhiều công ty một lúc; điều kiện công ty ghi tường minh ở bộ lọc cong_ty_id=in.(...).
+func (r *pgRepo) theoCongTy(ctx context.Context, tbl, sel, order string, ids []any) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for i := 0; i < len(ids); i += tenInChunk {
+		end := min(i+tenInChunk, len(ids))
+		parts := make([]string, 0, end-i)
+		for _, id := range ids[i:end] {
+			parts = append(parts, jsval.EncodeURIComponent(id))
+		}
+		rows, err := r.db.Select(ctx, tbl, database.SelectOpt{Select: sel, Order: order,
+			Filter: "cong_ty_id=in.(" + strings.Join(parts, ",") + ")", NoScope: true})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+func (r *pgRepo) TaiKhoanCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	return r.theoCongTy(ctx, "users", "id,cong_ty_id,username,ho_ten,role,active", "created_at.asc", ids)
+}
+
+func (r *pgRepo) SanPhamCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	return r.theoCongTy(ctx, "db_san_pham", "cong_ty_id,da_duyet", "", ids)
+}
+
+func (r *pgRepo) BanChepDezon(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	rvs, err := r.theoCongTy(ctx, "duyet_dezon", "cong_ty_id,loai,ma_dezon", "", ids)
+	if err != nil {
+		return nil, err
+	}
+	cua, sps := map[string][]any{}, []string{} // id bản chép -> công ty có bản gốc
+	for _, v := range rvs {
+		id, ct := jsval.Trim(jsval.S(v.Val("ma_dezon"))), v.Val("cong_ty_id")
+		if v.Val("loai") != "sp" || !reSoID.MatchString(id) || slices.Contains(cua[id], ct) {
+			continue
+		}
+		if cua[id] == nil {
+			sps = append(sps, id)
+		}
+		cua[id] = append(cua[id], ct)
+	}
+	out := []*omap.Map{}
+	if len(sps) == 0 {
+		return out, nil
+	}
+	// NoScope vì super đọc kho công ty chính, không phải công ty đang làm việc; công ty ghi tường minh ở bộ lọc cong_ty_id
+	main, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id", Filter: "la_cong_ty_chinh=is.true", Limit: 1, NoScope: true})
+	if err != nil || len(main) == 0 {
+		return out, err
+	}
+	for nhom := range slices.Chunk(sps, tenInChunk) {
+		rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,nha_cung_cap",
+			Filter: database.Eq("cong_ty_id", main[0].Val("id")) + "&id=in.(" + strings.Join(nhom, ",") + ")", NoScope: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range rows {
+			for _, ct := range cua[jsval.ToString(p.Val("id"))] {
+				out = append(out, omap.Of("cong_ty_id", ct, "nha_cung_cap", p.Val("nha_cung_cap")))
+			}
+		}
+	}
+	return out, nil
 }
 
 func (r *pgRepo) InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error) {
