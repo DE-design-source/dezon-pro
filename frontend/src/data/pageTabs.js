@@ -3,7 +3,7 @@
    các trang còn lại (Quản lý thiết kế, Quản lý dự án, Mua hàng, IT, R&D, BIM) lấy danh sách tab ở đây.
    module = khoá module của Phân quyền 3 cấp (N21, backend/internal/modules/access/catalog.json); khoá tab trùng khoá tab trong danh mục.
    Tab không có quyền xem thì không hiện (hooks/usePageTabs.js). */
-import { MAIN_TABS as MK_TABS } from './marketingData'
+import { MAIN_TABS as MK_TABS, MK_FREE_TABS } from './marketingData'
 import { SALES_TABS, SALES_FREE_TABS } from './kinhDoanhData'
 import { SX_TABS } from './sanXuatData'
 import { FIN_CATEGORIES } from './taiChinhData'
@@ -34,7 +34,7 @@ export const QS_TABS = [['dash', 'Bảng điều khiển'], ['boc', 'Bóc tách'
 
 const kl = list => list.map(t => [t.key, t.label])
 export const PAGE_TABS = [
-  { path: '/marketing', module: 'marketing', label: 'Marketing', tabs: MK_TABS.map(t => [t.id, t.label]) },
+  { path: '/marketing', module: 'marketing', label: 'Marketing', tabs: MK_TABS.map(t => [t.id, t.label]), free: MK_FREE_TABS },
   // free (tuỳ chọn): tab không có trong danh mục phân quyền (access/catalog.json) - trang tự giới hạn theo vai trò
   { path: '/kinh-doanh', module: 'kinhdoanh', label: 'Kinh doanh', tabs: SALES_TABS.map(t => [t[0], t[1]]), free: SALES_FREE_TABS },
   { path: '/quan-ly-thiet-ke', module: 'thietke', label: 'Quản lý thiết kế', tabs: kl(TK_TABS) },

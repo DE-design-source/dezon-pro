@@ -1,0 +1,1220 @@
+/* =====================================================================
+   Style nội dung các tab mới từ artifact "Dezon Pro Marketing demo".
+   Dùng lại biến màu có sẵn của Marketing.css (--bg, --surface, --border,
+   --text, --text-muted, --marketing, --success, --finance, --danger, --attendance).
+   Không chạm header gốc, vùng cuộn gốc, Dezbot hay AdsSpendTab.
+   ===================================================================== */
+
+.mk-page {
+  --mk-bg: var(--bg);
+  --mk-card: var(--surface);
+  --mk-ink: var(--text);
+  --mk-mute: var(--text-muted);
+  --mk-line: var(--border);
+  --mk-pri: var(--marketing);
+  --mk-pris: var(--marketing-tint);
+  --mk-ok: var(--success);
+  --mk-oks: var(--success-tint);
+  --mk-warn: var(--finance);
+  --mk-warns: var(--finance-tint);
+  --mk-bad: var(--danger);
+  --mk-bads: var(--danger-tint);
+  --mk-tl: var(--attendance);
+  --mk-tls: var(--attendance-tint);
+  --mk-pill-bg: var(--surface-alt);
+  --mk-kb-bg: var(--surface-alt);
+  --mk-bar-bg: var(--surface-alt);
+  --mk-ver-cur: #f8fafe;
+  --mk-drop-bd: #9db7e8;
+  --mk-ph-bg: #e9edf3;
+  --mk-vd-bg: #1f2937;
+  --mk-star: #f5a524;
+  --mk-toast-bg: #111827;
+  --mk-toast-fg: #ffffff;
+  --mk-ck-ns: #1a56c4;
+  --mk-ck-tb: #0f766e;
+  --mk-ck-pm: #7c3aed;
+  --mk-ck-ps: #ea580c;
+  --mk-ck-ads: #db2777;
+  --mk-av-0: #1a56c4;
+  --mk-av-1: #0f766e;
+  --mk-av-2: #7c3aed;
+  --mk-av-3: #db2777;
+  --mk-av-4: #ea580c;
+  --mk-av-5: #0891b2;
+  --mk-av-6: #4d7c0f;
+  --mk-av-7: #be123c;
+  --mk-av-8: #a16207;
+  --mk-av-9: #475569;
+  --mk-av-10: #b91c1c;
+  --mk-av-fallback: #6b7280;
+}
+
+html[data-theme="dark"] .mk-page {
+  --mk-ver-cur: #151c2a;
+  --mk-drop-bd: #3a5288;
+  --mk-ph-bg: #232833;
+  --mk-vd-bg: #1f2937;
+  --mk-star: #f5a524;
+  --mk-toast-bg: #e7e9ee;
+  --mk-toast-fg: #111827;
+}
+
+/* ---------- Điều khiển phụ đặt trên header gốc (chỉ hiện ở tab artifact) ---------- */
+.mk-role-sel {
+  height: 34px;
+  max-width: 210px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  flex: none;
+}
+
+.mk-bellw {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.mk-hdr-bell {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mk-hdr-bell:hover {
+  color: var(--text);
+}
+
+.mk-bellw b {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--mk-bad);
+  color: #fff;
+  border-radius: 9px;
+  font-size: 10.5px;
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+/* ---------- Reset cục bộ bên trong vùng nội dung artifact ---------- */
+.mk-view :where(h1, h2, h3),
+.mk-dr :where(h1, h2, h3),
+.mk-dlg :where(h1, h2, h3) {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.mk-nowbar :where(button, input, select, textarea),
+.mk-note :where(button, input, select, textarea),
+.mk-view :where(button, input, select, textarea),
+.mk-dr :where(button, input, select, textarea),
+.mk-dlg :where(button, input, select, textarea),
+.mk-pop :where(button),
+.mk-toast :where(button) {
+  font: inherit;
+  color: inherit;
+}
+
+.mk-nowbar :where(button),
+.mk-note :where(button),
+.mk-view :where(button),
+.mk-dr :where(button),
+.mk-dlg :where(button),
+.mk-pop :where(button),
+.mk-toast :where(button) {
+  cursor: pointer;
+}
+
+.mk-view :focus-visible,
+.mk-dr :focus-visible,
+.mk-dlg :focus-visible {
+  outline: 2px solid var(--mk-pri);
+  outline-offset: 2px;
+}
+
+.mk-view .mk-scroll {
+  overflow-x: auto;
+}
+
+/* ---------- Nút, ô nhập, tiện ích dùng chung ---------- */
+.mk-btn {
+  border: 1px solid var(--mk-line);
+  background: var(--mk-card);
+  color: var(--mk-ink);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 36px;
+  font-weight: 500;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mk-btn:hover:not([disabled]) {
+  border-color: var(--mk-pri);
+}
+
+.mk-btn.pri {
+  background: var(--mk-pri);
+  border-color: var(--mk-pri);
+  color: #fff;
+}
+
+.mk-btn.pri:hover:not([disabled]) {
+  filter: brightness(1.06);
+}
+
+.mk-btn.ok {
+  background: var(--mk-ok);
+  border-color: var(--mk-ok);
+  color: #fff;
+}
+
+.mk-btn.bad {
+  color: var(--mk-bad);
+  border-color: var(--mk-bad);
+}
+
+.mk-btn.sm {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.mk-btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mk-view :where(select, input[type="text"], input[type="number"], input[type="time"], input[type="month"], textarea),
+.mk-dr :where(select, input[type="text"], input[type="number"], input[type="time"], textarea),
+.mk-dlg :where(select, input[type="text"], input[type="number"], input[type="time"], textarea) {
+  border: 1px solid var(--mk-line);
+  background: var(--mk-card);
+  color: var(--mk-ink);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-height: 36px;
+  font-size: 13.5px;
+}
+
+.mk-note {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--mk-mute);
+  padding: 6px var(--page-gutter);
+  border-bottom: 1px solid var(--mk-line);
+  background: var(--mk-card);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mk-view {
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mk-card {
+  background: var(--mk-card);
+  border: 1px solid var(--mk-line);
+  border-radius: 12px;
+}
+
+.mk-pad {
+  padding: 16px;
+}
+
+.mk-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mk-sp {
+  flex: 1;
+}
+
+.mk-muted {
+  color: var(--mk-mute);
+}
+
+.mk-small {
+  font-size: 12.5px;
+}
+
+.mk-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mk-s-cancel {
+  background: var(--mk-bads);
+  color: var(--mk-bad);
+  text-decoration: line-through;
+}
+
+.mk-s-todo {
+  background: var(--mk-pill-bg);
+  color: var(--mk-mute);
+}
+
+.mk-s-doing {
+  background: var(--mk-pris);
+  color: var(--mk-pri);
+}
+
+.mk-s-review {
+  background: var(--mk-warns);
+  color: var(--mk-warn);
+}
+
+.mk-s-fix {
+  background: var(--mk-bads);
+  color: var(--mk-bad);
+}
+
+.mk-s-approved {
+  background: var(--mk-tls);
+  color: var(--mk-tl);
+}
+
+.mk-s-posted {
+  background: var(--mk-oks);
+  color: var(--mk-ok);
+}
+
+.mk-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+  border: 2px solid var(--mk-card);
+  background: var(--mk-av-fallback);
+}
+
+.mk-avs {
+  display: inline-flex;
+}
+
+.mk-avs .mk-av + .mk-av {
+  margin-left: -7px;
+}
+
+.mk-tbl {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.mk-tbl th {
+  font-size: 12px;
+  color: var(--mk-mute);
+  font-weight: 600;
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--mk-line);
+  white-space: nowrap;
+}
+
+.mk-tbl td {
+  padding: 10px;
+  border-bottom: 1px solid var(--mk-line);
+  vertical-align: middle;
+}
+
+.mk-tbl td.n,
+.mk-tbl th.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mk-tbl tr.click {
+  cursor: pointer;
+}
+
+.mk-tbl tr.click:hover td {
+  background: var(--mk-pris);
+}
+
+.mk-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--mk-bar-bg);
+  overflow: hidden;
+  display: flex;
+  min-width: 60px;
+}
+
+.mk-bar i {
+  display: block;
+  height: 100%;
+}
+
+.mk-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  background: var(--mk-card);
+  border: 1px solid var(--mk-line);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.mk-kpis > div {
+  padding: 14px 16px;
+  border-right: 1px solid var(--mk-line);
+  border-bottom: 1px solid var(--mk-line);
+  margin: 0 -1px -1px 0;
+}
+
+.mk-kpis small {
+  display: block;
+  color: var(--mk-mute);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mk-kpis b {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-kpis span {
+  font-size: 12px;
+  color: var(--mk-mute);
+}
+
+.mk-seg {
+  display: inline-flex;
+  border: 1px solid var(--mk-line);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+  background: var(--mk-card);
+  flex-wrap: wrap;
+}
+
+.mk-seg button {
+  border: 0;
+  background: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--mk-mute);
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.mk-seg button.on {
+  background: var(--mk-pris);
+  color: var(--mk-pri);
+  font-weight: 600;
+}
+
+.mk-sec {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 18px 0 10px;
+}
+
+.mk-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.mk-dp-wrap {
+  min-width: 140px;
+}
+
+/* ---------- Thanh bấm giờ đang chạy ---------- */
+.mk-nowbar {
+  flex: none;
+  background: var(--mk-card);
+  border-bottom: 1px solid var(--mk-line);
+  padding: 8px var(--page-gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mk-nowr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mk-nowr .mk-sp {
+  flex: 1;
+}
+
+.mk-nowr .mk-tt {
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline dotted;
+}
+
+.mk-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mk-ok);
+  box-shadow: 0 0 0 3px var(--mk-oks);
+  animation: mkPulse 1.6s infinite;
+}
+
+@keyframes mkPulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.mk-chipb {
+  border: 1px solid var(--mk-line);
+  background: var(--mk-bg);
+  color: var(--mk-ink);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mk-chipb:hover {
+  border-color: var(--mk-pri);
+}
+
+/* ---------- Tab Nhiệm vụ ---------- */
+.mk-tk {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.mk-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mk-lists button {
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  color: var(--mk-ink);
+  font-size: 13.5px;
+}
+
+.mk-lists button:hover {
+  background: var(--mk-pill-bg);
+}
+
+.mk-lists button.on {
+  background: var(--mk-pris);
+  color: var(--mk-pri);
+  font-weight: 600;
+}
+
+.mk-lists small {
+  color: var(--mk-mute);
+  font-weight: 500;
+}
+
+.mk-lists h3 {
+  font-size: 12px;
+  color: var(--mk-mute);
+  font-weight: 600;
+  margin: 4px 12px 6px;
+}
+
+.mk-grp {
+  margin-bottom: 14px;
+}
+
+.mk-grp > button {
+  border: 0;
+  background: none;
+  font-weight: 700;
+  padding: 8px 4px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+  color: var(--mk-ink);
+}
+
+.mk-grp > button small {
+  color: var(--mk-mute);
+  font-weight: 500;
+}
+
+.mk-tt {
+  font-weight: 500;
+}
+
+.mk-tt small {
+  display: block;
+  color: var(--mk-mute);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.mk-late {
+  color: var(--mk-bad);
+  font-weight: 600;
+}
+
+.mk-kb {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(220px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.mk-kb > div {
+  background: var(--mk-kb-bg);
+  border-radius: 12px;
+  padding: 10px;
+  min-height: 200px;
+}
+
+.mk-kb h3 {
+  font-size: 13px;
+  margin: 2px 4px 10px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.mk-kc {
+  background: var(--mk-card);
+  border: 1px solid var(--mk-line);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+
+.mk-kc:hover {
+  border-color: var(--mk-pri);
+}
+
+.mk-kc .mk-row {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mk-mute);
+}
+
+.mk-run {
+  color: var(--mk-pri);
+  font-weight: 600;
+}
+
+.mk-mask-txt {
+  letter-spacing: 2px;
+  color: var(--mk-mute);
+  user-select: none;
+}
+
+.mk-tbl tr.mk-selrow td {
+  background: var(--mk-pris);
+}
+
+.mk-tm {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mk-qb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--mk-line);
+  background: var(--mk-card);
+  color: var(--mk-pri);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.mk-qb:hover {
+  border-color: var(--mk-pri);
+  background: var(--mk-pris);
+}
+
+.mk-qb.on {
+  background: var(--mk-pri);
+  color: #fff;
+  border-color: var(--mk-pri);
+}
+
+/* ---------- Tab Chi phí ---------- */
+.mk-leg-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+
+.mk-bad-txt {
+  color: var(--mk-bad);
+}
+
+.mk-warn-txt {
+  color: var(--mk-warn);
+}
+
+.mk-ok-txt {
+  color: var(--mk-ok);
+}
+
+.mk-kp-hdr {
+  background: var(--mk-pris);
+}
+
+/* ---------- Tab Nhân sự & thiết lập ---------- */
+.mk-set input[type="number"] {
+  width: 110px;
+  text-align: right;
+}
+
+.mk-money {
+  text-align: right;
+  width: 140px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-set .mk-tbl td {
+  padding: 6px 8px;
+}
+
+.mk-set tr.is-left td {
+  opacity: 0.6;
+}
+
+.mk-set tr.mk-addrow td {
+  background: var(--mk-pris);
+}
+
+.mk-stt-work {
+  color: var(--mk-ok);
+}
+
+.mk-stt-trial {
+  color: var(--mk-warn);
+}
+
+.mk-stt-left {
+  color: var(--mk-bad);
+}
+
+/* ---------- Ngăn chi tiết task ---------- */
+.mk-dr {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(600px, 100%);
+  background: var(--mk-card);
+  color: var(--mk-ink);
+  border-left: 1px solid var(--mk-line);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.12);
+  z-index: 50;
+  overflow-y: auto;
+  padding: 18px 20px 40px;
+  display: none;
+}
+
+.mk-dr.on {
+  display: block;
+}
+
+.mk-dr h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mk-dr .mk-ti {
+  width: 100%;
+  font-size: 18px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  padding: 6px 8px;
+  margin-left: -8px;
+  margin-top: 6px;
+  background: transparent;
+}
+
+.mk-dr .mk-ti:hover,
+.mk-dr .mk-ti:focus {
+  border-color: var(--mk-line);
+  background: var(--mk-card);
+}
+
+.mk-meta {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 0;
+  font-size: 13.5px;
+}
+
+.mk-meta > span {
+  color: var(--mk-mute);
+}
+
+.mk-steps {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 14px;
+  flex-wrap: wrap;
+}
+
+.mk-steps span {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 12px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  background: var(--mk-pill-bg);
+  color: var(--mk-mute);
+}
+
+.mk-steps span.d {
+  background: var(--mk-pris);
+  color: var(--mk-pri);
+}
+
+.mk-steps span.c {
+  background: var(--mk-pri);
+  color: #fff;
+  font-weight: 600;
+}
+
+.mk-steps span.x {
+  background: var(--mk-bads);
+  color: var(--mk-bad);
+  font-weight: 600;
+}
+
+.mk-box {
+  border: 1px solid var(--mk-line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.mk-box h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.mk-box-cancel {
+  border-color: var(--mk-bad);
+  background: var(--mk-bads);
+}
+
+.mk-cm {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+.mk-cm p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+.mk-cm .mk-at {
+  color: var(--mk-pri);
+  font-weight: 600;
+}
+
+.mk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mk-chips label {
+  border: 1px solid var(--mk-line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.mk-chips input {
+  accent-color: var(--mk-pri);
+}
+
+.mk-stars {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mk-stars button {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  color: var(--mk-line);
+  padding: 0 2px;
+  min-height: 36px;
+}
+
+.mk-stars button.on {
+  color: var(--mk-star);
+}
+
+.mk-prod {
+  border-color: var(--mk-pri);
+}
+
+.mk-ver {
+  border-top: 1px solid var(--mk-line);
+  padding: 10px 0;
+}
+
+.mk-ver:first-of-type {
+  border-top: 0;
+}
+
+.mk-ver.cur {
+  background: var(--mk-ver-cur);
+  margin: 0 -12px;
+  padding: 10px 12px;
+}
+
+.mk-ver.draft {
+  background: var(--mk-pris);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 0;
+}
+
+.mk-drop {
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  text-align: center;
+  border: 2px dashed var(--mk-drop-bd);
+  border-radius: 10px;
+  padding: 18px 12px;
+  margin-top: 8px;
+  cursor: pointer;
+  background: var(--mk-card);
+  color: var(--mk-pri);
+}
+
+.mk-drop span {
+  font-size: 12px;
+  color: var(--mk-mute);
+}
+
+.mk-drop:focus {
+  outline: 2px solid var(--mk-pri);
+  background: var(--mk-pris);
+}
+
+.mk-pick {
+  color: var(--mk-pri);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mk-drop.over {
+  background: var(--mk-pris);
+  border-color: var(--mk-pri);
+}
+
+.mk-drop.need {
+  border-color: var(--mk-bad);
+  color: var(--mk-bad);
+}
+
+.mk-cap {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  background: var(--mk-card);
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.mk-its {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mk-it {
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--mk-card);
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-it.wide {
+  grid-column: 1 / -1;
+}
+
+.mk-it img,
+.mk-it .mk-ph {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--mk-ph-bg);
+  color: var(--mk-mute);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mk-it .mk-vd {
+  background: var(--mk-vd-bg);
+  color: #fff;
+}
+
+.mk-it .mk-nm {
+  padding: 6px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mk-it .mk-nm small {
+  display: block;
+  color: var(--mk-mute);
+}
+
+.mk-it .mk-btn {
+  margin: 0 8px 8px;
+  align-self: flex-start;
+}
+
+/* ---------- Hộp thoại, thông báo, toast ---------- */
+.mk-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: var(--mk-toast-bg);
+  color: var(--mk-toast-fg);
+  border-radius: 10px;
+  padding: 10px 12px 10px 16px;
+  display: none;
+  gap: 12px;
+  align-items: center;
+  z-index: 70;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  max-width: calc(100% - 32px);
+}
+
+.mk-toast.on {
+  display: flex;
+}
+
+.mk-toast .mk-btn {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
+
+.mk-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 45;
+  display: none;
+}
+
+.mk-backdrop.on {
+  display: block;
+}
+
+.mk-dlg {
+  position: fixed;
+  left: 50%;
+  top: 6vh;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 24px));
+  background: var(--mk-card);
+  color: var(--mk-ink);
+  border: 1px solid var(--mk-line);
+  border-radius: 14px;
+  z-index: 60;
+  padding: 20px;
+  display: none;
+  max-height: 88vh;
+  overflow: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+.mk-dlg.on {
+  display: block;
+}
+
+.mk-dlg h2 {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.mk-dlg form {
+  display: grid;
+  gap: 10px;
+}
+
+.mk-dlg label {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--mk-mute);
+}
+
+.mk-pop {
+  position: fixed;
+  right: 16px;
+  top: 64px;
+  width: min(380px, calc(100% - 32px));
+  background: var(--mk-card);
+  color: var(--mk-ink);
+  border: 1px solid var(--mk-line);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+  z-index: 55;
+  display: none;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.mk-pop.on {
+  display: block;
+}
+
+.mk-pop div.mk-pop-it {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--mk-line);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.mk-pop div.mk-pop-it.u {
+  background: var(--mk-pris);
+}
+
+.mk-pop div.mk-pop-it:last-child {
+  border-bottom: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .mk-tk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-lists {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .mk-lists h3,
+  .mk-lists p {
+    display: none;
+  }
+  .mk-lists button {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .mk-tbl {
+    font-size: 13px;
+  }
+  .mk-stack thead {
+    display: none;
+  }
+  .mk-stack tr {
+    display: grid;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--mk-line);
+  }
+  .mk-stack td {
+    display: flow-root;
+    border: 0;
+    padding: 3px 0;
+    padding-inline-start: 8em;
+    text-align: start;
+  }
+  .mk-stack td::before {
+    content: attr(data-l);
+    float: inline-start;
+    width: 7.5em;
+    margin-inline-start: -8em;
+    white-space: normal;
+    color: var(--mk-mute);
+  }
+  .mk-stack td:empty {
+    display: none;
+  }
+}

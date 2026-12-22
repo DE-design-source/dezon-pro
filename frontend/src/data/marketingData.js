@@ -100,13 +100,13 @@ export const STATUS_TINT = { active: 'var(--success-tint)', draft: 'var(--financ
 
 /* ---------- Tab chính ---------- */
 export const MAIN_TABS = [
-  { id: 'campaigns', label: 'Chiến dịch' },
-  { id: 'catalog', label: 'Danh mục' },
-  { id: 'quote', label: 'Báo giá' },
   { id: 'tasks', label: 'Nhiệm vụ' },
-  { id: 'staff', label: 'Cơ cấu phòng ban' },
+  { id: 'perf', label: 'Hiệu suất' },
   { id: 'ads', label: 'Chi tiêu quảng cáo' },
+  { id: 'cost', label: 'Chi phí' },
+  { id: 'staff', label: 'Nhân sự & thiết lập' },
 ]
+export const MK_FREE_TABS = ['perf', 'cost']
 
 /* ---------- Mẫu báo giá ---------- */
 export function buildQuoteData(catalog, camp, vatOn) {
