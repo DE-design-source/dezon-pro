@@ -149,7 +149,7 @@ export const EQ_REAL = {
 
 export const KEY = 'dezonMktDemo.v1'
 export const UI0 = {
-  tab: 'tasks', me: 'hang', list: 'review', q: '', fp: '', grp: 'week', vm: 'list',
+  tab: 'tasks', me: 'hang', list: 'review', q: '', fp: '', grp: 'week', vm: 'kb', vmDefV: 1,
   rp: 'month', from: '', to: '', cm: 'all', cpg: '', cal: 0, calm: 'pub', calT: '', calP: '',
   collapsed: {}, open: null, star: 4, salShow: false, salM: TS.slice(0, 7), kpiEdit: false,
 }
@@ -362,8 +362,16 @@ export function loadMktState() {
     const j = localStorage.getItem(KEY)
     if (j) {
       const o = JSON.parse(j)
-      if (o && o.tasks && o.v === 2) return fixStaff(o)
-      if (o && o.tasks && o.v === 1) return fixStaff(addX(o, mulberry(7)))
+      if (o && o.tasks && o.v === 2) {
+        if (!o.ui) o.ui = {}
+        if (!o.ui.vmDefV) { o.ui.vm = 'kb'; o.ui.vmDefV = 1 }
+        return fixStaff(o)
+      }
+      if (o && o.tasks && o.v === 1) {
+        if (!o.ui) o.ui = {}
+        if (!o.ui.vmDefV) { o.ui.vm = 'kb'; o.ui.vmDefV = 1 }
+        return fixStaff(addX(o, mulberry(7)))
+      }
     }
   } catch { /* bỏ qua lỗi JSON */ }
   return fresh()

@@ -355,10 +355,10 @@ export default function Marketing() {
           <button className="mk-tab-add-btn" title="Thêm tab mới" style={{ display: editingTabs ? 'flex' : 'none' }} onClick={() => setAddingTab(true)}>
             {plusIcon(14)}
           </button>
-          <button className={`mk-edit-tabs-btn${editingTabs ? ' active' : ''}`} title="Chỉnh sửa menu — thêm hoặc bớt tab" onClick={() => setEditingTabs(v => !v)}>
+          {/* <button className={`mk-edit-tabs-btn${editingTabs ? ' active' : ''}`} title="Chỉnh sửa menu — thêm hoặc bớt tab" onClick={() => setEditingTabs(v => !v)}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
             <span>{editingTabs ? 'Xong' : 'Chỉnh sửa menu'}</span>
-          </button>
+          </button> */}
         </div>
 
         {inArtifactTab && (
@@ -374,10 +374,7 @@ export default function Marketing() {
               ))}
             </select>
             <span className="mk-bellw" ref={bellRef}>
-              <button type="button" className="mk-hdr-bell" aria-label="Thông báo" onClick={() => setPopOpen(o => !o)}>
-                <BellIcon size={16} />
-              </button>
-              {unreadCount > 0 && <b>{unreadCount}</b>}
+              
             </span>
           </>
         )}
@@ -386,6 +383,10 @@ export default function Marketing() {
           {plusIcon(14, '#fff')}
           Tạo task
         </button>
+        <button type="button" className="mk-hdr-bell" aria-label="Thông báo" onClick={() => setPopOpen(o => !o)}>
+                <BellIcon size={16} />
+              </button>
+              {unreadCount > 0 && <b>{unreadCount}</b>}
         <button title="Chuyển giao diện sáng/tối" onClick={toggleTheme} style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>
           {theme === 'dark'
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -429,14 +430,14 @@ export default function Marketing() {
         </div>
       )}
 
-      {inArtifactTab && (
+      {/* {inArtifactTab && (
         <div className="mk-note">
           <span>
             Số thật đến 17/12/2026: task và lịch quay lấy từ Lark, chi tiêu ads và lead lấy từ Dezon Pro. Thao tác được lưu trong trình duyệt này.
           </span>
           <button type="button" className="mk-btn sm" onClick={handleResetReal}>Nạp lại số thật</button>
         </div>
-      )}
+      )} */}
 
       {/* ---------- Vùng nội dung gốc của Marketing.jsx ---------- */}
       <div style={{ flex: 1, padding: 'var(--page-gutter)', boxSizing: 'border-box', overflowY: 'auto', overflowX: 'hidden' }}>

@@ -56,7 +56,8 @@ export default function MktTasksTab({
   }
 
   const renderListBody = () => {
-    if (ui.vm === 'kb') {
+    const vm = ui.vm || 'kb'
+    if (vm === 'kb') {
       const cols = ['todo', 'doing', 'review', 'fix', 'approved', 'posted']
       return (
         <div className="mk-kb">
@@ -110,6 +111,8 @@ export default function MktTasksTab({
       return <div className="mk-card mk-pad mk-muted">Không có task nào ở đây.</div>
     }
 
+    const hasQuickBtn = ts.some(t => canTime(t, ui.me))
+
     return ks.map(k => {
       const collapsed = !!ui.collapsed?.[k]
       return (
@@ -124,7 +127,14 @@ export default function MktTasksTab({
           </button>
           {!collapsed && (
             <div className="mk-card mk-scroll">
-              <table className="mk-tbl mk-stack">
+              <table className="mk-tbl mk-stack mk-task-tbl">
+                <colgroup>
+                  <col className="mk-col-task" />
+                  <col className="mk-col-st" />
+                  <col className="mk-col-who" />
+                  <col className="mk-col-dl" />
+                  <col className="mk-col-tm" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Task</th>
@@ -137,6 +147,7 @@ export default function MktTasksTab({
                 <tbody>
                   {groups[k].map(t => {
                     const running = t.ses.some(x => !x.e)
+                    const quickBtn = renderQuickBtn(t)
                     return (
                       <tr key={t.id} className="click" onClick={() => onOpenTask(t.id)}>
                         <td data-l="Task">
@@ -150,7 +161,7 @@ export default function MktTasksTab({
                         </td>
                         <td data-l="Trạng thái"><StatusPill task={t} /></td>
                         <td data-l="Người làm"><AvatarStack ids={people(t)} staff={staff} /></td>
-                        <td data-l="Deadline" className={lateOf(t) ? 'mk-late' : undefined}>
+                        <td data-l="Deadline" className={lateOf(t) ? 'mk-dl mk-late' : 'mk-dl'}>
                           {DOW[parseDate(t.dl).getDay()]} {dm(t.dl)}
                         </td>
                         <td data-l="Giờ làm" className="n">
@@ -158,7 +169,7 @@ export default function MktTasksTab({
                             {running
                               ? <span className="mk-run">{dur(workMs(t))}</span>
                               : t.ses.length ? dur(workMs(t)) : '—'}
-                            {renderQuickBtn(t)}
+                            {quickBtn || (hasQuickBtn && <span className="mk-qb-sp" aria-hidden="true" />)}
                           </div>
                         </td>
                       </tr>
@@ -175,9 +186,8 @@ export default function MktTasksTab({
 
   return (
     <section className="mk-view">
-      <div className="mk-tk">
-        <div className="mk-lists">
-          <h3>Danh sách</h3>
+      <div className="mk-row" style={{ marginBottom: 12 }}>
+        <div className="mk-seg" role="group" aria-label="Danh sách">
           {L.map(([key, label, fn]) => {
             const count = TT.filter(fn).filter(t => key !== 'done' || inR(t.doneAt, last30)).length
             return (
@@ -187,47 +197,46 @@ export default function MktTasksTab({
                 className={activeListKey === key ? 'on' : undefined}
                 onClick={() => onPatchUi({ list: key })}
               >
-                <span>{label}</span>
+                {label}
                 <small>{count}</small>
               </button>
             )
           })}
         </div>
-
-        <div>
-          <div className="mk-row" style={{ marginBottom: 12 }}>
-            <input
-              type="text"
-              placeholder="Tìm task…"
-              value={ui.q || ''}
-              onChange={e => onPatchUi({ q: e.target.value })}
-              style={{ flex: '1 1 180px' }}
-            />
-            <select
-              aria-label="Lọc page"
-              value={ui.fp || ''}
-              onChange={e => onPatchUi({ fp: e.target.value })}
-            >
-              <option value="">Mọi page</option>
-              {PAGES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <select
-              aria-label="Nhóm theo"
-              value={ui.grp || 'week'}
-              onChange={e => onPatchUi({ grp: e.target.value })}
-            >
-              <option value="week">Nhóm theo tuần</option>
-              <option value="page">Nhóm theo page</option>
-              <option value="st">Nhóm theo trạng thái</option>
-            </select>
-            <div className="mk-seg">
-              <button type="button" className={ui.vm === 'list' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'list' })}>Danh sách</button>
-              <button type="button" className={ui.vm === 'kb' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'kb' })}>Bảng</button>
-            </div>
-          </div>
-          {renderListBody()}
+        
+        <select
+          className="mk-filter-sel"
+          aria-label="Lọc page"
+          value={ui.fp || ''}
+          onChange={e => onPatchUi({ fp: e.target.value })}
+        >
+          <option value="">Mọi page</option>
+          {PAGES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select
+          className="mk-filter-sel"
+          aria-label="Nhóm theo"
+          value={ui.grp || 'week'}
+          onChange={e => onPatchUi({ grp: e.target.value })}
+        >
+          <option value="week">Nhóm theo tuần</option>
+          <option value="page">Nhóm theo page</option>
+          <option value="st">Nhóm theo trạng thái</option>
+        </select>
+        <input
+          type="text"
+          placeholder="Tìm task…"
+          value={ui.q || ''}
+          onChange={e => onPatchUi({ q: e.target.value })}
+          style={{ flex: '1 1 180px' }}
+        />
+        <div className="mk-seg">
+          <button type="button" className={(ui.vm || 'kb') === 'kb' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'kb' })}>Bảng</button>
+          <button type="button" className={(ui.vm || 'kb') === 'list' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'list' })}>Danh sách</button>
         </div>
+        
       </div>
+      {renderListBody()}
     </section>
   )
 }

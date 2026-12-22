@@ -24,14 +24,14 @@
   --mk-pill-bg: var(--surface-alt);
   --mk-kb-bg: var(--surface-alt);
   --mk-bar-bg: var(--surface-alt);
-  --mk-ver-cur: #f8fafe;
-  --mk-drop-bd: #9db7e8;
-  --mk-ph-bg: #e9edf3;
+  --mk-ver-cur: var(--dash-soft);
+  --mk-drop-bd: var(--dash-accent-border);
+  --mk-ph-bg: var(--surface-alt);
   --mk-vd-bg: #1f2937;
   --mk-star: #f5a524;
   --mk-toast-bg: #111827;
   --mk-toast-fg: #ffffff;
-  --mk-ck-ns: #1a56c4;
+  --mk-ck-ns: var(--dash-bar-2);
   --mk-ck-tb: #0f766e;
   --mk-ck-pm: #7c3aed;
   --mk-ck-ps: #ea580c;
@@ -51,9 +51,6 @@
 }
 
 html[data-theme="dark"] .mk-page {
-  --mk-ver-cur: #151c2a;
-  --mk-drop-bd: #3a5288;
-  --mk-ph-bg: #232833;
   --mk-vd-bg: #1f2937;
   --mk-star: #f5a524;
   --mk-toast-bg: #e7e9ee;
@@ -143,6 +140,13 @@ html[data-theme="dark"] .mk-page {
 .mk-dlg :focus-visible {
   outline: 2px solid var(--mk-pri);
   outline-offset: 2px;
+}
+
+.mk-view .mk-filter-sel:focus,
+.mk-view .mk-filter-sel:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--mk-line);
 }
 
 .mk-view .mk-scroll {
@@ -442,6 +446,13 @@ html[data-theme="dark"] .mk-page {
   font-weight: 600;
 }
 
+.mk-seg button small {
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
 .mk-sec {
   font-size: 15px;
   font-weight: 700;
@@ -517,54 +528,6 @@ html[data-theme="dark"] .mk-page {
 }
 
 /* ---------- Tab Nhiệm vụ ---------- */
-.mk-tk {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 16px;
-}
-
-.mk-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mk-lists button {
-  border: 0;
-  background: none;
-  text-align: left;
-  padding: 9px 12px;
-  border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 38px;
-  color: var(--mk-ink);
-  font-size: 13.5px;
-}
-
-.mk-lists button:hover {
-  background: var(--mk-pill-bg);
-}
-
-.mk-lists button.on {
-  background: var(--mk-pris);
-  color: var(--mk-pri);
-  font-weight: 600;
-}
-
-.mk-lists small {
-  color: var(--mk-mute);
-  font-weight: 500;
-}
-
-.mk-lists h3 {
-  font-size: 12px;
-  color: var(--mk-mute);
-  font-weight: 600;
-  margin: 4px 12px 6px;
-}
-
 .mk-grp {
   margin-bottom: 14px;
 }
@@ -659,11 +622,46 @@ html[data-theme="dark"] .mk-page {
   background: var(--mk-pris);
 }
 
+.mk-task-tbl {
+  table-layout: fixed;
+  min-width: 720px;
+}
+
+.mk-task-tbl .mk-col-st {
+  width: 120px;
+}
+
+.mk-task-tbl .mk-col-who {
+  width: 130px;
+}
+
+.mk-task-tbl .mk-col-dl {
+  width: 110px;
+}
+
+.mk-task-tbl .mk-col-tm {
+  width: 136px;
+}
+
+.mk-task-tbl .mk-tt {
+  overflow-wrap: anywhere;
+}
+
+.mk-task-tbl .mk-dl {
+  white-space: nowrap;
+}
+
 .mk-tm {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.mk-qb-sp {
+  width: 28px;
+  height: 28px;
+  flex: none;
 }
 
 .mk-qb {
@@ -755,18 +753,22 @@ html[data-theme="dark"] .mk-page {
   color: var(--mk-bad);
 }
 
-/* ---------- Ngăn chi tiết task ---------- */
+/* ---------- Popup chi tiết task ---------- */
 .mk-dr {
   position: fixed;
-  inset: 0 0 0 auto;
-  width: min(600px, 100%);
+  inset: 0;
+  margin: auto;
+  width: min(640px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100vh - 32px);
   background: var(--mk-card);
   color: var(--mk-ink);
-  border-left: 1px solid var(--mk-line);
-  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--mk-line);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
   z-index: 50;
   overflow-y: auto;
-  padding: 18px 20px 40px;
+  padding: 18px 20px 28px;
   display: none;
 }
 
@@ -1169,26 +1171,19 @@ html[data-theme="dark"] .mk-page {
   }
 }
 
-@media (max-width: 900px) {
-  .mk-tk {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mk-lists {
-    flex-direction: row;
-    overflow-x: auto;
-  }
-  .mk-lists h3,
-  .mk-lists p {
-    display: none;
-  }
-  .mk-lists button {
-    white-space: nowrap;
-  }
-}
-
 @media (max-width: 600px) {
   .mk-tbl {
     font-size: 13px;
+  }
+  .mk-task-tbl {
+    table-layout: auto;
+    min-width: 0;
+  }
+  .mk-task-tbl colgroup {
+    display: none;
+  }
+  .mk-qb-sp {
+    display: none;
   }
   .mk-stack thead {
     display: none;
