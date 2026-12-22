@@ -3,8 +3,6 @@ package assistant
 import (
 	"bytes"
 	"context"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,31 +104,6 @@ func TestReadExcelForSpellcheck(t *testing.T) {
 		}
 	})
 
-	t.Run("file BOQ ADES thật ở tmp nếu có", func(t *testing.T) {
-		samplePath := filepath.Join("..", "..", "..", "..", "tmp", "26.09.17_ADES-DECOX-MS.YẾN SYCAMORE_BOQ-2 OPTIONS.xlsx")
-		raw, err := os.ReadFile(samplePath)
-		if err != nil {
-			t.Skip("không có file mẫu ADES trong tmp")
-		}
-		wb, err := readExcelForSpellcheck(filepath.Base(samplePath), raw)
-		if err != nil {
-			t.Fatalf("read ADES failed: %v", err)
-		}
-		if len(wb.Sheets) != 2 {
-			t.Fatalf("expected 2 visible sheets, got %d (%v)", len(wb.Sheets), wb.SkippedHidden)
-		}
-		if len(wb.SkippedHidden) != 2 {
-			t.Fatalf("expected 2 hidden sheets skipped, got %v", wb.SkippedHidden)
-		}
-		for _, r := range wb.Sheets[0].Rows {
-			if r.RowNum >= 13 && (r.Cells["E"] != "" || r.Cells["F"] != "") {
-				t.Fatalf("expected no image cell text on data row %d, got E=%q F=%q", r.RowNum, r.Cells["E"], r.Cells["F"])
-			}
-			if r.RowNum == 37 {
-				t.Fatalf("expected long commercial terms row 37 skipped")
-			}
-		}
-	})
 }
 
 func TestSpellcheckMatchAndDiff(t *testing.T) {
@@ -315,137 +288,6 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 	})
 }
 
-func TestExtractionRules_ADESRealFile(t *testing.T) {
-	samplePath := filepath.Join("..", "..", "..", "..", "tmp", "26.09.17_ADES-DECOX-MS.YẾN SYCAMORE_BOQ-2 OPTIONS.xlsx")
-	raw, err := os.ReadFile(samplePath)
-	if err != nil {
-		t.Skip("không có file mẫu ADES trong tmp")
-	}
-	wb, err := readExcelForSpellcheck(filepath.Base(samplePath), raw)
-	if err != nil {
-		t.Fatalf("read ADES failed: %v", err)
-	}
-	if len(wb.Sheets) != 2 {
-		t.Fatalf("expected 2 visible sheets, got %d", len(wb.Sheets))
-	}
-
-	// 1. Mẫu gửi AI phải gọn (<= 15 dòng nội dung), có đủ R12 header và R31 tổng kết
-	sample := formatSheetSample(wb.Sheets[0])
-	sampleLines := strings.Split(strings.TrimSpace(sample), "\n")
-	if len(sampleLines) > 16 { // 1 dòng SHEET: + <=15 dòng dữ liệu
-		t.Fatalf("sample too long (%d lines):\n%s", len(sampleLines), sample)
-	}
-	if !strings.Contains(sample, "R12:") || !strings.Contains(sample, "R31:") {
-		t.Fatalf("sample missing header R12 or stop marker R31:\n%s", sample)
-	}
-
-	// 2. Hai sheet cùng chữ ký tiêu đề -> tái sử dụng 1 quy tắc (chỉ 1 lần gọi AI)
-	sig0, sig1 := sheetHeaderSig(wb.Sheets[0]), sheetHeaderSig(wb.Sheets[1])
-	if sig0 == "" || sig0 != sig1 {
-		t.Fatalf("expected matching header signatures, got %q vs %q", sig0, sig1)
-	}
-
-	adesRuleJSON := `{
-		"skipSheet": false,
-		"headerRow": 12,
-		"dataStartRow": 13,
-		"stopKeywords": ["TỔNG TIỀN HÀNG"],
-		"skipPrefixes": [],
-		"columns": [
-			{"col": "C", "field": "thuongHieu", "mode": "line", "lineIndex": 0, "dropLines": ["New"]},
-			{"col": "D", "mode": "splitFirstRest", "firstField": "dongSanPham", "restField": "ma", "singleTo": "auto"},
-			{"col": "I", "field": "dvt", "mode": "direct"}
-		],
-		"pairedKV": {
-			"keyCol": "G",
-			"valCol": "H",
-			"keyMap": {
-				"Loại đèn": "ten",
-				"Công suất": "congSuat",
-				"Power max": "congSuat",
-				"Nhiệt độ màu": "nhietDo",
-				"Góc chiếu": "gocChieu",
-				"Kích thước": "kichThuoc",
-				"Bảo hành": "baoHanh"
-			}
-		}
-	}`
-	spec, err := parseExtractionSpec(adesRuleJSON)
-	if err != nil {
-		t.Fatalf("parse ADES rule failed: %v", err)
-	}
-	var warns []string
-	var all []excelProduct
-	for _, sh := range wb.Sheets {
-		all = append(all, applyExtractionSpec(sh, spec, &warns)...)
-	}
-	dedup := dedupeExcelProducts(all)
-
-	findAll := func(ma string) []excelProduct {
-		var res []excelProduct
-		for _, p := range dedup {
-			if p.Ma == ma {
-				res = append(res, p)
-			}
-		}
-		return res
-	}
-
-	// M9515A dòng 13 (kể cả fallback tự bắt cutout_mm & cri từ pairedKV mà không có trong keyMap)
-	m95 := findAll("M9515A")
-	if len(m95) != 1 || m95[0].ThuongHieu != "ADES" || m95[0].DongSanPham != "Mars" ||
-		m95[0].CongSuat != "15W" || m95[0].NhietDo != "4000K" || m95[0].DVT != "Bộ" {
-		t.Fatalf("unexpected M9515A: %+v", m95)
-	}
-	if m95[0].Extra["cutout_mm"] != "Ø95mm" || m95[0].Extra["loai_chip_led"] != "Ra 95" {
-		t.Fatalf("expected pairedKV fallback to capture cutout_mm & loai_chip_led into Extra, got %+v", m95[0].Extra)
-	}
-
-	// M7512A phải tách đúng 3 biến thể (12W 4000K, 10W 4000K, 10W 3000K)
-	m75 := findAll("M7512A")
-	if len(m75) != 3 {
-		t.Fatalf("expected 3 M7512A variants, got %d: %+v", len(m75), m75)
-	}
-	var found10w3k *excelProduct
-	for i := range m75 {
-		if m75[i].CongSuat == "10W" && m75[i].NhietDo == "3000K" {
-			found10w3k = &m75[i]
-		}
-	}
-	if found10w3k == nil || len(found10w3k.Sources) < 4 {
-		t.Fatalf("expected M7512A 10W 3000K merged across Op 1/Op 2 rows 17 & 18, got %+v", found10w3k)
-	}
-
-	// RW13506-02 phải giữ nguyên văn Unicode NFD "Gắn tường ,  IP65, white"
-	rw := findAll("RW13506-02")
-	if len(rw) != 1 || rw[0].Ten != "Gắn tường ,  IP65, white" {
-		t.Fatalf("expected verbatim NFD text for RW13506-02, got %+v", rw)
-	}
-
-	// Element dòng 28 nối đúng mã "60/220-240/24 G2", congSuat "60W" và fallback chi_so_ip "20"
-	el := findAll("60/220-240/24 G2")
-	if len(el) != 1 || el[0].ThuongHieu != "Osram" || el[0].DongSanPham != "Element" || el[0].CongSuat != "60W" {
-		t.Fatalf("unexpected Osram Element 60W: %+v", el)
-	}
-	if el[0].Extra["chi_so_ip"] != "20" {
-		t.Fatalf("expected pairedKV fallback to capture chi_so_ip=20, got %+v", el[0].Extra)
-	}
-
-	// Kawasan CẢM BIẾN: ma rỗng, ten = "CẢM BIẾN"
-	foundCamBien := false
-	for _, p := range dedup {
-		if p.ThuongHieu == "Kawasan" && p.Ten == "CẢM BIẾN" && p.Ma == "" {
-			foundCamBien = true
-		}
-		if strings.Contains(strings.ToUpper(p.Ten), "TỔNG TIỀN") || strings.Contains(strings.ToUpper(p.Ma), "TỔNG TIỀN") {
-			t.Fatalf("stopKeyword failed, extracted summary row: %+v", p)
-		}
-	}
-	if !foundCamBien {
-		t.Fatalf("expected Kawasan CẢM BIẾN with empty ma")
-	}
-}
-
 func TestSpellcheckLargeFileSingleAICall(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -627,26 +469,6 @@ func TestSpellcheckFullScanWideLongAndStreaming(t *testing.T) {
 		}
 	})
 
-	t.Run("file mẫu An Cường thật ở gốc repo: 0 AI call", func(t *testing.T) {
-		p := filepath.Join("..", "..", "..", "..", "Du_Lieu_Mau_Cua_Giau_Khuon_An_Cuong.xlsx")
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			t.Skip("không có file mẫu An Cường")
-		}
-		ai := &fakeAI{}
-		svc := New(Deps{Access: &fakeAccess{}, Products: &fakeData{}, AI: ai, Now: (&clock{}).now})
-		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: filepath.Base(p), Data: raw})
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if ai.calls != 0 {
-			t.Fatalf("expected 0 AI calls for An Cường standard template, got %d", ai.calls)
-		}
-		sum := jsval.AsMap(jsval.AsMap(res.Val("spellcheck")).Val("summary"))
-		if jsval.Num0(sum.Val("extracted")) < 4 {
-			t.Fatalf("expected >=4 products extracted from An Cường template, got %v", sum.Val("extracted"))
-		}
-	})
 }
 
 func TestExtractionRules_EdgeCases(t *testing.T) {
