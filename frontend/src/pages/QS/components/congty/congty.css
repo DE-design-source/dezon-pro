@@ -740,3 +740,6 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-sa-near i{font-style:normal; font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
 .qsco-sa-near svg{flex:none;}
 .qsco-sa-warn{margin-top:8px; padding:8px 12px; border-radius:8px; background:var(--finance-tint); font-size:12px; line-height:1.5; color:var(--finance); overflow-wrap:anywhere;}
+/* Quản trị Dezon Pro chia 3 tab (MarkUp 2026-12-22); Tài khoản nhà cung cấp ở mục Công ty, cách danh sách công ty 12 */
+.qs-bd-seg.qsco-pf-tabs{align-self:flex-start; width:max-content; margin-bottom:12px;}
+.qsco-pf.qsco-pf-sup{margin-top:12px;}

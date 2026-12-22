@@ -1,5 +1,7 @@
 import { CT_FEATURES } from '../admin/adminUtil'
 import { ctType } from '../../lib/companyTypes'
+import * as api from '../../api/qsApi'
+import { qsToast, qsAsk } from '../common/dialogs'
 
 /* Cấp hệ thống "Quản trị Dezon Pro" (PlatformCard): hằng và hàm thuần dùng chung */
 
@@ -105,4 +107,12 @@ export const roleTypeNames = r => roleTypes(r).map(k => { const t = ctType(k); r
 export function roleTypesShort(r) {
   const n = roleTypeNames(r)
   return !n.length ? 'Mọi loại' : n[0] + (n.length > 1 ? ' +' + (n.length - 1) : '')
+}
+
+/* Hỏi mật khẩu mới rồi đặt lại cho tài khoản u (ct: công ty của tài khoản, dùng ở thẻ Tài khoản nhà cung cấp) */
+export async function resetPwAsk(u, ct) {
+  const np = await qsAsk({ title: 'Đặt lại mật khẩu', note: 'Tài khoản ' + u.username, label: 'Mật khẩu mới (≥4 ký tự)', type: 'password', confirmText: 'Đặt lại' })
+  if (!np) return
+  if (String(np).length < 4) { qsToast('Mật khẩu phải từ 4 ký tự'); return }
+  api.adminSetPassword(u.id, np, undefined, ct).then(() => qsToast('Đã đặt lại mật khẩu của ' + u.username), e => qsToast('Lỗi: ' + e.message))
 }
