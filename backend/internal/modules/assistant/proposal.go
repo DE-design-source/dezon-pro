@@ -32,7 +32,7 @@ const (
 // propNhom: nhóm dữ liệu -> tên hiện; propOps: thao tác hợp lệ.
 var (
 	propNhom = map[string]string{"boc": "Bóc tách", "sp": "Sản phẩm", "da": "Dự án", "mh": "Mua hàng"}
-	propOps  = map[string]bool{"sua": true, "them": true, "themLo": true, "xoa": true, "duyet": true, "doiTrangThai": true}
+	propOps  = map[string]bool{"sua": true, "them": true, "themLo": true, "thayThe": true, "xoa": true, "duyet": true, "doiTrangThai": true}
 )
 
 func maxRowsOf(op string) int {

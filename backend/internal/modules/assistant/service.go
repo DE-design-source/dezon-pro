@@ -131,11 +131,12 @@ type turn struct {
 	can  map[string]bool // quyền xem tab đã đọc (canTab)
 	memo map[string]any  // dữ liệu / quyền mục nhỏ đã đọc trong câu hỏi (memo, itemOff)
 	// đề xuất ghi của câu hỏi (proposal.go: t.offer), trả giao diện trong khoá "proposals"; propIDs cùng thứ tự
-	props       []*proposal
-	propIDs     []string
-	searchCards []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
-	detailCards []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
-	charts      []*omap.Map // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
+	props        []*proposal
+	propIDs      []string
+	searchCards  []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
+	detailCards  []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
+	compareCards []*omap.Map // thẻ so sánh thay thế từ compareProducts (ưu tiên cao nhất)
+	charts       []*omap.Map // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).

@@ -132,9 +132,23 @@ func appendUniqueCard(dst []*omap.Map, c *omap.Map) []*omap.Map {
 func (t *turn) addSearchCard(c *omap.Map) { t.searchCards = appendUniqueCard(t.searchCards, c) }
 func (t *turn) addDetailCard(c *omap.Map) { t.detailCards = appendUniqueCard(t.detailCards, c) }
 
-// prodCards: danh sách thẻ trả giao diện (ưu tiên detailCards khi câu trả lời đã tra chi tiết sản phẩm).
+// setCompareCards: lưu bộ thẻ so sánh sản phẩm bị thay thế / thay thế đề xuất (giới hạn maxProdCards, chống trùng key).
+func (t *turn) setCompareCards(cards []*omap.Map) {
+	out := make([]*omap.Map, 0, len(cards))
+	for _, c := range cards {
+		out = appendUniqueCard(out, c)
+	}
+	if len(out) > 0 {
+		t.compareCards = out
+	}
+}
+
+// prodCards: danh sách thẻ trả giao diện (ưu tiên compareCards > detailCards > searchCards).
 func (t *turn) prodCards() []any {
-	src := t.detailCards
+	src := t.compareCards
+	if len(src) == 0 {
+		src = t.detailCards
+	}
 	if len(src) == 0 {
 		src = t.searchCards
 	}
