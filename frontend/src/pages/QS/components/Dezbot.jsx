@@ -531,8 +531,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         <div className="qs-ai-body" ref={logRef}>
           {messages.length === 0 ? (
             <div className="qs-ai-welcome">
-              <h2>Tôi có thể giúp gì,<br /><span className="muted">hôm nay?</span></h2>
-              <p>Hỏi về tiến độ, bóc tách, chi phí, sản phẩm, báo giá hay mua hàng — trợ lý đọc trực tiếp dữ liệu trong QS.</p>
+              <h2>Tôi có thể giúp gì cho bạn! </h2>
               <div className="qs-ai-topic-grid">
                 {groups[0][1].map(t => (
                   <div key={t.key} className="qs-ai-topic-chip">
@@ -577,6 +576,9 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                   })
                   if (m.spellcheck && Array.isArray(m.spellcheck.errors)) {
                     m.spellcheck.errors.forEach(it => { if (it && it.key != null) coveredSpKeys.add(String(it.key)) })
+                  }
+                  if (m.spellcheck && Array.isArray(m.spellcheck.reference)) {
+                    m.spellcheck.reference.forEach(it => { if (it && it.key != null) coveredSpKeys.add(String(it.key)) })
                   }
                   const visibleProducts = allProds.filter(pr => !coveredSpKeys.has(String(pr.key)))
                   const scProps = m.spellcheck ? allProps.filter(p => p.nhom === 'sp' && p.thaoTac === 'sua') : []

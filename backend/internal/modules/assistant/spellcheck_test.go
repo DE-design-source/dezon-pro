@@ -817,7 +817,7 @@ func TestSpellcheckRescanFixes(t *testing.T) {
 			t.Fatalf("expected editable diff sorted before reference diff, got %+v", out.Errors[0].Diffs)
 		}
 
-		// Kiểm tra mức SpellcheckExcel: summary.reference=1, summary.withErrors=0, không tạo proposal
+		// Kiểm tra mức SpellcheckExcel: summary.reference=1, summary.withErrors=0, tạo 1 proposal scope=reference
 		f := excelize.NewFile()
 		defer func() { _ = f.Close() }()
 		f.SetSheetName("Sheet1", "BOQ")
@@ -851,8 +851,25 @@ func TestSpellcheckRescanFixes(t *testing.T) {
 		if len(jsval.AsArray(sc.Val("reference"))) != 1 {
 			t.Fatalf("expected 1 reference item in payload, got %+v", sc.Val("reference"))
 		}
-		if len(jsval.AsArray(res.Val("proposals"))) != 0 {
-			t.Fatalf("expected 0 proposals for reference-only product, got %d", len(jsval.AsArray(res.Val("proposals"))))
+		props := jsval.AsArray(res.Val("proposals"))
+		if len(props) != 1 {
+			t.Fatalf("expected 1 reference proposal, got %d", len(props))
+		}
+		pr := jsval.AsMap(props[0])
+		if pr.Val("nhom") != "sp" || pr.Val("thaoTac") != "sua" {
+			t.Fatalf("expected sp.sua proposal, got %v.%v", pr.Val("nhom"), pr.Val("thaoTac"))
+		}
+		exec := jsval.AsMap(pr.Val("thucThi"))
+		if exec.Val("scope") != "reference" {
+			t.Fatalf("expected thucThi.scope=reference, got %v", exec.Val("scope"))
+		}
+		edits := jsval.AsArray(exec.Val("edits"))
+		if len(edits) != 1 {
+			t.Fatalf("expected 1 edit, got %d", len(edits))
+		}
+		fields := jsval.AsArray(jsval.AsMap(edits[0]).Val("fields"))
+		if len(fields) != 1 || jsval.AsMap(fields[0]).Val("lark") != "GÓC CHIẾU (°)" || jsval.AsMap(fields[0]).Val("sau") != "15°/24°, xoay 360°" {
+			t.Fatalf("expected GÓC CHIẾU (°) -> 15°/24°, xoay 360°, got %+v", fields)
 		}
 		if !strings.Contains(jsval.S(res.Val("reply")), "thông số tham khảo") {
 			t.Fatalf("expected reply to mention reference count, got %q", jsval.S(res.Val("reply")))
@@ -935,6 +952,164 @@ func TestSpellcheckRescanFixes(t *testing.T) {
 		}
 		if byRowS[19].Ma != "" {
 			t.Fatalf("expected CẢM BIẾN not mistaken as code, got %+v", byRowS[19])
+		}
+	})
+}
+
+func TestSpellcheckReferenceProposalsAndNumbers(t *testing.T) {
+	t.Run("parseExcelNumber", func(t *testing.T) {
+		cases := []struct {
+			in   string
+			want float64
+			ok   bool
+		}{
+			{"850", 850, true},
+			{"850 lm", 850, true},
+			{"1.200 lm", 1200, true},
+			{"12,5 mm.", 12.5, true},
+			{"Ø114mm", 114, true},
+			{"800-1000 lm", 0, false},
+			{"Ø114×H105mm", 0, false},
+			{"-10", 0, false},
+			{"theo hãng", 0, false},
+			{"", 0, false},
+		}
+		for _, tc := range cases {
+			got, ok := parseExcelNumber(tc.in)
+			if ok != tc.ok || (ok && got != tc.want) {
+				t.Errorf("parseExcelNumber(%q) = (%v, %v), want (%v, %v)", tc.in, got, ok, tc.want, tc.ok)
+			}
+		}
+	})
+
+	t.Run("tách riêng proposal errors và reference, bỏ qua spChung", func(t *testing.T) {
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "Sheet1")
+		_ = f.SetCellValue("Sheet1", "A1", "Mã sản phẩm")
+		_ = f.SetCellValue("Sheet1", "B1", "Tên sản phẩm")
+		_ = f.SetCellValue("Sheet1", "C1", "Góc chiếu (°)")
+		_ = f.SetCellValue("Sheet1", "A2", "ERR1")
+		_ = f.SetCellValue("Sheet1", "B2", "Đèn lỗi mới")
+		_ = f.SetCellValue("Sheet1", "C2", "36°")
+		_ = f.SetCellValue("Sheet1", "A3", "REF1")
+		_ = f.SetCellValue("Sheet1", "B3", "Đèn tham khảo")
+		_ = f.SetCellValue("Sheet1", "C3", "24°")
+		_ = f.SetCellValue("Sheet1", "A4", "REF2")
+		_ = f.SetCellValue("Sheet1", "B4", "Đèn kho chung")
+		_ = f.SetCellValue("Sheet1", "C4", "60°")
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write xlsx failed: %v", err)
+		}
+		dbRows := []any{
+			omap.Of("recordId", "1", "ma", "ERR1", "ten", "Đèn lỗi cũ", "gocChieu", "15°",
+				"raw", omap.Of("ma_sp", "ERR1", "ten_sp", "Đèn lỗi cũ", "goc_chieu_deg", "15")),
+			omap.Of("recordId", "2", "ma", "REF1", "ten", "Đèn tham khảo", "gocChieu", "15°",
+				"raw", omap.Of("ma_sp", "REF1", "ten_sp", "Đèn tham khảo", "goc_chieu_deg", "15")),
+			omap.Of("recordId", "3", "ma", "REF2", "ten", "Đèn kho chung", "gocChieu", "15°", "spChung", true,
+				"raw", omap.Of("ma_sp", "REF2", "ten_sp", "Đèn kho chung", "goc_chieu_deg", "15")),
+		}
+		data := &spellSpData{fakeData: &fakeData{products: dbRows}, canEdit: true}
+		ai := &fakeAI{}
+		svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "both.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		props := jsval.AsArray(res.Val("proposals"))
+		if len(props) != 2 {
+			t.Fatalf("expected 2 proposals (errors + reference), got %d", len(props))
+		}
+		pErr := jsval.AsMap(jsval.AsMap(props[0]).Val("thucThi"))
+		pRef := jsval.AsMap(jsval.AsMap(props[1]).Val("thucThi"))
+		if pErr.Val("scope") != "errors" || pRef.Val("scope") != "reference" {
+			t.Fatalf("expected scopes errors then reference, got %v and %v", pErr.Val("scope"), pRef.Val("scope"))
+		}
+		errEdits := jsval.AsArray(pErr.Val("edits"))
+		errFields := jsval.AsArray(jsval.AsMap(errEdits[0]).Val("fields"))
+		if len(errFields) != 1 || jsval.AsMap(errFields[0]).Val("lark") != "TÊN SẢN PHẨM" {
+			t.Fatalf("expected errors proposal only has TÊN SẢN PHẨM, got %+v", errFields)
+		}
+		refEdits := jsval.AsArray(pRef.Val("edits"))
+		if len(refEdits) != 1 || jsval.AsMap(refEdits[0]).Val("key") != "2" {
+			t.Fatalf("expected reference proposal only has REF1 (key=2, skip spChung), got %+v", refEdits)
+		}
+		refFields := jsval.AsArray(jsval.AsMap(refEdits[0]).Val("fields"))
+		if len(refFields) != 1 || jsval.AsMap(refFields[0]).Val("lark") != "GÓC CHIẾU (°)" {
+			t.Fatalf("expected reference proposal only has GÓC CHIẾU (°), got %+v", refFields)
+		}
+
+		// Không có quyền sửa -> 0 proposal kể cả reference
+		accNoEdit := &fakeAccess{noAct: map[string]bool{"sanpham/edit": true}}
+		svcNoEdit := New(Deps{Access: accNoEdit, Products: data, AI: ai, Now: (&clock{}).now})
+		resNoEdit, err := svcNoEdit.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "both.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(jsval.AsArray(resNoEdit.Val("proposals"))) != 0 {
+			t.Fatalf("expected 0 proposals without edit permission, got %+v", resNoEdit.Val("proposals"))
+		}
+	})
+
+	t.Run("cột số ở tab Tham khảo: quy đổi bảo hành, parse quang thông, bỏ qua chữ thuần", func(t *testing.T) {
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "Sheet1")
+		_ = f.SetCellValue("Sheet1", "A1", "Mã sản phẩm")
+		_ = f.SetCellValue("Sheet1", "B1", "Tên sản phẩm")
+		_ = f.SetCellValue("Sheet1", "C1", "Bảo hành (năm)")
+		_ = f.SetCellValue("Sheet1", "D1", "Quang thông (lm)")
+		_ = f.SetCellValue("Sheet1", "A2", "NUM1")
+		_ = f.SetCellValue("Sheet1", "B2", "Đèn số 1")
+		_ = f.SetCellValue("Sheet1", "C2", "24 tháng")
+		_ = f.SetCellValue("Sheet1", "D2", "1.200 lm")
+		_ = f.SetCellValue("Sheet1", "A3", "NUM2")
+		_ = f.SetCellValue("Sheet1", "B3", "Đèn số 2")
+		_ = f.SetCellValue("Sheet1", "C3", "theo hãng")
+		_ = f.SetCellValue("Sheet1", "D3", "")
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write xlsx failed: %v", err)
+		}
+		dbRows := []any{
+			omap.Of("recordId", "10", "ma", "NUM1", "ten", "Đèn số 1", "baoHanh", "1 năm", "quangThong", "900lm",
+				"raw", omap.Of("ma_sp", "NUM1", "ten_sp", "Đèn số 1", "bao_hanh_nam", 1.0, "quang_thong_lm", 900.0)),
+			omap.Of("recordId", "11", "ma", "NUM2", "ten", "Đèn số 2", "baoHanh", "1 năm",
+				"raw", omap.Of("ma_sp", "NUM2", "ten_sp", "Đèn số 2", "bao_hanh_nam", 1.0)),
+		}
+		data := &spellSpData{fakeData: &fakeData{products: dbRows}, canEdit: true}
+		ai := &fakeAI{}
+		svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "nums.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		props := jsval.AsArray(res.Val("proposals"))
+		if len(props) != 1 {
+			t.Fatalf("expected 1 reference proposal (only NUM1), got %d", len(props))
+		}
+		exec := jsval.AsMap(jsval.AsMap(props[0]).Val("thucThi"))
+		if exec.Val("scope") != "reference" {
+			t.Fatalf("expected scope=reference, got %v", exec.Val("scope"))
+		}
+		edits := jsval.AsArray(exec.Val("edits"))
+		if len(edits) != 1 || jsval.AsMap(edits[0]).Val("key") != "10" {
+			t.Fatalf("expected only NUM1 (key=10) in proposal, got %+v", edits)
+		}
+		fields := jsval.AsArray(jsval.AsMap(edits[0]).Val("fields"))
+		byCol := map[string]*omap.Map{}
+		for _, fx := range fields {
+			fm := jsval.AsMap(fx)
+			byCol[jsval.S(fm.Val("col"))] = fm
+		}
+		bh := byCol["bao_hanh_nam"]
+		if bh == nil || bh.Val("num") != true || bh.Val("sau") != float64(2) {
+			t.Fatalf("expected bao_hanh_nam num=true sau=2, got %+v", bh)
+		}
+		qt := byCol["quang_thong_lm"]
+		if qt == nil || qt.Val("num") != true || qt.Val("sau") != float64(1200) {
+			t.Fatalf("expected quang_thong_lm num=true sau=1200, got %+v", qt)
 		}
 	})
 }
