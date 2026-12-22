@@ -93,6 +93,7 @@ registerExecutor('sp.xoa', async t => {
   const deny = noPerm('delete', 'Xoá')
   if (deny) return { ok: false, n: 0, error: deny }
   const items = t.items || []
+  await ensureSpLoaded(items.map(it => it && it.key))
   const prods = []
   for (const it of items) {
     const p = spOf(it.key)
