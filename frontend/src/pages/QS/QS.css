@@ -54,10 +54,9 @@ html[data-theme="dark"][data-accent="teal"] .qs-page{--primary:#3FC2B6; --primar
   font-family:var(--qs-font); font-size:14px; line-height:1.5;
   transition:margin-right .25s ease, background .15s ease, color .15s ease;
 }
-/* Mở Dezbot: thanh tiêu đề vẫn kéo hết bề ngang, chỉ vùng nội dung chừa chỗ cho cột Dezbot (rộng W + lề phải 12, đổi sang px của vùng thu nhỏ) */
-.qs-page .qs-scroll{transition:margin-right .25s ease;}
-.qs-page.qs-ai-open .qs-scroll{margin-right:calc((var(--ai-panel-width, 330px) + 12px) / var(--qs-zoom, .75));}
-.qs-page.qs-ai-resizing, .qs-page.qs-ai-resizing .qs-scroll{transition:none;}
+/* Mở Dezbot: khung trợ lý cao hết màn hình (giống Cài đặt), cả trang .qs-page chừa lề phải bằng --ai-panel-width */
+.qs-page.qs-ai-open{margin-right:var(--ai-panel-width);}
+.qs-page.qs-ai-resizing{transition:none;}
 .qs-page *, .qs-page *::before, .qs-page *::after{box-sizing:border-box;}
 .qs-page h1, .qs-page h2, .qs-page h3, .qs-page h4{font-family:var(--qs-font); margin:0;}
 .qs-page button, .qs-page input, .qs-page select{font-family:inherit;}
@@ -1118,10 +1117,11 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 /* ---------- Mua hàng ---------- */
 .qs-po-cols{display:grid; gap:10px; grid-template-columns:1fr 1.4fr 1fr 1fr 1fr 1fr;}
 
-/* ---------- Dezbot — trợ lý ảo ---------- */
+/* ---------- Dezbot — giao diện đồng bộ theo Cài đặt ---------- */
 .qs-ai-fab{position:fixed; bottom:28px; right:32px; width:54px; height:54px; border-radius:50%; background:linear-gradient(160deg,#2FA3E6,#8B5CF6); border:none; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 10px 24px rgba(0,0,0,.28); z-index:79;}
 .qs-ai-fab:hover{filter:brightness(1.08);}
-.qs-ai-panel{position:fixed; top:0; right:0; height:100vh; width:var(--ai-panel-width, 440px); max-width:92vw; background:var(--surface); border-left:1px solid var(--border); box-shadow:-14px 0 40px rgba(0,0,0,.18); display:flex; flex-direction:column; overflow:hidden; z-index:80; transform:translateX(100%); transition:transform .25s ease;}
+.qs-page.qs-ai-open .qs-ai-fab{display:none;}
+.qs-ai-panel{--t-lg:14px; --t-md:12.5px; --t-sm:12px; --t-xs:11px; position:fixed; top:0; right:0; height:100vh; width:var(--ai-panel-width, 440px); max-width:92vw; background:var(--surface); border-left:1px solid var(--border); box-shadow:-14px 0 40px rgba(0,0,0,.18); display:flex; flex-direction:column; overflow:hidden; z-index:80; transform:translateX(100%); transition:transform .25s ease;}
 .qs-ai-panel.open{transform:translateX(0);}
 .qs-ai-panel.resizing{transition:none;}
 .qs-ai-resize{position:absolute; top:0; left:-3px; width:6px; height:100%; cursor:col-resize; z-index:81; background:transparent; display:flex; align-items:center; justify-content:center;}
@@ -1131,32 +1131,44 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-resize:hover::after, .qs-ai-panel.resizing .qs-ai-resize::after{background:var(--primary); height:48px;}
 .qs-ai-head{flex:none; display:flex; align-items:center; gap:10px; padding:18px 18px 14px;}
 .qs-ai-head h4{font-size:15px; font-weight:800;}
-.qs-ai-newchat{margin-left:auto; background:#12161F; color:#fff; border:none; padding:8px 14px; border-radius:20px; font-size:11.5px; font-weight:600; cursor:pointer;}
+.qs-ai-newchat{margin-left:auto; background:#12161F; color:#fff; border:none; padding:8px 14px; border-radius:20px; font-size:11.5px; font-weight:600; cursor:pointer; font-family:inherit;}
 .qs-ai-close{width:26px; height:26px; border-radius:50%; border:none; background:var(--surface-alt); color:var(--text-muted); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;}
-.qs-ai-body{flex:1; overflow-y:auto; padding:0 20px; display:flex; flex-direction:column;}
+/* tên chiếm chỗ trống: nút Mới và nút đóng luôn ở góc phải, kể cả khi chưa có hội thoại (chưa có nút Mới) */
+.qs-ai-head > h4{flex:1; min-width:0;}
+.qs-ai-body{flex:1; min-height:0; overflow-y:auto; padding:0 20px; display:flex; flex-direction:column;}
 .qs-ai-welcome{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; text-align:center; padding:28px 6px 18px; gap:14px;}
 .qs-ai-welcome h2{font-size:22px; font-weight:800; line-height:1.25;}
 .qs-ai-welcome h2 .muted{color:var(--text-muted); font-weight:700;}
 .qs-ai-welcome p{font-size:12px; color:var(--text-muted); line-height:1.6; max-width:300px;}
 .qs-ai-topic-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; max-width:300px;}
-.qs-ai-topic-chip{grid-column:span 1;}
+.qs-ai-topic-chip{grid-column:span 1; display:flex; min-width:0;}
 .qs-ai-topic-chip.wide{grid-column:1 / -1; justify-self:center; width:auto;}
-.qs-ai-chip{display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:9px 14px; border-radius:20px; font-size:12px; font-weight:600; cursor:pointer;}
-.qs-ai-chip:hover{background:var(--surface-alt);}
+.qs-ai-chip{width:100%; min-height:36px; display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:9px 10px; border-radius:20px; font-size:12px; font-weight:600; line-height:1.3; text-align:center; cursor:pointer; font-family:inherit;}
+.qs-ai-chip svg{flex:none;}
+.qs-ai-chip:hover:not(:disabled){background:var(--surface-alt);}
 .qs-ai-chip.qs-ai-bug{border-color:color-mix(in srgb, var(--danger) 35%, var(--border)); color:var(--danger);}
-.qs-ai-chip.qs-ai-bug:hover{background:var(--danger-tint);}
-.qs-ai-log{flex:1; display:flex; flex-direction:column; gap:12px; padding-top:12px;}
-.qs-ai-msg{max-width:82%; padding:9px 13px; border-radius:14px; font-size:12.5px; line-height:1.55;}
+.qs-ai-chip.qs-ai-bug:hover:not(:disabled){background:var(--danger-tint);}
+.qs-ai-log{flex:1; display:flex; flex-direction:column; gap:12px; padding-top:12px; padding-bottom:12px;}
+.qs-ai-urow{align-self:flex-end; display:flex; flex-direction:column; align-items:flex-end; max-width:82%; min-width:0;}
+.qs-ai-urow .qs-ai-msg.user{max-width:100%;}
+.qs-ai-bot{width:100%; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:8px; font-size:12.5px; line-height:1.55; color:var(--text); overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
+.qs-ai-msg{max-width:82%; padding:9px 13px; border-radius:14px; font-size:12.5px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;}
 .qs-ai-msg.user{align-self:flex-end; background:var(--primary); color:#fff; border-bottom-right-radius:4px;}
-.qs-ai-msg.bot{align-self:flex-start; background:var(--surface-alt); color:var(--text); border-bottom-left-radius:4px;}
+.qs-ai-msg.bot{align-self:flex-start; max-width:100%; background:var(--surface-alt); color:var(--text); border-bottom-left-radius:4px; white-space:normal; font-variant-numeric:tabular-nums;}
 .qs-ai-suggest-row{flex:none; display:flex; gap:7px; padding:10px 18px; overflow-x:auto;}
 .qs-ai-suggest-row::-webkit-scrollbar{display:none;}
-.qs-ai-suggest-chip{flex:none; white-space:nowrap; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); padding:8px 12px; border-radius:18px; font-size:11px; font-weight:600; cursor:pointer;}
-.qs-ai-suggest-chip:hover{background:var(--surface-alt); color:var(--text);}
+.qs-ai-suggest-chip{flex:none; white-space:nowrap; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); padding:8px 12px; border-radius:18px; font-size:11px; font-weight:600; cursor:pointer; font-family:inherit;}
+.qs-ai-suggest-chip:hover:not(:disabled){background:var(--surface-alt); color:var(--text);}
 .qs-ai-input-area{flex:none; margin:0 14px 14px; padding:10px 12px; border:1px solid var(--border); border-radius:20px; background:var(--surface-alt);}
-.qs-ai-input-area textarea{width:100%; border:none; background:transparent; resize:none; font-family:inherit; font-size:12.5px; color:var(--text); outline:none; height:36px;}
+.qs-ai-input-area.off{opacity:.7;}
+.qs-ai-input-area textarea{width:100%; border:none; background:transparent; resize:none; font-family:inherit; font-size:12.5px; line-height:1.45; color:var(--text); outline:none; min-height:36px; max-height:120px; overflow-y:auto;}
+.qs-ai-input-area textarea:disabled{cursor:not-allowed;}
 .qs-ai-input-row{display:flex; align-items:center; gap:8px; margin-top:6px;}
-.qs-ai-send{margin-left:auto; background:#12161F; color:#fff; border:none; padding:8px 18px; border-radius:16px; font-size:12px; font-weight:700; cursor:pointer;}
+.qs-ai-tool-btn{width:26px; height:26px; padding:0; border-radius:50%; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); display:flex; align-items:center; justify-content:center; flex:none; cursor:pointer;}
+.qs-ai-tool-btn:hover:not(:disabled){background:var(--surface-alt); color:var(--text);}
+.qs-ai-send{margin-left:auto; background:#12161F; color:#fff; border:none; padding:8px 18px; border-radius:16px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;}
+.qs-ai-send:disabled{opacity:.45; cursor:not-allowed;}
+.qs-ai-chip:disabled, .qs-ai-suggest-chip:disabled, .qs-ai-tool-btn:disabled, .qs-ai-err .qsc-btn:disabled{opacity:.5; cursor:not-allowed;}
 
 /* =====================================================================
    Nền tảng QS (Batch 0): phiên đăng nhập, nút tài khoản, chuông.
@@ -1354,73 +1366,11 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 /* Gióng hàng với cột bảng: hàng nút đầu cột Hạng mục cao bằng module thanh công cụ (--qs-toolmod-h, BreakdownTab đo) */
 .qs-bd-catalog > .qs-bd-catalog-head{height:var(--qs-toolmod-h, 62px); box-sizing:border-box;}
 
-/* ---------- Dezbot (MarkUp 2026-11-12 14:57): khung chat chia thành các module có viền, gọn trong khung, không mất chữ ----------
-   nền khung xám nhạt như vùng QS, mỗi phần (lời chào · chủ đề · gợi ý · ô nhập) là 1 thẻ trắng bo 12 có viền;
-   chip chủ đề 2 cột cao bằng nhau (kể cả Báo lỗi), chữ dài tự xuống dòng; gợi ý xếp nhiều hàng thay vì cuộn ngang bị cắt */
-.qs-ai-panel{background:var(--surface-alt);}
-.qs-ai-head{padding:14px 14px 10px; background:var(--surface); border-bottom:1px solid var(--border);}
-.qs-ai-body{padding:12px 12px 0; gap:12px;}
-.qs-ai-welcome{flex:none; align-items:stretch; padding:0; gap:12px; text-align:left;}
-.qs-ai-welcome > h2, .qs-ai-welcome > p{margin:0;}
-.qs-ai-welcome-card, .qs-ai-topic-card{padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 1px 3px rgba(15,23,42,.06);}
-.qs-ai-welcome-card h2{font-size:19px; font-weight:800; line-height:1.3; overflow-wrap:anywhere;}
-.qs-ai-topic-card > b{display:block; margin-bottom:10px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted);}
-.qs-ai-topic-grid{max-width:none; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;}
-.qs-ai-topic-chip, .qs-ai-topic-chip.wide{grid-column:span 1; justify-self:stretch; display:flex; min-width:0;}
-.qs-ai-chip{flex:1; min-width:0; min-height:40px; height:100%; justify-content:flex-start; padding:8px 12px; border-radius:10px; text-align:left; line-height:1.3; white-space:normal; overflow-wrap:anywhere;}
-.qs-ai-chip svg{flex:none;}
-.qs-ai-suggest-row{flex-wrap:wrap; gap:6px; margin:12px 12px 0; padding:12px; overflow:visible; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 1px 3px rgba(15,23,42,.06);}
-.qs-ai-suggest-chip{flex:0 1 auto; max-width:100%; white-space:normal; text-align:left; line-height:1.35; border-radius:10px; overflow-wrap:anywhere;}
-.qs-ai-input-area{margin:12px; border-radius:12px; background:var(--surface); box-shadow:0 1px 3px rgba(15,23,42,.06);}
-.qs-ai-log{padding-top:0;}
-
-/* ---------- Dezbot = 1 khung bo tròn như các thẻ Bảng điều khiển (MarkUp 2026-11-12 15:06, 15:10) ----------
-   Nằm dưới thanh tiêu đề (cao 85.33 x zoom), cách mép phải / đáy 12 = lề vùng QS (16 x .75); cả trợ lý gọn trong 1 khung
-   bo 4 góc 9 (= 12 x .75) có viền, bên trong chia phần bằng vạch: đầu (cao 39 = 52 x .75) | lời chào + chủ đề | gợi ý | ô nhập.
-   Panel không bị thu nhỏ nên chữ = thang cỡ chữ Bảng điều khiển x zoom vùng QS
-   (--t-k 1.1: lg 16.5 tiêu đề · md 14.85 chữ chính · sm 13.75 chữ phụ / nút · xs 12.65 nhãn) để hiển thị bằng cỡ chữ cột trái */
-.qs-ai-panel{--t-lg:calc(16.5px * var(--qs-zoom, .75) * var(--fs, 1)); --t-md:calc(14.85px * var(--qs-zoom, .75) * var(--fs, 1));
-  --t-sm:calc(13.75px * var(--qs-zoom, .75) * var(--fs, 1)); --t-xs:calc(12.65px * var(--qs-zoom, .75) * var(--fs, 1));
-  top:calc(85.33px * var(--qs-zoom, .75) + 12px); right:12px; bottom:12px; height:auto; max-width:calc(92vw - 12px);
-  background:var(--surface); border:1px solid var(--border); border-radius:9px; box-shadow:0 1px 3px rgba(15,23,42,.06);
-  transform:translateX(calc(100% + 24px));}
-.qs-ai-panel.open{transform:translateX(0);}
-.qs-page.qs-ai-open .qs-ai-fab{display:none;}
-.qs-ai-head{min-height:39px; padding:6px 8px 6px 12px; gap:8px; background:var(--surface); border-bottom:1px solid var(--border);}
-.qs-ai-head h4{font-size:var(--t-lg); font-weight:700;}
-.qs-ai-newchat{padding:6px 12px; border-radius:999px; font-size:var(--t-xs);}
-.qs-ai-body{padding:12px; gap:12px; min-height:0;}
-.qs-ai-welcome{gap:12px;}
-.qs-ai-welcome-card, .qs-ai-topic-card{padding:0; border:0; border-radius:0; background:none; box-shadow:none;}
-.qs-ai-topic-card{padding-top:12px; border-top:1px solid var(--border);}
-.qs-ai-welcome-card h2{font-size:var(--t-lg); font-weight:700; line-height:1.35;}
-.qs-ai-topic-card > b{margin-bottom:8px; font-size:var(--t-xs);}
-.qs-ai-chip{min-height:36px; padding:7px 10px; border-radius:8px; font-size:var(--t-md);}
-.qs-ai-log{flex:1; gap:10px;}
-.qs-ai-msg{font-size:var(--t-sm);}
-.qs-ai-suggest-row{margin:0; padding:10px 12px; border:0; border-top:1px solid var(--border); border-radius:0; box-shadow:none;}
-.qs-ai-suggest-chip{padding:6px 10px; border-radius:8px; font-size:var(--t-xs);}
-.qs-ai-input-area{margin:0 12px 12px; padding:10px 12px; border-radius:8px; background:var(--surface-alt); box-shadow:none;}
-.qs-ai-input-area textarea{font-size:var(--t-md);}
-.qs-ai-send{padding:6px 16px; border-radius:999px; font-size:var(--t-sm);}
-/* ---------- Dezbot hỏi Gemini (N54), làm lại giao diện 2026-12-08 ----------
-   Khung không nằm trong vùng zoom .75 nên số px ở đây là px thật; chữ theo thang --t-* ở trên.
-   Đầu: ô logo nền tint + tên | dải "Đang hỏi về" dạng chip accent | thân nền --bg: tin người dùng = bong bóng accent,
-   tin Dezbot = ảnh đại diện + thẻ --surface viền bo 12 (markdown: đậm, nghiêng, mã chip tint, tiêu đề, danh sách lồng 1 cấp),
-   chân tin: chip công cụ đã tra · máy · giờ · nút sao chép | chip gợi ý viên | ô nhập tự cao, focus viền accent + vòng tint */
-.qs-ai-head{min-height:48px; padding:8px 8px 8px 12px; gap:10px;}
-.qs-ai-logo{flex:none; width:30px; height:30px; border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
-.qs-ai-title{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.25;}
-.qs-ai-title h4{margin:0; font-size:var(--t-lg); font-weight:700; color:var(--text);}
-.qs-ai-title span{font-size:var(--t-xs); color:var(--text-muted); overflow-wrap:anywhere;}
-.qs-ai-newchat{margin-left:auto; flex:none; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:var(--t-xs); font-weight:600; cursor:pointer;}
-.qs-ai-newchat:hover{background:var(--dash-accent-tint); border-color:var(--dash-accent-border); color:var(--dash-accent);}
-.qs-ai-close{width:26px; height:26px; border-radius:8px; background:transparent; color:var(--text-muted);}
-.qs-ai-close:hover{background:var(--surface-alt); color:var(--text);}
+/* ---------- Dezbot QS: phần nội dung riêng (bối cảnh dự án, markdown, thẻ sản phẩm, đề xuất, chính tả, biểu đồ) ---------- */
 .qs-ai-newchat:focus-visible, .qs-ai-close:focus-visible, .qs-ai-copy:focus-visible, .qs-ai-send:focus-visible, .qs-ai-chip:focus-visible,
-.qs-ai-suggest-chip:focus-visible, .qs-ai-err .qsc-btn:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qs-ai-suggest-chip:focus-visible, .qs-ai-tool-btn:focus-visible, .qs-ai-err .qsc-btn:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
 
-.qs-ai-ctx{flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:8px 12px; border-bottom:1px solid var(--border); background:var(--dash-soft); white-space:nowrap; overflow:hidden;}
+.qs-ai-ctx{flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:0 18px 10px; border-bottom:0; background:transparent; white-space:nowrap; overflow:hidden;}
 .qs-ai-ctx-lb{flex:none; font-size:var(--t-xs); font-weight:500; color:var(--text-muted);}
 .qs-ai-ctx-chip{min-width:0; max-width:100%; display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 10px 0 8px; border:1px solid var(--dash-accent-border); border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:var(--t-xs);}
 .qs-ai-ctx-chip svg{flex:none;}
@@ -1428,36 +1378,6 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-ctx-name{min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:500; color:var(--text);}
 .qs-ai-ctx-name::before{content:'·'; margin-right:5px; color:var(--dash-accent);}
 .qs-ai-ctx-none{min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:var(--t-xs); color:var(--text-muted);}
-
-.qs-ai-body{padding:14px 12px; background:var(--bg);}
-.qs-ai-welcome{gap:12px;}
-.qs-ai-welcome-card, .qs-ai-topic-card{padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface);}
-.qs-ai-welcome-ico{width:36px; height:36px; margin-bottom:10px; border-radius:10px; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
-.qs-ai-welcome-card h2 .muted{color:var(--dash-accent);}
-.qs-ai-topic-card > b{color:var(--text-muted);}
-.qs-ai-topic-card > b ~ b{margin-top:12px;}
-.qs-ai-topic-grid > :last-child:nth-child(odd){grid-column:1 / -1;}
-.qs-ai-chip{min-height:34px; gap:8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:var(--t-sm);}
-.qs-ai-chip svg{color:var(--dash-accent);}
-.qs-ai-chip.qs-ai-tool svg{color:var(--text-muted);}
-.qs-ai-chip.qs-ai-bug svg{color:var(--danger);}
-.qs-ai-chip:hover:not(:disabled){border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
-.qs-ai-chip:hover:not(:disabled) svg{color:var(--dash-accent);}
-.qs-ai-chip.qs-ai-bug{border-color:var(--border); color:var(--text);}
-.qs-ai-chip.qs-ai-bug:hover:not(:disabled){border-color:color-mix(in srgb, var(--danger) 35%, var(--border)); background:var(--danger-tint); color:var(--danger);}
-.qs-ai-chip.qs-ai-bug:hover:not(:disabled) svg{color:var(--danger);}
-
-.qs-ai-log{gap:14px;}
-.qs-ai-row{display:flex; align-items:flex-start; gap:8px; min-width:0; max-width:100%;}
-.qs-ai-ava{flex:none; width:24px; height:24px; margin-top:2px; border-radius:50%; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
-.qs-ai-ava.err{background:var(--danger-tint); color:var(--danger);}
-.qs-ai-msg{font-size:var(--t-md); line-height:1.6;}
-/* tin người dùng: bong bóng accent bên phải, giờ gửi ngay dưới */
-.qs-ai-urow{align-self:flex-end; display:flex; flex-direction:column; align-items:flex-end; gap:4px; max-width:85%; min-width:0;}
-.qs-ai-urow .qs-ai-time{margin:0 4px 0 0; font-size:var(--t-xs); line-height:1.2; color:var(--text-muted);}
-.qs-ai-urow .qs-ai-msg.user{max-width:100%;}
-.qs-ai-msg.user{max-width:85%; padding:8px 12px; border-radius:16px 16px 4px 16px; background:var(--dash-accent); color:#fff; white-space:pre-wrap; overflow-wrap:anywhere;}
-.qs-ai-msg.bot{flex:0 1 auto; min-width:0; max-width:none; padding:10px 12px 8px; border:1px solid var(--border); border-radius:4px 12px 12px 12px; background:var(--surface); color:var(--text); overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
 
 .qs-ai-md > :first-child{margin-top:0;}
 .qs-ai-md p{margin:8px 0 0;}
@@ -1492,7 +1412,7 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-md-tbl .c{text-align:center;}
 .qs-ai-md-tbl code{white-space:nowrap;}
 
-.qs-ai-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border); font-size:var(--t-xs); line-height:1.3; color:var(--text-muted);}
+.qs-ai-meta{width:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:0; padding-top:0; border-top:0; font-size:var(--t-xs); line-height:1.3; color:var(--text-muted);}
 .qs-ai-engine{font-weight:500;}
 .qs-ai-tools{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); font-weight:600;}
 .qs-ai-left{font-weight:600; color:var(--finance);}
@@ -1514,27 +1434,8 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-err .qsc-btn{height:26px; padding:0 10px; gap:6px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:var(--t-xs); font-weight:600;}
 .qs-ai-err .qsc-btn:hover:not(:disabled){background:var(--surface-alt); border-color:var(--dash-accent-border); color:var(--dash-accent);}
 
-.qs-ai-suggest-row{flex-wrap:wrap; gap:6px; margin:0; padding:10px 12px 0; overflow:visible; border:0; border-top:1px solid var(--border); border-radius:0; background:var(--surface);}
-.qs-ai-suggest-chip{flex:0 1 auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; display:inline-flex; align-items:center; min-height:26px; padding:4px 10px; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--text-muted); font-size:var(--t-xs); font-weight:600; line-height:1.35; text-align:left;}
-.qs-ai-suggest-chip:hover:not(:disabled){border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
-
-.qs-ai-note{flex:none; margin:8px 12px 0; padding:8px 10px; border-radius:8px; background:var(--finance-tint); color:var(--finance); font-size:var(--t-xs); line-height:1.45;}
-.qs-ai-note.qs-ai-toolong{margin:4px 0 0; padding:0; background:none; color:var(--danger);}
-
-.qs-ai-input-area{margin:10px 12px 12px; padding:8px 8px 8px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); transition:border-color .12s ease, box-shadow .12s ease;}
-.qs-ai-input-area:focus-within{border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
-.qs-ai-input-area.off{background:var(--surface-alt);}
-.qs-ai-input-area textarea{display:block; height:auto; min-height:20px; max-height:calc(7.5em + 4px); padding:2px 0; font-size:var(--t-md); line-height:1.5; overflow-y:auto;}
-.qs-ai-input-area textarea::placeholder{color:var(--text-muted);}
-.qs-ai-input-area textarea:disabled{cursor:not-allowed;}
-.qs-ai-input-row{gap:8px; margin-top:6px;}
-.qs-ai-hint{min-width:0; font-size:var(--t-xs); line-height:1.3; color:var(--text-muted);}
-.qs-ai-send{flex:none; display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 12px; border:0; border-radius:8px; background:var(--dash-accent); color:#fff; font-size:var(--t-sm); font-weight:600; cursor:pointer;}
-.qs-ai-send:hover:not(:disabled){filter:brightness(1.08);}
-.qs-ai-send:disabled{background:var(--surface-alt); color:var(--text-muted); cursor:not-allowed;}
-.qs-ai-chip:disabled, .qs-ai-suggest-chip:disabled, .qs-ai-err .qsc-btn:disabled{opacity:.55; cursor:not-allowed;}
-/* Dezbot cao bằng thẻ nội dung: mép trên / dưới = lề của .qs-scroll tab đang mở (--qs-pad-t / -b đặt ở QS.jsx; mặc định = .qs-scroll-dash 8 / 10), x zoom */
-.qs-ai-panel{top:calc((85.33px + var(--qs-pad-t, 8px)) * var(--qs-zoom, .75)); bottom:calc(var(--qs-pad-b, 10px) * var(--qs-zoom, .75));}
+.qs-ai-note{flex:none; margin:8px 14px 0; padding:8px 10px; border-radius:8px; background:var(--finance-tint); color:var(--finance); font-size:var(--t-xs); line-height:1.45;}
+.qs-ai-note.qs-ai-toolong{margin:6px 0 0; padding:0; background:none; color:var(--danger);}
 
 /* Đang đồng bộ sau khi vẽ từ bản đệm (QS.jsx syncing): vùng nội dung chỉ xem; nhãn nhỏ ở giữa đáy (trên chỗ của toast, không đè thanh lọc) */
 .qs-scroll.qs-syncing, .qs-scroll.qs-syncing *{pointer-events:none !important;}
@@ -1609,40 +1510,6 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-act svg{flex:none; margin-top:2px; color:var(--danger);}
 .qs-ai-act.ok svg{color:var(--success);}
 .qs-ai-act .qs-ai-time{flex:none; margin-left:4px;}
-
-/* Dezbot: giao diện tối giản, thẻ đối tượng (sản phẩm, đề xuất) to và xếp dọc. */
-.qs-ai-head{min-height:44px; padding:8px 12px; gap:8px;}
-.qs-ai-logo{width:28px; height:28px; border-radius:8px;}
-.qs-ai-title h4{font-size:var(--t-md); font-weight:700;}
-.qs-ai-ctx{padding:6px 12px; background:var(--surface);}
-.qs-ai-body{padding:14px; gap:16px; background:var(--surface);}
-
-.qs-ai-welcome{display:flex; flex-direction:column; align-items:stretch; gap:14px; padding:8px 0 4px;}
-.qs-ai-welcome-head{display:flex; align-items:center; gap:10px;}
-.qs-ai-welcome-ico{flex:none; width:34px; height:34px; margin:0; border-radius:10px; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
-.qs-ai-welcome-head h2{margin:0; font-size:var(--t-lg); font-weight:700; line-height:1.3; color:var(--text);}
-.qs-ai-topic-card{padding:0; border:0; border-radius:0; background:none;}
-.qs-ai-suggest-list{display:flex; flex-direction:column; gap:6px;}
-.qs-ai-suggest-list .qs-ai-suggest-chip{width:100%; justify-content:flex-start; padding:8px 12px; border-radius:10px; background:var(--dash-soft); color:var(--text); font-size:var(--t-xs); font-weight:500;}
-/* Công cụ: lưới 2 cột đều nhau, mọi nút cùng cao; số nút lẻ thì nút cuối trải hết hàng */
-.qs-ai-tools-row{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; align-content:start; gap:6px; padding-top:12px; border-top:1px solid var(--border);}
-.qs-ai-tools-row .qs-ai-chip{flex:none; height:auto; min-height:34px; padding:6px 8px; gap:6px; justify-content:center; text-align:center; font-size:var(--t-xs); color:var(--text-muted);}
-.qs-ai-tools-row > :last-child:nth-child(odd){grid-column:1 / -1;}
-
-.qs-ai-log{gap:16px;}
-.qs-ai-urow{max-width:86%; gap:0;}
-.qs-ai-bot{width:100%; min-width:0; display:flex; flex-direction:column; gap:10px; font-size:var(--t-md); line-height:1.6; color:var(--text); overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
-.qs-ai-meta{margin-top:0; padding-top:0; border-top:0; gap:6px; min-height:24px;}
-.qs-ai-meta .qs-ai-time{margin-left:auto; font-size:var(--t-xs); color:var(--text-muted);}
-.qs-ai-wait{display:inline-flex; align-items:center; padding:6px 0;}
-.qs-ai-msg.qs-ai-err{max-width:100%; border-radius:10px;}
-
-.qs-ai-input-area{margin:0 12px 12px; padding:8px 8px 8px 12px; border-radius:12px; background:var(--dash-soft);}
-.qs-ai-input-main{display:flex; align-items:flex-end; gap:8px;}
-.qs-ai-input-main textarea{flex:1; min-width:0; height:auto; min-height:22px; max-height:calc(7.5em + 4px); padding:4px 0; font-size:var(--t-md); line-height:1.5;}
-.qs-ai-send{flex:none; width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; transition:transform 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 150ms ease;}
-.qs-ai-send:active:not(:disabled){transform:scale(0.95);}
-.qs-ai-note.qs-ai-toolong{margin:6px 0 0; padding:0; background:none; color:var(--danger);}
 
 /* Thẻ sản phẩm dạng dọc cỡ lớn (DezbotProducts.jsx). */
 .qs-ai-sp-list{display:flex; flex-direction:column; gap:10px; width:100%;}
@@ -1777,11 +1644,6 @@ button.qs-ai-act-card:focus-visible{outline:2px solid var(--dash-accent); outlin
 }
 
 /* Dezbot: đính kèm Excel & thẻ báo cáo kiểm tra lỗi chính tả (DezbotSpellcheck.jsx). */
-.qs-ai-attach{flex:none; width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;}
-.qs-ai-attach:hover:not(:disabled){border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
-.qs-ai-attach:disabled{opacity:.55; cursor:not-allowed;}
-.qs-ai-attach:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
-
 .qs-ai-filechip{display:flex; align-items:center; gap:6px; margin-bottom:8px; padding:6px 8px; border:1px solid var(--dash-accent-border); border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:var(--t-xs); line-height:1.35;}
 .qs-ai-filechip-name{flex:1; min-width:0; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .qs-ai-filechip-size{flex:none; color:var(--text-muted); font-variant-numeric:tabular-nums;}
