@@ -417,6 +417,63 @@ async function runRegressionTests() {
 
     m.state.products[0].daDuyet = true
     assert.equal((await runProposal(p, { maDA: 'DA-1', tab: 'sanpham' }, ['t1'])).stale, true)
+
+    // 7b. sp.duyet: máy chủ giới hạn 5 lỗi -> không đánh dấu giả mục thứ 6 trở đi là thành công
+    {
+      const mk = n => Array.from({ length: n }, (_, i) => ({
+        recordId: String(i + 1), ma: 'SP-' + (i + 1), ten: 'SP ' + (i + 1), daDuyet: false,
+      }))
+      const mkProp = n => ({
+        nhom: 'sp', thaoTac: 'duyet',
+        doiTuong: Array.from({ length: n }, (_, i) => ({ id: 't' + (i + 1) })),
+        thucThi: {
+          approve: true,
+          items: Array.from({ length: n }, (_, i) => ({ key: String(i + 1), ten: 'SP ' + (i + 1), truoc: { daDuyet: false }, tid: 't' + (i + 1) })),
+        },
+      })
+      const errs5 = Array.from({ length: 5 }, (_, i) => ({ key: String(i + 1), error: 'lỗi ' + (i + 1) }))
+
+      // 6/6 lỗi (máy chủ trả 5 lỗi đầu)
+      const mAll = reset()
+      mAll.state.products = mk(6)
+      mAll.handlers.setSpDuyet = async () => ({ ok: 0, daDung: 0, errors: errs5 })
+      const rAll = await runProposal(mkProp(6), { maDA: 'DA-1', tab: 'sanpham' }, ['t1', 't2', 't3', 't4', 't5', 't6'])
+      assert.equal(rAll.ok, false)
+      assert.deepEqual(rAll.okTids, [])
+      assert.deepEqual(rAll.failedTids, ['t1', 't2', 't3', 't4', 't5', 't6'])
+      assert.ok(rAll.rowErrors.t6)
+      assert.match(rAll.error, /^6 sản phẩm/)
+
+      // 7 SP: SP 1 thành công, SP 2..7 lỗi (máy chủ chỉ trả 5 lỗi đầu: 2..6), reload cập nhật đúng
+      const errs26 = Array.from({ length: 5 }, (_, i) => ({ key: String(i + 2), error: 'lỗi ' + (i + 2) }))
+      const mMix = reset()
+      mMix.state.products = mk(7)
+      mMix.handlers.setSpDuyet = async () => ({ ok: 1, daDung: 0, errors: errs26 })
+      mMix.handlers.reloadProducts = async () => { mMix.state.products[0].daDuyet = true }
+      const rMix = await runProposal(mkProp(7), { maDA: 'DA-1', tab: 'sanpham' }, ['t1', 't2', 't3', 't4', 't5', 't6', 't7'])
+      assert.equal(rMix.ok, false)
+      assert.deepEqual(rMix.okTids, ['t1'])
+      assert.deepEqual(rMix.failedTids, ['t2', 't3', 't4', 't5', 't6', 't7'])
+
+      // 7 SP: cùng response nhưng reload không xác nhận -> fail-closed
+      const mUnk = reset()
+      mUnk.state.products = mk(7)
+      mUnk.handlers.setSpDuyet = async () => ({ ok: 1, daDung: 0, errors: errs26 })
+      mUnk.handlers.reloadProducts = async () => {}
+      const rUnk = await runProposal(mkProp(7), { maDA: 'DA-1', tab: 'sanpham' }, ['t1', 't2', 't3', 't4', 't5', 't6', 't7'])
+      assert.equal(rUnk.ok, false)
+      assert.deepEqual(rUnk.okTids, [])
+      assert.deepEqual(rUnk.failedTids, ['t1', 't2', 't3', 't4', 't5', 't6', 't7'])
+
+      // 2 SP: 1 thành công, 1 lỗi (danh sách lỗi đầy đủ)
+      const m2 = reset()
+      m2.state.products = mk(2)
+      m2.handlers.setSpDuyet = async () => ({ ok: 1, daDung: 0, errors: [{ key: '2', error: 'err' }] })
+      const r2 = await runProposal(mkProp(2), { maDA: 'DA-1', tab: 'sanpham' }, ['t1', 't2'])
+      assert.equal(r2.ok, false)
+      assert.deepEqual(r2.okTids, ['t1'])
+      assert.deepEqual(r2.failedTids, ['t2'])
+    }
   }
 
   // 8. sp.xoa (mode xoa & yeuCau)

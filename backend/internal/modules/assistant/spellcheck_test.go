@@ -3,6 +3,7 @@ package assistant
 import (
 	"bytes"
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1110,6 +1111,99 @@ func TestSpellcheckReferenceProposalsAndNumbers(t *testing.T) {
 		qt := byCol["quang_thong_lm"]
 		if qt == nil || qt.Val("num") != true || qt.Val("sau") != float64(1200) {
 			t.Fatalf("expected quang_thong_lm num=true sau=1200, got %+v", qt)
+		}
+	})
+
+	t.Run("parseExcelNumberForCol_units", func(t *testing.T) {
+		cases := []struct {
+			col, in string
+			want    float64
+			ok      bool
+		}{
+			{"chieu_cao_mm", "12 cm", 120, true},
+			{"chieu_cao_mm", "0,12 m", 120, true},
+			{"chieu_cao_mm", "1,5 dm", 150, true},
+			{"chieu_cao_mm", "2 inch", 50.8, true},
+			{"chieu_cao_mm", "12,5 mm.", 12.5, true},
+			{"chieu_cao_mm", "120", 120, true},
+			{"chieu_cao_mm", "12 kg", 0, false},
+			{"chieu_cao_mm", "12 m²", 0, false},
+			{"chieu_cao_mm", "IP65", 0, false},
+			{"duong_kinh_mm", "Ø12 cm", 120, true},
+			{"duong_kinh_mm", "Ø114mm", 114, true},
+			{"duong_kinh_mm", "12 W", 0, false},
+			{"quang_thong_lm", "1,2 klm", 1200, true},
+			{"quang_thong_lm", "1.200 lm", 1200, true},
+			{"quang_thong_lm", "850 W", 0, false},
+			{"dong_ra_max_ma", "0,7 A", 700, true},
+			{"dong_ra_max_ma", "700 mA", 700, true},
+			{"dong_ra_max_ma", "12 V", 0, false},
+			{"hieu_suat_lm_w", "100 lm / W", 100, true},
+			{"hieu_suat_lm_w", "100 W", 0, false},
+			{"bao_hanh_nam", "24 tháng", 2, true},
+			{"bao_hanh_nam", "3 năm", 3, true},
+		}
+		for _, tc := range cases {
+			got, ok := parseExcelNumberForCol(tc.col, tc.in)
+			if ok != tc.ok || (ok && math.Abs(got-tc.want) > 1e-6) {
+				t.Errorf("parseExcelNumberForCol(%q, %q) = (%v, %v), want (%v, %v)", tc.col, tc.in, got, ok, tc.want, tc.ok)
+			}
+		}
+	})
+
+	t.Run("quy đổi đơn vị mm khi đối chiếu và tạo đề xuất chiều cao", func(t *testing.T) {
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "Sheet1")
+		_ = f.SetCellValue("Sheet1", "A1", "Mã sản phẩm")
+		_ = f.SetCellValue("Sheet1", "B1", "Tên sản phẩm")
+		_ = f.SetCellValue("Sheet1", "C1", "Chiều cao (mm)")
+		_ = f.SetCellValue("Sheet1", "A2", "H-DIFF")
+		_ = f.SetCellValue("Sheet1", "B2", "Đèn đổi cao")
+		_ = f.SetCellValue("Sheet1", "C2", "12 cm")
+		_ = f.SetCellValue("Sheet1", "A3", "H-SAME")
+		_ = f.SetCellValue("Sheet1", "B3", "Đèn bằng cao")
+		_ = f.SetCellValue("Sheet1", "C3", "12 cm")
+		_ = f.SetCellValue("Sheet1", "A4", "H-BAD")
+		_ = f.SetCellValue("Sheet1", "B4", "Đèn sai đơn vị")
+		_ = f.SetCellValue("Sheet1", "C4", "12 kg")
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write xlsx failed: %v", err)
+		}
+		dbRows := []any{
+			omap.Of("recordId", "21", "ma", "H-DIFF", "ten", "Đèn đổi cao", "chieuCao", "100",
+				"raw", omap.Of("ma_sp", "H-DIFF", "ten_sp", "Đèn đổi cao", "chieu_cao_mm", 100.0)),
+			omap.Of("recordId", "22", "ma", "H-SAME", "ten", "Đèn bằng cao", "chieuCao", "120",
+				"raw", omap.Of("ma_sp", "H-SAME", "ten_sp", "Đèn bằng cao", "chieu_cao_mm", 120.0)),
+			omap.Of("recordId", "23", "ma", "H-BAD", "ten", "Đèn sai đơn vị", "chieuCao", "100",
+				"raw", omap.Of("ma_sp", "H-BAD", "ten_sp", "Đèn sai đơn vị", "chieu_cao_mm", 100.0)),
+		}
+		data := &spellSpData{fakeData: &fakeData{products: dbRows}, canEdit: true}
+		svc := New(Deps{Access: &fakeAccess{}, Products: data, AI: &fakeAI{}, Now: (&clock{}).now})
+		res, err := svc.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "units.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		sc := jsval.AsMap(res.Val("spellcheck"))
+		sum := jsval.AsMap(sc.Val("summary"))
+		if sum.Val("matchedClean") != float64(1) {
+			t.Fatalf("expected H-SAME matchedClean=1, got %v", sum.Val("matchedClean"))
+		}
+		if sum.Val("reference") != float64(2) {
+			t.Fatalf("expected 2 reference items (H-DIFF, H-BAD), got %v", sum.Val("reference"))
+		}
+		props := jsval.AsArray(res.Val("proposals"))
+		if len(props) != 1 {
+			t.Fatalf("expected 1 reference proposal (only H-DIFF), got %d", len(props))
+		}
+		edits := jsval.AsArray(jsval.AsMap(jsval.AsMap(props[0]).Val("thucThi")).Val("edits"))
+		if len(edits) != 1 || jsval.AsMap(edits[0]).Val("key") != "21" {
+			t.Fatalf("expected only H-DIFF (key=21), got %+v", edits)
+		}
+		fields := jsval.AsArray(jsval.AsMap(edits[0]).Val("fields"))
+		if len(fields) != 1 || jsval.AsMap(fields[0]).Val("col") != "chieu_cao_mm" || jsval.AsMap(fields[0]).Val("sau") != float64(120) {
+			t.Fatalf("expected chieu_cao_mm sau=120, got %+v", fields)
 		}
 	})
 }

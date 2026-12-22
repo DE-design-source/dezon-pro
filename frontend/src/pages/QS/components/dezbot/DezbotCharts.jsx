@@ -96,7 +96,9 @@ function ChartBody({ chart, viewType, big, activeIdx, activeSliceKey, onHover, o
     readout = (
       <div className="qs-ai-ch-readout">
         <span className="qs-ai-ch-hint">
-          {singleSum !== null ? <>Tổng: <b>{fmtFull(singleSum, unit)}</b></> : `${labels.length} mục · ${series.length} chuỗi`}
+          {chart.truncated
+            ? `Hiển thị ${labels.length}/${chart.totalPoints || labels.length} mục`
+            : singleSum !== null ? <>Tổng: <b>{fmtFull(singleSum, unit)}</b></> : `${labels.length} mục · ${series.length} chuỗi`}
         </span>
         <span className="qs-ai-ch-hint">Rê chuột để xem chi tiết</span>
       </div>
@@ -165,6 +167,7 @@ function ChartBody({ chart, viewType, big, activeIdx, activeSliceKey, onHover, o
           )}
         </>
       )}
+      {chart.note && <div className="qs-ai-ch-note" role="note">{chart.note}</div>}
     </>
   )
 }
@@ -178,7 +181,7 @@ function ChartCard({ chart }) {
   const [expanded, setExpanded] = useState(false)
 
   const pieData = useMemo(
-    () => (canPie ? buildPieSlices(chart.labels || [], chart.series?.[0]?.values || [], 7) : { total: 0, slices: [] }),
+    () => (canPie ? buildPieSlices(chart.labels || [], chart.series?.[0]?.values || [], 7, Number(chart.groupedOther) || 0) : { total: 0, slices: [] }),
     [canPie, chart],
   )
 

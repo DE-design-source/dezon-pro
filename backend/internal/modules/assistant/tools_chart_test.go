@@ -264,3 +264,112 @@ func TestRenderChartPrivacyAndTabs(t *testing.T) {
 		t.Errorf("không có quyền QS vẫn chạy được renderChart: %s", got)
 	}
 }
+
+func TestRenderChartOver20PointsNoSilentLoss(t *testing.T) {
+	s := newSvc(nil, &fakeAccess{}, spData())
+	labels := make([]any, 21)
+	vals := make([]any, 21)
+	for i := 0; i < 20; i++ {
+		labels[i] = fmt.Sprintf("M%d", i+1)
+		vals[i] = 1.0
+	}
+	labels[20] = "M21"
+	vals[20] = 900.0
+
+	sumVals := func(sr *omap.Map) float64 {
+		var sum float64
+		for _, x := range jsval.AsArray(sr.Val("values")) {
+			sum += x.(float64)
+		}
+		return sum
+	}
+
+	// pie & bar: gộp 2 mục nhỏ nhất thành "Khác (2 mục)", giữ M21=900 và tổng=920
+	for _, ct := range []string{"pie", "bar"} {
+		t.Run(ct+"_group_other", func(t *testing.T) {
+			tn := &turn{a: staff}
+			res, err := s.runTool(ctxCo(), tn, call("renderChart", map[string]any{
+				"type": ct, "title": "Tổng 21 mục", "labels": labels,
+				"series": []any{map[string]any{"name": "S", "values": vals}},
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch := tn.charts[0]
+			chLabels := jsval.AsArray(ch.Val("labels"))
+			chSeries := jsval.AsArray(ch.Val("series"))[0].(*omap.Map)
+			chVals := jsval.AsArray(chSeries.Val("values"))
+			if len(chLabels) != maxChartPoints {
+				t.Fatalf("muốn %d nhãn, nhận %d", maxChartPoints, len(chLabels))
+			}
+			if chLabels[0] != "M21" || chVals[0] != 900.0 {
+				t.Fatalf("phải giữ M21=900 ở đầu, nhận %v=%v", chLabels[0], chVals[0])
+			}
+			if chLabels[maxChartPoints-1] != "Khác (2 mục)" || chVals[maxChartPoints-1] != 2.0 {
+				t.Fatalf("phải gộp Khác (2 mục)=2 ở cuối, nhận %v=%v", chLabels[maxChartPoints-1], chVals[maxChartPoints-1])
+			}
+			if got := sumVals(chSeries); got != 920 {
+				t.Fatalf("tổng phải là 920, nhận %v", got)
+			}
+			if ch.Val("groupedOther") != 2.0 || ch.Val("totalPoints") != 21.0 {
+				t.Fatalf("thiếu metadata groupedOther/totalPoints: %v %v", ch.Val("groupedOther"), ch.Val("totalPoints"))
+			}
+			if !strings.Contains(jsval.S(ch.Val("note")), "Khác") {
+				t.Fatalf("thiếu note gộp Khác: %v", ch.Val("note"))
+			}
+			if rm := jsval.AsMap(res); rm.Val("groupedOther") != 2.0 || rm.Val("totalPoints") != 21.0 {
+				t.Fatalf("tool return thiếu metadata groupedOther/totalPoints: %v", res)
+			}
+		})
+	}
+
+	// line & bar (%): không gộp Khác, cắt 20 mục đầu và gắn truncated/omittedPoints/note
+	for _, tc := range []struct {
+		name, typ, unit string
+	}{
+		{"line_truncated", "line", ""},
+		{"bar_pct_truncated", "bar", "%"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tn := &turn{a: staff}
+			res, err := s.runTool(ctxCo(), tn, call("renderChart", map[string]any{
+				"type": tc.typ, "title": "Xu hướng 21 mục", "unit": tc.unit, "labels": labels,
+				"series": []any{map[string]any{"name": "S", "values": vals}},
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch := tn.charts[0]
+			if ch.Val("truncated") != true || ch.Val("totalPoints") != 21.0 || ch.Val("omittedPoints") != 1.0 {
+				t.Fatalf("thiếu metadata truncated: %v %v %v", ch.Val("truncated"), ch.Val("totalPoints"), ch.Val("omittedPoints"))
+			}
+			if !strings.Contains(jsval.S(ch.Val("note")), "20/21") {
+				t.Fatalf("note phải ghi rõ 20/21: %v", ch.Val("note"))
+			}
+			if rm := jsval.AsMap(res); rm.Val("truncated") != true || rm.Val("omittedPoints") != 1.0 {
+				t.Fatalf("tool return thiếu truncated/omittedPoints: %v", res)
+			}
+		})
+	}
+
+	// pie: giá trị âm ở phần tử thứ 21 vẫn phải bị từ chối
+	t.Run("pie_negative_at_21", func(t *testing.T) {
+		badVals := append([]any{}, vals...)
+		badVals[20] = -5.0
+		tn := &turn{a: staff}
+		res, err := s.runTool(ctxCo(), tn, call("renderChart", map[string]any{
+			"type": "pie", "title": "Âm ở mục 21", "labels": labels,
+			"series": []any{map[string]any{"name": "S", "values": badVals}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := omap.MarshalString(res)
+		if !strings.Contains(out, `"error":`) || !strings.Contains(out, "không âm") {
+			t.Fatalf("pie phải từ chối số âm ở mục 21: %s", out)
+		}
+		if len(tn.charts) != 0 {
+			t.Fatalf("không được lưu chart lỗi")
+		}
+	})
+}

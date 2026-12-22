@@ -256,3 +256,34 @@ func TestCostSummaryPhanThoAn(t *testing.T) {
 	wantIn(t, out, `"giaBan":3175000`, `"phanTho":{"giaBan":2120000,"von":760000}`, `"dongAnGia":1`, `"ghiChu":"Tổng chưa gồm`)
 	wantOut(t, out, `"canhBao"`)
 }
+
+// Dự án công ty và dự án Dezon chia sẻ trùng tên phải tách thành 2 nhóm riêng (không coi là bản nháp của nhau).
+func TestDashKpiSeparateOwnAndSharedSameName(t *testing.T) {
+	d := &fakeData{
+		projects: []any{
+			omap.Of("maDA", "DA-OWN", "ten", "Dự án A", "trangThai", "Đang thực hiện", "ngayTao", "2026-01-01"),
+			omap.Of("maDA", "DA-DZ-OLD", "ten", "dự án a ", "dungChung", true, "trangThai", "Đang báo giá", "ngayTao", "2026-01-15"),
+			omap.Of("maDA", "DA-DZ", "ten", "Dự án A", "dungChung", true, "trangThai", "Đang thực hiện", "ngayTao", "2026-02-01"),
+		},
+		lines: map[string][]any{
+			"DA-OWN":    {costLine("3.2.1", 1, 50, 0, 100, 0, nil)},
+			"DA-DZ-OLD": {costLine("3.2.1", 1, 999999, 0, 999999, 0, nil)},
+			"DA-DZ":     {costLine("3.2.1", 1, 80, 0, 200, 0, nil)},
+		},
+	}
+	v := &fakeView{projData: map[string]*omap.Map{}}
+	svc := newSvcView(nil, &fakeAccess{}, d, v)
+	out := runView(svc, nil, "dash", "", "dashKpi", nil)
+	wantIn(t, out, `"soDuAn":2`, `"daCong":2`, `"giaBan":300`, `"von":130`)
+	wantOut(t, out, "999999")
+
+	tn := &turn{s: svc, a: staff}
+	tn.init(svc)
+	drafts, err := msDrafts(ctxCo(), tn, d.projects[0].(*omap.Map))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drafts) != 1 || drafts[0].Val("maDA") != "DA-OWN" {
+		t.Fatalf("expected only DA-OWN draft, got %d drafts", len(drafts))
+	}
+}

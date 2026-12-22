@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"qspro-backend/internal/platform/gemini"
 	"qspro-backend/internal/platform/logger"
@@ -96,17 +99,23 @@ func spFieldByKeyOrCol(key, col string) (spField, bool) {
 // "1.200 lm" -> 1200, "12,5 mm." -> 12.5, "Ø114mm" -> 114). Trả (0, false) nếu có 0 hoặc >=2 token số,
 // hoặc có dấu âm ngay trước số.
 func parseExcelNumber(s string) (float64, bool) {
+	v, _, _, ok := parseExcelNumberParts(s)
+	return v, ok
+}
+
+func parseExcelNumberParts(s string) (float64, string, string, bool) {
 	t := strings.TrimSpace(s)
 	if t == "" {
-		return 0, false
+		return 0, "", "", false
 	}
 	var token string
+	startIdx, endIdx := 0, 0
 	count := 0
 	for i := 0; i < len(t); {
 		c := t[i]
 		if c >= '0' && c <= '9' {
 			if i > 0 && t[i-1] == '-' {
-				return 0, false
+				return 0, "", "", false
 			}
 			start := i
 			i++
@@ -124,21 +133,122 @@ func parseExcelNumber(s string) (float64, bool) {
 			}
 			count++
 			if count > 1 {
-				return 0, false
+				return 0, "", "", false
 			}
 			token = t[start:i]
+			startIdx, endIdx = start, i
 			continue
 		}
 		i++
 	}
 	if count != 1 {
-		return 0, false
+		return 0, "", "", false
 	}
 	v := qscore.ToNumber(token)
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, "", "", false
+	}
+	prefix := strings.TrimSpace(t[:startIdx])
+	unit := strings.TrimRight(strings.TrimSpace(t[endIdx:]), ".,;:!")
+	return v, prefix, unit, true
+}
+
+func normSpecUnit(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(normNFC(s)) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if r == 'đ' || r == 'Đ' {
+			b.WriteByte('d')
+			continue
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	out := collapseSpace(b.String())
+	out = strings.ReplaceAll(out, " / ", "/")
+	out = strings.ReplaceAll(out, " /", "/")
+	out = strings.ReplaceAll(out, "/ ", "/")
+	return out
+}
+
+func validNumPrefix(col, prefix string) bool {
+	p := strings.TrimRight(normSpecUnit(prefix), ":= ")
+	switch p {
+	case "", "~", "≈", "=", ":", "≤", "≥", "<=", ">=", "<", ">", "±", "max", "min", "toi da", "khoang":
+		return true
+	}
+	if col == "chieu_cao_mm" || col == "duong_kinh_mm" {
+		switch p {
+		case "ø", "φ", "ϕ", "d", "h", "l", "w", "phi", "duong kinh", "chieu cao":
+			return true
+		}
+	}
+	return false
+}
+
+func parseExcelNumberForCol(col, s string) (float64, bool) {
+	if col == "bao_hanh_nam" {
+		m, ok := warrantyMonths(s)
+		if !ok || m < 0 {
+			return 0, false
+		}
+		return math.Round((m/12)*100) / 100, true
+	}
+	val, prefix, rawUnit, ok := parseExcelNumberParts(s)
+	if !ok || !validNumPrefix(col, prefix) {
 		return 0, false
 	}
-	return v, true
+	u := normSpecUnit(rawUnit)
+	factor := 0.0
+	switch col {
+	case "chieu_cao_mm", "duong_kinh_mm":
+		switch u {
+		case "", "mm", "milimet", "millimeter", "millimeters", "millimetre", "millimetres":
+			factor = 1
+		case "cm", "centimet", "centimeter", "centimeters", "centimetre", "centimetres":
+			factor = 10
+		case "dm", "decimet":
+			factor = 100
+		case "m", "met", "meter", "meters", "metre", "metres":
+			factor = 1000
+		case "in", "inch", "inches", "\"":
+			factor = 25.4
+		default:
+			return 0, false
+		}
+	case "quang_thong_lm":
+		switch u {
+		case "", "lm", "lumen", "lumens":
+			factor = 1
+		case "klm", "kilolumen", "kilolumens":
+			factor = 1000
+		default:
+			return 0, false
+		}
+	case "hieu_suat_lm_w":
+		switch u {
+		case "", "lm/w", "lumen/w", "lumens/w":
+			factor = 1
+		default:
+			return 0, false
+		}
+	case "dong_ra_max_ma":
+		switch u {
+		case "", "ma", "milliamp", "milliamps", "milliampere", "milliamperes":
+			factor = 1
+		case "a", "amp", "amps", "ampere", "amperes":
+			factor = 1000
+		default:
+			return 0, false
+		}
+	default:
+		if u != "" {
+			return 0, false
+		}
+		factor = 1
+	}
+	return math.Round(val*factor*1e4) / 1e4, true
 }
 
 func sourcesToAny(list []string) []any {
@@ -502,23 +612,11 @@ func collectSpellcheckEntries(ctx context.Context, t *turn, items []spellErrorIt
 			cur := spVal(p, f)
 			var sau any
 			if f.num {
-				if f.col == "bao_hanh_nam" {
-					m, ok := warrantyMonths(d.ExcelVal)
-					if !ok || m < 0 {
-						continue
-					}
-					years := math.Round((m/12)*100) / 100
-					if math.Abs(qscore.N(cur)-years) < 1e-6 {
-						continue
-					}
-					sau = years
-				} else {
-					v, ok := parseExcelNumber(d.ExcelVal)
-					if !ok || math.Abs(qscore.N(cur)-v) < 1e-6 {
-						continue
-					}
-					sau = v
+				v, ok := parseExcelNumberForCol(f.col, d.ExcelVal)
+				if !ok || math.Abs(qscore.N(cur)-v) < 1e-6 {
+					continue
 				}
+				sau = v
 			} else {
 				sVal := clip(strings.TrimSpace(d.ExcelVal), spellcheckMaxCellRunes)
 				if sVal == "" {

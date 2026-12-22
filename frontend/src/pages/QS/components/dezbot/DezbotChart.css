@@ -52,6 +52,7 @@
 .qs-ai-ch-lg-item{display:inline-flex; align-items:center; gap:5px; color:var(--text); font-weight:500;}
 .qs-ai-ch-lg-item i{width:8px; height:8px; border-radius:99px; flex:none;}
 .qs-ai-ch-unit{margin-left:auto; color:var(--text-muted);}
+.qs-ai-ch-note{padding:6px 12px; border-top:1px solid var(--border); background:var(--dash-soft); font-size:var(--t-xs); line-height:1.35; color:var(--text-muted);}
 
 /* Hộp thoại mở rộng biểu đồ (render trong .qs-mroot, zoom 0,75 nên vw/vh phải chia var(--qs-vz, .75)). */
 .qs-ai-ch-ov{position:fixed; inset:0; z-index:90; background:rgba(15,23,42,.45); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); display:flex; align-items:center; justify-content:center; padding:24px;}

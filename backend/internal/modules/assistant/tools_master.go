@@ -90,17 +90,10 @@ func msDrafts(ctx context.Context, t *turn, p *omap.Map) ([]*omap.Map, error) {
 	if err != nil {
 		return nil, err
 	}
-	key := func(m *omap.Map) string {
-		ten := strings.TrimSpace(jsval.S(m.Val("ten")))
-		if ten == "" {
-			ten = "(Chưa đặt tên)"
-		}
-		return strings.ToLower(ten)
-	}
-	k := key(p)
+	k := projGroupKey(p)
 	var out []*omap.Map
 	for _, r := range rows {
-		if m := jsval.AsMap(r); m != nil && key(m) == k {
+		if m := jsval.AsMap(r); m != nil && projGroupKey(m) == k {
 			out = append(out, m)
 		}
 	}
@@ -430,7 +423,7 @@ func msListDesigners(ctx context.Context, t *turn, args map[string]any) (any, er
 			if p == nil {
 				continue
 			}
-			g := strings.ToLower(strings.TrimSpace(jsval.S(p.Val("ten"))))
+			g := projGroupKey(p)
 			for _, f := range [][2]string{{"kts", "kienTrucSu"}, {"studio", "studio"}} {
 				if o := get(f[0], jsval.S(p.Val(f[1]))); o != nil {
 					o.duAn[g] = true

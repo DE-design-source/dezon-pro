@@ -40,6 +40,7 @@ assert.equal(chartCanPie({ series: [{ values: [1, 2, 3] }] }), true)
 assert.equal(chartCanPie({ series: [{ values: [1, 2] }, { values: [3, 4] }] }), false)
 assert.equal(chartCanPie({ series: [{ values: [5, -1] }] }), false)
 assert.equal(chartCanPie({ series: [{ values: [0, 0] }] }), false)
+assert.equal(chartCanPie({ truncated: true, series: [{ values: [1, 2] }] }), false)
 
 // buildPieSlices: 1 lát 100%
 const one = buildPieSlices(['Duy nhất'], [42], 7)
@@ -57,6 +58,17 @@ assert.equal(many.slices[6].isOther, true)
 assert.equal(many.slices[6].restCount, 4)
 assert.equal(many.total, 55)
 assert.ok(Math.abs(many.slices.reduce((s, x) => s + x.pct, 0) - 100) < 1e-9)
+
+// buildPieSlices: backend đã gộp groupedOther=2 -> giữ đúng 1 lát "Khác" cộng dồn
+const grpLabels = ['M21', ...Array.from({ length: 18 }, (_, i) => `M${i + 1}`), 'Khác (2 mục)']
+const grpValues = [900, ...Array.from({ length: 18 }, () => 1), 2]
+const grp = buildPieSlices(grpLabels, grpValues, 7, 2)
+assert.equal(grp.total, 920)
+const others = grp.slices.filter(s => s.isOther)
+assert.equal(others.length, 1)
+assert.equal(others[0].value, 15)
+assert.equal(others[0].restCount, 15)
+assert.ok(Math.abs(grp.slices.reduce((s, x) => s + x.pct, 0) - 100) < 1e-9)
 
 // donutArcPath: sinh lệnh SVG hợp lệ
 const d = donutArcPath(100, 100, 80, 50, 0, 90)

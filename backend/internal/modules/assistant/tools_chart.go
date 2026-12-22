@@ -6,6 +6,7 @@ package assistant
 import (
 	"context"
 	"math"
+	"sort"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -216,15 +217,7 @@ func (s *Service) toolRenderChart(_ context.Context, t *turn, args map[string]an
 		series = append(series, chartSeriesItem{name: name, values: vals})
 	}
 
-	if len(labels) > maxChartPoints {
-		labels = labels[:maxChartPoints]
-		for i := range series {
-			series[i].values = series[i].values[:maxChartPoints]
-		}
-	}
-	if len(series) > maxChartSeries {
-		series = series[:maxChartSeries]
-	}
+	rawSeriesLen := len(series)
 	if chartType == "pie" {
 		series = series[:1]
 		var sum float64
@@ -236,6 +229,61 @@ func (s *Service) toolRenderChart(_ context.Context, t *turn, args map[string]an
 		}
 		if sum <= 0 {
 			return errRes("Biểu đồ tròn cần các giá trị không âm và có tổng lớn hơn 0"), nil
+		}
+	} else if len(series) > maxChartSeries {
+		series = series[:maxChartSeries]
+	}
+
+	groupedOther := 0
+	truncated := false
+	omittedPoints := 0
+	note := ""
+	if rawLen > maxChartPoints {
+		if chartType == "pie" || (chartType == "bar" && strings.TrimSpace(unit) != "%") {
+			keep := maxChartPoints - 1
+			order := make([]int, rawLen)
+			scores := make([]float64, rawLen)
+			for i := 0; i < rawLen; i++ {
+				order[i] = i
+				for _, sr := range series {
+					scores[i] += math.Abs(sr.values[i])
+				}
+			}
+			sort.SliceStable(order, func(i, j int) bool {
+				return scores[order[i]] > scores[order[j]]
+			})
+			top := order[:keep]
+			rest := order[keep:]
+			groupedOther = len(rest)
+
+			newLabels := make([]string, maxChartPoints)
+			for i, idx := range top {
+				newLabels[i] = labels[idx]
+			}
+			newLabels[keep] = "Khác (" + jsval.ToString(groupedOther) + " mục)"
+			labels = newLabels
+
+			for sIdx := range series {
+				newVals := make([]float64, maxChartPoints)
+				for i, idx := range top {
+					newVals[i] = series[sIdx].values[idx]
+				}
+				var otherSum float64
+				for _, idx := range rest {
+					otherSum += series[sIdx].values[idx]
+				}
+				newVals[keep] = otherSum
+				series[sIdx].values = newVals
+			}
+			note = "Đã gộp " + jsval.ToString(groupedOther) + " mục nhỏ hơn vào \"Khác\" (tổng đủ " + jsval.ToString(rawLen) + " mục)"
+		} else {
+			labels = labels[:maxChartPoints]
+			for i := range series {
+				series[i].values = series[i].values[:maxChartPoints]
+			}
+			truncated = true
+			omittedPoints = rawLen - maxChartPoints
+			note = "Chỉ hiển thị " + jsval.ToString(maxChartPoints) + "/" + jsval.ToString(rawLen) + " mục đầu (còn " + jsval.ToString(omittedPoints) + " mục chưa vẽ)"
 		}
 	}
 
@@ -261,15 +309,42 @@ func (s *Service) toolRenderChart(_ context.Context, t *turn, args map[string]an
 	}
 	card.Set("labels", labelOut)
 	card.Set("series", seriesOut)
+	if groupedOther > 0 {
+		card.Set("groupedOther", float64(groupedOther))
+		card.Set("totalPoints", float64(rawLen))
+	}
+	if truncated {
+		card.Set("truncated", true)
+		card.Set("totalPoints", float64(rawLen))
+		card.Set("omittedPoints", float64(omittedPoints))
+	}
+	if note != "" {
+		card.Set("note", note)
+	}
 	t.charts = append(t.charts, card)
 
-	return omap.Of(
+	res := omap.Of(
 		"ok", true,
 		"id", id,
 		"type", chartType,
 		"points", float64(len(labels)),
 		"series", float64(len(series)),
-	), nil
+	)
+	if groupedOther > 0 {
+		res.Set("groupedOther", float64(groupedOther))
+		res.Set("totalPoints", float64(rawLen))
+		res.Set("note", note)
+	}
+	if truncated {
+		res.Set("truncated", true)
+		res.Set("totalPoints", float64(rawLen))
+		res.Set("omittedPoints", float64(omittedPoints))
+		res.Set("note", note)
+	}
+	if chartType != "pie" && rawSeriesLen > len(series) {
+		res.Set("omittedSeries", float64(rawSeriesLen-len(series)))
+	}
+	return res, nil
 }
 
 // chartCards: danh sách biểu đồ thống kê trả giao diện (CHỈ trả về trình duyệt, đặt trước products / proposals).

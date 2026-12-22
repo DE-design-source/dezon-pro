@@ -84,34 +84,54 @@ registerExecutor('sp.duyet', async (t, c) => {
   /* xác nhận từng phần: biến thể cùng nhóm nằm ở dòng KHÁC chưa chọn của thẻ thì không duyệt kèm (người dùng đã bỏ chọn) */
   const chon = new Set(items.map(it => String(it.key)))
   const boQua = new Set(((((c && c.full) || {}).thucThi || {}).items || []).map(it => String(it && it.key)).filter(k => !chon.has(k)))
-  const nhom = [], da = {}
+  const nhom = [], da = {}, itemKeys = []
   for (const it of items) {
     const p = spOf(it.key)
     if (!p) return goneRes(it.ten)
     if (it.truoc && !sameVal(!!p.daDuyet, !!it.truoc.daDuyet)) return staleRes()
-    spNhomBienThe_(all, p).forEach(x => { const k = spKey_(x); if (k && !x.spChung && !da[k] && !boQua.has(k)) { da[k] = 1; nhom.push(x) } })
+    const keys = []
+    spNhomBienThe_(all, p).forEach(x => { const k = spKey_(x); if (k && !x.spChung && !boQua.has(k)) { keys.push(k); if (!da[k]) { da[k] = 1; nhom.push(x) } } })
+    itemKeys.push(keys.length ? keys : [String(it.key)])
   }
   if (!nhom.length) return { ok: false, n: 0, error: 'Sản phẩm kho chung Dezon, không đổi được trạng thái duyệt' }
   const r = await api.setSpDuyet(nhom.map(p => String(p.recordId || p.ma)), approve)
-  patchProducts(nhom.map(spKey_), x => ({ ...x, daDuyet: approve }))
-  await reloadProducts()
   const errs = (r && r.errors) || []
   if (errs.length) {
-    const errKeys = new Set(errs.map(e => String(e && e.key)))
+    await reloadProducts()
+    const errMap = new Map()
+    errs.forEach(e => { if (e && e.key != null) errMap.set(String(e.key), String(e.error || 'Lỗi')) })
+    const sentCount = nhom.length
+    const okCount = Number(r && r.ok) || 0
+    const daDungCount = Number(r && r.daDung) || 0
+    const doneCount = okCount + daDungCount
+    const failedCount = Math.max(errs.length, sentCount - doneCount)
+    const errsComplete = doneCount + errs.length >= sentCount
+    const omittedMsg = 'Không đổi được trạng thái duyệt (máy chủ chỉ trả chi tiết ' + errs.length + ' lỗi đầu)'
     const okTids = [], failedTids = [], rowErrors = {}
-    items.forEach(it => {
+    items.forEach((it, idx) => {
       const tid = it.tid != null ? String(it.tid) : ''
       if (!tid) return
-      const hit = errs.find(e => String(e && e.key) === String(it.key))
-      if (hit || errKeys.has(String(it.key))) {
+      const keys = itemKeys[idx] || [String(it.key)]
+      const hitKey = keys.find(k => errMap.has(String(k))) || (errMap.has(String(it.key)) ? String(it.key) : null)
+      if (hitKey !== null) {
         failedTids.push(tid)
-        rowErrors[tid] = hit ? String(hit.error || 'Lỗi') : 'Lỗi'
-      } else {
+        rowErrors[tid] = errMap.get(String(hitKey))
+      } else if (doneCount <= 0) {
+        failedTids.push(tid)
+        rowErrors[tid] = omittedMsg
+      } else if (errsComplete) {
         okTids.push(tid)
+      } else {
+        const allOk = keys.every(k => { const fp = spOf(k); return fp && !!fp.daDuyet === approve })
+        if (allOk) okTids.push(tid)
+        else { failedTids.push(tid); rowErrors[tid] = omittedMsg }
       }
     })
-    return { ok: false, n: Number(r && r.ok) || 0, error: errs.length + ' sản phẩm không đổi được trạng thái: ' + errs.map(e => e.key + ': ' + e.error).join(' | '), okTids, failedTids, rowErrors }
+    const extra = failedCount > errs.length ? ' (và ' + (failedCount - errs.length) + ' lỗi khác)' : ''
+    return { ok: false, n: okCount, error: failedCount + ' sản phẩm không đổi được trạng thái: ' + errs.map(e => e.key + ': ' + e.error).join(' | ') + extra, okTids, failedTids, rowErrors }
   }
+  patchProducts(nhom.map(spKey_), x => ({ ...x, daDuyet: approve }))
+  await reloadProducts()
   return { ok: true, n: items.length }
 })
 
