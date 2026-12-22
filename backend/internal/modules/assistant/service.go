@@ -26,10 +26,10 @@ const (
 	maxMessages  = 20   // tin gửi lên giữ lại (tin cuối là câu hỏi)
 	maxText      = 2000 // ký tự mỗi tin
 	maxReply     = 4000 // ký tự câu trả lời
-	maxRounds    = 4    // vòng có gọi công cụ; sau đó gọi thêm 1 lần NoTools
+	maxRounds    = 6    // vòng có gọi công cụ; sau đó gọi thêm 1 lần NoTools
 	maxCalls     = 4    // lệnh mỗi vòng
-	chatTimeout  = 70 * time.Second
-	maxOutTokens = 2048
+	chatTimeout  = 120 * time.Second
+	maxOutTokens = 4096
 	emptyReply   = "Chưa có câu trả lời, hãy hỏi lại ngắn gọn hơn."
 )
 
@@ -43,6 +43,7 @@ type AIClient interface {
 // dùng nguồn đó báo không có dữ liệu.
 type Deps struct {
 	Access       contracts.AccessChecker
+	Share        contracts.DezonShareReader         // access: cấu hình chia sẻ kho chung Dezon theo công ty phiên (nil = fail-closed với spChung)
 	Projects     contracts.ProjectViewer            // projects: 1 dự án theo quyền + dự án chia sẻ Dezon
 	ProjectList  contracts.ProjectLister            // projects: mọi dự án người hỏi được xem
 	ProjectData  contracts.ProjectDataViewer        // projects: dữ liệu phụ dự án / công ty ("__cty") theo quyền
@@ -64,6 +65,7 @@ type Deps struct {
 // Service: nghiệp vụ trợ lý Dezbot.
 type Service struct {
 	access       contracts.AccessChecker
+	share        contracts.DezonShareReader
 	projects     contracts.ProjectViewer
 	projList     contracts.ProjectLister
 	projData     contracts.ProjectDataViewer
@@ -80,6 +82,7 @@ type Service struct {
 	ai           AIClient
 	now          func() time.Time
 	lim          *limiter
+	drafts       *draftStore
 	specMu       sync.Mutex
 	specCache    map[string]*extractionSpec
 }
@@ -90,10 +93,10 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{access: d.Access, projects: d.Projects, projList: d.ProjectList, projData: d.ProjectData, editReqs: d.EditRequests,
+	return &Service{access: d.Access, share: d.Share, projects: d.Projects, projList: d.ProjectList, projData: d.ProjectData, editReqs: d.EditRequests,
 		lines: d.Lines, cover: d.Cover, purchases: d.Purchases, products: d.Products, productInfo: d.ProductInfo,
 		importDrafts: d.ImportDrafts, workItems: d.WorkItems, workHistory: d.WorkHistory, company: d.Company, ai: d.AI, now: now,
-		lim: newLimiter(d.DailyLimit)}
+		lim: newLimiter(d.DailyLimit), drafts: newDraftStore()}
 }
 
 func limitKey(a *actor.Actor) string { return jsval.ToString(a.UID) + "|" + a.U }
@@ -190,6 +193,12 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	}
 	t := &turn{s: s, a: a, tab: tab, maDA: maDA}
 	t.init(s)
+	// Đọc cấu hình chia sẻ kho chung Dezon 1 lần mỗi lượt trước mọi thao tác đổi tenant trong ctx.
+	if s.share != nil {
+		if _, err = memo(t, "dezonShare", func() (*contracts.DezonShare, error) { return s.share.ShareOf(ctx) }); err != nil {
+			return nil, err
+		}
+	}
 	if t.hid.von, err = contracts.SecureHiddenErr(s.access, ctx, a, "qs", "von"); err != nil {
 		return nil, err
 	}
@@ -221,7 +230,7 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		return nil, err
 	}
 	for round := 0; ; round++ {
-		opt := gemini.ChatOptions{MaxOutputTokens: maxOutTokens, Thinking: "low", NoTools: round == maxRounds}
+		opt := gemini.ChatOptions{MaxOutputTokens: maxOutTokens, Thinking: "medium", NoTools: round == maxRounds}
 		calls++
 		rep, err := s.ai.Chat(tctx, "", system, hist, tools, opt)
 		if err != nil {

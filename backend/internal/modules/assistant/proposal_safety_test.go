@@ -172,7 +172,7 @@ func propLeaks(n string) (es []string, nc int) {
 			for _, c := range tn.propCards() {
 				nc++
 				m := c.(*omap.Map)
-				if jsval.ToNumber(m.Val("soDong")) > maxPropRows || m.Val("thucThi") == nil ||
+				if jsval.ToNumber(m.Val("soDong")) > float64(maxRowsOf(jsval.S(m.Val("thaoTac")))) || m.Val("thucThi") == nil ||
 					(m.Val("thaoTac") == "xoa" && m.Val("nguyHiem") != true) {
 					es = append(es, n+": thẻ không hợp lệ "+mustJSON(m))
 				}

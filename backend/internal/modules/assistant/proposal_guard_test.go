@@ -27,7 +27,7 @@ var readOnlyMethods = map[string]bool{
 	"GetLinesFor": true, "GetCoverOrInitFor": true, "PurchaseOrdersFor": true, "ProposalsFor": true, "GetProductsFor": true,
 	"GetDbProductFor": true, "GetComboFor": true, "GetBienTheFor": true, "GetProductHistoryFor": true, "GetImportDraft": true,
 	"CtListFor": true, "CtGetHistoryFor": true, "GetCongTy": true, "HetHan": true, "Model": true, "Chat": true,
-	"SpPerms": true, "SpApprovalRights": true,
+	"SpPerms": true, "SpApprovalRights": true, "ShareOf": true,
 }
 
 func proposeNames() []string {

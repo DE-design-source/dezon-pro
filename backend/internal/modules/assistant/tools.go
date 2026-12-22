@@ -57,9 +57,14 @@ func init() {
 			return t.s.toolLineSummary(ctx, t, args)
 		}})
 	register(toolSpec{Name: "searchProducts", Tabs: []string{"sanpham"},
-		Desc: "Tìm / liệt kê sản phẩm trong danh mục của công ty theo tên / mã / thương hiệu / hạng mục / nhà cung cấp / trạng thái duyệt. Cần ít nhất 1 điều kiện. Không dùng để đếm: đếm, thống kê dùng productStats.",
+		Desc: "Tìm / liệt kê sản phẩm trong danh mục của công ty theo tên / mã / thương hiệu / ngành / hạng mục / nhà cung cấp / khoảng giá / trạng thái duyệt. Cần ít nhất 1 điều kiện. Không dùng để đếm: đếm, thống kê dùng productStats.",
 		Params: obj(nil, map[string]*gemini.Schema{
-			"q": str("Từ khoá tìm (mã, tên, thương hiệu, hạng mục, nhà cung cấp, mô tả)"), "hangMuc": str(hangMucDesc), "ncc": str("Nhà cung cấp"),
+			"q": str("Từ khoá tìm (mã, tên, thương hiệu, hạng mục, nhà cung cấp, mô tả)"), "hangMuc": str(hangMucDesc),
+			"nganh":          str("Ngành: vs, son2 (Sơn nước), den, ct (Công tắc - ổ cắm), cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) (hoặc tên hạng mục)"),
+			"thuongHieu":     str("Thương hiệu cần lọc"),
+			"ncc":            str("Nhà cung cấp"),
+			"giaTu":          {Type: gemini.TypeNumber, Description: "Giá bán lẻ tối thiểu (VND)"},
+			"giaDen":         {Type: gemini.TypeNumber, Description: "Giá bán lẻ tối đa (VND)"},
 			"trangThaiDuyet": duyetSchema(), "limit": integer("Số sản phẩm tối đa, 1-20, mặc định 10")}),
 		Run: func(ctx context.Context, t *turn, args map[string]any) (any, error) {
 			return t.s.toolSearchProducts(ctx, t, args)
@@ -301,12 +306,26 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		return errRes(noSpTab), nil
 	}
 	dn := s.spDenied(ctx, t)
-	f, msg := readSpFilter(map[string]any{"q": args["q"], "hangMuc": args["hangMuc"], "ncc": args["ncc"], "trangThaiDuyet": args["trangThaiDuyet"]}, dn)
+	f, msg := readSpFilter(map[string]any{
+		"q": args["q"], "hangMuc": args["hangMuc"], "nganh": args["nganh"],
+		"thuongHieu": args["thuongHieu"], "ncc": args["ncc"], "trangThaiDuyet": args["trangThaiDuyet"],
+	}, dn)
 	if msg != "" {
 		return errRes(msg), nil
 	}
-	if f.empty() {
+	giaTu, hasGiaTu := num(args["giaTu"])
+	giaDen, hasGiaDen := num(args["giaDen"])
+	if (hasGiaTu && giaTu < 0) || (hasGiaDen && giaDen < 0) || (hasGiaTu && hasGiaDen && giaTu > giaDen) {
+		return errRes("Khoảng giá không hợp lệ"), nil
+	}
+	hasGia := hasGiaTu || hasGiaDen
+	if f.empty() && !hasGia {
 		return errRes("Thiếu từ khoá tìm"), nil
+	}
+	pp := pdPrices(ctx, t)
+	showBanLe, showCk, showDaiLy := pp.banLe, pp.ck, pp.daiLy
+	if hasGia && !showBanLe {
+		return errRes("Bạn không có quyền xem giá bán lẻ nên không lọc theo khoảng giá được"), nil
 	}
 	limit := argInt(args, "limit", 10, 1, 20)
 	rows, err := s.spRows(ctx, t)
@@ -314,8 +333,6 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		return nil, err
 	}
 	f.resolve(rows, dn)
-	pp := pdPrices(ctx, t)
-	showBanLe, showCk, showDaiLy := pp.banLe, pp.ck, pp.daiLy
 	list, total := []any{}, 0
 	for _, r := range rows {
 		p := jsval.AsMap(r)
@@ -325,11 +342,25 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		if ok, _ := f.match(p, dn); !ok {
 			continue
 		}
+		an := anSet(p)
+		if hasGia {
+			if an["giaBanLe"] {
+				continue
+			}
+			if lv, err := dezonBocLevel(ctx, t, p); err != nil {
+				return nil, err
+			} else if lv != "price" {
+				continue
+			}
+			le, okLe := num(p.Val("giaBanLe"))
+			if !okLe || le <= 0 || (hasGiaTu && le < giaTu) || (hasGiaDen && le > giaDen) {
+				continue
+			}
+		}
 		total++
 		if len(list) >= limit {
 			continue
 		}
-		an := anSet(p)
 		o := omap.New()
 		for _, k := range []string{"ma", "ten", "hangMuc", "nhom", "thuongHieu", "ncc", "dvt", "moTa", "kichThuoc", "tinhNang", "baoHanh"} {
 			if !dn[k] {
