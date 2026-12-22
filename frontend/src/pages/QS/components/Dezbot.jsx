@@ -343,7 +343,22 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         }
         addAct(g, p, true, r.msg ? r.msg.charAt(0).toLowerCase() + r.msg.slice(1) : 'đã ghi ' + r.n + ' mục', part ? dts : null, actMeta)
       } else {
-        if (part) setRows({ st: 'loi', msg: r.error }); else set({ st: 'loi', msg: r.error })
+        if (part && Array.isArray(r.okTids) && r.okTids.length > 0) {
+          const okSet = new Set(r.okTids.map(String))
+          const okTargets = extractProposalTargets(p, r.okTids, r, getState())
+          upd(cur => {
+            const rows = { ...(cur.rows || {}) }
+            part.forEach(t => {
+              if (okSet.has(String(t))) {
+                const tgt = targetForRow(okTargets, t)
+                rows[t] = tgt ? { st: 'xong', msg: 'Đã ghi', target: tgt } : { st: 'xong', msg: 'Đã ghi' }
+              } else {
+                rows[t] = { st: 'loi', msg: (r.rowErrors && r.rowErrors[t]) || r.error }
+              }
+            })
+            return ids.every(t => rows[t] && rows[t].st === 'xong') ? { st: 'xong', msg: 'Đã ghi hết ' + ids.length + ' đối tượng', rows } : { ...cur, rows }
+          })
+        } else if (part) setRows({ st: 'loi', msg: r.error }); else set({ st: 'loi', msg: r.error })
         qsToast(r.error)   // câu tổng kết của hàm ghi có thể đã đè câu lỗi máy chủ trên màn hình
         addAct(g, p, false, (r.stale ? 'không ghi vì dữ liệu đã đổi: ' : 'lỗi, chưa ghi: ') + r.error, part ? dts : null)
       }

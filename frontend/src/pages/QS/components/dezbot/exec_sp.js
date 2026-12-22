@@ -40,15 +40,21 @@ registerExecutor('sp.sua', async t => {
     if ((e.fields || []).some(f => !sameVal(curVal(p, f), f.truoc))) return staleRes()
   }
   let n = 0
-  const errs = [], undo = []
+  const errs = [], undo = [], okTids = [], failedTids = [], rowErrors = {}
   for (const e of edits) {
     const p = spOf(e.key)
+    const tid = e.tid != null ? String(e.tid) : ''
     const d = { 'MÃ SẢN PHẨM': p.ma }
     ;(e.fields || []).forEach(f => { d[f.lark] = sendVal(f) })
     try {
       const key = String(p.recordId || p.ma)
       const res = await api.updateDbProductTracked(key, d)
-      if (res && res.updated === false) { errs.push((p.ten || p.ma) + ': máy chủ báo không có gì thay đổi nên chưa lưu'); continue }
+      if (res && res.updated === false) {
+        const msg = (p.ten || p.ma) + ': máy chủ báo không có gì thay đổi nên chưa lưu'
+        errs.push(msg)
+        if (tid) { failedTids.push(tid); rowErrors[tid] = msg }
+        continue
+      }
       ;(e.fields || []).forEach(f => undo.push({ key, ma: p.ma, lark: f.lark, col: f.col, old: spEditRaw_(p, f.col) }))
       const daDuyetLai = !!(res && res.daDuyet === false && p.daDuyet)   // sửa nội dung -> phải duyệt lại
       patchProducts([spKey_(p)], x => {
@@ -58,10 +64,17 @@ registerExecutor('sp.sua', async t => {
         return q
       })
       n++
-    } catch (er) { errs.push((p.ten || p.ma) + ': ' + errMsg(er)) }
+      if (tid) okTids.push(tid)
+    } catch (er) {
+      const msg = (p.ten || p.ma) + ': ' + errMsg(er)
+      errs.push(msg)
+      if (tid) { failedTids.push(tid); rowErrors[tid] = msg }
+    }
   }
   spUndoPush_(undo, 'Dezbot sửa ' + n + ' sản phẩm')
-  return errs.length ? { ok: false, n, error: 'Ghi được ' + n + '/' + edits.length + ' sản phẩm. Lỗi: ' + errs.join(' | ') } : { ok: true, n }
+  return errs.length
+    ? { ok: false, n, error: 'Ghi được ' + n + '/' + edits.length + ' sản phẩm. Lỗi: ' + errs.join(' | '), okTids, failedTids, rowErrors }
+    : { ok: true, n }
 })
 
 registerExecutor('sp.duyet', async (t, c) => {
@@ -84,7 +97,20 @@ registerExecutor('sp.duyet', async (t, c) => {
   await reloadProducts()
   const errs = (r && r.errors) || []
   if (errs.length) {
-    return { ok: false, n: Number(r && r.ok) || 0, error: errs.length + ' sản phẩm không đổi được trạng thái: ' + errs.map(e => e.key + ': ' + e.error).join(' | ') }
+    const errKeys = new Set(errs.map(e => String(e && e.key)))
+    const okTids = [], failedTids = [], rowErrors = {}
+    items.forEach(it => {
+      const tid = it.tid != null ? String(it.tid) : ''
+      if (!tid) return
+      const hit = errs.find(e => String(e && e.key) === String(it.key))
+      if (hit || errKeys.has(String(it.key))) {
+        failedTids.push(tid)
+        rowErrors[tid] = hit ? String(hit.error || 'Lỗi') : 'Lỗi'
+      } else {
+        okTids.push(tid)
+      }
+    })
+    return { ok: false, n: Number(r && r.ok) || 0, error: errs.length + ' sản phẩm không đổi được trạng thái: ' + errs.map(e => e.key + ': ' + e.error).join(' | '), okTids, failedTids, rowErrors }
   }
   return { ok: true, n: items.length }
 })
@@ -99,19 +125,29 @@ registerExecutor('sp.xoa', async t => {
     const p = spOf(it.key)
     if (!p) return goneRes(it.ten)
     if (p.spChung) return { ok: false, n: 0, error: 'Sản phẩm "' + (p.ten || p.ma) + '" thuộc kho chung Dezon, không xoá được' }
-    prods.push(p)
+    prods.push({ p, tid: it.tid != null ? String(it.tid) : '' })
   }
   if (t.mode === 'yeuCau') {
     const lyDo = [...String(t.lyDo || '')].slice(0, LY_DO_MAX).join('')
-    const r = await api.requestDeleteProducts(prods.map(p => ({ maSP: p.ma || spKey_(p), id: p.recordId || '', ten: p.ten || '' })), lyDo)
+    const r = await api.requestDeleteProducts(prods.map(({ p }) => ({ maSP: p.ma || spKey_(p), id: p.recordId || '', ten: p.ten || '' })), lyDo)
     refreshNotifCount()
     return { ok: true, n: (r && r.count) != null ? Number(r.count) : prods.length }
   }
   let n = 0
-  const errs = []
-  for (const p of prods) {
-    try { await api.deleteDbProduct(String(p.recordId || p.ma)); n++ } catch (e) { errs.push((p.ten || p.ma) + ': ' + errMsg(e)) }
+  const errs = [], okTids = [], failedTids = [], rowErrors = {}
+  for (const { p, tid } of prods) {
+    try {
+      await api.deleteDbProduct(String(p.recordId || p.ma))
+      n++
+      if (tid) okTids.push(tid)
+    } catch (e) {
+      const msg = (p.ten || p.ma) + ': ' + errMsg(e)
+      errs.push(msg)
+      if (tid) { failedTids.push(tid); rowErrors[tid] = msg }
+    }
   }
   await reloadProducts()
-  return errs.length ? { ok: false, n, error: 'Đã xoá ' + n + '/' + prods.length + ' sản phẩm. Lỗi: ' + errs.join(' | ') } : { ok: true, n }
+  return errs.length
+    ? { ok: false, n, error: 'Đã xoá ' + n + '/' + prods.length + ' sản phẩm. Lỗi: ' + errs.join(' | '), okTids, failedTids, rowErrors }
+    : { ok: true, n }
 })

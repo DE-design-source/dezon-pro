@@ -22,7 +22,17 @@ export async function runProposal(p, ctx, tids) {
   }
   try {
     const r = (await fn(t, { ...c, proposal: Array.isArray(tids) ? { ...p, thucThi: t } : p, full: p })) || {}
-    return { ok: !!r.ok, n: Number(r.n) || 0, error: r.ok ? '' : String(r.error || 'Không ghi được'), stale: !!r.stale, msg: r.ok ? String(r.msg || '') : '', meta: r.ok && r.meta ? r.meta : undefined }
+    return {
+      ok: !!r.ok,
+      n: Number(r.n) || 0,
+      error: r.ok ? '' : String(r.error || 'Không ghi được'),
+      stale: !!r.stale,
+      msg: r.ok ? String(r.msg || '') : '',
+      meta: r.ok && r.meta ? r.meta : undefined,
+      ...(Array.isArray(r.okTids) ? { okTids: r.okTids } : {}),
+      ...(Array.isArray(r.failedTids) ? { failedTids: r.failedTids } : {}),
+      ...(r.rowErrors ? { rowErrors: r.rowErrors } : {}),
+    }
   } catch (e) {
     return { ok: false, n: 0, error: String((e && e.message) || e || 'Không ghi được') }
   }
