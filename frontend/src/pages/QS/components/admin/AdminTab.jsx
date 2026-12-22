@@ -4,44 +4,32 @@ import { isAbort } from '../../api/http'
 import { money } from '../../lib/format'
 import { useQs } from '../../state/QsData'
 import { useQsSession } from '../../session/QsSession'
-import { GRANT_TABS as PERM_TABS, refreshNotifCount, setCongTyLocal } from '../../state/store'
+import { getState, refreshNotifCount, setCongTyLocal, setState } from '../../state/store'
 import { qsToast, qsConfirm, qsAsk, qsAlert } from '../common/dialogs'
 import QsIcon from '../common/QsIcon'
 import UserModal from './UserModal'
 import AppointModal from './AppointModal'
-import UserDetail, { SUB_LBL } from './UserDetail'
-import UserColPicker from './UserColPicker'
+import UsersCard, { Card, Stats, QSA_EXPAND, hrPosOf, userActs } from './UsersCard'
 import { CoPicker, CoScope } from './CoScope'
 import ModDlg from '../congty/ModDlg'
 import ProductThumb from '../common/ProductThumb'
-import StatusView from '../common/StatusView'
 import { mediaUrl } from '../../api/files'
 
-/* Cột bảng Tài khoản: [key, nhãn, luôn hiện]. Cột chọn được nhớ theo trình duyệt (localStorage) */
-const UCOLS = [['user', 'Tên đăng nhập', true], ['hoTen', 'Họ tên'], ['role', 'Vai trò'], ['perms', 'Quyền truy cập'], ['apt', 'Bổ nhiệm'],
-  ['ct', 'Công ty'], ['st', 'Trạng thái'], ['last', 'Đăng nhập gần nhất'], ['act', 'Thao tác', true]]
-const UCOL_KEY = 'qsa.users.cols'
-const UCOL_PRESETS = [['Đầy đủ', UCOLS.map(c => c[0])], ['Cơ bản', ['user', 'hoTen', 'role', 'ct', 'st', 'act']], ['Gọn', ['user', 'hoTen', 'st', 'act']]]
 const LOG_CAP = 1000   // máy chủ trả tối đa 1000 mục nhật ký 1 lần (users.auditLimit)
-/* Duyệt SP / NCC lên kho Dezon: lỗi tải 1 nguồn chỉ hỏng khối của nó ({err}), không chặn 3 khối yêu cầu cũ */
-const rvSoft = e => { if (isAbort(e)) throw e; return { err: (e && e.message) || 'Không tải được' } }
-const rvItems = x => (x && Array.isArray(x.items) ? x.items : [])
-const rvPend = x => rvItems(x).filter(r => r.trangThai === 'cho').length
-function readUCols() {
-  try { const a = JSON.parse(localStorage.getItem(UCOL_KEY) || 'null'); if (Array.isArray(a)) return new Set(a) } catch (e) { /* bỏ qua */ }
-  return new Set(UCOLS.map(c => c[0]))
-}
 import * as hrApi from '../../../ChamCong/api'
 import { anTong_ } from '../../lib/purchase'
 import CompanyCard from './CompanyCard'
 import PurDetail from './PurDetail'
 import DxDetail from './DxDetail'
+import ProjectReviewCard from './ProjectReviewCard'
+import { RqItem, RvBody, RvBy, rvItems, rvPend, rvSoft, rvSoftNew, rvSt } from './ReviewRow'
 import {
-  admActionLabel_, fmtDateTime_, PUR_CLS, DRQ_LBL, roleLbl_, roleCls_, DX_TEN_, DX_ICO_, dxStatusCls_, LY_DO_MAX,
+  admActionLabel_, fmtDateTime_, PUR_CLS, DRQ_LBL, DX_TEN_, DX_ICO_, dxStatusCls_, LY_DO_MAX,
 } from './adminUtil'
 import './admin.css'
 
-/* Tab Admin — tài khoản trong công ty, phân quyền, duyệt yêu cầu xoá SP / đơn mua hàng / đề xuất, nhật ký.
+/* Mục Công ty của quản trị công ty / Admin phụ / Mod (Cài đặt) — thông tin công ty, tài khoản, phân quyền;
+   mục Yêu cầu, Nhật ký: duyệt yêu cầu xoá SP / đơn mua hàng / đề xuất, nhật ký.
    Port PUB/admin.js (renderAdmin 5-15, admStats_ 16-26, rqItem_ 27-34, admUsersCard_ 37-64, admPurCard_ 114-133,
    admReqCard_/drqResolve 134-155, admLogCard_ 156-159, admResetPw/admToggleActive/admDelete 273-278)
    + admDxCard_/dxResolve PUB/muahang.js:359-391.
@@ -74,17 +62,18 @@ export default function AdminTab({ view = 'admin' }) {
     Promise.all(view === 'nhatky'
       ? [api.getAuditLog(300, sig, selCo)]
       : [api.listDeleteRequests(sig, selCo), api.listPurchaseRequests(sig, selCo), api.listDeXuat(undefined, sig, selCo).catch(e => { if (isAbort(e)) throw e; return [] }),
-        api.listProductReviews(sig, selCo).catch(rvSoft), api.listSupplierReviews(sig, selCo).catch(rvSoft)])
+        api.listProductReviews(sig, selCo).catch(rvSoft), api.listSupplierReviews(sig, selCo).catch(rvSoft),
+        api.listProjectReviews(sig, selCo).catch(rvSoftNew)])
       .then(r => {
         if (sig.aborted) return
         setSc({ phase: 'ready', co: selCo, view, err: '', d: view === 'nhatky' ? { logs: r[0] || [] }
-          : { reqs: r[0] || [], purs: r[1] || [], dxs: r[2] || [], spr: r[3] || null, ncr: r[4] || null } })
+          : { reqs: r[0] || [], purs: r[1] || [], dxs: r[2] || [], spr: r[3] || null, ncr: r[4] || null, dar: r[5] || null } })
       }, e => { if (!isAbort(e) && !sig.aborted) setSc({ phase: 'error', co: selCo, view, d: null, err: e.message }) })
     return () => ac.abort()
   }, [vis, isSuper, viewAs, coView, selCo, view, reloadN, seq])
   const scopeCt = isSuper && !viewAs && coView && selCo ? selCo : undefined
   /* Số liệu trên thẻ chọn công ty: mỗi công ty 1 lượt tải theo x-view-company.
-     Yêu cầu: {pend, total} (xoá SP + đơn mua + đề xuất + SP / NCC chờ duyệt lên kho Dezon); Nhật ký: {logs} (tối đa LOG_CAP mục, đủ thì hiện "LOG_CAP+") */
+     Yêu cầu: {pend, total} (xoá SP + đơn mua + đề xuất + SP / NCC chờ duyệt lên kho Dezon + dự án chờ lên Danh sách dự án); Nhật ký: {logs} (tối đa LOG_CAP mục, đủ thì hiện "LOG_CAP+") */
   const [coCnt, setCoCnt] = useState({ view: '', m: {} })
   const ctsKey = st.d && st.d.cts ? st.d.cts.map(c => c.id).join(',') : ''
   useEffect(() => {
@@ -96,12 +85,13 @@ export default function AdminTab({ view = 'admin' }) {
       const p = view === 'nhatky'
         ? api.getAuditLog(LOG_CAP, sig, id).then(l => ({ logs: (l || []).length }))
         : Promise.all([api.listDeleteRequests(sig, id), api.listPurchaseRequests(sig, id), api.listDeXuat(undefined, sig, id).catch(e => { if (isAbort(e)) throw e; return [] }),
-          api.listProductReviews(sig, id).catch(rvSoft), api.listSupplierReviews(sig, id).catch(rvSoft)])
+          api.listProductReviews(sig, id).catch(rvSoft), api.listSupplierReviews(sig, id).catch(rvSoft),
+          api.listProjectReviews(sig, id).catch(rvSoftNew)])
           .then(r => {
             const a = r[0] || [], b = r[1] || [], c = r[2] || []
             return { pend: a.filter(x => x.status === 'pending').length + b.filter(x => x.status === 'Chờ duyệt').length + c.filter(x => x.status === 'Chờ duyệt').length
-                + rvPend(r[3]) + rvPend(r[4]),
-              total: a.length + b.length + c.length + rvItems(r[3]).length + rvItems(r[4]).length }
+                + rvPend(r[3]) + rvPend(r[4]) + rvPend(r[5]),
+              total: a.length + b.length + c.length + rvItems(r[3]).length + rvItems(r[4]).length + rvItems(r[5]).length }
           })
       p.then(v => { if (!sig.aborted) setCoCnt(s => ({ view, m: { ...(s.view === view ? s.m : {}), [id]: v } })) },
         e => { if (!isAbort(e) && !sig.aborted) setCoCnt(s => ({ view, m: { ...(s.view === view ? s.m : {}), [id]: { err: 1 } } })) })
@@ -132,17 +122,14 @@ export default function AdminTab({ view = 'admin' }) {
     let off = false
     hrApi.load().then(st => {
       if (off) return
-      const un = {}; (st.units || []).forEach(u => { un[u.key] = u.name || u.label })
-      const m = {}
-      ;(st.employees || []).forEach(e => { if (e.userId) m[e.userId] = { unit: un[e.dept] || e.dept || '', position: e.position || '', head: !!(st.heads && String(st.heads[e.dept]) === String(e.id)) } })
-      setHrPos(m)
+      setHrPos(hrPosOf(st))
     }, () => { if (!off) setHrPos(null) })
     return () => { off = true }
   }, [vis, isAdmin, reloadN, viewAs, congTy && congTy.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const [purCode, setPurCode] = useState('')
   const [dxMa, setDxMa] = useState('')
   const pendingHl = useRef(null)
-  const pendingCard = useRef(null)   // khối cần mở + cuộn tới khi đến từ thông báo ('sprv' | 'nccrv')
+  const pendingCard = useRef(null)   // khối cần mở + cuộn tới khi đến từ thông báo ('sprv' | 'nccrv' | 'darv')
   const bodyRef = useRef(null)
 
   useEffect(() => {
@@ -163,7 +150,7 @@ export default function AdminTab({ view = 'admin' }) {
         const users = await api.adminListUsers(sig)
         const rights = await api.getSpApprovalRights(sig).catch(e => { if (isAbort(e)) throw e; return null })
         return { users: users || [], reqs: [], purs: [], logs: [], dxs: [], cts: [], approvers: {},
-          spr: { items: [], duyet: false }, ncr: { items: [], duyet: false },
+          spr: { items: [], duyet: false }, ncr: { items: [], duyet: false }, dar: { items: [], duyet: false },
           rights: rights ? { duyet: !!rights.duyet, giaoDuyet: !!rights.giaoDuyet } : { duyet: false, giaoDuyet: false } }
       }
       const [users, reqs, purs, logs] = await Promise.all([
@@ -175,14 +162,14 @@ export default function AdminTab({ view = 'admin' }) {
       // Duyệt sản phẩm theo phân cấp (M14.6): admin được giao duyệt {userId: bool} + quyền của tài khoản đang đăng nhập.
       // Lỗi 2 mục này không chặn cả trang (máy chủ cũ chưa có route): coi như chưa giao
       const soft = e => { if (isAbort(e)) throw e; return null }
-      // SP / NCC chờ duyệt lên kho Dezon: lỗi chỉ hiện ở khối tương ứng (rvSoft)
-      const [apv, rights, spr, ncr] = await Promise.all([api.listProductApprovers(sig).catch(soft), api.getSpApprovalRights(sig).catch(soft),
-        api.listProductReviews(sig).catch(rvSoft), api.listSupplierReviews(sig).catch(rvSoft)])
+      // SP / NCC / dự án chờ duyệt: lỗi chỉ hiện ở khối tương ứng (rvSoft)
+      const [apv, rights, spr, ncr, dar] = await Promise.all([api.listProductApprovers(sig).catch(soft), api.getSpApprovalRights(sig).catch(soft),
+        api.listProductReviews(sig).catch(rvSoft), api.listSupplierReviews(sig).catch(rvSoft), api.listProjectReviews(sig).catch(rvSoftNew)])
       const approvers = {}
       ;(apv || []).forEach(a => { if (a && a.id != null) approvers[String(a.id)] = !!a.duocDuyetSp })
       let cts = []
       if (isSuper) { try { cts = (await api.listCongTy(sig)) || [] } catch (e) { if (isAbort(e)) throw e; cts = []; if (!sig.aborted) qsToast('Lỗi tải danh sách công ty: ' + e.message) } }
-      return { users: users || [], reqs: reqs || [], purs: purs || [], logs: logs || [], dxs, cts, approvers, spr, ncr,
+      return { users: users || [], reqs: reqs || [], purs: purs || [], logs: logs || [], dxs, cts, approvers, spr, ncr, dar,
         rights: rights ? { duyet: !!rights.duyet, giaoDuyet: !!rights.giaoDuyet } : { duyet: isSuper, giaoDuyet: isSuper } }
     })().then(d => {
       if (sig.aborted) return
@@ -211,7 +198,7 @@ export default function AdminTab({ view = 'admin' }) {
     return () => { clearTimeout(t0); clearTimeout(t); el.classList.remove('qsa-flash') }
   }, [st])
 
-  /* Thông báo SP / NCC chờ duyệt: mở khối (nếu đang thu gọn) rồi cuộn tới */
+  /* Thông báo SP / NCC / dự án chờ duyệt: mở khối (nếu đang thu gọn) rồi cuộn tới */
   useEffect(() => {
     if (st.phase !== 'ready' || pendingCard.current == null || !bodyRef.current) return undefined
     const el = bodyRef.current.querySelector('[data-card="' + CSS.escape(pendingCard.current) + '"]')
@@ -292,12 +279,13 @@ export default function AdminTab({ view = 'admin' }) {
       reloadProducts().catch(e => qsToast('Lỗi tải lại danh sách sản phẩm: ' + e.message))
     } catch (e) { qsToast('Lỗi: ' + e.message) }
   }
-  async function askRejectNote(title) {
+  /* o: ghi đè chữ của hộp (vd gỡ dự án khỏi danh sách) */
+  async function askRejectNote(title, o) {
     let note = ''
     for (;;) {
       note = await qsAsk({
         title, note: 'Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho người tạo để sửa lại.',
-        label: 'Lý do từ chối', value: note, placeholder: 'VD: thiếu ảnh, sai thương hiệu', required: true, confirmText: 'Từ chối',
+        label: 'Lý do từ chối', placeholder: 'VD: thiếu ảnh, sai thương hiệu', required: true, confirmText: 'Từ chối', ...o, value: note,
       })
       if (note == null) return null
       note = String(note).trim()
@@ -321,19 +309,32 @@ export default function AdminTab({ view = 'admin' }) {
       qsToast(approve ? ('Đã duyệt nhà cung cấp ' + ten + ' lên kho Dezon') : ('Đã từ chối nhà cung cấp ' + ten)); reload(); refreshNotifCount()
     }, e => qsToast('Lỗi: ' + e.message))
   }
-  async function admResetPw(id) {
-    const np = await qsAsk({ title: 'Đặt lại mật khẩu', label: 'Mật khẩu mới (≥4 ký tự)', type: 'password', confirmText: 'Đặt lại' })
-    if (!np) return
-    if (String(np).length < 4) { qsToast('Mật khẩu phải từ 4 ký tự'); return }
-    api.adminSetPassword(id, np).then(() => qsToast('Đã đặt lại mật khẩu'), e => qsToast('Lỗi: ' + e.message))
+  /* Dự án lên Danh sách dự án (N63, chỉ super): approve = false với dự án đã duyệt là gỡ khỏi danh sách */
+  async function daRevResolve(r, approve) {
+    const ten = r.ten || r.maDA, go = r.trangThai === 'daDuyet'
+    let note = ''
+    if (!approve) {
+      note = await (go
+        ? askRejectNote('Gỡ dự án "' + ten + '" khỏi Danh sách dự án?', { label: 'Lý do gỡ', placeholder: 'VD: ảnh chưa đúng dự án', confirmText: 'Gỡ khỏi danh sách',
+          note: 'Các công ty khác sẽ không còn thấy dự án này. Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho người gửi.' })
+        : askRejectNote('Từ chối dự án "' + ten + '"?', { placeholder: 'VD: thiếu ảnh, thiếu khu vực',
+          note: 'Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho người gửi để sửa lại.' }))
+      if (note == null) return
+    }
+    return api.resolveProjectReview(r.maDA, approve, note, scopeCt).then(() => {
+      qsToast(approve ? ('Đã duyệt dự án ' + ten + ' lên Danh sách dự án') : go ? ('Đã gỡ dự án ' + ten + ' khỏi Danh sách dự án') : ('Đã từ chối dự án ' + ten))
+      reload(); refreshNotifCount()
+      // không dùng reloadProjects của store: hàm đó báo tab đang mở (chính tab này) tải lại thêm 1 lượt
+      api.getProjects().then(ps => {
+        const cur = getState().cur
+        setState({ projects: ps || [], cur: (cur && (ps || []).find(p => p.maDA === cur.maDA)) || cur })
+      }).catch(e => qsToast('Lỗi tải lại danh sách dự án: ' + e.message))
+    }, e => {
+      qsToast('Lỗi: ' + e.message)
+      if (e.status === 409) reload()   // người khác vừa xử lý: nạp lại trạng thái
+    })
   }
-  function admToggleActive(id, active) {
-    api.adminSetActive(id, active).then(() => { qsToast(active ? 'Đã mở khóa' : 'Đã khóa'); reload() }, e => qsToast('Lỗi: ' + e.message))
-  }
-  async function admDelete(u) {
-    if (!await qsConfirm('Xóa tài khoản "' + (u ? u.username : '') + '"? Không thể hoàn tác.')) return
-    api.adminDeleteUser(u.id).then(() => { qsToast('Đã xóa'); reload() }, e => qsToast('Lỗi: ' + e.message))
-  }
+  const uActs = userActs(undefined, reload)
 
   const d = st.d
   // Tài khoản công ty (không gồm super). Super đang xem 1 công ty (viewAs) chỉ thấy tài khoản của công ty đó;
@@ -370,6 +371,7 @@ export default function AdminTab({ view = 'admin' }) {
           {head}
           <SpRevCard data={src.spr} byU={byK('nguoiTao')} onApprove={spRevApprove} onReject={spRevReject} onRetry={reload} />
           <NccRevCard data={src.ncr} byU={byK('nguoiGui')} onResolve={nccRevResolve} onRetry={reload} />
+          <ProjectReviewCard data={src.dar} byU={byK('nguoiGui')} onResolve={daRevResolve} onRetry={reload} />
           <ReqCard reqs={src.reqs.filter(byU)} onResolve={drqResolve} />
           <PurCard purs={src.purs.filter(byU)} onOpen={setPurCode} onResolve={purResolve} />
           <DxCard dxs={src.dxs.filter(byU)} onOpen={setDxMa} onResolve={dxResolve} />
@@ -385,7 +387,7 @@ export default function AdminTab({ view = 'admin' }) {
         ) : null}
         <UsersCard meId={me && me.id} mePerms={(me && me.perms) || []} users={coUsers} isSuper={isSuper} isMod={isMod} isSubAdmin={isSubAdmin} cts={d.cts} approvers={d.approvers} hrPos={hrPos} hrCt={(congTy && congTy.id) || (me && me.congTyId) || ''} onAppoint={setAptUser}
           onCreate={() => setUserDlg({ user: null })} onCreateMod={isMod ? openModDlg : null} modBusy={modLoad} onEdit={(u, back) => setUserDlg({ user: u, back })}
-          onResetPw={admResetPw} onToggle={admToggleActive} onDelete={admDelete} />
+          onResetPw={uActs.resetPw} onToggle={uActs.toggle} onDelete={uActs.del} />
       </>
     )
   }
@@ -393,7 +395,7 @@ export default function AdminTab({ view = 'admin' }) {
   const defaultCt = (congTy && congTy.id) || (me && me.congTyId) || ''
   return (
     <div className="qsa-root" ref={bodyRef}>
-      <div className="qsa-hd"><h2>{view === 'nhatky' ? 'Nhật ký hoạt động' : view === 'yeucau' ? 'Yêu cầu — Duyệt sản phẩm, nhà cung cấp, xóa sản phẩm, mua hàng & đề xuất' :<>Quản trị — Tài khoản &amp; phân quyền</>}</h2>
+      <div className="qsa-hd"><h2>{view === 'nhatky' ? 'Nhật ký hoạt động' : view === 'yeucau' ? 'Yêu cầu — Duyệt sản phẩm, nhà cung cấp, dự án, xóa sản phẩm, mua hàng & đề xuất' : usersOnly ? 'Công ty — Người dùng' : 'Công ty — Thông tin & người dùng'}</h2>
         {view === 'admin' ? <span className="qsa-hd-note">{isSubAdmin ? 'Admin phụ chỉ tạo và phân quyền tài khoản nhân viên, trong phạm vi quyền của mình.'
           : isMod ? 'Mod tạo và phân quyền tài khoản Admin, Nhân viên ở công ty đang làm việc; tạo Mod khác trong các công ty mình được giao.'
             : 'Admin quản lý tài khoản doanh nghiệp, tạo và phân quyền tài khoản trong công ty · Nhân viên không mở được trang này.'}</span> : null}</div>
@@ -421,196 +423,6 @@ function useQsData() {
   const q = useQs()
   const s = useQsSession()
   return { ...q, congTy: s.congTy }
-}
-
-function Stats({ d, nUsers, usersOnly = false }) {
-  const pendDel = d.reqs.filter(r => r.status === 'pending').length
-  const pendPur = d.purs.filter(r => r.status === 'Chờ duyệt').length
-  const pendDx = d.dxs.filter(r => r.status === 'Chờ duyệt').length
-  const tile = (ic, val, label, warn) => (
-    <div className={`qsa-stat${warn && val ? ' warn' : ''}`}>
-      <span className="qsa-stat-ic"><QsIcon name={ic} size={18} /></span>
-      <div><div className="qsa-stat-v">{val}</div><div className="qsa-stat-l">{label}</div></div>
-    </div>
-  )
-  return (
-    <div className="qsa-stats">
-      {tile('lock', nUsers, 'Tài khoản', false)}
-      {/* Admin (subadmin) không duyệt yêu cầu / đơn / đề xuất: chỉ ô Tài khoản */}
-      {usersOnly ? null : <>
-        {tile('trash', pendDel, 'Yêu cầu xóa chờ duyệt', true)}
-        {tile('cart', pendPur, 'Đơn mua hàng chờ duyệt', true)}
-        {tile('gauge', pendDx, 'Đề xuất chờ duyệt', true)}
-      </>}
-    </div>
-  )
-}
-
-/* Thẻ .dbcard (dbCard_, PUB/nhap.js:456-459) */
-/* Nút thu gọn ở đầu mỗi thẻ (MarkUp 2026-11-12 17:07): nhớ theo thẻ trong localStorage; thân thẻ vẫn mount (ẩn bằng CSS)
-   để thông báo "làm nổi yêu cầu xoá" tìm được dòng, sự kiện QSA_EXPAND mở lại thẻ trước khi cuộn tới */
-const QSA_FOLD_LS = 'qsa-folded'
-const QSA_EXPAND = 'qsa-expand'
-function readFolded() { try { return JSON.parse(localStorage.getItem(QSA_FOLD_LS) || '{}') || {} } catch { return {} } }
-function Card({ title, icon, note, badge, hint, card, bodyCls = '', bare = false, children }) {
-  if (bare) {
-    return (
-      <div className="qsa-card bare" data-card={card}>
-        <div className={`qsa-card-b${bodyCls ? ' ' + bodyCls : ''}`}>{note ? <p className="qsa-note">{note}</p> : null}{children}</div>
-      </div>
-    )
-  }
-  return <FoldCard {...{ title, icon, note, badge, hint, card, bodyCls, children }} />
-}
-function FoldCard({ title, icon, note, badge, hint, card, bodyCls, children }) {
-  const [folded, setFolded] = useState(() => !!(card && readFolded()[card]))
-  const setF = v => {
-    setFolded(v)
-    if (!card) return
-    try { const m = readFolded(); if (v) m[card] = 1; else delete m[card]; localStorage.setItem(QSA_FOLD_LS, JSON.stringify(m)) } catch { /* bỏ qua */ }
-  }
-  useEffect(() => {
-    if (!card) return undefined
-    const on = e => { if (e.detail === card) setFolded(false) }
-    window.addEventListener(QSA_EXPAND, on)
-    return () => window.removeEventListener(QSA_EXPAND, on)
-  }, [card])
-  return (
-    <div className={`qsa-card${folded ? ' folded' : ''}`} data-card={card}>
-      <div className="qsa-card-h">
-        <span className="qsa-card-ic"><QsIcon name={icon} size={18} /></span>
-        <h3>{title}</h3>
-        {hint ? <span className="qsa-hint">{hint}</span> : null}
-        {badge ? <span className="qsa-pend">{badge} chờ duyệt</span> : null}
-        <button type="button" className="qsa-fold" title={folded ? 'Mở rộng' : 'Thu gọn'} aria-expanded={!folded} onClick={() => setF(!folded)}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-      </div>
-      <div className={`qsa-card-b${bodyCls ? ' ' + bodyCls : ''}`}>
-        {note ? <p className="qsa-note">{note}</p> : null}
-        {children}
-      </div>
-    </div>
-  )
-}
-
-/* Một dòng yêu cầu (rqItem_, PUB/admin.js:27-34); lead (tuỳ chọn) thay ô icon đầu dòng (ô chọn + ảnh sản phẩm) */
-function RqItem({ cls, clickable, drq, icon, lead, title, meta, badgeCls, badgeText, actions, time, onClick }) {
-  return (
-    <div className={`qsa-rq ${cls}${clickable ? ' clickable' : ''}`} data-drq={drq} onClick={onClick}>
-      {lead ? <span className="qsa-rv-lead">{lead}</span> : <span className={`qsa-rq-ic ${cls}`}><QsIcon name={icon} size={16} /></span>}
-      <div className="qsa-rq-main">
-        <div className="qsa-rq-title">{title}</div>
-        {meta ? <div className="qsa-rq-meta">{meta}</div> : null}
-      </div>
-      <div className="qsa-rq-side">
-        <span className={`qsa-badge ${badgeCls}`}>{badgeText}</span>
-        {actions ? <div className="qsa-rq-act">{actions}</div> : null}
-        <span className="qsa-rq-time">{time}</span>
-      </div>
-    </div>
-  )
-}
-
-function UsersCard({ meId, mePerms = [], users, isSuper, isMod = false, isSubAdmin = false, cts, approvers, hrPos, hrCt, onAppoint, addLabel = 'Thêm tài khoản', onCreate, onCreateMod = null, modBusy = false, onEdit, onResetPw, onToggle, onDelete }) {
-  const lbl = {}
-  PERM_TABS.forEach(t => { lbl[t[0]] = t[1] })
-  // congTyId rỗng = tài khoản chưa được xếp vào công ty nào (không phải công ty đã xoá); super không thuộc công ty -> '—'
-  const ctTen = (id, role) => { if (!id) return role === 'super' ? '—' : 'Chưa thuộc công ty'; const c = (cts || []).filter(x => x.id === id)[0]; return c ? (c.ten || c.ma || id) : '(công ty đã xoá)' }
-  const [detail, setDetail] = useState(null)   // id tài khoản đang mở hộp chi tiết
-  const [vis, setVisRaw] = useState(readUCols)
-  const setVis = s => { setVisRaw(s); try { localStorage.setItem(UCOL_KEY, JSON.stringify([...s])) } catch (e) { /* bỏ qua */ } }
-  const cols = UCOLS.filter(c => (c[0] !== 'apt' || hrPos) && (c[0] !== 'ct' || isSuper))
-  const sh = k => cols.some(c => c[0] === k && (c[2] || vis.has(k)))
-  // Ô quyền gọn 1 dòng: 2 quyền đầu + "+N"; đủ danh sách ở hộp chi tiết (bấm vào dòng)
-  const permCell = u => {
-    if (u.role === 'admin' || u.role === 'super') return <span className="qsa-muted">Toàn quyền</span>
-    const p = u.perms || []
-    if (!p.length) return <span className="qsa-st-lk">Chưa cấp</span>
-    const name = k => lbl[k] || SUB_LBL[k] || k
-    return (
-      <span className="qsa-permsum" title={p.map(name).join(', ')}>
-        {p.slice(0, 2).map(k => <span key={k} className="qsa-permchip">{name(k)}</span>)}
-        {p.length > 2 ? <span className="qsa-permmore">+{p.length - 2}</span> : null}
-      </span>
-    )
-  }
-  const canApt = u => !!hrPos && u.role !== 'super' && String(u.congTyId || '') === String(hrCt || '')
-  // Không phải super: tài khoản quản trị công ty KHÁC mình chỉ xem, không sửa / đặt MK / khoá / xoá (máy chủ cũng chặn).
-  // Admin (subadmin, M14.7): chỉ quản lý tài khoản nhân viên -> mọi tài khoản không phải nhân viên (trừ chính mình) chỉ xem
-  // Admin (subadmin) cũng không quản lý nhân viên giữ quyền duyệt / mức sửa SP mà mình không có (máy chủ: subTargetGate)
-  const has = (p, k) => (p || []).indexOf(k) >= 0
-  const subLock = u => {
-    if (!isSubAdmin || u.role !== 'staff' || String(u.id) === String(meId)) return ''
-    const p = u.perms || []
-    if ((has(p, 'sp_duyet') && !has(mePerms, 'sp_duyet')) || (has(p, 'da_duyet') && !has(mePerms, 'da_duyet'))) return 'Nhân viên này có quyền duyệt mà bạn không có'
-    if (!has(p, 'sp_duyet') && !has(p, 'sp_edit') && !has(mePerms, 'sp_duyet') && has(mePerms, 'sp_edit')) return 'Nhân viên này được sửa sản phẩm không cần duyệt, bạn chỉ được sửa chờ duyệt'
-    return ''
-  }
-  // Mod ở công ty được giao sửa được cả tài khoản Admin (như super, trong phạm vi công ty), nhưng không đụng Super Admin, Dev, Mod
-  // Dev không sửa / đặt MK / khoá / xoá tài khoản Super Admin (Super có cờ dev thì là Dev)
-  const modLock = u => isMod && String(u.id) !== String(meId) && (u.role === 'super' || !!u.dev || !!u.mod)
-  const ro = u => (!isSuper && !isMod && (isSubAdmin ? u.role !== 'staff' : u.role === 'admin') && String(u.id) !== String(meId)) || !!subLock(u) || modLock(u)
-  const apr = u => u.role === 'admin' && !!(approvers && approvers[String(u.id)])
-  const du = detail != null ? users.filter(x => x.id === detail)[0] : null
-  return (
-    /* không có đầu thẻ: số tài khoản ở thanh thống kê, ghi chú quyền ở cạnh tiêu đề trang (MarkUp 2026-11-12 17:13) */
-    <Card title="Tài khoản" icon="lock" card="users" bare>
-      <div className="qsa-ubar">
-        <div className="qsa-act">
-          <button type="button" className="qsa-btn blue sm" onClick={onCreate}><QsIcon name="plus" size={14} /> {addLabel}</button>
-          {onCreateMod ? <button type="button" className="qsa-btn sm" disabled={modBusy} title="Tạo tài khoản Mod cho nhân viên Dezon Pro, giao trong các công ty bạn được giao" onClick={onCreateMod}>
-            <QsIcon name="plus" size={14} /> {modBusy ? 'Đang tải…' : 'Thêm Mod'}</button> : null}
-        </div>
-        <UserColPicker cols={cols} vis={vis} onChange={setVis} presets={UCOL_PRESETS.map(p => [p[0], p[1].filter(k => cols.some(c => c[0] === k))])} />
-      </div>
-      <div className="qsa-tblwrap">
-        <table className="qsa-tbl">
-          <thead><tr>
-            <th>Tên đăng nhập</th>{sh('hoTen') ? <th>Họ tên</th> : null}{sh('role') ? <th>Vai trò</th> : null}{sh('perms') ? <th>Quyền truy cập</th> : null}
-            {sh('apt') ? <th>Bổ nhiệm</th> : null}{sh('ct') ? <th>Công ty</th> : null}{sh('st') ? <th>Trạng thái</th> : null}{sh('last') ? <th>Đăng nhập gần nhất</th> : null}<th />
-          </tr></thead>
-          <tbody>
-            {users.map(u => {
-              const av = (u.hoTen || u.username || '?').trim().charAt(0).toUpperCase()
-              return (
-                <tr key={u.id} className={`qsa-urow${u.active ? '' : ' locked'}`} onClick={() => setDetail(u.id)} title="Bấm để xem chi tiết tài khoản"
-                  tabIndex={0} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setDetail(u.id) } }}>
-                  <td><span className={`qsa-uav${u.role !== 'staff' ? ' adm' : ''}`}>{av}</span><b>{u.username}</b>
-                    {u.email ? <span className="qsa-mail">{u.email}</span> : null}</td>
-                  {sh('hoTen') ? <td>{u.hoTen || ''}</td> : null}
-                  {sh('role') ? <td><span className={`qsa-role ${roleCls_(u.role)}`}>{roleLbl_(u)}</span>
-                    {apr(u) ? <span className="qsa-apr" title="Được quản trị hệ thống giao quyền duyệt sản phẩm">Duyệt SP</span> : null}</td> : null}
-                  {sh('perms') ? <td className="qsa-permcol">{permCell(u)}</td> : null}
-                  {sh('apt') ? (
-                    <td className="qsa-aptcol">{String(u.congTyId || '') !== String(hrCt || '') ? <span className="qsa-muted" title="Chỉ bổ nhiệm được tài khoản của công ty đang làm việc">—</span> : hrPos[u.id]
-                      ? <button type="button" className="qsa-apt-cell" title="Đổi vị trí trong cơ cấu tổ chức" onClick={e => { e.stopPropagation(); onAppoint(u) }}>
-                          <b>{hrPos[u.id].unit || '—'}</b>{hrPos[u.id].head ? <span className="qsa-apt-head">Trưởng</span> : null}
-                          {hrPos[u.id].position ? <small>{hrPos[u.id].position}</small> : null}</button>
-                      : <span className="qsa-muted">Chưa bổ nhiệm</span>}</td>
-                  ) : null}
-                  {sh('ct') ? <td className={u.congTyId ? undefined : 'qsa-muted'} title={u.congTyId || u.role === 'super' ? undefined : 'Chưa đăng nhập được cho tới khi được xếp vào công ty (kéo vào công ty ở Cài đặt > Quản lý công ty)'}>{ctTen(u.congTyId, u.role)}</td> : null}
-                  {sh('st') ? <td>{u.active ? <span className="qsa-st-ok">● Hoạt động</span> : <span className="qsa-st-lk">● Đã khóa</span>}</td> : null}
-                  {sh('last') ? <td className="qsa-muted">{u.lastLogin ? fmtDateTime_(u.lastLogin) : '—'}</td> : null}
-                  <td title="" onClick={e => e.stopPropagation()}>{ro(u) ? <span className="qsa-muted qsa-ro" title={subLock(u) || undefined}>{isSubAdmin ? 'Chỉ Admin' : 'Chỉ Siêu quản trị viên'}</span> : <div className="qsa-act">
-                    <button type="button" className="qsa-btn ghost xs" onClick={() => onEdit(u)}>Sửa</button>
-                    {hrPos && u.role !== 'super' && String(u.congTyId || '') === String(hrCt || '') ? <button type="button" className="qsa-btn ghost xs" title="Bổ nhiệm vào phòng ban / cơ cấu tổ chức (HR)" onClick={() => onAppoint(u)}>Bổ nhiệm</button> : null}
-                    <button type="button" className="qsa-btn ghost xs" onClick={() => onResetPw(u.id)}>Đặt MK</button>
-                    <button type="button" className="qsa-btn ghost xs" onClick={() => onToggle(u.id, !u.active)}>{u.active ? 'Khóa' : 'Mở'}</button>
-                    <button type="button" className="qsa-btn ghost xs danger" onClick={() => onDelete(u)}>Xóa</button>
-                  </div>}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      {du ? (
-        <UserDetail u={du} approved={apr(du)} ctName={ctTen(du.congTyId, du.role)} apt={hrPos ? hrPos[du.id] || null : null} aptKnown={canApt(du)} canAppoint={canApt(du)} readOnly={ro(du)} roWhy={subLock(du)} viewerSub={isSubAdmin}
-          onClose={() => setDetail(null)} onEdit={x => onEdit(x, () => setDetail(x.id))} onAppoint={onAppoint} onResetPw={onResetPw} onToggle={onToggle} onDelete={onDelete} />
-      ) : null}
-    </Card>
-  )
 }
 
 function ReqCard({ reqs, onResolve }) {
@@ -690,21 +502,7 @@ function DxCard({ dxs, onOpen, onResolve }) {
 
 /* ---- Duyệt SP / NCC lên kho Dezon (Cài đặt > Yêu cầu). data = {items, duyet} | {err}; duyet = người xem được duyệt ở công ty này
    (công ty không phải công ty chính: chỉ Dezon Pro), không thì chỉ xem trạng thái ---- */
-const RV_ST = { cho: ['pending', 'Chờ duyệt'], tuChoi: ['rejected', 'Từ chối'], daDuyet: ['approved', 'Đã duyệt'] }
-const rvSt = r => RV_ST[r.trangThai] || RV_ST.cho
 const rvAnh = a => (a ? mediaUrl(String(a).split('\n')[0].trim()) : '')
-function RvBody({ data, onRetry, empty, children }) {
-  if (!data) return <div className="qsa-empty">Đang tải…</div>
-  if (data.err) return <StatusView kind="error" title="Không tải được danh sách" message={data.err} onRetry={onRetry} />
-  return rvItems(data).length ? children : <div className="qsa-empty">{empty}</div>
-}
-function RvBy({ r }) {
-  return <>
-    {r.trangThai !== 'cho' && r.nguoiDuyet ? <span className="qsa-rq-by">Xử lý bởi {r.nguoiDuyet}{r.ngayDuyet ? ' · ' + fmtDateTime_(r.ngayDuyet) : ''}</span> : null}
-    {r.daLenDezon ? <span className="qsa-badge qsa-rv-dz">Đã lên kho Dezon</span> : null}
-    {r.trangThai === 'tuChoi' && r.lyDo ? <span className="qsa-rq-why no"><b>Lý do từ chối:</b> {r.lyDo}</span> : null}
-  </>
-}
 
 function SpRevCard({ data, byU, onApprove, onReject, onRetry }) {
   const [sel, setSel] = useState(() => new Set())

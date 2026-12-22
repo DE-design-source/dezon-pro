@@ -76,7 +76,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Dữ liệu của công ty chính (Dezon) mà 1 công ty khác được XEM -> {share: {projects: \"none\" | \"all\" | \"selected\", " +
 			"projectCodes, parts: {gia, von, khach, boc, anh, taiLieu}, brandDefault: \"hidden\" | \"view\" | \"price\", brandLevels: " +
 			"{\"<thương hiệu>\": mức}, spNoi: {sanpham, boc}} | null (công ty chính), options: {projects: [{maDA, ten}] (dự án của công ty chính theo tên), " +
-			"brands: [thương hiệu trên sản phẩm của công ty chính]}, isMain}; chưa đặt = none, phần mặc định, price",
+			"brands: [thương hiệu trên sản phẩm của công ty chính]}, isMain, ownSuppliers: [nhà cung cấp trong kho Dezon được chỉ định cho các tài khoản của công ty (gộp), chỉ đọc]}; chưa đặt = none, phần mặc định, price",
 		Fields: []rpc.GoField{{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty nhận"}},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
@@ -87,7 +87,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessDezonShareMine", Method: "GET", Path: "/dezon-share/mine", Perm: rpc.Login, Tag: tag,
 		Summary: "Nơi hiện sản phẩm kho chung Dezon của công ty đang đăng nhập -> {spNoi: {sanpham: tab Danh sách sản phẩm, " +
-			"boc: danh mục sản phẩm của Bóc tách}}; chưa đặt / công ty chính / không có công ty = cả hai true",
+			"boc: danh mục sản phẩm của Bóc tách}, brandNoi: {sanpham, boc, ncc: {default, levels}}, ownNcc: [nhà cung cấp trong kho Dezon được " +
+			"chỉ định cho tài khoản đang đăng nhập: sản phẩm ghi tên này luôn hiện đủ giá ở mọi nơi]}; chưa đặt / công ty chính / không có công ty = cả hai true, ownNcc []",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "setCompanyDezonShare", Method: "PUT", Path: "/companies/:id/dezon-share", Perm: rpc.Super, Tag: tag,
@@ -104,7 +105,9 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 				Desc: `{"<thương hiệu>": "hidden" | "view" | "price"} (mục bằng brandDefault bị bỏ; tối đa 2000)`},
 			{Name: "spNoi", In: "body", Type: "object",
 				Desc: `{"sanpham": true | false, "boc": true | false}: nơi hiện sản phẩm kho chung Dezon (tab Danh sách sản phẩm, danh mục ` +
-					`Bóc tách; khoá không gửi giữ như đang có; null = cả hai true); tắt cả hai = không gửi sản phẩm kho chung`}},
+					`Bóc tách; khoá không gửi giữ như đang có; null = cả hai true); tắt cả hai = không gửi sản phẩm kho chung`},
+			{Name: "projectDash", In: "body", Type: "boolean",
+				Desc: "dự án Dezon hiện cả ở Bảng điều khiển; false (mặc định) = chỉ ở Danh sách dự án"}},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "userAccess", Method: "GET", Path: "/users/:id/access", Perm: rpc.Admin, Tag: tag,

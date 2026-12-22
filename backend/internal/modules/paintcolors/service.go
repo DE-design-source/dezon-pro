@@ -12,6 +12,7 @@ import (
 
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -31,10 +32,15 @@ var reHex = regexp.MustCompile(`^[0-9A-F]{6}$`)
 type Deps struct {
 	DB   *database.DB
 	Repo Repository
+	// Share: phần kho Dezon được chỉ định cho tài khoản nhà cung cấp (access, contracts.DezonShareReader); nil = không lọc hãng.
+	Share contracts.DezonShareReader
 }
 
 // Service: nghiệp vụ bảng màu sơn.
-type Service struct{ repo Repository }
+type Service struct {
+	repo  Repository
+	share contracts.DezonShareReader
+}
 
 // New tạo service.
 func New(d Deps) *Service {
@@ -42,7 +48,7 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = newPgRepo(d.DB)
 	}
-	return &Service{repo: repo}
+	return &Service{repo: repo, share: d.Share}
 }
 
 // scope: phải đăng nhập và đang ở 1 công ty (super phải chọn "Xem như công ty"; không thì database trả màu của mọi công ty).
@@ -61,7 +67,8 @@ func scope(ctx context.Context, a *actor.Actor) error {
 
 // List: màu của 1 hãng (brand rỗng = mọi hãng) của công ty đang đăng nhập, xếp theo mã màu, kèm danh sách hãng đã có.
 // Công ty bật "Dùng danh sách sản phẩm của Dezon" thấy thêm bảng màu của công ty chính (chỉ xem); hãng nào công ty tự nạp
-// thì dùng bản riêng. Khoá "shared" (cuối) = các hãng đang lấy từ bảng màu chung.
+// thì dùng bản riêng. Khoá "shared" (cuối) = các hãng đang lấy từ bảng màu chung. Tài khoản của công ty nhà
+// cung cấp, hoặc công ty bị ẩn hết mọi hãng, không thấy hãng mức "Ẩn" ngoài phần được chỉ định của mình (hangAn).
 func (s *Service) List(ctx context.Context, a *actor.Actor, brand string) (any, error) {
 	if err := scope(ctx, a); err != nil {
 		return nil, err
@@ -85,8 +92,12 @@ func (s *Service) List(ctx context.Context, a *actor.Actor, brand string) (any, 
 		if err != nil {
 			return nil, err
 		}
+		an, err := s.hangAn(ctx)
+		if err != nil {
+			return nil, err
+		}
 		for _, b := range sb {
-			if !co[b] {
+			if !co[b] && !an(b) {
 				shared = append(shared, b)
 			}
 		}
@@ -103,7 +114,7 @@ func (s *Service) List(ctx context.Context, a *actor.Actor, brand string) (any, 
 			return nil, err
 		}
 		for _, r := range sr {
-			if !co[jsval.Str(r.Val("thuong_hieu"))] {
+			if slices.Contains(shared, jsval.Str(r.Val("thuong_hieu"))) {
 				rows = append(rows, r)
 			}
 		}
@@ -128,6 +139,48 @@ func (s *Service) List(ctx context.Context, a *actor.Actor, brand string) (any, 
 		sh = append(sh, b)
 	}
 	return omap.Of("colors", colors, "brands", bs, "shared", sh), nil
+}
+
+// hangAn: hãng nào của bảng màu chung phải ẩn với người gọi. Chỉ áp cho mọi tài khoản của công ty nhà cung cấp (Ncc, kể cả
+// người chưa được chỉ định) hoặc khi chia sẻ ẩn hết mọi hãng (anHet): hãng mức "Ẩn" ở mọi nơi hiện sản phẩm và không thuộc phần được
+// chỉ định cho người gọi. Còn lại: không ẩn hãng nào.
+func (s *Service) hangAn(ctx context.Context) (func(brand string) bool, error) {
+	khong := func(string) bool { return false }
+	if s.share == nil {
+		return khong, nil
+	}
+	sh, err := s.share.ShareOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if sh == nil || (!sh.Ncc && !anHet(sh)) {
+		return khong, nil
+	}
+	return func(b string) bool { return sh.ProductLevel(b) == "hidden" && !sh.OwnBrand(b) }, nil
+}
+
+// anHet: chia sẻ ẩn mọi thương hiệu: mức chung Ẩn, không thương hiệu nào có mức cao hơn, mọi nơi đặt riêng cũng vậy.
+func anHet(sh *contracts.DezonShare) bool {
+	an := func(def string, levels map[string]string) bool {
+		if def != "hidden" {
+			return false
+		}
+		for _, lv := range levels {
+			if lv != "hidden" {
+				return false
+			}
+		}
+		return true
+	}
+	if !an(sh.BrandDefault, sh.BrandLevels) {
+		return false
+	}
+	for _, p := range sh.BrandNoi {
+		if !an(p.Default, p.Levels) {
+			return false
+		}
+	}
+	return true
 }
 
 // colorOut: dòng database -> màu trả client. Chữ thiếu = "", số thiếu = null.

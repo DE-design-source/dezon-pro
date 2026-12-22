@@ -14,18 +14,19 @@ const MODES = [
 const normMode = m => (m === 'own' || m === 'none' ? m : 'all')
 
 /* Lưu phạm vi sau khi lưu tài khoản (nếu đã tải xong và có đổi); lỗi không huỷ phần đã lưu, câu lỗi nối vào thông báo.
-   st = ref của hộp tài khoản (giữ phần đang sửa khi đổi bước); on = đích là nhân viên và không chuyển công ty */
-export function psSave(st, id, msg, on) {
+   st = ref của hộp tài khoản (giữ phần đang sửa khi đổi bước); on = đích là nhân viên và không chuyển công ty;
+   ct = công ty riêng cho request (scopeCt của UserModal) */
+export function psSave(st, id, msg, on, ct) {
   const s = st && st.current
   if (!on || id == null || !s || s.phase !== 'ready') return Promise.resolve(msg)
   if (s.mode === s.mode0 && s.dezon === s.dezon0) return Promise.resolve(msg)
-  return api.setUserProductScope(id, { mode: s.mode, dezon: s.dezon })
+  return api.setUserProductScope(id, { mode: s.mode, dezon: s.dezon }, undefined, ct)
     .then(() => msg, e => msg + ' — lỗi lưu phạm vi danh sách sản phẩm: ' + e.message)
 }
 
 /* Khối "Phạm vi danh sách sản phẩm" (N60) ở bước Phân quyền của tài khoản nhân viên: Tất cả / Chỉ sản phẩm tự nhập / Không thấy,
-   kèm công tắc thấy Kho SP Dezon. Props: st (useRef({}) của hộp tài khoản), userId (null = đang tạo mới), moved (super đang chuyển công ty) */
-export default function ProductScopeBox({ st, userId = null, moved = false }) {
+   kèm công tắc thấy Kho SP Dezon. Props: st (useRef({}) của hộp tài khoản), userId (null = đang tạo mới), moved (super đang chuyển công ty), scopeCt */
+export default function ProductScopeBox({ st, userId = null, moved = false, scopeCt }) {
   const key = userId == null ? '' : String(userId)
   const saved = st.current && st.current.phase === 'ready' && st.current.key === key ? st.current : null
   const [s, setS] = useState(() => saved || (userId == null
@@ -38,7 +39,7 @@ export default function ProductScopeBox({ st, userId = null, moved = false }) {
     if (s.phase === 'ready' || userId == null) return undefined
     const ac = new AbortController()
     setS(x => ({ ...x, phase: 'loading', err: '' }))
-    api.getUserProductScope(userId, ac.signal).then(r => {
+    api.getUserProductScope(userId, ac.signal, scopeCt).then(r => {
       if (ac.signal.aborted) return
       const mode = normMode(r && r.mode), dezon = !(r && r.dezon === false)
       set({ phase: 'ready', key, mode0: mode, dezon0: dezon, mode, dezon, err: '' })

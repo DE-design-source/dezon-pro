@@ -2,6 +2,8 @@ package access
 
 import (
 	"context"
+	"sort"
+	"strings"
 	"testing"
 
 	"qspro-backend/internal/shared/omap"
@@ -53,5 +55,32 @@ func TestSetCompanyCeiling(t *testing.T) {
 	}
 	if err := s.SetCompanyCeiling(bg, nil, g("qs.boc:view")); status(err) != 404 {
 		t.Errorf("id rỗng phải 404: %v", err)
+	}
+}
+
+// CeilingFeatures: chỉ tính tab được xem; trang phụ của QS quy về tab dùng chung quyền; module không khoá theo tính năng bỏ qua;
+// trần đủ mọi quyền cho đủ 12 khoá (CT_FEATURES của giao diện).
+func TestCeilingFeatures(t *testing.T) {
+	s := newSvc(newFake())
+	for in, want := range map[string]string{
+		"qs.boc:view,edit;chat.main:view": "boc",
+		"qs.dsncc:view;qs.dsduan:view":    "duan,sanpham",
+		"qs.boc:edit;hr.*:view":           "hr",
+		"muahang.main:view":               "muahang",
+		"chat.main:view":                  "",
+	} {
+		got := s.CeilingFeatures(g(in))
+		sort.Strings(got)
+		if strings.Join(got, ",") != want {
+			t.Errorf("%s: %v, cần %s", in, got, want)
+		}
+	}
+	got := s.CeilingFeatures(fullSet().Out())
+	sort.Strings(got)
+	if strings.Join(got, ",") != "boc,chiphi,dash,duan,export,hr,import,kinhdoanh,muahang,sanpham,thicong,thietke" {
+		t.Errorf("đủ quyền: %v", got)
+	}
+	if got := s.CeilingFeatures(nil); len(got) != 0 {
+		t.Errorf("nil: %v", got)
 	}
 }

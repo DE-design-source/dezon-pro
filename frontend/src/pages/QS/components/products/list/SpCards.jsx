@@ -12,7 +12,7 @@ import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe, spGiaHid } from './s
 const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 const SPEC_MAX = 6
 
-export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, on }) {
+export default function SpCards({ layout, cols, rows, sel, hitKey = '', skuCount, canDuyet, on }) {
   useSpItems()
   const items = rows.filter(r => !r.m.k)
   const hDuyet = spHideCol('duyet'), hAnh = spHideCol('thumb'), hMa = spHideCol('ma_sp'), hTH = spHideCol('thuong_hieu'), hSku = spHideCol('sku'), hCb = spDeny('combo')
@@ -22,10 +22,10 @@ export default function SpCards({ layout, cols, rows, sel, skuCount, canDuyet, o
   return (
     <div className={`qspl-cards ${layout}`} data-sp-wrap="1">
       {items.map(r => {
-        const p = r.p, key = spKey_(p), isSel = !!sel[key], n = skuCount(p), an = spGiaHid(p)   // an: giá bị ẩn theo người tạo
+        const p = r.p, key = spKey_(p), isSel = !!sel[key], isHit = !!hitKey && key === hitKey, n = skuCount(p), an = spGiaHid(p)   // an: giá bị ẩn theo người tạo
         const specs = layout === 'list' ? specCols.map(c => [c.label, spColVal_(p, c.e.col)]).filter(x => x[1] !== '' && x[1] != null) : []
         return (
-          <div key={key} className={`qspl-pc${isSel ? ' sel' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
+          <div key={key} data-sp-key={key} className={`qspl-pc${isSel ? ' sel' : ''}${isHit ? ' qspl-hit' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
             <div className="qspl-pc-img">
               <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} src={hAnh ? '' : img1(p.hinhAnh)} title={hAnh ? undefined : 'Bấm để xem ảnh lớn'}
                 onClick={p.hinhAnh && on.img ? e => { e.stopPropagation(); on.img(p) } : undefined} />

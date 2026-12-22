@@ -9,6 +9,7 @@ import { addLine, updateLine, deleteLines, lineFieldsDenied } from '../../../sta
 import { qsToast as toast, qsConfirm, qsAlert, qsAsk } from '../../common/dialogs'
 import { money } from '../../../lib/format.js'
 import { addProdSame_, addProdBuild_, addProdSl_, addProdFloor_, prodNode_ } from '../../../lib/calc.js'
+import { srcRow } from '../../../lib/dezonPlace.js'
 import { floorsList } from '../../../lib/sheetModel.js'
 import { spBocOk_, SP_CHUA_DUYET_BOC } from '../../../lib/catalogFilters.js'
 import { spKey_, spPatchLocal_, spNhomBienThe_, spValKey_, spEditRaw_ } from './spModel'
@@ -176,6 +177,7 @@ export async function spExportXlsx(keys) {
    chưa chọn thì renderFloors gán tầng đầu của floorsList (boc.js:151). Tầng bấm ở Bóc tách = getState().selFloor (null = chưa chọn);
    tầng không còn trong dự án đang mở (vd vừa đổi dự án) thì về tầng đầu. Trả Promise. */
 export function addProdObj(p, sl) {
+  p = srcRow(p)
   const st = S()
   if (!st.cur) { toast('Chưa chọn dự án — bấm Tạo dự án +'); return Promise.resolve(null) }
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return Promise.resolve(null) }   // M14.6: SP chưa duyệt không vào bóc tách
@@ -212,6 +214,7 @@ export async function spAddToProject(p) {
    Dự án đang mở: qua addProdObj (bảng cập nhật ngay). Dự án khác: đọc dòng của dự án đó, trùng SP cùng tầng / đề mục thì cộng
    số lượng, không thì thêm dòng mới ở "Chưa phân tầng" (giống addProdObj khi chưa chọn tầng). Trả {ok, fail}. */
 export async function spAddToProjects(p, maDAs, sl) {
+  p = srcRow(p)
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return { ok: 0, fail: 1 } }
   sl = addProdSl_(sl)
   const st = S(), curMa = st.cur ? st.cur.maDA : ''
@@ -310,13 +313,15 @@ export async function spBulkDelete(sel, selCount, onProgress) {
    Hỏi lý do (tuỳ chọn, ≤500 ký tự, M15.2) - Huỷ thì không gửi; quá dài thì mở lại hộp với nội dung đã gõ. */
 export async function spBulkRequest(selKeys) {
   const byKey = {}; (S().products || []).forEach(p => { byKey[spKey_(p)] = p })
-  const items = selKeys.map(k => { const p = byKey[k] || {}; return { maSP: p.ma || k, id: p.recordId || '', ten: p.ten || '' } })
-  if (!items.length) return false
+  const xoa = selKeys.filter(k => !(byKey[k] && byKey[k].spChung)), bo = selKeys.length - xoa.length
+  const items = xoa.map(k => { const p = byKey[k] || {}; return { maSP: p.ma || k, id: p.recordId || '', ten: p.ten || '' } })
+  if (!items.length) { if (bo) toast('Không có sản phẩm nào xoá được (kho chung Dezon chỉ xem)'); return false }
   let lyDo = ''
   for (;;) {
     lyDo = await qsAsk({
       title: 'Gửi yêu cầu xóa ' + items.length + ' sản phẩm',
-      note: 'Admin sẽ duyệt trước khi xóa. Lý do (nếu có, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo.',
+      note: 'Admin sẽ duyệt trước khi xóa. Lý do (nếu có, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo.'
+        + (bo ? ' Bỏ qua ' + bo + ' sản phẩm kho chung Dezon.' : ''),
       label: 'Lý do xóa (tuỳ chọn)', value: lyDo, placeholder: 'VD: trùng mã, ngừng kinh doanh…', required: false, confirmText: 'Gửi yêu cầu',
     })
     if (lyDo == null) return false

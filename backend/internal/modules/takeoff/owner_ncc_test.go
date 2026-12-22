@@ -282,3 +282,34 @@ func TestBrandHiddenLineKept(t *testing.T) {
 		t.Errorf("dòng sản phẩm của chính người xem: %s", mustJSON(t, l))
 	}
 }
+
+// khuatSaver: danh mục kèm sản phẩm kho Dezon bị Ẩn với người xem (chỉ định cho đồng nghiệp).
+type khuatSaver struct {
+	*catSaver
+	an []any
+}
+
+func (k khuatSaver) HiddenShared(context.Context) ([]any, error) { return k.an, nil }
+
+// Dòng chỉ có mã (không spId) của sản phẩm chỉ định cho đồng nghiệp chịu mức theo thương hiệu; mã đã có trong danh mục thì theo danh mục.
+func TestNccSanPhamChiDinhChoDongNghiep(t *testing.T) {
+	s, _ := nccSvc(t, nccOnlyRules{nccOpen("th-a")}, rowSp("DZ1", "", "TH-B"))
+	an := []any{omap.Of("recordId", 91.0, "ma", "DZ1", "thuongHieu", "TH-B", "spChung", true),
+		omap.Of("recordId", 92.0, "ma", "DZ2", "thuongHieu", "TH-A", "spChung", true),
+		omap.Of("recordId", 93.0, "ma", "M3", "thuongHieu", "TH-C", "spChung", true)}
+	s.saver = khuatSaver{s.saver.(*catSaver), an}
+	v, err := s.ownerOf(context.Background(), &actor.Actor{UID: "u", U: "an", R: "user", CT: "ct"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ma, want := range map[string]bool{"dz1": true, "DZ2": false, "M3": false, "GO-TAY": false} {
+		owners, _ := v.creators(omap.Of("maSP", ma))
+		hid := false
+		for _, o := range owners {
+			hid = hid || v.r.Denied(ownerTab, o, "gia_ban_le", "view")
+		}
+		if hid != want {
+			t.Errorf("mã %s: ẩn giá = %v, muốn %v", ma, hid, want)
+		}
+	}
+}

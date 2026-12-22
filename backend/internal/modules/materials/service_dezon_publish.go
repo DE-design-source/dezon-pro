@@ -185,13 +185,24 @@ func (s *Service) banChepCon(mctx context.Context, id any) (bool, error) {
 	return len(r) > 0, err
 }
 
+// laBanChepTao: dòng link của kho Dezon (mctx đã là công ty chính) là bản chép do hệ thống tạo từ SP goc (dấu dauBanChep trong lịch sử).
+func (s *Service) laBanChepTao(mctx context.Context, link, goc string) (bool, error) {
+	dau, err := s.repo.Select(mctx, "db_san_pham_history", database.SelectOpt{Select: "id",
+		Filter: "field=eq." + jsval.EncodeURIComponent(lsDuaLenDezon) + "&new_value=like." +
+			jsval.EncodeURIComponent(dauBanChep(link, goc)+" ") + "*", Limit: 1})
+	return len(dau) > 0, err
+}
+
 // duaLenDezon: chép SP id (công ty của ctx) lên kho Dezon (công ty main). Trả true khi có ghi.
+// Ô trống của SP gốc không đè lên giá trị đang có ở kho Dezon khi: (1) dòng đó là SP có sẵn của Dezon, chỉ được gắn liên kết (lần
+// đầu theo khoá duy nhất, các lần sau qua ma_dezon); (2) cột giá, kể cả bản chép do hệ thống tạo: công ty ở mức "Thấy, không giá"
+// không đọc được giá nên ô trống không có nghĩa là xoá giá. Ô trống ngoài giá của bản chép tự tạo vẫn xoá theo bản gốc.
 func (s *Service) duaLenDezon(ctx context.Context, main any, id string) (bool, error) {
 	ct := tenant.TenantID(ctx)
 	mctx := asCompany(ctx, main)
 	var src *omap.Map
 	var copyID any
-	taoMoi := false
+	taoMoi, tuTao := false, false
 	err := s.tx(ctx, func(tctx context.Context) error {
 		mctx := asCompany(tctx, main)
 		rs, err := s.repo.Select(tctx, "db_san_pham", database.SelectOpt{Select: "*", Filter: database.Eq("id", id), Limit: 1})
@@ -216,7 +227,11 @@ func (s *Service) duaLenDezon(ctx context.Context, main any, id string) (bool, e
 				return err
 			}
 			if ok {
-				copyID = trimS(rv.Val("ma_dezon"))
+				link := trimS(rv.Val("ma_dezon"))
+				copyID = link
+				if tuTao, err = s.laBanChepTao(mctx, link, id); err != nil {
+					return err
+				}
 			}
 		}
 		if copyID == nil && ma != "" {
@@ -237,9 +252,10 @@ func (s *Service) duaLenDezon(ctx context.Context, main any, id string) (bool, e
 		if copyID != nil {
 			patch := omap.New()
 			src.Each(func(col string, v any) {
-				if !boQuaKhiSaoChep[col] {
-					patch.Set(col, v)
+				if boQuaKhiSaoChep[col] || (rong(v) && (!tuTao || giaChiaSe[mucCot(col)])) {
+					return
 				}
+				patch.Set(col, v)
 			})
 			patch.Set("da_duyet", true).Set("nguoi_duyet", who).Set("ngay_duyet", ngay).Set("nguoi_sua", who)
 			if _, err := s.repo.Update(mctx, "db_san_pham", database.Eq("id", copyID), patch); err != nil {
@@ -313,13 +329,11 @@ func (s *Service) goKhoiDezon(ctx context.Context, main any, id string) (bool, e
 				return err
 			}
 			if len(bc) > 0 {
-				dau, err := s.repo.Select(mctx, "db_san_pham_history", database.SelectOpt{Select: "id",
-					Filter: "field=eq." + jsval.EncodeURIComponent(lsDuaLenDezon) + "&new_value=like." +
-						jsval.EncodeURIComponent(dauBanChep(link, id)+" ") + "*", Limit: 1})
+				tuTao, err := s.laBanChepTao(mctx, link, id)
 				if err != nil {
 					return err
 				}
-				if len(dau) > 0 {
+				if tuTao {
 					banChep = bc[0]
 					if _, err := s.repo.Remove(mctx, "db_san_pham", database.Eq("id", link)); err != nil {
 						return err
@@ -359,9 +373,10 @@ func (s *Service) goKhoiDezon(ctx context.Context, main any, id string) (bool, e
 
 // banChepCuaMinh: id các bản chép ở kho Dezon của SP do CHÍNH công ty trong ctx tạo - ghepKhoChung bỏ khỏi danh mục để công ty
 // không thấy SP của mình 2 lần. Lấy mọi dòng còn ma_dezon, không chỉ approved: công ty sửa lại SP đã duyệt thì dòng về pending
-// nhưng bản chép (bản cũ) vẫn ở kho Dezon tới lần duyệt sau. Chưa có bảng duyet_dezon (chưa migrate 0100) -> rỗng.
-func (s *Service) banChepCuaMinh(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.repo.Select(ctx, "duyet_dezon", database.SelectOpt{Select: "ma_dezon",
+// nhưng bản chép (bản cũ) vẫn ở kho Dezon tới lần duyệt sau. Chỉ tính khi SP gốc (khoa) còn trong rieng (danh mục của chính công
+// ty): đã xoá SP gốc thì dòng kho Dezon hiện lại như của người khác. Chưa có bảng duyet_dezon (chưa migrate 0100) -> rỗng.
+func (s *Service) banChepCuaMinh(ctx context.Context, rieng []any) (map[string]bool, error) {
+	rows, err := s.repo.Select(ctx, "duyet_dezon", database.SelectOpt{Select: "ma_dezon,khoa",
 		Filter: "loai=eq.sp&ma_dezon=not.is.null", Limit: qscore.LIM})
 	if err != nil {
 		if reThieuTbl.MatchString(err.Error()) {
@@ -370,9 +385,13 @@ func (s *Service) banChepCuaMinh(ctx context.Context) (map[string]bool, error) {
 		}
 		return nil, err
 	}
+	con := make(map[string]bool, len(rieng))
+	for _, p := range rieng {
+		con[trimS(p.(*omap.Map).Val("recordId"))] = true
+	}
 	out := map[string]bool{}
 	for _, r := range rows {
-		if k := trimS(r.Val("ma_dezon")); k != "" {
+		if k := trimS(r.Val("ma_dezon")); k != "" && con[trimS(r.Val("khoa"))] {
 			out[k] = true
 		}
 	}

@@ -12,29 +12,23 @@ import (
 // Mức thương hiệu của kho chung Dezon theo công ty nhận (contracts.DezonShare, access: bảng dezon_shares): chỉ áp cho dòng kho
 // chung (spChung), sản phẩm của chính công ty không bị ảnh hưởng. hidden = bỏ dòng; view = ẩn mọi giá như mức "Thấy, không giá"
 // theo tài khoản (catSP: số -> 0, chuỗi -> "", khoá cuối "_an" liệt kê khoá đã ẩn); price = giữ nguyên. Áp SAU bản nhớ danh
-// mục: s.cache luôn giữ bản đủ giá, bản đã ẩn giá nhớ riêng ở s.shareVis theo công ty.
+// mục: s.cache luôn giữ bản đủ giá, bản đã ẩn giá nhớ riêng ở s.shareVis theo công ty. Hai bản nhớ dùng chung cho mọi tài khoản của
+// công ty nên KHÔNG được chứa kết quả đã lọc: phần theo tài khoản (OwnNcc) tính lại ở mỗi lượt gọi.
 // Nơi hiện sản phẩm kho chung (SpNoi, migration 0098): tắt cả hai nơi (SpOff) = mọi dòng kho chung coi như hidden ở mọi đường đọc;
 // tắt một nơi = máy chủ vẫn gửi, giao diện lọc ở nơi đó (GET /api/v1/dezon-share/mine). Mức theo nơi (BrandNoi, migration 0099):
-// máy chủ áp mức cao hơn của hai nơi (ProductLevel), giao diện cắt tiếp theo mức của từng nơi.
+// máy chủ áp mức cao nhất của các nơi, kể cả tab Nhà cung cấp khi đặt riêng (ProductLevelOf), giao diện cắt tiếp theo mức của từng nơi.
+// Sản phẩm ghi nhà cung cấp được chỉ định cho tài khoản đang gọi (OwnNcc, migration 0104) luôn ở mức price, kể cả khi thương hiệu Ẩn
+// hoặc tắt cả hai nơi.
 
 // giaChiaSe: mục giá bị ẩn ở mức view (như brandGia của access).
 var giaChiaSe = map[string]bool{"gia_ban_le": true, "ck_dai_ly_pct": true, "giaDaiLy": true, "gia_ban_bo_nguon": true}
 
-// shareOf: cấu hình chia sẻ Dezon của công ty trong ctx (gọi TRƯỚC mọi việc khác của hàm đọc); nil = không giới hạn.
+// shareOf: cấu hình chia sẻ Dezon của công ty và người trong ctx (gọi TRƯỚC mọi việc khác của hàm đọc); nil = không giới hạn.
 func (s *Service) shareOf(ctx context.Context) (*contracts.DezonShare, error) {
 	if s.share == nil {
 		return nil, nil
 	}
 	return s.share.ShareOf(ctx)
-}
-
-// mucTH: mức của thương hiệu brand trong kho chung với công ty nhận = mức cao hơn giữa Danh sách sản phẩm và Bóc tách
-// (ProductLevel, migration 0099: mức theo nơi; giao diện cắt tiếp từng nơi); tắt sản phẩm Dezon ở mọi nơi (SpOff) -> hidden.
-func mucTH(sh *contracts.DezonShare, brand string) string {
-	if sh.SpOff() {
-		return "hidden"
-	}
-	return sh.ProductLevel(brand)
 }
 
 // coGioiHanTH: có thương hiệu nào dưới mức price không (kể cả tắt sản phẩm Dezon ở mọi nơi, mức theo nơi sanpham / boc).
@@ -87,7 +81,7 @@ func (s *Service) capChiaSe(ctx context.Context, sh *contracts.DezonShare, list 
 		m := jsval.AsMap(p)
 		lv := "price"
 		if m != nil && m.Val("spChung") == true {
-			lv = mucTH(sh, jsval.S(m.Val("thuongHieu")))
+			lv = sh.ProductLevelOf(jsval.S(m.Val("thuongHieu")), jsval.S(m.Val("ncc")))
 		}
 		if lv == "price" {
 			if doi {
@@ -138,10 +132,10 @@ func dongChung(ctx context.Context, r *omap.Map) bool {
 	return jsval.Truthy(t) && jsval.ToString(r.Val("cong_ty_id")) != jsval.ToString(t)
 }
 
-// mucDongChung: mức thương hiệu của dòng thô r với công ty nhận (SpOff -> hidden); dòng của chính công ty -> price.
+// mucDongChung: mức của dòng thô r với công ty nhận (theo thương hiệu và nhà cung cấp); dòng của chính công ty -> price.
 func mucDongChung(ctx context.Context, sh *contracts.DezonShare, r *omap.Map) string {
 	if sh == nil || !dongChung(ctx, r) {
 		return "price"
 	}
-	return mucTH(sh, jsval.S(r.Val("thuong_hieu")))
+	return sh.ProductLevelOf(jsval.S(r.Val("thuong_hieu")), jsval.S(r.Val("nha_cung_cap")))
 }

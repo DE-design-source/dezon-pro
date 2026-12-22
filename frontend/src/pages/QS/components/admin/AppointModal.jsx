@@ -4,14 +4,15 @@ import * as api from '../../api/qsApi'
 import * as hrApi from '../../../ChamCong/api'
 import { qsToast } from '../common/dialogs'
 import { MrootPortal } from '../common/Mroot'
+import { useQsStore } from '../../state/store'
 import './admin.css'
 
-/* Bổ nhiệm 1 tài khoản vào cơ cấu tổ chức (Cài đặt > Admin, MarkUp 2026-11-12 16:53): chọn phòng ban / đơn vị trong cơ cấu HR,
+/* Bổ nhiệm 1 tài khoản vào cơ cấu tổ chức (Cài đặt > Công ty, MarkUp 2026-11-12 16:53): chọn phòng ban / đơn vị trong cơ cấu HR,
    chức danh, quản lý trực tiếp, có làm trưởng đơn vị không. Lưu thẳng vào HR (dùng chung dữ liệu với trang Nhân sự > Cơ cấu tổ chức):
    - tài khoản đã gắn hồ sơ nhân sự -> sửa hồ sơ đó (POST /hr/org: employees + units.headId trong 1 transaction);
    - chưa gắn -> gắn 1 hồ sơ có sẵn (chưa gắn tài khoản) hoặc tạo hồ sơ mới (mã NVxxx tiếp theo), rồi gắn (POST /hr/security/user).
    Tên phòng ban của tài khoản (users.phongBan) đổi theo đơn vị đã chọn.
-   Props: user, onClose(), onSaved(msg). */
+   Props: user, onClose(), onSaved(msg), scopeCt (tuỳ chọn: công ty riêng cho mọi request của hộp, x-view-company; bỏ trống = theo phiên). */
 const TYPE_LB = { governance: 'Quản trị', board: 'Ban', exec: 'Điều hành', dept: 'Phòng ban', subsidiary: 'Công ty con' }
 const nextCode = emps => 'NV' + String(Math.max(0, ...emps.map(e => (/^NV(\d+)$/.exec(e.code || '') || [])[1] || 0).map(Number)) + 1).padStart(3, '0')
 
@@ -26,8 +27,11 @@ function unitTree(units) {
   return out
 }
 
-export default function AppointModal({ user, onClose, onSaved }) {
+export default function AppointModal({ user, onClose, onSaved, scopeCt }) {
   const nav = useNavigate()
+  // Trang Nhân sự mở theo công ty của phiên: đang bổ nhiệm ở công ty khác thì ẩn nút mở trang
+  const sessId = useQsStore(s => s.viewAs || (s.me && s.me.congTyId) || '')
+  const hrPage = !scopeCt || String(scopeCt) === String(sessId)
   const [hr, setHr] = useState(null)        // {units, heads, employees} | null
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,7 +44,7 @@ export default function AppointModal({ user, onClose, onSaved }) {
 
   useEffect(() => {
     let off = false
-    hrApi.load().then(st => {
+    hrApi.load(scopeCt).then(st => {
       if (off) return
       setHr(st)
       const me = (st.employees || []).find(e => e.userId === user.id)
@@ -50,7 +54,7 @@ export default function AppointModal({ user, onClose, onSaved }) {
       }
     }, e => { if (!off) setErr(e.message || 'Không tải được cơ cấu tổ chức') })
     return () => { off = true }
-  }, [user.id])
+  }, [user.id, scopeCt])
 
   const emps = (hr && hr.employees) || []
   const mine = emps.find(e => e.userId === user.id) || null
@@ -87,15 +91,15 @@ export default function AppointModal({ user, onClose, onSaved }) {
       let empId = linked ? linked.id : null
       if (!empId) {
         const r = await hrApi.createEmployee({ code: nextCode(emps), name: (user.hoTen || user.username || '').trim(), dept, position: position.trim(),
-          managerId: mgr, status: 'active', email: user.email || '' })
+          managerId: mgr, status: 'active', email: user.email || '' }, scopeCt)
         empId = r.id
       }
       const ops = { employees: [{ id: empId, dept, position: position.trim(), managerId: mgr }] }
       if (isHead) ops.units = [{ key: dept, headId: empId }]
       else if (curHead && curHead.id === empId) ops.units = [{ key: dept, headId: null }]   // bỏ tích = thôi làm trưởng đơn vị
-      await hrApi.saveOrg(ops)
-      if (!mine) await hrApi.setUserRole({ empId, userId: user.id })
-      if (unit && (user.phongBan || '') !== (unit.name || unit.label)) await api.adminUpdateUser(user.id, { phongBan: unit.name || unit.label })
+      await hrApi.saveOrg(ops, scopeCt)
+      if (!mine) await hrApi.setUserRole({ empId, userId: user.id }, scopeCt)
+      if (unit && (user.phongBan || '') !== (unit.name || unit.label)) await api.adminUpdateUser(user.id, { phongBan: unit.name || unit.label }, undefined, scopeCt)
       onSaved('Đã bổ nhiệm ' + (user.hoTen || user.username) + ' vào ' + (unit ? unit.name || unit.label : dept) + (position.trim() ? ' · ' + position.trim() : ''))
     } catch (e) {
       setErr(e.message || 'Không lưu được'); setBusy(false)
@@ -166,7 +170,7 @@ export default function AppointModal({ user, onClose, onSaved }) {
             )}
           </div>
           <div className="qsa-um-ft">
-            <button type="button" className="qsa-btn ghost sm" onClick={() => { onClose(); nav('/cham-cong#org') }}>Mở Cơ cấu tổ chức (HR) ›</button>
+            {hrPage ? <button type="button" className="qsa-btn ghost sm" onClick={() => { onClose(); nav('/cham-cong#org') }}>Mở Cơ cấu tổ chức (HR) ›</button> : null}
             <span style={{ flex: 1 }} />
             <button type="button" className="qsa-btn ghost sm" onClick={onClose}>Huỷ</button>
             <button type="button" className="qsa-btn blue sm" disabled={busy || !hr} onClick={save}>{busy ? 'Đang lưu…' : 'Bổ nhiệm'}</button>

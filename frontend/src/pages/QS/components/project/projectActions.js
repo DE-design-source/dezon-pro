@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react'
 import * as api from '../../api/qsApi'
 import { uploadRaw } from '../../api/files'
-import { getState, selectProject, showTab, reloadProjects, isSharedMa, SHARE_RO_MSG } from '../../state/store'
+import { getState, selectProject, showTab, reloadProjects, isSharedMa, ownProjs, SHARE_RO_MSG } from '../../state/store'
 import { createProject, updateProject, deleteProject, duplicateProject } from '../../state/qsGuard'
 import { denyQs, qsCanOwn } from '../../state/qsAccess'
 import { itemOff } from './itemAccess'
@@ -20,7 +20,7 @@ function emit(v) { dlg = v; subs.forEach(fn => fn()) }
 /* Phân quyền N21 (QS > Dự án): tạo / nhân bản = Thêm, đổi tên = Sửa; bị chặn thì báo và không mở hộp thoại */
 const DLG_ACT = { create: 'create', dup: 'create', rename: 'edit' }
 const noDuan = a => denyQs('duan', a)
-/* Thao tác trên dự án maDA (không nhất thiết là dự án đang mở): dự án của Dezon được chia sẻ chỉ xem -> báo và chặn;
+/* Thao tác trên dự án maDA (không nhất thiết là dự án đang mở): dự án chung (Dezon, công ty khác) chỉ xem -> báo và chặn;
    dự án của mình xét quyền QS > Dự án, không xét dự án đang mở (đang mở dự án Dezon vẫn sửa được dự án của mình) */
 function noProj(a, maDA) {
   if (isSharedMa(maDA)) { toast(SHARE_RO_MSG); return true }
@@ -37,7 +37,7 @@ export function useProjDlg() {
 /* Phiếu IT #82: tên mới trùng / gần giống dự án đã có -> hỏi trước (cùng tên = thành thêm 1 bản nháp của dự án đó).
    except = tên cũ của chính dự án khi đổi tên. true = được lưu tiếp */
 async function confirmName_(ten, except) {
-  const same = sameNameGroups_(getState().projects, ten, except)
+  const same = sameNameGroups_(ownProjs(getState().projects), ten, except)
   const gs = same.exact ? [same.exact] : same.similar
   if (!gs.length) return true
   return qsConfirm((same.exact ? 'Đã có dự án cùng tên "' + same.exact.name + '" (' + same.exact.drafts.length + ' bản nháp).'
@@ -84,7 +84,7 @@ export async function dezonSet_(maDA) {
 
 /* Thêm 1 bản nháp cho dự án có bản nháp mã key (nút "Thêm bản nháp" trên thẻ dự án) */
 export async function addDraft(key) {
-  const g = projGroupOf_(getState().projects, key)
+  const g = projGroupOf_(ownProjs(getState().projects), key)
   if (noGroup('create', g)) return
   if (!g) { toast('Không tìm thấy dự án này — bấm F5 tải lại trang'); return }
   try {
@@ -97,7 +97,7 @@ export async function addDraft(key) {
 export async function addDraftForCur() {
   const S = getState()
   if (noProj('create', S.cur && S.cur.maDA)) return
-  const gr = currentGroup(S.projects, S.cur); if (!gr) return
+  const gr = currentGroup(ownProjs(S.projects), S.cur); if (!gr) return
   try {
     await createProject({ ten: gr.name, khachHang: S.cur.khachHang, sdt: S.cur.sdt, diaChi: S.cur.diaChi, vat: Number(S.cur.vat) || 0 })
     toast('Đã thêm bản nháp mới')
@@ -115,7 +115,7 @@ export async function removeProject(maDA) {
 
 /* Xoá NHANH cả dự án (mọi bản nháp): nút thùng rác ở góc thẻ dự án */
 export async function removeProjectGroup(key) {
-  const g = projGroupOf_(getState().projects, key)
+  const g = projGroupOf_(ownProjs(getState().projects), key)
   if (noGroup('delete', g)) return
   if (!g) { toast('Không tìm thấy dự án này — bấm F5 tải lại trang'); return }
   const n = g.drafts.length
@@ -283,7 +283,7 @@ export async function saveProjectShared(f) {
     && !(await qsConfirm('Link này không thuộc dezon.vn:\n' + shared.linkDezon + '\n\nVẫn lưu?'))) return false
   const S = getState()
   if (!shared.linkDezon && !(S.cur && S.cur.linkDezon)) delete shared.linkDezon   // không đụng cột khi không có link
-  const gr = currentGroup(S.projects, S.cur); if (!gr) return false
+  const gr = currentGroup(ownProjs(S.projects), S.cur); if (!gr) return false
   if (projNameKey_(shared.ten) !== projNameKey_(gr.name) && !(await confirmName_(shared.ten, gr.name))) return false
   const ds = gr.drafts.filter(d => !isSharedMa(d.maDA))   // bản nháp của Dezon cùng tên (chỉ xem) không ghi
   try {
@@ -316,6 +316,6 @@ export async function saveProgress(v) {
 
 /* Nhóm bản nháp chứa maDA + vị trí của nó (đặt tên "Bản nháp N") */
 export function draftIndexOf_(projects, maDA) {
-  const gr = projectGroups(projects).filter(g => g.drafts.some(d => d.maDA === maDA))[0]
+  const gr = projectGroups(ownProjs(projects)).filter(g => g.drafts.some(d => d.maDA === maDA))[0]
   return gr ? gr.drafts.findIndex(d => d.maDA === maDA) : 0
 }

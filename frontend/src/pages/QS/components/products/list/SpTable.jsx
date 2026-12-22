@@ -4,6 +4,8 @@ import ProductThumb from '../../common/ProductThumb'
 import { imgUrl } from '../../../api/files'
 import { money, fmtDate, safeUrl_, ptQty } from '../../../lib/format.js'
 import { SP_ALWAYS, spColVal_, spEditRaw_, spColW_, spKey_, fmtDateTime_, spMauCss_ } from './spModel'
+import { isCopyOff } from '../../../lib/dezonPlace.js'
+import { useQsStore } from '../../../state/store'
 import { spInlineSave, spPrivateCopy } from './spActions'
 import SpImgCell from './SpImgCell'
 import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl, spRowHid, spRowKhoa, spChuLyDo, spBrand } from './spItems'
@@ -25,7 +27,7 @@ const Dash = () => <span className="qspl-muted">—</span>
 const THUMB_MIN = 112   // ảnh 96px (khung vuông tối thiểu) + đệm 2 x 8px; đủ chỗ tiêu đề "ẢNH" + nút lọc
 const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
 
-export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
+export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey = '', skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
   useSpItems()   // mục nhỏ bị bỏ quyền đổi -> vẽ lại ô
   const [dragCol, setDragCol] = useState(null)
   const [drop, setDrop] = useState(null)   // {k, left}
@@ -169,10 +171,11 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, skuCoun
                 <span className="qspl-cbsl">{spCardDl() ? 'Tổng combo · ' : ''}{m.n} sản phẩm đi kèm</span>{spCardDl() && <b>{money(m.tong)} đ</b>}
               </td></tr>
             )
-            const key = spKey_(p), isSel = !!sel[key]
+            const key = spKey_(p), isSel = !!sel[key], isHit = m.k !== 'cb' && !!hitKey && key === hitKey
             return (
               <tr key={(m.k === 'cb' ? 'c' + i + '_' : 'r') + key}
-                className={`qspl-row${isSel ? ' selrow' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
+                data-sp-key={m.k === 'cb' ? undefined : key}
+                className={`qspl-row${isSel ? ' selrow' : ''}${isHit ? ' qspl-hit' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
                 draggable={!edit}
                 onDragStart={!edit ? e => on.dragStart(e, p) : undefined}
                 onDragEnd={!edit ? () => on.dragEnd() : undefined}
@@ -224,6 +227,7 @@ function rowLyDo(c, p, edit) {
 /* Ô hiển thị (cột ở chế độ xem) */
 function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
   const m = r.m
+  if (c.kind !== 'thumb' && c.kind !== 'ten' && spRowHid(p, c.e ? c.e.col : c.k)) return null   // ẩn theo người tạo / NCC: ô trống
   switch (c.kind) {
     case 'stt': return <span className={`qspl-stt${m.k ? ' sub' : ''}`}>{m.no}</span>
     case 'thumb': return <ProductThumb product={p} size={ts || 40} src={img1(p.hinhAnh)} className="qspl-th" title="Bấm để xem ảnh lớn" onClick={p.hinhAnh && on.img ? e => { e.stopPropagation(); on.img(p) } : undefined} />
@@ -238,7 +242,7 @@ function Cell({ c, p, r, on, skuCount, ts, quickOk = true }) {
       const n = skuCount(p)
       return <span className={`qspl-sku${n > 1 ? ' multi' : ''}`} title={n > 1 ? n + ' biến thể cùng mã ' + (p.ma || '') : 'Chỉ 1 biến thể'}>{n}</span>
     }
-    case 'giaDaiLy': return spRowHid(p, 'giaDaiLy') ? <Dash /> : money(p.donGiaBan)   // 3 cột giá (sp-hl): chỉ số, không chữ "đ"
+    case 'giaDaiLy': return money(p.donGiaBan)   // 3 cột giá (sp-hl): chỉ số, không chữ "đ"
     case 'nguoiTao': return p.nguoiTao ? <span className="qspl-who">{p.nguoiTao}</span> : <Dash />
     case 'ngayTao': return p.ngayTao ? fmtDate(p.ngayTao) : <Dash />
     case 'nguoiSua': return p.nguoiSua ? <span className="qspl-who" title={'Lúc ' + fmtDateTime_(p.ngayCapNhat)}>{p.nguoiSua}</span> : <Dash />
@@ -417,6 +421,7 @@ function SpInp({ p, e, val, bare, code, placeholder }) {
 /* Hàng nút thao tác: ♡ · ⊕ · ✓ duyệt · sửa · sao chép · xem · xoá (spRowActions_, sanpham.js:1497-1505);
    dòng kho chung Dezon thay sửa / sao chép bằng "Tạo bản sao riêng" (M10.1, chỉ bản Go) */
 function RowActions({ p, canEdit, canDuyet, isAdmin, on }) {
+  const copyOff = useQsStore(s => isCopyOff(p, s.dezonNoi))
   return (
     <span className="qspl-actgrp">
       <button type="button" className={`qspl-act fav${p.yeuThich ? ' on' : ''}`} title={p.yeuThich ? 'Bỏ khỏi sản phẩm yêu thích' : 'Thêm vào sản phẩm yêu thích'} onClick={() => on.fav(p)}><QsIcon name="star" size={16} /></button>
@@ -426,7 +431,7 @@ function RowActions({ p, canEdit, canDuyet, isAdmin, on }) {
       {canDuyet && !p.spChung && <button type="button" className={`qspl-act ${p.daDuyet ? 'undo' : 'ok'}`} title={p.daDuyet ? 'Bỏ duyệt' : 'Duyệt sản phẩm này'} onClick={() => on.duyet(p)}><QsIcon name="check" size={16} /></button>}
       {!p.spChung && <button type="button" className="qspl-act edit" title="Cập nhật sản phẩm" onClick={() => on.editP(p)}><QsIcon name="edit" size={16} /></button>}
       {(p.ma && canEdit && !p.spChung) ? <button type="button" className="qspl-act copy" title="Sao chép: tạo sản phẩm mới / biến thể / nhiều màu" onClick={e => on.copy(e, p)}><QsIcon name="copy" size={16} /></button> : null}
-      {(canEdit && p.spChung) ? <button type="button" className="qspl-act pcopy" title="Tạo bản sao riêng: chép sản phẩm kho chung Dezon sang công ty bạn để sửa"
+      {(canEdit && p.spChung && !copyOff) ? <button type="button" className="qspl-act pcopy" title="Tạo bản sao riêng: chép sản phẩm kho chung Dezon sang công ty bạn để sửa"
         onClick={async () => { const np = await spPrivateCopy(p); if (np) on.editP(np) }}><QsIcon name="copy" size={16} /></button> : null}
       {on.open && <button type="button" className="qspl-act" title="Xem chi tiết" onClick={() => on.open(p)}><QsIcon name="eye" size={16} /></button>}
       {isAdmin && !p.spChung && <button type="button" className="qspl-act del" title="Xoá" onClick={() => on.del(p)}><QsIcon name="trash" size={16} /></button>}

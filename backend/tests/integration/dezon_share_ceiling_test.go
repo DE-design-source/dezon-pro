@@ -47,6 +47,12 @@ func (r *ceilRepo) CompanyProjects(_ context.Context, id string) ([]*omap.Map, e
 		omap.Of("ma_da", "P3", "ten_du_an", "Dự án 3")}, nil
 }
 
+func (r *ceilRepo) OwnSupplierRows(context.Context, []string) ([]*omap.Map, error) { return nil, nil }
+func (r *ceilRepo) SaveOwnSuppliers(context.Context, string, *omap.Map, *omap.Map) error {
+	return nil
+}
+func (r *ceilRepo) ProductSuppliers(context.Context, string) ([]*omap.Map, error) { return nil, nil }
+
 type ceilDefaulter struct {
 	byType map[string]any // loai -> chiaSe (thân như PUT dezon-share); thiếu = chưa đặt
 	err    error
@@ -182,8 +188,8 @@ func TestDezonShareCeilingByType(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := got.Keys()
-	if len(keys) < 2 || keys[len(keys)-2] != "ceiling" || keys[len(keys)-1] != "typeKey" || got.Val("typeKey") != "kts" {
-		t.Fatalf("GET dezon-share phải có ceiling, typeKey cuối: %v", got)
+	if len(keys) < 3 || keys[len(keys)-3] != "ceiling" || keys[len(keys)-2] != "typeKey" || keys[len(keys)-1] != "ownSuppliers" || got.Val("typeKey") != "kts" {
+		t.Fatalf("GET dezon-share phải có ceiling, typeKey, ownSuppliers cuối: %v", got)
 	}
 	if s, ok := got.Val("share").(*omap.Map); !ok || s.Val("projects") != "all" {
 		t.Fatalf("GET share phải là giá trị lưu của công ty (chưa cắt): %v", got.Val("share"))

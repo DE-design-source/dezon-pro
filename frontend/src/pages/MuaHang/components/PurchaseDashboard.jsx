@@ -18,10 +18,10 @@ const short = v => {
   if (a >= 1e6) return (v / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' triệu'
   return money(v) + ' đ'
 }
-/* value = null: phiếu bị che tiền (api.js), không cộng; danh sách toàn phiếu bị che -> null, vẽ '—' */
-const sumV = l => (l.length && l.every(r => r.value === null) ? null : l.reduce((t, r) => t + (r.value || 0), 0))
-const tien = v => (v === null ? '—' : money(v))
-const tienD = v => (v === null ? '—' : money(v) + ' đ')
+/* value = null: phiếu bị che tiền (api.js), không cộng; phần còn thấy cộng lại bằng 0 mà có phiếu bị che -> null, để trống (không hiện 0) */
+const sumV = l => { const v = l.reduce((t, r) => t + (r.value || 0), 0); return !v && l.some(r => r.value === null) ? null : v }
+const tien = v => (v === null ? '' : money(v))
+const tienD = v => (v === null ? '' : money(v) + ' đ')
 const URGENT = { urgent: 'Gấp', critical: 'Khẩn cấp' }
 /* Ở cấp module: treeItem / rowEl (khai sau return của component) gọi lúc vẽ; để const trong component sau return thì
    chưa được gán -> ReferenceError làm trắng cả bảng mỗi khi vẽ phiếu Gấp / Khẩn cấp (MarkUp 2026-11-12 15:18) */
@@ -195,7 +195,7 @@ export default function PurchaseDashboard() {
           {key === MOVED && <div className="mh-sum-warn" role="alert"><Icon name="alert" size={13} /><span>{MOVED_MSG}</span><button type="button" className="mh-sum-retry" onClick={() => window.location.reload()}>Tải lại</button></div>}
           {key !== MOVED && warn.map(s => <div key={s.key} className="mh-sum-warn"><Icon name="alert" size={13} /><span>{s.pageLabel}: {st[s.key].msg}</span>{st[s.key].state === 'err' && retry}</div>)}
           <div className="mh-sm-hero">
-            {busy ? <b className="mh-sm-big"><span className="mh-sk mh-sm-bigsk" /></b> : <b className="mh-sm-big" title={failed ? '' : tienD(S.total)}>{failed || S.total === null ? '—' : short(S.total)}</b>}
+            {busy ? <b className="mh-sm-big"><span className="mh-sk mh-sm-bigsk" /></b> : (failed || S.total !== null) && <b className="mh-sm-big" title={failed ? '' : tienD(S.total)}>{failed ? '—' : short(S.total)}</b>}
             {busy && <div className="mh-sm-chiprow mh-sum-load" role="status">Đang tải phiếu từ {pending.map(s => s.label).join(', ')}…</div>}
             {!busy && !failed && (
               <div className="mh-sm-chiprow">
@@ -209,7 +209,7 @@ export default function PurchaseDashboard() {
                 {!busy && S.total > 0 && S.srcV.map(s => s.v > 0 && <i key={s.key} className={'s-' + s.key} style={{ width: s.v / S.total * 100 + '%' }} />)}
               </div>
               <div className="mh-sm-legend">
-                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{busy || waits(s.key) ? '' : failed || s.v === null || noNum(s.key) ? '—' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
+                {S.srcV.map(s => <span key={s.key}><em className={'s-' + s.key} />{s.label} <b>{busy || waits(s.key) ? '' : failed || noNum(s.key) ? '—' : s.v === null || S.total === null ? '' : S.total ? Math.round(s.v / S.total * 100) + '%' : '0%'}</b></span>)}
               </div>
             </div>
           </div>
@@ -246,7 +246,7 @@ export default function PurchaseDashboard() {
             {busy && [0, 1, 2].map(i => <span key={i} className="mh-sk w" />)}
             {!busy && !S.ncc.length && <div className="mh-sum-empty">{failed ? 'Chưa tải được dữ liệu.' : 'Chưa có phiếu mua hàng.'}</div>}
             {!busy && S.ncc.slice(0, SIDE_N).map((x, i) => (
-              <div key={x.name} className="mh-sm-g" onClick={() => setQ(x.name === 'Chưa chọn NCC' ? '' : x.name)} title={x.name + ': ' + tienD(x.v) + ' · ' + x.n + ' phiếu'}>
+              <div key={x.name} className="mh-sm-g" onClick={() => setQ(x.name === 'Chưa chọn NCC' ? '' : x.name)} title={x.name + ': ' + (x.v === null ? '' : tienD(x.v) + ' · ') + x.n + ' phiếu'}>
                 <div className="t"><span className="nm">{x.name} <em>{x.n} phiếu</em></span><b>{tien(x.v)}</b></div>
                 <span className="track"><i className={i === 0 ? 'top' : ''} style={{ width: Math.max(1.5, x.v / nccMax * 100) + '%' }} /></span>
               </div>
@@ -424,7 +424,7 @@ export default function PurchaseDashboard() {
                           <div key={i} className="mh-item">
                             <span className="mh-cell-2"><span>{x.name || '—'}</span>{x.sub && <small>{x.sub}</small>}</span>
                             <span className="mh-num">{x.qty != null && x.qty !== '' ? Number(x.qty).toLocaleString('vi-VN') + ' ' + (x.unit || '') : ''}</span>
-                            <span className="mh-num r">{r.value === null || x.value === null ? '—' : money(x.value)}</span>
+                            <span className="mh-num r">{r.value === null ? '' : tien(x.value)}</span>
                           </div>
                         ))}
                         {r.items.length > 8 && <div className="mh-items-more">+ {r.items.length - 8} dòng khác</div>}

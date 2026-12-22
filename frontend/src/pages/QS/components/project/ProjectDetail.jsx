@@ -5,18 +5,19 @@ import ImgViewer from '../common/ImgViewer'
 import * as api from '../../api/qsApi'
 import { mediaUrl } from '../../api/files'
 import { safeUrl_, money, m2Text } from '../../lib/format.js'
-import { lineOwnerAn, anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
+import { lineOwnerAn, anCount } from '../../lib/lineOwner.js'
 import { dezonUrl_, NEN_TANG, nenTangOf, LOAI_DU_AN, sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
 import { qsToast as toast, qsConfirm } from '../common/dialogs'
 import { HeroSlider, ImageManager, anhUrl_ } from './ProjectImages'
 import { nodeName } from '../../lib/tree.js'
 import { uploadRaw } from '../../api/files'
 import { qsAsk } from '../common/dialogs'
-import { showTab, isSharedProj, sharedPart } from '../../state/store'
+import { showTab, isSharedProj, isPeerProj, onList, ownProjs, sharedPart } from '../../state/store'
 import { resolveProjectEdit, editProjectForm } from './projectActions'
 import { statCache, loadStats_, statErr_ } from './projectStats'
 import StatFail from './StatFail'
 import { itemOff, useItemOff } from './itemAccess'
+import { ListReviewBar } from './listReview'
 import { useQs } from '../../state/QsData'
 import SearchSelect from '../common/SearchSelect'
 import '../supplier/supplier.css'
@@ -43,7 +44,7 @@ const spGrid_ = noGia => (giaOn_(noGia) ? undefined : { gridTemplateColumns: '60
 function SpHead({ noGia }) {
   return <div className="qs-pd-sprow head" style={spGrid_(noGia)}><span>Ảnh</span><span>Sản phẩm</span><span>Thương hiệu</span><span>Tầng</span><span className="r">SL</span>{giaOn_(noGia) && <><span className="r">Đơn giá</span><span className="r">Thành tiền</span></>}</div>
 }
-// dòng bị ẩn giá theo người tạo / NCC: máy chủ trả số 0 giả -> hiện "—"
+// dòng bị ẩn giá theo người tạo / NCC: máy chủ trả số 0 giả -> để trống
 const NO_GIA = 'Bạn chưa được cấp quyền xem giá của dòng này'
 function SpRow({ l, onView, noGia }) {
   const href = l.dz && l.link ? safeUrl_(l.link) : '#'
@@ -54,8 +55,8 @@ function SpRow({ l, onView, noGia }) {
       <span>{l.thuongHieu || '—'}</span>
       <span>{tangOf_(l)}</span>
       <span className="r">{l.dz ? '—' : Number(l.soLuong) || 0}</span>
-      {giaOn_(noGia) && <span className="r" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz || lineOwnerAn(l) ? '—' : money(l.donGiaBan)}</span>}
-      {giaOn_(noGia) && <span className="r b" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz || lineOwnerAn(l) ? '—' : money(l.thanhTienBan)}</span>}
+      {giaOn_(noGia) && <span className="r" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz ? '—' : lineOwnerAn(l) ? '' : money(l.donGiaBan)}</span>}
+      {giaOn_(noGia) && <span className="r b" title={lineOwnerAn(l) ? NO_GIA : undefined}>{l.dz ? '—' : lineOwnerAn(l) ? '' : money(l.thanhTienBan)}</span>}
     </div>
   )
 }
@@ -110,13 +111,13 @@ const spvGet = () => { try { const v = localStorage.getItem(SPV_LS); return SP_V
 
 /* Khối Nhu cầu / Hiện trạng / Ghi chú: khung thẻ, tách đoạn theo dòng trống; chữ dài (bài giới thiệu dự án) thu gọn còn ~5 dòng + Xem thêm */
 const INTRO_LONG = 480
-function IntroBlock({ title, text }) {
+function IntroBlock({ title, text, fieldKey, hit }) {
   const t = s_(text)
   const long = t.length > INTRO_LONG
   const [open, setOpen] = useState(false)
   const paras = t.split(/\n\s*\n|\n/).map(s_).filter(Boolean)
   return (
-    <section className={'qs-pd-intro' + (long && !open ? ' clamp' : '')}>
+    <section data-pd-field={fieldKey || undefined} className={'qs-pd-intro' + (long && !open ? ' clamp' : '') + (hit ? ' qs-pd-hit' : '')}>
       <h3><Icon name="fileText" size={15} /> {title}</h3>
       <div className="tx">{paras.map((x, i) => <p key={i}>{x}</p>)}</div>
       {long && <button type="button" className="more" onClick={() => setOpen(!open)}>{open ? 'Thu gọn' : 'Xem thêm'}<Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} /></button>}
@@ -124,26 +125,34 @@ function IntroBlock({ title, text }) {
   )
 }
 
-export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }) {
+export default function ProjectDetail({ p, projects, locate, onLocateDone, onBack, onOpenBoc, onOpen }) {
   const [lines, setLines] = useState(null)
   const [err, setErr] = useState('')
   const [tab0, setTab] = useState('info')
+  const pdRef = useRef(null)
+  const ycRef = useRef(null)
+  const [hitFields, setHitFields] = useState(() => new Set())
+  const [hitYc, setHitYc] = useState(false)
+  const hitTimerRef = useRef(null)
+  useEffect(() => () => { if (hitTimerRef.current) clearTimeout(hitTimerRef.current) }, [])
   /* Phân quyền N21 cấp 4 (QS > Danh sách dự án): tab con, Thông tin nâng cao, điện thoại, tiền */
   const off = useItemOff()
   /* Dự án của Dezon được chia sẻ (ro): chỉ xem, không sửa / tải lên / gửi yêu cầu sửa; phần không được chia sẻ thì ẩn hẳn:
      boc = dòng bóc tách (tab Sản phẩm, Nhà cung cấp, BOQ trong hệ thống, nút mở Bóc tách), anh = ảnh, taiLieu = file BOQ,
-     khach = khách hàng / điện thoại / địa điểm, gia = giá bán và tổng tiền */
-  const ro = isSharedProj(p)
+     khach = khách hàng / điện thoại / địa điểm, gia = giá bán và tổng tiền.
+     Dự án chung của công ty khác (peer, N63): chỉ tên, ảnh, khu vực, sản phẩm, nhà cung cấp; bỏ hẳn trạng thái, thông tin nâng cao,
+     giới thiệu, BOQ, link Dezon */
+  const ro = isSharedProj(p), peer = isPeerProj(p)
   const bocOn = sharedPart(p, 'boc'), anhOn = sharedPart(p, 'anh'), tlOn = sharedPart(p, 'taiLieu'), khachOn = sharedPart(p, 'khach')
   const noGiaShare = !sharedPart(p, 'gia')
   const tabs = TABS.filter(t => (!TAB_ITEM[t[0]] || !off('dsduan', TAB_ITEM[t[0]])) && !(ro && (
-    (t[0] === 'img' && !anhOn) || ((t[0] === 'sp' || t[0] === 'ncc') && !bocOn) || (t[0] === 'boq' && !bocOn && !tlOn))))
+    (t[0] === 'img' && !anhOn) || ((t[0] === 'sp' || t[0] === 'ncc') && !bocOn) || (t[0] === 'boq' && (peer || (!bocOn && !tlOn))))))
   const tab = tabs.some(t => t[0] === tab0) ? tab0 : 'info'
-  const imgOn = !off('dsduan', 'tabImg') && anhOn, advOn = !off('dsduan', 'infoAdv'), sdtOn = !off('dsduan', 'khachSdt') && khachOn
+  const imgOn = !off('dsduan', 'tabImg') && anhOn, advOn = !peer && !off('dsduan', 'infoAdv'), sdtOn = !off('dsduan', 'khachSdt') && khachOn
   const giaOn = !noGiaShare && !off('dsduan', 'spGia'), tongOn = !noGiaShare && !off('dsduan', 'tong')
   const gopOn = giaOn && tongOn   // tổng từng tầng / từng nhà cung cấp (cộng lại ra tổng báo giá)
   const hideF = INFO_ROWS.filter(r => !advOn || (r[1] === 'sdt' && !sdtOn) || (r[1] === 'khachHang' && !khachOn)).map(r => r[1])   // trường không được xem: không hiện, không gửi
-  const basicRows = khachOn ? BASIC_ROWS : BASIC_ROWS.filter(r => r[1] !== 'diaChi' && r[0] !== 'Khu vực')
+  const basicRows = peer ? BASIC_ROWS.filter(r => r[1] === 'ten' || (r[0] === 'Khu vực' && kv_(p))) : khachOn ? BASIC_ROWS : BASIC_ROWS.filter(r => r[1] !== 'diaChi' && r[0] !== 'Khu vực')
   const [view, setView] = useState('')
   const [anh, setAnh] = useState(null)          // ảnh công trình (mảng URL), null = đang tải
   const fileRef = useRef(null)
@@ -202,7 +211,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     if (saving) return
     /* Phiếu IT #82: đổi tên trùng / gần giống dự án khác -> chặn / hỏi trước khi lưu */
     if (projNameKey_(f.ten) !== projNameKey_(p.ten)) {
-      const same = sameNameGroups_(projects, f.ten, p.ten)
+      const same = sameNameGroups_(ownProjs(projects), f.ten, p.ten)
       if (same.exact) { toast('Đã có dự án tên "' + same.exact.name + '" - đặt tên khác (vd thêm khu vực) để không trùng'); return }
       if (same.similar.length && !(await qsConfirm('Đã có dự án tên gần giống:\n' + same.similar.slice(0, 5).map(g => '- ' + g.name).join('\n') +
         '\n\nVẫn đổi tên thành "' + s_(f.ten) + '"?'))) return
@@ -218,6 +227,38 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     r => setYc({ canApprove: !!(r && r.canApprove), items: (r && r.items) || [], err: '' }),
     e => setYc(y => ({ ...y, items: [], err: String((e && e.message) || e) })))
   useEffect(() => { setEditing(false); setF(null); if (!ro) loadYc(); else setYc({ canApprove: false, items: [], err: '' }) }, [p.maDA, ro])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!locate || !locate.seq) return
+    const fields = Array.isArray(locate.fields) ? locate.fields : []
+    setTab('info')
+    if (locate.pending && !ro) loadYc()
+    if (advOn && !fold.advOpen && INFO_ROWS.some(r => r[1] && fields.includes(r[1]))) {
+      setFoldSt(prev => { const n = { ...prev, advOpen: true }; foldSet(n); return n })
+    }
+    setHitFields(new Set(fields))
+    setHitYc(!!locate.pending)
+    if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
+    hitTimerRef.current = setTimeout(() => { setHitFields(new Set()); setHitYc(false) }, 3600)
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        let el = null
+        if (locate.pending && ycRef.current) el = ycRef.current
+        if (!el && pdRef.current) {
+          for (const fk of fields) {
+            const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(fk) : String(fk).replace(/"/g, '\\"')
+            const found = pdRef.current.querySelector('[data-pd-field="' + esc + '"]')
+            if (found) { el = found; break }
+          }
+        }
+        if (!el) el = pdRef.current
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        if (onLocateDone) onLocateDone()
+      })
+    })
+    return () => { cancelAnimationFrame(raf1); if (raf2) cancelAnimationFrame(raf2) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locate && locate.seq, p.maDA])
   async function resolveYc(r, approve) {
     let lyDo = ''
     if (!approve) {
@@ -272,7 +313,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     })
     return out
   }, [spL, nccDz, nccThem])
-  const related = (projects || []).filter(x => x.maDA !== p.maDA && ((s_(p.khachHang) && s_(x.khachHang) === s_(p.khachHang)) || (kv_(p) && kv_(x) === kv_(p))))
+  const related = (projects || []).filter(x => x.maDA !== p.maDA && onList(x) && ((s_(p.khachHang) && s_(x.khachHang) === s_(p.khachHang)) || (kv_(p) && kv_(x) === kv_(p))))
   /* Tab Dự án liên quan: đếm ảnh bìa / số ảnh / số dòng của các dự án liên quan (dùng chung statCache với Danh sách dự án) */
   const [, setRelVer] = useState(0)
   /* Cùng khu vực có thể rất nhiều dự án (sau khi nhập dự án dezon.vn): vẽ + đếm relN dự án đầu, "Xem thêm" thì thêm REL_PAGE */
@@ -287,7 +328,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     loadStats_(relShown, () => { if (!ctl.signal.aborted) setRelVer(v => v + 1) }, { signal: ctl.signal })
     return () => ctl.abort()
   }, [tab, relKey])   // eslint-disable-line react-hooks/exhaustive-deps
-  const link = s_(p.linkDezon)
+  const link = peer ? '' : s_(p.linkDezon)
   const pics = anh || []
   // ảnh có gắn phòng lưu dạng {url, phong}: lấy url trước khi đưa vào trình xem ảnh lớn (mediaUrl của object = link hỏng, ảnh trống)
   const picUrls = pics.map(u => mediaUrl(anhUrl_(u)))
@@ -350,7 +391,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     }
     if (added.length) { await saveBoq([...(boq || []), ...added]); toast('Đã thêm ' + added.length + ' file BOQ') }
   }
-  const intro = [['Giới thiệu dự án', p.gioiThieu], ['Nhu cầu', p.nhuCau], ['Hiện trạng', p.hienTrang], ['Ghi chú', p.ghiChu]].filter(x => s_(x[1]))
+  const intro = peer ? [] : [['Giới thiệu dự án', 'gioiThieu', p.gioiThieu], ['Nhu cầu', 'nhuCau', p.nhuCau], ['Hiện trạng', 'hienTrang', p.hienTrang], ['Ghi chú', 'ghiChu', p.ghiChu]].filter(x => s_(x[2]))
 
   /* 1 ô của lưới thông tin: xem = giá trị (trống -> "—"), sửa = ô nhập. Trạng thái hiện dạng nhãn, Tiến độ có thanh */
   const kvItem = r => {
@@ -362,26 +403,28 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
     if (v && r[2] === 'tt') body = <span className="pill">{v}</span>
     if (v && HS_LINK[k]) body = <button type="button" className="qs-pd-hs" title="Mở hồ sơ ở trang Đơn vị thiết kế" onClick={() => showTab('dsntk', { loai: HS_LINK[k], ten: v })}>{v}<Icon name="arrowRight" size={12} /></button>
     if (v && r[2] === 'pct') body = <span className="prog"><span className="tr"><i style={{ width: Math.min(100, Math.max(0, Number(p.tienDo) || 0)) + '%' }} /></span><b>{v}</b></span>
-    return <div key={r[0]} className={'kv' + (wide ? ' wide' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
+    const isHit = !!(k && hitFields.has(k))
+    return <div key={r[0]} data-pd-field={k || undefined} className={'kv' + (wide ? ' wide' : '') + (isHit ? ' qs-pd-hit' : '')}><dt>{r[0]}</dt><dd className={v ? (k === 'ten' ? 'main' : '') : 'nil'}>{body}</dd></div>
   }
   const advRows = (editing ? INFO_ROWS : INFO_ROWS.filter(r => r[3] !== 'edit')).filter(r => hideF.indexOf(r[1]) < 0)
   const advFilled = advRows.filter(r => infoVal(r) && !(r[2] === 'tt' && !s_(p.trangThai)) && !(r[2] === 'pct' && !(Number(p.tienDo) > 0))).length
   const showVal = (k, v) => (s_(v) ? (k === 'tienDo' || k === 'vat' ? s_(v) + '%' : s_(v)) : '(trống)')
 
   /* Băng navy đầu trang (chuẩn QS), một dòng: quay lại · tên + trạng thái · số dòng + tổng báo giá · nút thao tác.
-     Số đang tải hiện "…" (không hiện 0); tổng tiền bị ẩn theo quyền / có dòng ẩn giá hiện "—" */
+     Số đang tải hiện "…" (không hiện 0); tổng tiền bị ẩn theo quyền / có dòng ẩn giá thì bỏ hẳn ô */
   const tt = p.trangThai || 'Bản nháp'
   const kpis = [
-    ['Dòng báo giá', lines == null ? '…' : ls.length],
-    tongOn && ['Tổng báo giá', lines == null ? '…' : anN ? <span title={AN_TONG_TIP(anN)}>—</span> : tong > 0 ? money(tong) + ' đ' : '—'],
+    peer ? bocOn && ['Sản phẩm', lines == null || spDz == null ? '…' : spL.length] : ['Dòng báo giá', lines == null ? '…' : ls.length],
+    peer && tabs.some(t => t[0] === 'ncc') && ['Nhà cung cấp', lines == null || nccDz == null || spDz == null ? '…' : ncc.length],
+    tongOn && (lines == null || !anN) && ['Tổng báo giá', lines == null ? '…' : tong > 0 ? money(tong) + ' đ' : '—'],
   ].filter(Boolean)
   return (
-    <div className="qs-pd">
+    <div ref={pdRef} className="qs-pd">
       <header className="qs-pd-band">
         <button type="button" className="qs-pd-back" onClick={onBack} title="Quay lại Danh sách dự án"><Icon name="arrowLeft" size={15} /><span className="lb">Danh sách dự án</span></button>
         <div className="qs-pd-bt">
-          <div className="nm"><h1 title={p.ten}>{p.ten}</h1><span className={'st' + (tt === 'Hoàn thành' ? ' ok' : tt === 'Đang thực hiện' ? ' run' : '')}>{tt}</span>
-            {ro && <span className="qs-pd-ro" title="Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được"><Icon name="lock" size={12} />Dezon · chỉ xem</span>}</div>
+          <div className="nm"><h1 title={p.ten}>{p.ten}</h1>{!peer && <span className={'st' + (tt === 'Hoàn thành' ? ' ok' : tt === 'Đang thực hiện' ? ' run' : '')}>{tt}</span>}
+            {ro && <span className="qs-pd-ro" title={peer ? 'Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem, không sửa được' : 'Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được'}><Icon name="lock" size={12} />{peer ? 'Dự án chung' : 'Dezon'} · chỉ xem</span>}</div>
         </div>
         <div className="qs-pd-kpi">
           {kpis.map(k => <div key={k[0]}><span>{k[0]}</span><b>{k[1]}</b></div>)}
@@ -408,6 +451,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
         </div>
       </header>
 
+      <ListReviewBar p={p} />
       {editing && (
         <div className={`qs-pd-editbar${yc.canApprove ? ' ok' : ''}`}>
           <Icon name={yc.canApprove ? 'check' : 'clock'} size={15} />
@@ -419,7 +463,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
       )}
 
       {yc.items.length > 0 && (
-        <section className="qs-pd-yc">
+        <section ref={ycRef} className={'qs-pd-yc' + (hitYc ? ' qs-pd-hit' : '')}>
           <div className="h"><Icon name="clock" size={15} /><b>{yc.items.length} yêu cầu sửa đang chờ duyệt</b>
             {!yc.canApprove && <span>Thông tin bên dưới vẫn là bản cũ cho tới khi được duyệt</span>}</div>
           {yc.items.map(r => (
@@ -443,7 +487,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
         </section>
       )}
 
-      {anhOn && (imgOn || pics.length > 0) && <section className={`qs-pd-mod${fold.img ? ' folded' : ''}`}>
+      {anhOn && (imgOn || pics.length > 0) && !(peer && anh && !pics.length) && <section className={`qs-pd-mod${fold.img ? ' folded' : ''}`}>
         <button type="button" className="qs-pd-modh" aria-expanded={!fold.img} onClick={() => toggleFold('img')}>
           <span>Hình ảnh dự án{pics.length ? <small>{pics.length} ảnh</small> : null}</span><Icon name="chevronUp" size={16} />
         </button>
@@ -482,8 +526,8 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                 <label key={r[1]}><h3>{r[0]}</h3><textarea value={f[r[1]]} onChange={setFld(r[1])} placeholder={r[2]} /></label>
               ))}
             </div>
-          ) : intro.length ? intro.map(x => <IntroBlock key={x[0]} title={x[0]} text={x[1]} />)
-            : <div className="qs-pd-empty">{ro ? 'Chưa có phần giới thiệu dự án.' : <>Chưa có phần giới thiệu (Giới thiệu dự án / Nhu cầu / Hiện trạng / Ghi chú) — bấm {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'} để nhập.</>}</div>}
+          ) : intro.length ? intro.map(x => <IntroBlock key={x[1]} fieldKey={x[1]} title={x[0]} text={x[2]} hit={hitFields.has(x[1])} />)
+            : peer ? null : <div className="qs-pd-empty">{ro ? 'Chưa có phần giới thiệu dự án.' : <>Chưa có phần giới thiệu (Giới thiệu dự án / Nhu cầu / Hiện trạng / Ghi chú) — bấm {yc.canApprove ? 'Sửa thông tin' : 'Yêu cầu sửa'} để nhập.</>}</div>}
         </div>
       )}
       {tab === 'img' && (
@@ -523,7 +567,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                   <span className="br">{[l.thuongHieu, tangOf_(l)].filter(Boolean).join(' · ')}</span>
                   {l.dz ? (
                     <div className="ft">{l.link && safeUrl_(l.link) !== '#' ? <a href={safeUrl_(l.link)} target="_blank" rel="noopener noreferrer"><Icon name="link" size={12} /> Xem trên Dezon</a> : <span>Ghi nhận trên Dezon.vn</span>}</div>
-                  ) : <div className="ft"><span>SL <b>{Number(l.soLuong) || 0}</b>{giaOn && !lineOwnerAn(l) && <> × {money(l.donGiaBan)}</>}</span>{giaOn && (lineOwnerAn(l) ? <b className="tt" title={NO_GIA}>—</b> : <b className="tt">{money(l.thanhTienBan)} đ</b>)}</div>}
+                  ) : <div className="ft"><span>SL <b>{Number(l.soLuong) || 0}</b>{giaOn && !lineOwnerAn(l) && <> × {money(l.donGiaBan)}</>}</span>{giaOn && !lineOwnerAn(l) && <b className="tt">{money(l.thanhTienBan)} đ</b>}</div>}
                 </div>
               ))}
             </div>
@@ -535,7 +579,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                 lsShown.forEach(l => { const k = (l.dz ? 'Trên Dezon.vn · ' : '') + tangOf_(l); if (!g[k]) { g[k] = []; ord.push(k) } g[k].push(l) })
                 return ord.map(k => (
                   <div key={k} className="qs-pd-spgrp">
-                    <div className="qs-pd-spgh"><b>{k}</b>{g[k].every(l => l.dz) ? <span>{g[k].length} sản phẩm trên Dezon.vn</span> : <><span>{g[k].length} dòng</span>{gopOn && (anCount(g[k]) ? <b className="t" title={AN_TONG_TIP(anCount(g[k]))}>—</b> : <b className="t">{money(g[k].reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0))} đ</b>)}</>}</div>
+                    <div className="qs-pd-spgh"><b>{k}</b>{g[k].every(l => l.dz) ? <span>{g[k].length} sản phẩm trên Dezon.vn</span> : <><span>{g[k].length} dòng</span>{gopOn && !anCount(g[k]) && <b className="t">{money(g[k].reduce((t, l) => t + (Number(l.thanhTienBan) || 0), 0))} đ</b>}</>}</div>
                     {g[k].map(l => (
                 <SpRow key={l.lineId} l={l} onView={setView} noGia={noGiaShare} />
                     ))}
@@ -589,7 +633,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
                   onClick={() => setNccOpen(v => (v === o.ten ? '' : o.ten))} onKeyDown={e => { if (e.key === 'Enter') setNccOpen(v => (v === o.ten ? '' : o.ten)) }}>
                   <b>{o.ten}</b>
                   <span>{o.n} sản phẩm{o.n > o.dz ? ' · SL ' + o.sl : ' · trên Dezon.vn'}</span>
-                  {gopOn && o.n > o.dz && (o.an ? <span className="t" title={AN_TONG_TIP(o.an)}>—</span> : <span className="t">{money(o.tong)} đ</span>)}
+                  {gopOn && o.n > o.dz && !o.an && <span className="t">{money(o.tong)} đ</span>}
                   {o.moTa && <span className="mt">{o.moTa}</span>}
                   {lk}
                   {gopOn && o.n > o.dz && !anN && <i style={{ width: tong > 0 ? Math.max(3, Math.round(o.tong / tong * 100)) + '%' : 0 }} />}
@@ -621,7 +665,7 @@ export default function ProjectDetail({ p, projects, onBack, onOpenBoc, onOpen }
             <div className="qs-sup-pj">
               {relShown.map(x => {
                 const st = statCache[x.maDA] || {}
-                const tt = x.trangThai || 'Bản nháp'
+                const tt = isPeerProj(x) ? 'Dự án chung' : x.trangThai || 'Bản nháp'
                 const sub = [x.diaChi, x.phanKhuc, x.namHoanThien].filter(v => s_(v)).join(' · ')
                 return (
                   <button type="button" key={x.maDA} className="qs-sup-pjc" title={'Xem chi tiết dự án ' + x.ten} onClick={() => onOpen(x)}>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { useQs } from '../state/QsData'
 import { qsHasCats, useQsCan, useQsCat, useQsItem } from '../state/qsAccess'
-import { setState } from '../state/store'
+import { ownProjs, setState } from '../state/store'
 import { useLinesSheet } from '../state/useLinesSheet'
 import SheetBody from './breakdown/SheetBody'
 import { useTkCols, setColW } from './breakdown/sheet/tkCols'
@@ -30,7 +30,7 @@ import { giaDaiLy_, tkFieldsFor_ } from '../lib/calc.js'
 import { money, pctIn_ } from '../lib/format.js'
 import { anyColAt, colEditable, colEditableAt, colOkAt, lineVisible, visibleLines } from '../lib/itemCols'
 import { cpTong_, cpMinBien_, cpMinBienIn_, cpBienMTIn_, daScope_ } from '../lib/totals.js'
-import { anCount, AN_TONG_TIP } from '../lib/lineOwner.js'
+import { anCount } from '../lib/lineOwner.js'
 import { currentGroup } from '../lib/dashModel.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
 
@@ -135,10 +135,9 @@ export default function CostTab() {
   const pending = pd.err
     ? <button type="button" className="qs-cp-retry" title={pd.err} onClick={() => pdRetry_(cur.maDA)}>Lỗi tải dữ liệu · Thử lại</button>
     : <span className="qs-cp-wait">{pd.slow ? 'Đang tải… (lâu hơn thường lệ)' : 'Đang tải…'}</span>
-  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (máy chủ đặt 0): tổng thiếu -> dải tổng hiện "—", không để tưởng là số đủ
-  const anN = anCount(scope)
-  const anTip = anN ? AN_TONG_TIP(anN) : ''
-  const vOf = x => (anN ? <span title={anTip}>—</span> : pd.ready ? dong(x) : pending)
+  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (máy chủ đặt 0): tổng thiếu -> bỏ hẳn các ô tổng, không để tưởng là số đủ
+  const anN = anCount(scope) + T.ptAn
+  const vOf = x => (pd.ready ? dong(x) : pending)
 
   /* ---- Cột ---- */
   /* quyền theo hạng mục: cột bị bỏ ở mọi hạng mục đang có dòng trong phạm vi thì không có trên bảng / Excel (bộ cột đã lưu giữ nguyên) */
@@ -231,7 +230,7 @@ export default function CostTab() {
   }
 
   /* ---- So sánh bản nháp · Excel ---- */
-  const group = currentGroup(projects, cur)
+  const group = currentGroup(ownProjs(projects), cur)
   const soNhap = group ? group.drafts.length : 0
   function openCmp() {
     if (!group || group.drafts.length < 2) { toast('Dự án này mới có 1 bản nháp'); return }
@@ -329,17 +328,17 @@ export default function CostTab() {
      inline = dáng ô khi băng gập (hiện ở hàng dưới băng như cũ) */
   const vatPct = Number(cur.vat) || 0
   const barStats = [
-    ...(okVon ? [{ label: 'Vốn', value: vOf(T.von) }] : []),
-    ...(okBan ? [{ label: 'Giá bán', value: vOf(T.ban) }] : []),
-    ...(okCk && pd.ready && T.ck ? [{ label: 'CK báo giá', value: anN ? vOf(T.ck) : '−' + dong(T.ck) }] : []),
-    ...(okLn ? [{ label: 'Lợi nhuận', value: vOf(T.ln), tone: anN ? '' : lnCls.trim() }] : []),
-    ...(it('kpiBien') ? [{ label: 'Biên', value: anN ? vOf(0) : pd.ready ? T.bien.toFixed(1) + '%' : '…', tone: anN ? '' : lnCls.trim() }] : []),
+    ...(okVon && !anN ? [{ label: 'Vốn', value: vOf(T.von) }] : []),
+    ...(okBan && !anN ? [{ label: 'Giá bán', value: vOf(T.ban) }] : []),
+    ...(okCk && !anN && pd.ready && T.ck ? [{ label: 'CK báo giá', value: '−' + dong(T.ck) }] : []),
+    ...(okLn && !anN ? [{ label: 'Lợi nhuận', value: vOf(T.ln), tone: lnCls.trim() }] : []),
+    ...(it('kpiBien') && !anN ? [{ label: 'Biên', value: pd.ready ? T.bien.toFixed(1) + '%' : '…', tone: lnCls.trim() }] : []),
     ...(okVat ? [{
       label: 'VAT',
-      value: <span className="qs-pc-vat">{vatRO ? vatPct : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={bocAct.setVat} />}%<em>{vOf(T.vat)}</em></span>,
-      inline: <VatStat key="VAT" vatPct={vatPct} amount={T.vat} amountNode={anN ? vOf(0) : pd.ready ? null : pending} onVat={vatRO ? null : bocAct.setVat} />,
+      value: <span className="qs-pc-vat">{vatRO ? vatPct : <ChangeInput className="qs-bd-vatin" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={bocAct.setVat} />}%{!anN && <em>{vOf(T.vat)}</em>}</span>,
+      inline: <VatStat key="VAT" vatPct={vatPct} amount={T.vat} amountNode={anN ? '' : pd.ready ? null : pending} onVat={vatRO ? null : bocAct.setVat} />,
     }] : []),
-    ...(okTong ? [{ label: 'Tổng', value: vOf(T.total), tone: 'total', cls: 'grand' }] : []),
+    ...(okTong && !anN ? [{ label: 'Tổng', value: vOf(T.total), tone: 'total', cls: 'grand' }] : []),
   ]
   const stats = null
   const chip = (k, nhan, n, warn) => (!n && k ? null : (

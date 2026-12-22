@@ -295,6 +295,14 @@ export function ptSecTotals(sec){
   else if(sec.mode==='area0'||sec.mode==='none'){ tt=0; ttnt=0; }
   return {sumKL:sumKL,tt:tt,ttnt:ttnt,ttCost:ttCost};
 }
+/* Số công tác / hạng mục Phần thô bị ẩn giá (_an, số 0 giả) có tham gia tính tiền: > 0 thì tổng, lợi nhuận bị thiếu, nơi hiển thị bỏ hẳn */
+export function ptAnCount_(phanTho){
+  return (phanTho||[]).reduce(function(n,sec){
+    if(sec.mode==='area') return n+(ctAn_(sec,'up')?1:0);
+    if(sec.mode!=='item') return n;
+    return n+(sec.items||[]).filter(function(it){ return ['dg','dgnt','ckKH'].some(function(f){ return ctAn_(it,f); }); }).length;
+  },0);
+}
 export function ptComputeAll(phanTho,ptVat){
   var sections=[],grand=0,contractor=0;
   (phanTho||[]).forEach(function(sec){ var s=ptSecTotals(sec); sections.push(s); grand+=s.tt; contractor+=s.ttnt; });

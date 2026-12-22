@@ -116,7 +116,7 @@ export function speFieldDef_(f, raw, L2C, specs){
 /* Quyền theo người tạo / giá theo nhà cung cấp của 1 sản phẩm (raw từ GET /products/:key hoặc p.raw của danh mục): máy chủ liệt kê tên cột
    bị ẩn ("_an", số đã thành 0, chuỗi "") và bị bỏ quyền sửa ("_khoa"). Ba giá suy ra nhau: ẩn một là ẩn cả ba;
    khoá giá đại lý thì khoá cả giá bán lẻ và %CK. Khoá có mà không phải mảng (nguồn mơ hồ) -> coi như mọi cột đều vướng.
-   Trả {an(col), khoa(col), co}: an = không xem (hiện "—", không gửi), khoa = chỉ xem (không gửi). */
+   Trả {an(col), khoa(col), co}: an = không xem (không hiện ô, không gửi), khoa = chỉ xem (không gửi). */
 var GIA3_=['gia_ban_le','ck_dai_ly_pct','gia_dai_ly'];
 export function chuQuyen_(raw){
   var r=raw||{}, an={}, khoa={}, anHet=false, khoaHet=false;

@@ -310,6 +310,9 @@ html[data-theme="dark"] .qsco-uav.adm{color:var(--qs);}
 .qsco-ucar{color:var(--text-muted);}
 .qsco-urow-b{display:flex; flex-wrap:wrap; gap:5px; padding:10px 14px 12px 56px; background:var(--dash-soft); border-top:1px dashed var(--border);}
 .qsco-urow-b .qsa-permchip{margin:0;}
+.qsco-urow-m{flex:1 0 100%; display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:4px; font-size:11.5px; color:var(--text-muted);}
+.qsco-urow-m b{font-weight:600; color:var(--text);}
+.qsco-urow-a{flex:1 0 100%; display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
 @media (max-width: 640px){
   .qsco-urow-h{grid-template-columns:30px minmax(0, 1fr) auto 14px;}
   .qsco-urow-h .qsa-role, .qsco-up{display:none;}
@@ -483,22 +486,31 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-pf{margin-bottom:24px;}
 .qsco-pf-g{display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:12px; margin-bottom:12px;}
 .qsco-pf-g.c3{grid-template-columns:repeat(3, minmax(0, 1fr));}
-/* cột hẹp: chữ mô tả giữ tối thiểu 200, thiếu chỗ thì nút Thêm xuống dòng; nút thao tác giữ một hàng */
+/* cột hẹp: chữ mô tả giữ tối thiểu 200, thiếu chỗ thì nút Thêm xuống dòng */
 .qsco-pf-g.c3 .qsco-pf-h{flex-wrap:wrap;}
 .qsco-pf-g.c3 .qsco-pf-t{flex:1 1 200px;}
-.qsco-pf-g.c3 .qsco-pf-a .qsa-act{flex-wrap:nowrap;}
-/* màn chưa đủ rộng cho 3 cột một dòng: mỗi tài khoản 2 dòng (tên, rồi nút thao tác) thay vì cắt nút */
-@media (max-width: 1700px){
-  .qsco-pf-g.c3 .qsa-tbl thead{display:none;}
-  .qsco-pf-g.c3 .qsa-tbl tr{display:block; border-bottom:1px solid var(--border);}
-  .qsco-pf-g.c3 .qsa-tbl tr:last-child{border-bottom:0;}
-  .qsco-pf-g.c3 .qsa-tbl td{display:block; border-bottom:0;}
-  .qsco-pf-g.c3 .qsa-tbl td.qsco-pf-a{width:auto; padding-top:0;}
-  .qsco-pf-g.c3 .qsco-pf-a .qsa-act{justify-content:flex-start;}
-}
+/* Super Admin, Dev, Mod: mỗi tài khoản một khối (tên, rồi hàng nút), vạch ngăn thụt vào theo lề khung */
+.qsco-pf-g.c3 .qsco-pf-tw{max-height:640px; padding:6px 0;}
+.qsco-pf-g.c3 .qsa-tbl, .qsco-pf-g.c3 .qsa-tbl tbody{display:block;}
+.qsco-pf-g.c3 .qsa-tbl thead{display:none;}
+.qsco-pf-g.c3 .qsa-tbl tr{display:block; margin:0 18px; padding:14px 0; border-bottom:1px solid var(--border);}
+.qsco-pf-g.c3 .qsa-tbl tr:last-child{border-bottom:0;}
+.qsco-pf-g.c3 .qsa-tbl td{display:block; padding:0; border-bottom:0; background:none;}
+.qsco-pf-g.c3 .qsa-tbl td > b{font-size:13px; font-weight:700;}
+.qsco-pf-g.c3 .qsa-tbl td.qsco-pf-a{width:auto; margin-top:8px;}
+.qsco-pf-g.c3 .qsco-pf-a .qsa-act{flex-wrap:wrap; justify-content:flex-start; gap:8px;}
+/* nút Thêm viền theo màu của khung; Dev màu cam để phân biệt với Super Admin */
+.qsco-pf-g.c3 .qsco-pf-h .qsa-btn:not(.blue){border-color:var(--dash-accent-border); color:var(--dash-accent);}
+.qsco-pf-g.c3 .qsco-pf-h .qsa-btn:not(.blue):hover{background:var(--dash-accent-tint);}
+.qsco-pf-g.c3 .qsco-pf-c.dev .qsco-pf-h .qsa-btn{border-color:color-mix(in srgb, var(--finance) 45%, var(--border)); color:var(--finance);}
+.qsco-pf-g.c3 .qsco-pf-c.dev .qsco-pf-h .qsa-btn:hover{background:var(--finance-tint);}
+.qsco-pf .qsa-card-ic{background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsco-pf .qsco-pf-c.dev .qsa-card-ic, .qsco-pf .qsco-pf-c.dev .qsco-cnt{background:var(--finance-tint); color:var(--finance);}
+.qsco-pf .qsa-btn.ghost.danger{border-color:transparent; background:var(--danger-tint);}
+.qsco-pf .qsa-btn.ghost.danger:hover:not(:disabled){border-color:var(--danger);}
 .qsco-pf-sub{display:block; margin-top:4px; font-size:11.5px; color:var(--text-muted);}
 .qsco-pf-c{display:flex; flex-direction:column; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden;}
-.qsco-pf-h{display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--dash-soft); border-bottom:1px solid var(--border);}
+.qsco-pf-h{display:flex; align-items:center; gap:12px; padding:14px 18px; background:var(--surface); border-bottom:1px solid var(--border);}
 .qsco-pf-t{flex:1; min-width:0;}
 .qsco-pf-t h3{display:flex; align-items:center; gap:8px; margin:0; font-size:14px; font-weight:700; color:var(--text);}
 .qsco-pf-t i{display:block; font-style:normal; font-size:11.5px; color:var(--text-muted);}
@@ -510,26 +522,20 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-pf-me{font-size:11px; color:var(--text-muted); padding:0 6px;}
 .qsco-pf-st{padding:20px 16px; font-size:12.5px; color:var(--text-muted);}
 .qsco-pf-cts{display:inline-flex; flex-wrap:wrap; gap:4px;}
+.qsco-pf-lk{margin-left:8px;}
 .qsco-pf-all{display:inline-block; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); white-space:nowrap;}
 .qsco-pf-d{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));}
 .qsco-pf-i{padding:14px 16px; min-width:0;}
 .qsco-pf-i + .qsco-pf-i{border-left:1px solid var(--border);}
-.qsco-pf-d.c4{grid-template-columns:repeat(2, minmax(0, 1fr));}
-.qsco-pf-d.c4 .qsco-pf-i:nth-child(odd){border-left:0;}
-.qsco-pf-d.c4 .qsco-pf-i:nth-child(n+3){border-top:1px solid var(--border);}
 .qsco-pf-i h4{margin:0; font-size:13px; font-weight:700; color:var(--text);}
 .qsco-pf-i p{margin:2px 0 10px; font-size:11.5px; line-height:1.5; color:var(--text-muted);}
-.qsco-pf-i > .qsa-btn{margin-top:8px;}
+/* Ba ô mặc định cùng một kiểu: tiêu đề, mô tả, hàng nút ở đáy ô (thẳng hàng giữa các ô) */
+.qsco-pf-i:not(.wide){display:flex; flex-direction:column;}
+.qsco-pf-bt{display:flex; flex-wrap:wrap; gap:8px; margin-top:auto;}
+.qsco-pf-bt a{text-decoration:none;}
 .qsco-pf-chips{display:flex; flex-wrap:wrap; gap:6px;}
 .qsco-pf-chips .qsco-chip{display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px; font-size:12px;}
 .qsco-pf-chips .qsco-chip.add{border-style:dashed;}
-.qsco-pf-kv{display:flex; align-items:center; gap:10px; padding:4px 0; font-size:12.5px; color:var(--text);}
-.qsco-pf-kv > span{flex:1; min-width:0; color:var(--text-muted);}
-.qsco-pf-kv b{font-weight:600; font-variant-numeric:tabular-nums;}
-.qsco-pf-kv em{font-style:normal; font-size:11.5px; color:var(--text-muted);}
-.qsco-pf-kv em.on{color:var(--success); font-weight:600;}
-.qsco-pf-kv a{font-size:12px; font-weight:600; color:var(--dash-accent); text-decoration:none;}
-.qsco-pf-kv a:hover{text-decoration:underline;}
 .qsco-md-h{margin-top:18px;}
 .qsco-md-find{margin-top:10px;}
 .qsco-md-cts{display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:260px; margin-top:10px; overflow:auto;}
@@ -571,8 +577,7 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-flt .qsco-chip.wait.on{background:var(--finance-tint);}
 .qsco-flt-sub{display:flex; flex-wrap:wrap; gap:6px; flex-basis:100%; padding-left:12px; border-left:2px solid var(--dash-accent-border);}
 @media (max-width: 1100px){
-  .qsco-pf-g, .qsco-pf-d, .qsco-pf-g.c3, .qsco-pf-d.c4{grid-template-columns:minmax(0, 1fr);}
-  .qsco-pf-d.c4 .qsco-pf-i + .qsco-pf-i{border-top:1px solid var(--border);}
+  .qsco-pf-g, .qsco-pf-d, .qsco-pf-g.c3{grid-template-columns:minmax(0, 1fr);}
   .qsco-pf-i + .qsco-pf-i{border-left:0; border-top:1px solid var(--border);}
 }
 /* Công ty tự đăng ký: dải chờ duyệt trong hộp Sửa công ty, ô Người phụ trách, dòng xem trước (nhãn .qsco-badge.pending / .rejected ở đầu file) */
@@ -642,6 +647,7 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-rd-ty{padding:10px 14px;}
 .qsco-r2.qsco-r-ty{align-items:flex-start;}
 .qsco-pf-i.wide{grid-column:1 / -1;}
+.qsco-pf-i + .qsco-pf-i.wide{border-left:0; border-top:1px solid var(--border);}
 .qsco-dr-h{display:flex; align-items:flex-start; justify-content:space-between; gap:12px;}
 .qsco-dr-h > div{min-width:0;}
 .qsco-dr-tw{border:1px solid var(--border); border-radius:10px; overflow:auto; max-height:340px;}
@@ -681,5 +687,56 @@ div.qsco-mx-ct, div.qsco-mx-ct:hover{cursor:default; background:rgba(255,255,255
 .qsco-dz-tb .qs-bd-seg.qsa-bs-seg{height:28px;}
 .qsco-dz-tb .qs-bd-seg.qsa-bs-seg button{font-size:12px; padding:0 10px;}
 
-/* Hộp Tính năng / Chia sẻ Dezon mặc định theo loại (TypeFeatureDlg, TypeShareDlg): thân cuộn trong khung qsco-adw */
+/* Hộp Chia sẻ Dezon mặc định theo loại (TypeShareDlg): thân cuộn trong khung qsco-adw */
 .qsco-adw > .qsco-tdb{flex:1 1 auto; min-height:0; overflow:auto;}
+
+/* Thẻ Tài khoản nhà cung cấp (SupplierAccounts.jsx) và hộp tạo hai bước (SupplierAccountDlg.jsx) */
+.qsco-sa{margin-bottom:12px;}
+.qsco-sa th.r, .qsco-sa td.r{text-align:right; font-variant-numeric:tabular-nums;}
+.qsco-sa-u{display:flex; align-items:center; justify-content:space-between; gap:12px;}
+.qsco-sa-u + .qsco-sa-u{margin-top:6px; padding-top:6px; border-top:1px solid var(--border);}
+.qsco-sa-ut{flex:1 1 auto; min-width:0; max-width:300px;}
+.qsco-sa-ic{width:26px; padding:0;}
+.qsco-sa-ut > b, .qsco-sa-ut > .qsa-mail{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsco-sa-ut > .qsco-sa-has{display:flex; gap:4px;}
+.qsco-sa-has > span{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.qsco-sa-has > i{flex:none; font-style:normal; font-variant-numeric:tabular-nums;}
+.qsco-sa-u .qsa-btn{flex:none;}
+.qsco-sa-tt{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsco-sa-ctx span{max-width:100%;}
+.qsco-sa-ctx b{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qsco-sa-wait{display:block; font-size:10.5px; color:var(--finance); white-space:nowrap;}
+.qsco-sa-san{display:block; font-size:10.5px; color:var(--text-muted); white-space:nowrap;}
+.qsco-sa-steps .qsco-step{cursor:default;}
+.qsco-sa-steps .qsco-step:not(.on):hover{background:transparent;}
+.qsco-sa-done{display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; font-size:13px; line-height:1.5; color:var(--text);}
+.qsco-sa-done svg{flex:none; margin-top:2px; color:var(--success);}
+.qsco-sa-done b{font-weight:700;}
+.qsco-sa-done p{margin:4px 0 0; font-size:12.5px; color:var(--text-muted);}
+/* Chọn nhà cung cấp trong kho Dezon (SupplierPick.jsx) */
+.qsco-sa-sp{padding:16px 0; border-top:1px solid var(--border); border-bottom:1px solid var(--border);}
+.qsco-sa-note{margin:0 0 4px; font-size:12px; color:var(--text-muted);}
+.qsco-sa-pick{display:flex; flex-direction:column; gap:8px; min-width:0;}
+.qsco-sa-st{display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12.5px; color:var(--text-muted);}
+.qsco-sa-st.err{color:var(--danger);}
+.qsco-sa-chips{display:flex; flex-wrap:wrap; gap:6px;}
+.qsco-sa-chip{display:inline-flex; align-items:center; gap:6px; max-width:100%; height:28px; padding:0 4px 0 12px; border:1px solid var(--dash-accent-border); border-radius:99px; background:var(--dash-accent-tint); font-size:12px; color:var(--dash-accent);}
+.qsco-sa-chip.sg{border-style:dashed;}
+.qsco-sa-chip b{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
+.qsco-sa-chip i{font-style:normal; font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.qsco-sa-chip button{display:grid; place-items:center; flex:none; width:20px; height:20px; padding:0; border:none; border-radius:50%; background:none; color:inherit; cursor:pointer;}
+.qsco-sa-chip button:hover{background:var(--danger); color:#fff;}
+.qsco-sa-chip button:disabled{opacity:.55; cursor:default;}
+.qsco-sa-chip button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qsco-sa-sum{font-size:12px; color:var(--text-muted);}
+.qsco-sa-sum b{font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;}
+.qsco-sa-sum i{margin-left:8px; font-style:normal; color:var(--dash-accent);}
+.qsco-sa-near{display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--text-muted);}
+.qsco-sa-near button{display:inline-flex; align-items:center; gap:6px; max-width:100%; height:28px; padding:0 12px; border:1px solid var(--border); border-radius:99px; background:var(--surface); font-family:inherit; font-size:12px; color:var(--text); cursor:pointer;}
+.qsco-sa-near button:hover{border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsco-sa-near button:disabled{opacity:.55; cursor:default;}
+.qsco-sa-near button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.qsco-sa-near b{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;}
+.qsco-sa-near i{font-style:normal; font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
+.qsco-sa-near svg{flex:none;}
+.qsco-sa-warn{margin-top:8px; padding:8px 12px; border-radius:8px; background:var(--finance-tint); font-size:12px; line-height:1.5; color:var(--finance); overflow-wrap:anywhere;}

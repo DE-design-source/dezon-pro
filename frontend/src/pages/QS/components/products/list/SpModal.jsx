@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import QsIcon from '../../common/QsIcon'
 import ImgViewer from '../../common/ImgViewer'
 import ProductThumb from '../../common/ProductThumb'
@@ -15,14 +15,15 @@ import { putCombo } from '../../breakdown/catalog/comboCache'
 import { spKey_ } from './spModel'
 import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe, spGiaHid } from './spItems'
 import { spAddToProject, spAddCombo, spPrivateCopy, spAddToProjects } from './spActions'
-import { getState, showTab } from '../../../state/store'
+import { isCopyOff } from '../../../lib/dezonPlace.js'
+import { getState, isSharedProj, showTab, useQsStore } from '../../../state/store'
 import { getDialogs, qsToast } from '../../common/dialogs'
 import ProjectCreate from '../../project/ProjectCreate'
 
 /* Modal "Thông tin sản phẩm" của tab Danh sách SP (spModal, PUB/sanpham.js:1827-1848): ảnh + thông số (pdMedia_ / pdSpecs_ /
    pdPriceFoot_, app.js:1076-1282), khối "Sản phẩm đi kèm" ghi vào DỰ ÁN (pdLoadCombo_ / pdComboVe_ / pdCbBoSet_ / pdCbSL_ /
    pdAddCombo_, sanpham.js:1849-1930), ←/→ lật ảnh, Esc đóng (spModalKey_).
-   SP kho chung Dezon (spChung, chỉ xem): nút "Tạo bản sao riêng" (M10.1) chép sang công ty mình rồi mở form sửa bản sao.
+   SP kho chung Dezon (spChung, chỉ xem): nút "Tạo bản sao riêng" (M10.1) chép sang công ty mình rồi mở form sửa bản sao; SP chỉ định riêng (isCopyOff) không có nút.
    Props: product, specs ({VS_SPEC,...} | null), specErr, canEdit, hidePrice (ẩn giá: mở từ Nhà cung cấp khi bị bỏ mục giá), onClose(), onEdit(product). */
 /* Dòng của khối thông số thuộc cột có mục quyền riêng */
 const ROW_COL = { 'Dòng sản phẩm': 'dong_sp', 'Hạng mục': 'hang_muc' }
@@ -30,6 +31,7 @@ const ROW_COL = { 'Dòng sản phẩm': 'dong_sp', 'Hạng mục': 'hang_muc' }
 export default function SpModal({ product, specs, specErr, canEdit, hidePrice, onClose, onEdit }) {
   const p = product || {}
   useSpItems()
+  const copyOff = useQsStore(s => isCopyOff(p, s.dezonNoi))
   const hAnh = spHideCol('thumb'), hTS = spHideCol('chat_lieu'), hTL = spHideCol('link_datasheet'), hTN = spHideCol('tinh_nang'), hMa = spHideCol('ma_sp')
   const imgs = hAnh ? [] : pdImgs_(p).map(v => imgUrl(v))
   const [idx, setIdx] = useState(0)
@@ -142,7 +144,7 @@ export default function SpModal({ product, specs, specErr, canEdit, hidePrice, o
           <div className="qspl-pd-actions">
             <button type="button" className="qsc-btn" onClick={onClose}>Đóng</button>
             {canEdit && !p.spChung && <button type="button" className="qsc-btn" onClick={() => { onClose(); onEdit(p) }}><QsIcon name="edit" size={14} /> Cập nhật</button>}
-            {canEdit && p.spChung && (
+            {canEdit && p.spChung && !copyOff && (
               <button type="button" className="qsc-btn qspl-pcopy" disabled={pcBusy} onClick={privateCopy}
                 title="Sản phẩm kho chung Dezon chỉ xem — chép thành sản phẩm riêng của công ty bạn để sửa">
                 <QsIcon name="copy" size={14} /> {pcBusy ? 'Đang tạo bản sao…' : 'Tạo bản sao riêng'}
@@ -273,8 +275,9 @@ const MP_GROUPS = [
 /* Chế độ CHỌN (onPick có giá trị, vd. form Nhập dữ liệu): không ghi danh ngay - bấm nút chân hộp trả về onPick([maDA], số lượng)
    để nơi gọi tự ghi danh sau (sau khi lưu SP vào Database); initPick / initSl = dự án + số lượng đang chọn sẵn */
 export function MultiProjPop({ p, onClose, onGallery, onPick, initPick, initSl }) {
-  const projects = getState().projects || []
-  const curMa = getState().cur ? getState().cur.maDA : ''
+  const tatCa = getState().projects
+  const projects = useMemo(() => (tatCa || []).filter(x => !isSharedProj(x)), [tatCa])   // dự án chỉ xem không ghi được
+  const cur = getState().cur, curMa = cur && !isSharedProj(cur) ? cur.maDA : ''
   const [q, setQ] = useState('')
   const [flt, setFlt] = useState({})            // {nhóm: {giá trị: 1}}
   const [pick, setPick] = useState(() => new Set(initPick || []))

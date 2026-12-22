@@ -132,12 +132,12 @@ func (s *Service) shareRO(ctx context.Context, a *actor.Actor, maDA any) error {
 	if s.shared == nil || !jsval.Truthy(maDA) {
 		return nil
 	}
-	_, _, ok, err := s.shared.SharedProject(ctx, a, maDA)
+	_, sh, ok, err := s.shared.SharedProject(ctx, a, maDA)
 	if err != nil {
 		return err
 	}
 	if ok {
-		return apperr.Forbidden(contracts.MsgDezonShareRO)
+		return apperr.Forbidden(sh.ROMsg())
 	}
 	return nil
 }

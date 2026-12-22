@@ -2,16 +2,24 @@
    Rời /qs rồi quay lại vẫn còn form đang gõ, danh sách chờ và danh sách "vừa nhập" (PLAN 1.5: tab này giữ form chưa lưu).
    Đổi tài khoản / công ty đang xem hoặc đăng xuất thì xoá sạch, như tải lại trang ở bản gốc. */
 import { useSyncExternalStore } from 'react'
-import { getState as qsGet, subscribe as qsSub } from '../../state/store'
+import { getState as qsGet, subscribe as qsSub, viewAsNcc_ } from '../../state/store'
 import * as api from '../../api/qsApi'
 import { chuanNganh_ } from '../../lib/productFields'
 import { chuanNode_, nodeName } from '../../lib/tree'
+import { impHideLabel } from '../products/list/spItems'
 
 let formSeq = 0
 let pendSeq = 0
+/* Super đang nhập hộ 1 nhà cung cấp (viewAsNcc_): Thương hiệu + Nhà cung cấp điền sẵn = tên công ty đó, sửa được; công ty khác -> {} */
+const NCC_LB = ['THƯƠNG HIỆU', 'NHÀ CUNG CẤP']
+export function nccMacDinh_() {
+  const c = viewAsNcc_(), d = {}
+  if (c) NCC_LB.forEach(lb => { if (!impHideLabel(lb)) d[lb] = c.ten })
+  return d
+}
 export function emptyForm_() {
   // ghi.ds = danh sách mã dự án ghi danh; null = theo dự án đang mở (bản gốc chọn sẵn S.cur lúc vẽ form)
-  return { seq: ++formSeq, vals: {}, imgMain: '', imgList: [], combo: [], varRows: [], ghi: { on: false, ds: null, qty: '1' } }
+  return { seq: ++formSeq, vals: nccMacDinh_(), imgMain: '', imgList: [], combo: [], varRows: [], ghi: { on: false, ds: null, qty: '1' } }
 }
 function initial(key) {
   return {
@@ -72,13 +80,17 @@ function restore_(key) {
   } catch (e) { return null }
 }
 let saveT = null
+function saveNow_() {
+  clearTimeout(saveT); saveT = null
+  try { localStorage.setItem(LS_(S.key), JSON.stringify(snap_(S))) } catch (e) { /* đầy / bị chặn: bỏ qua */ }
+}
 function saveSoon_() {
   if (!S.key) return
   clearTimeout(saveT)
-  saveT = setTimeout(() => {
-    try { localStorage.setItem(LS_(S.key), JSON.stringify(snap_(S))) } catch (e) { /* đầy / bị chặn: bỏ qua */ }
-  }, 400)
+  saveT = setTimeout(saveNow_, 400)
 }
+/* Sắp đổi công ty đang xem: ghi ngay phần còn chờ 400 ms, không thì đổi khoá là mất lần sửa cuối */
+export function impFlush_() { if (S.key && saveT) saveNow_() }
 
 let S = initial('')
 const subs = new Set()
@@ -135,7 +147,21 @@ export function impEnsureKey(key) {
    (showLogin_, PUB/app.js:2456), form + danh sách chờ còn nguyên. Đăng xuất (me = null) = tải lại trang ở bản gốc -> xoá. */
 const sessKey_ = q => (q.me ? String(q.me.id || q.me.username || '') + '|' + (q.viewAs || '') : '')
 impEnsureKey(sessKey_(qsGet()))
-qsSub(() => impEnsureKey(sessKey_(qsGet())))
+/* Loại công ty đang xem có thể về sau form (tải lại trang, bản nhớ cũ): form còn trống thì điền thêm. Ô người dùng đã đụng tới (kể cả
+   xoá trắng) có khoá trong vals nên giữ nguyên; đang sửa dòng chờ thì không đụng */
+const co_ = v => !!v && !!String(v).trim()
+const formTrong_ = f => !Object.values(f.vals || {}).some(co_) && !f.imgMain && !(f.imgList || []).length && !(f.combo || []).length
+  && !(f.varRows || []).length && !(f.ghi && f.ghi.on)
+let nccCt = null, nccKey = ''
+function nccFill_() {
+  const c = viewAsNcc_()
+  if (c === nccCt && S.key === nccKey) return
+  nccCt = c; nccKey = S.key
+  if (!c || S.pendEdit || !formTrong_(S.form)) return
+  const d = nccMacDinh_(), v = S.form.vals || {}
+  if (Object.keys(d).some(lb => !(lb in v))) impForm(f => ({ vals: { ...d, ...f.vals } }))
+}
+qsSub(() => { impEnsureKey(sessKey_(qsGet())); nccFill_() })
 
 /* renderImport của bản gốc dựng lại cả thẻ "Nhập hàng loạt": bảng xem trước mất, ô chọn file trống (PUB/nhap.js:851-862) */
 export function bulkCleared_(b) {

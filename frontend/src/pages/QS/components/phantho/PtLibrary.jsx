@@ -376,7 +376,7 @@ export function PtLibrary() {
             {!col && shown.length > 0 && (
               <div className="qspt-items">
                 {shown.map(({ a, ii }) => {
-                  const dg = ctAn_(ctOf_(a), 'dg') ? 0 : ptLibDg_(sec, a, ovr)   // giá ẩn theo người tạo: hiện "—"
+                  const anDg = ctAn_(ctOf_(a), 'dg'), dg = anDg ? 0 : ptLibDg_(sec, a, ovr)   // giá ẩn theo người tạo: bỏ hẳn
                   const on = !!(detail && detail.si === si && detail.ii === ii)
                   const inf = ptInfo_(infoU, String(a[0]))
                   const coTL = !!(inf.anh || inf.ts || inf.pv || inf.tl || inf.model)
@@ -398,7 +398,7 @@ export function PtLibrary() {
                       </div>
                       <div className="qspt-it-meta">
                         <span className="qspt-it-dvt">{a[1] || ''}</span>
-                        {coDg && <span className="qspt-it-dg">{dg ? (money(dg) + ' đ') : '—'}</span>}
+                        {coDg && !anDg && <span className="qspt-it-dg">{dg ? (money(dg) + ' đ') : '—'}</span>}
                         {da && <span className="qspt-it-da" title="Công tác này đã có trong bảng">✓ đã thêm</span>}
                       </div>
                       {viec.length > 0 && (
@@ -457,7 +457,7 @@ export function PtSidePop({ kind, onClose, anchorRef }) {
               return (
                 <div key={i} className="qspt-fpit">
                   <div className="nm">{String(a[0]).split('\n')[0]}<span>{String(sec.t || '').split('\n')[0]}</span></div>
-                  <div className="mt"><i>{a[1] || ''}</i>{ptColOk('dg') && <b>{dg ? money(dg) + ' đ' : '—'}</b>}</div>
+                  <div className="mt"><i>{a[1] || ''}</i>{ptColOk('dg') && !ctAn_(c, 'dg') && <b>{dg ? money(dg) + ' đ' : '—'}</b>}</div>
                   <button type="button" className="fav on" title="Bỏ khỏi công tác yêu thích" onClick={() => ctFavToggle(c)}><QsIcon name="star" size={13} /></button>
                   <button type="button" className="add" title="Thêm vào bảng ước tính" onClick={() => ptAddFromLib(sec, a)}><QsIcon name="plus" size={14} /></button>
                 </div>

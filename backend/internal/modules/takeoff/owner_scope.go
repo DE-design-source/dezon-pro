@@ -96,6 +96,24 @@ func (s *Service) ownerOf(ctx context.Context, a *actor.Actor) (*ownerView, erro
 				v.byCode[c] = append(v.byCode[c], m)
 			}
 		}
+		// sản phẩm kho Dezon bị Ẩn với người xem (chỉ định cho đồng nghiệp): dòng có mã, không có spId vẫn chịu mức theo thương hiệu
+		if h, ok := s.saver.(contracts.HiddenSharedReader); ok {
+			an, err := h.HiddenShared(ctx)
+			if err != nil {
+				return nil, err
+			}
+			khuat := map[string][]*omap.Map{}
+			for _, x := range an {
+				if m := jsval.AsMap(x); m != nil {
+					if c := normCode(m.Val("ma")); c != "" && len(v.byCode[c]) == 0 {
+						khuat[c] = append(khuat[c], m)
+					}
+				}
+			}
+			for c, ms := range khuat {
+				v.byCode[c] = ms
+			}
+		}
 	} else {
 		v.noCat = true
 	}

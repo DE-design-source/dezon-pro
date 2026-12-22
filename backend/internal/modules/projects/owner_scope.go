@@ -133,6 +133,25 @@ func (v *chuView) load(ctx context.Context, s *Service, prods, works bool) error
 					v.byCode[c] = append(v.byCode[c], m)
 				}
 			}
+			// sản phẩm kho Dezon bị Ẩn với người xem (chỉ định cho đồng nghiệp): dòng có mã, không có spId vẫn chịu mức theo thương hiệu
+			if h, ok := s.catalog.(contracts.HiddenSharedReader); ok {
+				an, err := h.HiddenShared(ctx)
+				if err != nil {
+					v.byID = nil
+					return err
+				}
+				khuat := map[string][]*omap.Map{}
+				for _, x := range an {
+					if m := jsval.AsMap(x); m != nil {
+						if c := chuNorm(m.Val("ma")); c != "" && len(v.byCode[c]) == 0 {
+							khuat[c] = append(khuat[c], m)
+						}
+					}
+				}
+				for c, ms := range khuat {
+					v.byCode[c] = ms
+				}
+			}
 		}
 	}
 	if works && v.ctByMa == nil {

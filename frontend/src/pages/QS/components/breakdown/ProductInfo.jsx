@@ -250,8 +250,8 @@ function PdCombo({ product, coGia = true, onAdd, toast, onDragProduct, onDragEnd
         })}
       </div>
       {st.an > 0 && <div className="qs-bdc-docs-empty">Ẩn {st.an} sản phẩm đi kèm chưa duyệt</div>}
-      {coGia && <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span>
-        {tongAn ? <b title={'Chưa tính được: ' + tongAn + ' sản phẩm đi kèm bạn chưa được cấp quyền xem giá'}>—</b> : <b>{money(tong)} đ</b>}</div>}
+      {coGia && !tongAn && <div className="qs-bdc-pcb-tot"><span>Tổng {boN > 1 ? boN + ' bộ' : 'combo'}</span>
+        <b>{money(tong)} đ</b></div>}
       {onAdd && (
         <div className="qs-bdc-pcb-ft">
           <span className="qs-bdc-pcb-bo" title="Số bộ combo cần thêm"><label>Số bộ</label>

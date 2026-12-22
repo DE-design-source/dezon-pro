@@ -174,7 +174,7 @@ func TestShareCeilingWireGet(t *testing.T) {
 	f, _, s := ceilSvc(t)
 	bg := context.Background()
 	wantCeil := `{"projects":"selected","projectCodes":["DA1"],"parts":{"gia":true,"von":true,"khach":false,"boc":true,"anh":true,"taiLieu":true},` +
-		`"brandDefault":"view","brandLevels":{"Toto":"hidden"},"spNoi":{"sanpham":true,"boc":false},"brandNoi":{}}`
+		`"brandDefault":"view","brandLevels":{"Toto":"hidden"},"spNoi":{"sanpham":true,"boc":false},"brandNoi":{},"projectDash":false}`
 	g, err := s.DezonShare(bg, "c1")
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestShareCeilingWireGet(t *testing.T) {
 	if g.Val("typeKey") != "ncc" {
 		t.Fatalf("typeKey: %v", g.Val("typeKey"))
 	}
-	if keys := g.Keys(); len(keys) != 5 || keys[3] != "ceiling" || keys[4] != "typeKey" {
+	if keys := g.Keys(); len(keys) != 6 || keys[3] != "ceiling" || keys[4] != "typeKey" || keys[5] != "ownSuppliers" {
 		t.Fatalf("thứ tự khoá: %v", keys)
 	}
 	// có dòng: share = giá trị lưu (chưa cắt)
@@ -208,7 +208,7 @@ func TestShareCeilingWireGet(t *testing.T) {
 	// công ty chính: ceiling null, typeKey theo loại
 	f.companies["dz"].Set("phan_loai", "ncc")
 	g, _ = s.DezonShare(bg, "dz")
-	if js(t, g) != `{"share":null,"options":{"projects":[],"brands":[]},"isMain":true,"ceiling":null,"typeKey":"ncc"}` {
+	if js(t, g) != `{"share":null,"options":{"projects":[],"brands":[]},"isMain":true,"ceiling":null,"typeKey":"ncc","ownSuppliers":[]}` {
 		t.Fatalf("công ty chính: %s", js(t, g))
 	}
 }

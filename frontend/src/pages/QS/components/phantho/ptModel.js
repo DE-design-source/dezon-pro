@@ -67,6 +67,8 @@ const PT_AN_COT = { giaNCC: ['giaNCC'], ttCost: ['giaNCC'], ckNT: ['ckNT'], dgnt
   dg: ['dg'], ckKH: ['ckKH'], dgCK: ['dg', 'ckKH'], tt: ['dg', 'ckKH'], markup: PT_AN_LN, margin: PT_AN_LN, lnvnd: PT_AN_LN }
 export const ptItAn_ = (it, k) => (PT_AN_COT[k] || []).some(f => ctAn_(it, f))
 export const ptSecAn_ = sec => !!sec && sec.mode === 'area' && ctAn_(sec, 'up')
+// số gộp ở dòng tiêu đề hạng mục (cột k) có phần bị ẩn: để trống, không in số thiếu
+export const ptSecHid_ = (sec, k) => ptSecAn_(sec) || (!!sec && sec.mode === 'item' && (sec.items || []).some(it => ptItAn_(it, k)))
 
 // giá trị 1 ô theo khoá cột (để lọc & sao chép)
 export function ptCellVal_(sec, it, k) {
@@ -140,13 +142,15 @@ export function ptSheetSecVals_(sec, si, st) {
   const sumDGCK = sec.items.reduce((s, it) => s + ptN(it._dgCK), 0)
   const dgntSet = {}; sec.items.forEach(it => { dgntSet[ptN(it.dgnt)] = 1 })
   const dk = Object.keys(dgntSet), secDgnt = (dk.length === 1 && ptN(dk[0])) ? ptN(dk[0]) : 0
-  return {
+  const v = {
     stt: PT_ROMAN[si], noidung: String(sec.t || ''), khoiluong: (st.sumKL && mot) ? btQty_(st.sumKL) : '',
     ttCost: btMoney_(st.ttCost), dgnt: btMoney_(secDgnt), ttnt: btMoney_(st.ttnt), lnvnd: btMoney_(ln),
     margin: st.tt ? btPct_(ln / st.tt * 100) : '', markup: st.ttnt ? btPct_(ln / st.ttnt * 100) : '',
     dg: sec.mode === 'area' ? (ptSecAn_(sec) ? '' : btMoney_(sec.up)) : ((sumDG && mot) ? btMoney_(sumDG) : ''),
     dgCK: sec.mode === 'area' ? '' : ((sumDGCK && mot) ? btMoney_(sumDGCK) : ''), tt: btMoney_(st.tt),
   }
+  Object.keys(PT_AN_COT).forEach(k => { if (v[k] && ptSecHid_(sec, k)) v[k] = '' })
+  return v
 }
 const btNum_ = v => (v == null || v === '' ? '' : String(v).replace('.', ','))
 /* Ô dòng công tác của bảng tính (ptSheetGrid_, phần v); it đã qua ptSecTotals */

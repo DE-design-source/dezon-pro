@@ -16,7 +16,7 @@ import (
 )
 
 func init() {
-	register(toolSpec{Name: "productDetail", Tabs: []string{"sanpham"}, Show: []string{"sanpham", "boc"},
+	register(toolSpec{Name: "productDetail", Tabs: []string{"sanpham"},
 		Desc: "Chi tiết 1 sản phẩm trong danh mục (thông tin, giá theo quyền, combo đi kèm, biến thể, lịch sử sửa). " +
 			"Nhận mã sản phẩm hoặc tên; nhiều sản phẩm khớp thì trả danh sách để hỏi lại.",
 		Params: obj([]string{"ma"}, map[string]*gemini.Schema{
@@ -162,13 +162,14 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 		return nil, err
 	}
 	dn := t.s.spDenied(ctx, t)
+	pp := pdPrices(ctx, t)
 	found := pdFind(rows, q, dn)
 	switch {
 	case len(found) == 0:
 		return errRes("Không tìm thấy sản phẩm " + clean(q, 64)), nil
 	case len(found) > 1:
 		list := []any{}
-		for _, p := range found {
+		for i, p := range found {
 			o := omap.New()
 			for _, k := range []string{"ma", "ten", "thuongHieu", "kichThuoc"} {
 				if !dn[k] && !anSet(p)[k] {
@@ -180,6 +181,9 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 			}
 			o.Set("khoa", spRef(p))
 			list = append(list, o)
+			if i < 10 {
+				t.addSearchCard(spCard(ctx, t, p, dn, pp, false, 0, 0))
+			}
 		}
 		r := fitRows("ketQua", list, 10)
 		r.Set("ghiChu", "Có nhiều sản phẩm khớp (có thể là các biến thể trùng mã): chọn theo tên / kích thước / trạng thái người dùng nêu "+
@@ -209,20 +213,22 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 	if !dn["daDuyet"] {
 		o.Set("daDuyet", p.Val("daDuyet") == true)
 	}
-	pp := pdPrices(ctx, t)
 	pp.put(o, p)
 	if t.s.productInfo == nil {
+		t.addDetailCard(spCard(ctx, t, p, dn, pp, true, 0, 0))
 		return o, nil
 	}
 	key := jsval.S(p.Val("ma"))
 	if id := p.Val("recordId"); jsval.Truthy(id) {
 		key = jsval.ToString(id) // id toàn chữ số: GetDbProduct tìm theo id, không thì theo mã
 	}
+	comboN, bienTheN := 0, 0
 	if !itemOff(ctx, t, "sanpham", "combo") {
 		cb, err := t.s.productInfo.GetComboFor(ctx, t.a, key)
 		if err != nil {
 			return nil, err
 		}
+		comboN = len(cb)
 		o.Set("combo", pdList(cb, pp, dn, "comboSL"))
 	}
 	if !itemOff(ctx, t, "sanpham", "variants") {
@@ -230,6 +236,7 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		bienTheN = len(bt)
 		o.Set("bienThe", pdList(bt, pp, dn, ""))
 	}
 	if n := argInt(args, "lichSu", 10, 0, maxRows); n > 0 && !itemOff(ctx, t, "sanpham", "history") && !dn["ma"] && !an["ma"] {
@@ -239,6 +246,7 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 		}
 		o.Set("lichSu", pdHist(hs, n, func(f string) bool { return pdPriceField(f, pp) }))
 	}
+	t.addDetailCard(spCard(ctx, t, p, dn, pp, true, comboN, bienTheN))
 	return o, nil
 }
 

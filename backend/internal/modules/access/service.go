@@ -23,7 +23,9 @@ package access
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"qspro-backend/internal/config"
 	"qspro-backend/internal/platform/database"
@@ -88,6 +90,8 @@ type Service struct {
 	scopes contracts.LeadScopeManager    // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
 	ctypes contracts.CompanyTypeChecker  // loại công ty tự thêm (settings, roles.go); nil = chỉ nhận loại có sẵn
 	nc     contracts.NewCompanyDefaulter // chia sẻ Dezon mặc định theo loại = trần của công ty (settings, dezon_share.go); nil = không có trần
+
+	mainNcc atomic.Pointer[mainNccCache] // nhà cung cấp của kho công ty chính (dezon_share_own.go)
 }
 
 // SetLeadScopeManager (N25): nối sales sau khi dựng (access dựng trước sales trong routes.go).
@@ -526,6 +530,40 @@ func (s *Service) SetCompanyCeiling(ctx context.Context, companyID any, grants a
 		return apperr.NotFound(msgNoCompany)
 	}
 	return s.save(ctx, systemActor, id, "", grants)
+}
+
+// CeilingFeatures (contracts.CompanyCeilingSetter): ngược của legacyCompany, khớp companyFeats của giao diện (admin/accessUtil.js):
+// tab QS được xem -> khoá của nó (trang phụ: tab nó dùng chung quyền); module khoá theo tính năng có tab được xem -> khoá module.
+func (s *Service) CeilingFeatures(grants any) []string {
+	set, view := expand(grants), actionBit["view"]
+	var out []string
+	add := func(k string) {
+		if !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	for _, m := range cat.Modules {
+		if legacyFeatureModules[m.Key] && set.any(m.Key, view) {
+			add(m.Key)
+		}
+		if m.Key != legacyQsModule {
+			continue
+		}
+		for _, t := range m.Tabs {
+			if set.get(m.Key, t.Key)&view == 0 {
+				continue
+			}
+			k := t.Key
+			for goc, phu := range legacyQsAlias {
+				if slices.Contains(phu, k) {
+					k = goc
+					break
+				}
+			}
+			add(k)
+		}
+	}
+	return out
 }
 
 // UserAccess: quyền của 1 tài khoản -> {grants: dòng đã lưu | null (chưa đặt = cách cũ), effective}.

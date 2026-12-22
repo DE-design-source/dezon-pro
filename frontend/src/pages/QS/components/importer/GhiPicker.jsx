@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { useQs } from '../../state/QsData'
+import { isSharedProj } from '../../state/store'
 import { askCreateProject } from '../project/projectActions'
 import { ghiDs_ } from './importLogic'
 import { projOptsCached } from '../common/projOptsCache'
@@ -8,7 +10,8 @@ import SearchSelect from '../common/SearchSelect'
    g = {on, ds (null = dự án đang mở), qty}; put(fn) nhận fn(g) -> g mới. Mỗi lần chọn ở ô dưới thêm 1 dự án (bật luôn ghi danh);
    "Tạo dự án mới" (tên, khách hàng, link Dezon…) tạo xong cũng thêm vào. */
 export default function GhiPicker({ g, put, projSelRef, qtyLabel = 'Số lượng (mỗi dự án)', checkLabel }) {
-  const { projects, cur } = useQs()
+  const { projects: tatCa, cur } = useQs()
+  const projects = useMemo(() => (tatCa || []).filter(x => !isSharedProj(x)), [tatCa])   // dự án chỉ xem không ghi được
   const ds = ghiDs_(g, cur)
   const tenDA = m => ((projects || []).filter(p => p.maDA === m)[0] || {}).ten || m
   const pick = async v => {

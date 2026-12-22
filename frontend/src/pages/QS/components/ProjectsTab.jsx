@@ -30,7 +30,7 @@ import { DA_KEYS, PHONG_LIST, cpLabel_ } from '../lib/columns.js'
 import { allowedCols } from '../lib/itemCols.js'
 import { money, spNorm_ } from '../lib/format.js'
 import { daScope_, daTotals_, cpTong_ } from '../lib/totals.js'
-import { anCount, AN_TONG_TIP } from '../lib/lineOwner.js'
+import { anCount } from '../lib/lineOwner.js'
 import { lineDocs_ } from '../lib/productFields.js'
 import { giaLechList_, spOfLine_ } from '../lib/bocSync.js'
 import { CHUA_PHAN_TANG } from '../lib/sheetModel.js'
@@ -52,7 +52,7 @@ const btMode = () => (lsGet('qs_bt_mode') === 'cu' ? 'plain' : 'sheet')
    ("Của tôi" lưu theo tài khoản), Excel du-an-<maDA>.xlsx. Ô sửa dùng chung với Bóc tách (useLinesSheet({hm})). */
 export default function ProjectsTab() {
   const qs = useQs()
-  const { cur, lines, products, projData, hmNode, setHmNode, mutate, toast, navigate, status } = qs
+  const { cur, lines, products, projData, hmNode, setHmNode, mutate, toast, navigate, status, consumeIntent } = qs
   const visible = qs.panelVisible(TAB)
   /* Phân quyền N21: QS > Dự án > Sửa / Xuất (thêm / xoá dòng, sửa thông tin dự án: state/qsGuard.js) */
   const qsCan = useQsCan()
@@ -90,10 +90,22 @@ export default function ProjectsTab() {
   const [pop, setPop] = useState(null)
   const [xls, setXls] = useState(false)
   const [flash, setFlash] = useState(null)
+  const [locateLine, setLocateLine] = useState(null)
+  const [hitRowId, setHitRowId] = useState('')
+  const hitTimerRef = useRef(null)
+  useEffect(() => () => { if (hitTimerRef.current) clearTimeout(hitTimerRef.current) }, [])
   const [imgView, setImgView] = useState('')
   const [xemSP, setXemSP] = useState(null)        // xem nhanh SP của 1 dòng (ảnh lớn + thông số), bấm ảnh dòng để mở
 
   useEffect(() => { if (visible) setViewState(btMode()) }, [visible, seq])
+  useEffect(() => {
+    if (!visible) return
+    const it = consumeIntent(TAB)
+    if (it && it.locateLine && it.locateLine.lineId) {
+      setLocateLine({ lineId: String(it.locateLine.lineId), seq: it.locateLine.seq || Date.now() })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, seq])
   function setView(v) {
     if (v === view) return
     setViewState(v); lsSet('qs_bt_mode', v === 'plain' ? 'cu' : 'moi')
@@ -110,7 +122,7 @@ export default function ProjectsTab() {
     return dq ? scope.filter(l => spNorm_(ks.map(k => l[k]).join(' ')).indexOf(dq) >= 0) : scope
   }, [scope, q, okCol])
   const TT = daTotals_(scope, visibleLines, hmNode, ctx)
-  const ptErr = cpTong_(scope, hmNode, ctx).ptErr
+  const { ptErr, ptAn } = cpTong_(scope, hmNode, ctx)
   const plain = view === 'plain'
   const dg = useMemo(() => daGroups_(visibleLines, cur, lines, sort.key, sort.dir), [visibleLines, cur, lines, sort])
   const pending = pd.err
@@ -141,7 +153,7 @@ export default function ProjectsTab() {
   const tickSet = useMemo(() => new Set(ticks), [ticks])
   const tickLines = useMemo(() => (ticks.length ? lines.filter(l => tickSet.has(l.lineId)) : []), [lines, ticks, tickSet])
   const shownIds = useMemo(() => (plain ? dg.order.reduce((a, g) => (closed.has(g) ? a : a.concat(dg.groups[g].map(l => l.lineId))), []) : []), [plain, dg, closed])
-  const rowClass = e => (plain && e.type === 'item' && tickSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '')
+  const rowClass = e => (e.type === 'item' ? (plain && tickSet.has(e.r.lineId) ? ' qs-tk-rowsel' : '') + (e.r.lineId === hitRowId ? ' qs-bd-row-hit' : '') : '')
   const toggleGroup = useCallback(id => setClosed(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }), [])
 
   /* Ô vẽ riêng: tên tầng ở cột dữ liệu đầu tiên (Bảng thường: kèm "Tổng tầng", duan.js:99), ô tick STT (Bảng thường), ảnh, tài liệu */
@@ -207,6 +219,39 @@ export default function ProjectsTab() {
     </>
   )
   const flashTo = id => setFlash(f => ({ rowId: id, text: null, mark: true, n: (f ? f.n : 0) + 1 }))
+  useEffect(() => {
+    if (!visible || !locateLine) return
+    const line = (lines || []).find(l => l.lineId === locateLine.lineId)
+    if (!line) {
+      toast('Không tìm thấy dòng trong dự án này')
+      setLocateLine(null)
+      return
+    }
+    if (hmNode && !scope.some(l => l.lineId === line.lineId)) {
+      setHmNode('')
+      return
+    }
+    if (q && !visibleLines.some(l => l.lineId === line.lineId)) {
+      setQ('')
+      return
+    }
+    const fid = line.tang || CHUA_PHAN_TANG
+    if (closed.has(fid)) {
+      setClosed(s => { const n = new Set(s); n.delete(fid); return n })
+      return
+    }
+    flashTo(line.lineId)
+    setHitRowId(line.lineId)
+    if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
+    hitTimerRef.current = setTimeout(() => setHitRowId(curId => (curId === line.lineId ? '' : curId)), 3600)
+    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(line.lineId) : line.lineId.replace(/"/g, '\\"')
+    requestAnimationFrame(() => {
+      const tr = sheetBox.current && sheetBox.current.querySelector('tr[data-row="' + esc + '"]')
+      if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    })
+    setLocateLine(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, locateLine, lines, scope, visibleLines, hmNode, q, closed])
   /* Bảng thường: hàng đầu khối công cụ "Công cụ bảng" (pgColFrame_ chiphi.js:47-61: 2 nút pgToolsHtml_ + nút gập qs_fold.tools;
      gập thì chỉ còn hàng này, index.html:6260-6264). Bảng tính không có hàng này: 2 nút nằm trên thanh bảng tính */
   const toolHr = () => (
@@ -261,19 +306,18 @@ export default function ProjectsTab() {
     )
   }
 
-  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tiền tổng thiếu -> hiện "—", không để tưởng là số đủ
-  const anN = anCount(scope)
-  const anV = <span title={AN_TONG_TIP(anN)}>—</span>
+  // phạm vi có dòng bị ẩn giá theo người tạo / NCC (số 0 giả): tiền tổng thiếu -> bỏ hẳn, không để tưởng là số đủ
+  const anN = anCount(scope) + ptAn
   const stats = (
     <>
       {!off(TAB, 'statN') && <Stat label="Sản phẩm" value={TT.n} />}
       {!off(TAB, 'statSl') && <Stat label="Số lượng" value={TT.sl} />}
-      {!off(TAB, 'statBan') && <Stat label="Chưa VAT" value={anN ? anV : pd.ready ? dong(TT.ban) : pending} />}
-      {!off(TAB, 'statVat') && <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={anN ? anV : pd.ready ? null : pending} onVat={off(TAB, 'statVat', 'edit') ? null : bocAct.setVat} />}
-      {!off(TAB, 'statTong') && <Stat label="Tổng" value={anN ? anV : pd.ready ? dong(TT.total) : pending} cls="grand" />}
+      {!anN && !off(TAB, 'statBan') && <Stat label="Chưa VAT" value={pd.ready ? dong(TT.ban) : pending} />}
+      {!off(TAB, 'statVat') && <VatStat vatPct={Number(cur.vat) || 0} amount={TT.vat} amountNode={anN ? '' : pd.ready ? null : pending} onVat={off(TAB, 'statVat', 'edit') ? null : bocAct.setVat} />}
+      {!anN && !off(TAB, 'statTong') && <Stat label="Tổng" value={pd.ready ? dong(TT.total) : pending} cls="grand" />}
     </>
   )
-  const noStats = ['statN', 'statSl', 'statBan', 'statVat', 'statTong'].every(k => off(TAB, k))
+  const noStats = ['statN', 'statSl', 'statBan', 'statVat', 'statTong'].every(k => off(TAB, k) || (anN > 0 && (k === 'statBan' || k === 'statTong')))
   const emptyNode = <div className="qs-tk-emptyrow">Chưa có sản phẩm. Vào <b>Danh sách sản phẩm</b> bấm ＋ để ghi danh, hoặc <b>Bóc tách</b> để thêm.</div>
 
   return (

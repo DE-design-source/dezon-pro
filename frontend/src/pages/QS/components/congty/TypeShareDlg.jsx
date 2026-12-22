@@ -6,35 +6,38 @@ import { saveSysDefault, getSysDefaults, useSysDefaults } from '../../../../serv
 import { CT_GROUPS, ctType, ctTypeTen, useCompanyTypes } from '../../lib/companyTypes'
 import { newCompanyShare, newCompanySp, hasTypeShare, patchTypeNc } from './platformUtil'
 import DezonShareSection, { useDezonShareDef } from './DezonShareSection'
+import SpDezonSwitch from './SpDezonSwitch'
 import TypePicker from './TypePicker'
 import TypeAddDlg from './TypeAddDlg'
 
 const LOAI_DAU = CT_GROUPS[0].items[0][0]
 
-/* Hộp "Chia sẻ Dezon mặc định" (khối Quyền truy cập mặc định, chỉ super): bước Chia sẻ Dezon của form công ty (dự án Dezon, phần được xem,
+/* Hộp "Chia sẻ Dezon mặc định" (khối Quyền truy cập mặc định, chỉ super). Công tắc kho SP Dezon lưu ở newCompany.theoLoai[loai].dungSpDezon,
+   không phụ thuộc "Đặt riêng", chỉ áp cho công ty tạo / đăng ký sau khi lưu. Phần còn lại là bước Chia sẻ Dezon của form công ty (dự án Dezon, phần được xem,
    mức thương hiệu nhà cung cấp Dezon theo từng nơi: tab Nhà cung cấp, Danh sách sản phẩm, Bóc tách) đặt riêng theo hạng mục, lưu ở newCompany.theoLoai[loai].chiaSe (cùng dạng thân PUT
    /companies/:id/dezon-share). Là trần áp ngay cho mọi công ty loại này, kể cả công ty đang có; từng công ty chỉ chỉnh hẹp hơn ở bước Chia sẻ Dezon.
-   Giữ nguyên các khoá khác (quyen, tinhNang...). Danh sách dự án / thương hiệu Dezon: useDezonShareDef (GET /dezon-share/options).
+   Giữ nguyên các khoá khác (quyen...). Danh sách dự án / thương hiệu Dezon: useDezonShareDef (GET /dezon-share/options).
    Lưu xong hộp vẫn mở. onClose(), onSaved(msg). */
 export default function TypeShareDlg({ onClose, onSaved }) {
   useCompanyTypes()
   const sys = useSysDefaults()
   const dz = useDezonShareDef(true)
   const [sel, setSel] = useState(LOAI_DAU)
-  const [base, setBase] = useState({ own: false })
+  const [base, setBase] = useState({ own: false, sp: false })
   const [own, setOwn] = useState(false)
+  const [sp, setSp] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [add, setAdd] = useState(null)
   const [edit, setEdit] = useState(null)
   const load = loai => {
-    const body = newCompanyShare(getSysDefaults(), loai)
-    setBase({ own: !!body }); setOwn(!!body); dz.reset(body)
+    const d = getSysDefaults(), body = newCompanyShare(d, loai), sp0 = newCompanySp(d, loai)
+    setBase({ own: !!body, sp: sp0 }); setOwn(!!body); setSp(sp0); dz.reset(body)
   }
   useEffect(() => { load(LOAI_DAU) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = own !== base.own || (own && dz.dirty)
+  const shareDirty = own !== base.own || (own && dz.dirty)
+  const dirty = shareDirty || sp !== base.sp
   const tenSel = ctTypeTen(sel)
-  const spOn = newCompanySp(sys, sel)
   const askDrop = () => qsConfirm({ title: 'Bỏ thay đổi?', note: 'Chia sẻ dữ liệu Dezon vừa chọn chưa được lưu.', ok: 'Bỏ thay đổi', nguyHiem: true })
 
   async function close() {
@@ -56,11 +59,14 @@ export default function TypeShareDlg({ onClose, onSaved }) {
     if (busy || !dirty) return
     const body = own ? dz.body() : null
     if (own && !body) return
+    const patch = {}
+    if (shareDirty) patch.chiaSe = body || undefined
+    if (sp !== base.sp) patch.dungSpDezon = sp
     setBusy(true); setErr('')
     try {
-      await saveSysDefault('newCompany', patchTypeNc(getSysDefaults().newCompany, sel, { chiaSe: body || undefined }))
+      await saveSysDefault('newCompany', patchTypeNc(getSysDefaults().newCompany, sel, patch))
       load(sel); setBusy(false)
-      onSaved(body ? 'Đã lưu chia sẻ Dezon riêng cho ' + tenSel : tenSel + ' dùng chia sẻ mặc định của hệ thống')
+      onSaved(!shareDirty ? 'Đã ' + (sp ? 'bật' : 'tắt') + ' kho sản phẩm Dezon cho công ty mới loại ' + tenSel : body ? 'Đã lưu chia sẻ Dezon riêng cho ' + tenSel : tenSel + ' dùng chia sẻ mặc định của hệ thống')
     } catch (e) { setErr(e.message); setBusy(false) }
   }
 
@@ -68,7 +74,7 @@ export default function TypeShareDlg({ onClose, onSaved }) {
     <AdmDlg icon="eye" title="Chia sẻ dữ liệu Dezon mặc định của công ty mới" wide className="qsco-adw" onClose={close}>
       <div className="qsco-ad-bar">
         <div className="qsco-f">
-          <label><span>Áp cho</span><i className="qsco-fhint">Loại chưa đặt riêng dùng chia sẻ mặc định của hệ thống</i></label>
+          <label><span>Áp cho</span><i className="qsco-fhint">Loại chưa đặt riêng dùng mặc định chung</i></label>
           <TypePicker value={sel} disabled={busy} onPick={pick} note={k => (hasTypeShare(sys, k) ? 'chia sẻ riêng' : '')}
             onAdd={nhom => { setErr(''); setAdd(nhom) }} onEdit={editType} />
         </div>
@@ -81,7 +87,9 @@ export default function TypeShareDlg({ onClose, onSaved }) {
           </>}
       </div>
       <div className="qsco-tdb">
-        {own ? <DezonShareSection dz={dz} spOn={spOn} def /> : (
+        <SpDezonSwitch share={sp} onShare={setSp} disabled={busy}
+          note="Công ty loại này thấy thêm kho SP mẫu của Dezon (chỉ xem), vẫn nhập được SP riêng. Chỉ áp cho công ty tạo hoặc đăng ký sau khi lưu; công ty đang có bật, tắt ở bước Chia sẻ Dezon của từng công ty." />
+        {own ? <DezonShareSection dz={dz} spOn={sp} def /> : (
           <div className="qsco-callout">
             <span className="qsco-callout-ic"><QsIcon name="eye" size={15} /></span>
             <span>Chưa đặt riêng: công ty loại <b>{tenSel}</b> dùng chia sẻ mặc định của hệ thống làm trần (nếu có); không có thì mỗi công ty

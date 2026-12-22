@@ -5,6 +5,7 @@ import Pop, { PopHead } from '../breakdown/sheet/Pop'
 import { getState } from '../../state/store'
 import { useQs } from '../../state/QsData'
 import { usePdState, pdRetry_, foldToggle_ } from '../project/projectShell'
+import { ptAnCount_ } from '../../lib/phantho.js'
 import { usePhanTho, usePtTemplate } from './ptHooks'
 import { usePtUi, setPtUi } from './ptState'
 import { ptPresetCols_ } from './ptModel'
@@ -24,7 +25,7 @@ import './phantho.css'
    (PtLibrary.jsx, PtDetail.jsx) do BreakdownTab cắm vào CatalogPanel (prop ptCount / ptFilters / ptLib) và cạnh cột phải.
    Bố cục đồng bộ với tab Thiết bị đèn: dải chip cột là module riêng (PtColsModule, BreakdownTab đặt trên khối công cụ),
    bảng trống cũng vẽ bằng PtSheet (lời nhắc thay lưới như tkSheetTrong_).
-   usePtTotals() -> {count, grand, vatPct, vat, afterTax} cho dòng tổng ở đầu bảng (ptTotalsBar_ 2331-2338, tkCount 2287). */
+   usePtTotals() -> {count, grand, vatPct, vat, afterTax, an} cho dòng tổng ở đầu bảng (ptTotalsBar_ 2331-2338, tkCount 2287). */
 
 /* Dải chip cột Phần thô: cùng dáng / cùng việc ColsStrip của Bóc tách: chip bật / tắt, "Hiện tất cả" bật / tắt
    (tắt = về bộ của tôi), nút sửa -> "Tạo mới" / "Lưu đè" / "Huỷ". Đóng = gập fold 'cols' (huỷ phần đang sửa) */
@@ -224,7 +225,7 @@ export function usePtTotals() {
   const d = usePhanTho()
   const c = d.comp || { grand: 0, vatPct: 0, vat: 0, afterTax: 0 }
   const count = d.phanTho.reduce((s, se) => s + ((se.items || []).length), 0)
-  return { count, grand: c.grand, vatPct: c.vatPct, vat: c.vat, afterTax: c.afterTax }
+  return { count, grand: c.grand, vatPct: c.vatPct, vat: c.vat, afterTax: c.afterTax, an: ptAnCount_(d.phanTho) }
 }
 
 function lsGet(k) { try { return localStorage.getItem(k) } catch (e) { return null } }

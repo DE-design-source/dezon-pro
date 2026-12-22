@@ -19,12 +19,12 @@ export function Stat({ label, value, cls }) {
   return <span className={`qs-po-stat${cls ? ' ' + cls : ''}`}><i>{label}</i><b>{value}</b></span>
 }
 /* Ô VAT dự án trong dải tổng (pgVat_ chiphi.js:34-36): ghi khi rời ô / Enter như onchange.
-   amountNode (tuỳ chọn) thay số tiền khi dữ liệu dự án chưa tải xong / tải lỗi; onVat null = chỉ đọc */
+   amountNode (tuỳ chọn) thay số tiền khi dữ liệu dự án chưa tải xong / tải lỗi, '' = tiền bị ẩn (bỏ hẳn số); onVat null = chỉ đọc */
 export function VatStat({ vatPct, amount, onVat, amountNode }) {
   return (
     <span className="qs-po-stat">
       <i>VAT {onVat ? <ChangeInput className="qs-po-vat" type="number" step="any" min="0" value={vatPct} title="Thuế VAT (%)" onCommit={onVat} /> : vatPct}%</i>
-      <b>{amountNode || (money(amount) + ' đ')}</b>
+      {amountNode === '' ? null : <b>{amountNode || (money(amount) + ' đ')}</b>}
     </span>
   )
 }

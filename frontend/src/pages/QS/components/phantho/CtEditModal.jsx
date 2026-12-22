@@ -214,14 +214,14 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
   const Fld = ({ span, k, lbl, ph, req, list }) => (
     <div className={'qspt-f qspt-f-' + span}>
       <label htmlFor={'qsptctm' + k}>{lbl}{req ? <b className="req">*</b> : null}</label>
-      <input id={'qsptctm' + k} type="text" list={kh(k) ? undefined : list} value={f[k]} placeholder={ctAn_(c, k) ? '—' : (ph || '')}
+      <input id={'qsptctm' + k} type="text" list={kh(k) ? undefined : list} value={f[k]} placeholder={ctAn_(c, k) ? '' : (ph || '')}
         readOnly={kh(k)} title={kh(k) ? CT_KHOA_SUA_MSG : undefined} onChange={e => set(k, e.target.value)} />
     </div>
   )
   const Num = ({ span, k, lbl, ph, on }) => (on ? (
     <div className={'qspt-f qspt-f-' + span}>
       <label htmlFor={'qsptctm' + k}>{lbl}</label>
-      <input id={'qsptctm' + k} type="number" step="any" value={f[k]} placeholder={ctAn_(c, k) ? '—' : (ph || '')}
+      <input id={'qsptctm' + k} type="number" step="any" value={f[k]} placeholder={ctAn_(c, k) ? '' : (ph || '')}
         readOnly={kh(k)} title={kh(k) ? CT_KHOA_SUA_MSG : undefined} onChange={e => set(k, e.target.value)} />
     </div>
   ) : null)
@@ -301,7 +301,7 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
                         <span className="pv-l">Dòng trong bảng</span>
                         {pv ? (
                           <>
-                            <b>{(pv.kl || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} {f.dvt.trim() || '—'}{coDg ? <> × {money(ptMoneyN_(f.dg))} đ = {money(pv.tt)} đ</> : null}</b>
+                            <b>{(pv.kl || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} {f.dvt.trim() || (ctAn_(c, 'dvt') ? '' : '—')}{coDg ? <> × {money(ptMoneyN_(f.dg))} đ = {money(pv.tt)} đ</> : null}</b>
                             {!(coDg && coNt) ? null : nt ? <i className={pv.ln < 0 ? 'neg' : ''}>Lợi nhuận {money(pv.ln)} đ · {pv.pct.toFixed(1)}%</i> : <i>Chưa nhập giá vốn</i>}
                           </>
                         ) : <b>Chỉ liệt kê, không tính tiền</b>}
@@ -314,15 +314,15 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
                   <header><span className="qspt-no">3</span><div><h4>Mô tả thêm <span className="opt">Không bắt buộc</span></h4><p>Ghi chú, thông số, ảnh — hiện ở panel thông tin công tác</p></div></header>
                   <div className="qspt-grid">
                     <div className="qspt-f qspt-f-6"><label htmlFor="qsptctmgc">Ghi chú · điều kiện áp dụng</label>
-                      <textarea id="qsptctmgc" rows={3} value={f.gc} placeholder={ctAn_(c, 'gc') ? '—' : 'VD: Đơn giá cho trên 20m/tim cọc (tùy địa chất khu vực)'} readOnly={kh('gc')} title={kh('gc') ? CT_KHOA_SUA_MSG : undefined} onChange={e => set('gc', e.target.value)} /></div>
+                      <textarea id="qsptctmgc" rows={3} value={f.gc} placeholder={ctAn_(c, 'gc') ? '' : 'VD: Đơn giá cho trên 20m/tim cọc (tùy địa chất khu vực)'} readOnly={kh('gc')} title={kh('gc') ? CT_KHOA_SUA_MSG : undefined} onChange={e => set('gc', e.target.value)} /></div>
                     <div className="qspt-f qspt-f-6"><label htmlFor="qsptctmpv">Phạm vi ứng dụng — mỗi dòng 1 ý</label>
-                      <textarea id="qsptctmpv" rows={3} value={f.phamVi} placeholder={ctAn_(c, 'phamVi') ? '—' : 'Nhà phố, biệt thự có tầng hầm\nMặt bằng đủ rộng cho xe cẩu'} readOnly={kh('phamVi')} title={kh('phamVi') ? CT_KHOA_SUA_MSG : undefined} onChange={e => set('phamVi', e.target.value)} /></div>
+                      <textarea id="qsptctmpv" rows={3} value={f.phamVi} placeholder={ctAn_(c, 'phamVi') ? '' : 'Nhà phố, biệt thự có tầng hầm\nMặt bằng đủ rộng cho xe cẩu'} readOnly={kh('phamVi')} title={kh('phamVi') ? CT_KHOA_SUA_MSG : undefined} onChange={e => set('phamVi', e.target.value)} /></div>
                   </div>
                   <div className="qspt-sub"><span>Thông số kỹ thuật</span>
                     {!roTs && <button type="button" className="qspt-addbig" onClick={() => setG(g => g.concat([{ t: '', rows: [{ k: '', v: '' }] }]))}><QsIcon name="plus" size={13} /> Thêm đề mục lớn</button>}
                   </div>
                   <div className="qspt-grps">
-                    {!grps.length ? (roTs ? <div className="qspt-grp-empty">{ctAn_(c, 'thongSo') ? '—' : 'Chưa có đề mục nào.'}</div> :
+                    {!grps.length ? (roTs ? (ctAn_(c, 'thongSo') ? null : <div className="qspt-grp-empty">Chưa có đề mục nào.</div>) :
                       <div className="qspt-grp-empty">Chưa có đề mục nào. Bấm <b>Thêm đề mục lớn</b> để mô tả thông số kỹ thuật (VD: <i>Thông số kỹ thuật tham khảo</i> → <i>Lực ép tối đa (Pmax): 90 tấn</i>).</div>
                     ) : grps.map((g, gi) => (
                       <div key={gi} className="qspt-grp">
@@ -351,7 +351,7 @@ export default function CtEditModal({ ctId, onClose, onSaved }) {
                             <img src={mediaUrl(u)} alt="" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
                             {!roImg && <button type="button" className="qspt-imgx" title="Bỏ ảnh này" onClick={() => { const a = imgs.slice(); a.splice(i, 1); set('hinhAnh', a.join('\n')) }}>✕</button>}
                           </div>
-                        )) : <span className="qspt-noimg">{roImg ? (ctAn_(c, 'hinhAnh') ? '—' : 'Chưa có ảnh') : 'Chưa có ảnh — bấm "Thêm ảnh" để tải lên'}</span>}
+                        )) : roImg && ctAn_(c, 'hinhAnh') ? null : <span className="qspt-noimg">{roImg ? 'Chưa có ảnh' : 'Chưa có ảnh — bấm "Thêm ảnh" để tải lên'}</span>}
                       </div>
                       {!roImg && <button type="button" className="qspt-btn ghost sm" onClick={pickImg}><QsIcon name="plus" size={14} /> Thêm ảnh</button>}
                     </div>

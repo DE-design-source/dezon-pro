@@ -27,7 +27,7 @@ export default function LinePicker({ anchor, line, products, onClose }) {
         {list.length ? list.map(p => (
           <div key={p.recordId || p.ma + '|' + p.ten} className="qs-tk-fi" onClick={() => { onClose(); pickProduct(line.lineId, p) }}>
             <b>{p.ten}</b>
-            <div className="qs-tk-picksub">{gia ? (p.thuongHieu || '') + ' · ' + (prodGiaHid(p) ? '—' : money(p.donGiaBan)) : (p.thuongHieu || '')}</div>
+            <div className="qs-tk-picksub">{gia && !prodGiaHid(p) ? (p.thuongHieu || '') + ' · ' + money(p.donGiaBan) : (p.thuongHieu || '')}</div>
           </div>
         )) : <div className="qs-tk-fi">Không có SP khớp.</div>}
       </div>

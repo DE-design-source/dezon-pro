@@ -63,7 +63,7 @@ func TestContentOwnersDB(t *testing.T) {
 	line(ma("2"), "Đèn 2")            // có tên: chủ vẫn theo sản phẩm nguồn (link mang mã)
 	line("ZZLO-"+tag+"-khong-co", "") // không có sản phẩm trong công ty -> không tính
 
-	r := NewContentRepo(db)
+	r := NewContentRepo(db, nil)
 	got := func(items []Item, err error) string {
 		t.Helper()
 		if err != nil {

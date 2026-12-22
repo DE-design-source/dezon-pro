@@ -15,6 +15,7 @@ import (
 	"qspro-backend/internal/middleware"
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
@@ -269,6 +270,62 @@ func TestBangMauChung(t *testing.T) {
 	}
 	if got := codes(t, r); got != ` {"brands":["Jotun"],"shared":[]}` || f.gotCT != nil {
 		t.Errorf("không bật kho chung: %s (đọc %v)", got, f.gotCT)
+	}
+}
+
+type shareStub struct {
+	sh  *contracts.DezonShare
+	err error
+}
+
+func (f shareStub) ShareOf(context.Context) (*contracts.DezonShare, error) { return f.sh, f.err }
+
+// Tài khoản của công ty nhà cung cấp: chỉ thấy hãng thuộc phần được chỉ định cho mình (OwnBrands) và hãng không Ẩn; đồng nghiệp chưa được
+// chỉ định không thấy hãng Ẩn nào. Công ty loại khác vẫn thấy mọi hãng như trước dù mức Ẩn, trừ khi chia sẻ ẩn hết mọi hãng ở mọi nơi.
+func TestBangMauChungChiDinh(t *testing.T) {
+	dz := map[string][]*omap.Map{"Dulux": {mau("Dulux", "D1")}, "Jotun": {mau("Jotun", "J1")}, "Kova": {mau("Kova", "K1")}}
+	st := &actor.Actor{R: "staff", CT: "c2"}
+	an := func(own, brands []string) *contracts.DezonShare {
+		return &contracts.DezonShare{MainID: "dz", Ncc: true, BrandDefault: "hidden", BrandLevels: map[string]string{"kova": "view"}, OwnNcc: own, OwnBrands: brands}
+	}
+	het := func(lv map[string]string, noi map[string]contracts.PlaceLevels) *contracts.DezonShare {
+		return &contracts.DezonShare{MainID: "dz", BrandDefault: "hidden", BrandLevels: lv, BrandNoi: noi}
+	}
+	khong := ` {"brands":[],"shared":[]}`
+	du := `D1,J1,K1 {"brands":["Dulux","Jotun","Kova"],"shared":["Dulux","Jotun","Kova"]}`
+	for _, c := range []struct {
+		ten, brand string
+		sh         *contracts.DezonShare
+		want       string
+	}{
+		{"chỉ định: Dulux của mình + Kova không Ẩn", "", an([]string{"NCC A"}, []string{"dulux"}), `D1,K1 {"brands":["Dulux","Kova"],"shared":["Dulux","Kova"]}`},
+		{"chỉ định: hỏi thẳng hãng Ẩn", "Jotun", an([]string{"NCC A"}, []string{"dulux"}), ` {"brands":["Dulux","Kova"],"shared":["Dulux","Kova"]}`},
+		{"đồng nghiệp chưa được chỉ định: chỉ hãng không Ẩn", "", an(nil, nil), `K1 {"brands":["Kova"],"shared":["Kova"]}`},
+		{"đồng nghiệp chưa được chỉ định: hỏi thẳng hãng của người khác", "Dulux", an(nil, nil), ` {"brands":["Kova"],"shared":["Kova"]}`},
+		{"nhà cung cấp, tắt cả hai nơi dù mức chung có giá", "", &contracts.DezonShare{MainID: "dz", Ncc: true, BrandDefault: "price",
+			SpNoi: map[string]bool{"sanpham": false, "boc": false}}, khong},
+		{"công ty loại khác: như trước", "", het(map[string]string{"kova": "view"}, nil), du},
+		{"không có cấu hình", "", nil, du},
+		{"đã bỏ chỉ định, mọi hãng Ẩn", "", het(nil, nil), khong},
+		{"đã bỏ chỉ định, hỏi thẳng hãng", "Dulux", het(nil, nil), khong},
+		{"mọi hãng và mọi nơi Ẩn", "", het(map[string]string{"kova": "hidden"}, map[string]contracts.PlaceLevels{"ncc": {Default: "hidden"},
+			"sanpham": {Default: "hidden", Levels: map[string]string{"Dulux": "hidden"}}}), khong},
+		{"còn một hãng thấy được: như trước", "", het(map[string]string{"Toto": "view"}, nil), du},
+		{"còn thấy ở tab Nhà cung cấp: như trước", "", het(nil, map[string]contracts.PlaceLevels{"ncc": {Default: "view"}}), du},
+		{"còn một hãng thấy ở Bóc tách: như trước", "", het(nil, map[string]contracts.PlaceLevels{"boc": {Default: "hidden",
+			Levels: map[string]string{"Toto": "price"}}}), du},
+	} {
+		r, err := New(Deps{Repo: &chungRepo{dz: dz, sharedT: "dz"}, Share: shareStub{sh: c.sh}}).List(ctxOf("c2"), st, c.brand)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := codes(t, r); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.ten, got, c.want)
+		}
+	}
+	loi := errors.New("đọc chia sẻ lỗi")
+	if _, err := New(Deps{Repo: &chungRepo{dz: dz, sharedT: "dz"}, Share: shareStub{err: loi}}).List(ctxOf("c2"), st, ""); !errors.Is(err, loi) {
+		t.Errorf("lỗi đọc chia sẻ phải báo lên: %v", err)
 	}
 }
 

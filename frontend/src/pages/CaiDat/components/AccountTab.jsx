@@ -4,7 +4,7 @@ import { useWorkSession } from '../../../services/workSession'
 import { cardStyle, titleStyle, descStyle, primaryBtnStyle, Field } from './shared'
 
 /* Tab "Tài khoản" — tài khoản Dezon Pro (chung với QS) đang đăng nhập, đọc từ /auth/me (services/workSession).
-   Tự sửa được Họ tên + Email (PATCH /auth/me); tên đăng nhập, vai trò, phòng ban, công ty chỉ admin đổi (Cài đặt > Admin).
+   Tự sửa được Họ tên + Email (PATCH /auth/me); tên đăng nhập, vai trò, phòng ban, công ty chỉ admin đổi (Cài đặt > Công ty).
    Đổi mật khẩu: /auth/change-password (đổi xong các phiên khác của tài khoản bị đăng xuất). */
 const ROLE_LBL = { super: 'Super Admin', dev: 'Dev', mod: 'Mod', admin: 'Admin', subadmin: 'Admin phụ (cũ)', staff: 'Nhân viên' }
 const readOnly = { readOnly: true, style: { padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontSize: 13, fontFamily: 'inherit', cursor: 'default' } }

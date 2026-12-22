@@ -161,6 +161,9 @@ func khop(row *omap.Map, filter string) bool {
 		if x, ok := strings.CutPrefix(rest, "eq."); ok && v != dec(x) {
 			return false
 		}
+		if x, ok := strings.CutPrefix(rest, "neq."); ok && v == dec(x) {
+			return false
+		}
 		if x, ok := strings.CutPrefix(rest, "in.("); ok && !slices.Contains(strings.Split(strings.TrimSuffix(x, ")"), ","), v) {
 			return false
 		}

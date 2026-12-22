@@ -2,12 +2,13 @@
    { units, heads: {key: id}, members: {key: [{id, pct, title, allowance}]}, employees } - đúng dạng state của trang. */
 import { request, enc } from '../QS/api/http'
 
-export const load = () => request('GET', '/hr')
-export const createEmployee = e => request('POST', '/hr/employees', { body: e })
+// ct (tuỳ chọn): công ty xem riêng cho request này (x-view-company, chỉ super) - bổ nhiệm / gắn hồ sơ ở hộp sửa công ty
+export const load = ct => request('GET', '/hr', { viewAs: ct })
+export const createEmployee = (e, ct) => request('POST', '/hr/employees', { body: e, viewAs: ct })
 export const updateEmployee = (id, patch) => request('PATCH', '/hr/employees/' + enc(id), { body: patch })
 export const deleteEmployee = id => request('DELETE', '/hr/employees/' + enc(id))
 /* { units, employees, deleteMembers, members, deleteUnits } - chạy trong 1 transaction (xem hr/org.go) */
-export const saveOrg = ops => request('POST', '/hr/org', { body: ops })
+export const saveOrg = (ops, ct) => request('POST', '/hr/org', { body: ops, viewAs: ct })
 
 /* Chấm công & phép (hr/attendance.go): lệnh ghi trả {ok}, giao diện đọc lại loadAttendance */
 export const loadAttendance = (from, to) => request('GET', '/hr/attendance?from=' + enc(from) + '&to=' + enc(to))
@@ -47,7 +48,7 @@ export const saveSecurity = s => request('POST', '/hr/security', { body: s })
 /* Nhật ký thao tác của giao diện: [{time, user, role, module, action, target, ip}] */
 export const addAudit = entries => request('POST', '/hr/audit', { body: { entries } })
 /* { empId, role?, userId? ('' = bỏ gắn) } */
-export const setUserRole = r => request('POST', '/hr/security/user', { body: r })
+export const setUserRole = (r, ct) => request('POST', '/hr/security/user', { body: r, viewAs: ct })
 export const saveCourse = c => request('POST', '/hr/courses', { body: c })
 export const deleteCourse = id => request('DELETE', '/hr/courses/' + enc(id))
 export const savePath = p => request('POST', '/hr/paths', { body: p })

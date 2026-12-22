@@ -3,7 +3,7 @@ import QsIcon from '../../common/QsIcon'
 import ProductThumb from '../../common/ProductThumb'
 import { mediaUrl } from '../../../api/files'
 import { money, ptQty, ptN } from '../../../lib/format.js'
-import { ctOf_, ptVal_, ptCanEditF_, ptDaCo_, ctKhoaXoa_, ctKhoaXoaMsg_ } from '../../../lib/phantho.js'
+import { ctOf_, ctAn_, ptVal_, ptCanEditF_, ptDaCo_, ctKhoaXoa_, ctKhoaXoaMsg_ } from '../../../lib/phantho.js'
 import { fmtDateTime_ } from '../list/spModel'
 import { ptLoaiLabel_, ptLoaiNgan_, ptInfo_ } from './ptCore'
 import { ptColW_, ptSelKey_, ptCellEditable_, ptCellVal_, ptAnh1Raw_, ptGia_, ptPctVn_, ptMoTa_, ptRowHid_ } from './ptModel'
@@ -225,7 +225,8 @@ function LnCell({ v, pct }) {
 const SuaTag = () => <span className="qsppt-sua" title="Đơn giá / thông số đã được sửa lại">Đã sửa</span>
 
 function Cell({ c, r, i, no0, ovr, g, da, hasNhom, ts, projData, on }) {
-  if (ptRowHid_(r, c.k)) return <Dash />   // giá ẩn theo người tạo
+  // ẩn theo người tạo (giá, mã, NCC, đơn vị, mô tả...): ô trống
+  if (ptRowHid_(r, c.k) || ctAn_(ctOf_(r.a), c.k === 'moTa' ? 'thongSo' : c.k)) return null
   switch (c.k) {
     case 'stt': return <span className="qspl-stt">{no0 + i + 1}</span>
     case 'thumb': {

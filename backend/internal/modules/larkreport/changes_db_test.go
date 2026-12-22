@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"qspro-backend/internal/modules/categories"
 	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
@@ -77,7 +78,7 @@ func TestChangesRepoDB(t *testing.T) {
 	line("o2", "B", "2026-11-25T03:00:01Z")
 	line("x1", "B", in1)
 
-	r := NewContentRepo(db).(*pgContent)
+	r := NewContentRepo(db, nil).(*pgContent)
 	items, _, err := r.UpdatedProjects(bg, co, from, to)
 	if err != nil {
 		t.Fatal(err)
@@ -164,6 +165,30 @@ func TestChangesRepoDB(t *testing.T) {
 	if err != nil || sc == nil || sc.CompanyID != dzID || len(sc.Changes) != 1 || sc.Changes[0].Who != dzTen {
 		t.Errorf("kho chung: người sửa phải là %q: %+v %v", dzTen, sc, err)
 	}
+	// sản phẩm khác của Dezon cùng mã, khác nhà cung cấp: vào SameKey để xét mức của lịch sử chung
+	ins("db_san_pham", omap.Of("ma_sp", dzMa, "ten_sp", "Đèn Dezon B", "thuong_hieu", "ZZ_Hãng", "nha_cung_cap", "ZZ_NCC B", "cong_ty_id", dzID))
+	sc, err = r.ProductChanges(bg, co, idDZ, from, to)
+	if err != nil || sc == nil || len(sc.SameKey) != 1 || sc.SameKey[0] != (ProductBrand{"ZZ_Hãng", "ZZ_NCC B"}) {
+		t.Errorf("SameKey: %+v %v", sc, err)
+	}
+	if sc != nil && sc.CodeLeft {
+		t.Error("CodeLeft: chưa có sản phẩm nào rời mã")
+	}
+	// có sản phẩm cùng mã bị xoá / đổi mã (kể cả ngoài khoảng), dòng của công ty khác không tính
+	roiMa := func(c, field string) {
+		ins("db_san_pham_history", omap.Of("ma_sp", dzMa, "field", field, "old_value", "a", "new_value", "", "changed_at", before, "cong_ty_id", c))
+	}
+	roiMa(co, chgDeleteSP)
+	if sc, err := r.ProductChanges(bg, co, idDZ, from, to); err != nil || sc == nil || sc.CodeLeft {
+		t.Errorf("CodeLeft theo dòng của công ty khác: %+v %v", sc, err)
+	}
+	for _, f := range []string{chgDeleteSP, categories.LabelOf("ma_sp")} {
+		roiMa(dzID, f)
+		if sc, err := r.ProductChanges(bg, co, idDZ, from, to); err != nil || sc == nil || !sc.CodeLeft || len(sc.Changes) != 1 {
+			t.Errorf("CodeLeft %s: %+v %v", f, sc, err)
+		}
+		_, _ = db.Remove(bg, "db_san_pham_history", contentCo(dzID)+"&"+database.Eq("ma_sp", dzMa)+"&"+contentInList("field", []string{f}), ns)
+	}
 	// người của chính Dezon xem: vẫn thấy họ tên
 	if sc, err := r.ProductChanges(bg, dzID, idDZ, from, to); err != nil || sc == nil || len(sc.Changes) != 1 || sc.Changes[0].Who != "Nhân Viên Dezon" {
 		t.Errorf("Dezon xem sản phẩm của mình: %+v %v", sc, err)
@@ -223,7 +248,7 @@ func TestProductOwnersDB(t *testing.T) {
 	hist(co, ma("D"), chgDeleteSP, "Đèn cũ", "")
 	hist(co, ma("D"), nccLabel, "N7", "N3") // đóng: không xét thương hiệu cũ
 
-	r := NewContentRepo(db).(*pgContent)
+	r := NewContentRepo(db, nil).(*pgContent)
 	key := contracts.OwnerKey
 	check := func(m string, wantClosed bool, want []string) {
 		t.Helper()

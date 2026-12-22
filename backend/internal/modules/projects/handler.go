@@ -80,6 +80,22 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields: []rpc.GoField{{Name: "ten", In: "body", Desc: "Tên nhà cung cấp"},
 			{Name: "approve", In: "body", Type: "boolean", Desc: "true = duyệt, false = từ chối"},
 			{Name: "note", In: "body", Desc: "Lý do (bắt buộc khi từ chối)"}}})
+	// Duyệt dự án lên Danh sách dự án (N63, project_reviews.go, migration 0103): công ty gửi / rút, chỉ super duyệt; đã duyệt thì mọi
+	// công ty xem được (shared_peer.go)
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "requestListProject", Method: "POST", Path: "/projects/:id/list-request", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Gửi duyệt dự án của công ty lên Danh sách dự án -> {trangThai: \"cho\"}; đang chờ / đã duyệt -> 409",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Desc: "Mã dự án (maDA)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "cancelListProject", Method: "DELETE", Path: "/projects/:id/list-request", Perm: rpc.Login,
+		Tag: "Dự án", Summary: "Rút yêu cầu / bỏ kết quả từ chối / gỡ dự án của công ty khỏi Danh sách dự án -> {trangThai: \"\"}; trạng thái đã đổi -> 409",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Desc: "Mã dự án (maDA)"},
+			{Name: "trangThai", In: "query", Desc: "Trạng thái đang thấy (cho | tuChoi | daDuyet), bỏ trống = không kiểm"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "listProjectReviews", Method: "GET", Path: "/project-reviews", Perm: rpc.Admin,
+		Tag: "Dự án", Summary: "Dự án đã gửi duyệt của công ty, chờ duyệt trước -> {items, duyet}; super xem công ty khác bằng x-view-company"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "resolveProjectReview", Method: "POST", Path: "/project-reviews/resolve", Perm: rpc.Super,
+		Tag: "Dự án", Summary: "Super duyệt / từ chối / gỡ dự án của công ty đang xem (x-view-company); đã xử lý -> 409",
+		Fields: []rpc.GoField{{Name: "maDA", In: "body", Desc: "Mã dự án"},
+			{Name: "approve", In: "body", Type: "boolean", Desc: "true = duyệt, false = từ chối (đang chờ) hoặc gỡ (đã duyệt)"},
+			{Name: "note", In: "body", Desc: "Lý do (bắt buộc khi từ chối / gỡ, tối đa 500 ký tự)"}}})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A). :id là mã dự án (ma_da); với .../data/:khoa có thể là "__cty".
@@ -123,7 +139,25 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.ResolveSupplierReview(c.Request.Context(), actor.FromGin(c), b.Val("ten"), b.Val("approve"), b.Val("note"))
 		response.Result(c, r, err)
 	})
+	v1.GET("/project-reviews", middleware.RequireAdmin(), func(c *gin.Context) {
+		r, err := s.ListProjectReviews(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	v1.POST("/project-reviews/resolve", middleware.RequireSuper(), func(c *gin.Context) {
+		b := middleware.BodyMap(c)
+		r, err := s.ResolveProjectReview(c.Request.Context(), actor.FromGin(c), b.Val("maDA"), b.Val("approve"), b.Val("note"))
+		response.Result(c, r, err)
+	})
 	g := v1.Group("/projects", middleware.RequireLogin())
+	// gửi duyệt / rút: cùng quyền với sửa thuộc tính dự án
+	g.POST("/:id/list-request", s.accMW("edit", "QS > Dự án", accProjEdit), func(c *gin.Context) {
+		r, err := s.RequestListProject(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.DELETE("/:id/list-request", s.accMW("edit", "QS > Dự án", accProjEdit), func(c *gin.Context) {
+		r, err := s.CancelListProject(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Query("trangThai"))
+		response.Result(c, r, err)
+	})
 	g.GET("", func(c *gin.Context) {
 		r, err := s.GetProjectsFor(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)

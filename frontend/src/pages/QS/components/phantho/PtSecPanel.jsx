@@ -66,7 +66,7 @@ function SecBody({ pick, width, coInfo }) {
   const tickAll = () => setSel(o => { const n = { ...o }; shown.forEach(x => { if (allOn) delete n[x.k]; else if (!(x.k in n)) n[x.k] = slDau(x.a) }); return n })
   const nDaCo = sec.items.filter(a => ptDaCo_(sec, a, phanTho)).length
   /* Tạm tính chỉ cho nhóm tính theo khối lượng (TT = KL × ĐG); ô trống / 0 thì thêm vào bảng giữ khối lượng mẫu như ptAddPicked */
-  // giá ẩn theo người tạo ("_an" của công tác CSDL): hiện "—", không cộng vào tạm tính
+  // giá ẩn theo người tạo ("_an" của công tác CSDL): bỏ hẳn, không cộng vào tạm tính
   const dgOf = a => (ctAn_(ctOf_(a), 'dg') ? 0 : Number(ptLibDg_(sec, a, ovr)) || 0)
   const tong = coTt && sec.mode === 'item'
     ? ks.reduce((t, x) => t + dgOf(x.a) * (soO(sel[x.k]) ?? (Number(goc(x.a)) || 0)), 0) : 0
@@ -108,7 +108,7 @@ function SecBody({ pick, width, coInfo }) {
                     <span className="nm">{ctr && ctr.maSP ? <i>{ctr.maSP}</i> : null}{nm}</span>
                     <span className="mt">
                       <em>{a[1] || ''}</em>
-                      {coDg && <b>{dg ? money(dg) + ' đ' : '—'}</b>}
+                      {coDg && !ctAn_(ctr, 'dg') && <b>{dg ? money(dg) + ' đ' : '—'}</b>}
                       {da && <span className="da" title="Đã có trong bảng - thêm nữa sẽ thành dòng mới">đã thêm</span>}
                     </span>
                   </div>
@@ -125,7 +125,7 @@ function SecBody({ pick, width, coInfo }) {
                 </div>
               )
             })}
-            {coTt && sec.mode === 'item' && ks.length > 0 && (
+            {coTt && sec.mode === 'item' && ks.length > 0 && !ks.some(x => ctAn_(ctOf_(x.a), 'dg')) && (
               <div className="qspt-scp-tot"><span>Tạm tính {ks.length} công tác đã chọn</span><b>{money(tong)} đ</b></div>
             )}
           </div>

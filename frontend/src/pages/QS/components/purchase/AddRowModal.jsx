@@ -71,7 +71,7 @@ export default function AddRowModal({ g, products, tienDo, onAdd, onClose, noGia
                     <button type="button" key={p.recordId || p.ma + p.ten} className={on ? 'on' : ''} onClick={() => setPick(p)}>
                       <ProductThumb product={p} size={34} src={String(p.hinhAnh || '').split('\n')[0] ? imgSrc1_(p.hinhAnh) : ''} />
                       <span className="t"><b>{p.ten}</b><small>{[p.ma, p.thuongHieu, chiNcc ? '' : p.ncc].filter(Boolean).join(' · ')}</small></span>
-                      {!noGia && !spHideCol('gia_ban_le') && (spGiaHid(p) ? <span className="g" title="Bạn chưa được cấp quyền xem giá của sản phẩm này">—</span> : <span className="g">{money(Number(p.giaBanLe) || 0)}</span>)}
+                      {!noGia && !spHideCol('gia_ban_le') && !spGiaHid(p) && <span className="g">{money(Number(p.giaBanLe) || 0)}</span>}
                       {on && <Icon name="check" size={14} stroke={3} />}
                     </button>
                   )

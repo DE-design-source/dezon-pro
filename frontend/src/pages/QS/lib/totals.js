@@ -5,7 +5,7 @@
    dash.js:152-178 (renderDash) · duan.js:22-25 (Excel), 58-66 (tổng) · boc.js:583-587 (tkTongTien_) */
 import { ttVon_, ttBan_, lnVnd_, donGiaCK_, giaDaiLy_ } from './calc.js'
 import { nodeName, inNode_, spNodeCodeOf_, chuanNode_ } from './tree.js'
-import { ptComputeAll } from './phantho.js'
+import { ptComputeAll, ptAnCount_ } from './phantho.js'
 import { bgTong_, lineVatOwn_ } from './quote.js'
 import { pctIn_ } from './format.js'
 
@@ -18,10 +18,10 @@ export function cpTotOf_(list){
 export function cpTong_(scope,hm,ctx){
   ctx=ctx||{};
   var t=cpTotOf_(scope), ptVon=0, ptBan=0, ck=0;
-  var ptErr;
+  var ptErr, ptAn=0;   // ptAn: số công tác Phần thô bị ẩn giá trong phạm vi
   // Như bản gốc (try/catch): Phần thô lỗi thì tính 0; thêm ptErr (chỉ khi lỗi) để người gọi báo cho người dùng
   if(!hm || hm==='3.1'){ try{
-    if((ctx.phanTho||[]).length){ var c=ptComputeAll(ctx.phanTho, ctx.ptVat); ptBan=c.grand||0; ptVon=c.contractor||0; } }catch(e){ ptErr=String((e&&e.message)||e); } }
+    if((ctx.phanTho||[]).length){ var c=ptComputeAll(ctx.phanTho, ctx.ptVat); ptBan=c.grand||0; ptVon=c.contractor||0; ptAn=ptAnCount_(ctx.phanTho); } }catch(e){ ptErr=String((e&&e.message)||e); } }
   var ban=t.ban+ptBan;
   if(!hm) ck=bgTong_(ban, ctx.bgCfg, ctx.vat).ck||0;
   var net=ban-ck, von=t.von+ptVon, ln=net-von, vp=Number(ctx.vat)||0, vat=Math.round(net*vp/100);
@@ -31,7 +31,7 @@ export function cpTong_(scope,hm,ctx){
     scope.forEach(function(l){ var o=lineVatOwn_(l); vd+=ttBan_(l)*(o!=null?o:vp)/100; });
     vat=Math.round(vd*hs);
   }
-  var r={n:t.n, von:von, ban:ban, ck:ck, net:net, ln:ln, bien:net>0?ln/net*100:0, vatPct:vp, vat:vat, total:net+vat, ptBan:ptBan, ptVon:ptVon};
+  var r={n:t.n, von:von, ban:ban, ck:ck, net:net, ln:ln, bien:net>0?ln/net*100:0, vatPct:vp, vat:vat, total:net+vat, ptBan:ptBan, ptVon:ptVon, ptAn:ptAn};
   if(ptErr) r.ptErr=ptErr;
   return r;
 }

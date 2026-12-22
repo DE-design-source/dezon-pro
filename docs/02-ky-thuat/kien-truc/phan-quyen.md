@@ -152,7 +152,7 @@ flowchart TD
 - Thanh bên chỉ hiện mục người dùng được vào (`canPage`, `frontend/src/components/layout/Sidebar.jsx:65-70`).
 - `PageGuard` chặn vào thẳng bằng URL và chuyển sang trang đầu tiên được phép (`frontend/src/components/layout/PageGuard.jsx:7-24`).
 - `WorkGate` bọc các trang Kinh doanh (`kinhdoanh`), Quản lý thiết kế (`thietke`), Quản lý dự án (`thicong`), HR (`hr`).
-- Admin cấp tab cho nhân viên ở **Cài đặt > Admin > sửa tài khoản** (`frontend/src/pages/QS/components/admin/UserModal.jsx`); khối "Quyền truy cập" chỉ hiện với vai trò staff.
+- Admin cấp tab cho nhân viên ở **Cài đặt > Công ty > sửa tài khoản** (`frontend/src/pages/QS/components/admin/UserModal.jsx`); khối "Quyền truy cập" chỉ hiện với vai trò staff.
 
 ## 7. HR: lớp quyền thứ hai (cấp quản lý)
 
@@ -187,6 +187,7 @@ flowchart TD
 | Quản lý thiết kế / thi công | Tab `thietke` / `thicong` | `delivery/service.go:72-109` |
 | HR | Tab `hr` + lớp quyền HR (mục 7) | `hr/access.go` |
 | Sản phẩm | admin / super: sửa và duyệt. Staff có `sp_duyet`: sửa và duyệt. Chỉ `sp_edit`: chỉ sửa (sửa xong về "Chưa duyệt"). Không có cờ nào: sửa và duyệt (giữ như cũ để không khoá tài khoản đang dùng) | `materials/service.go:185-214` |
+| Sản phẩm kho Dezon được chỉ định cho nhà cung cấp (N62) | Super chỉ định tên nhà cung cấp cho TỪNG TÀI KHOẢN của công ty loại `ncc` (Cài đặt > Quản trị Dezon Pro > Tài khoản nhà cung cấp, bảng `user_dezon_suppliers`). Chỉ tài khoản đó xem đủ sản phẩm ghi các tên này; tài khoản khác cùng công ty, kể cả admin, không thấy theo. Super đang "Xem như công ty", Mod và báo cáo Lark theo công ty: hợp mọi tài khoản. Đổi loại công ty hoặc chuyển tài khoản sang công ty khác thì hết hiệu lực | `access/dezon_share_own.go`, `contracts.DezonShare.OwnNcc` |
 | Dự toán / công tác | Dùng chung quyền Sản phẩm: lưu / sửa / xoá cần quyền sửa, duyệt cần quyền duyệt; đánh dấu yêu thích ai cũng được | `estimates/service_write.go:260-316` |
 | Bóc tách | Lưu dòng thành sản phẩm cần quyền sửa sản phẩm | `takeoff/service.go:263-271` |
 | Sao chép sản phẩm riêng | Super; hoặc công ty có tính năng `sanpham` và (admin hoặc perms `sanpham`) | `materials/service_private_copy.go:37-66` |

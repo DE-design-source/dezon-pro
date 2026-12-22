@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { MrootPortal } from '../common/Mroot'
-import { useQsStore, reloadProjects } from '../../state/store'
+import { useQsStore, getState, reloadProjects, ownProjs } from '../../state/store'
 import { useQsCan } from '../../state/qsAccess'
 import { qsToast as toast } from '../common/dialogs'
 import { sameNameGroups_, projNameKey_ } from '../../lib/dashModel.js'
@@ -22,7 +22,8 @@ const readB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 const errMsg = e => (e && e.message) || String(e)
 
 function ExcelImportModal({ onClose }) {
-  const projects = useQsStore(s => s.projects)
+  const tatCa = useQsStore(s => s.projects)
+  const projects = useMemo(() => ownProjs(tatCa), [tatCa])   // không báo trùng tên với dự án chung của công ty khác
   const fileRef = useRef(null)
   const [fileName, setFileName] = useState('')
   const [res, setRes] = useState(null)        // kết quả đọc file {mapped, rows, skipped}
@@ -87,7 +88,8 @@ function ExcelImportModal({ onClose }) {
     }
     try { await reloadProjects() } catch (e) { /* danh sách giữ như cũ */ }
     setBusy('')
-    toast('Đã nhập ' + st.ok + '/' + st.total + ' dự án từ Excel' + (st.fail.length ? ' - ' + st.fail.length + ' dự án lỗi' : ''))
+    toast('Đã nhập ' + st.ok + '/' + st.total + ' dự án từ Excel' + (st.fail.length ? ' - ' + st.fail.length + ' dự án lỗi' : '')
+      + (st.ok && getState().projects.some(p => p.duyetDS) ? '. Dự án mới nằm ở Bảng điều khiển, bấm Gửi duyệt để hiện ở Danh sách dự án' : ''))
   }
 
   const allOn = chosen.length > 0 && rows.every(r => !info[r.dong] || info[r.dong].st === 'have' || info[r.dong].st === 'file' || pick[r.dong])

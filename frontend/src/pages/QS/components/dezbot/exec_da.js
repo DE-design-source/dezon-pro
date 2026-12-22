@@ -5,7 +5,7 @@
    Không có đề xuất xoá dự án (làm trên giao diện). */
 import { registerExecutor, sameVal, staleRes } from './registry'
 import * as api from '../../api/qsApi'
-import { getState, reloadProjects } from '../../state/store'
+import { getState, ownProjs, reloadProjects } from '../../state/store'
 import { qsCan } from '../../state/qsAccess'
 import { sameNameGroups_ } from '../../lib/dashModel.js'
 
@@ -24,14 +24,14 @@ registerExecutor('da.sua', async t => {
   if (Object.keys(truoc).some(k => !sameVal(norm(p[k]), norm(truoc[k])))) return staleRes()
   /* Như saveEdit của ProjectDetail: đổi sang tên đã có của dự án khác thì chặn */
   if (fields.ten != null) {
-    const same = sameNameGroups_(S.projects || [], fields.ten, p.ten)
+    const same = sameNameGroups_(ownProjs(S.projects), fields.ten, p.ten)
     if (same.exact) return { ok: false, n: 0, error: 'Đã có dự án tên "' + same.exact.name + '" - đặt tên khác (vd thêm khu vực) để không trùng' }
   }
   const r = await api.requestProjectEdit(ma, fields, t.lyDo || '')
   if (r && r.applied) {
     await reloadProjects()
-    return { ok: true, n, msg: 'Đã lưu ' + n + ' thông tin dự án' }
+    return { ok: true, n, msg: 'Đã lưu ' + n + ' thông tin dự án', meta: { applied: true, pending: false } }
   }
-  if (r && r.pending) return { ok: true, n, msg: 'Đã gửi yêu cầu sửa ' + n + ' thông tin - chờ Admin / người có quyền duyệt' }
+  if (r && r.pending) return { ok: true, n, msg: 'Đã gửi yêu cầu sửa ' + n + ' thông tin - chờ Admin / người có quyền duyệt', meta: { applied: false, pending: true } }
   return { ok: false, n: 0, error: 'Máy chủ không ghi thay đổi nào' }
 })

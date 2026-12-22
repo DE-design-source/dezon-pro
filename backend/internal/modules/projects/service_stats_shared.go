@@ -6,6 +6,7 @@ package projects
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -28,12 +29,7 @@ type statDataInRepo interface {
 }
 
 func (r *pgRepo) ListProjDataIn(ctx context.Context, codes, keys []string) ([]*omap.Map, error) {
-	parts := make([]string, len(codes))
-	for i, v := range codes {
-		v = strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `"`, `\"`)
-		parts[i] = jsval.EncodeURIComponent(`"` + v + `"`)
-	}
-	loc := "ma_da=in.(" + strings.Join(parts, ",") + ")&khoa=in.(" + strings.Join(keys, ",") + ")"
+	loc := "ma_da=in.(" + quotedIn(codes) + ")&khoa=in.(" + strings.Join(keys, ",") + ")"
 	return r.db.Select(ctx, "du_an_data", database.SelectOpt{Select: "ma_da,khoa,gia_tri", Filter: loc})
 }
 
@@ -41,7 +37,11 @@ func (r *pgRepo) ListProjDataIn(ctx context.Context, codes, keys []string) ([]*o
 // mã dự án của mình, người xem thấy được danh sách). Không chia sẻ / công ty chính / chưa chọn công ty: không đổi gì.
 func (s *Service) statShared(ctx context.Context, a *actor.Actor, cut *statCut, out *omap.Map) error {
 	sh, err := s.shareOf(ctx)
-	if err != nil || sh == nil {
+	if err != nil {
+		return err
+	}
+	peers, err := s.peersOf(ctx)
+	if err != nil || (sh == nil && peers == nil) {
 		return err
 	}
 	if ok, err := s.canSeeShared(ctx, a); err != nil || !ok {
@@ -55,24 +55,50 @@ func (s *Service) statShared(ctx context.Context, a *actor.Actor, cut *statCut, 
 	for _, r := range own {
 		mine[jsval.S(r.Val("ma_da"))] = true
 	}
-	ctx2 := mainCtx(ctx, sh.MainID)
-	main, err := s.repo.ListProjectBriefs(ctx2)
-	if err != nil {
-		return err
-	}
-	codes := []string{}
-	for _, r := range main {
-		ma := jsval.S(r.Val("ma_da"))
-		if ma != "" && !mine[ma] && sh.ProjectShared(ma) {
-			mine[ma] = true // không lặp mã
-			codes = append(codes, ma)
+	if sh != nil {
+		main, err := s.repo.ListProjectBriefs(mainCtx(ctx, sh.MainID))
+		if err != nil {
+			return err
+		}
+		codes := []string{}
+		for _, r := range main {
+			ma := jsval.S(r.Val("ma_da"))
+			if ma != "" && !mine[ma] && sh.ProjectShared(ma) {
+				mine[ma] = true // không lặp mã
+				codes = append(codes, ma)
+			}
+		}
+		if err := s.statSharedOf(ctx, a, cut, sh, codes, out); err != nil {
+			return err
 		}
 	}
+	if peers == nil {
+		return nil
+	}
+	// dự án chung: gộp theo công ty sở hữu, mỗi công ty 1 lượt đọc dòng + 1 lượt đọc dữ liệu rời
+	byCo := map[string][]string{}
+	for _, ma := range peers.codes {
+		if co := peers.owner(ma); !mine[ma] {
+			byCo[co] = append(byCo[co], ma)
+		}
+	}
+	for _, co := range slices.Sorted(maps.Keys(byCo)) {
+		if err := s.statSharedOf(ctx, a, cut, peers.share(co, byCo[co]...), byCo[co], out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// statSharedOf: thêm vào out số liệu các dự án codes của công ty sh.MainID, cắt theo phần của sh.
+func (s *Service) statSharedOf(ctx context.Context, a *actor.Actor, cut *statCut, sh *contracts.DezonShare, codes []string, out *omap.Map) error {
 	if len(codes) == 0 {
 		return nil
 	}
+	ctx2 := mainCtx(ctx, sh.MainID)
 	slices.Sort(codes)
 	var lines map[string][]any
+	var err error
 	if sh.Part("boc") {
 		lv, ok := s.lines.(lineStatShared)
 		if !ok {

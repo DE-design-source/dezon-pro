@@ -1,0 +1,3 @@
+/* Danh sách công ty: cột Thao tác rộng thêm cho nút Người dùng (4 nút icon 30 + nút Mở). Các cột còn lại như --ct-cols ở congty.css */
+.qsco-tb .qsco-rows{min-width:1136px;
+  --ct-cols:40px minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, .8fr) minmax(76px, .7fr) 216px;}

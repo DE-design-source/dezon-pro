@@ -8,11 +8,11 @@ import { projOptsCached } from '../common/projOptsCache'
 import SearchSelect from '../common/SearchSelect'
 import { useFold, foldToggle_, projCtx_, usePdState, pdRetry_ } from './projectShell'
 import { projInfoModal, dezonSet_ } from './projectActions'
-import { useQsStore, isSharedProj, sharedPart } from '../../state/store'
+import { useQsStore, isSharedProj, isPeerProj, sharedPart } from '../../state/store'
 import { useItemOff } from './itemAccess'
 import { useQsCat } from '../../state/qsAccess'
 import { lineVisible, visibleLines } from '../../lib/itemCols.js'
-import { anCount, AN_TONG_TIP } from '../../lib/lineOwner.js'
+import { anCount } from '../../lib/lineOwner.js'
 import { setPcTotalsEl, setPcNodeEl, usePcAlignX } from './pcSlot'
 import { setQbSlotEl } from './qbSlot'
 import { useFitLevel } from '../common/useFitLevel'
@@ -30,8 +30,9 @@ export default function PCard() {
   const pd = usePdState(cur, status)
   /* Phân quyền N21 cấp 4: Lợi nhuận / % Lợi nhuận theo mục của tab đang mở; nút Sửa thông tin theo QS > Dự án > Thông tin dự án */
   const off = useItemOff()
-  /* Dự án của Dezon được chia sẻ (ro): nhãn "Dezon · chỉ xem" trên băng; không chia sẻ giá vốn thì không có lợi nhuận để hiện */
-  const ro = isSharedProj(cur), vonOn = sharedPart(cur, 'von')
+  /* Dự án của Dezon được chia sẻ (ro): nhãn "Dezon · chỉ xem" trên băng; không chia sẻ giá vốn thì không có lợi nhuận để hiện.
+     Dự án chung của công ty khác (peer): nhãn "Dự án chung · chỉ xem", không có trạng thái, tiến độ, link Dezon */
+  const ro = isSharedProj(cur), peer = isPeerProj(cur), vonOn = sharedPart(cur, 'von')
   const lnOn = vonOn && !off(tab, 'kpiLoiNhuan'), bienOn = vonOn && !off(tab, 'kpiBien'), infoOn = !off('duan', 'info')
   const folded = useFold('pcard')
   const p = cur || {}
@@ -47,9 +48,10 @@ export default function PCard() {
     if (!cur) return null
     const ctx = projCtx_(cur, projData)
     // an = số dòng bị ẩn giá theo người tạo / NCC trong phạm vi (số 0 giả): lợi nhuận / % thiếu, không hiện
-    if (!catTab) { const sc = daScope_(lines || [], hm); return { ...cpTong_(sc, hm, ctx), an: anCount(sc) } }
+    if (!catTab) { const sc = daScope_(lines || [], hm); const t = cpTong_(sc, hm, ctx); return { ...t, an: anCount(sc) + t.ptAn } }
     const sc = daScope_(visibleLines(catTab, lines), hm)
-    return { ...cpTong_(sc, hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] }), an: anCount(sc) }
+    const t = cpTong_(sc, hm, lineVisible(catTab, '3.1') ? ctx : { ...ctx, phanTho: [] })
+    return { ...t, an: anCount(sc) + t.ptAn }
   }, [cur, lines, projData, hm, catTab, cat])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Băng thiếu chỗ thì gọn dần theo mức data-fit 0..6 (project.css), luôn 1 hàng: đo tràn chữ ở các cụm, nút, tên hạng mục */
   const bandRef = useRef(null)
@@ -67,8 +69,10 @@ export default function PCard() {
   const stop = e => e.stopPropagation()
   /* Ô chọn dự án đứng ở đầu băng, thay cho tên dự án (tên đang chọn hiện ngay trong ô) */
   /* gõ chữ để tìm, tên xếp A-Z (phiếu IT #77, #78) */
+  /* ô rộng theo tên dự án đang chọn (project.css .qs-pc-ss, có trần), tên dài hơn trần thì rê chuột xem đủ */
+  const curLb = cur ? ((projOptsCached(projects).find(o => o[0] === cur.maDA) || [])[1] || cur.maDA) : ''
   const sel = (
-    <span title="Đổi dự án đang làm việc - gõ tên để tìm" onClick={stop}>
+    <span title={(curLb ? curLb + '\n' : '') + 'Đổi dự án đang làm việc - gõ tên để tìm'} style={{ '--pc-ss-ch': curLb.length }} onClick={stop}>
       <SearchSelect className={folded ? 'qs-pc-ss f' : 'qs-pc-ss'} allLabel={null} value={cur ? cur.maDA : ''}
         options={projOptsCached(projects)} placeholder={projects.length ? 'Chọn dự án - gõ để tìm' : '— Chưa có dự án —'}
         onChange={v => { if (v) selectProject(v) }} />
@@ -80,8 +84,8 @@ export default function PCard() {
       <Icon name={folded ? 'chevronDown' : 'chevronUp'} size={14} />
     </button>
   )
-  const dz = cur && !(ro && !cur.linkDezon) ? <DezonChip p={cur} cls={folded ? 'qs-bd-bar-link' : 'qs-pc-dz'} /> : null
-  const roTag = ro ? <span className="qs-pc-ro" title="Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được"><Icon name="lock" size={11} /><span className="t">Dezon · chỉ xem</span></span> : null
+  const dz = cur && !peer && !(ro && !cur.linkDezon) ? <DezonChip p={cur} cls={folded ? 'qs-bd-bar-link' : 'qs-pc-dz'} /> : null
+  const roTag = ro ? <span className="qs-pc-ro" title={peer ? 'Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem, không sửa được' : 'Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được'}><Icon name="lock" size={11} /><span className="t">{peer ? 'Dự án chung' : 'Dezon'} · chỉ xem</span></span> : null
   const infoTip = ro ? 'Xem thông tin dự án' : 'Sửa thông tin dự án'
 
   if (folded) {
@@ -89,11 +93,11 @@ export default function PCard() {
       <div className="qs-bd-bar qs-pc-folded">
         <span className="qs-pc-proj-f" onClick={stop}>{sel}</span>
         {infoOn && <button type="button" className="qs-pc-edit" title={infoTip} aria-label={infoTip} onClick={openInfo}><Icon name={ro ? 'fileText' : 'edit'} size={13} /></button>}
-        <span className="qs-bd-bar-status">{ttChuan_(p.trangThai)}</span>
+        {!peer && <span className="qs-bd-bar-status">{ttChuan_(p.trangThai)}</span>}
         {roTag}
         {dz}
         <span style={{ flex: 1 }} />
-        <span className="qs-bd-bar-pct">{pct}%</span>
+        {!peer && <span className="qs-bd-bar-pct">{pct}%</span>}
         {fold}
       </div>
     )
@@ -107,7 +111,7 @@ export default function PCard() {
         style={tab === 'boc' && alignX ? { '--pc-align': Math.max(170, alignX - 37) + 'px' } : undefined}>
         <div className="qs-pc-top">
           <span className="qs-pc-proj" onClick={stop}>{sel}</span>
-          <span className="qs-pc-status">{ttChuan_(p.trangThai)}</span>
+          {!peer && <span className="qs-pc-status">{ttChuan_(p.trangThai)}</span>}
           {roTag}
           {infoOn && <button type="button" className="qs-pc-edit" title={infoTip} aria-label={infoTip} onClick={openInfo}><Icon name={ro ? 'fileText' : 'edit'} size={14} /></button>}
         </div>
@@ -124,9 +128,9 @@ export default function PCard() {
               {pd.ready
                 ? (
                   <>
-                    {lnOn && <div className="qs-pc-k" title={TT.an ? AN_TONG_TIP(TT.an) : undefined}><span className="kv">{TT.an ? '—' : money(TT.net - TT.von) + 'đ'}</span><span className="kl">Lợi nhuận</span></div>}
-                    {bienOn && <div className="qs-pc-k" title={TT.an ? AN_TONG_TIP(TT.an) : hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
-                      <span className="kv">{TT.an ? '—' : (Math.round(TT.bien * 10) / 10).toLocaleString('vi-VN') + '%'}</span><span className="kl">% Lợi nhuận</span>
+                    {!TT.an && lnOn && <div className="qs-pc-k"><span className="kv">{money(TT.net - TT.von) + 'đ'}</span><span className="kl">Lợi nhuận</span></div>}
+                    {!TT.an && bienOn && <div className="qs-pc-k" title={hm ? 'Lợi nhuận / doanh thu chưa VAT của hạng mục đang xem' : 'Lợi nhuận / doanh thu chưa VAT toàn dự án (đã trừ chiết khấu báo giá)'}>
+                      <span className="kv">{(Math.round(TT.bien * 10) / 10).toLocaleString('vi-VN') + '%'}</span><span className="kl">% Lợi nhuận</span>
                     </div>}
                     {TT.ptErr && <div className="qs-pc-k qs-pc-err" title={TT.ptErr}><span className="kv">!</span><span className="kl">Phần thô lỗi, chưa tính</span></div>}
                   </>

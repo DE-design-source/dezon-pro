@@ -311,11 +311,8 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		return nil, err
 	}
 	f.resolve(rows, dn)
-	h := t.hid
-	showBanLe := !h.gia && !s.denied(ctx, t, "sanpham", "gia_ban_le")
-	// giá đại lý + % CK suy ra giá bán lẻ: giá bán lẻ bị ẩn thì không gửi % CK
-	showCk := showBanLe && !h.von && !s.denied(ctx, t, "sanpham", "ck_dai_ly_pct")
-	showDaiLy := !h.von && !s.denied(ctx, t, "sanpham", "giaDaiLy")
+	pp := pdPrices(ctx, t)
+	showBanLe, showCk, showDaiLy := pp.banLe, pp.ck, pp.daiLy
 	list, total := []any{}, 0
 	for _, r := range rows {
 		p := jsval.AsMap(r)
@@ -350,6 +347,7 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		putGia(o, "ckDaiLy", p.Val("ckDaiLy"), showCk && !an["ckDaiLy"] && !an["giaBanLe"])
 		putGia(o, "giaDaiLy", p.Val("donGiaVon"), showDaiLy && !an["donGiaVon"])
 		list = append(list, o)
+		t.addSearchCard(spCard(ctx, t, p, dn, pp, false, 0, 0))
 	}
 	return fit(omap.Of("total", float64(total), "products", list, "truncated", total > len(list)), "products"), nil
 }

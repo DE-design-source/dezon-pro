@@ -64,6 +64,22 @@
 .qs-bdc-specs span.k{background:var(--finance-tint); color:var(--finance);}
 .qs-bd-product-thumb .qsc-thumb{border-radius:7px; background:var(--surface);}
 .qs-bd-product.qs-bdc-cbopen{border-bottom-color:transparent;}
+.qs-bd-product.qs-bd-sp-hit,
+.qs-bdc-ccr.qs-bd-sp-hit{
+  background:var(--dash-accent-tint);
+  border-color:var(--dash-accent);
+  box-shadow:0 0 0 2px var(--dash-accent-tint);
+}
+@keyframes qsBdSpHitPulse{
+  0%, 100%{background:var(--dash-accent-tint); box-shadow:0 0 0 2px var(--dash-accent-tint);}
+  20%, 55%{background:color-mix(in srgb, var(--dash-accent) 22%, var(--surface)); box-shadow:0 0 0 3px var(--dash-accent-border);}
+}
+.qs-bd-product.qs-bd-sp-hit.qs-bd-sp-pulse,
+.qs-bdc-ccr.qs-bd-sp-hit.qs-bd-sp-pulse{animation:qsBdSpHitPulse 2.4s ease;}
+@media (prefers-reduced-motion: reduce){
+  .qs-bd-product.qs-bd-sp-hit.qs-bd-sp-pulse,
+  .qs-bdc-ccr.qs-bd-sp-hit.qs-bd-sp-pulse{animation:none;}
+}
 
 /* Khối con dưới thẻ: combo (xanh) / biến thể (cam) */
 /* khung biến thể / sản phẩm đi kèm: cân giữa cột (lề trái = phải) và cách đường kẻ dưới thẻ sản phẩm chính */

@@ -11,7 +11,7 @@ import { myCols, useTkCols, setColsMap, startEdit, cancelEdit, endEdit, tkView }
 import { ttBan_ } from '../../lib/calc.js'
 import { setVatHm } from '../breakdown/sheet/bocActions'
 import { projDataSet_ } from '../../state/projData'
-import { getState } from '../../state/store'
+import { getState, ownProjs } from '../../state/store'
 import { denyQs, useQsItem } from '../../state/qsAccess'
 import { allowedCols } from '../../lib/itemCols.js'
 import { COLS, csQuickLabel_ } from '../../lib/columns.js'
@@ -784,14 +784,16 @@ function Sub({ id, t, extra, children }) {
     </div>
   )
 }
+/* chi phí mục s bị ẩn theo người tạo (chính nó hoặc mục con): không biết số thật nên để trống, không coi là 0 */
+const biaAn_ = (hid, s) => Object.keys(hid || {}).some(k => k === String(s) || k.indexOf(s + '.') === 0)
 /* 2 công tắc nhanh của Đầu mục trên bìa (dùng ở khung chi tiết + ngay trên thẻ Trang bìa cột trái):
    Ẩn mục không phát sinh số (chi phí = 0, bấm lại = hiện lại đúng các mục đó) · Đánh số lại liên tục */
 function DauMucNhanh({ ctx }) {
   const cover = ctx.cover || []
   if (!cover.length) return null
   const an = bgAn_(ctx.bgCfg)
-  const cost = coverCosts({ ...ctx, bgCfg: { ...(ctx.bgCfg || {}), an: {} } }).cost
-  const zero = cover.filter(c => !(Number(cost[c.stt]) > 0)).map(c => c.stt)
+  const { cost, an: hid } = coverCosts({ ...ctx, bgCfg: { ...(ctx.bgCfg || {}), an: {} } })
+  const zero = cover.filter(c => !(Number(cost[c.stt]) > 0) && !biaAn_(hid, c.stt)).map(c => c.stt)
   const zeroAn = zero.length > 0 && zero.every(s => bgHidden(s, ctx.bgCfg))
   const soLai = bgSoLaiOn_(ctx.bgCfg)
   const togZero = () => {
@@ -816,7 +818,7 @@ function DauMuc({ ctx }) {
   if (!cover.length) return <p className="qs-qt-note">Chưa có mục. Bấm ↻ Nạp lại mẫu ở chế độ Chỉnh sửa.</p>
   const an = bgAn_(ctx.bgCfg)
   // số tiền khi KHÔNG ẩn gì: để biết mục nào thật sự không phát sinh, kể cả mục đang ẩn
-  const cost = coverCosts({ ...ctx, bgCfg: { ...(ctx.bgCfg || {}), an: {} } }).cost
+  const { cost, an: hid } = coverCosts({ ...ctx, bgCfg: { ...(ctx.bgCfg || {}), an: {} } })
   const vis = cover.filter(c => !bgHidden(c.stt, ctx.bgCfg))
   const soLai = bgSoLaiOn_(ctx.bgCfg)
   const so = soLai ? coverSoLai_(vis) : {}
@@ -859,7 +861,7 @@ function DauMuc({ ctx }) {
               <input type="checkbox" checked={on} onChange={() => togRow(c.stt)} />
               <span className="no">{soIn}</span>
               <span className="nm">{c.hangMuc || '(chưa đặt tên)'}</span>
-              <span className={'v' + (v ? '' : ' z')}>{v ? money(v) : '–'}</span>
+              <span className={'v' + (v ? '' : ' z')}>{biaAn_(hid, c.stt) ? '' : v ? money(v) : '–'}</span>
             </label>
           )
         })}
@@ -1128,7 +1130,7 @@ export default function QuoteSide({ m, pages, tk, projects, onExport, onHist, ca
   const nHist = m.hist.length
   const soDong = bgLines_(ctx).length + bgPTRows_(ctx)
   let nhap = ''
-  try { const gr = currentGroup(projects, ctx.cur); nhap = draftName_(ctx.cur, gr ? gr.idx : 0) } catch (e) { nhap = '' }
+  try { const gr = currentGroup(ownProjs(projects), ctx.cur); nhap = draftName_(ctx.cur, gr ? gr.idx : 0) } catch (e) { nhap = '' }
   const nCot = bgDocCols_(ctx, m.ui).length
   const mau = m.mau
   /* Mục nhỏ (cấp 4): khung của mục bị bỏ quyền không vẽ; công tắc Cột nội bộ chỉ nhắc tới các cột được xem */

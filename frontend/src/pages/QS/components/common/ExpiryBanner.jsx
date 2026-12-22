@@ -7,7 +7,7 @@ import '../notifications/notifications.css'
    hoặc đã hết. Ngày tính theo giờ Việt Nam như máy chủ (companies.todayVN), không theo múi giờ của máy người dùng.
    Ẩn được trong ngày (lưu ở localStorage theo công ty + hạn dùng + ngày; không có localStorage thì ẩn tới khi tải lại).
    Bấm thông báo expiry_* trong chuông thì chuông phát sự kiện EXPIRY_SHOW_EVENT: dải hiện lại (bỏ ẩn của hôm nay),
-   vì thẻ Thông tin công ty ở tab Admin không có hạn dùng - dải là chỗ duy nhất admin thấy ngày hết hạn.
+   vì thẻ Thông tin công ty ở Cài đặt > Công ty không có hạn dùng - dải là chỗ duy nhất admin thấy ngày hết hạn.
    Nhánh "đã hết hạn" (n < 0): đăng nhập bị chặn khi công ty hết hạn (auth), nhưng tab đã mở từ trước vẫn tới được
    nhánh này khi qua ngày hết hạn (ngày tính lại mỗi lần vẽ, hanDung trong phiên không đổi). */
 

@@ -156,7 +156,7 @@ func TestDezonSharedProjects(t *testing.T) {
 		t.Fatalf("selected: %v", l)
 	}
 	keys := p.Keys()
-	if keys[len(keys)-2] != "dungChung" || keys[len(keys)-1] != "phanChiaSe" || p.Val("khachHang") != "" || p.Val("sdt") != "" ||
+	if keys[len(keys)-3] != "dungChung" || keys[len(keys)-2] != "phanChiaSe" || keys[len(keys)-1] != "hienBangDK" || p.Val("khachHang") != "" || p.Val("sdt") != "" ||
 		p.Val("diaChi") != "" {
 		t.Fatalf("dự án chia sẻ: %v", p)
 	}

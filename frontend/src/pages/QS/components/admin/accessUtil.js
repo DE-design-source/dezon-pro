@@ -7,6 +7,7 @@
    Quyền theo hạng mục (tab có "cats": true, mã cây TREE): khoá dành riêng "^" = {tab: {mã: {"*": ["view"] (ẩn dòng), mục cột: [thao tác bị bỏ]}}},
    mã theo thứ tự cây; hạng mục không đặt riêng theo cha gần nhất có đặt, {} = đặt riêng không bỏ gì. Bản máy chủ: access/cats.go. */
 import { GRANT_TABS } from '../../state/store'
+import { CT_FEATURES } from './adminUtil'
 
 const TAB_ALL = '*'
 const DENY = '!'
@@ -525,6 +526,18 @@ export function legacyStaffSet(perms, cat) {
     if (Object.keys(mo).length) out[m.key] = mo
   })
   return out
+}
+
+/* Ngược của legacyCompanySet: khoá tính năng công ty (companies.features) suy từ trần quyền đã đặt riêng, để danh sách công ty, chế độ
+   "xem như" và cổng cũ khớp với Phân quyền. Tab QS được xem -> khoá của nó (trang phụ: tab nó dùng chung quyền);
+   module khoá theo tính năng có tab được xem -> khoá module */
+export function companyFeats(s) {
+  const on = {}
+  Object.keys(s || {}).forEach(m => {
+    if (m !== QS && !FEATURE_MODULES[m]) return
+    Object.keys(s[m]).forEach(t => { if (setHas(s, m, t, 'view')) on[m === QS ? QS_ALIAS[t] || t : m] = 1 })
+  })
+  return CT_FEATURES.map(x => x[0]).filter(k => on[k])
 }
 
 /* Khoá quyền cũ (users.perms) suy từ tập quyền, để các cổng cũ (canTab / canPage, máy chủ) vẫn chạy:

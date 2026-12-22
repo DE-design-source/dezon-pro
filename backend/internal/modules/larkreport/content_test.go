@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/contracts"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/tenant"
 )
 
 // contentFakeRepo: chỉ CompanyName được dùng; hàm khác của Repository gọi tới sẽ panic (interface nhúng nil).
@@ -313,7 +315,7 @@ func TestContentRepoDB(t *testing.T) {
 	hist(co, "2", "KÍCH THƯỚC", after)   // sau khoảng
 	hist(other, "2", "THƯƠNG HIỆU", in1) // công ty khác cùng mã
 
-	r := NewContentRepo(db)
+	r := NewContentRepo(db, nil)
 	check := func(name string, items []Item, n int, err error, wantN int, wantTitles ...string) {
 		t.Helper()
 		if err != nil {
@@ -469,6 +471,18 @@ func TestContentRepoDB(t *testing.T) {
 	if idDZ != "" && links["Đèn Dezon"] != "sp=ZZLC-"+tag+"-DZ&spid="+idDZ {
 		t.Errorf("link sản phẩm kho chung: %q", links["Đèn Dezon"])
 	}
+	if idDZ != "" { // mức Ẩn theo công ty của kênh (không theo phiên): bỏ sản phẩm Dezon, trừ nhà cung cấp được chỉ định
+		if _, err := db.Update(bg, "db_san_pham", database.Eq("id", idDZ), omap.Of("nha_cung_cap", "ZZ_NCC A"), ns); err != nil {
+			t.Fatal(err)
+		}
+		for ncc, muon := range map[string]int{"ZZ_NCC B": len(want) - 1, "zz_ncc a": len(want)} {
+			rd := &shareCo{sh: &contracts.DezonShare{MainID: "dz", BrandDefault: "hidden", OwnNcc: []string{ncc}}}
+			_, m, err := NewContentRepo(db, rd).ProjectProducts(tenant.With(bg, tenant.Ctx{CongTyID: other}), co, from, to)
+			if err != nil || m != muon || rd.ct != co {
+				t.Errorf("chỉ định %s: %d dòng, muốn %d (đọc mức của %q) %v", ncc, m, muon, rd.ct, err)
+			}
+		}
+	}
 	if items[0].cat != "B" || items[0].Who != "3 cái" || items[3].cat != "A" || items[3].Who != "2 cái" {
 		t.Errorf("hạng mục dòng sản phẩm ghi danh: %+v / %+v", items[0], items[3])
 	}
@@ -520,7 +534,7 @@ func TestContentProdIdxMatch(t *testing.T) {
 		sp("13", "VS1", "Bồn cầu 700", "nganh", "vs", "kich_thuoc", "700"), // khác kích thước -> giữ
 		sp("14", "C1", "Đèn C1 chung"),
 	}
-	ix := newContentProdIdx(own, shared)
+	ix := newContentProdIdx(own, shared, nil)
 	line := func(ma, ten string, kv ...any) *omap.Map {
 		return omap.Of(append([]any{"ma_sp", ma, "ten_sp", ten}, kv...)...)
 	}
@@ -578,7 +592,7 @@ func TestContentProdIdxMatch(t *testing.T) {
 			t.Errorf("tên dòng = %q, muốn %q", g, c.want)
 		}
 	}
-	if g := contentProdTitle(newContentProdIdx([]*omap.Map{sp("5", "M5", "")}, nil).match(line("M5", "Tên dòng"))); g != "M5" {
+	if g := contentProdTitle(newContentProdIdx([]*omap.Map{sp("5", "M5", "")}, nil, nil).match(line("M5", "Tên dòng"))); g != "M5" {
 		t.Errorf("sản phẩm không tên: %q, muốn M5", g)
 	}
 }
@@ -593,4 +607,15 @@ func TestContentInList(t *testing.T) {
 	if want := `ma_du_an=in.("A1","q (a, \"b\") \\ & x=1%+")`; err != nil || got != want {
 		t.Errorf("contentInList = %q (%v), muốn %q", got, err, want)
 	}
+}
+
+// shareCo: bộ đọc chia sẻ Dezon giả, nhớ công ty trong ctx được hỏi.
+type shareCo struct {
+	sh *contracts.DezonShare
+	ct string
+}
+
+func (f *shareCo) ShareOf(ctx context.Context) (*contracts.DezonShare, error) {
+	f.ct = jsval.S(tenant.TenantID(ctx))
+	return f.sh, nil
 }

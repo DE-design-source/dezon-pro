@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import { money, ptN, ptR2, ptQty } from '../../lib/format.js'
 import { PT_ROMAN, ptAutoKL_, ptDims_, ptMkPct_, ptMoTaHien_ } from '../../lib/phantho.js'
 import { qsToast as toast } from '../common/dialogs'
-import { ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptCfClass_, ptPct, ptInfoImgsRaw_, PT_COLS, ptItAn_, ptSecAn_ } from './ptModel'
+import { ptVisCols_, ptW_, ptSortItems_, ptRowPass_, ptCfClass_, ptPct, ptInfoImgsRaw_, PT_COLS, ptItAn_, ptSecAn_, ptSecHid_ } from './ptModel'
 import { usePtUi, setPtUi, ptUi } from './ptState'
 import { usePtLoai } from '../breakdown/sheet/ptLoai'
 import * as A from './ptActions'
@@ -302,9 +302,11 @@ export default function PtTable({ data, tpl, showCols, visible }) {
     const dk = Object.keys(dgntSet)
     const secDgnt = (dk.length === 1 && ptN(dk[0])) ? ptN(dk[0]) : 0
     const gk = 'g' + si
+    // số gộp của hạng mục có phần bị ẩn theo người tạo: ô trống
+    const anSec = map => { Object.keys(map).forEach(k => { if (ptSecHid_(sec, k)) map[k] = { cls: map[k].cls, el: null } }); return map }
     body.push(
       <tr key={'s' + si} className={`qspt-sec${drop && drop.key === gk ? ' dropInto' : ''}`} data-si={si}>
-        {cells({
+        {cells(anSec({
           stt: { cls: 'c', el: PT_ROMAN[si] },
           noidung: { cls: 'qspt-secname', el: (
             <>
@@ -321,7 +323,7 @@ export default function PtTable({ data, tpl, showCols, visible }) {
           markup: { cls: 'n b qspt-pctc', el: secMarkup ? ptPct(secMarkup) : '' },
           dg: { cls: 'n qspt-upcell b', el: isSecArea ? (ptSecAn_(sec) ? null : <MoneyIn v={sec.up} onCommit={v => A.ptEdit(si, -1, 'up', v)} />) : ((sumDG && oneDvt) ? money(sumDG) : '') },
           tt: { cls: 'n b', el: st.tt ? money(st.tt) : '-' },
-        })}
+        }))}
         <td />
       </tr>,
       <tr key={'sp' + si} className="qspt-spacer"><td colSpan={ncol} /></tr>,

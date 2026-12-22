@@ -15,8 +15,9 @@ import './common.css'
                 chân danh sách: Đã chọn n · Chọn n kết quả (khi đang gõ) · Bỏ chọn · Xong
      className  thêm cho khung
      placeholder chữ khi chưa chọn (mặc định "<allLabel> - gõ để tìm")
+     noteOf(v)  chữ phụ ở cuối dòng (vd số sản phẩm), chỉ để xem: không tham gia tìm, không hiện trong ô
      inRef      ref nhận ô gõ (để nơi khác focus vào) */
-export default function SearchSelect({ value, options, onChange, allLabel = 'Tất cả', inline, className, multi, placeholder, inRef }) {
+export default function SearchSelect({ value, options, onChange, allLabel = 'Tất cả', inline, className, multi, placeholder, noteOf, inRef }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [hi, setHi] = useState(0)
@@ -78,7 +79,7 @@ export default function SearchSelect({ value, options, onChange, allLabel = 'T�
                   className={(i === cur ? 'hi' : '') + (on ? ' on' : '') + (v ? '' : ' all')}
                   onMouseEnter={() => setHi(i)} onMouseDown={e => e.preventDefault()} onClick={() => pick(v)}>
                   {multi && <i className="bx" aria-hidden="true">{on && <Icon name="check" size={11} />}</i>}
-                  <span>{lb}</span>{!multi && on && <Icon name="check" size={12} />}
+                  <span>{lb}</span>{noteOf && v ? <small className="nt">{noteOf(v)}</small> : null}{!multi && on && <Icon name="check" size={12} />}
                 </button>
               )
             })}

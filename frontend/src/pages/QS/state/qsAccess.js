@@ -9,7 +9,7 @@
      Xuất báo giá, Mua hàng, Dự án) tính như không có quyền, kể cả mục nhỏ / hạng mục; riêng Thêm ở tab Dự án (tạo dự án mới) giữ nguyên. */
 import { useEffect, useMemo } from 'react'
 import { can as accCan, canCat as accCanCat, canCatItem as accCanCatItem, canItem as accCanItem, getAccess, hasCats as accHasCats, loadAccessCatalog, useAccess } from '../../../services/accessService'
-import { canTab, getState, isSharedProj, isSharedRO, PERM_TABS, SHARE_RO_MSG, toast, useQsStore } from './store'
+import { canTab, getState, isSharedProj, isSharedRO, PERM_TABS, sharedPart, SHARE_RO_MSG, toast, useQsStore } from './store'
 
 // Quyền cũ (chưa nạp được quyền thực): trang phụ dùng chung quyền tab như tabAlias của store
 const TAB_OF = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham' }
@@ -40,16 +40,30 @@ export function qsCanOwn(tab, action = 'view') {
   return !!accCan('qs', tab, action)
 }
 
+/* Dự án đang mở là dự án được chia sẻ (Dezon, dự án chung) không kèm giá bán / giá vốn: các cột và số liệu giá đó ẩn hẳn ở các tab của
+   dự án như khi bị bỏ quyền (máy chủ đã đặt 0 + "_an"), không để cột trống hay tổng 0 đ */
+const VON_ITEMS = ['giaNCC', 'chietKhau', 'giaDaiLy', 'lnPct', 'markup', 'margin', 'lnVnd', 'kpiVon', 'kpiLoiNhuan', 'kpiBien', 'overview', 'bienMucTieu',
+  'compare', 'lnQuick', 'priceSync', 'noibo', 'ptDgnt', 'ptTtnt', 'ptLnvnd', 'ptMargin', 'ptMarkup']
+const GIA_ITEMS = ['donGia', 'ckKhach', 'donGiaCK', 'thanhTien', 'lnPct', 'markup', 'margin', 'lnVnd', 'kpiBan', 'kpiCk', 'kpiChuaVat', 'kpiVat', 'kpiTong',
+  'kpiLoiNhuan', 'kpiBien', 'statBan', 'statVat', 'statTong', 'ptDg', 'ptTt']
+function sharedItemOff(tab, item) {
+  const cur = getState().cur
+  if (!isSharedProj(cur) || !RO_TABS[qsTabOf(tab)]) return false
+  return (!sharedPart(cur, 'von') && VON_ITEMS.indexOf(item) >= 0) || (!sharedPart(cur, 'gia') && GIA_ITEMS.indexOf(item) >= 0)
+}
+/* Dấu vết phần được chia sẻ của dự án đang mở: đổi thì tính lại quyền mục nhỏ */
+const shareSig_ = s => (isSharedProj(s.cur) ? 'x' + (sharedPart(s.cur, 'gia') ? 'g' : '') + (sharedPart(s.cur, 'von') ? 'v' : '') : '')
+
 /* Mục nhỏ của tab QS (cột, số liệu, khối; khoá = items trong backend access/catalog.json). useQsItem() -> (tab, item, action) => bool, vẽ lại khi quyền đổi */
 export function qsItem(tab, item, action = 'view') {
-  if (sharedDeny(tab, action)) return false
+  if (sharedDeny(tab, action) || sharedItemOff(tab, item)) return false
   const a = getAccess()
   if (!a.ready && a.error) return offlineCan(tab, action)
   return !!accCanItem('qs', tab, item, action)
 }
 export function useQsItem() {
   const a = useAccess()
-  const ro = useQsStore(s => isSharedProj(s.cur))
+  const ro = useQsStore(shareSig_)
   // hàm mới mỗi khi quyền (hoặc dự án Dezon chỉ xem) đổi, không đổi thì giữ nguyên: dùng làm deps của useMemo / useEffect được
   return useMemo(() => (tab, item, action = 'view') => qsItem(tab, item, action), [a.grants, a.ready, a.error, ro])   // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -62,7 +76,7 @@ export function qsCat(tab, code) {
   return !!accCanCat('qs', tab, code)
 }
 export function qsCatItem(tab, code, item, action = 'view') {
-  if (sharedDeny(tab, action)) return false
+  if (sharedDeny(tab, action) || sharedItemOff(tab, item)) return false
   const a = getAccess()
   if (!a.ready && a.error) return offlineCan(tab, action)
   return !!accCanCatItem('qs', tab, code, item, action)
@@ -73,7 +87,7 @@ export function qsHasCats(tab) {
 }
 export function useQsCat() {
   const a = useAccess()
-  const ro = useQsStore(s => isSharedProj(s.cur))
+  const ro = useQsStore(shareSig_)
   return useMemo(() => ({ cat: qsCat, catItem: qsCatItem, has: qsHasCats, sig: a.grants, ro }), [a.grants, a.ready, a.error, ro])   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -117,7 +131,7 @@ export function denyQs(tab, action) {
 
 export function useQsCan() {
   const acc = useAccess()   // vẽ lại khi quyền / phiên đổi
-  useQsStore(s => isSharedProj(s.cur))   // vẽ lại khi mở / rời dự án Dezon chỉ xem
+  useQsStore(shareSig_)   // vẽ lại khi mở / rời dự án Dezon chỉ xem
   useEffect(() => { if (acc.ready) loadSupport() }, [acc.ready])
   return qsCan
 }

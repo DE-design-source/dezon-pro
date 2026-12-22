@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
-import { showTab, useQsStore, isAdminRole_ } from '../../state/store'
+import { showTab, useQsStore, isAdminRole_, ownProjs } from '../../state/store'
 import { money, qbNorm_, safeUrl_ } from '../../lib/format.js'
-import { AN_TONG_TIP } from '../../lib/lineOwner.js'
 import { projectGroups } from '../../lib/dashModel.js'
 import * as api from '../../api/qsApi'
 import { uploadRaw, mediaUrl } from '../../api/files'
@@ -123,7 +122,7 @@ export default function DesignerPage() {
   const [q, setQ] = useState('')
   const [detail, setDetail] = useState('')      // khoá (qbNorm_) của nhà thiết kế đang xem
   const [, setStatVer] = useState(0)
-  const groups = useMemo(() => projectGroups(projects), [projects])
+  const groups = useMemo(() => projectGroups(ownProjs(projects)), [projects])
   /* Chỉ đếm khi trang Đơn vị thiết kế đang hiện (các tab luôn được mount); rời trang thì thôi chờ */
   const vis = panelVisible('dsntk')
   const [rv, setRv] = useState(0)   // tăng khi số đã đếm bị xoá (resetStats, Thử lại) -> đếm lại
@@ -780,7 +779,7 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
                   <button type="button" key={d.maDA} className="qs-ntk-pjc" title={'Mở trang dự án ' + g.name} onClick={() => showTab('dsduan', { detail: d.maDA })}>
                     <b>{g.name}</b>
                     <span>{[g.khachHang, g.diaChi, d.trangThai || 'Bản nháp'].filter(s_).join(' · ')}</span>
-                    <span className="v" title={st && st.an && tongOn ? AN_TONG_TIP(st.an) : undefined}>{st ? (st.n ? (tongOn ? (st.an ? '— · ' : money(st.tong) + ' đ · ') : '') + st.n + ' dòng' : 'Chưa có báo giá') : chuaTxt}</span>
+                    <span className="v">{st ? (st.n ? (tongOn && !st.an ? money(st.tong) + ' đ · ' : '') + st.n + ' dòng' : 'Chưa có báo giá') : chuaTxt}</span>
                     {st && st.ncc && st.ncc.length > 0 && <span className="tags">{st.ncc.slice(0, 5).map(b => <i key={b}>{b}</i>)}{st.ncc.length > 5 && <em>+{st.ncc.length - 5}</em>}</span>}
                   </button>
                 )

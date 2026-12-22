@@ -15,7 +15,7 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// spNoi: khoá áp chót của share (trước brandNoi); khoá không gửi = giữ, khoá con thiếu = giữ, null = mặc định; dòng lưu có noi_sp cuối (trước người sửa).
+// spNoi: khoá của share đứng trước brandNoi, projectDash; khoá không gửi = giữ, khoá con thiếu = giữ, null = mặc định; dòng lưu có noi_sp cuối (trước người sửa).
 func TestDezonShareSpNoi(t *testing.T) {
 	f := newShareFake()
 	s := shareSvc(f)
@@ -24,10 +24,10 @@ func TestDezonShareSpNoi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := js(t, out.Val("spNoi")); got != `{"sanpham":true,"boc":false}` || out.Keys()[len(out.Keys())-2] != "spNoi" {
+	if got := js(t, out.Val("spNoi")); got != `{"sanpham":true,"boc":false}` || out.Keys()[len(out.Keys())-3] != "spNoi" {
 		t.Fatalf("PUT spNoi: %s", js(t, out))
 	}
-	if keys := strings.Join(f.rows["c1"].Keys(), ","); keys != "che_do_du_an,ma_du_an,phan_du_an,muc_mac_dinh,muc_thuong_hieu,noi_sp,muc_noi,nguoi_sua,cap_nhat" {
+	if keys := strings.Join(f.rows["c1"].Keys(), ","); keys != "che_do_du_an,ma_du_an,phan_du_an,muc_mac_dinh,muc_thuong_hieu,noi_sp,muc_noi,hien_bang_dk,nguoi_sua,cap_nhat" {
 		t.Fatalf("dòng lưu: %s", keys)
 	}
 	if out, _ = s.SetDezonShare(bg, superA, "c1", omap.Of("projects", "all")); js(t, out.Val("spNoi")) != `{"sanpham":true,"boc":false}` {
@@ -99,12 +99,12 @@ func TestDezonShareMineHTTP(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	if code, out := call(staffA, "c1"); code != 200 || out != `{"ok":true,"result":{"spNoi":{"sanpham":false,"boc":true},`+
-		`"brandNoi":{"sanpham":{"default":"hidden","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}}}}` {
+		`"brandNoi":{"sanpham":{"default":"hidden","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[]}}` {
 		t.Fatalf("c1 = %d %s", code, out)
 	}
 	for _, ct := range []string{"c2", "dz", ""} {
 		if code, out := call(staffA, ct); code != 200 || out != `{"ok":true,"result":{"spNoi":{"sanpham":true,"boc":true},`+
-			`"brandNoi":{"sanpham":{"default":"price","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}}}}` {
+			`"brandNoi":{"sanpham":{"default":"price","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[]}}` {
 			t.Errorf("%q = %d %s", ct, code, out)
 		}
 	}

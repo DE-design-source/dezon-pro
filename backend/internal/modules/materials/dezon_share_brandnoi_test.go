@@ -8,9 +8,9 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Mức thương hiệu theo nơi (BrandNoi, migration 0099): máy chủ áp mức cao hơn giữa Danh sách sản phẩm và Bóc tách
-// (ProductLevel); một nơi Ẩn, nơi kia Có giá -> vẫn gửi đủ giá (giao diện cắt theo nơi); cả hai Ẩn -> bỏ dòng; chỉ nơi "ncc"
-// không ảnh hưởng danh mục.
+// Mức thương hiệu theo nơi (BrandNoi, migration 0099): máy chủ áp mức cao nhất của Danh sách sản phẩm, Bóc tách, Nhà cung cấp
+// (ProductLevel); một nơi Ẩn, nơi kia Có giá -> vẫn gửi đủ giá (giao diện cắt theo nơi); mọi nơi Ẩn -> bỏ dòng; riêng nơi "ncc"
+// Ẩn không bớt dòng của danh mục.
 func TestShareBrandNoi(t *testing.T) {
 	own := []*omap.Map{spDz(1, "OWN-X", "TH X", "c1")}
 	dz := []*omap.Map{spDz(11, "DZ-X", "TH X", "dz"), spDz(12, "DZ-Y", "TH Y", "dz"), spDz(13, "DZ-Z", "TH Z", "dz")}

@@ -126,6 +126,17 @@ func TestDezonShareLevelAt(t *testing.T) {
 	if s.LevelAt("sanpham", "Inax") != "hidden" || s.LevelAt("ncc", "Inax") != "price" || s.ProductLevel("Caesar") != "hidden" {
 		t.Errorf("spNoi sanpham false: %q %q %q", s.LevelAt("sanpham", "Inax"), s.LevelAt("ncc", "Inax"), s.ProductLevel("Caesar"))
 	}
+	// ncc có cấu hình riêng: tính vào mức máy chủ gửi, kể cả khi hai nơi kia Ẩn; chưa đặt riêng thì không tính
+	for _, lv := range []string{"hidden", "view", "price"} {
+		x := &DezonShare{BrandDefault: "price", SpNoi: map[string]bool{"sanpham": false, "boc": false},
+			BrandNoi: map[string]PlaceLevels{"ncc": {Default: lv}}}
+		if got := x.ProductLevel("Toto"); got != lv {
+			t.Errorf("chỉ ncc = %s: ProductLevel = %q", lv, got)
+		}
+	}
+	if x := (&DezonShare{BrandDefault: "price", SpNoi: map[string]bool{"sanpham": false, "boc": false}}); x.ProductLevel("Toto") != "hidden" {
+		t.Errorf("tắt cả hai nơi, ncc chưa đặt riêng: %q", x.ProductLevel("Toto"))
+	}
 	// không có BrandNoi: mọi nơi theo BrandLevel
 	old := &DezonShare{BrandDefault: "view", BrandLevels: map[string]string{"Toto": "hidden"}}
 	for _, p := range DezonPlaces {

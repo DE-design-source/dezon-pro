@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import './importer.css'
 import { useQs } from '../../state/QsData'
+import { useQsStore, viewAsNcc_ } from '../../state/store'
+import { leaveImport } from '../../lib/openImport'
 import { loadSpecs, specsNow } from '../../api/specs'
 import NganhSel, { ptLibrary_, ctHangMucList_ } from './NganhSel'
 import ProductForm from './ProductForm'
@@ -19,11 +22,23 @@ function Stat({ label, val }) {
   return <div className="qsi-stat"><div className="qsi-stat-v">{val}</div><div className="qsi-stat-l">{label}</div></div>
 }
 
+/* Super đang nhập hộ 1 nhà cung cấp (mở từ Quản trị Dezon Pro): dải chung ViewAsBanner chỉ nói đang xem công ty nào */
+function NccNote({ ten }) {
+  const navigate = useNavigate()
+  return (
+    <div className="qsi-ncc-note" role="note">
+      <span>Đang nhập sản phẩm cho nhà cung cấp <b>{ten}</b>. Sản phẩm lưu vào kho riêng của {ten}, chờ Dezon Pro duyệt.</span>
+      <button type="button" className="qsi-btn qsi-sm" onClick={() => leaveImport(navigate)}>Về Quản trị Dezon Pro</button>
+    </div>
+  )
+}
+
 export default function ImportTab() {
   const { congTac } = useQs()
   useSpItems()
   const noStats = impDeny('stats')   // mục nhỏ của quyền: Số liệu nhập
   const loai = useImp(s => s.loai)
+  const ncc = useQsStore(viewAsNcc_), nccTen = ncc ? ncc.ten : ''
   const [specs, setSpecs] = useState(specsNow)
   const [specErr, setSpecErr] = useState('')
   const [specTry, setSpecTry] = useState(0)
@@ -78,10 +93,11 @@ export default function ImportTab() {
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [loai])
+  }, [loai, nccTen])
 
   return (
     <div className="qsi-root" ref={rootRef}>
+      {nccTen && <NccNote ten={nccTen} />}
       {pt ? (
         <>
           <div className="qsi-statbar">{sel}{!noStats && <><Stat label="Công tác trong CSDL" val={pt.n} /><Stat label="Chờ duyệt" val={pt.chuaDuyet} /><Stat label="Hạng mục" val={pt.hm} /></>}</div>

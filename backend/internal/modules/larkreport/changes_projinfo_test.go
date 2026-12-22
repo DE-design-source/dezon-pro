@@ -84,7 +84,7 @@ func TestProjectInfoChangesDB(t *testing.T) {
 	hist(co, "c", "Ghi chú", "x", "y", user, "2026-11-22T00:00:00Z")    // mã khác
 	hist(other, "a", "Ghi chú", "x", "y", user, "2026-11-22T00:00:00Z") // công ty khác
 
-	r := NewContentRepo(db).(*pgContent)
+	r := NewContentRepo(db, nil).(*pgContent)
 	from, to := contentT("2026-11-20T00:00:00Z"), contentT("2026-11-27T00:00:00Z")
 	cs, err := r.projectInfoChanges(bg, co, []string{ma("a"), ma("b")}, from, to)
 	if err != nil {

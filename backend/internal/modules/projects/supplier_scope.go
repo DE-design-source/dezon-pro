@@ -107,8 +107,8 @@ func locDuAn(list []any, mo map[string]bool) []any {
 	return out
 }
 
-// GetProjectsFor: GetProjects cho người xem a (mức mặc định "Ẩn": chỉ dự án được thấy), nối dự án Dezon được chia sẻ ở cuối
-// (shared_project.go).
+// GetProjectsFor: GetProjects cho người xem a (mức mặc định "Ẩn": chỉ dự án được thấy), dự án của mình thêm "duyetDS"
+// (project_reviews.go), nối dự án Dezon được chia sẻ + dự án chung ở cuối (shared_project.go, shared_peer.go).
 func (s *Service) GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error) {
 	own, err := s.GetProjects(ctx)
 	if err != nil {

@@ -58,6 +58,17 @@ var (
 	reDkSdt   = regexp.MustCompile(`^[0-9+().\s-]+$`)
 )
 
+// tinhNangGoi: khoá tính năng của gói. Loại có trần quyền riêng thì suy từ trần (như form Tạo công ty), để phân hệ của công ty luôn khớp
+// quyền thật; trần không mở phân hệ nào thì giữ danh sách của gói (rỗng = đủ tính năng, trần quyền vẫn chặn).
+func (s *Service) tinhNangGoi(pkg contracts.NewCompanyPkg) []string {
+	if s.ceiling != nil && pkg.Quyen != nil {
+		if tn := s.ceiling.CeilingFeatures(pkg.Quyen); len(tn) > 0 {
+			return tn
+		}
+	}
+	return pkg.TinhNang
+}
+
 // tinhNangPkg: khoá tính năng của gói -> chuỗi cột tinh_nang ("a,b", bỏ trắng / rỗng); rỗng = đủ tính năng.
 func tinhNangPkg(keys []string) string {
 	out := make([]string, 0, len(keys))
@@ -71,6 +82,43 @@ func tinhNangPkg(keys []string) string {
 
 // strField: String(v || "").trim().
 func strField(v any) string { return jsval.Trim(jsval.StrOr(v, "")) }
+
+// sdtSai: có ký tự lạ hoặc ít hơn 9 chữ số.
+func sdtSai(sdt string) bool {
+	return !reDkSdt.MatchString(sdt) || len(strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, sdt)) < 9
+}
+
+// checkTrungMaTen: mã công ty / tên đăng nhập (tên cuối, đã có đuôi) đã có người dùng -> 409.
+func (s *Service) checkTrungMaTen(ctx context.Context, ma, user string) error {
+	dup, err := s.repo.CongTyByMa(ctx, ma)
+	if err != nil {
+		return err
+	}
+	if len(dup) > 0 {
+		return apperr.E(409, `Mã công ty "`+ma+`" đã tồn tại`)
+	}
+	du, err := s.repo.UserIDsByName(ctx, user)
+	if err != nil {
+		return err
+	}
+	if len(du) > 0 {
+		return apperr.E(409, `Tên đăng nhập "`+user+`" đã có người dùng — chọn tên khác`)
+	}
+	return nil
+}
+
+// loiTrungMaTen: hai người cùng tạo một mã / tên (chỉ mục duy nhất chặn, 23505) -> 409; lỗi khác giữ nguyên.
+func loiTrungMaTen(err error, ma, user string) error {
+	if database.CodeOf(err) == "23505" {
+		return apperr.E(409, `Mã công ty "`+ma+`" hoặc tên đăng nhập "`+user+`" đã có người dùng — chọn tên khác`)
+	}
+	return err
+}
 
 // checkPhanLoai: "" cho qua (chưa phân loại); còn lại phải là hạng mục đã biết.
 func (s *Service) checkPhanLoai(ctx context.Context, k string) error {
@@ -278,12 +326,7 @@ func (s *Service) Register(ctx context.Context, data any) (*omap.Map, error) {
 		return nil, apperr.BadRequest(msgDkEmailSai)
 	case sdt == "":
 		return nil, apperr.BadRequest(msgDkSdt)
-	case !reDkSdt.MatchString(sdt) || len(strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, sdt)) < 9:
+	case sdtSai(sdt):
 		return nil, apperr.BadRequest(msgDkSdtSai)
 	}
 	pw := jsval.StrOr(get("password"), "")
@@ -298,22 +341,12 @@ func (s *Service) Register(ctx context.Context, data any) (*omap.Map, error) {
 		return nil, apperr.BadRequest(msgDkUser)
 	}
 	user = tenCoDuoi(user, ma)
-	dup, err := s.repo.CongTyByMa(ctx, ma)
-	if err != nil {
+	if err := s.checkTrungMaTen(ctx, ma, user); err != nil {
 		return nil, err
-	}
-	if len(dup) > 0 {
-		return nil, apperr.E(409, `Mã công ty "`+ma+`" đã tồn tại`)
-	}
-	du, err := s.repo.UserIDsByName(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-	if len(du) > 0 {
-		return nil, apperr.E(409, `Tên đăng nhập "`+user+`" đã có người dùng — chọn tên khác`)
 	}
 	// Gói theo hạng mục đặt ở "Quản trị Dezon Pro"; đọc lỗi thì dừng, không tạo công ty sai gói.
 	var pkg contracts.NewCompanyPkg
+	var err error
 	if s.newCompany != nil {
 		if pkg, err = s.newCompany.NewCompanyPkg(ctx, loai); err != nil {
 			return nil, err
@@ -323,7 +356,7 @@ func (s *Service) Register(ctx context.Context, data any) (*omap.Map, error) {
 	if pkg.GioiHanUser > 0 {
 		gioiHan = pkg.GioiHanUser
 	}
-	row := omap.Of("ten", ten, "ma", ma, "logo_url", "", "email", email, "sdt", sdt, "tinh_nang", tinhNangPkg(pkg.TinhNang),
+	row := omap.Of("ten", ten, "ma", ma, "logo_url", "", "email", email, "sdt", sdt, "tinh_nang", tinhNangPkg(s.tinhNangGoi(pkg)),
 		"gioi_han_user", float64(gioiHan), "active", false, "han_dung", nil, "ghi_chu", "",
 		"phan_loai", loai, "khach_hang", hoTen, "trang_thai_dk", dkPending)
 	// kho SP Dezon theo hạng mục: chỉ ghi khi bật (cột mặc định false)
@@ -364,10 +397,7 @@ func (s *Service) Register(ctx context.Context, data any) (*omap.Map, error) {
 		return nil
 	})
 	if err != nil {
-		if database.CodeOf(err) == "23505" { // hai người cùng đăng ký một mã / tên: chỉ mục duy nhất chặn
-			return nil, apperr.E(409, `Mã công ty "`+ma+`" hoặc tên đăng nhập "`+user+`" đã có người dùng — chọn tên khác`)
-		}
-		return nil, err
+		return nil, loiTrungMaTen(err, ma, user)
 	}
 	if dungSp && s.catalog != nil { // sau commit: danh mục đệm thấy công ty mới dùng kho chung
 		s.catalog.ClearCatalogCache()

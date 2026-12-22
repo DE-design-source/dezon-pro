@@ -9,7 +9,7 @@ import { roleFits, roleTypeNames, roleTypesShort } from './platformUtil'
    Tài khoản có id trong userIds của vai trò tự tạo nằm ở hàng vai trò đó, còn lại ở hàng theo role.
    Bấm tên công ty ở đầu cột để mở thẻ thông tin (onPick). Kéo thẻ tài khoản sang ô khác = đổi công ty và / hoặc vai trò (onMove,
    CongTyTab hỏi lại rồi gọi máy chủ). Quản trị hệ thống và Mod ở khối Quản trị Dezon Pro (PlatformCard), không có trong bảng. Nút + trong ô: tạo tài khoản vào đúng ô đó (onAdd).
-   users = {[id công ty]: {phase, list}}, unassigned = {phase, list}, roles = {phase, list}: tải ở CongTyTab.
+   users = {[id công ty]: {phase, list}}, unassigned = {phase, list}, roles = {phase, list}: tải ở CongTyTab (đã bỏ tài khoản của Dezon Pro bằng ctUser).
    Trang phân quyền của một công ty (MarkUp 2026-12-15: chọn công ty -> trang công ty -> phân quyền): list = [công ty đó], showNone = false,
    onPick bỏ trống (đầu cột không bấm được); trang "Chưa thuộc công ty": list = [], showNone = true. Lỗi tải vai trò: hàng cuối có nút Thử lại.
    Vai trò tự tạo theo loại công ty (companyTypes, [] = mọi loại): có cột công ty thì chỉ hiện hàng vai trò áp được cho loại của một công ty
@@ -29,6 +29,8 @@ export const ctStatus = c => {
   const d = ngayConLai(c.hanDung)
   return !c.active ? ['locked', 'Tạm khoá'] : (d !== null && d < 0 ? ['expired', 'Hết hạn'] : ['ok', 'Đang hoạt động'])
 }
+/* Tài khoản của công ty / chưa thuộc công ty: Super Admin, Dev, Mod chỉ hiện ở Quản trị Dezon Pro */
+export const ctUser = u => u.role !== 'super' && !u.dev && !u.mod
 export const tenOf = u => String(u.hoTen || u.username || '').trim()
 
 export default function CongTyMatrix({ list, users, unassigned, roles, selId, busyIds, onPick, onRetry, onRetryUnassigned, onRetryRoles, onMove, onAdd, onRole, showNone = true }) {

@@ -38,7 +38,7 @@ function writeSs(k, v) { try { if (v) sessionStorage.setItem(k, v); else session
 const dataInit = () => ({
   boot: 'idle', bootStep: '', bootError: '', bootErrorKind: '',
   projects: [], products: [], cur: null, lines: [],
-  dezonNoi: NOI_ALL,   // sản phẩm Dezon (dòng spChung) của công ty phiên theo nơi (lib/dezonPlace.js): {sanpham, boc, brand}; chưa nạp, lỗi = không cắt
+  dezonNoi: NOI_ALL,   // sản phẩm Dezon (dòng spChung) của công ty phiên theo nơi (lib/dezonPlace.js): {sanpham, boc, brand, own}; chưa nạp, lỗi = không cắt
   selFloor: null,   // S.selFloor: tầng đang chọn ở Bóc tách (null = chưa chọn); Bóc tách ghi, Danh sách SP đọc (requests/2-fixer-2C.txt)
   projData: {}, pdOk: null, pdErr: null, pdSeq: 0,
   congTac: [], ctStatus: 'idle', ctError: '',
@@ -94,12 +94,18 @@ export function viewAsFeatures_() {
   const c = S.viewAs && S.viewAsCt
   return c && String(c.id) === String(S.viewAs) ? (c.tinhNang || []) : null
 }
-/* Bản nhớ trong máy {id, ten, tinhNang} của công ty đang xem: tải lại trang thì có ngay (không lộ module trong lúc chờ
+/* Bản nhớ trong máy {id, ten, tinhNang, ma, phanLoai} của công ty đang xem: tải lại trang thì có ngay (không lộ module trong lúc chờ
    GET /companies), rồi làm mới ở nền. Công ty không còn trong danh sách -> tinhNang rỗng = mọi tính năng (như công ty chưa đặt) */
 const VA_LS = 'qs_viewAsCt'
 const vaRead_ = () => { try { const o = JSON.parse(localStorage.getItem(VA_LS) || 'null'); return o && o.id != null && String(o.id) === String(readViewAs()) ? o : null } catch (e) { return null } }
 const vaWrite_ = o => { try { if (o) localStorage.setItem(VA_LS, JSON.stringify(o)); else localStorage.removeItem(VA_LS) } catch (e) { /* bỏ qua */ } }
-const vaOf_ = c => ({ id: c.id, ten: c.ten || '', tinhNang: Array.isArray(c.tinhNang) ? c.tinhNang : [], ma: c.ma || '' })
+const vaOf_ = c => ({ id: c.id, ten: c.ten || '', tinhNang: Array.isArray(c.tinhNang) ? c.tinhNang : [], ma: c.ma || '', phanLoai: c.phanLoai || '' })
+/* Super đang xem 1 công ty loại nhà cung cấp ('ncc') -> viewAsCt của công ty đó, không thì null (bản nhớ cũ chưa có phanLoai: null tới khi
+   GET /companies về). Tab Nhập dữ liệu dùng để điền sẵn Thương hiệu / Nhà cung cấp */
+export function viewAsNcc_() {
+  const c = S.viewAs && S.me && S.me.role === 'super' ? S.viewAsCt : null
+  return c && String(c.id) === String(S.viewAs) && c.phanLoai === 'ncc' && c.ten ? c : null
+}
 function vaApply_(o) {
   vaWrite_(o)
   setState({ viewAsCt: o })
@@ -147,9 +153,22 @@ export function canManageUsers_(me) { return isAdminRole_(me) || isSubAdminRole_
 /* Dự án của công ty chính (Dezon) được chia sẻ cho công ty này (máy chủ gắn dungChung + phanChiaSe ở cuối đối tượng dự án): chỉ xem,
    máy chủ trả 403 khi ghi. qsAccess.qsCan coi các thao tác ghi trên dự án đang mở là không có quyền; sharedPart(p, phần) = phần
    gia / von / khach / boc / anh / taiLieu có được xem không (dự án của mình luôn true) */
-export const SHARE_RO_MSG = 'Dự án của Dezon chỉ được xem, không sửa được'
+export const SHARE_RO_MSG = 'Dự án chung chỉ được xem, không sửa được'
 export const isSharedProj = p => !!(p && p.dungChung)
+/* Dự án đã duyệt của công ty KHÁC (N63, duAnChung): cũng là dungChung (chỉ xem) nhưng không phải của Dezon, không có khách hàng và giá.
+   Trùng tên với dự án của mình là chuyện thường nên không gom bản nháp, không báo trùng tên với các dự án này (ownProjs) */
+export const isPeerProj = p => !!(p && p.duAnChung)
+export const ownProjs = ps => (ps || []).filter(p => !isPeerProj(p))
+/* Duyệt lên Danh sách dự án (N63): dự án của mình có duyetDS {trangThai: 'cho' | 'tuChoi' | 'daDuyet' | '', lyDo}; công ty chính không có
+   khoá này. onList = hiện ở Danh sách dự án: dự án chung, dự án không cần duyệt, dự án đã duyệt */
+export const dsState = p => (p && p.duyetDS && p.duyetDS.trangThai) || ''
+export const onList = p => isSharedProj(p) || !p.duyetDS || dsState(p) === 'daDuyet'
 export const sharedPart = (p, k) => !isSharedProj(p) || !!(p.phanChiaSe && p.phanChiaSe[k])
+/* Dự án hiện ở Bảng điều khiển: của công ty mình (kể cả chưa duyệt lên Danh sách dự án), hoặc dự án Dezon được bật hiện ở đó
+   (Chia sẻ Dezon); dự án chung của công ty khác không bao giờ hiện */
+export const onDash = p => !isSharedProj(p) || (p.hienBangDK === true && !isPeerProj(p))
+/* Dự án mở sẵn khi chưa chọn dự án nào: dự án của mình, rồi dự án Dezon được chia sẻ; không tự mở dự án của công ty khác */
+const curDef_ = ps => ps.find(p => !isSharedProj(p)) || ps.find(p => !isPeerProj(p)) || null
 export const isSharedRO = () => isSharedProj(S.cur)
 export const isSharedMa = maDA => !!maDA && S.projects.some(x => x.maDA === maDA && isSharedProj(x))
 /* Phân quyền 3 cấp (N21): services/accessService.js gắn hàm (me, tab) -> true / false theo quyền xem thực, null = chưa áp được
@@ -369,8 +388,9 @@ if (typeof window !== 'undefined' && !window.__qsNoauthBound) {
   })
 }
 
-/* Super "xem như" 1 công ty (PUB/congty.js:73-87) */
-export async function setViewAs(id, ct) {
+/* Super "xem như" 1 công ty (PUB/congty.js:73-87).
+   onSwitch: chạy ngay khi đã đổi công ty, trước lần vẽ đầu tiên (đổi tab + chuyển trang mà không nháy màn cũ, lib/openImport.js) */
+export async function setViewAs(id, ct, onSwitch) {
   id = id || ''
   await projDataFlush_()   // hàng đợi phải đi với công ty CŨ: header x-view-company đọc lúc gửi
   writeViewAs(id)
@@ -380,6 +400,7 @@ export async function setViewAs(id, ct) {
   const o = id && ct && String(ct.id) === String(id) ? vaOf_(ct) : null
   vaWrite_(o)
   setState({ viewAs: id, viewAsCt: o, congTy: effCongTy_(S.me, ownCt, id) })
+  if (onSwitch) onSwitch()
   loadViewAsCt_()
   return boot().catch(e => toast('Lỗi tải dữ liệu công ty: ' + e.message))
 }
@@ -482,7 +503,7 @@ export function boot(force, soft) {
     const projects = same ? S.projects : (b && b.projects) || []
     const products = same ? S.products : (b && b.products) || []
     let cur = want ? projects.filter(p => p.maDA === want)[0] : null
-    cur = cur || projects[0] || null
+    cur = cur || curDef_(projects)
     if (!shown) {
       setState({ projects, products })
       if (cur) setState({ bootStep: 'Đang tải bảng bóc tách “' + (cur.ten || cur.maDA) + '”…' })
@@ -614,10 +635,29 @@ export async function selectProject(maDA) {
 
 export function syncProj(p) {
   if (!p) return
+  // bản máy chủ trả khi sửa có thể không kèm duyetDS: giữ giá trị đang có, không thì dự án chưa duyệt bị coi là không cần duyệt
+  const moi = x => (x.duyetDS && !p.duyetDS ? { ...p, duyetDS: x.duyetDS } : p)
   setState(s => ({
-    cur: s.cur && s.cur.maDA === p.maDA ? p : s.cur,
-    projects: s.projects.map(x => (x.maDA === p.maDA ? p : x)),
+    cur: s.cur && s.cur.maDA === p.maDA ? moi(s.cur) : s.cur,
+    projects: s.projects.map(x => (x.maDA === p.maDA ? moi(x) : x)),
   }))
+}
+
+/* Ghi trạng thái duyệt lên Danh sách dự án vào store: m = Map mã dự án -> duyetDS. Chỉ thay khoá này, dự án đang mở giữ nguyên */
+export function setDuyetDS(m) {
+  const moi = x => {
+    const v = x && x.duyetDS && m.get(x.maDA)
+    return v && (v.trangThai !== x.duyetDS.trangThai || v.lyDo !== x.duyetDS.lyDo) ? { ...x, duyetDS: v } : x
+  }
+  setState(s => ({ cur: moi(s.cur), projects: s.projects.map(moi) }))
+}
+/* Đọc lại trạng thái duyệt từ máy chủ (quản trị Dezon Pro vừa xử lý, hoặc bản đang giữ đã cũ) mà không nạp lại dự án đang mở */
+export async function reloadDuyetDS() {
+  const k = S.key
+  try {
+    const ps = (await api.getProjects(ctl.signal)) || []
+    if (S.key === k) setDuyetDS(new Map(ps.filter(p => p.duyetDS).map(p => [p.maDA, p.duyetDS])))
+  } catch (e) { /* giữ trạng thái đang có */ }
 }
 
 /* Port projReload_ (dash.js:60-69) */
@@ -625,7 +665,7 @@ export async function reloadProjects() {
   let projects = S.projects
   try { projects = (await api.getProjects(ctl.signal)) || [] } catch (e) { if (!isAbort(e)) toast('Lỗi tải danh sách dự án: ' + e.message); return }
   let cur = S.cur ? projects.filter(p => p.maDA === S.cur.maDA)[0] : null
-  cur = cur || projects[0] || null
+  cur = cur || curDef_(projects)
   const changed = (cur ? cur.maDA : null) !== (S.cur ? S.cur.maDA : null)
   let lines = []
   try { lines = cur ? ((await api.getLines(cur.maDA, ctl.signal)) || []) : [] } catch (e) { lines = [] }
@@ -635,7 +675,7 @@ export async function reloadProjects() {
   bumpVisible(S.tab)
 }
 
-/* Nạp sản phẩm Dezon theo nơi (GET /dezon-share/mine: spNoi + brandNoi hiệu lực của Danh sách SP / Bóc tách) song song với danh mục;
+/* Nạp sản phẩm Dezon theo nơi (GET /dezon-share/mine: spNoi + brandNoi hiệu lực, ownNcc) song song với danh mục;
    lỗi / máy chủ cũ thì giữ giá trị đang có (mặc định: không cắt). Không đổi thì giữ nguyên đối tượng (useMemo cắt của
    Danh sách SP / Bóc tách không tính lại). mine: phiên còn đúng */
 function dezonNoiLoad_(sig, mine) {
@@ -975,7 +1015,12 @@ export function ctLoad(quiet, fresh) {
 let notifTimer = null
 export async function refreshNotifCount() {
   if (!S.me) return
-  try { const c = await api.notifCount(); setState({ notifUnread: (c && c.unread) || 0 }) } catch (e) { /* như bản gốc: im lặng */ }
+  try {
+    const c = await api.notifCount(), n = (c && c.unread) || 0
+    const them = n > S.notifUnread
+    setState({ notifUnread: n })
+    if (them && S.projects.some(p => dsState(p) === 'cho')) reloadDuyetDS()   // có thông báo mới: có thể là kết quả duyệt dự án
+  } catch (e) { /* như bản gốc: im lặng */ }
 }
 export function startNotifPoll() {
   if (!mounted || S.auth !== 'ready' || notifTimer) return

@@ -3,14 +3,15 @@
    Tham số cuối (tuỳ chọn) của mọi hàm là AbortSignal.
    Cờ approve/on luôn gửi tường minh: server hiểu "thiếu" khác nhau tuỳ endpoint (thiếu = true ở duyệt/yêu thích,
    = false ở các endpoint resolve). Khoá sản phẩm: truyền recordId nếu có (chuỗi toàn số = id dòng). */
-import { request, enc } from './http'
+import { request, requestForm, enc } from './http'
 import { downloadPost } from './files'
 
-const get = (path, query, signal) => request('GET', path, { query, signal })
-const post = (path, body, signal) => request('POST', path, { body: body === undefined ? {} : body, signal })
-const put = (path, body, signal) => request('PUT', path, { body: body === undefined ? {} : body, signal })
-const patch = (path, body, signal) => request('PATCH', path, { body: body === undefined ? {} : body, signal })
-const del = (path, signal) => request('DELETE', path, { signal })
+/* ct (tuỳ chọn, luôn đứng sau signal): công ty xem riêng cho 1 request (x-view-company, chỉ super / Mod); bỏ trống = theo phiên */
+const get = (path, query, signal, ct) => request('GET', path, { query, signal, viewAs: ct })
+const post = (path, body, signal, ct) => request('POST', path, { body: body === undefined ? {} : body, signal, viewAs: ct })
+const put = (path, body, signal, ct) => request('PUT', path, { body: body === undefined ? {} : body, signal, viewAs: ct })
+const patch = (path, body, signal, ct) => request('PATCH', path, { body: body === undefined ? {} : body, signal, viewAs: ct })
+const del = (path, signal, ct) => request('DELETE', path, { signal, viewAs: ct })
 const yes = v => v !== false
 const truthy = v => !!v
 /* Lý do tuỳ chọn (chỉ bản Go, M15.2): chỉ gửi khoá lyDo khi có chữ */
@@ -97,9 +98,9 @@ export const setYeuThich = (keys, on, signal) => post('/product-favorites', { ke
 export const spMyPerms = signal => get('/product-permissions', null, signal)
 // Duyệt sản phẩm theo phân cấp (M14.6, chỉ bản Go): quyền của tài khoản đang đăng nhập {duyet, giaoDuyet};
 // danh sách admin được giao duyệt [{id, duocDuyetSp}]; super bật / tắt quyền duyệt của 1 tài khoản admin
-export const getSpApprovalRights = signal => get('/product-approval-rights', null, signal)
-export const listProductApprovers = signal => get('/users/product-approvers', null, signal)
-export const setProductApproval = (id, on, signal) => put('/users/' + enc(id) + '/product-approval', { on: truthy(on) }, signal)
+export const getSpApprovalRights = (signal, ct) => get('/product-approval-rights', null, signal, ct)
+export const listProductApprovers = (signal, ct) => get('/users/product-approvers', null, signal, ct)
+export const setProductApproval = (id, on, signal, ct) => put('/users/' + enc(id) + '/product-approval', { on: truthy(on) }, signal, ct)
 /* Duyệt SP / NCC của công ty không phải công ty chính lên kho Dezon (chỉ bản Go): danh sách {items, duyet} theo công ty
    (ct = x-view-company của super); từ chối SP cần lý do; NCC chỉ super duyệt / từ chối */
 export const listProductReviews = (signal, ct) => request('GET', '/product-reviews', { signal, viewAs: ct })
@@ -108,6 +109,14 @@ export const rejectProductReviews = (ids, note, ct, signal) =>
 export const listSupplierReviews = (signal, ct) => request('GET', '/supplier-reviews', { signal, viewAs: ct })
 export const resolveSupplierReview = (ten, approve, note, ct, signal) =>
   request('POST', '/supplier-reviews/resolve', { body: { ten: String(ten || ''), approve: truthy(approve), note: String(note == null ? '' : note).trim() }, signal, viewAs: ct })
+/* Duyệt dự án của công ty (không phải công ty chính) lên Danh sách dự án chung (N63, chỉ bản Go): công ty gửi / rút yêu cầu hoặc gỡ dự án
+   khỏi danh sách; {items, duyet} theo công ty (ct = x-view-company của super); chỉ super duyệt / từ chối / gỡ */
+export const requestListProject = (maDA, signal) => request('POST', '/projects/' + enc(maDA) + '/list-request', { body: {}, signal })
+// trangThai = trạng thái đang hiện trên màn hình; máy chủ đã đổi (vd vừa được duyệt) thì trả 409, không gỡ nhầm
+export const cancelListProject = (maDA, trangThai, signal) => request('DELETE', '/projects/' + enc(maDA) + '/list-request?trangThai=' + enc(trangThai || ''), { signal })
+export const listProjectReviews = (signal, ct) => request('GET', '/project-reviews', { signal, viewAs: ct })
+export const resolveProjectReview = (maDA, approve, note, ct, signal) =>
+  request('POST', '/project-reviews/resolve', { body: { maDA: String(maDA || ''), approve: truthy(approve), note: String(note == null ? '' : note).trim() }, signal, viewAs: ct })
 export const requestDeleteProducts = (items, lyDo, signal) => post('/product-delete-requests', withLyDo({ items: items || [] }, lyDo), signal)
 export const uploadImage = (base64, fileName, signal) => post('/uploads/images', { base64, fileName }, signal)
 export const uploadFile = (base64, fileName, signal) => post('/uploads/files-base64', { base64, fileName }, signal)
@@ -149,12 +158,12 @@ export const listDeXuat = (loai, signal, ct) => request('GET', '/proposals', { q
 export const resolveDeXuat = (ma, approve, signal, ct) => request('POST', '/proposals/' + enc(ma) + '/resolve', { body: { approve: truthy(approve) }, signal, viewAs: ct })
 
 /* ---- Admin ---- */
-export const adminListUsers = signal => get('/users', null, signal)
-export const adminCreateUser = (data, signal) => post('/users', data || {}, signal)
-export const adminUpdateUser = (id, fields, signal) => patch('/users/' + enc(id), fields || {}, signal)
-export const adminSetPassword = (id, newPassword, signal) => put('/users/' + enc(id) + '/password', { newPassword }, signal)
-export const adminSetActive = (id, active, signal) => put('/users/' + enc(id) + '/active', { active: truthy(active) }, signal)
-export const adminDeleteUser = (id, signal) => del('/users/' + enc(id), signal)
+export const adminListUsers = (signal, ct) => get('/users', null, signal, ct)
+export const adminCreateUser = (data, signal, ct) => post('/users', data || {}, signal, ct)
+export const adminUpdateUser = (id, fields, signal, ct) => patch('/users/' + enc(id), fields || {}, signal, ct)
+export const adminSetPassword = (id, newPassword, signal, ct) => put('/users/' + enc(id) + '/password', { newPassword }, signal, ct)
+export const adminSetActive = (id, active, signal, ct) => put('/users/' + enc(id) + '/active', { active: truthy(active) }, signal, ct)
+export const adminDeleteUser = (id, signal, ct) => del('/users/' + enc(id), signal, ct)
 export const getAuditLog = (n, signal, ct) => request('GET', '/audit-log', { query: { limit: n }, signal, viewAs: ct })
 export const listDeleteRequests = (signal, ct) => request('GET', '/product-delete-requests', { signal, viewAs: ct })
 export const resolveDeleteRequest = (id, approve, lyDo, signal, ct) =>
@@ -173,6 +182,20 @@ export const approveCongTy = (id, signal) => post('/companies/' + enc(id) + '/ap
 export const rejectCongTy = (id, signal) => post('/companies/' + enc(id) + '/reject', {}, signal)
 export const listCongTyUsers = (id, signal) => get('/companies/' + enc(id) + '/users', null, signal)
 export const createCongTyUser = (id, d, signal) => post('/companies/' + enc(id) + '/users', d || {}, signal)
+/* Tài khoản nhà cung cấp (chỉ super): mỗi nhà cung cấp là một công ty loại 'ncc' có kho sản phẩm riêng, bắt đầu trống.
+   list -> {suppliers: [{id, ten, ma, active, trangThaiDk, dungSpDezon, soSp, choDuyet, taiKhoan: [{id, username, hoTen, role, active,
+     nhaCungCap: [nhà cung cấp trong kho Dezon chỉ định cho tài khoản đó], soChiDinh: số sản phẩm của họ ở kho đó}], nhaCungCap, soChiDinh}]}
+     (hai khoá ở cấp công ty = hợp mọi tài khoản; soSp chỉ đếm sản phẩm của chính công ty);
+   create d = {ten, ma, username, hoTen, email, sdt, password, nhaCungCap?} -> {company, user: {id, username, hoTen}, nhaCungCap, soChiDinh},
+     nhaCungCap chỉ định cho đúng tài khoản vừa tạo;
+   supplier-options -> {suppliers: [{ten, soSp, thuongHieu: [tên]}]}; setSupplierAssign thay cả danh sách của MỘT tài khoản ->
+     {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon}}.
+   Chỉ định = cho tài khoản đó thấy ngay sản phẩm ở kho Dezon (chỉ xem), không sao chép */
+export const listSupplierAccounts = signal => get('/supplier-accounts', null, signal)
+export const createSupplierAccount = (d, signal) => post('/supplier-accounts', d || {}, signal)
+export const getSupplierOptions = signal => get('/supplier-accounts/supplier-options', null, signal)
+export const setSupplierAssign = (congTyId, userId, nhaCungCap, signal) => put('/supplier-accounts/' + enc(congTyId) + '/accounts/' + enc(userId) + '/suppliers',
+  { nhaCungCap: nhaCungCap || [] }, signal)
 /* Bảng vai trò x công ty (tab Công ty, chỉ super): tài khoản chưa thuộc công ty, tạo tài khoản vào một ô, kéo thả đổi công ty / vai trò.
    congTyId null = chưa thuộc công ty; roleId = vai trò tự tạo (máy chủ đặt role theo cấp của vai trò) hoặc null */
 export const listUnassignedUsers = signal => get('/users/unassigned', null, signal)
@@ -187,14 +210,14 @@ export const createMod = (d, signal) => post('/users/platform', d || {}, signal)
 export const updateMod = (id, d, signal) => put('/users/' + enc(id) + '/platform', d || {}, signal)
 /* Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên do Dezon Pro đặt): quản trị công ty đọc tên [{id, name, allowed, companyTypes}]
    (máy chủ chỉ trả nhóm áp cho loại công ty của người xem) và xếp nhân viên vào; roleId null = bỏ nhóm quyền */
-export const listStaffRoles = signal => get('/access/staff-roles', null, signal)
-export const setDepartmentRole = (id, roleId, signal) => put('/users/' + enc(id) + '/department-role', { roleId: roleId || null }, signal)
+export const listStaffRoles = (signal, ct) => get('/access/staff-roles', null, signal, ct)
+export const setDepartmentRole = (id, roleId, signal, ct) => put('/users/' + enc(id) + '/department-role', { roleId: roleId || null }, signal, ct)
 
 /* ---- Phân quyền 3 cấp (N21, chỉ bản Go; services/accessService.js) ----
    grants = {"<module>": {"<tab>" | "*": ["view","create","edit","delete","approve","export"]}}; null = bỏ phân quyền riêng (về cách cũ) */
 export const getAccessCatalog = signal => get('/access/catalog', null, signal)
-export const getMyAccess = signal => get('/access/me', null, signal)
-export const getCompanyAccess = (id, signal) => get('/companies/' + enc(id) + '/access', null, signal)
+export const getMyAccess = (signal, ct) => get('/access/me', null, signal, ct)
+export const getCompanyAccess = (id, signal, ct) => get('/companies/' + enc(id) + '/access', null, signal, ct)
 export const setCompanyAccess = (id, grants, signal) => put('/companies/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
 /* Chia sẻ dữ liệu Dezon cho công ty id (chỉ super, chỉ xem). GET trả {share: {projects: "none" | "all" | "selected", projectCodes,
    parts: {gia, von, khach, boc, anh, taiLieu}, brandDefault: "hidden" | "view" | "price", brandLevels: {"<thương hiệu>": mức}, spNoi: {sanpham, boc}} | null,
@@ -203,24 +226,25 @@ export const getDezonShare = (id, signal) => get('/companies/' + enc(id) + '/dez
 export const setDezonShare = (id, body, signal) => put('/companies/' + enc(id) + '/dezon-share', body || {}, signal)
 export const getDezonShareOptions = signal => get('/dezon-share/options', null, signal)
 /* Sản phẩm Dezon của công ty phiên theo nơi (mọi tài khoản đăng nhập): {spNoi: {sanpham, boc}, brandNoi: {sanpham: {default, levels},
-   boc: {...}}} - brandNoi là mức hiệu lực (đã tính nơi tắt, mức chung, trần); máy chủ cũ không có brandNoi. Đọc: lib/dezonPlace.js */
+   boc: {...}}, ownNcc: [tên]} - brandNoi là mức hiệu lực (đã tính nơi tắt, mức chung, trần); ownNcc = nhà cung cấp được chỉ định cho
+   chính tài khoản đang gọi (N62; đang xem như công ty: hợp mọi tài khoản): sản phẩm của họ luôn hiện, có giá. Máy chủ cũ thiếu brandNoi / ownNcc. Đọc: lib/dezonPlace.js */
 export const getMyDezonShare = signal => get('/dezon-share/mine', null, signal)
-export const getUserAccess = (id, signal) => get('/users/' + enc(id) + '/access', null, signal)
-export const setUserAccess = (id, grants, signal) => put('/users/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
+export const getUserAccess = (id, signal, ct) => get('/users/' + enc(id) + '/access', null, signal, ct)
+export const setUserAccess = (id, grants, signal, ct) => put('/users/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal, ct)
 /* Quyền theo người tạo: rules = [{ownerId, denied: {"qs": {"sanpham": {"<mục>": ["view" | "edit"]}}}}]; PUT thay toàn bộ, [] = xoá hết.
    Trả {rules: [{ownerId, ownerName, fullName, denied}], items: [{module, tab, key}]} */
-export const getUserOwnerAccess = (id, signal) => get('/users/' + enc(id) + '/owner-access', null, signal)
-export const setUserOwnerAccess = (id, rules, signal) => put('/users/' + enc(id) + '/owner-access', { rules: rules || [] }, signal)
+export const getUserOwnerAccess = (id, signal, ct) => get('/users/' + enc(id) + '/owner-access', null, signal, ct)
+export const setUserOwnerAccess = (id, rules, signal, ct) => put('/users/' + enc(id) + '/owner-access', { rules: rules || [] }, signal, ct)
 /* Mức xem theo thương hiệu: {defaultLevel: "hidden" | "view" | "price", brands: [{name, level}] (thương hiệu đặt riêng, "" = Chưa ghi thương hiệu),
    options: [thương hiệu đang có trên sản phẩm, "" đứng đầu]}. PUT thay toàn bộ, trả như GET */
-export const getUserBrandAccess = (id, signal) => get('/users/' + enc(id) + '/brand-access', null, signal)
-export const setUserBrandAccess = (id, v, signal) => put('/users/' + enc(id) + '/brand-access',
-  { defaultLevel: (v && v.defaultLevel) || 'view', brands: (v && v.brands) || [] }, signal)
+export const getUserBrandAccess = (id, signal, ct) => get('/users/' + enc(id) + '/brand-access', null, signal, ct)
+export const setUserBrandAccess = (id, v, signal, ct) => put('/users/' + enc(id) + '/brand-access',
+  { defaultLevel: (v && v.defaultLevel) || 'view', brands: (v && v.brands) || [] }, signal, ct)
 /* Phạm vi Danh sách sản phẩm của nhân viên (N60): {mode: "all" | "own" | "none", dezon: true | false}.
    own = chỉ sản phẩm tài khoản tự nhập; dezon = thấy Kho SP Dezon. PUT trả như GET; "all" + dezon true = bỏ giới hạn */
-export const getUserProductScope = (id, signal) => get('/users/' + enc(id) + '/product-scope', null, signal)
-export const setUserProductScope = (id, v, signal) => put('/users/' + enc(id) + '/product-scope',
-  { mode: (v && v.mode) || 'all', dezon: !(v && v.dezon === false) }, signal)
+export const getUserProductScope = (id, signal, ct) => get('/users/' + enc(id) + '/product-scope', null, signal, ct)
+export const setUserProductScope = (id, v, signal, ct) => put('/users/' + enc(id) + '/product-scope',
+  { mode: (v && v.mode) || 'all', dezon: !(v && v.dezon === false) }, signal, ct)
 /* Vai trò tự tạo (chỉ super): {roles: [{id, name, baseRole, grants, sortOrder, userIds, companyTypes}]}.
    companyTypes = khoá loại công ty dùng được vai trò ([] = mọi loại, kể cả chưa phân loại); POST / PATCH nhận companyTypes
    (PATCH chỉ đổi khi có gửi), gắn tài khoản của công ty khác loại thì máy chủ từ chối (400).
@@ -247,3 +271,10 @@ export function getLarkChanges(q, signal) {
    status -> {aiEnabled, model, maxMessages, maxText, dailyLimit, remaining} ---- */
 export const askDezbot = (body, signal) => post('/assistant/qs/chat', body, signal)
 export const getDezbotStatus = signal => get('/assistant/qs/status', undefined, signal)
+export function spellcheckDezbotExcel(file, note, tab, signal) {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (note) fd.append('note', note)
+  if (tab) fd.append('tab', tab)
+  return requestForm('/assistant/qs/spellcheck', fd, { signal })
+}

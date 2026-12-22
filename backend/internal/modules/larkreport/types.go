@@ -141,11 +141,11 @@ type ContentRepo interface {
 type Deps struct {
 	DB      *database.DB
 	Repo    Repository  // nil = NewRepository(DB)
-	Content ContentRepo // nil = NewContentRepo(DB)
+	Content ContentRepo // nil = NewContentRepo(DB, Share)
 	Client  *http.Client
 	AppURL  string                  // địa chỉ giao diện cho link trên thẻ (config APP_URL); rỗng = https://pro.dezon.vn
 	Access  contracts.AccessChecker // kiểm quyền xem tab của GET /lark-reports/items; nil = không kiểm (test)
-	// Share: mức thương hiệu của kho chung Dezon với công ty đang xem (access, contracts.DezonShareReader); nil = như cũ (có giá).
+	// Share: mức sản phẩm của kho chung Dezon với công ty đang xem / công ty của kênh (access, contracts.DezonShareReader); nil = như cũ (có giá).
 	Share contracts.DezonShareReader
 }
 

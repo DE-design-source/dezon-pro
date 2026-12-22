@@ -102,7 +102,7 @@ function snapOf_(defs, vals, imgs, combo, bt) {
 
 /* Trường giá: bản sao / biến thể không mang theo giá bị ẩn hoặc bị bỏ quyền sửa */
 const KHOA = 'Bạn chưa được cấp quyền sửa trường này'
-/* Quyền theo người tạo / giá theo nhà cung cấp ("_an" / "_khoa" của sản phẩm, chuQuyen_): ẩn = hiện "—", khoá = hiện giá trị;
+/* Quyền theo người tạo / giá theo nhà cung cấp ("_an" / "_khoa" của sản phẩm, chuQuyen_): ẩn = không hiện ô, khoá = hiện giá trị;
    cả hai không gửi khi lưu. Câu giải thích: spChuLyDo (cột giá, Thương hiệu nói thêm khả năng chưa được xem giá thương hiệu) */
 const KHOA_CHU = spChuLyDo('', '', false)
 const CHU0 = chuQuyen_(null)
@@ -431,16 +431,10 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
     const st = d.vs ? vsSt[d.lark] : null
     const label = st && st.label ? st.label : d.label
     const star = st ? st.star : !!d.req
-    if (hideF(d)) return null
+    if (hideF(d) || anF(d)) return null   // anF: ẩn theo người tạo / NCC, máy chủ đã đặt 0 / ""
     const khoa = lockF(d)
     const tt = chuKhoaF(d) ? spChuLyDo(d.col, thGoc, false) : KHOA
     const lab = <label>{label}{star && !khoa ? <> <span className="qspe-req">*</span></> : null}</label>
-    if (anF(d)) {
-      // ẩn theo người tạo / NCC: máy chủ đã đặt 0 / "" -> hiện "—", không cho sửa
-      const ws = st ? { display: st.on ? '' : 'none', order: st.on ? st.order : '' } : undefined
-      return <div className={'qspe-f' + (d.type === 'area' || d.type === 'doc' ? ' wide' : '') + (st && !st.on ? ' qspe-vs-off' : '')} key={d.col}
-        data-vs={d.vs ? d.lark : undefined} style={ws}>{lab}<input data-col={d.col} className="calc" value="—" readOnly title={spChuLyDo(d.col, thGoc, true)} /></div>
-    }
     if (d.type === 'doc' && khoa) {
       return <div className="qspe-f wide" key={d.col}><label>{d.label}</label><textarea data-col={d.col} value={v} readOnly title={tt} /></div>
     }
@@ -527,11 +521,8 @@ function EditDialog({ p0, md, products, canDuyetProp, onClose, onSaved }) {
                   </div>
                 </div>
                 {moi && !coGia && <div className="qspe-note-new"><QsIcon name="bell" size={14} /><span>Giá bạn chưa được cấp quyền xem / sửa không chép sang bản mới — người có quyền nhập giá sau.</span></div>}
-                {!hideC('anh_sp') && (chu.an('anh_sp')
-                  ? <div className="qspe-grp"><div className="qspe-grp-h">Ảnh sản phẩm</div>
-                    <div className="qspe-fields"><div className="qspe-f"><label>Ảnh sản phẩm</label><input className="calc" value="—" readOnly title={spChuLyDo('anh_sp', '', true)} /></div></div></div>
-                  : <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} ro={!moi && chu.khoa('anh_sp') ? KHOA_CHU : ''} />)}
-                {data.groups.map(gr => (gr.f.every(hideF) ? null : (
+                {!hideC('anh_sp') && !chu.an('anh_sp') && <ImgUpBlock imgs={imgs} setImgs={setImgs} busy={busy} ro={!moi && chu.khoa('anh_sp') ? KHOA_CHU : ''} />}
+                {data.groups.map(gr => (gr.f.every(d => hideF(d) || anF(d)) ? null : (
                   <div className="qspe-grp" key={gr.g}>
                     <div className="qspe-grp-h">{gr.g}</div>
                     <div className="qspe-fields">{gr.f.map(field)}</div>

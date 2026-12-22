@@ -171,6 +171,13 @@ type CatalogReader interface {
 	GetProductsCached(ctx context.Context) ([]any, error)
 }
 
+// HiddenSharedReader - chủ: materials; phần tuỳ chọn của CatalogReader. Sản phẩm kho chung Dezon KHÔNG có trong danh mục của người gọi vì
+// mức Ẩn (danh mục khác nhau theo tài khoản: đồng nghiệp được chỉ định nhà cung cấp vẫn thấy). Còn đủ giá: chỉ để xét quyền ở máy chủ,
+// không trả ra client. Cùng quy ước chỉ-đọc.
+type HiddenSharedReader interface {
+	HiddenShared(ctx context.Context) ([]any, error)
+}
+
 // ProductLister - chủ: materials. getProducts (S:177-200).
 //
 // Luôn đọc lại database (kèm kho chung Dezon, đóng dấu yeuThich / comboN) và GHI ĐÈ cache của công ty trong ctx.

@@ -25,6 +25,8 @@ type NewCompanyDefaulter interface {
 // đăng ký tự phục vụ). grants cùng dạng PUT /companies/:id/access; nil = không đặt gì. Chạy trong Tx của ctx nếu có.
 type CompanyCeilingSetter interface {
 	SetCompanyCeiling(ctx context.Context, companyID any, grants any) error
+	// CeilingFeatures: khoá tính năng công ty (cong_ty.tinh_nang) suy từ trần quyền grants; không có khoá nào -> rỗng.
+	CeilingFeatures(grants any) []string
 }
 
 // CompanyType: một hạng mục (phân loại người dùng) của công ty: Key lưu ở cong_ty.phan_loai, Nhom = khoá nhóm (CompanyTypeGroups).

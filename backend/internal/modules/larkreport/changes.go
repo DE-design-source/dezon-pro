@@ -247,7 +247,7 @@ func chgLineGroups(lines []*omap.Map, draftOf func(ma string) string) []Change {
 
 // ProductChanges: sản phẩm id (của công ty, rồi kho chung Dezon công ty được dùng) + lịch sử theo mã trong khoảng.
 func (r *pgContent) ProductChanges(ctx context.Context, companyID, id string, from, to time.Time) (*ProductChanges, error) {
-	const cols = "id,ma_sp,ten_sp,nguoi_tao,thuong_hieu"
+	const cols = "id,ma_sp,ten_sp,nguoi_tao,thuong_hieu,nha_cung_cap"
 	idF := database.Eq("id", id)
 	rows, err := r.selLimit(ctx, "db_san_pham", cols, contentCo(companyID)+"&"+idF, "", 1)
 	if err != nil {
@@ -269,13 +269,29 @@ func (r *pgContent) ProductChanges(ctx context.Context, companyID, id string, fr
 	}
 	x := rows[0]
 	ma, ten := contentStr(x.Val("ma_sp")), contentStr(x.Val("ten_sp"))
-	out := &ProductChanges{Title: contentProdTitle(x), Ma: ma, CompanyID: pco, Owner: contentOwner(x), Brand: contentStr(x.Val("thuong_hieu"))}
-	key := ma // lịch sử ghi theo mã; sản phẩm không mã ghi theo tên (materials.SaveDbProduct)
+	out := &ProductChanges{Title: contentProdTitle(x), Ma: ma, CompanyID: pco, Owner: contentOwner(x), Brand: contentStr(x.Val("thuong_hieu")),
+		Supplier: contentStr(x.Val("nha_cung_cap"))}
+	key, col := ma, "ma_sp" // lịch sử ghi theo mã; sản phẩm không mã ghi theo tên (materials.SaveDbProduct)
 	if key == "" {
-		key = ten
+		key, col = ten, "ten_sp"
 	}
 	if key == "" {
 		return out, nil
+	}
+	if pco != companyID {
+		same, err := r.sel(ctx, "db_san_pham", cols, contentCo(pco)+"&"+database.Eq(col, key), "id.asc")
+		if err != nil {
+			return nil, err
+		}
+		for _, y := range same {
+			if contentStr(y.Val("id")) == contentStr(x.Val("id")) || contentStr(y.Val("ma_sp")) != ma {
+				continue
+			}
+			out.SameKey = append(out.SameKey, ProductBrand{contentStr(y.Val("thuong_hieu")), contentStr(y.Val("nha_cung_cap"))})
+		}
+		if out.CodeLeft, err = r.codeLeft(ctx, contentCo(pco), key); err != nil {
+			return nil, err
+		}
 	}
 	hs, err := r.selLimit(ctx, "db_san_pham_history", "field,old_value,new_value,changed_by_name,changed_at",
 		contentCo(pco)+"&"+database.Eq("ma_sp", key)+"&"+contentIn("changed_at", from, to), "changed_at.desc", chgHistLimit)
@@ -436,6 +452,13 @@ func chgDocDetail(old, new []string) (string, bool) {
 	return o + " → " + n, true
 }
 
+// codeLeft: lịch sử của mã ma (bộ lọc công ty co) có dòng xoá sản phẩm hoặc đổi mã (ghi theo mã cũ): có sản phẩm đã rời mã này.
+func (r *pgContent) codeLeft(ctx context.Context, co, ma string) (bool, error) {
+	rows, err := r.selLimit(ctx, "db_san_pham_history", "field",
+		co+"&"+database.Eq("ma_sp", ma)+"&"+contentInList("field", []string{chgDeleteSP, categories.LabelOf("ma_sp")}), "", 1)
+	return len(rows) > 0, err
+}
+
 // ProductOwners: như materials.anLichSu (phần đọc database).
 func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]string, bool, error) {
 	co := contentCo(productCo)
@@ -446,12 +469,9 @@ func (r *pgContent) ProductOwners(ctx context.Context, productCo, ma string) ([]
 	closed := len(prods) == 0
 	var thCu []string
 	if !closed {
-		roi, err := r.selLimit(ctx, "db_san_pham_history", "field",
-			co+"&"+database.Eq("ma_sp", ma)+"&"+contentInList("field", []string{chgDeleteSP, categories.LabelOf("ma_sp")}), "", 1)
-		if err != nil {
+		if closed, err = r.codeLeft(ctx, co, ma); err != nil {
 			return nil, false, err
 		}
-		closed = len(roi) > 0
 	}
 	if !closed {
 		nhan := categories.LabelOf("thuong_hieu")

@@ -29,7 +29,11 @@ export default function ViewAsBanner({ hide }) {
   if (!on || hide) return null
 
   function exit() {
-    if (/^\/(qs|cai-dat)/.test(loc.pathname)) { qsStore.setViewAs(null); return }
+    if (/^\/(qs|cai-dat)/.test(loc.pathname)) {
+      // nạp khi bấm: đang lưu / tải ảnh dở thì không cho đổi công ty (phần còn lại sẽ vào nhầm công ty)
+      import('../../pages/QS/lib/openImport').then(m => m.exitViewAs(), () => qsStore.setViewAs(null))
+      return
+    }
     writeViewAs('')
     reloadNoBase()
   }

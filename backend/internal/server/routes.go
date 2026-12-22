@@ -137,7 +137,7 @@ func (s *Server) modules() []Module {
 	notifSvc := notifications.New(notifications.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, Auditor: usersSvc})
 	// Ceiling, DezonShare: đăng ký tự phục vụ đặt trần quyền + chia sẻ dữ liệu Dezon theo gói hạng mục (Quản trị Dezon Pro) qua module access
 	compSvc := companies.New(companies.Deps{DB: d.DB, Cfg: d.Cfg, UserCreator: usersSvc, UserFormatter: usersSvc, Auditor: usersSvc,
-		Admins: notifSvc, Ceiling: accessSvc, DezonShare: accessSvc})
+		Admins: notifSvc, Ceiling: accessSvc, DezonShare: accessSvc, SupplierAssigner: accessSvc})
 	authSvc := auth.New(auth.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFormatter: usersSvc, Auditor: usersSvc, Companies: compSvc})
 	usersSvc.SetCompanyReader(compSvc)
 	usersSvc.SetSessionInvalidator(authSvc)
@@ -203,8 +203,8 @@ func (s *Server) modules() []Module {
 	itSvc := it.New(it.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Notifier: notifSvc, Uploader: d.Storage, Access: accessSvc})
 	// Mặt bằng (Kinh doanh): thư viện nội thất + mặt bằng mẫu dùng chung trong công ty
 	fpSvc := floorplan.New(floorplan.Deps{DB: d.DB, Files: d.Storage, Access: accessSvc})
-	// Bảng màu sơn theo hãng (bộ chọn màu ở Bóc tách), dùng chung trong công ty; không gọi module khác
-	paintSvc := paintcolors.New(paintcolors.Deps{DB: d.DB})
+	// Bảng màu sơn theo hãng (bộ chọn màu ở Bóc tách), dùng chung trong công ty; Share: phần kho Dezon chỉ định cho công ty nhà cung cấp
+	paintSvc := paintcolors.New(paintcolors.Deps{DB: d.DB, Share: accessSvc})
 	// Lịch: sự kiện + khách mời của công ty, kèm lịch hẹn Kinh doanh của người xem (Sales: contracts.CalendarAppointmentSource);
 	// tab Nhiệm vụ gom việc của Kinh doanh + Dự án triển khai (Tasks: contracts.CalendarTaskSource)
 	calSvc := calendar.New(calendar.Deps{DB: d.DB, Access: accessSvc, Sales: salesSvc,

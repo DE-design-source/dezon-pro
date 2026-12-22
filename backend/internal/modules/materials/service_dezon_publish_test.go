@@ -348,3 +348,87 @@ func TestDezonPublishSuperKhongXemNhu(t *testing.T) {
 		t.Fatalf("bỏ duyệt phải gỡ bản chép: %s", js(dz))
 	}
 }
+
+// SP gốc không có giá (bản sao riêng ở mức "Thấy, không giá") trùng khoá với SP có sẵn của kho Dezon: ô trống không đè giá / thông tin
+// của Dezon, cả lần duyệt đầu (theo khoá duy nhất) lẫn duyệt lại (qua ma_dezon); ô có giá trị vẫn cập nhật.
+func TestDezonPublishOTrongKhongDeKhoDezon(t *testing.T) {
+	r, s := pubFix(true)
+	ctx := pubCtx("c1")
+	r.sp(2).Set("gia_ban_le", 500000.0).Set("ck_dai_ly_pct", 30.0).Set("gia_ban_bo_nguon", 70000.0).Set("mo_ta", "Mô tả Dezon")
+	r.sp(3).Set("gia_ban_le", nil).Set("ck_dai_ly_pct", nil).Set("gia_ban_bo_nguon", "").Set("mo_ta", nil)
+	kiem := func(lan, ten string) {
+		t.Helper()
+		if err := s.dezonPublishRows(ctx, []*omap.Map{r.sp(3)}, true); err != nil {
+			t.Fatal(err)
+		}
+		if d := r.sp(2); d.Val("gia_ban_le") != 500000.0 || d.Val("ck_dai_ly_pct") != 30.0 || d.Val("gia_ban_bo_nguon") != 70000.0 ||
+			d.Val("mo_ta") != "Mô tả Dezon" || d.Val("ten_sp") != ten {
+			t.Fatalf("%s: %s", lan, js(d))
+		}
+	}
+	kiem("duyệt lần đầu", "Đèn B")
+	r.sp(3).Set("ten_sp", "Đèn B2")
+	kiem("duyệt lại", "Đèn B2")
+	r.sp(3).Set("gia_ban_le", 450000.0)
+	if err := s.dezonPublishRows(ctx, []*omap.Map{r.sp(3)}, true); err != nil {
+		t.Fatal(err)
+	}
+	if g := r.sp(2).Val("gia_ban_le"); g != 450000.0 {
+		t.Fatalf("giá công ty tự nhập phải cập nhật: %v", g)
+	}
+}
+
+// Bản chép do hệ thống tạo từ SP không giá, Dezon nhập giá sau: duyệt lại giữ giá; ô khác công ty xoá thì xoá theo bản gốc.
+func TestDezonPublishDuyetLaiGiuGiaBanChep(t *testing.T) {
+	r, s := pubFix(true)
+	ctx := pubCtx("c1")
+	r.sp(1).Set("gia_ban_le", nil).Set("mo_ta", "Mô tả cũ")
+	if err := s.dezonPublishRows(ctx, []*omap.Map{r.sp(1)}, true); err != nil {
+		t.Fatal(err)
+	}
+	bc := r.cuaCT("db_san_pham", "dz")[1]
+	bc.Set("gia_ban_le", 800000.0)
+	r.sp(1).Set("mo_ta", nil)
+	if err := s.dezonPublishRows(ctx, []*omap.Map{r.sp(1)}, true); err != nil {
+		t.Fatal(err)
+	}
+	if bc.Val("gia_ban_le") != 800000.0 {
+		t.Fatalf("duyệt lại xoá giá Dezon đã nhập: %s", js(bc))
+	}
+	if bc.Val("mo_ta") != nil {
+		t.Fatalf("ô công ty đã xoá phải xoá ở bản chép: %s", js(bc))
+	}
+}
+
+// Công ty xoá SP gốc: dòng kho Dezon từng gắn với SP đó hiện lại trong danh mục của công ty (còn SP gốc thì ẩn).
+func TestGhepKhoChungSPGocDaXoa(t *testing.T) {
+	r, s := pubFix(true)
+	if err := s.dezonPublishRows(pubCtx("c1"), []*omap.Map{r.sp(1)}, true); err != nil {
+		t.Fatal(err)
+	}
+	r.sp(1).Set("ma_sp", "ZZ-1B") // đổi mã: bản gốc không còn đè theo mã, chỉ còn liên kết ma_dezon
+	id := r.cuaCT("db_san_pham", "dz")[1].Val("id")
+	thay := func() bool {
+		t.Helper()
+		ds, err := s.GetProducts(tenant.With(context.Background(), tenant.Ctx{UID: "A1", Role: "admin", CongTyID: "c1"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ds {
+			if m := jsval.AsMap(p); m.Val("spChung") == true && m.Val("recordId") == id {
+				return true
+			}
+		}
+		return false
+	}
+	if thay() {
+		t.Fatal("còn SP gốc: không hiện bản chép của chính mình")
+	}
+	ctxC1 := tenant.With(context.Background(), tenant.Ctx{UID: "A1", Role: "admin", CongTyID: "c1"})
+	if _, err := r.Remove(ctxC1, "db_san_pham", "id=eq.1"); err != nil {
+		t.Fatal(err)
+	}
+	if !thay() {
+		t.Fatal("đã xoá SP gốc: dòng kho Dezon phải hiện lại")
+	}
+}

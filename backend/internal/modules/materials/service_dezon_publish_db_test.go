@@ -170,4 +170,41 @@ func TestDezonPublishDB(t *testing.T) {
 	if rv := duyet(); rv.Val("trang_thai") != "pending" || rv.Val("ma_dezon") != nil {
 		t.Fatalf("duyet_dezon sau bỏ duyệt: %v %v", rv.Val("trang_thai"), rv.Val("ma_dezon"))
 	}
+
+	// SP không giá trùng khoá với SP có sẵn của kho Dezon: duyệt lần đầu và duyệt lại đều giữ giá của Dezon
+	them := func(ct any, ten string, gia, ck any) any {
+		m := omap.Of("ma_sp", "ZZ_DZPUB_2", "ten_sp", ten, "cong_ty_id", ct, "nganh", "den", "da_duyet", true, "nguoi_duyet", "zz_sa")
+		if gia != nil {
+			m.Set("gia_ban_le", gia).Set("ck_dai_ly_pct", ck)
+		}
+		r, err := db.InsertOne(root, "db_san_pham", m, ns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r[0].Val("id")
+	}
+	dzID := them(mainID, "ZZ có sẵn", 500000.0, 30.0)
+	srcID = them(c1, "ZZ không giá", nil, nil)
+	for i := 0; i < 2; i++ {
+		if err := s.dezonPublishRows(ctx, []*omap.Map{doc()}, true); err != nil {
+			t.Fatal(err)
+		}
+		bc = banChep()
+		if len(bc) != 1 || jsval.ToString(bc[0].Val("id")) != jsval.ToString(dzID) || bc[0].Val("ten_sp") != "ZZ không giá" ||
+			jsval.ToNumber(bc[0].Val("gia_ban_le")) != 500000 || jsval.ToNumber(bc[0].Val("ck_dai_ly_pct")) != 30 {
+			t.Fatalf("lần %d: giá SP có sẵn bị đè: %d dòng, giá %v, ck %v", i+1, len(bc), bc[0].Val("gia_ban_le"), bc[0].Val("ck_dai_ly_pct"))
+		}
+	}
+
+	// xoá SP gốc -> công ty con thấy lại dòng kho Dezon
+	copyID = jsval.ToString(dzID)
+	if coBanChep(c1) {
+		t.Fatal("còn SP gốc: không hiện dòng kho Dezon đã gắn")
+	}
+	if _, err := db.Remove(root, "db_san_pham", database.Eq("id", srcID), ns); err != nil {
+		t.Fatal(err)
+	}
+	if !coBanChep(c1) {
+		t.Fatal("đã xoá SP gốc: dòng kho Dezon phải hiện lại")
+	}
 }

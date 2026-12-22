@@ -9,9 +9,11 @@ package access
 //     materials coi dòng kho chung như mức hidden; tắt một nơi = giao diện lọc ở nơi đó (GET /api/v1/dezon-share/mine).
 //   - Mức thương hiệu theo nơi (muc_noi, migration 0099): {ncc, sanpham, boc} (tab Nhà cung cấp, Danh sách sản phẩm, Bóc tách), mỗi nơi
 //     {default, levels} như mức chung; nơi chưa đặt = theo mức chung (contracts.DezonShare.LevelAt).
+//   - Dự án ở Bảng điều khiển (hien_bang_dk, migration 0101, khoá "projectDash"): mặc định false = dự án Dezon chỉ có ở Danh sách dự án.
 // Không có dòng = dự án none, thương hiệu price (như trước 0095). Module khác đọc qua contracts.DezonShareReader (ShareOf).
 // Trần theo loại công ty (dezon_share_ceiling.go): chia sẻ mặc định của loại ở Quản trị Dezon Pro (newCompany.theoLoai[loai].chiaSe)
 // áp NGAY cho mọi công ty thuộc loại; dòng riêng của công ty chỉ hẹp hơn trần (capShare), chưa có dòng = đúng trần.
+// Nhà cung cấp được chỉ định cho từng tài khoản của công ty nhà cung cấp (chi_dinh_ncc, migration 0104): dezon_share_own.go.
 // Route GET / PUT /api/v1/companies/:id/dezon-share (chỉ super).
 
 import (
@@ -40,6 +42,8 @@ const (
 	msgShareNoiMig    = "Chưa có cột nơi hiện sản phẩm Dezon (migration 0098_dezon_share_places). "
 	msgShareBrandNoi  = `Mức nhà cung cấp theo nơi phải có dạng {"brandNoi": {"ncc" | "sanpham" | "boc": {"default": "hidden" | "view" | "price", "levels": {"tên thương hiệu": "hidden" | "view" | "price"}}}}`
 	msgShareMucNoiMig = "Chưa có cột mức nhà cung cấp theo nơi (migration 0099_dezon_share_brand_places). "
+	msgShareDash      = `Hiện dự án Dezon ở Bảng điều khiển phải có dạng {"projectDash": true | false}`
+	msgShareDashMig   = "Chưa có cột hiện dự án Dezon ở Bảng điều khiển (migration 0101_dezon_share_dashboard). "
 )
 
 const (
@@ -64,6 +68,7 @@ type shareCfg struct {
 	brands brandRow
 	noi    map[string]bool
 	byNoi  map[string]brandRow // mức thương hiệu theo nơi (contracts.DezonPlaces), chỉ nơi đã đặt
+	dash   bool                // dự án Dezon hiện cả ở Bảng điều khiển (false: chỉ ở Danh sách dự án)
 }
 
 func defaultNoi() map[string]bool {
@@ -174,6 +179,7 @@ func shareFromRow(r *omap.Map) shareCfg {
 			out.setNoi(p, newBrandRow(pdef, brandDedup(pe)))
 		}
 	}
+	out.dash = r.Val("hien_bang_dk") == true
 	return out
 }
 
@@ -224,16 +230,18 @@ func (c shareCfg) noiOut() *omap.Map {
 	return out
 }
 
-// out: dạng trả client {projects, projectCodes, parts, brandDefault, brandLevels, spNoi, brandNoi}.
+// out: dạng trả client {projects, projectCodes, parts, brandDefault, brandLevels, spNoi, brandNoi, projectDash}.
 func (c shareCfg) out() *omap.Map {
 	return omap.Of("projects", c.mode, "projectCodes", strsOut(c.codes), "parts", c.partsOut(),
-		"brandDefault", levelKeys[c.brands.def], "brandLevels", c.brands.levelsOut(), "spNoi", c.noiOut(), "brandNoi", c.byNoiOut())
+		"brandDefault", levelKeys[c.brands.def], "brandLevels", c.brands.levelsOut(), "spNoi", c.noiOut(), "brandNoi", c.byNoiOut(),
+		"projectDash", c.dash)
 }
 
 // row: dạng lưu (không gồm nguoi_sua, cap_nhat).
 func (c shareCfg) row() *omap.Map {
 	return omap.Of("che_do_du_an", c.mode, "ma_du_an", strsOut(c.codes), "phan_du_an", c.partsOut(),
-		"muc_mac_dinh", levelKeys[c.brands.def], "muc_thuong_hieu", c.brands.levelsOut(), "noi_sp", c.noiOut(), "muc_noi", c.byNoiOut())
+		"muc_mac_dinh", levelKeys[c.brands.def], "muc_thuong_hieu", c.brands.levelsOut(), "noi_sp", c.noiOut(), "muc_noi", c.byNoiOut(),
+		"hien_bang_dk", c.dash)
 }
 
 func (c shareCfg) contract(mainID string) *contracts.DezonShare {
@@ -262,21 +270,32 @@ func (c shareCfg) contract(mainID string) *contracts.DezonShare {
 		}
 	}
 	return &contracts.DezonShare{MainID: mainID, Projects: c.mode, ProjectCodes: append([]string{}, c.codes...), Parts: parts,
-		BrandDefault: levelKeys[c.brands.def], BrandLevels: levels, SpNoi: noi, BrandNoi: byNoi}
+		BrandDefault: levelKeys[c.brands.def], BrandLevels: levels, SpNoi: noi, BrandNoi: byNoi, ProjectDash: c.dash}
 }
 
 // ShareOf (contracts.DezonShareReader): cấu hình chia sẻ của công ty hiện hành trong ctx (tenant.TenantID: công ty "xem như" của
 // super, không thì công ty của phiên). nil, nil = không có công ty, chưa có công ty chính, hoặc công ty hiện hành là công ty chính.
-// Chưa có dòng = dự án none, thương hiệu price. Bộ đệm theo request; kết quả dùng chung, người gọi không sửa.
+// Chưa có dòng = dự án none, thương hiệu price. OwnNcc theo NGƯỜI trong ctx (shareUID): mỗi tài khoản chỉ có chỉ định của chính mình.
+// Bộ đệm theo request; kết quả dùng chung, người gọi không sửa.
 func (s *Service) ShareOf(ctx context.Context) (*contracts.DezonShare, error) {
-	if s.shares == nil {
+	return s.shareOfUser(ctx, jsval.Str(tenant.TenantID(ctx)), shareUID(ctx))
+}
+
+// shareUID: tài khoản để đọc nhà cung cấp được chỉ định; "" = hợp mọi tài khoản của công ty: super (đang xem như công ty), Mod Dezon Pro,
+// hoặc ctx không có người (job Lark theo công ty).
+func shareUID(ctx context.Context) string {
+	if a := actor.From(ctx); tenant.IsSuper(ctx) || (a != nil && a.Mod) {
+		return ""
+	}
+	return jsval.Str(tenant.UID(ctx))
+}
+
+// shareOfUser: như ShareOf cho công ty ct bất kỳ và tài khoản uid của công ty đó ("" = hợp mọi tài khoản).
+func (s *Service) shareOfUser(ctx context.Context, ct, uid string) (*contracts.DezonShare, error) {
+	if s.shares == nil || ct == "" {
 		return nil, nil
 	}
-	ct := jsval.Str(tenant.TenantID(ctx))
-	if ct == "" {
-		return nil, nil
-	}
-	key := shareCacheKey + ct
+	key := shareCacheKey + ct + "|" + uid
 	if v, ok := reqcache.Get(ctx, key); ok {
 		return v.(*contracts.DezonShare), nil
 	}
@@ -290,29 +309,42 @@ func (s *Service) ShareOf(ctx context.Context) (*contracts.DezonShare, error) {
 		if err != nil {
 			return nil, err
 		}
-		var ceil *shareCfg
-		if s.nc != nil {
-			co, err := s.repo.CompanyByID(ctx, ct)
+		co, err := s.repo.CompanyByID(ctx, ct)
+		if err != nil {
+			return nil, err
+		}
+		loai := companyTypeOf(co)
+		ceil, err := s.shareCeiling(ctx, loai, main)
+		if err != nil {
+			return nil, err
+		}
+		out = effectiveShare(ceil, row).contract(main)
+		out.Unset = ceil == nil && shareUnset(row)
+		out.Ncc = loai == loaiNcc
+		if out.Ncc { // công ty đã đổi loại: chỉ định vẫn lưu nhưng không được vượt trần của loại mới
+			own, err := s.ownOf(ctx, ct, uid)
 			if err != nil {
 				return nil, err
 			}
-			if ceil, err = s.shareCeiling(ctx, companyTypeOf(co), main); err != nil {
-				return nil, err
+			if len(own) > 0 {
+				out.OwnNcc = own
+				if out.OwnBrands, err = s.ownBrands(ctx, main, own); err != nil {
+					return nil, err
+				}
 			}
 		}
-		out = effectiveShare(ceil, row).contract(main)
 	}
 	reqcache.Set(ctx, key, out)
 	return out, nil
 }
 
 // effectiveShare: cấu hình hiệu lực = dòng riêng row của công ty cắt bởi trần ceil (nil = không có trần, như trước);
-// chưa có dòng mà có trần = đúng trần.
+// chưa có dòng (shareUnset) mà có trần = đúng trần.
 func effectiveShare(ceil *shareCfg, row *omap.Map) shareCfg {
 	switch {
 	case ceil == nil:
 		return shareFromRow(row)
-	case row == nil:
+	case shareUnset(row):
 		return *ceil
 	}
 	return capShare(*ceil, shareFromRow(row))
@@ -365,9 +397,10 @@ func (s *Service) shareCeiling(ctx context.Context, loai, main string) (*shareCf
 }
 
 // MyDezonShare: nơi hiện sản phẩm kho chung Dezon của công ty hiện hành (ShareOf) -> {spNoi: {sanpham, boc}, brandNoi: {sanpham, boc,
-// ncc: {default, levels}}}; không có chia sẻ (công ty chính, chưa có công ty chính, super chưa chọn công ty) = mọi nơi true, mức price.
+// ncc: {default, levels}}, ownNcc: [tên]}; không có chia sẻ (công ty chính, chưa có công ty chính, super chưa chọn công ty) = mọi nơi true, mức price.
 // brandNoi ở dạng hiệu lực (đã tính spNoi, mức chung khi nơi chưa đặt, trần): default = mức của thương hiệu không có mức riêng,
-// levels = mọi tên có mức riêng (ở nơi hoặc ở chung) -> LevelAt. Người đăng nhập bất kỳ (gắn ở route).
+// levels = mọi tên có mức riêng (ở nơi hoặc ở chung) -> LevelAt. ownNcc: nhà cung cấp được chỉ định cho người gọi (DezonShare.OwnNcc, [] = không có):
+// giao diện luôn giữ dòng kho chung ghi các tên này ở mọi nơi, brandNoi / spNoi không tính chúng. Người đăng nhập bất kỳ (gắn ở route).
 func (s *Service) MyDezonShare(ctx context.Context) (*omap.Map, error) {
 	sh, err := s.ShareOf(ctx)
 	if err != nil {
@@ -388,7 +421,11 @@ func (s *Service) MyDezonShare(ctx context.Context) (*omap.Map, error) {
 		levels.Set(name, sh.LevelAt("ncc", name))
 	}
 	byNoi.Set("ncc", omap.Of("default", placeDefault(sh, "ncc"), "levels", levels))
-	return omap.Of("spNoi", noi, "brandNoi", byNoi), nil
+	own := []any{}
+	if sh != nil {
+		own = strsOut(sh.OwnNcc)
+	}
+	return omap.Of("spNoi", noi, "brandNoi", byNoi, "ownNcc", own), nil
 }
 
 // placeDefault: mức ở nơi p của thương hiệu không có mức riêng nào (cùng luật contracts.DezonShare.LevelAt).
@@ -469,9 +506,10 @@ func (s *Service) mainProjects(ctx context.Context, main string) ([]any, map[str
 }
 
 // DezonShare: cấu hình chia sẻ dữ liệu Dezon cho công ty id -> {share, options: {projects: [{maDA, ten}], brands: [tên]}, isMain,
-// ceiling, typeKey}. share: giá trị lưu riêng của công ty (chưa cắt theo trần, để super sửa); chưa có dòng = trần nếu có, không thì
+// ceiling, typeKey, ownSuppliers}. share: giá trị lưu riêng của công ty (chưa cắt theo trần, để super sửa); chưa có dòng = trần nếu có, không thì
 // mặc định (none, phần mặc định, price); projectCodes chỉ gồm mã còn là dự án của công ty chính. ceiling: trần của loại công ty
 // (shareCeiling, null = không có trần); typeKey: cong_ty.phan_loai ("" = chưa phân loại).
+// ownSuppliers: nhà cung cấp được chỉ định, hợp mọi tài khoản của công ty (dezon_share_own.go), chỉ đọc: PUT dezon-share bỏ qua.
 // Công ty id là công ty chính -> share null, options rỗng, isMain true, ceiling null. Chỉ super (gắn ở route).
 func (s *Service) DezonShare(ctx context.Context, id string) (*omap.Map, error) {
 	main, co, err := s.shareTargetCo(ctx, id)
@@ -481,13 +519,17 @@ func (s *Service) DezonShare(ctx context.Context, id string) (*omap.Map, error) 
 	loai := companyTypeOf(co)
 	if strings.EqualFold(main, id) {
 		return omap.Of("share", nil, "options", omap.Of("projects", []any{}, "brands", []any{}), "isMain", true,
-			"ceiling", nil, "typeKey", loai), nil
+			"ceiling", nil, "typeKey", loai, "ownSuppliers", []any{}), nil
 	}
 	row, err := s.shares.ShareRow(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	ceil, err := s.shareCeiling(ctx, loai, main)
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.ownOf(ctx, id, "")
 	if err != nil {
 		return nil, err
 	}
@@ -504,7 +546,7 @@ func (s *Service) DezonShare(ctx context.Context, id string) (*omap.Map, error) 
 		brands = nccClean(names)
 	}
 	cfg := shareFromRow(row)
-	if row == nil && ceil != nil {
+	if shareUnset(row) && ceil != nil {
 		cfg = *ceil
 	}
 	kept := []string{}
@@ -519,7 +561,7 @@ func (s *Service) DezonShare(ctx context.Context, id string) (*omap.Map, error) 
 		ceilOut = ceil.out()
 	}
 	return omap.Of("share", cfg.out(), "options", omap.Of("projects", projects, "brands", strsOut(brands)), "isMain", false,
-		"ceiling", ceilOut, "typeKey", loai), nil
+		"ceiling", ceilOut, "typeKey", loai, "ownSuppliers", strsOut(own)), nil
 }
 
 // DezonShareOptions: danh sách chọn của chia sẻ dữ liệu Dezon không gắn công ty nhận (chia sẻ mặc định theo loại ở Quản trị Dezon Pro,
@@ -644,6 +686,14 @@ func parseShare(cur shareCfg, b *omap.Map) (shareCfg, error) {
 		}
 		out.noi = noi
 	}
+	if b.Has("projectDash") {
+		v := b.Val("projectDash")
+		x, ok := v.(bool)
+		if !ok && !jsval.IsNullish(v) {
+			return out, apperr.BadRequest(msgShareDash)
+		}
+		out.dash = x // null = mặc định (false)
+	}
 	return out, nil
 }
 
@@ -748,7 +798,7 @@ func parseNoi(cur map[string]bool, v any) (map[string]bool, error) {
 }
 
 // SetDezonShare: super đặt cấu hình chia sẻ dữ liệu Dezon cho công ty id (thêm dòng nếu chưa có) -> share như GET.
-// Thân {projects, projectCodes, parts, brandDefault, brandLevels, spNoi, brandNoi}: khoá không gửi = giữ như đang có (chưa có dòng: mặc định).
+// Thân {projects, projectCodes, parts, brandDefault, brandLevels, spNoi, brandNoi, projectDash}: khoá không gửi = giữ như đang có (chưa có dòng: mặc định).
 // projectCodes phải là mã dự án của công ty chính (mã lạ -> 400 nêu tên); brandLevels bỏ lặp tên (giữ mục sau cùng) và bỏ mục
 // bằng brandDefault. Công ty id là công ty chính / chưa có công ty chính -> 400.
 func (s *Service) SetDezonShare(ctx context.Context, a *actor.Actor, id string, body *omap.Map) (*omap.Map, error) {

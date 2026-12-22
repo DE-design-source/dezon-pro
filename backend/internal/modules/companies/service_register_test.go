@@ -348,7 +348,10 @@ type ceilStub struct {
 	ids    []any
 	grants []any
 	cts    []any
+	feats  []string
 }
+
+func (c *ceilStub) CeilingFeatures(any) []string { return c.feats }
 
 func (c *ceilStub) SetCompanyCeiling(ctx context.Context, id any, grants any) error {
 	c.ids, c.grants, c.cts = append(c.ids, id), append(c.grants, grants), append(c.cts, tenant.TenantID(ctx))
@@ -377,6 +380,20 @@ func TestRegisterGoiTheoLoai(t *testing.T) {
 	}
 	if len(cr.calls) != 1 {
 		t.Errorf("tạo tài khoản %v", cr.calls)
+	}
+}
+
+// Loại có trần quyền riêng: tính năng công ty suy từ trần, không lấy danh sách cũ còn lưu trong gói.
+func TestRegisterTinhNangTheoTran(t *testing.T) {
+	repo := newDkRepo()
+	s, _, _ := newDkSvc(repo)
+	s.newCompany = &pkgStub{pkg: contracts.NewCompanyPkg{TinhNang: []string{"boc", "hr"}, Quyen: omap.Of("qs", omap.Of("sanpham", []any{"view"}))}}
+	s.ceiling = &ceilStub{feats: []string{"sanpham"}}
+	if _, err := s.Register(context.Background(), regBody()); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.inserted.Val("tinh_nang"); got != "sanpham" {
+		t.Errorf("tinh_nang = %v, cần sanpham", got)
 	}
 }
 

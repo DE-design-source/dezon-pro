@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,12 +24,18 @@ type shareFake struct {
 	rows     map[string]*omap.Map
 	projects map[string][]*omap.Map
 	names    map[string][]string
+	sp       map[string][][2]string // công ty -> {nhà cung cấp, thương hiệu} ghi trên từng sản phẩm
+	nSp      int                    // số lần đọc ProductSuppliers
 	nRows    int
+
+	assign    map[string]*omap.Map // chi_dinh_ncc: id tài khoản -> dòng
+	assignErr error
+	nAssign   int // số lần đọc AssignRows
 }
 
 func newShareFake() *shareFake {
 	f := &shareFake{fakeRepo: newFake().company("dz", "").company("c1", "").company("c2", ""), main: "dz",
-		rows: map[string]*omap.Map{}, projects: map[string][]*omap.Map{}, names: map[string][]string{}}
+		rows: map[string]*omap.Map{}, projects: map[string][]*omap.Map{}, names: map[string][]string{}, assign: map[string]*omap.Map{}}
 	f.projects["dz"] = []*omap.Map{omap.Of("ma_da", "DA1", "ten_du_an", "Biệt thự A"), omap.Of("ma_da", "DA2", "ten_du_an", "Nhà phố B")}
 	f.projects["c1"] = []*omap.Map{omap.Of("ma_da", "C1-1", "ten_du_an", "Dự án riêng c1")}
 	f.names["dz"] = []string{"Toto", "toto ", "Inax", ""}
@@ -41,8 +48,72 @@ func (f *shareFake) ShareRow(_ context.Context, ct string) (*omap.Map, error) {
 	return f.rows[ct], nil
 }
 func (f *shareFake) SaveShare(_ context.Context, ct string, row *omap.Map) error {
-	f.rows[ct] = row.Clone()
+	f.put(ct, row)
 	return nil
+}
+
+// put: ghi các cột của row lên dòng đang có (như UPDATE), chưa có dòng thì thêm.
+func (f *shareFake) put(ct string, row *omap.Map) {
+	cur := f.rows[ct]
+	if cur == nil {
+		f.rows[ct] = row.Clone()
+		return
+	}
+	cur = cur.Clone()
+	for _, k := range row.Keys() {
+		cur.Set(k, row.Val(k))
+	}
+	f.rows[ct] = cur
+}
+
+// chiDinh: đặt thẳng dòng chi_dinh_ncc của tài khoản uid, ghi ở công ty ct (không qua service).
+func (f *shareFake) chiDinh(ct, uid string, names ...string) {
+	f.assign[uid] = omap.Of("cong_ty_id", ct, "nguoi_dung_id", uid, "nha_cung_cap", strsOut(names))
+}
+func (f *shareFake) AssignRows(_ context.Context, cts []string, uid string) ([]*omap.Map, error) {
+	f.nAssign++
+	if f.assignErr != nil {
+		return nil, f.assignErr
+	}
+	var out []*omap.Map
+	for u, r := range f.assign {
+		if (uid == "" || u == uid) && slices.Contains(cts, r.Val("cong_ty_id").(string)) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+func (f *shareFake) AssignUsers(_ context.Context, uids []string) ([]*omap.Map, error) {
+	var out []*omap.Map
+	for _, id := range uids {
+		if u := f.users[id]; u != nil {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+func (f *shareFake) SaveAssign(_ context.Context, ct, uid string, names []string, by, at string) error {
+	if f.assignErr != nil {
+		return f.assignErr
+	}
+	f.chiDinh(ct, uid, names...)
+	f.assign[uid].Set("cap_nhat_boi", by).Set("cap_nhat_luc", at)
+	return nil
+}
+func (f *shareFake) DeleteAssign(_ context.Context, uid string) error {
+	if f.assignErr != nil {
+		return f.assignErr
+	}
+	delete(f.assign, uid)
+	return nil
+}
+func (f *shareFake) ProductSuppliers(_ context.Context, ct string) ([]*omap.Map, error) {
+	var out []*omap.Map
+	f.nSp++
+	for _, x := range f.sp[ct] {
+		out = append(out, omap.Of("nha_cung_cap", x[0], "thuong_hieu", x[1]))
+	}
+	return out, nil
 }
 func (f *shareFake) CompanyProjects(_ context.Context, ct string) ([]*omap.Map, error) {
 	return f.projects[ct], nil
@@ -65,8 +136,8 @@ func TestDezonShareGetDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"share":{"projects":"none","projectCodes":[],"parts":{"gia":true,"von":false,"khach":false,"boc":true,"anh":true,"taiLieu":true},` +
-		`"brandDefault":"price","brandLevels":{},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{}},"options":{"projects":[{"maDA":"DA1","ten":"Biệt thự A"},{"maDA":"DA2","ten":"Nhà phố B"}],` +
-		`"brands":["","Inax","Toto"]},"isMain":false,"ceiling":null,"typeKey":""}`
+		`"brandDefault":"price","brandLevels":{},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{},"projectDash":false},"options":{"projects":[{"maDA":"DA1","ten":"Biệt thự A"},{"maDA":"DA2","ten":"Nhà phố B"}],` +
+		`"brands":["","Inax","Toto"]},"isMain":false,"ceiling":null,"typeKey":"","ownSuppliers":[]}`
 	if got := js(t, out); got != want {
 		t.Fatalf("GET mặc định:\n%s\nmuốn\n%s", got, want)
 	}
@@ -74,7 +145,7 @@ func TestDezonShareGetDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := js(t, out); got != `{"share":null,"options":{"projects":[],"brands":[]},"isMain":true,"ceiling":null,"typeKey":""}` {
+	if got := js(t, out); got != `{"share":null,"options":{"projects":[],"brands":[]},"isMain":true,"ceiling":null,"typeKey":"","ownSuppliers":[]}` {
 		t.Fatalf("GET công ty chính: %s", got)
 	}
 	if _, err := s.DezonShare(context.Background(), "khong-co"); status(err) != 404 {
@@ -93,7 +164,7 @@ func TestDezonShareSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"projects":"selected","projectCodes":["DA2","DA1"],"parts":{"gia":true,"von":true,"khach":false,"boc":true,"anh":false,"taiLieu":true},` +
-		`"brandDefault":"view","brandLevels":{"toto":"price"},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{}}`
+		`"brandDefault":"view","brandLevels":{"toto":"price"},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{},"projectDash":false}`
 	if got := js(t, out); got != want {
 		t.Fatalf("PUT:\n%s\nmuốn\n%s", got, want)
 	}
@@ -123,7 +194,7 @@ func TestDezonShareSet(t *testing.T) {
 	if out, err = s.SetDezonShare(bg, superA, "c1", omap.Of("projectCodes", nil, "parts", nil, "brandLevels", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if got := js(t, out); got != `{"projects":"selected","projectCodes":[],"parts":{"gia":true,"von":false,"khach":false,"boc":true,"anh":true,"taiLieu":true},"brandDefault":"view","brandLevels":{},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{}}` {
+	if got := js(t, out); got != `{"projects":"selected","projectCodes":[],"parts":{"gia":true,"von":false,"khach":false,"boc":true,"anh":true,"taiLieu":true},"brandDefault":"view","brandLevels":{},"spNoi":{"sanpham":true,"boc":true},"brandNoi":{},"projectDash":false}` {
 		t.Fatalf("PUT null: %s", got)
 	}
 }

@@ -3,7 +3,7 @@ package access
 import "qspro-backend/internal/shared/contracts"
 
 // capShare: cấu hình hiệu lực = cấu hình riêng c của công ty, cắt bởi trần t (chia sẻ mặc định của loại công ty).
-// Từng công ty chỉ hẹp hơn trần: dự án giao, phần / nơi AND, mức thương hiệu lấy thấp hơn. Mức theo nơi (brandNoi): khi t hoặc c có,
+// Từng công ty chỉ hẹp hơn trần: dự án giao, phần / nơi / hiện ở Bảng điều khiển AND, mức thương hiệu lấy thấp hơn. Mức theo nơi (brandNoi): khi t hoặc c có,
 // mỗi nơi lấy thấp hơn giữa mức hiệu lực của hai bên ở nơi đó (nơi chưa đặt = mức chung của bên đó), kết quả đặt đủ mọi nơi.
 // Không sửa t, c.
 func capShare(t, c shareCfg) shareCfg {
@@ -11,6 +11,7 @@ func capShare(t, c shareCfg) shareCfg {
 		parts:  andFlags(t.parts, c.parts),
 		brands: capBrands(t.brands, c.brands),
 		noi:    andFlags(t.noi, c.noi),
+		dash:   t.dash && c.dash,
 	}
 	if len(t.byNoi) > 0 || len(c.byNoi) > 0 {
 		out.byNoi = make(map[string]brandRow, len(contracts.DezonPlaces))
