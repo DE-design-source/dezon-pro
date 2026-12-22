@@ -233,7 +233,7 @@ func bocCur(l *omap.Map, f bocField) any {
 }
 
 func init() {
-	register(toolSpec{Name: "proposeLineUpdate", Tabs: bocTabs, Show: bocTabs, Act: "edit",
+	register(toolSpec{Name: "proposeLineUpdate", Tabs: bocTabs, Act: "edit",
 		Desc: "ĐỀ XUẤT (chưa ghi) sửa tối đa 20 dòng bóc tách của dự án đang mở: số lượng, đơn giá bán, ghi chú, phòng, tầng. " +
 			"Chọn dòng theo stt (lấy từ lineSummary), lineIds hoặc bộ lọc. Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",
 		Params: obj(nil, bocSelParams(map[string]*gemini.Schema{
@@ -244,12 +244,12 @@ func init() {
 			"tang":    str("Tầng mới (chuỗi rỗng = chưa phân tầng)"),
 		})),
 		Run: proposeLineUpdate})
-	register(toolSpec{Name: "proposeLineDelete", Tabs: bocTabs, Show: bocTabs, Act: "delete",
+	register(toolSpec{Name: "proposeLineDelete", Tabs: bocTabs, Act: "delete",
 		Desc: "ĐỀ XUẤT (chưa xoá) xoá tối đa 20 dòng bóc tách của dự án đang mở, chọn theo stt (lấy từ lineSummary), lineIds hoặc bộ lọc. " +
 			"Chỉ dùng khi người dùng yêu cầu xoá rõ ràng; người dùng phải bấm Xác nhận xoá.",
 		Params: obj(nil, bocSelParams(map[string]*gemini.Schema{})),
 		Run:    proposeLineDelete})
-	register(toolSpec{Name: "proposeAddProduct", Tabs: bocTabs, Show: append(append([]string{}, bocTabs...), "sanpham"),
+	register(toolSpec{Name: "proposeAddProduct", Tabs: bocTabs,
 		Act: "create", ActTabs: []string{"boc", "export", "muahang", "duan"},
 		Desc: "ĐỀ XUẤT (chưa ghi) thêm 1 sản phẩm của danh mục vào bóc tách của dự án đang mở (đề mục theo ngành của sản phẩm). " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",

@@ -80,17 +80,17 @@ func init() {
 			props[f.key] = str(d)
 		}
 	}
-	register(toolSpec{Name: "proposeProductUpdate", Tabs: []string{"sanpham"}, Show: []string{"sanpham"}, Act: "edit",
+	register(toolSpec{Name: "proposeProductUpdate", Tabs: []string{"sanpham"}, Act: "edit",
 		Desc: "ĐỀ XUẤT (chưa ghi) sửa thông tin / giá tối đa 20 sản phẩm trong danh mục (cùng 1 giá trị mới cho mọi sản phẩm). " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận trên thẻ mới ghi.",
 		Params: obj([]string{"maSP"}, props), Allow: spAllowEdit, Run: spProposeUpdate})
-	register(toolSpec{Name: "proposeProductApprove", Tabs: []string{"sanpham"}, Show: []string{"sanpham"},
+	register(toolSpec{Name: "proposeProductApprove", Tabs: []string{"sanpham"},
 		Desc: "ĐỀ XUẤT (chưa ghi) duyệt hoặc bỏ duyệt tối đa 20 sản phẩm (cả nhóm biến thể). Chỉ dùng khi người dùng yêu cầu rõ; " +
 			"người dùng phải bấm Xác nhận.",
 		Params: obj([]string{"maSP"}, map[string]*gemini.Schema{"maSP": spKeysSchema(),
 			"duyet": {Type: gemini.TypeBoolean, Description: "true = duyệt (mặc định), false = bỏ duyệt"}}),
 		Allow: spAllowApprove, Run: spProposeApprove})
-	register(toolSpec{Name: "proposeProductDelete", Tabs: []string{"sanpham"}, Show: []string{"sanpham"}, Act: "delete",
+	register(toolSpec{Name: "proposeProductDelete", Tabs: []string{"sanpham"}, Act: "delete",
 		Desc: "ĐỀ XUẤT (chưa ghi) xoá tối đa 20 sản phẩm khỏi danh mục (Admin xoá thật, tài khoản khác gửi yêu cầu xoá cho Admin). " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận.",
 		Params: obj([]string{"maSP"}, map[string]*gemini.Schema{"maSP": spKeysSchema(),
