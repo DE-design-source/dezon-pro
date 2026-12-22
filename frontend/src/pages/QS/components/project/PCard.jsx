@@ -69,8 +69,10 @@ export default function PCard() {
   const stop = e => e.stopPropagation()
   /* Ô chọn dự án đứng ở đầu băng, thay cho tên dự án (tên đang chọn hiện ngay trong ô) */
   /* gõ chữ để tìm, tên xếp A-Z (phiếu IT #77, #78) */
+  /* ô rộng theo tên dự án đang chọn (project.css .qs-pc-ss, có trần), tên dài hơn trần thì rê chuột xem đủ */
+  const curLb = cur ? ((projOptsCached(projects).find(o => o[0] === cur.maDA) || [])[1] || cur.maDA) : ''
   const sel = (
-    <span title="Đổi dự án đang làm việc - gõ tên để tìm" onClick={stop}>
+    <span title={(curLb ? curLb + '\n' : '') + 'Đổi dự án đang làm việc - gõ tên để tìm'} style={{ '--pc-ss-ch': curLb.length }} onClick={stop}>
       <SearchSelect className={folded ? 'qs-pc-ss f' : 'qs-pc-ss'} allLabel={null} value={cur ? cur.maDA : ''}
         options={projOptsCached(projects)} placeholder={projects.length ? 'Chọn dự án - gõ để tìm' : '— Chưa có dự án —'}
         onChange={v => { if (v) selectProject(v) }} />

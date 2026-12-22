@@ -415,3 +415,28 @@
 /* Nhãn duyệt lên kho Dezon (NCC công ty tạo): chờ = finance, từ chối = danger (lý do ở title) */
 .qs-sup-meta .qs-sup-rv{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:6px; font-size:11px; font-weight:600; background:var(--finance-tint); color:var(--finance); flex:none;}
 .qs-sup-meta .qs-sup-rv.no{background:var(--danger-tint); color:var(--danger); cursor:help;}
+
+/* Trang chi tiết nhà cung cấp, đầu trang gọn: nút lùi + logo + tên + nút logo + số liệu trên 1 hàng; tab + tìm + kiểu xem 1 hàng;
+   dải hạng mục 1 hàng, tràn thì nút "+N hạng mục" mở hết. Chỉ đè trong .qs-sup-d (qs-pd-* dùng chung với trang dự án) */
+.qs-sup-d{gap:12px;}
+.qs-sup-d .qs-pd-title{flex-wrap:nowrap; gap:10px; min-width:0;}
+.qs-sup-d .qs-pd-title h1{min-width:0; font-size:22px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.qs-sup-d .qs-pd-title .sum{flex:none; font-size:13px; white-space:nowrap;}
+.qs-sup-d .qs-pd-back.ic, .qs-sup-d .qs-pd-btn.ic{flex:none; width:32px; height:32px; padding:0; justify-content:center;}
+.qs-sup-d .qs-pd-back.ic{border-radius:50%;}
+.qs-sup-d .qs-sup-dlogo{width:40px; height:40px; border-radius:10px;}
+.qs-sup-d .qs-sup-dlogo:has(img){width:64px;}
+.qs-sup-d .qs-sup-dlogo span{font-size:14px;}
+.qs-sup-dbar{display:flex; align-items:center; flex-wrap:wrap; gap:10px;}
+.qs-sup-dbar .qs-pd-tabs{padding:3px;}
+.qs-sup-dbar .qs-pd-tabs button{height:30px; padding:0 12px;}
+.qs-sup-tools{flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:8px;}
+.qs-sup-tools .qs-sup-spq{height:34px;}
+.qs-sup-tools .qs-pd-spv{height:34px;}
+.qs-sup-d .qs-pd-spbar{align-items:flex-start; justify-content:flex-start; gap:8px;}
+.qs-sup-d .qs-pd-nganh{flex:1 1 auto; min-width:0; gap:6px;}
+.qs-sup-d .qs-pd-nganh.fold{max-height:30px; overflow:hidden;}
+.qs-sup-d .qs-pd-nganh button{height:30px; padding:0 12px; border-radius:99px; font-size:13px;}
+.qs-sup-ngmore{flex:none; display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 12px; border:1px solid var(--dash-accent-border); border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); font-family:inherit; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer;}
+.qs-sup-ngmore:hover{border-color:var(--dash-accent);}
+.qs-sup-ngmore:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}

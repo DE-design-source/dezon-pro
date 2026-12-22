@@ -508,6 +508,10 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
   const [xem, setXem] = useState(null)        // SP đang xem thông tin mở rộng (SpModal) trước khi thêm vào dự án
   const { specs, error: specErr } = useSpecs()
   const hms = Object.keys(o.hm).sort((a, b) => o.hm[b] - o.hm[a])
+  /* Dải hạng mục gọn 1 hàng; tràn thì nút "+N" mở hết (ngAn = số chip bị khuất, đo khi đang gọn); đang gọn thì hạng mục đang lọc đứng đầu để không bị khuất */
+  const ngRef = useRef(null)
+  const [ngMo, setNgMo] = useState(false)
+  const [ngAn, setNgAn] = useState(0)
   const [dist, setDist] = useState('')   // lọc tab Sản phẩm theo nhà phân phối (bấm thẻ ở tab Nhà phân phối)
   const qw = qbNorm_(spq).trim().split(/\s+/).filter(Boolean)
   const sp = o.sp.filter(p => (!hm || s_(p.hangMuc) === hm) && (!dist || s_(p.ncc) === dist)
@@ -538,10 +542,20 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
     .filter(t => !off('dsncc', TAB_ITEM[t[0]]))
   const tab = TABS.some(t => t[0] === tab0) ? tab0 : (TABS.length ? TABS[0][0] : '')
   const toDist = d => { if (!spOn) return; setDist(d); setHm(''); setTab('sp') }
+  const ngKey = tab + '|' + hms.join('|')
+  useLayoutEffect(() => {
+    const el = ngRef.current
+    if (!el || ngMo) return undefined
+    const tinh = () => { const bs = [...el.children]; const top = bs.length ? bs[0].offsetTop : 0; setNgAn(bs.filter(b => b.offsetTop > top + 4).length) }
+    tinh()
+    const ro = new ResizeObserver(tinh)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ngMo, ngKey])
   const giaCot = giaOn && o.sp.some(p => !prodGiaHid(p))   // mọi sản phẩm bị ẩn giá: bỏ cả cột Giá
   const bang = giaCot ? undefined : { gridTemplateColumns: '60px minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 110px 76px' }   // bỏ cột Giá
   return (
-    <div className="qs-pd">
+    <div className="qs-pd qs-sup-d">
       {xem && <SpModal tab="dsncc" hidePrice={!giaOn} product={xem} specs={specs} specErr={specErr} canEdit={false} onClose={() => setXem(null)} onEdit={() => {}} />}
       {multiP && (
         <MrootPortal>
@@ -550,32 +564,23 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
           </div>
         </MrootPortal>
       )}
-      <div className="qs-pd-top">
-        <button type="button" className="qs-pd-back" onClick={onBack}><Icon name="arrowLeft" size={16} /> Nhà cung cấp</button>
-      </div>
       <div className="qs-pd-title">
+        <button type="button" className="qs-pd-back ic" title="Về danh sách nhà cung cấp" aria-label="Về danh sách nhà cung cấp" onClick={onBack}><Icon name="arrowLeft" size={16} /></button>
         <div className="qs-sup-dlogo" title="Kéo thả hoặc dán (Ctrl+V) ảnh logo vào đây" {...L.dropProps(o.ten)}>
           {L.logos[o.ten] ? <LogoImg src={mediaUrl(L.logos[o.ten])} alt={'Logo ' + o.ten} ini={<span>{o.ten.slice(0, 2).toUpperCase()}</span>} /> : <span>{o.ten.slice(0, 2).toUpperCase()}</span>}
         </div>
         <h1>{o.ten}</h1>
-        <LogoPick className="qs-pd-btn" onFile={f => L.upload(o.ten, f)}><Icon name="upload" size={14} /> {L.logos[o.ten] ? 'Đổi logo' : 'Thêm logo'}</LogoPick>
-        {L.logos[o.ten] && <button type="button" className="qs-pd-btn" onClick={() => L.remove(o.ten)}><Icon name="x" size={14} /> Xoá logo</button>}
+        <LogoPick className="qs-pd-btn ic" title={(L.logos[o.ten] ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={L.logos[o.ten] ? 'edit' : 'upload'} size={14} /></LogoPick>
+        {L.logos[o.ten] && <button type="button" className="qs-pd-btn ic" title={'Xoá logo ' + o.ten} aria-label={'Xoá logo ' + o.ten} onClick={() => L.remove(o.ten)}><Icon name="x" size={14} /></button>}
         {canEdit && o.taoTay && !o.sp.length && <DeleteSupplierButton ten={o.ten} onDone={onBack} />}
         <span className="sum"><b>{o.sp.length}</b> sản phẩm · <b>{statDone ? projs.length : nErr ? '?' : '…'}</b> dự án đang dùng{giaOn && o.max > 0 ? <> · giá {money(o.min)} – {money(o.max)} đ</> : null}</span>
       </div>
-      <div className="qs-pd-tabs" role="tablist">
-        {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]}{t[2] ? <small>{t[2]}</small> : null}</button>)}
-      </div>
-      {!TABS.length && <div className="qs-pd-empty">Tài khoản chưa được cấp quyền xem mục nào của nhà cung cấp.</div>}
-      {tab === 'sp' && (
-        <div className="qs-pd-sec">
-          <div className="qs-pd-spbar">
-            {hms.length > 1 ? (
-              <div className="qs-pd-nganh">
-                <button type="button" className={!hm ? 'on' : ''} onClick={() => setHm('')}>Tất cả<small>{o.sp.length}</small></button>
-                {hms.map(h => <button type="button" key={h} className={hm === h ? 'on' : ''} onClick={() => setHm(h)}>{h}<small>{o.hm[h]}</small></button>)}
-              </div>
-            ) : <span />}
+      <div className="qs-sup-dbar">
+        <div className="qs-pd-tabs" role="tablist">
+          {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]}{t[2] ? <small>{t[2]}</small> : null}</button>)}
+        </div>
+        {tab === 'sp' && (
+          <div className="qs-sup-tools">
             <label className="qs-sup-spq"><Icon name="search" size={14} />
               <input value={spq} placeholder={'Tìm trong ' + o.sp.length + ' sản phẩm: tên, mã…'} onChange={e => setSpq(e.target.value)} />
               {spq && <button type="button" title="Xoá tìm" onClick={() => setSpq('')}><Icon name="x" size={12} /></button>}
@@ -585,6 +590,20 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
               {SPD_VIEWS.map(v => <button type="button" key={v[0]} className={spv === v[0] ? 'on' : ''} title={'Xem dạng ' + v[1]} onClick={() => setSpv(v[0])}><Icon name={v[2]} size={15} /><span>{v[1]}</span></button>)}
             </div>
           </div>
+        )}
+      </div>
+      {!TABS.length && <div className="qs-pd-empty">Tài khoản chưa được cấp quyền xem mục nào của nhà cung cấp.</div>}
+      {tab === 'sp' && (
+        <div className="qs-pd-sec">
+          {hms.length > 1 && (
+            <div className="qs-pd-spbar">
+              <div ref={ngRef} className={'qs-pd-nganh' + (ngMo ? '' : ' fold')}>
+                <button type="button" className={!hm ? 'on' : ''} onClick={() => setHm('')}>Tất cả<small>{o.sp.length}</small></button>
+                {(ngMo || !hm ? hms : [hm, ...hms.filter(h => h !== hm)]).map(h => <button type="button" key={h} className={hm === h ? 'on' : ''} onClick={() => setHm(h)}>{h}<small>{o.hm[h]}</small></button>)}
+              </div>
+              {(ngMo || ngAn > 0) && <button type="button" className="qs-sup-ngmore" aria-expanded={ngMo} onClick={() => setNgMo(v => !v)}>{ngMo ? 'Thu gọn' : '+' + ngAn + ' hạng mục'}<Icon name={ngMo ? 'chevronUp' : 'chevronDown'} size={13} /></button>}
+            </div>
+          )}
           {!o.sp.length ? <div className="qs-pd-empty">Chưa có sản phẩm. Sản phẩm có thương hiệu "{o.ten}" ở Danh sách sản phẩm sẽ hiện ở đây.</div>
             : !sp.length ? <div className="qs-pd-empty">{spq ? <>Không có sản phẩm khớp "{spq}".</> : 'Không có sản phẩm khớp bộ lọc.'}</div> : spv === 'table' ? (
             <div className="qs-pd-sp">

@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-12-21 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-22 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -110,6 +110,7 @@
 | [N61](#n61) | Dezon Pro duyệt SP + NCC của công ty con ở trang Yêu cầu, duyệt xong đưa vào kho Dezon | 🟡 | [N61](#n61) (còn thử trình duyệt, migration 0100 production) |
 | [N62](#n62) | Tạo tài khoản nhà cung cấp ở Quản trị Dezon Pro, tạo xong nhập sản phẩm ngay | 🟡 | [N62](#n62): deploy + migration 0104 |
 | [N63](#n63) | Duyệt dự án của công ty lên Danh sách dự án, duyệt xong mọi công ty xem được (không có khách hàng và giá) | 🟡 | [N63](#n63): deploy |
+| [N64](#n64) | Tăng tốc tải trang: tách mỗi trang một gói JS, tải khi mở | 🟡 | [N64](#n64): deploy |
 | [N6](#xong-n6) | Kinh doanh, Quản lý thiết kế, Quản lý dự án chạy dữ liệu thật (API Go + PostgreSQL), liên kết với nhau | 🟡 | [N6](#n6): thử trên dữ liệu thật, phần còn dữ liệu mẫu |
 | [N8](#xong-n8) | Chat realtime MVP: đăng nhập số điện thoại + OTP, danh bạ, kết bạn, chat 1-1 / nhóm, đã gửi / đã nhận / đã xem, online, đang soạn tin, push | 🟡 | [N8](#n8): thấy thông báo push trên Chrome thường, người dùng thử, triển khai production; [N8.1](#n8-1) SMS thật, [N8.2](#n8-2) FCM / APNs, [N8.3](#n8-3) giai đoạn 2-3 (giai đoạn 2 đã code: tệp, trả lời / chuyển tiếp / thu hồi / sửa, reaction, tìm kiếm, đa thiết bị + QR - còn thử trên trình duyệt; còn gọi, E2E), [N8.4](#n8-4) đăng nhập / kết bạn bằng email, [N8.5](#n8-5) chat nhóm nâng cao (đã code, còn thử trên trình duyệt) |
 
@@ -206,6 +207,7 @@
 | <a id="n61"></a>N61 | Dezon Pro duyệt SP + NCC của công ty con ở trang Yêu cầu, duyệt xong đưa vào kho Dezon: công ty không phải công ty chính nhập sản phẩm (Chưa duyệt) / tạo nhà cung cấp (Chờ duyệt, vẫn hiện trong công ty kèm nhãn Chờ duyệt / Từ chối + lý do); chỉ super duyệt / từ chối ở Cài đặt > QS PRO > Yêu cầu (2 khối mới "Sản phẩm chờ duyệt", "Nhà cung cấp chờ duyệt", lưới Tất cả công ty), admin / nhân viên công ty con chỉ xem; công ty chính giữ luật duyệt cũ. Duyệt = chép sang công ty chính (kho Dezon, theo Chia sẻ Dezon), bản gốc giữ nguyên, lần duyệt sau cập nhật đúng bản chép (bảng `dezon_reviews`, migration 0100); bỏ duyệt SP gỡ bản chép; công ty con sửa lại -> về Chờ duyệt; công ty con không thấy SP của mình 2 lần. Còn: thử trình duyệt, migration 0100 production | User + Admin | 🟡 |
 | <a id="n62"></a>N62 | Tạo tài khoản nhà cung cấp ở Cài đặt > Quản trị Dezon Pro (2026-12-21, chỉ super): mục mới gồm biểu mẫu tạo + danh sách nhà cung cấp (số sản phẩm, số chờ duyệt, tài khoản). Mỗi nhà cung cấp = một công ty riêng loại `ncc`, dùng được ngay, kho sản phẩm riêng bắt đầu trống (không chép sản phẩm Dezon), kèm tài khoản admin; tạo xong super nhập sản phẩm bằng tab Nhập dữ liệu của QS khi "Xem như công ty" đó, sản phẩm Chưa duyệt, lên kho Dezon khi super duyệt ([N61](#n61)). API `GET` / `POST /api/v1/supplier-accounts`, tạo tài khoản không cần migration. Khi tạo (hoặc sửa sau) super chỉ định được tên nhà cung cấp ghi trên sản phẩm kho Dezon cho TỪNG TÀI KHOẢN: đúng tài khoản đó thấy ngay các sản phẩm này, chỉ xem, không sao chép, tài khoản khác cùng công ty không thấy theo (`PUT /supplier-accounts/:id/accounts/:userId/suppliers`, bảng `user_dezon_suppliers`, migration 0104; trước đó 0102 lưu theo cả công ty). Nút Khoá chặn đăng nhập của cả nhà cung cấp. Đã thử trình duyệt ở local (tạo, nhập form + Excel, khoá / mở, sáng + tối); phần chỉ định theo tài khoản (2026-12-21) chờ kiểm. Còn: deploy + migration 0104 | Admin | 🟡 |
 | <a id="n63"></a>N63 | Dự án của công ty phải được Dezon Pro (super) duyệt mới lên Danh sách dự án: công ty bấm "Gửi duyệt" ở Bảng điều khiển, duyệt xong mọi công ty xem được (chỉ xem, không có khách hàng và giá), dự án của công ty chính được miễn, dự án cũ chưa duyệt vẫn nguyên ở Bảng điều khiển (bảng `dezon_reviews` loại `da`, migration 0103; quy trình [QT-19](flows/QT-19-duyet-du-an-len-danh-sach.md)). 2026-12-21: đã chạy và thử ở local (API + trình duyệt). Còn: deploy (migration 0103) | Toàn hệ thống | 🟡 |
+| <a id="n64"></a>N64 | Tăng tốc tải trang: mỗi trang là một gói JS riêng, chỉ tải khi mở (`React.lazy` trong `frontend/src/App.jsx`), lúc rảnh tải trước các trang còn lại, gói trang cũ mất sau deploy thì tự tải lại một lần; CSS vẫn nạp từ đầu đúng thứ tự cũ (`assets/styles/pageStyles.js`, build ra CSS giống hệt bản cũ). Gói JS đầu 4,49 MB còn 0,47 MB (nén 1,40 MB còn 161 KB). 2026-12-22: đã build và thử ở local. Còn: deploy | Toàn hệ thống | 🟡 |
 ### 2.3 Cần credential 🔑
 
 | Mã | Tính năng | App | Trạng thái |
@@ -235,7 +237,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N64`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N65`), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 

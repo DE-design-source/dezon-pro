@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import PageGuard from './PageGuard'
@@ -13,7 +14,7 @@ export default function AppShell() {
       <Sidebar />
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <ViewAsBanner />
-        <PageGuard inline><Outlet /></PageGuard>
+        <PageGuard inline><Suspense fallback={null}><Outlet /></Suspense></PageGuard>
       </div>
       <BugReportHost />
       <CaptureHost />

@@ -1410,7 +1410,7 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
    chân tin: chip công cụ đã tra · máy · giờ · nút sao chép | chip gợi ý viên | ô nhập tự cao, focus viền accent + vòng tint */
 .qs-ai-head{min-height:48px; padding:8px 8px 8px 12px; gap:10px;}
 .qs-ai-logo{flex:none; width:30px; height:30px; border-radius:8px; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
-.qs-ai-title{min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.25;}
+.qs-ai-title{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.25;}
 .qs-ai-title h4{margin:0; font-size:var(--t-lg); font-weight:700; color:var(--text);}
 .qs-ai-title span{font-size:var(--t-xs); color:var(--text-muted); overflow-wrap:anywhere;}
 .qs-ai-newchat{margin-left:auto; flex:none; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:var(--t-xs); font-weight:600; cursor:pointer;}
@@ -1624,8 +1624,10 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-topic-card{padding:0; border:0; border-radius:0; background:none;}
 .qs-ai-suggest-list{display:flex; flex-direction:column; gap:6px;}
 .qs-ai-suggest-list .qs-ai-suggest-chip{width:100%; justify-content:flex-start; padding:8px 12px; border-radius:10px; background:var(--dash-soft); color:var(--text); font-size:var(--t-xs); font-weight:500;}
-.qs-ai-tools-row{display:flex; flex-wrap:wrap; gap:6px; padding-top:12px; border-top:1px solid var(--border);}
-.qs-ai-tools-row .qs-ai-chip{flex:1 1 auto; min-height:30px; padding:5px 10px; justify-content:center; font-size:var(--t-xs); color:var(--text-muted);}
+/* Công cụ: lưới 2 cột đều nhau, mọi nút cùng cao; số nút lẻ thì nút cuối trải hết hàng */
+.qs-ai-tools-row{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; align-content:start; gap:6px; padding-top:12px; border-top:1px solid var(--border);}
+.qs-ai-tools-row .qs-ai-chip{flex:none; height:auto; min-height:34px; padding:6px 8px; gap:6px; justify-content:center; text-align:center; font-size:var(--t-xs); color:var(--text-muted);}
+.qs-ai-tools-row > :last-child:nth-child(odd){grid-column:1 / -1;}
 
 .qs-ai-log{gap:16px;}
 .qs-ai-urow{max-width:86%; gap:0;}
