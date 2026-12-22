@@ -321,8 +321,8 @@ func init() {
 		Params: obj([]string{"ma"}, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
 			"ma":          str("Khoá sản phẩm dạng sp:... (ưu tiên khi nhiều biến thể trùng mã), mã sản phẩm hoặc tên đầy đủ"),
-			"soLuong":     {Type: gemini.TypeNumber, Description: "Số lượng (mặc định 1)"},
-			"tang":        str("Tầng; trống = chưa phân tầng"),
+			"soLuong":     {Type: gemini.TypeNumber, Description: "Số lượng dương (> 0, hỗ trợ số thập phân, mặc định 1)"},
+			"tang":        str("Tầng; trống hoặc \"Chưa phân tầng\" = chưa phân tầng"),
 			"nhom":        str("Mã hạng mục đặt dòng; trống = theo ngành của sản phẩm"),
 		}),
 		Run: proposeAddProduct})
@@ -502,12 +502,12 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 	sl := 1.0
 	if v, ok := args["soLuong"]; ok && v != nil {
 		n, ok := num(v)
-		if !ok || n < 1 {
-			return errRes("Số lượng không hợp lệ (tối thiểu 1)"), nil
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) || n <= 0 {
+			return errRes("Số lượng không hợp lệ (phải lớn hơn 0)"), nil
 		}
-		sl = float64(int(n + 0.5)) // như addProdSl_: làm tròn, >= 1
+		sl = math.Round(n*10000) / 10000
 	}
-	tang := argStr(args, "tang")
+	tang := normTang(argStr(args, "tang"))
 	if utf8.RuneCountInString(tang) > maxStr {
 		return errRes("Tên tầng quá dài"), nil
 	}
