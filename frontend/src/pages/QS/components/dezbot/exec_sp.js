@@ -14,6 +14,9 @@ import { LY_DO_MAX } from '../admin/adminUtil'
 
 const errMsg = e => String((e && e.message) || e || '')
 const spOf = key => (getState().products || []).find(p => spKey_(p) === String(key || '')) || null
+async function ensureSpLoaded(keys) {
+  if ((keys || []).some(k => !spOf(k))) await reloadProducts()
+}
 const goneRes = ten => staleRes('Sản phẩm "' + (ten || '?') + '" không còn trong danh mục kể từ lúc đề xuất nên chưa ghi gì')
 const noPerm = (action, vn) => (qsCan('sanpham', action) ? '' : 'Bạn chưa được cấp quyền ' + vn + ' ở QS > Danh sách sản phẩm')
 
@@ -29,6 +32,7 @@ registerExecutor('sp.sua', async t => {
   const deny = noPerm('edit', 'Sửa')
   if (deny) return { ok: false, n: 0, error: deny }
   const edits = t.edits || []
+  await ensureSpLoaded(edits.map(e => e && e.key))
   for (const e of edits) {
     const p = spOf(e.key)
     if (!p) return goneRes(e.ten)
@@ -62,6 +66,7 @@ registerExecutor('sp.sua', async t => {
 
 registerExecutor('sp.duyet', async (t, c) => {
   const items = t.items || [], approve = t.approve !== false
+  await ensureSpLoaded(items.map(it => it && it.key))
   const all = getState().products || []
   /* xác nhận từng phần: biến thể cùng nhóm nằm ở dòng KHÁC chưa chọn của thẻ thì không duyệt kèm (người dùng đã bỏ chọn) */
   const chon = new Set(items.map(it => String(it.key)))

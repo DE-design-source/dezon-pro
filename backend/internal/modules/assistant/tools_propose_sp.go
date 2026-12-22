@@ -443,6 +443,7 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		pr.warn(w)
 	}
 	var edits []any
+	hasApproved := false
 	for _, p := range ps {
 		ten, ma := spLabel(p, dn)
 		lb := ma
@@ -471,6 +472,9 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		if len(fs) == 0 {
 			continue
 		}
+		if p.Val("daDuyet") == true {
+			hasApproved = true
+		}
 		pr.target(ten, ma, spAttrs(ctx, t, p, dn)...)
 		for _, c := range chs {
 			pr.change(lb, c.f.key, c.f.nhan, c.truoc, c.sau)
@@ -485,8 +489,8 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		names[i] = strings.ToLower(w.f.nhan)
 	}
 	pr.tieuDe = "Sửa " + strings.Join(names, ", ") + " của " + jsval.ToString(float64(len(edits))) + " sản phẩm"
-	if pr.hasPrice() {
-		pr.warn("Sửa giá: sản phẩm đang duyệt sẽ phải duyệt lại")
+	if hasApproved || pr.hasPrice() {
+		pr.warn("Sửa thông tin / giá: sản phẩm đang duyệt sẽ phải duyệt lại")
 	}
 	return spOffer(t, pr.exec(omap.Of("edits", edits)), amb)
 }
