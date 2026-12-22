@@ -30,6 +30,7 @@ registerExecutor('mh.sua', async (t, c) => {
     if (!ks.length || ks.some(k => !FIELDS[k])) return fail('Đề xuất có trường giao diện không hỗ trợ nên chưa ghi gì')
     const l = lineOf_(e.lineId)
     if (!l) return staleRes('Dòng đã bị xoá kể từ lúc đề xuất nên chưa ghi gì')
+    if (l._pending) return staleRes('Có dòng vừa thêm đang lưu nên chưa ghi gì, thử lại sau 1-2 giây')
     const ex = l.extra || {}
     if (Object.keys(e.truoc || {}).some(k => !FIELDS[k] || !sameVal(FIELDS[k].extra ? ex[k] : l[k], e.truoc[k]))) return staleRes()
     if (mhAn_(l) && ks.some(k => FIELDS[k].pct)) return fail('Dòng ' + (l.ten || '') + ' bị ẩn giá theo người tạo nên không sửa được % (chưa ghi gì)')
