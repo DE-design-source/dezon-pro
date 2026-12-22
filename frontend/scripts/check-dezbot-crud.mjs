@@ -610,8 +610,11 @@ async function runReproTests() {
 
     ['BUG-GEN-03', 'Dezbot.jsx không huỷ nhầm thẻ danh mục sản phẩm khi đổi dự án', async () => {
       const src = readFileSync(resolve(__dirname, '../src/pages/QS/components/Dezbot.jsx'), 'utf8')
+      const isProjDecl = src.match(/const isProjProp\s*=.*/)?.[0] || ''
       const expireLine = src.match(/function expireAll[\s\S]*?\n  \}/)?.[0] || ''
-      assert.match(expireLine, /nhom\s*(!==|===)\s*['"]sp['"]|maDA/, `BUG-GEN-03: expireAll không loại trừ thẻ danh mục sản phẩm (nhom === 'sp') khi đổi dự án:\n${expireLine}`)
+      const guardsInline = /nhom\s*(!==|===)\s*['"]sp['"]/.test(expireLine)
+      const guardsHelper = /isProjProp\(p\)/.test(expireLine) && /nhom\s*!==\s*['"]sp['"]/.test(isProjDecl)
+      assert.ok(guardsInline || guardsHelper, `BUG-GEN-03: expireAll không loại trừ thẻ danh mục sản phẩm (nhom === 'sp') khi đổi dự án:\n${isProjDecl}\n${expireLine}`)
     }],
 
     ['BUG-DEL-04', 'qsGuard.deleteLines chặn xoá dòng thuộc hạng mục bị ẩn (CatRules)', async () => {

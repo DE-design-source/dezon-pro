@@ -33,6 +33,8 @@ const ACT_MAX_DT = 8
 /* số dòng đã ghi của thẻ nhiều đối tượng; câu hết hiệu lực / huỷ khi đã ghi một phần không nói "không ghi gì" */
 const soXong = x => Object.values((x && x.rows) || {}).filter(r => r && r.st === 'xong').length
 const restMsg = (msg, x) => (soXong(x) ? msg.replace('không ghi gì', 'phần còn lại không ghi') : msg)
+/* thẻ thuộc danh mục công ty (nhom === 'sp') không bị hết hạn khi đổi dự án */
+const isProjProp = p => !!(p && p.nhom !== 'sp')
 
 export function loadAiPanelWidth() {
   try {
@@ -255,11 +257,11 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     } catch { qsToast('Không sao chép được, hãy bôi đen rồi sao chép') }
   }
 
-  /* Thẻ chưa xác nhận -> hết hiệu lực (đổi dự án); thẻ nhiều đối tượng giữ nhãn các dòng đã ghi */
+  /* Thẻ chưa xác nhận -> hết hiệu lực (đổi dự án); giữ nguyên thẻ danh mục sản phẩm (nhom === 'sp') */
   function expireAll(msg) {
     setPst(prev => {
       const out = { ...prev }
-      messages.forEach(m => (m.props || []).forEach(p => { if (!out[p.id] || out[p.id].st === 'cho') out[p.id] = { ...(out[p.id] || {}), st: 'het', msg: restMsg(msg, out[p.id]) } }))
+      messages.forEach(m => (m.props || []).forEach(p => { if (isProjProp(p) && (!out[p.id] || out[p.id].st === 'cho')) out[p.id] = { ...(out[p.id] || {}), st: 'het', msg: restMsg(msg, out[p.id]) } }))
       return out
     })
   }
@@ -327,7 +329,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
       const st = getState()
       const ma = st.cur ? st.cur.maDA : ''
       if (Date.now() > p._exp) { upd(cur => ({ ...cur, st: 'het', msg: restMsg(MSG_QUA_HAN, cur) })); return }
-      if ((p._maDA || '') !== ma) { upd(cur => ({ ...cur, st: 'het', msg: restMsg('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì', cur) })); return }
+      if (isProjProp(p) && (p._maDA || '') !== ma) { upd(cur => ({ ...cur, st: 'het', msg: restMsg('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì', cur) })); return }
       if (part) setRows({ st: 'dang' }); else set({ st: 'dang' })
       const r = await runProposal(p, { maDA: ma, tab: st.tab || '' }, part || undefined)
       if (r.ok) {
@@ -419,7 +421,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         if (my !== reqSeq.current) return
         const x = r || {}
         const exp = Date.now() + PROP_TTL
-        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: isProjProp(p) ? (curMa || '') : '' }))
         setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', engine: x.engine, remaining: x.remaining, spellcheck: x.spellcheck || null, props, at: new Date() }])
         if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
       })
@@ -460,7 +462,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         if (my !== reqSeq.current) return
         const x = r || {}
         const exp = Date.now() + PROP_TTL
-        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: curMa || '' }))
+        const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: exp, _maDA: isProjProp(p) ? (curMa || '') : '' }))
         const products = (Array.isArray(x.products) ? x.products : []).filter(p => p && p.key)
         const charts = (Array.isArray(x.charts) ? x.charts : []).filter(
           c => c && c.type && Array.isArray(c.labels) && c.labels.length > 0 && Array.isArray(c.series) && c.series.length > 0,
