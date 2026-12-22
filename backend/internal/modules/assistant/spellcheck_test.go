@@ -106,11 +106,11 @@ func TestReadExcelForSpellcheck(t *testing.T) {
 		}
 	})
 
-	t.Run("file BOQ ADES thật ở tmp nếu có", func(t *testing.T) {
-		samplePath := filepath.Join("..", "..", "..", "..", "tmp", "26.09.17_ADES-DECOX-MS.YẾN SYCAMORE_BOQ-2 OPTIONS.xlsx")
+	t.Run("file BOQ ADES giả lập trong testdata", func(t *testing.T) {
+		samplePath := filepath.Join("testdata", "ades_boq_synthetic.xlsx")
 		raw, err := os.ReadFile(samplePath)
 		if err != nil {
-			t.Skip("không có file mẫu ADES trong tmp")
+			t.Fatalf("read synthetic ADES fixture: %v", err)
 		}
 		wb, err := readExcelForSpellcheck(filepath.Base(samplePath), raw)
 		if err != nil {
@@ -121,6 +121,9 @@ func TestReadExcelForSpellcheck(t *testing.T) {
 		}
 		if len(wb.SkippedHidden) != 2 {
 			t.Fatalf("expected 2 hidden sheets skipped, got %v", wb.SkippedHidden)
+		}
+		if wb.Sheets[0].Name != "Op 1" || wb.Sheets[1].Name != "Op 2" {
+			t.Fatalf("expected Op 1 and Op 2, got %q and %q", wb.Sheets[0].Name, wb.Sheets[1].Name)
 		}
 		for _, r := range wb.Sheets[0].Rows {
 			if r.RowNum >= 13 && (r.Cells["E"] != "" || r.Cells["F"] != "") {
@@ -315,11 +318,11 @@ func TestSpellcheckExcelServiceAndAuth(t *testing.T) {
 	})
 }
 
-func TestExtractionRules_ADESRealFile(t *testing.T) {
-	samplePath := filepath.Join("..", "..", "..", "..", "tmp", "26.09.17_ADES-DECOX-MS.YẾN SYCAMORE_BOQ-2 OPTIONS.xlsx")
+func TestExtractionRules_ADESSyntheticFile(t *testing.T) {
+	samplePath := filepath.Join("testdata", "ades_boq_synthetic.xlsx")
 	raw, err := os.ReadFile(samplePath)
 	if err != nil {
-		t.Skip("không có file mẫu ADES trong tmp")
+		t.Fatalf("read synthetic ADES fixture: %v", err)
 	}
 	wb, err := readExcelForSpellcheck(filepath.Base(samplePath), raw)
 	if err != nil {
@@ -339,7 +342,7 @@ func TestExtractionRules_ADESRealFile(t *testing.T) {
 		t.Fatalf("sample missing header R12 or stop marker R31:\n%s", sample)
 	}
 
-	// 2. Hai sheet cùng chữ ký tiêu đề -> tái sử dụng 1 quy tắc (chỉ 1 lần gọi AI)
+	// 2. Hai sheet cùng chữ ký tiêu đề, cho phép tái sử dụng quy tắc.
 	sig0, sig1 := sheetHeaderSig(wb.Sheets[0]), sheetHeaderSig(wb.Sheets[1])
 	if sig0 == "" || sig0 != sig1 {
 		t.Fatalf("expected matching header signatures, got %q vs %q", sig0, sig1)
@@ -412,8 +415,13 @@ func TestExtractionRules_ADESRealFile(t *testing.T) {
 			found10w3k = &m75[i]
 		}
 	}
-	if found10w3k == nil || len(found10w3k.Sources) < 4 {
+	if found10w3k == nil || len(found10w3k.Sources) != 4 {
 		t.Fatalf("expected M7512A 10W 3000K merged across Op 1/Op 2 rows 17 & 18, got %+v", found10w3k)
+	}
+	for _, source := range []string{"Op 1 · dòng 17", "Op 1 · dòng 18", "Op 2 · dòng 17", "Op 2 · dòng 18"} {
+		if !containsStr(found10w3k.Sources, source) {
+			t.Errorf("expected merged source %q, got %v", source, found10w3k.Sources)
+		}
 	}
 
 	// RW13506-02 phải giữ nguyên văn Unicode NFD "Gắn tường ,  IP65, white"
@@ -434,6 +442,9 @@ func TestExtractionRules_ADESRealFile(t *testing.T) {
 	// Kawasan CẢM BIẾN: ma rỗng, ten = "CẢM BIẾN"
 	foundCamBien := false
 	for _, p := range dedup {
+		if p.Row >= 31 {
+			t.Fatalf("stopKeyword failed, extracted product at or after summary row: %+v", p)
+		}
 		if p.ThuongHieu == "Kawasan" && p.Ten == "CẢM BIẾN" && p.Ma == "" {
 			foundCamBien = true
 		}
