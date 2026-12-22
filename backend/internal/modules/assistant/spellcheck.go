@@ -278,6 +278,17 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 			"diffs", diffsToAny(it.Diffs),
 		))
 	}
+	refList := make([]any, 0, len(outcome.Reference))
+	for _, it := range outcome.Reference {
+		refList = append(refList, omap.Of(
+			"key", it.Key,
+			"ma", clip(it.Ma, maxStr),
+			"ten", clip(it.Ten, maxStr),
+			"spChung", it.SpChung,
+			"sources", sourcesToAny(it.Excel.Sources),
+			"diffs", diffsToAny(it.Diffs),
+		))
+	}
 	fuzzyList := make([]any, 0, len(outcome.Fuzzy))
 	for _, it := range outcome.Fuzzy {
 		fuzzyList = append(fuzzyList, omap.Of(
@@ -336,6 +347,7 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 		"extracted", float64(outcome.Extracted),
 		"matchedClean", float64(outcome.MatchedClean),
 		"withErrors", float64(len(outcome.Errors)),
+		"reference", float64(len(outcome.Reference)),
 		"spellErrors", float64(nSpell),
 		"formatErrors", float64(nFmt),
 		"contentErrors", float64(nContent),
@@ -359,6 +371,7 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 			"fileName", clip(in.FileName, 160),
 			"summary", summary,
 			"errors", errList,
+			"reference", refList,
 			"fuzzy", fuzzyList,
 			"multiVariant", multiList,
 			"missing", missList,
@@ -475,6 +488,11 @@ func buildSpellcheckReply(fileName string, out *spellcheckOutcome, nSpell, nFmt,
 	b.WriteString("** khớp chuẩn, **")
 	b.WriteString(strconv.Itoa(len(out.Errors)))
 	b.WriteString("** có sai lệch.")
+	if len(out.Reference) > 0 {
+		b.WriteString(" **")
+		b.WriteString(strconv.Itoa(len(out.Reference)))
+		b.WriteString("** cần đối chiếu thông số tham khảo.")
+	}
 	if nProps > 0 {
 		b.WriteString(" Chọn dòng và bấm **Sửa** hoặc **Áp dụng đã chọn** ngay trên thẻ bên dưới.")
 	} else if out.Extracted == 0 {

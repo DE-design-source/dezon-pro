@@ -733,3 +733,197 @@ func TestExtractionRules_EdgeCases(t *testing.T) {
 		}
 	})
 }
+
+func TestSpellcheckRescanFixes(t *testing.T) {
+	t.Run("chuẩn hoá kích thước và bảo hành", func(t *testing.T) {
+		dimCases := []struct {
+			db, ex   string
+			wantDiff bool
+		}{
+			{"Ø114×H105mm", "Ø114*105mm", false},
+			{"Ø85×H94mm", "Ø85*H94mm", false},
+			{"Ø114×H105mm", "Ø114*105", false},
+			{"L600 × W600 × H35mm", "600*600*35mm", false},
+			{"600x1200cm", "600x1200mm", true},
+			{"Ø114×H105mm", "Ø114*115mm", true},
+		}
+		for _, tc := range dimCases {
+			got, _ := classifyDimensionDiff(tc.db, tc.ex)
+			if got != tc.wantDiff {
+				t.Errorf("classifyDimensionDiff(%q, %q) = %v, want %v", tc.db, tc.ex, got, tc.wantDiff)
+			}
+		}
+
+		warCases := []struct {
+			db, ex   string
+			wantDiff bool
+		}{
+			{"3 năm", "3 năm.", false},
+			{"3 năm", "36 tháng", false},
+			{"3 năm", "3", false},
+			{"3 năm", "2 năm", true},
+			{"3 năm", "3 năm (nguồn 2 năm)", true},
+		}
+		for _, tc := range warCases {
+			got, _ := classifyWarrantyDiff(tc.db, tc.ex)
+			if got != tc.wantDiff {
+				t.Errorf("classifyWarrantyDiff(%q, %q) = %v, want %v", tc.db, tc.ex, got, tc.wantDiff)
+			}
+		}
+	})
+
+	t.Run("phân tách Errors và Reference sau khi sửa xong lỗi text", func(t *testing.T) {
+		dbRows := []any{
+			omap.Of("recordId", "1", "ma", "M9515A", "ten", "Đèn âm trần", "thuongHieu", "ADES",
+				"kichThuocVS", "Ø114×H105mm", "baoHanh", "3 năm",
+				"raw", omap.Of("ma_sp", "M9515A", "ten_sp", "Đèn âm trần", "thuong_hieu", "ADES", "bao_hanh_nam", "3")),
+			omap.Of("recordId", "2", "ma", "H7507C", "ten", "Đèn rọi", "thuongHieu", "ADES",
+				"gocChieu", "15°/24°",
+				"raw", omap.Of("ma_sp", "H7507C", "ten_sp", "Đèn rọi", "thuong_hieu", "ADES", "goc_chieu_deg", "15/24")),
+			omap.Of("recordId", "3", "ma", "B3801S", "ten", "Đèn cầu thang cu", "thuongHieu", "ADES",
+				"gocChieu", "15°/24°",
+				"raw", omap.Of("ma_sp", "B3801S", "ten_sp", "Đèn cầu thang cu", "thuong_hieu", "ADES", "goc_chieu_deg", "15/24")),
+		}
+		items := []excelProduct{
+			{Ma: "M9515A", Ten: "Đèn âm trần", ThuongHieu: "ADES", KichThuoc: "Ø114*105mm", BaoHanh: "3 năm."},
+			{Ma: "H7507C", Ten: "Đèn rọi", ThuongHieu: "ADES", GocChieu: "15°/24°, xoay 360°"},
+			{Ma: "B3801S", Ten: "Đèn cầu thang chuẩn", ThuongHieu: "ADES", GocChieu: "15°/24°, xoay 360°"},
+		}
+		svc := New(Deps{Access: &fakeAccess{}})
+		tr := &turn{s: svc, a: staff}
+		tr.init(svc)
+		out := matchAndDiffProducts(ctxCo(), tr, items, dbRows, spDeny{})
+		if out.MatchedClean != 1 {
+			t.Fatalf("expected 1 clean match (M9515A), got %d", out.MatchedClean)
+		}
+		if len(out.Reference) != 1 || out.Reference[0].Ma != "H7507C" {
+			t.Fatalf("expected H7507C in Reference, got %+v", out.Reference)
+		}
+		if len(out.Errors) != 1 || out.Errors[0].Ma != "B3801S" {
+			t.Fatalf("expected B3801S in Errors, got %+v", out.Errors)
+		}
+		if len(out.Errors[0].Diffs) != 2 || !out.Errors[0].Diffs[0].Editable || out.Errors[0].Diffs[1].Editable {
+			t.Fatalf("expected editable diff sorted before reference diff, got %+v", out.Errors[0].Diffs)
+		}
+
+		// Kiểm tra mức SpellcheckExcel: summary.reference=1, summary.withErrors=0, không tạo proposal
+		f := excelize.NewFile()
+		defer func() { _ = f.Close() }()
+		f.SetSheetName("Sheet1", "BOQ")
+		_ = f.SetCellValue("BOQ", "A1", "Mã SP")
+		_ = f.SetCellValue("BOQ", "B1", "Tên\nMã SP")
+		_ = f.SetCellValue("BOQ", "C1", "Góc chiếu")
+		_ = f.SetCellValue("BOQ", "A2", "H7507C")
+		_ = f.SetCellValue("BOQ", "B2", "Đèn rọi")
+		_ = f.SetCellValue("BOQ", "C2", "15°/24°, xoay 360°")
+		var buf bytes.Buffer
+		if err := f.Write(&buf); err != nil {
+			t.Fatalf("write xlsx failed: %v", err)
+		}
+		ruleJSON := `{"skipSheet":false,"headerRow":1,"dataStartRow":2,"columns":[
+			{"col":"A","field":"ma","mode":"direct"},
+			{"col":"B","field":"ten","mode":"direct"},
+			{"col":"C","field":"gocChieu","mode":"direct"}
+		]}`
+		data := &spellSpData{fakeData: &fakeData{products: dbRows[1:2]}, canEdit: true}
+		ai := &fakeAI{script: []*gemini.Reply{say(ruleJSON)}}
+		svcAPI := New(Deps{Access: &fakeAccess{}, Products: data, AI: ai, Now: (&clock{}).now})
+		res, err := svcAPI.SpellcheckExcel(ctxCo(), staff, SpellcheckInput{FileName: "ref.xlsx", Data: buf.Bytes()})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		sc := jsval.AsMap(res.Val("spellcheck"))
+		sum := jsval.AsMap(sc.Val("summary"))
+		if sum.Val("reference") != float64(1) || sum.Val("withErrors") != float64(0) {
+			t.Fatalf("expected summary reference=1 withErrors=0, got ref=%v err=%v", sum.Val("reference"), sum.Val("withErrors"))
+		}
+		if len(jsval.AsArray(sc.Val("reference"))) != 1 {
+			t.Fatalf("expected 1 reference item in payload, got %+v", sc.Val("reference"))
+		}
+		if len(jsval.AsArray(res.Val("proposals"))) != 0 {
+			t.Fatalf("expected 0 proposals for reference-only product, got %d", len(jsval.AsArray(res.Val("proposals"))))
+		}
+		if !strings.Contains(jsval.S(res.Val("reply")), "thông số tham khảo") {
+			t.Fatalf("expected reply to mention reference count, got %q", jsval.S(res.Val("reply")))
+		}
+	})
+
+	t.Run("bọc an toàn ô 1 dòng mã SP cho mode line và splitFirstRest singleTo first", func(t *testing.T) {
+		sh := excelSheetData{
+			Name:       "BOQ",
+			ColLetters: []string{"D", "G"},
+			Rows: []excelRowData{
+				{RowNum: 12, Cells: map[string]string{"D": "Tên\nMã SP", "G": "Tên"}},
+				{RowNum: 13, Cells: map[string]string{"D": "Mars\nM9515A", "G": "Đèn Mars"}},
+				{RowNum: 14, Cells: map[string]string{"D": "RW13506-02", "G": "Đèn tường"}},
+				{RowNum: 15, Cells: map[string]string{"D": "CLS42010", "G": "Đèn ray"}},
+				{RowNum: 16, Cells: map[string]string{"D": "V1616", "G": "Thanh nhôm V"}},
+				{RowNum: 17, Cells: map[string]string{"D": "U1307", "G": "Thanh nhôm U"}},
+				{RowNum: 18, Cells: map[string]string{"D": "Element\n 60/220-\n240/24 G2", "G": "Nguồn LED"}},
+				{RowNum: 19, Cells: map[string]string{"D": "CẢM BIẾN", "G": ""}},
+			},
+		}
+
+		// Case 1: AI sinh 2 rule mode "line" (lineIndex:0 -> dongSanPham, lineIndex:1 -> ma)
+		lineSpec, err := parseExtractionSpec(`{
+			"headerRow": 12, "dataStartRow": 13,
+			"columns": [
+				{"col": "D", "field": "dongSanPham", "mode": "line", "lineIndex": 0},
+				{"col": "D", "field": "ma", "mode": "line", "lineIndex": 1},
+				{"col": "G", "field": "ten", "mode": "direct"}
+			]
+		}`)
+		if err != nil {
+			t.Fatalf("parse lineSpec failed: %v", err)
+		}
+		gotLine := applyExtractionSpec(sh, lineSpec, nil)
+		byRow := map[int]excelProduct{}
+		for _, p := range gotLine {
+			byRow[p.Row] = p
+		}
+		if byRow[13].DongSanPham != "Mars" || byRow[13].Ma != "M9515A" {
+			t.Fatalf("row 13 unexpected: %+v", byRow[13])
+		}
+		for _, tc := range []struct {
+			row int
+			ma  string
+		}{{14, "RW13506-02"}, {15, "CLS42010"}, {16, "V1616"}, {17, "U1307"}} {
+			p := byRow[tc.row]
+			if p.Ma != tc.ma || p.DongSanPham != "" {
+				t.Fatalf("line mode row %d: expected ma=%q dong=\"\", got %+v", tc.row, tc.ma, p)
+			}
+		}
+		if byRow[18].DongSanPham != "Element" || byRow[18].Ma != "60/220-240/24 G2" {
+			t.Fatalf("line mode wrapped code row 18 unexpected: %+v", byRow[18])
+		}
+
+		// Case 2: AI sinh splitFirstRest với singleTo:"first"
+		splitSpec, err := parseExtractionSpec(`{
+			"headerRow": 12, "dataStartRow": 13,
+			"columns": [
+				{"col": "D", "mode": "splitFirstRest", "firstField": "dongSanPham", "restField": "ma", "singleTo": "first"},
+				{"col": "G", "field": "ten", "mode": "direct"}
+			]
+		}`)
+		if err != nil {
+			t.Fatalf("parse splitSpec failed: %v", err)
+		}
+		gotSplit := applyExtractionSpec(sh, splitSpec, nil)
+		byRowS := map[int]excelProduct{}
+		for _, p := range gotSplit {
+			byRowS[p.Row] = p
+		}
+		for _, tc := range []struct {
+			row int
+			ma  string
+		}{{14, "RW13506-02"}, {15, "CLS42010"}, {16, "V1616"}, {17, "U1307"}} {
+			p := byRowS[tc.row]
+			if p.Ma != tc.ma || p.DongSanPham != "" {
+				t.Fatalf("splitFirstRest singleTo=first row %d: expected ma=%q dong=\"\", got %+v", tc.row, tc.ma, p)
+			}
+		}
+		if byRowS[19].Ma != "" {
+			t.Fatalf("expected CẢM BIẾN not mistaken as code, got %+v", byRowS[19])
+		}
+	})
+}

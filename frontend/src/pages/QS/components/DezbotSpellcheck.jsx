@@ -14,11 +14,22 @@ const fmtSrc = list => (Array.isArray(list) ? list.filter(Boolean).join(', ') : 
 
 function DiffRow({ d }) {
   const kind = d.kind || 'noi_dung'
+  const isRef = d.editable === false
   return (
-    <div className="qs-ai-sc-diff">
+    <div className={`qs-ai-sc-diff${isRef ? ' ref' : ''}`}>
       <div className="qs-ai-sc-diff-top">
         <span className="qs-ai-sc-field">{d.label || d.field}</span>
-        <span className={`qs-ai-sc-kind ${kind}`}>{KIND_VN[kind] || kind}</span>
+        <div className="qs-ai-sc-diff-tags">
+          {isRef && (
+            <span
+              className="qs-ai-sc-ref-tag"
+              title="Thông số trục biến thể hoặc cột số — không tự ghi đè khi bấm Áp dụng"
+            >
+              Chỉ tham khảo
+            </span>
+          )}
+          <span className={`qs-ai-sc-kind ${kind}`}>{KIND_VN[kind] || kind}</span>
+        </div>
       </div>
       <div className="qs-ai-sc-vals">
         <span className="qs-ai-sc-old">{d.db ? d.db : '(trống)'}</span>
@@ -40,6 +51,7 @@ export default function DezbotSpellcheck({
 }) {
   const sum = (report && report.summary) || {}
   const errors = Array.isArray(report && report.errors) ? report.errors : []
+  const reference = Array.isArray(report && report.reference) ? report.reference : []
   const fuzzy = Array.isArray(report && report.fuzzy) ? report.fuzzy : []
   const multi = Array.isArray(report && report.multiVariant) ? report.multiVariant : []
   const missing = Array.isArray(report && report.missing) ? report.missing : []
@@ -47,7 +59,7 @@ export default function DezbotSpellcheck({
   const warnings = Array.isArray(report && report.warnings) ? report.warnings.filter(Boolean) : []
   const propList = Array.isArray(proposals) ? proposals : []
 
-  const defaultTab = errors.length > 0 ? 'errors' : fuzzy.length > 0 ? 'fuzzy' : multi.length > 0 ? 'multi' : missing.length > 0 ? 'missing' : 'errors'
+  const defaultTab = errors.length > 0 ? 'errors' : reference.length > 0 ? 'reference' : fuzzy.length > 0 ? 'fuzzy' : multi.length > 0 ? 'multi' : missing.length > 0 ? 'missing' : 'errors'
   const [tab, setTab] = useState(defaultTab)
   const [off, setOff] = useState(() => new Set())
 
@@ -78,6 +90,7 @@ export default function DezbotSpellcheck({
 
   const tabs = [
     { id: 'errors', label: 'Có lỗi', count: errors.length },
+    ...(reference.length > 0 ? [{ id: 'reference', label: 'Tham khảo', count: reference.length }] : []),
     { id: 'fuzzy', label: 'Khớp mờ', count: fuzzy.length },
     ...(multi.length > 0 ? [{ id: 'multi', label: 'Biến thể', count: multi.length }] : []),
     { id: 'missing', label: 'Chưa có DB', count: missingTotal },
@@ -147,6 +160,7 @@ export default function DezbotSpellcheck({
         <div className="qs-ai-sc-stats">
           <span className="qs-ai-sc-stat ok">Khớp chuẩn: <b>{sum.matchedClean || 0}</b></span>
           <span className="qs-ai-sc-stat err">Có lỗi: <b>{sum.withErrors || 0}</b></span>
+          {reference.length > 0 && <span className="qs-ai-sc-stat ref">Tham khảo: <b>{reference.length}</b></span>}
           <span className="qs-ai-sc-stat">Trích xuất: <b>{sum.extracted || 0}</b></span>
         </div>
       </div>
@@ -244,6 +258,38 @@ export default function DezbotSpellcheck({
               )
             })
           )
+        )}
+
+        {curTab === 'reference' && (
+          <>
+            <div className="qs-ai-sc-ref-note">
+              Chỉ khác thông số trục biến thể hoặc cột số — không tự ghi đè khi bấm Áp dụng.
+            </div>
+            {reference.map((it, idx) => {
+              const active = !!activeKey && activeKey === String(it.key)
+              const sub = [it.ma && it.ma !== it.ten ? it.ma : '', fmtSrc(it.sources)].filter(Boolean).join(' · ')
+              return (
+                <div key={String(it.key) + '|ref|' + idx} className={`qs-ai-sc-item${active ? ' active' : ''}`}>
+                  <button
+                    type="button"
+                    className="qs-ai-sc-item-head"
+                    title={'Mở ' + (it.ten || it.ma) + ' trên Danh sách sản phẩm'}
+                    onClick={() => locate(it)}
+                  >
+                    <span className="qs-ai-sc-item-info">
+                      <b>{it.ten || it.ma || it.key}</b>
+                      {sub && <span className="qs-ai-sc-sub">{sub}</span>}
+                    </span>
+                    {it.spChung && <span className="qs-ai-sc-badge">Kho chung</span>}
+                    <QsIcon name="left" size={11} stroke={2.4} className="qs-ai-sc-go" />
+                  </button>
+                  <div className="qs-ai-sc-diffs">
+                    {(it.diffs || []).map((d, j) => <DiffRow key={String(d.field) + j} d={d} />)}
+                  </div>
+                </div>
+              )
+            })}
+          </>
         )}
 
         {curTab === 'fuzzy' && (

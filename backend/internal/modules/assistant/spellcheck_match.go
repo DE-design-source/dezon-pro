@@ -255,7 +255,7 @@ func dedupeExcelProducts(items []excelProduct) []excelProduct {
 		k := strings.Join([]string{
 			normCode(it.Ma), normLoose(it.Ten), normLoose(it.ThuongHieu),
 			compactSpec(it.CongSuat), compactSpec(it.NhietDo), compactSpec(it.GocChieu),
-			compactSpec(it.KichThuoc), normLoose(it.MauSac),
+			normDimensionSpec(it.KichThuoc), normLoose(it.MauSac),
 		}, "|")
 		if pos, ok := idx[k]; ok {
 			for _, src := range it.Sources {
@@ -336,6 +336,124 @@ func classifyFieldDiff(dbVal, exVal string) (bool, string) {
 	return true, "noi_dung"
 }
 
+func trimSpecPunct(s string) string {
+	return strings.TrimRight(strings.TrimSpace(s), ".,;:!")
+}
+
+// normDimensionSpec: quy đồng dấu nhân (×, ✕, *) -> x, ký hiệu đường kính (φ, ϕ) -> ø,
+// bỏ ngoặc/khoảng trắng/dấu câu cuối và bỏ chữ trục h/w/l ngay trước số đo (đầu chuỗi hoặc sau x).
+func normDimensionSpec(s string) string {
+	t := strings.ToLower(normNFC(trimSpecPunct(s)))
+	if t == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range t {
+		switch {
+		case unicode.IsSpace(r) || r == '(' || r == ')':
+			continue
+		case r == '\u00d7' || r == '\u2715' || r == '*':
+			b.WriteByte('x')
+		case r == 'φ' || r == 'ϕ':
+			b.WriteRune('ø')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	rs := []rune(b.String())
+	var out strings.Builder
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		if (r == 'h' || r == 'w' || r == 'l') && i+1 < len(rs) && unicode.IsDigit(rs[i+1]) &&
+			(i == 0 || rs[i-1] == 'x') {
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
+func sameDimensionSpec(a, b string) bool {
+	na, nb := normDimensionSpec(a), normDimensionSpec(b)
+	if na == "" || nb == "" {
+		return false
+	}
+	if na == nb {
+		return true
+	}
+	hasDigit := strings.ContainsAny(na, "0123456789")
+	return hasDigit && (na+"mm" == nb || na == nb+"mm")
+}
+
+func classifyDimensionDiff(dbVal, exVal string) (bool, string) {
+	ex := strings.TrimSpace(exVal)
+	if ex == "" {
+		return false, ""
+	}
+	db := strings.TrimSpace(dbVal)
+	if db == ex || sameDimensionSpec(db, ex) {
+		return false, ""
+	}
+	return classifySpecDiff(db, ex)
+}
+
+func warrantyMonths(s string) (float64, bool) {
+	t := normLoose(trimSpecPunct(s))
+	if t == "" {
+		return 0, false
+	}
+	// Tách phần số ở đầu (cho phép dấu thập phân ',' hoặc '.')
+	i := 0
+	dotSeen := false
+	for i < len(t) {
+		ch := t[i]
+		if ch >= '0' && ch <= '9' {
+			i++
+			continue
+		}
+		if (ch == '.' || ch == ',') && !dotSeen && i > 0 && i+1 < len(t) && t[i+1] >= '0' && t[i+1] <= '9' {
+			dotSeen = true
+			i++
+			continue
+		}
+		break
+	}
+	if i == 0 {
+		return 0, false
+	}
+	numStr := strings.ReplaceAll(t[:i], ",", ".")
+	num, err := strconv.ParseFloat(numStr, 64)
+	if err != nil {
+		return 0, false
+	}
+	unit := strings.TrimSpace(t[i:])
+	switch unit {
+	case "", "NAM", "N", "YEAR", "YEARS", "YR", "YRS", "Y":
+		return num * 12, true
+	case "THANG", "TH", "MONTH", "MONTHS", "MO", "M":
+		return num, true
+	default:
+		return 0, false
+	}
+}
+
+func classifyWarrantyDiff(dbVal, exVal string) (bool, string) {
+	ex := strings.TrimSpace(exVal)
+	if ex == "" {
+		return false, ""
+	}
+	db := strings.TrimSpace(dbVal)
+	if db == ex {
+		return false, ""
+	}
+	if mDB, okDB := warrantyMonths(db); okDB {
+		if mEx, okEx := warrantyMonths(ex); okEx && math.Abs(mDB-mEx) < 1e-6 {
+			return false, ""
+		}
+	}
+	return classifySpecDiff(db, ex)
+}
+
 func classifySpecDiff(dbVal, exVal string) (bool, string) {
 	ex := strings.TrimSpace(exVal)
 	if ex == "" {
@@ -349,6 +467,15 @@ func classifySpecDiff(dbVal, exVal string) (bool, string) {
 		return true, "dinh_dang"
 	}
 	return classifyFieldDiff(db, ex)
+}
+
+func hasEditableDiff(diffs []spellDiff) bool {
+	for _, d := range diffs {
+		if d.Editable {
+			return true
+		}
+	}
+	return false
 }
 
 // ───────────── đối chiếu 3 tầng ─────────────
@@ -393,6 +520,7 @@ type spellcheckOutcome struct {
 	Extracted    int
 	MatchedClean int
 	Errors       []spellErrorItem
+	Reference    []spellErrorItem
 	Fuzzy        []spellFuzzyItem
 	MultiVariant []spellMultiItem
 	Missing      []excelProduct
@@ -490,7 +618,20 @@ func diffProduct(ctx context.Context, t *turn, ex excelProduct, dv dbView, dn sp
 		if dv.hideField[key] || strings.TrimSpace(exVal) == "" {
 			return
 		}
-		if ok, kind := classifySpecDiff(dbVal, exVal); ok {
+		var ok bool
+		var kind string
+		switch col {
+		case "kich_thuoc":
+			ok, kind = classifyDimensionDiff(dbVal, exVal)
+		case "bao_hanh_nam":
+			ok, kind = classifyWarrantyDiff(dbVal, exVal)
+		default:
+			if compactSpec(trimSpecPunct(dbVal)) == compactSpec(trimSpecPunct(exVal)) {
+				return
+			}
+			ok, kind = classifySpecDiff(dbVal, exVal)
+		}
+		if ok {
 			def, _ := productColByCol(col)
 			diffs = append(diffs, spellDiff{Key: key, Col: col, Lark: def.Lark, Label: label, Kind: kind, DBVal: dbVal, ExcelVal: exVal, Editable: false})
 		}
@@ -545,7 +686,17 @@ func diffProduct(ctx context.Context, t *turn, ex excelProduct, dv dbView, dn sp
 			var diff bool
 			var kind string
 			if def.Spec {
-				diff, kind = classifySpecDiff(dbVal, exVal)
+				switch col {
+				case "kich_thuoc":
+					diff, kind = classifyDimensionDiff(dbVal, exVal)
+				case "bao_hanh_nam":
+					diff, kind = classifyWarrantyDiff(dbVal, exVal)
+				default:
+					if !def.Editable && compactSpec(trimSpecPunct(dbVal)) == compactSpec(trimSpecPunct(exVal)) {
+						continue
+					}
+					diff, kind = classifySpecDiff(dbVal, exVal)
+				}
 			} else {
 				diff, kind = classifyFieldDiff(dbVal, exVal)
 			}
@@ -557,6 +708,7 @@ func diffProduct(ctx context.Context, t *turn, ex excelProduct, dv dbView, dn sp
 			}
 		}
 	}
+	sort.SliceStable(diffs, func(i, j int) bool { return diffs[i].Editable && !diffs[j].Editable })
 	return diffs
 }
 
@@ -571,7 +723,7 @@ func variantScore(ex excelProduct, dv dbView) int {
 	if ex.GocChieu != "" && !dv.hideField["gocChieu"] && compactSpec(ex.GocChieu) == compactSpec(dv.gocChieu) {
 		score += 3
 	}
-	if ex.KichThuoc != "" && !dv.hideField["kichThuoc"] && compactSpec(ex.KichThuoc) == compactSpec(dv.kichThuoc) {
+	if ex.KichThuoc != "" && !dv.hideField["kichThuoc"] && sameDimensionSpec(ex.KichThuoc, dv.kichThuoc) {
 		score += 3
 	}
 	if ex.MauSac != "" && !dv.hideField["mauSac"] && normLoose(ex.MauSac) == normLoose(dv.mauSac) {
@@ -690,10 +842,15 @@ func matchAndDiffProducts(ctx context.Context, t *turn, items []excelProduct, db
 			if len(diffs) == 0 {
 				out.MatchedClean++
 			} else {
-				out.Errors = append(out.Errors, spellErrorItem{
+				item := spellErrorItem{
 					Excel: ex, DB: dv.raw, Key: dv.key, Ma: dv.ma, Ten: dv.ten,
 					SpChung: dv.raw.Val("spChung") == true, Diffs: diffs,
-				})
+				}
+				if hasEditableDiff(diffs) {
+					out.Errors = append(out.Errors, item)
+				} else {
+					out.Reference = append(out.Reference, item)
+				}
 			}
 			continue
 		}

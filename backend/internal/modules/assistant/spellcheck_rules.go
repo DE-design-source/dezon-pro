@@ -29,7 +29,7 @@ Quy tắc cấu trúc JSON:
   * mode "direct": lấy nguyên văn (col, field).
   * mode "line": tách \n, bỏ dropLines, lấy dòng lineIndex (0=đầu, -1=cuối) vào field. Dùng cho cột thương hiệu có nhãn phụ (vd "ADES\nNew" -> dropLines:["New"], lineIndex:0).
   * mode "joinLines": tách \n, bỏ dropLines, nối lại vào field (giữ liền quanh dấu '-' / '/').
-  * mode "splitFirstRest": tách \n, bỏ dropLines; >=2 dòng -> dòng 0 vào firstField, phần còn lại nối vào restField; 1 dòng -> theo singleTo ("auto"|"first"|"rest"|"ten"). Rất phù hợp cột gộp dòng+mã như "Mars\nM7512A", "Element\n 60/220-\n240/24 G2", "RW13506-02", "CẢM BIẾN" (firstField:"dongSanPham", restField:"ma", singleTo:"auto").
+  * mode "splitFirstRest": tách \n, bỏ dropLines; >=2 dòng -> dòng 0 vào firstField, phần còn lại nối vào restField; 1 dòng -> theo singleTo ("auto"|"first"|"rest"|"ten"). BẮT BUỘC ưu tiên dùng splitFirstRest với singleTo:"auto" (KHÔNG tách 2 rule mode:"line" lineIndex:0 và lineIndex:1) cho cột gộp dòng+mã vì bảng thường xen kẽ ô 2 dòng ("Mars\nM7512A", "Element\n 60/220-\n240/24 G2") và ô 1 dòng chỉ có mã ("RW13506-02", "V1616") hoặc tên ("CẢM BIẾN") (firstField:"dongSanPham", restField:"ma", singleTo:"auto").
   * mode "regex": lấy group 1 (hoặc toàn bộ match) của pattern vào field.
   * onlyIfEmpty: true nếu chỉ điền khi trường đích đang trống.
 - pairedKV (tuỳ chọn): khi 2 cột kề nhau liệt kê nhãn thông số & giá trị song song theo \n (vd cột G="Loại đèn\nCông suất\nNhiệt độ màu", cột H="Âm trần\n12W\n4000K"):
@@ -383,6 +383,16 @@ func applyExtractionSpec(sh excelSheetData, spec *extractionSpec, warnings *[]st
 		inlineMap = buildNormKeyMap(spec.InlineKV.KeyMap)
 	}
 
+	// Đánh dấu cột có rule lấy mã SP ở dòng >= 1 (để bọc an toàn khi gặp ô chỉ có 1 dòng là mã SP)
+	colHasMaRule := map[string]bool{}
+	for _, cc := range cols {
+		r := cc.rule
+		if (r.Mode == "line" && (r.Field == "ma" || r.Field == "ma_sp") && r.LineIndex > 0) ||
+			(r.Mode == "splitFirstRest" && (r.RestField == "ma" || r.RestField == "ma_sp")) {
+			colHasMaRule[r.Col] = true
+		}
+	}
+
 	// Tự động quét thêm mọi cột tiêu đề chuẩn chưa nằm trong quy tắc AI (đảm bảo không bỏ sót cột)
 	mappedLetters := map[string]bool{}
 	for _, cc := range cols {
@@ -459,12 +469,30 @@ func applyExtractionSpec(sh excelSheetData, spec *extractionSpec, warnings *[]st
 				if len(lines) == 0 {
 					continue
 				}
+				if len(lines) == 1 && looksLikeCode(lines[0]) {
+					if (r.Field == "ma" || r.Field == "ma_sp") && r.LineIndex > 0 {
+						setProductField(&p, r.Field, lines[0], r.OnlyIfEmpty)
+						if p.DongSanPham == lines[0] {
+							p.DongSanPham = ""
+						}
+						continue
+					}
+					if (r.Field == "dongSanPham" || r.Field == "dong_sp") && r.LineIndex == 0 && colHasMaRule[r.Col] {
+						continue
+					}
+				}
 				idx := r.LineIndex
 				if idx < 0 {
 					idx = len(lines) + idx
 				}
 				if idx >= 0 && idx < len(lines) {
-					setProductField(&p, r.Field, lines[idx], r.OnlyIfEmpty)
+					val := lines[idx]
+					if (r.Field == "ma" || r.Field == "ma_sp") &&
+						(strings.HasSuffix(val, "-") || strings.HasSuffix(val, "/")) &&
+						idx+1 < len(lines) {
+						val = smartJoinLines(lines[idx:], r.JoinSep)
+					}
+					setProductField(&p, r.Field, val, r.OnlyIfEmpty)
 				}
 			case "joinLines":
 				lines := splitTrimNonEmpty(raw, cc.drop)
@@ -478,9 +506,14 @@ func applyExtractionSpec(sh excelSheetData, spec *extractionSpec, warnings *[]st
 					setProductField(&p, r.RestField, smartJoinLines(lines[1:], r.JoinSep), r.OnlyIfEmpty)
 				} else if len(lines) == 1 {
 					ln := lines[0]
+					isMaRest := r.RestField == "ma" || r.RestField == "ma_sp"
 					switch r.SingleTo {
 					case "first":
-						setProductField(&p, r.FirstField, ln, r.OnlyIfEmpty)
+						if isMaRest && looksLikeCode(ln) {
+							setProductField(&p, r.RestField, ln, r.OnlyIfEmpty)
+						} else {
+							setProductField(&p, r.FirstField, ln, r.OnlyIfEmpty)
+						}
 					case "rest":
 						setProductField(&p, r.RestField, ln, r.OnlyIfEmpty)
 					case "ten":
@@ -488,7 +521,7 @@ func applyExtractionSpec(sh excelSheetData, spec *extractionSpec, warnings *[]st
 					default: // auto
 						if looksLikeCode(ln) {
 							setProductField(&p, r.RestField, ln, r.OnlyIfEmpty)
-						} else if r.RestField == "ma" {
+						} else if isMaRest {
 							setProductField(&p, "ten", ln, r.OnlyIfEmpty)
 						} else {
 							setProductField(&p, r.FirstField, ln, r.OnlyIfEmpty)

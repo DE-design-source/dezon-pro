@@ -1868,3 +1868,8 @@ button.qs-ai-act-card:focus-visible{outline:2px solid var(--dash-accent); outlin
 .qs-ai-sc-foot .qsc-btn{height:28px; padding:0 12px; font-size:var(--t-xs);}
 .qs-ai-sc-foot-st{margin-right:auto; font-size:var(--t-xs); font-weight:600; color:var(--text-muted);}
 .qs-ai-sc-foot-st.ok{color:var(--success);}
+.qs-ai-sc-stat.ref{background:var(--finance-tint); color:var(--finance);}
+.qs-ai-sc-diff.ref{background:var(--surface); border-style:dashed;}
+.qs-ai-sc-diff-tags{display:flex; align-items:center; gap:4px; flex:none;}
+.qs-ai-sc-ref-tag{flex:none; padding:1px 6px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:var(--t-xs); font-weight:600; white-space:nowrap;}
+.qs-ai-sc-ref-note{padding:8px 12px; font-size:var(--t-xs); line-height:1.4; color:var(--text-muted); background:var(--dash-soft); border-bottom:1px solid var(--border);}
