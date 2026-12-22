@@ -8,6 +8,7 @@ import { getState, lineOf_, reloadProducts } from '../../state/store'
 import { applyEditsRec } from '../cost/costActions'
 import { addProdObj } from '../breakdown/sheet/bocActions'
 import { prodNode_ } from '../../lib/calc.js'
+import { spNodeCodeOf_ } from '../../lib/tree.js'
 
 const MSG_XOA = 'Có dòng đã bị xoá kể từ lúc đề xuất nên chưa ghi gì'
 const MSG_TAM = 'Có dòng vừa thêm đang lưu nên chưa ghi gì, thử lại sau 1-2 giây'
@@ -48,7 +49,7 @@ registerExecutor('boc.them', async t => {
   if (!p) return staleRes('Không còn thấy sản phẩm ' + (t.ten || t.ma || '') + ' trong danh mục nên chưa thêm gì')
   if (t.ten && !sameVal(p.ten, t.ten)) return staleRes()
   const st = getState()
-  const node = t.nhom || String(prodNode_(p, st.node, false) || st.node || '')
+  const node = t.nhom || String(spNodeCodeOf_(p) || prodNode_(p, st.node, false) || st.node || '')
   const { r, toasts } = await withToasts(() => addProdObj(p, { sl: Number(t.soLuong) || 1, floor: t.tang || '', node }))
   return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: t.tang || '', merged: !!r.merged } } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
 })

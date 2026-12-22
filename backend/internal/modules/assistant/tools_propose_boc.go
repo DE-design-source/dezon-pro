@@ -594,7 +594,7 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 		p.warn("Dự án đã có dòng cùng sản phẩm ở tầng này: nếu cùng hạng mục và chưa ghi Phòng thì sẽ cộng dồn số lượng vào dòng đó")
 	}
 	ex := omap.Of("maDA", code, "recordId", jsval.S(sp.Val("recordId")), "ma", maSP, "ten", ten, "soLuong", sl, "tang", tang)
-	if argStr(args, "nhom") != "" {
+	if node != "" {
 		ex.Set("nhom", node)
 	}
 	return t.offer(p.exec(ex))
