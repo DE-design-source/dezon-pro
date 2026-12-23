@@ -248,9 +248,11 @@ export default function DezbotTakeoffModal({ p, st, onClose, onApply, onRefine }
   const giaDinh = Array.isArray(meta.giaDinh) ? meta.giaDinh : []
   const canhBao = Array.isArray(p && p.canhBao) ? p.canhBao : []
   const nganSach = Number(meta.nganSach) || 0
+  const kieuNganSach = meta.kieuNganSach === 'toi_da' ? 'toi_da' : 'muc_tieu'
   const baoGomVAT = meta.baoGomVAT !== false
   const metricVal = (baoGomVAT ? totals.projected.total : totals.projected.net) + extSum
   const diff = nganSach > 0 ? metricVal - nganSach : 0
+  const overBudget = kieuNganSach === 'toi_da' ? diff > 0 : diff > nganSach * 0.05
 
   const setAllChecked = mode => {
     const next = { ...checked }
@@ -328,12 +330,12 @@ export default function DezbotTakeoffModal({ p, st, onClose, onApply, onRefine }
                 {nganSach > 0 && (
                   <div className="qs-ai-btarget">
                     <div className="qs-ai-bsum-row">
-                      <span>Mục tiêu ({baoGomVAT ? 'sau VAT' : 'trước VAT'})</span>
+                      <span>{kieuNganSach === 'toi_da' ? 'Trần tối đa' : 'Mục tiêu'} ({baoGomVAT ? 'sau VAT' : 'trước VAT'})</span>
                       <b>{numFmt(nganSach)}</b>
                     </div>
                     <div className="qs-ai-bsum-row">
                       <span>Chênh lệch</span>
-                      <b className={diff > nganSach * 0.05 ? 'qs-ai-bneg' : 'qs-ai-bpos'}>
+                      <b className={overBudget ? 'qs-ai-bneg' : 'qs-ai-bpos'}>
                         {diff >= 0 ? '+' : ''}{numFmt(diff)}
                       </b>
                     </div>

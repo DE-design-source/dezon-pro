@@ -13,7 +13,8 @@ import { spOpenNode_ } from '../products/list/spOpen'
    Trả true khi đã phát lệnh điều hướng, false khi không tìm thấy hoặc không có quyền xem. */
 const norm = v => String(v == null ? '' : v).trim().toLowerCase()
 
-function findLive(products, card) {
+export function findLiveProductCard(products, card) {
+  if (!card) return null
   const ds = products || []
   const id = norm(card.recordId)
   if (id) {
@@ -53,10 +54,10 @@ export async function locateProduct(card) {
     qsToast('Danh mục sản phẩm đang tải, thử lại sau giây lát')
     return false
   }
-  let live = findLive(st0.products, card)
+  let live = findLiveProductCard(st0.products, card)
   if (!live && !st0.syncing) {
     await reloadProducts()
-    live = findLive(getState().products, card)
+    live = findLiveProductCard(getState().products, card)
   }
   if (!live) {
     qsToast('Không tìm thấy sản phẩm trong danh mục hiện tại (có thể đã bị xoá hoặc bạn không có quyền xem)')

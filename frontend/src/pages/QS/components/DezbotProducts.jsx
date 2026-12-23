@@ -1,22 +1,40 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import ProductThumb from './common/ProductThumb'
 import QsIcon from './common/QsIcon'
 import { imgUrl } from '../api/files'
 import { money } from '../lib/format.js'
-import { placeCfg, viewRow } from '../lib/dezonPlace.js'
-import { useQsStore } from '../state/store'
+import { cutRow, placeCfg, viewRow } from '../lib/dezonPlace.js'
+import { isSharedProj, useQsStore } from '../state/store'
+import { lineTab, qsCan } from '../state/qsAccess'
 import './dezbot/DezbotReplace.css'
 
 /* Thẻ sản phẩm dạng dọc cỡ lớn dưới câu trả lời Dezbot (khoá "products" của /assistant/qs/chat).
-   Bấm trực tiếp vào thẻ để chuyển tới đúng sản phẩm trên giao diện, cuộn vào giữa và highlight. */
+   Bấm trực tiếp vào phần thân thẻ để tới đúng sản phẩm trên giao diện; bấm nút "+ Thêm" ở chân thẻ để thêm thẳng vào dự án đang mở. */
 const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 
-export default function DezbotProducts({ products, activeKey = '', onSelect }) {
+export default function DezbotProducts({ products, activeKey = '', onSelect, onAddProduct }) {
   const dzNoi = useQsStore(s => s.dezonNoi)
   const tab = useQsStore(s => s.tab)
+  const cur = useQsStore(s => s.cur)
+  const syncing = useQsStore(s => s.syncing)
   const dzSp = useMemo(() => placeCfg(dzNoi, 'sanpham'), [dzNoi])
   const dzBoc = useMemo(() => placeCfg(dzNoi, 'boc'), [dzNoi])
+  const [addingKey, setAddingKey] = useState('')
+  const [addedMap, setAddedMap] = useState({})
   if (!Array.isArray(products) || !products.length) return null
+
+  const canQuickAdd = typeof onAddProduct === 'function' && !!(cur && cur.maDA && !isSharedProj(cur)) && qsCan(lineTab('create'), 'create')
+
+  async function handleAdd(raw, key) {
+    if (!canQuickAdd || addingKey === key || syncing) return
+    setAddingKey(key)
+    try {
+      const ok = await onAddProduct(raw)
+      if (ok) setAddedMap(prev => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
+    } finally {
+      setAddingKey(prev => (prev === key ? '' : prev))
+    }
+  }
 
   /* Đồng bộ chia sẻ Dezon tại client: dòng spChung bị ẩn giá ở cả nơi hiện tại (khi ở boc) và sanpham thì bỏ giá */
   const showCard = raw => {
@@ -61,55 +79,63 @@ export default function DezbotProducts({ products, activeKey = '', onSelect }) {
         const ck = typeof p.ckDaiLy === 'number' && p.ckDaiLy > 0 ? p.ckDaiLy : 0
         const hasPrice = giaDL > 0 || giaBL > 0
         const hasBadges = typeof p.daDuyet === 'boolean' || !!p.spChung
+        const kStr = String(p.key)
+        const cardCanAdd = canQuickAdd && p.daDuyet !== false && (!raw.spChung || cutRow(raw, dzBoc) !== null)
+        const isAdding = addingKey === kStr
+        const addedN = addedMap[kStr] || 0
 
         return (
-          <button
+          <div
             key={p.key}
-            type="button"
             className={`qs-ai-sp-card${featured ? ' featured' : ''}${hasImg ? '' : ' no-img'}${active ? ' active' : ''}`}
-            title={'Bấm để tới vị trí ' + (p.ten || p.ma || 'sản phẩm')}
-            onClick={() => onSelect && onSelect(raw)}
           >
-            <span className="qs-ai-sp-media">
-              <ProductThumb
-                product={p}
-                fill
-                size={hasImg ? 48 : 40}
-                src={hasImg ? img1(p.hinhAnh) : ''}
-                className="qs-ai-sp-thumb"
-              />
-              {hasBadges && (
-                <span className="qs-ai-sp-badges">
-                  {typeof p.daDuyet === 'boolean' && (
-                    <span className={`qs-ai-sp-badge${p.daDuyet ? ' ok' : ' wait'}`}>
-                      {p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}
-                    </span>
-                  )}
-                  {p.spChung && <span className="qs-ai-sp-badge shared">Kho Dezon</span>}
-                </span>
-              )}
-            </span>
+            <button
+              type="button"
+              className="qs-ai-sp-main"
+              title={'Bấm để tới vị trí ' + (p.ten || p.ma || 'sản phẩm')}
+              onClick={() => onSelect && onSelect(raw)}
+            >
+              <span className="qs-ai-sp-media">
+                <ProductThumb
+                  product={p}
+                  fill
+                  size={hasImg ? 48 : 40}
+                  src={hasImg ? img1(p.hinhAnh) : ''}
+                  className="qs-ai-sp-thumb"
+                />
+                {hasBadges && (
+                  <span className="qs-ai-sp-badges">
+                    {typeof p.daDuyet === 'boolean' && (
+                      <span className={`qs-ai-sp-badge${p.daDuyet ? ' ok' : ' wait'}`}>
+                        {p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}
+                      </span>
+                    )}
+                    {p.spChung && <span className="qs-ai-sp-badge shared">Kho Dezon</span>}
+                  </span>
+                )}
+              </span>
 
-            <span className="qs-ai-sp-body">
-              <b className="qs-ai-sp-name">{p.ten || p.ma || 'Sản phẩm'}</b>
-              {sub && <span className="qs-ai-sp-sub">{sub}</span>}
-              {rows.length > 0 && (
-                <span className="qs-ai-sp-rows">
-                  {rows.map(([lb, val]) => (
-                    <span key={lb} className="qs-ai-sp-row">
-                      <span>{lb}</span>
-                      <b>{val}</b>
-                    </span>
-                  ))}
-                </span>
-              )}
-              {specs.length > 0 && (
-                <span className="qs-ai-sp-specs">
-                  {specs.map((s, i) => <i key={i}>{s}</i>)}
-                </span>
-              )}
-              {p.detail && p.moTa && <span className="qs-ai-sp-desc">{p.moTa}</span>}
-            </span>
+              <span className="qs-ai-sp-body">
+                <b className="qs-ai-sp-name">{p.ten || p.ma || 'Sản phẩm'}</b>
+                {sub && <span className="qs-ai-sp-sub">{sub}</span>}
+                {rows.length > 0 && (
+                  <span className="qs-ai-sp-rows">
+                    {rows.map(([lb, val]) => (
+                      <span key={lb} className="qs-ai-sp-row">
+                        <span>{lb}</span>
+                        <b>{val}</b>
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {specs.length > 0 && (
+                  <span className="qs-ai-sp-specs">
+                    {specs.map((s, i) => <i key={i}>{s}</i>)}
+                  </span>
+                )}
+                {p.detail && p.moTa && <span className="qs-ai-sp-desc">{p.moTa}</span>}
+              </span>
+            </button>
 
             <span className="qs-ai-sp-foot">
               <span className="qs-ai-sp-price">
@@ -125,11 +151,31 @@ export default function DezbotProducts({ products, activeKey = '', onSelect }) {
                   )
                 ) : null}
               </span>
-              <span className="qs-ai-sp-go" aria-hidden="true">
-                <QsIcon name="left" size={14} stroke={2.2} className="qs-ai-sp-arr" />
+              <span className="qs-ai-sp-acts">
+                {cardCanAdd && (
+                  <button
+                    type="button"
+                    className={`qs-ai-sp-add${addedN > 0 ? ' added' : ''}`}
+                    disabled={isAdding || syncing}
+                    title={'Thêm ' + (p.ten || p.ma || 'sản phẩm') + ' vào bóc tách dự án ' + cur.maDA}
+                    onClick={() => handleAdd(raw, kStr)}
+                  >
+                    <QsIcon name={addedN > 0 ? 'check' : 'plus'} size={12} stroke={2.4} />
+                    <span>{isAdding ? 'Đang thêm...' : addedN > 0 ? 'Đã thêm (' + addedN + ')' : 'Thêm'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="qs-ai-sp-go"
+                  aria-label={'Mở vị trí ' + (p.ten || p.ma || 'sản phẩm')}
+                  title={'Bấm để tới vị trí ' + (p.ten || p.ma || 'sản phẩm')}
+                  onClick={() => onSelect && onSelect(raw)}
+                >
+                  <QsIcon name="left" size={14} stroke={2.2} className="qs-ai-sp-arr" />
+                </button>
               </span>
             </span>
-          </button>
+          </div>
         )
       })}
     </div>

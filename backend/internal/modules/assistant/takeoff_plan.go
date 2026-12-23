@@ -357,20 +357,37 @@ func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx
 	return externalBudgetItem{}, false, nil
 }
 
+const (
+	budgetModeTarget = "muc_tieu"
+	budgetModeMax    = "toi_da"
+)
+
+func normBudgetMode(s string) string {
+	n := strings.Join(strings.Fields(strings.ReplaceAll(qscore.Normalize(s), "_", " ")), " ")
+	switch {
+	case strings.Contains(n, "TOI DA"), strings.Contains(n, "MAX"), strings.Contains(n, "TRAN"),
+		strings.Contains(n, "KHONG QUA"), strings.Contains(n, "DUOI"):
+		return budgetModeMax
+	default:
+		return budgetModeTarget
+	}
+}
+
 type takeoffDraft struct {
-	id         string
-	userKey    string
-	fullKey    string
-	maDA       string
-	nganSach   float64
-	baoGomVAT  bool
-	phanKhuc   string
-	giaDinh    []string
-	ngoaiKho   []externalBudgetItem
-	lines      []planLine
-	canhBao    []string
-	infeasible bool
-	updatedAt  time.Time
+	id           string
+	userKey      string
+	fullKey      string
+	maDA         string
+	nganSach     float64
+	kieuNganSach string // "muc_tieu" (±5%) | "toi_da" (trần cứng <= nganSach)
+	baoGomVAT    bool
+	phanKhuc     string
+	giaDinh      []string
+	ngoaiKho     []externalBudgetItem
+	lines        []planLine
+	canhBao      []string
+	infeasible   bool
+	updatedAt    time.Time
 }
 
 // draftStore: kho bản nháp bóc tách trên RAM.
@@ -990,7 +1007,9 @@ func evalDraftCost(t *turn, existing []*omap.Map, draftLines []planLine, ngoaiKh
 	return
 }
 
-// rebalanceBudget: tối đa 5 vòng, 0 token Gemini. Đổi ứng viên cùng hạng mục / ĐVT để tiến gần mục tiêu ngân sách.
+// rebalanceBudget: tối đa maxRebalance vòng, 0 token Gemini.
+//   - "muc_tieu" (mặc định): đổi ứng viên cùng hạng mục / ĐVT để tiến vào biên ±5%.
+//   - "toi_da": trần cứng <= nganSach (đạt ngay nếu <= nganSach; nếu vượt chỉ giảm, ưu tiên giữ giá trị gần trần nhất mà vẫn <= nganSach).
 func rebalanceBudget(t *turn, existing []*omap.Map, d *takeoffDraft, cc costCtx) (rounds int, infeasible bool) {
 	if d.nganSach <= 0 {
 		return 0, false
@@ -999,6 +1018,63 @@ func rebalanceBudget(t *turn, existing []*omap.Map, d *takeoffDraft, cc costCtx)
 	if tot.anN > 0 {
 		return 0, true
 	}
+	if d.kieuNganSach == budgetModeMax {
+		if metric <= d.nganSach {
+			return 0, false
+		}
+		for r := 1; r <= maxRebalance; r++ {
+			bestLine := -1
+			bestCand := -1
+			bestUnderMetric := -1.0
+			bestOverMetric := metric
+
+			for i := range d.lines {
+				ln := d.lines[i]
+				curPrice := ln.chosen.price.donGiaBan
+				for j, c := range ln.cands {
+					if c.recordId == ln.chosen.recordId || c.price.donGiaBan >= curPrice {
+						continue
+					}
+					if ln.chosen.dvt != "" && c.dvt != "" && qscore.Normalize(ln.chosen.dvt) != qscore.Normalize(c.dvt) {
+						continue
+					}
+					old := d.lines[i].chosen
+					d.lines[i].chosen = c
+					_, _, _, nm := evalDraftCost(t, existing, d.lines, d.ngoaiKho, cc, d.baoGomVAT)
+					d.lines[i].chosen = old
+					if nm >= metric {
+						continue
+					}
+					if nm <= d.nganSach {
+						if nm > bestUnderMetric {
+							bestUnderMetric = nm
+							bestLine = i
+							bestCand = j
+						}
+					} else if bestUnderMetric < 0 && nm < bestOverMetric {
+						bestOverMetric = nm
+						bestLine = i
+						bestCand = j
+					}
+				}
+			}
+			if bestLine < 0 {
+				return r - 1, true
+			}
+			d.lines[bestLine].chosen = d.lines[bestLine].cands[bestCand]
+			if bestUnderMetric >= 0 {
+				metric = bestUnderMetric
+			} else {
+				metric = bestOverMetric
+			}
+			rounds = r
+			if metric <= d.nganSach {
+				return rounds, false
+			}
+		}
+		return rounds, metric > d.nganSach
+	}
+
 	lo := d.nganSach * (1 - rebalanceTolPct)
 	hi := d.nganSach * (1 + rebalanceTolPct)
 	if metric >= lo && metric <= hi {
@@ -1065,12 +1141,13 @@ func init() {
 			"Truyền items[] (10-25 mục gọn, hỗ trợ tangList[] để nhân theo tầng) và/hoặc duTruNgoaiKho[] (tính giá TRƯỚC VAT; khi áp dụng sẽ ghi thật: 3.1 vào bảng Phần thô, 2.x/ngoài kho vào dòng bóc tách tự nhập), HOẶC draftId kèm tham số tinh chỉnh (dieuChinhSLPct, doiHang, doiTang, themDuTruNgoaiKho, duTruNgoaiKho, items). " +
 			"Nếu datMucTieu=false (lệch > ±5% và không có dongCuAnGia), PHẢI gọi lại với draftId để bổ sung/điều chỉnh cho đạt datMucTieu=true trước khi gọi proposeAddProductsBatch. Mặc định ngân sách là TỔNG SAU VAT trừ khi baoGomVAT=false.",
 		Params: obj(nil, map[string]*gemini.Schema{
-			"projectCode": str("Mã dự án; trống = dự án đang mở"),
-			"draftId":     str("Mã bản nháp cần tinh chỉnh tiếp (bỏ trống khi lập phương án mới)"),
-			"nganSach":    {Type: gemini.TypeNumber, Description: "Ngân sách mục tiêu (VND)"},
-			"baoGomVAT":   {Type: gemini.TypeBoolean, Description: "true = mục tiêu sau VAT (mặc định), false = trước VAT"},
-			"phanKhuc":    str("Phân khúc mặc định: tiet_kiem | trung_cap | cao_cap"),
-			"giaDinh":     &gemini.Schema{Type: gemini.TypeArray, Items: str("Giả định"), Description: "Danh sách giả định (số tầng, diện tích, phong cách...)"},
+			"projectCode":  str("Mã dự án; trống = dự án đang mở"),
+			"draftId":      str("Mã bản nháp cần tinh chỉnh tiếp (bỏ trống khi lập phương án mới)"),
+			"nganSach":     {Type: gemini.TypeNumber, Description: "Ngân sách mục tiêu hoặc trần tối đa (VND, mặc định tính TỔNG toàn dự án sau khi thêm)"},
+			"kieuNganSach": str("muc_tieu = bám sát ±5% (mặc định, vd bóc tách 5 tỷ) | toi_da = trần cứng không vượt quá (vd không quá / tối đa / dưới 1 tỷ)"),
+			"baoGomVAT":    {Type: gemini.TypeBoolean, Description: "true = mục tiêu sau VAT (mặc định), false = trước VAT"},
+			"phanKhuc":     str("Phân khúc mặc định: tiet_kiem | trung_cap | cao_cap"),
+			"giaDinh":      &gemini.Schema{Type: gemini.TypeArray, Items: str("Giả định"), Description: "Danh sách giả định (số tầng, diện tích, phong cách...)"},
 			"items": &gemini.Schema{
 				Type:        gemini.TypeArray,
 				Description: "Danh sách mục bóc tách cần tính thử (tổng sau khi mở rộng theo tầng tối đa 50 dòng)",
@@ -1332,6 +1409,12 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		if v, ok := num(args["nganSach"]); ok && v > 0 {
 			d.nganSach = v
 		}
+		if kn := argStr(args, "kieuNganSach"); kn != "" {
+			d.kieuNganSach = normBudgetMode(kn)
+		}
+		if d.kieuNganSach == "" {
+			d.kieuNganSach = budgetModeTarget
+		}
 		if bv, ok := args["baoGomVAT"].(bool); ok {
 			d.baoGomVAT = bv
 		}
@@ -1502,11 +1585,12 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 			nganSach = 0
 		}
 		d = &takeoffDraft{
-			userKey:   uk,
-			maDA:      code,
-			nganSach:  nganSach,
-			baoGomVAT: baoGomVAT,
-			phanKhuc:  argStr(args, "phanKhuc"),
+			userKey:      uk,
+			maDA:         code,
+			nganSach:     nganSach,
+			kieuNganSach: normBudgetMode(argStr(args, "kieuNganSach")),
+			baoGomVAT:    baoGomVAT,
+			phanKhuc:     argStr(args, "phanKhuc"),
 		}
 		for _, g := range jsval.AsArray(args["giaDinh"]) {
 			if s := clean(jsval.S(g), maxStr); s != "" {
@@ -1555,18 +1639,66 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		d.canhBao = dedupStrings(d.canhBao)
 	}
 
+	if d.kieuNganSach == "" {
+		d.kieuNganSach = budgetModeTarget
+	}
 	rounds, infeasible := rebalanceBudget(t, exLines, d, cc)
 	d.infeasible = infeasible
+	baseTot := costTong(t, exLines, "", cc)
+	baseMetric := baseTot.net
+	if d.baoGomVAT {
+		baseMetric = baseTot.total
+	}
 	tot, draftOnly, extSum, metric := evalDraftCost(t, exLines, d.lines, d.ngoaiKho, cc, d.baoGomVAT)
 	if tot.anN > 0 {
 		d.canhBao = append(d.canhBao, "Dự án đang có "+jsval.ToString(float64(tot.anN))+" dòng bị ẩn giá nên chưa tính chính xác tổng so với mục tiêu")
 		d.canhBao = dedupStrings(d.canhBao)
 	}
 	if infeasible && d.nganSach > 0 && tot.anN == 0 {
-		d.canhBao = append(d.canhBao, "Chưa đưa được về đúng biên ±5% mục tiêu bằng các sản phẩm đang có trong kho; kỹ sư QS có thể điều chỉnh SL hoặc đổi hãng")
+		if d.kieuNganSach == budgetModeMax {
+			if baseMetric > d.nganSach {
+				d.canhBao = append(d.canhBao, "Chi phí hiện có trên dự án đã vượt trần ngân sách tối đa; không thể thêm mới mà giữ tổng không quá mục tiêu")
+			} else {
+				d.canhBao = append(d.canhBao, "Tổng dự kiến đang vượt trần ngân sách tối đa; hãy giảm số lượng, đổi hãng tiết kiệm hơn hoặc bỏ bớt hạng mục")
+			}
+		} else {
+			d.canhBao = append(d.canhBao, "Chưa đưa được về đúng biên ±5% mục tiêu bằng các sản phẩm đang có trong kho; kỹ sư QS có thể điều chỉnh SL hoặc đổi hãng")
+		}
 		d.canhBao = dedupStrings(d.canhBao)
 	}
 	t.s.draftStore().save(t.s.now(), d)
+
+	// Thống kê chi phí hiện có của dự án theo hạng mục (chỉ trường bán, bỏ dòng _an, KHÔNG lộ vốn / lãi / biên)
+	baseByHm := map[string]*agg{}
+	for _, l := range exLines {
+		if anSet(l) != nil {
+			continue
+		}
+		k := jsval.S(l.Val("nhom"))
+		if k == "" {
+			k = "khac"
+		}
+		a := baseByHm[k]
+		if a == nil {
+			a = &agg{key: k, name: costNodeName(k)}
+			baseByHm[k] = a
+		}
+		a.n++
+		a.ban += costTtBan(l)
+	}
+	if baseTot.ptBan > 0 {
+		a := baseByHm["3.1"]
+		if a == nil {
+			a = &agg{key: "3.1", name: costNodeName("3.1")}
+			baseByHm["3.1"] = a
+		}
+		a.n++
+		a.ban += baseTot.ptBan
+	}
+	baseHmOut := make([]any, 0, len(baseByHm))
+	for _, g := range sortAgg(baseByHm, true) {
+		baseHmOut = append(baseHmOut, omap.Of("nhom", g.key, "ten", g.name, "soDong", float64(g.n), "tienBan", jsval.Round(g.ban)))
+	}
 
 	// Gom tổng bán theo hạng mục (cả SP kho lẫn Phần thô / Thiết kế / ngoài kho; KHÔNG lộ vốn / lãi / biên)
 	byHm := map[string]*agg{}
@@ -1636,7 +1768,11 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		"soDongNgoaiKho", float64(len(d.ngoaiKho)),
 		"soDongRuiRoCao", float64(highRisk),
 		"baoGomVAT", d.baoGomVAT,
+		"kieuNganSach", d.kieuNganSach,
 		"vatPct", cc.vat,
+		"hienCoTruocVAT", jsval.Round(baseTot.net),
+		"hienCoSauVAT", jsval.Round(baseTot.total),
+		"coSanPhanTho", baseTot.ptBan > 0,
 		"tongBanLoNhap", jsval.Round(draftOnly.net),
 		"tongTruocVAT", jsval.Round(tot.net),
 		"vat", jsval.Round(tot.vat),
@@ -1651,6 +1787,12 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		"canhBao", cbOut,
 		"hangMucCoSP", catalogSummary(ctx, t, rows, cr, tab),
 	)
+	if baseTot.ptBan > 0 {
+		res.Set("hienCoPhanTho", jsval.Round(baseTot.ptBan))
+	}
+	if len(baseHmOut) > 0 {
+		res.Set("hienCoTheoHangMuc", baseHmOut)
+	}
 	if len(existingFloors) > 0 {
 		flOut := make([]any, len(existingFloors))
 		for i, fl := range existingFloors {
@@ -1672,18 +1814,31 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 			targetNet = d.nganSach / (1 + cc.vat/100)
 		}
 		needNet := jsval.Round(targetNet - tot.net)
+		if d.kieuNganSach == budgetModeMax && metric <= d.nganSach {
+			needNet = 0
+		}
 		datMucTieu := !d.infeasible && tot.anN == 0
 		res.Set("nganSach", jsval.Round(d.nganSach))
+		res.Set("duDiaConLai", jsval.Round(d.nganSach-baseMetric))
 		res.Set("chenhLech", diff)
 		res.Set("datMucTieu", datMucTieu)
 		res.Set("canDieuChinhTruocVAT", needNet)
 		if d.infeasible && tot.anN == 0 {
-			huong := "đang thiếu " + jsval.ToString(math.Abs(diff)) + " đ"
-			if diff > 0 {
-				huong = "đang vượt " + jsval.ToString(math.Abs(diff)) + " đ"
+			if d.kieuNganSach == budgetModeMax {
+				if baseMetric > d.nganSach {
+					res.Set("huongDanCanBang", "Chi phí hiện có trên dự án ("+jsval.ToString(jsval.Round(baseMetric))+" đ) đã vượt trần ngân sách "+jsval.ToString(jsval.Round(d.nganSach))+" đ. Hãy báo rõ cho người dùng biết và hỏi hướng xử lý (tăng trần ngân sách hoặc cắt bớt dòng cũ).")
+				} else {
+					res.Set("huongDanCanBang", "Tổng dự kiến đang vượt trần "+jsval.ToString(math.Abs(diff))+" đ (cần cắt giảm trước VAT khoảng "+jsval.ToString(math.Abs(needNet))+" đ). "+
+						"Hãy gọi lại simulateTakeoff với draftId=\""+d.id+"\" và giảm số lượng (dieuChinhSLPct âm), đổi hãng rẻ hơn (doiHang) hoặc bỏ bớt mục ngoài kho cho đến khi tongDuKien <= nganSach (datMucTieu=true) rồi mới gọi proposeAddProductsBatch.")
+				}
+			} else {
+				huong := "đang thiếu " + jsval.ToString(math.Abs(diff)) + " đ"
+				if diff > 0 {
+					huong = "đang vượt " + jsval.ToString(math.Abs(diff)) + " đ"
+				}
+				res.Set("huongDanCanBang", "Chưa đạt biên ±5% ("+huong+", cần điều chỉnh trước VAT khoảng "+jsval.ToString(needNet)+" đ). "+
+					"Hãy gọi lại simulateTakeoff với draftId=\""+d.id+"\" và dùng themDuTruNgoaiKho / duTruNgoaiKho / dieuChinhSLPct (đưa các mục trong mucBiBoQua hoặc hạng mục lớn như Thiết kế 2.x, Phần thô 3.1, Nội thất 4.1/4.2 vào ngoài kho; ưu tiên hangMucCoSP khi chọn SP kho) cho đến khi datMucTieu=true rồi mới gọi proposeAddProductsBatch.")
 			}
-			res.Set("huongDanCanBang", "Chưa đạt biên ±5% ("+huong+", cần điều chỉnh trước VAT khoảng "+jsval.ToString(needNet)+" đ). "+
-				"Hãy gọi lại simulateTakeoff với draftId=\""+d.id+"\" và dùng themDuTruNgoaiKho / duTruNgoaiKho / dieuChinhSLPct (đưa các mục trong mucBiBoQua hoặc hạng mục lớn như Thiết kế 2.x, Phần thô 3.1, Nội thất 4.1/4.2 vào ngoài kho; ưu tiên hangMucCoSP khi chọn SP kho) cho đến khi datMucTieu=true rồi mới gọi proposeAddProductsBatch.")
 		}
 	}
 	if tot.anN > 0 {
@@ -1979,6 +2134,9 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 	ex := omap.Of("maDA", code, "items", execItems)
 	if draftMeta != nil {
 		meta := omap.Of("draftId", draftMeta.id, "baoGomVAT", draftMeta.baoGomVAT)
+		if draftMeta.kieuNganSach != "" {
+			meta.Set("kieuNganSach", draftMeta.kieuNganSach)
+		}
 		if draftMeta.nganSach > 0 {
 			meta.Set("nganSach", jsval.Round(draftMeta.nganSach))
 		}

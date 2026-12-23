@@ -719,3 +719,91 @@ func TestResolveProjectTangMatchesExistingFloors(t *testing.T) {
 		t.Errorf("không được cảnh báo sẽ tạo tầng mới khi dự án đã có TẦNG 1: %s", cards)
 	}
 }
+
+func TestSimulateTakeoffCeilingBudgetWithExistingProject(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.projects[0].(*omap.Map).Set("vat", 10.0)
+	// Dự án đã có sẵn: 1 dòng thiết bị 100tr + Phần thô 263.636.364 -> trước VAT ~363.636.364, sau VAT ~400.000.000
+	d.lines["DA-1"] = []any{
+		omap.Of("lineId", "L-EX-1", "nhom", "3.2.5", "ten", "Thiết bị cũ", "soLuong", 1.0,
+			"donGiaVon", 100000000.0, "chietKhau", 0.0, "donGiaBan", 100000000.0, "ckKhach", 0.0, "thanhTienVon", 100000000.0),
+	}
+	v := &fakeView{projData: map[string]*omap.Map{
+		"DA-1": omap.Of("phanTho", []any{
+			omap.Of("t", "PHẦN THÔ SẴN CÓ", "mode", "item", "loai", "kt_sobo", "items", []any{
+				omap.Of("n", "Kết cấu thô", "dvt", "Gói", "kl", 1.0, "dg", 263636364.0, "dgnt", 200000000.0, "ckKH", 0.0),
+			}),
+		}),
+	}}
+	s := newSvcView(nil, &fakeAccess{}, d, v)
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	// 1. Tổng ~700tr <= 1 tỷ với kieuNganSach="toi_da": đạt ngay, không ép nhồi thêm lên 950tr
+	sim1Raw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode":  "DA-1",
+		"nganSach":     1000000000.0,
+		"kieuNganSach": "toi_da",
+		"baoGomVAT":    true,
+		"items": []any{
+			map[string]any{"nhom": "3.2.5", "q": "bon cau", "soLuong": 50.0}, // 50 * 5tr = 250tr trước VAT (+400tr -> ~675tr sau VAT)
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim1 := jsval.AsMap(sim1Raw)
+	if sim1.Val("kieuNganSach") != "toi_da" {
+		t.Errorf("kieuNganSach = %v, muốn toi_da", sim1.Val("kieuNganSach"))
+	}
+	if sim1.Val("coSanPhanTho") != true || jsval.ToNumber(sim1.Val("hienCoPhanTho")) != 263636364 {
+		t.Errorf("thiếu thông tin Phần thô hiện có: %s", mustJSON(sim1))
+	}
+	if jsval.ToNumber(sim1.Val("hienCoSauVAT")) != 400000000 || jsval.ToNumber(sim1.Val("duDiaConLai")) != 600000000 {
+		t.Errorf("hienCoSauVAT=%v duDiaConLai=%v, muốn 400000000 / 600000000", sim1.Val("hienCoSauVAT"), sim1.Val("duDiaConLai"))
+	}
+	if !strings.Contains(mustJSON(sim1.Val("hienCoTheoHangMuc")), `"3.1"`) || strings.Contains(mustJSON(sim1.Val("hienCoTheoHangMuc")), "200000000") {
+		t.Errorf("hienCoTheoHangMuc phải có 3.1 và không lộ vốn nhà thầu: %s", mustJSON(sim1.Val("hienCoTheoHangMuc")))
+	}
+	if sim1.Val("datMucTieu") != true || sim1.Val("infeasible") != false || jsval.ToNumber(sim1.Val("canDieuChinhTruocVAT")) != 0 {
+		t.Errorf("tổng <= trần 1 tỷ phải đạt ngay với canDieuChinhTruocVAT=0: %s", mustJSON(sim1))
+	}
+
+	// Kiểm tra proposeAddProductsBatch lưu kieuNganSach vào meta
+	draftID := jsval.S(sim1.Val("draftId"))
+	propRaw, err := s.runTool(ctx, tn, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": draftID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") {
+		t.Fatalf("propose lỗi: %s", mustJSON(propRaw))
+	}
+	if !strings.Contains(mustJSON(tn.propCards()[0].(*omap.Map).Val("thucThi")), `"kieuNganSach":"toi_da"`) {
+		t.Errorf("meta phải chứa kieuNganSach=toi_da: %s", mustJSON(tn.propCards()[0]))
+	}
+
+	// 2. Tổng ~1.04 tỷ (trong +5% nhưng vượt trần cứng 1 tỷ) -> phải báo datMucTieu=false, canDieuChinhTruocVAT < 0
+	sim2Raw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode":  "DA-1",
+		"nganSach":     1000000000.0,
+		"kieuNganSach": "toi_da",
+		"baoGomVAT":    true,
+		"items": []any{
+			map[string]any{"nhom": "3.2.5", "q": "bon cau", "soLuong": 116.0}, // 116 * 5tr = 580tr -> trước VAT ~943.6tr, sau VAT ~1.038 tỷ
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim2 := jsval.AsMap(sim2Raw)
+	if sim2.Val("datMucTieu") != false || sim2.Val("infeasible") != true {
+		t.Fatalf("vượt trần 1 tỷ (1.038 tỷ) phải datMucTieu=false & infeasible=true: %s", mustJSON(sim2))
+	}
+	if jsval.ToNumber(sim2.Val("canDieuChinhTruocVAT")) >= 0 || !strings.Contains(jsval.S(sim2.Val("huongDanCanBang")), "cắt giảm") {
+		t.Errorf("phải hướng dẫn cắt giảm trước VAT khi vượt trần: %s", mustJSON(sim2))
+	}
+	if strings.Contains(mustJSON(sim2.Val("canhBao")), "±5%") {
+		t.Errorf("cảnh báo chế độ toi_da không được nhắc biên ±5%%: %s", mustJSON(sim2.Val("canhBao")))
+	}
+}

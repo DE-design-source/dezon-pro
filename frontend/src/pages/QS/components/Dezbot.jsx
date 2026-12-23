@@ -3,10 +3,15 @@ import { openBugReport } from '../../../components/ui/BugReport'
 import { openCapture } from '../../../components/ui/CaptureTools'
 import { askDezbot, getDezbotStatus, spellcheckDezbotExcel } from '../api/qsApi'
 import { isAbort } from '../api/http'
-import { getState, useQsStore } from '../state/store'
+import { getState, isSharedProj, reloadProducts, SHARE_RO_MSG, useQsStore } from '../state/store'
 import { deleteLines } from '../state/qsGuard'
 import { projDataFlush_ } from '../state/projData'
 import { ptNow, ptPersist } from './phantho/ptActions'
+import { addProdObj } from './breakdown/sheet/bocActions'
+import { spBocOk_, SP_CHUA_DUYET_BOC } from '../lib/catalogFilters.js'
+import { cutRow, placeCfg } from '../lib/dezonPlace.js'
+import { prodNode_ } from '../lib/calc.js'
+import { spNodeCodeOf_ } from '../lib/tree.js'
 import { DEZBOT_PT_SEC } from './dezbot/exec_boc'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
 import { qsConfirm, qsToast } from './common/dialogs'
@@ -17,7 +22,7 @@ import DezbotSpellcheck from './DezbotSpellcheck'
 import DezbotCharts from './dezbot/DezbotCharts'
 import DezbotTakeoffModal from './dezbot/DezbotTakeoffModal'
 import { runProposal } from './dezbot/executors'
-import { locateProduct } from './dezbot/locateProduct'
+import { findLiveProductCard, locateProduct } from './dezbot/locateProduct'
 import { locateTarget } from './dezbot/locateTarget'
 import { extractProposalTargets, previewProposalTargets, targetForRow } from './dezbot/proposalTargets'
 import { splitIds } from './dezbot/registry'
@@ -527,6 +532,48 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     if (ok) setActiveNavKey('sp:' + String(card.key || ''))
   }, [])
 
+  const handleQuickAddProduct = useCallback(async card => {
+    if (!card) return false
+    const st0 = getState()
+    if (st0.boot !== 'ready') {
+      qsToast('Danh mục sản phẩm đang tải, thử lại sau giây lát')
+      return false
+    }
+    if (!st0.cur || !st0.cur.maDA) {
+      qsToast('Chưa mở dự án nào để thêm sản phẩm')
+      return false
+    }
+    if (isSharedProj(st0.cur)) {
+      qsToast(SHARE_RO_MSG)
+      return false
+    }
+    if (st0.syncing) {
+      qsToast('QS đang đồng bộ dữ liệu, thử lại sau giây lát')
+      return false
+    }
+    let live = findLiveProductCard(st0.products, card)
+    if (!live) {
+      await reloadProducts()
+      live = findLiveProductCard(getState().products, card)
+    }
+    if (!live) {
+      qsToast('Không tìm thấy sản phẩm trong danh mục hiện tại')
+      return false
+    }
+    if (!spBocOk_(live)) {
+      qsToast(SP_CHUA_DUYET_BOC)
+      return false
+    }
+    const st = getState()
+    if (cutRow(live, placeCfg(st.dezonNoi, 'boc')) === null) {
+      qsToast('Bạn không có quyền đưa sản phẩm kho chung này vào bóc tách')
+      return false
+    }
+    const node = String(spNodeCodeOf_(live) || prodNode_(live, st.node, false) || st.node || '')
+    const r = await addProdObj(live, { sl: 1, floor: '', node })
+    return !!(r && r.lineId)
+  }, [])
+
   const handleLocateTarget = useCallback(async target => {
     if (!target) return
     const ok = await locateTarget(target)
@@ -769,7 +816,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                     <div key={m.id} className="qs-ai-bot">
                       {m.text && <div className="qs-ai-msg bot"><DezbotText text={m.text} products={m.products} onLocateProduct={handleLocateProduct} /></div>}
                       <DezbotCharts charts={m.charts} />
-                      <DezbotProducts products={visibleProducts} activeKey={activeSpKey} onSelect={handleLocateProduct} />
+                      <DezbotProducts products={visibleProducts} activeKey={activeSpKey} onSelect={handleLocateProduct} onAddProduct={handleQuickAddProduct} />
                       {m.spellcheck && (
                         <DezbotSpellcheck
                           report={m.spellcheck}
