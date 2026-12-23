@@ -874,14 +874,13 @@ func TestWorkItemsCardsTakeoffAndProposeAddProduct(t *testing.T) {
 		t.Errorf("proposeAddProduct công tác không được chép giá DB vào thẻ: %s", cardCt)
 	}
 
-	// 4. proposeAddProduct thêm dòng tự nhập ngoài kho khi người dùng nêu rõ tên + donGia
+	// 4. ngoài danh mục thì không thêm, kể cả khi người dùng nêu rõ tên + donGia
 	outMan, cardMan := bocRun(t, s, "boc", "proposeAddProduct", map[string]any{
-		"ma":      "Cửa trượt slim kính sọc ngoài kho",
-		"dvt":     "m2",
-		"soLuong": 5.0,
-		"donGia":  2500000.0,
+		"ma":      "bồn cầu treo tường TOTO ZZ-BC1",
+		"soLuong": 1.0,
+		"donGia":  12500000.0,
 	})
-	if strings.Contains(outMan, `"error":`) || !strings.Contains(cardMan, `"loai":"tuNhap"`) || !strings.Contains(cardMan, `"nhom":"3.2.8"`) || !strings.Contains(cardMan, `"donGia":2500000`) {
-		t.Fatalf("proposeAddProduct nhánh tự nhập lỗi: out=%s card=%s", outMan, cardMan)
+	if !strings.Contains(outMan, `"error":`) || strings.Contains(cardMan, "ZZ-BC1") || strings.Contains(cardMan, `"loai":"tuNhap"`) {
+		t.Fatalf("proposeAddProduct phải từ chối sản phẩm ngoài danh mục: out=%s card=%s", outMan, cardMan)
 	}
 }

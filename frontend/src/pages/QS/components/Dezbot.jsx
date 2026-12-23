@@ -162,6 +162,8 @@ const TOOLS = [
   { key: 'anhchu', label: 'Ảnh → chữ', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8h8M12 8v8"/>', cap: 'ocr' },
   { key: 'quaymh', label: 'Quay màn hình', icon: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4z"/>', cap: 'rec' },
 ]
+/* tab quản lý sản phẩm: "thêm sản phẩm" là tạo sản phẩm mới; tab khác là thêm vào bóc tách (khớp tabSanPham ở assistant/product_form.go) */
+const TAB_SP = ['sanpham', 'import', 'dsncc']
 /* ghi chú kèm file nói rõ là kiểm tra thì không coi là nhập sản phẩm */
 const KIEM_RE = /kiểm (tra|lỗi)|chính tả|đối chiếu/i
 /* màn chào chia 2 nhóm: chủ đề hỏi trợ lý (theo tab) | công cụ (Báo lỗi, chụp / quay màn hình); dsduan dùng bộ của duan */
@@ -253,7 +255,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const cur = useQsStore(s => s.cur)
   const tab = useQsStore(s => s.tab)
   const curMa = cur ? cur.maDA : ''
-  const canNhap = useQsCan()('import', 'create')
+  const canNhap = useQsCan()('import', 'create') && TAB_SP.indexOf(tab) >= 0
   const openRef = useRef(open)
   openRef.current = open
   const entry = useProductEntry((ok, text) => addAct(gen.current, { tieuDe: 'Nhập sản phẩm mới', thaoTac: 'them', nhom: 'sp' }, ok, text))

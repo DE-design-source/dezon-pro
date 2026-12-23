@@ -19,6 +19,7 @@ import (
 const (
 	formMaxRows  = 20
 	msgSpNoNhap  = "Tài khoản không có quyền nhập sản phẩm"
+	msgFormTab   = "Tab này không tạo sản phẩm mới: thêm sản phẩm là thêm vào bóc tách; muốn tạo mới thì mở tab Danh sách sản phẩm hoặc Nhập dữ liệu"
 	nhanFormTen  = "TÊN SẢN PHẨM"
 	nhanFormHM   = "HẠNG MỤC"
 	nhanFormGia  = "GIÁ BÁN LẺ"
@@ -54,7 +55,7 @@ func init() {
 	}
 	nganh := str("Ngành hàng: " + nganhFormMsg + "; không rõ thì bỏ trống để người dùng tự chọn")
 	nganh.Enum = []string{"den", "vs", "son2", "ct", "cb", "dl", "gach", "cua"}
-	register(toolSpec{Name: "openProductForm", Tabs: []string{"import"},
+	register(toolSpec{Name: "openProductForm", Tabs: []string{"import"}, Show: []string{"sanpham", "import", "dsncc"},
 		Desc: "Mở BẢNG NHẬP để người dùng thêm sản phẩm MỚI vào danh mục (chưa ghi gì): giao diện hiện các trường cần điền theo ngành, " +
 			"người dùng điền rồi tự bấm Thêm sản phẩm. Gọi ngay khi người dùng muốn thêm / nhập / tạo sản phẩm mới vào danh mục, kể cả khi " +
 			"chưa đủ thông tin (đừng hỏi từng trường); chỉ điền sẵn điều người dùng đã nêu, trường nào chưa có thì bỏ trống. " +
@@ -119,6 +120,9 @@ func formRow(raw *omap.Map, nguon string) *omap.Map {
 }
 
 func formRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
+	if t.tab != "" && !tabSanPham[t.tab] {
+		return errRes(msgFormTab), nil
+	}
 	if msg, err := formAllow(ctx, t); err != nil || msg != "" {
 		return errRes(msg), err
 	}

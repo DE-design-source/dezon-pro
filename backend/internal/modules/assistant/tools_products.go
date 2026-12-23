@@ -153,13 +153,13 @@ func (s *Service) spRows(ctx context.Context, t *turn) ([]any, error) {
 
 // ───────────── sản phẩm chờ duyệt theo tab ─────────────
 
-// tabChoDuyet: các tab cụm bên phải có nhập sản phẩm; chỉ ở đây trợ lý mới tìm ra sản phẩm chờ duyệt.
-var tabChoDuyet = map[string]bool{"sanpham": true, "import": true, "dsncc": true}
+// tabSanPham: các tab quản lý sản phẩm; chỉ ở đây trợ lý mới tìm ra sản phẩm chờ duyệt và "thêm sản phẩm" nghĩa là tạo sản phẩm mới (prompt.go).
+var tabSanPham = map[string]bool{"sanpham": true, "import": true, "dsncc": true}
 
 const ghiChuDuyet = "Tab đang mở chỉ tìm trong sản phẩm đã duyệt; muốn xem sản phẩm chờ duyệt thì mở tab Danh sách sản phẩm, Nhập dữ liệu hoặc Nhà cung cấp"
 
-// chiDaDuyet: tab đang mở không nằm trong tabChoDuyet (tab "" = chưa biết: không giới hạn, như toolsFor).
-func (t *turn) chiDaDuyet() bool { return t.tab != "" && !tabChoDuyet[t.tab] }
+// chiDaDuyet: tab đang mở không nằm trong tabSanPham (tab "" = chưa biết: không giới hạn, như toolsFor).
+func (t *turn) chiDaDuyet() bool { return t.tab != "" && !tabSanPham[t.tab] }
 
 // timDuoc: khi chiDaDuyet, chỉ tìm / gợi ý sản phẩm đã duyệt (hoặc là công tác), như cột danh mục Bóc tách (spBocOk_).
 func (t *turn) timDuoc(p *omap.Map) bool {

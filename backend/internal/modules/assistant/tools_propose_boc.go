@@ -365,16 +365,14 @@ func init() {
 		Run:    proposeLineDelete})
 	register(toolSpec{Name: "proposeAddProduct", Tabs: bocTabs,
 		Act: "create", ActTabs: []string{"boc", "export", "muahang", "duan"}, LineTabAct: true,
-		Desc: "ĐỀ XUẤT (chưa ghi) thêm 1 sản phẩm đã duyệt (hoặc công tác đã duyệt từ searchWorkItems, hoặc dòng tự nhập ngoài kho khi người dùng nêu rõ tên + đơn giá trước VAT) vào dự án đang mở. " +
+		Desc: "ĐỀ XUẤT (chưa ghi) thêm 1 sản phẩm đã duyệt (hoặc công tác đã duyệt từ searchWorkItems) vào dự án đang mở. Không có trong danh mục thì không thêm được. " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận mới ghi.",
 		Params: obj([]string{"ma"}, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
-			"ma":          str("Khoá sản phẩm dạng sp:... (ưu tiên khi nhiều biến thể trùng mã), mã sản phẩm hoặc tên đầy đủ / tên hạng mục tự nhập"),
+			"ma":          str("Khoá sản phẩm dạng sp:... (ưu tiên khi nhiều biến thể trùng mã), mã sản phẩm hoặc tên đầy đủ"),
 			"ctId":        str("ID công tác (nếu thêm công tác từ searchWorkItems)"),
 			"soLuong":     {Type: gemini.TypeNumber, Description: "Số lượng dương (> 0, hỗ trợ số thập phân, mặc định 1)"},
-			"dvt":         str("Đơn vị tính khi thêm công tác / mục tự nhập (vd m2, Gói, Bộ)"),
-			"donGia":      {Type: gemini.TypeNumber, Description: "Đơn giá trước VAT (VND) CHỈ khi thêm mục tự nhập ngoài kho do người dùng cung cấp"},
-			"ghiChu":      str("Ghi chú ngắn cho dòng tự nhập"),
+			"dvt":         str("Đơn vị tính khi thêm công tác (vd m2, Gói, Bộ)"),
 			"tang":        str("Tầng; trống hoặc \"Chưa phân tầng\" = chưa phân tầng"),
 			"nhom":        str("Mã hạng mục đặt dòng (vd 3.2.8 Cửa, 3.1 Phần thô); trống = theo ngành / công tác"),
 		}),
@@ -704,65 +702,7 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 		if ctIDArg != "" {
 			return errRes("Không tìm thấy công tác đã duyệt có mã " + clean(ctIDArg, 40)), nil
 		}
-		// Nhánh 2: Dòng tự nhập ngoài kho khi người dùng nêu rõ đơn giá trước VAT
-		if dg, ok := num(args["donGia"]); ok && dg > 0 && !math.IsNaN(dg) && !math.IsInf(dg, 0) {
-			dg = jsval.Round(dg)
-			node := argStr(args, "nhom")
-			if node != "" && treeName(node) == "" {
-				return errRes("Không có hạng mục " + clean(node, 32)), nil
-			}
-			if node == "" {
-				node = inferExternalNode("", q)
-			}
-			cr, err := bocCats(ctx, t, tab)
-			if err != nil {
-				return nil, err
-			}
-			if node != "" && cr != nil && cr.Hidden(tab, node) {
-				return errRes("Bạn không có quyền ở hạng mục " + treeName(node) + " (QS > " + tabLabels[tab] + ")"), nil
-			}
-			isPT := isPhanThoNode(node)
-			if isPT {
-				if msg, err := needAct(ctx, t, "edit", tab); err != nil || msg != "" {
-					return errRes(msg), err
-				}
-			}
-			pProj, _, err := projectOf(ctx, t, code)
-			if err != nil {
-				return nil, err
-			}
-			ls, err := linesOf(ctx, t, code)
-			if err != nil {
-				return nil, err
-			}
-			tang, coTang := resolveProjectTang(tang, projectFloors(pProj, ls), false)
-			dvt := clean(argStr(args, "dvt"), 32)
-			if dvt == "" {
-				dvt = "Gói"
-			}
-			ghiChu := clean(argStr(args, "ghiChu"), 200)
-			loai := "tuNhap"
-			if isPT {
-				loai = "phanTho"
-			}
-			p := newProposal("boc", "them", "Thêm "+clip(q, 80)+" vào dự án "+code)
-			p.target(q, "")
-			p.change("", "soLuong", "Số lượng", nil, sl)
-			p.change("", "dvt", "Đơn vị", nil, dvt)
-			p.change("", "donGia", "Đơn giá (trước VAT)", nil, dg)
-			tangHien := tang
-			if tangHien == "" {
-				tangHien = "Chưa phân tầng"
-			}
-			p.change("", "tang", "Tầng", nil, tangHien)
-			p.change("", "nhom", "Hạng mục", nil, node+" "+treeName(node))
-			if !coTang {
-				p.warn("Tầng " + tang + " chưa có trong dự án: sẽ tạo tầng mới")
-			}
-			ex := omap.Of("maDA", code, "loai", loai, "ten", q, "dvt", dvt, "soLuong", sl, "donGia", dg, "tang", tang, "nhom", node, "ghiChu", ghiChu)
-			return t.offer(p.exec(ex))
-		}
-		return errRes("Không tìm thấy sản phẩm / công tác " + clean(q, 64) + " (nếu thêm dòng tự nhập ngoài kho, truyền kèm donGia trước VAT)"), nil
+		return errRes("Không tìm thấy sản phẩm / công tác " + clean(q, 64) + " trong danh mục" + cachThemMoi), nil
 	}
 	if len(found) > 1 {
 		var amb []string

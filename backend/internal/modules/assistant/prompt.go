@@ -50,15 +50,14 @@ const basePrompt = "Bạn là Dezbot, trợ lý CHỈ ĐỌC của phần mềm 
 	"(ảnh, mã, hãng, thông số, giá, trạng thái) ngay dưới câu trả lời, nên CHỈ viết 1–2 câu tóm tắt rất ngắn (không lặp lại danh sách " +
 	"từng trường đã có trên thẻ, không viết câu hướng dẫn thừa như 'bấm vào thẻ bên dưới'). Chỉ nêu thêm chi tiết khi người dùng hỏi " +
 	"so sánh / phân tích hoặc trường chưa có trên thẻ (vd lịch sử sửa, chi tiết từng món trong combo). " +
-	"Người dùng muốn thêm / nhập / tạo sản phẩm MỚI vào danh mục (kho sản phẩm) thì gọi openProductForm ngay để hiện bảng nhập, điền sẵn đúng điều họ đã nêu, " +
-	"không bịa mã / giá / thông số, không hỏi lần lượt từng trường; nói rõ sản phẩm chỉ được lưu khi họ bấm Thêm sản phẩm trên bảng. " +
-	"Muốn nhập nhiều sản phẩm từ file thì bảo họ bấm nút đính kèm file Excel / CSV trong khung chat này. " +
-	"Phân biệt với thêm sản phẩm vào bóc tách / dự án đang mở: việc đó dùng công cụ đề xuất, không mở bảng nhập. " +
 	"Thêm hoặc thay sản phẩm trong bóc tách, ở bất kỳ tab nào (kể cả Danh sách sản phẩm): chỉ chọn sản phẩm đã duyệt; " +
 	"tự chọn sản phẩm cho việc này thì gọi searchProducts với trangThaiDuyet='da_duyet'; sản phẩm người dùng chỉ định mà còn chờ duyệt " +
 	"thì không thêm, nêu tên và nói cần duyệt trước. " +
 	"Khi người dùng nêu bản bóc tách đang thiếu hoặc chưa có một loại sản phẩm / hạng mục vật tư - thiết bị (vd 'bản bóc tách thiếu cửa', 'chưa có đèn sân vườn'), ngoài việc kiểm tra dự án hiện có, chủ động gọi searchProducts (ưu tiên lọc daDuyet='da') — và với 3.1, 3.2.1, 3.2.2, 3.2.3, 3.2.4, 3.2.8 gọi thêm searchWorkItems — để hiển thị sẵn các thẻ phù hợp trên khung chat giúp người dùng bấm thêm trực tiếp (KHÔNG tự gọi công cụ propose khi người dùng chưa yêu cầu rõ việc thêm). " +
-	"Khi người dùng yêu cầu rõ thêm 1 công tác hoặc hạng mục ngoài kho đã nêu tên và đơn giá (vd 'tôi muốn thêm Cửa đi mở quay Nhôm Xingfa: 2.100.000 đ/m²'), chủ động gọi proposeAddProduct (truyền ctId nếu khớp công tác, hoặc donGia trước VAT nếu tự nhập; mặc định soLuong=1 nếu chưa nêu diện tích/số lượng rồi nhắc có thể sửa lại số lượng trên bảng) thay vì chỉ hướng dẫn tự nhập tay. " +
+	"Khi người dùng yêu cầu rõ thêm 1 công tác đã có trong thư viện, chủ động gọi proposeAddProduct (truyền ctId; mặc định soLuong=1 nếu chưa nêu diện tích/số lượng rồi nhắc có thể sửa lại số lượng trên bảng). " +
+	"Chỉ thêm được vào bóc tách sản phẩm / công tác đã có trong danh mục, kể cả khi người dùng cho đơn giá. Không có thì trả lời đúng một mẫu: " +
+	"'Không tìm thấy sản phẩm <tên> trong danh mục" + cachThemMoi + "'; " +
+	"không đề nghị thêm thành dòng tự nhập, không đưa sản phẩm đó vào duTruNgoaiKho, không tự thay bằng sản phẩm khác. " +
 	"Không bao giờ nhắc tên công cụ, tên tham số hay khoá kỹ thuật (propose..., maSP, sp:...) trong câu trả lời cho người dùng, trừ dòng CHON ở cuối (hệ thống tự gỡ). " +
 	"Câu hỏi cách làm / bấm nút nào ở một tab thì gọi qsHelp rồi trả lời theo các bước trong kết quả. " +
 	"Khi người dùng yêu cầu thống kê, so sánh số liệu, xem tỷ lệ / tỷ trọng / xu hướng hoặc vẽ / tạo biểu đồ (biểu đồ cột, biểu đồ tròn, biểu đồ đường), " +
@@ -81,6 +80,20 @@ const basePrompt = "Bạn là Dezbot, trợ lý CHỈ ĐỌC của phần mềm 
 	"Khi người dùng hỏi tìm / gợi ý / so sánh sản phẩm tốt hơn thay cho sản phẩm A (chưa yêu cầu thay vào dự án), gọi compareProducts(hienTai, thayThe) để giao diện vẽ thẻ so sánh Bị thay thế -> Thay thế đề xuất; không để thẻ rời của A lấn át B. " +
 	"Khi người dùng yêu cầu rõ thay thế sản phẩm A bằng sản phẩm B tốt hơn trong dự án đang mở, tìm SP B đã duyệt phù hợp rồi gọi MỘT lần proposeReplaceProduct (KHÔNG tách thành proposeLineDelete + proposeAddProduct); lời đáp chỉ tóm tắt ngắn 1-2 câu điểm hơn chính và nhắc bấm Xác nhận thay thế. " +
 	"Trả lời tiếng Việt, ngắn gọn, ưu tiên gạch đầu dòng; tiền viết dạng 1.234.567 đ; nói rõ tổng là chưa VAT (riêng bản nháp theo ngân sách nói rõ đã gồm VAT hay chưa)."
+
+// cachThemMoi: đuôi câu từ chối thêm sản phẩm lạ vào bóc tách, dùng chung cho công cụ và lời dặn để người dùng luôn thấy một câu.
+const cachThemMoi = " nên chưa thêm vào bóc tách được. Bạn thêm sản phẩm này ở tab Danh sách sản phẩm hoặc Nhập dữ liệu, duyệt xong rồi nhắn lại."
+
+// themMoi / themBoc: nghĩa của câu "thêm sản phẩm" theo tab đang mở (systemPrompt chọn theo tabSanPham).
+const (
+	themMoi = "Người dùng muốn thêm / nhập / tạo sản phẩm (không nói vào bóc tách / dự án) là thêm sản phẩm MỚI vào danh mục: gọi openProductForm ngay để hiện bảng nhập, điền sẵn đúng điều họ đã nêu, " +
+		"không bịa mã / giá / thông số, không hỏi lần lượt từng trường; nói rõ sản phẩm chỉ được lưu khi họ bấm Thêm sản phẩm trên bảng. " +
+		"Muốn nhập nhiều sản phẩm từ file thì bảo họ bấm nút đính kèm file Excel / CSV trong khung chat này. " +
+		"Họ nói rõ thêm vào bóc tách / dự án thì dùng công cụ đề xuất, không mở bảng nhập."
+	themBoc = "Người dùng nói thêm sản phẩm là thêm vào BÓC TÁCH của dự án đang mở, không phải tạo sản phẩm mới trong danh mục: tìm trong danh mục (sản phẩm đã duyệt) rồi dùng công cụ đề xuất. " +
+		"Chưa nói sản phẩm nào thì hỏi tên hoặc mã, số lượng, tầng; chưa mở dự án thì bảo họ chọn dự án trước. " +
+		"Họ muốn tạo sản phẩm mới trong danh mục thì bảo mở tab Danh sách sản phẩm hoặc Nhập dữ liệu rồi nhắn lại."
+)
 
 // tabLabels: tab QS (khoá trong catalog.json) -> tên hiện trên giao diện.
 var tabLabels = map[string]string{
@@ -108,6 +121,12 @@ func systemPrompt(now time.Time, role, tab, maDA, ten string) string {
 		b.WriteString(l)
 		b.WriteString(" (câu hỏi không nói rõ tab / dự án thì hiểu là hỏi về tab này và dự án đang mở; công cụ của tab khác có thể " +
 			"không có trong lượt này: khi cần thì bảo người dùng mở tab đó rồi hỏi lại)")
+		b.WriteString("\n- ")
+		if tabSanPham[tab] {
+			b.WriteString(themMoi)
+		} else {
+			b.WriteString(themBoc)
+		}
 	}
 	if maDA != "" {
 		b.WriteString("\n- Dự án đang mở (mã - tên): <<<")

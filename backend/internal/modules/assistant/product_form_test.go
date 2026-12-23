@@ -179,3 +179,32 @@ func TestImportGia(t *testing.T) {
 		}
 	}
 }
+
+// "Thêm sản phẩm" ở tab Bóc tách là thêm vào bóc tách; chỉ tab quản lý sản phẩm mới mở bảng tạo sản phẩm mới.
+func TestThemSanPhamTheoTab(t *testing.T) {
+	for tab, moi := range map[string]bool{"sanpham": true, "import": true, "dsncc": true, "boc": false, "dash": false, "chiphi": false, "duan": false} {
+		ai := &fakeAI{script: []*gemini.Reply{calls(call("openProductForm", map[string]any{"nganh": "vs"})), say("ok")}}
+		s := newFormSvc(ai, &fakeAccess{}, true)
+		r, err := s.Chat(ctxCo(), staff, omap.Of("tab", tab, "messages", []any{omap.Of("role", "user", "text", "thêm sản phẩm bồn cầu TOTO")}))
+		if err != nil {
+			t.Fatal(tab, err)
+		}
+		if r.Has("productForm") != moi {
+			t.Errorf("%s: productForm = %v, muốn %v", tab, r.Has("productForm"), moi)
+		}
+		if sys := ai.system[0]; strings.Contains(sys, themMoi) != moi || strings.Contains(sys, themBoc) == moi {
+			t.Errorf("%s: chỉ dẫn thêm sản phẩm sai tab", tab)
+		}
+		tools, err := s.toolsFor(ctxCo(), &turn{s: s, a: staff, tab: tab}, tab)
+		if err != nil {
+			t.Fatal(tab, err)
+		}
+		co := false
+		for _, x := range tools {
+			co = co || x.Name == "openProductForm"
+		}
+		if co != moi {
+			t.Errorf("%s: gửi openProductForm = %v, muốn %v", tab, co, moi)
+		}
+	}
+}
