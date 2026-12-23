@@ -13,7 +13,7 @@ const fullTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLo
 /* Bình luận trong khung chi tiết yêu cầu IT: người gửi, người được giao, phòng IT trao đổi; Ctrl/⌘ + Enter để gửi.
    Đính kèm tối đa 8 ảnh (nút ảnh, hoặc dán Ctrl + V vào ô viết); bấm ảnh để xem lớn.
    Tải khi mở yêu cầu và mỗi lần nhận thông báo (rev đổi); gửi lỗi giữ nguyên chữ đang gõ. */
-export default function TicketComments({ ticketId, rev, onCount }) {
+export default function TicketComments({ ticketId, rev }) {
   const [list, setList] = useState(null) // null = đang tải
   const [err, setErr] = useState('')
   const [text, setText] = useState('')
@@ -24,7 +24,6 @@ export default function TicketComments({ ticketId, rev, onCount }) {
   const fileRef = useRef(null)
   const [files, setFiles] = useState([]) // [{file, url}] ảnh chờ gửi
   const [view, setView] = useState(null) // {images, i}
-  useEffect(() => { if (Array.isArray(list)) onCount?.(list.length) }, [list, onCount])
 
   const addFiles = list => {
     const imgs = [...list].filter(f => /^image\//.test(f.type))

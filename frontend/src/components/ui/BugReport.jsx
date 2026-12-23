@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { NAV_BOTTOM, NAV_MAIN } from '../../data/navigation'
-import { PRIO_LABEL, TICKET_CATEGORIES } from '../../data/itData'
+import { PRIO_COLOR, PRIO_LABEL, TICKET_CATEGORIES } from '../../data/itData'
 import { addReport, loadReports, loadAssigned, loadStaff, subscribeReports, isLoggedIn, reportErrorText, dataUrlBytes, MAX_IMAGE_BYTES } from '../../services/itTicketService'
 import { useWorkSession } from '../../services/workSession'
 import { useAccess } from '../../services/accessService'
 import { viewAsPending_ } from '../../pages/QS/state/store'
 import { mediaUrl } from '../../pages/QS/api/files'
 import TicketComments from '../../pages/IT/components/TicketComments'
-import { DescText, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
+import { DescText, TicketGallery, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
+import { avColor, initials, Avatars } from '../../pages/IT/components/ticketView'
 import BugAssignee from './BugAssignee'
 import './BugReport.css'
 
@@ -308,7 +309,6 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   const [openId, setOpenId] = useState('')       // phiếu đang mở chi tiết trong tab "Được giao cho tôi"
   const [openMineId, setOpenMineId] = useState('') // phiếu đang bung chi tiết trong tab "Đã gửi"
   const [imgViewer, setImgViewer] = useState(null) // {images, index}
-  const scrollTo = useCallback(el => { if (el) el.scrollIntoView({ block: 'nearest' }) }, [])
   const canvasRef = useRef(null)
   const imgEl = useRef(null)
   const draft = useRef(null)
@@ -698,6 +698,8 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   if (!open || phase === 'capturing' || phase === 'idle') return null
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
   const logged = isLoggedIn()
+  const mineOpen = view === 'mine' && openMineId ? mine.list.find(t => String(t.id) === openMineId) : null
+  const asgOpen = view === 'assigned' && openId ? asg.list.find(t => String(t.id) === openId) : null
 
   return createPortal(
     <div className="bgr-ov" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -708,9 +710,9 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
           {view !== 'done' && (
             <div className="bgr-tabs">
               <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view === 'mine' || view === 'assigned' || view === 'notif') { setView('new'); reset() } }}>Báo lỗi mới</button>
-              <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
+              <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); setOpenMineId(''); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
               {(asg.list.length > 0 || view === 'assigned' || (view === 'notif' && !!openId)) && (
-                <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
+                <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); setOpenId(''); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
               )}
             </div>
           )}
@@ -832,24 +834,26 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
           <div className="bgr-mine"><div className="bgr-none">Đang tải yêu cầu…</div></div>
         )}
 
-        {view === 'mine' && (
+        {view === 'mine' && (mineOpen ? (
+          <TicketDetail t={mineOpen} acctName={acctName} backLabel="Danh sách đã gửi" onBack={() => setOpenMineId('')}
+            onViewImage={(images, i) => setImgViewer({ images, index: i })} />
+        ) : (
           <div className="bgr-mine">
             {!logged && <div className="bgr-none">Cần đăng nhập để xem các lỗi đã gửi.</div>}
             {logged && mine.error && <div className="bgr-err">{mine.error} <button className="ghost" onClick={refreshMine}>Thử lại</button></div>}
             {logged && !mine.list.length && !mine.error && <div className="bgr-none">{mine.loading || !mine.loaded ? 'Đang tải…' : 'Bạn chưa gửi lỗi nào.'}</div>}
             {mine.list.map(t => {
-              const on = String(t.id) === openMineId
               const creator = t.createdByName || acctName || ''
               const requesterDiff = t.requester && t.requester !== creator
               const upd = t.updatedAt ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''
               return (
-                <div key={t.id} className={`bgr-mi-wrap${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
+                <div key={t.id} className="bgr-mi-wrap">
                   <div className="bgr-mi bgr-mi-head">
                     {t.images?.[0]
                       ? <button type="button" className="bgr-mi-img" title={`Xem ảnh yêu cầu #${t.id}`} aria-label={`Xem ảnh yêu cầu #${t.id}`} onClick={() => setImgViewer({ images: t.images, index: 0 })}><img src={mediaUrl(t.images[0].url)} alt="" /></button>
                       : <span className="bgr-noimg">#{t.id}</span>}
-                    <button type="button" className="bgr-mi-tog" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
-                      onClick={() => setOpenMineId(on ? '' : String(t.id))}>
+                    <button type="button" className="bgr-mi-tog" title={`Xem chi tiết yêu cầu #${t.id}`}
+                      onClick={() => setOpenMineId(String(t.id))}>
                       <div className="bgr-mt">
                         <b>#{t.id} · {t.issue}</b>
                         <small>{t.date} · {PRIO_LABEL[t.priority]}{t.page ? ` · ${t.page}` : ''}</small>
@@ -857,10 +861,9 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                         <small>Người phụ trách: {t.assignee || 'Chưa giao'}{t.deadline ? ` · Hạn: ${t.deadline}` : ''}{upd ? ` · Cập nhật: ${upd}` : ''}</small>
                         <Steps t={t} small />
                       </div>
-                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span>
                     </button>
                   </div>
-                  {on && <TicketDetail t={t} />}
                 </div>
               )
             })}
@@ -869,9 +872,12 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
               {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
             </div>
           </div>
-        )}
+        ))}
 
-        {view === 'assigned' && (
+        {view === 'assigned' && (asgOpen ? (
+          <TicketDetail t={asgOpen} acctName={acctName} backLabel="Danh sách được giao" onBack={() => setOpenId('')}
+            onViewImage={(images, i) => setImgViewer({ images, index: i })} />
+        ) : (
           <div className="bgr-mine">
             {!logged && <div className="bgr-none">Cần đăng nhập để xem yêu cầu được giao.</div>}
             {logged && asg.error && <div className="bgr-err" role="alert">Không tải được yêu cầu được giao. {asg.error} <button className="ghost" onClick={refreshAsg}>Thử lại</button></div>}
@@ -880,25 +886,23 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
               <div className="bgr-err" role="alert">Không tìm thấy yêu cầu #{openId}, hoặc bạn không còn được giao yêu cầu này.</div>
             )}
             {asg.list.map(t => {
-              const on = String(t.id) === openId
               const creator = t.createdByName || 'không rõ'
               return (
-                <div key={t.id} className={`bgr-mi bgr-asg${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
-                  <div className="bgr-asg-h">
+                <div key={t.id} className="bgr-mi-wrap">
+                  <div className="bgr-mi bgr-mi-head">
                     {t.images?.[0]
                       ? <button type="button" className="bgr-mi-img" title={`Xem ảnh yêu cầu #${t.id}`} aria-label={`Xem ảnh yêu cầu #${t.id}`} onClick={() => setImgViewer({ images: t.images, index: 0 })}><img src={mediaUrl(t.images[0].url)} alt="" /></button>
                       : <span className="bgr-noimg">#{t.id}</span>}
-                    <button type="button" className="bgr-mi-tog" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
-                      onClick={() => setOpenId(on ? '' : String(t.id))}>
+                    <button type="button" className="bgr-mi-tog" title={`Xem chi tiết yêu cầu #${t.id}`}
+                      onClick={() => setOpenId(String(t.id))}>
                       <div className="bgr-mt">
                         <b>#{t.id} · {t.issue}</b>
                         <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'} · Người tạo: {creator}</small>
                         <Steps t={t} small />
                       </div>
-                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span>
                     </button>
                   </div>
-                  {on && <TicketDetail t={t} />}
                 </div>
               )
             })}
@@ -907,7 +911,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
               {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
             </div>
           </div>
-        )}
+        ))}
       </div>
       {imgViewer && <TicketImageViewer images={imgViewer.images} index={imgViewer.index} onIndex={i => setImgViewer(v => (v ? { ...v, index: i } : v))} onClose={() => setImgViewer(null)} />}
     </div>,
@@ -964,30 +968,154 @@ export function BugChip({ className = '', onBefore, pageName = '' }) {
   )
 }
 
-/* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" khi bung + tab "Được giao cho tôi"): đủ người tạo/người báo,
-   thuộc tính, mô tả, và bình luận + trả lời như trang IT. Ảnh đã gửi chỉ hiện 1 lần ở đầu dòng (bấm để xem lớn). */
-function TicketDetail({ t }) {
+/* "Tên trang · /duong-dan" (BugReport) -> { label, path } */
+function parseReportPage(page) {
+  const s = String(page || '').trim()
+  const m = /(\/[^\s·]*)\s*$/.exec(s)
+  const path = m ? m[1] : ''
+  const label = (path ? s.slice(0, m.index) : s).replace(/[\s·]+$/, '').trim()
+  return { label: label || path, path }
+}
+
+/* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" + tab "Được giao cho tôi"): bố cục 2 cột giống tab Yêu cầu trang IT —
+   trái: mã + tiêu đề, thanh tiến độ 4 bước, mô tả, người liên quan, thuộc tính, ảnh chụp màn hình;
+   phải: bình luận & trả lời (TicketComments, ô viết cố định dưới). Ảnh bấm mở lightbox. */
+function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onViewImage }) {
   const cat = (TICKET_CATEGORIES.find(c => c[0] === t.category) || [])[1] || ''
   const roles = (t.roles || []).filter(r => r.people && r.people.length)
   const desc = cleanDesc(t).trim()
   const creator = t.createdByName || 'Không rõ'
   const creatorMeta = t.createdByDepartment || ''
+  const isMe = t.mine || (!!acctName && creator === acctName)
   const requester = t.requester || '—'
-  const upd = t.updatedAt ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+  const requesterSame = requester !== '—' && requester.trim().toLowerCase() === creator.trim().toLowerCase()
+  const createdDate = t.date || (t.createdAt ? new Date(t.createdAt).toLocaleDateString('vi-VN') : '')
+  const updDate = t.updatedAt ? new Date(t.updatedAt) : null
+  const upd = updDate && !isNaN(updDate)
+    ? `${updDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}, ${updDate.toLocaleDateString('vi-VN')}`
+    : ''
+  const exec = roles.find(r => /thực thi/i.test(r.label))?.people || []
+  const assignee = t.assignee || exec[0] || ''
+  const roleRows = roles.length ? roles : [{ label: 'Người phụ trách', people: assignee ? [assignee] : [] }]
+  const page = t.page ? parseReportPage(t.page) : null
+  const images = t.images || []
+  const closed = t.status === 'dong'
   return (
     <div className="bgr-det">
-      <dl>
-        <div><dt>Người tạo</dt><dd>{creator}{creatorMeta ? ` (${creatorMeta})` : ''}</dd></div>
-        <div><dt>Người yêu cầu / Người báo</dt><dd>{requester}</dd></div>
-        <div><dt>Hạng mục</dt><dd>{cat || 'Khác'}</dd></div>
-        {t.deadline && <div><dt>Hạn xử lý</dt><dd>{t.deadline}</dd></div>}
-        <div><dt>Người phụ trách</dt><dd>{t.assignee || 'Chưa giao'}</dd></div>
-        {roles.map((r, i) => <div key={i}><dt>{r.label}</dt><dd>{r.people.join(', ')}</dd></div>)}
-        {t.page && <div><dt>Trang báo lỗi</dt><dd>{t.page}</dd></div>}
-        {upd && <div><dt>Cập nhật</dt><dd>{upd}</dd></div>}
-      </dl>
-      <div className="bgr-det-d">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
-      <TicketComments ticketId={t.id} />
+      <div className="bgr-det-main">
+        <div className="bgr-det-head">
+          <div className="bgr-det-bar">
+            <button type="button" className="bgr-det-back" onClick={onBack}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+              {backLabel}
+            </button>
+            <span className="bgr-det-kicker">#{t.id}{createdDate ? `, tạo ngày ${createdDate}` : ''}</span>
+            {closed && <em className="bgr-det-closed">Đã đóng</em>}
+          </div>
+          <h1>{t.issue}</h1>
+        </div>
+        <ReportProgress t={t} />
+        <div className="bgr-det-info">
+          <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
+
+          <section className="bgr-dsec">
+            <h4>Người liên quan</h4>
+            <div className="bgr-people">
+              <div className="bgr-person">
+                <i className="bgr-pav" style={{ background: avColor(creator) }}>{initials(creator)}</i>
+                <div className="bgr-pbody">
+                  <span>Người tạo</span>
+                  <b>{creator}{isMe ? ' (bạn)' : ''}</b>
+                  {creatorMeta && <em>{creatorMeta}</em>}
+                </div>
+              </div>
+              <div className="bgr-person">
+                <i className="bgr-pav" style={{ background: avColor(requester) }}>{initials(requester)}</i>
+                <div className="bgr-pbody">
+                  <span>Người yêu cầu / Người báo</span>
+                  <b>{requester}</b>
+                  {requesterSame && <em>Trùng người tạo</em>}
+                </div>
+              </div>
+            </div>
+            <div className="bgr-roles">
+              {roleRows.map((r, i) => (
+                <div key={r.label + i} className="bgr-role">
+                  <span>{r.label}</span>
+                  {r.people?.length
+                    ? <><Avatars names={r.people} max={4} /><b>{r.people.join(', ')}</b></>
+                    : <em className="bgr-role-nil">Chưa giao</em>}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="bgr-dsec">
+            <h4>Thông tin</h4>
+            <div className="bgr-tiles">
+              <div className="bgr-tile">
+                <span>Mức độ</span>
+                <b><i className="bgr-tile-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</b>
+              </div>
+              <div className="bgr-tile"><span>Hạng mục</span><b>{cat || 'Khác'}</b></div>
+              {t.deadline && <div className="bgr-tile"><span>Hạn xử lý</span><b>{t.deadline}</b></div>}
+              <div className="bgr-tile"><span>Ngày tạo</span><b>{createdDate || '—'}</b></div>
+              {upd && <div className="bgr-tile"><span>Cập nhật</span><b>{upd}</b></div>}
+              {page && (
+                <div className="bgr-tile wide">
+                  <span>Trang báo lỗi</span>
+                  <b>{page.path
+                    ? <Link className="bgr-tile-link" to={page.path} title={`Mở trang ${page.label}`}>{page.label}{page.path !== page.label && <small>{page.path}</small>}</Link>
+                    : page.label}</b>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {images.length > 0 && (
+            <section className="bgr-dsec">
+              <h4>Ảnh chụp màn hình <small>{images.length}</small></h4>
+              <div className="bgr-det-shots">
+                <TicketGallery images={images} onView={i => onViewImage && onViewImage(images, i)} />
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <aside className="bgr-det-side" aria-label={`Bình luận yêu cầu #${t.id}`}>
+        <div className="bgr-det-cm">
+          <TicketComments ticketId={t.id} />
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+/* Thanh tiến độ 4 bước dạng thanh ngang cho chi tiết trong hộp Báo lỗi (theo mẫu thiết kế):
+   Đã gửi -> IT tiếp nhận -> Đang xử lý (x%) -> Hoàn thành; bước đang làm tô một phần theo progress */
+function ReportProgress({ t }) {
+  const cur = reportStep(t)
+  const pct = Math.max(0, Math.min(100, Math.round(t.progress || 0)))
+  const closed = t.status === 'dong'
+  return (
+    <div className={'bgr-prog' + (closed ? ' closed' : '')} role="list" aria-label="Tiến độ xử lý yêu cầu">
+      {STEPS.map((s, i) => {
+        const done = i < cur || (cur === 0 && i === 0) || (i === 3 && cur === 3)
+        const now = !done && i === cur
+        const fill = done ? 100 : now ? (i === 2 ? pct : 100) : 0
+        const label = done
+          ? `✓ ${s}`
+          : i === 2 && now
+            ? `Đang xử lý${t.progress ? ' ' + pct + '%' : ''}${t.status === 'chodoi' ? ' (chờ)' : ''}`
+            : s
+        return (
+          <div key={s} role="listitem" className={`bgr-prog-step${done ? ' done' : ''}${now ? ' now' : ''}`}>
+            <span className="bgr-prog-bar"><i style={{ width: fill + '%' }} /></span>
+            <span className="bgr-prog-lbl">{label}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

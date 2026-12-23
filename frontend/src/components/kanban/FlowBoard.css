@@ -42,8 +42,6 @@
 .fb-tabs small{min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--surface); border:1px solid var(--border); color:var(--text-muted); font-size:10.5px; font-weight:600; line-height:16px; text-align:center;}
 .fb-tabs button.on small{background:var(--fb-accent); border-color:var(--fb-accent); color:#fff;}
 .fb-pane{flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--surface);}
-/* Drawer nổi bên phải (phương án C), bảng kanban vẫn full phía sau */
-.fb-drawer{position:absolute; top:0; right:0; bottom:0; z-index:5; width:min(560px, 100%); display:flex; flex-direction:column; border-left:1px solid var(--border); background:var(--surface); box-shadow:-14px 0 36px rgba(15,23,42,.16);}
 .fb-top{flex:none; min-height:0; border-bottom:1px solid var(--border); background:var(--surface);}
 .fb-body{flex:1; min-height:0; display:flex; position:relative;}
 .fb-side{flex:none; width:clamp(400px, 38vw, 640px); min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--border); background:var(--surface); overflow:hidden;}
@@ -173,7 +171,7 @@ html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) body :is(.fb, .f
   -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
 }
 @media (max-width:900px){ .fb{inset:0; border-radius:0;} .fb-detail{position:absolute; right:0; top:0; bottom:0; z-index:4; width:min(340px, 100%);} .fb-pf-row{grid-template-columns:70px 1fr;} .fb-pf-row.head{display:none;} }
-@media (max-width:760px){ .fb-detail{width:100%; box-shadow:none;} .fb-drawer{width:100%; box-shadow:none;} }
+@media (max-width:760px){ .fb-detail{width:100%; box-shadow:none;} }
 
 /* Dạng trang: nằm trong khu vực nội dung, có nút quay lại */
 .fb.page{position:relative; inset:auto; flex:1; min-height:0; max-width:none; margin:0; border:none; border-radius:0; box-shadow:none; z-index:auto; background:transparent;}

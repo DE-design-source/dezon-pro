@@ -76,8 +76,6 @@ export default function FlowBoard({
   // side: cột trái cạnh bảng cũ; top: khối thông tin phía trên bảng
   headerExtra, tabs, tab, onTab, // trang IT: nút trạng thái + tab Yêu cầu / Công việc
   pane, paneVisible = true, // pane: nội dung thay bảng kanban khi chọn tab Yêu cầu
-  drawer, // drawer nổi bên phải (phương án C) — bảng kanban vẫn full phía sau
-  columnMin = 250, className = '',
 }) {
   const [stages, setStagesState] = useState(initialStages)
   const [dragId, setDragId] = useState(null)
@@ -197,7 +195,7 @@ export default function FlowBoard({
   return (
     <>
       {variant !== 'page' && <div className="fb-scrim" onClick={onClose} />}
-      <div className={`fb${variant === 'page' ? ' page' : ''}${className ? ' ' + className : ''}`} role={variant === 'page' ? 'region' : 'dialog'} aria-label={title} style={accent ? { '--fb-accent': accent } : undefined}>
+      <div className={`fb${variant === 'page' ? ' page' : ''}`} role={variant === 'page' ? 'region' : 'dialog'} aria-label={title} style={accent ? { '--fb-accent': accent } : undefined}>
         <div className="fb-head">
           {variant === 'page' && <button className="fb-back" onClick={onClose} title={`${backLabel} (Esc)`}><Svg d={<path d="M19 12H5M12 19l-7-7 7-7" />} size={15} sw={2.2} />{backLabel}</button>}
           <div className="fb-title"><span className="fb-kicker">{kicker}</span><h2>{title}</h2></div>
@@ -237,7 +235,7 @@ export default function FlowBoard({
 
             <div className="fb-body">
               {side && <aside className="fb-side">{side}</aside>}
-              <div className="fb-board" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(${columnMin}px, 1fr))` }}>
+              <div className="fb-board" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(250px, 1fr))` }}>
             {stages.map(stage => {
               const cards = list.filter(it => it.stage === stage.key)
               return (
@@ -281,8 +279,6 @@ export default function FlowBoard({
             })}
             <button className="fb-col fb-addcol" onClick={() => openFlow(true)}>{IcPlus}<b>Thêm bước quy trình</b><span>Chỉnh sửa, sắp xếp hoặc khởi tạo quy trình từ mẫu</span></button>
           </div>
-
-          {drawer && <aside className="fb-drawer">{drawer}</aside>}
 
           {detail && (
             <aside className="fb-detail">

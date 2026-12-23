@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './TicketPane.css'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, dueInfo } from './ticketView'
+import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials, Avatars } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
 
@@ -124,8 +124,8 @@ export function StatusSwitch({ ticket: t, onMove }) {
   )
 }
 
-/* Thông tin yêu cầu gọn (dùng cho các phương án bố cục: tab Yêu cầu, cột trái, drawer).
-   Không có trạng thái / tiến độ / tiêu đề lặp lại header; thuộc tính xếp lưới 2 cột cho gọn chiều cao. */
+/* Cột thông tin yêu cầu (tab Yêu cầu - phương án A): mô tả, ảnh, người liên quan, thuộc tính.
+   Không lặp trạng thái / tiến độ / tiêu đề của header; thẻ người có avatar, thuộc tính dạng ô gọn. */
 export function TicketInfo({ ticket: t }) {
   const [view, setView] = useState(-1)
   const [descOpen, setDescOpen] = useState(false)
@@ -136,34 +136,36 @@ export function TicketInfo({ ticket: t }) {
   const fromReport = t.reported || t.source === 'report'
   const creatorDisplay = t.createdByName || 'Không rõ'
   const creatorExtra = t.createdByDepartment || ''
+  const requesterDisplay = t.requester || '—'
+  const requesterSame = requesterDisplay !== '—' && requesterDisplay.trim().toLowerCase() === creatorDisplay.trim().toLowerCase()
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
   const longDesc = desc.length > 320 || desc.split('\n').length > 5
-  const fact = (label, value, wide, cls) => (
-    <div className={`it-rq-fact${wide ? ' wide' : ''}`}><span>{label}</span><b className={cls}>{value}</b></div>
-  )
 
   return (
     <>
       <div className="it-rq-info">
-        {(fromReport || (!t.received && isOpenTicket(t))) && (
+        <div className="it-rq-top">
           <div className="it-rq-tags">
             {fromReport && <em className="it-tag bug">Báo lỗi</em>}
             {!t.received && isOpenTicket(t) && <em className="it-tag new">Chưa tiếp nhận</em>}
           </div>
-        )}
+          <span className="it-rq-when">{ageText(t.createdAt) || t.date}</span>
+        </div>
+
         <section className="it-rq-sec">
           <h4>Mô tả</h4>
           {desc
             ? (
               <>
                 <div className={longDesc && !descOpen ? 'it-rq-clamp' : ''}>
-                  <DescText className="it-td-desc" text={desc} />
+                  <DescText className="it-rq-desc" text={desc} />
                 </div>
-                {longDesc && <button type="button" className="it-btn it-ti-more" onClick={() => setDescOpen(v => !v)}>{descOpen ? 'Thu gọn' : 'Xem thêm'}</button>}
+                {longDesc && <button type="button" className="it-rq-more" onClick={() => setDescOpen(v => !v)}>{descOpen ? 'Thu gọn' : 'Xem thêm'}</button>}
               </>
             )
-            : <div className="it-td-nil">Không có mô tả.</div>}
+            : <div className="it-rq-desc it-rq-desc-empty">Không có mô tả.</div>}
         </section>
+
         {images.length > 0 && (
           <section className="it-rq-sec">
             <h4>Ảnh đính kèm <small>{images.length}</small></h4>
@@ -176,25 +178,58 @@ export function TicketInfo({ ticket: t }) {
             </div>
           </section>
         )}
+
         <section className="it-rq-sec">
-          <h4>Thông tin yêu cầu</h4>
-          <div className="it-rq-facts">
-            {fact('Người tạo', <span className="it-ti-creator"><span>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</span>{creatorExtra && <em className="it-ti-meta">{creatorExtra}</em>}</span>)}
-            {fact('Người yêu cầu / Người báo', t.requester || '—')}
-            {fact('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
-            {fact('Hạng mục', CATEGORY[categoryOf(t)])}
-            {fact('Hạn xử lý', due?.cls ? due.text + ' · ' + t.deadline : t.deadline || 'Chưa đặt', false, due?.cls)}
-            {fact('Ngày tạo', t.date || '—')}
-            {fact('Nguồn', fromReport ? 'Nút Báo lỗi' : 'Tạo tay')}
-            {page && fact('Trang báo lỗi', page.path
-              ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
-              : page.label, true)}
+          <h4>Người liên quan</h4>
+          <div className="it-rq-people">
+            <div className="it-rq-person">
+              <i className="it-av it-rq-pav" style={{ background: avColor(creatorDisplay) }}>{initials(creatorDisplay)}</i>
+              <div className="it-rq-pbody">
+                <span>Người tạo</span>
+                <b>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</b>
+                {creatorExtra && <em>{creatorExtra}</em>}
+              </div>
+            </div>
+            <div className="it-rq-person">
+              <i className="it-av it-rq-pav" style={{ background: avColor(requesterDisplay) }}>{initials(requesterDisplay)}</i>
+              <div className="it-rq-pbody">
+                <span>Người yêu cầu / Người báo</span>
+                <b>{requesterDisplay}</b>
+                {requesterSame && <em>Trùng người tạo</em>}
+              </div>
+            </div>
+          </div>
+          <div className="it-rq-roles">
             {roles.map((r, i) => (
-              <div key={r.label + i} className="it-rq-fact wide">
+              <div key={r.label + i} className="it-rq-role">
                 <span>{r.label}</span>
-                <b>{r.people?.length ? r.people.join(', ') : <em className="it-td-nil">Chưa giao</em>}</b>
+                {r.people?.length
+                  ? <><Avatars names={r.people} max={4} /><b>{r.people.join(', ')}</b></>
+                  : <em className="it-td-nil">Chưa giao</em>}
               </div>
             ))}
+          </div>
+        </section>
+
+        <section className="it-rq-sec">
+          <h4>Thông tin</h4>
+          <div className="it-rq-tiles">
+            <div className="it-rq-tile">
+              <span>Mức độ</span>
+              <b><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</b>
+            </div>
+            <div className="it-rq-tile"><span>Hạng mục</span><b>{CATEGORY[categoryOf(t)] || 'Khác'}</b></div>
+            <div className="it-rq-tile"><span>Hạn xử lý</span><b className={due?.cls}>{due?.cls ? `${due.text} · ${t.deadline}` : (t.deadline || 'Chưa đặt')}</b></div>
+            <div className="it-rq-tile"><span>Ngày tạo</span><b>{t.date || '—'}</b></div>
+            <div className="it-rq-tile"><span>Nguồn</span><b>{fromReport ? 'Nút Báo lỗi' : 'Tạo tay'}</b></div>
+            {page && (
+              <div className="it-rq-tile wide">
+                <span>Trang báo lỗi</span>
+                <b>{page.path
+                  ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
+                  : page.label}</b>
+              </div>
+            )}
           </div>
         </section>
       </div>
