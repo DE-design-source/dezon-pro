@@ -713,7 +713,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
           <h3>Báo lỗi cho phòng IT</h3>
           {view !== 'done' && (
             <div className="bgr-tabs">
-              <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view !== 'new') { setView('new'); setOpenMineId(''); setOpenId(''); setSent(null) } }}>Báo lỗi mới</button>
+              <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view !== 'new') { setView('new'); setOpenMineId(''); setOpenId(''); setSent(null); if (phase === 'idle') setPhase('edit') } }}>Báo lỗi mới</button>
               <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); setOpenMineId(''); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
               {(asg.list.length > 0 || view === 'assigned' || (view === 'notif' && !!openId)) && (
                 <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); setOpenId(''); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
@@ -763,7 +763,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                   )}
                 </div>
                 <span style={{ flex: 1 }} />
-                <button onClick={doCapture}>Chụp lại</button>
+                <button onClick={doCapture}>{img ? 'Chụp lại' : 'Chụp màn hình'}</button>
                 <label className="bgr-up">Tải ảnh<input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) fileToImg(f); e.target.value = '' }} /></label>
               </div>
               <div className="bgr-stage">
@@ -783,7 +783,12 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                 ) : (
                   <div className="bgr-empty">
                     <b>Chưa có ảnh chụp màn hình</b>
-                    <span>Bấm "Chụp lại" và chọn tab này, tải ảnh lên, hoặc dán ảnh (Ctrl+V). Có thể gửi không kèm ảnh.</span>
+                    <span>Chụp ngay màn hình đang mở để phòng IT dễ thấy lỗi, hoặc tải ảnh lên / dán ảnh (Ctrl+V).</span>
+                    <button type="button" className="bgr-empty-shot" onClick={doCapture}>
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="18" x2="12" y2="21" /><circle cx="12" cy="11" r="2.4" /></svg>
+                      Chụp màn hình đang mở
+                    </button>
+                    <small>Có thể gửi báo lỗi không kèm ảnh.</small>
                   </div>
                 )}
               </div>
