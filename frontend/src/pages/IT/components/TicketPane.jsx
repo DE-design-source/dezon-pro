@@ -169,6 +169,15 @@ export function TicketInfo({ ticket: t, canAssign = false, staff = [], onAssign 
           <span className="it-rq-when">{ageText(t.createdAt) || t.date}</span>
         </div>
 
+        {images.length > 0 && (
+          <section className="it-rq-sec">
+            <h4>{fromReport ? 'Ảnh báo lỗi' : 'Ảnh đính kèm'} <small>({images.length})</small></h4>
+            <div className="it-rq-gal">
+              <TicketGallery images={images} onView={i => setView(i)} />
+            </div>
+          </section>
+        )}
+
         <section className="it-rq-sec">
           <h4>Mô tả</h4>
           {desc
@@ -182,19 +191,6 @@ export function TicketInfo({ ticket: t, canAssign = false, staff = [], onAssign 
             )
             : <div className="it-rq-desc it-rq-desc-empty">Không có mô tả.</div>}
         </section>
-
-        {images.length > 0 && (
-          <section className="it-rq-sec">
-            <h4>Ảnh đính kèm <small>({images.length})</small></h4>
-            <div className="it-rq-imgs">
-              {images.map((im, i) => (
-                <button type="button" key={im.url + i} className="it-rq-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView(i)}>
-                  <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         <section className="it-rq-sec">
           <div className="it-rq-sechead">

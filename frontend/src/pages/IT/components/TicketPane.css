@@ -227,12 +227,11 @@
 .it-rq-clamp::after{content:''; position:absolute; left:0; right:0; bottom:0; height:28px; background:linear-gradient(transparent, var(--dash-soft)); pointer-events:none;}
 .it-rq-more{margin-top:6px; padding:0; border:none; background:none; color:var(--dash-accent); font-size:12px; font-weight:600; cursor:pointer;}
 .it-rq-more:hover{text-decoration:underline;}
-.it-rq-imgs{display:flex; flex-wrap:wrap; gap:10px;}
-.it-rq-img{flex:none; width:160px; height:112px; padding:0; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt); cursor:zoom-in; transition:border-color .12s ease, transform .12s ease, box-shadow .12s ease;}
-.it-rq-img:hover{border-color:var(--dash-accent-border); transform:translateY(-1px); box-shadow:0 4px 12px rgba(15,23,42,.10);}
-.it-rq-img:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
-.it-rq-img img{display:block; width:100%; height:100%; object-fit:cover;}
-.it-rq-img .it-td-imgbad small{display:none;}
+/* Ảnh báo lỗi lớn ngay đầu cột trái (giống chi tiết Báo lỗi) */
+.it-rq-gal .it-gal-hero{min-height:0; border:1px solid var(--border); border-radius:10px; background:var(--dash-soft);}
+.it-rq-gal .it-gal-hero img{width:100%; max-height:clamp(220px, 36vh, 340px); object-fit:contain; background:var(--dash-soft);}
+.it-rq-gal .it-gal-zoom{opacity:1;}
+.it-rq-gal .it-gal-strip button{width:64px; height:48px;}
 /* Người liên quan: 1 khung, mỗi người 1 dòng avatar + vai trò + tên (theo mẫu demo) */
 .it-rq-people{display:flex; flex-direction:column; padding:12px 16px; border:1px solid var(--border); border-radius:10px; background:var(--dash-soft);}
 .it-rq-person{display:grid; grid-template-columns:36px minmax(0, 1fr); gap:12px; align-items:start; min-width:0;}
