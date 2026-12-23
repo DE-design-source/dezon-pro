@@ -1027,67 +1027,69 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
         <ReportProgress t={t} />
       </div>
 
-      <div className="bgr-det-mid">
-        <div className="bgr-det-left">
-          <section className="bgr-dsec">
-            <h4>Ảnh báo lỗi <small>({images.length})</small></h4>
-            {images.length > 0
-              ? <div className="bgr-det-shots"><TicketGallery images={images} onView={i => onViewImage && onViewImage(images, i)} /></div>
-              : <div className="bgr-noimg">Không có ảnh chụp màn hình</div>}
-          </section>
-          <section className="bgr-dsec">
-            <h4>Mô tả</h4>
-            <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
-          </section>
-        </div>
+      <div className="bgr-det-scroll">
+        <div className="bgr-det-mid">
+          <div className="bgr-det-left">
+            <section className="bgr-dsec">
+              <h4>Ảnh báo lỗi <small>({images.length})</small></h4>
+              {images.length > 0
+                ? <div className="bgr-det-shots"><TicketGallery images={images} onView={i => onViewImage && onViewImage(images, i)} /></div>
+                : <div className="bgr-noimg">Không có ảnh chụp màn hình</div>}
+            </section>
+            <section className="bgr-dsec">
+              <h4>Mô tả</h4>
+              <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
+            </section>
+          </div>
 
-        <aside className="bgr-det-side" aria-label={`Thông tin yêu cầu #${t.id}`}>
-          <section className="bgr-dsec">
-            <h4>Người liên quan</h4>
-            <div className="bgr-people">
-              {personRows.map(p => (
-                <div key={p.key} className="bgr-person">
-                  <i className={`bgr-pav${p.nil ? ' nil' : ''}`} style={p.nil ? undefined : { background: avColor(p.avatar) }}>
-                    {p.nil ? '—' : initials(p.avatar)}
-                  </i>
-                  <div className="bgr-pbody">
-                    <span>{p.label}</span>
-                    <b>{p.name}</b>
-                    {p.meta && <em>{p.meta}</em>}
+          <aside className="bgr-det-side" aria-label={`Thông tin yêu cầu #${t.id}`}>
+            <section className="bgr-dsec">
+              <h4>Người liên quan</h4>
+              <div className="bgr-people">
+                {personRows.map(p => (
+                  <div key={p.key} className="bgr-person">
+                    <i className={`bgr-pav${p.nil ? ' nil' : ''}`} style={p.nil ? undefined : { background: avColor(p.avatar) }}>
+                      {p.nil ? '—' : initials(p.avatar)}
+                    </i>
+                    <div className="bgr-pbody">
+                      <span>{p.label}</span>
+                      <b>{p.name}</b>
+                      {p.meta && <em>{p.meta}</em>}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="bgr-dsec">
-            <h4>Thông tin</h4>
-            <div className="bgr-tiles">
-              <div className="bgr-tile">
-                <span>Mức độ</span>
-                <b><i className="bgr-tile-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</b>
+                ))}
               </div>
-              <div className="bgr-tile"><span>Hạng mục</span><b>{cat || 'Khác'}</b></div>
-              {t.deadline && <div className="bgr-tile"><span>Hạn xử lý</span><b>{t.deadline}</b></div>}
-              <div className="bgr-tile"><span>Ngày tạo</span><b>{createdDate || '—'}</b></div>
-              {upd && <div className="bgr-tile"><span>Cập nhật</span><b>{upd}</b></div>}
-              {page && (
-                <div className="bgr-tile wide">
-                  <span>Trang báo lỗi</span>
-                  <b>{page.path
-                    ? <Link className="bgr-tile-link" to={page.path} title={`Mở trang ${page.label}`}>{page.label}{page.path !== page.label && <small>{page.path}</small>}</Link>
-                    : page.label}</b>
+            </section>
+            <section className="bgr-dsec">
+              <h4>Thông tin</h4>
+              <div className="bgr-tiles">
+                <div className="bgr-tile">
+                  <span>Mức độ</span>
+                  <b><i className="bgr-tile-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</b>
                 </div>
-              )}
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      <section className="bgr-det-cm-bottom" aria-label={`Bình luận yêu cầu #${t.id}`}>
-        <div className="bgr-det-cm">
-          <TicketComments ticketId={t.id} />
+                <div className="bgr-tile"><span>Hạng mục</span><b>{cat || 'Khác'}</b></div>
+                {t.deadline && <div className="bgr-tile"><span>Hạn xử lý</span><b>{t.deadline}</b></div>}
+                <div className="bgr-tile"><span>Ngày tạo</span><b>{createdDate || '—'}</b></div>
+                {upd && <div className="bgr-tile"><span>Cập nhật</span><b>{upd}</b></div>}
+                {page && (
+                  <div className="bgr-tile wide">
+                    <span>Trang báo lỗi</span>
+                    <b>{page.path
+                      ? <Link className="bgr-tile-link" to={page.path} title={`Mở trang ${page.label}`}>{page.label}{page.path !== page.label && <small>{page.path}</small>}</Link>
+                      : page.label}</b>
+                  </div>
+                )}
+              </div>
+            </section>
+          </aside>
         </div>
-      </section>
+
+        <section className="bgr-det-cm-bottom" aria-label={`Bình luận yêu cầu #${t.id}`}>
+          <div className="bgr-det-cm">
+            <TicketComments ticketId={t.id} />
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

@@ -20,7 +20,7 @@ export default function TicketComments({ ticketId, rev }) {
   const [busy, setBusy] = useState(false)
   const [sendErr, setSendErr] = useState('')
   const [reload, setReload] = useState(0)
-  const endRef = useRef(null)
+  const scrollRef = useRef(null)
   const fileRef = useRef(null)
   const [files, setFiles] = useState([]) // [{file, url}] ảnh chờ gửi
   const [view, setView] = useState(null) // {images, i}
@@ -40,12 +40,27 @@ export default function TicketComments({ ticketId, rev }) {
   const dropFile = i => setFiles(cur => { URL.revokeObjectURL(cur[i].url); return cur.filter((_, k) => k !== i) })
   useEffect(() => () => files.forEach(f => URL.revokeObjectURL(f.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const scrollEnd = (smooth, deep = false) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    let el = scrollRef.current
+    if (!el) return
+    if (deep && el.scrollHeight <= el.clientHeight + 1) {
+      let p = el.parentElement
+      while (p && p !== document.body) {
+        const st = getComputedStyle(p)
+        if (/(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 1) { el = p; break }
+        p = p.parentElement
+      }
+    }
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduce ? 'smooth' : 'auto' })
+  }))
+
   useEffect(() => {
     const ac = new AbortController()
     setErr('')
-    listComments(ticketId, ac.signal).then(setList).catch(e => { if (!ac.signal.aborted) setErr(errMsg(e)) })
+    listComments(ticketId, ac.signal).then(l => { setList(l); scrollEnd(false) }).catch(e => { if (!ac.signal.aborted) setErr(errMsg(e)) })
     return () => ac.abort()
-  }, [ticketId, rev, reload])
+  }, [ticketId, rev, reload]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send() {
     const body = text.trim()
@@ -59,7 +74,7 @@ export default function TicketComments({ ticketId, rev }) {
       setText('')
       files.forEach(f => URL.revokeObjectURL(f.url))
       setFiles([])
-      requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: 'nearest' }))
+      scrollEnd(true, true)
     } catch (e) {
       setSendErr('Không gửi được bình luận: ' + errMsg(e))
     } finally {
@@ -70,7 +85,7 @@ export default function TicketComments({ ticketId, rev }) {
   return (
     <section className="it-td-sec it-cm">
       <h4>Bình luận <small>{list?.length || ''}</small></h4>
-      <div className="it-cm-scroll">
+      <div className="it-cm-scroll" ref={scrollRef}>
         {err ? (
           <div className="it-cm-err">Không tải được bình luận: {err}. <button type="button" className="it-btn" onClick={() => setReload(n => n + 1)}>Thử lại</button></div>
         ) : list === null ? (
@@ -100,7 +115,7 @@ export default function TicketComments({ ticketId, rev }) {
           </ul>
         )}
       </div>
-      <div className="it-cm-new" ref={endRef}>
+      <div className="it-cm-new">
         <textarea value={text} maxLength={MAX} rows={2} placeholder="Viết bình luận, dán ảnh bằng Ctrl + V… (Ctrl + Enter để gửi)" aria-label="Viết bình luận"
           onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }}
