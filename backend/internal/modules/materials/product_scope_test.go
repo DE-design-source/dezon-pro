@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"qspro-backend/internal/platform/database"
 	"qspro-backend/internal/shared/actor"
 	"qspro-backend/internal/shared/contracts"
 	apperr "qspro-backend/internal/shared/errors"
@@ -317,5 +318,26 @@ func TestCachedViewerGiuQuyen(t *testing.T) {
 		SpApprovalRights(context.Context, *actor.Actor) (bool, bool, error)
 	}); !ok {
 		t.Error("CachedViewer thiếu SpApprovalRights")
+	}
+}
+
+// ctxRepo: như database thật, đọc bằng ctx đã huỷ thì lỗi.
+type ctxRepo struct{ *pcRepo }
+
+func (r ctxRepo) Select(ctx context.Context, table string, opt ...database.SelectOpt) ([]*omap.Map, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return r.pcRepo.Select(ctx, table, opt...)
+}
+
+// Người hỏi Dezbot bấm Dừng giữa lúc nạp danh mục: cache chung của công ty vẫn nạp đủ, không lưu bản thiếu.
+func TestNapCacheKhongHuyTheoNguoiHoi(t *testing.T) {
+	s, r, ctx := pvSvc(pvScope{p: contracts.ProductScope{Mode: "all", Dezon: true}})
+	s.repo = ctxRepo{r}
+	ctx, huy := context.WithCancel(ctx)
+	huy()
+	if l, err := s.getProducts(ctx); err != nil || pvMa(l) != "A-1,B-2,DZ-9" {
+		t.Errorf("%v %q", err, pvMa(l))
 	}
 }

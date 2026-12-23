@@ -40,7 +40,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Status(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
-	g.POST("/qs/chat", middleware.RequireLogin(), func(c *gin.Context) {
+	g.POST("/qs/chat", middleware.RequireLogin(), middleware.CancelOnDisconnect(), func(c *gin.Context) {
 		body, err := validator.Body(c)
 		if err != nil {
 			response.Error(c, err)
@@ -49,7 +49,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Chat(c.Request.Context(), actor.FromGin(c), body)
 		response.Result(c, r, err)
 	})
-	g.POST("/qs/spellcheck", middleware.RequireLogin(), func(c *gin.Context) {
+	g.POST("/qs/spellcheck", middleware.RequireLogin(), middleware.CancelOnDisconnect(), func(c *gin.Context) {
 		if err := c.Request.Context().Err(); err != nil {
 			response.Error(c, err)
 			return

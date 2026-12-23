@@ -812,3 +812,4 @@
 - Hỏi số màu / những màu nào (vd "Sơn Dulux có bao nhiêu màu"): `productStats` đếm màu khác nhau trên toàn bộ sản phẩm khớp, theo màu ghi trong danh mục công ty, không lộ khi bị bỏ xem mục Thông số (2026-12-23, local, test Go; chưa thử khoá thật) - 🟡 phần còn lại ở 2.2
 - Thẻ sản phẩm trong khung chat chia 3 cột (ảnh | thông tin | nút); bấm thẻ đi theo tab đang mở: Bóc tách tới cột danh mục, Danh sách sản phẩm tới bảng sản phẩm (2026-12-23: build đạt, xem bố cục bằng dữ liệu giả, chưa thử điều hướng trên app) - 🟡
 - Dezbot chỉ tìm ra sản phẩm chờ duyệt ở Danh sách sản phẩm, Nhập dữ liệu và Nhà cung cấp; các tab khác chỉ tìm, gợi ý và đề xuất sửa sản phẩm đã duyệt (2026-12-23: test Go đạt, chưa thử trên app) - 🟡
+- Bấm Dừng / Hội thoại mới thì máy chủ huỷ luôn câu đang chạy, hỏi câu mới được ngay (2026-12-23: test Go đạt, chưa thử trên app) - 🟡

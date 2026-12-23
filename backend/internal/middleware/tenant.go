@@ -18,6 +18,9 @@ func ViewCompany(r *http.Request) string {
 	return strings.Join(r.Header.Values("X-View-Company"), ", ")
 }
 
+// clientKey: context gốc của kết nối (huỷ khi client ngắt), RequestContext cất lại cho CancelOnDisconnect.
+type clientKey struct{}
+
 // RequestContext dựng context cho tầng service, đúng như dispatcher của Node:
 //   - ngữ cảnh CÔNG TY: mọi truy vấn bên dưới tự lọc theo công ty của người đăng nhập;
 //     từ migration 0086 mọi tài khoản (kể cả super) thuộc một công ty: super mặc định làm việc trên công ty của mình,
@@ -26,7 +29,7 @@ func ViewCompany(r *http.Request) string {
 //   - KHÔNG huỷ theo kết nối của client: Node vẫn chạy hết handler khi client ngắt giữa chừng;
 //   - bộ đệm theo request (reqcache): quyền thực của phân quyền 3 cấp chỉ tính 1 lần mỗi request.
 func RequestContext(r *http.Request, a *actor.Actor) context.Context {
-	ctx := reqcache.With(context.WithoutCancel(r.Context()))
+	ctx := reqcache.With(context.WithValue(context.WithoutCancel(r.Context()), clientKey{}, r.Context()))
 	if a == nil {
 		return ctx
 	}
@@ -44,5 +47,21 @@ func RequestContext(r *http.Request, a *actor.Actor) context.Context {
 func Tenant() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request = c.Request.WithContext(RequestContext(c.Request, actor.FromGin(c)))
+	}
+}
+
+// CancelOnDisconnect: huỷ context của handler khi client ngắt kết nối (vd bấm Dừng). Chỉ gắn cho route chạy lâu và KHÔNG ghi
+// dữ liệu; route khác giữ nếp chạy hết của RequestContext.
+func CancelOnDisconnect() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		client, ok := c.Request.Context().Value(clientKey{}).(context.Context)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithCancel(c.Request.Context())
+		defer cancel()
+		defer context.AfterFunc(client, cancel)()
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
 	}
 }
