@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { listComments, addComment, fileToDataUrl } from '../api'
 import { mediaUrl } from '../../QS/api/files'
 import { ageText, initials, avColor } from './ticketView'
@@ -13,7 +14,7 @@ const fullTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLo
 /* Bình luận trong khung chi tiết yêu cầu IT: người gửi, người được giao, phòng IT trao đổi; Ctrl/⌘ + Enter để gửi.
    Đính kèm tối đa 8 ảnh (nút ảnh, hoặc dán Ctrl + V vào ô viết); bấm ảnh để xem lớn.
    Tải khi mở yêu cầu và mỗi lần nhận thông báo (rev đổi); gửi lỗi giữ nguyên chữ đang gõ. */
-export default function TicketComments({ ticketId, rev }) {
+export default function TicketComments({ ticketId, rev, footerEl = null }) {
   const [list, setList] = useState(null) // null = đang tải
   const [err, setErr] = useState('')
   const [text, setText] = useState('')
@@ -82,65 +83,90 @@ export default function TicketComments({ ticketId, rev }) {
     }
   }
 
+  const attachBtn = (
+    <button type="button" className="it-btn it-cm-att" disabled={files.length >= MAX_IMG} title="Đính kèm ảnh (hoặc dán Ctrl + V vào ô viết)" aria-label="Đính kèm ảnh vào bình luận" onClick={() => fileRef.current?.click()}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></svg>Ảnh
+    </button>
+  )
+  const textarea = (
+    <textarea value={text} maxLength={MAX} rows={footerEl ? 1 : 2} placeholder={footerEl ? 'Viết bình luận, Ctrl+V để dán ảnh (Ctrl+Enter để gửi)' : 'Viết bình luận, dán ảnh bằng Ctrl + V… (Ctrl + Enter để gửi)'} aria-label="Viết bình luận"
+      onChange={e => setText(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }}
+      onPaste={e => { if (e.clipboardData?.files?.length) { e.preventDefault(); addFiles(e.clipboardData.files) } }} />
+  )
+  const pend = files.length > 0 && (
+    <div className="it-cm-pend">
+      {files.map((f, i) => (
+        <span key={f.url}>
+          <img src={f.url} alt={f.file.name} />
+          <button type="button" title={`Bỏ ảnh ${f.file.name}`} aria-label={`Bỏ ảnh ${f.file.name}`} onClick={() => dropFile(i)}>✕</button>
+        </span>
+      ))}
+    </div>
+  )
+  const composer = footerEl ? (
+    <div className="it-cm-new it-cm-new-pinned">
+      {pend}
+      {sendErr && <div className="it-cm-err">{sendErr}</div>}
+      <div className="it-cm-bar">
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+        {attachBtn}
+        {textarea}
+        <button type="button" className="it-btn primary it-cm-send" disabled={(!text.trim() && !files.length) || busy} onClick={send}>{busy ? 'Đang gửi…' : 'Gửi'}</button>
+      </div>
+    </div>
+  ) : (
+    <div className="it-cm-new">
+      {textarea}
+      {pend}
+      {sendErr && <div className="it-cm-err">{sendErr}</div>}
+      <div className="it-cm-ft">
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+        {attachBtn}
+        {text.length > MAX - 200 && <small>{text.length}/{MAX}</small>}
+        <button type="button" className="it-btn primary" disabled={(!text.trim() && !files.length) || busy} onClick={send}>{busy ? 'Đang gửi…' : 'Gửi bình luận'}</button>
+      </div>
+    </div>
+  )
+
   return (
-    <section className="it-td-sec it-cm">
-      <h4>Bình luận <small>{list?.length || ''}</small></h4>
-      <div className="it-cm-scroll" ref={scrollRef}>
-        {err ? (
-          <div className="it-cm-err">Không tải được bình luận: {err}. <button type="button" className="it-btn" onClick={() => setReload(n => n + 1)}>Thử lại</button></div>
-        ) : list === null ? (
-          <div className="it-td-nil">Đang tải bình luận…</div>
-        ) : !list.length ? (
-          <div className="it-td-nil">Chưa có bình luận. Viết bên dưới để trao đổi với người gửi và phòng IT.</div>
-        ) : (
-          <ul className="it-cm-list">
-            {list.map(c => (
-              <li key={c.id} className={c.mine ? 'mine' : ''}>
-                <i className="it-av" style={{ background: avColor(c.author || c.username) }}>{initials(c.author || c.username)}</i>
-                <div>
-                  <div className="it-cm-h"><b>{c.author || c.username}</b><span title={fullTime(c.at)}>{ageText(c.at) || fullTime(c.at)}</span></div>
-                  {c.body && <DescText className="it-cm-body" text={c.body} />}
-                  {c.images?.length > 0 && (
-                    <div className={`it-cm-imgs${c.images.length === 1 ? ' one' : ''}`}>
-                      {c.images.map((im, i) => (
-                        <button type="button" key={im.url + i} className="it-td-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView({ images: c.images, i })}>
-                          <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="it-cm-new">
-        <textarea value={text} maxLength={MAX} rows={2} placeholder="Viết bình luận, dán ảnh bằng Ctrl + V… (Ctrl + Enter để gửi)" aria-label="Viết bình luận"
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }}
-          onPaste={e => { if (e.clipboardData?.files?.length) { e.preventDefault(); addFiles(e.clipboardData.files) } }} />
-        {files.length > 0 && (
-          <div className="it-cm-pend">
-            {files.map((f, i) => (
-              <span key={f.url}>
-                <img src={f.url} alt={f.file.name} />
-                <button type="button" title={`Bỏ ảnh ${f.file.name}`} aria-label={`Bỏ ảnh ${f.file.name}`} onClick={() => dropFile(i)}>✕</button>
-              </span>
-            ))}
-          </div>
-        )}
-        {sendErr && <div className="it-cm-err">{sendErr}</div>}
-        <div className="it-cm-ft">
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
-          <button type="button" className="it-btn it-cm-att" disabled={files.length >= MAX_IMG} title="Đính kèm ảnh (hoặc dán Ctrl + V vào ô viết)" aria-label="Đính kèm ảnh vào bình luận" onClick={() => fileRef.current?.click()}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></svg>Ảnh
-          </button>
-          {text.length > MAX - 200 && <small>{text.length}/{MAX}</small>}
-          <button type="button" className="it-btn primary" disabled={(!text.trim() && !files.length) || busy} onClick={send}>{busy ? 'Đang gửi…' : 'Gửi bình luận'}</button>
+    <>
+      <section className={`it-td-sec it-cm${footerEl ? ' it-cm-portal' : ''}`}>
+        <h4>Bình luận <small>{list?.length || ''}</small></h4>
+        <div className="it-cm-scroll" ref={scrollRef}>
+          {err ? (
+            <div className="it-cm-err">Không tải được bình luận: {err}. <button type="button" className="it-btn" onClick={() => setReload(n => n + 1)}>Thử lại</button></div>
+          ) : list === null ? (
+            <div className="it-td-nil">Đang tải bình luận…</div>
+          ) : !list.length ? (
+            <div className="it-td-nil">Chưa có bình luận. Viết bên dưới để trao đổi với người gửi và phòng IT.</div>
+          ) : (
+            <ul className="it-cm-list">
+              {list.map(c => (
+                <li key={c.id} className={c.mine ? 'mine' : ''}>
+                  <i className="it-av" style={{ background: avColor(c.author || c.username) }}>{initials(c.author || c.username)}</i>
+                  <div>
+                    <div className="it-cm-h"><b>{c.author || c.username}</b><span title={fullTime(c.at)}>{ageText(c.at) || fullTime(c.at)}</span></div>
+                    {c.body && <DescText className="it-cm-body" text={c.body} />}
+                    {c.images?.length > 0 && (
+                      <div className={`it-cm-imgs${c.images.length === 1 ? ' one' : ''}`}>
+                        {c.images.map((im, i) => (
+                          <button type="button" key={im.url + i} className="it-td-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView({ images: c.images, i })}>
+                            <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </div>
+        {!footerEl && composer}
+      </section>
+      {footerEl && createPortal(composer, footerEl)}
       {view && <TicketImageViewer images={view.images} index={view.i} onIndex={i => setView(v => ({ ...v, i }))} onClose={() => setView(null)} />}
-    </section>
+    </>
   )
 }
