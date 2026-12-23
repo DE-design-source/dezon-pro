@@ -188,6 +188,18 @@ export default function IT() {
     queueSave(t, patch)
     showToast(`Đã chuyển #${t.id} sang ${GROUP[to].label}` + (plan.moved ? ` · ${plan.moved} công việc sang "${plan.stage.label}"` : ''))
   }
+  /* Phân công người xử lý (vai trò "Nhân sự thực thi"): IT có quyền sửa; backend notifyRoles báo người vừa được thêm */
+  function assignExec(ticket, usernames) {
+    if (!canManage) { readOnly(); return }
+    if (!ticket) return
+    const chosen = usernames.map(u => staff.find(e => e.username === u)).filter(Boolean)
+      .map(e => ({ name: e.name || e.username, username: e.username }))
+    const roles = [...(ticket.roles || []).filter(r => !/thực thi/i.test(r.label))]
+    if (chosen.length) roles.push({ label: 'Nhân sự thực thi', people: chosen.map(p => p.name), peopleUsers: chosen })
+    patchLocal(ticket.id, { roles, assignee: chosen[0]?.name || '' })
+    queueSave(ticket, { roles: rolesToServer(roles) })
+    showToast(chosen.length ? `Đã phân công #${ticket.id} cho ${chosen.map(p => p.name).join(', ')}` : `Đã bỏ phân công #${ticket.id}`)
+  }
   const closeAskTicket = closeAsk && tickets.find(t => t.id === closeAsk.id)
   const cancelClose = useCallback(() => setCloseAsk(null), [])
 
@@ -343,7 +355,7 @@ export default function IT() {
           tabs={IT_KANBAN_ENABLED ? [{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardDone}/${boardLive.length}` }] : undefined}
           tab={IT_KANBAN_ENABLED ? tabA : undefined}
           onTab={IT_KANBAN_ENABLED ? setTabA : undefined}
-          pane={<TicketRequestView ticket={boardTicket} commentRev={commentRev} />}
+          pane={<TicketRequestView ticket={boardTicket} commentRev={commentRev} canAssign={canManage} staff={staff} onAssign={assignExec} />}
           paneVisible={!IT_KANBAN_ENABLED || tabA === 'request'}
         />
       )}

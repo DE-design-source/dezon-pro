@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './TicketPane.css'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials } from './ticketView'
+import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials, norm } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
 
@@ -126,9 +126,12 @@ export function StatusSwitch({ ticket: t, onMove }) {
 
 /* Cột thông tin yêu cầu (tab Yêu cầu - phương án A): mô tả, ảnh, người liên quan, thuộc tính.
    Không lặp trạng thái / tiến độ / tiêu đề của header; thẻ người có avatar, thuộc tính dạng ô gọn. */
-export function TicketInfo({ ticket: t }) {
+export function TicketInfo({ ticket: t, canAssign = false, staff = [], onAssign }) {
   const [view, setView] = useState(-1)
   const [descOpen, setDescOpen] = useState(false)
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [assignQ, setAssignQ] = useState('')
+  const [assignSel, setAssignSel] = useState([])
   const desc = cleanDesc(t).trim()
   const images = t.images || []
   const page = t.page ? pageOf(t.page) : null
@@ -145,6 +148,14 @@ export function TicketInfo({ ticket: t }) {
   roles.forEach((r, i) => {
     if (r.people?.length) r.people.forEach((p, j) => personRows.push({ key: `role-${i}-${j}`, avatar: p, label: r.label, name: p }))
     else personRows.push({ key: `role-${i}`, label: r.label, name: 'Chưa giao', nil: true })
+  })
+  const execRole = (t.roles || []).find(r => /thực thi/i.test(r.label))
+  const execUsers = execRole?.peopleUsers?.map(p => p.username).filter(Boolean) || []
+  const openAssign = () => { setAssignQ(''); setAssignSel(execUsers); setAssignOpen(true) }
+  const toggleAssign = u => setAssignSel(s => (s.includes(u) ? s.filter(x => x !== u) : [...s, u]))
+  const assignList = staff.filter(e => {
+    const q = norm(assignQ.trim())
+    return !q || norm(`${e.name || ''} ${e.username || ''} ${e.department || ''}`).includes(q)
   })
 
   return (
@@ -186,7 +197,14 @@ export function TicketInfo({ ticket: t }) {
         )}
 
         <section className="it-rq-sec">
-          <h4>Người liên quan</h4>
+          <div className="it-rq-sechead">
+            <h4>Người liên quan</h4>
+            {canAssign && (
+              <button type="button" className="it-rq-assignbtn" onClick={() => (assignOpen ? setAssignOpen(false) : openAssign())}>
+                {assignOpen ? 'Thu gọn' : execUsers.length ? 'Đổi phân công' : 'Phân công'}
+              </button>
+            )}
+          </div>
           <div className="it-rq-people">
             {personRows.map(p => (
               <div key={p.key} className="it-rq-person">
@@ -201,6 +219,51 @@ export function TicketInfo({ ticket: t }) {
               </div>
             ))}
           </div>
+          {canAssign && assignOpen && (
+            <div className="it-asg-box">
+              <div className="it-asg-h">
+                <b>Phân công người xử lý</b>
+                <span>Chọn nhân sự thực thi — người được chọn nhận thông báo ngay.</span>
+              </div>
+              {assignSel.length > 0 && (
+                <div className="it-asg-chips">
+                  {assignSel.map(u => {
+                    const e = staff.find(x => x.username === u)
+                    const nm = e?.name || u
+                    return (
+                      <span key={u} className="it-asg-chip">
+                        <i className="it-av" style={{ background: avColor(nm) }}>{initials(nm)}</i>
+                        {nm}
+                        <button type="button" title={`Bỏ ${nm}`} aria-label={`Bỏ ${nm}`} onClick={() => toggleAssign(u)}>✕</button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+              <input className="it-asg-q" value={assignQ} onChange={e => setAssignQ(e.target.value)} placeholder="Tìm nhân sự theo tên / phòng ban…" aria-label="Tìm nhân sự phân công" />
+              <div className="it-asg-list" role="listbox" aria-multiselectable="true" aria-label="Chọn người xử lý">
+                {!staff.length && <div className="it-asg-note">Đang tải danh sách nhân sự…</div>}
+                {staff.length > 0 && !assignList.length && <div className="it-asg-note">Không tìm thấy nhân sự phù hợp.</div>}
+                {assignList.map(e => {
+                  const on = assignSel.includes(e.username)
+                  return (
+                    <button type="button" key={e.username} role="option" aria-selected={on} className={`it-asg-item${on ? ' on' : ''}`} onClick={() => toggleAssign(e.username)}>
+                      <i className="it-av" style={{ background: avColor(e.name || e.username) }}>{initials(e.name || e.username)}</i>
+                      <span>
+                        <b>{e.name || e.username}{e.it ? ' · IT' : ''}</b>
+                        <em>{e.department || 'Chưa có phòng ban'} · {e.username}</em>
+                      </span>
+                      <i className="it-asg-check" aria-hidden="true">{on ? '✓' : '+'}</i>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="it-asg-foot">
+                <button type="button" className="it-btn" onClick={() => setAssignOpen(false)}>Huỷ</button>
+                <button type="button" className="it-btn primary" onClick={() => { onAssign?.(t, assignSel); setAssignOpen(false) }}>Lưu phân công</button>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="it-rq-sec">
