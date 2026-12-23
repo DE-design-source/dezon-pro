@@ -16,6 +16,8 @@ import TicketRequestView from './components/TicketRequestView'
 import ItConfirm from './components/ItConfirm'
 
 const GROUP = Object.fromEntries(TICKET_GROUPS.map(([k, l, c]) => [k, { label: l, color: c }]))
+/* Tạm tắt kanban + quy trình ở trang IT (giữ nguyên code FlowBoard để bật lại sau) */
+const IT_KANBAN_ENABLED = false
 const POLL_MS = 30000 // hỏi lại danh sách (phiếu Báo lỗi mới, thay đổi của người khác)
 const SAVE_DELAY = 400 // gộp các lần sửa bảng liên tiếp thành 1 lệnh gửi
 const errMsg = e => (e && e.message) || 'Lỗi không xác định'
@@ -332,16 +334,17 @@ export default function IT() {
           depts={boardDepts}
           items={boardTasks}
           onItemsChange={changeTasks}
+          showWorkflow={IT_KANBAN_ENABLED}
           headerExtra={(
             <div className="fb-extra">
               <StatusSwitch ticket={boardTicket} onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} />
             </div>
           )}
-          tabs={[{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardDone}/${boardLive.length}` }]}
-          tab={tabA}
-          onTab={setTabA}
+          tabs={IT_KANBAN_ENABLED ? [{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardDone}/${boardLive.length}` }] : undefined}
+          tab={IT_KANBAN_ENABLED ? tabA : undefined}
+          onTab={IT_KANBAN_ENABLED ? setTabA : undefined}
           pane={<TicketRequestView ticket={boardTicket} commentRev={commentRev} />}
-          paneVisible={tabA === 'request'}
+          paneVisible={!IT_KANBAN_ENABLED || tabA === 'request'}
         />
       )}
       {closeAskTicket && <div className="it-z">

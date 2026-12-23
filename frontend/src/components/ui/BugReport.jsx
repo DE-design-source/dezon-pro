@@ -432,7 +432,9 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const reset = () => { setImg(''); setShapes([]); setSel(-1); clearHist(); setTextAt(null); setErr(''); setWarn(''); setSent(null); setOpenMineId(''); setImgViewer(null); setForm(f => ({ ...f, title: '', desc: '', priority: 'medium' })) }
+  /* Xoá nội dung đang soạn (ảnh chụp + nét vẽ + form) nhưng giữ trạng thái hộp */
+  const clearDraft = () => { setImg(''); setShapes([]); setSel(-1); clearHist(); setTextAt(null); setErr(''); setWarn(''); setForm(f => ({ ...f, title: '', desc: '', priority: 'medium' })) }
+  const reset = () => { clearDraft(); setSent(null); setOpenMineId(''); setImgViewer(null) }
   const newImage = url => { setImg(url); setShapes([]); setSel(-1); clearHist() }
 
   const doCapture = useCallback(async () => {
@@ -683,7 +685,9 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     setSending(true); setErr(''); setWarn('')
     try {
       const t = await addReport(data)
-      if (img && !shot) setWarn('Ảnh quá lớn (trên 8 MB), đã gửi phiếu không kèm ảnh.')
+      const tooBig = img && !shot
+      clearDraft()
+      if (tooBig) setWarn('Ảnh quá lớn (trên 8 MB), đã gửi phiếu không kèm ảnh.')
       setSent(t); setView('done'); setFixers([])
     } catch (e) {
       setErr(reportErrorText(e))   // giữ nguyên nội dung đã gõ + ảnh để gửi lại
@@ -709,7 +713,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
           <h3>Báo lỗi cho phòng IT</h3>
           {view !== 'done' && (
             <div className="bgr-tabs">
-              <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view === 'mine' || view === 'assigned' || view === 'notif') { setView('new'); reset() } }}>Báo lỗi mới</button>
+              <button className={view === 'new' ? 'on' : ''} onClick={() => { if (view !== 'new') { setView('new'); setOpenMineId(''); setOpenId(''); setSent(null) } }}>Báo lỗi mới</button>
               <button className={view === 'mine' ? 'on' : ''} onClick={() => { setView('mine'); setOpenMineId(''); refreshMine() }}>Đã gửi {mine.list.length > 0 && <small>{mine.list.length}</small>}</button>
               {(asg.list.length > 0 || view === 'assigned' || (view === 'notif' && !!openId)) && (
                 <button className={view === 'assigned' ? 'on' : ''} onClick={() => { setView('assigned'); setOpenId(''); refreshAsg() }}>Được giao cho tôi {asg.list.length > 0 && <small>{asg.list.length}</small>}</button>
@@ -1008,7 +1012,7 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
   })
   return (
     <div className="bgr-det">
-      <div className="bgr-det-main">
+      <div className="bgr-det-top">
         <div className="bgr-det-head">
           <div className="bgr-det-bar">
             <button type="button" className="bgr-det-back" onClick={onBack}>
@@ -1021,9 +1025,23 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
           <h1>{t.issue}</h1>
         </div>
         <ReportProgress t={t} />
-        <div className="bgr-det-info">
-          <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
+      </div>
 
+      <div className="bgr-det-mid">
+        <div className="bgr-det-left">
+          <section className="bgr-dsec">
+            <h4>Ảnh báo lỗi <small>({images.length})</small></h4>
+            {images.length > 0
+              ? <div className="bgr-det-shots"><TicketGallery images={images} onView={i => onViewImage && onViewImage(images, i)} /></div>
+              : <div className="bgr-noimg">Không có ảnh chụp màn hình</div>}
+          </section>
+          <section className="bgr-dsec">
+            <h4>Mô tả</h4>
+            <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
+          </section>
+        </div>
+
+        <aside className="bgr-det-side" aria-label={`Thông tin yêu cầu #${t.id}`}>
           <section className="bgr-dsec">
             <h4>Người liên quan</h4>
             <div className="bgr-people">
@@ -1041,7 +1059,6 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
               ))}
             </div>
           </section>
-
           <section className="bgr-dsec">
             <h4>Thông tin</h4>
             <div className="bgr-tiles">
@@ -1063,23 +1080,14 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
               )}
             </div>
           </section>
-
-          {images.length > 0 && (
-            <section className="bgr-dsec">
-              <h4>Ảnh chụp màn hình <small>{images.length}</small></h4>
-              <div className="bgr-det-shots">
-                <TicketGallery images={images} onView={i => onViewImage && onViewImage(images, i)} />
-              </div>
-            </section>
-          )}
-        </div>
+        </aside>
       </div>
 
-      <aside className="bgr-det-side" aria-label={`Bình luận yêu cầu #${t.id}`}>
+      <section className="bgr-det-cm-bottom" aria-label={`Bình luận yêu cầu #${t.id}`}>
         <div className="bgr-det-cm">
           <TicketComments ticketId={t.id} />
         </div>
-      </aside>
+      </section>
     </div>
   )
 }

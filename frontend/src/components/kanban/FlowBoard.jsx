@@ -76,6 +76,7 @@ export default function FlowBoard({
   // side: cột trái cạnh bảng cũ; top: khối thông tin phía trên bảng
   headerExtra, tabs, tab, onTab, // trang IT: nút trạng thái + tab Yêu cầu / Công việc
   pane, paneVisible = true, // pane: nội dung thay bảng kanban khi chọn tab Yêu cầu
+  showWorkflow = true, // tắt tạm kanban/quy trình ở trang IT: ẩn nút Quy trình + thông báo đã gửi
 }) {
   const [stages, setStagesState] = useState(initialStages)
   const [dragId, setDragId] = useState(null)
@@ -199,18 +200,20 @@ export default function FlowBoard({
           {variant === 'page' && <button className="fb-back" onClick={onClose} title={`${backLabel} (Esc)`} aria-label={backLabel}><Svg d={<path d="M19 12H5M12 19l-7-7 7-7" />} size={16} sw={2.2} /></button>}
           <div className="fb-title"><h2>{title}</h2><span className="fb-kicker">{kicker}</span></div>
           {headerExtra}
-          <button className="fb-btn" onClick={() => openFlow(false)}>{IcFlow}Quy trình</button>
-          <div className="fb-bell-wrap">
-            <button className={`fb-btn icon${bellOpen ? ' on' : ''}`} onClick={() => setBellOpen(o => !o)} title="Thông báo đã gửi">{IcBell}{notes.length > 0 && <span className="fb-badge">{notes.length}</span>}</button>
-            {bellOpen && (
-              <div className="fb-bell">
-                <div className="fb-bell-head">Thông báo đã gửi <span>{notes.length}</span></div>
-                {notes.length === 0
-                  ? <div className="fb-bell-empty">Chưa có thông báo. Giao người, chuyển bước hoặc thêm {itemNoun} để gửi thông báo.</div>
-                  : notes.map(n => <div key={n.id} className="fb-note"><span className="fb-note-ic">{IcBell}</span><div><b>Tới {n.to}</b><span>{n.text}</span></div><em>{n.at}</em></div>)}
-              </div>
-            )}
-          </div>
+          {showWorkflow && <button className="fb-btn" onClick={() => openFlow(false)}>{IcFlow}Quy trình</button>}
+          {showWorkflow && (
+            <div className="fb-bell-wrap">
+              <button className={`fb-btn icon${bellOpen ? ' on' : ''}`} onClick={() => setBellOpen(o => !o)} title="Thông báo đã gửi">{IcBell}{notes.length > 0 && <span className="fb-badge">{notes.length}</span>}</button>
+              {bellOpen && (
+                <div className="fb-bell">
+                  <div className="fb-bell-head">Thông báo đã gửi <span>{notes.length}</span></div>
+                  {notes.length === 0
+                    ? <div className="fb-bell-empty">Chưa có thông báo. Giao người, chuyển bước hoặc thêm {itemNoun} để gửi thông báo.</div>
+                    : notes.map(n => <div key={n.id} className="fb-note"><span className="fb-note-ic">{IcBell}</span><div><b>Tới {n.to}</b><span>{n.text}</span></div><em>{n.at}</em></div>)}
+                </div>
+              )}
+            </div>
+          )}
           {variant !== 'page' && <button className="fb-btn icon" onClick={onClose} title="Đóng (Esc)">{IcX}</button>}
         </div>
 
@@ -308,7 +311,7 @@ export default function FlowBoard({
           </>
         )}
 
-        {flowDraft && (
+        {showWorkflow && flowDraft && (
           <div className="fb-pf-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setFlowDraft(null) }}>
             <div className="fb-pf" role="dialog" aria-label="Quy trình">
               <div className="fb-pf-head"><div><h3>Quy trình xử lý</h3><span>{title} · chỉnh sửa các bước hoặc khởi tạo từ mẫu</span></div><button className="fb-btn icon" onClick={() => setFlowDraft(null)}>{IcX}</button></div>
