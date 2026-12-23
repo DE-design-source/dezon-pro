@@ -844,19 +844,19 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
               const requesterDiff = t.requester && t.requester !== creator
               const upd = t.updatedAt ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''
               return (
-                <div key={t.id} className={`bgr-mi-wrap${on ? ' on' : ''}`}>
-                  <div className="bgr-mi">
-                    {t.images?.[0] ? <a href={mediaUrl(t.images[0].url)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}><img src={mediaUrl(t.images[0].url)} alt="" /></a> : <span className="bgr-noimg">#{t.id}</span>}
-                    <div className="bgr-mt bgr-mi-click" role="button" tabIndex={0} aria-expanded={on}
-                      onClick={() => setOpenMineId(on ? '' : String(t.id))}
-                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenMineId(on ? '' : String(t.id)) } }}>
+                <div key={t.id} className={`bgr-mi-wrap${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
+                  <button type="button" className="bgr-mi bgr-mi-btn" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
+                    onClick={() => setOpenMineId(on ? '' : String(t.id))}>
+                    {t.images?.[0] ? <img src={mediaUrl(t.images[0].url)} alt="" /> : <span className="bgr-noimg">#{t.id}</span>}
+                    <div className="bgr-mt">
                       <b>#{t.id} · {t.issue}</b>
                       <small>{t.date} · {PRIO_LABEL[t.priority]}{t.page ? ` · ${t.page}` : ''}</small>
                       <small>Người tạo: {creator} (bạn){requesterDiff ? ` · Người báo: ${t.requester}` : ''}</small>
                       <small>Người phụ trách: {t.assignee || 'Chưa giao'}{t.deadline ? ` · Hạn: ${t.deadline}` : ''}{upd ? ` · Cập nhật: ${upd}` : ''}</small>
                       <Steps t={t} small />
                     </div>
-                  </div>
+                    <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+                  </button>
                   {on && <TicketDetail t={t} acctName={acctName} onView={(images, index) => setImgViewer({ images, index })} />}
                 </div>
               )
@@ -889,6 +889,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                       <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'} · Người tạo: {creator}</small>
                       <Steps t={t} small />
                     </div>
+                    <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
                   </button>
                   {on && <TicketDetail t={t} acctName={acctName} onView={(images, index) => setImgViewer({ images, index })} />}
                 </div>
