@@ -857,7 +857,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                       <div className="bgr-mt">
                         <b>#{t.id} · {t.issue}</b>
                         <small>{t.date} · {PRIO_LABEL[t.priority]}{t.page ? ` · ${t.page}` : ''}</small>
-                        <small>Người tạo: {creator ? `${creator} (bạn)` : 'Bạn'}{requesterDiff ? ` · Người báo: ${t.requester}` : ''}</small>
+                        <small>Người tạo / Người báo: {creator ? `${creator} (bạn)` : 'Bạn'}{requesterDiff ? ` · Yêu cầu cũ: ${t.requester}` : ''}</small>
                         <small>Người phụ trách: {t.assignee || 'Chưa giao'}{t.deadline ? ` · Hạn: ${t.deadline}` : ''}{upd ? ` · Cập nhật: ${upd}` : ''}</small>
                         <Steps t={t} small />
                       </div>
@@ -887,6 +887,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             )}
             {asg.list.map(t => {
               const creator = t.createdByName || 'không rõ'
+              const oldRequester = t.requester && t.requester.trim().toLowerCase() !== creator.trim().toLowerCase() ? t.requester.trim() : ''
               return (
                 <div key={t.id} className="bgr-mi-wrap">
                   <div className="bgr-mi bgr-mi-head">
@@ -897,7 +898,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
                       onClick={() => setOpenId(String(t.id))}>
                       <div className="bgr-mt">
                         <b>#{t.id} · {t.issue}</b>
-                        <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'} · Người tạo: {creator}</small>
+                        <small>{t.date} · {PRIO_LABEL[t.priority]} · Người tạo / Người báo: {creator}{oldRequester ? ` · Yêu cầu cũ: ${oldRequester}` : ''}</small>
                         <Steps t={t} small />
                       </div>
                       <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span>
@@ -987,8 +988,7 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
   const creator = t.createdByName || 'Không rõ'
   const creatorMeta = t.createdByDepartment || ''
   const isMe = t.mine || (!!acctName && creator === acctName)
-  const requester = t.requester || '—'
-  const requesterSame = requester !== '—' && requester.trim().toLowerCase() === creator.trim().toLowerCase()
+  const oldRequester = t.requester && t.requester.trim().toLowerCase() !== creator.trim().toLowerCase() ? t.requester.trim() : ''
   const createdDate = t.date || (t.createdAt ? new Date(t.createdAt).toLocaleDateString('vi-VN') : '')
   const updDate = t.updatedAt ? new Date(t.updatedAt) : null
   const upd = updDate && !isNaN(updDate)
@@ -1024,19 +1024,20 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
               <div className="bgr-person">
                 <i className="bgr-pav" style={{ background: avColor(creator) }}>{initials(creator)}</i>
                 <div className="bgr-pbody">
-                  <span>Người tạo</span>
+                  <span>Người tạo / Người báo</span>
                   <b>{creator}{isMe ? ' (bạn)' : ''}</b>
                   {creatorMeta && <em>{creatorMeta}</em>}
                 </div>
               </div>
-              <div className="bgr-person">
-                <i className="bgr-pav" style={{ background: avColor(requester) }}>{initials(requester)}</i>
-                <div className="bgr-pbody">
-                  <span>Người yêu cầu / Người báo</span>
-                  <b>{requester}</b>
-                  {requesterSame && <em>Trùng người tạo</em>}
+              {oldRequester && (
+                <div className="bgr-person">
+                  <i className="bgr-pav" style={{ background: avColor(oldRequester) }}>{initials(oldRequester)}</i>
+                  <div className="bgr-pbody">
+                    <span>Người yêu cầu (cũ)</span>
+                    <b>{oldRequester}</b>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             <div className="bgr-roles">
               {roleRows.map((r, i) => (

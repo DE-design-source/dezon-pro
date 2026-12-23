@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, Avatars, ownersOf, ageText, dueInfo, creatorNameOf, creatorTitleOf, creatorDiff } from './ticketView'
+import { CATEGORY, GROUP, Avatars, ownersOf, ageText, dueInfo, creatorNameOf, creatorTitleOf, requesterDiff } from './ticketView'
 import { TicketImg } from './TicketPane'
 import { mediaUrl } from '../../QS/api/files'
 
@@ -19,12 +19,18 @@ export default function TicketList({ tickets = [], selectedId, highlightId, onOp
 
   return (
     <div className="it-wl-list" ref={box} role="listbox" aria-label="Danh sách yêu cầu">
+      <div className="it-wl-cols" aria-hidden="true">
+        <span>Yêu cầu</span>
+        <span className="it-wl-cols-side"><i>Trạng thái</i><i>Hạn</i><i>Phụ trách</i></span>
+      </div>
       {tickets.map((t, i) => {
         const g = GROUP[t.status]
         const who = ownersOf(t)
         const due = dueInfo(t)
         const sel = selectedId === t.id
         const open = () => onOpen?.(t)
+        const oldRequester = requesterDiff(t)
+        const creator = creatorNameOf(t) || t.requester || '—'
         return (
           <div key={t.id} role="option" aria-selected={sel} tabIndex={sel || (!selectedId && i === 0) ? 0 : -1}
             className={`it-wl-row${sel ? ' sel' : ''}${highlightId === t.id ? ' new' : ''}${isOpenTicket(t) ? '' : ' closed'}`}
@@ -44,17 +50,17 @@ export default function TicketList({ tickets = [], selectedId, highlightId, onOp
                 <b title={t.issue}>{t.issue}</b>
               </span>
               <span className="it-wl-l2">
-                <span title={`Người yêu cầu: ${t.requester || '—'} · ${creatorTitleOf(t)}`}>{t.requester || '—'}</span>
-                {creatorDiff(t) && <span style={{ color: 'var(--text-muted)' }} title={creatorTitleOf(t)}>Tạo bởi {creatorNameOf(t)}</span>}
+                <span title={creatorTitleOf(t)}>{creator}</span>
+                {oldRequester && <span style={{ color: 'var(--text-muted)' }} title={`Người yêu cầu cũ: ${oldRequester}`}>Yêu cầu cũ: {oldRequester}</span>}
                 <span>{CATEGORY[categoryOf(t)]}</span>
                 <span title={`Mức độ: ${PRIO_LABEL[t.priority] || 'Bình thường'}`} className="it-wl-pl">{PRIO_LABEL[t.priority] || 'Bình thường'}</span>
                 <span title={t.date ? 'Tạo ngày ' + t.date : undefined}>{ageText(t.createdAt)}</span>
               </span>
             </span>
             <span className="it-wl-side">
-              {g && <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span>}
-              {due && <span className={`it-due ${due.cls}`} title={`Deadline ${t.deadline}`}>{due.text}</span>}
-              {who.length ? <Avatars names={who} title={`Phụ trách: ${who.join(', ')}`} /> : <span className="it-wl-nil" title="Chưa giao người xử lý">Chưa giao</span>}
+              <span className="it-wl-st">{g && <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span>}</span>
+              <span className="it-wl-due">{due && <span className={`it-due ${due.cls}`} title={`Deadline ${t.deadline}`}>{due.text}</span>}</span>
+              <span className="it-wl-asg">{who.length ? <Avatars names={who} title={`Phụ trách: ${who.join(', ')}`} /> : <span className="it-wl-nil" title="Chưa giao người xử lý">Chưa giao</span>}</span>
             </span>
           </div>
         )

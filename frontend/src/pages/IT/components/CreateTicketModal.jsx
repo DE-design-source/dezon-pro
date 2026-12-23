@@ -181,7 +181,7 @@ export default function CreateTicketModal({ open, onClose, onCreate, staff = [] 
               <DatePicker value={f.deadline} onChange={v => set({ deadline: v || '' })} clearable ariaLabel="Deadline dự kiến" className="it-ct-date" />
             </div>
             <div className="it-fld">
-              <span>Người yêu cầu / Người báo</span>
+              <span>Người tạo / Người báo</span>
               <div className="it-ct-me"><b>{meName || '—'}</b>{me?.phongBan && <em>{me.phongBan}</em>}</div>
               <small className="bgr-hint">Chỉ chính chủ tài khoản được tạo yêu cầu.</small>
             </div>

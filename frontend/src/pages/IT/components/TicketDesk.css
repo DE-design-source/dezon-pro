@@ -39,6 +39,10 @@ html[data-theme="dark"] .it-dk-seg button.on{background:var(--dash-accent);}
 
 /* ---------- Danh sách công việc ---------- */
 .it-wl-list{flex:1 1 auto; min-height:0; overflow-y:auto; scrollbar-width:thin;}
+/* Hàng tiêu đề cột + 3 cột cố định bên phải (trạng thái | hạn | phụ trách) để các dòng thẳng hàng */
+.it-wl-cols{position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:7px 14px 7px 18px; border-bottom:1px solid var(--border); background:var(--surface); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted);}
+.it-wl-cols-side{display:grid; grid-template-columns:82px 64px 88px; column-gap:10px; flex:none;}
+.it-wl-cols-side i{font-style:normal;}
 .it-wl-row{display:flex; align-items:center; gap:14px; min-height:68px; padding:10px 14px 10px 18px; border-bottom:1px solid var(--border); box-shadow:inset 3px 0 0 var(--p); cursor:pointer;}
 .it-wl-row:hover{background:var(--dash-soft);}
 .it-wl-row.sel{background:var(--dash-accent-tint);}
@@ -60,8 +64,12 @@ html[data-theme="dark"] .it-dk-seg button.on{background:var(--dash-accent);}
 .it-wl-l2 span:first-child{flex:0 1 auto; min-width:min(96px, 40%); overflow:hidden; text-overflow:ellipsis; color:var(--text); font-weight:500;}
 .it-wl-l2 span + span::before{content:'·'; margin:0 7px;}
 .it-wl-pl{color:var(--p);}
-.it-wl-side{flex:none; display:flex; align-items:center; gap:10px;}
-.it-wl-nil{font-size:11.5px; font-style:italic; color:var(--text-muted);}
+.it-wl-side{flex:none; display:grid; grid-template-columns:82px 64px 88px; column-gap:10px; align-items:center;}
+.it-wl-st, .it-wl-due, .it-wl-asg{display:flex; align-items:center; min-width:0;}
+.it-wl-nil{font-size:11.5px; font-style:italic; color:var(--text-muted); white-space:nowrap;}
+@media (max-width:760px){
+  .it-wl-cols{display:none;}
+}
 .it-due{height:22px; display:inline-flex; align-items:center; padding:0 8px; border-radius:6px; background:var(--surface-alt); color:var(--text-muted); font-size:11px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums;}
 .it-due.soon{background:var(--finance-tint); color:var(--finance);}
 .it-due.late{background:var(--danger-tint); color:var(--danger);}

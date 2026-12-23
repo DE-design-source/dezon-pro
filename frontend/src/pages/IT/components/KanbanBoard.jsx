@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import './KanbanBoard.css'
 import { TICKET_GROUPS, PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
 import { mediaUrl } from '../../QS/api/files'
-import { CATEGORY, Avatars, Svg, ownersOf, taskCount, dueInfo, creatorNameOf, creatorTitleOf, creatorDiff } from './ticketView'
+import { CATEGORY, Avatars, Svg, ownersOf, taskCount, dueInfo, creatorNameOf, creatorTitleOf, requesterDiff } from './ticketView'
 
 /* Thứ tự cột theo dòng xử lý (Mở → Đang làm → Chờ → Xong → Đóng) */
 const ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
@@ -170,9 +170,9 @@ function TicketCard({ t, isNew, isSel, onOpen, dragging, onDragStart, onDragEnd 
           ? <Avatars names={owners} title={`Phụ trách: ${owners.join(', ')}`} />
           : <span className="it-tb-nil">Chưa giao</span>}
       </div>
-      <span className="it-tb-req" title={`Người yêu cầu: ${t.requester || '—'} · ${creatorTitleOf(t)}`}>
-        {t.requester || '—'} · {t.date}
-        {creatorDiff(t) && <> · Tạo bởi {creatorNameOf(t)}</>}
+      <span className="it-tb-req" title={creatorTitleOf(t)}>
+        {creatorNameOf(t) || t.requester || '—'} · {t.date}
+        {requesterDiff(t) && <> · Yêu cầu cũ: {requesterDiff(t)}</>}
       </span>
     </div>
   )

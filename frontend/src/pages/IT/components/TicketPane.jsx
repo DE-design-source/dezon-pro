@@ -136,8 +136,7 @@ export function TicketInfo({ ticket: t }) {
   const fromReport = t.reported || t.source === 'report'
   const creatorDisplay = t.createdByName || 'Không rõ'
   const creatorExtra = t.createdByDepartment || ''
-  const requesterDisplay = t.requester || '—'
-  const requesterSame = requesterDisplay !== '—' && requesterDisplay.trim().toLowerCase() === creatorDisplay.trim().toLowerCase()
+  const oldRequester = t.requester && t.requester.trim().toLowerCase() !== creatorDisplay.trim().toLowerCase() ? t.requester.trim() : ''
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
   const longDesc = desc.length > 320 || desc.split('\n').length > 5
 
@@ -185,19 +184,20 @@ export function TicketInfo({ ticket: t }) {
             <div className="it-rq-person">
               <i className="it-av it-rq-pav" style={{ background: avColor(creatorDisplay) }}>{initials(creatorDisplay)}</i>
               <div className="it-rq-pbody">
-                <span>Người tạo</span>
+                <span>Người tạo / Người báo</span>
                 <b>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</b>
                 {creatorExtra && <em>{creatorExtra}</em>}
               </div>
             </div>
-            <div className="it-rq-person">
-              <i className="it-av it-rq-pav" style={{ background: avColor(requesterDisplay) }}>{initials(requesterDisplay)}</i>
-              <div className="it-rq-pbody">
-                <span>Người yêu cầu / Người báo</span>
-                <b>{requesterDisplay}</b>
-                {requesterSame && <em>Trùng người tạo</em>}
+            {oldRequester && (
+              <div className="it-rq-person">
+                <i className="it-av it-rq-pav" style={{ background: avColor(oldRequester) }}>{initials(oldRequester)}</i>
+                <div className="it-rq-pbody">
+                  <span>Người yêu cầu (cũ)</span>
+                  <b>{oldRequester}</b>
+                </div>
               </div>
-            </div>
+            )}
           </div>
           <div className="it-rq-roles">
             {roles.map((r, i) => (

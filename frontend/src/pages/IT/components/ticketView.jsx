@@ -35,11 +35,11 @@ export const creatorTitleOf = t => {
   const extra = t.createdByDepartment || ''
   return `Người tạo: ${name}${extra ? ' (' + extra + ')' : ''}`
 }
-/* Người tạo khác người yêu cầu (cần hiện thêm "Tạo bởi ..." ở danh sách / thẻ) */
-export const creatorDiff = t => {
+/* Người yêu cầu cũ khác người tạo (chỉ dữ liệu cũ báo hộ; yêu cầu mới người báo = người tạo) */
+export const requesterDiff = t => {
   const c = creatorNameOf(t)
   const r = String(t.requester || '').trim()
-  return !!c && c.trim().toLowerCase() !== r.toLowerCase() ? c : ''
+  return r && r.toLowerCase() !== c.trim().toLowerCase() ? r : ''
 }
 /* Người phụ trách: vai trò "thực thi", không có thì người được giao */
 export const ownersOf = t => t.roles?.find(r => /thực thi/i.test(r.label))?.people || [t.assignee].filter(Boolean)
