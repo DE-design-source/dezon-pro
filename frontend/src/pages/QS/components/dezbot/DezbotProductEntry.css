@@ -56,6 +56,7 @@ html[data-theme="dark"] .qs-ai-pf-dlg input.von{color:#FB923C;}
 .qs-ai-pf-fld :is(input, select){width:100%; height:38px;}
 .qs-ai-pf-fld textarea{width:100%; padding:8px 12px; resize:vertical;}
 .qs-ai-pf-star{color:var(--danger);}
+.qs-ai-pf-tbl th .qs-ai-pf-star{color:#fca5a5; font-size:14px;}
 .qs-ai-pf-err{flex:none; padding:8px 12px; border-radius:8px; background:var(--danger-tint); color:var(--danger); font-size:12px; font-weight:600;}
 
 /* nhiều sản phẩm: lưới kiểu bảng tính, ô nhập liền ô bảng; ghim STT, ảnh, tên bên trái và thao tác bên phải */

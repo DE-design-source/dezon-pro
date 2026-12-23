@@ -394,7 +394,8 @@ function OneCard({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavK
   const done = s !== 'cho' && s !== 'dang'
   const navTargets = s === 'xong' ? (Array.isArray(st && st.targets) ? st.targets : []) : previewProposalTargets(p)
   const canNav = navTargets.length > 0 && typeof onLocate === 'function'
-  const spTarget = p.nhom === 'sp' && doiTuong.length === 1 && !xoa && canNav ? navTargets[0] : null
+  const them = p.thaoTac === 'them'                        // dòng mới: không có giá trị cũ để so
+  const spTarget = (p.nhom === 'sp' || them) && doiTuong.length === 1 && !xoa && canNav ? navTargets[0] : null
   const spProd = spTarget && productsMap ? productsMap[String(spTarget.key)] || null : null
   const hasSpStrip = !!spTarget
   const spSub = hasSpStrip
@@ -434,9 +435,7 @@ function OneCard({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavK
                 {showObj && <span className="qs-ai-prop-vobj">{c.ma ? tenOf(c.ma) : 'Tất cả'}</span>}
                 <span className="qs-ai-prop-vlb">{c.nhan || c.truong}</span>
                 <span className="qs-ai-prop-vval">
-                  <span className="qs-ai-prop-old">{fmtVal(c.truoc)}</span>
-                  <QsIcon name="left" size={10} stroke={2.4} className="qs-ai-prop-arr" />
-                  <span className="qs-ai-prop-new">{fmtVal(c.sau)}</span>
+                  <Diff c={c} them={them} />
                 </span>
               </>
             )
@@ -449,7 +448,7 @@ function OneCard({ p, st, productsMap, onConfirm, onCancel, onLocate, activeNavK
                 </button>
               )
             }
-            return <div key={i} className="qs-ai-prop-vrow">{inner}</div>
+            return <div key={i} className={`qs-ai-prop-vrow${them ? ' add' : ''}`}>{inner}</div>
           })}
         </div>
       ) : null}
@@ -516,13 +515,26 @@ function changesByTid(doiTuong, thayDoi) {
   return { out, chung }
 }
 
-function Changes({ list }) {
+/* Giá trị cũ -> mới; thẻ thêm mới chỉ hiện giá trị mới */
+function Diff({ c, them }) {
+  return (
+    <>
+      {!(them && (c.truoc == null || c.truoc === '')) && (
+        <>
+          <span className="qs-ai-prop-old">{fmtVal(c.truoc)}</span>
+          <QsIcon name="left" size={10} stroke={2.4} className="qs-ai-prop-arr" />
+        </>
+      )}
+      <span className="qs-ai-prop-new">{fmtVal(c.sau)}</span>
+    </>
+  )
+}
+
+function Changes({ list, them }) {
   return list.map((c, i) => (
     <div key={i} className="qs-ai-prop-chg">
       <span className="qs-ai-prop-chg-lb">{c.nhan || c.truong}</span>
-      <span className="qs-ai-prop-old">{fmtVal(c.truoc)}</span>
-      <QsIcon name="left" size={10} stroke={2.4} className="qs-ai-prop-arr" />
-      <span className="qs-ai-prop-new">{fmtVal(c.sau)}</span>
+      <Diff c={c} them={them} />
     </div>
   ))
 }
@@ -551,7 +563,7 @@ function SplitCard({ p, st, ids, productsMap, onConfirm, onCancel, onLocate, act
       {chung.length > 0 && (
         <div className="qs-ai-prop-all">
           <span className="qs-ai-prop-all-lb">Áp cho mọi đối tượng</span>
-          <Changes list={chung} />
+          <Changes list={chung} them={p.thaoTac === 'them'} />
         </div>
       )}
       <ul className="qs-ai-prop-objs">
@@ -609,7 +621,7 @@ function SplitCard({ p, st, ids, productsMap, onConfirm, onCancel, onLocate, act
                   </button>
                 )}
               </div>
-              {(out[t] || []).length > 0 && <div className="qs-ai-prop-it-chg"><Changes list={out[t]} /></div>}
+              {(out[t] || []).length > 0 && <div className="qs-ai-prop-it-chg"><Changes list={out[t]} them={p.thaoTac === 'them'} /></div>}
               {r && r.st === 'loi' && r.msg && <div className="qs-ai-prop-it-err" role="alert">{r.msg}</div>}
             </>
           )

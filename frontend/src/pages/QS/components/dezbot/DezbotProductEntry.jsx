@@ -233,7 +233,7 @@ export default function DezbotProductEntry({ form, onPatch, onSave, onClose }) {
     <div className="qs-ai-btbl-wrap qs-ai-pf-wrap">
       <table className="qs-ai-btbl qs-ai-pf-tbl">
         <thead><tr><th className="c1">STT</th><th className="c2">Ảnh</th>
-          {cols.map(f => <th key={f[0]} className={rongCot(f) + (f[0] === TEN ? ' c3' : '')}>{f[1]}{(f[3] || trang.some(r => cellOf(f, r, loai, specs).req)) ? ' *' : ''}</th>)}
+          {cols.map(f => <th key={f[0]} className={rongCot(f) + (f[0] === TEN ? ' c3' : '')}>{f[1]}{(f[3] || trang.some(r => cellOf(f, r, loai, specs).req)) && <b className="qs-ai-pf-star"> *</b>}</th>)}
           <th className="c9" aria-label="Thao tác" /></tr></thead>
         <tbody>{trang.map((r, k) => {
           const loi = loiCua(r)

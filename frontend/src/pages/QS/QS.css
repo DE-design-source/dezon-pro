@@ -1563,6 +1563,9 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 .qs-ai-prop-vlist{display:flex; flex-direction:column;}
 .qs-ai-prop-vrow{display:flex; flex-direction:column; gap:2px; padding:9px 12px; border-bottom:1px solid var(--border); font-size:var(--t-xs); line-height:1.4;}
 .qs-ai-prop-vrow:last-child{border-bottom:0;}
+.qs-ai-prop-vrow.add{flex-direction:row; justify-content:space-between; align-items:baseline; gap:12px;}
+.qs-ai-prop-vrow.add .qs-ai-prop-vlb{flex:none;}
+.qs-ai-prop-vrow.add .qs-ai-prop-vval{justify-content:flex-end; text-align:right;}
 .qs-ai-prop-vobj{font-weight:700; color:var(--text); overflow-wrap:anywhere;}
 .qs-ai-prop-vlb{color:var(--text-muted); font-weight:500;}
 .qs-ai-prop-vval{display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;}
