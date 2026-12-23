@@ -139,6 +139,7 @@ type turn struct {
 	detailCards  []*omap.Map          // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
 	compareCards []*omap.Map          // thẻ so sánh thay thế từ compareProducts (ưu tiên cao nhất)
 	charts       []*omap.Map          // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
+	form         *omap.Map            // bảng nhập sản phẩm mới từ openProductForm (CHỈ trả giao diện, product_form.go)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).
@@ -288,6 +289,9 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		res.Set("products", cards)
 	}
 	res.Set("proposals", t.propCards())
+	if t.form != nil {
+		res.Set("productForm", t.form)
+	}
 	return res, nil
 }
 

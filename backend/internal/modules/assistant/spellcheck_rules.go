@@ -90,6 +90,11 @@ type extractionSpec struct {
 	Columns      []columnRule  `json:"columns"`
 	PairedKV     *pairedKVRule `json:"pairedKV"`
 	InlineKV     *inlineKVRule `json:"inlineKV"`
+	// chỉ có khi nhập sản phẩm mới từ file (importRuleSystem, product_import.go)
+	Nganh   string `json:"nganh"`
+	HangMuc string `json:"hangMuc"`
+	GiaCol  string `json:"giaCol"`
+	CkCol   string `json:"ckCol"`
 }
 
 func normColKey(col string) string {

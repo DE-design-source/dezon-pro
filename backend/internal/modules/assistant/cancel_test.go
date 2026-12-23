@@ -41,6 +41,7 @@ func TestDisconnectReleasesSlot(t *testing.T) {
 	for _, x := range []struct{ path, ct, body string }{
 		{"chat", "application/json", `{"messages":[{"role":"user","text":"xin chào"}]}`},
 		{"spellcheck", mw.FormDataContentType(), form.String()},
+		{"product-import", mw.FormDataContentType(), form.String()},
 	} {
 		t.Run(x.path, func(t *testing.T) {
 			ai := &waitAI{started: make(chan struct{}, 1)}
