@@ -9,6 +9,8 @@ import { denyQs, lineTab } from '../../state/qsAccess'
 import { lineVisible } from '../../lib/itemCols.js'
 import { projDataFlush_ } from '../../state/projData'
 import { ptNow, ptPersist } from '../phantho/ptActions'
+import { ctAn_, ptKey } from '../../lib/phantho.js'
+import { congTacActions, congTacNow } from '../../state/useCongTac'
 import { applyEditsRec } from '../cost/costActions'
 import { addProdObj } from '../breakdown/sheet/bocActions'
 import { prodNode_ } from '../../lib/calc.js'
@@ -17,6 +19,97 @@ import { floorsList, CHUA_PHAN_TANG } from '../../lib/sheetModel.js'
 import { qbNorm_ } from '../../lib/format.js'
 
 export const DEZBOT_PT_SEC = 'PHẦN THÔ — DỰ TOÁN DEZBOT'
+
+/* Dựng payload thêm dòng Bóc tách từ 1 công tác CSDL (tương thích ctProdOf_ trong catalogModel.js). */
+export function buildCongTacProd(ct, fallback = {}) {
+  const c = ct || {}
+  const dg = ctAn_(c, 'dg') ? 0 : (Number(c.dg) || 0)
+  const von = ctAn_(c, 'dgnt') ? 0 : (Number(c.dgnt) || dg)
+  const anh = String(c.hinhAnh || '').split('\n')[0]
+  const an = (ctAn_(c, 'dgnt') ? ['donGiaVon'] : []).concat(ctAn_(c, 'dg') ? ['donGiaBan'] : [])
+  const p = {
+    ten: String(c.ten || fallback.ten || '').split('\n')[0].trim(),
+    ma: '',
+    thuongHieu: '',
+    ncc: c.ncc || fallback.ncc || '',
+    moTa: String(c.gc || c.thongSo || fallback.ghiChu || '').trim(),
+    kichThuoc: '',
+    dvt: fallback.dvt || c.dvt || 'Gói',
+    hinhAnh: anh,
+    donGiaVon: von,
+    donGiaBan: dg,
+    nhom: String(c.hangMuc || fallback.hangMuc || '').trim(),
+    laCongTac: true,
+  }
+  const cid = c.id != null && c.id !== '' ? String(c.id) : (fallback.ctId ? String(fallback.ctId) : '')
+  if (cid) p.ctId = cid
+  if (an.length) p._an = an
+  return p
+}
+
+export async function findLiveCongTac(ctId) {
+  const id = ctId == null ? '' : String(ctId).trim()
+  if (!id) return null
+  const match = list => (Array.isArray(list) ? list : []).find(x => x && String(x.id) === id) || null
+  let hit = match(congTacNow())
+  if (!hit) {
+    await congTacActions.ctLoad()
+    hit = match(congTacNow())
+  }
+  return hit
+}
+
+/* Ghi 1 lô hạng mục Phần thô (3.1) vào projData.phanTho (giữ _an / pdAn, rollback cả store lẫn localStorage nếu lỗi). */
+export async function addCongTacOrPtItems(maDA, rawItems) {
+  const stPt = getState()
+  if (!stPt.cur || stPt.cur.maDA !== maDA) return { ok: false, error: 'Đã đổi dự án nên chưa ghi hạng mục Phần thô', added: [] }
+  if (stPt.syncing) return { ok: false, error: 'QS đang khoá ghi / tải dữ liệu mới (423) nên chưa ghi hạng mục Phần thô', added: [] }
+  if (isSharedProj(stPt.cur)) return { ok: false, error: 'Dự án chia sẻ chỉ xem, không ghi được hạng mục Phần thô', added: [] }
+  if (stPt.pdOk !== maDA) return { ok: false, error: 'Dữ liệu dự án chưa tải xong nên chưa ghi hạng mục Phần thô', added: [] }
+  if (denyQs(lineTab('edit'), 'edit')) return { ok: false, error: 'Bạn không có quyền sửa bảng Phần thô', added: [] }
+  if (!lineVisible('boc', '3.1')) return { ok: false, error: 'Bạn không có quyền xem hạng mục 3.1 Phần thô', added: [] }
+
+  const prevPT = JSON.parse(JSON.stringify(ptNow().phanTho || []))
+  const arr = JSON.parse(JSON.stringify(prevPT))
+  let sec = arr.find(s => s && s.t === DEZBOT_PT_SEC)
+  if (!sec) {
+    sec = {
+      t: DEZBOT_PT_SEC,
+      mode: 'item',
+      loai: 'kt_sobo',
+      note: 'Dự toán do Dezbot đề xuất — kỹ sư QS kiểm tra lại chi tiết',
+      up: 0,
+      items: [],
+    }
+    arr.push(sec)
+  }
+  if (!Array.isArray(sec.items)) sec.items = []
+  const added = []
+  rawItems.forEach((it, idx) => {
+    const sl = Number(it.soLuong) > 0 ? Number(it.soLuong) : 1
+    const dg = Math.max(0, Math.round(Number(it.donGia) || 0))
+    const dvt = it.dvt || 'Gói'
+    const ten = String(it.ten || '').trim()
+    const ptId = 'dz_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6)
+    const row = { n: ten, dvt, kl: sl, dg, dgnt: 0, ckKH: 0, gc: it.ghiChu || '', _dzId: ptId }
+    if (it.ctId) row.ctId = String(it.ctId)
+    if (it.anDg) delete row.dg
+    sec.items.push(row)
+    added.push({ tid: it.tid != null ? String(it.tid) : String(idx + 1), kind: 'phanTho', ptId, nhom: '3.1', ten, dvt, soLuong: sl })
+  })
+  const { toasts: ptToasts } = await withToasts(async () => {
+    ptPersist(arr)
+    await projDataFlush_()
+  })
+  const ptErr = ptToasts.find(s => /Chưa lưu được|Mất kết nối|từ chối quyền|\b401\b|\b42501\b/i.test(String(s || '')))
+  if (ptErr) {
+    const sNow = getState()
+    setState({ projData: { ...sNow.projData, phanTho: prevPT } })
+    try { localStorage.setItem(ptKey(maDA), JSON.stringify(prevPT)) } catch { /* bỏ qua */ }
+    return { ok: false, error: String(ptErr), added: [] }
+  }
+  return { ok: true, error: '', added }
+}
 
 const normFloorKey = s => qbNorm_(String(s || '').replace(/\s+/g, ' ').trim())
 
@@ -77,16 +170,78 @@ registerExecutor('boc.xoa', async t => {
 })
 
 registerExecutor('boc.them', async t => {
+  const st = getState()
+  if (!st.cur || st.cur.maDA !== t.maDA) return staleRes('Đã đổi dự án kể từ lúc đề xuất nên chưa thêm gì')
+  const sl = Number(t.soLuong) > 0 ? Number(t.soLuong) : 1
+  const floor = resolveProjectFloor(t.tang, st.cur, st.lines, true)
+
+  // Nhánh công tác (3.2.1 / 3.2.2 / 3.2.3 / 3.2.4 / 3.2.8)
+  if (t.loai === 'congTac') {
+    const ct = await findLiveCongTac(t.ctId)
+    if (!ct) return staleRes('Không còn thấy công tác ' + (t.ten || '') + ' trong thư viện nên chưa thêm gì')
+    const node = t.nhom || st.node || ''
+    const prod = buildCongTacProd(ct, t)
+    const { r, toasts } = await withToasts(() => addProdObj(prod, { sl, floor, node, noMerge: true }))
+    return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: floor, merged: !!r.merged } }
+      : { ok: false, n: 0, error: withToastErr('Chưa thêm được công tác ' + prod.ten, toasts) }
+  }
+
+  // Nhánh Phần thô (3.1) — công tác hoặc dòng khái toán tự nhập
+  if (t.loai === 'phanTho') {
+    let ct = null
+    if (t.ctId) {
+      ct = await findLiveCongTac(t.ctId)
+      if (!ct) return staleRes('Không còn thấy công tác ' + (t.ten || '') + ' trong thư viện nên chưa thêm gì')
+    }
+    const dg = ct ? (ctAn_(ct, 'dg') ? 0 : (Number(ct.dg) || 0)) : (Number(t.donGia) || 0)
+    const res = await addCongTacOrPtItems(t.maDA, [{
+      tid: '1',
+      ctId: ct ? String(ct.id) : '',
+      ten: (ct && ct.ten) || t.ten || '',
+      dvt: t.dvt || (ct && ct.dvt) || 'Gói',
+      soLuong: sl,
+      donGia: dg,
+      anDg: !!(ct && ctAn_(ct, 'dg')),
+      ghiChu: t.ghiChu || '',
+    }])
+    if (!res.ok) return { ok: false, n: 0, error: res.error }
+    const x = res.added[0]
+    return { ok: true, n: 1, meta: { kind: 'phanTho', ptId: x.ptId, nhom: '3.1', ten: x.ten, soLuong: sl } }
+  }
+
+  // Nhánh dòng tự nhập ngoài kho có đơn giá trước VAT
+  if (t.loai === 'tuNhap') {
+    const node = t.nhom || st.node || ''
+    const dg = Math.max(0, Math.round(Number(t.donGia) || 0))
+    const dvt = t.dvt || 'Gói'
+    const nhomTen = nodeName(node) || node
+    const payload = {
+      ten: String(t.ten || '').trim(),
+      dvt,
+      donGiaVon: dg,
+      donGiaBan: dg,
+      chietKhau: 0,
+      ckKhach: 0,
+      nhom: node,
+      hangMuc: nhomTen,
+      loai: nhomTen,
+      tang: floor,
+      ghiChu: t.ghiChu || '',
+      tuNhap: 1,
+    }
+    const { r, toasts } = await withToasts(() => addLine(payload, sl))
+    return r && r.lineId ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: floor, merged: false } }
+      : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + payload.ten, toasts) }
+  }
+
   const id = t.recordId == null ? '' : String(t.recordId)
   const find = () => (getState().products || []).find(p => (id ? String(p.recordId) === id : !!t.ma && p.ma === t.ma))
   let p = find()
   if (!p) { await reloadProducts(); p = find() }
   if (!p) return staleRes('Không còn thấy sản phẩm ' + (t.ten || t.ma || '') + ' trong danh mục nên chưa thêm gì')
   if (t.ten && !sameVal(p.ten, t.ten)) return staleRes()
-  const st = getState()
   const node = t.nhom || String(spNodeCodeOf_(p) || prodNode_(p, st.node, false) || st.node || '')
-  const floor = resolveProjectFloor(t.tang, st.cur, st.lines, true)
-  const { r, toasts } = await withToasts(() => addProdObj(p, { sl: Number(t.soLuong) || 1, floor, node }))
+  const { r, toasts } = await withToasts(() => addProdObj(p, { sl, floor, node }))
   return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: floor, merged: !!r.merged } } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
 })
 
@@ -174,6 +329,7 @@ registerExecutor('boc.themLo', async t => {
           ghiChu: it.ghiChu || '',
           tuNhap: 1,
         }
+        if (it.ctId) payload.extra = { ctId: String(it.ctId) }
         const { r, toasts: rowToasts } = await withToasts(() => addLine(payload, sl))
         if (r && r.lineId) {
           xong.push({ tid, kind: 'tuNhap', lineId: r.lineId, nhom: node, tang, ten: r.ten || payload.ten, ma: '', soLuong: sl })
@@ -234,61 +390,28 @@ registerExecutor('boc.themLo', async t => {
 
     // Ghi toàn bộ hạng mục Phần thô (3.1) trong đúng 1 lần cập nhật projData.phanTho
     if (ptQueue.length > 0) {
-      const stPt = getState()
-      let ptBlock = abortedMsg
-      if (!ptBlock && (!stPt.cur || stPt.cur.maDA !== t.maDA)) ptBlock = 'Đã đổi dự án nên chưa ghi hạng mục Phần thô'
-      if (!ptBlock && stPt.syncing) ptBlock = 'QS đang khoá ghi / tải dữ liệu mới (423) nên chưa ghi hạng mục Phần thô'
-      if (!ptBlock && isSharedProj(stPt.cur)) ptBlock = 'Dự án chia sẻ chỉ xem, không ghi được hạng mục Phần thô'
-      if (!ptBlock && stPt.pdOk !== t.maDA) ptBlock = 'Dữ liệu dự án chưa tải xong nên chưa ghi hạng mục Phần thô'
-      if (!ptBlock && denyQs(lineTab('edit'), 'edit')) ptBlock = 'Bạn không có quyền sửa bảng Phần thô'
-      if (!ptBlock && !lineVisible('boc', '3.1')) ptBlock = 'Bạn không có quyền xem hạng mục 3.1 Phần thô'
-
-      if (ptBlock) {
+      if (abortedMsg) {
         ptQueue.forEach(({ tid }) => {
-          loi.push({ tid, msg: ptBlock })
-          rowErrors[tid] = ptBlock
+          loi.push({ tid, msg: abortedMsg })
+          rowErrors[tid] = abortedMsg
         })
       } else {
-        const prevPT = JSON.parse(JSON.stringify(ptNow().phanTho || []))
-        const arr = JSON.parse(JSON.stringify(prevPT))
-        let sec = arr.find(s => s && s.t === DEZBOT_PT_SEC)
-        if (!sec) {
-          sec = {
-            t: DEZBOT_PT_SEC,
-            mode: 'item',
-            loai: 'kt_sobo',
-            note: 'Dự toán do Dezbot đề xuất — kỹ sư QS kiểm tra lại chi tiết',
-            up: 0,
-            items: [],
-          }
-          arr.push(sec)
-        }
-        if (!Array.isArray(sec.items)) sec.items = []
-        const ptAdded = []
-        ptQueue.forEach(({ it, tid }, idx) => {
-          const sl = Number(it.soLuong) > 0 ? Number(it.soLuong) : 1
-          const dg = Math.max(0, Math.round(Number(it.donGia) || 0))
-          const dvt = it.dvt || 'Gói'
-          const ten = String(it.ten || '').trim()
-          const ptId = 'dz_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6)
-          sec.items.push({ n: ten, dvt, kl: sl, dg, dgnt: 0, ckKH: 0, gc: it.ghiChu || '', _dzId: ptId })
-          ptAdded.push({ tid, kind: 'phanTho', ptId, nhom: '3.1', ten, dvt, soLuong: sl })
-        })
-        const { toasts: ptToasts } = await withToasts(async () => {
-          ptPersist(arr)
-          await projDataFlush_()
-        })
-        const ptErr = ptToasts.find(s => /Chưa lưu được|Mất kết nối|từ chối quyền|\b401\b|\b42501\b/i.test(String(s || '')))
-        if (ptErr) {
-          const sNow = getState()
-          setState({ projData: { ...sNow.projData, phanTho: prevPT } })
-          const msg = String(ptErr)
+        const res = await addCongTacOrPtItems(t.maDA, ptQueue.map(({ it, tid }) => ({
+          tid,
+          ctId: it.ctId || '',
+          ten: it.ten,
+          dvt: it.dvt,
+          soLuong: it.soLuong,
+          donGia: it.donGia,
+          ghiChu: it.ghiChu,
+        })))
+        if (!res.ok) {
           ptQueue.forEach(({ tid }) => {
-            loi.push({ tid, msg })
-            rowErrors[tid] = msg
+            loi.push({ tid, msg: res.error })
+            rowErrors[tid] = res.error
           })
         } else {
-          ptAdded.forEach(x => xong.push(x))
+          res.added.forEach(x => xong.push(x))
         }
       }
     }

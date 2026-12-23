@@ -6,6 +6,7 @@ import { money } from '../lib/format.js'
 import { cutRow, placeCfg, viewRow } from '../lib/dezonPlace.js'
 import { isSharedProj, useQsStore } from '../state/store'
 import { lineTab, qsCan } from '../state/qsAccess'
+import { lineVisible } from '../lib/itemCols.js'
 import './dezbot/DezbotReplace.css'
 
 /* Thẻ sản phẩm dạng dọc cỡ lớn dưới câu trả lời Dezbot (khoá "products" của /assistant/qs/chat).
@@ -78,9 +79,13 @@ export default function DezbotProducts({ products, activeKey = '', onSelect, onA
         const giaBL = typeof p.giaBanLe === 'number' && p.giaBanLe > 0 ? p.giaBanLe : 0
         const ck = typeof p.ckDaiLy === 'number' && p.ckDaiLy > 0 ? p.ckDaiLy : 0
         const hasPrice = giaDL > 0 || giaBL > 0
-        const hasBadges = typeof p.daDuyet === 'boolean' || !!p.spChung
         const kStr = String(p.key)
-        const cardCanAdd = canQuickAdd && p.daDuyet !== false && (!raw.spChung || cutRow(raw, dzBoc) !== null)
+        const isCt = p.loai === 'congTac' || !!p.ctId
+        const isPtNode = isCt && (String(p.maHangMuc || '') === '3.1' || String(p.maHangMuc || '').startsWith('3.1.'))
+        const hasBadges = typeof p.daDuyet === 'boolean' || !!p.spChung || isCt
+        const cardCanAdd = isPtNode
+          ? (typeof onAddProduct === 'function' && !!(cur && cur.maDA && !isSharedProj(cur)) && qsCan(lineTab('edit'), 'edit') && lineVisible('boc', '3.1') && p.daDuyet !== false)
+          : (canQuickAdd && p.daDuyet !== false && (isCt || !raw.spChung || cutRow(raw, dzBoc) !== null))
         const isAdding = addingKey === kStr
         const addedN = addedMap[kStr] || 0
 
@@ -110,6 +115,7 @@ export default function DezbotProducts({ products, activeKey = '', onSelect, onA
                         {p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}
                       </span>
                     )}
+                    {isCt && <span className="qs-ai-sp-badge shared">Công tác</span>}
                     {p.spChung && <span className="qs-ai-sp-badge shared">Kho Dezon</span>}
                   </span>
                 )}

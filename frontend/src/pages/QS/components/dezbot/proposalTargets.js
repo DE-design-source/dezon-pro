@@ -151,7 +151,18 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
   } else if (op === 'boc.them') {
     const maDA = str(t.maDA)
     const meta = (runRes && runRes.meta) || {}
-    if (meta.lineId) {
+    if (meta.kind === 'phanTho' || meta.ptId) {
+      out.push({
+        navKey: 'pt:' + maDA + ':' + String(meta.ptId || t.ctId || '1'),
+        tid: '',
+        kind: 'pt',
+        maDA,
+        nhom: '3.1',
+        label: str(meta.ten || t.ten || (dt0 && dt0.ten) || 'Phần thô'),
+        sub: joinNonEmpty(['Phần thô 3.1', t.soLuong ? 'SL ' + t.soLuong : '']),
+        tabLabel: 'Phần thô',
+      })
+    } else if (meta.lineId) {
       const tang = str(meta.tang != null ? meta.tang : t.tang)
       out.push({
         navKey: 'boc:' + maDA + ':' + String(meta.lineId),

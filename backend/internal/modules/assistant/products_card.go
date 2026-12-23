@@ -11,6 +11,7 @@ import (
 
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 )
 
 const (
@@ -109,6 +110,95 @@ func spCard(ctx context.Context, t *turn, p *omap.Map, dn spDeny, pp pdPrice, de
 		if bienTheN > 0 && !itemOff(ctx, t, "sanpham", "variants") {
 			o.Set("bienTheN", float64(bienTheN))
 		}
+	}
+	return o
+}
+
+func hasWord(norm, w string) bool {
+	for _, f := range strings.Fields(norm) {
+		if f == w {
+			return true
+		}
+	}
+	return false
+}
+
+// ctNodeOf: suy mã đề mục cây hạng mục của công tác (port CT_DEMUC_RULES trong catalogModel.js).
+func ctNodeOf(c *omap.Map) string {
+	if c == nil {
+		return "3.1"
+	}
+	dm := strings.TrimSpace(jsval.S(c.Val("deMuc")))
+	if dm == "0" {
+		return "3.1"
+	}
+	if dm != "" {
+		if code, _ := treeCode(dm); code != "" {
+			return code
+		}
+		if code := costHmCode(dm); code != "" {
+			return code
+		}
+	}
+	hm := qscore.Normalize(jsval.S(c.Val("hangMuc")))
+	switch {
+	case strings.Contains(hm, "THACH CAO"):
+		return "3.2.1"
+	case strings.Contains(hm, "SON NUOC") || hasWord(hm, "SON"):
+		return "3.2.2"
+	case strings.Contains(hm, "XAY TUONG") || strings.Contains(hm, "TRAT TUONG") || strings.Contains(hm, "XAY TO"):
+		return "3.2.3"
+	case strings.Contains(hm, "OP LAT") || strings.Contains(hm, "SAN GO") || hasWord(hm, "DA"):
+		return "3.2.4"
+	case strings.Contains(hm, "NHOM") || strings.Contains(hm, "KINH") || strings.Contains(hm, "CUA CUON") || hasWord(hm, "SAT") || hasWord(hm, "CUA"):
+		return "3.2.8"
+	default:
+		return "3.1"
+	}
+}
+
+func isWorkItemExtraNode(node string) bool {
+	return node == "3.2.1" || node == "3.2.2" || node == "3.2.3" || node == "3.2.4" || node == "3.2.8" || strings.HasPrefix(node, "3.2.8.")
+}
+
+// ctCard: dựng 1 thẻ công tác gửi kèm phản hồi chat (trong khoá "products"). Tuyệt đối không lộ dgnt / vốn nhà thầu.
+func ctCard(ctx context.Context, t *turn, c *omap.Map, showDg bool) *omap.Map {
+	if c == nil {
+		return nil
+	}
+	id := strings.TrimSpace(jsval.ToString(c.Val("id")))
+	if id == "" {
+		return nil
+	}
+	an := anSet(c)
+	dn := t.s.spDenied(ctx, t)
+	node := ctNodeOf(c)
+	o := omap.Of(
+		"key", "ct:"+id,
+		"loai", "congTac",
+		"ctId", id,
+		"ten", clean(jsval.S(c.Val("ten")), maxStr),
+		"maHangMuc", node,
+		"deMuc", node+" "+costNodeName(node),
+	)
+	for _, k := range []string{"dvt", "ncc", "hangMuc"} {
+		if an[k] {
+			continue
+		}
+		if v := txt(c.Val(k)); v != "" {
+			o.Set(k, v)
+		}
+	}
+	if !itemOff(ctx, t, "sanpham", "thumb") && !an["hinhAnh"] {
+		if img := strings.TrimSpace(jsval.S(c.Val("hinhAnh"))); img != "" {
+			o.Set("hinhAnh", clip(img, maxCardImg))
+		}
+	}
+	if !dn["daDuyet"] && !an["daDuyet"] {
+		o.Set("daDuyet", c.Val("daDuyet") == true)
+	}
+	if showDg && !t.hid.gia && !an["dg"] {
+		putNonZero(o, "giaBanLe", c.Val("dg"))
 	}
 	return o
 }

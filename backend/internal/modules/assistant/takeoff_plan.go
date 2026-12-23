@@ -202,7 +202,8 @@ type planLine struct {
 
 type externalBudgetItem struct {
 	tid     string
-	loai    string // "phanTho" (3.1 / 3.1.*) | "tuNhap" (2.x, 4.x, ...)
+	loai    string // "phanTho" (3.1 / 3.1.*) | "tuNhap" (2.x, 4.x, 3.2.* công tác...)
+	ctId    string
 	nhom    string
 	ten     string
 	dvt     string
@@ -235,6 +236,12 @@ func inferExternalNode(nhom, ten string) string {
 		return "3.1"
 	case strings.Contains(nt, "THIET KE"):
 		return "2.1"
+	case strings.Contains(nt, "NHOM XINGFA") || strings.Contains(nt, "CUA DI") || strings.Contains(nt, "CUA SO") || strings.Contains(nt, "CUA CUON") || hasWord(nt, "CUA"):
+		return "3.2.8"
+	case strings.Contains(nt, "THACH CAO"):
+		return "3.2.1"
+	case strings.Contains(nt, "XAY TO") || strings.Contains(nt, "TRAT TUONG") || strings.Contains(nt, "XAY TUONG"):
+		return "3.2.3"
 	default:
 		return "X"
 	}
@@ -304,7 +311,7 @@ func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx
 		q = req.ten
 	}
 	ws := words(q)
-	if len(ws) == 0 {
+	if len(ws) == 0 && req.nhom == "" {
 		return externalBudgetItem{}, false, nil
 	}
 	rows, err := memo(t, "pd|ct", func() ([]any, error) {
@@ -318,7 +325,11 @@ func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx
 		if c == nil || c.Val("daDuyet") != true {
 			continue
 		}
-		if !matchAll(ws, hayOf(c, "ten", "maNhom", "hangMuc", "deMuc", "ncc", "maSP", "thongSo")) {
+		cNode := ctNodeOf(c)
+		if req.nhom != "" && !inNode(cNode, req.nhom) {
+			continue
+		}
+		if len(ws) > 0 && !matchAll(ws, hayOf(c, "ten", "maNhom", "hangMuc", "deMuc", "ncc", "maSP", "thongSo")) {
 			continue
 		}
 		if anSet(c)["dg"] {
@@ -341,10 +352,21 @@ func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx
 		}
 		sl := normQtyByDvt(req.soLuong, dvt)
 		dg = jsval.Round(dg)
+		nhom := cNode
+		if req.nhom != "" && isPhanThoNode(req.nhom) {
+			nhom = "3.1"
+		} else if req.nhom != "" && !inNode(cNode, req.nhom) {
+			nhom = req.nhom
+		}
+		loai := "tuNhap"
+		if isPhanThoNode(nhom) {
+			loai = "phanTho"
+		}
 		return externalBudgetItem{
 			tid:     "e" + strconv.Itoa(idx),
-			loai:    "phanTho",
-			nhom:    "3.1",
+			loai:    loai,
+			ctId:    strings.TrimSpace(jsval.ToString(c.Val("id"))),
+			nhom:    nhom,
 			ten:     ten,
 			dvt:     dvt,
 			soLuong: sl,
@@ -355,6 +377,53 @@ func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx
 		}, true, nil
 	}
 	return externalBudgetItem{}, false, nil
+}
+
+// workItemsSummary: thống kê các đề mục có công tác đã duyệt & xem được giá (TUYỆT ĐỐI không lộ giá).
+func workItemsSummary(ctx context.Context, t *turn, cr contracts.CatRules, tab string) ([]any, error) {
+	if t.s.workItems == nil || t.hid.gia || t.s.denied(ctx, t, "sanpham", "ptDg") {
+		return nil, nil
+	}
+	rows, err := memo(t, "pd|ct", func() ([]any, error) {
+		return t.s.workItems.CtListFor(ctx, t.a)
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]int{}
+	for _, r := range rows {
+		c := jsval.AsMap(r)
+		if c == nil || c.Val("daDuyet") != true || anSet(c)["dg"] {
+			continue
+		}
+		if dg, ok := num(c.Val("dg")); !ok || dg <= 0 {
+			continue
+		}
+		node := ctNodeOf(c)
+		if cr != nil && bocCatTabs[tab] && cr.Hidden(tab, node) {
+			continue
+		}
+		counts[node]++
+	}
+	type kv struct {
+		code string
+		n    int
+	}
+	var list []kv
+	for k, v := range counts {
+		list = append(list, kv{k, v})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].code < list[j].code
+	})
+	out := make([]any, 0, len(list))
+	for _, it := range list {
+		out = append(out, omap.Of("nhom", it.code, "ten", costNodeName(it.code), "soCongTac", float64(it.n)))
+	}
+	return out, nil
 }
 
 const (
@@ -1374,6 +1443,15 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 			for _, vn := range viewOnly {
 				viewSuggested[vn] = true
 			}
+			if len(cands) == 0 && req.thuongHieu == "" && isWorkItemExtraNode(req.nhom) {
+				if it, ok, err := matchWorkItemForExternal(ctx, t, req, extSeq+1); err != nil {
+					return extSeq, skippedNoMatch, viewSuggested, err
+				} else if ok {
+					extSeq++
+					d.ngoaiKho = append(d.ngoaiKho, it)
+					continue
+				}
+			}
 			if len(cands) == 0 {
 				skippedNoMatch++
 				lyDo := "Không có SP đã duyệt có giá trong kho"
@@ -1790,6 +1868,9 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 	if baseTot.ptBan > 0 {
 		res.Set("hienCoPhanTho", jsval.Round(baseTot.ptBan))
 	}
+	if ctSum, err := workItemsSummary(ctx, t, cr, tab); err == nil && len(ctSum) > 0 {
+		res.Set("hangMucCoCongTac", ctSum)
+	}
 	if len(baseHmOut) > 0 {
 		res.Set("hienCoTheoHangMuc", baseHmOut)
 	}
@@ -2106,7 +2187,7 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 				continue
 			}
 			p.target(it.ten, "")
-			execItems = append(execItems, p.item(omap.Of(
+			exItem := omap.Of(
 				"loai", loai,
 				"ten", it.ten,
 				"dvt", it.dvt,
@@ -2116,7 +2197,11 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 				"nhom", nhom,
 				"ghiChu", it.ghiChu,
 				"riskLevel", "medium",
-			)))
+			)
+			if it.ctId != "" {
+				exItem.Set("ctId", it.ctId)
+			}
+			execItems = append(execItems, p.item(exItem))
 		}
 	}
 

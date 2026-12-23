@@ -79,9 +79,13 @@ func init() {
 			return t.s.toolProductStats(ctx, t, args)
 		}})
 	register(toolSpec{Name: "searchWorkItems", Tabs: []string{"sanpham"},
-		Desc: "Tìm công tác Phần thô (thi công) trong thư viện công tác của công ty.",
-		Params: obj([]string{"q"}, map[string]*gemini.Schema{
-			"q": str("Từ khoá tìm"), "limit": integer("Số công tác tối đa, 1-20, mặc định 10")}),
+		Desc: "Tìm công tác thi công trong thư viện công tác của công ty: gồm 3.1 Phần thô và các đề mục 3.2.1 Thạch cao, 3.2.2 Sơn nước, 3.2.3 Xây tô, 3.2.4 Ốp lát, 3.2.8 Cửa (vd cửa nhôm kính Xingfa).",
+		Params: obj(nil, map[string]*gemini.Schema{
+			"q":              str("Từ khoá tìm (bỏ trống được nếu đã truyền hangMuc)"),
+			"hangMuc":        str("Mã hoặc tên đề mục: vd 3.1 Phần thô, 3.2.1 Thạch cao, 3.2.2 Sơn nước, 3.2.3 Xây tô, 3.2.4 Ốp lát, 3.2.8 Cửa"),
+			"trangThaiDuyet": duyetSchema(),
+			"limit":          integer("Số công tác tối đa, 1-20, mặc định 10"),
+		}),
 		Run: func(ctx context.Context, t *turn, args map[string]any) (any, error) {
 			return t.s.toolSearchWorkItems(ctx, t, args)
 		}})
@@ -395,8 +399,27 @@ func (s *Service) toolSearchWorkItems(ctx context.Context, t *turn, args map[str
 		return errRes(noSpTab), nil
 	}
 	ws := words(argStr(args, "q"))
-	if len(ws) == 0 {
-		return errRes("Thiếu từ khoá tìm"), nil
+	hmArg := argStr(args, "hangMuc")
+	hmNode := ""
+	if hmArg != "" {
+		if code, _ := treeCode(hmArg); code != "" {
+			hmNode = code
+		} else if code := costHmCode(hmArg); code != "" {
+			hmNode = code
+		} else {
+			hmNode = hmArg
+		}
+	}
+	if len(ws) == 0 && hmNode == "" {
+		return errRes("Thiếu từ khoá tìm hoặc hạng mục"), nil
+	}
+	duyet, okD := argDuyet(argStr(args, "trangThaiDuyet"))
+	if !okD {
+		return errRes("trangThaiDuyet không hợp lệ (tat_ca | da_duyet | chua_duyet)"), nil
+	}
+	dn := s.spDenied(ctx, t)
+	if duyet != "" && dn["daDuyet"] {
+		return errRes("Bạn không có quyền xem trạng thái duyệt"), nil
 	}
 	limit := argInt(args, "limit", 10, 1, 20)
 	rows, err := s.workItems.CtListFor(ctx, t.a)
@@ -408,21 +431,46 @@ func (s *Service) toolSearchWorkItems(ctx context.Context, t *turn, args map[str
 	list, total := []any{}, 0
 	for _, r := range rows {
 		c := jsval.AsMap(r)
-		if c == nil || !matchAll(ws, hayOf(c, "ten", "maNhom", "hangMuc", "deMuc", "ncc", "maSP", "thongSo")) {
+		if c == nil {
 			continue
+		}
+		node := ctNodeOf(c)
+		if hmNode != "" {
+			if code, _ := treeCode(hmNode); code != "" {
+				if !inNode(node, code) {
+					continue
+				}
+			} else if !strings.Contains(hayOf(c, "hangMuc", "deMuc", "maNhom"), qscore.Normalize(hmNode)) {
+				continue
+			}
+		}
+		if len(ws) > 0 && !matchAll(ws, hayOf(c, "ten", "maNhom", "hangMuc", "deMuc", "ncc", "maSP", "thongSo")) {
+			continue
+		}
+		an := anSet(c)
+		if duyet != "" {
+			if an["daDuyet"] {
+				continue
+			}
+			isApp := c.Val("daDuyet") == true
+			if (duyet == "da" && !isApp) || (duyet == "chua" && isApp) {
+				continue
+			}
 		}
 		total++
 		if len(list) >= limit {
 			continue
 		}
-		an := anSet(c)
-		o := omap.Of("id", jsval.ToString(c.Val("id")))
+		o := omap.Of("id", jsval.ToString(c.Val("id")), "maHangMuc", node, "deMuc", node+" "+costNodeName(node))
 		copyStr(o, c, "ten", "maNhom", "hangMuc", "deMuc", "dvt", "ncc", "maSP", "thongSo", "phamVi")
 		o.Set("ghiChu", txt(c.Val("gc")))
-		o.Set("daDuyet", c.Val("daDuyet") == true)
+		if !dn["daDuyet"] && !an["daDuyet"] {
+			o.Set("daDuyet", c.Val("daDuyet") == true)
+		}
 		putGia(o, "dg", c.Val("dg"), showDg && !an["dg"])
 		putGia(o, "dgnt", c.Val("dgnt"), showDgnt && !an["dgnt"])
 		list = append(list, o)
+		t.addSearchCard(ctCard(ctx, t, c, showDg))
 	}
 	return fit(omap.Of("total", float64(total), "workItems", list, "truncated", total > len(list)), "workItems"), nil
 }

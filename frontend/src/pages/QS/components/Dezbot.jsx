@@ -12,7 +12,8 @@ import { spBocOk_, SP_CHUA_DUYET_BOC } from '../lib/catalogFilters.js'
 import { cutRow, placeCfg } from '../lib/dezonPlace.js'
 import { prodNode_ } from '../lib/calc.js'
 import { spNodeCodeOf_ } from '../lib/tree.js'
-import { DEZBOT_PT_SEC } from './dezbot/exec_boc'
+import { DEZBOT_PT_SEC, addCongTacOrPtItems, buildCongTacProd, findLiveCongTac } from './dezbot/exec_boc'
+import { ctAn_ } from '../lib/phantho.js'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
 import { qsConfirm, qsToast } from './common/dialogs'
 import DezbotText, { mdPlain } from './DezbotText'
@@ -550,6 +551,31 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     if (st0.syncing) {
       qsToast('QS đang đồng bộ dữ liệu, thử lại sau giây lát')
       return false
+    }
+    if (card.loai === 'congTac' || card.ctId) {
+      const ct = await findLiveCongTac(card.ctId)
+      if (!ct) {
+        qsToast('Không tìm thấy công tác trong thư viện hiện tại')
+        return false
+      }
+      const node = String(card.maHangMuc || '3.1')
+      if (node === '3.1' || node.startsWith('3.1.')) {
+        const res = await addCongTacOrPtItems(st0.cur.maDA, [{
+          tid: '1',
+          ctId: String(ct.id),
+          ten: ct.ten || card.ten || '',
+          dvt: ct.dvt || card.dvt || 'Gói',
+          soLuong: 1,
+          donGia: ctAn_(ct, 'dg') ? 0 : (Number(ct.dg) || 0),
+          anDg: !!ctAn_(ct, 'dg'),
+        }])
+        if (!res.ok) { qsToast(res.error); return false }
+        qsToast('Đã thêm công tác vào Phần thô: ' + (ct.ten || card.ten || ''))
+        return true
+      }
+      const prod = buildCongTacProd(ct, card)
+      const r = await addProdObj(prod, { sl: 1, floor: '', node, noMerge: true })
+      return !!(r && r.lineId)
     }
     let live = findLiveProductCard(st0.products, card)
     if (!live) {

@@ -1,4 +1,4 @@
-import { getState, showTab, canTab, reloadProducts } from '../../state/store'
+import { getState, showTab, canTab, reloadProducts, setNode, setHmNode } from '../../state/store'
 import { qsCan, qsItem } from '../../state/qsAccess'
 import { lineVisible } from '../../lib/itemCols.js'
 import { spBocOk_ } from '../../lib/catalogFilters.js'
@@ -48,7 +48,23 @@ function canOpenInBoc(live, st) {
 }
 
 export async function locateProduct(card) {
-  if (!card || (!card.key && !card.recordId && !card.ma)) return false
+  if (!card || (!card.key && !card.recordId && !card.ma && !card.ctId)) return false
+  if (card.loai === 'congTac' || card.ctId) {
+    const nd = String(card.maHangMuc || '3.1')
+    if (canTab('boc') && qsCan('boc', 'view') && lineVisible('boc', nd)) {
+      setNode(nd)
+      setHmNode(nd, 'boc')
+      showTab('boc')
+      return true
+    }
+    if (canTab('sanpham') && qsCan('sanpham', 'view')) {
+      setHmNode('3.1', 'sp')
+      showTab('sanpham')
+      return true
+    }
+    qsToast('Bạn không có quyền xem công tác này')
+    return false
+  }
   const st0 = getState()
   if (st0.boot !== 'ready') {
     qsToast('Danh mục sản phẩm đang tải, thử lại sau giây lát')

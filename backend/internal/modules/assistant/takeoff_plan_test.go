@@ -807,3 +807,81 @@ func TestSimulateTakeoffCeilingBudgetWithExistingProject(t *testing.T) {
 		t.Errorf("cảnh báo chế độ toi_da không được nhắc biên ±5%%: %s", mustJSON(sim2.Val("canhBao")))
 	}
 }
+
+func TestWorkItemsCardsTakeoffAndProposeAddProduct(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	d.works = []any{
+		omap.Of("id", "ct-cua-1", "ten", "Cửa đi mở quay Nhôm Xingfa hệ 93", "hangMuc", "Cửa nhôm kính", "deMuc", "3.2.8", "dvt", "m2", "dg", 2100000.0, "dgnt", 1650000.0, "daDuyet", true),
+		omap.Of("id", "ct-cua-2", "ten", "Cửa sổ ẩn giá", "hangMuc", "Cửa nhôm kính", "deMuc", "3.2.8", "dvt", "m2", "dg", 1800000.0, "dgnt", 1400000.0, "daDuyet", true, "_an", []any{"dg"}),
+		omap.Of("id", "ct-pt-1", "ten", "Xây tường gạch ống 100", "hangMuc", "Phần thô", "deMuc", "3.1", "dvt", "m2", "dg", 350000.0, "dgnt", 280000.0, "daDuyet", true),
+	}
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.workItems = d
+	s.share = &fakeShare{sh: mkTestShare()}
+
+	// 1. searchWorkItems lọc theo hangMuc="3.2.8" -> trả đúng 2 công tác cửa + dựng thẻ ctCard (không rò dgnt, không rò dg khi _an)
+	tn := &turn{s: s, a: staff, tab: "sanpham"}
+	wRaw, err := s.runTool(ctx, tn, call("searchWorkItems", map[string]any{"hangMuc": "3.2.8"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wOut := mustJSON(wRaw)
+	if !strings.Contains(wOut, "ct-cua-1") || strings.Contains(wOut, "ct-pt-1") {
+		t.Fatalf("searchWorkItems(hangMuc=3.2.8) lọc sai: %s", wOut)
+	}
+	cardsOut := mustJSON(tn.prodCards())
+	if !strings.Contains(cardsOut, `"loai":"congTac"`) || !strings.Contains(cardsOut, `"maHangMuc":"3.2.8"`) || !strings.Contains(cardsOut, `"giaBanLe":2100000`) {
+		t.Errorf("ctCard thiếu trường bắt buộc: %s", cardsOut)
+	}
+	if strings.Contains(cardsOut, "1650000") || strings.Contains(cardsOut, "1800000") {
+		t.Errorf("ctCard rò dgnt hoặc dg bị _an: %s", cardsOut)
+	}
+
+	// 2. simulateTakeoff fallback khớp công tác 3.2.8 khi db_san_pham không có cửa
+	tnBoc := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+	simRaw, err := s.runTool(ctx, tnBoc, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"items": []any{
+			map[string]any{"nhom": "3.2.8", "q": "nhôm xingfa", "soLuong": 10.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := jsval.AsMap(simRaw)
+	if jsval.ToNumber(sim.Val("soDong")) != 1 || jsval.ToNumber(sim.Val("tongNgoaiKho")) != 21000000 {
+		t.Fatalf("simulateTakeoff phải fallback khớp công tác cửa 3.2.8 (10*2.1tr): %s", mustJSON(sim))
+	}
+	if !strings.Contains(mustJSON(sim.Val("hangMucCoCongTac")), `"3.2.8"`) {
+		t.Errorf("thiếu hangMucCoCongTac 3.2.8: %s", mustJSON(sim))
+	}
+	propRaw, err := s.runTool(ctx, tnBoc, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": jsval.S(sim.Val("draftId"))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") || !strings.Contains(mustJSON(tnBoc.propCards()[0]), `"ctId":"ct-cua-1"`) {
+		t.Errorf("proposeAddProductsBatch phải giữ ctId công tác: out=%s card=%s", mustJSON(propRaw), mustJSON(tnBoc.propCards()))
+	}
+
+	// 3. proposeAddProduct thêm lẻ công tác cửa (không rò giá DB dg/dgnt vào thucThi)
+	outCt, cardCt := bocRun(t, s, "boc", "proposeAddProduct", map[string]any{"ma": "Cửa đi mở quay Nhôm Xingfa", "soLuong": 8.0, "tang": "TẦNG 1"})
+	if strings.Contains(outCt, `"error":`) || !strings.Contains(cardCt, `"loai":"congTac"`) || !strings.Contains(cardCt, `"ctId":"ct-cua-1"`) {
+		t.Fatalf("proposeAddProduct nhánh công tác lỗi: out=%s card=%s", outCt, cardCt)
+	}
+	if strings.Contains(cardCt, "2100000") || strings.Contains(cardCt, "1650000") {
+		t.Errorf("proposeAddProduct công tác không được chép giá DB vào thẻ: %s", cardCt)
+	}
+
+	// 4. proposeAddProduct thêm dòng tự nhập ngoài kho khi người dùng nêu rõ tên + donGia
+	outMan, cardMan := bocRun(t, s, "boc", "proposeAddProduct", map[string]any{
+		"ma":      "Cửa trượt slim kính sọc ngoài kho",
+		"dvt":     "m2",
+		"soLuong": 5.0,
+		"donGia":  2500000.0,
+	})
+	if strings.Contains(outMan, `"error":`) || !strings.Contains(cardMan, `"loai":"tuNhap"`) || !strings.Contains(cardMan, `"nhom":"3.2.8"`) || !strings.Contains(cardMan, `"donGia":2500000`) {
+		t.Fatalf("proposeAddProduct nhánh tự nhập lỗi: out=%s card=%s", outMan, cardMan)
+	}
+}
