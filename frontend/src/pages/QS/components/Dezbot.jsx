@@ -27,6 +27,12 @@ import { findLiveProductCard, locateProduct } from './dezbot/locateProduct'
 import { locateTarget } from './dezbot/locateTarget'
 import { extractProposalTargets, previewProposalTargets, targetForRow } from './dezbot/proposalTargets'
 import { splitIds } from './dezbot/registry'
+import DezbotProductForm from './dezbot/DezbotProductForm'
+import DezbotProductEntry from './dezbot/DezbotProductEntry'
+import useProductEntry from './dezbot/useProductEntry'
+import { formFromServer, readProductFile } from './dezbot/productEntry'
+import { loadSpecs } from '../api/specs'
+import { useQsCan } from '../state/qsAccess'
 
 const MIN_W = 320
 const MAX_W = 720
@@ -125,7 +131,7 @@ const TAB_TOPICS = {
   ],
   import: [
     tp('nhapdo', 'Bản nhập dở', QS_ICONS.doc, 'Bản nhập dữ liệu đang dở của tôi có những gì?'),
-    tp('hangloat', 'Nhập hàng loạt', QS_ICONS.navImport, 'Cách nhập sản phẩm hàng loạt từ file mẫu?'),
+    tp('themsp', 'Thêm sản phẩm', QS_ICONS.navImport, 'Tôi muốn thêm sản phẩm mới vào danh mục'),
     tp('congtac', 'Thêm công tác', QS_ICONS.wrench, 'Cách thêm công tác Phần thô mới?'),
     tp('chuaduyet', 'Chưa duyệt', QS_ICONS.clock, 'Có bao nhiêu sản phẩm chưa duyệt?'),
     tp('trung', 'Kiểm trùng', QS_ICONS.search, 'Tìm sản phẩm đã có trước khi nhập: đèn âm trần'),
@@ -150,11 +156,14 @@ const TOOLS = [
   /* Báo lỗi: mở hộp chụp màn hình + gửi phòng IT (không hỏi trợ lý) */
   { key: 'baoloi', label: 'Báo lỗi', icon: '<path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.5 13H3M21 13h-3.5"/>', bug: true },
   { key: 'kiemexcel', label: 'Kiểm tra Excel', icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>', excel: true },
+  { key: 'nhapexcel', label: 'Nhập Excel', icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9 15h6"/>', excel: true, nhap: true },
   /* Chụp hình / Ảnh -> chữ / Quay màn hình (CaptureTools, MarkUp 2026-11-16 18:51) */
   { key: 'chuphinh', label: 'Chụp hình', icon: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>', cap: 'shot' },
   { key: 'anhchu', label: 'Ảnh → chữ', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8h8M12 8v8"/>', cap: 'ocr' },
   { key: 'quaymh', label: 'Quay màn hình', icon: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4z"/>', cap: 'rec' },
 ]
+/* ghi chú kèm file nói rõ là kiểm tra thì không coi là nhập sản phẩm */
+const KIEM_RE = /kiểm (tra|lỗi)|chính tả|đối chiếu/i
 /* màn chào chia 2 nhóm: chủ đề hỏi trợ lý (theo tab) | công cụ (Báo lỗi, chụp / quay màn hình); dsduan dùng bộ của duan */
 const tabKey = tab => (tab === 'dsduan' ? 'duan' : tab)
 const topicGroups = tab => [['Chủ đề', TAB_TOPICS[tabKey(tab)] || TOPICS], ['Công cụ', TOOLS]]
@@ -222,6 +231,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [excelFile, setExcelFile] = useState(null)
+  const [fileMode, setFileMode] = useState('nhap')   // việc làm với file đính kèm: nhap (thêm sản phẩm) | kiem (chính tả)
   const [resizing, setResizing] = useState(false)
   const [status, setStatus] = useState(null)   // kết quả /assistant/qs/status; {failed:true} = không đọc được, vẫn cho hỏi
   const [busy, setBusy] = useState(false)
@@ -243,6 +253,11 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   const cur = useQsStore(s => s.cur)
   const tab = useQsStore(s => s.tab)
   const curMa = cur ? cur.maDA : ''
+  const canNhap = useQsCan()('import', 'create')
+  const openRef = useRef(open)
+  openRef.current = open
+  const entry = useProductEntry((ok, text) => addAct(gen.current, { tieuDe: 'Nhập sản phẩm mới', thaoTac: 'them', nhom: 'sp' }, ok, text))
+  const mode = canNhap ? fileMode : 'kiem'
 
   const aiOff = !!status && status.aiEnabled === false
   const locked = !canAsk || aiOff
@@ -253,6 +268,15 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   /* đóng Dezbot trước khi chụp để khung trợ lý không che màn hình cần báo lỗi */
   function openBug() { onClose(); setTimeout(() => openBugReport('QS'), 280) }
   function openCap(m) { onClose(); setTimeout(() => openCapture(m), 280) }
+
+  async function newChat() {
+    if (entry.dirty && !await qsConfirm({ title: 'Bỏ bảng nhập sản phẩm chưa lưu?', note: 'Hội thoại mới sẽ xoá bảng nhập đang điền dở.', ok: 'Bỏ và tạo mới', huy: 'Giữ lại', nguyHiem: true })) return
+    cancelAsk()
+    gen.current++
+    batchDoneRef.current = {}
+    setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null)
+    entry.clear()
+  }
 
   /* Huỷ câu đang hỏi: bỏ bong bóng chờ, không báo lỗi */
   function cancelAsk() {
@@ -267,7 +291,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   /* Đổi dự án: huỷ câu đang hỏi, đóng modal lô, thẻ đề xuất chưa xác nhận hết hiệu lực (đóng tạm drawer KHÔNG huỷ câu AI đang chạy) */
   useEffect(() => { cancelAsk(); batchDoneRef.current = {}; setBatchModalProp(null); expireAll('Đã đổi dự án nên đề xuất hết hiệu lực, không ghi gì') }, [curMa])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Đăng xuất: quên hội thoại và trạng thái trợ lý của người trước */
-  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; batchDoneRef.current = {}; setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null); setStatus(null) } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!canAsk) { cancelAsk(); gen.current++; batchDoneRef.current = {}; setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null); setStatus(null); entry.clear() } }, [canAsk])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Còn thẻ chờ xác nhận: 15 giây xem lại hạn 1 lần */
   const pendingProps = messages.some(m => (m.props || []).some(p => !pst[p.id] || pst[p.id].st === 'cho'))
   useEffect(() => {
@@ -628,6 +652,53 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     inputRef.current?.focus()
   }
 
+  function pickFile(m) {
+    setFileMode(m)
+    fileInputRef.current?.click()
+  }
+
+  /* gắn bảng nhập vào tin trả lời; đang mở Dezbot thì mở bảng luôn */
+  function attachForm(form) {
+    const id = entry.add(form)
+    if (openRef.current) entry.setOpenId(id)
+    return id
+  }
+
+  /* File Excel / CSV -> bảng nhập sản phẩm mới (chưa ghi gì) */
+  function runImport(file, rawNote, retry) {
+    if (busy || locked || !file) return
+    const note = (rawNote || '').trim()
+    const base = messages.filter(m => m.role !== 'err')
+    setMessages(retry ? base : [...base, { id: ++seq.current, role: 'user', text: 'Nhập sản phẩm từ file ' + file.name + (note ? ': ' + note : ''), at: new Date() }])
+    setInput('')
+    setExcelFile(null)
+    const ctrl = new AbortController()
+    if (ctrlRef.current) ctrlRef.current.abort()
+    ctrlRef.current = ctrl
+    const my = ++reqSeq.current
+    setBusy(true)
+    loadSpecs()
+      .then(specs => readProductFile(file, note, tab || '', specs, ctrl.signal))
+      .then(({ form, remaining }) => {
+        if (my !== reqSeq.current) return
+        const n = form.rows.length
+        const text = n ? 'Đã đọc ' + n + ' sản phẩm từ file ' + file.name + ', chưa lưu gì. Kiểm lại các ô có dấu * trong bảng rồi bấm **Thêm sản phẩm**.'
+          : 'Không tìm thấy sản phẩm nào trong file ' + file.name + '. Hãy kiểm lại file có bảng sản phẩm với cột tên hoặc mã.'
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text, remaining, formId: n ? attachForm(form) : '', at: new Date() }])
+        if (typeof remaining === 'number') setStatus(s => (s ? { ...s, remaining } : s))
+      })
+      .catch(e => {
+        if (my !== reqSeq.current || isAbort(e)) return
+        if (e && e.status === 503) setStatus(s => ({ ...(s || {}), aiEnabled: false }))
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'err', text: String((e && e.message) || 'Không đọc được file'), redo: { file, note } }])
+      })
+      .finally(() => {
+        if (my !== reqSeq.current) return
+        ctrlRef.current = null
+        setBusy(false)
+      })
+  }
+
   function runSpellcheck(file, rawNote) {
     if (busy || locked || !file) return
     const note = (rawNote || '').trim()
@@ -666,7 +737,11 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
   /* retry = gửi lại câu cuối (đã có bong bóng user), bỏ bong bóng lỗi */
   function ask(raw, retry) {
     if (busy || locked) return
-    if (!retry && excelFile) { runSpellcheck(excelFile, raw); return }
+    if (!retry && excelFile) {
+      if (mode === 'nhap' && !KIEM_RE.test(raw || '')) runImport(excelFile, raw)
+      else runSpellcheck(excelFile, raw)
+      return
+    }
     const base = messages.filter(m => m.role !== 'err')
     let list = base
     if (!retry) {
@@ -683,16 +758,18 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     const my = ++reqSeq.current
     setBusy(true)
     askDezbot({ projectCode: curMa || '', tab: tab || '', messages: history }, ctrl.signal)
-      .then(r => {
-        if (my !== reqSeq.current) return
+      .then(async r => {
         const x = r || {}
+        const specs = x.productForm ? await loadSpecs() : null
+        if (my !== reqSeq.current) return
+        const formId = specs ? attachForm(formFromServer(x.productForm, specs, list[list.length - 1].text)) : ''
         const nowMs = Date.now()
         const props = (Array.isArray(x.proposals) ? x.proposals : []).filter(p => p && p.id).map(p => ({ ...p, _exp: nowMs + propTtlOf(p), _maDA: isProjProp(p) ? (curMa || '') : '' }))
         const products = (Array.isArray(x.products) ? x.products : []).filter(p => p && p.key)
         const charts = (Array.isArray(x.charts) ? x.charts : []).filter(
           c => c && c.type && Array.isArray(c.labels) && c.labels.length > 0 && Array.isArray(c.series) && c.series.length > 0,
         )
-        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, charts, products, props, at: new Date() }])
+        setMessages(prev => [...prev, { id: ++seq.current, role: 'bot', text: x.reply || '', tools: x.tools, engine: x.engine, remaining: x.remaining, charts, products, props, formId, at: new Date() }])
         if (typeof x.remaining === 'number') setStatus(s => (s ? { ...s, remaining: x.remaining } : s))
       })
       .catch(e => {
@@ -756,7 +833,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
         <div className="qs-ai-resize" title="Kéo để thu hẹp / mở rộng" onMouseDown={startResize} />
         <div className="qs-ai-head">
           <h4>Dezbot</h4>
-          <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={() => { cancelAsk(); gen.current++; batchDoneRef.current = {}; setMessages([]); setPst({}); setBatchModalProp(null); setActiveNavKey(''); setExcelFile(null) }}>Hội thoại mới</button>
+          <button className="qs-ai-newchat" title="Hội thoại mới" aria-label="Hội thoại mới" onClick={newChat}>Hội thoại mới</button>
           <button className="qs-ai-close" title="Đóng Dezbot" aria-label="Đóng Dezbot" onClick={onClose}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
@@ -780,12 +857,12 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                     <button className="qs-ai-chip" disabled={locked || busy} onClick={() => ask(t.q)}><Svg html={t.icon} />{t.label}</button>
                   </div>
                 ))}
-                {groups[1][1].map(t => (
+                {groups[1][1].filter(t => !t.nhap || canNhap).map(t => (
                   <div key={t.key} className="qs-ai-topic-chip">
                     <button
                       className={`qs-ai-chip${t.bug ? ' qs-ai-bug' : ''}`}
                       disabled={t.excel ? (locked || busy) : false}
-                      onClick={() => (t.bug ? openBug() : t.excel ? fileInputRef.current?.click() : openCap(t.cap))}
+                      onClick={() => (t.bug ? openBug() : t.excel ? pickFile(t.nhap ? 'nhap' : 'kiem') : openCap(t.cap))}
                     >
                       <Svg html={t.icon} />{t.label}
                     </button>
@@ -800,7 +877,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                   <div key={m.id} className="qs-ai-msg qs-ai-err" role="alert">
                     <span>{m.text}</span>
                     {lastErr && m === messages[messages.length - 1] && (
-                      <button className="qsc-btn" disabled={busy || locked} onClick={() => ask('', true)}>
+                      <button className="qsc-btn" disabled={busy || locked} onClick={() => { if (m.redo) runImport(m.redo.file, m.redo.note, true); else ask('', true) }}>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                         Thử lại
                       </button>
@@ -854,6 +931,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
                           onCancel={cancelProp}
                         />
                       )}
+                      {m.formId && entry.forms[m.formId] && <DezbotProductForm form={entry.forms[m.formId]} onOpen={() => entry.setOpenId(m.formId)} />}
                       {restProps.map(p => (
                         <DezbotProposal
                           key={p.id}
@@ -943,10 +1021,16 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
               </button>
             </div>
           )}
+          {excelFile && canNhap && (
+            <div className="qs-ai-fmode" role="group" aria-label="Việc cần làm với file">
+              <button type="button" aria-pressed={mode === 'nhap'} onClick={() => setFileMode('nhap')}>Thêm sản phẩm</button>
+              <button type="button" aria-pressed={mode === 'kiem'} onClick={() => setFileMode('kiem')}>Kiểm tra chính tả</button>
+            </div>
+          )}
           <input type="file" accept=".xlsx,.csv" hidden ref={fileInputRef} onChange={pickExcelFile} />
           <textarea
             ref={inputRef}
-            placeholder={excelFile ? 'Thêm ghi chú kiểm tra (tuỳ chọn), Enter để chạy…' : 'Hỏi sản phẩm, dự án, chi phí, vẽ biểu đồ…'}
+            placeholder={excelFile ? (mode === 'nhap' ? 'Thêm ghi chú về file (tuỳ chọn), Enter để đọc…' : 'Thêm ghi chú kiểm tra (tuỳ chọn), Enter để chạy…') : 'Hỏi sản phẩm, dự án, chi phí, vẽ biểu đồ…'}
             aria-label="Câu hỏi cho Dezbot"
             value={input}
             disabled={locked}
@@ -958,9 +1042,9 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
               type="button"
               className="qs-ai-tool-btn"
               disabled={locked || busy}
-              title="Đính kèm file Excel / CSV để kiểm tra lỗi chính tả sản phẩm"
-              aria-label="Đính kèm file Excel kiểm tra lỗi chính tả"
-              onClick={() => fileInputRef.current?.click()}
+              title={canNhap ? 'Đính kèm file Excel / CSV để thêm sản phẩm hoặc kiểm tra chính tả' : 'Đính kèm file Excel / CSV để kiểm tra lỗi chính tả sản phẩm'}
+              aria-label="Đính kèm file Excel"
+              onClick={() => pickFile('nhap')}
             >
               <QsIcon name="navImport" size={13} stroke={2.2} />
             </button>
@@ -971,7 +1055,7 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
               aria-label="Chụp hình màn hình"
               onClick={() => openCap('shot')}
             >
-              <Svg html={TOOLS[2].icon} size={13} />
+              <Svg html={TOOLS.find(t => t.cap === 'shot').icon} size={13} />
             </button>
             <button
               type="button"
@@ -987,6 +1071,15 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
           {tooLong && <div className="qs-ai-note qs-ai-toolong" role="alert">Quá dài ({input.trim().length}/{maxText} ký tự)</div>}
         </div>
       </div>
+      {entry.openId && entry.forms[entry.openId] && (
+        <DezbotProductEntry
+          key={entry.openId}
+          form={entry.forms[entry.openId]}
+          onPatch={fn => entry.patch(entry.openId, fn)}
+          onSave={() => entry.save(entry.openId)}
+          onClose={() => entry.setOpenId('')}
+        />
+      )}
       {batchModalProp && (
         <DezbotTakeoffModal
           p={batchModalProp}

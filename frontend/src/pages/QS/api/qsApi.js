@@ -254,3 +254,11 @@ export function spellcheckDezbotExcel(file, note, tab, signal) {
   if (tab) fd.append('tab', tab)
   return requestForm('/assistant/qs/spellcheck', fd, { signal })
 }
+/* File Excel / CSV bất kỳ -> bảng nhập sản phẩm mới của Dezbot {productForm: {nganh, rows: [{nguon, raw}], canhBao}}; máy chủ không lưu gì */
+export function readProductExcel(file, note, tab, signal) {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (note) fd.append('note', note)
+  if (tab) fd.append('tab', tab)
+  return requestForm('/assistant/qs/product-import', fd, { signal })
+}
