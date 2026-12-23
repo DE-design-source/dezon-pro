@@ -108,14 +108,15 @@ export function TicketGallery({ images, onView }) {
   )
 }
 
-/* Khung chi tiết yêu cầu (cột phải bàn xử lý IT, kiểu helpdesk): đầu khung (mã, nhãn, tiêu đề, đổi trạng thái, Mở bảng xử lý),
-   bảng thuộc tính (mức độ, hạn, người yêu cầu, người phụ trách, tiến độ), rồi mô tả, ảnh, trang báo lỗi, công việc theo công đoạn, bình luận.
-   onTasksChange(fn): fn(tasks) -> tasks mới (trang IT tính lại trạng thái / tiến độ và lưu)
-   onMove(trạng thái): đổi trạng thái như kéo thẻ sang cột (chỉ người sửa được yêu cầu IT; sang Đóng trang IT hỏi lại)
-   inBoard: nằm ở cột trái trang bảng xử lý (bỏ tiêu đề, nút đóng, nút Mở bảng xử lý, danh sách công việc: bảng đã có) */
+/* Thông tin yêu cầu IT phía trên bảng xử lý (TicketPane): dòng trạng thái + khối thông tin thu gọn/mở rộng.
+   Mặc định mở trên desktop (max-height ~32% vùng nội dung, bên trong tự cuộn), thu gọn trên màn hẹp.
+   Bình luận nằm trong khối thông tin, thu gọn mặc định (bấm mở xem / viết như TicketComments).
+   Người tạo (họ tên + username + phòng ban) tách khỏi Người yêu cầu / Người báo. */
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
-export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove, commentRev, inBoard }) {
+export default function TicketPane({ ticket: t, onMove, commentRev }) {
   const [view, setView] = useState(-1)
+  const [open, setOpen] = useState(() => (typeof window === 'undefined' ? true : window.innerWidth >= 900))
+  const [descOpen, setDescOpen] = useState(false)
   const g = GROUP[t.status]
   const desc = cleanDesc(t).trim()
   const images = t.images || []
@@ -125,51 +126,31 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
   const tasks = t.tasks || []
   const live = tasks.filter(x => !byKey[x.stage]?.closed)
   const doneN = live.filter(x => byKey[x.stage]?.done).length
-  const doneStage = stages.find(s => s.done)
-  const backStage = [...stages].reverse().find(s => !s.done && !s.closed)
-  const groups = stages.map(s => ({ s, items: tasks.filter(x => x.stage === s.key) })).filter(x => x.items.length)
-  const orphans = tasks.filter(x => !byKey[x.stage])
   const progress = Math.max(0, Math.min(100, Math.round(t.progress || 0)))
   const due = dueInfo(t)
   const fromReport = t.reported || t.source === 'report'
   const statuses = ST_ORDER.filter(k => GROUP[k])
-
-  const toggle = it => {
-    const to = byKey[it.stage]?.done ? backStage : doneStage
-    if (!to) return
-    onTasksChange(list => list.map(x => (x.id === it.id ? { ...x, stage: to.key } : x)))
-  }
-  const taskRow = (it, s) => {
-    const closed = !!s?.closed
-    const done = !!s?.done
-    return (
-      <li key={it.id} className={`it-td-task${done ? ' done' : ''}${closed ? ' closed' : ''}`}>
-        <input type="checkbox" checked={done} disabled={!canManage || closed || !s}
-          title={!canManage ? 'Chỉ phòng IT cập nhật được tiến độ' : closed ? 'Công việc đã huỷ' : done ? `Bỏ đánh dấu xong ${it.code}` : `Đánh dấu xong ${it.code}`}
-          aria-label={`${done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'} ${it.code} ${it.title}`}
-          onChange={() => toggle(it)} />
-        <span className="it-td-code">{it.code}</span>
-        <span className="it-td-ttl">{it.title}</span>
-        {(it.assignees || []).length > 0 && <span className="it-td-who" title={it.assignees.join(', ')}>{it.assignees.join(', ')}</span>}
-        {it.due && <span className={`it-td-due${isLate(it.due, done || closed ? 'hoanthanh' : '') ? ' late' : ''}`}>{it.due}</span>}
-      </li>
-    )
-  }
+  const creatorName = t.createdByName || t.createdByUsername || ''
+  const creatorDisplay = creatorName || 'Không rõ'
+  const creatorExtra = [
+    t.createdByUsername && t.createdByUsername !== creatorName ? t.createdByUsername : '',
+    t.createdByDepartment,
+  ].filter(Boolean).join(' · ')
+  const reqExtra = t.requesterUsername ? ` (${t.requesterUsername})` : ''
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
   const row = (label, value, cls) => <div className="it-td-row"><span>{label}</span><b className={cls}>{value}</b></div>
+  const longDesc = desc.length > 220 || desc.split('\n').length > 3
 
   return (
-    <aside className={`it-td${inBoard ? ' board' : ''}`} aria-label={`Chi tiết yêu cầu #${t.id}`}>
-      <div className="it-td-head">
-        <div className="it-td-kicker">
+    <section className={`it-ti${open ? ' open' : ''}`} aria-label={`Thông tin yêu cầu #${t.id}`}>
+      <div className="it-ti-head">
+        <div className="it-ti-kicker">
           <span className="it-td-id">#{t.id}</span>
           {fromReport && <em className="it-tag bug">Báo lỗi</em>}
           {!t.received && isOpenTicket(t) && <em className="it-tag new">Chưa tiếp nhận</em>}
-          <span className="it-td-age">{t.requester || '—'} · {ageText(t.createdAt) || t.date}</span>
-          {!inBoard && <button type="button" className="it-x" title="Đóng khung chi tiết" aria-label={`Đóng chi tiết yêu cầu #${t.id}`} onClick={onClose}><Ic d="M18 6 6 18M6 6l12 12" size={18} /></button>}
+          <span className="it-ti-age">{ageText(t.createdAt) || t.date}{t.createdByDepartment ? ` · ${t.createdByDepartment}` : ''}</span>
         </div>
-        {!inBoard && <h3>{t.issue}</h3>}
-        <div className="it-td-acts">
+        <div className="it-ti-acts">
           {onMove ? (
             <div className="it-td-sts" role="group" aria-label={`Đổi trạng thái yêu cầu #${t.id}`}>
               {statuses.map(k => (
@@ -179,73 +160,76 @@ export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard,
               ))}
             </div>
           ) : g && <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span>}
-          {!inBoard && <button type="button" className="it-btn primary" onClick={() => onOpenBoard(t)} title="Chia việc theo công đoạn, giao người, đặt hạn">
-            <Ic d="M3 3h7v18H3zM14 3h7v10h-7z" size={14} />Mở bảng xử lý
-          </button>}
+          <button type="button" className="it-btn it-ti-toggle" onClick={() => setOpen(o => !o)} title={open ? 'Thu gọn thông tin yêu cầu' : 'Mở rộng thông tin yêu cầu'}>
+            {open ? 'Thu gọn' : 'Mở rộng'}
+          </button>
         </div>
       </div>
 
-      <div className="it-td-body">
-        {images.length > 0 && (
-          <section className="it-td-sec">
-            <h4>Ảnh đính kèm <small>{images.length}</small></h4>
-            <TicketGallery images={images} onView={setView} />
-          </section>
-        )}
-
-        <section className="it-td-sec">
-          <h4>Mô tả</h4>
-          {desc ? <DescText className="it-td-desc" text={desc} /> : <div className="it-td-nil">Không có mô tả.</div>}
-        </section>
-
-        <div className="it-td-props">
-          {row('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
-          {row('Hạng mục', CATEGORY[categoryOf(t)])}
-          {row('Hạn xử lý', due?.cls ? due.text + ' · ' + t.deadline : t.deadline || 'Chưa đặt', due?.cls)}
-          {row('Ngày tạo', t.date || '—')}
-          {row('Người yêu cầu', t.requester || '—')}
-          {roles.map((r, i) => <div key={r.label + i} className="it-td-row"><span>{r.label}</span><b>{r.people?.length ? r.people.join(', ') : <em className="it-td-nil">Chưa giao</em>}</b></div>)}
-          {row('Nguồn', fromReport ? 'Nút Báo lỗi' : 'Tạo tay')}
-          <div className="it-td-row">
-            <span>Tiến độ</span>
-            <b className="it-td-prog"><span className={`it-td-bar${progress >= 100 ? ' full' : ''}`}><i style={{ width: `${progress}%` }} /></span>{progress}%</b>
-          </div>
-        </div>
-
-        {page && (
-          <section className="it-td-sec">
-            <h4>Trang báo lỗi</h4>
-            {page.path
-              ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
-              : <span className="it-td-pagetxt">{page.label}</span>}
-          </section>
-        )}
-
-        {!inBoard && <section className="it-td-sec">
-          <h4>Công việc <small>{live.length ? `${doneN}/${live.length} xong` : ''}</small></h4>
-          {tasks.length === 0
-            ? <div className="it-td-nil">Chưa có công việc nào.{canManage ? ' Bấm "Mở bảng xử lý" để chia việc theo công đoạn.' : ''}</div>
-            : (
-              <div className="it-td-tasks">
-                {groups.map(({ s, items }) => (
-                  <div key={s.key} className="it-td-stage">
-                    <div className="it-td-stage-h" style={{ '--c': s.color }}><i />{s.label}<small>{items.length}</small></div>
-                    <ul>{items.map(it => taskRow(it, s))}</ul>
+      {open && (
+        <div className="it-ti-body">
+          <div className="it-ti-grid">
+            <div className="it-ti-main">
+              {images.length > 0 && (
+                <section className="it-td-sec">
+                  <h4>Ảnh đính kèm <small>{images.length}</small></h4>
+                  <div className="it-ti-imgs">
+                    {images.map((im, i) => (
+                      <button type="button" key={im.url + i} className="it-ti-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView(i)}>
+                        <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
+                      </button>
+                    ))}
                   </div>
-                ))}
-                {orphans.length > 0 && (
-                  <div className="it-td-stage">
-                    <div className="it-td-stage-h"><i />Chưa xếp công đoạn<small>{orphans.length}</small></div>
-                    <ul>{orphans.map(it => taskRow(it, null))}</ul>
-                  </div>
-                )}
+                </section>
+              )}
+              <section className="it-td-sec">
+                <h4>Mô tả</h4>
+                {desc
+                  ? (
+                    <>
+                      <div className={longDesc && !descOpen ? 'it-ti-clamp' : ''}>
+                        <DescText className="it-td-desc" text={desc} />
+                      </div>
+                      {longDesc && <button type="button" className="it-btn it-ti-more" onClick={() => setDescOpen(v => !v)}>{descOpen ? 'Thu gọn' : 'Xem thêm'}</button>}
+                    </>
+                  )
+                  : <div className="it-td-nil">Không có mô tả.</div>}
+              </section>
+              {page && (
+                <section className="it-td-sec">
+                  <h4>Trang báo lỗi</h4>
+                  {page.path
+                    ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
+                    : <span className="it-td-pagetxt">{page.label}</span>}
+                </section>
+              )}
+            </div>
+
+            <div className="it-ti-side">
+              <div className="it-td-props">
+                {row('Người tạo', <span className="it-ti-creator"><span>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</span>{creatorExtra && <em className="it-ti-meta">{creatorExtra}</em>}</span>)}
+                {row('Người yêu cầu / Người báo', <>{t.requester || '—'}{reqExtra}</>)}
+                {row('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
+                {row('Hạng mục', CATEGORY[categoryOf(t)])}
+                {row('Hạn xử lý', due?.cls ? due.text + ' · ' + t.deadline : t.deadline || 'Chưa đặt', due?.cls)}
+                {row('Ngày tạo', t.date || '—')}
+                {roles.map((r, i) => <div key={r.label + i} className="it-td-row"><span>{r.label}</span><b>{r.people?.length ? r.people.join(', ') : <em className="it-td-nil">Chưa giao</em>}</b></div>)}
+                {row('Nguồn', fromReport ? 'Nút Báo lỗi' : 'Tạo tay')}
+                <div className="it-td-row">
+                  <span>Tiến độ</span>
+                  <b className="it-td-prog"><span className={`it-td-bar${progress >= 100 ? ' full' : ''}`}><i style={{ width: `${progress}%` }} /></span>{progress}%{live.length > 0 && <small className="it-ti-prog-n">· {doneN}/{live.length} việc</small>}</b>
+                </div>
               </div>
-            )}
-        </section>}
+            </div>
+          </div>
 
-        <TicketComments ticketId={t.id} rev={commentRev} />
-      </div>
+          <details className="it-ti-comments">
+            <summary>Bình luận</summary>
+            <TicketComments ticketId={t.id} rev={commentRev} />
+          </details>
+        </div>
+      )}
       {view >= 0 && <TicketImageViewer images={images} index={view} onIndex={setView} onClose={() => setView(-1)} />}
-    </aside>
+    </section>
   )
 }

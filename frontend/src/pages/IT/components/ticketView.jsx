@@ -22,10 +22,24 @@ export function Avatars({ names, title, max = 3 }) {
 
 /* Mới nhất trước */
 export const sortTickets = list => [...list].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id - a.id)
-/* Tìm theo mã, nội dung, người yêu cầu (bỏ dấu) */
+/* Tìm theo mã, nội dung, người yêu cầu, người tạo (bỏ dấu) */
 export function searchTickets(list, q) {
   const term = norm(String(q || '').trim())
-  return term ? list.filter(t => norm(`#${t.id} ${t.issue || ''} ${t.requester || ''} ${t.desc || ''}`).includes(term)) : list
+  return term ? list.filter(t => norm(`#${t.id} ${t.issue || ''} ${t.requester || ''} ${t.requesterUsername || ''} ${t.createdByName || ''} ${t.createdByUsername || ''} ${t.createdByDepartment || ''} ${t.desc || ''}`).includes(term)) : list
+}
+
+/* Tên người tạo để hiển thị + tooltip đầy đủ (tên · username · phòng ban) */
+export const creatorNameOf = t => t.createdByName || t.createdByUsername || ''
+export const creatorTitleOf = t => {
+  const name = t.createdByName || t.createdByUsername || 'Không rõ'
+  const extra = [t.createdByUsername && t.createdByUsername !== name ? t.createdByUsername : '', t.createdByDepartment].filter(Boolean).join(' · ')
+  return `Người tạo: ${name}${extra ? ' (' + extra + ')' : ''}`
+}
+/* Người tạo khác người yêu cầu (cần hiện thêm "Tạo bởi ..." ở danh sách / thẻ) */
+export const creatorDiff = t => {
+  const c = creatorNameOf(t)
+  const r = String(t.requester || '').trim()
+  return !!c && c.trim().toLowerCase() !== r.toLowerCase() ? c : ''
 }
 /* Người phụ trách: vai trò "thực thi", không có thì người được giao */
 export const ownersOf = t => t.roles?.find(r => /thực thi/i.test(r.label))?.people || [t.assignee].filter(Boolean)

@@ -1,7 +1,6 @@
 /* Bàn xử lý yêu cầu IT (TicketDesk.jsx + TicketList.jsx) - tiền tố it-dk- (khung), it-wl- (danh sách công việc).
-   Trong vùng zoom .it-z (số đo QS). Ba cột: hàng đợi | danh sách / bảng | khung chi tiết (TicketPane.css). */
-.it-dk{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:264px minmax(0, 1fr) minmax(560px, 720px); gap:12px; position:relative;}
-.it-dk.board:not(.has-pane){grid-template-columns:264px minmax(0, 1fr);}
+   Trong vùng zoom .it-z (số đo QS). Hai cột: hàng đợi | danh sách / bảng theo trạng thái. */
+.it-dk{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:264px minmax(0, 1fr); gap:12px; position:relative;}
 
 /* ---------- Cột trái: hàng đợi ---------- */
 .it-dk-rail{min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:2px; padding:12px 10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); scrollbar-width:thin;}
@@ -67,29 +66,18 @@ html[data-theme="dark"] .it-dk-seg button.on{background:var(--dash-accent);}
 .it-due.soon{background:var(--finance-tint); color:var(--finance);}
 .it-due.late{background:var(--danger-tint); color:var(--danger);}
 
-/* ---------- Cột phải: khung chi tiết / chỗ trống ---------- */
-.it-dk-pane{min-width:0; min-height:0; display:flex; flex-direction:column;}
-.it-dk-pane > .it-td{flex:1;}
-.it-dk-empty{align-items:center; justify-content:center; gap:10px; padding:24px; border:1px dashed var(--border); border-radius:12px; color:var(--text-muted); font-size:13px; text-align:center;}
-.it-dk-empty b{font-size:14px; color:var(--text);}
-
-/* Màn vừa: khung chi tiết nổi đè lên danh sách (vẫn thấy hàng đợi) */
+/* Màn vừa: giữ 2 cột nhưng thu hẹp cột hàng đợi */
 @media (max-width:1400px){
-  .it-dk, .it-dk.board:not(.has-pane){grid-template-columns:256px minmax(0, 1fr);}
-  .it-dk-empty{display:none;}
-  .it-dk-pane{position:absolute; top:0; right:0; bottom:0; z-index:20; width:min(680px, calc(100% - 268px));}
-  .it-dk-pane > .it-td{box-shadow:0 14px 40px rgba(15,23,42,.14);}
+  .it-dk{grid-template-columns:256px minmax(0, 1fr);}
   .it-wl-side .it-avs{display:none;}
 }
-/* Màn hẹp: hàng đợi thành dải cuộn ngang, khung chi tiết phủ toàn màn */
+/* Màn hẹp: hàng đợi thành dải cuộn ngang */
 @media (max-width:760px){
-  .it-dk, .it-dk.board:not(.has-pane){grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr);}
+  .it-dk{grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr);}
   .it-dk-rail{flex-direction:row; align-items:center; overflow-x:auto; overflow-y:hidden; padding:8px;}
   .it-dk-rail-h{display:none;}
   .it-dk-new{width:auto; margin:0 4px 0 0;}
   .it-dk-q{flex:none;}
-  .it-dk-pane{position:fixed; inset:0; z-index:88; width:auto; padding:0;}
-  .it-dk-pane > .it-td{border-radius:0;}
   .it-wl-row{flex-wrap:wrap; gap:6px 10px;}
   .it-wl-side{flex-basis:100%;}
   .it-wl-l2{flex-wrap:wrap; white-space:normal;}

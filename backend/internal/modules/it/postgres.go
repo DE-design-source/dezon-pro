@@ -12,8 +12,9 @@ import (
 // Repository: truy cập dữ liệu. it_yeu_cau / it_thiet_bi / users nằm trong TenantTables nên mọi lệnh tự lọc theo công ty
 // của phiên (chèn dòng mới tự gắn cong_ty_id).
 type Repository interface {
-	ListTickets(ctx context.Context, createdBy any) ([]*omap.Map, error)           // createdBy nil = mọi yêu cầu của công ty
-	ListAssignedTickets(ctx context.Context, username string) ([]*omap.Map, error) // tên đăng nhập có trong vai trò
+	ListTickets(ctx context.Context, createdBy any) ([]*omap.Map, error)              // createdBy nil = mọi yêu cầu của công ty
+	ListAssignedTickets(ctx context.Context, username string) ([]*omap.Map, error)    // tên đăng nhập có trong vai trò
+	ListTicketsByRequester(ctx context.Context, username string) ([]*omap.Map, error) // yêu cầu cũ có nguoi_yeu_cau_tk = username
 	GetTicket(ctx context.Context, id float64) (*omap.Map, error)
 	InsertTicket(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	UpdateTicket(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
@@ -28,6 +29,7 @@ type Repository interface {
 	// đổi tên đăng nhập (service_username_rename.go)
 	ScanTicketUsers(ctx context.Context) ([]*omap.Map, error)               // id, vai_tro của mọi yêu cầu trong công ty
 	RenameRequester(ctx context.Context, oldName, newName string) error     // it_yeu_cau.nguoi_yeu_cau_tk
+	RenameCreator(ctx context.Context, oldName, newName string) error       // it_yeu_cau.tk_nguoi_tao (snapshot)
 	RenameCommentAuthor(ctx context.Context, oldName, newName string) error // it_binh_luan.tk_nguoi_viet
 }
 
@@ -76,6 +78,14 @@ func (r *pgRepo) ListAssignedTickets(ctx context.Context, username string) ([]*o
 		return nil, nil
 	}
 	return r.db.Select(ctx, "it_yeu_cau", database.SelectOpt{Filter: "id=in.(" + strings.Join(ids, ",") + ")", Order: "id.desc"})
+}
+
+// ListTicketsByRequester: yêu cầu cũ chọn người yêu cầu là tài khoản này (requester_username), không cần nằm trong vai trò.
+func (r *pgRepo) ListTicketsByRequester(ctx context.Context, username string) ([]*omap.Map, error) {
+	if username == "" {
+		return nil, nil
+	}
+	return r.db.Select(ctx, "it_yeu_cau", database.SelectOpt{Filter: database.Eq("nguoi_yeu_cau_tk", username), Order: "id.desc", Limit: 2000})
 }
 
 func (r *pgRepo) GetTicket(ctx context.Context, id float64) (*omap.Map, error) {

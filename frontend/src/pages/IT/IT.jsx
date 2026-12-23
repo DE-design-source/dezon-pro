@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import './IT.css'
 import { useTheme } from '../../hooks/useTheme'
 import { TICKET_GROUPS, IT_STAGES, IT_FLOW_TEMPLATES, statusFromTasks, moveTicketStatus } from '../../data/itData'
@@ -32,7 +32,9 @@ const roleLabel = e => (e.dev ? 'Dev' : e.mod ? 'Mod' : e.role === 'admin' ? 'Ad
 
 export default function IT() {
   const { theme, toggleTheme } = useTheme()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const loc = useLocation()
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
@@ -56,8 +58,6 @@ export default function IT() {
   const [toast, setToast] = useState(null)
   const toastTimer = useRef(null)
   const [newId, setNewId] = useState(null)
-  const [boardId, setBoardId] = useState(null) // yêu cầu đang mở dạng kanban
-  const [detailId, setDetailId] = useState(null) // yêu cầu đang mở ở hộp chi tiết (kiểu Trello)
   const [boardRev, setBoardRev] = useState(0) // tăng để dựng lại bảng (trả quy trình về như cũ)
   const [commentRev, setCommentRev] = useState(0) // tăng khi có thông báo bình luận: khung chi tiết tải lại bình luận
   const [closeAsk, setCloseAsk] = useState(null) // {id, plan}: hỏi lại trước khi chuyển yêu cầu sang Đóng
@@ -105,8 +105,9 @@ export default function IT() {
 
   const boardPeople = staff.map(e => ({ name: e.name, role: roleLabel(e), dept: e.department || 'Khác' }))
   const boardDepts = [...new Set(boardPeople.map(p => p.dept))]
-  const boardTicket = tickets.find(t => t.id === boardId)
-  const detailTicket = tickets.find(t => t.id === detailId)
+  /* URL /it?ticket=<id> là nguồn sự thật duy nhất cho yêu cầu đang mở */
+  const ticketParam = params.get('ticket') || ''
+  const boardTicket = ticketParam ? tickets.find(t => String(t.id) === ticketParam) : null
 
   const patchLocal = (id, patch) => setTickets(prev => prev.map(x => (x.id === id ? { ...x, ...patch } : x)))
 
@@ -156,10 +157,10 @@ export default function IT() {
     patchLocal(t.id, { tasks, status, progress })
     queueSave(t, { tasks, status, progress })
   }
-  const changeTasks = fn => changeTasksOf(boardId, fn)
+  const changeTasks = fn => { if (boardTicket) changeTasksOf(boardTicket.id, fn) }
   function changeStages(stages) {
     if (!canManage) { readOnly(); return }
-    const t = ticketsRef.current.find(x => x.id === boardId)
+    const t = ticketsRef.current.find(x => boardTicket && x.id === boardTicket.id)
     if (!t) return
     const tasks = tasksOf(t)
     const status = statusFromTasks(tasks, stages, t.status)
@@ -185,38 +186,59 @@ export default function IT() {
   const closeAskTicket = closeAsk && tickets.find(t => t.id === closeAsk.id)
   const cancelClose = useCallback(() => setCloseAsk(null), [])
 
-  /* Mở hộp chi tiết yêu cầu = IT đã tiếp nhận; bảng xử lý mở từ nút "Mở bảng xử lý" trong hộp */
+  /* Bấm yêu cầu = mở thẳng bảng xử lý (URL /it?ticket=<id>); IT mở = đã tiếp nhận (đánh dấu khi boardTicket xuất hiện) */
   const openTicket = useCallback(t => {
-    setBoardId(null)
-    setDetailId(t.id)
-    if (canManage && !t.received) {
-      patchLocal(t.id, { received: true })
-      updateTicket(t.id, { received: true }).catch(() => patchLocal(t.id, { received: false }))
-    }
+    if (!t) return
+    const target = String(t.id)
+    if (ticketParam === target) return
+    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}` }, { state: { itFromList: true } })
+  }, [navigate, ticketParam])
+  const closeBoard = useCallback(() => {
+    if (loc.state && loc.state.itFromList) navigate(-1)
+    else navigate('/it', { replace: true })
+  }, [loc.state, navigate])
+
+  const receivedTried = useRef(new Set())
+  const markReceived = useCallback(t => {
+    if (!canManage || !t || t.received || receivedTried.current.has(t.id)) return
+    receivedTried.current.add(t.id)
+    patchLocal(t.id, { received: true })
+    updateTicket(t.id, { received: true }).catch(() => {
+      receivedTried.current.delete(t.id)
+      patchLocal(t.id, { received: false })
+    })
   }, [canManage]) // eslint-disable-line react-hooks/exhaustive-deps
-  const closeDetail = useCallback(() => setDetailId(null), [])
-  const openBoard = useCallback(t => setBoardId(t.id), [])
-
-  /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số */
-  const ticketParam = params.get('ticket')
   useEffect(() => {
-    if (!ticketParam || load.state !== 'ready') return
-    const t = ticketsRef.current.find(x => String(x.id) === ticketParam)
-    if (t) openTicket(t)
-    else showToast(`Không tìm thấy yêu cầu #${ticketParam} hoặc bạn không có quyền xem`)
-    setParams(p => { const n = new URLSearchParams(p); n.delete('ticket'); return n }, { replace: true })
-  }, [ticketParam, load.state, openTicket, setParams, showToast])
+    if (boardTicket) markReceived(boardTicket)
+  }, [boardTicket && boardTicket.id, markReceived]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Thông báo it_* trên chuông: mở yêu cầu ngay trên trang, không điều hướng */
+  /* URL ticket không hợp lệ / không tìm thấy / yêu cầu bị xoá khi đang mở: toast + về lại danh sách */
+  useEffect(() => {
+    if (load.state !== 'ready' || !ticketParam) return
+    const ok = /^[1-9]\d*$/.test(ticketParam) && ticketsRef.current.some(t => String(t.id) === ticketParam)
+    if (!ok) {
+      showToast(`Không tìm thấy yêu cầu #${ticketParam} hoặc bạn không có quyền xem`)
+      navigate('/it', { replace: true })
+    }
+  }, [ticketParam, load.state, tickets, navigate, showToast])
+
+  /* Thông báo it_* trên chuông: mở yêu cầu + cập nhật URL (push để Back về danh sách) */
   function onNotif(n) {
     if (!/^it_/.test((n && n.kind) || '') || n.refId == null) return false
     if (n.kind === 'it_comment') setCommentRev(x => x + 1)
-    const t = ticketsRef.current.find(x => String(x.id) === String(n.refId))
-    if (t) { openTicket(t); return true }
+    const target = String(n.refId)
+    const go = () => {
+      if (ticketParam !== target) navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}` }, { state: { itFromList: true } })
+    }
+    const t = ticketsRef.current.find(x => String(x.id) === target)
+    if (t) { go(); return true }
     reload().then(() => {
-      const u = ticketsRef.current.find(x => String(x.id) === String(n.refId))
-      if (u) openTicket(u)
-      else showToast(`Không tìm thấy yêu cầu #${n.refId}`)
+      const u = ticketsRef.current.find(x => String(x.id) === target)
+      if (u) go()
+      else {
+        showToast(`Không tìm thấy yêu cầu #${n.refId}`)
+        if (ticketParam) navigate('/it', { replace: true })
+      }
     })
     return true
   }
@@ -225,15 +247,13 @@ export default function IT() {
     const images = await Promise.all(data.images.map(async im => ({ name: im.name, data: await fileToDataUrl(im.file) })))
     const t = await apiCreateTicket({
       title: data.issue, desc: data.desc, priority: data.priority, category: data.category,
-      deadline: data.deadline || '', requester: data.requester, requesterUsername: data.requesterUsername,
-      roles: rolesToServer(data.roles), images, source: 'manual',
+      deadline: data.deadline || '', roles: rolesToServer(data.roles), images, source: 'manual',
     })
     data.images.forEach(im => { try { URL.revokeObjectURL(im.url) } catch { /* bỏ qua */ } })
     setTickets(prev => [t, ...prev.filter(x => x.id !== t.id)])
     setCreateOpen(false)
-    setBoardId(null)
-    setDetailId(t.id)
     setNewId(t.id)
+    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(t.id)}` }, { state: { itFromList: true } })
     const notified = [...new Set(data.roles.flatMap(r => r.people))]
     showToast(`Đã tạo yêu cầu #${t.id}${notified.length ? ` · đã gửi thông báo tới ${notified.join(', ')}` : ''}`)
   }
@@ -266,7 +286,7 @@ export default function IT() {
           </div>
         </div>
       )}
-      {/* Bảng điều khiển = bàn xử lý yêu cầu: hàng đợi | danh sách / bảng | khung chi tiết */}
+      {/* Bảng điều khiển = bàn xử lý yêu cầu: hàng đợi | danh sách / bảng; bấm yêu cầu mở thẳng bảng xử lý */}
       <div className="it-scroll it-z it-fill" style={noTab || boardTicket ? { display: 'none' } : undefined}>
         {load.state === 'loading' && <div className="it-state"><b>Đang tải danh sách yêu cầu…</b></div>}
         {load.state === 'error' && (
@@ -278,12 +298,8 @@ export default function IT() {
           </div>
         )}
         {load.state === 'ready' && (
-          <TicketDesk tickets={tickets} canManage={canManageSrv} selectedId={detailTicket ? detailId : null} highlightId={newId} onOpen={openTicket}
-            onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined}
-            pane={detailTicket && (
-              <TicketPane key={detailTicket.id} ticket={detailTicket} canManage={canManage} onClose={closeDetail} onOpenBoard={openBoard}
-                onTasksChange={fn => changeTasksOf(detailTicket.id, fn)} onMove={canManage ? to => moveTicket(detailTicket.id, to) : undefined} commentRev={commentRev} />
-            )} />
+          <TicketDesk tickets={tickets} canManage={canManageSrv} selectedId={null} highlightId={newId} onOpen={openTicket}
+            onMove={canManage ? moveTicket : undefined} onCreate={canCreate ? () => setCreateOpen(true) : undefined} />
         )}
       </div>
 
@@ -293,9 +309,9 @@ export default function IT() {
           open
           variant="page"
           backLabel="Danh sách yêu cầu"
-          onClose={() => setBoardId(null)}
+          onClose={closeBoard}
           accent="var(--dash-accent)"
-          kicker={`Yêu cầu hỗ trợ #${boardTicket.id}${canManage ? '' : ' · chỉ xem'}`}
+          kicker={`Yêu cầu hỗ trợ #${boardTicket.id} · Tạo bởi ${boardTicket.createdByName || boardTicket.createdByUsername || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
           itemNoun="công việc"
           codePrefix={`#${boardTicket.id}`}
@@ -307,10 +323,9 @@ export default function IT() {
           depts={boardDepts}
           items={tasksOf(boardTicket)}
           onItemsChange={changeTasks}
-          side={(
-            <div className="it-z it-bd-side">
-              <TicketPane ticket={boardTicket} canManage={canManage} inBoard onTasksChange={changeTasks}
-                onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} commentRev={commentRev} />
+          top={(
+            <div className="it-z it-bd-top">
+              <TicketPane ticket={boardTicket} onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} commentRev={commentRev} />
             </div>
           )}
         />

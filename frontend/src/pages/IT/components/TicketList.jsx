@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, Avatars, ownersOf, ageText, dueInfo } from './ticketView'
+import { CATEGORY, GROUP, Avatars, ownersOf, ageText, dueInfo, creatorNameOf, creatorTitleOf, creatorDiff } from './ticketView'
 import { TicketImg } from './TicketPane'
 import { mediaUrl } from '../../QS/api/files'
 
@@ -44,7 +44,8 @@ export default function TicketList({ tickets = [], selectedId, highlightId, onOp
                 <b title={t.issue}>{t.issue}</b>
               </span>
               <span className="it-wl-l2">
-                <span title="Người yêu cầu">{t.requester || '—'}</span>
+                <span title={`Người yêu cầu: ${t.requester || '—'} · ${creatorTitleOf(t)}`}>{t.requester || '—'}</span>
+                {creatorDiff(t) && <span style={{ color: 'var(--text-muted)' }} title={creatorTitleOf(t)}>Tạo bởi {creatorNameOf(t)}</span>}
                 <span>{CATEGORY[categoryOf(t)]}</span>
                 <span title={`Mức độ: ${PRIO_LABEL[t.priority] || 'Bình thường'}`} className="it-wl-pl">{PRIO_LABEL[t.priority] || 'Bình thường'}</span>
                 <span title={t.date ? 'Tạo ngày ' + t.date : undefined}>{ageText(t.createdAt)}</span>

@@ -32,6 +32,14 @@ func (f *fakeRepo) RenameRequester(ctx context.Context, oldName, newName string)
 	}
 	return nil
 }
+func (f *fakeRepo) RenameCreator(ctx context.Context, oldName, newName string) error {
+	for _, r := range f.tickets {
+		if jsval.Str(r.Val("tk_nguoi_tao")) == oldName {
+			r.Set("tk_nguoi_tao", newName)
+		}
+	}
+	return nil
+}
 func (f *fakeRepo) RenameCommentAuthor(ctx context.Context, oldName, newName string) error {
 	for _, r := range f.comments {
 		if jsval.Str(r.Val("tk_nguoi_viet")) == oldName {
@@ -90,7 +98,7 @@ func TestRenameUsername(t *testing.T) {
 	ctx := tenant.With(context.Background(), tenant.Ctx{Role: "super"})
 	// yêu cầu 1: người yêu cầu + người liên quan (*omap.Map như khi ghi) + tên ghi tay; yêu cầu 2: jsonb đọc ra map[string]any;
 	// yêu cầu 3: không có tên cũ (không được ghi lại)
-	f.InsertTicket(ctx, omap.Of("tieu_de", "a", "nguoi_yeu_cau_tk", "dung.old", "cap_nhat", "t0", "vai_tro", []any{
+	f.InsertTicket(ctx, omap.Of("tieu_de", "a", "nguoi_yeu_cau_tk", "dung.old", "tk_nguoi_tao", "dung.old", "cap_nhat", "t0", "vai_tro", []any{
 		omap.Of("label", "Xử lý", "people", []any{omap.Of("name", "Dũng", "username", "dung.old"), omap.Of("name", "Lan", "username", "lan.old")}),
 		omap.Of("label", "Theo dõi", "people", []any{"Ghi tay"}),
 		"rác",
@@ -110,6 +118,9 @@ func TestRenameUsername(t *testing.T) {
 	t1, t2, t3 := f.tickets[1], f.tickets[2], f.tickets[3]
 	if got := jsval.Str(t1.Val("nguoi_yeu_cau_tk")); got != "dung.moi" {
 		t.Fatalf("người yêu cầu chưa đổi: %q", got)
+	}
+	if got := jsval.Str(t1.Val("tk_nguoi_tao")); got != "dung.moi" {
+		t.Fatalf("username người tạo (snapshot) chưa đổi: %q", got)
 	}
 	if got := jsval.Str(t2.Val("nguoi_yeu_cau_tk")); got != "lan.old" {
 		t.Fatalf("người yêu cầu khác bị đổi: %q", got)

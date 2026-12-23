@@ -60,17 +60,19 @@ function PeoplePick({ people, value, onChange, placeholder }) {
 /* Bảng nhập thông tin yêu cầu hỗ trợ IT */
 /* staff: [{username, name, department, role, it}] từ listStaff() (trang IT tải sẵn).
    onCreate(data) trả Promise: xong thì trang đóng bảng; lỗi thì hiện thông báo trong bảng, giữ nguyên nội dung đã nhập.
-   data = {issue, desc, images: [{name, url, file}], priority, category, deadline (yyyy-mm-dd | ''), requester, requesterUsername,
+   Người yêu cầu luôn = người tạo (tài khoản đang đăng nhập, máy chủ tự lấy theo phiên).
+   data = {issue, desc, images: [{name, url, file}], priority, category, deadline (yyyy-mm-dd | ''),
    roles: [{label, people: [tên], peopleUsers: [{name, username}]}]} */
 export default function CreateTicketModal({ open, onClose, onCreate, staff = [] }) {
   const { me } = useWorkSession()
   const meUser = me?.username || ''
+  const meName = me?.hoTen || meUser
   // tài khoản đang đăng nhập luôn chọn được (kể cả khi chưa có trong danh sách, vd quản trị hệ thống)
   const people = meUser && !staff.some(e => e.username === meUser)
-    ? [{ username: meUser, name: me?.hoTen || meUser, department: '', role: me?.role || '' }, ...staff]
+    ? [{ username: meUser, name: meName || meUser, department: '', role: me?.role || '' }, ...staff]
     : staff
   const personOf = u => people.find(e => e.username === u)
-  const blank = () => ({ title: '', desc: '', images: [], priority: 'medium', category: 'hardware', deadline: '', requester: meUser ? [meUser] : [], roles: DEFAULT_ROLES.map(r => ({ ...r, people: [] })) })
+  const blank = () => ({ title: '', desc: '', images: [], priority: 'medium', category: 'hardware', deadline: '', roles: DEFAULT_ROLES.map(r => ({ ...r, people: [] })) })
   const [f, setF] = useState(blank)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -105,8 +107,6 @@ export default function CreateTicketModal({ open, onClose, onCreate, staff = [] 
   function submit() {
     if (busy) return
     if (!f.title.trim()) { setErr('Nhập tiêu đề yêu cầu'); return }
-    const req = personOf(f.requester[0])
-    if (!req) { setErr('Chọn người yêu cầu'); return }
     const roles = f.roles.filter(r => r.people.length).map(r => {
       const users = r.people.map(personOf).filter(Boolean).map(e => ({ name: e.name, username: e.username }))
       return { label: r.label, people: users.map(u => u.name), peopleUsers: users }
@@ -114,7 +114,7 @@ export default function CreateTicketModal({ open, onClose, onCreate, staff = [] 
     setBusy(true)
     Promise.resolve(onCreate({
       issue: f.title.trim(), desc: f.desc.trim(), images: f.images, priority: f.priority, category: f.category,
-      deadline: f.deadline || '', requester: req.name, requesterUsername: req.username, roles,
+      deadline: f.deadline || '', roles,
     })).catch(e => setErr('Không tạo được yêu cầu: ' + ((e && e.message) || 'lỗi không xác định') + '. Nội dung vẫn giữ nguyên, bấm Tạo yêu cầu để thử lại.')).finally(() => setBusy(false))
   }
   const titleErr = err && !f.title.trim()
@@ -181,8 +181,9 @@ export default function CreateTicketModal({ open, onClose, onCreate, staff = [] 
               <DatePicker value={f.deadline} onChange={v => set({ deadline: v || '' })} clearable ariaLabel="Deadline dự kiến" className="it-ct-date" />
             </div>
             <div className="it-fld">
-              <span>Người yêu cầu <b>*</b></span>
-              <PeoplePick people={people} value={f.requester} onChange={v => set({ requester: v.slice(-1) })} placeholder="Chọn người yêu cầu" />
+              <span>Người yêu cầu / Người báo</span>
+              <div className="it-ct-me"><b>{meName || '—'}</b>{meUser && <em>{meUser}</em>}</div>
+              <small className="bgr-hint">Chỉ chính chủ tài khoản được tạo yêu cầu.</small>
             </div>
           </div>
 

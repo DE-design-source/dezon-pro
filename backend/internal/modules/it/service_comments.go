@@ -90,7 +90,7 @@ func (s *Service) notifyComment(ctx context.Context, a *actor.Actor, t *omap.Map
 	if s.notifier == nil {
 		return
 	}
-	users := append([]string{str(t, "nguoi_yeu_cau_tk")}, roleUsers(t)...)
+	users := append([]string{s.creatorUsernameOf(ctx, t), str(t, "nguoi_yeu_cau_tk")}, roleUsers(t)...)
 	if prev, err := s.repo.ListComments(ctx, jsval.ToNumber(t.Val("id"))); err == nil {
 		for _, r := range prev {
 			users = append(users, str(r, "tk_nguoi_viet"))
