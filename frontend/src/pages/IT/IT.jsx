@@ -11,7 +11,8 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import TicketDesk from './components/TicketDesk'
 import CreateTicketModal from './components/CreateTicketModal'
-import TicketPane from './components/TicketPane'
+import { StatusSwitch } from './components/TicketPane'
+import TicketRequestView from './components/TicketRequestView'
 import ItConfirm from './components/ItConfirm'
 
 const GROUP = Object.fromEntries(TICKET_GROUPS.map(([k, l, c]) => [k, { label: l, color: c }]))
@@ -29,10 +30,22 @@ function progressOf(tasks, stages) {
 }
 /* Tài khoản -> người trên bảng xử lý (FlowBoard: name, role, dept) */
 const roleLabel = e => (e.dev ? 'Dev' : e.mod ? 'Mod' : e.role === 'admin' ? 'Admin' : e.role === 'super' ? 'Super Admin' : e.role === 'subadmin' ? 'Admin phụ (cũ)' : e.it ? 'Phòng IT' : 'Nhân viên')
+/* Màn rộng >= min: phương án B dùng 2 cột; hẹp hơn tự chuyển về phương án A (tab) */
+function useWideScreen(minWidth) {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= minWidth)
+  useEffect(() => {
+    const mq = window.matchMedia(`(min-width:${minWidth}px)`)
+    const on = () => setWide(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [minWidth])
+  return wide
+}
 
 export default function IT() {
   const { theme, toggleTheme } = useTheme()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const loc = useLocation()
   const [aiOpen, setAiOpen] = useState(false)
@@ -108,6 +121,23 @@ export default function IT() {
   /* URL /it?ticket=<id> là nguồn sự thật duy nhất cho yêu cầu đang mở */
   const ticketParam = params.get('ticket') || ''
   const boardTicket = ticketParam ? tickets.find(t => String(t.id) === ticketParam) : null
+  /* Phương án bố cục trang yêu cầu: a = tab Yêu cầu | Công việc, b = 2 cột Yêu cầu | Công việc, c = kanban + drawer */
+  const layoutRaw = params.get('layout') || ''
+  const layout = layoutRaw === 'b' || layoutRaw === 'c' ? layoutRaw : 'a'
+  const wide = useWideScreen(1440)
+  const effLayout = layout === 'b' && !wide ? 'a' : layout
+  const layoutSuffix = layout === 'b' || layout === 'c' ? `&layout=${layout}` : ''
+  const [tabA, setTabA] = useState('request')
+  const [drawerOpen, setDrawerOpen] = useState(true)
+  const changeLayout = useCallback(v => {
+    setParams(prev => {
+      const n = new URLSearchParams(prev)
+      if (v === 'a') n.delete('layout')
+      else n.set('layout', v)
+      return n
+    }, { replace: true })
+  }, [setParams])
+  useEffect(() => { setTabA('request'); setDrawerOpen(true) }, [ticketParam, effLayout])
 
   const patchLocal = (id, patch) => setTickets(prev => prev.map(x => (x.id === id ? { ...x, ...patch } : x)))
 
@@ -191,8 +221,8 @@ export default function IT() {
     if (!t) return
     const target = String(t.id)
     if (ticketParam === target) return
-    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}` }, { state: { itFromList: true } })
-  }, [navigate, ticketParam])
+    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}${layoutSuffix}` }, { state: { itFromList: true } })
+  }, [navigate, ticketParam, layoutSuffix])
   const closeBoard = useCallback(() => {
     if (loc.state && loc.state.itFromList) navigate(-1)
     else navigate('/it', { replace: true })
@@ -228,7 +258,7 @@ export default function IT() {
     if (n.kind === 'it_comment') setCommentRev(x => x + 1)
     const target = String(n.refId)
     const go = () => {
-      if (ticketParam !== target) navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}` }, { state: { itFromList: true } })
+      if (ticketParam !== target) navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(target)}${layoutSuffix}` }, { state: { itFromList: true } })
     }
     const t = ticketsRef.current.find(x => String(x.id) === target)
     if (t) { go(); return true }
@@ -253,10 +283,15 @@ export default function IT() {
     setTickets(prev => [t, ...prev.filter(x => x.id !== t.id)])
     setCreateOpen(false)
     setNewId(t.id)
-    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(t.id)}` }, { state: { itFromList: true } })
+    navigate({ pathname: '/it', search: `?ticket=${encodeURIComponent(t.id)}${layoutSuffix}` }, { state: { itFromList: true } })
     const notified = [...new Set(data.roles.flatMap(r => r.people))]
     showToast(`Đã tạo yêu cầu #${t.id}${notified.length ? ` · đã gửi thông báo tới ${notified.join(', ')}` : ''}`)
   }
+
+  const boardStages = boardTicket ? stagesOf(boardTicket) : []
+  const boardTasks = boardTicket ? tasksOf(boardTicket) : []
+  const boardStageByKey = Object.fromEntries(boardStages.map(s => [s.key, s]))
+  const boardLive = boardTasks.filter(x => !boardStageByKey[x.stage]?.closed)
 
   return (
     <div
@@ -311,23 +346,35 @@ export default function IT() {
           backLabel="Danh sách yêu cầu"
           onClose={closeBoard}
           accent="var(--dash-accent)"
-          kicker={`Yêu cầu hỗ trợ #${boardTicket.id} · Tạo bởi ${boardTicket.createdByName || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
+          kicker={`Yêu cầu #${boardTicket.id} · ${boardTicket.createdByName || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
           itemNoun="công việc"
           codePrefix={`#${boardTicket.id}`}
           codeSep="."
-          stages={stagesOf(boardTicket)}
+          stages={boardStages}
           onStagesChange={changeStages}
           templates={IT_FLOW_TEMPLATES}
           people={boardPeople}
           depts={boardDepts}
-          items={tasksOf(boardTicket)}
+          items={boardTasks}
           onItemsChange={changeTasks}
-          top={(
-            <div className="it-z it-bd-top">
-              <TicketPane ticket={boardTicket} onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} commentRev={commentRev} />
+          className={effLayout === 'b' ? 'it-fb-split' : ''}
+          columnMin={effLayout === 'b' ? 230 : 250}
+          headerExtra={(
+            <div className="fb-extra">
+              <StatusSwitch ticket={boardTicket} onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} />
+              {effLayout === 'c' && !drawerOpen && (
+                <button type="button" className="fb-btn" onClick={() => setDrawerOpen(true)} title="Mở thông tin & bình luận">Yêu cầu</button>
+              )}
             </div>
           )}
+          tabs={effLayout === 'a' ? [{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardLive.length}` }] : undefined}
+          tab={effLayout === 'a' ? tabA : undefined}
+          onTab={effLayout === 'a' ? setTabA : undefined}
+          pane={effLayout === 'a' ? <TicketRequestView ticket={boardTicket} commentRev={commentRev} mode="split" /> : undefined}
+          paneVisible={effLayout !== 'a' || tabA === 'request'}
+          side={effLayout === 'b' ? <div className="it-rq-side"><TicketRequestView ticket={boardTicket} commentRev={commentRev} mode="tabs" /></div> : undefined}
+          drawer={effLayout === 'c' && drawerOpen ? <TicketRequestView ticket={boardTicket} commentRev={commentRev} mode="tabs" onClose={() => setDrawerOpen(false)} /> : undefined}
         />
       )}
       {closeAskTicket && <div className="it-z">
@@ -337,6 +384,14 @@ export default function IT() {
           {closeAsk.plan.moved > 0 && <small>{closeAsk.plan.moved} công việc trên bảng xử lý sẽ chuyển sang công đoạn "{closeAsk.plan.stage.label}".</small>}
         </ItConfirm>
       </div>}
+      {import.meta.env.DEV && boardTicket && can('it', 'main') && (
+        <div className="it-layout-dev" role="group" aria-label="Phương án bố cục (chỉ hiện khi chạy dev)">
+          <span>Bố cục thử</span>
+          {[['a', 'A · Tab'], ['b', 'B · 2 cột'], ['c', 'C · Drawer']].map(([k, label]) => (
+            <button type="button" key={k} className={layout === k ? 'on' : ''} onClick={() => changeLayout(k)}>{label}</button>
+          ))}
+        </div>
+      )}
       <CreateTicketModal open={createOpen} staff={staff} onClose={() => setCreateOpen(false)} onCreate={createTicket} />
       {toast && <div className="it-toast" role="status">{toast}</div>}
 

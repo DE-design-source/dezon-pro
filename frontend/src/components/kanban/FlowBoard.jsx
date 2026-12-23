@@ -73,7 +73,11 @@ export default function FlowBoard({
   open, onClose, kicker, title, side, top, stages: initialStages, onStagesChange, templates = [], people = [], depts = [],
   items, onItemsChange, codePrefix = 'CV', codeSep = '-', itemNoun = 'việc', accent,
   variant = 'modal', backLabel = 'Quay lại', // variant 'page': hiển thị như một trang (nút quay lại, không lớp phủ)
-  // side: cột trái cạnh bảng cũ; top: khối thông tin phía trên bảng (trang IT: thông tin yêu cầu ở trên – kanban ở dưới)
+  // side: cột trái cạnh bảng cũ; top: khối thông tin phía trên bảng
+  headerExtra, tabs, tab, onTab, // trang IT: nút trạng thái + tab Yêu cầu / Công việc
+  pane, paneVisible = true, // pane: nội dung thay bảng kanban khi chọn tab Yêu cầu
+  drawer, // drawer nổi bên phải (phương án C) — bảng kanban vẫn full phía sau
+  columnMin = 250, className = '',
 }) {
   const [stages, setStagesState] = useState(initialStages)
   const [dragId, setDragId] = useState(null)
@@ -193,11 +197,12 @@ export default function FlowBoard({
   return (
     <>
       {variant !== 'page' && <div className="fb-scrim" onClick={onClose} />}
-      <div className={`fb${variant === 'page' ? ' page' : ''}`} role={variant === 'page' ? 'region' : 'dialog'} aria-label={title} style={accent ? { '--fb-accent': accent } : undefined}>
+      <div className={`fb${variant === 'page' ? ' page' : ''}${className ? ' ' + className : ''}`} role={variant === 'page' ? 'region' : 'dialog'} aria-label={title} style={accent ? { '--fb-accent': accent } : undefined}>
         <div className="fb-head">
           {variant === 'page' && <button className="fb-back" onClick={onClose} title={`${backLabel} (Esc)`}><Svg d={<path d="M19 12H5M12 19l-7-7 7-7" />} size={15} sw={2.2} />{backLabel}</button>}
           <div className="fb-title"><span className="fb-kicker">{kicker}</span><h2>{title}</h2></div>
           <span className="fb-grow" />
+          {headerExtra}
           <span className="fb-progress" title="Tiến độ">{doneCount}/{list.length} {itemNoun} hoàn thành</span>
           <button className="fb-btn" onClick={() => openFlow(false)}>{IcFlow}Quy trình</button>
           <div className="fb-bell-wrap">
@@ -214,11 +219,25 @@ export default function FlowBoard({
           {variant !== 'page' && <button className="fb-btn icon" onClick={onClose} title="Đóng (Esc)">{IcX}</button>}
         </div>
 
-        {top && <div className="fb-top">{top}</div>}
+        {tabs && tabs.length > 0 && (
+          <div className="fb-tabs" role="tablist" aria-label="Chế độ xem yêu cầu">
+            {tabs.map(x => (
+              <button type="button" key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? 'on' : ''} onClick={() => onTab?.(x.key)}>
+                {x.label}{x.badge != null && <small>{x.badge}</small>}
+              </button>
+            ))}
+          </div>
+        )}
 
-        <div className="fb-body">
-          {side && <aside className="fb-side">{side}</aside>}
-          <div className="fb-board" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(250px, 1fr))` }}>
+        {pane && paneVisible ? (
+          <div className="fb-pane">{pane}</div>
+        ) : (
+          <>
+            {top && <div className="fb-top">{top}</div>}
+
+            <div className="fb-body">
+              {side && <aside className="fb-side">{side}</aside>}
+              <div className="fb-board" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(${columnMin}px, 1fr))` }}>
             {stages.map(stage => {
               const cards = list.filter(it => it.stage === stage.key)
               return (
@@ -263,6 +282,8 @@ export default function FlowBoard({
             <button className="fb-col fb-addcol" onClick={() => openFlow(true)}>{IcPlus}<b>Thêm bước quy trình</b><span>Chỉnh sửa, sắp xếp hoặc khởi tạo quy trình từ mẫu</span></button>
           </div>
 
+          {drawer && <aside className="fb-drawer">{drawer}</aside>}
+
           {detail && (
             <aside className="fb-detail">
               <div className="fb-detail-head"><div><span className="fb-code">{detail.code}</span><h3>{detail.title}</h3></div><button className="fb-btn icon" onClick={() => setDetailId(null)}>{IcX}</button></div>
@@ -290,7 +311,9 @@ export default function FlowBoard({
               <button className="fb-del" onClick={() => { update(l => l.filter(it => it.id !== detail.id)); setDetailId(null); setToast(`Đã xoá ${detail.code}`) }}>{IcTrash}Xoá {itemNoun}</button>
             </aside>
           )}
-        </div>
+            </div>
+          </>
+        )}
 
         {flowDraft && (
           <div className="fb-pf-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setFlowDraft(null) }}>

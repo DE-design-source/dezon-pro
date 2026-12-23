@@ -231,3 +231,16 @@ html[data-theme="dark"] .it-ai-newchat, html[data-theme="dark"] .it-ai-send{back
 
 /* Cột trái trang bảng xử lý (FlowBoard side): khung chi tiết yêu cầu trong vùng zoom */
 .it-bd-side{flex:1; min-height:0; display:flex; flex-direction:column;}
+/* Phương án B: cột Yêu cầu bên trái + kanban bên phải */
+.it-fb-split .fb-side{width:clamp(380px, 34vw, 480px); background:var(--surface);}
+/* Chọn nhanh phương án bố cục (chỉ hiện khi chạy dev để duyệt) — đặt giữa thanh tiêu đề trang */
+.it-page{position:relative;}
+.it-layout-dev{position:fixed; top:15px; left:50%; transform:translateX(-50%); z-index:100; display:inline-flex; align-items:center; gap:4px; padding:4px 6px 4px 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); box-shadow:0 8px 24px rgba(15,23,42,.16); font-size:11.5px; font-weight:600; color:var(--text-muted);}
+.it-layout-dev span{margin-right:4px;}
+.it-layout-dev button{height:26px; padding:0 10px; border:none; border-radius:999px; background:none; color:var(--text-muted); font:inherit; font-size:11.5px; font-weight:600; white-space:nowrap; cursor:pointer;}
+.it-layout-dev button:hover{background:var(--surface-alt); color:var(--text);}
+.it-layout-dev button.on{background:var(--dash-accent); color:#fff;}
+@media (max-width:1180px){
+  .it-page .fb.page .fb-head{flex-wrap:wrap; row-gap:8px;}
+  .it-page .fb.page .fb-grow{display:none;}
+}
