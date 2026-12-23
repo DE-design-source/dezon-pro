@@ -265,6 +265,7 @@ export default function IT() {
   const boardTasks = boardTicket ? tasksOf(boardTicket) : []
   const boardStageByKey = Object.fromEntries(boardStages.map(s => [s.key, s]))
   const boardLive = boardTasks.filter(x => !boardStageByKey[x.stage]?.closed)
+  const boardDone = boardLive.filter(x => boardStageByKey[x.stage]?.done).length
 
   return (
     <div
@@ -319,7 +320,7 @@ export default function IT() {
           backLabel="Danh sách yêu cầu"
           onClose={closeBoard}
           accent="var(--dash-accent)"
-          kicker={`Yêu cầu #${boardTicket.id} · ${boardTicket.createdByName || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
+          kicker={`Yêu cầu #${boardTicket.id}, ${boardTicket.createdByName || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
           itemNoun="công việc"
           codePrefix={`#${boardTicket.id}`}
@@ -336,7 +337,7 @@ export default function IT() {
               <StatusSwitch ticket={boardTicket} onMove={canManage ? to => moveTicket(boardTicket.id, to) : undefined} />
             </div>
           )}
-          tabs={[{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardLive.length}` }]}
+          tabs={[{ key: 'request', label: 'Yêu cầu' }, { key: 'work', label: 'Công việc', badge: `${boardDone}/${boardLive.length}` }]}
           tab={tabA}
           onTab={setTabA}
           pane={<TicketRequestView ticket={boardTicket} commentRev={commentRev} />}

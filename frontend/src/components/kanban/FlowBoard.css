@@ -3,12 +3,10 @@
 .fb{--fb-accent:var(--primary); --fb-accent-tint:color-mix(in srgb, var(--fb-accent) 14%, transparent);
   position:fixed; inset:24px; z-index:141; max-width:1440px; margin:0 auto; display:flex; flex-direction:column; overflow:hidden;
   border-radius:16px; border:1px solid var(--border); background:var(--bg, var(--surface)); color:var(--text); box-shadow:0 28px 70px rgba(0,0,0,.35);}
-.fb-head{display:flex; align-items:center; gap:8px; padding:12px 18px; border-bottom:1px solid var(--border); background:var(--surface);}
-.fb-title{display:flex; flex-direction:column; gap:2px; min-width:0; flex:0 1 auto;}
-.fb-kicker{font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.fb-title h2{margin:0; font-size:16.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.fb-grow{flex:1; min-width:4px;}
-.fb-progress{flex:none; font-size:12px; color:var(--text-muted); padding:4px 10px; border-radius:999px; background:var(--surface-alt); white-space:nowrap;}
+.fb-head{display:flex; align-items:center; gap:8px; padding:10px 16px; border-bottom:1px solid var(--border); background:var(--surface); flex-wrap:wrap; row-gap:8px;}
+.fb-title{display:flex; flex-direction:column; gap:1px; flex:1; min-width:180px; line-height:1.3;}
+.fb-kicker{font-size:12px; letter-spacing:0; text-transform:none; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.fb-title h2{margin:0; font-size:18px; font-weight:700; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .fb-btn{display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer; position:relative; flex:none;}
 .fb-btn:hover{border-color:var(--fb-accent); color:var(--fb-accent);}
 .fb-btn.icon{width:32px; padding:0; justify-content:center;}
@@ -39,8 +37,7 @@
 .fb-tabs button{height:32px; display:inline-flex; align-items:center; gap:6px; padding:0 14px; border:none; border-radius:8px; background:none; color:var(--text-muted); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;}
 .fb-tabs button:hover{background:var(--surface-alt); color:var(--text);}
 .fb-tabs button.on{background:var(--fb-accent-tint); color:var(--fb-accent); font-weight:700;}
-.fb-tabs small{min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--surface); border:1px solid var(--border); color:var(--text-muted); font-size:10.5px; font-weight:600; line-height:16px; text-align:center;}
-.fb-tabs button.on small{background:var(--fb-accent); border-color:var(--fb-accent); color:#fff;}
+.fb-tabs small{font-size:11.5px; font-weight:600; color:inherit; opacity:.8;}
 .fb-pane{flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--surface);}
 .fb-top{flex:none; min-height:0; border-bottom:1px solid var(--border); background:var(--surface);}
 .fb-body{flex:1; min-height:0; display:flex; position:relative;}
@@ -176,8 +173,13 @@ html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) body :is(.fb, .f
 /* Dạng trang: nằm trong khu vực nội dung, có nút quay lại */
 .fb.page{position:relative; inset:auto; flex:1; min-height:0; max-width:none; margin:0; border:none; border-radius:0; box-shadow:none; z-index:auto; background:transparent;}
 .fb.page .fb-head{background:var(--surface);}
-.fb-back{display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px 0 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; flex:none;}
+.fb.page .fb-head .fb-btn{height:36px;}
+.fb.page .fb-head .fb-btn.icon{width:36px;}
+.fb.page .fb-head .it-td-sts{height:36px; padding:2px;}
+.fb.page .fb-head .it-td-sts button{height:30px;}
+.fb-back{display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; flex:none;}
 .fb-back:hover{border-color:var(--fb-accent); color:var(--fb-accent);}
+.fb-back:focus-visible{outline:2px solid var(--fb-accent); outline-offset:1px;}
 html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) body .fb.page{background:transparent !important; -webkit-backdrop-filter:none; backdrop-filter:none;}
 /* màn hẹp: cột trái nằm trên, bảng bên dưới, cả trang cuộn dọc */
 @media (max-width:900px){

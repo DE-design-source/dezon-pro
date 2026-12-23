@@ -112,7 +112,6 @@ export default function FlowBoard({
 
   const list = items || []
   const detail = list.find(it => it.id === detailId)
-  const doneCount = list.filter(it => byKey[it.stage]?.done).length
   const notify = (to, text) => setNotes(n => [{ id: Date.now() + Math.random(), to, text, at: nowLabel() }, ...n])
   const update = fn => onItemsChange(fn)
   const updateItem = (id, patch) => update(l => l.map(it => (it.id === id ? { ...it, ...patch } : it)))
@@ -197,11 +196,9 @@ export default function FlowBoard({
       {variant !== 'page' && <div className="fb-scrim" onClick={onClose} />}
       <div className={`fb${variant === 'page' ? ' page' : ''}`} role={variant === 'page' ? 'region' : 'dialog'} aria-label={title} style={accent ? { '--fb-accent': accent } : undefined}>
         <div className="fb-head">
-          {variant === 'page' && <button className="fb-back" onClick={onClose} title={`${backLabel} (Esc)`}><Svg d={<path d="M19 12H5M12 19l-7-7 7-7" />} size={15} sw={2.2} />{backLabel}</button>}
-          <div className="fb-title"><span className="fb-kicker">{kicker}</span><h2>{title}</h2></div>
-          <span className="fb-grow" />
+          {variant === 'page' && <button className="fb-back" onClick={onClose} title={`${backLabel} (Esc)`} aria-label={backLabel}><Svg d={<path d="M19 12H5M12 19l-7-7 7-7" />} size={16} sw={2.2} /></button>}
+          <div className="fb-title"><h2>{title}</h2><span className="fb-kicker">{kicker}</span></div>
           {headerExtra}
-          <span className="fb-progress" title="Tiến độ">{doneCount}/{list.length} {itemNoun} hoàn thành</span>
           <button className="fb-btn" onClick={() => openFlow(false)}>{IcFlow}Quy trình</button>
           <div className="fb-bell-wrap">
             <button className={`fb-btn icon${bellOpen ? ' on' : ''}`} onClick={() => setBellOpen(o => !o)} title="Thông báo đã gửi">{IcBell}{notes.length > 0 && <span className="fb-badge">{notes.length}</span>}</button>

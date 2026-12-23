@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './TicketPane.css'
 import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials, Avatars } from './ticketView'
+import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
 
@@ -139,6 +139,13 @@ export function TicketInfo({ ticket: t }) {
   const oldRequester = t.requester && t.requester.trim().toLowerCase() !== creatorDisplay.trim().toLowerCase() ? t.requester.trim() : ''
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
   const longDesc = desc.length > 320 || desc.split('\n').length > 5
+  /* Danh sách người liên quan: mỗi người 1 dòng (avatar + vai trò + tên), giống mẫu demo */
+  const personRows = [{ key: 'creator', avatar: creatorDisplay, label: 'Người tạo / Người báo', name: `${creatorDisplay}${t.mine ? ' (bạn)' : ''}`, meta: creatorExtra }]
+  if (oldRequester) personRows.push({ key: 'old-requester', avatar: oldRequester, label: 'Người yêu cầu (cũ)', name: oldRequester })
+  roles.forEach((r, i) => {
+    if (r.people?.length) r.people.forEach((p, j) => personRows.push({ key: `role-${i}-${j}`, avatar: p, label: r.label, name: p }))
+    else personRows.push({ key: `role-${i}`, label: r.label, name: 'Chưa giao', nil: true })
+  })
 
   return (
     <>
@@ -167,7 +174,7 @@ export function TicketInfo({ ticket: t }) {
 
         {images.length > 0 && (
           <section className="it-rq-sec">
-            <h4>Ảnh đính kèm <small>{images.length}</small></h4>
+            <h4>Ảnh đính kèm <small>({images.length})</small></h4>
             <div className="it-rq-imgs">
               {images.map((im, i) => (
                 <button type="button" key={im.url + i} className="it-rq-img" title={`Xem ảnh ${im.name || i + 1}`} onClick={() => setView(i)}>
@@ -181,31 +188,16 @@ export function TicketInfo({ ticket: t }) {
         <section className="it-rq-sec">
           <h4>Người liên quan</h4>
           <div className="it-rq-people">
-            <div className="it-rq-person">
-              <i className="it-av it-rq-pav" style={{ background: avColor(creatorDisplay) }}>{initials(creatorDisplay)}</i>
-              <div className="it-rq-pbody">
-                <span>Người tạo / Người báo</span>
-                <b>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</b>
-                {creatorExtra && <em>{creatorExtra}</em>}
-              </div>
-            </div>
-            {oldRequester && (
-              <div className="it-rq-person">
-                <i className="it-av it-rq-pav" style={{ background: avColor(oldRequester) }}>{initials(oldRequester)}</i>
+            {personRows.map(p => (
+              <div key={p.key} className="it-rq-person">
+                <i className={`it-av it-rq-pav${p.nil ? ' nil' : ''}`} style={p.nil ? undefined : { background: avColor(p.avatar) }}>
+                  {p.nil ? '—' : initials(p.avatar)}
+                </i>
                 <div className="it-rq-pbody">
-                  <span>Người yêu cầu (cũ)</span>
-                  <b>{oldRequester}</b>
+                  <span>{p.label}</span>
+                  <b>{p.name}</b>
+                  {p.meta && <em>{p.meta}</em>}
                 </div>
-              </div>
-            )}
-          </div>
-          <div className="it-rq-roles">
-            {roles.map((r, i) => (
-              <div key={r.label + i} className="it-rq-role">
-                <span>{r.label}</span>
-                {r.people?.length
-                  ? <><Avatars names={r.people} max={4} /><b>{r.people.join(', ')}</b></>
-                  : <em className="it-td-nil">Chưa giao</em>}
               </div>
             ))}
           </div>

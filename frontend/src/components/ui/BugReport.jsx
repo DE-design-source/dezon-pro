@@ -10,7 +10,7 @@ import { viewAsPending_ } from '../../pages/QS/state/store'
 import { mediaUrl } from '../../pages/QS/api/files'
 import TicketComments from '../../pages/IT/components/TicketComments'
 import { DescText, TicketGallery, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
-import { avColor, initials, Avatars } from '../../pages/IT/components/ticketView'
+import { avColor, initials } from '../../pages/IT/components/ticketView'
 import BugAssignee from './BugAssignee'
 import './BugReport.css'
 
@@ -1000,6 +1000,12 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
   const page = t.page ? parseReportPage(t.page) : null
   const images = t.images || []
   const closed = t.status === 'dong'
+  const personRows = [{ key: 'creator', avatar: creator, label: 'Người tạo / Người báo', name: `${creator}${isMe ? ' (bạn)' : ''}`, meta: creatorMeta }]
+  if (oldRequester) personRows.push({ key: 'old-requester', avatar: oldRequester, label: 'Người yêu cầu (cũ)', name: oldRequester })
+  roleRows.forEach((r, i) => {
+    if (r.people?.length) r.people.forEach((p, j) => personRows.push({ key: `role-${i}-${j}`, avatar: p, label: r.label, name: p }))
+    else personRows.push({ key: `role-${i}`, label: r.label, name: 'Chưa giao', nil: true })
+  })
   return (
     <div className="bgr-det">
       <div className="bgr-det-main">
@@ -1021,31 +1027,16 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
           <section className="bgr-dsec">
             <h4>Người liên quan</h4>
             <div className="bgr-people">
-              <div className="bgr-person">
-                <i className="bgr-pav" style={{ background: avColor(creator) }}>{initials(creator)}</i>
-                <div className="bgr-pbody">
-                  <span>Người tạo / Người báo</span>
-                  <b>{creator}{isMe ? ' (bạn)' : ''}</b>
-                  {creatorMeta && <em>{creatorMeta}</em>}
-                </div>
-              </div>
-              {oldRequester && (
-                <div className="bgr-person">
-                  <i className="bgr-pav" style={{ background: avColor(oldRequester) }}>{initials(oldRequester)}</i>
+              {personRows.map(p => (
+                <div key={p.key} className="bgr-person">
+                  <i className={`bgr-pav${p.nil ? ' nil' : ''}`} style={p.nil ? undefined : { background: avColor(p.avatar) }}>
+                    {p.nil ? '—' : initials(p.avatar)}
+                  </i>
                   <div className="bgr-pbody">
-                    <span>Người yêu cầu (cũ)</span>
-                    <b>{oldRequester}</b>
+                    <span>{p.label}</span>
+                    <b>{p.name}</b>
+                    {p.meta && <em>{p.meta}</em>}
                   </div>
-                </div>
-              )}
-            </div>
-            <div className="bgr-roles">
-              {roleRows.map((r, i) => (
-                <div key={r.label + i} className="bgr-role">
-                  <span>{r.label}</span>
-                  {r.people?.length
-                    ? <><Avatars names={r.people} max={4} /><b>{r.people.join(', ')}</b></>
-                    : <em className="bgr-role-nil">Chưa giao</em>}
                 </div>
               ))}
             </div>
