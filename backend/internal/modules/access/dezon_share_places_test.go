@@ -99,12 +99,12 @@ func TestDezonShareMineHTTP(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	if code, out := call(staffA, "c1"); code != 200 || out != `{"ok":true,"result":{"spNoi":{"sanpham":false,"boc":true},`+
-		`"brandNoi":{"sanpham":{"default":"hidden","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[]}}` {
+		`"brandNoi":{"sanpham":{"default":"hidden","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[],"ownNccBrands":{}}}` {
 		t.Fatalf("c1 = %d %s", code, out)
 	}
 	for _, ct := range []string{"c2", "dz", ""} {
 		if code, out := call(staffA, ct); code != 200 || out != `{"ok":true,"result":{"spNoi":{"sanpham":true,"boc":true},`+
-			`"brandNoi":{"sanpham":{"default":"price","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[]}}` {
+			`"brandNoi":{"sanpham":{"default":"price","levels":{}},"boc":{"default":"price","levels":{}},"ncc":{"default":"price","levels":{}}},"ownNcc":[],"ownNccBrands":{}}}` {
 			t.Errorf("%q = %d %s", ct, code, out)
 		}
 	}

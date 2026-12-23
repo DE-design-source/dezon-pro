@@ -5,7 +5,9 @@ import AdmDlg from './AdmDlg'
 import '../congty/congty.css'
 import { PERM_TABS, WORK_TABS, PAGE_TABS } from '../../state/store'
 import { roleLbl_, roleCls_, fmtDateTime_ } from './adminUtil'
-import { expandGrants, countModules, countItems } from './accessUtil'
+import { expandGrants } from './accessUtil'
+import UserAccessView from './UserAccessView'
+import UserNccAssign from './UserNccAssign'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { getLeadScope } from '../../../KinhDoanh/api'
 
@@ -42,10 +44,6 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
     getLeadScope(u.id, ctl.signal, true, scopeCt).then(r => setLsc(r || null), () => {})
     return () => ctl.abort()
   }, [u.id, u.role, scopeCt])
-  const accMods = acc ? acc.cat.modules.filter(m => acc.eff[m.key]) : []
-  const accNone = acc ? acc.cat.modules.filter(m => !acc.eff[m.key]) : []
-  const actLbl = {}
-  if (acc) acc.cat.actions.forEach(a => { actLbl[a.key] = a.label })
   return (
     <AdmDlg icon="lock" title="Chi tiết tài khoản" wide className="qsco-dlg qsa-ud-dlg" onClose={onClose}>
       <div className="qsco-wz">
@@ -72,38 +70,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
         </aside>
 
         <section className="qsco-wz-main">
-          {acc ? (
-            <>
-              <div className="qsco-sec-h"><h4>Quyền truy cập <span className="qsa-ud-cnt">{countModules(acc.eff)} / {acc.cat.modules.length} phân hệ</span>
-                <span className="qsa-ud-mode">{acc.custom ? 'Tuỳ chỉnh' : 'Theo mặc định cũ'}</span></h4>
-                <p>{u.role === 'admin' ? 'Admin: quyền trong trần của công ty' + (acc.custom ? ', đã giới hạn riêng.' : '.')
-                  : u.role === 'subadmin' ? 'Quyền thực = trần công ty ∩ quyền được cấp. Admin phụ cấp quyền cho nhân viên trong phạm vi các quyền này.'
-                  : 'Quyền thực = trần công ty ∩ quyền được cấp. Tab chỉ ghi tên = đủ mọi thao tác và mọi mục.'}</p></div>
-              {accMods.map(m => (
-                <div key={m.key} className="qsa-ud-grp">
-                  <span className="qsa-ud-gt">{m.label}</span>
-                  <div className="qsa-ud-chips">
-                    {m.tabs.filter(t => acc.eff[m.key][t.key]).map(t => {
-                      const a = acc.eff[m.key][t.key]
-                      const all = a.length === t.actions.length
-                      const ci = countItems(acc.eff, acc.cat, m.key, t.key)
-                      const tip = [a.map(x => actLbl[x] || x).join(', '), ci.hidden ? 'Ẩn: ' + ci.hiddenLabels.join(', ') : '',
-                        ci.readonly ? 'Chỉ xem: ' + ci.readonlyLabels.join(', ') : ''].filter(Boolean).join('\n')
-                      return <span key={t.key} className="qsa-ud-chip on" title={tip}>
-                        <QsIcon name="check" size={10} />{t.label}{all ? null : <i>· {a.map(x => actLbl[x] || x).join(', ')}</i>}
-                        {ci.hidden ? <i className="hid">· ẩn {ci.hidden} mục</i> : null}{ci.readonly ? <i className="hid">· {ci.readonly} mục chỉ xem</i> : null}</span>
-                    })}
-                  </div>
-                </div>
-              ))}
-              {accNone.length ? (
-                <div className="qsa-ud-grp">
-                  <span className="qsa-ud-gt">Chưa có quyền</span>
-                  <div className="qsa-ud-chips">{accNone.map(m => <span key={m.key} className="qsa-ud-chip">{m.label}</span>)}</div>
-                </div>
-              ) : null}
-            </>
-          ) : (
+          {acc ? <UserAccessView acc={acc} role={u.role} /> : (
           <div className="qsco-sec-h"><h4>Quyền truy cập {full ? <span className="qsa-ud-cnt">Toàn quyền</span> : <span className="qsa-ud-cnt">{p.length} quyền</span>}</h4>
             <p>{full ? roleLbl_(u) + ' dùng được mọi trang và tính năng của công ty.' : 'Quyền đã cấp có dấu ✓; quyền chưa cấp hiện mờ.'}</p></div>
           )}
@@ -124,6 +91,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
               <div className="qsa-ud-chips">{extra.map(k => <span key={k} className="qsa-ud-chip on"><QsIcon name="check" size={10} />{SUB_LBL[k] || k}</span>)}</div>
             </div>
           ) : null}
+          {u.role !== 'super' ? <UserNccAssign u={u} /> : null}
         </section>
       </div>
 
@@ -138,7 +106,7 @@ export default function UserDetail({ u, approved, ctName, apt, aptKnown, canAppo
         <button type="button" className="qsa-btn ghost sm danger" onClick={act(() => onDelete(u))}><QsIcon name="trash" size={13} /> Xóa</button>
         <span className="qsco-f-sp" />
         <button type="button" className="qsa-btn ghost sm" onClick={act(() => onToggle(u.id, !u.active))}>{u.active ? 'Khóa' : 'Mở khóa'}</button>
-        <button type="button" className="qsa-btn ghost sm" onClick={act(() => onResetPw(u.id))}>Đặt MK</button>
+        <button type="button" className="qsa-btn ghost sm" onClick={act(() => onResetPw(u.id, u.username))}>Đặt MK</button>
         {canAppoint ? <button type="button" className="qsa-btn ghost sm" onClick={act(() => onAppoint(u))}>Bổ nhiệm</button> : null}
         <button type="button" className="qsa-btn blue" onClick={act(() => onEdit(u))}><QsIcon name="edit" size={14} /> Sửa</button>
       </div>

@@ -86,6 +86,8 @@ type Service struct {
 	brands BrandRepository // mức xem theo thương hiệu (supplier.go); nil = không giới hạn theo thương hiệu
 	roles  RoleRepository  // vai trò tự tạo (roles.go); nil = không có vai trò nào
 	shares ShareRepository // chia sẻ dữ liệu của công ty chính (dezon_share.go); nil = không chia sẻ gì
+	// cmods: đọc lô cho cột Phân hệ (service_company_modules.go); nil = không đọc được
+	cmods  CompanyModulesRepository
 	now    func() string
 	scopes contracts.LeadScopeManager    // N25: phạm vi khách hàng Kinh doanh (sales); nil = không kiểm
 	ctypes contracts.CompanyTypeChecker  // loại công ty tự thêm (settings, roles.go); nil = chỉ nhận loại có sẵn
@@ -154,7 +156,11 @@ func New(d Deps) *Service {
 			shares = &pgRepo{db: d.DB}
 		}
 	}
-	return &Service{repo: repo, owners: owners, brands: brands, roles: roles, shares: shares, now: jsval.NowISO}
+	cmods, _ := repo.(CompanyModulesRepository)
+	if cmods == nil && d.DB != nil {
+		cmods = &pgRepo{db: d.DB}
+	}
+	return &Service{repo: repo, owners: owners, brands: brands, roles: roles, shares: shares, cmods: cmods, now: jsval.NowISO}
 }
 
 // ---------- tính quyền thực ----------

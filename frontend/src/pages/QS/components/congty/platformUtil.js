@@ -1,7 +1,9 @@
 import { CT_FEATURES } from '../admin/adminUtil'
+import { expandGrants, legacyCompanySet } from '../admin/accessUtil'
 import { ctType } from '../../lib/companyTypes'
 import * as api from '../../api/qsApi'
 import { qsToast, qsAsk } from '../common/dialogs'
+import { saveSysDefault, getSysDefaults } from '../../../../services/systemDefaultsService'
 
 /* Cấp hệ thống "Quản trị Dezon Pro" (PlatformCard): hằng và hàm thuần dùng chung */
 
@@ -88,6 +90,25 @@ export function patchTypeNc(nc, loai, patch) {
   return Object.keys(v).length ? v : null
 }
 
+/* Tập quyền hiệu lực của công ty mới loại loai: own = có trần riêng (expandGrants trần riêng), không thì quyền mặc định chung (phân hệ của gói) */
+export function typeQuyenAcc(sys, loai, cat) {
+  if (hasTypeQuyen(sys, loai)) return { own: true, acc: expandGrants(newCompanyQuyen(sys, loai), cat) }
+  return { own: false, acc: legacyCompanySet(newCompanyPkg(sys, loai).tinhNang, cat) }
+}
+
+/* newCompany sau khi đặt trần quyền riêng của loai (g = grants; null = bỏ trần riêng, loại dùng quyền mặc định chung);
+   bỏ khoá trần quyền chung cũ (newCompany.quyen) và danh sách phân hệ riêng cũ của loại */
+export function withTypeQuyen(nc, loai, g) {
+  const v0 = { ...(isObj(nc) ? nc : {}) }
+  delete v0.quyen
+  return patchTypeNc(v0, loai, { ...dropTypeFeat(v0, loai), quyen: g || undefined })
+}
+
+/* Bỏ trần quyền riêng của loai: công ty mới loại này dùng quyền mặc định chung; công ty đang có không đổi. Lỗi ném ra */
+export async function clearTypeQuyen(loai) {
+  await saveSysDefault('newCompany', withTypeQuyen(getSysDefaults().newCompany, loai, null))
+}
+
 /* Bản đang lưu của theoLoai[loai] (object, có thể rỗng) */
 function typeNc(nc, loai) { const tl = isObj(nc) && isObj(nc.theoLoai) ? nc.theoLoai : {}; return isObj(tl[loai]) ? tl[loai] : {} }
 
@@ -109,10 +130,26 @@ export function roleTypesShort(r) {
   return !n.length ? 'Mọi loại' : n[0] + (n.length > 1 ? ' +' + (n.length - 1) : '')
 }
 
-/* Hỏi mật khẩu mới rồi đặt lại cho tài khoản u (ct: công ty của tài khoản, dùng ở thẻ Tài khoản nhà cung cấp) */
+/* Câu lỗi khi máy chủ không trả câu tiếng Việt (chỉ có mã HTTP) */
+const pwErr = e => {
+  const m = (e && e.message) || ''
+  return !m || /^HTTP \d+$/.test(m) ? 'Máy chủ không đặt được mật khẩu' + (m ? ' (' + m + ')' : '') + '. Vui lòng thử lại.' : m
+}
+
+/* Hỏi mật khẩu mới (gõ 2 lần) rồi đặt lại cho tài khoản u = {id, username} (ct: công ty của tài khoản, super gửi x-view-company).
+   Kiểm độ dài, khớp và lỗi máy chủ ngay trong hộp; hộp chỉ đóng khi máy chủ đã đặt xong */
 export async function resetPwAsk(u, ct) {
-  const np = await qsAsk({ title: 'Đặt lại mật khẩu', note: 'Tài khoản ' + u.username, label: 'Mật khẩu mới (≥4 ký tự)', type: 'password', confirmText: 'Đặt lại' })
-  if (!np) return
-  if (String(np).length < 4) { qsToast('Mật khẩu phải từ 4 ký tự'); return }
-  api.adminSetPassword(u.id, np, undefined, ct).then(() => qsToast('Đã đặt lại mật khẩu của ' + u.username), e => qsToast('Lỗi: ' + e.message))
+  const name = (u && u.username) || ''
+  const ok = await qsAsk({
+    title: 'Đặt lại mật khẩu',
+    note: name ? 'Tài khoản ' + name : '',
+    fields: [
+      { key: 'pw', label: 'Mật khẩu mới (≥4 ký tự)', type: 'password' },
+      { key: 'pw2', label: 'Nhập lại mật khẩu mới', type: 'password' },
+    ],
+    confirmText: 'Đặt lại',
+    check: v => (v.pw.length < 4 ? 'Mật khẩu phải từ 4 ký tự.' : v.pw !== v.pw2 ? 'Hai lần nhập mật khẩu không khớp.' : ''),
+    submit: v => api.adminSetPassword(u.id, v.pw, undefined, ct).catch(e => { throw new Error(pwErr(e)) }),
+  })
+  if (ok) qsToast(name ? 'Đã đặt lại mật khẩu của ' + name : 'Đã đặt lại mật khẩu')
 }

@@ -92,13 +92,19 @@ func (f *shareFake) AssignUsers(_ context.Context, uids []string) ([]*omap.Map, 
 	}
 	return out, nil
 }
-func (f *shareFake) SaveAssign(_ context.Context, ct, uid string, names []string, by, at string) error {
+func (f *shareFake) SaveAssign(_ context.Context, ct, uid string, names []string, brands map[string][]string, by, at string) error {
 	if f.assignErr != nil {
 		return f.assignErr
 	}
 	f.chiDinh(ct, uid, names...)
-	f.assign[uid].Set("cap_nhat_boi", by).Set("cap_nhat_luc", at)
+	f.assign[uid].Set("cap_nhat_boi", by).Set("cap_nhat_luc", at).Set("thuong_hieu_ncc", brandsOut(names, brands))
 	return nil
+}
+
+// chiDinhHieu: như chiDinh, kèm cột thuong_hieu_ncc (tên nhà cung cấp -> thương hiệu) đặt thẳng.
+func (f *shareFake) chiDinhHieu(ct, uid string, brands *omap.Map, names ...string) {
+	f.chiDinh(ct, uid, names...)
+	f.assign[uid].Set("thuong_hieu_ncc", brands)
 }
 func (f *shareFake) DeleteAssign(_ context.Context, uid string) error {
 	if f.assignErr != nil {

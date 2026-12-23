@@ -20,6 +20,7 @@ export const CT_TYPES = []
 let ver = 0
 let them = []
 let sua = {}
+let nhomThem = []   // nhóm super tự thêm [{key, ten}] (hộp Tạo quyền mới); nằm sau nhóm có sẵn trong CT_GROUPS
 const subs = new Set()
 
 /* Tên / nhóm mặc định của loại có sẵn; null = không phải loại có sẵn */
@@ -41,14 +42,17 @@ function cleanSua(s) {
     const b = baseType(k), v = s[k]
     if (!b || !isObj(v)) return
     const ten = String(v.ten || '').trim().replace(/\s+/g, ' ') || b.ten
-    const nhom = BASE.some(g => g.key === v.nhom) ? v.nhom : b.nhom
+    const nhom = CT_GROUPS.some(g => g.key === v.nhom) ? v.nhom : b.nhom
     if (ten !== b.ten || nhom !== b.nhom) out[k] = { ten, nhom }
   })
   return out
 }
 
-/* Dựng lại CT_GROUPS / CT_TYPES: loại có sẵn (áp sua: đổi tên, chuyển nhóm, vẫn custom:false) rồi loại tự thêm */
-function rebuild(list, s) {
+/* Dựng lại CT_GROUPS / CT_TYPES: nhóm có sẵn rồi nhóm tự thêm; loại có sẵn (áp sua: đổi tên, chuyển nhóm, vẫn custom:false) rồi loại tự thêm */
+function rebuild(list, s, groups) {
+  nhomThem = Array.isArray(groups) ? groups.filter(g => g && g.key && g.ten && !BASE.some(b => b.key === g.key)).map(g => ({ key: g.key, ten: g.ten })) : []
+  CT_GROUPS.length = BASE.length
+  nhomThem.forEach(g => CT_GROUPS.push({ key: g.key, ten: g.ten, items: [], custom: true }))
   them = Array.isArray(list) ? list.filter(t => t && t.key && t.ten) : []
   sua = cleanSua(s)
   CT_GROUPS.forEach(g => { g.items.length = 0 })
@@ -76,20 +80,25 @@ export const customTypes = () => them
 /* Loại có sẵn đang bị đổi tên / nhóm: {khoá: {ten, nhom}} */
 export const typeOverrides = () => sua
 
+/* Nhóm super tự thêm: [{key, ten}] */
+export const customGroups = () => nhomThem
+
 let inflight = null
 export function loadCompanyTypes(force) {
   if (!apiConfigured()) return Promise.resolve(CT_TYPES)
   if (inflight && !force) return inflight
   inflight = request('GET', '/company-types', { noLog: true })
-    .then(r => { if (r && Array.isArray(r.them)) rebuild(r.them, r.sua); return CT_TYPES }, () => { inflight = null; return CT_TYPES })
+    .then(r => { if (r && Array.isArray(r.them)) rebuild(r.them, r.sua, Array.isArray(r.groups) ? r.groups.filter(g => g && g.custom) : []); return CT_TYPES }, () => { inflight = null; return CT_TYPES })
   return inflight
 }
 
-/* Chỉ super: lưu mục companyTypes (luôn ghi đủ them + sua để không mất phần kia), null khi cả hai rỗng, rồi nạp lại danh sách */
-export async function saveCompanyTypes(nextThem, nextSua) {
+/* Chỉ super: lưu mục companyTypes (luôn ghi đủ them + sua + nhomThem để không mất phần khác; thiếu nextNhom = giữ nhóm tự thêm đang có),
+   null khi cả ba rỗng, rồi nạp lại danh sách. Máy chủ bỏ nhóm tự thêm không còn loại nào */
+export async function saveCompanyTypes(nextThem, nextSua, nextNhom) {
   const t = Array.isArray(nextThem) ? nextThem : []
+  const g = Array.isArray(nextNhom) ? nextNhom : nhomThem
   const s = cleanSua(nextSua)
-  const v = !t.length && !Object.keys(s).length ? null : { them: t, sua: s }
+  const v = !t.length && !Object.keys(s).length && !g.length ? null : { them: t, sua: s, nhomThem: g }
   await saveSysDefault('companyTypes', v)
   return loadCompanyTypes(true)
 }
@@ -103,12 +112,22 @@ export function useCompanyTypes() {
   return useSyncExternalStore(subscribe, getVer, getVer)
 }
 
+const slug = ten => String(ten || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30)
+
 /* Khoá cho hạng mục mới từ tên: bỏ dấu, chữ thường, gạch ngang, tiền tố x-, không trùng khoá đang có */
 export function newTypeKey(ten) {
-  const b = 'x-' + (String(ten || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'loai')
+  const b = 'x-' + (slug(ten) || 'loai')
   let k = b, i = 2
   while (CT_TYPES.some(t => t.key === k)) k = b + '-' + i++
+  return k
+}
+
+/* Khoá cho nhóm mới từ tên: như newTypeKey, tiền tố g-, không trùng nhóm đang có */
+export function newGroupKey(ten) {
+  const b = 'g-' + (slug(ten) || 'nhom')
+  let k = b, i = 2
+  while (CT_GROUPS.some(g => g.key === k)) k = b + '-' + i++
   return k
 }
 

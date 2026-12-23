@@ -5,6 +5,7 @@ import QsIcon from '../common/QsIcon'
 import AdmDlg from '../admin/AdmDlg'
 import { slugMa, maCamErr } from './CongTyForm'
 import { EMAIL_RE, unHead, unFull } from './PlaceUserDlg'
+import { brandsOf, pruneBrands, withBrands } from '../../lib/supplierAssign'
 import SupplierPick, { sameNames, useSupplierOptions } from './SupplierPick'
 
 // như máy chủ (companies.sdtSai): chỉ số và + ( ) . - khoảng trắng, ít nhất 9 chữ số
@@ -23,15 +24,17 @@ export default function SupplierAccountDlg({ onClose, onCreated, onImport, openi
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [err, setErr] = useState('')
-  const [made, setMade] = useState(null)   // {company, user, nhaCungCap, soChiDinh} sau khi tạo xong = bước 2
+  const [made, setMade] = useState(null)   // {company, user, nhaCungCap, soChiDinh, thuongHieuNcc} sau khi tạo xong = bước 2
   const opts = useSupplierOptions()
   const [pick, setPick] = useState(null)   // nhà cung cấp ở kho Dezon người dùng tự chọn; null = chưa đụng tới, theo gợi ý từ tên
+  const [thPick, setThPick] = useState({})   // giới hạn thương hiệu {"<nhà cung cấp>": ["<thương hiệu>"]}; thiếu khoá = mọi thương hiệu
   const sending = useRef(false)
   const madeAt = useRef(0)
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
 
   const ten = f.ten.trim()
   const chon = pick || sameNames(opts.list, ten)
+  const brands = pruneBrands(thPick, chon)
   // chuẩn hoá hai lần: cắt 32 ký tự có thể để lại dấu '-' ở cuối, máy chủ chuẩn hoá mã gửi lên lần nữa sẽ bỏ dấu đó nên đuôi tên đăng nhập lệch mã
   const ma = slugMa(slugMa(maGo === null ? ten : maGo))
   const full = unFull(f.username, ma).toLowerCase()
@@ -44,7 +47,7 @@ export default function SupplierAccountDlg({ onClose, onCreated, onImport, openi
     email: em && !EMAIL_RE.test(em) ? 'Email không hợp lệ' : '',
     sdt: sdt && sdtSai(sdt) ? 'Số điện thoại không hợp lệ' : '',
   }
-  const dirty = !!(ten || maGo || f.hoTen.trim() || em || sdt || f.pw || pick || f.username.trim() !== USER0)
+  const dirty = !!(ten || maGo || f.hoTen.trim() || em || sdt || f.pw || pick || Object.keys(thPick).length || f.username.trim() !== USER0)
 
   async function close() {
     if (sending.current) return
@@ -59,9 +62,9 @@ export default function SupplierAccountDlg({ onClose, onCreated, onImport, openi
     sending.current = true
     setBusy(true)
     try {
-      const r = await api.createSupplierAccount({ ten, ma, username: full, hoTen: f.hoTen.trim(), email: em, sdt, password: f.pw, ...(chon.length ? { nhaCungCap: chon } : {}) })
+      const r = await api.createSupplierAccount({ ten, ma, username: full, hoTen: f.hoTen.trim(), email: em, sdt, password: f.pw, ...(chon.length ? { nhaCungCap: chon } : {}), ...(chon.length && Object.keys(brands).length ? { thuongHieuNcc: brands } : {}) })
       madeAt.current = Date.now()
-      setMade({ company: r.company, user: r.user || {}, nhaCungCap: r.nhaCungCap || [], soChiDinh: Number(r.soChiDinh) || 0 })
+      setMade({ company: r.company, user: r.user || {}, nhaCungCap: r.nhaCungCap || [], soChiDinh: Number(r.soChiDinh) || 0, thuongHieuNcc: brandsOf(r) })
       set('pw', '')
       onCreated(r.company.id)
     } catch (e) { setErr(e.message) }
@@ -104,7 +107,7 @@ export default function SupplierAccountDlg({ onClose, onCreated, onImport, openi
               <span><i>Nhà cung cấp</i><b>{made.company.ten}</b></span>
               <span><i>Mã</i><b>{made.company.ma}</b></span>
               <span><i>Tên đăng nhập</i><b>{made.user.username}</b></span>
-              {made.nhaCungCap.length ? <span><i>Chỉ định trong kho Dezon</i><b>{made.nhaCungCap.join(', ')}</b></span> : null}
+              {made.nhaCungCap.length ? <span><i>Chỉ định trong kho Dezon</i><b>{withBrands(made.nhaCungCap, made.thuongHieuNcc).join(', ')}</b></span> : null}
             </div>
           </section>
         ) : (
@@ -142,7 +145,7 @@ export default function SupplierAccountDlg({ onClose, onCreated, onImport, openi
               </div>
               <div className="qsco-f wide qsco-sa-sp">
                 <label><span>Sản phẩm có sẵn chỉ định cho tài khoản này</span><i className="qsco-fhint">Có thể để trống</i></label>
-                <SupplierPick opts={opts} value={chon} onChange={setPick} ten={ten} cho="tài khoản vừa tạo" suggested={!pick} disabled={busy}
+                <SupplierPick opts={opts} value={chon} onChange={setPick} brands={brands} onBrands={setThPick} ten={ten} cho="tài khoản vừa tạo" suggested={!pick && !Object.keys(thPick).length} disabled={busy}
                   failNote="Vẫn tạo được tài khoản, chỉ định sau bằng nút Chỉ định cạnh tài khoản" />
               </div>
               <div className="qsco-f">

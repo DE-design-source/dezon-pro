@@ -123,6 +123,9 @@
 > được chỉ định cho TỪNG TÀI KHOẢN của công ty nhà cung cấp, thay `dezon_shares.own_suppliers` (0102, theo cả công ty). Migration chép danh sách đang có
 > của mỗi công ty sang mọi tài khoản của công ty đó (trừ super); cột `own_suppliers` giữ nguyên dữ liệu nhưng server không đọc, không ghi nữa, bỏ ở lần
 > phát hành sau. Tối đa 1 dòng / tài khoản, xoá công ty / tài khoản thì xoá theo (CASCADE); không có dòng = không được chỉ định. Production chưa chạy.
+> Cập nhật 2026-12-22 (0105, N65): cột mới `user_dezon_suppliers.supplier_brands` (`thuong_hieu_ncc`) jsonb not null mặc định `'{}'`, CHECK
+> `ck_user_dezon_suppliers_supplier_brands` (`jsonb_typeof = 'object'`) - giới hạn thương hiệu theo từng nhà cung cấp được chỉ định. Dữ liệu cũ `{}` =
+> không giới hạn (như trước). Đã chạy trên `qspro_en2`, `qspro_gotest`; production chưa chạy.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -419,6 +422,12 @@ Nhà cung cấp trong kho công ty chính được chỉ định cho 1 tài kho�
 `products.supplier_name` thuộc `supplier_names`, tài khoản khác cùng công ty không thấy theo. Chỉ super đặt
 (`PUT /api/v1/supplier-accounts/:id/accounts/:userId/suppliers`, module companies gọi `contracts.SupplierAssigner` của access); module khác đọc qua
 `contracts.DezonShareReader` (`OwnNcc`). Không có dòng = không được chỉ định; dòng của công ty cũ (tài khoản đã chuyển công ty) bị bỏ qua.
+`supplier_brands` (migration 0105, N65): `{"<tên nhà cung cấp như trong supplier_names>": ["<thương hiệu>", ...]}`. Nhà cung cấp không có khoá
+(hoặc danh sách rỗng) = mọi thương hiệu của nhà cung cấp đó, kể cả thương hiệu mới sau này; có khoá = chỉ sản phẩm có `products.brand` trong danh sách
+(so không phân biệt hoa thường / khoảng trắng), sản phẩm không ghi thương hiệu của nhà cung cấp đó không thuộc phần chỉ định. Module khác đọc qua
+`contracts.DezonShare.OwnNccBrands` / `OwnProductOf`. Chọn đủ mọi thương hiệu thì server không lưu khoá.
+
+- CHECK `ck_user_dezon_suppliers_supplier_brands`: `jsonb_typeof(supplier_brands) = 'object'`
 
 - FK `fk_user_dezon_suppliers_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
 - FK `fk_user_dezon_suppliers_user_id`: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -434,6 +443,7 @@ Nhà cung cấp trong kho công ty chính được chỉ định cho 1 tài kho�
 | `supplier_names` | text[] | không | '{}'::text[] |
 | `updated_by` | text | có |  |
 | `updated_at` | timestamp with time zone | không | now() |
+| `supplier_brands` | jsonb | không | '{}'::jsonb |
 
 ### `dezon_reviews` (`duyet_dezon`)
 

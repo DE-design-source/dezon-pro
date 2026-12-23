@@ -13,8 +13,6 @@ import CongTyMatrix, { NONE, tenOf, ctStatus, ctUser } from './CongTyMatrix'
 import CompanyUsers from '../admin/CompanyUsers'
 import RoleDlg from './RoleDlg'
 import PlatformCard from './PlatformCard'
-import SupplierAccounts from './SupplierAccounts'
-import { resetPwAsk } from './platformUtil'
 import { roleFits } from './platformUtil'
 import PlaceUserDlg from './PlaceUserDlg'
 import ReportCard from './ReportCard'
@@ -22,6 +20,7 @@ import ExpiryCard from './ExpiryCard'
 import ErrorBoundary from '../common/ErrorBoundary'
 import LarkChannelsCard from './LarkChannelsCard'
 import TypeTag from './TypeTag'
+import { useCtEdit, CtEditRow } from './CtEdit'
 import { CT_GROUPS, ctType, useCompanyTypes } from '../../lib/companyTypes'
 import { CT_FEATURES, ROLE_LBL, ngayConLai } from '../admin/adminUtil'
 import '../admin/admin.css'
@@ -56,10 +55,23 @@ export default function CongTyTab({ view = 'companies' }) {
   const [sub, setSub] = useState('info')   // mục đang mở ở trang công ty: info | pq
   const [flt, setFlt] = useState('')       // lọc theo phân loại ở danh sách công ty (giữ qua lần tải lại)
 
+  /* Phân hệ theo phân quyền (cột Phân hệ, thẻ công ty): tải cùng lúc với danh sách công ty, tải lại khi danh sách tải lại.
+     Đang có dữ liệu thì giữ tới khi có bản mới; modsN bỏ kết quả của lượt cũ về trễ. Lỗi: dòng / thẻ quay về đếm gói tinhNang */
+  const [mods, setMods] = useState({ phase: 'loading', modules: [], by: {} })
+  const modsN = useRef(0)
+  const loadMods = signal => {
+    if (signal && signal.aborted) return   // lượt tải lặng chen vào lúc đang tải lại cả danh sách: không giành lượt của lượt chính
+    const n = ++modsN.current
+    setMods(m => (m.phase === 'ready' ? m : { phase: 'loading', modules: [], by: {} }))
+    api.getCompanyModules(signal).then(r => { if (n === modsN.current) setMods(modsFrom(r)) },
+      e => { if (n === modsN.current && !isAbort(e)) setMods({ phase: 'error', modules: [], by: {} }) })
+  }
+
   // loadN tăng mỗi lần tải đủ danh sách (bảng vai trò x công ty tải lại hết); tải lặng sau kéo thả chỉ thay list, giữ loadN
   useEffect(() => {
     if (!vis || !isSuper) return undefined
     const ac = new AbortController()
+    loadMods(ac.signal)
     setSt(s => ({ ...s, phase: 'loading', err: '' }))
     api.listCongTy(ac.signal).then(list => { setSt(s => ({ phase: 'ready', list: list || [], err: '', loadN: (s.loadN || 0) + 1 })); viewAsCtFromList_(list) },
       e => { if (!isAbort(e)) setSt({ phase: 'error', list: [], err: e.message }) })
@@ -67,9 +79,16 @@ export default function CongTyTab({ view = 'companies' }) {
   }, [seq, reloadN, isSuper])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const reload = () => setReloadN(n => n + 1)
-  // Cập nhật số người dùng của các công ty sau khi chuyển / tạo tài khoản, không vẽ lại cả bảng
-  const reloadListQuiet = () => {
+  /* Sửa bảng (CtEdit.jsx) vừa lưu: áp ngay bản máy chủ trả về vào danh sách rồi tải lặng (không đưa bảng về trạng thái đang tải) */
+  const edited = objs => {
+    setSt(s => ({ ...s, list: (s.list || []).map(x => { const o = objs.filter(y => String(y.id) === String(x.id))[0]; return o ? { ...x, ...o } : x }) }))
+    reloadListQuiet(false)
+  }
+  /* Cập nhật số người dùng của các công ty sau khi chuyển / tạo tài khoản, không vẽ lại cả bảng.
+     withMods: tải lại cả phân hệ, chỉ khi thao tác có thể đổi trần quyền (vừa tạo công ty); chuyển / thêm tài khoản thì không */
+  const reloadListQuiet = withMods => {
     const sig = usersAc.current && usersAc.current.signal
+    if (withMods) loadMods(sig)
     api.listCongTy(sig).then(list => { setSt(s => (s.phase === 'ready' ? { ...s, list: list || [] } : s)); viewAsCtFromList_(list) },
       e => { if (!isAbort(e)) qsToast('Không tải lại được danh sách công ty: ' + e.message) })
   }
@@ -208,8 +227,6 @@ export default function CongTyTab({ view = 'companies' }) {
   const pf = {
     roles, onRole: (r, preset) => setRoleDlg({ role: r, preset: preset || null }),
     onRetryRoles: () => loadRoles(curSig()), onRolesChanged: () => loadRoles(curSig(), true),
-    // thẻ Tài khoản nhà cung cấp vừa tạo công ty / khoá tài khoản: tải lặng danh sách công ty và tài khoản của công ty đó
-    onCompaniesChanged: id => { reloadListQuiet(); if (id) loadUsers(id, curSig(), true) },
   }
   const plat = view === 'platform'
   const lark = view === 'lark'
@@ -225,19 +242,14 @@ export default function CongTyTab({ view = 'companies' }) {
         ) : null}
       </div>
       <div style={plat || lark ? HIDE : undefined}>
-        {showList ? <ListView list={st.list} viewAs={viewAs} onCreate={() => setForm({ c: null })} onReload={reload}
+        {showList ? <ListView list={st.list} mods={mods} viewAs={viewAs} canEdit={isSuper} onEdited={edited} onCreate={() => setForm({ c: null })} onReload={reload}
           mx={mx} openId={selId} setOpenId={setSelId} sub={sub} setSub={setSub} flt={flt} setFlt={setFlt}
           noneSeq={seq + reloadN} onNoneChanged={noneChanged}
           onView={ctViewAs} onEdit={(c, tab) => setForm({ c, tab })} onDelete={ctDelete} /> : (
           <div className="qsa-hd"><h2>Quản lý công ty</h2></div>
         )}
         {showList ? null : <div className="qsa-empty" style={{ padding: 26 }}>{st.phase === 'error' ? st.err : 'Đang tải…'}</div>}
-        {/* MarkUp 2026-12-22: Tài khoản nhà cung cấp chuyển từ Quản trị Dezon Pro sang đây, dưới danh sách công ty (chỉ super, ẩn khi đang mở một công ty) */}
-        {isSuper ? (
-          <section className="qsco-pf qsco-pf-sup" style={selId == null ? undefined : HIDE}>
-            <SupplierAccounts open={!plat && !lark && selId == null} companies={st.list} onResetPw={resetPwAsk} onCompaniesChanged={pf.onCompaniesChanged} />
-          </section>
-        ) : null}
+        {/* 2026-12-22: bỏ thẻ Tài khoản nhà cung cấp khỏi trang này; chỉ định sản phẩm cho tài khoản làm ở QS (trang nhà cung cấp > Chỉ định) */}
       </div>
       {/* Mục riêng "Báo cáo & Lark" của Cài đặt (view="lark"): luôn mount, chỉ ẩn, nên giữ kết quả chạy thử khi đổi mục */}
       <div style={lark ? undefined : HIDE}>
@@ -268,8 +280,9 @@ const fltHit = (flt, c) => {
 /* Luồng Quản lý công ty (MarkUp 2026-12-15): chọn công ty trước (danh sách dạng bảng như Danh sách dự án, có lọc theo phân loại) -> trang công ty (Thông tin)
    -> trang Phân quyền (vai trò x tài khoản của riêng công ty đó). openId = id công ty đang mở | NONE (trang Chưa thuộc công ty) | null.
    openId, sub giữ ở CongTyTab để danh sách tải lại (sau Sửa, chuyển tài khoản) không đưa về danh sách. */
-function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneSeq, onNoneChanged, onCreate, onReload, onView, onEdit, onDelete }) {
+function ListView({ list, mods, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneSeq, onNoneChanged, canEdit, onEdited, onCreate, onReload, onView, onEdit, onDelete }) {
   const [q, setQ] = useState('')   // tìm trong danh sách công ty (tên, mã, email, điện thoại, khách hàng, người phụ trách)
+  const ed = useCtEdit(list, onEdited)   // chế độ "Sửa bảng" (CtEdit.jsx)
   const [busy, setBusy] = useState({})   // công ty đang gửi Duyệt / Từ chối: {[id]: true}
   /* Duyệt / từ chối đăng ký (công ty trangThaiDk = pending): hỏi lại, gửi, báo, tải lại danh sách; khoá nút khi đang gửi */
   async function xetDuyet(c, duyet) {
@@ -292,12 +305,15 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneS
   if (openId === NONE) return <NonePage n={mx.unassigned.phase === 'ready' ? mx.unassigned.list.length : null} seq={noneSeq} onChanged={onNoneChanged} onBack={() => setOpenId(null)} />
   const shown = list.filter(c => fltHit(flt, c))
   const open = list.filter(c => String(c.id) === String(openId))[0] || null
-  if (open) return <CtPage c={open} mx={mx} sub={sub} setSub={setSub} onBack={() => setOpenId(null)} onView={() => onView(open.id)} onEdit={tab => onEdit(open, tab)} onDelete={() => onDelete(open)} />
+  if (open) return <CtPage c={open} mods={mods} mx={mx} sub={sub} setSub={setSub} onBack={() => setOpenId(null)} onView={() => onView(open.id)} onEdit={tab => onEdit(open, tab)} onDelete={() => onDelete(open)} />
   const n = key => list.filter(c => fltHit(key, c)).length
   const grpOn = flt.indexOf('g:') === 0 ? flt.slice(2) : flt.indexOf('t:') === 0 ? ctType(flt.slice(2)).group : ''
   const grp = CT_GROUPS.filter(g => g.key === grpOn)[0] || null
   const qn = qbNorm_(q.trim())
-  const rows = qn ? shown.filter(c => qbNorm_([c.ten, c.ma, c.email, c.sdt, c.khachHang, c.nguoiPhuTrachTen, c.nguoiPhuTrach].join(' ')).indexOf(qn) >= 0) : shown
+  const hit = c => !qn || qbNorm_([c.ten, c.ma, c.email, c.sdt, c.khachHang, c.nguoiPhuTrachTen, c.nguoiPhuTrach].join(' ')).indexOf(qn) >= 0
+  // Đang sửa bảng: dòng có bản nháp / lỗi luôn hiện dù bộ lọc, ô tìm không khớp (Lưu gửi cả các dòng đó)
+  const rows = list.filter(c => (fltHit(flt, c) && hit(c)) || ed.keep(c))
+  const anDoi = rows.filter(c => ed.keep(c) && !(fltHit(flt, c) && hit(c))).length
   const nCho = list.filter(isPending).length
   // ---- thống kê nhanh (theo bộ lọc đang chọn) ----
   let dangHD = 0, sapHet = 0, tongUser = 0
@@ -310,8 +326,9 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneS
   return (
     <>
       <div className="qsa-hd">
-        <h2>Quản lý công ty</h2><span className="qsa-count">{list.length}</span>
-        <span className="qsa-hd-note">Chọn công ty để xem thông tin và phân quyền.</span>
+        <h2>Quản lý công ty</h2>
+        {/* <span className="qsa-count">{list.length}</span>
+        <span className="qsa-hd-note">Chọn công ty để xem thông tin và phân quyền.</span> */}
         <span className="qsa-sp" />
         <NoneBtn un={mx.unassigned} onOpen={() => setOpenId(NONE)} onRetry={mx.onRetryUnassigned} />
         <button type="button" className="qsa-btn blue sm" onClick={onCreate}><QsIcon name="plus" size={14} /> Tạo công ty</button>
@@ -350,19 +367,30 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneS
       ) : !list.length ? (
         <div className="qsa-empty" style={{ padding: 40, textAlign: 'center' }}>Chưa có công ty nào. Bấm <b>Tạo công ty</b> để bắt đầu.</div>
       ) : null}
-      {shown.length || !flt ? (
+      {shown.length || !flt || ed.on ? (
         <div className="qsco-tb">
           <div className="qsco-tb-hd">
             <span className="qsco-tb-ic"><QsIcon name="building" size={16} /></span>
             <b>Danh sách công ty</b>
-            <span className="qsco-tb-n">{rows.length}{q.trim() ? ' / ' + shown.length : ''}</span>
+            <span className="qsco-tb-n">{rows.length}{q.trim() || anDoi ? ' / ' + shown.length : ''}</span>
             <span className="qsa-sp" />
             <label className="qsco-tb-q">
               <QsIcon name="search" size={14} />
               <input value={q} placeholder="Tìm tên, mã, khách hàng, phụ trách…" aria-label="Tìm công ty" onChange={e => setQ(e.target.value)} />
               {q ? <button type="button" title="Xoá ô tìm" aria-label="Xoá ô tìm" onClick={() => setQ('')}><QsIcon name="x" size={12} /></button> : null}
             </label>
+            {canEdit && !ed.on ? (
+              <button type="button" className="qsa-btn sm" title="Sửa tên, khách hàng, người phụ trách, phân loại, hạn dùng ngay trên bảng" onClick={ed.start}>
+                <QsIcon name="edit" size={14} /> Sửa bảng</button>
+            ) : null}
+            {canEdit && ed.on ? <>
+              <span className="qsco-er-n">{ed.n ? ed.n + ' công ty đã sửa' : 'Chưa sửa ô nào'}</span>
+              <button type="button" className="qsa-btn sm" disabled={ed.saving} onClick={ed.stop}>Huỷ</button>
+              <button type="button" className="qsa-btn sm blue" disabled={ed.saving || !ed.n} onClick={ed.save}>{ed.saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+            </> : null}
           </div>
+          {canEdit && ed.on ? <div className="qsco-er-note">Đang sửa trên bảng: Tên, Khách hàng, Người phụ trách, Phân loại, Hạn dùng. Mã, gói sử dụng, phân quyền: bấm Huỷ rồi Mở công ty.
+            {anDoi ? ' ' + anDoi + ' dòng đã sửa không khớp bộ lọc vẫn được giữ trên bảng.' : ''}</div> : null}
           <div className="qsco-tb-body">
             <div className="qsco-rows" aria-label="Danh sách công ty">
               <div className="qsco-row qsco-th">
@@ -376,8 +404,10 @@ function ListView({ list, mx, openId, setOpenId, sub, setSub, flt, setFlt, noneS
                 <span>Ngày tạo</span>
                 <span className="r">Thao tác</span>
               </div>
-              {rows.map(c => <CtRow key={c.id} c={c} busy={!!busy[String(c.id)]} onOpen={() => onEdit(c, 'info')} onUsers={() => onEdit(c, 'users')} onPq={() => { setOpenId(c.id); setSub('pq') }}
-                onView={() => onView(c.id)} onDelete={() => onDelete(c)} onDuyet={duyet => xetDuyet(c, duyet)} />)}
+              {rows.map(c => (canEdit && ed.on
+                ? <CtEditRow key={c.id} c={c} ed={ed} ini={<CtIni c={c} />} mods={<ModsCell c={c} pm={ctMods(mods, c)} />} />
+                : <CtRow key={c.id} c={c} pm={ctMods(mods, c)} busy={!!busy[String(c.id)]} onOpen={() => onEdit(c, 'info')} onUsers={() => onEdit(c, 'users')} onPq={() => { setOpenId(c.id); setSub('pq') }}
+                  onView={() => onView(c.id)} onDelete={() => onDelete(c)} onDuyet={duyet => xetDuyet(c, duyet)} />))}
               {q.trim() && !rows.length ? <div className="qsco-tb-nil">Không tìm thấy công ty khớp “{q.trim()}”.</div> : null}
             </div>
           </div>
@@ -419,24 +449,69 @@ function Meter({ pct, warn }) {
   return <span className="qsco-meter"><i className={warn ? 'full' : undefined} style={{ width: Math.max(0, Math.min(100, pct)) + '%' }} /></span>
 }
 
+/* Kết quả GET /access/company-modules -> {phase, modules: [{key, label}] theo thứ tự catalog, by: {[id công ty]: {keys, custom}}} */
+function modsFrom(r) {
+  const by = {}
+  ;((r && r.companies) || []).forEach(x => { by[String(x.id)] = { keys: x.modules || [], custom: !!x.custom } })
+  return { phase: 'ready', modules: (r && r.modules) || [], by }
+}
+
+/* Phân hệ của công ty c theo trần phân quyền hiệu lực: 'loading' | {all, on, custom} | null (lỗi tải: dùng cách cũ đếm tinhNang).
+   Công ty chưa có trong kết quả (vừa tạo, danh sách về trước phân hệ) coi là đang tải */
+function ctMods(mods, c) {
+  if (!mods || mods.phase === 'error') return null
+  if (mods.phase !== 'ready') return 'loading'
+  const x = mods.by[String(c.id)]
+  if (!x) return 'loading'
+  if (!mods.modules.length) return null
+  return { all: mods.modules, on: mods.modules.filter(m => x.keys.indexOf(m.key) >= 0), custom: x.custom }
+}
+
+const MODS_ERR = 'Chưa tải được phân hệ theo phân quyền, đang đếm theo gói sử dụng'
+const modsNote = pm => (pm.custom ? 'Theo phân quyền riêng của công ty' : 'Theo gói sử dụng (công ty chưa đặt phân quyền riêng)')
+
 /* Một dòng công ty ở danh sách dạng bảng (như Danh sách dự án ở Bảng điều khiển): bấm dòng mở hộp thông tin công ty
    (CongTyForm: Thông tin, Gói sử dụng, Phân quyền, Chia sẻ Dezon, Người dùng); nút Người dùng mở thẳng bước Người dùng của hộp đó; nút khoá mở trang vai trò và tài khoản (kéo thả) */
-function CtRow({ c, busy, onOpen, onUsers, onPq, onView, onDelete, onDuyet }) {
+/* Ô logo / chữ đầu của dòng công ty (CtRow, CtEditRow) */
+function CtIni({ c }) {
   const [badUrl, setBadUrl] = useState('')   // logo lỗi theo từng URL: đổi logo mới thì thử lại
+  return c.logoUrl && badUrl !== c.logoUrl
+    ? <span className="qsco-ini lg"><img src={mediaUrl(c.logoUrl)} alt="" onError={() => setBadUrl(c.logoUrl)} /></span>
+    : <span className="qsco-ini">{(c.ten || '?').trim().charAt(0).toUpperCase()}</span>
+}
+
+/* Ô Phân hệ của dòng công ty: theo phân quyền (pm), đang tải, hoặc đếm gói tinhNang khi lỗi tải */
+function ModsCell({ c, pm }) {
+  if (pm === 'loading') return <span className="qsco-r2 qsco-mt" title="Đang tải phân hệ theo phân quyền…"><span className="qsco-mt-h"><b>…</b></span></span>
+  if (pm) {
+    return (
+      <span className="qsco-r2 qsco-mt" title={(pm.on.length ? pm.on.map(m => m.label).join(', ') : 'Chưa được dùng phân hệ nào') + '\n' + modsNote(pm)}>
+        <span className="qsco-mt-h"><b>{pm.on.length}</b><small>/ {pm.all.length}</small></span>
+        <Meter pct={pm.on.length / pm.all.length * 100} />
+      </span>
+    )
+  }
+  const tn = c.tinhNang || []
+  const on = CT_FEATURES.filter(f => tn.indexOf(f[0]) >= 0)
+  return (
+    <span className="qsco-r2 qsco-mt" title={MODS_ERR + ': ' + (on.length ? on.map(f => f[1]).join(', ') : 'chưa bật tính năng nào')}>
+      <span className="qsco-mt-h"><b>{on.length}</b><small>/ {CT_FEATURES.length}</small></span>
+      <Meter pct={on.length / CT_FEATURES.length * 100} />
+    </span>
+  )
+}
+
+function CtRow({ c, pm, busy, onOpen, onUsers, onPq, onView, onDelete, onDuyet }) {
   const cho = isPending(c)
   const stt = ctStatus(c)   // pending = Chờ duyệt, rejected = Đã từ chối (CongTyMatrix)
   const lienHe = [c.email, c.sdt].filter(Boolean).join(' · ')
   const pt = c.nguoiPhuTrachTen || c.nguoiPhuTrach || ''
-  const tn = c.tinhNang || []
-  const on = CT_FEATURES.filter(f => tn.indexOf(f[0]) >= 0)
   const d = ngayConLai(c.hanDung), het = d !== null && d < 0
   const stop = e => e.stopPropagation()
   return (
     <div className={`qsco-row${c.active || cho ? '' : ' off'}`} tabIndex={0} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen() }}
       title={'Mở thông tin công ty ' + c.ten}>
-      {c.logoUrl && badUrl !== c.logoUrl
-        ? <span className="qsco-ini lg"><img src={mediaUrl(c.logoUrl)} alt="" onError={() => setBadUrl(c.logoUrl)} /></span>
-        : <span className="qsco-ini">{(c.ten || '?').trim().charAt(0).toUpperCase()}</span>}
+      <CtIni c={c} />
       <span className="qsco-r2 nm" title={c.ten}><b>{c.ten}</b><small><em>{c.ma}</em>{stt[0] !== 'ok' ? <span className={`qsco-badge ${stt[0]}`}>{stt[1]}</span> : null}</small></span>
       <span className="qsco-r2" title={[c.khachHang, lienHe].filter(Boolean).join(' - ')}>
         {c.khachHang ? <b>{c.khachHang}</b> : <b className="mu">Chưa có</b>}
@@ -446,10 +521,7 @@ function CtRow({ c, busy, onOpen, onUsers, onPq, onView, onDelete, onDuyet }) {
           : <span className="qsco-pt-nil">Chưa giao</span>}
       </span>
       <span className="qsco-r2 qsco-r-ty"><TypeTag loai={c.phanLoai} /></span>
-      <span className="qsco-r2 qsco-mt" title={on.length ? on.map(f => f[1]).join(', ') : 'Chưa bật tính năng nào'}>
-        <span className="qsco-mt-h"><b>{on.length}</b><small>/ {CT_FEATURES.length}</small></span>
-        <Meter pct={on.length / CT_FEATURES.length * 100} />
-      </span>
+      <ModsCell c={c} pm={pm} />
       <span className="qsco-r2">
         {!c.hanDung ? <b className="mu">Không giới hạn</b>
           : het ? <><b className="qsco-han expired">{fmtDate(c.hanDung)}</b><small className="qsco-han expired">Đã hết hạn</small></>
@@ -483,7 +555,7 @@ function PgHead({ onBack, children }) {
 }
 
 /* Bước 2 + 3: trang công ty, hai mục Thông tin / Phân quyền */
-function CtPage({ c, mx, sub, setSub, onBack, onView, onEdit, onDelete }) {
+function CtPage({ c, mods, mx, sub, setSub, onBack, onView, onEdit, onDelete }) {
   const stt = ctStatus(c)
   const t = ctType(c.phanLoai)
   return (
@@ -511,7 +583,7 @@ function CtPage({ c, mx, sub, setSub, onBack, onView, onEdit, onDelete }) {
         </>
       ) : (
         <div className="qsco-pg-info">
-          <CtCard key={c.id} c={c} onView={onView} onEdit={onEdit} onDelete={onDelete} onPq={() => setSub('pq')} />
+          <CtCard key={c.id} c={c} pm={ctMods(mods, c)} onView={onView} onEdit={onEdit} onDelete={onDelete} onPq={() => setSub('pq')} />
         </div>
       )}
     </>
@@ -527,14 +599,20 @@ function Stat({ cls = '', ic, v, l }) {
   )
 }
 
-function CtCard({ c, onView, onEdit, onDelete, onPq }) {
+function CtCard({ c, pm, onView, onEdit, onDelete, onPq }) {
   const [logoBad, setLogoBad] = useState(false)
   const tn = c.tinhNang || []
+  // chip phân hệ: theo phân quyền (pm) khi tải được, lỗi thì theo gói tinhNang như cũ, đang tải thì chưa hiện
+  const chips = pm === 'loading' ? []
+    : pm ? pm.all.map(m => [m.key, m.label, pm.on.indexOf(m) >= 0])
+      : CT_FEATURES.map(f => [f[0], f[1], tn.indexOf(f[0]) >= 0])
+  const nOn = chips.filter(x => x[2]).length
+  const mTip = pm === 'loading' ? 'Đang tải phân hệ theo phân quyền…' : pm ? modsNote(pm) : MODS_ERR
   const d = ngayConLai(c.hanDung), het = (d !== null && d < 0)
   const stt = !c.active ? ['locked', 'Tạm khoá'] : (het ? ['expired', 'Hết hạn'] : ['ok', 'Đang hoạt động'])
   const pct = c.gioiHanUser > 0 ? Math.min(100, Math.round((c.soUser || 0) / c.gioiHanUser * 100)) : 0
   const fullUser = c.gioiHanUser > 0 && (c.soUser || 0) >= c.gioiHanUser
-  const fpct = Math.round((tn.length / CT_FEATURES.length) * 100)
+  const fpct = chips.length ? Math.round((nOn / chips.length) * 100) : 0
   const ini = (c.ten || '?').trim().charAt(0).toUpperCase()
   const hanTxt = c.hanDung
     ? (het ? <span className="qsco-han expired">Hết hạn {fmtDate(c.hanDung)}</span>
@@ -563,17 +641,14 @@ function CtCard({ c, onView, onEdit, onDelete, onPq }) {
           <div className="qsco-mh"><span>Người dùng</span><b className={fullUser ? 'full' : undefined}>{c.soUser || 0} / {c.gioiHanUser || '∞'}</b></div>
           <div className="qsco-bar"><i className={fullUser ? 'full' : undefined} style={{ width: pct + '%' }} /></div>
         </div>
-        <div className="qsco-metric">
-          <div className="qsco-mh"><span>Phân hệ</span><b>{tn.length} / {CT_FEATURES.length}</b></div>
+        <div className="qsco-metric" title={mTip}>
+          <div className="qsco-mh"><span>Phân hệ</span><b>{pm === 'loading' ? '…' : nOn + ' / ' + chips.length}</b></div>
           <div className="qsco-bar"><i style={{ width: fpct + '%' }} /></div>
         </div>
         <div className="qsco-metric"><div className="qsco-mh"><span>Hạn dùng</span>{hanTxt}</div></div>
       </div>
       <div className="qsco-chips">
-        {CT_FEATURES.map(f => {
-          const on = tn.indexOf(f[0]) >= 0
-          return <span key={f[0]} className={`qsco-fc${on ? ' on' : ''}`} title={f[1] + (on ? ' — đã bật' : ' — chưa bật')}>{f[1]}</span>
-        })}
+        {chips.map(([k, l, on]) => <span key={k} className={`qsco-fc${on ? ' on' : ''}`} title={l + (on ? ' - đã bật' : ' - chưa bật')}>{l}</span>)}
       </div>
       <div className="qsco-card-f">
         <button type="button" className="qsco-b" title="Xem dữ liệu của công ty này" onClick={onView}><QsIcon name="eye" size={13} /> Xem dữ liệu</button>

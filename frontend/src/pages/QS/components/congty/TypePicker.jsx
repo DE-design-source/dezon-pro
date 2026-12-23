@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import { CT_GROUPS, ctTypeTen } from '../../lib/companyTypes'
 
 /* Ô chọn hạng mục công ty có nút "+" ở mỗi nhóm (ô <select> không đặt được nút): value = khoá hạng mục, onPick(khoá),
-   onAdd(khoá nhóm) mở form thêm loại vào nhóm đó, note(khoá) = chữ phụ sau tên (vd "trần riêng"). Đóng bằng Esc / bấm ra ngoài.
+   onAdd(khoá nhóm) (tuỳ chọn) mở form thêm loại vào nhóm đó, note(khoá) = chữ phụ sau tên (vd "trần riêng"). Đóng bằng Esc / bấm ra ngoài.
    onEdit(khoá) (tuỳ chọn): nút sửa ở mỗi dòng; onDel(khoá) (tuỳ chọn): nút xoá, chỉ ở loại tự thêm. */
 export default function TypePicker({ value, onPick, onAdd, onEdit, onDel, note, disabled }) {
   const [open, setOpen] = useState(false)
@@ -28,8 +28,10 @@ export default function TypePicker({ value, onPick, onAdd, onEdit, onDel, note, 
             <div key={g.key} className="qsco-tp-grp">
               <div className="qsco-tp-g">
                 <span>{g.ten}</span>
-                <button type="button" className="qsco-tp-add" title={'Thêm loại vào nhóm ' + g.ten} aria-label={'Thêm loại vào nhóm ' + g.ten}
-                  onClick={() => { setOpen(false); onAdd(g.key) }}><QsIcon name="plus" size={11} /></button>
+                {onAdd ? (
+                  <button type="button" className="qsco-tp-add" title={'Thêm loại vào nhóm ' + g.ten} aria-label={'Thêm loại vào nhóm ' + g.ten}
+                    onClick={() => { setOpen(false); onAdd(g.key) }}><QsIcon name="plus" size={11} /></button>
+                ) : null}
               </div>
               {g.items.map(([k, ten, custom]) => (
                 <div key={k} className={'qsco-tp-r' + (k === value ? ' on' : '')}>

@@ -72,16 +72,18 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	// Tài khoản nhà cung cấp (service_supplier.go): mỗi nhà cung cấp là một công ty loại ncc có kho sản phẩm riêng.
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "dsTaiKhoanNcc", Method: "GET", Path: "/supplier-accounts", Perm: rpc.Super, Tag: "Công ty",
-		Summary: "Tài khoản nhà cung cấp: mọi công ty loại ncc, mới nhất trước -> {suppliers: [{id, ten, ma, active, trangThaiDk, dungSpDezon, " +
-			"soSp, choDuyet, taiKhoan: [{id, username, hoTen, role, active, nhaCungCap: [tên], soChiDinh}], nhaCungCap: [tên], soChiDinh}]}; soSp / " +
-			"choDuyet chỉ đếm sản phẩm của chính công ty đó, soChiDinh = số sản phẩm kho Dezon ghi các nhà cung cấp được chỉ định (nhaCungCap): " +
-			"riêng từng tài khoản, ở cấp công ty là hợp mọi tài khoản",
+		Summary: "Tài khoản nhà cung cấp (super hoặc Mod: chỉ công ty được giao): mọi công ty loại ncc, mới nhất trước -> {suppliers: [{id, ten, ma, active, trangThaiDk, dungSpDezon, " +
+			"soSp, choDuyet, taiKhoan: [{id, username, hoTen, role, active, nhaCungCap: [tên], soChiDinh, thuongHieuNcc}], nhaCungCap: [tên], " +
+			"soChiDinh, thuongHieuNcc}]}; soSp / choDuyet chỉ đếm sản phẩm của chính công ty đó, soChiDinh = số sản phẩm kho Dezon ghi các nhà " +
+			"cung cấp được chỉ định (nhaCungCap), nhà cung cấp có giới hạn thương hiệu (thuongHieuNcc: {tên nhà cung cấp: [thương hiệu]}, N65) " +
+			"chỉ đếm các thương hiệu đó: riêng từng tài khoản, ở cấp công ty là hợp mọi tài khoản (có tài khoản không giới hạn thì không giới hạn)",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "taoTaiKhoanNcc", Method: "POST", Path: "/supplier-accounts", Perm: rpc.Super, Tag: "Công ty",
 		Summary: "Tạo tài khoản nhà cung cấp: công ty loại ncc (hoạt động ngay, kho sản phẩm trống, không dùng kho Dezon) + tài khoản admin " +
-			"trong một giao dịch, gói theo loại ncc -> {company, user: {id, username, hoTen}, nhaCungCap, soChiDinh}; trùng mã / tên đăng nhập " +
-			"-> 409; có nhaCungCap thì tài khoản admin đó xem thẳng sản phẩm kho Dezon ghi các nhà cung cấp đó (không sao chép)",
+			"trong một giao dịch, gói theo loại ncc -> {company, user: {id, username, hoTen}, nhaCungCap, soChiDinh, thuongHieuNcc}; trùng mã / " +
+			"tên đăng nhập -> 409; có nhaCungCap thì tài khoản admin đó xem thẳng sản phẩm kho Dezon ghi các nhà cung cấp đó (không sao chép), " +
+			"giới hạn theo thương hiệu nếu có thuongHieuNcc",
 		Fields: []rpc.GoField{
 			{Name: "ten", In: "body", Type: "string", Required: true, Desc: "tên nhà cung cấp"},
 			{Name: "ma", In: "body", Type: "string", Desc: "mã công ty; bỏ trống = sinh từ tên"},
@@ -91,21 +93,29 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "sdt", In: "body", Type: "string"},
 			{Name: "password", In: "body", Type: "string", Required: true, Desc: ">= 4 ký tự"},
 			{Name: "nhaCungCap", In: "body", Type: "array", Desc: "tên nhà cung cấp trong kho Dezon chỉ định cho tài khoản admin vừa tạo; tên không có trong kho -> 400"},
+			{Name: "thuongHieuNcc", In: "body", Type: "object", Desc: "{tên nhà cung cấp trong nhaCungCap: [thương hiệu]}: chỉ các thương hiệu đó; " +
+				"thiếu / null hoặc nhà cung cấp không có khoá = mọi thương hiệu; sai dạng, danh sách rỗng, thương hiệu lạ -> 400"},
 		},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "dsNccChiDinh", Method: "GET", Path: "/supplier-accounts/supplier-options", Perm: rpc.Super, Tag: "Công ty",
-		Summary: "Nhà cung cấp ghi trên sản phẩm kho Dezon để chỉ định cho tài khoản nhà cung cấp -> {suppliers: [{ten, soSp, thuongHieu: [tên]}]}",
+		Summary: "Nhà cung cấp ghi trên sản phẩm kho Dezon để chỉ định cho tài khoản nhà cung cấp (super hoặc Mod) -> {suppliers: [{ten, soSp, thuongHieu: [tên], " +
+			"thuongHieuSp: [{ten, soSp}]}]}; thuongHieuSp = số sản phẩm của nhà cung cấp đó theo từng thương hiệu, xếp theo tên",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "datNccChiDinh", Method: "PUT", Path: "/supplier-accounts/:id/accounts/:userId/suppliers", Perm: rpc.Super, Tag: "Công ty",
 		Summary: "Thay danh sách nhà cung cấp trong kho Dezon chỉ định cho một tài khoản của công ty nhà cung cấp ([] = bỏ hết), không đụng tài khoản " +
-			"khác -> {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon}} (congTy = hợp mọi tài khoản); công ty chưa dùng kho Dezon " +
-			"thì bật, mọi thứ khác của kho vẫn ẩn; không phải nhà cung cấp, tài khoản không thuộc công ty -> 404",
+			"khác -> {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon, thuongHieuNcc}, thuongHieuNcc} (congTy = hợp mọi tài " +
+			"khoản; thuongHieuNcc = giới hạn thương hiệu đã lưu, soChiDinh chỉ đếm các thương hiệu đó); công ty chưa dùng kho Dezon " +
+			"thì bật, mọi thứ khác của kho vẫn ẩn; super hoặc Mod (chỉ công ty được giao); không phải nhà cung cấp (kể cả công ty Mod không được giao), " +
+			"tài khoản không thuộc công ty -> 404",
 		Fields: []rpc.GoField{
 			{Name: "id", In: "path", Type: "string", Required: true, Desc: "id công ty nhà cung cấp"},
 			{Name: "userId", In: "path", Type: "string", Required: true, Desc: "id tài khoản thuộc công ty đó"},
 			{Name: "nhaCungCap", In: "body", Type: "array", Required: true, Desc: "tên nhà cung cấp trong kho Dezon, tối đa 200"},
+			{Name: "thuongHieuNcc", In: "body", Type: "object", Desc: "{tên nhà cung cấp trong nhaCungCap: [thương hiệu]} (N65): chỉ các thương hiệu " +
+				"đó; thiếu / null hoặc nhà cung cấp không có khoá = mọi thương hiệu; chọn đủ mọi thương hiệu = không giới hạn; sai dạng, danh sách " +
+				"rỗng, thương hiệu lạ -> 400"},
 		},
 	})
 }
@@ -120,7 +130,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Register(c.Request.Context(), middleware.Body(c))
 		response.Result(c, r, err)
 	})
-	v1.GET("/supplier-accounts", middleware.RequireSuper(), func(c *gin.Context) {
+	v1.GET("/supplier-accounts", middleware.RequireSuperOrMod(), func(c *gin.Context) {
 		r, err := s.ListSupplierAccounts(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
@@ -128,11 +138,11 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.CreateSupplierAccount(c.Request.Context(), actor.FromGin(c), middleware.Body(c))
 		response.Result(c, r, err)
 	})
-	v1.GET("/supplier-accounts/supplier-options", middleware.RequireSuper(), func(c *gin.Context) {
+	v1.GET("/supplier-accounts/supplier-options", middleware.RequireSuperOrMod(), func(c *gin.Context) {
 		r, err := s.SupplierOptions(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
-	v1.PUT("/supplier-accounts/:id/accounts/:userId/suppliers", middleware.RequireSuper(), func(c *gin.Context) {
+	v1.PUT("/supplier-accounts/:id/accounts/:userId/suppliers", middleware.RequireSuperOrMod(), func(c *gin.Context) {
 		r, err := s.SetSupplierAssign(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("userId"), middleware.Body(c))
 		response.Result(c, r, err)
 	})

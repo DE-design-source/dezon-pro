@@ -20,6 +20,7 @@ import { MrootPortal } from '../common/Mroot'
 import { spAddToProject } from '../products/list/spActions'
 import { useNccInfo, nccKey_, IntroTab, PartnerTab, CatalogueTab, DeleteSupplierButton } from './SupplierInfo'
 import SupplierCreateDlg from './SupplierCreateDlg'
+import SupplierAccountPickDlg from '../congty/SupplierAccountPickDlg'
 import { logoBg_ } from './logoBg'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
@@ -506,6 +507,8 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
   const [hm, setHm] = useState('')
   const [spq, setSpq] = useState('')          // ô tìm sản phẩm của NCC (tên, mã, hạng mục, nhà phân phối; không dấu)
   const [xem, setXem] = useState(null)        // SP đang xem thông tin mở rộng (SpModal) trước khi thêm vào dự án
+  const canAssign = useQsStore(s => !!(s.me && (s.me.role === 'super' || s.me.mod)))   // Super Admin, Dev (super có cờ dev), Mod của Dezon Pro
+  const [asg, setAsg] = useState(false)       // hộp chỉ định NCC này cho tài khoản nhà cung cấp (Super Admin, Dev, Mod)
   const { specs, error: specErr } = useSpecs()
   const hms = Object.keys(o.hm).sort((a, b) => o.hm[b] - o.hm[a])
   /* Dải hạng mục gọn 1 hàng; tràn thì nút "+N" mở hết (ngAn = số chip bị khuất, đo khi đang gọn); đang gọn thì hạng mục đang lọc đứng đầu để không bị khuất */
@@ -573,6 +576,8 @@ function SupplierDetail({ o, projs, statDone, nErr, onBack, L, canEdit }) {
         <LogoPick className="qs-pd-btn ic" title={(L.logos[o.ten] ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={L.logos[o.ten] ? 'edit' : 'upload'} size={14} /></LogoPick>
         {L.logos[o.ten] && <button type="button" className="qs-pd-btn ic" title={'Xoá logo ' + o.ten} aria-label={'Xoá logo ' + o.ten} onClick={() => L.remove(o.ten)}><Icon name="x" size={14} /></button>}
         {canEdit && o.taoTay && !o.sp.length && <DeleteSupplierButton ten={o.ten} onDone={onBack} />}
+        {canAssign && <button type="button" className="qs-pd-btn qs-sup-asgbtn" title={'Chỉ định ' + o.ten + ' cho tài khoản nhà cung cấp'} onClick={() => setAsg(true)}><Icon name="tag" size={14} /> Chỉ định</button>}
+        {asg && <SupplierAccountPickDlg ncc={o.ten} onClose={() => setAsg(false)} />}
         <span className="sum"><b>{o.sp.length}</b> sản phẩm · <b>{statDone ? projs.length : nErr ? '?' : '…'}</b> dự án đang dùng{giaOn && o.max > 0 ? <> · giá {money(o.min)} – {money(o.max)} đ</> : null}</span>
       </div>
       <div className="qs-sup-dbar">

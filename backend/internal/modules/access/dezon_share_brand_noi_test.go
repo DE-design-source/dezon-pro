@@ -183,7 +183,7 @@ func TestMyDezonShareBrandNoi(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"spNoi":{"sanpham":true,"boc":false},"brandNoi":{"sanpham":{"default":"hidden","levels":{"Inax":"price","Toto":"hidden"}},` +
-		`"boc":{"default":"hidden","levels":{"Toto":"hidden"}},"ncc":{"default":"price","levels":{"Toto":"price"}}},"ownNcc":[]}`
+		`"boc":{"default":"hidden","levels":{"Toto":"hidden"}},"ncc":{"default":"price","levels":{"Toto":"price"}}},"ownNcc":[],"ownNccBrands":{}}`
 	if got := js(t, out); got != want {
 		t.Fatalf("mine:\n%s\nmuốn\n%s", got, want)
 	}
@@ -193,7 +193,7 @@ func TestMyDezonShareBrandNoi(t *testing.T) {
 	}
 	out, err = s.MyDezonShare(ceilCtx("c2"))
 	want = `{"spNoi":{"sanpham":true,"boc":true},"brandNoi":{"sanpham":{"default":"view","levels":{"Toto":"hidden"}},` +
-		`"boc":{"default":"view","levels":{"Toto":"hidden"}},"ncc":{"default":"view","levels":{"Toto":"hidden"}}},"ownNcc":[]}`
+		`"boc":{"default":"view","levels":{"Toto":"hidden"}},"ncc":{"default":"view","levels":{"Toto":"hidden"}}},"ownNcc":[],"ownNccBrands":{}}`
 	if err != nil || js(t, out) != want {
 		t.Fatalf("c2: %s %v", js(t, out), err)
 	}

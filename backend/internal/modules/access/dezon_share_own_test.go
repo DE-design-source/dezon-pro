@@ -170,7 +170,7 @@ func TestShareOfKhongChiDinh(t *testing.T) {
 		t.Fatalf("ShareOf: %+v %v", want, err)
 	}
 	mine, _ := s.MyDezonShare(nvCtx("c1", "nv1"))
-	if ks := mine.Keys(); ks[len(ks)-1] != "ownNcc" || js(t, mine.Val("ownNcc")) != "[]" {
+	if ks := mine.Keys(); ks[len(ks)-1] != "ownNccBrands" || js(t, mine.Val("ownNcc")) != "[]" || js(t, mine.Val("ownNccBrands")) != "{}" {
 		t.Fatalf("MyDezonShare: %s", js(t, mine))
 	}
 	f.rows["c1"].Set("nha_cung_cap_rieng", []any{"Đại lý A"})
@@ -282,8 +282,9 @@ func TestShareOfChiDinhTheoLoai(t *testing.T) {
 func TestMainSuppliers(t *testing.T) {
 	f, s := ownSvc(nil)
 	got, err := s.MainSuppliers(context.Background())
-	want := []contracts.MainSupplier{{Ten: "Đại lý A", SoSp: 3, ThuongHieu: []string{"Dulux", "Jotun"}},
-		{Ten: "Đại lý B", SoSp: 2, ThuongHieu: []string{"Dulux", "Toto"}}, {Ten: "Đại lý C", SoSp: 1, ThuongHieu: []string{}}}
+	want := []contracts.MainSupplier{{Ten: "Đại lý A", SoSp: 3, ThuongHieu: []string{"Dulux", "Jotun"}, SoSpHieu: map[string]int{"Dulux": 2, "Jotun": 1}},
+		{Ten: "Đại lý B", SoSp: 2, ThuongHieu: []string{"Dulux", "Toto"}, SoSpHieu: map[string]int{"Dulux": 1, "Toto": 1}},
+		{Ten: "Đại lý C", SoSp: 1, ThuongHieu: []string{}, SoSpHieu: map[string]int{}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("MainSuppliers: %+v %v", got, err)
 	}
@@ -318,7 +319,7 @@ func TestSetOwnSuppliersOnlyOwn(t *testing.T) {
 		{"ncc", "Dulux", "Đại lý B", "hidden"}, {"sanpham", "Toto", "Đại lý B", "hidden"}, {"boc", "Inax", "", "hidden"}})
 	mine, err := s.MyDezonShare(nvCtx("c1", "nv1"))
 	lv := `{"default":"hidden","levels":{}}`
-	if got := js(t, mine); err != nil || got != `{"spNoi":{"sanpham":true,"boc":true},"brandNoi":{"sanpham":`+lv+`,"boc":`+lv+`,"ncc":`+lv+`},"ownNcc":["Đại lý A","Đại lý C"]}` {
+	if got := js(t, mine); err != nil || got != `{"spNoi":{"sanpham":true,"boc":true},"brandNoi":{"sanpham":`+lv+`,"boc":`+lv+`,"ncc":`+lv+`},"ownNcc":["Đại lý A","Đại lý C"],"ownNccBrands":{}}` {
 		t.Fatalf("MyDezonShare: %s %v", got, err)
 	}
 	if sh, _ := s.ShareOf(nvCtx("c1", "nv2")); sh.ProductLevelOf("Dulux", "Đại lý A") != "hidden" {

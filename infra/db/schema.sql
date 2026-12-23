@@ -13214,7 +13214,9 @@ CREATE TABLE public.user_dezon_suppliers (
     user_id uuid NOT NULL,
     supplier_names text[] DEFAULT '{}'::text[] NOT NULL,
     updated_by text,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    supplier_brands jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT ck_user_dezon_suppliers_supplier_brands CHECK ((jsonb_typeof(supplier_brands) = 'object'::text))
 );
 
 
@@ -13265,6 +13267,13 @@ COMMENT ON COLUMN public.user_dezon_suppliers.updated_by IS 'Username of the acc
 --
 
 COMMENT ON COLUMN public.user_dezon_suppliers.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN user_dezon_suppliers.supplier_brands; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_dezon_suppliers.supplier_brands IS 'Brand limits per designated supplier (N65): {"<supplier name as in supplier_names>": ["<brand>", ...]}. A supplier without a key (or with an empty list) = every brand of that supplier, including brands added later; with a key = only products whose brand is in the list (matched ignoring case and extra spaces), products of that supplier without a brand are not designated. {} = no limits.';
 
 
 --

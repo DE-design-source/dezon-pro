@@ -322,13 +322,13 @@ func (s *Service) shareOfUser(ctx context.Context, ct, uid string) (*contracts.D
 		out.Unset = ceil == nil && shareUnset(row)
 		out.Ncc = loai == loaiNcc
 		if out.Ncc { // công ty đã đổi loại: chỉ định vẫn lưu nhưng không được vượt trần của loại mới
-			own, err := s.ownOf(ctx, ct, uid)
+			own, lim, err := s.ownOf(ctx, ct, uid)
 			if err != nil {
 				return nil, err
 			}
 			if len(own) > 0 {
-				out.OwnNcc = own
-				if out.OwnBrands, err = s.ownBrands(ctx, main, own); err != nil {
+				out.OwnNcc, out.OwnNccBrands = own, lim
+				if out.OwnBrands, err = s.ownBrands(ctx, main, own, lim); err != nil {
 					return nil, err
 				}
 			}
@@ -397,10 +397,12 @@ func (s *Service) shareCeiling(ctx context.Context, loai, main string) (*shareCf
 }
 
 // MyDezonShare: nơi hiện sản phẩm kho chung Dezon của công ty hiện hành (ShareOf) -> {spNoi: {sanpham, boc}, brandNoi: {sanpham, boc,
-// ncc: {default, levels}}, ownNcc: [tên]}; không có chia sẻ (công ty chính, chưa có công ty chính, super chưa chọn công ty) = mọi nơi true, mức price.
+// ncc: {default, levels}}, ownNcc: [tên], ownNccBrands: {tên: [thương hiệu]}}; không có chia sẻ (công ty chính, chưa có công ty chính, super chưa chọn công ty) = mọi nơi true, mức price.
 // brandNoi ở dạng hiệu lực (đã tính spNoi, mức chung khi nơi chưa đặt, trần): default = mức của thương hiệu không có mức riêng,
 // levels = mọi tên có mức riêng (ở nơi hoặc ở chung) -> LevelAt. ownNcc: nhà cung cấp được chỉ định cho người gọi (DezonShare.OwnNcc, [] = không có):
-// giao diện luôn giữ dòng kho chung ghi các tên này ở mọi nơi, brandNoi / spNoi không tính chúng. Người đăng nhập bất kỳ (gắn ở route).
+// giao diện luôn giữ dòng kho chung ghi các tên này ở mọi nơi, brandNoi / spNoi không tính chúng. ownNccBrands (N65): {tên nhà cung cấp:
+// [thương hiệu]} chỉ nhà cung cấp có giới hạn thương hiệu (DezonShare.OwnNccBrands, {} = không có): dòng của nhà cung cấp đó chỉ được giữ
+// khi thương hiệu nằm trong danh sách. Người đăng nhập bất kỳ (gắn ở route).
 func (s *Service) MyDezonShare(ctx context.Context) (*omap.Map, error) {
 	sh, err := s.ShareOf(ctx)
 	if err != nil {
@@ -421,11 +423,11 @@ func (s *Service) MyDezonShare(ctx context.Context) (*omap.Map, error) {
 		levels.Set(name, sh.LevelAt("ncc", name))
 	}
 	byNoi.Set("ncc", omap.Of("default", placeDefault(sh, "ncc"), "levels", levels))
-	own := []any{}
+	own, ownB := []any{}, omap.New()
 	if sh != nil {
-		own = strsOut(sh.OwnNcc)
+		own, ownB = strsOut(sh.OwnNcc), brandsOut(sh.OwnNcc, sh.OwnNccBrands)
 	}
-	return omap.Of("spNoi", noi, "brandNoi", byNoi, "ownNcc", own), nil
+	return omap.Of("spNoi", noi, "brandNoi", byNoi, "ownNcc", own, "ownNccBrands", ownB), nil
 }
 
 // placeDefault: mức ở nơi p của thương hiệu không có mức riêng nào (cùng luật contracts.DezonShare.LevelAt).
@@ -529,7 +531,7 @@ func (s *Service) DezonShare(ctx context.Context, id string) (*omap.Map, error) 
 	if err != nil {
 		return nil, err
 	}
-	own, err := s.ownOf(ctx, id, "")
+	own, _, err := s.ownOf(ctx, id, "")
 	if err != nil {
 		return nil, err
 	}

@@ -1972,7 +1972,8 @@
    "nguoi_dung_id": "user_id",
    "nha_cung_cap": "supplier_names",
    "cap_nhat_boi": "updated_by",
-   "cap_nhat_luc": "updated_at"
+   "cap_nhat_luc": "updated_at",
+   "thuong_hieu_ncc": "supplier_brands"
   }
  },
  "duyet_dezon": {

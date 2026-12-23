@@ -412,6 +412,9 @@
 .qs-pd-btn.qs-sup-del{color:var(--danger);}
 .qs-pd-btn.qs-sup-del:not(:disabled):hover{border-color:var(--danger); background:var(--danger-tint); filter:none;}
 .qs-pd-btn.qs-sup-del:disabled{opacity:.55; cursor:default;}
+/* Nút "Chỉ định" (super): chỉ định NCC đang xem cho tài khoản nhà cung cấp, nút viền chuẩn cao 32 */
+.qs-sup-d .qs-pd-btn.qs-sup-asgbtn{flex:none; height:32px; padding:0 12px; border-radius:8px; font-size:13px; font-weight:600; white-space:nowrap;}
+.qs-sup-d .qs-pd-btn.qs-sup-asgbtn:hover{background:var(--surface-alt); filter:none;}
 /* Nhãn duyệt lên kho Dezon (NCC công ty tạo): chờ = finance, từ chối = danger (lý do ở title) */
 .qs-sup-meta .qs-sup-rv{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:6px; font-size:11px; font-weight:600; background:var(--finance-tint); color:var(--finance); flex:none;}
 .qs-sup-meta .qs-sup-rv.no{background:var(--danger-tint); color:var(--danger); cursor:help;}

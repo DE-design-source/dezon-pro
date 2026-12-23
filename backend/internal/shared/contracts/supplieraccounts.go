@@ -11,6 +11,8 @@ type MainSupplier struct {
 	Ten        string
 	SoSp       int
 	ThuongHieu []string
+	// SoSpHieu: thương hiệu (cách viết như ThuongHieu) -> số sản phẩm của nhà cung cấp này (N65); sản phẩm không ghi thương hiệu không tính.
+	SoSpHieu map[string]int
 }
 
 // SupplierAssigner: nhà cung cấp trong kho công ty chính được chỉ định cho TỪNG TÀI KHOẢN của công ty nhà cung cấp (bảng
@@ -28,4 +30,13 @@ type SupplierAssigner interface {
 	SetOwnSuppliers(ctx context.Context, a *actor.Actor, companyID, userID string, names []string, onlyOwn bool) ([]string, error)
 	// MainSuppliers: nhà cung cấp của kho công ty chính, sắp theo tên; sản phẩm chưa ghi nhà cung cấp không tính.
 	MainSuppliers(ctx context.Context) ([]MainSupplier, error)
+	// OwnSupplierBrands (N65): như OwnSuppliers nhưng cho giới hạn thương hiệu: id công ty -> id tài khoản -> tên nhà cung cấp (như
+	// OwnSuppliers trả) -> thương hiệu được chỉ định, viết như trong kho, xếp theo tên. Chỉ gồm nhà cung cấp CÓ giới hạn; không có khoá =
+	// mọi thương hiệu. Cùng điều kiện tài khoản với OwnSuppliers.
+	OwnSupplierBrands(ctx context.Context, companyIDs []string) (map[string]map[string]map[string][]string, error)
+	// SetOwnSupplierBrands (N65): như SetOwnSuppliers, kèm brands = tên nhà cung cấp -> thương hiệu được chỉ định (nil / thiếu khoá =
+	// mọi thương hiệu). Khoá phải là một tên trong names, thương hiệu phải có trên sản phẩm của nhà cung cấp đó trong kho công ty chính,
+	// danh sách rỗng hoặc tên lạ -> 400; chọn đủ mọi thương hiệu = không giới hạn (không lưu khoá). Trả names và brands đã lưu (viết như
+	// trong kho, chỉ khoá có giới hạn). SetOwnSuppliers = SetOwnSupplierBrands với brands nil.
+	SetOwnSupplierBrands(ctx context.Context, a *actor.Actor, companyID, userID string, names []string, brands map[string][]string, onlyOwn bool) ([]string, map[string][]string, error)
 }

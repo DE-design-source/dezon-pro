@@ -61,5 +61,19 @@ func RequireStaffManager() gin.HandlerFunc {
 // RequireSuper: chỉ quản trị hệ thống.
 func RequireSuper() gin.HandlerFunc { return require(false, true) }
 
+// RequireSuperOrMod: quản trị hệ thống hoặc Mod của Dezon Pro (actor.Mod, chỉ khi có công ty được giao; service tự lọc theo a.Cts).
+// Chặn giống hệt RequireSuper: chưa đăng nhập 401 NOAUTH, người khác 403 "Chỉ quản trị hệ thống". GoRoute khai Perm rpc.Super.
+func RequireSuperOrMod() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		a := actor.FromGin(c)
+		if a != nil && a.Mod && len(a.Cts) > 0 {
+			return
+		}
+		if st, msg, code := Deny(a, false, true); st != 0 {
+			response.Fail(c, st, msg, code)
+		}
+	}
+}
+
 // RequireAdminSuper: hàm vừa thuộc ADMIN_FNS vừa thuộc SUPER_FNS.
 func RequireAdminSuper() gin.HandlerFunc { return require(true, true) }

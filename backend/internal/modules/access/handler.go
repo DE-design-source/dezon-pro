@@ -57,6 +57,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields:  []rpc.GoField{roleIDField},
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
+		Name: "accessCompanyModules", Method: "GET", Path: "/access/company-modules", Perm: rpc.Super, Tag: tag,
+		Summary: "Phân hệ từng công ty được dùng (cột Phân hệ ở Quản lý công ty) -> {modules: [{key, label}] theo danh mục, " +
+			"companies: [{id, modules: [khoá module có ít nhất 1 tab được xem trong trần hiệu lực, theo thứ tự danh mục], " +
+			"custom: true = theo trần riêng của công ty, false = suy từ tính năng công ty (theo mặc định cũ)}]}",
+	})
+	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessStaffRoles", Method: "GET", Path: "/access/staff-roles", Perm: rpc.Admin, Tag: tag,
 		Summary: "Nhóm quyền phòng ban (vai trò tự tạo cấp Nhân viên) để quản trị công ty xếp nhân viên -> {roles: [{id, name, allowed, companyTypes}]}; " +
 			"allowed = false khi vượt quyền của người xem; chỉ vai trò dùng được cho loại công ty của người xem (super thấy hết)",
@@ -88,7 +94,9 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Name: "accessDezonShareMine", Method: "GET", Path: "/dezon-share/mine", Perm: rpc.Login, Tag: tag,
 		Summary: "Nơi hiện sản phẩm kho chung Dezon của công ty đang đăng nhập -> {spNoi: {sanpham: tab Danh sách sản phẩm, " +
 			"boc: danh mục sản phẩm của Bóc tách}, brandNoi: {sanpham, boc, ncc: {default, levels}}, ownNcc: [nhà cung cấp trong kho Dezon được " +
-			"chỉ định cho tài khoản đang đăng nhập: sản phẩm ghi tên này luôn hiện đủ giá ở mọi nơi]}; chưa đặt / công ty chính / không có công ty = cả hai true, ownNcc []",
+			"chỉ định cho tài khoản đang đăng nhập: sản phẩm ghi tên này luôn hiện đủ giá ở mọi nơi], ownNccBrands: {tên nhà cung cấp: [thương hiệu] - " +
+			"chỉ nhà cung cấp có giới hạn thương hiệu: chỉ sản phẩm mang thương hiệu này thuộc phần chỉ định]}; chưa đặt / công ty chính / " +
+			"không có công ty = cả hai true, ownNcc [], ownNccBrands {}",
 	})
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "setCompanyDezonShare", Method: "PUT", Path: "/companies/:id/dezon-share", Perm: rpc.Super, Tag: tag,
@@ -196,6 +204,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.DELETE("/roles/:id", middleware.RequireSuper(), func(c *gin.Context) {
 		r, err := s.DeleteRole(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.GET("/company-modules", middleware.RequireSuper(), func(c *gin.Context) {
+		r, err := s.CompanyModules(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
 	g.GET("/staff-roles", middleware.RequireStaffManager(), func(c *gin.Context) { // Mod ở công ty được giao; subadmin bị service chặn

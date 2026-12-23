@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../api/qsApi'
 import { GRANT_TABS as PERM_TABS } from '../../state/store'
-import { qsToast, qsConfirm, qsAsk } from '../common/dialogs'
+import { qsToast, qsConfirm } from '../common/dialogs'
+import { resetPwAsk } from '../congty/platformUtil'
 import QsIcon from '../common/QsIcon'
 import UserDetail, { SUB_LBL } from './UserDetail'
 import UserColPicker from './UserColPicker'
@@ -32,11 +33,8 @@ export function hrPosOf(st) {
 /* Đặt mật khẩu / khoá, mở / xoá tài khoản. ct = công ty xem riêng cho request (x-view-company, chỉ super); reload() sau khi khoá / xoá */
 export function userActs(ct, reload) {
   return {
-    async resetPw(id) {
-      const np = await qsAsk({ title: 'Đặt lại mật khẩu', label: 'Mật khẩu mới (≥4 ký tự)', type: 'password', confirmText: 'Đặt lại' })
-      if (!np) return
-      if (String(np).length < 4) { qsToast('Mật khẩu phải từ 4 ký tự'); return }
-      api.adminSetPassword(id, np, undefined, ct).then(() => qsToast('Đã đặt lại mật khẩu'), e => qsToast('Lỗi: ' + e.message))
+    resetPw(id, username) {
+      return resetPwAsk({ id, username }, ct)
     },
     toggle(id, active) {
       api.adminSetActive(id, active, undefined, ct).then(() => { qsToast(active ? 'Đã mở khóa' : 'Đã khóa'); reload() }, e => qsToast('Lỗi: ' + e.message))
@@ -204,7 +202,7 @@ export default function UsersCard({ meId, mePerms = [], users, isSuper, isMod = 
                   <td title="" onClick={e => e.stopPropagation()}>{ro(u) ? <span className="qsa-muted qsa-ro" title={subLock(u) || undefined}>{isSubAdmin ? 'Chỉ Admin' : 'Chỉ Siêu quản trị viên'}</span> : <div className="qsa-act">
                     <button type="button" className="qsa-btn ghost xs" onClick={() => onEdit(u)}>Sửa</button>
                     {hrPos && u.role !== 'super' && String(u.congTyId || '') === String(hrCt || '') ? <button type="button" className="qsa-btn ghost xs" title="Bổ nhiệm vào phòng ban / cơ cấu tổ chức (HR)" onClick={() => onAppoint(u)}>Bổ nhiệm</button> : null}
-                    <button type="button" className="qsa-btn ghost xs" onClick={() => onResetPw(u.id)}>Đặt MK</button>
+                    <button type="button" className="qsa-btn ghost xs" onClick={() => onResetPw(u.id, u.username)}>Đặt MK</button>
                     <button type="button" className="qsa-btn ghost xs" onClick={() => onToggle(u.id, !u.active)}>{u.active ? 'Khóa' : 'Mở'}</button>
                     <button type="button" className="qsa-btn ghost xs danger" onClick={() => onDelete(u)}>Xóa</button>
                   </div>}</td>

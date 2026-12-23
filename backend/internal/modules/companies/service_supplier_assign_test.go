@@ -3,6 +3,7 @@ package companies
 import (
 	"context"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,18 +18,34 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// assignStub: contracts.SupplierAssigner giả; kho Dezon có Laman 18, Lyk 26, Caesar 5 sản phẩm.
+// assignStub: contracts.SupplierAssigner giả; kho Dezon có Laman 18 (thương hiệu Laman 18), Lyk 26 (Lyk 20, Dulux 5, 1 sản phẩm không ghi
+// thương hiệu), Caesar 5 (không ghi thương hiệu) sản phẩm.
 type assignStub struct {
-	own   map[string]map[string][]string // công ty -> tài khoản -> tên
-	reads int
-	calls []string // "<công ty>|<tài khoản>|<nhà cung cấp>|<onlyOwn>|<công ty của ngữ cảnh>"
-	err   error
+	own       map[string]map[string][]string            // công ty -> tài khoản -> tên
+	hieu      map[string]map[string]map[string][]string // công ty -> tài khoản -> tên -> thương hiệu (chỉ nhà cung cấp có giới hạn)
+	reads     int
+	hieuReads int
+	calls     []string // "<công ty>|<tài khoản>|<nhà cung cấp>|<onlyOwn>|<công ty của ngữ cảnh>[|<ncc>:<thương hiệu>/...;...]"
+	err       error
 }
 
-func newAssignStub() *assignStub { return &assignStub{own: map[string]map[string][]string{}} }
+func newAssignStub() *assignStub {
+	return &assignStub{own: map[string]map[string][]string{}, hieu: map[string]map[string]map[string][]string{}}
+}
 
 func (b *assignStub) MainSuppliers(context.Context) ([]contracts.MainSupplier, error) {
-	return []contracts.MainSupplier{{Ten: "Caesar", SoSp: 5}, {Ten: "Laman", SoSp: 18, ThuongHieu: []string{"Laman"}}, {Ten: "Lyk", SoSp: 26, ThuongHieu: []string{"Lyk", "Dulux"}}}, nil
+	return []contracts.MainSupplier{{Ten: "Caesar", SoSp: 5}, {Ten: "Laman", SoSp: 18, ThuongHieu: []string{"Laman"}, SoSpHieu: map[string]int{"Laman": 18}},
+		{Ten: "Lyk", SoSp: 26, ThuongHieu: []string{"Lyk", "Dulux"}, SoSpHieu: map[string]int{"Lyk": 20, "Dulux": 5}}}, nil
+}
+func (b *assignStub) OwnSupplierBrands(_ context.Context, ids []string) (map[string]map[string]map[string][]string, error) {
+	b.hieuReads++
+	out := map[string]map[string]map[string][]string{}
+	for _, id := range ids {
+		if x := b.hieu[id]; len(x) > 0 {
+			out[id] = x
+		}
+	}
+	return out, nil
 }
 func (b *assignStub) OwnSuppliers(_ context.Context, ids []string) (map[string]map[string][]string, error) {
 	b.reads++
@@ -40,13 +57,30 @@ func (b *assignStub) OwnSuppliers(_ context.Context, ids []string) (map[string]m
 	}
 	return out, nil
 }
-func (b *assignStub) SetOwnSuppliers(ctx context.Context, _ *actor.Actor, id, uid string, names []string, only bool) ([]string, error) {
-	b.calls = append(b.calls, id+"|"+uid+"|"+strings.Join(names, ",")+"|"+jsval.ToString(only)+"|"+jsval.ToString(tenant.TenantID(ctx)))
+func (b *assignStub) SetOwnSuppliers(ctx context.Context, a *actor.Actor, id, uid string, names []string, only bool) ([]string, error) {
+	luu, _, err := b.SetOwnSupplierBrands(ctx, a, id, uid, names, nil, only)
+	return luu, err
+}
+
+// SetOwnSupplierBrands: như access - khoá phải là tên trong names, thương hiệu phải có ở nhà cung cấp đó, danh sách rỗng -> 400; chọn đủ mọi
+// thương hiệu = không giới hạn (không lưu khoá).
+func (b *assignStub) SetOwnSupplierBrands(ctx context.Context, _ *actor.Actor, id, uid string, names []string, brands map[string][]string,
+	only bool) ([]string, map[string][]string, error) {
+	call := id + "|" + uid + "|" + strings.Join(names, ",") + "|" + jsval.ToString(only) + "|" + jsval.ToString(tenant.TenantID(ctx))
+	if len(brands) > 0 {
+		var ks []string
+		for k, v := range brands {
+			ks = append(ks, k+":"+strings.Join(v, "/"))
+		}
+		slices.Sort(ks)
+		call += "|" + strings.Join(ks, ";")
+	}
+	b.calls = append(b.calls, call)
 	if b.err != nil {
-		return nil, b.err
+		return nil, nil, b.err
 	}
 	main, _ := b.MainSuppliers(ctx)
-	luu := []string{}
+	luu, luuHieu := []string{}, map[string][]string{}
 	for _, x := range names {
 		co := false
 		for _, m := range main {
@@ -55,16 +89,41 @@ func (b *assignStub) SetOwnSuppliers(ctx context.Context, _ *actor.Actor, id, ui
 			}
 		}
 		if !co {
-			return nil, apperr.BadRequest(`Kho Dezon không có nhà cung cấp "` + x + `"`)
+			return nil, nil, apperr.BadRequest(`Kho Dezon không có nhà cung cấp "` + x + `"`)
+		}
+	}
+	for k, list := range brands {
+		i := slices.IndexFunc(main, func(m contracts.MainSupplier) bool {
+			return khoaTenNcc(m.Ten) == khoaTenNcc(k) && slices.ContainsFunc(luu, func(n string) bool { return n == m.Ten })
+		})
+		if i < 0 || len(list) == 0 {
+			return nil, nil, apperr.BadRequest("Thương hiệu chỉ định không hợp lệ")
+		}
+		var hieu []string
+		for _, x := range list {
+			j := slices.IndexFunc(main[i].ThuongHieu, func(h string) bool { return khoaTenNcc(h) == khoaTenNcc(x) })
+			if j < 0 {
+				return nil, nil, apperr.BadRequest(`Nhà cung cấp "` + main[i].Ten + `" không có thương hiệu "` + x + `"`)
+			}
+			hieu = append(hieu, main[i].ThuongHieu[j])
+		}
+		if hieu = boLap(hieu); len(hieu) < len(main[i].ThuongHieu) {
+			luuHieu[main[i].Ten] = hieu
 		}
 	}
 	if b.own[id] == nil {
 		b.own[id] = map[string][]string{}
 	}
+	if b.hieu[id] == nil {
+		b.hieu[id] = map[string]map[string][]string{}
+	}
 	if b.own[id][uid] = luu; len(luu) == 0 {
 		delete(b.own[id], uid)
 	}
-	return luu, nil
+	if b.hieu[id][uid] = luuHieu; len(luuHieu) == 0 {
+		delete(b.hieu[id], uid)
+	}
+	return luu, luuHieu, nil
 }
 
 func (r *dkRepo) KhoaCongTy(ctx context.Context, id any) ([]*omap.Map, error) {
@@ -155,13 +214,13 @@ func TestSetSupplierAssign(t *testing.T) {
 		out   string
 	}{
 		{"N0", "N0-1", []any{"Lyk"}, "N0|N0-1|Lyk|true|N0", `{"dung_sp_dezon":true}`,
-			`{"nhaCungCap":["Lyk"],"soChiDinh":26,"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":26,"dungSpDezon":true}}`},
+			`{"nhaCungCap":["Lyk"],"soChiDinh":26,"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":26,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N1", "N1-2", []any{"LAMAN", "Caesar"}, "N1|N1-2|LAMAN,Caesar|false|N1", "null",
-			`{"nhaCungCap":["Laman","Caesar"],"soChiDinh":23,"congTy":{"nhaCungCap":["Caesar","Laman"],"soChiDinh":23,"dungSpDezon":true}}`},
+			`{"nhaCungCap":["Laman","Caesar"],"soChiDinh":23,"congTy":{"nhaCungCap":["Caesar","Laman"],"soChiDinh":23,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N1", "N1-1", []any{}, "N1|N1-1||false|N1", "null", // bỏ hết: giữ cờ
-			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":[],"soChiDinh":0,"dungSpDezon":true}}`},
+			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":[],"soChiDinh":0,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N0", "N0-1", []any{}, "N0|N0-1||false|N0", "null", // chưa dùng kho: không bật cờ
-			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":[],"soChiDinh":0,"dungSpDezon":false}}`},
+			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":[],"soChiDinh":0,"dungSpDezon":false,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 	} {
 		s, repo, br, cat, au := moi()
 		out, err := s.SetSupplierAssign(context.Background(), super, c.id, c.uid, omap.Of("nhaCungCap", c.th))
@@ -221,13 +280,13 @@ func TestSetSupplierAssignTungTaiKhoan(t *testing.T) {
 		out   string
 	}{
 		{"N0-1", []any{"Lyk"}, "N0|N0-1|Lyk|true|N0", true,
-			`{"nhaCungCap":["Lyk"],"soChiDinh":25,"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":25,"dungSpDezon":true}}`},
+			`{"nhaCungCap":["Lyk"],"soChiDinh":25,"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":25,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N0-2", []any{"Lyk", "Caesar"}, "N0|N0-2|Lyk,Caesar|false|N0", false,
-			`{"nhaCungCap":["Lyk","Caesar"],"soChiDinh":30,"congTy":{"nhaCungCap":["Caesar","Lyk"],"soChiDinh":30,"dungSpDezon":true}}`},
+			`{"nhaCungCap":["Lyk","Caesar"],"soChiDinh":30,"congTy":{"nhaCungCap":["Caesar","Lyk"],"soChiDinh":30,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N0-1", []any{"Laman"}, "N0|N0-1|Laman|false|N0", false,
-			`{"nhaCungCap":["Laman"],"soChiDinh":18,"congTy":{"nhaCungCap":["Caesar","Laman","Lyk"],"soChiDinh":48,"dungSpDezon":true}}`},
+			`{"nhaCungCap":["Laman"],"soChiDinh":18,"congTy":{"nhaCungCap":["Caesar","Laman","Lyk"],"soChiDinh":48,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 		{"N0-2", []any{}, "N0|N0-2||false|N0", false,
-			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":["Laman"],"soChiDinh":18,"dungSpDezon":true}}`},
+			`{"nhaCungCap":[],"soChiDinh":0,"congTy":{"nhaCungCap":["Laman"],"soChiDinh":18,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}`},
 	} {
 		dk.patched, br.calls = nil, nil
 		out, err := s.SetSupplierAssign(context.Background(), super, "N0", c.uid, omap.Of("nhaCungCap", c.th))
@@ -290,12 +349,13 @@ func TestSupplierAssignHTTP(t *testing.T) {
 	if len(br.calls) != 0 || dk.patched != nil {
 		t.Fatal("bị chặn mà vẫn ghi")
 	}
-	if code, out := call("super", "GET", "/supplier-options", ""); code != 200 || out != `{"ok":true,"result":{"suppliers":[{"ten":"Caesar","soSp":5,"thuongHieu":[]},`+
-		`{"ten":"Laman","soSp":18,"thuongHieu":["Laman"]},{"ten":"Lyk","soSp":26,"thuongHieu":["Lyk","Dulux"]}]}}` {
+	if code, out := call("super", "GET", "/supplier-options", ""); code != 200 || out != `{"ok":true,"result":{"suppliers":[{"ten":"Caesar","soSp":5,"thuongHieu":[],"thuongHieuSp":[]},`+
+		`{"ten":"Laman","soSp":18,"thuongHieu":["Laman"],"thuongHieuSp":[{"ten":"Laman","soSp":18}]},`+
+		`{"ten":"Lyk","soSp":26,"thuongHieu":["Lyk","Dulux"],"thuongHieuSp":[{"ten":"Dulux","soSp":5},{"ten":"Lyk","soSp":20}]}]}}` {
 		t.Errorf("lựa chọn = %d %s", code, out)
 	}
 	if code, out := call("super", "PUT", "/N0/accounts/N0-1/suppliers", body); code != 200 || out != `{"ok":true,"result":{"nhaCungCap":["Lyk"],"soChiDinh":26,`+
-		`"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":26,"dungSpDezon":true}}}` {
+		`"congTy":{"nhaCungCap":["Lyk"],"soChiDinh":26,"dungSpDezon":true,"thuongHieuNcc":{}},"thuongHieuNcc":{}}}` {
 		t.Errorf("chỉ định = %d %s", code, out)
 	}
 	if code, out := call("super", "PUT", "/N0/accounts/N1-1/suppliers", body); code != 404 || out != `{"error":"Không tìm thấy tài khoản"}` {

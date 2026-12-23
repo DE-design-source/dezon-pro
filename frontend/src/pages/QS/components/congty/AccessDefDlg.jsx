@@ -2,35 +2,29 @@ import { useEffect, useState } from 'react'
 import { qsConfirm } from '../common/dialogs'
 import AdmDlg from '../admin/AdmDlg'
 import AccessMatrix from '../admin/AccessMatrix'
-import { expandGrants, legacyCompanySet, sameSet, toGrants } from '../admin/accessUtil'
+import { legacyCompanySet, sameSet, toGrants, normSet, countModules } from '../admin/accessUtil'
 import { loadAccessCatalog } from '../../../../services/accessService'
 import { saveSysDefault, getSysDefaults, useSysDefaults } from '../../../../services/systemDefaultsService'
 import { CT_GROUPS, ctType, ctTypeTen, useCompanyTypes, customTypes, saveCompanyTypes, typeOverrides } from '../../lib/companyTypes'
-import { newCompanyPkg, newCompanyQuyen, hasTypeQuyen, patchTypeNc, dropTypeFeat } from './platformUtil'
+import { newCompanyPkg, hasTypeQuyen, typeQuyenAcc, withTypeQuyen } from './platformUtil'
 import TypePicker from './TypePicker'
 import TypeAddDlg from './TypeAddDlg'
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
 
-/* Bản đang lưu của hạng mục loai: own = có trần riêng; không có thì công ty loại đó nhận quyền mặc định chung */
-function stored(loai, cat) {
-  const sys = getSysDefaults()
-  if (!hasTypeQuyen(sys, loai)) return { own: false, acc: null }
-  return { own: true, acc: expandGrants(newCompanyQuyen(sys, loai), cat) }
-}
-
 const LOAI_DAU = CT_GROUPS[0].items[0][0]
 
-/* Hộp "Trần quyền công ty mới" (khối Quyền truy cập mặc định, chỉ super): tập quyền điền sẵn ở bước Phân quyền của form Tạo công ty
+/* Hộp "Trần quyền công ty mới" (tab Quyền > Danh sách quyền, chỉ super): tập quyền điền sẵn ở bước Phân quyền của form Tạo công ty
    và áp cho công ty tự đăng ký. Trần quyền đặt riêng theo hạng mục (lib/companyTypes.js), lưu ở newCompany.theoLoai[loai].quyen (dạng grants
    như PUT /companies/:id/access); loại chưa đặt riêng nhận quyền mặc định chung. Phân hệ của công ty mới suy từ trần này (form Tạo công ty: companyFeats, tự đăng ký: máy chủ),
    nên lưu thì bỏ danh sách phân hệ riêng cũ của loại (tinhNang). Trần quyền chung (newCompany.quyen) đã bỏ: lưu thì xoá khoá đó.
-   Giữ nguyên các khoá khác của newCompany. Lưu xong hộp vẫn mở để đặt loại khác. onClose(), onSaved(msg). */
-export default function AccessDefDlg({ onClose, onSaved }) {
+   Giữ nguyên các khoá khác của newCompany. Lưu xong hộp vẫn mở để đặt loại khác. onClose(), onSaved(msg).
+   initLoai: loại chọn sẵn (mặc định loại đầu). Tạo quyền mới (nhóm + loại + trần) ở hộp riêng QuyenNewDlg. */
+export default function AccessDefDlg({ onClose, onSaved, initLoai }) {
   useCompanyTypes()
   const sys = useSysDefaults()
   const [st, setSt] = useState({ phase: 'loading', cat: null, err: '' })
-  const [sel, setSel] = useState(LOAI_DAU)
+  const [sel, setSel] = useState(initLoai || LOAI_DAU)
   const [base, setBase] = useState({ own: false, acc: null })
   const [own, setOwn] = useState(false)
   const [acc, setAcc] = useState(null)
@@ -39,7 +33,8 @@ export default function AccessDefDlg({ onClose, onSaved }) {
   const [err, setErr] = useState('')
   const [add, setAdd] = useState(null)   // khoá nhóm đang mở hộp thêm loại
   const [edit, setEdit] = useState(null) // loại đang mở hộp sửa: {key, ten, nhom, custom}
-  const load = (loai, cat) => { const b = stored(loai, cat); setBase(b); setOwn(b.own); setAcc(b.acc) }
+  /* Bản đang lưu của loai (typeQuyenAcc): own = có trần riêng, không thì acc = quyền mặc định chung */
+  const load = (loai, cat) => { const b = typeQuyenAcc(getSysDefaults(), loai, cat); setBase(b); setOwn(b.own); setAcc(b.acc) }
   useEffect(() => {
     let alive = true
     setSt(s => ({ ...s, phase: 'loading', err: '' }))
@@ -68,7 +63,7 @@ export default function AccessDefDlg({ onClose, onSaved }) {
   }
   function startOwn() {
     setOwn(true)
-    setAcc(base.own ? base.acc : legacyCompanySet(feats, st.cat))
+    setAcc(base.acc)
   }
   /* Xoá loại tự thêm theo khoá bất kỳ (nút xoá ở dòng loại trong TypePicker); xoá đúng loại đang chọn thì về loại đầu */
   async function delType(key) {
@@ -101,11 +96,8 @@ export default function AccessDefDlg({ onClose, onSaved }) {
   }
   async function save() {
     if (!ready || busy) return
-    const nc = getSysDefaults().newCompany
     const g = own && acc != null ? toGrants(acc, st.cat, true) : null
-    const v0 = { ...(isObj(nc) ? nc : {}) }
-    delete v0.quyen
-    const v = patchTypeNc(v0, sel, { ...dropTypeFeat(v0, sel), quyen: g || undefined })
+    const v = withTypeQuyen(getSysDefaults().newCompany, sel, g)
     setBusy(true); setErr('')
     try {
       await saveSysDefault('newCompany', v)
@@ -114,7 +106,8 @@ export default function AccessDefDlg({ onClose, onSaved }) {
     } catch (e) { setErr(e.message); setBusy(false) }
   }
 
-  const defaultText = 'Chưa đặt trần riêng: công ty loại ' + tenSel + ' dùng đủ mọi thao tác ở ' + feats.length + ' phân hệ mặc định. Bấm "Đặt trần riêng" để giới hạn riêng cho loại này.'
+  const defMods = ready ? countModules(normSet(legacyCompanySet(feats, st.cat), st.cat)) + ' / ' + st.cat.modules.length : '…'
+  const defaultText = 'Chưa đặt trần riêng: công ty loại ' + tenSel + ' dùng quyền mặc định chung (' + defMods + ' phân hệ). Bấm "Đặt trần riêng" để giới hạn riêng cho loại này.'
 
   return (
     <AdmDlg icon="lock" title="Trần quyền mặc định của công ty mới" wide className="qsco-adw" onClose={close}>

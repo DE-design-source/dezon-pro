@@ -140,7 +140,7 @@ function Row({ u, open, onOpen, apr, apt, onDetail, onEdit, onAppoint, acts }) {
             <button type="button" className="qsa-btn blue xs" onClick={onEdit}>Sửa và phân quyền</button>
             <button type="button" className="qsa-btn ghost xs" onClick={onDetail}>Chi tiết</button>
             {apt ? <button type="button" className="qsa-btn ghost xs" title="Bổ nhiệm vào phòng ban / cơ cấu tổ chức (HR)" onClick={onAppoint}>Bổ nhiệm</button> : null}
-            <button type="button" className="qsa-btn ghost xs" onClick={() => acts.resetPw(u.id)}>Đặt MK</button>
+            <button type="button" className="qsa-btn ghost xs" onClick={() => acts.resetPw(u.id, u.username)}>Đặt MK</button>
             <button type="button" className="qsa-btn ghost xs" onClick={() => acts.toggle(u.id, !u.active)}>{u.active ? 'Khóa' : 'Mở khóa'}</button>
             <button type="button" className="qsa-btn ghost xs danger" onClick={() => acts.del(u)}>Xóa</button>
           </div>

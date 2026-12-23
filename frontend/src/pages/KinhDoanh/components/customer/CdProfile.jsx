@@ -75,13 +75,12 @@ function copyText(t) {
     try { document.execCommand('copy') ? ok() : fail(new Error('copy')) } catch (e) { fail(e) } finally { document.body.removeChild(ta) }
   })
 }
-/* Link mở tab mới: mặc định 1 dòng "..." (rê chuột xem đủ), bấm Hiện để xem đủ link (xuống dòng), Ẩn để thu lại; + nút chép link */
+/* Link mở tab mới: 1 dòng "..." (rê chuột xem đủ) + nút chép link */
 function LinkRow({ url, icon, label, copy }) {
   const [done, setDone] = useState(0)    // 1 = đã chép, -1 = chép lỗi
-  const [full, setFull] = useState(false)
   useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(0), 1800); return () => clearTimeout(t) }, [done])
   return (
-    <span className={'pf2-link' + (full ? ' full' : '')}>
+    <span className="pf2-link">
       <a className="pf2-map" href={url} target="_blank" rel="noopener noreferrer" title={url}><Ic d={icon} size={13} /><span>{shortUrl(url)}</span></a>
       {copy && (
         <button type="button" className={'pf2-copy' + (done > 0 ? ' ok' : '')} aria-label={'Chép ' + label}
@@ -90,7 +89,6 @@ function LinkRow({ url, icon, label, copy }) {
           <Ic d={done > 0 ? CHECK : COPY} size={13} />
         </button>
       )}
-      <button type="button" className="cd-reveal" aria-expanded={full} onClick={() => setFull(v => !v)}>{full ? 'Ẩn' : 'Hiện'}</button>
     </span>
   )
 }

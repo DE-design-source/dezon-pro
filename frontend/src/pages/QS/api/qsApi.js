@@ -184,18 +184,20 @@ export const listCongTyUsers = (id, signal) => get('/companies/' + enc(id) + '/u
 export const createCongTyUser = (id, d, signal) => post('/companies/' + enc(id) + '/users', d || {}, signal)
 /* Tài khoản nhà cung cấp (chỉ super): mỗi nhà cung cấp là một công ty loại 'ncc' có kho sản phẩm riêng, bắt đầu trống.
    list -> {suppliers: [{id, ten, ma, active, trangThaiDk, dungSpDezon, soSp, choDuyet, taiKhoan: [{id, username, hoTen, role, active,
-     nhaCungCap: [nhà cung cấp trong kho Dezon chỉ định cho tài khoản đó], soChiDinh: số sản phẩm của họ ở kho đó}], nhaCungCap, soChiDinh}]}
-     (hai khoá ở cấp công ty = hợp mọi tài khoản; soSp chỉ đếm sản phẩm của chính công ty);
-   create d = {ten, ma, username, hoTen, email, sdt, password, nhaCungCap?} -> {company, user: {id, username, hoTen}, nhaCungCap, soChiDinh},
-     nhaCungCap chỉ định cho đúng tài khoản vừa tạo;
-   supplier-options -> {suppliers: [{ten, soSp, thuongHieu: [tên]}]}; setSupplierAssign thay cả danh sách của MỘT tài khoản ->
-     {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon}}.
+     nhaCungCap: [nhà cung cấp trong kho Dezon chỉ định cho tài khoản đó], soChiDinh: số sản phẩm của họ ở kho đó, thuongHieuNcc}],
+     nhaCungCap, soChiDinh, thuongHieuNcc}]} (các khoá ở cấp công ty = hợp mọi tài khoản; soSp chỉ đếm sản phẩm của chính công ty);
+   create d = {ten, ma, username, hoTen, email, sdt, password, nhaCungCap?, thuongHieuNcc?} -> {company, user: {id, username, hoTen},
+     nhaCungCap, soChiDinh, thuongHieuNcc}, nhaCungCap chỉ định cho đúng tài khoản vừa tạo;
+   supplier-options -> {suppliers: [{ten, soSp, thuongHieu: [tên], thuongHieuSp: [{ten, soSp}]}]}; setSupplierAssign thay cả danh sách
+     của MỘT tài khoản -> {nhaCungCap, soChiDinh, congTy: {nhaCungCap, soChiDinh, dungSpDezon, thuongHieuNcc}, thuongHieuNcc}.
+   thuongHieuNcc (N65) = {"<nhà cung cấp>": ["<thương hiệu>"]}: chỉ nhà cung cấp có giới hạn, thiếu khoá = mọi thương hiệu (cả thương hiệu
+     mới về sau); soChiDinh đếm theo giới hạn. Máy chủ cũ thiếu thuongHieuSp / thuongHieuNcc. Hàm thuần: lib/supplierAssign.js.
    Chỉ định = cho tài khoản đó thấy ngay sản phẩm ở kho Dezon (chỉ xem), không sao chép */
 export const listSupplierAccounts = signal => get('/supplier-accounts', null, signal)
 export const createSupplierAccount = (d, signal) => post('/supplier-accounts', d || {}, signal)
 export const getSupplierOptions = signal => get('/supplier-accounts/supplier-options', null, signal)
-export const setSupplierAssign = (congTyId, userId, nhaCungCap, signal) => put('/supplier-accounts/' + enc(congTyId) + '/accounts/' + enc(userId) + '/suppliers',
-  { nhaCungCap: nhaCungCap || [] }, signal)
+export const setSupplierAssign = (congTyId, userId, nhaCungCap, thuongHieuNcc, signal) => put('/supplier-accounts/' + enc(congTyId) + '/accounts/' + enc(userId) + '/suppliers',
+  { nhaCungCap: nhaCungCap || [], thuongHieuNcc: thuongHieuNcc || {} }, signal)
 /* Bảng vai trò x công ty (tab Công ty, chỉ super): tài khoản chưa thuộc công ty, tạo tài khoản vào một ô, kéo thả đổi công ty / vai trò.
    congTyId null = chưa thuộc công ty; roleId = vai trò tự tạo (máy chủ đặt role theo cấp của vai trò) hoặc null */
 export const listUnassignedUsers = signal => get('/users/unassigned', null, signal)
@@ -219,6 +221,9 @@ export const getAccessCatalog = signal => get('/access/catalog', null, signal)
 export const getMyAccess = (signal, ct) => get('/access/me', null, signal, ct)
 export const getCompanyAccess = (id, signal, ct) => get('/companies/' + enc(id) + '/access', null, signal, ct)
 export const setCompanyAccess = (id, grants, signal) => put('/companies/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal)
+/* Phân hệ (module của catalog) mỗi công ty được dùng theo trần hiệu lực (chỉ super): {modules: [{key, label}],
+   companies: [{id, modules: [khoá], custom}]}; custom = false khi công ty chưa đặt trần riêng (theo gói tinhNang) */
+export const getCompanyModules = signal => get('/access/company-modules', null, signal)
 /* Chia sẻ dữ liệu Dezon cho công ty id (chỉ super, chỉ xem). GET trả {share: {projects: "none" | "all" | "selected", projectCodes,
    parts: {gia, von, khach, boc, anh, taiLieu}, brandDefault: "hidden" | "view" | "price", brandLevels: {"<thương hiệu>": mức}, spNoi: {sanpham, boc}} | null,
    options: {projects: [{maDA, ten}], brands: [...]}, isMain}. PUT nhận cùng dạng share (khoá không gửi = giữ), trả thẳng share */
@@ -226,8 +231,9 @@ export const getDezonShare = (id, signal) => get('/companies/' + enc(id) + '/dez
 export const setDezonShare = (id, body, signal) => put('/companies/' + enc(id) + '/dezon-share', body || {}, signal)
 export const getDezonShareOptions = signal => get('/dezon-share/options', null, signal)
 /* Sản phẩm Dezon của công ty phiên theo nơi (mọi tài khoản đăng nhập): {spNoi: {sanpham, boc}, brandNoi: {sanpham: {default, levels},
-   boc: {...}}, ownNcc: [tên]} - brandNoi là mức hiệu lực (đã tính nơi tắt, mức chung, trần); ownNcc = nhà cung cấp được chỉ định cho
-   chính tài khoản đang gọi (N62; đang xem như công ty: hợp mọi tài khoản): sản phẩm của họ luôn hiện, có giá. Máy chủ cũ thiếu brandNoi / ownNcc. Đọc: lib/dezonPlace.js */
+   boc: {...}}, ownNcc: [tên], ownNccBrands: {"<tên>": [thương hiệu]}} - brandNoi là mức hiệu lực (đã tính nơi tắt, mức chung, trần); ownNcc = nhà cung cấp được chỉ định cho
+   chính tài khoản đang gọi (N62; đang xem như công ty: hợp mọi tài khoản): sản phẩm của họ luôn hiện, có giá. ownNccBrands (N65) = giới hạn
+   thương hiệu, chỉ nhà cung cấp có giới hạn (thiếu khoá = mọi thương hiệu). Máy chủ cũ thiếu brandNoi / ownNcc / ownNccBrands. Đọc: lib/dezonPlace.js */
 export const getMyDezonShare = signal => get('/dezon-share/mine', null, signal)
 export const getUserAccess = (id, signal, ct) => get('/users/' + enc(id) + '/access', null, signal, ct)
 export const setUserAccess = (id, grants, signal, ct) => put('/users/' + enc(id) + '/access', { grants: grants == null ? null : grants }, signal, ct)
