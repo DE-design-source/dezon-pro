@@ -73,6 +73,12 @@ export const addBlankLine = (maDA, opts, signal) => post('/projects/' + enc(maDA
 export const updateLine = (id, fields, signal) => patch('/lines/' + enc(id), fields || {}, signal)
 export const deleteLine = (id, signal) => del('/lines/' + enc(id), signal)
 export const saveLineAsProduct = (line, signal) => post('/lines/save-as-product', line || {}, signal)
+/* Ghi danh SP vào dự án Dezon / dự án chung của công ty khác (N67, chỉ bản Go, tài khoản nhà cung cấp): 1 phiếu chờ Super Admin duyệt,
+   duyệt xong máy chủ mới thêm dòng -> {request}; listEnrollRequests(status = pending | approved | rejected | all) -> {requests: [...]} */
+export const requestEnroll = (maDA, product, soLuong, signal) => post('/projects/' + enc(maDA) + '/enroll-requests', { product: product || {}, soLuong }, signal)
+export const listEnrollRequests = (status, signal) => get('/enroll-requests', status ? { status } : null, signal)
+export const resolveEnrollRequest = (id, approve, lyDo, signal) =>
+  post('/enroll-requests/' + enc(id) + '/resolve', { approve: truthy(approve), lyDo: String(lyDo == null ? '' : lyDo).trim() }, signal)
 /* Bảng màu sơn của hãng (chỉ bản Go): {colors: [{code, effect, name, hex, r, g, b, c, m, y, k}], brands: [tên hãng]} */
 export const PAINT_COLORS_PATH = '/paint-colors'
 export const paintColors = (brand, signal) => get(PAINT_COLORS_PATH, { brand }, signal)

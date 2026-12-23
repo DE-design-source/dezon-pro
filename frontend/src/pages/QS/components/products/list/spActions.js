@@ -4,7 +4,8 @@
    Sửa SP trong store: tạo object mới (bản gốc sửa tại chỗ S.products). Lỗi luôn báo bằng toast / hộp báo, không nuốt. */
 import * as api from '../../../api/qsApi'
 import { downloadPost } from '../../../api/files'
-import { getState, setState, subscribe, reloadProducts, refreshNotifCount, newTmpId } from '../../../state/store'
+import { getState, setState, subscribe, reloadProducts, refreshNotifCount, newTmpId, isSharedMa, isSharedProj } from '../../../state/store'
+import { getAccess } from '../../../../../services/accessService'
 import { addLine, updateLine, deleteLines, lineFieldsDenied } from '../../../state/qsGuard'
 import { qsToast as toast, qsConfirm, qsAlert, qsAsk } from '../../common/dialogs'
 import { money } from '../../../lib/format.js'
@@ -173,6 +174,30 @@ export async function spExportXlsx(keys) {
 }
 
 /* ---------- Ghi danh vào dự án ---------- */
+/* N67: công ty của phiên là nhà cung cấp: loại công ty máy chủ trả ở GET /access/me (companyType); chưa nạp / máy chủ không gửi
+   thì theo congTy.phanLoai của phiên. Super không ghi danh qua phiếu. NCC ghi danh vào dự án Dezon / dự án chung (dungChung, chỉ xem)
+   = gửi phiếu chờ Super Admin duyệt; máy chủ kiểm lại loại công ty */
+export function nccSession_() {
+  const st = S(), c = st.congTy, a = getAccess()
+  if (!st.me || st.me.role === 'super') return false
+  if (a.ready && a.companyType != null && a.uid === String(st.me.id)) return a.companyType === 'ncc'
+  return !!(c && c.phanLoai === 'ncc')
+}
+export const enrollMa_ = maDA => isSharedMa(maDA) && nccSession_()
+export const ENROLL_TAG = 'Cần duyệt'
+/* Danh sách dự án ghi danh được: dự án của mình; NCC thêm dự án dungChung (gửi duyệt) */
+export const ghiProjs_ = (ps, ncc = nccSession_()) => (ncc ? (ps || []) : (ps || []).filter(x => !isSharedProj(x)))
+/* Câu báo sau khi ghi danh: tách phần ghi thẳng và phần gửi duyệt */
+export function ghiMsg_(ten, sl, ok, gui) {
+  const t = '"' + (ten || '') + '"' + (sl > 1 ? ' ×' + sl : '')
+  return [ok ? 'Đã ghi danh ' + t + ' vào ' + ok + ' dự án' : '', gui ? (ok ? 'đã gửi duyệt ghi danh vào ' : 'Đã gửi duyệt ghi danh ' + t + ' vào ') + gui + ' dự án' : '']
+    .filter(Boolean).join(' · ')
+}
+/* Sản phẩm gửi kèm phiếu ghi danh: cùng object addLine nhận khi thêm vào dự án không đang mở ("Chưa phân tầng") */
+function enrollProd_(p, sl) {
+  const st = S(), nd = String(prodNode_(p, st.node, false) || st.node || '')
+  return addProdBuild_(p, st.products, nd, '', sl, '', st.node, newTmpId()).prod
+}
 /* addProdObj từ tab Danh sách SP: đề mục theo ngành của SP (prodNode_ khi không ở Bóc tách). Tầng = S.selFloor của bản gốc:
    chưa chọn thì renderFloors gán tầng đầu của floorsList (boc.js:151). Tầng bấm ở Bóc tách = getState().selFloor (null = chưa chọn);
    tầng không còn trong dự án đang mở (vd vừa đổi dự án) thì về tầng đầu. Trả Promise. */
@@ -200,28 +225,64 @@ export function spAddManyToProject_(list) {
   if (!cur) { toast('Chưa chọn dự án'); return }
   const ok = list.filter(spBocOk_), bo = list.length - ok.length   // SP chưa duyệt: bỏ qua, báo số đã bỏ
   if (!ok.length) { toast(bo > 1 ? (bo + ' sản phẩm đã chọn đều chưa được duyệt — không đưa vào bóc tách được') : SP_CHUA_DUYET_BOC); return }
+  if (enrollMa_(cur.maDA)) { spEnrollMany_(cur, ok, bo); return }
   ok.forEach(p => { addProdObj(p) })
   toast((ok.length > 1 ? ('Đã thêm ' + ok.length + ' sản phẩm vào "' + cur.ten + '"')
     : ('Đã thêm "' + (ok[0].ten || '') + '" vào dự án')) + (bo ? (' · bỏ qua ' + bo + ' sản phẩm chưa duyệt') : ''))
 }
+/* Phiếu ghi danh đang gửi theo dự án + SP: bấm lại khi lần trước chưa xong thì bỏ qua (không gửi hai phiếu) */
+const enrBusy = {}
+const enrKey_ = (maDA, p) => maDA + '|' + spKey_(p)
+/* NCC + dự án đang mở là dự án chung: mỗi SP một phiếu chờ duyệt, gửi lần lượt; lỗi (vd 409 đã gửi) báo đúng câu máy chủ */
+async function spEnrollMany_(cur, all, bo) {
+  const list = all.filter(p => !enrBusy[enrKey_(cur.maDA, p)])
+  if (!list.length) return
+  list.forEach(p => { enrBusy[enrKey_(cur.maDA, p)] = 1 })
+  let gui = 0
+  const fail = []
+  try {
+    for (const p of list) {
+      try { await api.requestEnroll(cur.maDA, enrollProd_(srcRow(p), 1), 1); gui++ } catch (e) {
+        if (e && e.name === 'QsAuthError') return
+        fail.push((p.ten || '') + ': ' + errMsg(e))
+      }
+    }
+  } finally { list.forEach(p => { delete enrBusy[enrKey_(cur.maDA, p)] }) }
+  const msg = (gui ? 'Đã gửi duyệt ghi danh ' + gui + ' sản phẩm vào "' + cur.ten + '"' : '') + (bo ? (gui ? ' · ' : '') + 'bỏ qua ' + bo + ' sản phẩm chưa duyệt' : '')
+  if (fail.length) qsAlert((msg ? msg + '\n' : '') + 'Chưa gửi được ' + fail.length + ' sản phẩm:\n' + fail.join('\n'))
+  else toast(msg)
+}
 export async function spAddToProject(p) {
-  if (!S().cur) { toast('Chưa chọn dự án'); return }
+  const cur = S().cur
+  if (!cur) { toast('Chưa chọn dự án'); return }
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return }
+  if (enrollMa_(cur.maDA)) {
+    const k = enrKey_(cur.maDA, p)
+    if (enrBusy[k]) return
+    enrBusy[k] = 1
+    try { await api.requestEnroll(cur.maDA, enrollProd_(srcRow(p), 1), 1); toast('Đã gửi duyệt ghi danh "' + (p.ten || '') + '" vào "' + cur.ten + '" - chờ Super Admin duyệt') } catch (e) {
+      if (e && e.name === 'QsAuthError') throw e
+      toast(errMsg(e))
+    } finally { delete enrBusy[k] }
+    return
+  }
   await addProdObj(p)
   resetStats([S().cur && S().cur.maDA])
 }
 /* Ghi danh 1 sản phẩm vào nhiều dự án một lần (hộp "Ghi danh vào nhiều dự án" của modal Thông tin sản phẩm).
    Dự án đang mở: qua addProdObj (bảng cập nhật ngay). Dự án khác: đọc dòng của dự án đó, trùng SP cùng tầng / đề mục thì cộng
-   số lượng, không thì thêm dòng mới ở "Chưa phân tầng" (giống addProdObj khi chưa chọn tầng). Trả {ok, fail}. */
+   số lượng, không thì thêm dòng mới ở "Chưa phân tầng" (giống addProdObj khi chưa chọn tầng). NCC + dự án chung (N67): gửi phiếu
+   chờ duyệt thay vì ghi thẳng (gui). Trả {ok, gui, fail}. */
 export async function spAddToProjects(p, maDAs, sl) {
   p = srcRow(p)
   if (!spBocOk_(p)) { toast(SP_CHUA_DUYET_BOC); return { ok: 0, fail: 1 } }
   sl = addProdSl_(sl)
   const st = S(), curMa = st.cur ? st.cur.maDA : ''
-  let ok = 0
+  let ok = 0, gui = 0
   const fail = []
   for (const maDA of maDAs) {
     try {
+      if (enrollMa_(maDA)) { await api.requestEnroll(maDA, enrollProd_(p, sl), sl); gui++; continue }   // dự án chung: phiếu chờ duyệt, máy chủ lo cộng dồn
       if (maDA === curMa) { await addProdObj(p, sl); ok++; continue }
       const lines = (await api.getLines(maDA)) || []
       const nd = String(prodNode_(p, st.node, false) || st.node || '')
@@ -236,9 +297,9 @@ export async function spAddToProjects(p, maDAs, sl) {
     }
   }
   if (ok) resetStats(maDAs)
-  if (fail.length) qsAlert('Ghi danh "' + (p.ten || '') + '": xong ' + ok + ' dự án, lỗi ' + fail.length + ':\n' + fail.join('\n'))
-  else toast('Đã ghi danh "' + (p.ten || '') + '"' + (sl > 1 ? ' ×' + sl : '') + ' vào ' + ok + ' dự án')
-  return { ok, fail: fail.length }
+  if (fail.length) qsAlert('Ghi danh "' + (p.ten || '') + '": xong ' + ok + ' dự án' + (gui ? ', gửi duyệt ' + gui + ' dự án' : '') + ', lỗi ' + fail.length + ':\n' + fail.join('\n'))
+  else toast(ghiMsg_(p.ten, sl, ok, gui))
+  return { ok, gui, fail: fail.length }
 }
 export async function spRemoveFromProject(l) {
   const cur = S().cur

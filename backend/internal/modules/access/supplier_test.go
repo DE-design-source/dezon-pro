@@ -559,8 +559,8 @@ func TestBrandMe(t *testing.T) {
 	if m.Val("supplierAccount") != true || js(t, m.Val("brandScope")) != `{"defaultLevel":"hidden","brands":{"Jotun":"view","Uten":"price"}}` {
 		t.Errorf("mặc định Ẩn: %s", js(t, m))
 	}
-	if keys := m.Keys(); keys[len(keys)-1] != "brandScope" {
-		t.Errorf("brandScope phải là khoá cuối: %v", keys)
+	if keys := m.Keys(); keys[len(keys)-2] != "brandScope" || keys[len(keys)-1] != "companyType" {
+		t.Errorf("brandScope phải đứng trước khoá cuối companyType (N67): %v", keys)
 	}
 	f.set("c1", "u1", "price")
 	if m := me(staffA); m.Has("supplierAccount") || m.Has("brandScope") {

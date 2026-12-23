@@ -20,8 +20,6 @@ html[data-theme="dark"] .cd-profile{--pf-acc:#F0A06A; --pf-chip:var(--cd-chip); 
 .cd-profile .cd-chips span{background:var(--pf-chip); color:var(--cd-text2); padding:5px 12px;}
 .cd-profile .cd-rows{border-top:1px solid var(--cd-line2); padding-top:14px;}
 .cd-profile .cd-row{grid-template-columns:100px minmax(0,1fr); font-size:13.5px; line-height:1.4;}
-.cd-profile .cd-reveal{color:var(--pf-acc); font-size:12.5px;}
-.cd-profile .cd-reveal:hover{text-decoration:underline;}
 .cd-profile .pf2-map{display:inline-flex; align-items:center; gap:5px; color:var(--pf-acc); font-weight:500; text-decoration:none;}
 .cd-profile .pf2-map:hover{text-decoration:underline;}
 .cd-profile .pf2-map svg{flex:none;}

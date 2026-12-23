@@ -152,7 +152,7 @@ func (s *Server) modules() []Module {
 	// nguồn của dòng bóc tách (quyền theo người tạo)
 	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
 	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc.Saver(), Approval: matSvc, Access: accessSvc,
-		WorkItems: estSvc, Share: accessSvc})
+		WorkItems: estSvc, Share: accessSvc, CompanyTypes: accessSvc, Notifier: notifSvc}) // N67: phiếu ghi danh của nhà cung cấp
 	// projects đọc thư viện công tác (WorkItems) để cắt / điền giá Phần thô theo người tạo
 	projSvc := projects.New(projects.Deps{DB: d.DB, Cfg: d.Cfg, Catalog: matSvc, Lines: takeoffSvc, Users: usersSvc, UserFmt: usersSvc,
 		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc, Share: accessSvc})

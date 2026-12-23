@@ -25,7 +25,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{
 		Name: "accessMe", Method: "GET", Path: "/access/me", Perm: rpc.Login, Tag: tag,
 		Summary: "Quyền thực của tài khoản đang đăng nhập -> {grants, grantable} (grantable: super = mọi quyền, admin và Admin (subadmin) = quyền của mình, nhân viên = {}); " +
-			"module có mục nhỏ bị bỏ thì kèm khoá \"!\" {tab: {mục: [thao tác]}}",
+			"module có mục nhỏ bị bỏ thì kèm khoá \"!\" {tab: {mục: [thao tác]}}; khoá cuối companyType = loại công ty của phiên " +
+			"(cong_ty.phan_loai, vd \"ncc\"; super không xem như = \"\")",
 	})
 	roleGrantsField := rpc.GoField{Name: "grants", In: "body", Type: "object",
 		Desc: `cùng dạng grants của PUT /users/:id/access (null / thiếu = không quyền nào); module không gửi "!" thì giữ danh sách đang lưu`}

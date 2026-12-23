@@ -22,6 +22,7 @@ import CompanyCard from './CompanyCard'
 import PurDetail from './PurDetail'
 import DxDetail from './DxDetail'
 import ProjectReviewCard from './ProjectReviewCard'
+import EnrollReqCard from './EnrollReqCard'
 import { RqItem, RvBody, RvBy, rvItems, rvPend, rvSoft, rvSoftNew, rvSt } from './ReviewRow'
 import {
   admActionLabel_, fmtDateTime_, PUR_CLS, DRQ_LBL, DX_TEN_, DX_ICO_, dxStatusCls_, LY_DO_MAX,
@@ -98,6 +99,19 @@ export default function AdminTab({ view = 'admin' }) {
     })
     return () => ac.abort()
   }, [vis, isSuper, viewAs, coView, selCo, view, ctsKey, reloadN, seq])
+  /* Ghi danh SP vào dự án Dezon / dự án chung (N67): phiếu chờ duyệt của mọi công ty NCC, chỉ super duyệt.
+     enr = {items} | {err} | {none} (máy chủ cũ chưa có route) | null (đang tải); enrN = Thử lại / nạp lại riêng khối này */
+  const [enr, setEnr] = useState(null)
+  const [enrN, setEnrN] = useState(0)
+  useEffect(() => {
+    if (!vis || !isSuper || view !== 'yeucau') return undefined
+    const ac = new AbortController(), sig = ac.signal
+    setEnr(s => (s && !s.err ? s : null))   // nạp lại giữ danh sách cũ (không nháy "Đang tải…"); chỉ lần đầu / sau lỗi mới về trạng thái đang tải
+    api.listEnrollRequests('pending', sig).then(r => {
+      if (!sig.aborted) setEnr({ items: Array.isArray(r) ? r : ((r && r.requests) || []) })
+    }, e => { if (!isAbort(e) && !sig.aborted) setEnr(rvSoftNew(e)) })
+    return () => ac.abort()
+  }, [vis, isSuper, view, viewAs, reloadN, enrN, seq])
   const [userDlg, setUserDlg] = useState(null)   // {user, back} | null; back() = mở lại hộp Chi tiết tài khoản khi Huỷ
   const [aptUser, setAptUser] = useState(null)   // tài khoản đang bổ nhiệm vào cơ cấu tổ chức (AppointModal) | null
   /* Mod tạo Mod khác (bảng phân cấp 2026-12-15): hộp ModDlg với nhóm quyền phòng ban (GET /access/staff-roles) và chỉ các công ty
@@ -129,7 +143,7 @@ export default function AdminTab({ view = 'admin' }) {
   const [purCode, setPurCode] = useState('')
   const [dxMa, setDxMa] = useState('')
   const pendingHl = useRef(null)
-  const pendingCard = useRef(null)   // khối cần mở + cuộn tới khi đến từ thông báo ('sprv' | 'nccrv' | 'darv')
+  const pendingCard = useRef(null)   // khối cần mở + cuộn tới khi đến từ thông báo ('sprv' | 'nccrv' | 'darv' | 'gdrv')
   const bodyRef = useRef(null)
 
   useEffect(() => {
@@ -334,6 +348,27 @@ export default function AdminTab({ view = 'admin' }) {
       if (e.status === 409) reload()   // người khác vừa xử lý: nạp lại trạng thái
     })
   }
+  /* Ghi danh SP vào dự án (N67, chỉ super): duyệt = máy chủ thêm dòng vào bóc tách của dự án đích; từ chối cần lý do */
+  async function enrResolve(r, approve) {
+    const sp = r.productName || r.productCode || '', da = r.projectName || r.projectCode || ''
+    let note = ''
+    if (approve) {
+      if (!await qsConfirm({ title: 'Duyệt ghi danh sản phẩm "' + sp + '"?', ok: 'Duyệt',
+        note: 'Thêm ' + (r.quantity != null ? r.quantity : 1) + ' "' + sp + '" của ' + (r.companyName || 'nhà cung cấp') + ' vào bóc tách của dự án "' + da + '".' })) return
+    } else {
+      note = await askRejectNote('Từ chối ghi danh "' + sp + '" vào dự án "' + da + '"?', { placeholder: 'VD: sản phẩm không dùng cho dự án này',
+        note: 'Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho nhà cung cấp.' })
+      if (note == null) return
+    }
+    return api.resolveEnrollRequest(r.id, approve, note).then(() => {
+      setEnr(d => (d && d.items ? { items: d.items.filter(x => String(x.id) !== String(r.id)) } : d))
+      qsToast(approve ? ('Đã duyệt, thêm "' + sp + '" vào dự án ' + da) : ('Đã từ chối ghi danh "' + sp + '" vào dự án ' + da))
+      refreshNotifCount()
+    }, e => {
+      qsToast('Lỗi: ' + e.message)
+      if (e.status === 409 || e.status === 404) setEnrN(n => n + 1)   // đã có người xử lý / dự án không còn: nạp lại danh sách
+    })
+  }
   const uActs = userActs(undefined, reload)
 
   const d = st.d
@@ -346,7 +381,15 @@ export default function AdminTab({ view = 'admin' }) {
   } else if (st.phase !== 'ready' || !d) {
     body = <div className="qsa-empty">Đang tải…</div>
   } else if (coView && isSuper && !viewAs && !selCo) {
-    body = <CoPicker cts={d.cts} users={d.users} kind={view} cnt={coCnt.view === view ? coCnt.m : {}} logCap={LOG_CAP} onPick={setSelCo} />
+    // phiếu ghi danh chờ duyệt cộng vào số "chờ duyệt" của công ty NCC gửi (thẻ chọn công ty)
+    const cm = coCnt.view === view ? coCnt.m : {}, gd = {}
+    if (view === 'yeucau') rvItems(enr).forEach(r => { const k = String(r.companyId); gd[k] = (gd[k] || 0) + 1 })
+    const cnt = {}
+    Object.keys(cm).forEach(k => { const v = cm[k]; cnt[k] = v.err || !gd[k] ? v : { ...v, pend: v.pend + gd[k], total: v.total + gd[k] } })
+    body = <>
+      {view === 'yeucau' ? <EnrollReqCard data={enr} onResolve={enrResolve} onRetry={() => setEnrN(n => n + 1)} /> : null}
+      <CoPicker cts={d.cts} users={d.users} kind={view} cnt={cnt} logCap={LOG_CAP} onPick={setSelCo} />
+    </>
   } else if (coView) {
     // công ty đang xem: super chọn ở danh sách (selCo) hoặc đang "xem như" (viewAs); admin = công ty của mình
     const coId = isSuper ? (viewAs || selCo) : ((me && me.congTyId) || '')
@@ -369,6 +412,8 @@ export default function AdminTab({ view = 'admin' }) {
       body = (
         <>
           {head}
+          {isSuper ? <EnrollReqCard data={enr} filter={r => String(r.companyId) === String(coId) && byK('requesterName')(r)}
+            onResolve={enrResolve} onRetry={() => setEnrN(n => n + 1)} /> : null}
           <SpRevCard data={src.spr} byU={byK('nguoiTao')} onApprove={spRevApprove} onReject={spRevReject} onRetry={reload} />
           <NccRevCard data={src.ncr} byU={byK('nguoiGui')} onResolve={nccRevResolve} onRetry={reload} />
           <ProjectReviewCard data={src.dar} byU={byK('nguoiGui')} onResolve={daRevResolve} onRetry={reload} />
@@ -395,7 +440,7 @@ export default function AdminTab({ view = 'admin' }) {
   const defaultCt = (congTy && congTy.id) || (me && me.congTyId) || ''
   return (
     <div className="qsa-root" ref={bodyRef}>
-      <div className="qsa-hd"><h2>{view === 'nhatky' ? 'Nhật ký hoạt động' : view === 'yeucau' ? 'Yêu cầu — Duyệt sản phẩm, nhà cung cấp, dự án, xóa sản phẩm, mua hàng & đề xuất' : usersOnly ? 'Công ty — Người dùng' : 'Công ty — Thông tin & người dùng'}</h2>
+      <div className="qsa-hd"><h2>{view === 'nhatky' ? 'Nhật ký hoạt động' : view === 'yeucau' ? 'Yêu cầu — Duyệt sản phẩm, nhà cung cấp, dự án, ghi danh, xóa sản phẩm, mua hàng & đề xuất' : usersOnly ? 'Công ty — Người dùng' : 'Công ty — Thông tin & người dùng'}</h2>
         {view === 'admin' ? <span className="qsa-hd-note">{isSubAdmin ? 'Admin phụ chỉ tạo và phân quyền tài khoản nhân viên, trong phạm vi quyền của mình.'
           : isMod ? 'Mod tạo và phân quyền tài khoản Admin, Nhân viên ở công ty đang làm việc; tạo Mod khác trong các công ty mình được giao.'
             : 'Admin quản lý tài khoản doanh nghiệp, tạo và phân quyền tài khoản trong công ty · Nhân viên không mở được trang này.'}</span> : null}</div>

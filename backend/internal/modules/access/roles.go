@@ -230,6 +230,16 @@ func roleFitsErr(r *omap.Map, loai string) error {
 	return apperr.BadRequest(strings.Replace(fmtRoleTypeDenied, "%s", jsval.Str(r.Val("ten")), 1))
 }
 
+var _ contracts.CompanyTyper = (*Service)(nil)
+
+// CompanyType (contracts.CompanyTyper): loại công ty của congTyID theo kho vai trò; chưa có kho -> không có công ty.
+func (s *Service) CompanyType(ctx context.Context, congTyID any) (string, bool, error) {
+	if s.roles == nil {
+		return "", false, nil
+	}
+	return s.roles.CompanyType(ctx, jsval.Str(congTyID))
+}
+
 // SetCompanyTypeChecker: access <- settings (loại công ty do quản trị hệ thống tự thêm); nối trong MODULE WIRING vì settings dựng sau.
 func (s *Service) SetCompanyTypeChecker(c contracts.CompanyTypeChecker) { s.ctypes = c }
 

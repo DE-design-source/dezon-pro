@@ -1993,5 +1993,29 @@
    "created_at": "created_at",
    "updated_at": "updated_at"
   }
+ },
+ "yeu_cau_ghi_danh": {
+  "table": "project_enroll_requests",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ma_du_an": "project_code",
+   "cong_ty_du_an_id": "project_company_id",
+   "ma_sp": "product_code",
+   "ten_sp": "product_name",
+   "thuong_hieu": "brand",
+   "so_luong": "quantity",
+   "san_pham": "product",
+   "nguoi_gui_id": "requester_id",
+   "nguoi_gui_ten": "requester_name",
+   "trang_thai": "status",
+   "ly_do": "resolution_note",
+   "nguoi_duyet_id": "resolver_id",
+   "nguoi_duyet_ten": "resolver_name",
+   "duyet_luc": "resolved_at",
+   "dong_id": "line_id",
+   "created_at": "created_at",
+   "updated_at": "updated_at"
+  }
  }
 }

@@ -413,16 +413,16 @@ func TestMe(t *testing.T) {
 	s := newSvc(f)
 	ctx := context.Background()
 	r, err := s.Me(ctx, adminA)
-	if err != nil || js(t, r) != `{"grants":{"qs":{"boc":["view"]}},"grantable":{"qs":{"boc":["view"]}}}` {
+	if err != nil || js(t, r) != `{"grants":{"qs":{"boc":["view"]}},"grantable":{"qs":{"boc":["view"]}},"companyType":""}` {
 		t.Errorf("admin = %v %v", js(t, r), err)
 	}
 	r, err = s.Me(ctx, staffA)
-	if err != nil || js(t, r) != `{"grants":{"chat":{"main":["view","create","delete"]}},"grantable":{}}` {
+	if err != nil || js(t, r) != `{"grants":{"chat":{"main":["view","create","delete"]}},"grantable":{},"companyType":""}` {
 		t.Errorf("nhân viên = %v %v", js(t, r), err)
 	}
 	r, err = s.Me(ctx, superA)
 	full := js(t, fullSet().Out())
-	if err != nil || js(t, r) != `{"grants":`+full+`,"grantable":`+full+`}` {
+	if err != nil || js(t, r) != `{"grants":`+full+`,"grantable":`+full+`,"companyType":""}` {
 		t.Errorf("super = %v", err)
 	}
 	if _, err := s.Me(ctx, nil); status(err) != 401 {
@@ -765,7 +765,7 @@ func TestSubAdminMe(t *testing.T) {
 	s := newSvc(subFake())
 	r, err := s.Me(context.Background(), subA)
 	want := `{"hr":{"employees":["view"]},"qs":{"boc":["view","edit"]}}`
-	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`}` {
+	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`,"companyType":""}` {
 		t.Errorf("subadmin = %v %v", js(t, r), err)
 	}
 	if subA.IsAdmin() {

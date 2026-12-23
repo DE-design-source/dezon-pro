@@ -23,6 +23,8 @@ import './notifications.css'
      sp_tu_choi : Danh sách SP (tìm mã nếu có); ncc_duyet, ncc_tu_choi : tab Nhà cung cấp
      da_cho_duyet : Admin / super -> Cài đặt > Yêu cầu, mở khối duyệt dự án; người khác -> Bảng điều khiển
      da_duyet   : Danh sách dự án, mở chi tiết ({detail: mã dự án}); da_tu_choi : Bảng điều khiển (lý do ghi ở dự án)
+     gd_cho_duyet : NCC ghi danh SP vào dự án Dezon / dự án chung (N67): super -> Cài đặt > Yêu cầu, mở khối ghi danh ({revCard: 'gdrv'});
+                  gd_duyet, gd_tu_choi : thông báo thường cho NCC (nội dung đã đủ, lý do từ chối ghi trong thông báo)
      kd_*       : Kinh doanh (kd_assign = được giao phụ trách khách hàng, refId = id khách) -> /kinh-doanh?lead=<id>
      it_*       : IT (it_ticket = yêu cầu mới, it_assign = được giao; refId = id yêu cầu) -> /it?ticket=<id>
      expiry_*   : nhắc gia hạn công ty (M17.3, chỉ bản Go; chỉ admin nhận) -> hiện lại dải nhắc gia hạn ở tab đang mở
@@ -89,6 +91,8 @@ export default function NotificationBell() {
     if (kind === 'sp_tu_choi') { showTab('sanpham', refId ? { spSearch: refId, openFirst: true } : undefined); return }
     if (kind === 'ncc_duyet' || kind === 'ncc_tu_choi') { showTab('dsncc'); return }
     // Duyệt dự án lên Danh sách dự án (N63), refId = mã dự án. Kết quả: nạp lại dự án để trạng thái / lý do mới hiện ngay
+    if (kind === 'gd_cho_duyet') { if (me && me.role === 'super') openYeuCau({ revCard: 'gdrv' }); return }
+    if (kind === 'gd_duyet' || kind === 'gd_tu_choi') return
     if (kind === 'da_cho_duyet') { if (isAdmin) openYeuCau({ revCard: 'darv' }); else showTab('dash'); return }
     if (kind === 'da_duyet' || kind === 'da_tu_choi') {
       const co = !refId || (getState().projects || []).some(p => p.maDA === refId)   // chưa có dự án trong bản đang giữ mới phải nạp lại hết
@@ -133,9 +137,9 @@ export default function NotificationBell() {
 
 function NotifItem({ n, onClick }) {
   const k = n.kind || ''
-  const cls = /_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' ? 'ok' : (/_rejected$/.test(k) || /_tu_choi$/.test(k) ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
+  const cls = /_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet' ? 'ok' : (/_rejected$/.test(k) || /_tu_choi$/.test(k) ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
   let ic = /^purchase_/.test(k) ? 'cart' : (/^delete_/.test(k) ? 'trash' : (/^de_xuat/.test(k) ? 'gauge' : (/^sp_edit/.test(k) ? 'edit' : (/^expiry_/.test(k) ? 'clock' : (/^it_/.test(k) ? 'wrench' : 'bell')))))
-  if (/_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet') ic = 'check'; else if (/_rejected$/.test(k) || /_tu_choi$/.test(k)) ic = 'x'
+  if (/_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet') ic = 'check'; else if (/_rejected$/.test(k) || /_tu_choi$/.test(k)) ic = 'x'
   return (
     <div className={`qsn-item${n.read ? '' : ' unread'}`} title="Bấm để xem chi tiết" onClick={onClick}>
       <div className={`qsn-ic ${cls}`}><QsIcon name={ic} size={15} /></div>

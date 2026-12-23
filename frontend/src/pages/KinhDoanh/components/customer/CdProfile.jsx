@@ -11,30 +11,13 @@ import './profile2.css'
 import RichNote from '../RichNote'
 
 /* Khối "Hồ sơ khách hàng" dạng 2 trang (lưới tự xuống dòng):
-   Trang 1 = ô số liệu dự án, hạng mục, liên hệ (SĐT / email che bớt, bấm Hiện / Ẩn), các trường của khách Phòng KD Dự Án,
+   Trang 1 = ô số liệu dự án, hạng mục, liên hệ (SĐT / email hiện đủ), các trường của khách Phòng KD Dự Án,
    Ngày tạo sửa tại chỗ, link Google Maps (geo.map); Trang 2 (luôn hiện) = "Tài liệu & ghi chú"
    (BOQ, Concept, Ghi chú nội bộ, hình / tệp đính kèm, mã dự án QS, báo giá, ngày chốt, đối tác, bàn giao). */
 const fmtD = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '' }
 const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 const fmtVnd = n => Math.round(Number(n) || 0).toLocaleString('vi-VN') + ' đ'
 const fmtAt = v => { const d = new Date(v); return isNaN(d) ? String(v || '') : d.toLocaleString('vi-VN') }
-const parts = s => String(s || '').split(/(\s*[,;]\s*)/)
-/* 098 *** ** 45: giữ 3 số đầu + 2 số cuối của từng số */
-function maskPhone(s) {
-  return parts(s).map((p, k) => {
-    if (k % 2) return p
-    const n = (p.match(/\d/g) || []).length
-    let i = 0
-    return p.replace(/\d/g, d => { const j = i++; return j < 3 || j >= n - 2 ? d : '*' })
-  }).join('')
-}
-function maskEmail(s) {
-  return parts(s).map((p, k) => {
-    if (k % 2) return p
-    const m = /^([^@\s]{0,2})[^@\s]*(@\S+)$/.exec(p.trim())
-    return m ? m[1] + '•••••' + m[2] : p
-  }).join('')
-}
 /* Nguồn "Facebook - KienPhong" -> nhãn Facebook + chi tiết KienPhong; không có dấu tách -> chỉ chi tiết */
 function splitSource(s) {
   const m = /^(.+?)\s*(?:-|–|:|\/)\s*(.+)$/.exec(String(s || '').trim())
@@ -99,7 +82,6 @@ function Row({ k, children }) {
 
 /* readOnly (N21: không có quyền Sửa ở Kinh doanh > Pipeline): ẩn nút Sửa, công tắc Xác nhận Lead chỉ xem */
 export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly }) {
-  const [reveal, setReveal] = useState({})
   const [suaNgay, setSuaNgay] = useState(false)
   const geoMap = useKdMap('geo')
   const investorMap = useKdMap('investor')
@@ -129,16 +111,6 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
     { k: 'Khu vực', v: region || '—', sub: geo.tinh && geo.kv ? geo.kv : '', sm: true },
     { k: 'Nguồn', tag: src.tag, v: src.detail || '—', sm: true },
   ]
-  const secret = (key, label, full, masked) => {
-    if (!full) return <Row k={label}>—</Row>
-    const shown = !!reveal[key]
-    return (
-      <Row k={label}>
-        <b>{shown ? full : masked}</b>
-        <button type="button" className="cd-reveal" onClick={() => setReveal(r => ({ ...r, [key]: !shown }))}>{shown ? 'Ẩn' : 'Hiện'}</button>
-      </Row>
-    )
-  }
   const cdt = cdtMap[id] || {}
   const q = l.quote
   const hText = handoffText(l.handoff)
@@ -197,8 +169,8 @@ export default function CdProfile({ lead: l, me, onEdit, onSetCreated, readOnly 
             <Row k="Phòng ban">{cdt.dept || '—'}</Row>
           </>
         ) : <Row k="Tên KH">{l.name || '—'}</Row>}
-        {secret('phone', 'Điện thoại', l.phone, maskPhone(l.phone))}
-        {secret('email', 'Email', l.email, maskEmail(l.email))}
+        <Row k="Điện thoại">{l.phone ? <b>{l.phone}</b> : '—'}</Row>
+        <Row k="Email">{l.email ? <b>{l.email}</b> : '—'}</Row>
         <Row k="Địa chỉ">{l.address || '—'}</Row>
         <Row k="Google Maps">{mapUrl ? <LinkRow url={mapUrl} icon={PIN} label="link Google Maps" copy /> : '—'}</Row>
         <Row k="Facebook">{fbUrl ? <LinkRow url={fbUrl} icon={FB} label="link Facebook" copy /> : '—'}</Row>

@@ -225,7 +225,7 @@ func TestItemsEffective(t *testing.T) {
 	ctx := context.Background()
 	r, err := s.Me(ctx, subA)
 	want := `{"qs":{"boc":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"],"chietKhau":["edit"],"lnVnd":["view","edit"]}}}}`
-	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`}` {
+	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`,"companyType":""}` {
 		t.Errorf("Me = %s %v", js(t, r), err)
 	}
 	if ok, _ := s.Can(ctx, subA, "qs", "", "delete"); ok {

@@ -59,6 +59,7 @@ Yêu cầu ghi `docs/database/<TÊN>.md`; quy tắc của repo (`.claude/rules/d
 |---|---|---|
 | [roadmap.md](03-san-pham/roadmap.md) | Tiến độ theo module (M) và tính năng mới (N), backlog, ưu tiên, danh sách đã xong; cập nhật theo `.claude/rules/docs/roadmap-sync.md` | **Hiện hành** |
 | [QT-19-duyet-du-an-len-danh-sach.md](03-san-pham/flows/QT-19-duyet-du-an-len-danh-sach.md) | Quy trình công ty gửi dự án, Dezon Pro duyệt lên Danh sách dự án cho mọi công ty xem (không có khách hàng và giá): vai trò, các bước, trạng thái, thông báo, ngoại lệ (N63) | **Hiện hành** |
+| [QT-20-ghi-danh-ncc-vao-du-an.md](03-san-pham/flows/QT-20-ghi-danh-ncc-vao-du-an.md) | Quy trình nhà cung cấp ghi danh sản phẩm vào dự án Dezon / dự án chung của công ty khác, Super Admin / Dev duyệt mới thêm vào Bóc tách: vai trò, các bước, trạng thái, thông báo, ngoại lệ (N67) | **Hiện hành** |
 
 ## 04-van-hanh
 

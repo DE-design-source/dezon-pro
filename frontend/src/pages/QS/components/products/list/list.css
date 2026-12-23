@@ -833,6 +833,7 @@
 .qspl-mp-row input{width:16px; height:16px; accent-color:var(--dash-accent);}
 .qspl-mp-row .nm{font-weight:600; display:flex; align-items:center; gap:8px;}
 .qspl-mp-row .cur{flex:none; font-style:normal; padding:1px 7px; border-radius:9px; background:var(--success-tint); color:var(--success); font-size:11px; font-weight:600;}
+.qspl-mp-row .qspl-mp-duyet{flex:none; font-style:normal; padding:1px 7px; border-radius:9px; background:var(--finance-tint); color:var(--finance); font-size:11px; font-weight:600;}
 .qspl-mp-f{flex:none; display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--dash-soft);}
 .qspl-mp-n{font-size:13px; color:var(--text-muted);}
 .qspl-mp-n b{color:var(--text);}

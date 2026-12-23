@@ -36,6 +36,7 @@ import (
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/reqcache"
+	"qspro-backend/internal/shared/tenant"
 )
 
 // Thông báo lỗi.
@@ -448,7 +449,7 @@ func (s *Service) CatalogOut() *omap.Map { return catOut }
 
 // Me: {grants: quyền thực, grantable: quyền được phép cấp cho người khác (super: mọi thứ; admin, subadmin: quyền thực của
 // mình; nhân viên: {}), supplierAccount: true chỉ khi mức mặc định theo thương hiệu là Ẩn, brandScope: {defaultLevel, brands:
-// {"<tên>": "<mức>"}} chỉ khi bị giới hạn theo thương hiệu (supplier.go)}.
+// {"<tên>": "<mức>"}} chỉ khi bị giới hạn theo thương hiệu (supplier.go), companyType: loại công ty của phiên (N67)}.
 func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, msgNoAuth, "NOAUTH")
@@ -476,7 +477,26 @@ func (s *Service) Me(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 			out.Set("brandScope", omap.Of("defaultLevel", levelKeys[st.def], "brands", st.levelsOut()))
 		}
 	}
+	// N67: loại công ty của phiên (cong_ty.phan_loai) để client nhận ra công ty nhà cung cấp ("ncc"), kể cả admin của công ty đó
+	loai, err := s.sessionCompanyType(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out.Set("companyType", loai)
 	return out, nil
+}
+
+// sessionCompanyType: loại công ty đang làm việc của a; super chỉ có loại khi "xem như" (x-view-company), không có công ty -> "".
+func (s *Service) sessionCompanyType(ctx context.Context, a *actor.Actor) (string, error) {
+	ct := a.CT
+	if a.IsSuper() {
+		ct = tenant.From(ctx).ViewAs
+	}
+	if jsval.Str(ct) == "" {
+		return "", nil
+	}
+	loai, _, err := s.CompanyType(ctx, ct)
+	return loai, err
 }
 
 func rawOrNil(row *omap.Map) any {
