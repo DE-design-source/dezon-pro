@@ -256,11 +256,31 @@ func (s *Service) GetProductsFor(ctx context.Context, a *actor.Actor) ([]any, er
 	if err != nil {
 		return nil, err
 	}
+	return s.catQuyen(ctx, a, r)
+}
+
+// catQuyen: danh mục r cắt theo phạm vi tài khoản và quyền mục nhỏ của a (r và phần tử không bị sửa).
+func (s *Service) catQuyen(ctx context.Context, a *actor.Actor, r []any) ([]any, error) {
 	pv, err := s.phamViCua(ctx, a) // phạm vi danh mục theo tài khoản (N60)
 	if err != nil {
 		return nil, err
 	}
 	return s.visibleAny(ctx, a, locPhamVi(pv, r, pv.thaySP), true)
+}
+
+// cachedViewer: contracts.ProductViewer đọc danh mục qua cache 5 phút (assistant hỏi nhiều lần mỗi phút), cắt quyền như GetProductsFor.
+// Nhúng *Service: assistant còn hỏi SpPerms / SpApprovalRights qua chính nguồn này, thiếu thì mất mọi đề xuất sửa / duyệt sản phẩm.
+type cachedViewer struct{ *Service }
+
+// CachedViewer: nguồn danh mục cho Dezbot; cache tự xoá khi sản phẩm đổi qua server (cacheClear).
+func (s *Service) CachedViewer() contracts.ProductViewer { return cachedViewer{s} }
+
+func (v cachedViewer) GetProductsFor(ctx context.Context, a *actor.Actor) ([]any, error) {
+	r, err := v.GetProductsCached(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return v.catQuyen(ctx, a, r)
 }
 
 // GetDbProductFor: dòng thô đã bỏ số bị ẩn.

@@ -172,7 +172,7 @@ func (s *Server) modules() []Module {
 		Delivery: delivSvc, Notifier: notifSvc, AI: salesAI(gc), Files: d.Storage, Access: accessSvc})
 	// Dezbot QS (N54, CHỈ ĐỌC): đọc dữ liệu mọi tab QS qua hàm "...For" / cổng xem đã cắt theo quyền của người hỏi
 	asstSvc := assistant.New(assistant.Deps{Access: accessSvc, Share: accessSvc, Projects: projSvc, ProjectList: projSvc, ProjectData: projSvc,
-		EditRequests: projSvc, Lines: takeoffSvc, Cover: quoteSvc, Purchases: purchSvc, Products: matSvc, ProductInfo: matSvc,
+		EditRequests: projSvc, Lines: takeoffSvc, Cover: quoteSvc, Purchases: purchSvc, Products: matSvc.CachedViewer(), ProductInfo: matSvc,
 		ImportDrafts: matSvc, WorkItems: estSvc, WorkHistory: estSvc, Company: compSvc, AI: assistantAI(gc)})
 	// đổi họ tên tài khoản -> tên người phụ trách đã lưu ở Kinh doanh đổi theo (users dựng trước sales nên nối bằng setter)
 	usersSvc.SetRenameListener(salesSvc)

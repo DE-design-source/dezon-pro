@@ -3,6 +3,7 @@ package materials
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -254,5 +255,67 @@ func TestProductScopeSaoChep(t *testing.T) {
 	s.access = itemAccess{}
 	if _, err := s.CopySharedProduct(ctx, ad, "9"); err != nil && err.Error() == loiKhongCoTrongKho {
 		t.Errorf("thấy Kho Dezon thì phải sao chép được: %v", err)
+	}
+}
+
+// CachedViewer (Dezbot): lần sau không đọc lại danh mục, vẫn cắt quyền theo từng lần gọi, thấy ngay sản phẩm sau khi cache bị xoá.
+func TestCachedViewer(t *testing.T) {
+	s, r, ctx := pvSvc(pvScope{p: contracts.ProductScope{Mode: "all", Dezon: true}})
+	doc := func(want string) {
+		t.Helper()
+		if got, err := s.CachedViewer().GetProductsFor(ctx, pvNV); err != nil || pvMa(got) != want {
+			t.Errorf("%v %q, muốn %q", err, pvMa(got), want)
+		}
+	}
+	docDB := func() (n int) {
+		for _, c := range r.calls {
+			if strings.Contains(fmt.Sprint(c), "db_san_pham") {
+				n++
+			}
+		}
+		return n
+	}
+	doc("A-1,B-2,DZ-9")
+	n := docDB()
+	doc("A-1,B-2,DZ-9")
+	s.scope = pvScope{p: contracts.ProductScope{Mode: "own"}} // người khác quyền, cùng cache
+	doc("A-1")
+	if docDB() != n || n == 0 {
+		t.Errorf("đọc lại danh mục: %d -> %d", n, docDB())
+	}
+	cu := r.sel
+	r.sel = func(table, filter string, noScope bool) []*omap.Map {
+		out := cu(table, filter, noScope)
+		if table == "db_san_pham" && filter == "" {
+			out[0].Set("ma_sp", "A-MOI")
+		}
+		return out
+	}
+	s.cacheClear() // như mọi đường ghi sản phẩm
+	doc("A-MOI")
+	s.scope = pvScope{err: errors.New("lỗi đọc phạm vi")}
+	if l, err := s.CachedViewer().GetProductsFor(ctx, pvNV); err == nil || l != nil {
+		t.Errorf("lỗi quyền phải trả lỗi: %v %v", err, l)
+	}
+}
+
+// CachedViewer phải giữ quyền sửa / duyệt như Service: assistant hỏi qua type assertion, thiếu thì thẻ Dezbot mất nút Sửa.
+func TestCachedViewerGiuQuyen(t *testing.T) {
+	s, _, ctx := pvSvc(pvScope{p: contracts.ProductScope{Mode: "all"}})
+	v := s.CachedViewer()
+	p, ok := v.(contracts.ProductPerms)
+	if !ok {
+		t.Fatal("CachedViewer thiếu SpPerms")
+	}
+	if edit, _, _, err := p.SpPerms(ctx, &actor.Actor{UID: "A1", R: "admin", CT: "c1"}); err != nil || !edit {
+		t.Errorf("admin phải sửa được: %v %v", edit, err)
+	}
+	if edit, _, _, err := p.SpPerms(ctx, nil); err != nil || edit {
+		t.Errorf("chưa đăng nhập không được sửa: %v %v", edit, err)
+	}
+	if _, ok := v.(interface {
+		SpApprovalRights(context.Context, *actor.Actor) (bool, bool, error)
+	}); !ok {
+		t.Error("CachedViewer thiếu SpApprovalRights")
 	}
 }
