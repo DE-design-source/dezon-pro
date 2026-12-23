@@ -57,20 +57,23 @@ func init() {
 			return t.s.toolLineSummary(ctx, t, args)
 		}})
 	register(toolSpec{Name: "searchProducts", Tabs: []string{"sanpham"},
-		Desc: "Tìm / liệt kê sản phẩm trong danh mục của công ty theo tên / mã / thương hiệu / ngành / hạng mục / nhà cung cấp / khoảng giá / trạng thái duyệt. Cần ít nhất 1 điều kiện. Không dùng để đếm: đếm, thống kê dùng productStats.",
+		Desc: "Tìm sản phẩm: chọn danhMuc trước rồi q chỉ ghi đặc điểm còn lại (vd \"đèn điện màu cam\" -> danhMuc các dòng đèn, q \"cam\"). Trả tối đa 30 ỨNG VIÊN xếp theo độ khớp từ, có thể có cái sai ý: tự xét từng cái rồi chọn. " +
+			"total là số ứng viên khớp ít nhất 1 từ, soTrongDanhMuc là số sản phẩm trong danh mục đã chọn. Cần ít nhất 1 điều kiện. Không dùng để đếm: đếm, thống kê dùng productStats.",
 		Params: obj(nil, map[string]*gemini.Schema{
-			"q": str("Từ khoá tìm (mã, tên, thương hiệu, hạng mục, nhà cung cấp, mô tả)"), "hangMuc": str(hangMucDesc),
+			"danhMuc": {Type: gemini.TypeArray, Items: str("Mã đề mục (vd 3.2.6.1) hoặc cả dòng \"3.2.6.1 | Đèn âm trần\""),
+				Description: "Danh mục cần tìm, lấy đúng từ danh sách danh mục sản phẩm trong chỉ dẫn; phân vân thì chọn nhiều dòng. Bỏ trống khi tìm theo mã sản phẩm"},
+			"q": str("Đặc điểm / mã cần tìm (màu, công suất, kích thước, kiểu, tên dòng), đúng chính tả có dấu; bỏ từ chung đã nằm trong danhMuc"), "hangMuc": str(hangMucDesc),
 			"nganh":          str("Ngành: vs, son2 (Sơn nước), den, ct (Công tắc - ổ cắm), cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) (hoặc tên hạng mục)"),
 			"thuongHieu":     str("Thương hiệu cần lọc"),
 			"ncc":            str("Nhà cung cấp"),
 			"giaTu":          {Type: gemini.TypeNumber, Description: "Giá bán lẻ tối thiểu (VND)"},
 			"giaDen":         {Type: gemini.TypeNumber, Description: "Giá bán lẻ tối đa (VND)"},
-			"trangThaiDuyet": duyetSchema(), "limit": integer("Số sản phẩm tối đa, 1-20, mặc định 10")}),
+			"trangThaiDuyet": duyetSchema(), "limit": integer("Số ứng viên tối đa, 1-30, mặc định 30")}),
 		Run: func(ctx context.Context, t *turn, args map[string]any) (any, error) {
 			return t.s.toolSearchProducts(ctx, t, args)
 		}})
 	register(toolSpec{Name: "productStats", Tabs: []string{"sanpham"},
-		Desc: "Đếm / thống kê sản phẩm trong danh mục (đúng số của tab Danh sách sản phẩm): tổng, đã duyệt, chưa duyệt; nhóm theo hạng mục (kèm ngành), thương hiệu top N, nhà cung cấp top N. Không truyền gì = toàn danh mục. Kết quả có phamVi nói rõ phạm vi đã đếm.",
+		Desc: "Đếm / thống kê sản phẩm trong danh mục (đúng số của tab Danh sách sản phẩm): tổng, đã duyệt, chưa duyệt; nhóm theo hạng mục (kèm ngành), thương hiệu top N, nhà cung cấp top N, màu sắc (soMauSac, theoMauSac). Không truyền gì = toàn danh mục. Kết quả có phamVi nói rõ phạm vi đã đếm.",
 		Params: obj(nil, map[string]*gemini.Schema{
 			"hangMuc": str(hangMucDesc), "nganh": str("Ngành: vs, son2 (Sơn nước), den, ct (Công tắc - ổ cắm), cb (CB - tủ điện), dl, gach, cua (Cửa nội thất) (hoặc tên hạng mục)"),
 			"thuongHieu": str("Thương hiệu (trùng tên thì lọc đúng tên, không thì chứa chuỗi)"), "ncc": str("Nhà cung cấp (trùng tên thì lọc đúng tên, không thì chứa chuỗi)"), "q": str("Từ khoá trong mã / tên / thương hiệu / hạng mục / nhóm / nhà cung cấp / mô tả"),
@@ -311,7 +314,7 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 	}
 	dn := s.spDenied(ctx, t)
 	f, msg := readSpFilter(map[string]any{
-		"q": args["q"], "hangMuc": args["hangMuc"], "nganh": args["nganh"],
+		"hangMuc": args["hangMuc"], "nganh": args["nganh"],
 		"thuongHieu": args["thuongHieu"], "ncc": args["ncc"], "trangThaiDuyet": args["trangThaiDuyet"],
 	}, dn)
 	if msg != "" {
@@ -323,7 +326,8 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		return errRes("Khoảng giá không hợp lệ"), nil
 	}
 	hasGia := hasGiaTu || hasGiaDen
-	if f.empty() && !hasGia {
+	q := parseSpQuery(argStr(args, "q"))
+	if f.empty() && !hasGia && len(q.ws) == 0 && len(jsval.AsArray(args["danhMuc"])) == 0 && argStr(args, "danhMuc") == "" {
 		return errRes("Thiếu từ khoá tìm"), nil
 	}
 	pp := pdPrices(ctx, t)
@@ -331,23 +335,32 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 	if hasGia && !showBanLe {
 		return errRes("Bạn không có quyền xem giá bán lẻ nên không lọc theo khoảng giá được"), nil
 	}
-	limit := argInt(args, "limit", 10, 1, 20)
+	limit := argInt(args, "limit", maxSpCands, 1, maxSpCands)
 	rows, err := s.spRows(ctx, t)
 	if err != nil {
 		return nil, err
 	}
+	cats, msg := readCats(args["danhMuc"], rows, dn)
+	if msg != "" {
+		return errRes(msg), nil
+	}
 	f.resolve(rows, dn)
-	list, total := []any{}, 0
+	tsOff := itemOff(ctx, t, "sanpham", "thongSo")
+	var hits []*spHit
+	xet := 0
 	for _, r := range rows {
 		p := jsval.AsMap(r)
-		if p == nil {
+		if p == nil || !t.timDuoc(p) {
+			continue
+		}
+		if !inCats(cats, p) {
 			continue
 		}
 		if ok, _ := f.match(p, dn); !ok {
 			continue
 		}
-		an := anSet(p)
 		if hasGia {
+			an := anSet(p)
 			if an["giaBanLe"] {
 				continue
 			}
@@ -361,22 +374,38 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 				continue
 			}
 		}
-		total++
-		if len(list) >= limit {
+		xet++
+		h := &spHit{p: p}
+		if len(q.ws) > 0 && !q.score(h, dn, tsOff) {
 			continue
 		}
+		hits = append(hits, h)
+	}
+	hits = q.rank(hits, xet)
+	list := []any{}
+	for _, h := range hits[:min(limit, len(hits))] {
+		p, an := h.p, anSet(h.p)
 		o := omap.New()
-		for _, k := range []string{"ma", "ten", "hangMuc", "nhom", "thuongHieu", "ncc", "dvt", "moTa", "kichThuoc", "tinhNang", "baoHanh"} {
-			if !dn[k] {
-				o.Set(k, txt(p.Val(k)))
+		put := func(k, v string, n int) {
+			if v = clip(v, n); v != "" {
+				o.Set(k, v)
 			}
 		}
-		if c := nodeOfMuc(jsval.S(p.Val("muc"))); c != "" {
-			o.Set("maHangMuc", c)
+		for _, k := range []string{"ma", "ten", "hangMuc", "nhom", "thuongHieu", "ncc", "dvt", "kichThuoc"} {
+			if an[k] && !dn[k] {
+				o.Set(k, "") // ẩn theo người tạo
+			} else if !dn[k] {
+				put(k, txt(p.Val(k)), maxStr)
+			}
 		}
-		if d := deMucOf(p); d != "" {
-			o.Set("deMuc", d)
+		if !tsOff && !an["mauSac"] {
+			put("mauSac", txt(p.Val("mauSac")), maxStr)
 		}
+		if !dn["moTa"] && !an["moTa"] {
+			put("moTa", txt(p.Val("moTa")), maxCandDesc)
+		}
+		put("maHangMuc", nodeOfMuc(jsval.S(p.Val("muc"))), maxStr)
+		put("deMuc", deMucOf(p), maxStr)
 		if !dn["daDuyet"] {
 			o.Set("daDuyet", p.Val("daDuyet") == true)
 		}
@@ -385,9 +414,16 @@ func (s *Service) toolSearchProducts(ctx context.Context, t *turn, args map[stri
 		putGia(o, "ckDaiLy", p.Val("ckDaiLy"), showCk && !an["ckDaiLy"] && !an["giaBanLe"])
 		putGia(o, "giaDaiLy", p.Val("donGiaVon"), showDaiLy && !an["donGiaVon"])
 		list = append(list, o)
-		t.addSearchCard(spCard(ctx, t, p, dn, pp, false, 0, 0))
+		t.addCand(spRef(p), spCard(ctx, t, p, dn, pp, false, 0, 0))
 	}
-	return fit(omap.Of("total", float64(total), "products", list, "truncated", total > len(list)), "products"), nil
+	res := omap.Of("total", float64(len(hits)), "products", list, "truncated", len(hits) > len(list))
+	if len(cats) > 0 {
+		res.Set("soTrongDanhMuc", float64(xet))
+	}
+	if t.chiDaDuyet() {
+		res.Set("ghiChu", ghiChuDuyet)
+	}
+	return fit(res, "products"), nil
 }
 
 func (s *Service) toolSearchWorkItems(ctx context.Context, t *turn, args map[string]any) (any, error) {

@@ -151,6 +151,21 @@ func (s *Service) spRows(ctx context.Context, t *turn) ([]any, error) {
 	return rows, nil
 }
 
+// ───────────── sản phẩm chờ duyệt theo tab ─────────────
+
+// tabChoDuyet: các tab cụm bên phải có nhập sản phẩm; chỉ ở đây trợ lý mới tìm ra sản phẩm chờ duyệt.
+var tabChoDuyet = map[string]bool{"sanpham": true, "import": true, "dsncc": true}
+
+const ghiChuDuyet = "Tab đang mở chỉ tìm trong sản phẩm đã duyệt; muốn xem sản phẩm chờ duyệt thì mở tab Danh sách sản phẩm, Nhập dữ liệu hoặc Nhà cung cấp"
+
+// chiDaDuyet: tab đang mở không nằm trong tabChoDuyet (tab "" = chưa biết: không giới hạn, như toolsFor).
+func (t *turn) chiDaDuyet() bool { return t.tab != "" && !tabChoDuyet[t.tab] }
+
+// timDuoc: khi chiDaDuyet, chỉ tìm / gợi ý sản phẩm đã duyệt (hoặc là công tác), như cột danh mục Bóc tách (spBocOk_).
+func (t *turn) timDuoc(p *omap.Map) bool {
+	return !t.chiDaDuyet() || p.Val("daDuyet") == true || p.Val("laCongTac") == true
+}
+
 // ───────────── bộ lọc ─────────────
 
 const anNhom = "(ẩn theo quyền)"
@@ -366,6 +381,20 @@ func (f *spFilter) match(p *omap.Map, dn spDeny) (ok, skip bool) {
 
 // ───────────── productStats ─────────────
 
+const maxMau = 40 // số màu tối đa liệt kê (soMauSac vẫn là tổng thật)
+
+// mauOf: các màu trong một ô Màu sắc ("Trắng, Xám"); khoá bỏ chữ "Màu" đầu để "Màu trắng" và "Trắng" là một.
+func mauOf(v string) map[string]string {
+	out := map[string]string{}
+	for _, m := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		m = strings.Join(strings.Fields(m), " ")
+		if k := strings.TrimPrefix(qscore.Normalize(m), "MAU "); k != "" {
+			out[k] = clean(m, maxStr)
+		}
+	}
+	return out
+}
+
 type spCnt struct {
 	key, name string
 	n, da     int
@@ -434,6 +463,8 @@ func (s *Service) toolProductStats(ctx context.Context, t *turn, args map[string
 	tong, da, chung, boQua := 0, 0, 0, 0
 	byNode, byTH, byNcc := map[string]*spCnt{}, map[string]*spCnt{}, map[string]*spCnt{}
 	thReal, nccReal := map[string]bool{}, map[string]bool{}
+	tsOff := itemOff(ctx, t, "sanpham", "thongSo") // Màu sắc thuộc mục Thông số
+	byMau, chuaMau, anMau := map[string]*spCnt{}, 0, 0
 	for _, r := range rows {
 		p := jsval.AsMap(r)
 		if p == nil {
@@ -479,6 +510,17 @@ func (s *Service) toolProductStats(ctx context.Context, t *turn, args map[string
 			addCnt(byNcc, k, n, dd)
 			if real {
 				nccReal[k] = true
+			}
+		}
+		switch ms := mauOf(jsval.S(p.Val("mauSac"))); {
+		case tsOff:
+		case an["mauSac"]:
+			anMau++
+		case len(ms) == 0:
+			chuaMau++
+		default:
+			for k, n := range ms {
+				addCnt(byMau, k, n, dd)
 			}
 		}
 	}
@@ -534,6 +576,21 @@ func (s *Service) toolProductStats(ctx context.Context, t *turn, args map[string
 	}
 	group("theoThuongHieu", "thuongHieu", byTH, thReal, dn["thuongHieu"])
 	group("theoNcc", "ncc", byNcc, nccReal, dn["ncc"])
+	if tsOff {
+		anQ = append(anQ, "mauSac")
+	} else if len(byMau) > 0 {
+		list := []any{}
+		for _, c := range sortCnt(byMau) {
+			if len(list) >= maxMau {
+				break
+			}
+			list = append(list, cnts(c, omap.Of("mauSac", c.name)))
+		}
+		out.Set("soMauSac", float64(len(byMau))).Set("theoMauSac", list).Set("chuaGhiMau", float64(chuaMau))
+		if anMau > 0 {
+			out.Set("anMau", float64(anMau))
+		}
+	}
 	if !showDuyet {
 		anQ = append(anQ, "trangThaiDuyet")
 	}
@@ -541,5 +598,5 @@ func (s *Service) toolProductStats(ctx context.Context, t *turn, args map[string
 		out.Set("boQuaDoAn", float64(boQua))
 	}
 	out.Set("anTheoQuyen", anQ).Set("truncated", false)
-	return fit(out, "theoNcc", "theoThuongHieu"), nil
+	return fit(out, "theoNcc", "theoThuongHieu", "theoMauSac"), nil
 }

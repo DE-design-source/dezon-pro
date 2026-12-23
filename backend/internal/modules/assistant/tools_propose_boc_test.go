@@ -220,8 +220,11 @@ func TestProposeAddProduct(t *testing.T) {
 		t.Errorf("lộ giá: %s", cards)
 	}
 	d.products[0].(*omap.Map).Set("daDuyet", false)
-	if out, _ = bocRun(t, s, "boc", "proposeAddProduct", map[string]any{"ma": "DEN-01"}); !strings.Contains(out, "chưa được duyệt") {
-		t.Errorf("chưa duyệt: %s", out)
+	// kể cả đang ở Danh sách sản phẩm (tab thấy được SP chờ duyệt) cũng không đề xuất thêm vào bóc tách
+	for _, tab := range []string{"boc", "sanpham", "import", "dsncc"} {
+		if out, cards = bocRun(t, s, tab, "proposeAddProduct", map[string]any{"ma": "DEN-01"}); !strings.Contains(out, "chưa được duyệt") || strings.Contains(cards, "thucThi") {
+			t.Errorf("chưa duyệt ở tab %s: %s %s", tab, out, cards)
+		}
 	}
 	d.products[0].(*omap.Map).Set("daDuyet", true)
 	out, _ = bocRun(t, bocSvc(&fakeAccess{noAct: map[string]bool{"boc/create": true}}, d), "boc", "proposeAddProduct", map[string]any{"ma": "DEN-01"})

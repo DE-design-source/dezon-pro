@@ -9,6 +9,7 @@ package assistant
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -147,7 +148,12 @@ func compareProductsRun(ctx context.Context, t *turn, args map[string]any) (any,
 			warns = append(warns, "Không tìm thấy SP thay thế: "+clean(qAlt, 64))
 			continue
 		}
-		pAlt := foundAlt[0]
+		i := slices.IndexFunc(foundAlt, t.timDuoc)
+		if i < 0 {
+			warns = append(warns, "SP thay thế chưa được duyệt nên không đưa vào bóc tách được: "+clean(qAlt, 64))
+			continue
+		}
+		pAlt := foundAlt[i]
 		altKey := spKeyOf(pAlt)
 		if altKey == "" || seen[altKey] {
 			continue

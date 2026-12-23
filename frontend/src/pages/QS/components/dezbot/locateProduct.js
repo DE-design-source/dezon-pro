@@ -7,9 +7,10 @@ import { qsToast } from '../common/dialogs'
 import { spKey_ } from '../products/list/spModel'
 import { spOpenNode_ } from '../products/list/spOpen'
 
-/* Điều hướng khi người dùng bấm vào sản phẩm trong khung chat Dezbot:
-   - Đang ở tab Bóc tách và sản phẩm xem được ở cột danh mục Bóc tách -> cuộn & highlight ngay tại Bóc tách.
-   - Các trường hợp khác -> chuyển sang tab Danh sách sản phẩm, chuyển đúng hạng mục / trang / xổ biến thể, cuộn & highlight.
+/* Điều hướng khi người dùng bấm vào sản phẩm trong khung chat Dezbot, theo tab đang mở:
+   - Bóc tách: di chuyển cột danh mục bên trái tới sản phẩm (không xem được ở đó thì mở Danh sách sản phẩm và báo lý do).
+   - Danh sách sản phẩm và các tab khác: chuyển đúng hạng mục / trang / xổ biến thể trong Danh sách sản phẩm, cuộn & highlight.
+   Công tác: ở Danh sách sản phẩm chỉ có bảng Phần thô (3.1); công tác hạng mục khác nằm ở cột danh mục Bóc tách.
    Trả true khi đã phát lệnh điều hướng, false khi không tìm thấy hoặc không có quyền xem. */
 const norm = v => String(v == null ? '' : v).trim().toLowerCase()
 
@@ -51,13 +52,16 @@ export async function locateProduct(card) {
   if (!card || (!card.key && !card.recordId && !card.ma && !card.ctId)) return false
   if (card.loai === 'congTac' || card.ctId) {
     const nd = String(card.maHangMuc || '3.1')
-    if (canTab('boc') && qsCan('boc', 'view') && lineVisible('boc', nd)) {
+    const isPt = nd === '3.1' || nd.startsWith('3.1.')
+    const canSpCt = canTab('sanpham') && qsCan('sanpham', 'view')
+    const stayInSp = getState().tab === 'sanpham' && isPt && canSpCt
+    if (!stayInSp && canTab('boc') && qsCan('boc', 'view') && lineVisible('boc', nd)) {
       setNode(nd)
       setHmNode(nd, 'boc')
-      showTab('boc')
+      showTab('boc', { openCatalog: true })
       return true
     }
-    if (canTab('sanpham') && qsCan('sanpham', 'view')) {
+    if (canSpCt) {
       setHmNode('3.1', 'sp')
       showTab('sanpham')
       return true
@@ -108,6 +112,7 @@ export async function locateProduct(card) {
     return false
   }
 
+  if (st.tab === 'boc') qsToast('Sản phẩm này không có trong cột danh mục Bóc tách nên mở ở Danh sách sản phẩm')
   showTab('sanpham', {
     locateSp: true,
     spId: live.recordId != null ? String(live.recordId) : '',

@@ -133,10 +133,12 @@ type turn struct {
 	// đề xuất ghi của câu hỏi (proposal.go: t.offer), trả giao diện trong khoá "proposals"; propIDs cùng thứ tự
 	props        []*proposal
 	propIDs      []string
-	searchCards  []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
-	detailCards  []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
-	compareCards []*omap.Map // thẻ so sánh thay thế từ compareProducts (ưu tiên cao nhất)
-	charts       []*omap.Map // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
+	cands        map[string]*omap.Map // thẻ ứng viên của searchProducts theo khoá sp:... (search_category.go), chưa hiện
+	picked       []*omap.Map          // thẻ model đã chọn trong cands (takePicks)
+	searchCards  []*omap.Map          // thẻ từ searchWorkItems / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
+	detailCards  []*omap.Map          // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
+	compareCards []*omap.Map          // thẻ so sánh thay thế từ compareProducts (ưu tiên cao nhất)
+	charts       []*omap.Map          // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).
@@ -230,6 +232,11 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	if err != nil {
 		return nil, err
 	}
+	for _, x := range tools {
+		if x.Name == "searchProducts" {
+			system += s.catPrompt(ctx, t)
+		}
+	}
 	for round := 0; ; round++ {
 		opt := gemini.ChatOptions{MaxOutputTokens: maxOutTokens, Thinking: "medium", NoTools: round == maxRounds}
 		calls++
@@ -263,7 +270,7 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		}
 		hist = append(hist, rep.Turn, gemini.Message{Role: gemini.RoleUser, Results: results})
 	}
-	text = clip(strings.TrimSpace(text), maxReply)
+	text = clip(t.takePicks(strings.TrimSpace(text)), maxReply)
 	if text == "" {
 		text = emptyReply
 	}

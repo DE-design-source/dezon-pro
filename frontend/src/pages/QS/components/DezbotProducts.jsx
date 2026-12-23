@@ -9,8 +9,8 @@ import { lineTab, qsCan } from '../state/qsAccess'
 import { lineVisible } from '../lib/itemCols.js'
 import './dezbot/DezbotReplace.css'
 
-/* Thẻ sản phẩm dạng dọc cỡ lớn dưới câu trả lời Dezbot (khoá "products" của /assistant/qs/chat).
-   Bấm trực tiếp vào phần thân thẻ để tới đúng sản phẩm trên giao diện; bấm nút "+ Thêm" ở chân thẻ để thêm thẳng vào dự án đang mở. */
+/* Thẻ sản phẩm 3 cột (Ảnh | Thông tin | Nút) dưới câu trả lời Dezbot (khoá "products" của /assistant/qs/chat).
+   Bấm ảnh / thông tin để tới đúng sản phẩm trên tab đang mở (locateProduct); nút "+" thêm thẳng vào dự án đang mở. */
 const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
 
 export default function DezbotProducts({ products, activeKey = '', onSelect, onAddProduct }) {
@@ -108,6 +108,11 @@ export default function DezbotProducts({ products, activeKey = '', onSelect, onA
                   src={hasImg ? img1(p.hinhAnh) : ''}
                   className="qs-ai-sp-thumb"
                 />
+              </span>
+
+              <span className="qs-ai-sp-body">
+                <b className="qs-ai-sp-name">{p.ten || p.ma || 'Sản phẩm'}</b>
+                {sub && <span className="qs-ai-sp-sub">{sub}</span>}
                 {hasBadges && (
                   <span className="qs-ai-sp-badges">
                     {typeof p.daDuyet === 'boolean' && (
@@ -119,11 +124,6 @@ export default function DezbotProducts({ products, activeKey = '', onSelect, onA
                     {p.spChung && <span className="qs-ai-sp-badge shared">Kho Dezon</span>}
                   </span>
                 )}
-              </span>
-
-              <span className="qs-ai-sp-body">
-                <b className="qs-ai-sp-name">{p.ten || p.ma || 'Sản phẩm'}</b>
-                {sub && <span className="qs-ai-sp-sub">{sub}</span>}
                 {rows.length > 0 && (
                   <span className="qs-ai-sp-rows">
                     {rows.map(([lb, val]) => (
@@ -140,46 +140,46 @@ export default function DezbotProducts({ products, activeKey = '', onSelect, onA
                   </span>
                 )}
                 {p.detail && p.moTa && <span className="qs-ai-sp-desc">{p.moTa}</span>}
+                {hasPrice && (
+                  <span className="qs-ai-sp-price">
+                    {giaDL > 0 ? (
+                      <>
+                        <b>{money(giaDL)} đ</b>
+                        {giaBL > giaDL && <s>{money(giaBL)} đ</s>}
+                        {ck > 0 && <em>-{Math.round(ck * 10) / 10}%</em>}
+                      </>
+                    ) : (
+                      <b>{money(giaBL)} đ</b>
+                    )}
+                  </span>
+                )}
               </span>
             </button>
 
-            <span className="qs-ai-sp-foot">
-              <span className="qs-ai-sp-price">
-                {hasPrice ? (
-                  giaDL > 0 ? (
-                    <>
-                      <b>{money(giaDL)} đ</b>
-                      {giaBL > giaDL && <s>{money(giaBL)} đ</s>}
-                      {ck > 0 && <em>-{Math.round(ck * 10) / 10}%</em>}
-                    </>
-                  ) : (
-                    <b>{money(giaBL)} đ</b>
-                  )
-                ) : null}
-              </span>
-              <span className="qs-ai-sp-acts">
-                {cardCanAdd && (
-                  <button
-                    type="button"
-                    className={`qs-ai-sp-add${addedN > 0 ? ' added' : ''}`}
-                    disabled={isAdding || syncing}
-                    title={'Thêm ' + (p.ten || p.ma || 'sản phẩm') + ' vào bóc tách dự án ' + cur.maDA}
-                    onClick={() => handleAdd(raw, kStr)}
-                  >
-                    <QsIcon name={addedN > 0 ? 'check' : 'plus'} size={12} stroke={2.4} />
-                    <span>{isAdding ? 'Đang thêm...' : addedN > 0 ? 'Đã thêm (' + addedN + ')' : 'Thêm'}</span>
-                  </button>
-                )}
+            <span className="qs-ai-sp-acts">
+              <button
+                type="button"
+                className="qs-ai-sp-go"
+                aria-label={'Mở vị trí ' + (p.ten || p.ma || 'sản phẩm')}
+                title={'Bấm để tới vị trí ' + (p.ten || p.ma || 'sản phẩm')}
+                onClick={() => onSelect && onSelect(raw)}
+              >
+                <QsIcon name="left" size={14} stroke={2.2} className="qs-ai-sp-arr" />
+              </button>
+              {cardCanAdd && (
                 <button
                   type="button"
-                  className="qs-ai-sp-go"
-                  aria-label={'Mở vị trí ' + (p.ten || p.ma || 'sản phẩm')}
-                  title={'Bấm để tới vị trí ' + (p.ten || p.ma || 'sản phẩm')}
-                  onClick={() => onSelect && onSelect(raw)}
+                  className={`qs-ai-sp-add${addedN > 0 ? ' added' : ''}`}
+                  disabled={isAdding || syncing}
+                  aria-busy={isAdding}
+                  aria-label={(addedN > 0 ? 'Đã thêm ' + addedN + ' lần. Thêm tiếp ' : 'Thêm ') + (p.ten || p.ma || 'sản phẩm')}
+                  title={(addedN > 0 ? 'Đã thêm ' + addedN + ' lần. Bấm để thêm tiếp ' : 'Thêm ') + (p.ten || p.ma || 'sản phẩm') + ' vào bóc tách dự án ' + cur.maDA}
+                  onClick={() => handleAdd(raw, kStr)}
                 >
-                  <QsIcon name="left" size={14} stroke={2.2} className="qs-ai-sp-arr" />
+                  <QsIcon name={addedN > 0 ? 'check' : 'plus'} size={14} stroke={2.4} />
+                  {addedN > 1 && <span>{addedN}</span>}
                 </button>
-              </span>
+              )}
             </span>
           </div>
         )

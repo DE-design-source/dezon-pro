@@ -108,7 +108,7 @@ func TestRenderChartBarPieLineViaChat(t *testing.T) {
 			"labels": []any{"Đèn"},
 			"series": []any{map[string]any{"name": "SL", "values": []any{1.0}}},
 		})),
-		say("Xong."),
+		say("Xong. [[CHON: sp:101]]"),
 	}}
 	rBoth, err := newSvc(aiBoth, &fakeAccess{}, d).Chat(ctxCo(), staff, omap.Of("tab", "sanpham", "messages", []any{omap.Of("role", "user", "text", "tìm đèn và vẽ biểu đồ")}))
 	if err != nil {

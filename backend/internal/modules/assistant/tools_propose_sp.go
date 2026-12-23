@@ -13,6 +13,7 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -223,6 +224,12 @@ func spPick(ctx context.Context, t *turn, args map[string]any) (out []*omap.Map,
 			continue
 		}
 		found := pdFind(rows, q, dn)
+		if n := len(found); n > 0 {
+			if found = slices.DeleteFunc(found, func(p *omap.Map) bool { return !t.timDuoc(p) }); len(found) == 0 {
+				warns = append(warns, "Sản phẩm "+q+" chưa được duyệt. "+ghiChuDuyet)
+				continue
+			}
+		}
 		switch {
 		case len(found) == 0:
 			warns = append(warns, "Không tìm thấy sản phẩm "+q)

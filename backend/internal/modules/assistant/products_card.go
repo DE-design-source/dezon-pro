@@ -233,14 +233,17 @@ func (t *turn) setCompareCards(cards []*omap.Map) {
 	}
 }
 
-// prodCards: danh sách thẻ trả giao diện (ưu tiên compareCards > detailCards > searchCards).
+// prodCards: danh sách thẻ trả giao diện (ưu tiên compareCards > detailCards > picked + searchCards).
 func (t *turn) prodCards() []any {
 	src := t.compareCards
 	if len(src) == 0 {
 		src = t.detailCards
 	}
-	if len(src) == 0 {
-		src = t.searchCards
+	if len(src) == 0 { // sản phẩm model đã chọn, rồi tới thẻ công tác / ứng viên productDetail
+		src = append([]*omap.Map{}, t.picked...)
+		for _, c := range t.searchCards {
+			src = appendUniqueCard(src, c)
+		}
 	}
 	if len(src) == 0 {
 		return nil

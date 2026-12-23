@@ -108,6 +108,7 @@ export default function BreakdownTab() {
     if (!visible) return
     const it = consumeIntent('boc')
     if (!it) return
+    if (it.openCatalog) setCatalogOpen(true)
     if (it.locateSp) {
       setCatalogOpen(true)
       if (it.locateSp.node && it.locateSp.node !== node) {
