@@ -425,6 +425,13 @@ html[data-theme="dark"] .qs-pd-bbtn.primary, html[data-theme="dark"] .qs-pd-bbtn
 .qs-pd-nccss{width:340px;}
 .qs-pd-nccx{position:absolute; top:8px; right:8px; width:24px; height:24px; border:none; border-radius:50%; background:var(--surface-alt); color:var(--text-muted); display:grid; place-items:center; cursor:pointer;}
 .qs-pd-nccx:hover{background:var(--danger); color:#fff;}
+/* N68: nhà cung cấp gửi thêm vào dự án Dezon / dự án chung, đang chờ Super Admin duyệt */
+.qs-pd-nccnote{font-size:12px; color:var(--text-muted);}
+.qs-pd-nccbar .qs-pd-btn:disabled{opacity:.55; cursor:default;}
+.qs-pd-nccc.qs-pd-nccw{border-style:dashed; background:var(--dash-soft);}
+.qs-pd-nccc.qs-pd-nccw:hover{border-color:var(--border);}   /* thẻ chờ duyệt không bấm được: không đổi viền */
+.qs-pd-nccw > b, .qs-pd-nccw > span{opacity:.7;}
+.qs-pd-nccwt{align-self:flex-start; padding:2px 8px; border-radius:99px; background:var(--finance-tint); color:var(--finance); font-size:11px; font-weight:600; font-style:normal;}
 .qs-pd-spv{flex:none; display:inline-flex; gap:2px; height:36px; padding:2px; border:1px solid var(--border); border-radius:10px; background:var(--surface);}
 .qs-pd-spv button{height:100%; padding:0 11px; border:none; border-radius:8px; background:none; color:var(--text-muted); font-size:13px; font-weight:600; display:inline-flex; align-items:center; gap:6px; cursor:pointer;}
 .qs-pd-spv button:hover{background:var(--surface-alt); color:var(--text);}

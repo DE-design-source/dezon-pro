@@ -10355,6 +10355,8 @@ CREATE TABLE public.project_enroll_requests (
     line_id bigint,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    kind text DEFAULT 'sp'::text NOT NULL,
+    CONSTRAINT ck_project_enroll_requests_kind CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text]))),
     CONSTRAINT ck_project_enroll_requests_product CHECK ((jsonb_typeof(product) = 'object'::text)),
     CONSTRAINT ck_project_enroll_requests_quantity CHECK ((quantity > (0)::numeric)),
     CONSTRAINT ck_project_enroll_requests_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
@@ -10400,14 +10402,14 @@ COMMENT ON COLUMN public.project_enroll_requests.project_company_id IS 'Company 
 -- Name: COLUMN project_enroll_requests.product_code; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.project_enroll_requests.product_code IS 'Product code (products.product_code) of the supplier company at send time.';
+COMMENT ON COLUMN public.project_enroll_requests.product_code IS 'kind sp: product code (products.product_code) of the supplier company at send time. kind ncc: supplier name lower-cased with collapsed spaces (duplicate key).';
 
 
 --
 -- Name: COLUMN project_enroll_requests.product_name; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.project_enroll_requests.product_name IS 'Product name at send time (snapshot, shown in lists / notifications).';
+COMMENT ON COLUMN public.project_enroll_requests.product_name IS 'kind sp: product name at send time (snapshot, shown in lists / notifications). kind ncc: supplier name as typed.';
 
 
 --
@@ -10484,7 +10486,7 @@ COMMENT ON COLUMN public.project_enroll_requests.resolved_at IS 'When the reques
 -- Name: COLUMN project_enroll_requests.line_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.project_enroll_requests.line_id IS 'Quotation line (quotation_lines.id) created on approval. Soft reference: the line may be deleted later in the project.';
+COMMENT ON COLUMN public.project_enroll_requests.line_id IS 'Quotation line (quotation_lines.id) created on approval of a kind sp request; NULL for kind ncc. Soft reference: the line may be deleted later in the project.';
 
 
 --
@@ -10499,6 +10501,13 @@ COMMENT ON COLUMN public.project_enroll_requests.created_at IS 'When the request
 --
 
 COMMENT ON COLUMN public.project_enroll_requests.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN project_enroll_requests.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.project_enroll_requests.kind IS 'sp = enroll one product into the project (N67) | ncc = add one supplier name to the project supplier list (project_data key nccThem, N68).';
 
 
 --
@@ -16677,7 +16686,7 @@ CREATE UNIQUE INDEX uq_products_company_code_variant_brand_supplier_sector ON pu
 -- Name: uq_project_enroll_requests_pending; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_project_enroll_requests_pending ON public.project_enroll_requests USING btree (company_id, project_code, product_code) WHERE (status = 'pending'::text);
+CREATE UNIQUE INDEX uq_project_enroll_requests_pending ON public.project_enroll_requests USING btree (company_id, kind, project_code, product_code) WHERE (status = 'pending'::text);
 
 
 --

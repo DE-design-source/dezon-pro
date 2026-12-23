@@ -152,11 +152,14 @@ func (s *Server) modules() []Module {
 	// nguồn của dòng bóc tách (quyền theo người tạo)
 	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
 	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc.Saver(), Approval: matSvc, Access: accessSvc,
-		WorkItems: estSvc, Share: accessSvc, CompanyTypes: accessSvc, Notifier: notifSvc}) // N67: phiếu ghi danh của nhà cung cấp
+		WorkItems: estSvc, Share: accessSvc, CompanyTypes: accessSvc, Notifier: notifSvc,
+		OwnSuppliers: matSvc}) // N67: phiếu ghi danh của nhà cung cấp; N68: nhà cung cấp của chính công ty
 	// projects đọc thư viện công tác (WorkItems) để cắt / điền giá Phần thô theo người tạo
 	projSvc := projects.New(projects.Deps{DB: d.DB, Cfg: d.Cfg, Catalog: matSvc, Lines: takeoffSvc, Users: usersSvc, UserFmt: usersSvc,
 		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc, Share: accessSvc})
 	takeoffSvc.SetSharedOpener(projSvc) // dự án Dezon được chia sẻ: chỉ xem (projects dựng sau takeoff)
+	// N68: duyệt phiếu thêm nhà cung cấp -> ghi nccThem của dự án đích
+	takeoffSvc.SetProjectSuppliers(projSvc)
 	quoteSvc := quotations.New(quotations.Deps{DB: d.DB, Cfg: d.Cfg, Lines: takeoffSvc, Projects: projSvc, Media: filesSvc,
 		Files: d.Storage, Access: accessSvc, Share: accessSvc, Shared: projSvc})
 	// purchasing đọc danh mục (Catalog) + thư viện công tác (WorkItems) để tìm người tạo nguồn của dòng mua hàng (quyền theo người

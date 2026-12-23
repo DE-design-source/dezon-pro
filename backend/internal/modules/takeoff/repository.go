@@ -26,10 +26,11 @@ type Repository interface {
 type EnrollRepository interface {
 	// InsertEnroll: thêm phiếu theo công ty của ctx (công ty nhà cung cấp) -> dòng vừa thêm.
 	InsertEnroll(ctx context.Context, row *omap.Map) (*omap.Map, error)
-	// PendingEnroll: công ty của ctx đã có phiếu chờ duyệt cùng dự án + mã sản phẩm.
-	PendingEnroll(ctx context.Context, maDA, maSP string) (bool, error)
-	// ListEnroll: phiếu theo công ty của ctx (super không chọn công ty: mọi công ty), mới nhất trước; status "" = mọi trạng thái.
-	ListEnroll(ctx context.Context, status string, limit int) ([]*omap.Map, error)
+	// PendingEnroll: công ty của ctx đã có phiếu chờ duyệt cùng loại (loai: "sp" | "ncc", N68) + dự án + mã sản phẩm (phiếu ncc: khoá tên).
+	PendingEnroll(ctx context.Context, kind, maDA, maSP string) (bool, error)
+	// ListEnroll: phiếu theo công ty của ctx, mới nhất trước; all = mọi công ty (super không "xem như" công ty nào: từ migration 0086
+	// super cũng thuộc 1 công ty nên lọc theo công ty sẽ mất phiếu của nhà cung cấp); status "" = mọi trạng thái, kind "" = mọi loại.
+	ListEnroll(ctx context.Context, status, kind string, limit int, all bool) ([]*omap.Map, error)
 	// EnrollByID: phiếu theo id, mọi công ty (chỉ đường duyệt của super gọi); nil = không có.
 	EnrollByID(ctx context.Context, id string) (*omap.Map, error)
 	// UpdateEnroll: ghi patch vào phiếu id của công ty của ctx; pendingOnly = chỉ khi còn chờ duyệt -> các dòng đã ghi.

@@ -23,7 +23,7 @@ import './notifications.css'
      sp_tu_choi : Danh sách SP (tìm mã nếu có); ncc_duyet, ncc_tu_choi : tab Nhà cung cấp
      da_cho_duyet : Admin / super -> Cài đặt > Yêu cầu, mở khối duyệt dự án; người khác -> Bảng điều khiển
      da_duyet   : Danh sách dự án, mở chi tiết ({detail: mã dự án}); da_tu_choi : Bảng điều khiển (lý do ghi ở dự án)
-     gd_cho_duyet : NCC ghi danh SP vào dự án Dezon / dự án chung (N67): super -> Cài đặt > Yêu cầu, mở khối ghi danh ({revCard: 'gdrv'});
+     gd_cho_duyet : NCC ghi danh SP (N67) / thêm nhà cung cấp (N68) vào dự án Dezon / dự án chung: super -> Cài đặt > Yêu cầu, mở khối ghi danh ({revCard: 'gdrv'});
                   gd_duyet, gd_tu_choi : thông báo thường cho NCC (nội dung đã đủ, lý do từ chối ghi trong thông báo)
      kd_*       : Kinh doanh (kd_assign = được giao phụ trách khách hàng, refId = id khách) -> /kinh-doanh?lead=<id>
      it_*       : IT (it_ticket = yêu cầu mới, it_assign = được giao; refId = id yêu cầu) -> /it?ticket=<id>

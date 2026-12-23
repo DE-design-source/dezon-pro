@@ -88,12 +88,15 @@ func gdSoLuong(v any) (float64, error) {
 // gdApprove: chỉ giá trị boolean true là duyệt (chuỗi "false", số... = không duyệt, phải có lý do từ chối).
 func gdApprove(v any) bool { return jsval.StrictEquals(v, true) }
 
-// gdErr: chưa chạy migration 0108 -> báo đúng nguyên nhân; lỗi khác trả nguyên.
+// gdErr: chưa chạy migration 0108 / 0109 -> báo đúng nguyên nhân; lỗi khác trả nguyên.
 func gdErr(err error) error {
 	if err == nil {
 		return nil
 	}
 	m := err.Error()
+	if strings.Contains(m, "does not exist") && (strings.Contains(m, tblEnroll+".loai") || strings.Contains(m, "project_enroll_requests.kind")) {
+		return apperr.New("Chưa có cột loại phiếu ghi danh (migration 0109_project_enroll_requests_kind). " + apperr.HDMig)
+	}
 	if (strings.Contains(m, "project_enroll_requests") || strings.Contains(m, tblEnroll)) &&
 		(strings.Contains(m, "does not exist") || strings.Contains(m, "không có")) {
 		return apperr.New("Chưa có bảng yêu cầu ghi danh (migration 0108_project_enroll_requests). " + apperr.HDMig)
@@ -228,7 +231,7 @@ func (s *Service) EnrollRequestFor(ctx context.Context, a *actor.Actor, maDA, pr
 		return nil, err
 	}
 	snap.Set("ma", maSP)
-	dup, err := s.enroll.PendingEnroll(ctx, ma, maSP)
+	dup, err := s.enroll.PendingEnroll(ctx, gdKindSp, ma, maSP)
 	if err != nil {
 		return nil, gdErr(err)
 	}
@@ -237,7 +240,7 @@ func (s *Service) EnrollRequestFor(ctx context.Context, a *actor.Actor, maDA, pr
 	}
 	who := s.tenNguoiGd(ctx, a)
 	now := jsval.NowISO()
-	row := omap.Of("ma_du_an", ma, "cong_ty_du_an_id", sh.MainID, "ma_sp", maSP, "ten_sp", jsval.S(snap.Val("ten")),
+	row := omap.Of("ma_du_an", ma, "cong_ty_du_an_id", sh.MainID, "loai", gdKindSp, "ma_sp", maSP, "ten_sp", jsval.S(snap.Val("ten")),
 		"thuong_hieu", jsval.S(snap.Val("thuongHieu")), "so_luong", sl, "san_pham", snap, "nguoi_gui_id", a.UID, "nguoi_gui_ten", who,
 		"trang_thai", "pending", "created_at", now, "updated_at", now)
 	r, err := s.enroll.InsertEnroll(ctx, row)
@@ -275,6 +278,20 @@ func (s *Service) gdProjectName(ctx context.Context, ma string) string {
 
 // gdBaoSuper: báo mọi super đang hoạt động (trừ chính người gửi) có phiếu ghi danh chờ duyệt. Gọi sau khi ghi; lỗi chỉ ghi log.
 func (s *Service) gdBaoSuper(ctx context.Context, a *actor.Actor, id any, who, cty, tenSP, maSP, maDA, tenDA string) {
+	s.gdBaoSuperMsg(ctx, a, id, "Yêu cầu ghi danh sản phẩm vào dự án", gdWho(who, cty)+" gửi duyệt ghi danh sản phẩm "+
+		gdTen(tenSP, maSP)+" vào dự án "+gdTen(tenDA, maDA)+", vào Cài đặt > QS PRO > Yêu cầu để duyệt.")
+}
+
+// gdWho: "Người gửi (Công ty)"; không có tên công ty -> người gửi.
+func gdWho(who, cty string) string {
+	if cty != "" {
+		return who + " (" + cty + ")"
+	}
+	return who
+}
+
+// gdBaoSuperMsg: gửi title / body (kind gd_cho_duyet) cho mọi super đang hoạt động trừ chính người gửi; lỗi chỉ ghi log.
+func (s *Service) gdBaoSuperMsg(ctx context.Context, a *actor.Actor, id any, title, body string) {
 	if s.notifier == nil {
 		return
 	}
@@ -283,14 +300,9 @@ func (s *Service) gdBaoSuper(ctx context.Context, a *actor.Actor, id any, who, c
 		logger.Error("bóc tách", "đọc super để báo ghi danh lỗi:", err.Error())
 		return
 	}
-	if cty != "" {
-		who += " (" + cty + ")"
-	}
-	body := who + " gửi duyệt ghi danh sản phẩm " + gdTen(tenSP, maSP) + " vào dự án " + gdTen(tenDA, maDA) +
-		", vào Cài đặt > QS PRO > Yêu cầu để duyệt."
 	for _, uid := range ids {
 		if jsval.ToString(uid) != jsval.ToString(a.UID) {
-			s.notifier.Notify(ctx, uid, kindGdCho, "Yêu cầu ghi danh sản phẩm vào dự án", body, id)
+			s.notifier.Notify(ctx, uid, kindGdCho, title, body, id)
 		}
 	}
 }
@@ -303,11 +315,16 @@ func gdTen(ten, ma string) string {
 	return ten + " (" + ma + ")"
 }
 
-// gdOut: phiếu -> object cho client (thứ tự khoá cố định). Giá lấy từ bản chụp (không có -> 0) để super xem khi duyệt; nhóm số
-// bị ẩn với người xem h đặt 0 như stripLine (bản chụp có thể mang giá danh mục mà người gửi không được thấy).
+// gdOut: phiếu -> object cho client (thứ tự khoá cố định, "kind" cuối). Giá lấy từ bản chụp (không có -> 0) để super xem khi
+// duyệt; nhóm số bị ẩn với người xem h đặt 0 như stripLine (bản chụp có thể mang giá danh mục mà người gửi không được thấy).
+// Phiếu thêm nhà cung cấp (kind "ncc", N68): giá luôn 0.
 func gdOut(r *omap.Map, cty, tenDA string, h lineHide) *omap.Map {
 	sp := jsval.AsMap(r.Val("san_pham"))
+	kind := gdKindOf(r)
 	von, ck, ban := qscore.N(sp.Val("donGiaVon")), qscore.N(sp.Val("chietKhau")), qscore.N(sp.Val("donGiaBan"))
+	if kind == gdKindNcc {
+		von, ck, ban = 0, 0, 0
+	}
 	if h.gia {
 		von = 0
 	}
@@ -323,12 +340,13 @@ func gdOut(r *omap.Map, cty, tenDA string, h lineHide) *omap.Map {
 		"requesterName", jsval.S(r.Val("nguoi_gui_ten")), "resolverName", jsval.S(r.Val("nguoi_duyet_ten")),
 		"resolutionNote", jsval.S(r.Val("ly_do")), "resolvedAt", jsval.Or(r.Val("duyet_luc"), nil),
 		"createdAt", jsval.Or(r.Val("created_at"), nil), "lineId", jsval.Or(r.Val("dong_id"), nil),
-		"costPrice", von, "discountPct", ck, "salePrice", ban)
+		"costPrice", von, "discountPct", ck, "salePrice", ban, "kind", kind)
 }
 
-// EnrollRequests: phiếu ghi danh (status pending | approved | rejected | all, mặc định / sai = pending), mới nhất trước, tối đa
-// gdListMax. Super không chọn công ty: mọi công ty; người khác (và super đang xem 1 công ty): phiếu của công ty đó.
-func (s *Service) EnrollRequests(ctx context.Context, a *actor.Actor, status any) (*omap.Map, error) {
+// EnrollRequests: phiếu ghi danh (status pending | approved | rejected | all, mặc định / sai = pending; kind sp | ncc | all, mặc định
+// / sai = all), mới nhất trước, tối đa gdListMax. Super không chọn công ty: mọi công ty; người khác (và super đang xem 1 công ty):
+// phiếu của công ty đó.
+func (s *Service) EnrollRequests(ctx context.Context, a *actor.Actor, status, kind any) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, "Chưa đăng nhập", "NOAUTH")
 	}
@@ -343,11 +361,17 @@ func (s *Service) EnrollRequests(ctx context.Context, a *actor.Actor, status any
 	default:
 		st = "pending"
 	}
+	kd := jsval.Trim(jsval.S(kind))
+	if kd != gdKindSp && kd != gdKindNcc {
+		kd = ""
+	}
 	h, err := s.hideOf(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.enroll.ListEnroll(ctx, st, gdListMax)
+	// super không "xem như" công ty nào: phiếu của mọi công ty (super thuộc công ty Dezon từ migration 0086)
+	all := a.IsSuper() && !jsval.Truthy(tenant.From(ctx).ViewAs)
+	rows, err := s.enroll.ListEnroll(ctx, st, kd, gdListMax, all)
 	if err != nil {
 		return nil, gdErr(err)
 	}
@@ -425,7 +449,11 @@ func (s *Service) EnrollResolve(ctx context.Context, a *actor.Actor, rid, approv
 	nccCtx := companyCtx(ctx, a.UID, r.Val("cong_ty_id"))
 	ownCtx := companyCtx(ctx, a.UID, r.Val("cong_ty_du_an_id"))
 	maDA, maSP := jsval.S(r.Val("ma_du_an")), jsval.S(r.Val("ma_sp"))
-	if approve && s.approval != nil {
+	nccReq := gdKindOf(r) == gdKindNcc
+	if nccReq && approve && s.suppliers == nil {
+		return nil, apperr.E(503, msgNccChuaNoi)
+	}
+	if !nccReq && approve && s.approval != nil {
 		chua, err := s.approval.ChuaDuyet(nccCtx, maSP)
 		if err != nil {
 			return nil, err
@@ -458,7 +486,12 @@ func (s *Service) EnrollResolve(ctx context.Context, a *actor.Actor, rid, approv
 			r = cur
 			return nil
 		}
-		line, err := s.AddLine(own, maDA, jsval.AsMap(cur.Val("san_pham")), qscore.N(cur.Val("so_luong")))
+		var line *omap.Map
+		if nccReq {
+			err = s.suppliers.AddProjectSupplier(own, maDA, jsval.S(cur.Val("ten_sp")))
+		} else {
+			line, err = s.AddLine(own, maDA, jsval.AsMap(cur.Val("san_pham")), qscore.N(cur.Val("so_luong")))
+		}
 		if err != nil {
 			if db == nil {
 				back := omap.Of("trang_thai", "pending", "nguoi_duyet_id", nil, "nguoi_duyet_ten", "", "duyet_luc", nil, "updated_at", jsval.NowISO())
@@ -470,6 +503,10 @@ func (s *Service) EnrollResolve(ctx context.Context, a *actor.Actor, rid, approv
 				return apperr.NotFound(apperr.DAMat)
 			}
 			return err
+		}
+		if nccReq {
+			r = cur
+			return nil
 		}
 		lid := jsval.ToNumber(line.Val("lineId"))
 		got, err := s.enroll.UpdateEnroll(ncc, id, false, omap.Of("dong_id", lid))
@@ -496,7 +533,9 @@ func (s *Service) EnrollResolve(ctx context.Context, a *actor.Actor, rid, approv
 		return nil, err2
 	}
 	tenSP := jsval.S(r.Val("ten_sp"))
-	if s.notifier != nil {
+	if s.notifier != nil && nccReq {
+		s.nccBaoNguoiGui(nccCtx, r, tenSP, gdTen(tenDA, maDA), approve, lyDo)
+	} else if s.notifier != nil {
 		sp, da := gdTen(tenSP, maSP), gdTen(tenDA, maDA)
 		if approve {
 			s.notifier.Notify(nccCtx, r.Val("nguoi_gui_id"), kindGdDuyet, "Ghi danh sản phẩm đã được duyệt",

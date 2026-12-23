@@ -131,6 +131,11 @@
 > mới thêm dòng vào `quotation_lines` của dự án đích. Tối đa 1 phiếu chờ duyệt / (công ty, dự án, mã sản phẩm) (`uq_project_enroll_requests_pending`,
 > unique một phần `WHERE status = 'pending'`). Đã chạy trên database thử tạm `qspro_tmp_n67` (dựng từ `schema.sql` + `--baseline` tới 0105, đã xoá sau khi thử);
 > `qspro_gotest`, `qspro_en2`, production chưa chạy. `infra/db/schema.sql`: chèn phần bảng mới từ `pg_dump --schema-only` của `qspro_tmp_n67`.
+> Cập nhật 2026-12-23 (0109, N68): cột mới `project_enroll_requests.kind` (`loai`) text not null mặc định `'sp'`, CHECK `ck_project_enroll_requests_kind`
+> (`sp` = ghi danh sản phẩm, `ncc` = thêm nhà cung cấp vào khoá `nccThem` của dự án được chia sẻ). Phiếu `ncc`: `product_code` = tên nhà cung cấp viết thường,
+> gọn khoảng trắng; `product_name` = tên như gõ; `product` = `{"ten": tên}`; `line_id` luôn null. `uq_project_enroll_requests_pending` đổi thành
+> `(company_id, kind, project_code, product_code) WHERE status = 'pending'`. Phiếu cũ nhận `sp`. Đã thử trên database tạm `qspro_tmp_n68` (dựng từ `qspro_gotest`
+> + 0108, 0109, đã xoá); `qspro_gotest`, `qspro_en2`, production chưa chạy. `infra/db/schema.sql`: sửa tay đúng phần `pg_dump` của `qspro_tmp_n68`.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -146,7 +151,7 @@
 | Công ty, tài khoản | `user_product_scopes` (`pham_vi_san_pham`) | Phạm vi Danh sách sản phẩm của tài khoản nhân viên (0097, N60) | 0 | trực tiếp: `company_id` -> `companies` |
 | Công ty, tài khoản | `user_dezon_suppliers` (`chi_dinh_ncc`) | Nhà cung cấp trong kho công ty chính được chỉ định cho tài khoản nhà cung cấp (0104, N62) | 0 | trực tiếp: `company_id` -> `companies` |
 | Công ty, tài khoản | `dezon_reviews` (`duyet_dezon`) | Duyệt sản phẩm / nhà cung cấp của công ty con lên kho Dezon (0100), duyệt dự án lên Danh sách dự án (0103) | 0 | trực tiếp: `company_id` -> `companies` (công ty tạo) |
-| Công ty, tài khoản | `project_enroll_requests` (`yeu_cau_ghi_danh`) | Phiếu ghi danh sản phẩm của nhà cung cấp vào dự án được chia sẻ, chờ super duyệt (0108, N67) | 0 | trực tiếp: `company_id` -> `companies` (công ty nhà cung cấp gửi) |
+| Công ty, tài khoản | `project_enroll_requests` (`yeu_cau_ghi_danh`) | Phiếu ghi danh sản phẩm (0108, N67) / thêm nhà cung cấp (0109, N68) của nhà cung cấp vào dự án được chia sẻ, chờ super duyệt | 0 | trực tiếp: `company_id` -> `companies` (công ty nhà cung cấp gửi) |
 | Công ty, tài khoản | `user_sessions` (`phien_dang_nhap`) | Phiên đăng nhập: 1 dòng / lần đăng nhập, token mang id (M1.2) | 0 | xuyên công ty (chỉ truy cập `NoScope`); công ty = công ty của `users` |
 | Nhật ký, thông báo | `audit_logs` (`audit_log`) | Nhật ký thao tác (chỉ thêm) | 2933 | `company_id` (tham chiếu mềm, không khoá ngoại) |
 | Nhật ký, thông báo | `notifications` (`notifications`) | Thông báo cho từng user | 24 | trực tiếp: `company_id` -> `companies` |
@@ -500,7 +505,11 @@ duyệt / từ chối (kèm lý do) ở Cài đặt > QS PRO > Yêu cầu; duy�
 sản phẩm AddLine đọc (`ma, ten, thuongHieu, ncc, moTa, kichThuoc, hinhAnh, dvt, nhom, hangMuc, loai, donGiaVon, chietKhau, donGiaBan, lnPct, ckKhach, extra`),
 nhóm số bị ẩn với người gửi đặt 0 / bỏ. Route: `POST /api/v1/projects/:id/enroll-requests`, `GET /api/v1/enroll-requests`,
 `POST /api/v1/enroll-requests/:rid/resolve` (takeoff).
+Cột `kind` (0109, N68): `sp` = ghi danh sản phẩm (như trên), `ncc` = thêm 1 tên nhà cung cấp vào khoá `nccThem` (`project_data`) của dự án đích khi duyệt
+(`product_code` = tên viết thường gọn khoảng trắng, `product_name` = tên như gõ, `brand` = '', `quantity` = 1, `product` = `{"ten": tên}`, `line_id` null).
+Route thêm: `POST /api/v1/projects/:id/supplier-requests`; `GET /api/v1/enroll-requests?kind=sp|ncc|all`.
 
+- CHECK `ck_project_enroll_requests_kind`: `CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text])))`
 - CHECK `ck_project_enroll_requests_product`: `CHECK ((jsonb_typeof(product) = 'object'::text))`
 - CHECK `ck_project_enroll_requests_quantity`: `CHECK ((quantity > (0)::numeric))`
 - CHECK `ck_project_enroll_requests_status`: `CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))`
@@ -509,7 +518,7 @@ nhóm số bị ẩn với người gửi đặt 0 / bỏ. Route: `POST /api/v1/
 - FK `fk_project_enroll_requests_requester_id`: `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE SET NULL`
 - FK `fk_project_enroll_requests_resolver_id`: `FOREIGN KEY (resolver_id) REFERENCES users(id) ON DELETE SET NULL`
 - PK `pk_project_enroll_requests`: `PRIMARY KEY (id)`
-- UNIQUE INDEX `uq_project_enroll_requests_pending`: `(company_id, project_code, product_code) WHERE (status = 'pending'::text)`
+- UNIQUE INDEX `uq_project_enroll_requests_pending`: `(company_id, kind, project_code, product_code) WHERE (status = 'pending'::text)`
 - INDEX `idx_project_enroll_requests_company_id_status`: `(company_id, status)`
 - INDEX `idx_project_enroll_requests_status_created_at`: `(status, created_at)`
 

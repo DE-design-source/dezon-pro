@@ -55,20 +55,20 @@ func (f *fakeEnroll) mine(ctx context.Context, r *omap.Map) bool {
 	return ct == nil || jsval.Str(ct) == jsval.Str(r.Val("cong_ty_id"))
 }
 
-func (f *fakeEnroll) PendingEnroll(ctx context.Context, maDA, maSP string) (bool, error) {
+func (f *fakeEnroll) PendingEnroll(ctx context.Context, kind, maDA, maSP string) (bool, error) {
 	for _, r := range f.rows {
-		if f.mine(ctx, r) && r.Val("ma_du_an") == maDA && r.Val("ma_sp") == maSP && r.Val("trang_thai") == "pending" {
+		if f.mine(ctx, r) && r.Val("loai") == kind && r.Val("ma_du_an") == maDA && r.Val("ma_sp") == maSP && r.Val("trang_thai") == "pending" {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (f *fakeEnroll) ListEnroll(ctx context.Context, status string, limit int) ([]*omap.Map, error) {
+func (f *fakeEnroll) ListEnroll(ctx context.Context, status, kind string, limit int, all bool) ([]*omap.Map, error) {
 	out := []*omap.Map{}
 	for i := len(f.rows) - 1; i >= 0; i-- {
 		r := f.rows[i]
-		if f.mine(ctx, r) && (status == "" || r.Val("trang_thai") == status) {
+		if (all || f.mine(ctx, r)) && (status == "" || r.Val("trang_thai") == status) && (kind == "" || r.Val("loai") == kind) {
 			out = append(out, r.Clone())
 		}
 	}
@@ -200,7 +200,7 @@ func TestEnrollRequestCreate(t *testing.T) {
 	}
 	req := jsval.AsMap(r.Val("request"))
 	want := []string{"id", "companyId", "companyName", "projectCode", "projectName", "productCode", "productName", "brand", "quantity",
-		"status", "requesterName", "resolverName", "resolutionNote", "resolvedAt", "createdAt", "lineId", "costPrice", "discountPct", "salePrice"}
+		"status", "requesterName", "resolverName", "resolutionNote", "resolvedAt", "createdAt", "lineId", "costPrice", "discountPct", "salePrice", "kind"}
 	if strings.Join(req.Keys(), ",") != strings.Join(want, ",") {
 		t.Fatalf("khoá phiếu: %v", req.Keys())
 	}
@@ -224,15 +224,15 @@ func TestEnrollRequestCreate(t *testing.T) {
 
 	// danh sách: công ty khác không thấy phiếu của B; super thấy mọi công ty
 	cctx, ca := ctxCo("c1", "admin", "C")
-	if l := jsval.AsArray(must2(f.s.EnrollRequests(cctx, ca, "")).Val("requests")); len(l) != 0 {
+	if l := jsval.AsArray(must2(f.s.EnrollRequests(cctx, ca, "", "")).Val("requests")); len(l) != 0 {
 		t.Fatalf("công ty C thấy phiếu của B: %v", l)
 	}
 	sctx, sa := ctxCo("s1", "super", "")
-	l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "pending")).Val("requests"))
+	l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "pending", "")).Val("requests"))
 	if len(l) != 1 || jsval.AsMap(l[0]).Val("projectName") != "Biệt thự Dezon" {
 		t.Fatalf("super xem phiếu: %v", l)
 	}
-	if l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "approved")).Val("requests")); len(l) != 0 {
+	if l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "approved", "")).Val("requests")); len(l) != 0 {
 		t.Fatalf("lọc đã duyệt: %v", l)
 	}
 }
@@ -524,12 +524,12 @@ func TestEnrollPrices(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := jsval.AsMap(r.Val("request")).Keys()
-	if strings.Join(keys[len(keys)-3:], ",") != "costPrice,discountPct,salePrice" {
+	if strings.Join(keys[len(keys)-4:], ",") != "costPrice,discountPct,salePrice,kind" {
 		t.Fatalf("khoá giá phải ở cuối: %v", keys)
 	}
 	price := func(m *omap.Map) [3]any { return [3]any{m.Val("costPrice"), m.Val("discountPct"), m.Val("salePrice")} }
 	sctx, sa := ctxCo("s1", "super", "")
-	l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "pending")).Val("requests"))
+	l := jsval.AsArray(must2(f.s.EnrollRequests(sctx, sa, "pending", "")).Val("requests"))
 	if len(l) != 2 || price(jsval.AsMap(l[1])) != [3]any{1000.0, 10.0, 1500.0} || price(jsval.AsMap(l[0])) != [3]any{0.0, 0.0, 0.0} {
 		t.Fatalf("super xem giá: %v", l)
 	}
@@ -545,10 +545,40 @@ func TestEnrollPrices(t *testing.T) {
 	}
 	f2 := zzGdAcc(gdAccess{view: true, hide: "von giaNCC"})
 	f2.en.rows = f.en.rows
-	l = jsval.AsArray(must2(f2.s.EnrollRequests(bctx, ba, "all")).Val("requests"))
+	l = jsval.AsArray(must2(f2.s.EnrollRequests(bctx, ba, "all", "")).Val("requests"))
 	for _, x := range l {
 		if p := price(jsval.AsMap(x)); p[0] != 0.0 || p[1] != 0.0 {
 			t.Fatalf("NCC bị ẩn giá thấy: %v", p)
 		}
+	}
+}
+
+// Super thuộc công ty Dezon (migration 0086) vẫn thấy phiếu của mọi công ty ở Cài đặt > Yêu cầu; super "xem như" 1 công ty chỉ thấy
+// phiếu của công ty đó; nhà cung cấp chỉ thấy phiếu của mình.
+func TestEnrollListSuperAllCompanies(t *testing.T) {
+	f := zzGd()
+	bctx, ba := ctxCo("n1", "staff", "B")
+	if _, err := f.s.EnrollRequestFor(bctx, ba, "DZ1", omap.Of("ma", "SP1"), 1.0); err != nil {
+		t.Fatal(err)
+	}
+	f.en.rows = append(f.en.rows, omap.Of("id", "99", "cong_ty_id", "C", "loai", "ncc", "ma_du_an", "DZ1", "ma_sp", "x", "ten_sp", "X",
+		"trang_thai", "pending", "cong_ty_du_an_id", "A"))
+	ids := func(ctx context.Context, a *actor.Actor) string {
+		out := []string{}
+		for _, x := range jsval.AsArray(must2(f.s.EnrollRequests(ctx, a, "pending", "")).Val("requests")) {
+			out = append(out, jsval.Str(jsval.AsMap(x).Val("companyId")))
+		}
+		return strings.Join(out, ",")
+	}
+	sctx, sa := ctxCo("s1", "super", "A")
+	if got := ids(sctx, sa); got != "C,B" {
+		t.Fatalf("super thuộc công ty Dezon phải thấy phiếu mọi công ty: %q", got)
+	}
+	vctx := tenant.With(context.Background(), tenant.Ctx{UID: "s1", Role: "super", CongTyID: "A", ViewAs: "C"})
+	if got := ids(vctx, sa); got != "C" {
+		t.Fatalf("super xem như công ty C: %q", got)
+	}
+	if got := ids(bctx, ba); got != "B" {
+		t.Fatalf("nhà cung cấp chỉ thấy phiếu của mình: %q", got)
 	}
 }

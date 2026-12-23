@@ -376,7 +376,8 @@ func TestDiffDB(t *testing.T) {
 	}
 }
 
-// Route REST: đăng ký không panic (trùng tham số / trùng đường dẫn), đủ 6 route của PORTING_MAP mục A + 3 route chỉ bản Go (N67).
+// Route REST: đăng ký không panic (trùng tham số / trùng đường dẫn), đủ 6 route của PORTING_MAP mục A + 3 route chỉ bản Go (N67)
+// + 2 route chỉ bản Go (N68).
 func TestRESTRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
@@ -388,7 +389,8 @@ func TestRESTRoutes(t *testing.T) {
 	}
 	want := []string{"GET /api/v1/projects/:id/lines", "POST /api/v1/projects/:id/lines", "POST /api/v1/projects/:id/lines/blank",
 		"PATCH /api/v1/lines/:id", "DELETE /api/v1/lines/:id", "POST /api/v1/lines/save-as-product",
-		"POST /api/v1/projects/:id/enroll-requests", "GET /api/v1/enroll-requests", "POST /api/v1/enroll-requests/:rid/resolve"}
+		"POST /api/v1/projects/:id/enroll-requests", "GET /api/v1/enroll-requests", "POST /api/v1/enroll-requests/:rid/resolve",
+		"POST /api/v1/projects/:id/supplier-requests", "GET /api/v1/supplier-requests/options"}
 	if len(got) != len(want) {
 		t.Errorf("số route = %d, cần %d", len(got), len(want))
 	}

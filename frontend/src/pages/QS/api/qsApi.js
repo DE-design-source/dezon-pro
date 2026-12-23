@@ -76,7 +76,17 @@ export const saveLineAsProduct = (line, signal) => post('/lines/save-as-product'
 /* Ghi danh SP vào dự án Dezon / dự án chung của công ty khác (N67, chỉ bản Go, tài khoản nhà cung cấp): 1 phiếu chờ Super Admin duyệt,
    duyệt xong máy chủ mới thêm dòng -> {request}; listEnrollRequests(status = pending | approved | rejected | all) -> {requests: [...]} */
 export const requestEnroll = (maDA, product, soLuong, signal) => post('/projects/' + enc(maDA) + '/enroll-requests', { product: product || {}, soLuong }, signal)
-export const listEnrollRequests = (status, signal) => get('/enroll-requests', status ? { status } : null, signal)
+export const listEnrollRequests = (status, signal, kind) => {
+  const q = {}
+  if (status) q.status = status
+  if (kind) q.kind = kind   // sp | ncc | all (N68), bỏ trống = all
+  return get('/enroll-requests', Object.keys(q).length ? q : null, signal)
+}
+/* NCC thêm nhà cung cấp vào dự án Dezon / dự án chung (N68): 1 phiếu chờ Super Admin duyệt -> {request} */
+export const requestProjectSupplier = (maDA, ten, signal) =>
+  post('/projects/' + enc(maDA) + '/supplier-requests', { ten: String(ten == null ? '' : ten).trim() }, signal)
+/* Nhà cung cấp của chính công ty NCC (tên ncc của sản phẩm công ty + nhà cung cấp Dezon được chỉ định) -> {names: [...]} */
+export const supplierRequestOptions = signal => get('/supplier-requests/options', null, signal)
 export const resolveEnrollRequest = (id, approve, lyDo, signal) =>
   post('/enroll-requests/' + enc(id) + '/resolve', { approve: truthy(approve), lyDo: String(lyDo == null ? '' : lyDo).trim() }, signal)
 /* Bảng màu sơn của hãng (chỉ bản Go): {colors: [{code, effect, name, hex, r, g, b, c, m, y, k}], brands: [tên hãng]} */

@@ -43,12 +43,20 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "soLuong", In: "body", Type: "number", Desc: "Số lượng (bỏ trống / <= 0 = 1)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "takeoffEnrollRequests", Method: "GET", Path: "/enroll-requests", Perm: rpc.Login,
 		Tag: "Bóc tách", Summary: "Phiếu ghi danh sản phẩm vào dự án, mới nhất trước (tối đa 500) -> {requests}; super xem mọi công ty (x-view-company: 1 công ty), người khác: công ty mình",
-		Fields: []rpc.GoField{{Name: "status", In: "query", Desc: "pending (mặc định) | approved | rejected | all"}}})
+		Fields: []rpc.GoField{{Name: "status", In: "query", Desc: "pending (mặc định) | approved | rejected | all"},
+			{Name: "kind", In: "query", Desc: "sp (ghi danh sản phẩm) | ncc (thêm nhà cung cấp) | all (mặc định)"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "takeoffEnrollResolve", Method: "POST", Path: "/enroll-requests/:rid/resolve", Perm: rpc.Super,
-		Tag: "Bóc tách", Summary: "Super duyệt (thêm dòng vào bóc tách của dự án đích) / từ chối phiếu ghi danh -> {request}; đã xử lý 409, dự án không còn 404",
+		Tag: "Bóc tách", Summary: "Super duyệt / từ chối phiếu -> {request}. Phiếu sp: duyệt = thêm dòng vào bóc tách của dự án đích (lineId = id dòng); phiếu ncc: duyệt = thêm tên vào nccThem của dự án đích (lineId null), chưa nối 503. Đã xử lý 409, dự án không còn 404",
 		Fields: []rpc.GoField{{Name: "rid", In: "path", Desc: "Mã phiếu"},
 			{Name: "approve", In: "body", Type: "boolean", Desc: "true = duyệt, false = từ chối"},
 			{Name: "lyDo", In: "body", Desc: "Lý do (bắt buộc khi từ chối, tối đa 500 ký tự)"}}})
+	// N68 (service_supplier_requests.go, migration 0109): nhà cung cấp xin thêm nhà cung cấp vào dự án được chia sẻ = phiếu kind "ncc"
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "takeoffSupplierRequest", Method: "POST", Path: "/projects/:id/supplier-requests", Perm: rpc.Login,
+		Tag: "Bóc tách", Summary: "Nhà cung cấp gửi duyệt thêm 1 nhà cung cấp vào dự án được chia sẻ -> {request}; không phải nhà cung cấp 403, dự án của mình 400, đã có / đang chờ 409",
+		Fields: []rpc.GoField{{Name: "id", In: "path", Desc: "Mã dự án (maDA) được chia sẻ"},
+			{Name: "ten", In: "body", Desc: "Tên nhà cung cấp của công ty mình (bắt buộc, tối đa 200 ký tự; ngoài danh sách GET /supplier-requests/options 403)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "takeoffSupplierOptions", Method: "GET", Path: "/supplier-requests/options", Perm: rpc.Login,
+		Tag: "Bóc tách", Summary: "Tên nhà cung cấp của công ty mình được xin thêm vào dự án được chia sẻ (nhà cung cấp trên sản phẩm của công ty + nhà cung cấp Dezon được chỉ định cho tài khoản, A-Z) -> {names}; không phải nhà cung cấp -> []"})
 }
 
 // RegisterRoutes: REST /api/v1 (PORTING_MAP mục A). /projects/:id là mã dự án, /lines/:id là id dòng.
@@ -85,9 +93,17 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.EnrollRequestFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), b.Product, b.SoLuong)
 		response.Result(c, r, err)
 	})
+	p.POST("/:id/supplier-requests", s.accMW("create", "QS", accLines), func(c *gin.Context) {
+		r, err := s.SupplierRequestFor(c.Request.Context(), actor.FromGin(c), c.Param("id"), jsval.Get(middleware.Body(c), "ten"))
+		response.Result(c, r, err)
+	})
+	v1.GET("/supplier-requests/options", middleware.RequireLogin(), s.accMW("create", "QS", accLines), func(c *gin.Context) {
+		r, err := s.SupplierOptions(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
 	e := v1.Group("/enroll-requests")
 	e.GET("", middleware.RequireLogin(), s.accMW("view", "QS", accLines), func(c *gin.Context) {
-		r, err := s.EnrollRequests(c.Request.Context(), actor.FromGin(c), c.Query("status"))
+		r, err := s.EnrollRequests(c.Request.Context(), actor.FromGin(c), c.Query("status"), c.Query("kind"))
 		response.Result(c, r, err)
 	})
 	e.POST("/:rid/resolve", middleware.RequireSuper(), func(c *gin.Context) {

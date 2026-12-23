@@ -34,6 +34,8 @@ type Deps struct {
 	// người gửi (notifications; nil = không báo), kho phiếu (để trống: Repo nếu cài EnrollRepository, không thì DB; không có = 503).
 	CompanyTypes contracts.CompanyTyper
 	Notifier     contracts.Notifier
+	// OwnSuppliers: nhà cung cấp của công ty của phiên (materials, N68); nil = không có
+	OwnSuppliers contracts.OwnSupplierNamer
 	EnrollRepo   EnrollRepository
 }
 
@@ -52,6 +54,9 @@ type Service struct {
 	ctypes   contracts.CompanyTyper        // loại công ty (N67); nil = không phải nhà cung cấp
 	notifier contracts.Notifier            // thông báo (N67); nil = không báo
 	enroll   EnrollRepository              // phiếu ghi danh chờ duyệt (N67); nil = chưa nối database
+	ownSup   contracts.OwnSupplierNamer    // nhà cung cấp của công ty của phiên (materials, N68); nil = không có
+	// nhà cung cấp của dự án (projects, N68, service_supplier_requests.go); nil = chưa nối (duyệt phiếu thêm nhà cung cấp 503)
+	suppliers contracts.ProjectSupplierWriter
 }
 
 var _ contracts.LineReader = (*Service)(nil)
@@ -71,7 +76,8 @@ func New(d Deps) *Service {
 		}
 	}
 	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, perms: d.Perms, saver: d.Saver, approval: d.Approval,
-		works: d.WorkItems, share: d.Share, ctypes: d.CompanyTypes, notifier: d.Notifier, enroll: enroll}
+		works: d.WorkItems, share: d.Share, ctypes: d.CompanyTypes, notifier: d.Notifier, enroll: enroll,
+		ownSup: d.OwnSuppliers}
 }
 
 func bit(v any) float64 {

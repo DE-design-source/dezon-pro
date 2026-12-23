@@ -80,18 +80,23 @@ func (r *pgRepo) InsertEnroll(ctx context.Context, row *omap.Map) (*omap.Map, er
 	return firstRow(r.db.InsertOne(ctx, tblEnroll, row))
 }
 
-func (r *pgRepo) PendingEnroll(ctx context.Context, maDA, maSP string) (bool, error) {
-	rows, err := r.db.Select(ctx, tblEnroll, database.SelectOpt{Select: "id",
-		Filter: database.Eq("ma_du_an", maDA) + "&" + database.Eq("ma_sp", maSP) + "&trang_thai=eq.pending", Limit: 1})
+func (r *pgRepo) PendingEnroll(ctx context.Context, kind, maDA, maSP string) (bool, error) {
+	rows, err := r.db.Select(ctx, tblEnroll, database.SelectOpt{Select: "id", Filter: database.Eq("loai", kind) + "&" +
+		database.Eq("ma_du_an", maDA) + "&" + database.Eq("ma_sp", maSP) + "&trang_thai=eq.pending", Limit: 1})
 	return len(rows) > 0, err
 }
 
-func (r *pgRepo) ListEnroll(ctx context.Context, status string, limit int) ([]*omap.Map, error) {
-	f := ""
+func (r *pgRepo) ListEnroll(ctx context.Context, status, kind string, limit int, all bool) ([]*omap.Map, error) {
+	fs := []string{}
 	if status != "" {
-		f = database.Eq("trang_thai", status)
+		fs = append(fs, database.Eq("trang_thai", status))
 	}
-	return r.db.Select(ctx, tblEnroll, database.SelectOpt{Filter: f, Order: "created_at.desc,id.desc", Limit: limit})
+	if kind != "" {
+		fs = append(fs, database.Eq("loai", kind))
+	}
+	f := strings.Join(fs, "&")
+	// NoScope khi all: chỉ super không "xem như" công ty nào (service kiểm); phiếu của mọi công ty để duyệt ở Cài đặt > Yêu cầu
+	return r.db.Select(ctx, tblEnroll, database.SelectOpt{Filter: f, Order: "created_at.desc,id.desc", Limit: limit, NoScope: all})
 }
 
 func (r *pgRepo) EnrollByID(ctx context.Context, id string) (*omap.Map, error) {

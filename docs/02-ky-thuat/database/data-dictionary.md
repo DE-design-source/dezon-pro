@@ -1285,6 +1285,7 @@ Index: `idx_project_histories_company_id_project_code_changed_at (company_id, pr
 Phiếu ghi danh sản phẩm của nhà cung cấp vào dự án được chia sẻ, chờ Super Admin / Dev duyệt - migration 0108 (2026-12-23, N67), module `backend/internal/modules/takeoff` (`service_enroll_requests.go`), quy trình [QT-20](../../03-san-pham/flows/QT-20-ghi-danh-ncc-vao-du-an.md).
 Thuộc công ty NHÀ CUNG CẤP gửi phiếu (`company_id`, có trong `TenantTables`); dự án đích thuộc công ty khác (`project_company_id`). Mỗi lần ghi danh 1 sản phẩm vào 1 dự án dùng chung = 1 phiếu; duyệt xong máy chủ mới thêm 1 dòng `quotation_lines` vào dự án đích dưới ngữ cảnh công ty sở hữu dự án.
 Không xoá qua API; `approved` / `rejected` là trạng thái cuối.
+Migration 0109 (N68) thêm cột `kind`: `ncc` = phiếu thêm 1 tên nhà cung cấp vào khoá `nccThem` (`project_data`) của dự án đích, duyệt xong máy chủ ghi dưới ngữ cảnh công ty sở hữu dự án, không tạo dòng bóc tách.
 
 | Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
 |---|---|---|---|---|---|---|---|
@@ -1292,8 +1293,8 @@ Không xoá qua API; `approved` / `rejected` là trạng thái cuối.
 | `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Supplier company that sent the request; set from the login session, never from the client. | Tenant. |
 | `project_code` | `ma_du_an` | text | không |  |  | Target project (projects.project_code). Soft reference: the project belongs to another company and may be deleted; the request is kept as history. | **Tham chiếu mềm**: không khoá ngoại; duyệt phiếu của dự án đã xoá -> 404. |
 | `project_company_id` | `cong_ty_du_an_id` | uuid | không |  | FK CASCADE | Company owning the target project; the line is added under this company on approval. |  |
-| `product_code` | `ma_sp` | text | không |  |  | Product code (products.product_code) of the supplier company at send time. |  |
-| `product_name` | `ten_sp` | text | không | '' |  | Product name at send time (snapshot, shown in lists / notifications). | B |
+| `product_code` | `ma_sp` | text | không |  |  | kind sp: product code (products.product_code) of the supplier company at send time. kind ncc: supplier name lower-cased with collapsed spaces (duplicate key). | Phiếu `ncc`: khoá chặn trùng. |
+| `product_name` | `ten_sp` | text | không | '' |  | kind sp: product name at send time (snapshot, shown in lists / notifications). kind ncc: supplier name as typed. | B |
 | `brand` | `thuong_hieu` | text | không | '' |  | Product brand at send time (snapshot). | B |
 | `quantity` | `so_luong` | numeric | không | 1 | CHECK > 0 | Quantity to add to the project (> 0). |  |
 | `product` | `san_pham` | jsonb | không | '{}' | CHECK object | Snapshot of the product fields used to build the quotation line (keys read by AddLine); hidden price groups of the requester are zeroed / removed. | B, dùng nguyên khối khi duyệt. |
@@ -1304,12 +1305,13 @@ Không xoá qua API; `approved` / `rejected` là trạng thái cuối.
 | `resolver_id` | `nguoi_duyet_id` | uuid | có |  | FK SET NULL | Super admin who approved / rejected; NULL after that user is deleted. |  |
 | `resolver_name` | `nguoi_duyet_ten` | text | không | '' |  | Display name of the approver / rejecter. | B |
 | `resolved_at` | `duyet_luc` | timestamp with time zone | có |  |  | When the request was approved / rejected. |  |
-| `line_id` | `dong_id` | bigint | có |  |  | Quotation line (quotation_lines.id) created on approval. Soft reference: the line may be deleted later in the project. | **Tham chiếu mềm** |
+| `line_id` | `dong_id` | bigint | có |  |  | Quotation line (quotation_lines.id) created on approval of a kind sp request; NULL for kind ncc. Soft reference: the line may be deleted later in the project. | **Tham chiếu mềm** |
 | `created_at` | `created_at` | timestamp with time zone | không | now() |  | When the request was sent. |  |
 | `updated_at` | `updated_at` | timestamp with time zone | không | now() |  | Last change time. |  |
+| `kind` | `loai` | text | không | 'sp' | CHECK | sp = enroll one product into the project (N67) \| ncc = add one supplier name to the project supplier list (project_data key nccThem, N68). | 0109; phiếu cũ nhận `sp`. |
 
 Index: `idx_project_enroll_requests_company_id_status (company_id, status)` (danh sách phiếu của công ty nhà cung cấp), `idx_project_enroll_requests_status_created_at (status, created_at)` (danh sách của super),
-`uq_project_enroll_requests_pending (company_id, project_code, product_code) WHERE status = 'pending'` (tối đa 1 phiếu chờ duyệt; cũng là index cho khoá ngoại `company_id`).
+`uq_project_enroll_requests_pending (company_id, kind, project_code, product_code) WHERE status = 'pending'` (tối đa 1 phiếu chờ duyệt / loại, 0109; cũng là index cho khoá ngoại `company_id`).
 
 ## `quotation_lines` (`db_bao_gia`)
 

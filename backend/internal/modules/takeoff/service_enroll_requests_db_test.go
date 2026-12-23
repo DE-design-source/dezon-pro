@@ -91,7 +91,7 @@ func TestEnrollRequestDB(t *testing.T) {
 	}
 	// cách ly: công ty A, C không thấy phiếu của B
 	for _, ct := range []string{ctA, ctC} {
-		l := jsval.AsArray(must2(s.EnrollRequests(companyCtx(bg, nil, ct), &actor.Actor{R: "admin", CT: ct}, "all")).Val("requests"))
+		l := jsval.AsArray(must2(s.EnrollRequests(companyCtx(bg, nil, ct), &actor.Actor{R: "admin", CT: ct}, "all", "")).Val("requests"))
 		if len(l) != 0 {
 			t.Fatalf("công ty %s thấy phiếu của công ty khác: %v", ct, l)
 		}
@@ -99,7 +99,7 @@ func TestEnrollRequestDB(t *testing.T) {
 	sctx := tenant.With(bg, tenant.Ctx{UID: uS, Role: "super"})
 	sa := &actor.Actor{UID: uS, U: "zz_gd_s1", R: "super"}
 	found := false
-	for _, x := range jsval.AsArray(must2(s.EnrollRequests(sctx, sa, "pending")).Val("requests")) {
+	for _, x := range jsval.AsArray(must2(s.EnrollRequests(sctx, sa, "pending", "")).Val("requests")) {
 		if jsval.AsMap(x).Val("id") == req.Val("id") {
 			found = true
 		}

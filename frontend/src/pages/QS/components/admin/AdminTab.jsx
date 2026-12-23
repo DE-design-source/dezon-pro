@@ -348,21 +348,28 @@ export default function AdminTab({ view = 'admin' }) {
       if (e.status === 409) reload()   // người khác vừa xử lý: nạp lại trạng thái
     })
   }
-  /* Ghi danh SP vào dự án (N67, chỉ super): duyệt = máy chủ thêm dòng vào bóc tách của dự án đích; từ chối cần lý do */
+  /* Ghi danh SP vào dự án (N67, chỉ super): duyệt = máy chủ thêm dòng vào bóc tách của dự án đích; từ chối cần lý do.
+     Phiếu kind 'ncc' (N68): duyệt = thêm tên nhà cung cấp vào tab Nhà cung cấp của dự án đích */
   async function enrResolve(r, approve) {
-    const sp = r.productName || r.productCode || '', da = r.projectName || r.projectCode || ''
+    const sp = r.productName || r.productCode || '', da = r.projectName || r.projectCode || '', ncc = r.kind === 'ncc'
     let note = ''
     if (approve) {
-      if (!await qsConfirm({ title: 'Duyệt ghi danh sản phẩm "' + sp + '"?', ok: 'Duyệt',
-        note: 'Thêm ' + (r.quantity != null ? r.quantity : 1) + ' "' + sp + '" của ' + (r.companyName || 'nhà cung cấp') + ' vào bóc tách của dự án "' + da + '".' })) return
+      if (!await qsConfirm(ncc
+        ? { title: 'Duyệt thêm nhà cung cấp "' + sp + '"?', ok: 'Duyệt',
+          note: 'Thêm nhà cung cấp "' + sp + '" vào dự án "' + da + '" (yêu cầu của ' + (r.companyName || 'nhà cung cấp') + ').' }
+        : { title: 'Duyệt ghi danh sản phẩm "' + sp + '"?', ok: 'Duyệt',
+          note: 'Thêm ' + (r.quantity != null ? r.quantity : 1) + ' "' + sp + '" của ' + (r.companyName || 'nhà cung cấp') + ' vào bóc tách của dự án "' + da + '".' })) return
     } else {
-      note = await askRejectNote('Từ chối ghi danh "' + sp + '" vào dự án "' + da + '"?', { placeholder: 'VD: sản phẩm không dùng cho dự án này',
-        note: 'Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho nhà cung cấp.' })
+      note = await askRejectNote((ncc ? 'Từ chối thêm nhà cung cấp "' : 'Từ chối ghi danh "') + sp + '" vào dự án "' + da + '"?',
+        { placeholder: ncc ? 'VD: nhà cung cấp không tham gia dự án này' : 'VD: sản phẩm không dùng cho dự án này',
+          note: 'Lý do (bắt buộc, tối đa ' + LY_DO_MAX + ' ký tự) được gửi kèm thông báo cho nhà cung cấp.' })
       if (note == null) return
     }
     return api.resolveEnrollRequest(r.id, approve, note).then(() => {
       setEnr(d => (d && d.items ? { items: d.items.filter(x => String(x.id) !== String(r.id)) } : d))
-      qsToast(approve ? ('Đã duyệt, thêm "' + sp + '" vào dự án ' + da) : ('Đã từ chối ghi danh "' + sp + '" vào dự án ' + da))
+      qsToast(ncc
+        ? (approve ? ('Đã duyệt, thêm nhà cung cấp "' + sp + '" vào dự án ' + da) : ('Đã từ chối thêm nhà cung cấp "' + sp + '" vào dự án ' + da))
+        : (approve ? ('Đã duyệt, thêm "' + sp + '" vào dự án ' + da) : ('Đã từ chối ghi danh "' + sp + '" vào dự án ' + da)))
       refreshNotifCount()
     }, e => {
       qsToast('Lỗi: ' + e.message)
