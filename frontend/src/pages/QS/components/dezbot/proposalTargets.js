@@ -185,7 +185,21 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
     const maDA = str(t.maDA)
     const done = Array.isArray(runRes && runRes.meta && runRes.meta.xong) ? runRes.meta.xong : []
     for (const x of done) {
-      if (!x || !x.lineId) continue
+      if (!x) continue
+      if (x.kind === 'phanTho' || x.ptId) {
+        out.push({
+          navKey: 'pt:' + maDA + ':' + String(x.ptId || x.tid),
+          tid: str(x.tid),
+          kind: 'pt',
+          maDA,
+          nhom: '3.1',
+          label: str(x.ten || 'Phần thô'),
+          sub: joinNonEmpty(['Phần thô 3.1', x.soLuong ? 'SL ' + x.soLuong : '']),
+          tabLabel: 'Phần thô',
+        })
+        continue
+      }
+      if (!x.lineId) continue
       const dt = findDt(p, x.tid, x.ma, x.ten) || {}
       const tang = str(x.tang)
       out.push({

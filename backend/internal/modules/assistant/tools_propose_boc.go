@@ -59,13 +59,62 @@ var bocFields = []bocField{
 // bocBanCols: các cột cho phép sửa giá bán ở tab boc / chiphi / export (khớp qsGuard.js BAN_COLS).
 var bocBanCols = []string{"donGia", "markup", "margin", "lnVnd"}
 
-// normTang: chuẩn hoá "Chưa phân tầng" (không phân biệt hoa thường / dấu) thành "" để không tạo tầng rác.
+// normTang: chuẩn hoá khoảng trắng và "Chưa phân tầng" (không phân biệt hoa thường / dấu) thành "" để không tạo tầng rác.
 func normTang(s string) string {
-	s = strings.TrimSpace(s)
+	s = strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
 	if qscore.Normalize(s) == "CHUA PHAN TANG" {
 		return ""
 	}
 	return s
+}
+
+// projectFloors: danh sách tầng hiện có theo đúng thứ tự floorsList (cur.tangTuTao rồi lines[].tang, bỏ trống / khử trùng chính xác).
+func projectFloors(p *omap.Map, lines []any) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(raw string) {
+		t := normTang(raw)
+		if t == "" || seen[t] {
+			return
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	if p != nil {
+		for _, part := range strings.Split(jsval.S(p.Val("tangTuTao")), "|") {
+			add(part)
+		}
+	}
+	for _, x := range lines {
+		if l := jsval.AsMap(x); l != nil {
+			add(jsval.S(l.Val("tang")))
+		}
+	}
+	return out
+}
+
+// resolveProjectTang: ánh xạ tên tầng về đúng tầng hiện có (so khớp không phân biệt hoa/thường & dấu) để không tạo tầng trùng.
+// Nếu chưa tồn tại: upperNew=true viết hoa như addFloorName (bocActions.js).
+func resolveProjectTang(raw string, existing []string, upperNew bool) (string, bool) {
+	t := normTang(raw)
+	if t == "" {
+		return "", true
+	}
+	for _, ex := range existing {
+		if ex == t {
+			return ex, true
+		}
+	}
+	nt := qscore.Normalize(t)
+	for _, ex := range existing {
+		if qscore.Normalize(ex) == nt {
+			return ex, true
+		}
+	}
+	if upperNew {
+		return strings.ToUpper(t), false
+	}
+	return t, false
 }
 
 // bocLocked: cột của trường bị bỏ sửa ở tab đang mở (như qsGuard), hoặc máy chủ sẽ chặn ghi (như takeoff itemLocked: có mục bị bỏ
@@ -374,6 +423,20 @@ func proposeLineUpdate(ctx context.Context, t *turn, args map[string]any) (any, 
 	if err != nil || msg != "" {
 		return errRes(msg), err
 	}
+	pProj, _, err := projectOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
+	allLines, err := linesOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
+	existingFloors := projectFloors(pProj, allLines)
+	for i := range ws {
+		if ws[i].f.field == "tang" {
+			ws[i].val, _ = resolveProjectTang(jsval.S(ws[i].val), existingFloors, false)
+		}
+	}
 	cr, err := costCat(ctx, t)
 	if err != nil {
 		return nil, err
@@ -555,10 +618,16 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 	if node != "" && cr != nil && cr.Hidden(tab, node) {
 		return errRes("Bạn không có quyền ở hạng mục " + treeName(node) + " (QS > " + tabLabels[tab] + ")"), nil
 	}
+	pProj, _, err := projectOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
 	ls, err := linesOf(ctx, t, code)
 	if err != nil {
 		return nil, err
 	}
+	existingFloors := projectFloors(pProj, ls)
+	tang, coTang := resolveProjectTang(tang, existingFloors, false)
 	an := anSet(sp)
 	maSP := jsval.S(sp.Val("ma"))
 	hienMa := maSP
@@ -566,15 +635,17 @@ func proposeAddProduct(ctx context.Context, t *turn, args map[string]any) (any, 
 		hienMa = ""
 	}
 	ten := jsval.S(sp.Val("ten"))
-	coTang, trung := tang == "", false
+	trung := false
 	for _, x := range ls {
 		l := jsval.AsMap(x)
 		if l == nil {
 			continue
 		}
-		lt := jsval.S(l.Val("tang"))
+		lt := normTang(jsval.S(l.Val("tang")))
 		if lt == tang {
-			coTang = true
+			if tang == "" {
+				coTang = true
+			}
 			if (maSP != "" && jsval.S(l.Val("maSP")) == maSP) || jsval.S(l.Val("ten")) == ten {
 				trung = true
 			}

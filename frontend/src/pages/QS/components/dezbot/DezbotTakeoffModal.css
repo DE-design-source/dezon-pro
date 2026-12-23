@@ -198,6 +198,8 @@
 .qs-ai-bbadge.high{background:var(--danger-tint); color:var(--danger);}
 .qs-ai-bbadge.mid{background:var(--finance-tint); color:var(--finance);}
 .qs-ai-bbadge.ok{background:var(--success-tint); color:var(--success);}
+.qs-ai-bbadge.pt{background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-ai-bbadge.ext{background:var(--qs-tint); color:var(--qs);}
 
 .qs-ai-bsel{
   margin-top:5px;
@@ -213,6 +215,17 @@
 }
 .qs-ai-bqty{
   width:72px;
+  height:26px;
+  padding:0 6px;
+  border-radius:6px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:12px;
+  text-align:right;
+}
+.qs-ai-bprice{
+  width:104px;
   height:26px;
   padding:0 6px;
   border-radius:6px;

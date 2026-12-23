@@ -264,11 +264,20 @@ func TestSimulateAndProposeBatchWorkflow(t *testing.T) {
 	if draftID == "" {
 		t.Fatalf("thiếu draftId: %s", mustJSON(simRaw))
 	}
-	if jsval.ToNumber(sim.Val("soDong")) != 3 {
-		t.Errorf("soDong = %v, muốn 3 (2 tầng đèn + 1 bồn cầu)", sim.Val("soDong"))
+	if jsval.ToNumber(sim.Val("soDong")) != 4 {
+		t.Errorf("soDong = %v, muốn 4 (2 tầng đèn + 1 bồn cầu + 1 Phần thô 3.1)", sim.Val("soDong"))
+	}
+	if jsval.ToNumber(sim.Val("soDongSP")) != 3 || jsval.ToNumber(sim.Val("soDongNgoaiKho")) != 1 {
+		t.Errorf("soDongSP=%v soDongNgoaiKho=%v, muốn 3 / 1", sim.Val("soDongSP"), sim.Val("soDongNgoaiKho"))
 	}
 	if jsval.ToNumber(sim.Val("tongNgoaiKho")) != 70000000 {
 		t.Errorf("tongNgoaiKho = %v, muốn 70000000", sim.Val("tongNgoaiKho"))
+	}
+	if jsval.ToNumber(sim.Val("tongTruocVAT")) != jsval.ToNumber(sim.Val("tongBanLoNhap")) {
+		t.Errorf("tongTruocVAT=%v != tongBanLoNhap=%v khi dự án ban đầu trống", sim.Val("tongTruocVAT"), sim.Val("tongBanLoNhap"))
+	}
+	if jsval.ToNumber(sim.Val("tongDuKien")) != jsval.ToNumber(sim.Val("tongSauVAT")) {
+		t.Errorf("tongDuKien=%v phải bằng tongSauVAT=%v (đã gộp Phần thô + VAT chung)", sim.Val("tongDuKien"), sim.Val("tongSauVAT"))
 	}
 	if strings.Contains(mustJSON(sim), "loiNhuan") || strings.Contains(mustJSON(sim), "tongVon") {
 		t.Errorf("simulateTakeoff không được lộ vốn / lãi: %s", mustJSON(sim))
@@ -308,19 +317,22 @@ func TestSimulateAndProposeBatchWorkflow(t *testing.T) {
 		t.Fatalf("phải ra đúng 1 thẻ: %d", len(cards))
 	}
 	card := cards[0].(*omap.Map)
-	if card.Val("thaoTac") != "themLo" || jsval.ToNumber(card.Val("soDong")) != 3 {
+	if card.Val("thaoTac") != "themLo" || jsval.ToNumber(card.Val("soDong")) != 4 {
 		t.Errorf("thẻ sai: %s", mustJSON(card))
 	}
 	// Kiểm TTL = 60 phút (cho phép sai số nhỏ nếu đồng hồ giả của newSvcView nhích theo mỗi lần gọi)
 	if got := int64(jsval.ToNumber(card.Val("hetHan"))) - s.now().UnixMilli(); got < batchPropTTLms-10000 || got > batchPropTTLms {
 		t.Errorf("TTL thẻ themLo = %d ms, muốn ~%d ms", got, batchPropTTLms)
 	}
-	// Kiểm không có trường giá nào trong thucThi / ungVien
+	// Kiểm không có trường giá cấm nào trong thucThi / ungVien; item Phần thô 3.1 có mặt với loai="phanTho"
 	thucThiStr := mustJSON(card.Val("thucThi"))
 	for _, bad := range []string{"giaBanLe", "donGiaBan", "donGiaVon", "ckDaiLy", "chietKhau", "thanhTien"} {
 		if strings.Contains(thucThiStr, bad) {
 			t.Errorf("thucThi rò trường giá %q: %s", bad, thucThiStr)
 		}
+	}
+	if !strings.Contains(thucThiStr, `"loai":"phanTho"`) || !strings.Contains(thucThiStr, `"nhom":"3.1"`) {
+		t.Errorf("thucThi phải chứa item Phần thô 3.1 để áp dụng: %s", thucThiStr)
 	}
 
 	// 5. Vượt 50 dòng bị chặn
@@ -393,5 +405,317 @@ func TestSimulateTakeoffAnLinesWarning(t *testing.T) {
 	res := jsval.AsMap(resRaw)
 	if jsval.ToNumber(res.Val("dongCuAnGia")) != 1 || res.Val("infeasible") != true {
 		t.Errorf("có dòng cũ ẩn giá phải gắn dongCuAnGia=1 và infeasible=true: %s", mustJSON(res))
+	}
+}
+
+func TestSimulateAndProposeIncludesDesignAndRoughWork(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	d.projects[0].(*omap.Map).Set("vat", 10.0)
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	simRaw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"nganSach":    500000000.0,
+		"baoGomVAT":   true,
+		"items": []any{
+			map[string]any{"nhom": "3.2.6.1", "q": "den am tran", "soLuong": 10.0, "tang": "Tầng 1"},
+		},
+		"duTruNgoaiKho": []any{
+			map[string]any{"nhom": "3.1", "ten": "Thi công phần thô trọn gói", "dvt": "m2", "soLuong": 100.0, "donGia": 3000000.0},
+			map[string]any{"nhom": "2.1", "ten": "Thiết kế kiến trúc", "soTien": 100000000.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := jsval.AsMap(simRaw)
+	draftID := jsval.S(sim.Val("draftId"))
+	net := jsval.ToNumber(sim.Val("tongTruocVAT"))
+	vat := jsval.ToNumber(sim.Val("vat"))
+	total := jsval.ToNumber(sim.Val("tongSauVAT"))
+	if vat != jsval.Round(net*0.10) || total != net+vat || jsval.ToNumber(sim.Val("tongDuKien")) != total {
+		t.Fatalf("tổng VAT sai: net=%v vat=%v total=%v duKien=%v", net, vat, total, sim.Val("tongDuKien"))
+	}
+	if jsval.ToNumber(sim.Val("tongNgoaiKho")) != 400000000 {
+		t.Errorf("tongNgoaiKho = %v, muốn 400000000", sim.Val("tongNgoaiKho"))
+	}
+	hmJSON := mustJSON(sim.Val("theoHangMuc"))
+	for _, code := range []string{`"3.1"`, `"2.1"`, `"3.2.6.1"`} {
+		if !strings.Contains(hmJSON, code) {
+			t.Errorf("theoHangMuc thiếu %s: %s", code, hmJSON)
+		}
+	}
+
+	propRaw, err := s.runTool(ctx, tn, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": draftID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") {
+		t.Fatalf("proposeAddProductsBatch lỗi: %s", mustJSON(propRaw))
+	}
+	card := tn.propCards()[0].(*omap.Map)
+	if jsval.ToNumber(card.Val("soDong")) != 3 {
+		t.Errorf("soDong = %v, muốn 3", card.Val("soDong"))
+	}
+	execJSON := mustJSON(card.Val("thucThi"))
+	if !strings.Contains(execJSON, `"loai":"phanTho"`) || !strings.Contains(execJSON, `"loai":"tuNhap"`) {
+		t.Errorf("thucThi phải có cả phanTho và tuNhap: %s", execJSON)
+	}
+	if strings.Contains(execJSON, `"duTruNgoaiKho"`) {
+		t.Errorf("thucThi.meta không nên nhân đôi duTruNgoaiKho khi đã nằm trong items: %s", execJSON)
+	}
+}
+
+func TestProposeBatchSkipsHiddenPhanThoCategory(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	acc := &catAccess{fakeAccess: &fakeAccess{}, hide: map[string]bool{"3.1": true}}
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.access = acc
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	simRaw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"duTruNgoaiKho": []any{
+			map[string]any{"nhom": "3.1", "ten": "Phần thô bị ẩn", "soTien": 50000000.0},
+			map[string]any{"nhom": "2.1", "ten": "Thiết kế kiến trúc", "soTien": 20000000.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draftID := jsval.S(jsval.AsMap(simRaw).Val("draftId"))
+	if draftID == "" {
+		t.Fatalf("draft chỉ gồm Phần thô và Thiết kế phải hợp lệ: %s", mustJSON(simRaw))
+	}
+
+	propRaw, err := s.runTool(ctx, tn, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": draftID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") {
+		t.Fatalf("propose lỗi: %s", mustJSON(propRaw))
+	}
+	card := tn.propCards()[0].(*omap.Map)
+	if jsval.ToNumber(card.Val("soDong")) != 1 {
+		t.Errorf("soDong = %v, muốn 1 (chỉ Thiết kế 2.1, bỏ 3.1 bị ẩn)", card.Val("soDong"))
+	}
+	if !strings.Contains(mustJSON(card.Val("canhBao")), "Phần thô") {
+		t.Errorf("phải có cảnh báo bỏ qua 3.1: %s", mustJSON(card.Val("canhBao")))
+	}
+}
+
+func TestSimulateItemsPhanThoFromPriceOrWorkItems(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	d.works = []any{
+		omap.Of("id", "ct-1", "ten", "Xây tường gạch ống 100", "dvt", "m2", "dg", 350000.0, "dgnt", 280000.0, "daDuyet", true),
+		omap.Of("id", "ct-2", "ten", "Tô trát ẩn giá", "dvt", "m2", "dg", 120000.0, "daDuyet", true, "_an", []any{"dg"}),
+		omap.Of("id", "ct-3", "ten", "Đổ bê tông chưa duyệt", "dvt", "m3", "dg", 1500000.0, "daDuyet", false),
+	}
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.workItems = d
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	simRaw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"items": []any{
+			map[string]any{"nhom": "3.1", "q": "xây tường gạch", "soLuong": 20.0},
+			map[string]any{"nhom": "3.1", "ten": "Ép cọc trọn gói", "soTien": 80000000.0},
+			map[string]any{"nhom": "3.1", "q": "tô trát ẩn giá", "soLuong": 10.0},
+			map[string]any{"nhom": "3.1", "q": "bê tông chưa duyệt", "soLuong": 5.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := jsval.AsMap(simRaw)
+	if jsval.ToNumber(sim.Val("soDong")) != 2 {
+		t.Errorf("soDong = %v, muốn 2 (ct-1 đã duyệt + Ép cọc có giá; loại ct-2 ẩn giá và ct-3 chưa duyệt): %s", sim.Val("soDong"), mustJSON(sim))
+	}
+	if jsval.ToNumber(sim.Val("tongNgoaiKho")) != 87000000 {
+		t.Errorf("tongNgoaiKho = %v, muốn 87000000 (20*350000 + 80000000)", sim.Val("tongNgoaiKho"))
+	}
+	if strings.Contains(mustJSON(sim), "280000") {
+		t.Errorf("không được lộ giá nhà thầu dgnt: %s", mustJSON(sim))
+	}
+}
+
+func TestPickPlanCandidatesNganhCBAndPartialRisk(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.products = append(d.products,
+		mkTestSP(201, "CB-01", "Aptomat MCB 2P 32A Panasonic", "CB - tủ điện", "ct", "Panasonic", "Cái", 180000, 10, 162000, 162000, true, false),
+		mkTestSP(202, "CT-01", "Công tắc đôi mặt kính", "Công tắc - ổ cắm", "ct", "Panasonic", "Cái", 220000, 10, 198000, 198000, true, false),
+	)
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+	tn.init(s)
+
+	// nganh="cb" phải khớp SP DB nganh="ct" ở đề mục 3.2.6.3 (CB - tủ điện), không lấy nhầm 3.2.6.2
+	cands, _, risk, err := pickPlanCandidates(ctx, tn, d.products, spDeny{}, nil, "boc", planItemReq{nganh: "cb", q: "aptomat"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].recordId != "201" || risk != "low" {
+		t.Fatalf("nganh=cb phải khớp duy nhất CB-01 (risk=low): cands=%+v risk=%s", cands, risk)
+	}
+
+	// nganh="ct" không chỉ định nhom phải bỏ qua 3.2.6.3 (CB - tủ điện)
+	ctCands, _, _, err := pickPlanCandidates(ctx, tn, d.products, spDeny{}, nil, "boc", planItemReq{nganh: "ct"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ctCands) != 1 || ctCands[0].recordId != "202" {
+		t.Fatalf("nganh=ct không kèm nhom phải chỉ trả CT-01: %+v", ctCands)
+	}
+
+	// Khớp >=50% từ khoá (2/4 từ) -> partial -> risk="medium" (không bị đánh "high")
+	pCands, _, pRisk, err := pickPlanCandidates(ctx, tn, d.products, spDeny{}, nil, "boc", planItemReq{nhom: "3.2.6.1", q: "đèn âm trần abc xyz"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pCands) == 0 || pRisk != "medium" {
+		t.Fatalf("khớp 50%% từ khoá phải nhận risk=medium: len=%d risk=%s", len(pCands), pRisk)
+	}
+}
+
+func TestSimulateDraftBudgetDiagnosticsAndAppendExternal(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	d.projects[0].(*omap.Map).Set("vat", 10.0)
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	// Lần 1: mục tiêu 5 tỷ sau VAT nhưng chỉ có ~1.5 tỷ Phần thô + đèn + 1 mục không có trong kho
+	sim1Raw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"nganSach":    5000000000.0,
+		"baoGomVAT":   true,
+		"items": []any{
+			map[string]any{"nhom": "3.2.6.1", "q": "den am tran", "soLuong": 20.0},
+			map[string]any{"nhom": "4.2", "q": "sofa da nhap khau", "soLuong": 1.0},
+		},
+		"duTruNgoaiKho": []any{
+			map[string]any{"nhom": "3.1", "ten": "Phần thô trọn gói", "soTien": 1500000000.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim1 := jsval.AsMap(sim1Raw)
+	draftID := jsval.S(sim1.Val("draftId"))
+	if sim1.Val("datMucTieu") != false {
+		t.Fatalf("thiếu >3 tỷ phải datMucTieu=false: %s", mustJSON(sim1))
+	}
+	if jsval.ToNumber(sim1.Val("canDieuChinhTruocVAT")) <= 0 {
+		t.Errorf("canDieuChinhTruocVAT phải > 0 khi đang thiếu: %s", mustJSON(sim1))
+	}
+	if !strings.Contains(mustJSON(sim1.Val("mucBiBoQua")), "4.2") {
+		t.Errorf("mucBiBoQua phải liệt kê 4.2 không có SP kho: %s", mustJSON(sim1.Val("mucBiBoQua")))
+	}
+	hmCoSP := mustJSON(sim1.Val("hangMucCoSP"))
+	if !strings.Contains(hmCoSP, `"3.2.6.1"`) || strings.Contains(hmCoSP, "100000") {
+		t.Errorf("hangMucCoSP phải có 3.2.6.1 và không lộ giá: %s", hmCoSP)
+	}
+	if jsval.S(sim1.Val("huongDanCanBang")) == "" {
+		t.Errorf("thiếu huongDanCanBang khi datMucTieu=false: %s", mustJSON(sim1))
+	}
+
+	// Lần 2: gọi lại với draftId + themDuTruNgoaiKho để bù đúng ~3.04 tỷ trước VAT -> đạt biên ±5% của 5 tỷ sau VAT
+	sim2Raw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"draftId":     draftID,
+		"themDuTruNgoaiKho": []any{
+			map[string]any{"nhom": "2.1", "ten": "Thiết kế kiến trúc & nội thất", "soTien": 250000000.0},
+			map[string]any{"nhom": "4.1", "ten": "Nội thất liền tường trọn gói", "soTien": 1500000000.0},
+			map[string]any{"nhom": "4.2", "ten": "Nội thất rời & sofa", "soTien": 1290000000.0},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim2 := jsval.AsMap(sim2Raw)
+	if sim2.Val("datMucTieu") != true {
+		t.Fatalf("sau khi bổ sung đủ ngoài kho phải datMucTieu=true: %s", mustJSON(sim2))
+	}
+	if jsval.ToNumber(sim2.Val("soDong")) != 5 {
+		t.Errorf("soDong = %v, muốn 5 (1 đèn + 1 Phần thô + 3 mục thêm mới)", sim2.Val("soDong"))
+	}
+
+	propRaw, err := s.runTool(ctx, tn, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": draftID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") {
+		t.Fatalf("propose lỗi: %s", mustJSON(propRaw))
+	}
+	card := tn.propCards()[0].(*omap.Map)
+	if jsval.ToNumber(card.Val("soDong")) != 5 {
+		t.Errorf("card soDong = %v, muốn 5", card.Val("soDong"))
+	}
+}
+
+func TestResolveProjectTangMatchesExistingFloors(t *testing.T) {
+	ctx := ctxCo()
+	d := mkPlanData()
+	d.lines["DA-1"] = []any{}
+	d.projects[0].(*omap.Map).Set("tangTuTao", "TẦNG 1|TẦNG 2|TẦNG 3")
+	s := newSvcView(nil, &fakeAccess{}, d, &fakeView{})
+	s.share = &fakeShare{sh: mkTestShare()}
+	tn := &turn{s: s, a: staff, tab: "boc", maDA: "DA-1"}
+
+	simRaw, err := s.runTool(ctx, tn, call("simulateTakeoff", map[string]any{
+		"projectCode": "DA-1",
+		"items": []any{
+			map[string]any{"nhom": "3.2.6.1", "q": "den am tran", "soLuong": 4.0, "tangList": []any{"Tầng 1", "tầng 2", "Tang 3", "Tầng 4"}},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := jsval.AsMap(simRaw)
+	draftID := jsval.S(sim.Val("draftId"))
+	if got := mustJSON(sim.Val("tangHienCo")); got != `["TẦNG 1","TẦNG 2","TẦNG 3"]` {
+		t.Errorf("tangHienCo = %s, muốn [\"TẦNG 1\",\"TẦNG 2\",\"TẦNG 3\"]", got)
+	}
+
+	propRaw, err := s.runTool(ctx, tn, call("proposeAddProductsBatch", map[string]any{"projectCode": "DA-1", "draftId": draftID}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsval.AsMap(propRaw).Has("error") {
+		t.Fatalf("proposeAddProductsBatch lỗi: %s", mustJSON(propRaw))
+	}
+	execItems := jsval.AsArray(tn.propCards()[0].(*omap.Map).Val("thucThi").(*omap.Map).Val("items"))
+	want := []string{"TẦNG 1", "TẦNG 2", "TẦNG 3", "TẦNG 4"}
+	if len(execItems) != len(want) {
+		t.Fatalf("len(execItems)=%d, muốn %d", len(execItems), len(want))
+	}
+	for i, w := range want {
+		got := jsval.S(jsval.AsMap(execItems[i]).Val("tang"))
+		if got != w {
+			t.Errorf("item[%d].tang = %q, muốn %q", i, got, w)
+		}
+	}
+
+	// proposeAddProduct: nhận "Tầng 1" khi dự án đã có "TẦNG 1" -> ánh xạ về "TẦNG 1", không cảnh báo "sẽ tạo tầng mới"
+	out, cards := bocRun(t, s, "sanpham", "proposeAddProduct", map[string]any{"ma": "DEN-RE", "soLuong": 2.0, "tang": "Tầng 1"})
+	if strings.Contains(out, `"error":`) || !strings.Contains(cards, `"tang":"TẦNG 1"`) {
+		t.Fatalf("proposeAddProduct phải ánh xạ Tầng 1 -> TẦNG 1: out=%s cards=%s", out, cards)
+	}
+	if strings.Contains(cards, "sẽ tạo tầng mới") {
+		t.Errorf("không được cảnh báo sẽ tạo tầng mới khi dự án đã có TẦNG 1: %s", cards)
 	}
 }

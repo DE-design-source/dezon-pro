@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,12 +28,13 @@ import (
 )
 
 const (
-	draftTTL        = 60 * time.Minute
-	draftMaxPerUser = 5
-	draftMaxTotal   = 500
-	maxRebalance    = 5
-	maxCandidates   = 5
-	rebalanceTolPct = 0.05
+	draftTTL            = 60 * time.Minute
+	draftMaxPerUser     = 5
+	draftMaxTotal       = 500
+	maxRebalance        = 15
+	maxCandidates       = 5
+	rebalanceTolPct     = 0.05
+	dezbotPtSectionName = "PHẦN THÔ — DỰ TOÁN DEZBOT"
 )
 
 // ───────────── DezonShare (fail-closed với spChung) ─────────────
@@ -199,10 +201,160 @@ type planLine struct {
 }
 
 type externalBudgetItem struct {
-	nhom   string
-	ten    string
-	soTien float64
-	ghiChu string
+	tid     string
+	loai    string // "phanTho" (3.1 / 3.1.*) | "tuNhap" (2.x, 4.x, ...)
+	nhom    string
+	ten     string
+	dvt     string
+	soLuong float64
+	donGia  float64
+	soTien  float64
+	tang    string
+	ghiChu  string
+}
+
+func isPhanThoNode(nhom string) bool {
+	return nhom == "3.1" || strings.HasPrefix(nhom, "3.1.")
+}
+
+func inferExternalNode(nhom, ten string) string {
+	n := strings.TrimSpace(nhom)
+	if n != "" {
+		if c, _ := treeCode(n); c != "" {
+			return c
+		}
+		if c := costHmCode(n); c != "" {
+			return c
+		}
+		return clean(n, 32)
+	}
+	nt := qscore.Normalize(ten)
+	switch {
+	case strings.Contains(nt, "PHAN THO") || strings.Contains(nt, "XAY THO") || strings.Contains(nt, "MONG") ||
+		strings.Contains(nt, "KET CAU THO") || strings.Contains(nt, "BE TONG") || strings.Contains(nt, "COT THEP"):
+		return "3.1"
+	case strings.Contains(nt, "THIET KE"):
+		return "2.1"
+	default:
+		return "X"
+	}
+}
+
+func normalizeExternalItem(m map[string]any, idx int) (externalBudgetItem, bool) {
+	if m == nil {
+		return externalBudgetItem{}, false
+	}
+	ten := clean(jsval.S(m["ten"]), 120)
+	if ten == "" {
+		return externalBudgetItem{}, false
+	}
+	nhom := inferExternalNode(argStr(m, "nhom"), ten)
+	dvt := clean(jsval.S(m["dvt"]), 32)
+	if dvt == "" {
+		dvt = "Gói"
+	}
+	tang := normTang(argStr(m, "tang"))
+	ghiChu := clean(jsval.S(m["ghiChu"]), 200)
+	sl, _ := num(m["soLuong"])
+	dg, _ := num(m["donGia"])
+	amt, _ := num(m["soTien"])
+	switch {
+	case sl > 0 && dg > 0:
+		sl = normQtyByDvt(sl, dvt)
+		dg = jsval.Round(dg)
+		amt = jsval.Round(sl * dg)
+	case amt > 0 && sl > 0:
+		sl = normQtyByDvt(sl, dvt)
+		dg = jsval.Round(amt / sl)
+		amt = jsval.Round(sl * dg)
+	case amt > 0:
+		sl = 1
+		dg = jsval.Round(amt)
+		amt = dg
+	default:
+		return externalBudgetItem{}, false
+	}
+	if amt <= 0 {
+		return externalBudgetItem{}, false
+	}
+	loai := "tuNhap"
+	if isPhanThoNode(nhom) {
+		loai = "phanTho"
+	}
+	return externalBudgetItem{
+		tid:     "e" + strconv.Itoa(idx),
+		loai:    loai,
+		nhom:    nhom,
+		ten:     ten,
+		dvt:     dvt,
+		soLuong: sl,
+		donGia:  dg,
+		soTien:  amt,
+		tang:    tang,
+		ghiChu:  ghiChu,
+	}, true
+}
+
+func matchWorkItemForExternal(ctx context.Context, t *turn, req planItemReq, idx int) (externalBudgetItem, bool, error) {
+	if t.s.workItems == nil || t.hid.gia || t.s.denied(ctx, t, "sanpham", "ptDg") {
+		return externalBudgetItem{}, false, nil
+	}
+	q := req.q
+	if strings.TrimSpace(q) == "" {
+		q = req.ten
+	}
+	ws := words(q)
+	if len(ws) == 0 {
+		return externalBudgetItem{}, false, nil
+	}
+	rows, err := memo(t, "pd|ct", func() ([]any, error) {
+		return t.s.workItems.CtListFor(ctx, t.a)
+	})
+	if err != nil {
+		return externalBudgetItem{}, false, err
+	}
+	for _, r := range rows {
+		c := jsval.AsMap(r)
+		if c == nil || c.Val("daDuyet") != true {
+			continue
+		}
+		if !matchAll(ws, hayOf(c, "ten", "maNhom", "hangMuc", "deMuc", "ncc", "maSP", "thongSo")) {
+			continue
+		}
+		if anSet(c)["dg"] {
+			continue
+		}
+		dg, ok := num(c.Val("dg"))
+		if !ok || dg <= 0 {
+			continue
+		}
+		ten := clean(jsval.S(c.Val("ten")), 120)
+		if ten == "" {
+			continue
+		}
+		dvt := clean(req.dvt, 32)
+		if dvt == "" {
+			dvt = clean(jsval.S(c.Val("dvt")), 32)
+		}
+		if dvt == "" {
+			dvt = "Gói"
+		}
+		sl := normQtyByDvt(req.soLuong, dvt)
+		dg = jsval.Round(dg)
+		return externalBudgetItem{
+			tid:     "e" + strconv.Itoa(idx),
+			loai:    "phanTho",
+			nhom:    "3.1",
+			ten:     ten,
+			dvt:     dvt,
+			soLuong: sl,
+			donGia:  dg,
+			soTien:  jsval.Round(sl * dg),
+			tang:    req.tang,
+			ghiChu:  clean(req.ghiChu, 200),
+		}, true, nil
+	}
+	return externalBudgetItem{}, false, nil
 }
 
 type takeoffDraft struct {
@@ -346,10 +498,123 @@ type planItemReq struct {
 	nhom       string
 	nganh      string
 	q          string
+	ten        string
 	thuongHieu string
 	soLuong    float64
+	donGia     float64
+	soTien     float64
 	dvt        string
 	tang       string
+	ghiChu     string
+}
+
+type skippedPlanItem struct {
+	nhom string
+	q    string
+	lyDo string
+}
+
+// catalogSummary: thống kê các hạng mục thực sự có SP đã duyệt & xem được giá trong kho (TUYỆT ĐỐI không chứa giá).
+func catalogSummary(ctx context.Context, t *turn, rows []any, cr contracts.CatRules, tab string) []any {
+	byHm := map[string]int{}
+	for _, r := range rows {
+		p := jsval.AsMap(r)
+		if p == nil || p.Val("daDuyet") != true {
+			continue
+		}
+		if lv, err := dezonBocLevel(ctx, t, p); err != nil || lv != "price" {
+			continue
+		}
+		node := nodeOfMuc(jsval.S(p.Val("muc")))
+		if node == "" {
+			continue
+		}
+		if cr != nil && bocCatTabs[tab] && cr.Hidden(tab, node) {
+			continue
+		}
+		if _, ok := spLinePrice(ctx, t, p, rows); !ok {
+			continue
+		}
+		byHm[node]++
+	}
+	type kv struct {
+		code string
+		n    int
+	}
+	var list []kv
+	for k, v := range byHm {
+		list = append(list, kv{k, v})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].code < list[j].code
+	})
+	if len(list) > 15 {
+		list = list[:15]
+	}
+	out := make([]any, 0, len(list))
+	for _, it := range list {
+		out = append(out, omap.Of("nhom", it.code, "ten", costNodeName(it.code), "soSP", float64(it.n)))
+	}
+	return out
+}
+
+func expandRawPlanItems(rawItems []any) []planItemReq {
+	var expanded []planItemReq
+	for _, x := range rawItems {
+		am := asAnyMap(x)
+		if am == nil {
+			continue
+		}
+		nhom := argStr(am, "nhom")
+		if nhom == "" {
+			continue
+		}
+		if c, _ := treeCode(nhom); c != "" {
+			nhom = c
+		} else if c := costHmCode(nhom); c != "" {
+			nhom = c
+		}
+		sl, ok := num(am["soLuong"])
+		if !ok || sl <= 0 {
+			sl = 1
+		}
+		dg, _ := num(am["donGia"])
+		st, _ := num(am["soTien"])
+		ten := argStr(am, "ten")
+		ghiChu := argStr(am, "ghiChu")
+		tangList := jsval.AsArray(am["tangList"])
+		if len(tangList) == 0 {
+			expanded = append(expanded, planItemReq{
+				nhom: nhom, nganh: argStr(am, "nganh"), q: argStr(am, "q"), ten: ten,
+				thuongHieu: argStr(am, "thuongHieu"), soLuong: sl, donGia: dg, soTien: st,
+				dvt: argStr(am, "dvt"), tang: normTang(argStr(am, "tang")), ghiChu: ghiChu,
+			})
+			continue
+		}
+		for _, tf := range tangList {
+			expanded = append(expanded, planItemReq{
+				nhom: nhom, nganh: argStr(am, "nganh"), q: argStr(am, "q"), ten: ten,
+				thuongHieu: argStr(am, "thuongHieu"), soLuong: sl, donGia: dg, soTien: st,
+				dvt: argStr(am, "dvt"), tang: normTang(jsval.S(tf)), ghiChu: ghiChu,
+			})
+		}
+	}
+	return expanded
+}
+
+func nextExtSeq(items []externalBudgetItem) int {
+	maxID := len(items)
+	for _, it := range items {
+		if strings.HasPrefix(it.tid, "e") {
+			if n, err := strconv.Atoi(it.tid[1:]); err == nil && n > maxID {
+				maxID = n
+			}
+		}
+	}
+	return maxID
 }
 
 func pickPlanCandidates(ctx context.Context, t *turn, rows []any, dn spDeny, cr contracts.CatRules, tab string, req planItemReq, phanKhuc string) (cands []planCand, viewOnly []string, risk string, err error) {
@@ -365,10 +630,14 @@ func pickPlanCandidates(ctx context.Context, t *turn, rows []any, dn spDeny, cr 
 	if reqNganh == "son" {
 		reqNganh = "son2"
 	}
+	// Đồng bộ ngành ảo "cb" với tools_products.go (DB lưu nganh="ct" + đề mục 3.2.6.3)
+	if reqNganh == "cb" && reqNode == "" {
+		reqNode = nodeCB
+	}
 	reqTH := qscore.Normalize(req.thuongHieu)
 	ws := words(req.q)
 
-	var strict, loose []planCand
+	var strict, partial, loose []planCand
 	viewSeen := map[string]bool{}
 
 	for _, r := range rows {
@@ -389,20 +658,33 @@ func pickPlanCandidates(ctx context.Context, t *turn, rows []any, dn spDeny, cr 
 			continue
 		}
 		// Xác định mã đề mục
+		pNode := nodeOfMuc(jsval.S(p.Val("muc")))
 		node := reqNode
-		if pNode := nodeOfMuc(jsval.S(p.Val("muc"))); pNode != "" {
+		if pNode != "" {
 			node = pNode
 		}
 		if cr != nil && bocCatTabs[tab] && node != "" && cr.Hidden(tab, node) {
 			continue
 		}
 		// Kiểm khớp node / nganh
-		nodeOk := reqNode == "" || inNode(nodeOfMuc(jsval.S(p.Val("muc"))), reqNode)
+		nodeOk := reqNode == "" || inNode(pNode, reqNode)
 		pNganh := strings.ToLower(strings.TrimSpace(jsval.S(p.Val("nganh"))))
 		if pNganh == "son" {
 			pNganh = "son2"
 		}
-		nganhOk := reqNganh == "" || pNganh == reqNganh
+		var nganhOk bool
+		switch reqNganh {
+		case "":
+			nganhOk = true
+		case "cb":
+			nganhOk = inNode(pNode, nodeCB)
+		case "son2":
+			nganhOk = pNganh == "son2" || inNode(pNode, "3.2.2")
+		case "ct":
+			nganhOk = pNganh == "ct" && !(reqNode == "" && inNode(pNode, nodeCB))
+		default:
+			nganhOk = pNganh == reqNganh
+		}
 		if !nodeOk && !nganhOk {
 			continue
 		}
@@ -474,6 +756,8 @@ func pickPlanCandidates(ctx context.Context, t *turn, rows []any, dn spDeny, cr 
 		}
 		if thMatch && kwAll {
 			strict = append(strict, cand)
+		} else if thMatch && len(ws) > 0 && hitWords*2 >= len(ws) && nodeOk {
+			partial = append(partial, cand)
 		} else if len(ws) > 0 && hitWords > 0 || (thMatch && reqTH != "") || (reqNode != "" && nodeOk) {
 			loose = append(loose, cand)
 		}
@@ -481,6 +765,10 @@ func pickPlanCandidates(ctx context.Context, t *turn, rows []any, dn spDeny, cr 
 
 	pool := strict
 	risk = "low"
+	if len(pool) == 0 && len(partial) > 0 {
+		pool = partial
+		risk = "medium"
+	}
 	if len(pool) == 0 {
 		pool = loose
 		risk = "high"
@@ -604,6 +892,70 @@ func draftToTakeoffLines(lines []planLine) []*omap.Map {
 	return out
 }
 
+func externalToTakeoffLines(items []externalBudgetItem) []*omap.Map {
+	var out []*omap.Map
+	for _, it := range items {
+		if it.loai == "phanTho" || (it.loai == "" && isPhanThoNode(it.nhom)) {
+			continue
+		}
+		sl := it.soLuong
+		if sl <= 0 {
+			sl = 1
+		}
+		dg := it.donGia
+		if dg <= 0 && it.soTien > 0 {
+			dg = jsval.Round(it.soTien / sl)
+		}
+		out = append(out, omap.Of(
+			"nhom", it.nhom,
+			"tang", it.tang,
+			"ten", it.ten,
+			"soLuong", sl,
+			"donGiaVon", dg,
+			"chietKhau", 0.0,
+			"donGiaBan", dg,
+			"ckKhach", 0.0,
+			"thanhTienVon", jsval.Round(sl*dg),
+		))
+	}
+	return out
+}
+
+func externalToPhanTho(items []externalBudgetItem) []any {
+	var ptItems []any
+	for _, it := range items {
+		if it.loai != "phanTho" && !(it.loai == "" && isPhanThoNode(it.nhom)) {
+			continue
+		}
+		sl := it.soLuong
+		if sl <= 0 {
+			sl = 1
+		}
+		dg := it.donGia
+		if dg <= 0 && it.soTien > 0 {
+			dg = jsval.Round(it.soTien / sl)
+		}
+		ptItems = append(ptItems, omap.Of(
+			"n", it.ten,
+			"dvt", it.dvt,
+			"kl", sl,
+			"dg", dg,
+			"dgnt", 0.0,
+			"ckKH", 0.0,
+			"gc", it.ghiChu,
+		))
+	}
+	if len(ptItems) == 0 {
+		return nil
+	}
+	return []any{omap.Of(
+		"t", dezbotPtSectionName,
+		"mode", "item",
+		"loai", "kt_sobo",
+		"items", ptItems,
+	)}
+}
+
 func externalTotal(items []externalBudgetItem) float64 {
 	sum := 0.0
 	for _, it := range items {
@@ -613,17 +965,27 @@ func externalTotal(items []externalBudgetItem) float64 {
 }
 
 func evalDraftCost(t *turn, existing []*omap.Map, draftLines []planLine, ngoaiKho []externalBudgetItem, cc costCtx, baoGomVAT bool) (tot costTot, draftOnly costTot, extSum, metric float64) {
-	syn := draftToTakeoffLines(draftLines)
-	all := make([]*omap.Map, 0, len(existing)+len(syn))
+	synCatalog := draftToTakeoffLines(draftLines)
+	synManual := externalToTakeoffLines(ngoaiKho)
+	synPT := externalToPhanTho(ngoaiKho)
+	all := make([]*omap.Map, 0, len(existing)+len(synCatalog)+len(synManual))
 	all = append(all, existing...)
-	all = append(all, syn...)
-	tot = costTong(t, all, "", cc)
-	draftOnly = costTong(t, syn, "", costCtx{vat: cc.vat})
+	all = append(all, synCatalog...)
+	all = append(all, synManual...)
+	allCC := cc
+	if len(synPT) > 0 {
+		allCC.phanTho = append(append([]any(nil), cc.phanTho...), synPT...)
+	}
+	tot = costTong(t, all, "", allCC)
+	draftAll := make([]*omap.Map, 0, len(synCatalog)+len(synManual))
+	draftAll = append(draftAll, synCatalog...)
+	draftAll = append(draftAll, synManual...)
+	draftOnly = costTong(t, draftAll, "", costCtx{vat: cc.vat, phanTho: synPT})
 	extSum = externalTotal(ngoaiKho)
 	if baoGomVAT {
-		metric = tot.total + extSum
+		metric = tot.total
 	} else {
-		metric = tot.net + extSum
+		metric = tot.net
 	}
 	return
 }
@@ -699,9 +1061,9 @@ func init() {
 	register(toolSpec{
 		Name: "simulateTakeoff",
 		Tabs: bocTabs,
-		Desc: "Tính thử phương án bóc tách theo ngân sách từ danh mục sản phẩm ĐÃ DUYỆT (chưa ghi dữ liệu, trả về draftId để tinh chỉnh tiếp hoặc đưa sang proposeAddProductsBatch). " +
-			"Truyền items[] (10-25 mục gọn, hỗ trợ tangList[] để nhân theo tầng) HOẶC draftId kèm tham số tinh chỉnh (dieuChinhSLPct, doiHang, doiTang, nganSach). " +
-			"Phần thô 3.1 / hạng mục ngoài kho đặt vào duTruNgoaiKho[]. Mặc định ngân sách là TỔNG SAU VAT trừ khi baoGomVAT=false.",
+		Desc: "Tính thử phương án bóc tách theo ngân sách từ danh mục sản phẩm ĐÃ DUYỆT kết hợp hạng mục Phần thô (3.1) / Thiết kế (2.x) / ngoài kho (chưa ghi dữ liệu, trả về draftId để tinh chỉnh tiếp hoặc đưa sang proposeAddProductsBatch). " +
+			"Truyền items[] (10-25 mục gọn, hỗ trợ tangList[] để nhân theo tầng) và/hoặc duTruNgoaiKho[] (tính giá TRƯỚC VAT; khi áp dụng sẽ ghi thật: 3.1 vào bảng Phần thô, 2.x/ngoài kho vào dòng bóc tách tự nhập), HOẶC draftId kèm tham số tinh chỉnh (dieuChinhSLPct, doiHang, doiTang, themDuTruNgoaiKho, duTruNgoaiKho, items). " +
+			"Nếu datMucTieu=false (lệch > ±5% và không có dongCuAnGia), PHẢI gọi lại với draftId để bổ sung/điều chỉnh cho đạt datMucTieu=true trước khi gọi proposeAddProductsBatch. Mặc định ngân sách là TỔNG SAU VAT trừ khi baoGomVAT=false.",
 		Params: obj(nil, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
 			"draftId":     str("Mã bản nháp cần tinh chỉnh tiếp (bỏ trống khi lập phương án mới)"),
@@ -711,26 +1073,48 @@ func init() {
 			"giaDinh":     &gemini.Schema{Type: gemini.TypeArray, Items: str("Giả định"), Description: "Danh sách giả định (số tầng, diện tích, phong cách...)"},
 			"items": &gemini.Schema{
 				Type:        gemini.TypeArray,
-				Description: "Danh sách mục bóc tách cần tính thử (10-25 mục gọn; tổng sau khi mở rộng theo tầng tối đa 50 dòng)",
+				Description: "Danh sách mục bóc tách cần tính thử (tổng sau khi mở rộng theo tầng tối đa 50 dòng)",
 				Items: obj([]string{"nhom"}, map[string]*gemini.Schema{
-					"nhom":       str("Mã cây hạng mục (vd 3.2.6.1 Thiết bị đèn, 3.2.5 Thiết bị vệ sinh)"),
+					"nhom":       str("Mã cây hạng mục (vd 3.2.6.1 Thiết bị đèn, 3.2.5 Thiết bị vệ sinh, 3.1 Phần thô, 2.1 Thiết kế)"),
 					"nganh":      str("Ngành: vs | son2 | den | ct | cb | dl | gach | cua"),
-					"q":          str("Từ khoá mô tả sản phẩm (vd đèn âm trần, bồn cầu 1 khối)"),
+					"q":          str("Từ khoá mô tả sản phẩm hoặc công tác (vd đèn âm trần, bồn cầu 1 khối)"),
+					"ten":        str("Tên hạng mục (dùng khi đặt trực tiếp mục Phần thô 3.1 hoặc mục tự nhập 2.x kèm giá)"),
 					"thuongHieu": str("Thương hiệu ưu tiên"),
 					"soLuong":    {Type: gemini.TypeNumber, Description: "Số lượng mỗi tầng (mặc định 1)"},
-					"dvt":        str("Đơn vị tính kỳ vọng (Cái, Bộ, m2...)"),
-					"tang":       str("Tầng áp dụng (vd Tầng 1)"),
-					"tangList":   &gemini.Schema{Type: gemini.TypeArray, Items: str("Tên tầng"), Description: "Mở rộng mục này ra nhiều tầng (vd [\"Tầng 1\", \"Tầng 2\"])"},
+					"donGia":     {Type: gemini.TypeNumber, Description: "Đơn giá trước VAT (chỉ dùng cho mục Phần thô 3.1 / Thiết kế 2.x / ngoài kho)"},
+					"soTien":     {Type: gemini.TypeNumber, Description: "Thành tiền trước VAT (chỉ dùng cho mục Phần thô 3.1 / Thiết kế 2.x / ngoài kho)"},
+					"dvt":        str("Đơn vị tính kỳ vọng (Cái, Bộ, m2, Gói...)"),
+					"tang":       str("Tầng áp dụng (ưu tiên dùng đúng tên tầng hiện có trong dự án, vd TẦNG 1, TẦNG TRỆT)"),
+					"tangList":   &gemini.Schema{Type: gemini.TypeArray, Items: str("Tên tầng"), Description: "Mở rộng mục này ra nhiều tầng (ưu tiên tên tầng hiện có của dự án hoặc IN HOA vd [\"TẦNG 1\", \"TẦNG 2\"])"},
+					"ghiChu":     str("Ghi chú ngắn"),
 				}),
 			},
 			"duTruNgoaiKho": &gemini.Schema{
 				Type:        gemini.TypeArray,
-				Description: "Dự trù ngoài kho SP (vd Phần thô 3.1, nhân công đặc thù, nội thất may đo)",
-				Items: obj([]string{"ten", "soTien"}, map[string]*gemini.Schema{
-					"nhom":   str("Mã hạng mục (vd 3.1)"),
-					"ten":    str("Tên khoản dự trù"),
-					"soTien": {Type: gemini.TypeNumber, Description: "Số tiền dự trù (VND)"},
-					"ghiChu": str("Ghi chú ngắn"),
+				Description: "Hạng mục Phần thô (3.1), Thiết kế (2.x), nhân công đặc thù, nội thất may đo (giá TRƯỚC VAT). Sẽ đưa vào bảng duyệt và GHI THẬT khi người dùng bấm Áp dụng (3.1 -> bảng Phần thô, còn lại -> dòng tự nhập Bóc tách). Truyền soTien HOẶC (soLuong + donGia). Khi dùng kèm draftId sẽ THAY THẾ toàn bộ danh sách ngoài kho.",
+				Items: obj([]string{"ten"}, map[string]*gemini.Schema{
+					"nhom":    str("Mã hạng mục (vd 3.1 Phần thô, 2.1 Thiết kế kiến trúc, 2.2 Thiết kế nội thất)"),
+					"ten":     str("Tên khoản mục"),
+					"dvt":     str("Đơn vị tính (vd Gói, m2; mặc định Gói)"),
+					"soLuong": {Type: gemini.TypeNumber, Description: "Khối lượng / số lượng (mặc định 1)"},
+					"donGia":  {Type: gemini.TypeNumber, Description: "Đơn giá trước VAT (VND)"},
+					"soTien":  {Type: gemini.TypeNumber, Description: "Tổng tiền trước VAT (VND) nếu không tách đơn giá"},
+					"tang":    str("Tầng áp dụng (tuỳ chọn)"),
+					"ghiChu":  str("Ghi chú ngắn"),
+				}),
+			},
+			"themDuTruNgoaiKho": &gemini.Schema{
+				Type:        gemini.TypeArray,
+				Description: "Khi tinh chỉnh draftId: THÊM MỚI (hoặc cập nhật nếu trùng nhom + ten) các khoản Phần thô (3.1), Thiết kế (2.x), Nội thất (4.x), ngoài kho mà không xoá các mục cũ (giá TRƯỚC VAT).",
+				Items: obj([]string{"ten"}, map[string]*gemini.Schema{
+					"nhom":    str("Mã hạng mục (vd 3.1, 2.1, 2.2, 4.1, 4.2)"),
+					"ten":     str("Tên khoản mục"),
+					"dvt":     str("Đơn vị tính (vd Gói, m2; mặc định Gói)"),
+					"soLuong": {Type: gemini.TypeNumber, Description: "Khối lượng / số lượng (mặc định 1)"},
+					"donGia":  {Type: gemini.TypeNumber, Description: "Đơn giá trước VAT (VND)"},
+					"soTien":  {Type: gemini.TypeNumber, Description: "Tổng tiền trước VAT (VND) nếu không tách đơn giá"},
+					"tang":    str("Tầng áp dụng (tuỳ chọn)"),
+					"ghiChu":  str("Ghi chú ngắn"),
 				}),
 			},
 			"dieuChinhSLPct": {Type: gemini.TypeNumber, Description: "Khi tinh chỉnh draftId: tăng/giảm % số lượng (vd -10 = giảm 10%)"},
@@ -752,7 +1136,7 @@ func init() {
 		Act:        "create",
 		ActTabs:    []string{"boc", "export", "muahang", "duan"},
 		LineTabAct: true,
-		Desc: "ĐỀ XUẤT (chưa ghi) thêm một lô tối đa 50 sản phẩm đã duyệt vào bóc tách của dự án đang mở (hiển thị thẻ tóm tắt và mở bảng duyệt rộng). " +
+		Desc: "ĐỀ XUẤT (chưa ghi) thêm một lô tối đa 50 dòng vào dự án đang mở (hiển thị thẻ tóm tắt và mở bảng duyệt rộng), gồm cả sản phẩm đã duyệt trong kho, hạng mục Phần thô (3.1) và Thiết kế / ngoài kho từ bản nháp simulateTakeoff. " +
 			"Truyền draftId từ simulateTakeoff HOẶC items[] HOẶC maSP[]. Chỉ dùng khi người dùng yêu cầu lập / thêm bóc tách rõ ràng; người dùng phải mở bảng duyệt và bấm Áp dụng mới ghi.",
 		Params: obj(nil, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
@@ -791,6 +1175,19 @@ func asAnyMap(v any) map[string]any {
 		return x
 	}
 	return nil
+}
+
+func resolveDraftTang(raw string, existing []string, draftSeen map[string]string) string {
+	res, existed := resolveProjectTang(raw, existing, true)
+	if res == "" || existed {
+		return res
+	}
+	k := qscore.Normalize(res)
+	if prev := draftSeen[k]; prev != "" {
+		return prev
+	}
+	draftSeen[k] = res
+	return res
 }
 
 func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
@@ -834,8 +1231,98 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 	cc := costCtxOf(ctx, t, p, pd)
 
 	uk := draftUserKey(ctx, &actorKey{uid: jsval.ToString(t.a.UID), maDA: code})
+	existingFloors := projectFloors(p, exLinesRaw)
+	draftSeen := map[string]string{}
 	draftID := argStr(args, "draftId")
 	var d *takeoffDraft
+	var skipped []skippedPlanItem
+
+	appendExpanded := func(expanded []planItemReq, extSeq int) (int, int, map[string]bool, error) {
+		skippedNoMatch := 0
+		viewSuggested := map[string]bool{}
+		for _, req := range expanded {
+			req.tang = resolveDraftTang(req.tang, existingFloors, draftSeen)
+			if isPhanThoNode(req.nhom) {
+				if req.donGia > 0 || req.soTien > 0 {
+					nm := req.ten
+					if nm == "" {
+						nm = req.q
+					}
+					if nm == "" {
+						nm = "Hạng mục Phần thô"
+					}
+					if it, ok := normalizeExternalItem(map[string]any{
+						"nhom": req.nhom, "ten": nm, "dvt": req.dvt, "soLuong": req.soLuong,
+						"donGia": req.donGia, "soTien": req.soTien, "tang": req.tang, "ghiChu": req.ghiChu,
+					}, extSeq+1); ok {
+						extSeq++
+						d.ngoaiKho = append(d.ngoaiKho, it)
+						continue
+					}
+				}
+				if it, ok, err := matchWorkItemForExternal(ctx, t, req, extSeq+1); err != nil {
+					return extSeq, skippedNoMatch, viewSuggested, err
+				} else if ok {
+					extSeq++
+					d.ngoaiKho = append(d.ngoaiKho, it)
+					continue
+				}
+				skippedNoMatch++
+				lyDo := "Chưa khớp công tác 3.1 đã duyệt có giá: hãy truyền kèm donGia hoặc soTien trước VAT"
+				skipped = append(skipped, skippedPlanItem{nhom: req.nhom, q: req.q, lyDo: lyDo})
+				d.canhBao = append(d.canhBao, "Hạng mục 3.1 Phần thô"+pickSuffix(req.q, req.thuongHieu)+" chưa khớp công tác đã duyệt có giá: hãy truyền kèm donGia hoặc soTien trước VAT")
+				continue
+			}
+			if req.donGia > 0 || req.soTien > 0 {
+				nm := req.ten
+				if nm == "" {
+					nm = req.q
+				}
+				if nm == "" {
+					nm = costNodeName(req.nhom)
+				}
+				if it, ok := normalizeExternalItem(map[string]any{
+					"nhom": req.nhom, "ten": nm, "dvt": req.dvt, "soLuong": req.soLuong,
+					"donGia": req.donGia, "soTien": req.soTien, "tang": req.tang, "ghiChu": req.ghiChu,
+				}, extSeq+1); ok {
+					extSeq++
+					d.ngoaiKho = append(d.ngoaiKho, it)
+					continue
+				}
+			}
+			cands, viewOnly, risk, err := pickPlanCandidates(ctx, t, rows, dn, cr, tab, req, d.phanKhuc)
+			if err != nil {
+				return extSeq, skippedNoMatch, viewSuggested, err
+			}
+			for _, vn := range viewOnly {
+				viewSuggested[vn] = true
+			}
+			if len(cands) == 0 {
+				skippedNoMatch++
+				lyDo := "Không có SP đã duyệt có giá trong kho"
+				skipped = append(skipped, skippedPlanItem{nhom: req.nhom, q: req.q, lyDo: lyDo})
+				d.canhBao = append(d.canhBao, "Không tìm thấy SP đã duyệt có giá cho "+req.nhom+pickSuffix(req.q, req.thuongHieu))
+				continue
+			}
+			chosen := cands[0]
+			sl := normQtyByDvt(req.soLuong, chosen.dvt)
+			d.lines = append(d.lines, planLine{
+				tid:        "t" + jsval.ToString(float64(len(d.lines)+1)),
+				nhom:       chosen.nhom,
+				tang:       req.tang,
+				dvt:        chosen.dvt,
+				q:          req.q,
+				thuongHieu: req.thuongHieu,
+				nganh:      req.nganh,
+				soLuong:    sl,
+				riskLevel:  risk,
+				chosen:     chosen,
+				cands:      cands,
+				viewOnly:   viewOnly,
+			})
+		}
+		return extSeq, skippedNoMatch, viewSuggested, nil
+	}
 
 	if draftID != "" {
 		d = t.s.draftStore().get(t.s.now(), uk, draftID)
@@ -864,9 +1351,42 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 				}
 				d.lines[i].soLuong = normQtyByDvt(d.lines[i].soLuong*mul, d.lines[i].chosen.dvt)
 			}
+			for i := range d.ngoaiKho {
+				if locNhom != "" && !qscore.InCode(d.ngoaiKho[i].nhom, locNhom) {
+					continue
+				}
+				if locTang != "" && qscore.Normalize(d.ngoaiKho[i].tang) != qscore.Normalize(locTang) {
+					continue
+				}
+				nd := strings.TrimSpace(qscore.Normalize(d.ngoaiKho[i].dvt))
+				if nd == "GOI" && d.ngoaiKho[i].soLuong == 1 {
+					dg := math.Round((d.ngoaiKho[i].donGia*mul)/1000) * 1000
+					if dg < 1000 {
+						dg = 1000
+					}
+					d.ngoaiKho[i].donGia = dg
+					d.ngoaiKho[i].soTien = dg
+				} else {
+					d.ngoaiKho[i].soLuong = normQtyByDvt(d.ngoaiKho[i].soLuong*mul, d.ngoaiKho[i].dvt)
+					d.ngoaiKho[i].soTien = jsval.Round(d.ngoaiKho[i].soLuong * d.ngoaiKho[i].donGia)
+				}
+			}
+		}
+		if rawExt, exists := args["duTruNgoaiKho"]; exists && rawExt != nil {
+			var nextExt []externalBudgetItem
+			for i, x := range jsval.AsArray(rawExt) {
+				if it, ok := normalizeExternalItem(asAnyMap(x), i+1); ok {
+					it.tang = resolveDraftTang(it.tang, existingFloors, draftSeen)
+					nextExt = append(nextExt, it)
+				}
+			}
+			if len(d.lines)+len(nextExt) > maxBatchRows {
+				return errRes("Mỗi bản nháp tối đa 50 dòng (gồm cả sản phẩm, Phần thô và ngoài kho): hãy giảm số mục"), nil
+			}
+			d.ngoaiKho = nextExt
 		}
 		if doiTangRaw, exists := args["doiTang"]; exists && doiTangRaw != nil {
-			newTang := normTang(jsval.ToString(doiTangRaw))
+			newTang := resolveDraftTang(jsval.ToString(doiTangRaw), existingFloors, draftSeen)
 			for i := range d.lines {
 				if locNhom != "" && !qscore.InCode(d.lines[i].nhom, locNhom) {
 					continue
@@ -918,11 +1438,60 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 				}
 			}
 		}
+		if rawAddExt := jsval.AsArray(args["themDuTruNgoaiKho"]); len(rawAddExt) > 0 {
+			seq := nextExtSeq(d.ngoaiKho)
+			for _, x := range rawAddExt {
+				it, ok := normalizeExternalItem(asAnyMap(x), seq+1)
+				if !ok {
+					continue
+				}
+				it.tang = resolveDraftTang(it.tang, existingFloors, draftSeen)
+				normTen := qscore.Normalize(it.ten)
+				updated := false
+				for i := range d.ngoaiKho {
+					if d.ngoaiKho[i].nhom == it.nhom && qscore.Normalize(d.ngoaiKho[i].ten) == normTen {
+						it.tid = d.ngoaiKho[i].tid
+						d.ngoaiKho[i] = it
+						updated = true
+						break
+					}
+				}
+				if !updated {
+					if len(d.lines)+len(d.ngoaiKho) >= maxBatchRows {
+						return errRes("Mỗi bản nháp tối đa 50 dòng (gồm cả sản phẩm, Phần thô và ngoài kho): hãy giảm số mục"), nil
+					}
+					seq++
+					d.ngoaiKho = append(d.ngoaiKho, it)
+				}
+			}
+		}
+		if rawAddItems := jsval.AsArray(args["items"]); len(rawAddItems) > 0 {
+			expanded := expandRawPlanItems(rawAddItems)
+			if len(d.lines)+len(d.ngoaiKho)+len(expanded) > maxBatchRows {
+				return errRes("Mỗi bản nháp tối đa 50 dòng (gồm cả sản phẩm, Phần thô và ngoài kho): hãy giảm số mục hoặc số tầng"), nil
+			}
+			_, _, viewSuggested, err := appendExpanded(expanded, nextExtSeq(d.ngoaiKho))
+			if err != nil {
+				return nil, err
+			}
+			if len(viewSuggested) > 0 {
+				names := make([]string, 0, len(viewSuggested))
+				for k := range viewSuggested {
+					names = append(names, k)
+				}
+				sort.Strings(names)
+				if len(names) > 5 {
+					names = names[:5]
+				}
+				d.canhBao = append(d.canhBao, "Một số SP kho chung Dezon chỉ được xem tên (chưa được xem giá) nên không đưa vào tính ngân sách: "+strings.Join(names, ", "))
+			}
+		}
 		d.canhBao = dedupStrings(d.canhBao)
 	} else {
 		rawItems := jsval.AsArray(args["items"])
-		if len(rawItems) == 0 {
-			return errRes("Thiếu items[] để lập phương án mới hoặc draftId để tinh chỉnh"), nil
+		rawExt := jsval.AsArray(args["duTruNgoaiKho"])
+		if len(rawItems) == 0 && len(rawExt) == 0 {
+			return errRes("Thiếu items[] hoặc duTruNgoaiKho[] để lập phương án mới, hoặc draftId để tinh chỉnh"), nil
 		}
 		baoGomVAT := true
 		if bv, ok := args["baoGomVAT"].(bool); ok {
@@ -944,102 +1513,27 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 				d.giaDinh = append(d.giaDinh, s)
 			}
 		}
-		for _, x := range jsval.AsArray(args["duTruNgoaiKho"]) {
-			m := asAnyMap(x)
-			if m == nil {
-				continue
+		extSeq := 0
+		for _, x := range rawExt {
+			if it, ok := normalizeExternalItem(asAnyMap(x), extSeq+1); ok {
+				it.tang = resolveDraftTang(it.tang, existingFloors, draftSeen)
+				extSeq++
+				d.ngoaiKho = append(d.ngoaiKho, it)
 			}
-			amt, ok := num(m["soTien"])
-			if !ok || amt <= 0 {
-				continue
-			}
-			d.ngoaiKho = append(d.ngoaiKho, externalBudgetItem{
-				nhom:   clean(jsval.S(m["nhom"]), 32),
-				ten:    clean(jsval.S(m["ten"]), 120),
-				soTien: jsval.Round(amt),
-				ghiChu: clean(jsval.S(m["ghiChu"]), 200),
-			})
 		}
 
-		// Mở rộng items theo tangList (trần 50 dòng)
-		var expanded []planItemReq
-		for _, x := range rawItems {
-			am := asAnyMap(x)
-			if am == nil {
-				continue
-			}
-			nhom := argStr(am, "nhom")
-			if nhom == "" {
-				continue
-			}
-			if c, _ := treeCode(nhom); c != "" {
-				nhom = c
-			} else if c := costHmCode(nhom); c != "" {
-				nhom = c
-			}
-			sl, ok := num(am["soLuong"])
-			if !ok || sl <= 0 {
-				sl = 1
-			}
-			tangList := jsval.AsArray(am["tangList"])
-			if len(tangList) == 0 {
-				expanded = append(expanded, planItemReq{
-					nhom: nhom, nganh: argStr(am, "nganh"), q: argStr(am, "q"),
-					thuongHieu: argStr(am, "thuongHieu"), soLuong: sl, dvt: argStr(am, "dvt"),
-					tang: normTang(argStr(am, "tang")),
-				})
-				continue
-			}
-			for _, tf := range tangList {
-				expanded = append(expanded, planItemReq{
-					nhom: nhom, nganh: argStr(am, "nganh"), q: argStr(am, "q"),
-					thuongHieu: argStr(am, "thuongHieu"), soLuong: sl, dvt: argStr(am, "dvt"),
-					tang: normTang(jsval.S(tf)),
-				})
-			}
+		// Mở rộng items theo tangList (trần 50 dòng gồm cả SP kho và mục ngoài kho)
+		expanded := expandRawPlanItems(rawItems)
+		if len(expanded) == 0 && len(d.ngoaiKho) == 0 {
+			return errRes("Không có mục hợp lệ nào trong items[] hoặc duTruNgoaiKho[]"), nil
 		}
-		if len(expanded) == 0 {
-			return errRes("Không có mục hợp lệ nào trong items[]"), nil
-		}
-		if len(expanded) > maxBatchRows {
-			return errRes("Mỗi bản nháp tối đa 50 dòng sau khi mở rộng theo tầng: hãy giảm số mục hoặc số tầng"), nil
+		if len(expanded)+len(d.ngoaiKho) > maxBatchRows {
+			return errRes("Mỗi bản nháp tối đa 50 dòng (gồm cả sản phẩm, Phần thô và ngoài kho): hãy giảm số mục hoặc số tầng"), nil
 		}
 
-		skippedNoMatch := 0
-		viewSuggested := map[string]bool{}
-		for _, req := range expanded {
-			if req.nhom == "3.1" || strings.HasPrefix(req.nhom, "3.1.") {
-				d.canhBao = append(d.canhBao, "Hạng mục 3.1 Phần thô không nằm trong kho sản phẩm: hãy đưa vào duTruNgoaiKho[]")
-				continue
-			}
-			cands, viewOnly, risk, err := pickPlanCandidates(ctx, t, rows, dn, cr, tab, req, d.phanKhuc)
-			if err != nil {
-				return nil, err
-			}
-			for _, vn := range viewOnly {
-				viewSuggested[vn] = true
-			}
-			if len(cands) == 0 {
-				skippedNoMatch++
-				d.canhBao = append(d.canhBao, "Không tìm thấy SP đã duyệt có giá cho "+req.nhom+pickSuffix(req.q, req.thuongHieu))
-				continue
-			}
-			chosen := cands[0]
-			sl := normQtyByDvt(req.soLuong, chosen.dvt)
-			d.lines = append(d.lines, planLine{
-				tid:        "t" + jsval.ToString(float64(len(d.lines)+1)),
-				nhom:       chosen.nhom,
-				tang:       req.tang,
-				dvt:        chosen.dvt,
-				q:          req.q,
-				thuongHieu: req.thuongHieu,
-				nganh:      req.nganh,
-				soLuong:    sl,
-				riskLevel:  risk,
-				chosen:     chosen,
-				cands:      cands,
-				viewOnly:   viewOnly,
-			})
+		_, skippedNoMatch, viewSuggested, err := appendExpanded(expanded, extSeq)
+		if err != nil {
+			return nil, err
 		}
 		if len(viewSuggested) > 0 {
 			names := make([]string, 0, len(viewSuggested))
@@ -1052,7 +1546,7 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 			}
 			d.canhBao = append(d.canhBao, "Một số SP kho chung Dezon chỉ được xem tên (chưa được xem giá) nên không đưa vào tính ngân sách: "+strings.Join(names, ", "))
 		}
-		if len(d.lines) == 0 {
+		if len(d.lines) == 0 && len(d.ngoaiKho) == 0 {
 			if skippedNoMatch > 0 {
 				return errRes("Không tìm thấy sản phẩm đã duyệt có giá khớp các hạng mục yêu cầu"), nil
 			}
@@ -1074,7 +1568,7 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 	}
 	t.s.draftStore().save(t.s.now(), d)
 
-	// Gom tổng bán theo hạng mục (chỉ trường bán, KHÔNG lộ vốn / lãi / biên)
+	// Gom tổng bán theo hạng mục (cả SP kho lẫn Phần thô / Thiết kế / ngoài kho; KHÔNG lộ vốn / lãi / biên)
 	byHm := map[string]*agg{}
 	highRisk := 0
 	for _, ln := range d.lines {
@@ -1093,13 +1587,37 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		a.n++
 		a.ban += jsval.Round(ln.soLuong * ln.chosen.price.donGiaBan)
 	}
+	for _, ex := range d.ngoaiKho {
+		k := ex.nhom
+		if k == "" {
+			k = "khac"
+		}
+		a := byHm[k]
+		if a == nil {
+			a = &agg{key: k, name: costNodeName(k)}
+			byHm[k] = a
+		}
+		a.n++
+		a.ban += jsval.Round(ex.soTien)
+	}
 	hmOut := make([]any, 0, len(byHm))
 	for _, g := range sortAgg(byHm, true) {
 		hmOut = append(hmOut, omap.Of("nhom", g.key, "ten", g.name, "soDong", float64(g.n), "tienBan", jsval.Round(g.ban)))
 	}
 	extOut := make([]any, 0, len(d.ngoaiKho))
 	for _, ex := range d.ngoaiKho {
-		extOut = append(extOut, omap.Of("nhom", ex.nhom, "ten", ex.ten, "soTien", ex.soTien, "ghiChu", ex.ghiChu))
+		extOut = append(extOut, omap.Of(
+			"tid", ex.tid,
+			"loai", ex.loai,
+			"nhom", ex.nhom,
+			"ten", ex.ten,
+			"dvt", ex.dvt,
+			"soLuong", ex.soLuong,
+			"donGia", ex.donGia,
+			"soTien", ex.soTien,
+			"tang", ex.tang,
+			"ghiChu", ex.ghiChu,
+		))
 	}
 	gdOut := make([]any, 0, len(d.giaDinh))
 	for _, g := range d.giaDinh {
@@ -1113,7 +1631,9 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 	res := omap.Of(
 		"draftId", d.id,
 		"maDA", code,
-		"soDong", float64(len(d.lines)),
+		"soDong", float64(len(d.lines)+len(d.ngoaiKho)),
+		"soDongSP", float64(len(d.lines)),
+		"soDongNgoaiKho", float64(len(d.ngoaiKho)),
 		"soDongRuiRoCao", float64(highRisk),
 		"baoGomVAT", d.baoGomVAT,
 		"vatPct", cc.vat,
@@ -1129,10 +1649,42 @@ func simulateTakeoffRun(ctx context.Context, t *turn, args map[string]any) (any,
 		"duTruNgoaiKho", extOut,
 		"giaDinh", gdOut,
 		"canhBao", cbOut,
+		"hangMucCoSP", catalogSummary(ctx, t, rows, cr, tab),
 	)
+	if len(existingFloors) > 0 {
+		flOut := make([]any, len(existingFloors))
+		for i, fl := range existingFloors {
+			flOut[i] = fl
+		}
+		res.Set("tangHienCo", flOut)
+	}
+	if len(skipped) > 0 {
+		skOut := make([]any, 0, len(skipped))
+		for _, sk := range skipped {
+			skOut = append(skOut, omap.Of("nhom", sk.nhom, "q", sk.q, "lyDo", sk.lyDo))
+		}
+		res.Set("mucBiBoQua", skOut)
+	}
 	if d.nganSach > 0 {
+		diff := jsval.Round(metric - d.nganSach)
+		targetNet := d.nganSach
+		if d.baoGomVAT {
+			targetNet = d.nganSach / (1 + cc.vat/100)
+		}
+		needNet := jsval.Round(targetNet - tot.net)
+		datMucTieu := !d.infeasible && tot.anN == 0
 		res.Set("nganSach", jsval.Round(d.nganSach))
-		res.Set("chenhLech", jsval.Round(metric-d.nganSach))
+		res.Set("chenhLech", diff)
+		res.Set("datMucTieu", datMucTieu)
+		res.Set("canDieuChinhTruocVAT", needNet)
+		if d.infeasible && tot.anN == 0 {
+			huong := "đang thiếu " + jsval.ToString(math.Abs(diff)) + " đ"
+			if diff > 0 {
+				huong = "đang vượt " + jsval.ToString(math.Abs(diff)) + " đ"
+			}
+			res.Set("huongDanCanBang", "Chưa đạt biên ±5% ("+huong+", cần điều chỉnh trước VAT khoảng "+jsval.ToString(needNet)+" đ). "+
+				"Hãy gọi lại simulateTakeoff với draftId=\""+d.id+"\" và dùng themDuTruNgoaiKho / duTruNgoaiKho / dieuChinhSLPct (đưa các mục trong mucBiBoQua hoặc hạng mục lớn như Thiết kế 2.x, Phần thô 3.1, Nội thất 4.1/4.2 vào ngoài kho; ưu tiên hangMucCoSP khi chọn SP kho) cho đến khi datMucTieu=true rồi mới gọi proposeAddProductsBatch.")
+		}
 	}
 	if tot.anN > 0 {
 		res.Set("dongCuAnGia", float64(tot.anN))
@@ -1161,6 +1713,16 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 	if err != nil {
 		return nil, err
 	}
+	pProj, _, err := projectOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
+	exLinesRaw, err := linesOf(ctx, t, code)
+	if err != nil {
+		return nil, err
+	}
+	existingFloors := projectFloors(pProj, exLinesRaw)
+	draftSeen := map[string]string{}
 
 	type batchIn struct {
 		recordId  string
@@ -1198,7 +1760,7 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 			}
 		}
 	}
-	if len(inputs) == 0 {
+	if draftMeta == nil && len(inputs) == 0 {
 		if rawItems := jsval.AsArray(args["items"]); len(rawItems) > 0 {
 			if len(rawItems) > maxBatchRows {
 				return errRes("Mỗi đề xuất tối đa 50 dòng: hãy chia nhỏ hoặc lọc hẹp hơn"), nil
@@ -1225,7 +1787,7 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 			}
 		}
 	}
-	if len(inputs) == 0 {
+	if draftMeta == nil && len(inputs) == 0 {
 		if rawMa := jsval.AsArray(args["maSP"]); len(rawMa) > 0 {
 			if len(rawMa) > maxBatchRows {
 				return errRes("Mỗi đề xuất tối đa 50 dòng: hãy chia nhỏ hoặc lọc hẹp hơn"), nil
@@ -1239,17 +1801,17 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 			}
 		}
 	}
-	if len(inputs) == 0 {
+	extCount := 0
+	if draftMeta != nil {
+		extCount = len(draftMeta.ngoaiKho)
+	}
+	if len(inputs) == 0 && extCount == 0 {
 		if draftID != "" {
 			return errRes("Không tìm thấy bản nháp " + clean(draftID, 40) + " (có thể đã hết hạn 60 phút hoặc thuộc người / dự án khác)"), nil
 		}
 		return errRes("Thiếu draftId, items[] hoặc maSP[] để đề xuất thêm lô"), nil
 	}
-
-	if len(inputs) == 0 {
-		return errRes("Không có dòng sản phẩm nào để đề xuất"), nil
-	}
-	if len(inputs) > maxBatchRows {
+	if len(inputs)+extCount > maxBatchRows {
 		return errRes("Mỗi đề xuất tối đa 50 dòng: hãy chia nhỏ hoặc lọc hẹp hơn"), nil
 	}
 
@@ -1345,12 +1907,62 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 			"ma", maSP,
 			"ten", ten,
 			"soLuong", sl,
-			"tang", in.tang,
+			"tang", resolveDraftTang(in.tang, existingFloors, draftSeen),
 			"nhom", node,
 			"riskLevel", risk,
 			"flags", flOut,
 			"ungVien", uvOut,
 		)))
+	}
+
+	// Đưa các hạng mục Phần thô (3.1) và Thiết kế / ngoài kho từ bản nháp vào execItems để người dùng duyệt và ghi thật
+	if draftMeta != nil && len(draftMeta.ngoaiKho) > 0 {
+		ptDenyMsg, err := needAct(ctx, t, "edit", tab)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range draftMeta.ngoaiKho {
+			if len(execItems) >= maxBatchRows {
+				warns = append(warns, "Đạt giới hạn 50 dòng, bỏ qua các mục ngoài kho vượt ngưỡng")
+				break
+			}
+			loai := it.loai
+			nhom := it.nhom
+			if loai == "" {
+				if isPhanThoNode(nhom) {
+					loai = "phanTho"
+				} else {
+					loai = "tuNhap"
+				}
+			}
+			if nhom == "" {
+				if loai == "phanTho" {
+					nhom = "3.1"
+				} else {
+					nhom = "X"
+				}
+			}
+			if nhom != "" && cr != nil && cr.Hidden(tab, nhom) {
+				warns = append(warns, "Bỏ qua \""+clean(it.ten, 60)+"\": không có quyền ở hạng mục "+treeName(nhom))
+				continue
+			}
+			if loai == "phanTho" && ptDenyMsg != "" {
+				warns = append(warns, "Bỏ qua \""+clean(it.ten, 60)+"\": "+ptDenyMsg)
+				continue
+			}
+			p.target(it.ten, "")
+			execItems = append(execItems, p.item(omap.Of(
+				"loai", loai,
+				"ten", it.ten,
+				"dvt", it.dvt,
+				"soLuong", it.soLuong,
+				"donGia", it.donGia,
+				"tang", resolveDraftTang(it.tang, existingFloors, draftSeen),
+				"nhom", nhom,
+				"ghiChu", it.ghiChu,
+				"riskLevel", "medium",
+			)))
+		}
 	}
 
 	for _, w := range dedupStrings(warns) {
@@ -1376,13 +1988,6 @@ func proposeAddProductsBatchRun(ctx context.Context, t *turn, args map[string]an
 				gd[i] = g
 			}
 			meta.Set("giaDinh", gd)
-		}
-		if len(draftMeta.ngoaiKho) > 0 {
-			nk := make([]any, len(draftMeta.ngoaiKho))
-			for i, it := range draftMeta.ngoaiKho {
-				nk[i] = omap.Of("nhom", it.nhom, "ten", it.ten, "soTien", it.soTien, "ghiChu", it.ghiChu)
-			}
-			meta.Set("duTruNgoaiKho", nk)
 		}
 		ex.Set("meta", meta)
 	}

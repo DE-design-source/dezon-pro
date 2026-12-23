@@ -3,12 +3,38 @@
    vẽ lạc quan, 1 bước hoàn tác), xoá = qsGuard.deleteLines (bước hoàn tác xoá), thêm = bocActions.addProdObj (gộp số lượng như khi
    kéo sản phẩm vào, bước hoàn tác thêm). Kiểm hết trước khi ghi: lệch 1 dòng so với lúc đề xuất thì không ghi dòng nào. */
 import { registerExecutor, sameVal, staleRes, withToasts, withToastErr } from './registry'
-import { deleteLines, updateLine } from '../../state/qsGuard'
-import { getState, lineOf_, reloadProducts } from '../../state/store'
+import { addLine, deleteLines, updateLine } from '../../state/qsGuard'
+import { getState, isSharedProj, lineOf_, reloadProducts, setState } from '../../state/store'
+import { denyQs, lineTab } from '../../state/qsAccess'
+import { lineVisible } from '../../lib/itemCols.js'
+import { projDataFlush_ } from '../../state/projData'
+import { ptNow, ptPersist } from '../phantho/ptActions'
 import { applyEditsRec } from '../cost/costActions'
 import { addProdObj } from '../breakdown/sheet/bocActions'
 import { prodNode_ } from '../../lib/calc.js'
-import { spNodeCodeOf_ } from '../../lib/tree.js'
+import { nodeName, spNodeCodeOf_ } from '../../lib/tree.js'
+import { floorsList, CHUA_PHAN_TANG } from '../../lib/sheetModel.js'
+import { qbNorm_ } from '../../lib/format.js'
+
+export const DEZBOT_PT_SEC = 'PHẦN THÔ — DỰ TOÁN DEZBOT'
+
+const normFloorKey = s => qbNorm_(String(s || '').replace(/\s+/g, ' ').trim())
+
+/* Ánh xạ tên tầng về đúng tầng đang có trên dự án (không phân biệt hoa/thường & dấu).
+   Tầng mới (upperNew=true) được viết hoa theo đúng chuẩn addFloorName của bocActions.js. */
+export function resolveProjectFloor(raw, cur, lines, upperNew = true) {
+  const t = String(raw || '').replace(/\s+/g, ' ').trim()
+  if (!t || normFloorKey(t) === 'chua phan tang') return ''
+  const existing = floorsList(cur, lines).filter(f => f && f !== CHUA_PHAN_TANG)
+  for (const f of existing) {
+    if (f === t) return f
+  }
+  const key = normFloorKey(t)
+  for (const f of existing) {
+    if (normFloorKey(f) === key) return f
+  }
+  return upperNew ? t.toUpperCase() : t
+}
 
 const MSG_XOA = 'Có dòng đã bị xoá kể từ lúc đề xuất nên chưa ghi gì'
 const MSG_TAM = 'Có dòng vừa thêm đang lưu nên chưa ghi gì, thử lại sau 1-2 giây'
@@ -24,7 +50,13 @@ registerExecutor('boc.sua', async t => {
     if (l._pending) return staleRes(MSG_TAM)
     if (daDoi(l, e.truoc)) return staleRes()
   }
-  const { r: n, toasts } = await withToasts(() => applyEditsRec(edits.map(e => ({ id: e.lineId, fields: e.fields })), 'Dezbot đã sửa', 'Dezbot: sửa ' + edits.length + ' dòng'))
+  const stSua = getState()
+  const mappedEdits = edits.map(e => {
+    const f = { ...e.fields }
+    if (f.tang != null && f.tang !== '') f.tang = resolveProjectFloor(f.tang, stSua.cur, stSua.lines, false)
+    return { id: e.lineId, fields: f }
+  })
+  const { r: n, toasts } = await withToasts(() => applyEditsRec(mappedEdits, 'Dezbot đã sửa', 'Dezbot: sửa ' + edits.length + ' dòng'))
   return n === edits.length ? { ok: true, n } : loiN(n, edits.length, toasts)
 })
 
@@ -53,8 +85,9 @@ registerExecutor('boc.them', async t => {
   if (t.ten && !sameVal(p.ten, t.ten)) return staleRes()
   const st = getState()
   const node = t.nhom || String(spNodeCodeOf_(p) || prodNode_(p, st.node, false) || st.node || '')
-  const { r, toasts } = await withToasts(() => addProdObj(p, { sl: Number(t.soLuong) || 1, floor: t.tang || '', node }))
-  return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: t.tang || '', merged: !!r.merged } } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
+  const floor = resolveProjectFloor(t.tang, st.cur, st.lines, true)
+  const { r, toasts } = await withToasts(() => addProdObj(p, { sl: Number(t.soLuong) || 1, floor, node }))
+  return r ? { ok: true, n: 1, meta: { lineId: r.lineId, nhom: node, tang: floor, merged: !!r.merged } } : { ok: false, n: 0, error: withToastErr('Chưa thêm được ' + (p.ten || 'sản phẩm'), toasts) }
 })
 
 const findProdForBatch = (list, it) => {
@@ -63,20 +96,25 @@ const findProdForBatch = (list, it) => {
 }
 
 registerExecutor('boc.themLo', async t => {
-  const items = (Array.isArray(t.items) ? t.items : []).filter(it => it && (it.recordId != null && it.recordId !== '' || it.ma))
-  if (!items.length) return { ok: false, n: 0, error: 'Lô đề xuất không có dòng sản phẩm nào' }
+  const items = (Array.isArray(t.items) ? t.items : []).filter(it => (
+    it && ((it.loai === 'phanTho' || it.loai === 'tuNhap')
+      ? !!String(it.ten || '').trim()
+      : (it.recordId != null && it.recordId !== '' || it.ma))
+  ))
+  if (!items.length) return { ok: false, n: 0, error: 'Lô đề xuất không có dòng hợp lệ nào' }
   const st0 = getState()
   if (st0.syncing) return { ok: false, n: 0, error: 'QS đang đồng bộ dữ liệu, chưa thêm lô được — thử lại sau giây lát' }
   if (!st0.cur || st0.cur.maDA !== t.maDA) return staleRes('Đã đổi dự án kể từ lúc đề xuất nên chưa thêm dòng nào')
 
-  // Tải lại danh mục SP đúng 1 lần nếu thiếu bất kỳ sản phẩm nào trong cache
-  if (items.some(it => !findProdForBatch(getState().products, it))) {
+  // Chỉ tải lại danh mục SP đúng 1 lần nếu có item sản phẩm kho bị thiếu trong cache
+  if (items.some(it => it.loai !== 'phanTho' && it.loai !== 'tuNhap' && !findProdForBatch(getState().products, it))) {
     await reloadProducts()
   }
 
   const xong = []
   const loi = []
   const rowErrors = {}
+  const ptQueue = []
   let abortedMsg = ''
 
   // Bọc toàn bộ vòng lặp tuần tự trong 1 withToasts để gom 50 toast thành 1 câu tổng kết
@@ -84,10 +122,18 @@ registerExecutor('boc.themLo', async t => {
     for (let i = 0; i < items.length; i++) {
       const it = items[i]
       const tid = it.tid != null ? String(it.tid) : String(i + 1)
+      if (it.loai === 'phanTho') {
+        ptQueue.push({ it, tid })
+        continue
+      }
       const st = getState()
       if (!st.cur || st.cur.maDA !== t.maDA) {
         abortedMsg = 'Đã đổi dự án giữa chừng nên dừng thêm lô'
         for (let j = i; j < items.length; j++) {
+          if (items[j].loai === 'phanTho') {
+            ptQueue.push({ it: items[j], tid: items[j].tid != null ? String(items[j].tid) : String(j + 1) })
+            continue
+          }
           const jtid = items[j].tid != null ? String(items[j].tid) : String(j + 1)
           loi.push({ tid: jtid, msg: abortedMsg })
           rowErrors[jtid] = abortedMsg
@@ -97,11 +143,60 @@ registerExecutor('boc.themLo', async t => {
       if (st.syncing) {
         abortedMsg = 'QS đang khoá ghi / tải dữ liệu mới (423) nên dừng thêm lô'
         for (let j = i; j < items.length; j++) {
+          if (items[j].loai === 'phanTho') {
+            ptQueue.push({ it: items[j], tid: items[j].tid != null ? String(items[j].tid) : String(j + 1) })
+            continue
+          }
           const jtid = items[j].tid != null ? String(items[j].tid) : String(j + 1)
           loi.push({ tid: jtid, msg: abortedMsg })
           rowErrors[jtid] = abortedMsg
         }
         break
+      }
+      if (it.loai === 'tuNhap') {
+        const node = it.nhom || st.node || ''
+        const dg = Math.max(0, Math.round(Number(it.donGia) || 0))
+        const sl = Number(it.soLuong) > 0 ? Number(it.soLuong) : 1
+        const tang = resolveProjectFloor(it.tang, st.cur, st.lines, true)
+        const dvt = it.dvt || 'Gói'
+        const nhomTen = nodeName(node) || node
+        const payload = {
+          ten: String(it.ten || '').trim(),
+          dvt,
+          donGiaVon: dg,
+          donGiaBan: dg,
+          chietKhau: 0,
+          ckKhach: 0,
+          nhom: node,
+          hangMuc: nhomTen,
+          loai: nhomTen,
+          tang,
+          ghiChu: it.ghiChu || '',
+          tuNhap: 1,
+        }
+        const { r, toasts: rowToasts } = await withToasts(() => addLine(payload, sl))
+        if (r && r.lineId) {
+          xong.push({ tid, kind: 'tuNhap', lineId: r.lineId, nhom: node, tang, ten: r.ten || payload.ten, ma: '', soLuong: sl })
+        } else {
+          const msg = withToastErr('Chưa thêm được ' + payload.ten, rowToasts)
+          loi.push({ tid, msg })
+          rowErrors[tid] = msg
+          const lockHit = getState().syncing || rowToasts.some(s => /\b423\b|tải dữ liệu mới|khoá ghi/i.test(String(s || '')))
+          if (lockHit) {
+            abortedMsg = 'Máy chủ đang khoá ghi (423) nên đã dừng thêm lô'
+            for (let j = i + 1; j < items.length; j++) {
+              if (items[j].loai === 'phanTho') {
+                ptQueue.push({ it: items[j], tid: items[j].tid != null ? String(items[j].tid) : String(j + 1) })
+                continue
+              }
+              const jtid = items[j].tid != null ? String(items[j].tid) : String(j + 1)
+              loi.push({ tid: jtid, msg: abortedMsg })
+              rowErrors[jtid] = abortedMsg
+            }
+            break
+          }
+        }
+        continue
       }
       const p = findProdForBatch(st.products, it)
       if (!p) {
@@ -112,10 +207,10 @@ registerExecutor('boc.themLo', async t => {
       }
       const node = it.nhom || String(spNodeCodeOf_(p) || prodNode_(p, st.node, false) || st.node || '')
       const sl = Number(it.soLuong) > 0 ? Number(it.soLuong) : 1
-      const tang = it.tang || ''
+      const tang = resolveProjectFloor(it.tang, st.cur, st.lines, true)
       const { r, toasts: rowToasts } = await withToasts(() => addProdObj(p, { sl, floor: tang, node, noMerge: true }))
       if (r && r.lineId) {
-        xong.push({ tid, lineId: r.lineId, nhom: node, tang, ten: p.ten || it.ten || '', ma: p.ma || it.ma || '', soLuong: sl })
+        xong.push({ tid, kind: 'sp', lineId: r.lineId, nhom: node, tang, ten: p.ten || it.ten || '', ma: p.ma || it.ma || '', soLuong: sl })
       } else {
         const msg = withToastErr('Chưa thêm được ' + (p.ten || it.ma || 'sản phẩm'), rowToasts)
         loi.push({ tid, msg })
@@ -124,11 +219,76 @@ registerExecutor('boc.themLo', async t => {
         if (lockHit) {
           abortedMsg = 'Máy chủ đang khoá ghi (423) nên đã dừng thêm lô'
           for (let j = i + 1; j < items.length; j++) {
+            if (items[j].loai === 'phanTho') {
+              ptQueue.push({ it: items[j], tid: items[j].tid != null ? String(items[j].tid) : String(j + 1) })
+              continue
+            }
             const jtid = items[j].tid != null ? String(items[j].tid) : String(j + 1)
             loi.push({ tid: jtid, msg: abortedMsg })
             rowErrors[jtid] = abortedMsg
           }
           break
+        }
+      }
+    }
+
+    // Ghi toàn bộ hạng mục Phần thô (3.1) trong đúng 1 lần cập nhật projData.phanTho
+    if (ptQueue.length > 0) {
+      const stPt = getState()
+      let ptBlock = abortedMsg
+      if (!ptBlock && (!stPt.cur || stPt.cur.maDA !== t.maDA)) ptBlock = 'Đã đổi dự án nên chưa ghi hạng mục Phần thô'
+      if (!ptBlock && stPt.syncing) ptBlock = 'QS đang khoá ghi / tải dữ liệu mới (423) nên chưa ghi hạng mục Phần thô'
+      if (!ptBlock && isSharedProj(stPt.cur)) ptBlock = 'Dự án chia sẻ chỉ xem, không ghi được hạng mục Phần thô'
+      if (!ptBlock && stPt.pdOk !== t.maDA) ptBlock = 'Dữ liệu dự án chưa tải xong nên chưa ghi hạng mục Phần thô'
+      if (!ptBlock && denyQs(lineTab('edit'), 'edit')) ptBlock = 'Bạn không có quyền sửa bảng Phần thô'
+      if (!ptBlock && !lineVisible('boc', '3.1')) ptBlock = 'Bạn không có quyền xem hạng mục 3.1 Phần thô'
+
+      if (ptBlock) {
+        ptQueue.forEach(({ tid }) => {
+          loi.push({ tid, msg: ptBlock })
+          rowErrors[tid] = ptBlock
+        })
+      } else {
+        const prevPT = JSON.parse(JSON.stringify(ptNow().phanTho || []))
+        const arr = JSON.parse(JSON.stringify(prevPT))
+        let sec = arr.find(s => s && s.t === DEZBOT_PT_SEC)
+        if (!sec) {
+          sec = {
+            t: DEZBOT_PT_SEC,
+            mode: 'item',
+            loai: 'kt_sobo',
+            note: 'Dự toán do Dezbot đề xuất — kỹ sư QS kiểm tra lại chi tiết',
+            up: 0,
+            items: [],
+          }
+          arr.push(sec)
+        }
+        if (!Array.isArray(sec.items)) sec.items = []
+        const ptAdded = []
+        ptQueue.forEach(({ it, tid }, idx) => {
+          const sl = Number(it.soLuong) > 0 ? Number(it.soLuong) : 1
+          const dg = Math.max(0, Math.round(Number(it.donGia) || 0))
+          const dvt = it.dvt || 'Gói'
+          const ten = String(it.ten || '').trim()
+          const ptId = 'dz_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6)
+          sec.items.push({ n: ten, dvt, kl: sl, dg, dgnt: 0, ckKH: 0, gc: it.ghiChu || '', _dzId: ptId })
+          ptAdded.push({ tid, kind: 'phanTho', ptId, nhom: '3.1', ten, dvt, soLuong: sl })
+        })
+        const { toasts: ptToasts } = await withToasts(async () => {
+          ptPersist(arr)
+          await projDataFlush_()
+        })
+        const ptErr = ptToasts.find(s => /Chưa lưu được|Mất kết nối|từ chối quyền|\b401\b|\b42501\b/i.test(String(s || '')))
+        if (ptErr) {
+          const sNow = getState()
+          setState({ projData: { ...sNow.projData, phanTho: prevPT } })
+          const msg = String(ptErr)
+          ptQueue.forEach(({ tid }) => {
+            loi.push({ tid, msg })
+            rowErrors[tid] = msg
+          })
+        } else {
+          ptAdded.forEach(x => xong.push(x))
         }
       }
     }
@@ -199,7 +359,7 @@ registerExecutor('boc.thayThe', async t => {
       }
       const node = it.nhomMoi || moi.nhom || String(spNodeCodeOf_(prodB) || prodNode_(prodB, st.node, false) || it.nhomCu || st.node || '')
       const sl = Number(it.soLuongMoi) > 0 ? Number(it.soLuongMoi) : (Number(it.soLuongCu) > 0 ? Number(it.soLuongCu) : 1)
-      const tang = it.tang || ''
+      const tang = resolveProjectFloor(it.tang, st.cur, st.lines, true)
       // Bước 1: THÊM SP B trước (an toàn: lỗi thì không xoá dòng A cũ)
       const { r: added, toasts: addToasts } = await withToasts(() => addProdObj(prodB, { sl, floor: tang, node, noMerge: true }))
       if (!added || !added.lineId) {

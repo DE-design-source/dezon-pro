@@ -5,6 +5,9 @@ import { askDezbot, getDezbotStatus, spellcheckDezbotExcel } from '../api/qsApi'
 import { isAbort } from '../api/http'
 import { getState, useQsStore } from '../state/store'
 import { deleteLines } from '../state/qsGuard'
+import { projDataFlush_ } from '../state/projData'
+import { ptNow, ptPersist } from './phantho/ptActions'
+import { DEZBOT_PT_SEC } from './dezbot/exec_boc'
 import QsIcon, { QS_ICONS } from './common/QsIcon'
 import { qsConfirm, qsToast } from './common/dialogs'
 import DezbotText, { mdPlain } from './DezbotText'
@@ -471,15 +474,47 @@ export default function Dezbot({ open, onToggle, onClose, onResize, onResizingCh
     if (!p || running.current.has(p.id)) return
     const doneRows = Array.isArray((pst[p.id] || {}).xong) ? pst[p.id].xong : []
     const lineIds = doneRows.map(x => x && x.lineId).filter(Boolean)
-    if (!lineIds.length) return
+    const ptIds = doneRows.map(x => x && x.ptId).filter(Boolean)
+    if (!lineIds.length && !ptIds.length) return
     running.current.add(p.id)
     const g = gen.current
     try {
-      const n = await deleteLines(lineIds, { confirm: true })
-      if (n > 0 && g === gen.current) {
+      let removed = 0
+      if (lineIds.length) {
+        const n = await deleteLines(lineIds, { confirm: true })
+        if (!n) return
+        removed += n
+      } else if (ptIds.length) {
+        const ok = await qsConfirm('Gỡ ' + ptIds.length + ' hạng mục Phần thô vừa thêm khỏi dự án?')
+        if (!ok) return
+      }
+      if (ptIds.length) {
+        const ptSet = new Set(ptIds)
+        const curPT = JSON.parse(JSON.stringify(ptNow().phanTho || []))
+        let ptRemoved = 0
+        const nextPT = curPT
+          .map(sec => {
+            if (!sec || !Array.isArray(sec.items)) return sec
+            const kept = sec.items.filter(it => {
+              if (it && it._dzId && ptSet.has(it._dzId)) {
+                ptRemoved++
+                return false
+              }
+              return true
+            })
+            return { ...sec, items: kept }
+          })
+          .filter(sec => !(sec && sec.t === DEZBOT_PT_SEC && Array.isArray(sec.items) && sec.items.length === 0))
+        if (ptRemoved > 0) {
+          ptPersist(nextPT)
+          await projDataFlush_()
+          removed += ptRemoved
+        }
+      }
+      if (removed > 0 && g === gen.current) {
         delete batchDoneRef.current[p.id]
-        setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), undone: true, st: 'huy', msg: 'Đã gỡ ' + n + ' dòng vừa thêm' } }))
-        addAct(g, p, true, 'đã gỡ ' + n + ' dòng của lô vừa thêm')
+        setPst(prev => ({ ...prev, [p.id]: { ...(prev[p.id] || {}), undone: true, st: 'huy', msg: 'Đã gỡ ' + removed + ' dòng / hạng mục vừa thêm' } }))
+        addAct(g, p, true, 'đã gỡ ' + removed + ' dòng / hạng mục của lô vừa thêm')
       }
     } finally {
       running.current.delete(p.id)
