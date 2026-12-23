@@ -28,11 +28,11 @@ export function searchTickets(list, q) {
   return term ? list.filter(t => norm(`#${t.id} ${t.issue || ''} ${t.requester || ''} ${t.requesterUsername || ''} ${t.createdByName || ''} ${t.createdByUsername || ''} ${t.createdByDepartment || ''} ${t.desc || ''}`).includes(term)) : list
 }
 
-/* Tên người tạo để hiển thị + tooltip đầy đủ (tên · username · phòng ban) */
-export const creatorNameOf = t => t.createdByName || t.createdByUsername || ''
+/* Tên người tạo để hiển thị + tooltip đầy đủ (tên · phòng ban) */
+export const creatorNameOf = t => t.createdByName || ''
 export const creatorTitleOf = t => {
-  const name = t.createdByName || t.createdByUsername || 'Không rõ'
-  const extra = [t.createdByUsername && t.createdByUsername !== name ? t.createdByUsername : '', t.createdByDepartment].filter(Boolean).join(' · ')
+  const name = t.createdByName || 'Không rõ'
+  const extra = t.createdByDepartment || ''
   return `Người tạo: ${name}${extra ? ' (' + extra + ')' : ''}`
 }
 /* Người tạo khác người yêu cầu (cần hiện thêm "Tạo bởi ..." ở danh sách / thẻ) */

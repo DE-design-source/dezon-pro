@@ -182,7 +182,7 @@ export default function CreateTicketModal({ open, onClose, onCreate, staff = [] 
             </div>
             <div className="it-fld">
               <span>Người yêu cầu / Người báo</span>
-              <div className="it-ct-me"><b>{meName || '—'}</b>{meUser && <em>{meUser}</em>}</div>
+              <div className="it-ct-me"><b>{meName || '—'}</b>{me?.phongBan && <em>{me.phongBan}</em>}</div>
               <small className="bgr-hint">Chỉ chính chủ tài khoản được tạo yêu cầu.</small>
             </div>
           </div>

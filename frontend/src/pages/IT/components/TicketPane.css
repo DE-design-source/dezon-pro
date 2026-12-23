@@ -88,9 +88,9 @@
 .it-cm-list li.mine > div{border-color:var(--dash-accent-border); background:var(--dash-accent-tint);}
 .it-cm-list .it-av{width:28px; height:28px; font-size:10.5px; border-color:var(--surface);}
 .it-cm-h{display:flex; align-items:baseline; gap:8px; margin-bottom:2px;}
-.it-cm-h b{font-size:12.5px; font-weight:700;}
+.it-cm-h b{font-size:13px; font-weight:700;}
 .it-cm-h span{font-size:11.5px; color:var(--text-muted);}
-.it-cm-body{margin:0; font-size:13px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;}
+.it-cm-body{margin:0; font-size:13.5px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;}
 .it-cm-body a{color:var(--dash-accent); text-decoration:underline;}
 .it-cm-new{display:flex; flex-direction:column; gap:8px;}
 .it-cm-new textarea{width:100%; min-height:64px; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; line-height:1.5; resize:vertical;}
@@ -98,11 +98,11 @@
 .it-cm-ft{display:flex; align-items:center; justify-content:flex-end; gap:10px;}
 .it-cm-ft small{font-size:11.5px; color:var(--text-muted); font-variant-numeric:tabular-nums;}
 .it-cm-err{display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; color:var(--danger);}
-.it-cm-imgs{display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px; margin-top:8px;}
-/* 1 ảnh: hiện lớn nguyên khung (ảnh chụp màn hình đọc được chữ) */
-.it-cm-imgs.one{grid-template-columns:1fr;}
-.it-cm-imgs.one .it-td-img{aspect-ratio:auto; display:flex; justify-content:center;}
-.it-cm-imgs.one .it-td-img img{width:100%; height:auto; max-height:calc(46vh / var(--it-vz, .75)); object-fit:contain;}
+/* Ảnh trong bình luận: luôn là ảnh thu nhỏ trong khung, bấm để xem lớn (không cho ảnh to đè chữ) */
+.it-cm-imgs{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;}
+.it-cm-imgs .it-td-img{flex:none; width:144px; height:108px; aspect-ratio:auto; border-radius:8px;}
+.it-cm-imgs.one .it-td-img{display:block;}
+.it-cm-imgs .it-td-img img{display:block; width:100%; height:100%; object-fit:cover;}
 .it-cm-pend{display:flex; flex-wrap:wrap; gap:8px;}
 .it-cm-pend span{position:relative; width:72px; height:72px; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface-alt);}
 .it-cm-pend img{display:block; width:100%; height:100%; object-fit:cover;}

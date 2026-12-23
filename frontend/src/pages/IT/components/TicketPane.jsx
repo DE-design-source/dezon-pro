@@ -111,7 +111,7 @@ export function TicketGallery({ images, onView }) {
 /* Thông tin yêu cầu IT phía trên bảng xử lý (TicketPane): dòng trạng thái + khối thông tin thu gọn/mở rộng.
    Mặc định mở trên desktop (max-height ~32% vùng nội dung, bên trong tự cuộn), thu gọn trên màn hẹp.
    Bình luận nằm trong khối thông tin, thu gọn mặc định (bấm mở xem / viết như TicketComments).
-   Người tạo (họ tên + username + phòng ban) tách khỏi Người yêu cầu / Người báo. */
+   Người tạo (họ tên + phòng ban) tách khỏi Người yêu cầu / Người báo. */
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
 export default function TicketPane({ ticket: t, onMove, commentRev }) {
   const [view, setView] = useState(-1)
@@ -130,13 +130,9 @@ export default function TicketPane({ ticket: t, onMove, commentRev }) {
   const due = dueInfo(t)
   const fromReport = t.reported || t.source === 'report'
   const statuses = ST_ORDER.filter(k => GROUP[k])
-  const creatorName = t.createdByName || t.createdByUsername || ''
+  const creatorName = t.createdByName || ''
   const creatorDisplay = creatorName || 'Không rõ'
-  const creatorExtra = [
-    t.createdByUsername && t.createdByUsername !== creatorName ? t.createdByUsername : '',
-    t.createdByDepartment,
-  ].filter(Boolean).join(' · ')
-  const reqExtra = t.requesterUsername ? ` (${t.requesterUsername})` : ''
+  const creatorExtra = t.createdByDepartment || ''
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
   const row = (label, value, cls) => <div className="it-td-row"><span>{label}</span><b className={cls}>{value}</b></div>
   const longDesc = desc.length > 220 || desc.split('\n').length > 3
@@ -208,7 +204,7 @@ export default function TicketPane({ ticket: t, onMove, commentRev }) {
             <div className="it-ti-side">
               <div className="it-td-props">
                 {row('Người tạo', <span className="it-ti-creator"><span>{creatorDisplay}{t.mine ? ' (bạn)' : ''}</span>{creatorExtra && <em className="it-ti-meta">{creatorExtra}</em>}</span>)}
-                {row('Người yêu cầu / Người báo', <>{t.requester || '—'}{reqExtra}</>)}
+                {row('Người yêu cầu / Người báo', <>{t.requester || '—'}</>)}
                 {row('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
                 {row('Hạng mục', CATEGORY[categoryOf(t)])}
                 {row('Hạn xử lý', due?.cls ? due.text + ' · ' + t.deadline : t.deadline || 'Chưa đặt', due?.cls)}

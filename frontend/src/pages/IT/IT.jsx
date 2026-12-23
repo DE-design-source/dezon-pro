@@ -311,7 +311,7 @@ export default function IT() {
           backLabel="Danh sách yêu cầu"
           onClose={closeBoard}
           accent="var(--dash-accent)"
-          kicker={`Yêu cầu hỗ trợ #${boardTicket.id} · Tạo bởi ${boardTicket.createdByName || boardTicket.createdByUsername || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
+          kicker={`Yêu cầu hỗ trợ #${boardTicket.id} · Tạo bởi ${boardTicket.createdByName || 'Không rõ'}${canManage ? '' : ' · chỉ xem'}`}
           title={boardTicket.issue}
           itemNoun="công việc"
           codePrefix={`#${boardTicket.id}`}

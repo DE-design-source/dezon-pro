@@ -9,7 +9,7 @@ import { useAccess } from '../../services/accessService'
 import { viewAsPending_ } from '../../pages/QS/state/store'
 import { mediaUrl } from '../../pages/QS/api/files'
 import TicketComments from '../../pages/IT/components/TicketComments'
-import { DescText, TicketImg, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
+import { DescText, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
 import BugAssignee from './BugAssignee'
 import './BugReport.css'
 
@@ -286,8 +286,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   const nav = useNavigate()
   const { me, canPage } = useWorkSession()
   const itPage = canPage('it')                   // vào được trang IT: mới hiện nút "Mở Bảng điều khiển IT"
-  const acctName = (me && (me.hoTen || me.username)) || ''
-  const acctUser = (me && me.username) || ''
+  const acctName = (me && me.hoTen) || ''
   const initTicket = (initial && initial.ticket) || ''
   const [view, setView] = useState('new')       // new | done | mine | assigned | notif
   const [phase, setPhase] = useState('idle')     // idle | capturing | edit
@@ -799,7 +798,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
               </div>
               <div className="bgr-f">
                 <span>Người tạo yêu cầu / Người báo</span>
-                <div className="bgr-me"><b>{acctName || acctUser || '—'}</b>{acctUser && <em>{acctUser}</em>}</div>
+                <div className="bgr-me"><b>{acctName || '—'}</b>{me?.phongBan && <em>{me.phongBan}</em>}</div>
                 <small className="bgr-hint">Chỉ chính chủ tài khoản được gửi báo lỗi (không báo hộ).</small>
               </div>
               <div className="bgr-meta">Trang: {(pageName ? pageName + ' · ' : '') + window.location.pathname}</div>
@@ -818,7 +817,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             <div className="bgr-ok">✓</div>
             <h4>Đã gửi yêu cầu #{sent.id} tới phòng IT</h4>
             <p>{sent.issue}</p>
-            <p className="bgr-done-by">Người tạo / Người báo: {sent.createdByName || acctName}{sent.createdByUsername ? ` (${sent.createdByUsername})` : ''}</p>
+            <p className="bgr-done-by">Người tạo / Người báo: {sent.createdByName || acctName || '—'}</p>
             {warn && <div className="bgr-err">{warn}</div>}
             <Steps t={sent} />
             <div className="bgr-acts c">
@@ -840,24 +839,28 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             {logged && !mine.list.length && !mine.error && <div className="bgr-none">{mine.loading || !mine.loaded ? 'Đang tải…' : 'Bạn chưa gửi lỗi nào.'}</div>}
             {mine.list.map(t => {
               const on = String(t.id) === openMineId
-              const creator = t.createdByName || t.createdByUsername || acctName || 'Bạn'
+              const creator = t.createdByName || acctName || ''
               const requesterDiff = t.requester && t.requester !== creator
               const upd = t.updatedAt ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''
               return (
                 <div key={t.id} className={`bgr-mi-wrap${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
-                  <button type="button" className="bgr-mi bgr-mi-btn" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
-                    onClick={() => setOpenMineId(on ? '' : String(t.id))}>
-                    {t.images?.[0] ? <img src={mediaUrl(t.images[0].url)} alt="" /> : <span className="bgr-noimg">#{t.id}</span>}
-                    <div className="bgr-mt">
-                      <b>#{t.id} · {t.issue}</b>
-                      <small>{t.date} · {PRIO_LABEL[t.priority]}{t.page ? ` · ${t.page}` : ''}</small>
-                      <small>Người tạo: {creator} (bạn){requesterDiff ? ` · Người báo: ${t.requester}` : ''}</small>
-                      <small>Người phụ trách: {t.assignee || 'Chưa giao'}{t.deadline ? ` · Hạn: ${t.deadline}` : ''}{upd ? ` · Cập nhật: ${upd}` : ''}</small>
-                      <Steps t={t} small />
-                    </div>
-                    <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
-                  </button>
-                  {on && <TicketDetail t={t} acctName={acctName} onView={(images, index) => setImgViewer({ images, index })} />}
+                  <div className="bgr-mi bgr-mi-head">
+                    {t.images?.[0]
+                      ? <button type="button" className="bgr-mi-img" title={`Xem ảnh yêu cầu #${t.id}`} aria-label={`Xem ảnh yêu cầu #${t.id}`} onClick={() => setImgViewer({ images: t.images, index: 0 })}><img src={mediaUrl(t.images[0].url)} alt="" /></button>
+                      : <span className="bgr-noimg">#{t.id}</span>}
+                    <button type="button" className="bgr-mi-tog" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
+                      onClick={() => setOpenMineId(on ? '' : String(t.id))}>
+                      <div className="bgr-mt">
+                        <b>#{t.id} · {t.issue}</b>
+                        <small>{t.date} · {PRIO_LABEL[t.priority]}{t.page ? ` · ${t.page}` : ''}</small>
+                        <small>Người tạo: {creator ? `${creator} (bạn)` : 'Bạn'}{requesterDiff ? ` · Người báo: ${t.requester}` : ''}</small>
+                        <small>Người phụ trách: {t.assignee || 'Chưa giao'}{t.deadline ? ` · Hạn: ${t.deadline}` : ''}{upd ? ` · Cập nhật: ${upd}` : ''}</small>
+                        <Steps t={t} small />
+                      </div>
+                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+                    </button>
+                  </div>
+                  {on && <TicketDetail t={t} />}
                 </div>
               )
             })}
@@ -878,20 +881,24 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             )}
             {asg.list.map(t => {
               const on = String(t.id) === openId
-              const creator = t.createdByName || t.createdByUsername || 'không rõ'
+              const creator = t.createdByName || 'không rõ'
               return (
                 <div key={t.id} className={`bgr-mi bgr-asg${on ? ' on' : ''}`} ref={on ? scrollTo : undefined}>
-                  <button type="button" className="bgr-asg-h" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
-                    onClick={() => setOpenId(on ? '' : String(t.id))}>
-                    {t.images?.[0] ? <img src={mediaUrl(t.images[0].url)} alt="" /> : <span className="bgr-noimg">#{t.id}</span>}
-                    <div className="bgr-mt">
-                      <b>#{t.id} · {t.issue}</b>
-                      <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'} · Người tạo: {creator}</small>
-                      <Steps t={t} small />
-                    </div>
-                    <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
-                  </button>
-                  {on && <TicketDetail t={t} acctName={acctName} onView={(images, index) => setImgViewer({ images, index })} />}
+                  <div className="bgr-asg-h">
+                    {t.images?.[0]
+                      ? <button type="button" className="bgr-mi-img" title={`Xem ảnh yêu cầu #${t.id}`} aria-label={`Xem ảnh yêu cầu #${t.id}`} onClick={() => setImgViewer({ images: t.images, index: 0 })}><img src={mediaUrl(t.images[0].url)} alt="" /></button>
+                      : <span className="bgr-noimg">#{t.id}</span>}
+                    <button type="button" className="bgr-mi-tog" aria-expanded={on} title={on ? `Thu gọn yêu cầu #${t.id}` : `Xem chi tiết yêu cầu #${t.id}`}
+                      onClick={() => setOpenId(on ? '' : String(t.id))}>
+                      <div className="bgr-mt">
+                        <b>#{t.id} · {t.issue}</b>
+                        <small>{t.date} · {PRIO_LABEL[t.priority]} · Người báo: {t.requester || 'không rõ'} · Người tạo: {creator}</small>
+                        <Steps t={t} small />
+                      </div>
+                      <span className="bgr-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+                    </button>
+                  </div>
+                  {on && <TicketDetail t={t} />}
                 </div>
               )
             })}
@@ -958,14 +965,14 @@ export function BugChip({ className = '', onBefore, pageName = '' }) {
 }
 
 /* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" khi bung + tab "Được giao cho tôi"): đủ người tạo/người báo,
-   thuộc tính, mô tả, ảnh (bấm mở lightbox), và bình luận + trả lời như trang IT. */
-function TicketDetail({ t, onView, acctName }) {
+   thuộc tính, mô tả, và bình luận + trả lời như trang IT. Ảnh đã gửi chỉ hiện 1 lần ở đầu dòng (bấm để xem lớn). */
+function TicketDetail({ t }) {
   const cat = (TICKET_CATEGORIES.find(c => c[0] === t.category) || [])[1] || ''
   const roles = (t.roles || []).filter(r => r.people && r.people.length)
   const desc = cleanDesc(t).trim()
-  const creator = t.createdByName || t.createdByUsername || acctName || '—'
-  const creatorMeta = [t.createdByUsername, t.createdByDepartment].filter(Boolean).join(' · ')
-  const requester = `${t.requester || '—'}${t.requesterUsername ? ` (${t.requesterUsername})` : ''}`
+  const creator = t.createdByName || 'Không rõ'
+  const creatorMeta = t.createdByDepartment || ''
+  const requester = t.requester || '—'
   const upd = t.updatedAt ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
   return (
     <div className="bgr-det">
@@ -980,15 +987,6 @@ function TicketDetail({ t, onView, acctName }) {
         {upd && <div><dt>Cập nhật</dt><dd>{upd}</dd></div>}
       </dl>
       <div className="bgr-det-d">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
-      {t.images && t.images.length > 0 && (
-        <div className="bgr-det-img">
-          {t.images.map((im, i) => (
-            <button type="button" key={i} className="bgr-det-imgbtn" title={`Xem ảnh ${i + 1} của yêu cầu #${t.id}`} onClick={() => onView && onView(t.images, i)}>
-              <TicketImg src={mediaUrl(im.url)} alt={im.name || ''} lazy />
-            </button>
-          ))}
-        </div>
-      )}
       <TicketComments ticketId={t.id} />
     </div>
   )
