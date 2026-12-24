@@ -1232,9 +1232,9 @@ html[data-theme="dark"] .qs-po-status{background:#3A2E14; color:#F0B45A;}
 /* Dải xanh của hàng tiêu đề cột kéo dài hết khung (qua rãnh thanh cuộn dọc / khoảng hở cuối bảng): nền của khung lưới tô 1 dải
    cùng vị trí, cùng chiều cao hàng tiêu đề (--qs-thl-top / --qs-thl-h do SheetGrid đo); nền không cuộn theo nội dung nên luôn khớp tiêu đề dính */
 .qs-bd-grid{background:linear-gradient(var(--dash-navy-2), var(--dash-navy-2)) 0 var(--qs-thl-top, 0px) / 100% var(--qs-thl-h, 0px) no-repeat, var(--surface);}
-/* Thanh cuộn của bảng: mảnh, chỉ hiện khi rê chuột vào bảng; thanh dọc bắt đầu dưới hàng tiêu đề (ngắn lại, không đè tiêu đề) */
-.qs-page .qs-bd-grid::-webkit-scrollbar{width:6px; height:6px;}
-.qs-page .qs-bd-grid::-webkit-scrollbar-thumb{background:transparent; border-radius:4px;}
+/* Thanh cuộn của bảng: chỉ hiện khi rê chuột vào bảng; thanh ngang dày hơn cho dễ kéo; thanh dọc bắt đầu dưới hàng tiêu đề (ngắn lại, không đè tiêu đề) */
+.qs-page .qs-bd-grid::-webkit-scrollbar{width:6px; height:12px;}
+.qs-page .qs-bd-grid::-webkit-scrollbar-thumb{background:transparent; border-radius:6px;}
 .qs-page .qs-bd-grid:hover::-webkit-scrollbar-thumb{background:#c3cad5;}
 .qs-page .qs-bd-grid:hover::-webkit-scrollbar-thumb:hover{background:#9aa5b5;}
 .qs-page .qs-bd-grid::-webkit-scrollbar-track{background:transparent;}
