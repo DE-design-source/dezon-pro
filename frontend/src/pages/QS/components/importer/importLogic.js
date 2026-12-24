@@ -7,7 +7,7 @@ import { denyQs } from '../../state/qsAccess'
 import { qsToast, qsConfirm, qsAlert } from '../common/dialogs'
 import { chuanNganh_, coSpec_, specNganh_, groupsOfNganh_, flat_, IMP_TRUC, impGon_, giaErr_, CB_NG, ngUI_, ngDB_, hmOfNg_ } from '../../lib/productFields'
 import { tkNum_ } from '../../lib/format'
-import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
+import { varCols_, varRowCo_, varRowLb_, varTrungDong_ } from '../../lib/variants'
 import { nodeName, ctNodeOf_, spNodeCodeOf_, ctCbHm_, CT_CB_NODE, CUA_NG, CUA_NODE } from '../../lib/tree'
 import { impDeny, impHideLabel, impStrip_, impStripProd_ } from '../products/list/spItems'
 import { impGet, impSet, emptyForm_, pendingAdd_, pendUid_, sessionAdd_, waitUploads_, nowIsoClient_, bulkCleared_ } from './importStore'
@@ -105,8 +105,10 @@ export async function tdSave_(specs, setBtn) {
   const ten = String(data['TÊN SẢN PHẨM'] || '').trim(); if (!ten) { toast('Nhập Tên sản phẩm'); return }
   const giaLoi = giaErr_(data); if (giaLoi) { toast(giaLoi); return }
   // biến thể dạng bảng (VariantTable): mỗi dòng có nội dung = 1 sản phẩm
-  const vCols = varCols_(ngIn, SPEC, hmVS), vRows = impDeny('variants') ? [] : (F.varRows || []).filter(varRowCo_)
+  const vCols = varCols_(st.loai === CB_NG ? CB_NG : ngIn, SPEC, hmVS), vRows = impDeny('variants') ? [] : (F.varRows || []).filter(varRowCo_)
   if (vRows.some(r => tkNum_(r.gia) < 0)) { toast('Giá bán lẻ của biến thể không được âm'); return }
+  const maLap = varTrungDong_(vRows, vCols, data['MÃ SẢN PHẨM'], data['MÀU SẮC'])
+  if (maLap) { toast('Biến thể trùng mã "' + maLap + '": mỗi dòng điện định mức cần Mã SP riêng, nếu không sản phẩm lưu sau sẽ đè sản phẩm trước'); return }
   if (laVS) {
     const hmTuDien = !hmVS && String(F.vals['HẠNG MỤC'] || '').trim()   // "Khác — tự điền": không có bộ thông số, bỏ kiểm bắt buộc
     if (!hmVS && !hmTuDien) { toast('Chọn Hạng mục ' + (ngIn === 'son2' ? 'sơn nước' : (st.loai === CB_NG ? 'CB - tủ điện' : ngIn === 'ct' ? 'công tắc - ổ cắm' : (ngIn === 'dl' ? 'điện lạnh' : (ngIn === 'gach' ? 'gạch ốp lát' : (ngIn === CUA_NG ? 'cửa nội thất (Cửa nội thất / Phụ kiện cửa)' : 'thiết bị vệ sinh')))))); return }

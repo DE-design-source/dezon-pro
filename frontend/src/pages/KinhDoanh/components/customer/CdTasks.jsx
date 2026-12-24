@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listTasks, addTask, updateTask, deleteTask, emitLeadChange, useLeadChange } from '../../customerApi'
 import { listStaff } from '../../api'
+import { noDau } from '../../utils'
 import DatePicker from '../../../../components/ui/DatePicker'
 import { Ic, IC_EDIT, IC_X, IC_PLUS, todayIso, fmtDM, daysBetween, peopleOf } from './CdCare'
 import './care.css'
@@ -8,16 +9,20 @@ import './care.css'
 /* Khối "Danh sách Task" của khách hàng: việc cần làm có hạn, người làm, ghi chú; tick = xong (gạch ngang).
    Lưu database (/sales/leads/:id/tasks). Khối AI "Tạo task" báo qua emitLeadChange(..., 'tasks'). */
 
-let staffP = null   // tài khoản công ty (tên hiển thị -> tên đăng nhập), nạp lại mỗi lần mở form task
-const staffMap = () => {
-  if (!staffP) staffP = listStaff().then(list => {
-    const m = {}
-    ;(list || []).forEach(s => { if (s && s.name && s.username) m[String(s.name).trim()] = s.username })
-    return m
-  }, () => { staffP = null; return {} })
+let staffP = null   // tài khoản công ty [{name, username, department}], nạp lại mỗi lần mở form task
+const loadStaff = () => {
+  if (!staffP) staffP = listStaff().then(list => (list || []).filter(s => s && s.name && s.username), e => { staffP = null; throw e })
   return staffP
 }
-const blank = () => ({ title: '', dueDate: '', assignees: [], note: '' })
+const staffMap = () => loadStaff().then(list => {
+  const m = {}
+  list.forEach(s => { m[String(s.name).trim()] = s.username })
+  return m
+}, () => ({}))
+const blank = () => ({ title: '', dueDate: '', assignees: [], users: {}, note: '' })
+const nk = s => noDau(s).replace(/\s+/g, ' ').trim()
+/* tên -> tên đăng nhập của người đã gắn trong task đang sửa */
+const usersOf = t => { const m = {}; (Array.isArray(t.assignees) ? t.assignees : []).forEach(x => { if (x && x.name && x.username) m[x.name] = x.username }); return m }
 const sortTasks = list => list.slice().sort((a, b) => {
   if (!!a.done !== !!b.done) return a.done ? 1 : -1
   const da = a.dueDate || '9999', db = b.dueDate || '9999'
@@ -26,16 +31,50 @@ const sortTasks = list => list.slice().sort((a, b) => {
 const names = t => (Array.isArray(t.assignees) ? t.assignees : []).map(x => (x && typeof x === 'object' ? x.name || x.username : x)).filter(Boolean)
 
 function TaskForm({ init, people, onCancel, onSave }) {
-  const [f, setF] = useState(() => (init ? { title: init.title || '', dueDate: init.dueDate || '', assignees: names(init), note: init.note || '' } : blank()))
+  const [f, setF] = useState(() => (init ? { title: init.title || '', dueDate: init.dueDate || '', assignees: names(init), users: usersOf(init), note: init.note || '' } : blank()))
   const [extra, setExtra] = useState('')
+  const [open, setOpen] = useState(false)   // danh sách gợi ý tài khoản (phiếu IT #127)
+  const [hi, setHi] = useState(0)
+  const [staff, setStaff] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let off = false
+    loadStaff().then(l => { if (!off) setStaff(l) }, () => { if (!off) { setStaff([]); setErr('Không tải được danh sách nhân sự, vẫn gõ tên được.') } })
+    return () => { off = true }
+  }, [])
   const [busy, setBusy] = useState(false)
   const opts = [...new Set(people.concat(f.assignees))]
   const tog = n => setF(x => ({ ...x, assignees: x.assignees.indexOf(n) >= 0 ? x.assignees.filter(y => y !== n) : x.assignees.concat([n]) }))
-  const addExtra = () => { const t = extra.trim(); if (t && f.assignees.indexOf(t) < 0) setF(x => ({ ...x, assignees: x.assignees.concat([t]) })); setExtra('') }
+  /* gõ "@ten" hoặc "ten" (bỏ dấu, theo tên / tên đăng nhập / phòng ban) */
+  const typed = extra.replace(/^\s*@/, '').replace(/\s+/g, ' ').trim(), q = nk(typed)
+  const sug = (staff || []).filter(s => f.assignees.indexOf(String(s.name).trim()) < 0 && (!q || nk(s.name + ' ' + s.username + ' ' + (s.department || '')).indexOf(q) >= 0))
+  const exact = q ? sug.find(s => nk(s.name) === q || nk(s.username) === q) : null
+  const free = !!q && !exact
+  const them = (x, s) => {
+    const n = s ? String(s.name).trim() : typed
+    if (!n || x.assignees.indexOf(n) >= 0) return x
+    return { ...x, assignees: x.assignees.concat([n]), users: s ? { ...x.users, [n]: s.username } : x.users }
+  }
+  const pick = s => { setF(x => them(x, s)); setExtra(''); setHi(0); setErr('') }
+  const onKey = e => {
+    if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); return }
+    const n = sug.length + (free ? 1 : 0)
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); setOpen(true); setHi(h => (h + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) }
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      if (!open) { setOpen(true); return }
+      if (exact) pick(exact); else if (hi < sug.length) pick(sug[hi]); else if (free) pick(null)
+    }
+  }
   const save = async () => {
     if (!f.title.trim() || busy) return
+    let g = f
+    if (q) {   // còn chữ trong ô mà chưa chọn: khớp đúng 1 tài khoản hoặc không khớp ai thì nhận, còn lại hỏi chọn
+      if (!exact && sug.length) { setErr('Chọn người trong danh sách gợi ý cho "' + typed + '", hoặc xoá chữ trong ô.'); setOpen(true); return }
+      g = them(f, exact || null); setF(g); setExtra('')
+    }
     setBusy(true)
-    try { await onSave({ ...f, title: f.title.trim(), note: f.note.trim() }) } finally { setBusy(false) }
+    try { await onSave({ ...g, title: g.title.trim(), note: g.note.trim() }) } finally { setBusy(false) }
   }
   return (
     <div className="cd-task-form" data-cd-busy="1" onKeyDown={e => { if (e.key === 'Escape' && !document.querySelector('[role=dialog]')) { e.preventDefault(); e.stopPropagation(); onCancel() } }}>
@@ -49,8 +88,22 @@ function TaskForm({ init, people, onCancel, onSave }) {
         <span className="cd-task-lbl">Người làm</span>
         <div className="cd-task-ppl">
           {opts.map(n => <button key={n} type="button" className={f.assignees.indexOf(n) >= 0 ? 'on' : ''} aria-pressed={f.assignees.indexOf(n) >= 0} onClick={() => tog(n)}>{n}</button>)}
-          <input value={extra} placeholder="+ Tên khác" aria-label="Thêm người làm"
-            onChange={e => setExtra(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addExtra() } }} onBlur={addExtra} />
+          <input value={extra} placeholder="@ Gắn tên" aria-label="Gắn tên người làm" role="combobox" aria-expanded={open} autoComplete="off"
+            onChange={e => { setExtra(e.target.value); setOpen(true); setHi(0); setErr('') }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKey} />
+          {open && (
+            <div className="cd-task-sug" role="listbox" aria-label="Nhân sự" onMouseDown={e => e.preventDefault()}>
+              {!staff && <em>Đang tải nhân sự…</em>}
+              {staff && !sug.length && !free && <em>Đã gắn hết nhân sự</em>}
+              {sug.map((s, i) => (
+                <div key={s.username} role="option" aria-selected={hi === i} className={hi === i ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => pick(s)}>
+                  <b>{s.name}</b><span>{[s.department, '@' + s.username].filter(Boolean).join(' · ')}</span>
+                </div>
+              ))}
+              {free && <div role="option" aria-selected={hi === sug.length} className={hi === sug.length ? 'on' : ''} onMouseEnter={() => setHi(sug.length)} onClick={() => pick(null)}>
+                <b>Thêm "{typed}"</b><span>chưa có tài khoản, không nhận thông báo</span></div>}
+            </div>
+          )}
+          {err && <div className="cd-task-err" role="alert">{err}</div>}
         </div>
       </div>
       <input className="cd-task-in sm" value={f.note} placeholder="Ghi chú (VD: Sau buổi hẹn 24/11)" aria-label="Ghi chú task" onChange={e => setF({ ...f, note: e.target.value })} />
@@ -76,7 +129,7 @@ export default function CdTasks({ lead, me, people, readOnly }) {
   }, [leadId])
   useEffect(() => { setTasks([]); setLoaded(false); setEdit(null); load() }, [load])
   // mở form task -> nạp lại tài khoản (họ tên có thể vừa đổi ở Cài đặt > Tài khoản)
-  useEffect(() => { if (edit) { staffP = null; staffMap() } }, [edit])
+  useEffect(() => { if (edit) { staffP = null } }, [edit])
   // sự kiện do chính khối này phát (đã tự tải lại) thì bỏ qua, tránh GET 2 lần; sự kiện từ khối khác (AI "Tạo task") vẫn tải lại
   const selfEmit = useRef(false)
   useLeadChange(leadId, ['tasks'], () => { if (!selfEmit.current) load() })
@@ -92,7 +145,7 @@ export default function CdTasks({ lead, me, people, readOnly }) {
   const fail = e => { alert('Không lưu được task: ' + ((e && e.message) || e)); load() }
   const toBody = async f => {
     const m = await staffMap()
-    return { title: f.title, dueDate: f.dueDate || '', note: f.note || '', assignees: f.assignees.map(n => ({ name: n, username: m[n] || '' })) }
+    return { title: f.title, dueDate: f.dueDate || '', note: f.note || '', assignees: f.assignees.map(n => ({ name: n, username: (f.users || {})[n] || m[n] || '' })) }
   }
   const save = async (f, t) => {
     try {

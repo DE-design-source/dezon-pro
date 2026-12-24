@@ -660,6 +660,31 @@ func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *
 	if out == nil {
 		return
 	}
+	ten := jsval.Str(out.Val("ten_khach"))
+	s.notifyAdded(ctx, a, old, out, out.Val("id"), "kd_assign", "Bạn được giao phụ trách khách hàng", func(who string) string {
+		if who == "" {
+			return "Khách hàng \"" + ten + "\""
+		}
+		return who + " giao bạn phụ trách khách hàng \"" + ten + "\""
+	})
+}
+
+// notifyTask: như notifyAssigned cho người làm VỪA được gắn vào task (kind "kd_task", refId = id khách; phiếu IT #127).
+func (s *Service) notifyTask(ctx context.Context, a *actor.Actor, lead, old, out *omap.Map) {
+	if lead == nil || out == nil {
+		return
+	}
+	viec := "\"" + jsval.Str(out.Val("tieu_de")) + "\" của khách hàng \"" + jsval.Str(lead.Val("ten_khach")) + "\""
+	s.notifyAdded(ctx, a, old, out, lead.Val("id"), "kd_task", "Bạn được giao task", func(who string) string {
+		if who == "" {
+			return "Task " + viec
+		}
+		return who + " giao bạn task " + viec
+	})
+}
+
+// notifyAdded: phần chung của notifyAssigned / notifyTask: tài khoản có trong phu_trach của out mà chưa có trong old.
+func (s *Service) notifyAdded(ctx context.Context, a *actor.Actor, old, out *omap.Map, leadID any, kind, title string, body func(who string) string) {
 	had := map[string]bool{}
 	for _, u := range assigneeUsernames(old) {
 		had[u] = true
@@ -689,7 +714,7 @@ func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *
 	}
 	for _, u := range added {
 		if id, ok := ids[u]; ok && jsval.Truthy(id) {
-			if err := s.addLeadToUserScope(ctx, jsval.Str(id), out.Val("id"), by); err != nil {
+			if err := s.addLeadToUserScope(ctx, jsval.Str(id), leadID, by); err != nil {
 				logger.Error("sales", "thêm khách vào phạm vi người phụ trách lỗi:", err.Error())
 			}
 		}
@@ -708,17 +733,12 @@ func (s *Service) notifyAssigned(ctx context.Context, a *actor.Actor, old, out *
 			}
 		}
 	}
-	ten := jsval.Str(out.Val("ten_khach"))
 	for _, u := range added {
 		id, ok := ids[u]
 		if !ok {
 			continue // tài khoản đã khoá / không thuộc công ty
 		}
-		body := "Khách hàng \"" + ten + "\""
-		if who != "" {
-			body = who + " giao bạn phụ trách khách hàng \"" + ten + "\""
-		}
-		s.notifier.Notify(ctx, id, "kd_assign", "Bạn được giao phụ trách khách hàng", body, jsval.Str(out.Val("id")))
+		s.notifier.Notify(ctx, id, kind, title, body(who), jsval.Str(leadID))
 	}
 }
 

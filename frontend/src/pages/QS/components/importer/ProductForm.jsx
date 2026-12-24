@@ -3,7 +3,7 @@ import QsIcon from '../common/QsIcon'
 import StatusView from '../common/StatusView'
 import { useQs } from '../../state/QsData'
 import { useQsStore } from '../../state/store'
-import { coSpec_, ngUI_, giaErr_ } from '../../lib/productFields'
+import { coSpec_, ngUI_, giaErr_, CB_NG } from '../../lib/productFields'
 import { money } from '../../lib/format'
 import { mediaUrl } from '../../api/files'
 import ImgUpBlock from './ImgUpBlock'
@@ -15,7 +15,7 @@ import { useImp, impForm } from './importStore'
 import GhiPicker from './GhiPicker'
 import { impGroups_, vsApply_, dbCalcDaiLy_, tdSave_, ngSp_ } from './importLogic'
 import VariantTable from '../common/VariantTable'
-import { varCols_ } from '../../lib/variants'
+import { varCols_, LB_DONG } from '../../lib/variants'
 import { useSpItems, impDeny, impHideLabel, impHideDl } from '../products/list/spItems'
 import { pendingEditCancel_, impCbAdd_, impCbDel_, impCbSL_, impCbSearch_, cbLbl_, cbPend_ } from './importActions'
 
@@ -101,7 +101,7 @@ function DbField({ f, idx, vals, vs, goiY, maCo }) {
     )
   }
   return (
-    <div className={'qsi-field' + (type === 'doc' ? ' qsi-docfield' : '')}>
+    <div className={'qsi-field' + (type === 'doc' ? ' qsi-docfield' : '')} data-tour={'f:' + lark}>
       <label>{isVs && vs.SPEC ? vs.SPEC.METRIC[lark][1] : label}{req ? <Star /> : null}</label>
       {inner}
     </div>
@@ -164,9 +164,10 @@ function ComboCard({ form, loai, specs }) {
 
 /* Biến thể: bảng mỗi dòng 1 biến thể (VariantTable) - trục theo ngành, Mã / Giá / Ảnh riêng; ô trống = theo giá trị chung ở trên */
 function VarCard({ form, loai, vs }) {
-  const cols = varCols_(ngSp_(loai), vs && vs.SPEC, vs && vs.hm)
+  const cols = varCols_(loai === CB_NG ? CB_NG : ngSp_(loai), vs && vs.SPEC, vs && vs.hm)
   return (
     <DbCard title="Biến thể (tuỳ chọn)" ic="sliders" note="Mỗi dòng = 1 sản phẩm (cùng tên, thông số chung ở trên). Ô để trống dùng giá trị chung; mỗi biến thể có Mã, Giá, Ảnh riêng.">
+      {cols.some(c => c.lb === LB_DONG) && <p className="qsi-dbnote">Mỗi dòng điện định mức (6A, 10A, 16A, 20A, 25A…) là 1 dòng, cần Mã SP riêng.</p>}
       <VariantTable cols={cols} rows={form.varRows || []} onChange={fn => impForm(F => ({ varRows: fn(F.varRows || []) }))}
         maGoc={form.vals['MÃ SẢN PHẨM'] || ''} giaGoc={form.vals['GIÁ BÁN LẺ'] || ''} noGia={impDeny('giaBanLe')} />
     </DbCard>

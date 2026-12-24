@@ -7,6 +7,8 @@ import ProductForm from './ProductForm'
 import RecentPanel from './RecentPanel'
 import ImportStats from './ImportStats'
 import ImportPt from './pt/index'
+import ImportTour from './ImportTour'
+import QsIcon from '../common/QsIcon'
 import { useImp, impGet } from './importStore'
 import { impSetLoai_ } from './importActions'
 import { useSpItems, impDeny } from '../products/list/spItems'
@@ -22,6 +24,7 @@ function Stat({ label, val }) {
 export default function ImportTab() {
   const { congTac } = useQs()
   useSpItems()
+  const [tour, setTour] = useState(false)   // hướng dẫn nhập từng bước (phiếu IT #126)
   const noStats = impDeny('stats')   // mục nhỏ của quyền: Số liệu nhập
   const loai = useImp(s => s.loai)
   const [specs, setSpecs] = useState(specsNow)
@@ -98,7 +101,10 @@ export default function ImportTab() {
               <Stat label="Chưa duyệt" val={kpi.n - kpi.nDuyet} />
               <Stat label="Thương hiệu" val={kpi.nBrand} />
             </>}
+            <button type="button" className="qsi-btn qsi-sm qsi-tour-open" aria-pressed={tour} onClick={() => setTour(t => !t)}
+              title="Chỉ từng ô cần nhập theo ngành hàng và hạng mục đang chọn"><QsIcon name="bulb" size={14} /> Hướng dẫn nhập</button>
           </div>
+          {tour && <ImportTour specs={specs} onClose={() => setTour(false)} />}
           <div className={'qsi-layout' + (gon ? ' gon' : '')} ref={layRef}>
             {/* panel "Sản phẩm vừa nhập" bên trái, rộng bằng cột trái của các tab khác (Bóc tách / Danh sách SP: 440px, màn <= 1280px: 340px) */}
             <div className="qsi-left">

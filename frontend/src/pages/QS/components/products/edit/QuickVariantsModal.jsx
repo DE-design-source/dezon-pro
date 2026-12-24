@@ -8,7 +8,7 @@ import { MrootPortal } from '../../common/Mroot'
 import { qsToast } from '../../common/dialogs'
 import { imgSrc1_, btItem_, chuQuyen_ } from './editModel'
 import VariantTable from '../../common/VariantTable'
-import { varCols_, varRow_, varRowCo_ } from '../../../lib/variants'
+import { varCols_, varRow_, varRowCo_, varTrungDong_ } from '../../../lib/variants'
 import { useSpItems, spHideCol, spLockCol } from '../list/spItems'
 import { spSon2_ } from '../../../lib/catalogFilters'
 import './productEdit.css'
@@ -41,6 +41,8 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
     if (rows.some(r => String(r.anh || '').indexOf('data:') === 0)) return setErr('Đợi ảnh biến thể tải lên xong rồi bấm lại.')
     const ds = rows.filter(r => varRowCo_({ ...r, ma: String(r.ma || '').trim() === p.ma ? '' : r.ma }))   // dòng chỉ có mã gốc = chưa nhập gì
     if (!ds.length) return setErr('Nhập ít nhất 1 biến thể.')
+    const maLap = varTrungDong_(ds, cols, p.ma, p.mauSac)
+    if (maLap) return setErr('Trùng mã "' + maLap + '": mỗi dòng điện định mức cần Mã SP riêng.')
     const { SP_COL2LABEL_ } = dbLabelMaps_(specs)
     const goc = {}
     Object.keys(raw).forEach(col => { const lb = SP_COL2LABEL_[col]; if (lb && col !== 'gia_dai_ly' && !chu.an(col) && !(COT_GIA[col] && (spLockCol(col) || chu.khoa(col)))) goc[lb] = raw[col] })
@@ -66,7 +68,7 @@ export default function QuickVariantsModal({ product, specs, onClose, onDone }) 
       const nh = [d['MÃ SẢN PHẨM']].concat(cols.map(c => (r.v || {})[c.lb])).filter(x => String(x || '').trim()).join(' · ')
       if (co[kk] || trongDs[kk]) trung.push(nh); else { trongDs[kk] = 1; tao.push(d) }
     })
-    if (!tao.length) return setErr('Đã có sản phẩm trùng mã + màu + kích thước: ' + trung.join('; ') + '. Biến thể khác bề mặt cần mã riêng (VD GJ8B).')
+    if (!tao.length) return setErr('Đã có sản phẩm trùng mã + màu + kích thước: ' + trung.join('; ') + '. Biến thể khác bề mặt / dòng điện cần mã riêng (VD GJ8B).')
     setErr('')
     let ok = 0, khacMa = false
     const loi = [], moiIds = []

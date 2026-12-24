@@ -1,6 +1,6 @@
 # Roadmap QS Pro
 
-> **Cập nhật:** 2026-12-16 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
+> **Cập nhật:** 2026-12-24 · **Phiên bản mới nhất:** 1.0.0 (số cuối của `package.json` trước khi gỡ app Node; chưa có changelog)
 >
 > **Backlog từ 2026-10-15:** mục 2.1 làm trên server Go (`backend/`) + module QS React (`frontend/src/pages/QS`). Mục "cần chốt nghiệp vụ" được
 > chọn phương án hợp lý nhất từ mã + quy trình QT, giả định ghi ngay trong dòng của mục đó (chủ sản phẩm có thể đổi).
@@ -107,6 +107,7 @@
 | [N58](#n58) | Trang riêng cho khách mua hàng (Người dùng cuối) | ⬜ | [N58](#n58) |
 | [N59](#n59) | Quản lý đơn hàng cho tài khoản nhà cung cấp: trạng thái đơn, thanh toán, công nợ (phiếu IT #116, #117) | 🟡 | [N59](#n59): thử trên app, deploy, tồn kho |
 | [N60](#n60) | Tài khoản nhà cung cấp tự duyệt sản phẩm của mình; Danh sách dự án của NCC + Dự án đề xuất + dự án NCC tạo chờ Dezon duyệt (phiếu IT #114, #118) | 🟡 | [N60](#n60): thử trên app, deploy |
+| [N69](#xong-n69) | Hướng dẫn nhập dữ liệu từng bước ở QS ▸ Nhập dữ liệu (phiếu IT #126) | ✅ | - |
 | [N6](#xong-n6) | Kinh doanh, Quản lý thiết kế, Quản lý dự án chạy dữ liệu thật (API Go + PostgreSQL), liên kết với nhau | 🟡 | [N6](#n6): thử trên dữ liệu thật, phần còn dữ liệu mẫu |
 | [N8](#xong-n8) | Chat realtime MVP: đăng nhập số điện thoại + OTP, danh bạ, kết bạn, chat 1-1 / nhóm, đã gửi / đã nhận / đã xem, online, đang soạn tin, push | 🟡 | [N8](#n8): thấy thông báo push trên Chrome thường, người dùng thử, triển khai production; [N8.1](#n8-1) SMS thật, [N8.2](#n8-2) FCM / APNs, [N8.3](#n8-3) giai đoạn 2-3 (giai đoạn 2 đã code: tệp, trả lời / chuyển tiếp / thu hồi / sửa, reaction, tìm kiếm, đa thiết bị + QR - còn thử trên trình duyệt; còn gọi, E2E), [N8.4](#n8-4) đăng nhập / kết bạn bằng email, [N8.5](#n8-5) chat nhóm nâng cao (đã code, còn thử trên trình duyệt) |
 
@@ -227,7 +228,7 @@
 ## 4. Cách thêm tính năng
 
 - Việc thuộc module có sẵn → mục 2.1, mã `M<số module>.<số thứ tự>` (số kế tiếp trong module đó), anchor `m<module>-<số>`.
-- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N61`), anchor `n<số>`; dùng xong thì tăng số ở đây.
+- Tính năng mới ngoài các module trên → mục 2.2, mã N tiếp theo (`hiện tại: N70`; N61-N68 đã dùng ở nhánh src_N), anchor `n<số>`; dùng xong thì tăng số ở đây.
 - Cần tài khoản / khoá bên thứ ba → mục 2.3. Hạng mục lớn cần làm riêng một đợt → mục 2.4.
 - Quy tắc cập nhật đầy đủ: `.claude/rules/docs/roadmap-sync.md`.
 
@@ -495,6 +496,8 @@
 - Lưu vào danh mục kèm ghi danh vào dự án; dòng lỗi ở lại kèm lý do
 - Lưu một dòng bóc tách thành sản phẩm mới trong danh mục
 - Phiếu IT #110 (2026-12-09, local, chưa deploy): ô Sản phẩm đi kèm (combo) gợi ý cả sản phẩm Chưa duyệt và dòng Chờ lưu (có nhãn); bấm Thêm sản phẩm thì lưu kèm dòng chờ được chọn rồi gắn combo bằng id thật
+- Biến thể theo dòng điện định mức cho CB (phiếu IT #125, 2026-12-24): bảng Biến thể ở Nhập dữ liệu và hộp thêm biến thể nhanh có cột "Dòng điện định mức" kèm gợi ý 6A đến 250A cho Thiết bị đóng cắt; vỏ tủ điện chỉ có Màu sắc. Mỗi dòng điện phải có Mã SP riêng (trùng mã + màu thì chặn, vì máy chủ nhận ra sản phẩm theo mã)
+- Hướng dẫn nhập từng bước (N69, phiếu IT #126, 2026-12-24): nút "Hướng dẫn nhập" ở Nhập dữ liệu, xem [N69](#xong-n69)
 
 <a id="xong-12"></a>
 #### M12 - Tệp & ảnh
@@ -689,6 +692,11 @@
 - Kiểm 2026-10-22 trên trình duyệt với API giả (Playwright, không đụng database): bố cục khớp bản phác ở 1536px, mở Dezbot không tràn, giao diện tối, Phần thô 3.1, các menu thả xuống; `vite build` đạt
 - Phần còn lại (sắp lại các tab khác theo cột thẻ trái, thử trên dữ liệu thật) bỏ khỏi backlog theo yêu cầu người dùng (2026-10-24)
 
+<a id="xong-n69"></a>
+#### N69. Hướng dẫn nhập dữ liệu từng bước
+
+- Nút "Hướng dẫn nhập" chỉ lần lượt từng ô cần nhập theo ngành hàng + hạng mục đang chọn (ô bắt buộc từng bước, ô không bắt buộc gom theo khối), có ví dụ, đếm ô bắt buộc còn thiếu, tự nhận ô đã điền, nhập thẳng vào ô thật; các bước sinh từ thông số ngành (`importer/tourSteps.js`), không gọi AI trả phí. Chưa có cho ngành Phần thô (2026-12-24)
+
 <a id="xong-n6"></a>
 #### N6 - Kinh doanh, Quản lý thiết kế, Quản lý dự án chạy dữ liệu thật
 
@@ -709,6 +717,7 @@
 - Test Go: quyền, kiểm dữ liệu vào, cách ly công ty trên PostgreSQL thật (`TestCachLyCongTyDB`, `TestDuAnTrienKhaiDB`); thử trên trình duyệt ở máy phát triển 2026-10-28
 - Triển khai VPS dezon.tech 2026-10-28 (`deploy.sh --no-pull`, sao lưu `qspro-20261028-105708.dump` trước migration 0015-0016); kiểm từ Internet: `/healthz`, `/kinh-doanh`, `/quan-ly-thiet-ke`, `/du-an` trả 200, API mới trả 401 khi chưa đăng nhập, dữ liệu cũ giữ nguyên (3 công ty, 32 dự án)
 - 🟡 phần còn lại ở 2.2
+- Gắn tên người làm trong Danh sách Task của khách hàng (phiếu IT #127, 2026-12-24): gõ "@tên" ra danh sách tài khoản công ty (bỏ dấu, tìm cả tên đăng nhập, phòng ban), chọn bằng chuột / bàn phím, vẫn thêm được tên ngoài; người vừa được gắn nhận thông báo `kd_task`, bấm vào mở đúng khách
 
 <a id="xong-n13"></a>
 #### N13 - Ngành Gạch ốp lát (đề mục 3.2.4)

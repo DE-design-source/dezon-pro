@@ -376,7 +376,8 @@ func (s *Service) AddTask(ctx context.Context, a *actor.Actor, id float64, body 
 	if err := s.leadVisible(ctx, a, id); err != nil {
 		return nil, err
 	}
-	if _, err := s.leadOr404(ctx, id); err != nil {
+	lead, err := s.leadOr404(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	if !body.Has("title") {
@@ -396,6 +397,7 @@ func (s *Service) AddTask(ctx context.Context, a *actor.Actor, id float64, body 
 	if err != nil {
 		return nil, err
 	}
+	s.notifyTask(ctx, a, lead, nil, out)
 	return taskOut(out), nil
 }
 
@@ -438,12 +440,18 @@ func (s *Service) UpdateTask(ctx context.Context, a *actor.Actor, taskID float64
 		patch.Delete("ngay_xong")
 	}
 	patch.Set("cap_nhat", now)
+	truoc := omap.Of("phu_trach", old.Val("phu_trach")) // người làm trước khi lưu, để chỉ báo người vừa gắn
 	out, err := s.repo.UpdateTask(ctx, taskID, patch)
 	if err != nil {
 		return nil, err
 	}
 	if out == nil {
 		return nil, apperr.NotFound("Không tìm thấy task")
+	}
+	if patch.Has("phu_trach") {
+		if lead, err := s.leadOr404(ctx, old.Val("khach_hang_id")); err == nil {
+			s.notifyTask(ctx, a, lead, truoc, out)
+		}
 	}
 	return taskOut(out), nil
 }

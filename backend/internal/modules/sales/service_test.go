@@ -680,3 +680,40 @@ func TestNotifyAssigned(t *testing.T) {
 		t.Errorf("không đổi người phụ trách mà vẫn báo: %v", n.got)
 	}
 }
+
+// Phiếu IT #127: gắn người làm vào task thì báo đúng tài khoản vừa được gắn; sửa task không đổi người thì không báo lại;
+// người gõ tay (không username) và tài khoản ngoài công ty bị bỏ qua.
+func TestNotifyTask(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 7.0, "username", "tuannguyen", "ho_ten", "Tuấn Nguyễn", "role", "staff", "perms", "kinhdoanh"),
+		omap.Of("id", 8.0, "username", "mai", "ho_ten", "sao mai", "role", "staff", "perms", ""),
+	}
+	n := &fakeNotifier{}
+	s := newSvc(f, "")
+	s.notifier = n
+	ctx, a := ctxAs("admin", "ct-1")
+	id := newLead(t, s, ctx, omap.Of("name", "Khách A"))
+	n.got = nil
+	tuan := omap.Of("name", "Tuấn Nguyễn", "username", "tuannguyen")
+	r, err := s.AddTask(ctx, a, id, omap.Of("title", "Báo giá", "assignees",
+		[]any{tuan, omap.Of("name", "Gõ tay"), omap.Of("name", "Người lạ", "username", "nguoila")}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(n.got, ","), `7|kd_task|an giao bạn task "Báo giá" của khách hàng "Khách A"|1`; got != want {
+		t.Errorf("thêm: %v, mong %v", got, want)
+	}
+	tid := r.(*omap.Map).Val("id").(float64)
+	n.got = nil
+	if _, err := s.UpdateTask(ctx, a, tid, omap.Of("assignees", []any{tuan, omap.Of("name", "sao mai", "username", "mai")})); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(n.got, ","), `8|kd_task|an giao bạn task "Báo giá" của khách hàng "Khách A"|1`; got != want {
+		t.Errorf("sửa: %v, mong %v", got, want)
+	}
+	n.got = nil
+	if _, err := s.UpdateTask(ctx, a, tid, omap.Of("done", true)); err != nil || len(n.got) != 0 {
+		t.Errorf("tick xong không được báo lại: %v %v", n.got, err)
+	}
+}

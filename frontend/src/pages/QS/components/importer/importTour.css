@@ -1,0 +1,20 @@
+/* Hướng dẫn nhập từng bước (ImportTour.jsx, phiếu IT #126). Lớp phủ chỉ để nhìn, không chặn chuột. */
+.qsi-tour-open{margin-left:auto;}
+.qsi-tour-open[aria-pressed="true"]{background:var(--dash-accent-tint); border-color:var(--dash-accent-border); color:var(--dash-accent);}
+.qsi-tour-probe{position:fixed; left:0; top:0; width:100px; height:0; pointer-events:none; visibility:hidden;}
+.qsi-tour-box{position:fixed; z-index:84; border:2px solid var(--dash-accent); border-radius:12px; box-shadow:0 0 0 9999px rgba(15,23,42,.45); pointer-events:none;}
+.qsi-tour-pop{position:fixed; z-index:85; width:400px; max-width:calc(92vw / var(--qs-vz, .75)); padding:14px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); box-shadow:0 14px 40px rgba(15,23,42,.14);}
+.qsi-tour-h{display:flex; align-items:center; gap:10px; font-size:11.5px; font-weight:600; color:var(--text-muted);}
+.qsi-tour-h .thieu{color:var(--finance);}
+.qsi-tour-h .du{color:var(--success);}
+.qsi-tour-h button{display:inline-flex; margin-left:auto; padding:4px; border:0; border-radius:8px; background:none; color:var(--text-muted); cursor:pointer;}
+.qsi-tour-h button:hover{background:var(--surface-alt); color:var(--text);}
+.qsi-tour-bar{height:4px; margin:8px 0 12px; border-radius:99px; background:var(--surface-alt); overflow:hidden;}
+.qsi-tour-bar i{display:block; height:100%; background:var(--dash-accent);}
+.qsi-tour-t{display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14.5px; font-weight:700;}
+.qsi-tour-t em{display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-style:normal; font-weight:600; color:var(--success);}
+.qsi-tour-pop p{margin:6px 0 0; font-size:13px; overflow-wrap:anywhere;}
+.qsi-tour-pop p.vd{color:var(--dash-accent);}
+.qsi-tour-pop p.ds{max-height:120px; overflow-y:auto; font-size:12px; color:var(--text-muted);}
+.qsi-tour-pop p.ds button{margin:0 6px 4px 0; padding:2px 8px; border:1px solid var(--border); border-radius:99px; background:none; font-family:inherit; font-size:12px; color:var(--dash-accent); cursor:pointer;}
+.qsi-tour-f{display:flex; justify-content:space-between; gap:8px; margin-top:14px;}

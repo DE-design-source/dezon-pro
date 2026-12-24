@@ -216,6 +216,14 @@ html[data-theme="dark"] .cd-cc, html[data-theme="dark"] .cd-cmem-pop{ --cc-navy-
 .cd-task-ppl button.on{border-color:var(--cc-or); color:var(--cc-or); background:var(--cc-or-tint);}
 .cd-task-ppl input{width:110px; font:inherit; font-size:12px; padding:4px 9px; border-radius:99px; border:1px dashed var(--cc-btnline); background:none; color:var(--cc-ink); outline:none;}
 .cd-task-ppl input:focus{border-style:solid; border-color:var(--cc-or);}
+/* gợi ý tài khoản khi gắn tên người làm (phiếu IT #127) */
+.cd-task-sug{flex-basis:100%; max-height:190px; overflow-y:auto; border:1px solid var(--cc-line); border-radius:10px; background:var(--cc-card); padding:4px;}
+.cd-task-sug > div{display:flex; flex-direction:column; padding:6px 8px; border-radius:8px; cursor:pointer;}
+.cd-task-sug > div.on{background:var(--cc-or-tint);}
+.cd-task-sug b{font-size:12.5px; font-weight:600; color:var(--cc-ink); overflow-wrap:anywhere;}
+.cd-task-sug span, .cd-task-sug em{font-size:11px; font-style:normal; color:var(--cc-muted); overflow-wrap:anywhere;}
+.cd-task-sug em{display:block; padding:6px 8px;}
+.cd-task-err{flex-basis:100%; font-size:12px; color:var(--cc-red);}
 
 @media (max-width:520px){
   .cd-cc{padding:14px;}
