@@ -113,6 +113,25 @@ function nccDien_(products, headers) {
     if (ds.length && headers.indexOf(lb) < 0) headers.push(lb)
   })
 }
+/* Đọc file (máy chủ) + tự nhận ngành theo cột HẠNG MỤC khi chưa biết ngành (nganh = ''); dùng chung với Dezbot (dezbot/productEntry.js).
+   Trả {res, nganh, doan}: doan = [ngành, spec, tên IN HOA, tên] khi tự nhận ra, null khi không */
+export async function impDoc_(b64, ext, nganh, specs) {
+  let res = await api.importParse(b64, ext, nganh ? ngDB_(nganh) : '')
+  if (nganh || !specs || !specs.VS_SPEC) return { res, nganh, doan: null }
+  // File vệ sinh / sơn nước / công tắc mà ô Ngành hàng đang để Thiết bị đèn -> tự nhận theo cột HẠNG MỤC
+  const ps = res.products || [], hmRaw = p => (p._raw || {})['HẠNG MỤC'] || p.hangMuc
+  // file mẫu sơn cũ (không có cột phân khúc / định mức) hay mới đều là ngành Sơn nước (son2)
+  // CB - tủ điện xét trước ct: hạng mục ct thuộc nhóm CB
+  const CB = specs.CT_SPEC ? { chuanHM: h => { const x = specs.CT_SPEC.chuanHM(h); return x && ctCbHm_(x) ? x : '' } } : null
+  const doan = [['vs', specs.VS_SPEC, 'THIẾT BỊ VỆ SINH', 'Thiết bị vệ sinh'], ['son2', specNganh_('son2', specs), 'SƠN NƯỚC', 'Sơn nước'], [CB_NG, CB, 'CB - TỦ ĐIỆN', 'CB - tủ điện'], ['ct', specs.CT_SPEC, 'CÔNG TẮC - Ổ CẮM', 'Công tắc - ổ cắm'], ['dl', specs.DL_SPEC, 'ĐIỆN LẠNH', 'Điện lạnh'], ['gach', specs.GACH_SPEC, 'GẠCH ỐP LÁT', 'Gạch ốp lát'], [CUA_NG, specs.CUA_SPEC, 'CỬA NỘI THẤT', 'Cửa nội thất']]
+    .filter(x => x[1] && ps.length && ps.filter(p => x[1].chuanHM(hmRaw(p)) || (x[1].laChung && x[1].laChung(hmRaw(p)))).length * 2 >= ps.length)[0]
+  if (!doan) return { res, nganh, doan: null }
+  // file cửa nội thất (mẫu An Cường): 2 sheet (cửa / phụ kiện cửa), tiêu đề "Mã SKU", "Link Catalogue"..., dòng "VD:" dưới tiêu đề
+  // -> đọc lại theo ngành cua: máy chủ đọc MỌI sheet, đổi tiêu đề về nhãn (ALIAS) và bỏ dòng gợi ý (lần đọc không ngành chỉ lấy sheet đầu)
+  if (doan[0] === CUA_NG) res = await api.importParse(b64, ext, CUA_NG)
+  ;(res.products || []).forEach(p => { p._nganh = ngDB_(doan[0]) })
+  return { res, nganh: doan[0], doan }
+}
 export async function impParseFile_(f, specs) {
   const ext = (f.name.split('.').pop() || '').toLowerCase()
   bulkSet_({ products: [], headers: [], res: null, msg: { kind: 'wait', text: 'Đang đọc file "' + f.name + '"…' } })
@@ -121,25 +140,12 @@ export async function impParseFile_(f, specs) {
   try {
     const l0 = impGet().loai
     let nganh = coSpec_(ngSp_(l0)) ? l0 : ''   // ngành giao diện ('cb' = CB - tủ điện); gửi máy chủ ngành lưu (ct)
-    let res = await api.importParse(b64, ext, nganh ? ngDB_(nganh) : '')
-    // File vệ sinh / sơn nước / công tắc mà ô Ngành hàng đang để Thiết bị đèn -> tự nhận theo cột HẠNG MỤC
-    if (!nganh && specs && specs.VS_SPEC) {
-      const ps = res.products || [], hmRaw = p => (p._raw || {})['HẠNG MỤC'] || p.hangMuc
-      // file mẫu sơn cũ (không có cột phân khúc / định mức) hay mới đều là ngành Sơn nước (son2)
-      // CB - tủ điện xét trước ct: hạng mục ct thuộc nhóm CB
-      const CB = specs.CT_SPEC ? { chuanHM: h => { const x = specs.CT_SPEC.chuanHM(h); return x && ctCbHm_(x) ? x : '' } } : null
-      const doan = [['vs', specs.VS_SPEC, 'THIẾT BỊ VỆ SINH', 'Thiết bị vệ sinh'], ['son2', specNganh_('son2', specs), 'SƠN NƯỚC', 'Sơn nước'], [CB_NG, CB, 'CB - TỦ ĐIỆN', 'CB - tủ điện'], ['ct', specs.CT_SPEC, 'CÔNG TẮC - Ổ CẮM', 'Công tắc - ổ cắm'], ['dl', specs.DL_SPEC, 'ĐIỆN LẠNH', 'Điện lạnh'], ['gach', specs.GACH_SPEC, 'GẠCH ỐP LÁT', 'Gạch ốp lát'], [CUA_NG, specs.CUA_SPEC, 'CỬA NỘI THẤT', 'Cửa nội thất']]
-        .filter(x => x[1] && ps.length && ps.filter(p => x[1].chuanHM(hmRaw(p)) || (x[1].laChung && x[1].laChung(hmRaw(p)))).length * 2 >= ps.length)[0]
-      if (doan) {
-        nganh = doan[0]
-        // file cửa nội thất (mẫu An Cường): 2 sheet (cửa / phụ kiện cửa), tiêu đề "Mã SKU", "Link Catalogue"..., dòng "VD:" dưới tiêu đề
-        // -> đọc lại theo ngành cua: máy chủ đọc MỌI sheet, đổi tiêu đề về nhãn (ALIAS) và bỏ dòng gợi ý (lần đọc không ngành chỉ lấy sheet đầu)
-        if (doan[0] === CUA_NG) res = await api.importParse(b64, ext, CUA_NG)
-        ;(res.products || []).forEach(p => { p._nganh = ngDB_(doan[0]) })
-        impSetLoai_(doan[0], specs)
-        bulkSet_(b => ({ fileSeq: (b.fileSeq || 0) + 1 }))     // renderImport của bản gốc dựng lại ô chọn file
-        toast('File là ' + doan[2] + ' (theo cột Hạng mục) — đã tự chuyển ngành hàng sang ' + doan[3])
-      }
+    const doc = await impDoc_(b64, ext, nganh, specs), res = doc.res, doan = doc.doan
+    if (doan) {
+      nganh = doc.nganh
+      impSetLoai_(nganh, specs)
+      bulkSet_(b => ({ fileSeq: (b.fileSeq || 0) + 1 }))     // renderImport của bản gốc dựng lại ô chọn file
+      toast('File là ' + doan[2] + ' (theo cột Hạng mục) — đã tự chuyển ngành hàng sang ' + doan[3])
     }
     // cột giá bị bỏ quyền (mục nhỏ): không đọc từ file
     const products = (res.products || []).map(impStripProd_)

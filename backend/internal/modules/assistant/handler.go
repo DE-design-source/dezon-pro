@@ -21,7 +21,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Trạng thái Dezbot của QS (không đọc database, không gọi Gemini): {aiEnabled, model, maxMessages, maxText, dailyLimit, remaining}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "assistantQsChat", Method: "POST", Path: "/assistant/qs/chat", Perm: rpc.Login, Tag: tag,
 		Summary: "Hỏi Dezbot (Gemini, CHỈ ĐỌC dữ liệu QS người hỏi được xem, ghi chỉ qua thẻ đề xuất giao diện xác nhận; không lưu hội thoại): " +
-			"{reply, engine, model, projectCode, tools, remaining, charts?, products?, proposals: [{id, nhom, thaoTac, tieuDe, doiTuong, thayDoi, nguyHiem, soDong, canhBao, hetHan, thucThi}]}",
+			"{reply, engine, model, projectCode, tools, remaining, charts?, products?, proposals: [{id, nhom, thaoTac, tieuDe, doiTuong, thayDoi, nguyHiem, soDong, canhBao, hetHan, thucThi}], productForm?: {loai, nganh, rows, canhBao}}",
 		Fields: []rpc.GoField{
 			{Name: "messages", In: "body", Type: "array", Required: true,
 				Desc: "[{role: user|ai|action, text}], tin cuối là câu hỏi (user, tối đa 2000 ký tự); action = kết quả ghi đề xuất người dùng đã xác nhận; giữ 20 tin cuối"},
@@ -31,6 +31,9 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "assistantQsSpellcheck", Method: "POST", Path: "/assistant/qs/spellcheck", Perm: rpc.Login, Tag: tag,
 		Summary: "Kiểm tra lỗi chính tả sản phẩm từ file Excel / CSV đọc trên RAM (không lưu file), Gemini trích xuất nguyên văn, Go so khớp 3 tầng với danh mục sản phẩm và trả thẻ đề xuất sửa (sp.sua)"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "assistantQsProductImport", Method: "POST", Path: "/assistant/qs/product-import", Perm: rpc.Login, Tag: tag,
+		Summary: "Đọc file Excel / CSV bất kỳ (multipart file, note, tab; không lưu file, không ghi database) thành bảng nhập sản phẩm mới: " +
+			"{engine, model, remaining, productForm: {loai, fileName, nganh, rows: [{nguon, raw: {nhãn cột: giá trị}}], canhBao}}; cần quyền QS > Nhập dữ liệu > Thêm"})
 }
 
 // RegisterRoutes: REST /api/v1/assistant, khớp từng GoRoute ở trên.
@@ -40,7 +43,7 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Status(c.Request.Context(), actor.FromGin(c))
 		response.Result(c, r, err)
 	})
-	g.POST("/qs/chat", middleware.RequireLogin(), func(c *gin.Context) {
+	g.POST("/qs/chat", middleware.RequireLogin(), middleware.CancelOnDisconnect(), func(c *gin.Context) {
 		body, err := validator.Body(c)
 		if err != nil {
 			response.Error(c, err)
@@ -49,41 +52,50 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 		r, err := s.Chat(c.Request.Context(), actor.FromGin(c), body)
 		response.Result(c, r, err)
 	})
-	g.POST("/qs/spellcheck", middleware.RequireLogin(), func(c *gin.Context) {
-		if err := c.Request.Context().Err(); err != nil {
+	g.POST("/qs/spellcheck", middleware.RequireLogin(), middleware.CancelOnDisconnect(), func(c *gin.Context) {
+		in, err := excelInput(c, "Thiếu file Excel cần kiểm tra")
+		if err != nil {
 			response.Error(c, err)
 			return
 		}
-		fh, err := c.FormFile("file")
-		if err != nil {
-			response.Error(c, apperr.BadRequest("Thiếu file Excel cần kiểm tra"))
-			return
-		}
-		if fh.Size > spellcheckMaxBytes {
-			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
-			return
-		}
-		f, err := fh.Open()
-		if err != nil {
-			response.Error(c, apperr.BadRequest("Không mở được file tải lên"))
-			return
-		}
-		defer func() { _ = f.Close() }()
-		data, err := io.ReadAll(io.LimitReader(f, spellcheckMaxBytes+1))
-		if err != nil {
-			response.Error(c, apperr.BadRequest("Không đọc được nội dung file"))
-			return
-		}
-		if len(data) > spellcheckMaxBytes {
-			response.Error(c, apperr.E(413, "File quá lớn (tối đa 30MB)"))
-			return
-		}
-		r, err := s.SpellcheckExcel(c.Request.Context(), actor.FromGin(c), SpellcheckInput{
-			FileName: fh.Filename,
-			Data:     data,
-			Note:     c.PostForm("note"),
-			Tab:      c.PostForm("tab"),
-		})
+		r, err := s.SpellcheckExcel(c.Request.Context(), actor.FromGin(c), in)
 		response.Result(c, r, err)
 	})
+	g.POST("/qs/product-import", middleware.RequireLogin(), middleware.CancelOnDisconnect(), func(c *gin.Context) {
+		in, err := excelInput(c, "Thiếu file Excel cần nhập")
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.ImportExcel(c.Request.Context(), actor.FromGin(c), in)
+		response.Result(c, r, err)
+	})
+}
+
+// excelInput: đọc file Excel / CSV của form multipart (file, note, tab) lên RAM; thieu = câu báo khi không có file.
+func excelInput(c *gin.Context, thieu string) (SpellcheckInput, error) {
+	var in SpellcheckInput
+	if err := c.Request.Context().Err(); err != nil {
+		return in, err
+	}
+	fh, err := c.FormFile("file")
+	if err != nil {
+		return in, apperr.BadRequest(thieu)
+	}
+	if fh.Size > spellcheckMaxBytes {
+		return in, apperr.E(413, "File quá lớn (tối đa 30MB)")
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return in, apperr.BadRequest("Không mở được file tải lên")
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, spellcheckMaxBytes+1))
+	if err != nil {
+		return in, apperr.BadRequest("Không đọc được nội dung file")
+	}
+	if len(data) > spellcheckMaxBytes {
+		return in, apperr.E(413, "File quá lớn (tối đa 30MB)")
+	}
+	return SpellcheckInput{FileName: fh.Filename, Data: data, Note: c.PostForm("note"), Tab: c.PostForm("tab")}, nil
 }

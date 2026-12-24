@@ -97,9 +97,9 @@ export function truncLabel(text, maxLen = 14) {
   return s.slice(0, Math.max(1, maxLen - 1)).trimEnd() + '…'
 }
 
-/* chartCanPie: chỉ vẽ biểu đồ tròn khi có đúng 1 chuỗi, mọi giá trị hữu hạn không âm và tổng > 0. */
+/* chartCanPie: chỉ vẽ biểu đồ tròn khi có đúng 1 chuỗi, không bị cắt thiếu dữ liệu, mọi giá trị hữu hạn không âm và tổng > 0. */
 export function chartCanPie(chart) {
-  if (!chart || !Array.isArray(chart.series) || chart.series.length !== 1) return false
+  if (!chart || chart.truncated || !Array.isArray(chart.series) || chart.series.length !== 1) return false
   const vals = chart.series[0]?.values
   if (!Array.isArray(vals) || vals.length === 0) return false
   let sum = 0
@@ -111,19 +111,35 @@ export function chartCanPie(chart) {
   return sum > 0
 }
 
-/* buildPieSlices: chia lát donut, giữ chỉ số gốc idx (hoặc -1 cho lát "Khác" gộp khi > maxSlices). */
-export function buildPieSlices(labels, values, maxSlices = 7) {
+/* buildPieSlices: chia lát donut, giữ chỉ số gốc idx (hoặc -1 cho lát "Khác" gộp khi > maxSlices hoặc backend đã gộp groupedOther). */
+export function buildPieSlices(labels, values, maxSlices = 7, groupedOther = 0) {
+  const preGrouped = Number(groupedOther) > 0 && labels.length > 0 ? Number(groupedOther) : 0
+  const namedEnd = preGrouped > 0 ? labels.length - 1 : labels.length
   const items = []
-  for (let i = 0; i < labels.length; i++) {
+  for (let i = 0; i < namedEnd; i++) {
     const v = Number(values[i])
     if (!Number.isFinite(v) || v <= 0) continue
     items.push({ idx: i, label: String(labels[i] ?? `Mục ${i + 1}`), value: v })
   }
-  const total = items.reduce((s, it) => s + it.value, 0)
+  const otherRaw = preGrouped > 0 ? Number(values[labels.length - 1]) : 0
+  const otherVal = Number.isFinite(otherRaw) && otherRaw > 0 ? otherRaw : 0
+  const total = items.reduce((s, it) => s + it.value, 0) + otherVal
   if (!total) return { total: 0, slices: [] }
 
   let chosen = items
-  if (items.length > maxSlices) {
+  if (preGrouped > 0) {
+    if (items.length > maxSlices - 1) {
+      const sorted = [...items].sort((a, b) => b.value - a.value)
+      const head = sorted.slice(0, maxSlices - 1)
+      const restItems = sorted.slice(maxSlices - 1)
+      const restVal = restItems.reduce((s, it) => s + it.value, 0) + otherVal
+      chosen = restVal > 0
+        ? [...head, { idx: -1, label: 'Khác', value: restVal, restCount: restItems.length + preGrouped, isOther: true }]
+        : head
+    } else if (otherVal > 0) {
+      chosen = [...items, { idx: -1, label: 'Khác', value: otherVal, restCount: preGrouped, isOther: true }]
+    }
+  } else if (items.length > maxSlices) {
     const sorted = [...items].sort((a, b) => b.value - a.value)
     const head = sorted.slice(0, maxSlices - 1)
     const restVal = sorted.slice(maxSlices - 1).reduce((s, it) => s + it.value, 0)

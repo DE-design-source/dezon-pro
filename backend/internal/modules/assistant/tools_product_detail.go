@@ -7,6 +7,7 @@ package assistant
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -164,6 +165,11 @@ func pdRun(ctx context.Context, t *turn, args map[string]any) (any, error) {
 	dn := t.s.spDenied(ctx, t)
 	pp := pdPrices(ctx, t)
 	found := pdFind(rows, q, dn)
+	if len(found) > 0 {
+		if found = slices.DeleteFunc(found, func(p *omap.Map) bool { return !t.timDuoc(p) }); len(found) == 0 {
+			return errRes("Sản phẩm " + clean(q, 64) + " chưa được duyệt. " + ghiChuDuyet), nil
+		}
+	}
 	switch {
 	case len(found) == 0:
 		return errRes("Không tìm thấy sản phẩm " + clean(q, 64)), nil

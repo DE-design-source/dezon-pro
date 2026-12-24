@@ -568,7 +568,20 @@ type costGroup struct {
 	drafts   []*omap.Map
 }
 
-// costGroups = projectGroups: gom bản nháp cùng tên dự án, bản nháp xếp theo ngày tạo.
+// projGroupKey: tách riêng dự án của công ty và dự án Dezon chia sẻ dù trùng tên.
+func projGroupKey(p *omap.Map) string {
+	ten := strings.TrimSpace(jsval.S(p.Val("ten")))
+	if ten == "" {
+		ten = "(Chưa đặt tên)"
+	}
+	k := strings.ToLower(ten)
+	if p.Val("dungChung") == true {
+		return "shared|" + k
+	}
+	return "own|" + k
+}
+
+// costGroups = projectGroups: gom bản nháp cùng tên dự án (tách riêng nguồn công ty / chia sẻ), bản nháp xếp theo ngày tạo.
 func costGroups(rows []any) []*costGroup {
 	m, out := map[string]*costGroup{}, []*costGroup{}
 	for _, r := range rows {
@@ -580,7 +593,7 @@ func costGroups(rows []any) []*costGroup {
 		if ten == "" {
 			ten = "(Chưa đặt tên)"
 		}
-		k := strings.ToLower(strings.TrimSpace(ten))
+		k := projGroupKey(p)
 		g := m[k]
 		if g == nil {
 			g = &costGroup{name: ten}
@@ -604,7 +617,7 @@ func dashKpiRun(ctx context.Context, t *turn, args map[string]any) (any, error) 
 	if t.s.projList == nil {
 		return errRes("Chưa có dữ liệu dự án"), nil
 	}
-	rows, err := t.s.projList.GetProjects(ctx)
+	rows, err := t.s.projList.GetProjectsFor(ctx, t.a)
 	if err != nil {
 		return nil, err
 	}

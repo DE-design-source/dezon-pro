@@ -26,10 +26,10 @@ const (
 	maxMessages  = 20   // tin gửi lên giữ lại (tin cuối là câu hỏi)
 	maxText      = 2000 // ký tự mỗi tin
 	maxReply     = 4000 // ký tự câu trả lời
-	maxRounds    = 4    // vòng có gọi công cụ; sau đó gọi thêm 1 lần NoTools
+	maxRounds    = 6    // vòng có gọi công cụ; sau đó gọi thêm 1 lần NoTools
 	maxCalls     = 4    // lệnh mỗi vòng
-	chatTimeout  = 70 * time.Second
-	maxOutTokens = 2048
+	chatTimeout  = 120 * time.Second
+	maxOutTokens = 4096
 	emptyReply   = "Chưa có câu trả lời, hãy hỏi lại ngắn gọn hơn."
 )
 
@@ -43,8 +43,9 @@ type AIClient interface {
 // dùng nguồn đó báo không có dữ liệu.
 type Deps struct {
 	Access       contracts.AccessChecker
-	Projects     contracts.ProjectReader            // projects: 1 dự án
-	ProjectList  contracts.ProjectLister            // projects: mọi dự án của công ty
+	Share        contracts.DezonShareReader         // access: cấu hình chia sẻ kho chung Dezon theo công ty phiên (nil = fail-closed với spChung)
+	Projects     contracts.ProjectViewer            // projects: 1 dự án theo quyền + dự án chia sẻ Dezon
+	ProjectList  contracts.ProjectLister            // projects: mọi dự án người hỏi được xem
 	ProjectData  contracts.ProjectDataViewer        // projects: dữ liệu phụ dự án / công ty ("__cty") theo quyền
 	EditRequests contracts.ProjectEditRequestViewer // projects: phiếu yêu cầu sửa thông tin dự án
 	Lines        contracts.LineViewer               // takeoff: dòng bóc tách theo quyền
@@ -64,7 +65,8 @@ type Deps struct {
 // Service: nghiệp vụ trợ lý Dezbot.
 type Service struct {
 	access       contracts.AccessChecker
-	projects     contracts.ProjectReader
+	share        contracts.DezonShareReader
+	projects     contracts.ProjectViewer
 	projList     contracts.ProjectLister
 	projData     contracts.ProjectDataViewer
 	editReqs     contracts.ProjectEditRequestViewer
@@ -80,6 +82,7 @@ type Service struct {
 	ai           AIClient
 	now          func() time.Time
 	lim          *limiter
+	drafts       *draftStore
 	specMu       sync.Mutex
 	specCache    map[string]*extractionSpec
 }
@@ -90,10 +93,10 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{access: d.Access, projects: d.Projects, projList: d.ProjectList, projData: d.ProjectData, editReqs: d.EditRequests,
+	return &Service{access: d.Access, share: d.Share, projects: d.Projects, projList: d.ProjectList, projData: d.ProjectData, editReqs: d.EditRequests,
 		lines: d.Lines, cover: d.Cover, purchases: d.Purchases, products: d.Products, productInfo: d.ProductInfo,
 		importDrafts: d.ImportDrafts, workItems: d.WorkItems, workHistory: d.WorkHistory, company: d.Company, ai: d.AI, now: now,
-		lim: newLimiter(d.DailyLimit)}
+		lim: newLimiter(d.DailyLimit), drafts: newDraftStore()}
 }
 
 func limitKey(a *actor.Actor) string { return jsval.ToString(a.UID) + "|" + a.U }
@@ -128,11 +131,15 @@ type turn struct {
 	can  map[string]bool // quyền xem tab đã đọc (canTab)
 	memo map[string]any  // dữ liệu / quyền mục nhỏ đã đọc trong câu hỏi (memo, itemOff)
 	// đề xuất ghi của câu hỏi (proposal.go: t.offer), trả giao diện trong khoá "proposals"; propIDs cùng thứ tự
-	props       []*proposal
-	propIDs     []string
-	searchCards []*omap.Map // thẻ sản phẩm từ searchProducts / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
-	detailCards []*omap.Map // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
-	charts      []*omap.Map // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
+	props        []*proposal
+	propIDs      []string
+	cands        map[string]*omap.Map // thẻ ứng viên của searchProducts theo khoá sp:... (search_category.go), chưa hiện
+	picked       []*omap.Map          // thẻ model đã chọn trong cands (takePicks)
+	searchCards  []*omap.Map          // thẻ từ searchWorkItems / nhiều ứng viên productDetail (CHỈ trả giao diện, không gửi Gemini)
+	detailCards  []*omap.Map          // thẻ chi tiết từ productDetail (ưu tiên hơn searchCards)
+	compareCards []*omap.Map          // thẻ so sánh thay thế từ compareProducts (ưu tiên cao nhất)
+	charts       []*omap.Map          // biểu đồ thống kê từ renderChart (CHỈ trả giao diện)
+	form         *omap.Map            // bảng nhập sản phẩm mới từ openProductForm (CHỈ trả giao diện, product_form.go)
 }
 
 // Chat: trả lời 1 câu hỏi (POST /assistant/qs/chat).
@@ -179,7 +186,7 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		if s.projects == nil {
 			return nil, apperr.NotFound("Không tìm thấy dự án")
 		}
-		p, err := s.projects.GetProject(ctx, maDA)
+		p, err := s.projects.GetProjectFor(ctx, a, maDA)
 		if err != nil {
 			return nil, err
 		}
@@ -190,6 +197,12 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	}
 	t := &turn{s: s, a: a, tab: tab, maDA: maDA}
 	t.init(s)
+	// Đọc cấu hình chia sẻ kho chung Dezon 1 lần mỗi lượt trước mọi thao tác đổi tenant trong ctx.
+	if s.share != nil {
+		if _, err = memo(t, "dezonShare", func() (*contracts.DezonShare, error) { return s.share.ShareOf(ctx) }); err != nil {
+			return nil, err
+		}
+	}
 	if t.hid.von, err = contracts.SecureHiddenErr(s.access, ctx, a, "qs", "von"); err != nil {
 		return nil, err
 	}
@@ -220,8 +233,13 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 	if err != nil {
 		return nil, err
 	}
+	for _, x := range tools {
+		if x.Name == "searchProducts" {
+			system += s.catPrompt(ctx, t)
+		}
+	}
 	for round := 0; ; round++ {
-		opt := gemini.ChatOptions{MaxOutputTokens: maxOutTokens, Thinking: "low", NoTools: round == maxRounds}
+		opt := gemini.ChatOptions{MaxOutputTokens: maxOutTokens, Thinking: "medium", NoTools: round == maxRounds}
 		calls++
 		rep, err := s.ai.Chat(tctx, "", system, hist, tools, opt)
 		if err != nil {
@@ -253,7 +271,7 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		}
 		hist = append(hist, rep.Turn, gemini.Message{Role: gemini.RoleUser, Results: results})
 	}
-	text = clip(strings.TrimSpace(text), maxReply)
+	text = clip(t.takePicks(strings.TrimSpace(text)), maxReply)
 	if text == "" {
 		text = emptyReply
 	}
@@ -271,6 +289,9 @@ func (s *Service) Chat(ctx context.Context, a *actor.Actor, body *omap.Map) (*om
 		res.Set("products", cards)
 	}
 	res.Set("proposals", t.propCards())
+	if t.form != nil {
+		res.Set("productForm", t.form)
+	}
 	return res, nil
 }
 

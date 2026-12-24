@@ -189,7 +189,7 @@ export function PieChartSvg({ chart, big = false, activeSliceKey = null, onHover
   const labels = chart.labels || []
   const values = chart.series?.[0]?.values || []
   const unit = chart.unit || ''
-  const { total, slices } = buildPieSlices(labels, values, 7)
+  const { total, slices } = buildPieSlices(labels, values, 7, Number(chart.groupedOther) || 0)
   if (!total || !slices.length) return null
 
   const size = big ? 240 : 184

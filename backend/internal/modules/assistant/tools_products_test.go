@@ -207,6 +207,76 @@ func TestSearchProductsApprovalFilter(t *testing.T) {
 	}
 }
 
+// Tab Bóc tách: tìm sản phẩm chỉ ra sản phẩm đã duyệt (cả khi hỏi "chưa duyệt", xem chi tiết hay gợi ý thay thế); tab khác giữ nguyên.
+func TestOnlyProductEntryTabsFindPending(t *testing.T) {
+	s := newSvc(nil, &fakeAccess{}, spData())
+	run := func(tab, name string, args map[string]any) (string, *turn) {
+		tn := &turn{a: staff, tab: tab}
+		v, err := s.runTool(ctxCo(), tn, call(name, args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := omap.MarshalString(v)
+		return got, tn
+	}
+	den := map[string]any{"hangMuc": "3.2.6.1"}
+	for _, tab := range []string{"dash", "boc", "chiphi", "export", "muahang", "duan", "dsduan", "dsntk"} {
+		got, tn := run(tab, "searchProducts", den)
+		if !strings.HasPrefix(got, `{"total":2,`) || strings.Contains(got, `"D2"`) || strings.Contains(got, `"D3"`) || !strings.Contains(got, ghiChuDuyet) || len(tn.cands) != 2 {
+			t.Errorf("tab %q: %d thẻ, %s", tab, len(tn.cands), got)
+		}
+	}
+	for _, tab := range []string{"", "sanpham", "import", "dsncc"} {
+		if got, _ := run(tab, "searchProducts", den); !strings.HasPrefix(got, `{"total":4,`) || strings.Contains(got, ghiChuDuyet) {
+			t.Errorf("tab %q: %s", tab, got)
+		}
+	}
+	if got, _ := run("boc", "searchProducts", map[string]any{"hangMuc": "3.2.6.1", "trangThaiDuyet": "chua_duyet"}); !strings.HasPrefix(got, `{"total":0,`) {
+		t.Errorf("bóc tách hỏi chưa duyệt: %s", got)
+	}
+	got, tn := run("dash", "productDetail", map[string]any{"ma": "D2"})
+	if !strings.Contains(got, "chưa được duyệt") || len(tn.detailCards)+len(tn.searchCards) != 0 {
+		t.Errorf("chi tiết sản phẩm chưa duyệt: %s", got)
+	}
+	got, tn = run("boc", "compareProducts", map[string]any{"hienTai": "D1", "thayThe": []any{map[string]any{"ma": "D2"}, map[string]any{"ma": "V1"}}})
+	if len(tn.compareCards) != 2 || !strings.Contains(got, "chưa được duyệt") {
+		t.Errorf("gợi ý thay thế: %d thẻ, %s", len(tn.compareCards), got)
+	}
+	sd := newSpSvc(&fakeAccess{}, false, true)
+	for tab, thay := range map[string]bool{"dash": false, "sanpham": true} {
+		tn := &turn{s: sd, a: staff, tab: tab}
+		v, err := sd.runTool(ctxCo(), tn, call("proposeProductApprove", map[string]any{"maSP": []any{"DEN-01"}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := omap.MarshalString(v)
+		if (len(tn.propCards()) == 1) != thay || strings.Contains(got, "chưa được duyệt") == thay {
+			t.Errorf("đề xuất duyệt ở tab %q: %s", tab, got)
+		}
+	}
+}
+
+// "Sơn Dulux có bao nhiêu màu": đếm màu khác nhau ("Màu trắng" = "Trắng", ô nhiều màu tách ra), mục thongSo bị bỏ xem thì không lộ.
+func TestProductStatsColors(t *testing.T) {
+	d := newData()
+	for _, c := range []string{"Màu trắng", "Trắng", "Xám bê tông", "Màu trắng, Xanh", ""} {
+		p := sp("S", "Sơn", "Sơn nước", "son2", "Dulux", "NCC D", true)
+		p.Set("mauSac", c)
+		d.products = append(d.products, p)
+	}
+	args := map[string]any{"thuongHieu": "dulux", "hangMuc": "3.2.2"}
+	got := runJS(t, newSvc(nil, &fakeAccess{}, d), "productStats", args)
+	want := `"soMauSac":3,"theoMauSac":[{"mauSac":"Màu trắng","tong":3,"daDuyet":3,"chuaDuyet":0},` +
+		`{"mauSac":"Xám bê tông","tong":1,"daDuyet":1,"chuaDuyet":0},{"mauSac":"Xanh","tong":1,"daDuyet":1,"chuaDuyet":0}],"chuaGhiMau":1,`
+	if !strings.Contains(got, want) {
+		t.Errorf("đếm màu: %s", got)
+	}
+	got = runJS(t, newSvc(nil, &fakeAccess{denied: map[string]bool{"sanpham/thongSo": true}}, d), "productStats", args)
+	if strings.Contains(got, "theoMauSac") || strings.Contains(got, "trắng") || !strings.Contains(got, `"anTheoQuyen":["mauSac"]`) {
+		t.Errorf("bỏ xem thông số: %s", got)
+	}
+}
+
 // Qua vòng chat: model gọi productStats, kết quả về model, tên công cụ có trong log / tools.
 func TestChatProductStats(t *testing.T) {
 	ai := &fakeAI{script: []*gemini.Reply{

@@ -123,6 +123,11 @@ export function addProdBuild_(p, products, nd, floor, sl, sheet, node, tmpId){
     nhom:nd, hangMuc:nodeName(nd), tang:floor, extra:prod.extra };
   return {prod:prod, temp:temp};
 }
-// Chuẩn hoá tham số addProdObj: SL nguyên >= 1, tầng 'CHƯA PHÂN TẦNG' = ''
-export function addProdSl_(sl){ return Math.max(1, Math.round(Number(sl)||1)); }
-export function addProdFloor_(floor, selFloor){ if(floor==null) floor=selFloor||''; if(floor==='CHƯA PHÂN TẦNG') floor=''; return floor; }
+// Chuẩn hoá tham số addProdObj: SL dương (> 0, giữ số thập phân), tầng 'Chưa phân tầng' (không phân biệt hoa/thường) = ''
+export function addProdSl_(sl){ var n=Number(sl); return Number.isFinite(n)&&n>0 ? Math.round(n*10000)/10000 : 1; }
+export function addProdFloor_(floor, selFloor){
+  if(floor==null) floor=selFloor||'';
+  var t=String(floor).trim();
+  if(t.toUpperCase()==='CHƯA PHÂN TẦNG') return '';
+  return t;
+}

@@ -23,11 +23,11 @@ import (
 
 // readOnlyMethods: hàm của nguồn dữ liệu Dezbot được phép gọi (đều chỉ đọc). Thêm hàm mới phải xem lại hàm đó không ghi.
 var readOnlyMethods = map[string]bool{
-	"Can": true, "LegacyAny": true, "GetProject": true, "GetProjects": true, "GetProjDataFor": true, "ListProjectEditRequests": true,
+	"Can": true, "LegacyAny": true, "GetProject": true, "GetProjectFor": true, "GetProjects": true, "GetProjectsFor": true, "GetProjDataFor": true, "ListProjectEditRequests": true,
 	"GetLinesFor": true, "GetCoverOrInitFor": true, "PurchaseOrdersFor": true, "ProposalsFor": true, "GetProductsFor": true,
 	"GetDbProductFor": true, "GetComboFor": true, "GetBienTheFor": true, "GetProductHistoryFor": true, "GetImportDraft": true,
 	"CtListFor": true, "CtGetHistoryFor": true, "GetCongTy": true, "HetHan": true, "Model": true, "Chat": true,
-	"SpPerms": true, "SpApprovalRights": true,
+	"SpPerms": true, "SpApprovalRights": true, "ShareOf": true,
 }
 
 func proposeNames() []string {

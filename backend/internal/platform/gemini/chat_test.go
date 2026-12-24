@@ -327,3 +327,72 @@ func TestChatLuiThinking(t *testing.T) {
 		t.Errorf("lỗi %v, số lần gọi %d", err, len(s2.bodies))
 	}
 }
+
+func TestChatLuiThinkingMediumHigh(t *testing.T) {
+	h := []Message{{Role: RoleUser, Text: "hi"}}
+	// medium -> 400 thinking -> lùi về low; lần sau gọi thẳng low (tổng 3 request)
+	sm := &chatSrv{
+		codes: []int{400, 200, 200},
+		resps: []string{
+			`{"error":{"code":400,"message":"Thinking level MEDIUM is not supported"}}`,
+			`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`,
+		},
+	}
+	srvm := sm.start(t)
+	cm, _ := New(Config{APIKey: "bi-mat", Model: "gemini-med", BaseURL: srvm.URL})
+	rep, err := cm.Chat(context.Background(), "", "", h, nil, ChatOptions{Thinking: "medium"})
+	if err != nil || rep.Text != "ok" {
+		t.Fatalf("medium lượt 1: %+v %v", rep, err)
+	}
+	if len(sm.bodies) != 2 {
+		t.Fatalf("medium lượt 1 phải gọi 2 lần, gọi %d", len(sm.bodies))
+	}
+	if lv := asMap(asMap(sm.bodies[0]["generationConfig"])["thinkingConfig"])["thinkingLevel"]; lv != "medium" {
+		t.Errorf("lần 1 thinkingLevel = %v, muốn medium", lv)
+	}
+	if lv := asMap(asMap(sm.bodies[1]["generationConfig"])["thinkingConfig"])["thinkingLevel"]; lv != "low" {
+		t.Errorf("lần 2 thinkingLevel = %v, muốn low", lv)
+	}
+	if _, err := cm.Chat(context.Background(), "", "", h, nil, ChatOptions{Thinking: "medium"}); err != nil {
+		t.Fatalf("medium lượt 2: %v", err)
+	}
+	if len(sm.bodies) != 3 {
+		t.Fatalf("medium lượt 2 phải gọi thẳng 1 lần, tổng %d", len(sm.bodies))
+	}
+	if lv := asMap(asMap(sm.bodies[2]["generationConfig"])["thinkingConfig"])["thinkingLevel"]; lv != "low" {
+		t.Errorf("lần 3 thinkingLevel = %v, muốn low", lv)
+	}
+
+	// high -> 400 (high) -> 400 (medium) -> 200 (low); lần sau gọi thẳng low (1 request)
+	sh := &chatSrv{
+		codes: []int{400, 400, 200, 200},
+		resps: []string{
+			`{"error":{"code":400,"message":"Thinking level HIGH is not supported"}}`,
+			`{"error":{"code":400,"message":"Thinking level MEDIUM is not supported"}}`,
+			`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`,
+		},
+	}
+	srvh := sh.start(t)
+	ch, _ := New(Config{APIKey: "bi-mat", Model: "gemini-high", BaseURL: srvh.URL})
+	rep, err = ch.Chat(context.Background(), "", "", h, nil, ChatOptions{Thinking: "high"})
+	if err != nil || rep.Text != "ok" {
+		t.Fatalf("high lượt 1: %+v %v", rep, err)
+	}
+	if len(sh.bodies) != 3 {
+		t.Fatalf("high lượt 1 phải gọi 3 lần, gọi %d", len(sh.bodies))
+	}
+	for i, want := range []string{"high", "medium", "low"} {
+		if lv := asMap(asMap(sh.bodies[i]["generationConfig"])["thinkingConfig"])["thinkingLevel"]; lv != want {
+			t.Errorf("high lần %d thinkingLevel = %v, muốn %s", i+1, lv, want)
+		}
+	}
+	if _, err := ch.Chat(context.Background(), "", "", h, nil, ChatOptions{Thinking: "high"}); err != nil {
+		t.Fatalf("high lượt 2: %v", err)
+	}
+	if len(sh.bodies) != 4 {
+		t.Fatalf("high lượt 2 phải gọi thẳng 1 lần, tổng %d", len(sh.bodies))
+	}
+	if lv := asMap(asMap(sh.bodies[3]["generationConfig"])["thinkingConfig"])["thinkingLevel"]; lv != "low" {
+		t.Errorf("high lần 4 thinkingLevel = %v, muốn low", lv)
+	}
+}

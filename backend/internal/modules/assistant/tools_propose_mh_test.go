@@ -47,7 +47,7 @@ func TestProposePurchaseProposalNcc(t *testing.T) {
 		`"ma":"Dòng 2","tid":"t1"}`, `"ma":"Dòng 3","tid":"t2"}`)
 	// "Chưa đặt" = bỏ tiến độ; "xoá" = bỏ ngày cần đặt
 	_, cards = mhRun(s, "muahang", "proposePurchaseProposal", map[string]any{"lineIds": []any{"L2"}, "ngayCanDat": "xoá", "tienDo": "Chưa đặt"})
-	muaWant(t, cards, `"truoc":{"ngayCanDat":"2026-12-20","tienDo":""},"set":{"ngayCanDat":"","tienDo":""}`)
+	muaWant(t, cards, `"truoc":{"ngayCanDat":"2026-12-20"},"set":{"ngayCanDat":""}`)
 }
 
 func TestProposePurchaseProposalInvalid(t *testing.T) {
@@ -61,7 +61,7 @@ func TestProposePurchaseProposalInvalid(t *testing.T) {
 		{"muahang", map[string]any{"ncc": "Đông Á", "ngayCanDat": "20/12/2026"}, "YYYY-MM-DD"},
 		{"muahang", map[string]any{"ncc": "Đông Á", "tienDo": "Đã huỷ"}, "Tiến độ hàng không hợp lệ"},
 		{"muahang", map[string]any{"ncc": "Đông Á"}, "Chưa nói cần sửa gì"},
-		{"muahang", map[string]any{"dxGiam": 5.0}, "Cần lineIds hoặc tên nhà cung cấp"},
+		{"muahang", map[string]any{"dxGiam": 5.0}, "Cần lineIds, stt, từ khoá hoặc tên nhà cung cấp"},
 		{"muahang", map[string]any{"lineIds": []any{"L9"}, "dxGiam": 5.0}, "Không tìm thấy dòng nào"},
 		{"muahang", map[string]any{"projectCode": "DA-X", "ncc": "Đông Á", "dxGiam": 5.0}, "Chỉ đề xuất sửa được dự án đang mở"},
 		{"boc", map[string]any{"ncc": "Đông Á", "dxGiam": 5.0}, "Mở tab Mua hàng"},

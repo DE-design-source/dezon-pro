@@ -121,7 +121,7 @@ func TestProposeLineUpdateDenied(t *testing.T) {
 		{&fakeAccess{noAct: map[string]bool{"boc/edit": true}}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không có quyền Sửa ở QS > Bóc tách"},
 		{&fakeAccess{noAct: map[string]bool{"chiphi/edit": true}}, "chiphi", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không có quyền Sửa ở QS > Chi phí"},
 		{&fakeAccess{denied: map[string]bool{"boc/soLuong": true}}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": 3.0}, "Bạn không được sửa cột Số lượng"},
-		{&fakeAccess{denied: map[string]bool{"boc/donGia": true}}, "boc", map[string]any{"stt": []any{1.0}, "donGia": 3.0}, "Bạn không được sửa cột Đơn giá bán"},
+		{&fakeAccess{denied: map[string]bool{"boc/donGia": true, "boc/markup": true, "boc/margin": true, "boc/lnVnd": true, "boc/lnPct": true}}, "boc", map[string]any{"stt": []any{1.0}, "donGia": 3.0}, "Bạn không được sửa cột Đơn giá bán"},
 		{&fakeAccess{}, "boc", map[string]any{"projectCode": "DA-2", "stt": []any{1.0}, "soLuong": 3.0}, "Chỉ đề xuất sửa được dự án đang mở"},
 		{&fakeAccess{}, "boc", map[string]any{"soLuong": 3.0}, "Hãy chỉ rõ dòng"},
 		{&fakeAccess{}, "boc", map[string]any{"stt": []any{1.0}, "soLuong": -1.0}, "Số lượng không hợp lệ"},
@@ -185,7 +185,7 @@ func TestProposeLineDelete(t *testing.T) {
 	s := bocSvc(&fakeAccess{}, d)
 	_, cards := bocRun(t, s, "boc", "proposeLineDelete", map[string]any{"nhom": "3.2.6.1"})
 	for _, want := range []string{`"thaoTac":"xoa","tieuDe":"Xoá 1 dòng bóc tách"`, `"nguyHiem":true`, `"ten":"Bồn cầu (SL 2)","ma":"Dòng 2"`,
-		`"thucThi":{"maDA":"DA-1","lines":[{"lineId":"L2","ten":"Bồn cầu","soLuong":2,"tid":"t1"}]}`, "Dòng 3 " + msgAnXoa} {
+		`"thucThi":{"maDA":"DA-1","lines":[{"lineId":"L2","ten":"Bồn cầu","soLuong":2,"tang":"","khuVuc":"Phòng khách","donGiaBan":1500000,"tid":"t1"}]}`, "Dòng 3 " + msgAnXoa} {
 		if !strings.Contains(cards, want) {
 			t.Errorf("thẻ thiếu %s: %s", want, cards)
 		}
@@ -220,8 +220,11 @@ func TestProposeAddProduct(t *testing.T) {
 		t.Errorf("lộ giá: %s", cards)
 	}
 	d.products[0].(*omap.Map).Set("daDuyet", false)
-	if out, _ = bocRun(t, s, "boc", "proposeAddProduct", map[string]any{"ma": "DEN-01"}); !strings.Contains(out, "chưa được duyệt") {
-		t.Errorf("chưa duyệt: %s", out)
+	// kể cả đang ở Danh sách sản phẩm (tab thấy được SP chờ duyệt) cũng không đề xuất thêm vào bóc tách
+	for _, tab := range []string{"boc", "sanpham", "import", "dsncc"} {
+		if out, cards = bocRun(t, s, tab, "proposeAddProduct", map[string]any{"ma": "DEN-01"}); !strings.Contains(out, "chưa được duyệt") || strings.Contains(cards, "thucThi") {
+			t.Errorf("chưa duyệt ở tab %s: %s %s", tab, out, cards)
+		}
 	}
 	d.products[0].(*omap.Map).Set("daDuyet", true)
 	out, _ = bocRun(t, bocSvc(&fakeAccess{noAct: map[string]bool{"boc/create": true}}, d), "boc", "proposeAddProduct", map[string]any{"ma": "DEN-01"})

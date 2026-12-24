@@ -31,10 +31,10 @@ func TestSearchProductsReturnsCardsWithoutLeakingToGemini(t *testing.T) {
 	}
 	ai := &fakeAI{script: []*gemini.Reply{
 		calls(call("searchProducts", map[string]any{"q": "đèn âm trần"})),
-		say("Tìm thấy 2 đèn âm trần."),
+		say("Tìm thấy 2 đèn âm trần.\n[[CHON: sp:101, sp:102]]"),
 	}}
 	s := newSvc(ai, &fakeAccess{}, d)
-	r, err := s.Chat(ctxCo(), staff, omap.Of("tab", "dash", "messages", []any{omap.Of("role", "user", "text", "tìm đèn âm trần")}))
+	r, err := s.Chat(ctxCo(), staff, omap.Of("tab", "sanpham", "messages", []any{omap.Of("role", "user", "text", "tìm đèn âm trần")}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +254,14 @@ func TestProductCardsLimitAndDedup(t *testing.T) {
 	if _, err := s.runTool(ctxCo(), tn, call("searchProducts", map[string]any{"q": "Đèn số 1", "limit": 5.0})); err != nil {
 		t.Fatal(err)
 	}
+	if n := len(tn.prodCards()); n != 0 {
+		t.Fatalf("chưa chọn thì không hiện thẻ, nhận %d", n)
+	}
+	var ks []string
+	for i := 1; i <= 15; i++ {
+		ks = append(ks, fmt.Sprintf("sp:%d", i), fmt.Sprintf("sp:%d", i))
+	}
+	tn.takePicks("Xong [[CHON: " + strings.Join(ks, ", ") + "]]")
 	if n := len(tn.prodCards()); n != maxProdCards {
 		t.Fatalf("muốn tối đa %d thẻ không trùng, nhận %d", maxProdCards, n)
 	}

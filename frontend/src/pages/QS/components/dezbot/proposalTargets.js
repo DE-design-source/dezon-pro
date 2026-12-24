@@ -151,7 +151,18 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
   } else if (op === 'boc.them') {
     const maDA = str(t.maDA)
     const meta = (runRes && runRes.meta) || {}
-    if (meta.lineId) {
+    if (meta.kind === 'phanTho' || meta.ptId) {
+      out.push({
+        navKey: 'pt:' + maDA + ':' + String(meta.ptId || t.ctId || '1'),
+        tid: '',
+        kind: 'pt',
+        maDA,
+        nhom: '3.1',
+        label: str(meta.ten || t.ten || (dt0 && dt0.ten) || 'Phần thô'),
+        sub: joinNonEmpty(['Phần thô 3.1', t.soLuong ? 'SL ' + t.soLuong : '']),
+        tabLabel: 'Phần thô',
+      })
+    } else if (meta.lineId) {
       const tang = str(meta.tang != null ? meta.tang : t.tang)
       out.push({
         navKey: 'boc:' + maDA + ':' + String(meta.lineId),
@@ -179,6 +190,62 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
         label: str(t.ten || t.ma || key),
         sub: str(t.ma),
         tabLabel: 'Sản phẩm',
+      })
+    }
+  } else if (op === 'boc.themLo') {
+    const maDA = str(t.maDA)
+    const done = Array.isArray(runRes && runRes.meta && runRes.meta.xong) ? runRes.meta.xong : []
+    for (const x of done) {
+      if (!x) continue
+      if (x.kind === 'phanTho' || x.ptId) {
+        out.push({
+          navKey: 'pt:' + maDA + ':' + String(x.ptId || x.tid),
+          tid: str(x.tid),
+          kind: 'pt',
+          maDA,
+          nhom: '3.1',
+          label: str(x.ten || 'Phần thô'),
+          sub: joinNonEmpty(['Phần thô 3.1', x.soLuong ? 'SL ' + x.soLuong : '']),
+          tabLabel: 'Phần thô',
+        })
+        continue
+      }
+      if (!x.lineId) continue
+      const dt = findDt(p, x.tid, x.ma, x.ten) || {}
+      const tang = str(x.tang)
+      out.push({
+        navKey: 'boc:' + maDA + ':' + String(x.lineId),
+        tid: str(x.tid),
+        ma: str(x.ma || dt.ma),
+        kind: 'boc',
+        maDA,
+        lineId: String(x.lineId),
+        nhom: str(x.nhom),
+        tang,
+        label: str(x.ten || dt.ten || x.ma || 'Sản phẩm'),
+        sub: joinNonEmpty([tang, x.soLuong ? 'SL ' + x.soLuong : '']),
+        tabLabel: 'Bóc tách',
+      })
+    }
+  } else if (op === 'boc.thayThe') {
+    const maDA = str(t.maDA)
+    const done = Array.isArray(runRes && runRes.meta && runRes.meta.xong) ? runRes.meta.xong : []
+    for (const x of done) {
+      if (!x || !x.lineId) continue
+      const dt = findDt(p, x.tid, x.ma, x.ten) || {}
+      const tang = str(x.tang)
+      out.push({
+        navKey: 'boc:' + maDA + ':' + String(x.lineId),
+        tid: str(x.tid),
+        ma: str(x.ma || dt.ma),
+        kind: 'boc',
+        maDA,
+        lineId: String(x.lineId),
+        nhom: str(x.nhom),
+        tang,
+        label: str(x.ten || (t.moi && t.moi.ten) || 'Sản phẩm mới'),
+        sub: joinNonEmpty(['Đã thay thế', tang, x.soLuong ? 'SL ' + x.soLuong : '']),
+        tabLabel: 'Bóc tách',
       })
     }
   } else if (op === 'boc.xoa') {
@@ -251,7 +318,30 @@ export function extractProposalTargets(p, tids, runRes, snap = {}) {
 }
 
 export function previewProposalTargets(p) {
-  if (!p || p.nhom !== 'sp') return []
+  if (!p) return []
+  if (p.nhom === 'boc' && p.thaoTac === 'them') {
+    const t = p.thucThi || {}
+    const k = str(t.recordId || t.ma)
+    if (!k) return []
+    return [{ navKey: 'sp:' + k, tid: '', ma: str(t.ma), kind: 'sp', key: k, recordId: str(t.recordId), ten: str(t.ten), label: str(t.ten || t.ma || k), sub: str(t.ma), tabLabel: 'Sản phẩm' }]
+  }
+  if (p.nhom === 'boc' && p.thaoTac === 'thayThe') {
+    const t = p.thucThi || {}
+    const out = []
+    const seen = new Set()
+    const pushSp = (key, ma, ten) => {
+      const k = str(key)
+      if (!k) return
+      const navKey = 'sp:' + k
+      if (seen.has(navKey)) return
+      seen.add(navKey)
+      out.push({ navKey, tid: '', ma: str(ma), kind: 'sp', key: k, recordId: '', ten: str(ten), label: str(ten || ma || k), sub: str(ma), tabLabel: 'Sản phẩm' })
+    }
+    if (t.moi && typeof t.moi === 'object') pushSp(t.moi.key, t.moi.ma, t.moi.ten)
+    ;(Array.isArray(t.items) ? t.items : []).forEach(it => { if (it && it.spKeyCu) pushSp(it.spKeyCu, it.maCu, it.tenCu) })
+    return out
+  }
+  if (p.nhom !== 'sp') return []
   if (p.thaoTac === 'sua' || p.thaoTac === 'duyet') {
     return extractProposalTargets(p, null, null, {})
   }
