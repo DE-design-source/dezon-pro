@@ -948,6 +948,18 @@ html[data-theme="dark"] .mk-page {
   border-color: var(--mk-pri);
 }
 
+/* lý do trả lại: giữ xuống dòng như lúc gõ */
+.mk-ret {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mk-post-link {
+  color: var(--mk-pri);
+  overflow-wrap: anywhere;
+}
+
 .mk-ver {
   border-top: 1px solid var(--mk-line);
   padding: 10px 0;

@@ -162,7 +162,7 @@ func TestNopDuyet(t *testing.T) {
 	}
 	want := `[{"version":1,"caption":"Bài Tết","note":"xem giúp","items":[{"kind":"file","name":"a.png","url":"/files/docs/1-a.png","size":1200},` +
 		`{"kind":"link","name":"www.canva.com","url":"https://www.canva.com/design/x?y=1","size":null}],` +
-		`"by":{"id":"` + uidMy + `","username":"my","name":"Trần My"},"at":"2026-12-25T08:00:00.000Z"}]`
+		`"by":{"id":"` + uidMy + `","username":"my","name":"Trần My"},"at":"2026-12-25T08:00:00.000Z","review":null}]`
 	if got := str(t, r.Val("submissions")); got != want {
 		t.Errorf("bản nộp:\n%s\nmuốn:\n%s", got, want)
 	}

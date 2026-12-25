@@ -83,7 +83,7 @@ export default function Marketing() {
   }
   // phần khôi phục theo bản mẫu mà máy chủ chưa có
   const soon = () => say('Phần này mới có giao diện, chưa lưu được')
-  const [askClose, setAskClose] = useState('')   // đóng ngăn chi tiết khi còn phần chưa lưu: 'nop' = sản phẩm đang soạn, 'sua' = thông tin việc
+  const [askClose, setAskClose] = useState('')   // đóng ngăn chi tiết khi còn phần chưa lưu: 'nop' = sản phẩm đang soạn, 'duyet' = lý do trả lại / link bài, 'sua' = thông tin việc
   const dirty = useRef({})
   const openRef = useRef(null)
   openRef.current = openId
@@ -175,7 +175,7 @@ export default function Marketing() {
   const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
   const canCreate = canTasks && !!box.data && box.data.canCreate
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
-  const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed)
+  const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => box.reload(true))
   const running = (canTasks && box.data && box.data.running) || null
   const loginName = myId.slice(2)
   const runRow = running && box.data.tasks.find(t => t.id === running.taskId)
@@ -192,6 +192,7 @@ export default function Marketing() {
   const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(null) }
   const closeTask = async () => {
     if (dirty.current.nop) { setAskClose('nop'); return }
+    if (dirty.current.duyet) { setAskClose('duyet'); return }
     // chữ đang gõ lưu khi rời ô: rời ô rồi chờ lưu xong, quá 3 giây thì hỏi
     if (document.activeElement && document.activeElement.closest('.mk-dr')) document.activeElement.blur()
     if (dirty.current.sua) await Promise.race([taskBox.settled(), new Promise(r => setTimeout(r, 3000))])
@@ -477,6 +478,7 @@ export default function Marketing() {
         onDrop={dropTask}
         onAskDelete={setDeleting}
         onSoon={soon}
+        onSay={say}
       />
       {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={() => { setDeleting(null); soon() }} />}
       {creating && canCreate && (

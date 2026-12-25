@@ -1,12 +1,16 @@
-/* Các khối của ngăn chi tiết task CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, chi phí phát sinh,
-   lịch sử. Bấm lưu / gửi thì gọi onSoon() báo cho người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
+/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài.
+   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: trao đổi, chi phí phát sinh, lịch sử, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
+   người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
 import { useRef, useState } from 'react'
+import { safeUrl_ } from '../../QS/lib/format'
+import { dm } from '../lib/mktEngine'
 import { bd } from '../lib/taskModel'
 import { Avatar, MoneyInput } from './MktCommon'
 
 const COST_LABELS = ['Booking diễn viên', 'Booking quay chụp', 'CTV dựng video', 'Thuê địa điểm', 'Khác']
 
-export function ReviewButtons({ onApprove, onReturn }) {
+/* onApprove(số sao); busy = đang gửi hoặc chưa tải xong sản phẩm */
+export function ReviewButtons({ busy, onApprove, onReturn }) {
   const [star, setStar] = useState(4)
   return (
     <>
@@ -15,14 +19,14 @@ export function ReviewButtons({ onApprove, onReturn }) {
           <button key={i} type="button" className={i <= star ? 'on' : undefined} aria-label={`${i} sao`} onClick={() => setStar(i)}>★</button>
         ))}
       </span>
-      <button type="button" className="mk-btn ok" onClick={onApprove}>Duyệt</button>
-      <button type="button" className="mk-btn bad" onClick={onReturn}>Trả lại sửa</button>
+      <button type="button" className="mk-btn ok" disabled={busy} onClick={() => onApprove(star)}>Duyệt</button>
+      <button type="button" className="mk-btn bad" disabled={busy} onClick={onReturn}>Trả lại sửa</button>
     </>
   )
 }
 
-export function PostButtons({ onSoon }) {
-  const [link, setLink] = useState('')
+/* link / setLink ở ngăn chi tiết để hỏi lại khi đóng lúc đang gõ dở */
+export function PostButtons({ busy, link, setLink, onPost }) {
   const ref = useRef(null)
   return (
     <>
@@ -30,21 +34,26 @@ export function PostButtons({ onSoon }) {
         ref={ref} type="text" placeholder="Dán link bài đã đăng" aria-label="Link bài đã đăng" style={{ flex: '1 1 200px' }}
         value={link} onChange={e => setLink(e.target.value)}
       />
-      <button type="button" className="mk-btn ok" onClick={() => (link.trim() ? onSoon() : ref.current.focus())}>Đã đăng</button>
+      <button type="button" className="mk-btn ok" disabled={busy} onClick={() => (link.trim() ? onPost(link.trim()) : ref.current.focus())}>Đã đăng</button>
     </>
   )
 }
 
-export function ResultBox() {
+/* detail = chi tiết việc đã đăng (có post, submissions kèm review) */
+export function ResultBox({ detail }) {
+  const { post, submissions } = detail
+  const stars = submissions.reduce((a, v) => (v.review && v.review.stars) || a, 0)
+  const returns = submissions.filter(v => v.review && v.review.decision === 'returned').length
   return (
     <div className="mk-box">
       <h3>Kết quả bài</h3>
       <div className="mk-kpis" style={{ margin: 0 }}>
         <div><small>Reach</small><b>—</b></div>
         <div><small>Tương tác</small><b>—</b></div>
-        <div><small>Duyệt</small><b>—</b></div>
+        <div><small>Duyệt</small><b>{'★'.repeat(stars)}</b><span>{returns ? `sửa ${returns} lần` : 'duyệt lần đầu'}</span></div>
       </div>
       <p className="mk-small mk-muted" style={{ margin: '8px 0 0' }}>
+        Đăng {dm(new Date(post.at))} · <a className="mk-post-link" href={safeUrl_(post.url)} target="_blank" rel="noopener noreferrer">{post.url}</a>.
         Reach và tương tác IT lấy tự động qua Meta API từ link. Lead tính theo page ở tab Hiệu suất và Chi phí, không tách theo bài.
       </p>
     </div>

@@ -36,6 +36,7 @@ const (
 	maxURL       = 2000
 	maxCaption   = 10000
 	maxNote      = 1000
+	maxReason    = 1000
 	dayFmt       = "2006-01-02"
 )
 

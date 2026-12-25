@@ -49,6 +49,22 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "caption", In: "body", Desc: "Nội dung bài (tối đa 10000 ký tự). Phải có ít nhất 1 file, link hoặc caption"},
 			{Name: "note", In: "body", Desc: "Ghi chú cho lead (tối đa 1000 ký tự)"},
 		}})
+	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà lead đang thấy (từ 1); lệch -> 409"}
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktApproveTask", Method: "POST", Path: "/marketing/tasks/:id/approve", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead duyệt bản nộp mới nhất của việc Chờ duyệt -> chi tiết việc",
+		Fields: []rpc.GoField{last,
+			{Name: "stars", In: "body", Type: "number", Required: true, Desc: "Số sao 1 đến 5"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktReturnTask", Method: "POST", Path: "/marketing/tasks/:id/return", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead trả lại bản nộp mới nhất của việc Chờ duyệt để sửa -> chi tiết việc",
+		Fields: []rpc.GoField{last,
+			{Name: "reason", In: "body", Required: true, Desc: "Lý do trả lại (tối đa 1000 ký tự)"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPostTask", Method: "POST", Path: "/marketing/tasks/:id/post", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead hoặc người của việc đánh dấu việc Đã duyệt là Đã đăng -> chi tiết việc",
+		Fields: []rpc.GoField{
+			{Name: "url", In: "body", Required: true, Desc: "Link bài đã đăng, http(s), tối đa 2000 ký tự"},
+		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
 }
@@ -97,6 +113,33 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SubmitTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/approve", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.ApproveTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/return", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.ReturnTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/post", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.PostTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.GET("/members", func(c *gin.Context) {

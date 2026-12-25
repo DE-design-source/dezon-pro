@@ -45,7 +45,8 @@ func taskID(ctx context.Context, raw string) (float64, error) {
 	return id, nil
 }
 
-// GetTask: object việc như ListTasks + sessions (lượt bấm giờ, cũ trước), submissions (bản nộp, v1 trước), canWork (a bấm giờ / nộp được).
+// GetTask: object việc như ListTasks + sessions (lượt bấm giờ, cũ trước), submissions (bản nộp, v1 trước, kèm review = kết quả duyệt),
+// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng).
 func (s *Service) GetTask(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -98,10 +99,15 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 			items = append(items, omap.Of("kind", m.Val("kind"), "name", m.Val("name"), "url", m.Val("url"), "size", m.Val("size")))
 		}
 		submissions[i] = omap.Of("version", x.Val("ban"), "caption", jsval.Str(x.Val("noi_dung")), "note", jsval.Str(x.Val("ghi_chu")),
-			"items", items, "by", personOut(x.Val("nguoi_nop"), x.Val("ten_nguoi_nop"), users), "at", jsval.Str(x.Val("ngay_nop")))
+			"items", items, "by", personOut(x.Val("nguoi_nop"), x.Val("ten_nguoi_nop"), users), "at", jsval.Str(x.Val("ngay_nop")),
+			"review", reviewOut(x, users))
+	}
+	var post any
+	if u := jsval.Str(row.Val("link_bai")); u != "" {
+		post = omap.Of("url", u, "by", personOut(row.Val("nguoi_dang"), row.Val("ten_nguoi_dang"), users), "at", jsval.Str(row.Val("dang_luc")))
 	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
-		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))), nil
+		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post), nil
 }
 
 // addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi
@@ -157,11 +163,26 @@ func (s *Service) addWork(ctx context.Context, a *actor.Actor, rows []*omap.Map,
 	return nil
 }
 
-// work: chạy fn trong 1 transaction đã khoá dòng việc, sau khi kiểm a xem được tab và là người của việc -> chi tiết việc sau khi ghi.
+// work: như locked, thêm kiểm a xem được tab và là người của việc.
 func (s *Service) work(ctx context.Context, a *actor.Actor, rawID string, fn func(ctx context.Context, id float64, uid string, task *omap.Map) error) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
 	}
+	return s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+		people, err := s.repo.People(ctx, []any{task.Val("id")})
+		if err != nil {
+			return err
+		}
+		uid := jsval.Str(a.UID)
+		if !isMember(people, uid) {
+			return apperr.Forbidden("Chỉ người được giao việc này mới thao tác được")
+		}
+		return fn(ctx, id, uid, task)
+	})
+}
+
+// locked: chạy fn trong 1 transaction đã khoá dòng việc -> chi tiết việc sau khi ghi. Nơi gọi tự kiểm quyền.
+func (s *Service) locked(ctx context.Context, a *actor.Actor, rawID string, fn func(ctx context.Context, id float64, task *omap.Map) error) (*omap.Map, error) {
 	id, err := taskID(ctx, rawID)
 	if err != nil {
 		return nil, err
@@ -174,15 +195,7 @@ func (s *Service) work(ctx context.Context, a *actor.Actor, rawID string, fn fun
 		if task == nil {
 			return errNoTask
 		}
-		people, err := s.repo.People(ctx, []any{task.Val("id")})
-		if err != nil {
-			return err
-		}
-		uid := jsval.Str(a.UID)
-		if !isMember(people, uid) {
-			return apperr.Forbidden("Chỉ người được giao việc này mới thao tác được")
-		}
-		return fn(ctx, id, uid, task)
+		return fn(ctx, id, task)
 	})
 	if err != nil {
 		return nil, err

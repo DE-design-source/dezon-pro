@@ -139,7 +139,16 @@ func (r *fakeRepo) Submissions(_ context.Context, taskID float64) ([]*omap.Map, 
 }
 
 func (r *fakeRepo) InsertSubmission(_ context.Context, row *omap.Map) error {
-	r.submissions = append(r.submissions, row)
+	r.submissions = append(r.submissions, row.Clone().Set("id", float64(len(r.submissions)+1)))
+	return nil
+}
+
+func (r *fakeRepo) ReviewSubmission(_ context.Context, id any, patch *omap.Map) error {
+	for _, x := range pick(r.submissions, func(x *omap.Map) bool { return x.Val("id") == id }) {
+		for _, k := range patch.Keys() {
+			x.Set(k, patch.Val(k))
+		}
+	}
 	return nil
 }
 

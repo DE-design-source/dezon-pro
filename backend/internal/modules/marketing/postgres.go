@@ -10,11 +10,13 @@ import (
 )
 
 const (
-	taskCols    = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat"
+	taskCols = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat," +
+		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc"
 	peopleCols  = "id,cong_viec_id,tai_khoan_id,ten,vai_tro"
 	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
-	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop"
-	openOnly    = "ket_thuc=is.null"
+	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
+		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"
+	openOnly = "ket_thuc=is.null"
 )
 
 type pgRepo struct{ db *database.DB }
@@ -136,6 +138,11 @@ func (r *pgRepo) Submissions(ctx context.Context, taskID float64) ([]*omap.Map, 
 
 func (r *pgRepo) InsertSubmission(ctx context.Context, row *omap.Map) error {
 	_, err := r.db.InsertOne(ctx, tblSubmission, row)
+	return err
+}
+
+func (r *pgRepo) ReviewSubmission(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblSubmission, database.Eq("id", id), patch)
 	return err
 }
 

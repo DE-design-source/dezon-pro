@@ -2035,7 +2035,11 @@
    "nguoi_tao": "created_by",
    "ten_nguoi_tao": "created_by_name",
    "ngay_tao": "created_at",
-   "cap_nhat": "updated_at"
+   "cap_nhat": "updated_at",
+   "link_bai": "post_url",
+   "nguoi_dang": "posted_by",
+   "ten_nguoi_dang": "posted_by_name",
+   "dang_luc": "posted_at"
   }
  },
  "mk_cong_viec_nguoi": {
@@ -2081,7 +2085,13 @@
    "tep": "attachments",
    "nguoi_nop": "submitted_by",
    "ten_nguoi_nop": "submitted_by_name",
-   "ngay_nop": "submitted_at"
+   "ngay_nop": "submitted_at",
+   "ket_qua": "decision",
+   "sao": "stars",
+   "ly_do_tra": "return_reason",
+   "nguoi_duyet": "reviewed_by",
+   "ten_nguoi_duyet": "reviewed_by_name",
+   "ngay_duyet": "reviewed_at"
   },
   "tenant": {
    "via": "task_id",

@@ -1,7 +1,9 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
-// Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111).
-// Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc).
-// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Sửa việc: ai xem được tab.
+// Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
+// duyệt / đăng bài (0112).
+// Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
+// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
+// Sửa việc: ai xem được tab.
 package marketing
 
 import (
@@ -86,7 +88,7 @@ func (s *Service) allowView(ctx context.Context, a *actor.Actor) error {
 	return nil
 }
 
-func (s *Service) allowLead(ctx context.Context, a *actor.Actor) error {
+func (s *Service) allowLead(ctx context.Context, a *actor.Actor, msg string) error {
 	if a == nil {
 		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
 	}
@@ -95,7 +97,7 @@ func (s *Service) allowLead(ctx context.Context, a *actor.Actor) error {
 		return err
 	}
 	if !ok {
-		return apperr.Forbidden("Chỉ lead Marketing được giao việc")
+		return apperr.Forbidden(msg)
 	}
 	return nil
 }

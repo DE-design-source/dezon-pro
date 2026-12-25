@@ -7625,9 +7625,23 @@ CREATE TABLE public.marketing_task_submissions (
     submitted_by uuid,
     submitted_by_name text NOT NULL,
     submitted_at timestamp with time zone NOT NULL,
+    decision text,
+    stars smallint,
+    return_reason text DEFAULT ''::text NOT NULL,
+    reviewed_by uuid,
+    reviewed_by_name text DEFAULT ''::text NOT NULL,
+    reviewed_at timestamp with time zone,
     CONSTRAINT ck_marketing_task_submissions_attachments CHECK ((jsonb_typeof(attachments) = 'array'::text)),
     CONSTRAINT ck_marketing_task_submissions_caption CHECK ((char_length(caption) <= 10000)),
+    CONSTRAINT ck_marketing_task_submissions_decision CHECK ((decision = ANY (ARRAY['approved'::text, 'returned'::text]))),
     CONSTRAINT ck_marketing_task_submissions_note CHECK ((char_length(note) <= 1000)),
+    CONSTRAINT ck_marketing_task_submissions_return_reason CHECK ((char_length(return_reason) <= 1000)),
+    CONSTRAINT ck_marketing_task_submissions_review CHECK (
+CASE
+    WHEN (decision IS NULL) THEN ((stars IS NULL) AND (return_reason = ''::text) AND (reviewed_by IS NULL) AND (reviewed_by_name = ''::text) AND (reviewed_at IS NULL))
+    WHEN (decision = 'approved'::text) THEN ((stars IS NOT NULL) AND ((stars >= 1) AND (stars <= 5)) AND (return_reason = ''::text) AND (reviewed_by_name <> ''::text) AND (reviewed_at IS NOT NULL))
+    ELSE ((stars IS NULL) AND (btrim(return_reason) <> ''::text) AND (reviewed_by_name <> ''::text) AND (reviewed_at IS NOT NULL))
+END),
     CONSTRAINT ck_marketing_task_submissions_submitted_by_name CHECK ((submitted_by_name <> ''::text)),
     CONSTRAINT ck_marketing_task_submissions_version_no CHECK ((version_no >= 1))
 );
@@ -7637,7 +7651,7 @@ CREATE TABLE public.marketing_task_submissions (
 -- Name: TABLE marketing_task_submissions; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.marketing_task_submissions IS 'Products submitted for approval of a marketing task, one immutable row per version. Company = company of the parent task.';
+COMMENT ON TABLE public.marketing_task_submissions IS 'Products submitted for approval of a marketing task, one row per version; the submitted content is never changed, only the review columns are filled once. Company = company of the parent task.';
 
 
 --
@@ -7704,6 +7718,48 @@ COMMENT ON COLUMN public.marketing_task_submissions.submitted_at IS 'When the ve
 
 
 --
+-- Name: COLUMN marketing_task_submissions.decision; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.decision IS 'Review result of this version: approved | returned; NULL while not reviewed.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.stars; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.stars IS 'Rating 1-5 given on approval; NULL otherwise.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.return_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.return_reason IS 'What must be fixed (1-1000 characters) when returned; '''' otherwise.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.reviewed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.reviewed_by IS 'users.id of the lead who reviewed; NULL when not reviewed or the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.reviewed_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.reviewed_by_name IS 'Display name snapshot of the reviewer; '''' while not reviewed.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.reviewed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.reviewed_at IS 'When the version was approved or returned (server time).';
+
+
+--
 -- Name: marketing_task_submissions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -7736,8 +7792,18 @@ CREATE TABLE public.marketing_tasks (
     created_by_name text DEFAULT ''::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    post_url text DEFAULT ''::text NOT NULL,
+    posted_by uuid,
+    posted_by_name text DEFAULT ''::text NOT NULL,
+    posted_at timestamp with time zone,
     CONSTRAINT ck_marketing_tasks_description CHECK ((char_length(description) <= 5000)),
     CONSTRAINT ck_marketing_tasks_page_key CHECK ((page_key <> ''::text)),
+    CONSTRAINT ck_marketing_tasks_post_url CHECK ((char_length(post_url) <= 2000)),
+    CONSTRAINT ck_marketing_tasks_posted CHECK (
+CASE
+    WHEN (status = 'posted'::text) THEN ((post_url <> ''::text) AND (posted_by_name <> ''::text) AND (posted_at IS NOT NULL))
+    ELSE ((post_url = ''::text) AND (posted_by IS NULL) AND (posted_by_name = ''::text) AND (posted_at IS NULL))
+END),
     CONSTRAINT ck_marketing_tasks_publish_time CHECK (((publish_time = ''::text) OR ((publish_date IS NOT NULL) AND (publish_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))),
     CONSTRAINT ck_marketing_tasks_status CHECK ((status = ANY (ARRAY['todo'::text, 'doing'::text, 'review'::text, 'fix'::text, 'approved'::text, 'posted'::text]))),
     CONSTRAINT ck_marketing_tasks_title CHECK (((btrim(title) <> ''::text) AND (char_length(title) <= 300))),
@@ -7848,6 +7914,34 @@ COMMENT ON COLUMN public.marketing_tasks.created_at IS 'Creation time.';
 --
 
 COMMENT ON COLUMN public.marketing_tasks.updated_at IS 'Last change time; used as the version for optimistic concurrency.';
+
+
+--
+-- Name: COLUMN marketing_tasks.post_url; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.post_url IS 'Link of the published post (http/https, at most 2000 characters); '''' until status is posted.';
+
+
+--
+-- Name: COLUMN marketing_tasks.posted_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.posted_by IS 'users.id of the person who marked the task as posted; NULL when not posted or the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_tasks.posted_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.posted_by_name IS 'Display name snapshot of the person who marked the task as posted.';
+
+
+--
+-- Name: COLUMN marketing_tasks.posted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.posted_at IS 'When the task was marked as posted (server time).';
 
 
 --
@@ -16764,6 +16858,13 @@ CREATE INDEX idx_marketing_task_sessions_user_id ON public.marketing_task_sessio
 
 
 --
+-- Name: idx_marketing_task_submissions_reviewed_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_submissions_reviewed_by ON public.marketing_task_submissions USING btree (reviewed_by);
+
+
+--
 -- Name: idx_marketing_task_submissions_submitted_by; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16782,6 +16883,13 @@ CREATE INDEX idx_marketing_tasks_company_id_deadline ON public.marketing_tasks U
 --
 
 CREATE INDEX idx_marketing_tasks_created_by ON public.marketing_tasks USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_tasks_posted_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_tasks_posted_by ON public.marketing_tasks USING btree (posted_by);
 
 
 --
@@ -18187,6 +18295,14 @@ ALTER TABLE ONLY public.marketing_task_sessions
 
 
 --
+-- Name: marketing_task_submissions fk_marketing_task_submissions_reviewed_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_submissions
+    ADD CONSTRAINT fk_marketing_task_submissions_reviewed_by FOREIGN KEY (reviewed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: marketing_task_submissions fk_marketing_task_submissions_submitted_by; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18216,6 +18332,14 @@ ALTER TABLE ONLY public.marketing_tasks
 
 ALTER TABLE ONLY public.marketing_tasks
     ADD CONSTRAINT fk_marketing_tasks_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_tasks fk_marketing_tasks_posted_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_tasks
+    ADD CONSTRAINT fk_marketing_tasks_posted_by FOREIGN KEY (posted_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --

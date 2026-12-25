@@ -219,6 +219,7 @@ export default function MktSubmit({ detail, onAct, onDirty }) {
         <div key={v.version} className={`mk-ver${i === 0 ? ' cur' : ''}`}>
           <div className="mk-row mk-small">
             <b>Bản v{v.version}</b>
+            {v.review && v.review.decision === 'returned' && <span className="mk-pill mk-s-fix">Bị trả lại</span>}
             {i === 0 && detail.status === 'review' && <span className="mk-pill mk-s-review">{ST.review}</span>}
             {i === 0 && ['approved', 'posted'].includes(detail.status) && <span className="mk-pill mk-s-approved">{ST.approved}</span>}
             <span className="mk-muted">{v.by.name} gửi {DOW[new Date(v.at).getDay()]} {dm(new Date(v.at))} {hm(v.at)}</span>
@@ -226,6 +227,7 @@ export default function MktSubmit({ detail, onAct, onDirty }) {
           {v.caption && <p className="mk-cap">{v.caption}</p>}
           {v.items.length > 0 && <div className="mk-its">{v.items.map((x, k) => <Item key={k} item={x} />)}</div>}
           {v.note && <p className="mk-small" style={{ margin: '6px 0 0' }}>Ghi chú: {v.note}</p>}
+          {v.review && v.review.reason && <p className="mk-small mk-bad-txt mk-ret">Head MKT: {v.review.reason}</p>}
         </div>
       ))}
     </div>

@@ -452,3 +452,201 @@ func TestMarketingLamViec_DB(t *testing.T) {
 		t.Errorf("còn dòng sau khi xoá công ty: %s", got)
 	}
 }
+
+// Duyệt, trả lại, đánh dấu đã đăng trên database THỬ qspro_gotest (đã migrate 0112), qua HTTP: trả lại rồi nộp v2 thì v1 và lý do còn
+// nguyên; duyệt / trả lại / đăng song song chỉ 1 lượt thắng; không phải lead, người ngoài việc, công ty khác bị từ chối và không đổi gì;
+// xoá tài khoản lead thì kết quả duyệt giữ tên cũ.
+func TestMarketingDuyet_DB(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("chưa đặt TEST_DATABASE_URL")
+	}
+	if !regexp.MustCompile(`/qspro_gotest(\?|$)`).MatchString(url) {
+		t.Fatal("TEST_DATABASE_URL phải trỏ tới database thử qspro_gotest")
+	}
+	dir := t.TempDir()
+	srv := server.New(&server.Deps{Cfg: &config.Config{DatabaseURL: url, StaticDir: dir, VendorDir: dir, AppVer: "it"}})
+	d := srv.Deps()
+	t.Cleanup(d.DB.Close)
+	bg := context.Background()
+	pool, err := d.DB.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sfx := strconv.FormatInt(time.Now().UnixNano(), 36)
+	one := func(sql string, args ...any) (v string) {
+		t.Helper()
+		if err := pool.QueryRow(bg, sql, args...).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	tokens := tokSessions{}
+	newCompany := func(key string) string {
+		id := one(`insert into companies (name, code) values ($1, $2) returning id::text`, "ZZ_mktd "+key, "zz_mktd_"+key+"_"+sfx)
+		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from companies where id = $1`, id) })
+		return id
+	}
+	newUser := func(company, key, perms, grants string) string {
+		name := "zz_mktd_" + key + "_" + sfx
+		id := one(`insert into users (username, full_name, password_hash, role, company_id, permissions, department) values ($1, $2, 'x', 'staff', $3, $4, 'Marketing') returning id::text`,
+			name, "ZZ "+key, company, perms)
+		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from users where id = $1`, id) })
+		if grants != "" {
+			if _, err := pool.Exec(bg, `insert into access_grants (company_id, user_id, grants) values ($1, $2, $3::jsonb)`, company, id, grants); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tokens[key] = &actor.Actor{UID: id, U: name, R: "staff", CT: company}
+		return id
+	}
+	const view, lead = `{"marketing":{"tasks":["view"]}}`, `{"marketing":{"tasks":["view","create"]}}`
+	ctA, ctB := newCompany("a"), newCompany("b")
+	leadID := newUser(ctA, "a_lead", "", lead)
+	newUser(ctA, "a_lead2", "", lead)
+	my := newUser(ctA, "a_my", "", view)
+	newUser(ctA, "a_ngoai", "", view)
+	newUser(ctA, "a_cu", "marketing", "") // quyền kiểu cũ: chỉ xem
+	admin := newUser(ctA, "a_admin", "", "")
+	if _, err := pool.Exec(bg, `update users set role = 'admin' where id = $1`, admin); err != nil {
+		t.Fatal(err)
+	}
+	tokens["a_admin"].R = "admin"
+	newUser(ctA, "a_khac", "", `{"marketing":{"ads":["view"]}}`)
+	newUser(ctB, "b_lead", "", lead)
+	d.Sessions.Set(tokens)
+
+	call := func(method, path, tok, body string) (int, *omap.Map, string) {
+		r := httptest.NewRequest(method, "/api/v1/marketing"+path, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if tok != "" {
+			r.Header.Set("Authorization", "Bearer "+tok)
+		}
+		w := httptest.NewRecorder()
+		srv.Engine().ServeHTTP(w, r)
+		v, _ := omap.Decode(w.Body.Bytes())
+		return w.Code, jsval.AsMap(jsval.AsMap(v).Val("result")), w.Body.String()
+	}
+	must := func(method, path, tok, body string) *omap.Map {
+		t.Helper()
+		code, r, raw := call(method, path, tok, body)
+		if code != 200 {
+			t.Fatalf("%s %s %s: %d %s", tok, method, path, code, raw)
+		}
+		return r
+	}
+	js := func(v any) string { s, _ := omap.MarshalString(v); return s }
+	submitted := func() string { // việc mới đã nộp v1
+		t.Helper()
+		p := "/tasks/" + jsval.Str(must("POST", "/tasks", "a_lead", `{"title":"ZZ duyệt","page":"decox","type":"post","assignees":["`+my+
+			`"],"deadline":"2026-12-30"}`).Val("id"))
+		must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"ZZ v1"}`)
+		return p
+	}
+	refuse := func(p, act, body string, want map[string]int) {
+		t.Helper()
+		before := js(must("GET", p, "a_lead", ""))
+		for tok, code := range want {
+			if got, _, raw := call("POST", p+act, tok, body); got != code {
+				t.Errorf("%q %s: %d %s, muốn %d", tok, act, got, raw, code)
+			}
+		}
+		if after := js(must("GET", p, "a_lead", "")); after != before {
+			t.Errorf("%s bị từ chối mà việc đổi:\n%s\n%s", act, before, after)
+		}
+	}
+	together := func(n int, fn func(i int) int) map[int]int {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		out := map[int]int{}
+		for i := 0; i < n; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				code := fn(i)
+				mu.Lock()
+				out[code]++
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		return out
+	}
+	const ok5, tra, dang = `{"lastVersion":1,"stars":5}`, `{"lastVersion":1,"reason":"ZZ sai logo"}`, `{"url":"https://facebook.com/zz/1"}`
+	notLead := map[string]int{"a_my": 403, "a_ngoai": 403, "a_cu": 403, "a_khac": 403, "b_lead": 404, "": 401}
+
+	p := submitted()
+	refuse(p, "/approve", ok5, notLead)
+	refuse(p, "/return", tra, notLead)
+	refuse(p, "/post", dang, map[string]int{"a_my": 409, "a_lead": 409, "a_ngoai": 403, "a_khac": 403, "b_lead": 404, "": 401})
+	refuse(p, "/return", `{"lastVersion":1,"reason":"  "}`, map[string]int{"a_lead": 400})
+	refuse(p, "/approve", `{"lastVersion":1,"stars":6}`, map[string]int{"a_lead": 400})
+
+	// Trả lại, nộp v2, duyệt: lead còn mở v1 thì 409
+	if r := must("POST", p+"/return", "a_lead", tra); r.Val("status") != "fix" {
+		t.Errorf("trả lại: %v", r.Val("status"))
+	}
+	r := must("GET", p, "a_my", "")
+	if s := js(r.Val("submissions")); !strings.Contains(s, `"review":{"decision":"returned","stars":null,"reason":"ZZ sai logo","by":{"id":"`+leadID+`"`) || r.Val("canWork") != true {
+		t.Errorf("người làm thấy: %s, canWork %v", s, r.Val("canWork"))
+	}
+	must("POST", p+"/submit", "a_my", `{"lastVersion":1,"caption":"ZZ v2"}`)
+	refuse(p, "/approve", ok5, map[string]int{"a_lead2": 409})
+	must("POST", p+"/approve", "a_lead", `{"lastVersion":2,"stars":5}`)
+	r = must("GET", p, "a_my", "")
+	subs := js(r.Val("submissions"))
+	for _, want := range []string{`"caption":"ZZ v1"`, `"reason":"ZZ sai logo"`, `"caption":"ZZ v2"`, `"decision":"approved","stars":5,"reason":""`} {
+		if !strings.Contains(subs, want) {
+			t.Errorf("thiếu %s: %s", want, subs)
+		}
+	}
+	if r.Val("status") != "approved" || r.Val("post") != nil {
+		t.Errorf("sau duyệt: %s", js(r))
+	}
+	refuse(p, "/return", `{"lastVersion":2,"reason":"muộn"}`, map[string]int{"a_lead2": 409})
+
+	// Đăng: phải có link; người của việc đăng được, người ngoài thì không
+	refuse(p, "/post", `{"url":""}`, map[string]int{"a_my": 400})
+	refuse(p, "/post", `{"url":"javascript:alert(1)"}`, map[string]int{"a_my": 400})
+	refuse(p, "/post", dang, map[string]int{"a_ngoai": 403, "a_cu": 403, "b_lead": 404})
+	if got := together(6, func(i int) int {
+		code, _, _ := call("POST", p+"/post", []string{"a_my", "a_lead"}[i%2], dang)
+		return code
+	}); got[200] != 1 || got[409] != 5 {
+		t.Errorf("đăng song song: %v", got)
+	}
+	if r = must("GET", p, "a_ngoai", ""); r.Val("status") != "posted" || jsval.AsMap(r.Val("post")).Val("url") != "https://facebook.com/zz/1" {
+		t.Errorf("sau đăng: %s", js(r))
+	}
+
+	// Quản trị công ty là lead dù không được tick Tạo
+	pa := submitted()
+	must("POST", pa+"/return", "a_admin", tra)
+	must("POST", pa+"/submit", "a_my", `{"lastVersion":1,"caption":"ZZ v2"}`)
+	must("POST", pa+"/approve", "a_admin", `{"lastVersion":2,"stars":1}`)
+	must("POST", pa+"/post", "a_admin", dang)
+
+	// Hai lead cùng lúc: đúng 1 lượt thắng, kết quả khớp trạng thái
+	for round := 0; round < 5; round++ {
+		p := submitted()
+		got := together(8, func(i int) int {
+			code, _, _ := call("POST", p+[]string{"/approve", "/return"}[i%2], []string{"a_lead", "a_lead2"}[i/2%2], []string{ok5, tra}[i%2])
+			return code
+		})
+		r := must("GET", p, "a_my", "")
+		dec := jsval.Str(jsval.AsMap(jsval.AsMap(jsval.AsArray(r.Val("submissions"))[0]).Val("review")).Val("decision"))
+		if got[200] != 1 || got[409] != 7 || map[string]string{"approved": "approved", "returned": "fix"}[dec] != r.Val("status") {
+			t.Fatalf("duyệt song song: %v, %s, %v", got, dec, r.Val("status"))
+		}
+	}
+
+	// Xoá tài khoản lead: kết quả duyệt giữ tên cũ
+	if _, err := pool.Exec(bg, `delete from users where id = $1`, leadID); err != nil {
+		t.Fatal(err)
+	}
+	if s := js(must("GET", p, "a_my", "").Val("submissions")); !strings.Contains(s, `"by":{"id":null,"username":"","name":"ZZ a_lead"}`) {
+		t.Errorf("sau khi xoá lead: %s", s)
+	}
+}

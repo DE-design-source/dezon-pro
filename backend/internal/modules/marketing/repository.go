@@ -38,6 +38,8 @@ type Repository interface {
 	// Submissions: các bản nộp của việc, v1 trước.
 	Submissions(ctx context.Context, taskID float64) ([]*omap.Map, error)
 	InsertSubmission(ctx context.Context, row *omap.Map) error
+	// ReviewSubmission: ghi kết quả duyệt vào bản nộp theo id dòng.
+	ReviewSubmission(ctx context.Context, id any, patch *omap.Map) error
 
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)

@@ -1,6 +1,6 @@
 /* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt và thông tin việc (sửa tại chỗ).
-   task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'sua'),
-   lead = được giao / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras). Bố cục giữ theo bản mẫu, không đổi. */
+   task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
+   lead = được giao / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh khi ngăn đã đóng. Bố cục giữ theo bản mẫu, không đổi. */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
@@ -12,20 +12,26 @@ import { ChatBox, CostBox, HistoryBox, PostButtons, ResultBox, ReviewButtons } f
 import MktTaskFields from './MktTaskFields'
 import { TimerBox, TimerButtons } from './MktTimer'
 
+const ASK = {
+  nop: ['Bỏ sản phẩm đang soạn, chưa nộp?', 'Soạn tiếp'],
+  duyet: ['Bỏ chữ đang gõ, chưa gửi?', 'Gõ tiếp'],
+  sua: ['Bỏ thay đổi chưa lưu được?', 'Sửa tiếp'],
+}
+
 /* Còn phần chưa lưu mà đóng: hỏi lại, cuộn tới để thấy dù đang ở cuối ngăn */
 function AskClose({ asking, onKeep, onDrop }) {
   const ref = useRef(null)
   useEffect(() => { ref.current.scrollIntoView({ block: 'nearest' }); ref.current.querySelector('button').focus() }, [])
   return (
     <div ref={ref} className="mk-row" role="alert" style={{ marginTop: 12 }}>
-      <span>{asking === 'nop' ? 'Bỏ sản phẩm đang soạn, chưa nộp?' : 'Bỏ thay đổi chưa lưu được?'}</span>
-      <button type="button" className="mk-btn sm" onClick={onKeep}>{asking === 'nop' ? 'Soạn tiếp' : 'Sửa tiếp'}</button>
+      <span>{ASK[asking][0]}</span>
+      <button type="button" className="mk-btn sm" onClick={onKeep}>{ASK[asking][1]}</button>
       <button type="button" className="mk-btn sm bad" onClick={onDrop}>Bỏ và đóng</button>
     </div>
   )
 }
 
-function Detail({ row, box, pages, types, pointsOf, username, userId, lead, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onSoon }) {
+function Detail({ row, box, pages, types, pointsOf, username, userId, lead, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onSoon, onSay }) {
   const detail = box.data
   const task = detail || row
   const edit = useTaskEdit(task, box.edit, v => onDirty('sua', v))
@@ -50,8 +56,35 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
   const [chat, setChat] = useState('')
   const [hint, setHint] = useState('Nhắn trong task, gõ @Tên để gọi…')
   const chatRef = useRef(null)
+  // duyệt, trả lại, đã đăng: lỗi thì hiện câu báo và giữ chữ đang gõ (box.act tự tải lại việc)
+  const [acting, setActing] = useState(false)
+  const [actErr, setActErr] = useState('')
+  const actRef = useRef(false)
+  const alive = useRef(false)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const act = (kind, body) => {
+    if (actRef.current) return Promise.resolve(false)
+    actRef.current = true
+    setActing(true)
+    setActErr('')
+    return box.act(kind, body).then(() => true, e => {
+      const msg = e.message || 'Không thực hiện được'
+      if (alive.current) setActErr(msg)
+      else onSay(`${task.title}: ${msg}`)
+      return false
+    })
+      .finally(() => { actRef.current = false; setActing(false) })
+  }
+  const [link, setLink] = useState('')
+  const typing = (lead && task.status === 'review' && !!chat.trim()) || (task.status === 'approved' && !!link.trim())
+  useEffect(() => { onDirty('duyet', typing) }, [typing])   // eslint-disable-line react-hooks/exhaustive-deps
+  const lastVersion = detail ? detail.submissions.length : 0
   const giveBack = () => {
-    if (chat.trim()) { onSoon(); return }
+    const reason = chat.trim()
+    if (reason) {
+      act('return', { lastVersion, reason }).then(ok => { if (ok) setChat(v => (v.trim() === reason ? '' : v)) })
+      return
+    }
     setHint('Ghi lý do cần sửa vào đây rồi bấm Trả lại sửa')
     chatRef.current.focus()
   }
@@ -91,8 +124,11 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
             Xong phần content
           </button>
         )}
-        {lead && task.status === 'review' && <ReviewButtons onApprove={onSoon} onReturn={giveBack} />}
-        {task.status === 'approved' && (mine || lead) && <PostButtons onSoon={onSoon} />}
+        {lead && task.status === 'review' && (
+          <ReviewButtons busy={acting || !detail} onApprove={stars => act('approve', { lastVersion, stars })} onReturn={giveBack} />
+        )}
+        {task.status === 'approved' && (mine || lead) && <PostButtons busy={acting} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
+        {actErr && <span className="mk-small mk-late" role="alert">{actErr}</span>}
       </div>
       <div className="mk-dr-cols">
         <div className="mk-dr-col">
@@ -104,7 +140,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
               <button type="button" className="mk-btn sm" onClick={() => box.reload(false)}>Thử lại</button>
             </div>
           )}
-          {task.status === 'posted' && <ResultBox />}
+          {detail && detail.post && <ResultBox detail={detail} />}
           <ChatBox
             people={people.list.filter(p => String(p.username).toLowerCase() !== username).map(avatarOf)}
             text={chat} setText={setChat} hint={hint} inputRef={chatRef} onSoon={onSoon}
