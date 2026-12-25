@@ -1,0 +1,25 @@
+/* Gọi máy chủ cho trang Marketing. Tài khoản phòng Marketing: GET /api/v1/it/staff (mọi tài khoản đăng nhập có công ty gọi được,
+   chỉ tài khoản đang hoạt động) rồi lọc phòng ban = Marketing / MKT. Trả [{id: 'u:<username>', username, name, ab, pos, role, acc}]:
+   role theo vai trò trong trang (admin, subadmin, super -> 'head' duyệt và tạo task; staff -> 'prod'), acc = vai trò tài khoản. */
+import { request } from '../QS/api/http'
+import { adminListUsers } from '../QS/api/qsApi'
+
+const ADMIN_ROLES = ['admin', 'subadmin', 'super']
+export const isMktAdmin = role => ADMIN_ROLES.includes(role)
+const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+export const isMktDept = v => { const d = bd(v); return /(^|[^a-z])mkt([^a-z]|$)/.test(d) || d.includes('marketing') }
+const abOf = n => { const w = String(n || '').trim().split(/\s+/).filter(Boolean); return w.length > 1 ? (w[w.length - 2][0] + w[w.length - 1][0]).toUpperCase() : (w[0] || '?').slice(0, 2) }
+
+/* Super xem một công ty mà it/staff báo lỗi: đọc GET /users (quyền quản lý tài khoản), lọc đúng công ty ctId.
+   Chưa chọn công ty thì báo lỗi lên để trang dùng nhân sự mẫu, không trộn tài khoản của nhiều công ty */
+const fromUsers = ctId => adminListUsers().then(r => (Array.isArray(r) ? r : (r && r.users) || [])
+  .filter(u => u && u.active !== false && u.role !== 'super' && String(u.congTyId || '') === String(ctId))
+  .map(u => ({ username: u.username, name: u.hoTen, department: u.phongBan, role: u.role })))
+
+export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/staff').then(r => r.staff || [],
+  e => { if (admin && ctId) return fromUsers(ctId); throw e })
+  .then(l => l.filter(s => s && s.username && isMktDept(s.department)).map(s => {
+    const name = s.name || s.username
+    const adm = isMktAdmin(s.role)
+    return { id: 'u:' + String(s.username).toLowerCase(), username: s.username, name, ab: abOf(name), pos: adm ? 'Admin' : 'Nhân viên', role: adm ? 'head' : 'prod', acc: s.role }
+  }))

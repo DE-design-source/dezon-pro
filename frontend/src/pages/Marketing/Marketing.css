@@ -13,7 +13,13 @@
   --finance:#B7791F; --finance-tint:#FBF1DC;
   --danger:#C0392B; --danger-tint:#FBEBE9;
   --success:#1E8E5A; --success-tint:#E7F6EE;
-  --marketing:#1F5FBF; --marketing-tint:#E7EEFA;
+  --qs:#6D4FC2; --qs-tint:#EEE9FB;
+  /* Bộ màu đồng bộ theo tab QS (QS.css) */
+  --dash-accent:#13406E; --dash-accent-tint:#E8EEF5; --dash-accent-border:#A9BCD3;
+  --dash-navy:#0B2545; --dash-navy-2:#13406E; --dash-bar:#173B6C; --dash-bar-2:#2E6BC6;
+  --dash-profit:#16A34A; --dash-profit-tint:#E6F6EC; --dash-profit-border:#B7E4C7;
+  --dash-soft:#FAFBFD;
+  --marketing:var(--dash-accent); --marketing-tint:var(--dash-accent-tint);
   --gold:#B7791F; --gold-tint:#FBF1DC;
   --silver:#6B7280; --silver-tint:#EDEFF4;
   --bronze:#A15C2A; --bronze-tint:#F5E7DA;
@@ -27,7 +33,12 @@ html[data-theme="dark"] .mk-page {
   --finance:#E0AC4F; --finance-tint:#3A2E14;
   --danger:#E0685A; --danger-tint:#3A211E;
   --success:#4FC585; --success-tint:#15301F;
-  --marketing:#6C9BEA; --marketing-tint:#1E2A42;
+  --qs:#A796E8; --qs-tint:#2A2247;
+  --dash-accent:#0088FF; --dash-accent-tint:#0B2238; --dash-accent-border:#164A78;
+  --dash-navy:#0B2545; --dash-navy-2:#13406E; --dash-bar:#3D6FCB; --dash-bar-2:#7FA8F5;
+  --dash-profit:#4ADE80; --dash-profit-tint:#14301F; --dash-profit-border:#1F5233;
+  --dash-soft:#1E222C;
+  --marketing:var(--dash-accent); --marketing-tint:var(--dash-accent-tint);
   --gold:#E0AC4F; --gold-tint:#3A2E14;
   --silver:#98A0B3; --silver-tint:#20242F;
   --bronze:#D69A6A; --bronze-tint:#3A2A1C;
@@ -456,8 +467,8 @@ html[data-theme="dark"][data-accent="teal"] .mk-page{--primary:#3FC2B6; --primar
 .mk-camp2 .ft b{font-size:15px; font-weight:800; color:var(--marketing); font-variant-numeric:tabular-nums;}
 /* bảng danh mục: hàng tiêu đề màu đậm như bảng Bóc tách QS */
 .mk-grp-badge{flex:none; width:30px; height:30px; border-radius:8px; background:var(--marketing); color:#fff; font-size:13px; font-weight:800; display:grid; place-items:center;}
-.mk-tbl2-h{display:grid; gap:10px; align-items:center; padding:10px 16px; background:#12314f; color:#fff; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;}
-html[data-theme="dark"] .mk-tbl2-h{background:#1e3a5f;}
+.mk-tbl2-h{display:grid; gap:10px; align-items:center; padding:10px 16px; background:var(--dash-navy-2); color:#fff; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;}
+html[data-theme="dark"] .mk-tbl2-h{background:var(--dash-navy-2);}
 .mk-tbl2-r{display:grid; gap:10px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--border); font-size:13px;}
 .mk-tbl2-r:nth-child(odd){background:var(--surface-alt);}
 .mk-tbl2-r:hover{background:var(--marketing-tint);}

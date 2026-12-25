@@ -269,6 +269,9 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
     return () => { if (!done) { ac.abort(); if (osLoaded.current === osTry) osLoaded.current = -1 } }
   }, [osWant, osTry])   // eslint-disable-line react-hooks/exhaustive-deps
   // Người tạo chọn được: cùng công ty với tài khoản đang sửa, không phải super, không phải chính tài khoản này
+  // Phòng ban đã dùng ở các tài khoản cùng công ty: gợi ý để chọn; gõ tên mới thì lần sau có trong danh sách
+  const pbSugg = [...new Set((users || []).filter(x => x && x.phongBan && (!ct || String(x.congTyId || '') === String(ct)))
+    .map(x => String(x.phongBan).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'))
   const osOwners = (users || []).filter(x => x && x.role !== 'super' && (!isEdit || String(x.id) !== String(u.id))
     && (!isSuper || String(x.congTyId || '') === String(ct || '')))
 
@@ -587,7 +590,7 @@ export default function UserModal({ user, isSuper, isSubAdmin = false, viewer = 
                 <div className="qsco-grp-t">Nhân viên</div>
                 <div className="qsco-form">
                   <Fld label="Họ tên" req={!isEdit} bad={E.hoTen}><input value={hoTen} onChange={e => setHoTen(e.target.value)} placeholder="Nguyễn Văn A" /></Fld>
-                  <Fld label="Phòng ban"><input value={phongBan} onChange={e => setPhongBan(e.target.value)} placeholder="vd: Kinh doanh, Thiết kế" /></Fld>
+                  <Fld label="Phòng ban" hint={pbSugg.length ? 'Chọn trong danh sách hoặc gõ tên mới' : ''}><input value={phongBan} onChange={e => setPhongBan(e.target.value)} list="qsa-um-pb" placeholder="vd: Kinh doanh, Thiết kế" /><datalist id="qsa-um-pb">{pbSugg.map(p => <option key={p} value={p} />)}</datalist></Fld>
                   {isSuper ? (
                     <Fld label="Công ty" req={!unassigned} bad={E.ct} hint={unassigned ? '' : scopeCt ? 'Mặc định: công ty đang sửa' : 'Mặc định: công ty đang làm việc'}>
                       <select value={ct} onChange={e => { setCt(e.target.value); if (scopeCt && !isEdit) lsLoaded.current = -1 /* danh sách khách theo công ty: mở bước Phân quyền thì tải lại */ }}>
