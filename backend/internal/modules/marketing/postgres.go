@@ -2,6 +2,7 @@ package marketing
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/database"
@@ -16,7 +17,8 @@ const (
 	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
 		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"
-	openOnly = "ket_thuc=is.null"
+	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
+	openOnly    = "ket_thuc=is.null"
 )
 
 type pgRepo struct{ db *database.DB }
@@ -143,6 +145,18 @@ func (r *pgRepo) InsertSubmission(ctx context.Context, row *omap.Map) error {
 
 func (r *pgRepo) ReviewSubmission(ctx context.Context, id any, patch *omap.Map) error {
 	_, err := r.db.Update(ctx, tblSubmission, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) Comments(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error) {
+	rows, err := r.db.Select(ctx, tblComment, database.SelectOpt{Select: commentCols, Filter: database.Eq("cong_viec_id", taskID),
+		Order: "id.desc", Limit: limit})
+	slices.Reverse(rows)
+	return rows, err
+}
+
+func (r *pgRepo) InsertComment(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblComment, row)
 	return err
 }
 

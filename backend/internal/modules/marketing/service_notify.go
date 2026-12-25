@@ -18,6 +18,7 @@ const (
 	kindApprove = "mk_approve"
 	kindReturn  = "mk_return"
 	kindContent = "mk_content"
+	kindMention = "mk_mention"
 
 	maxNoticeText = 200
 )

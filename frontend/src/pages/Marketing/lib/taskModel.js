@@ -34,6 +34,26 @@ export const itemKind = x => (x.kind === 'link' ? 'link' : /\.(png|jpe?g|webp|gi
 
 export const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
 
+/* Tách nội dung trao đổi thành [{text, at}]: at = đoạn @tên máy chủ báo đã gọi trúng (labels), đứng riêng thành từ (như matchName ở máy chủ) */
+export function splitMentions(text, labels) {
+  const word = /[\p{L}\p{N}_]/u
+  const ended = i => !word.test(text[i] || ' ') && !(/[.-]/.test(text[i] || ' ') && word.test(text[i + 1] || ' '))
+  const byLen = [...labels].sort((a, b) => b.length - a.length)
+  const out = []
+  let from = 0
+  for (let i = text.indexOf('@'); i >= 0; i = text.indexOf('@', i + 1)) {
+    if (i && word.test(text[i - 1])) continue
+    const hit = byLen.find(l => text.startsWith(l, i) && ended(i + l.length))
+    if (!hit) continue
+    if (i > from) out.push({ text: text.slice(from, i), at: false })
+    out.push({ text: hit, at: true })
+    from = i + hit.length
+    i = from - 1
+  }
+  if (from < text.length) out.push({ text: text.slice(from), at: false })
+  return out
+}
+
 /* Giờ làm của việc: {ms: mọi người, open: có người đang chạy, any: đã từng bấm giờ, myMs, myLastAt} tính tới lúc này.
    Danh sách có sẵn work; việc vừa đổi (chi tiết) thì cộng từ sessions. */
 export function workOf(t, username) {

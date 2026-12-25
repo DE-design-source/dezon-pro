@@ -23,6 +23,7 @@ const (
 	tblMember     = "mk_cong_viec_nguoi" // marketing_task_members (bảng con, công ty qua dòng cha)
 	tblSession    = "mk_phien_lam"       // marketing_task_sessions (bảng con): 1 lượt Bắt đầu -> Tạm dừng
 	tblSubmission = "mk_ban_nop"         // marketing_task_submissions (bảng con): 1 bản nộp duyệt
+	tblComment    = "mk_trao_doi"        // marketing_task_comments (bảng con): 1 dòng trao đổi
 
 	roleDoer    = "doer"
 	roleContent = "content"
@@ -37,6 +38,8 @@ const (
 	maxCaption   = 10000
 	maxNote      = 1000
 	maxReason    = 1000
+	maxComment   = 2000
+	maxComments  = 500 // số dòng trao đổi trả kèm chi tiết việc
 	dayFmt       = "2006-01-02"
 )
 

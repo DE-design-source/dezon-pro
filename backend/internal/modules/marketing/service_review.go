@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
@@ -30,13 +32,16 @@ func actorID(a *actor.Actor) any {
 	return nil
 }
 
-// review: lead xét bản nộp mới nhất, báo n cho người của việc (n.text chưa có tên việc: thay %s). Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy -> 409, không ghi gì.
+// review: lead xét bản nộp mới nhất, báo n cho người của việc (n.text chưa có tên việc: thay %s); lý do trả lại hiện cả ở khung
+// trao đổi. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy -> 409, không ghi gì.
+// -> chi tiết việc + missed (tên gọi trượt trong lý do, xem mentions).
 func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body, result *omap.Map, next string, n notice) (*omap.Map, error) {
 	last, ok := body.Val("lastVersion").(float64)
 	if !ok || last < 1 || last != math.Trunc(last) {
 		return nil, apperr.BadRequest("Thiếu số bản đang xem (lastVersion)")
 	}
-	return s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+	missed := []any{}
+	out, err := s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
 		subs, err := s.repo.Submissions(ctx, id)
 		if err != nil {
 			return err
@@ -63,8 +68,16 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 		n.task, n.to = task.Val("id"), personIDs(people, "")
 		n.text = strings.Replace(n.text, "%s", quoted(task.Val("tieu_de")), 1)
 		s.notify(ctx, a, n)
+		if reason := jsval.Str(result.Val("ly_do_tra")); reason != "" {
+			missed, err = s.addComment(ctx, a, task, people, norm.NFC.String(reason), n.to)
+			return err
+		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out.Set("missed", missed), nil
 }
 
 // ApproveTask: lead duyệt, chấm 1-5 sao -> việc sang Đã duyệt.

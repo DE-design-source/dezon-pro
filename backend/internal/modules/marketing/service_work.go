@@ -46,7 +46,7 @@ func taskID(ctx context.Context, raw string) (float64, error) {
 }
 
 // GetTask: object việc như ListTasks + sessions (lượt bấm giờ, cũ trước), submissions (bản nộp, v1 trước, kèm review = kết quả duyệt),
-// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng).
+// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng), comments (trao đổi, cũ trước).
 func (s *Service) GetTask(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -75,6 +75,10 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 		return nil, err
 	}
 	subs, err := s.repo.Submissions(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	cms, err := s.repo.Comments(ctx, id, maxComments)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +111,8 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 		post = omap.Of("url", u, "by", personOut(row.Val("nguoi_dang"), row.Val("ten_nguoi_dang"), users), "at", jsval.Str(row.Val("dang_luc")))
 	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
-		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post), nil
+		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post).
+		Set("comments", commentsOut(cms, users)), nil
 }
 
 // addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi

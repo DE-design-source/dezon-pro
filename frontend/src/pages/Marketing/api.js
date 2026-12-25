@@ -29,7 +29,7 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
-/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done,
+/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
    lead: approve ({lastVersion, stars}) / return ({lastVersion, reason}), lead hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */

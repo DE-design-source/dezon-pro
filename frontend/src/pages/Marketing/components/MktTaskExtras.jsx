@@ -1,10 +1,10 @@
-/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài.
-   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: trao đổi, chi phí phát sinh, lịch sử, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
+/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi.
+   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: chi phí phát sinh, lịch sử, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
    người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
 import { useRef, useState } from 'react'
 import { safeUrl_ } from '../../QS/lib/format'
-import { dm } from '../lib/mktEngine'
-import { bd } from '../lib/taskModel'
+import { dm, hm } from '../lib/mktEngine'
+import { avatarOf, bd, splitMentions } from '../lib/taskModel'
 import { Avatar, MoneyInput } from './MktCommon'
 
 const COST_LABELS = ['Booking diễn viên', 'Booking quay chụp', 'CTV dựng video', 'Thuê địa điểm', 'Khác']
@@ -60,8 +60,23 @@ export function ResultBox({ detail }) {
   )
 }
 
-/* people = người gọi được bằng @ (dạng Avatar). text / setText ở ngăn chi tiết vì nút Trả lại sửa lấy lý do từ ô này */
-export function ChatBox({ people, text, setText, hint, inputRef, onSoon }) {
+function Comment({ c }) {
+  const by = avatarOf(c.by)
+  return (
+    <div className="mk-cm">
+      <Avatar id={by.id} staff={[by]} />
+      <div>
+        <b>{by.name}</b>{' '}
+        <span className="mk-small mk-muted">{dm(+new Date(c.at))} {hm(c.at)}</span>
+        <p>{splitMentions(c.text, c.mentions).map((x, i) => (x.at ? <span key={i} className="mk-at">{x.text}</span> : x.text))}</p>
+      </div>
+    </div>
+  )
+}
+
+/* comments = null khi chi tiết việc chưa tải xong; people = người gọi được bằng @ (dạng Avatar, call = chữ điền sau @).
+   text / setText ở ngăn chi tiết vì nút Trả lại sửa lấy lý do từ ô này; err: gửi lỗi, chữ còn nguyên */
+export function ChatBox({ comments, people, text, setText, hint, inputRef, busy, err, onSend }) {
   const [atQ, setAtQ] = useState(null)
   const [atIdx, setAtIdx] = useState(0)
   const atList = atQ ? people.filter(s => bd(s.name).includes(bd(atQ.q))).slice(0, 8) : []
@@ -71,8 +86,8 @@ export function ChatBox({ people, text, setText, hint, inputRef, onSoon }) {
     setAtIdx(0)
   }
   const pickAt = s => {
-    const pos = atQ.start + s.name.length + 2
-    setText(`${text.slice(0, atQ.start)}@${s.name} ${text.slice(atQ.end)}`)
+    const pos = atQ.start + s.call.length + 2
+    setText(`${text.slice(0, atQ.start)}@${s.call} ${text.slice(atQ.end)}`)
     setAtQ(null)
     requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(pos, pos) } })
   }
@@ -86,11 +101,12 @@ export function ChatBox({ people, text, setText, hint, inputRef, onSoon }) {
   return (
     <div className="mk-box">
       <h3>Trao đổi</h3>
-      <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>
+      {comments && comments.map(c => <Comment key={c.id} c={c} />)}
+      {comments && !comments.length && <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>}
       <div className="mk-row">
         <div className="mk-cmw">
           <textarea
-            ref={inputRef} rows={2} placeholder={hint} aria-label="Trao đổi" value={text}
+            ref={inputRef} rows={2} maxLength={2000} placeholder={hint} aria-label="Trao đổi" value={text}
             onChange={e => { setText(e.target.value); readAt(e.target.value, e.target.selectionStart) }}
             onKeyDown={onKey}
             onClick={e => readAt(e.target.value, e.target.selectionStart)}
@@ -105,14 +121,15 @@ export function ChatBox({ people, text, setText, hint, inputRef, onSoon }) {
                   onMouseDown={e => { e.preventDefault(); pickAt(s) }}
                   onMouseEnter={() => setAtIdx(i)}
                 >
-                  <Avatar id={s.id} staff={[s]} /> <b>{s.name}</b>
+                  <Avatar id={s.id} staff={[s]} /> <b>{s.name}</b>{s.call !== s.name && <span className="mk-small mk-muted">{s.call}</span>}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <button type="button" className="mk-btn pri" onClick={() => { if (text.trim()) onSoon() }}>Gửi</button>
+        <button type="button" className="mk-btn pri" disabled={busy || !comments} onClick={onSend}>Gửi</button>
       </div>
+      {err && <div className="mk-small mk-late" role="alert">{err}</div>}
     </div>
   )
 }

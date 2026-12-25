@@ -29,8 +29,8 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
-	tasks, people, users, sessions, submissions []*omap.Map
-	lastPerson                                  float64
+	tasks, people, users, sessions, submissions, comments []*omap.Map
+	lastPerson                                            float64
 }
 
 func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
@@ -216,4 +216,14 @@ type fakeNotifier struct{ sent []string }
 
 func (f *fakeNotifier) Notify(_ context.Context, userID any, kind, _, body string, refID any) {
 	f.sent = append(f.sent, jsval.Str(userID)+"|"+kind+"|"+body+"|"+jsval.Str(refID))
+}
+
+func (r *fakeRepo) Comments(_ context.Context, taskID float64, limit int) ([]*omap.Map, error) {
+	out := pick(r.comments, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID })
+	return out[max(0, len(out)-limit):], nil
+}
+
+func (r *fakeRepo) InsertComment(_ context.Context, row *omap.Map) error {
+	r.comments = append(r.comments, row.Clone().Set("id", float64(len(r.comments)+1)))
+	return nil
 }

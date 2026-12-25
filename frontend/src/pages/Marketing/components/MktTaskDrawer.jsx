@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
 import { FLOW, ST, TEAMN } from '../lib/mktEngine'
-import { avatarOf, isMine } from '../lib/taskModel'
+import { avatarOf, bd, isMine } from '../lib/taskModel'
 import { useTaskEdit } from '../lib/useTaskEdit'
 import MktSubmit from './MktSubmit'
 import { ChatBox, CostBox, HistoryBox, PostButtons, ResultBox, ReviewButtons } from './MktTaskExtras'
@@ -60,14 +60,17 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
   const [acting, setActing] = useState(false)
   const [actErr, setActErr] = useState('')
   const actRef = useRef(false)
+  const sending = useRef(false)   // đang gửi trao đổi: không trả lại cùng lúc, hai nút dùng chung một ô chữ
   const alive = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  // tên máy chủ không gọi được ai (tài khoản khoá, không xem được tab, nhiều người trùng tên): báo để người gửi nhắn cách khác
+  const sayMissed = data => { if (data.missed && data.missed.length) onSay(`Đã gửi, nhưng ${data.missed.join(', ')} không nhận được thông báo`) }
   const act = (kind, body) => {
-    if (actRef.current) return Promise.resolve(false)
+    if (actRef.current || sending.current) return Promise.resolve(false)
     actRef.current = true
     setActing(true)
     setActErr('')
-    return box.act(kind, body).then(() => true, e => {
+    return box.act(kind, body).then(data => { sayMissed(data); return true }, e => {
       const msg = e.message || 'Không thực hiện được'
       if (alive.current) setActErr(msg)
       else onSay(`${task.title}: ${msg}`)
@@ -76,8 +79,34 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
       .finally(() => { actRef.current = false; setActing(false) })
   }
   const contentDone = () => act('content-done').then(ok => { if (ok) onSay('Đã báo người thực hiện là phần content đã xong') })
+  const [chatBusy, setChatBusy] = useState(false)
+  const [chatErr, setChatErr] = useState('')
+  const sendChat = () => {
+    const v = chat.trim()
+    if (!v || sending.current || actRef.current) return
+    sending.current = true
+    setChatBusy(true)
+    setChatErr('')
+    box.act('comments', { text: v }).then(data => {
+      setChat(now => (now.trim() === v ? '' : now))
+      sayMissed(data)
+    }, e => {
+      const msg = e.message || 'Không gửi được'
+      if (alive.current) setChatErr(msg)
+      else onSay(`${task.title}: ${msg}`)
+    }).finally(() => { sending.current = false; setChatBusy(false) })
+  }
+  /* Gợi ý: phòng Marketing + người của việc + người giao, trừ mình. Họ tên cũng là họ tên hoặc tên đăng nhập của người khác thì điền
+     tên đăng nhập; không biết tên đăng nhập thì không gợi ý, tránh gọi nhầm người */
+  const known = [...people.list]
+  ;[...task.assignees, task.contentBy, { id: task.createdBy, username: '', name: task.createdByName }]
+    .forEach(p => { if (p && p.id && p.name && !known.some(x => x.id === p.id)) known.push(p) })
+  const plain = v => bd(v).trim().split(/\s+/).join(' ')
+  const shared = p => known.some(x => x.id !== p.id && [x.name, x.username].some(v => plain(v) === plain(p.name)))
+  const callable = known.filter(p => p.id !== userId && (p.username || !shared(p)))
+    .map(p => ({ ...avatarOf(p), call: shared(p) ? p.username : p.name.trim().split(/\s+/).join(' ') }))
   const [link, setLink] = useState('')
-  const typing = (lead && task.status === 'review' && !!chat.trim()) || (task.status === 'approved' && !!link.trim())
+  const typing = !!chat.trim() || (task.status === 'approved' && !!link.trim())
   useEffect(() => { onDirty('duyet', typing) }, [typing])   // eslint-disable-line react-hooks/exhaustive-deps
   const lastVersion = detail ? detail.submissions.length : 0
   const giveBack = () => {
@@ -121,14 +150,14 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
       <div className="mk-row" style={{ marginBottom: 10 }}>
         {detail && <TimerButtons detail={detail} username={username} onAct={box.act} />}
         {detail && detail.canWork && onlyContent && (
-          <button type="button" className="mk-btn ok" disabled={acting || !detail.sessions.some(s => String(s.user.username).toLowerCase() === username)} onClick={contentDone}>
+          <button type="button" className="mk-btn ok" disabled={acting || chatBusy || !detail.sessions.some(s => String(s.user.username).toLowerCase() === username)} onClick={contentDone}>
             Xong phần content
           </button>
         )}
         {lead && task.status === 'review' && (
-          <ReviewButtons busy={acting || !detail} onApprove={stars => act('approve', { lastVersion, stars })} onReturn={giveBack} />
+          <ReviewButtons busy={acting || chatBusy || !detail} onApprove={stars => act('approve', { lastVersion, stars })} onReturn={giveBack} />
         )}
-        {task.status === 'approved' && (mine || lead) && <PostButtons busy={acting} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
+        {task.status === 'approved' && (mine || lead) && <PostButtons busy={acting || chatBusy} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
         {actErr && <span className="mk-small mk-late" role="alert">{actErr}</span>}
       </div>
       <div className="mk-dr-cols">
@@ -143,8 +172,8 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
           )}
           {detail && detail.post && <ResultBox detail={detail} />}
           <ChatBox
-            people={people.list.filter(p => String(p.username).toLowerCase() !== username).map(avatarOf)}
-            text={chat} setText={setChat} hint={hint} inputRef={chatRef} onSoon={onSoon}
+            comments={detail && detail.comments} people={callable}
+            text={chat} setText={setChat} hint={hint} inputRef={chatRef} busy={chatBusy || acting} err={chatErr} onSend={sendChat}
           />
         </div>
         <div className="mk-dr-col">

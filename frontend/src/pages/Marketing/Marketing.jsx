@@ -195,15 +195,18 @@ export default function Marketing() {
   }
   const nextId = useRef(null)   // việc mở tiếp khi ngăn đang mở đóng xong (bấm thông báo lúc còn phần chưa lưu)
   const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(nextId.current); nextId.current = null }
+  const closing = useRef(0)
   const closeTask = async (next = null) => {
+    const my = ++closing.current
     nextId.current = next
     if (dirty.current.nop) { setAskClose('nop'); return }
     if (dirty.current.duyet) { setAskClose('duyet'); return }
     // chữ đang gõ lưu khi rời ô: rời ô rồi chờ lưu xong, quá 3 giây thì hỏi
     if (document.activeElement && document.activeElement.closest('.mk-dr')) document.activeElement.blur()
     if (dirty.current.sua) await Promise.race([taskBox.settled(), new Promise(r => setTimeout(r, 3000))])
-    if (openRef.current !== openId) return
-    if (dirty.current.sua) setAskClose('sua')
+    if (my !== closing.current || openRef.current !== openId) return
+    const left = ['nop', 'duyet', 'sua'].find(k => dirty.current[k])   // trong lúc chờ có thể đã gõ tiếp ô khác
+    if (left) setAskClose(left)
     else dropTask()
   }
 

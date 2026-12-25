@@ -1,5 +1,5 @@
 /* Chi tiết 1 việc đang mở (GET /marketing/tasks/:id): giờ làm, các bản nộp, được thao tác hay không. Tải lại ngầm khi quay về cửa sổ.
-   act(kind, body): bắt đầu / tạm dừng / nộp; edit(patch): sửa các khoá của việc; settled(): chờ các thao tác đang chạy xong. Kết quả thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
+   act(kind, body): bắt đầu / tạm dừng / nộp; edit(patch): sửa các khoá của việc; settled(): chờ các thao tác đang chạy xong. Kết quả (chi tiết việc) thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
    việc đã bị người khác đổi (409) thì gọi onStale.
    Kết quả về trễ (đổi việc, có lượt gọi mới hơn) bị bỏ. */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -46,6 +46,7 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
         at.current[id] = data.updatedAt
         if (cur.current === id) { seq.current++; setBox({ id, data, error: '' }) }
         onChanged(data)
+        return data
       } catch (e) {
         // bản đang xem đã cũ: tải lại để người dùng thấy thay đổi, câu báo do nơi gọi hiện
         if (e.status === 409) onStale()

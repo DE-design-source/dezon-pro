@@ -2098,5 +2098,22 @@
    "parent": "marketing_tasks",
    "key": "id"
   }
+ },
+ "mk_trao_doi": {
+  "table": "marketing_task_comments",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "nguoi_gui": "author_id",
+   "ten_nguoi_gui": "author_name",
+   "noi_dung": "body",
+   "goi_ten": "mention_labels",
+   "ngay_gui": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
  }
 }

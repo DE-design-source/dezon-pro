@@ -1,9 +1,9 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
-// duyệt / đăng bài (0112).
+// duyệt / đăng bài (0112), mk_trao_doi (0113).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
-// Sửa việc: chỉ lead. Thông báo chuông: service_notify.go.
+// Sửa việc: chỉ lead. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go.
 package marketing
 
 import (
