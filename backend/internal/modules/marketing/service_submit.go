@@ -146,6 +146,6 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 		}
 		s.notify(ctx, a, notice{kind: kindSubmit, title: "Việc chờ duyệt", task: task.Val("id"), leads: true,
 			text: "gửi duyệt " + quoted(task.Val("tieu_de")) + " (bản v" + jsval.Str(in.last+1) + ")"})
-		return nil
+		return s.record(ctx, a, name, task.Val("id"), "gửi duyệt bản v"+jsval.Str(in.last+1))
 	})
 }

@@ -143,6 +143,10 @@ func (s *Service) ContentDone(ctx context.Context, a *actor.Actor, rawID string)
 		}
 		s.notify(ctx, a, notice{kind: kindContent, title: "Phần content đã xong", task: task.Val("id"), to: doers,
 			text: "đã xong content cho " + quoted(task.Val("tieu_de"))})
-		return nil
+		name, err := s.myName(ctx, a)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, a, name, task.Val("id"), "xong phần content")
 	})
 }

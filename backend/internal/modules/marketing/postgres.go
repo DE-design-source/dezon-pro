@@ -18,7 +18,9 @@ const (
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
 		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"
 	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
+	eventCols   = "id,cong_viec_id,nguoi,ten_nguoi,noi_dung,ngay"
 	openOnly    = "ket_thuc=is.null"
+	liveOnly    = "xoa_luc=is.null"
 )
 
 type pgRepo struct{ db *database.DB }
@@ -27,7 +29,7 @@ type pgRepo struct{ db *database.DB }
 func NewRepository(db *database.DB) Repository { return &pgRepo{db: db} }
 
 func (r *pgRepo) Tasks(ctx context.Context, limit int) ([]*omap.Map, error) {
-	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Order: "han.desc,id.desc", Limit: limit})
+	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: liveOnly, Order: "han.desc,id.desc", Limit: limit})
 }
 
 func inIDs(col string, ids []any) string {
@@ -72,7 +74,12 @@ func first(rows []*omap.Map, err error) (*omap.Map, error) {
 }
 
 func (r *pgRepo) GetTask(ctx context.Context, id float64, lock bool) (*omap.Map, error) {
-	return first(r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: database.Eq("id", id), Limit: 1, Lock: lock}))
+	return first(r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: database.Eq("id", id) + "&" + liveOnly, Limit: 1, Lock: lock}))
+}
+
+func (r *pgRepo) DeletedTask(ctx context.Context, id float64) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols + ",xoa_luc", Filter: database.Eq("id", id) + "&xoa_luc=not.is.null",
+		Limit: 1, Lock: true}))
 }
 
 func (r *pgRepo) UpdateTask(ctx context.Context, id float64, patch *omap.Map) error {
@@ -157,6 +164,40 @@ func (r *pgRepo) Comments(ctx context.Context, taskID float64, limit int) ([]*om
 
 func (r *pgRepo) InsertComment(ctx context.Context, row *omap.Map) error {
 	_, err := r.db.InsertOne(ctx, tblComment, row)
+	return err
+}
+
+func (r *pgRepo) Events(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblEvent, database.SelectOpt{Select: eventCols, Filter: database.Eq("cong_viec_id", taskID),
+		Order: "id.desc", Limit: limit})
+}
+
+func (r *pgRepo) InsertEvents(ctx context.Context, rows []*omap.Map) error {
+	_, err := r.db.Insert(ctx, tblEvent, rows)
+	return err
+}
+
+func (r *pgRepo) Pages(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblPage, database.SelectOpt{Select: "id,khoa,ten,nhom,ma", Order: "id.asc"})
+}
+
+func (r *pgRepo) Types(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblType, database.SelectOpt{Select: "id,khoa,ten,diem", Order: "id.asc"})
+}
+
+func (r *pgRepo) InsertPage(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblPage, row)
+}
+
+func (r *pgRepo) InsertType(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblType, row)
+}
+
+func (r *pgRepo) insertNew(ctx context.Context, table string, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, table, row)
+	if database.CodeOf(err) == "23505" {
+		return errTaken
+	}
 	return err
 }
 

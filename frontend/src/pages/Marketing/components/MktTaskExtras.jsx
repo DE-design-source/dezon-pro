@@ -1,5 +1,5 @@
-/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi.
-   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: chi phí phát sinh, lịch sử, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
+/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, lịch sử.
+   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: chi phí phát sinh, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
    người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
 import { useRef, useState } from 'react'
 import { safeUrl_ } from '../../QS/lib/format'
@@ -154,11 +154,17 @@ export function CostBox({ canAdd, onSoon }) {
   )
 }
 
-export function HistoryBox() {
+/* history: mới trước, 200 dòng gần nhất; null khi chi tiết việc chưa tải xong */
+export function HistoryBox({ history }) {
   return (
     <details className="mk-box">
       <summary><b>Lịch sử hoạt động</b></summary>
-      <p className="mk-small mk-muted" style={{ margin: '6px 0 0' }}>Chưa có lịch sử.</p>
+      {(history || []).map((l, i) => (
+        <div key={history.length - i} className="mk-small" style={{ marginTop: 6, overflowWrap: 'anywhere' }}>
+          {dm(+new Date(l.at))} {hm(l.at)} · <b>{l.by.name}</b> {l.text}
+        </div>
+      ))}
+      {history && !history.length && <p className="mk-small mk-muted" style={{ margin: '6px 0 0' }}>Chưa có lịch sử.</p>}
     </details>
   )
 }

@@ -11,6 +11,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
+const msgNoSeen = "Thiếu thời điểm của bản đang xem (updatedAt)"
+
 // EditTask: lead sửa thông tin việc, ở mọi trạng thái. body = khoá muốn đổi (như CreateTask, thiếu khoá
 // = giữ nguyên) + updatedAt của bản đang thấy; việc đã đổi sau đó -> 409, không ghi gì. -> chi tiết việc.
 func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
@@ -26,7 +28,11 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		seen, _ = text(body, "updatedAt")
 	}
 	if seen == "" {
-		return nil, apperr.BadRequest("Thiếu thời điểm của bản đang xem (updatedAt)")
+		return nil, apperr.BadRequest(msgNoSeen)
+	}
+	l, err := s.lists(ctx)
+	if err != nil {
+		return nil, err
 	}
 	err = s.tx(ctx, func(ctx context.Context) error {
 		task, err := s.repo.GetTask(ctx, id, true)
@@ -39,7 +45,12 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if jsval.Str(task.Val("cap_nhat")) != seen {
 			return errStale
 		}
-		row, err := parseFields(merged(task, body))
+		row, err := parseFields(merged(task, body), l)
+		if err != nil {
+			return err
+		}
+		lines := fieldChanges(task, row, l) // trước UpdateTask: task là bản cũ
+		before, err := s.repo.People(ctx, []any{task.Val("id")})
 		if err != nil {
 			return err
 		}
@@ -53,7 +64,15 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if len(added) > 0 {
 			s.notify(ctx, a, assigned(task.Val("id"), row, added))
 		}
-		return nil
+		after, err := s.repo.People(ctx, []any{task.Val("id")})
+		if err != nil {
+			return err
+		}
+		name, err := s.myName(ctx, a)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, a, name, task.Val("id"), append(lines, peopleChanges(before, after)...)...)
 	})
 	if err != nil {
 		return nil, err

@@ -1623,3 +1623,134 @@ Nhà thầu đăng ký dự án mời thầu trên bid.vuathau.com.vn (Vua Thầ
 | `ref` | `ma_tham_chieu` | text | không | '' | CHECK <= 100 ký tự | Reference of the registration on the public site (its own id / code); empty = none. | A, tham chiếu mềm sang hệ thống Vua Thầu. |
 | `source` | `nguon` | text | không | '' | CHECK <= 100 ký tự | Site that sent the registration, e.g. "Vua Thầu"; empty = unknown. | A |
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the registration was received. |  |
+
+## `marketing_tasks` (`mk_cong_viec`)
+
+Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ). Có `company_id`, thuộc `TenantTables`. Xoá mềm: `deleted_at` có giá trị thì app không đọc nữa, chỉ hoàn tác được trong 30 giây. Migration 0110, cột đăng bài 0112, cột xoá 0114, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Owning company (tenant); set from the login session, never from the client. |  |
+| `title` | `tieu_de` | text | không |  | CHECK | Task title (1-300 characters). |  |
+| `page_key` | `trang` | text | không |  | CHECK | Key of the fanpage the content is for; the list of pages is kept by the server (module marketing). |  |
+| `type_key` | `loai` | text | không |  | CHECK | Key of the content type (post, video, long); the list is kept by the server (module marketing). |  |
+| `status` | `trang_thai` | text | không | 'todo' | CHECK | todo / doing / review (waiting for approval) / fix (returned) / approved / posted. |  |
+| `deadline` | `han` | date | không |  |  | Date the product must be submitted for approval. |  |
+| `publish_date` | `ngay_dang` | date | có |  |  | Planned publishing date; NULL when not planned. |  |
+| `publish_time` | `gio_dang` | text | không | '' |  | Planned publishing time as HH:MM; '' when not planned. Requires publish_date. |  |
+| `description` | `mo_ta` | text | không | '' | CHECK | Brief ('' when empty, at most 5000 characters). |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the lead who created the task; NULL when the account was deleted. |  |
+| `created_by_name` | `ten_nguoi_tao` | text | không | '' |  | Display name snapshot of the creator. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | Creation time. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time; used as the version for optimistic concurrency. |  |
+| `post_url` | `link_bai` | text | không | '' | CHECK | Link of the published post (http/https, at most 2000 characters); '' until status is posted. |  |
+| `posted_by` | `nguoi_dang` | uuid | có |  | FK SET NULL | users.id of the person who marked the task as posted; NULL when not posted or the account was deleted. |  |
+| `posted_by_name` | `ten_nguoi_dang` | text | không | '' |  | Display name snapshot of the person who marked the task as posted. |  |
+| `posted_at` | `dang_luc` | timestamp with time zone | có |  |  | When the task was marked as posted (server time). |  |
+| `deleted_at` | `xoa_luc` | timestamp with time zone | có |  |  | When a lead deleted the task; NULL = live. Deleted tasks are hidden everywhere and kept for undo. |  |
+| `deleted_by` | `nguoi_xoa` | uuid | có |  | FK SET NULL | users.id of the person who deleted the task; NULL when live or when the account was deleted. |  |
+
+## `marketing_task_members` (`mk_cong_viec_nguoi`)
+
+Người làm và người viết content của việc. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0110, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); deleting the task deletes its members. |  |
+| `user_id` | `tai_khoan_id` | uuid | có |  | FK SET NULL | Assigned account (users.id); NULL when the account was deleted. |  |
+| `user_name` | `ten` | text | không |  | CHECK | Display name snapshot at assignment time, kept after the account is deleted. |  |
+| `member_role` | `vai_tro` | text | không |  | CHECK | doer = does the task / content = writes the caption (at most one per task). The same account may have both. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the person was assigned. |  |
+
+## `marketing_task_sessions` (`mk_phien_lam`)
+
+Một lượt bấm giờ (Bắt đầu đến Tạm dừng). Mỗi tài khoản tối đa 1 lượt đang chạy. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0111, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); deleting the task deletes its sessions. |  |
+| `user_id` | `tai_khoan_id` | uuid | có |  | FK SET NULL | Account that worked (users.id); NULL when the account was deleted. |  |
+| `user_name` | `ten` | text | không |  | CHECK | Display name snapshot when the session started, kept after the account is deleted. |  |
+| `started_at` | `bat_dau` | timestamp with time zone | không |  |  | When the person pressed start (server time). |  |
+| `ended_at` | `ket_thuc` | timestamp with time zone | có |  |  | When the session ended (pause, another task started, or the task was submitted); NULL while running. |  |
+
+## `marketing_task_submissions` (`mk_ban_nop`)
+
+Một bản sản phẩm nộp duyệt và kết quả duyệt của bản đó. `attachments` là mảng `[{kind: "file" / "link", name, url, size}]`. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0111, cột duyệt 0112, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); deleting the task deletes its submissions. |  |
+| `version_no` | `ban` | integer | không |  | CHECK | Version within the task: 1, 2, 3... |  |
+| `caption` | `noi_dung` | text | không | '' | CHECK | Post text ('' when none, at most 10000 characters). |  |
+| `note` | `ghi_chu` | text | không | '' | CHECK | Note for the lead ('' when none, at most 1000 characters). |  |
+| `attachments` | `tep` | jsonb | không | '[]' | CHECK | Array read and written as a whole: [{kind: file / link, name, url, size (bytes or null)}], at most 20 items. |  |
+| `submitted_by` | `nguoi_nop` | uuid | có |  | FK SET NULL | users.id of the person who submitted; NULL when the account was deleted. |  |
+| `submitted_by_name` | `ten_nguoi_nop` | text | không |  | CHECK | Display name snapshot of the person who submitted. |  |
+| `submitted_at` | `ngay_nop` | timestamp with time zone | không |  |  | When the version was submitted (server time). |  |
+| `decision` | `ket_qua` | text | có |  | CHECK | Review result of this version: approved / returned; NULL while not reviewed. |  |
+| `stars` | `sao` | smallint | có |  |  | Rating 1-5 given on approval; NULL otherwise. |  |
+| `return_reason` | `ly_do_tra` | text | không | '' | CHECK | What must be fixed (1-1000 characters) when returned; '' otherwise. |  |
+| `reviewed_by` | `nguoi_duyet` | uuid | có |  | FK SET NULL | users.id of the lead who reviewed; NULL when not reviewed or the account was deleted. |  |
+| `reviewed_by_name` | `ten_nguoi_duyet` | text | không | '' |  | Display name snapshot of the reviewer; '' while not reviewed. |  |
+| `reviewed_at` | `ngay_duyet` | timestamp with time zone | có |  |  | When the version was approved or returned (server time). |  |
+
+## `marketing_task_comments` (`mk_trao_doi`)
+
+Trao đổi trong việc, chỉ thêm. `mention_labels` là mảng chuỗi, các đoạn "@tên" đã gọi trúng, chỉ dùng để tô đậm. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0113, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the display order. |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); deleting the task deletes its comments. |  |
+| `author_id` | `nguoi_gui` | uuid | có |  | FK SET NULL | Account that wrote the message (users.id); NULL when the account was deleted. |  |
+| `author_name` | `ten_nguoi_gui` | text | không |  | CHECK | Display name snapshot of the author, kept after the account is deleted. |  |
+| `body` | `noi_dung` | text | không |  | CHECK | Plain text message, 1 to 2000 characters, line breaks kept. |  |
+| `mention_labels` | `goi_ten` | jsonb | không | '[]' | CHECK | Array read and written as a whole: the @name fragments of body that matched an account, used for highlighting only. |  |
+| `created_at` | `ngay_gui` | timestamp with time zone | không |  |  | When the message was sent (server time). |  |
+
+## `marketing_task_events` (`mk_lich_su`)
+
+Lịch sử hoạt động của việc, chỉ thêm, ghi cùng transaction với thao tác. Câu tiếng Việt lưu sẵn, không chứa tên người thao tác. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0114, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the time order. |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); hard-deleting the task deletes its history. |  |
+| `actor_id` | `nguoi` | uuid | có |  | FK SET NULL | Account that did the action (users.id); NULL when the account was deleted. |  |
+| `actor_name` | `ten_nguoi` | text | không |  | CHECK | Display name snapshot of the actor, kept after the account is deleted. |  |
+| `summary` | `noi_dung` | text | không |  | CHECK | Vietnamese sentence written at the time of the action, with old and new values, without the actor name. |  |
+| `created_at` | `ngay` | timestamp with time zone | không |  |  | When the action happened (server time). |  |
+
+## `marketing_pages` (`mk_trang`)
+
+Page của từng công ty; `marketing_tasks.page_key` trỏ tới `page_key` cùng công ty (không có khoá ngoại). Có `company_id`, thuộc `TenantTables`. Công ty mới bắt đầu trống. Migration 0114, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the display order. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Owner company (companies.id). |  |
+| `page_key` | `khoa` | text | không |  | CHECK | Stable key stored in marketing_tasks.page_key; never changes. |  |
+| `page_name` | `ten` | text | không |  | CHECK | Display name, unique per company ignoring case, at most 60 characters. |  |
+| `team_key` | `nhom` | text | không |  | CHECK | Team that runs the page: BRANDS or THAU. |  |
+| `page_code` | `ma` | text | không |  | CHECK | Short code used in task titles, e.g. D.F. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who added the page; NULL for seeded rows or when the account was deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the page was added. |  |
+
+## `marketing_task_types` (`mk_loai_viec`)
+
+Loại việc công ty tự thêm; ba loại có sẵn `post`, `video`, `long` nằm trong code. Có `company_id`, thuộc `TenantTables`. Migration 0114, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the display order. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Owner company (companies.id). |  |
+| `type_key` | `khoa` | text | không |  | CHECK | Stable key stored in marketing_tasks.type_key; never changes. |  |
+| `type_name` | `ten` | text | không |  | CHECK | Display name, unique per company ignoring case, at most 60 characters. |  |
+| `points` | `diem` | integer | không |  | CHECK | Conversion points of one task of this type, 0 to 1000. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who added the type; NULL when the account was deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the type was added. |  |

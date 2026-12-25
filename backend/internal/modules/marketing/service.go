@@ -1,9 +1,9 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
-// duyệt / đăng bài (0112), mk_trao_doi (0113).
+// duyệt / đăng bài (0112), mk_trao_doi (0113), mk_lich_su, mk_trang, mk_loai_viec và cột xoá (0114).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
-// Sửa việc: chỉ lead. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go.
+// Sửa, xoá việc, thêm page / loại việc: chỉ lead. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
 package marketing
 
 import (
@@ -150,7 +150,11 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 			}
 		}
 	}
-	return omap.Of("tasks", tasks, "pages", pagesOut(), "types", typesOut(), "canCreate", canCreate, "running", running), nil
+	l, err := s.lists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("tasks", tasks, "pages", l.pagesOut(), "types", l.typesOut(), "canCreate", canCreate, "running", running), nil
 }
 
 func (s *Service) tasksOut(ctx context.Context, rows []*omap.Map) ([]any, error) {

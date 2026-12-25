@@ -48,7 +48,7 @@ func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 	if s := str(t, r); s != want {
 		t.Errorf("việc:\n%s\nmuốn:\n%s", s, want)
 	}
-	if l.Val("canCreate") != false || len(l.Val("pages").([]any)) != 12 || len(l.Val("types").([]any)) != 3 {
+	if l.Val("canCreate") != false || len(l.Val("pages").([]any)) != 2 || len(l.Val("types").([]any)) != 3 {
 		t.Errorf("danh sách của thành viên: %s", str(t, l))
 	}
 	if l, _ = s.ListTasks(ctxL, lead); l.Val("canCreate") != true {

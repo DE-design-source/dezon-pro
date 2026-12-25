@@ -1,9 +1,9 @@
-/* Hộp Tạo task (lead giao việc cho 1 người, thêm người ở ngăn chi tiết; máy chủ kiểm lại mọi trường), hộp xác nhận xóa, ô thông báo,
-   dòng báo nhanh. Thêm page / loại, xóa task: chỉ có giao diện, máy chủ chưa có (onSoon). */
+/* Hộp Tạo task (lead giao việc cho 1 người, thêm người ở ngăn chi tiết; thêm page / loại của công ty tại chỗ; máy chủ kiểm lại mọi
+   trường), hộp xác nhận xóa, ô thông báo, dòng báo nhanh. */
 import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { TEAMN, addD, codeOf, dm, hm, todayDate, ymd } from '../lib/mktEngine'
-import { createMktTask, listMktMembers } from '../api'
+import { addMktPage, addMktType, createMktTask, listMktMembers } from '../api'
 import { isAbort } from '../../QS/api/http'
 
 const blank = pages => ({
@@ -11,19 +11,21 @@ const blank = pages => ({
 })
 
 /* Gắn vào trang khi mở, gỡ khi đóng: mỗi lần mở là một biểu mẫu mới */
-/* posOf(username) -> chức danh hiện sau tên */
-export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onSoon }) {
+/* posOf(username) -> chức danh hiện sau tên; onAdded('pages' | 'types', mục vừa thêm); onStale: người khác vừa thêm mục cùng tên */
+export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAdded, onStale }) {
   const [first] = useState(() => blank(pages))
   const [f, setF] = useState(first)
   const [people, setPeople] = useState({ status: 'loading', list: [], error: '' })
   const [err, setErr] = useState('')
-  const [newPg, setNewPg] = useState(null)   // null = đang chọn trong danh sách
+  const [pg0] = useState(() => (pages.length ? null : { name: '', team: 'BRANDS', code: '' }))   // công ty chưa có page: mở sẵn ô thêm page
+  const [newPg, setNewPg] = useState(pg0)   // null = đang chọn trong danh sách
   const [newTy, setNewTy] = useState(null)
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState(false)
   const boxRef = useRef(null)
   const titleRef = useRef(null)
   const sendRef = useRef(false)
+  const [saving, setSaving] = useState(false)   // đang thêm page / loại
   const set = patch => { setErr(''); setF(prev => ({ ...prev, ...patch })) }
 
   const loadPeople = signal => {
@@ -41,9 +43,22 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onSo
   }, [])
 
   const who = f.who || people.list[0]?.id || ''
+  const page = f.page || pages[0]?.id || ''   // hộp mở lúc công ty chưa có page, sau đó người khác thêm
   const adding = !!newPg || !!newTy
-  const dirty = adding || JSON.stringify(f) !== JSON.stringify(first)
-  const enterSoon = v => e => { if (e.key === 'Enter') { e.preventDefault(); if (v.trim()) onSoon() } }
+  const dirty = newPg !== pg0 || !!newTy || JSON.stringify(f) !== JSON.stringify(first)
+  const add = (key, call, reset, pick) => {
+    if (sendRef.current) return
+    sendRef.current = true
+    setSaving(true)
+    setErr('')
+    call().then(x => { onAdded(key, x); reset(null); set({ [pick]: x.id }) }, e => {
+      setErr(e.message || 'Không thêm được')
+      if (e.status === 409) onStale()
+    }).finally(() => { sendRef.current = false; setSaving(false) })
+  }
+  const addPage = () => { if (newPg.name.trim()) add('pages', () => addMktPage(newPg), setNewPg, 'page') }
+  const addType = () => { if (newTy.name.trim()) add('types', () => addMktType({ name: newTy.name, points: newTy.pts === '' ? null : Number(newTy.pts) }), setNewTy, 'type') }
+  const onEnter = fn => e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); fn() } }
   const askClose = () => {
     if (sending) return
     if (dirty) setAsking(true)
@@ -70,7 +85,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onSo
     setErr('')
     setAsking(false)
     createMktTask({
-      title: f.title.trim(), page: f.page, type: f.type, assignees: [who], contentBy: null,
+      title: f.title.trim(), page, type: f.type, assignees: [who], contentBy: null,
       deadline: f.deadline, publishDate: f.pubD, publishTime: f.pubT, description: f.desc,
     }).then(onCreated, ex => {
       sendRef.current = false
@@ -97,7 +112,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onSo
             <label style={{ flex: 1 }}>
               Page
               <select
-                value={newPg ? '__new' : f.page}
+                value={newPg ? '__new' : page}
                 onChange={e => { if (e.target.value === '__new') setNewPg({ name: '', team: 'BRANDS', code: '' }); else { setNewPg(null); set({ page: e.target.value }) } }}
               >
                 {pages.map(p => <option key={p.id} value={p.id}>{p.name} · {TEAMN[p.team]}</option>)}
@@ -118,33 +133,33 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onSo
           {newPg && (
             <div className="mk-row">
               <input
-                type="text" autoFocus placeholder="Tên page mới" aria-label="Tên page mới" style={{ flex: '2 1 160px' }}
-                value={newPg.name} onChange={e => setNewPg({ ...newPg, name: e.target.value })} onKeyDown={enterSoon(newPg.name)}
+                type="text" autoFocus maxLength={60} placeholder="Tên page mới" aria-label="Tên page mới" style={{ flex: '2 1 160px' }}
+                value={newPg.name} onChange={e => setNewPg({ ...newPg, name: e.target.value })} onKeyDown={onEnter(addPage)}
               />
               <select aria-label="Team của page mới" style={{ flex: '1 1 120px' }} value={newPg.team} onChange={e => setNewPg({ ...newPg, team: e.target.value })}>
                 {Object.entries(TEAMN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
               <input
-                type="text" placeholder={`Mã, vd ${codeOf(newPg.name || 'Decox')}`} aria-label="Mã page mới" style={{ flex: '1 1 90px' }}
-                value={newPg.code} onChange={e => setNewPg({ ...newPg, code: e.target.value })} onKeyDown={enterSoon(newPg.name)}
+                type="text" maxLength={10} placeholder={`Mã, vd ${codeOf(newPg.name || 'Decox')}`} aria-label="Mã page mới" style={{ flex: '1 1 90px' }}
+                value={newPg.code} onChange={e => setNewPg({ ...newPg, code: e.target.value })} onKeyDown={onEnter(addPage)}
               />
-              <button type="button" className="mk-btn pri" disabled={!newPg.name.trim()} onClick={onSoon}>Thêm</button>
-              <button type="button" className="mk-btn" onClick={() => setNewPg(null)}>Bỏ</button>
+              <button type="button" className="mk-btn pri" disabled={saving || !newPg.name.trim()} onClick={addPage}>Thêm</button>
+              {pages.length > 0 && <button type="button" className="mk-btn" disabled={saving} onClick={() => setNewPg(null)}>Bỏ</button>}
             </div>
           )}
           {newTy && (
             <div className="mk-row">
               <input
-                type="text" autoFocus placeholder="Tên loại mới, vd Reels, Story" aria-label="Tên loại mới" style={{ flex: '2 1 160px' }}
-                value={newTy.name} onChange={e => setNewTy({ ...newTy, name: e.target.value })} onKeyDown={enterSoon(newTy.name)}
+                type="text" autoFocus maxLength={60} placeholder="Tên loại mới, vd Reels, Story" aria-label="Tên loại mới" style={{ flex: '2 1 160px' }}
+                value={newTy.name} onChange={e => setNewTy({ ...newTy, name: e.target.value })} onKeyDown={onEnter(addType)}
               />
               <input
-                type="number" min="0" step="1" aria-label="Điểm của loại mới" title="Điểm tính hiệu suất và chia chi phí" style={{ flex: '0 1 90px' }}
-                value={newTy.pts} onChange={e => setNewTy({ ...newTy, pts: e.target.value })} onKeyDown={enterSoon(newTy.name)}
+                type="number" min="0" max="1000" step="1" aria-label="Điểm của loại mới" title="Điểm tính hiệu suất và chia chi phí" style={{ flex: '0 1 90px' }}
+                value={newTy.pts} onChange={e => setNewTy({ ...newTy, pts: e.target.value })} onKeyDown={onEnter(addType)}
               />
               <span className="mk-small mk-muted">điểm</span>
-              <button type="button" className="mk-btn pri" disabled={!newTy.name.trim()} onClick={onSoon}>Thêm</button>
-              <button type="button" className="mk-btn" onClick={() => setNewTy(null)}>Bỏ</button>
+              <button type="button" className="mk-btn pri" disabled={saving || !newTy.name.trim()} onClick={addType}>Thêm</button>
+              <button type="button" className="mk-btn" disabled={saving} onClick={() => setNewTy(null)}>Bỏ</button>
             </div>
           )}
           <label>
@@ -257,6 +272,18 @@ export function NotifPopover({ list, onPick, onRetry }) {
   )
 }
 
-export function Toast({ msg }) {
-  return <div className="mk-toast on" role="status"><span>{msg}</span></div>
+/* undos: các việc vừa xóa [{id, title}], mỗi việc một dòng có nút Hoàn tác riêng */
+export function Toast({ msg, undos, onUndo }) {
+  const many = undos.length > 1 || !!msg
+  return (
+    <div className={`mk-toast on${many ? ' many' : ''}`} role="status">
+      {msg && <span>{msg}</span>}
+      {undos.map(x => (
+        <div key={x.id} className="mk-toast-row">
+          <span>{many ? `Đã xóa task "${x.title}"` : 'Đã xóa task'}</span>
+          <button type="button" className="mk-btn sm" aria-label={`Hoàn tác xóa ${x.title}`} onClick={() => onUndo(x)}>Hoàn tác</button>
+        </div>
+      ))}
+    </div>
+  )
 }

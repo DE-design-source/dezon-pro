@@ -46,6 +46,7 @@ func TestMarketingGiaoViec_DB(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from companies where id = $1`, id) })
+		addMktPages(t, pool, id)
 		return id
 	}
 	tokens := tokSessions{}
@@ -195,6 +196,7 @@ func TestMarketingLamViec_DB(t *testing.T) {
 	newCompany := func(key string) string {
 		id := one(`insert into companies (name, code) values ($1, $2) returning id::text`, "ZZ_mktw "+key, "zz_mktw_"+key+"_"+sfx)
 		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from companies where id = $1`, id) })
+		addMktPages(t, pool, id)
 		return id
 	}
 	newUser := func(company, key, grants string) string {
@@ -494,6 +496,7 @@ func TestMarketingDuyet_DB(t *testing.T) {
 	newCompany := func(key string) string {
 		id := one(`insert into companies (name, code) values ($1, $2) returning id::text`, "ZZ_mktd "+key, "zz_mktd_"+key+"_"+sfx)
 		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from companies where id = $1`, id) })
+		addMktPages(t, pool, id)
 		return id
 	}
 	newUser := func(company, key, perms, grants string) string {

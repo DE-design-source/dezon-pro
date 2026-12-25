@@ -9,7 +9,7 @@ import (
 // Repository: kho việc Marketing. Mọi lệnh chạy trong công ty đang làm việc (mk_cong_viec thuộc TenantTables, các bảng con lọc
 // công ty qua dòng cha), trừ RunningOf / EndRunningOf. Tên bảng / cột theo code (tiếng Việt), db-map.json dịch sang tiếng Anh.
 type Repository interface {
-	// Tasks: việc của công ty, deadline mới trước, tối đa limit.
+	// Tasks: việc của công ty chưa bị xoá, deadline mới trước, tối đa limit.
 	Tasks(ctx context.Context, limit int) ([]*omap.Map, error)
 	// People: dòng người của các việc, theo thứ tự thêm.
 	People(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
@@ -17,8 +17,10 @@ type Repository interface {
 	InsertPeople(ctx context.Context, rows []*omap.Map) error
 	// RemovePeople: xoá dòng người theo id dòng.
 	RemovePeople(ctx context.Context, ids []any) error
-	// GetTask: 1 việc, nil = không có trong công ty; lock = khoá dòng tới hết transaction.
+	// GetTask: 1 việc, nil = không có trong công ty hoặc đã xoá; lock = khoá dòng tới hết transaction.
 	GetTask(ctx context.Context, id float64, lock bool) (*omap.Map, error)
+	// DeletedTask: việc đã xoá, khoá dòng; nil = không có hoặc chưa xoá.
+	DeletedTask(ctx context.Context, id float64) (*omap.Map, error)
 	UpdateTask(ctx context.Context, id float64, patch *omap.Map) error
 
 	// Sessions: các lượt bấm giờ của việc, cũ trước.
@@ -44,6 +46,16 @@ type Repository interface {
 	// Comments: các trao đổi mới nhất của việc, cũ trước, tối đa limit.
 	Comments(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error)
 	InsertComment(ctx context.Context, row *omap.Map) error
+
+	// Events: các dòng lịch sử mới nhất của việc, mới trước, tối đa limit.
+	Events(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error)
+	InsertEvents(ctx context.Context, rows []*omap.Map) error
+
+	// Pages, Types: page / loại việc tự thêm của công ty, theo thứ tự thêm. Insert trùng tên hoặc khoá -> errTaken.
+	Pages(ctx context.Context) ([]*omap.Map, error)
+	Types(ctx context.Context) ([]*omap.Map, error)
+	InsertPage(ctx context.Context, row *omap.Map) error
+	InsertType(ctx context.Context, row *omap.Map) error
 
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)

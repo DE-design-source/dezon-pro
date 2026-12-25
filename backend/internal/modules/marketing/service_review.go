@@ -68,7 +68,14 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 		n.task, n.to = task.Val("id"), personIDs(people, "")
 		n.text = strings.Replace(n.text, "%s", quoted(task.Val("tieu_de")), 1)
 		s.notify(ctx, a, n)
-		if reason := jsval.Str(result.Val("ly_do_tra")); reason != "" {
+		reason, line := jsval.Str(result.Val("ly_do_tra")), "duyệt bản v"+jsval.Str(last)+", "+jsval.Str(result.Val("sao"))+" sao"
+		if reason != "" {
+			line = "trả lại bản v" + jsval.Str(last) + ": " + reason
+		}
+		if err := s.record(ctx, a, name, task.Val("id"), line); err != nil {
+			return err
+		}
+		if reason != "" {
 			missed, err = s.addComment(ctx, a, task, people, norm.NFC.String(reason), n.to)
 			return err
 		}
@@ -152,7 +159,10 @@ func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, bo
 			return err
 		}
 		at := s.nowISO()
-		return s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "posted", "link_bai", link, "nguoi_dang", actorID(a),
-			"ten_nguoi_dang", name, "dang_luc", at, "cap_nhat", at))
+		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "posted", "link_bai", link, "nguoi_dang", actorID(a),
+			"ten_nguoi_dang", name, "dang_luc", at, "cap_nhat", at)); err != nil {
+			return err
+		}
+		return s.record(ctx, a, name, task.Val("id"), "đánh dấu Đã đăng: "+link)
 	})
 }

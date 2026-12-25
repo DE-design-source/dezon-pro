@@ -51,6 +51,19 @@ export function useMktTasks(scope) {
     load(true)
   }, [scope, load])
 
+  const removed = useCallback(id => {
+    setBox(b => (b.data && b.scope === scope ? {
+      ...b, data: { ...b.data, tasks: b.data.tasks.filter(t => t.id !== id), running: b.data.running && b.data.running.taskId === id ? null : b.data.running },
+    } : b))
+    load(true)
+  }, [scope, load])
+
+  /* Page / loại vừa thêm: key = 'pages' | 'types' */
+  const added = useCallback((key, x) => {
+    setBox(b => (b.data && b.scope === scope ? { ...b, data: { ...b.data, [key]: [...b.data[key].filter(y => y.id !== x.id), x] } } : b))
+    load(true)
+  }, [scope, load])
+
   const cur = box.scope === scope ? box : NONE
-  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, changed }
+  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, changed, removed, added }
 }

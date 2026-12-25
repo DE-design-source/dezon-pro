@@ -33,11 +33,11 @@ func text(b *omap.Map, k string) (string, bool) {
 	return jsval.Trim(s), ok
 }
 
-func parseTask(b *omap.Map) (*taskInput, error) {
+func parseTask(b *omap.Map, l *lists) (*taskInput, error) {
 	if b == nil {
 		b = omap.New()
 	}
-	row, err := parseFields(b)
+	row, err := parseFields(b, l)
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +60,8 @@ func contentID(b *omap.Map) (string, error) {
 	return strings.ToLower(c), nil
 }
 
-// parseFields: các trường của việc trừ người và trạng thái -> dòng để ghi. Dùng chung cho tạo và sửa.
-func parseFields(b *omap.Map) (*omap.Map, error) {
+// parseFields: các trường của việc trừ người và trạng thái -> dòng để ghi. Dùng chung cho tạo và sửa. l = page, loại chọn được.
+func parseFields(b *omap.Map, l *lists) (*omap.Map, error) {
 	title, ok := text(b, "title")
 	if !ok || title == "" {
 		return nil, apperr.BadRequest("Thiếu tên việc")
@@ -70,11 +70,11 @@ func parseFields(b *omap.Map) (*omap.Map, error) {
 		return nil, apperr.BadRequest("Tên việc tối đa 300 ký tự")
 	}
 	pg, _ := text(b, "page")
-	if !hasPage(pg) {
+	if find(l.pages, pg) == nil {
 		return nil, apperr.BadRequest("Page không hợp lệ")
 	}
 	ty, _ := text(b, "type")
-	if !hasType(ty) {
+	if find(l.types, ty) == nil {
 		return nil, apperr.BadRequest("Loại việc không hợp lệ")
 	}
 	deadline, _ := text(b, "deadline")
@@ -143,7 +143,11 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 	if err := needCompany(ctx, a); err != nil {
 		return nil, err
 	}
-	in, err := parseTask(body)
+	l, err := s.lists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in, err := parseTask(body, l)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +194,7 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 			return err
 		}
 		s.notify(ctx, a, assigned(row.Val("id"), in.row, personIDs(people, "")))
-		return nil
+		return s.record(ctx, a, name, row.Val("id"), "tạo việc")
 	})
 	if err != nil {
 		return nil, err

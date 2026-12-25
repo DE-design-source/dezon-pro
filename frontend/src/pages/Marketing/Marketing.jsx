@@ -9,14 +9,14 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import { useWorkSession } from '../../services/workSession'
 import { readViewAs } from '../QS/api/http'
-import { isMktAdmin, listMktAccounts, workMktTask } from './api'
+import { isMktAdmin, listMktAccounts, restoreMktTask, workMktTask } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import { notifPath } from '../../components/ui/NotifBell'
 import {
   K, PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
-import { useMktTask } from './lib/useMktTask'
+import { GONE, useMktTask } from './lib/useMktTask'
 import { useNotifs } from './lib/useNotifs'
 import { pausedOf } from './lib/taskModel'
 import { BellIcon } from './components/MktCommon'
@@ -84,6 +84,13 @@ export default function Marketing() {
     clearTimeout(toastTimer.current)
     setToast(msg)
     toastTimer.current = setTimeout(() => setToast(''), 4000)
+  }
+  const [undos, setUndos] = useState([])   // việc vừa xoá còn hoàn tác được: {id, title, at (lúc xoá)}
+  const undoTimers = useRef({})
+  const holdUndo = (x, ms) => {
+    clearTimeout(undoTimers.current[x.id])
+    setUndos(l => [...l.filter(y => y.id !== x.id), x])
+    undoTimers.current[x.id] = setTimeout(() => setUndos(l => l.filter(y => y.id !== x.id)), ms)
   }
   // phần khôi phục theo bản mẫu mà máy chủ chưa có
   const soon = () => say('Phần này mới có giao diện, chưa lưu được')
@@ -182,6 +189,11 @@ export default function Marketing() {
   const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => box.reload(true))
   const running = (canTasks && box.data && box.data.running) || null
   const loginName = myId.slice(2)
+  // loại công ty tự thêm có điểm riêng, ba loại có sẵn theo điểm quy đổi của trang
+  const pointsOf = id => {
+    const t = ((box.data && box.data.types) || []).find(x => x.id === id)
+    return t && t.points != null ? t.points : K(state, id)
+  }
   const runRow = running && box.data.tasks.find(t => t.id === running.taskId)
   const runTask = runRow ? { ...runRow, runningAt: running.startedAt } : null
   const paused = canTasks && box.data ? pausedOf(box.data.tasks, loginName, running && running.taskId) : []
@@ -193,6 +205,44 @@ export default function Marketing() {
     workMktTask(id, kind).then(box.changed, e => { say(e.message || 'Không thực hiện được'); box.reload(true) })
       .finally(() => { working.current = false })
   }
+  /* ---- Xoá việc, hoàn tác; việc đang mở bị người khác xoá thì đóng ngăn ---- */
+  const tried = useRef({})   // mã việc -> việc đã gửi lệnh xoá mà mất phản hồi: có thể máy chủ đã xoá
+  const deleteTask = () => {
+    const { id, title, updatedAt } = deleting
+    const x = tried.current[id] || { id, title, at: Date.now() }   // gửi lại thì tính từ lần gửi đầu
+    setDeleting(null)
+    if (id !== openId) return
+    taskBox.remove(updatedAt).then(() => {
+      box.removed(id)
+      if (openRef.current === id) { nextId.current = null; dropTask() }
+      delete tried.current[id]
+      holdUndo({ id, title, at: Date.now() }, 10000)
+    }, e => {
+      if (!e.status || e.status >= 500) { tried.current[id] = x; box.reload(true) }
+      if (e.status !== 404 || !tried.current[id]) say(e.message || 'Không xóa được')
+    })
+  }
+  const undoDelete = x => {
+    clearTimeout(undoTimers.current[x.id])
+    setUndos(l => l.filter(y => y.id !== x.id))
+    restoreMktTask(x.id).then(t => { delete tried.current[x.id]; box.changed(t); say('Đã hoàn tác') }, e => {
+      say(`Không hoàn tác được: ${e.message || 'lỗi không rõ'}`)
+      // mất mạng, máy chủ lỗi: máy chủ còn nhận trong 30 giây từ lúc xoá, để bấm lại được
+      const left = x.at + 28000 - Date.now()
+      if (![403, 404, 409].includes(e.status) && left > 0) holdUndo(x, left)
+    })
+  }
+  useEffect(() => { setDeleting(null) }, [openId])
+  const gone = !!openId && box.status === 'ready' && !openTask
+  useEffect(() => {
+    if (!gone) return
+    const mine = tried.current[openId]
+    nextId.current = null
+    dropTask()
+    if (mine && Date.now() - mine.at < 28000) holdUndo(mine, Math.min(10000, mine.at + 28000 - Date.now()))
+    else say(GONE)
+  }, [gone])   // eslint-disable-line react-hooks/exhaustive-deps
+
   const nextId = useRef(null)   // việc mở tiếp khi ngăn đang mở đóng xong (bấm thông báo lúc còn phần chưa lưu)
   const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(nextId.current); nextId.current = null }
   const closing = useRef(0)
@@ -281,7 +331,7 @@ export default function Marketing() {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [popOpen])
-  useEffect(() => () => clearTimeout(toastTimer.current), [])
+  useEffect(() => () => { clearTimeout(toastTimer.current); Object.values(undoTimers.current).forEach(clearTimeout) }, [])
 
   /* ---- Chuyển tab / chỉnh sửa menu ---- */
   function goToTab(name) {
@@ -518,7 +568,7 @@ export default function Marketing() {
         box={taskBox}
         pages={(box.data && box.data.pages) || []}
         types={(box.data && box.data.types) || []}
-        pointsOf={t => K(state, t)}
+        pointsOf={pointsOf}
         username={loginName}
         userId={acct ? acct.id : ''}
         lead={canCreate}
@@ -531,16 +581,16 @@ export default function Marketing() {
         onSoon={soon}
         onSay={say}
       />
-      {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={() => { setDeleting(null); soon() }} />}
+      {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={deleteTask} />}
       {creating && canCreate && (
         <CreateTaskDialog
           pages={box.data.pages} types={box.data.types}
           posOf={u => ((realStaff || []).find(s => s.id === 'u:' + String(u).toLowerCase()) || {}).pos}
-          onClose={() => setCreating(false)} onCreated={handleCreated} onSoon={soon}
+          onClose={() => setCreating(false)} onCreated={handleCreated} onAdded={box.added} onStale={() => box.reload(true)}
         />
       )}
       {popOpen && <div ref={popRef}><NotifPopover list={notifs.list} onPick={pickNotif} onRetry={notifs.retry} /></div>}
-      {toast && <Toast msg={toast} />}
+      {(toast || undos.length > 0) && <Toast msg={toast} undos={undos} onUndo={undoDelete} />}
 
       <Dezbot
         open={aiOpen}

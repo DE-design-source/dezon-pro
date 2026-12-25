@@ -24,6 +24,9 @@ const (
 	tblSession    = "mk_phien_lam"       // marketing_task_sessions (bảng con): 1 lượt Bắt đầu -> Tạm dừng
 	tblSubmission = "mk_ban_nop"         // marketing_task_submissions (bảng con): 1 bản nộp duyệt
 	tblComment    = "mk_trao_doi"        // marketing_task_comments (bảng con): 1 dòng trao đổi
+	tblEvent      = "mk_lich_su"         // marketing_task_events (bảng con): 1 dòng lịch sử
+	tblPage       = "mk_trang"           // marketing_pages (thuộc công ty)
+	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm
 
 	roleDoer    = "doer"
 	roleContent = "content"
@@ -40,63 +43,21 @@ const (
 	maxReason    = 1000
 	maxComment   = 2000
 	maxComments  = 500 // số dòng trao đổi trả kèm chi tiết việc
+	maxEvent     = 2000
+	maxEvents    = 200 // số dòng lịch sử trả kèm chi tiết việc
+	maxListName  = 60  // tên page, tên loại việc
+	maxPageCode  = 10
+	maxPoints    = 1000
 	dayFmt       = "2006-01-02"
 )
 
-// page: trang mạng xã hội nhận bài. option: 1 loại việc.
-type page struct{ key, name, team string }
-type option struct{ key, name string }
-
-// pages, taskTypes: danh sách có sẵn, dùng chung mọi công ty (công ty chưa tự thêm được).
 var (
-	pages = []page{
-		{"decox", "Decox", "BRANDS"}, {"design", "Decox Design", "BRANDS"}, {"dezon", "Dezon", "BRANDS"},
-		{"indust", "Indust Design", "BRANDS"}, {"mas", "MAS Architects", "BRANDS"},
-		{"dc", "Decox Construction", "THAU"}, {"kp", "Kiến Phong Legend", "THAU"}, {"smt", "Smart Cons Tech", "THAU"},
-		{"hmc", "HMcons", "THAU"}, {"hmp", "Hoàng Minh Phát", "THAU"}, {"tn", "Tín Nghĩa", "THAU"}, {"vt", "Vua Thầu", "THAU"},
-	}
-	taskTypes = []option{{"post", "Post"}, {"video", "Video ngắn"}, {"long", "Video dài"}}
-
 	reHHMM = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	reUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	reID   = regexp.MustCompile(`^[1-9][0-9]{0,14}$`)
 	reLink = regexp.MustCompile(`(?i)^https?://[^\s/?#]+[^\s]*$`)
 	reMkt  = regexp.MustCompile(`(^|[^a-z])mkt([^a-z]|$)`)
 )
-
-func hasPage(k string) bool {
-	for _, p := range pages {
-		if p.key == k {
-			return true
-		}
-	}
-	return false
-}
-
-func hasType(k string) bool {
-	for _, t := range taskTypes {
-		if t.key == k {
-			return true
-		}
-	}
-	return false
-}
-
-func pagesOut() []any {
-	out := make([]any, len(pages))
-	for i, p := range pages {
-		out[i] = omap.Of("id", p.key, "name", p.name, "team", p.team)
-	}
-	return out
-}
-
-func typesOut() []any {
-	out := make([]any, len(taskTypes))
-	for i, t := range taskTypes {
-		out[i] = omap.Of("id", t.key, "name", t.name)
-	}
-	return out
-}
 
 // isMarketingDept: phòng ban ghi tay của tài khoản có phải Marketing / MKT không (bỏ dấu, hoa thường; khớp isMktDept ở giao diện).
 func isMarketingDept(v string) bool {
@@ -149,6 +110,15 @@ func validDay(s string) bool {
 }
 
 func runeLen(s string) int { return len([]rune(s)) }
+
+// cut: v dài hơn n ký tự thì cắt còn n ký tự, kết bằng "…".
+func cut(v string, n int) string {
+	r := []rune(v)
+	if len(r) <= n {
+		return v
+	}
+	return string(r[:n-1]) + "…"
+}
 
 // taskOut: object việc trả ra client (thứ tự khoá cố định, xem API.md). people = các dòng người của việc; users = tài khoản còn trong
 // công ty theo id.

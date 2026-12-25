@@ -51,6 +51,7 @@ func newMktEnv(t *testing.T) *mktEnv {
 	company := func(key string) string {
 		id := e.one(`insert into companies (name, code) values ($1, $2) returning id::text`, "ZZ_mkte "+key, "zz_mkte_"+key+"_"+sfx)
 		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `delete from companies where id = $1`, id) })
+		addMktPages(t, pool, id)
 		return id
 	}
 	e.a, e.b = company("a"), company("b")
@@ -74,6 +75,14 @@ func newMktEnv(t *testing.T) *mktEnv {
 	}
 	d.Sessions.Set(tokens)
 	return e
+}
+
+// addMktPages: page decox cho công ty thử (page theo từng công ty, công ty mới chưa có page nào).
+func addMktPages(t *testing.T, pool *pgxpool.Pool, company string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `insert into marketing_pages (company_id, page_key, page_name, team_key, page_code) values ($1, 'decox', 'Decox', 'BRANDS', 'D.F')`, company); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // one: 1 giá trị dạng chuỗi.

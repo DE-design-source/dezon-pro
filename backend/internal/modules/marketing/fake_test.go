@@ -30,14 +30,15 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
+	events, pages, types                                  []*omap.Map
 	lastPerson                                            float64
 }
 
+func live(x *omap.Map) bool { return jsval.IsNullish(x.Val("xoa_luc")) }
+
 func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
-	if len(r.tasks) > limit {
-		return r.tasks[:limit], nil
-	}
-	return r.tasks, nil
+	out := pick(r.tasks, live)
+	return out[:min(limit, len(out))], nil
 }
 
 func (r *fakeRepo) People(_ context.Context, ids []any) ([]*omap.Map, error) {
@@ -82,7 +83,11 @@ func pick(rows []*omap.Map, ok func(*omap.Map) bool) []*omap.Map {
 }
 
 func (r *fakeRepo) GetTask(_ context.Context, id float64, _ bool) (*omap.Map, error) {
-	return first(pick(r.tasks, func(x *omap.Map) bool { return x.Val("id") == id }), nil)
+	return first(pick(r.tasks, func(x *omap.Map) bool { return x.Val("id") == id && live(x) }), nil)
+}
+
+func (r *fakeRepo) DeletedTask(_ context.Context, id float64) (*omap.Map, error) {
+	return first(pick(r.tasks, func(x *omap.Map) bool { return x.Val("id") == id && !live(x) }), nil)
 }
 
 func (r *fakeRepo) UpdateTask(_ context.Context, id float64, patch *omap.Map) error {
@@ -177,7 +182,8 @@ func user(id, u, name, dept, role string, active bool) *omap.Map {
 }
 
 func newSvc() (*Service, *fakeRepo) {
-	r := &fakeRepo{users: []*omap.Map{
+	r := &fakeRepo{pages: []*omap.Map{omap.Of("khoa", "decox", "ten", "Decox", "nhom", "BRANDS", "ma", "D.F"),
+		omap.Of("khoa", "vt", "ten", "Vua Thầu", "nhom", "THAU", "ma", "VT")}, users: []*omap.Map{
 		user(uidLead, "lead", "Lê Lead", "Marketing", "staff", true),
 		user(uidMy, "my", "Trần My", "Phòng Marketing", "staff", true),
 		user(uidVu, "vu", "", "MKT", "subadmin", true),
@@ -225,5 +231,27 @@ func (r *fakeRepo) Comments(_ context.Context, taskID float64, limit int) ([]*om
 
 func (r *fakeRepo) InsertComment(_ context.Context, row *omap.Map) error {
 	r.comments = append(r.comments, row.Clone().Set("id", float64(len(r.comments)+1)))
+	return nil
+}
+
+func (r *fakeRepo) Events(_ context.Context, taskID float64, limit int) ([]*omap.Map, error) {
+	out := pick(r.events, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID })
+	slices.Reverse(out)
+	return out[:min(limit, len(out))], nil
+}
+
+func (r *fakeRepo) InsertEvents(_ context.Context, rows []*omap.Map) error {
+	r.events = append(r.events, rows...)
+	return nil
+}
+
+func (r *fakeRepo) Pages(context.Context) ([]*omap.Map, error) { return r.pages, nil }
+func (r *fakeRepo) Types(context.Context) ([]*omap.Map, error) { return r.types, nil }
+func (r *fakeRepo) InsertPage(_ context.Context, row *omap.Map) error {
+	r.pages = append(r.pages, row)
+	return nil
+}
+func (r *fakeRepo) InsertType(_ context.Context, row *omap.Map) error {
+	r.types = append(r.types, row)
 	return nil
 }

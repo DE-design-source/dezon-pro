@@ -1,7 +1,7 @@
 /* Gọi máy chủ cho trang Marketing. Tài khoản phòng Marketing: GET /api/v1/it/staff (mọi tài khoản đăng nhập có công ty gọi được,
    chỉ tài khoản đang hoạt động) rồi lọc phòng ban = Marketing / MKT. Trả [{id: 'u:<username>', username, name, ab, pos, role, acc}]:
    role theo vai trò trong trang (admin, subadmin, super -> 'head' duyệt và tạo task; staff -> 'prod'), acc = vai trò tài khoản. */
-import { request } from '../QS/api/http'
+import { enc, request } from '../QS/api/http'
 import { adminListUsers } from '../QS/api/qsApi'
 
 const ADMIN_ROLES = ['admin', 'subadmin', 'super']
@@ -29,9 +29,15 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
-/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
+/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
    lead: approve ({lastVersion, stars}) / return ({lastVersion, reason}), lead hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
+/* Lead xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
+export const deleteMktTask = (id, updatedAt) => request('DELETE', `/marketing/tasks/${id}?updatedAt=${enc(updatedAt)}`)
+export const restoreMktTask = id => request('POST', `/marketing/tasks/${id}/restore`)
+/* Lead thêm page {name, team, code} / loại việc {name, points} của công ty; trùng tên -> 409 */
+export const addMktPage = body => request('POST', '/marketing/pages', { body })
+export const addMktType = body => request('POST', '/marketing/types', { body })
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })

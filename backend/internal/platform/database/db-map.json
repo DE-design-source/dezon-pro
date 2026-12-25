@@ -2039,7 +2039,9 @@
    "link_bai": "post_url",
    "nguoi_dang": "posted_by",
    "ten_nguoi_dang": "posted_by_name",
-   "dang_luc": "posted_at"
+   "dang_luc": "posted_at",
+   "xoa_luc": "deleted_at",
+   "nguoi_xoa": "deleted_by"
   }
  },
  "mk_cong_viec_nguoi": {
@@ -2114,6 +2116,47 @@
    "via": "task_id",
    "parent": "marketing_tasks",
    "key": "id"
+  }
+ },
+ "mk_lich_su": {
+  "table": "marketing_task_events",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "nguoi": "actor_id",
+   "ten_nguoi": "actor_name",
+   "noi_dung": "summary",
+   "ngay": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_trang": {
+  "table": "marketing_pages",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "khoa": "page_key",
+   "ten": "page_name",
+   "nhom": "team_key",
+   "ma": "page_code",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  }
+ },
+ "mk_loai_viec": {
+  "table": "marketing_task_types",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "khoa": "type_key",
+   "ten": "type_name",
+   "diem": "points",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
   }
  }
 }

@@ -46,7 +46,8 @@ func taskID(ctx context.Context, raw string) (float64, error) {
 }
 
 // GetTask: object việc như ListTasks + sessions (lượt bấm giờ, cũ trước), submissions (bản nộp, v1 trước, kèm review = kết quả duyệt),
-// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng), comments (trao đổi, cũ trước).
+// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng), comments (trao đổi, cũ trước),
+// history (lịch sử, mới trước).
 func (s *Service) GetTask(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -82,6 +83,10 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	if err != nil {
 		return nil, err
 	}
+	evs, err := s.repo.Events(ctx, id, maxEvents)
+	if err != nil {
+		return nil, err
+	}
 	us, err := s.repo.Users(ctx, false)
 	if err != nil {
 		return nil, err
@@ -112,7 +117,7 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
 		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post).
-		Set("comments", commentsOut(cms, users)), nil
+		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)), nil
 }
 
 // addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi
@@ -236,6 +241,10 @@ func (s *Service) StartTask(ctx context.Context, a *actor.Actor, rawID string) (
 		if err != nil {
 			return err
 		}
+		sess, err := s.repo.Sessions(ctx, id)
+		if err != nil {
+			return err
+		}
 		// lấy giờ sau khi đã khoá: giờ kết thúc không thể trước giờ bắt đầu của lượt vừa mở ở nơi khác
 		at := s.nowISO()
 		if run != nil {
@@ -246,10 +255,17 @@ func (s *Service) StartTask(ctx context.Context, a *actor.Actor, rawID string) (
 		if err := s.repo.InsertSession(ctx, omap.Of("cong_viec_id", task.Val("id"), "tai_khoan_id", uid, "ten", name, "bat_dau", at)); err != nil {
 			return err
 		}
+		// lịch sử: chỉ lần đầu của người này hoặc khi việc chuyển sang Đang làm, bấm tiếp tục thì không
 		if jsval.Str(task.Val("trang_thai")) == "doing" {
-			return nil
+			if isMember(sess, uid) {
+				return nil
+			}
+			return s.record(ctx, a, name, task.Val("id"), "bắt đầu làm")
 		}
-		return s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "doing", "cap_nhat", at))
+		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "doing", "cap_nhat", at)); err != nil {
+			return err
+		}
+		return s.record(ctx, a, name, task.Val("id"), "bắt đầu làm")
 	})
 }
 

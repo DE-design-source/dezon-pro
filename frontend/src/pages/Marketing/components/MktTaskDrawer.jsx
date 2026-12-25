@@ -124,7 +124,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
       <div className="mk-row">
         <span className="mk-small mk-muted">{TEAMN[page.team] ? `${TEAMN[page.team]} · ` : ''}T{task.id}</span>
         <span className="mk-sp" />
-        {owner && <button type="button" className="mk-btn sm bad" onClick={() => onAskDelete(task)}>Xóa task</button>}
+        {lead && <button type="button" className="mk-btn sm bad" onClick={() => onAskDelete(task)}>Xóa task</button>}
         <button type="button" className="mk-btn sm" onClick={onClose}>Đóng</button>
       </div>
       {asking && <AskClose asking={asking} onKeep={onKeep} onDrop={onDrop} />}
@@ -183,7 +183,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
           />
           {detail && <TimerBox detail={detail} username={username} />}
           <CostBox canAdd={owner || mine} onSoon={onSoon} />
-          <HistoryBox />
+          <HistoryBox history={detail && detail.history} />
         </div>
       </div>
     </aside>
