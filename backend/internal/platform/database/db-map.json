@@ -2018,5 +2018,40 @@
    "updated_at": "updated_at",
    "loai": "kind"
   }
+ },
+ "mk_cong_viec": {
+  "table": "marketing_tasks",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tieu_de": "title",
+   "trang": "page_key",
+   "loai": "type_key",
+   "trang_thai": "status",
+   "han": "deadline",
+   "ngay_dang": "publish_date",
+   "gio_dang": "publish_time",
+   "mo_ta": "description",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_cong_viec_nguoi": {
+  "table": "marketing_task_members",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "tai_khoan_id": "user_id",
+   "ten": "user_name",
+   "vai_tro": "member_role",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
  }
 }

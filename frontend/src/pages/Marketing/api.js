@@ -23,3 +23,9 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
     const adm = isMktAdmin(s.role)
     return { id: 'u:' + String(s.username).toLowerCase(), username: s.username, name, ab: abOf(name), pos: adm ? 'Admin' : 'Nhân viên', role: adm ? 'head' : 'prod', acc: s.role }
   }))
+
+/* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate};
+   canCreate = lead. Người giao việc được + tạo việc: chỉ lead, máy chủ kiểm lại. */
+export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
+export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
+export const createMktTask = body => request('POST', '/marketing/tasks', { body })

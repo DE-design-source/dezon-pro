@@ -1,0 +1,121 @@
+package marketing
+
+import (
+	"context"
+
+	"qspro-backend/internal/shared/actor"
+	apperr "qspro-backend/internal/shared/errors"
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/tenant"
+)
+
+// fakeAccess: quyền marketing/tasks theo tài khoản (uid -> các thao tác được phép).
+type fakeAccess map[string][]string
+
+func (f fakeAccess) Can(_ context.Context, a *actor.Actor, module, tab, action string) (bool, error) {
+	if a == nil || module != "marketing" || tab != "tasks" {
+		return false, nil
+	}
+	for _, x := range f[jsval.Str(a.UID)] {
+		if x == action {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, error) { return false, nil }
+
+// fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
+type fakeRepo struct {
+	tasks, people, users []*omap.Map
+}
+
+func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
+	if len(r.tasks) > limit {
+		return r.tasks[:limit], nil
+	}
+	return r.tasks, nil
+}
+
+func (r *fakeRepo) People(_ context.Context, ids []any) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for _, p := range r.people {
+		for _, id := range ids {
+			if p.Val("cong_viec_id") == id {
+				out = append(out, p)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) InsertTask(_ context.Context, row *omap.Map) (*omap.Map, error) {
+	x := row.Clone().Set("id", float64(len(r.tasks)+1))
+	r.tasks = append(r.tasks, x)
+	return x, nil
+}
+
+func (r *fakeRepo) InsertPeople(_ context.Context, rows []*omap.Map) error {
+	r.people = append(r.people, rows...)
+	return nil
+}
+
+func (r *fakeRepo) Users(_ context.Context, activeOnly bool) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	for _, u := range r.users {
+		if !activeOnly || u.Val("active") == true {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+const (
+	uidLead = "11111111-1111-1111-1111-111111111111"
+	uidMy   = "22222222-2222-2222-2222-222222222222"
+	uidVu   = "33333333-3333-3333-3333-333333333333"
+	uidKhoa = "44444444-4444-4444-4444-444444444444" // đã khoá
+	uidQS   = "55555555-5555-5555-5555-555555555555" // phòng khác
+	uidSup  = "66666666-6666-6666-6666-666666666666" // super, phòng Marketing
+	uidLa   = "99999999-9999-9999-9999-999999999999" // công ty khác
+)
+
+func user(id, u, name, dept, role string, active bool) *omap.Map {
+	return omap.Of("id", id, "username", u, "ho_ten", name, "phong_ban", dept, "role", role, "active", active)
+}
+
+func newSvc() (*Service, *fakeRepo) {
+	r := &fakeRepo{users: []*omap.Map{
+		user(uidLead, "lead", "Lê Lead", "Marketing", "staff", true),
+		user(uidMy, "my", "Trần My", "Phòng Marketing", "staff", true),
+		user(uidVu, "vu", "", "MKT", "subadmin", true),
+		user(uidKhoa, "khoa", "Đã Khoá", "Marketing", "staff", false),
+		user(uidQS, "qs", "Người QS", "QS", "staff", true),
+		user(uidSup, "sup", "Super", "Marketing", "super", true),
+	}}
+	acc := fakeAccess{uidLead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view", "edit", "delete"}, uidKhoa: {"create"}}
+	return New(Deps{Repo: r, Access: acc}), r
+}
+
+func as(uid, u, role, ct string) (*actor.Actor, context.Context) {
+	return &actor.Actor{UID: uid, U: u, R: role, CT: ct},
+		tenant.With(context.Background(), tenant.Ctx{UID: uid, Role: role, CongTyID: ct})
+}
+
+func status(err error) int {
+	if err == nil {
+		return 0
+	}
+	st, _ := apperr.Status(err)
+	return st
+}
+
+// body: việc hợp lệ, ghi đè bằng kv.
+func body(kv ...any) *omap.Map {
+	b := omap.Of("title", "Bài Tết", "page", "decox", "type", "post", "assignees", []any{uidMy}, "deadline", "2026-12-30")
+	for i := 0; i+1 < len(kv); i += 2 {
+		b.Set(kv[i].(string), kv[i+1])
+	}
+	return b
+}

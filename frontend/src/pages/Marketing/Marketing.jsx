@@ -7,22 +7,19 @@ import AdsSpendTab from './components/AdsSpendTab'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import { useWorkSession } from '../../services/workSession'
+import { readViewAs } from '../QS/api/http'
 import { isMktAdmin, listMktAccounts } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import {
-  PAL, PG, UI0, active, applyCustom, addD, allowedTabsForRole, appendLog, appendNotify, applyReal,
-  cOf, dur, fullOf, loadMktState, nameOf, openSes, parseDate, pauseTaskInList,
-  people, saveMktState, startTaskInList, workMs, ymd,
+  PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
-import { BellIcon, PauseIcon, PlayIcon } from './components/MktCommon'
+import { useMktTasks } from './lib/useMktTasks'
 import MktTasksTab from './components/MktTasksTab'
 import MktPerfTab from './components/MktPerfTab'
 import MktCostTab from './components/MktCostTab'
 import MktStaffTab from './components/MktStaffTab'
 import MktTaskDrawer from './components/MktTaskDrawer'
-import {
-  CancelShootDialog, CreateTaskDialog, DeleteTaskDialog, NotifPopover, UndoToast,
-} from './components/MktModals'
+import { CreateTaskDialog } from './components/MktModals'
 
 /* Nhớ tab đang mở trong phiên (sessionStorage 'mk-nav-shell'), giữ nguyên cấu trúc cũ của Marketing.jsx */
 const NAV_KEY = 'mk-nav-shell'
@@ -67,16 +64,8 @@ export default function Marketing() {
     return { ...s, ui: { ...UI0, ...(s.ui || {}) } }
   })
   const [, setTick] = useState(0)
-  const [popOpen, setPopOpen] = useState(false)
-  const [createModal, setCreateModal] = useState({ open: false, type: undefined })
-  const [cancelTask, setCancelTask] = useState(null)
-  const [deleteTask, setDeleteTask] = useState(null)
-  const [toast, setToast] = useState(null)
-
-  const toastTimer = useRef(null)
-  const lastDelRef = useRef(null)
-  const bellRef = useRef(null)
-  const popWrapRef = useRef(null)
+  const [creating, setCreating] = useState(false)
+  const [openId, setOpenId] = useState(null)
 
   useEffect(() => { saveMktState(state) }, [state])
   useEffect(() => {
@@ -157,6 +146,14 @@ export default function Marketing() {
     (id === 'perf' || id === 'cost' ? true : mk(id, 'view')) &&
     allowedByRole.includes(id)
   )
+  /* ---- Việc thật của tab Nhiệm vụ: máy chủ trả canCreate = lead (ô Tạo ở phân quyền) ---- */
+  // công ty đang làm việc như máy chủ hiểu: "Xem như" trước, rồi công ty của tài khoản (ss.congTy rỗng khi super xem công ty khác)
+  const coId = acct ? readViewAs() || acct.congTyId || '' : ''
+  const needCompany = !!acct && !coId
+  const canTasks = !!acct && acc.ready && mk('tasks', 'view') && !needCompany
+  const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
+  const canCreate = canTasks && !!box.data && box.data.canCreate
+  const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
   const denied = MAIN_TABS.map(t => t.id).filter(id => !tabOk(id))
   const noTab = acc.ready && denied.length === MAIN_TABS.length && !tabs.some(t => t.custom && !t.hidden)
   const show = id => panel === id && tabOk(id)
@@ -169,30 +166,16 @@ export default function Marketing() {
   )
   useTabFallback(tabHidden, panel, tabs.filter(t => !t.hidden).map(t => t.id), id => setPanel(id))
 
-  /* ---- Đóng modal / popover / drawer bằng phím Esc & bấm ra ngoài ---- */
+  /* ---- Đóng ngăn chi tiết bằng phím Esc (hộp Tạo task tự nghe Esc để hỏi lại khi đang nhập dở) ---- */
   useEffect(() => {
     const onKey = e => {
       if (e.key !== 'Escape') return
       if (addingTab) { setAddingTab(false); setNewTabName(''); return }
-      if (createModal.open) { setCreateModal({ open: false, type: undefined }); return }
-      if (cancelTask) { setCancelTask(null); return }
-      if (deleteTask) { setDeleteTask(null); return }
-      if (popOpen) { setPopOpen(false); return }
-      if (state.ui.open) setState(prev => ({ ...prev, ui: { ...prev.ui, open: null } }))
+      if (!creating) setOpenId(null)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [addingTab, createModal.open, cancelTask, deleteTask, popOpen, state.ui.open])
-
-  useEffect(() => {
-    if (!popOpen) return undefined
-    const onDocClick = e => {
-      if (popWrapRef.current?.contains(e.target) || bellRef.current?.contains(e.target)) return
-      setPopOpen(false)
-    }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [popOpen])
+  }, [addingTab, creating])
 
   /* ---- Chuyển tab / chỉnh sửa menu ---- */
   function goToTab(name) {
@@ -240,102 +223,13 @@ export default function Marketing() {
 
   /* ---- Hành động nghiệp vụ của artifact ---- */
   const patchUi = patch => setState(prev => ({ ...prev, ui: { ...prev.ui, ...patch } }))
-  const updateTask = (taskId, fn) => setState(prev => ({ ...prev, tasks: prev.tasks.map(t => (t.id === taskId ? fn(t) : t)) }))
-  const handleQuickStart = taskId => setState(prev => ({ ...prev, tasks: startTaskInList(prev.tasks, taskId, prev.ui.me) }))
-  const handleQuickPause = taskId => setState(prev => ({ ...prev, tasks: pauseTaskInList(prev.tasks, taskId, prev.ui.me) }))
-
-  /* Page / loại thêm từ hộp Tạo task: gắn ngay vào danh sách dùng chung rồi lưu trong state.custom */
-  const handleAddPage = ({ name, team, code }) => {
-    const pg = { id: 'cp' + Date.now().toString(36), name, team, code }
-    applyCustom({ custom: { pages: [pg] } })
-    setState(prev => ({ ...prev, custom: { ...(prev.custom || {}), pages: [...((prev.custom || {}).pages || []), pg] } }))
-    return pg.id
-  }
-  const handleAddType = ({ name, pts }) => {
-    const ty = { id: 'ct' + Date.now().toString(36), name }
-    applyCustom({ custom: { types: [ty] } })
-    setState(prev => ({
-      ...prev,
-      custom: { ...(prev.custom || {}), types: [...((prev.custom || {}).types || []), ty] },
-      settings: { ...prev.settings, k: { ...prev.settings.k, [ty.id]: pts } },
-    }))
-    return ty.id
-  }
-
-  const handleCreateTask = ({ title, page, type, who, dl, pubD, pubT, shootTime, place, desc }) => {
-    const p = PG[page]
-    setState(prev => {
-      const id = 'T' + (prev.seq || 1000)
-      const t = {
-        id, team: p.team, page: p.id, type, title, who: [who], dl, st: 'todo',
-        created: Date.now(), by: prev.ui.me, desc, ses: [], returns: 0, stars: 0,
-        res: null, costs: [], cm: [], log: [], draft: [], draftCap: '', prod: [],
-      }
-      if (type === 'quay') t.shoot = { time: shootTime || '09:00', place: place || '', equip: [] }
-      else t.pub = { d: pubD || ymd(addD(parseDate(dl), 1)), time: pubT || '19:30' }
-      appendLog(t, prev.ui.me, `đã tạo task và giao cho ${nameOf(who, prev.staff)}`)
-      let notes = appendNotify(prev.notes, prev.ui.me, prev.staff, who, `giao cho bạn "${title}"`, id)
-      const c = cOf(t)
-      if (c) notes = appendNotify(notes, prev.ui.me, prev.staff, c, `tạo task mới "${title}"`, id)
-      return {
-        ...prev,
-        seq: (prev.seq || 1000) + 1,
-        tasks: [...prev.tasks, t],
-        notes,
-        ui: { ...prev.ui, open: id, list: p.team },
-      }
-    })
-    setCreateModal({ open: false, type: undefined })
-  }
-
-  const handleConfirmCancel = (taskId, reason) => {
-    const now = Date.now()
-    setState(prev => {
-      const target = prev.tasks.find(x => x.id === taskId)
-      if (!target) return prev
-      const updated = {
-        ...target,
-        st: 'cancel',
-        ses: target.ses.map(x => (x.by === prev.ui.me && !x.e ? { ...x, e: now } : x)),
-        cancel: { reason, by: prev.ui.me, at: now },
-      }
-      appendLog(updated, prev.ui.me, `hủy buổi quay: ${reason}`)
-      let notes = prev.notes
-      people(updated).forEach(w => { notes = appendNotify(notes, prev.ui.me, prev.staff, w, `hủy buổi quay "${updated.title}": ${reason}`, updated.id) })
-      return { ...prev, tasks: prev.tasks.map(x => (x.id === taskId ? updated : x)), notes }
-    })
-    setCancelTask(null)
-  }
-
-  const handleConfirmDelete = taskId => {
-    setState(prev => {
-      const i = prev.tasks.findIndex(x => x.id === taskId)
-      if (i < 0) return prev
-      const t = prev.tasks[i]
-      lastDelRef.current = { t, i }
-      const nextTasks = prev.tasks.slice()
-      nextTasks.splice(i, 1)
-      let notes = prev.notes
-      people(t).forEach(w => { notes = appendNotify(notes, prev.ui.me, prev.staff, w, `đã xóa task "${t.title}"`, null) })
-      clearTimeout(toastTimer.current)
-      setToast({ msg: `Đã xóa "${t.title}"`, canUndo: true })
-      toastTimer.current = setTimeout(() => { setToast(null); lastDelRef.current = null }, 10000)
-      return { ...prev, tasks: nextTasks, notes, ui: { ...prev.ui, open: null } }
-    })
-    setDeleteTask(null)
-  }
-
-  const handleUndoDelete = () => {
-    const x = lastDelRef.current
-    if (!x) return
-    clearTimeout(toastTimer.current)
-    setToast(null)
-    lastDelRef.current = null
-    setState(prev => {
-      const next = prev.tasks.slice()
-      next.splice(Math.min(x.i, next.length), 0, x.t)
-      return { ...prev, tasks: next, ui: { ...prev.ui, open: x.t.id } }
-    })
+  const handleCreated = task => {
+    const page = box.data.pages.find(p => p.id === task.page)
+    box.added(task)
+    setCreating(false)
+    if (tabOk('tasks')) setPanel('tasks')
+    patchUi({ tab: 'tasks', taskList: page ? page.team : 'mine', fp: '', q: '' })
+    setOpenId(task.id)
   }
 
   const handleResetReal = () => {
@@ -348,19 +242,8 @@ export default function Marketing() {
     })
   }
 
-  const openTask = state.ui.open ? state.tasks.find(x => x.id === state.ui.open) || null : null
-  const unreadCount = state.notes.filter(n => n.to === state.ui.me && !n.read).length
-  const running = state.tasks.filter(t => openSes(t, state.ui.me))
-  const paused = state.tasks
-    .filter(t => !openSes(t, state.ui.me) && t.ses.some(x => x.by === state.ui.me) && ['doing', 'fix'].includes(t.st) && t.type !== 'quay')
-    .sort((a, b) => (
-      Math.max(...b.ses.filter(x => x.by === state.ui.me).map(x => x.e || 0)) -
-      Math.max(...a.ses.filter(x => x.by === state.ui.me).map(x => x.e || 0))
-    ))
-
   const showHiddenChips = hiddenTabs.length > 0 && editingTabs
   const inArtifactTab = ARTIFACT_TABS.has(panel) && tabOk(panel)
-  const hasMask = Boolean(openTask || createModal.open || cancelTask || deleteTask)
 
   return (
     <div
@@ -434,62 +317,19 @@ export default function Marketing() {
               ))}
               {realStaff && acct && !realStaff.some(s => s.id === myId) && <option value={myId}>{acct.hoTen || acct.username} · Tôi</option>}
             </select>}
-            <span className="mk-bellw" ref={bellRef}>
-              
-            </span>
           </>
         )}
 
-        {isAdminAcc && <button onClick={() => setCreateModal({ open: true, type: undefined })} style={{ display: 'flex', alignItems: 'center', gap: 6, border: 'none', cursor: 'pointer', background: 'var(--marketing)', color: '#fff', padding: '8px 14px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+        {canCreate && <button onClick={() => { setOpenId(null); setCreating(true) }} style={{ display: 'flex', alignItems: 'center', gap: 6, border: 'none', cursor: 'pointer', background: 'var(--marketing)', color: '#fff', padding: '8px 14px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
           {plusIcon(14, '#fff')}
           Tạo task
         </button>}
-        <button type="button" className="mk-hdr-bell" aria-label="Thông báo" onClick={() => setPopOpen(o => !o)}>
-                <BellIcon size={16} />
-              </button>
-              {unreadCount > 0 && <b>{unreadCount}</b>}
         <button title="Chuyển giao diện sáng/tối" onClick={toggleTheme} style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>
           {theme === 'dark'
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
             : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" /></svg>}
         </button>
       </div>
-
-      {/* ---------- Thanh bấm giờ & ghi chú demo (chỉ hiện ở các tab artifact, không đụng tab Chi tiêu quảng cáo) ---------- */}
-      {inArtifactTab && (running.length > 0 || paused.length > 0) && (
-        <div className="mk-nowbar">
-          {running.length > 0 ? running.map(t => (
-            <div key={t.id} className="mk-nowr">
-              <span className="mk-dot" />
-              <b>Đang làm</b>
-              <span className="mk-tt" onClick={() => patchUi({ open: t.id })}>{t.title}</span>
-              <span className="mk-run">{dur(workMs(t, state.ui.me))}</span>
-              <span className="mk-muted mk-small">giờ công của bạn</span>
-              <span className="mk-sp" />
-              <button type="button" className="mk-btn sm" onClick={() => handleQuickPause(t.id)}><PauseIcon /> Tạm dừng</button>
-              {t.type !== 'quay' && (
-                <button type="button" className="mk-btn sm ok" onClick={() => patchUi({ open: t.id })}>✓ Hoàn thành</button>
-              )}
-            </div>
-          )) : (
-            <div className="mk-nowr">
-              <b className="mk-muted">Chưa bấm giờ task nào</b>
-              <span className="mk-sp" />
-            </div>
-          )}
-          {paused.length > 0 && (
-            <div className="mk-nowr mk-small">
-              <span className="mk-muted">Đang tạm dừng:</span>
-              {paused.slice(0, 4).map(t => (
-                <button key={t.id} type="button" className="mk-chipb" title="Tiếp tục" onClick={() => handleQuickStart(t.id)}>
-                  <PlayIcon size={10} /> {t.title.length > 38 ? `${t.title.slice(0, 36)}…` : t.title} · {dur(workMs(t, state.ui.me))}
-                </button>
-              ))}
-              {paused.length > 4 && <span className="mk-muted">+{paused.length - 4}</span>}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* {inArtifactTab && (
         <div className="mk-note">
@@ -509,12 +349,13 @@ export default function Marketing() {
         )}
         {show('tasks') && (
           <MktTasksTab
-            state={state}
-            isHead={isHead}
+            box={box}
+            ui={state.ui}
+            username={String(state.ui.me || '').startsWith('u:') ? state.ui.me.slice(2) : myId.slice(2)}
+            needCompany={needCompany}
             onPatchUi={patchUi}
-            onOpenTask={id => patchUi({ open: id, star: 4 })}
-            onQuickStart={handleQuickStart}
-            onQuickPause={handleQuickPause}
+            onOpenTask={setOpenId}
+            onCreate={() => setCreating(true)}
           />
         )}
         {show('perf') && (
@@ -545,69 +386,12 @@ export default function Marketing() {
         ))}
       </div>
 
-      {/* ---------- Ngăn chi tiết, hộp thoại, thông báo ---------- */}
-      <div
-        className={`mk-backdrop${hasMask ? ' on' : ''}`}
-        onClick={() => {
-          setCreateModal({ open: false, type: undefined })
-          setCancelTask(null)
-          setDeleteTask(null)
-          patchUi({ open: null })
-        }}
-      />
-
-      <MktTaskDrawer
-        state={state}
-        task={openTask}
-        isHead={isHead}
-        onClose={() => patchUi({ open: null })}
-        onUpdateTask={updateTask}
-        onUpdateState={setState}
-        onQuickStart={handleQuickStart}
-        onQuickPause={handleQuickPause}
-        onAskCancel={t => setCancelTask(t)}
-        onAskDelete={t => setDeleteTask(t)}
-        onSetStar={star => patchUi({ star })}
-      />
-
-      <CreateTaskDialog
-        open={createModal.open}
-        initialType={createModal.type}
-        staff={realStaff || state.staff}
-        me={me}
-        onClose={() => setCreateModal({ open: false, type: undefined })}
-        onCreate={handleCreateTask}
-        onAddPage={isAdminAcc ? handleAddPage : undefined}
-        onAddType={isAdminAcc ? handleAddType : undefined}
-      />
-      <CancelShootDialog
-        task={cancelTask}
-        onClose={() => setCancelTask(null)}
-        onConfirm={handleConfirmCancel}
-      />
-      <DeleteTaskDialog
-        task={deleteTask}
-        onClose={() => setDeleteTask(null)}
-        onConfirm={handleConfirmDelete}
-      />
-
-      <div ref={popWrapRef}>
-        <NotifPopover
-          open={popOpen}
-          notes={state.notes}
-          meId={state.ui.me}
-          onPick={idx => {
-            setPopOpen(false)
-            setState(prev => {
-              const target = prev.notes[idx]
-              const notes = prev.notes.map((n, i) => (i === idx ? { ...n, read: true } : n))
-              return { ...prev, notes, ui: target?.task ? { ...prev.ui, open: target.task } : prev.ui }
-            })
-          }}
-        />
-      </div>
-
-      <UndoToast toast={toast} onUndo={handleUndoDelete} />
+      {/* ---------- Ngăn chi tiết, hộp Tạo task ---------- */}
+      <div className={`mk-backdrop${openTask ? ' on' : ''}`} onClick={() => setOpenId(null)} />
+      <MktTaskDrawer task={openTask} pages={(box.data && box.data.pages) || []} types={(box.data && box.data.types) || []} onClose={() => setOpenId(null)} />
+      {creating && canCreate && (
+        <CreateTaskDialog pages={box.data.pages} types={box.data.types} onClose={() => setCreating(false)} onCreated={handleCreated} />
+      )}
 
       <Dezbot
         open={aiOpen}

@@ -1,0 +1,152 @@
+package marketing
+
+import (
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+)
+
+// Module / Tab: khoá phân quyền của tab Nhiệm vụ (backend/internal/modules/access/catalog.json). "create" = lead.
+const (
+	Module = "marketing"
+	Tab    = "tasks"
+)
+
+const (
+	tblTask   = "mk_cong_viec"       // marketing_tasks (thuộc công ty)
+	tblMember = "mk_cong_viec_nguoi" // marketing_task_members (bảng con, công ty qua dòng cha)
+
+	roleDoer    = "doer"
+	roleContent = "content"
+
+	maxTitle     = 300
+	maxDesc      = 5000
+	maxAssignees = 20
+	maxTasks     = 2000
+	dayFmt       = "2006-01-02"
+)
+
+// page: trang mạng xã hội nhận bài. option: 1 loại việc.
+type page struct{ key, name, team string }
+type option struct{ key, name string }
+
+// pages, taskTypes: danh sách có sẵn, dùng chung mọi công ty (công ty chưa tự thêm được).
+var (
+	pages = []page{
+		{"decox", "Decox", "BRANDS"}, {"design", "Decox Design", "BRANDS"}, {"dezon", "Dezon", "BRANDS"},
+		{"indust", "Indust Design", "BRANDS"}, {"mas", "MAS Architects", "BRANDS"},
+		{"dc", "Decox Construction", "THAU"}, {"kp", "Kiến Phong Legend", "THAU"}, {"smt", "Smart Cons Tech", "THAU"},
+		{"hmc", "HMcons", "THAU"}, {"hmp", "Hoàng Minh Phát", "THAU"}, {"tn", "Tín Nghĩa", "THAU"}, {"vt", "Vua Thầu", "THAU"},
+	}
+	taskTypes = []option{{"post", "Post"}, {"video", "Video ngắn"}, {"long", "Video dài"}}
+
+	reHHMM = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+	reUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	reMkt  = regexp.MustCompile(`(^|[^a-z])mkt([^a-z]|$)`)
+)
+
+func hasPage(k string) bool {
+	for _, p := range pages {
+		if p.key == k {
+			return true
+		}
+	}
+	return false
+}
+
+func hasType(k string) bool {
+	for _, t := range taskTypes {
+		if t.key == k {
+			return true
+		}
+	}
+	return false
+}
+
+func pagesOut() []any {
+	out := make([]any, len(pages))
+	for i, p := range pages {
+		out[i] = omap.Of("id", p.key, "name", p.name, "team", p.team)
+	}
+	return out
+}
+
+func typesOut() []any {
+	out := make([]any, len(taskTypes))
+	for i, t := range taskTypes {
+		out[i] = omap.Of("id", t.key, "name", t.name)
+	}
+	return out
+}
+
+// isMarketingDept: phòng ban ghi tay của tài khoản có phải Marketing / MKT không (bỏ dấu, hoa thường; khớp isMktDept ở giao diện).
+func isMarketingDept(v string) bool {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(v) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	d := b.String()
+	return strings.Contains(d, "marketing") || reMkt.MatchString(d)
+}
+
+// assignable: tài khoản u (đã lọc đang hoạt động, đúng công ty) giao việc Marketing được không.
+func assignable(u *omap.Map) bool {
+	return jsval.Str(u.Val("role")) != "super" && isMarketingDept(jsval.Str(u.Val("phong_ban")))
+}
+
+func displayName(u *omap.Map) string {
+	if n := jsval.Trim(jsval.Str(u.Val("ho_ten"))); n != "" {
+		return n
+	}
+	return jsval.Str(u.Val("username"))
+}
+
+func memberOut(u *omap.Map) *omap.Map {
+	return omap.Of("id", jsval.Str(u.Val("id")), "username", jsval.Str(u.Val("username")), "name", displayName(u))
+}
+
+// validDay: "YYYY-MM-DD" là ngày có thật.
+func validDay(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	_, err := time.Parse(dayFmt, s)
+	return err == nil
+}
+
+func runeLen(s string) int { return len([]rune(s)) }
+
+// taskOut: object việc trả ra client (thứ tự khoá cố định, xem API.md). people = các dòng người của việc; users = tài khoản còn trong
+// công ty theo id. Tên lấy theo tài khoản hiện tại, tài khoản đã xoá thì theo tên lưu lúc giao (id null).
+func taskOut(r *omap.Map, people []*omap.Map, users map[string]*omap.Map) *omap.Map {
+	assignees := []any{}
+	var content any
+	for _, p := range people {
+		m := omap.Of("id", nil, "username", "", "name", jsval.Str(p.Val("ten")))
+		if id := jsval.Str(p.Val("tai_khoan_id")); id != "" {
+			m.Set("id", id)
+			if u := users[id]; u != nil {
+				m = memberOut(u)
+			}
+		}
+		if jsval.Str(p.Val("vai_tro")) == roleContent {
+			content = m
+		} else {
+			assignees = append(assignees, m)
+		}
+	}
+	return omap.Of("id", r.Val("id"), "title", jsval.Str(r.Val("tieu_de")), "page", jsval.Str(r.Val("trang")),
+		"type", jsval.Str(r.Val("loai")), "status", jsval.Str(r.Val("trang_thai")), "deadline", jsval.Str(r.Val("han")),
+		"publishDate", jsval.Str(r.Val("ngay_dang")), "publishTime", jsval.Str(r.Val("gio_dang")),
+		"description", jsval.Str(r.Val("mo_ta")), "assignees", assignees, "contentBy", content,
+		"createdBy", jsval.Str(r.Val("nguoi_tao")), "createdByName", jsval.Str(r.Val("ten_nguoi_tao")),
+		"createdAt", jsval.Str(r.Val("ngay_tao")), "updatedAt", jsval.Str(r.Val("cap_nhat")))
+}

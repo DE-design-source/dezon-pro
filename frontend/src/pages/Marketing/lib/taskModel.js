@@ -1,0 +1,68 @@
+/* Việc Marketing đọc từ máy chủ (GET /marketing/tasks): lọc, sắp xếp, nhóm cho tab Nhiệm vụ.
+   Việc: {id, title, page, type, status, deadline, publishDate, publishTime, assignees: [{id, username, name}], contentBy, ...} */
+import { PAL, ST, addD, dm, monday, parseDate, todayDate, ymd } from './mktEngine'
+
+const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+const keyOf = p => p.id || 'x:' + p.name
+const FINISHED = ['approved', 'posted']
+
+/* Người làm + người viết content, mỗi người 1 lần, dạng Avatar cần {id, name, ab, c} */
+export function peopleOf(t) {
+  const out = []
+  ;[...t.assignees, t.contentBy].forEach(p => {
+    if (!p || out.some(x => x.id === keyOf(p))) return
+    const w = String(p.name || '').trim().split(/\s+/).filter(Boolean)
+    const ab = w.length > 1 ? w[w.length - 2][0] + w[w.length - 1][0] : (w[0] || '?').slice(0, 2)
+    const sum = [...keyOf(p)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 0)
+    out.push({ id: keyOf(p), name: p.name, ab: ab.toUpperCase(), c: PAL[sum % PAL.length] })
+  })
+  return out
+}
+
+const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
+
+/* Trễ hạn: qua deadline mà chưa gửi duyệt */
+export const isLate = t => ['todo', 'doing', 'fix'].includes(t.status) && t.deadline < ymd(todayDate())
+
+/* Các danh sách của tab: [khoá, nhãn, điều kiện]. username (chữ thường) = người đang xem; lead thêm Chờ tôi duyệt */
+export function taskLists(username, lead, pages) {
+  const team = Object.fromEntries(pages.map(p => [p.id, p.team]))
+  return [
+    ['mine', 'Việc của tôi', t => isMine(t, username) && t.status !== 'posted'],
+    ...(lead ? [['review', 'Chờ tôi duyệt', t => t.status === 'review']] : []),
+    ['BRANDS', 'Team BRANDS', t => team[t.page] === 'BRANDS'],
+    ['THAU', 'Team THẦU', t => team[t.page] === 'THAU'],
+    ['done', 'Đã hoàn thành', t => FINISHED.includes(t.status)],
+  ]
+}
+
+/* Lọc theo page + tên (bỏ dấu), deadline mới trước, cùng ngày thì việc tạo sau đứng trước */
+export function filterTasks(tasks, { page, q }) {
+  const s = bd(q).trim()
+  return tasks.filter(t => (!page || t.page === page) && (!s || bd(t.title).includes(s)))
+    .sort((a, b) => (a.deadline === b.deadline ? b.id - a.id : a.deadline < b.deadline ? 1 : -1))
+}
+
+/* Nhóm cho kiểu Danh sách: 'week' (tuần này, các tuần sau, rồi các tuần trước), 'page', 'st' -> [[nhãn, việc]] */
+export function groupTasks(tasks, by, pageName) {
+  const m0 = monday(todayDate())
+  const groups = new Map()
+  tasks.forEach(t => {
+    let label, rank = 0
+    if (by === 'page') label = pageName(t.page)
+    else if (by === 'st') { label = ST[t.status] || t.status; rank = Object.keys(ST).indexOf(t.status) }
+    else {
+      const m = monday(parseDate(t.deadline))
+      const w = Math.round((m - m0) / 6048e5)
+      label = `Tuần ${dm(m)} – ${dm(addD(m, 6))}${w === 0 ? ' · tuần này' : w === 1 ? ' · tuần sau' : w === -1 ? ' · tuần trước' : ''}`
+      rank = w >= 0 ? w : 1e6 - w
+      // khoá gồm cả năm: hai tuần cùng ngày / tháng của hai năm không gộp chung
+      if (m.getFullYear() !== m0.getFullYear()) label += ` · ${m.getFullYear()}`
+    }
+    if (!groups.has(label)) groups.set(label, { rank, list: [] })
+    groups.get(label).list.push(t)
+  })
+  const out = [...groups]
+  if (by !== 'page') out.sort((a, b) => a[1].rank - b[1].rank)
+  return out.map(([label, g]) => [label, g.list])
+}

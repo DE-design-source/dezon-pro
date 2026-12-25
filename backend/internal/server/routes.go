@@ -24,6 +24,7 @@ import (
 	"qspro-backend/internal/modules/hr"
 	"qspro-backend/internal/modules/it"
 	"qspro-backend/internal/modules/larkreport"
+	"qspro-backend/internal/modules/marketing"
 	"qspro-backend/internal/modules/materials"
 	"qspro-backend/internal/modules/notifications"
 	"qspro-backend/internal/modules/paintcolors"
@@ -212,6 +213,8 @@ func (s *Server) modules() []Module {
 	// tab Nhiệm vụ gom việc của Kinh doanh + Dự án triển khai (Tasks: contracts.CalendarTaskSource)
 	calSvc := calendar.New(calendar.Deps{DB: d.DB, Access: accessSvc, Sales: salesSvc,
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
+	// Marketing: lead giao việc làm nội dung cho thành viên (tab Nhiệm vụ của trang Marketing)
+	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})
@@ -236,7 +239,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc,
 	}
 }
 

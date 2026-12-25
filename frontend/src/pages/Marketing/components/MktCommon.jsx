@@ -3,31 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { AB, RP, ST, avatarColorVar, dm, fmt, getRange, workdays } from '../lib/mktEngine'
 
-export function PlayIcon({ size = 12 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M3 1.5v9l7.5-4.5z" fill="currentColor" />
-    </svg>
-  )
-}
 
-export function PauseIcon({ size = 12 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-      <rect x="2.5" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor" />
-      <rect x="6.9" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor" />
-    </svg>
-  )
-}
 
-export function BellIcon({ size = 18 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" />
-      <path d="M10 20a2 2 0 0 0 4 0" />
-    </svg>
-  )
-}
 
 export function EyeIcon({ size = 14 }) {
   return (
@@ -46,13 +23,6 @@ export function EyeOffIcon({ size = 14 }) {
   )
 }
 
-export function VideoPlayIcon({ size = 28 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M8 5v14l11-7z" />
-    </svg>
-  )
-}
 
 export function Avatar({ id, staff }) {
   const s = (staff || []).find(x => x.id === id) || { name: '?', c: '' }

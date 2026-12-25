@@ -14,11 +14,9 @@ export const parseDate = s => { const a = s.split('-'); return new Date(+a[0], a
 export const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 export const dm = s => { const d = typeof s === 'string' ? parseDate(s) : new Date(s); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) }
 export const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) }
-export const dur = ms => { const m = Math.round(ms / 6e4); return m < 60 ? m + ' phút' : Math.floor(m / 60) + 'g' + (m % 60 ? pad(m % 60) : '') }
 export const monday = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }
 export const dim = s => { const d = parseDate(s.length === 7 ? s + '-01' : s); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }
 export const pct = v => (v == null ? '—' : Math.round(v * 100) + '%')
-export const fsz = b => (!b ? '' : b >= 1e6 ? (b / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' MB' : Math.round(b / 1e3) + ' KB')
 export const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 
 export const todayDate = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }
@@ -67,16 +65,8 @@ export function applyCustom(S) {
   ;(c.types || []).forEach(t => { if (!TYPES[t.id]) TYPES[t.id] = t.name })
   return S
 }
-export const codeOf = name => (String(name || '').trim().split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 3) || 'P') + '.F'
 export const ST = { todo: 'Cần làm', doing: 'Đang làm', review: 'Chờ duyệt', fix: 'Cần sửa', approved: 'Đã duyệt', posted: 'Đã đăng', cancel: 'Đã hủy' }
-export const CANCEL_R = [
-  'Mưa lớn, công trình không quay được',
-  'Chủ nhà dời lịch sang tuần sau',
-  'Diễn viên báo bận đột xuất',
-  'Công trình chưa hoàn thiện hạng mục cần quay',
-]
 export const FLOW = ['todo', 'doing', 'review', 'approved', 'posted']
-export const FLEX = ['dezon']
 export const AB = { thai: 'Tá', thao: 'Tả', hang: 'MH' }
 export const RP = [
   ['today', 'Hôm nay'],
@@ -184,17 +174,7 @@ export const pubOf = t => {
   if (t.res && p.d > t.res.date) return { ...p, d: t.res.date }
   return p
 }
-export const lateOf = t => !['approved', 'posted', 'review'].includes(t.st) && t.dl < TS
-export const workMs = (t, by) => t.ses.filter(x => !by || x.by === by).reduce((a, x) => a + ((x.e || Date.now()) - x.s), 0)
-export const openSes = (t, by) => t.ses.find(x => x.by === by && !x.e)
-export const canTime = (t, m) => people(t).includes(m) && ['todo', 'doing', 'fix'].includes(t.st)
 export const allowedTabsForRole = role => (role === 'head' ? ['tasks', 'perf', 'ads', 'cost', 'staff'] : role === 'ads' ? ['tasks', 'perf', 'ads'] : ['tasks', 'perf'])
-export const listDefs = (m, head) => {
-  const L = [['mine', 'Việc của tôi', t => people(t).includes(m) && t.st !== 'posted' && t.st !== 'cancel' && !(t.type === 'quay' && t.st === 'approved')]]
-  if (head) L.push(['review', 'Chờ tôi duyệt', t => t.st === 'review'])
-  L.push(['BRANDS', 'Team BRANDS', t => t.team === 'BRANDS'], ['THAU', 'Team THẦU', t => t.team === 'THAU'], ['done', 'Đã hoàn thành', t => t.st === 'posted' || t.st === 'approved'])
-  return L
-}
 
 /* ---------- Khởi tạo & chuẩn hoá dữ liệu thật ---------- */
 export function fixEq(e) {
@@ -535,74 +515,4 @@ export function calcCosts(S, R) {
     r.ty = ty
   })
   return { res, un }
-}
-
-/* ---------- Đọc file ảnh / video / tài liệu kèm ảnh thu nhỏ ---------- */
-export function readDroppedFiles(files) {
-  return Promise.all([...files].map(f => new Promise(resolve => {
-    const it = { k: /^image\//.test(f.type) ? 'img' : /^video\//.test(f.type) ? 'video' : 'file', name: f.name, size: f.size }
-    if (it.k !== 'img') { resolve(it); return }
-    const url = URL.createObjectURL(f)
-    const im = new Image()
-    im.onload = () => {
-      try {
-        const sc = Math.min(1, 320 / Math.max(im.width, im.height))
-        const c = document.createElement('canvas')
-        c.width = Math.round(im.width * sc)
-        c.height = Math.round(im.height * sc)
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
-        it.thumb = c.toDataURL('image/jpeg', 0.7)
-      } catch { /* bỏ qua nếu canvas lỗi */ }
-      URL.revokeObjectURL(url)
-      resolve(it)
-    }
-    im.onerror = () => { URL.revokeObjectURL(url); resolve(it) }
-    im.src = url
-  })))
-}
-
-/* ---------- Helpers ghi log / thông báo / bấm giờ ---------- */
-export function appendLog(t, by, txt) {
-  t.log = [...t.log, { at: Date.now(), by, txt }]
-}
-export function appendNotify(notes, fromId, staff, to, txt, taskId) {
-  if (!to || to === fromId) return notes
-  const nm = nameOf(fromId, staff)
-  return [{ to, at: Date.now(), txt: nm + ' ' + txt, task: taskId, read: false }, ...notes]
-}
-export function startTaskInList(tasks, taskId, m) {
-  const now = Date.now()
-  const target = tasks.find(x => x.id === taskId)
-  if (!target) return tasks
-  return tasks.map(t => {
-    if (t.id !== taskId) {
-      const open = openSes(t, m)
-      if (!open) return t
-      return {
-        ...t,
-        ses: t.ses.map(x => (x === open ? { ...x, e: now } : x)),
-        log: [...t.log, { at: now, by: m, txt: 'tự tạm dừng vì chuyển sang "' + target.title + '"' }],
-      }
-    }
-    const had = t.ses.some(x => x.by === m)
-    return {
-      ...t,
-      st: t.st === 'todo' || t.st === 'fix' ? 'doing' : t.st,
-      ses: [...t.ses, { by: m, s: now, e: null }],
-      log: [...t.log, { at: now, by: m, txt: had ? 'bấm Tiếp tục' : 'bấm Bắt đầu' }],
-    }
-  })
-}
-export function pauseTaskInList(tasks, taskId, m) {
-  const now = Date.now()
-  return tasks.map(t => {
-    if (t.id !== taskId) return t
-    const open = openSes(t, m)
-    if (!open) return t
-    return {
-      ...t,
-      ses: t.ses.map(x => (x === open ? { ...x, e: now } : x)),
-      log: [...t.log, { at: now, by: m, txt: 'bấm Tạm dừng' }],
-    }
-  })
 }

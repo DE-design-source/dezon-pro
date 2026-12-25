@@ -1,224 +1,162 @@
-/* Tab Nhiệm vụ: danh sách bên trái, tìm/lọc/nhóm, chế độ Danh sách và Kanban 6 cột */
-import {
-  DOW, PAGES, PG, ST, TS, TYPES, addD, canTime, dm, dur, inR, lateOf,
-  listDefs, monday, openSes, parseDate, people, workMs, ymd,
-} from '../lib/mktEngine'
-import { AvatarStack, PauseIcon, PlayIcon, StatusPill } from './MktCommon'
+/* Tab Nhiệm vụ: việc thật của công ty (lib/useMktTasks), danh sách bên trái, tìm / lọc / nhóm, chế độ Danh sách và Kanban 6 cột */
+import { DOW, ST, dm, parseDate } from '../lib/mktEngine'
+import { filterTasks, groupTasks, isLate, peopleOf, taskLists } from '../lib/taskModel'
+import { AvatarStack, StatusPill } from './MktCommon'
 
-export default function MktTasksTab({
-  state, isHead, onPatchUi, onOpenTask, onQuickStart, onQuickPause,
-}) {
-  const { ui, tasks, staff } = state
-  const L = listDefs(ui.me, isHead)
-  const activeListKey = L.some(l => l[0] === ui.list) ? ui.list : 'mine'
-  const TT = tasks.filter(t => t.type !== 'quay')
+const COLS = ['todo', 'doing', 'review', 'fix', 'approved', 'posted']
+const KB_MAX = 40
 
-  const filterFn = L.find(l => l[0] === activeListKey)[2]
-  const q = (ui.q || '').trim().toLowerCase()
-  const last30 = { from: ymd(addD(TODAY_DATE(), -30)), to: TS }
+/* Dòng / thẻ mở chi tiết bằng chuột hoặc phím Enter */
+const opens = fn => ({ tabIndex: 0, onClick: fn, onKeyDown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) fn() } })
 
-  let ts = TT.filter(filterFn).filter(t => (
-    (!ui.fp || t.page === ui.fp) &&
-    (!q || t.title.toLowerCase().includes(q))
-  ))
-  if (activeListKey === 'done') ts = ts.filter(t => inR(t.doneAt, last30))
-  ts.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : (b.doneAt || b.created || 0) - (a.doneAt || a.created || 0)))
+function People({ task }) {
+  const list = peopleOf(task)
+  return <AvatarStack ids={list.map(p => p.id)} staff={list} />
+}
 
-  const renderQuickBtn = t => {
-    const m = ui.me
-    if (!canTime(t, m)) return null
-    const open = openSes(t, m)
-    if (open) {
-      return (
-        <button
-          type="button"
-          className="mk-qb on"
-          title="Tạm dừng"
-          aria-label={`Tạm dừng ${t.title}`}
-          onClick={e => { e.stopPropagation(); onQuickPause(t.id) }}
-        >
-          <PauseIcon size={11} />
-        </button>
-      )
-    }
-    const had = t.ses.some(x => x.by === m)
+export default function MktTasksTab({ box, ui, username, needCompany, onPatchUi, onOpenTask, onCreate }) {
+  if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
+  if (box.status === 'loading') return <div className="mk-card mk-empty" role="status">Đang tải việc…</div>
+  if (box.status === 'error') {
     return (
-      <button
-        type="button"
-        className="mk-qb"
-        title={had ? 'Tiếp tục' : 'Bắt đầu làm'}
-        aria-label={`${had ? 'Tiếp tục' : 'Bắt đầu'} ${t.title}`}
-        onClick={e => { e.stopPropagation(); onQuickStart(t.id) }}
-      >
-        <PlayIcon size={11} />
-      </button>
+      <div className="mk-card mk-empty" role="alert">
+        <p style={{ margin: '0 0 12px' }}>Không tải được danh sách việc: {box.error}</p>
+        <button type="button" className="mk-btn" onClick={() => box.reload(false)}>Thử lại</button>
+      </div>
     )
   }
 
-  const renderListBody = () => {
-    const vm = ui.vm || 'kb'
-    if (vm === 'kb') {
-      const cols = ['todo', 'doing', 'review', 'fix', 'approved', 'posted']
-      return (
-        <div className="mk-kb">
-          {cols.map(c => {
-            const cs = ts.filter(t => t.st === c)
-            return (
-              <div key={c}>
-                <h3>
-                  <span>{ST[c]}</span>
-                  <small className="mk-muted">{cs.length}</small>
-                </h3>
-                {cs.slice(0, 40).map(t => (
-                  <div key={t.id} className="mk-kc" onClick={() => onOpenTask(t.id)}>
-                    <div>{t.title}</div>
-                    <div className="mk-row">
-                      <AvatarStack ids={people(t)} staff={staff} />
-                      <span className="mk-sp" />
-                      <span className={lateOf(t) ? 'mk-late' : undefined}>{dm(t.dl)}</span>
-                    </div>
-                  </div>
-                ))}
-                {cs.length > 40 && <p className="mk-small mk-muted">+{cs.length - 40} task khác</p>}
+  const { tasks, pages, types, canCreate } = box.data
+  const pageName = id => (pages.find(p => p.id === id) || { name: id }).name
+  const typeName = id => (types.find(t => t.id === id) || { name: id }).name
+  const lists = taskLists(username, canCreate, pages)
+  // khoá riêng (không dùng ui.list của bản mẫu còn trong trình duyệt): lần đầu mở là Việc của tôi
+  const cur = lists.find(l => l[0] === ui.taskList) || lists[0]
+  const page = pages.some(p => p.id === ui.fp) ? ui.fp : ''
+  const vm = ui.vm || 'kb'
+  const grp = ui.grp || 'week'
+  const shown = filterTasks(tasks.filter(cur[2]), { page, q: ui.q })
+
+  const renderBoard = () => (
+    <div className="mk-kb">
+      {COLS.map(c => {
+        const cs = shown.filter(t => t.status === c)
+        return (
+          <div key={c}>
+            <h3>
+              <span>{ST[c]}</span>
+              <small className="mk-muted">{cs.length}</small>
+            </h3>
+            {cs.slice(0, KB_MAX).map(t => (
+              <div key={t.id} className="mk-kc" {...opens(() => onOpenTask(t.id))}>
+                <div>{t.title}</div>
+                <div className="mk-row">
+                  <People task={t} />
+                  <span className="mk-sp" />
+                  <span className={isLate(t) ? 'mk-late' : undefined}>{dm(t.deadline)}</span>
+                </div>
               </div>
-            )
-          })}
-        </div>
-      )
-    }
+            ))}
+            {cs.length > KB_MAX && <p className="mk-small mk-muted">+{cs.length - KB_MAX} task khác, xem ở kiểu Danh sách</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
 
-    const m0 = monday(TODAY_DATE()).getTime()
-    const wOf = t => Math.round((monday(parseDate(t.dl)).getTime() - m0) / 6048e5)
-    const keyOf = t => {
-      if (ui.grp === 'page') return PG[t.page]?.name || t.page
-      if (ui.grp === 'st') return ST[t.st] || t.st
-      const w = wOf(t)
-      const m = monday(parseDate(t.dl))
-      return `Tuần ${dm(m)} – ${dm(addD(m, 5))}${w === 0 ? ' · tuần này' : w === 1 ? ' · tuần sau' : w === -1 ? ' · tuần trước' : ''}`
-    }
-    const rankOf = t => { const w = wOf(t); return w === 0 ? 0 : w > 0 ? w : 100 - w }
-    const groups = {}
-    const rk = {}
-    ts.forEach(t => {
-      const k = keyOf(t)
-      ;(groups[k] = groups[k] || []).push(t)
-      rk[k] = rankOf(t)
-    })
-    const ks = Object.keys(groups)
-    if (ui.grp === 'week') ks.sort((a, b) => rk[a] - rk[b])
-
-    if (!ks.length) {
-      return <div className="mk-card mk-pad mk-muted">Không có task nào ở đây.</div>
-    }
-
-    const hasQuickBtn = ts.some(t => canTime(t, ui.me))
-
-    return ks.map(k => {
-      const collapsed = !!ui.collapsed?.[k]
-      return (
-        <div key={k} className="mk-grp">
-          <button
-            type="button"
-            aria-expanded={!collapsed}
-            onClick={() => onPatchUi({ collapsed: { ...(ui.collapsed || {}), [k]: !collapsed } })}
-          >
-            <span>{collapsed ? '▸' : '▾'} {k}</span>
-            <small>{groups[k].length}</small>
-          </button>
-          {!collapsed && (
-            <div className="mk-card mk-scroll">
-              <table className="mk-tbl mk-stack mk-task-tbl">
-                <colgroup>
-                  <col className="mk-col-task" />
-                  <col className="mk-col-st" />
-                  <col className="mk-col-who" />
-                  <col className="mk-col-dl" />
-                  <col className="mk-col-tm" />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>Task</th>
-                    <th>Trạng thái</th>
-                    <th>Người làm</th>
-                    <th>Deadline</th>
-                    <th className="n">Giờ làm</th>
+  const renderList = () => groupTasks(shown, grp, pageName).map(([label, items]) => {
+    const collapsed = !!ui.collapsed?.[label]
+    return (
+      <div key={label} className="mk-grp">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => onPatchUi({ collapsed: { ...(ui.collapsed || {}), [label]: !collapsed } })}
+        >
+          <span>{collapsed ? '▸' : '▾'} {label}</span>
+          <small>{items.length}</small>
+        </button>
+        {!collapsed && (
+          <div className="mk-card mk-scroll">
+            <table className="mk-tbl mk-stack mk-task-tbl">
+              <colgroup>
+                <col className="mk-col-task" />
+                <col className="mk-col-st" />
+                <col className="mk-col-who" />
+                <col className="mk-col-dl" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Trạng thái</th>
+                  <th>Người làm</th>
+                  <th>Deadline</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(t => (
+                  <tr key={t.id} className="click" {...opens(() => onOpenTask(t.id))}>
+                    <td data-l="Task">
+                      <div className="mk-tt">
+                        {t.title}
+                        <small>{pageName(t.page)} · {typeName(t.type)}</small>
+                      </div>
+                    </td>
+                    <td data-l="Trạng thái"><StatusPill task={{ type: t.type, st: t.status }} /></td>
+                    <td data-l="Người làm"><People task={t} /></td>
+                    <td data-l="Deadline" className={isLate(t) ? 'mk-dl mk-late' : 'mk-dl'}>
+                      {DOW[parseDate(t.deadline).getDay()]} {dm(t.deadline)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {groups[k].map(t => {
-                    const running = t.ses.some(x => !x.e)
-                    const quickBtn = renderQuickBtn(t)
-                    return (
-                      <tr key={t.id} className="click" onClick={() => onOpenTask(t.id)}>
-                        <td data-l="Task">
-                          <div className="mk-tt">
-                            {t.title}
-                            <small>
-                              {PG[t.page]?.name} · {TYPES[t.type]}
-                              {t.cm.length ? ` · ${t.cm.length} trao đổi` : ''}
-                            </small>
-                          </div>
-                        </td>
-                        <td data-l="Trạng thái"><StatusPill task={t} /></td>
-                        <td data-l="Người làm"><AvatarStack ids={people(t)} staff={staff} /></td>
-                        <td data-l="Deadline" className={lateOf(t) ? 'mk-dl mk-late' : 'mk-dl'}>
-                          {DOW[parseDate(t.dl).getDay()]} {dm(t.dl)}
-                        </td>
-                        <td data-l="Giờ làm" className="n">
-                          <div className="mk-tm">
-                            {running
-                              ? <span className="mk-run">{dur(workMs(t))}</span>
-                              : t.ses.length ? dur(workMs(t)) : '—'}
-                            {quickBtn || (hasQuickBtn && <span className="mk-qb-sp" aria-hidden="true" />)}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    )
+  })
+
+  const renderBody = () => {
+    if (!tasks.length) {
+      return (
+        <div className="mk-card mk-empty">
+          <p style={{ margin: canCreate ? '0 0 12px' : 0 }}>
+            {canCreate ? 'Chưa có việc nào. Tạo việc đầu tiên và giao cho người trong phòng Marketing.' : 'Chưa có việc nào. Việc lead giao sẽ hiện ở đây.'}
+          </p>
+          {canCreate && <button type="button" className="mk-btn pri" onClick={onCreate}>Tạo task</button>}
         </div>
       )
-    })
+    }
+    if (!shown.length) {
+      const filtered = page || (ui.q || '').trim()
+      return (
+        <div className="mk-card mk-empty">
+          <p style={{ margin: filtered ? '0 0 12px' : 0 }}>{filtered ? 'Không có việc nào khớp bộ lọc.' : `Không có việc nào trong "${cur[1]}".`}</p>
+          {filtered && <button type="button" className="mk-btn" onClick={() => onPatchUi({ fp: '', q: '' })}>Bỏ lọc</button>}
+        </div>
+      )
+    }
+    return vm === 'kb' ? renderBoard() : renderList()
   }
 
   return (
     <section className="mk-view">
       <div className="mk-row" style={{ marginBottom: 12 }}>
         <div className="mk-seg" role="group" aria-label="Danh sách">
-          {L.map(([key, label, fn]) => {
-            const count = TT.filter(fn).filter(t => key !== 'done' || inR(t.doneAt, last30)).length
-            return (
-              <button
-                key={key}
-                type="button"
-                className={activeListKey === key ? 'on' : undefined}
-                onClick={() => onPatchUi({ list: key })}
-              >
-                {label}
-                <small>{count}</small>
-              </button>
-            )
-          })}
+          {lists.map(([key, label, fn]) => (
+            <button key={key} type="button" className={cur[0] === key ? 'on' : undefined} onClick={() => onPatchUi({ taskList: key })}>
+              {label}
+              <small>{tasks.filter(fn).length}</small>
+            </button>
+          ))}
         </div>
-        
-        <select
-          className="mk-filter-sel"
-          aria-label="Lọc page"
-          value={ui.fp || ''}
-          onChange={e => onPatchUi({ fp: e.target.value })}
-        >
+
+        <select className="mk-filter-sel" aria-label="Lọc page" value={page} onChange={e => onPatchUi({ fp: e.target.value })}>
           <option value="">Mọi page</option>
-          {PAGES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {pages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <select
-          className="mk-filter-sel"
-          aria-label="Nhóm theo"
-          value={ui.grp || 'week'}
-          onChange={e => onPatchUi({ grp: e.target.value })}
-        >
+        <select className="mk-filter-sel" aria-label="Nhóm theo" value={grp} onChange={e => onPatchUi({ grp: e.target.value })}>
           <option value="week">Nhóm theo tuần</option>
           <option value="page">Nhóm theo page</option>
           <option value="st">Nhóm theo trạng thái</option>
@@ -226,23 +164,23 @@ export default function MktTasksTab({
         <input
           type="text"
           placeholder="Tìm task…"
+          aria-label="Tìm task"
           value={ui.q || ''}
           onChange={e => onPatchUi({ q: e.target.value })}
           style={{ flex: '1 1 180px' }}
         />
         <div className="mk-seg">
-          <button type="button" className={(ui.vm || 'kb') === 'kb' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'kb' })}>Bảng</button>
-          <button type="button" className={(ui.vm || 'kb') === 'list' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'list' })}>Danh sách</button>
+          <button type="button" className={vm === 'kb' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'kb' })}>Bảng</button>
+          <button type="button" className={vm === 'list' ? 'on' : undefined} onClick={() => onPatchUi({ vm: 'list' })}>Danh sách</button>
         </div>
-        
       </div>
-      {renderListBody()}
+      {box.stale && (
+        <div className="mk-row mk-small" role="status" style={{ marginBottom: 12 }}>
+          <span className="mk-late">Chưa cập nhật được, đang hiện dữ liệu cũ: {box.stale}</span>
+          <button type="button" className="mk-btn sm" onClick={() => box.reload(true)}>Thử lại</button>
+        </div>
+      )}
+      {renderBody()}
     </section>
   )
-}
-
-function TODAY_DATE() {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  return d
 }

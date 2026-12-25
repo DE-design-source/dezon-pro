@@ -1,0 +1,181 @@
+package marketing
+
+import (
+	"context"
+	"strings"
+
+	"qspro-backend/internal/shared/actor"
+	apperr "qspro-backend/internal/shared/errors"
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+)
+
+const (
+	msgNoAssignee  = "Chọn ít nhất 1 người làm"
+	msgBadAssignee = "Người được giao không thuộc phòng Marketing"
+	msgBadContent  = "Người viết content không thuộc phòng Marketing"
+)
+
+// taskInput: dữ liệu giao việc đã kiểm (chưa kiểm người có thuộc phòng Marketing không).
+type taskInput struct {
+	row       *omap.Map
+	assignees []string
+	content   string // "" = không cần người viết content
+}
+
+// text: giá trị khoá k phải là chuỗi (thiếu / null = ""); kiểu khác -> ok false.
+func text(b *omap.Map, k string) (string, bool) {
+	v := b.Val(k)
+	if jsval.IsNullish(v) {
+		return "", true
+	}
+	s, ok := v.(string)
+	return jsval.Trim(s), ok
+}
+
+func parseTask(b *omap.Map) (*taskInput, error) {
+	if b == nil {
+		b = omap.New()
+	}
+	title, ok := text(b, "title")
+	if !ok || title == "" {
+		return nil, apperr.BadRequest("Thiếu tên việc")
+	}
+	if runeLen(title) > maxTitle {
+		return nil, apperr.BadRequest("Tên việc tối đa 300 ký tự")
+	}
+	pg, _ := text(b, "page")
+	if !hasPage(pg) {
+		return nil, apperr.BadRequest("Page không hợp lệ")
+	}
+	ty, _ := text(b, "type")
+	if !hasType(ty) {
+		return nil, apperr.BadRequest("Loại việc không hợp lệ")
+	}
+	in := &taskInput{}
+	var err error
+	if in.assignees, err = assigneeIDs(b.Val("assignees")); err != nil {
+		return nil, err
+	}
+	deadline, _ := text(b, "deadline")
+	if !validDay(deadline) {
+		return nil, apperr.BadRequest("Deadline không hợp lệ")
+	}
+	if in.content, ok = text(b, "contentBy"); !ok || (in.content != "" && !reUUID.MatchString(in.content)) {
+		return nil, apperr.BadRequest(msgBadContent)
+	}
+	in.content = strings.ToLower(in.content)
+	pubDay, okD := text(b, "publishDate")
+	pubTime, okT := text(b, "publishTime")
+	if !okD || !okT || (pubDay != "" && !validDay(pubDay)) || (pubTime != "" && (pubDay == "" || !reHHMM.MatchString(pubTime))) {
+		return nil, apperr.BadRequest("Lịch đăng không hợp lệ")
+	}
+	desc, ok := text(b, "description")
+	if !ok {
+		return nil, apperr.BadRequest("Mô tả không hợp lệ")
+	}
+	if runeLen(desc) > maxDesc {
+		return nil, apperr.BadRequest("Mô tả tối đa 5000 ký tự")
+	}
+	var day any
+	if pubDay != "" {
+		day = pubDay
+	}
+	in.row = omap.Of("tieu_de", title, "trang", pg, "loai", ty, "trang_thai", "todo", "han", deadline,
+		"ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc)
+	return in, nil
+}
+
+// assigneeIDs: mảng id tài khoản -> bỏ trùng, giữ thứ tự; 1 đến 20 người.
+func assigneeIDs(v any) ([]string, error) {
+	arr, ok := v.([]any)
+	if !ok && !jsval.IsNullish(v) {
+		return nil, apperr.BadRequest(msgBadAssignee)
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, x := range arr {
+		id, ok := x.(string)
+		if !ok || !reUUID.MatchString(id) {
+			return nil, apperr.BadRequest(msgBadAssignee)
+		}
+		if id = strings.ToLower(id); !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return nil, apperr.BadRequest(msgNoAssignee)
+	}
+	if len(out) > maxAssignees {
+		return nil, apperr.BadRequest("Mỗi việc tối đa 20 người làm")
+	}
+	return out, nil
+}
+
+// CreateTask: lead giao việc mới (trạng thái Cần làm) -> object việc như ListTasks. Người tạo, công ty lấy từ phiên đăng nhập.
+func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
+	if err := s.allowLead(ctx, a); err != nil {
+		return nil, err
+	}
+	if err := needCompany(ctx, a); err != nil {
+		return nil, err
+	}
+	in, err := parseTask(body)
+	if err != nil {
+		return nil, err
+	}
+	var row *omap.Map
+	err = s.tx(ctx, func(ctx context.Context) error {
+		us, err := s.repo.Users(ctx, true)
+		if err != nil {
+			return err
+		}
+		users := byID(us)
+		people := make([]*omap.Map, 0, len(in.assignees)+1)
+		add := func(id, role, msg string) error {
+			u := users[id]
+			if u == nil || !assignable(u) {
+				return apperr.BadRequest(msg)
+			}
+			people = append(people, omap.Of("tai_khoan_id", id, "ten", displayName(u), "vai_tro", role))
+			return nil
+		}
+		for _, id := range in.assignees {
+			if err := add(id, roleDoer, msgBadAssignee); err != nil {
+				return err
+			}
+		}
+		if in.content != "" {
+			if err := add(in.content, roleContent, msgBadContent); err != nil {
+				return err
+			}
+		}
+		// super "xem như" công ty khác không có trong users của công ty đó: ghi theo tên đăng nhập
+		uid, name := jsval.Str(a.UID), a.U
+		if me := users[uid]; me != nil {
+			name = displayName(me)
+		}
+		var by any
+		if uid != "" {
+			by = uid
+		}
+		at := jsval.ToISOString(s.now())
+		in.row.Set("nguoi_tao", by).Set("ten_nguoi_tao", name).Set("ngay_tao", at).Set("cap_nhat", at)
+		if row, err = s.repo.InsertTask(ctx, in.row); err != nil {
+			return err
+		}
+		for _, p := range people {
+			p.Set("cong_viec_id", row.Val("id"))
+		}
+		return s.repo.InsertPeople(ctx, people)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.tasksOut(ctx, []*omap.Map{row})
+	if err != nil {
+		return nil, err
+	}
+	return out[0].(*omap.Map), nil
+}

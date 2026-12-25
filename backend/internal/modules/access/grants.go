@@ -587,8 +587,12 @@ func legacyCompany(tinhNang any) Set {
 	return out
 }
 
+// legacyStaffLimit: tab mà quyền kiểu cũ của nhân viên chỉ được các thao tác này (module -> tab -> thao tác). Marketing > Nhiệm vụ:
+// "create" = lead giao việc, quản trị công ty phải tick riêng; nhân viên cũ có Marketing chỉ xem, không tự thành lead.
+var legacyStaffLimit = map[string]map[string][]any{"marketing": {"tasks": {"view"}}}
+
 // legacyStaff: quyền nhân viên suy ra từ users.permissions (perms): mỗi khoá trang (= khoá module) cho mọi thao tác
-// của module; mỗi khoá tab QS cho mọi thao tác của tab đó; 'muahang' cho cả tab Mua hàng của QS lẫn trang Mua hàng.
+// của module (trừ legacyStaffLimit); mỗi khoá tab QS cho mọi thao tác của tab đó; 'muahang' cho cả tab Mua hàng của QS lẫn trang Mua hàng.
 // Khoá khác (sp_duyet - duyệt sản phẩm M14.6, không thuộc ma trận) bỏ qua.
 func legacyStaff(perms any) Set {
 	out := Set{}
@@ -598,6 +602,13 @@ func legacyStaff(perms any) Set {
 		}
 		if k != legacyQsModule {
 			grantModule(out, k)
+		}
+	}
+	for m, tabs := range legacyStaffLimit {
+		for t, acts := range tabs {
+			if out.get(m, t) != 0 {
+				out[m][t] &= maskOf(acts)
+			}
 		}
 	}
 	return out

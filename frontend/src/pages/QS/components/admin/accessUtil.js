@@ -512,6 +512,9 @@ export function legacyCompanySet(feats, cat) {
   return out
 }
 
+/* Tab mà quyền kiểu cũ của nhân viên chỉ được các thao tác này (grants.go legacyStaffLimit): Marketing > Nhiệm vụ "Tạo" = lead, phải tick riêng */
+const LEGACY_STAFF_LIMIT = { marketing: { tasks: ['view'] } }
+
 /* Quyền nhân viên khi chưa đặt riêng: suy từ users.perms (grants.go legacyStaff) */
 export function legacyStaffSet(perms, cat) {
   const out = {}
@@ -521,7 +524,8 @@ export function legacyStaffSet(perms, cat) {
     const mo = {}
     m.tabs.forEach(t => {
       const ok = m.key === QS ? qsLegacyOn(ks, t.key) : ks.indexOf(m.key) >= 0
-      if (ok) mo[t.key] = t.actions.slice()
+      const only = LEGACY_STAFF_LIMIT[m.key] && LEGACY_STAFF_LIMIT[m.key][t.key]
+      if (ok) mo[t.key] = only ? t.actions.filter(a => only.indexOf(a) >= 0) : t.actions.slice()
     })
     if (Object.keys(mo).length) out[m.key] = mo
   })

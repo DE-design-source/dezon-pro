@@ -1,0 +1,193 @@
+// Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
+// Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110).
+// Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc).
+package marketing
+
+import (
+	"context"
+	"time"
+
+	"qspro-backend/internal/platform/database"
+	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/contracts"
+	apperr "qspro-backend/internal/shared/errors"
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/tenant"
+)
+
+// Deps: do internal/server/routes.go truyền vào.
+type Deps struct {
+	DB     *database.DB            // chỉ cho NewRepository và transaction
+	Repo   Repository              // test truyền repo giả; nil -> NewRepository(DB)
+	Access contracts.AccessChecker // Can(ctx, a, "marketing", "tasks", action); nil = chỉ super
+	Now    func() time.Time        // nil -> time.Now
+}
+
+// Service: nghiệp vụ giao việc Marketing.
+type Service struct {
+	repo   Repository
+	db     *database.DB
+	access contracts.AccessChecker
+	now    func() time.Time
+}
+
+// New tạo service.
+func New(d Deps) *Service {
+	repo := d.Repo
+	if repo == nil {
+		repo = NewRepository(d.DB)
+	}
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{repo: repo, db: d.DB, access: d.Access, now: now}
+}
+
+// tx: ghi việc + người trong 1 transaction. Repo giả trong test không có DB -> chạy thẳng.
+func (s *Service) tx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if s.db == nil {
+		return fn(ctx)
+	}
+	return s.db.Tx(ctx, fn)
+}
+
+func (s *Service) can(ctx context.Context, a *actor.Actor, action string) (bool, error) {
+	if a.IsSuper() {
+		return true, nil
+	}
+	if s.access == nil {
+		return false, nil
+	}
+	return s.access.Can(ctx, a, Module, Tab, action)
+}
+
+// isLead: xem được tab và có "create".
+func (s *Service) isLead(ctx context.Context, a *actor.Actor) (bool, error) {
+	if ok, err := s.can(ctx, a, "view"); err != nil || !ok {
+		return false, err
+	}
+	return s.can(ctx, a, "create")
+}
+
+func (s *Service) allowView(ctx context.Context, a *actor.Actor) error {
+	if a == nil {
+		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
+	}
+	ok, err := s.can(ctx, a, "view")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.Forbidden("Tài khoản không có quyền xem Nhiệm vụ ở Marketing")
+	}
+	return nil
+}
+
+func (s *Service) allowLead(ctx context.Context, a *actor.Actor) error {
+	if a == nil {
+		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
+	}
+	ok, err := s.isLead(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.Forbidden("Chỉ lead Marketing được giao việc")
+	}
+	return nil
+}
+
+// scoped: đang làm việc trong 1 công ty (super chưa chọn "Xem như công ty" -> false).
+func scoped(ctx context.Context) bool { return jsval.Truthy(tenant.TenantID(ctx)) }
+
+func needCompany(ctx context.Context, a *actor.Actor) error {
+	if scoped(ctx) {
+		return nil
+	}
+	if a.IsSuper() {
+		return apperr.BadRequest("Chọn công ty (Xem như công ty) để giao việc Marketing")
+	}
+	return apperr.Forbidden("Tài khoản chưa gắn với công ty nào")
+}
+
+// ListTasks: {tasks, pages, types, canCreate} - mọi việc của công ty đang làm việc, deadline mới trước.
+func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
+	if err := s.allowView(ctx, a); err != nil {
+		return nil, err
+	}
+	tasks, canCreate := []any{}, false
+	if scoped(ctx) {
+		var err error
+		if canCreate, err = s.isLead(ctx, a); err != nil {
+			return nil, err
+		}
+		rows, err := s.repo.Tasks(ctx, maxTasks)
+		if err != nil {
+			return nil, err
+		}
+		if tasks, err = s.tasksOut(ctx, rows); err != nil {
+			return nil, err
+		}
+	}
+	return omap.Of("tasks", tasks, "pages", pagesOut(), "types", typesOut(), "canCreate", canCreate), nil
+}
+
+func (s *Service) tasksOut(ctx context.Context, rows []*omap.Map) ([]any, error) {
+	out := make([]any, 0, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+	ids := make([]any, len(rows))
+	for i, r := range rows {
+		ids[i] = r.Val("id")
+	}
+	ps, err := s.repo.People(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	people := map[string][]*omap.Map{}
+	for _, p := range ps {
+		k := jsval.Str(p.Val("cong_viec_id"))
+		people[k] = append(people[k], p)
+	}
+	// cả tài khoản đã khoá: việc cũ vẫn hiện đúng tên người làm
+	us, err := s.repo.Users(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	users := byID(us)
+	for _, r := range rows {
+		out = append(out, taskOut(r, people[jsval.Str(r.Val("id"))], users))
+	}
+	return out, nil
+}
+
+func byID(us []*omap.Map) map[string]*omap.Map {
+	out := make(map[string]*omap.Map, len(us))
+	for _, u := range us {
+		out[jsval.Str(u.Val("id"))] = u
+	}
+	return out
+}
+
+// Members: {members: [{id, username, name}]} - tài khoản giao việc được: đang hoạt động, cùng công ty, phòng Marketing. Chỉ lead.
+func (s *Service) Members(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
+	if err := s.allowLead(ctx, a); err != nil {
+		return nil, err
+	}
+	out := []any{}
+	if scoped(ctx) {
+		us, err := s.repo.Users(ctx, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range us {
+			if assignable(u) {
+				out = append(out, memberOut(u))
+			}
+		}
+	}
+	return omap.Of("members", out), nil
+}
