@@ -34,4 +34,3 @@ export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
-export const pauseRunning = id => workMktTask(id, 'pause')

@@ -81,6 +81,13 @@ func (r *pgRepo) Sessions(ctx context.Context, taskID float64) ([]*omap.Map, err
 		Order: "bat_dau.asc,id.asc"})
 }
 
+func (r *pgRepo) SessionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error) {
+	if len(taskIDs) == 0 {
+		return []*omap.Map{}, nil
+	}
+	return r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols, Filter: inIDs("cong_viec_id", taskIDs), Order: "id.asc"})
+}
+
 // InsertSession: tài khoản đã có lượt đang chạy (bấm cùng lúc ở hai nơi) -> errStale, do uq_marketing_task_sessions_running.
 func (r *pgRepo) InsertSession(ctx context.Context, row *omap.Map) error {
 	_, err := r.db.InsertOne(ctx, tblSession, row)

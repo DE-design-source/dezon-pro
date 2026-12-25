@@ -114,7 +114,7 @@ func needCompany(ctx context.Context, a *actor.Actor) error {
 }
 
 // ListTasks: {tasks, pages, types, canCreate, running} - mọi việc của công ty đang làm việc, deadline mới trước;
-// running = {taskId, startedAt} việc a đang bấm giờ, không có thì null.
+// running = {taskId, startedAt} việc a đang bấm giờ, không có thì null. Mỗi việc kèm work (giờ làm, xem addWork).
 func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -131,6 +131,9 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 			return nil, err
 		}
 		if tasks, err = s.tasksOut(ctx, rows); err != nil {
+			return nil, err
+		}
+		if err = s.addWork(ctx, a, rows, tasks); err != nil {
 			return nil, err
 		}
 		if uid := jsval.Str(a.UID); uid != "" {

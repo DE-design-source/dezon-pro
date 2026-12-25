@@ -1,26 +1,14 @@
 /* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Ai xem được tab đều sửa được (lib/useTaskEdit). */
-import { useEffect, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
-import { isAbort } from '../../QS/api/http'
-import { listMktMembers } from '../api'
+import { FLEX, TEAMN } from '../lib/mktEngine'
 import { avatarOf } from '../lib/taskModel'
 import { Avatar } from './MktCommon'
 
 /* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
 const withCurrent = (members, current) => [...members, ...current.filter(p => p && p.id && !members.some(m => m.id === p.id))]
 
-export default function MktTaskFields({ task, edit, pages, types, pointsOf }) {
-  const [people, setPeople] = useState({ list: [], error: '' })
-  const loadPeople = signal => listMktMembers(signal).then(
-    list => setPeople({ list, error: '' }),
-    e => { if (!isAbort(e)) setPeople({ list: [], error: e.message || 'lỗi không rõ' }) },
-  )
-  useEffect(() => {
-    const ctl = new AbortController()
-    loadPeople(ctl.signal)
-    return () => ctl.abort()
-  }, [])
-
+/* people = {list, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
+export default function MktTaskFields({ task, edit, pages, types, pointsOf, people, onLoadPeople, onSoon }) {
   const { val, save, type, commit } = edit
   const who = val('assignees')
   const toggle = (id, on) => {
@@ -29,7 +17,8 @@ export default function MktTaskFields({ task, edit, pages, types, pointsOf }) {
     else edit.setErr('Chọn ít nhất 1 người thực hiện')
   }
   const by = avatarOf({ id: task.createdBy, name: task.createdByName })
-  const typeName = t => `${t.name}${pointsOf(t.id) ? ` · ${pointsOf(t.id)} điểm` : ''}`
+  const content = task.contentBy && avatarOf(task.contentBy)
+  const team = TEAMN[(pages.find(p => p.id === val('page')) || {}).team]
   return (
     <div className="mk-meta">
       <span>Page</span>
@@ -37,8 +26,8 @@ export default function MktTaskFields({ task, edit, pages, types, pointsOf }) {
         {pages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <span>Loại</span>
-      <select aria-label="Loại" value={val('type')} onChange={e => save({ type: e.target.value })}>
-        {types.map(t => <option key={t.id} value={t.id}>{typeName(t)}</option>)}
+      <select aria-label="Loại" value={val('type')} onChange={e => (e.target.value === 'quay' ? onSoon() : save({ type: e.target.value }))}>
+        {[...types, { id: 'quay', name: 'Buổi quay' }].map(t => <option key={t.id} value={t.id}>{t.name} · {pointsOf(t.id)} điểm</option>)}
       </select>
       <span>Người thực hiện</span>
       <div className="mk-chips">
@@ -52,15 +41,24 @@ export default function MktTaskFields({ task, edit, pages, types, pointsOf }) {
         {people.error && (
           <span className="mk-small" role="alert">
             <span className="mk-late">Không tải được danh sách người: {people.error}</span>{' '}
-            <button type="button" className="mk-btn sm" onClick={() => loadPeople()}>Thử lại</button>
+            <button type="button" className="mk-btn sm" onClick={() => onLoadPeople()}>Thử lại</button>
           </span>
         )}
       </div>
       <span>Content</span>
-      <select aria-label="Content" value={val('contentBy')} onChange={e => save({ contentBy: e.target.value })}>
-        {withCurrent(people.list, [task.contentBy]).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        <option value="">{task.contentBy && !task.contentBy.id ? task.contentBy.name : 'Không cần content'}</option>
-      </select>
+      <div>
+        {FLEX.includes(val('page')) ? (
+          <>
+            <select aria-label="Content" value={val('contentBy')} onChange={e => save({ contentBy: e.target.value })}>
+              {withCurrent(people.list, [task.contentBy]).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="">{task.contentBy && !task.contentBy.id ? task.contentBy.name : 'Không cần content'}</option>
+            </select>{' '}
+            <span className="mk-small mk-muted">page Dezon chọn linh hoạt</span>
+          </>
+        ) : content ? (
+          <><Avatar id={content.id} staff={[content]} /> {content.name} <span className="mk-small mk-muted">tự gắn vào mọi task {team}</span></>
+        ) : '—'}
+      </div>
       <span>Deadline gửi duyệt</span>
       <DatePicker value={val('deadline')} ariaLabel="Deadline gửi duyệt" onChange={v => { if (v && v !== val('deadline')) save({ deadline: v }) }} />
       <span>Lịch đăng</span>

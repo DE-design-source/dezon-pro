@@ -8,20 +8,22 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import { useWorkSession } from '../../services/workSession'
 import { readViewAs } from '../QS/api/http'
-import { isMktAdmin, listMktAccounts } from './api'
+import { isMktAdmin, listMktAccounts, workMktTask } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import {
   K, PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
 import { useMktTask } from './lib/useMktTask'
+import { pausedOf } from './lib/taskModel'
+import { BellIcon } from './components/MktCommon'
 import MktTasksTab from './components/MktTasksTab'
 import MktPerfTab from './components/MktPerfTab'
 import MktCostTab from './components/MktCostTab'
 import MktStaffTab from './components/MktStaffTab'
 import MktTaskDrawer from './components/MktTaskDrawer'
 import { NowBar } from './components/MktTimer'
-import { CreateTaskDialog } from './components/MktModals'
+import { CreateTaskDialog, DeleteTaskDialog, NotifPopover, Toast } from './components/MktModals'
 
 /* Nhớ tab đang mở trong phiên (sessionStorage 'mk-nav-shell'), giữ nguyên cấu trúc cũ của Marketing.jsx */
 const NAV_KEY = 'mk-nav-shell'
@@ -68,6 +70,19 @@ export default function Marketing() {
   const [, setTick] = useState(0)
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [popOpen, setPopOpen] = useState(false)
+  const bellRef = useRef(null)
+  const popRef = useRef(null)
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef(null)
+  const say = msg => {
+    clearTimeout(toastTimer.current)
+    setToast(msg)
+    toastTimer.current = setTimeout(() => setToast(''), 4000)
+  }
+  // phần khôi phục theo bản mẫu mà máy chủ chưa có
+  const soon = () => say('Phần này mới có giao diện, chưa lưu được')
   const [askClose, setAskClose] = useState('')   // đóng ngăn chi tiết khi còn phần chưa lưu: 'nop' = sản phẩm đang soạn, 'sua' = thông tin việc
   const dirty = useRef({})
   const openRef = useRef(null)
@@ -162,7 +177,18 @@ export default function Marketing() {
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
   const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed)
   const running = (canTasks && box.data && box.data.running) || null
-  const runTask = running && box.data.tasks.find(t => t.id === running.taskId)
+  const loginName = myId.slice(2)
+  const runRow = running && box.data.tasks.find(t => t.id === running.taskId)
+  const runTask = runRow ? { ...runRow, runningAt: running.startedAt } : null
+  const paused = canTasks && box.data ? pausedOf(box.data.tasks, loginName, running && running.taskId) : []
+  // bấm giờ nhanh ở danh sách và thanh bấm giờ
+  const working = useRef(false)
+  const quickWork = (id, kind) => {
+    if (working.current) return
+    working.current = true
+    workMktTask(id, kind).then(box.changed, e => { say(e.message || 'Không thực hiện được'); box.reload(true) })
+      .finally(() => { working.current = false })
+  }
   const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(null) }
   const closeTask = async () => {
     if (dirty.current.nop) { setAskClose('nop'); return }
@@ -190,6 +216,8 @@ export default function Marketing() {
     const onKey = e => {
       if (e.key !== 'Escape') return
       if (addingTab) { setAddingTab(false); setNewTabName(''); return }
+      if (popOpen) { setPopOpen(false); return }
+      if (deleting) { setDeleting(null); return }
       // lịch đang mở thì Esc chỉ đóng lịch
       if (creating || document.querySelector('.mk-dr .dp-pop')) return
       if (askClose) setAskClose('')
@@ -198,6 +226,13 @@ export default function Marketing() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   })
+  useEffect(() => {
+    if (!popOpen) return undefined
+    const onDown = e => { if (!popRef.current.contains(e.target) && !bellRef.current.contains(e.target)) setPopOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [popOpen])
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
 
   /* ---- Chuyển tab / chỉnh sửa menu ---- */
   function goToTab(name) {
@@ -339,6 +374,7 @@ export default function Marketing() {
               ))}
               {realStaff && acct && !realStaff.some(s => s.id === myId) && <option value={myId}>{acct.hoTen || acct.username} · Tôi</option>}
             </select>}
+            <span className="mk-bellw" />
           </>
         )}
 
@@ -346,6 +382,9 @@ export default function Marketing() {
           {plusIcon(14, '#fff')}
           Tạo task
         </button>}
+        <button ref={bellRef} type="button" className="mk-hdr-bell" aria-label="Thông báo" onClick={() => setPopOpen(o => !o)}>
+          <BellIcon size={16} />
+        </button>
         <button title="Chuyển giao diện sáng/tối" onClick={toggleTheme} style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>
           {theme === 'dark'
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -353,7 +392,13 @@ export default function Marketing() {
         </button>
       </div>
 
-      {show('tasks') && runTask && <NowBar key={runTask.id} running={running} title={runTask.title} onOpen={setOpenId} onPaused={box.changed} />}
+      {/* ---------- Thanh bấm giờ (không hiện ở tab Chi tiêu quảng cáo) ---------- */}
+      {inArtifactTab && (
+        <NowBar
+          running={runTask} paused={paused} username={loginName} onOpen={setOpenId}
+          onStart={id => quickWork(id, 'start')} onPause={id => quickWork(id, 'pause')}
+        />
+      )}
 
       {/* {inArtifactTab && (
         <div className="mk-note">
@@ -375,13 +420,15 @@ export default function Marketing() {
           <MktTasksTab
             box={box}
             ui={state.ui}
-            username={String(state.ui.me || '').startsWith('u:') ? state.ui.me.slice(2) : myId.slice(2)}
+            username={String(state.ui.me || '').startsWith('u:') ? state.ui.me.slice(2) : loginName}
+            me={loginName}
             needCompany={needCompany}
             accessError={acct && !acc.ready ? acc.error : ''}
             onRetryAccess={acc.reload}
             onPatchUi={patchUi}
             onOpenTask={setOpenId}
-            onCreate={() => setCreating(true)}
+            onStart={id => quickWork(id, 'start')}
+            onPause={id => quickWork(id, 'pause')}
           />
         )}
         {show('perf') && (
@@ -413,24 +460,34 @@ export default function Marketing() {
       </div>
 
       {/* ---------- Ngăn chi tiết, hộp Tạo task ---------- */}
-      <div className={`mk-backdrop${openTask ? ' on' : ''}`} onClick={closeTask} />
+      <div className={`mk-backdrop${openTask ? ' on' : ''}`} onClick={() => (deleting ? setDeleting(null) : closeTask())} />
       <MktTaskDrawer
         task={openTask}
         box={taskBox}
         pages={(box.data && box.data.pages) || []}
         types={(box.data && box.data.types) || []}
         pointsOf={t => K(state, t)}
-        username={myId.slice(2)}
-        running={running}
+        username={loginName}
+        userId={acct ? acct.id : ''}
+        lead={canCreate}
         asking={askClose}
         onDirty={(k, v) => { dirty.current[k] = v; if (!v) setAskClose(a => (a === k ? '' : a)) }}
         onClose={closeTask}
         onKeep={() => setAskClose('')}
         onDrop={dropTask}
+        onAskDelete={setDeleting}
+        onSoon={soon}
       />
+      {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={() => { setDeleting(null); soon() }} />}
       {creating && canCreate && (
-        <CreateTaskDialog pages={box.data.pages} types={box.data.types} onClose={() => setCreating(false)} onCreated={handleCreated} />
+        <CreateTaskDialog
+          pages={box.data.pages} types={box.data.types}
+          posOf={u => ((realStaff || []).find(s => s.id === 'u:' + String(u).toLowerCase()) || {}).pos}
+          onClose={() => setCreating(false)} onCreated={handleCreated} onSoon={soon}
+        />
       )}
+      {popOpen && <div ref={popRef}><NotifPopover /></div>}
+      {toast && <Toast msg={toast} />}
 
       <Dezbot
         open={aiOpen}

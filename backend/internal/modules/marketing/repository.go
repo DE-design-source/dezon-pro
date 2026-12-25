@@ -23,6 +23,8 @@ type Repository interface {
 
 	// Sessions: các lượt bấm giờ của việc, cũ trước.
 	Sessions(ctx context.Context, taskID float64) ([]*omap.Map, error)
+	// SessionsOf: mọi lượt bấm giờ của các việc.
+	SessionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
 	InsertSession(ctx context.Context, row *omap.Map) error
 	// MyRunning: lượt đang chạy của tài khoản trong công ty đang làm việc, nil = không có.
 	MyRunning(ctx context.Context, userID string) (*omap.Map, error)

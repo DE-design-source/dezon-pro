@@ -1,0 +1,138 @@
+/* Các khối của ngăn chi tiết task CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, chi phí phát sinh,
+   lịch sử. Bấm lưu / gửi thì gọi onSoon() báo cho người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
+import { useRef, useState } from 'react'
+import { bd } from '../lib/taskModel'
+import { Avatar, MoneyInput } from './MktCommon'
+
+const COST_LABELS = ['Booking diễn viên', 'Booking quay chụp', 'CTV dựng video', 'Thuê địa điểm', 'Khác']
+
+export function ReviewButtons({ onApprove, onReturn }) {
+  const [star, setStar] = useState(4)
+  return (
+    <>
+      <span className="mk-stars">
+        {[1, 2, 3, 4, 5].map(i => (
+          <button key={i} type="button" className={i <= star ? 'on' : undefined} aria-label={`${i} sao`} onClick={() => setStar(i)}>★</button>
+        ))}
+      </span>
+      <button type="button" className="mk-btn ok" onClick={onApprove}>Duyệt</button>
+      <button type="button" className="mk-btn bad" onClick={onReturn}>Trả lại sửa</button>
+    </>
+  )
+}
+
+export function PostButtons({ onSoon }) {
+  const [link, setLink] = useState('')
+  const ref = useRef(null)
+  return (
+    <>
+      <input
+        ref={ref} type="text" placeholder="Dán link bài đã đăng" aria-label="Link bài đã đăng" style={{ flex: '1 1 200px' }}
+        value={link} onChange={e => setLink(e.target.value)}
+      />
+      <button type="button" className="mk-btn ok" onClick={() => (link.trim() ? onSoon() : ref.current.focus())}>Đã đăng</button>
+    </>
+  )
+}
+
+export function ResultBox() {
+  return (
+    <div className="mk-box">
+      <h3>Kết quả bài</h3>
+      <div className="mk-kpis" style={{ margin: 0 }}>
+        <div><small>Reach</small><b>—</b></div>
+        <div><small>Tương tác</small><b>—</b></div>
+        <div><small>Duyệt</small><b>—</b></div>
+      </div>
+      <p className="mk-small mk-muted" style={{ margin: '8px 0 0' }}>
+        Reach và tương tác IT lấy tự động qua Meta API từ link. Lead tính theo page ở tab Hiệu suất và Chi phí, không tách theo bài.
+      </p>
+    </div>
+  )
+}
+
+/* people = người gọi được bằng @ (dạng Avatar). text / setText ở ngăn chi tiết vì nút Trả lại sửa lấy lý do từ ô này */
+export function ChatBox({ people, text, setText, hint, inputRef, onSoon }) {
+  const [atQ, setAtQ] = useState(null)
+  const [atIdx, setAtIdx] = useState(0)
+  const atList = atQ ? people.filter(s => bd(s.name).includes(bd(atQ.q))).slice(0, 8) : []
+  const readAt = (v, caret) => {
+    const hit = /(^|\s)@([^\s@]{0,20})$/.exec(v.slice(0, caret))
+    setAtQ(hit ? { start: caret - hit[2].length - 1, end: caret, q: hit[2] } : null)
+    setAtIdx(0)
+  }
+  const pickAt = s => {
+    const pos = atQ.start + s.name.length + 2
+    setText(`${text.slice(0, atQ.start)}@${s.name} ${text.slice(atQ.end)}`)
+    setAtQ(null)
+    requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(pos, pos) } })
+  }
+  const onKey = e => {
+    if (!atList.length || e.nativeEvent.isComposing) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setAtIdx(i => (i + 1) % atList.length) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setAtIdx(i => (i - 1 + atList.length) % atList.length) }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickAt(atList[Math.min(atIdx, atList.length - 1)]) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAtQ(null) }
+  }
+  return (
+    <div className="mk-box">
+      <h3>Trao đổi</h3>
+      <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>
+      <div className="mk-row">
+        <div className="mk-cmw">
+          <textarea
+            ref={inputRef} rows={2} placeholder={hint} aria-label="Trao đổi" value={text}
+            onChange={e => { setText(e.target.value); readAt(e.target.value, e.target.selectionStart) }}
+            onKeyDown={onKey}
+            onClick={e => readAt(e.target.value, e.target.selectionStart)}
+            onBlur={() => setTimeout(() => setAtQ(null), 150)}
+          />
+          {atList.length > 0 && (
+            <div className="mk-atl" role="listbox" aria-label="Chọn người để gọi">
+              {atList.map((s, i) => (
+                <button
+                  key={s.id} type="button" role="option" aria-selected={i === atIdx}
+                  className={`mk-atl-it${i === atIdx ? ' on' : ''}`}
+                  onMouseDown={e => { e.preventDefault(); pickAt(s) }}
+                  onMouseEnter={() => setAtIdx(i)}
+                >
+                  <Avatar id={s.id} staff={[s]} /> <b>{s.name}</b>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="button" className="mk-btn pri" onClick={() => { if (text.trim()) onSoon() }}>Gửi</button>
+      </div>
+    </div>
+  )
+}
+
+export function CostBox({ canAdd, onSoon }) {
+  const [label, setLabel] = useState(COST_LABELS[0])
+  const [amt, setAmt] = useState(0)
+  return (
+    <div className="mk-box">
+      <h3>Chi phí phát sinh</h3>
+      <p className="mk-small mk-muted" style={{ margin: '0 0 8px' }}>Chưa có.</p>
+      {canAdd && (
+        <div className="mk-row" style={{ marginTop: 8 }}>
+          <select aria-label="Khoản phát sinh" value={label} onChange={e => setLabel(e.target.value)}>
+            {COST_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
+          </select>
+          <MoneyInput placeholder="Số tiền" aria-label="Số tiền" value={amt} onChangeValue={setAmt} />
+          <button type="button" className="mk-btn sm" onClick={() => { if (amt) onSoon() }}>Thêm</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function HistoryBox() {
+  return (
+    <details className="mk-box">
+      <summary><b>Lịch sử hoạt động</b></summary>
+      <p className="mk-small mk-muted" style={{ margin: '6px 0 0' }}>Chưa có lịch sử.</p>
+    </details>
+  )
+}

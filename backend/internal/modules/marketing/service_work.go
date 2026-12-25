@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -101,6 +102,59 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
 		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))), nil
+}
+
+// addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi
+// người / của a; openAt = giờ bắt đầu các lượt đang chạy; myLastAt = lần dừng gần nhất của a (null = chưa có). tasks cùng thứ tự với rows.
+func (s *Service) addWork(ctx context.Context, a *actor.Actor, rows []*omap.Map, tasks []any) error {
+	ids := make([]any, len(rows))
+	for i, r := range rows {
+		ids[i] = r.Val("id")
+	}
+	list, err := s.repo.SessionsOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	of := map[string][]*omap.Map{}
+	for _, x := range list {
+		k := jsval.Str(x.Val("cong_viec_id"))
+		of[k] = append(of[k], x)
+	}
+	uid := jsval.Str(a.UID)
+	for i, r := range rows {
+		var done, mine int64
+		var last time.Time
+		openAt := []any{}
+		for _, x := range of[jsval.Str(r.Val("id"))] {
+			from, err := time.Parse(time.RFC3339Nano, jsval.Str(x.Val("bat_dau")))
+			if err != nil {
+				return err
+			}
+			end := jsval.Str(x.Val("ket_thuc"))
+			if end == "" {
+				openAt = append(openAt, jsval.ToISOString(from))
+				continue
+			}
+			to, err := time.Parse(time.RFC3339Nano, end)
+			if err != nil {
+				return err
+			}
+			ms := max(0, to.Sub(from).Milliseconds())
+			done += ms
+			if uid != "" && strings.EqualFold(jsval.Str(x.Val("tai_khoan_id")), uid) {
+				mine += ms
+				if to.After(last) {
+					last = to
+				}
+			}
+		}
+		var lastAt any
+		if !last.IsZero() {
+			lastAt = jsval.ToISOString(last)
+		}
+		jsval.AsMap(tasks[i]).Set("work", omap.Of("doneMs", float64(done), "openAt", openAt, "myMs", float64(mine), "myLastAt", lastAt))
+	}
+	return nil
 }
 
 // work: chạy fn trong 1 transaction đã khoá dòng việc, sau khi kiểm a xem được tab và là người của việc -> chi tiết việc sau khi ghi.

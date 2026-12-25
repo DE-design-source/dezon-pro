@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"qspro-backend/internal/shared/actor"
+	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
 
@@ -30,6 +32,42 @@ func sub(last float64, kv ...any) *omap.Map {
 		b.Set(kv[i].(string), kv[i+1])
 	}
 	return b
+}
+
+// Danh sách kèm giờ làm: giờ của mọi người, của riêng người xem, lượt đang chạy; việc chưa ai bấm giờ thì 0.
+func TestGioLamTrongDanhSach(t *testing.T) {
+	s, _, now := workSvc(t)
+	my, ctx := as(uidMy, "my", "staff", "c1")
+	vu, ctxVu := as(uidVu, "vu", "subadmin", "c1")
+	step := func(_ *omap.Map, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := func(c context.Context, a *actor.Actor) []string {
+		t.Helper()
+		l, err := s.ListTasks(c, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, x := range jsval.AsArray(l.Val("tasks")) {
+			out = append(out, str(t, jsval.AsMap(x).Val("work")))
+		}
+		return out
+	}
+	step(s.StartTask(ctx, my, "1"))
+	step(s.StartTask(ctxVu, vu, "1"))
+	*now = now.Add(10 * time.Minute)
+	step(s.PauseTask(ctx, my, "1"))
+	const none = `{"doneMs":0,"openAt":[],"myMs":0,"myLastAt":null}`
+	if got := work(ctx, my); got[0] != `{"doneMs":600000,"openAt":["2026-12-25T08:00:00.000Z"],"myMs":600000,"myLastAt":"2026-12-25T08:10:00.000Z"}` || got[1] != none {
+		t.Errorf("My xem: %v", got)
+	}
+	if got := work(ctxVu, vu); got[0] != `{"doneMs":600000,"openAt":["2026-12-25T08:00:00.000Z"],"myMs":0,"myLastAt":null}` {
+		t.Errorf("Vũ xem: %v", got)
+	}
 }
 
 // Bắt đầu -> Đang làm, có giờ; bấm lặp không thêm lượt; tạm dừng rồi tiếp tục thành 2 lượt đúng giờ.

@@ -1,7 +1,7 @@
 /* Tab Nhiệm vụ: việc thật của công ty (lib/useMktTasks), danh sách bên trái, tìm / lọc / nhóm, chế độ Danh sách và Kanban 6 cột */
 import { DOW, ST, dm, parseDate } from '../lib/mktEngine'
-import { filterTasks, groupTasks, isLate, peopleOf, taskLists } from '../lib/taskModel'
-import { AvatarStack, StatusPill } from './MktCommon'
+import { canTime, dur, filterTasks, groupTasks, isLate, peopleOf, taskLists, workOf } from '../lib/taskModel'
+import { AvatarStack, PauseIcon, PlayIcon, StatusPill } from './MktCommon'
 
 const COLS = ['todo', 'doing', 'review', 'fix', 'approved', 'posted']
 const KB_MAX = 40
@@ -14,7 +14,8 @@ function People({ task }) {
   return <AvatarStack ids={list.map(p => p.id)} staff={list} />
 }
 
-export default function MktTasksTab({ box, ui, username, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onCreate }) {
+/* username = người đang xem (ô Xem với vai trò), me = tài khoản đang đăng nhập: chỉ me bấm giờ được */
+export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause }) {
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
   if (accessError) {
     return (
@@ -34,7 +35,8 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
     )
   }
 
-  const { tasks, pages, types, canCreate } = box.data
+  const { tasks, pages, types, canCreate, running } = box.data
+  const runId = running && running.taskId
   const pageName = id => (pages.find(p => p.id === id) || { name: id }).name
   const typeName = id => (types.find(t => t.id === id) || { name: id }).name
   const lists = taskLists(username, canCreate, pages)
@@ -65,12 +67,32 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
                 </div>
               </div>
             ))}
-            {cs.length > KB_MAX && <p className="mk-small mk-muted">+{cs.length - KB_MAX} task khác, xem ở kiểu Danh sách</p>}
+            {cs.length > KB_MAX && <p className="mk-small mk-muted">+{cs.length - KB_MAX} task khác</p>}
           </div>
         )
       })}
     </div>
   )
+
+  const quickBtn = t => {
+    if (!canTime(t, me)) return null
+    const on = t.id === runId
+    const label = on ? 'Tạm dừng' : workOf(t, me).myLastAt ? 'Tiếp tục' : 'Bắt đầu làm'
+    return (
+      <button
+        type="button" className={`mk-qb${on ? ' on' : ''}`} title={label} aria-label={`${label} ${t.title}`}
+        onClick={e => { e.stopPropagation(); (on ? onPause : onStart)(t.id) }}
+      >
+        {on ? <PauseIcon size={11} /> : <PlayIcon size={11} />}
+      </button>
+    )
+  }
+  const hasQuickBtn = shown.some(t => canTime(t, me))
+  const timeCell = t => {
+    const w = workOf(t, me)
+    if (w.open) return <span className="mk-run">{dur(w.ms)}</span>
+    return w.any ? dur(w.ms) : '—'
+  }
 
   const renderList = () => groupTasks(shown, grp, pageName).map(([label, items]) => {
     const collapsed = !!ui.collapsed?.[label]
@@ -92,6 +114,7 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
                 <col className="mk-col-st" />
                 <col className="mk-col-who" />
                 <col className="mk-col-dl" />
+                <col className="mk-col-tm" />
               </colgroup>
               <thead>
                 <tr>
@@ -99,6 +122,7 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
                   <th>Trạng thái</th>
                   <th>Người làm</th>
                   <th>Deadline</th>
+                  <th className="n">Giờ làm</th>
                 </tr>
               </thead>
               <tbody>
@@ -115,6 +139,12 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
                     <td data-l="Deadline" className={isLate(t) ? 'mk-dl mk-late' : 'mk-dl'}>
                       {DOW[parseDate(t.deadline).getDay()]} {dm(t.deadline)}
                     </td>
+                    <td data-l="Giờ làm" className="n">
+                      <div className="mk-tm">
+                        {timeCell(t)}
+                        {quickBtn(t) || (hasQuickBtn && <span className="mk-qb-sp" aria-hidden="true" />)}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -126,26 +156,8 @@ export default function MktTasksTab({ box, ui, username, needCompany, accessErro
   })
 
   const renderBody = () => {
-    if (!tasks.length) {
-      return (
-        <div className="mk-card mk-empty">
-          <p style={{ margin: canCreate ? '0 0 12px' : 0 }}>
-            {canCreate ? 'Chưa có việc nào. Tạo việc đầu tiên và giao cho người trong phòng Marketing.' : 'Chưa có việc nào. Việc lead giao sẽ hiện ở đây.'}
-          </p>
-          {canCreate && <button type="button" className="mk-btn pri" onClick={onCreate}>Tạo task</button>}
-        </div>
-      )
-    }
-    if (!shown.length) {
-      const filtered = page || (ui.q || '').trim()
-      return (
-        <div className="mk-card mk-empty">
-          <p style={{ margin: filtered ? '0 0 12px' : 0 }}>{filtered ? 'Không có việc nào khớp bộ lọc.' : `Không có việc nào trong "${cur[1]}".`}</p>
-          {filtered && <button type="button" className="mk-btn" onClick={() => onPatchUi({ fp: '', q: '' })}>Bỏ lọc</button>}
-        </div>
-      )
-    }
-    return vm === 'kb' ? renderBoard() : renderList()
+    if (vm === 'kb') return renderBoard()
+    return shown.length ? renderList() : <div className="mk-card mk-pad mk-muted">Không có task nào ở đây.</div>
   }
 
   return (

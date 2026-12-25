@@ -65,8 +65,10 @@ export function applyCustom(S) {
   ;(c.types || []).forEach(t => { if (!TYPES[t.id]) TYPES[t.id] = t.name })
   return S
 }
+export const codeOf = name => (String(name || '').trim().split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 3) || 'P') + '.F'
 export const ST = { todo: 'Cần làm', doing: 'Đang làm', review: 'Chờ duyệt', fix: 'Cần sửa', approved: 'Đã duyệt', posted: 'Đã đăng', cancel: 'Đã hủy' }
 export const FLOW = ['todo', 'doing', 'review', 'approved', 'posted']
+export const FLEX = ['dezon']
 export const AB = { thai: 'Tá', thao: 'Tả', hang: 'MH' }
 export const RP = [
   ['today', 'Hôm nay'],

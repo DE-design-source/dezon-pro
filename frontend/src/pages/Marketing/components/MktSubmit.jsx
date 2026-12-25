@@ -12,7 +12,7 @@ const MAX_ITEMS = 20
 // đuôi máy chủ nhận ở /upload/file; loại khác: nén zip hoặc dán link
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.m4v,.pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx'
 const isLink = u => /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(u) && u.length <= 2000
-const linkName = u => (/canva/i.test(u) ? 'Thiết kế Canva' : /drive\.google|docs\.google/i.test(u) ? 'Google Drive' : '')
+const linkName = u => (/canva/i.test(u) ? 'Thiết kế Canva' : /drive\.google|docs\.google/i.test(u) ? 'Link Google Drive' : 'Link')
 
 function Item({ item, onRemove }) {
   const kind = itemKind(item)
@@ -25,17 +25,20 @@ function Item({ item, onRemove }) {
       {kind === 'video' && <div className="mk-ph mk-vd"><VideoPlayIcon /></div>}
       {(kind === 'file' || (kind === 'img' && !href)) && <div className="mk-ph">{ext}</div>}
       <div className="mk-nm">
-        {href ? <a href={href} target="_blank" rel="noopener noreferrer">{name}</a> : name}
+        {href && kind !== 'link' ? <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{name}</a> : name}
         {item.error
           ? <div className="mk-late" role="alert">{item.error}</div>
-          : <small>{item.busy ? 'Đang tải lên…' : kind === 'link' ? item.url : fsz(item.size)}</small>}
+          : <small>
+              {item.busy ? 'Đang tải lên…' : kind !== 'link' ? `${kind === 'video' ? 'Video · ' : ''}${fsz(item.size)}`
+                : href ? <a href={href} target="_blank" rel="noopener noreferrer">{item.url}</a> : item.url}
+            </small>}
       </div>
       {onRemove && <button type="button" className="mk-btn sm" aria-label={`Bỏ ${name}`} onClick={onRemove}>Bỏ</button>}
     </div>
   )
 }
 
-function Draft({ detail, onAct, onDirty }) {
+function Draft({ detail, hasCap, onAct, onDirty }) {
   const subs = detail.submissions
   const lastCap = subs.length ? subs[subs.length - 1].caption : ''
   const [cap, setCap] = useState(null)   // null = chưa sửa, theo caption bản trước
@@ -43,6 +46,7 @@ function Draft({ detail, onAct, onDirty }) {
   const [link, setLink] = useState('')
   const [note, setNote] = useState('')
   const [err, setErr] = useState('')
+  const [need, setNeed] = useState(false)   // bấm gửi khi chưa có gì: ô kéo thả báo đỏ
   const [over, setOver] = useState(false)
   const [sending, setSending] = useState(false)
   const sendRef = useRef(false)
@@ -50,7 +54,8 @@ function Draft({ detail, onAct, onDirty }) {
   const queue = useRef(Promise.resolve())
   const keyRef = useRef(0)
 
-  const caption = cap ?? lastCap
+  const showCap = hasCap || !!cap   // loại không có caption: ẩn ô, trừ khi đang gõ dở rồi việc bị đổi loại
+  const caption = showCap ? cap ?? lastCap : ''
   const dirty = (cap !== null && cap !== lastCap) || items.length > 0 || !!link.trim() || !!note.trim()
   const uploading = items.some(x => x.busy)
   useEffect(() => { onDirty(dirty) }, [dirty])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,6 +75,7 @@ function Draft({ detail, onAct, onDirty }) {
     if (!list.length || !detail.canWork || sendRef.current) return
     if (items.length + list.length > MAX_ITEMS) { setErr(`Mỗi bản tối đa ${MAX_ITEMS} file, link`); return }
     setErr('')
+    setNeed(false)
     const add = list.map(f => ({ key: ++keyRef.current, kind: 'file', name: f.name.slice(-200), size: f.size, url: '', busy: true }))
     setItems(l => [...l, ...add])
     add.forEach((x, i) => {
@@ -92,6 +98,7 @@ function Draft({ detail, onAct, onDirty }) {
     if (!isLink(u)) { setErr('Link phải bắt đầu bằng http:// hoặc https://'); return }
     if (items.length >= MAX_ITEMS) { setErr(`Mỗi bản tối đa ${MAX_ITEMS} file, link`); return }
     setErr('')
+    setNeed(false)
     setItems(l => [...l, linkItem(u)])
     setLink('')
   }
@@ -130,7 +137,7 @@ function Draft({ detail, onAct, onDirty }) {
     const u = link.trim()
     if (u && !isLink(u)) { setErr('Link phải bắt đầu bằng http:// hoặc https://'); return }
     const all = u ? [...items, linkItem(u)] : items   // link đã gõ mà chưa bấm Thêm link: nộp luôn
-    if (!all.length && !caption.trim()) { setErr('Cần ít nhất 1 file, link hoặc caption'); return }
+    if (!all.length && !caption.trim()) { setNeed(true); return }
     if (all.length > MAX_ITEMS) { setErr(`Mỗi bản tối đa ${MAX_ITEMS} file, link`); return }
     sendRef.current = true
     setSending(true)
@@ -148,19 +155,21 @@ function Draft({ detail, onAct, onDirty }) {
     <div className="mk-ver draft">
       <div className="mk-row mk-small">
         <b>{subs.length ? `Bản sửa v${subs.length + 1}` : 'Bản gửi đầu tiên'}</b>
-        <span className="mk-muted">chưa gửi, chỉ bạn thấy</span>
+        <span className="mk-muted">chưa gửi · ai trong task cũng thêm được</span>
       </div>
-      <textarea
-        rows={3} maxLength={10000} placeholder="Nội dung bài (caption)…" aria-label="Caption" style={{ width: '100%', marginTop: 8 }}
-        value={caption} disabled={sending} onChange={e => setCap(e.target.value)}
-      />
+      {showCap && (
+        <textarea
+          rows={3} maxLength={10000} placeholder="Nội dung bài (caption)…" aria-label="Caption" style={{ width: '100%', marginTop: 8 }}
+          value={caption} disabled={sending} onChange={e => { setNeed(false); setCap(e.target.value) }}
+        />
+      )}
       <div
-        className={`mk-drop${over ? ' over' : ''}`} tabIndex={0} aria-label="Vùng kéo thả và dán ảnh"
+        className={`mk-drop${over ? ' over' : ''}${need ? ' need' : ''}`} tabIndex={0} aria-label="Vùng kéo thả và dán ảnh"
         onDragOver={e => { e.preventDefault(); setOver(true) }}
         onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer?.files) }}
       >
-        <b>Kéo thả ảnh, video vào đây</b>
+        <b role={need ? 'alert' : undefined}>{need ? 'Cần kéo thả ảnh, video hoặc dán link trước khi gửi' : 'Kéo thả ảnh, video vào đây'}</b>
         <span>
           hoặc bấm vào ô này rồi nhấn Ctrl+V để dán ảnh ·{' '}
           <label className="mk-pick">
@@ -172,7 +181,7 @@ function Draft({ detail, onAct, onDirty }) {
       {items.length > 0 && <div className="mk-its">{items.map(x => <Item key={x.key} item={x} onRemove={sending ? undefined : () => remove(x.key)} />)}</div>}
       <div className="mk-row" style={{ marginTop: 8 }}>
         <input
-          type="text" placeholder="Hoặc dán link Drive, Canva…" aria-label="Link sản phẩm" style={{ flex: '1 1 160px' }}
+          type="text" placeholder="Hoặc dán link Drive, Canva…" aria-label="Link sản phẩm" style={{ flex: '1 1 160px', minHeight: 36 }}
           value={link} disabled={sending} onChange={e => setLink(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLink() } }}
         />
@@ -199,16 +208,19 @@ function Draft({ detail, onAct, onDirty }) {
 
 export default function MktSubmit({ detail, onAct, onDirty }) {
   const subs = detail.submissions
+  const [dirty, setDirty] = useState(false)
+  const report = v => { setDirty(v); onDirty(v) }
+  if (!subs.length && !detail.canWork && !dirty) return null
   return (
     <div className="mk-box mk-prod">
       <h3>Sản phẩm gửi duyệt{subs.length ? ` · ${subs.length} bản` : ''}</h3>
-      <Draft detail={detail} onAct={onAct} onDirty={onDirty} />
-      {!subs.length && !detail.canWork && <p className="mk-small mk-muted" style={{ margin: 0 }}>Chưa nộp bản nào.</p>}
+      <Draft detail={detail} hasCap={['post', 'video'].includes(detail.type)} onAct={onAct} onDirty={report} />
       {subs.slice().reverse().map((v, i) => (
         <div key={v.version} className={`mk-ver${i === 0 ? ' cur' : ''}`}>
           <div className="mk-row mk-small">
             <b>Bản v{v.version}</b>
             {i === 0 && detail.status === 'review' && <span className="mk-pill mk-s-review">{ST.review}</span>}
+            {i === 0 && ['approved', 'posted'].includes(detail.status) && <span className="mk-pill mk-s-approved">{ST.approved}</span>}
             <span className="mk-muted">{v.by.name} gửi {DOW[new Date(v.at).getDay()]} {dm(new Date(v.at))} {hm(v.at)}</span>
           </div>
           {v.caption && <p className="mk-cap">{v.caption}</p>}

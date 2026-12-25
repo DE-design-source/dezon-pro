@@ -33,9 +33,12 @@ func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := l.Val("tasks").([]any)
+	// danh sách = việc vừa tạo + giờ làm (chưa ai bấm giờ)
+	r.Set("work", omap.Of("doneMs", 0, "openAt", []any{}, "myMs", 0, "myLastAt", nil))
 	if len(got) != 1 || str(t, got[0]) != str(t, r) {
 		t.Fatalf("đọc lại: %s", str(t, l))
 	}
+	r.Delete("work")
 	r.Delete("createdAt")
 	r.Delete("updatedAt")
 	want := `{"id":1,"title":"Bài Tết","page":"decox","type":"post","status":"todo","deadline":"2026-12-30","publishDate":"2027-01-02",` +

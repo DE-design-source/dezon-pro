@@ -98,6 +98,10 @@ func (r *fakeRepo) Sessions(_ context.Context, taskID float64) ([]*omap.Map, err
 	return pick(r.sessions, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID }), nil
 }
 
+func (r *fakeRepo) SessionsOf(_ context.Context, ids []any) ([]*omap.Map, error) {
+	return pick(r.sessions, func(x *omap.Map) bool { return slices.Contains(ids, x.Val("cong_viec_id")) }), nil
+}
+
 func (r *fakeRepo) InsertSession(_ context.Context, row *omap.Map) error {
 	r.sessions = append(r.sessions, row.Clone().Set("ket_thuc", nil))
 	return nil

@@ -2,7 +2,7 @@
    Việc: {id, title, page, type, status, deadline, publishDate, publishTime, assignees: [{id, username, name}], contentBy, ...} */
 import { PAL, ST, addD, dm, monday, parseDate, todayDate, ymd } from './mktEngine'
 
-const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+export const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const keyOf = p => p.id || 'x:' + p.name
 const FINISHED = ['approved', 'posted']
 
@@ -32,7 +32,33 @@ export const fsz = b => (!b ? '' : b >= 1e6 ? (b / 1e6).toLocaleString('vi-VN', 
 /* Mục của bản nộp hiện kiểu gì: link, ảnh, video, file khác */
 export const itemKind = x => (x.kind === 'link' ? 'link' : /\.(png|jpe?g|webp|gif)$/i.test(x.name) ? 'img' : /\.(mp4|mov|m4v)$/i.test(x.name) ? 'video' : 'file')
 
-const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
+export const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
+
+/* Giờ làm của việc: {ms: mọi người, open: có người đang chạy, any: đã từng bấm giờ, myMs, myLastAt} tính tới lúc này.
+   Danh sách có sẵn work; việc vừa đổi (chi tiết) thì cộng từ sessions. */
+export function workOf(t, username) {
+  const now = Date.now()
+  const ms = s => Math.max(0, (s.endedAt ? new Date(s.endedAt) : now) - new Date(s.startedAt))
+  if (t.sessions) {
+    const mine = t.sessions.filter(s => !!username && String(s.user.username).toLowerCase() === username)
+    const ends = mine.map(s => s.endedAt).filter(Boolean).sort()
+    return {
+      ms: t.sessions.reduce((a, s) => a + ms(s), 0), open: t.sessions.some(s => !s.endedAt), any: t.sessions.length > 0,
+      myMs: mine.reduce((a, s) => a + ms(s), 0), myLastAt: ends[ends.length - 1] || null,
+    }
+  }
+  const w = t.work || { doneMs: 0, openAt: [], myMs: 0, myLastAt: null }
+  return {
+    ms: w.openAt.reduce((a, x) => a + ms({ startedAt: x }), w.doneMs), open: w.openAt.length > 0, any: w.openAt.length > 0 || w.doneMs > 0,
+    myMs: w.myMs + (t.runningAt ? ms({ startedAt: t.runningAt }) : 0), myLastAt: w.myLastAt,
+  }
+}
+/* Đang bấm giờ được (người của việc, việc chưa gửi duyệt) */
+export const canTime = (t, username) => isMine(t, username) && ['todo', 'doing', 'fix'].includes(t.status)
+/* Việc tôi đã bấm giờ rồi tạm dừng, mới dừng trước */
+export const pausedOf = (tasks, username, runningId) => tasks
+  .filter(t => t.id !== runningId && ['doing', 'fix'].includes(t.status) && isMine(t, username) && workOf(t, username).myLastAt)
+  .sort((a, b) => new Date(workOf(b, username).myLastAt) - new Date(workOf(a, username).myLastAt))
 
 /* Trễ hạn: qua deadline mà chưa gửi duyệt */
 export const isLate = t => ['todo', 'doing', 'fix'].includes(t.status) && t.deadline < ymd(todayDate())
@@ -67,7 +93,7 @@ export function groupTasks(tasks, by, pageName) {
     else {
       const m = monday(parseDate(t.deadline))
       const w = Math.round((m - m0) / 6048e5)
-      label = `Tuần ${dm(m)} – ${dm(addD(m, 6))}${w === 0 ? ' · tuần này' : w === 1 ? ' · tuần sau' : w === -1 ? ' · tuần trước' : ''}`
+      label = `Tuần ${dm(m)} – ${dm(addD(m, 5))}${w === 0 ? ' · tuần này' : w === 1 ? ' · tuần sau' : w === -1 ? ' · tuần trước' : ''}`
       rank = w >= 0 ? w : 1e6 - w
       // khoá gồm cả năm: hai tuần cùng ngày / tháng của hai năm không gộp chung
       if (m.getFullYear() !== m0.getFullYear()) label += ` · ${m.getFullYear()}`

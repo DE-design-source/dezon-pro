@@ -132,6 +132,7 @@ func TestMarketingGiaoViec_DB(t *testing.T) {
 		if len(got) != 1 {
 			t.Fatalf("%s thấy %d việc", tok, len(got))
 		}
+		jsval.AsMap(got[0]).Delete("work") // giờ làm: chỉ danh sách có
 		if s, _ := omap.MarshalString(got[0]); s != madeJS {
 			t.Errorf("%s đọc lại:\n%s\nlúc tạo:\n%s", tok, s, madeJS)
 		}
@@ -275,6 +276,16 @@ func TestMarketingLamViec_DB(t *testing.T) {
 	run := jsval.AsMap(must("GET", "/tasks", "a_my", "").Val("running"))
 	if "/tasks/"+jsval.Str(run.Val("taskId")) != t2 {
 		t.Errorf("đang chạy: %v", run)
+	}
+	for _, x := range jsval.AsArray(must("GET", "/tasks", "a_my", "").Val("tasks")) {
+		m := jsval.AsMap(x)
+		w := jsval.AsMap(m.Val("work"))
+		if n := len(jsval.AsArray(w.Val("openAt"))); n != 1 { // việc 1: Vũ còn chạy; việc 2: My đang chạy
+			t.Errorf("việc %v: %d lượt đang chạy, muốn 1", m.Val("id"), n)
+		}
+		if stopped := jsval.Str(w.Val("myLastAt")) != ""; stopped != ("/tasks/"+jsval.Str(m.Val("id")) == t1) {
+			t.Errorf("việc %v: myLastAt = %v", m.Val("id"), w.Val("myLastAt"))
+		}
 	}
 	open := func(uid string) string {
 		return one(`select count(*)::text from marketing_task_sessions where user_id = $1 and ended_at is null`, uid)
