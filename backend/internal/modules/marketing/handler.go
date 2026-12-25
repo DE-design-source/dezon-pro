@@ -57,20 +57,30 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktContentDone", Method: "POST", Path: "/marketing/tasks/:id/content-done", Perm: rpc.Login, Tag: tag,
 		Summary: "Người viết content (không phải người làm) xong phần của mình: dừng giờ, báo người làm -> chi tiết việc"})
 	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà lead đang thấy (từ 1); lệch -> 409"}
+	seen := rpc.GoField{Name: "updatedAt", In: "body", Desc: "updatedAt của bản đang thấy; có gửi mà việc đã đổi sau đó -> 409"}
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktApproveTask", Method: "POST", Path: "/marketing/tasks/:id/approve", Perm: rpc.Login, Tag: tag,
 		Summary: "Lead duyệt bản nộp mới nhất của việc Chờ duyệt -> chi tiết việc",
-		Fields: []rpc.GoField{last,
+		Fields: []rpc.GoField{last, seen,
 			{Name: "stars", In: "body", Type: "number", Required: true, Desc: "Số sao 1 đến 5"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktReturnTask", Method: "POST", Path: "/marketing/tasks/:id/return", Perm: rpc.Login, Tag: tag,
 		Summary: "Lead trả lại bản nộp mới nhất của việc Chờ duyệt để sửa -> chi tiết việc",
-		Fields: []rpc.GoField{last,
+		Fields: []rpc.GoField{last, seen,
 			{Name: "reason", In: "body", Required: true, Desc: "Lý do trả lại (tối đa 1000 ký tự)"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPostTask", Method: "POST", Path: "/marketing/tasks/:id/post", Perm: rpc.Login, Tag: tag,
 		Summary: "Lead hoặc người của việc đánh dấu việc Đã duyệt là Đã đăng -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "url", In: "body", Required: true, Desc: "Link bài đã đăng, http(s), tối đa 2000 ký tự"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTaskStatus", Method: "POST", Path: "/marketing/tasks/:id/status", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead chuyển việc sang trạng thái bất kỳ, tới hay lùi -> chi tiết việc",
+		Fields: []rpc.GoField{
+			{Name: "status", In: "body", Required: true, Desc: "todo / doing / review / fix / approved / posted"},
+			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
+			{Name: "stars", In: "body", Type: "number", Desc: "Sang approved: số sao 1 đến 5, bắt buộc khi việc đã có bản nộp; chưa có bản nộp thì không gửi"},
+			{Name: "reason", In: "body", Desc: "Sang fix: lý do, bắt buộc (tối đa 1000 ký tự)"},
+			{Name: "url", In: "body", Desc: "Sang posted: link bài đã đăng, bắt buộc"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktCommentTask", Method: "POST", Path: "/marketing/tasks/:id/comments", Perm: rpc.Login, Tag: tag,
 		Summary: "Gửi trao đổi trong việc, ai xem được tab; người được gọi @tên nhận thông báo -> chi tiết việc",
@@ -175,6 +185,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.PostTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/status", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetTaskStatus(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.POST("/tasks/:id/comments", func(c *gin.Context) {

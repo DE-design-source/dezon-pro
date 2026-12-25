@@ -1,10 +1,8 @@
 /* Tab Nhiệm vụ: việc thật của công ty (lib/useMktTasks), danh sách bên trái, tìm / lọc / nhóm, chế độ Danh sách và Kanban 6 cột */
 import { DOW, ST, dm, parseDate } from '../lib/mktEngine'
 import { canTime, dur, filterTasks, groupTasks, isLate, peopleOf, taskLists, workOf } from '../lib/taskModel'
+import MktBoard from './MktBoard'
 import { AvatarStack, PauseIcon, PlayIcon, StatusPill } from './MktCommon'
-
-const COLS = ['todo', 'doing', 'review', 'fix', 'approved', 'posted']
-const KB_MAX = 40
 
 /* Dòng / thẻ mở chi tiết bằng chuột hoặc phím Enter */
 const opens = fn => ({ tabIndex: 0, onClick: fn, onKeyDown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) fn() } })
@@ -14,8 +12,9 @@ function People({ task }) {
   return <AvatarStack ids={list.map(p => p.id)} staff={list} />
 }
 
-/* username = người đang xem (ô Xem với vai trò), me = tài khoản đang đăng nhập: chỉ me bấm giờ được */
-export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause }) {
+/* username = người đang xem (ô Xem với vai trò), me = tài khoản đang đăng nhập: chỉ me bấm giờ được;
+   moves, onMove: lib/useMktStatus, chỉ lead kéo thẻ được */
+export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause, moves, onMove }) {
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
   if (accessError) {
     return (
@@ -46,33 +45,6 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
   const vm = ui.vm || 'kb'
   const grp = ui.grp || 'week'
   const shown = filterTasks(tasks.filter(cur[2]), { page, q: ui.q })
-
-  const renderBoard = () => (
-    <div className="mk-kb">
-      {COLS.map(c => {
-        const cs = shown.filter(t => t.status === c)
-        return (
-          <div key={c}>
-            <h3>
-              <span>{ST[c]}</span>
-              <small className="mk-muted">{cs.length}</small>
-            </h3>
-            {cs.slice(0, KB_MAX).map(t => (
-              <div key={t.id} className="mk-kc" {...opens(() => onOpenTask(t.id))}>
-                <div>{t.title}</div>
-                <div className="mk-row">
-                  <People task={t} />
-                  <span className="mk-sp" />
-                  <span className={isLate(t) ? 'mk-late' : undefined}>{dm(t.deadline)}</span>
-                </div>
-              </div>
-            ))}
-            {cs.length > KB_MAX && <p className="mk-small mk-muted">+{cs.length - KB_MAX} task khác</p>}
-          </div>
-        )
-      })}
-    </div>
-  )
 
   const quickBtn = t => {
     if (!canTime(t, me)) return null
@@ -156,7 +128,14 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
   })
 
   const renderBody = () => {
-    if (vm === 'kb') return renderBoard()
+    if (vm === 'kb') {
+      return (
+        <MktBoard
+          tasks={shown} moves={moves} opens={opens} onOpenTask={onOpenTask} onMove={canCreate ? onMove : null}
+          renderPeople={t => <People task={t} />}
+        />
+      )
+    }
     return shown.length ? renderList() : <div className="mk-card mk-pad mk-muted">Không có task nào ở đây.</div>
   }
 

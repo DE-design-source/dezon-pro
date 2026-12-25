@@ -1,5 +1,5 @@
 /* Chi tiết 1 việc đang mở (GET /marketing/tasks/:id): giờ làm, các bản nộp, được thao tác hay không. Tải lại ngầm khi quay về cửa sổ.
-   act(kind, body): bắt đầu / tạm dừng / nộp; edit(patch): sửa các khoá của việc; remove(updatedAt đang thấy): xoá việc; settled(): chờ các thao tác đang chạy xong. Kết quả (chi tiết việc) thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
+   act(kind, body, updatedAt đang thấy): bắt đầu / tạm dừng / nộp / duyệt / đổi trạng thái (có updatedAt thì máy chủ so bản cũ), acting = đang chạy; edit(patch): sửa các khoá của việc; remove(updatedAt đang thấy): xoá việc; settled(): chờ các thao tác đang chạy xong. Kết quả (chi tiết việc) thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
    việc đã bị người khác đổi (409) hoặc xoá (404) thì gọi onStale.
    Kết quả về trễ (đổi việc, có lượt gọi mới hơn) bị bỏ. */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -23,7 +23,7 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
   const load = useCallback(quiet => {
     const my = ++seq.current
     if (!id) return Promise.resolve()
-    if (!quiet) setBox({ id, ...NONE })
+    if (!quiet) { delete at.current[id]; setBox({ id, ...NONE }) }   // mở lại: tính từ bản ở danh sách, việc có thể vừa đổi bằng kéo thẻ
     return getMktTask(id).then(data => {
       if (my !== seq.current) return
       at.current[id] = data.updatedAt
@@ -42,8 +42,19 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
     return () => { window.removeEventListener('focus', onFocus); seq.current++ }
   }, [load])
 
+  /* Chi tiết và danh sách lệch nhau: bên nào cũ thì tải lại bên đó (kéo thẻ rồi mở ngay, người khác vừa đổi). Không tải lại chi tiết khi nó
+     mới hơn: danh sách vẫn cũ thì sẽ lặp mãi. Thao tác của ngăn này đang chạy thì tự cập nhật cả hai. */
+  const pending = useRef({})   // mã việc -> số thao tác đang chạy
+  useEffect(() => {
+    if (pending.current[id] || box.id !== id || !box.data) return
+    const ahead = Date.parse(box.data.updatedAt) - Date.parse(updatedAt)
+    if (ahead < 0) load(true)
+    else if (ahead > 0) stale.current()
+  }, [updatedAt, box.data])   // eslint-disable-line react-hooks/exhaustive-deps
+
   /* Thao tác chạy lần lượt: lần sau dùng thời điểm (updatedAt) của lần trước, sửa liền hai ô không tự báo trùng */
   const run = fn => {
+    pending.current[id] = (pending.current[id] || 0) + 1
     const p = tail.current.then(async () => {
       const my = ++seq.current
       try {
@@ -55,29 +66,39 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
       } catch (e) {
         if (e.status === 404) e.message = GONE
         // bản đang xem đã cũ: tải lại để người dùng thấy thay đổi, câu báo do nơi gọi hiện
-        if (e.status === 409 || e.status === 404) onStale()
+        // mất phản hồi: có thể máy chủ đã ghi, danh sách cũng phải tải lại
+        if (e.status === 409 || e.status === 404 || !e.status || e.status >= 500) onStale()
         if (my === seq.current && cur.current === id) await load(true)
         throw e
-      }
+      } finally { pending.current[id]-- }
     })
     tail.current = p.catch(() => {})
     return p
   }
-  const act = (kind, body) => run(() => workMktTask(id, kind, body))
+  /* Ghi nhận lần sửa của chính mình đẩy updatedAt từ was lên; sửa mà không đổi gì thì mốc giữ nguyên */
+  const step = (was, data) => { if (data.updatedAt !== was) moved.current[`${id}|${was}`] = data.updatedAt; return data }
+  /* seen = updatedAt của bản người dùng thấy lúc bấm. Chỉ lần sửa của chính mình được đẩy mốc này lên; mọi thay đổi khác, kể cả đã tải
+     ngầm về, thì máy chủ trả 409 */
+  const mine = seen => {
+    let v = seen
+    while (moved.current[`${id}|${v}`]) v = moved.current[`${id}|${v}`]
+    return v
+  }
   const edit = patch => run(async () => {
     const was = at.current[id] || updatedAt
-    const data = await editMktTask(id, patch, was)
-    if (data.updatedAt !== was) moved.current[`${id}|${was}`] = data.updatedAt   // sửa mà không đổi gì thì mốc giữ nguyên
-    return data
+    return step(was, await editMktTask(id, patch, was))
   })
-  /* seen = updatedAt của bản hiện trong hộp xác nhận. Chỉ lần sửa của chính mình được đẩy mốc này lên; mọi thay đổi khác, kể cả đã tải
-     ngầm về, thì máy chủ trả 409 và không xoá */
+  const [acting, setActing] = useState([])   // mã việc của các thao tác act đang chạy
+  const act = (kind, body, seen) => {
+    setActing(l => [...l, id])
+    return run(async () => {
+      if (!seen) return workMktTask(id, kind, body)
+      const was = mine(seen)
+      return step(was, await workMktTask(id, kind, { ...body, updatedAt: was }))
+    }).finally(() => setActing(l => { const i = l.indexOf(id); return l.filter((_, k) => k !== i) }))
+  }
   const remove = seen => {
-    const p = tail.current.then(() => {
-      let v = seen
-      while (moved.current[`${id}|${v}`]) v = moved.current[`${id}|${v}`]
-      return deleteMktTask(id, v)
-    }).catch(async e => {
+    const p = tail.current.then(() => deleteMktTask(id, mine(seen))).catch(async e => {
       if (e.status === 404) e.message = GONE
       if (e.status === 409 || e.status === 404) onStale()
       if (e.status === 409 && cur.current === id) await load(true)
@@ -89,5 +110,5 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
   const settled = () => tail.current
 
   const now = box.id === id ? box : NONE
-  return { data: now.data, error: now.error, reload: load, act, edit, remove, settled }
+  return { data: now.data, error: now.error, reload: load, act, acting: acting.includes(id), edit, remove, settled }
 }

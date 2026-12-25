@@ -604,6 +604,15 @@ html[data-theme="dark"] .mk-page {
   font-size: 13.5px;
 }
 
+.mk-kb > div.over {
+  outline: 2px dashed var(--mk-drop-bd);
+  outline-offset: -2px;
+}
+
+.mk-kc.drag {
+  opacity: 0.5;
+}
+
 .mk-kc:hover {
   border-color: var(--mk-pri);
 }
@@ -857,7 +866,19 @@ html[data-theme="dark"] .mk-page {
   flex-wrap: wrap;
 }
 
-.mk-steps span {
+.mk-steps button {
+  border: 0;
+}
+
+.mk-steps button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px var(--mk-pri);
+}
+
+.mk-steps button:disabled {
+  cursor: default;
+}
+
+.mk-steps :is(span, button) {
   flex: 1 1 80px;
   text-align: center;
   font-size: 12px;
@@ -867,18 +888,18 @@ html[data-theme="dark"] .mk-page {
   color: var(--mk-mute);
 }
 
-.mk-steps span.d {
+.mk-steps :is(span, button).d {
   background: var(--mk-pris);
   color: var(--mk-pri);
 }
 
-.mk-steps span.c {
+.mk-steps :is(span, button).c {
   background: var(--mk-pri);
   color: #fff;
   font-weight: 600;
 }
 
-.mk-steps span.x {
+.mk-steps :is(span, button).x {
   background: var(--mk-bads);
   color: var(--mk-bad);
   font-weight: 600;
@@ -1148,6 +1169,10 @@ html[data-theme="dark"] .mk-page {
   background: rgba(0, 0, 0, 0.3);
   z-index: 45;
   display: none;
+}
+
+.mk-backdrop.top {
+  z-index: 55;
 }
 
 .mk-backdrop.on {

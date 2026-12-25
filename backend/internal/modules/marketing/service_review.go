@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"net/url"
-	"strings"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -32,54 +31,130 @@ func actorID(a *actor.Actor) any {
 	return nil
 }
 
-// review: lead xét bản nộp mới nhất, báo n cho người của việc (n.text chưa có tên việc: thay %s); lý do trả lại hiện cả ở khung
-// trao đổi. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy -> 409, không ghi gì.
-// -> chi tiết việc + missed (tên gọi trượt trong lý do, xem mentions).
-func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body, result *omap.Map, next string, n notice) (*omap.Map, error) {
+// verdict: kết quả lead xét 1 việc, đã kiểm: duyệt kèm sao (0 = không chấm) hoặc trả lại kèm lý do.
+type verdict struct {
+	decision, reason string
+	stars            float64
+}
+
+// next: trạng thái việc sau khi xét.
+func (v verdict) next() string {
+	if v.decision == "approved" {
+		return "approved"
+	}
+	return "fix"
+}
+
+// notice: thông báo cho người của việc.
+func (v verdict) notice(title any) notice {
+	if v.decision != "approved" {
+		return notice{kind: kindReturn, title: "Việc cần sửa", text: "trả lại " + quoted(title) + ": " + clip(v.reason)}
+	}
+	text := "duyệt " + quoted(title)
+	if v.stars > 0 {
+		text += " " + jsval.Str(v.stars) + " sao"
+	}
+	return notice{kind: kindApprove, title: "Việc đã được duyệt", text: text}
+}
+
+func parseStars(b *omap.Map) (float64, error) {
+	stars, ok := b.Val("stars").(float64)
+	if !ok || stars < 1 || stars > 5 || stars != math.Trunc(stars) {
+		return 0, apperr.BadRequest("Chấm từ 1 đến 5 sao")
+	}
+	return stars, nil
+}
+
+func parseReason(b *omap.Map) (string, error) {
+	reason, ok := text(b, "reason")
+	if !ok || reason == "" {
+		return "", apperr.BadRequest("Cần ghi lý do trả lại")
+	}
+	if runeLen(reason) > maxReason {
+		return "", apperr.BadRequest("Lý do tối đa 1000 ký tự")
+	}
+	return reason, nil
+}
+
+func parsePostURL(b *omap.Map) (string, error) {
+	link, ok := text(b, "url")
+	if ok && link == "" {
+		return "", apperr.BadRequest("Cần link bài đã đăng")
+	}
+	if _, err := url.Parse(link); !ok || err != nil || runeLen(link) > maxURL || !reLink.MatchString(link) {
+		return "", apperr.BadRequest(msgBadLink)
+	}
+	return link, nil
+}
+
+// postCols: các cột của việc Đã đăng.
+func postCols(a *actor.Actor, name, link, at string) *omap.Map {
+	return omap.Of("trang_thai", "posted", "link_bai", link, "nguoi_dang", actorID(a), "ten_nguoi_dang", name, "dang_luc", at, "cap_nhat", at)
+}
+
+// applyVerdict: ghi v vào bản nộp mới nhất (thay kết quả cũ của bản đó; việc chưa có bản nào thì bỏ qua), đổi trạng thái việc, báo người
+// của việc, ghi câu line vào lịch sử, lý do trả lại hiện cả ở khung trao đổi. Chạy trong transaction đã khoá dòng việc.
+// -> tên gọi trượt trong lý do (xem mentions).
+func (s *Service) applyVerdict(ctx context.Context, a *actor.Actor, id float64, task *omap.Map, subs []*omap.Map, v verdict, name, line string) ([]any, error) {
+	at := s.nowISO()
+	if len(subs) > 0 {
+		var stars any
+		if v.stars > 0 {
+			stars = v.stars
+		}
+		if err := s.repo.ReviewSubmission(ctx, subs[len(subs)-1].Val("id"), omap.Of("ket_qua", v.decision, "sao", stars, "ly_do_tra", v.reason,
+			"nguoi_duyet", actorID(a), "ten_nguoi_duyet", name, "ngay_duyet", at)); err != nil {
+			return nil, err
+		}
+	}
+	patch := leavePosted(task).Set("trang_thai", v.next()).Set("cap_nhat", at)
+	if err := s.repo.UpdateTask(ctx, id, patch); err != nil {
+		return nil, err
+	}
+	people, err := s.repo.People(ctx, []any{task.Val("id")})
+	if err != nil {
+		return nil, err
+	}
+	n := v.notice(task.Val("tieu_de"))
+	n.task, n.to = task.Val("id"), personIDs(people, "")
+	s.notify(ctx, a, n)
+	if err := s.record(ctx, a, name, task.Val("id"), line); err != nil {
+		return nil, err
+	}
+	if v.reason == "" {
+		return []any{}, nil
+	}
+	return s.addComment(ctx, a, task, people, norm.NFC.String(v.reason), n.to)
+}
+
+// review: lead xét bản nộp mới nhất của việc Chờ duyệt. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy, hoặc body
+// có updatedAt mà việc đã đổi sau đó (lead khác vừa xét rồi đưa về Chờ duyệt) -> 409, không ghi gì. -> chi tiết việc + missed (tên gọi trượt trong lý do).
+func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map, v verdict) (*omap.Map, error) {
 	last, ok := body.Val("lastVersion").(float64)
 	if !ok || last < 1 || last != math.Trunc(last) {
 		return nil, apperr.BadRequest("Thiếu số bản đang xem (lastVersion)")
 	}
+	seen, _ := text(body, "updatedAt")
 	missed := []any{}
 	out, err := s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
 		subs, err := s.repo.Submissions(ctx, id)
 		if err != nil {
 			return err
 		}
-		if jsval.Str(task.Val("trang_thai")) != "review" || float64(len(subs)) != last {
+		if jsval.Str(task.Val("trang_thai")) != "review" || float64(len(subs)) != last ||
+			(seen != "" && jsval.Str(task.Val("cap_nhat")) != seen) {
 			return errStale
 		}
 		name, err := s.myName(ctx, a)
 		if err != nil {
 			return err
 		}
-		at := s.nowISO()
-		result.Set("nguoi_duyet", actorID(a)).Set("ten_nguoi_duyet", name).Set("ngay_duyet", at)
-		if err := s.repo.ReviewSubmission(ctx, subs[len(subs)-1].Val("id"), result); err != nil {
-			return err
+		line := "duyệt bản v" + jsval.Str(last) + ", " + jsval.Str(v.stars) + " sao"
+		if v.reason != "" {
+			line = "trả lại bản v" + jsval.Str(last) + ": " + v.reason
 		}
-		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", next, "cap_nhat", at)); err != nil {
-			return err
-		}
-		people, err := s.repo.People(ctx, []any{task.Val("id")})
-		if err != nil {
-			return err
-		}
-		n.task, n.to = task.Val("id"), personIDs(people, "")
-		n.text = strings.Replace(n.text, "%s", quoted(task.Val("tieu_de")), 1)
-		s.notify(ctx, a, n)
-		reason, line := jsval.Str(result.Val("ly_do_tra")), "duyệt bản v"+jsval.Str(last)+", "+jsval.Str(result.Val("sao"))+" sao"
-		if reason != "" {
-			line = "trả lại bản v" + jsval.Str(last) + ": " + reason
-		}
-		if err := s.record(ctx, a, name, task.Val("id"), line); err != nil {
-			return err
-		}
-		if reason != "" {
-			missed, err = s.addComment(ctx, a, task, people, norm.NFC.String(reason), n.to)
-			return err
-		}
-		return nil
+		missed, err = s.applyVerdict(ctx, a, id, task, subs, v, name, line)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -95,12 +170,11 @@ func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string,
 	if body == nil {
 		body = omap.New()
 	}
-	stars, ok := body.Val("stars").(float64)
-	if !ok || stars < 1 || stars > 5 || stars != math.Trunc(stars) {
-		return nil, apperr.BadRequest("Chấm từ 1 đến 5 sao")
+	stars, err := parseStars(body)
+	if err != nil {
+		return nil, err
 	}
-	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "approved", "sao", stars), "approved",
-		notice{kind: kindApprove, title: "Việc đã được duyệt", text: "duyệt %s " + jsval.Str(stars) + " sao"})
+	return s.review(ctx, a, rawID, body, verdict{decision: "approved", stars: stars})
 }
 
 // ReturnTask: lead trả lại kèm lý do -> việc sang Cần sửa, người của việc nộp tiếp được bản mới.
@@ -111,15 +185,11 @@ func (s *Service) ReturnTask(ctx context.Context, a *actor.Actor, rawID string, 
 	if body == nil {
 		body = omap.New()
 	}
-	reason, ok := text(body, "reason")
-	if !ok || reason == "" {
-		return nil, apperr.BadRequest("Cần ghi lý do trả lại")
+	reason, err := parseReason(body)
+	if err != nil {
+		return nil, err
 	}
-	if runeLen(reason) > maxReason {
-		return nil, apperr.BadRequest("Lý do tối đa 1000 ký tự")
-	}
-	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "returned", "sao", nil, "ly_do_tra", reason), "fix",
-		notice{kind: kindReturn, title: "Việc cần sửa", text: "trả lại %s: " + clip(reason)})
+	return s.review(ctx, a, rawID, body, verdict{decision: "returned", reason: reason})
 }
 
 // PostTask: lead hoặc người của việc dán link bài -> việc Đã duyệt sang Đã đăng. Việc ở trạng thái khác -> 409.
@@ -130,12 +200,9 @@ func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, bo
 	if body == nil {
 		body = omap.New()
 	}
-	link, ok := text(body, "url")
-	if ok && link == "" {
-		return nil, apperr.BadRequest("Cần link bài đã đăng")
-	}
-	if _, err := url.Parse(link); !ok || err != nil || runeLen(link) > maxURL || !reLink.MatchString(link) {
-		return nil, apperr.BadRequest(msgBadLink)
+	link, err := parsePostURL(body)
+	if err != nil {
+		return nil, err
 	}
 	lead, err := s.isLead(ctx, a)
 	if err != nil {
@@ -158,9 +225,7 @@ func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if err != nil {
 			return err
 		}
-		at := s.nowISO()
-		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "posted", "link_bai", link, "nguoi_dang", actorID(a),
-			"ten_nguoi_dang", name, "dang_luc", at, "cap_nhat", at)); err != nil {
+		if err := s.repo.UpdateTask(ctx, id, postCols(a, name, link, s.nowISO())); err != nil {
 			return err
 		}
 		return s.record(ctx, a, name, task.Val("id"), "đánh dấu Đã đăng: "+link)

@@ -34,6 +34,9 @@ export const itemKind = x => (x.kind === 'link' ? 'link' : /\.(png|jpe?g|webp|gi
 
 export const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
 
+/* Số sao của bản nộp mới nhất, 0 = bản đó chưa được duyệt (hoặc chưa tải / chưa có bản nào) */
+export const starsOf = detail => (detail && detail.submissions.length && detail.submissions[detail.submissions.length - 1].review?.stars) || 0
+
 /* Tách nội dung trao đổi thành [{text, at}]: at = đoạn @tên máy chủ báo đã gọi trúng (labels), đứng riêng thành từ (như matchName ở máy chủ) */
 export function splitMentions(text, labels) {
   const word = /[\p{L}\p{N}_]/u

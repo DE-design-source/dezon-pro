@@ -30,7 +30,7 @@ export const listMktTasks = signal => request('GET', '/marketing/tasks', { signa
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
 /* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
-   lead: approve ({lastVersion, stars}) / return ({lastVersion, reason}), lead hoặc người của việc: post ({url}) */
+   lead: approve ({lastVersion, stars}) / return ({lastVersion, reason}) / status ({status, updatedAt} + stars / reason / url theo trạng thái mới), lead hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* Lead xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
 export const deleteMktTask = (id, updatedAt) => request('DELETE', `/marketing/tasks/${id}?updatedAt=${enc(updatedAt)}`)

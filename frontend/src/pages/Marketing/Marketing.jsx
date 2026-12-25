@@ -17,6 +17,7 @@ import {
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
 import { GONE, useMktTask } from './lib/useMktTask'
+import { useMktStatus } from './lib/useMktStatus'
 import { useNotifs } from './lib/useNotifs'
 import { pausedOf } from './lib/taskModel'
 import { BellIcon } from './components/MktCommon'
@@ -25,6 +26,7 @@ import MktPerfTab from './components/MktPerfTab'
 import MktCostTab from './components/MktCostTab'
 import MktStaffTab from './components/MktStaffTab'
 import MktTaskDrawer from './components/MktTaskDrawer'
+import MktStatusDialog from './components/MktStatusDialog'
 import { NowBar } from './components/MktTimer'
 import { CreateTaskDialog, DeleteTaskDialog, NotifPopover, Toast } from './components/MktModals'
 
@@ -187,8 +189,9 @@ export default function Marketing() {
   const canCreate = canTasks && !!box.data && box.data.canCreate
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
   const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => box.reload(true))
-  const running = (canTasks && box.data && box.data.running) || null
   const loginName = myId.slice(2)
+  const status = useMktStatus({ me: acct ? acct.id : '', openId: openTask ? openTask.id : null, taskBox, box, say })
+  const running = (canTasks && box.data && box.data.running) || null
   // loại công ty tự thêm có điểm riêng, ba loại có sẵn theo điểm quy đổi của trang
   const pointsOf = id => {
     const t = ((box.data && box.data.types) || []).find(x => x.id === id)
@@ -317,6 +320,7 @@ export default function Marketing() {
       if (addingTab) { setAddingTab(false); setNewTabName(''); return }
       if (popOpen) { setPopOpen(false); return }
       if (deleting) { setDeleting(null); return }
+      if (status.ask) return   // hộp đổi trạng thái tự nghe Esc
       // lịch đang mở thì Esc chỉ đóng lịch
       if (creating || document.querySelector('.mk-dr .dp-pop')) return
       if (askClose) setAskClose('')
@@ -531,6 +535,8 @@ export default function Marketing() {
             onOpenTask={setOpenId}
             onStart={id => quickWork(id, 'start')}
             onPause={id => quickWork(id, 'pause')}
+            moves={status.moves}
+            onMove={status.move}
           />
         )}
         {show('perf') && (
@@ -578,10 +584,13 @@ export default function Marketing() {
         onKeep={() => setAskClose('')}
         onDrop={dropTask}
         onAskDelete={setDeleting}
+        onMove={status.move}
+        moving={!!openTask && !!status.moves[openTask.id]}
         onSoon={soon}
         onSay={say}
       />
       {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={deleteTask} />}
+      {status.ask && <MktStatusDialog ask={status.ask} onCancel={status.cancel} onConfirm={status.confirm} />}
       {creating && canCreate && (
         <CreateTaskDialog
           pages={box.data.pages} types={box.data.types}

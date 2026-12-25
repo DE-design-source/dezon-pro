@@ -4,21 +4,29 @@
 import { useRef, useState } from 'react'
 import { safeUrl_ } from '../../QS/lib/format'
 import { dm, hm } from '../lib/mktEngine'
-import { avatarOf, bd, splitMentions } from '../lib/taskModel'
+import { avatarOf, bd, splitMentions, starsOf } from '../lib/taskModel'
 import { Avatar, MoneyInput } from './MktCommon'
 
 const COST_LABELS = ['Booking diễn viên', 'Booking quay chụp', 'CTV dựng video', 'Thuê địa điểm', 'Khác']
 
-/* onApprove(số sao); busy = đang gửi hoặc chưa tải xong sản phẩm */
-export function ReviewButtons({ busy, onApprove, onReturn }) {
-  const [star, setStar] = useState(4)
+export function Stars({ value, onChange }) {
+  return (
+    <span className="mk-stars">
+      {[1, 2, 3, 4, 5].map(i => (
+        <button key={i} type="button" className={i <= value ? 'on' : undefined} aria-label={`${i} sao`} onClick={() => onChange(i)}>★</button>
+      ))}
+    </span>
+  )
+}
+
+/* onApprove(số sao); busy = đang gửi hoặc chưa tải xong sản phẩm; noStars = việc chưa có bản nộp nên không chấm sao;
+   was = số sao đã chấm cho bản này (việc được đưa về Chờ duyệt), để không vô tình đổi điểm */
+export function ReviewButtons({ busy, noStars, was, onApprove, onReturn }) {
+  const [picked, setStar] = useState(0)
+  const star = picked || was || 4
   return (
     <>
-      <span className="mk-stars">
-        {[1, 2, 3, 4, 5].map(i => (
-          <button key={i} type="button" className={i <= star ? 'on' : undefined} aria-label={`${i} sao`} onClick={() => setStar(i)}>★</button>
-        ))}
-      </span>
+      {!noStars && <Stars value={star} onChange={setStar} />}
       <button type="button" className="mk-btn ok" disabled={busy} onClick={() => onApprove(star)}>Duyệt</button>
       <button type="button" className="mk-btn bad" disabled={busy} onClick={onReturn}>Trả lại sửa</button>
     </>
@@ -42,7 +50,7 @@ export function PostButtons({ busy, link, setLink, onPost }) {
 /* detail = chi tiết việc đã đăng (có post, submissions kèm review) */
 export function ResultBox({ detail }) {
   const { post, submissions } = detail
-  const stars = submissions.reduce((a, v) => (v.review && v.review.stars) || a, 0)
+  const stars = starsOf(detail)
   const returns = submissions.filter(v => v.review && v.review.decision === 'returned').length
   return (
     <div className="mk-box">
@@ -50,7 +58,7 @@ export function ResultBox({ detail }) {
       <div className="mk-kpis" style={{ margin: 0 }}>
         <div><small>Reach</small><b>—</b></div>
         <div><small>Tương tác</small><b>—</b></div>
-        <div><small>Duyệt</small><b>{'★'.repeat(stars)}</b><span>{returns ? `sửa ${returns} lần` : 'duyệt lần đầu'}</span></div>
+        <div><small>Duyệt</small><b>{'★'.repeat(stars) || '—'}</b>{stars > 0 && <span>{returns ? `sửa ${returns} lần` : 'duyệt lần đầu'}</span>}</div>
       </div>
       <p className="mk-small mk-muted" style={{ margin: '8px 0 0' }}>
         Đăng {dm(new Date(post.at))} · <a className="mk-post-link" href={safeUrl_(post.url)} target="_blank" rel="noopener noreferrer">{post.url}</a>.
