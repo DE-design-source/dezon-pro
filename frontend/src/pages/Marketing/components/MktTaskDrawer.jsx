@@ -1,6 +1,6 @@
-/* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt và thông tin việc (sửa tại chỗ).
+/* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt và thông tin việc (lead sửa tại chỗ).
    task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
-   lead = được giao / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh khi ngăn đã đóng. Bố cục giữ theo bản mẫu, không đổi. */
+   lead = được giao / sửa / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh khi ngăn đã đóng. Bố cục giữ theo bản mẫu, không đổi. */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
@@ -99,7 +99,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
       </div>
       {asking && <AskClose asking={asking} onKeep={onKeep} onDrop={onDrop} />}
       <input
-        className="mk-ti" type="text" aria-label="Tên task" maxLength={300} value={edit.val('title')}
+        className="mk-ti" type="text" aria-label="Tên task" maxLength={300} readOnly={!lead} value={edit.val('title')}
         onChange={e => edit.type('title', e.target.value)} onBlur={() => edit.commit('title')}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
       />
@@ -148,7 +148,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
         </div>
         <div className="mk-dr-col">
           <MktTaskFields
-            task={task} edit={edit} pages={pages} types={types} pointsOf={pointsOf}
+            task={task} edit={edit} locked={!lead} pages={pages} types={types} pointsOf={pointsOf}
             people={people} onLoadPeople={loadPeople} onSoon={onSoon}
           />
           {detail && <TimerBox detail={detail} username={username} />}

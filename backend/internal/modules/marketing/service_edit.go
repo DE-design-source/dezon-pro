@@ -11,10 +11,10 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// EditTask: sửa việc, ai xem được tab đều sửa được (không cần là lead hay người của việc). body = khoá muốn đổi (như CreateTask, thiếu khoá
+// EditTask: lead sửa thông tin việc, ở mọi trạng thái. body = khoá muốn đổi (như CreateTask, thiếu khoá
 // = giữ nguyên) + updatedAt của bản đang thấy; việc đã đổi sau đó -> 409, không ghi gì. -> chi tiết việc.
 func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowView(ctx, a); err != nil {
+	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được sửa thông tin việc"); err != nil {
 		return nil, err
 	}
 	id, err := taskID(ctx, rawID)

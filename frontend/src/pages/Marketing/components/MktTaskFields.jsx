@@ -1,4 +1,4 @@
-/* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Ai xem được tab đều sửa được (lib/useTaskEdit). */
+/* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Lead sửa tại chỗ (lib/useTaskEdit), người khác chỉ xem. */
 import DatePicker from '../../../components/ui/DatePicker'
 import { FLEX, TEAMN } from '../lib/mktEngine'
 import { avatarOf } from '../lib/taskModel'
@@ -7,8 +7,8 @@ import { Avatar } from './MktCommon'
 /* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
 const withCurrent = (members, current) => [...members, ...current.filter(p => p && p.id && !members.some(m => m.id === p.id))]
 
-/* people = {list, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
-export default function MktTaskFields({ task, edit, pages, types, pointsOf, people, onLoadPeople, onSoon }) {
+/* locked: chỉ xem; people = {list, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
+export default function MktTaskFields({ task, edit, locked, pages, types, pointsOf, people, onLoadPeople, onSoon }) {
   const { val, save, type, commit } = edit
   const who = val('assignees')
   const toggle = (id, on) => {
@@ -21,6 +21,7 @@ export default function MktTaskFields({ task, edit, pages, types, pointsOf, peop
   const team = TEAMN[(pages.find(p => p.id === val('page')) || {}).team]
   return (
     <div className="mk-meta">
+      <fieldset className="mk-meta-fs" disabled={locked}>
       <span>Page</span>
       <select aria-label="Page" value={val('page')} onChange={e => save({ page: e.target.value })}>
         {pages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -76,9 +77,10 @@ export default function MktTaskFields({ task, edit, pages, types, pointsOf, peop
       </div>
       <span>Người giao</span>
       <div className="mk-row" style={{ gap: 6 }}><Avatar id={by.id} staff={[by]} /> {by.name}</div>
+      </fieldset>
       <span>Mô tả</span>
       <textarea
-        rows={3} maxLength={5000} aria-label="Mô tả" value={val('description')}
+        rows={3} maxLength={5000} aria-label="Mô tả" readOnly={locked} value={val('description')}
         onChange={e => type('description', e.target.value)} onBlur={() => commit('description')}
       />
     </div>

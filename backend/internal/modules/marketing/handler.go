@@ -32,7 +32,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktGetTask", Method: "GET", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Chi tiết 1 việc -> object việc + {sessions, submissions, canWork}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditTask", Method: "PATCH", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
-		Summary: "Sửa việc, ai xem được tab đều sửa được; chỉ đổi khoá được gửi -> chi tiết việc",
+		Summary: "Lead sửa thông tin việc; chỉ đổi khoá được gửi -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
 			{Name: "title", In: "body", Desc: "Các khoá title, page, type, assignees, deadline, contentBy, publishDate, publishTime, description như khi tạo"},

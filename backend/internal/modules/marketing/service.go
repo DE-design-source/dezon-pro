@@ -3,7 +3,7 @@
 // duyệt / đăng bài (0112).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
-// Sửa việc: ai xem được tab.
+// Sửa việc: chỉ lead.
 package marketing
 
 import (

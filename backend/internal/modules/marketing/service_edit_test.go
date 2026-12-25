@@ -18,10 +18,10 @@ func patch(r *fakeRepo, kv ...any) *omap.Map {
 	return b
 }
 
-// Nhân viên không phải lead, không phải người của việc vẫn sửa được; khoá không gửi giữ nguyên; bản cũ 409.
+// Lead sửa được việc của người khác; khoá không gửi giữ nguyên; bản cũ 409.
 func TestSuaViec(t *testing.T) {
 	s, repo, now := workSvc(t)
-	s.access = fakeAccess{uidQS: {"view"}}
+	s.access = fakeAccess{uidQS: {"view", "create"}}
 	qs, ctx := as(uidQS, "qs", "staff", "c1")
 	b := patch(repo, "title", " Tên mới ", "publishDate", "2027-01-02", "publishTime", "08:00", "status", "posted", "createdBy", uidQS)
 	*now = now.Add(time.Minute)
@@ -46,6 +46,7 @@ func TestSuaNguoi(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	my, ctx := as(uidMy, "my", "staff", "c1")
 	vu, ctxV := as(uidVu, "vu", "subadmin", "c1")
+	lead, ctxL := as(uidLead, "lead", "staff", "c1")
 	for _, err := range []error{
 		func() error { _, e := s.StartTask(ctx, my, "1"); return e }(),
 		func() error { _, e := s.StartTask(ctxV, vu, "1"); return e }(),
@@ -59,10 +60,10 @@ func TestSuaNguoi(t *testing.T) {
 			u.Set("active", false)
 		}
 	}
-	if _, err := s.EditTask(ctxV, vu, "1", patch(repo, "assignees", []any{uidLead}, "contentBy", uidMy)); status(err) != 400 {
+	if _, err := s.EditTask(ctxL, lead, "1", patch(repo, "assignees", []any{uidLead}, "contentBy", uidMy)); status(err) != 400 {
 		t.Errorf("người đã khoá không được thêm vai mới: %v", err)
 	}
-	r, err := s.EditTask(ctxV, vu, "1", patch(repo, "assignees", []any{uidMy, uidLead}, "contentBy", uidVu))
+	r, err := s.EditTask(ctxL, lead, "1", patch(repo, "assignees", []any{uidMy, uidLead}, "contentBy", uidVu))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +74,12 @@ func TestSuaNguoi(t *testing.T) {
 	if ids != "my lead " || r.Val("contentBy").(*omap.Map).Val("id") != uidVu || len(repo.open(1, uidMy)) != 1 || len(repo.open(1, uidVu)) != 1 {
 		t.Errorf("đổi người: %s, %s", ids, str(t, r))
 	}
-	if r, err = s.EditTask(ctxV, vu, "1", patch(repo, "contentBy", "")); err != nil || r.Val("contentBy") != nil || len(repo.open(1, uidVu)) != 0 || len(repo.open(1, uidMy)) != 1 {
+	if r, err = s.EditTask(ctxL, lead, "1", patch(repo, "contentBy", "")); err != nil || r.Val("contentBy") != nil || len(repo.open(1, uidVu)) != 0 || len(repo.open(1, uidMy)) != 1 {
 		t.Errorf("Vũ rời việc: %v %s", err, str(t, r))
 	}
 	// tài khoản đã xoá: dòng người làm giữ tên cũ
 	repo.people[0].Set("tai_khoan_id", nil)
-	if r, err = s.EditTask(ctxV, vu, "1", patch(repo, "assignees", []any{uidVu})); err != nil || len(r.Val("assignees").([]any)) != 2 {
+	if r, err = s.EditTask(ctxL, lead, "1", patch(repo, "assignees", []any{uidVu})); err != nil || len(r.Val("assignees").([]any)) != 2 {
 		t.Errorf("tài khoản đã xoá: %v %s", err, str(t, r))
 	}
 }
@@ -86,7 +87,7 @@ func TestSuaNguoi(t *testing.T) {
 func TestSuaBiTuChoi(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	before := str(t, []any{repo.tasks[0], repo.people[0], repo.people[1]})
-	my, ctx := as(uidMy, "my", "staff", "c1")
+	lead, ctx := as(uidLead, "lead", "staff", "c1")
 	for name, c := range map[string]struct {
 		b    *omap.Map
 		want int
@@ -96,19 +97,22 @@ func TestSuaBiTuChoi(t *testing.T) {
 		"người phòng khác": {patch(repo, "assignees", []any{uidQS}), 400}, "giờ không có ngày": {patch(repo, "publishTime", "09:00"), 400},
 		"deadline trống": {patch(repo, "deadline", ""), 400},
 	} {
-		if _, err := s.EditTask(ctx, my, "1", c.b); status(err) != c.want {
+		if _, err := s.EditTask(ctx, lead, "1", c.b); status(err) != c.want {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := s.EditTask(ctx, my, "99", patch(repo)); status(err) != 404 {
+	if _, err := s.EditTask(ctx, lead, "99", patch(repo)); status(err) != 404 {
 		t.Errorf("việc không có: %v", err)
 	}
 	if _, err := s.EditTask(context.Background(), nil, "1", patch(repo)); status(err) != 401 {
 		t.Errorf("chưa đăng nhập: %v", err)
 	}
-	qs, ctxQ := as(uidQS, "qs", "staff", "c1")
-	if _, err := s.EditTask(ctxQ, qs, "1", patch(repo, "title", "x")); status(err) != 403 {
-		t.Errorf("không xem được tab: %v", err)
+	s.access = fakeAccess{uidLead: {"view", "create"}, uidMy: {"view"}, uidVu: {"create"}}
+	for name, u := range map[string]string{"người làm": uidMy, "có Tạo mà không có Xem": uidVu, "không xem được tab": uidQS} {
+		who, ctxU := as(u, "x", "staff", "c1")
+		if _, err := s.EditTask(ctxU, who, "1", patch(repo, "title", "x")); status(err) != 403 {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 	if got := str(t, []any{repo.tasks[0], repo.people[0], repo.people[1]}); got != before {
 		t.Errorf("bị từ chối mà vẫn ghi:\n%s\n%s", before, got)

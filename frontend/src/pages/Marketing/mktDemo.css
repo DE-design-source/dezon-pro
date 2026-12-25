@@ -823,6 +823,11 @@ html[data-theme="dark"] .mk-page {
   background: var(--mk-card);
 }
 
+.mk-dr .mk-ti:read-only {
+  border-color: transparent;
+  background: transparent;
+}
+
 .mk-meta {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
@@ -832,7 +837,16 @@ html[data-theme="dark"] .mk-page {
   font-size: 13.5px;
 }
 
-.mk-meta > span {
+.mk-meta-fs {
+  display: contents;
+}
+
+.mk-meta-fs:disabled :where(select, input, label, button) {
+  cursor: default;
+}
+
+.mk-meta > span,
+.mk-meta-fs > span {
   color: var(--mk-mute);
 }
 

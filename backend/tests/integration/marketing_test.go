@@ -384,7 +384,7 @@ func TestMarketingLamViec_DB(t *testing.T) {
 		t.Errorf("mất quyền xem mà vẫn ghi: %s -> %s", before, got)
 	}
 
-	// Sửa việc: người ngoài việc, không phải lead cũng sửa được; bản cũ 409; công ty B 404; bỏ Vũ thì đồng hồ của Vũ dừng, của My chạy tiếp
+	// Sửa việc: chỉ lead (người của việc, người ngoài việc 403, việc không đổi); bản cũ 409; công ty B 404; bỏ Vũ thì đồng hồ của Vũ dừng, của My chạy tiếp
 	te := newTask("a_lead", my, vu)
 	must("POST", te+"/start", "a_my", "")
 	must("POST", te+"/start", "a_vu", "")
@@ -393,10 +393,19 @@ func TestMarketingLamViec_DB(t *testing.T) {
 	if code, _, raw := call("PATCH", te, "b_lead", patch(`"title":"của B"`)); code != 404 {
 		t.Errorf("B sửa việc của A: %d %s", code, raw)
 	}
-	if code, _, raw := call("PATCH", te, "a_ngoai", patch(`"assignees":["`+bLead+`"]`)); code != 400 {
+	if code, _, raw := call("PATCH", te, "a_lead", patch(`"assignees":["`+bLead+`"]`)); code != 400 {
 		t.Errorf("giao cho người công ty B: %d %s", code, raw)
 	}
-	ed := must("PATCH", te, "a_ngoai", patch(`"title":"ZZ đã sửa","assignees":["`+my+`"],"contentBy":"`+my+`","publishDate":"2027-01-02","publishTime":"08:00"`))
+	unedited := one(`select title || updated_at::text from marketing_tasks where id = $1`, strings.TrimPrefix(te, "/tasks/"))
+	for tok, want := range map[string]int{"a_my": 403, "a_vu": 403, "a_ngoai": 403, "": 401} {
+		if code, _, raw := call("PATCH", te, tok, patch(`"title":"không được"`)); code != want {
+			t.Errorf("%q sửa việc: %d %s", tok, code, raw)
+		}
+	}
+	if got := one(`select title || updated_at::text from marketing_tasks where id = $1`, strings.TrimPrefix(te, "/tasks/")); got != unedited {
+		t.Errorf("bị từ chối mà việc đổi: %s -> %s", unedited, got)
+	}
+	ed := must("PATCH", te, "a_lead", patch(`"title":"ZZ đã sửa","assignees":["`+my+`"],"contentBy":"`+my+`","publishDate":"2027-01-02","publishTime":"08:00"`))
 	if ed.Val("title") != "ZZ đã sửa" || ed.Val("deadline") != "2026-12-30" || ed.Val("publishTime") != "08:00" || ed.Val("status") != "doing" ||
 		len(jsval.AsArray(ed.Val("assignees"))) != 1 || jsval.AsMap(ed.Val("contentBy")).Val("id") != my || open(my) != "1" || open(vu) != "0" {
 		t.Errorf("sửa: %v, My %s, Vũ %s", ed, open(my), open(vu))
@@ -406,7 +415,7 @@ func TestMarketingLamViec_DB(t *testing.T) {
 	}
 	old = jsval.Str(ed.Val("updatedAt"))
 	if got := together(6, func(i int) int {
-		code, _, _ := call("PATCH", te, "a_my", patch(`"title":"ZZ `+strconv.Itoa(i)+`"`))
+		code, _, _ := call("PATCH", te, "a_lead", patch(`"title":"ZZ `+strconv.Itoa(i)+`"`))
 		return code
 	}); got[200] != 1 || got[409] != 5 {
 		t.Errorf("sửa song song: %v", got)
