@@ -31,6 +31,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktGetTask", Method: "GET", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Chi tiết 1 việc -> object việc + {sessions, submissions, canWork}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditTask", Method: "PATCH", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
+		Summary: "Sửa việc, ai xem được tab đều sửa được; chỉ đổi khoá được gửi -> chi tiết việc",
+		Fields: []rpc.GoField{
+			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
+			{Name: "title", In: "body", Desc: "Các khoá title, page, type, assignees, deadline, contentBy, publishDate, publishTime, description như khi tạo"},
+		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktStartTask", Method: "POST", Path: "/marketing/tasks/:id/start", Perm: rpc.Login, Tag: tag,
 		Summary: "Người của việc bắt đầu / tiếp tục bấm giờ (việc khác đang chạy tự tạm dừng) -> chi tiết việc"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPauseTask", Method: "POST", Path: "/marketing/tasks/:id/pause", Perm: rpc.Login, Tag: tag,
@@ -44,7 +50,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "note", In: "body", Desc: "Ghi chú cho lead (tối đa 1000 ký tự)"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
-		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc (chỉ lead) -> {members: [{id, username, name}]}"})
+		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
 }
 
 // RegisterRoutes: REST /api/v1/marketing, khớp từng GoRoute ở trên.
@@ -65,6 +71,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.GET("/tasks/:id", func(c *gin.Context) {
 		r, err := s.GetTask(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.PATCH("/tasks/:id", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.EditTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.POST("/tasks/:id/start", func(c *gin.Context) {

@@ -1,7 +1,7 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc).
-// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab.
+// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Sửa việc: ai xem được tab.
 package marketing
 
 import (
@@ -184,9 +184,9 @@ func byID(us []*omap.Map) map[string]*omap.Map {
 	return out
 }
 
-// Members: {members: [{id, username, name}]} - tài khoản giao việc được: đang hoạt động, cùng công ty, phòng Marketing. Chỉ lead.
+// Members: {members: [{id, username, name}]} - tài khoản giao việc được: đang hoạt động, cùng công ty, phòng Marketing. Ai xem được tab.
 func (s *Service) Members(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a); err != nil {
+	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
 	}
 	out := []any{}

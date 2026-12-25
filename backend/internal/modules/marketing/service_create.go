@@ -37,6 +37,31 @@ func parseTask(b *omap.Map) (*taskInput, error) {
 	if b == nil {
 		b = omap.New()
 	}
+	row, err := parseFields(b)
+	if err != nil {
+		return nil, err
+	}
+	in := &taskInput{row: row.Set("trang_thai", "todo")}
+	if in.assignees, err = assigneeIDs(b.Val("assignees")); err != nil {
+		return nil, err
+	}
+	if in.content, err = contentID(b); err != nil {
+		return nil, err
+	}
+	return in, nil
+}
+
+// contentID: mã người viết content trong b ("" = không cần), chưa kiểm có giao được không.
+func contentID(b *omap.Map) (string, error) {
+	c, ok := text(b, "contentBy")
+	if !ok || (c != "" && !reUUID.MatchString(c)) {
+		return "", apperr.BadRequest(msgBadContent)
+	}
+	return strings.ToLower(c), nil
+}
+
+// parseFields: các trường của việc trừ người và trạng thái -> dòng để ghi. Dùng chung cho tạo và sửa.
+func parseFields(b *omap.Map) (*omap.Map, error) {
 	title, ok := text(b, "title")
 	if !ok || title == "" {
 		return nil, apperr.BadRequest("Thiếu tên việc")
@@ -52,19 +77,10 @@ func parseTask(b *omap.Map) (*taskInput, error) {
 	if !hasType(ty) {
 		return nil, apperr.BadRequest("Loại việc không hợp lệ")
 	}
-	in := &taskInput{}
-	var err error
-	if in.assignees, err = assigneeIDs(b.Val("assignees")); err != nil {
-		return nil, err
-	}
 	deadline, _ := text(b, "deadline")
 	if !validDay(deadline) {
 		return nil, apperr.BadRequest("Deadline không hợp lệ")
 	}
-	if in.content, ok = text(b, "contentBy"); !ok || (in.content != "" && !reUUID.MatchString(in.content)) {
-		return nil, apperr.BadRequest(msgBadContent)
-	}
-	in.content = strings.ToLower(in.content)
 	pubDay, okD := text(b, "publishDate")
 	pubTime, okT := text(b, "publishTime")
 	if !okD || !okT || (pubDay != "" && !validDay(pubDay)) || (pubTime != "" && (pubDay == "" || !reHHMM.MatchString(pubTime))) {
@@ -81,9 +97,7 @@ func parseTask(b *omap.Map) (*taskInput, error) {
 	if pubDay != "" {
 		day = pubDay
 	}
-	in.row = omap.Of("tieu_de", title, "trang", pg, "loai", ty, "trang_thai", "todo", "han", deadline,
-		"ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc)
-	return in, nil
+	return omap.Of("tieu_de", title, "trang", pg, "loai", ty, "han", deadline, "ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc), nil
 }
 
 // assigneeIDs: mảng id tài khoản -> bỏ trùng, giữ thứ tự; 1 đến 20 người.

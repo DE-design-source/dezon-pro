@@ -110,7 +110,7 @@ func TestMarketingGiaoViec_DB(t *testing.T) {
 			t.Errorf("%q tạo việc: %d %s, muốn %d", tok, code, raw, want)
 		}
 	}
-	for tok, want := range map[string]int{"a_my": 403, "a_cu": 403, "": 401} {
+	for tok, want := range map[string]int{"a_my": 200, "a_cu": 200, "": 401} {
 		if code, _, raw := call("GET", "/members", tok, ""); code != want {
 			t.Errorf("%q xem người: %d %s", tok, code, raw)
 		}
@@ -372,6 +372,35 @@ func TestMarketingLamViec_DB(t *testing.T) {
 	if got := rows(); got != before {
 		t.Errorf("mất quyền xem mà vẫn ghi: %s -> %s", before, got)
 	}
+
+	// Sửa việc: người ngoài việc, không phải lead cũng sửa được; bản cũ 409; công ty B 404; bỏ Vũ thì đồng hồ của Vũ dừng, của My chạy tiếp
+	te := newTask("a_lead", my, vu)
+	must("POST", te+"/start", "a_my", "")
+	must("POST", te+"/start", "a_vu", "")
+	old := jsval.Str(must("GET", te, "a_ngoai", "").Val("updatedAt"))
+	patch := func(kv string) string { return `{"updatedAt":"` + old + `",` + kv + `}` }
+	if code, _, raw := call("PATCH", te, "b_lead", patch(`"title":"của B"`)); code != 404 {
+		t.Errorf("B sửa việc của A: %d %s", code, raw)
+	}
+	if code, _, raw := call("PATCH", te, "a_ngoai", patch(`"assignees":["`+bLead+`"]`)); code != 400 {
+		t.Errorf("giao cho người công ty B: %d %s", code, raw)
+	}
+	ed := must("PATCH", te, "a_ngoai", patch(`"title":"ZZ đã sửa","assignees":["`+my+`"],"contentBy":"`+my+`","publishDate":"2027-01-02","publishTime":"08:00"`))
+	if ed.Val("title") != "ZZ đã sửa" || ed.Val("deadline") != "2026-12-30" || ed.Val("publishTime") != "08:00" || ed.Val("status") != "doing" ||
+		len(jsval.AsArray(ed.Val("assignees"))) != 1 || jsval.AsMap(ed.Val("contentBy")).Val("id") != my || open(my) != "1" || open(vu) != "0" {
+		t.Errorf("sửa: %v, My %s, Vũ %s", ed, open(my), open(vu))
+	}
+	if code, _, raw := call("PATCH", te, "a_lead", patch(`"title":"bản cũ"`)); code != 409 {
+		t.Errorf("sửa từ bản cũ: %d %s", code, raw)
+	}
+	old = jsval.Str(ed.Val("updatedAt"))
+	if got := together(6, func(i int) int {
+		code, _, _ := call("PATCH", te, "a_my", patch(`"title":"ZZ `+strconv.Itoa(i)+`"`))
+		return code
+	}); got[200] != 1 || got[409] != 5 {
+		t.Errorf("sửa song song: %v", got)
+	}
+	must("POST", te+"/pause", "a_my", "")
 
 	// My đang chạy giờ ở A thì chuyển sang B: bắt đầu việc của B được, lượt ở A đóng
 	must("POST", t2+"/start", "a_my", "")

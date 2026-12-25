@@ -2,6 +2,7 @@ package marketing
 
 import (
 	"context"
+	"slices"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -29,6 +30,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions []*omap.Map
+	lastPerson                                  float64
 }
 
 func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
@@ -57,7 +59,15 @@ func (r *fakeRepo) InsertTask(_ context.Context, row *omap.Map) (*omap.Map, erro
 }
 
 func (r *fakeRepo) InsertPeople(_ context.Context, rows []*omap.Map) error {
-	r.people = append(r.people, rows...)
+	for _, x := range rows {
+		r.lastPerson++
+		r.people = append(r.people, x.Clone().Set("id", r.lastPerson))
+	}
+	return nil
+}
+
+func (r *fakeRepo) RemovePeople(_ context.Context, ids []any) error {
+	r.people = pick(r.people, func(x *omap.Map) bool { return !slices.Contains(ids, x.Val("id")) })
 	return nil
 }
 

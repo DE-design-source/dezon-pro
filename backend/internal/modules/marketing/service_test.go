@@ -53,17 +53,20 @@ func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 	}
 }
 
-// Không phải lead: không tạo được, không xem được danh sách người, kho không có dòng nào.
+// Không phải lead: không tạo được, kho không có dòng nào. Danh sách người (để sửa người làm): ai xem được tab, người khác 403.
 func TestChiLeadDuocTao(t *testing.T) {
 	s, repo := newSvc()
-	for _, c := range []struct{ uid, u, role string }{
-		{uidMy, "my", "staff"}, {uidVu, "vu", "subadmin"}, {uidQS, "qs", "staff"}, {uidKhoa, "tao-khong-xem", "staff"},
+	for _, c := range []struct {
+		uid, u, role string
+		members      int
+	}{
+		{uidMy, "my", "staff", 0}, {uidVu, "vu", "subadmin", 0}, {uidQS, "qs", "staff", 403}, {uidKhoa, "tao-khong-xem", "staff", 403},
 	} {
 		a, ctx := as(c.uid, c.u, c.role, "c1")
 		if _, err := s.CreateTask(ctx, a, body()); status(err) != 403 {
 			t.Errorf("%s tạo việc: %v", c.u, err)
 		}
-		if _, err := s.Members(ctx, a); status(err) != 403 {
+		if _, err := s.Members(ctx, a); status(err) != c.members {
 			t.Errorf("%s xem người: %v", c.u, err)
 		}
 	}

@@ -25,11 +25,13 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
   }))
 
 /* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate, running};
-   canCreate = lead, running = việc tôi đang bấm giờ. Người giao việc được + tạo việc: chỉ lead, máy chủ kiểm lại. */
+   canCreate = lead (chỉ lead tạo việc, máy chủ kiểm lại), running = việc tôi đang bấm giờ. */
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
 /* Chi tiết việc = việc + {sessions, submissions, canWork}; kind: start / pause / submit (body {lastVersion, items, caption, note}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
+/* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
+export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
 export const pauseRunning = id => workMktTask(id, 'pause')

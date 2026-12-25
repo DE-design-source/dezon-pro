@@ -68,8 +68,10 @@ export default function Marketing() {
   const [, setTick] = useState(0)
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState(null)
-  const [askClose, setAskClose] = useState(false)   // đang soạn sản phẩm dở mà đóng ngăn chi tiết
-  const draftDirty = useRef(false)
+  const [askClose, setAskClose] = useState('')   // đóng ngăn chi tiết khi còn phần chưa lưu: 'nop' = sản phẩm đang soạn, 'sua' = thông tin việc
+  const dirty = useRef({})
+  const openRef = useRef(null)
+  openRef.current = openId
 
   useEffect(() => { saveMktState(state) }, [state])
   useEffect(() => {
@@ -158,11 +160,19 @@ export default function Marketing() {
   const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
   const canCreate = canTasks && !!box.data && box.data.canCreate
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
-  const taskBox = useMktTask(openTask ? openTask.id : null, box.changed)
+  const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed)
   const running = (canTasks && box.data && box.data.running) || null
   const runTask = running && box.data.tasks.find(t => t.id === running.taskId)
-  const dropTask = () => { draftDirty.current = false; setAskClose(false); setOpenId(null) }
-  const closeTask = () => { if (draftDirty.current) setAskClose(true); else dropTask() }
+  const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(null) }
+  const closeTask = async () => {
+    if (dirty.current.nop) { setAskClose('nop'); return }
+    // chữ đang gõ lưu khi rời ô: rời ô rồi chờ lưu xong, quá 3 giây thì hỏi
+    if (document.activeElement && document.activeElement.closest('.mk-dr')) document.activeElement.blur()
+    if (dirty.current.sua) await Promise.race([taskBox.settled(), new Promise(r => setTimeout(r, 3000))])
+    if (openRef.current !== openId) return
+    if (dirty.current.sua) setAskClose('sua')
+    else dropTask()
+  }
   const denied = MAIN_TABS.map(t => t.id).filter(id => !tabOk(id))
   const noTab = acc.ready && denied.length === MAIN_TABS.length && !tabs.some(t => t.custom && !t.hidden)
   const show = id => panel === id && tabOk(id)
@@ -180,13 +190,14 @@ export default function Marketing() {
     const onKey = e => {
       if (e.key !== 'Escape') return
       if (addingTab) { setAddingTab(false); setNewTabName(''); return }
-      if (creating) return
-      if (askClose) setAskClose(false)
+      // lịch đang mở thì Esc chỉ đóng lịch
+      if (creating || document.querySelector('.mk-dr .dp-pop')) return
+      if (askClose) setAskClose('')
       else closeTask()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [addingTab, creating, askClose])
+  })
 
   /* ---- Chuyển tab / chỉnh sửa menu ---- */
   function goToTab(name) {
@@ -408,13 +419,13 @@ export default function Marketing() {
         box={taskBox}
         pages={(box.data && box.data.pages) || []}
         types={(box.data && box.data.types) || []}
-        points={openTask ? K(state, openTask.type) : 0}
+        pointsOf={t => K(state, t)}
         username={myId.slice(2)}
         running={running}
         asking={askClose}
-        onDirty={v => { draftDirty.current = v; if (!v) setAskClose(false) }}
+        onDirty={(k, v) => { dirty.current[k] = v; if (!v) setAskClose(a => (a === k ? '' : a)) }}
         onClose={closeTask}
-        onKeep={() => setAskClose(false)}
+        onKeep={() => setAskClose('')}
         onDrop={dropTask}
       />
       {creating && canCreate && (

@@ -15,6 +15,8 @@ type Repository interface {
 	People(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
 	InsertTask(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	InsertPeople(ctx context.Context, rows []*omap.Map) error
+	// RemovePeople: xoá dòng người theo id dòng.
+	RemovePeople(ctx context.Context, ids []any) error
 	// GetTask: 1 việc, nil = không có trong công ty; lock = khoá dòng tới hết transaction.
 	GetTask(ctx context.Context, id float64, lock bool) (*omap.Map, error)
 	UpdateTask(ctx context.Context, id float64, patch *omap.Map) error

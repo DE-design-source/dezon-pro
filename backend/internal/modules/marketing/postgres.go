@@ -26,16 +26,20 @@ func (r *pgRepo) Tasks(ctx context.Context, limit int) ([]*omap.Map, error) {
 	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Order: "han.desc,id.desc", Limit: limit})
 }
 
+func inIDs(col string, ids []any) string {
+	out := make([]string, len(ids))
+	for i, x := range ids {
+		out[i] = jsval.Str(x)
+	}
+	return col + "=in.(" + strings.Join(out, ",") + ")"
+}
+
 func (r *pgRepo) People(ctx context.Context, taskIDs []any) ([]*omap.Map, error) {
 	if len(taskIDs) == 0 {
 		return []*omap.Map{}, nil
 	}
-	ids := make([]string, len(taskIDs))
-	for i, x := range taskIDs {
-		ids[i] = jsval.Str(x)
-	}
 	return r.db.Select(ctx, tblMember, database.SelectOpt{Select: peopleCols,
-		Filter: "cong_viec_id=in.(" + strings.Join(ids, ",") + ")", Order: "id.asc"})
+		Filter: inIDs("cong_viec_id", taskIDs), Order: "id.asc"})
 }
 
 func (r *pgRepo) InsertTask(ctx context.Context, row *omap.Map) (*omap.Map, error) {
@@ -48,6 +52,11 @@ func (r *pgRepo) InsertTask(ctx context.Context, row *omap.Map) (*omap.Map, erro
 
 func (r *pgRepo) InsertPeople(ctx context.Context, rows []*omap.Map) error {
 	_, err := r.db.Insert(ctx, tblMember, rows)
+	return err
+}
+
+func (r *pgRepo) RemovePeople(ctx context.Context, ids []any) error {
+	_, err := r.db.Remove(ctx, tblMember, inIDs("id", ids))
 	return err
 }
 

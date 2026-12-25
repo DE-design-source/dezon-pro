@@ -1,0 +1,88 @@
+/* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Ai xem được tab đều sửa được (lib/useTaskEdit). */
+import { useEffect, useState } from 'react'
+import DatePicker from '../../../components/ui/DatePicker'
+import { isAbort } from '../../QS/api/http'
+import { listMktMembers } from '../api'
+import { avatarOf } from '../lib/taskModel'
+import { Avatar } from './MktCommon'
+
+/* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
+const withCurrent = (members, current) => [...members, ...current.filter(p => p && p.id && !members.some(m => m.id === p.id))]
+
+export default function MktTaskFields({ task, edit, pages, types, pointsOf }) {
+  const [people, setPeople] = useState({ list: [], error: '' })
+  const loadPeople = signal => listMktMembers(signal).then(
+    list => setPeople({ list, error: '' }),
+    e => { if (!isAbort(e)) setPeople({ list: [], error: e.message || 'lỗi không rõ' }) },
+  )
+  useEffect(() => {
+    const ctl = new AbortController()
+    loadPeople(ctl.signal)
+    return () => ctl.abort()
+  }, [])
+
+  const { val, save, type, commit } = edit
+  const who = val('assignees')
+  const toggle = (id, on) => {
+    const next = on ? [...who, id] : who.filter(x => x !== id)
+    if (next.length) save({ assignees: next })
+    else edit.setErr('Chọn ít nhất 1 người thực hiện')
+  }
+  const by = avatarOf({ id: task.createdBy, name: task.createdByName })
+  const typeName = t => `${t.name}${pointsOf(t.id) ? ` · ${pointsOf(t.id)} điểm` : ''}`
+  return (
+    <div className="mk-meta">
+      <span>Page</span>
+      <select aria-label="Page" value={val('page')} onChange={e => save({ page: e.target.value })}>
+        {pages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <span>Loại</span>
+      <select aria-label="Loại" value={val('type')} onChange={e => save({ type: e.target.value })}>
+        {types.map(t => <option key={t.id} value={t.id}>{typeName(t)}</option>)}
+      </select>
+      <span>Người thực hiện</span>
+      <div className="mk-chips">
+        {withCurrent(people.list, task.assignees).map(p => (
+          <label key={p.id}>
+            <input type="checkbox" checked={who.includes(p.id)} onChange={e => toggle(p.id, e.target.checked)} />
+            {p.name}
+          </label>
+        ))}
+        {task.assignees.filter(p => !p.id).map(p => <label key={p.name}><input type="checkbox" checked disabled readOnly />{p.name}</label>)}
+        {people.error && (
+          <span className="mk-small" role="alert">
+            <span className="mk-late">Không tải được danh sách người: {people.error}</span>{' '}
+            <button type="button" className="mk-btn sm" onClick={() => loadPeople()}>Thử lại</button>
+          </span>
+        )}
+      </div>
+      <span>Content</span>
+      <select aria-label="Content" value={val('contentBy')} onChange={e => save({ contentBy: e.target.value })}>
+        {withCurrent(people.list, [task.contentBy]).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <option value="">{task.contentBy && !task.contentBy.id ? task.contentBy.name : 'Không cần content'}</option>
+      </select>
+      <span>Deadline gửi duyệt</span>
+      <DatePicker value={val('deadline')} ariaLabel="Deadline gửi duyệt" onChange={v => { if (v && v !== val('deadline')) save({ deadline: v }) }} />
+      <span>Lịch đăng</span>
+      <div className="mk-row">
+        <div className="mk-dp-wrap">
+          <DatePicker
+            value={val('publishDate')} clearable ariaLabel="Ngày đăng"
+            onChange={v => save({ publishDate: v || '', publishTime: v ? val('publishTime') || '19:30' : '' })}
+          />
+        </div>
+        <input
+          type="time" aria-label="Giờ đăng" disabled={!val('publishDate')} value={val('publishTime')}
+          onChange={e => type('publishTime', e.target.value)} onBlur={() => commit('publishTime')}
+        />
+      </div>
+      <span>Người giao</span>
+      <div className="mk-row" style={{ gap: 6 }}><Avatar id={by.id} staff={[by]} /> {by.name}</div>
+      <span>Mô tả</span>
+      <textarea
+        rows={3} maxLength={5000} aria-label="Mô tả" value={val('description')}
+        onChange={e => type('description', e.target.value)} onBlur={() => commit('description')}
+      />
+    </div>
+  )
+}
