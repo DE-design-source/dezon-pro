@@ -24,8 +24,12 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
     return { id: 'u:' + String(s.username).toLowerCase(), username: s.username, name, ab: abOf(name), pos: adm ? 'Admin' : 'Nhân viên', role: adm ? 'head' : 'prod', acc: s.role }
   }))
 
-/* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate};
-   canCreate = lead. Người giao việc được + tạo việc: chỉ lead, máy chủ kiểm lại. */
+/* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate, running};
+   canCreate = lead, running = việc tôi đang bấm giờ. Người giao việc được + tạo việc: chỉ lead, máy chủ kiểm lại. */
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
+/* Chi tiết việc = việc + {sessions, submissions, canWork}; kind: start / pause / submit (body {lastVersion, items, caption, note}) */
+export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
+export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
+export const pauseRunning = id => workMktTask(id, 'pause')

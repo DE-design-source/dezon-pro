@@ -113,6 +113,14 @@ func assigneeIDs(v any) ([]string, error) {
 	return out, nil
 }
 
+// actorName: tên hiện của người đang thao tác. Super "xem như" công ty khác không có trong users của công ty đó -> tên đăng nhập.
+func actorName(a *actor.Actor, users map[string]*omap.Map) string {
+	if me := users[jsval.Str(a.UID)]; me != nil {
+		return displayName(me)
+	}
+	return a.U
+}
+
 // CreateTask: lead giao việc mới (trạng thái Cần làm) -> object việc như ListTasks. Người tạo, công ty lấy từ phiên đăng nhập.
 func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowLead(ctx, a); err != nil {
@@ -151,11 +159,7 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 				return err
 			}
 		}
-		// super "xem như" công ty khác không có trong users của công ty đó: ghi theo tên đăng nhập
-		uid, name := jsval.Str(a.UID), a.U
-		if me := users[uid]; me != nil {
-			name = displayName(me)
-		}
+		uid, name := jsval.Str(a.UID), actorName(a, users)
 		var by any
 		if uid != "" {
 			by = uid

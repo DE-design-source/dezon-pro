@@ -11,14 +11,16 @@ import { readViewAs } from '../QS/api/http'
 import { isMktAdmin, listMktAccounts } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import {
-  PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
+  K, PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
+import { useMktTask } from './lib/useMktTask'
 import MktTasksTab from './components/MktTasksTab'
 import MktPerfTab from './components/MktPerfTab'
 import MktCostTab from './components/MktCostTab'
 import MktStaffTab from './components/MktStaffTab'
 import MktTaskDrawer from './components/MktTaskDrawer'
+import { NowBar } from './components/MktTimer'
 import { CreateTaskDialog } from './components/MktModals'
 
 /* Nhớ tab đang mở trong phiên (sessionStorage 'mk-nav-shell'), giữ nguyên cấu trúc cũ của Marketing.jsx */
@@ -66,6 +68,8 @@ export default function Marketing() {
   const [, setTick] = useState(0)
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState(null)
+  const [askClose, setAskClose] = useState(false)   // đang soạn sản phẩm dở mà đóng ngăn chi tiết
+  const draftDirty = useRef(false)
 
   useEffect(() => { saveMktState(state) }, [state])
   useEffect(() => {
@@ -154,6 +158,11 @@ export default function Marketing() {
   const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
   const canCreate = canTasks && !!box.data && box.data.canCreate
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
+  const taskBox = useMktTask(openTask ? openTask.id : null, box.changed)
+  const running = (canTasks && box.data && box.data.running) || null
+  const runTask = running && box.data.tasks.find(t => t.id === running.taskId)
+  const dropTask = () => { draftDirty.current = false; setAskClose(false); setOpenId(null) }
+  const closeTask = () => { if (draftDirty.current) setAskClose(true); else dropTask() }
   const denied = MAIN_TABS.map(t => t.id).filter(id => !tabOk(id))
   const noTab = acc.ready && denied.length === MAIN_TABS.length && !tabs.some(t => t.custom && !t.hidden)
   const show = id => panel === id && tabOk(id)
@@ -171,11 +180,13 @@ export default function Marketing() {
     const onKey = e => {
       if (e.key !== 'Escape') return
       if (addingTab) { setAddingTab(false); setNewTabName(''); return }
-      if (!creating) setOpenId(null)
+      if (creating) return
+      if (askClose) setAskClose(false)
+      else closeTask()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [addingTab, creating])
+  }, [addingTab, creating, askClose])
 
   /* ---- Chuyển tab / chỉnh sửa menu ---- */
   function goToTab(name) {
@@ -225,7 +236,7 @@ export default function Marketing() {
   const patchUi = patch => setState(prev => ({ ...prev, ui: { ...prev.ui, ...patch } }))
   const handleCreated = task => {
     const page = box.data.pages.find(p => p.id === task.page)
-    box.added(task)
+    box.changed(task)
     setCreating(false)
     if (tabOk('tasks')) setPanel('tasks')
     patchUi({ tab: 'tasks', taskList: page ? page.team : 'mine', fp: '', q: '' })
@@ -331,6 +342,8 @@ export default function Marketing() {
         </button>
       </div>
 
+      {show('tasks') && runTask && <NowBar key={runTask.id} running={running} title={runTask.title} onOpen={setOpenId} onPaused={box.changed} />}
+
       {/* {inArtifactTab && (
         <div className="mk-note">
           <span>
@@ -353,6 +366,8 @@ export default function Marketing() {
             ui={state.ui}
             username={String(state.ui.me || '').startsWith('u:') ? state.ui.me.slice(2) : myId.slice(2)}
             needCompany={needCompany}
+            accessError={acct && !acc.ready ? acc.error : ''}
+            onRetryAccess={acc.reload}
             onPatchUi={patchUi}
             onOpenTask={setOpenId}
             onCreate={() => setCreating(true)}
@@ -387,8 +402,21 @@ export default function Marketing() {
       </div>
 
       {/* ---------- Ngăn chi tiết, hộp Tạo task ---------- */}
-      <div className={`mk-backdrop${openTask ? ' on' : ''}`} onClick={() => setOpenId(null)} />
-      <MktTaskDrawer task={openTask} pages={(box.data && box.data.pages) || []} types={(box.data && box.data.types) || []} onClose={() => setOpenId(null)} />
+      <div className={`mk-backdrop${openTask ? ' on' : ''}`} onClick={closeTask} />
+      <MktTaskDrawer
+        task={openTask}
+        box={taskBox}
+        pages={(box.data && box.data.pages) || []}
+        types={(box.data && box.data.types) || []}
+        points={openTask ? K(state, openTask.type) : 0}
+        username={myId.slice(2)}
+        running={running}
+        asking={askClose}
+        onDirty={v => { draftDirty.current = v; if (!v) setAskClose(false) }}
+        onClose={closeTask}
+        onKeep={() => setAskClose(false)}
+        onDrop={dropTask}
+      />
       {creating && canCreate && (
         <CreateTaskDialog pages={box.data.pages} types={box.data.types} onClose={() => setCreating(false)} onCreated={handleCreated} />
       )}

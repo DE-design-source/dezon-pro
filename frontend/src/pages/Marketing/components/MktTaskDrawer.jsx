@@ -1,19 +1,37 @@
-/* Ngăn chi tiết task (chỉ xem): các bước trạng thái, mô tả, page, loại, người làm, content, deadline, lịch đăng, người tạo */
-import { DOW, FLOW, ST, TEAMN, dm, hm, parseDate } from '../lib/mktEngine'
-import { isLate, peopleOf } from '../lib/taskModel'
+/* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt, mô tả và thông tin việc.
+   task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask).
+   Tên và các trường ở cột phải là ô khoá: việc chưa sửa được sau khi tạo */
+import { useEffect, useRef } from 'react'
+import { fmtDate } from '../../QS/lib/format'
+import { FLOW, ST, TEAMN } from '../lib/mktEngine'
+import { avatarOf } from '../lib/taskModel'
 import { Avatar } from './MktCommon'
+import MktSubmit from './MktSubmit'
+import { TimerBox, TimerButtons } from './MktTimer'
 
-const day = iso => `${DOW[parseDate(iso).getDay()]} ${dm(iso)}/${iso.slice(0, 4)}`
-
-function Person({ task, person }) {
-  const list = peopleOf(task)
-  const p = list.find(x => x.id === (person.id || 'x:' + person.name))
-  return <span className="mk-who"><Avatar id={p.id} staff={list} /> {person.name}</span>
+function Person({ person }) {
+  const p = avatarOf(person)
+  return <span className="mk-who"><Avatar id={p.id} staff={[p]} /> {p.name}</span>
 }
 
-export default function MktTaskDrawer({ task, pages, types, onClose }) {
-  if (!task) return <aside className="mk-dr" aria-label="Chi tiết task" />
+/* Đang soạn dở mà đóng: hỏi lại, cuộn tới để thấy dù đang ở cuối ngăn */
+function AskClose({ onKeep, onDrop }) {
+  const ref = useRef(null)
+  useEffect(() => { ref.current.scrollIntoView({ block: 'nearest' }); ref.current.querySelector('button').focus() }, [])
+  return (
+    <div ref={ref} className="mk-row" role="alert" style={{ marginTop: 12 }}>
+      <span>Bỏ sản phẩm đang soạn, chưa nộp?</span>
+      <button type="button" className="mk-btn sm" onClick={onKeep}>Soạn tiếp</button>
+      <button type="button" className="mk-btn sm bad" onClick={onDrop}>Bỏ và đóng</button>
+    </div>
+  )
+}
 
+export default function MktTaskDrawer({ task: row, box, pages, types, points, username, running, asking, onDirty, onClose, onKeep, onDrop }) {
+  if (!row) return <aside className="mk-dr" aria-label="Chi tiết task" />
+
+  const detail = box.data
+  const task = detail || row
   const page = pages.find(p => p.id === task.page) || { name: task.page }
   const type = types.find(t => t.id === task.type) || { name: task.type }
   const cur = FLOW.indexOf(task.status === 'fix' ? 'doing' : task.status)
@@ -25,7 +43,8 @@ export default function MktTaskDrawer({ task, pages, types, onClose }) {
         <span className="mk-sp" />
         <button type="button" className="mk-btn sm" onClick={onClose}>Đóng</button>
       </div>
-      <h2 className="mk-dr-t">{task.title}</h2>
+      {asking && <AskClose onKeep={onKeep} onDrop={onDrop} />}
+      <input className="mk-ti" type="text" aria-label="Tên task" disabled value={task.title} />
 
       <div className="mk-steps">
         {FLOW.map((s, i) => {
@@ -34,32 +53,47 @@ export default function MktTaskDrawer({ task, pages, types, onClose }) {
         })}
       </div>
 
+      {detail && <TimerButtons key={`gio-${row.id}`} detail={detail} username={username} otherRunning={!!running && running.taskId !== row.id} onAct={box.act} />}
       <div className="mk-dr-cols">
         <div className="mk-dr-col">
-          <div className="mk-box">
-            <h3>Mô tả / brief</h3>
-            {task.description
-              ? <p className="mk-desc">{task.description}</p>
-              : <p className="mk-small mk-muted" style={{ margin: 0 }}>Chưa có mô tả.</p>}
-          </div>
+          {detail && <MktSubmit key={`nop-${row.id}`} detail={detail} onAct={box.act} onDirty={onDirty} />}
+          {!detail && !box.error && <div className="mk-box mk-muted" role="status">Đang tải giờ làm và sản phẩm…</div>}
+          {!detail && box.error && (
+            <div className="mk-box mk-row" role="alert">
+              <span className="mk-late">Không tải được giờ làm và sản phẩm: {box.error}</span>
+              <button type="button" className="mk-btn sm" onClick={() => box.reload(false)}>Thử lại</button>
+            </div>
+          )}
         </div>
         <div className="mk-dr-col">
           <div className="mk-meta">
             <span>Page</span>
-            <div>{page.name}</div>
+            <select disabled aria-label="Page"><option>{page.name}</option></select>
             <span>Loại</span>
-            <div>{type.name}</div>
-            <span>Người làm</span>
-            <div className="mk-row">{task.assignees.map(p => <Person key={p.id || p.name} task={task} person={p} />)}</div>
+            <select disabled aria-label="Loại"><option>{type.name}{points ? ` · ${points} điểm` : ''}</option></select>
+            <span>Người thực hiện</span>
+            <div className="mk-chips">
+              {task.assignees.map(p => <label key={p.id || p.name}><input type="checkbox" disabled checked readOnly />{p.name}</label>)}
+            </div>
             <span>Content</span>
-            <div>{task.contentBy ? <Person task={task} person={task.contentBy} /> : <span className="mk-muted">Không cần</span>}</div>
+            <div>{task.contentBy ? <Person person={task.contentBy} /> : '—'}</div>
             <span>Deadline gửi duyệt</span>
-            <div className={isLate(task) ? 'mk-late' : undefined}>{day(task.deadline)}{isLate(task) ? ' · trễ hạn' : ''}</div>
-            <span>Lịch đăng</span>
-            <div>{task.publishDate ? `${day(task.publishDate)}${task.publishTime ? ` · ${task.publishTime}` : ''}` : <span className="mk-muted">Chưa đặt</span>}</div>
-            <span>Người tạo</span>
-            <div>{task.createdByName} <span className="mk-small mk-muted">{dm(new Date(task.createdAt))} {hm(task.createdAt)}</span></div>
+            <input type="text" disabled aria-label="Deadline gửi duyệt" value={fmtDate(task.deadline)} />
+            {task.publishDate && (
+              <>
+                <span>Lịch đăng</span>
+                <div className="mk-row">
+                  <input type="text" disabled aria-label="Ngày đăng" value={fmtDate(task.publishDate)} />
+                  <input type="time" disabled aria-label="Giờ đăng" value={task.publishTime || ''} />
+                </div>
+              </>
+            )}
+            <span>Người giao</span>
+            <div><Person person={{ id: task.createdBy, name: task.createdByName }} /></div>
+            <span>Mô tả</span>
+            <textarea rows={3} disabled aria-label="Mô tả" value={task.description || ''} />
           </div>
+          {detail && <TimerBox detail={detail} username={username} />}
         </div>
       </div>
     </aside>

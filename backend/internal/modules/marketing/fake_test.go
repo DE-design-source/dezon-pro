@@ -28,7 +28,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
-	tasks, people, users []*omap.Map
+	tasks, people, users, sessions, submissions []*omap.Map
 }
 
 func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
@@ -58,6 +58,74 @@ func (r *fakeRepo) InsertTask(_ context.Context, row *omap.Map) (*omap.Map, erro
 
 func (r *fakeRepo) InsertPeople(_ context.Context, rows []*omap.Map) error {
 	r.people = append(r.people, rows...)
+	return nil
+}
+
+func pick(rows []*omap.Map, ok func(*omap.Map) bool) []*omap.Map {
+	out := []*omap.Map{}
+	for _, x := range rows {
+		if ok(x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func (r *fakeRepo) GetTask(_ context.Context, id float64, _ bool) (*omap.Map, error) {
+	return first(pick(r.tasks, func(x *omap.Map) bool { return x.Val("id") == id }), nil)
+}
+
+func (r *fakeRepo) UpdateTask(_ context.Context, id float64, patch *omap.Map) error {
+	for _, x := range pick(r.tasks, func(x *omap.Map) bool { return x.Val("id") == id }) {
+		for _, k := range patch.Keys() {
+			x.Set(k, patch.Val(k))
+		}
+	}
+	return nil
+}
+
+func (r *fakeRepo) Sessions(_ context.Context, taskID float64) ([]*omap.Map, error) {
+	return pick(r.sessions, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID }), nil
+}
+
+func (r *fakeRepo) InsertSession(_ context.Context, row *omap.Map) error {
+	r.sessions = append(r.sessions, row.Clone().Set("ket_thuc", nil))
+	return nil
+}
+
+// open: lượt đang chạy theo việc (0 = mọi việc) và tài khoản ("" = mọi người).
+func (r *fakeRepo) open(taskID float64, uid string) []*omap.Map {
+	return pick(r.sessions, func(x *omap.Map) bool {
+		return x.Val("ket_thuc") == nil && (taskID == 0 || x.Val("cong_viec_id") == taskID) && (uid == "" || x.Val("tai_khoan_id") == uid)
+	})
+}
+
+func (r *fakeRepo) MyRunning(_ context.Context, uid string) (*omap.Map, error) {
+	return first(r.open(0, uid), nil)
+}
+func (r *fakeRepo) RunningOf(_ context.Context, uid string) (*omap.Map, error) {
+	return first(r.open(0, uid), nil)
+}
+func (r *fakeRepo) EndRunningOf(_ context.Context, uid, at string) error {
+	for _, x := range r.open(0, uid) {
+		x.Set("ket_thuc", at)
+	}
+	return nil
+}
+func (r *fakeRepo) LockRunningIn(context.Context, float64) error { return nil }
+func (r *fakeRepo) EndRunningIn(_ context.Context, taskID float64, uid, at string) error {
+	for _, x := range r.open(taskID, uid) {
+		x.Set("ket_thuc", at)
+	}
+	return nil
+}
+
+func (r *fakeRepo) Submissions(_ context.Context, taskID float64) ([]*omap.Map, error) {
+	return pick(r.submissions, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID }), nil
+}
+
+func (r *fakeRepo) InsertSubmission(_ context.Context, row *omap.Map) error {
+	r.submissions = append(r.submissions, row)
 	return nil
 }
 

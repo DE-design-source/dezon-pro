@@ -6,8 +6,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Repository: kho việc Marketing. Mọi lệnh chạy trong công ty đang làm việc (mk_cong_viec thuộc TenantTables, mk_cong_viec_nguoi lọc
-// công ty qua dòng cha). Tên bảng / cột theo code (tiếng Việt), db-map.json dịch sang tiếng Anh.
+// Repository: kho việc Marketing. Mọi lệnh chạy trong công ty đang làm việc (mk_cong_viec thuộc TenantTables, các bảng con lọc
+// công ty qua dòng cha), trừ RunningOf / EndRunningOf. Tên bảng / cột theo code (tiếng Việt), db-map.json dịch sang tiếng Anh.
 type Repository interface {
 	// Tasks: việc của công ty, deadline mới trước, tối đa limit.
 	Tasks(ctx context.Context, limit int) ([]*omap.Map, error)
@@ -15,6 +15,26 @@ type Repository interface {
 	People(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
 	InsertTask(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	InsertPeople(ctx context.Context, rows []*omap.Map) error
+	// GetTask: 1 việc, nil = không có trong công ty; lock = khoá dòng tới hết transaction.
+	GetTask(ctx context.Context, id float64, lock bool) (*omap.Map, error)
+	UpdateTask(ctx context.Context, id float64, patch *omap.Map) error
+
+	// Sessions: các lượt bấm giờ của việc, cũ trước.
+	Sessions(ctx context.Context, taskID float64) ([]*omap.Map, error)
+	InsertSession(ctx context.Context, row *omap.Map) error
+	// MyRunning: lượt đang chạy của tài khoản trong công ty đang làm việc, nil = không có.
+	MyRunning(ctx context.Context, userID string) (*omap.Map, error)
+	// RunningOf: khoá và trả lượt đang chạy của tài khoản ở MỌI công ty (tài khoản vừa chuyển công ty vẫn dừng được giờ cũ).
+	RunningOf(ctx context.Context, userID string) (*omap.Map, error)
+	EndRunningOf(ctx context.Context, userID, at string) error
+	// LockRunningIn: khoá các lượt đang chạy của việc. EndRunningIn: đóng hết; userID khác "" = chỉ của tài khoản đó.
+	LockRunningIn(ctx context.Context, taskID float64) error
+	EndRunningIn(ctx context.Context, taskID float64, userID, at string) error
+
+	// Submissions: các bản nộp của việc, v1 trước.
+	Submissions(ctx context.Context, taskID float64) ([]*omap.Map, error)
+	InsertSubmission(ctx context.Context, row *omap.Map) error
+
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)
 }

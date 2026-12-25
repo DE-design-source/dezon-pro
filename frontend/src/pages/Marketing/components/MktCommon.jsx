@@ -3,8 +3,30 @@ import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { AB, RP, ST, avatarColorVar, dm, fmt, getRange, workdays } from '../lib/mktEngine'
 
+export function PlayIcon({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3 1.5v9l7.5-4.5z" fill="currentColor" />
+    </svg>
+  )
+}
 
+export function PauseIcon({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
+      <rect x="2.5" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor" />
+      <rect x="6.9" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor" />
+    </svg>
+  )
+}
 
+export function VideoPlayIcon({ size = 28 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  )
+}
 
 export function EyeIcon({ size = 14 }) {
   return (

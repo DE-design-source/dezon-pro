@@ -53,6 +53,7 @@ var TenantTables = map[string]bool{
 	"phan_quyen_chu": true, "quyen_ncc": true, "du_an_history": true, "kd_dang_ky_thau": true,
 	"lich_su_kien": true, "lich_khach_moi": true, "mod_cong_ty": true, "chia_se_dezon": true, "pham_vi_san_pham": true, "duyet_dezon": true,
 	"chi_dinh_ncc": true, "yeu_cau_ghi_danh": true, "mk_cong_viec": true, "mk_cong_viec_nguoi": true,
+	"mk_phien_lam": true, "mk_ban_nop": true,
 }
 
 // Config: cấu hình kết nối.

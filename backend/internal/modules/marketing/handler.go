@@ -15,7 +15,7 @@ const tag = "Marketing"
 // RegisterRPC: chỉ khai route REST "chỉ bản Go" (không có hàm /api/:fn). Quyền marketing/tasks kiểm trong service.
 func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktListTasks", Method: "GET", Path: "/marketing/tasks", Perm: rpc.Login, Tag: tag,
-		Summary: "Mọi việc Marketing của công ty, deadline mới trước -> {tasks: [...], pages, types, canCreate}"})
+		Summary: "Mọi việc Marketing của công ty, deadline mới trước -> {tasks: [...], pages, types, canCreate, running}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktCreateTask", Method: "POST", Path: "/marketing/tasks", Perm: rpc.Login, Tag: tag,
 		Summary: "Lead giao việc mới cho thành viên phòng Marketing -> object việc",
 		Fields: []rpc.GoField{
@@ -28,6 +28,20 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "publishDate", In: "body", Desc: "Ngày đăng dự kiến YYYY-MM-DD"},
 			{Name: "publishTime", In: "body", Desc: "Giờ đăng HH:MM (phải có ngày đăng)"},
 			{Name: "description", In: "body", Desc: "Mô tả / brief (tối đa 5000 ký tự)"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktGetTask", Method: "GET", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
+		Summary: "Chi tiết 1 việc -> object việc + {sessions, submissions, canWork}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktStartTask", Method: "POST", Path: "/marketing/tasks/:id/start", Perm: rpc.Login, Tag: tag,
+		Summary: "Người của việc bắt đầu / tiếp tục bấm giờ (việc khác đang chạy tự tạm dừng) -> chi tiết việc"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPauseTask", Method: "POST", Path: "/marketing/tasks/:id/pause", Perm: rpc.Login, Tag: tag,
+		Summary: "Người của việc tạm dừng giờ của mình -> chi tiết việc"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSubmitTask", Method: "POST", Path: "/marketing/tasks/:id/submit", Perm: rpc.Login, Tag: tag,
+		Summary: "Người của việc nộp sản phẩm để duyệt, dừng mọi đồng hồ của việc -> chi tiết việc",
+		Fields: []rpc.GoField{
+			{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà người gửi đang thấy (0 = chưa có); lệch -> 409"},
+			{Name: "items", In: "body", Type: "array", Desc: "Tối đa 20 mục {kind: file / link, name, url, size}; file: url /files/... của POST /upload/file"},
+			{Name: "caption", In: "body", Desc: "Nội dung bài (tối đa 10000 ký tự). Phải có ít nhất 1 file, link hoặc caption"},
+			{Name: "note", In: "body", Desc: "Ghi chú cho lead (tối đa 1000 ký tự)"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc (chỉ lead) -> {members: [{id, username, name}]}"})
@@ -47,6 +61,27 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.CreateTask(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/tasks/:id", func(c *gin.Context) {
+		r, err := s.GetTask(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/start", func(c *gin.Context) {
+		r, err := s.StartTask(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/pause", func(c *gin.Context) {
+		r, err := s.PauseTask(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/submit", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SubmitTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.GET("/members", func(c *gin.Context) {

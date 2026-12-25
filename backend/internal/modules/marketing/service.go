@@ -1,6 +1,7 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
-// Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110).
+// Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc).
+// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab.
 package marketing
 
 import (
@@ -112,12 +113,14 @@ func needCompany(ctx context.Context, a *actor.Actor) error {
 	return apperr.Forbidden("Tài khoản chưa gắn với công ty nào")
 }
 
-// ListTasks: {tasks, pages, types, canCreate} - mọi việc của công ty đang làm việc, deadline mới trước.
+// ListTasks: {tasks, pages, types, canCreate, running} - mọi việc của công ty đang làm việc, deadline mới trước;
+// running = {taskId, startedAt} việc a đang bấm giờ, không có thì null.
 func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
 	}
 	tasks, canCreate := []any{}, false
+	var running any
 	if scoped(ctx) {
 		var err error
 		if canCreate, err = s.isLead(ctx, a); err != nil {
@@ -130,8 +133,17 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 		if tasks, err = s.tasksOut(ctx, rows); err != nil {
 			return nil, err
 		}
+		if uid := jsval.Str(a.UID); uid != "" {
+			run, err := s.repo.MyRunning(ctx, uid)
+			if err != nil {
+				return nil, err
+			}
+			if run != nil {
+				running = omap.Of("taskId", run.Val("cong_viec_id"), "startedAt", jsval.Str(run.Val("bat_dau")))
+			}
+		}
 	}
-	return omap.Of("tasks", tasks, "pages", pagesOut(), "types", typesOut(), "canCreate", canCreate), nil
+	return omap.Of("tasks", tasks, "pages", pagesOut(), "types", typesOut(), "canCreate", canCreate, "running", running), nil
 }
 
 func (s *Service) tasksOut(ctx context.Context, rows []*omap.Map) ([]any, error) {

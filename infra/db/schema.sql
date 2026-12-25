@@ -7533,6 +7533,191 @@ ALTER TABLE public.marketing_task_members ALTER COLUMN id ADD GENERATED ALWAYS A
 
 
 --
+-- Name: marketing_task_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_task_sessions (
+    id bigint NOT NULL,
+    task_id bigint NOT NULL,
+    user_id uuid,
+    user_name text NOT NULL,
+    started_at timestamp with time zone NOT NULL,
+    ended_at timestamp with time zone,
+    CONSTRAINT ck_marketing_task_sessions_ended_at CHECK (((ended_at IS NULL) OR (ended_at >= started_at))),
+    CONSTRAINT ck_marketing_task_sessions_user_name CHECK ((user_name <> ''::text))
+);
+
+
+--
+-- Name: TABLE marketing_task_sessions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_task_sessions IS 'Working time of a marketing task: one row per start-pause interval of one person. Company = company of the parent task.';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.task_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.task_id IS 'Parent task (marketing_tasks.id); deleting the task deletes its sessions.';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.user_id IS 'Account that worked (users.id); NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.user_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.user_name IS 'Display name snapshot when the session started, kept after the account is deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.started_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.started_at IS 'When the person pressed start (server time).';
+
+
+--
+-- Name: COLUMN marketing_task_sessions.ended_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_sessions.ended_at IS 'When the session ended (pause, another task started, or the task was submitted); NULL while running.';
+
+
+--
+-- Name: marketing_task_sessions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_task_sessions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_task_sessions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: marketing_task_submissions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_task_submissions (
+    id bigint NOT NULL,
+    task_id bigint NOT NULL,
+    version_no integer NOT NULL,
+    caption text DEFAULT ''::text NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    attachments jsonb DEFAULT '[]'::jsonb NOT NULL,
+    submitted_by uuid,
+    submitted_by_name text NOT NULL,
+    submitted_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_marketing_task_submissions_attachments CHECK ((jsonb_typeof(attachments) = 'array'::text)),
+    CONSTRAINT ck_marketing_task_submissions_caption CHECK ((char_length(caption) <= 10000)),
+    CONSTRAINT ck_marketing_task_submissions_note CHECK ((char_length(note) <= 1000)),
+    CONSTRAINT ck_marketing_task_submissions_submitted_by_name CHECK ((submitted_by_name <> ''::text)),
+    CONSTRAINT ck_marketing_task_submissions_version_no CHECK ((version_no >= 1))
+);
+
+
+--
+-- Name: TABLE marketing_task_submissions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_task_submissions IS 'Products submitted for approval of a marketing task, one immutable row per version. Company = company of the parent task.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.task_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.task_id IS 'Parent task (marketing_tasks.id); deleting the task deletes its submissions.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.version_no; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.version_no IS 'Version within the task: 1, 2, 3...';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.caption; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.caption IS 'Post text ('''' when none, at most 10000 characters).';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.note IS 'Note for the lead ('''' when none, at most 1000 characters).';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.attachments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.attachments IS 'Array read and written as a whole: [{kind: file | link, name, url, size (bytes or null)}], at most 20 items.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.submitted_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.submitted_by IS 'users.id of the person who submitted; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.submitted_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.submitted_by_name IS 'Display name snapshot of the person who submitted.';
+
+
+--
+-- Name: COLUMN marketing_task_submissions.submitted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_submissions.submitted_at IS 'When the version was submitted (server time).';
+
+
+--
+-- Name: marketing_task_submissions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_task_submissions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_task_submissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: marketing_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15238,6 +15423,22 @@ ALTER TABLE ONLY public.marketing_task_members
 
 
 --
+-- Name: marketing_task_sessions pk_marketing_task_sessions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_sessions
+    ADD CONSTRAINT pk_marketing_task_sessions PRIMARY KEY (id);
+
+
+--
+-- Name: marketing_task_submissions pk_marketing_task_submissions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_submissions
+    ADD CONSTRAINT pk_marketing_task_submissions PRIMARY KEY (id);
+
+
+--
 -- Name: marketing_tasks pk_marketing_tasks; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15894,6 +16095,14 @@ ALTER TABLE ONLY public.marketing_task_members
 
 
 --
+-- Name: marketing_task_submissions uq_marketing_task_submissions_task_id_version_no; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_submissions
+    ADD CONSTRAINT uq_marketing_task_submissions_task_id_version_no UNIQUE (task_id, version_no);
+
+
+--
 -- Name: platform_mod_companies uq_platform_mod_companies_user_id_company_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16541,6 +16750,27 @@ CREATE INDEX idx_marketing_task_members_user_id ON public.marketing_task_members
 
 
 --
+-- Name: idx_marketing_task_sessions_task_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_sessions_task_id ON public.marketing_task_sessions USING btree (task_id);
+
+
+--
+-- Name: idx_marketing_task_sessions_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_sessions_user_id ON public.marketing_task_sessions USING btree (user_id);
+
+
+--
+-- Name: idx_marketing_task_submissions_submitted_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_submissions_submitted_by ON public.marketing_task_submissions USING btree (submitted_by);
+
+
+--
 -- Name: idx_marketing_tasks_company_id_deadline; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16937,6 +17167,13 @@ CREATE UNIQUE INDEX uq_hr_employees_user_id ON public.hr_employees USING btree (
 --
 
 CREATE UNIQUE INDEX uq_marketing_task_members_content ON public.marketing_task_members USING btree (task_id) WHERE (member_role = 'content'::text);
+
+
+--
+-- Name: uq_marketing_task_sessions_running; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_marketing_task_sessions_running ON public.marketing_task_sessions USING btree (user_id) WHERE (ended_at IS NULL);
 
 
 --
@@ -17931,6 +18168,38 @@ ALTER TABLE ONLY public.marketing_task_members
 
 ALTER TABLE ONLY public.marketing_task_members
     ADD CONSTRAINT fk_marketing_task_members_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_task_sessions fk_marketing_task_sessions_task_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_sessions
+    ADD CONSTRAINT fk_marketing_task_sessions_task_id FOREIGN KEY (task_id) REFERENCES public.marketing_tasks(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_task_sessions fk_marketing_task_sessions_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_sessions
+    ADD CONSTRAINT fk_marketing_task_sessions_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_task_submissions fk_marketing_task_submissions_submitted_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_submissions
+    ADD CONSTRAINT fk_marketing_task_submissions_submitted_by FOREIGN KEY (submitted_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_task_submissions fk_marketing_task_submissions_task_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_submissions
+    ADD CONSTRAINT fk_marketing_task_submissions_task_id FOREIGN KEY (task_id) REFERENCES public.marketing_tasks(id) ON DELETE CASCADE;
 
 
 --

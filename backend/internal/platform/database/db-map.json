@@ -2053,5 +2053,40 @@
    "parent": "marketing_tasks",
    "key": "id"
   }
+ },
+ "mk_phien_lam": {
+  "table": "marketing_task_sessions",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "tai_khoan_id": "user_id",
+   "ten": "user_name",
+   "bat_dau": "started_at",
+   "ket_thuc": "ended_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_ban_nop": {
+  "table": "marketing_task_submissions",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "ban": "version_no",
+   "noi_dung": "caption",
+   "ghi_chu": "note",
+   "tep": "attachments",
+   "nguoi_nop": "submitted_by",
+   "ten_nguoi_nop": "submitted_by_name",
+   "ngay_nop": "submitted_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
  }
 }

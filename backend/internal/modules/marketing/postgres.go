@@ -10,8 +10,11 @@ import (
 )
 
 const (
-	taskCols   = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat"
-	peopleCols = "id,cong_viec_id,tai_khoan_id,ten,vai_tro"
+	taskCols    = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat"
+	peopleCols  = "id,cong_viec_id,tai_khoan_id,ten,vai_tro"
+	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
+	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop"
+	openOnly    = "ket_thuc=is.null"
 )
 
 type pgRepo struct{ db *database.DB }
@@ -45,6 +48,78 @@ func (r *pgRepo) InsertTask(ctx context.Context, row *omap.Map) (*omap.Map, erro
 
 func (r *pgRepo) InsertPeople(ctx context.Context, rows []*omap.Map) error {
 	_, err := r.db.Insert(ctx, tblMember, rows)
+	return err
+}
+
+func first(rows []*omap.Map, err error) (*omap.Map, error) {
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func (r *pgRepo) GetTask(ctx context.Context, id float64, lock bool) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: database.Eq("id", id), Limit: 1, Lock: lock}))
+}
+
+func (r *pgRepo) UpdateTask(ctx context.Context, id float64, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblTask, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) Sessions(ctx context.Context, taskID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols, Filter: database.Eq("cong_viec_id", taskID),
+		Order: "bat_dau.asc,id.asc"})
+}
+
+// InsertSession: tài khoản đã có lượt đang chạy (bấm cùng lúc ở hai nơi) -> errStale, do uq_marketing_task_sessions_running.
+func (r *pgRepo) InsertSession(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblSession, row)
+	if database.CodeOf(err) == "23505" {
+		return errStale
+	}
+	return err
+}
+
+func (r *pgRepo) MyRunning(ctx context.Context, userID string) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols,
+		Filter: database.Eq("tai_khoan_id", userID) + "&" + openOnly, Limit: 1}))
+}
+
+func (r *pgRepo) RunningOf(ctx context.Context, userID string) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols,
+		Filter: database.Eq("tai_khoan_id", userID) + "&" + openOnly, Limit: 1, Lock: true,
+		NoScope: true})) // chỉ dòng của chính tài khoản: mỗi người 1 lượt đang chạy, tính cả lượt còn mở ở công ty cũ
+}
+
+func (r *pgRepo) EndRunningOf(ctx context.Context, userID, at string) error {
+	_, err := r.db.Update(ctx, tblSession, database.Eq("tai_khoan_id", userID)+"&"+openOnly, omap.Of("ket_thuc", at),
+		database.Opt{NoScope: true}) // chỉ dòng của chính tài khoản, như RunningOf
+	return err
+}
+
+func (r *pgRepo) LockRunningIn(ctx context.Context, taskID float64) error {
+	_, err := r.db.Select(ctx, tblSession, database.SelectOpt{Select: "id", Filter: database.Eq("cong_viec_id", taskID) + "&" + openOnly,
+		Order: "id.asc", Lock: true})
+	return err
+}
+
+func (r *pgRepo) EndRunningIn(ctx context.Context, taskID float64, userID, at string) error {
+	filter := database.Eq("cong_viec_id", taskID) + "&" + openOnly
+	if userID != "" {
+		filter += "&" + database.Eq("tai_khoan_id", userID)
+	}
+	_, err := r.db.Update(ctx, tblSession, filter, omap.Of("ket_thuc", at))
+	return err
+}
+
+func (r *pgRepo) Submissions(ctx context.Context, taskID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblSubmission, database.SelectOpt{Select: submitCols, Filter: database.Eq("cong_viec_id", taskID),
+		Order: "ban.asc"})
+}
+
+func (r *pgRepo) InsertSubmission(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblSubmission, row)
 	return err
 }
 

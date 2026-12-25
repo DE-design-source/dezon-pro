@@ -6,18 +6,31 @@ const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const keyOf = p => p.id || 'x:' + p.name
 const FINISHED = ['approved', 'posted']
 
-/* Người làm + người viết content, mỗi người 1 lần, dạng Avatar cần {id, name, ab, c} */
+/* Người {id, username, name} -> dạng Avatar cần {id, name, ab, c} */
+export function avatarOf(p) {
+  const w = String(p.name || '').trim().split(/\s+/).filter(Boolean)
+  const ab = w.length > 1 ? w[w.length - 2][0] + w[w.length - 1][0] : (w[0] || '?').slice(0, 2)
+  const sum = [...keyOf(p)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 0)
+  return { id: keyOf(p), name: p.name, ab: ab.toUpperCase(), c: PAL[sum % PAL.length] }
+}
+
+/* Người làm + người viết content, mỗi người 1 lần */
 export function peopleOf(t) {
   const out = []
   ;[...t.assignees, t.contentBy].forEach(p => {
-    if (!p || out.some(x => x.id === keyOf(p))) return
-    const w = String(p.name || '').trim().split(/\s+/).filter(Boolean)
-    const ab = w.length > 1 ? w[w.length - 2][0] + w[w.length - 1][0] : (w[0] || '?').slice(0, 2)
-    const sum = [...keyOf(p)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 0)
-    out.push({ id: keyOf(p), name: p.name, ab: ab.toUpperCase(), c: PAL[sum % PAL.length] })
+    if (p && !out.some(x => x.id === keyOf(p))) out.push(avatarOf(p))
   })
   return out
 }
+
+/* Thời lượng: "45 phút", "2g05" */
+export const dur = ms => {
+  const m = Math.floor(ms / 6e4)
+  return m < 60 ? `${m} phút` : `${Math.floor(m / 60)}g${m % 60 ? String(m % 60).padStart(2, '0') : ''}`
+}
+export const fsz = b => (!b ? '' : b >= 1e6 ? (b / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB')
+/* Mục của bản nộp hiện kiểu gì: link, ảnh, video, file khác */
+export const itemKind = x => (x.kind === 'link' ? 'link' : /\.(png|jpe?g|webp|gif)$/i.test(x.name) ? 'img' : /\.(mp4|mov|m4v)$/i.test(x.name) ? 'video' : 'file')
 
 const isMine = (t, username) => !!username && [...t.assignees, t.contentBy].some(p => p && String(p.username).toLowerCase() === username)
 

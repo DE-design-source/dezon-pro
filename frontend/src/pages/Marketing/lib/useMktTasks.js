@@ -37,12 +37,12 @@ export function useMktTasks(scope) {
     }
   }, [load])
 
-  /* Việc vừa tạo: hiện ngay rồi tải lại ngầm để có cả việc của người khác */
-  const added = useCallback(task => {
+  /* Việc vừa tạo / vừa đổi: hiện ngay rồi tải lại ngầm để có cả việc của người khác */
+  const changed = useCallback(task => {
     setBox(b => (b.data && b.scope === scope ? { ...b, data: { ...b.data, tasks: [task, ...b.data.tasks.filter(t => t.id !== task.id)] } } : b))
     load(true)
   }, [scope, load])
 
   const cur = box.scope === scope ? box : NONE
-  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, added }
+  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, changed }
 }

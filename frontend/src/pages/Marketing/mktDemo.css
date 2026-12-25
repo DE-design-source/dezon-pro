@@ -497,6 +497,13 @@ html[data-theme="dark"] .mk-page {
   text-decoration: underline dotted;
 }
 
+.mk-now-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+
 .mk-dot {
   width: 9px;
   height: 9px;
@@ -797,18 +804,6 @@ html[data-theme="dark"] .mk-page {
 .mk-dr h2 {
   font-size: 18px;
   font-weight: 700;
-}
-
-.mk-dr .mk-dr-t {
-  margin: 8px 0 12px;
-  overflow-wrap: anywhere;
-}
-
-.mk-desc {
-  margin: 0;
-  font-size: 13.5px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .mk-who {

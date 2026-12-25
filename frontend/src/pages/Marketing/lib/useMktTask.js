@@ -1,0 +1,50 @@
+/* Chi tiết 1 việc đang mở (GET /marketing/tasks/:id): giờ làm, các bản nộp, được thao tác hay không. Tải lại ngầm khi quay về cửa sổ.
+   act(kind, body): bắt đầu / tạm dừng / nộp; kết quả thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo.
+   Kết quả về trễ (đổi việc, có lượt gọi mới hơn) bị bỏ. */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isAbort } from '../../QS/api/http'
+import { getMktTask, workMktTask } from '../api'
+
+const NONE = { data: null, error: '' }
+
+export function useMktTask(id, onChanged) {
+  const [box, setBox] = useState({ id: null, ...NONE })
+  const seq = useRef(0)
+  const cur = useRef(id)
+  cur.current = id
+
+  const load = useCallback(quiet => {
+    const my = ++seq.current
+    if (!id) return Promise.resolve()
+    if (!quiet) setBox({ id, ...NONE })
+    return getMktTask(id).then(data => {
+      if (my === seq.current) setBox({ id, data, error: '' })
+    }, e => {
+      if (my !== seq.current || isAbort(e)) return
+      setBox(b => (quiet && b.id === id && b.data && !e.forbidden && e.status !== 404 ? b : { id, data: null, error: e.message || 'Không tải được việc' }))
+    })
+  }, [id])
+
+  useEffect(() => {
+    load(false)
+    const onFocus = () => load(true)
+    window.addEventListener('focus', onFocus)
+    return () => { window.removeEventListener('focus', onFocus); seq.current++ }
+  }, [load])
+
+  const act = async (kind, body) => {
+    const my = ++seq.current
+    try {
+      const data = await workMktTask(id, kind, body)
+      if (cur.current === id) { seq.current++; setBox({ id, data, error: '' }) }
+      onChanged(data)
+    } catch (e) {
+      // bản đang xem đã cũ: tải lại để người dùng thấy thay đổi, câu báo do nơi gọi hiện
+      if (my === seq.current && cur.current === id) await load(true)
+      throw e
+    }
+  }
+
+  const now = box.id === id ? box : NONE
+  return { data: now.data, error: now.error, reload: load, act }
+}

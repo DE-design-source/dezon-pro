@@ -19,8 +19,10 @@ const (
 )
 
 const (
-	tblTask   = "mk_cong_viec"       // marketing_tasks (thuộc công ty)
-	tblMember = "mk_cong_viec_nguoi" // marketing_task_members (bảng con, công ty qua dòng cha)
+	tblTask       = "mk_cong_viec"       // marketing_tasks (thuộc công ty)
+	tblMember     = "mk_cong_viec_nguoi" // marketing_task_members (bảng con, công ty qua dòng cha)
+	tblSession    = "mk_phien_lam"       // marketing_task_sessions (bảng con): 1 lượt Bắt đầu -> Tạm dừng
+	tblSubmission = "mk_ban_nop"         // marketing_task_submissions (bảng con): 1 bản nộp duyệt
 
 	roleDoer    = "doer"
 	roleContent = "content"
@@ -29,6 +31,11 @@ const (
 	maxDesc      = 5000
 	maxAssignees = 20
 	maxTasks     = 2000
+	maxItems     = 20
+	maxItemName  = 200
+	maxURL       = 2000
+	maxCaption   = 10000
+	maxNote      = 1000
 	dayFmt       = "2006-01-02"
 )
 
@@ -48,6 +55,8 @@ var (
 
 	reHHMM = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	reUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	reID   = regexp.MustCompile(`^[1-9][0-9]{0,14}$`)
+	reLink = regexp.MustCompile(`(?i)^https?://[^\s/?#]+[^\s]*$`)
 	reMkt  = regexp.MustCompile(`(^|[^a-z])mkt([^a-z]|$)`)
 )
 
@@ -113,6 +122,19 @@ func memberOut(u *omap.Map) *omap.Map {
 	return omap.Of("id", jsval.Str(u.Val("id")), "username", jsval.Str(u.Val("username")), "name", displayName(u))
 }
 
+// personOut: người của việc / lượt giờ / bản nộp {id, username, name}. Tên theo tài khoản hiện tại (users), tài khoản đã xoá thì theo
+// tên đã lưu (id null).
+func personOut(id, savedName any, users map[string]*omap.Map) *omap.Map {
+	m := omap.Of("id", nil, "username", "", "name", jsval.Str(savedName))
+	if uid := jsval.Str(id); uid != "" {
+		m.Set("id", uid)
+		if u := users[uid]; u != nil {
+			return memberOut(u)
+		}
+	}
+	return m
+}
+
 // validDay: "YYYY-MM-DD" là ngày có thật.
 func validDay(s string) bool {
 	if len(s) != 10 {
@@ -125,18 +147,12 @@ func validDay(s string) bool {
 func runeLen(s string) int { return len([]rune(s)) }
 
 // taskOut: object việc trả ra client (thứ tự khoá cố định, xem API.md). people = các dòng người của việc; users = tài khoản còn trong
-// công ty theo id. Tên lấy theo tài khoản hiện tại, tài khoản đã xoá thì theo tên lưu lúc giao (id null).
+// công ty theo id.
 func taskOut(r *omap.Map, people []*omap.Map, users map[string]*omap.Map) *omap.Map {
 	assignees := []any{}
 	var content any
 	for _, p := range people {
-		m := omap.Of("id", nil, "username", "", "name", jsval.Str(p.Val("ten")))
-		if id := jsval.Str(p.Val("tai_khoan_id")); id != "" {
-			m.Set("id", id)
-			if u := users[id]; u != nil {
-				m = memberOut(u)
-			}
-		}
+		m := personOut(p.Val("tai_khoan_id"), p.Val("ten"), users)
 		if jsval.Str(p.Val("vai_tro")) == roleContent {
 			content = m
 		} else {

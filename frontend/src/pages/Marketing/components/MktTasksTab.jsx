@@ -14,8 +14,16 @@ function People({ task }) {
   return <AvatarStack ids={list.map(p => p.id)} staff={list} />
 }
 
-export default function MktTasksTab({ box, ui, username, needCompany, onPatchUi, onOpenTask, onCreate }) {
+export default function MktTasksTab({ box, ui, username, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onCreate }) {
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
+  if (accessError) {
+    return (
+      <div className="mk-card mk-empty" role="alert">
+        <p style={{ margin: '0 0 12px' }}>Không tải được phân quyền: {accessError}</p>
+        <button type="button" className="mk-btn" onClick={onRetryAccess}>Thử lại</button>
+      </div>
+    )
+  }
   if (box.status === 'loading') return <div className="mk-card mk-empty" role="status">Đang tải việc…</div>
   if (box.status === 'error') {
     return (

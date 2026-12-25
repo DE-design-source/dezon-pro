@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,5 +159,256 @@ func TestMarketingGiaoViec_DB(t *testing.T) {
 	}
 	if s, _ := omap.MarshalString(list("a_lead")[0]); !strings.Contains(s, `"assignees":[{"id":null,"username":"","name":"ZZ a_my"}]`) {
 		t.Errorf("sau khi xoá tài khoản: %s", s)
+	}
+}
+
+// Bấm giờ và nộp duyệt trên database THỬ qspro_gotest (đã migrate 0111), qua HTTP: mỗi người 1 đồng hồ kể cả khi bấm song song, nộp
+// song song chỉ được 1 bản, người ngoài việc / công ty khác bị từ chối và không ghi gì, tài khoản chuyển công ty vẫn bắt đầu việc mới,
+// xoá công ty thì giờ và bản nộp mất theo.
+func TestMarketingLamViec_DB(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("chưa đặt TEST_DATABASE_URL")
+	}
+	if !regexp.MustCompile(`/qspro_gotest(\?|$)`).MatchString(url) {
+		t.Fatal("TEST_DATABASE_URL phải trỏ tới database thử qspro_gotest")
+	}
+	dir := t.TempDir()
+	srv := server.New(&server.Deps{Cfg: &config.Config{DatabaseURL: url, StaticDir: dir, VendorDir: dir, AppVer: "it"}})
+	d := srv.Deps()
+	t.Cleanup(d.DB.Close)
+	bg := context.Background()
+	pool, err := d.DB.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sfx := strconv.FormatInt(time.Now().UnixNano(), 36)
+	one := func(sql string, args ...any) (v string) {
+		t.Helper()
+		if err := pool.QueryRow(bg, sql, args...).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	tokens := tokSessions{}
+	newCompany := func(key string) string {
+		id := one(`insert into companies (name, code) values ($1, $2) returning id::text`, "ZZ_mktw "+key, "zz_mktw_"+key+"_"+sfx)
+		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from companies where id = $1`, id) })
+		return id
+	}
+	newUser := func(company, key, grants string) string {
+		name := "zz_mktw_" + key + "_" + sfx
+		id := one(`insert into users (username, full_name, password_hash, role, company_id, permissions, department) values ($1, $2, 'x', 'staff', $3, '', 'Marketing') returning id::text`,
+			name, "ZZ "+key, company)
+		t.Cleanup(func() { _, _ = pool.Exec(bg, `delete from users where id = $1`, id) })
+		if _, err := pool.Exec(bg, `insert into access_grants (company_id, user_id, grants) values ($1, $2, $3::jsonb)`, company, id, grants); err != nil {
+			t.Fatal(err)
+		}
+		tokens[key] = &actor.Actor{UID: id, U: name, R: "staff", CT: company}
+		return id
+	}
+	const view, lead = `{"marketing":{"tasks":["view"]}}`, `{"marketing":{"tasks":["view","create"]}}`
+	ctA, ctB := newCompany("a"), newCompany("b")
+	newUser(ctA, "a_lead", lead)
+	my, vu := newUser(ctA, "a_my", view), newUser(ctA, "a_vu", view)
+	newUser(ctA, "a_ngoai", view)
+	bLead := newUser(ctB, "b_lead", lead)
+	d.Sessions.Set(tokens)
+
+	call := func(method, path, tok, body string) (int, *omap.Map, string) {
+		r := httptest.NewRequest(method, "/api/v1/marketing"+path, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if tok != "" {
+			r.Header.Set("Authorization", "Bearer "+tok)
+		}
+		w := httptest.NewRecorder()
+		srv.Engine().ServeHTTP(w, r)
+		v, _ := omap.Decode(w.Body.Bytes())
+		return w.Code, jsval.AsMap(jsval.AsMap(v).Val("result")), w.Body.String()
+	}
+	must := func(method, path, tok, body string) *omap.Map {
+		t.Helper()
+		code, r, raw := call(method, path, tok, body)
+		if code != 200 {
+			t.Fatalf("%s %s %s: %d %s", tok, method, path, code, raw)
+		}
+		return r
+	}
+	newTask := func(tok string, who ...string) string {
+		t.Helper()
+		return "/tasks/" + jsval.Str(must("POST", "/tasks", tok, `{"title":"ZZ việc","page":"decox","type":"post","assignees":["`+
+			strings.Join(who, `","`)+`"],"deadline":"2026-12-30"}`).Val("id"))
+	}
+	rows := func() string {
+		return one(`select (select count(*) from marketing_task_sessions s join marketing_tasks t on t.id = s.task_id where t.company_id in ($1, $2)) || '/' ||
+			(select count(*) from marketing_task_submissions s join marketing_tasks t on t.id = s.task_id where t.company_id in ($1, $2))`, ctA, ctB)
+	}
+	t1, t2 := newTask("a_lead", my, vu), newTask("a_lead", my)
+	nop := `{"lastVersion":0,"caption":"ZZ bài","items":[{"kind":"file","name":"a.png","url":"/files/docs/a.png","size":5}]}`
+
+	for tok, want := range map[string]int{"a_lead": 403, "a_ngoai": 403, "b_lead": 404, "": 401} {
+		for _, act := range []string{"/start", "/pause", "/submit"} {
+			body := ""
+			if act == "/submit" {
+				body = nop
+			}
+			if code, _, raw := call("POST", t1+act, tok, body); code != want {
+				t.Errorf("%q %s: %d %s, muốn %d", tok, act, code, raw, want)
+			}
+		}
+	}
+	if code, _, raw := call("GET", t1, "b_lead", ""); code != 404 {
+		t.Errorf("B xem việc của A: %d %s", code, raw)
+	}
+	if got := rows(); got != "0/0" {
+		t.Fatalf("bị từ chối mà có dòng: %s", got)
+	}
+
+	// Bắt đầu việc 1 rồi việc 2: việc 1 tự dừng; danh sách trả việc đang chạy
+	must("POST", t1+"/start", "a_vu", "")
+	if r := must("POST", t1+"/start", "a_my", ""); r.Val("status") != "doing" || len(jsval.AsArray(r.Val("sessions"))) != 2 {
+		t.Errorf("bắt đầu: %v", r)
+	}
+	must("POST", t2+"/start", "a_my", "")
+	run := jsval.AsMap(must("GET", "/tasks", "a_my", "").Val("running"))
+	if "/tasks/"+jsval.Str(run.Val("taskId")) != t2 {
+		t.Errorf("đang chạy: %v", run)
+	}
+	open := func(uid string) string {
+		return one(`select count(*)::text from marketing_task_sessions where user_id = $1 and ended_at is null`, uid)
+	}
+	if open(my) != "1" || open(vu) != "1" {
+		t.Errorf("đang chạy: My %s, Vũ %s", open(my), open(vu))
+	}
+	must("POST", t2+"/pause", "a_my", "")
+
+	// Song song: luôn còn đúng 1 lượt đang chạy, chỉ trả 200 hoặc 409
+	together := func(n int, fn func(i int) int) map[int]int {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		out := map[int]int{}
+		for i := 0; i < n; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				code := fn(i)
+				mu.Lock()
+				out[code]++
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		return out
+	}
+	for round := 0; round < 5; round++ {
+		got := together(8, func(i int) int {
+			code, _, _ := call("POST", []string{t1, t2}[i%2]+"/start", "a_my", "")
+			return code
+		})
+		if got[200] == 0 || got[200]+got[409] != 8 || open(my) != "1" {
+			t.Fatalf("bắt đầu song song: %v, đang chạy %s", got, open(my))
+		}
+	}
+
+	// Nộp song song: 1 bản; mọi đồng hồ của việc 1 dừng
+	must("POST", t1+"/start", "a_my", "")
+	got := together(6, func(i int) int {
+		code, _, _ := call("POST", t1+"/submit", []string{"a_my", "a_vu"}[i%2], nop)
+		return code
+	})
+	if got[200] != 1 || got[409] != 5 {
+		t.Errorf("nộp song song: %v", got)
+	}
+	r := must("GET", t1, "a_lead", "")
+	if r.Val("status") != "review" || r.Val("canWork") != false || open(my) != "0" || open(vu) != "0" {
+		t.Errorf("sau nộp: %v, My %s, Vũ %s", r, open(my), open(vu))
+	}
+	subs, _ := omap.MarshalString(r.Val("submissions"))
+	if !strings.HasPrefix(subs, `[{"version":1,"caption":"ZZ bài","note":"","items":[{"kind":"file","name":"a.png","url":"/files/docs/a.png","size":5}],"by":{"id":"`) {
+		t.Errorf("lead thấy: %s", subs)
+	}
+	if code, _, raw := call("POST", t1+"/start", "a_vu", ""); code != 409 {
+		t.Errorf("bắt đầu khi chờ duyệt: %d %s", code, raw)
+	}
+
+	// Nộp cùng lúc với bắt đầu / tạm dừng: đã Chờ duyệt thì không còn đồng hồ nào chạy
+	for round := 0; round < 5; round++ {
+		tx := newTask("a_lead", my, vu)
+		must("POST", tx+"/start", "a_my", "")
+		got := together(6, func(i int) int {
+			act, body := []string{"/start", "/pause", "/submit"}[i%3], ""
+			if i%3 == 2 {
+				body = nop
+			}
+			code, _, _ := call("POST", tx+act, []string{"a_my", "a_vu"}[i%2], body)
+			return code
+		})
+		r := must("GET", tx, "a_lead", "")
+		if got[200]+got[409] != 6 || r.Val("status") != "review" || len(jsval.AsArray(r.Val("submissions"))) != 1 || open(my) != "0" || open(vu) != "0" {
+			t.Fatalf("nộp cùng lúc bấm giờ: %v, My %s, Vũ %s, %v", got, open(my), open(vu), r)
+		}
+	}
+
+	// Được giao nhưng bị bỏ quyền xem tab: không xem, không bấm giờ, không nộp
+	grant := func(uid, g string) {
+		if _, err := pool.Exec(bg, `update access_grants set grants = $1::jsonb where user_id = $2`, g, uid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := rows()
+	grant(my, `{"marketing":{"ads":["view"]}}`)
+	for act, body := range map[string]string{"": "", "/start": "", "/pause": "", "/submit": nop} {
+		method := "POST"
+		if act == "" {
+			method = "GET"
+		}
+		if code, _, raw := call(method, t2+act, "a_my", body); code != 403 {
+			t.Errorf("mất quyền xem, %s %q: %d %s", method, act, code, raw)
+		}
+	}
+	grant(my, view)
+	if got := rows(); got != before {
+		t.Errorf("mất quyền xem mà vẫn ghi: %s -> %s", before, got)
+	}
+
+	// My đang chạy giờ ở A thì chuyển sang B: bắt đầu việc của B được, lượt ở A đóng
+	must("POST", t2+"/start", "a_my", "")
+	if _, err := pool.Exec(bg, `update users set company_id = $1 where id = $2`, ctB, my); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(bg, `update access_grants set company_id = $1 where user_id = $2`, ctB, my); err != nil {
+		t.Fatal(err)
+	}
+	tokens["a_my"].CT = ctB
+	t3 := newTask("b_lead", my, bLead)
+	if run := must("GET", "/tasks", "a_my", "").Val("running"); run != nil {
+		t.Errorf("ở B mà thấy lượt của A: %v", run)
+	}
+	must("POST", t3+"/start", "a_my", "")
+	if open(my) != "1" {
+		t.Errorf("sau khi chuyển công ty: %s lượt", open(my))
+	}
+
+	// Xoá tài khoản: giờ và bản nộp giữ tên cũ
+	if _, err := pool.Exec(bg, `delete from users where id = $1`, vu); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := omap.MarshalString(must("GET", t1, "a_lead", "").Val("sessions")); !strings.Contains(s, `{"id":null,"username":"","name":"ZZ a_vu"}`) {
+		t.Errorf("sau khi xoá tài khoản: %s", s)
+	}
+
+	// Xoá công ty: giờ, bản nộp mất theo
+	for _, id := range []string{ctA, ctB} {
+		if _, err := pool.Exec(bg, `delete from users where company_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(bg, `delete from companies where id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := rows(); got != "0/0" {
+		t.Errorf("còn dòng sau khi xoá công ty: %s", got)
 	}
 }
