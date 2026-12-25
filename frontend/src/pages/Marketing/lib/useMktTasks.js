@@ -1,5 +1,6 @@
 /* Việc Marketing của công ty đang làm việc: tải khi có quyền xem, tải lại ngầm khi quay về cửa sổ.
-   scope = tài khoản + công ty: đổi thì tải lại từ đầu, kết quả về trễ của công ty cũ bị bỏ. */
+   scope = tài khoản + công ty: đổi thì tải lại từ đầu, kết quả về trễ của công ty cũ bị bỏ.
+   reload(quiet) -> Promise {data} hoặc {error} của lượt tải mới nhất. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktTasks } from '../api'
@@ -9,21 +10,28 @@ const NONE = { status: 'loading', data: null, error: '', stale: '' }
 export function useMktTasks(scope) {
   const [box, setBox] = useState({ scope, ...NONE })
   const running = useRef(null)
+  const latest = useRef(null)   // lượt tải mới nhất: lượt bị thay thì chờ theo lượt này
 
   const load = useCallback(quiet => {
     if (running.current) running.current.abort()
-    if (!scope) return
+    if (!scope) return Promise.resolve({ error: '' })
     const ctl = new AbortController()
     running.current = ctl
     if (!quiet) setBox({ scope, ...NONE })
-    listMktTasks(ctl.signal).then(data => {
-      if (running.current === ctl) setBox({ scope, ...NONE, status: 'ready', data })
+    const p = listMktTasks(ctl.signal).then(data => {
+      if (running.current !== ctl) return running.current ? latest.current : { error: '' }
+      setBox({ scope, ...NONE, status: 'ready', data })
+      return { data }
     }, e => {
-      if (running.current !== ctl || isAbort(e)) return
+      if (running.current !== ctl) return running.current ? latest.current : { error: '' }
+      if (isAbort(e)) return { error: '' }
       const msg = e.message || 'Không tải được danh sách việc'
       // tải lại ngầm mà lỗi mạng: giữ dữ liệu đang xem và báo là dữ liệu cũ; mất quyền thì bỏ hẳn
       setBox(b => (quiet && b.data && b.scope === scope && !e.forbidden ? { ...b, stale: msg } : { scope, ...NONE, status: 'error', error: msg }))
+      return { error: msg }
     })
+    latest.current = p
+    return p
   }, [scope])
 
   useEffect(() => {

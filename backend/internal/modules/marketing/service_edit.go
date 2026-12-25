@@ -43,10 +43,17 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if err != nil {
 			return err
 		}
-		if err := s.editPeople(ctx, id, task.Val("id"), body); err != nil {
+		added, err := s.editPeople(ctx, id, task.Val("id"), body)
+		if err != nil {
 			return err
 		}
-		return s.repo.UpdateTask(ctx, id, row.Set("cap_nhat", s.nowISO()))
+		if err := s.repo.UpdateTask(ctx, id, row.Set("cap_nhat", s.nowISO())); err != nil {
+			return err
+		}
+		if len(added) > 0 {
+			s.notify(ctx, a, assigned(task.Val("id"), row, added))
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -71,19 +78,20 @@ func merged(task, body *omap.Map) *omap.Map {
 
 // editPeople: đổi người làm / người viết content khi body có khoá tương ứng. Người đang có trong việc thì giữ được dù đã khoá hay đổi phòng;
 // người mới phải giao được. Dòng của tài khoản đã xoá (không còn mã) giữ nguyên ở người làm. Ai rời hẳn việc thì đồng hồ ở việc này dừng.
-func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *omap.Map) error {
+// -> mã tài khoản trước đó chưa có trong việc.
+func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *omap.Map) ([]string, error) {
 	want := map[string][]string{}
 	if body.Has("assignees") {
 		ids, err := assigneeIDs(body.Val("assignees"))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		want[roleDoer] = ids
 	}
 	if body.Has("contentBy") {
 		c, err := contentID(body)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		want[roleContent] = []string{}
 		if c != "" {
@@ -91,15 +99,15 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 		}
 	}
 	if len(want) == 0 {
-		return nil
+		return nil, nil
 	}
 	people, err := s.repo.People(ctx, []any{rowID})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	us, err := s.repo.Users(ctx, true)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	users := byID(us)
 	var gone []any
@@ -117,6 +125,7 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 		left[uid] = true
 	}
 	var add []*omap.Map
+	var added []string
 	for _, r := range []struct{ role, msg string }{{roleDoer, msgBadAssignee}, {roleContent, msgBadContent}} {
 		for _, uid := range want[r.role] {
 			stays[uid] = true
@@ -125,34 +134,37 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 			}
 			u := users[uid]
 			if u == nil || !assignable(u) {
-				return apperr.BadRequest(r.msg)
+				return nil, apperr.BadRequest(r.msg)
+			}
+			if !isMember(people, uid) {
+				added = append(added, uid)
 			}
 			add = append(add, omap.Of("cong_viec_id", rowID, "tai_khoan_id", uid, "ten", displayName(u), "vai_tro", r.role))
 		}
 	}
 	if len(gone) > 0 {
 		if err := s.repo.RemovePeople(ctx, gone); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(add) > 0 {
 		if err := s.repo.InsertPeople(ctx, add); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(left) == 0 {
-		return nil
+		return added, nil
 	}
 	if err := s.repo.LockRunningIn(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
 	at := s.nowISO()
 	for uid := range left {
 		if uid != "" && !stays[uid] {
 			if err := s.repo.EndRunningIn(ctx, id, uid, at); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	return added, nil
 }

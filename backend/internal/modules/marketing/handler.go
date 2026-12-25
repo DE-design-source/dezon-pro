@@ -49,6 +49,8 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "caption", In: "body", Desc: "Nội dung bài (tối đa 10000 ký tự). Phải có ít nhất 1 file, link hoặc caption"},
 			{Name: "note", In: "body", Desc: "Ghi chú cho lead (tối đa 1000 ký tự)"},
 		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktContentDone", Method: "POST", Path: "/marketing/tasks/:id/content-done", Perm: rpc.Login, Tag: tag,
+		Summary: "Người viết content (không phải người làm) xong phần của mình: dừng giờ, báo người làm -> chi tiết việc"})
 	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà lead đang thấy (từ 1); lệch -> 409"}
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktApproveTask", Method: "POST", Path: "/marketing/tasks/:id/approve", Perm: rpc.Login, Tag: tag,
 		Summary: "Lead duyệt bản nộp mới nhất của việc Chờ duyệt -> chi tiết việc",
@@ -104,6 +106,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.POST("/tasks/:id/pause", func(c *gin.Context) {
 		r, err := s.PauseTask(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/content-done", func(c *gin.Context) {
+		r, err := s.ContentDone(c.Request.Context(), actor.FromGin(c), c.Param("id"))
 		response.Result(c, r, err)
 	})
 	g.POST("/tasks/:id/submit", func(c *gin.Context) {

@@ -186,7 +186,11 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 		for _, p := range people {
 			p.Set("cong_viec_id", row.Val("id"))
 		}
-		return s.repo.InsertPeople(ctx, people)
+		if err := s.repo.InsertPeople(ctx, people); err != nil {
+			return err
+		}
+		s.notify(ctx, a, assigned(row.Val("id"), in.row, personIDs(people, "")))
+		return nil
 	})
 	if err != nil {
 		return nil, err

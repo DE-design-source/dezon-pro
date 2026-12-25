@@ -210,3 +210,10 @@ func body(kv ...any) *omap.Map {
 	}
 	return b
 }
+
+// fakeNotifier: ghi lại "người nhận|loại|nội dung|mã việc".
+type fakeNotifier struct{ sent []string }
+
+func (f *fakeNotifier) Notify(_ context.Context, userID any, kind, _, body string, refID any) {
+	f.sent = append(f.sent, jsval.Str(userID)+"|"+kind+"|"+body+"|"+jsval.Str(refID))
+}

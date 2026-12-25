@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import './Marketing.css'
 import { useTheme } from '../../hooks/useTheme'
 import { MAIN_TABS } from '../../data/marketingData'
@@ -10,11 +11,13 @@ import { useWorkSession } from '../../services/workSession'
 import { readViewAs } from '../QS/api/http'
 import { isMktAdmin, listMktAccounts, workMktTask } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
+import { notifPath } from '../../components/ui/NotifBell'
 import {
   K, PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
 import { useMktTask } from './lib/useMktTask'
+import { useNotifs } from './lib/useNotifs'
 import { pausedOf } from './lib/taskModel'
 import { BellIcon } from './components/MktCommon'
 import MktTasksTab from './components/MktTasksTab'
@@ -35,6 +38,7 @@ function navInit() {
   return { panel }
 }
 
+const NO_TASK = 'Không tìm thấy việc này, có thể đã bị xoá hoặc bạn không có quyền xem'
 const ARTIFACT_TABS = new Set(['tasks', 'perf', 'cost', 'staff'])
 
 const plusIcon = (size, stroke = 'currentColor') => (
@@ -189,8 +193,10 @@ export default function Marketing() {
     workMktTask(id, kind).then(box.changed, e => { say(e.message || 'Không thực hiện được'); box.reload(true) })
       .finally(() => { working.current = false })
   }
-  const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(null) }
-  const closeTask = async () => {
+  const nextId = useRef(null)   // việc mở tiếp khi ngăn đang mở đóng xong (bấm thông báo lúc còn phần chưa lưu)
+  const dropTask = () => { dirty.current = {}; setAskClose(''); setOpenId(nextId.current); nextId.current = null }
+  const closeTask = async (next = null) => {
+    nextId.current = next
     if (dirty.current.nop) { setAskClose('nop'); return }
     if (dirty.current.duyet) { setAskClose('duyet'); return }
     // chữ đang gõ lưu khi rời ô: rời ô rồi chờ lưu xong, quá 3 giây thì hỏi
@@ -200,6 +206,45 @@ export default function Marketing() {
     if (dirty.current.sua) setAskClose('sua')
     else dropTask()
   }
+
+  /* ---- Chuông và /marketing?task=<mã> (chuông trang khác): sang tab Nhiệm vụ, mở đúng việc ---- */
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const notifs = useNotifs(acct ? acct.id : '', popOpen)
+  const showing = useRef(0)
+  const showTask = async raw => {
+    const id = Number(raw)
+    const my = ++showing.current
+    const has = d => d.tasks.some(t => t.id === id)
+    let error = ''
+    if (!box.data || !has(box.data)) {
+      const r = await box.reload(!!box.data)
+      // trong lúc chờ đã bấm thông báo khác hoặc tự mở / đóng việc: theo lần bấm sau
+      if (my !== showing.current || openRef.current !== openId) return
+      if (!r.data) error = r.error ? `Không mở được việc: ${r.error}` : NO_TASK
+      else if (!has(r.data)) error = NO_TASK
+    } else {
+      box.reload(true)
+      if (openId === id) taskBox.reload(true)
+    }
+    if (tabOk('tasks')) goToTab('tasks')
+    if (error) say(error)
+    else if (openId && openId !== id && Object.values(dirty.current).some(Boolean)) closeTask(id)
+    else setOpenId(id)
+  }
+  const pickNotif = n => {
+    setPopOpen(false)
+    notifs.read(n)
+    if (/^mk_/.test(n.kind || '') && n.refId) showTask(n.refId)
+    else navigate(notifPath(n))
+  }
+  const linked = params.get('task')
+  const linkReady = !!acct && acc.ready && (!canTasks || box.status === 'ready' || box.status === 'error')
+  useEffect(() => {
+    if (!linked || !linkReady) return
+    setParams(p => { const n = new URLSearchParams(p); n.delete('task'); return n }, { replace: true })
+    showTask(linked)
+  }, [linked, linkReady])   // eslint-disable-line react-hooks/exhaustive-deps
   const denied = MAIN_TABS.map(t => t.id).filter(id => !tabOk(id))
   const noTab = acc.ready && denied.length === MAIN_TABS.length && !tabs.some(t => t.custom && !t.hidden)
   const show = id => panel === id && tabOk(id)
@@ -383,9 +428,12 @@ export default function Marketing() {
           {plusIcon(14, '#fff')}
           Tạo task
         </button>}
-        <button ref={bellRef} type="button" className="mk-hdr-bell" aria-label="Thông báo" onClick={() => setPopOpen(o => !o)}>
-          <BellIcon size={16} />
-        </button>
+        <span className="mk-bellw">
+          <button ref={bellRef} type="button" className="mk-hdr-bell" aria-label={notifs.unread ? `Thông báo, ${notifs.unread} chưa đọc` : 'Thông báo'} onClick={() => setPopOpen(o => !o)}>
+            <BellIcon size={16} />
+          </button>
+          {notifs.unread > 0 && <b aria-hidden="true">{notifs.unread > 99 ? '99+' : notifs.unread}</b>}
+        </span>
         <button title="Chuyển giao diện sáng/tối" onClick={toggleTheme} style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid var(--border)', background: 'var(--surface-alt)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>
           {theme === 'dark'
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -473,7 +521,7 @@ export default function Marketing() {
         lead={canCreate}
         asking={askClose}
         onDirty={(k, v) => { dirty.current[k] = v; if (!v) setAskClose(a => (a === k ? '' : a)) }}
-        onClose={closeTask}
+        onClose={() => closeTask()}
         onKeep={() => setAskClose('')}
         onDrop={dropTask}
         onAskDelete={setDeleting}
@@ -488,7 +536,7 @@ export default function Marketing() {
           onClose={() => setCreating(false)} onCreated={handleCreated} onSoon={soon}
         />
       )}
-      {popOpen && <div ref={popRef}><NotifPopover /></div>}
+      {popOpen && <div ref={popRef}><NotifPopover list={notifs.list} onPick={pickNotif} onRetry={notifs.retry} /></div>}
       {toast && <Toast msg={toast} />}
 
       <Dezbot

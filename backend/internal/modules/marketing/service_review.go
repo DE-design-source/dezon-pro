@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/url"
+	"strings"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -29,8 +30,8 @@ func actorID(a *actor.Actor) any {
 	return nil
 }
 
-// review: lead xét bản nộp mới nhất. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy -> 409, không ghi gì.
-func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body, result *omap.Map, next string) (*omap.Map, error) {
+// review: lead xét bản nộp mới nhất, báo n cho người của việc (n.text chưa có tên việc: thay %s). Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy -> 409, không ghi gì.
+func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body, result *omap.Map, next string, n notice) (*omap.Map, error) {
 	last, ok := body.Val("lastVersion").(float64)
 	if !ok || last < 1 || last != math.Trunc(last) {
 		return nil, apperr.BadRequest("Thiếu số bản đang xem (lastVersion)")
@@ -52,7 +53,17 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 		if err := s.repo.ReviewSubmission(ctx, subs[len(subs)-1].Val("id"), result); err != nil {
 			return err
 		}
-		return s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", next, "cap_nhat", at))
+		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", next, "cap_nhat", at)); err != nil {
+			return err
+		}
+		people, err := s.repo.People(ctx, []any{task.Val("id")})
+		if err != nil {
+			return err
+		}
+		n.task, n.to = task.Val("id"), personIDs(people, "")
+		n.text = strings.Replace(n.text, "%s", quoted(task.Val("tieu_de")), 1)
+		s.notify(ctx, a, n)
+		return nil
 	})
 }
 
@@ -68,7 +79,8 @@ func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string,
 	if !ok || stars < 1 || stars > 5 || stars != math.Trunc(stars) {
 		return nil, apperr.BadRequest("Chấm từ 1 đến 5 sao")
 	}
-	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "approved", "sao", stars), "approved")
+	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "approved", "sao", stars), "approved",
+		notice{kind: kindApprove, title: "Việc đã được duyệt", text: "duyệt %s " + jsval.Str(stars) + " sao"})
 }
 
 // ReturnTask: lead trả lại kèm lý do -> việc sang Cần sửa, người của việc nộp tiếp được bản mới.
@@ -86,7 +98,8 @@ func (s *Service) ReturnTask(ctx context.Context, a *actor.Actor, rawID string, 
 	if runeLen(reason) > maxReason {
 		return nil, apperr.BadRequest("Lý do tối đa 1000 ký tự")
 	}
-	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "returned", "sao", nil, "ly_do_tra", reason), "fix")
+	return s.review(ctx, a, rawID, body, omap.Of("ket_qua", "returned", "sao", nil, "ly_do_tra", reason), "fix",
+		notice{kind: kindReturn, title: "Việc cần sửa", text: "trả lại %s: " + clip(reason)})
 }
 
 // PostTask: lead hoặc người của việc dán link bài -> việc Đã duyệt sang Đã đăng. Việc ở trạng thái khác -> 409.

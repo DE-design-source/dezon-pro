@@ -3,7 +3,7 @@
 // duyệt / đăng bài (0112).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
-// Sửa việc: chỉ lead.
+// Sửa việc: chỉ lead. Thông báo chuông: service_notify.go.
 package marketing
 
 import (
@@ -21,18 +21,20 @@ import (
 
 // Deps: do internal/server/routes.go truyền vào.
 type Deps struct {
-	DB     *database.DB            // chỉ cho NewRepository và transaction
-	Repo   Repository              // test truyền repo giả; nil -> NewRepository(DB)
-	Access contracts.AccessChecker // Can(ctx, a, "marketing", "tasks", action); nil = chỉ super
-	Now    func() time.Time        // nil -> time.Now
+	DB       *database.DB            // chỉ cho NewRepository và transaction
+	Repo     Repository              // test truyền repo giả; nil -> NewRepository(DB)
+	Notifier contracts.Notifier      // báo người được giao, lead...; nil = không báo
+	Access   contracts.AccessChecker // Can(ctx, a, "marketing", "tasks", action); nil = chỉ super
+	Now      func() time.Time        // nil -> time.Now
 }
 
 // Service: nghiệp vụ giao việc Marketing.
 type Service struct {
-	repo   Repository
-	db     *database.DB
-	access contracts.AccessChecker
-	now    func() time.Time
+	repo     Repository
+	db       *database.DB
+	access   contracts.AccessChecker
+	notifier contracts.Notifier
+	now      func() time.Time
 }
 
 // New tạo service.
@@ -45,7 +47,7 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{repo: repo, db: d.DB, access: d.Access, now: now}
+	return &Service{repo: repo, db: d.DB, access: d.Access, notifier: d.Notifier, now: now}
 }
 
 // tx: ghi việc + người trong 1 transaction. Repo giả trong test không có DB -> chạy thẳng.

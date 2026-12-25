@@ -1,6 +1,6 @@
 /* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt và thông tin việc (lead sửa tại chỗ).
    task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
-   lead = được giao / sửa / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh khi ngăn đã đóng. Bố cục giữ theo bản mẫu, không đổi. */
+   lead = được giao / sửa / duyệt việc, onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
@@ -75,6 +75,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
     })
       .finally(() => { actRef.current = false; setActing(false) })
   }
+  const contentDone = () => act('content-done').then(ok => { if (ok) onSay('Đã báo người thực hiện là phần content đã xong') })
   const [link, setLink] = useState('')
   const typing = (lead && task.status === 'review' && !!chat.trim()) || (task.status === 'approved' && !!link.trim())
   useEffect(() => { onDirty('duyet', typing) }, [typing])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,7 +121,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, lead, aski
       <div className="mk-row" style={{ marginBottom: 10 }}>
         {detail && <TimerButtons detail={detail} username={username} onAct={box.act} />}
         {detail && detail.canWork && onlyContent && (
-          <button type="button" className="mk-btn ok" disabled={!detail.sessions.some(s => String(s.user.username).toLowerCase() === username)} onClick={onSoon}>
+          <button type="button" className="mk-btn ok" disabled={acting || !detail.sessions.some(s => String(s.user.username).toLowerCase() === username)} onClick={contentDone}>
             Xong phần content
           </button>
         )}

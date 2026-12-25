@@ -1,8 +1,8 @@
 /* Hộp Tạo task (lead giao việc cho 1 người, thêm người ở ngăn chi tiết; máy chủ kiểm lại mọi trường), hộp xác nhận xóa, ô thông báo,
-   dòng báo nhanh. Thêm page / loại, xóa task, thông báo: chỉ có giao diện, máy chủ chưa có (onSoon). */
+   dòng báo nhanh. Thêm page / loại, xóa task: chỉ có giao diện, máy chủ chưa có (onSoon). */
 import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
-import { TEAMN, addD, codeOf, todayDate, ymd } from '../lib/mktEngine'
+import { TEAMN, addD, codeOf, dm, hm, todayDate, ymd } from '../lib/mktEngine'
 import { createMktTask, listMktMembers } from '../api'
 import { isAbort } from '../../QS/api/http'
 
@@ -232,10 +232,27 @@ export function DeleteTaskDialog({ task, onClose, onConfirm }) {
   )
 }
 
-export function NotifPopover() {
+/* list, onRetry: lib/useNotifs; onPick(n): bấm 1 thông báo */
+export function NotifPopover({ list, onPick, onRetry }) {
   return (
     <div className="mk-pop on" role="dialog" aria-label="Thông báo">
-      <div className="mk-pop-it mk-muted">Chưa có thông báo.</div>
+      {list.st === 'loading' && <div className="mk-pop-it mk-muted" role="status">Đang tải…</div>}
+      {list.st === 'error' && (
+        <div className="mk-pop-it mk-row" role="alert">
+          <span className="mk-late">Không tải được thông báo: {list.err}</span>
+          <button type="button" className="mk-btn sm" onClick={onRetry}>Thử lại</button>
+        </div>
+      )}
+      {list.st === 'ready' && !list.items.length && <div className="mk-pop-it mk-muted">Chưa có thông báo.</div>}
+      {list.items.map(n => (
+        <div
+          key={n.id} role="button" tabIndex={0} className={`mk-pop-it${n.read ? '' : ' u'}`}
+          onClick={() => onPick(n)} onKeyDown={e => { if (e.key === 'Enter') onPick(n) }}
+        >
+          {n.body || n.title}
+          <div className="mk-small mk-muted">{n.title && n.body ? `${n.title} · ` : ''}{dm(+new Date(n.at))} {hm(n.at)}</div>
+        </div>
+      ))}
     </div>
   )
 }

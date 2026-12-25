@@ -27,6 +27,7 @@ import './notifications.css'
                   gd_duyet, gd_tu_choi : thông báo thường cho NCC (nội dung đã đủ, lý do từ chối ghi trong thông báo)
      kd_*       : Kinh doanh (kd_assign = được giao phụ trách khách hàng, refId = id khách) -> /kinh-doanh?lead=<id>
      it_*       : IT (it_ticket = yêu cầu mới, it_assign = được giao; refId = id yêu cầu) -> /it?ticket=<id>
+     mk_*       : Marketing (việc được giao, nộp, duyệt, trả lại...; refId = mã việc) -> /marketing?task=<id>
      expiry_*   : nhắc gia hạn công ty (M17.3, chỉ bản Go; chỉ admin nhận) -> hiện lại dải nhắc gia hạn ở tab đang mở
                   (common/ExpiryBanner, sự kiện EXPIRY_SHOW_EVENT) - thẻ Thông tin công ty chưa có hạn dùng
    Mục Yêu cầu của trang Cài đặt (QsSettingsPanels) dùng tab 'admin' của store: ghi ý định vào store rồi chuyển trang.
@@ -103,6 +104,7 @@ export default function NotificationBell() {
     }
     if (/^kd_/.test(kind)) { navigate(refId ? '/kinh-doanh?lead=' + encodeURIComponent(refId) : '/kinh-doanh'); return }
     if (/^it_/.test(kind)) { navigate(refId ? '/it?ticket=' + encodeURIComponent(refId) : '/it'); return }
+    if (/^mk_/.test(kind)) { navigate(refId ? '/marketing?task=' + encodeURIComponent(refId) : '/marketing'); return }
     if (/^expiry_/.test(kind)) {
       if (isAdmin) window.dispatchEvent(new Event(EXPIRY_SHOW_EVENT))
       else qsToast('Liên hệ quản trị hệ thống để gia hạn')
