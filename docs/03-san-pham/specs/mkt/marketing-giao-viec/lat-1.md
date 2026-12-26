@@ -1,4 +1,4 @@
-# Lát 1: Quản trị chọn lead; lead tạo việc, người được giao thấy việc ở máy khác
+# Lát 1: Quản trị chọn Head; Head tạo việc, người được giao thấy việc ở máy khác
 
 - AC liên quan: AC1, AC3 (phần tạo), AC4, AC10, AC13, AC14
 
@@ -10,12 +10,12 @@
 - Bốn tab dùng chung một `state`: Nhiệm vụ, Hiệu suất, Chi phí, Nhân sự & thiết lập. Hiệu suất và Chi phí tính từ `state.tasks`.
 - Nút Tạo task hiện cho `admin`, `subadmin`, `super`, chỉ kiểm ở client.
 - Danh mục quyền `marketing/tasks` có `view, create, edit, delete`: đủ dùng, không thêm thao tác mới.
-- Quyền kiểu cũ (`legacyStaff`) cấp mọi thao tác, nên nhân viên cũ có Marketing đang có sẵn Tạo: phải bỏ, không thì tự thành lead (trái AC4).
+- Quyền kiểu cũ (`legacyStaff`) cấp mọi thao tác, nên nhân viên cũ có Marketing đang có sẵn Tạo: phải bỏ, không thì tự thành Head (trái AC4).
   Bản sao ở client (`legacyStaffSet`) cũng vậy: admin mở sửa quyền rồi Lưu là cấp nhầm.
 
 ### Quyền
 
-Người dùng quyết định 2026-12-25: **không thêm ô Duyệt; lead = người có ô Tạo** ở Marketing > Nhiệm vụ, chỉ lead mới tạo được việc.
+Người dùng quyết định 2026-12-25: **không thêm ô Duyệt; Head = người có ô Tạo** ở Marketing > Nhiệm vụ, chỉ Head mới tạo được việc.
 
 | Ai | Xem việc | Tạo việc |
 | --- | --- | --- |
@@ -53,9 +53,9 @@ Kết quả: việc ở trạng thái Cần làm, người tạo và công ty l�
 
 ### Tiêu chí nghiệm thu của lát
 
-1. Lead tạo việc; người được giao đăng nhập ở trình duyệt khác thấy việc ở Cần làm (AC1).
-2. Không phải lead: không có nút Tạo, gọi thẳng API bị 403, không có dòng nào được ghi (AC3).
-3. Admin tick / bỏ tick Tạo thì quyền lead đổi theo; nhân viên kiểu cũ không thành lead, kể cả sau khi mở hộp sửa quyền (AC4).
+1. Head tạo việc; người được giao đăng nhập ở trình duyệt khác thấy việc ở Cần làm (AC1).
+2. Không phải Head: không có nút Tạo, gọi thẳng API bị 403, không có dòng nào được ghi (AC3).
+3. Admin tick / bỏ tick Tạo thì quyền Head đổi theo; nhân viên kiểu cũ không thành Head, kể cả sau khi mở hộp sửa quyền (AC4).
 4. Người xem tab thấy mọi việc của công ty; công ty B không thấy và không giao được cho người công ty A (AC10).
 5. Tab Nhiệm vụ không còn dữ liệu mẫu, có trạng thái trống và lỗi + Thử lại (AC13).
 6. Hiệu suất, Chi phí, Nhân sự & thiết lập, Chi tiêu quảng cáo: số liệu giống hệt trước khi sửa (AC14).
@@ -64,9 +64,9 @@ Kết quả: việc ở trạng thái Cần làm, người tạo và công ty l�
 
 ### Quyết định chính
 
-1. **Lead = `create` ở `marketing/tasks`** (người dùng chọn). Không đổi danh mục quyền, không sửa quyền đã lưu. Lát 3 duyệt / trả lại cũng theo ô này.
+1. **Head = `create` ở `marketing/tasks`** (người dùng chọn). Không đổi danh mục quyền, không sửa quyền đã lưu. Lát 3 duyệt / trả lại cũng theo ô này.
 2. **Phân quyền kiểu cũ chỉ còn Xem** ở tab này: `legacyStaff` (Go) và `legacyStaffSet` (client) bỏ Tạo, Sửa, Xoá. Tab Marketing khác giữ nguyên.
-3. **`subadmin` (nhãn "Admin phụ (cũ)", không tạo mới nữa)** phải được tick Tạo mới là lead.
+3. **`subadmin` (nhãn "Admin phụ (cũ)", không tạo mới nữa)** phải được tick Tạo mới là Head.
 4. **Page và loại việc**: máy chủ giữ danh sách có sẵn và trả kèm danh sách việc. Lát 6 đổi nguồn sang bảng theo công ty mà không phải đổi client.
 5. **Tách khỏi dữ liệu mẫu**: tab Nhiệm vụ đọc API qua hook riêng; `state` cũ giữ nguyên cho ba tab kia, không ghi việc thật vào đó.
 6. **Chưa tạo bảng lịch sử, bấm giờ, sản phẩm**: thêm ở lát cần tới. Người tạo + thời điểm tạo đã lưu trên việc.
@@ -84,8 +84,8 @@ Kết quả: việc ở trạng thái Cần làm, người tạo và công ty l�
 | Route                           | Quyền      | Trả về                                                                   |
 | ------------------------------- | ---------- | ------------------------------------------------------------------------ |
 | `GET /api/v1/marketing/tasks`   | xem tab    | `{tasks, pages, types, canCreate}`, tối đa 2000 việc, deadline mới trước |
-| `GET /api/v1/marketing/members` | lead       | `{members: [{id, username, name}]}`                                      |
-| `POST /api/v1/marketing/tasks`  | lead       | việc vừa tạo; ghi việc và người làm trong một transaction                |
+| `GET /api/v1/marketing/members` | Head       | `{members: [{id, username, name}]}`                                      |
+| `POST /api/v1/marketing/tasks`  | Head       | việc vừa tạo; ghi việc và người làm trong một transaction                |
 
 ### File và thứ tự
 
@@ -121,10 +121,10 @@ Test database chạy trên container tạm `qspro_gotest` như `project.md`. Tr�
 
 - `Marketing.jsx` và ngăn chi tiết bị cắt nhiều; nhánh đang có người khác làm giao diện ("xong 1/3") nên dễ xung đột khi gộp.
 - Thao tác mẫu đã lưu trong trình duyệt ở tab Nhiệm vụ không còn xem được, nhưng vẫn nằm trong số liệu Hiệu suất, Chi phí.
-- Tài khoản gắn vai trò tự tạo: quyền nằm ở vai trò, chỉ Super sửa được. Admin công ty không bật / tắt lead riêng cho tài khoản đó.
-- Tài khoản đã được phân quyền riêng và đang có ô Tạo sẽ là lead ngay (database dev có 1 tài khoản như vậy). Không muốn thì bỏ tick.
+- Tài khoản gắn vai trò tự tạo: quyền nằm ở vai trò, chỉ Super sửa được. Admin công ty không bật / tắt Head riêng cho tài khoản đó.
+- Tài khoản đã được phân quyền riêng và đang có ô Tạo sẽ là Head ngay (database dev có 1 tài khoản như vậy). Không muốn thì bỏ tick.
 
-Đã duyệt: 2026-12-25 (người dùng chọn lead = ô Tạo, rồi gọi lại lệnh build lát 1 khi được hỏi duyệt plan)
+Đã duyệt: 2026-12-25 (người dùng chọn Head = ô Tạo, rồi gọi lại lệnh build lát 1 khi được hỏi duyệt plan)
 
 ## B3. Code
 
@@ -192,8 +192,8 @@ Trình duyệt thật (Chrome, database tạm, 8 tài khoản giả của 3 côn
 ĐẠT  B không giao được cho người của A
 ĐẠT  super xem như B: vào được, không thấy việc của A
 ĐẠT  lỗi mạng: báo lỗi, không hiện số 0, không nút Tạo
-ĐẠT  admin tick Tạo: a.vu thành lead
-ĐẠT  admin bỏ tick: hết lead
+ĐẠT  admin tick Tạo: a.vu thành Head
+ĐẠT  admin bỏ tick: hết Head
 ```
 
 Chạy lại phần vừa đổi: gói `companies`, `access`, `marketing`, `database` đạt; trình duyệt cũ còn lưu "Team THẦU" vẫn mở "Việc của tôi",
@@ -212,7 +212,7 @@ Người review: subagent `feature-reviewer` (chỉ đọc, session mới), 1 v�
 | # | Mức | Phát hiện | Xử lý |
 | --- | --- | --- | --- |
 | 1 | nhỏ | `Marketing.jsx:153`: nạp phân quyền (`/access/me`) lỗi thì tab đứng ở "Đang tải việc…", không có Thử lại (hở AC13). Đã tái hiện trên trình duyệt | Chưa sửa; sửa ở lát 2 |
-| 2 | nhỏ | `access/service.go:927` `PinGrantedBy`: dòng quyền máy tự ghi từ quyền kiểu cũ trước đây có sẵn Tạo, tài khoản đó thành lead ngay | Không sửa code; đếm `access_grants`, `access_roles` có Tạo ở `marketing/tasks` trước khi deploy |
+| 2 | nhỏ | `access/service.go:927` `PinGrantedBy`: dòng quyền máy tự ghi từ quyền kiểu cũ trước đây có sẵn Tạo, tài khoản đó thành Head ngay | Không sửa code; đếm `access_grants`, `access_roles` có Tạo ở `marketing/tasks` trước khi deploy |
 | 3 | nhỏ | `marketing/model.go` `assignable`: giao được cho người phòng Marketing không có quyền xem tab, họ không thấy việc | Đúng spec; cần người dùng chọn (cảnh báo / loại / chấp nhận) |
 | 4 | nhỏ | `useMktTasks.js` `added`: đổi công ty ở tab trình duyệt khác đúng lúc đang tạo thì có thể đứng ở "Đang tải" tới lần focus sau; không lộ dữ liệu | Ghi lại |
 | 5 | nhỏ | `validDay` nhận năm 0000, Postgres từ chối bằng câu lỗi thô; chỉ khi gọi thẳng API | Ghi lại |
@@ -231,5 +231,5 @@ sau:   0|0|4|12; còn công ty: 0
 
 ## B6. Report
 
-Lead (ô Tạo ở phân quyền) giao việc cho thành viên phòng Marketing; người được giao thấy việc ở máy khác, việc nằm riêng theo công ty.
+Head (ô Tạo ở phân quyền) giao việc cho thành viên phòng Marketing; người được giao thấy việc ở máy khác, việc nằm riêng theo công ty.
 AC1, AC3 (tạo), AC4, AC10, AC14 đạt; AC13 còn hở khi nạp phân quyền lỗi (B5 #1). Roadmap: N69 🟡. Chưa viết `report.md` theo yêu cầu người dùng.

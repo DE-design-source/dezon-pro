@@ -2,6 +2,7 @@
 
 - Người yêu cầu: chưa ghi tên
 - Trạng thái: đã duyệt ngày 2026-12-25 (người dùng: "ok"); sửa theo bản demo cùng ngày (người dùng: "ok, sửa 3 spec theo demo đi")
+- Sửa 2026-12-26 theo yêu cầu: Head là tài khoản quản trị; nhân viên dù được tick ô Tạo cũng không xem được lương.
 - Bản demo của phòng Marketing (chuẩn để đối chiếu, chỉ giao diện): https://claude.ai/artifact/WT4eD4JgwJr3hq3NumPMa5
 
 ## Mục tiêu
@@ -23,22 +24,22 @@ Hiện tab đã có đủ giao diện (`MktStaffTab.jsx`) nhưng chỉ lưu tron
 |---|---|---|
 | Tăng lương | My 9 triệu từ tháng 12, tháng 2 sửa thành 10 triệu | Tháng 12, 1 là 9 triệu; tháng 2, 3 là 10 triệu |
 | Sửa tháng cũ | Sau đó sửa tháng 1 thành 9,5 triệu | Tháng 1 là 9,5 triệu; tháng 2 vẫn 10 triệu |
-| Head mở tab | Tài khoản có ô Tạo của Nhiệm vụ và ô Chi phí (Xem, Sửa) | Thấy và sửa được mọi khối, gồm lương và KPI Ads |
-| Lead khác mở tab | Lead không có ô Chi phí | Thấy nhân sự, thiết bị, phần mềm; không có cột lương, dòng tổng lương, khối KPI Ads |
-| Cộng tác viên | Thêm "Hoàng", CTV, 300.000 đ / job | Có trong danh sách, không tính vào tổng lương; lead giao việc cho Hoàng được, lead nộp bài thay |
+| Head mở tab | Tài khoản quản trị | Thấy và sửa được mọi khối, gồm lương và KPI Ads |
+| Nhân viên mở tab | Nhân viên có ô Tạo hoặc ô Xem / Sửa của tab | Thấy nhân sự, thiết bị, phần mềm; không có cột lương, dòng tổng lương, khối KPI Ads |
+| Cộng tác viên | Thêm "Hoàng", CTV, 300.000 đ / job | Có trong danh sách, không tính vào tổng lương; Head giao việc cho Hoàng được, Head nộp bài thay |
 | Đã nghỉ | Đại nghỉ từ 01/12 | Tháng 12 ghi "Đã nghỉ", không tính vào tổng; tháng 11 vẫn có lương; tài khoản không bị khoá |
 | Thưởng Ads | Lương cứng 5 triệu, tối thiểu 30, mốc 35, thưởng mốc 5 triệu, lũy tiến từ 35, hệ số 700.000 và 30.000 | 40 lead: 5 + 9,25 triệu. 77 lead: 5 + 87,32 triệu. 32 lead: 5 + 0. 28 lead: 0 + 0 |
 | Khấu hao | 2 mic, 3,75 triệu / cái, 3 năm | 208.333 đ / tháng |
 
 ## Quyền
 
-"Ô Chi phí" là ô quyền mới của tab Chi phí, dùng chung với `marketing-chi-phi`. Không tạo thêm ô riêng cho lương.
+Head Marketing là tài khoản quản trị. Lương đi theo vai trò này, không có ô quyền riêng.
 
 | Ai | Nhân sự, giờ chuẩn, thiết bị, phần mềm | Lương, giá job, tổng lương, KPI Ads |
 |---|---|---|
 | Quản trị công ty, super đã chọn công ty | xem, sửa | xem, sửa |
-| Head Marketing: được cấp cả Xem và Sửa ở ô Chi phí | xem, sửa | xem, sửa |
-| Lead khác (ô Tạo của tab Nhiệm vụ, không có ô Chi phí) | xem, sửa | không, cột và khối biến mất hẳn |
+| Head Marketing (quản trị, không bị đặt quyền riêng) | xem, sửa | xem, sửa |
+| Nhân viên có ô Tạo của tab Nhiệm vụ | xem, sửa | không, cột và khối biến mất hẳn |
 | Có ô Xem / Sửa của tab Nhân sự & thiết lập | xem / sửa | không |
 | Người khác, gồm nhân sự Ads, Content, Media, quản trị phụ chưa được cấp và tài khoản phân quyền kiểu cũ | không thấy tab | không |
 
@@ -59,7 +60,7 @@ Vị trí "Head Marketing" chọn ở bảng Nhân sự chỉ dùng để chia l
 - AC10: Hai người cùng sửa một mục: người sau được báo và không ghi đè. Số âm, chữ, tên trống bị từ chối kèm câu báo rõ.
 - AC11: Đang tải, lỗi (có Thử lại), chưa có dữ liệu hiện khác nhau; lỗi không hiện thành số 0.
 - AC12: Sửa ở đây không làm đổi hồ sơ và bảng lương ở trang Nhân sự (HR). Tab Chi tiêu quảng cáo không đổi code, dữ liệu, quyền.
-- AC13: Ô Người thực hiện có thêm CTV, có tài khoản hay không. CTV không có tài khoản: lead nộp bài thay, không có bấm giờ; việc được duyệt thì tính vào số job của họ.
+- AC13: Ô Người thực hiện có thêm CTV, có tài khoản hay không. CTV không có tài khoản: Head nộp bài thay, không có bấm giờ; việc được duyệt thì tính vào số job của họ.
   CTV đã nghỉ không còn trong ô chọn, việc cũ vẫn giữ tên.
 
 ## Thay đổi giao diện (đã duyệt)
@@ -68,7 +69,7 @@ Ngoài các chỗ này, bố cục và câu chữ giữ nguyên.
 
 1. KPI Ads: thêm dòng "Page phụ trách"; chữ "(tháng này)" đổi thành tháng đang chọn.
 2. Nhân sự: ô Vị trí và Team của từng dòng thành ô chọn, như ở dòng Thêm, có thêm "Head Marketing". Hiện Team chỉ là chữ nên không xếp team được cho tài khoản thật, và không biết ai là nhân sự Ads.
-3. Bảng phân quyền: thêm ô Chi phí; ô "Cơ cấu phòng ban" của Marketing đổi nhãn thành "Nhân sự & thiết lập" cho đúng tên tab.
+3. Bảng phân quyền: ô "Cơ cấu phòng ban" của Marketing đổi nhãn thành "Nhân sự & thiết lập" cho đúng tên tab.
 
 ## Không làm trong lần này
 
@@ -94,14 +95,14 @@ Người dùng trả lời "ok" cho các đề xuất ngày 2026-12-25. Chưa r�
 
 | Câu hỏi | Trả lời |
 |---|---|
-| Ai xem, sửa lương? | Quản trị và người được cấp ô Chi phí. Head Marketing được cấp, như demo; lead khác vào tab, sửa phần khác, không thấy lương và thưởng Ads |
+| Ai xem, sửa lương? | Chỉ Head, là tài khoản quản trị |
 | Liên quan lương HR? | Tách riêng, chỉ để tính chi phí Marketing |
 | Danh sách nhân sự lấy từ đâu? | Tài khoản phòng Marketing, cộng người thêm tay |
 | Thưởng Ads tính theo page nào? | Thêm dòng Page phụ trách, khách đếm theo Kinh doanh, KPI theo tháng |
 | Tab Chi phí chạy theo luôn? | Để sau |
 | Dữ liệu đang hiện có đưa sang? | Bắt đầu trống, nhập tay theo số trên máy người lập demo (2026-12-25) |
 | CTV không có tài khoản có được giao việc? | Có, như demo (đổi 2026-12-25) |
-| Lead có sửa thiết bị, phần mềm? | Có |
+| Head có sửa thiết bị, phần mềm? | Có |
 
 ## Còn chờ
 

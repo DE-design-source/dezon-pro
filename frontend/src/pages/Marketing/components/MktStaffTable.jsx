@@ -1,25 +1,34 @@
 /* Bảng Nhân sự của tab Nhân sự & thiết lập: tài khoản phòng Marketing + người thêm tay, lưu ở máy chủ (lib/useMktStaff).
-   money = được thấy cột lương; lương chưa lưu ở máy chủ nên hiện "—". */
+   Cột lương chỉ có khi máy chủ cho (canMoney): lương từng người bị che mỗi lần mở tab, tổng luôn hiện (lib/useMktSalary). */
 import { useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { PAL, dm, ymd } from '../lib/mktEngine'
 import { staffKey } from '../lib/useMktStaff'
-import { Avatar, EyeIcon } from './MktCommon'
+import { useMktSalary } from '../lib/useMktSalary'
+import { Avatar, EyeIcon, EyeOffIcon, MoneyInput } from './MktCommon'
 import MktLinkDialog from './MktLinkDialog'
 import MktCard from './MktCard'
+import SalaryInput from './staff/SalaryInput'
 
 const TEAMS = { ALL: 'Cả 2 team', BRANDS: 'Team BRANDS', THAU: 'Team THẦU', ADS: 'Ads' }
 const PICK_TEAMS = ['BRANDS', 'THAU', 'ALL']
 const STATUS = { work: 'Đang làm', trial: 'Thử việc', left: 'Đã nghỉ' }
-const NEW = { name: '', position: 'content', team: 'BRANDS', status: 'trial' }
+const NEW = { name: '', position: 'content', team: 'BRANDS', status: 'trial', amount: 0 }
 const shortName = n => String(n || '').trim().split(/\s+/).pop()
 const fullDay = d => (d ? `${dm(d)}/${d.slice(0, 4)}` : '')
+const MASK = '••••••'
 
-export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }) {
+export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }) {
+  const [shown, setShown] = useState(false)   // che lại mỗi lần mở tab
   const [draft, setDraft] = useState(NEW)
   const [busy, setBusy] = useState({})   // khoá dòng đang lưu -> true; 'new' = đang thêm
   const [linking, setLinking] = useState(null)   // {from, to}: đang hỏi nối người thêm tay với tài khoản
   const lock = useRef({})
+  const canPay = !!(box.data && box.data.canMoney)
+  /* vị trí, trạng thái đổi thì loại lương, tổng đổi theo */
+  const [retired, setRetired] = useState(0)   // vừa đặt ngày nghỉ cho người ngoài danh sách: tải lại lương
+  const stamp = canPay ? retired + box.data.staff.map(s => `${s.id}:${s.position}:${s.status}:${s.leftDate}`).join() : ''
+  const pay = useMktSalary(scope, ym, canPay, stamp)
 
   const run = (key, fn, done) => {
     if (lock.current[key]) return
@@ -51,12 +60,43 @@ export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }
   const people = staff.map((s, i) => ({ id: staffKey(s), name: s.name, ab: shortName(s.name).slice(0, 2), c: PAL[i % PAL.length] }))
   const posOf = id => positions.find(p => p.id === id)
   const monthLabel = `Lương tháng ${ym.slice(5)}/${ym.slice(0, 4)}`
-  const cols = money ? 5 : 4
+  const cols = canPay ? 5 : 4
+  const items = new Map(((pay.data && pay.data.items) || []).map(x => [x.staffId, x]))
+  const former = (pay.data && pay.data.former) || []
+  const waiting = <span className="mk-muted">{pay.error ? '—' : '…'}</span>
+
+  /* ô lương của một người: x = dòng lương máy chủ trả (tài khoản chưa có dòng nhân sự: userId thay staffId), name để đọc nhãn */
+  const payField = (x, name) => {
+    if (x.left) return <span className="mk-small mk-muted">Đã nghỉ</span>
+    if (!shown) return <span className="mk-muted">{MASK}</span>
+    const target = x.staffId ? { staffId: x.staffId } : { userId: x.userId }
+    return (
+      <div className="mk-set-payline">
+        <SalaryInput
+          key={`${x.staffId || x.userId}|${ym}|${x.kind}`} amount={x.amount} say={say}
+          label={`${x.kind === 'job' ? 'Giá mỗi job' : 'Lương'} của ${name}, tháng ${ym.slice(5)}/${ym.slice(0, 4)}`}
+          onSave={(amount, was) => pay.save({ ...target, amount, was, kind: x.kind }).then(() => { if (!x.staffId) box.reload(true) })}
+        />
+        {x.kind === 'job' && <span className="mk-small mk-muted">đ / job, tính vào phát sinh</span>}
+      </div>
+    )
+  }
+  const payCell = s => {
+    if (!pay.data) return waiting
+    const x = s.id ? items.get(s.id) : { userId: s.userId, kind: 'month', amount: null, left: false }
+    return x ? payField(x, s.name) : waiting
+  }
 
   const add = () => {
     if (!draft.name.trim()) { say('Chưa nhập họ tên'); return }
-    const { name, position, team, status } = draft
-    run('new', () => box.add({ name, position, team: position === 'ads' ? 'ADS' : team, status, ...(status === 'left' ? { leftDate: ymd(new Date()) } : {}) }), () => setDraft(NEW))
+    const { name, position, team, status, amount } = draft
+    run('new', () => box.add({ name, position, team: position === 'ads' ? 'ADS' : team, status, ...(status === 'left' ? { leftDate: ymd(new Date()) } : {}) }), x => {
+      setDraft(NEW)
+      if (canPay && amount > 0) {
+        pay.save({ staffId: x.id, amount, was: null, kind: position === 'ctv' ? 'job' : 'month' })
+          .catch(e => say(`Đã thêm ${x.name} nhưng chưa lưu được lương: ${e.message || 'thử lại'}`))
+      }
+    })
   }
   const addBtn = <button type="button" className="mk-btn sm pri" disabled={!!busy.new} onClick={add}>Thêm</button>
 
@@ -135,25 +175,33 @@ export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }
             </div>
           )}
         </td>
-        {money && <td data-l={monthLabel} className="n">—</td>}
+        {canPay && <td data-l={monthLabel} className="n">{payCell(s)}</td>}
       </tr>
     )
   }
 
-  const actions = money && (
+  const actions = canPay && (
     <>
       <label className="mk-set-label" htmlFor="mk-salM">Lương tháng</label>
       <input id="mk-salM" type="month" value={ym} onChange={e => { if (e.target.value) onMonth(e.target.value) }} />
-      <button type="button" className="mk-btn sm" disabled title="Chưa nhập được lương"><EyeIcon /> Hiện lương</button>
+      <button type="button" className="mk-btn sm" aria-pressed={shown} onClick={() => setShown(v => !v)}>
+        {shown ? <><EyeOffIcon /> Ẩn lương</> : <><EyeIcon /> Hiện lương</>}
+      </button>
     </>
   )
 
   return (
-    <MktCard icon="users" title="Nhân sự" actions={actions} note={money && 'Đổi lương một tháng không ảnh hưởng các tháng trước.'}>
+    <MktCard icon="users" title="Nhân sự" actions={actions} note={canPay && 'Đổi lương một tháng không ảnh hưởng các tháng trước.'}>
       {box.stale && (
         <div className="mk-row mk-set-stale" role="status">
           <span>Chưa cập nhật được, đang hiện dữ liệu cũ: {box.stale}</span>
           <button type="button" className="mk-btn sm" onClick={() => box.reload(true)}>Thử lại</button>
+        </div>
+      )}
+      {canPay && pay.error && (
+        <div className="mk-row mk-set-stale" role="alert">
+          <span>Không tải được lương: {pay.error}</span>
+          <button type="button" className="mk-btn sm" onClick={pay.reload}>Thử lại</button>
         </div>
       )}
       <table className="mk-tbl mk-tbl-sm mk-stack">
@@ -163,11 +211,29 @@ export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }
             <th>Vị trí</th>
             <th>Team</th>
             <th>Trạng thái</th>
-            {money && <th className="n">{monthLabel}</th>}
+            {canPay && <th className="n">{monthLabel}</th>}
           </tr>
         </thead>
         <tbody>
           {staff.map(renderRow)}
+          {former.map(x => (
+            <tr key={`former${x.staffId}`}>
+              <td data-l="Nhân sự">{x.name}</td>
+              <td data-l="Vị trí">{(posOf(x.position) || {}).name || 'Chưa xếp'}</td>
+              <td data-l="Team">—</td>
+              <td data-l="Trạng thái">
+                <span className="mk-small">Tài khoản đã khoá / rời phòng</span>
+                <div className="mk-small mk-muted mk-set-sub">
+                  nghỉ từ{' '}
+                  <DatePicker
+                    value={x.leftDate} ariaLabel={`Ngày nghỉ ${x.name}`}
+                    onChange={v => { if (v && v !== x.leftDate) run(`former${x.staffId}`, () => box.retire(x.staffId, v, x.updatedAt), () => setRetired(n => n + 1)) }}
+                  />
+                </div>
+              </td>
+              <td data-l={monthLabel} className="n">{payField(x, x.name)}</td>
+            </tr>
+          ))}
           {!staff.length && (
             <tr><td colSpan={cols} className="mk-muted">Chưa có nhân sự. Tài khoản có phòng ban Marketing sẽ tự hiện ở đây.</td></tr>
           )}
@@ -196,23 +262,33 @@ export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }
                   <select aria-label="Trạng thái" disabled={!!busy.new} value={draft.status} onChange={e => setDraft(p => ({ ...p, status: e.target.value }))}>
                     {['trial', 'work', 'left'].map(k => <option key={k} value={k}>{STATUS[k]}</option>)}
                   </select>
-                  {!money && addBtn}
+                  {!canPay && addBtn}
                 </div>
               </td>
-              {money && <td className="n">{addBtn}</td>}
+              {canPay && (
+                <td className="n">
+                  <div className="mk-set-payline">
+                    <MoneyInput
+                      className="mk-set-pay" placeholder={draft.position === 'ctv' ? 'Giá / job' : 'Lương'} aria-label={draft.position === 'ctv' ? 'Giá mỗi job của người mới' : 'Lương của người mới'}
+                      disabled={!!busy.new} value={draft.amount} onChangeValue={v => setDraft(p => ({ ...p, amount: v }))}
+                    />
+                    {addBtn}
+                  </div>
+                </td>
+              )}
             </tr>
           )}
-          {money && (
+          {canPay && (
             <tr className="mk-total">
               <td colSpan={4}><b>Tổng lương tháng</b></td>
-              <td className="n"><b>—</b></td>
+              <td className="n"><b>{pay.data ? `${pay.data.total.toLocaleString('vi-VN')} đ` : pay.error ? '—' : '…'}</b></td>
             </tr>
           )}
         </tbody>
       </table>
       {linking && (
         <MktLinkDialog
-          from={linking.from} to={linking.to} busy={!!busy[staffKey(linking.from)]}
+          from={linking.from} to={linking.to} money={canPay} busy={!!busy[staffKey(linking.from)]}
           onClose={() => { if (!busy[staffKey(linking.from)]) setLinking(null) }} onConfirm={link}
         />
       )}

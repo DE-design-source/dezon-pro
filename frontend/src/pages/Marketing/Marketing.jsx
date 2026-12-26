@@ -176,13 +176,13 @@ export default function Marketing() {
 
   const tabLabel = id => (tabs.find(t => t.id === id) || { label: id }).label
   const isBuiltIn = id => MAIN_TABS.some(t => t.id === id)
-  // Nhân sự & thiết lập: máy chủ cho lead (ô Tạo của Nhiệm vụ) hoặc người có ô Xem của tab; vai trò chỉ lọc khi quản trị đang "Xem với vai trò"
+  // Nhân sự & thiết lập: máy chủ cho người có ô Tạo của Nhiệm vụ hoặc người có ô Xem của tab; vai trò chỉ lọc khi quản trị đang "Xem với vai trò"
   const staffOk = (mk('staff', 'view') || (mk('tasks', 'view') && mk('tasks', 'create'))) && (!isAdminAcc || allowedByRole.includes('staff'))
   const tabOk = id => !isBuiltIn(id) || (id === 'staff' ? staffOk :
     (id === 'cost' ? true : mk(id === 'perf' ? 'tasks' : id, 'view')) &&
     allowedByRole.includes(id)
   )
-  /* ---- Việc thật của tab Nhiệm vụ: máy chủ trả canCreate = lead (ô Tạo ở phân quyền) ---- */
+  /* ---- Việc thật của tab Nhiệm vụ: máy chủ trả canCreate = có ô Tạo ở phân quyền ---- */
   // công ty đang làm việc như máy chủ hiểu: "Xem như" trước, rồi công ty của tài khoản (ss.congTy rỗng khi super xem công ty khác)
   const coId = acct ? readViewAs() || acct.congTyId || '' : ''
   const needCompany = !!acct && !coId
@@ -562,9 +562,7 @@ export default function Marketing() {
             needCompany={needCompany}
             accessError={acct && !acc.ready ? acc.error : ''}
             onRetryAccess={acc.reload}
-            money={!!acct && ['admin', 'super'].includes(acct.role)}
             say={say}
-            onPatchUi={patchUi}
             onUpdateState={setState}
             onPointsSaved={() => box.reload(true)}
           />
@@ -589,7 +587,7 @@ export default function Marketing() {
         pointsOf={pointsOf}
         username={loginName}
         userId={acct ? acct.id : ''}
-        lead={canCreate}
+        head={canCreate}
         asking={askClose}
         onDirty={(k, v) => { dirty.current[k] = v; if (!v) setAskClose(a => (a === k ? '' : a)) }}
         onClose={() => closeTask()}

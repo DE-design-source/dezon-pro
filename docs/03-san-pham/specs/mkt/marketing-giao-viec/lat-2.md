@@ -20,7 +20,7 @@
 | Ai | Xem giờ, sản phẩm | Bắt đầu / Tạm dừng / Nộp |
 | --- | --- | --- |
 | Người trong việc, có quyền xem tab | có | có |
-| Lead không nằm trong việc | có | 403 (muốn tự làm thì giao cho mình) |
+| Head không nằm trong việc | có | 403 (muốn tự làm thì giao cho mình) |
 | Người khác xem được tab | có | 403 |
 | Không có quyền xem tab (kể cả đang được giao) | 403 | 403 |
 | Công ty khác, việc không có | 404 | 404 |
@@ -73,7 +73,7 @@
 
 1. Bấm Bắt đầu: việc sang Đang làm, giờ chạy; người khác ở máy khác tải lại thấy cùng trạng thái (AC5).
 2. Bắt đầu A rồi B: A tự tạm dừng, chỉ B chạy; bấm cùng lúc ở hai tab cũng chỉ một việc chạy (AC5).
-3. Nộp trống bị từ chối; nộp có file, link hoặc caption thì việc sang Chờ duyệt, mọi đồng hồ của việc dừng, lead mở ra thấy sản phẩm (AC6).
+3. Nộp trống bị từ chối; nộp có file, link hoặc caption thì việc sang Chờ duyệt, mọi đồng hồ của việc dừng, Head mở ra thấy sản phẩm (AC6).
 4. Nộp từ màn hình cũ bị báo 409, không có bản thừa, nội dung đang nhập còn nguyên (AC12).
 5. Người ngoài việc không có nút, gọi thẳng API bị 403; công ty khác 404; không có gì được ghi (AC10).
 6. Nạp phân quyền lỗi: có câu báo và nút Thử lại, bấm thì vào được (AC13).
@@ -138,7 +138,7 @@ Dùng lại: `s.tx`, `allowView`, `needCompany` của lát 1; cách kiểm file 
 | 2 | Go: A rồi B thì A đóng. Database: nhiều lời gọi Bắt đầu song song, còn đúng 1 lượt đang chạy |
 | 3 | Go: từng dòng trong bảng luật; nộp đóng đồng hồ của cả hai người. Trình duyệt: kéo thả, Ctrl+V, link, file sai đuôi |
 | 4 | Go: `lastVersion` lệch và trạng thái Chờ duyệt đều 409, không thêm bản. Database: nộp song song chỉ được 1 bản. Trình duyệt: nội dung đang nhập còn nguyên |
-| 5 | Go + HTTP trên database: lead ngoài việc, người chỉ xem, công ty B, chưa đăng nhập; đếm dòng trước và sau |
+| 5 | Go + HTTP trên database: Head ngoài việc, người chỉ xem, công ty B, chưa đăng nhập; đếm dòng trước và sau |
 | 6 | Trình duyệt: chặn `/access/me`, thấy lỗi, mở lại rồi Thử lại |
 | 7 | So chữ hiển thị của 4 tab trước và sau, như lát 1 |
 
@@ -239,7 +239,7 @@ Phần sửa sau review (dán chữ, test, bố cục popup): tự đọc lại 
 
 ## B6. Report
 
-Người được giao bấm giờ (mỗi người 1 việc đang chạy) và nộp file / link / caption; lead thấy sản phẩm, việc sang Chờ duyệt.
+Người được giao bấm giờ (mỗi người 1 việc đang chạy) và nộp file / link / caption; Head thấy sản phẩm, việc sang Chờ duyệt.
 AC5, AC6 (trừ thông báo), AC10, AC12, AC14 đạt; chỗ hở AC13 của lát 1 đã vá, còn trường hợp hẹp ở B5 #3. Roadmap: N69 🟡.
 Chưa viết `report.md`, giữ theo yêu cầu người dùng ở lát 1.
 

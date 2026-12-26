@@ -24,12 +24,12 @@ const (
 )
 
 // notice: 1 thông báo. text = phần sau tên người thao tác; to = mã tài khoản nhận (trùng, đã khoá, khác công ty thì bỏ);
-// leads = gửi thêm cho mọi lead.
+// heads = gửi thêm cho mọi Head.
 type notice struct {
 	kind, title, text string
 	task              any
 	to                []string
-	leads             bool
+	heads             bool
 }
 
 // notify: gửi n sau khi transaction của ctx ghi xong (huỷ thì không gửi). Người thao tác không tự nhận. Lỗi chỉ ghi log.
@@ -61,8 +61,8 @@ func (s *Service) sendNotice(ctx context.Context, a *actor.Actor, n notice) erro
 			continue
 		}
 		ok := slices.Contains(n.to, id)
-		if !ok && n.leads && jsval.Str(u.Val("role")) != "super" {
-			if ok, err = s.isLead(ctx, userActor(u, a.CT)); err != nil {
+		if !ok && n.heads && jsval.Str(u.Val("role")) != "super" {
+			if ok, err = s.canManage(ctx, userActor(u, a.CT)); err != nil {
 				logger.Error("marketing", "đọc quyền để gửi thông báo lỗi:", id, err.Error()) // người khác vẫn nhận
 				continue
 			}

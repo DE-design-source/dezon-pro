@@ -5,7 +5,7 @@ Bản đồ lát 1: [mở bản đồ lát 1](review-lat-1.html).
 
 ## Tóm tắt
 
-Người được giao bấm giờ làm và gửi file, link hoặc caption để duyệt; lead mở việc thì thấy các bản đã gửi. Mỗi người chỉ có một việc đang chạy giờ.
+Người được giao bấm giờ làm và gửi file, link hoặc caption để duyệt; Head mở việc thì thấy các bản đã gửi. Mỗi người chỉ có một việc đang chạy giờ.
 **Chưa có duyệt, trả lại và link bài đã đăng (lát 3)**, nên việc đã gửi sẽ đứng ở Chờ duyệt.
 
 ## Sơ đồ luồng
@@ -31,7 +31,7 @@ Quyền xem tab và việc có thuộc công ty hay không cũng được kiểm
 | Người | Thấy giờ và bản nộp | Bấm giờ, gửi duyệt | Quyết định ở |
 | --- | --- | --- | --- |
 | Người làm, người viết content | có | có | `backend/internal/modules/marketing/service_work.go:29` |
-| Lead, quản trị, super không được giao việc | có | không | `backend/internal/modules/marketing/service_work.go:128` |
+| Head, quản trị, super không được giao việc | có | không | `backend/internal/modules/marketing/service_work.go:128` |
 | Người khác xem được tab | có | không | `backend/internal/modules/marketing/service_work.go:128` |
 | Công ty khác | không | không | `backend/internal/modules/marketing/service_work.go:120` |
 
@@ -52,7 +52,7 @@ Xoá việc thì giờ và bản nộp mất theo. Xoá tài khoản thì vẫn 
 | `backend/internal/modules/marketing/postgres.go:89-99` | Hai lệnh **cố ý bỏ lọc công ty**, chỉ lọc theo tài khoản của chính người bấm | Dừng đồng hồ của người khác, kể cả ở công ty khác |
 | `backend/internal/modules/marketing/postgres.go:76-82` | Bấm cùng lúc hai nơi: database chặn, trả 409 | Người dùng gặp lỗi hệ thống thay vì câu báo |
 | `backend/internal/modules/marketing/postgres.go:107-114` | Đóng giờ theo việc; bỏ trống người là đóng của mọi người | Tạm dừng của mình lại dừng luôn đồng nghiệp |
-| `backend/internal/modules/marketing/service_submit.go:61-109` | Kiểm từng file, link nhận vào | Lưu link độc hại, lead bấm vào |
+| `backend/internal/modules/marketing/service_submit.go:61-109` | Kiểm từng file, link nhận vào | Lưu link độc hại, Head bấm vào |
 | `backend/internal/modules/marketing/service_submit.go:113-146` | So số bản đang thấy, đóng giờ, ghi bản, sang Chờ duyệt | Hai bản trùng, hoặc đè bản của người khác |
 | `infra/db/migrations/0111_marketing_task_work.sql:28-78` | Hai bảng mới, khoá ngoại, luật một người một đồng hồ | Đã chạy ở đâu thì phải sửa bằng migration khác |
 | `backend/internal/platform/database/postgres.go:56` | Thêm hai bảng vào danh sách tự lọc theo công ty | Lộ giờ làm, sản phẩm sang công ty khác |
@@ -82,11 +82,11 @@ Xoá việc thì giờ và bản nộp mất theo. Xoá tài khoản thì vẫn 
 
 | Bước | Kết quả đúng |
 | --- | --- |
-| 1. Lead tạo hai việc A, B và giao cho một thành viên phòng Marketing | Thành viên thấy cả hai ở Cần làm |
+| 1. Head tạo hai việc A, B và giao cho một thành viên phòng Marketing | Thành viên thấy cả hai ở Cần làm |
 | 2. Thành viên mở A, bấm **Bắt đầu làm** | A sang Đang làm, có thanh "Đang làm" trên đầu tab |
 | 3. Mở B, bấm **Bắt đầu làm** | A tự dừng giờ, thanh chuyển sang B |
 | 4. Ở B, thả một ảnh, dán một link, bấm **✓ Hoàn thành & gửi duyệt** thật nhanh hai lần | Chỉ có Bản v1, việc sang Chờ duyệt, đồng hồ dừng |
-| 5. Lead mở B | Thấy ảnh, link và giờ làm; không có nút bấm giờ hay ô gửi |
+| 5. Head mở B | Thấy ảnh, link và giờ làm; không có nút bấm giờ hay ô gửi |
 | 6. Hai người cùng soạn một việc, người thứ nhất gửi trước | Người thứ hai bị báo việc vừa đổi, nội dung đang soạn còn nguyên |
 | 7. Đăng nhập công ty khác | Không thấy A, B |
 

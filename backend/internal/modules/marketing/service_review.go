@@ -31,7 +31,7 @@ func actorID(a *actor.Actor) any {
 	return nil
 }
 
-// verdict: kết quả lead xét 1 việc, đã kiểm: duyệt kèm sao (0 = không chấm) hoặc trả lại kèm lý do.
+// verdict: kết quả Head xét 1 việc, đã kiểm: duyệt kèm sao (0 = không chấm) hoặc trả lại kèm lý do.
 type verdict struct {
 	decision, reason string
 	stars            float64
@@ -142,8 +142,8 @@ func (s *Service) applyVerdict(ctx context.Context, a *actor.Actor, id float64, 
 	return s.addComment(ctx, a, task, people, norm.NFC.String(v.reason), n.to)
 }
 
-// review: lead xét bản nộp mới nhất của việc Chờ duyệt. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản lead đang thấy, hoặc body
-// có updatedAt mà việc đã đổi sau đó (lead khác vừa xét rồi đưa về Chờ duyệt) -> 409, không ghi gì. -> chi tiết việc + missed (tên gọi trượt trong lý do).
+// review: Head xét bản nộp mới nhất của việc Chờ duyệt. Việc không còn Chờ duyệt hoặc đã có bản mới hơn bản Head đang thấy, hoặc body
+// có updatedAt mà việc đã đổi sau đó (Head khác vừa xét rồi đưa về Chờ duyệt) -> 409, không ghi gì. -> chi tiết việc + missed (tên gọi trượt trong lý do).
 func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map, v verdict) (*omap.Map, error) {
 	last, ok := body.Val("lastVersion").(float64)
 	if !ok || last < 1 || last != math.Trunc(last) {
@@ -177,9 +177,9 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 	return out.Set("missed", missed), nil
 }
 
-// ApproveTask: lead duyệt, chấm 1-5 sao -> việc sang Đã duyệt.
+// ApproveTask: Head duyệt, chấm 1-5 sao -> việc sang Đã duyệt.
 func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được duyệt việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được duyệt việc"); err != nil {
 		return nil, err
 	}
 	if body == nil {
@@ -192,9 +192,9 @@ func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string,
 	return s.review(ctx, a, rawID, body, verdict{decision: "approved", stars: stars})
 }
 
-// ReturnTask: lead trả lại kèm lý do -> việc sang Cần sửa, người của việc nộp tiếp được bản mới.
+// ReturnTask: Head trả lại kèm lý do -> việc sang Cần sửa, người của việc nộp tiếp được bản mới.
 func (s *Service) ReturnTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được trả lại việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được trả lại việc"); err != nil {
 		return nil, err
 	}
 	if body == nil {
@@ -207,7 +207,7 @@ func (s *Service) ReturnTask(ctx context.Context, a *actor.Actor, rawID string, 
 	return s.review(ctx, a, rawID, body, verdict{decision: "returned", reason: reason})
 }
 
-// PostTask: lead hoặc người của việc dán link bài -> việc Đã duyệt sang Đã đăng. Việc ở trạng thái khác -> 409.
+// PostTask: Head hoặc người của việc dán link bài -> việc Đã duyệt sang Đã đăng. Việc ở trạng thái khác -> 409.
 func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -219,18 +219,18 @@ func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, bo
 	if err != nil {
 		return nil, err
 	}
-	lead, err := s.isLead(ctx, a)
+	head, err := s.canManage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	return s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
-		if !lead {
+		if !head {
 			people, err := s.repo.People(ctx, []any{task.Val("id")})
 			if err != nil {
 				return err
 			}
 			if !isMember(people, jsval.Str(a.UID)) {
-				return apperr.Forbidden("Chỉ lead hoặc người được giao việc này mới đánh dấu Đã đăng được")
+				return apperr.Forbidden("Chỉ Head hoặc người được giao việc này mới đánh dấu Đã đăng được")
 			}
 		}
 		if jsval.Str(task.Val("trang_thai")) != "approved" {

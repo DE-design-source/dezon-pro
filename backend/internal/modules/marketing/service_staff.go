@@ -14,7 +14,7 @@ import (
 )
 
 // Tab Nhân sự & thiết lập: danh sách = tài khoản phòng Marketing đang hoạt động (tự có, chưa xếp vị trí thì chưa có dòng lưu) + người không
-// có tài khoản. Quyền: lead của tab Nhiệm vụ xem và sửa được; người khác theo ô Xem / Sửa của tab staff.
+// có tài khoản. Quyền: Head của tab Nhiệm vụ xem và sửa được; người khác theo ô Xem / Sửa của tab staff.
 
 const (
 	posAds  = "ads"
@@ -63,8 +63,8 @@ func (s *Service) staffRights(ctx context.Context, a *actor.Actor) (view, edit b
 	if s.access == nil {
 		return false, false, nil
 	}
-	if lead, err := s.isLead(ctx, a); err != nil || lead {
-		return lead, lead, err
+	if head, err := s.canManage(ctx, a); err != nil || head {
+		return head, head, err
 	}
 	if view, err = s.access.Can(ctx, a, Module, TabStaff, "view"); err != nil || !view {
 		return false, false, err
@@ -118,7 +118,7 @@ func staffOut(r, u *omap.Map) *omap.Map {
 	return m
 }
 
-// ListStaff: {staff, positions, canEdit, canLink (lead: nối người thêm tay với tài khoản)}. Tài khoản đã khoá / rời phòng không hiện, dòng đã xếp vẫn giữ trong kho.
+// ListStaff: {staff, positions, canEdit, canLink (Head: nối người thêm tay với tài khoản), canMoney (xem, sửa được lương)}. Tài khoản đã khoá / rời phòng không hiện, dòng đã xếp vẫn giữ trong kho.
 func (s *Service) ListStaff(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, "Chưa đăng nhập", "NOAUTH")
@@ -155,11 +155,16 @@ func (s *Service) ListStaff(ctx context.Context, a *actor.Actor) (*omap.Map, err
 			}
 		}
 	}
-	lead, err := s.isLead(ctx, a)
+	head, err := s.canManage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	return omap.Of("staff", out, "positions", positionsOut(), "canEdit", edit && scoped(ctx), "canLink", lead && scoped(ctx)), nil
+	money, err := s.isHead(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("staff", out, "positions", positionsOut(), "canEdit", edit && scoped(ctx), "canLink", head && scoped(ctx),
+		"canMoney", money && scoped(ctx)), nil
 }
 
 // staffFields: vị trí, team, trạng thái, ngày sau khi đổi các khoá có trong body; cur = dòng đang lưu (nil = chưa có).
@@ -313,6 +318,17 @@ func (s *Service) staffUser(ctx context.Context, id string) (*omap.Map, error) {
 	return byID(us)[id], nil
 }
 
+// onlyLeave: body chỉ đánh dấu đã nghỉ.
+func onlyLeave(body *omap.Map) bool {
+	for _, k := range body.Keys() {
+		if k != "updatedAt" && k != "status" && k != "leftDate" {
+			return false
+		}
+	}
+	st, _ := text(body, "status")
+	return st == stLeft
+}
+
 // EditStaff: đổi các khoá position, team, status, trialEnd, leftDate có trong body; updatedAt của bản đang thấy, đã đổi sau đó -> 409.
 func (s *Service) EditStaff(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowStaffEdit(ctx, a); err != nil {
@@ -343,8 +359,14 @@ func (s *Service) EditStaff(ctx context.Context, a *actor.Actor, rawID string, b
 			if u, err = s.staffUser(ctx, uid); err != nil {
 				return err
 			}
-			if u == nil { // tài khoản đã khoá / rời phòng: không còn trong danh sách
-				return errNoStaff
+			if u == nil { // tài khoản đã khoá / rời phòng: Head chỉ còn đặt ngày nghỉ, để dừng tính lương
+				head, err := s.isHead(ctx, a)
+				if err != nil {
+					return err
+				}
+				if !head || !onlyLeave(body) {
+					return errNoStaff
+				}
 			}
 		}
 		if jsval.Str(cur.Val("cap_nhat")) != seen {
@@ -356,6 +378,9 @@ func (s *Service) EditStaff(ctx context.Context, a *actor.Actor, rawID string, b
 		}
 		r, err := s.repo.UpdateStaff(ctx, id, fields.Set("nguoi_sua", actorID(a)).Set("cap_nhat", s.nowISO()))
 		if err != nil {
+			return err
+		}
+		if err := s.alignPayKind(ctx, a, id, jsval.Str(r.Val("vi_tri"))); err != nil {
 			return err
 		}
 		out = staffOut(r, u)

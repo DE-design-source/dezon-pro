@@ -1,4 +1,4 @@
-# Lát 3: Lead duyệt hoặc trả lại; đánh dấu Đã đăng
+# Lát 3: Head duyệt hoặc trả lại; đánh dấu Đã đăng
 
 - AC liên quan: AC3 (phần duyệt), AC7, AC8, AC10 (phần thao tác), AC12, AC14
 
@@ -15,7 +15,7 @@
 
 | Ai | Duyệt, Trả lại | Đánh dấu Đã đăng |
 | --- | --- | --- |
-| Lead (ô Tạo), quản trị công ty, super đã chọn công ty | có, kể cả việc của chính mình | có |
+| Head (ô Tạo), quản trị công ty, super đã chọn công ty | có, kể cả việc của chính mình | có |
 | Người làm, người viết content của việc | 403 | có |
 | Người khác xem được tab | 403 | 403 |
 | Không có quyền xem tab | 403 | 403 |
@@ -37,14 +37,14 @@
 
 | Trường | Luật | Lỗi 400 |
 | --- | --- | --- |
-| lastVersion (duyệt, trả lại) | số bản đã nộp mà lead đang thấy, từ 1 | "Thiếu số bản đang xem (lastVersion)" |
+| lastVersion (duyệt, trả lại) | số bản đã nộp mà Head đang thấy, từ 1 | "Thiếu số bản đang xem (lastVersion)" |
 | stars (duyệt) | số nguyên 1 đến 5 | "Chấm từ 1 đến 5 sao" |
 | reason (trả lại) | bắt buộc sau khi bỏ khoảng trắng, tối đa 1000 ký tự | "Cần ghi lý do trả lại" / "Lý do tối đa 1000 ký tự" |
 | url (đăng) | http:// hoặc https://, tối đa 2000 ký tự | "Cần link bài đã đăng" / "Link không hợp lệ" |
 
 ### Thao tác trên bản cũ (AC12)
 
-- Việc không còn ở trạng thái cho phép, hoặc đã có bản nộp mới hơn bản lead đang xem: 409 "Việc vừa được người khác thay đổi, xem lại rồi thử lại", không ghi gì.
+- Việc không còn ở trạng thái cho phép, hoặc đã có bản nộp mới hơn bản Head đang xem: 409 "Việc vừa được người khác thay đổi, xem lại rồi thử lại", không ghi gì.
 - Người thứ hai thao tác sau luôn nhận 409, kể cả khi bấm giống hệt người trước.
 - Giao diện nhận lỗi: hiện câu báo, tải lại việc, giữ nguyên lý do / link đang gõ.
 
@@ -54,16 +54,16 @@
 - Trả lại mà ô Trao đổi trống: đưa con trỏ vào ô và nhắc ghi lý do (như hiện nay). Trả lại xong thì xoá ô.
 - Bản nộp bị trả lại: nhãn "Bị trả lại" và dòng "Head MKT: <lý do>" như bản mẫu.
 - Kết quả bài: sao, "duyệt lần đầu" / "sửa N lần", ngày đăng, link bấm được. Reach, tương tác vẫn "—".
-- Người không phải lead: không có nút duyệt, trả lại.
+- Người không phải Head: không có nút duyệt, trả lại.
 
 ### Tiêu chí nghiệm thu của lát
 
-1. Lead trả lại có lý do: việc sang Cần sửa, người làm ở máy khác thấy lý do; nộp lại thành v2, v1 còn nguyên (AC7).
+1. Head trả lại có lý do: việc sang Cần sửa, người làm ở máy khác thấy lý do; nộp lại thành v2, v1 còn nguyên (AC7).
 2. Trả lại không lý do, duyệt 0 hoặc 6 sao: bị từ chối, không ghi gì (AC7).
-3. Lead duyệt 5 sao: việc sang Đã duyệt, sao còn khi tải lại (AC7).
+3. Head duyệt 5 sao: việc sang Đã duyệt, sao còn khi tải lại (AC7).
 4. Việc Đã duyệt không có link thì không sang Đã đăng được; có link thì được, bấm vào mở đúng bài (AC8).
-5. Người không phải lead gọi thẳng duyệt / trả lại: 403; người ngoài việc đánh dấu đăng: 403; công ty khác: 404; dữ liệu không đổi (AC3, AC10).
-6. Hai lead cùng thao tác: người sau nhận 409, kết quả của người trước giữ nguyên (AC12).
+5. Người không phải Head gọi thẳng duyệt / trả lại: 403; người ngoài việc đánh dấu đăng: 403; công ty khác: 404; dữ liệu không đổi (AC3, AC10).
+6. Hai Head cùng thao tác: người sau nhận 409, kết quả của người trước giữ nguyên (AC12).
 7. Bốn tab còn lại giống hệt trước khi sửa (AC14).
 
 ## B2. Plan
@@ -73,7 +73,7 @@
 1. **Kết quả duyệt lưu ngay trên dòng của bản nộp**, không tạo bảng mới: mỗi bản chỉ được duyệt hoặc trả lại một lần. Nội dung đã nộp vẫn không sửa.
 2. **Link bài lưu trên việc**: mỗi việc một bài đăng.
 3. **Ba route riêng** `approve`, `return`, `post`, cùng kiểu `start` / `pause` / `submit`; giao diện dùng lại `box.act(kind, body)`.
-4. **Chống ghi đè như lúc nộp**: khoá dòng việc, kiểm trạng thái và số bản nộp. Không so `updatedAt`: ai đó sửa deadline không làm lead phải duyệt lại.
+4. **Chống ghi đè như lúc nộp**: khoá dòng việc, kiểm trạng thái và số bản nộp. Không so `updatedAt`: ai đó sửa deadline không làm Head phải duyệt lại.
 5. **Lý do trả lại chưa vào khung Trao đổi**, chỉ hiện dưới bản nộp. Khung Trao đổi làm ở lát 5.
 
 ### Database: `infra/db/migrations/0112_marketing_task_review.sql`
@@ -114,8 +114,8 @@ Dùng lại: `allowLead`, `isMember`, `errStale`, `myName`, `personOut`, `reLink
 | 2 | Go: từng dòng trong bảng luật; trạng thái và bản nộp không đổi |
 | 3 | Go + HTTP trên database: duyệt rồi đọc lại. Trình duyệt: chọn 5 sao, tải lại trang |
 | 4 | Go: đăng khi chưa duyệt 409, thiếu / sai link 400. Trình duyệt: dán link, mở Kết quả bài |
-| 5 | HTTP trên database: nhân viên, lead ngoài việc, người ngoài việc, công ty B, chưa đăng nhập; so dòng trước và sau |
-| 6 | Database: duyệt và trả lại song song nhiều lượt, đúng 1 lượt thành công. Go: `lastVersion` cũ thì 409. Trình duyệt: hai lead, câu báo hiện và lý do đang gõ còn nguyên |
+| 5 | HTTP trên database: nhân viên, Head ngoài việc, người ngoài việc, công ty B, chưa đăng nhập; so dòng trước và sau |
+| 6 | Database: duyệt và trả lại song song nhiều lượt, đúng 1 lượt thành công. Go: `lastVersion` cũ thì 409. Trình duyệt: hai Head, câu báo hiện và lý do đang gõ còn nguyên |
 | 7 | So chữ hiển thị của 4 tab trước và sau, như lát 1, 2 |
 
 Thêm: chạy lại kịch bản lát 1, 2 để bắt hồi quy; giao diện sáng / tối, rộng 1920, 1366, 375.
@@ -124,7 +124,7 @@ Chạy trên container tạm `qspro_gotest` và database tạm, không đụng `
 ### Rủi ro
 
 - Phải chạy migration 0112 trước khi khởi động server mới, nếu không tab Nhiệm vụ báo lỗi thiếu cột.
-- Lead bấm nhầm Duyệt hoặc dán nhầm link thì không sửa lại được trong app.
+- Head bấm nhầm Duyệt hoặc dán nhầm link thì không sửa lại được trong app.
 - Chưa có thông báo (lát 4): người làm phải tự mở tab mới biết việc bị trả lại.
 
 Đã duyệt: 2026-12-25 (người dùng: "duyệt plan lát 3, bắt đầu code đi")
@@ -198,6 +198,6 @@ Phần sửa sau review: tự đọc lại diff và chạy lại B4, chưa qua s
 
 ## B6. Report
 
-Lead duyệt kèm 1 đến 5 sao hoặc trả lại kèm lý do; người làm nộp bản mới, bản cũ và lý do còn nguyên; việc đã duyệt phải có link mới sang Đã đăng.
+Head duyệt kèm 1 đến 5 sao hoặc trả lại kèm lý do; người làm nộp bản mới, bản cũ và lý do còn nguyên; việc đã duyệt phải có link mới sang Đã đăng.
 AC3 (duyệt), AC7, AC8, AC10, AC12, AC14 đạt. Roadmap: N69 vẫn 🟡. Phải chạy migration 0112 trước khi khởi động server mới.
 Chưa viết `report.md`, giữ theo yêu cầu người dùng ở lát 1.

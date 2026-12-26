@@ -1,4 +1,4 @@
-/* Bảng Kanban 6 cột của tab Nhiệm vụ. onMove(việc, trạng thái) có giá trị (lead) thì kéo thẻ giữa các cột được;
+/* Bảng Kanban 6 cột của tab Nhiệm vụ. onMove(việc, trạng thái) có giá trị (Head) thì kéo thẻ giữa các cột được;
    moves = {mã việc: cột hiện tạm} khi đang hỏi thêm / đang gửi (lib/useMktStatus). */
 import { useRef, useState } from 'react'
 import { ST, dm } from '../lib/mktEngine'

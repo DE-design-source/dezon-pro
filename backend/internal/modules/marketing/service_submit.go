@@ -144,7 +144,7 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "review", "cap_nhat", at)); err != nil {
 			return err
 		}
-		s.notify(ctx, a, notice{kind: kindSubmit, title: "Việc chờ duyệt", task: task.Val("id"), leads: true,
+		s.notify(ctx, a, notice{kind: kindSubmit, title: "Việc chờ duyệt", task: task.Val("id"), heads: true,
 			text: "gửi duyệt " + quoted(task.Val("tieu_de")) + " (bản v" + jsval.Str(in.last+1) + ")"})
 		return s.record(ctx, a, name, task.Val("id"), "gửi duyệt bản v"+jsval.Str(in.last+1))
 	})

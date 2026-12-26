@@ -2161,6 +2161,23 @@
    "ngay_tao": "created_at"
   }
  },
+ "mk_luong": {
+  "table": "marketing_salaries",
+  "columns": {
+   "id": "id",
+   "nhan_su_id": "staff_id",
+   "thang": "effective_month",
+   "loai": "pay_kind",
+   "so_tien": "amount",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "staff_id",
+   "parent": "marketing_staff",
+   "key": "id"
+  }
+ },
  "mk_nhan_su": {
   "table": "marketing_staff",
   "columns": {

@@ -1,4 +1,4 @@
-/* Hộp hỏi khi lead chuyển việc sang Cần sửa (lý do), Đã duyệt (số sao, chỉ khi có bản nộp), Đã đăng (link bài), hoặc đưa việc nhập từ Lark
+/* Hộp hỏi khi Head chuyển việc sang Cần sửa (lý do), Đã duyệt (số sao, chỉ khi có bản nộp), Đã đăng (link bài), hoặc đưa việc nhập từ Lark
    (đã đăng, không có link) ra khỏi Đã đăng.
    ask = {task, next, url} của lib/useMktStatus; onConfirm(phần thêm) -> Promise, lỗi thì hộp vẫn mở và giữ chữ đang gõ. */
 import { useEffect, useRef, useState } from 'react'
@@ -16,7 +16,7 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
   const [detail, setDetail] = useState(task.submissions ? task : null)   // null = chưa biết các bản nộp (kéo thẻ ở bảng)
   const versions = detail ? detail.submissions.length : null
   const [picked, setStar] = useState(0)
-  const star = picked || starsOf(detail) || 4   // bản đã chấm thì giữ điểm cũ, lead muốn đổi mới đổi
+  const star = picked || starsOf(detail) || 4   // bản đã chấm thì giữ điểm cũ, Head muốn đổi mới đổi
   const [err, setErr] = useState('')
   const [lost, setLost] = useState(false)   // việc đã bị đổi / xoá: gửi lại không được nữa
   const typed = next === 'fix' || next === 'posted'   // có ô gõ chữ để đặt con trỏ, không thì đặt vào hộp

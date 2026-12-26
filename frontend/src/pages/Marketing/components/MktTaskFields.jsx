@@ -1,4 +1,4 @@
-/* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Lead sửa tại chỗ (lib/useTaskEdit), người khác chỉ xem. */
+/* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Head sửa tại chỗ (lib/useTaskEdit), người khác chỉ xem. */
 import DatePicker from '../../../components/ui/DatePicker'
 import { FLEX, TEAMN } from '../lib/mktEngine'
 import { avatarOf } from '../lib/taskModel'

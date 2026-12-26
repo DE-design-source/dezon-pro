@@ -20,12 +20,12 @@ func leavePosted(task *omap.Map) *omap.Map {
 	return omap.Of("link_bai", "", "nguoi_dang", nil, "ten_nguoi_dang", "", "dang_luc", nil)
 }
 
-// SetTaskStatus: lead chuyển việc sang trạng thái bất kỳ, tới hay lùi. Bản nộp, trao đổi, giờ làm giữ nguyên; sang trạng thái khác Đang làm
+// SetTaskStatus: Head chuyển việc sang trạng thái bất kỳ, tới hay lùi. Bản nộp, trao đổi, giờ làm giữ nguyên; sang trạng thái khác Đang làm
 // thì mọi đồng hồ của việc dừng. body = {status, updatedAt} + stars (sang Đã duyệt: bắt buộc khi có bản nộp, chưa có thì không chấm),
 // reason (sang Cần sửa), url (sang Đã đăng). Việc đã đổi sau bản đang thấy -> 409; đang đúng trạng thái đó thì không đổi gì.
 // -> chi tiết việc + missed (tên gọi trượt trong lý do).
 func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được đổi trạng thái việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được đổi trạng thái việc"); err != nil {
 		return nil, err
 	}
 	if body == nil {
@@ -112,7 +112,7 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 				return err
 			}
 			if next == "review" {
-				s.notify(ctx, a, notice{kind: kindSubmit, title: "Việc chờ duyệt", task: task.Val("id"), leads: true,
+				s.notify(ctx, a, notice{kind: kindSubmit, title: "Việc chờ duyệt", task: task.Val("id"), heads: true,
 					text: "chuyển " + quoted(task.Val("tieu_de")) + " sang Chờ duyệt"})
 			}
 		}

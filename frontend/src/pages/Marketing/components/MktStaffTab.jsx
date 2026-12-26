@@ -1,6 +1,6 @@
 /* Tab Nhân sự & thiết lập: ghép các khối ở ./staff/ cùng bảng Nhân sự (MktStaffTable) và Content theo team (MktTeamWriters). Nhân sự, điểm
-   quy đổi, KPI theo page lưu ở máy chủ; giờ chuẩn, điểm Buổi quay, KPI Ads, thiết bị, phần mềm còn là bản trong trình duyệt.
-   money = thấy các khối có tiền lương, thưởng */
+   lương, điểm quy đổi, KPI theo page lưu ở máy chủ; giờ chuẩn, điểm Buổi quay, KPI Ads, thiết bị, phần mềm còn là bản trong trình duyệt.
+   money = thấy các khối có tiền lương, thưởng: theo máy chủ trả về (canMoney). */
 import { useState } from 'react'
 import { TS } from '../lib/mktEngine'
 import { useMktStaff } from '../lib/useMktStaff'
@@ -15,12 +15,14 @@ import StaffSoft from './staff/StaffSoft'
 import ConfirmRemove from './staff/ConfirmRemove'
 import './staff/staff.css'
 
-export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, money, say, onPatchUi, onUpdateState, onPointsSaved }) {
-  const { ui, settings } = state
+export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, say, onUpdateState, onPointsSaved }) {
+  const { settings } = state
+  const [month, setMonth] = useState(TS.slice(0, 7))   // mỗi lần mở tab là tháng hiện tại, tránh nhập nhầm vào tháng cũ
   const box = useMktStaff(scope)
   const kpi = useMktTargets(scope)
   const [removing, setRemoving] = useState(null) // {name, note, remove} dòng đang hỏi xoá
   const locked = !(box.data && box.data.canEdit) // KPI, điểm khoá riêng theo kpi.data.canEdit
+  const money = !!(box.data && box.data.canMoney)
 
   const setSetting = (key, fn) => onUpdateState(prev => ({ ...prev, settings: { ...prev.settings, [key]: fn(prev.settings[key]) } }))
 
@@ -36,7 +38,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
 
   return (
     <section className="mk-view mk-set mk-qs">
-      <MktStaffTable box={box} money={money} ym={ui.salM || TS.slice(0, 7)} onMonth={v => onPatchUi({ salM: v })} say={say} onLinked={onPointsSaved} />
+      <MktStaffTable box={box} scope={scope} ym={month} onMonth={setMonth} say={say} onLinked={onPointsSaved} />
       <MktTeamWriters scope={scope} say={say} />
 
       <div className="mk-grid2">

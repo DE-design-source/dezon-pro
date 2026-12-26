@@ -20,7 +20,7 @@ import (
 )
 
 // mktEnv: server thật trên database THỬ qspro_gotest với công ty A và B, tài khoản phòng Marketing theo khoá:
-// a_lead, a_lead2 (Xem + Tạo), a_admin (quản trị), a_my, a_vu, a_ngoai (chỉ Xem), a_khac (không có tab Nhiệm vụ), a_khoa (lead đã khoá), b_lead.
+// a_head, a_head2 (Xem + Tạo), a_admin (quản trị), a_my, a_vu, a_ngoai (chỉ Xem), a_khac (không có tab Nhiệm vụ), a_khoa (Head đã khoá), b_head.
 type mktEnv struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
@@ -56,12 +56,12 @@ func newMktEnv(t *testing.T) *mktEnv {
 	}
 	e.a, e.b = company("a"), company("b")
 	tokens := tokSessions{}
-	const view, lead = `{"marketing":{"tasks":["view"]}}`, `{"marketing":{"tasks":["view","create"]}}`
+	const view, head = `{"marketing":{"tasks":["view"]}}`, `{"marketing":{"tasks":["view","create"]}}`
 	for _, u := range []struct{ key, company, role, full, grants string }{
-		{"a_lead", e.a, "staff", "Lê ZZLead", lead}, {"a_lead2", e.a, "staff", "Đỗ ZZLeadhai", lead}, {"a_admin", e.a, "admin", "Phan ZZQuản", ""},
+		{"a_head", e.a, "staff", "Lê ZZHead", head}, {"a_head2", e.a, "staff", "Đỗ ZZHeadhai", head}, {"a_admin", e.a, "admin", "Phan ZZQuản", ""},
 		{"a_my", e.a, "staff", "Trần ZZMy", view}, {"a_vu", e.a, "staff", "Phạm ZZVũ", view}, {"a_ngoai", e.a, "staff", "Hồ ZZNgoài", view},
-		{"a_khac", e.a, "staff", "Vũ ZZKhác", `{"marketing":{"ads":["view"]}}`}, {"a_khoa", e.a, "staff", "Võ ZZKhoá", lead},
-		{"b_lead", e.b, "staff", "Bùi ZZLeadB", lead},
+		{"a_khac", e.a, "staff", "Vũ ZZKhác", `{"marketing":{"ads":["view"]}}`}, {"a_khoa", e.a, "staff", "Võ ZZKhoá", head},
+		{"b_head", e.b, "staff", "Bùi ZZHeadB", head},
 	} {
 		name := "zz_mkte_" + u.key + "_" + sfx
 		id := e.one(`insert into users (username, full_name, password_hash, role, company_id, permissions, department, is_active) values ($1, $2, 'x', $3, $4, '', 'Marketing', $5) returning id::text`,
@@ -139,13 +139,13 @@ func (e *mktEnv) refuse(method, path, body, state string, want map[string]int) {
 	}
 }
 
-// task: a_lead giao việc cho các tài khoản -> đường dẫn /marketing/tasks/<mã>.
+// task: a_head giao việc cho các tài khoản -> đường dẫn /marketing/tasks/<mã>.
 func (e *mktEnv) task(title string, doers ...string) string {
 	e.t.Helper()
 	ids := make([]string, len(doers))
 	for i, k := range doers {
 		ids[i] = `"` + e.id[k] + `"`
 	}
-	r := e.must("POST", "/marketing/tasks", "a_lead", `{"title":"`+title+`","page":"decox","type":"post","assignees":[`+strings.Join(ids, ",")+`],"deadline":"2026-12-30"}`)
+	r := e.must("POST", "/marketing/tasks", "a_head", `{"title":"`+title+`","page":"decox","type":"post","assignees":[`+strings.Join(ids, ",")+`],"deadline":"2026-12-30"}`)
 	return "/marketing/tasks/" + jsval.Str(r.Val("id"))
 }

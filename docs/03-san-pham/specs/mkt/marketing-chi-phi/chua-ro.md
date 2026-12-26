@@ -12,7 +12,7 @@ R3, R7, R14, R16, R17, R20, R21 nói về phần nhập số: làm ở `marketin
 | Mã | Chỗ chưa rõ | Đang chọn | Đổi thì phải sửa | Công | Chốt |
 |---|---|---|---|---|---|
 | R1 | Có cần ngân sách, duyệt chi, nối Tài chính? | Để sau | Tính năng mới; trang Tài chính hiện toàn số mẫu nên phải làm thật trước | cao | ok 2026-12-25 |
-| R2 | Ai xem được chi phí? | Quản trị + ô quyền riêng. Head Marketing được cấp ô này như demo, lead khác không tự có | Đổi ô quyền của từng tài khoản, không cần code. Muốn lead tự có: sửa chỗ kiểm quyền | thấp | ok 2026-12-25 |
+| R2 | Ai xem được chi phí? | Chỉ Head, là tài khoản quản trị | Đổi vai trò tài khoản, không cần code | thấp | sửa 2026-12-26 |
 | R3 | Lương nhập riêng hay lấy từ hồ sơ Nhân sự? | Nhập riêng theo tháng | Đổi nguồn lương, ghép tài khoản với hồ sơ. Hồ sơ chỉ giữ mức hiện tại; mức cũ chỉ có ở tháng đã duyệt bảng lương | cao | ok 2026-12-25 |
 | R4 | Khoản phát sinh có cần duyệt? | Không, tính ngay | Thêm trạng thái, nút duyệt; quyết định các khoản đã ghi coi như duyệt hay chưa | vừa | ok 2026-12-25 |
 | R5 | Tiền máy quay chia thế nào khi chưa có buổi quay? | Theo điểm video ngắn + dài | Hàm chia thiết bị quay. Có buổi quay thì quyết thêm: áp dụng từ tháng nào | thấp | ok 2026-12-25; cùng ngày người dùng bỏ tab Lịch và buổi quay nên giữ hẳn cách này |
@@ -43,10 +43,10 @@ R3, R7, R14, R16, R17, R20, R21 nói về phần nhập số: làm ở `marketin
 | R20 | Nhân sự không có tài khoản trong app? | Thêm bằng tên được và giao việc được như demo (`marketing-nhan-su-thiet-lap` lát 5), nên lương, giá job chia theo việc của họ | Cho nối tên với tài khoản | vừa | |
 | R21 | Dữ liệu ban đầu của lương, thiết bị, phần mềm? | Trống, nhập tay theo số đang có trên máy của người lập demo (chỉ nằm trong trình duyệt đó). Danh sách trong code là số mặc định, không đưa vào | Nhập sẵn một lần cho công ty | thấp | |
 | R22 | Mức lương mẫu trong `mktEngine.js` có phải lương thật? | Không, chỉ là số mẫu: không cần gỡ gấp, gỡ khi tab chuyển sang số thật (AC12) | - | thấp | số mẫu, người dùng 2026-12-25 |
-| R23 | Ghép kênh quảng cáo, nguồn khách với page thế nào? | Danh sách tên cố định ở máy chủ, cạnh danh sách page, cộng tên cũ của kênh. Số lead một page có thể nhiều hơn báo cáo Hiệu quả kênh, vì báo cáo đó chỉ nhận đúng tên kênh | Sửa danh sách tên. Muốn lead tự ghép: thêm ô chọn, có đổi giao diện | thấp | |
+| R23 | Ghép kênh quảng cáo, nguồn khách với page thế nào? | Danh sách tên cố định ở máy chủ, cạnh danh sách page, cộng tên cũ của kênh. Số lead một page có thể nhiều hơn báo cáo Hiệu quả kênh, vì báo cáo đó chỉ nhận đúng tên kênh | Sửa danh sách tên. Muốn Head tự ghép: thêm ô chọn, có đổi giao diện | thấp | |
 | R24 | Page phụ trách của nhân sự Ads chưa chi đồng nào thì chia lương thế nào? | Chia đều các page phụ trách, như demo | Hàm chia lương Ads | thấp | theo demo 2026-12-25 |
-| R25 | Ai xoá được khoản phát sinh? | Người ghi xoá khoản của mình, lead xoá mọi khoản. Demo: chỉ Head hoặc người tạo việc | Chỗ kiểm quyền xoá | thấp | ok 2026-12-25 |
-| R26 | CTV không có tài khoản thì ai bấm giờ, nộp bài? | Lead nộp thay, không có giờ làm | Muốn CTV tự làm: tạo tài khoản cho họ | thấp | |
+| R25 | Ai xoá được khoản phát sinh? | Người ghi xoá khoản của mình, Head xoá mọi khoản. Demo: chỉ Head hoặc người tạo việc | Chỗ kiểm quyền xoá | thấp | ok 2026-12-25 |
+| R26 | CTV không có tài khoản thì ai bấm giờ, nộp bài? | Head nộp thay, không có giờ làm | Muốn CTV tự làm: tạo tài khoản cho họ | thấp | |
 
 ## Phải kiểm khi code
 

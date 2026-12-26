@@ -23,7 +23,7 @@ func TestMarketingTraoDoi_DB(t *testing.T) {
 	}
 	before := jsval.Str(e.must("GET", p, "a_my", "").Val("updatedAt"))
 
-	r := e.must("POST", p+"/comments", "a_ngoai", `{"text":"@ZZMy xem lại\nlogo, @Phạm ZZVũ và @ZZLeadB, @ZZKhoá, @ZZKhác"}`)
+	r := e.must("POST", p+"/comments", "a_ngoai", `{"text":"@ZZMy xem lại\nlogo, @Phạm ZZVũ và @ZZHeadB, @ZZKhoá, @ZZKhác"}`)
 	cs := jsval.AsArray(r.Val("comments"))
 	if len(cs) != 1 {
 		t.Fatalf("trao đổi: %v", r)
@@ -43,14 +43,14 @@ func TestMarketingTraoDoi_DB(t *testing.T) {
 
 	const state = `select (select count(*) from marketing_task_comments)::text || '/' || (select count(*) from notifications)::text`
 	say := `{"text":"@ZZMy x"}`
-	e.refuse("POST", p+"/comments", say, state, map[string]int{"a_khac": 403, "b_lead": 404, "": 401})
+	e.refuse("POST", p+"/comments", say, state, map[string]int{"a_khac": 403, "b_head": 404, "": 401})
 	e.refuse("POST", p+"/comments", `{"text":"  "}`, state, map[string]int{"a_my": 400})
 	e.refuse("POST", p+"/comments", `{"text":"`+strings.Repeat("a", 2001)+`"}`, state, map[string]int{"a_my": 400})
 	e.refuse("POST", "/marketing/tasks/999999999/comments", say, state, map[string]int{"a_my": 404})
 
 	e.must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"v1"}`)
 	noted()
-	r = e.must("POST", p+"/return", "a_lead", `{"lastVersion":1,"reason":"Sai logo @ZZMy"}`)
+	r = e.must("POST", p+"/return", "a_head", `{"lastVersion":1,"reason":"Sai logo @ZZMy"}`)
 	if cs = jsval.AsArray(r.Val("comments")); len(cs) != 2 || jsval.AsMap(cs[1]).Val("text") != "Sai logo @ZZMy" {
 		t.Errorf("lý do trả lại ở khung trao đổi: %v", cs)
 	}
@@ -77,11 +77,11 @@ func TestMarketingTraoDoi_DB(t *testing.T) {
 		return v
 	}
 	p = e.task("ZZ gọi trượt", "a_my")
-	if v := missed(p+"/comments", "a_lead", `{"text":"@Vũ ZZKhác và @Võ ZZKhoá, @Trần ZZMy xem"}`); v != `{"m":["@Vũ ZZKhác","@Võ ZZKhoá"]}` {
+	if v := missed(p+"/comments", "a_head", `{"text":"@Vũ ZZKhác và @Võ ZZKhoá, @Trần ZZMy xem"}`); v != `{"m":["@Vũ ZZKhác","@Võ ZZKhoá"]}` {
 		t.Errorf("trao đổi, tên gọi trượt: %s", v)
 	}
 	e.must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"c"}`)
-	if v := missed(p+"/return", "a_lead", `{"lastVersion":1,"reason":"sửa màu @Vũ ZZKhác"}`); v != `{"m":["@Vũ ZZKhác"]}` {
+	if v := missed(p+"/return", "a_head", `{"lastVersion":1,"reason":"sửa màu @Vũ ZZKhác"}`); v != `{"m":["@Vũ ZZKhác"]}` {
 		t.Errorf("trả lại, tên gọi trượt: %s", v)
 	}
 }

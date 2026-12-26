@@ -17,15 +17,15 @@ func contentOf(m *omap.Map) string {
 
 func TestContentTheoTeam(t *testing.T) {
 	s, repo := newSvc()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	set := func(team, uid, was string) error {
-		_, err := s.SetTeamWriter(ctx, lead, omap.Of("team", team, "userId", uid, "was", was))
+		_, err := s.SetTeamWriter(ctx, head, omap.Of("team", team, "userId", uid, "was", was))
 		return err
 	}
 	make_ := func(page string, kv ...any) *omap.Map {
 		t.Helper()
 		b := body(kv...).Set("page", page)
-		r, err := s.CreateTask(ctx, lead, b)
+		r, err := s.CreateTask(ctx, head, b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestContentTheoTeam(t *testing.T) {
 	edit := func(task *omap.Map, kv ...any) *omap.Map {
 		t.Helper()
 		id := jsval.Str(task.Val("id"))
-		cur, err := s.GetTask(ctx, lead, id)
+		cur, err := s.GetTask(ctx, head, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestContentTheoTeam(t *testing.T) {
 		for i := 0; i+1 < len(kv); i += 2 {
 			b.Set(kv[i].(string), kv[i+1])
 		}
-		r, err := s.EditTask(ctx, lead, id, b)
+		r, err := s.EditTask(ctx, head, id, b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestContentTheoTeam(t *testing.T) {
 	if got := contentOf(make_("vt")); got != "" {
 		t.Errorf("người bị khoá: %q", got)
 	}
-	out, err := s.TeamWriters(ctx, lead)
+	out, err := s.TeamWriters(ctx, head)
 	if err != nil {
 		t.Fatal(err)
 	}

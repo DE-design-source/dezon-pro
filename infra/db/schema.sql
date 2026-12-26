@@ -7551,6 +7551,94 @@ ALTER TABLE public.marketing_pages ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
 
 
 --
+-- Name: marketing_salaries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_salaries (
+    id bigint NOT NULL,
+    staff_id bigint NOT NULL,
+    effective_month date NOT NULL,
+    pay_kind text NOT NULL,
+    amount numeric(12,0),
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_marketing_salaries_amount CHECK (((amount >= (0)::numeric) AND (amount <= ('10000000000'::bigint)::numeric))),
+    CONSTRAINT ck_marketing_salaries_effective_month CHECK ((EXTRACT(day FROM effective_month) = (1)::numeric)),
+    CONSTRAINT ck_marketing_salaries_pay_kind CHECK ((pay_kind = ANY (ARRAY['month'::text, 'job'::text])))
+);
+
+
+--
+-- Name: TABLE marketing_salaries; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_salaries IS 'Pay of Marketing staff, append-only: one row per change. The value of month M is the latest row (by effective_month, then id) with effective_month <= M.';
+
+
+--
+-- Name: COLUMN marketing_salaries.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.id IS 'Primary key (identity), also the order of changes of the same month.';
+
+
+--
+-- Name: COLUMN marketing_salaries.staff_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.staff_id IS 'Staff row (marketing_staff.id); the company of the pay is the company of that row.';
+
+
+--
+-- Name: COLUMN marketing_salaries.effective_month; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.effective_month IS 'First day of the month (Vietnam time) the amount starts to apply.';
+
+
+--
+-- Name: COLUMN marketing_salaries.pay_kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.pay_kind IS 'month = monthly salary, job = price per job (position ctv).';
+
+
+--
+-- Name: COLUMN marketing_salaries.amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.amount IS 'VND, whole number; 0 = no pay; NULL = not entered (e.g. after the pay kind changed).';
+
+
+--
+-- Name: COLUMN marketing_salaries.created_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.created_by IS 'users.id of the person who made the change; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_salaries.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_salaries.created_at IS 'When the change was made.';
+
+
+--
+-- Name: marketing_salaries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_salaries ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_salaries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: marketing_staff; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16231,6 +16319,14 @@ ALTER TABLE ONLY public.marketing_pages
 
 
 --
+-- Name: marketing_salaries pk_marketing_salaries; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_salaries
+    ADD CONSTRAINT pk_marketing_salaries PRIMARY KEY (id);
+
+
+--
 -- Name: marketing_staff pk_marketing_staff; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17659,6 +17755,20 @@ CREATE INDEX idx_lark_report_channels_company_id ON public.lark_report_channels 
 --
 
 CREATE INDEX idx_marketing_pages_created_by ON public.marketing_pages USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_salaries_created_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_salaries_created_by ON public.marketing_salaries USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_salaries_staff_id_effective_month; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_salaries_staff_id_effective_month ON public.marketing_salaries USING btree (staff_id, effective_month);
 
 
 --
@@ -19206,6 +19316,22 @@ ALTER TABLE ONLY public.marketing_pages
 
 ALTER TABLE ONLY public.marketing_pages
     ADD CONSTRAINT fk_marketing_pages_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_salaries fk_marketing_salaries_created_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_salaries
+    ADD CONSTRAINT fk_marketing_salaries_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_salaries fk_marketing_salaries_staff_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_salaries
+    ADD CONSTRAINT fk_marketing_salaries_staff_id FOREIGN KEY (staff_id) REFERENCES public.marketing_staff(id) ON DELETE CASCADE;
 
 
 --

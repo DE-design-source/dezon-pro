@@ -1626,7 +1626,7 @@ Nhà thầu đăng ký dự án mời thầu trên bid.vuathau.com.vn (Vua Thầ
 
 ## `marketing_tasks` (`mk_cong_viec`)
 
-Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ). Có `company_id`, thuộc `TenantTables`. Xoá mềm: `deleted_at` có giá trị thì app không đọc nữa, chỉ hoàn tác được trong 30 giây. Migration 0110, cột đăng bài 0112, cột xoá 0114, cột hoàn thành 0116, module `backend/internal/modules/marketing`.
+Việc Head Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ). Có `company_id`, thuộc `TenantTables`. Xoá mềm: `deleted_at` có giá trị thì app không đọc nữa, chỉ hoàn tác được trong 30 giây. Migration 0110, cột đăng bài 0112, cột xoá 0114, cột hoàn thành 0116, module `backend/internal/modules/marketing`.
 
 | Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
 |---|---|---|---|---|---|---|---|
@@ -1776,6 +1776,20 @@ Nhân sự phòng Marketing đã xếp vị trí, team, trạng thái; tài kho�
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the row was added. |  |
 | `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change, compared on save to detect concurrent edits. |  |
+
+## `marketing_salaries` (`mk_luong`)
+
+Lương, giá job của nhân sự Marketing, mỗi lần đổi thêm một dòng (không sửa dòng cũ). Bảng con: công ty lấy qua `marketing_staff`, thuộc `TenantTables`. Migration 0120, module `backend/internal/modules/marketing`. Chỉ trả cho quản trị công ty và super.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the order of changes of the same month. |  |
+| `staff_id` | `nhan_su_id` | bigint | không |  | FK CASCADE | Staff row (marketing_staff.id). |  |
+| `effective_month` | `thang` | date | không |  | CHECK ngày 1 | First day of the month the amount starts to apply. |  |
+| `pay_kind` | `loai` | text | không |  | CHECK | month = monthly salary, job = price per job (position ctv). |  |
+| `amount` | `so_tien` | numeric(12,0) | có |  | CHECK 0..1e10 | VND, whole number; 0 = no pay; NULL = not entered. | Nhạy cảm (lương) |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who made the change; NULL when the account was deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the change was made. |  |
 
 ## `marketing_targets` (`mk_chi_tieu`)
 

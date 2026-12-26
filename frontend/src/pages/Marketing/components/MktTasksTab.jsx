@@ -14,7 +14,7 @@ function People({ task }) {
 }
 
 /* username = người đang xem (ô Xem với vai trò), me = tài khoản đang đăng nhập: chỉ me bấm giờ được;
-   moves, onMove: lib/useMktStatus, chỉ lead kéo thẻ được */
+   moves, onMove: lib/useMktStatus, chỉ Head kéo thẻ được */
 export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause, moves, onMove }) {
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
   if (accessError) {

@@ -62,10 +62,10 @@ func say(v any) *omap.Map { return omap.Of("text", v) }
 // Người ngoài việc gửi được ở mọi trạng thái; chỉ người được gọi nhận thông báo; updatedAt không đổi nên người đang sửa việc không bị báo cũ.
 func TestTraoDoi(t *testing.T) {
 	s, repo, _ := workSvc(t)
-	s.access = fakeAccess{uidLead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view"}, uidQS: {"view"}}
+	s.access = fakeAccess{uidHead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view"}, uidQS: {"view"}}
 	n := noted(s)
 	qs, ctx := as(uidQS, "qs", "staff", "c1")
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	repo.tasks[0].Set("trang_thai", "posted")
 	seen := repo.tasks[0].Val("cap_nhat")
 	r, err := s.CommentTask(ctx, qs, "1", say(" @my xem\nlại logo <b>x</b> "))
@@ -83,22 +83,22 @@ func TestTraoDoi(t *testing.T) {
 	if len(sent) != 1 || !strings.HasPrefix(sent[0], uidMy+"|mk_mention|") || !strings.HasSuffix(sent[0], ` nhắc bạn ở "Bài Tết": @my xem lại logo <b>x</b>|1`) {
 		t.Errorf("thông báo: %v", sent)
 	}
-	if _, err := s.CommentTask(ctxL, lead, "1", say("xong rồi nhé, @lead")); err != nil {
+	if _, err := s.CommentTask(ctxL, head, "1", say("xong rồi nhé, @Head")); err != nil {
 		t.Fatal(err)
 	}
 	sameNotes(t, "không gọi ai, tự gọi mình", n.got(), nil)
-	if _, err := s.EditTask(ctxL, lead, "1", omap.Of("updatedAt", seen, "title", "Tên mới")); err != nil {
+	if _, err := s.EditTask(ctxL, head, "1", omap.Of("updatedAt", seen, "title", "Tên mới")); err != nil {
 		t.Errorf("sửa việc sau khi có trao đổi: %v", err)
 	}
 	// người không xem được tab thì gọi không trúng
-	s.access = fakeAccess{uidLead: {"view", "create"}}
-	if r, err = s.CommentTask(ctxL, lead, "1", say("@my ơi")); err != nil || !strings.Contains(str(t, r.Val("comments")), `"text":"@my ơi","mentions":[]`) {
+	s.access = fakeAccess{uidHead: {"view", "create"}}
+	if r, err = s.CommentTask(ctxL, head, "1", say("@my ơi")); err != nil || !strings.Contains(str(t, r.Val("comments")), `"text":"@my ơi","mentions":[]`) {
 		t.Errorf("gọi người không xem được tab: %v %s", err, str(t, r))
 	}
 	sameNotes(t, "không xem được tab", n.got(), nil)
 	// tài khoản đã xoá: giữ tên lúc gửi
 	repo.comments[0].Set("nguoi_gui", nil)
-	if r, _ = s.GetTask(ctxL, lead, "1"); !strings.Contains(str(t, r.Val("comments")), `[{"id":1,"by":{"id":null,"username":"","name":"`+jsval.Str(repo.comments[0].Val("ten_nguoi_gui"))+`"}`) {
+	if r, _ = s.GetTask(ctxL, head, "1"); !strings.Contains(str(t, r.Val("comments")), `[{"id":1,"by":{"id":null,"username":"","name":"`+jsval.Str(repo.comments[0].Val("ten_nguoi_gui"))+`"}`) {
 		t.Errorf("tài khoản đã xoá: %s", str(t, r.Val("comments")))
 	}
 }
@@ -119,7 +119,7 @@ func TestTraoDoiBiTuChoi(t *testing.T) {
 		t.Errorf("chưa đăng nhập: %v", err)
 	}
 	s.access = fakeAccess{}
-	if _, err := s.CommentTask(ctx, my, "1", say("@lead x")); status(err) != 403 {
+	if _, err := s.CommentTask(ctx, my, "1", say("@Head x")); status(err) != 403 {
 		t.Errorf("không xem được tab: %v", err)
 	}
 	if len(repo.comments) != 0 || len(n.sent) != 0 {
@@ -142,12 +142,12 @@ func TestTraLaiGhiTraoDoi(t *testing.T) {
 	acc := s.access.(fakeAccess)
 	acc["u-ngoai"] = []string{"view"}
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	if _, err := s.SubmitTask(ctxM, my, "1", sub(0)); err != nil {
 		t.Fatal(err)
 	}
 	n := noted(s)
-	r, err := s.ReturnTask(ctxL, lead, "1", giveBack(1.0, "@my sửa logo, hỏi @ngoai"))
+	r, err := s.ReturnTask(ctxL, head, "1", giveBack(1.0, "@my sửa logo, hỏi @ngoai"))
 	if err != nil {
 		t.Fatal(err)
 	}

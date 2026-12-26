@@ -89,9 +89,9 @@ func typeOut(t *omap.Map) *omap.Map {
 	return omap.Of("id", jsval.Str(t.Val("khoa")), "name", jsval.Str(t.Val("ten")), "points", t.Val("diem"))
 }
 
-// AddPage: lead thêm page cho công ty. body = {name, team, code (trống = lấy chữ đầu của tên)} -> page.
+// AddPage: Head thêm page cho công ty. body = {name, team, code (trống = lấy chữ đầu của tên)} -> page.
 func (s *Service) AddPage(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được thêm page"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được thêm page"); err != nil {
 		return nil, err
 	}
 	if err := needCompany(ctx, a); err != nil {
@@ -124,9 +124,9 @@ func (s *Service) AddPage(ctx context.Context, a *actor.Actor, body *omap.Map) (
 	return pageOut(row), nil
 }
 
-// AddType: lead thêm loại việc cho công ty. body = {name, points (số nguyên 0 đến 1000)} -> loại việc.
+// AddType: Head thêm loại việc cho công ty. body = {name, points (số nguyên 0 đến 1000)} -> loại việc.
 func (s *Service) AddType(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được thêm loại việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được thêm loại việc"); err != nil {
 		return nil, err
 	}
 	if err := needCompany(ctx, a); err != nil {

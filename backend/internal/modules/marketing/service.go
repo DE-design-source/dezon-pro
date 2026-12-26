@@ -1,10 +1,10 @@
-// Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
+// Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - Head giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
 // duyệt / đăng bài (0112), mk_trao_doi (0113), mk_lich_su, mk_trang, mk_loai_viec và cột xoá (0114),
 // mk_content_nhom (0118).
-// Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
-// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
-// Sửa, xoá việc, thêm page / loại việc: chỉ lead. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
+// Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = Head (giao việc, duyệt, trả lại).
+// Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc Head.
+// Sửa, xoá việc, thêm page / loại việc: chỉ Head. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
 package marketing
 
 import (
@@ -24,9 +24,10 @@ import (
 type Deps struct {
 	DB       *database.DB            // chỉ cho NewRepository và transaction
 	Repo     Repository              // test truyền repo giả; nil -> NewRepository(DB)
-	Notifier contracts.Notifier      // báo người được giao, lead...; nil = không báo
+	Notifier contracts.Notifier      // báo người được giao, Head...; nil = không báo
 	Access   contracts.AccessChecker // Can(ctx, a, "marketing", "tasks", action); nil = chỉ super
 	Leads    contracts.LeadCounter   // lead theo nguồn của Kinh doanh; nil = tab Hiệu suất không có số lead
+	Auditor  contracts.Auditor       // nhật ký chung khi đổi lương (không ghi số tiền); nil = không ghi
 	Now      func() time.Time        // nil -> time.Now
 }
 
@@ -37,6 +38,7 @@ type Service struct {
 	access   contracts.AccessChecker
 	notifier contracts.Notifier
 	leads    contracts.LeadCounter
+	audit    contracts.Auditor
 	now      func() time.Time
 }
 
@@ -50,7 +52,7 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{repo: repo, db: d.DB, access: d.Access, notifier: d.Notifier, leads: d.Leads, now: now}
+	return &Service{repo: repo, db: d.DB, access: d.Access, notifier: d.Notifier, leads: d.Leads, audit: d.Auditor, now: now}
 }
 
 // tx: ghi việc + người trong 1 transaction. Repo giả trong test không có DB -> chạy thẳng.
@@ -71,8 +73,8 @@ func (s *Service) can(ctx context.Context, a *actor.Actor, action string) (bool,
 	return s.access.Can(ctx, a, Module, Tab, action)
 }
 
-// isLead: xem được tab và có "create".
-func (s *Service) isLead(ctx context.Context, a *actor.Actor) (bool, error) {
+// canManage: xem được tab và có "create".
+func (s *Service) canManage(ctx context.Context, a *actor.Actor) (bool, error) {
 	if ok, err := s.can(ctx, a, "view"); err != nil || !ok {
 		return false, err
 	}
@@ -93,11 +95,11 @@ func (s *Service) allowView(ctx context.Context, a *actor.Actor) error {
 	return nil
 }
 
-func (s *Service) allowLead(ctx context.Context, a *actor.Actor, msg string) error {
+func (s *Service) allowManage(ctx context.Context, a *actor.Actor, msg string) error {
 	if a == nil {
 		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
 	}
-	ok, err := s.isLead(ctx, a)
+	ok, err := s.canManage(ctx, a)
 	if err != nil {
 		return err
 	}
@@ -130,7 +132,7 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 	var running any
 	if scoped(ctx) {
 		var err error
-		if canCreate, err = s.isLead(ctx, a); err != nil {
+		if canCreate, err = s.canManage(ctx, a); err != nil {
 			return nil, err
 		}
 		rows, err := s.repo.Tasks(ctx, maxTasks)

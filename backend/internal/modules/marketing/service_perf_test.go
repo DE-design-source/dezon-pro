@@ -42,11 +42,11 @@ func (e *perfEnv) ok(err error) {
 	}
 }
 
-// task: lead giao việc -> mã.
+// task: Head giao việc -> mã.
 func (e *perfEnv) task(kv ...any) string {
 	e.Helper()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	r, err := e.s.CreateTask(ctx, lead, body(kv...))
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	r, err := e.s.CreateTask(ctx, head, body(kv...))
 	e.ok(err)
 	return jsval.Str(r.Val("id"))
 }
@@ -62,37 +62,37 @@ func (e *perfEnv) submit(when, id string, last float64, uid string) {
 func (e *perfEnv) approve(when, id string, last, stars float64) {
 	e.Helper()
 	e.now = at(e.T, when)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	_, err := e.s.ApproveTask(ctx, lead, id, omap.Of("lastVersion", last, "stars", stars))
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	_, err := e.s.ApproveTask(ctx, head, id, omap.Of("lastVersion", last, "stars", stars))
 	e.ok(err)
 }
 
 func (e *perfEnv) giveBack(when, id string, last float64) {
 	e.Helper()
 	e.now = at(e.T, when)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	_, err := e.s.ReturnTask(ctx, lead, id, giveBack(last, "sửa màu"))
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	_, err := e.s.ReturnTask(ctx, head, id, giveBack(last, "sửa màu"))
 	e.ok(err)
 }
 
 func (e *perfEnv) drag(when, id, status string, kv ...any) {
 	e.Helper()
 	e.now = at(e.T, when)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	d, err := e.s.GetTask(ctx, lead, id)
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	d, err := e.s.GetTask(ctx, head, id)
 	e.ok(err)
 	b := omap.Of("status", status, "updatedAt", d.Val("updatedAt"))
 	for i := 0; i+1 < len(kv); i += 2 {
 		b.Set(kv[i].(string), kv[i+1])
 	}
-	_, err = e.s.SetTaskStatus(ctx, lead, id, b)
+	_, err = e.s.SetTaskStatus(ctx, head, id, b)
 	e.ok(err)
 }
 
 func (e *perfEnv) perf(from, to string) *omap.Map {
 	e.Helper()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	r, err := e.s.Performance(ctx, lead, from, to)
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	r, err := e.s.Performance(ctx, head, from, to)
 	e.ok(err)
 	return r
 }
@@ -162,10 +162,10 @@ func TestHieuSuatTraLaiVaDoiHan(t *testing.T) {
 	my := func(from, to string) *omap.Map { return rowOf(e.perf(from, to), "Trần My") }
 	want(t, "ngày 27", my("2026-12-27", "2026-12-28"), "post", 0.0)
 	want(t, "ngày 29", my("2026-12-29", "2026-12-29"), "post", 1.0, "onTime", 0.0, "firstPass", 0.0, "stars", 4.0)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	d, err := e.s.GetTask(ctx, lead, id)
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	d, err := e.s.GetTask(ctx, head, id)
 	e.ok(err)
-	_, err = e.s.EditTask(ctx, lead, id, omap.Of("updatedAt", d.Val("updatedAt"), "deadline", "2026-12-31"))
+	_, err = e.s.EditTask(ctx, head, id, omap.Of("updatedAt", d.Val("updatedAt"), "deadline", "2026-12-31"))
 	e.ok(err)
 	want(t, "dời hạn", my("2026-12-29", "2026-12-29"), "onTime", 1.0, "firstPass", 0.0)
 
@@ -195,7 +195,7 @@ func TestHieuSuatNhieuNguoiVaLoai(t *testing.T) {
 	want(t, "page không KPI", pageKind(r, 0, "long"), "done", 1.0, "kpi", 0.0, "target", 0.0)
 }
 
-// Việc chưa có bản nộp: ngày hoàn thành là lúc lead chuyển trạng thái; kéo về thì hết tính; đăng sau đó không đổi ngày.
+// Việc chưa có bản nộp: ngày hoàn thành là lúc Head chuyển trạng thái; kéo về thì hết tính; đăng sau đó không đổi ngày.
 func TestHieuSuatKeoTrangThai(t *testing.T) {
 	e := newPerfEnv(t)
 	id := e.task()
@@ -260,7 +260,7 @@ func TestHieuSuatAiCoDong(t *testing.T) {
 	staff := func(uid any, name, pos, st string, left any) {
 		e.repo.staff = append(e.repo.staff, omap.Of("id", float64(len(e.repo.staff)+1), "tai_khoan_id", uid, "ten", name, "vi_tri", pos, "trang_thai", st, "ngay_nghi", left))
 	}
-	staff(uidLead, "Lê Lead", "head", "work", nil)
+	staff(uidHead, "Lê Head", "head", "work", nil)
 	staff(uidMy, "Trần My", "media", "left", "2026-12-21")
 	staff(nil, "Hoàng", "intern_media", "trial", nil)
 	staff(nil, "Đại", "ctv", "work", nil)
@@ -280,7 +280,7 @@ func TestHieuSuatAiCoDong(t *testing.T) {
 	// việc của Head, CTV, người không tài khoản, tài khoản đã khoá, tài khoản đã xoá
 	id := e.task()
 	e.repo.people = nil
-	for _, p := range [][2]any{{uidLead, "Lê Lead"}, {nil, "Đại"}, {nil, "Hoàng"}, {uidKhoa, "Đã Khoá"}, {nil, "Người Cũ"}} {
+	for _, p := range [][2]any{{uidHead, "Lê Head"}, {nil, "Đại"}, {nil, "Hoàng"}, {uidKhoa, "Đã Khoá"}, {nil, "Người Cũ"}} {
 		e.repo.people = append(e.repo.people, omap.Of("id", 1.0, "cong_viec_id", 1.0, "tai_khoan_id", p[0], "ten", p[1], "vai_tro", roleDoer))
 	}
 	e.drag("2026-12-22 10:00", id, "approved")
@@ -317,7 +317,7 @@ func TestHieuSuatQuyen(t *testing.T) {
 	e := newPerfEnv(t)
 	id := e.task("assignees", []any{uidMy, uidVu})
 	e.drag("2026-12-22 10:00", id, "approved")
-	e.s.access = fakeAccess{uidLead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view"}, uidQS: {"view"}, uidKhoa: {"create"}}
+	e.s.access = fakeAccess{uidHead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view"}, uidQS: {"view"}, uidKhoa: {"create"}}
 	e.repo.staff = []*omap.Map{omap.Of("id", 1.0, "tai_khoan_id", uidVu, "ten", "Vũ", "vi_tri", "ads", "trang_thai", "work")}
 	get := func(uid, role, ct string) (*omap.Map, error) {
 		a, ctx := as(uid, "x", role, ct)
@@ -326,7 +326,7 @@ func TestHieuSuatQuyen(t *testing.T) {
 	r, err := get(uidMy, "staff", "c1")
 	e.ok(err)
 	want(t, "My", r, "scope", "own", "canEdit", false)
-	if s := str(t, r); len(r.Val("staff").([]any)) != 1 || strings.Contains(s, "Lead") || strings.Contains(s, uidVu) || strings.Contains(s, `"vu"`) {
+	if s := str(t, r); len(r.Val("staff").([]any)) != 1 || strings.Contains(s, "Head") || strings.Contains(s, uidVu) || strings.Contains(s, `"vu"`) {
 		t.Errorf("My thấy: %s", s)
 	}
 	for uid, scope := range map[string]string{uidVu: "none", uidQS: "own"} { // ads; người phòng khác không có dòng của mình
@@ -343,7 +343,7 @@ func TestHieuSuatQuyen(t *testing.T) {
 	for _, c := range []struct {
 		uid, role, ct string
 		code          int
-	}{{uidKhoa, "staff", "c1", 403}, {uidSup, "super", "", 400}, {uidLead, "staff", "", 403}} {
+	}{{uidKhoa, "staff", "c1", 403}, {uidSup, "super", "", 400}, {uidHead, "staff", "", 403}} {
 		if _, err := get(c.uid, c.role, c.ct); status(err) != c.code {
 			t.Errorf("%v: %v", c, err)
 		}
@@ -351,13 +351,13 @@ func TestHieuSuatQuyen(t *testing.T) {
 	if _, err := e.s.Performance(context.Background(), nil, "2026-12-01", "2026-12-31"); status(err) != 401 {
 		t.Errorf("chưa đăng nhập: %v", err)
 	}
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	for _, p := range [][2]string{{"", ""}, {"2026-12-01", ""}, {"2026-02-30", "2026-03-01"}, {"2026-12-02", "2026-12-01"}, {"2026-01-01", "2027-01-02"}, {"x", "2026-12-01"}} {
-		if _, err := e.s.Performance(ctx, lead, p[0], p[1]); status(err) != 400 {
+		if _, err := e.s.Performance(ctx, head, p[0], p[1]); status(err) != 400 {
 			t.Errorf("kỳ %v: %v", p, err)
 		}
 	}
-	if _, err := e.s.Performance(ctx, lead, "2026-01-01", "2027-01-01"); err != nil {
+	if _, err := e.s.Performance(ctx, head, "2026-01-01", "2027-01-01"); err != nil {
 		t.Errorf("366 ngày: %v", err)
 	}
 }

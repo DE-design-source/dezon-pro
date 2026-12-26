@@ -20,6 +20,7 @@ const (
 	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
 	eventCols   = "id,cong_viec_id,nguoi,ten_nguoi,noi_dung,ngay"
 	staffCols   = "id,tai_khoan_id,ten,vi_tri,nhom,trang_thai,het_thu_viec,ngay_nghi,cap_nhat"
+	salaryCols  = "id,nhan_su_id,thang,loai,so_tien"
 	targetCols  = "id,loai,doi_tuong,loai_viec,thang,gia_tri"
 	openOnly    = "ket_thuc=is.null"
 	liveOnly    = "xoa_luc=is.null"
@@ -281,6 +282,24 @@ func (r *pgRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (
 		return nil, errTaken
 	}
 	return first(rows, err)
+}
+
+func (r *pgRepo) Salaries(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblSalary, database.SelectOpt{Select: salaryCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) SalariesOf(ctx context.Context, staffID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblSalary, database.SelectOpt{Select: salaryCols, Filter: database.Eq("nhan_su_id", staffID), Order: "id.asc"})
+}
+
+func (r *pgRepo) InsertSalary(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblSalary, row)
+	return err
+}
+
+func (r *pgRepo) UpdateSalary(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblSalary, database.Eq("id", id), patch)
+	return err
 }
 
 const noAccount = "tai_khoan_id=is.null"

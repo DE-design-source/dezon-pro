@@ -56,6 +56,10 @@ export function useMktStaff(scope) {
   /* dòng thêm tay mất sau khi nối: tải lại cả danh sách */
   const link = useCallback((s, userId) => linkMktStaff(s.id, userId, s.updatedAt).then(r => { load(true); return r }, e => { load(true); throw e }), [load])
 
+  /* tài khoản đã khoá / rời phòng (không còn trong danh sách) còn lương: đặt ngày nghỉ rồi tải lại */
+  const retire = useCallback((id, leftDate, updatedAt) => editMktStaff(id, { status: 'left', leftDate }, updatedAt)
+    .then(x => { load(true); return x }, e => { load(true); throw e }), [load])
+
   const cur = box.scope === scope ? box : NONE
-  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, save, add, link }
+  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, save, add, link, retire }
 }

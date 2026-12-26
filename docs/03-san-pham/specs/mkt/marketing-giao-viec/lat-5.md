@@ -40,7 +40,7 @@
 
 ### Tiêu chí nghiệm thu của lát
 
-1. Lead gửi "@My xem lại logo": My nhận thông báo, bấm vào mở đúng việc và thấy nội dung (AC9).
+1. Head gửi "@My xem lại logo": My nhận thông báo, bấm vào mở đúng việc và thấy nội dung (AC9).
 2. Người ngoài việc nhưng xem được tab gửi được; công ty khác, người không có quyền bị từ chối, không ghi gì (AC9, AC10).
 3. Gọi theo họ tên, tên đăng nhập, tên gọi duy nhất đều trúng; tên trùng, email, người công ty khác không trúng.
 4. Gửi trống hoặc quá dài bị từ chối; gửi lỗi thì chữ còn nguyên; bấm nhanh hai lần chỉ có một dòng.

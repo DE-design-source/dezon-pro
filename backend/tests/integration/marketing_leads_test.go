@@ -8,7 +8,7 @@ import (
 )
 
 // Số lead của tab Hiệu suất trên database thật: xếp nguồn, giờ VN, không lộ dữ liệu khách, không lẫn công ty.
-func TestMarketingLead_DB(t *testing.T) {
+func TestMarketingHead_DB(t *testing.T) {
 	e := newMktEnv(t)
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(t.Context(), `delete from sales_leads where customer_name like 'ZZKhach%'`)
@@ -47,7 +47,7 @@ func TestMarketingLead_DB(t *testing.T) {
 			t.Errorf("lộ %q: %s", secret, raw)
 		}
 	}
-	if b := jsval.AsMap(e.must("GET", dec, "b_lead", "").Val("leads")); b.Val("total") != 1.0 {
+	if b := jsval.AsMap(e.must("GET", dec, "b_head", "").Val("leads")); b.Val("total") != 1.0 {
 		t.Errorf("công ty B: %v", b)
 	}
 	if code, _, raw := e.call("GET", dec, "a_khac", ""); code != 403 {

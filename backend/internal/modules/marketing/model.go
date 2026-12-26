@@ -12,7 +12,7 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Module / Tab: khoá phân quyền của tab Nhiệm vụ (backend/internal/modules/access/catalog.json). "create" = lead.
+// Module / Tab: khoá phân quyền của tab Nhiệm vụ (backend/internal/modules/access/catalog.json). "create" = Head.
 // TabStaff: tab Nhân sự & thiết lập.
 const (
 	Module = "marketing"
@@ -31,6 +31,7 @@ const (
 	tblPage       = "mk_trang"           // marketing_pages (thuộc công ty)
 	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm
 	tblStaff      = "mk_nhan_su"         // marketing_staff (thuộc công ty)
+	tblSalary     = "mk_luong"           // marketing_salaries (lọc công ty qua dòng nhân sự)
 	tblTarget     = "mk_chi_tieu"        // marketing_targets (thuộc công ty): KPI tháng, điểm quy đổi theo tháng áp dụng
 	tblWriter     = "mk_content_nhom"    // marketing_team_writers (thuộc công ty): người viết content của mỗi team
 

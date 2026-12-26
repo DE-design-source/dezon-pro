@@ -38,32 +38,32 @@ func sameNotes(t *testing.T, name string, got, want []string) {
 func TestBaoNguoiDuocGiao(t *testing.T) {
 	s, repo := newSvc()
 	n := noted(s)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	if _, err := s.CreateTask(ctx, lead, body("assignees", []any{uidLead, uidMy}, "contentBy", uidMy)); err != nil {
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	if _, err := s.CreateTask(ctx, head, body("assignees", []any{uidHead, uidMy}, "contentBy", uidMy)); err != nil {
 		t.Fatal(err)
 	}
-	const giao = `|mk_assign|Lê Lead giao cho bạn "Bài Tết", hạn 30/12|1`
+	const giao = `|mk_assign|Lê Head giao cho bạn "Bài Tết", hạn 30/12|1`
 	sameNotes(t, "tạo", n.got(), []string{uidMy + giao})
 
-	if _, err := s.EditTask(ctx, lead, "1", patch(repo, "deadline", "2026-12-31", "assignees", []any{uidMy, uidVu})); err != nil {
+	if _, err := s.EditTask(ctx, head, "1", patch(repo, "deadline", "2026-12-31", "assignees", []any{uidMy, uidVu})); err != nil {
 		t.Fatal(err)
 	}
-	sameNotes(t, "thêm Vũ", n.got(), []string{uidVu + `|mk_assign|Lê Lead giao cho bạn "Bài Tết", hạn 31/12|1`})
-	if _, err := s.EditTask(ctx, lead, "1", patch(repo, "title", "Tên khác", "contentBy", uidVu)); err != nil {
+	sameNotes(t, "thêm Vũ", n.got(), []string{uidVu + `|mk_assign|Lê Head giao cho bạn "Bài Tết", hạn 31/12|1`})
+	if _, err := s.EditTask(ctx, head, "1", patch(repo, "title", "Tên khác", "contentBy", uidVu)); err != nil {
 		t.Fatal(err)
 	}
 	sameNotes(t, "đổi vai trong việc", n.got(), nil)
 }
 
-// Nộp -> mọi lead đang hoạt động (không super, không nhân viên, không người khoá); duyệt, trả lại -> người của việc; trễ, sai, thiếu quyền -> không ai.
+// Nộp -> mọi Head đang hoạt động (không super, không nhân viên, không người khoá); duyệt, trả lại -> người của việc; trễ, sai, thiếu quyền -> không ai.
 func TestBaoNopVaDuyet(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	acc := s.access.(fakeAccess)
-	acc[uidQS] = []string{"view", "create"} // lead thứ hai, phòng khác
-	acc[uidVu] = []string{"create"}         // có Tạo mà không có Xem: không phải lead
+	acc[uidQS] = []string{"view", "create"} // Head thứ hai, phòng khác
+	acc[uidVu] = []string{"create"}         // có Tạo mà không có Xem: không phải Head
 	n := noted(s)
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	step := func(_ *omap.Map, err error) {
 		t.Helper()
 		if err != nil {
@@ -72,22 +72,22 @@ func TestBaoNopVaDuyet(t *testing.T) {
 	}
 	step(s.SubmitTask(ctxM, my, "1", sub(0)))
 	const nop = `|mk_submit|Trần My gửi duyệt "Bài Tết" (bản v1)|1`
-	sameNotes(t, "nộp", n.got(), []string{uidLead + nop, uidQS + nop})
+	sameNotes(t, "nộp", n.got(), []string{uidHead + nop, uidQS + nop})
 
-	step(s.ReturnTask(ctxL, lead, "1", giveBack(1.0, "Sai %s logo "+strings.Repeat("á", 300))))
-	tra := `|mk_return|Lê Lead trả lại "Bài Tết": Sai %s logo ` + strings.Repeat("á", 188) + `…|1`
+	step(s.ReturnTask(ctxL, head, "1", giveBack(1.0, "Sai %s logo "+strings.Repeat("á", 300))))
+	tra := `|mk_return|Lê Head trả lại "Bài Tết": Sai %s logo ` + strings.Repeat("á", 188) + `…|1`
 	sameNotes(t, "trả lại", n.got(), []string{uidMy + tra, uidVu + tra})
 
 	step(s.SubmitTask(ctxM, my, "1", sub(1)))
 	n.got()
 	for _, fail := range []func() error{
 		func() error { _, err := s.ApproveTask(ctxM, my, "1", approve(2.0, 5.0)); return err },
-		func() error { _, err := s.ApproveTask(ctxL, lead, "1", approve(2.0, 6.0)); return err },
-		func() error { _, err := s.ApproveTask(ctxL, lead, "1", approve(1.0, 5.0)); return err },
+		func() error { _, err := s.ApproveTask(ctxL, head, "1", approve(2.0, 6.0)); return err },
+		func() error { _, err := s.ApproveTask(ctxL, head, "1", approve(1.0, 5.0)); return err },
 		func() error { _, err := s.SubmitTask(ctxM, my, "1", sub(2)); return err },
 		func() error { _, err := s.CreateTask(ctxM, my, body()); return err },
 		func() error {
-			_, err := s.EditTask(ctxL, lead, "1", omap.Of("updatedAt", "cũ", "assignees", []any{uidLead}))
+			_, err := s.EditTask(ctxL, head, "1", omap.Of("updatedAt", "cũ", "assignees", []any{uidHead}))
 			return err
 		},
 	} {
@@ -97,18 +97,18 @@ func TestBaoNopVaDuyet(t *testing.T) {
 	}
 	sameNotes(t, "thao tác bị từ chối", n.got(), nil)
 
-	step(s.ApproveTask(ctxL, lead, "1", approve(2.0, 5.0)))
-	const duyet = `|mk_approve|Lê Lead duyệt "Bài Tết" 5 sao|1`
+	step(s.ApproveTask(ctxL, head, "1", approve(2.0, 5.0)))
+	const duyet = `|mk_approve|Lê Head duyệt "Bài Tết" 5 sao|1`
 	sameNotes(t, "duyệt", n.got(), []string{uidMy + duyet, uidVu + duyet})
 
-	// tài khoản khoá, tài khoản đã xoá trong việc: không gửi; lead tự nộp thì không tự nhận
+	// tài khoản khoá, tài khoản đã xoá trong việc: không gửi; Head tự nộp thì không tự nhận
 	repo.people = append(repo.people, omap.Of("id", 90.0, "cong_viec_id", 2.0, "tai_khoan_id", uidKhoa, "ten", "Khoá", "vai_tro", "doer"),
 		omap.Of("id", 91.0, "cong_viec_id", 2.0, "tai_khoan_id", nil, "ten", "Đã xoá", "vai_tro", "doer"),
-		omap.Of("id", 92.0, "cong_viec_id", 2.0, "tai_khoan_id", uidLead, "ten", "Lead", "vai_tro", "doer"))
-	step(s.SubmitTask(ctxL, lead, "2", sub(0)))
-	sameNotes(t, "lead tự nộp", n.got(), []string{uidQS + `|mk_submit|Lê Lead gửi duyệt "Bài Tết" (bản v1)|2`})
-	step(s.ApproveTask(ctxL, lead, "2", approve(1.0, 4.0)))
-	const duyet2 = `|mk_approve|Lê Lead duyệt "Bài Tết" 4 sao|2`
+		omap.Of("id", 92.0, "cong_viec_id", 2.0, "tai_khoan_id", uidHead, "ten", "Head", "vai_tro", "doer"))
+	step(s.SubmitTask(ctxL, head, "2", sub(0)))
+	sameNotes(t, "Head tự nộp", n.got(), []string{uidQS + `|mk_submit|Lê Head gửi duyệt "Bài Tết" (bản v1)|2`})
+	step(s.ApproveTask(ctxL, head, "2", approve(1.0, 4.0)))
+	const duyet2 = `|mk_approve|Lê Head duyệt "Bài Tết" 4 sao|2`
 	sameNotes(t, "duyệt việc có người khoá", n.got(), []string{uidMy + duyet2, uidVu + duyet2})
 }
 
@@ -118,7 +118,7 @@ func TestXongPhanContent(t *testing.T) {
 	n := noted(s)
 	my, ctxM := as(uidMy, "my", "staff", "c1")
 	vu, ctxV := as(uidVu, "vu", "subadmin", "c1")
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	if _, err := s.ContentDone(ctxM, my, "2"); status(err) != 400 {
 		t.Errorf("chưa bấm giờ: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestXongPhanContent(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"người làm":       func() error { _, e := s.ContentDone(ctxV, vu, "2"); return e }(),
-		"lead ngoài việc": func() error { _, e := s.ContentDone(ctxL, lead, "2"); return e }(),
+		"Head ngoài việc": func() error { _, e := s.ContentDone(ctxL, head, "2"); return e }(),
 	} {
 		if status(err) != 403 {
 			t.Errorf("%s: %v", name, err)
@@ -179,7 +179,7 @@ func (b brokenAccess) Can(ctx context.Context, a *actor.Actor, module, tab, acti
 	return b.AccessChecker.Can(ctx, a, module, tab, action)
 }
 
-// Gửi thông báo lỗi không làm hỏng thao tác chính; hỏi quyền một tài khoản lỗi thì lead khác vẫn nhận.
+// Gửi thông báo lỗi không làm hỏng thao tác chính; hỏi quyền một tài khoản lỗi thì Head khác vẫn nhận.
 func TestBaoLoiKhongHongThaoTac(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	n := noted(s)
@@ -194,9 +194,9 @@ func TestBaoLoiKhongHongThaoTac(t *testing.T) {
 	s.repo = repo
 	acc := s.access.(fakeAccess)
 	acc[uidQS] = []string{"view", "create"}
-	s.access = brokenAccess{acc, uidLead}
+	s.access = brokenAccess{acc, uidHead}
 	if _, err := s.SubmitTask(ctx, my, "2", sub(0)); err != nil {
 		t.Fatal(err)
 	}
-	sameNotes(t, "lỗi quyền của 1 lead", n.got(), []string{uidQS + `|mk_submit|Trần My gửi duyệt "Bài Tết" (bản v1)|2`})
+	sameNotes(t, "lỗi quyền của 1 Head", n.got(), []string{uidQS + `|mk_submit|Trần My gửi duyệt "Bài Tết" (bản v1)|2`})
 }

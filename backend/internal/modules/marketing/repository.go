@@ -79,6 +79,12 @@ type Repository interface {
 	InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
+	// Salaries: mọi dòng lương của công ty, thứ tự thêm (lọc công ty qua dòng nhân sự). SalariesOf: của một người.
+	Salaries(ctx context.Context) ([]*omap.Map, error)
+	SalariesOf(ctx context.Context, staffID float64) ([]*omap.Map, error)
+	InsertSalary(ctx context.Context, row *omap.Map) error
+	UpdateSalary(ctx context.Context, id any, patch *omap.Map) error
+
 	// Nối người thêm tay với tài khoản. UnlinkedPeople / UnlinkedSessions: dòng người, lượt bấm giờ của công ty không gắn tài khoản.
 	UnlinkedPeople(ctx context.Context) ([]*omap.Map, error)
 	UnlinkedSessions(ctx context.Context) ([]*omap.Map, error)

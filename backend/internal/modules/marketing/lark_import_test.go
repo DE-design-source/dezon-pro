@@ -25,7 +25,7 @@ func larkEnv(t *testing.T) (*Service, *fakeRepo, []byte) {
 			repo.pages = append(repo.pages, omap.Of("khoa", k, "ten", k, "nhom", team))
 		}
 	}
-	repo.users = repo.users[:1] // lead
+	repo.users = repo.users[:1] // Head
 	for i, u := range [][3]string{
 		{"Nguyễn Thị Minh Hằng", "head", ""}, {"Thái", "media", ""}, {"Phạm Hoài Vũ", "media", ""}, {"Phượng", "content", ""},
 		{"Hồng Minh", "intern_media", ""}, {"Quỳnh", "intern_media", ""}, {"Thảo", "content", ""}, {"Hà My", "intern_content", ""},
@@ -43,7 +43,7 @@ func larkEnv(t *testing.T) (*Service, *fakeRepo, []byte) {
 // Số đối chiếu với bản demo (spec marketing-hieu-suat).
 func TestNhapLarkKhopSoDoiChieu(t *testing.T) {
 	s, repo, data := larkEnv(t)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	dry, err := s.ImportLark(ctx, data, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestNhapLarkKhopSoDoiChieu(t *testing.T) {
 		{"2026-12-01", "2026-12-17", 119, 66, 52, 1, 186, map[string]float64{"Phượng": 80, "Thảo": 106, "Thái": 37, "Phạm Hoài Vũ": 58,
 			"Hà My": 26, "Hồng Minh": 4, "Quỳnh": 6}},
 	} {
-		r, err := s.Performance(ctx, lead, c.from, c.to)
+		r, err := s.Performance(ctx, head, c.from, c.to)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func TestNhapLarkKhopSoDoiChieu(t *testing.T) {
 
 func TestNhapLarkChayLaiVaThieuNguoi(t *testing.T) {
 	s, repo, data := larkEnv(t)
-	_, ctx := as(uidLead, "lead", "staff", "c1")
+	_, ctx := as(uidHead, "head", "staff", "c1")
 	all := repo.staff
 	repo.staff = all[:len(all)-2] // thiếu Đại, Hoàng
 	_, err := s.ImportLark(ctx, data, nil, true)
@@ -112,7 +112,7 @@ func TestNhapLarkChayLaiVaThieuNguoi(t *testing.T) {
 	if _, err := s.ImportLark(ctx, data, mine, true); err != nil || len(repo.tasks) != 361 {
 		t.Fatalf("chỉ định tay: %v, %d việc", err, len(repo.tasks))
 	}
-	repo.tasks[0].Set("tieu_de", "ZZ lead đã sửa").Set("xoa_luc", "2026-12-20T00:00:00.000Z")
+	repo.tasks[0].Set("tieu_de", "ZZ Head đã sửa").Set("xoa_luc", "2026-12-20T00:00:00.000Z")
 	repo.staff = nil // đã nhập hết thì không cần khớp người nữa
 	r, err := s.ImportLark(ctx, data, nil, true)
 	if err != nil || r.New() != 0 || r.Skipped != 361 || len(repo.tasks) != 361 {

@@ -17,11 +17,11 @@ func str(t *testing.T, v any) string {
 	return s
 }
 
-// Lead tạo việc -> người được giao đọc lại thấy đủ thông tin, trạng thái Cần làm.
+// Head tạo việc -> người được giao đọc lại thấy đủ thông tin, trạng thái Cần làm.
 func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 	s, _ := newSvc()
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
-	r, err := s.CreateTask(ctxL, lead, body("title", "  Bài Tết  ", "assignees", []any{uidMy, strings.ToUpper(uidVu), uidMy}, "contentBy", uidMy,
+	head, ctxL := as(uidHead, "head", "staff", "c1")
+	r, err := s.CreateTask(ctxL, head, body("title", "  Bài Tết  ", "assignees", []any{uidMy, strings.ToUpper(uidVu), uidMy}, "contentBy", uidMy,
 		"publishDate", "2027-01-02", "publishTime", "09:30", "description", " Brief ",
 		"createdBy", uidQS, "status", "posted", "companyId", "c2"))
 	if err != nil {
@@ -44,20 +44,20 @@ func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 	want := `{"id":1,"title":"Bài Tết","page":"decox","type":"post","status":"todo","deadline":"2026-12-30","publishDate":"2027-01-02",` +
 		`"publishTime":"09:30","description":"Brief","assignees":[{"id":"` + uidMy + `","username":"my","name":"Trần My"},` +
 		`{"id":"` + uidVu + `","username":"vu","name":"vu"}],"contentBy":{"id":"` + uidMy + `","username":"my","name":"Trần My"},` +
-		`"createdBy":"` + uidLead + `","createdByName":"Lê Lead"}`
+		`"createdBy":"` + uidHead + `","createdByName":"Lê Head"}`
 	if s := str(t, r); s != want {
 		t.Errorf("việc:\n%s\nmuốn:\n%s", s, want)
 	}
 	if l.Val("canCreate") != false || len(l.Val("pages").([]any)) != 2 || len(l.Val("types").([]any)) != 3 {
 		t.Errorf("danh sách của thành viên: %s", str(t, l))
 	}
-	if l, _ = s.ListTasks(ctxL, lead); l.Val("canCreate") != true {
-		t.Error("lead phải có canCreate")
+	if l, _ = s.ListTasks(ctxL, head); l.Val("canCreate") != true {
+		t.Error("Head phải có canCreate")
 	}
 }
 
-// Không phải lead: không tạo được, kho không có dòng nào. Danh sách người (để sửa người làm): ai xem được tab, người khác 403.
-func TestChiLeadDuocTao(t *testing.T) {
+// Không phải Head: không tạo được, kho không có dòng nào. Danh sách người (để sửa người làm): ai xem được tab, người khác 403.
+func TestChiHeadDuocTao(t *testing.T) {
 	s, repo := newSvc()
 	for _, c := range []struct {
 		uid, u, role string
@@ -114,12 +114,12 @@ func TestSuperPhaiChonCongTy(t *testing.T) {
 
 func TestDanhSachNguoiGiaoViec(t *testing.T) {
 	s, _ := newSvc()
-	a, ctx := as(uidLead, "lead", "staff", "c1")
+	a, ctx := as(uidHead, "head", "staff", "c1")
 	r, err := s.Members(ctx, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"members":[{"id":"` + uidLead + `","username":"lead","name":"Lê Lead"},{"id":"` + uidMy +
+	want := `{"members":[{"id":"` + uidHead + `","username":"head","name":"Lê Head"},{"id":"` + uidMy +
 		`","username":"my","name":"Trần My"},{"id":"` + uidVu + `","username":"vu","name":"vu"}]}`
 	if got := str(t, r); got != want {
 		t.Errorf("người: %s", got)
@@ -174,7 +174,7 @@ func TestKiemDuLieuTao(t *testing.T) {
 		{"mô tả dài", body("description", strings.Repeat("a", 5001)), "Mô tả tối đa 5000 ký tự"},
 	} {
 		s, repo := newSvc()
-		a, ctx := as(uidLead, "lead", "staff", "c1")
+		a, ctx := as(uidHead, "head", "staff", "c1")
 		_, err := s.CreateTask(ctx, a, c.b)
 		if status(err) != 400 || err.Error() != c.msg {
 			t.Errorf("%s: %v, muốn %q", c.name, err, c.msg)
@@ -184,7 +184,7 @@ func TestKiemDuLieuTao(t *testing.T) {
 		}
 	}
 	s, _ := newSvc()
-	a, ctx := as(uidLead, "lead", "staff", "c1")
+	a, ctx := as(uidHead, "head", "staff", "c1")
 	for name, b := range map[string]*omap.Map{
 		"đúng giới hạn":      body("title", strings.Repeat("ế", 300), "description", strings.Repeat("ế", 5000)),
 		"deadline đã qua":    body("deadline", "2020-01-01"),
@@ -199,7 +199,7 @@ func TestKiemDuLieuTao(t *testing.T) {
 // Người đã khoá vẫn hiện tên; tài khoản đã xoá (tai_khoan_id null) hiện theo tên lưu lúc giao.
 func TestNguoiDaKhoaDaXoaVanCoTen(t *testing.T) {
 	s, repo := newSvc()
-	a, ctx := as(uidLead, "lead", "staff", "c1")
+	a, ctx := as(uidHead, "head", "staff", "c1")
 	if _, err := s.CreateTask(ctx, a, body("assignees", []any{uidMy, uidVu})); err != nil {
 		t.Fatal(err)
 	}

@@ -35,6 +35,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
 	events, pages, types, staff, targets, writers         []*omap.Map
+	salaries                                              []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -176,7 +177,7 @@ func (r *fakeRepo) Users(_ context.Context, activeOnly bool) ([]*omap.Map, error
 }
 
 const (
-	uidLead = "11111111-1111-1111-1111-111111111111"
+	uidHead = "11111111-1111-1111-1111-111111111111"
 	uidMy   = "22222222-2222-2222-2222-222222222222"
 	uidVu   = "33333333-3333-3333-3333-333333333333"
 	uidKhoa = "44444444-4444-4444-4444-444444444444" // đã khoá
@@ -192,14 +193,14 @@ func user(id, u, name, dept, role string, active bool) *omap.Map {
 func newSvc() (*Service, *fakeRepo) {
 	r := &fakeRepo{pages: []*omap.Map{omap.Of("khoa", "decox", "ten", "Decox", "nhom", "BRANDS", "ma", "D.F"),
 		omap.Of("khoa", "vt", "ten", "Vua Thầu", "nhom", "THAU", "ma", "VT")}, users: []*omap.Map{
-		user(uidLead, "lead", "Lê Lead", "Marketing", "staff", true),
+		user(uidHead, "head", "Lê Head", "Marketing", "staff", true),
 		user(uidMy, "my", "Trần My", "Phòng Marketing", "staff", true),
 		user(uidVu, "vu", "", "MKT", "subadmin", true),
 		user(uidKhoa, "khoa", "Đã Khoá", "Marketing", "staff", false),
 		user(uidQS, "qs", "Người QS", "QS", "staff", true),
 		user(uidSup, "sup", "Super", "Marketing", "super", true),
 	}}
-	acc := fakeAccess{uidLead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view", "edit", "delete"}, uidKhoa: {"create"}}
+	acc := fakeAccess{uidHead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view", "edit", "delete"}, uidKhoa: {"create"}}
 	return New(Deps{Repo: r, Access: acc}), r
 }
 
@@ -296,7 +297,24 @@ func (r *fakeRepo) UpdateSession(_ context.Context, id any, patch *omap.Map) err
 	return nil
 }
 
+func (r *fakeRepo) Salaries(context.Context) ([]*omap.Map, error) { return r.salaries, nil }
+
+func (r *fakeRepo) SalariesOf(_ context.Context, id float64) ([]*omap.Map, error) {
+	return pick(r.salaries, func(x *omap.Map) bool { return x.Val("nhan_su_id") == id }), nil
+}
+
+func (r *fakeRepo) InsertSalary(_ context.Context, row *omap.Map) error {
+	r.salaries = append(r.salaries, row.Clone().Set("id", float64(len(r.salaries)+1)))
+	return nil
+}
+
+func (r *fakeRepo) UpdateSalary(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.salaries, id, patch)
+	return nil
+}
+
 func (r *fakeRepo) RemoveStaff(_ context.Context, id float64) error {
+	r.salaries = pick(r.salaries, func(x *omap.Map) bool { return x.Val("nhan_su_id") != id })
 	r.staff = pick(r.staff, func(x *omap.Map) bool { return x.Val("id") != id })
 	return nil
 }

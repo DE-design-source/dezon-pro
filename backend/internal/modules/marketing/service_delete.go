@@ -13,10 +13,10 @@ import (
 // undoWindow: thời gian máy chủ còn nhận hoàn tác (nút ở giao diện hiện 10 giây, phần dư bù mạng chậm).
 const undoWindow = 30 * time.Second
 
-// DeleteTask: lead xoá việc ở mọi trạng thái, mọi đồng hồ của việc dừng. updatedAt = của bản đang thấy; việc đã đổi sau đó -> 409, không xoá.
+// DeleteTask: Head xoá việc ở mọi trạng thái, mọi đồng hồ của việc dừng. updatedAt = của bản đang thấy; việc đã đổi sau đó -> 409, không xoá.
 // Xoá mềm: người, bản nộp, trao đổi, lịch sử còn nguyên để hoàn tác. -> {id}.
 func (s *Service) DeleteTask(ctx context.Context, a *actor.Actor, rawID, updatedAt string) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được xoá việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được xoá việc"); err != nil {
 		return nil, err
 	}
 	id, err := taskID(ctx, rawID)
@@ -59,10 +59,10 @@ func (s *Service) DeleteTask(ctx context.Context, a *actor.Actor, rawID, updated
 	return omap.Of("id", id), nil
 }
 
-// RestoreTask: lead hoàn tác việc vừa xoá, quá undoWindow -> 409. Đồng hồ đã dừng thì không chạy lại; việc chưa bị xoá thì không đổi gì.
+// RestoreTask: Head hoàn tác việc vừa xoá, quá undoWindow -> 409. Đồng hồ đã dừng thì không chạy lại; việc chưa bị xoá thì không đổi gì.
 // -> chi tiết việc.
 func (s *Service) RestoreTask(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được hoàn tác xoá việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được hoàn tác xoá việc"); err != nil {
 		return nil, err
 	}
 	id, err := taskID(ctx, rawID)

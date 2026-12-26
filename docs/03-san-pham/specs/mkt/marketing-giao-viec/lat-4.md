@@ -16,14 +16,14 @@
 | --- | --- | --- |
 | Tạo việc | người làm, người viết content | `<Tên> giao cho bạn "<việc>", hạn 30/12` |
 | Sửa việc, thêm người | chỉ người vừa được thêm | như trên |
-| Nộp duyệt | mọi lead của công ty | `<Tên> gửi duyệt "<việc>" (bản v2)` |
+| Nộp duyệt | mọi Head của công ty | `<Tên> gửi duyệt "<việc>" (bản v2)` |
 | Duyệt | người làm, người viết content | `<Tên> duyệt "<việc>" 5 sao` |
 | Trả lại | người làm, người viết content | `<Tên> trả lại "<việc>": <lý do>` |
 | Xong phần content | người làm | `<Tên> đã xong content cho "<việc>"` |
 
 - Người thao tác không tự nhận. Mỗi người tối đa 1 thông báo cho một thao tác, dù giữ hai vai.
 - Chỉ gửi cho tài khoản đang hoạt động, cùng công ty.
-- Lead = tài khoản có Xem và Tạo ở tab Nhiệm vụ, gồm quản trị công ty. Không gửi cho super.
+- Head = tài khoản có Xem và Tạo ở tab Nhiệm vụ, gồm quản trị công ty. Không gửi cho super.
 - Thao tác bị từ chối hoặc lỗi thì không gửi. Gửi thông báo lỗi thì thao tác chính vẫn thành công, lỗi ghi log.
 
 ### Xong phần content
@@ -45,9 +45,9 @@
 
 ### Tiêu chí nghiệm thu của lát
 
-1. Lead giao việc: người làm và người viết content có thông báo ở máy khác, bấm vào mở đúng việc (AC2).
+1. Head giao việc: người làm và người viết content có thông báo ở máy khác, bấm vào mở đúng việc (AC2).
 2. Người thao tác không nhận thông báo của mình; giữ hai vai chỉ nhận một (AC2).
-3. Nộp duyệt: mọi lead nhận, nhân viên thường không nhận (AC6).
+3. Nộp duyệt: mọi Head nhận, nhân viên thường không nhận (AC6).
 4. Duyệt, trả lại, xong content, thêm người: đúng bảng trên.
 5. Thao tác bị 400 / 403 / 409: không có thông báo nào.
 6. Công ty khác không nhận gì.
@@ -60,7 +60,7 @@
 
 1. **Dùng chuông sẵn có**, không tạo bảng, không migration.
 2. **Gửi sau khi transaction ghi xong** (`DB.AfterCommit`), đúng quy tắc của dự án.
-3. **Tìm lead bằng `AccessChecker.Can` cho từng tài khoản đang hoạt động** của công ty. Không thêm hàm vào module phân quyền.
+3. **Tìm Head bằng `AccessChecker.Can` cho từng tài khoản đang hoạt động** của công ty. Không thêm hàm vào module phân quyền.
 4. **Giữ khung chuông của Marketing**, không thay bằng `NotifBell`; dùng chung API và cách chuyển trang.
 5. "Xong phần content" không lưu trạng thái mới: bản mẫu cũng chỉ dừng giờ và báo. Bấm lại thì báo lại.
 
@@ -83,7 +83,7 @@
 | Tiêu chí | Test |
 | --- | --- |
 | 1, 2, 4, 5 | Go: Notifier giả, so đúng danh sách người nhận và câu chữ từng thao tác, gồm cả lúc bị từ chối |
-| 3, 6 | HTTP trên database: 2 lead, quản trị, nhân viên, tài khoản khoá, công ty B; đọc bảng `notifications` |
+| 3, 6 | HTTP trên database: 2 Head, quản trị, nhân viên, tài khoản khoá, công ty B; đọc bảng `notifications` |
 | 1, 7 | Trình duyệt: hai tài khoản, bấm từ chuông Marketing, chuông QS, chuông IT; việc không tồn tại |
 | 8 | So chữ hiển thị 4 tab trước và sau |
 

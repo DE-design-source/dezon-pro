@@ -86,12 +86,12 @@ export const pausedOf = (tasks, username, runningId) => tasks
 /* Trễ hạn: qua deadline mà chưa gửi duyệt */
 export const isLate = t => ['todo', 'doing', 'fix'].includes(t.status) && t.deadline < ymd(todayDate())
 
-/* Các danh sách của tab: [khoá, nhãn, điều kiện]. username (chữ thường) = người đang xem; lead thêm Chờ tôi duyệt */
-export function taskLists(username, lead, pages) {
+/* Các danh sách của tab: [khoá, nhãn, điều kiện]. username (chữ thường) = người đang xem; Head thêm Chờ tôi duyệt */
+export function taskLists(username, head, pages) {
   const team = Object.fromEntries(pages.map(p => [p.id, p.team]))
   return [
     ['mine', 'Việc của tôi', t => isMine(t, username) && t.status !== 'posted'],
-    ...(lead ? [['review', 'Chờ tôi duyệt', t => t.status === 'review']] : []),
+    ...(head ? [['review', 'Chờ tôi duyệt', t => t.status === 'review']] : []),
     ['BRANDS', 'Team BRANDS', t => team[t.page] === 'BRANDS'],
     ['THAU', 'Team THẦU', t => team[t.page] === 'THAU'],
     ['done', 'Đã hoàn thành', t => FINISHED.includes(t.status)],

@@ -24,8 +24,8 @@ export default function MktPerfTab({ ui, scope, needCompany, accessError, onRetr
   const box = useMktPerf(needCompany || accessError ? '' : scope, R.from, R.to)
   const d = box.data
   const [editing, setEditing] = useState(false)
-  const lead = !!d && d.canEdit && !viewAs
-  const kpi = useMktTargets(lead && editing ? scope : '')
+  const head = !!d && d.canEdit && !viewAs
+  const kpi = useMktTargets(head && editing ? scope : '')
 
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem hiệu suất Marketing.</div>
 
@@ -72,7 +72,7 @@ function PerfBody({ d, box, R, viewAs, say, kpi, editing, onEditing }) {
       <PerfOverview o={o} leads={d.leads} />
       <PerfStaffTable d={d} rows={rows} viewAs={viewAs} />
       <div className="mk-grid2">
-        <PerfPageKpi d={d} R={R} lead={d.canEdit && !viewAs} editing={editing} onEditing={onEditing} kpi={kpi} onSaved={() => box.reload(true)} say={say} />
+        <PerfPageKpi d={d} R={R} head={d.canEdit && !viewAs} editing={editing} onEditing={onEditing} kpi={kpi} onSaved={() => box.reload(true)} say={say} />
         <PerfLeadSources leads={d.leads} />
       </div>
     </>

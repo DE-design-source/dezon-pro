@@ -135,9 +135,9 @@ func actorName(a *actor.Actor, users map[string]*omap.Map) string {
 	return a.U
 }
 
-// CreateTask: lead giao việc mới (trạng thái Cần làm) -> object việc như ListTasks. Người tạo, công ty lấy từ phiên đăng nhập.
+// CreateTask: Head giao việc mới (trạng thái Cần làm) -> object việc như ListTasks. Người tạo, công ty lấy từ phiên đăng nhập.
 func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được giao việc"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được giao việc"); err != nil {
 		return nil, err
 	}
 	if err := needCompany(ctx, a); err != nil {

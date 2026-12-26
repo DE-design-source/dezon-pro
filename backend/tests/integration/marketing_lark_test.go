@@ -49,7 +49,7 @@ func TestMarketingNhapLark_DB(t *testing.T) {
 		t.Fatalf("chạy lại: %+v %v", r, err)
 	}
 
-	perf := e.must("GET", "/marketing/performance?from=2026-11-01&to=2026-11-30", "a_lead", "")
+	perf := e.must("GET", "/marketing/performance?from=2026-11-01&to=2026-11-30", "a_head", "")
 	ov := jsval.AsMap(perf.Val("overview"))
 	if ov.Val("done") != 213.0 || ov.Val("points") != 300.0 {
 		t.Errorf("tổng quan: %v", ov)
@@ -70,14 +70,14 @@ func TestMarketingNhapLark_DB(t *testing.T) {
 
 	// việc đã đăng không có link: mở được, kéo lùi trạng thái được
 	id := e.one(`select id::text from marketing_tasks where company_id = $1 and source_ref = 'lark:T1'`, e.a)
-	d := e.must("GET", "/marketing/tasks/"+id, "a_lead", "")
+	d := e.must("GET", "/marketing/tasks/"+id, "a_head", "")
 	if d.Val("postedNoLink") != true { // giao diện dựa vào khoá này để hỏi trước khi làm mất ngày cũ
 		t.Errorf("postedNoLink: %v", d.Val("postedNoLink"))
 	}
 	if post := jsval.AsMap(d.Val("post")); post == nil || post.Val("url") != "" {
 		t.Errorf("việc đã đăng: %v", d.Val("post"))
 	}
-	d = e.must("POST", "/marketing/tasks/"+id+"/status", "a_lead", `{"status":"doing","updatedAt":"`+jsval.Str(d.Val("updatedAt"))+`"}`)
+	d = e.must("POST", "/marketing/tasks/"+id+"/status", "a_head", `{"status":"doing","updatedAt":"`+jsval.Str(d.Val("updatedAt"))+`"}`)
 	if d.Val("status") != "doing" || d.Val("post") != nil || d.Has("postedNoLink") {
 		t.Errorf("kéo lùi: %v %v", d.Val("status"), d.Val("post"))
 	}

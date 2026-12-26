@@ -59,14 +59,14 @@ func (s *Service) TeamWriters(ctx context.Context, a *actor.Actor) (*omap.Map, e
 	if err := needCompany(ctx, a); err != nil {
 		return nil, err
 	}
-	lead, err := s.isLead(ctx, a)
+	head, err := s.canManage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	return s.writersOut(ctx, lead)
+	return s.writersOut(ctx, head)
 }
 
-func (s *Service) writersOut(ctx context.Context, lead bool) (*omap.Map, error) {
+func (s *Service) writersOut(ctx context.Context, head bool) (*omap.Map, error) {
 	rows, err := s.repo.Writers(ctx)
 	if err != nil {
 		return nil, err
@@ -94,12 +94,12 @@ func (s *Service) writersOut(ctx context.Context, lead bool) (*omap.Map, error) 
 			members = append(members, memberOut(u))
 		}
 	}
-	return omap.Of("teams", teams, "members", members, "canEdit", lead), nil
+	return omap.Of("teams", teams, "members", members, "canEdit", head), nil
 }
 
-// SetTeamWriter: lead chọn người viết content của 1 team. body = {team, userId ("" = bỏ chọn), was (mã đang thấy)}; đã khác -> 409.
+// SetTeamWriter: Head chọn người viết content của 1 team. body = {team, userId ("" = bỏ chọn), was (mã đang thấy)}; đã khác -> 409.
 func (s *Service) SetTeamWriter(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được chọn content theo team"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được chọn content theo team"); err != nil {
 		return nil, err
 	}
 	if err := needCompany(ctx, a); err != nil {

@@ -17,9 +17,9 @@ func workSvc(t *testing.T) (*Service, *fakeRepo, *time.Time) {
 	s, repo := newSvc()
 	now := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	for _, b := range []*omap.Map{body("assignees", []any{uidMy, uidVu}), body("assignees", []any{uidVu}, "contentBy", uidMy)} {
-		if _, err := s.CreateTask(ctx, lead, b); err != nil {
+		if _, err := s.CreateTask(ctx, head, b); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -169,9 +169,9 @@ func TestNopDuyet(t *testing.T) {
 	if r.Val("status") != "review" || r.Val("canWork") != false || len(repo.open(1, "")) != 0 {
 		t.Errorf("sau nộp: %s, còn %d đồng hồ", str(t, r), len(repo.open(1, "")))
 	}
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
-	if l, err := s.GetTask(ctxL, lead, "1"); err != nil || str(t, l.Val("submissions")) != want || l.Val("canWork") != false {
-		t.Errorf("lead xem: %v %v", l, err)
+	head, ctxL := as(uidHead, "head", "staff", "c1")
+	if l, err := s.GetTask(ctxL, head, "1"); err != nil || str(t, l.Val("submissions")) != want || l.Val("canWork") != false {
+		t.Errorf("Head xem: %v %v", l, err)
 	}
 	for _, st := range []string{"review", "approved", "posted"} {
 		repo.tasks[0].Set("trang_thai", st)
@@ -200,7 +200,7 @@ func TestNopDuyet(t *testing.T) {
 	}
 }
 
-// Người ngoài việc (kể cả lead, super), không có quyền xem, chưa đăng nhập, mã việc lạ: từ chối, kho không đổi.
+// Người ngoài việc (kể cả Head, super), không có quyền xem, chưa đăng nhập, mã việc lạ: từ chối, kho không đổi.
 func TestThaoTacBiTuChoi(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	acts := map[string]func(uid, u, role, ct, id string) error{
@@ -225,7 +225,7 @@ func TestThaoTacBiTuChoi(t *testing.T) {
 			uid, u, role, ct, id string
 			want                 int
 		}{
-			{uidLead, "lead", "staff", "c1", "1", 403}, {uidSup, "sup", "super", "c1", "1", 403}, {uidQS, "qs", "staff", "c1", "1", 403},
+			{uidHead, "head", "staff", "c1", "1", 403}, {uidSup, "sup", "super", "c1", "1", 403}, {uidQS, "qs", "staff", "c1", "1", 403},
 			{uidMy, "my", "staff", "c1", "99", 404}, {uidMy, "my", "staff", "c1", "abc", 404}, {uidMy, "my", "staff", "c1", "1.5", 404},
 			{uidSup, "sup", "super", "", "1", 404},
 		} {

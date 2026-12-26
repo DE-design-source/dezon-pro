@@ -10,7 +10,7 @@ tìm `onSoon`. Nối máy chủ xong phần nào thì xoá dòng đó.
 | Chuông | Luôn hiện; bấm ra "Chưa có thông báo." | Lát 4 |
 | Xong phần content | Người viết content không phải người làm | Lát 4 |
 | Trao đổi, gọi @tên | Mọi việc; chọn tên được, chưa gửi được | Lát 5 |
-| Xóa task | Lead hoặc người tạo; có hộp xác nhận | Lát 6 |
+| Xóa task | Head hoặc người tạo; có hộp xác nhận | Lát 6 |
 | Lịch sử hoạt động | Mọi việc; mở ra "Chưa có lịch sử." | Lát 6 |
 | Thêm page mới, Thêm loại mới | Popup Tạo task | Lát 6 |
 | Chi phí phát sinh | Mọi việc | Chưa có lát |
@@ -30,7 +30,7 @@ tìm `onSoon`. Nối máy chủ xong phần nào thì xoá dòng đó.
 ## Khác bản cũ
 
 - Số giờ, người, bản nộp là dữ liệu thật; không còn nhân sự mẫu (Thái, Quỳnh...). Màu avatar tính theo tài khoản.
-- Nút Tạo task, Duyệt, Trả lại theo quyền lead; ai xem được tab đều sửa được thông tin việc.
+- Nút Tạo task, Duyệt, Trả lại theo quyền Head; ai xem được tab đều sửa được thông tin việc.
 - Có thêm câu báo khi đang tải, lỗi, hoặc đóng khi còn phần chưa lưu.
 - "Đã hoàn thành" đếm mọi việc đã xong, bản cũ chỉ đếm 30 ngày gần nhất.
 - Không đưa về khối Buổi quay, Hủy / Đặt lịch quay: chưa có loại việc này ở máy chủ nên không bao giờ hiện ra.

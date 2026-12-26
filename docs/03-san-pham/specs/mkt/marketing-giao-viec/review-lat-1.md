@@ -1,16 +1,16 @@
-# Bản đồ review: lead Marketing giao việc (lát 1)
+# Bản đồ review: Head Marketing giao việc (lát 1)
 
 So từ `e7ff98e` đến `d94c7ad` (nhánh `feat/mktv3`): 31 file, +2223 / -1652 dòng. Chưa có mốc review trước đó nên lấy commit ngay trước lát này.
 
 ## Tóm tắt
 
-Lead Marketing tạo việc và giao cho người trong phòng; việc lưu trong database, ai xem được tab Nhiệm vụ của công ty đó đều thấy. Trước đây tab này chỉ là dữ liệu mẫu nằm trong trình duyệt. Lát này mới có tạo và xem, chưa có sửa, xoá, chuyển trạng thái.
+Head Marketing tạo việc và giao cho người trong phòng; việc lưu trong database, ai xem được tab Nhiệm vụ của công ty đó đều thấy. Trước đây tab này chỉ là dữ liệu mẫu nằm trong trình duyệt. Lát này mới có tạo và xem, chưa có sửa, xoá, chuyển trạng thái.
 
 ## Sơ đồ luồng
 
-### 1. Lead tạo việc
+### 1. Head tạo việc
 
-![Lead tạo việc](so-do-luong-tao.svg)
+![Head tạo việc](so-do-luong-tao.svg)
 
 [Mở sơ đồ tạo việc cỡ lớn](so-do-luong-tao.html)
 
@@ -24,9 +24,9 @@ Máy chủ kiểm lại từ đầu mọi thứ giao diện đã kiểm. Ghi l�
 
 Khi quay lại cửa sổ, danh sách tự tải ngầm: lỗi mạng thì giữ dữ liệu đang xem, mất quyền (403) thì bỏ hẳn.
 
-### 3. Ai là lead
+### 3. Ai là Head
 
-Lead là người có ô **Xem** và ô **Tạo** ở Marketing > Nhiệm vụ. Mọi trường hợp dưới đây còn bị giới hạn bởi quyền của công ty.
+Head là người có ô **Xem** và ô **Tạo** ở Marketing > Nhiệm vụ. Mọi trường hợp dưới đây còn bị giới hạn bởi quyền của công ty.
 
 | Tài khoản | Xem việc | Tạo việc | Quyết định ở |
 | --- | --- | --- | --- |
@@ -47,22 +47,22 @@ Lead là người có ô **Xem** và ô **Tạo** ở Marketing > Nhiệm vụ. 
 
 | Vị trí | Đổi gì | Sai thì sao |
 | --- | --- | --- |
-| `backend/internal/modules/marketing/service.go:56-113` | Ai xem, ai là lead, đang ở công ty nào | Người không phải lead giao được việc, hoặc lead thật bị chặn |
+| `backend/internal/modules/marketing/service.go:56-113` | Ai xem, ai là Head, đang ở công ty nào | Người không phải Head giao được việc, hoặc Head thật bị chặn |
 | `backend/internal/modules/marketing/service.go:116-135` | Danh sách việc và cờ cho hiện nút Tạo | Lộ việc cho người không có quyền xem |
-| `backend/internal/modules/marketing/service.go:176-193` | Danh sách người giao được, chỉ lead gọi được | Lộ danh sách tài khoản |
+| `backend/internal/modules/marketing/service.go:176-193` | Danh sách người giao được, chỉ Head gọi được | Lộ danh sách tài khoản |
 | `backend/internal/modules/marketing/service_create.go:117-181` | Tạo việc: kiểm quyền, kiểm từng người, ghi hai bảng chung một giao dịch | Giao cho người công ty khác, giả người tạo, hoặc việc không có ai làm |
 | `backend/internal/modules/marketing/postgres.go:22-59` | Đọc ghi database. Các hàm này không tự ghi điều kiện công ty, dựa vào tầng dữ liệu tự lọc | Lộ việc hoặc tài khoản sang công ty khác |
 | `backend/internal/platform/database/postgres.go:55` | Thêm hai bảng vào danh sách tự lọc theo công ty | Thiếu tên bảng là mọi công ty thấy việc của nhau |
 | `backend/internal/platform/database/db-map.json:2051-2055` | Bảng người không có cột công ty, suy ra qua bảng việc | Như trên, với danh sách người làm |
 | `backend/internal/modules/marketing/handler.go:37-56` | Ba đường API mới, đều bắt đăng nhập | API mở cho người chưa đăng nhập |
-| `backend/internal/modules/access/grants.go:590-615` | Quyền kiểu cũ chỉ còn Xem ở Marketing > Nhiệm vụ | Mọi nhân viên cũ có Marketing tự thành lead, hoặc mất quyền ở tab khác |
-| `frontend/src/pages/QS/components/admin/accessUtil.js:515-533` | Bản sao của luật trên ở hộp sửa quyền, phải khớp với Go | Quản trị mở hộp rồi bấm Lưu là vô tình cấp quyền lead |
+| `backend/internal/modules/access/grants.go:590-615` | Quyền kiểu cũ chỉ còn Xem ở Marketing > Nhiệm vụ | Mọi nhân viên cũ có Marketing tự thành Head, hoặc mất quyền ở tab khác |
+| `frontend/src/pages/QS/components/admin/accessUtil.js:515-533` | Bản sao của luật trên ở hộp sửa quyền, phải khớp với Go | Quản trị mở hộp rồi bấm Lưu là vô tình cấp quyền Head |
 | `infra/db/migrations/0110_marketing_tasks.sql:27-92` | Hai bảng mới, khoá ngoại, ràng buộc, index | Đã chạy rồi thì không sửa được file này, phải thêm migration khác |
 | `backend/internal/modules/companies/model.go:16` | Thêm hai bảng vào thứ tự xoá công ty: bảng người trước, bảng việc sau | Xoá công ty bị lỗi hoặc sót dữ liệu |
 | `frontend/src/pages/Marketing/Marketing.jsx:151-155` | Giao diện xác định công ty đang xem và khi nào được tải việc | Super đang xem công ty A lại thấy trạng thái của công ty B |
 | **Chưa chắc:** `frontend/src/pages/Marketing/Marketing.jsx:153` | Nếu tải quyền lỗi thì điều kiện này không bao giờ đúng | Tab đứng ở "Đang tải việc…", không có nút Thử lại. Đã tái hiện; là chỗ hở của AC13 |
-| **Chưa chắc:** `backend/internal/modules/access/service.go:973` (không đổi) | Hàm này từng tự ghi quyền suy từ kiểu cũ thành dòng riêng, lúc đó có cả ô Tạo | Tài khoản đã có dòng như vậy thành lead ngay. Phải đếm trong `access_grants` và `access_roles` trước khi đưa lên |
-| **Chưa chắc:** `backend/internal/modules/marketing/model.go:89-103` | Giao được cho bất kỳ ai có phòng ban là Marketing / MKT, không xét họ có quyền xem tab | Người được giao không thấy việc của mình. Cần bạn chọn: cảnh báo lead, ẩn người đó, hay chấp nhận |
+| **Chưa chắc:** `backend/internal/modules/access/service.go:973` (không đổi) | Hàm này từng tự ghi quyền suy từ kiểu cũ thành dòng riêng, lúc đó có cả ô Tạo | Tài khoản đã có dòng như vậy thành Head ngay. Phải đếm trong `access_grants` và `access_roles` trước khi đưa lên |
+| **Chưa chắc:** `backend/internal/modules/marketing/model.go:89-103` | Giao được cho bất kỳ ai có phòng ban là Marketing / MKT, không xét họ có quyền xem tab | Người được giao không thấy việc của mình. Cần bạn chọn: cảnh báo Head, ẩn người đó, hay chấp nhận |
 | **Chưa chắc:** `frontend/src/pages/Marketing/lib/useMktTasks.js:41-44` | Đổi công ty ở tab trình duyệt khác đúng lúc đang tạo việc | Kẹt "Đang tải" tới lần quay lại cửa sổ sau, không lộ dữ liệu |
 | **Chưa chắc:** `backend/internal/modules/marketing/model.go:117-123` | Kiểm ngày nhưng vẫn nhận năm 0000 | Gọi thẳng API với năm 0000 thì nhận lỗi hệ thống thay vì câu báo rõ ràng |
 
@@ -88,7 +88,7 @@ Chuẩn bị trên **database thử**, từ thư mục `backend/`: chạy `go ru
 | 1. Quản trị công ty tick **Xem** và **Tạo** ở Marketing > Nhiệm vụ cho một nhân viên | Người đó thấy nút **Tạo task** |
 | 2. Người đó tạo việc, chọn người làm và deadline, bấm nút tạo hai lần thật nhanh | Chỉ có một việc, ở cột Cần làm, ngăn chi tiết mở ra |
 | 3. Người được giao đăng nhập ở trình duyệt khác | Việc nằm trong "Việc của tôi", không có nút Tạo task |
-| 4. Bỏ tick **Tạo** của lead, tải lại trang | Nút Tạo task mất, vẫn xem được việc |
+| 4. Bỏ tick **Tạo** của Head, tải lại trang | Nút Tạo task mất, vẫn xem được việc |
 | 5. Đăng nhập tài khoản của công ty khác | Không thấy việc vừa tạo |
 | 6. Super chưa chọn công ty mở tab, sau đó chọn "Xem như công ty" | Lúc đầu nhắc chọn công ty, sau đó thấy việc của đúng công ty đó |
 | 7. Tắt server rồi bấm tạo việc | Báo lỗi ngay trong hộp, dữ liệu đang nhập còn nguyên |

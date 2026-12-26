@@ -29,7 +29,7 @@ func moveTo(st string, task *omap.Map, versions int) *omap.Map {
 // đúng 1 dòng lịch sử, đúng người nhận chuông.
 func TestDoiTrangThaiMoiCap(t *testing.T) {
 	all := []string{"todo", "doing", "review", "fix", "approved", "posted"}
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	for versions := range 2 {
 		for _, from := range all {
 			for _, to := range all {
@@ -48,7 +48,7 @@ func TestDoiTrangThaiMoiCap(t *testing.T) {
 					_ = repo.InsertSession(ctx, omap.Of("cong_viec_id", 1.0, "tai_khoan_id", uidMy, "ten", "Trần My", "bat_dau", "2026-12-25T07:00:00.000Z"))
 				}
 				events := len(repo.events)
-				r, err := s.SetTaskStatus(ctx, lead, "1", moveTo(to, task, versions))
+				r, err := s.SetTaskStatus(ctx, head, "1", moveTo(to, task, versions))
 				if err != nil {
 					t.Fatalf("%s (%d bản): %v", name, versions, err)
 				}
@@ -82,7 +82,7 @@ func TestDoiTrangThaiMoiCap(t *testing.T) {
 				if len(repo.events) != events+1 || jsval.Str(repo.events[events].Val("noi_dung")) != want {
 					t.Errorf("%s: lịch sử %v, cần %q", name, repo.events[events:], want)
 				}
-				kind := map[string]string{"review": "", "fix": kindReturn, "approved": kindApprove}[to] // lead tự chuyển sang Chờ duyệt: không có lead khác
+				kind := map[string]string{"review": "", "fix": kindReturn, "approved": kindApprove}[to] // Head tự chuyển sang Chờ duyệt: không có Head khác
 				if (kind == "" && len(n.sent) != 0) || (kind != "" && (len(n.sent) != 2 || !strings.Contains(n.sent[0], "|"+kind+"|"))) {
 					t.Errorf("%s: chuông %v", name, n.sent)
 				}
@@ -94,7 +94,7 @@ func TestDoiTrangThaiMoiCap(t *testing.T) {
 // Kết quả mới thay hẳn kết quả cũ của bản nộp: trả lại rồi duyệt không còn lý do, duyệt rồi trả lại không còn sao; duyệt lại bằng nút Duyệt cũng vậy.
 func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 	s, repo := submitted(t)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	task, sub1 := repo.tasks[0], repo.submissions[0]
 	check := func(step, decision, stars, reason string) {
 		t.Helper()
@@ -104,7 +104,7 @@ func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 	}
 	move := func(to string) {
 		t.Helper()
-		if _, err := s.SetTaskStatus(ctx, lead, "1", moveTo(to, task, 1)); err != nil {
+		if _, err := s.SetTaskStatus(ctx, head, "1", moveTo(to, task, 1)); err != nil {
 			t.Fatalf("sang %s: %v", to, err)
 		}
 	}
@@ -123,11 +123,11 @@ func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 	task.Set("cap_nhat", "2026-12-25T08:00:02.000Z")
 	for name, call := range map[string]func() error{
 		"duyệt": func() error {
-			_, err := s.ApproveTask(ctx, lead, "1", approve(1.0, 5.0).Set("updatedAt", old))
+			_, err := s.ApproveTask(ctx, head, "1", approve(1.0, 5.0).Set("updatedAt", old))
 			return err
 		},
 		"trả lại": func() error {
-			_, err := s.ReturnTask(ctx, lead, "1", giveBack(1.0, "x").Set("updatedAt", old))
+			_, err := s.ReturnTask(ctx, head, "1", giveBack(1.0, "x").Set("updatedAt", old))
 			return err
 		},
 	} {
@@ -136,7 +136,7 @@ func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 		}
 	}
 	check("bản cũ bị từ chối", "returned", "", "Sai logo")
-	if _, err := s.ApproveTask(ctx, lead, "1", approve(1.0, 5.0)); err != nil {
+	if _, err := s.ApproveTask(ctx, head, "1", approve(1.0, 5.0)); err != nil {
 		t.Fatal(err)
 	}
 	check("nút Duyệt", "approved", "5", "")
@@ -144,7 +144,7 @@ func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 
 func TestDoiTrangThaiLoi(t *testing.T) {
 	s, repo := submitted(t)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	task := repo.tasks[0]
 	before, events := str(t, task), len(repo.events)
 	set := func(st string, kv ...any) *omap.Map {
@@ -160,14 +160,14 @@ func TestDoiTrangThaiLoi(t *testing.T) {
 		"thiếu lý do": set("fix", "reason", "  "), "lý do dài": set("fix", "reason", strings.Repeat("a", maxReason+1)),
 		"thiếu link": set("posted", "url", ""), "link lạ": set("posted", "url", "javascript:alert(1)"),
 	} {
-		if _, err := s.SetTaskStatus(ctx, lead, "1", b); status(err) != 400 {
+		if _, err := s.SetTaskStatus(ctx, head, "1", b); status(err) != 400 {
 			t.Errorf("%s: %v, cần 400", name, err)
 		}
 	}
-	if _, err := s.SetTaskStatus(ctx, lead, "1", set("todo", "updatedAt", "2020-01-01T00:00:00.000Z")); status(err) != 409 {
+	if _, err := s.SetTaskStatus(ctx, head, "1", set("todo", "updatedAt", "2020-01-01T00:00:00.000Z")); status(err) != 409 {
 		t.Errorf("bản cũ: %v", err)
 	}
-	if _, err := s.SetTaskStatus(ctx, lead, "99", set("todo")); status(err) != 404 {
+	if _, err := s.SetTaskStatus(ctx, head, "99", set("todo")); status(err) != 404 {
 		t.Errorf("việc không có: %v", err)
 	}
 	for _, u := range []struct{ uid, name, role string }{{uidMy, "my", "staff"}, {uidVu, "vu", "subadmin"}, {uidQS, "qs", "staff"}} {
@@ -180,7 +180,7 @@ func TestDoiTrangThaiLoi(t *testing.T) {
 		t.Errorf("bị từ chối mà dữ liệu đổi: %s", str(t, task))
 	}
 	repo.submissions = nil
-	if _, err := s.SetTaskStatus(ctx, lead, "1", set("approved")); status(err) != 400 {
+	if _, err := s.SetTaskStatus(ctx, head, "1", set("approved")); status(err) != 400 {
 		t.Errorf("chưa nộp mà chấm sao: %v", err)
 	}
 }

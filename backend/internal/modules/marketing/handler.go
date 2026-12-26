@@ -17,7 +17,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktListTasks", Method: "GET", Path: "/marketing/tasks", Perm: rpc.Login, Tag: tag,
 		Summary: "Mọi việc Marketing của công ty, deadline mới trước -> {tasks: [...], pages, types, canCreate, running}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktCreateTask", Method: "POST", Path: "/marketing/tasks", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead giao việc mới cho thành viên phòng Marketing -> object việc",
+		Summary: "Head giao việc mới cho thành viên phòng Marketing -> object việc",
 		Fields: []rpc.GoField{
 			{Name: "title", In: "body", Required: true, Desc: "Tên việc (tối đa 300 ký tự)"},
 			{Name: "page", In: "body", Required: true, Desc: "Khoá page (pages của GET /marketing/tasks)"},
@@ -32,16 +32,16 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktGetTask", Method: "GET", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Chi tiết 1 việc -> object việc + {sessions, submissions, canWork, post, comments, history}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditTask", Method: "PATCH", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead sửa thông tin việc; chỉ đổi khoá được gửi -> chi tiết việc",
+		Summary: "Head sửa thông tin việc; chỉ đổi khoá được gửi -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
 			{Name: "title", In: "body", Desc: "Các khoá title, page, type, assignees, deadline, contentBy, publishDate, publishTime, description như khi tạo"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktDeleteTask", Method: "DELETE", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead xoá việc, mọi đồng hồ của việc dừng; hoàn tác được trong 30 giây -> {id}",
+		Summary: "Head xoá việc, mọi đồng hồ của việc dừng; hoàn tác được trong 30 giây -> {id}",
 		Fields:  []rpc.GoField{{Name: "updatedAt", In: "query", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktRestoreTask", Method: "POST", Path: "/marketing/tasks/:id/restore", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead hoàn tác việc vừa xoá (quá 30 giây -> 409) -> chi tiết việc"})
+		Summary: "Head hoàn tác việc vừa xoá (quá 30 giây -> 409) -> chi tiết việc"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktStartTask", Method: "POST", Path: "/marketing/tasks/:id/start", Perm: rpc.Login, Tag: tag,
 		Summary: "Người của việc bắt đầu / tiếp tục bấm giờ (việc khác đang chạy tự tạm dừng) -> chi tiết việc"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPauseTask", Method: "POST", Path: "/marketing/tasks/:id/pause", Perm: rpc.Login, Tag: tag,
@@ -52,29 +52,29 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà người gửi đang thấy (0 = chưa có); lệch -> 409"},
 			{Name: "items", In: "body", Type: "array", Desc: "Tối đa 20 mục {kind: file / link, name, url, size}; file: url /files/... của POST /upload/file"},
 			{Name: "caption", In: "body", Desc: "Nội dung bài (tối đa 10000 ký tự). Phải có ít nhất 1 file, link hoặc caption"},
-			{Name: "note", In: "body", Desc: "Ghi chú cho lead (tối đa 1000 ký tự)"},
+			{Name: "note", In: "body", Desc: "Ghi chú cho Head (tối đa 1000 ký tự)"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktContentDone", Method: "POST", Path: "/marketing/tasks/:id/content-done", Perm: rpc.Login, Tag: tag,
 		Summary: "Người viết content (không phải người làm) xong phần của mình: dừng giờ, báo người làm -> chi tiết việc"})
-	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà lead đang thấy (từ 1); lệch -> 409"}
+	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà Head đang thấy (từ 1); lệch -> 409"}
 	seen := rpc.GoField{Name: "updatedAt", In: "body", Desc: "updatedAt của bản đang thấy; có gửi mà việc đã đổi sau đó -> 409"}
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktApproveTask", Method: "POST", Path: "/marketing/tasks/:id/approve", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead duyệt bản nộp mới nhất của việc Chờ duyệt -> chi tiết việc",
+		Summary: "Head duyệt bản nộp mới nhất của việc Chờ duyệt -> chi tiết việc",
 		Fields: []rpc.GoField{last, seen,
 			{Name: "stars", In: "body", Type: "number", Required: true, Desc: "Số sao 1 đến 5"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktReturnTask", Method: "POST", Path: "/marketing/tasks/:id/return", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead trả lại bản nộp mới nhất của việc Chờ duyệt để sửa -> chi tiết việc",
+		Summary: "Head trả lại bản nộp mới nhất của việc Chờ duyệt để sửa -> chi tiết việc",
 		Fields: []rpc.GoField{last, seen,
 			{Name: "reason", In: "body", Required: true, Desc: "Lý do trả lại (tối đa 1000 ký tự)"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPostTask", Method: "POST", Path: "/marketing/tasks/:id/post", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead hoặc người của việc đánh dấu việc Đã duyệt là Đã đăng -> chi tiết việc",
+		Summary: "Head hoặc người của việc đánh dấu việc Đã duyệt là Đã đăng -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "url", In: "body", Required: true, Desc: "Link bài đã đăng, http(s), tối đa 2000 ký tự"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTaskStatus", Method: "POST", Path: "/marketing/tasks/:id/status", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead chuyển việc sang trạng thái bất kỳ, tới hay lùi -> chi tiết việc",
+		Summary: "Head chuyển việc sang trạng thái bất kỳ, tới hay lùi -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "status", In: "body", Required: true, Desc: "todo / doing / review / fix / approved / posted"},
 			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
@@ -86,14 +86,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Gửi trao đổi trong việc, ai xem được tab; người được gọi @tên nhận thông báo -> chi tiết việc",
 		Fields:  []rpc.GoField{{Name: "text", In: "body", Required: true, Desc: "Nội dung, tối đa 2000 ký tự"}}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddPage", Method: "POST", Path: "/marketing/pages", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead thêm page cho công ty; trùng tên -> 409 -> {id, name, team, code}",
+		Summary: "Head thêm page cho công ty; trùng tên -> 409 -> {id, name, team, code}",
 		Fields: []rpc.GoField{
 			{Name: "name", In: "body", Required: true, Desc: "Tên page (tối đa 60 ký tự)"},
 			{Name: "team", In: "body", Required: true, Desc: "BRANDS / THAU"},
 			{Name: "code", In: "body", Desc: "Mã ngắn (tối đa 10 ký tự); trống = lấy chữ đầu của tên"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddType", Method: "POST", Path: "/marketing/types", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead thêm loại việc cho công ty; trùng tên -> 409 -> {id, name, points}",
+		Summary: "Head thêm loại việc cho công ty; trùng tên -> 409 -> {id, name, points}",
 		Fields: []rpc.GoField{
 			{Name: "name", In: "body", Required: true, Desc: "Tên loại (tối đa 60 ký tự)"},
 			{Name: "points", In: "body", Type: "number", Required: true, Desc: "Điểm quy đổi, số nguyên 0 đến 1000"},
@@ -101,7 +101,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPerformance", Method: "GET", Path: "/marketing/performance", Perm: rpc.Login, Tag: tag,
-		Summary: "Hiệu suất phòng Marketing trong kỳ: tổng quan, KPI theo page, số lead theo nguồn, nhân sự (lead: cả phòng; vị trí ads: trống; người khác: chỉ mình) -> {overview, staff, pages, shoots, leads, ...}",
+		Summary: "Hiệu suất phòng Marketing trong kỳ: tổng quan, KPI theo page, số lead theo nguồn, nhân sự (Head: cả phòng; vị trí ads: trống; người khác: chỉ mình) -> {overview, staff, pages, shoots, leads, ...}",
 		Fields: []rpc.GoField{
 			{Name: "from", In: "query", Required: true, Desc: "Từ ngày YYYY-MM-DD (giờ VN)"},
 			{Name: "to", In: "query", Required: true, Desc: "Đến hết ngày YYYY-MM-DD; kỳ tối đa 366 ngày"},
@@ -109,7 +109,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktTargets", Method: "GET", Path: "/marketing/targets", Perm: rpc.Login, Tag: tag,
 		Summary: "KPI tháng và điểm quy đổi đang áp dụng tháng này -> {month, points, pages, shoots, canEdit}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTarget", Method: "PATCH", Path: "/marketing/targets", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead sửa một ô KPI hoặc điểm, áp dụng từ tháng này, tháng trước không đổi -> như GET",
+		Summary: "Head sửa một ô KPI hoặc điểm, áp dụng từ tháng này, tháng trước không đổi -> như GET",
 		Fields: []rpc.GoField{
 			{Name: "kind", In: "body", Required: true, Desc: "page_kpi / team_shoot / points"},
 			{Name: "subject", In: "body", Desc: "Khoá page (page_kpi) hoặc BRANDS / THAU (team_shoot)"},
@@ -121,7 +121,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktTeamWriters", Method: "GET", Path: "/marketing/team-writers", Perm: rpc.Login, Tag: tag,
 		Summary: "Người viết content của mỗi team, ai xem được tab Nhân sự & thiết lập -> {teams, members, canEdit}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTeamWriter", Method: "PATCH", Path: "/marketing/team-writers", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead chọn người viết content của một team, việc tạo sau đó tự gắn -> như GET",
+		Summary: "Head chọn người viết content của một team, việc tạo sau đó tự gắn -> như GET",
 		Fields: []rpc.GoField{
 			{Name: "team", In: "body", Required: true, Desc: "BRANDS / THAU"},
 			{Name: "userId", In: "body", Required: true, Desc: "Mã tài khoản (members của GET); rỗng = bỏ chọn"},
@@ -144,10 +144,25 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Đổi vị trí, team, trạng thái của người đã có dòng; chỉ đổi khoá được gửi -> nhân sự",
 		Fields:  staff(rpc.GoField{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; đã đổi sau đó -> 409"})})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktLinkStaff", Method: "POST", Path: "/marketing/staff/:id/link", Perm: rpc.Login, Tag: tag,
-		Summary: "Lead nối người thêm tay với tài khoản: việc, giờ làm chuyển sang tài khoản, không hoàn tác được -> {tasks}",
+		Summary: "Head nối người thêm tay với tài khoản: việc, giờ làm chuyển sang tài khoản, không hoàn tác được -> {tasks}",
 		Fields: []rpc.GoField{
 			{Name: "userId", In: "body", Required: true, Desc: "Mã tài khoản phòng Marketing đang hoạt động"},
 			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của dòng đang thấy; đã đổi sau đó -> 409"},
+		}})
+	month := func(in string) rpc.GoField {
+		return rpc.GoField{Name: "month", In: in, Required: true, Desc: "Tháng YYYY-MM"}
+	}
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSalaries", Method: "GET", Path: "/marketing/salaries", Perm: rpc.Login, Tag: tag,
+		Summary: "Lương, giá job của tháng; chỉ Head (tài khoản quản trị) và super -> {month, items, former, total}",
+		Fields:  []rpc.GoField{month("query")}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetSalary", Method: "PUT", Path: "/marketing/salaries", Perm: rpc.Login, Tag: tag,
+		Summary: "Nhập lương / giá job, áp dụng từ tháng đó tới lần đổi kế tiếp -> như GET /marketing/salaries",
+		Fields: []rpc.GoField{month("body"),
+			{Name: "staffId", In: "body", Type: "number", Desc: "Mã dòng nhân sự; không có thì gửi userId"},
+			{Name: "userId", In: "body", Desc: "Tài khoản chưa có dòng nhân sự: máy chủ tạo dòng rồi ghi lương"},
+			{Name: "amount", In: "body", Type: "number", Required: true, Desc: "Số tiền, số nguyên 0 đến 10 tỷ"},
+			{Name: "kind", In: "body", Required: true, Desc: "month (lương tháng) / job (giá mỗi job) đang thấy; đã đổi -> 409"},
+			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy, null = chưa nhập; máy chủ đã khác -> 409"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAccountStaff", Method: "PUT", Path: "/marketing/staff/accounts/:userId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xếp lần đầu cho tài khoản chưa có dòng (id null); đã có -> 409 -> nhân sự", Fields: staff()})
@@ -337,6 +352,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.LinkStaff(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/salaries", func(c *gin.Context) {
+		r, err := s.Salaries(c.Request.Context(), actor.FromGin(c), c.Query("month"))
+		response.Result(c, r, err)
+	})
+	g.PUT("/salaries", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetSalary(c.Request.Context(), actor.FromGin(c), b)
 		response.Result(c, r, err)
 	})
 	g.PUT("/staff/accounts/:userId", func(c *gin.Context) {

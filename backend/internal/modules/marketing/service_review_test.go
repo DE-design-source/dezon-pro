@@ -27,13 +27,13 @@ func giveBack(last, reason any) *omap.Map {
 // Trả lại -> Cần sửa kèm lý do; nộp v2, duyệt 5 sao, dán link -> Đã đăng; v1 và lý do còn nguyên.
 func TestTraLaiRoiDuyetRoiDang(t *testing.T) {
 	s, _ := submitted(t)
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	r, err := s.ReturnTask(ctxL, lead, "1", giveBack(1.0, "  Sai logo "))
+	r, err := s.ReturnTask(ctxL, head, "1", giveBack(1.0, "  Sai logo "))
 	if err != nil {
 		t.Fatal(err)
 	}
-	by := `"by":{"id":"` + uidLead + `","username":"lead","name":"Lê Lead"},"at":"2026-12-25T08:00:00.000Z"}`
+	by := `"by":{"id":"` + uidHead + `","username":"head","name":"Lê Head"},"at":"2026-12-25T08:00:00.000Z"}`
 	returned := `"review":{"decision":"returned","stars":null,"reason":"Sai logo",` + by
 	if got := str(t, r.Val("submissions")); r.Val("status") != "fix" || !strings.Contains(got, returned) {
 		t.Errorf("trả lại: %v %s", r.Val("status"), got)
@@ -44,7 +44,7 @@ func TestTraLaiRoiDuyetRoiDang(t *testing.T) {
 	if _, err := s.SubmitTask(ctxM, my, "1", sub(1, "caption", "Bản hai")); err != nil {
 		t.Fatal(err)
 	}
-	if r, err = s.ApproveTask(ctxL, lead, "1", approve(2.0, 5.0)); err != nil {
+	if r, err = s.ApproveTask(ctxL, head, "1", approve(2.0, 5.0)); err != nil {
 		t.Fatal(err)
 	}
 	got := str(t, r.Val("submissions"))
@@ -66,17 +66,17 @@ func TestTraLaiRoiDuyetRoiDang(t *testing.T) {
 	}
 }
 
-// Lead tự duyệt việc của mình và đăng được dù không ở trong việc; super "xem như" công ty lưu tên đăng nhập.
-func TestLeadVaSuperDuyet(t *testing.T) {
+// Head tự duyệt việc của mình và đăng được dù không ở trong việc; super "xem như" công ty lưu tên đăng nhập.
+func TestHeadVaSuperDuyet(t *testing.T) {
 	s, repo := submitted(t)
-	repo.people[0].Set("tai_khoan_id", uidLead)
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
-	if _, err := s.ApproveTask(ctxL, lead, "1", approve(1.0, 1.0)); err != nil {
+	repo.people[0].Set("tai_khoan_id", uidHead)
+	head, ctxL := as(uidHead, "head", "staff", "c1")
+	if _, err := s.ApproveTask(ctxL, head, "1", approve(1.0, 1.0)); err != nil {
 		t.Errorf("tự duyệt: %v", err)
 	}
 	repo.people = nil
-	if _, err := s.PostTask(ctxL, lead, "1", omap.Of("url", "http://x.vn")); err != nil {
-		t.Errorf("lead ngoài việc đăng: %v", err)
+	if _, err := s.PostTask(ctxL, head, "1", omap.Of("url", "http://x.vn")); err != nil {
+		t.Errorf("Head ngoài việc đăng: %v", err)
 	}
 
 	s, repo = submitted(t)
@@ -98,12 +98,12 @@ func TestLeadVaSuperDuyet(t *testing.T) {
 func TestContentDangVaBienDoDai(t *testing.T) {
 	s, repo, _ := workSvc(t) // việc 2: My viết content, Vũ làm
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "staff", "c1")
 	if _, err := s.SubmitTask(ctxM, my, "2", sub(0)); err != nil {
 		t.Fatal(err)
 	}
 	reason := strings.Repeat("ă", 1000)
-	if _, err := s.ReturnTask(ctxL, lead, "2", giveBack(1.0, reason)); err != nil || repo.submissions[0].Val("ly_do_tra") != reason {
+	if _, err := s.ReturnTask(ctxL, head, "2", giveBack(1.0, reason)); err != nil || repo.submissions[0].Val("ly_do_tra") != reason {
 		t.Errorf("lý do 1000 ký tự: %v", err)
 	}
 	repo.tasks[1].Set("trang_thai", "approved")
@@ -119,7 +119,7 @@ func TestDuyetBiTuChoi(t *testing.T) {
 	snap := func() string { return str(t, omap.Of("t", repo.tasks[0], "s", repo.submissions[0])) }
 	before := snap()
 	type caller struct{ uid, u, role, ct string }
-	lead, my, qs := caller{uidLead, "lead", "staff", "c1"}, caller{uidMy, "my", "staff", "c1"}, caller{uidQS, "qs", "staff", "c1"}
+	head, my, qs := caller{uidHead, "head", "staff", "c1"}, caller{uidMy, "my", "staff", "c1"}, caller{uidQS, "qs", "staff", "c1"}
 	vu, sup := caller{uidVu, "vu", "subadmin", "c1"}, caller{uidSup, "sup", "super", ""}
 	do := func(act string, c caller, id string, b *omap.Map) error {
 		a, ctx := as(c.uid, c.u, c.role, c.ct)
@@ -146,29 +146,29 @@ func TestDuyetBiTuChoi(t *testing.T) {
 		check("trả", c, "1", giveBack(1.0, "x"), 403)
 	}
 	for _, id := range []string{"99", "abc"} {
-		check("duyệt", lead, id, approve(1.0, 5.0), 404)
-		check("trả", lead, id, giveBack(1.0, "x"), 404)
-		check("đăng", lead, id, link, 404)
+		check("duyệt", head, id, approve(1.0, 5.0), 404)
+		check("trả", head, id, giveBack(1.0, "x"), 404)
+		check("đăng", head, id, link, 404)
 	}
 	check("duyệt", sup, "1", approve(1.0, 5.0), 404) // super chưa chọn công ty
 	for _, stars := range []any{nil, 0.0, 6.0, 4.5, "5"} {
-		check("duyệt", lead, "1", approve(1.0, stars), 400)
+		check("duyệt", head, "1", approve(1.0, stars), 400)
 	}
 	for _, last := range []any{nil, 0.0, -1.0, 1.5, "1"} {
-		check("duyệt", lead, "1", approve(last, 5.0), 400)
-		check("trả", lead, "1", giveBack(last, "x"), 400)
+		check("duyệt", head, "1", approve(last, 5.0), 400)
+		check("trả", head, "1", giveBack(last, "x"), 400)
 	}
 	for _, reason := range []any{nil, "", " \n ", 5.0, strings.Repeat("ă", 1001)} {
-		check("trả", lead, "1", giveBack(1.0, reason), 400)
+		check("trả", head, "1", giveBack(1.0, reason), 400)
 	}
 	for _, u := range []any{nil, "", "x.vn", "ftp://x.vn", "javascript:alert(1)", "https://", 5.0, "https://x.vn/" + strings.Repeat("a", 2000)} {
 		check("đăng", my, "1", omap.Of("url", u), 400)
 	}
-	check("duyệt", lead, "1", nil, 400)
-	check("trả", lead, "1", nil, 400)
+	check("duyệt", head, "1", nil, 400)
+	check("trả", head, "1", nil, 400)
 	check("đăng", my, "1", nil, 400)
-	check("duyệt", lead, "1", approve(2.0, 5.0), 409)
-	check("trả", lead, "1", giveBack(2.0, "x"), 409)
+	check("duyệt", head, "1", approve(2.0, 5.0), 409)
+	check("trả", head, "1", giveBack(2.0, "x"), 409)
 	check("đăng", my, "1", link, 409)
 	if after := snap(); after != before {
 		t.Errorf("bị từ chối mà vẫn ghi:\n%s\n%s", before, after)
@@ -176,10 +176,10 @@ func TestDuyetBiTuChoi(t *testing.T) {
 	for _, st := range []string{"todo", "doing", "fix", "approved", "posted"} {
 		repo.tasks[0].Set("trang_thai", st)
 		before := snap()
-		check("duyệt", lead, "1", approve(1.0, 5.0), 409)
-		check("trả", lead, "1", giveBack(1.0, "x"), 409)
+		check("duyệt", head, "1", approve(1.0, 5.0), 409)
+		check("trả", head, "1", giveBack(1.0, "x"), 409)
 		if st != "approved" {
-			check("đăng", lead, "1", link, 409)
+			check("đăng", head, "1", link, 409)
 		}
 		if after := snap(); after != before {
 			t.Errorf("việc %s bị từ chối mà vẫn ghi: %s", st, after)
@@ -190,9 +190,9 @@ func TestDuyetBiTuChoi(t *testing.T) {
 	check("đăng", qs, "1", link, 403)
 	repo.people = repo.people[2:] // My, Vũ không còn ở việc 1
 	check("đăng", my, "1", link, 403)
-	s.access = fakeAccess{uidLead: {"create"}} // có Tạo nhưng bị bỏ Xem
-	check("duyệt", lead, "1", approve(1.0, 5.0), 403)
-	check("đăng", lead, "1", link, 403)
+	s.access = fakeAccess{uidHead: {"create"}} // có Tạo nhưng bị bỏ Xem
+	check("duyệt", head, "1", approve(1.0, 5.0), 403)
+	check("đăng", head, "1", link, 403)
 	for _, fn := range []func(context.Context) error{
 		func(c context.Context) error { _, e := s.ApproveTask(c, nil, "1", approve(1.0, 5.0)); return e },
 		func(c context.Context) error { _, e := s.ReturnTask(c, nil, "1", giveBack(1.0, "x")); return e },

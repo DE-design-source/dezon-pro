@@ -19,6 +19,8 @@
 
 /* ô nhập trên thanh đầu thẻ thấp bằng nút nhỏ để đầu các thẻ cao bằng nhau */
 .mk-set .mk-card-h input[type="month"] { min-height: 30px; padding: 2px 8px; font-size: 12.5px; }
+.mk-set input.mk-set-pay { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.mk-set-payline { display: inline-flex; align-items: center; gap: 6px; }
 .mk-set-label { font-size: 12.5px; color: var(--text-muted); }
 
 .mk-set-person { flex-wrap: nowrap; }

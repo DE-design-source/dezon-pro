@@ -70,7 +70,7 @@ func (s *Service) perfData(ctx context.Context, p period) (*perfData, error) {
 }
 
 // Performance: {from, to, workdays, months, scope, canEdit, overview, staff, pages, shoots, points, leads} của kỳ from..to (YYYY-MM-DD, giờ VN).
-// scope = bảng nhân sự trả về: "all" (lead), "none" (vị trí ads), "own" (người khác, chỉ dòng của mình).
+// scope = bảng nhân sự trả về: "all" (Head), "none" (vị trí ads), "own" (người khác, chỉ dòng của mình).
 func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 	if err != nil {
 		return nil, err
 	}
-	lead, err := s.isLead(ctx, a)
+	head, err := s.canManage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -115,19 +115,19 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 	if err != nil {
 		return nil, err
 	}
-	scope := d.scopeOf(a, lead)
+	scope := d.scopeOf(a, head)
 	rows := []any{}
 	for _, x := range d.roster(p, names) {
 		if scope == "all" || (scope == "own" && x.uid != "" && strings.EqualFold(x.uid, jsval.Str(a.UID))) {
 			rows = append(rows, x.out(sums[x.key], days))
 		}
 	}
-	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", p.months(), "scope", scope, "canEdit", lead,
+	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", p.months(), "scope", scope, "canEdit", head,
 		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(in), "points", d.pointsOut(in), "leads", leads), nil
 }
 
-func (d *perfData) scopeOf(a *actor.Actor, lead bool) string {
-	if lead {
+func (d *perfData) scopeOf(a *actor.Actor, head bool) string {
+	if head {
 		return "all"
 	}
 	for _, r := range d.staff {

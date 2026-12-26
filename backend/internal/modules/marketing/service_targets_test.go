@@ -16,8 +16,8 @@ func setBody(kind, subject, typ string, value, was any) *omap.Map {
 func (e *perfEnv) set(when, kind, subject, typ string, value, was float64) *omap.Map {
 	e.Helper()
 	e.now = at(e.T, when)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	r, err := e.s.SetTarget(ctx, lead, setBody(kind, subject, typ, value, was))
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	r, err := e.s.SetTarget(ctx, head, setBody(kind, subject, typ, value, was))
 	e.ok(err)
 	return r
 }
@@ -74,8 +74,8 @@ func TestDiemTheoThang(t *testing.T) {
 	both := e.perf("2026-12-01", "2027-01-31")
 	want(t, "hai tháng", overviewOf(both), "points", 4.5)
 	want(t, "điểm trong kỳ", jsval.AsMap(both.Val("points")), "post", 1.0, "video", nil, "long", 16.0)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	l, err := e.s.ListTasks(ctx, lead)
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	l, err := e.s.ListTasks(ctx, head)
 	e.ok(err)
 	want(t, "danh sách việc", jsval.AsMap(l.Val("types").([]any)[1]), "id", "video", "points", 2.5)
 }
@@ -83,9 +83,9 @@ func TestDiemTheoThang(t *testing.T) {
 func TestSuaKPITuChoi(t *testing.T) {
 	e := newPerfEnv(t)
 	acc := e.s.access.(fakeAccess)
-	acc[uidQS] = []string{"staff:view", "staff:edit"} // sửa được nhân sự nhưng không phải lead
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	set := func(b *omap.Map) error { _, err := e.s.SetTarget(ctx, lead, b); return err }
+	acc[uidQS] = []string{"staff:view", "staff:edit"} // sửa được nhân sự nhưng không phải Head
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	set := func(b *omap.Map) error { _, err := e.s.SetTarget(ctx, head, b); return err }
 	who := func(uid, role, ct string) error {
 		a, ctx := as(uid, "x", role, ct)
 		_, err := e.s.SetTarget(ctx, a, setBody(kindPage, "decox", "post", 20.0, 15.0))
@@ -116,7 +116,7 @@ func TestSuaKPITuChoi(t *testing.T) {
 		"nhân viên":            {who(uidMy, "staff", "c1"), 403},
 		"sửa được nhân sự":     {who(uidQS, "staff", "c1"), 403},
 		"super chưa chọn cty":  {who(uidSup, "super", ""), 400},
-		"lead chưa có công ty": {who(uidLead, "staff", ""), 403},
+		"Head chưa có công ty": {who(uidHead, "staff", ""), 403},
 	} {
 		if got := status(c.err); got != c.code {
 			t.Errorf("%s: %d (%v), muốn %d", name, got, c.err, c.code)
@@ -137,7 +137,7 @@ func TestXemKPI(t *testing.T) {
 		code          int
 		edit          bool
 	}{
-		{uidLead, "staff", "c1", 0, true}, {uidMy, "staff", "c1", 0, false}, {uidQS, "staff", "c1", 0, false},
+		{uidHead, "staff", "c1", 0, true}, {uidMy, "staff", "c1", 0, false}, {uidQS, "staff", "c1", 0, false},
 		{uidLa, "staff", "c1", 403, false}, {uidSup, "super", "c1", 0, true}, {uidSup, "super", "", 400, false},
 	} {
 		a, ctx := as(c.uid, "x", c.role, c.ct)

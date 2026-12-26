@@ -1,5 +1,5 @@
-/* KPI theo page và buổi quay theo team; lead bật "Sửa KPI tháng" thì ô thành ô nhập.
-   d = dữ liệu /marketing/performance; R = kỳ xem {from, to}; lead = được sửa; kpi = useMktTargets; onSaved = tải lại số sau khi lưu */
+/* KPI theo page và buổi quay theo team; Head bật "Sửa KPI tháng" thì ô thành ô nhập.
+   d = dữ liệu /marketing/performance; R = kỳ xem {from, to}; head = được sửa; kpi = useMktTargets; onSaved = tải lại số sau khi lưu */
 import { TEAMN, TYPES, datesInRange, dim } from '../../lib/mktEngine'
 import MktNumCell from '../MktNumCell'
 import MktCard from '../MktCard'
@@ -19,13 +19,13 @@ function Progress({ done, target, unit = '', month, width, tone }) {
   )
 }
 
-export default function PerfPageKpi({ d, R, lead, editing, onEditing, kpi, onSaved, say }) {
-  const ke = lead && editing
+export default function PerfPageKpi({ d, R, head, editing, onEditing, kpi, onSaved, say }) {
+  const ke = head && editing
   const oneMonth = R.from.slice(0, 7) === R.to.slice(0, 7)
   const part = d.months < 0.999 || !oneMonth
   const saveKpi = (kind, subject, type) => (value, was) => kpi.save({ kind, subject, type, value, was, month: kpi.data.month }).then(onSaved)
 
-  const actions = lead && (
+  const actions = head && (
     <button type="button" className={`mk-btn sm${ke ? ' pri' : ''}`} onClick={() => onEditing(!editing)}>
       {ke ? 'Xong' : 'Sửa KPI tháng'}
     </button>

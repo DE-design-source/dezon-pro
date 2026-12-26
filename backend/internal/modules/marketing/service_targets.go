@@ -13,7 +13,7 @@ import (
 )
 
 // KPI tháng và điểm quy đổi của công ty, dùng chung cho tab Hiệu suất và Nhân sự & thiết lập. Sửa ở tháng nào thì áp dụng từ tháng đó (giờ VN);
-// tháng chưa có lần sửa nào trước đó dùng số mặc định ở perf_calc.go. Ai xem được một trong hai tab đều đọc được, chỉ lead sửa.
+// tháng chưa có lần sửa nào trước đó dùng số mặc định ở perf_calc.go. Ai xem được một trong hai tab đều đọc được, chỉ Head sửa.
 
 const (
 	kindPage   = "page_kpi"
@@ -113,14 +113,14 @@ func (s *Service) Targets(ctx context.Context, a *actor.Actor) (*omap.Map, error
 	if err := needTargetCompany(ctx, a); err != nil {
 		return nil, err
 	}
-	lead, err := s.isLead(ctx, a)
+	head, err := s.canManage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	return s.targetsOut(ctx, lead)
+	return s.targetsOut(ctx, head)
 }
 
-func (s *Service) targetsOut(ctx context.Context, lead bool) (*omap.Map, error) {
+func (s *Service) targetsOut(ctx context.Context, head bool) (*omap.Map, error) {
 	t, err := s.targets(ctx)
 	if err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (s *Service) targetsOut(ctx context.Context, lead bool) (*omap.Map, error) 
 	for i, x := range shootKPI {
 		shoots[i] = omap.Of("team", x.team, "kpi", t.at(cell{kindShoot, x.team, ""}, month))
 	}
-	return omap.Of("month", month, "points", points, "pages", ps, "shoots", shoots, "canEdit", lead), nil
+	return omap.Of("month", month, "points", points, "pages", ps, "shoots", shoots, "canEdit", head), nil
 }
 
 // cellOf: ô trong body, đã kiểm có thật trong công ty.
@@ -197,9 +197,9 @@ func targetValue(c cell, v any) (float64, error) {
 	return n, nil
 }
 
-// SetTarget: lead sửa một ô, áp dụng từ tháng này. body = {kind, subject, type, value, was, month}; month (nên gửi) = tháng đang thấy, đã sang tháng khác -> 409; was = số đang thấy, máy chủ đã khác -> 409, không ghi.
+// SetTarget: Head sửa một ô, áp dụng từ tháng này. body = {kind, subject, type, value, was, month}; month (nên gửi) = tháng đang thấy, đã sang tháng khác -> 409; was = số đang thấy, máy chủ đã khác -> 409, không ghi.
 func (s *Service) SetTarget(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được sửa KPI và điểm quy đổi"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được sửa KPI và điểm quy đổi"); err != nil {
 		return nil, err
 	}
 	if err := needTargetCompany(ctx, a); err != nil {

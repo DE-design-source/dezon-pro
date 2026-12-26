@@ -18,10 +18,10 @@ import (
 
 var errSameName = apperr.E(409, "Có hai người thêm tay cùng tên, không biết việc nào của ai")
 
-// LinkStaff: lead nối người thêm tay (mã dòng rawID) với tài khoản. body = {userId, updatedAt của dòng đang thấy} -> {tasks: số việc đã
+// LinkStaff: Head nối người thêm tay (mã dòng rawID) với tài khoản. body = {userId, updatedAt của dòng đang thấy} -> {tasks: số việc đã
 // chuyển}. Tài khoản chưa có dòng nhân sự thì dùng luôn dòng thêm tay; đã có thì giữ dòng của tài khoản và bỏ dòng thêm tay.
 func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowLead(ctx, a, "Chỉ lead Marketing được nối người thêm tay với tài khoản"); err != nil {
+	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được nối người thêm tay với tài khoản"); err != nil {
 		return nil, err
 	}
 	if err := needCompany(ctx, a); err != nil {
@@ -67,19 +67,33 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 			return err
 		}
 		old := jsval.Str(cur.Val("ten"))
-		saved := false
+		var saved *omap.Map // dòng đã có của tài khoản
 		for _, r := range staff {
 			switch owner := jsval.Str(r.Val("tai_khoan_id")); {
 			case strings.EqualFold(owner, uid):
-				saved = true
+				saved = r
 			case owner == "" && jsval.ToNumber(r.Val("id")) != id && foldSrc(jsval.Str(r.Val("ten"))) == foldSrc(old):
 				return errSameName
+			}
+		}
+		pay, err := s.repo.SalariesOf(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(pay) > 0 { // nối là chuyển cả lương
+			if ok, err := s.isHead(ctx, a); err != nil {
+				return err
+			} else if !ok {
+				return errLinkPay
 			}
 		}
 		if moved, err = s.moveWork(ctx, a, old, uid, displayName(u)); err != nil {
 			return err
 		}
-		if saved {
+		if saved != nil {
+			if err := s.moveSalaries(ctx, a, pay, saved); err != nil {
+				return err
+			}
 			return s.repo.RemoveStaff(ctx, id)
 		}
 		_, err = s.repo.UpdateStaff(ctx, id, omap.Of("tai_khoan_id", uid, "ten", displayName(u), "nguoi_sua", actorID(a), "cap_nhat", s.nowISO()))

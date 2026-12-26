@@ -33,22 +33,22 @@ func names(m *omap.Map) string {
 // Tài khoản phòng Marketing đang hoạt động tự có; super, phòng khác, tài khoản khoá không có; người thêm tay đứng sau.
 func TestNhanSuTuCoVaThemTay(t *testing.T) {
 	s, r := staffSvc()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	l, err := s.ListStaff(ctx, lead)
-	if err != nil || names(l) != "Lê Lead,Trần My,vu" || l.Val("canEdit") != true || len(r.staff) != 0 {
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	l, err := s.ListStaff(ctx, head)
+	if err != nil || names(l) != "Lê Head,Trần My,vu" || l.Val("canEdit") != true || len(r.staff) != 0 {
 		t.Fatalf("danh sách đầu: %s %v", str(t, l), err)
 	}
 	if got := str(t, l.Val("staff").([]any)[1]); got != `{"id":null,"userId":"`+uidMy+`","username":"my","name":"Trần My","position":"","team":"","status":"work","trialEnd":"","leftDate":"","updatedAt":""}` {
 		t.Errorf("tài khoản chưa xếp: %s", got)
 	}
-	x, err := s.AddStaff(ctx, lead, omap.Of("name", "  Lê   Hoàng ", "position", "ctv", "team", "THAU"))
+	x, err := s.AddStaff(ctx, head, omap.Of("name", "  Lê   Hoàng ", "position", "ctv", "team", "THAU"))
 	if err != nil || x.Val("name") != "Lê Hoàng" || x.Val("status") != "work" || x.Val("userId") != nil {
 		t.Fatalf("thêm CTV: %s %v", str(t, x), err)
 	}
-	if _, err := s.AddStaff(ctx, lead, omap.Of("name", "Lê Hoàng", "position", "ads")); err != nil {
+	if _, err := s.AddStaff(ctx, head, omap.Of("name", "Lê Hoàng", "position", "ads")); err != nil {
 		t.Errorf("trùng tên phải thêm được: %v", err)
 	}
-	if l, _ = s.ListStaff(ctx, lead); names(l) != "Lê Lead,Trần My,vu,Lê Hoàng,Lê Hoàng" {
+	if l, _ = s.ListStaff(ctx, head); names(l) != "Lê Head,Trần My,vu,Lê Hoàng,Lê Hoàng" {
 		t.Errorf("sau khi thêm: %s", names(l))
 	}
 	if jsval.Str(r.staff[1].Val("nhom")) != "ADS" {
@@ -59,12 +59,12 @@ func TestNhanSuTuCoVaThemTay(t *testing.T) {
 // Xếp tài khoản, đổi từng phần: khoá không gửi giữ nguyên, đổi trạng thái bỏ ngày cũ, rời Chạy ads về Cả 2 team, bản cũ bị 409.
 func TestXepVaDoiNhanSu(t *testing.T) {
 	s, r := staffSvc()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
-	x, err := s.SetAccountStaff(ctx, lead, strings.ToUpper(uidMy), omap.Of("team", "THAU"))
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	x, err := s.SetAccountStaff(ctx, head, strings.ToUpper(uidMy), omap.Of("team", "THAU"))
 	if err != nil || x.Val("team") != "THAU" || x.Val("position") != "" || x.Val("name") != "Trần My" {
 		t.Fatalf("xếp lần đầu: %s %v", str(t, x), err)
 	}
-	if _, err := s.SetAccountStaff(ctx, lead, uidMy, omap.Of("team", "BRANDS")); status(err) != 409 {
+	if _, err := s.SetAccountStaff(ctx, head, uidMy, omap.Of("team", "BRANDS")); status(err) != 409 {
 		t.Errorf("xếp lần đầu lần hai: %v", err)
 	}
 	old := x.Val("updatedAt")
@@ -80,7 +80,7 @@ func TestXepVaDoiNhanSu(t *testing.T) {
 		{omap.Of("team", "BRANDS"), "media/BRANDS/left//2026-12-01"},
 		{omap.Of("status", "work"), "media/BRANDS/work//"},
 	} {
-		if x, err = s.EditStaff(ctx, lead, "1", c.patch.Set("updatedAt", x.Val("updatedAt"))); err != nil {
+		if x, err = s.EditStaff(ctx, head, "1", c.patch.Set("updatedAt", x.Val("updatedAt"))); err != nil {
 			t.Fatalf("%s: %v", str(t, c.patch), err)
 		}
 		var got []string
@@ -92,7 +92,7 @@ func TestXepVaDoiNhanSu(t *testing.T) {
 		}
 	}
 	before := str(t, r.staff[0])
-	if _, err := s.EditStaff(ctx, lead, "1", omap.Of("team", "ALL", "updatedAt", old)); status(err) != 409 {
+	if _, err := s.EditStaff(ctx, head, "1", omap.Of("team", "ALL", "updatedAt", old)); status(err) != 409 {
 		t.Errorf("sửa trên bản cũ: %v", err)
 	}
 	if str(t, r.staff[0]) != before {
@@ -100,14 +100,14 @@ func TestXepVaDoiNhanSu(t *testing.T) {
 	}
 	// tài khoản bị khoá: ẩn, không sửa được, dòng vẫn còn; mở lại thì như cũ
 	r.users[1].Set("active", false)
-	if l, _ := s.ListStaff(ctx, lead); strings.Contains(names(l), "My") {
+	if l, _ := s.ListStaff(ctx, head); strings.Contains(names(l), "My") {
 		t.Error("tài khoản khoá còn trong danh sách")
 	}
-	if _, err := s.EditStaff(ctx, lead, "1", omap.Of("team", "ALL", "updatedAt", x.Val("updatedAt"))); status(err) != 404 {
+	if _, err := s.EditStaff(ctx, head, "1", omap.Of("team", "ALL", "updatedAt", x.Val("updatedAt"))); status(err) != 404 {
 		t.Errorf("sửa tài khoản khoá: %v", err)
 	}
 	r.users[1].Set("active", true)
-	if l, _ := s.ListStaff(ctx, lead); l.Val("staff").([]any)[1].(*omap.Map).Val("team") != "BRANDS" {
+	if l, _ := s.ListStaff(ctx, head); l.Val("staff").([]any)[1].(*omap.Map).Val("team") != "BRANDS" {
 		t.Error("mở lại tài khoản mất dữ liệu đã xếp")
 	}
 }
@@ -115,8 +115,8 @@ func TestXepVaDoiNhanSu(t *testing.T) {
 // Đúng bảng Quyền: người không có quyền bị 403 và kho không đổi.
 func TestQuyenNhanSu(t *testing.T) {
 	s, r := staffSvc()
-	lead, ctxL := as(uidLead, "lead", "staff", "c1")
-	x, err := s.AddStaff(ctxL, lead, omap.Of("name", "Hoàng", "position", "ctv", "team", "ALL"))
+	head, ctxL := as(uidHead, "head", "staff", "c1")
+	x, err := s.AddStaff(ctxL, head, omap.Of("name", "Hoàng", "position", "ctv", "team", "ALL"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestQuyenNhanSu(t *testing.T) {
 		uid, role, ct string
 		view, edit    int
 	}{
-		{uidLead, "staff", "c1", 0, 0}, {uidQS, "staff", "c1", 0, 0}, {uidSup, "super", "c1", 0, 0},
+		{uidHead, "staff", "c1", 0, 0}, {uidQS, "staff", "c1", 0, 0}, {uidSup, "super", "c1", 0, 0},
 		{uidXem, "staff", "c1", 0, 403},
 		{uidMy, "staff", "c1", 403, 403},    // chỉ xem Nhiệm vụ
 		{uidVu, "subadmin", "c1", 403, 403}, // quản trị phụ chưa được cấp
@@ -163,7 +163,7 @@ func TestQuyenNhanSu(t *testing.T) {
 
 func TestNhanSuDuLieuSai(t *testing.T) {
 	s, r := staffSvc()
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	for _, c := range []struct {
 		msg string
 		kv  []any
@@ -180,25 +180,25 @@ func TestNhanSuDuLieuSai(t *testing.T) {
 		for i := 0; i < len(c.kv); i += 2 {
 			b.Set(c.kv[i].(string), c.kv[i+1])
 		}
-		if _, err := s.AddStaff(ctx, lead, b); status(err) != 400 || err.Error() != c.msg {
+		if _, err := s.AddStaff(ctx, head, b); status(err) != 400 || err.Error() != c.msg {
 			t.Errorf("%s: %v, muốn %s", str(t, b), err, c.msg)
 		}
 	}
 	for _, b := range []*omap.Map{omap.Of("name", "H", "team", "ALL"), omap.Of("name", "H", "position", "ctv"), nil} {
-		if _, err := s.AddStaff(ctx, lead, b); status(err) != 400 {
+		if _, err := s.AddStaff(ctx, head, b); status(err) != 400 {
 			t.Errorf("thiếu khoá: %v", err)
 		}
 	}
 	for _, id := range []string{uidQS, uidKhoa, uidSup, uidLa, "abc"} {
-		if _, err := s.SetAccountStaff(ctx, lead, id, omap.Of("team", "ALL")); status(err) != 404 {
+		if _, err := s.SetAccountStaff(ctx, head, id, omap.Of("team", "ALL")); status(err) != 404 {
 			t.Errorf("xếp %s: %v", id, err)
 		}
 	}
-	if _, err := s.EditStaff(ctx, lead, "1", omap.Of("team", "ALL")); status(err) != 400 {
+	if _, err := s.EditStaff(ctx, head, "1", omap.Of("team", "ALL")); status(err) != 400 {
 		t.Errorf("thiếu updatedAt: %v", err)
 	}
 	for _, id := range []string{"9", "0", "x"} {
-		if _, err := s.EditStaff(ctx, lead, id, omap.Of("updatedAt", "x")); status(err) != 404 {
+		if _, err := s.EditStaff(ctx, head, id, omap.Of("updatedAt", "x")); status(err) != 404 {
 			t.Errorf("sửa mã %s: %v", id, err)
 		}
 	}

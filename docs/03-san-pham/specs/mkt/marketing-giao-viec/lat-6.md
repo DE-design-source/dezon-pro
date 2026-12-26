@@ -1,4 +1,4 @@
-# Lát 6: Lead xoá, hoàn tác việc; xem lịch sử; thêm page, loại việc
+# Lát 6: Head xoá, hoàn tác việc; xem lịch sử; thêm page, loại việc
 
 - AC liên quan: AC3 (xoá), AC11, AC12, AC13, AC14
 
@@ -7,7 +7,7 @@
 ### Hiện trạng (đã đọc code)
 
 - Nút Xóa task, hộp xác nhận, khối Lịch sử hoạt động, form Thêm page / Thêm loại đều đã hiện nhưng chưa lưu.
-- Nút Xóa đang hiện cho cả người tạo việc dù không còn là lead: trái AC3.
+- Nút Xóa đang hiện cho cả người tạo việc dù không còn là Head: trái AC3.
 - 12 page nằm cứng trong code, mọi công ty đều thấy. Spec: danh sách theo công ty, công ty mới bắt đầu trống.
 - Database dev: chỉ công ty chính (Dezon) có việc Marketing, 3 việc, đều ở page Decox.
 
@@ -15,8 +15,8 @@
 
 | Thao tác | Ai | Luật |
 | --- | --- | --- |
-| Xoá | lead | ở mọi trạng thái; việc đã đổi sau bản đang xem: 409, không xoá |
-| Hoàn tác | lead | nút hiện 10 giây; máy chủ nhận tới 30 giây để bù mạng chậm; quá hạn: 409 "Đã quá thời gian hoàn tác" |
+| Xoá | Head | ở mọi trạng thái; việc đã đổi sau bản đang xem: 409, không xoá |
+| Hoàn tác | Head | nút hiện 10 giây; máy chủ nhận tới 30 giây để bù mạng chậm; quá hạn: 409 "Đã quá thời gian hoàn tác" |
 
 - Người khác: 403. Công ty khác, việc không có: 404.
 - Xoá xong: việc biến mất ở mọi máy, mọi đồng hồ của việc dừng. Mọi thao tác trên việc đã xoá: 404.
@@ -40,15 +40,15 @@
 | Mã page | tối đa 10 ký tự, trống thì lấy chữ đầu của tên như gợi ý | "Mã page tối đa 10 ký tự" |
 | Điểm của loại | số nguyên 0 đến 1000 | "Điểm không hợp lệ" |
 
-- Chỉ lead thêm được. Trùng tên trong công ty (không phân biệt hoa thường), kể cả ba loại có sẵn: 409 "Đã có page này" / "Đã có loại này".
+- Chỉ Head thêm được. Trùng tên trong công ty (không phân biệt hoa thường), kể cả ba loại có sẵn: 409 "Đã có page này" / "Đã có loại này".
 - Thêm xong được chọn luôn trong form; máy khác tải lại thì thấy. Không có sửa, xoá page / loại (bản mẫu cũng không có).
 - Mọi công ty có sẵn Post, Video ngắn, Video dài. **Page: công ty chính và công ty đã có việc giữ đủ 12 page hiện nay; công ty khác bắt đầu trống.**
 - Công ty chưa có page: mở Tạo task thì hiện sẵn form thêm page.
 
 ### Tiêu chí nghiệm thu của lát
 
-1. Lead xoá rồi hoàn tác: việc trở lại nguyên vẹn; không hoàn tác thì mất ở mọi máy (AC11).
-2. Người không phải lead không có nút xoá, thêm page, thêm loại; gọi thẳng máy chủ bị 403, dữ liệu không đổi (AC3).
+1. Head xoá rồi hoàn tác: việc trở lại nguyên vẹn; không hoàn tác thì mất ở mọi máy (AC11).
+2. Người không phải Head không có nút xoá, thêm page, thêm loại; gọi thẳng máy chủ bị 403, dữ liệu không đổi (AC3).
 3. Xoá trên bản cũ bị 409, việc còn nguyên (AC12).
 4. Đổi deadline thì lịch sử ghi đúng người, giờ, ngày cũ và ngày mới (AC11).
 5. Thêm page, loại ở máy này, máy khác chọn được và tạo được việc; công ty khác không thấy.
@@ -93,7 +93,7 @@ Chi tiết việc thêm `history: [{at, by, text}]` (tối đa 200 dòng mới n
 3. Test: mới `service_delete_test.go`, `service_history_test.go`, `service_lists_test.go`; sửa `fake_test.go` và `tests/integration/marketing_test.go`
    (công ty thử phải có page trước, vì page không còn dùng chung).
 4. Frontend: `api.js`, `Marketing.jsx` (xoá, dải Hoàn tác, việc bị xoá), `MktModals.jsx` (thêm page / loại, dải Hoàn tác), `MktTaskExtras.jsx` (lịch sử),
-   `MktTaskDrawer.jsx` (nút Xóa chỉ cho lead), `useMktTask.js`, `taskModel.js` nếu cần.
+   `MktTaskDrawer.jsx` (nút Xóa chỉ cho Head), `useMktTask.js`, `taskModel.js` nếu cần.
 5. Roadmap N69; xoá 3 dòng ở `chi-co-giao-dien.md`.
 
 ### Test
@@ -101,10 +101,10 @@ Chi tiết việc thêm `history: [{at, by, text}]` (tối đa 200 dòng mới n
 | Tiêu chí | Test |
 | --- | --- |
 | 1 | Go với đồng hồ giả: hoàn tác ở giây 29 và 31; so chi tiết trước và sau. Trình duyệt: xoá, hoàn tác, để hết 10 giây |
-| 2, 5 | HTTP trên database: nhân viên, người tạo việc đã mất quyền lead, công ty B; đếm dòng trước và sau |
+| 2, 5 | HTTP trên database: nhân viên, người tạo việc đã mất quyền Head, công ty B; đếm dòng trước và sau |
 | 3 | Go và database: xoá song song với nộp duyệt, chỉ một bên thắng |
 | 4 | Go: từng loại thao tác sinh đúng dòng, thao tác lỗi không sinh dòng. Trình duyệt: đổi deadline, đọc lịch sử |
-| 5 | Database: hai lead thêm cùng tên cùng lúc, chỉ một dòng. Trình duyệt: thêm page ở máy này, máy kia chọn được |
+| 5 | Database: hai Head thêm cùng tên cùng lúc, chỉ một dòng. Trình duyệt: thêm page ở máy này, máy kia chọn được |
 | 6 | Trình duyệt: công ty trống |
 | 7 | So chữ hiển thị 4 tab trước và sau |
 

@@ -1,4 +1,4 @@
-/* Hộp Tạo task (lead giao việc cho 1 người, thêm người ở ngăn chi tiết; thêm page / loại của công ty tại chỗ; máy chủ kiểm lại mọi
+/* Hộp Tạo task (Head giao việc cho 1 người, thêm người ở ngăn chi tiết; thêm page / loại của công ty tại chỗ; máy chủ kiểm lại mọi
    trường), hộp xác nhận xóa, ô thông báo, dòng báo nhanh. */
 import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'

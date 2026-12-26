@@ -25,37 +25,42 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
   }))
 
 /* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate, running};
-   canCreate = lead (chỉ lead tạo việc, máy chủ kiểm lại), running = việc tôi đang bấm giờ. */
+   canCreate = head (chỉ head tạo việc, máy chủ kiểm lại), running = việc tôi đang bấm giờ. */
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
 /* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
-   lead: approve ({lastVersion, stars}) / return ({lastVersion, reason}) / status ({status, updatedAt} + stars / reason / url theo trạng thái mới), lead hoặc người của việc: post ({url}) */
+   head: approve ({lastVersion, stars}) / return ({lastVersion, reason}) / status ({status, updatedAt} + stars / reason / url theo trạng thái mới), head hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
-/* Lead xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
+/* Head xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
 export const deleteMktTask = (id, updatedAt) => request('DELETE', `/marketing/tasks/${id}?updatedAt=${enc(updatedAt)}`)
 export const restoreMktTask = id => request('POST', `/marketing/tasks/${id}/restore`)
-/* Lead thêm page {name, team, code} / loại việc {name, points} của công ty; trùng tên -> 409 */
+/* Head thêm page {name, team, code} / loại việc {name, points} của công ty; trùng tên -> 409 */
 export const addMktPage = body => request('POST', '/marketing/pages', { body })
 export const addMktType = body => request('POST', '/marketing/types', { body })
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
 /* Tab Nhân sự & thiết lập -> {staff: [{id (null = tài khoản chưa xếp), userId, username, name, position, team, status, trialEnd, leftDate, updatedAt}],
-   positions: [{id, name, role}], canEdit}. Sửa: patch chỉ gồm khoá muốn đổi, bản đang thấy đã cũ thì máy chủ trả 409 */
+   positions: [{id, name, role}], canEdit, canLink, canMoney}. Sửa: patch chỉ gồm khoá muốn đổi, bản đang thấy đã cũ thì máy chủ trả 409 */
 /* Hiệu suất trong kỳ, ngày YYYY-MM-DD tính cả hai đầu */
 export const getMktPerf = (from, to, signal) => request('GET', `/marketing/performance?from=${enc(from)}&to=${enc(to)}`, { signal })
 /* KPI tháng, điểm quy đổi đang áp dụng tháng này -> {month, points, pages: [{id, name, team, post, video, long}], shoots: [{team, kpi}], canEdit}.
-   Lead sửa một ô {kind, subject, type, value, was, month}; was, month = số và tháng đang thấy, máy chủ đã khác -> 409 */
+   Head sửa một ô {kind, subject, type, value, was, month}; was, month = số và tháng đang thấy, máy chủ đã khác -> 409 */
 export const getMktTargets = signal => request('GET', '/marketing/targets', { signal })
 export const setMktTarget = body => request('PATCH', '/marketing/targets', { body })
 /* Người viết content của mỗi team -> {teams: [{team, userId, name, available}], members: [{id, username, name}], canEdit}.
-   Lead chọn {team, userId ('' = bỏ chọn), was = mã đang thấy}, máy chủ đã khác -> 409 */
+   Head chọn {team, userId ('' = bỏ chọn), was = mã đang thấy}, máy chủ đã khác -> 409 */
 export const getMktWriters = signal => request('GET', '/marketing/team-writers', { signal })
 export const setMktWriter = body => request('PATCH', '/marketing/team-writers', { body })
 export const listMktStaff = signal => request('GET', '/marketing/staff', { signal })
 export const addMktStaff = body => request('POST', '/marketing/staff', { body })
 export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketing/staff/${id}`, { body: { ...patch, updatedAt } })
-/* Lead nối người thêm tay (dòng id) với tài khoản: việc, giờ làm chuyển theo, không hoàn tác được -> {tasks: số việc đã chuyển} */
+/* Lương, giá job của tháng YYYY-MM (chỉ quản trị) -> {month, items: [{staffId, kind: month / job, amount, left}],
+   former: [{staffId, name, position, kind, amount, leftDate, updatedAt}] (tài khoản đã khoá / rời phòng), total}. Nhập: body {staffId hoặc userId (tài khoản
+   chưa có dòng), month, amount, kind, was} */
+export const listMktSalaries = (month, signal) => request('GET', `/marketing/salaries?month=${enc(month)}`, { signal })
+export const setMktSalary = body => request('PUT', '/marketing/salaries', { body })
+/* Head nối người thêm tay (dòng id) với tài khoản: việc, giờ làm chuyển theo, không hoàn tác được -> {tasks: số việc đã chuyển} */
 export const linkMktStaff = (id, userId, updatedAt) => request('POST', `/marketing/staff/${id}/link`, { body: { userId, updatedAt } })
 export const setMktAccountStaff = (userId, patch) => request('PUT', `/marketing/staff/accounts/${enc(userId)}`, { body: patch })

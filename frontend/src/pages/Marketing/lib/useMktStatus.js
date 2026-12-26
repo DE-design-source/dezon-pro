@@ -1,6 +1,6 @@
-/* Lead đổi trạng thái việc (kéo thẻ ở bảng, bấm bước ở ngăn chi tiết). move(việc, trạng thái mới, link đang gõ): Cần sửa, Đã duyệt, Đã đăng
+/* Head đổi trạng thái việc (kéo thẻ ở bảng, bấm bước ở ngăn chi tiết). move(việc, trạng thái mới, link đang gõ): Cần sửa, Đã duyệt, Đã đăng
    thì hỏi thêm (ask, vẽ bằng MktStatusDialog); việc đã đăng không có link (nhập từ Lark) rời Đã đăng thì luôn hỏi vì mất ngày cũ; còn lại gửi luôn. moves: {mã việc: cột hiện tạm} khi đang hỏi / đang gửi; huỷ hoặc lỗi thì
-   thẻ về cột cũ. Máy chủ so updatedAt của bản lead đang thấy lúc kéo / bấm. */
+   thẻ về cột cũ. Máy chủ so updatedAt của bản Head đang thấy lúc kéo / bấm. */
 import { useRef, useState } from 'react'
 import { getMktTask, workMktTask } from '../api'
 import { starsOf } from './taskModel'

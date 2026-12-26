@@ -45,27 +45,27 @@ func TestMarketingHieuSuat_DB(t *testing.T) {
 	submit(p, "0", "2025-12-31 23:30")
 	e.exec(`insert into marketing_task_sessions (task_id, user_id, user_name, started_at, ended_at) values
 		($1, $2, 'ZZ', '2025-12-31 23:00+07', '2026-01-01 00:30+07'), ($1, $2, 'ZZ', '2026-01-01 00:00+07', '2026-01-01 05:00+07')`, id(p), e.id["a_my"])
-	before := e.must("GET", dec, "a_lead", "")
+	before := e.must("GET", dec, "a_head", "")
 	want("trước khi duyệt", row(before, "a_my"), "points", 0.0, "hours", 1.5, "firstPass", nil)
 	want("bài tới lịch chưa đăng", ov(before), "overdue", 1.0, "done", 0.0, "firstPass", nil)
-	e.must("POST", p+"/approve", "a_lead", `{"lastVersion":1,"stars":5}`)
-	r := e.must("GET", dec, "a_lead", "")
+	e.must("POST", p+"/approve", "a_head", `{"lastVersion":1,"stars":5}`)
+	r := e.must("GET", dec, "a_head", "")
 	for _, k := range []string{"a_my", "a_vu"} {
 		want(k, row(r, k), "post", 1.0, "points", 1.0, "stars", 5.0, "onTime", 1.0, "firstPass", 1.0)
 	}
 	want("cả phòng", ov(r), "done", 1.0, "points", 1.0, "postsWaiting", 1.0, "posts", 0.0)
 	want("page", page(r), "done", 1.0, "kpi", 15.0, "target", 15.0)
-	want("tháng sau", ov(e.must("GET", jan, "a_lead", "")), "done", 0.0)
+	want("tháng sau", ov(e.must("GET", jan, "a_head", "")), "done", 0.0)
 
 	// trả lại rồi nộp lại: tính vào lần nộp lại, trễ hạn
 	q := e.task("ZZ trả lại", "a_my")
 	e.exec(`update marketing_tasks set deadline = '2025-12-31' where id = $1`, id(q))
 	submit(q, "0", "2025-12-30 10:00")
-	e.must("POST", q+"/return", "a_lead", `{"lastVersion":1,"reason":"ZZ sai logo"}`)
+	e.must("POST", q+"/return", "a_head", `{"lastVersion":1,"reason":"ZZ sai logo"}`)
 	submit(q, "1", "2026-01-02 10:00")
-	e.must("POST", q+"/approve", "a_lead", `{"lastVersion":2,"stars":4}`)
-	want("trả lại", row(e.must("GET", jan, "a_lead", ""), "a_my"), "post", 1.0, "onTime", 0.0, "firstPass", 0.0, "stars", 4.0)
-	want("tháng 12 không đổi", ov(e.must("GET", dec, "a_lead", "")), "done", 1.0)
+	e.must("POST", q+"/approve", "a_head", `{"lastVersion":2,"stars":4}`)
+	want("trả lại", row(e.must("GET", jan, "a_head", ""), "a_my"), "post", 1.0, "onTime", 0.0, "firstPass", 0.0, "stars", 4.0)
+	want("tháng 12 không đổi", ov(e.must("GET", dec, "a_head", "")), "done", 1.0)
 
 	// đăng: tính vào ngày đăng, ngày hoàn thành giữ nguyên
 	e.must("POST", p+"/post", "a_my", `{"url":"https://fb.com/zz"}`)
@@ -83,16 +83,16 @@ func TestMarketingHieuSuat_DB(t *testing.T) {
 			t.Errorf("a_my thấy %s: %s", key, raw)
 		}
 	}
-	if strings.Contains(raw, "ZZVũ") || strings.Contains(raw, "ZZLead") {
+	if strings.Contains(raw, "ZZVũ") || strings.Contains(raw, "ZZHead") {
 		t.Errorf("a_my thấy tên người khác: %s", raw)
 	}
-	e.must("PUT", "/marketing/staff/accounts/"+e.id["a_vu"], "a_lead", `{"position":"ads","team":"ADS"}`)
+	e.must("PUT", "/marketing/staff/accounts/"+e.id["a_vu"], "a_head", `{"position":"ads","team":"ADS"}`)
 	ads := e.must("GET", dec, "a_vu", "")
 	want("ads", ads, "scope", "none")
 	if len(jsval.AsArray(ads.Val("staff"))) != 0 || ov(ads).Val("done") != 1.0 {
 		t.Errorf("ads: %v", ads)
 	}
-	if row(e.must("GET", dec, "a_lead", ""), "a_vu").Has("name") {
+	if row(e.must("GET", dec, "a_head", ""), "a_vu").Has("name") {
 		t.Error("vị trí ads vẫn có dòng")
 	}
 	for tok, c := range map[string]int{"a_khac": 403, "": 401} {
@@ -114,13 +114,13 @@ func TestMarketingHieuSuatCongTy_DB(t *testing.T) {
 	p := e.task("ZZ công ty", "a_my")
 	id := p[strings.LastIndex(p, "/")+1:]
 	e.exec(`update marketing_tasks set status = 'approved', completed_at = '2025-12-10 10:00+07' where id = $1`, id)
-	_, b, raw := e.call("GET", dec, "b_lead", "")
+	_, b, raw := e.call("GET", dec, "b_head", "")
 	if jsval.AsMap(b.Val("overview")).Val("done") != 0.0 || strings.Contains(raw, e.id["a_my"]) {
 		t.Errorf("công ty B thấy: %s", raw)
 	}
 	e.exec(`update users set is_active = false where id = $1`, e.id["a_my"])
 	has := func() (row bool, done any) {
-		r := e.must("GET", dec, "a_lead", "")
+		r := e.must("GET", dec, "a_head", "")
 		for _, x := range jsval.AsArray(r.Val("staff")) {
 			row = row || jsval.AsMap(x).Val("userId") == e.id["a_my"]
 		}

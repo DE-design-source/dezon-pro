@@ -10,7 +10,7 @@ import (
 // Nhập việc Lark khi Thái, Hà My chỉ có bản thêm tay, rồi nối với tài khoản: điểm theo sang tài khoản.
 func TestNoiNguoiThemTay(t *testing.T) {
 	s, repo, data := larkEnv(t)
-	lead, ctx := as(uidLead, "lead", "staff", "c1")
+	head, ctx := as(uidHead, "head", "staff", "c1")
 	const thai, my = "a0000001-0000-4000-8000-000000000000", "a0000007-0000-4000-8000-000000000000"
 	accounts, staff := repo.users, repo.staff
 	// trước khi có tài khoản
@@ -27,7 +27,7 @@ func TestNoiNguoiThemTay(t *testing.T) {
 	repo.staff = append(repo.staff, omap.Of("id", 40.0, "tai_khoan_id", my, "ten", "Hà My", "vi_tri", "intern_content", "trang_thai", stWork))
 	points := func(name string) any {
 		t.Helper()
-		r, err := s.Performance(ctx, lead, "2026-11-01", "2026-11-30")
+		r, err := s.Performance(ctx, head, "2026-11-01", "2026-11-30")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,11 +37,11 @@ func TestNoiNguoiThemTay(t *testing.T) {
 		return nil
 	}
 	link := func(id, uid, seen string) (*omap.Map, error) {
-		return s.LinkStaff(ctx, lead, id, omap.Of("userId", uid, "updatedAt", seen))
+		return s.LinkStaff(ctx, head, id, omap.Of("userId", uid, "updatedAt", seen))
 	}
 
-	staffLead, staffCtx := as(uidMy, "my", "staff", "c1")
-	if _, err := s.LinkStaff(staffCtx, staffLead, "30", omap.Of("userId", thai, "updatedAt", "t30")); status(err) != 403 {
+	staffMy, staffCtx := as(uidMy, "my", "staff", "c1")
+	if _, err := s.LinkStaff(staffCtx, staffMy, "30", omap.Of("userId", thai, "updatedAt", "t30")); status(err) != 403 {
 		t.Errorf("nhân viên: %v", err)
 	}
 	for name, c := range map[string]struct {

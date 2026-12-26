@@ -15,7 +15,7 @@ Tab Chi phí đã có đủ giao diện (`MktCostTab.jsx`) nhưng chạy số m�
 | Phần | Làm ở |
 |---|---|
 | Chia tiền cho page, bảng Chi phí, khoản phát sinh | **việc này** |
-| Nhập lương, giá job, KPI nhân sự Ads, thiết bị, phần mềm; giao việc cho CTV; tạo ô quyền Chi phí | `marketing-nhan-su-thiet-lap` (duyệt 2026-12-25), việc này chỉ đọc |
+| Nhập lương, giá job, KPI nhân sự Ads, thiết bị, phần mềm; giao việc cho CTV | `marketing-nhan-su-thiet-lap` (duyệt 2026-12-25), việc này chỉ đọc |
 | Việc hoàn thành (gồm việc cũ từ Lark), điểm, số lead, ghép kênh với page | `marketing-hieu-suat`, việc này chỉ đọc |
 
 ## Ví dụ
@@ -58,23 +58,22 @@ Tab Chi phí đã có đủ giao diện (`MktCostTab.jsx`) nhưng chạy số m�
 | Ai | Bảng Chi phí | Khoản phát sinh trong việc |
 |---|---|---|
 | Quản trị công ty, super đã chọn công ty | xem | thêm, xoá mọi khoản |
-| Head Marketing: được cấp ô Chi phí (Xem và Sửa) cùng ô Tạo của tab Nhiệm vụ | xem | thêm, xoá mọi khoản |
+| Head Marketing (tài khoản quản trị) | xem | thêm, xoá mọi khoản |
 | Có ô Xem của tab Chi phí | xem | như vai trò trong việc |
-| Lead khác, không có ô Chi phí | không thấy tab | thêm, xoá mọi khoản |
 | Người trong việc | không thấy tab | thêm, xoá khoản của mình |
 | Nhân sự Ads và người khác xem được tab Nhiệm vụ | không thấy tab | chỉ xem |
 
 "Quản trị công ty" là quản trị không bị đặt quyền riêng. Quản trị bị giới hạn (vd trưởng phòng khác) thì theo đúng các ô đã tick, không tự thấy chi phí Marketing.
 Vị trí "Head Marketing" ở Nhân sự & thiết lập không tự cho quyền; quyền nằm ở ô đã tick của tài khoản.
 
-Quyền xem, sửa lương, thiết bị, phần mềm: theo spec `marketing-nhan-su-thiet-lap` (Head có ô Chi phí thấy và sửa được lương; lead khác sửa được thiết bị, phần mềm, không thấy lương).
+Quyền xem, sửa lương, thiết bị, phần mềm: theo spec `marketing-nhan-su-thiet-lap` (Head thấy và sửa được).
 
 ## Tiêu chí nghiệm thu
 
 - AC1: Mọi số trên tab Chi phí lấy từ máy chủ, đúng mục Cách tính và các ví dụ. Hai máy cùng quyền, cùng kỳ thấy số giống nhau.
 - AC2: Tổng các page cộng Chưa phân bổ bằng tổng tiền đầu vào của kỳ (lệch làm tròn dưới 100 đ).
 - AC3: Đúng bảng Quyền, kể cả khi gọi thẳng máy chủ: xem bị từ chối (403) và không lộ số, sửa bị từ chối và dữ liệu không đổi.
-- AC4: Tài khoản phân quyền kiểu cũ có Marketing, lead, và quản trị bị giới hạn chưa được tick, KHÔNG tự có quyền Chi phí khi thêm ô quyền mới.
+- AC4: Tài khoản phân quyền kiểu cũ có Marketing và quản trị bị giới hạn chưa được tick KHÔNG tự có quyền xem chi phí.
 - AC5: Người chỉ có ô Xem không nhận được lương từng người trong dữ liệu máy chủ trả về.
 - AC6: Không ai thấy chi phí, lương, khoản phát sinh của công ty khác.
 - AC7: Chi phí của tháng nào dùng đúng lương, giá job, thiết bị, phần mềm, KPI Ads có hiệu lực ở tháng đó. (Phần nhập các số này đã chuyển sang `marketing-nhan-su-thiet-lap`.)
@@ -104,9 +103,9 @@ Người dùng trả lời "ok" cho cả 5 đề xuất ngày 2026-12-25. Chưa 
 | Câu hỏi | Trả lời |
 |---|---|
 | Quản lý chi phí gồm gì? | Tab hiện có chạy số thật + ghi khoản phát sinh; ngân sách, duyệt chi, Tài chính để sau |
-| Ai xem, ai sửa? | Quản trị và người được cấp quyền Chi phí riêng. Head Marketing được cấp ô này, như demo; lead khác không tự có |
+| Ai xem, ai sửa? | Chỉ Head, là tài khoản quản trị |
 | Lương lấy từ đâu? | Nhập riêng theo tháng ở Nhân sự & thiết lập |
-| Ai ghi phát sinh, có duyệt không? | Người trong việc và lead ghi, tính ngay; người ghi xoá khoản của mình, lead xoá mọi khoản |
+| Ai ghi phát sinh, có duyệt không? | Người trong việc và Head ghi, tính ngay; người ghi xoá khoản của mình, Head xoá mọi khoản |
 | Tiền máy quay chia thế nào? | Theo điểm video; tab Lịch và buổi quay đã bỏ (2026-12-25) |
 | Có tính việc cũ từ Lark? | Có, trừ buổi quay (đổi 2026-12-25) |
 | Người ghi có tự xoá khoản phát sinh? | Có, chỉ khoản của mình. Khác demo (chỉ Head hoặc người tạo việc xoá), giữ để người ghi nhầm tự sửa |

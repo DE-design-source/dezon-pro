@@ -1,7 +1,7 @@
 /* Hỏi trước khi nối người thêm tay với tài khoản (không hoàn tác được). from = dòng thêm tay, to = dòng tài khoản */
 import { useEffect, useRef } from 'react'
 
-export default function MktLinkDialog({ from, to, busy, onClose, onConfirm }) {
+export default function MktLinkDialog({ from, to, money, busy, onClose, onConfirm }) {
   const cancelRef = useRef(null)
   useEffect(() => { cancelRef.current.focus() }, [])
   useEffect(() => {
@@ -18,7 +18,8 @@ export default function MktLinkDialog({ from, to, busy, onClose, onConfirm }) {
         <p style={{ margin: '0 0 8px' }}><b>{from.name}</b> (thêm tay) → <b>{to.name}</b> ({to.username})</p>
         <p className="mk-small mk-muted" style={{ margin: '0 0 14px' }}>
           Mọi việc và giờ làm đứng tên {from.name} chuyển sang tài khoản này, điểm đi theo. Dòng thêm tay không còn
-          {to.id ? '; vị trí, team, trạng thái giữ theo tài khoản' : ''}. Không hoàn tác được.
+          {to.id ? '; vị trí, team, trạng thái giữ theo tài khoản' : ''}.
+          {money && to.id ? ' Lương: chỉ các tháng trước lần nhập đầu của tài khoản lấy từ dòng thêm tay.' : ''} Không hoàn tác được.
         </p>
         <div className="mk-row">
           <span className="mk-sp" />
