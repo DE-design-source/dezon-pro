@@ -23,6 +23,9 @@ type Repository interface {
 	DeletedTask(ctx context.Context, id float64) (*omap.Map, error)
 	UpdateTask(ctx context.Context, id float64, patch *omap.Map) error
 
+	// SourceRefs: {ma_nguon} của mọi việc đã nhập từ nơi khác, kể cả việc đã xoá.
+	SourceRefs(ctx context.Context) ([]*omap.Map, error)
+
 	// Sessions: các lượt bấm giờ của việc, cũ trước.
 	Sessions(ctx context.Context, taskID float64) ([]*omap.Map, error)
 	// SessionsOf: mọi lượt bấm giờ của các việc.
@@ -82,6 +85,14 @@ type Repository interface {
 	LockTargets(ctx context.Context, kind, subject, typ string) ([]*omap.Map, error)
 	InsertTarget(ctx context.Context, row *omap.Map) error
 	UpdateTarget(ctx context.Context, id any, patch *omap.Map) error
+
+	// Writers: người viết content đã chọn của công ty. LockWriter: dòng của 1 team, khoá tới hết transaction, nil = chưa chọn.
+	// InsertWriter: team đã có dòng -> errTaken.
+	Writers(ctx context.Context) ([]*omap.Map, error)
+	LockWriter(ctx context.Context, team string) (*omap.Map, error)
+	InsertWriter(ctx context.Context, row *omap.Map) error
+	UpdateWriter(ctx context.Context, id any, patch *omap.Map) error
+	RemoveWriter(ctx context.Context, id any) error
 
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role, active} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)

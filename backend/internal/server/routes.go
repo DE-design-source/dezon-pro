@@ -214,7 +214,7 @@ func (s *Server) modules() []Module {
 	calSvc := calendar.New(calendar.Deps{DB: d.DB, Access: accessSvc, Sales: salesSvc,
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
 	// Marketing: lead giao việc làm nội dung cho thành viên (tab Nhiệm vụ của trang Marketing), báo chuông qua Notifier
-	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc, Notifier: notifSvc})
+	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc, Notifier: notifSvc, Leads: salesSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})

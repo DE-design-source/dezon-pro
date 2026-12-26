@@ -61,7 +61,7 @@ export function ResultBox({ detail }) {
         <div><small>Duyệt</small><b>{'★'.repeat(stars) || '—'}</b>{stars > 0 && <span>{returns ? `sửa ${returns} lần` : 'duyệt lần đầu'}</span>}</div>
       </div>
       <p className="mk-small mk-muted" style={{ margin: '8px 0 0' }}>
-        Đăng {dm(new Date(post.at))} · <a className="mk-post-link" href={safeUrl_(post.url)} target="_blank" rel="noopener noreferrer">{post.url}</a>.
+        Đăng {dm(new Date(post.at))} · {post.url ? <a className="mk-post-link" href={safeUrl_(post.url)} target="_blank" rel="noopener noreferrer">{post.url}</a> : 'không có link bài'}.
         Reach và tương tác IT lấy tự động qua Meta API từ link. Lead tính theo page ở tab Hiệu suất và Chi phí, không tách theo bài.
       </p>
     </div>

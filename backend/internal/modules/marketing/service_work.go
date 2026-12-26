@@ -112,8 +112,8 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 			"review", reviewOut(x, users))
 	}
 	var post any
-	if u := jsval.Str(row.Val("link_bai")); u != "" {
-		post = omap.Of("url", u, "by", personOut(row.Val("nguoi_dang"), row.Val("ten_nguoi_dang"), users), "at", jsval.Str(row.Val("dang_luc")))
+	if jsval.Str(row.Val("dang_luc")) != "" { // việc nhập từ Lark đã đăng mà không có link: url rỗng
+		post = omap.Of("url", jsval.Str(row.Val("link_bai")), "by", personOut(row.Val("nguoi_dang"), row.Val("ten_nguoi_dang"), users), "at", jsval.Str(row.Val("dang_luc")))
 	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
 		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post).

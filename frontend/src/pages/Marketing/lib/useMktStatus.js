@@ -1,5 +1,5 @@
 /* Lead đổi trạng thái việc (kéo thẻ ở bảng, bấm bước ở ngăn chi tiết). move(việc, trạng thái mới, link đang gõ): Cần sửa, Đã duyệt, Đã đăng
-   thì hỏi thêm (ask, vẽ bằng MktStatusDialog), còn lại gửi luôn. moves: {mã việc: cột hiện tạm} khi đang hỏi / đang gửi; huỷ hoặc lỗi thì
+   thì hỏi thêm (ask, vẽ bằng MktStatusDialog); việc đã đăng không có link (nhập từ Lark) rời Đã đăng thì luôn hỏi vì mất ngày cũ; còn lại gửi luôn. moves: {mã việc: cột hiện tạm} khi đang hỏi / đang gửi; huỷ hoặc lỗi thì
    thẻ về cột cũ. Máy chủ so updatedAt của bản lead đang thấy lúc kéo / bấm. */
 import { useRef, useState } from 'react'
 import { getMktTask, workMktTask } from '../api'
@@ -14,6 +14,7 @@ const saved = (d, body) => {
 }
 
 const ASKS = ['fix', 'approved', 'posted']
+export const leavesLark = task => !!task.postedNoLink && task.status === 'posted'
 
 export function useMktStatus({ me /* mã tài khoản */, openId, taskBox, box, say }) {
   const [ask, setAsk] = useState(null)   // {task, next, url}
@@ -50,7 +51,7 @@ export function useMktStatus({ me /* mã tài khoản */, openId, taskBox, box, 
   }
   const move = (task, next, url = '') => {
     if (task.status === next || busy.current[task.id] || ask) return
-    if (ASKS.includes(next)) { setAsk({ task, next, url }); show(task.id, next); return }
+    if (ASKS.includes(next) || leavesLark(task)) { setAsk({ task, next, url }); show(task.id, next); return }
     send(task, { status: next }).catch(e => say(e.message || 'Không đổi được trạng thái'))
   }
   const cancel = () => { if (ask) show(ask.task.id); setAsk(null) }

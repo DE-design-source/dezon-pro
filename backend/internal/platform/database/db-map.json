@@ -2042,7 +2042,8 @@
    "dang_luc": "posted_at",
    "xoa_luc": "deleted_at",
    "nguoi_xoa": "deleted_by",
-   "hoan_thanh_luc": "completed_at"
+   "hoan_thanh_luc": "completed_at",
+   "ma_nguon": "source_ref"
   }
  },
  "mk_cong_viec_nguoi": {
@@ -2188,6 +2189,17 @@
    "loai_viec": "type_key",
    "thang": "effective_month",
    "gia_tri": "target_value",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_content_nhom": {
+  "table": "marketing_team_writers",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nhom": "team_key",
+   "tai_khoan_id": "user_id",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }

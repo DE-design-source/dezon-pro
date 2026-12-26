@@ -85,7 +85,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
     setErr('')
     setAsking(false)
     createMktTask({
-      title: f.title.trim(), page, type: f.type, assignees: [who], contentBy: null,
+      title: f.title.trim(), page, type: f.type, assignees: [who],
       deadline: f.deadline, publishDate: f.pubD, publishTime: f.pubT, description: f.desc,
     }).then(onCreated, ex => {
       sendRef.current = false

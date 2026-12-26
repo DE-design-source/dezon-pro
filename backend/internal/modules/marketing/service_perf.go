@@ -13,7 +13,7 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Tab Hiệu suất. Ai xem được tab Nhiệm vụ đều xem được số cả phòng và KPI page; bảng nhân sự cắt ở máy chủ theo người gọi.
+// Tab Hiệu suất. Ai xem được tab Nhiệm vụ đều xem được số cả phòng, KPI page và số lead (xem leadsOut); bảng nhân sự cắt ở máy chủ theo người gọi.
 
 const maxPerfDays = 366
 
@@ -69,7 +69,7 @@ func (s *Service) perfData(ctx context.Context, p period) (*perfData, error) {
 	return d, err
 }
 
-// Performance: {from, to, workdays, months, scope, canEdit, overview, staff, pages, shoots, points} của kỳ from..to (YYYY-MM-DD, giờ VN).
+// Performance: {from, to, workdays, months, scope, canEdit, overview, staff, pages, shoots, points, leads} của kỳ from..to (YYYY-MM-DD, giờ VN).
 // scope = bảng nhân sự trả về: "all" (lead), "none" (vị trí ads), "own" (người khác, chỉ dòng của mình).
 func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
@@ -97,6 +97,15 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 	if err != nil {
 		return nil, err
 	}
+	var leads any
+	if s.leads != nil {
+		from, to := p.span()
+		src, err := s.leads.LeadSources(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		leads = leadsOut(d.lists.pages, src, p)
+	}
 	days, in := p.workdays(), p.shares()
 	view, err := d.overview(jobs, days)
 	if err != nil {
@@ -114,7 +123,7 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 		}
 	}
 	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", p.months(), "scope", scope, "canEdit", lead,
-		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(in), "points", d.pointsOut(in)), nil
+		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(in), "points", d.pointsOut(in), "leads", leads), nil
 }
 
 func (d *perfData) scopeOf(a *actor.Actor, lead bool) string {

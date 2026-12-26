@@ -24,7 +24,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "type", In: "body", Required: true, Desc: "Khoá loại việc (types của GET /marketing/tasks): post / video / long hoặc loại công ty tự thêm"},
 			{Name: "assignees", In: "body", Type: "array", Required: true, Desc: "1 đến 20 mã tài khoản (GET /marketing/members)"},
 			{Name: "deadline", In: "body", Required: true, Desc: "Hạn gửi duyệt YYYY-MM-DD"},
-			{Name: "contentBy", In: "body", Desc: "Mã tài khoản viết content; trống = không cần"},
+			{Name: "contentBy", In: "body", Desc: "Mã tài khoản viết content; không gửi = theo content của team, trống / null = không cần"},
 			{Name: "publishDate", In: "body", Desc: "Ngày đăng dự kiến YYYY-MM-DD"},
 			{Name: "publishTime", In: "body", Desc: "Giờ đăng HH:MM (phải có ngày đăng)"},
 			{Name: "description", In: "body", Desc: "Mô tả / brief (tối đa 5000 ký tự)"},
@@ -101,7 +101,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPerformance", Method: "GET", Path: "/marketing/performance", Perm: rpc.Login, Tag: tag,
-		Summary: "Hiệu suất phòng Marketing trong kỳ: tổng quan, KPI theo page, nhân sự (lead: cả phòng; vị trí ads: trống; người khác: chỉ mình) -> {overview, staff, pages, shoots, ...}",
+		Summary: "Hiệu suất phòng Marketing trong kỳ: tổng quan, KPI theo page, số lead theo nguồn, nhân sự (lead: cả phòng; vị trí ads: trống; người khác: chỉ mình) -> {overview, staff, pages, shoots, leads, ...}",
 		Fields: []rpc.GoField{
 			{Name: "from", In: "query", Required: true, Desc: "Từ ngày YYYY-MM-DD (giờ VN)"},
 			{Name: "to", In: "query", Required: true, Desc: "Đến hết ngày YYYY-MM-DD; kỳ tối đa 366 ngày"},
@@ -117,6 +117,15 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "value", In: "body", Type: "number", Required: true, Desc: "KPI: số nguyên 0 đến 1000, 0 = không KPI; điểm: 0 đến 1000, lẻ tới 0,5"},
 			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy; máy chủ đã khác -> 409"},
 			{Name: "month", In: "body", Desc: "Tháng đang thấy YYYY-MM (month của GET); đã sang tháng khác -> 409"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktTeamWriters", Method: "GET", Path: "/marketing/team-writers", Perm: rpc.Login, Tag: tag,
+		Summary: "Người viết content của mỗi team, ai xem được tab Nhân sự & thiết lập -> {teams, members, canEdit}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTeamWriter", Method: "PATCH", Path: "/marketing/team-writers", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead chọn người viết content của một team, việc tạo sau đó tự gắn -> như GET",
+		Fields: []rpc.GoField{
+			{Name: "team", In: "body", Required: true, Desc: "BRANDS / THAU"},
+			{Name: "userId", In: "body", Required: true, Desc: "Mã tài khoản (members của GET); rỗng = bỏ chọn"},
+			{Name: "was", In: "body", Required: true, Desc: "Mã đang thấy (rỗng = chưa chọn); máy chủ đã khác -> 409"},
 		}})
 	staff := func(first ...rpc.GoField) []rpc.GoField {
 		return append(first,
@@ -270,6 +279,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetTarget(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/team-writers", func(c *gin.Context) {
+		r, err := s.TeamWriters(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.PATCH("/team-writers", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetTeamWriter(c.Request.Context(), actor.FromGin(c), b)
 		response.Result(c, r, err)
 	})
 	g.GET("/members", func(c *gin.Context) {

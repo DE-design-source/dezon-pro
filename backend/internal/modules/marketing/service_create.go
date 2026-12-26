@@ -167,6 +167,11 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 			people = append(people, omap.Of("tai_khoan_id", id, "ten", displayName(u), "vai_tro", role))
 			return nil
 		}
+		if body == nil || !body.Has("contentBy") { // không gửi khoá = gắn theo team của page; null = không cần
+			if in.content, err = s.writerFor(ctx, teamOf(l, jsval.Str(in.row.Val("trang"))), users); err != nil {
+				return err
+			}
+		}
 		for _, id := range in.assignees {
 			if err := add(id, roleDoer, msgBadAssignee); err != nil {
 				return err

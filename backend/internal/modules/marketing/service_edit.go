@@ -54,7 +54,11 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if err != nil {
 			return err
 		}
-		added, err := s.editPeople(ctx, id, task.Val("id"), body)
+		people, err := s.withTeamWriter(ctx, l, jsval.Str(task.Val("trang")), jsval.Str(row.Val("trang")), body)
+		if err != nil {
+			return err
+		}
+		added, err := s.editPeople(ctx, id, task.Val("id"), people)
 		if err != nil {
 			return err
 		}
@@ -78,6 +82,22 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		return nil, err
 	}
 	return s.detail(ctx, a, id)
+}
+
+// withTeamWriter: đổi sang page của team khác mà không chọn người viết content -> thêm khoá contentBy theo team mới ("" = bỏ trống).
+func (s *Service) withTeamWriter(ctx context.Context, l *lists, from, to string, body *omap.Map) (*omap.Map, error) {
+	if body.Has("contentBy") || teamOf(l, from) == teamOf(l, to) {
+		return body, nil
+	}
+	us, err := s.repo.Users(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	uid, err := s.writerFor(ctx, teamOf(l, to), byID(us))
+	if err != nil {
+		return nil, err
+	}
+	return body.Clone().Set("contentBy", uid), nil
 }
 
 // merged: các trường của việc đang lưu, ghi đè bằng khoá có trong body. Bỏ ngày đăng thì giờ đăng bỏ theo.

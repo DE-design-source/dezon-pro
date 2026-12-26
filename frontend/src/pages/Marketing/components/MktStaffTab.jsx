@@ -9,6 +9,7 @@ import { useMktTargets } from '../lib/useMktTargets'
 import { MoneyInput } from './MktCommon'
 import MktNumCell from './MktNumCell'
 import MktStaffTable from './MktStaffTable'
+import MktTeamWriters from './MktTeamWriters'
 
 const ADS_FIELDS = [
   ['base', 'Lương cứng', 0],
@@ -79,6 +80,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
     <section className="mk-view mk-set">
       <h2 className="mk-sec" style={{ marginTop: 0 }}>Nhân sự</h2>
       <MktStaffTable box={box} money={money} ym={ym} onMonth={v => onPatchUi({ salM: v })} say={say} />
+      <MktTeamWriters scope={scope} say={say} />
 
       <div className="mk-grid2">
         <div>

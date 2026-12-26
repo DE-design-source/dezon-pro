@@ -1,6 +1,7 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - lead giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
-// duyệt / đăng bài (0112), mk_trao_doi (0113), mk_lich_su, mk_trang, mk_loai_viec và cột xoá (0114).
+// duyệt / đăng bài (0112), mk_trao_doi (0113), mk_lich_su, mk_trang, mk_loai_viec và cột xoá (0114),
+// mk_content_nhom (0118).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = lead (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc lead.
 // Sửa, xoá việc, thêm page / loại việc: chỉ lead. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
@@ -25,6 +26,7 @@ type Deps struct {
 	Repo     Repository              // test truyền repo giả; nil -> NewRepository(DB)
 	Notifier contracts.Notifier      // báo người được giao, lead...; nil = không báo
 	Access   contracts.AccessChecker // Can(ctx, a, "marketing", "tasks", action); nil = chỉ super
+	Leads    contracts.LeadCounter   // lead theo nguồn của Kinh doanh; nil = tab Hiệu suất không có số lead
 	Now      func() time.Time        // nil -> time.Now
 }
 
@@ -34,6 +36,7 @@ type Service struct {
 	db       *database.DB
 	access   contracts.AccessChecker
 	notifier contracts.Notifier
+	leads    contracts.LeadCounter
 	now      func() time.Time
 }
 
@@ -47,7 +50,7 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{repo: repo, db: d.DB, access: d.Access, notifier: d.Notifier, now: now}
+	return &Service{repo: repo, db: d.DB, access: d.Access, notifier: d.Notifier, leads: d.Leads, now: now}
 }
 
 // tx: ghi việc + người trong 1 transaction. Repo giả trong test không có DB -> chạy thẳng.

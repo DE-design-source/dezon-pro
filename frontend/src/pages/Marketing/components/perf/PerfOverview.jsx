@@ -1,4 +1,4 @@
-/* 8 ô tổng quan của tab Hiệu suất. o = overview máy chủ trả; ô chưa có nguồn số liệu hiện mờ */
+/* 8 ô tổng quan của tab Hiệu suất. o = overview, leads = số lead máy chủ trả; ô chưa có nguồn số liệu hiện mờ */
 import { pct } from '../../lib/mktEngine'
 import { dec } from '../../lib/perfFormat'
 
@@ -14,13 +14,15 @@ function Tile({ label, value = '—', note = NO_DATA, noteClass, empty }) {
   )
 }
 
-export default function PerfOverview({ o }) {
+export default function PerfOverview({ o, leads }) {
+  const top = leads.top
   return (
     <div className="mk-kpis">
       <Tile label="Post đã đăng" value={o.posts} note={`${o.postsWaiting} bài đang chờ đăng`} />
       <Tile label="Video đã đăng" value={o.videos + o.longs} note={`${o.videos} video ngắn · ${o.longs} video dài`} />
       <Tile label="Reach cao nhất" empty />
-      <Tile label="Page nhiều lead nhất" empty />
+      <Tile label="Page nhiều lead nhất" value={top ? `${top.total} lead` : undefined}
+        note={top ? `${top.name} · ${Math.round(top.total / leads.fromPages * 100)}% lead từ page` : 'chưa có lead'} />
       <Tile label="Đăng đúng lịch" value={pct(o.onSchedule)} note={`${o.overdue} bài tới lịch mà chưa đăng`} noteClass={o.overdue ? 'mk-bad-txt' : undefined} />
       <Tile label="Buổi quay" empty />
       <Tile label="Tổng reach" empty />

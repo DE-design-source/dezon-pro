@@ -1,9 +1,11 @@
-/* Hộp hỏi khi lead chuyển việc sang Cần sửa (lý do), Đã duyệt (số sao, chỉ khi có bản nộp), Đã đăng (link bài).
+/* Hộp hỏi khi lead chuyển việc sang Cần sửa (lý do), Đã duyệt (số sao, chỉ khi có bản nộp), Đã đăng (link bài), hoặc đưa việc nhập từ Lark
+   (đã đăng, không có link) ra khỏi Đã đăng.
    ask = {task, next, url} của lib/useMktStatus; onConfirm(phần thêm) -> Promise, lỗi thì hộp vẫn mở và giữ chữ đang gõ. */
 import { useEffect, useRef, useState } from 'react'
 import { getMktTask } from '../api'
 import { ST } from '../lib/mktEngine'
 import { starsOf } from '../lib/taskModel'
+import { leavesLark } from '../lib/useMktStatus'
 import { Stars } from './MktTaskExtras'
 
 const OK = { fix: 'Trả lại sửa', approved: 'Duyệt', posted: 'Đã đăng' }
@@ -17,6 +19,7 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
   const star = picked || starsOf(detail) || 4   // bản đã chấm thì giữ điểm cũ, lead muốn đổi mới đổi
   const [err, setErr] = useState('')
   const [lost, setLost] = useState(false)   // việc đã bị đổi / xoá: gửi lại không được nữa
+  const typed = next === 'fix' || next === 'posted'   // có ô gõ chữ để đặt con trỏ, không thì đặt vào hộp
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState(false)
   const ref = useRef(null)
@@ -60,7 +63,7 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
     setSending(true)
     setErr('')
     setAsking(false)
-    onConfirm(next === 'fix' ? { reason: v } : next === 'posted' ? { url: v } : versions ? { stars: star } : {}).catch(ex => {
+    onConfirm(next === 'fix' ? { reason: v } : next === 'posted' ? { url: v } : next === 'approved' && versions ? { stars: star } : {}).catch(ex => {
       sendRef.current = false
       if (!alive.current) return
       setSending(false)
@@ -72,10 +75,16 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
   return (
     <>
       <div className="mk-backdrop on top" onClick={close} />
-      <div ref={next === 'approved' ? ref : undefined} tabIndex={-1} className="mk-dlg on" role="dialog" aria-modal="true" aria-label={`Chuyển sang ${ST[next]}`}>
+      <div ref={typed ? undefined : ref} tabIndex={-1} className="mk-dlg on" role="dialog" aria-modal="true" aria-label={`Chuyển sang ${ST[next]}`}>
         <h2>Chuyển sang {ST[next]}</h2>
         <p style={{ margin: '0 0 8px' }}><b>{task.title}</b></p>
         <form onSubmit={submit}>
+          {leavesLark(task) && (
+            <p className="mk-small mk-late" style={{ margin: '0 0 8px' }}>
+              Việc nhập từ Lark, không có link bài. Đưa ra khỏi Đã đăng thì mất ngày đăng{next === 'approved' ? '' : ' và ngày hoàn thành'} cũ,
+              không lấy lại được; điểm và số bài có thể chuyển sang kỳ khác.
+            </p>
+          )}
           {next === 'fix' && (
             <label>
               Lý do cần sửa, hiện ở khung Trao đổi
@@ -111,7 +120,7 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
           <div className="mk-row">
             <span className="mk-sp" />
             <button type="button" className="mk-btn" disabled={sending} onClick={onCancel}>Hủy</button>
-            <button type="submit" className="mk-btn pri" disabled={sending || waiting || lost}>{sending ? 'Đang lưu…' : OK[next]}</button>
+            <button type="submit" className="mk-btn pri" disabled={sending || waiting || lost}>{sending ? 'Đang lưu…' : OK[next] || 'Vẫn chuyển'}</button>
           </div>
         </form>
       </div>

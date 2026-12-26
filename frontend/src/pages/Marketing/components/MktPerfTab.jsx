@@ -1,5 +1,5 @@
 /* Tab Hiệu suất: tải dữ liệu và chọn kỳ; các khối vẽ ở ./perf/. Số lấy từ máy chủ (GET /marketing/performance), máy chủ cắt dòng nhân sự
-   theo quyền. Lead theo nguồn, reach, buổi quay chưa có số liệu.
+   theo quyền. Reach, buổi quay chưa có số liệu.
    viewAs = username quản trị đang "Xem với vai trò" ('' = xem như chính mình): chỉ lọc bớt dòng đã nhận */
 import { useEffect, useState } from 'react'
 import { perfRange, todayVN } from '../lib/perfRange'
@@ -69,11 +69,11 @@ function PerfBody({ d, box, R, viewAs, say, kpi, editing, onEditing }) {
       )}
       {none && <p className="mk-small mk-muted mk-perf-quiet" role="status">Chưa có việc hoàn thành, bài đăng hay giờ làm trong kỳ này.</p>}
 
-      <PerfOverview o={o} />
+      <PerfOverview o={o} leads={d.leads} />
       <PerfStaffTable d={d} rows={rows} viewAs={viewAs} />
       <div className="mk-grid2">
         <PerfPageKpi d={d} R={R} lead={d.canEdit && !viewAs} editing={editing} onEditing={onEditing} kpi={kpi} onSaved={() => box.reload(true)} say={say} />
-        <PerfLeadSources R={R} />
+        <PerfLeadSources leads={d.leads} />
       </div>
     </>
   )

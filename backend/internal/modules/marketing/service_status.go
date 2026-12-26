@@ -76,8 +76,8 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 			}
 		}
 		line := "đổi trạng thái từ " + statusNames[was] + " thành " + statusNames[next]
-		if was == "posted" {
-			line += ", gỡ link bài " + jsval.Str(task.Val("link_bai"))
+		if link := jsval.Str(task.Val("link_bai")); was == "posted" && link != "" {
+			line += ", gỡ link bài " + link
 		}
 		switch next {
 		case "fix", "approved":

@@ -103,6 +103,9 @@ func (f *fakeRepo) DeleteActivity(ctx context.Context, id float64) (int, error) 
 	}
 	return 0, nil
 }
+func (f *fakeRepo) LeadsCreated(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return nil, nil
+}
 func (f *fakeRepo) ListStaff(ctx context.Context) ([]*omap.Map, error) { return f.staff, nil }
 
 type fakeUsers struct{ perms string }

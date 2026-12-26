@@ -1651,6 +1651,7 @@ Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ)
 | `deleted_at` | `xoa_luc` | timestamp with time zone | có |  |  | When a lead deleted the task; NULL = live. Deleted tasks are hidden everywhere and kept for undo. |  |
 | `deleted_by` | `nguoi_xoa` | uuid | có |  | FK SET NULL | users.id of the person who deleted the task; NULL when live or when the account was deleted. |  |
 | `completed_at` | `hoan_thanh_luc` | timestamp with time zone | có |  | CHECK | Completion time used by performance figures: when the latest version was submitted, or when a lead moved a task without submissions to approved / posted. Set only while status is approved or posted. |  |
+| `source_ref` | `ma_nguon` | text | có |  | CHECK, UNIQUE cùng company_id | Id of the task in the system it was imported from (lark:<id>), NULL for tasks created in the app. Only imported tasks may be posted without a link (migration 0119). |  |
 
 ## `marketing_task_members` (`mk_cong_viec_nguoi`)
 
@@ -1789,5 +1790,19 @@ KPI tháng theo page, KPI buổi quay theo team và điểm quy đổi của ph�
 | `type_key` | `loai_viec` | text | không | '' | CHECK | Built-in task type: post, video, long; empty for team_shoot. |  |
 | `effective_month` | `thang` | date | không |  | CHECK | First day of the month (Vietnam time) the value starts to apply. |  |
 | `target_value` | `gia_tri` | numeric(5,1) | không |  | CHECK | 0 to 1000. KPI is a whole number, 0 = no KPI; points are multiples of 0.5. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |
+
+
+## `marketing_team_writers` (`mk_content_nhom`)
+
+Người viết content của mỗi team Marketing, mỗi công ty mỗi team tối đa một dòng; việc tạo sau khi chọn tự gắn người này. Có `company_id`, thuộc `TenantTables`. Migration 0118, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE cùng team_key | Owner company (companies.id). |  |
+| `team_key` | `nhom` | text | không |  | CHECK | BRANDS or THAU, the team of a page. |  |
+| `user_id` | `tai_khoan_id` | uuid | không |  | FK CASCADE | users.id of the content writer; the row is removed with the account. |  |
 | `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |

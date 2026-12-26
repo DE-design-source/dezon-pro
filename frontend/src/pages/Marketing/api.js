@@ -49,6 +49,10 @@ export const getMktPerf = (from, to, signal) => request('GET', `/marketing/perfo
    Lead sửa một ô {kind, subject, type, value, was, month}; was, month = số và tháng đang thấy, máy chủ đã khác -> 409 */
 export const getMktTargets = signal => request('GET', '/marketing/targets', { signal })
 export const setMktTarget = body => request('PATCH', '/marketing/targets', { body })
+/* Người viết content của mỗi team -> {teams: [{team, userId, name, available}], members: [{id, username, name}], canEdit}.
+   Lead chọn {team, userId ('' = bỏ chọn), was = mã đang thấy}, máy chủ đã khác -> 409 */
+export const getMktWriters = signal => request('GET', '/marketing/team-writers', { signal })
+export const setMktWriter = body => request('PATCH', '/marketing/team-writers', { body })
 export const listMktStaff = signal => request('GET', '/marketing/staff', { signal })
 export const addMktStaff = body => request('POST', '/marketing/staff', { body })
 export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketing/staff/${id}`, { body: { ...patch, updatedAt } })

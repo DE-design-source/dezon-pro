@@ -1,14 +1,16 @@
-/* Lead theo nguồn, theo tuần (chưa có số liệu). R = kỳ xem {from, to}; hiện tối đa 6 tuần cuối kỳ */
-import { addD, dm, monday, parseDate, ymd } from '../../lib/mktEngine'
+/* Lead theo nguồn, theo tuần. leads = {weeks, rows, total} của /marketing/performance; hiện tối đa 6 tuần cuối kỳ, cột Tổng tính cả kỳ */
+import { TEAMN, dm } from '../../lib/mktEngine'
 import PerfCard from './PerfCard'
 
-export default function PerfLeadSources({ R }) {
-  const wk = []
-  for (let m = monday(parseDate(R.from)); ymd(m) <= R.to; m = addD(m, 7)) wk.push(ymd(m))
-  const W = wk.slice(-6)
+const SHOWN = 6
+
+export default function PerfLeadSources({ leads }) {
+  const W = leads.weeks.slice(-SHOWN)
+  const from = leads.weeks.length - W.length
+  const note = `${leads.weeks.length > SHOWN ? `Hiện ${SHOWN} tuần gần nhất; cột Tổng tính cả kỳ. ` : ''}Lead lấy từ trang Kinh doanh trên Dezon Pro, tính theo nguồn (page hoặc kênh) khách đến; chưa tách được tới từng bài.`
 
   return (
-    <PerfCard icon="inbox" title="Lead theo nguồn, theo tuần" note="Lead lấy từ trang Kinh doanh trên Dezon Pro, tính theo nguồn (page hoặc kênh) khách đến; chưa tách được tới từng bài.">
+    <PerfCard icon="inbox" title="Lead theo nguồn, theo tuần" note={note}>
       <table className="mk-tbl mk-perf-sm">
         <thead>
           <tr>
@@ -18,9 +20,32 @@ export default function PerfLeadSources({ R }) {
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td colSpan={W.length + 2} className="mk-muted mk-perf-none">Chưa có số liệu lead.</td>
-          </tr>
+          {leads.rows.map(r => (
+            <tr key={r.id}>
+              <td>
+                <div className="mk-tt">
+                  {r.name}
+                  {r.id !== 'other' && <small>{TEAMN[r.team] || 'Nguồn riêng'}</small>}
+                </div>
+              </td>
+              {W.map((w, i) => <td key={w} className={`n${r.weeks[from + i] ? '' : ' mk-muted'}`}>{r.weeks[from + i] || '·'}</td>)}
+              <td className="n">
+                <b>{r.total}</b>
+                {r.won > 0 && <div className="mk-small mk-muted">{r.won} chốt</div>}
+              </td>
+            </tr>
+          ))}
+          {leads.rows.length > 0 ? (
+            <tr className="mk-perf-group">
+              <td><b>Tổng</b></td>
+              {W.map((w, i) => <td key={w} className="n"><b>{leads.rows.reduce((a, r) => a + r.weeks[from + i], 0)}</b></td>)}
+              <td className="n"><b>{leads.total}</b></td>
+            </tr>
+          ) : (
+            <tr>
+              <td colSpan={W.length + 2} className="mk-muted mk-perf-none">Chưa có lead trong kỳ này.</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </PerfCard>

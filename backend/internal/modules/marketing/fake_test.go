@@ -34,7 +34,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
-	events, pages, types, staff, targets                  []*omap.Map
+	events, pages, types, staff, targets, writers         []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -61,6 +61,10 @@ func (r *fakeRepo) InsertTask(_ context.Context, row *omap.Map) (*omap.Map, erro
 	x := row.Clone().Set("id", float64(len(r.tasks)+1))
 	r.tasks = append(r.tasks, x)
 	return x, nil
+}
+
+func (r *fakeRepo) SourceRefs(context.Context) ([]*omap.Map, error) {
+	return pick(r.tasks, func(x *omap.Map) bool { return jsval.Str(x.Val("ma_nguon")) != "" }), nil
 }
 
 func (r *fakeRepo) InsertPeople(_ context.Context, rows []*omap.Map) error {
@@ -294,6 +298,36 @@ func (r *fakeRepo) LockTargets(ctx context.Context, kind, subject, typ string) (
 	return pick(all, func(x *omap.Map) bool {
 		return x.Val("loai") == kind && x.Val("doi_tuong") == subject && x.Val("loai_viec") == typ
 	}), err
+}
+
+func (r *fakeRepo) Writers(context.Context) ([]*omap.Map, error) { return slices.Clone(r.writers), nil }
+
+func (r *fakeRepo) LockWriter(_ context.Context, team string) (*omap.Map, error) {
+	for _, x := range r.writers {
+		if x.Val("nhom") == team {
+			return x, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *fakeRepo) InsertWriter(_ context.Context, row *omap.Map) error {
+	r.writers = append(r.writers, row.Clone().Set("id", float64(len(r.writers)+1)))
+	return nil
+}
+
+func (r *fakeRepo) UpdateWriter(_ context.Context, id any, patch *omap.Map) error {
+	for _, x := range r.writers {
+		if x.Val("id") == id {
+			patch.Each(func(k string, v any) { x.Set(k, v) })
+		}
+	}
+	return nil
+}
+
+func (r *fakeRepo) RemoveWriter(_ context.Context, id any) error {
+	r.writers = slices.DeleteFunc(r.writers, func(x *omap.Map) bool { return x.Val("id") == id })
+	return nil
 }
 
 func (r *fakeRepo) InsertTarget(_ context.Context, row *omap.Map) error {

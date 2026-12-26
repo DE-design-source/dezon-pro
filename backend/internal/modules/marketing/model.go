@@ -32,6 +32,7 @@ const (
 	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm
 	tblStaff      = "mk_nhan_su"         // marketing_staff (thuộc công ty)
 	tblTarget     = "mk_chi_tieu"        // marketing_targets (thuộc công ty): KPI tháng, điểm quy đổi theo tháng áp dụng
+	tblWriter     = "mk_content_nhom"    // marketing_team_writers (thuộc công ty): người viết content của mỗi team
 
 	roleDoer    = "doer"
 	roleContent = "content"
@@ -139,10 +140,15 @@ func taskOut(r *omap.Map, people []*omap.Map, users map[string]*omap.Map) *omap.
 			assignees = append(assignees, m)
 		}
 	}
-	return omap.Of("id", r.Val("id"), "title", jsval.Str(r.Val("tieu_de")), "page", jsval.Str(r.Val("trang")),
+	out := omap.Of("id", r.Val("id"), "title", jsval.Str(r.Val("tieu_de")), "page", jsval.Str(r.Val("trang")),
 		"type", jsval.Str(r.Val("loai")), "status", jsval.Str(r.Val("trang_thai")), "deadline", jsval.Str(r.Val("han")),
 		"publishDate", jsval.Str(r.Val("ngay_dang")), "publishTime", jsval.Str(r.Val("gio_dang")),
 		"description", jsval.Str(r.Val("mo_ta")), "assignees", assignees, "contentBy", content,
 		"createdBy", jsval.Str(r.Val("nguoi_tao")), "createdByName", jsval.Str(r.Val("ten_nguoi_tao")),
 		"createdAt", jsval.Str(r.Val("ngay_tao")), "updatedAt", jsval.Str(r.Val("cap_nhat")))
+	// đã đăng mà không có link: chỉ việc nhập từ Lark, rời Đã đăng là mất ngày cũ
+	if jsval.Str(r.Val("trang_thai")) == "posted" && jsval.Str(r.Val("link_bai")) == "" {
+		out.Set("postedNoLink", true)
+	}
+	return out
 }

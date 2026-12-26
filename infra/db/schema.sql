@@ -8400,6 +8400,7 @@ CREATE TABLE public.marketing_tasks (
     deleted_at timestamp with time zone,
     deleted_by uuid,
     completed_at timestamp with time zone,
+    source_ref text,
     CONSTRAINT ck_marketing_tasks_completed_at CHECK (((completed_at IS NOT NULL) = (status = ANY (ARRAY['approved'::text, 'posted'::text])))),
     CONSTRAINT ck_marketing_tasks_deleted_by CHECK (((deleted_by IS NULL) OR (deleted_at IS NOT NULL))),
     CONSTRAINT ck_marketing_tasks_description CHECK ((char_length(description) <= 5000)),
@@ -8407,10 +8408,11 @@ CREATE TABLE public.marketing_tasks (
     CONSTRAINT ck_marketing_tasks_post_url CHECK ((char_length(post_url) <= 2000)),
     CONSTRAINT ck_marketing_tasks_posted CHECK (
 CASE
-    WHEN (status = 'posted'::text) THEN ((post_url <> ''::text) AND (posted_by_name <> ''::text) AND (posted_at IS NOT NULL))
+    WHEN (status = 'posted'::text) THEN (((post_url <> ''::text) OR (source_ref IS NOT NULL)) AND (posted_by_name <> ''::text) AND (posted_at IS NOT NULL))
     ELSE ((post_url = ''::text) AND (posted_by IS NULL) AND (posted_by_name = ''::text) AND (posted_at IS NULL))
 END),
     CONSTRAINT ck_marketing_tasks_publish_time CHECK (((publish_time = ''::text) OR ((publish_date IS NOT NULL) AND (publish_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))),
+    CONSTRAINT ck_marketing_tasks_source_ref CHECK ((source_ref <> ''::text)),
     CONSTRAINT ck_marketing_tasks_status CHECK ((status = ANY (ARRAY['todo'::text, 'doing'::text, 'review'::text, 'fix'::text, 'approved'::text, 'posted'::text]))),
     CONSTRAINT ck_marketing_tasks_title CHECK (((btrim(title) <> ''::text) AND (char_length(title) <= 300))),
     CONSTRAINT ck_marketing_tasks_type_key CHECK ((type_key <> ''::text))
@@ -8572,11 +8574,96 @@ COMMENT ON COLUMN public.marketing_tasks.completed_at IS 'Completion time used b
 
 
 --
+-- Name: COLUMN marketing_tasks.source_ref; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.source_ref IS 'Id of the task in the system it was imported from (lark:<id>), NULL for tasks created in the app. Only imported tasks may be posted without a link.';
+
+
+--
 -- Name: marketing_tasks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
 ALTER TABLE public.marketing_tasks ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.marketing_tasks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: marketing_team_writers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_team_writers (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    team_key text NOT NULL,
+    user_id uuid NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_marketing_team_writers_team_key CHECK ((team_key = ANY (ARRAY['BRANDS'::text, 'THAU'::text])))
+);
+
+
+--
+-- Name: TABLE marketing_team_writers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_team_writers IS 'Content writer of each Marketing team: tasks created for a page of the team get this account as content writer.';
+
+
+--
+-- Name: COLUMN marketing_team_writers.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN marketing_team_writers.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.company_id IS 'Owner company (companies.id).';
+
+
+--
+-- Name: COLUMN marketing_team_writers.team_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.team_key IS 'BRANDS or THAU, the team of a page (marketing_pages.team_key).';
+
+
+--
+-- Name: COLUMN marketing_team_writers.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.user_id IS 'users.id of the content writer; the row is removed with the account.';
+
+
+--
+-- Name: COLUMN marketing_team_writers.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.updated_by IS 'users.id of the last editor; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_team_writers.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_team_writers.updated_at IS 'Last change.';
+
+
+--
+-- Name: marketing_team_writers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_team_writers ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_team_writers_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -16216,6 +16303,14 @@ ALTER TABLE ONLY public.marketing_tasks
 
 
 --
+-- Name: marketing_team_writers pk_marketing_team_writers; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_team_writers
+    ADD CONSTRAINT pk_marketing_team_writers PRIMARY KEY (id);
+
+
+--
 -- Name: notifications pk_notifications; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16901,6 +16996,22 @@ ALTER TABLE ONLY public.marketing_task_submissions
 
 ALTER TABLE ONLY public.marketing_task_types
     ADD CONSTRAINT uq_marketing_task_types_company_id_type_key UNIQUE (company_id, type_key);
+
+
+--
+-- Name: marketing_tasks uq_marketing_tasks_company_id_source_ref; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_tasks
+    ADD CONSTRAINT uq_marketing_tasks_company_id_source_ref UNIQUE (company_id, source_ref);
+
+
+--
+-- Name: marketing_team_writers uq_marketing_team_writers_company_id_team_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_team_writers
+    ADD CONSTRAINT uq_marketing_team_writers_company_id_team_key UNIQUE (company_id, team_key);
 
 
 --
@@ -17681,6 +17792,20 @@ CREATE INDEX idx_marketing_tasks_deleted_by ON public.marketing_tasks USING btre
 --
 
 CREATE INDEX idx_marketing_tasks_posted_by ON public.marketing_tasks USING btree (posted_by);
+
+
+--
+-- Name: idx_marketing_team_writers_updated_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_team_writers_updated_by ON public.marketing_team_writers USING btree (updated_by);
+
+
+--
+-- Name: idx_marketing_team_writers_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_team_writers_user_id ON public.marketing_team_writers USING btree (user_id);
 
 
 --
@@ -19265,6 +19390,30 @@ ALTER TABLE ONLY public.marketing_tasks
 
 ALTER TABLE ONLY public.marketing_tasks
     ADD CONSTRAINT fk_marketing_tasks_posted_by FOREIGN KEY (posted_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_team_writers fk_marketing_team_writers_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_team_writers
+    ADD CONSTRAINT fk_marketing_team_writers_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_team_writers fk_marketing_team_writers_updated_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_team_writers
+    ADD CONSTRAINT fk_marketing_team_writers_updated_by FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_team_writers fk_marketing_team_writers_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_team_writers
+    ADD CONSTRAINT fk_marketing_team_writers_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 
 --

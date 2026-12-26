@@ -34,6 +34,10 @@ func (r *pgRepo) Tasks(ctx context.Context, limit int) ([]*omap.Map, error) {
 	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: liveOnly, Order: "han.desc,id.desc", Limit: limit})
 }
 
+func (r *pgRepo) SourceRefs(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: "ma_nguon", Filter: "ma_nguon=not.is.null"})
+}
+
 func inIDs(col string, ids []any) string {
 	out := make([]string, len(ids))
 	for i, x := range ids {
@@ -294,6 +298,30 @@ func (r *pgRepo) InsertTarget(ctx context.Context, row *omap.Map) error {
 
 func (r *pgRepo) UpdateTarget(ctx context.Context, id any, patch *omap.Map) error {
 	_, err := r.db.Update(ctx, tblTarget, database.Eq("id", id), patch)
+	return err
+}
+
+const writerCols = "id,nhom,tai_khoan_id"
+
+func (r *pgRepo) Writers(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblWriter, database.SelectOpt{Select: writerCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) LockWriter(ctx context.Context, team string) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblWriter, database.SelectOpt{Select: writerCols, Filter: database.Eq("nhom", team), Limit: 1, Lock: true}))
+}
+
+func (r *pgRepo) InsertWriter(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblWriter, row)
+}
+
+func (r *pgRepo) UpdateWriter(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblWriter, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) RemoveWriter(ctx context.Context, id any) error {
+	_, err := r.db.Remove(ctx, tblWriter, database.Eq("id", id))
 	return err
 }
 
