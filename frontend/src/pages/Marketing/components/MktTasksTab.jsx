@@ -1,8 +1,9 @@
 /* Tab Nhiệm vụ: việc thật của công ty (lib/useMktTasks), danh sách bên trái, tìm / lọc / nhóm, chế độ Danh sách và Kanban 6 cột */
-import { DOW, ST, dm, parseDate } from '../lib/mktEngine'
-import { canTime, dur, filterTasks, groupTasks, isLate, peopleOf, taskLists, workOf } from '../lib/taskModel'
+import { filterTasks, groupTasks, peopleOf, taskLists } from '../lib/taskModel'
 import MktBoard from './MktBoard'
-import { AvatarStack, PauseIcon, PlayIcon, StatusPill } from './MktCommon'
+import { AvatarStack } from './MktCommon'
+import TaskList from './tasks/TaskList'
+import './tasks/tasks.css'
 
 /* Dòng / thẻ mở chi tiết bằng chuột hoặc phím Enter */
 const opens = fn => ({ tabIndex: 0, onClick: fn, onKeyDown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) fn() } })
@@ -46,87 +47,6 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
   const grp = ui.grp || 'week'
   const shown = filterTasks(tasks.filter(cur[2]), { page, q: ui.q })
 
-  const quickBtn = t => {
-    if (!canTime(t, me)) return null
-    const on = t.id === runId
-    const label = on ? 'Tạm dừng' : workOf(t, me).myLastAt ? 'Tiếp tục' : 'Bắt đầu làm'
-    return (
-      <button
-        type="button" className={`mk-qb${on ? ' on' : ''}`} title={label} aria-label={`${label} ${t.title}`}
-        onClick={e => { e.stopPropagation(); (on ? onPause : onStart)(t.id) }}
-      >
-        {on ? <PauseIcon size={11} /> : <PlayIcon size={11} />}
-      </button>
-    )
-  }
-  const hasQuickBtn = shown.some(t => canTime(t, me))
-  const timeCell = t => {
-    const w = workOf(t, me)
-    if (w.open) return <span className="mk-run">{dur(w.ms)}</span>
-    return w.any ? dur(w.ms) : '—'
-  }
-
-  const renderList = () => groupTasks(shown, grp, pageName).map(([label, items]) => {
-    const collapsed = !!ui.collapsed?.[label]
-    return (
-      <div key={label} className="mk-grp">
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={() => onPatchUi({ collapsed: { ...(ui.collapsed || {}), [label]: !collapsed } })}
-        >
-          <span>{collapsed ? '▸' : '▾'} {label}</span>
-          <small>{items.length}</small>
-        </button>
-        {!collapsed && (
-          <div className="mk-card mk-scroll">
-            <table className="mk-tbl mk-stack mk-task-tbl">
-              <colgroup>
-                <col className="mk-col-task" />
-                <col className="mk-col-st" />
-                <col className="mk-col-who" />
-                <col className="mk-col-dl" />
-                <col className="mk-col-tm" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>Task</th>
-                  <th>Trạng thái</th>
-                  <th>Người làm</th>
-                  <th>Deadline</th>
-                  <th className="n">Giờ làm</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(t => (
-                  <tr key={t.id} className="click" {...opens(() => onOpenTask(t.id))}>
-                    <td data-l="Task">
-                      <div className="mk-tt">
-                        {t.title}
-                        <small>{pageName(t.page)} · {typeName(t.type)}</small>
-                      </div>
-                    </td>
-                    <td data-l="Trạng thái"><StatusPill task={{ type: t.type, st: t.status }} /></td>
-                    <td data-l="Người làm"><People task={t} /></td>
-                    <td data-l="Deadline" className={isLate(t) ? 'mk-dl mk-late' : 'mk-dl'}>
-                      {DOW[parseDate(t.deadline).getDay()]} {dm(t.deadline)}
-                    </td>
-                    <td data-l="Giờ làm" className="n">
-                      <div className="mk-tm">
-                        {timeCell(t)}
-                        {quickBtn(t) || (hasQuickBtn && <span className="mk-qb-sp" aria-hidden="true" />)}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    )
-  })
-
   const renderBody = () => {
     if (vm === 'kb') {
       return (
@@ -136,11 +56,19 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
         />
       )
     }
-    return shown.length ? renderList() : <div className="mk-card mk-pad mk-muted">Không có task nào ở đây.</div>
+    if (!shown.length) return <div className="mk-card mk-muted mk-tasks-none">Không có task nào ở đây.</div>
+    return (
+      <TaskList
+        groups={groupTasks(shown, grp, pageName)} grp={grp} collapsed={ui.collapsed}
+        onToggle={(label, next) => onPatchUi({ collapsed: { ...(ui.collapsed || {}), [label]: next } })}
+        me={me} runId={runId} pageName={pageName} typeName={typeName} opens={opens}
+        renderPeople={t => <People task={t} />} onOpenTask={onOpenTask} onStart={onStart} onPause={onPause}
+      />
+    )
   }
 
   return (
-    <section className="mk-view">
+    <section className="mk-view mk-tasks">
       <div className="mk-row" style={{ marginBottom: 12 }}>
         <div className="mk-seg" role="group" aria-label="Danh sách">
           {lists.map(([key, label, fn]) => (

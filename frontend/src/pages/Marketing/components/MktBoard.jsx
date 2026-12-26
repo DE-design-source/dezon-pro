@@ -47,7 +47,7 @@ export default function MktBoard({ tasks, moves, opens, onOpenTask, onMove, rend
                 </div>
               </div>
             ))}
-            {cs.length > KB_MAX && <p className="mk-small mk-muted">+{cs.length - KB_MAX} task khác</p>}
+            {cs.length > KB_MAX && <p className="mk-kb-more">+{cs.length - KB_MAX} task khác</p>}
           </div>
         )
       })}
