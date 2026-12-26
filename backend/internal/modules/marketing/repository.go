@@ -57,6 +57,13 @@ type Repository interface {
 	InsertPage(ctx context.Context, row *omap.Map) error
 	InsertType(ctx context.Context, row *omap.Map) error
 
+	// Staff: các dòng nhân sự đã xếp của công ty, theo thứ tự thêm. LockStaff: 1 dòng, khoá tới hết transaction, nil = không có.
+	// InsertStaff: tài khoản đã có dòng -> errTaken. InsertStaff / UpdateStaff trả dòng sau khi ghi.
+	Staff(ctx context.Context) ([]*omap.Map, error)
+	LockStaff(ctx context.Context, id float64) (*omap.Map, error)
+	InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error)
+	UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
+
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)
 }

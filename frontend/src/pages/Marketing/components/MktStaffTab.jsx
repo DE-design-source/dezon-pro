@@ -1,12 +1,13 @@
-/* Tab Nhân sự & thiết lập: lương theo tháng (ẩn/hiện), hệ số quy đổi, KPI Ads, KPI theo page, thiết bị khấu hao, phần mềm */
+/* Tab Nhân sự & thiết lập: bảng Nhân sự lưu ở máy chủ (MktStaffTable); hệ số quy đổi, KPI Ads, KPI theo page, thiết bị khấu hao, phần mềm
+   còn là bản trong trình duyệt. money = thấy các khối có tiền lương, thưởng */
 import { useState } from 'react'
-import DatePicker from '../../../components/ui/DatePicker'
 import {
-  PAGES, POS, TEAMN, TS, TYPES, adsPay, fmt, fullOf, getSal, goneIn,
+  PAGES, TEAMN, TS, TYPES, adsPay, fmt, getSal,
 } from '../lib/mktEngine'
-import { Avatar, EyeIcon, EyeOffIcon, MoneyInput } from './MktCommon'
+import { useMktStaff } from '../lib/useMktStaff'
+import { MoneyInput } from './MktCommon'
+import MktStaffTable from './MktStaffTable'
 
-const TEAMS = { ALL: 'Cả 2 team', BRANDS: 'Team BRANDS', THAU: 'Team THẦU', ADS: 'Ads' }
 const ADS_FIELDS = [
   ['base', 'Lương cứng', 0],
   ['min', 'Lead tối thiểu để có lương cứng', 1],
@@ -17,46 +18,15 @@ const ADS_FIELDS = [
   ['h2', 'Hệ số bậc 2 (đ/lead²)', 0],
 ]
 
-export default function MktStaffTab({ state, onPatchUi, onUpdateState }) {
-  const { ui, staff, settings } = state
+export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, money, say, onPatchUi, onUpdateState }) {
+  const { ui, staff, settings } = state   // staff: nhân sự mẫu, chỉ còn khối KPI Ads dùng
   const ym = ui.salM || TS.slice(0, 7)
   const TQ = settings.teamQuay || { BRANDS: 4, THAU: 4 }
   const adsStaff = staff.filter(s => s.role === 'ads')
 
-  const [newStaff, setNewStaff] = useState({ full: '', pos: POS[0][0], team: 'BRANDS', status: 'trial', amt: 0 })
+  const box = useMktStaff(scope)
   const [newEq, setNewEq] = useState({ name: '', qty: 1, price: 0, years: 3, shoot: true })
   const [newSw, setNewSw] = useState({ name: '', cost: 0, cyc: 'm' })
-
-  const stOf = s => (s.left ? 'left' : s.status === 'trial' ? 'trial' : 'work')
-
-  const addStaff = () => {
-    const f = newStaff.full.trim()
-    if (!f) return
-    const nm = f.split(/\s+/).slice(-1)[0]
-    const pv = newStaff.pos
-    const role = (POS.find(p => p[0] === pv) || ['', 'prod'])[1]
-    const team = role === 'ads' ? 'ADS' : newStaff.team
-    const x = {
-      id: 's' + Date.now(), name: nm, full: f, ab: nm.slice(0, 2),
-      pos: role === 'content' ? pv + (team === 'THAU' ? ' Thầu' : team === 'BRANDS' ? ' Brand' : '') : pv,
-      team, role, sal: role === 'ctv' ? 0 : newStaff.amt, does: '', hist: {}, c: '',
-    }
-    if (role === 'ctv') x.rate = newStaff.amt
-    if (newStaff.status === 'trial') x.status = 'trial'
-    if (newStaff.status === 'left') x.left = TS
-    onUpdateState(prev => {
-      const next = { ...prev, staff: [...prev.staff, x] }
-      if (role === 'ads') {
-        x.pages = []
-        next.settings = {
-          ...prev.settings,
-          adsKpi: { ...prev.settings.adsKpi, [x.id]: { base: newStaff.amt, moc: 35, atMoc: 5e6, h1: 7e5, h2: 3e4, start: 35, min: 30 } },
-        }
-      }
-      return next
-    })
-    setNewStaff({ full: '', pos: POS[0][0], team: 'BRANDS', status: 'trial', amt: 0 })
-  }
 
   const addEquip = () => {
     const name = newEq.name.trim()
@@ -87,182 +57,22 @@ export default function MktStaffTab({ state, onPatchUi, onUpdateState }) {
     setNewSw({ name: '', cost: 0, cyc: 'm' })
   }
 
+  if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem nhân sự Marketing.</div>
+  if (accessError) {
+    return (
+      <div className="mk-card mk-empty" role="alert">
+        <p style={{ margin: '0 0 12px' }}>Không tải được phân quyền: {accessError}</p>
+        <button type="button" className="mk-btn" onClick={onRetryAccess}>Thử lại</button>
+      </div>
+    )
+  }
+
   return (
     <section className="mk-view mk-set">
       <h2 className="mk-sec" style={{ marginTop: 0 }}>Nhân sự</h2>
-      <div className="mk-row mk-small" style={{ marginBottom: 8 }}>
-        <label htmlFor="mk-salM">Lương tháng</label>
-        <input id="mk-salM" type="month" value={ym} onChange={e => onPatchUi({ salM: e.target.value })} />
-        <span className="mk-muted">Đổi lương một tháng không ảnh hưởng các tháng trước.</span>
-        <span className="mk-sp" />
-        <button type="button" className="mk-btn sm" onClick={() => onPatchUi({ salShow: !ui.salShow })}>
-          {ui.salShow ? <><EyeOffIcon /> Ẩn lương</> : <><EyeIcon /> Hiện lương</>}
-        </button>
-      </div>
+      <MktStaffTable box={box} money={money} ym={ym} onMonth={v => onPatchUi({ salM: v })} say={say} />
 
-      <div className="mk-card mk-scroll">
-        <table className="mk-tbl mk-stack">
-          <thead>
-            <tr>
-              <th>Nhân sự</th>
-              <th>Vị trí</th>
-              <th>Team</th>
-              <th>Trạng thái</th>
-              <th className="n">Lương tháng {ym.slice(5)}/{ym.slice(0, 4)}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {staff.map(s => {
-              const v = stOf(s)
-              return (
-                <tr key={s.id} className={s.left ? 'is-left' : undefined}>
-                  <td data-l="Nhân sự">
-                    <div className="mk-row" style={{ flexWrap: 'nowrap' }}>
-                      <Avatar id={s.id} staff={staff} />
-                      <div className="mk-tt">
-                        <b>{fullOf(s)}</b>
-                        <small>gọi là {s.name}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td data-l="Vị trí">
-                    <input
-                      type="text"
-                      value={s.pos || ''}
-                      aria-label={`Vị trí ${s.name}`}
-                      onChange={e => onUpdateState(prev => ({ ...prev, staff: prev.staff.map(x => (x.id === s.id ? { ...x, pos: e.target.value } : x)) }))}
-                    />
-                  </td>
-                  <td data-l="Team">{s.role === 'ctv' ? 'CTV · ' : ''}{TEAMS[s.team] || ''}</td>
-                  <td data-l="Trạng thái">
-                    {s.role === 'head' ? (
-                      <span className="mk-small">Đang làm</span>
-                    ) : (
-                      <>
-                        <select
-                          aria-label={`Trạng thái ${s.name}`}
-                          className={`mk-stt-${v}`}
-                          value={v}
-                          onChange={e => {
-                            const nv = e.target.value
-                            onUpdateState(prev => ({
-                              ...prev,
-                              staff: prev.staff.map(x => {
-                                if (x.id !== s.id) return x
-                                const nx = { ...x }
-                                if (nv === 'left') { nx.left = x.left || TS; delete nx.status }
-                                else if (nv === 'trial') { nx.status = 'trial'; delete nx.left }
-                                else { delete nx.status; delete nx.left }
-                                return nx
-                              }),
-                            }))
-                          }}
-                        >
-                          <option value="work">Đang làm</option>
-                          <option value="trial">Thử việc</option>
-                          <option value="left">Đã nghỉ</option>
-                        </select>
-                        {v === 'left' && (
-                          <div className="mk-small mk-muted" style={{ marginTop: 4 }}>
-                            nghỉ từ{' '}
-                            <DatePicker
-                              value={s.left || ''}
-                              ariaLabel={`Ngày nghỉ ${s.name}`}
-                              onChange={val => {
-                                if (!val) return
-                                onUpdateState(prev => ({ ...prev, staff: prev.staff.map(x => (x.id === s.id ? { ...x, left: val } : x)) }))
-                              }}
-                            />
-                          </div>
-                        )}
-                        {v === 'trial' && (
-                          <div className="mk-small mk-muted" style={{ marginTop: 4 }}>
-                            thử việc đến{' '}
-                            <DatePicker
-                              value={s.probEnd || ''}
-                              ariaLabel={`Ngày kết thúc thử việc ${s.name}`}
-                              onChange={val => onUpdateState(prev => ({ ...prev, staff: prev.staff.map(x => (x.id === s.id ? { ...x, probEnd: val } : x)) }))}
-                            />
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td data-l={`Lương tháng ${ym.slice(5)}/${ym.slice(0, 4)}`} className="n">
-                    {!ui.salShow && !goneIn(s, ym) ? (
-                      <>
-                        <span className="mk-mask-txt" title="Bấm Hiện lương để xem">••••••••</span>
-                        {s.role === 'ctv' && <div className="mk-small mk-muted">đ / job</div>}
-                      </>
-                    ) : s.role === 'ctv' ? (
-                      <>
-                        <MoneyInput
-                          value={+s.rate || 0}
-                          aria-label={`Giá mỗi job ${s.name}`}
-                          onCommit={val => onUpdateState(prev => ({ ...prev, staff: prev.staff.map(x => (x.id === s.id ? { ...x, rate: val } : x)) }))}
-                        />
-                        <div className="mk-small mk-muted">đ / job, tính vào phát sinh</div>
-                      </>
-                    ) : goneIn(s, ym) ? (
-                      <span className="mk-muted mk-small">Đã nghỉ</span>
-                    ) : (
-                      <MoneyInput
-                        value={getSal(s, ym)}
-                        aria-label={`Lương ${s.name}`}
-                        onCommit={val => onUpdateState(prev => ({
-                          ...prev,
-                          staff: prev.staff.map(x => (x.id === s.id ? { ...x, hist: { ...(x.hist || {}), [ym]: val } } : x)),
-                        }))}
-                      />
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-            <tr className="mk-addrow">
-              <td>
-                <input
-                  type="text"
-                  placeholder="Họ tên nhân sự mới"
-                  style={{ width: '100%' }}
-                  value={newStaff.full}
-                  onChange={e => setNewStaff(p => ({ ...p, full: e.target.value }))}
-                />
-              </td>
-              <td>
-                <select aria-label="Vị trí" value={newStaff.pos} onChange={e => setNewStaff(p => ({ ...p, pos: e.target.value }))}>
-                  {POS.map(p => <option key={p[0]} value={p[0]}>{p[0]}</option>)}
-                </select>
-              </td>
-              <td>
-                <select aria-label="Team" value={newStaff.team} onChange={e => setNewStaff(p => ({ ...p, team: e.target.value }))}>
-                  <option value="BRANDS">Team BRANDS</option>
-                  <option value="THAU">Team THẦU</option>
-                  <option value="ALL">Cả 2 team</option>
-                </select>
-              </td>
-              <td>
-                <select aria-label="Trạng thái" value={newStaff.status} onChange={e => setNewStaff(p => ({ ...p, status: e.target.value }))}>
-                  <option value="trial">Thử việc</option>
-                  <option value="work">Đang làm</option>
-                  <option value="left">Đã nghỉ</option>
-                </select>
-              </td>
-              <td className="n">
-                <div className="mk-row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                  <MoneyInput placeholder="Lương" value={newStaff.amt} onChangeValue={val => setNewStaff(p => ({ ...p, amt: val }))} />
-                  <button type="button" className="mk-btn sm pri" onClick={addStaff}>Thêm</button>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td colSpan={4}><b>Tổng lương tháng</b></td>
-              <td className="n"><b>{fmt(staff.reduce((a, s) => a + getSal(s, ym), 0))}</b></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
+      <fieldset className="mk-fs" disabled={!(box.data && box.data.canEdit)}>
       <div className="mk-grid2">
         <div>
           <h2 className="mk-sec">Hệ số quy đổi</h2>
@@ -296,6 +106,7 @@ export default function MktStaffTab({ state, onPatchUi, onUpdateState }) {
           </div>
         </div>
 
+        {money && (
         <div>
           <h2 className="mk-sec">KPI nhân sự Ads (tháng này)</h2>
           <div className="mk-card mk-scroll">
@@ -345,6 +156,7 @@ export default function MktStaffTab({ state, onPatchUi, onUpdateState }) {
             </table>
           </div>
         </div>
+        )}
       </div>
 
       <h2 className="mk-sec">KPI theo page (mỗi tháng)</h2>
@@ -528,6 +340,7 @@ export default function MktStaffTab({ state, onPatchUi, onUpdateState }) {
           </div>
         </div>
       </div>
+      </fieldset>
     </section>
   )
 }

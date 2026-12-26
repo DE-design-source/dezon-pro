@@ -734,6 +734,10 @@ html[data-theme="dark"] .mk-page {
 }
 
 /* ---------- Tab Nhân sự & thiết lập ---------- */
+.mk-fs {
+  display: contents;
+}
+
 .mk-set input[type="number"] {
   width: 110px;
   text-align: right;

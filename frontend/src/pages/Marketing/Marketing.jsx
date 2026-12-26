@@ -176,7 +176,9 @@ export default function Marketing() {
 
   const tabLabel = id => (tabs.find(t => t.id === id) || { label: id }).label
   const isBuiltIn = id => MAIN_TABS.some(t => t.id === id)
-  const tabOk = id => !isBuiltIn(id) || (
+  // Nhân sự & thiết lập: máy chủ cho lead (ô Tạo của Nhiệm vụ) hoặc người có ô Xem của tab; vai trò chỉ lọc khi quản trị đang "Xem với vai trò"
+  const staffOk = (mk('staff', 'view') || (mk('tasks', 'view') && mk('tasks', 'create'))) && (!isAdminAcc || allowedByRole.includes('staff'))
+  const tabOk = id => !isBuiltIn(id) || (id === 'staff' ? staffOk :
     (id === 'perf' || id === 'cost' ? true : mk(id, 'view')) &&
     allowedByRole.includes(id)
   )
@@ -556,7 +558,19 @@ export default function Marketing() {
         )}
         <AdsSpendTab visible={show('ads')} perm={{ create: mk('ads', 'create'), edit: mk('ads', 'edit'), delete: mk('ads', 'delete'), export: mk('ads', 'export') }} />
         {show('cost') && <MktCostTab state={state} onPatchUi={patchUi} />}
-        {show('staff') && <MktStaffTab state={state} onPatchUi={patchUi} onUpdateState={setState} />}
+        {show('staff') && (
+          <MktStaffTab
+            state={state}
+            scope={acct && acc.ready && !needCompany ? `${acct.id}|${coId}` : ''}
+            needCompany={needCompany}
+            accessError={acct && !acc.ready ? acc.error : ''}
+            onRetryAccess={acc.reload}
+            money={!!acct && ['admin', 'super'].includes(acct.role)}
+            say={say}
+            onPatchUi={patchUi}
+            onUpdateState={setState}
+          />
+        )}
         {/* Tab tuỳ chỉnh do người dùng thêm */}
         {tabs.filter(t => t.custom).map(t => (
           <div key={t.id} style={{ display: panel === t.id ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>

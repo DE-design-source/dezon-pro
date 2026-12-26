@@ -41,3 +41,9 @@ export const addMktType = body => request('POST', '/marketing/types', { body })
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
+/* Tab Nhân sự & thiết lập -> {staff: [{id (null = tài khoản chưa xếp), userId, username, name, position, team, status, trialEnd, leftDate, updatedAt}],
+   positions: [{id, name, role}], canEdit}. Sửa: patch chỉ gồm khoá muốn đổi, bản đang thấy đã cũ thì máy chủ trả 409 */
+export const listMktStaff = signal => request('GET', '/marketing/staff', { signal })
+export const addMktStaff = body => request('POST', '/marketing/staff', { body })
+export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketing/staff/${id}`, { body: { ...patch, updatedAt } })
+export const setMktAccountStaff = (userId, patch) => request('PUT', `/marketing/staff/accounts/${enc(userId)}`, { body: patch })

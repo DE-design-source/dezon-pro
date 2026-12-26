@@ -19,6 +19,7 @@ const (
 		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"
 	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
 	eventCols   = "id,cong_viec_id,nguoi,ten_nguoi,noi_dung,ngay"
+	staffCols   = "id,tai_khoan_id,ten,vi_tri,nhom,trang_thai,het_thu_viec,ngay_nghi,cap_nhat"
 	openOnly    = "ket_thuc=is.null"
 	liveOnly    = "xoa_luc=is.null"
 )
@@ -199,6 +200,26 @@ func (r *pgRepo) insertNew(ctx context.Context, table string, row *omap.Map) err
 		return errTaken
 	}
 	return err
+}
+
+func (r *pgRepo) Staff(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblStaff, database.SelectOpt{Select: staffCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) LockStaff(ctx context.Context, id float64) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblStaff, database.SelectOpt{Select: staffCols, Filter: database.Eq("id", id), Limit: 1, Lock: true}))
+}
+
+func (r *pgRepo) InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	rows, err := r.db.InsertOne(ctx, tblStaff, row)
+	if database.CodeOf(err) == "23505" {
+		return nil, errTaken
+	}
+	return first(rows, err)
+}
+
+func (r *pgRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error) {
+	return first(r.db.Update(ctx, tblStaff, database.Eq("id", id), patch))
 }
 
 // Users: users thuộc TenantTables nên tự lọc theo công ty đang làm việc.

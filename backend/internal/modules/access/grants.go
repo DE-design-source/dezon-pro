@@ -589,7 +589,8 @@ func legacyCompany(tinhNang any) Set {
 
 // legacyStaffLimit: tab mà quyền kiểu cũ của nhân viên chỉ được các thao tác này (module -> tab -> thao tác). Marketing > Nhiệm vụ:
 // "create" = lead giao việc, quản trị công ty phải tick riêng; nhân viên cũ có Marketing chỉ xem, không tự thành lead.
-var legacyStaffLimit = map[string]map[string][]any{"marketing": {"tasks": {"view"}}}
+// Marketing > Nhân sự & thiết lập: không thao tác nào, quản trị phải tick.
+var legacyStaffLimit = map[string]map[string][]any{"marketing": {"tasks": {"view"}, "staff": {}}}
 
 // legacyStaff: quyền nhân viên suy ra từ users.permissions (perms): mỗi khoá trang (= khoá module) cho mọi thao tác
 // của module (trừ legacyStaffLimit); mỗi khoá tab QS cho mọi thao tác của tab đó; 'muahang' cho cả tab Mua hàng của QS lẫn trang Mua hàng.

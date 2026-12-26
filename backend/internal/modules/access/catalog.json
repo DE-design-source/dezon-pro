@@ -118,7 +118,7 @@
     },
     {
      "key": "staff",
-     "label": "Cơ cấu phòng ban",
+     "label": "Nhân sự & thiết lập",
      "actions": [
       "view",
       "edit"

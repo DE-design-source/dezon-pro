@@ -11,12 +11,15 @@ import (
 	"qspro-backend/internal/shared/tenant"
 )
 
-// fakeAccess: quyền marketing/tasks theo tài khoản (uid -> các thao tác được phép).
+// fakeAccess: quyền theo tài khoản (uid -> các thao tác được phép); "view" = tab tasks, "staff:view" = tab staff.
 type fakeAccess map[string][]string
 
 func (f fakeAccess) Can(_ context.Context, a *actor.Actor, module, tab, action string) (bool, error) {
-	if a == nil || module != "marketing" || tab != "tasks" {
+	if a == nil || module != "marketing" {
 		return false, nil
+	}
+	if tab != "tasks" {
+		action = tab + ":" + action
 	}
 	for _, x := range f[jsval.Str(a.UID)] {
 		if x == action {
@@ -30,7 +33,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
-	events, pages, types                                  []*omap.Map
+	events, pages, types, staff                           []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -254,4 +257,27 @@ func (r *fakeRepo) InsertPage(_ context.Context, row *omap.Map) error {
 func (r *fakeRepo) InsertType(_ context.Context, row *omap.Map) error {
 	r.types = append(r.types, row)
 	return nil
+}
+
+func (r *fakeRepo) Staff(context.Context) ([]*omap.Map, error) { return r.staff, nil }
+
+func (r *fakeRepo) LockStaff(_ context.Context, id float64) (*omap.Map, error) {
+	return first(pick(r.staff, func(x *omap.Map) bool { return x.Val("id") == id }), nil)
+}
+
+func (r *fakeRepo) InsertStaff(_ context.Context, row *omap.Map) (*omap.Map, error) {
+	if uid := row.Val("tai_khoan_id"); uid != nil && len(pick(r.staff, func(x *omap.Map) bool { return x.Val("tai_khoan_id") == uid })) > 0 {
+		return nil, errTaken
+	}
+	x := row.Clone().Set("id", float64(len(r.staff)+1))
+	r.staff = append(r.staff, x)
+	return x, nil
+}
+
+func (r *fakeRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error) {
+	x, err := r.LockStaff(ctx, id)
+	for _, k := range patch.Keys() {
+		x.Set(k, patch.Val(k))
+	}
+	return x, err
 }

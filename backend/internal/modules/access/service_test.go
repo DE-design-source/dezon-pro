@@ -289,16 +289,20 @@ func TestLegacyStaff(t *testing.T) {
 	}
 }
 
-// Marketing > Nhiệm vụ: "create" = lead giao việc. Quyền kiểu cũ có Marketing chỉ được xem tab này, các tab khác của module giữ nguyên.
+// Marketing > Nhiệm vụ: "create" = lead giao việc. Quyền kiểu cũ có Marketing chỉ được xem tab này và không
+// vào được Nhân sự & thiết lập, các tab khác của module giữ nguyên.
 func TestLegacyStaffMarketing(t *testing.T) {
 	mk := legacyStaff("marketing")
 	if got := js(t, mk.Out().Val("marketing").(*omap.Map).Val("tasks")); got != `["view"]` {
 		t.Errorf("tasks = %s", got)
 	}
+	if mk.get("marketing", "staff") != 0 {
+		t.Errorf("staff = %v, muốn không có quyền nào", mk["marketing"]["staff"])
+	}
 	full := Set{}
 	grantModule(full, "marketing")
 	for tab, m := range full["marketing"] {
-		if tab != "tasks" && mk["marketing"][tab] != m {
+		if tab != "tasks" && tab != "staff" && mk["marketing"][tab] != m {
 			t.Errorf("tab %s đổi quyền: %v, muốn %v", tab, mk["marketing"][tab], m)
 		}
 	}

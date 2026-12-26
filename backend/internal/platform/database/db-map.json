@@ -2158,5 +2158,23 @@
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at"
   }
+ },
+ "mk_nhan_su": {
+  "table": "marketing_staff",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "ten": "staff_name",
+   "vi_tri": "position_key",
+   "nhom": "team_key",
+   "trang_thai": "status",
+   "het_thu_viec": "trial_end_date",
+   "ngay_nghi": "left_date",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
  }
 }

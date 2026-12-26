@@ -7551,6 +7551,146 @@ ALTER TABLE public.marketing_pages ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
 
 
 --
+-- Name: marketing_staff; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_staff (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    user_id uuid,
+    staff_name text NOT NULL,
+    position_key text,
+    team_key text,
+    status text DEFAULT 'work'::text NOT NULL,
+    trial_end_date date,
+    left_date date,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_marketing_staff_ads_team CHECK (((NOT (position_key IS DISTINCT FROM 'ads'::text)) = (NOT (team_key IS DISTINCT FROM 'ADS'::text)))),
+    CONSTRAINT ck_marketing_staff_left_date CHECK (((left_date IS NOT NULL) = (status = 'left'::text))),
+    CONSTRAINT ck_marketing_staff_position_key CHECK ((position_key <> ''::text)),
+    CONSTRAINT ck_marketing_staff_staff_name CHECK ((btrim(staff_name) <> ''::text)),
+    CONSTRAINT ck_marketing_staff_status CHECK ((status = ANY (ARRAY['work'::text, 'trial'::text, 'left'::text]))),
+    CONSTRAINT ck_marketing_staff_team_key CHECK ((team_key = ANY (ARRAY['BRANDS'::text, 'THAU'::text, 'ALL'::text, 'ADS'::text]))),
+    CONSTRAINT ck_marketing_staff_trial_end_date CHECK (((trial_end_date IS NULL) OR (status = 'trial'::text)))
+);
+
+
+--
+-- Name: TABLE marketing_staff; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_staff IS 'Marketing department staff of a company: position, team and working status. Independent from accounts status and HR records.';
+
+
+--
+-- Name: COLUMN marketing_staff.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.id IS 'Primary key (identity), also the display order of people without an account.';
+
+
+--
+-- Name: COLUMN marketing_staff.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.company_id IS 'Owner company (companies.id).';
+
+
+--
+-- Name: COLUMN marketing_staff.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.user_id IS 'Account of the person (users.id); NULL for people without an account or when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_staff.staff_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.staff_name IS 'Full name; for accounts it is a snapshot, the current name comes from users.';
+
+
+--
+-- Name: COLUMN marketing_staff.position_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.position_key IS 'Position key defined in code (content, media, ads, ctv, head...); NULL = not assigned yet.';
+
+
+--
+-- Name: COLUMN marketing_staff.team_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.team_key IS 'BRANDS, THAU, ALL (both teams) or ADS (only and always for position ads); NULL = not assigned yet.';
+
+
+--
+-- Name: COLUMN marketing_staff.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.status IS 'work, trial or left. Does not lock the account.';
+
+
+--
+-- Name: COLUMN marketing_staff.trial_end_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.trial_end_date IS 'Expected end of the trial period; only when status = trial, may be NULL.';
+
+
+--
+-- Name: COLUMN marketing_staff.left_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.left_date IS 'First day the person no longer works; required when status = left.';
+
+
+--
+-- Name: COLUMN marketing_staff.created_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.created_by IS 'users.id of the person who added the row; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_staff.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.created_at IS 'When the row was added.';
+
+
+--
+-- Name: COLUMN marketing_staff.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.updated_by IS 'users.id of the last editor; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_staff.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_staff.updated_at IS 'Last change, compared on save to detect concurrent edits.';
+
+
+--
+-- Name: marketing_staff_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_staff ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_staff_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: marketing_task_comments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15886,6 +16026,14 @@ ALTER TABLE ONLY public.marketing_pages
 
 
 --
+-- Name: marketing_staff pk_marketing_staff; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT pk_marketing_staff PRIMARY KEY (id);
+
+
+--
 -- Name: marketing_task_comments pk_marketing_task_comments; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16590,6 +16738,14 @@ ALTER TABLE ONLY public.marketing_pages
 
 
 --
+-- Name: marketing_staff uq_marketing_staff_company_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT uq_marketing_staff_company_id_user_id UNIQUE (company_id, user_id);
+
+
+--
 -- Name: marketing_task_members uq_marketing_task_members_task_id_member_role_user_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17258,6 +17414,27 @@ CREATE INDEX idx_lark_report_channels_company_id ON public.lark_report_channels 
 --
 
 CREATE INDEX idx_marketing_pages_created_by ON public.marketing_pages USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_staff_created_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_staff_created_by ON public.marketing_staff USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_staff_updated_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_staff_updated_by ON public.marketing_staff USING btree (updated_by);
+
+
+--
+-- Name: idx_marketing_staff_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_staff_user_id ON public.marketing_staff USING btree (user_id);
 
 
 --
@@ -18756,6 +18933,38 @@ ALTER TABLE ONLY public.marketing_pages
 
 ALTER TABLE ONLY public.marketing_pages
     ADD CONSTRAINT fk_marketing_pages_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_staff fk_marketing_staff_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT fk_marketing_staff_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_staff fk_marketing_staff_created_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT fk_marketing_staff_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_staff fk_marketing_staff_updated_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT fk_marketing_staff_updated_by FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_staff fk_marketing_staff_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_staff
+    ADD CONSTRAINT fk_marketing_staff_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --

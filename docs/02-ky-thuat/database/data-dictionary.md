@@ -1754,3 +1754,23 @@ Loại việc công ty tự thêm; ba loại có sẵn `post`, `video`, `long` n
 | `points` | `diem` | integer | không |  | CHECK | Conversion points of one task of this type, 0 to 1000. |  |
 | `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who added the type; NULL when the account was deleted. |  |
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the type was added. |  |
+
+## `marketing_staff` (`mk_nhan_su`)
+
+Nhân sự phòng Marketing đã xếp vị trí, team, trạng thái; tài khoản chưa xếp thì không có dòng. Có `company_id`, thuộc `TenantTables`. Migration 0115, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the display order of people without an account. |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Owner company (companies.id). |  |
+| `user_id` | `tai_khoan_id` | uuid | có |  | FK SET NULL, UNIQUE cùng company_id | Account of the person (users.id); NULL for people without an account or when the account was deleted. |  |
+| `staff_name` | `ten` | text | không |  | CHECK | Full name; for accounts it is a snapshot, the current name comes from users. | Dữ liệu cá nhân |
+| `position_key` | `vi_tri` | text | có |  | CHECK | Position key defined in code (content, media, ads, ctv, head...); NULL = not assigned yet. |  |
+| `team_key` | `nhom` | text | có |  | CHECK | BRANDS, THAU, ALL (both teams) or ADS (only and always for position ads); NULL = not assigned yet. |  |
+| `status` | `trang_thai` | text | không | 'work' | CHECK | work, trial or left. Does not lock the account. |  |
+| `trial_end_date` | `het_thu_viec` | date | có |  | CHECK | Expected end of the trial period; only when status = trial, may be NULL. |  |
+| `left_date` | `ngay_nghi` | date | có |  | CHECK | First day the person no longer works; required when status = left. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who added the row; NULL when the account was deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the row was added. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change, compared on save to detect concurrent edits. |  |

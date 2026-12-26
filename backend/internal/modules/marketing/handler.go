@@ -100,6 +100,24 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
+	staff := func(first ...rpc.GoField) []rpc.GoField {
+		return append(first,
+			rpc.GoField{Name: "position", In: "body", Desc: "Khoá vị trí (positions của GET /marketing/staff)"},
+			rpc.GoField{Name: "team", In: "body", Desc: "BRANDS / THAU / ALL; vị trí ads luôn là ADS"},
+			rpc.GoField{Name: "status", In: "body", Desc: "work / trial / left"},
+			rpc.GoField{Name: "trialEnd", In: "body", Desc: "Thử việc đến YYYY-MM-DD, chỉ khi trial"},
+			rpc.GoField{Name: "leftDate", In: "body", Desc: "Nghỉ từ YYYY-MM-DD, bắt buộc khi left"})
+	}
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktListStaff", Method: "GET", Path: "/marketing/staff", Perm: rpc.Login, Tag: tag,
+		Summary: "Nhân sự phòng Marketing: tài khoản đang hoạt động và người thêm tay -> {staff: [...], positions, canEdit}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddStaff", Method: "POST", Path: "/marketing/staff", Perm: rpc.Login, Tag: tag,
+		Summary: "Thêm người không có tài khoản; position, team bắt buộc -> nhân sự",
+		Fields:  staff(rpc.GoField{Name: "name", In: "body", Required: true, Desc: "Họ tên (tối đa 100 ký tự)"})})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditStaff", Method: "PATCH", Path: "/marketing/staff/:id", Perm: rpc.Login, Tag: tag,
+		Summary: "Đổi vị trí, team, trạng thái của người đã có dòng; chỉ đổi khoá được gửi -> nhân sự",
+		Fields:  staff(rpc.GoField{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; đã đổi sau đó -> 409"})})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAccountStaff", Method: "PUT", Path: "/marketing/staff/accounts/:userId", Perm: rpc.Login, Tag: tag,
+		Summary: "Xếp lần đầu cho tài khoản chưa có dòng (id null); đã có -> 409 -> nhân sự", Fields: staff()})
 }
 
 // RegisterRoutes: REST /api/v1/marketing, khớp từng GoRoute ở trên.
@@ -225,6 +243,37 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.GET("/members", func(c *gin.Context) {
 		r, err := s.Members(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.GET("/staff", func(c *gin.Context) {
+		r, err := s.ListStaff(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.POST("/staff", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.AddStaff(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.PATCH("/staff/:id", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.EditStaff(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.PUT("/staff/accounts/:userId", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetAccountStaff(c.Request.Context(), actor.FromGin(c), c.Param("userId"), b)
 		response.Result(c, r, err)
 	})
 }

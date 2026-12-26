@@ -13,9 +13,12 @@ import (
 )
 
 // Module / Tab: khoá phân quyền của tab Nhiệm vụ (backend/internal/modules/access/catalog.json). "create" = lead.
+// TabStaff: tab Nhân sự & thiết lập.
 const (
 	Module = "marketing"
 	Tab    = "tasks"
+
+	TabStaff = "staff"
 )
 
 const (
@@ -27,6 +30,7 @@ const (
 	tblEvent      = "mk_lich_su"         // marketing_task_events (bảng con): 1 dòng lịch sử
 	tblPage       = "mk_trang"           // marketing_pages (thuộc công ty)
 	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm
+	tblStaff      = "mk_nhan_su"         // marketing_staff (thuộc công ty)
 
 	roleDoer    = "doer"
 	roleContent = "content"
@@ -47,6 +51,7 @@ const (
 	maxEvents    = 200 // số dòng lịch sử trả kèm chi tiết việc
 	maxListName  = 60  // tên page, tên loại việc
 	maxPageCode  = 10
+	maxStaffName = 100
 	maxPoints    = 1000
 	dayFmt       = "2006-01-02"
 )
