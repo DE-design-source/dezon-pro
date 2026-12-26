@@ -13,6 +13,8 @@ import (
 )
 
 var (
+	errNotMine = apperr.Forbidden("Chỉ người được giao việc này mới thao tác được")
+
 	errNoTask = apperr.NotFound("Không tìm thấy việc")
 	errStale  = apperr.E(409, "Việc vừa được người khác thay đổi, xem lại rồi thử lại")
 )
@@ -26,10 +28,10 @@ func workable(status any) bool {
 	return false
 }
 
-// isMember: tài khoản uid là người làm hoặc người viết content của việc.
+// isMember: uid (tài khoản, hoặc "s:<mã nhân sự>" của người không có tài khoản) là người làm hoặc người viết content của việc.
 func isMember(people []*omap.Map, uid string) bool {
 	for _, p := range people {
-		if uid != "" && strings.EqualFold(jsval.Str(p.Val("tai_khoan_id")), uid) {
+		if uid != "" && strings.EqualFold(memberRef(p), uid) {
 			return true
 		}
 	}
@@ -46,7 +48,7 @@ func taskID(ctx context.Context, raw string) (float64, error) {
 }
 
 // GetTask: object việc như ListTasks + sessions (lượt bấm giờ, cũ trước), submissions (bản nộp, v1 trước, kèm review = kết quả duyệt),
-// canWork (a bấm giờ / nộp được), post (link bài đã đăng, null = chưa đăng), comments (trao đổi, cũ trước),
+// canWork (a bấm giờ / nộp được), canSubmit (a nộp được, kể cả nộp thay người không có tài khoản), post (link bài đã đăng, null = chưa đăng), comments (trao đổi, cũ trước),
 // history (lịch sử, mới trước).
 func (s *Service) GetTask(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
@@ -115,9 +117,17 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	if jsval.Str(row.Val("dang_luc")) != "" { // việc nhập từ Lark đã đăng mà không có link: url rỗng
 		post = omap.Of("url", jsval.Str(row.Val("link_bai")), "by", personOut(row.Val("nguoi_dang"), row.Val("ten_nguoi_dang"), users), "at", jsval.Str(row.Val("dang_luc")))
 	}
+	able := workable(row.Val("trang_thai"))
+	member := isMember(people, jsval.Str(a.UID))
+	submit := able && member
+	if able && !member && hasGuestDoer(people) {
+		if submit, err = s.canManage(ctx, a); err != nil {
+			return nil, err
+		}
+	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
-		Set("canWork", isMember(people, jsval.Str(a.UID)) && workable(row.Val("trang_thai"))).Set("post", post).
-		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)), nil
+		Set("canWork", able && member).Set("post", post).
+		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)).Set("canSubmit", submit), nil
 }
 
 // addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi
@@ -185,7 +195,7 @@ func (s *Service) work(ctx context.Context, a *actor.Actor, rawID string, fn fun
 		}
 		uid := jsval.Str(a.UID)
 		if !isMember(people, uid) {
-			return apperr.Forbidden("Chỉ người được giao việc này mới thao tác được")
+			return errNotMine
 		}
 		return fn(ctx, id, uid, task)
 	})

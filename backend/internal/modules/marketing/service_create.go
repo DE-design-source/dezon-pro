@@ -100,7 +100,7 @@ func parseFields(b *omap.Map, l *lists) (*omap.Map, error) {
 	return omap.Of("tieu_de", title, "trang", pg, "loai", ty, "han", deadline, "ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc), nil
 }
 
-// assigneeIDs: mảng id tài khoản -> bỏ trùng, giữ thứ tự; 1 đến 20 người.
+// assigneeIDs: mảng id tài khoản hoặc "s:<mã nhân sự>" (người không có tài khoản) -> bỏ trùng, giữ thứ tự; 1 đến 20 người.
 func assigneeIDs(v any) ([]string, error) {
 	arr, ok := v.([]any)
 	if !ok && !jsval.IsNullish(v) {
@@ -110,7 +110,7 @@ func assigneeIDs(v any) ([]string, error) {
 	seen := map[string]bool{}
 	for _, x := range arr {
 		id, ok := x.(string)
-		if !ok || !reUUID.MatchString(id) {
+		if !ok || !(reUUID.MatchString(id) || reGuest.MatchString(id)) {
 			return nil, apperr.BadRequest(msgBadAssignee)
 		}
 		if id = strings.ToLower(id); !seen[id] {
@@ -158,13 +158,17 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 			return err
 		}
 		users := byID(us)
+		staff, err := s.staffFor(ctx, in.assignees)
+		if err != nil {
+			return err
+		}
 		people := make([]*omap.Map, 0, len(in.assignees)+1)
 		add := func(id, role, msg string) error {
-			u := users[id]
-			if u == nil || !assignable(u) {
+			p := s.newMember(users, staff, id, role)
+			if p == nil {
 				return apperr.BadRequest(msg)
 			}
-			people = append(people, omap.Of("tai_khoan_id", id, "ten", displayName(u), "vai_tro", role))
+			people = append(people, p)
 			return nil
 		}
 		if body == nil || !body.Has("contentBy") { // không gửi khoá = gắn theo team của page; null = không cần

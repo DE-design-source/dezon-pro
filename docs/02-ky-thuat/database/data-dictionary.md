@@ -1661,7 +1661,8 @@ Người làm và người viết content của việc. **Bảng con** của `ma
 |---|---|---|---|---|---|---|---|
 | `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
 | `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); deleting the task deletes its members. |  |
-| `user_id` | `tai_khoan_id` | uuid | có |  | FK SET NULL | Assigned account (users.id); NULL when the account was deleted. |  |
+| `user_id` | `tai_khoan_id` | uuid | có |  | FK SET NULL, CHECK không cùng staff_id | Assigned account (users.id); NULL for people without an account (see staff_id) or when the account was deleted. |  |
+| `staff_id` | `nhan_su_id` | bigint | có |  | FK SET NULL, CHECK không cùng user_id | Staff row (marketing_staff.id) of a person without an account; NULL for accounts and for old rows whose name matched nobody. | Migration 0123 |
 | `user_name` | `ten` | text | không |  | CHECK | Display name snapshot at assignment time, kept after the account is deleted. |  |
 | `member_role` | `vai_tro` | text | không |  | CHECK | doer = does the task / content = writes the caption (at most one per task). The same account may have both. |  |
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the person was assigned. |  |

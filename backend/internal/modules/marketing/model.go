@@ -140,6 +140,9 @@ func taskOut(r *omap.Map, people []*omap.Map, users map[string]*omap.Map) *omap.
 	var content any
 	for _, p := range people {
 		m := personOut(p.Val("tai_khoan_id"), p.Val("ten"), users)
+		if ref := guestRef(p); ref != "" {
+			m.Set("id", ref)
+		}
 		if jsval.Str(p.Val("vai_tro")) == roleContent {
 			content = m
 		} else {

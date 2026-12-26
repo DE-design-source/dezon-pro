@@ -109,7 +109,8 @@ func submitItems(v any) ([]any, error) {
 }
 
 // SubmitTask: nộp 1 bản sản phẩm -> việc sang Chờ duyệt, mọi lượt giờ đang chạy của việc đóng lại. Việc không còn nộp được hoặc đã có
-// bản mới hơn bản người gửi đang thấy -> 409, không ghi gì.
+// bản mới hơn bản người gửi đang thấy -> 409, không ghi gì. Người gửi là người của việc; việc có người làm không có tài khoản thì Head
+// nộp thay được, bản nộp ghi tên Head.
 func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -118,7 +119,22 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 	if err != nil {
 		return nil, err
 	}
-	return s.work(ctx, a, rawID, func(ctx context.Context, id float64, uid string, task *omap.Map) error {
+	return s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+		people, err := s.repo.People(ctx, []any{task.Val("id")})
+		if err != nil {
+			return err
+		}
+		if !isMember(people, jsval.Str(a.UID)) {
+			instead := false
+			if hasGuestDoer(people) {
+				if instead, err = s.canManage(ctx, a); err != nil {
+					return err
+				}
+			}
+			if !instead {
+				return errNotMine
+			}
+		}
 		subs, err := s.repo.Submissions(ctx, id)
 		if err != nil {
 			return err
@@ -138,7 +154,7 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 			return err
 		}
 		if err := s.repo.InsertSubmission(ctx, omap.Of("cong_viec_id", task.Val("id"), "ban", in.last+1, "noi_dung", in.caption,
-			"ghi_chu", in.note, "tep", in.items, "nguoi_nop", uid, "ten_nguoi_nop", name, "ngay_nop", at)); err != nil {
+			"ghi_chu", in.note, "tep", in.items, "nguoi_nop", actorID(a), "ten_nguoi_nop", name, "ngay_nop", at)); err != nil {
 			return err
 		}
 		if err := s.repo.UpdateTask(ctx, id, omap.Of("trang_thai", "review", "cap_nhat", at)); err != nil {

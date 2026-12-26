@@ -3,7 +3,6 @@ package marketing
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -116,8 +115,8 @@ func merged(task, body *omap.Map) *omap.Map {
 }
 
 // editPeople: đổi người làm / người viết content khi body có khoá tương ứng. Người đang có trong việc thì giữ được dù đã khoá hay đổi phòng;
-// người mới phải giao được. Dòng của tài khoản đã xoá (không còn mã) giữ nguyên ở người làm. Ai rời hẳn việc thì đồng hồ ở việc này dừng.
-// -> mã tài khoản trước đó chưa có trong việc.
+// người mới phải giao được. Người không có tài khoản: "s:<mã nhân sự>". Dòng của tài khoản đã xoá (không còn mã) giữ nguyên ở người làm. Ai rời hẳn việc thì đồng hồ ở việc này dừng.
+// -> mã người trước đó chưa có trong việc.
 func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *omap.Map) ([]string, error) {
 	want := map[string][]string{}
 	if body.Has("assignees") {
@@ -149,12 +148,16 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 		return nil, err
 	}
 	users := byID(us)
+	staff, err := s.staffFor(ctx, slices.DeleteFunc(slices.Clone(want[roleDoer]), func(id string) bool { return isMember(people, id) }))
+	if err != nil {
+		return nil, err
+	}
 	var gone []any
 	left := map[string]bool{}  // tài khoản có dòng bị bỏ
 	stays := map[string]bool{} // tài khoản còn trong việc
 	have := map[string]bool{}
 	for _, p := range people {
-		uid, role := strings.ToLower(jsval.Str(p.Val("tai_khoan_id"))), jsval.Str(p.Val("vai_tro"))
+		uid, role := memberRef(p), jsval.Str(p.Val("vai_tro"))
 		ids, change := want[role]
 		if !change || slices.Contains(ids, uid) || (uid == "" && role == roleDoer) {
 			have[role+uid], stays[uid] = true, true
@@ -171,14 +174,14 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 			if have[r.role+uid] {
 				continue
 			}
-			u := users[uid]
-			if u == nil || !assignable(u) {
+			p := s.newMember(users, staff, uid, r.role)
+			if p == nil {
 				return nil, apperr.BadRequest(r.msg)
 			}
 			if !isMember(people, uid) {
 				added = append(added, uid)
 			}
-			add = append(add, omap.Of("cong_viec_id", rowID, "tai_khoan_id", uid, "ten", displayName(u), "vai_tro", r.role))
+			add = append(add, p.Set("cong_viec_id", rowID))
 		}
 	}
 	if len(gone) > 0 {
@@ -199,7 +202,7 @@ func (s *Service) editPeople(ctx context.Context, id float64, rowID any, body *o
 	}
 	at := s.nowISO()
 	for uid := range left {
-		if uid != "" && !stays[uid] {
+		if uid != "" && !reGuest.MatchString(uid) && !stays[uid] {
 			if err := s.repo.EndRunningIn(ctx, id, uid, at); err != nil {
 				return nil, err
 			}

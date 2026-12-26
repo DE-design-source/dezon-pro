@@ -2052,6 +2052,7 @@
    "id": "id",
    "cong_viec_id": "task_id",
    "tai_khoan_id": "user_id",
+   "nhan_su_id": "staff_id",
    "ten": "user_name",
    "vai_tro": "member_role",
    "ngay_tao": "created_at"

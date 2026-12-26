@@ -3,6 +3,8 @@
 import { PAL, ST, addD, dm, monday, parseDate, todayDate, ymd } from './mktEngine'
 
 export const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+/* Người không có tài khoản (cộng tác viên): mã 's:…' */
+export const isGuest = p => String(p.id || '').startsWith('s:')
 const keyOf = p => p.id || 'x:' + p.name
 const FINISHED = ['approved', 'posted']
 

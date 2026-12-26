@@ -31,7 +31,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
   const loadPeople = signal => {
     setPeople({ status: 'loading', list: [], error: '' })
     listMktMembers(signal).then(
-      list => setPeople({ status: 'ready', list, error: '' }),
+      ({ members, ctvs }) => setPeople({ status: 'ready', list: [...members, ...ctvs], error: '' }),
       e => { if (!isAbort(e)) setPeople({ status: 'error', list: [], error: e.message }) },
     )
   }
@@ -166,7 +166,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
             Người thực hiện
             <select value={who} onChange={e => set({ who: e.target.value })}>
               {people.status === 'loading' && <option value="">Đang tải…</option>}
-              {people.list.map(p => <option key={p.id} value={p.id}>{p.name}{posOf(p.username) ? ` · ${posOf(p.username)}` : ''}</option>)}
+              {people.list.map(p => <option key={p.id} value={p.id}>{p.name}{p.ctv ? ' · CTV' : posOf(p.username) ? ` · ${posOf(p.username)}` : ''}</option>)}
             </select>
             {noPeople && <span className="mk-small mk-muted">Chưa có tài khoản phòng Marketing. Đặt phòng ban Marketing cho tài khoản ở Cài đặt, Công ty.</span>}
           </label>

@@ -72,7 +72,7 @@ function Draft({ detail, hasCap, onAct, onDirty }) {
   }
   const addFiles = files => {
     const list = [...(files || [])]
-    if (!list.length || !detail.canWork || sendRef.current) return
+    if (!list.length || !detail.canSubmit || sendRef.current) return
     if (items.length + list.length > MAX_ITEMS) { setErr(`Mỗi bản tối đa ${MAX_ITEMS} file, link`); return }
     setErr('')
     setNeed(false)
@@ -132,7 +132,7 @@ function Draft({ detail, hasCap, onAct, onDirty }) {
   })
 
   const send = () => {
-    if (sendRef.current || uploading || !detail.canWork) return
+    if (sendRef.current || uploading || !detail.canSubmit) return
     if (items.some(x => x.error)) { setErr('Bỏ các file lỗi rồi nộp lại'); return }
     const u = link.trim()
     if (u && !isLink(u)) { setErr('Link phải bắt đầu bằng http:// hoặc https://'); return }
@@ -150,7 +150,7 @@ function Draft({ detail, hasCap, onAct, onDirty }) {
   }
 
   // người khác vừa nộp / việc vừa đổi trạng thái: còn đang soạn dở thì giữ lại cho người dùng, chỉ khoá nút
-  if (!detail.canWork && !dirty) return null
+  if (!detail.canSubmit && !dirty) return null
   return (
     <div className="mk-ver draft">
       <div className="mk-row mk-small">
@@ -192,12 +192,12 @@ function Draft({ detail, hasCap, onAct, onDirty }) {
           type="text" maxLength={1000} placeholder="Ghi chú cho Head MKT (không bắt buộc)" aria-label="Ghi chú cho Head MKT" style={{ flex: '1 1 200px' }}
           value={note} disabled={sending} onChange={e => setNote(e.target.value)}
         />
-        <button type="button" className="mk-btn ok" disabled={sending || uploading || !detail.canWork} onClick={send}>
+        <button type="button" className="mk-btn ok" disabled={sending || uploading || !detail.canSubmit} onClick={send}>
           {sending ? 'Đang nộp…' : uploading ? 'Đang tải file…' : '✓ Hoàn thành & gửi duyệt'}
         </button>
       </div>
       {err && <p className="mk-small mk-late" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}
-      {!detail.canWork && !sending && (
+      {!detail.canSubmit && !sending && (
         <p className="mk-small mk-late" role="status" style={{ margin: '8px 0 0' }}>
           Việc đang ở {ST[detail.status] || detail.status}, chưa nộp thêm được. Nội dung bạn đang soạn vẫn còn ở đây.
         </p>
@@ -210,7 +210,7 @@ export default function MktSubmit({ detail, onAct, onDirty }) {
   const subs = detail.submissions
   const [dirty, setDirty] = useState(false)
   const report = v => { setDirty(v); onDirty(v) }
-  if (!subs.length && !detail.canWork && !dirty) return null
+  if (!subs.length && !detail.canSubmit && !dirty) return null
   return (
     <div className="mk-box mk-prod">
       <h3>Sản phẩm gửi duyệt{subs.length ? ` · ${subs.length} bản` : ''}</h3>

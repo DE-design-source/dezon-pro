@@ -8476,7 +8476,9 @@ CREATE TABLE public.marketing_task_members (
     user_name text NOT NULL,
     member_role text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    staff_id bigint,
     CONSTRAINT ck_marketing_task_members_member_role CHECK ((member_role = ANY (ARRAY['doer'::text, 'content'::text]))),
+    CONSTRAINT ck_marketing_task_members_one_person CHECK (((user_id IS NULL) OR (staff_id IS NULL))),
     CONSTRAINT ck_marketing_task_members_user_name CHECK ((user_name <> ''::text))
 );
 
@@ -8506,7 +8508,7 @@ COMMENT ON COLUMN public.marketing_task_members.task_id IS 'Parent task (marketi
 -- Name: COLUMN marketing_task_members.user_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.marketing_task_members.user_id IS 'Assigned account (users.id); NULL when the account was deleted.';
+COMMENT ON COLUMN public.marketing_task_members.user_id IS 'Assigned account (users.id); NULL for people without an account (see staff_id) or when the account was deleted.';
 
 
 --
@@ -8528,6 +8530,13 @@ COMMENT ON COLUMN public.marketing_task_members.member_role IS 'doer = does the 
 --
 
 COMMENT ON COLUMN public.marketing_task_members.created_at IS 'When the person was assigned.';
+
+
+--
+-- Name: COLUMN marketing_task_members.staff_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_members.staff_id IS 'Staff row (marketing_staff.id) of a person without an account; NULL for accounts and for old rows whose name matched nobody.';
 
 
 --
@@ -18330,6 +18339,13 @@ CREATE INDEX idx_marketing_task_events_task_id_id ON public.marketing_task_event
 
 
 --
+-- Name: idx_marketing_task_members_staff_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_members_staff_id ON public.marketing_task_members USING btree (staff_id);
+
+
+--
 -- Name: idx_marketing_task_members_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -19978,6 +19994,14 @@ ALTER TABLE ONLY public.marketing_task_events
 
 ALTER TABLE ONLY public.marketing_task_events
     ADD CONSTRAINT fk_marketing_task_events_task_id FOREIGN KEY (task_id) REFERENCES public.marketing_tasks(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_task_members fk_marketing_task_members_staff_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_members
+    ADD CONSTRAINT fk_marketing_task_members_staff_id FOREIGN KEY (staff_id) REFERENCES public.marketing_staff(id) ON DELETE SET NULL;
 
 
 --

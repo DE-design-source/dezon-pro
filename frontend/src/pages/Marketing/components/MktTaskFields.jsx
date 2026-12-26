@@ -7,7 +7,7 @@ import { Avatar } from './MktCommon'
 /* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
 const withCurrent = (members, current) => [...members, ...current.filter(p => p && p.id && !members.some(m => m.id === p.id))]
 
-/* locked: chỉ xem; people = {list, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
+/* locked: chỉ xem; people = {list: tài khoản, ctvs: cộng tác viên không có tài khoản, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
 export default function MktTaskFields({ task, edit, locked, pages, types, pointsOf, people, onLoadPeople, onSoon }) {
   const { val, save, type, commit } = edit
   const who = val('assignees')
@@ -32,10 +32,10 @@ export default function MktTaskFields({ task, edit, locked, pages, types, points
       </select>
       <span>Người thực hiện</span>
       <div className="mk-chips">
-        {withCurrent(people.list, task.assignees).map(p => (
+        {withCurrent([...people.list, ...people.ctvs], task.assignees).map(p => (
           <label key={p.id}>
             <input type="checkbox" checked={who.includes(p.id)} onChange={e => toggle(p.id, e.target.checked)} />
-            {p.name}
+            {p.name}{p.ctv && ' · CTV'}
           </label>
         ))}
         {task.assignees.filter(p => !p.id).map(p => <label key={p.name}><input type="checkbox" checked disabled readOnly />{p.name}</label>)}

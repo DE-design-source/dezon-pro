@@ -93,9 +93,9 @@ func withRole(people []*omap.Map, role string) []*omap.Map {
 	return out
 }
 
-// samePerson: hai dòng người là một tài khoản; tài khoản đã xoá (không còn mã) thì xét theo tên đã lưu.
+// samePerson: hai dòng người là một tài khoản hoặc một người không có tài khoản; không còn mã thì xét theo tên đã lưu.
 func samePerson(p, q *omap.Map) bool {
-	a, b := jsval.Str(p.Val("tai_khoan_id")), jsval.Str(q.Val("tai_khoan_id"))
+	a, b := memberRef(p), memberRef(q)
 	return a == b && (a != "" || jsval.Str(p.Val("ten")) == jsval.Str(q.Val("ten")))
 }
 

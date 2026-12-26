@@ -207,22 +207,32 @@ func byID(us []*omap.Map) map[string]*omap.Map {
 	return out
 }
 
-// Members: {members: [{id, username, name}]} - tài khoản giao việc được: đang hoạt động, cùng công ty, phòng Marketing. Ai xem được tab.
+// Members: {members: [{id, username, name}], ctvs: [{id: "s:<mã nhân sự>", name}]} - người giao việc được, ai xem được tab: tài khoản đang
+// hoạt động, cùng công ty, phòng Marketing; cộng tác viên không có tài khoản. Cộng tác viên đã nghỉ thì không có.
 func (s *Service) Members(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
 	}
-	out := []any{}
+	out, ctvs := []any{}, []any{}
 	if scoped(ctx) {
 		us, err := s.repo.Users(ctx, true)
 		if err != nil {
 			return nil, err
 		}
+		staff, err := s.repo.Staff(ctx)
+		if err != nil {
+			return nil, err
+		}
 		for _, u := range us {
-			if assignable(u) {
+			if assignable(u) && !s.goneCtv(staff, jsval.Str(u.Val("id"))) {
 				out = append(out, memberOut(u))
 			}
 		}
+		for _, r := range staff {
+			if s.freeCtv(r) {
+				ctvs = append(ctvs, omap.Of("id", guestID(r.Val("id")), "name", jsval.Str(r.Val("ten"))))
+			}
+		}
 	}
-	return omap.Of("members", out), nil
+	return omap.Of("members", out, "ctvs", ctvs), nil
 }

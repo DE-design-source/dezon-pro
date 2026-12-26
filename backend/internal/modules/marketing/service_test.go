@@ -120,7 +120,7 @@ func TestDanhSachNguoiGiaoViec(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"members":[{"id":"` + uidHead + `","username":"head","name":"Lê Head"},{"id":"` + uidMy +
-		`","username":"my","name":"Trần My"},{"id":"` + uidVu + `","username":"vu","name":"vu"}]}`
+		`","username":"my","name":"Trần My"},{"id":"` + uidVu + `","username":"vu","name":"vu"}],"ctvs":[]}`
 	if got := str(t, r); got != want {
 		t.Errorf("người: %s", got)
 	}

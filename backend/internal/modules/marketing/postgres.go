@@ -13,7 +13,7 @@ import (
 const (
 	taskCols = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat," +
 		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc,hoan_thanh_luc"
-	peopleCols  = "id,cong_viec_id,tai_khoan_id,ten,vai_tro"
+	peopleCols  = "id,cong_viec_id,tai_khoan_id,nhan_su_id,ten,vai_tro"
 	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
 		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"

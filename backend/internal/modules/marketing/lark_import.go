@@ -168,8 +168,11 @@ func larkRows(d *larkData, team func(page string) string) ([]larkRow, error) {
 	return out, nil
 }
 
-// larkPerson: 1 người trong công ty, uid rỗng = không có tài khoản.
-type larkPerson struct{ uid, username, name string }
+// larkPerson: 1 người trong công ty, uid rỗng = không có tài khoản, staff = mã dòng nhân sự.
+type larkPerson struct {
+	uid, username, name string
+	staff               any
+}
 
 // matchPeople: khoá trong file -> người trong công ty. mapping = chỉ định tay {khoá: tên đăng nhập}. Thiếu, trùng tên, hoặc hai khoá trỏ
 // cùng một người -> lỗi kể hết.
@@ -336,7 +339,7 @@ func (s *Service) larkCandidates(ctx context.Context) ([]larkPerson, error) {
 	}
 	out := []larkPerson{}
 	for _, u := range us {
-		out = append(out, larkPerson{strings.ToLower(jsval.Str(u.Val("id"))), jsval.Str(u.Val("username")), displayName(u)})
+		out = append(out, larkPerson{uid: strings.ToLower(jsval.Str(u.Val("id"))), username: jsval.Str(u.Val("username")), name: displayName(u)})
 	}
 	staff, err := s.repo.Staff(ctx)
 	if err != nil {
@@ -344,7 +347,7 @@ func (s *Service) larkCandidates(ctx context.Context) ([]larkPerson, error) {
 	}
 	for _, r := range staff {
 		if jsval.Str(r.Val("tai_khoan_id")) == "" {
-			out = append(out, larkPerson{name: jsval.Str(r.Val("ten"))})
+			out = append(out, larkPerson{name: jsval.Str(r.Val("ten")), staff: r.Val("id")})
 		}
 	}
 	return out, nil
@@ -377,7 +380,7 @@ func (s *Service) insertLark(ctx context.Context, r larkRow, who map[string]lark
 	people := []*omap.Map{}
 	add := func(key, role string) {
 		p := who[key]
-		people = append(people, omap.Of("cong_viec_id", id, "tai_khoan_id", uid(p), "ten", p.name, "vai_tro", role))
+		people = append(people, omap.Of("cong_viec_id", id, "tai_khoan_id", uid(p), "nhan_su_id", p.staff, "ten", p.name, "vai_tro", role))
 	}
 	for _, k := range r.doers {
 		add(k, roleDoer)

@@ -123,6 +123,7 @@ type perfData struct {
 	staff, users                                           []*omap.Map
 	lists                                                  *lists
 	targets                                                targets
+	named                                                  map[string]string // xem nameKeys
 }
 
 // job: 1 việc hoàn thành, đã tính sẵn phần dùng chung cho cả phòng và từng người.
@@ -133,6 +134,44 @@ type job struct {
 	clean      bool // không có bản nộp nào bị trả lại
 	stars      float64
 	people     map[string]string // khoá người (personKey) -> tên đã lưu
+}
+
+// keyOf: khoá của dòng người hoặc lượt giờ: tài khoản, mã nhân sự của người không có tài khoản, còn lại (việc cũ, giờ làm chỉ lưu tên) thì
+// theo tên, trỏ về người thêm tay cùng tên nếu có.
+func (d *perfData) keyOf(x *omap.Map) string {
+	if ref := guestRef(x); ref != "" {
+		return ref
+	}
+	k := personKey(x.Val("tai_khoan_id"), x.Val("ten"))
+	if g := d.named[k]; g != "" {
+		return g
+	}
+	return k
+}
+
+// nameKeys: tên -> người thêm tay mang tên đó; trùng tên thì người đứng trước còn có dòng trong bảng ở kỳ p.
+func (d *perfData) nameKeys(p period) {
+	d.named = map[string]string{}
+	has := map[string]bool{}
+	for _, r := range d.staff {
+		if jsval.Str(r.Val("tai_khoan_id")) != "" {
+			continue
+		}
+		k, shown := personKey(nil, r.Val("ten")), inRoster(r, p)
+		if d.named[k] == "" || (shown && !has[k]) {
+			d.named[k] = guestID(r.Val("id"))
+		}
+		has[k] = has[k] || shown
+	}
+}
+
+// inRoster: nhóm của vị trí có trong bảng Theo nhân sự và chưa nghỉ từ đầu kỳ p.
+func inRoster(r *omap.Map, p period) bool {
+	_, role := roleOf(jsval.Str(r.Val("vi_tri")))
+	if role != "" && role != "content" && role != "prod" {
+		return false
+	}
+	return jsval.Str(r.Val("trang_thai")) != stLeft || jsval.Str(r.Val("ngay_nghi")) > p.first()
 }
 
 // personKey: tài khoản theo mã, người không có tài khoản theo tên.
@@ -169,7 +208,7 @@ func (d *perfData) jobs() ([]*job, error) {
 	}
 	for _, p := range d.people {
 		if j := of[jsval.Str(p.Val("cong_viec_id"))]; j != nil {
-			j.people[personKey(p.Val("tai_khoan_id"), p.Val("ten"))] = jsval.Str(p.Val("ten"))
+			j.people[d.keyOf(p)] = jsval.Str(p.Val("ten"))
 		}
 	}
 	for _, x := range d.subs { // v1 trước: sao còn lại là của bản mới nhất
@@ -235,7 +274,7 @@ func (d *perfData) perPerson(jobs []*job) (map[string]*tally, map[string]string,
 		if err != nil {
 			return nil, nil, err
 		}
-		of(personKey(x.Val("tai_khoan_id"), x.Val("ten")), jsval.Str(x.Val("ten"))).hours += math.Max(0, to.Sub(from).Hours())
+		of(d.keyOf(x), jsval.Str(x.Val("ten"))).hours += math.Max(0, to.Sub(from).Hours())
 	}
 	return sums, names, nil
 }
@@ -256,10 +295,9 @@ func roleOf(pos string) (name, role string) {
 }
 
 // roster: ai có dòng trong bảng ở kỳ p - nhóm Content, Media và tài khoản phòng Marketing chưa xếp vị trí, trừ người đã nghỉ từ ngày đầu kỳ
-// trở về trước; cộng người có việc hoặc giờ làm trong kỳ (extra) mà tài khoản đã khoá, chuyển phòng hoặc không còn. Người không có tài khoản
-// trùng tên: mỗi người một dòng, việc chỉ lưu tên nên tính hết cho người đủ điều kiện đứng trước.
+// trở về trước; cộng người có việc hoặc giờ làm trong kỳ (extra) mà tài khoản đã khoá, chuyển phòng hoặc không còn.
 func (d *perfData) roster(p period, extra map[string]string) []person {
-	users, saved := map[string]*omap.Map{}, map[string]*omap.Map{}
+	users, saved := map[string]*omap.Map{}, map[string]*omap.Map{} // theo personKey
 	for _, u := range d.users {
 		users[personKey(u.Val("id"), nil)] = u
 	}
@@ -268,7 +306,7 @@ func (d *perfData) roster(p period, extra map[string]string) []person {
 			saved[personKey(r.Val("tai_khoan_id"), nil)] = r
 		}
 	}
-	out, seen, taken := []person{}, map[string]bool{}, map[string]bool{}
+	out, seen := []person{}, map[string]bool{}
 	add := func(key, name string, r *omap.Map) {
 		seen[key] = true
 		x := person{key: key, name: name, status: stWork}
@@ -276,19 +314,12 @@ func (d *perfData) roster(p period, extra map[string]string) []person {
 			x.uid, x.username, x.name = jsval.Str(u.Val("id")), jsval.Str(u.Val("username")), displayName(u)
 		}
 		if r != nil {
-			pos, role := roleOf(jsval.Str(r.Val("vi_tri")))
-			if role != "" && role != "content" && role != "prod" {
+			if !inRoster(r, p) {
 				return
 			}
-			x.position, x.status = pos, jsval.Str(r.Val("trang_thai"))
-			if x.status == stLeft && jsval.Str(r.Val("ngay_nghi")) <= p.first() {
-				return
-			}
+			x.position, _ = roleOf(jsval.Str(r.Val("vi_tri")))
+			x.status = jsval.Str(r.Val("trang_thai"))
 		}
-		if taken[key] {
-			x.key = "" // không có số riêng
-		}
-		taken[key] = true
 		out = append(out, x)
 	}
 	for _, u := range d.users {
@@ -298,8 +329,7 @@ func (d *perfData) roster(p period, extra map[string]string) []person {
 	}
 	for _, r := range d.staff {
 		if jsval.Str(r.Val("tai_khoan_id")) == "" {
-			name := jsval.Str(r.Val("ten"))
-			add(personKey(nil, name), name, r)
+			add(guestID(r.Val("id")), jsval.Str(r.Val("ten")), r)
 		}
 	}
 	for _, k := range sortedKeys(extra) {

@@ -27,9 +27,11 @@ export const listMktAccounts = ({ admin, ctId } = {}) => request('GET', '/it/sta
 /* Việc Marketing (module marketing của máy chủ, tab Nhiệm vụ): mọi việc của công ty -> {tasks, pages, types, canCreate, running};
    canCreate = head (chỉ head tạo việc, máy chủ kiểm lại), running = việc tôi đang bấm giờ. */
 export const listMktTasks = signal => request('GET', '/marketing/tasks', { signal })
-export const listMktMembers = signal => request('GET', '/marketing/members', { signal }).then(r => r.members || [])
+/* Người giao việc được -> {members: tài khoản [{id, username, name}], ctvs: cộng tác viên không có tài khoản, cùng dạng, id 's:…', username rỗng} */
+export const listMktMembers = signal => request('GET', '/marketing/members', { signal })
+  .then(r => ({ members: r.members || [], ctvs: (r.ctvs || []).map(c => ({ ...c, username: '', ctv: true })) }))
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
-/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
+/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, canSubmit (gồm Head nộp thay CTV không có tài khoản), post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
    head: approve ({lastVersion, stars}) / return ({lastVersion, reason}) / status ({status, updatedAt} + stars / reason / url theo trạng thái mới), head hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* Head xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */

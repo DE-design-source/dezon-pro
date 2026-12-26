@@ -13,8 +13,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Nối người thêm tay với tài khoản: việc và giờ làm đứng tên người đó chuyển sang tài khoản, hai dòng nhân sự còn một. Việc chỉ lưu tên của
-// người không có tài khoản nên khớp theo tên (tài khoản đã xoá trùng tên cũng được chuyển theo). Không hoàn tác được.
+// Nối người thêm tay với tài khoản: việc và giờ làm đứng tên người đó chuyển sang tài khoản, hai dòng nhân sự còn một. Việc khớp theo mã nhân
+// sự; việc cũ chưa có mã và giờ làm chỉ lưu tên nên khớp theo tên (tài khoản đã xoá trùng tên cũng được chuyển theo). Không hoàn tác được.
 
 var errSameName = apperr.E(409, "Có hai người thêm tay cùng tên, không biết việc nào của ai")
 
@@ -68,12 +68,13 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 		}
 		old := jsval.Str(cur.Val("ten"))
 		var saved *omap.Map // dòng đã có của tài khoản
+		twin := false       // có người thêm tay khác cùng tên
 		for _, r := range staff {
 			switch owner := jsval.Str(r.Val("tai_khoan_id")); {
 			case strings.EqualFold(owner, uid):
 				saved = r
 			case owner == "" && jsval.ToNumber(r.Val("id")) != id && foldSrc(jsval.Str(r.Val("ten"))) == foldSrc(old):
-				return errSameName
+				twin = true
 			}
 		}
 		pay, err := s.repo.SalariesOf(ctx, id)
@@ -91,7 +92,7 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 				return errLinkPay
 			}
 		}
-		if moved, err = s.moveWork(ctx, a, old, uid, displayName(u)); err != nil {
+		if moved, err = s.moveWork(ctx, a, id, old, twin, uid, displayName(u)); err != nil {
 			return err
 		}
 		if saved != nil {
@@ -122,11 +123,13 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 	return omap.Of("tasks", moved), nil
 }
 
-// moveWork: chuyển dòng người và giờ làm không có tài khoản đứng tên old sang tài khoản uid -> số việc đã đổi.
-func (s *Service) moveWork(ctx context.Context, a *actor.Actor, old, uid, name string) (int, error) {
-	mine := func(x *omap.Map) bool {
-		return jsval.Str(x.Val("tai_khoan_id")) == "" && foldSrc(jsval.Str(x.Val("ten"))) == foldSrc(old)
+// moveWork: chuyển dòng người và giờ làm của người thêm tay (mã dòng id, tên old) sang tài khoản uid -> số việc đã đổi. twin = còn người
+// thêm tay khác cùng tên: gặp dòng chỉ có tên thì không biết của ai -> 409.
+func (s *Service) moveWork(ctx context.Context, a *actor.Actor, id float64, old string, twin bool, uid, name string) (int, error) {
+	byName := func(x *omap.Map) bool {
+		return memberRef(x) == "" && foldSrc(jsval.Str(x.Val("ten"))) == foldSrc(old)
 	}
+	mine := func(x *omap.Map) bool { return memberRef(x) == guestID(id) || byName(x) }
 	people, err := s.repo.UnlinkedPeople(ctx)
 	if err != nil {
 		return 0, err
@@ -137,6 +140,9 @@ func (s *Service) moveWork(ctx context.Context, a *actor.Actor, old, uid, name s
 	}
 	tasks := map[float64]any{} // mã việc -> giá trị gốc
 	for _, x := range slices.Concat(people, sessions) {
+		if twin && byName(x) {
+			return 0, errSameName
+		}
 		if mine(x) {
 			tasks[jsval.ToNumber(x.Val("cong_viec_id"))] = x.Val("cong_viec_id")
 		}
@@ -163,6 +169,7 @@ func (s *Service) moveWork(ctx context.Context, a *actor.Actor, old, uid, name s
 		}
 	}
 	patch := omap.Of("tai_khoan_id", uid, "ten", name)
+	person := patch.Clone().Set("nhan_su_id", nil)
 	var drop []any
 	for _, p := range all {
 		if !mine(p) {
@@ -174,7 +181,7 @@ func (s *Service) moveWork(ctx context.Context, a *actor.Actor, old, uid, name s
 			continue
 		}
 		has[key] = true
-		if err := s.repo.UpdatePerson(ctx, p.Val("id"), patch); err != nil {
+		if err := s.repo.UpdatePerson(ctx, p.Val("id"), person); err != nil {
 			return 0, err
 		}
 	}

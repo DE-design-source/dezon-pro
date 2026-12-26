@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
 import { FLOW, ST, TEAMN } from '../lib/mktEngine'
-import { avatarOf, bd, isMine, starsOf } from '../lib/taskModel'
+import { avatarOf, bd, isMine, starsOf, isGuest } from '../lib/taskModel'
 import { useTaskEdit } from '../lib/useTaskEdit'
 import MktSubmit from './MktSubmit'
 import { ChatBox, CostBox, HistoryBox, PostButtons, ResultBox, ReviewButtons } from './MktTaskExtras'
@@ -43,10 +43,10 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
   const onlyContent = !!task.contentBy && String(task.contentBy.username).toLowerCase() === username
     && !task.assignees.some(p => String(p.username).toLowerCase() === username)
 
-  const [people, setPeople] = useState({ list: [], error: '' })
+  const [people, setPeople] = useState({ list: [], ctvs: [], error: '' })
   const loadPeople = signal => listMktMembers(signal).then(
-    list => setPeople({ list, error: '' }),
-    e => { if (!isAbort(e)) setPeople({ list: [], error: e.message || 'lỗi không rõ' }) },
+    ({ members, ctvs }) => setPeople({ list: members, ctvs, error: '' }),
+    e => { if (!isAbort(e)) setPeople({ list: [], ctvs: [], error: e.message || 'lỗi không rõ' }) },
   )
   useEffect(() => {
     const ctl = new AbortController()
@@ -97,11 +97,11 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
       else onSay(`${task.title}: ${msg}`)
     }).finally(() => { sending.current = false; setChatBusy(false) })
   }
-  /* Gợi ý: phòng Marketing + người của việc + người giao, trừ mình. Họ tên cũng là họ tên hoặc tên đăng nhập của người khác thì điền
+  /* Gợi ý: phòng Marketing + người của việc + người giao, trừ mình và người không có tài khoản. Họ tên cũng là họ tên hoặc tên đăng nhập của người khác thì điền
      tên đăng nhập; không biết tên đăng nhập thì không gợi ý, tránh gọi nhầm người */
   const known = [...people.list]
   ;[...task.assignees, task.contentBy, { id: task.createdBy, username: '', name: task.createdByName }]
-    .forEach(p => { if (p && p.id && p.name && !known.some(x => x.id === p.id)) known.push(p) })
+    .forEach(p => { if (p && p.id && !isGuest(p) && p.name && !known.some(x => x.id === p.id)) known.push(p) })
   const plain = v => bd(v).trim().split(/\s+/).join(' ')
   const shared = p => known.some(x => x.id !== p.id && [x.name, x.username].some(v => plain(v) === plain(p.name)))
   const callable = known.filter(p => p.id !== userId && (p.username || !shared(p)))

@@ -66,6 +66,7 @@ func (s *Service) perfData(ctx context.Context, p period) (*perfData, error) {
 		return nil, err
 	}
 	d.lists, err = s.lists(ctx)
+	d.nameKeys(p)
 	return d, err
 }
 
