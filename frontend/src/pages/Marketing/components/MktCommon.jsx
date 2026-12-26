@@ -81,8 +81,9 @@ export function StatusPill({ task }) {
   return <span className={`mk-pill mk-s-${task.st}`}>{text}</span>
 }
 
-export function RangeBar({ ui, onChangeRange }) {
-  const R = getRange(ui)
+/* range: kỳ đã tính sẵn; không truyền thì theo getRange */
+export function RangeBar({ ui, onChangeRange, range }) {
+  const R = range || getRange(ui)
   return (
     <div className="mk-row">
       <div className="mk-seg">

@@ -1,0 +1,353 @@
+package marketing
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"qspro-backend/internal/shared/jsval"
+	"qspro-backend/internal/shared/omap"
+)
+
+// Cách tính hiệu suất: hàm thuần trên dữ liệu đã đọc của 1 công ty. Việc hoàn thành = Đã duyệt / Đã đăng, tính vào ngày hoàn thành (hoan_thanh_luc).
+
+var vn = time.FixedZone("ICT", 7*3600)
+
+// basePoints: điểm quy đổi của ba loại có sẵn; loại công ty tự thêm có điểm riêng ở mk_loai_viec.
+var basePoints = map[string]float64{"post": 1, "video": 2, "long": 16}
+
+// kpiTypes: các loại có KPI theo page. pageKPI: KPI tháng mặc định {post, video, long}; page không có ở đây thì không có KPI.
+var kpiTypes = [3]string{"post", "video", "long"}
+
+var pageKPI = map[string][3]float64{
+	"decox": {15, 6, 0}, "design": {15, 6, 0}, "dezon": {8, 23, 3}, "indust": {11, 0, 0}, "mas": {11, 0, 0},
+	"dc": {26, 15, 0}, "kp": {26, 15, 0}, "smt": {26, 15, 0}, "hmc": {26, 15, 0}, "hmp": {26, 15, 0}, "tn": {26, 15, 0}, "vt": {26, 15, 0},
+}
+
+// shootKPI: KPI buổi quay mỗi tháng theo team (chưa có số đã quay).
+var shootKPI = []struct {
+	team string
+	kpi  float64
+}{{"BRANDS", 4}, {"THAU", 4}}
+
+// period: kỳ xem, ngày theo giờ VN, tính cả hai đầu.
+type period struct{ from, to time.Time }
+
+func (p period) first() string { return p.from.Format(dayFmt) }
+func (p period) last() string  { return p.to.Format(dayFmt) }
+
+// span: [đầu ngày from, đầu ngày sau to) dạng ISO UTC.
+func (p period) span() (string, string) {
+	return jsval.ToISOString(p.from), jsval.ToISOString(p.to.AddDate(0, 0, 1))
+}
+
+// workdays: số ngày thứ 2 đến thứ 7.
+func (p period) workdays() float64 {
+	n := 0.0
+	for d := p.from; !d.After(p.to); d = d.AddDate(0, 0, 1) {
+		if d.Weekday() != time.Sunday {
+			n++
+		}
+	}
+	return n
+}
+
+// months: kỳ bằng bao nhiêu tháng, mỗi ngày tính 1 / số ngày của tháng đó.
+func (p period) months() float64 {
+	sum := 0.0
+	for m := time.Date(p.from.Year(), p.from.Month(), 1, 0, 0, 0, 0, vn); !m.After(p.to); m = m.AddDate(0, 1, 0) {
+		end := m.AddDate(0, 1, -1)
+		a, b := m, end
+		if p.from.After(a) {
+			a = p.from
+		}
+		if p.to.Before(b) {
+			b = p.to
+		}
+		sum += float64(b.YearDay()-a.YearDay()+1) / float64(end.Day())
+	}
+	return sum
+}
+
+// target: KPI của kỳ từ KPI tháng; KPI tháng 0 = không KPI.
+func target(kpi, months float64) float64 {
+	if kpi <= 0 {
+		return 0
+	}
+	return math.Max(1, math.Round(math.Round(kpi*months*1e9)/1e9))
+}
+
+func parseAt(v any) (time.Time, error) { return time.Parse(time.RFC3339Nano, jsval.Str(v)) }
+
+// ratio: a / b, mẫu số 0 -> null.
+func ratio(a, b float64) any {
+	if b == 0 {
+		return nil
+	}
+	return a / b
+}
+
+// perfData: dữ liệu đã đọc trong kỳ (xem Repository).
+type perfData struct {
+	done, posted, overdue, waiting, people, subs, sessions []*omap.Map
+	staff, users                                           []*omap.Map
+	lists                                                  *lists
+}
+
+// job: 1 việc hoàn thành, đã tính sẵn phần dùng chung cho cả phòng và từng người.
+type job struct {
+	page, kind string
+	points     float64
+	onTime     bool // ngày hoàn thành không sau deadline
+	clean      bool // không có bản nộp nào bị trả lại
+	stars      float64
+	people     map[string]string // khoá người (personKey) -> tên đã lưu
+}
+
+// personKey: tài khoản theo mã, người không có tài khoản theo tên.
+func personKey(id, name any) string {
+	if uid := strings.ToLower(jsval.Str(id)); uid != "" {
+		return "u" + uid
+	}
+	return "n" + strings.ToLower(jsval.Trim(jsval.Str(name)))
+}
+
+func (d *perfData) pointsOf(kind string) float64 {
+	if p, ok := basePoints[kind]; ok {
+		return p
+	}
+	if t := find(d.lists.types, kind); t != nil {
+		return jsval.ToNumber(t.Val("diem"))
+	}
+	return 0
+}
+
+func (d *perfData) jobs() ([]*job, error) {
+	out := make([]*job, len(d.done))
+	of := map[string]*job{}
+	for i, t := range d.done {
+		at, err := parseAt(t.Val("hoan_thanh_luc"))
+		if err != nil {
+			return nil, err
+		}
+		j := &job{page: jsval.Str(t.Val("trang")), kind: jsval.Str(t.Val("loai")), clean: true, people: map[string]string{},
+			onTime: at.In(vn).Format(dayFmt) <= jsval.Str(t.Val("han"))}
+		j.points = d.pointsOf(j.kind)
+		out[i], of[jsval.Str(t.Val("id"))] = j, j
+	}
+	for _, p := range d.people {
+		if j := of[jsval.Str(p.Val("cong_viec_id"))]; j != nil {
+			j.people[personKey(p.Val("tai_khoan_id"), p.Val("ten"))] = jsval.Str(p.Val("ten"))
+		}
+	}
+	for _, x := range d.subs { // v1 trước: sao còn lại là của bản mới nhất
+		j := of[jsval.Str(x.Val("cong_viec_id"))]
+		if j == nil {
+			continue
+		}
+		if jsval.Str(x.Val("ket_qua")) == "returned" {
+			j.clean = false
+		}
+		j.stars = 0
+		if s, ok := x.Val("sao").(float64); ok {
+			j.stars = s
+		}
+	}
+	return out, nil
+}
+
+// tally: cộng dồn của 1 người hoặc cả phòng.
+type tally struct {
+	n, points, onTime, clean, starSum, starred, hours float64
+	kinds                                             map[string]float64
+}
+
+func newTally() *tally { return &tally{kinds: map[string]float64{}} }
+
+func (t *tally) add(j *job) {
+	t.n++
+	t.points += j.points
+	t.kinds[j.kind]++
+	if j.onTime {
+		t.onTime++
+	}
+	if j.clean {
+		t.clean++
+	}
+	if j.stars > 0 {
+		t.starSum += j.stars
+		t.starred++
+	}
+}
+
+// perPerson: số của từng người theo personKey, kèm tên đã lưu.
+func (d *perfData) perPerson(jobs []*job) (map[string]*tally, map[string]string, error) {
+	sums, names := map[string]*tally{}, map[string]string{}
+	of := func(key, name string) *tally {
+		if sums[key] == nil {
+			sums[key], names[key] = newTally(), name
+		}
+		return sums[key]
+	}
+	for _, j := range jobs {
+		for k, name := range j.people {
+			of(k, name).add(j)
+		}
+	}
+	for _, x := range d.sessions {
+		from, err := parseAt(x.Val("bat_dau"))
+		if err != nil {
+			return nil, nil, err
+		}
+		to, err := parseAt(x.Val("ket_thuc"))
+		if err != nil {
+			return nil, nil, err
+		}
+		of(personKey(x.Val("tai_khoan_id"), x.Val("ten")), jsval.Str(x.Val("ten"))).hours += math.Max(0, to.Sub(from).Hours())
+	}
+	return sums, names, nil
+}
+
+// person: 1 dòng của bảng Theo nhân sự.
+type person struct {
+	key, uid, username, name, position, status string
+}
+
+// roleOf: nhóm của vị trí; chưa xếp -> "".
+func roleOf(pos string) (name, role string) {
+	for _, p := range positions {
+		if p[0] == pos {
+			return p[1], p[2]
+		}
+	}
+	return "", ""
+}
+
+// roster: ai có dòng trong bảng ở kỳ p - nhóm Content, Media và tài khoản phòng Marketing chưa xếp vị trí, trừ người đã nghỉ từ ngày đầu kỳ
+// trở về trước; cộng người có việc hoặc giờ làm trong kỳ (extra) mà tài khoản đã khoá, chuyển phòng hoặc không còn. Người không có tài khoản
+// trùng tên: mỗi người một dòng, việc chỉ lưu tên nên tính hết cho người đủ điều kiện đứng trước.
+func (d *perfData) roster(p period, extra map[string]string) []person {
+	users, saved := map[string]*omap.Map{}, map[string]*omap.Map{}
+	for _, u := range d.users {
+		users[personKey(u.Val("id"), nil)] = u
+	}
+	for _, r := range d.staff {
+		if jsval.Str(r.Val("tai_khoan_id")) != "" {
+			saved[personKey(r.Val("tai_khoan_id"), nil)] = r
+		}
+	}
+	out, seen, taken := []person{}, map[string]bool{}, map[string]bool{}
+	add := func(key, name string, r *omap.Map) {
+		seen[key] = true
+		x := person{key: key, name: name, status: stWork}
+		if u := users[key]; u != nil {
+			x.uid, x.username, x.name = jsval.Str(u.Val("id")), jsval.Str(u.Val("username")), displayName(u)
+		}
+		if r != nil {
+			pos, role := roleOf(jsval.Str(r.Val("vi_tri")))
+			if role != "" && role != "content" && role != "prod" {
+				return
+			}
+			x.position, x.status = pos, jsval.Str(r.Val("trang_thai"))
+			if x.status == stLeft && jsval.Str(r.Val("ngay_nghi")) <= p.first() {
+				return
+			}
+		}
+		if taken[key] {
+			x.key = "" // không có số riêng
+		}
+		taken[key] = true
+		out = append(out, x)
+	}
+	for _, u := range d.users {
+		if k := personKey(u.Val("id"), nil); u.Val("active") == true && assignable(u) {
+			add(k, "", saved[k])
+		}
+	}
+	for _, r := range d.staff {
+		if jsval.Str(r.Val("tai_khoan_id")) == "" {
+			name := jsval.Str(r.Val("ten"))
+			add(personKey(nil, name), name, r)
+		}
+	}
+	for _, k := range sortedKeys(extra) {
+		if !seen[k] {
+			add(k, extra[k], saved[k])
+		}
+	}
+	return out
+}
+
+func (x person) out(t *tally, workdays float64) *omap.Map {
+	if t == nil {
+		t = newTally()
+	}
+	var uid any
+	if x.uid != "" {
+		uid = x.uid
+	}
+	return omap.Of("userId", uid, "username", x.username, "name", x.name, "position", x.position, "status", x.status,
+		"post", t.kinds["post"], "video", t.kinds["video"], "long", t.kinds["long"], "points", t.points,
+		"pointsPerDay", ratio(t.points, workdays), "hours", t.hours, "hoursPerPoint", ratio(t.hours, t.points),
+		"onTime", ratio(t.onTime, t.n), "firstPass", ratio(t.clean, t.n), "stars", ratio(t.starSum, t.starred))
+}
+
+// overview: các ô tổng quan của cả phòng.
+func (d *perfData) overview(jobs []*job, workdays float64) (*omap.Map, error) {
+	all := newTally()
+	for _, j := range jobs {
+		all.add(j)
+	}
+	posted := map[string]float64{}
+	var planned, onDay, waiting float64
+	for _, t := range d.posted {
+		posted[jsval.Str(t.Val("loai"))]++
+		plan := jsval.Str(t.Val("ngay_dang"))
+		if plan == "" {
+			continue
+		}
+		at, err := parseAt(t.Val("dang_luc"))
+		if err != nil {
+			return nil, err
+		}
+		planned++
+		if at.In(vn).Format(dayFmt) <= plan {
+			onDay++
+		}
+	}
+	for _, t := range d.waiting {
+		if jsval.Str(t.Val("loai")) == "post" {
+			waiting++
+		}
+	}
+	return omap.Of("posts", posted["post"], "postsWaiting", waiting, "videos", posted["video"], "longs", posted["long"],
+		"onSchedule", ratio(onDay, planned), "overdue", float64(len(d.overdue)), "done", all.n,
+		"firstPass", ratio(all.clean, all.n), "points", all.points, "pointsPerDay", ratio(all.points, workdays)), nil
+}
+
+// pageRows: số việc hoàn thành và KPI của kỳ theo page, theo thứ tự page của công ty.
+func (d *perfData) pageRows(jobs []*job, months float64) []any {
+	n := map[string]float64{}
+	for _, j := range jobs {
+		n[j.page+"\n"+j.kind]++
+	}
+	out := make([]any, len(d.lists.pages))
+	for i, p := range d.lists.pages {
+		key := jsval.Str(p.Val("khoa"))
+		row := omap.Of("id", key, "name", jsval.Str(p.Val("ten")), "team", jsval.Str(p.Val("nhom")))
+		for k, kind := range kpiTypes {
+			kpi := pageKPI[key][k]
+			row.Set(kind, omap.Of("done", n[key+"\n"+kind], "kpi", kpi, "target", target(kpi, months)))
+		}
+		out[i] = row
+	}
+	return out
+}
+
+func shootRows(months float64) []any {
+	out := make([]any, len(shootKPI))
+	for i, x := range shootKPI {
+		out[i] = omap.Of("team", x.team, "kpi", x.kpi, "target", target(x.kpi, months))
+	}
+	return out
+}

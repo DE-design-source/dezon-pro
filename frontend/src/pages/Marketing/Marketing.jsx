@@ -179,7 +179,7 @@ export default function Marketing() {
   // Nhân sự & thiết lập: máy chủ cho lead (ô Tạo của Nhiệm vụ) hoặc người có ô Xem của tab; vai trò chỉ lọc khi quản trị đang "Xem với vai trò"
   const staffOk = (mk('staff', 'view') || (mk('tasks', 'view') && mk('tasks', 'create'))) && (!isAdminAcc || allowedByRole.includes('staff'))
   const tabOk = id => !isBuiltIn(id) || (id === 'staff' ? staffOk :
-    (id === 'perf' || id === 'cost' ? true : mk(id, 'view')) &&
+    (id === 'cost' ? true : mk(id === 'perf' ? 'tasks' : id, 'view')) &&
     allowedByRole.includes(id)
   )
   /* ---- Việc thật của tab Nhiệm vụ: máy chủ trả canCreate = lead (ô Tạo ở phân quyền) ---- */
@@ -543,17 +543,14 @@ export default function Marketing() {
         )}
         {show('perf') && (
           <MktPerfTab
-            state={state}
-            isHead={isHead}
+            ui={state.ui}
+            scope={acct && acc.ready && !needCompany ? `${acct.id}|${coId}` : ''}
+            needCompany={needCompany}
+            accessError={acct && !acc.ready ? acc.error : ''}
+            onRetryAccess={acc.reload}
+            viewAs={isAdminAcc && !isHead && me ? String(me.id).replace(/^u:/, '') : ''}
+            say={say}
             onPatchUi={patchUi}
-            onUpdateKpi={(pageId, ty, val) => setState(prev => ({
-              ...prev,
-              settings: { ...prev.settings, kpi: { ...prev.settings.kpi, [pageId]: { ...prev.settings.kpi[pageId], [ty]: val } } },
-            }))}
-            onUpdateTeamQuay={(team, val) => setState(prev => ({
-              ...prev,
-              settings: { ...prev.settings, teamQuay: { ...(prev.settings.teamQuay || {}), [team]: val } },
-            }))}
           />
         )}
         <AdsSpendTab visible={show('ads')} perm={{ create: mk('ads', 'create'), edit: mk('ads', 'edit'), delete: mk('ads', 'delete'), export: mk('ads', 'export') }} />

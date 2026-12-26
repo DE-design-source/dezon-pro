@@ -35,8 +35,8 @@ export const QS_TABS = [['dash', 'Bảng điều khiển'], ['boc', 'Bóc tách'
 const kl = list => list.map(t => [t.key, t.label])
 export const PAGE_TABS = [
   { path: '/marketing', module: 'marketing', label: 'Marketing', tabs: MK_TABS.map(t => [t.id, t.label]), free: MK_FREE_TABS,
-    also: { staff: ['tasks', 'create'] } },
-  // also (tuỳ chọn): tab còn mở cho người xem được và có thao tác [tab, thao tác] ở tab khác của module (lead Marketing vào Nhân sự & thiết lập)
+    also: { staff: ['tasks', 'create'], perf: ['tasks', 'view'] } },
+  // also (tuỳ chọn): tab còn mở cho người xem được và có thao tác [tab, thao tác] ở tab khác của module (lead Marketing vào Nhân sự & thiết lập; ai xem được Nhiệm vụ đều xem được Hiệu suất)
   // free (tuỳ chọn): tab không có trong danh mục phân quyền (access/catalog.json) - trang tự giới hạn theo vai trò
   { path: '/kinh-doanh', module: 'kinhdoanh', label: 'Kinh doanh', tabs: SALES_TABS.map(t => [t[0], t[1]]), free: SALES_FREE_TABS },
   { path: '/quan-ly-thiet-ke', module: 'thietke', label: 'Quản lý thiết kế', tabs: kl(TK_TABS) },

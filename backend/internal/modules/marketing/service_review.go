@@ -92,6 +92,17 @@ func postCols(a *actor.Actor, name, link, at string) *omap.Map {
 	return omap.Of("trang_thai", "posted", "link_bai", link, "nguoi_dang", actorID(a), "ten_nguoi_dang", name, "dang_luc", at, "cap_nhat", at)
 }
 
+// completedAt: ngày hoàn thành của việc Đã duyệt / Đã đăng = lúc nộp bản mới nhất; chưa có bản nào thì giữ ngày đang có, chưa có nữa thì at.
+func completedAt(task *omap.Map, subs []*omap.Map, at string) any {
+	if len(subs) > 0 {
+		return subs[len(subs)-1].Val("ngay_nop")
+	}
+	if v := task.Val("hoan_thanh_luc"); !jsval.IsNullish(v) {
+		return v
+	}
+	return at
+}
+
 // applyVerdict: ghi v vào bản nộp mới nhất (thay kết quả cũ của bản đó; việc chưa có bản nào thì bỏ qua), đổi trạng thái việc, báo người
 // của việc, ghi câu line vào lịch sử, lý do trả lại hiện cả ở khung trao đổi. Chạy trong transaction đã khoá dòng việc.
 // -> tên gọi trượt trong lý do (xem mentions).
@@ -107,7 +118,11 @@ func (s *Service) applyVerdict(ctx context.Context, a *actor.Actor, id float64, 
 			return nil, err
 		}
 	}
-	patch := leavePosted(task).Set("trang_thai", v.next()).Set("cap_nhat", at)
+	var done any
+	if v.decision == "approved" {
+		done = completedAt(task, subs, at)
+	}
+	patch := leavePosted(task).Set("trang_thai", v.next()).Set("hoan_thanh_luc", done).Set("cap_nhat", at)
 	if err := s.repo.UpdateTask(ctx, id, patch); err != nil {
 		return nil, err
 	}

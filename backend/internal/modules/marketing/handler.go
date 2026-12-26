@@ -100,6 +100,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktMembers", Method: "GET", Path: "/marketing/members", Perm: rpc.Login, Tag: tag,
 		Summary: "Tài khoản phòng Marketing đang hoạt động để giao việc, ai xem được tab -> {members: [{id, username, name}]}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktPerformance", Method: "GET", Path: "/marketing/performance", Perm: rpc.Login, Tag: tag,
+		Summary: "Hiệu suất phòng Marketing trong kỳ: tổng quan, KPI theo page, nhân sự (lead: cả phòng; vị trí ads: trống; người khác: chỉ mình) -> {overview, staff, pages, shoots, ...}",
+		Fields: []rpc.GoField{
+			{Name: "from", In: "query", Required: true, Desc: "Từ ngày YYYY-MM-DD (giờ VN)"},
+			{Name: "to", In: "query", Required: true, Desc: "Đến hết ngày YYYY-MM-DD; kỳ tối đa 366 ngày"},
+		}})
 	staff := func(first ...rpc.GoField) []rpc.GoField {
 		return append(first,
 			rpc.GoField{Name: "position", In: "body", Desc: "Khoá vị trí (positions của GET /marketing/staff)"},
@@ -243,6 +249,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.GET("/members", func(c *gin.Context) {
 		r, err := s.Members(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.GET("/performance", func(c *gin.Context) {
+		r, err := s.Performance(c.Request.Context(), actor.FromGin(c), c.Query("from"), c.Query("to"))
 		response.Result(c, r, err)
 	})
 	g.GET("/staff", func(c *gin.Context) {

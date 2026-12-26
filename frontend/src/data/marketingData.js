@@ -106,7 +106,7 @@ export const MAIN_TABS = [
   { id: 'cost', label: 'Chi phí' },
   { id: 'staff', label: 'Nhân sự & thiết lập' },
 ]
-export const MK_FREE_TABS = ['perf', 'cost']
+export const MK_FREE_TABS = ['cost']
 
 /* ---------- Mẫu báo giá ---------- */
 export function buildQuoteData(catalog, camp, vatOn) {

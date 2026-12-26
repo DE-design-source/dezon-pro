@@ -98,12 +98,17 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 			missed, err = s.applyVerdict(ctx, a, id, task, subs, v, name, line)
 			return err
 		case "posted":
-			if err := s.repo.UpdateTask(ctx, id, postCols(a, name, link, s.nowISO())); err != nil {
+			subs, err := s.repo.Submissions(ctx, id)
+			if err != nil {
+				return err
+			}
+			at := s.nowISO()
+			if err := s.repo.UpdateTask(ctx, id, postCols(a, name, link, at).Set("hoan_thanh_luc", completedAt(task, subs, at))); err != nil {
 				return err
 			}
 			line += ": " + link
 		default:
-			if err := s.repo.UpdateTask(ctx, id, leavePosted(task).Set("trang_thai", next).Set("cap_nhat", s.nowISO())); err != nil {
+			if err := s.repo.UpdateTask(ctx, id, leavePosted(task).Set("trang_thai", next).Set("hoan_thanh_luc", nil).Set("cap_nhat", s.nowISO())); err != nil {
 				return err
 			}
 			if next == "review" {

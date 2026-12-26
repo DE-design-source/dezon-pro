@@ -8290,6 +8290,8 @@ CREATE TABLE public.marketing_tasks (
     posted_at timestamp with time zone,
     deleted_at timestamp with time zone,
     deleted_by uuid,
+    completed_at timestamp with time zone,
+    CONSTRAINT ck_marketing_tasks_completed_at CHECK (((completed_at IS NOT NULL) = (status = ANY (ARRAY['approved'::text, 'posted'::text])))),
     CONSTRAINT ck_marketing_tasks_deleted_by CHECK (((deleted_by IS NULL) OR (deleted_at IS NOT NULL))),
     CONSTRAINT ck_marketing_tasks_description CHECK ((char_length(description) <= 5000)),
     CONSTRAINT ck_marketing_tasks_page_key CHECK ((page_key <> ''::text)),
@@ -8451,6 +8453,13 @@ COMMENT ON COLUMN public.marketing_tasks.deleted_at IS 'When a lead deleted the 
 --
 
 COMMENT ON COLUMN public.marketing_tasks.deleted_by IS 'users.id of the person who deleted the task; NULL when live or when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_tasks.completed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.completed_at IS 'Completion time used by performance figures: when the latest version was submitted, or when a lead moved a task without submissions to approved / posted. Set only while status is approved or posted.';
 
 
 --
@@ -17505,6 +17514,13 @@ CREATE INDEX idx_marketing_task_submissions_submitted_by ON public.marketing_tas
 --
 
 CREATE INDEX idx_marketing_task_types_created_by ON public.marketing_task_types USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_tasks_company_id_completed_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_tasks_company_id_completed_at ON public.marketing_tasks USING btree (company_id, completed_at) WHERE (completed_at IS NOT NULL);
 
 
 --

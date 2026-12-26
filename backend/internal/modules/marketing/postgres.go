@@ -12,7 +12,7 @@ import (
 
 const (
 	taskCols = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat," +
-		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc"
+		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc,hoan_thanh_luc"
 	peopleCols  = "id,cong_viec_id,tai_khoan_id,ten,vai_tro"
 	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
@@ -40,6 +40,9 @@ func inIDs(col string, ids []any) string {
 	}
 	return col + "=in.(" + strings.Join(out, ",") + ")"
 }
+
+// between: cột thời điểm col trong [from, to).
+func between(col, from, to string) string { return col + "=gte." + from + "&" + col + "=lt." + to }
 
 func (r *pgRepo) People(ctx context.Context, taskIDs []any) ([]*omap.Map, error) {
 	if len(taskIDs) == 0 {
@@ -141,6 +144,55 @@ func (r *pgRepo) EndRunningIn(ctx context.Context, taskID float64, userID, at st
 	return err
 }
 
+func (r *pgRepo) liveTasks(ctx context.Context, filter string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: liveOnly + "&" + filter, Order: "id.asc"})
+}
+
+func (r *pgRepo) CompletedTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.liveTasks(ctx, between("hoan_thanh_luc", from, to))
+}
+
+func (r *pgRepo) PostedTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.liveTasks(ctx, between("dang_luc", from, to))
+}
+
+func (r *pgRepo) OverdueTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.liveTasks(ctx, "trang_thai=neq.posted&ngay_dang=gte."+from+"&ngay_dang=lte."+to)
+}
+
+func (r *pgRepo) WaitingTasks(ctx context.Context) ([]*omap.Map, error) {
+	return r.liveTasks(ctx, "trang_thai=eq.approved")
+}
+
+func (r *pgRepo) ClosedSessions(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	rows, err := r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols, Filter: between("bat_dau", from, to) + "&ket_thuc=not.is.null",
+		Order: "id.asc"})
+	if err != nil || len(rows) == 0 {
+		return rows, err
+	}
+	ids := make([]any, len(rows))
+	for i, x := range rows {
+		ids[i] = x.Val("cong_viec_id")
+	}
+	tasks, err := r.liveTasks(ctx, inIDs("id", ids))
+	if err != nil {
+		return nil, err
+	}
+	ok := map[string]bool{}
+	for _, t := range tasks {
+		ok[jsval.Str(t.Val("id"))] = true
+	}
+	return slices.DeleteFunc(rows, func(x *omap.Map) bool { return !ok[jsval.Str(x.Val("cong_viec_id"))] }), nil
+}
+
+func (r *pgRepo) SubmissionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error) {
+	if len(taskIDs) == 0 {
+		return []*omap.Map{}, nil
+	}
+	return r.db.Select(ctx, tblSubmission, database.SelectOpt{Select: "id,cong_viec_id,ban,ket_qua,sao", Filter: inIDs("cong_viec_id", taskIDs),
+		Order: "cong_viec_id.asc,ban.asc"})
+}
+
 func (r *pgRepo) Submissions(ctx context.Context, taskID float64) ([]*omap.Map, error) {
 	return r.db.Select(ctx, tblSubmission, database.SelectOpt{Select: submitCols, Filter: database.Eq("cong_viec_id", taskID),
 		Order: "ban.asc"})
@@ -228,6 +280,6 @@ func (r *pgRepo) Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error
 	if activeOnly {
 		filter = database.Eq("active", true)
 	}
-	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,ho_ten,phong_ban,role", Filter: filter,
+	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,username,ho_ten,phong_ban,role,active", Filter: filter,
 		Order: "ho_ten.asc,username.asc", Limit: 5000})
 }

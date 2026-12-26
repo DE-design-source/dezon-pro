@@ -43,6 +43,18 @@ type Repository interface {
 	// ReviewSubmission: ghi kết quả duyệt vào bản nộp theo id dòng.
 	ReviewSubmission(ctx context.Context, id any, patch *omap.Map) error
 
+	// Số liệu hiệu suất, bỏ việc đã xoá. from, to: thời điểm ISO, [from, to); riêng OverdueTasks là ngày YYYY-MM-DD, tính cả hai đầu.
+	// CompletedTasks: việc có ngày hoàn thành trong khoảng. PostedTasks: việc đánh dấu Đã đăng trong khoảng.
+	CompletedTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
+	PostedTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
+	// OverdueTasks: việc có lịch đăng trong khoảng mà chưa đăng. WaitingTasks: việc đang Đã duyệt, chờ đăng.
+	OverdueTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
+	WaitingTasks(ctx context.Context) ([]*omap.Map, error)
+	// ClosedSessions: lượt bấm giờ đã dừng, bắt đầu trong khoảng.
+	ClosedSessions(ctx context.Context, from, to string) ([]*omap.Map, error)
+	// SubmissionsOf: {id, cong_viec_id, ban, ket_qua, sao} các bản nộp của các việc; trong một việc v1 trước.
+	SubmissionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
+
 	// Comments: các trao đổi mới nhất của việc, cũ trước, tối đa limit.
 	Comments(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error)
 	InsertComment(ctx context.Context, row *omap.Map) error
@@ -64,6 +76,6 @@ type Repository interface {
 	InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
-	// Users: tài khoản {id, username, ho_ten, phong_ban, role} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
+	// Users: tài khoản {id, username, ho_ten, phong_ban, role, active} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)
 }

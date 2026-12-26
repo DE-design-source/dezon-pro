@@ -2041,7 +2041,8 @@
    "ten_nguoi_dang": "posted_by_name",
    "dang_luc": "posted_at",
    "xoa_luc": "deleted_at",
-   "nguoi_xoa": "deleted_by"
+   "nguoi_xoa": "deleted_by",
+   "hoan_thanh_luc": "completed_at"
   }
  },
  "mk_cong_viec_nguoi": {

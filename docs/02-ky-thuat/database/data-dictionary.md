@@ -1626,7 +1626,7 @@ Nhà thầu đăng ký dự án mời thầu trên bid.vuathau.com.vn (Vua Thầ
 
 ## `marketing_tasks` (`mk_cong_viec`)
 
-Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ). Có `company_id`, thuộc `TenantTables`. Xoá mềm: `deleted_at` có giá trị thì app không đọc nữa, chỉ hoàn tác được trong 30 giây. Migration 0110, cột đăng bài 0112, cột xoá 0114, module `backend/internal/modules/marketing`.
+Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ). Có `company_id`, thuộc `TenantTables`. Xoá mềm: `deleted_at` có giá trị thì app không đọc nữa, chỉ hoàn tác được trong 30 giây. Migration 0110, cột đăng bài 0112, cột xoá 0114, cột hoàn thành 0116, module `backend/internal/modules/marketing`.
 
 | Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
 |---|---|---|---|---|---|---|---|
@@ -1650,6 +1650,7 @@ Việc lead Marketing giao cho thành viên (trang /marketing, tab Nhiệm vụ)
 | `posted_at` | `dang_luc` | timestamp with time zone | có |  |  | When the task was marked as posted (server time). |  |
 | `deleted_at` | `xoa_luc` | timestamp with time zone | có |  |  | When a lead deleted the task; NULL = live. Deleted tasks are hidden everywhere and kept for undo. |  |
 | `deleted_by` | `nguoi_xoa` | uuid | có |  | FK SET NULL | users.id of the person who deleted the task; NULL when live or when the account was deleted. |  |
+| `completed_at` | `hoan_thanh_luc` | timestamp with time zone | có |  | CHECK | Completion time used by performance figures: when the latest version was submitted, or when a lead moved a task without submissions to approved / posted. Set only while status is approved or posted. |  |
 
 ## `marketing_task_members` (`mk_cong_viec_nguoi`)
 
