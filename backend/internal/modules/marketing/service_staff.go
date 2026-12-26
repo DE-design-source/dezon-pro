@@ -118,7 +118,7 @@ func staffOut(r, u *omap.Map) *omap.Map {
 	return m
 }
 
-// ListStaff: {staff, positions, canEdit}. Tài khoản đã khoá / rời phòng không hiện, dòng đã xếp vẫn giữ trong kho.
+// ListStaff: {staff, positions, canEdit, canLink (lead: nối người thêm tay với tài khoản)}. Tài khoản đã khoá / rời phòng không hiện, dòng đã xếp vẫn giữ trong kho.
 func (s *Service) ListStaff(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, "Chưa đăng nhập", "NOAUTH")
@@ -155,7 +155,11 @@ func (s *Service) ListStaff(ctx context.Context, a *actor.Actor) (*omap.Map, err
 			}
 		}
 	}
-	return omap.Of("staff", out, "positions", positionsOut(), "canEdit", edit && scoped(ctx)), nil
+	lead, err := s.isLead(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("staff", out, "positions", positionsOut(), "canEdit", edit && scoped(ctx), "canLink", lead && scoped(ctx)), nil
 }
 
 // staffFields: vị trí, team, trạng thái, ngày sau khi đổi các khoá có trong body; cur = dòng đang lưu (nil = chưa có).

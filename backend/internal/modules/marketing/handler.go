@@ -143,6 +143,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditStaff", Method: "PATCH", Path: "/marketing/staff/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Đổi vị trí, team, trạng thái của người đã có dòng; chỉ đổi khoá được gửi -> nhân sự",
 		Fields:  staff(rpc.GoField{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; đã đổi sau đó -> 409"})})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktLinkStaff", Method: "POST", Path: "/marketing/staff/:id/link", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead nối người thêm tay với tài khoản: việc, giờ làm chuyển sang tài khoản, không hoàn tác được -> {tasks}",
+		Fields: []rpc.GoField{
+			{Name: "userId", In: "body", Required: true, Desc: "Mã tài khoản phòng Marketing đang hoạt động"},
+			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của dòng đang thấy; đã đổi sau đó -> 409"},
+		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAccountStaff", Method: "PUT", Path: "/marketing/staff/accounts/:userId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xếp lần đầu cho tài khoản chưa có dòng (id null); đã có -> 409 -> nhân sự", Fields: staff()})
 }
@@ -322,6 +328,15 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.EditStaff(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/staff/:id/link", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.LinkStaff(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.PUT("/staff/accounts/:userId", func(c *gin.Context) {

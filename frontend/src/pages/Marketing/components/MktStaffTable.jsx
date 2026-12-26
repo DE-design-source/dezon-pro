@@ -5,6 +5,7 @@ import DatePicker from '../../../components/ui/DatePicker'
 import { PAL, dm, ymd } from '../lib/mktEngine'
 import { staffKey } from '../lib/useMktStaff'
 import { Avatar, EyeIcon } from './MktCommon'
+import MktLinkDialog from './MktLinkDialog'
 import MktCard from './MktCard'
 
 const TEAMS = { ALL: 'Cả 2 team', BRANDS: 'Team BRANDS', THAU: 'Team THẦU', ADS: 'Ads' }
@@ -14,9 +15,10 @@ const NEW = { name: '', position: 'content', team: 'BRANDS', status: 'trial' }
 const shortName = n => String(n || '').trim().split(/\s+/).pop()
 const fullDay = d => (d ? `${dm(d)}/${d.slice(0, 4)}` : '')
 
-export default function MktStaffTable({ box, money, ym, onMonth, say }) {
+export default function MktStaffTable({ box, money, ym, onMonth, say, onLinked }) {
   const [draft, setDraft] = useState(NEW)
   const [busy, setBusy] = useState({})   // khoá dòng đang lưu -> true; 'new' = đang thêm
+  const [linking, setLinking] = useState(null)   // {from, to}: đang hỏi nối người thêm tay với tài khoản
   const lock = useRef({})
 
   const run = (key, fn, done) => {
@@ -44,7 +46,8 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
     )
   }
 
-  const { staff, positions, canEdit } = box.data
+  const { staff, positions, canEdit, canLink } = box.data
+  const accounts = staff.filter(s => s.userId)
   const people = staff.map((s, i) => ({ id: staffKey(s), name: s.name, ab: shortName(s.name).slice(0, 2), c: PAL[i % PAL.length] }))
   const posOf = id => positions.find(p => p.id === id)
   const monthLabel = `Lương tháng ${ym.slice(5)}/${ym.slice(0, 4)}`
@@ -56,6 +59,14 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
     run('new', () => box.add({ name, position, team: position === 'ads' ? 'ADS' : team, status, ...(status === 'left' ? { leftDate: ymd(new Date()) } : {}) }), () => setDraft(NEW))
   }
   const addBtn = <button type="button" className="mk-btn sm pri" disabled={!!busy.new} onClick={add}>Thêm</button>
+
+  const link = () => {
+    const { from, to } = linking
+    run(staffKey(from), () => box.link(from, to.userId).finally(() => setLinking(null)), r => {
+      say(`Đã chuyển ${r.tasks} việc sang tài khoản ${to.name}`)
+      onLinked()
+    })
+  }
 
   const renderRow = s => {
     const key = staffKey(s), nm = shortName(s.name), off = !!busy[key]
@@ -69,7 +80,16 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
             <Avatar id={key} staff={people} />
             <div className="mk-tt">
               <span>{s.name}</span>
-              <small>gọi là {nm}</small>
+              <small>gọi là {nm}{!s.userId && ' · không có tài khoản'}</small>
+              {canLink && !s.userId && accounts.length > 0 && (
+                <select
+                  className="mk-set-link" aria-label={`Nối ${s.name} với tài khoản`} value="" disabled={off}
+                  onChange={e => setLinking({ from: s, to: accounts.find(x => x.userId === e.target.value) })}
+                >
+                  <option value="" disabled>Nối với tài khoản…</option>
+                  {accounts.map(x => <option key={x.userId} value={x.userId}>{x.name} ({x.username})</option>)}
+                </select>
+              )}
             </div>
           </div>
         </td>
@@ -190,6 +210,12 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
           )}
         </tbody>
       </table>
+      {linking && (
+        <MktLinkDialog
+          from={linking.from} to={linking.to} busy={!!busy[staffKey(linking.from)]}
+          onClose={() => { if (!busy[staffKey(linking.from)]) setLinking(null) }} onConfirm={link}
+        />
+      )}
     </MktCard>
   )
 }

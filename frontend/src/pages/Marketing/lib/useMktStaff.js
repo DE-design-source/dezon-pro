@@ -2,7 +2,7 @@
    scope = tài khoản + công ty: đổi thì tải lại từ đầu, kết quả về trễ bị bỏ. save / add -> Promise, lỗi thì ném ra cho nơi gọi báo. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
-import { addMktStaff, editMktStaff, listMktStaff, setMktAccountStaff } from '../api'
+import { addMktStaff, editMktStaff, linkMktStaff, listMktStaff, setMktAccountStaff } from '../api'
 
 const NONE = { status: 'loading', data: null, error: '', stale: '' }
 export const staffKey = s => (s.userId ? 'u' + s.userId : 'n' + s.id)
@@ -53,6 +53,9 @@ export function useMktStaff(scope) {
   const save = useCallback((s, patch) => write(s.id ? editMktStaff(s.id, patch, s.updatedAt) : setMktAccountStaff(s.userId, patch)), [write])
   const add = useCallback(body => write(addMktStaff(body)), [write])
 
+  /* dòng thêm tay mất sau khi nối: tải lại cả danh sách */
+  const link = useCallback((s, userId) => linkMktStaff(s.id, userId, s.updatedAt).then(r => { load(true); return r }, e => { load(true); throw e }), [load])
+
   const cur = box.scope === scope ? box : NONE
-  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, save, add }
+  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load, save, add, link }
 }

@@ -276,7 +276,36 @@ func (r *pgRepo) InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, err
 }
 
 func (r *pgRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error) {
-	return first(r.db.Update(ctx, tblStaff, database.Eq("id", id), patch))
+	rows, err := r.db.Update(ctx, tblStaff, database.Eq("id", id), patch)
+	if database.CodeOf(err) == "23505" {
+		return nil, errTaken
+	}
+	return first(rows, err)
+}
+
+const noAccount = "tai_khoan_id=is.null"
+
+func (r *pgRepo) UnlinkedPeople(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblMember, database.SelectOpt{Select: peopleCols, Filter: noAccount, Order: "id.asc"})
+}
+
+func (r *pgRepo) UnlinkedSessions(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblSession, database.SelectOpt{Select: sessionCols, Filter: noAccount, Order: "id.asc"})
+}
+
+func (r *pgRepo) UpdatePerson(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblMember, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) UpdateSession(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblSession, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) RemoveStaff(ctx context.Context, id float64) error {
+	_, err := r.db.Remove(ctx, tblStaff, database.Eq("id", id))
+	return err
 }
 
 func (r *pgRepo) Targets(ctx context.Context) ([]*omap.Map, error) {

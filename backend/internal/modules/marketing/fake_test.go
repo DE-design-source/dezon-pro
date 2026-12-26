@@ -270,6 +270,37 @@ func (r *fakeRepo) LockStaff(_ context.Context, id float64) (*omap.Map, error) {
 	return first(pick(r.staff, func(x *omap.Map) bool { return x.Val("id") == id }), nil)
 }
 
+func unlinked(x *omap.Map) bool { return jsval.Str(x.Val("tai_khoan_id")) == "" }
+
+func (r *fakeRepo) UnlinkedPeople(context.Context) ([]*omap.Map, error) {
+	return pick(r.people, unlinked), nil
+}
+
+func (r *fakeRepo) UnlinkedSessions(context.Context) ([]*omap.Map, error) {
+	return pick(r.sessions, unlinked), nil
+}
+
+func setByID(rows []*omap.Map, id any, patch *omap.Map) {
+	for _, x := range pick(rows, func(x *omap.Map) bool { return x.Val("id") == id }) {
+		patch.Each(func(k string, v any) { x.Set(k, v) })
+	}
+}
+
+func (r *fakeRepo) UpdatePerson(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.people, id, patch)
+	return nil
+}
+
+func (r *fakeRepo) UpdateSession(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.sessions, id, patch)
+	return nil
+}
+
+func (r *fakeRepo) RemoveStaff(_ context.Context, id float64) error {
+	r.staff = pick(r.staff, func(x *omap.Map) bool { return x.Val("id") != id })
+	return nil
+}
+
 func (r *fakeRepo) InsertStaff(_ context.Context, row *omap.Map) (*omap.Map, error) {
 	if uid := row.Val("tai_khoan_id"); uid != nil && len(pick(r.staff, func(x *omap.Map) bool { return x.Val("tai_khoan_id") == uid })) > 0 {
 		return nil, errTaken

@@ -56,4 +56,6 @@ export const setMktWriter = body => request('PATCH', '/marketing/team-writers', 
 export const listMktStaff = signal => request('GET', '/marketing/staff', { signal })
 export const addMktStaff = body => request('POST', '/marketing/staff', { body })
 export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketing/staff/${id}`, { body: { ...patch, updatedAt } })
+/* Lead nối người thêm tay (dòng id) với tài khoản: việc, giờ làm chuyển theo, không hoàn tác được -> {tasks: số việc đã chuyển} */
+export const linkMktStaff = (id, userId, updatedAt) => request('POST', `/marketing/staff/${id}/link`, { body: { userId, updatedAt } })
 export const setMktAccountStaff = (userId, patch) => request('PUT', `/marketing/staff/accounts/${enc(userId)}`, { body: patch })

@@ -36,7 +36,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
 
   return (
     <section className="mk-view mk-set mk-qs">
-      <MktStaffTable box={box} money={money} ym={ui.salM || TS.slice(0, 7)} onMonth={v => onPatchUi({ salM: v })} say={say} />
+      <MktStaffTable box={box} money={money} ym={ui.salM || TS.slice(0, 7)} onMonth={v => onPatchUi({ salM: v })} say={say} onLinked={onPointsSaved} />
       <MktTeamWriters scope={scope} say={say} />
 
       <div className="mk-grid2">

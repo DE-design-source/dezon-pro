@@ -79,6 +79,13 @@ type Repository interface {
 	InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
+	// Nối người thêm tay với tài khoản. UnlinkedPeople / UnlinkedSessions: dòng người, lượt bấm giờ của công ty không gắn tài khoản.
+	UnlinkedPeople(ctx context.Context) ([]*omap.Map, error)
+	UnlinkedSessions(ctx context.Context) ([]*omap.Map, error)
+	UpdatePerson(ctx context.Context, id any, patch *omap.Map) error
+	UpdateSession(ctx context.Context, id any, patch *omap.Map) error
+	RemoveStaff(ctx context.Context, id float64) error
+
 	// Targets: mọi lần sửa KPI, điểm của công ty, tháng cũ trước. LockTargets: các dòng của 1 ô, khoá tới hết transaction.
 	// InsertTarget: ô đã có dòng của tháng đó -> errTaken.
 	Targets(ctx context.Context) ([]*omap.Map, error)
