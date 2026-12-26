@@ -164,6 +164,36 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "kind", In: "body", Required: true, Desc: "month (lương tháng) / job (giá mỗi job) đang thấy; đã đổi -> 409"},
 			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy, null = chưa nhập; máy chủ đã khác -> 409"},
 		}})
+	item := []rpc.GoField{
+		{Name: "name", In: "body", Desc: "Tên (tối đa 100 ký tự)"},
+		{Name: "price", In: "body", Type: "number", Desc: "Đơn giá thiết bị / chi phí mỗi chu kỳ của phần mềm, số nguyên 1 đến 10 tỷ"},
+		{Name: "qty", In: "body", Type: "number", Desc: "Thiết bị: số lượng 1 đến 10000"},
+		{Name: "years", In: "body", Type: "number", Desc: "Thiết bị: số năm khấu hao 0,5 đến 50, lẻ tới 0,5"},
+		{Name: "shoot", In: "body", Type: "boolean", Desc: "Thiết bị: dùng khi quay"},
+		{Name: "cycle", In: "body", Desc: "Phần mềm: month / year"},
+	}
+	seenItem := func(in string) rpc.GoField {
+		return rpc.GoField{Name: "updatedAt", In: in, Required: true, Desc: "updatedAt của bản đang thấy; đã đổi sau đó -> 409"}
+	}
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktItems", Method: "GET", Path: "/marketing/items", Perm: rpc.Login, Tag: tag,
+		Summary: "Thiết bị, phần mềm đang dùng ở tháng đó và giờ chuẩn, ai xem được tab Nhân sự & thiết lập -> {month, equipment, software, hours, canEdit}",
+		Fields:  []rpc.GoField{month("query")}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddItem", Method: "POST", Path: "/marketing/items", Perm: rpc.Login, Tag: tag,
+		Summary: "Thêm thiết bị / phần mềm từ tháng đó -> như GET /marketing/items",
+		Fields:  append([]rpc.GoField{month("body"), {Name: "kind", In: "body", Required: true, Desc: "equipment / software"}}, item...)})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktEditItem", Method: "PATCH", Path: "/marketing/items/:id", Perm: rpc.Login, Tag: tag,
+		Summary: "Sửa từ tháng đó tới lần đổi kế tiếp, tháng trước không đổi; chỉ đổi khoá được gửi -> như GET /marketing/items",
+		Fields:  append([]rpc.GoField{month("body"), seenItem("body")}, item...)})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktRemoveItem", Method: "DELETE", Path: "/marketing/items/:id", Perm: rpc.Login, Tag: tag,
+		Summary: "Bỏ từ tháng đó trở đi, tháng trước vẫn còn -> như GET /marketing/items",
+		Fields:  []rpc.GoField{month("query"), seenItem("query")}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetStandardHour", Method: "PATCH", Path: "/marketing/standard-hours", Perm: rpc.Login, Tag: tag,
+		Summary: "Sửa giờ chuẩn của một loại việc, dùng chung mọi tháng -> {type, value}",
+		Fields: []rpc.GoField{
+			{Name: "type", In: "body", Required: true, Desc: "post / video / long / quay"},
+			{Name: "value", In: "body", Type: "number", Required: true, Desc: "0 đến 1000, lẻ tới 0,5"},
+			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy; máy chủ đã khác -> 409"},
+		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAccountStaff", Method: "PUT", Path: "/marketing/staff/accounts/:userId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xếp lần đầu cho tài khoản chưa có dòng (id null); đã có -> 409 -> nhân sự", Fields: staff()})
 }
@@ -365,6 +395,41 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetSalary(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/items", func(c *gin.Context) {
+		r, err := s.Items(c.Request.Context(), actor.FromGin(c), c.Query("month"))
+		response.Result(c, r, err)
+	})
+	g.POST("/items", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.AddItem(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.PATCH("/items/:id", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.EditItem(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.DELETE("/items/:id", func(c *gin.Context) {
+		r, err := s.RemoveItem(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Query("month"), c.Query("updatedAt"))
+		response.Result(c, r, err)
+	})
+	g.PATCH("/standard-hours", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetStandardHour(c.Request.Context(), actor.FromGin(c), b)
 		response.Result(c, r, err)
 	})
 	g.PUT("/staff/accounts/:userId", func(c *gin.Context) {

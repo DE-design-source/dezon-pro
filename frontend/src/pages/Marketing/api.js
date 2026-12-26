@@ -61,6 +61,14 @@ export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketi
    chưa có dòng), month, amount, kind, was} */
 export const listMktSalaries = (month, signal) => request('GET', `/marketing/salaries?month=${enc(month)}`, { signal })
 export const setMktSalary = body => request('PUT', '/marketing/salaries', { body })
+/* Thiết bị, phần mềm đang dùng ở tháng YYYY-MM và giờ chuẩn -> {month, equipment: [{id, name, qty, price, years, shoot, monthly, updatedAt}],
+   software: [{id, name, price, cycle: month / year, monthly, updatedAt}], hours: {post, video, long, quay}, canEdit}. Thêm, sửa, xoá áp dụng từ
+   tháng đó và trả lại cả danh sách; bản đang thấy (updatedAt, was) đã cũ thì máy chủ trả 409 */
+export const listMktItems = (month, signal) => request('GET', `/marketing/items?month=${enc(month)}`, { signal })
+export const addMktItem = body => request('POST', '/marketing/items', { body })
+export const editMktItem = (id, body) => request('PATCH', `/marketing/items/${id}`, { body })
+export const removeMktItem = (id, month, updatedAt) => request('DELETE', `/marketing/items/${id}?month=${enc(month)}&updatedAt=${enc(updatedAt)}`)
+export const setMktHour = body => request('PATCH', '/marketing/standard-hours', { body })
 /* Head nối người thêm tay (dòng id) với tài khoản: việc, giờ làm chuyển theo, không hoàn tác được -> {tasks: số việc đã chuyển} */
 export const linkMktStaff = (id, userId, updatedAt) => request('POST', `/marketing/staff/${id}/link`, { body: { userId, updatedAt } })
 export const setMktAccountStaff = (userId, patch) => request('PUT', `/marketing/staff/accounts/${enc(userId)}`, { body: patch })

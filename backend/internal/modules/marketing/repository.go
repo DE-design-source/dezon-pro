@@ -107,6 +107,24 @@ type Repository interface {
 	UpdateWriter(ctx context.Context, id any, patch *omap.Map) error
 	RemoveWriter(ctx context.Context, id any) error
 
+	// Items: thiết bị, phần mềm của công ty kể cả đã xoá, theo thứ tự thêm. LockItem: 1 mục, khoá tới hết transaction, nil = không có.
+	// ItemVersions: thông tin theo tháng của mọi mục, thứ tự thêm; ItemVersionsOf: của một mục.
+	Items(ctx context.Context) ([]*omap.Map, error)
+	LockItem(ctx context.Context, id float64) (*omap.Map, error)
+	InsertItem(ctx context.Context, row *omap.Map) (*omap.Map, error)
+	UpdateItem(ctx context.Context, id float64, patch *omap.Map) error
+	ItemVersions(ctx context.Context) ([]*omap.Map, error)
+	ItemVersionsOf(ctx context.Context, itemID float64) ([]*omap.Map, error)
+	InsertItemVersion(ctx context.Context, row *omap.Map) error
+	UpdateItemVersion(ctx context.Context, id any, patch *omap.Map) error
+
+	// Hours: giờ chuẩn đã sửa của công ty. LockHour: dòng của 1 loại việc, khoá tới hết transaction, nil = chưa sửa.
+	// InsertHour: loại đã có dòng -> errTaken.
+	Hours(ctx context.Context) ([]*omap.Map, error)
+	LockHour(ctx context.Context, typ string) (*omap.Map, error)
+	InsertHour(ctx context.Context, row *omap.Map) error
+	UpdateHour(ctx context.Context, id any, patch *omap.Map) error
+
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role, active} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)
 }

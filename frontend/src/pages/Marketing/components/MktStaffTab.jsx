@@ -1,9 +1,11 @@
 /* Tab Nhân sự & thiết lập: ghép các khối ở ./staff/ cùng bảng Nhân sự (MktStaffTable) và Content theo team (MktTeamWriters). Nhân sự, điểm
-   lương, điểm quy đổi, KPI theo page lưu ở máy chủ; giờ chuẩn, điểm Buổi quay, KPI Ads, thiết bị, phần mềm còn là bản trong trình duyệt.
+   lương, điểm quy đổi, giờ chuẩn, KPI theo page, thiết bị, phần mềm lưu ở máy chủ; điểm Buổi quay, KPI Ads còn là bản trong trình duyệt.
+   Lương, thiết bị, phần mềm theo tháng chọn ở thẻ Nhân sự; người không thấy lương không có ô chọn, luôn là tháng hiện tại.
    money = thấy các khối có tiền lương, thưởng: theo máy chủ trả về (canMoney). */
 import { useState } from 'react'
 import { TS } from '../lib/mktEngine'
 import { useMktStaff } from '../lib/useMktStaff'
+import { useMktItems } from '../lib/useMktItems'
 import { useMktTargets } from '../lib/useMktTargets'
 import MktStaffTable from './MktStaffTable'
 import MktTeamWriters from './MktTeamWriters'
@@ -20,6 +22,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
   const [month, setMonth] = useState(TS.slice(0, 7))   // mỗi lần mở tab là tháng hiện tại, tránh nhập nhầm vào tháng cũ
   const box = useMktStaff(scope)
   const kpi = useMktTargets(scope)
+  const items = useMktItems(scope, month)
   const [removing, setRemoving] = useState(null) // {name, note, remove} dòng đang hỏi xoá
   const locked = !(box.data && box.data.canEdit) // KPI, điểm khoá riêng theo kpi.data.canEdit
   const money = !!(box.data && box.data.canMoney)
@@ -44,9 +47,8 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
       <div className="mk-grid2">
         {/* tab Chi phí còn tính bằng điểm lưu trong trình duyệt nên điểm lưu ở máy chủ cũng ghi lại đây */}
         <StaffPoints
-          settings={settings} kpi={kpi} locked={locked} say={say} onPointsSaved={onPointsSaved}
+          settings={settings} kpi={kpi} items={items} locked={locked} say={say} onPointsSaved={onPointsSaved}
           onPoint={(k, v) => setSetting('k', m => ({ ...m, [k]: v }))}
-          onHour={(k, v) => setSetting('h', m => ({ ...m, [k]: v }))}
         />
         {money && (
           <fieldset className="mk-fs" disabled={locked}>
@@ -57,14 +59,15 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
 
       <StaffPageKpi kpi={kpi} say={say} />
 
-      <fieldset className="mk-fs" disabled={locked}>
+      {/* tab Chi phí vẫn tính bằng danh sách trong trình duyệt, không ghi đè ở đây */}
+      <fieldset className="mk-fs" disabled={!!items.data && !items.data.canEdit}>
         <div className="mk-grid2 mk-set-wide">
-          <StaffEquip list={settings.equip} onChange={fn => setSetting('equip', fn)} onAskRemove={setRemoving} say={say} />
-          <StaffSoft list={settings.soft} onChange={fn => setSetting('soft', fn)} onAskRemove={setRemoving} say={say} />
+          <StaffEquip items={items} onAskRemove={setRemoving} say={say} />
+          <StaffSoft items={items} onAskRemove={setRemoving} say={say} />
         </div>
       </fieldset>
 
-      {removing && <ConfirmRemove name={removing.name} note={removing.note} onClose={() => setRemoving(null)} onConfirm={() => { removing.remove(); setRemoving(null) }} />}
+      {removing && <ConfirmRemove name={removing.name} note={removing.note} onClose={() => setRemoving(null)} onConfirm={() => { removing.remove().catch(e => say(e.message || 'Chưa xóa được, thử lại.')); setRemoving(null) }} />}
     </section>
   )
 }

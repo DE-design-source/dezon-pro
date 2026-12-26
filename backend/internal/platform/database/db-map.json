@@ -2220,5 +2220,48 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "mk_vat_dung": {
+  "table": "marketing_items",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "item_kind",
+   "bo_tu_thang": "removed_month",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_vat_dung_thang": {
+  "table": "marketing_item_versions",
+  "columns": {
+   "id": "id",
+   "vat_dung_id": "item_id",
+   "thang": "effective_month",
+   "ten": "item_name",
+   "gia": "price",
+   "so_luong": "quantity",
+   "so_nam": "depreciation_years",
+   "dung_quay": "is_used_in_shoot",
+   "chu_ky": "billing_cycle"
+  },
+  "tenant": {
+   "via": "item_id",
+   "parent": "marketing_items",
+   "key": "id"
+  }
+ },
+ "mk_gio_chuan": {
+  "table": "marketing_standard_hours",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai_viec": "type_key",
+   "so_gio": "standard_hours",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
  }
 }

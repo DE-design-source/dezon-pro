@@ -1,10 +1,10 @@
-/* Hệ số quy đổi: điểm lưu ở máy chủ (kpi = useMktTargets); điểm Buổi quay và giờ chuẩn còn là bản trong trình duyệt, khoá theo locked.
-   onPoint(loại, số) và onHour(loại, số) ghi vào bản trong trình duyệt */
+/* Hệ số quy đổi: điểm (kpi = useMktTargets) và giờ chuẩn (items = useMktItems) lưu ở máy chủ; riêng điểm Buổi quay còn là bản trong trình
+   duyệt, khoá theo locked. onPoint(loại, số) ghi vào bản trong trình duyệt */
 import { TYPES } from '../../lib/mktEngine'
 import MktCard from '../MktCard'
 import MktNumCell from '../MktNumCell'
 
-export default function StaffPoints({ settings, kpi, locked, onPoint, onHour, onPointsSaved, say }) {
+export default function StaffPoints({ settings, kpi, items, locked, onPoint, onPointsSaved, say }) {
   return (
     <MktCard icon="sliders" title="Hệ số quy đổi">
       <table className="mk-tbl mk-tbl-sm">
@@ -30,11 +30,12 @@ export default function StaffPoints({ settings, kpi, locked, onPoint, onHour, on
                 ) : kpi.status === 'error' ? '—' : '…'}
               </td>
               <td className="n">
-                <input
-                  type="number" min="0" step="0.5" aria-label={`Giờ chuẩn ${v}`}
-                  value={settings.h[k]} disabled={locked}
-                  onChange={e => onHour(k, +e.target.value || 0)}
-                />
+                {items.data ? (
+                  <MktNumCell
+                    half name="Giờ chuẩn" label={`Giờ chuẩn ${v}`} value={items.data.hours[k]} disabled={!items.data.canEdit} say={say}
+                    onSave={(value, was) => items.setHour(k, value, was)}
+                  />
+                ) : items.error ? '—' : '…'}
               </td>
             </tr>
           ))}

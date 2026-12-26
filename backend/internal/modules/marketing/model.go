@@ -35,6 +35,10 @@ const (
 	tblTarget     = "mk_chi_tieu"        // marketing_targets (thuộc công ty): KPI tháng, điểm quy đổi theo tháng áp dụng
 	tblWriter     = "mk_content_nhom"    // marketing_team_writers (thuộc công ty): người viết content của mỗi team
 
+	tblItem    = "mk_vat_dung"       // marketing_items (thuộc công ty): thiết bị, phần mềm
+	tblItemVer = "mk_vat_dung_thang" // marketing_item_versions (bảng con): thông tin theo tháng áp dụng
+	tblHour    = "mk_gio_chuan"      // marketing_standard_hours (thuộc công ty): giờ chuẩn mỗi loại việc
+
 	roleDoer    = "doer"
 	roleContent = "content"
 

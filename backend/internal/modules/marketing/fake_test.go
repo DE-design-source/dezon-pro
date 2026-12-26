@@ -35,7 +35,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
 	events, pages, types, staff, targets, writers         []*omap.Map
-	salaries                                              []*omap.Map
+	salaries, items, itemVers, hours                      []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -422,4 +422,42 @@ func (r *fakeRepo) ClosedSessions(_ context.Context, from, to string) ([]*omap.M
 }
 func (r *fakeRepo) SubmissionsOf(_ context.Context, ids []any) ([]*omap.Map, error) {
 	return pick(r.submissions, func(x *omap.Map) bool { return slices.Contains(ids, x.Val("cong_viec_id")) }), nil
+}
+
+func (r *fakeRepo) Items(context.Context) ([]*omap.Map, error) { return r.items, nil }
+func (r *fakeRepo) LockItem(_ context.Context, id float64) (*omap.Map, error) {
+	return first(pick(r.items, func(x *omap.Map) bool { return x.Val("id") == id }), nil)
+}
+func (r *fakeRepo) InsertItem(_ context.Context, row *omap.Map) (*omap.Map, error) {
+	x := row.Clone().Set("id", float64(len(r.items)+1))
+	r.items = append(r.items, x)
+	return x, nil
+}
+func (r *fakeRepo) UpdateItem(_ context.Context, id float64, patch *omap.Map) error {
+	setByID(r.items, id, patch)
+	return nil
+}
+func (r *fakeRepo) ItemVersions(context.Context) ([]*omap.Map, error) { return r.itemVers, nil }
+func (r *fakeRepo) ItemVersionsOf(_ context.Context, id float64) ([]*omap.Map, error) {
+	return pick(r.itemVers, func(x *omap.Map) bool { return x.Val("vat_dung_id") == id }), nil
+}
+func (r *fakeRepo) InsertItemVersion(_ context.Context, row *omap.Map) error {
+	r.itemVers = append(r.itemVers, row.Clone().Set("id", float64(len(r.itemVers)+1)))
+	return nil
+}
+func (r *fakeRepo) UpdateItemVersion(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.itemVers, id, patch)
+	return nil
+}
+func (r *fakeRepo) Hours(context.Context) ([]*omap.Map, error) { return r.hours, nil }
+func (r *fakeRepo) LockHour(_ context.Context, typ string) (*omap.Map, error) {
+	return first(pick(r.hours, func(x *omap.Map) bool { return x.Val("loai_viec") == typ }), nil)
+}
+func (r *fakeRepo) InsertHour(_ context.Context, row *omap.Map) error {
+	r.hours = append(r.hours, row.Clone().Set("id", float64(len(r.hours)+1)))
+	return nil
+}
+func (r *fakeRepo) UpdateHour(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.hours, id, patch)
+	return nil
 }

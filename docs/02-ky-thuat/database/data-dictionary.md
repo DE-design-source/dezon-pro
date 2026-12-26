@@ -1791,6 +1791,50 @@ Lương, giá job của nhân sự Marketing, mỗi lần đổi thêm một dò
 | `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the person who made the change; NULL when the account was deleted. |  |
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the change was made. |  |
 
+## `marketing_items` (`mk_vat_dung`)
+
+Thiết bị, phần mềm của phòng Marketing. Có `company_id`, thuộc `TenantTables`. Migration 0121, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Owner company (companies.id). |  |
+| `item_kind` | `loai` | text | không |  | CHECK | equipment (depreciated) or software (subscription). |  |
+| `removed_month` | `bo_tu_thang` | date | có |  | CHECK ngày 1 | First day of the month (Vietnam time) from which the item no longer counts; NULL = still in use. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | users.id of the creator; NULL when the account was deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the item was added. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change of the item or any of its versions; used to detect concurrent edits. |  |
+
+## `marketing_item_versions` (`mk_vat_dung_thang`)
+
+Thông tin thiết bị, phần mềm theo tháng: mỗi mục một dòng cho mỗi tháng có đổi, áp dụng tới dòng kế tiếp. Bảng con: công ty lấy qua `marketing_items`, thuộc `TenantTables`. Migration 0121, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `item_id` | `vat_dung_id` | bigint | không |  | FK CASCADE, UNIQUE cùng effective_month | Parent item (marketing_items.id); company = company of that item. |  |
+| `effective_month` | `thang` | date | không |  | CHECK ngày 1 | First day of the month (Vietnam time) these details start to apply. |  |
+| `item_name` | `ten` | text | không |  | CHECK | Display name, 1 to 100 characters. |  |
+| `price` | `gia` | numeric(12,0) | không |  | CHECK 1..1e10 | VND, whole number: unit price of equipment, or price of one billing cycle of software. |  |
+| `quantity` | `so_luong` | integer | có |  | CHECK | Equipment only: number of units. |  |
+| `depreciation_years` | `so_nam` | numeric(3,1) | có |  | CHECK | Equipment only: years of straight-line depreciation, multiples of 0.5. |  |
+| `is_used_in_shoot` | `dung_quay` | boolean | có |  | CHECK | Equipment only: used in shooting sessions. |  |
+| `billing_cycle` | `chu_ky` | text | có |  | CHECK | Software only: month or year. |  |
+
+## `marketing_standard_hours` (`mk_gio_chuan`)
+
+Giờ chuẩn của mỗi loại việc Marketing, dùng chung mọi tháng; chưa có dòng thì dùng số mặc định trong code. Có `company_id`, thuộc `TenantTables`. Migration 0121, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE cùng type_key | Owner company (companies.id). |  |
+| `type_key` | `loai_viec` | text | không |  | CHECK | post, video, long or quay (shooting session). |  |
+| `standard_hours` | `so_gio` | numeric(5,1) | không |  | CHECK | 0 to 1000, multiples of 0.5. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |
+
 ## `marketing_targets` (`mk_chi_tieu`)
 
 KPI tháng theo page, KPI buổi quay theo team và điểm quy đổi của phòng Marketing: mỗi ô một dòng cho mỗi tháng có đổi, áp dụng cho tới dòng kế tiếp; trước dòng đầu tiên dùng số mặc định trong code. Có `company_id`, thuộc `TenantTables`. Migration 0117, module `backend/internal/modules/marketing`.

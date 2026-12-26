@@ -1,10 +1,10 @@
 /* Ô số KPI / điểm: lưu khi rời ô hoặc nhấn Enter, Esc bỏ số đang gõ. onSave(số mới, số đã thấy lúc bắt đầu gõ) -> Promise;
-   lỗi thì trả về số ở máy chủ và báo qua say. half = nhận bội số 0,5, không thì chỉ số nguyên */
+   lỗi thì trả về số ở máy chủ và báo qua say. half = nhận bội số 0,5, không thì chỉ số nguyên; name = tên số trong câu báo */
 import { useRef, useState } from 'react'
 
 const MAX = 1000
 
-export default function MktNumCell({ value, half, label, className, disabled, onSave, say }) {
+export default function MktNumCell({ value, half, name = half ? 'Điểm' : 'KPI', label, className, disabled, onSave, say }) {
   const [draft, setDraft] = useState(null) // null = đang hiện số của máy chủ
   const [busy, setBusy] = useState(false)
   const was = useRef(value)
@@ -14,7 +14,7 @@ export default function MktNumCell({ value, half, label, className, disabled, on
     const n = draft.trim() === '' ? NaN : Number(draft)
     if (!(n >= 0 && n <= MAX) || (half ? n * 2 : n) % 1 !== 0) {
       setDraft(null)
-      say(half ? 'Điểm phải từ 0 đến 1000, lẻ tới 0,5. Đã trả về số cũ.' : 'KPI phải là số nguyên từ 0 đến 1000. Đã trả về số cũ.')
+      say(half ? `${name} phải từ 0 đến 1000, lẻ tới 0,5. Đã trả về số cũ.` : `${name} phải là số nguyên từ 0 đến 1000. Đã trả về số cũ.`)
       return
     }
     if (n === was.current) { setDraft(null); return }

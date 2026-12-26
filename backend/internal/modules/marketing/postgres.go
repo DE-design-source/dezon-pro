@@ -373,6 +373,63 @@ func (r *pgRepo) RemoveWriter(ctx context.Context, id any) error {
 	return err
 }
 
+const (
+	itemCols    = "id,loai,bo_tu_thang,cap_nhat"
+	itemVerCols = "id,vat_dung_id,thang,ten,gia,so_luong,so_nam,dung_quay,chu_ky"
+	hourCols    = "id,loai_viec,so_gio"
+)
+
+func (r *pgRepo) Items(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblItem, database.SelectOpt{Select: itemCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) LockItem(ctx context.Context, id float64) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblItem, database.SelectOpt{Select: itemCols, Filter: database.Eq("id", id), Limit: 1, Lock: true}))
+}
+
+func (r *pgRepo) InsertItem(ctx context.Context, row *omap.Map) (*omap.Map, error) {
+	return first(r.db.InsertOne(ctx, tblItem, row))
+}
+
+func (r *pgRepo) UpdateItem(ctx context.Context, id float64, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblItem, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) ItemVersions(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblItemVer, database.SelectOpt{Select: itemVerCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) ItemVersionsOf(ctx context.Context, itemID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblItemVer, database.SelectOpt{Select: itemVerCols, Filter: database.Eq("vat_dung_id", itemID), Order: "id.asc"})
+}
+
+func (r *pgRepo) InsertItemVersion(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblItemVer, row)
+}
+
+func (r *pgRepo) UpdateItemVersion(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblItemVer, database.Eq("id", id), patch)
+	return err
+}
+
+func (r *pgRepo) Hours(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblHour, database.SelectOpt{Select: hourCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) LockHour(ctx context.Context, typ string) (*omap.Map, error) {
+	return first(r.db.Select(ctx, tblHour, database.SelectOpt{Select: hourCols, Filter: database.Eq("loai_viec", typ), Limit: 1, Lock: true}))
+}
+
+func (r *pgRepo) InsertHour(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblHour, row)
+}
+
+func (r *pgRepo) UpdateHour(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblHour, database.Eq("id", id), patch)
+	return err
+}
+
 // Users: users thuộc TenantTables nên tự lọc theo công ty đang làm việc.
 func (r *pgRepo) Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error) {
 	filter := ""
