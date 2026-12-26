@@ -35,7 +35,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
 	events, pages, types, staff, targets, writers         []*omap.Map
-	salaries, items, itemVers, hours                      []*omap.Map
+	salaries, items, itemVers, hours, adsKPIs             []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -315,6 +315,7 @@ func (r *fakeRepo) UpdateSalary(_ context.Context, id any, patch *omap.Map) erro
 
 func (r *fakeRepo) RemoveStaff(_ context.Context, id float64) error {
 	r.salaries = pick(r.salaries, func(x *omap.Map) bool { return x.Val("nhan_su_id") != id })
+	r.adsKPIs = pick(r.adsKPIs, func(x *omap.Map) bool { return x.Val("nhan_su_id") != id })
 	r.staff = pick(r.staff, func(x *omap.Map) bool { return x.Val("id") != id })
 	return nil
 }
@@ -459,5 +460,18 @@ func (r *fakeRepo) InsertHour(_ context.Context, row *omap.Map) error {
 }
 func (r *fakeRepo) UpdateHour(_ context.Context, id any, patch *omap.Map) error {
 	setByID(r.hours, id, patch)
+	return nil
+}
+
+func (r *fakeRepo) AdsKPIs(context.Context) ([]*omap.Map, error) { return r.adsKPIs, nil }
+func (r *fakeRepo) AdsKPIsOf(_ context.Context, id float64) ([]*omap.Map, error) {
+	return pick(r.adsKPIs, func(x *omap.Map) bool { return x.Val("nhan_su_id") == id }), nil
+}
+func (r *fakeRepo) InsertAdsKPI(_ context.Context, row *omap.Map) error {
+	r.adsKPIs = append(r.adsKPIs, row.Clone().Set("id", float64(len(r.adsKPIs)+1)))
+	return nil
+}
+func (r *fakeRepo) UpdateAdsKPI(_ context.Context, id any, patch *omap.Map) error {
+	setByID(r.adsKPIs, id, patch)
 	return nil
 }

@@ -2221,6 +2221,28 @@
    "cap_nhat": "updated_at"
   }
  },
+ "mk_kpi_ads": {
+  "table": "marketing_ads_kpis",
+  "columns": {
+   "id": "id",
+   "nhan_su_id": "staff_id",
+   "thang": "effective_month",
+   "lead_toi_thieu": "min_leads",
+   "lead_moc": "target_leads",
+   "thuong_moc": "target_bonus",
+   "luy_tien_tu": "progressive_from",
+   "he_so_1": "linear_rate",
+   "he_so_2": "quadratic_rate",
+   "trang": "page_keys",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "staff_id",
+   "parent": "marketing_staff",
+   "key": "id"
+  }
+ },
  "mk_vat_dung": {
   "table": "marketing_items",
   "columns": {

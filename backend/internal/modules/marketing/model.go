@@ -38,6 +38,7 @@ const (
 	tblItem    = "mk_vat_dung"       // marketing_items (thuộc công ty): thiết bị, phần mềm
 	tblItemVer = "mk_vat_dung_thang" // marketing_item_versions (bảng con): thông tin theo tháng áp dụng
 	tblHour    = "mk_gio_chuan"      // marketing_standard_hours (thuộc công ty): giờ chuẩn mỗi loại việc
+	tblAdsKPI  = "mk_kpi_ads"        // marketing_ads_kpis (lọc công ty qua dòng nhân sự)
 
 	roleDoer    = "doer"
 	roleContent = "content"

@@ -1,5 +1,6 @@
 /* Bảng Nhân sự của tab Nhân sự & thiết lập: tài khoản phòng Marketing + người thêm tay, lưu ở máy chủ (lib/useMktStaff).
-   Cột lương chỉ có khi máy chủ cho (canMoney): lương từng người bị che mỗi lần mở tab, tổng luôn hiện (lib/useMktSalary). */
+   Cột lương chỉ có khi máy chủ cho (canMoney): lương từng người bị che mỗi lần mở tab, tổng luôn hiện (lib/useMktSalary). shown, onShown:
+   nút Hiện lương; onPaid: vừa đổi lương hoặc ngày nghỉ. */
 import { useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { PAL, dm, ymd } from '../lib/mktEngine'
@@ -18,8 +19,7 @@ const shortName = n => String(n || '').trim().split(/\s+/).pop()
 const fullDay = d => (d ? `${dm(d)}/${d.slice(0, 4)}` : '')
 const MASK = '••••••'
 
-export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }) {
-  const [shown, setShown] = useState(false)   // che lại mỗi lần mở tab
+export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked, shown, onShown, onPaid }) {
   const [draft, setDraft] = useState(NEW)
   const [busy, setBusy] = useState({})   // khoá dòng đang lưu -> true; 'new' = đang thêm
   const [linking, setLinking] = useState(null)   // {from, to}: đang hỏi nối người thêm tay với tài khoản
@@ -75,7 +75,7 @@ export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }
         <SalaryInput
           key={`${x.staffId || x.userId}|${ym}|${x.kind}`} amount={x.amount} say={say}
           label={`${x.kind === 'job' ? 'Giá mỗi job' : 'Lương'} của ${name}, tháng ${ym.slice(5)}/${ym.slice(0, 4)}`}
-          onSave={(amount, was) => pay.save({ ...target, amount, was, kind: x.kind }).then(() => { if (!x.staffId) box.reload(true) })}
+          onSave={(amount, was) => pay.save({ ...target, amount, was, kind: x.kind }).then(() => { onPaid(); if (!x.staffId) box.reload(true) })}
         />
         {x.kind === 'job' && <span className="mk-small mk-muted">đ / job, tính vào phát sinh</span>}
       </div>
@@ -94,7 +94,7 @@ export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }
       setDraft(NEW)
       if (canPay && amount > 0) {
         pay.save({ staffId: x.id, amount, was: null, kind: position === 'ctv' ? 'job' : 'month' })
-          .catch(e => say(`Đã thêm ${x.name} nhưng chưa lưu được lương: ${e.message || 'thử lại'}`))
+          .then(onPaid, e => say(`Đã thêm ${x.name} nhưng chưa lưu được lương: ${e.message || 'thử lại'}`))
       }
     })
   }
@@ -184,7 +184,7 @@ export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }
     <>
       <label className="mk-set-label" htmlFor="mk-salM">Lương tháng</label>
       <input id="mk-salM" type="month" value={ym} onChange={e => { if (e.target.value) onMonth(e.target.value) }} />
-      <button type="button" className="mk-btn sm" aria-pressed={shown} onClick={() => setShown(v => !v)}>
+      <button type="button" className="mk-btn sm" aria-pressed={shown} onClick={() => onShown(!shown)}>
         {shown ? <><EyeOffIcon /> Ẩn lương</> : <><EyeIcon /> Hiện lương</>}
       </button>
     </>
@@ -227,7 +227,7 @@ export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked }
                   nghỉ từ{' '}
                   <DatePicker
                     value={x.leftDate} ariaLabel={`Ngày nghỉ ${x.name}`}
-                    onChange={v => { if (v && v !== x.leftDate) run(`former${x.staffId}`, () => box.retire(x.staffId, v, x.updatedAt), () => setRetired(n => n + 1)) }}
+                    onChange={v => { if (v && v !== x.leftDate) run(`former${x.staffId}`, () => box.retire(x.staffId, v, x.updatedAt), () => { setRetired(n => n + 1); onPaid() }) }}
                   />
                 </div>
               </td>

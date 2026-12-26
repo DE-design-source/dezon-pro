@@ -85,6 +85,12 @@ type Repository interface {
 	InsertSalary(ctx context.Context, row *omap.Map) error
 	UpdateSalary(ctx context.Context, id any, patch *omap.Map) error
 
+	// AdsKPIs: KPI Ads theo tháng của mọi người trong công ty, thứ tự thêm. AdsKPIsOf: của một người.
+	AdsKPIs(ctx context.Context) ([]*omap.Map, error)
+	AdsKPIsOf(ctx context.Context, staffID float64) ([]*omap.Map, error)
+	InsertAdsKPI(ctx context.Context, row *omap.Map) error
+	UpdateAdsKPI(ctx context.Context, id any, patch *omap.Map) error
+
 	// Nối người thêm tay với tài khoản. UnlinkedPeople / UnlinkedSessions: dòng người, lượt bấm giờ của công ty không gắn tài khoản.
 	UnlinkedPeople(ctx context.Context) ([]*omap.Map, error)
 	UnlinkedSessions(ctx context.Context) ([]*omap.Map, error)

@@ -80,7 +80,11 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 		if err != nil {
 			return err
 		}
-		if len(pay) > 0 { // nối là chuyển cả lương
+		kpis, err := s.repo.AdsKPIsOf(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(pay)+len(kpis) > 0 { // nối là chuyển cả lương, KPI Ads
 			if ok, err := s.isHead(ctx, a); err != nil {
 				return err
 			} else if !ok {
@@ -91,7 +95,17 @@ func (s *Service) LinkStaff(ctx context.Context, a *actor.Actor, rawID string, b
 			return err
 		}
 		if saved != nil {
+			// khoá cả dòng của tài khoản: không ai nhập lương, KPI cho dòng đó giữa lúc chuyển
+			if saved, err = s.repo.LockStaff(ctx, jsval.ToNumber(saved.Val("id"))); err != nil {
+				return err
+			}
+			if saved == nil {
+				return errStaleStaff
+			}
 			if err := s.moveSalaries(ctx, a, pay, saved); err != nil {
+				return err
+			}
+			if err := s.moveAdsKPIs(ctx, kpis, saved.Val("id")); err != nil {
 				return err
 			}
 			return s.repo.RemoveStaff(ctx, id)

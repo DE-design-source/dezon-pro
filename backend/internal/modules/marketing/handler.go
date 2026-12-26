@@ -194,6 +194,17 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "value", In: "body", Type: "number", Required: true, Desc: "0 đến 1000, lẻ tới 0,5"},
 			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy; máy chủ đã khác -> 409"},
 		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAdsKpi", Method: "GET", Path: "/marketing/ads-kpi", Perm: rpc.Login, Tag: tag,
+		Summary: "KPI, page phụ trách, số lead và thưởng của nhân sự chạy ads trong tháng; chỉ Head (tài khoản quản trị) và super -> {month, staff, pages}",
+		Fields:  []rpc.GoField{month("query")}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAdsKpi", Method: "PUT", Path: "/marketing/ads-kpi", Perm: rpc.Login, Tag: tag,
+		Summary: "Sửa một tham số KPI Ads, áp dụng từ tháng đó tới lần đổi kế tiếp -> như GET /marketing/ads-kpi",
+		Fields: []rpc.GoField{month("body"),
+			{Name: "staffId", In: "body", Type: "number", Required: true, Desc: "Mã dòng nhân sự ở vị trí Chạy ads"},
+			{Name: "key", In: "body", Required: true, Desc: "min / moc / start (số lead), atMoc / h1 / h2 (đồng), pages (mảng khoá page)"},
+			{Name: "value", In: "body", Required: true, Desc: "Lead: số nguyên 0 đến 100000; tiền: số nguyên 0 đến 10 tỷ; pages: mảng khoá page của công ty"},
+			{Name: "was", In: "body", Required: true, Desc: "Giá trị đang thấy; máy chủ đã khác -> 409"},
+		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetAccountStaff", Method: "PUT", Path: "/marketing/staff/accounts/:userId", Perm: rpc.Login, Tag: tag,
 		Summary: "Xếp lần đầu cho tài khoản chưa có dòng (id null); đã có -> 409 -> nhân sự", Fields: staff()})
 }
@@ -430,6 +441,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetStandardHour(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/ads-kpi", func(c *gin.Context) {
+		r, err := s.AdsKPI(c.Request.Context(), actor.FromGin(c), c.Query("month"))
+		response.Result(c, r, err)
+	})
+	g.PUT("/ads-kpi", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetAdsKPI(c.Request.Context(), actor.FromGin(c), b)
 		response.Result(c, r, err)
 	})
 	g.PUT("/staff/accounts/:userId", func(c *gin.Context) {

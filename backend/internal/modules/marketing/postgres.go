@@ -302,6 +302,25 @@ func (r *pgRepo) UpdateSalary(ctx context.Context, id any, patch *omap.Map) erro
 	return err
 }
 
+const adsKPICols = "id,nhan_su_id,thang,lead_toi_thieu,lead_moc,thuong_moc,luy_tien_tu,he_so_1,he_so_2,trang"
+
+func (r *pgRepo) AdsKPIs(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblAdsKPI, database.SelectOpt{Select: adsKPICols, Order: "id.asc"})
+}
+
+func (r *pgRepo) AdsKPIsOf(ctx context.Context, staffID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblAdsKPI, database.SelectOpt{Select: adsKPICols, Filter: database.Eq("nhan_su_id", staffID), Order: "id.asc"})
+}
+
+func (r *pgRepo) InsertAdsKPI(ctx context.Context, row *omap.Map) error {
+	return r.insertNew(ctx, tblAdsKPI, row)
+}
+
+func (r *pgRepo) UpdateAdsKPI(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblAdsKPI, database.Eq("id", id), patch)
+	return err
+}
+
 const noAccount = "tai_khoan_id=is.null"
 
 func (r *pgRepo) UnlinkedPeople(ctx context.Context) ([]*omap.Map, error) {

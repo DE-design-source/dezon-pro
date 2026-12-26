@@ -1,4 +1,4 @@
-/* Ô nhập lương / giá job: lưu khi rời ô hoặc nhấn Enter, Esc bỏ số đang gõ. amount null = chưa nhập; xoá trắng ô đang có số = 0.
+/* Ô nhập lương / giá job, tham số KPI Ads (name = tên số trong câu báo): lưu khi rời ô hoặc nhấn Enter, Esc bỏ số đang gõ. amount null = chưa nhập; xoá trắng ô đang có số = 0.
    onSave(số mới, số đã thấy lúc bắt đầu gõ) -> Promise; lỗi thì trả về số ở máy chủ và báo qua say. */
 import { useRef, useState } from 'react'
 import { tkNum_ } from '../../../QS/lib/format'
@@ -8,7 +8,7 @@ const MAX = 1e10
 const PLAIN = /^(\d+|\d{1,3}([. ]\d{3})+)$/
 const shown = n => (n == null ? '' : n.toLocaleString('vi-VN'))
 
-export default function SalaryInput({ amount, label, onSave, say }) {
+export default function SalaryInput({ amount, name = 'Lương', label, className = 'mk-set-pay', onSave, say }) {
   const [draft, setDraft] = useState(null) // null = đang hiện số của máy chủ
   const [busy, setBusy] = useState(false)
   const was = useRef(amount)
@@ -20,7 +20,7 @@ export default function SalaryInput({ amount, label, onSave, say }) {
     const n = PLAIN.test(text) ? tkNum_(text) : NaN
     if (!(n <= MAX)) {
       setDraft(null)
-      say('Lương phải là số nguyên từ 0 đến 10 tỷ. Đã trả về số cũ.')
+      say(`${name} phải là số nguyên từ 0 đến 10 tỷ. Đã trả về số cũ.`)
       return
     }
     if (n === was.current) { setDraft(null); return }
@@ -32,7 +32,7 @@ export default function SalaryInput({ amount, label, onSave, say }) {
 
   return (
     <input
-      type="text" inputMode="numeric" aria-label={label} className="mk-set-pay" placeholder="Chưa nhập"
+      type="text" inputMode="numeric" aria-label={label} className={className} placeholder="Chưa nhập"
       value={draft ?? shown(amount)} readOnly={busy} aria-busy={busy}
       onChange={e => {
         if (draft == null) was.current = amount

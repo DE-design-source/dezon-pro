@@ -27,7 +27,7 @@ const (
 var (
 	reMonth     = regexp.MustCompile(`^(20\d\d-(0[1-9]|1[0-2])|2100-(0[1-9]|1[0-2]))$`)
 	errStalePay = apperr.E(409, "Lương này vừa được người khác sửa, xem lại rồi thử lại")
-	errLinkPay  = apperr.Forbidden("Người này đã có lương, cần Head nối")
+	errLinkPay  = apperr.Forbidden("Người này đã có lương hoặc KPI Ads, cần Head nối")
 )
 
 // isHead: Head Marketing là tài khoản quản trị của công ty (quản trị bị đặt quyền riêng thì phải được tick ô Tạo của tab Nhiệm vụ); super

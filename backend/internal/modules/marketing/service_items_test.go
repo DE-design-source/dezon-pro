@@ -22,7 +22,7 @@ func itemsAt(t *testing.T, s *Service, ctx context.Context, a *actor.Actor, mont
 	return x
 }
 
-func only(x *omap.Map, kind string) *omap.Map {
+func oneItem(x *omap.Map, kind string) *omap.Map {
 	if l := x.Val(kind).([]any); len(l) == 1 {
 		return l[0].(*omap.Map)
 	}
@@ -37,13 +37,13 @@ func TestThietBiTheoThang(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mic := only(x, "equipment")
+	mic := oneItem(x, "equipment")
 	if got := str(t, mic); got != `{"id":1,"name":"Mic RODE","qty":2,"price":3750000,"years":3,"shoot":true,"monthly":208333,"updatedAt":"`+jsval.Str(mic.Val("updatedAt"))+`"}` {
 		t.Errorf("mic: %s", got)
 	}
 	edit := func(month string, kv ...any) {
 		t.Helper()
-		b := omap.Of("month", month, "updatedAt", only(itemsAt(t, s, ctx, a, month), "equipment").Val("updatedAt"))
+		b := omap.Of("month", month, "updatedAt", oneItem(itemsAt(t, s, ctx, a, month), "equipment").Val("updatedAt"))
 		for i := 0; i < len(kv); i += 2 {
 			b.Set(kv[i].(string), kv[i+1])
 		}
@@ -56,22 +56,22 @@ func TestThietBiTheoThang(t *testing.T) {
 	qtys := func(want map[string][2]any) {
 		t.Helper()
 		for m, w := range want {
-			if x := only(itemsAt(t, s, ctx, a, m), "equipment"); x.Val("qty") != w[0] || x.Val("price") != w[1] {
+			if x := oneItem(itemsAt(t, s, ctx, a, m), "equipment"); x.Val("qty") != w[0] || x.Val("price") != w[1] {
 				t.Errorf("tháng %s: %v x %v, muốn %v", m, x.Val("qty"), x.Val("price"), w)
 			}
 		}
 	}
 	qtys(map[string][2]any{"2026-11": {nil, nil}, "2026-12": {2.0, 3750000.0}, "2027-02": {1.0, 3750000.0}, "2027-03": {2.0, 7500000.0}})
 	// xoá ở tháng 2: tháng 3 đã có lần sửa cũng không còn
-	seen := jsval.Str(only(itemsAt(t, s, ctx, a, "2027-02"), "equipment").Val("updatedAt"))
+	seen := jsval.Str(oneItem(itemsAt(t, s, ctx, a, "2027-02"), "equipment").Val("updatedAt"))
 	if _, err := s.RemoveItem(ctx, a, "1", "2027-02", seen); err != nil {
 		t.Fatal(err)
 	}
 	qtys(map[string][2]any{"2026-12": {2.0, 3750000.0}, "2027-01": {1.0, 3750000.0}, "2027-02": {nil, nil}, "2027-03": {nil, nil}})
 
 	x, err = s.AddItem(ctx, a, omap.Of("kind", "software", "month", "2026-12", "name", "Adobe", "price", 1600000.0, "cycle", "year"))
-	if err != nil || only(x, "software").Val("monthly") != 133333.0 {
-		t.Errorf("phần mềm trả theo năm: %v %v", only(x, "software"), err)
+	if err != nil || oneItem(x, "software").Val("monthly") != 133333.0 {
+		t.Errorf("phần mềm trả theo năm: %v %v", oneItem(x, "software"), err)
 	}
 }
 
@@ -82,7 +82,7 @@ func TestThietBiTuChoi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := only(x, "equipment").Val("updatedAt")
+	seen := oneItem(x, "equipment").Val("updatedAt")
 	state := func() string { return str(t, omap.Of("i", r.items, "v", r.itemVers, "h", r.hours)) }
 	before := state()
 	want := func(name string, code int, err error) {
@@ -124,7 +124,7 @@ func TestThietBiTuChoi(t *testing.T) {
 	want("không được sửa giờ", 403, err)
 
 	xem, xctx := as(uidXem, "xem", "staff", "c1") // chỉ có ô Xem của tab
-	if got := itemsAt(t, s, xctx, xem, "2026-12"); got.Val("canEdit") != false || only(got, "equipment").Val("qty") != 2.0 {
+	if got := itemsAt(t, s, xctx, xem, "2026-12"); got.Val("canEdit") != false || oneItem(got, "equipment").Val("qty") != 2.0 {
 		t.Errorf("chỉ xem: %s", str(t, got))
 	}
 	_, err = s.RemoveItem(xctx, xem, "1", "2026-12", jsval.Str(seen))

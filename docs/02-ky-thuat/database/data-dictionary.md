@@ -1835,6 +1835,25 @@ Giờ chuẩn của mỗi loại việc Marketing, dùng chung mọi tháng; ch�
 | `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |
 
+## `marketing_ads_kpis` (`mk_kpi_ads`)
+
+KPI, page phụ trách của nhân sự chạy ads Marketing: mỗi người một dòng cho mỗi tháng có đổi, áp dụng tới dòng kế tiếp. Bảng con: công ty lấy qua `marketing_staff`, thuộc `TenantTables`. Migration 0122, module `backend/internal/modules/marketing`. Chỉ trả cho quản trị công ty và super.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `staff_id` | `nhan_su_id` | bigint | không |  | FK CASCADE, UNIQUE cùng effective_month | Staff row (marketing_staff.id); company = company of that row. |  |
+| `effective_month` | `thang` | date | không |  | CHECK ngày 1 | First day of the month (Vietnam time) the values start to apply. |  |
+| `min_leads` | `lead_toi_thieu` | integer | không |  | CHECK | Leads of the month needed to receive the base salary. |  |
+| `target_leads` | `lead_moc` | integer | không |  | CHECK | Leads of the month needed to receive the bonus. |  |
+| `target_bonus` | `thuong_moc` | numeric(12,0) | không |  | CHECK | VND, bonus when target_leads is reached. | Nhạy cảm (thưởng) |
+| `progressive_from` | `luy_tien_tu` | integer | không |  | CHECK | Leads above this number (x) add linear_rate * x + quadratic_rate * x^2. |  |
+| `linear_rate` | `he_so_1` | numeric(12,0) | không |  | CHECK | VND per lead. | Nhạy cảm (thưởng) |
+| `quadratic_rate` | `he_so_2` | numeric(12,0) | không |  | CHECK | VND per squared lead. | Nhạy cảm (thưởng) |
+| `page_keys` | `trang` | jsonb | không | '[]'::jsonb | CHECK mảng | Array of page keys (soft reference to marketing_pages.page_key of the same company) whose leads count for this person. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |
+
 ## `marketing_targets` (`mk_chi_tieu`)
 
 KPI tháng theo page, KPI buổi quay theo team và điểm quy đổi của phòng Marketing: mỗi ô một dòng cho mỗi tháng có đổi, áp dụng cho tới dòng kế tiếp; trước dòng đầu tiên dùng số mặc định trong code. Có `company_id`, thuộc `TenantTables`. Migration 0117, module `backend/internal/modules/marketing`.

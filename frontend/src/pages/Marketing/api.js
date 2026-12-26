@@ -61,6 +61,10 @@ export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketi
    chưa có dòng), month, amount, kind, was} */
 export const listMktSalaries = (month, signal) => request('GET', `/marketing/salaries?month=${enc(month)}`, { signal })
 export const setMktSalary = body => request('PUT', '/marketing/salaries', { body })
+/* KPI nhân sự Ads của tháng YYYY-MM (chỉ quản trị) -> {month, staff: [{staffId, name, base, min, moc, atMoc, start, h1, h2, pages: [khoá page],
+   leads, baseDue, bonus}], pages: [{id, name}]}; base, leads, baseDue, bonus null = chưa có số. Sửa: body {staffId, month, key, value, was} */
+export const getMktAdsKpi = (month, signal) => request('GET', `/marketing/ads-kpi?month=${enc(month)}`, { signal })
+export const setMktAdsKpi = body => request('PUT', '/marketing/ads-kpi', { body })
 /* Thiết bị, phần mềm đang dùng ở tháng YYYY-MM và giờ chuẩn -> {month, equipment: [{id, name, qty, price, years, shoot, monthly, updatedAt}],
    software: [{id, name, price, cycle: month / year, monthly, updatedAt}], hours: {post, video, long, quay}, canEdit}. Thêm, sửa, xoá áp dụng từ
    tháng đó và trả lại cả danh sách; bản đang thấy (updatedAt, was) đã cũ thì máy chủ trả 409 */
