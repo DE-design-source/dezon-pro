@@ -31,6 +31,7 @@ const (
 	tblPage       = "mk_trang"           // marketing_pages (thuộc công ty)
 	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm
 	tblStaff      = "mk_nhan_su"         // marketing_staff (thuộc công ty)
+	tblTarget     = "mk_chi_tieu"        // marketing_targets (thuộc công ty): KPI tháng, điểm quy đổi theo tháng áp dụng
 
 	roleDoer    = "doer"
 	roleContent = "content"

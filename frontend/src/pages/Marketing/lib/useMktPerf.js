@@ -10,6 +10,7 @@ export function useMktPerf(scope, from, to) {
   const key = scope && `${scope}|${from}|${to}`
   const [box, setBox] = useState({ key, ...NONE })
   const running = useRef(null)
+  const latest = useRef(null) // lượt tải của kỳ hiện tại: nơi gọi giữ hàm cũ vẫn không ghi đè kỳ mới
 
   const load = useCallback(quiet => {
     if (running.current) running.current.abort()
@@ -28,6 +29,7 @@ export function useMktPerf(scope, from, to) {
   }, [key, from, to])
 
   useEffect(() => {
+    latest.current = load
     load(false)
     const onFocus = () => load(true)
     window.addEventListener('focus', onFocus)
@@ -35,9 +37,12 @@ export function useMktPerf(scope, from, to) {
       window.removeEventListener('focus', onFocus)
       if (running.current) running.current.abort()
       running.current = null
+      latest.current = null
     }
   }, [load])
 
+  const reload = useCallback(quiet => { if (latest.current) latest.current(quiet) }, [])
+
   const cur = box.key === key ? box : NONE
-  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload: load }
+  return { status: cur.status, data: cur.data, error: cur.error, stale: cur.stale, reload }
 }

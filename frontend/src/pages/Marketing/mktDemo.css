@@ -733,6 +733,11 @@ html[data-theme="dark"] .mk-page {
   background: var(--mk-pris);
 }
 
+.mk-kp-in {
+  width: 72px;
+  text-align: right;
+}
+
 /* ---------- Tab Nhân sự & thiết lập ---------- */
 .mk-fs {
   display: contents;

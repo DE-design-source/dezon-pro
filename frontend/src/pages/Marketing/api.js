@@ -45,6 +45,10 @@ export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks
    positions: [{id, name, role}], canEdit}. Sửa: patch chỉ gồm khoá muốn đổi, bản đang thấy đã cũ thì máy chủ trả 409 */
 /* Hiệu suất trong kỳ, ngày YYYY-MM-DD tính cả hai đầu */
 export const getMktPerf = (from, to, signal) => request('GET', `/marketing/performance?from=${enc(from)}&to=${enc(to)}`, { signal })
+/* KPI tháng, điểm quy đổi đang áp dụng tháng này -> {month, points, pages: [{id, name, team, post, video, long}], shoots: [{team, kpi}], canEdit}.
+   Lead sửa một ô {kind, subject, type, value, was, month}; was, month = số và tháng đang thấy, máy chủ đã khác -> 409 */
+export const getMktTargets = signal => request('GET', '/marketing/targets', { signal })
+export const setMktTarget = body => request('PATCH', '/marketing/targets', { body })
 export const listMktStaff = signal => request('GET', '/marketing/staff', { signal })
 export const addMktStaff = body => request('POST', '/marketing/staff', { body })
 export const editMktStaff = (id, patch, updatedAt) => request('PATCH', `/marketing/staff/${id}`, { body: { ...patch, updatedAt } })

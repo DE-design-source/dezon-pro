@@ -3,6 +3,7 @@ package marketing
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -33,7 +34,7 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 // fakeRepo: kho trong bộ nhớ, users đã là tài khoản của công ty đang làm việc.
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
-	events, pages, types, staff                           []*omap.Map
+	events, pages, types, staff, targets                  []*omap.Map
 	lastPerson                                            float64
 }
 
@@ -280,6 +281,33 @@ func (r *fakeRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map)
 		x.Set(k, patch.Val(k))
 	}
 	return x, err
+}
+
+func (r *fakeRepo) Targets(context.Context) ([]*omap.Map, error) {
+	out := slices.Clone(r.targets)
+	slices.SortStableFunc(out, func(a, b *omap.Map) int { return strings.Compare(jsval.Str(a.Val("thang")), jsval.Str(b.Val("thang"))) })
+	return out, nil
+}
+
+func (r *fakeRepo) LockTargets(ctx context.Context, kind, subject, typ string) ([]*omap.Map, error) {
+	all, err := r.Targets(ctx)
+	return pick(all, func(x *omap.Map) bool {
+		return x.Val("loai") == kind && x.Val("doi_tuong") == subject && x.Val("loai_viec") == typ
+	}), err
+}
+
+func (r *fakeRepo) InsertTarget(_ context.Context, row *omap.Map) error {
+	r.targets = append(r.targets, row.Clone().Set("id", float64(len(r.targets)+1)))
+	return nil
+}
+
+func (r *fakeRepo) UpdateTarget(_ context.Context, id any, patch *omap.Map) error {
+	for _, x := range pick(r.targets, func(x *omap.Map) bool { return x.Val("id") == id }) {
+		for _, k := range patch.Keys() {
+			x.Set(k, patch.Val(k))
+		}
+	}
+	return nil
 }
 
 // inSpan: thời điểm v trong [from, to).

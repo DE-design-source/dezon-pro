@@ -7691,6 +7691,115 @@ ALTER TABLE public.marketing_staff ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
 
 
 --
+-- Name: marketing_targets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_targets (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    target_kind text NOT NULL,
+    subject_key text DEFAULT ''::text NOT NULL,
+    type_key text DEFAULT ''::text NOT NULL,
+    effective_month date NOT NULL,
+    target_value numeric(5,1) NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_marketing_targets_effective_month CHECK ((EXTRACT(day FROM effective_month) = (1)::numeric)),
+    CONSTRAINT ck_marketing_targets_keys CHECK ((((subject_key <> ''::text) = (target_kind = ANY (ARRAY['page_kpi'::text, 'team_shoot'::text]))) AND ((type_key <> ''::text) = (target_kind = ANY (ARRAY['page_kpi'::text, 'points'::text]))))),
+    CONSTRAINT ck_marketing_targets_target_kind CHECK ((target_kind = ANY (ARRAY['page_kpi'::text, 'team_shoot'::text, 'points'::text]))),
+    CONSTRAINT ck_marketing_targets_target_value CHECK ((((target_value >= (0)::numeric) AND (target_value <= (1000)::numeric)) AND
+CASE
+    WHEN (target_kind = 'points'::text) THEN ((target_value * (2)::numeric) = trunc((target_value * (2)::numeric)))
+    ELSE (target_value = trunc(target_value))
+END))
+);
+
+
+--
+-- Name: TABLE marketing_targets; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_targets IS 'Monthly KPI and conversion points of the Marketing department, one row per cell and month of change. A value applies from its month until the next row of the same cell; before the first row the defaults kept in code apply.';
+
+
+--
+-- Name: COLUMN marketing_targets.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN marketing_targets.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.company_id IS 'Owner company (companies.id).';
+
+
+--
+-- Name: COLUMN marketing_targets.target_kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.target_kind IS 'page_kpi (tasks per month of a page), team_shoot (shooting sessions per month of a team) or points (conversion points of a task type).';
+
+
+--
+-- Name: COLUMN marketing_targets.subject_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.subject_key IS 'Page key (soft reference to marketing_pages.page_key of the same company, pages are never deleted) or team key; empty for points.';
+
+
+--
+-- Name: COLUMN marketing_targets.type_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.type_key IS 'Built-in task type: post, video, long; empty for team_shoot.';
+
+
+--
+-- Name: COLUMN marketing_targets.effective_month; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.effective_month IS 'First day of the month (Vietnam time) the value starts to apply.';
+
+
+--
+-- Name: COLUMN marketing_targets.target_value; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.target_value IS '0 to 1000. KPI is a whole number, 0 = no KPI; points are multiples of 0.5.';
+
+
+--
+-- Name: COLUMN marketing_targets.updated_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.updated_by IS 'users.id of the last editor; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_targets.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_targets.updated_at IS 'Last change.';
+
+
+--
+-- Name: marketing_targets_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_targets ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_targets_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: marketing_task_comments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16043,6 +16152,14 @@ ALTER TABLE ONLY public.marketing_staff
 
 
 --
+-- Name: marketing_targets pk_marketing_targets; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_targets
+    ADD CONSTRAINT pk_marketing_targets PRIMARY KEY (id);
+
+
+--
 -- Name: marketing_task_comments pk_marketing_task_comments; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16755,6 +16872,14 @@ ALTER TABLE ONLY public.marketing_staff
 
 
 --
+-- Name: marketing_targets uq_marketing_targets_cell_month; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_targets
+    ADD CONSTRAINT uq_marketing_targets_cell_month UNIQUE (company_id, target_kind, subject_key, type_key, effective_month);
+
+
+--
 -- Name: marketing_task_members uq_marketing_task_members_task_id_member_role_user_id; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17444,6 +17569,13 @@ CREATE INDEX idx_marketing_staff_updated_by ON public.marketing_staff USING btre
 --
 
 CREATE INDEX idx_marketing_staff_user_id ON public.marketing_staff USING btree (user_id);
+
+
+--
+-- Name: idx_marketing_targets_updated_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_targets_updated_by ON public.marketing_targets USING btree (updated_by);
 
 
 --
@@ -18981,6 +19113,22 @@ ALTER TABLE ONLY public.marketing_staff
 
 ALTER TABLE ONLY public.marketing_staff
     ADD CONSTRAINT fk_marketing_staff_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_targets fk_marketing_targets_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_targets
+    ADD CONSTRAINT fk_marketing_targets_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_targets fk_marketing_targets_updated_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_targets
+    ADD CONSTRAINT fk_marketing_targets_updated_by FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --

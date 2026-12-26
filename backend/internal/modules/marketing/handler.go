@@ -106,6 +106,18 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "from", In: "query", Required: true, Desc: "Từ ngày YYYY-MM-DD (giờ VN)"},
 			{Name: "to", In: "query", Required: true, Desc: "Đến hết ngày YYYY-MM-DD; kỳ tối đa 366 ngày"},
 		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktTargets", Method: "GET", Path: "/marketing/targets", Perm: rpc.Login, Tag: tag,
+		Summary: "KPI tháng và điểm quy đổi đang áp dụng tháng này -> {month, points, pages, shoots, canEdit}"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktSetTarget", Method: "PATCH", Path: "/marketing/targets", Perm: rpc.Login, Tag: tag,
+		Summary: "Lead sửa một ô KPI hoặc điểm, áp dụng từ tháng này, tháng trước không đổi -> như GET",
+		Fields: []rpc.GoField{
+			{Name: "kind", In: "body", Required: true, Desc: "page_kpi / team_shoot / points"},
+			{Name: "subject", In: "body", Desc: "Khoá page (page_kpi) hoặc BRANDS / THAU (team_shoot)"},
+			{Name: "type", In: "body", Desc: "post / video / long (page_kpi, points)"},
+			{Name: "value", In: "body", Type: "number", Required: true, Desc: "KPI: số nguyên 0 đến 1000, 0 = không KPI; điểm: 0 đến 1000, lẻ tới 0,5"},
+			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy; máy chủ đã khác -> 409"},
+			{Name: "month", In: "body", Desc: "Tháng đang thấy YYYY-MM (month của GET); đã sang tháng khác -> 409"},
+		}})
 	staff := func(first ...rpc.GoField) []rpc.GoField {
 		return append(first,
 			rpc.GoField{Name: "position", In: "body", Desc: "Khoá vị trí (positions của GET /marketing/staff)"},
@@ -245,6 +257,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.AddType(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/targets", func(c *gin.Context) {
+		r, err := s.Targets(c.Request.Context(), actor.FromGin(c))
+		response.Result(c, r, err)
+	})
+	g.PATCH("/targets", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetTarget(c.Request.Context(), actor.FromGin(c), b)
 		response.Result(c, r, err)
 	})
 	g.GET("/members", func(c *gin.Context) {

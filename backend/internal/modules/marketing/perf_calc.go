@@ -13,7 +13,7 @@ import (
 
 var vn = time.FixedZone("ICT", 7*3600)
 
-// basePoints: điểm quy đổi của ba loại có sẵn; loại công ty tự thêm có điểm riêng ở mk_loai_viec.
+// basePoints: điểm quy đổi mặc định của ba loại có sẵn; loại công ty tự thêm có điểm riêng ở mk_loai_viec.
 var basePoints = map[string]float64{"post": 1, "video": 2, "long": 16}
 
 // kpiTypes: các loại có KPI theo page. pageKPI: KPI tháng mặc định {post, video, long}; page không có ở đây thì không có KPI.
@@ -24,7 +24,7 @@ var pageKPI = map[string][3]float64{
 	"dc": {26, 15, 0}, "kp": {26, 15, 0}, "smt": {26, 15, 0}, "hmc": {26, 15, 0}, "hmp": {26, 15, 0}, "tn": {26, 15, 0}, "vt": {26, 15, 0},
 }
 
-// shootKPI: KPI buổi quay mỗi tháng theo team (chưa có số đã quay).
+// shootKPI: KPI buổi quay mặc định mỗi tháng theo team (chưa có số đã quay).
 var shootKPI = []struct {
 	team string
 	kpi  float64
@@ -52,9 +52,15 @@ func (p period) workdays() float64 {
 	return n
 }
 
-// months: kỳ bằng bao nhiêu tháng, mỗi ngày tính 1 / số ngày của tháng đó.
-func (p period) months() float64 {
-	sum := 0.0
+// share: phần của tháng month (YYYY-MM) nằm trong kỳ, 1 = trọn tháng.
+type share struct {
+	month string
+	part  float64
+}
+
+// shares: kỳ gồm những tháng nào, mỗi ngày tính 1 / số ngày của tháng đó.
+func (p period) shares() []share {
+	out := []share{}
 	for m := time.Date(p.from.Year(), p.from.Month(), 1, 0, 0, 0, 0, vn); !m.After(p.to); m = m.AddDate(0, 1, 0) {
 		end := m.AddDate(0, 1, -1)
 		a, b := m, end
@@ -64,17 +70,41 @@ func (p period) months() float64 {
 		if p.to.Before(b) {
 			b = p.to
 		}
-		sum += float64(b.YearDay()-a.YearDay()+1) / float64(end.Day())
+		out = append(out, share{m.Format("2006-01"), float64(b.YearDay()-a.YearDay()+1) / float64(end.Day())})
+	}
+	return out
+}
+
+// months: kỳ bằng bao nhiêu tháng.
+func (p period) months() float64 {
+	sum := 0.0
+	for _, x := range p.shares() {
+		sum += x.part
 	}
 	return sum
 }
 
-// target: KPI của kỳ từ KPI tháng; KPI tháng 0 = không KPI.
-func target(kpi, months float64) float64 {
-	if kpi <= 0 {
+// sameValue: giá trị của ô c trong kỳ, các tháng khác nhau -> null.
+func (t targets) sameValue(c cell, in []share) any {
+	v := t.at(c, in[0].month)
+	for _, x := range in[1:] {
+		if t.at(c, x.month) != v {
+			return nil
+		}
+	}
+	return v
+}
+
+// target: KPI của kỳ = tổng phần của từng tháng theo KPI tháng đó, làm tròn, tối thiểu 1; mọi tháng đều 0 = không KPI (0).
+func (t targets) target(c cell, in []share) float64 {
+	sum := 0.0
+	for _, x := range in {
+		sum += t.at(c, x.month) * x.part
+	}
+	if sum <= 0 {
 		return 0
 	}
-	return math.Max(1, math.Round(math.Round(kpi*months*1e9)/1e9))
+	return math.Max(1, math.Round(math.Round(sum*1e9)/1e9))
 }
 
 func parseAt(v any) (time.Time, error) { return time.Parse(time.RFC3339Nano, jsval.Str(v)) }
@@ -92,6 +122,7 @@ type perfData struct {
 	done, posted, overdue, waiting, people, subs, sessions []*omap.Map
 	staff, users                                           []*omap.Map
 	lists                                                  *lists
+	targets                                                targets
 }
 
 // job: 1 việc hoàn thành, đã tính sẵn phần dùng chung cho cả phòng và từng người.
@@ -112,9 +143,10 @@ func personKey(id, name any) string {
 	return "n" + strings.ToLower(jsval.Trim(jsval.Str(name)))
 }
 
-func (d *perfData) pointsOf(kind string) float64 {
-	if p, ok := basePoints[kind]; ok {
-		return p
+// pointsOf: điểm của loại kind ở tháng month (YYYY-MM).
+func (d *perfData) pointsOf(kind, month string) float64 {
+	if _, ok := basePoints[kind]; ok {
+		return d.targets.at(cell{kindPoints, "", kind}, month)
 	}
 	if t := find(d.lists.types, kind); t != nil {
 		return jsval.ToNumber(t.Val("diem"))
@@ -132,7 +164,7 @@ func (d *perfData) jobs() ([]*job, error) {
 		}
 		j := &job{page: jsval.Str(t.Val("trang")), kind: jsval.Str(t.Val("loai")), clean: true, people: map[string]string{},
 			onTime: at.In(vn).Format(dayFmt) <= jsval.Str(t.Val("han"))}
-		j.points = d.pointsOf(j.kind)
+		j.points = d.pointsOf(j.kind, monthOf(at))
 		out[i], of[jsval.Str(t.Val("id"))] = j, j
 	}
 	for _, p := range d.people {
@@ -326,7 +358,7 @@ func (d *perfData) overview(jobs []*job, workdays float64) (*omap.Map, error) {
 }
 
 // pageRows: số việc hoàn thành và KPI của kỳ theo page, theo thứ tự page của công ty.
-func (d *perfData) pageRows(jobs []*job, months float64) []any {
+func (d *perfData) pageRows(jobs []*job, in []share) []any {
 	n := map[string]float64{}
 	for _, j := range jobs {
 		n[j.page+"\n"+j.kind]++
@@ -335,19 +367,29 @@ func (d *perfData) pageRows(jobs []*job, months float64) []any {
 	for i, p := range d.lists.pages {
 		key := jsval.Str(p.Val("khoa"))
 		row := omap.Of("id", key, "name", jsval.Str(p.Val("ten")), "team", jsval.Str(p.Val("nhom")))
-		for k, kind := range kpiTypes {
-			kpi := pageKPI[key][k]
-			row.Set(kind, omap.Of("done", n[key+"\n"+kind], "kpi", kpi, "target", target(kpi, months)))
+		for _, kind := range kpiTypes {
+			c := cell{kindPage, key, kind}
+			row.Set(kind, omap.Of("done", n[key+"\n"+kind], "kpi", d.targets.sameValue(c, in), "target", d.targets.target(c, in)))
 		}
 		out[i] = row
 	}
 	return out
 }
 
-func shootRows(months float64) []any {
+func (d *perfData) shootRows(in []share) []any {
 	out := make([]any, len(shootKPI))
 	for i, x := range shootKPI {
-		out[i] = omap.Of("team", x.team, "kpi", x.kpi, "target", target(x.kpi, months))
+		c := cell{kindShoot, x.team, ""}
+		out[i] = omap.Of("team", x.team, "kpi", d.targets.sameValue(c, in), "target", d.targets.target(c, in))
+	}
+	return out
+}
+
+// pointsOut: điểm của ba loại có sẵn trong kỳ, đổi giữa kỳ -> null.
+func (d *perfData) pointsOut(in []share) *omap.Map {
+	out := omap.New()
+	for _, k := range kpiTypes {
+		out.Set(k, d.targets.sameValue(cell{kindPoints, "", k}, in))
 	}
 	return out
 }

@@ -375,7 +375,7 @@ func TestKPITheoKy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := target(c.kpi, p.months()); got != c.target || p.workdays() != c.wdays {
+		if got := (targets{cell{kindPage, "x", "post"}: {{"2025-01", c.kpi}}}).target(cell{kindPage, "x", "post"}, p.shares()); got != c.target || p.workdays() != c.wdays {
 			t.Errorf("%+v: %v, %v ngày", c, got, p.workdays())
 		}
 	}

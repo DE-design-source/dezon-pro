@@ -1,11 +1,13 @@
-/* Tab Nhân sự & thiết lập: bảng Nhân sự lưu ở máy chủ (MktStaffTable); hệ số quy đổi, KPI Ads, KPI theo page, thiết bị khấu hao, phần mềm
-   còn là bản trong trình duyệt. money = thấy các khối có tiền lương, thưởng */
+/* Tab Nhân sự & thiết lập: bảng Nhân sự (MktStaffTable), điểm quy đổi và KPI theo page lưu ở máy chủ; giờ chuẩn, điểm Buổi quay, KPI Ads,
+   thiết bị khấu hao, phần mềm còn là bản trong trình duyệt. money = thấy các khối có tiền lương, thưởng */
 import { useState } from 'react'
 import {
-  PAGES, TEAMN, TS, TYPES, adsPay, fmt, getSal,
+  TEAMN, TS, TYPES, adsPay, fmt, getSal,
 } from '../lib/mktEngine'
 import { useMktStaff } from '../lib/useMktStaff'
+import { useMktTargets } from '../lib/useMktTargets'
 import { MoneyInput } from './MktCommon'
+import MktNumCell from './MktNumCell'
 import MktStaffTable from './MktStaffTable'
 
 const ADS_FIELDS = [
@@ -18,13 +20,19 @@ const ADS_FIELDS = [
   ['h2', 'Hệ số bậc 2 (đ/lead²)', 0],
 ]
 
-export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, money, say, onPatchUi, onUpdateState }) {
+export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, money, say, onPatchUi, onUpdateState, onPointsSaved }) {
   const { ui, staff, settings } = state   // staff: nhân sự mẫu, chỉ còn khối KPI Ads dùng
   const ym = ui.salM || TS.slice(0, 7)
-  const TQ = settings.teamQuay || { BRANDS: 4, THAU: 4 }
   const adsStaff = staff.filter(s => s.role === 'ads')
 
   const box = useMktStaff(scope)
+  const kpi = useMktTargets(scope)
+  const kpiWait = kpi.status !== 'error' ? 'Đang tải…' : (
+    <>Không tải được KPI, điểm quy đổi: {kpi.error} <button type="button" className="mk-btn sm" onClick={() => kpi.reload(false)}>Thử lại</button></>
+  )
+  // tab Chi phí còn tính bằng điểm lưu trong trình duyệt
+  const localPoint = (k, v) => onUpdateState(prev => ({ ...prev, settings: { ...prev.settings, k: { ...prev.settings.k, [k]: v } } }))
+  const locked = !(box.data && box.data.canEdit) // KPI, điểm khoá riêng theo kpi.data.canEdit
   const [newEq, setNewEq] = useState({ name: '', qty: 1, price: 0, years: 3, shoot: true })
   const [newSw, setNewSw] = useState({ name: '', cost: 0, cyc: 'm' })
 
@@ -72,7 +80,6 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
       <h2 className="mk-sec" style={{ marginTop: 0 }}>Nhân sự</h2>
       <MktStaffTable box={box} money={money} ym={ym} onMonth={v => onPatchUi({ salM: v })} say={say} />
 
-      <fieldset className="mk-fs" disabled={!(box.data && box.data.canEdit)}>
       <div className="mk-grid2">
         <div>
           <h2 className="mk-sec">Hệ số quy đổi</h2>
@@ -86,16 +93,24 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
                   <tr key={k}>
                     <td>{v}</td>
                     <td className="n">
-                      <input
-                        type="number" min="0" step="0.5" aria-label={`Điểm ${v}`}
-                        value={settings.k[k]}
-                        onChange={e => onUpdateState(prev => ({ ...prev, settings: { ...prev.settings, k: { ...prev.settings.k, [k]: +e.target.value || 0 } } }))}
-                      />
+                      {k === 'quay' ? (
+                        <input
+                          type="number" min="0" step="0.5" aria-label={`Điểm ${v}`}
+                          value={settings.k[k]}
+                          disabled={locked}
+                          onChange={e => localPoint(k, +e.target.value || 0)}
+                        />
+                      ) : kpi.data ? (
+                        <MktNumCell
+                          half label={`Điểm ${v}`} value={kpi.data.points[k]} disabled={!kpi.data.canEdit} say={say}
+                          onSave={(value, was) => kpi.save({ kind: 'points', type: k, value, was, month: kpi.data.month }).then(() => { localPoint(k, value); onPointsSaved() })}
+                        />
+                      ) : kpi.status === 'error' ? '—' : '…'}
                     </td>
                     <td className="n">
                       <input
                         type="number" min="0" step="0.5" aria-label={`Giờ chuẩn ${v}`}
-                        value={settings.h[k]}
+                        value={settings.h[k]} disabled={locked}
                         onChange={e => onUpdateState(prev => ({ ...prev, settings: { ...prev.settings, h: { ...prev.settings.h, [k]: +e.target.value || 0 } } }))}
                       />
                     </td>
@@ -107,6 +122,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
         </div>
 
         {money && (
+        <fieldset className="mk-fs" disabled={locked}>
         <div>
           <h2 className="mk-sec">KPI nhân sự Ads (tháng này)</h2>
           <div className="mk-card mk-scroll">
@@ -156,6 +172,7 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
             </table>
           </div>
         </div>
+        </fieldset>
         )}
       </div>
 
@@ -166,38 +183,29 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
             <tr><th>Page</th><th className="n">Post</th><th className="n">Video ngắn</th><th className="n">Video dài</th></tr>
           </thead>
           <tbody>
-            {PAGES.map(p => (
+            {!kpi.data && <tr><td colSpan={4} className="mk-muted">{kpiWait}</td></tr>}
+            {kpi.data && kpi.data.pages.map(p => (
               <tr key={p.id}>
                 <td>{p.name}</td>
                 {['post', 'video', 'long'].map(k => (
                   <td key={k} className="n">
-                    <input
-                      type="number" min="0" aria-label={`KPI ${p.name} ${TYPES[k]}`}
-                      value={settings.kpi[p.id]?.[k] || 0}
-                      onChange={e => onUpdateState(prev => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          kpi: { ...prev.settings.kpi, [p.id]: { ...prev.settings.kpi[p.id], [k]: +e.target.value || 0 } },
-                        },
-                      }))}
+                    <MktNumCell
+                      label={`KPI ${p.name} ${TYPES[k]}`} value={p[k]} disabled={!kpi.data.canEdit} say={say}
+                      onSave={(value, was) => kpi.save({ kind: 'page_kpi', subject: p.id, type: k, value, was, month: kpi.data.month })}
                     />
                   </td>
                 ))}
               </tr>
             ))}
+            {kpi.data && !kpi.data.pages.length && <tr><td colSpan={4} className="mk-muted">Chưa có page nào.</td></tr>}
             <tr><td colSpan={4} className="mk-small mk-kp-hdr"><b>Buổi quay mỗi tháng</b> · theo team</td></tr>
-            {['BRANDS', 'THAU'].map(T => (
-              <tr key={T}>
-                <td>{TEAMN[T]}</td>
+            {kpi.data && kpi.data.shoots.map(x => (
+              <tr key={x.team}>
+                <td>{TEAMN[x.team]}</td>
                 <td className="n">
-                  <input
-                    type="number" min="0" aria-label={`KPI buổi quay ${TEAMN[T]}`}
-                    value={TQ[T] || 0}
-                    onChange={e => onUpdateState(prev => ({
-                      ...prev,
-                      settings: { ...prev.settings, teamQuay: { ...(prev.settings.teamQuay || {}), [T]: +e.target.value || 0 } },
-                    }))}
+                  <MktNumCell
+                    label={`KPI buổi quay ${TEAMN[x.team]}`} value={x.kpi} disabled={!kpi.data.canEdit} say={say}
+                    onSave={(value, was) => kpi.save({ kind: 'team_shoot', subject: x.team, value, was, month: kpi.data.month })}
                   />
                 </td>
                 <td colSpan={2} className="mk-small mk-muted">buổi / tháng</td>
@@ -207,6 +215,9 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
         </table>
       </div>
 
+      {kpi.stale && <p className="mk-small mk-late" role="status">Chưa cập nhật được KPI, điểm quy đổi, đang hiện số cũ: {kpi.stale}</p>}
+
+      <fieldset className="mk-fs" disabled={locked}>
       <div className="mk-grid2">
         <div>
           <h2 className="mk-sec">Thiết bị</h2>

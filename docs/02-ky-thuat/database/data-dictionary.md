@@ -1775,3 +1775,19 @@ Nhân sự phòng Marketing đã xếp vị trí, team, trạng thái; tài kho�
 | `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the row was added. |  |
 | `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change, compared on save to detect concurrent edits. |  |
+
+## `marketing_targets` (`mk_chi_tieu`)
+
+KPI tháng theo page, KPI buổi quay theo team và điểm quy đổi của phòng Marketing: mỗi ô một dòng cho mỗi tháng có đổi, áp dụng cho tới dòng kế tiếp; trước dòng đầu tiên dùng số mặc định trong code. Có `company_id`, thuộc `TenantTables`. Migration 0117, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE, UNIQUE cùng target_kind, subject_key, type_key, effective_month | Owner company (companies.id). |  |
+| `target_kind` | `loai` | text | không |  | CHECK | page_kpi, team_shoot or points. |  |
+| `subject_key` | `doi_tuong` | text | không | '' | CHECK | Page key or team key; empty for points. | Tham chiếu mềm tới `marketing_pages.page_key` |
+| `type_key` | `loai_viec` | text | không | '' | CHECK | Built-in task type: post, video, long; empty for team_shoot. |  |
+| `effective_month` | `thang` | date | không |  | CHECK | First day of the month (Vietnam time) the value starts to apply. |  |
+| `target_value` | `gia_tri` | numeric(5,1) | không |  | CHECK | 0 to 1000. KPI is a whole number, 0 = no KPI; points are multiples of 0.5. |  |
+| `updated_by` | `nguoi_sua` | uuid | có |  | FK SET NULL | users.id of the last editor; NULL when the account was deleted. |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change. |  |

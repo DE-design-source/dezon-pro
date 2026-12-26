@@ -62,11 +62,14 @@ func (s *Service) perfData(ctx context.Context, p period) (*perfData, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.targets, err = s.targets(ctx); err != nil {
+		return nil, err
+	}
 	d.lists, err = s.lists(ctx)
 	return d, err
 }
 
-// Performance: {from, to, workdays, months, scope, canEdit, overview, staff, pages, shoots} của kỳ from..to (YYYY-MM-DD, giờ VN).
+// Performance: {from, to, workdays, months, scope, canEdit, overview, staff, pages, shoots, points} của kỳ from..to (YYYY-MM-DD, giờ VN).
 // scope = bảng nhân sự trả về: "all" (lead), "none" (vị trí ads), "own" (người khác, chỉ dòng của mình).
 func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
@@ -94,7 +97,7 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 	if err != nil {
 		return nil, err
 	}
-	days, months := p.workdays(), p.months()
+	days, in := p.workdays(), p.shares()
 	view, err := d.overview(jobs, days)
 	if err != nil {
 		return nil, err
@@ -110,8 +113,8 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 			rows = append(rows, x.out(sums[x.key], days))
 		}
 	}
-	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", months, "scope", scope, "canEdit", lead,
-		"overview", view, "staff", rows, "pages", d.pageRows(jobs, months), "shoots", shootRows(months)), nil
+	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", p.months(), "scope", scope, "canEdit", lead,
+		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(in), "points", d.pointsOut(in)), nil
 }
 
 func (d *perfData) scopeOf(a *actor.Actor, lead bool) string {

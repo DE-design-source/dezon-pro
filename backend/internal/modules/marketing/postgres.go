@@ -20,6 +20,7 @@ const (
 	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
 	eventCols   = "id,cong_viec_id,nguoi,ten_nguoi,noi_dung,ngay"
 	staffCols   = "id,tai_khoan_id,ten,vi_tri,nhom,trang_thai,het_thu_viec,ngay_nghi,cap_nhat"
+	targetCols  = "id,loai,doi_tuong,loai_viec,thang,gia_tri"
 	openOnly    = "ket_thuc=is.null"
 	liveOnly    = "xoa_luc=is.null"
 )
@@ -272,6 +273,28 @@ func (r *pgRepo) InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, err
 
 func (r *pgRepo) UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error) {
 	return first(r.db.Update(ctx, tblStaff, database.Eq("id", id), patch))
+}
+
+func (r *pgRepo) Targets(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblTarget, database.SelectOpt{Select: targetCols, Order: "thang.asc,id.asc"})
+}
+
+func (r *pgRepo) LockTargets(ctx context.Context, kind, subject, typ string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblTarget, database.SelectOpt{Select: targetCols, Order: "thang.asc,id.asc", Lock: true,
+		Filter: database.Eq("loai", kind) + "&" + database.Eq("doi_tuong", subject) + "&" + database.Eq("loai_viec", typ)})
+}
+
+func (r *pgRepo) InsertTarget(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblTarget, row)
+	if database.CodeOf(err) == "23505" {
+		return errTaken
+	}
+	return err
+}
+
+func (r *pgRepo) UpdateTarget(ctx context.Context, id any, patch *omap.Map) error {
+	_, err := r.db.Update(ctx, tblTarget, database.Eq("id", id), patch)
+	return err
 }
 
 // Users: users thuộc TenantTables nên tự lọc theo công ty đang làm việc.

@@ -76,6 +76,13 @@ type Repository interface {
 	InsertStaff(ctx context.Context, row *omap.Map) (*omap.Map, error)
 	UpdateStaff(ctx context.Context, id float64, patch *omap.Map) (*omap.Map, error)
 
+	// Targets: mọi lần sửa KPI, điểm của công ty, tháng cũ trước. LockTargets: các dòng của 1 ô, khoá tới hết transaction.
+	// InsertTarget: ô đã có dòng của tháng đó -> errTaken.
+	Targets(ctx context.Context) ([]*omap.Map, error)
+	LockTargets(ctx context.Context, kind, subject, typ string) ([]*omap.Map, error)
+	InsertTarget(ctx context.Context, row *omap.Map) error
+	UpdateTarget(ctx context.Context, id any, patch *omap.Map) error
+
 	// Users: tài khoản {id, username, ho_ten, phong_ban, role, active} của công ty theo tên; activeOnly = chỉ tài khoản đang hoạt động.
 	Users(ctx context.Context, activeOnly bool) ([]*omap.Map, error)
 }

@@ -29,7 +29,7 @@ func TestThemPageLoai(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := str(t, omap.Of("t", l.Val("types"))); !strings.HasPrefix(got, `{"t":[{"id":"post","name":"Post","points":null},`) || !strings.Contains(got, `"name":"Reels","points":0}`) {
+	if got := str(t, omap.Of("t", l.Val("types"))); !strings.HasPrefix(got, `{"t":[{"id":"post","name":"Post","points":1},`) || !strings.Contains(got, `"name":"Reels","points":0}`) {
 		t.Errorf("loại trong danh sách: %s", got)
 	}
 	repo.pages = nil

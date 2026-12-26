@@ -2177,5 +2177,19 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "mk_chi_tieu": {
+  "table": "marketing_targets",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "target_kind",
+   "doi_tuong": "subject_key",
+   "loai_viec": "type_key",
+   "thang": "effective_month",
+   "gia_tri": "target_value",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
  }
 }

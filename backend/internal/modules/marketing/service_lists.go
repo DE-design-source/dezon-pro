@@ -84,7 +84,7 @@ func pageOut(p *omap.Map) *omap.Map {
 	return omap.Of("id", jsval.Str(p.Val("khoa")), "name", jsval.Str(p.Val("ten")), "team", jsval.Str(p.Val("nhom")), "code", jsval.Str(p.Val("ma")))
 }
 
-// typeOut: points null = loại có sẵn, giao diện dùng điểm quy đổi của trang.
+// typeOut: loại có sẵn lấy điểm đang áp dụng tháng này (ListTasks điền).
 func typeOut(t *omap.Map) *omap.Map {
 	return omap.Of("id", jsval.Str(t.Val("khoa")), "name", jsval.Str(t.Val("ten")), "points", t.Val("diem"))
 }
