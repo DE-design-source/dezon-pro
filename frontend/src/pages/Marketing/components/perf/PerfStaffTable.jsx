@@ -2,7 +2,7 @@
 import { PAL, pct } from '../../lib/mktEngine'
 import { dec } from '../../lib/perfFormat'
 import { Avatar } from '../MktCommon'
-import PerfCard from './PerfCard'
+import MktCard from '../MktCard'
 
 const shortName = n => String(n || '').trim().split(/\s+/).pop()
 const ptText = v => (v == null ? 'đổi trong kỳ' : dec(v))
@@ -19,7 +19,7 @@ export default function PerfStaffTable({ d, rows, viewAs }) {
 
   return (
     <>
-      <PerfCard icon="users" title="Theo nhân sự">
+      <MktCard icon="users" title="Theo nhân sự">
         <table className="mk-tbl mk-stack mk-perf-staff">
           <thead>
             <tr>
@@ -80,7 +80,7 @@ export default function PerfStaffTable({ d, rows, viewAs }) {
             )}
           </tbody>
         </table>
-      </PerfCard>
+      </MktCard>
       {/* <p className="mk-small mk-muted">
         Điểm quy đổi: Post = {ptText(d.points.post)}, Video ngắn = {ptText(d.points.video)}, Video dài = {ptText(d.points.long)}{d.points.long === 16 ? ' (khoảng 4 ngày dựng)' : ''}, loại tự thêm theo điểm đã đặt. Task được tính khi Head MKT đã duyệt, theo ngày nộp bản được duyệt. Người làm và người viết content đều được tính đủ điểm; task nhiều người thì cả phòng và KPI page chỉ tính một lần. Giờ làm là tổng thời gian từ lúc bấm Bắt đầu tới Tạm dừng hoặc Hoàn thành.
       </p> */}

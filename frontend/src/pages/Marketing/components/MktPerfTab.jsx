@@ -36,7 +36,7 @@ export default function MktPerfTab({ ui, scope, needCompany, accessError, onRetr
   else body = <PerfBody d={d} box={box} R={R} viewAs={viewAs} say={say} kpi={kpi} editing={editing} onEditing={setEditing} />
 
   return (
-    <section className="mk-view mk-perf">
+    <section className="mk-view mk-perf mk-qs">
       <div className="mk-row mk-perf-range">
         <RangeBar ui={ui} range={R} onChangeRange={onPatchUi} />
       </div>

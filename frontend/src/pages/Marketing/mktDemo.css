@@ -729,10 +729,6 @@ html[data-theme="dark"] .mk-page {
   color: var(--mk-ok);
 }
 
-.mk-kp-hdr {
-  background: var(--mk-pris);
-}
-
 .mk-kp-in {
   width: 72px;
   text-align: right;
@@ -743,39 +739,10 @@ html[data-theme="dark"] .mk-page {
   display: contents;
 }
 
-.mk-set input[type="number"] {
-  width: 110px;
-  text-align: right;
-}
-
 .mk-money {
   text-align: right;
   width: 140px;
   font-variant-numeric: tabular-nums;
-}
-
-.mk-set .mk-tbl td {
-  padding: 6px 8px;
-}
-
-.mk-set tr.is-left td {
-  opacity: 0.6;
-}
-
-.mk-set tr.mk-addrow td {
-  background: var(--mk-pris);
-}
-
-.mk-stt-work {
-  color: var(--mk-ok);
-}
-
-.mk-stt-trial {
-  color: var(--mk-warn);
-}
-
-.mk-stt-left {
-  color: var(--mk-bad);
 }
 
 /* ---------- Popup chi tiết task ---------- */

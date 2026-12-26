@@ -2,7 +2,7 @@
    d = dữ liệu /marketing/performance; R = kỳ xem {from, to}; lead = được sửa; kpi = useMktTargets; onSaved = tải lại số sau khi lưu */
 import { TEAMN, TYPES, datesInRange, dim } from '../../lib/mktEngine'
 import MktNumCell from '../MktNumCell'
-import PerfCard from './PerfCard'
+import MktCard from '../MktCard'
 
 const KINDS = ['post', 'video', 'long']
 const barTone = r => (r >= 1 ? 'var(--mk-ok)' : r >= 0.7 ? 'var(--mk-warn)' : 'var(--mk-bad)')
@@ -44,8 +44,8 @@ export default function PerfPageKpi({ d, R, lead, editing, onEditing, kpi, onSav
   )
 
   return (
-    <PerfCard icon="target" title="KPI theo page" actions={actions} note={note}>
-      <table className="mk-tbl mk-perf-sm mk-perf-kpi">
+    <MktCard icon="target" title="KPI theo page" actions={actions} note={note}>
+      <table className="mk-tbl mk-tbl-sm mk-perf-kpi">
         <thead>
           <tr>
             <th>Page</th>
@@ -111,6 +111,6 @@ export default function PerfPageKpi({ d, R, lead, editing, onEditing, kpi, onSav
           ))}
         </tbody>
       </table>
-    </PerfCard>
+    </MktCard>
   )
 }

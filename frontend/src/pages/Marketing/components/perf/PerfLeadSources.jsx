@@ -1,6 +1,6 @@
 /* Lead theo nguồn, theo tuần. leads = {weeks, rows, total} của /marketing/performance; hiện tối đa 6 tuần cuối kỳ, cột Tổng tính cả kỳ */
 import { TEAMN, dm } from '../../lib/mktEngine'
-import PerfCard from './PerfCard'
+import MktCard from '../MktCard'
 
 const SHOWN = 6
 
@@ -10,8 +10,8 @@ export default function PerfLeadSources({ leads }) {
   const note = `${leads.weeks.length > SHOWN ? `Hiện ${SHOWN} tuần gần nhất; cột Tổng tính cả kỳ. ` : ''}Lead lấy từ trang Kinh doanh trên Dezon Pro, tính theo nguồn (page hoặc kênh) khách đến; chưa tách được tới từng bài.`
 
   return (
-    <PerfCard icon="inbox" title="Lead theo nguồn, theo tuần" note={note}>
-      <table className="mk-tbl mk-perf-sm">
+    <MktCard icon="inbox" title="Lead theo nguồn, theo tuần" note={note}>
+      <table className="mk-tbl mk-tbl-sm">
         <thead>
           <tr>
             <th>Nguồn</th>
@@ -48,6 +48,6 @@ export default function PerfLeadSources({ leads }) {
           )}
         </tbody>
       </table>
-    </PerfCard>
+    </MktCard>
   )
 }

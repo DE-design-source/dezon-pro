@@ -1,0 +1,39 @@
+/* Tab Nhân sự & thiết lập (Marketing). Chỉ áp trong .mk-set; thẻ và đầu bảng ở ../card.css */
+
+.mk-set.mk-qs { display: flex; flex-direction: column; gap: 12px; }
+.mk-set.mk-qs .mk-card-box { margin-top: 0; }
+.mk-set.mk-qs .mk-grid2 > * { min-width: 0; }
+/* thiết bị 7 cột: hẹp hơn thì xếp dọc thay vì ép ô tên */
+.mk-set.mk-qs .mk-set-wide { grid-template-columns: repeat(auto-fit, minmax(min(660px, 100%), 1fr)); }
+
+.mk-set.mk-qs .mk-tbl td { padding: 6px 8px; font-size: 13px; }
+.mk-set.mk-qs .mk-tbl tbody tr.is-left td { opacity: .6; }
+.mk-set.mk-qs .mk-tbl tbody tr.mk-addrow td { background: var(--dash-soft); border-top: 1px dashed var(--border); }
+.mk-set.mk-qs .mk-tbl tbody tr.mk-total td { background: var(--dash-accent-tint); border-top: 2px solid var(--dash-navy-2); }
+.mk-set.mk-qs .mk-tbl tbody tr.mk-set-group td { background: var(--surface-alt); font-size: 12.5px; }
+
+.mk-set input[type="number"] { width: 110px; text-align: right; }
+.mk-set input.mk-set-name { width: 100%; min-width: 160px; }
+.mk-set input.mk-set-num { width: 68px; }
+.mk-set input.mk-money { width: 120px; }
+
+/* ô nhập trên thanh đầu thẻ thấp bằng nút nhỏ để đầu các thẻ cao bằng nhau */
+.mk-set .mk-card-h input[type="month"] { min-height: 30px; padding: 2px 8px; font-size: 12.5px; }
+.mk-set-label { font-size: 12.5px; color: var(--text-muted); }
+
+.mk-set-person { flex-wrap: nowrap; }
+.mk-set-sub { margin-top: 4px; }
+.mk-set-msg { margin: 0; padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.mk-set-msg p { margin: 0 0 12px; }
+.mk-set-stale { padding: 8px 12px; background: var(--finance-tint); color: var(--finance); font-size: 12.5px; }
+
+.mk-set .mk-stt-work { color: var(--mk-ok); }
+.mk-set .mk-stt-trial { color: var(--mk-warn); }
+.mk-set .mk-stt-left { color: var(--mk-bad); }
+
+/* bảng Nhân sự xếp dọc trên điện thoại: chừa lại chỗ cho nhãn mà đệm ô ở trên đè mất */
+@media (max-width: 600px) {
+  .mk-set.mk-qs .mk-stack td { padding: 3px 0; padding-inline-start: 8em; }
+  .mk-set.mk-qs .mk-stack tbody tr { padding: 10px 12px; }
+  .mk-set.mk-qs .mk-stack td::before { text-align: left; }
+}

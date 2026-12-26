@@ -5,6 +5,7 @@ import DatePicker from '../../../components/ui/DatePicker'
 import { PAL, dm, ymd } from '../lib/mktEngine'
 import { staffKey } from '../lib/useMktStaff'
 import { Avatar, EyeIcon } from './MktCommon'
+import MktCard from './MktCard'
 
 const TEAMS = { ALL: 'Cả 2 team', BRANDS: 'Team BRANDS', THAU: 'Team THẦU', ADS: 'Ads' }
 const PICK_TEAMS = ['BRANDS', 'THAU', 'ALL']
@@ -28,13 +29,18 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
     })
   }
 
-  if (box.status === 'loading') return <div className="mk-card mk-empty" role="status">Đang tải nhân sự…</div>
-  if (box.status === 'error') {
+  if (box.status === 'loading' || box.status === 'error') {
     return (
-      <div className="mk-card mk-empty" role="alert">
-        <p style={{ margin: '0 0 12px' }}>Không tải được nhân sự: {box.error}</p>
-        <button type="button" className="mk-btn" onClick={() => box.reload(false)}>Thử lại</button>
-      </div>
+      <MktCard icon="users" title="Nhân sự">
+        {box.status === 'loading'
+          ? <p className="mk-set-msg" role="status">Đang tải nhân sự…</p>
+          : (
+            <div className="mk-set-msg" role="alert">
+              <p>Không tải được nhân sự: {box.error}</p>
+              <button type="button" className="mk-btn" onClick={() => box.reload(false)}>Thử lại</button>
+            </div>
+          )}
+      </MktCard>
     )
   }
 
@@ -59,10 +65,10 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
     return (
       <tr key={key} className={s.status === 'left' ? 'is-left' : undefined}>
         <td data-l="Nhân sự">
-          <div className="mk-row" style={{ flexWrap: 'nowrap' }}>
+          <div className="mk-row mk-set-person">
             <Avatar id={key} staff={people} />
             <div className="mk-tt">
-              <b>{s.name}</b>
+              <span>{s.name}</span>
               <small>gọi là {nm}</small>
             </div>
           </div>
@@ -93,7 +99,7 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
             </select>
           )}
           {s.status === 'left' && (
-            <div className="mk-small mk-muted" style={{ marginTop: 4 }}>
+            <div className="mk-small mk-muted mk-set-sub">
               nghỉ từ{' '}
               {canEdit && !off   // lịch không khoá được: đang lưu thì chỉ hiện ngày
                 ? <DatePicker value={s.leftDate} ariaLabel={`Ngày nghỉ ${s.name}`} onChange={v => { if (v && v !== s.leftDate) set({ leftDate: v }) }} />
@@ -101,7 +107,7 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
             </div>
           )}
           {s.status === 'trial' && (canEdit || s.trialEnd) && (
-            <div className="mk-small mk-muted" style={{ marginTop: 4 }}>
+            <div className="mk-small mk-muted mk-set-sub">
               thử việc đến{' '}
               {canEdit && !off   // lịch không khoá được: đang lưu thì chỉ hiện ngày
                 ? <DatePicker value={s.trialEnd} clearable ariaLabel={`Ngày kết thúc thử việc ${s.name}`} onChange={v => { if ((v || '') !== s.trialEnd) set({ trialEnd: v || '' }) }} />
@@ -114,79 +120,76 @@ export default function MktStaffTable({ box, money, ym, onMonth, say }) {
     )
   }
 
-  return (
+  const actions = money && (
     <>
-      {money && (
-        <div className="mk-row mk-small" style={{ marginBottom: 8 }}>
-          <label htmlFor="mk-salM">Lương tháng</label>
-          <input id="mk-salM" type="month" value={ym} onChange={e => { if (e.target.value) onMonth(e.target.value) }} />
-          <span className="mk-muted">Đổi lương một tháng không ảnh hưởng các tháng trước.</span>
-          <span className="mk-sp" />
-          <button type="button" className="mk-btn sm" disabled title="Chưa nhập được lương"><EyeIcon /> Hiện lương</button>
-        </div>
-      )}
+      <label className="mk-set-label" htmlFor="mk-salM">Lương tháng</label>
+      <input id="mk-salM" type="month" value={ym} onChange={e => { if (e.target.value) onMonth(e.target.value) }} />
+      <button type="button" className="mk-btn sm" disabled title="Chưa nhập được lương"><EyeIcon /> Hiện lương</button>
+    </>
+  )
+
+  return (
+    <MktCard icon="users" title="Nhân sự" actions={actions} note={money && 'Đổi lương một tháng không ảnh hưởng các tháng trước.'}>
       {box.stale && (
-        <div className="mk-row mk-small" role="status" style={{ marginBottom: 8 }}>
-          <span className="mk-late">Chưa cập nhật được, đang hiện dữ liệu cũ: {box.stale}</span>
+        <div className="mk-row mk-set-stale" role="status">
+          <span>Chưa cập nhật được, đang hiện dữ liệu cũ: {box.stale}</span>
           <button type="button" className="mk-btn sm" onClick={() => box.reload(true)}>Thử lại</button>
         </div>
       )}
-      <div className="mk-card mk-scroll">
-        <table className="mk-tbl mk-stack">
-          <thead>
-            <tr>
-              <th>Nhân sự</th>
-              <th>Vị trí</th>
-              <th>Team</th>
-              <th>Trạng thái</th>
-              {money && <th className="n">{monthLabel}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {staff.map(renderRow)}
-            {!staff.length && (
-              <tr><td colSpan={cols} className="mk-muted">Chưa có nhân sự. Tài khoản có phòng ban Marketing sẽ tự hiện ở đây.</td></tr>
-            )}
-            {canEdit && (
-              <tr className="mk-addrow">
-                <td>
-                  <input
-                    type="text" placeholder="Họ tên nhân sự mới" aria-label="Họ tên nhân sự mới" maxLength={100} disabled={!!busy.new} style={{ width: '100%' }}
-                    value={draft.name} onChange={e => setDraft(p => ({ ...p, name: e.target.value }))}
-                  />
-                </td>
-                <td>
-                  <select aria-label="Vị trí" disabled={!!busy.new} value={draft.position} onChange={e => setDraft(p => ({ ...p, position: e.target.value }))}>
-                    {positions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <table className="mk-tbl mk-tbl-sm mk-stack">
+        <thead>
+          <tr>
+            <th>Nhân sự</th>
+            <th>Vị trí</th>
+            <th>Team</th>
+            <th>Trạng thái</th>
+            {money && <th className="n">{monthLabel}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {staff.map(renderRow)}
+          {!staff.length && (
+            <tr><td colSpan={cols} className="mk-muted">Chưa có nhân sự. Tài khoản có phòng ban Marketing sẽ tự hiện ở đây.</td></tr>
+          )}
+          {canEdit && (
+            <tr className="mk-addrow">
+              <td>
+                <input
+                  type="text" placeholder="Họ tên nhân sự mới" aria-label="Họ tên nhân sự mới" maxLength={100} disabled={!!busy.new} className="mk-set-name"
+                  value={draft.name} onChange={e => setDraft(p => ({ ...p, name: e.target.value }))}
+                />
+              </td>
+              <td>
+                <select aria-label="Vị trí" disabled={!!busy.new} value={draft.position} onChange={e => setDraft(p => ({ ...p, position: e.target.value }))}>
+                  {positions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </td>
+              <td>
+                {draft.position === 'ads' ? TEAMS.ADS : (
+                  <select aria-label="Team" disabled={!!busy.new} value={draft.team} onChange={e => setDraft(p => ({ ...p, team: e.target.value }))}>
+                    {PICK_TEAMS.map(k => <option key={k} value={k}>{TEAMS[k]}</option>)}
                   </select>
-                </td>
-                <td>
-                  {draft.position === 'ads' ? TEAMS.ADS : (
-                    <select aria-label="Team" disabled={!!busy.new} value={draft.team} onChange={e => setDraft(p => ({ ...p, team: e.target.value }))}>
-                      {PICK_TEAMS.map(k => <option key={k} value={k}>{TEAMS[k]}</option>)}
-                    </select>
-                  )}
-                </td>
-                <td>
-                  <div className="mk-row" style={{ flexWrap: 'nowrap' }}>
-                    <select aria-label="Trạng thái" disabled={!!busy.new} value={draft.status} onChange={e => setDraft(p => ({ ...p, status: e.target.value }))}>
-                      {['trial', 'work', 'left'].map(k => <option key={k} value={k}>{STATUS[k]}</option>)}
-                    </select>
-                    {!money && addBtn}
-                  </div>
-                </td>
-                {money && <td className="n">{addBtn}</td>}
-              </tr>
-            )}
-            {money && (
-              <tr>
-                <td colSpan={4}><b>Tổng lương tháng</b></td>
-                <td className="n"><b>—</b></td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </>
+                )}
+              </td>
+              <td>
+                <div className="mk-row mk-set-person">
+                  <select aria-label="Trạng thái" disabled={!!busy.new} value={draft.status} onChange={e => setDraft(p => ({ ...p, status: e.target.value }))}>
+                    {['trial', 'work', 'left'].map(k => <option key={k} value={k}>{STATUS[k]}</option>)}
+                  </select>
+                  {!money && addBtn}
+                </div>
+              </td>
+              {money && <td className="n">{addBtn}</td>}
+            </tr>
+          )}
+          {money && (
+            <tr className="mk-total">
+              <td colSpan={4}><b>Tổng lương tháng</b></td>
+              <td className="n"><b>—</b></td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </MktCard>
   )
 }
