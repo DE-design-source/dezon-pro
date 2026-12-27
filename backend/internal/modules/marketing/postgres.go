@@ -18,6 +18,7 @@ const (
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
 		"ket_qua,sao,ly_do_tra,nguoi_duyet,ten_nguoi_duyet,ngay_duyet"
 	commentCols = "id,cong_viec_id,nguoi_gui,ten_nguoi_gui,noi_dung,goi_ten,ngay_gui"
+	costCols    = "id,cong_viec_id,khoan,so_tien,nguoi_tao,ten_nguoi_tao,ngay_tao"
 	eventCols   = "id,cong_viec_id,nguoi,ten_nguoi,noi_dung,ngay"
 	staffCols   = "id,tai_khoan_id,ten,vi_tri,nhom,trang_thai,het_thu_viec,ngay_nghi,cap_nhat"
 	salaryCols  = "id,nhan_su_id,thang,loai,so_tien"
@@ -223,6 +224,31 @@ func (r *pgRepo) Comments(ctx context.Context, taskID float64, limit int) ([]*om
 
 func (r *pgRepo) InsertComment(ctx context.Context, row *omap.Map) error {
 	_, err := r.db.InsertOne(ctx, tblComment, row)
+	return err
+}
+
+func (r *pgRepo) Costs(ctx context.Context, taskID float64) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblCost, database.SelectOpt{Select: costCols, Filter: database.Eq("cong_viec_id", taskID), Order: "id.asc"})
+}
+
+func (r *pgRepo) AllCosts(ctx context.Context) ([]*omap.Map, error) {
+	return r.db.Select(ctx, tblCost, database.SelectOpt{Select: costCols, Order: "id.asc"})
+}
+
+func (r *pgRepo) TasksByID(ctx context.Context, ids []any) ([]*omap.Map, error) {
+	if len(ids) == 0 {
+		return []*omap.Map{}, nil
+	}
+	return r.liveTasks(ctx, inIDs("id", ids))
+}
+
+func (r *pgRepo) InsertCost(ctx context.Context, row *omap.Map) error {
+	_, err := r.db.InsertOne(ctx, tblCost, row)
+	return err
+}
+
+func (r *pgRepo) RemoveCost(ctx context.Context, id any) error {
+	_, err := r.db.Remove(ctx, tblCost, database.Eq("id", id))
 	return err
 }
 

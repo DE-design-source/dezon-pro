@@ -85,6 +85,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktCommentTask", Method: "POST", Path: "/marketing/tasks/:id/comments", Perm: rpc.Login, Tag: tag,
 		Summary: "Gửi trao đổi trong việc, ai xem được tab; người được gọi @tên nhận thông báo -> chi tiết việc",
 		Fields:  []rpc.GoField{{Name: "text", In: "body", Required: true, Desc: "Nội dung, tối đa 2000 ký tự"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddTaskCost", Method: "POST", Path: "/marketing/tasks/:id/costs", Perm: rpc.Login, Tag: tag,
+		Summary: "Người của việc, người giao việc hoặc Head ghi một khoản chi phí phát sinh -> chi tiết việc",
+		Fields: []rpc.GoField{
+			{Name: "label", In: "body", Required: true, Desc: "Booking diễn viên / Booking quay chụp / CTV dựng video / Thuê địa điểm / Khác"},
+			{Name: "amount", In: "body", Type: "number", Required: true, Desc: "Số tiền, số nguyên 1 đến 10 tỷ"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktRemoveTaskCost", Method: "DELETE", Path: "/marketing/tasks/:id/costs/:costId", Perm: rpc.Login, Tag: tag,
+		Summary: "Xoá một khoản phát sinh: người đã ghi, người giao việc hoặc Head; khoản không còn -> 409 -> chi tiết việc"})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAddPage", Method: "POST", Path: "/marketing/pages", Perm: rpc.Login, Tag: tag,
 		Summary: "Head thêm page cho công ty; trùng tên -> 409 -> {id, name, team, code}",
 		Fields: []rpc.GoField{
@@ -193,6 +201,12 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			{Name: "type", In: "body", Required: true, Desc: "post / video / long / quay"},
 			{Name: "value", In: "body", Type: "number", Required: true, Desc: "0 đến 1000, lẻ tới 0,5"},
 			{Name: "was", In: "body", Type: "number", Required: true, Desc: "Số đang thấy; máy chủ đã khác -> 409"},
+		}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktCosts", Method: "GET", Path: "/marketing/costs", Perm: rpc.Login, Tag: tag,
+		Summary: "Chi phí Marketing trong kỳ chia theo page và nguồn riêng; chỉ Head (tài khoản quản trị) và super -> {from, to, rows, unallocated, noPay}",
+		Fields: []rpc.GoField{
+			{Name: "from", In: "query", Required: true, Desc: "Ngày đầu kỳ YYYY-MM-DD"},
+			{Name: "to", In: "query", Required: true, Desc: "Ngày cuối kỳ YYYY-MM-DD, kỳ tối đa 366 ngày"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktAdsKpi", Method: "GET", Path: "/marketing/ads-kpi", Perm: rpc.Login, Tag: tag,
 		Summary: "KPI, page phụ trách, số lead và thưởng của nhân sự chạy ads trong tháng; chỉ Head (tài khoản quản trị) và super -> {month, staff, pages}",
@@ -310,6 +324,19 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.CommentTask(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/costs", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.AddCost(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.DELETE("/tasks/:id/costs/:costId", func(c *gin.Context) {
+		r, err := s.RemoveCost(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Param("costId"))
 		response.Result(c, r, err)
 	})
 	g.POST("/pages", func(c *gin.Context) {
@@ -441,6 +468,10 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 			return
 		}
 		r, err := s.SetStandardHour(c.Request.Context(), actor.FromGin(c), b)
+		response.Result(c, r, err)
+	})
+	g.GET("/costs", func(c *gin.Context) {
+		r, err := s.CostReport(c.Request.Context(), actor.FromGin(c), c.Query("from"), c.Query("to"))
 		response.Result(c, r, err)
 	})
 	g.GET("/ads-kpi", func(c *gin.Context) {

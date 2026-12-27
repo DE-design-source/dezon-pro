@@ -35,8 +35,8 @@ func (f fakeAccess) LegacyAny(context.Context, *actor.Actor, string) (bool, erro
 type fakeRepo struct {
 	tasks, people, users, sessions, submissions, comments []*omap.Map
 	events, pages, types, staff, targets, writers         []*omap.Map
-	salaries, items, itemVers, hours, adsKPIs             []*omap.Map
-	lastPerson                                            float64
+	salaries, items, itemVers, hours, adsKPIs, costs      []*omap.Map
+	lastPerson, lastCost                                  float64
 }
 
 func live(x *omap.Map) bool { return jsval.IsNullish(x.Val("xoa_luc")) }
@@ -193,7 +193,7 @@ func user(id, u, name, dept, role string, active bool) *omap.Map {
 func newSvc() (*Service, *fakeRepo) {
 	r := &fakeRepo{pages: []*omap.Map{omap.Of("khoa", "decox", "ten", "Decox", "nhom", "BRANDS", "ma", "D.F"),
 		omap.Of("khoa", "vt", "ten", "Vua Thầu", "nhom", "THAU", "ma", "VT")}, users: []*omap.Map{
-		user(uidHead, "head", "Lê Head", "Marketing", "staff", true),
+		user(uidHead, "head", "Lê Head", "Marketing", "admin", true),
 		user(uidMy, "my", "Trần My", "Phòng Marketing", "staff", true),
 		user(uidVu, "vu", "", "MKT", "subadmin", true),
 		user(uidKhoa, "khoa", "Đã Khoá", "Marketing", "staff", false),
@@ -240,6 +240,27 @@ func (r *fakeRepo) Comments(_ context.Context, taskID float64, limit int) ([]*om
 
 func (r *fakeRepo) InsertComment(_ context.Context, row *omap.Map) error {
 	r.comments = append(r.comments, row.Clone().Set("id", float64(len(r.comments)+1)))
+	return nil
+}
+
+func (r *fakeRepo) Costs(_ context.Context, taskID float64) ([]*omap.Map, error) {
+	return pick(r.costs, func(x *omap.Map) bool { return x.Val("cong_viec_id") == taskID }), nil
+}
+
+func (r *fakeRepo) AllCosts(context.Context) ([]*omap.Map, error) { return r.costs, nil }
+
+func (r *fakeRepo) TasksByID(_ context.Context, ids []any) ([]*omap.Map, error) {
+	return pick(r.tasks, func(x *omap.Map) bool { return live(x) && slices.Contains(ids, x.Val("id")) }), nil
+}
+
+func (r *fakeRepo) InsertCost(_ context.Context, row *omap.Map) error {
+	r.lastCost++
+	r.costs = append(r.costs, row.Clone().Set("id", r.lastCost))
+	return nil
+}
+
+func (r *fakeRepo) RemoveCost(_ context.Context, id any) error {
+	r.costs = pick(r.costs, func(x *omap.Map) bool { return x.Val("id") != id })
 	return nil
 }
 

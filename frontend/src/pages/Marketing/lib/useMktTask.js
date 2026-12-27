@@ -1,10 +1,11 @@
-/* Chi tiết 1 việc đang mở (GET /marketing/tasks/:id): giờ làm, các bản nộp, được thao tác hay không. Tải lại ngầm khi quay về cửa sổ.
-   act(kind, body, updatedAt đang thấy): bắt đầu / tạm dừng / nộp / duyệt / đổi trạng thái (có updatedAt thì máy chủ so bản cũ), acting = đang chạy; edit(patch): sửa các khoá của việc; remove(updatedAt đang thấy): xoá việc; settled(): chờ các thao tác đang chạy xong. Kết quả (chi tiết việc) thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
+/* Chi tiết 1 việc đang mở (GET /marketing/tasks/:id): giờ làm, các bản nộp, được thao tác hay không. Tải lại ngầm mỗi vài giây (usePoll) và khi quay về cửa sổ.
+   act(kind, body, updatedAt đang thấy): bắt đầu / tạm dừng / nộp / duyệt / đổi trạng thái (có updatedAt thì máy chủ so bản cũ), acting = đang chạy; edit(patch): sửa các khoá của việc; remove(updatedAt đang thấy): xoá việc; removeCost(mã khoản): xoá khoản phát sinh; settled(): chờ các thao tác đang chạy xong. Kết quả (chi tiết việc) thay luôn chi tiết đang hiện và báo onChanged để danh sách cập nhật theo;
    việc đã bị người khác đổi (409) hoặc xoá (404) thì gọi onStale.
    Kết quả về trễ (đổi việc, có lượt gọi mới hơn) bị bỏ. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
-import { deleteMktTask, editMktTask, getMktTask, workMktTask } from '../api'
+import { deleteMktTask, editMktTask, getMktTask, removeMktCost, workMktTask } from '../api'
+import { usePoll } from './usePoll'
 
 const NONE = { data: null, error: '' }
 export const GONE = 'Việc này vừa bị xóa'
@@ -27,7 +28,7 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
     return getMktTask(id).then(data => {
       if (my !== seq.current) return
       at.current[id] = data.updatedAt
-      setBox({ id, data, error: '' })
+      setBox(b => (b.id === id && b.data && !b.error && JSON.stringify(b.data) === JSON.stringify(data) ? b : { id, data, error: '' }))
     }, e => {
       if (my !== seq.current || isAbort(e)) return
       if (e.status === 404) stale.current()   // đã bị xoá: tải lại danh sách để ngăn này đóng
@@ -51,6 +52,8 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
     if (ahead < 0) load(true)
     else if (ahead > 0) stale.current()
   }, [updatedAt, box.data])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  usePoll(id && box.id === id && box.data ? () => (pending.current[id] ? null : load(true)) : null)
 
   /* Thao tác chạy lần lượt: lần sau dùng thời điểm (updatedAt) của lần trước, sửa liền hai ô không tự báo trùng */
   const run = fn => {
@@ -107,8 +110,9 @@ export function useMktTask(id, updatedAt, onChanged, onStale) {
     tail.current = p.catch(() => {})
     return p
   }
+  const removeCost = costId => run(() => removeMktCost(id, costId))
   const settled = () => tail.current
 
   const now = box.id === id ? box : NONE
-  return { data: now.data, error: now.error, reload: load, act, acting: acting.includes(id), edit, remove, settled }
+  return { data: now.data, error: now.error, reload: load, act, acting: acting.includes(id), edit, remove, removeCost, settled }
 }

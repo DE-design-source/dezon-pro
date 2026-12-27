@@ -1,5 +1,5 @@
 /* Tab Nhiệm vụ: việc thật của công ty (lib/useMktTasks), danh sách bên trái, tìm / lọc / nhóm, chế độ Danh sách và Kanban 6 cột */
-import { filterTasks, groupTasks, peopleOf, taskLists } from '../lib/taskModel'
+import { canMove, canMoveTo, filterTasks, groupTasks, peopleOf, taskLists } from '../lib/taskModel'
 import MktBoard from './MktBoard'
 import { AvatarStack } from './MktCommon'
 import TaskList from './tasks/TaskList'
@@ -14,8 +14,8 @@ function People({ task }) {
 }
 
 /* username = người đang xem (ô Xem với vai trò), me = tài khoản đang đăng nhập: chỉ me bấm giờ được;
-   moves, onMove: lib/useMktStatus, chỉ Head kéo thẻ được */
-export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause, moves, onMove }) {
+   moves, onMove: lib/useMktStatus; nhân viên kéo thẻ được tới Chờ duyệt, quản trị kéo được mọi cột; onRefuse: thả vào cột không được phép */
+export default function MktTasksTab({ box, ui, username, me, needCompany, accessError, onRetryAccess, onPatchUi, onOpenTask, onStart, onPause, moves, onMove, onRefuse }) {
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem việc Marketing.</div>
   if (accessError) {
     return (
@@ -35,11 +35,12 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
     )
   }
 
-  const { tasks, pages, types, canCreate, running } = box.data
+  const { tasks, pages, types, canCreate, canApprove, running } = box.data
+  const can = { create: canCreate, approve: canApprove }
   const runId = running && running.taskId
   const pageName = id => (pages.find(p => p.id === id) || { name: id }).name
   const typeName = id => (types.find(t => t.id === id) || { name: id }).name
-  const lists = taskLists(username, canCreate, pages)
+  const lists = taskLists(username, canApprove, pages)
   // khoá riêng (không dùng ui.list của bản mẫu còn trong trình duyệt): lần đầu mở là Việc của tôi
   const cur = lists.find(l => l[0] === ui.taskList) || lists[0]
   const page = pages.some(p => p.id === ui.fp) ? ui.fp : ''
@@ -51,7 +52,8 @@ export default function MktTasksTab({ box, ui, username, me, needCompany, access
     if (vm === 'kb') {
       return (
         <MktBoard
-          tasks={shown} moves={moves} opens={opens} onOpenTask={onOpenTask} onMove={canCreate ? onMove : null}
+          tasks={shown} moves={moves} opens={opens} onOpenTask={onOpenTask} onMove={onMove}
+          canDrag={t => canMove(t, me, can)} canDrop={(t, c) => canMoveTo(t, c, me, can)} onRefuse={onRefuse}
           renderPeople={t => <People task={t} />}
         />
       )

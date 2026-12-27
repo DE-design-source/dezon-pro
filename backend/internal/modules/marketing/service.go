@@ -1,10 +1,10 @@
 // Package marketing: trang Marketing (/marketing), tab Nhiệm vụ - Head giao việc làm nội dung cho thành viên phòng Marketing.
 // Chỉ bản Go: REST /api/v1/marketing/... Bảng mk_cong_viec, mk_cong_viec_nguoi (migration 0110), mk_phien_lam, mk_ban_nop (0111), cột
 // duyệt / đăng bài (0112), mk_trao_doi (0113), mk_lich_su, mk_trang, mk_loai_viec và cột xoá (0114),
-// mk_content_nhom (0118).
+// mk_content_nhom (0118), mk_phat_sinh (0124).
 // Quyền: module marketing, tab tasks (contracts.AccessChecker): "view" xem mọi việc của công ty, "create" = Head (giao việc, duyệt, trả lại).
 // Bấm giờ, nộp duyệt: người của việc (người làm, người viết content) xem được tab. Đánh dấu Đã đăng: người của việc hoặc Head.
-// Sửa, xoá việc, thêm page / loại việc: chỉ Head. Trao đổi: ai xem được tab. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
+// Sửa, xoá việc, thêm page / loại việc: chỉ Head. Trao đổi: ai xem được tab. Chi phí phát sinh: service_cost.go. Thông báo chuông: service_notify.go; lịch sử: service_history.go.
 package marketing
 
 import (
@@ -109,6 +109,21 @@ func (s *Service) allowManage(ctx context.Context, a *actor.Actor, msg string) e
 	return nil
 }
 
+// allowApprove: chỉ Head (tài khoản quản trị trở lên, xem isHead) được duyệt, trả lại; nhân viên có ô Tạo vẫn giao việc được nhưng không duyệt.
+func (s *Service) allowApprove(ctx context.Context, a *actor.Actor, msg string) error {
+	if a == nil {
+		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
+	}
+	ok, err := s.isHead(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.Forbidden(msg)
+	}
+	return nil
+}
+
 // scoped: đang làm việc trong 1 công ty (super chưa chọn "Xem như công ty" -> false).
 func scoped(ctx context.Context) bool { return jsval.Truthy(tenant.TenantID(ctx)) }
 
@@ -122,17 +137,20 @@ func needCompany(ctx context.Context, a *actor.Actor) error {
 	return apperr.Forbidden("Tài khoản chưa gắn với công ty nào")
 }
 
-// ListTasks: {tasks, pages, types, canCreate, running} - mọi việc của công ty đang làm việc, deadline mới trước;
+// ListTasks: {tasks, pages, types, canCreate, running, canApprove} - mọi việc của công ty đang làm việc, deadline mới trước;
 // running = {taskId, startedAt} việc a đang bấm giờ, không có thì null. Mỗi việc kèm work (giờ làm, xem addWork).
 func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
 	}
-	tasks, canCreate := []any{}, false
+	tasks, canCreate, canApprove := []any{}, false, false
 	var running any
 	if scoped(ctx) {
 		var err error
 		if canCreate, err = s.canManage(ctx, a); err != nil {
+			return nil, err
+		}
+		if canApprove, err = s.isHead(ctx, a); err != nil {
 			return nil, err
 		}
 		rows, err := s.repo.Tasks(ctx, maxTasks)
@@ -166,7 +184,7 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 	for _, k := range kpiTypes {
 		find(l.types, k).Set("diem", t.at(cell{kindPoints, "", k}, monthOf(s.now())))
 	}
-	return omap.Of("tasks", tasks, "pages", l.pagesOut(), "types", l.typesOut(), "canCreate", canCreate, "running", running), nil
+	return omap.Of("tasks", tasks, "pages", l.pagesOut(), "types", l.typesOut(), "canCreate", canCreate, "running", running, "canApprove", canApprove), nil
 }
 
 func (s *Service) tasksOut(ctx context.Context, rows []*omap.Map) ([]any, error) {

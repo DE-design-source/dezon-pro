@@ -129,6 +129,8 @@ type perfData struct {
 // job: 1 việc hoàn thành, đã tính sẵn phần dùng chung cho cả phòng và từng người.
 type job struct {
 	page, kind string
+	month      string          // tháng hoàn thành YYYY-MM
+	doers      map[string]bool // khoá người làm, không gồm người viết content
 	points     float64
 	onTime     bool // ngày hoàn thành không sau deadline
 	clean      bool // không có bản nộp nào bị trả lại
@@ -201,14 +203,18 @@ func (d *perfData) jobs() ([]*job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j := &job{page: jsval.Str(t.Val("trang")), kind: jsval.Str(t.Val("loai")), clean: true, people: map[string]string{},
+		j := &job{page: jsval.Str(t.Val("trang")), kind: jsval.Str(t.Val("loai")), clean: true, people: map[string]string{}, doers: map[string]bool{}, month: monthOf(at),
 			onTime: at.In(vn).Format(dayFmt) <= jsval.Str(t.Val("han"))}
-		j.points = d.pointsOf(j.kind, monthOf(at))
+		j.points = d.pointsOf(j.kind, j.month)
 		out[i], of[jsval.Str(t.Val("id"))] = j, j
 	}
 	for _, p := range d.people {
 		if j := of[jsval.Str(p.Val("cong_viec_id"))]; j != nil {
-			j.people[d.keyOf(p)] = jsval.Str(p.Val("ten"))
+			k := d.keyOf(p)
+			j.people[k] = jsval.Str(p.Val("ten"))
+			if jsval.Str(p.Val("vai_tro")) == roleDoer {
+				j.doers[k] = true
+			}
 		}
 	}
 	for _, x := range d.subs { // v1 trước: sao còn lại là của bản mới nhất

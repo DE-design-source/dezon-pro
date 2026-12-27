@@ -1,9 +1,10 @@
-/* Việc Marketing của công ty đang làm việc: tải khi có quyền xem, tải lại ngầm khi quay về cửa sổ.
+/* Việc Marketing của công ty đang làm việc: tải khi có quyền xem, tải lại ngầm mỗi vài giây (usePoll) và khi quay về cửa sổ.
    scope = tài khoản + công ty: đổi thì tải lại từ đầu, kết quả về trễ của công ty cũ bị bỏ.
    reload(quiet) -> Promise {data} hoặc {error} của lượt tải mới nhất. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktTasks } from '../api'
+import { usePoll } from './usePoll'
 
 const NONE = { status: 'loading', data: null, error: '', stale: '' }
 
@@ -20,7 +21,8 @@ export function useMktTasks(scope) {
     if (!quiet) setBox({ scope, ...NONE })
     const p = listMktTasks(ctl.signal).then(data => {
       if (running.current !== ctl) return running.current ? latest.current : { error: '' }
-      setBox({ scope, ...NONE, status: 'ready', data })
+      // tải ngầm mà không có gì đổi: giữ nguyên, khỏi vẽ lại cả trang
+      setBox(b => (b.scope === scope && b.data && !b.stale && JSON.stringify(b.data) === JSON.stringify(data) ? b : { scope, ...NONE, status: 'ready', data }))
       return { data }
     }, e => {
       if (running.current !== ctl) return running.current ? latest.current : { error: '' }
@@ -44,6 +46,8 @@ export function useMktTasks(scope) {
       running.current = null
     }
   }, [load])
+
+  usePoll(scope && box.scope === scope && box.data ? () => load(true) : null)
 
   /* Việc vừa tạo / vừa đổi: hiện ngay rồi tải lại ngầm để có cả việc của người khác */
   const changed = useCallback(task => {

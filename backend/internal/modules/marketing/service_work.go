@@ -85,6 +85,10 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	if err != nil {
 		return nil, err
 	}
+	costs, err := s.repo.Costs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	evs, err := s.repo.Events(ctx, id, maxEvents)
 	if err != nil {
 		return nil, err
@@ -119,15 +123,20 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	}
 	able := workable(row.Val("trang_thai"))
 	member := isMember(people, jsval.Str(a.UID))
-	submit := able && member
-	if able && !member && hasGuestDoer(people) {
-		if submit, err = s.canManage(ctx, a); err != nil {
+	submit := false
+	if able {
+		if submit, err = s.maySubmit(ctx, a, people); err != nil {
 			return nil, err
 		}
 	}
+	owner, err := s.ownsCosts(ctx, a, row)
+	if err != nil {
+		return nil, err
+	}
 	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
 		Set("canWork", able && member).Set("post", post).
-		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)).Set("canSubmit", submit), nil
+		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)).Set("canSubmit", submit).
+		Set("costs", costsOut(a, costs, users, owner)).Set("canAddCost", owner || member), nil
 }
 
 // addWork: thêm khoá work vào từng việc của danh sách: {doneMs, openAt, myMs, myLastAt} - doneMs, myMs = tổng các lượt đã đóng của mọi

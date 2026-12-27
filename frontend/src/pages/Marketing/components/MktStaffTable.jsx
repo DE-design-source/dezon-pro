@@ -182,8 +182,8 @@ export default function MktStaffTable({ box, scope, ym, onMonth, say, onLinked, 
 
   const actions = canPay && (
     <>
-      <label className="mk-set-label" htmlFor="mk-salM">Lương tháng</label>
-      <input id="mk-salM" type="month" value={ym} onChange={e => { if (e.target.value) onMonth(e.target.value) }} />
+      <span className="mk-set-label">Xem lương của</span>
+      <DatePicker month value={ym} onChange={onMonth} ariaLabel={`Chọn tháng xem lương, đang xem tháng ${ym.slice(5)}/${ym.slice(0, 4)}`} />
       <button type="button" className="mk-btn sm" aria-pressed={shown} onClick={() => onShown(!shown)}>
         {shown ? <><EyeOffIcon /> Ẩn lương</> : <><EyeIcon /> Hiện lương</>}
       </button>

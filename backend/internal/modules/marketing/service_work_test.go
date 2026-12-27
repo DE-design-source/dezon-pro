@@ -229,6 +229,9 @@ func TestThaoTacBiTuChoi(t *testing.T) {
 			{uidMy, "my", "staff", "c1", "99", 404}, {uidMy, "my", "staff", "c1", "abc", 404}, {uidMy, "my", "staff", "c1", "1.5", 404},
 			{uidSup, "sup", "super", "", "1", 404},
 		} {
+			if c.role == "super" && c.ct != "" && name == "nộp" { // quản trị nộp được mọi việc của công ty: TestGiaoViecCtv
+				continue
+			}
 			if err := do(c.uid, c.u, c.role, c.ct, c.id); status(err) != c.want {
 				t.Errorf("%s %s việc %s: %v, muốn %d", c.u, name, c.id, err, c.want)
 			}

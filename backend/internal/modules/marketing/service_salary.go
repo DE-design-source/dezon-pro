@@ -42,7 +42,8 @@ func (s *Service) isHead(ctx context.Context, a *actor.Actor) (bool, error) {
 	return s.canManage(ctx, a)
 }
 
-func (s *Service) allowSalary(ctx context.Context, a *actor.Actor, month string) error {
+// allowPay: quyền xem số tiền của phòng (lương, chi phí); what = thứ đang xem, dùng trong câu báo.
+func (s *Service) allowPay(ctx context.Context, a *actor.Actor, what string) error {
 	if a == nil {
 		return apperr.E(401, "Chưa đăng nhập", "NOAUTH")
 	}
@@ -51,12 +52,16 @@ func (s *Service) allowSalary(ctx context.Context, a *actor.Actor, month string)
 		return err
 	}
 	if !ok {
-		return apperr.Forbidden("Tài khoản không có quyền xem lương nhân sự Marketing")
+		return apperr.Forbidden("Tài khoản không có quyền xem " + what + " Marketing")
 	}
 	if !scoped(ctx) && a.IsSuper() {
-		return apperr.BadRequest("Chọn công ty (Xem như công ty) để xem lương nhân sự Marketing")
+		return apperr.BadRequest("Chọn công ty (Xem như công ty) để xem " + what + " Marketing")
 	}
-	if err := needCompany(ctx, a); err != nil {
+	return needCompany(ctx, a)
+}
+
+func (s *Service) allowSalary(ctx context.Context, a *actor.Actor, month string) error {
+	if err := s.allowPay(ctx, a, "lương nhân sự"); err != nil {
 		return err
 	}
 	if !reMonth.MatchString(month) {

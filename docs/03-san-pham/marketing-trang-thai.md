@@ -1,20 +1,21 @@
 # Marketing: đã triển khai gì, còn thiếu gì
 
-Cập nhật: 2026-12-26. "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
+Cập nhật: 2026-12-27. "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
 
 ## Nhiệm vụ
 
 **Đã triển khai**
 
 - Head giao việc cho thành viên và CTV (kể cả người không có tài khoản); chỉ Head sửa thông tin việc.
-- Bấm giờ, nộp file / link / caption; Head nộp thay CTV.
-- Head duyệt (1-5 sao), trả lại, đánh dấu Đã đăng, đổi trạng thái bằng kéo thẻ.
+- Bấm giờ, nộp file / link / caption; quản trị viên nộp được ở mọi việc.
+- Chỉ tài khoản quản trị duyệt (1-5 sao), trả lại, kéo thẻ sang mọi cột; nhân viên kéo thẻ được tới Chờ duyệt.
+- Bảng việc và chi tiết việc tự cập nhật mỗi 5 giây, các tài khoản thấy cùng một trạng thái.
 - Chuông thông báo, trao đổi và gọi @tên, xoá / hoàn tác, lịch sử, thêm page và loại việc.
+- Chi phí phát sinh trong việc: người của việc, người giao việc hoặc Head ghi, không cần duyệt.
 
 **Còn thiếu** (đang có giao diện nhưng không lưu)
 
 - Reach, tương tác của bài.
-- Chi phí phát sinh trong việc (thuộc phần Chi phí).
 - Loại việc "Buổi quay".
 
 ## Hiệu suất
@@ -43,20 +44,23 @@ Cập nhật: 2026-12-26. "Đã triển khai" nghĩa là đã có code và lưu 
 **Còn thiếu**
 
 - Chưa thử lương với dữ liệu thật.
-- Số job của CTV chưa hiện ở đâu (chờ phần Chi phí).
 - Cần phòng Marketing trả lời: thưởng Ads có mức trần không.
 
 ## Chi phí
 
 **Đã triển khai**
 
-- Chưa có. Tab đang hiện số mẫu lưu trong trình duyệt.
+- Ghi khoản phát sinh ngay trong chi tiết việc.
+- Tab Chi phí tính bằng số thật theo page và nguồn: nhân sự, thiết bị, phần mềm, phát sinh, ads; chỉ tài khoản quản trị xem.
+- Lương chia theo ngày trong kỳ rồi theo điểm việc đã duyệt; Head chia đôi 2 team; nhân sự Ads (lương cứng, thưởng) chia theo chi tiêu ads.
+- CTV trả theo job tự cộng vào Phát sinh theo giá job, ở tháng việc hoàn thành.
+- Khoản phát sinh tính vào ngày ghi, cho page của việc.
+- Chi phí / lead, chi phí / post, video, podcast; phần chưa chia được nằm ở dòng Chưa phân bổ.
 
 **Còn thiếu**
 
-- Ghi khoản phát sinh trong việc.
-- Chi phí nội bộ thật theo page: nhân sự, thiết bị, phần mềm, phát sinh (chỉ Head xem).
-- Tiền ads, chi phí / lead, lương và thưởng nhân sự Ads.
+- Buổi quay chưa có, nên thiết bị dùng khi quay chưa chia được cho page (đang ở dòng Chưa phân bổ).
+- Chưa thử với lương thật.
 
 ## Trợ lý trong trang Marketing
 

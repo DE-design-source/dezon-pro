@@ -23,4 +23,6 @@ type Lead struct {
 type LeadChannel struct {
 	Name string
 	Old  []string // tên cũ trước khi đổi
+	// Spend: chi tiêu đã nhập theo ngày YYYY-MM-DD (VND), không giới hạn trong khoảng đang hỏi.
+	Spend map[string]float64
 }

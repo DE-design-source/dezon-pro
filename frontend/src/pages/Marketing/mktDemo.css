@@ -626,6 +626,7 @@ html[data-theme="dark"] .mk-page {
 .mk-run {
   color: var(--mk-pri);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .mk-mask-txt {
@@ -899,6 +900,63 @@ html[data-theme="dark"] .mk-page {
   background: var(--mk-bads);
 }
 
+/* Tab Chi phí */
+.mk-cost-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--finance-tint);
+  color: var(--finance);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mk-cost-tbl thead th {
+  background: var(--dash-navy-2);
+}
+
+.mk-cost-tbl tfoot td {
+  background: var(--dash-accent-tint);
+  border-top: 2px solid var(--dash-navy-2);
+}
+
+/* Chi phí phát sinh: tên khoản, số tiền, nút xoá; đang hỏi xoá thì xuống dòng */
+.mk-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mk-line);
+}
+
+.mk-cost > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.mk-cost small {
+  display: block;
+  font-size: 12px;
+}
+
+.mk-cost b {
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-cost.sum {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.mk-cost-ask {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .mk-cm {
   display: flex;
   gap: 10px;
@@ -1155,11 +1213,13 @@ html[data-theme="dark"] .mk-page {
   display: block;
 }
 
+/* Căn giữa bằng margin, không dùng transform: transform làm lịch chọn ngày (position: fixed) bên trong bị vẽ lệch ra ngoài hộp */
 .mk-dlg {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   top: 6vh;
-  transform: translateX(-50%);
+  margin: 0 auto;
   width: min(520px, calc(100% - 24px));
   background: var(--mk-card);
   color: var(--mk-ink);

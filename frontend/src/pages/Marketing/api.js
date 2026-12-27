@@ -31,7 +31,7 @@ export const listMktTasks = signal => request('GET', '/marketing/tasks', { signa
 export const listMktMembers = signal => request('GET', '/marketing/members', { signal })
   .then(r => ({ members: r.members || [], ctvs: (r.ctvs || []).map(c => ({ ...c, username: '', ctv: true })) }))
 export const createMktTask = body => request('POST', '/marketing/tasks', { body })
-/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, canSubmit (gồm Head nộp thay CTV không có tài khoản), post, comments, history}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}),
+/* Chi tiết việc = việc + {sessions, submissions (kèm review), canWork, canSubmit (gồm quản trị viên), post, comments, history, costs, canAddCost}; kind: start / pause / submit (body {lastVersion, items, caption, note}) / content-done / comments ({text}) / costs ({label, amount}),
    head: approve ({lastVersion, stars}) / return ({lastVersion, reason}) / status ({status, updatedAt} + stars / reason / url theo trạng thái mới), head hoặc người của việc: post ({url}) */
 export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* Head xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
@@ -42,10 +42,12 @@ export const addMktPage = body => request('POST', '/marketing/pages', { body })
 export const addMktType = body => request('POST', '/marketing/types', { body })
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
+export const removeMktCost = (id, costId) => request('DELETE', `/marketing/tasks/${id}/costs/${costId}`)
 export const workMktTask = (id, kind, body) => request('POST', `/marketing/tasks/${id}/${kind}`, { body })
 /* Tab Nhân sự & thiết lập -> {staff: [{id (null = tài khoản chưa xếp), userId, username, name, position, team, status, trialEnd, leftDate, updatedAt}],
    positions: [{id, name, role}], canEdit, canLink, canMoney}. Sửa: patch chỉ gồm khoá muốn đổi, bản đang thấy đã cũ thì máy chủ trả 409 */
-/* Hiệu suất trong kỳ, ngày YYYY-MM-DD tính cả hai đầu */
+/* Chi phí theo page (chỉ tài khoản quản trị) và Hiệu suất trong kỳ, ngày YYYY-MM-DD tính cả hai đầu */
+export const getMktCosts = (from, to, signal) => request('GET', `/marketing/costs?from=${enc(from)}&to=${enc(to)}`, { signal })
 export const getMktPerf = (from, to, signal) => request('GET', `/marketing/performance?from=${enc(from)}&to=${enc(to)}`, { signal })
 /* KPI tháng, điểm quy đổi đang áp dụng tháng này -> {month, points, pages: [{id, name, team, post, video, long}], shoots: [{team, kpi}], canEdit}.
    Head sửa một ô {kind, subject, type, value, was, month}; was, month = số và tháng đang thấy, máy chủ đã khác -> 409 */

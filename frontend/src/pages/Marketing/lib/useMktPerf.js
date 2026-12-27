@@ -1,4 +1,4 @@
-/* Hiệu suất Marketing của công ty đang làm việc trong kỳ from..to (GET /marketing/performance): tải khi mở tab hoặc đổi kỳ, tải lại ngầm khi
+/* Hiệu suất Marketing của công ty đang làm việc trong kỳ from..to (GET /marketing/performance, hoặc hàm cố định khác, như chi phí): tải khi mở tab hoặc đổi kỳ, tải lại ngầm khi
    quay về cửa sổ. scope = tài khoản + công ty ('' = chưa tải được). Đổi scope hay kỳ thì tải lại từ đầu, kết quả về trễ bị bỏ. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
@@ -6,7 +6,7 @@ import { getMktPerf } from '../api'
 
 const NONE = { status: 'loading', data: null, error: '', stale: '' }
 
-export function useMktPerf(scope, from, to) {
+export function useMktPerf(scope, from, to, getData = getMktPerf) {
   const key = scope && `${scope}|${from}|${to}`
   const [box, setBox] = useState({ key, ...NONE })
   const running = useRef(null)
@@ -18,15 +18,15 @@ export function useMktPerf(scope, from, to) {
     const ctl = new AbortController()
     running.current = ctl
     if (!quiet) setBox({ key, ...NONE })
-    getMktPerf(from, to, ctl.signal).then(data => {
+    getData(from, to, ctl.signal).then(data => {
       if (running.current === ctl) setBox({ key, ...NONE, status: 'ready', data })
     }, e => {
       if (running.current !== ctl || isAbort(e)) return
-      const msg = e.message || 'Không tải được hiệu suất'
+      const msg = e.message || 'Không tải được dữ liệu'
       // tải lại ngầm mà lỗi: giữ số đang xem và báo là số cũ; mất quyền thì bỏ hẳn
       setBox(b => (quiet && b.data && b.key === key && !e.forbidden ? { ...b, stale: msg } : { key, ...NONE, status: 'error', error: msg }))
     })
-  }, [key, from, to])
+  }, [key, from, to, getData])
 
   useEffect(() => {
     latest.current = load

@@ -48,7 +48,7 @@ func TestMarketingHieuSuat_DB(t *testing.T) {
 	before := e.must("GET", dec, "a_head", "")
 	want("trước khi duyệt", row(before, "a_my"), "points", 0.0, "hours", 1.5, "firstPass", nil)
 	want("bài tới lịch chưa đăng", ov(before), "overdue", 1.0, "done", 0.0, "firstPass", nil)
-	e.must("POST", p+"/approve", "a_head", `{"lastVersion":1,"stars":5}`)
+	e.must("POST", p+"/approve", "a_admin", `{"lastVersion":1,"stars":5}`)
 	r := e.must("GET", dec, "a_head", "")
 	for _, k := range []string{"a_my", "a_vu"} {
 		want(k, row(r, k), "post", 1.0, "points", 1.0, "stars", 5.0, "onTime", 1.0, "firstPass", 1.0)
@@ -61,9 +61,9 @@ func TestMarketingHieuSuat_DB(t *testing.T) {
 	q := e.task("ZZ trả lại", "a_my")
 	e.exec(`update marketing_tasks set deadline = '2025-12-31' where id = $1`, id(q))
 	submit(q, "0", "2025-12-30 10:00")
-	e.must("POST", q+"/return", "a_head", `{"lastVersion":1,"reason":"ZZ sai logo"}`)
+	e.must("POST", q+"/return", "a_admin", `{"lastVersion":1,"reason":"ZZ sai logo"}`)
 	submit(q, "1", "2026-01-02 10:00")
-	e.must("POST", q+"/approve", "a_head", `{"lastVersion":2,"stars":4}`)
+	e.must("POST", q+"/approve", "a_admin", `{"lastVersion":2,"stars":4}`)
 	want("trả lại", row(e.must("GET", jan, "a_head", ""), "a_my"), "post", 1.0, "onTime", 0.0, "firstPass", 0.0, "stars", 4.0)
 	want("tháng 12 không đổi", ov(e.must("GET", dec, "a_head", "")), "done", 1.0)
 

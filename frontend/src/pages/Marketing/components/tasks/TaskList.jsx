@@ -5,6 +5,7 @@ import Icon from '../../../../components/ui/Icon'
 import { DOW, dm, parseDate } from '../../lib/mktEngine'
 import { canTime, dur, isLate, workOf } from '../../lib/taskModel'
 import { PauseIcon, PlayIcon, StatusPill } from '../MktCommon'
+import { LiveClock } from '../MktTimer'
 
 const GROUP_ICON = { week: 'calendar', page: 'flag', st: 'list' }
 
@@ -26,7 +27,7 @@ export default function TaskList({ groups, grp, collapsed = {}, onToggle, me, ru
   }
   const timeCell = t => {
     const w = workOf(t, me)
-    if (w.open) return <span className="mk-run">{dur(w.ms)}</span>
+    if (w.open) return <LiveClock get={() => workOf(t, me).ms} />
     return w.any ? dur(w.ms) : <span className="mk-muted">—</span>
   }
 

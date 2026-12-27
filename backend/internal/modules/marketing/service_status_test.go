@@ -29,7 +29,7 @@ func moveTo(st string, task *omap.Map, versions int) *omap.Map {
 // đúng 1 dòng lịch sử, đúng người nhận chuông.
 func TestDoiTrangThaiMoiCap(t *testing.T) {
 	all := []string{"todo", "doing", "review", "fix", "approved", "posted"}
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	for versions := range 2 {
 		for _, from := range all {
 			for _, to := range all {
@@ -94,7 +94,7 @@ func TestDoiTrangThaiMoiCap(t *testing.T) {
 // Kết quả mới thay hẳn kết quả cũ của bản nộp: trả lại rồi duyệt không còn lý do, duyệt rồi trả lại không còn sao; duyệt lại bằng nút Duyệt cũng vậy.
 func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 	s, repo := submitted(t)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	task, sub1 := repo.tasks[0], repo.submissions[0]
 	check := func(step, decision, stars, reason string) {
 		t.Helper()
@@ -144,7 +144,7 @@ func TestDoiTrangThaiThayKetQuaDuyet(t *testing.T) {
 
 func TestDoiTrangThaiLoi(t *testing.T) {
 	s, repo := submitted(t)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	task := repo.tasks[0]
 	before, events := str(t, task), len(repo.events)
 	set := func(st string, kv ...any) *omap.Map {
@@ -172,7 +172,7 @@ func TestDoiTrangThaiLoi(t *testing.T) {
 	}
 	for _, u := range []struct{ uid, name, role string }{{uidMy, "my", "staff"}, {uidVu, "vu", "subadmin"}, {uidQS, "qs", "staff"}} {
 		a, c := as(u.uid, u.name, u.role, "c1")
-		if _, err := s.SetTaskStatus(c, a, "1", set("doing")); status(err) != 403 {
+		if _, err := s.SetTaskStatus(c, a, "1", set("approved")); status(err) != 403 {
 			t.Errorf("%s: %v, cần 403", u.name, err)
 		}
 	}
@@ -182,5 +182,56 @@ func TestDoiTrangThaiLoi(t *testing.T) {
 	repo.submissions = nil
 	if _, err := s.SetTaskStatus(ctx, head, "1", set("approved")); status(err) != 400 {
 		t.Errorf("chưa nộp mà chấm sao: %v", err)
+	}
+}
+
+// Nhân viên (kể cả có ô Tạo) và phó quản trị: người của việc chuyển được tới Chờ duyệt, không tự duyệt, trả lại, đăng hay rút việc đã duyệt.
+func TestNhanVienChiChuyenToiChoDuyet(t *testing.T) {
+	const uidTao = "99999999-9999-4999-8999-999999999999"
+	for _, u := range []struct{ uid, name, role string }{{uidMy, "my", "staff"}, {uidVu, "vu", "subadmin"}, {uidTao, "tao", "staff"}} {
+		for from := range statusNames {
+			for to := range statusNames {
+				s, repo := submitted(t)
+				s.access.(fakeAccess)[uidTao] = []string{"view", "create"}
+				repo.users = append(repo.users, user(uidTao, "tao", "Người Tạo", "Marketing", "staff", true))
+				task := repo.tasks[0].Set("trang_thai", from)
+				a, ctx := as(u.uid, u.name, u.role, "c1")
+				before := str(t, task)
+				_, err := s.SetTaskStatus(ctx, a, "1", moveTo(to, task, 1))
+				ok := (to == "todo" || to == "doing" || to == "review") && from != "approved" && from != "posted"
+				if ok && (err != nil || jsval.Str(task.Val("trang_thai")) != to) {
+					t.Errorf("%s %s -> %s: %v", u.name, from, to, err)
+				}
+				if !ok && (status(err) != 403 || str(t, task) != before) {
+					t.Errorf("%s %s -> %s: %v, cần 403 và không đổi gì", u.name, from, to, err)
+				}
+			}
+		}
+		s, repo := submitted(t)
+		s.access.(fakeAccess)[uidTao] = []string{"view", "create"}
+		a, ctx := as(u.uid, u.name, u.role, "c1")
+		if _, err := s.ApproveTask(ctx, a, "1", approve(1.0, 5.0)); status(err) != 403 {
+			t.Errorf("%s duyệt: %v, cần 403", u.name, err)
+		}
+		if _, err := s.ReturnTask(ctx, a, "1", giveBack(1.0, "x")); status(err) != 403 {
+			t.Errorf("%s trả lại: %v, cần 403", u.name, err)
+		}
+		if jsval.Str(repo.tasks[0].Val("trang_thai")) != "review" {
+			t.Errorf("%s: việc bị đổi thành %v", u.name, repo.tasks[0].Val("trang_thai"))
+		}
+		if l, err := s.ListTasks(ctx, a); err != nil || l.Val("canApprove") != false {
+			t.Errorf("%s: canApprove phải là false, %v", u.name, err)
+		}
+	}
+	// không phải người của việc, không có ô Tạo: không chuyển được
+	s, repo := submitted(t)
+	repo.people = pick(repo.people, func(x *omap.Map) bool { return x.Val("tai_khoan_id") != uidVu })
+	vu, ctx := as(uidVu, "vu", "subadmin", "c1")
+	if _, err := s.SetTaskStatus(ctx, vu, "1", moveTo("doing", repo.tasks[0], 1)); status(err) != 403 {
+		t.Errorf("người ngoài việc: %v, cần 403", err)
+	}
+	head, ctx := as(uidHead, "head", "admin", "c1")
+	if l, err := s.ListTasks(ctx, head); err != nil || l.Val("canApprove") != true {
+		t.Errorf("quản trị phải có canApprove: %v", err)
 	}
 }

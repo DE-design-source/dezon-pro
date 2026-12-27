@@ -27,7 +27,7 @@ func giveBack(last, reason any) *omap.Map {
 // Trả lại -> Cần sửa kèm lý do; nộp v2, duyệt 5 sao, dán link -> Đã đăng; v1 và lý do còn nguyên.
 func TestTraLaiRoiDuyetRoiDang(t *testing.T) {
 	s, _ := submitted(t)
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	my, ctxM := as(uidMy, "my", "staff", "c1")
 	r, err := s.ReturnTask(ctxL, head, "1", giveBack(1.0, "  Sai logo "))
 	if err != nil {
@@ -70,7 +70,7 @@ func TestTraLaiRoiDuyetRoiDang(t *testing.T) {
 func TestHeadVaSuperDuyet(t *testing.T) {
 	s, repo := submitted(t)
 	repo.people[0].Set("tai_khoan_id", uidHead)
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	if _, err := s.ApproveTask(ctxL, head, "1", approve(1.0, 1.0)); err != nil {
 		t.Errorf("tự duyệt: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestHeadVaSuperDuyet(t *testing.T) {
 func TestContentDangVaBienDoDai(t *testing.T) {
 	s, repo, _ := workSvc(t) // việc 2: My viết content, Vũ làm
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	if _, err := s.SubmitTask(ctxM, my, "2", sub(0)); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestDuyetBiTuChoi(t *testing.T) {
 	snap := func() string { return str(t, omap.Of("t", repo.tasks[0], "s", repo.submissions[0])) }
 	before := snap()
 	type caller struct{ uid, u, role, ct string }
-	head, my, qs := caller{uidHead, "head", "staff", "c1"}, caller{uidMy, "my", "staff", "c1"}, caller{uidQS, "qs", "staff", "c1"}
+	head, my, qs := caller{uidHead, "head", "admin", "c1"}, caller{uidMy, "my", "staff", "c1"}, caller{uidQS, "qs", "staff", "c1"}
 	vu, sup := caller{uidVu, "vu", "subadmin", "c1"}, caller{uidSup, "sup", "super", ""}
 	do := func(act string, c caller, id string, b *omap.Map) error {
 		a, ctx := as(c.uid, c.u, c.role, c.ct)

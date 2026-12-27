@@ -1,12 +1,13 @@
 /* Ngăn chi tiết task: các bước trạng thái, bấm giờ, sản phẩm gửi duyệt và thông tin việc (Head sửa tại chỗ).
    task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
-   head = được giao / sửa / duyệt việc, onMove(việc, trạng thái, link đang gõ) = head bấm bước, moving = đang đổi trạng thái,
-   onSoon = báo phần chỉ có giao diện (MktTaskExtras), onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. */
+   head = được giao / sửa việc, approve = được duyệt, trả lại (tài khoản quản trị), onMove(việc, trạng thái, link đang gõ) = bấm bước
+   (nhân viên chỉ tới Chờ duyệt), moving = đang đổi trạng thái,
+   onSoon = báo phần chỉ có giao diện (MktTaskFields), onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
 import { FLOW, ST, TEAMN } from '../lib/mktEngine'
-import { avatarOf, bd, isMine, starsOf, isGuest } from '../lib/taskModel'
+import { ONLY_ADMIN, avatarOf, bd, canMove, canMoveTo, isMine, starsOf, isGuest } from '../lib/taskModel'
 import { useTaskEdit } from '../lib/useTaskEdit'
 import MktSubmit from './MktSubmit'
 import { ChatBox, CostBox, HistoryBox, PostButtons, ResultBox, ReviewButtons } from './MktTaskExtras'
@@ -32,14 +33,14 @@ function AskClose({ asking, onKeep, onDrop }) {
   )
 }
 
-function Detail({ row, box, pages, types, pointsOf, username, userId, head, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onMove, moving, onSoon, onSay }) {
+function Detail({ row, box, pages, types, pointsOf, username, userId, head, approve, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onMove, moving, onSoon, onSay }) {
   const detail = box.data
   const task = detail || row
   const edit = useTaskEdit(task, box.edit, v => onDirty('sua', v))
   const page = pages.find(p => p.id === task.page) || { name: task.page }
   const cur = FLOW.indexOf(task.status === 'fix' ? 'doing' : task.status)
   const mine = isMine(task, username)
-  const owner = head || (!!userId && task.createdBy === userId)
+  const can = { create: head, approve }
   const onlyContent = !!task.contentBy && String(task.contentBy.username).toLowerCase() === username
     && !task.assignees.some(p => String(p.username).toLowerCase() === username)
 
@@ -55,7 +56,6 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
   }, [])
 
   const [chat, setChat] = useState('')
-  const [hint, setHint] = useState('Nhắn trong task, gõ @Tên để gọi…')
   const chatRef = useRef(null)
   // duyệt, trả lại, đã đăng: lỗi thì hiện câu báo và giữ chữ đang gõ (box.act tự tải lại việc)
   const [acting, setActing] = useState(false)
@@ -107,7 +107,24 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
   const callable = known.filter(p => p.id !== userId && (p.username || !shared(p)))
     .map(p => ({ ...avatarOf(p), call: shared(p) ? p.username : p.name.trim().split(/\s+/).join(' ') }))
   const [link, setLink] = useState('')
-  const typing = !!chat.trim() || (task.status !== 'posted' && !!link.trim())
+  const [amt, setAmt] = useState(0)   // số tiền phát sinh đang gõ
+  const [costBusy, setCostBusy] = useState(false)
+  const [costErr, setCostErr] = useState('')
+  const costRef = useRef(false)
+  const saveCost = fn => {
+    if (costRef.current) return Promise.resolve(false)
+    costRef.current = true
+    setCostBusy(true)
+    setCostErr('')
+    return fn().then(() => true, e => {
+      const msg = e.message || 'Không lưu được'
+      if (alive.current) setCostErr(msg)
+      else onSay(`${task.title}: ${msg}`)
+      return false
+    }).finally(() => { costRef.current = false; setCostBusy(false) })
+  }
+  const addCost = body => saveCost(() => box.act('costs', body)).then(ok => { if (ok) setAmt(v => (v === body.amount ? 0 : v)) })
+  const typing = !!chat.trim() || amt > 0 || (task.status !== 'posted' && !!link.trim())
   useEffect(() => { onDirty('duyet', typing) }, [typing])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (task.status === 'posted') setLink('') }, [task.status])
   const lastVersion = detail ? detail.submissions.length : 0
@@ -120,8 +137,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
       judge('return', { reason }).then(ok => { if (ok) setChat(v => (v.trim() === reason ? '' : v)) })
       return
     }
-    setHint('Ghi lý do cần sửa vào đây rồi bấm Trả lại sửa')
-    chatRef.current.focus()
+    onMove(task, 'fix')   // chưa gõ lý do ở Trao đổi: mở hộp hỏi lý do
   }
 
   return (
@@ -149,13 +165,14 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
         {FLOW.map((s, i) => {
           const fix = task.status === 'fix' && s === 'doing'
           const cls = fix ? 'x' : i < cur ? 'd' : i === cur ? 'c' : ''
-          if (!head) return <span key={s} className={cls}>{fix ? ST.fix : ST[s]}</span>
+          if (!canMove(task, username, can)) return <span key={s} className={cls}>{fix ? ST.fix : ST[s]}</span>
           // đang Cần sửa: bước này hiện chữ Cần sửa, bấm vào thì về Đang làm
           const here = i === cur && !fix
+          const no = !here && !canMoveTo(task, s, username, can)
           return (
             <button
-              key={s} type="button" className={cls} aria-current={i === cur ? 'step' : undefined} title={here ? undefined : `Chuyển sang ${ST[s]}`}
-              disabled={here || !detail || moving || box.acting} onClick={() => onMove(task, s, link.trim())}
+              key={s} type="button" className={cls} aria-current={i === cur ? 'step' : undefined} title={here ? undefined : no ? ONLY_ADMIN : `Chuyển sang ${ST[s]}`}
+              disabled={here || no || !detail || moving || box.acting} onClick={() => onMove(task, s, link.trim())}
             >
               {fix ? ST.fix : ST[s]}
             </button>
@@ -170,7 +187,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
             Xong phần content
           </button>
         )}
-        {head && task.status === 'review' && (
+        {approve && task.status === 'review' && (
           <ReviewButtons busy={acting || chatBusy || moving || !detail} noStars={!!detail && !lastVersion} was={starsOf(detail)} onApprove={stars => judge('approve', { stars })} onReturn={giveBack} />
         )}
         {task.status === 'approved' && (mine || head) && <PostButtons busy={acting || chatBusy || moving} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
@@ -189,7 +206,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
           {detail && detail.post && <ResultBox detail={detail} />}
           <ChatBox
             comments={detail && detail.comments} people={callable}
-            text={chat} setText={setChat} hint={hint} inputRef={chatRef} busy={chatBusy || acting} err={chatErr} onSend={sendChat}
+            text={chat} setText={setChat} hint="Nhắn trong task, gõ @Tên để gọi…" inputRef={chatRef} busy={chatBusy || acting} err={chatErr} onSend={sendChat}
           />
         </div>
         <div className="mk-dr-col">
@@ -198,7 +215,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, aski
             people={people} onLoadPeople={loadPeople} onSoon={onSoon}
           />
           {detail && <TimerBox detail={detail} username={username} />}
-          <CostBox canAdd={owner || mine} onSoon={onSoon} />
+          <CostBox detail={detail} amt={amt} setAmt={setAmt} busy={costBusy} err={costErr} onAdd={addCost} onRemove={id => saveCost(() => box.removeCost(id))} />
           <HistoryBox history={detail && detail.history} />
         </div>
       </div>

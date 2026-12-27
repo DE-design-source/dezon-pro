@@ -65,7 +65,7 @@ func TestTraoDoi(t *testing.T) {
 	s.access = fakeAccess{uidHead: {"view", "create"}, uidMy: {"view"}, uidVu: {"view"}, uidQS: {"view"}}
 	n := noted(s)
 	qs, ctx := as(uidQS, "qs", "staff", "c1")
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	repo.tasks[0].Set("trang_thai", "posted")
 	seen := repo.tasks[0].Val("cap_nhat")
 	r, err := s.CommentTask(ctx, qs, "1", say(" @my xem\nlại logo <b>x</b> "))
@@ -142,7 +142,7 @@ func TestTraLaiGhiTraoDoi(t *testing.T) {
 	acc := s.access.(fakeAccess)
 	acc["u-ngoai"] = []string{"view"}
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	if _, err := s.SubmitTask(ctxM, my, "1", sub(0)); err != nil {
 		t.Fatal(err)
 	}

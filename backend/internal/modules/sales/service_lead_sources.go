@@ -33,7 +33,8 @@ func (s *Service) LeadSources(ctx context.Context, from, to string) (*contracts.
 	doc, _ := row.Val("gia_tri").(*omap.Map)
 	old, _ := doc.Val("biDanh").(*omap.Map)
 	names, _ := doc.Val("kenh").([]any)
-	for _, v := range names {
+	days, _ := doc.Val("ngay").([]any)
+	for i, v := range names {
 		c := contracts.LeadChannel{Name: jsval.Trim(jsval.Str(v))}
 		if c.Name == "" {
 			continue
@@ -41,6 +42,15 @@ func (s *Service) LeadSources(ctx context.Context, from, to string) (*contracts.
 		was, _ := old.Val(c.Name).([]any)
 		for _, w := range was {
 			c.Old = append(c.Old, jsval.Str(w))
+		}
+		c.Spend = map[string]float64{}
+		for _, x := range days {
+			d, _ := x.(*omap.Map)
+			if vals, _ := d.Val("v").([]any); i < len(vals) {
+				if n, ok := vals[i].(float64); ok {
+					c.Spend[jsval.Str(d.Val("d"))] += n
+				}
+			}
 		}
 		out.Channels = append(out.Channels, c)
 	}

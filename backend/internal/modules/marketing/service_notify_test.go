@@ -38,7 +38,7 @@ func sameNotes(t *testing.T, name string, got, want []string) {
 func TestBaoNguoiDuocGiao(t *testing.T) {
 	s, repo := newSvc()
 	n := noted(s)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	if _, err := s.CreateTask(ctx, head, body("assignees", []any{uidHead, uidMy}, "contentBy", uidMy)); err != nil {
 		t.Fatal(err)
 	}
@@ -60,10 +60,11 @@ func TestBaoNopVaDuyet(t *testing.T) {
 	s, repo, _ := workSvc(t)
 	acc := s.access.(fakeAccess)
 	acc[uidQS] = []string{"view", "create"} // Head thứ hai, phòng khác
-	acc[uidVu] = []string{"create"}         // có Tạo mà không có Xem: không phải Head
+	byID(repo.users)[uidQS].Set("role", "admin")
+	acc[uidVu] = []string{"create"} // có Tạo mà không có Xem: không phải Head
 	n := noted(s)
 	my, ctxM := as(uidMy, "my", "staff", "c1")
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	step := func(_ *omap.Map, err error) {
 		t.Helper()
 		if err != nil {
@@ -118,7 +119,7 @@ func TestXongPhanContent(t *testing.T) {
 	n := noted(s)
 	my, ctxM := as(uidMy, "my", "staff", "c1")
 	vu, ctxV := as(uidVu, "vu", "subadmin", "c1")
-	head, ctxL := as(uidHead, "head", "staff", "c1")
+	head, ctxL := as(uidHead, "head", "admin", "c1")
 	if _, err := s.ContentDone(ctxM, my, "2"); status(err) != 400 {
 		t.Errorf("chưa bấm giờ: %v", err)
 	}
@@ -194,6 +195,7 @@ func TestBaoLoiKhongHongThaoTac(t *testing.T) {
 	s.repo = repo
 	acc := s.access.(fakeAccess)
 	acc[uidQS] = []string{"view", "create"}
+	byID(repo.users)[uidQS].Set("role", "admin")
 	s.access = brokenAccess{acc, uidHead}
 	if _, err := s.SubmitTask(ctx, my, "2", sub(0)); err != nil {
 		t.Fatal(err)

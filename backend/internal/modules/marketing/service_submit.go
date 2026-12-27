@@ -108,9 +108,19 @@ func submitItems(v any) ([]any, error) {
 	return out, nil
 }
 
+// maySubmit: người của việc; Head với mọi việc; người giao việc được (ô Tạo) chỉ khi việc có người làm không có tài khoản.
+func (s *Service) maySubmit(ctx context.Context, a *actor.Actor, people []*omap.Map) (bool, error) {
+	if isMember(people, jsval.Str(a.UID)) {
+		return true, nil
+	}
+	if hasGuestDoer(people) {
+		return s.canManage(ctx, a)
+	}
+	return s.isHead(ctx, a)
+}
+
 // SubmitTask: nộp 1 bản sản phẩm -> việc sang Chờ duyệt, mọi lượt giờ đang chạy của việc đóng lại. Việc không còn nộp được hoặc đã có
-// bản mới hơn bản người gửi đang thấy -> 409, không ghi gì. Người gửi là người của việc; việc có người làm không có tài khoản thì Head
-// nộp thay được, bản nộp ghi tên Head.
+// bản mới hơn bản người gửi đang thấy -> 409, không ghi gì. Ai nộp được: maySubmit; bản nộp ghi tên người gửi.
 func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -124,16 +134,10 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 		if err != nil {
 			return err
 		}
-		if !isMember(people, jsval.Str(a.UID)) {
-			instead := false
-			if hasGuestDoer(people) {
-				if instead, err = s.canManage(ctx, a); err != nil {
-					return err
-				}
-			}
-			if !instead {
-				return errNotMine
-			}
+		if ok, err := s.maySubmit(ctx, a, people); err != nil {
+			return err
+		} else if !ok {
+			return errNotMine
 		}
 		subs, err := s.repo.Submissions(ctx, id)
 		if err != nil {

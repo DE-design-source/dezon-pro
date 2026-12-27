@@ -1716,6 +1716,20 @@ Trao đổi trong việc, chỉ thêm. `mention_labels` là mảng chuỗi, các
 | `mention_labels` | `goi_ten` | jsonb | không | '[]' | CHECK | Array read and written as a whole: the @name fragments of body that matched an account, used for highlighting only. |  |
 | `created_at` | `ngay_gui` | timestamp with time zone | không |  |  | When the message was sent (server time). |  |
 
+## `marketing_task_costs` (`mk_phat_sinh`)
+
+Chi phí phát sinh trong việc, mỗi khoản một dòng, không sửa (nhập sai thì xoá rồi thêm lại). **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0124, module `backend/internal/modules/marketing`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không |  | PK | Primary key (identity), also the display order. |  |
+| `task_id` | `cong_viec_id` | bigint | không |  | FK CASCADE | Parent task (marketing_tasks.id); hard-deleting the task deletes its costs. |  |
+| `cost_label` | `khoan` | text | không |  | CHECK | Vietnamese name of the cost, one of the fixed list costLabels in the marketing module. |  |
+| `amount` | `so_tien` | numeric(12,0) | không |  | CHECK | VND, whole number, 1 to 10 billion. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | Account that added the cost (users.id); NULL when the account was deleted. |  |
+| `created_by_name` | `ten_nguoi_tao` | text | không |  | CHECK | Display name snapshot of the person who added it, kept after the account is deleted. |  |
+| `created_at` | `ngay_tao` | timestamp with time zone | không |  |  | When the cost was added (server time). |  |
+
 ## `marketing_task_events` (`mk_lich_su`)
 
 Lịch sử hoạt động của việc, chỉ thêm, ghi cùng transaction với thao tác. Câu tiếng Việt lưu sẵn, không chứa tên người thao tác. **Bảng con** của `marketing_tasks` (không có `company_id`; db-map `tenant` qua `task_id`, có trong `TenantTables`), xoá theo việc. Migration 0114, module `backend/internal/modules/marketing`.

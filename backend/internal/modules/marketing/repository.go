@@ -62,6 +62,14 @@ type Repository interface {
 	Comments(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error)
 	InsertComment(ctx context.Context, row *omap.Map) error
 
+	// Costs: các khoản phát sinh của việc, cũ trước.
+	Costs(ctx context.Context, taskID float64) ([]*omap.Map, error)
+	// AllCosts: khoản phát sinh của mọi việc. TasksByID: các việc chưa xoá trong ids.
+	AllCosts(ctx context.Context) ([]*omap.Map, error)
+	TasksByID(ctx context.Context, ids []any) ([]*omap.Map, error)
+	InsertCost(ctx context.Context, row *omap.Map) error
+	RemoveCost(ctx context.Context, id any) error
+
 	// Events: các dòng lịch sử mới nhất của việc, mới trước, tối đa limit.
 	Events(ctx context.Context, taskID float64, limit int) ([]*omap.Map, error)
 	InsertEvents(ctx context.Context, rows []*omap.Map) error

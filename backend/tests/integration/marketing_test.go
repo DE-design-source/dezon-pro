@@ -519,13 +519,16 @@ func TestMarketingDuyet_DB(t *testing.T) {
 	my := newUser(ctA, "a_my", "", view)
 	newUser(ctA, "a_ngoai", "", view)
 	newUser(ctA, "a_cu", "marketing", "") // quyền kiểu cũ: chỉ xem
-	admin := newUser(ctA, "a_admin", "", "")
-	if _, err := pool.Exec(bg, `update users set role = 'admin' where id = $1`, admin); err != nil {
-		t.Fatal(err)
-	}
-	tokens["a_admin"].R = "admin"
+	newUser(ctA, "a_admin", "", "")
+	newUser(ctA, "a_tao", "", head) // có ô Tạo nhưng không phải quản trị: không duyệt được
 	newUser(ctA, "a_khac", "", `{"marketing":{"ads":["view"]}}`)
 	newUser(ctB, "b_head", "", head)
+	for _, k := range []string{"a_head", "a_head2", "a_admin", "b_head"} { // duyệt, trả lại: chỉ tài khoản quản trị
+		if _, err := pool.Exec(bg, `update users set role = 'admin' where id = $1`, tokens[k].UID); err != nil {
+			t.Fatal(err)
+		}
+		tokens[k].R = "admin"
+	}
 	d.Sessions.Set(tokens)
 
 	call := func(method, path, tok, body string) (int, *omap.Map, string) {
@@ -587,7 +590,7 @@ func TestMarketingDuyet_DB(t *testing.T) {
 		return out
 	}
 	const ok5, tra, dang = `{"lastVersion":1,"stars":5}`, `{"lastVersion":1,"reason":"ZZ sai logo"}`, `{"url":"https://facebook.com/zz/1"}`
-	notHead := map[string]int{"a_my": 403, "a_ngoai": 403, "a_cu": 403, "a_khac": 403, "b_head": 404, "": 401}
+	notHead := map[string]int{"a_tao": 403, "a_my": 403, "a_ngoai": 403, "a_cu": 403, "a_khac": 403, "b_head": 404, "": 401}
 
 	p := submitted()
 	refuse(p, "/approve", ok5, notHead)

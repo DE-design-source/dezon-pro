@@ -50,7 +50,7 @@ func TestMarketingTraoDoi_DB(t *testing.T) {
 
 	e.must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"v1"}`)
 	noted()
-	r = e.must("POST", p+"/return", "a_head", `{"lastVersion":1,"reason":"Sai logo @ZZMy"}`)
+	r = e.must("POST", p+"/return", "a_admin", `{"lastVersion":1,"reason":"Sai logo @ZZMy"}`)
 	if cs = jsval.AsArray(r.Val("comments")); len(cs) != 2 || jsval.AsMap(cs[1]).Val("text") != "Sai logo @ZZMy" {
 		t.Errorf("lý do trả lại ở khung trao đổi: %v", cs)
 	}
@@ -81,7 +81,7 @@ func TestMarketingTraoDoi_DB(t *testing.T) {
 		t.Errorf("trao đổi, tên gọi trượt: %s", v)
 	}
 	e.must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"c"}`)
-	if v := missed(p+"/return", "a_head", `{"lastVersion":1,"reason":"sửa màu @Vũ ZZKhác"}`); v != `{"m":["@Vũ ZZKhác"]}` {
+	if v := missed(p+"/return", "a_admin", `{"lastVersion":1,"reason":"sửa màu @Vũ ZZKhác"}`); v != `{"m":["@Vũ ZZKhác"]}` {
 		t.Errorf("trả lại, tên gọi trượt: %s", v)
 	}
 }

@@ -12,6 +12,8 @@ import (
 // statusNames: tên trạng thái hiện cho người dùng (khớp ST ở giao diện).
 var statusNames = map[string]string{"todo": "Cần làm", "doing": "Đang làm", "review": "Chờ duyệt", "fix": "Cần sửa", "approved": "Đã duyệt", "posted": "Đã đăng"}
 
+var errOnlyHead = apperr.Forbidden("Chỉ tài khoản quản trị được duyệt, trả lại hoặc đổi trạng thái việc đã duyệt. Nhân viên chuyển được tới Chờ duyệt")
+
 // leavePosted: phần cần xoá khi việc rời Đã đăng (link chỉ có ở việc Đã đăng); việc khác thì trống.
 func leavePosted(task *omap.Map) *omap.Map {
 	if jsval.Str(task.Val("trang_thai")) != "posted" {
@@ -20,12 +22,24 @@ func leavePosted(task *omap.Map) *omap.Map {
 	return omap.Of("link_bai", "", "nguoi_dang", nil, "ten_nguoi_dang", "", "dang_luc", nil)
 }
 
-// SetTaskStatus: Head chuyển việc sang trạng thái bất kỳ, tới hay lùi. Bản nộp, trao đổi, giờ làm giữ nguyên; sang trạng thái khác Đang làm
+// staffStatus: trạng thái nhân viên được chuyển qua lại; Cần sửa, Đã duyệt, Đã đăng là kết quả duyệt của Head.
+func staffStatus(st string) bool { return st == "todo" || st == "doing" || st == "review" }
+
+// SetTaskStatus: Head chuyển việc sang trạng thái bất kỳ, tới hay lùi. Người của việc và người có ô Tạo chỉ chuyển được tới Chờ duyệt
+// (từ Cần làm, Đang làm, Chờ duyệt, Cần sửa), việc đã duyệt / đã đăng thì không đụng được. Bản nộp, trao đổi, giờ làm giữ nguyên; sang trạng thái khác Đang làm
 // thì mọi đồng hồ của việc dừng. body = {status, updatedAt} + stars (sang Đã duyệt: bắt buộc khi có bản nộp, chưa có thì không chấm),
 // reason (sang Cần sửa), url (sang Đã đăng). Việc đã đổi sau bản đang thấy -> 409; đang đúng trạng thái đó thì không đổi gì.
 // -> chi tiết việc + missed (tên gọi trượt trong lý do).
 func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được đổi trạng thái việc"); err != nil {
+	if err := s.allowView(ctx, a); err != nil {
+		return nil, err
+	}
+	head, err := s.isHead(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	manage, err := s.canManage(ctx, a)
+	if err != nil {
 		return nil, err
 	}
 	if body == nil {
@@ -35,13 +49,15 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 	if statusNames[next] == "" {
 		return nil, apperr.BadRequest("Trạng thái không hợp lệ")
 	}
+	if !head && !staffStatus(next) {
+		return nil, errOnlyHead
+	}
 	seen, _ := text(body, "updatedAt")
 	if seen == "" {
 		return nil, apperr.BadRequest(msgNoSeen)
 	}
 	var link string
 	v := verdict{decision: "approved"}
-	var err error
 	switch {
 	case next == "fix":
 		v.decision = "returned"
@@ -56,10 +72,22 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 	}
 	missed := []any{}
 	out, err := s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+		was := jsval.Str(task.Val("trang_thai"))
+		if !head {
+			people, err := s.repo.People(ctx, []any{task.Val("id")})
+			if err != nil {
+				return err
+			}
+			if !manage && !isMember(people, jsval.Str(a.UID)) {
+				return errNotMine
+			}
+		}
 		if jsval.Str(task.Val("cap_nhat")) != seen {
 			return errStale
 		}
-		was := jsval.Str(task.Val("trang_thai"))
+		if !head && !staffStatus(was) && was != "fix" {
+			return errOnlyHead
+		}
 		if was == next {
 			return nil
 		}

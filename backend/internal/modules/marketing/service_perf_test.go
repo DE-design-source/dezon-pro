@@ -45,7 +45,7 @@ func (e *perfEnv) ok(err error) {
 // task: Head giao việc -> mã.
 func (e *perfEnv) task(kv ...any) string {
 	e.Helper()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	r, err := e.s.CreateTask(ctx, head, body(kv...))
 	e.ok(err)
 	return jsval.Str(r.Val("id"))
@@ -62,7 +62,7 @@ func (e *perfEnv) submit(when, id string, last float64, uid string) {
 func (e *perfEnv) approve(when, id string, last, stars float64) {
 	e.Helper()
 	e.now = at(e.T, when)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	_, err := e.s.ApproveTask(ctx, head, id, omap.Of("lastVersion", last, "stars", stars))
 	e.ok(err)
 }
@@ -70,7 +70,7 @@ func (e *perfEnv) approve(when, id string, last, stars float64) {
 func (e *perfEnv) giveBack(when, id string, last float64) {
 	e.Helper()
 	e.now = at(e.T, when)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	_, err := e.s.ReturnTask(ctx, head, id, giveBack(last, "sửa màu"))
 	e.ok(err)
 }
@@ -78,7 +78,7 @@ func (e *perfEnv) giveBack(when, id string, last float64) {
 func (e *perfEnv) drag(when, id, status string, kv ...any) {
 	e.Helper()
 	e.now = at(e.T, when)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	d, err := e.s.GetTask(ctx, head, id)
 	e.ok(err)
 	b := omap.Of("status", status, "updatedAt", d.Val("updatedAt"))
@@ -91,7 +91,7 @@ func (e *perfEnv) drag(when, id, status string, kv ...any) {
 
 func (e *perfEnv) perf(from, to string) *omap.Map {
 	e.Helper()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	r, err := e.s.Performance(ctx, head, from, to)
 	e.ok(err)
 	return r
@@ -162,7 +162,7 @@ func TestHieuSuatTraLaiVaDoiHan(t *testing.T) {
 	my := func(from, to string) *omap.Map { return rowOf(e.perf(from, to), "Trần My") }
 	want(t, "ngày 27", my("2026-12-27", "2026-12-28"), "post", 0.0)
 	want(t, "ngày 29", my("2026-12-29", "2026-12-29"), "post", 1.0, "onTime", 0.0, "firstPass", 0.0, "stars", 4.0)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	d, err := e.s.GetTask(ctx, head, id)
 	e.ok(err)
 	_, err = e.s.EditTask(ctx, head, id, omap.Of("updatedAt", d.Val("updatedAt"), "deadline", "2026-12-31"))
@@ -351,7 +351,7 @@ func TestHieuSuatQuyen(t *testing.T) {
 	if _, err := e.s.Performance(context.Background(), nil, "2026-12-01", "2026-12-31"); status(err) != 401 {
 		t.Errorf("chưa đăng nhập: %v", err)
 	}
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	for _, p := range [][2]string{{"", ""}, {"2026-12-01", ""}, {"2026-02-30", "2026-03-01"}, {"2026-12-02", "2026-12-01"}, {"2026-01-01", "2027-01-02"}, {"x", "2026-12-01"}} {
 		if _, err := e.s.Performance(ctx, head, p[0], p[1]); status(err) != 400 {
 			t.Errorf("kỳ %v: %v", p, err)

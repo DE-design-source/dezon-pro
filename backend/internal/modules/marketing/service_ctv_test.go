@@ -22,7 +22,7 @@ func ctvSvc() (*Service, *fakeRepo) {
 // Head giao việc cho CTV không có tài khoản, nộp thay rồi duyệt: việc ghi tên CTV, không có giờ làm; người khác không nộp thay được.
 func TestGiaoViecCtv(t *testing.T) {
 	s, r := ctvSvc()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	my, mctx := as(uidMy, "my", "staff", "c1")
 
 	m, err := s.Members(ctx, head)
@@ -79,23 +79,35 @@ func TestGiaoViecCtv(t *testing.T) {
 		t.Errorf("việc phải gắn đúng người, không có giờ làm: %s", str(t, r.people))
 	}
 
-	// việc chỉ có người có tài khoản: Head không nộp thay
+	// việc chỉ có người có tài khoản: Head nộp được, nhân viên ngoài việc có ô Tạo thì không
 	if _, err := s.CreateTask(ctx, head, body("contentBy", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SubmitTask(ctx, head, "2", send); status(err) != 403 {
-		t.Errorf("nộp thay người có tài khoản: %v", err)
+	d, _ = s.GetTask(ctx, head, "2")
+	flags("Head, việc của người có tài khoản", d, false, true)
+	sup, sctx := as(uidSup, "sup", "super", "c1")
+	d, _ = s.GetTask(sctx, sup, "2")
+	flags("super", d, false, true)
+	giver, gctx := as(uidHead, "head", "staff", "c1") // có ô Tạo nhưng không phải tài khoản quản trị
+	d, _ = s.GetTask(gctx, giver, "2")
+	flags("nhân viên có ô Tạo", d, false, false)
+	if _, err := s.SubmitTask(gctx, giver, "2", send); status(err) != 403 {
+		t.Errorf("nhân viên có ô Tạo nộp thay người có tài khoản: %v", err)
 	}
+	who := r.people[len(r.people)-1].Val("tai_khoan_id")
 	r.people[len(r.people)-1].Set("tai_khoan_id", nil) // tài khoản bị xoá, việc chỉ còn tên
-	if _, err := s.SubmitTask(ctx, head, "2", send); err != nil {
-		t.Errorf("nộp thay người chỉ còn tên: %v", err)
+	d, _ = s.GetTask(gctx, giver, "2")
+	flags("nhân viên có ô Tạo, việc chỉ còn tên", d, false, true)
+	r.people[len(r.people)-1].Set("tai_khoan_id", who)
+	if d, err = s.SubmitTask(ctx, head, "2", send); err != nil || d.Val("status") != "review" {
+		t.Errorf("Head nộp việc của người có tài khoản: %v", err)
 	}
 }
 
 // Sửa người làm: thêm, bớt CTV; CTV đã nghỉ giữ được trong việc cũ nhưng không thêm mới được, kể cả khi có tài khoản.
 func TestSuaNguoiLamCtv(t *testing.T) {
 	s, r := ctvSvc()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	if _, err := s.CreateTask(ctx, head, body("assignees", []any{"s:11"}, "contentBy", nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +144,7 @@ func TestSuaNguoiLamCtv(t *testing.T) {
 // Hai người thêm tay cùng tên: việc của ai người nấy ở Hiệu suất và khi nối tài khoản; việc cũ chỉ có tên thì không đoán.
 func TestCtvTrungTen(t *testing.T) {
 	s, r := ctvSvc()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	for _, x := range r.staff[:2] {
 		x.Set("vi_tri", "media") // nhóm có trong bảng Theo nhân sự
 	}

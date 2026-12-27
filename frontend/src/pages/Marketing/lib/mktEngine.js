@@ -1,4 +1,4 @@
-/* Logic, hằng số dữ liệu, công thức hiệu suất và phân bổ chi phí cho trang Marketing demo. */
+/* Logic, hằng số dữ liệu, công thức hiệu suất cho trang Marketing demo. */
 import { REAL } from '../data/mktRealData'
 
 /* ---------- Định dạng & ngày tháng ---------- */
@@ -45,9 +45,6 @@ export const XCH = [
   { id: 'hotline', page: 'decox', name: 'Hotline', cost: false, lr: 0.1 },
 ]
 export const CHANNELS = [...PAGES.map(p => ({ id: p.id, page: p.id, name: p.ch, cost: true })), ...XCH]
-export const chOf = l => l.ch || l.page
-export const DZ_ORDER = ['gg', 'decox', 'design', 'dc', 'kp', 'smt', 'hmc', 'hmp', 'tn', 'vt', 'dezon', 'indust', 'mas', 'zalo', 'hotline']
-export const dzSort = (a, b) => DZ_ORDER.indexOf(a.id) - DZ_ORDER.indexOf(b.id)
 
 export const TEAMN = { BRANDS: 'Team BRANDS', THAU: 'Team THẦU' }
 export const TYPES = { post: 'Post', video: 'Video ngắn', long: 'Video dài', quay: 'Buổi quay' }
@@ -428,93 +425,4 @@ export function calcPerf(S, R) {
         leads: L.filter(l => ids.has(l.post)).length,
       }
     })
-}
-
-export function adsPay(S, s, ym) {
-  const k = S.settings.adsKpi[s.id] || {}
-  const L = S.leads.filter(l => l.d.slice(0, 7) === ym && (s.pages || []).includes(l.page)).length
-  const base = L >= k.min ? getSal(s, ym) : 0
-  const x = L - k.start
-  const bonus = L >= k.moc ? k.atMoc + k.h1 * x + k.h2 * x * x : 0
-  return { L, base, bonus, total: base + bonus }
-}
-
-export function calcCosts(S, R) {
-  const ds = datesInRange(R)
-  const done = doneIn(S, R)
-  const res = {}
-  const un = { ns: 0, tb: 0 }
-  PAGES.forEach(p => { res[p.id] = { ns: 0, tb: 0, pm: 0, ps: 0, ads: 0, lead: 0, closed: 0, pts: 0, post: 0, video: 0, long: 0, quay: 0 } })
-  XCH.forEach(c => { res[c.id] = { ns: 0, tb: 0, pm: 0, ps: 0, ads: 0, lead: 0, closed: 0, pts: 0, post: 0, video: 0, long: 0, quay: 0 } })
-  done.forEach(t => { if (res[t.page]) { res[t.page].pts += K(S, t.type); res[t.page][t.type] = (res[t.page][t.type] || 0) + 1 } })
-  const totPts = PAGES.reduce((a, p) => a + res[p.id].pts, 0)
-  const teamPts = { BRANDS: 0, THAU: 0 }
-  PAGES.forEach(p => { teamPts[p.team] += res[p.id].pts })
-  const part = (m, s) => ds.reduce((a, d) => (s && s.left && d >= s.left ? a : a + m(d.slice(0, 7)) / dim(d)), 0)
-  const byPts = (amt, key) => {
-    if (!totPts) { un[key === 'pm' ? 'tb' : key] += amt; return }
-    PAGES.forEach(p => { res[p.id][key] += amt * res[p.id].pts / totPts })
-  }
-  const spend = {}
-  CHANNELS.forEach(c => { spend[c.id] = c.cost ? ds.reduce((a, d) => a + ((S.ads[d] || {})[c.id] || 0), 0) : 0 })
-  S.staff.forEach(s => {
-    if (s.role === 'head') {
-      const amt = part(ym => getSal(s, ym), s)
-      ;['BRANDS', 'THAU'].forEach(T => {
-        if (!teamPts[T]) { un.ns += amt / 2; return }
-        PAGES.filter(p => p.team === T).forEach(p => { res[p.id].ns += (amt / 2) * res[p.id].pts / teamPts[T] })
-      })
-      return
-    }
-    if (s.role === 'ads') {
-      const amt = part(ym => adsPay(S, s, ym).total)
-      const pg = s.pages || []
-      const sp = pg.reduce((a, p) => a + (spend[p] || 0), 0)
-      pg.forEach(p => { if (res[p]) res[p].ns += sp ? amt * spend[p] / sp : amt / (pg.length || 1) })
-      return
-    }
-    const amt = part(ym => getSal(s, ym), s)
-    const mine = done.filter(t => people(t).includes(s.id))
-    const tot = mine.reduce((a, t) => a + K(S, t.type), 0)
-    if (!tot) { un.ns += amt; return }
-    mine.forEach(t => { if (res[t.page]) res[t.page].ns += amt * K(S, t.type) / tot })
-  })
-  const shoots = S.tasks.filter(t => t.type === 'quay' && t.st === 'approved' && inR(t.dl, R))
-  S.settings.equip.forEach(e => {
-    const amt = part(() => +e.dep || 0)
-    if (!e.shoot) { byPts(amt, 'tb'); return }
-    const us = shoots.filter(t => t.shoot && t.shoot.equip.includes(e.id))
-    if (!us.length) { un.tb += amt; return }
-    us.forEach(t => { if (res[t.page]) res[t.page].tb += amt / us.length })
-  })
-  byPts(part(() => S.settings.soft.reduce((a, s) => a + (+s.m || 0), 0)), 'pm')
-  S.staff.filter(x => x.role === 'ctv').forEach(c => {
-    done.forEach(t => { if (t.who.includes(c.id) && res[t.page]) res[t.page].ps += +c.rate || 0 })
-  })
-  S.tasks.forEach(t => {
-    if (!t.costs.length || !res[t.page]) return
-    const d = t.type === 'quay' ? t.dl : t.doneAt ? ymd(new Date(t.doneAt)) : t.dl
-    if (inR(d, R)) res[t.page].ps += t.costs.reduce((a, c) => a + (+c.amt || 0), 0)
-  })
-  CHANNELS.forEach(c => { res[c.id].ads = spend[c.id] })
-  leadsIn(S, R).forEach(l => { const r = res[chOf(l)]; if (r) { r.lead++; if (l.closed) r.closed++ } })
-  PAGES.forEach(p => {
-    const r = res[p.id]
-    const inn = r.ns + r.tb + r.pm + r.ps
-    const per = r.pts ? inn / r.pts : 0
-    const ty = { post: r.post * K(S, 'post') * per, video: r.video * K(S, 'video') * per, long: r.long * K(S, 'long') * per }
-    const q = r.quay * K(S, 'quay') * per
-    const vp = ty.video + ty.long
-    if (q) {
-      if (vp) { ty.video += q * ty.video / vp; ty.long += q * ty.long / vp }
-      else if (ty.post) ty.post += q
-      else ty.video += q
-    }
-    if (!r.pts && inn) {
-      const c = r.post + r.video + r.long
-      if (c) { ty.post = inn * r.post / c; ty.video = inn * r.video / c; ty.long = inn * r.long / c }
-    }
-    r.ty = ty
-  })
-  return { res, un }
 }

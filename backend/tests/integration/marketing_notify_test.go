@@ -44,16 +44,16 @@ func TestMarketingThongBao_DB(t *testing.T) {
 	const state = `select count(*)::text from notifications`
 	e.refuse("POST", p+"/submit", `{"lastVersion":0,"caption":"x"}`, state, map[string]int{"a_ngoai": 403, "a_khac": 403, "b_head": 404, "": 401})
 	e.refuse("POST", p+"/content-done", "", state, map[string]int{"a_my": 403, "a_ngoai": 403, "a_khac": 403, "b_head": 404, "": 401})
-	e.refuse("POST", p+"/approve", `{"lastVersion":1,"stars":5}`, state, map[string]int{"a_head": 409, "a_my": 403})
+	e.refuse("POST", p+"/approve", `{"lastVersion":1,"stars":5}`, state, map[string]int{"a_admin": 409, "a_head": 403, "a_my": 403})
 
 	e.must("POST", p+"/submit", "a_my", `{"lastVersion":0,"caption":"v1"}`)
-	same("nộp", "a_admin|mk_submit|"+id, "a_head2|mk_submit|"+id, "a_head|mk_submit|"+id)
+	same("nộp", "a_admin|mk_submit|"+id)
 	e.must("POST", p+"/return", "a_admin", `{"lastVersion":1,"reason":"Sai logo"}`)
 	same("trả lại", "a_head|mk_return|"+id, "a_my|mk_return|"+id, "a_vu|mk_return|"+id)
 	e.must("POST", p+"/submit", "a_vu", `{"lastVersion":1,"caption":"v2"}`)
 	taken()
-	e.must("POST", p+"/approve", "a_head", `{"lastVersion":2,"stars":5}`)
-	same("duyệt", "a_my|mk_approve|"+id, "a_vu|mk_approve|"+id)
+	e.must("POST", p+"/approve", "a_admin", `{"lastVersion":2,"stars":5}`)
+	same("duyệt", "a_head|mk_approve|"+id, "a_my|mk_approve|"+id, "a_vu|mk_approve|"+id)
 
 	// người viết content xong phần mình -> báo người làm
 	q := e.task("ZZ content", "a_vu")

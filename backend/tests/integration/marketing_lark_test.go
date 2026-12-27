@@ -77,7 +77,7 @@ func TestMarketingNhapLark_DB(t *testing.T) {
 	if post := jsval.AsMap(d.Val("post")); post == nil || post.Val("url") != "" {
 		t.Errorf("việc đã đăng: %v", d.Val("post"))
 	}
-	d = e.must("POST", "/marketing/tasks/"+id+"/status", "a_head", `{"status":"doing","updatedAt":"`+jsval.Str(d.Val("updatedAt"))+`"}`)
+	d = e.must("POST", "/marketing/tasks/"+id+"/status", "a_admin", `{"status":"doing","updatedAt":"`+jsval.Str(d.Val("updatedAt"))+`"}`)
 	if d.Val("status") != "doing" || d.Val("post") != nil || d.Has("postedNoLink") {
 		t.Errorf("kéo lùi: %v %v", d.Val("status"), d.Val("post"))
 	}

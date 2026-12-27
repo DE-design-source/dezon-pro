@@ -48,14 +48,12 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
       <MktStaffTable box={box} scope={scope} ym={month} onMonth={setMonth} say={say} onLinked={onPointsSaved} shown={shown} onShown={setShown} onPaid={() => setPaid(n => n + 1)} />
       <MktTeamWriters scope={scope} say={say} />
 
-      <div className="mk-grid2">
-        {/* tab Chi phí còn tính bằng điểm lưu trong trình duyệt nên điểm lưu ở máy chủ cũng ghi lại đây */}
-        <StaffPoints
-          settings={settings} kpi={kpi} items={items} locked={locked} say={say} onPointsSaved={onPointsSaved}
-          onPoint={(k, v) => setSetting('k', m => ({ ...m, [k]: v }))}
-        />
-        {money && <StaffAdsKpi ads={ads} month={month} shown={shown} say={say} />}
-      </div>
+      {/* tab Chi phí còn tính bằng điểm lưu trong trình duyệt nên điểm lưu ở máy chủ cũng ghi lại đây */}
+      <StaffPoints
+        settings={settings} kpi={kpi} items={items} locked={locked} say={say} onPointsSaved={onPointsSaved}
+        onPoint={(k, v) => setSetting('k', m => ({ ...m, [k]: v }))}
+      />
+      {money && <StaffAdsKpi ads={ads} staff={box.data.staff} month={month} shown={shown} say={say} />}
 
       <StaffPageKpi kpi={kpi} say={say} />
 

@@ -19,7 +19,7 @@ import { useMktTasks } from './lib/useMktTasks'
 import { GONE, useMktTask } from './lib/useMktTask'
 import { useMktStatus } from './lib/useMktStatus'
 import { useNotifs } from './lib/useNotifs'
-import { pausedOf } from './lib/taskModel'
+import { ONLY_ADMIN, pausedOf } from './lib/taskModel'
 import { BellIcon } from './components/MktCommon'
 import MktTasksTab from './components/MktTasksTab'
 import MktPerfTab from './components/MktPerfTab'
@@ -189,6 +189,7 @@ export default function Marketing() {
   const canTasks = !!acct && acc.ready && mk('tasks', 'view') && !needCompany
   const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
   const canCreate = canTasks && !!box.data && box.data.canCreate
+  const canApprove = canTasks && !!box.data && box.data.canApprove   // duyệt, trả lại: chỉ tài khoản quản trị
   const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
   const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => box.reload(true))
   const loginName = myId.slice(2)
@@ -539,6 +540,7 @@ export default function Marketing() {
             onPause={id => quickWork(id, 'pause')}
             moves={status.moves}
             onMove={status.move}
+            onRefuse={() => say(ONLY_ADMIN)}
           />
         )}
         {show('perf') && (
@@ -554,7 +556,16 @@ export default function Marketing() {
           />
         )}
         <AdsSpendTab visible={show('ads')} perm={{ create: mk('ads', 'create'), edit: mk('ads', 'edit'), delete: mk('ads', 'delete'), export: mk('ads', 'export') }} />
-        {show('cost') && <MktCostTab state={state} onPatchUi={patchUi} />}
+        {show('cost') && (
+          <MktCostTab
+            ui={state.ui}
+            scope={acct && acc.ready && !needCompany ? `${acct.id}|${coId}` : ''}
+            needCompany={needCompany}
+            accessError={acct && !acc.ready ? acc.error : ''}
+            onRetryAccess={acc.reload}
+            onPatchUi={patchUi}
+          />
+        )}
         {show('staff') && (
           <MktStaffTab
             state={state}
@@ -588,6 +599,7 @@ export default function Marketing() {
         username={loginName}
         userId={acct ? acct.id : ''}
         head={canCreate}
+        approve={canApprove}
         asking={askClose}
         onDirty={(k, v) => { dirty.current[k] = v; if (!v) setAskClose(a => (a === k ? '' : a)) }}
         onClose={() => closeTask()}

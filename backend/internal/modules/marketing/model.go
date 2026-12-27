@@ -27,6 +27,7 @@ const (
 	tblSession    = "mk_phien_lam"       // marketing_task_sessions (bảng con): 1 lượt Bắt đầu -> Tạm dừng
 	tblSubmission = "mk_ban_nop"         // marketing_task_submissions (bảng con): 1 bản nộp duyệt
 	tblComment    = "mk_trao_doi"        // marketing_task_comments (bảng con): 1 dòng trao đổi
+	tblCost       = "mk_phat_sinh"       // marketing_task_costs (bảng con): 1 khoản phát sinh
 	tblEvent      = "mk_lich_su"         // marketing_task_events (bảng con): 1 dòng lịch sử
 	tblPage       = "mk_trang"           // marketing_pages (thuộc công ty)
 	tblType       = "mk_loai_viec"       // marketing_task_types (thuộc công ty): loại việc tự thêm

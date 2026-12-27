@@ -25,10 +25,18 @@ export function peopleOf(t) {
   return out
 }
 
-/* Thời lượng: "45 phút", "2g05" */
+/* Thời lượng: "38 giây" (chưa đủ 1 phút), "45 phút", "2g05" */
 export const dur = ms => {
+  if (ms >= 1000 && ms < 6e4) return `${Math.floor(ms / 1000)} giây`
   const m = Math.floor(ms / 6e4)
   return m < 60 ? `${m} phút` : `${Math.floor(m / 60)}g${m % 60 ? String(m % 60).padStart(2, '0') : ''}`
+}
+/* Đồng hồ đang chạy: "00:38", "45:07", "2:05:09" */
+export const clock = ms => {
+  const s = Math.floor(ms / 1000)
+  const h = Math.floor(s / 3600)
+  const two = n => String(n).padStart(2, '0')
+  return `${h ? h + ':' : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`
 }
 export const fsz = b => (!b ? '' : b >= 1e6 ? (b / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB')
 /* Mục của bản nộp hiện kiểu gì: link, ảnh, video, file khác */
@@ -85,15 +93,22 @@ export const pausedOf = (tasks, username, runningId) => tasks
   .filter(t => t.id !== runningId && ['doing', 'fix'].includes(t.status) && isMine(t, username) && workOf(t, username).myLastAt)
   .sort((a, b) => new Date(workOf(b, username).myLastAt) - new Date(workOf(a, username).myLastAt))
 
+/* Đổi trạng thái được không: approve = tài khoản quản trị (canApprove ở máy chủ) thì mọi trạng thái; người của việc / người giao việc chỉ
+   qua lại tới Chờ duyệt, việc đã duyệt thì không. Khớp SetTaskStatus ở máy chủ. */
+const STAFF_TO = ['todo', 'doing', 'review']
+export const canMove = (t, username, { create, approve }) => approve || ((create || isMine(t, username)) && [...STAFF_TO, 'fix'].includes(t.status))
+export const canMoveTo = (t, next, username, can) => canMove(t, username, can) && (can.approve || STAFF_TO.includes(next))
+export const ONLY_ADMIN = 'Chỉ tài khoản quản trị được duyệt. Bạn chuyển được tới Chờ duyệt'
+
 /* Trễ hạn: qua deadline mà chưa gửi duyệt */
 export const isLate = t => ['todo', 'doing', 'fix'].includes(t.status) && t.deadline < ymd(todayDate())
 
-/* Các danh sách của tab: [khoá, nhãn, điều kiện]. username (chữ thường) = người đang xem; Head thêm Chờ tôi duyệt */
-export function taskLists(username, head, pages) {
+/* Các danh sách của tab: [khoá, nhãn, điều kiện]. username (chữ thường) = người đang xem; approve = được duyệt: thêm Chờ tôi duyệt */
+export function taskLists(username, approve, pages) {
   const team = Object.fromEntries(pages.map(p => [p.id, p.team]))
   return [
     ['mine', 'Việc của tôi', t => isMine(t, username) && t.status !== 'posted'],
-    ...(head ? [['review', 'Chờ tôi duyệt', t => t.status === 'review']] : []),
+    ...(approve ? [['review', 'Chờ tôi duyệt', t => t.status === 'review']] : []),
     ['BRANDS', 'Team BRANDS', t => team[t.page] === 'BRANDS'],
     ['THAU', 'Team THẦU', t => team[t.page] === 'THAU'],
     ['done', 'Đã hoàn thành', t => FINISHED.includes(t.status)],

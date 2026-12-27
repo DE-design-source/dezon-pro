@@ -34,7 +34,7 @@ func TestMarketingCtv_DB(t *testing.T) {
 		t.Errorf("Head: canSubmit %v, canWork %v", d.Val("canSubmit"), d.Val("canWork"))
 	}
 	e.must("POST", path+"/submit", "a_head", send)
-	d := e.must("POST", path+"/approve", "a_head", `{"lastVersion":1,"stars":4}`)
+	d := e.must("POST", path+"/approve", "a_admin", `{"lastVersion":1,"stars":4}`)
 	who := jsval.AsMap(jsval.AsArray(d.Val("assignees"))[0])
 	if who.Val("id") != "s:"+two || who.Val("name") != "ZZ Hoàng" || len(jsval.AsArray(d.Val("sessions"))) != 0 {
 		t.Errorf("việc sau khi duyệt: %v", who)

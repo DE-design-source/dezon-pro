@@ -21,7 +21,7 @@ func texts(r *omap.Map) string {
 // Mỗi thao tác đúng 1 dòng, có giá trị cũ và mới; thao tác lỗi, tạm dừng, bấm tiếp tục, trao đổi, lưu y như cũ thì không có dòng nào.
 func TestLichSu(t *testing.T) {
 	s, repo := newSvc()
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	my, ctxM := as(uidMy, "my", "staff", "c1")
 	vu, ctxV := as(uidVu, "vu", "subadmin", "c1")
 	if _, err := s.CreateTask(ctx, head, body("contentBy", uidVu)); err != nil {

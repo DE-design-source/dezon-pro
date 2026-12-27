@@ -179,7 +179,7 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 
 // ApproveTask: Head duyệt, chấm 1-5 sao -> việc sang Đã duyệt.
 func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được duyệt việc"); err != nil {
+	if err := s.allowApprove(ctx, a, "Chỉ tài khoản quản trị được duyệt việc"); err != nil {
 		return nil, err
 	}
 	if body == nil {
@@ -194,7 +194,7 @@ func (s *Service) ApproveTask(ctx context.Context, a *actor.Actor, rawID string,
 
 // ReturnTask: Head trả lại kèm lý do -> việc sang Cần sửa, người của việc nộp tiếp được bản mới.
 func (s *Service) ReturnTask(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
-	if err := s.allowManage(ctx, a, "Chỉ Head Marketing được trả lại việc"); err != nil {
+	if err := s.allowApprove(ctx, a, "Chỉ tài khoản quản trị được trả lại việc"); err != nil {
 		return nil, err
 	}
 	if body == nil {

@@ -2121,6 +2121,23 @@
    "key": "id"
   }
  },
+ "mk_phat_sinh": {
+  "table": "marketing_task_costs",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "khoan": "cost_label",
+   "so_tien": "amount",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
  "mk_lich_su": {
   "table": "marketing_task_events",
   "columns": {

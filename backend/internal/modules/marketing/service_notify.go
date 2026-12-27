@@ -62,7 +62,7 @@ func (s *Service) sendNotice(ctx context.Context, a *actor.Actor, n notice) erro
 		}
 		ok := slices.Contains(n.to, id)
 		if !ok && n.heads && jsval.Str(u.Val("role")) != "super" {
-			if ok, err = s.canManage(ctx, userActor(u, a.CT)); err != nil {
+			if ok, err = s.isHead(ctx, userActor(u, a.CT)); err != nil {
 				logger.Error("marketing", "đọc quyền để gửi thông báo lỗi:", id, err.Error()) // người khác vẫn nhận
 				continue
 			}

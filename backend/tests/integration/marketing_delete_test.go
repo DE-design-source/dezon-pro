@@ -57,7 +57,7 @@ func TestMarketingXoaLichSuPage_DB(t *testing.T) {
 	if got := strings.Join(lines, "|"); got != "Lê ZZHead: hoàn tác xoá|Đỗ ZZHeadhai: xoá việc|Trần ZZMy: bắt đầu làm|Lê ZZHead: tạo việc" {
 		t.Errorf("lịch sử: %s", got)
 	}
-	e.exec(`update marketing_tasks set deleted_at = now() - interval '31 seconds' where id = $1`, id)
+	e.exec(`update marketing_tasks set deleted_at = now() - interval '40 seconds' where id = $1`, id)
 	e.refuse("POST", p+"/restore", "", state, map[string]int{"a_head": 409})
 
 	// hai Head thêm cùng tên cùng lúc: đúng một dòng; công ty B không thấy và không dùng được

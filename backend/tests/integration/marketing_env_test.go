@@ -20,7 +20,7 @@ import (
 )
 
 // mktEnv: server thật trên database THỬ qspro_gotest với công ty A và B, tài khoản phòng Marketing theo khoá:
-// a_head, a_head2 (Xem + Tạo), a_admin (quản trị), a_my, a_vu, a_ngoai (chỉ Xem), a_khac (không có tab Nhiệm vụ), a_khoa (Head đã khoá), b_head.
+// a_head, a_head2 (Xem + Tạo), a_admin (quản trị), a_my, a_vu, a_ngoai (chỉ Xem), a_khac (không có tab Nhiệm vụ), a_khoa (Head đã khoá), b_head, b_admin.
 type mktEnv struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
@@ -61,7 +61,7 @@ func newMktEnv(t *testing.T) *mktEnv {
 		{"a_head", e.a, "staff", "Lê ZZHead", head}, {"a_head2", e.a, "staff", "Đỗ ZZHeadhai", head}, {"a_admin", e.a, "admin", "Phan ZZQuản", ""},
 		{"a_my", e.a, "staff", "Trần ZZMy", view}, {"a_vu", e.a, "staff", "Phạm ZZVũ", view}, {"a_ngoai", e.a, "staff", "Hồ ZZNgoài", view},
 		{"a_khac", e.a, "staff", "Vũ ZZKhác", `{"marketing":{"ads":["view"]}}`}, {"a_khoa", e.a, "staff", "Võ ZZKhoá", head},
-		{"b_head", e.b, "staff", "Bùi ZZHeadB", head},
+		{"b_head", e.b, "staff", "Bùi ZZHeadB", head}, {"b_admin", e.b, "admin", "Mai ZZQuảnB", ""},
 	} {
 		name := "zz_mkte_" + u.key + "_" + sfx
 		id := e.one(`insert into users (username, full_name, password_hash, role, company_id, permissions, department, is_active) values ($1, $2, 'x', $3, $4, '', 'Marketing', $5) returning id::text`,

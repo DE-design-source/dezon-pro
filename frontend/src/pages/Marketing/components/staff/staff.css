@@ -3,8 +3,10 @@
 .mk-set.mk-qs { display: flex; flex-direction: column; gap: 12px; }
 .mk-set.mk-qs .mk-card-box { margin-top: 0; }
 .mk-set.mk-qs .mk-grid2 > * { min-width: 0; }
-/* thiết bị 7 cột: hẹp hơn thì xếp dọc thay vì ép ô tên */
-.mk-set.mk-qs .mk-set-wide { grid-template-columns: repeat(auto-fit, minmax(min(660px, 100%), 1fr)); }
+/* thiết bị 7 cột cần rộng hơn phần mềm; không đủ chỗ cho cả hai thì xếp dọc thay vì cắt cột cuối */
+.mk-set.mk-qs .mk-set-wide { display: flex; flex-wrap: wrap; }
+.mk-set.mk-qs .mk-set-wide > :first-child { flex: 3 1 790px; }
+.mk-set.mk-qs .mk-set-wide > :last-child { flex: 2 1 600px; }
 
 .mk-set.mk-qs .mk-tbl td { padding: 6px 8px; font-size: 13px; }
 .mk-set.mk-qs .mk-tbl tbody tr.is-left td { opacity: .6; }
@@ -18,10 +20,10 @@
 .mk-set input.mk-money { width: 120px; }
 
 /* ô nhập trên thanh đầu thẻ thấp bằng nút nhỏ để đầu các thẻ cao bằng nhau */
-.mk-set .mk-card-h input[type="month"] { min-height: 30px; padding: 2px 8px; font-size: 12.5px; }
+.mk-set .dp { --dp-accent: var(--dash-accent); }
+.mk-set .mk-card-h .dp-trigger { height: 30px; min-width: 132px; border-radius: 8px; font-size: 12.5px; }
 .mk-set input.mk-set-pay { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
 .mk-set-payline { display: inline-flex; align-items: center; gap: 6px; }
-.mk-set-pages { justify-content: flex-end; }
 .mk-set-label { font-size: 12.5px; color: var(--text-muted); }
 
 .mk-set-person { flex-wrap: nowrap; }
@@ -35,8 +37,27 @@
 .mk-set .mk-stt-trial { color: var(--mk-warn); }
 .mk-set .mk-stt-left { color: var(--mk-bad); }
 
+/* KPI nhân sự Ads: mỗi người một thẻ con */
+.mk-ak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 12px; padding: 12px; }
+.mk-ak { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.mk-ak-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mk-ak-h > b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.mk-ak-pay { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--text-muted); }
+.mk-ak-pay b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mk-ak-pay .plus b { color: var(--dash-profit); }
+.mk-ak-lead { margin: 10px 0 12px; }
+.mk-ak-lead > div:first-child { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; font-size: 12.5px; color: var(--text-muted); }
+.mk-ak-lead b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mk-ak-lab { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.mk-ak .mk-chips label { padding: 4px 10px; font-size: 12px; background: var(--surface); }
+.mk-ak .mk-chips label:hover { background: var(--surface-alt); }
+.mk-ak .mk-chips label.on { border-color: var(--dash-accent-border); background: var(--dash-accent-tint); color: var(--dash-accent); font-weight: 600; }
+.mk-ak-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin-top: 12px; }
+.mk-set .mk-ak-f input.mk-money { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+
 /* bảng Nhân sự xếp dọc trên điện thoại: chừa lại chỗ cho nhãn mà đệm ô ở trên đè mất */
 @media (max-width: 600px) {
+  .mk-ak-f { grid-template-columns: 1fr 1fr; }
   .mk-set.mk-qs .mk-stack td { padding: 3px 0; padding-inline-start: 8em; }
   .mk-set.mk-qs .mk-stack tbody tr { padding: 10px 12px; }
   .mk-set.mk-qs .mk-stack td::before { text-align: left; }

@@ -8387,6 +8387,94 @@ ALTER TABLE public.marketing_task_comments ALTER COLUMN id ADD GENERATED ALWAYS 
 
 
 --
+-- Name: marketing_task_costs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_task_costs (
+    id bigint NOT NULL,
+    task_id bigint NOT NULL,
+    cost_label text NOT NULL,
+    amount numeric(12,0) NOT NULL,
+    created_by uuid,
+    created_by_name text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_marketing_task_costs_amount CHECK (((amount >= (1)::numeric) AND (amount <= ('10000000000'::bigint)::numeric))),
+    CONSTRAINT ck_marketing_task_costs_cost_label CHECK (((char_length(cost_label) >= 1) AND (char_length(cost_label) <= 60))),
+    CONSTRAINT ck_marketing_task_costs_created_by_name CHECK ((created_by_name <> ''::text))
+);
+
+
+--
+-- Name: TABLE marketing_task_costs; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.marketing_task_costs IS 'Extra costs of a marketing task, one immutable row per cost. Company = company of the parent task.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.id IS 'Primary key (identity), also the display order.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.task_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.task_id IS 'Parent task (marketing_tasks.id); hard-deleting the task deletes its costs.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.cost_label; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.cost_label IS 'Vietnamese name of the cost, one of the fixed list costLabels in the marketing module.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.amount IS 'VND, whole number, 1 to 10 billion.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.created_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.created_by IS 'Account that added the cost (users.id); NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.created_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.created_by_name IS 'Display name snapshot of the person who added it, kept after the account is deleted.';
+
+
+--
+-- Name: COLUMN marketing_task_costs.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_task_costs.created_at IS 'When the cost was added (server time).';
+
+
+--
+-- Name: marketing_task_costs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_task_costs ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.marketing_task_costs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: marketing_task_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16803,6 +16891,14 @@ ALTER TABLE ONLY public.marketing_task_comments
 
 
 --
+-- Name: marketing_task_costs pk_marketing_task_costs; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_costs
+    ADD CONSTRAINT pk_marketing_task_costs PRIMARY KEY (id);
+
+
+--
 -- Name: marketing_task_events pk_marketing_task_events; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18322,6 +18418,20 @@ CREATE INDEX idx_marketing_task_comments_author_id ON public.marketing_task_comm
 --
 
 CREATE INDEX idx_marketing_task_comments_task_id_id ON public.marketing_task_comments USING btree (task_id, id);
+
+
+--
+-- Name: idx_marketing_task_costs_created_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_costs_created_by ON public.marketing_task_costs USING btree (created_by);
+
+
+--
+-- Name: idx_marketing_task_costs_task_id_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_task_costs_task_id_id ON public.marketing_task_costs USING btree (task_id, id);
 
 
 --
@@ -19978,6 +20088,22 @@ ALTER TABLE ONLY public.marketing_task_comments
 
 ALTER TABLE ONLY public.marketing_task_comments
     ADD CONSTRAINT fk_marketing_task_comments_task_id FOREIGN KEY (task_id) REFERENCES public.marketing_tasks(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_task_costs fk_marketing_task_costs_created_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_costs
+    ADD CONSTRAINT fk_marketing_task_costs_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_task_costs fk_marketing_task_costs_task_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_task_costs
+    ADD CONSTRAINT fk_marketing_task_costs_task_id FOREIGN KEY (task_id) REFERENCES public.marketing_tasks(id) ON DELETE CASCADE;
 
 
 --

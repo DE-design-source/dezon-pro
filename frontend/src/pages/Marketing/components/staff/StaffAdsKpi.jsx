@@ -1,17 +1,16 @@
 /* KPI nhân sự Ads của tháng đang chọn, lưu và tính ở máy chủ (ads = useMktAdsKpi); chỉ vẽ khi được xem lương. Lương cứng lấy từ bảng Nhân
    sự, che theo nút Hiện lương ở đó (shown). */
 import { useState } from 'react'
-import { fmt } from '../../lib/mktEngine'
+import { PAL, fmt } from '../../lib/mktEngine'
 import MktCard from '../MktCard'
+import { Avatar } from '../MktCommon'
 import SalaryInput from './SalaryInput'
 
 const FIELDS = [
-  ['base', 'Lương cứng'],
-  ['pages', 'Page phụ trách'],
-  ['min', 'Lead tối thiểu để có lương cứng'],
-  ['moc', 'Mốc đạt để nhận thưởng (lead)'],
-  ['atMoc', 'Thưởng tại mốc'],
-  ['start', 'Lead bắt đầu lũy tiến'],
+  ['min', 'Lead để có lương cứng'],
+  ['moc', 'Lead để có thưởng'],
+  ['atMoc', 'Thưởng khi đạt mốc (đ)'],
+  ['start', 'Tính vượt từ lead thứ'],
   ['h1', 'Hệ số bậc 1 (đ/lead)'],
   ['h2', 'Hệ số bậc 2 (đ/lead²)'],
 ]
@@ -28,9 +27,9 @@ function PagePick({ staff, pages, onSave, say }) {
       .finally(() => setDraft(null))
   }
   return (
-    <div className="mk-chips mk-set-pages">
+    <div className="mk-chips">
       {pages.map(p => (
-        <label key={p.id}>
+        <label key={p.id} className={now.includes(p.id) ? 'on' : undefined}>
           <input
             type="checkbox" checked={now.includes(p.id)} disabled={!!draft} aria-label={`${p.name}: page ${staff.name} phụ trách`}
             onChange={e => toggle(p.id, e.target.checked)}
@@ -43,55 +42,68 @@ function PagePick({ staff, pages, onSave, say }) {
   )
 }
 
-export default function StaffAdsKpi({ ads, month, shown, say }) {
+/* còn thiếu bao nhiêu lead tới mức kế tiếp */
+function nextStep(s) {
+  if (s.leads == null) return 'Chưa có số lead'
+  if (!s.pages.length) return 'Chọn page phụ trách để tính lead'
+  if (s.leads < s.min) return `Còn ${fmt(s.min - s.leads)} lead để có lương cứng`
+  if (s.leads < s.moc) return `Đủ lương cứng, còn ${fmt(s.moc - s.leads)} lead để có thưởng`
+  return 'Đã đạt mốc thưởng'
+}
+const tone = s => (s.leads >= s.moc ? 'var(--mk-ok)' : s.leads >= s.min ? 'var(--mk-warn)' : 'var(--mk-bad)')
+
+export default function StaffAdsKpi({ ads, staff, month, shown, say }) {
   const d = ads.data
   const list = d ? d.staff : []
   const label = `tháng ${month.slice(5)}/${month.slice(0, 4)}`
   const save = (s, key) => (value, was) => ads.save({ staffId: s.staffId, key, value, was })
-  const money = n => (n == null ? '—' : shown ? fmt(n) : MASK)
-  const note = d && ads.error && <span className="mk-late" role="status">Chưa cập nhật được, đang hiện số cũ: {ads.error}</span>
+  const money = n => (n == null ? 'chưa nhập' : shown ? `${fmt(n)} đ` : MASK)
+  const people = list.map(s => ({ id: s.staffId, name: s.name, c: PAL[Math.max(0, staff.findIndex(x => x.id === s.staffId)) % PAL.length] }))
+  const note = (
+    <>
+      {d && ads.error && <span className="mk-late" role="status">Chưa cập nhật được, đang hiện số cũ: {ads.error} </span>}
+      {list.length > 0 && 'Thưởng = thưởng khi đạt mốc + hệ số 1 × số lead vượt + hệ số 2 × (số lead vượt)².'}
+    </>
+  )
 
   return (
-    <MktCard icon="trending" title={`KPI nhân sự Ads (${label})`} note={note}>
-      <table className="mk-tbl mk-tbl-sm">
-        <thead>
-          <tr>
-            <th>Tham số</th>
-            {list.map(s => <th key={s.staffId} className="n">{s.name}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {!d && (
-            <tr>
-              <td className="mk-muted">
-                {!ads.error ? 'Đang tải…' : <>Không tải được KPI Ads: {ads.error} <button type="button" className="mk-btn sm" onClick={ads.reload}>Thử lại</button></>}
-              </td>
-            </tr>
-          )}
-          {d && !list.length && <tr><td className="mk-muted">Chưa có nhân sự chạy ads.</td></tr>}
-          {list.length > 0 && FIELDS.map(([key, name]) => (
-            <tr key={key}>
-              <td>{name}</td>
-              {list.map(s => (
-                <td key={s.staffId} className="n">
-                  {key === 'base' ? money(s.base) : key === 'pages' ? <PagePick staff={s} pages={d.pages} onSave={save(s, key)} say={say} /> : (
-                    <SalaryInput key={month} className="mk-money" name="Số" amount={s[key]} label={`${name} của ${s.name}`} onSave={save(s, key)} say={say} />
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {list.map(s => (
-            <tr key={`sum-${s.staffId}`} className="mk-total">
-              <td colSpan={list.length}>
-                <b>Lead {label}: {s.leads ?? '—'} · Lương cứng + thưởng</b>
-                <div className="mk-small mk-muted">Thưởng = thưởng tại mốc + hệ số 1 × (lead − lead bắt đầu) + hệ số 2 × (lead − lead bắt đầu)²</div>
-              </td>
-              <td className="n"><b>{money(s.baseDue)} + {s.bonus == null ? '—' : fmt(s.bonus)}</b></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <MktCard icon="trending" title={`KPI nhân sự Ads (${label})`} note={((d && ads.error) || list.length > 0) && note}>
+      {!d && (
+        <p className="mk-set-msg" role={ads.error ? 'alert' : 'status'}>
+          {!ads.error ? 'Đang tải…' : <>Không tải được KPI Ads: {ads.error} <button type="button" className="mk-btn sm" onClick={ads.reload}>Thử lại</button></>}
+        </p>
+      )}
+      {d && !list.length && <p className="mk-set-msg">Chưa có nhân sự chạy ads. Chọn vị trí Chạy ads ở bảng Nhân sự để thêm.</p>}
+      {list.length > 0 && <div className="mk-ak-list">{list.map(s => (
+        <div key={s.staffId} className="mk-ak">
+          <div className="mk-ak-h">
+            <Avatar id={s.staffId} staff={people} />
+            <b>{s.name}</b>
+            <div className="mk-ak-pay">
+              <span>Lương cứng <b>{money(s.base)}</b></span>
+              {s.base != null && <span>Được nhận <b>{money(s.baseDue)}</b></span>}
+              <span className={s.bonus > 0 ? 'plus' : undefined}>Thưởng <b>{s.bonus == null ? '—' : `${fmt(s.bonus)} đ`}</b></span>
+            </div>
+          </div>
+          <div className="mk-ak-lead">
+            <div>
+              <span>Lead {label}: <b>{s.leads == null ? '—' : fmt(s.leads)} / {fmt(s.moc)}</b></span>
+              <span>{nextStep(s)}</span>
+            </div>
+            <div className="mk-bar"><i style={{ width: `${s.moc ? Math.min(100, ((s.leads || 0) / s.moc) * 100) : 100}%`, background: tone(s) }} /></div>
+          </div>
+          <span className="mk-ak-lab">Page phụ trách</span>
+          <PagePick staff={s} pages={d.pages} onSave={save(s, 'pages')} say={say} />
+          <div className="mk-ak-f">
+            {FIELDS.map(([key, name]) => (
+              <div key={key}>
+                <span className="mk-ak-lab" aria-hidden="true">{name}</span>
+                <SalaryInput key={month} className="mk-money" name="Số" amount={s[key]} label={`${name} của ${s.name}`} onSave={save(s, key)} say={say} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}</div>}
     </MktCard>
   )
 }

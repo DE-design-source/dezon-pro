@@ -11,7 +11,7 @@ import (
 // Xoá: việc biến mất ở mọi chỗ, đồng hồ dừng, mọi thao tác 404. Hoàn tác trong 30 giây trả lại nguyên vẹn, đồng hồ không chạy lại.
 func TestXoaRoiHoanTac(t *testing.T) {
 	s, repo, now := workSvc(t)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	my, ctxM := as(uidMy, "my", "staff", "c1")
 	if _, err := s.StartTask(ctxM, my, "1"); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestXoaRoiHoanTac(t *testing.T) {
 
 func TestXoaBiTuChoi(t *testing.T) {
 	s, repo, now := workSvc(t)
-	head, ctx := as(uidHead, "head", "staff", "c1")
+	head, ctx := as(uidHead, "head", "admin", "c1")
 	vu, ctxV := as(uidVu, "vu", "subadmin", "c1") // có quyền "delete" nhưng không phải Head
 	seen := jsval.Str(repo.tasks[0].Val("cap_nhat"))
 	for name, c := range map[string]struct {
@@ -109,7 +109,7 @@ func TestXoaBiTuChoi(t *testing.T) {
 // Người tạo việc đã mất quyền Head không xoá, hoàn tác, thêm page được.
 func TestNguoiTaoMatQuyenHead(t *testing.T) {
 	s, repo, _ := workSvc(t)
-	head, ctx := as(uidHead, "head", "staff", "c1") // người tạo việc 1
+	head, ctx := as(uidHead, "head", "admin", "c1") // người tạo việc 1
 	s.access = fakeAccess{uidHead: {"view"}}
 	seen := jsval.Str(repo.tasks[0].Val("cap_nhat"))
 	for name, err := range map[string]error{"xoá": second(s.DeleteTask(ctx, head, "1", seen)), "hoàn tác": second(s.RestoreTask(ctx, head, "1")),

@@ -1,12 +1,12 @@
-/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, lịch sử.
-   CHỈ CÓ GIAO DIỆN, máy chủ chưa lưu: chi phí phát sinh, reach và tương tác. Bấm lưu / gửi ở đó thì gọi onSoon() báo cho
-   người dùng, không ghi gì và giữ nguyên chữ đang nhập. */
+/* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, chi phí phát sinh, lịch sử.
+   Máy chủ chưa có số reach và tương tác: hiện "—". */
 import { useRef, useState } from 'react'
 import { safeUrl_ } from '../../QS/lib/format'
-import { dm, hm } from '../lib/mktEngine'
+import { dm, fmt, hm } from '../lib/mktEngine'
 import { avatarOf, bd, splitMentions, starsOf } from '../lib/taskModel'
 import { Avatar, MoneyInput } from './MktCommon'
 
+/* Máy chủ chỉ nhận đúng các tên này (costLabels ở service_cost.go) */
 const COST_LABELS = ['Booking diễn viên', 'Booking quay chụp', 'CTV dựng video', 'Thuê địa điểm', 'Khác']
 
 export function Stars({ value, onChange }) {
@@ -142,22 +142,48 @@ export function ChatBox({ comments, people, text, setText, hint, inputRef, busy,
   )
 }
 
-export function CostBox({ canAdd, onSoon }) {
+/* detail = null khi chi tiết việc chưa tải xong; amt / setAmt ở ngăn chi tiết để hỏi lại khi đóng lúc đang gõ dở.
+   onAdd({label, amount}), onRemove(id) -> true khi máy chủ đã lưu; err: lỗi của lần vừa bấm, số đang gõ còn nguyên */
+export function CostBox({ detail, amt, setAmt, busy, err, onAdd, onRemove }) {
   const [label, setLabel] = useState(COST_LABELS[0])
-  const [amt, setAmt] = useState(0)
+  const [asking, setAsking] = useState(null)   // mã khoản đang hỏi xoá
+  const costs = detail ? detail.costs : []
+  const total = costs.reduce((s, c) => s + c.amount, 0)
   return (
     <div className="mk-box">
       <h3>Chi phí phát sinh</h3>
-      <p className="mk-small mk-muted" style={{ margin: '0 0 8px' }}>Chưa có.</p>
-      {canAdd && (
-        <div className="mk-row" style={{ marginTop: 8 }}>
+      {!detail && <p className="mk-small mk-muted" style={{ margin: 0 }}>Chưa tải được.</p>}
+      {detail && !costs.length && <p className="mk-small mk-muted" style={{ margin: 0 }}>Chưa có.</p>}
+      {costs.map(c => (
+        <div key={c.id} className="mk-cost">
+          <div>
+            <span>{c.label}</span>
+            <small className="mk-muted">{c.by.name} · {dm(+new Date(c.at))}</small>
+          </div>
+          <b>{fmt(c.amount)} đ</b>
+          {c.canRemove && asking !== c.id && (
+            <button type="button" className="mk-btn sm" disabled={busy} aria-label={`Xóa khoản ${c.label} ${fmt(c.amount)} đ`} onClick={() => setAsking(c.id)}>Xóa</button>
+          )}
+          {asking === c.id && (
+            <div className="mk-cost-ask" role="alert">
+              <span>Xóa khoản này?</span>
+              <button type="button" className="mk-btn sm" autoFocus onClick={() => setAsking(null)}>Hủy</button>
+              <button type="button" className="mk-btn sm bad" disabled={busy} onClick={() => onRemove(c.id).then(() => setAsking(null))}>Xóa</button>
+            </div>
+          )}
+        </div>
+      ))}
+      {costs.length > 1 && <div className="mk-cost sum"><div>Tổng</div><b>{fmt(total)} đ</b></div>}
+      {detail && detail.canAddCost && (
+        <div className="mk-row" style={{ marginTop: 10 }}>
           <select aria-label="Khoản phát sinh" value={label} onChange={e => setLabel(e.target.value)}>
             {COST_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
           </select>
           <MoneyInput placeholder="Số tiền" aria-label="Số tiền" value={amt} onChangeValue={setAmt} />
-          <button type="button" className="mk-btn sm" onClick={() => { if (amt) onSoon() }}>Thêm</button>
+          <button type="button" className="mk-btn sm" disabled={busy || !amt} onClick={() => onAdd({ label, amount: amt })}>{busy ? 'Đang lưu…' : 'Thêm'}</button>
         </div>
       )}
+      {err && <div className="mk-small mk-late" role="alert" style={{ marginTop: 6 }}>{err}</div>}
     </div>
   )
 }

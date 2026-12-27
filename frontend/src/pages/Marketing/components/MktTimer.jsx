@@ -1,12 +1,24 @@
 /* Bấm giờ của việc Marketing: nút Bắt đầu / Tạm dừng + bảng các lượt trong ngăn chi tiết, thanh bấm giờ trên đầu các tab */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DOW, dm, hm } from '../lib/mktEngine'
-import { avatarOf, dur, workOf } from '../lib/taskModel'
+import { avatarOf, clock, dur, workOf } from '../lib/taskModel'
 import { Avatar, PauseIcon, PlayIcon } from './MktCommon'
 
 const msOf = s => Math.max(0, (s.endedAt ? new Date(s.endedAt) : new Date()) - new Date(s.startedAt))
 const total = list => list.reduce((a, s) => a + msOf(s), 0)
 const isMe = (p, username) => !!username && String(p.username).toLowerCase() === username
+
+/* Giờ đang chạy, tự vẽ lại mỗi giây. get() -> số ms tính tới lúc này */
+export function LiveClock({ get }) {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setTick(t => t + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return <span className="mk-run">{clock(get())}</span>
+}
+/* Tổng giờ của các lượt: còn lượt chưa dừng thì chạy theo giây */
+const Total = ({ list }) => (list.some(s => !s.endedAt) ? <LiveClock get={() => total(list)} /> : dur(total(list)))
 
 export function TimerButtons({ detail, username, onAct }) {
   const [busy, setBusy] = useState(false)
@@ -34,7 +46,7 @@ export function TimerBox({ detail, username }) {
   const mine = list.filter(s => isMe(s.user, username))
   return (
     <div className="mk-box">
-      <h3>Bấm giờ · tổng {dur(total(list))}{mine.length ? ` · của tôi ${dur(total(mine))}` : ''}</h3>
+      <h3>Bấm giờ · tổng <Total list={list} />{mine.length > 0 && <> · của tôi <Total list={mine} /></>}</h3>
       {list.length ? (
         <table className="mk-tbl">
           <tbody>
@@ -45,7 +57,7 @@ export function TimerBox({ detail, username }) {
                   <td><Avatar id={p.id} staff={[p]} /> {p.name}</td>
                   <td>{DOW[new Date(s.startedAt).getDay()]} {dm(new Date(s.startedAt))}</td>
                   <td>{hm(s.startedAt)} – {s.endedAt ? hm(s.endedAt) : <span className="mk-run">đang chạy</span>}</td>
-                  <td className="n">{dur(msOf(s))}</td>
+                  <td className="n"><Total list={[s]} /></td>
                 </tr>
               )
             })}
@@ -66,7 +78,7 @@ export function NowBar({ running, paused, username, onOpen, onStart, onPause }) 
           <span className="mk-dot" />
           <b>Đang làm</b>
           <button type="button" className="mk-tt mk-now-open" onClick={() => onOpen(running.id)}>{running.title}</button>
-          <span className="mk-run">{dur(workOf(running, username).myMs)}</span>
+          <LiveClock get={() => workOf(running, username).myMs} />
           <span className="mk-muted mk-small">giờ công của bạn</span>
           <span className="mk-sp" />
           <button type="button" className="mk-btn sm" onClick={() => onPause(running.id)}><PauseIcon /> Tạm dừng</button>
