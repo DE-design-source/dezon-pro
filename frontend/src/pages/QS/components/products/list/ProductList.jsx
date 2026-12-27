@@ -1096,7 +1096,7 @@ export default function ProductList() {
       )}
       {pop && pop.kind === 'cat' && (
         <CatPop anchor={pop.anchor} node={node} total={(productsV || []).length} count={nodeCount} onPick={catPick} onClose={() => setPop(null)}
-          dock={!PT} top={!PT && tbRef.current && tbRef.current.parentElement ? tbRef.current.parentElement.offsetHeight + 12 : 0} />
+          top={tbRef.current && tbRef.current.parentElement ? tbRef.current.parentElement.offsetHeight + 12 : 0} />
       )}
       {prog && (
         <MrootPortal>

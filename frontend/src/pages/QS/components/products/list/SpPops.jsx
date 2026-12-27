@@ -15,9 +15,8 @@ import { FChips } from '../../breakdown/FilterSections'
    menu Sao chép spCopyMenu_ (2164-2177). Mỗi bảng đặt trong .qs-mroot qua FloatPop. */
 
 /* Cây hạng mục: "Tất cả hạng mục" + TREE (trừ X), số SP của từng hạng mục. count(code) do người gọi tính (spNodeCount_) */
-/* Chọn hạng mục. dock (băng xanh, không phải Phần thô): bảng lớn phủ cả cột panel trái, từ dưới băng tới đáy (top = ngay dưới băng);
-   không dock: popup nhỏ dưới nút như cũ */
-export function CatPop({ anchor, node, total, count, onPick, onClose, dock, top }) {
+/* Chọn hạng mục (mọi hạng mục, kể cả Phần thô): bảng lớn phủ cả cột panel trái, từ dưới băng tới đáy (top = ngay dưới băng) */
+export function CatPop({ anchor, node, total, count, onPick, onClose, top }) {
   const items = (
     <>
       <div className={`qspl-tn lvl1${!node ? ' on' : ''}`} onClick={() => onPick('')}>
@@ -30,8 +29,7 @@ export function CatPop({ anchor, node, total, count, onPick, onClose, dock, top 
       ))}
     </>
   )
-  if (dock) return <DockPanel title="Chọn hạng mục" className="qspl-catdock" anchor={anchor} top={top} onClose={onClose}>{items}</DockPanel>
-  return <FloatPop anchor={anchor} place="below-left" onClose={onClose} className="qspl-tree">{items}</FloatPop>
+  return <DockPanel title="Chọn hạng mục" className="qspl-catdock" anchor={anchor} top={top} onClose={onClose}>{items}</DockPanel>
 }
 
 /* Bộ lọc: 3 ô chọn (thương hiệu / hạng mục SP / dòng SP), chọn nhiều thương hiệu / NCC (có ô tìm khi > 8),
