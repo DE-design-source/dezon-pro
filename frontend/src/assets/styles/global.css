@@ -277,43 +277,6 @@ html[data-sidebar-pos="right"] .app-sidebar { box-shadow: inset 1px 0 0 var(--sb
   box-shadow: 8px 0 24px rgba(0,0,0,.35);
   display: none; overflow-y: auto;
 }
-/* Thu gọn tối đa (React, SidebarDock.jsx): sidebar rộng 0px, còn một nút tròn nổi kéo đi được.
-   Rê chuột: nở thành thanh hiện trang đang mở + nút thao tác. Bấm: bung menu ở mép màn hình. */
-.sidebar-dock {
-  position: fixed; z-index: 210; display: flex; align-items: center; gap: 10px;
-  padding: 4px; border-radius: 30px; user-select: none;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-.sidebar-dock.left { flex-direction: row-reverse; }
-.sidebar-dock-logo {
-  width: 44px; height: 44px; flex: none; padding: 0; position: relative; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,.22); background: var(--primary, #2F5DA8); color: #fff;
-  font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: .02em;
-  display: flex; align-items: center; justify-content: center;
-  cursor: grab; touch-action: none; box-shadow: 0 6px 18px rgba(0,0,0,.30);
-}
-.sidebar-dock-logo::after {
-  content: ''; position: absolute; left: 0; bottom: 0; width: 9px; height: 9px; border-radius: 50%;
-  background: #22C55E; border: 2px solid #12161F;
-}
-.sidebar-dock.dragging .sidebar-dock-logo { cursor: grabbing; }
-.sidebar-dock-pill { display: none; align-items: center; gap: 10px; padding: 0 6px 0 2px; color: #fff; white-space: nowrap; }
-.sidebar-dock.left .sidebar-dock-pill { padding: 0 2px 0 6px; }
-.sidebar-dock:hover:not(.dragging):not(.menu-open):not(.pill-off) {
-  background: rgba(38,42,52,.95); box-shadow: 0 10px 28px rgba(0,0,0,.32);
-}
-.sidebar-dock:hover:not(.dragging):not(.menu-open):not(.pill-off) .sidebar-dock-logo { box-shadow: none; }
-.sidebar-dock:hover:not(.dragging):not(.menu-open):not(.pill-off) .sidebar-dock-pill { display: flex; }
-.sidebar-dock-page { width: 32px; height: 32px; flex: none; border-radius: 9px; background: rgba(255,255,255,.10); display: flex; align-items: center; justify-content: center; }
-.sidebar-dock-title { display: flex; flex-direction: column; line-height: 1.25; margin-right: 6px; }
-.sidebar-dock-title b { font-size: 13px; font-weight: 700; }
-.sidebar-dock-title small { font-size: 11px; color: rgba(255,255,255,.62); }
-.sidebar-dock-act {
-  width: 30px; height: 30px; flex: none; padding: 0; border: none; border-radius: 50%; background: none;
-  color: rgba(255,255,255,.78); cursor: pointer; display: flex; align-items: center; justify-content: center;
-}
-.sidebar-dock-act:hover { background: rgba(255,255,255,.12); color: #fff; }
-
 /* Menu bung ra khi bấm nút tròn */
 .sidebar-menu {
   position: fixed; top: 0; height: 100vh; width: 280px; z-index: 200;

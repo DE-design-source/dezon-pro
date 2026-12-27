@@ -370,6 +370,7 @@ export default function SupplierPage() {
     <div className="qs-sup">
       {createDlg}
       <div className="qs-pg-head">
+        <span className="qs-pg-total" title={shown.length + ' nhà cung cấp đang hiện'}>{shown.length}</span>
         <div className="qs-pg-mod qs-pg-flt">
           <div className="qs-pg-dd" ref={ddRef}>
             <button type="button" className={`qs-pg-ddb${nSel.length ? ' on' : ''}`} onClick={() => setOpen(v => !v)}>
@@ -406,7 +407,6 @@ export default function SupplierPage() {
             <b>{nCol}</b>
           </label>
         )}
-        <span className="qs-pg-n">{shown.length} nhà cung cấp</span>
         {canEdit && (
           <div className="qs-pg-acts">
             <button type="button" className="qs-pg-new" onClick={() => setCreating(true)} title="Tạo nhà cung cấp mới (chưa cần có sản phẩm)" aria-label="Tạo nhà cung cấp">
