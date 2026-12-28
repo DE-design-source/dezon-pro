@@ -1,5 +1,5 @@
 /* Tab Nhân sự & thiết lập: ghép các khối ở ./staff/ cùng bảng Nhân sự (MktStaffTable) và Content theo team (MktTeamWriters). Nhân sự, điểm
-   lương, điểm quy đổi, giờ chuẩn, KPI theo page, KPI Ads, thiết bị, phần mềm lưu ở máy chủ; điểm Buổi quay còn là bản trong trình duyệt.
+   lương, điểm quy đổi (cả Buổi quay), giờ chuẩn, KPI theo page, KPI Ads, thiết bị, phần mềm lưu ở máy chủ.
    Lương, KPI Ads, thiết bị, phần mềm theo tháng chọn ở thẻ Nhân sự; người không thấy lương không có ô chọn, luôn là tháng hiện tại.
    money = thấy các khối có tiền lương, thưởng: theo máy chủ trả về (canMoney). */
 import { useState } from 'react'
@@ -18,8 +18,7 @@ import StaffSoft from './staff/StaffSoft'
 import ConfirmRemove from './staff/ConfirmRemove'
 import './staff/staff.css'
 
-export default function MktStaffTab({ state, scope, needCompany, accessError, onRetryAccess, say, onUpdateState, onPointsSaved }) {
-  const { settings } = state
+export default function MktStaffTab({ scope, needCompany, accessError, onRetryAccess, say, onUpdateState, onPointsSaved }) {
   const [month, setMonth] = useState(TS.slice(0, 7))   // mỗi lần mở tab là tháng hiện tại, tránh nhập nhầm vào tháng cũ
   const box = useMktStaff(scope)
   const kpi = useMktTargets(scope)
@@ -27,7 +26,6 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
   const [shown, setShown] = useState(false)   // Hiện lương: che lại mỗi lần mở tab
   const [paid, setPaid] = useState(0)   // số lần vừa đổi lương: lương cứng ở khối KPI Ads đổi theo
   const [removing, setRemoving] = useState(null) // {name, note, remove} dòng đang hỏi xoá
-  const locked = !(box.data && box.data.canEdit) // KPI, điểm khoá riêng theo kpi.data.canEdit
   const money = !!(box.data && box.data.canMoney)
   const ads = useMktAdsKpi(scope, month, money, money ? paid + box.data.staff.map(s => `${s.id}:${s.position}:${s.status}:${s.leftDate}`).join() : '')
 
@@ -48,9 +46,8 @@ export default function MktStaffTab({ state, scope, needCompany, accessError, on
       <MktStaffTable box={box} scope={scope} ym={month} onMonth={setMonth} say={say} onLinked={onPointsSaved} shown={shown} onShown={setShown} onPaid={() => setPaid(n => n + 1)} />
       <MktTeamWriters scope={scope} say={say} />
 
-      {/* tab Chi phí còn tính bằng điểm lưu trong trình duyệt nên điểm lưu ở máy chủ cũng ghi lại đây */}
       <StaffPoints
-        settings={settings} kpi={kpi} items={items} locked={locked} say={say} onPointsSaved={onPointsSaved}
+        kpi={kpi} items={items} say={say} onPointsSaved={onPointsSaved}
         onPoint={(k, v) => setSetting('k', m => ({ ...m, [k]: v }))}
       />
       {money && <StaffAdsKpi ads={ads} staff={box.data.staff} month={month} shown={shown} say={say} />}

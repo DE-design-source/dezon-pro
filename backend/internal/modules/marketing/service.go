@@ -181,7 +181,7 @@ func (s *Service) ListTasks(ctx context.Context, a *actor.Actor) (*omap.Map, err
 	if err != nil {
 		return nil, err
 	}
-	for _, k := range kpiTypes {
+	for _, k := range pointTypes {
 		find(l.types, k).Set("diem", t.at(cell{kindPoints, "", k}, monthOf(s.now())))
 	}
 	return omap.Of("tasks", tasks, "pages", l.pagesOut(), "types", l.typesOut(), "canCreate", canCreate, "running", running, "canApprove", canApprove), nil

@@ -11,7 +11,7 @@ Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi ph
 | --- | --- | --- | --- |
 | 1 | Reach, tương tác của bài | Nhiệm vụ, Hiệu suất | Chưa có chỗ nhập, chưa có cột lưu. Hai ô "Reach cao nhất", "Tổng reach" ở Hiệu suất để trống |
 | 2 | Buổi quay chưa vào Hiệu suất | Hiệu suất | Cột "Buổi quay" của bảng nhân sự và KPI buổi theo page hiện "—"; chưa tính số buổi, điểm, giờ làm |
-| 3 | Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ | Nhân sự & thiết lập, khối Hệ số quy đổi | Ô điểm Buổi quay chỉ ghi vào trình duyệt (`settings.k.quay`); các loại khác đã lưu ở máy chủ |
+| 3 | ~~Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ~~ | Nhân sự & thiết lập, khối Hệ số quy đổi | Đã làm 2026-12-29: lưu ở máy chủ theo tháng như loại khác, mặc định 3 |
 | 4 | Tab Lịch | Nhiệm vụ | Buổi quay chỉ hiện ở danh sách và bảng; chưa có lịch tháng / tuần |
 | 5 | Chia thiết bị quay theo buổi quay | Chi phí | Đang chia theo điểm video ngắn và video dài của page, không theo thiết bị đã chọn ở từng buổi |
 | 6 | Trợ lý Dezbot | Khung bên phải trang | Chỉ trả câu mẫu viết sẵn, nội dung không phải của Marketing (tiến độ dự án, chấm công, dòng tiền) |
@@ -77,14 +77,13 @@ Tab có từ trước, ngoài phạm vi N69 đến N72; bản quét này chỉ g
 - Danh sách nhân sự, thêm người không có tài khoản, nối với tài khoản.
 - Lương, giá job theo tháng (chỉ Head xem).
 - Thiết bị, phần mềm theo tháng và giờ chuẩn.
-- Điểm quy đổi theo loại việc (trừ Buổi quay) và giờ chuẩn lưu ở máy chủ.
+- Điểm quy đổi theo loại việc (cả Buổi quay, mặc định 3) và giờ chuẩn lưu ở máy chủ.
 - KPI theo page.
 - KPI, page phụ trách và thưởng của nhân sự Ads theo số lead thật.
 - Chọn người viết content theo team.
 
 **Còn thiếu**
 
-- Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ (chỉ trong trình duyệt).
 - Chưa thử lương với dữ liệu thật.
 - Cần phòng Marketing trả lời: thưởng Ads có mức trần không.
 

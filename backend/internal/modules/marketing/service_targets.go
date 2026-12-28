@@ -95,7 +95,7 @@ func needTargetCompany(ctx context.Context, a *actor.Actor) error {
 	return needCompany(ctx, a)
 }
 
-// Targets: {month, points: {post, video, long}, pages: [{id, name, team, post, video, long}], shoots: [{team, kpi}], canEdit} đang áp dụng tháng này.
+// Targets: {month, points: {post, video, long, quay}, pages: [{id, name, team, post, video, long}], shoots: [{team, kpi}], canEdit} đang áp dụng tháng này.
 func (s *Service) Targets(ctx context.Context, a *actor.Actor) (*omap.Map, error) {
 	if a == nil {
 		return nil, apperr.E(401, "Chưa đăng nhập", "NOAUTH")
@@ -131,7 +131,7 @@ func (s *Service) targetsOut(ctx context.Context, head bool) (*omap.Map, error) 
 	}
 	month := monthOf(s.now())
 	points := omap.New()
-	for _, k := range kpiTypes {
+	for _, k := range pointTypes {
 		points.Set(k, t.at(cell{kindPoints, "", k}, month))
 	}
 	ps := make([]any, len(pages))
@@ -176,7 +176,7 @@ func (s *Service) cellOf(ctx context.Context, body *omap.Map) (cell, error) {
 	default:
 		return c, apperr.BadRequest("Chỉ tiêu không hợp lệ")
 	}
-	if _, ok := basePoints[typ]; !ok {
+	if _, ok := basePoints[typ]; !ok || (kind == kindPage && typ == typeShoot) {
 		return c, apperr.BadRequest("Loại việc không hợp lệ")
 	}
 	return c, nil

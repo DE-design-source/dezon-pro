@@ -73,11 +73,38 @@ func TestDiemTheoThang(t *testing.T) {
 	want(t, "tháng 1", rowOf(jan, "Trần My"), "points", 2.5)
 	both := e.perf("2026-12-01", "2027-01-31")
 	want(t, "hai tháng", overviewOf(both), "points", 4.5)
-	want(t, "điểm trong kỳ", jsval.AsMap(both.Val("points")), "post", 1.0, "video", nil, "long", 16.0)
+	want(t, "điểm trong kỳ", jsval.AsMap(both.Val("points")), "post", 1.0, "video", nil, "long", 16.0, "quay", 3.0)
 	head, ctx := as(uidHead, "head", "staff", "c1")
 	l, err := e.s.ListTasks(ctx, head)
 	e.ok(err)
 	want(t, "danh sách việc", jsval.AsMap(l.Val("types").([]any)[1]), "id", "video", "points", 2.5)
+}
+
+// Điểm Buổi quay lưu ở máy chủ như loại khác: mặc định 3, sửa ở tháng nào áp dụng từ tháng đó, khoá quay đứng cuối.
+func TestDiemBuoiQuay(t *testing.T) {
+	e := newPerfEnv(t)
+	head, ctx := as(uidHead, "head", "staff", "c1")
+	r, err := e.s.Targets(ctx, head)
+	e.ok(err)
+	pts := jsval.AsMap(r.Val("points"))
+	want(t, "mặc định", pts, "quay", 3.0)
+	if k := pts.Keys(); len(k) != 4 || k[3] != "quay" {
+		t.Errorf("thứ tự khoá points: %v", k)
+	}
+	r = e.set("2027-01-10 10:00", kindPoints, "", "quay", 3.5, 3)
+	want(t, "trả về", jsval.AsMap(r.Val("points")), "quay", 3.5, "post", 1.0)
+	r, err = e.s.Targets(ctx, head)
+	e.ok(err)
+	want(t, "đọc lại", jsval.AsMap(r.Val("points")), "quay", 3.5)
+	want(t, "tháng 12", jsval.AsMap(e.perf("2026-12-01", "2026-12-31").Val("points")), "quay", 3.0)
+	want(t, "tháng 1", jsval.AsMap(e.perf("2027-01-01", "2027-01-31").Val("points")), "quay", 3.5)
+	want(t, "hai tháng", jsval.AsMap(e.perf("2026-12-01", "2027-01-31").Val("points")), "quay", nil)
+	l, err := e.s.ListTasks(ctx, head)
+	e.ok(err)
+	want(t, "danh sách việc", jsval.AsMap(l.Val("types").([]any)[3]), "id", "quay", "points", 3.5)
+	if got := (&perfData{targets: newTargets(e.repo.targets)}).pointsOf("quay", "2026-12"); got != 3 {
+		t.Errorf("điểm buổi quay tháng 12 = %v, muốn 3", got)
+	}
 }
 
 func TestSuaKPITuChoi(t *testing.T) {
@@ -89,6 +116,11 @@ func TestSuaKPITuChoi(t *testing.T) {
 	who := func(uid, role, ct string) error {
 		a, ctx := as(uid, "x", role, ct)
 		_, err := e.s.SetTarget(ctx, a, setBody(kindPage, "decox", "post", 20.0, 15.0))
+		return err
+	}
+	whoQuay := func(uid string) error {
+		a, ctx := as(uid, "x", "staff", "c1")
+		_, err := e.s.SetTarget(ctx, a, setBody(kindPoints, "", "quay", 4.0, 3.0))
 		return err
 	}
 	_, none := e.s.SetTarget(context.Background(), nil, omap.New())
@@ -104,6 +136,10 @@ func TestSuaKPITuChoi(t *testing.T) {
 		"buổi quay lẻ":         {set(setBody(kindShoot, "THAU", "", 1.5, 4.0)), 400},
 		"điểm lẻ 0,3":          {set(setBody(kindPoints, "", "post", 0.3, 1.0)), 400},
 		"điểm âm":              {set(setBody(kindPoints, "", "post", -0.5, 1.0)), 400},
+		"điểm quay lẻ 0,3":     {set(setBody(kindPoints, "", "quay", 0.3, 3.0)), 400},
+		"điểm quay quá lớn":    {set(setBody(kindPoints, "", "quay", 1000.5, 3.0)), 400},
+		"điểm quay was cũ":     {set(setBody(kindPoints, "", "quay", 4.0, 2.0)), 409},
+		"nhân viên sửa quay":   {whoQuay(uidMy), 403},
 		"page lạ":              {set(setBody(kindPage, "la", "post", 1.0, 0.0)), 400},
 		"loại lạ":              {set(setBody(kindPage, "decox", "quay", 1.0, 0.0)), 400},
 		"team lạ":              {set(setBody(kindShoot, "ADS", "", 1.0, 0.0)), 400},

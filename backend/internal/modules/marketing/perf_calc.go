@@ -13,8 +13,11 @@ import (
 
 var vn = time.FixedZone("ICT", 7*3600)
 
-// basePoints: điểm quy đổi mặc định của ba loại có sẵn; loại công ty tự thêm có điểm riêng ở mk_loai_viec.
-var basePoints = map[string]float64{"post": 1, "video": 2, "long": 16}
+// basePoints: điểm quy đổi mặc định của bốn loại có sẵn; loại công ty tự thêm có điểm riêng ở mk_loai_viec.
+var basePoints = map[string]float64{"post": 1, "video": 2, "long": 16, typeShoot: 3}
+
+// pointTypes: bốn loại có điểm lưu theo tháng, đúng thứ tự trả về client.
+var pointTypes = [4]string{"post", "video", "long", typeShoot}
 
 // kpiTypes: các loại có KPI theo page. pageKPI: KPI tháng mặc định {post, video, long}; page không có ở đây thì không có KPI.
 var kpiTypes = [3]string{"post", "video", "long"}
@@ -421,10 +424,10 @@ func (d *perfData) shootRows(in []share) []any {
 	return out
 }
 
-// pointsOut: điểm của ba loại có sẵn trong kỳ, đổi giữa kỳ -> null.
+// pointsOut: điểm của bốn loại có sẵn trong kỳ, đổi giữa kỳ -> null.
 func (d *perfData) pointsOut(in []share) *omap.Map {
 	out := omap.New()
-	for _, k := range kpiTypes {
+	for _, k := range pointTypes {
 		out.Set(k, d.targets.sameValue(cell{kindPoints, "", k}, in))
 	}
 	return out

@@ -1,10 +1,10 @@
-/* Hệ số quy đổi: điểm (kpi = useMktTargets) và giờ chuẩn (items = useMktItems) lưu ở máy chủ; riêng điểm Buổi quay còn là bản trong trình
-   duyệt, khoá theo locked. onPoint(loại, số) ghi vào bản trong trình duyệt */
+/* Hệ số quy đổi: điểm (kpi = useMktTargets) và giờ chuẩn (items = useMktItems) của bốn loại task lưu ở máy chủ.
+   onPoint(loại, số) chép điểm vừa lưu vào bản trong trình duyệt */
 import { TYPES } from '../../lib/mktEngine'
 import MktCard from '../MktCard'
 import MktNumCell from '../MktNumCell'
 
-export default function StaffPoints({ settings, kpi, items, locked, onPoint, onPointsSaved, say }) {
+export default function StaffPoints({ kpi, items, onPoint, onPointsSaved, say }) {
   return (
     <MktCard icon="sliders" title="Hệ số quy đổi">
       <table className="mk-tbl mk-tbl-sm">
@@ -16,13 +16,7 @@ export default function StaffPoints({ settings, kpi, items, locked, onPoint, onP
             <tr key={k}>
               <td>{v}</td>
               <td className="n">
-                {k === 'quay' ? (
-                  <input
-                    type="number" min="0" step="0.5" aria-label={`Điểm ${v}`}
-                    value={settings.k[k]} disabled={locked}
-                    onChange={e => onPoint(k, +e.target.value || 0)}
-                  />
-                ) : kpi.data ? (
+                {kpi.data ? (
                   <MktNumCell
                     half label={`Điểm ${v}`} value={kpi.data.points[k]} disabled={!kpi.data.canEdit} say={say}
                     onSave={(value, was) => kpi.save({ kind: 'points', type: k, value, was, month: kpi.data.month }).then(() => { onPoint(k, value); onPointsSaved() })}
