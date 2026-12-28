@@ -1,5 +1,5 @@
 /* Tab Hiệu suất: tải dữ liệu và chọn kỳ; các khối vẽ ở ./perf/. Số lấy từ máy chủ (GET /marketing/performance), máy chủ cắt dòng nhân sự
-   theo quyền. Reach, buổi quay chưa có số liệu.
+   theo quyền. Buổi Đã quay xong tính như việc hoàn thành; reach chưa có số liệu.
    viewAs = username quản trị đang "Xem với vai trò" ('' = xem như chính mình): chỉ lọc bớt dòng đã nhận */
 import { useEffect, useState } from 'react'
 import { perfRange, todayVN } from '../lib/perfRange'

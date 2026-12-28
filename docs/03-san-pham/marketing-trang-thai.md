@@ -1,6 +1,6 @@
 # Marketing: đã triển khai gì, còn thiếu gì
 
-Cập nhật: 2026-12-28 (quét lại toàn bộ tab). "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
+Cập nhật: 2026-12-29 (buổi quay vào Hiệu suất; quét toàn bộ tab ngày 2026-12-28). "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
 
 Phạm vi quét: `frontend/src/pages/Marketing/`, `backend/internal/modules/marketing/` (57 file Go, 91 hàm test), `data/marketingData.js`, `backend/internal/modules/access/catalog.json`.
 Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi phí, Nhân sự & thiết lập. Mã dự án: N69 (Nhiệm vụ), N70 (Hiệu suất), N71 (Chi phí), N72 (Nhân sự & thiết lập) ở `roadmap.md`.
@@ -10,7 +10,7 @@ Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi ph
 | # | Phần chưa có | Tab / nơi thấy | Ghi chú |
 | --- | --- | --- | --- |
 | 1 | Reach, tương tác của bài | Nhiệm vụ, Hiệu suất | Chưa có chỗ nhập, chưa có cột lưu. Hai ô "Reach cao nhất", "Tổng reach" ở Hiệu suất để trống |
-| 2 | Buổi quay chưa vào Hiệu suất | Hiệu suất | Cột "Buổi quay" của bảng nhân sự và KPI buổi theo page hiện "—"; chưa tính số buổi, điểm, giờ làm |
+| 2 | ~~Buổi quay chưa vào Hiệu suất~~ | Hiệu suất | Đã làm 2026-12-29: buổi Đã quay xong tính số buổi, điểm, giờ làm, đúng hạn của từng người; ô tổng quan và KPI buổi theo team có số đã quay |
 | 3 | ~~Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ~~ | Nhân sự & thiết lập, khối Hệ số quy đổi | Đã làm 2026-12-29: lưu ở máy chủ theo tháng như loại khác, mặc định 3 |
 | 4 | Tab Lịch | Nhiệm vụ | Buổi quay chỉ hiện ở danh sách và bảng; chưa có lịch tháng / tuần |
 | 5 | Chia thiết bị quay theo buổi quay | Chi phí | Đang chia theo điểm video ngắn và video dài của page, không theo thiết bị đã chọn ở từng buổi |
@@ -44,7 +44,6 @@ Việc vận hành, chưa phải thiếu code:
 **Còn thiếu**
 
 - Reach, tương tác của bài (đang có giao diện nhưng không lưu).
-- Buổi quay chưa tính vào tab Hiệu suất.
 - Chưa có tab Lịch.
 
 ## Hiệu suất
@@ -56,11 +55,11 @@ Việc vận hành, chưa phải thiếu code:
 - Số lead theo page và theo tuần, đếm từ khách ở Kinh doanh (ai xem được tab đều thấy, chỉ số lượng).
 - Head chọn người viết content cho mỗi team, việc mới tự gắn.
 - Lệnh nhập 361 việc cũ từ Lark (đã thử trên database thử).
+- Buổi Đã quay xong tính như việc hoàn thành vào ngày bấm xong: cột Buổi quay, điểm (theo điểm quy đổi của tháng đó), giờ làm, Đúng hạn (so với Ngày quay), Duyệt lần đầu (luôn đạt). Ô Buổi quay đếm buổi đã quay và buổi hủy có Ngày quay trong kỳ; KPI buổi theo team đếm theo team của page.
 
 **Còn thiếu**
 
 - Reach: hai ô tổng quan để trống.
-- Buổi quay: cột và KPI buổi hiện "—".
 - Chưa chạy lệnh nhập Lark vào database đang dùng.
 
 ## Chi tiêu quảng cáo

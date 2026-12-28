@@ -98,14 +98,18 @@ export default function PerfPageKpi({ d, R, head, editing, onEditing, kpi, onSav
               </td>
             </tr>
           ))}
-          {!ke && d.shoots.map(x => (
-            <tr key={x.team}>
-              <td>{TEAMN[x.team]}</td>
-              {(oneMonth && x.kpi != null ? x.kpi : x.target)
-                ? <td colSpan={3}><Progress done="—" target={oneMonth && x.kpi != null ? x.kpi : x.target} unit=" buổi" width={0} /></td>
-                : <td colSpan={3} className="mk-muted mk-small">— (không KPI)</td>}
-            </tr>
-          ))}
+          {!ke && d.shoots.map(x => {
+            const target = oneMonth && x.kpi != null ? x.kpi : x.target
+            const ratio = target ? x.done / target : 0
+            return (
+              <tr key={x.team}>
+                <td>{TEAMN[x.team]}</td>
+                {target
+                  ? <td colSpan={3}><Progress done={x.done} target={target} unit=" buổi" width={Math.min(100, ratio * 100)} tone={barTone(ratio)} /></td>
+                  : <td colSpan={3} className="mk-muted mk-small">{x.done ? `${x.done} buổi (không KPI)` : '— (không KPI)'}</td>}
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </MktCard>

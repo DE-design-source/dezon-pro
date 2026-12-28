@@ -47,14 +47,17 @@ type Repository interface {
 	ReviewSubmission(ctx context.Context, id any, patch *omap.Map) error
 
 	// Số liệu hiệu suất, bỏ việc đã xoá. from, to: thời điểm ISO, [from, to); riêng OverdueTasks là ngày YYYY-MM-DD, tính cả hai đầu.
-	// CompletedTasks: việc có ngày hoàn thành trong khoảng. PostedTasks: việc đánh dấu Đã đăng trong khoảng.
+	// CompletedTasks: việc có ngày hoàn thành trong khoảng, gồm buổi Đã quay xong. PostedTasks: việc đánh dấu Đã đăng trong khoảng.
+	// PostedTasks, OverdueTasks, WaitingTasks bỏ buổi quay.
 	CompletedTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
 	PostedTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
 	// OverdueTasks: việc có lịch đăng trong khoảng mà chưa đăng. WaitingTasks: việc đang Đã duyệt, chờ đăng.
 	OverdueTasks(ctx context.Context, from, to string) ([]*omap.Map, error)
 	WaitingTasks(ctx context.Context) ([]*omap.Map, error)
-	// ClosedSessions: lượt bấm giờ đã dừng, bắt đầu trong khoảng.
+	// ClosedSessions: lượt bấm giờ đã dừng, bắt đầu trong khoảng, của mọi việc chưa xoá.
 	ClosedSessions(ctx context.Context, from, to string) ([]*omap.Map, error)
+	// ShootsDue: buổi quay (mọi trạng thái) có Ngày quay (han) trong khoảng ngày YYYY-MM-DD, tính cả hai đầu.
+	ShootsDue(ctx context.Context, from, to string) ([]*omap.Map, error)
 	// SubmissionsOf: {id, cong_viec_id, ban, ket_qua, sao} các bản nộp của các việc; trong một việc v1 trước.
 	SubmissionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
 

@@ -9,7 +9,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 )
 
-// Cách tính hiệu suất: hàm thuần trên dữ liệu đã đọc của 1 công ty. Việc hoàn thành = Đã duyệt / Đã đăng, tính vào ngày hoàn thành (hoan_thanh_luc).
+// Cách tính hiệu suất: hàm thuần trên dữ liệu đã đọc của 1 công ty. Việc hoàn thành = Đã duyệt / Đã đăng / Đã quay xong, tính vào ngày hoàn thành
+// (hoan_thanh_luc).
 
 var vn = time.FixedZone("ICT", 7*3600)
 
@@ -27,7 +28,7 @@ var pageKPI = map[string][3]float64{
 	"dc": {26, 15, 0}, "kp": {26, 15, 0}, "smt": {26, 15, 0}, "hmc": {26, 15, 0}, "hmp": {26, 15, 0}, "tn": {26, 15, 0}, "vt": {26, 15, 0},
 }
 
-// shootKPI: KPI buổi quay mặc định mỗi tháng theo team (chưa có số đã quay).
+// shootKPI: KPI buổi quay mặc định mỗi tháng theo team.
 var shootKPI = []struct {
 	team string
 	kpi  float64
@@ -123,6 +124,7 @@ func ratio(a, b float64) any {
 // perfData: dữ liệu đã đọc trong kỳ (xem Repository).
 type perfData struct {
 	done, posted, overdue, waiting, people, subs, sessions []*omap.Map
+	shoots                                                 []*omap.Map // buổi quay có Ngày quay trong kỳ, mọi trạng thái
 	staff, users                                           []*omap.Map
 	lists                                                  *lists
 	targets                                                targets
@@ -360,7 +362,7 @@ func (x person) out(t *tally, workdays float64) *omap.Map {
 	return omap.Of("userId", uid, "username", x.username, "name", x.name, "position", x.position, "status", x.status,
 		"post", t.kinds["post"], "video", t.kinds["video"], "long", t.kinds["long"], "points", t.points,
 		"pointsPerDay", ratio(t.points, workdays), "hours", t.hours, "hoursPerPoint", ratio(t.hours, t.points),
-		"onTime", ratio(t.onTime, t.n), "firstPass", ratio(t.clean, t.n), "stars", ratio(t.starSum, t.starred))
+		"onTime", ratio(t.onTime, t.n), "firstPass", ratio(t.clean, t.n), "stars", ratio(t.starSum, t.starred), "shoot", t.kinds[typeShoot])
 }
 
 // overview: các ô tổng quan của cả phòng.
@@ -391,9 +393,14 @@ func (d *perfData) overview(jobs []*job, workdays float64) (*omap.Map, error) {
 			waiting++
 		}
 	}
+	shoots := map[string]float64{}
+	for _, t := range d.shoots {
+		shoots[jsval.Str(t.Val("trang_thai"))]++
+	}
 	return omap.Of("posts", posted["post"], "postsWaiting", waiting, "videos", posted["video"], "longs", posted["long"],
 		"onSchedule", ratio(onDay, planned), "overdue", float64(len(d.overdue)), "done", all.n,
-		"firstPass", ratio(all.clean, all.n), "points", all.points, "pointsPerDay", ratio(all.points, workdays)), nil
+		"firstPass", ratio(all.clean, all.n), "points", all.points, "pointsPerDay", ratio(all.points, workdays),
+		"shoots", shoots["approved"], "shootsCancelled", shoots[statusCancel]), nil
 }
 
 // pageRows: số việc hoàn thành và KPI của kỳ theo page, theo thứ tự page của công ty.
@@ -415,11 +422,22 @@ func (d *perfData) pageRows(jobs []*job, in []share) []any {
 	return out
 }
 
-func (d *perfData) shootRows(in []share) []any {
+// shootRows: KPI buổi quay theo team; done = buổi Đã quay xong trong kỳ của page thuộc team (page không còn trong danh sách thì không vào team nào).
+func (d *perfData) shootRows(jobs []*job, in []share) []any {
+	team := map[string]string{}
+	for _, p := range d.lists.pages {
+		team[jsval.Str(p.Val("khoa"))] = jsval.Str(p.Val("nhom"))
+	}
+	done := map[string]float64{}
+	for _, j := range jobs {
+		if j.kind == typeShoot {
+			done[team[j.page]]++
+		}
+	}
 	out := make([]any, len(shootKPI))
 	for i, x := range shootKPI {
 		c := cell{kindShoot, x.team, ""}
-		out[i] = omap.Of("team", x.team, "kpi", d.targets.sameValue(c, in), "target", d.targets.target(c, in))
+		out[i] = omap.Of("team", x.team, "kpi", d.targets.sameValue(c, in), "target", d.targets.target(c, in), "done", done[x.team])
 	}
 	return out
 }

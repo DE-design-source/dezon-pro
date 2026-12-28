@@ -51,6 +51,7 @@ func (s *Service) perfData(ctx context.Context, p period) (*perfData, error) {
 	})
 	read(&d.waiting, func() ([]*omap.Map, error) { return s.repo.WaitingTasks(ctx) })
 	read(&d.sessions, func() ([]*omap.Map, error) { return s.repo.ClosedSessions(ctx, from, to) })
+	read(&d.shoots, func() ([]*omap.Map, error) { return s.repo.ShootsDue(ctx, p.first(), p.last()) })
 	ids := make([]any, len(d.done))
 	for i, t := range d.done {
 		ids[i] = t.Val("id")
@@ -124,7 +125,7 @@ func (s *Service) Performance(ctx context.Context, a *actor.Actor, from, to stri
 		}
 	}
 	return omap.Of("from", p.first(), "to", p.last(), "workdays", days, "months", p.months(), "scope", scope, "canEdit", head,
-		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(in), "points", d.pointsOut(in), "leads", leads), nil
+		"overview", view, "staff", rows, "pages", d.pageRows(jobs, in), "shoots", d.shootRows(jobs, in), "points", d.pointsOut(in), "leads", leads), nil
 }
 
 func (d *perfData) scopeOf(a *actor.Actor, head bool) string {

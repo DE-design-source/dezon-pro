@@ -13,7 +13,7 @@ import (
 )
 
 // Loại việc Buổi quay (migration 0125): giờ quay, địa điểm, thiết bị mang theo; đi qua Cần làm -> Đang làm -> Đã quay xong (approved),
-// hủy được (cancel, có lý do) và khôi phục. Không có sản phẩm gửi duyệt, không có lịch đăng, chưa tính vào hiệu suất.
+// hủy được (cancel, có lý do) và khôi phục. Không có sản phẩm gửi duyệt, không có lịch đăng; Đã quay xong tính vào hiệu suất như việc hoàn thành.
 
 const (
 	typeShoot     = "quay"

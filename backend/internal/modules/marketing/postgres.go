@@ -155,25 +155,29 @@ func (r *pgRepo) allLive(ctx context.Context, filter string) ([]*omap.Map, error
 	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: liveOnly + "&" + filter, Order: "id.asc"})
 }
 
-// liveTasks: việc chưa xoá cho số liệu hiệu suất; buổi quay chưa tính vào hiệu suất nên bỏ ra.
-func (r *pgRepo) liveTasks(ctx context.Context, filter string) ([]*omap.Map, error) {
+// postLive: việc chưa xoá cho số bài đăng (đã đăng, quá lịch, chờ đăng); buổi quay không đăng bài nên bỏ ra (Đã quay xong cũng là approved).
+func (r *pgRepo) postLive(ctx context.Context, filter string) ([]*omap.Map, error) {
 	return r.allLive(ctx, "loai=neq."+typeShoot+"&"+filter)
 }
 
 func (r *pgRepo) CompletedTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
-	return r.liveTasks(ctx, between("hoan_thanh_luc", from, to))
+	return r.allLive(ctx, between("hoan_thanh_luc", from, to))
 }
 
 func (r *pgRepo) PostedTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
-	return r.liveTasks(ctx, between("dang_luc", from, to))
+	return r.postLive(ctx, between("dang_luc", from, to))
 }
 
 func (r *pgRepo) OverdueTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
-	return r.liveTasks(ctx, "trang_thai=neq.posted&ngay_dang=gte."+from+"&ngay_dang=lte."+to)
+	return r.postLive(ctx, "trang_thai=neq.posted&ngay_dang=gte."+from+"&ngay_dang=lte."+to)
 }
 
 func (r *pgRepo) WaitingTasks(ctx context.Context) ([]*omap.Map, error) {
-	return r.liveTasks(ctx, "trang_thai=eq.approved")
+	return r.postLive(ctx, "trang_thai=eq.approved")
+}
+
+func (r *pgRepo) ShootsDue(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.allLive(ctx, "loai=eq."+typeShoot+"&han=gte."+from+"&han=lte."+to)
 }
 
 func (r *pgRepo) ClosedSessions(ctx context.Context, from, to string) ([]*omap.Map, error) {
@@ -186,7 +190,7 @@ func (r *pgRepo) ClosedSessions(ctx context.Context, from, to string) ([]*omap.M
 	for i, x := range rows {
 		ids[i] = x.Val("cong_viec_id")
 	}
-	tasks, err := r.liveTasks(ctx, inIDs("id", ids))
+	tasks, err := r.allLive(ctx, inIDs("id", ids))
 	if err != nil {
 		return nil, err
 	}

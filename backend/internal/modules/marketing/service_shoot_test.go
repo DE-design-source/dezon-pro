@@ -132,8 +132,8 @@ func TestBuoiQuayXongHuyKhoiPhuc(t *testing.T) {
 	}
 	done, _ := repo.CompletedTasks(hctx, "2000-01-01", "2100-01-01")
 	waiting, _ := repo.WaitingTasks(hctx)
-	if len(done)+len(waiting) != 0 {
-		t.Error("buổi quay chưa tính vào hiệu suất")
+	if len(done) != 1 || len(waiting) != 0 {
+		t.Errorf("Đã quay xong là việc hoàn thành, không phải bài chờ đăng: %d xong, %d chờ", len(done), len(waiting))
 	}
 	h := str(t, x.Val("history"))
 	for _, want := range []string{"hủy buổi quay: Mưa lớn", "khôi phục lịch quay", "bấm Đã quay xong"} {

@@ -56,7 +56,7 @@ export default function PerfStaffTable({ d, rows, viewAs }) {
                 <Num label="Post" value={r.post} />
                 <Num label="Video ngắn" value={r.video} />
                 <Num label="Video dài" value={r.long} />
-                <td data-l="Buổi quay" className="n mk-muted">—</td>
+                <Num label="Buổi quay" value={r.shoot} />
                 <td data-l="Điểm">
                   <div className="mk-row mk-perf-line">
                     <div className="mk-bar mk-perf-grow">

@@ -114,6 +114,25 @@ func TestChiPhi_phanBo(t *testing.T) {
 	}
 }
 
+// Buổi quay xong có CTV trả theo job là người làm: tính 1 job như post / video (theo thiết kế), điểm page gồm buổi quay; tháng chỉ có buổi quay
+// mà CTV chưa có giá job thì báo thiếu.
+func TestChiPhi_buoiQuayTinhGiaJob(t *testing.T) {
+	s, r := costSvc()
+	r.tasks = append(r.tasks, omap.Of("id", 7.0, "trang", "vt", "loai", typeShoot, "trang_thai", "approved", "hoan_thanh_luc", "2026-12-08T03:00:00.000Z",
+		"han", "2026-12-08"), omap.Of("id", 8.0, "trang", "vt", "loai", typeShoot, "trang_thai", "approved",
+		"hoan_thanh_luc", "2027-01-08T03:00:00.000Z", "han", "2027-01-08"))
+	r.people = append(r.people, omap.Of("id", 5.0, "cong_viec_id", 7.0, "nhan_su_id", 2.0, "ten", "x", "vai_tro", roleDoer),
+		omap.Of("id", 6.0, "cong_viec_id", 8.0, "nhan_su_id", 2.0, "ten", "x", "vai_tro", roleDoer))
+	rows, _, _ := report(t, s, "2026-12-01", "2026-12-31")
+	near(t, "phát sinh vt", rows["vt"].Val("extra"), 2*300e3+500e3)
+	near(t, "điểm vt", rows["vt"].Val("points"), 4)
+	r.salaries[1].Set("thang", "2027-02-01") // CTV chưa có giá job trước tháng 2
+	_, _, out := report(t, s, "2027-01-01", "2027-01-31")
+	if l := jsval.AsArray(out.Val("noPay")); len(l) != 1 || l[0] != "NS2" {
+		t.Errorf("tháng chỉ có buổi quay, CTV chưa có giá job phải báo thiếu: %v", l)
+	}
+}
+
 // Kỳ nửa tháng tính theo ngày, trừ ngày đã nghỉ; không có điểm thì vào Chưa phân bổ; thiếu lương thì báo tên.
 func TestChiPhi_theoNgay(t *testing.T) {
 	s, r := costSvc()
