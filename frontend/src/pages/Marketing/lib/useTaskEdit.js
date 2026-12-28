@@ -3,7 +3,7 @@
    Lưu lỗi: chữ đang gõ giữ lại, lựa chọn trở về giá trị đang lưu. */
 import { useRef, useState } from 'react'
 
-const TEXT = ['title', 'description', 'publishTime']
+const TEXT = ['title', 'description', 'publishTime', 'shootTime', 'shootPlace']
 const same = (a, b) => (Array.isArray(a) ? a.join() === b.join() : a === b)
 
 export function useTaskEdit(saved, onEdit, onDirty) {
@@ -12,7 +12,7 @@ export function useTaskEdit(saved, onEdit, onDirty) {
   const unsaved = useRef(new Set())
   const base = {
     title: saved.title, page: saved.page, type: saved.type, deadline: saved.deadline, publishDate: saved.publishDate || '', publishTime: saved.publishTime || '',
-    description: saved.description || '', assignees: saved.assignees.filter(p => p.id).map(p => p.id), contentBy: (saved.contentBy && saved.contentBy.id) || '',
+    description: saved.description || '', shootTime: (saved.shoot && saved.shoot.time) || '', shootPlace: (saved.shoot && saved.shoot.place) || '', assignees: saved.assignees.filter(p => p.id).map(p => p.id), contentBy: (saved.contentBy && saved.contentBy.id) || '',
   }
   const mark = (k, on) => {
     if (on) unsaved.current.add(k)

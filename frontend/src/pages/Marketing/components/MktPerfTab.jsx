@@ -25,7 +25,7 @@ export default function MktPerfTab({ ui, scope, needCompany, accessError, onRetr
   const d = box.data
   const [editing, setEditing] = useState(false)
   const head = !!d && d.canEdit && !viewAs
-  const kpi = useMktTargets(head && editing ? scope : '')
+  const kpi = useMktTargets(head ? scope : '')
 
   if (needCompany) return <div className="mk-card mk-empty">Chọn công ty (Xem như công ty) để xem hiệu suất Marketing.</div>
 

@@ -2043,7 +2043,14 @@
    "xoa_luc": "deleted_at",
    "nguoi_xoa": "deleted_by",
    "hoan_thanh_luc": "completed_at",
-   "ma_nguon": "source_ref"
+   "ma_nguon": "source_ref",
+   "gio_quay": "shoot_time",
+   "dia_diem_quay": "shoot_place",
+   "thiet_bi_quay": "shoot_items",
+   "ly_do_huy": "cancel_reason",
+   "nguoi_huy": "cancelled_by",
+   "ten_nguoi_huy": "cancelled_by_name",
+   "huy_luc": "cancelled_at"
   }
  },
  "mk_cong_viec_nguoi": {

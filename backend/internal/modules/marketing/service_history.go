@@ -45,6 +45,13 @@ func fieldChanges(old, next *omap.Map, l *lists) []string {
 	add("loại", l.typeName(old.Val("loai")), l.typeName(next.Val("loai")))
 	add("deadline", fullDay(old.Val("han")), fullDay(next.Val("han")))
 	add("lịch đăng", schedule(old), schedule(next))
+	if jsval.Str(next.Val("loai")) == typeShoot {
+		add("giờ quay", jsval.Str(old.Val("gio_quay")), jsval.Str(next.Val("gio_quay")))
+		add("địa điểm quay", quoted(old.Val("dia_diem_quay")), quoted(next.Val("dia_diem_quay")))
+		if !equalIDs(jsval.AsArray(old.Val("thiet_bi_quay")), jsval.AsArray(next.Val("thiet_bi_quay"))) {
+			out = append(out, "đổi thiết bị mang theo")
+		}
+	}
 	if jsval.Str(old.Val("mo_ta")) != jsval.Str(next.Val("mo_ta")) {
 		out = append(out, "sửa mô tả")
 	}

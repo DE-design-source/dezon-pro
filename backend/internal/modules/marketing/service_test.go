@@ -48,7 +48,7 @@ func TestTaoViecRoiNguoiDuocGiaoThay(t *testing.T) {
 	if s := str(t, r); s != want {
 		t.Errorf("việc:\n%s\nmuốn:\n%s", s, want)
 	}
-	if l.Val("canCreate") != false || len(l.Val("pages").([]any)) != 2 || len(l.Val("types").([]any)) != 3 {
+	if l.Val("canCreate") != false || len(l.Val("pages").([]any)) != 2 || len(l.Val("types").([]any)) != 4 {
 		t.Errorf("danh sách của thành viên: %s", str(t, l))
 	}
 	if l, _ = s.ListTasks(ctxL, head); l.Val("canCreate") != true {
@@ -153,7 +153,7 @@ func TestKiemDuLieuTao(t *testing.T) {
 		{"tên dài", body("title", strings.Repeat("ế", 301)), "Tên việc tối đa 300 ký tự"},
 		{"page lạ", body("page", "abc"), "Page không hợp lệ"},
 		{"thiếu page", body("page", nil), "Page không hợp lệ"},
-		{"buổi quay", body("type", "quay"), "Loại việc không hợp lệ"},
+		{"loại lạ", body("type", "xyz"), "Loại việc không hợp lệ"},
 		{"thiếu người", body("assignees", nil), msgNoAssignee},
 		{"người rỗng", body("assignees", []any{}), msgNoAssignee},
 		{"người không phải mảng", body("assignees", uidMy), msgBadAssignee},

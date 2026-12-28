@@ -124,7 +124,7 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	able := workable(row.Val("trang_thai"))
 	member := isMember(people, jsval.Str(a.UID))
 	submit := false
-	if able {
+	if able && !isShoot(row) { // buổi quay không có sản phẩm gửi duyệt
 		if submit, err = s.maySubmit(ctx, a, people); err != nil {
 			return nil, err
 		}
@@ -133,7 +133,11 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	if err != nil {
 		return nil, err
 	}
-	return taskOut(row, people, users).Set("sessions", sessions).Set("submissions", submissions).
+	out := taskOut(row, people, users)
+	if err := s.withShootOptions(ctx, out); err != nil {
+		return nil, err
+	}
+	return out.Set("sessions", sessions).Set("submissions", submissions).
 		Set("canWork", able && member).Set("post", post).
 		Set("comments", commentsOut(cms, users)).Set("history", historyOut(evs, users)).Set("canSubmit", submit).
 		Set("costs", costsOut(a, costs, users, owner)).Set("canAddCost", owner || member), nil

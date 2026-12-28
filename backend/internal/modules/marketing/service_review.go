@@ -152,6 +152,9 @@ func (s *Service) review(ctx context.Context, a *actor.Actor, rawID string, body
 	seen, _ := text(body, "updatedAt")
 	missed := []any{}
 	out, err := s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+		if isShoot(task) {
+			return errShootNoReview
+		}
 		subs, err := s.repo.Submissions(ctx, id)
 		if err != nil {
 			return err
@@ -224,6 +227,9 @@ func (s *Service) PostTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		return nil, err
 	}
 	return s.locked(ctx, a, rawID, func(ctx context.Context, id float64, task *omap.Map) error {
+		if isShoot(task) {
+			return errShootNoReview
+		}
 		if !head {
 			people, err := s.repo.People(ctx, []any{task.Val("id")})
 			if err != nil {

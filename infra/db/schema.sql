@@ -8997,6 +8997,18 @@ CREATE TABLE public.marketing_tasks (
     deleted_by uuid,
     completed_at timestamp with time zone,
     source_ref text,
+    shoot_time text DEFAULT ''::text NOT NULL,
+    shoot_place text DEFAULT ''::text NOT NULL,
+    shoot_items jsonb DEFAULT '[]'::jsonb NOT NULL,
+    cancel_reason text DEFAULT ''::text NOT NULL,
+    cancelled_by uuid,
+    cancelled_by_name text DEFAULT ''::text NOT NULL,
+    cancelled_at timestamp with time zone,
+    CONSTRAINT ck_marketing_tasks_cancel CHECK (
+CASE
+    WHEN (status = 'cancel'::text) THEN ((cancel_reason <> ''::text) AND (char_length(cancel_reason) <= 1000) AND (cancelled_by_name <> ''::text) AND (cancelled_at IS NOT NULL))
+    ELSE ((cancel_reason = ''::text) AND (cancelled_by IS NULL) AND (cancelled_by_name = ''::text) AND (cancelled_at IS NULL))
+END),
     CONSTRAINT ck_marketing_tasks_completed_at CHECK (((completed_at IS NOT NULL) = (status = ANY (ARRAY['approved'::text, 'posted'::text])))),
     CONSTRAINT ck_marketing_tasks_deleted_by CHECK (((deleted_by IS NULL) OR (deleted_at IS NOT NULL))),
     CONSTRAINT ck_marketing_tasks_description CHECK ((char_length(description) <= 5000)),
@@ -9008,8 +9020,11 @@ CASE
     ELSE ((post_url = ''::text) AND (posted_by IS NULL) AND (posted_by_name = ''::text) AND (posted_at IS NULL))
 END),
     CONSTRAINT ck_marketing_tasks_publish_time CHECK (((publish_time = ''::text) OR ((publish_date IS NOT NULL) AND (publish_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))),
+    CONSTRAINT ck_marketing_tasks_shoot_items CHECK ((jsonb_typeof(shoot_items) = 'array'::text)),
+    CONSTRAINT ck_marketing_tasks_shoot_place CHECK ((char_length(shoot_place) <= 300)),
+    CONSTRAINT ck_marketing_tasks_shoot_time CHECK (((shoot_time = ''::text) OR (shoot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text))),
     CONSTRAINT ck_marketing_tasks_source_ref CHECK ((source_ref <> ''::text)),
-    CONSTRAINT ck_marketing_tasks_status CHECK ((status = ANY (ARRAY['todo'::text, 'doing'::text, 'review'::text, 'fix'::text, 'approved'::text, 'posted'::text]))),
+    CONSTRAINT ck_marketing_tasks_status CHECK ((status = ANY (ARRAY['todo'::text, 'doing'::text, 'review'::text, 'fix'::text, 'approved'::text, 'posted'::text, 'cancel'::text]))),
     CONSTRAINT ck_marketing_tasks_title CHECK (((btrim(title) <> ''::text) AND (char_length(title) <= 300))),
     CONSTRAINT ck_marketing_tasks_type_key CHECK ((type_key <> ''::text))
 );
@@ -9174,6 +9189,55 @@ COMMENT ON COLUMN public.marketing_tasks.completed_at IS 'Completion time used b
 --
 
 COMMENT ON COLUMN public.marketing_tasks.source_ref IS 'Id of the task in the system it was imported from (lark:<id>), NULL for tasks created in the app. Only imported tasks may be posted without a link.';
+
+
+--
+-- Name: COLUMN marketing_tasks.shoot_time; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.shoot_time IS 'Buổi quay: giờ quay HH:MM, rỗng với loại việc khác.';
+
+
+--
+-- Name: COLUMN marketing_tasks.shoot_place; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.shoot_place IS 'Shoot: place of the shoot (free text, up to 300 characters); empty for other task types.';
+
+
+--
+-- Name: COLUMN marketing_tasks.shoot_items; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.shoot_items IS 'Shoot: JSON array of marketing_items.id (equipment) brought to the shoot; [] for other task types.';
+
+
+--
+-- Name: COLUMN marketing_tasks.cancel_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.cancel_reason IS 'Why the shoot was cancelled; non-empty exactly when status is cancel.';
+
+
+--
+-- Name: COLUMN marketing_tasks.cancelled_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.cancelled_by IS 'Account that cancelled the shoot (users.id); NULL when the account was deleted or the task is not cancelled.';
+
+
+--
+-- Name: COLUMN marketing_tasks.cancelled_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.cancelled_by_name IS 'Display name snapshot of the person who cancelled, kept after the account is deleted.';
+
+
+--
+-- Name: COLUMN marketing_tasks.cancelled_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.marketing_tasks.cancelled_at IS 'When the shoot was cancelled (server time); NULL unless status is cancel.';
 
 
 --
@@ -18498,6 +18562,13 @@ CREATE INDEX idx_marketing_task_types_created_by ON public.marketing_task_types 
 
 
 --
+-- Name: idx_marketing_tasks_cancelled_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_marketing_tasks_cancelled_by ON public.marketing_tasks USING btree (cancelled_by);
+
+
+--
 -- Name: idx_marketing_tasks_company_id_completed_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20200,6 +20271,14 @@ ALTER TABLE ONLY public.marketing_task_types
 
 ALTER TABLE ONLY public.marketing_task_types
     ADD CONSTRAINT fk_marketing_task_types_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: marketing_tasks fk_marketing_tasks_cancelled_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_tasks
+    ADD CONSTRAINT fk_marketing_tasks_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --

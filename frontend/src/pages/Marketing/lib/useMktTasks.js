@@ -62,7 +62,7 @@ export function useMktTasks(scope) {
     load(true)
   }, [scope, load])
 
-  /* Page / loại vừa thêm: key = 'pages' | 'types' */
+  /* Page vừa thêm: key = 'pages' */
   const added = useCallback((key, x) => {
     setBox(b => (b.data && b.scope === scope ? { ...b, data: { ...b.data, [key]: [...b.data[key].filter(y => y.id !== x.id), x] } } : b))
     load(true)

@@ -7,8 +7,8 @@ const SHOWN = 6
 export default function PerfLeadSources({ leads }) {
   const W = leads.weeks.slice(-SHOWN)
   const from = leads.weeks.length - W.length
-  const note = `${leads.weeks.length > SHOWN ? `Hiện ${SHOWN} tuần gần nhất; cột Tổng tính cả kỳ. ` : ''}Lead lấy từ trang Kinh doanh trên Dezon Pro, tính theo nguồn (page hoặc kênh) khách đến; chưa tách được tới từng bài.`
-
+  // const note = `${leads.weeks.length > SHOWN ? `Hiện ${SHOWN} tuần gần nhất; cột Tổng tính cả kỳ. ` : ''}Lead lấy từ trang Kinh doanh trên Dezon Pro, tính theo nguồn (page hoặc kênh) khách đến; chưa tách được tới từng bài.`
+  const note = ''
   return (
     <MktCard icon="inbox" title="Lead theo nguồn, theo tuần" note={note}>
       <table className="mk-tbl mk-tbl-sm">

@@ -97,7 +97,15 @@ func parseFields(b *omap.Map, l *lists) (*omap.Map, error) {
 	if pubDay != "" {
 		day = pubDay
 	}
-	return omap.Of("tieu_de", title, "trang", pg, "loai", ty, "han", deadline, "ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc), nil
+	row := omap.Of("tieu_de", title, "trang", pg, "loai", ty, "han", deadline, "ngay_dang", day, "gio_dang", pubTime, "mo_ta", desc)
+	shoot, err := shootFields(b, ty)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range shoot.Keys() {
+		row.Set(k, shoot.Val(k))
+	}
+	return row, nil
 }
 
 // assigneeIDs: mảng id tài khoản hoặc "s:<mã nhân sự>" (người không có tài khoản) -> bỏ trùng, giữ thứ tự; 1 đến 20 người.
@@ -149,6 +157,9 @@ func (s *Service) CreateTask(ctx context.Context, a *actor.Actor, body *omap.Map
 	}
 	in, err := parseTask(body, l)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkEquipment(ctx, in.row); err != nil {
 		return nil, err
 	}
 	var row *omap.Map

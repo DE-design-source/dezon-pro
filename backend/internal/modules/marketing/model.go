@@ -160,5 +160,13 @@ func taskOut(r *omap.Map, people []*omap.Map, users map[string]*omap.Map) *omap.
 	if jsval.Str(r.Val("trang_thai")) == "posted" && jsval.Str(r.Val("link_bai")) == "" {
 		out.Set("postedNoLink", true)
 	}
+	// buổi quay: giờ, địa điểm, thiết bị; đã hủy: lý do, người hủy (khoá mới đặt cuối)
+	if isShoot(r) {
+		out.Set("shoot", shootOut(r))
+	}
+	if jsval.Str(r.Val("trang_thai")) == statusCancel {
+		out.Set("cancel", omap.Of("reason", jsval.Str(r.Val("ly_do_huy")), "by", personOut(r.Val("nguoi_huy"), r.Val("ten_nguoi_huy"), users),
+			"at", jsval.Str(r.Val("huy_luc"))))
+	}
 	return out
 }

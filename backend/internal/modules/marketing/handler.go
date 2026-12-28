@@ -21,7 +21,10 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Fields: []rpc.GoField{
 			{Name: "title", In: "body", Required: true, Desc: "Tên việc (tối đa 300 ký tự)"},
 			{Name: "page", In: "body", Required: true, Desc: "Khoá page (pages của GET /marketing/tasks)"},
-			{Name: "type", In: "body", Required: true, Desc: "Khoá loại việc (types của GET /marketing/tasks): post / video / long hoặc loại công ty tự thêm"},
+			{Name: "type", In: "body", Required: true, Desc: "Khoá loại việc (types của GET /marketing/tasks): post / video / long / quay hoặc loại công ty tự thêm"},
+			{Name: "shootTime", In: "body", Desc: "Buổi quay: giờ quay HH:MM, trống = 09:00"},
+			{Name: "shootPlace", In: "body", Desc: "Buổi quay: địa điểm (tối đa 300 ký tự)"},
+			{Name: "shootEquipment", In: "body", Type: "array", Desc: "Buổi quay: mã thiết bị mang theo (shoot.options của chi tiết việc)"},
 			{Name: "assignees", In: "body", Type: "array", Required: true, Desc: "1 đến 20 mã người (members và ctvs của GET /marketing/members)"},
 			{Name: "deadline", In: "body", Required: true, Desc: "Hạn gửi duyệt YYYY-MM-DD"},
 			{Name: "contentBy", In: "body", Desc: "Mã tài khoản viết content; không gửi = theo content của team, trống / null = không cần"},
@@ -35,7 +38,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		Summary: "Head sửa thông tin việc; chỉ đổi khoá được gửi -> chi tiết việc",
 		Fields: []rpc.GoField{
 			{Name: "updatedAt", In: "body", Required: true, Desc: "updatedAt của bản đang thấy; việc đã đổi sau đó -> 409"},
-			{Name: "title", In: "body", Desc: "Các khoá title, page, type, assignees, deadline, contentBy, publishDate, publishTime, description như khi tạo"},
+			{Name: "title", In: "body", Desc: "Các khoá title, page, type, assignees, deadline, contentBy, publishDate, publishTime, description, shootTime, shootPlace, shootEquipment như khi tạo"},
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktDeleteTask", Method: "DELETE", Path: "/marketing/tasks/:id", Perm: rpc.Login, Tag: tag,
 		Summary: "Head xoá việc, mọi đồng hồ của việc dừng; hoàn tác được trong 30 giây -> {id}",
@@ -56,6 +59,16 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		}})
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktContentDone", Method: "POST", Path: "/marketing/tasks/:id/content-done", Perm: rpc.Login, Tag: tag,
 		Summary: "Người viết content (không phải người làm) xong phần của mình: dừng giờ, báo người làm -> chi tiết việc"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktShootDone", Method: "POST", Path: "/marketing/tasks/:id/shoot-done", Perm: rpc.Login, Tag: tag,
+		Summary: "Buổi quay: người của việc hoặc Head bấm Đã quay xong, đồng hồ dừng, Head nhận thông báo -> chi tiết việc"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktShootCancel", Method: "POST", Path: "/marketing/tasks/:id/shoot-cancel", Perm: rpc.Login, Tag: tag,
+		Summary: "Buổi quay: người đi quay, người giao hoặc Head hủy buổi chưa quay xong, người của việc nhận thông báo -> chi tiết việc",
+		Fields:  []rpc.GoField{{Name: "reason", In: "body", Required: true, Desc: "Lý do hủy (tối đa 1000 ký tự)"}}})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktShootRestore", Method: "POST", Path: "/marketing/tasks/:id/shoot-restore", Perm: rpc.Login, Tag: tag,
+		Summary: "Buổi quay: người giao hoặc Head khôi phục buổi đã hủy (có giờ làm thì về Đang làm, chưa có thì về Cần làm) -> chi tiết việc"})
+	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktShootEquipment", Method: "POST", Path: "/marketing/tasks/:id/shoot-equipment", Perm: rpc.Login, Tag: tag,
+		Summary: "Buổi quay: người của việc hoặc Head chọn thiết bị mang theo -> chi tiết việc",
+		Fields:  []rpc.GoField{{Name: "equipment", In: "body", Type: "array", Required: true, Desc: "Mã thiết bị quay (shoot.options của chi tiết việc), tối đa 50"}}})
 	last := rpc.GoField{Name: "lastVersion", In: "body", Type: "number", Required: true, Desc: "Số bản đã nộp mà Head đang thấy (từ 1); lệch -> 409"}
 	seen := rpc.GoField{Name: "updatedAt", In: "body", Desc: "updatedAt của bản đang thấy; có gửi mà việc đã đổi sau đó -> 409"}
 	reg.RegisterGoRoute(rpc.GoRoute{Name: "mktApproveTask", Method: "POST", Path: "/marketing/tasks/:id/approve", Perm: rpc.Login, Tag: tag,
@@ -270,6 +283,32 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	})
 	g.POST("/tasks/:id/content-done", func(c *gin.Context) {
 		r, err := s.ContentDone(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/shoot-done", func(c *gin.Context) {
+		r, err := s.ShootDone(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/shoot-restore", func(c *gin.Context) {
+		r, err := s.RestoreShoot(c.Request.Context(), actor.FromGin(c), c.Param("id"))
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/shoot-cancel", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.CancelShoot(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
+		response.Result(c, r, err)
+	})
+	g.POST("/tasks/:id/shoot-equipment", func(c *gin.Context) {
+		b, err := validator.Body(c)
+		if err != nil {
+			response.Error(c, err)
+			return
+		}
+		r, err := s.SetShootEquipment(c.Request.Context(), actor.FromGin(c), c.Param("id"), b)
 		response.Result(c, r, err)
 	})
 	g.POST("/tasks/:id/submit", func(c *gin.Context) {

@@ -1,4 +1,4 @@
-/* Bảng Kanban 6 cột của tab Nhiệm vụ. canDrag(việc): kéo được thẻ; canDrop(việc, cột): thả được vào cột;
+/* Bảng Kanban 6 cột của tab Nhiệm vụ (thêm cột Đã hủy khi có buổi quay bị hủy). canDrag(việc): kéo được thẻ; canDrop(việc, cột): thả được vào cột;
    thả vào cột không được phép thì báo onRefuse();
    moves = {mã việc: cột hiện tạm} khi đang hỏi thêm / đang gửi (lib/useMktStatus). */
 import { useRef, useState } from 'react'
@@ -20,9 +20,10 @@ export default function MktBoard({ tasks, moves, opens, onOpenTask, onMove, canD
     if (canDrop(t, c)) onMove(t, c)
     else onRefuse()
   }
+  const cols = tasks.some(t => (moves[t.id] || t.status) === 'cancel') ? [...COLS, 'cancel'] : COLS
   return (
-    <div className="mk-kb">
-      {COLS.map(c => {
+    <div className="mk-kb" style={cols.length > COLS.length ? { gridTemplateColumns: `repeat(${cols.length}, minmax(220px, 1fr))` } : undefined}>
+      {cols.map(c => {
         const cs = tasks.filter(t => (moves[t.id] || t.status) === c)
         const zone = {
           onDragOver: e => { if (!held.current) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== c && canDrop(held.current, c)) setOver(c) },

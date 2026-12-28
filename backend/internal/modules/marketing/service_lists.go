@@ -20,7 +20,7 @@ import (
 // errTaken: trùng tên hoặc khoá page / loại việc trong công ty.
 var errTaken = errors.New("marketing: tên đã có")
 
-// lists: page và loại việc của công ty đang làm việc. types = ba loại có sẵn rồi tới loại công ty tự thêm.
+// lists: page và loại việc của công ty đang làm việc. types = bốn loại có sẵn (Post, Video ngắn, Video dài, Buổi quay) rồi tới loại công ty tự thêm.
 type lists struct{ pages, types []*omap.Map }
 
 func (s *Service) lists(ctx context.Context) (*lists, error) {
@@ -42,7 +42,7 @@ func (s *Service) lists(ctx context.Context) (*lists, error) {
 
 func builtinTypes() []*omap.Map {
 	return []*omap.Map{omap.Of("khoa", "post", "ten", "Post", "diem", nil), omap.Of("khoa", "video", "ten", "Video ngắn", "diem", nil),
-		omap.Of("khoa", "long", "ten", "Video dài", "diem", nil)}
+		omap.Of("khoa", "long", "ten", "Video dài", "diem", nil), omap.Of("khoa", typeShoot, "ten", "Buổi quay", "diem", nil)}
 }
 
 func find(rows []*omap.Map, key string) *omap.Map {

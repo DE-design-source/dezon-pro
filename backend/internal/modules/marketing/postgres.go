@@ -12,7 +12,7 @@ import (
 
 const (
 	taskCols = "id,tieu_de,trang,loai,trang_thai,han,ngay_dang,gio_dang,mo_ta,nguoi_tao,ten_nguoi_tao,ngay_tao,cap_nhat," +
-		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc,hoan_thanh_luc"
+		"link_bai,nguoi_dang,ten_nguoi_dang,dang_luc,hoan_thanh_luc,gio_quay,dia_diem_quay,thiet_bi_quay,ly_do_huy,nguoi_huy,ten_nguoi_huy,huy_luc"
 	peopleCols  = "id,cong_viec_id,tai_khoan_id,nhan_su_id,ten,vai_tro"
 	sessionCols = "id,cong_viec_id,tai_khoan_id,ten,bat_dau,ket_thuc"
 	submitCols  = "id,cong_viec_id,ban,noi_dung,ghi_chu,tep,nguoi_nop,ten_nguoi_nop,ngay_nop," +
@@ -151,8 +151,13 @@ func (r *pgRepo) EndRunningIn(ctx context.Context, taskID float64, userID, at st
 	return err
 }
 
-func (r *pgRepo) liveTasks(ctx context.Context, filter string) ([]*omap.Map, error) {
+func (r *pgRepo) allLive(ctx context.Context, filter string) ([]*omap.Map, error) {
 	return r.db.Select(ctx, tblTask, database.SelectOpt{Select: taskCols, Filter: liveOnly + "&" + filter, Order: "id.asc"})
+}
+
+// liveTasks: việc chưa xoá cho số liệu hiệu suất; buổi quay chưa tính vào hiệu suất nên bỏ ra.
+func (r *pgRepo) liveTasks(ctx context.Context, filter string) ([]*omap.Map, error) {
+	return r.allLive(ctx, "loai=neq."+typeShoot+"&"+filter)
 }
 
 func (r *pgRepo) CompletedTasks(ctx context.Context, from, to string) ([]*omap.Map, error) {
@@ -239,7 +244,7 @@ func (r *pgRepo) TasksByID(ctx context.Context, ids []any) ([]*omap.Map, error) 
 	if len(ids) == 0 {
 		return []*omap.Map{}, nil
 	}
-	return r.liveTasks(ctx, inIDs("id", ids))
+	return r.allLive(ctx, inIDs("id", ids))
 }
 
 func (r *pgRepo) InsertCost(ctx context.Context, row *omap.Map) error {

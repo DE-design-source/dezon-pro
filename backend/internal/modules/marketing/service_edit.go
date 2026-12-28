@@ -48,6 +48,12 @@ func (s *Service) EditTask(ctx context.Context, a *actor.Actor, rawID string, bo
 		if err != nil {
 			return err
 		}
+		if err := s.checkEquipment(ctx, row); err != nil {
+			return err
+		}
+		if err := shootTypeChange(task, row); err != nil {
+			return err
+		}
 		lines := fieldChanges(task, row, l) // trước UpdateTask: task là bản cũ
 		before, err := s.repo.People(ctx, []any{task.Val("id")})
 		if err != nil {
@@ -102,7 +108,8 @@ func (s *Service) withTeamWriter(ctx context.Context, l *lists, from, to string,
 // merged: các trường của việc đang lưu, ghi đè bằng khoá có trong body. Bỏ ngày đăng thì giờ đăng bỏ theo.
 func merged(task, body *omap.Map) *omap.Map {
 	m := omap.Of("title", task.Val("tieu_de"), "page", task.Val("trang"), "type", task.Val("loai"), "deadline", task.Val("han"),
-		"publishDate", task.Val("ngay_dang"), "publishTime", task.Val("gio_dang"), "description", task.Val("mo_ta"))
+		"publishDate", task.Val("ngay_dang"), "publishTime", task.Val("gio_dang"), "description", task.Val("mo_ta"),
+		"shootTime", task.Val("gio_quay"), "shootPlace", task.Val("dia_diem_quay"), "shootEquipment", task.Val("thiet_bi_quay"))
 	for _, k := range m.Keys() {
 		if body.Has(k) {
 			m.Set(k, body.Val(k))

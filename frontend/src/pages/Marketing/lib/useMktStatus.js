@@ -3,7 +3,7 @@
    thẻ về cột cũ. Máy chủ so updatedAt của bản Head đang thấy lúc kéo / bấm. */
 import { useRef, useState } from 'react'
 import { getMktTask, workMktTask } from '../api'
-import { starsOf } from './taskModel'
+import { isShoot, starsOf } from './taskModel'
 import { GONE } from './useMktTask'
 
 /* Việc d đang lưu đúng nội dung của lần gửi body */
@@ -51,7 +51,7 @@ export function useMktStatus({ me /* mã tài khoản */, openId, taskBox, box, 
   }
   const move = (task, next, url = '') => {
     if (task.status === next || busy.current[task.id] || ask) return
-    if (ASKS.includes(next) || leavesLark(task)) { setAsk({ task, next, url }); show(task.id, next); return }
+    if (!isShoot(task) && (ASKS.includes(next) || leavesLark(task))) { setAsk({ task, next, url }); show(task.id, next); return }
     send(task, { status: next }).catch(e => say(e.message || 'Không đổi được trạng thái'))
   }
   const cancel = () => { if (ask) show(ask.task.id); setAsk(null) }

@@ -13,7 +13,7 @@ import { isMktAdmin, listMktAccounts, restoreMktTask, workMktTask } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import { notifPath } from '../../components/ui/NotifBell'
 import {
-  K, PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
+  PAL, UI0, active, allowedTabsForRole, applyReal, fullOf, loadMktState, saveMktState,
 } from './lib/mktEngine'
 import { useMktTasks } from './lib/useMktTasks'
 import { GONE, useMktTask } from './lib/useMktTask'
@@ -94,8 +94,6 @@ export default function Marketing() {
     setUndos(l => [...l.filter(y => y.id !== x.id), x])
     undoTimers.current[x.id] = setTimeout(() => setUndos(l => l.filter(y => y.id !== x.id)), ms)
   }
-  // phần khôi phục theo bản mẫu mà máy chủ chưa có
-  const soon = () => say('Phần này mới có giao diện, chưa lưu được')
   const [askClose, setAskClose] = useState('')   // đóng ngăn chi tiết khi còn phần chưa lưu: 'nop' = sản phẩm đang soạn, 'duyet' = lý do trả lại / link bài, 'sua' = thông tin việc
   const dirty = useRef({})
   const openRef = useRef(null)
@@ -195,11 +193,6 @@ export default function Marketing() {
   const loginName = myId.slice(2)
   const status = useMktStatus({ me: acct ? acct.id : '', openId: openTask ? openTask.id : null, taskBox, box, say })
   const running = (canTasks && box.data && box.data.running) || null
-  // điểm đang áp dụng tháng này ở máy chủ; Buổi quay chưa có ở máy chủ nên lấy bản trong trình duyệt
-  const pointsOf = id => {
-    const t = ((box.data && box.data.types) || []).find(x => x.id === id)
-    return t && t.points != null ? t.points : K(state, id)
-  }
   const runRow = running && box.data.tasks.find(t => t.id === running.taskId)
   const runTask = runRow ? { ...runRow, runningAt: running.startedAt } : null
   const paused = canTasks && box.data ? pausedOf(box.data.tasks, loginName, running && running.taskId) : []
@@ -595,7 +588,6 @@ export default function Marketing() {
         box={taskBox}
         pages={(box.data && box.data.pages) || []}
         types={(box.data && box.data.types) || []}
-        pointsOf={pointsOf}
         username={loginName}
         userId={acct ? acct.id : ''}
         head={canCreate}
@@ -608,7 +600,6 @@ export default function Marketing() {
         onAskDelete={setDeleting}
         onMove={status.move}
         moving={!!openTask && !!status.moves[openTask.id]}
-        onSoon={soon}
         onSay={say}
       />
       {deleting && <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} onConfirm={deleteTask} />}

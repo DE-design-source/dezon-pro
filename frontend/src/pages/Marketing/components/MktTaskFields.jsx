@@ -7,8 +7,8 @@ import { Avatar } from './MktCommon'
 /* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
 const withCurrent = (members, current) => [...members, ...current.filter(p => p && p.id && !members.some(m => m.id === p.id))]
 
-/* locked: chỉ xem; people = {list: tài khoản, ctvs: cộng tác viên không có tài khoản, error} người giao được; onSoon: báo phần chỉ có giao diện (loại Buổi quay) */
-export default function MktTaskFields({ task, edit, locked, pages, types, pointsOf, people, onLoadPeople, onSoon }) {
+/* locked: chỉ xem; people = {list: tài khoản, ctvs: cộng tác viên không có tài khoản, error} người giao được */
+export default function MktTaskFields({ task, edit, locked, pages, types, people, onLoadPeople }) {
   const { val, save, type, commit } = edit
   const who = val('assignees')
   const toggle = (id, on) => {
@@ -19,6 +19,7 @@ export default function MktTaskFields({ task, edit, locked, pages, types, points
   const by = avatarOf({ id: task.createdBy, name: task.createdByName })
   const content = task.contentBy && avatarOf(task.contentBy)
   const team = TEAMN[(pages.find(p => p.id === val('page')) || {}).team]
+  const shoot = val('type') === 'quay'
   return (
     <div className="mk-meta">
       <fieldset className="mk-meta-fs" disabled={locked}>
@@ -27,8 +28,8 @@ export default function MktTaskFields({ task, edit, locked, pages, types, points
         {pages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <span>Loại</span>
-      <select aria-label="Loại" value={val('type')} onChange={e => (e.target.value === 'quay' ? onSoon() : save({ type: e.target.value }))}>
-        {[...types, { id: 'quay', name: 'Buổi quay' }].map(t => <option key={t.id} value={t.id}>{t.name} · {pointsOf(t.id)} điểm</option>)}
+      <select aria-label="Loại" value={val('type')} onChange={e => save({ type: e.target.value })}>
+        {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
       </select>
       <span>Người thực hiện</span>
       <div className="mk-chips">
@@ -60,21 +61,25 @@ export default function MktTaskFields({ task, edit, locked, pages, types, points
           <><Avatar id={content.id} staff={[content]} /> {content.name} <span className="mk-small mk-muted">tự gắn vào mọi task {team}</span></>
         ) : '—'}
       </div>
-      <span>Deadline gửi duyệt</span>
-      <DatePicker value={val('deadline')} ariaLabel="Deadline gửi duyệt" onChange={v => { if (v && v !== val('deadline')) save({ deadline: v }) }} />
-      <span>Lịch đăng</span>
-      <div className="mk-row">
-        <div className="mk-dp-wrap">
-          <DatePicker
-            value={val('publishDate')} clearable ariaLabel="Ngày đăng"
-            onChange={v => save({ publishDate: v || '', publishTime: v ? val('publishTime') || '19:30' : '' })}
-          />
-        </div>
-        <input
-          type="time" aria-label="Giờ đăng" disabled={!val('publishDate')} value={val('publishTime')}
-          onChange={e => type('publishTime', e.target.value)} onBlur={() => commit('publishTime')}
-        />
-      </div>
+      <span>{shoot ? 'Ngày quay' : 'Deadline gửi duyệt'}</span>
+      <DatePicker value={val('deadline')} ariaLabel={shoot ? 'Ngày quay' : 'Deadline gửi duyệt'} onChange={v => { if (v && v !== val('deadline')) save({ deadline: v }) }} />
+      {!shoot && (
+        <>
+          <span>Lịch đăng</span>
+          <div className="mk-row">
+            <div className="mk-dp-wrap">
+              <DatePicker
+                value={val('publishDate')} clearable ariaLabel="Ngày đăng"
+                onChange={v => save({ publishDate: v || '', publishTime: v ? val('publishTime') || '19:30' : '' })}
+              />
+            </div>
+            <input
+              type="time" aria-label="Giờ đăng" disabled={!val('publishDate')} value={val('publishTime')}
+              onChange={e => type('publishTime', e.target.value)} onBlur={() => commit('publishTime')}
+            />
+          </div>
+        </>
+      )}
       <span>Người giao</span>
       <div className="mk-row" style={{ gap: 6 }}><Avatar id={by.id} staff={[by]} /> {by.name}</div>
       </fieldset>

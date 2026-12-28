@@ -88,6 +88,13 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 		if !head && !staffStatus(was) && was != "fix" {
 			return errOnlyHead
 		}
+		if isShoot(task) {
+			name, err := s.myName(ctx, a)
+			if err != nil {
+				return err
+			}
+			return s.moveShoot(ctx, a, id, task, next, name)
+		}
 		if was == next {
 			return nil
 		}

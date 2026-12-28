@@ -37,9 +37,8 @@ export const getMktTask = id => request('GET', `/marketing/tasks/${id}`)
 /* Head xoá việc (updatedAt của bản đang thấy, việc đã đổi sau đó -> 409); hoàn tác trong 30 giây -> chi tiết việc */
 export const deleteMktTask = (id, updatedAt) => request('DELETE', `/marketing/tasks/${id}?updatedAt=${enc(updatedAt)}`)
 export const restoreMktTask = id => request('POST', `/marketing/tasks/${id}/restore`)
-/* Head thêm page {name, team, code} / loại việc {name, points} của công ty; trùng tên -> 409 */
+/* Head thêm page {name, team, code} của công ty; trùng tên -> 409 */
 export const addMktPage = body => request('POST', '/marketing/pages', { body })
-export const addMktType = body => request('POST', '/marketing/types', { body })
 /* patch: chỉ các khoá muốn đổi; updatedAt của bản đang thấy, việc đã đổi sau đó thì máy chủ trả 409 */
 export const editMktTask = (id, patch, updatedAt) => request('PATCH', `/marketing/tasks/${id}`, { body: { ...patch, updatedAt } })
 export const removeMktCost = (id, costId) => request('DELETE', `/marketing/tasks/${id}/costs/${costId}`)

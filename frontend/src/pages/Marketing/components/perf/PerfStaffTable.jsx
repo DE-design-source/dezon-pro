@@ -28,7 +28,7 @@ export default function PerfStaffTable({ d, rows, viewAs }) {
               <th className="n">Video ngắn</th>
               <th className="n">Video dài</th>
               <th className="n">Buổi quay</th>
-              <th>Điểm</th>
+              <th className="n">Điểm</th>
               <th className="n">Điểm/ngày</th>
               <th className="n">Giờ làm</th>
               <th className="n">Giờ/điểm</th>

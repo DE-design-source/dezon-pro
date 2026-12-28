@@ -1,36 +1,74 @@
 # Marketing: đã triển khai gì, còn thiếu gì
 
-Cập nhật: 2026-12-27. "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
+Cập nhật: 2026-12-28 (quét lại toàn bộ tab). "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
+
+Phạm vi quét: `frontend/src/pages/Marketing/`, `backend/internal/modules/marketing/` (57 file Go, 91 hàm test), `data/marketingData.js`, `backend/internal/modules/access/catalog.json`.
+Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi phí, Nhân sự & thiết lập. Mã dự án: N69 (Nhiệm vụ), N70 (Hiệu suất), N71 (Chi phí), N72 (Nhân sự & thiết lập) ở `roadmap.md`.
+
+## Tổng hợp phần chưa triển khai
+
+| # | Phần chưa có | Tab / nơi thấy | Ghi chú |
+| --- | --- | --- | --- |
+| 1 | Reach, tương tác của bài | Nhiệm vụ, Hiệu suất | Chưa có chỗ nhập, chưa có cột lưu. Hai ô "Reach cao nhất", "Tổng reach" ở Hiệu suất để trống |
+| 2 | Buổi quay chưa vào Hiệu suất | Hiệu suất | Cột "Buổi quay" của bảng nhân sự và KPI buổi theo page hiện "—"; chưa tính số buổi, điểm, giờ làm |
+| 3 | Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ | Nhân sự & thiết lập, khối Hệ số quy đổi | Ô điểm Buổi quay chỉ ghi vào trình duyệt (`settings.k.quay`); các loại khác đã lưu ở máy chủ |
+| 4 | Tab Lịch | Nhiệm vụ | Buổi quay chỉ hiện ở danh sách và bảng; chưa có lịch tháng / tuần |
+| 5 | Chia thiết bị quay theo buổi quay | Chi phí | Đang chia theo điểm video ngắn và video dài của page, không theo thiết bị đã chọn ở từng buổi |
+| 6 | Trợ lý Dezbot | Khung bên phải trang | Chỉ trả câu mẫu viết sẵn, nội dung không phải của Marketing (tiến độ dự án, chấm công, dòng tiền) |
+| 7 | Tab tuỳ chỉnh do người dùng thêm | Hàng tab (chế độ chỉnh menu) | Chỉ là khung trống "chưa có nội dung"; tên tab và tab ẩn lưu ở trình duyệt, không theo tài khoản |
+| 8 | Gửi ra ngoài ứng dụng | Thông báo | Module `marketing` chỉ có chuông trong ứng dụng, chưa có code gửi Lark hay email |
+| 9 | Dữ liệu mẫu cũ trong trình duyệt | `lib/mktEngine.js`, `data/mktRealData.js` | Vẫn nạp việc, ads, lead mẫu vào `localStorage`; dùng nhân sự mẫu khi không tải được nhân sự thật |
+| 10 | Mã không còn tab nào dùng (khoảng 1.300 dòng) | `components/`: `CampaignsTab`, `CampaignDetail`, `CampaignModal`, `CatalogTab`, `QuoteTab`, `QuoteBlock`, `QuoteDoc`, `MissionPanel`, `RewardsPanel`, `TasksTab`, `CreateTaskModal` | Bản cũ Chiến dịch / Báo giá / Danh mục; không file nào import. Chưa xoá, chờ duyệt |
+| 11 | Danh mục phân quyền còn mục của tab đã bỏ | `catalog.json`, module `marketing` | Còn `campaigns`, `catalog`, `quote`; không có mục riêng cho Hiệu suất (dùng quyền xem Nhiệm vụ) và Chi phí (`MK_FREE_TABS`, máy chủ chỉ cho tài khoản quản trị). Chưa đổi vì sửa phân quyền phải hỏi trước |
+
+Việc vận hành, chưa phải thiếu code:
+
+- Chạy migration `0110` đến `0125` lên database đang dùng khi deploy (`0124`, `0125` mới nhất; `0125` chưa commit).
+- Chạy lệnh nhập 361 việc Lark (`backend/cmd/marketing-import`) vào database đang dùng.
+- Thử lương và tab Chi phí với dữ liệu thật.
+- Phòng Marketing trả lời: thưởng Ads có mức trần không.
 
 ## Nhiệm vụ
 
 **Đã triển khai**
 
 - Head giao việc cho thành viên và CTV (kể cả người không có tài khoản); chỉ Head sửa thông tin việc.
-- Bấm giờ, nộp file / link / caption; quản trị viên nộp được ở mọi việc.
-- Chỉ tài khoản quản trị duyệt (1-5 sao), trả lại, kéo thẻ sang mọi cột; nhân viên kéo thẻ được tới Chờ duyệt.
+- Bấm giờ (mỗi người một việc đang chạy), nộp file / link / caption; quản trị viên nộp được ở mọi việc.
+- Chỉ tài khoản quản trị duyệt (1-5 sao), trả lại kèm lý do, kéo thẻ sang mọi cột; nhân viên kéo thẻ được tới Chờ duyệt. Dán link bài để sang Đã đăng.
 - Bảng việc và chi tiết việc tự cập nhật mỗi 5 giây, các tài khoản thấy cùng một trạng thái.
-- Chuông thông báo, trao đổi và gọi @tên, xoá / hoàn tác, lịch sử, thêm page và loại việc.
+- Chuông thông báo (được giao, nộp, duyệt, trả lại, xong content), bấm vào mở đúng việc.
+- Trao đổi và gọi @tên, xoá / hoàn tác trong 10 giây, lịch sử hoạt động, thêm page và loại việc riêng của từng công ty.
 - Chi phí phát sinh trong việc: người của việc, người giao việc hoặc Head ghi, không cần duyệt.
+- Loại việc Buổi quay: giờ quay, địa điểm, thiết bị mang theo (thiết bị đánh dấu dùng khi quay ở Nhân sự & thiết lập); đi qua Sắp quay, Đang quay, Đã quay xong; người của việc, người giao hoặc Head hủy (có lý do) và khôi phục lịch quay. Không có sản phẩm gửi duyệt, duyệt, đăng bài. Hiện trong danh sách và bảng của tab Nhiệm vụ.
 
-**Còn thiếu** (đang có giao diện nhưng không lưu)
+**Còn thiếu**
 
-- Reach, tương tác của bài.
-- Loại việc "Buổi quay".
+- Reach, tương tác của bài (đang có giao diện nhưng không lưu).
+- Buổi quay chưa tính vào tab Hiệu suất.
+- Chưa có tab Lịch.
 
 ## Hiệu suất
 
 **Đã triển khai**
 
 - Số tính từ việc thật: Head xem cả phòng, nhân viên xem của mình.
-- Head sửa KPI tháng và điểm quy đổi, áp dụng từ tháng đang sửa.
-- Số lead theo page và theo tuần, đếm từ khách ở Kinh doanh.
+- Head sửa KPI tháng và điểm quy đổi, áp dụng từ tháng đang sửa, cả công ty dùng chung.
+- Số lead theo page và theo tuần, đếm từ khách ở Kinh doanh (ai xem được tab đều thấy, chỉ số lượng).
 - Head chọn người viết content cho mỗi team, việc mới tự gắn.
 - Lệnh nhập 361 việc cũ từ Lark (đã thử trên database thử).
 
 **Còn thiếu**
 
+- Reach: hai ô tổng quan để trống.
+- Buổi quay: cột và KPI buổi hiện "—".
 - Chưa chạy lệnh nhập Lark vào database đang dùng.
+
+## Chi tiêu quảng cáo
+
+Tab có từ trước, ngoài phạm vi N69 đến N72; bản quét này chỉ ghi nhận, không đụng tới.
+
+- Chi tiêu theo ngày và kênh, lead theo kênh, nhập / xuất CSV, người phụ trách từng kênh.
+- Lưu ở trình duyệt (`localStorage mk_ads_spend`) và đồng bộ lên máy chủ trong dữ liệu công ty `mkAds`, không có bảng riêng.
 
 ## Nhân sự & thiết lập
 
@@ -39,10 +77,14 @@ Cập nhật: 2026-12-27. "Đã triển khai" nghĩa là đã có code và lưu 
 - Danh sách nhân sự, thêm người không có tài khoản, nối với tài khoản.
 - Lương, giá job theo tháng (chỉ Head xem).
 - Thiết bị, phần mềm theo tháng và giờ chuẩn.
+- Điểm quy đổi theo loại việc (trừ Buổi quay) và giờ chuẩn lưu ở máy chủ.
+- KPI theo page.
 - KPI, page phụ trách và thưởng của nhân sự Ads theo số lead thật.
+- Chọn người viết content theo team.
 
 **Còn thiếu**
 
+- Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ (chỉ trong trình duyệt).
 - Chưa thử lương với dữ liệu thật.
 - Cần phòng Marketing trả lời: thưởng Ads có mức trần không.
 
@@ -59,11 +101,18 @@ Cập nhật: 2026-12-27. "Đã triển khai" nghĩa là đã có code và lưu 
 
 **Còn thiếu**
 
-- Buổi quay chưa có, nên thiết bị dùng khi quay chưa chia được cho page (đang ở dòng Chưa phân bổ).
+- Thiết bị quay vẫn chia theo điểm video ngắn và video dài của page, chưa chia theo thiết bị đã chọn ở từng buổi quay.
+- Chưa có ngân sách, duyệt chi, nối Tài chính, chốt kỳ (ngoài phạm vi N71).
 - Chưa thử với lương thật.
 
 ## Trợ lý trong trang Marketing
 
 **Còn thiếu**
 
-- Khung trợ lý chỉ trả lời bằng câu mẫu viết sẵn.
+- Khung trợ lý chỉ trả lời bằng câu mẫu viết sẵn, chưa nối dữ liệu thật.
+
+## Mã và dữ liệu cũ cần dọn (cần duyệt trước khi xoá)
+
+- Các file mồ côi ở mục 10 của bảng tổng hợp.
+- Bản mẫu việc / ads / lead trong `data/mktRealData.js` và `applyReal` ở `lib/mktEngine.js`: chỉ còn `lark_import.go` đọc làm nguồn nhập một lần; nên bỏ khỏi trạng thái trình duyệt sau khi chạy lệnh nhập thật.
+- Mục `campaigns`, `catalog`, `quote` trong `catalog.json` (xem mục 11).

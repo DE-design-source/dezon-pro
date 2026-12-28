@@ -1,17 +1,17 @@
-/* Hộp Tạo task (Head giao việc cho 1 người, thêm người ở ngăn chi tiết; thêm page / loại của công ty tại chỗ; máy chủ kiểm lại mọi
+/* Hộp Tạo task (Head giao việc cho 1 người, thêm người ở ngăn chi tiết; thêm page của công ty tại chỗ; máy chủ kiểm lại mọi
    trường), hộp xác nhận xóa, ô thông báo, dòng báo nhanh. */
 import { useEffect, useRef, useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { TEAMN, addD, codeOf, dm, hm, todayDate, ymd } from '../lib/mktEngine'
-import { addMktPage, addMktType, createMktTask, listMktMembers } from '../api'
+import { addMktPage, createMktTask, listMktMembers } from '../api'
 import { isAbort } from '../../QS/api/http'
 
 const blank = pages => ({
-  title: '', page: pages[0]?.id || '', type: 'post', who: '', deadline: ymd(addD(todayDate(), 2)), pubD: ymd(addD(todayDate(), 3)), pubT: '19:30', desc: '',
+  title: '', page: pages[0]?.id || '', type: 'post', who: '', deadline: ymd(addD(todayDate(), 2)), pubD: ymd(addD(todayDate(), 3)), pubT: '19:30', shootT: '09:00', place: '', desc: '',
 })
 
 /* Gắn vào trang khi mở, gỡ khi đóng: mỗi lần mở là một biểu mẫu mới */
-/* posOf(username) -> chức danh hiện sau tên; onAdded('pages' | 'types', mục vừa thêm); onStale: người khác vừa thêm mục cùng tên */
+/* posOf(username) -> chức danh hiện sau tên; onAdded('pages', page vừa thêm); onStale: người khác vừa thêm mục cùng tên */
 export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAdded, onStale }) {
   const [first] = useState(() => blank(pages))
   const [f, setF] = useState(first)
@@ -19,7 +19,6 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
   const [err, setErr] = useState('')
   const [pg0] = useState(() => (pages.length ? null : { name: '', team: 'BRANDS', code: '' }))   // công ty chưa có page: mở sẵn ô thêm page
   const [newPg, setNewPg] = useState(pg0)   // null = đang chọn trong danh sách
-  const [newTy, setNewTy] = useState(null)
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState(false)
   const boxRef = useRef(null)
@@ -44,8 +43,8 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
 
   const who = f.who || people.list[0]?.id || ''
   const page = f.page || pages[0]?.id || ''   // hộp mở lúc công ty chưa có page, sau đó người khác thêm
-  const adding = !!newPg || !!newTy
-  const dirty = newPg !== pg0 || !!newTy || JSON.stringify(f) !== JSON.stringify(first)
+  const adding = !!newPg
+  const dirty = newPg !== pg0 || JSON.stringify(f) !== JSON.stringify(first)
   const add = (key, call, reset, pick) => {
     if (sendRef.current) return
     sendRef.current = true
@@ -57,7 +56,6 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
     }).finally(() => { sendRef.current = false; setSaving(false) })
   }
   const addPage = () => { if (newPg.name.trim()) add('pages', () => addMktPage(newPg), setNewPg, 'page') }
-  const addType = () => { if (newTy.name.trim()) add('types', () => addMktType({ name: newTy.name, points: newTy.pts === '' ? null : Number(newTy.pts) }), setNewTy, 'type') }
   const onEnter = fn => e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); fn() } }
   const askClose = () => {
     if (sending) return
@@ -85,8 +83,8 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
     setErr('')
     setAsking(false)
     createMktTask({
-      title: f.title.trim(), page, type: f.type, assignees: [who],
-      deadline: f.deadline, publishDate: f.pubD, publishTime: f.pubT, description: f.desc,
+      title: f.title.trim(), page, type: f.type, assignees: [who], deadline: f.deadline, description: f.desc,
+      ...(shoot ? { shootTime: f.shootT, shootPlace: f.place.trim() } : { publishDate: f.pubD, publishTime: f.pubT }),
     }).then(onCreated, ex => {
       sendRef.current = false
       setSending(false)
@@ -95,6 +93,7 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
   }
 
   const noPeople = people.status === 'ready' && !people.list.length
+  const shoot = f.type === 'quay'
   return (
     <>
       <div className="mk-backdrop on" onClick={askClose} />
@@ -102,10 +101,10 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
         <h2>Tạo task</h2>
         <form onSubmit={submit}>
           <label>
-            Tên task
+            {shoot ? 'Tên buổi quay' : 'Tên task'}
             <input
               ref={titleRef} type="text" required maxLength={300} value={f.title} onChange={e => set({ title: e.target.value })}
-              placeholder="[D.F] Post tiến độ Villa Cao Thắng"
+              placeholder={shoot ? '[D.F] Quay tiến độ Villa Cao Thắng' : '[D.F] Post tiến độ Villa Cao Thắng'}
             />
           </label>
           <div className="mk-row">
@@ -121,12 +120,8 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
             </label>
             <label style={{ flex: 1 }}>
               Loại
-              <select
-                value={newTy ? '__new' : f.type}
-                onChange={e => { if (e.target.value === '__new') setNewTy({ name: '', pts: 1 }); else { setNewTy(null); set({ type: e.target.value }) } }}
-              >
+              <select value={f.type} onChange={e => set({ type: e.target.value })}>
                 {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                <option value="__new">+ Thêm loại mới…</option>
               </select>
             </label>
           </div>
@@ -147,21 +142,6 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
               {pages.length > 0 && <button type="button" className="mk-btn" disabled={saving} onClick={() => setNewPg(null)}>Bỏ</button>}
             </div>
           )}
-          {newTy && (
-            <div className="mk-row">
-              <input
-                type="text" autoFocus maxLength={60} placeholder="Tên loại mới, vd Reels, Story" aria-label="Tên loại mới" style={{ flex: '2 1 160px' }}
-                value={newTy.name} onChange={e => setNewTy({ ...newTy, name: e.target.value })} onKeyDown={onEnter(addType)}
-              />
-              <input
-                type="number" min="0" max="1000" step="1" aria-label="Điểm của loại mới" title="Điểm tính hiệu suất và chia chi phí" style={{ flex: '0 1 90px' }}
-                value={newTy.pts} onChange={e => setNewTy({ ...newTy, pts: e.target.value })} onKeyDown={onEnter(addType)}
-              />
-              <span className="mk-small mk-muted">điểm</span>
-              <button type="button" className="mk-btn pri" disabled={saving || !newTy.name.trim()} onClick={addType}>Thêm</button>
-              <button type="button" className="mk-btn" disabled={saving} onClick={() => setNewTy(null)}>Bỏ</button>
-            </div>
-          )}
           <label>
             Người thực hiện
             <select value={who} onChange={e => set({ who: e.target.value })}>
@@ -178,20 +158,33 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
           )}
           <div className="mk-row">
             <div className="mk-fld" style={{ flex: 1 }}>
-              <span>Deadline gửi duyệt</span>
-              <DatePicker value={f.deadline} ariaLabel="Deadline gửi duyệt" onChange={v => { if (v) set({ deadline: v }) }} />
+              <span>{shoot ? 'Ngày quay' : 'Deadline gửi duyệt'}</span>
+              <DatePicker value={f.deadline} ariaLabel={shoot ? 'Ngày quay' : 'Deadline gửi duyệt'} onChange={v => { if (v) set({ deadline: v }) }} />
             </div>
+            {shoot && (
+              <label style={{ flex: 1 }}>
+                Giờ quay
+                <input type="time" value={f.shootT} onChange={e => set({ shootT: e.target.value })} />
+              </label>
+            )}
           </div>
-          <div className="mk-row">
-            <div className="mk-fld" style={{ flex: 1 }}>
-              <span>Ngày đăng</span>
-              <DatePicker value={f.pubD} ariaLabel="Ngày đăng" onChange={v => { if (v) set({ pubD: v }) }} />
-            </div>
-            <label style={{ flex: 1 }}>
-              Giờ đăng
-              <input type="time" value={f.pubT} onChange={e => set({ pubT: e.target.value })} />
+          {shoot ? (
+            <label>
+              Địa điểm
+              <input type="text" maxLength={300} placeholder="Công trình, studio…" value={f.place} onChange={e => set({ place: e.target.value })} />
             </label>
-          </div>
+          ) : (
+            <div className="mk-row">
+              <div className="mk-fld" style={{ flex: 1 }}>
+                <span>Ngày đăng</span>
+                <DatePicker value={f.pubD} ariaLabel="Ngày đăng" onChange={v => { if (v) set({ pubD: v }) }} />
+              </div>
+              <label style={{ flex: 1 }}>
+                Giờ đăng
+                <input type="time" value={f.pubT} onChange={e => set({ pubT: e.target.value })} />
+              </label>
+            </div>
+          )}
           <label>
             Mô tả / brief
             <textarea rows={3} maxLength={5000} value={f.desc} onChange={e => set({ desc: e.target.value })} />

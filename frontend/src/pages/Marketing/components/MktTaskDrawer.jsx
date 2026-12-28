@@ -2,14 +2,16 @@
    task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
    head = được giao / sửa việc, approve = được duyệt, trả lại (tài khoản quản trị), onMove(việc, trạng thái, link đang gõ) = bấm bước
    (nhân viên chỉ tới Chờ duyệt), moving = đang đổi trạng thái,
-   onSoon = báo phần chỉ có giao diện (MktTaskFields), onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. */
+   onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. Loại Buổi quay: ba bước Sắp quay / Đang quay / Đã quay xong, khối Buổi quay, hủy và
+   khôi phục lịch quay, không có sản phẩm gửi duyệt, duyệt và đăng bài (MktShoot). */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
 import { FLOW, ST, TEAMN } from '../lib/mktEngine'
-import { ONLY_ADMIN, avatarOf, bd, canMove, canMoveTo, isMine, starsOf, isGuest } from '../lib/taskModel'
+import { ONLY_ADMIN, SHOOT_FLOW, SHOOT_ST, avatarOf, bd, canMove, canMoveTo, isMine, isShoot, starsOf, isGuest } from '../lib/taskModel'
 import { useTaskEdit } from '../lib/useTaskEdit'
 import MktSubmit from './MktSubmit'
+import { CancelBanner, CancelShootDialog, ShootBox } from './MktShoot'
 import { ChatBox, CostBox, HistoryBox, PostButtons, ResultBox, ReviewButtons } from './MktTaskExtras'
 import MktTaskFields from './MktTaskFields'
 import { TimerBox, TimerButtons } from './MktTimer'
@@ -33,13 +35,20 @@ function AskClose({ asking, onKeep, onDrop }) {
   )
 }
 
-function Detail({ row, box, pages, types, pointsOf, username, userId, head, approve, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onMove, moving, onSoon, onSay }) {
+function Detail({ row, box, pages, types, username, userId, head, approve, asking, onDirty, onClose, onKeep, onDrop, onAskDelete, onMove, moving, onSay }) {
   const detail = box.data
   const task = detail || row
   const edit = useTaskEdit(task, box.edit, v => onDirty('sua', v))
   const page = pages.find(p => p.id === task.page) || { name: task.page }
-  const cur = FLOW.indexOf(task.status === 'fix' ? 'doing' : task.status)
+  const shoot = isShoot(task)
+  const flow = shoot ? SHOOT_FLOW : FLOW
+  const stName = s => (shoot ? SHOOT_ST[s] : ST[s])
+  const cur = flow.indexOf(task.status === 'fix' ? 'doing' : task.status)
   const mine = isMine(task, username)
+  const mineOrHead = mine || approve
+  const mayCancel = shoot && !['approved', 'cancel'].includes(task.status) && (mineOrHead || (!!userId && task.createdBy === userId))
+  const mayRestore = shoot && task.status === 'cancel' && (approve || (!!userId && task.createdBy === userId))
+  const [cancelAsk, setCancelAsk] = useState(false)
   const can = { create: head, approve }
   const onlyContent = !!task.contentBy && String(task.contentBy.username).toLowerCase() === username
     && !task.assignees.some(p => String(p.username).toLowerCase() === username)
@@ -79,6 +88,8 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, appr
     })
       .finally(() => { actRef.current = false; setActing(false) })
   }
+  const shootDone = () => act('shoot-done').then(ok => { if (ok) onSay('Đã ghi buổi quay xong') })
+  const restoreShoot = () => act('shoot-restore').then(ok => { if (ok) onSay('Đã khôi phục lịch quay') })
   const contentDone = () => act('content-done').then(ok => { if (ok) onSay('Đã báo người thực hiện là phần content đã xong') })
   const [chatBusy, setChatBusy] = useState(false)
   const [chatErr, setChatErr] = useState('')
@@ -141,6 +152,7 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, appr
   }
 
   return (
+    <>
     <aside className="mk-dr on" aria-label="Chi tiết task">
       <div className="mk-row">
         <span className="mk-small mk-muted">{TEAMN[page.team] ? `${TEAMN[page.team]} · ` : ''}T{task.id}</span>
@@ -161,24 +173,28 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, appr
         </div>
       )}
 
+      {task.status === 'cancel' && task.cancel && <CancelBanner cancel={task.cancel} />}
+      {task.status !== 'cancel' && (
       <div className="mk-steps">
-        {FLOW.map((s, i) => {
+        {flow.map((s, i) => {
           const fix = task.status === 'fix' && s === 'doing'
           const cls = fix ? 'x' : i < cur ? 'd' : i === cur ? 'c' : ''
-          if (!canMove(task, username, can)) return <span key={s} className={cls}>{fix ? ST.fix : ST[s]}</span>
+          if (!canMove(task, username, can)) return <span key={s} className={cls}>{fix ? ST.fix : stName(s)}</span>
           // đang Cần sửa: bước này hiện chữ Cần sửa, bấm vào thì về Đang làm
           const here = i === cur && !fix
           const no = !here && !canMoveTo(task, s, username, can)
           return (
             <button
-              key={s} type="button" className={cls} aria-current={i === cur ? 'step' : undefined} title={here ? undefined : no ? ONLY_ADMIN : `Chuyển sang ${ST[s]}`}
+              key={s} type="button" className={cls} aria-current={i === cur ? 'step' : undefined}
+              title={here ? undefined : no ? (shoot ? 'Bấm nút Đã quay xong' : ONLY_ADMIN) : `Chuyển sang ${stName(s)}`}
               disabled={here || no || !detail || moving || box.acting} onClick={() => onMove(task, s, link.trim())}
             >
-              {fix ? ST.fix : ST[s]}
+              {fix ? ST.fix : stName(s)}
             </button>
           )
         })}
       </div>
+      )}
 
       <div className="mk-row" style={{ marginBottom: 10 }}>
         {detail && <TimerButtons detail={detail} username={username} onAct={box.act} />}
@@ -187,19 +203,24 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, appr
             Xong phần content
           </button>
         )}
-        {approve && task.status === 'review' && (
+        {shoot && mineOrHead && ['todo', 'doing'].includes(task.status) && (
+          <button type="button" className="mk-btn ok" disabled={acting || chatBusy || moving || !detail} onClick={shootDone}>Đã quay xong</button>
+        )}
+        {mayCancel && <button type="button" className="mk-btn bad" disabled={acting || chatBusy || moving || !detail} onClick={() => setCancelAsk(true)}>Hủy buổi quay</button>}
+        {mayRestore && <button type="button" className="mk-btn" disabled={acting || chatBusy || moving || !detail} onClick={restoreShoot}>Khôi phục lịch quay</button>}
+        {!shoot && approve && task.status === 'review' && (
           <ReviewButtons busy={acting || chatBusy || moving || !detail} noStars={!!detail && !lastVersion} was={starsOf(detail)} onApprove={stars => judge('approve', { stars })} onReturn={giveBack} />
         )}
-        {task.status === 'approved' && (mine || head) && <PostButtons busy={acting || chatBusy || moving} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
+        {!shoot && task.status === 'approved' && (mine || head) && <PostButtons busy={acting || chatBusy || moving} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
         {actErr && <span className="mk-small mk-late" role="alert">{actErr}</span>}
       </div>
       <div className="mk-dr-cols">
         <div className="mk-dr-col">
-          {detail && <MktSubmit detail={detail} onAct={box.act} onDirty={v => onDirty('nop', v)} />}
-          {!detail && !box.error && <div className="mk-box mk-muted" role="status">Đang tải giờ làm và sản phẩm…</div>}
+          {detail && !shoot && <MktSubmit detail={detail} onAct={box.act} onDirty={v => onDirty('nop', v)} />}
+          {!detail && !box.error && <div className="mk-box mk-muted" role="status">{shoot ? 'Đang tải giờ làm…' : 'Đang tải giờ làm và sản phẩm…'}</div>}
           {!detail && box.error && (
             <div className="mk-box mk-row" role="alert">
-              <span className="mk-late">Không tải được giờ làm và sản phẩm: {box.error}</span>
+              <span className="mk-late">{shoot ? 'Không tải được giờ làm' : 'Không tải được giờ làm và sản phẩm'}: {box.error}</span>
               <button type="button" className="mk-btn sm" onClick={() => box.reload(false)}>Thử lại</button>
             </div>
           )}
@@ -211,15 +232,20 @@ function Detail({ row, box, pages, types, pointsOf, username, userId, head, appr
         </div>
         <div className="mk-dr-col">
           <MktTaskFields
-            task={task} edit={edit} locked={!head} pages={pages} types={types} pointsOf={pointsOf}
-            people={people} onLoadPeople={loadPeople} onSoon={onSoon}
+            task={task} edit={edit} locked={!head} pages={pages} types={types}
+            people={people} onLoadPeople={loadPeople}
           />
           {detail && <TimerBox detail={detail} username={username} />}
+          {detail && shoot && detail.shoot && (
+            <ShootBox detail={detail} edit={edit} locked={!head} canPick={mineOrHead} onPick={ids => box.act('shoot-equipment', { equipment: ids })} />
+          )}
           <CostBox detail={detail} amt={amt} setAmt={setAmt} busy={costBusy} err={costErr} onAdd={addCost} onRemove={id => saveCost(() => box.removeCost(id))} />
           <HistoryBox history={detail && detail.history} />
         </div>
       </div>
     </aside>
+    {cancelAsk && <CancelShootDialog task={task} onClose={() => setCancelAsk(false)} onConfirm={reason => box.act('shoot-cancel', { reason })} />}
+    </>
   )
 }
 

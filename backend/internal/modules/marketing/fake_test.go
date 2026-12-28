@@ -41,6 +41,9 @@ type fakeRepo struct {
 
 func live(x *omap.Map) bool { return jsval.IsNullish(x.Val("xoa_luc")) }
 
+// perfLive: như pgRepo.liveTasks, buổi quay chưa tính vào hiệu suất.
+func perfLive(x *omap.Map) bool { return live(x) && x.Val("loai") != typeShoot }
+
 func (r *fakeRepo) Tasks(_ context.Context, limit int) ([]*omap.Map, error) {
 	out := pick(r.tasks, live)
 	return out[:min(limit, len(out))], nil
@@ -422,23 +425,23 @@ func inSpan(v any, from, to string) bool {
 }
 
 func (r *fakeRepo) CompletedTasks(_ context.Context, from, to string) ([]*omap.Map, error) {
-	return pick(r.tasks, func(x *omap.Map) bool { return live(x) && inSpan(x.Val("hoan_thanh_luc"), from, to) }), nil
+	return pick(r.tasks, func(x *omap.Map) bool { return perfLive(x) && inSpan(x.Val("hoan_thanh_luc"), from, to) }), nil
 }
 func (r *fakeRepo) PostedTasks(_ context.Context, from, to string) ([]*omap.Map, error) {
-	return pick(r.tasks, func(x *omap.Map) bool { return live(x) && inSpan(x.Val("dang_luc"), from, to) }), nil
+	return pick(r.tasks, func(x *omap.Map) bool { return perfLive(x) && inSpan(x.Val("dang_luc"), from, to) }), nil
 }
 func (r *fakeRepo) OverdueTasks(_ context.Context, from, to string) ([]*omap.Map, error) {
 	return pick(r.tasks, func(x *omap.Map) bool {
 		d := jsval.Str(x.Val("ngay_dang"))
-		return live(x) && d != "" && d >= from && d <= to && x.Val("trang_thai") != "posted"
+		return perfLive(x) && d != "" && d >= from && d <= to && x.Val("trang_thai") != "posted"
 	}), nil
 }
 func (r *fakeRepo) WaitingTasks(context.Context) ([]*omap.Map, error) {
-	return pick(r.tasks, func(x *omap.Map) bool { return live(x) && x.Val("trang_thai") == "approved" }), nil
+	return pick(r.tasks, func(x *omap.Map) bool { return perfLive(x) && x.Val("trang_thai") == "approved" }), nil
 }
 func (r *fakeRepo) ClosedSessions(_ context.Context, from, to string) ([]*omap.Map, error) {
 	return pick(r.sessions, func(x *omap.Map) bool {
-		t := pick(r.tasks, func(t *omap.Map) bool { return t.Val("id") == x.Val("cong_viec_id") && live(t) })
+		t := pick(r.tasks, func(t *omap.Map) bool { return t.Val("id") == x.Val("cong_viec_id") && perfLive(t) })
 		return len(t) > 0 && x.Val("ket_thuc") != nil && inSpan(x.Val("bat_dau"), from, to)
 	}), nil
 }
