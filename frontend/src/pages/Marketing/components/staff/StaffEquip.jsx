@@ -42,7 +42,7 @@ export default function StaffEquip({ items, onAskRemove, say }) {
         <thead>
           <tr>
             <th>Thiết bị</th><th className="n">Số lượng</th><th className="n">Đơn giá</th>
-            <th className="n">Số năm</th><th className="n">Khấu hao/tháng</th><th>Dùng khi quay</th><th />
+            <th className="n">Số năm</th><th className="n">Khấu hao/tháng</th><th className="mk-set-ck">Dùng khi quay</th><th />
           </tr>
         </thead>
         <tbody>
@@ -63,7 +63,7 @@ export default function StaffEquip({ items, onAskRemove, say }) {
                 <ItemCell kind="num" step="0.5" min="0.5" className="mk-set-num" value={e.years} seen={e.updatedAt} label={`Số năm khấu hao ${e.name}`} say={say} onSave={save(e, 'years')} />
               </td>
               <td className="n">{fmt(e.monthly)}</td>
-              <td>
+              <td className="mk-set-ck">
                 <input
                   type="checkbox" checked={e.shoot} aria-label={`Dùng khi quay: ${e.name}`}
                   onChange={ev => save(e, 'shoot')(ev.target.checked, e.updatedAt).catch(x => say(x.message || 'Chưa lưu được, thử lại.'))}
@@ -80,7 +80,7 @@ export default function StaffEquip({ items, onAskRemove, say }) {
             <td className="n"><MoneyInput placeholder="Đơn giá" aria-label="Đơn giá thiết bị mới" value={draft.price} onChangeValue={val => setDraft(p => ({ ...p, price: val }))} /></td>
             <td className="n"><input type="number" step="0.5" min="0.5" className="mk-set-num" aria-label="Số năm khấu hao thiết bị mới" value={draft.years} onChange={e => setDraft(p => ({ ...p, years: e.target.value }))} /></td>
             <td />
-            <td><input type="checkbox" checked={draft.shoot} aria-label="Thiết bị mới dùng khi quay" onChange={e => setDraft(p => ({ ...p, shoot: e.target.checked }))} /></td>
+            <td className="mk-set-ck"><input type="checkbox" checked={draft.shoot} aria-label="Thiết bị mới dùng khi quay" onChange={e => setDraft(p => ({ ...p, shoot: e.target.checked }))} /></td>
             <td><button type="button" className="mk-btn sm pri" disabled={adding} onClick={add}>Thêm</button></td>
           </tr>}
           {items.data && <tr className="mk-total">

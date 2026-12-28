@@ -18,6 +18,8 @@
 .mk-set input.mk-set-name { width: 100%; min-width: 160px; }
 .mk-set input.mk-set-num { width: 68px; }
 .mk-set input.mk-money { width: 120px; }
+.mk-set.mk-qs .mk-tbl th.mk-set-ck, .mk-set.mk-qs .mk-tbl td.mk-set-ck { text-align: center; }
+.mk-set td.mk-set-ck input { width: 15px; height: 15px; margin: 0; vertical-align: middle; cursor: pointer; accent-color: var(--dash-accent); }
 
 /* ô nhập trên thanh đầu thẻ thấp bằng nút nhỏ để đầu các thẻ cao bằng nhau */
 .mk-set .dp { --dp-accent: var(--dash-accent); }
