@@ -205,7 +205,7 @@ func (r *pgRepo) SubmissionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map,
 	if len(taskIDs) == 0 {
 		return []*omap.Map{}, nil
 	}
-	return r.db.Select(ctx, tblSubmission, database.SelectOpt{Select: "id,cong_viec_id,ban,ket_qua,sao", Filter: inIDs("cong_viec_id", taskIDs),
+	return r.db.Select(ctx, tblSubmission, database.SelectOpt{Select: "id,cong_viec_id,ban,ket_qua,sao,ngay_nop", Filter: inIDs("cong_viec_id", taskIDs),
 		Order: "cong_viec_id.asc,ban.asc"})
 }
 

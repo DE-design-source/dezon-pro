@@ -94,7 +94,7 @@ Tab có từ trước, ngoài phạm vi N69 đến N72; bản quét này chỉ g
 - Tab Chi phí tính bằng số thật theo page và nguồn: nhân sự, thiết bị, phần mềm, phát sinh, ads; chỉ tài khoản quản trị xem.
 - Lương chia theo ngày trong kỳ rồi theo điểm việc đã duyệt; Head chia đôi 2 team; nhân sự Ads (lương cứng, thưởng) chia theo chi tiêu ads.
 - CTV trả theo job tự cộng vào Phát sinh theo giá job, ở tháng việc hoàn thành.
-- Khoản phát sinh tính cho page của việc, vào tháng của việc: việc đã xong theo ngày hoàn thành, chưa xong theo hạn, buổi quay theo Ngày quay (không theo ngày ghi khoản, từ 2026-12-29).
+- Khoản phát sinh tính cho page của việc, vào tháng của việc: việc đã xong theo ngày hoàn thành, Chờ duyệt theo ngày nộp bản mới nhất, còn lại theo hạn, buổi quay theo Ngày quay (không theo ngày ghi khoản, từ 2026-12-29).
 - Chi phí / lead, chi phí / post, video, podcast; phần chưa chia được nằm ở dòng Chưa phân bổ.
 
 **Còn thiếu**

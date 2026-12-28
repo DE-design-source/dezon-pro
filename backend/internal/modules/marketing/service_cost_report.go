@@ -143,6 +143,7 @@ func ownTeams(r *omap.Map, writers []*omap.Map) []string {
 type costInput struct {
 	pays, kpis, writers, items, versions, extras, extraTasks []*omap.Map
 	leads                                                    map[string]map[string]float64 // tháng -> page -> số lead cả tháng (thưởng Ads)
+	submitted                                                map[string]any                // việc Chờ duyệt có khoản phát sinh -> lúc nộp bản mới nhất
 }
 
 // addStaff: lương, thưởng và giá job của nhân sự r. short = kỳ có tháng chưa nhập lương / giá job.
@@ -246,9 +247,13 @@ func (c *costSheet) addItems(in *costInput, p period) {
 	}
 }
 
-// taskDay: ngày tính khoản phát sinh của việc t (giờ VN): buổi quay theo Ngày quay, việc đã xong theo ngày hoàn thành, chưa xong theo hạn.
-func taskDay(t *omap.Map) (string, error) {
+// taskDay: ngày tính khoản phát sinh của việc t (giờ VN), như thiết kế: buổi quay theo Ngày quay, việc đã xong theo ngày hoàn thành, Chờ duyệt
+// theo lúc nộp bản mới nhất (submitted), còn lại theo hạn.
+func taskDay(t *omap.Map, submitted map[string]any) (string, error) {
 	done := jsval.Str(t.Val("hoan_thanh_luc"))
+	if jsval.Str(t.Val("trang_thai")) == "review" {
+		done = jsval.Str(submitted[jsval.Str(t.Val("id"))])
+	}
 	if isShoot(t) || done == "" {
 		return jsval.Str(t.Val("han")), nil
 	}
@@ -267,7 +272,7 @@ func (c *costSheet) addExtras(in *costInput, p period) error {
 		if t == nil {
 			continue
 		}
-		day, err := taskDay(t)
+		day, err := taskDay(t, in.submitted)
 		if err != nil {
 			return err
 		}
@@ -318,6 +323,20 @@ func (s *Service) costInput(ctx context.Context, d *perfData, p period) (*costIn
 	}
 	if in.extraTasks, err = s.repo.TasksByID(ctx, ids); err != nil {
 		return nil, err
+	}
+	review := []any{}
+	for _, t := range in.extraTasks {
+		if jsval.Str(t.Val("trang_thai")) == "review" {
+			review = append(review, t.Val("id"))
+		}
+	}
+	subs, err := s.repo.SubmissionsOf(ctx, review)
+	if err != nil {
+		return nil, err
+	}
+	in.submitted = map[string]any{}
+	for _, x := range subs { // v1 trước: còn lại là bản mới nhất
+		in.submitted[jsval.Str(x.Val("cong_viec_id"))] = x.Val("ngay_nop")
 	}
 	if slices.ContainsFunc(d.staff, func(r *omap.Map) bool { return jsval.Str(r.Val("vi_tri")) == posAds }) {
 		for _, x := range p.shares() {

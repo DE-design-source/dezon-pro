@@ -135,7 +135,7 @@ func TestChiPhi_buoiQuayTinhGiaJob(t *testing.T) {
 }
 
 // Khoản phát sinh vào tháng của việc, không theo ngày ghi: việc xong tháng 11 ghi khoản tháng 12 thì vào tháng 11; việc chưa xong theo hạn;
-// buổi quay theo Ngày quay dù bấm xong tháng sau.
+// Chờ duyệt theo lúc nộp bản mới nhất; buổi quay theo Ngày quay dù bấm xong tháng sau.
 func TestChiPhi_phatSinhTheoThangViec(t *testing.T) {
 	s, r := costSvc()
 	r.tasks = append(r.tasks, omap.Of("id", 7.0, "trang", "decox", "loai", typeShoot, "trang_thai", "approved",
@@ -145,12 +145,20 @@ func TestChiPhi_phatSinhTheoThangViec(t *testing.T) {
 		omap.Of("id", 2.0, "cong_viec_id", 6.0, "so_tien", 2e5, "ngay_tao", "2026-12-10T03:00:00.000Z"), // việc 6 (vt) chưa xong, hạn 2/1
 		omap.Of("id", 3.0, "cong_viec_id", 7.0, "so_tien", 4e5, "ngay_tao", "2027-01-03T03:00:00.000Z"), // buổi quay decox, Ngày quay 28/12
 	}
+	// Chờ duyệt: việc 9 nộp 28/11 (hạn 5/12) theo ngày nộp bản mới nhất; việc 10 Chờ duyệt chưa có bản nộp theo hạn 6/12
+	r.tasks = append(r.tasks, omap.Of("id", 9.0, "trang", "decox", "loai", "post", "trang_thai", "review", "han", "2026-12-05"),
+		omap.Of("id", 10.0, "trang", "decox", "loai", "post", "trang_thai", "review", "han", "2026-12-06"))
+	r.submissions = []*omap.Map{omap.Of("id", 1.0, "cong_viec_id", 9.0, "ban", 1.0, "ngay_nop", "2026-11-20T03:00:00.000Z"),
+		omap.Of("id", 2.0, "cong_viec_id", 9.0, "ban", 2.0, "ngay_nop", "2026-11-28T03:00:00.000Z")}
+	r.costs = append(r.costs, omap.Of("id", 4.0, "cong_viec_id", 9.0, "so_tien", 8e5, "ngay_tao", "2026-12-10T03:00:00.000Z"),
+		omap.Of("id", 5.0, "cong_viec_id", 10.0, "so_tien", 16e5, "ngay_tao", "2026-11-10T03:00:00.000Z"))
 	r.staff = nil // chỉ xét phát sinh, bỏ giá job CTV
 	nov, _, _ := report(t, s, "2026-11-01", "2026-11-30")
 	near(t, "tháng 11 vt", nov["vt"].Val("extra"), 1e5)
+	near(t, "tháng 11 decox (Chờ duyệt nộp 28/11)", nov["decox"].Val("extra"), 8e5)
 	dec, _, _ := report(t, s, "2026-12-01", "2026-12-31")
 	near(t, "tháng 12 vt", dec["vt"].Val("extra"), 0)
-	near(t, "tháng 12 decox", dec["decox"].Val("extra"), 4e5)
+	near(t, "tháng 12 decox (buổi quay 28/12 + Chờ duyệt chưa nộp, hạn 6/12)", dec["decox"].Val("extra"), 4e5+16e5)
 	jan, _, _ := report(t, s, "2027-01-01", "2027-01-31")
 	near(t, "tháng 1 vt", jan["vt"].Val("extra"), 2e5)
 	near(t, "tháng 1 decox", jan["decox"].Val("extra"), 0)

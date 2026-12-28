@@ -58,7 +58,7 @@ type Repository interface {
 	ClosedSessions(ctx context.Context, from, to string) ([]*omap.Map, error)
 	// ShootsDue: buổi quay (mọi trạng thái) có Ngày quay (han) trong khoảng ngày YYYY-MM-DD, tính cả hai đầu.
 	ShootsDue(ctx context.Context, from, to string) ([]*omap.Map, error)
-	// SubmissionsOf: {id, cong_viec_id, ban, ket_qua, sao} các bản nộp của các việc; trong một việc v1 trước.
+	// SubmissionsOf: {id, cong_viec_id, ban, ket_qua, sao, ngay_nop} các bản nộp của các việc; trong một việc v1 trước.
 	SubmissionsOf(ctx context.Context, taskIDs []any) ([]*omap.Map, error)
 
 	// Comments: các trao đổi mới nhất của việc, cũ trước, tối đa limit.
