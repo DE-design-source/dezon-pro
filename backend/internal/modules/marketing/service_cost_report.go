@@ -246,7 +246,20 @@ func (c *costSheet) addItems(in *costInput, p period) {
 	}
 }
 
-// addExtras: khoản ghi trong việc, tính vào ngày ghi (giờ VN) cho page của việc, việc xong hay chưa đều tính.
+// taskDay: ngày tính khoản phát sinh của việc t (giờ VN): buổi quay theo Ngày quay, việc đã xong theo ngày hoàn thành, chưa xong theo hạn.
+func taskDay(t *omap.Map) (string, error) {
+	done := jsval.Str(t.Val("hoan_thanh_luc"))
+	if isShoot(t) || done == "" {
+		return jsval.Str(t.Val("han")), nil
+	}
+	at, err := parseAt(done)
+	if err != nil {
+		return "", err
+	}
+	return at.In(vn).Format(dayFmt), nil
+}
+
+// addExtras: khoản ghi trong việc, tính cho page của việc vào ngày của việc (taskDay), không theo ngày ghi khoản.
 func (c *costSheet) addExtras(in *costInput, p period) error {
 	tasks := byID(in.extraTasks)
 	for _, x := range in.extras {
@@ -254,11 +267,10 @@ func (c *costSheet) addExtras(in *costInput, p period) error {
 		if t == nil {
 			continue
 		}
-		at, err := parseAt(x.Val("ngay_tao"))
+		day, err := taskDay(t)
 		if err != nil {
 			return err
 		}
-		day := at.In(vn).Format(dayFmt)
 		if r := c.at[jsval.Str(t.Val("trang"))]; r != nil && day >= p.first() && day <= p.last() {
 			r.extra += jsval.ToNumber(x.Val("so_tien"))
 		}

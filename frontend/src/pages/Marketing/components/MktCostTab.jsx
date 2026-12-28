@@ -205,7 +205,7 @@ function Rules() {
         <li>Nhân sự Ads: lương cứng và thưởng KPI lũy tiến theo lead (tự tính), chia cho các page mình phụ trách theo chi tiêu ads.</li>
         <li>Thiết bị quay: khấu hao tháng của từng thiết bị chia đều cho các buổi quay đã chọn thiết bị đó (chưa tạo được buổi quay nên đang nằm ở dòng Chưa phân bổ). Máy dựng, ổ cứng và phần mềm chia theo điểm.</li>
         <li>Ads và lead tính theo nguồn: mỗi page chỉ nhận chi tiêu và lead từ kênh Facebook của chính nó. Google Ads, Zalo và Hotline là các nguồn riêng ở cuối bảng. Chi tiêu lấy từ tab Chi tiêu quảng cáo.</li>
-        <li>Phát sinh (booking diễn viên, CTV, thuê địa điểm…) nhập trong task và tính thẳng cho page đó, vào ngày ghi khoản (task chưa xong vẫn tính). CTV trả theo job tự cộng theo giá job.</li>
+        <li>Phát sinh (booking diễn viên, CTV, thuê địa điểm…) nhập trong task hoặc buổi quay và tính thẳng cho page đó. CTV trả theo job tự cộng theo giá job.</li>
       </ul>
     </details>
   )

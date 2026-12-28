@@ -48,7 +48,8 @@ func costSvc() (*Service, *fakeRepo) {
 	cost := func(task, amount float64, at string) *omap.Map {
 		return omap.Of("id", amount, "cong_viec_id", task, "so_tien", amount, "ngay_tao", at)
 	}
-	// tính theo ngày ghi, giờ VN: việc 5 chưa xong vẫn tính; hai khoản 111 và 222 ghi ngoài tháng 12
+	// tính theo ngày của việc, giờ VN: việc 5 chưa xong theo hạn 20/12; khoản 111 của việc 4 xong tháng 11 không vào; khoản 222 ghi 1/1
+	// vào việc 1 xong tháng 12 vẫn vào tháng 12
 	r.costs = []*omap.Map{cost(1, 2e6, "2026-12-03T03:00:00.000Z"), cost(4, 111, "2026-11-30T16:59:00.000Z"),
 		cost(5, 5e5, "2026-11-30T17:00:00.000Z"), cost(1, 222, "2026-12-31T17:00:00.000Z")}
 	s.leads = &fakeSources{
@@ -88,7 +89,7 @@ func TestChiPhi_phanBo(t *testing.T) {
 	rows, order, out := report(t, s, "2026-12-01", "2026-12-31")
 	want := map[string]map[string]float64{
 		// lương decox = My 9tr × 3/4 + Vũ (content team BRANDS) 3tr + Head 4tr + Ads 5tr × 3/4; vt = 9tr × 1/4 + 4tr + 5tr × 1/4
-		"decox":         {"staff": 17.5e6, "equipment": 750e3, "software": 300e3, "extra": 2e6, "ads": 3e6, "leads": 1, "won": 1, "points": 3},
+		"decox":         {"staff": 17.5e6, "equipment": 750e3, "software": 300e3, "extra": 2e6 + 222, "ads": 3e6, "leads": 1, "won": 1, "points": 3},
 		"vt":            {"staff": 7.5e6, "equipment": 250e3, "software": 100e3, "extra": 300e3 + 500e3, "ads": 1e6, "leads": 1, "won": 0, "points": 1},
 		"ch:" + adsSite: {"staff": 0, "equipment": 0, "software": 0, "extra": 0, "ads": 7e5, "leads": 0},
 		"ch:Zalo":       {"staff": 0, "ads": 0, "leads": 1},
@@ -104,8 +105,8 @@ func TestChiPhi_phanBo(t *testing.T) {
 		}
 	}
 	kinds := jsval.AsMap(rows["decox"].Val("kinds"))
-	near(t, "chi phí post decox", jsval.AsMap(kinds.Val("post")).Val("cost"), 20.55e6/3)
-	near(t, "chi phí video decox", jsval.AsMap(kinds.Val("video")).Val("cost"), 20.55e6*2/3)
+	near(t, "chi phí post decox", jsval.AsMap(kinds.Val("post")).Val("cost"), (20.55e6+222)/3)
+	near(t, "chi phí video decox", jsval.AsMap(kinds.Val("video")).Val("cost"), (20.55e6+222)*2/3)
 	un := jsval.AsMap(out.Val("unallocated"))
 	near(t, "thiết bị quay chưa chia", un.Val("equipment"), 2e6)
 	near(t, "lương chưa chia", un.Val("staff"), 0)
@@ -131,6 +132,28 @@ func TestChiPhi_buoiQuayTinhGiaJob(t *testing.T) {
 	if l := jsval.AsArray(out.Val("noPay")); len(l) != 1 || l[0] != "NS2" {
 		t.Errorf("tháng chỉ có buổi quay, CTV chưa có giá job phải báo thiếu: %v", l)
 	}
+}
+
+// Khoản phát sinh vào tháng của việc, không theo ngày ghi: việc xong tháng 11 ghi khoản tháng 12 thì vào tháng 11; việc chưa xong theo hạn;
+// buổi quay theo Ngày quay dù bấm xong tháng sau.
+func TestChiPhi_phatSinhTheoThangViec(t *testing.T) {
+	s, r := costSvc()
+	r.tasks = append(r.tasks, omap.Of("id", 7.0, "trang", "decox", "loai", typeShoot, "trang_thai", "approved",
+		"hoan_thanh_luc", "2027-01-03T03:00:00.000Z", "han", "2026-12-28"))
+	r.costs = []*omap.Map{
+		omap.Of("id", 1.0, "cong_viec_id", 4.0, "so_tien", 1e5, "ngay_tao", "2026-12-29T03:00:00.000Z"), // việc 4 (vt) xong 30/11
+		omap.Of("id", 2.0, "cong_viec_id", 6.0, "so_tien", 2e5, "ngay_tao", "2026-12-10T03:00:00.000Z"), // việc 6 (vt) chưa xong, hạn 2/1
+		omap.Of("id", 3.0, "cong_viec_id", 7.0, "so_tien", 4e5, "ngay_tao", "2027-01-03T03:00:00.000Z"), // buổi quay decox, Ngày quay 28/12
+	}
+	r.staff = nil // chỉ xét phát sinh, bỏ giá job CTV
+	nov, _, _ := report(t, s, "2026-11-01", "2026-11-30")
+	near(t, "tháng 11 vt", nov["vt"].Val("extra"), 1e5)
+	dec, _, _ := report(t, s, "2026-12-01", "2026-12-31")
+	near(t, "tháng 12 vt", dec["vt"].Val("extra"), 0)
+	near(t, "tháng 12 decox", dec["decox"].Val("extra"), 4e5)
+	jan, _, _ := report(t, s, "2027-01-01", "2027-01-31")
+	near(t, "tháng 1 vt", jan["vt"].Val("extra"), 2e5)
+	near(t, "tháng 1 decox", jan["decox"].Val("extra"), 0)
 }
 
 // Kỳ nửa tháng tính theo ngày, trừ ngày đã nghỉ; không có điểm thì vào Chưa phân bổ; thiếu lương thì báo tên.
