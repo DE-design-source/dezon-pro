@@ -18,6 +18,7 @@ import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import { kvChips_, kvOf_ } from './khuVuc.js'
+import { spPageNums_ } from '../products/list/spModel.js'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
    các trường của HS_GROUPS, phongCach[], loaiCT[], phanKhuc[], danhGia (1-5), gioiThieu}] (api.getProjData / setProjData với mã '__cty', như nccInfo) */
@@ -105,6 +106,8 @@ const SUB_LS = 'qs_ntk_sub'
 const subGet = () => { try { const v = localStorage.getItem(SUB_LS); return v === 'all' || SUBS.some(x => x[0] === v) ? v : 'all' } catch (e) { return 'all' } }
 /* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá: nút "Tạo hồ sơ", "Lấy ảnh từ dezon.vn" và lời nhắc Tạo hồ sơ ở danh sách */
 const AN_TAO_HS = true
+/* số thẻ mỗi trang ở danh sách: chia hết cho 4 / 3 / 2 cột nên hàng cuối luôn đủ thẻ */
+const NTK_PER = 24
 const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const hue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
 const ini_ = t => s_(t).replace(/^(KTS|Ks|Kts)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
@@ -127,6 +130,9 @@ export default function DesignerPage() {
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
   const [q, setQ] = useState('')
   const [kv0, setKv] = useState('')       // khoá khu vực đang lọc ('' = tất cả khu vực)
+  const [pg0, setPg] = useState(1)        // trang đang xem của lưới thẻ; đổi loại / khu vực / ô tìm thì về trang 1
+  useEffect(() => { setPg(1) }, [sub, kv0, q])
+  const gridRef = useRef(null)
   const [detail, setDetail] = useState(null)    // nhà thiết kế đang xem: {t: 'kts'|'studio', key: qbNorm_(tên)}
   const [, setStatVer] = useState(0)
   const groups = useMemo(() => projectGroups(ownProjs(projects)), [projects])
@@ -290,6 +296,13 @@ export default function DesignerPage() {
   const kvC = chips.find(c => c.k === kv0) || null
   const shown = pool.filter(o => (!kvC || kvOf_(o).some(x => x.k === kvC.k))
     && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))).sort(byRank)
+  const pages = Math.max(1, Math.ceil(shown.length / NTK_PER))
+  const pg = Math.min(pg0, pages)
+  const goPg = n => {
+    setPg(n)
+    const el = gridRef.current
+    if (el) el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
   const subLb = sub === 'all' ? 'đơn vị thiết kế' : SUBS.find(x => x[0] === sub)[1].toLowerCase()
   const oTen = sub === 'all' ? 'Kiến trúc sư / Công ty' : sub === 'kts' ? 'Kiến trúc sư' : 'Công ty'
   return (
@@ -334,9 +347,20 @@ export default function DesignerPage() {
 
       <StatFail n={nErr} />
       {shown.length ? (
-        <div className="qs-ntk-grid">
-          {shown.map(o => <NtkCard key={o.t + ':' + o.key} o={o} statOf={statOf} onOpen={openNtk} />)}
-        </div>
+        <>
+          <div className="qs-ntk-grid" ref={gridRef}>
+            {shown.slice((pg - 1) * NTK_PER, pg * NTK_PER).map((o, i) => <NtkCard key={o.t + ':' + o.key} o={o} i={i} statOf={statOf} onOpen={openNtk} />)}
+          </div>
+          {pages > 1 && (
+            <nav className="qs-ntk-pg" aria-label="Chọn trang danh sách">
+              <button type="button" className="nx pv" disabled={pg <= 1} title="Trang trước" aria-label="Trang trước" onClick={() => goPg(pg - 1)}><Icon name="chevronRight" size={20} /></button>
+              {spPageNums_(pg, pages).map((n, i) => (n === '…'
+                ? <span key={'d' + i} className="gap">…</span>
+                : <button type="button" key={n} className={n === pg ? 'on' : ''} aria-current={n === pg ? 'page' : undefined} aria-label={'Trang ' + n} onClick={() => goPg(n)}>{n}</button>))}
+              <button type="button" className="nx" disabled={pg >= pages} title="Trang sau" aria-label="Trang sau" onClick={() => goPg(pg + 1)}><Icon name="chevronRight" size={20} /></button>
+            </nav>
+          )}
+        </>
       ) : (
         <div className="qs-pg-empty">
           {nq ? 'Không có ' + subLb + ' khớp tìm kiếm' + (kvC ? ' ở khu vực ' + kvC.ten : '') + '.'
@@ -350,15 +374,16 @@ export default function DesignerPage() {
 }
 
 /* Thẻ 1 đơn vị thiết kế ở danh sách (kiểu dezon.vn): ảnh bìa = ảnh bìa các dự án đã đếm (tối đa 5, bấm chấm để đổi, không mở hồ sơ),
-   logo / ảnh đại diện tròn đè mép ảnh bìa, tên, khu vực đầu tiên (khuVuc.js), số công trình. Thẻ là div vì bên trong có nút chấm */
-function NtkCard({ o, statOf, onOpen }) {
+   logo / ảnh đại diện tròn đè mép ảnh bìa, tên, khu vực đầu tiên (khuVuc.js), số công trình. Thẻ là div vì bên trong có nút chấm.
+   idx = thứ tự trong lưới, cho hiệu ứng hiện dần (--i, designer.css) */
+function NtkCard({ o, i: idx, statOf, onOpen }) {
   const [i0, setI] = useState(0)
   const covers = o.projs.map(statOf).filter(st => st && st.cover).slice(0, 5).map(st => st.cover)
   const i = i0 < covers.length ? i0 : 0
   const kv = (kvOf_(o)[0] || {}).ten
   const open = () => onOpen(o.t, o.key)
   return (
-    <div className="qs-ntk-card" role="button" tabIndex={0} style={{ '--h': hue_(o.ten) }} title={'Xem hồ sơ ' + o.ten} onClick={open}
+    <div className="qs-ntk-card" role="button" tabIndex={0} style={{ '--h': hue_(o.ten), '--i': idx }} title={'Xem hồ sơ ' + o.ten} onClick={open}
       onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}>
       {/* khung ảnh bìa dùng chung với thẻ Danh sách dự án (.qs-pg-cover, gallery.css): nền màu theo tên, ảnh .cv, chữ viết tắt .ini */}
       <div className="qs-pg-cover bia">
