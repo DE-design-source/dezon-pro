@@ -776,6 +776,7 @@ const cuonToi_ = el => { if (el) el.scrollIntoView({ block: 'start', behavior: w
    Quyền N21 cấp 4: tabHs = phần hồ sơ (giới thiệu, nhóm thông tin, chuyên môn, quá trình làm việc, dự án đã ghi danh); tab con, lienHe, danhGia, tong như cũ */
 const DTAB_ITEM = { hs: 'tabHs', tv: 'tabTv', pj: 'tabPj', ncc: 'tabNcc', tin: 'tabTin' }
 const PJ_PER = 12   // dự án mỗi trang ở hồ sơ: chia hết cho 2 / 3 cột
+const PJ_PER_KTS = 13   // hồ sơ KTS: 1 thẻ lớn + 12 thẻ lưới (kín hàng khi 2 / 3 cột)
 const fld_ = (g, k) => g.drafts.map(x => s_(x[k])).filter(Boolean).pop() || ''   // giá trị của bản nháp mới nhất có ghi
 const loaiHinh_ = g => fld_(g, 'loaiHinh')
 const TAB_ICON = { pj: 'folder', tv: 'users', tt: 'fileText', kn: 'briefcase', gd: 'flag', ncc: 'building', tin: 'award' }
@@ -825,7 +826,8 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
   const lhs = Object.keys(lhN).sort((a, b) => lhN[b] - lhN[a] || a.localeCompare(b, 'vi'))
   const lhC = lhs.indexOf(lh) >= 0 ? lh : ''
   const pjs = lhC ? o.projs.filter(g => loaiHinh_(g) === lhC) : o.projs
-  const pages = Math.max(1, Math.ceil(pjs.length / PJ_PER))
+  const per = studio ? PJ_PER : PJ_PER_KTS
+  const pages = Math.max(1, Math.ceil(pjs.length / per))
   const pg = Math.min(pg0, pages)
   const chonLh = v => { setLh(v); setPg(1) }
   const goPg = n => { setPg(n); cuonToi_(mainRef.current) }
@@ -842,7 +844,7 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
     : kieu === 'url' ? <a href={href_(v)} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\//i, '')}</a>
       : kieu === 'tel' ? <a href={'tel:' + v.replace(/\s/g, '')}>{v}</a> : v)
   const xemThem = () => { setTab('tt'); cuonToi_(mainRef.current) }
-  const cur = pjs.slice((pg - 1) * PJ_PER, pg * PJ_PER)
+  const cur = pjs.slice((pg - 1) * per, pg * per)
   const nccCard = nccOn   // luôn giữ chỗ cạnh thẻ dự án lớn, kể cả khi chưa có nhà cung cấp
   const avatar = (
     <div className="qs-ntk-avw">

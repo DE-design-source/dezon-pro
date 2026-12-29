@@ -416,6 +416,7 @@ html[data-theme="dark"] .qs-ntk-pjk:hover .bia{box-shadow:0 14px 40px rgba(0,0,0
 }
 @container (max-width:1200px){ .qs-ntk-side{position:static;} }
 /* ---------- Hồ sơ KTS bố cục v2 (tmp/fe-design/kts-profile-v2.jpg): ảnh bìa · thẻ hồ sơ ngang · tab gạch chân + chip bên phải · thẻ dự án lớn + Mạng lưới đối tác ---------- */
+.qs-scroll:has(.qs-ntk-d.v2){background:var(--surface);}   /* hồ sơ KTS nền trắng kín vùng cuộn (như mẫu), thẻ ngăn bằng viền */
 .qs-ntk-d.v2 > .qs-pd-top{align-items:flex-start; height:0; margin-bottom:-20px; padding-left:14px; transform:translateY(12px);}
 .qs-ntk-d.v2 .qs-ntk-cv{height:360px;}
 /* nội dung rộng tối đa 1280px thật (1707 trong vùng zoom .75), căn giữa; ảnh bìa vẫn tràn hết khung */
