@@ -135,9 +135,9 @@ function QsRoot() {
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
-  /* Thanh đầu trang thiếu chỗ (cửa sổ hẹp / phóng to) thì gọn dần: 1 = siết khoảng cách, 2 = nút bên phải chỉ còn biểu tượng, 3 = tab chỉ còn biểu tượng */
+  /* Thanh đầu trang thiếu chỗ (cửa sổ hẹp / phóng to) thì gọn dần: 1 = khoảng cách vừa, 2 = siết sát, 3 = nút bên phải chỉ còn biểu tượng, 4 = tab chỉ còn biểu tượng */
   const topRef = useRef(null)
-  useFitLevel(topRef, 3, '.qs-tabs-row')
+  useFitLevel(topRef, 4, '.qs-tabs-row')
 
   const configured = apiConfigured()
   const auth = configured ? session.auth : 'unconfigured'

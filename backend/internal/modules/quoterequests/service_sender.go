@@ -253,8 +253,8 @@ func (s *Service) pickSuppliers(ctx context.Context, ids []string) ([]*omap.Map,
 	return out, nil
 }
 
-// Create: gửi các dòng lineIds của dự án projectCode cho từng nhà cung cấp trong supplierIds -> {requests}. Mỗi nhà cung cấp 1 yêu cầu, chung lô gửi và
-// chung các cột columns được thấy.
+// Create: gửi dòng bóc tách của dự án projectCode cho các nhà cung cấp (groupsIn: ai nhận dòng nào) -> {requests}. Mỗi nhà cung cấp 1 yêu cầu, chung
+// lô gửi, hạn và các cột columns được thấy; lời nhắn riêng của nhà cung cấp thay lời nhắn chung. Tất cả cùng ghi hoặc không gì.
 func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*omap.Map, error) {
 	if err := s.allowSender(ctx, a, "create"); err != nil {
 		return nil, err
@@ -266,13 +266,13 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	if code == "" {
 		return nil, apperr.BadRequest("Chưa chọn dự án")
 	}
-	lineIDs, err := listIn(body, "lineIds", "Chọn ít nhất 1 dòng để gửi báo giá", maxLines)
+	groups, lineIDs, err := groupsIn(body)
 	if err != nil {
 		return nil, err
 	}
-	supIDs, err := listIn(body, "supplierIds", "Chọn ít nhất 1 nhà cung cấp", maxSuppliers)
-	if err != nil {
-		return nil, err
+	supIDs := make([]string, len(groups))
+	for i, g := range groups {
+		supIDs[i] = g.supplierID
 	}
 	message, err := textIn(body, "message", "Lời nhắn", maxMessage)
 	if err != nil {
@@ -310,6 +310,10 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 		return nil, err
 	}
 	items = blankCols(items, hidden) // sau fillSpecs: tìm sản phẩm cần mã
+	parts := make([][]*omap.Map, len(groups))
+	for i, g := range groups {
+		parts[i] = itemsOf(items, g.lineIDs)
+	}
 	name, err := s.myName(ctx, a)
 	if err != nil {
 		return nil, err
@@ -322,18 +326,21 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	var rows []*omap.Map
 	err = s.tx(ctx, func(ctx context.Context) error {
 		rows = nil
-		for _, sup := range sups {
+		for i, sup := range sups {
+			msg := message
+			if groups[i].message != nil {
+				msg = *groups[i].message
+			}
 			r, err := s.repo.InsertRequest(ctx, omap.Of("lo_gui", batch, "ma_du_an", code, "ten_du_an", projectName, "ncc_id", sup.Val("id"),
-				"ten_ncc", jsval.Str(sup.Val("ten")), "loi_nhan", message, "han", deadline, "cot_gui", columns, "trang_thai", stSent, "nguoi_tao", jsval.Or(a.UID, nil),
+				"ten_ncc", jsval.Str(sup.Val("ten")), "loi_nhan", msg, "han", deadline, "cot_gui", columns, "trang_thai", stSent, "nguoi_tao", jsval.Or(a.UID, nil),
 				"ten_nguoi_tao", name, "ngay_tao", now, "cap_nhat", now))
 			if err != nil {
 				return err
 			}
-			its := make([]*omap.Map, len(items))
-			for i, it := range items {
-				its[i] = it.Clone().Set("yeu_cau_id", r.Val("id"))
+			for _, it := range parts[i] {
+				it.Set("yeu_cau_id", r.Val("id"))
 			}
-			if err := s.repo.InsertItems(ctx, its); err != nil {
+			if err := s.repo.InsertItems(ctx, parts[i]); err != nil {
 				return err
 			}
 			rows = append(rows, r)
@@ -343,14 +350,14 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		s.audit(ctx, a, "Gửi yêu cầu báo giá", fmt.Sprintf("%s: %d dòng cho %s", projectName, len(items), jsval.Str(r.Val("ten_ncc"))), r.Val("cong_ty_id"))
+	for i, r := range rows {
+		s.audit(ctx, a, "Gửi yêu cầu báo giá", fmt.Sprintf("%s: %d dòng cho %s", projectName, len(parts[i]), jsval.Str(r.Val("ten_ncc"))), r.Val("cong_ty_id"))
 		s.toSupplier(ctx, a, r, kindNew, "Yêu cầu báo giá mới", "gửi yêu cầu báo giá")
 	}
 	// đã gửi xong: dựng thẻ từ dữ liệu có sẵn, không đọc thêm (đọc lỗi sẽ báo hỏng và người dùng gửi lại lần nữa)
 	out := make([]any, len(rows))
 	for i, r := range rows {
-		out[i] = s.cardOut(r, counts{items: float64(len(items))}, true)
+		out[i] = s.cardOut(r, counts{items: float64(len(parts[i]))}, true)
 	}
 	return omap.Of("requests", out), nil
 }

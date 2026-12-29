@@ -28,11 +28,14 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			Summary: "Công ty nhà cung cấp đang hoạt động để chọn người nhận -> {suppliers: [{id, name, accounts}]}"},
 		{Name: "qrColumns", Method: "GET", Path: "/quote-requests/columns", Tag: tagSender,
 			Summary: "Cột chọn được khi gửi: của dòng bóc tách (group rỗng) và thông số sản phẩm (group = ngành) -> {columns: [{key, label, group}]}"},
-		{Name: "qrCreate", Method: "POST", Path: "/quote-requests", Tag: tagSender, Summary: "Gửi dòng bóc tách của 1 dự án cho các nhà cung cấp -> {requests}",
+		{Name: "qrCreate", Method: "POST", Path: "/quote-requests", Tag: tagSender, Summary: "Gửi dòng bóc tách của 1 dự án cho các nhà cung cấp, mỗi nhà cung cấp một danh sách riêng (groups) hoặc chung danh sách (lineIds + supplierIds) -> {requests}",
 			Fields: []rpc.GoField{{Name: "projectCode", In: "body", Type: "string", Required: true, Desc: "Mã dự án của công ty"},
-				{Name: "lineIds", In: "body", Type: "array", Required: true, Desc: "Mã dòng bóc tách, tối đa 1000"},
-				{Name: "supplierIds", In: "body", Type: "array", Required: true, Desc: "Mã công ty nhà cung cấp, tối đa 50"},
-				{Name: "message", In: "body", Type: "string", Desc: "Lời nhắn, tối đa 2000 ký tự"},
+				{Name: "groups", In: "body", Type: "array", Desc: "[{supplierId, lineIds, message}] dòng riêng của từng nhà cung cấp, tối đa 50 nhà cung cấp và 1000 dòng khác nhau; " +
+					"message = lời nhắn riêng, tối đa 2000 ký tự, không gửi / null = dùng message chung, \"\" = không nhắn; " +
+					"không gửi kèm lineIds, supplierIds"},
+				{Name: "lineIds", In: "body", Type: "array", Desc: "Khi không có groups: mã dòng bóc tách gửi cho mọi nhà cung cấp, tối đa 1000"},
+				{Name: "supplierIds", In: "body", Type: "array", Desc: "Khi không có groups: mã công ty nhà cung cấp, tối đa 50"},
+				{Name: "message", In: "body", Type: "string", Desc: "Lời nhắn chung, tối đa 2000 ký tự"},
 				{Name: "deadline", In: "body", Type: "string", Desc: "Hạn báo giá YYYY-MM-DD, trống = không hạn"},
 				{Name: "columns", In: "body", Type: "array", Desc: "Cột nhà cung cấp thấy ngoài tên và số lượng, tối đa 40, khoá theo GET /quote-requests/columns " +
 					"(sp.* = thông số sản phẩm, máy chủ tự đọc từ danh mục). Không gửi = image, productCode, brand, description, dimensions, unit; [] = chỉ tên và số lượng"}}},

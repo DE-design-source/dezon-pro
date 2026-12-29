@@ -178,8 +178,9 @@
 .qs-pd-hero.n5{grid-template-columns:2fr 1fr 1fr; grid-template-rows:1fr 1fr;}
 .qs-pd-hero.n5 .qs-pd-hi:first-child{grid-row:1 / 3;}
 .qs-pd-hi{position:relative; display:block; width:100%; height:100%; min-width:0; min-height:0; padding:0; border:none; background:var(--surface-alt); overflow:hidden; cursor:pointer;}
-.qs-pd-hi img{display:block; width:100%; height:100%; object-fit:cover; transition:transform .3s ease;}
-.qs-pd-hi:hover img{transform:scale(1.03);}
+.qs-pd-hi .anh{position:relative; display:block; width:100%; height:100%; object-fit:contain;}
+.qs-pd-hi .nen{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:blur(18px) brightness(.8); transform:scale(1.15); transition:transform .3s ease;}
+.qs-pd-hi:hover .nen{transform:scale(1.25);}
 .qs-pd-hi:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
 .qs-pd-hbad{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%; padding:8px; color:var(--text-muted); font-size:12px; font-weight:500; text-align:center;}
 .qs-pd-hcv{position:absolute; top:10px; left:10px; z-index:2; padding:3px 10px; border-radius:99px; background:rgba(15,23,42,.55); color:#fff; font-size:11px; font-weight:600; pointer-events:none;}
@@ -196,7 +197,7 @@ button.qs-pd-hero.empty:focus-visible{outline:2px solid var(--dash-accent); outl
 .qs-pd-hero.empty .ic{display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:var(--surface); color:var(--dash-accent);}
 .qs-pd-hero.empty b{font-size:17px; font-weight:700; color:var(--text);}
 @media (max-width:1000px){ .qs-pd-hero{height:clamp(200px, calc(32vh / var(--qs-vz, .75)), 300px);} }
-@media (prefers-reduced-motion:reduce){ .qs-pd-hi img{transition:none;} .qs-pd-hi:hover img{transform:none;} }
+@media (prefers-reduced-motion:reduce){ .qs-pd-hi .nen{transition:none;} .qs-pd-hi:hover .nen{transform:scale(1.15);} }
 .qs-pd-title{display:flex; align-items:center; flex-wrap:wrap; gap:12px;}
 .qs-pd-title h1{margin:0; font-size:28px; font-weight:700; color:var(--text);}
 .qs-pd-title .st{padding:3px 12px; border-radius:14px; background:var(--surface-alt); color:var(--text-muted); font-size:12.5px; font-weight:600;}

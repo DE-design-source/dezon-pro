@@ -3,7 +3,7 @@
 | Mục | Giá trị |
 |-----|---------|
 | Dự án | Dezon Pro (QS Pro) |
-| Phiên bản | 1.3 - 2026-12-29 (bên gửi chọn cột cho nhà cung cấp thấy, gồm cột thông số của danh mục sản phẩm; phần này chưa thử đầu-cuối) |
+| Phiên bản | 1.4 - 2026-12-29 (một lần gửi chia dòng khác nhau, kèm lời nhắn riêng, cho nhiều nhà cung cấp). Phần này đã thử trên app local; phần chọn cột của bản 1.3 chưa thử đầu-cuối |
 | Người yêu cầu | Chủ sản phẩm (roadmap [N73](../roadmap.md#n73)) |
 | Ưu tiên | Bình thường |
 | Loại | Mới |
@@ -14,9 +14,9 @@
 
 ## 1. Tóm tắt
 
-Bóc tách xong một dự án, nhân viên QS mở tab **Yêu cầu báo giá**, chọn các dòng cần hỏi giá, các cột cho nhà cung cấp thấy và một hay nhiều nhà cung cấp rồi gửi.
+Bóc tách xong một dự án, nhân viên QS mở tab **Yêu cầu báo giá**, chia các dòng cần hỏi giá cho một hay nhiều nhà cung cấp, chọn các cột họ được thấy rồi gửi một lần cho tất cả.
 Mỗi nhà cung cấp nhận một yêu cầu riêng ở trang **Báo giá** của mình, điền đơn giá và gửi lại. Bên gửi theo dõi trên bảng Kanban hoặc danh sách,
-so giá các nhà cung cấp trong cùng lần gửi rồi chọn. Nhà cung cấp không thấy giá vốn, giá bán, khách hàng, mã dự án hay nhà cung cấp khác.
+so giá các dòng gửi chung cho nhiều nhà cung cấp trong cùng lần gửi rồi chọn. Nhà cung cấp không thấy giá vốn, giá bán, khách hàng, mã dự án hay nhà cung cấp khác.
 
 ## 2. Tác nhân & quyền
 
@@ -55,14 +55,14 @@ Quyền theo thao tác, tab `guibaogia` của module `qs`. Hai bên dùng chung 
 | Bước | Ai | Hành động | Hệ thống xử lý | Kết quả người dùng thấy | Đã có / Mới |
 |------|----|-----------|----------------|--------------------------|-------------|
 | 1 | Bên gửi | Mở QS > Yêu cầu báo giá | Đọc dự án có dòng bóc tách và các yêu cầu đã gửi | Trái: "Dự án đã bóc tách". Phải: 4 cột Đã gửi, Đã báo giá, Đã chọn, Từ chối; đổi sang Danh sách được | Mới |
-| 2 | Bên gửi | Kéo thẻ dự án sang bảng, hoặc bấm "Gửi yêu cầu" | Chưa tạo gì, chỉ mở hộp gửi | Hộp gửi 3 bước | Mới |
-| 3 | Bên gửi | Bước 1: chọn theo hạng mục, theo sub (loại sản phẩm) hoặc từng dòng; có chọn tất cả, bỏ chọn hết; hạng mục và sub xếp hàng ngang phía trên bảng dòng. Nút **Cột** ở bước 1 mở dải chip ngay trên bảng để bật / tắt các cột nhà cung cấp được thấy, gồm cột thông số của danh mục (mục 8). Bước 2: chọn một hay nhiều nhà cung cấp. Bước 3: lời nhắn, hạn báo giá | Danh sách nhà cung cấp chỉ gồm công ty đang hoạt động, còn hạn, đã duyệt và có ít nhất một tài khoản đang hoạt động | Tên và số tài khoản; dòng chưa có số lượng không tick được | Mới |
-| 4 | Bên gửi | Bấm **Gửi** | Đọc lại dòng bóc tách ở máy chủ theo quyền người gửi, chụp đủ các cột cơ bản, chép thông số đã chọn từ danh mục sản phẩm, ghi lại cột đã chọn, tạo mỗi nhà cung cấp một yêu cầu (tất cả hoặc không yêu cầu nào) | Các thẻ mới ở cột Đã gửi | Mới |
+| 2 | Bên gửi | Kéo thẻ dự án sang bảng, hoặc bấm "Gửi yêu cầu" | Chưa tạo gì, chỉ mở hộp gửi | Hộp gửi 2 bước: Chia dòng cho nhà cung cấp, Lời nhắn và hạn | Mới |
+| 3 | Bên gửi | Bước 1: bấm một nhà cung cấp ở cột trái rồi tick dòng cho họ ở bên phải, lần lượt từng nhà cung cấp trong cùng một lần mở hộp; một dòng chia được cho nhiều nhà cung cấp, "Chọn giống" chép danh sách của nhà cung cấp khác, "Chưa chia" lọc dòng chưa giao cho ai, cột "Gửi cho" ghi dòng đang giao cho ai. Tick theo hạng mục, theo sub (loại sản phẩm) hoặc từng dòng; có chọn tất cả, bỏ chọn hết; hạng mục và sub xếp hàng ngang phía trên bảng dòng. Nút **Cột** ở bước 1 mở dải chip ngay trên bảng để bật / tắt các cột nhà cung cấp được thấy, gồm cột thông số của danh mục (mục 8). Bước 2: hạn báo giá và lời nhắn chung cho cả lần gửi; mỗi nhà cung cấp có ô lời nhắn riêng, có chữ thì thay lời nhắn chung | Danh sách nhà cung cấp chỉ gồm công ty đang hoạt động, còn hạn, đã duyệt và có ít nhất một tài khoản đang hoạt động | Tên và số tài khoản; dòng chưa có số lượng không tick được; chưa chọn nhà cung cấp thì chưa tick được dòng nào; nhà cung cấp chưa có dòng nào thì không được gửi | Mới |
+| 4 | Bên gửi | Bấm **Gửi** | Đọc lại dòng bóc tách ở máy chủ theo quyền người gửi, chụp đủ các cột cơ bản, chép thông số đã chọn từ danh mục sản phẩm, ghi lại cột đã chọn, tạo mỗi nhà cung cấp một yêu cầu chỉ gồm các dòng của họ (tất cả hoặc không yêu cầu nào) | Các thẻ mới ở cột Đã gửi | Mới |
 | 5 | Hệ thống | Sau khi lưu | Báo mọi tài khoản đang hoạt động của từng nhà cung cấp | Nhà cung cấp thấy chuông | Mới |
 | 6 | Nhà cung cấp | Mở app **Báo giá**, đăng nhập bằng tài khoản Dezon Pro, chọn yêu cầu | Ghi lần xem đầu tiên | Thông tin bên gửi, dự án, bảng hàng cần báo giá | Mới |
 | 7 | Nhà cung cấp | Điền đơn giá, ghi chú từng dòng, VAT, thời gian giao, hiệu lực, ghi chú chung; bấm **Lưu nháp** nếu chưa xong | Tính thành tiền, tổng ở máy chủ; trạng thái không đổi | Tiến độ số dòng đã có giá; bên gửi **chưa thấy** giá | Mới |
 | 8 | Nhà cung cấp | Bấm **Gửi báo giá** | Kiểm có ít nhất một dòng có giá; ghi giờ và người báo giá; báo người gửi yêu cầu | Trạng thái Đã báo giá; bên gửi thấy giá | Mới |
-| 9 | Bên gửi | Mở thẻ, so các nhà cung cấp cùng lần gửi | Lấy các yêu cầu cùng lần gửi | Bảng so sánh, giá thấp nhất được đánh dấu | Mới |
+| 9 | Bên gửi | Mở thẻ, so các nhà cung cấp cùng lần gửi | Lấy các yêu cầu cùng lần gửi | Bảng so sánh theo dòng gốc, đơn giá thấp nhất được đánh dấu; cách so ở BR-10 | Mới |
 | 10 | Bên gửi | Kéo thẻ sang Đã chọn (hoặc Từ chối), xác nhận | Kiểm trạng thái và phiên bản; báo nhà cung cấp | Thẻ sang cột mới | Mới |
 
 Chọn nhà cung cấp chỉ ghi nhận quyết định: **không** tự đổi giá ở Bóc tách và không tự tạo đơn mua hàng.
@@ -71,7 +71,7 @@ Chọn nhà cung cấp chỉ ghi nhận quyết định: **không** tự đổi 
 
 ```mermaid
 flowchart TD
-  A[Dự án đã bóc tách] --> B[Chọn dòng, nhà cung cấp, hạn, lời nhắn]
+  A[Dự án đã bóc tách] --> B[Chia dòng cho từng nhà cung cấp, hạn, lời nhắn]
   B --> K{Máy chủ kiểm tra}
   K -- Không đạt --> X[Báo lỗi, không tạo gì]
   K -- Đạt --> S[Mỗi nhà cung cấp 1 yêu cầu: Đã gửi]
@@ -95,6 +95,8 @@ flowchart TD
 | E3c | Nhà cung cấp hết hạn, bị khoá, chờ duyệt hoặc không có tài khoản | 400, không tạo yêu cầu nào |
 | E3d | Danh sách cột gửi có khoá lạ hoặc sai kiểu | 400 "Cột gửi cho nhà cung cấp không hợp lệ", không tạo yêu cầu nào |
 | E3e | Chọn quá 40 cột | 400 "Mỗi yêu cầu gửi tối đa 40 cột", không tạo yêu cầu nào |
+| E3f | Có nhà cung cấp trong lần gửi không có dòng nào, bị lặp, hoặc gửi `groups` kèm `lineIds` / `supplierIds` | 400, không tạo yêu cầu nào |
+| E3g | Lời nhắn chung hoặc lời nhắn riêng không phải chữ, hoặc quá 2000 ký tự | 400, không tạo yêu cầu nào |
 | E4 | Dự án của công ty khác (kể cả dự án được chia sẻ) | Từ chối |
 | E5 | Nhà cung cấp mở yêu cầu không gửi cho công ty mình | 404, như không tồn tại |
 | E6 | Gửi báo giá khi chưa dòng nào có giá | 400 |
@@ -112,6 +114,7 @@ flowchart TD
 | P6 | Bấm gửi hai lần liên tiếp | Chỉ gửi một lần |
 | P7 | Nhà cung cấp đã từ chối nhưng đổi ý | Bên gửi không mở lại được; gửi yêu cầu mới |
 | P8 | Gửi lại cùng dòng cho cùng nhà cung cấp | Không chặn: là một yêu cầu mới, thuộc lần gửi khác |
+| P8b | Các nhà cung cấp cùng lần gửi không có dòng nào chung với yêu cầu đang mở | Phần So sánh cùng lần gửi báo không có dòng chung để so sánh |
 | P9 | Bỏ hết các cột chọn được | Vẫn gửi được: nhà cung cấp chỉ thấy tên sản phẩm và số lượng |
 | P10 | Cột thông số đã chọn nhưng dòng không có sản phẩm trong danh mục người gửi xem được, hoặc nhiều sản phẩm cùng mã khác giá trị | Vẫn gửi, ô đó để trống |
 
@@ -152,7 +155,7 @@ Mọi bước chuyển khác bị từ chối (409). Lưu nháp chỉ làm đư�
 
 | Mã | Quy tắc |
 |----|---------|
-| BR-01 | Một yêu cầu = một nhà cung cấp. Gửi cùng lúc nhiều nhà cung cấp thì các yêu cầu chung một lần gửi, dùng để so sánh. |
+| BR-01 | Một yêu cầu = một nhà cung cấp. Gửi cùng lúc nhiều nhà cung cấp thì các yêu cầu chung một lần gửi, dùng để so sánh; mỗi nhà cung cấp nhận danh sách dòng riêng, một dòng gửi được cho nhiều nơi. |
 | BR-02 | Giá nháp là của riêng nhà cung cấp: trước lần gửi báo giá đầu tiên, bên gửi không nhận đơn giá, tổng hay ghi chú nào. |
 | BR-03 | Máy chủ quyết định trạng thái, quyền và phép tính. Ẩn nút ở giao diện chỉ để dễ dùng. |
 | BR-04 | Thành tiền = làm tròn(số lượng x đơn giá). Tổng = làm tròn(tạm tính x (1 + VAT / 100)). Đơn giá là số nguyên đồng, chưa gồm VAT. |
@@ -161,6 +164,8 @@ Mọi bước chuyển khác bị từ chối (409). Lưu nháp chỉ làm đư�
 | BR-07 | Không cấp quyền theo tên thương hiệu trùng nhau; yêu cầu gắn đích danh công ty nhà cung cấp. |
 | BR-08 | Bên gửi chọn cột cho nhà cung cấp thấy, áp chung cho mọi dòng và mọi nhà cung cấp trong lần gửi. Cột không chọn bị bỏ trống ngay ở máy chủ, không chỉ ẩn ở giao diện. Bên gửi vẫn thấy đủ. Gửi rồi thì không đổi cột được, muốn đổi thì gửi yêu cầu mới. |
 | BR-09 | Giá trị cột thông số do máy chủ đọc từ danh mục sản phẩm người gửi được xem lúc gửi, không nhận từ trình duyệt; sửa danh mục sau đó không đổi yêu cầu đã gửi. Tối đa 40 cột mỗi yêu cầu, không tính Sản phẩm và Số lượng. |
+| BR-10 | So sánh cùng lần gửi khớp theo mã dòng bóc tách: dòng của yêu cầu đang mở trước, rồi dòng chỉ có ở nhà cung cấp khác. "Không gửi" là nhà cung cấp không được hỏi dòng đó, "—" là chưa có giá. Đơn giá thấp nhất chỉ xét khi từ 2 nhà cung cấp có giá ở dòng đó. Tổng thấp nhất chỉ xét giữa các nhà cung cấp nhận đúng cùng danh sách dòng với yêu cầu đang mở và báo đủ; khác danh sách thì ghi "Khác danh sách dòng". Yêu cầu có dòng hoặc giá bị ẩn với người xem thì không có tổng, không được xét. Yêu cầu đã từ chối không xét. |
+| BR-11 | Lời nhắn theo từng nhà cung cấp: `groups[].message` có gửi (kể cả chuỗi rỗng) thì thay lời nhắn chung; không gửi hoặc null thì dùng `message` chung. Ở hộp gửi, ô riêng để trống = dùng lời nhắn chung. Nhà cung cấp chỉ thấy lời nhắn gửi cho mình |
 
 ### Cột gửi cho nhà cung cấp
 
@@ -221,9 +226,10 @@ Không có realtime, không gửi email / Zalo. Thông báo trong ứng dụng (
 | Công ty gửi, người gửi, giờ gửi | Có | Hệ thống tự ghi |
 | Dự án (mã, tên) | Có | Bản chụp lúc gửi |
 | Nhà cung cấp nhận | Có | Công ty loại nhà cung cấp, khác công ty gửi |
-| Dòng hàng | Ít nhất 1 | Bản chụp lúc gửi, đủ mọi cột ở mục 8, giữ thứ tự |
+| Dòng hàng | Ít nhất 1 cho mỗi nhà cung cấp | Bản chụp lúc gửi, đủ mọi cột ở mục 8, giữ thứ tự |
 | Cột nhà cung cấp thấy | Không | Khoá ở mục 8; không gửi thì dùng các cột bật sẵn, danh sách rỗng là chỉ tên và số lượng |
-| Lời nhắn, hạn báo giá | Không | Hạn là ngày |
+| Hạn báo giá, lời nhắn chung | Không | Hạn là ngày; dùng chung cho cả lần gửi |
+| Lời nhắn riêng từng nhà cung cấp | Không | Trống = dùng lời nhắn chung (BR-11) |
 | Đơn giá, ghi chú từng dòng | Ít nhất 1 đơn giá khi gửi | Số nguyên đồng, từ 0 |
 | VAT | Không | 0 đến 100 % |
 | Thời gian giao, hiệu lực báo giá, ghi chú chung | Không | Hiệu lực là ngày |
@@ -263,6 +269,9 @@ Không có realtime, không gửi email / Zalo. Thông báo trong ứng dụng (
 - **AC-14**: Cho lần gửi có khoá cột lạ / Khi gửi / Thì 400, không có yêu cầu nào được tạo.
 - **AC-15**: Cho yêu cầu chọn cột thông số Kiểu lắp đặt / Khi nhà cung cấp mở yêu cầu / Thì giá trị đúng như danh mục sản phẩm, và phản hồi API không có thông số nào khác.
 - **AC-16**: Cho lần gửi có cột `sp.gia_ban_le`, `sp.ck_dai_ly_pct` hoặc `sp.nha_cung_cap`, hoặc hơn 40 cột / Khi gửi / Thì 400, không có yêu cầu nào được tạo.
+- **AC-17**: Cho dòng 1, 2 chia cho nhà cung cấp A và dòng 2, 3 chia cho nhà cung cấp B / Khi gửi một lần / Thì có 2 yêu cầu cùng lần gửi, mỗi nhà cung cấp chỉ thấy dòng của mình; phản hồi API phía nhà cung cấp không có mã dòng gốc.
+- **AC-18**: Cho hai yêu cầu ở AC-17 đã báo giá / Khi mở So sánh cùng lần gửi từ A / Thì chỉ dòng 2 đánh dấu đơn giá thấp nhất, ô không được hỏi ghi "Không gửi", tổng của B ghi "Khác danh sách dòng" và không tổng nào được đánh dấu thấp nhất.
+- **AC-19**: Cho lời nhắn chung và lời nhắn riêng cho A, B để trống / Khi gửi một lần / Thì A chỉ thấy lời nhắn riêng, B chỉ thấy lời nhắn chung, không bên nào thấy lời của bên kia.
 
 ## 13. Ảnh hưởng tới phần có sẵn
 
@@ -296,8 +305,8 @@ Không có realtime, không gửi email / Zalo. Thông báo trong ứng dụng (
 | Gửi | `GET /api/v1/quote-requests` | Danh sách, mới nhất trước |
 | Gửi | `GET /api/v1/quote-requests/suppliers` | Nhà cung cấp gửi được: mã, tên, số tài khoản |
 | Gửi | `GET /api/v1/quote-requests/columns` | Danh mục cột chọn được: `{key, label, group}` |
-| Gửi | `POST /api/v1/quote-requests` | `{projectCode, lineIds, supplierIds, message, deadline, columns?}`, một Tx |
-| Gửi | `GET /api/v1/quote-requests/:id` | Chi tiết + dòng hàng (kèm `specs`) + `columns` + `specColumns` |
+| Gửi | `POST /api/v1/quote-requests` | `{projectCode, groups: [{supplierId, lineIds, message?}], message, deadline, columns?}`, một Tx; dạng cũ `{lineIds, supplierIds}` thay cho `groups` vẫn chạy |
+| Gửi | `GET /api/v1/quote-requests/:id` | Chi tiết + dòng hàng (kèm `specs`, `lineId` chỉ bên gửi có) + `columns` + `specColumns` |
 | Gửi | `PATCH /api/v1/quote-requests/:id` | `{version, status?, reason?, deadline?, message?}` |
 | Gửi | `DELETE /api/v1/quote-requests/:id?version=N` | Xoá |
 | Nhà cung cấp | `GET /api/v1/supplier-quotes`, `GET /api/v1/supplier-quotes/:id` | Danh sách, chi tiết (kèm `columns`, `specColumns`, `specs` từng dòng) |

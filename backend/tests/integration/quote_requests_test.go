@@ -478,3 +478,91 @@ func TestYeuCauBaoGiaCotThongSo_DB(t *testing.T) {
 		t.Errorf("không chọn cột thông số: %s", got)
 	}
 }
+
+// Một lần gửi, mỗi nhà cung cấp một danh sách: chung lô, mỗi bên chỉ nhận dòng của mình; một phần sai thì không ghi gì.
+func TestYeuCauBaoGiaChiaDong_DB(t *testing.T) {
+	e, x, y, sfx := newQrEnv(t)
+	code, lines := qrProject(e, e.a, "ZZQR-"+sfx)
+	_, linesB := qrProject(e, e.b, "ZZQR-B-"+sfx)
+	body := func(second string, secondLines ...string) string {
+		return fmt.Sprintf(`{"projectCode":%q,"groups":[{"supplierId":%q,"lineIds":["%s"]},{"supplierId":%q,"lineIds":["%s"]}],"columns":["brand"]}`,
+			code, x, strings.Join([]string{lines[1], lines[0]}, `","`), second, strings.Join(secondLines, `","`))
+	}
+	const state = `select (select count(*) from quote_requests) || ':' || (select count(*) from quote_request_items)`
+	e.refuse("POST", "/quote-requests", body(y, lines[1]), state, map[string]int{"a_xem": 403, "a_khong": 403, "x_bao": 403, "b_gui": 404, "": 401})
+	for _, bad := range []string{body(x, lines[1]), body(e.b, lines[1]), body(y, linesB[0]), body(y),
+		strings.TrimSuffix(body(y, lines[1]), "}") + `,"supplierIds":["` + y + `"]}`} {
+		e.refuse("POST", "/quote-requests", bad, state, map[string]int{"a_gui": 400})
+	}
+
+	r := e.must("POST", "/quote-requests", "a_gui", body(y, lines[1]))
+	ids := qrIDs(r)
+	if len(ids) != 2 {
+		t.Fatalf("yêu cầu: %v", ids)
+	}
+	for i, want := range []float64{2, 1} {
+		if got := jsval.Get(jsval.AsArray(r.Val("requests"))[i], "itemCount"); got != want {
+			t.Errorf("số dòng của yêu cầu %d: %v, muốn %v", i, got, want)
+		}
+	}
+	if got := e.one(`select count(distinct batch_id)::text from quote_requests where id = any($1::bigint[])`, "{"+strings.Join(ids, ",")+"}"); got != "1" {
+		t.Errorf("số lô: %s", got)
+	}
+	const stored = `select string_agg(sort_no || '/' || line_id, ' ' order by sort_no) from quote_request_items where quote_request_id = $1`
+	if gx, gy := e.one(stored, ids[0]), e.one(stored, ids[1]); gx != "1/"+lines[0]+" 2/"+lines[1] || gy != "1/"+lines[1] {
+		t.Errorf("dòng lưu: X %s, Y %s", gx, gy)
+	}
+	_, _, sent := e.call("GET", "/quote-requests/"+ids[1], "a_gui", "")
+	if !strings.Contains(sent, `"lineId":`) {
+		t.Errorf("bên gửi thiếu lineId: %s", sent)
+	}
+	_, _, got := e.call("GET", "/supplier-quotes/"+ids[1], "y_bao", "")
+	if !strings.Contains(got, "ZZ Lavabo") || strings.Contains(got, "ZZ Bồn cầu") || strings.Contains(got, "lineId") {
+		t.Errorf("Y nhận: %s", got)
+	}
+	e.refuse("GET", "/supplier-quotes/"+ids[0], "", state, map[string]int{"y_bao": 404})
+}
+
+// Lời nhắn riêng của từng nhà cung cấp trong một lần gửi; lời sai thì không ghi gì.
+func TestYeuCauBaoGiaLoiNhanRieng_DB(t *testing.T) {
+	e, x, y, sfx := newQrEnv(t)
+	code, lines := qrProject(e, e.a, "ZZQR-"+sfx)
+	body := func(msgX, msgY string) string {
+		return fmt.Sprintf(`{"projectCode":%q,"groups":[{"supplierId":%q,"lineIds":["%s"]%s},{"supplierId":%q,"lineIds":["%s"]%s}],"message":"ZZ lời chung"}`,
+			code, x, lines[0], msgX, y, lines[1], msgY)
+	}
+	const state = `select (select count(*) from quote_requests) || ':' || (select count(*) from quote_request_items)`
+	for _, bad := range []string{`,"message":5`, `,"message":"` + strings.Repeat("a", 2001) + `"`} {
+		e.refuse("POST", "/quote-requests", body(`,"message":"ZZ lời X"`, bad), state, map[string]int{"a_gui": 400})
+	}
+	for _, c := range []struct{ msgX, msgY, wantX, wantY string }{
+		{`,"message":"ZZ lời X"`, `,"message":"ZZ lời Y"`, "ZZ lời X", "ZZ lời Y"},
+		{`,"message":"ZZ lời X"`, ``, "ZZ lời X", "ZZ lời chung"},
+		{`,"message":""`, `,"message":null`, "", "ZZ lời chung"},
+	} {
+		ids := qrIDs(e.must("POST", "/quote-requests", "a_gui", body(c.msgX, c.msgY)))
+		if len(ids) != 2 {
+			t.Fatalf("yêu cầu: %v", ids)
+		}
+		for i, want := range []string{c.wantX, c.wantY} {
+			tok, other := []string{"x_bao", "y_bao"}[i], []string{"ZZ lời Y", "ZZ lời X"}[i]
+			if got := e.must("GET", "/supplier-quotes/"+ids[i], tok, "").Val("message"); got != want {
+				t.Errorf("%s nhận %q, muốn %q", tok, got, want)
+			}
+			if got := e.must("GET", "/quote-requests/"+ids[i], "a_gui", "").Val("message"); got != want {
+				t.Errorf("bên gửi thấy %q, muốn %q", got, want)
+			}
+			if _, _, raw := e.call("GET", "/supplier-quotes", tok, ""); strings.Contains(raw, other) {
+				t.Errorf("%s thấy lời nhắn của bên kia: %s", tok, raw)
+			}
+		}
+	}
+}
+
+// Ghi hỏng ở nhà cung cấp thứ hai (PostgreSQL không nhận ký tự NUL) thì yêu cầu của nhà cung cấp thứ nhất cũng không còn.
+func TestYeuCauBaoGiaGhiHongGiuaChung_DB(t *testing.T) {
+	e, x, y, sfx := newQrEnv(t)
+	code, lines := qrProject(e, e.a, "ZZQR-"+sfx)
+	body := fmt.Sprintf(`{"projectCode":%q,"groups":[{"supplierId":%q,"lineIds":["%s"]},{"supplierId":%q,"lineIds":["%s"],"message":"ZZ a\u0000b"}]}`, code, x, lines[0], y, lines[1])
+	e.refuse("POST", "/quote-requests", body, `select (select count(*) from quote_requests) || ':' || (select count(*) from quote_request_items)`, map[string]int{"a_gui": 500})
+}

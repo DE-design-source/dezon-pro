@@ -43,7 +43,7 @@ export default function QuotePage() {
   const [reload, setReload] = useState(0)   // tăng = nạp lại yêu cầu đang mở từ đầu
   const [view, setView] = useState({ status: '', q: '' })
   const topRef = useRef(null)
-  useFitLevel(topRef, 3, '.qs-tabs-row')
+  useFitLevel(topRef, 4, '.qs-tabs-row')
 
   /* Đang nhập dở: hỏi trước khi rời yêu cầu đang mở */
   const dirty = useRef(false)

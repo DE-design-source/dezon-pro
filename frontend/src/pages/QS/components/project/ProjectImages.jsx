@@ -16,7 +16,7 @@ const anhOf_ = (url, phong) => (phong ? { url, phong } : url)
 const KHAC = 'Chưa phân phòng'
 const PHONG_GOI_Y = ['Phòng khách', 'Phòng bếp', 'Phòng ăn', 'Phòng ngủ', 'Phòng tắm', 'Phòng làm việc', 'Sảnh', 'Cầu thang', 'Ngoại thất']
 
-/* 1 ô ảnh của lưới: ảnh lỗi (file không còn trên máy chủ) -> ô báo "Không tải được ảnh" thay cho biểu tượng ảnh vỡ */
+/* 1 ô ảnh của lưới: hiện trọn ảnh, phần thừa của ô lấp bằng chính ảnh đó làm mờ; ảnh lỗi (file không còn trên máy chủ) -> ô báo "Không tải được ảnh" thay cho biểu tượng ảnh vỡ */
 function HeroTile({ src, idx, more, onView, onAll }) {
   const [bad, setBad] = useState(false)
   useEffect(() => { setBad(false) }, [src])
@@ -24,7 +24,10 @@ function HeroTile({ src, idx, more, onView, onAll }) {
     <button type="button" className="qs-pd-hi" onClick={more ? onAll : () => onView(src)}
       title={more ? 'Xem tất cả ảnh' : 'Xem ảnh ' + (idx + 1) + ' cỡ lớn'}>
       {bad ? <span className="qs-pd-hbad"><Icon name="alert" size={18} /><span>Không tải được ảnh</span></span>
-        : <img src={src} alt={'Ảnh dự án ' + (idx + 1)} loading={idx ? 'lazy' : 'eager'} onError={() => setBad(true)} />}
+        : <>
+          <img className="nen" src={src} alt="" aria-hidden="true" loading={idx ? 'lazy' : 'eager'} />
+          <img className="anh" src={src} alt={'Ảnh dự án ' + (idx + 1)} loading={idx ? 'lazy' : 'eager'} onError={() => setBad(true)} />
+        </>}
       {idx === 0 && <span className="qs-pd-hcv">Ảnh bìa</span>}
       {more > 0 && <span className="more">+{more} ảnh</span>}
     </button>

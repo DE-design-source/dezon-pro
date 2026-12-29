@@ -276,7 +276,7 @@ func (s *Service) cardOut(r *omap.Map, c counts, noPrice bool) *omap.Map {
 		"late", s.isLate(r), "version", r.Val("phien_ban"))
 }
 
-// detailOut: chi tiết của bên gửi. noPrice = ẩn mọi giá; noTotal = chỉ ẩn tổng (có dòng bị ẩn hoặc bị ẩn giá).
+// detailOut: chi tiết của bên gửi; lineId của dòng hàng là mã dòng bóc tách, chỉ bên gửi có. noPrice = ẩn mọi giá; noTotal = chỉ ẩn tổng (có dòng bị ẩn hoặc bị ẩn giá).
 func (s *Service) detailOut(r *omap.Map, items []*omap.Map, noPrice, noTotal bool) *omap.Map {
 	draft := draftHidden(r)
 	o := s.cardOut(r, countItems(items)[jsval.Str(r.Val("id"))], noPrice || noTotal)
@@ -299,7 +299,7 @@ func (s *Service) detailOut(r *omap.Map, items []*omap.Map, noPrice, noTotal boo
 		}
 		x := omap.Of("id", it.Val("id"), "categoryCode", jsval.Str(it.Val("hang_muc")))
 		goodsOut(x, it, specs)
-		list[i] = x.Set("unitPrice", price).Set("amount", amount).Set("supplierNote", note)
+		list[i] = x.Set("unitPrice", price).Set("amount", amount).Set("supplierNote", note).Set("lineId", it.Val("dong_id"))
 	}
 	return o.Set("items", list).Set("columns", columns).Set("specColumns", specColumnsOut(specs))
 }

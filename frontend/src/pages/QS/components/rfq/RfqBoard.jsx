@@ -52,7 +52,9 @@ export default function RfqBoard({ cards, statusF, canPrice, canEdit, drag, onDr
   )
 }
 
+/* Thẻ Từ chối: lý do chiếm chỗ dòng giá (2 dòng chữ), giá đã báo nếu có thì thay chỗ hạn trả lời để mọi thẻ cao bằng nhau */
 function RfqCard({ c, canPrice, canDrag, dragging, onDragStart, onDragEnd, onOpen }) {
+  const off = c.status === 'rejected', price = canPrice && c.total != null, vat = Number(c.vatPct) ? 'gồm VAT' : 'chưa có VAT'
   const why = (bySupplier(c) ? 'Nhà cung cấp từ chối' : 'Bên mình đóng') + (c.closeReason ? ': ' + c.closeReason : '')
   return (
     <article className={'qsrq-card qsrq-req' + (dragging ? ' dragging' : '')} role="button" tabIndex={0} draggable={canDrag}
@@ -63,11 +65,12 @@ function RfqCard({ c, canPrice, canDrag, dragging, onDragStart, onDragEnd, onOpe
       <span className="qsrq-pj" title={c.projectName + ' (' + c.projectCode + ')'}><Icon name="folder" size={14} />{c.projectName || c.projectCode}</span>
       <div className="qsrq-meta">
         <span><Icon name="layers" size={14} />{c.itemCount} dòng</span>
-        <span className={c.late ? 'late' : ''}><Icon name="clock" size={14} />{c.deadline ? 'Hạn ' + fmtDate(c.deadline) : 'Không đặt hạn'}</span>
+        {off && price ? <span className="gia" title={'Giá đã báo, ' + vat}>{vnd(c.total)}</span>
+          : <span className={c.late ? 'late' : ''}><Icon name="clock" size={14} />{c.deadline ? 'Hạn ' + fmtDate(c.deadline) : 'Không đặt hạn'}</span>}
       </div>
       <div className="qsrq-mid">
-        {canPrice && c.total != null && <div className="qsrq-total">{vnd(c.total)}<small>{Number(c.vatPct) ? 'gồm VAT' : 'chưa có VAT'}</small></div>}
-        {c.status === 'rejected' && <p className="qsrq-why" title={why}>{why}</p>}
+        {!off && price && <div className="qsrq-total">{vnd(c.total)}<small>{vat}</small></div>}
+        {off && <p className="qsrq-why" title={why}>{why}</p>}
       </div>
       <div className="qsrq-foot">
         <RfqTags c={c} />

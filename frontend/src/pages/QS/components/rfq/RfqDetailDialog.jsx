@@ -49,6 +49,7 @@ function sentNames(all) {
 }
 
 /* Chi tiết một yêu cầu báo giá: thông tin gửi / trả lời, bảng dòng kèm giá nhà cung cấp báo, so sánh các nhà cung cấp cùng lần gửi.
+   Mỗi nhà cung cấp có thể nhận dòng khác nhau; có dòng chung để so hay không thì RfqCompare tự báo.
    Người có quyền sửa đổi được hạn và lời nhắn khi yêu cầu chưa đóng.
    Props: id, rows (mọi thẻ đang có), canPrice, canEdit, canDelete, onClose(), onOpen(id), onMove(card, trạng thái) -> Promise<card | null>,
           onDelete(card) -> Promise<bool>, onSaved(card), onStale() */
@@ -177,7 +178,7 @@ export default function RfqDetailDialog({ id, rows, canPrice, canEdit, canDelete
                 {canCompare && (
                   <div className="qsrq-seg" role="group" aria-label="Nội dung chi tiết">
                     <button type="button" className={tab === 'items' ? 'on' : ''} aria-pressed={tab === 'items'} onClick={() => setTab('items')}>Bảng báo giá</button>
-                    <button type="button" className={tab === 'cmp' ? 'on' : ''} aria-pressed={tab === 'cmp'} onClick={() => setTab('cmp')}>So sánh {batch.length} nhà cung cấp</button>
+                    <button type="button" className={tab === 'cmp' ? 'on' : ''} aria-pressed={tab === 'cmp'} onClick={() => setTab('cmp')}>So sánh cùng lần gửi</button>
                   </div>
                 )}
                 {canCompare && tab === 'cmp' ? <RfqCompare list={batch} current={d.id} onOpen={openOther} onStale={onStale} /> : (
