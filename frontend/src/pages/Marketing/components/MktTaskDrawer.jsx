@@ -154,18 +154,17 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
   return (
     <>
     <aside className="mk-dr on" aria-label="Chi tiết task">
-      <div className="mk-row">
-        <span className="mk-small mk-muted">{TEAMN[page.team] ? `${TEAMN[page.team]} · ` : ''}T{task.id}</span>
-        <span className="mk-sp" />
+      <div className="mk-row mk-dr-head">
+        <input
+          className="mk-ti" type="text" aria-label="Tên task" maxLength={300} readOnly={!head} value={edit.val('title')}
+          onChange={e => edit.type('title', e.target.value)} onBlur={() => edit.commit('title')}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
+        />
         {head && <button type="button" className="mk-btn sm bad" onClick={() => onAskDelete(task)}>Xóa task</button>}
         <button type="button" className="mk-btn sm" onClick={onClose}>Đóng</button>
       </div>
+      <div className="mk-small mk-muted mk-dr-sub">{TEAMN[page.team] ? `${TEAMN[page.team]} · ` : ''}T{task.id}</div>
       {asking && <AskClose asking={asking} onKeep={onKeep} onDrop={onDrop} />}
-      <input
-        className="mk-ti" type="text" aria-label="Tên task" maxLength={300} readOnly={!head} value={edit.val('title')}
-        onChange={e => edit.type('title', e.target.value)} onBlur={() => edit.commit('title')}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
-      />
       {edit.err && (
         <div className="mk-row mk-small" role="alert">
           <span className="mk-late">{edit.err}</span>

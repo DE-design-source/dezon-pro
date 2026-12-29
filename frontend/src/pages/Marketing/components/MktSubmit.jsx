@@ -210,10 +210,13 @@ export default function MktSubmit({ detail, onAct, onDirty }) {
   const subs = detail.submissions
   const [dirty, setDirty] = useState(false)
   const report = v => { setDirty(v); onDirty(v) }
-  if (!subs.length && !detail.canSubmit && !dirty) return null
+  const none = !subs.length && !detail.canSubmit && !dirty
+  // Chờ duyệt luôn có khối để Head xem sản phẩm, kể cả khi chưa có bản nộp (kéo thẻ, bấm bước, nhập từ Lark)
+  if (none && detail.status !== 'review') return null
   return (
     <div className="mk-box mk-prod">
       <h3>Sản phẩm gửi duyệt{subs.length ? ` · ${subs.length} bản` : ''}</h3>
+      {none && <p className="mk-small mk-muted" style={{ margin: 0 }}>Chưa có sản phẩm nộp.</p>}
       <Draft detail={detail} hasCap={['post', 'video'].includes(detail.type)} onAct={onAct} onDirty={report} />
       {subs.slice().reverse().map((v, i) => (
         <div key={v.version} className={`mk-ver${i === 0 ? ' cur' : ''}`}>

@@ -792,7 +792,8 @@ html[data-theme="dark"] .mk-page {
   padding-right: 4px;
 }
 
-.mk-dr-col > * {
+/* .mk-dr đứng trước: thắng lề 12px của .mk-box, .mk-meta khai ở dưới; khoảng cách giữa các khối chỉ còn gap */
+.mk-dr .mk-dr-col > * {
   margin: 0;
   flex-shrink: 0;
 }
@@ -891,6 +892,36 @@ html[data-theme="dark"] .mk-page {
 .mk-dr .mk-ti:read-only {
   border-color: transparent;
   background: transparent;
+}
+
+/* Tên task ở hàng trên cùng với nút Xóa / Đóng, dòng team · mã việc ngay dưới */
+.mk-dr .mk-dr-head {
+  flex-wrap: nowrap;
+}
+
+.mk-dr .mk-dr-head .mk-ti {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  margin-top: 0;
+}
+
+.mk-dr .mk-dr-sub {
+  margin-top: 2px;
+}
+
+@media (max-width: 900px) {
+  .mk-dr .mk-dr-head {
+    flex-wrap: wrap;
+  }
+
+  .mk-dr .mk-dr-head .mk-ti {
+    flex-basis: 100%;
+  }
+
+  .mk-dr .mk-dr-head .mk-ti + .mk-btn {
+    margin-left: auto;
+  }
 }
 
 .mk-meta {
