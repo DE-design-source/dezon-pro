@@ -28,6 +28,12 @@ func workable(status any) bool {
 	return false
 }
 
+// submittable: nộp bản mới được khi việc đang làm, hoặc đang Chờ duyệt mà chưa có bản nộp nào (kéo thẻ / bấm bước sang Chờ duyệt,
+// việc nhập từ Lark): nộp bản đầu để Head có sản phẩm mà duyệt, việc vẫn ở Chờ duyệt.
+func submittable(status any, subs int) bool {
+	return workable(status) || (jsval.Str(status) == "review" && subs == 0)
+}
+
 // isMember: uid (tài khoản, hoặc "s:<mã nhân sự>" của người không có tài khoản) là người làm hoặc người viết content của việc.
 func isMember(people []*omap.Map, uid string) bool {
 	for _, p := range people {
@@ -124,7 +130,7 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	able := workable(row.Val("trang_thai"))
 	member := isMember(people, jsval.Str(a.UID))
 	submit := false
-	if able {
+	if submittable(row.Val("trang_thai"), len(subs)) {
 		if submit, err = s.maySubmit(ctx, a, people); err != nil {
 			return nil, err
 		}

@@ -143,7 +143,7 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 		if err != nil {
 			return err
 		}
-		if !workable(task.Val("trang_thai")) || float64(len(subs)) != in.last {
+		if !submittable(task.Val("trang_thai"), len(subs)) || float64(len(subs)) != in.last {
 			return errStale
 		}
 		name, err := s.myName(ctx, a)

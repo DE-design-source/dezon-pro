@@ -26,7 +26,7 @@ func TestGiaoViecCtv(t *testing.T) {
 	my, mctx := as(uidMy, "my", "staff", "c1")
 
 	m, err := s.Members(ctx, head)
-	if got := str(t, m.Val("ctvs")); err != nil || got != `[{"id":"s:11","name":"Hoàng"},{"id":"s:12","name":"Hoàng"}]` {
+	if got := str(t, m.Val("ctvs")); err != nil || got != `[{"id":"s:11","name":"Hoàng","team":"ALL"},{"id":"s:12","name":"Hoàng","team":"ALL"}]` {
 		t.Fatalf("ctvs: %s %v", got, err)
 	}
 	for _, id := range []string{"s:13", "s:14", "s:99", "s:0", "s:x"} { // đã nghỉ, không phải CTV, không có trong công ty

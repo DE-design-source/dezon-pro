@@ -1,6 +1,6 @@
 /* Các khối của ngăn chi tiết task: duyệt / trả lại, đã đăng, kết quả bài, trao đổi, chi phí phát sinh, lịch sử.
    Máy chủ chưa có số reach và tương tác: hiện "—". */
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { safeUrl_ } from '../../QS/lib/format'
 import { dm, fmt, hm } from '../lib/mktEngine'
 import { avatarOf, bd, splitMentions, starsOf } from '../lib/taskModel'
@@ -87,6 +87,18 @@ function Comment({ c }) {
 export function ChatBox({ comments, people, text, setText, hint, inputRef, busy, err, onSend }) {
   const [atQ, setAtQ] = useState(null)
   const [atIdx, setAtIdx] = useState(0)
+  const listRef = useRef(null)
+  const stick = useRef(true)   // đang xem tới cuối: có tin mới thì cuộn theo; đang kéo lên đọc tin cũ thì giữ chỗ
+  const count = comments ? comments.length : -1
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [count])
+  const onScroll = e => {
+    const el = e.currentTarget
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+  }
+  const send = () => { stick.current = true; onSend() }
   const atList = atQ ? people.filter(s => bd(s.name).includes(bd(atQ.q))).slice(0, 8) : []
   const readAt = (v, caret) => {
     const hit = /(^|\s)@([^\s@]{0,20})$/.exec(v.slice(0, caret))
@@ -107,10 +119,12 @@ export function ChatBox({ comments, people, text, setText, hint, inputRef, busy,
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAtQ(null) }
   }
   return (
-    <div className="mk-box">
+    <div className="mk-box mk-chat">
       <h3>Trao đổi</h3>
-      {comments && comments.map(c => <Comment key={c.id} c={c} />)}
-      {comments && !comments.length && <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>}
+      <div ref={listRef} className="mk-chat-list" onScroll={onScroll}>
+        {comments && comments.map(c => <Comment key={c.id} c={c} />)}
+        {comments && !comments.length && <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>}
+      </div>
       <div className="mk-row">
         <div className="mk-cmw">
           <textarea
@@ -135,7 +149,7 @@ export function ChatBox({ comments, people, text, setText, hint, inputRef, busy,
             </div>
           )}
         </div>
-        <button type="button" className="mk-btn pri" disabled={busy || !comments} onClick={onSend}>Gửi</button>
+        <button type="button" className="mk-btn pri" disabled={busy || !comments} onClick={send}>Gửi</button>
       </div>
       {err && <div className="mk-small mk-late" role="alert">{err}</div>}
     </div>
@@ -193,12 +207,14 @@ export function HistoryBox({ history }) {
   return (
     <details className="mk-box">
       <summary><b>Lịch sử hoạt động</b></summary>
-      {(history || []).map((l, i) => (
-        <div key={history.length - i} className="mk-small" style={{ marginTop: 6, overflowWrap: 'anywhere' }}>
-          {dm(+new Date(l.at))} {hm(l.at)} · <b>{l.by.name}</b> {l.text}
-        </div>
-      ))}
-      {history && !history.length && <p className="mk-small mk-muted" style={{ margin: '6px 0 0' }}>Chưa có lịch sử.</p>}
+      <div className="mk-hist">
+        {(history || []).map((l, i) => (
+          <div key={history.length - i} className="mk-small" style={{ marginTop: 6, overflowWrap: 'anywhere' }}>
+            {dm(+new Date(l.at))} {hm(l.at)} · <b>{l.by.name}</b> {l.text}
+          </div>
+        ))}
+        {history && !history.length && <p className="mk-small mk-muted" style={{ margin: '6px 0 0' }}>Chưa có lịch sử.</p>}
+      </div>
     </details>
   )
 }

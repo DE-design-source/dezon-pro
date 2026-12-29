@@ -39,6 +39,8 @@ Việc vận hành, chưa phải thiếu code:
 - Chuông thông báo (được giao, nộp, duyệt, trả lại, xong content), bấm vào mở đúng việc.
 - Trao đổi và gọi @tên, xoá / hoàn tác trong 10 giây, lịch sử hoạt động, thêm page và loại việc riêng của từng công ty.
 - Chi phí phát sinh trong việc: người của việc, người giao việc hoặc Head ghi, không cần duyệt.
+- Ô Người thực hiện (popup việc, hộp Tạo task) hiện người cùng team với page và team ALL trước, người team khác sau nút "+ N người team khác" (hộp Tạo task: nhóm "Người team khác"); page Dezon hiện tất cả (2026-12-29).
+- Việc Chờ duyệt mà chưa có bản nộp (kéo thẻ, bấm bước, nhập từ Lark) vẫn hiện ô Sản phẩm gửi duyệt để nộp bản đầu, việc giữ Chờ duyệt (2026-12-29).
 - Loại việc Buổi quay: giờ quay, địa điểm, thiết bị mang theo (thiết bị đánh dấu dùng khi quay ở Nhân sự & thiết lập); đi qua Sắp quay, Đang quay, Đã quay xong; người của việc, người giao hoặc Head hủy (có lý do) và khôi phục lịch quay. Nộp video được như việc khác: sang Chờ duyệt, Head duyệt có chấm sao (sang Đã quay xong) hoặc trả lại (Cần sửa); đã nộp thì không bấm Đã quay xong (2026-12-29). Không đăng bài. Hiện trong danh sách và bảng của tab Nhiệm vụ.
 
 **Còn thiếu**

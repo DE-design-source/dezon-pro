@@ -5,6 +5,7 @@ import DatePicker from '../../../components/ui/DatePicker'
 import { TEAMN, addD, codeOf, dm, hm, todayDate, ymd } from '../lib/mktEngine'
 import { addMktPage, createMktTask, listMktMembers } from '../api'
 import { isAbort } from '../../QS/api/http'
+import { fitsPage } from '../lib/taskModel'
 
 const blank = pages => ({
   title: '', page: pages[0]?.id || '', type: 'post', who: '', deadline: ymd(addD(todayDate(), 2)), pubD: ymd(addD(todayDate(), 3)), pubT: '19:30', shootT: '09:00', place: '', desc: '',
@@ -41,8 +42,12 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
     return () => ctl.abort()
   }, [])
 
-  const who = f.who || people.list[0]?.id || ''
   const page = f.page || pages[0]?.id || ''   // hộp mở lúc công ty chưa có page, sau đó người khác thêm
+  // người cùng team với page lên trước, người team khác xếp nhóm riêng; chưa chọn ai thì lấy người đầu cùng team
+  const pgRow = pages.find(p => p.id === page)
+  const near = people.list.filter(p => fitsPage(p, pgRow))
+  const far = people.list.filter(p => !near.includes(p))
+  const who = f.who || near[0]?.id || people.list[0]?.id || ''
   const adding = !!newPg
   const dirty = newPg !== pg0 || JSON.stringify(f) !== JSON.stringify(first)
   const add = (key, call, reset, pick) => {
@@ -146,7 +151,12 @@ export function CreateTaskDialog({ pages, types, posOf, onClose, onCreated, onAd
             Người thực hiện
             <select value={who} onChange={e => set({ who: e.target.value })}>
               {people.status === 'loading' && <option value="">Đang tải…</option>}
-              {people.list.map(p => <option key={p.id} value={p.id}>{p.name}{p.ctv ? ' · CTV' : posOf(p.username) ? ` · ${posOf(p.username)}` : ''}</option>)}
+              {near.map(p => <option key={p.id} value={p.id}>{p.name}{p.ctv ? ' · CTV' : posOf(p.username) ? ` · ${posOf(p.username)}` : ''}</option>)}
+              {far.length > 0 && (
+                <optgroup label="Người team khác">
+                  {far.map(p => <option key={p.id} value={p.id}>{p.name}{p.ctv ? ' · CTV' : posOf(p.username) ? ` · ${posOf(p.username)}` : ''}</option>)}
+                </optgroup>
+              )}
             </select>
             {noPeople && <span className="mk-small mk-muted">Chưa có tài khoản phòng Marketing. Đặt phòng ban Marketing cho tài khoản ở Cài đặt, Công ty.</span>}
           </label>

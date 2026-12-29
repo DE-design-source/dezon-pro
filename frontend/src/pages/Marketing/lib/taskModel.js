@@ -1,6 +1,6 @@
 /* Việc Marketing đọc từ máy chủ (GET /marketing/tasks): lọc, sắp xếp, nhóm cho tab Nhiệm vụ.
    Việc: {id, title, page, type, status, deadline, publishDate, publishTime, assignees: [{id, username, name}], contentBy, ...} */
-import { PAL, ST, addD, dm, monday, parseDate, todayDate, ymd } from './mktEngine'
+import { FLEX, PAL, ST, addD, dm, monday, parseDate, todayDate, ymd } from './mktEngine'
 
 export const bd = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 /* Người không có tài khoản (cộng tác viên): mã 's:…' */
@@ -99,6 +99,9 @@ const STAFF_TO = ['todo', 'doing', 'review']
 /* Buổi quay: Sắp quay, Đang quay, Chờ duyệt (nộp video), Cần sửa, Đã quay xong; nhân viên tới Chờ duyệt bằng nộp video, Head đổi được mọi bước
    trừ Đã đăng; Đã hủy đổi bằng nút Hủy / Khôi phục lịch quay */
 export const isShoot = t => t.type === 'quay'
+/* Người hợp với page (p.team từ /marketing/members): cùng team với page, team ALL (Head, media làm cho mọi team), hoặc chưa có team ở Nhân sự.
+   Page chọn linh hoạt (FLEX) hoặc chưa biết page thì hợp với mọi người */
+export const fitsPage = (p, page) => !page || FLEX.includes(page.id) || !p.team || p.team === 'ALL' || p.team === page.team
 const SHOOT_TO = ['todo', 'doing']
 const SHOOT_HEAD = [...SHOOT_TO, 'review', 'fix', 'approved']
 export const canMove = (t, username, { create, approve }) => (isShoot(t) && t.status === 'cancel' ? false

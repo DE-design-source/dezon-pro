@@ -113,14 +113,18 @@ func TestSuperPhaiChonCongTy(t *testing.T) {
 }
 
 func TestDanhSachNguoiGiaoViec(t *testing.T) {
-	s, _ := newSvc()
+	s, repo := newSvc()
+	// team theo dòng nhân sự nối với tài khoản (mã viết hoa vẫn khớp); chưa có dòng nhân sự thì team rỗng
+	repo.staff = []*omap.Map{omap.Of("id", 1.0, "tai_khoan_id", strings.ToUpper(uidMy), "ten", "Trần My", "vi_tri", "media", "nhom", "THAU",
+		"trang_thai", stWork, "ngay_nghi", nil, "cap_nhat", "t"),
+		omap.Of("id", 2.0, "tai_khoan_id", uidHead, "ten", "Lê Head", "vi_tri", "head", "nhom", "ALL", "trang_thai", stWork, "ngay_nghi", nil, "cap_nhat", "t")}
 	a, ctx := as(uidHead, "head", "staff", "c1")
 	r, err := s.Members(ctx, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"members":[{"id":"` + uidHead + `","username":"head","name":"Lê Head"},{"id":"` + uidMy +
-		`","username":"my","name":"Trần My"},{"id":"` + uidVu + `","username":"vu","name":"vu"}],"ctvs":[]}`
+	want := `{"members":[{"id":"` + uidHead + `","username":"head","name":"Lê Head","team":"ALL"},{"id":"` + uidMy +
+		`","username":"my","name":"Trần My","team":"THAU"},{"id":"` + uidVu + `","username":"vu","name":"vu","team":""}],"ctvs":[]}`
 	if got := str(t, r); got != want {
 		t.Errorf("người: %s", got)
 	}

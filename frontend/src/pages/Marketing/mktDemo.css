@@ -752,38 +752,117 @@ html[data-theme="dark"] .mk-page {
   inset: 0;
   margin: auto;
   width: min(1240px, calc(100% - 40px));
-  height: fit-content;
-  max-height: calc(100vh / var(--z-app, 1) - 24px);
+  height: calc(100vh / var(--z-app, 1) - 48px);
   background: var(--mk-card);
   color: var(--mk-ink);
   border: 1px solid var(--mk-line);
   border-radius: 14px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
   z-index: 50;
-  overflow-y: auto;
-  padding: 18px 20px 28px;
+  overflow: hidden;
+  padding: 18px 20px 20px;
   display: none;
+  flex-direction: column;
 }
 
 .mk-dr.on {
-  display: block;
+  display: flex;
 }
 
-/* Hai cột: trái làm bài (sản phẩm, trao đổi), phải thông tin task: đỡ phải cuộn */
+.mk-dr > :not(.mk-dr-cols) {
+  flex-shrink: 0;
+}
+
+/* Hai cột: trái làm bài (sản phẩm, trao đổi), phải thông tin task. Popup cao cố định, mỗi cột tự cuộn: khối dài không đẩy popup quá màn hình */
 .mk-dr-cols {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
 }
 
-.mk-dr-col > :first-child {
-  margin-top: 0;
+.mk-dr-col {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.mk-dr-col > * {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+/* Trao đổi giãn hết phần còn lại của cột trái; danh sách tin cuộn bên trong, ô nhắn luôn ở dưới */
+.mk-dr .mk-chat {
+  flex: 1 1 0;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-chat > :not(.mk-chat-list) {
+  flex-shrink: 0;
+}
+
+.mk-chat-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+/* ô nhắn ở đáy khối: danh sách gọi @ mở lên trên */
+.mk-chat .mk-atl {
+  top: auto;
+  bottom: calc(100% + 4px);
+  max-height: 220px;
+}
+
+.mk-hist {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.mk-dr .mk-cost > div:first-child,
+.mk-dr .mk-tbl td {
+  overflow-wrap: anywhere;
+}
+
+.mk-dr .mk-cost b,
+.mk-dr .mk-tbl td:not(:first-child) {
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
+  .mk-dr {
+    height: auto;
+    max-height: calc(100vh / var(--z-app, 1) - 24px);
+    overflow-y: auto;
+  }
+
   .mk-dr-cols {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .mk-dr-col {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .mk-dr .mk-chat {
+    flex: none;
+    min-height: 0;
+  }
+
+  .mk-chat-list {
+    max-height: 360px;
   }
 }
 

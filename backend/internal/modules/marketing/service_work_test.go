@@ -200,6 +200,23 @@ func TestNopDuyet(t *testing.T) {
 	}
 }
 
+// Việc sang Chờ duyệt mà chưa có bản nộp (kéo thẻ, nhập từ Lark): người của việc vẫn nộp được bản đầu, việc ở Chờ duyệt; có bản rồi thì thôi.
+func TestNopKhiChoDuyetChuaCoBan(t *testing.T) {
+	s, repo, _ := workSvc(t)
+	vu, ctx := as(uidVu, "vu", "subadmin", "c1")
+	repo.tasks[1].Set("trang_thai", "review")
+	if d, err := s.GetTask(ctx, vu, "2"); err != nil || d.Val("canSubmit") != true {
+		t.Fatalf("chưa có bản: canSubmit %v %v", d, err)
+	}
+	r, err := s.SubmitTask(ctx, vu, "2", sub(0))
+	if err != nil || r.Val("status") != "review" || len(r.Val("submissions").([]any)) != 1 || r.Val("canSubmit") != false {
+		t.Fatalf("nộp bản đầu: %v %v", r, err)
+	}
+	if _, err := s.SubmitTask(ctx, vu, "2", sub(1)); status(err) != 409 || len(repo.submissions) != 1 {
+		t.Errorf("đã có bản vẫn nộp: %v", err)
+	}
+}
+
 // Người ngoài việc (kể cả Head, super), không có quyền xem, chưa đăng nhập, mã việc lạ: từ chối, kho không đổi.
 func TestThaoTacBiTuChoi(t *testing.T) {
 	s, repo, _ := workSvc(t)

@@ -9,6 +9,7 @@ package marketing
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"qspro-backend/internal/platform/database"
@@ -241,14 +242,20 @@ func (s *Service) Members(ctx context.Context, a *actor.Actor) (*omap.Map, error
 		if err != nil {
 			return nil, err
 		}
+		teams := map[string]string{} // tài khoản -> team ở Nhân sự (BRANDS / THAU / ALL / ADS), chưa có dòng nhân sự thì rỗng
+		for _, r := range staff {
+			if uid := strings.ToLower(jsval.Str(r.Val("tai_khoan_id"))); uid != "" {
+				teams[uid] = jsval.Str(r.Val("nhom"))
+			}
+		}
 		for _, u := range us {
-			if assignable(u) && !s.goneCtv(staff, jsval.Str(u.Val("id"))) {
-				out = append(out, memberOut(u))
+			if uid := jsval.Str(u.Val("id")); assignable(u) && !s.goneCtv(staff, uid) {
+				out = append(out, memberOut(u).Set("team", teams[strings.ToLower(uid)]))
 			}
 		}
 		for _, r := range staff {
 			if s.freeCtv(r) {
-				ctvs = append(ctvs, omap.Of("id", guestID(r.Val("id")), "name", jsval.Str(r.Val("ten"))))
+				ctvs = append(ctvs, omap.Of("id", guestID(r.Val("id")), "name", jsval.Str(r.Val("ten")), "team", jsval.Str(r.Val("nhom"))))
 			}
 		}
 	}

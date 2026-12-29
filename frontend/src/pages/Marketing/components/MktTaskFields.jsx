@@ -1,7 +1,8 @@
 /* Cột thông tin của ngăn chi tiết task: page, loại, người, deadline, lịch đăng, mô tả. Head sửa tại chỗ (lib/useTaskEdit), người khác chỉ xem. */
+import { useState } from 'react'
 import DatePicker from '../../../components/ui/DatePicker'
 import { FLEX, TEAMN } from '../lib/mktEngine'
-import { avatarOf } from '../lib/taskModel'
+import { avatarOf, fitsPage } from '../lib/taskModel'
 import { Avatar } from './MktCommon'
 
 /* Người giao được + người đang có trong việc (có thể đã khoá, đổi phòng) */
@@ -18,7 +19,13 @@ export default function MktTaskFields({ task, edit, locked, pages, types, people
   }
   const by = avatarOf({ id: task.createdBy, name: task.createdByName })
   const content = task.contentBy && avatarOf(task.contentBy)
-  const team = TEAMN[(pages.find(p => p.id === val('page')) || {}).team]
+  const pg = pages.find(p => p.id === val('page'))
+  const team = TEAMN[(pg || {}).team]
+  const [allPeople, setAllPeople] = useState(false)   // hiện cả người team khác
+  // người cùng team với page (và người đang có trong việc) trước; người team khác ẩn sau nút
+  const everyone = withCurrent([...people.list, ...people.ctvs], task.assignees)
+  const near = everyone.filter(p => fitsPage(p, pg) || who.includes(p.id))
+  const far = everyone.filter(p => !near.includes(p))
   const shoot = val('type') === 'quay'
   return (
     <div className="mk-meta">
@@ -33,13 +40,18 @@ export default function MktTaskFields({ task, edit, locked, pages, types, people
       </select>
       <span>Người thực hiện</span>
       <div className="mk-chips">
-        {withCurrent([...people.list, ...people.ctvs], task.assignees).map(p => (
+        {(allPeople ? [...near, ...far] : near).map(p => (
           <label key={p.id}>
             <input type="checkbox" checked={who.includes(p.id)} onChange={e => toggle(p.id, e.target.checked)} />
             {p.name}{p.ctv && ' · CTV'}
           </label>
         ))}
         {task.assignees.filter(p => !p.id).map(p => <label key={p.name}><input type="checkbox" checked disabled readOnly />{p.name}</label>)}
+        {!locked && far.length > 0 && (
+          <button type="button" className="mk-btn sm" aria-expanded={allPeople} onClick={() => setAllPeople(v => !v)}>
+            {allPeople ? 'Ẩn người team khác' : `+ ${far.length} người team khác`}
+          </button>
+        )}
         {people.error && (
           <span className="mk-small" role="alert">
             <span className="mk-late">Không tải được danh sách người: {people.error}</span>{' '}
