@@ -17,6 +17,7 @@ import '../project/gallery.css'
 import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+import { kvChips_, kvOf_ } from './khuVuc.js'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
    các trường của HS_GROUPS, phongCach[], loaiCT[], phanKhuc[], danhGia (1-5), gioiThieu}] (api.getProjData / setProjData với mã '__cty', như nccInfo) */
@@ -98,8 +99,12 @@ const blankHs_ = (loai, ten, website) => ({ loai, ten: ten || '', website: websi
 const s_ = v => String(v == null ? '' : v).trim()
 const SUBS = [['kts', 'Kiến trúc sư', 'kienTrucSu', 'user'], ['studio', 'Studio', 'studio', 'building']]
 const SUB_ITEM = { kts: 'tabKts', studio: 'tabStudio' }   // tab con -> mục quyền (N21 cấp 4)
+/* dải chọn loại ở danh sách (kiểu dezon.vn); 'all' = mọi loại được quyền xem */
+const LOAI = [['all', 'Tất cả'], ['studio', 'Văn phòng thiết kế'], ['kts', 'Chuyên gia (KTS)']]
 const SUB_LS = 'qs_ntk_sub'
-const subGet = () => { try { const v = localStorage.getItem(SUB_LS); return SUBS.some(x => x[0] === v) ? v : 'kts' } catch (e) { return 'kts' } }
+const subGet = () => { try { const v = localStorage.getItem(SUB_LS); return v === 'all' || SUBS.some(x => x[0] === v) ? v : 'all' } catch (e) { return 'all' } }
+/* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá: nút "Tạo hồ sơ", "Lấy ảnh từ dezon.vn" và lời nhắc Tạo hồ sơ ở danh sách */
+const AN_TAO_HS = true
 const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const hue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
 const ini_ = t => s_(t).replace(/^(KTS|Ks|Kts)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
@@ -115,12 +120,14 @@ export default function DesignerPage() {
   const [logoBusy, setLogoBusy] = useState(false)
   const off = useItemOff()
   const subs = SUBS.filter(x => !off('dsntk', SUB_ITEM[x[0]]))
-  const tongOn = !off('dsntk', 'tong')
   const [sub0, setSubSt] = useState(subGet)
-  const sub = !subs.length || subs.some(x => x[0] === sub0) ? sub0 : subs[0][0]
+  // 'all' chỉ khi xem được cả hai loại; còn một loại thì ép về loại đó
+  const okSub = v => (v === 'all' ? subs.length > 1 : subs.some(x => x[0] === v))
+  const sub = okSub(sub0) ? sub0 : subs.length > 1 ? 'all' : subs.length ? subs[0][0] : 'kts'
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
   const [q, setQ] = useState('')
-  const [detail, setDetail] = useState('')      // khoá (qbNorm_) của nhà thiết kế đang xem
+  const [kv0, setKv] = useState('')       // khoá khu vực đang lọc ('' = tất cả khu vực)
+  const [detail, setDetail] = useState(null)    // nhà thiết kế đang xem: {t: 'kts'|'studio', key: qbNorm_(tên)}
   const [, setStatVer] = useState(0)
   const groups = useMemo(() => projectGroups(ownProjs(projects)), [projects])
   /* Chỉ đếm khi trang Đơn vị thiết kế đang hiện (các tab luôn được mount); rời trang thì thôi chờ */
@@ -138,12 +145,12 @@ export default function DesignerPage() {
   const ntkVis = visibleSeq('dsntk')
   useEffect(() => {
     const it = consumeIntent('dsntk')
-    if (it && SUBS.some(x => x[0] === it.loai) && s_(it.ten)) { setSub(it.loai); setDetail(qbNorm_(s_(it.ten))); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
+    if (it && SUBS.some(x => x[0] === it.loai) && s_(it.ten)) { setDetail({ t: it.loai, key: qbNorm_(s_(it.ten)) }); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
   }, [ntkVis]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Gom theo loại: {kts: Map, studio: Map}; mỗi mục {ten, projs[], brands{tên thương hiệu: 1}} */
   const all = { kts: {}, studio: {} }
-  const get = (t, ten) => { const k = qbNorm_(ten); return all[t][k] || (all[t][k] = { key: k, ten, projs: [], brands: {}, link: '', hs: null, members: [] }) }
+  const get = (t, ten) => { const k = qbNorm_(ten); return all[t][k] || (all[t][k] = { key: k, t, ten, projs: [], brands: {}, link: '', hs: null, members: [] }) }
   // hồ sơ tạo tay đứng đầu: tên hiển thị theo hồ sơ
   HS.list.forEach(h => { if (all[h.loai] && s_(h.ten)) { const o = get(h.loai, s_(h.ten)); o.hs = h; o.ten = s_(h.ten); if (s_(h.website)) o.link = s_(h.website) } })
   groups.forEach(g => {
@@ -199,8 +206,7 @@ export default function DesignerPage() {
     const nNcc = n < o.projs.length ? (nErr ? '?' : '…') : Object.keys(ncc).length
     return { tong, counted: n, nNcc, ncc: Object.keys(ncc).sort((a, b) => ncc[b] - ncc[a] || a.localeCompare(b, 'vi')), nccN: ncc }
   }
-  const list = t => Object.values(all[t]).sort((a, b) => b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi'))
-  const cnt = { kts: Object.keys(all.kts).length, studio: Object.keys(all.studio).length }
+  const byRank = (a, b) => b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi')
 
   /* Lưu hồ sơ: trùng tên (không phân biệt hoa thường / dấu) cùng loại với hồ sơ khác thì báo; đổi tên thì trang chi tiết theo tên mới */
   async function saveHs(f) {
@@ -219,14 +225,13 @@ export default function DesignerPage() {
     if (!await HS.save(next)) return
     toast((f.id ? 'Đã lưu hồ sơ ' : 'Đã tạo hồ sơ ') + ten)
     setForm(null)
-    if (o.loai !== sub) setSub(o.loai)
-    setDetail(qbNorm_(ten))
+    setDetail({ t: o.loai, key: qbNorm_(ten) })
   }
   async function delHs(h) {
     if (!await qsConfirm('Xoá hồ sơ "' + h.ten + '"? (Dự án và đối tác ghi tên này vẫn giữ nguyên)')) return
-    if (await HS.save(HS.list.filter(x => x.id !== h.id))) { toast('Đã xoá hồ sơ ' + h.ten); setDetail('') }
+    if (await HS.save(HS.list.filter(x => x.id !== h.id))) { toast('Đã xoá hồ sơ ' + h.ten); setDetail(null) }
   }
-  const newHs = () => setForm(blankHs_(sub, q.trim()))
+  const newHs = () => setForm(blankHs_(sub === 'all' ? 'kts' : sub, q.trim()))
   /* Lấy ảnh đại diện KTS / studio từ dezon.vn (máy chủ ghi ntkInfo: chỉ điền hồ sơ chưa có ảnh, tạo hồ sơ cho tên chưa có) */
   async function layAnhDezon() {
     if (logoBusy || denyQs('dsntk', 'edit')) return
@@ -258,20 +263,20 @@ export default function DesignerPage() {
       kv: dc ? s_(dc.split(',').pop()) : '', tt: s_(ds[0].trangThai) || 'Bản nháp', nam: String(ds[0].ngayTao || '').slice(0, 4) }
   })
   const lk = { studioOf, quickStudio, projOpts, projRows, byMa }
-  const openNtk = (t, key) => { if (off('dsntk', SUB_ITEM[t])) { toast('Bạn chưa được cấp quyền Xem ở QS > Đơn vị thiết kế > ' + SUBS.find(x => x[0] === t)[1]); return } setSub(t); setDetail(key); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
+  const openNtk = (t, key) => { if (off('dsntk', SUB_ITEM[t])) { toast('Bạn chưa được cấp quyền Xem ở QS > Đơn vị thiết kế > ' + SUBS.find(x => x[0] === t)[1]); return } setDetail({ t, key }); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }
   // giá trị Chuyên môn tự tạo ở mọi hồ sơ -> thành lựa chọn chung cho các hồ sơ sau
   const extra = {}
   HS_CHIPS.forEach(([k]) => { extra[k] = [].concat(...HS.list.map(h => (Array.isArray(h[k]) ? h[k] : []))) })
   const dlg = form && <HsDialog f={form} setF={setForm} studios={Object.values(all.studio).map(o => o.ten)} lk={lk} extra={extra} onSave={saveHs} onClose={() => setForm(null)} />
 
   if (!subs.length) return <div className="qs-ntk"><div className="qs-pg-empty">Tài khoản chưa được cấp quyền xem Kiến trúc sư / Studio.</div></div>
-  const cur = detail ? all[sub][detail] : null
+  const cur = detail && subs.some(x => x[0] === detail.t) ? all[detail.t][detail.key] : null
   if (cur) {
     return (
       <>
         <StatFail n={nErr} />
-        <DesignerDetail o={cur} sub={sub} sum={sumOf(cur)} statOf={statOf} chuaTxt={chuaTxt} lk={lk} onOpen={openNtk} onBack={() => setDetail('')}
-          onEdit={() => setForm(cur.hs ? { ...cur.hs } : blankHs_(sub, cur.ten, cur.link))}
+        <DesignerDetail o={cur} sub={cur.t} sum={sumOf(cur)} statOf={statOf} chuaTxt={chuaTxt} lk={lk} onOpen={openNtk} onBack={() => setDetail(null)}
+          onEdit={() => setForm(cur.hs ? { ...cur.hs } : blankHs_(cur.t, cur.ten, cur.link))}
           onDel={cur.hs ? () => delHs(cur.hs) : null} />
         {dlg}
       </>
@@ -279,72 +284,100 @@ export default function DesignerPage() {
   }
 
   const nq = qbNorm_(q.trim())
-  const shown = list(sub).filter(o => !nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))
-  const subLb = SUBS.find(x => x[0] === sub)[1]
+  const pool = sub === 'all' ? [].concat(...subs.map(x => Object.values(all[x[0]]))) : Object.values(all[sub])
+  // chip đếm theo loại đang chọn, không theo ô tìm; đổi loại thì bỏ lọc khu vực; khoá không còn trong chip (dữ liệu đổi) thì coi như tất cả
+  const chips = kvChips_(pool)
+  const kvC = chips.find(c => c.k === kv0) || null
+  const shown = pool.filter(o => (!kvC || kvOf_(o).some(x => x.k === kvC.k))
+    && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))).sort(byRank)
+  const subLb = sub === 'all' ? 'đơn vị thiết kế' : SUBS.find(x => x[0] === sub)[1].toLowerCase()
+  const oTen = sub === 'all' ? 'Kiến trúc sư / Công ty' : sub === 'kts' ? 'Kiến trúc sư' : 'Công ty'
   return (
     <div className="qs-ntk">
       {dlg}
-      <div className="qs-pg-head">
-        <span className="qs-pg-total" title={shown.length + ' ' + subLb.toLowerCase() + ' đang hiện'}>{shown.length}</span>
-        <div className="qs-pg-mod qs-pg-views" role="tablist" aria-label="Loại nhà thiết kế">
-          {subs.map(([k, lb, , ic]) => (
-            <button type="button" key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => { setSub(k); setDetail('') }}>
-              <Icon name={ic} size={14} /><span>{lb}</span><small className="qs-ntk-n">[{cnt[k]}]</small>
-            </button>
-          ))}
-        </div>
-        <button type="button" className="qs-pg-new" title="Tạo hồ sơ kiến trúc sư hoặc studio" onClick={newHs}><Icon name="plus" size={15} stroke={3} />Tạo hồ sơ</button>
-        {isAdminRole_(me) && canEdit && (
-          <button type="button" className="qs-pg-new qs-dzi-open qs-ntk-dz" disabled={logoBusy} aria-busy={logoBusy}
-            title="Lấy ảnh đại diện kiến trúc sư / logo studio từ dezon.vn (chỉ điền hồ sơ chưa có ảnh)" aria-label="Lấy ảnh từ dezon.vn" onClick={layAnhDezon}>
-            <Icon name="download" size={15} stroke={2.6} /><span className="lb">{logoBusy ? 'Đang lấy ảnh…' : 'Lấy ảnh từ dezon.vn'}</span>
-          </button>
+      {/* đầu trang kiểu dezon.vn: tiêu đề · dải loại · ô tìm */}
+      <div className="qs-ntk-top">
+        <h1>Danh sách chuyên gia và văn phòng thiết kế tại Việt Nam</h1>
+        {subs.length > 1 && (
+          <div className="qs-ntk-seg" role="tablist" aria-label="Loại đơn vị thiết kế">
+            {LOAI.map(([k, lb]) => (
+              <button type="button" key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => { setSub(k); setKv(''); setDetail(null) }}>{lb}</button>
+            ))}
+          </div>
         )}
-        <div className="qs-pg-search qs-pg-mod">
-          <Icon name="search" size={16} />
-          <input placeholder={'Tìm ' + subLb.toLowerCase() + ', dự án…'} value={q} onChange={e => setQ(e.target.value)} />
-          {q && <button type="button" className="qs-pg-x" title="Xoá" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
+        {chips.length > 0 && (
+          <div className="qs-ntk-seg qs-ntk-kv" role="group" aria-label="Lọc theo khu vực">
+            <button type="button" aria-pressed={!kvC} className={kvC ? '' : 'on'} onClick={() => setKv('')}>Tất cả khu vực</button>
+            {chips.map(c => (
+              <button type="button" key={c.k} aria-pressed={kvC === c} className={kvC === c ? 'on' : ''} onClick={() => setKv(kvC === c ? '' : c.k)}>{c.ten}<small>{c.n}</small></button>
+            ))}
+          </div>
+        )}
+        {/* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá */}
+        {!AN_TAO_HS && (
+          <div className="qs-ntk-act">
+            <button type="button" className="qsc-btn blue" title="Tạo hồ sơ kiến trúc sư hoặc studio" onClick={newHs}><Icon name="plus" size={15} stroke={3} />Tạo hồ sơ</button>
+            {isAdminRole_(me) && canEdit && (
+              <button type="button" className="qsc-btn qs-ntk-dz" disabled={logoBusy} aria-busy={logoBusy}
+                title="Lấy ảnh đại diện kiến trúc sư / logo studio từ dezon.vn (chỉ điền hồ sơ chưa có ảnh)" aria-label="Lấy ảnh từ dezon.vn" onClick={layAnhDezon}>
+                <Icon name="download" size={15} stroke={2.6} /><span className="lb">{logoBusy ? 'Đang lấy ảnh…' : 'Lấy ảnh từ dezon.vn'}</span>
+              </button>
+            )}
+          </div>
+        )}
+        <div className="qs-ntk-q">
+          <Icon name="search" size={24} />
+          <input placeholder="Khám phá..." aria-label="Tìm theo tên đơn vị thiết kế hoặc tên dự án" value={q} onChange={e => setQ(e.target.value)} />
+          {q && <button type="button" title="Xoá tìm kiếm" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
         </div>
       </div>
 
       <StatFail n={nErr} />
       {shown.length ? (
         <div className="qs-ntk-grid">
-          {shown.map(o => {
-            const sm = sumOf(o)
-            const brands = Object.keys(o.brands)
-            return (
-              <button type="button" key={o.key} className="qs-ntk-card" style={{ '--h': hue_(o.ten) }} onClick={() => setDetail(o.key)} title={'Xem ' + o.ten}>
-                <div className="hd">
-                  <span className={'av' + (sub === 'studio' ? ' qs-ntk-lgo' : '')}>{o.hs && o.hs.anh ? <img src={mediaUrl(o.hs.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
-                  <div className="nm"><b>{o.ten}</b><span>{[o.hs && s_(o.hs.chucDanh) ? s_(o.hs.chucDanh) : subLb, o.hs && sub === 'kts' ? s_(o.hs.studio) : '', o.hs ? s_(o.hs.khuVuc) : ''].filter(Boolean).join(' · ')}</span></div>
-                </div>
-                <hr />
-                <div className="meta">
-                  <span><b>[{o.projs.length}]</b> dự án</span>
-                  <span><b>[{sm.nNcc}]</b> nhà cung cấp</span>
-                </div>
-                {tongOn && <div className="val">{sm.tong > 0 ? money(sm.tong) + ' đ' : <i>{o.projs.length ? (sm.counted < o.projs.length ? chuaTxt : 'Chưa có báo giá') : 'Chưa gắn dự án'}</i>}</div>}
-                <div className="tags">
-                  {sm.ncc.slice(0, 4).map(b => <span key={b}>{b}</span>)}
-                  {sm.ncc.length > 4 && <em>+{sm.ncc.length - 4}</em>}
-                  {!sm.ncc.length && brands.length > 0 && <em className="tin">Tin dùng: {brands.slice(0, 3).join(', ')}{brands.length > 3 ? '…' : ''}</em>}
-                </div>
-              </button>
-            )
-          })}
+          {shown.map(o => <NtkCard key={o.t + ':' + o.key} o={o} statOf={statOf} onOpen={openNtk} />)}
         </div>
       ) : (
         <div className="qs-pg-empty">
-          {nq ? 'Không có ' + subLb.toLowerCase() + ' khớp tìm kiếm.'
-            : <>Chưa có {subLb.toLowerCase()} nào. Bấm <b>Tạo hồ sơ</b>, ghi ô <b>{sub === 'kts' ? 'Kiến trúc sư' : 'Công ty'}</b> ở thông tin dự án, hoặc thêm đối tác ở tab <b>Đối tác</b> của nhà cung cấp.
-              <div style={{ marginTop: 14 }}><button type="button" className="qs-pd-btn primary" onClick={newHs}><Icon name="plus" size={14} stroke={3} /> Tạo hồ sơ {subLb.toLowerCase()}</button></div></>}
+          {nq ? 'Không có ' + subLb + ' khớp tìm kiếm' + (kvC ? ' ở khu vực ' + kvC.ten : '') + '.'
+            : <>Chưa có {subLb} nào. {AN_TAO_HS ? 'Ghi' : <>Bấm <b>Tạo hồ sơ</b>, ghi</>} ô <b>{oTen}</b> ở thông tin dự án, hoặc thêm đối tác ở tab <b>Đối tác</b> của nhà cung cấp.
+              {/* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá */}
+              {!AN_TAO_HS && <div style={{ marginTop: 14 }}><button type="button" className="qs-pd-btn primary" onClick={newHs}><Icon name="plus" size={14} stroke={3} /> Tạo hồ sơ {subLb}</button></div>}</>}
         </div>
       )}
     </div>
   )
 }
 
+/* Thẻ 1 đơn vị thiết kế ở danh sách (kiểu dezon.vn): ảnh bìa = ảnh bìa các dự án đã đếm (tối đa 5, bấm chấm để đổi, không mở hồ sơ),
+   logo / ảnh đại diện tròn đè mép ảnh bìa, tên, khu vực đầu tiên (khuVuc.js), số công trình. Thẻ là div vì bên trong có nút chấm */
+function NtkCard({ o, statOf, onOpen }) {
+  const [i0, setI] = useState(0)
+  const covers = o.projs.map(statOf).filter(st => st && st.cover).slice(0, 5).map(st => st.cover)
+  const i = i0 < covers.length ? i0 : 0
+  const kv = (kvOf_(o)[0] || {}).ten
+  const open = () => onOpen(o.t, o.key)
+  return (
+    <div className="qs-ntk-card" role="button" tabIndex={0} style={{ '--h': hue_(o.ten) }} title={'Xem hồ sơ ' + o.ten} onClick={open}
+      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}>
+      {/* khung ảnh bìa dùng chung với thẻ Danh sách dự án (.qs-pg-cover, gallery.css): nền màu theo tên, ảnh .cv, chữ viết tắt .ini */}
+      <div className="qs-pg-cover bia">
+        {covers.length ? <img className="cv" src={mediaUrl(covers[i])} alt="" loading="lazy" /> : <span className="ini">{ini_(o.ten) || '?'}</span>}
+        {covers.length > 1 && (
+          <span className="dots">
+            {covers.map((c, j) => <button type="button" key={j} className={j === i ? 'on' : ''} aria-label={'Ảnh ' + (j + 1) + ' của ' + o.ten} aria-pressed={j === i}
+              onClick={e => { e.stopPropagation(); setI(j) }} />)}
+          </span>
+        )}
+      </div>
+      <span className={'av' + (o.t === 'studio' ? ' lg' : '')}>{o.hs && o.hs.anh ? <img src={mediaUrl(o.hs.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
+      <b className="nm">{o.ten}</b>
+      <span className="kv">{kv && <><Icon name="mapPin" size={16} />{kv}</>}</span>
+      <span className="ct"><b>{o.projs.length}</b> công trình</span>
+      <span className="go">Xem hồ sơ <Icon name="arrowRight" size={16} stroke={2.6} /></span>
+    </div>
+  )
+}
 
 /* Hộp tạo / sửa hồ sơ (gần toàn màn hình): cột trái = ảnh đại diện / logo (bấm để tải) + chọn loại + đánh giá;
    cột phải cuộn = tên (bắt buộc) · các nhóm HS_GROUPS (trường theo loại) · Chuyên môn (chip chọn nhiều) · Giới thiệu; chân hộp cố định */
