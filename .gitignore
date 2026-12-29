@@ -1,5 +1,6 @@
 # Thư viện cài đặt
 node_modules/
+baogia/dist/
 
 # Cấu hình có khoá (database thật, webhook Lark thật)
 .env

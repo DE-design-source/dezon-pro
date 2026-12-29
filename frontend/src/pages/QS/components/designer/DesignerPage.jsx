@@ -25,7 +25,7 @@ function useNtkInfo() {
   const [list, setList] = useState(ntkCache || [])
   useEffect(() => {
     if (ntkCache) return
-    api.getProjData('__cty').then(d => { ntkCache = Array.isArray(d && d.ntkInfo) ? d.ntkInfo : []; setList(ntkCache) }, () => {})
+    api.getCtyData().then(d => { ntkCache = Array.isArray(d && d.ntkInfo) ? d.ntkInfo : []; setList(ntkCache) }, () => {})
   }, [])
   async function save(next) {
     if (denyQs('dsntk', 'edit')) return false   // N21: Đơn vị thiết kế dùng quyền QS > Dự án

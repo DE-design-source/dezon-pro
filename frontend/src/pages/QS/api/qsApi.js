@@ -3,7 +3,7 @@
    Tham số cuối (tuỳ chọn) của mọi hàm là AbortSignal.
    Cờ approve/on luôn gửi tường minh: server hiểu "thiếu" khác nhau tuỳ endpoint (thiếu = true ở duyệt/yêu thích,
    = false ở các endpoint resolve). Khoá sản phẩm: truyền recordId nếu có (chuỗi toàn số = id dòng). */
-import { request, requestForm, enc } from './http'
+import { request, requestForm, enc, readToken, readViewAs } from './http'
 import { downloadPost } from './files'
 
 /* ct (tuỳ chọn, luôn đứng sau signal): công ty xem riêng cho 1 request (x-view-company, chỉ super / Mod); bỏ trống = theo phiên */
@@ -34,9 +34,10 @@ export const notifRead = (id, signal) => post('/notifications/' + enc(id) + '/re
 export const notifReadAll = signal => post('/notifications/read-all', {}, signal)
 
 /* ---- Dự án / dữ liệu dự án ---- */
-/* stamp (tuỳ chọn): dấu bản đệm đang có; có tham số này thì gửi kèm v=2 -> kết quả có "stamp" ở cuối, khớp thì chỉ {unchanged, stamp} */
+/* stamp (tuỳ chọn): dấu bản đệm đang có; có tham số này thì gửi kèm v=3 -> kết quả có "stamp" ở cuối, khớp thì chỉ {unchanged, stamp};
+   v=3: raw của sản phẩm bỏ ô trống, tên các cột đã bỏ ở "rawBlank" (state/bootCache.js rawBlank_) */
 export const bootstrap = (maDA, signal, stamp) =>
-  get('/bootstrap', stamp === undefined ? (maDA ? { maDA } : null) : { maDA: maDA || null, stamp: stamp || null, v: 2 }, signal)
+  get('/bootstrap', stamp === undefined ? (maDA ? { maDA } : null) : { maDA: maDA || null, stamp: stamp || null, v: 3 }, signal)
 export const getProjects = signal => get('/projects', null, signal)
 export const createProject = (d, signal) => post('/projects', d || {}, signal)
 /* Nhập hàng loạt dự án từ Excel (phiếu IT #61): máy chủ chỉ đọc file -> {headers, mapped, rows, skipped} */
@@ -45,6 +46,16 @@ export const updateProject = (maDA, fields, signal) => patch('/projects/' + enc(
 export const deleteProject = (maDA, signal) => del('/projects/' + enc(maDA), signal)
 export const duplicateProject = (maDA, opts, signal) => post('/projects/' + enc(maDA) + '/duplicate', opts || {}, signal)
 export const getProjData = (maDA, signal) => get('/projects/' + enc(maDA) + '/data', null, signal)
+/* Cài đặt công ty ('__cty', ~2 MB) để HIỂN THỊ lúc mở trang: các nơi gọi cùng lúc trong một phiên dùng chung một request.
+   Đọc trước khi ghi hoặc nạp lại sau khi ghi phải dùng getProjData('__cty') để có bản mới nhất. */
+let ctyLoad = null
+export function getCtyData() {
+  const k = readToken() + '|' + readViewAs()
+  if (ctyLoad && ctyLoad.k === k) return ctyLoad.p
+  const o = { k, p: getProjData('__cty').finally(() => { if (ctyLoad === o) ctyLoad = null }) }
+  ctyLoad = o
+  return o.p
+}
 /* an (tuỳ chọn): các nhóm số máy chủ đã che (_an) khi đọc giá trị này -> máy chủ giữ số đang lưu của các nhóm đó */
 export const setProjData = (maDA, khoa, giaTri, signal, an) =>
   put('/projects/' + enc(maDA) + '/data/' + enc(khoa), { giaTri: giaTri === undefined ? null : giaTri, ...(an && an.length ? { an } : null) }, signal)
@@ -92,6 +103,17 @@ export const resolveEnrollRequest = (id, approve, lyDo, signal) =>
 /* Bảng màu sơn của hãng (chỉ bản Go): {colors: [{code, effect, name, hex, r, g, b, c, m, y, k}], brands: [tên hãng]} */
 export const PAINT_COLORS_PATH = '/paint-colors'
 export const paintColors = (brand, signal) => get(PAINT_COLORS_PATH, { brand }, signal)
+
+/* ---- Gửi yêu cầu báo giá (N73, chỉ bản Go; bên gửi). Phía nhà cung cấp ở app riêng baogia/ ----
+   Mỗi yêu cầu = 1 nhà cung cấp; các yêu cầu cùng lần gửi chung batchId. Giá chưa gửi / bị ẩn theo quyền = null (không phải 0).
+   version lệch (người khác vừa đổi) hoặc trạng thái không đổi được -> 409 */
+export const listQuoteRequests = signal => get('/quote-requests', null, signal)
+export const listQuoteSuppliers = signal => get('/quote-requests/suppliers', null, signal)
+export const listQuoteColumns = signal => get('/quote-requests/columns', null, signal)   // {columns: [{key, label, group}]}: cột gửi được, group '' = cơ bản
+export const sendQuoteRequests = (d, signal) => post('/quote-requests', d || {}, signal)   // {projectCode, lineIds, supplierIds, message, deadline, columns?: [khoá của listQuoteColumns, tối đa 40], thiếu = các cột bật sẵn}
+export const getQuoteRequest = (id, signal) => get('/quote-requests/' + enc(id), null, signal)
+export const patchQuoteRequest = (id, d, signal) => patch('/quote-requests/' + enc(id), d || {}, signal)   // {version, status?, reason?, deadline?, message?}
+export const deleteQuoteRequest = (id, version, signal) => del('/quote-requests/' + enc(id) + '?version=' + enc(version), signal)
 
 /* ---- Sản phẩm ---- */
 export const getProducts = signal => get('/products', null, signal)

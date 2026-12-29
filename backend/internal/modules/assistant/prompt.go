@@ -97,7 +97,7 @@ const (
 
 // tabLabels: tab QS (khoá trong catalog.json) -> tên hiện trên giao diện.
 var tabLabels = map[string]string{
-	"dash": "Bảng điều khiển", "boc": "Bóc tách", "chiphi": "Chi phí", "export": "Xuất báo giá", "muahang": "Mua hàng",
+	"dash": "Bảng điều khiển", "boc": "Bóc tách", "guibaogia": "Yêu cầu báo giá", "chiphi": "Chi phí", "export": "Xuất báo giá", "muahang": "Mua hàng",
 	"duan": "Dự án", "sanpham": "Danh sách sản phẩm", "import": "Nhập dữ liệu", "dsduan": "Danh sách dự án",
 	"dsncc": "Nhà cung cấp", "dsntk": "Đơn vị thiết kế", "congty": "Công ty",
 }

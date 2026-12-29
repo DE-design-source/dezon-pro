@@ -117,7 +117,7 @@ const tabOk = (list, action) => Array.isArray(list) && list.indexOf(action) >= 0
 const anyTab = (m, action) => !!m && Object.keys(m).some(t => tabOk(m[t], action))
 
 /* Khoá tab QS (PERM_TABS) và khoá module (= khoá quyền trang cũ: kinhdoanh, thietke, ..., wiki; 'muahang' cũ là tab QS, nay còn là module trang Mua hàng) */
-const QS_TAB_KEYS = new Set(qsStore.PERM_TABS.map(x => x[0]).concat(['dsduan', 'dsncc', 'dsntk']))
+const QS_TAB_KEYS = new Set(qsStore.PERM_TABS.map(x => x[0]).concat(['dsduan', 'dsncc', 'dsntk', 'guibaogia']))
 const MODULE_KEYS = new Set(['qs', 'muahang'].concat(qsStore.WORK_TABS.map(x => x[0]), qsStore.PAGE_TABS.map(x => x[0])))
 
 /* Quyền thực áp cho me không: đã nạp xong của đúng tài khoản đang đăng nhập, không phải super (super giữ cách cũ: cần "xem như") */

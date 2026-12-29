@@ -1313,6 +1313,75 @@ Migration 0109 (N68) thêm cột `kind`: `ncc` = phiếu thêm 1 tên nhà cung 
 Index: `idx_project_enroll_requests_company_id_status (company_id, status)` (danh sách phiếu của công ty nhà cung cấp), `idx_project_enroll_requests_status_created_at (status, created_at)` (danh sách của super),
 `uq_project_enroll_requests_pending (company_id, kind, project_code, product_code) WHERE status = 'pending'` (tối đa 1 phiếu chờ duyệt / loại, 0109; cũng là index cho khoá ngoại `company_id`).
 
+## `quote_requests` (`yeu_cau_bao_gia`)
+
+Yêu cầu báo giá gửi cho nhà cung cấp - migration 0125 (2026-12-28, N73), cột `sent_columns` từ 0126 (2026-12-29), module `backend/internal/modules/quoterequests`, quy trình [QT-21](../../03-san-pham/flows/QT-21-gui-yeu-cau-bao-gia.md).
+1 dòng = 1 yêu cầu gửi 1 nhà cung cấp; gửi cùng lúc nhiều nhà cung cấp thì chung `batch_id`. Thuộc công ty GỬI (`company_id`, có trong `TenantTables`); nhà cung cấp (`supplier_company_id`) đọc và báo giá bằng truy cập `NoScope` có điều kiện công ty của phiên.
+Khi `quoted_at` còn null, giá và ghi chú của nhà cung cấp là nháp riêng, không trả cho bên gửi. Chỉ xoá được khi `sent` / `rejected`.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không | identity | PK | Primary key (identity). |  |
+| `company_id` | `cong_ty_id` | uuid | không |  | FK CASCADE | Company that sent the request (tenant); set from the login session. | Tenant. |
+| `batch_id` | `lo_gui` | uuid | không |  |  | Shared by the requests created in one send action, to compare suppliers. Never shown to the supplier. |  |
+| `project_code` | `ma_du_an` | text | không |  |  | Source project (projects.project_code). Soft reference, kept as history when the project is deleted. Never shown to the supplier. | **Tham chiếu mềm** |
+| `project_name` | `ten_du_an` | text | không |  |  | Project name when sent (snapshot, shown to the supplier). | B |
+| `supplier_company_id` | `ncc_id` | uuid | không |  | FK CASCADE, CHECK khác company_id | Company (company_type = ncc) that receives and answers the request. |  |
+| `supplier_name` | `ten_ncc` | text | không |  |  | Supplier company name when sent (snapshot). | B |
+| `message` | `loi_nhan` | text | không | '' |  | Message from the sender to the supplier. |  |
+| `deadline` | `han` | date | có |  |  | Date by which the sender wants the answer; late answers are still accepted. NULL = no deadline. |  |
+| `status` | `trang_thai` | text | không | 'sent' | CHECK | sent \| quoted (supplier submitted prices) \| chosen (sender chose this supplier) \| rejected (see closed_by). |  |
+| `closed_by` | `dong_boi` | text | có |  | CHECK | Who rejected: sender \| supplier (declined). NULL unless status = rejected. | Có giá trị khi và chỉ khi `status` = `rejected`. |
+| `close_reason` | `ly_do` | text | không | '' |  | Reason of the rejection; required when the supplier declines. |  |
+| `created_by` | `nguoi_tao` | uuid | có |  | FK SET NULL | Account that sent the request (users.id); NULL when the account was deleted. |  |
+| `created_by_name` | `ten_nguoi_tao` | text | không |  |  | Display name snapshot of the sender account. | B |
+| `created_at` | `ngay_tao` | timestamp with time zone | không | now() |  | When the request was sent. |  |
+| `viewed_at` | `xem_luc` | timestamp with time zone | có |  |  | First time the supplier opened the request. |  |
+| `quoted_at` | `bao_gia_luc` | timestamp with time zone | có |  | CHECK | Last time the supplier submitted prices. While NULL, prices are a private draft of the supplier and are not returned to the sender. | Bắt buộc khi `status` là `quoted` / `chosen`. |
+| `quoted_by_name` | `ten_nguoi_bao` | text | không | '' |  | Display name of the supplier account that last submitted prices. | B |
+| `vat_pct` | `vat_pct` | numeric(5,2) | có |  | CHECK 0-100 | VAT percent quoted by the supplier, 0 to 100. NULL = not entered. |  |
+| `delivery_note` | `giao_hang` | text | không | '' |  | Delivery time / terms written by the supplier. |  |
+| `valid_until` | `hieu_luc` | date | có |  |  | Last day the quoted prices are valid. |  |
+| `supplier_note` | `ghi_chu_ncc` | text | không | '' |  | General note of the supplier. |  |
+| `subtotal_vnd` | `tam_tinh` | numeric(18,0) | có |  | CHECK >= 0 | Sum of round(quantity * unit price) before VAT, computed by the server on every supplier save. NULL = no priced line. | C, máy chủ tính lại mỗi lần nhà cung cấp lưu. |
+| `version` | `phien_ban` | integer | không | 1 | CHECK >= 1 | Increased on every change; a write must send the version it saw (optimistic locking). |  |
+| `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
+| `sent_columns` | `cot_gui` | jsonb | không | '["image","productCode","brand","description","dimensions","unit"]' | CHECK là mảng | Item columns the sender chose to show to the supplier, JSON array of keys in display order: line columns, then sp.<column> for product specs. Product name and quantity are always shown. Other columns are blanked by the server. | Migration 0126. Tối đa 40 khoá (máy chủ kiểm). Yêu cầu gửi trước 0126 nhận giá trị mặc định. |
+
+Index: `idx_quote_requests_company_id_status_created_at (company_id, status, created_at)` (bảng Kanban / danh sách bên gửi), `idx_quote_requests_supplier_company_id_status_created_at (supplier_company_id, status, created_at)` (hộp yêu cầu của nhà cung cấp),
+`idx_quote_requests_created_by (created_by)` (khoá ngoại).
+
+## `quote_request_items` (`yeu_cau_bao_gia_dong`)
+
+Dòng hàng của yêu cầu báo giá: bản chụp dòng bóc tách lúc gửi (không giá vốn / giá bán) + đơn giá nhà cung cấp báo. Migration 0125, N73; `product_type`, `floor`, `room`, `drawing_code`, `specs` từ 0126.
+Luôn lưu đủ mọi cột cơ bản (`specs` chỉ lưu cột thông số đã chọn): luật ẩn hạng mục / giá của bên gửi cần chúng. Nhà cung cấp chỉ nhận cột có trong `quote_requests.sent_columns`, cột khác máy chủ trả chuỗi rỗng. Dòng gửi trước 0126 có 4 cột chữ mới rỗng, `specs` = `{}`.
+**Bảng con** của `quote_requests` (không có `company_id`; db-map `tenant` qua `quote_request_id`, có trong `TenantTables`), xoá theo yêu cầu.
+
+| Cột | Tên trong code | Kiểu | NULL | Mặc định | Ràng buộc | Ý nghĩa | Phân loại / ghi chú |
+|---|---|---|---|---|---|---|---|
+| `id` | `id` | bigint | không | identity | PK | Primary key (identity). |  |
+| `quote_request_id` | `yeu_cau_id` | bigint | không |  | FK CASCADE | Parent request (quote_requests.id); deleting the request deletes its lines. |  |
+| `sort_no` | `thu_tu` | integer | không |  |  | Display order inside the request, from 1. |  |
+| `line_id` | `dong_id` | bigint | không |  |  | Source takeoff line (quotation_lines.id). Soft reference, never returned to the supplier. | **Tham chiếu mềm** |
+| `category_code` | `hang_muc` | text | không | '' |  | Category tree code of the source line (TREE). | B |
+| `product_code` | `ma_sp` | text | không | '' |  | Product code when sent (snapshot). | B |
+| `product_name` | `ten_sp` | text | không | '' |  | Product name when sent (snapshot). | B |
+| `brand` | `thuong_hieu` | text | không | '' |  | Brand when sent (snapshot). | B |
+| `description` | `mo_ta` | text | không | '' |  | Product description when sent (snapshot). | B |
+| `dimensions` | `kich_thuoc` | text | không | '' |  | Dimensions when sent (snapshot). | B |
+| `image_url` | `hinh_anh` | text | không | '' |  | Product image when sent (snapshot). | B |
+| `unit` | `dvt` | text | không | '' |  | Unit of measure when sent (snapshot). | B |
+| `quantity` | `so_luong` | numeric | không |  |  | Quantity asked for (snapshot). | B |
+| `unit_price_vnd` | `don_gia` | numeric(18,0) | có |  | CHECK >= 0 | Unit price before VAT entered by the supplier, whole VND. NULL = not priced. |  |
+| `supplier_note` | `ghi_chu_ncc` | text | không | '' |  | Note of the supplier for this line. |  |
+| `product_type` | `loai` | text | không | '' |  | Product type when sent (snapshot). | B, migration 0126 |
+| `floor` | `tang` | text | không | '' |  | Floor when sent (snapshot). | B, migration 0126 |
+| `room` | `phong` | text | không | '' |  | Room when sent (snapshot). | B, migration 0126 |
+| `drawing_code` | `ma_so_ban_ve` | text | không | '' |  | Drawing code when sent (snapshot). | B, migration 0126 |
+| `specs` | `thong_so` | jsonb | không | '{}' | CHECK là object | Product specs the sender chose, copied from the catalog when sent: JSON object {sp.<column>: text}. | B, migration 0126. Máy chủ chép từ danh mục người gửi được xem; `<column>` là tên cột trong code. |
+
+Index: `idx_quote_request_items_quote_request_id_sort_no (quote_request_id, sort_no)` (đọc dòng theo thứ tự, khoá ngoại).
+
 ## `quotation_lines` (`db_bao_gia`)
 
 Dòng bóc tách / báo giá của dự án (bản chụp sản phẩm + giá tại lúc thêm). 545 dòng.
@@ -1608,7 +1677,7 @@ Khoá hợp lệ do server kiểm (`projDataKeys` trong `backend/internal/module
 | `ptInfo` (0) | CÔNG TY (`__cty:<id>`) | object | Khoá = tên công tác viết thường; `{model, anh, ts, gc, pv, tl}` | Chồng lấn với cột của `work_items` |
 | `bgOrg` (0) | CÔNG TY | object | `{ten, logo, diaChi, sdt, email, web, xuong}` | Hồ sơ công ty in trên báo giá |
 
-`users.ui_preferences`: khoá cho phép `tkCols, cpCols, daCols, spCols, tkPresets, tkQuick, tkOrder, tkLastCols, bgBiaMau` (`prefKeys` trong `backend/internal/modules/auth/model.go`); dữ liệu thực ngày 2026-10-12 có thêm khoá cũ `tkColSets`.
+`users.ui_preferences`: khoá cho phép `tkCols, cpCols, daCols, spCols, tkPresets, tkQuick, tkOrder, tkLastCols, bgBiaMau, ptCols, ptPresets, ptOrder, rfqCols` (`rfqCols` = cột gửi nhà cung cấp chọn lần trước, N73) (`prefKeys` trong `backend/internal/modules/auth/model.go`); dữ liệu thực ngày 2026-10-12 có thêm khoá cũ `tkColSets`.
 
 ## `sales_bid_registrations` (`kd_dang_ky_thau`)
 

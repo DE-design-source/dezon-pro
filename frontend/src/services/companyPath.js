@@ -6,7 +6,7 @@
 export const ROUTE_SEGS = [
   'qs-pro', 'chat', 'marketing', 'kinh-doanh', 'du-an', 'quan-ly-thiet-ke', 'gantt', 'nhiem-vu', 'cham-cong',
   'cham-cong-mobile', 'tai-chinh', 'qs', 'bim', 'mua-hang', 'wiki', 'lich', 'ban-lam-viec', 'san-xuat', 'it', 'rd', 'cai-dat',
-  'dang-ky',
+  'dang-ky', 'bao-gia',
 ]
 
 /* Tiền tố của cấp hệ thống "Quản trị Dezon Pro": quản trị hệ thống không xem riêng công ty nào -> /admin/... (mã công ty 'admin' bị cấm) */

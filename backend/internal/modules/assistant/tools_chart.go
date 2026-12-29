@@ -24,7 +24,7 @@ const (
 )
 
 var chartTabs = []string{
-	"dash", "boc", "chiphi", "export", "muahang",
+	"dash", "boc", "guibaogia", "chiphi", "export", "muahang",
 	"duan", "dsduan", "sanpham", "import", "dsncc", "dsntk",
 }
 

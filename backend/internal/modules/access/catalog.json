@@ -1062,6 +1062,27 @@
      ]
     },
     {
+     "key": "guibaogia",
+     "label": "Yêu cầu báo giá",
+     "actions": [
+      "view",
+      "create",
+      "edit",
+      "delete"
+     ],
+     "items": [
+      {
+       "key": "giaNcc",
+       "label": "Giá nhà cung cấp báo",
+       "group": "Số liệu",
+       "actions": [
+        "view"
+       ],
+       "secure": "giaNCC"
+      }
+     ]
+    },
+    {
      "key": "chiphi",
      "label": "Chi phí",
      "cats": true,

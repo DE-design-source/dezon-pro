@@ -148,7 +148,7 @@ func TestCatalog(t *testing.T) {
 	for _, tb := range modIdx["qs"].Tabs {
 		qs = append(qs, tb.Key)
 	}
-	if strings.Join(qs, ",") != "dash,boc,chiphi,export,muahang,duan,sanpham,import,dsduan,dsncc,dsntk" {
+	if strings.Join(qs, ",") != "dash,boc,guibaogia,chiphi,export,muahang,duan,sanpham,import,dsduan,dsncc,dsntk" {
 		t.Errorf("tab QS = %v", qs)
 	}
 	hr := []string{}
@@ -171,7 +171,7 @@ func TestExpandStarAndUnsupported(t *testing.T) {
 	// "*" áp cho mọi tab (bỏ thao tác tab không hỗ trợ), hợp với ô riêng của tab; khoá lạ bị bỏ qua
 	s := expand(g("qs.*:view;qs.boc:edit,approve;qs.lạ:view;lạ.x:view"))
 	if got := js(t, s.Out().Val("qs")); got !=
-		`{"dash":["view"],"boc":["view","edit"],"chiphi":["view"],"export":["view"],"muahang":["view"],"duan":["view"],"sanpham":["view"],"import":["view"],"dsduan":["view"],"dsncc":["view"],"dsntk":["view"]}` {
+		`{"dash":["view"],"boc":["view","edit"],"guibaogia":["view"],"chiphi":["view"],"export":["view"],"muahang":["view"],"duan":["view"],"sanpham":["view"],"import":["view"],"dsduan":["view"],"dsncc":["view"],"dsntk":["view"]}` {
 		t.Errorf("qs = %s", got)
 	}
 	if s.Out().Len() != 1 {
@@ -250,7 +250,7 @@ func TestLegacyCompany(t *testing.T) {
 	}
 	s := legacyCompany("boc, hr,sanpham")
 	out := s.Out()
-	if got := js(t, out.Val("qs")); got != `{"boc":["view","create","edit","delete","export"],"sanpham":["view","create","edit","delete","export"],"dsncc":["view","create","edit","delete"]}` {
+	if got := js(t, out.Val("qs")); got != `{"boc":["view","create","edit","delete","export"],"guibaogia":["view","create","edit","delete"],"sanpham":["view","create","edit","delete","export"],"dsncc":["view","create","edit","delete"]}` {
 		t.Errorf("qs = %s", got)
 	}
 	for _, m := range []string{"kinhdoanh", "thietke", "thicong", "muahang"} {
@@ -278,7 +278,7 @@ func TestLegacyStaff(t *testing.T) {
 	if strings.Join(mods, ",") != "chat,qs,muahang" {
 		t.Errorf("module = %v (%s)", mods, js(t, out))
 	}
-	if got := js(t, out.Val("qs")); got != `{"boc":["view","create","edit","delete","export"],"muahang":["view","create","edit","delete","approve","export"]}` {
+	if got := js(t, out.Val("qs")); got != `{"boc":["view","create","edit","delete","export"],"guibaogia":["view","create","edit","delete"],"muahang":["view","create","edit","delete","approve","export"]}` {
 		t.Errorf("qs = %s", got)
 	}
 	if got := js(t, out.Val("muahang")); got != `{"main":["view","create","edit","delete","approve","export"],"nhansu":["view","edit"]}` {
@@ -645,6 +645,11 @@ func TestSetUserAccessNullChecksLegacyPerms(t *testing.T) {
 	if f.grants["c1|u1"] == nil {
 		t.Error("bị từ chối thì không được xoá dòng")
 	}
+	// perms "boc" gồm cả Gửi yêu cầu báo giá: admin có dòng riêng chưa được tick tab này thì không cấp được
+	if _, err := s.SetUserAccess(ctx, adminA, "u2", nil); status(err) != 403 || err.Error() != msgExceed+"QS > Yêu cầu báo giá > Xem" {
+		t.Errorf("admin chưa có Gửi yêu cầu báo giá: %v", err)
+	}
+	f.grant("c1", "a1", g("qs.boc:view,create,edit,delete,export;qs.guibaogia:view,create,edit,delete"), "s1")
 	if _, err := s.SetUserAccess(ctx, adminA, "u2", nil); err != nil {
 		t.Errorf("perms trong quyền admin: %v", err)
 	}

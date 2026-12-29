@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { PAGE_TABS } from '../data/pageTabs'
-import { can, useAccess } from '../services/accessService'
+import { can, getAccess, useAccess } from '../services/accessService'
 import { useWorkSession } from '../services/workSession'
 
 /* Module (tab đầu trang) người dùng ẩn trong từng trang chính (Cài đặt > Hiển thị):
@@ -65,13 +65,15 @@ export function viewablePageTabKeys(path) {
   const pg = pageOf(path)
   if (!pg) return []
   const also = k => { const x = pg.also && pg.also[k]; return !!x && can(pg.module, x[0], 'view') && can(pg.module, x[0], x[1]) }
-  return pg.tabs.map(t => t[0]).filter(k => !pg.module || (pg.free && pg.free.indexOf(k) >= 0) || can(pg.module, k, 'view') || also(k))
+  // QS > Gửi yêu cầu báo giá: công ty nhà cung cấp trả lời ở trang Báo giá, không có tab này (QS.jsx)
+  const ncc = path === '/qs' && getAccess().companyType === 'ncc'
+  return pg.tabs.map(t => t[0]).filter(k => !(ncc && k === 'guibaogia')).filter(k => !pg.module || (pg.free && pg.free.indexOf(k) >= 0) || can(pg.module, k, 'view') || also(k))
 }
 /* Vẽ lại khi quyền thực / phiên đổi; trả khoá phụ thuộc cho useMemo */
 function useAccessKey() {
   const s = useWorkSession()
   const a = useAccess()
-  return [a.ready, a.grants, s.me, s.congTy]
+  return [a.ready, a.grants, getAccess().companyType, s.me, s.congTy]
 }
 /* Khoá tab được xem của 1 trang (Cài đặt > Hiển thị chỉ liệt kê các tab này) */
 export function useViewablePageTabs(path) {

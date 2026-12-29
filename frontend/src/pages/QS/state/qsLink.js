@@ -13,6 +13,7 @@ import { openLarkChanges, closeLarkChanges } from '../components/lark/LarkChange
    - da=<mã>&tab=export&ver=<số> (mục "Báo giá khởi tạo trong tuần"): Xuất báo giá nhận ý định { ver, da }, nạp xong lịch sử thì
      mở bản xem phiên bản đó (QuoteTab). Mở tab Xuất báo giá không kèm ver thì ghi ý định null để bỏ ý định cũ còn sót.
    - da=<mã>&tab=muahang&po=<mã đơn> | &dx=<mã phiếu> (nút Mở ở trang Mua hàng): tab Mua hàng cuộn tới và tô đơn đó | mở chi tiết phiếu đề xuất.
+   - tab=<dsntk|dsncc|dsduan|sanpham|import> không kèm đối tượng nào: mở tab đó.
    - cf=<giây>&ct=<giây> (mục "cập nhật" của thẻ): mở xong đối tượng thì hiện hộp Nội dung cập nhật (LarkChangesDialog) của
      dự án (da) / sản phẩm (spid) trong khoảng đó; hộp nằm trên hộp Thông tin sản phẩm. Lần mở mới đóng hộp của lần cũ.
    Chờ dữ liệu QS (boot xong, không còn vẽ từ bản đệm) và quyền thực (/access/me) nạp xong rồi mới kết luận
@@ -23,6 +24,7 @@ import { openLarkChanges, closeLarkChanges } from '../components/lark/LarkChange
    thì lần cũ thôi đổi tab / báo. Lần cũ bị lần mới thay vẫn gọi onDone (nơi gọi tự kiểm địa chỉ còn là link đó);
    lần bị cancelQsLinks() huỷ thì không gọi. */
 const PROJECT_TABS = { dash: 1, boc: 1, chiphi: 1, export: 1, muahang: 1, duan: 1 }
+const ONLY_TABS = { dsntk: 'Đơn vị thiết kế', dsncc: 'Nhà cung cấp', dsduan: 'Danh sách dự án', sanpham: 'Danh sách sản phẩm', import: 'Nhập dữ liệu' }
 const WAIT_MS = 15000
 let linkSeq = 0, cancelGen = 0
 
@@ -37,7 +39,7 @@ const canView = t => qsCan(t, 'view') && canTab(t)
 function denied(t) {
   if (canView(t)) return false
   const x = PERM_TABS.find(r => r[0] === t)
-  qsToast('Bạn không có quyền xem ' + (x ? x[1] : t === 'dsduan' ? 'Danh sách dự án' : t))
+  qsToast('Bạn không có quyền xem ' + (x ? x[1] : ONLY_TABS[t] || t))
   return true
 }
 
@@ -73,9 +75,10 @@ function projectMissing(da) {
   qsToast('Không tìm thấy dự án ' + da + ' (có thể đã bị xoá hoặc bạn không có quyền xem)')
 }
 
-function linkKind(p) {
+export function linkKind(p) {
   if (p.get('sp') || p.get('spid') || p.get('ncc')) return 'sanpham'
-  return p.get('da') ? 'duan' : ''
+  if (p.get('da')) return 'duan'
+  return Object.prototype.hasOwnProperty.call(ONLY_TABS, p.get('tab') || '') ? 'tab' : ''
 }
 
 /* Huỷ các lần mở đang chờ (rời trang QS): không đổi tab, không báo nữa */
@@ -95,6 +98,10 @@ async function openKind(kind, p, live) {
   const ok = await whenReady()
   if (!live()) return
   if (!ok) { qsToast('Chưa tải xong dữ liệu để mở đường link, hãy thử mở lại'); return }
+  if (kind === 'tab') {
+    if (!denied(p.get('tab'))) showTab(p.get('tab'))
+    return
+  }
   if (kind === 'sanpham') {
     if (denied('sanpham')) return
     const sp = (p.get('sp') || '').trim(), spid = (p.get('spid') || '').trim(), ncc = (p.get('ncc') || '').trim()

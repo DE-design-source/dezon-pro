@@ -1,0 +1,66 @@
+/* Nền chung: biến màu, thu phóng, cỡ chữ, font. Rút từ assets/styles/global.css của Dezon Pro */
+:root {
+  --bg: #F3F4F7;
+  --surface: #FFFFFF;
+  --surface-alt: #EDEFF4;
+  --border: #E2E5EC;
+  --text: #161A22;
+  --text-muted: #6B7280;
+  --primary: #2F5DA8;
+  --primary-tint: #E8EEFB;
+  --finance: #B7791F;
+  --finance-tint: #FBF1DC;
+  --danger: #C0392B;
+  --danger-tint: #FBEBE9;
+  --success: #1E8E5A;
+  --success-tint: #E7F6EE;
+  --scrollbar-thumb: #cbd1da;
+  --app-font: 'Montserrat';
+}
+html[data-theme="dark"] {
+  --bg: #12151C;
+  --surface: #1A1E27;
+  --surface-alt: #20242F;
+  --border: #2B303C;
+  --text: #E7E9EE;
+  --text-muted: #98A0B3;
+  --primary: #6C9BEA;
+  --primary-tint: #1E2A42;
+  --finance: #E0AC4F;
+  --finance-tint: #3A2E14;
+  --danger: #E0685A;
+  --danger-tint: #3A211E;
+  --success: #4FC585;
+  --success-tint: #15301F;
+  --scrollbar-thumb: #333a45;
+}
+/* --z-app (kích thước chuẩn x mật độ) và --fs-user (cỡ chữ) do index.html đọc từ cài đặt của Dezon Pro rồi gán lên <html>.
+   Mọi font-size px được nhân với --fs lúc build (vite.config.js): chỉ phóng chữ, không phóng khung */
+html { --z-app: 1; --fs-user: 1; --fs: var(--fs-user); zoom: var(--z-app); }
+html[data-fontsize="small"]   { --fs-user: 0.92; }
+html[data-fontsize="large"]   { --fs-user: 1.12; }
+html[data-fontsize="xlarge"]  { --fs-user: 1.24; }
+/* Nút, ô nhập mặc định KHÔNG kế thừa font của trang: ép kế thừa */
+button, input, textarea { font-family: inherit; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: var(--app-font, 'Montserrat'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+h1, h3 {
+  font-family: var(--app-font, 'Montserrat'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  margin: 0;
+}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; transition: background 0.2s ease; }
+*:hover::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); }

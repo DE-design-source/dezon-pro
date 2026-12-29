@@ -360,6 +360,12 @@ type CatRules interface {
 	Denied(tab, code, item, action string) bool
 }
 
+// CatExplicit (tuỳ chọn của CatRules): mục item ("*" = cả dòng) của hạng mục code bị bỏ xem ĐÍCH DANH ở tab, không xét người xem có tab
+// đó hay không. Dùng khi dữ liệu hạng mục hiện ở nơi khác cho người không có tab nào của bảng dòng.
+type CatExplicit interface {
+	CatDenied(tab, code, item string) bool
+}
+
 // CatRulesOf: luật hạng mục của a ở module; nil (không lỗi) = không có hạng mục nào bị giới hạn (super, chưa đặt, acc không cài).
 func CatRulesOf(acc AccessChecker, ctx context.Context, a *actor.Actor, module string) (CatRules, error) {
 	if cc, ok := acc.(CatChecker); ok {
@@ -464,6 +470,21 @@ type ProjectVisibility interface {
 // = "", dòng ẩn giá theo người tạo có khoá "_an"); nơi dùng tự bỏ các trường đó trước khi đưa ra ngoài. Chỉ đọc (assistant, N54).
 type LineViewer interface {
 	GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error)
+}
+
+// SnapshotRule: phần bị ẩn của 1 bản chụp dòng bóc tách. Hidden = không tab có dòng nào cho xem hạng mục của dòng; NoCost = không
+// được xem giá của nhà cung cấp trên dòng (giá NCC bị bỏ ở hạng mục, hoặc giá sản phẩm / công tác nguồn bị ẩn theo thương hiệu, người tạo).
+// Blank = khoá của dòng (như lineToObj: maSP, moTa, hinhAnh, soLuong...) mà GetLinesFor đặt rỗng ở hạng mục của dòng.
+type SnapshotRule struct {
+	Hidden, NoCost bool
+	Blank          []string
+}
+
+// SnapshotViewer - chủ: takeoff. SnapshotRules: luật theo hạng mục, thương hiệu và người tạo của a trên các bản chụp dòng (khoá lineId,
+// nhom, maSP, ten, dvt như lineToObj), cùng thứ tự với lines; nil = a không bị giới hạn gì. Dòng và dự án gốc có thể đã xoá. Lỗi đọc
+// quyền trả nguyên. Chỉ đọc (quoterequests).
+type SnapshotViewer interface {
+	SnapshotRules(ctx context.Context, a *actor.Actor, lines []*omap.Map) ([]SnapshotRule, error)
 }
 
 // LineStatViewer - chủ: takeoff. Dòng gọn của MỌI dự án trong công ty theo mã dự án, từng dòng như GetLinesFor của a nhưng chỉ giữ

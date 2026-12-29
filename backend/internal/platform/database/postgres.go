@@ -56,6 +56,7 @@ var TenantTables = map[string]bool{
 	"mk_phien_lam": true, "mk_ban_nop": true, "mk_trao_doi": true, "mk_lich_su": true, "mk_trang": true, "mk_loai_viec": true,
 	"mk_nhan_su": true, "mk_luong": true, "mk_chi_tieu": true, "mk_content_nhom": true,
 	"mk_vat_dung": true, "mk_vat_dung_thang": true, "mk_gio_chuan": true, "mk_kpi_ads": true, "mk_phat_sinh": true,
+	"yeu_cau_bao_gia": true, "yeu_cau_bao_gia_dong": true,
 }
 
 // Config: cấu hình kết nối.

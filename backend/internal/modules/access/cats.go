@@ -334,6 +334,11 @@ func (r catRules) Hidden(tab, code string) bool {
 	return !r.Can(tab, "view") || r.eff.catDenied(r.module, tab, code, CatRow)&actionBit["view"] != 0
 }
 
+// CatDenied (contracts.CatExplicit).
+func (r catRules) CatDenied(tab, code, item string) bool {
+	return r.eff.catDenied(r.module, tab, code, item)&actionBit["view"] != 0
+}
+
 func (r catRules) Denied(tab, code, item, action string) bool {
 	if action == "" {
 		action = "view"

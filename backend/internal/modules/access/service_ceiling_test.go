@@ -65,6 +65,7 @@ func TestCeilingFeatures(t *testing.T) {
 	for in, want := range map[string]string{
 		"qs.boc:view,edit;chat.main:view": "boc",
 		"qs.dsncc:view;qs.dsduan:view":    "duan,sanpham",
+		"qs.guibaogia:view":               "boc",
 		"qs.boc:edit;hr.*:view":           "hr",
 		"muahang.main:view":               "muahang",
 		"chat.main:view":                  "",

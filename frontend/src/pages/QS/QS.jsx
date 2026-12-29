@@ -12,6 +12,8 @@ import ProductsTab from './components/ProductsTab'
 import CostTab from './components/CostTab'
 import QuoteTab from './components/QuoteTab'
 import PurchaseTab from './components/PurchaseTab'
+import QuoteRequestTab from './components/rfq/QuoteRequestTab'
+import { nccSession_ } from './components/products/list/spActions'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import ImportTab from './components/importer/ImportTab'
 import PCard from './components/project/PCard'
@@ -28,8 +30,8 @@ import UpdateBanner from './components/common/UpdateBanner'
 import StatusView from './components/common/StatusView'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { QsDataProvider } from './state/QsData'
-import { useQsStore, showTab, retryBoot, canTab as legacyCanTab } from './state/store'
-import { openQsLink, cancelQsLinks } from './state/qsLink'
+import { useQsStore, showTab, retryBoot, canTab as legacyCanTab, viewAsNcc_ } from './state/store'
+import { openQsLink, cancelQsLinks, linkKind } from './state/qsLink'
 import { useQsCan } from './state/qsAccess'
 import { retryStats_ } from './components/project/projectStats'
 import { useQsSession } from './session/QsSession'
@@ -38,22 +40,23 @@ import DevSheetProbe from './state/DevSheetProbe'
 import { useFitLevel } from './components/common/useFitLevel'
 
 /* Tab chính, đúng thứ tự + mã tab của bản gốc (PUB/index.html:6580-6587); quyền xem theo phân quyền N21 (state/qsAccess.js useQsCan).
-   icon: chỉ hiện khi thanh đầu trang thiếu chỗ (tab chỉ còn biểu tượng, data-fit 2 trong QS.css) */
+   icon: chỉ hiện khi thanh đầu trang thiếu chỗ (tab chỉ còn biểu tượng, data-fit 3 trong QS.css) */
 const TABS = [
   { key: 'dash', label: 'Bảng điều khiển', icon: 'gauge' },
   { key: 'boc', label: 'Bóc tách', icon: 'layers' },
+  { key: 'guibaogia', label: 'Yêu cầu báo giá', icon: 'send' },
   { key: 'chiphi', label: 'Chi phí', icon: 'banknote' },
   { key: 'export', label: 'Xuất báo giá', icon: 'fileText' },
   { key: 'muahang', label: 'Mua hàng', icon: 'cart' },
   { key: 'duan', label: 'Dự án', icon: 'folder' },
 ]
 /* Băng dự án ẩn ở trang không thuộc 1 dự án và ở Bảng điều khiển (PUB/app.js:350-353) */
-const NO_PCARD = { dash: 1, sanpham: 1, import: 1, dsduan: 1, dsncc: 1, dsntk: 1 }
+const NO_PCARD = { dash: 1, guibaogia: 1, sanpham: 1, import: 1, dsduan: 1, dsncc: 1, dsntk: 1 }
 /* Công ty / Admin đã chuyển sang trang Cài đặt (QsSettingsPanels): tab của store còn trỏ tới đó thì /qs về tab đầu tiên được phép */
 const SETTINGS_TABS = { admin: 1, congty: 1 }
 const QB_TABS = { boc: 1, chiphi: 1, duan: 1, muahang: 1 }
 /* Thứ tự chọn tab thay thế khi tab đang mở không còn quyền xem */
-const FALLBACK_TABS = ['dash', 'boc', 'chiphi', 'export', 'muahang', 'duan', 'sanpham', 'import', 'dsduan', 'dsncc', 'dsntk']
+const FALLBACK_TABS = ['dash', 'boc', 'guibaogia', 'chiphi', 'export', 'muahang', 'duan', 'sanpham', 'import', 'dsduan', 'dsncc', 'dsntk']
 
 const SYNC_SLOW = 5000
 const luuLuc_ = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + p(d.getDate()) + '/' + p(d.getMonth() + 1) }
@@ -64,6 +67,7 @@ const PANEL_LAYOUT = {
   duan: { flexDirection: 'column', gap: 8, minHeight: '100%' },
   /* PCard nằm trên panel trong .qs-scroll: panel lấy phần còn lại (flex) để vừa khít màn hình như #v-boc (requests/1-1B.txt) */
   boc: { flexDirection: 'column', gap: 10, flex: '1 1 0', minHeight: 560 },
+  guibaogia: { flexDirection: 'column', gap: 12, flex: '1 1 0', minHeight: 560 },   // Gửi yêu cầu báo giá: bảng Kanban vừa khít màn hình, từng cột tự cuộn
   chiphi: { flexDirection: 'column', gap: 8, minHeight: '100%' },
   sanpham: { flexDirection: 'row', gap: 16, minHeight: 0 },
   dsduan: { flexDirection: 'column', gap: 0 },   // Danh sách dự án (ProjectGallery)
@@ -131,9 +135,9 @@ function QsRoot() {
   const [aiOpen, setAiOpen] = useState(false)
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
-  /* Thanh đầu trang thiếu chỗ (cửa sổ hẹp / phóng to) thì gọn dần: 1 = nút bên phải chỉ còn biểu tượng, 2 = tab chỉ còn biểu tượng */
+  /* Thanh đầu trang thiếu chỗ (cửa sổ hẹp / phóng to) thì gọn dần: 1 = siết khoảng cách, 2 = nút bên phải chỉ còn biểu tượng, 3 = tab chỉ còn biểu tượng */
   const topRef = useRef(null)
-  useFitLevel(topRef, 2, '.qs-tabs-row')
+  useFitLevel(topRef, 3, '.qs-tabs-row')
 
   const configured = apiConfigured()
   const auth = configured ? session.auth : 'unconfigured'
@@ -141,7 +145,10 @@ function QsRoot() {
   const me = session.me
   /* Quyền xem tab theo N21 (Module QS > Tab > Xem); showTab của store vẫn kiểm canTab cũ nên tab chỉ hiện khi cả hai cho phép */
   const qsCan = useQsCan()
-  const can = t => !!me && qsCan(t, 'view') && legacyCanTab(t, me, session.congTy)
+  /* Công ty nhà cung cấp trả lời ở trang Báo giá (/bao-gia), không gửi yêu cầu: máy chủ trả 403 nên ẩn tab (kể cả super đang xem như) */
+  useQsStore(s => s.viewAsCt)
+  const nccCt = nccSession_() || !!viewAsNcc_()
+  const can = t => !!me && !(t === 'guibaogia' && nccCt) && qsCan(t, 'view') && legacyCanTab(t, me, session.congTy)
   // tab ẩn ở Cài đặt > Hiển thị (chỉ ẩn khỏi thanh tab); tab đang mở bị ẩn thì sang tab được phép + hiện đầu tiên
   const tabHidden = usePageTabsHidden('/qs')
   useTabFallback(tabHidden, tab, me ? TABS.filter(t => can(t.key)).map(t => t.key) : [], showTab)
@@ -154,7 +161,7 @@ function QsRoot() {
 
   /* Link trong thẻ Lark (backend larkreport/card.go): ?da=<mã dự án>&tab=<tab> mở dự án ở tab đó, ?sp=<mã SP>&spid=<id SP> mở
      hộp chi tiết đúng sản phẩm (link cũ chỉ có sp), ?ncc=<tên> tìm sản phẩm của nhà cung ứng, ?da=..&tab=export&ver=<số> mở bản xem
-     phiên bản báo giá đó (QuoteTab); kèm &cf=<giây>&ct=<giây> thì mở xong
+     phiên bản báo giá đó (QuoteTab); chỉ có ?tab=<tab> (từ app Báo giá) thì mở tab đó; kèm &cf=<giây>&ct=<giây> thì mở xong
      hiện hộp Nội dung cập nhật (<LarkChangesHost/>). Áp 1 lần khi dữ liệu đã nạp xong;
      openQsLink còn chờ quyền thực và dự án mở xong, sau đó mới xoá tham số khỏi địa chỉ (chỉ khi địa chỉ chưa đổi sang link khác
      và trang QS còn mở: setParams sau khi rời trang sẽ kéo người dùng về /qs).
@@ -174,7 +181,7 @@ function QsRoot() {
     const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver', 'po', 'dx']
     const keyOf = q => LINK_KEYS.map(x => q.get(x) || '').join('\u0001')
     const k = keyOf(params)
-    if (!params.get('da') && !params.get('sp') && !params.get('spid') && !params.get('ncc')) { linkDone.current = ''; return }
+    if (!linkKind(params)) { linkDone.current = ''; return }
     if (!dataReady || !me || linkDone.current === k) return
     linkDone.current = k
     const p = new URLSearchParams(params)
@@ -187,6 +194,13 @@ function QsRoot() {
       setParams(q, { replace: true })
     }
     if (!openQsLink(p, clear)) clear()
+  }, [dataReady, me, params])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* ?rfq=<id>: thông báo nhà cung cấp đã trả lời bấm ở trang khác (components/ui/NotifBell) -> mở đúng yêu cầu ở tab Gửi yêu cầu báo giá */
+  useEffect(() => {
+    const id = params.get('rfq')
+    if (!id || !dataReady || !me) return
+    showTab('guibaogia', { rfqId: id })
+    setParams(q => { const n = new URLSearchParams(q); n.delete('rfq'); return n }, { replace: true })
   }, [dataReady, me, params])   // eslint-disable-line react-hooks/exhaustive-deps
   /* Nút "Xem tất cả N mục" của thẻ Lark: ?lark=<khoá>&from=<giây>&to=<giây> mở hộp liệt kê đủ mục của phần đó */
   const [larkView, setLarkView] = useState(null)
@@ -229,6 +243,7 @@ function QsRoot() {
         <div style={panel('dash')}>{(tab === 'dash' || livePanels.dash) && guard('dash', <OverviewTab />)}</div>
         <div style={panel('duan')}>{(tab === 'duan' || livePanels.duan) && guard('duan', <ProjectsTab />)}</div>
         <div style={panel('boc')}>{(tab === 'boc' || livePanels.boc) && guard('boc', <BreakdownTab />)}</div>
+        <div style={panel('guibaogia')}>{(tab === 'guibaogia' || livePanels.guibaogia) && guard('guibaogia', <QuoteRequestTab />)}</div>
         <div style={panel('chiphi')}>{(tab === 'chiphi' || livePanels.chiphi) && guard('chiphi', <CostTab />)}</div>
         <div style={panel('sanpham')}>{(tab === 'sanpham' || livePanels.sanpham) && guard('sanpham', <ProductsTab />)}</div>
         <div style={panel('dsduan')}>{(tab === 'dsduan' || livePanels.dsduan) && guard('dsduan', <ProjectGallery />)}</div>
@@ -247,7 +262,7 @@ function QsRoot() {
       /* lề trên / dưới của .qs-scroll theo tab (px trước zoom): Dezbot đặt đúng mép thẻ nội dung để cao bằng nhau (MarkUp 2026-11-12 18:04) */
       /* vùng đang khoá không nhận chuột: bấm vào đó rơi xuống khung trang này */
       onPointerDown={syncing ? e => { if (e.target === e.currentTarget) setSyncNote(true) } : undefined}
-      style={{ '--ai-panel-width': `${aiWidth}px`, ...brand, ...(tab === 'boc' || tab === 'export' || tab === 'sanpham' ? { '--qs-pad-t': '12px', '--qs-pad-b': '12px' } : tab === 'dash' ? { '--qs-pad-t': '16px', '--qs-pad-b': '16px' } : null) }}
+      style={{ '--ai-panel-width': `${aiWidth}px`, ...brand, ...(tab === 'boc' || tab === 'guibaogia' || tab === 'export' || tab === 'sanpham' ? { '--qs-pad-t': '12px', '--qs-pad-b': '12px' } : tab === 'dash' ? { '--qs-pad-t': '16px', '--qs-pad-b': '16px' } : null) }}
     >
       <div className="qs-topbar" ref={topRef}>
         {/* đầu trang giống các trang khác (vd. Tài chính): ô biểu tượng + tên trang | vạch | các tab */}
@@ -282,7 +297,7 @@ function QsRoot() {
           <button type="button" className="qsc-btn qsc-note-retry" disabled={bootOld.busy} onClick={() => { retryBoot(); retryStats_() }}>Thử lại</button>
         </div>
       )}
-      <div className={`qs-scroll${tab === 'sanpham' ? '' : ' qs-scroll-dash'}${tab === 'dash' ? ' qs-scroll-home' : ''}${syncing ? ' qs-syncing' : ''}`} aria-busy={syncing || undefined} style={tab === 'boc' || tab === 'export' ? { display: 'flex', flexDirection: 'column', gap: 12, padding: 12 } : (tab === 'sanpham' ? { padding: 12 } : undefined)}>
+      <div className={`qs-scroll${tab === 'sanpham' ? '' : ' qs-scroll-dash'}${tab === 'dash' ? ' qs-scroll-home' : ''}${syncing ? ' qs-syncing' : ''}`} aria-busy={syncing || undefined} style={tab === 'boc' || tab === 'guibaogia' || tab === 'export' ? { display: 'flex', flexDirection: 'column', gap: 12, padding: 12 } : (tab === 'sanpham' ? { padding: 12 } : undefined)}>
         {body}
       </div>
 

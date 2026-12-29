@@ -29,8 +29,8 @@ export const RD_TABS = [{ key: 'main', label: 'Tổng quan' }, { key: 'nhansu', 
 export const BIM_TABS = [{ key: 'main', label: 'Tổng quan' }, { key: 'nhansu', label: 'Cơ cấu phòng ban' }]
 /* Tài chính: danh mục chi phí + tab Cơ cấu phòng ban (khoá 'cocau' vì danh mục "Nhân sự" đã dùng khoá 'nhansu') */
 export const TC_COCAU = 'cocau'
-/* QS: 6 tab chính (QS.jsx TABS) */
-export const QS_TABS = [['dash', 'Bảng điều khiển'], ['boc', 'Bóc tách'], ['chiphi', 'Chi phí'], ['export', 'Xuất báo giá'], ['muahang', 'Mua hàng'], ['duan', 'Dự án']]
+/* QS: 7 tab chính (QS.jsx TABS) */
+export const QS_TABS = [['dash', 'Bảng điều khiển'], ['boc', 'Bóc tách'], ['guibaogia', 'Yêu cầu báo giá'], ['chiphi', 'Chi phí'], ['export', 'Xuất báo giá'], ['muahang', 'Mua hàng'], ['duan', 'Dự án']]
 
 const kl = list => list.map(t => [t.key, t.label])
 export const PAGE_TABS = [

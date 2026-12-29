@@ -15,7 +15,7 @@ const CHUNG = { newsfeed: '*', chat: '*', banlamviec: '*', lich: '*', wiki: '*' 
 export const DEPARTMENTS = [
   { name: 'Marketing', modules: { ...CHUNG, marketing: ['campaigns', 'catalog', 'quote', 'tasks', 'ads'] } },
   { name: 'Kinh doanh', modules: { ...CHUNG, kinhdoanh: ['overview', 'pipeline', 'design-board', 'construction-board', 'tasks'], qs: ['dash', 'export', 'duan', 'dsduan'] } },
-  { name: 'QS', modules: { ...CHUNG, qs: ['dash', 'boc', 'chiphi', 'export', 'duan', 'sanpham', 'import', 'dsduan', 'dsncc', 'dsntk'] } },
+  { name: 'QS', modules: { ...CHUNG, qs: ['dash', 'boc', 'guibaogia', 'chiphi', 'export', 'duan', 'sanpham', 'import', 'dsduan', 'dsncc', 'dsntk'] } },
   { name: 'Mua hàng', modules: { ...CHUNG, muahang: ['main'], qs: ['dash', 'muahang', 'sanpham', 'dsncc', 'duan', 'dsduan'] } },
 ]
 

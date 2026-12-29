@@ -109,6 +109,13 @@ func (f *fakeRepo) InsertLine(_ context.Context, row *omap.Map) ([]*omap.Map, er
 		return []*omap.Map{omap.Assign(omap.Of("id", 900.0), jsval.AsMap(omap.DeepClone(row)))}
 	})
 }
+func (f *fakeRepo) FindLines(_ context.Context, ids []string) ([]*omap.Map, error) {
+	a := make([]any, len(ids))
+	for i, id := range ids {
+		a[i] = id
+	}
+	return f.call("FindLines", a, nil)
+}
 func (f *fakeRepo) FindLine(_ context.Context, lineID any) ([]*omap.Map, error) {
 	return f.call("FindLine", []any{str(lineID)}, nil)
 }

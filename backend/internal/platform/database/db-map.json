@@ -2303,5 +2303,66 @@
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
   }
+ },
+ "yeu_cau_bao_gia": {
+  "table": "quote_requests",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "lo_gui": "batch_id",
+   "ma_du_an": "project_code",
+   "ten_du_an": "project_name",
+   "ncc_id": "supplier_company_id",
+   "ten_ncc": "supplier_name",
+   "loi_nhan": "message",
+   "han": "deadline",
+   "trang_thai": "status",
+   "dong_boi": "closed_by",
+   "ly_do": "close_reason",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at",
+   "xem_luc": "viewed_at",
+   "bao_gia_luc": "quoted_at",
+   "ten_nguoi_bao": "quoted_by_name",
+   "vat_pct": "vat_pct",
+   "giao_hang": "delivery_note",
+   "hieu_luc": "valid_until",
+   "ghi_chu_ncc": "supplier_note",
+   "tam_tinh": "subtotal_vnd",
+   "phien_ban": "version",
+   "cap_nhat": "updated_at",
+   "cot_gui": "sent_columns"
+  }
+ },
+ "yeu_cau_bao_gia_dong": {
+  "table": "quote_request_items",
+  "columns": {
+   "id": "id",
+   "yeu_cau_id": "quote_request_id",
+   "thu_tu": "sort_no",
+   "dong_id": "line_id",
+   "hang_muc": "category_code",
+   "ma_sp": "product_code",
+   "ten_sp": "product_name",
+   "thuong_hieu": "brand",
+   "mo_ta": "description",
+   "kich_thuoc": "dimensions",
+   "hinh_anh": "image_url",
+   "dvt": "unit",
+   "so_luong": "quantity",
+   "don_gia": "unit_price_vnd",
+   "ghi_chu_ncc": "supplier_note",
+   "loai": "product_type",
+   "tang": "floor",
+   "phong": "room",
+   "ma_so_ban_ve": "drawing_code",
+   "thong_so": "specs"
+  },
+  "tenant": {
+   "via": "quote_request_id",
+   "parent": "quote_requests",
+   "key": "id"
+  }
  }
 }

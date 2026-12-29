@@ -19,7 +19,7 @@ type helpTab struct {
 }
 
 // helpOrder: tab có hướng dẫn, theo thứ tự trên thanh QS.
-var helpOrder = []string{"dash", "boc", "chiphi", "export", "muahang", "duan", "sanpham", "import"}
+var helpOrder = []string{"dash", "boc", "guibaogia", "chiphi", "export", "muahang", "duan", "sanpham", "import"}
 
 var helpTabs = map[string]helpTab{
 	"dash": {
@@ -46,6 +46,16 @@ var helpTabs = map[string]helpTab{
 			"Nhập dòng từ file CSV, In bảng: nút trên thanh công cụ.",
 		},
 		luuY: []string{"Giá NCC, chiết khấu, giá đại lý, lợi nhuận có thể bị ẩn theo quyền.", "Công tác Phần thô lấy từ thư viện công tác (Tải lại thư viện công tác để lấy đơn giá mới)."},
+	},
+	"guibaogia": {
+		moTa: "Gửi các dòng đã bóc tách cho nhà cung cấp để xin giá, theo dõi và so sánh báo giá nhận về.",
+		buoc: []string{
+			"Gửi yêu cầu: ở cột Dự án đã bóc tách, bấm Gửi yêu cầu trên thẻ dự án (hoặc kéo thẻ sang bảng), chọn dòng, chọn nhà cung cấp, nhập lời nhắn và hạn báo giá rồi bấm Gửi.",
+			"Theo dõi: thẻ nằm ở cột Đã gửi, Đã báo giá, Đã chọn hoặc Từ chối; đổi kiểu xem Kanban hoặc Danh sách.",
+			"Xem báo giá: bấm vào thẻ để xem từng dòng, đơn giá và so sánh các nhà cung cấp cùng lần gửi.",
+			"Chọn hoặc từ chối báo giá: kéo thẻ sang cột Đã chọn hoặc Từ chối rồi xác nhận.",
+		},
+		luuY: []string{"Nhà cung cấp trả lời bằng tài khoản công ty của họ ở trang Báo giá.", "Giá nhà cung cấp báo có thể bị ẩn theo quyền."},
 	},
 	"chiphi": {
 		moTa: "Tổng hợp chi phí dự án: vốn, giá bán, chiết khấu báo giá, lợi nhuận, biên, VAT, tổng.",
@@ -119,7 +129,7 @@ var helpTabs = map[string]helpTab{
 func init() {
 	keys := append([]string{}, helpOrder...)
 	register(toolSpec{Name: "qsHelp",
-		Desc: "Hướng dẫn thao tác 1 tab QS (nút bấm, các bước): Bảng điều khiển, Bóc tách, Chi phí, Xuất báo giá, Mua hàng, Dự án, Danh sách sản phẩm, Nhập dữ liệu. " +
+		Desc: "Hướng dẫn thao tác 1 tab QS (nút bấm, các bước): Bảng điều khiển, Bóc tách, Yêu cầu báo giá, Chi phí, Xuất báo giá, Mua hàng, Dự án, Danh sách sản phẩm, Nhập dữ liệu. " +
 			"Dùng khi người dùng hỏi cách làm / ở đâu / bấm nút nào, hoặc nhờ sửa dữ liệu (Dezbot không sửa được, chỉ hướng dẫn).",
 		Params: obj(nil, map[string]*gemini.Schema{
 			"tab": {Type: gemini.TypeString, Description: "Tab cần hướng dẫn; trống = tab đang mở", Format: "enum", Enum: keys}}),

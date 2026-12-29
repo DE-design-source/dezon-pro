@@ -177,16 +177,22 @@ func (f *legacyFake) LegacyAny(ctx context.Context, a *actor.Actor, module strin
 	return true, nil
 }
 
-// canTab: tab dsduan / dsntk theo tab Dự án, dsncc theo Danh sách sản phẩm với tài khoản cũ; congty chỉ super; đọc quyền 1 lần.
+// canTab: tab dsduan / dsntk theo tab Dự án, dsncc theo Danh sách sản phẩm, guibaogia theo Bóc tách với tài khoản cũ; congty chỉ super; đọc quyền 1 lần.
 func TestCanTabAliasAndCache(t *testing.T) {
 	s := newSvcView(nil, &fakeAccess{}, newData(), nil)
 	s.access = &legacyFake{tabs: map[string]bool{"duan": true}}
 	tt := &turn{a: staff}
 	tt.init(s)
-	for tab, want := range map[string]bool{"dsduan": true, "dsntk": true, "dsncc": false, "duan": true, "boc": false, "congty": false} {
+	for tab, want := range map[string]bool{"dsduan": true, "dsntk": true, "dsncc": false, "duan": true, "boc": false, "guibaogia": false, "congty": false} {
 		if ok, err := canTab(ctxCo(), tt, tab); ok != want || err != nil {
 			t.Errorf("%s: %v %v", tab, ok, err)
 		}
+	}
+	s.access = &legacyFake{tabs: map[string]bool{"boc": true}}
+	tb := &turn{a: staff}
+	tb.init(s)
+	if ok, err := canTab(ctxCo(), tb, "guibaogia"); !ok || err != nil {
+		t.Errorf("guibaogia theo boc: %v %v", ok, err)
 	}
 	sup := &turn{a: &actor.Actor{UID: 1.0, U: "root", R: "super"}}
 	sup.init(s)

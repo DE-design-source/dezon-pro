@@ -1,0 +1,19 @@
+/* Duyệt dự án lên Danh sách dự án (N63, listReview.jsx): nhãn trạng thái + nút gửi / rút / gỡ */
+.qs-pd-ds{display:inline-flex; align-items:center; flex:none; gap:6px; max-width:100%;}
+.qs-pd-ds-tag{display:inline-flex; align-items:center; flex:none; gap:4px; height:24px; padding:0 9px; border:0; border-radius:99px; font-family:inherit; font-size:11px; font-weight:600; white-space:nowrap;}
+.qs-pd-ds-tag.cho{background:var(--finance-tint); color:var(--finance);}
+.qs-pd-ds-tag.tuChoi{background:var(--danger-tint); color:var(--danger);}
+.qs-pd-ds-tag.daDuyet{background:var(--success-tint); color:var(--success);}
+button.qs-pd-ds-tag{cursor:pointer;}
+button.qs-pd-ds-tag:hover{text-decoration:underline; text-underline-offset:3px;}
+.qs-pd-ds-btn{display:inline-flex; align-items:center; flex:none; gap:4px; height:24px; padding:0 9px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text-muted); font-family:inherit; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer;}
+.qs-pd-ds-btn:hover:not(:disabled){background:var(--surface-alt); color:var(--text);}
+.qs-pd-ds-btn.go{border-color:var(--dash-accent-border); color:var(--dash-accent);}
+.qs-pd-ds-btn.go:hover:not(:disabled){border-color:var(--dash-accent); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-pd-ds-btn.del:hover:not(:disabled){border-color:var(--danger); background:var(--danger-tint); color:var(--danger);}
+.qs-pd-ds-btn:disabled{opacity:.55; cursor:default;}
+.qs-pd-ds-tag:focus-visible, .qs-pd-ds-btn:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+/* Thanh giải thích: trang chi tiết dự án, thẻ Thông tin bản nháp */
+.qs-pd-dsbar{display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:9px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface);}
+.qs-pd-dsbar .tx{flex:1 1 260px; min-width:0; color:var(--text-muted); font-size:12.5px; overflow-wrap:anywhere;}
+.qs-pi-card-b > .qs-pd-dsbar{margin-bottom:14px; background:var(--dash-soft);}

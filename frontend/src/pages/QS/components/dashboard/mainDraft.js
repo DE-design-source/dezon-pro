@@ -15,7 +15,7 @@ const emit = m => { map = m; subs.forEach(fn => fn()) }
 function load_() {
   if (loaded) return
   loaded = true
-  api.getProjData('__cty').then(d => emit((d && d.daBanChinh && typeof d.daBanChinh === 'object') ? d.daBanChinh : {}), () => { loaded = false })
+  api.getCtyData().then(d => emit((d && d.daBanChinh && typeof d.daBanChinh === 'object') ? d.daBanChinh : {}), () => { loaded = false })
 }
 
 /* -> {mã bản nháp: 1} */

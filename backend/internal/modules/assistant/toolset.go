@@ -196,8 +196,8 @@ func memo[T any](t *turn, key string, read func() (T, error)) (T, error) {
 }
 
 // tabAlias: Danh sách dự án / Đơn vị thiết kế dùng quyền tab Dự án, Nhà cung cấp dùng quyền Danh sách sản phẩm với tài khoản
-// chưa phân quyền N21 (như canTab của pages/QS/state/store.js).
-var tabAlias = map[string]string{"dsduan": "duan", "dsntk": "duan", "dsncc": "sanpham"}
+// chưa phân quyền N21, Gửi yêu cầu báo giá dùng quyền Bóc tách (như canTab của pages/QS/state/store.js).
+var tabAlias = map[string]string{"dsduan": "duan", "dsntk": "duan", "dsncc": "sanpham", "guibaogia": "boc"}
 
 // canTab: người hỏi xem được tab QS không (đọc 1 lần mỗi câu hỏi). "congty" (Cài đặt > Công ty) chỉ super, như giao diện.
 // Lỗi đọc quyền -> trả lỗi (request lỗi), không coi là được.

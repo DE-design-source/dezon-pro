@@ -20,7 +20,7 @@ const FEATURE_MODULES = { kinhdoanh: 1, thietke: 1, thicong: 1, hr: 1, muahang: 
 const QS = 'qs'
 
 // Trang phụ của QS dùng chung quyền cũ của tab (grants.go legacyQsAlias)
-const QS_ALIAS = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham' }
+const QS_ALIAS = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham', guibaogia: 'boc' }
 
 const arr = v => (Array.isArray(v) ? v : [])
 const tabItems = t => arr(t && t.items)

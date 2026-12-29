@@ -8,7 +8,8 @@ import './NotifBell.css'
    Số chưa đọc hỏi lại mỗi 30 s; mở chuông -> tải 30 thông báo mới nhất.
    Bấm thông báo -> đánh dấu đã đọc, gọi onOpen(n) (n = {id, kind, title, body, refId, read, at});
    onOpen trả true = trang đã tự xử lý, ngược lại điều hướng mặc định:
-     kd_* -> /kinh-doanh?lead=<refId>   it_* -> /it?ticket=<refId>   mk_* -> /marketing?task=<refId>   loại khác -> /qs
+     kd_* -> /kinh-doanh?lead=<refId>   it_* -> /it?ticket=<refId>   mk_* -> /marketing?task=<refId>
+     rfq_new, rfq_chosen, rfq_closed (nhà cung cấp) -> /bao-gia?id=<refId>   rfq_quoted, rfq_declined (người gửi) -> /qs?rfq=<refId>   loại khác -> /qs
    Màu nhấn: biến CSS --nb-accent / --nb-accent-tint (mặc định --primary / --primary-tint). */
 const POLL_MS = 30000
 
@@ -25,6 +26,8 @@ export function notifPath(n) {
   if (/^kd_/.test(kind)) return refId ? '/kinh-doanh?lead=' + encodeURIComponent(refId) : '/kinh-doanh'
   if (/^it_/.test(kind)) return refId ? '/it?ticket=' + encodeURIComponent(refId) : '/it'
   if (/^mk_/.test(kind)) return refId ? '/marketing?task=' + encodeURIComponent(refId) : '/marketing'
+  if (kind === 'rfq_quoted' || kind === 'rfq_declined') return refId ? '/qs?rfq=' + encodeURIComponent(refId) : '/qs'
+  if (/^rfq_/.test(kind)) return refId ? '/bao-gia?id=' + encodeURIComponent(refId) : '/bao-gia'
   return '/qs'
 }
 

@@ -25,8 +25,9 @@ const (
 // + tkOrder: thứ tự các bộ trong khung "Chọn nhanh cột" (mảng id như tkQuick)
 // + tkLastCols: cột đang hiện của bảng Bóc tách, tự lưu mỗi lần đổi (kiểm như *Cols)
 // + bgBiaMau: mẫu tờ bìa báo giá tự lưu [{id, ten, mau, cfg}] (tối đa 10)
-// + ptCols / ptPresets / ptOrder: bộ "Của tôi", bộ tự đặt tên, thứ tự bộ của bảng Phần thô (kiểm như tkCols / tkPresets / tkOrder).
-var prefKeys = []string{"tkCols", "cpCols", "daCols", "spCols", "tkPresets", "tkQuick", "tkOrder", "tkLastCols", "bgBiaMau", "ptCols", "ptPresets", "ptOrder"}
+// + ptCols / ptPresets / ptOrder: bộ "Của tôi", bộ tự đặt tên, thứ tự bộ của bảng Phần thô (kiểm như tkCols / tkPresets / tkOrder)
+// + rfqCols: cột gửi nhà cung cấp chọn lần trước ở hộp gửi yêu cầu báo giá, gồm khoá sp.* (kiểm như *Cols).
+var prefKeys = []string{"tkCols", "cpCols", "daCols", "spCols", "tkPresets", "tkQuick", "tkOrder", "tkLastCols", "bgBiaMau", "ptCols", "ptPresets", "ptOrder", "rfqCols"}
 
 // Thông báo lỗi - nguyên văn của server/auth.js.
 const (

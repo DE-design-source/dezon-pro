@@ -136,6 +136,10 @@
 > gọn khoảng trắng; `product_name` = tên như gõ; `product` = `{"ten": tên}`; `line_id` luôn null. `uq_project_enroll_requests_pending` đổi thành
 > `(company_id, kind, project_code, product_code) WHERE status = 'pending'`. Phiếu cũ nhận `sp`. Đã thử trên database tạm `qspro_tmp_n68` (dựng từ `qspro_gotest`
 > + 0108, 0109, đã xoá); `qspro_gotest`, `qspro_en2`, production chưa chạy. `infra/db/schema.sql`: sửa tay đúng phần `pg_dump` của `qspro_tmp_n68`.
+> Cập nhật 2026-12-28 (0125, N73): hai bảng mới `quote_requests` (`yeu_cau_bao_gia`, thuộc công ty GỬI) và bảng con `quote_request_items` (`yeu_cau_bao_gia_dong`) -
+> yêu cầu báo giá gửi cho công ty nhà cung cấp và đơn giá họ báo lại. Mục 3 viết theo file migration, chưa đối chiếu với catalog của database đã chạy 0125.
+> Cập nhật 2026-12-29 (0126, N73): `quote_requests.sent_columns` (`cot_gui`, cột bên gửi cho nhà cung cấp thấy) và `quote_request_items.product_type` (`loai`), `floor` (`tang`),
+> `room` (`phong`), `drawing_code` (`ma_so_ban_ve`), `specs` (`thong_so`, jsonb, thông số sản phẩm đã chọn gửi). Mục 3 viết theo file migration, chưa đối chiếu với catalog.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -165,6 +169,8 @@
 | Danh mục sản phẩm | `favorite_products` (`sp_yeu_thich`) | Sản phẩm yêu thích của công ty (N-N công ty - sản phẩm) | 14 | trực tiếp: `company_id` -> `companies` |
 | Danh mục sản phẩm | `delete_requests` (`delete_requests`) | Phiếu xin xoá sản phẩm | 1 | trực tiếp: `company_id` -> `companies` |
 | Dự án, bóc tách, báo giá | `projects` (`du_an`) | Bản nháp dự án | 30 | trực tiếp: `company_id` -> `companies` |
+| Dự án, bóc tách, báo giá | `quote_requests` (`yeu_cau_bao_gia`) | Yêu cầu báo giá: 1 dòng / 1 nhà cung cấp, trạng thái, tổng tiền nhà cung cấp báo (0125, N73) | 0 | trực tiếp: `company_id` -> `companies` (công ty gửi); nhà cung cấp nhận: `supplier_company_id` |
+| Dự án, bóc tách, báo giá | `quote_request_items` (`yeu_cau_bao_gia_dong`) | Dòng hàng của yêu cầu báo giá (bản chụp dòng bóc tách) + đơn giá nhà cung cấp báo (0125, N73) | 0 | qua bảng cha: `quote_request_id` -> `quote_requests` |
 | Dự án, bóc tách, báo giá | `quotation_lines` (`db_bao_gia`) | Dòng bóc tách / báo giá của dự án | 529 | qua bảng cha: `project_code` -> `projects` |
 | Dự án, bóc tách, báo giá | `cost_estimate_lines` (`khai_toan`) | Dòng tờ bìa / khái toán của dự án | 104 | qua bảng cha: `project_code` -> `projects` |
 | Dự án, bóc tách, báo giá | `project_data_entries` (`du_an_data`) | Tài liệu JSON theo dự án (phần thô, cấu hình báo giá, lịch sử phiên bản...) | 23 | qua bảng cha: `project_code` -> `projects` |
@@ -238,6 +244,10 @@ erDiagram
     companies ||--o{ project_enroll_requests : "project_company_id CASCADE"
     users ||--o{ project_enroll_requests : "requester_id SET NULL"
     users ||--o{ project_enroll_requests : "resolver_id SET NULL"
+    companies ||--o{ quote_requests : "company_id CASCADE"
+    companies ||--o{ quote_requests : "supplier_company_id CASCADE"
+    users ||--o{ quote_requests : "created_by SET NULL"
+    quote_requests ||--o{ quote_request_items : "quote_request_id CASCADE"
     users ||--o| user_product_scopes : "user_id CASCADE"
     users ||--o| user_dezon_suppliers : "user_id CASCADE"
     users ||--o{ work_item_histories : "changed_by_id SET NULL"
@@ -263,7 +273,7 @@ erDiagram
     users ||--o{ calendar_event_guests : "user_id CASCADE"
 ```
 
-Tham chiếu mềm (cố ý không có khoá ngoại): `purchase_orders.project_code`, `purchase_proposals.project_code`, `project_enroll_requests.project_code`, `project_enroll_requests.line_id`, mọi `product_code` trên dòng báo giá / mua hàng / lịch sử, `audit_logs.user_id`, `audit_logs.company_id`, `work_item_histories.work_item_id`, `notifications.ref_id`, `chat_otp_codes.phone`, `chat_otp_codes.email`. Lý do ghi trong chú thích cột và ở [decisions.md](decisions.md) D-04 (`chat_otp_codes.phone` / `email`: tài khoản chat có thể chưa có khi xin mã).
+Tham chiếu mềm (cố ý không có khoá ngoại): `purchase_orders.project_code`, `purchase_proposals.project_code`, `project_enroll_requests.project_code`, `project_enroll_requests.line_id`, `quote_requests.project_code`, `quote_request_items.line_id`, mọi `product_code` trên dòng báo giá / mua hàng / lịch sử, `audit_logs.user_id`, `audit_logs.company_id`, `work_item_histories.work_item_id`, `notifications.ref_id`, `chat_otp_codes.phone`, `chat_otp_codes.email`. Lý do ghi trong chú thích cột và ở [decisions.md](decisions.md) D-04 (`chat_otp_codes.phone` / `email`: tài khoản chat có thể chưa có khi xin mã).
 
 ## 3. Chi tiết từng bảng
 
@@ -950,6 +960,91 @@ Bản nháp dự án. 30 dòng.
 | `company_id` | uuid | có |  |
 | `dezon_url` | text | có |  |
 | `current_condition` | text | có |  |
+
+### `quote_requests` (`yeu_cau_bao_gia`)
+
+Yêu cầu báo giá gửi cho nhà cung cấp (migration 0125, N73, module `quoterequests`, quy trình [QT-21](../../03-san-pham/flows/QT-21-gui-yeu-cau-bao-gia.md)): 1 dòng = 1 yêu cầu gửi 1 công ty nhà cung cấp
+(`companies.company_type = 'ncc'`); các yêu cầu cùng lần gửi chung `batch_id`. `company_id` = công ty gửi. Trạng thái `sent` -> `quoted` -> `chosen`, hoặc `rejected`
+(`closed_by` = bên đã từ chối). `version` tăng mỗi lần ghi để chặn ghi đè (409). `project_code` là tham chiếu mềm.
+
+- CHECK `ck_quote_requests_closed`: `CHECK ((status = 'rejected') = (closed_by is not null))`
+- CHECK `ck_quote_requests_closed_by`: `CHECK (closed_by in ('sender', 'supplier'))`
+- CHECK `ck_quote_requests_quoted_at`: `CHECK (status not in ('quoted', 'chosen') or quoted_at is not null)`
+- CHECK `ck_quote_requests_sent_columns`: `CHECK (jsonb_typeof(sent_columns) = 'array')`
+- CHECK `ck_quote_requests_status`: `CHECK (status in ('sent', 'quoted', 'chosen', 'rejected'))`
+- CHECK `ck_quote_requests_subtotal_vnd`: `CHECK (subtotal_vnd >= 0)`
+- CHECK `ck_quote_requests_supplier_company_id`: `CHECK (supplier_company_id <> company_id)`
+- CHECK `ck_quote_requests_vat_pct`: `CHECK (vat_pct between 0 and 100)`
+- CHECK `ck_quote_requests_version`: `CHECK (version >= 1)`
+- FK `fk_quote_requests_company_id`: `FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE CASCADE`
+- FK `fk_quote_requests_created_by`: `FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL`
+- FK `fk_quote_requests_supplier_company_id`: `FOREIGN KEY (supplier_company_id) REFERENCES companies (id) ON DELETE CASCADE`
+- PK `pk_quote_requests`: `PRIMARY KEY (id)`
+- INDEX `idx_quote_requests_company_id_status_created_at`: `(company_id, status, created_at)`
+- INDEX `idx_quote_requests_supplier_company_id_status_created_at`: `(supplier_company_id, status, created_at)`
+- INDEX `idx_quote_requests_created_by`: `(created_by)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint | không | generated always as identity |
+| `company_id` | uuid | không |  |
+| `batch_id` | uuid | không |  |
+| `project_code` | text | không |  |
+| `project_name` | text | không |  |
+| `supplier_company_id` | uuid | không |  |
+| `supplier_name` | text | không |  |
+| `message` | text | không | ''::text |
+| `deadline` | date | có |  |
+| `status` | text | không | 'sent'::text |
+| `closed_by` | text | có |  |
+| `close_reason` | text | không | ''::text |
+| `created_by` | uuid | có |  |
+| `created_by_name` | text | không |  |
+| `created_at` | timestamp with time zone | không | now() |
+| `viewed_at` | timestamp with time zone | có |  |
+| `quoted_at` | timestamp with time zone | có |  |
+| `quoted_by_name` | text | không | ''::text |
+| `vat_pct` | numeric(5,2) | có |  |
+| `delivery_note` | text | không | ''::text |
+| `valid_until` | date | có |  |
+| `supplier_note` | text | không | ''::text |
+| `subtotal_vnd` | numeric(18,0) | có |  |
+| `version` | integer | không | 1 |
+| `updated_at` | timestamp with time zone | không | now() |
+| `sent_columns` | jsonb | không | '["image","productCode","brand","description","dimensions","unit"]'::jsonb |
+
+### `quote_request_items` (`yeu_cau_bao_gia_dong`)
+
+Dòng hàng của yêu cầu báo giá: bản chụp dòng bóc tách lúc gửi (luôn đủ cột cơ bản, nhà cung cấp chỉ nhận cột trong `quote_requests.sent_columns`; `specs` chỉ có cột thông số đã chọn) + đơn giá, ghi chú của nhà cung cấp. Bảng con, công ty lấy qua `quote_requests`. `line_id` là tham chiếu mềm, không trả cho nhà cung cấp.
+
+- CHECK `ck_quote_request_items_specs`: `CHECK (jsonb_typeof(specs) = 'object')`
+- CHECK `ck_quote_request_items_unit_price_vnd`: `CHECK (unit_price_vnd >= 0)`
+- FK `fk_quote_request_items_quote_request_id`: `FOREIGN KEY (quote_request_id) REFERENCES quote_requests (id) ON DELETE CASCADE`
+- PK `pk_quote_request_items`: `PRIMARY KEY (id)`
+- INDEX `idx_quote_request_items_quote_request_id_sort_no`: `(quote_request_id, sort_no)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint | không | generated always as identity |
+| `quote_request_id` | bigint | không |  |
+| `sort_no` | integer | không |  |
+| `line_id` | bigint | không |  |
+| `category_code` | text | không | ''::text |
+| `product_code` | text | không | ''::text |
+| `product_name` | text | không | ''::text |
+| `brand` | text | không | ''::text |
+| `description` | text | không | ''::text |
+| `dimensions` | text | không | ''::text |
+| `image_url` | text | không | ''::text |
+| `unit` | text | không | ''::text |
+| `quantity` | numeric | không |  |
+| `unit_price_vnd` | numeric(18,0) | có |  |
+| `supplier_note` | text | không | ''::text |
+| `product_type` | text | không | ''::text |
+| `floor` | text | không | ''::text |
+| `room` | text | không | ''::text |
+| `drawing_code` | text | không | ''::text |
+| `specs` | jsonb | không | '{}'::jsonb |
 
 ### `quotation_lines` (`db_bao_gia`)
 

@@ -44,8 +44,18 @@ func (s Set) deny(m, id string, b mask) {
 	s[DenyKey+m][id] |= b
 }
 
-// denied: thao tác bị bỏ của mục id.
-func (s Set) denied(m, id string) mask { return s[DenyKey+m][id] }
+// denyCarry: mục của tab ra đời sau, chứa cùng loại số với một mục cũ: bỏ "view" ở mục cũ (from) là bỏ luôn mục mới (khoá). Nhờ vậy người /
+// công ty đã bị ẩn giá nhà cung cấp ở Bóc tách không thấy lại qua Gửi yêu cầu báo giá (N73), dù có tab đó nhờ quyền cũ, nhờ "*" hay nhờ
+// dòng quyền lưu trước khi có tab. Chỉ tính lúc đọc, không chép vào dòng quyền lưu (mở lại mục cũ thì mục mới tự mở).
+var denyCarry = map[string]string{"qs/" + itemID("guibaogia", "giaNcc"): itemID("boc", "giaNCC")}
+
+// denied: thao tác bị bỏ của mục id (gồm cả phần kéo theo từ denyCarry).
+func (s Set) denied(m, id string) mask {
+	if from := denyCarry[m+"/"+id]; from != "" && s[DenyKey+m][from]&actionBit["view"] != 0 {
+		return itemMask[m][id]
+	}
+	return s[DenyKey+m][id]
+}
 
 // addDenies: thêm mọi mục bị bỏ của các tập o (giao quyền các cấp = hợp danh sách bỏ).
 func (s Set) addDenies(o ...Set) {
@@ -254,7 +264,7 @@ func (s Set) denyOut(m Module, all bool) *omap.Map {
 		for _, it := range t.Items {
 			b := dens[itemID(t.Key, it.Key)]
 			if !all {
-				b &= s.get(m.Key, t.Key)
+				b = s.denied(m.Key, itemID(t.Key, it.Key)) & s.get(m.Key, t.Key)
 			}
 			if b != 0 {
 				to.Set(it.Key, actionsOf(b))
@@ -546,8 +556,8 @@ func grantModule(s Set, mk string) {
 // Có danh sách: tab QS chỉ còn tab có trong danh sách; module khoá theo tính năng chỉ còn khi có khoá của nó;
 // module còn lại giữ nguyên.
 // legacyQsAlias: trang phụ của QS trước N21 dùng chung quyền tab cũ (store.js tabAlias): Dự án -> Danh sách dự án,
-// Đơn vị thiết kế; Danh sách sản phẩm -> Nhà cung cấp.
-var legacyQsAlias = map[string][]string{"duan": {"dsduan", "dsntk"}, "sanpham": {"dsncc"}}
+// Đơn vị thiết kế; Danh sách sản phẩm -> Nhà cung cấp. Bóc tách -> Gửi yêu cầu báo giá (N73).
+var legacyQsAlias = map[string][]string{"duan": {"dsduan", "dsntk"}, "sanpham": {"dsncc"}, "boc": {"guibaogia"}}
 
 // putQsLegacy: tab QS k (kèm các trang phụ dùng chung quyền của nó) với mọi thao tác tab hỗ trợ.
 func putQsLegacy(out Set, k string) {

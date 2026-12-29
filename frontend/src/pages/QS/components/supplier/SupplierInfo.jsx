@@ -19,9 +19,10 @@ const putInfo = v => { infoCache = v; infoSubs.forEach(fn => fn(v)) }
 const errMsg = e => (e && e.message) || e
 // khoá so tên: bỏ dấu, không phân biệt hoa thường, gộp khoảng trắng
 export const nccKey_ = v => qbNorm_(s_(v)).replace(/\s+/g, ' ')
+const infoOf_ = d => ((d && d.nccInfo && typeof d.nccInfo === 'object') ? d.nccInfo : {})
 async function freshInfo() {
   const d = await api.getProjData('__cty')
-  return (d && d.nccInfo && typeof d.nccInfo === 'object') ? d.nccInfo : {}
+  return infoOf_(d)
 }
 /* Mọi lần ghi nccInfo xếp hàng, mỗi lần đọc bản mới nhất trên máy chủ rồi mới ghi (không mất phần người khác / lần ghi trước vừa lưu).
    mod(bản mới nhất) -> bản ghi; trả null = không ghi. Kết quả: bản đã ghi hoặc null. */
@@ -43,7 +44,7 @@ export function useNccInfo() {
   useEffect(() => {
     infoSubs.add(setInfo)
     if (infoCache) setInfo(infoCache)
-    else freshInfo().then(putInfo, () => {})
+    else api.getCtyData().then(d => putInfo(infoOf_(d)), () => {})
     return () => { infoSubs.delete(setInfo) }
   }, [])
   /* Ghi đè 1 phần hồ sơ của 1 thương hiệu (hiện ngay, ghi lên bản mới nhất); lỗi thì nạp lại bản trên máy chủ */

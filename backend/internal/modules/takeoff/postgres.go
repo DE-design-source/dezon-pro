@@ -41,6 +41,14 @@ func (r *pgRepo) FindLine(ctx context.Context, lineID any) ([]*omap.Map, error) 
 	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Filter: database.Eq("id", lineID), Limit: 1})
 }
 
+func (r *pgRepo) FindLines(ctx context.Context, ids []string) ([]*omap.Map, error) {
+	enc := make([]string, len(ids))
+	for i, id := range ids {
+		enc[i] = jsval.EncodeURIComponent(id)
+	}
+	return r.db.Select(ctx, "db_bao_gia", database.SelectOpt{Select: snapCols, Filter: "id=in.(" + strings.Join(enc, ",") + ")"})
+}
+
 func (r *pgRepo) UpdateLine(ctx context.Context, lineID any, patch *omap.Map) ([]*omap.Map, error) {
 	return r.db.Update(ctx, "db_bao_gia", database.Eq("id", lineID), patch)
 }

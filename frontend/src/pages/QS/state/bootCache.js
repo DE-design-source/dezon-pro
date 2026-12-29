@@ -48,15 +48,26 @@ function run(mode, fn) {
 const withTimeout = p => Promise.race([p, new Promise(res => setTimeout(() => res(undefined), 1500))])
 const fresh = (m, k) => !!m && m.k === k && !!m.id && Date.now() - m.savedAt < MAX_AGE
 
-/* -> {k, savedAt, stamp, projects, products, cur, lines} hoặc null (không có / khác phiên / quá cũ / bản cũ một khoá) */
+/* /bootstrap?v=3 bỏ ô trống trong raw của sản phẩm (nhẹ hơn nửa) và gửi kèm tên các cột đã bỏ (rawBlank).
+   Gắn một object chung toàn '' làm prototype của raw: đọc raw[cột] vẫn ra '' như khi máy chủ gửi đủ.
+   IndexedDB không giữ prototype nên đọc từ bản đệm phải gắn lại. */
+export function rawBlank_(products, cols) {
+  if (!Array.isArray(cols) || !cols.length) return
+  const blank = {}
+  cols.forEach(c => { blank[c] = '' })
+  products.forEach(p => { if (p && p.raw) Object.setPrototypeOf(p.raw, blank) })
+}
+
+/* -> {k, savedAt, stamp, projects, products, rawBlank, cur, lines} hoặc null (không có / khác phiên / quá cũ / bản cũ một khoá) */
 export async function cacheGet(k) {
   const r = await withTimeout(run('readonly', s => { const a = s.get(ID), b = s.get(DATA); return () => [a.result, b.result] }))
   const m = r && r[0], v = r && r[1]
   if (!fresh(m, k) || !v || v.k !== k || v.id !== m.id || !Array.isArray(v.projects) || !Array.isArray(v.products)) return null
-  return { k, savedAt: m.savedAt, stamp: m.stamp || '', projects: v.projects, products: v.products, cur: m.cur, lines: m.lines }
+  rawBlank_(v.products, v.rawBlank)
+  return { k, savedAt: m.savedAt, stamp: m.stamp || '', projects: v.projects, products: v.products, rawBlank: v.rawBlank, cur: m.cur, lines: m.lines }
 }
 
-/* data = {projects, products, cur: mã dự án, lines, stamp?}; ghi khi trình duyệt rảnh (bản sao lớn không chặn lúc vẽ).
+/* data = {projects, products, rawBlank, cur: mã dự án, lines, stamp?}; ghi khi trình duyệt rảnh (bản sao lớn không chặn lúc vẽ).
    stamp (băm phần dự án + SP máy chủ trả) trùng bản đang lưu của cùng khoá thì chỉ ghi phần nhỏ.
    valid(): lúc ghi phiên còn đúng không (đăng xuất / đổi công ty giữa chừng thì bỏ, không ghi sau cacheClear) */
 let epoch = 0   // tăng mỗi lần cacheClear: bản ghi đang chờ lúc rảnh của phiên trước không được ghi lại sau khi xoá
@@ -64,14 +75,14 @@ export function cachePut(k, data, valid) {
   const e = epoch
   const go = () => {
     if (e !== epoch || (valid && !valid())) return
-    const { projects, products, stamp, ...rest } = data
+    const { projects, products, rawBlank, stamp, ...rest } = data
     run('readwrite', s => {
       const q = s.get(ID)
       q.onsuccess = () => {
         const m = q.result
         const same = !!stamp && fresh(m, k) && m.stamp === stamp
         const id = same ? m.id : Date.now().toString(36) + Math.random().toString(36).slice(2)
-        if (!same) s.put({ k, id, projects, products }, DATA)
+        if (!same) s.put({ k, id, projects, products, rawBlank }, DATA)
         s.put({ ...rest, k, id, savedAt: Date.now(), stamp: stamp || '' }, ID)
       }
     })

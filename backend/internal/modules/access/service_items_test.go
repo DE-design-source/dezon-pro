@@ -193,15 +193,15 @@ func TestItemsEffective(t *testing.T) {
 		user("m1", "subadmin", "", "c1").user("u3", "staff", "", "c1").user("u4", "staff", "", "c1")
 	s := newSvc(f)
 	// chưa ai bị bỏ gì: như cũ từng byte
-	if got := eff(t, s, "u1"); got != `{"qs":{"boc":["view","create","edit","delete","export"]}}` {
+	if got := eff(t, s, "u1"); got != `{"qs":{"boc":["view","create","edit","delete","export"],"guibaogia":["view","create","edit","delete"]}}` {
 		t.Errorf("cách cũ = %s", got)
 	}
 	// trần công ty "*" + mục bị bỏ: áp cho mọi cấp, kể cả nhân viên chưa có dòng
 	f.grant("c1", "", gd("qs.*:view,edit", "boc.giaNCC:view"), "s1")
-	if got := eff(t, s, "u1"); got != `{"qs":{"boc":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}` {
+	if got := eff(t, s, "u1"); got != `{"qs":{"boc":["view","edit"],"guibaogia":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]},"guibaogia":{"giaNcc":["view"]}}}}` {
 		t.Errorf("trần công ty = %s", got)
 	}
-	if got := eff(t, s, "a1"); !strings.HasSuffix(got, `"dsntk":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}`) {
+	if got := eff(t, s, "a1"); !strings.HasSuffix(got, `"dsntk":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]},"guibaogia":{"giaNcc":["view"]}}}}`) {
 		t.Errorf("admin = %s", got)
 	}
 	// dòng admin bỏ thêm -> nhân viên do admin cấp: hợp cả ba
@@ -550,11 +550,11 @@ func TestItemsPin(t *testing.T) {
 	if err := s.PinGrantedBy(ctx, adminA, "u1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := raw(t, f, "c1|u1"); got != `{"qs":{"dash":["view"],"boc":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}` || f.grants["c1|u1"].Val("nguoi_cap") != "a1" {
+	if got := raw(t, f, "c1|u1"); got != `{"qs":{"dash":["view"],"boc":["view","edit"],"guibaogia":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}` || f.grants["c1|u1"].Val("nguoi_cap") != "a1" {
 		t.Errorf("admin ghim = %s", got)
 	}
 	// subadmin chưa có dòng do admin tạo cũng ghim; admin khác / chính mình / super thì không
-	if err := s.PinGrantedBy(ctx, adminA, "m2"); err != nil || raw(t, f, "c1|m2") != `{"qs":{"boc":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}` {
+	if err := s.PinGrantedBy(ctx, adminA, "m2"); err != nil || raw(t, f, "c1|m2") != `{"qs":{"boc":["view","edit"],"guibaogia":["view","edit"],"!":{"boc":{"giaNCC":["view","edit"]}}}}` {
 		t.Errorf("admin ghim subadmin = %s %v", raw(t, f, "c1|m2"), err)
 	}
 	n := len(f.calls)

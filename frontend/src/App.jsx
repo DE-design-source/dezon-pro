@@ -24,6 +24,7 @@ const LOAD = {
   QSPro: () => import('./pages/QSPro/QSPro'),
   BIM: () => import('./pages/BIM/BIM'),
   MuaHang: () => import('./pages/MuaHang/MuaHang'),
+  BaoGiaRedirect: () => import('./components/layout/BaoGiaRedirect'),
   Wiki: () => import('./pages/Wiki/Wiki'),
   Lich: () => import('./pages/Lich/Lich'),
   BanLamViec: () => import('./pages/BanLamViec/BanLamViec'),
@@ -58,6 +59,7 @@ const QS = lazyPage(LOAD.QS)
 const QSPro = lazyPage(LOAD.QSPro)
 const BIM = lazyPage(LOAD.BIM)
 const MuaHang = lazyPage(LOAD.MuaHang)
+const BaoGiaRedirect = lazyPage(LOAD.BaoGiaRedirect)
 const Wiki = lazyPage(LOAD.Wiki)
 const Lich = lazyPage(LOAD.Lich)
 const BanLamViec = lazyPage(LOAD.BanLamViec)
@@ -85,6 +87,8 @@ export default function App() {
         <Routes>
           {/* Đăng ký tự phục vụ: không cần đăng nhập nên nằm ngoài AppGate; 'dang-ky' có trong ROUTE_SEGS (services/companyPath.js) */}
           <Route path="dang-ky" element={<DangKy />} />
+          {/* trang Báo giá của nhà cung cấp là app riêng (baogia/), có màn đăng nhập riêng: ngoài AppGate để khỏi đăng nhập hai lần */}
+          <Route path="bao-gia" element={<BaoGiaRedirect />} />
           {/* Một đăng nhập cho mọi trang (AppGate); quyền từng trang kiểm trong AppShell / QSPro theo data/navigation.js */}
           <Route element={<AppGate />}>
             {/* QS Pro (trang ngoài) phủ kín màn hình, nằm ngoài AppShell nên không có sidebar */}

@@ -103,6 +103,37 @@ func TestBootstrapStamp(t *testing.T) {
 	}
 }
 
+// v=3: raw bỏ ô "", rawBlank kê cột đã bỏ, dấu bản riêng; danh mục đệm không bị sửa nên v=2 vẫn đủ ô.
+func TestBootstrapTrimRaw(t *testing.T) {
+	a := kdStaff()
+	prods := []any{
+		omap.Of("ma", "M", "nhom", "A", "raw", omap.Of("mau", "", "cao", "10", "so", 0.0, "rong", "")),
+		omap.Of("ma", "N", "nhom", "B", "raw", omap.Of("mau", "Đỏ", "cao", "", "so", nil, "rong", "")),
+		omap.Of("ma", "K", "nhom", "B"),
+	}
+	s := New(Deps{Repo: &fakeRepo{}, Catalog: &viewCatalog{stubCatalog{products: prods}},
+		Lines: &viewLines{stubLines{}}, Access: itemAccess{tabs: "*"}})
+	v2 := getBoot(t, s, a, "?v=2")
+	v3 := getBoot(t, s, a, "?v=3")
+	for _, w := range []string{`"raw":{"cao":"10","so":0}`, `"raw":{"mau":"Đỏ","so":null}`, `"rawBlank":["mau","rong","cao"],"stamp":`} {
+		if !strings.Contains(v3, w) {
+			t.Errorf("v=3 thiếu %s: %s", w, v3)
+		}
+	}
+	if stampOf(t, v3) == stampOf(t, v2) {
+		t.Error("v=2 và v=3 phải khác dấu bản")
+	}
+	if b := getBoot(t, s, a, "?v=2"); b != v2 || strings.Contains(b, "rawBlank") || !strings.Contains(b, `"mau":""`) {
+		t.Errorf("v=2 đổi sau khi gọi v=3: %s", b)
+	}
+	if b := getBoot(t, s, a, "?v=3&stamp="+stampOf(t, v3)); !strings.Contains(b, `"unchanged":true`) {
+		t.Errorf("v=3 không đổi: %s", b)
+	}
+	if b := getBoot(t, s, a, "?v=3&stamp="+stampOf(t, v2)); b != v3 {
+		t.Errorf("v=3 gửi dấu v=2 phải trả đủ: %s", b)
+	}
+}
+
 // BenchmarkBootstrapStamp: dựng + mã hoá + băm cỡ danh mục thật (~4200 sản phẩm, mỗi cái ~5 KB cả "raw").
 // Chạy: go test ./internal/modules/projects/ -run '^$' -bench BootstrapStamp -benchmem
 func BenchmarkBootstrapStamp(b *testing.B) {

@@ -116,9 +116,9 @@ const rong = v => (v == null ? v : typeof v === 'number' ? 0 : typeof v === 'boo
 /* Bản sao của o đã ẩn các khoá keys (giữ "_an" đang có, thêm khoá mới); null = không có gì phải ẩn thêm */
 function anKhoa(o, keys, always) {
   const an = Array.isArray(o._an) ? o._an.slice() : []
-  const moi = keys.filter(k => has(o, k) && an.indexOf(k) < 0)
+  const moi = keys.filter(k => k in o && an.indexOf(k) < 0)   // 'in': ô trống của raw nằm ở prototype (state/bootCache.js rawBlank_)
   if (!moi.length) return null
-  const c = { ...o }
+  const c = Object.assign(Object.create(Object.getPrototypeOf(o)), o)
   moi.forEach(k => { c[k] = rong(o[k]); an.push(k) })
   delete c._an
   if (an.length || always) c._an = an

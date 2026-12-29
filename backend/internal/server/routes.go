@@ -31,6 +31,7 @@ import (
 	"qspro-backend/internal/modules/projects"
 	"qspro-backend/internal/modules/purchasing"
 	"qspro-backend/internal/modules/quotations"
+	"qspro-backend/internal/modules/quoterequests"
 	"qspro-backend/internal/modules/reports"
 	"qspro-backend/internal/modules/sales"
 	"qspro-backend/internal/modules/settings"
@@ -215,6 +216,10 @@ func (s *Server) modules() []Module {
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
 	// Marketing: lead giao việc làm nội dung cho thành viên (tab Nhiệm vụ của trang Marketing), báo chuông qua Notifier
 	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc, Notifier: notifSvc, Leads: salesSvc, Auditor: usersSvc})
+	// Gửi yêu cầu báo giá cho nhà cung cấp (N73): dòng bóc tách đã cắt theo quyền người gửi (Lines), chỉ dự án của công ty mình (Own, Projects, Shared);
+	// nhà cung cấp trả lời bằng tài khoản công ty loại ncc (CompanyTypes)
+	quoteReqSvc := quoterequests.New(quoterequests.Deps{DB: d.DB, Access: accessSvc, CompanyTypes: accessSvc, Lines: takeoffSvc, Own: projSvc, Projects: projSvc,
+		Products: matSvc.CachedViewer(), Scope: takeoffSvc, Visible: projSvc, Shared: projSvc, Notifier: notifSvc, Auditor: usersSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})
@@ -239,7 +244,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc, quoteReqSvc,
 	}
 }
 

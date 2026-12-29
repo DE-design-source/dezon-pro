@@ -44,6 +44,7 @@ func TestBootstrapViewGate(t *testing.T) {
 		{"nhân viên cũ tab Bóc tách", legacyAccess{perms: "boc"}, staff, true, true},
 		{"dòng: chỉ Danh sách sản phẩm", legacyAccess{grant: g("sanpham", "view")}, staff, true, true},
 		{"dòng: chỉ Danh sách dự án", legacyAccess{grant: g("dsduan", "view")}, staff, true, false},
+		{"dòng: chỉ Gửi yêu cầu báo giá", legacyAccess{grant: g("guibaogia", "view")}, staff, true, true},
 		{"dòng: chỉ Nhà cung cấp", legacyAccess{grant: g("dsncc", "view")}, staff, false, false},
 		{"admin", legacyAccess{}, admin, true, true},
 		{"super", legacyAccess{}, super, true, true},

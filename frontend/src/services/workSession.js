@@ -12,7 +12,7 @@ import * as qsStore from '../pages/QS/state/store'
 import { loadSysDefaults } from './systemDefaultsService'
 import { splitPath } from './companyPath'
 // vòng import với accessService chỉ dùng lúc gọi hàm (không dùng khi nạp module)
-import { viewFor, subscribeAccess, accessSnap, earlyAccess } from './accessService'
+import { can, viewFor, subscribeAccess, accessSnap, earlyAccess } from './accessService'
 
 let S = { auth: apiConfigured() ? 'checking' : 'unconfigured', me: null, congTy: null, error: '' }
 const subs = new Set()
@@ -225,8 +225,16 @@ export function canPage(perm, me = S.me, congTy = S.congTy) {
   if (!me) return false
   if (!perm) return true
   if (Array.isArray(perm)) return perm.some(p => canPage(p, me, congTy))
+  if (perm === 'baogia') return supplierSession(me, congTy) && can('qs', 'guibaogia')
   const v = viewFor(me, perm, 'page')
   return v === null ? legacyCanPage(perm, me, congTy) : v
+}
+/* Phiên của công ty nhà cung cấp (loại 'ncc'): theo companyType của GET /access/me; chưa nạp / máy chủ không gửi thì theo congTy.phanLoai */
+export function supplierSession(me = S.me, congTy = S.congTy) {
+  if (!me) return false
+  const a = accessSnap()
+  if (a.ready && a.companyType != null && a.uid === uidOf(me)) return a.companyType === 'ncc'
+  return !!(congTy && congTy.phanLoai === 'ncc')
 }
 export function legacyCanPage(perm, me = S.me, congTy = S.congTy) {
   if (!me) return false

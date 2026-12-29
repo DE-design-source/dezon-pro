@@ -77,6 +77,13 @@ export const NAV_MAIN = [
     icon: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>',
   },
   {
+    path: '/bao-gia',
+    label: 'Báo giá',
+    perm: 'baogia', // chỉ công ty nhà cung cấp có quyền tab Gửi yêu cầu báo giá (services/workSession.js canPage)
+    badge: null,
+    icon: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>',
+  },
+  {
     path: '/san-xuat',
     label: 'Sản xuất',
     perm: 'sanxuat',
@@ -136,6 +143,7 @@ const EXTRA_PERMS = {
   '/nhiem-vu': ['banlamviec', 'lich'],
   '/cham-cong-mobile': 'hr',
   '/qs-pro': 'qs',
+  '/bao-gia': null, // chuyển sang app Báo giá (BaoGiaRedirect.jsx), app đó tự kiểm quyền
 }
 const PATH_PERMS = {}
 NAV_MAIN.concat(NAV_BOTTOM).forEach(it => { PATH_PERMS[it.path] = it.perm })

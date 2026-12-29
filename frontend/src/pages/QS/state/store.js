@@ -17,7 +17,7 @@ import { lineOwnerAn, lineAnChan, MSG_AN_DOI } from '../lib/lineOwner.js'
 import { NOI_ALL, dezonNoiOf, dezonNoiSame } from '../lib/dezonPlace.js'
 import { projDataLoad_, projDataFlush_, projDataReset_, projDataSet_, projDataFetch_, projDataApply_ } from './projData'
 import { qbRecentPush_ } from './useRecentNodes'
-import { cacheKey, cacheGet, cachePut, cacheClear } from './bootCache'
+import { cacheKey, cacheGet, cachePut, cacheClear, rawBlank_ } from './bootCache'
 
 export const DEFAULT_NODE = '3.2.6.1'
 export const PERM_TABS = [['dash', 'Bảng điều khiển'], ['boc', 'Bóc tách'], ['chiphi', 'Chi phí'], ['export', 'Xuất báo giá'],
@@ -207,7 +207,7 @@ async function reloadForDeny_() {
   if (!mounted) { bootPromise = null; setState({ boot: 'idle' }); return }
   boot(true, true)
 }
-const tabAlias = tab => (tab === 'dsduan' || tab === 'dsntk' ? 'duan' : tab === 'dsncc' ? 'sanpham' : tab)
+const tabAlias = tab => (tab === 'dsduan' || tab === 'dsntk' ? 'duan' : tab === 'dsncc' ? 'sanpham' : tab === 'guibaogia' ? 'boc' : tab)
 export function canTab(tab, me = S.me, congTy = S.congTy) {
   // N21: Danh sách dự án / Nhà cung cấp / Đơn vị thiết kế có quyền riêng trong bảng quyền; quyền cũ vẫn dùng chung tab (tabAlias)
   if (tab !== 'congty' && tab !== 'admin' && accessView) {
@@ -218,7 +218,7 @@ export function canTab(tab, me = S.me, congTy = S.congTy) {
 }
 export function legacyCanTab(tab, me = S.me, congTy = S.congTy) {
   me = me || {}
-  tab = tabAlias(tab)   // dsduan / dsntk: trang Danh sách dự án, Nhà thiết kế dùng chung quyền tab Dự án; dsncc: Nhà cung cấp theo Danh sách sản phẩm
+  tab = tabAlias(tab)   // dsduan / dsntk: trang Danh sách dự án, Nhà thiết kế dùng chung quyền tab Dự án; dsncc: Nhà cung cấp theo Danh sách sản phẩm; guibaogia: Gửi yêu cầu báo giá theo Bóc tách
   if (tab === 'congty') return me.role === 'super'
   if (tab === 'admin') return canManageUsers_(me)
   if (!ctHasFeature_(tab, me, congTy)) return false
@@ -469,6 +469,7 @@ export function boot(force, soft) {
     const bootP = settle_(api.bootstrap(null, sig, sent))
     dezonNoiLoad_(sig, mine)
     let fromCache = null   // bản đệm đang vẽ
+    let kept = null        // bản đệm của dự án khác: không vẽ được (thiếu dòng) nhưng dự án + danh mục vẫn dùng lại khi {unchanged}
     if (useCache) {
       const c = await cacheGet(ckOf(deny))
       if (!mine()) return
@@ -483,7 +484,7 @@ export function boot(force, soft) {
         hmInit_()
         setState({ boot: 'ready', bootStep: '', bootError: '', bootErrorKind: '' })
         bumpVisible(S.tab)
-      }
+      } else if (!shown) kept = c
     }
     if (!shown) setState({ boot: 'loading', bootStep: 'Đang tải dự án & danh mục sản phẩm…', bootError: '', bootErrorKind: '' })
     // đã vẽ từ đệm thì giữ đúng dự án đang hiện (tab mới không có qs_cur: đệm vẽ c.cur, không được nhảy sang projects[0])
@@ -493,21 +494,22 @@ export function boot(force, soft) {
     let pre = want ? pull(want) : null
     let b = unwrap_(await bootP)
     if (!mine()) return
-    // {unchanged} chỉ dùng được khi đang vẽ đúng bản đệm mang dấu đó; không thì tải đủ
-    if (b && b.unchanged && !(fromCache && sent && fromCache.stamp === sent && b.stamp === sent)) {
+    // {unchanged} chỉ dùng được khi đang giữ đúng bản đệm mang dấu đó; không thì tải đủ
+    const held = fromCache || kept
+    if (b && b.unchanged && !(held && sent && held.stamp === sent && b.stamp === sent)) {
       b = await api.bootstrap(null, sig, '')
       if (!mine()) return
     }
     const same = !!(b && b.unchanged)   // dự án + danh mục y như bản đệm đang vẽ: giữ nguyên mảng, không vẽ lại
     const stamp = (b && typeof b.stamp === 'string' && b.stamp) || ''
-    const projects = same ? S.projects : (b && b.projects) || []
-    const products = same ? S.products : (b && b.products) || []
+    const src = same ? (fromCache ? S : kept) : b
+    const projects = (src && src.projects) || []
+    const products = (src && src.products) || []
+    const rawBlank = (same ? held : b || {}).rawBlank
+    if (!same) rawBlank_(products, rawBlank)
     let cur = want ? projects.filter(p => p.maDA === want)[0] : null
     cur = cur || curDef_(projects)
-    if (!shown) {
-      setState({ projects, products })
-      if (cur) setState({ bootStep: 'Đang tải bảng bóc tách “' + (cur.ten || cur.maDA) + '”…' })
-    }
+    if (!shown && cur) setState({ bootStep: 'Đang tải bảng bóc tách “' + (cur.ten || cur.maDA) + '”…' })
     if (pre && (!cur || pre.ma !== cur.maDA)) pre = null
     if (!pre && cur) pre = pull(cur.maDA)
     const lines = pre ? (unwrap_(await pre.lines) || []) : []
@@ -523,7 +525,7 @@ export function boot(force, soft) {
       const patch = { cur, lines: sameLines ? S.lines : lines, hist: {}, histVer: S.histVer + 1 }
       if (!same) { patch.projects = projects; patch.products = products }
       setState(patch)
-    } else setState({ cur, lines })
+    } else setState({ projects, products, cur, lines })
     writeSs('qs_cur', cur ? cur.maDA : '')
     if (cur) projDataApply_(cur.maDA, pd, true)
     if (!shown) {
@@ -541,7 +543,7 @@ export function boot(force, soft) {
     if (cur && deny2 !== null && (deny === null || deny === deny2)) {
       const k2 = ckOf(deny2)
       stampSet_(k2, '')   // dấu chỉ ghi lại khi bản đệm mới đã ghi xong: lệch giữa chừng thì lần sau tải đủ
-      cachePut(k2, { projects, products, cur: cur.maDA, lines, stamp }, () => {
+      cachePut(k2, { projects, products, rawBlank, cur: cur.maDA, lines, stamp }, () => {
         if (!(mine() && accessDeny() === deny2)) return false
         stampSet_(k2, stamp)
         return true

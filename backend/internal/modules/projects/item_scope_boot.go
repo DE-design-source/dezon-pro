@@ -12,11 +12,11 @@ import (
 // theo N21: Can tính theo quyền cũ (perms) như mọi chỗ khác. Super luôn được; chưa nối Access / không có người xem = không kiểm.
 
 // bootProjTabs: tab QS dùng danh sách dự án + dòng bóc tách (băng dự án, Bảng điều khiển, thêm SP vào dự án ở Danh sách sản phẩm,
-// ghi vào dự án ở Nhập dữ liệu, Danh sách dự án / Đơn vị thiết kế). Nhà cung cấp (dsncc) không đọc dự án trong store.
-var bootProjTabs = []string{"dash", "boc", "chiphi", "export", "muahang", "duan", "sanpham", "import", "dsduan", "dsntk"}
+// ghi vào dự án ở Nhập dữ liệu, dự án đã bóc tách ở Gửi yêu cầu báo giá, Danh sách dự án / Đơn vị thiết kế). Nhà cung cấp (dsncc) không đọc dự án trong store.
+var bootProjTabs = []string{"dash", "boc", "guibaogia", "chiphi", "export", "muahang", "duan", "sanpham", "import", "dsduan", "dsntk"}
 
-// bootProdTabs: tab QS dùng danh mục sản phẩm của store. Danh sách dự án, Đơn vị thiết kế, Nhà cung cấp không đọc danh mục.
-var bootProdTabs = []string{"dash", "boc", "chiphi", "export", "muahang", "duan", "sanpham", "import"}
+// bootProdTabs: tab QS dùng danh mục sản phẩm của store (Gửi yêu cầu báo giá: xem trước cột thông số). Danh sách dự án, Đơn vị thiết kế, Nhà cung cấp không đọc danh mục.
+var bootProdTabs = []string{"dash", "boc", "guibaogia", "chiphi", "export", "muahang", "duan", "sanpham", "import"}
 
 // bootSee: a xem được dự án + dòng (proj) / danh mục sản phẩm (prod) qua bootstrap. Lỗi đọc quyền trả nguyên (không trả rỗng giả).
 func (s *Service) bootSee(ctx context.Context, a *actor.Actor) (proj, prod bool, err error) {

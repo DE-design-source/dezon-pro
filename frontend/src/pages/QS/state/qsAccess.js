@@ -12,9 +12,11 @@ import { can as accCan, canCat as accCanCat, canCatItem as accCanCatItem, canIte
 import { canTab, getState, isSharedProj, isSharedRO, PERM_TABS, sharedPart, SHARE_RO_MSG, toast, useQsStore } from './store'
 
 // Quyền cũ (chưa nạp được quyền thực): trang phụ dùng chung quyền tab như tabAlias của store
-const TAB_OF = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham' }
+const TAB_OF = { dsduan: 'duan', dsntk: 'duan', dsncc: 'sanpham', guibaogia: 'boc' }
 export const qsTabOf = tab => TAB_OF[tab] || tab
-const EXTRA_LABEL = { dsduan: 'Danh sách dự án', dsncc: 'Nhà cung cấp', dsntk: 'Đơn vị thiết kế' }
+const EXTRA_LABEL = { dsduan: 'Danh sách dự án', dsncc: 'Nhà cung cấp', dsntk: 'Đơn vị thiết kế', guibaogia: 'Yêu cầu báo giá' }
+/* Dùng chung quyền cũ với tab của dự án nhưng không thuộc dự án đang mở: không khoá theo dự án Dezon chỉ xem, báo thiếu quyền đúng tên tab */
+const NOT_PROJ = { guibaogia: 1 }
 
 const ACTION_LABEL = { view: 'Xem', create: 'Thêm', edit: 'Sửa', delete: 'Xoá', approve: 'Duyệt', export: 'Xuất' }
 const tabLabel = t => { const x = PERM_TABS.find(p => p[0] === t); return x ? x[1] : (EXTRA_LABEL[t] || t) }
@@ -26,7 +28,7 @@ const offlineCan = (tab, action) => !RO_ACTS[action] && !!canTab(qsTabOf(tab))
 /* Thao tác ghi bị chặn vì dự án đang mở là dự án Dezon chỉ xem */
 export function sharedDeny(tab, action) {
   const t = qsTabOf(tab)
-  if (!RO_ACTS[action] || !RO_TABS[t] || (t === 'duan' && action === 'create')) return false
+  if (NOT_PROJ[tab] || !RO_ACTS[action] || !RO_TABS[t] || (t === 'duan' && action === 'create')) return false
   return isSharedRO()
 }
 
@@ -48,7 +50,7 @@ const GIA_ITEMS = ['donGia', 'ckKhach', 'donGiaCK', 'thanhTien', 'lnPct', 'marku
   'kpiLoiNhuan', 'kpiBien', 'statBan', 'statVat', 'statTong', 'ptDg', 'ptTt']
 function sharedItemOff(tab, item) {
   const cur = getState().cur
-  if (!isSharedProj(cur) || !RO_TABS[qsTabOf(tab)]) return false
+  if (NOT_PROJ[tab] || !isSharedProj(cur) || !RO_TABS[qsTabOf(tab)]) return false
   return (!sharedPart(cur, 'von') && VON_ITEMS.indexOf(item) >= 0) || (!sharedPart(cur, 'gia') && GIA_ITEMS.indexOf(item) >= 0)
 }
 /* Dấu vết phần được chia sẻ của dự án đang mở: đổi thì tính lại quyền mục nhỏ */
@@ -120,7 +122,7 @@ let lastMsg = ''
 let lastAt = 0
 export function denyQs(tab, action) {
   if (qsCan(tab, action)) return false
-  const t = qsTabOf(tab)
+  const t = NOT_PROJ[tab] ? tab : qsTabOf(tab)
   const msg = sharedDeny(tab, action) && qsCanOwn(tab, action) ? SHARE_RO_MSG : 'Bạn chưa được cấp quyền ' + (ACTION_LABEL[action] || action) + ' ở QS > ' + tabLabel(t)
   const now = Date.now()
   if (msg !== lastMsg || now - lastAt > 2000) toast(msg)

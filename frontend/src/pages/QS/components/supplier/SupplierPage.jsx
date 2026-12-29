@@ -61,7 +61,7 @@ function useLogos() {
   const [logos, setLogos] = useState(logoCache || {})
   useEffect(() => {
     if (logoCache) return
-    api.getProjData('__cty').then(d => { logoCache = (d && d.nccLogo && typeof d.nccLogo === 'object') ? d.nccLogo : {}; setLogos(logoCache) }, () => {})
+    api.getCtyData().then(d => { logoCache = (d && d.nccLogo && typeof d.nccLogo === 'object') ? d.nccLogo : {}; setLogos(logoCache) }, () => {})
   }, [])
   /* mod(bảng logo) -> bảng mới: hiện ngay, rồi ghi lên bản nccLogo mới nhất trên máy chủ (các lần ghi xếp hàng),
      để không mất logo người khác / lần ghi trước vừa lưu. Trả true khi ghi được */

@@ -27,7 +27,7 @@ const chuan_ = d => {
 
 export function tuyNap() {
   if (cache) return Promise.resolve(cache)
-  return api.getProjData('__cty').then(d => { cache = chuan_(d && d.bgTuy); phat(); return cache }, () => { cache = chuan_(null); phat(); return cache })
+  return api.getCtyData().then(d => { cache = chuan_(d && d.bgTuy); phat(); return cache }, () => { cache = chuan_(null); phat(); return cache })
 }
 export function useTuyMau() {
   const [v, setV] = useState(cache)

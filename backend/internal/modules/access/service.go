@@ -384,6 +384,11 @@ func (s *Service) ItemDenied(ctx context.Context, a *actor.Actor, module, tab, i
 	return eff.get(module, tab)&bit != 0 && eff.denied(module, itemID(tab, item))&(bit|actionBit["view"]) != 0
 }
 
+// secureApart: mục có nhãn secure nhưng không tham gia quyết định ẩn cả nhóm ở SecureHidden. "Giá nhà cung cấp báo" là số của tab
+// Gửi yêu cầu báo giá, không phải giá bán lẻ: còn thấy nó không được mở lại giá bán lẻ đang ẩn ở các tab khác, bỏ nó cũng không ẩn
+// giá bán lẻ. Quyền xem của chính mục hỏi bằng ItemDenied.
+var secureApart = map[string]bool{"qs/guibaogia#giaNcc": true}
+
 // SecureHidden (contracts.ItemChecker): nhóm số nhạy cảm secure của module bị ẩn với a - có mục nhóm đó bị bỏ "view" và không còn
 // mục nào của nhóm xem được ở tab nào a xem được. a nil / super -> false. Lỗi đọc quyền -> true (đóng).
 func (s *Service) SecureHidden(ctx context.Context, a *actor.Actor, module, secure string) bool {
@@ -411,7 +416,7 @@ func (s *Service) SecureHiddenErr(ctx context.Context, a *actor.Actor, module, s
 	view, hidden := actionBit["view"], false
 	for _, t := range m.Tabs {
 		for _, it := range t.Items {
-			if it.Secure != secure {
+			if it.Secure != secure || secureApart[module+"/"+itemID(t.Key, it.Key)] {
 				continue
 			}
 			switch {

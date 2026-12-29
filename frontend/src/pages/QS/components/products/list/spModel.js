@@ -185,7 +185,8 @@ const SP_DISPUNIT = { cong_suat_w: 'W', nhiet_do_mau_k: 'K', goc_chieu_deg: '°'
 /* Bản sao SP sau khi sửa 1 ô (spPatchLocal_ - bản gốc sửa tại chỗ, ở đây trả object mới) */
 export function spPatchLocal_(p0, lark, col, v) {
   const p = { ...p0 }
-  if (col) { p.raw = { ...(p0.raw || {}) }; p.raw[col] = v }
+  // giữ prototype của raw: ô trống nằm ở đó (state/bootCache.js rawBlank_)
+  if (col) { const r = p0.raw || {}; p.raw = Object.assign(Object.create(Object.getPrototypeOf(r)), r); p.raw[col] = v }
   const prop = COL2PROP[col]
   if (prop) p[prop] = SP_DISPUNIT[col] ? spAddUnit_(v, SP_DISPUNIT[col]) : v
   if (col === 'ten_sp') p.ten = v
@@ -429,7 +430,8 @@ export const spTrungK_ = p => {
   let k = ''
   if (m) {
     const a = [m, trungV_(p.ncc), trungV_(p.ten)]
-    trungCols_(r).forEach(c => { a.push(trungV_(r[c])) })
+    // kèm tên cột, bỏ ô trống: raw có thể thiếu hẳn ô trống (/bootstrap v=3)
+    trungCols_(r).forEach(c => { const x = trungV_(r[c]); if (x) a.push(c + '=' + x) })
     k = a.join('|')
   }
   trungMemo.set(p, k)

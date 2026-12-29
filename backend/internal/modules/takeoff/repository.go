@@ -18,6 +18,9 @@ type Repository interface {
 
 	// chỉ bản Go (service_stats.go)
 	ListAllLines(ctx context.Context, afterID any, limit int) ([]*omap.Map, error)
+
+	// chỉ bản Go (snapshot_scope.go): các dòng theo id trong công ty của ctx (cột snapCols); dòng đã xoá không có trong kết quả
+	FindLines(ctx context.Context, ids []string) ([]*omap.Map, error)
 }
 
 // EnrollRepository (chỉ bản Go, N67, service_enroll_requests.go): phiếu ghi danh sản phẩm của nhà cung cấp vào dự án được chia sẻ

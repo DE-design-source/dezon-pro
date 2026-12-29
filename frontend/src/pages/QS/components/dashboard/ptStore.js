@@ -19,7 +19,7 @@ const set = p => { snap = { ...snap, ...p }; subs.forEach(fn => fn()) }
 function load_(admin) {
   if (!mapLoaded) {
     mapLoaded = true
-    api.getProjData('__cty').then(d => set({ map: (d && d.daPhuTrach) || {} }), () => { mapLoaded = false })
+    api.getCtyData().then(d => set({ map: (d && d.daPhuTrach) || {} }), () => { mapLoaded = false })
   }
   if (admin && !usersLoaded) {
     usersLoaded = true

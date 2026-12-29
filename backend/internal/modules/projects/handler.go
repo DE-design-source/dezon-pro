@@ -102,9 +102,10 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	v1.GET("/bootstrap", middleware.RequireLogin(), func(c *gin.Context) {
 		// tham số query luôn là chuỗi: ?maDA=0 tương đương rpc bootstrap("0") (truthy, mã dự án "0"), không phải bootstrap(0)
-		// có ?stamp= (kể cả rỗng) hoặc ?v=2: kèm dấu bản, khớp thì chỉ trả {unchanged, stamp} (bootstrap_stamp.go)
-		if prev, ok := c.GetQuery("stamp"); ok || c.Query("v") == "2" {
-			r, err := s.BootstrapStamped(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"), prev)
+		// có ?stamp= (kể cả rỗng) hoặc ?v=2 / ?v=3: kèm dấu bản, khớp thì chỉ trả {unchanged, stamp}; v=3 bỏ ô trống trong raw (bootstrap_stamp.go)
+		v := c.Query("v")
+		if prev, ok := c.GetQuery("stamp"); ok || v == "2" || v == "3" {
+			r, err := s.BootstrapStamped(c.Request.Context(), actor.FromGin(c), validator.Query(c, "maDA"), prev, v == "3")
 			response.Result(c, r, err)
 			return
 		}

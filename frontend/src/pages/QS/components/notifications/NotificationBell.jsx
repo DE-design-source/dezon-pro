@@ -28,6 +28,8 @@ import './notifications.css'
      kd_*       : Kinh doanh (kd_assign = được giao phụ trách khách hàng, refId = id khách) -> /kinh-doanh?lead=<id>
      it_*       : IT (it_ticket = yêu cầu mới, it_assign = được giao; refId = id yêu cầu) -> /it?ticket=<id>
      mk_*       : Marketing (việc được giao, nộp, duyệt, trả lại...; refId = mã việc) -> /marketing?task=<id>
+     rfq_*      : Yêu cầu báo giá, refId = id yêu cầu. rfq_new, rfq_chosen, rfq_closed gửi cho nhà cung cấp -> trang Báo giá (/bao-gia?id=<id>);
+                  rfq_quoted, rfq_declined gửi cho người gửi -> tab Gửi yêu cầu báo giá, mở đúng yêu cầu ({rfqId})
      expiry_*   : nhắc gia hạn công ty (M17.3, chỉ bản Go; chỉ admin nhận) -> hiện lại dải nhắc gia hạn ở tab đang mở
                   (common/ExpiryBanner, sự kiện EXPIRY_SHOW_EVENT) - thẻ Thông tin công ty chưa có hạn dùng
    Mục Yêu cầu của trang Cài đặt (QsSettingsPanels) dùng tab 'admin' của store: ghi ý định vào store rồi chuyển trang.
@@ -105,6 +107,8 @@ export default function NotificationBell() {
     if (/^kd_/.test(kind)) { navigate(refId ? '/kinh-doanh?lead=' + encodeURIComponent(refId) : '/kinh-doanh'); return }
     if (/^it_/.test(kind)) { navigate(refId ? '/it?ticket=' + encodeURIComponent(refId) : '/it'); return }
     if (/^mk_/.test(kind)) { navigate(refId ? '/marketing?task=' + encodeURIComponent(refId) : '/marketing'); return }
+    if (kind === 'rfq_quoted' || kind === 'rfq_declined') { showTab('guibaogia', refId ? { rfqId: refId } : undefined); return }
+    if (/^rfq_/.test(kind)) { navigate(refId ? '/bao-gia?id=' + encodeURIComponent(refId) : '/bao-gia'); return }
     if (/^expiry_/.test(kind)) {
       if (isAdmin) window.dispatchEvent(new Event(EXPIRY_SHOW_EVENT))
       else qsToast('Liên hệ quản trị hệ thống để gia hạn')
@@ -139,9 +143,9 @@ export default function NotificationBell() {
 
 function NotifItem({ n, onClick }) {
   const k = n.kind || ''
-  const cls = /_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet' ? 'ok' : (/_rejected$/.test(k) || /_tu_choi$/.test(k) ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
-  let ic = /^purchase_/.test(k) ? 'cart' : (/^delete_/.test(k) ? 'trash' : (/^de_xuat/.test(k) ? 'gauge' : (/^sp_edit/.test(k) ? 'edit' : (/^expiry_/.test(k) ? 'clock' : (/^it_/.test(k) ? 'wrench' : 'bell')))))
-  if (/_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet') ic = 'check'; else if (/_rejected$/.test(k) || /_tu_choi$/.test(k)) ic = 'x'
+  const cls = /_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet' || k === 'rfq_chosen' ? 'ok' : (/_rejected$/.test(k) || /_tu_choi$/.test(k) || k === 'rfq_declined' ? 'no' : (/^expiry_/.test(k) ? 'warn' : 'req'))
+  let ic = /^purchase_/.test(k) ? 'cart' : (/^delete_/.test(k) ? 'trash' : (/^de_xuat/.test(k) ? 'gauge' : (/^sp_edit/.test(k) ? 'edit' : (/^expiry_/.test(k) ? 'clock' : (/^it_/.test(k) ? 'wrench' : (/^rfq_/.test(k) ? 'money' : 'bell'))))))
+  if (/_approved$/.test(k) || k === 'ncc_duyet' || k === 'da_duyet' || k === 'gd_duyet' || k === 'rfq_chosen') ic = 'check'; else if (/_rejected$/.test(k) || /_tu_choi$/.test(k) || k === 'rfq_declined') ic = 'x'
   return (
     <div className={`qsn-item${n.read ? '' : ' unread'}`} title="Bấm để xem chi tiết" onClick={onClick}>
       <div className={`qsn-ic ${cls}`}><QsIcon name={ic} size={15} /></div>
