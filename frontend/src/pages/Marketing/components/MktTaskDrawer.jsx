@@ -214,7 +214,8 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
         {actErr && <span className="mk-small mk-late" role="alert">{actErr}</span>}
       </div>
       <div className="mk-dr-cols">
-        <div className="mk-dr-col">
+        <div className="mk-dr-col mk-dr-left">
+          <div className="mk-dr-top">
           {detail && <MktSubmit detail={detail} onAct={box.act} onDirty={v => onDirty('nop', v)} />}
           {!detail && !box.error && <div className="mk-box mk-muted" role="status">Đang tải giờ làm và sản phẩm…</div>}
           {!detail && box.error && (
@@ -224,6 +225,7 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
             </div>
           )}
           {detail && detail.post && <ResultBox detail={detail} />}
+          </div>
           <ChatBox
             comments={detail && detail.comments} people={callable}
             text={chat} setText={setChat} hint="Nhắn trong task, gõ @Tên để gọi…" inputRef={chatRef} busy={chatBusy || acting} err={chatErr} onSend={sendChat}

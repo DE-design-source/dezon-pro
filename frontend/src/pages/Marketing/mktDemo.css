@@ -798,10 +798,34 @@ html[data-theme="dark"] .mk-page {
   flex-shrink: 0;
 }
 
+/* Cột trái không cuộn cả cột: Sản phẩm / Kết quả bài cao tối đa nửa cột, tự cuộn; Trao đổi lấy phần còn lại nên ô nhắn luôn ở đáy, không bị cuộn mất */
+.mk-dr .mk-dr-left {
+  overflow: hidden;
+  padding-right: 0;
+}
+
+.mk-dr .mk-dr-top {
+  max-height: 50%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.mk-dr .mk-dr-top:empty {
+  display: none;
+}
+
+.mk-dr .mk-dr-top > * {
+  margin: 0;
+  flex-shrink: 0;
+}
+
 /* Trao đổi giãn hết phần còn lại của cột trái; danh sách tin cuộn bên trong, ô nhắn luôn ở dưới */
 .mk-dr .mk-chat {
   flex: 1 1 0;
-  min-height: 280px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -857,13 +881,30 @@ html[data-theme="dark"] .mk-page {
     padding-right: 0;
   }
 
+  .mk-dr .mk-dr-left {
+    overflow: visible;
+  }
+
+  .mk-dr .mk-dr-top {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+
   .mk-dr .mk-chat {
     flex: none;
-    min-height: 0;
   }
 
   .mk-chat-list {
     max-height: 360px;
+  }
+
+  /* màn hẹp cả popup cuộn: ô nhắn dính đáy popup khi khối Trao đổi còn trong tầm nhìn */
+  .mk-chat-send {
+    position: sticky;
+    bottom: 0;
+    padding-top: 8px;
+    background: var(--mk-card);
   }
 }
 

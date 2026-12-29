@@ -125,7 +125,7 @@ export function ChatBox({ comments, people, text, setText, hint, inputRef, busy,
         {comments && comments.map(c => <Comment key={c.id} c={c} />)}
         {comments && !comments.length && <p className="mk-small mk-muted">Chưa có trao đổi. Gõ @tên để gọi người khác.</p>}
       </div>
-      <div className="mk-row">
+      <div className="mk-row mk-chat-send">
         <div className="mk-cmw">
           <textarea
             ref={inputRef} rows={2} maxLength={2000} placeholder={hint} aria-label="Trao đổi" value={text}
