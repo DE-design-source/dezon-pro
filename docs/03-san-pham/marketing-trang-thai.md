@@ -1,6 +1,6 @@
 # Marketing: đã triển khai gì, còn thiếu gì
 
-Cập nhật: 2026-12-29 (buổi quay vào Hiệu suất; quét toàn bộ tab ngày 2026-12-28). "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
+Cập nhật: 2026-12-29 (buổi quay vào Hiệu suất và Chi phí; quét toàn bộ tab ngày 2026-12-28). "Đã triển khai" nghĩa là đã có code và lưu ở máy chủ, chưa nói tới việc đưa lên bản chạy thật.
 
 Phạm vi quét: `frontend/src/pages/Marketing/`, `backend/internal/modules/marketing/` (57 file Go, 91 hàm test), `data/marketingData.js`, `backend/internal/modules/access/catalog.json`.
 Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi phí, Nhân sự & thiết lập. Mã dự án: N69 (Nhiệm vụ), N70 (Hiệu suất), N71 (Chi phí), N72 (Nhân sự & thiết lập) ở `roadmap.md`.
@@ -13,7 +13,7 @@ Năm tab hiện có: Nhiệm vụ, Hiệu suất, Chi tiêu quảng cáo, Chi ph
 | 2 | ~~Buổi quay chưa vào Hiệu suất~~ | Hiệu suất | Đã làm 2026-12-29: buổi Đã quay xong tính số buổi, điểm, giờ làm, đúng hạn của từng người; ô tổng quan và KPI buổi theo team có số đã quay |
 | 3 | ~~Điểm quy đổi của loại Buổi quay chưa lưu ở máy chủ~~ | Nhân sự & thiết lập, khối Hệ số quy đổi | Đã làm 2026-12-29: lưu ở máy chủ theo tháng như loại khác, mặc định 3 |
 | 4 | Tab Lịch | Nhiệm vụ | Buổi quay chỉ hiện ở danh sách và bảng; chưa có lịch tháng / tuần |
-| 5 | Chia thiết bị quay theo buổi quay | Chi phí | Đang chia theo điểm video ngắn và video dài của page, không theo thiết bị đã chọn ở từng buổi |
+| 5 | ~~Chia thiết bị quay theo buổi quay~~ | Chi phí | Đã làm 2026-12-29: khấu hao thiết bị dùng khi quay chia đều cho các buổi Đã quay xong đã chọn thiết bị, không có buổi nào thì ở Chưa phân bổ |
 | 6 | Trợ lý Dezbot | Khung bên phải trang | Chỉ trả câu mẫu viết sẵn, nội dung không phải của Marketing (tiến độ dự án, chấm công, dòng tiền) |
 | 7 | Tab tuỳ chỉnh do người dùng thêm | Hàng tab (chế độ chỉnh menu) | Chỉ là khung trống "chưa có nội dung"; tên tab và tab ẩn lưu ở trình duyệt, không theo tài khoản |
 | 8 | Gửi ra ngoài ứng dụng | Thông báo | Module `marketing` chỉ có chuông trong ứng dụng, chưa có code gửi Lark hay email |
@@ -95,11 +95,11 @@ Tab có từ trước, ngoài phạm vi N69 đến N72; bản quét này chỉ g
 - Lương chia theo ngày trong kỳ rồi theo điểm việc đã duyệt; Head chia đôi 2 team; nhân sự Ads (lương cứng, thưởng) chia theo chi tiêu ads.
 - CTV trả theo job tự cộng vào Phát sinh theo giá job, ở tháng việc hoàn thành.
 - Khoản phát sinh tính cho page của việc, vào tháng của việc: việc đã xong theo ngày hoàn thành, Chờ duyệt theo ngày nộp bản mới nhất, còn lại theo hạn, buổi quay theo Ngày quay (không theo ngày ghi khoản, từ 2026-12-29).
-- Chi phí / lead, chi phí / post, video, podcast; phần chưa chia được nằm ở dòng Chưa phân bổ.
+- Thiết bị dùng khi quay: khấu hao cả kỳ chia đều cho các buổi Đã quay xong có Ngày quay trong kỳ đã chọn thiết bị, tính cho page của buổi; không có buổi nào chọn thì ở Chưa phân bổ. Thiết bị khác, phần mềm, lương chia theo điểm page (gồm điểm buổi quay) (2026-12-29).
+- Chi phí / lead, chi phí / post, video, podcast; phần chi phí theo điểm buổi quay dồn vào video và podcast của page (không có thì vào post); phần chưa chia được nằm ở dòng Chưa phân bổ.
 
 **Còn thiếu**
 
-- Thiết bị quay vẫn chia theo điểm video ngắn và video dài của page, chưa chia theo thiết bị đã chọn ở từng buổi quay.
 - Chưa có ngân sách, duyệt chi, nối Tài chính, chốt kỳ (ngoài phạm vi N71).
 - Chưa thử với lương thật.
 

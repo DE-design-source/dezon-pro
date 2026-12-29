@@ -216,3 +216,71 @@ func TestChiPhi_quyen(t *testing.T) {
 		}
 	}
 }
+
+// Thiết bị dùng khi quay (thiết bị 2: 2 triệu / tháng) chia đều cho buổi Đã quay xong có Ngày quay trong kỳ đã chọn nó; buổi Đang quay, Đã hủy không
+// nhận; kỳ hai tháng gộp cả kỳ; không buổi nào chọn hoặc page đã xoá thì vào Chưa phân bổ.
+func TestChiPhi_thietBiQuay(t *testing.T) {
+	s, r := costSvc()
+	r.items = r.items[1:] // bỏ thiết bị 1 (chia theo điểm) để cột Thiết bị chỉ còn phần buổi quay
+	shoot := func(id float64, page, st, due string) *omap.Map {
+		done := ""
+		if st == "approved" {
+			done = due + "T03:00:00.000Z"
+		}
+		return omap.Of("id", id, "trang", page, "loai", typeShoot, "trang_thai", st, "hoan_thanh_luc", done, "han", due, "thiet_bi_quay", []any{2.0})
+	}
+	r.tasks = append(r.tasks, shoot(11, "decox", "approved", "2026-12-10"), shoot(12, "decox", "approved", "2026-12-11"),
+		shoot(13, "vt", "approved", "2026-12-12"), shoot(14, "vt", "doing", "2026-12-13"), omap.Of("id", 15.0, "trang", "decox", "loai", typeShoot,
+			"trang_thai", statusCancel, "han", "2026-12-14", "thiet_bi_quay", []any{2.0}),
+		omap.Of("id", 16.0, "trang", "vt", "loai", typeShoot, "trang_thai", "approved", "han", "2026-12-15", "thiet_bi_quay", []any{1.0}))
+	check := func(from, to string, decox, vt, rest float64) {
+		t.Helper()
+		rows, _, out := report(t, s, from, to)
+		near(t, from+" thiết bị decox", rows["decox"].Val("equipment"), decox)
+		near(t, from+" thiết bị vt", rows["vt"].Val("equipment"), vt)
+		near(t, from+" thiết bị chưa chia", jsval.AsMap(out.Val("unallocated")).Val("equipment"), rest)
+	}
+	check("2026-12-01", "2026-12-31", 2e6*2/3, 2e6/3, 0)
+	r.tasks = append(r.tasks, shoot(17, "vt", "approved", "2027-01-05"))
+	check("2026-12-01", "2027-01-31", 2e6, 2e6, 0)
+	r.tasks = r.tasks[:len(r.tasks)-1]
+	check("2027-01-01", "2027-01-31", 0, 0, 2e6)
+	r.tasks = append(r.tasks, shoot(18, "gone", "approved", "2026-12-20"))
+	check("2026-12-01", "2026-12-31", 1e6, 5e5, 5e5)
+}
+
+// Khối kinds: phần của buổi quay dồn vào video theo tỷ lệ chi phí hai loại video, không có video thì vào post, không có cả hai thì vào video ngắn;
+// điểm page 0 thì theo số việc, cũng dồn như vậy.
+func TestChiPhi_buoiQuayVaoVideo(t *testing.T) {
+	kinds := func(staff float64, count, points map[string]float64) map[string]float64 {
+		r := &pageCost{staff: staff, count: count, kindPoints: points}
+		for _, v := range points {
+			r.points += v
+		}
+		out := map[string]float64{}
+		m := jsval.AsMap(r.out().Val("kinds"))
+		for _, k := range kpiTypes {
+			out[k] = jsval.ToNumber(jsval.AsMap(m.Val(k)).Val("cost"))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name          string
+		count, points map[string]float64
+		want          [3]float64 // post, video, long
+	}{
+		{"post, video ngắn, buổi quay", map[string]float64{"post": 5, "video": 2, typeShoot: 1}, map[string]float64{"post": 5, "video": 4, typeShoot: 3},
+			[3]float64{10e6 * 5 / 12, 10e6 * 7 / 12, 0}},
+		{"hai loại video", map[string]float64{"video": 1, "long": 1, typeShoot: 1}, map[string]float64{"video": 2, "long": 16, typeShoot: 3},
+			[3]float64{0, 10e6 * 2 / 18, 10e6 * 16 / 18}},
+		{"chỉ post", map[string]float64{"post": 1, typeShoot: 1}, map[string]float64{"post": 1, typeShoot: 3}, [3]float64{10e6, 0, 0}},
+		{"chỉ buổi quay", map[string]float64{typeShoot: 2}, map[string]float64{typeShoot: 6}, [3]float64{0, 10e6, 0}},
+		{"điểm 0: theo số việc", map[string]float64{"post": 1, "video": 1, typeShoot: 2}, map[string]float64{}, [3]float64{2.5e6, 7.5e6, 0}},
+		{"không có việc", map[string]float64{}, map[string]float64{}, [3]float64{0, 0, 0}},
+	} {
+		got := kinds(10e6, c.count, c.points)
+		for i, k := range kpiTypes {
+			near(t, c.name+" "+k, got[k], c.want[i])
+		}
+	}
+}

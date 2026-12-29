@@ -1,5 +1,5 @@
 /* Tab Chi phí: chi phí nội bộ (nhân sự, thiết bị, phần mềm, phát sinh) và quảng cáo của kỳ theo từng page. Máy chủ tính và chia
-   (GET /marketing/costs), chỉ tài khoản quản trị xem được. Buổi quay chưa có ở máy chủ nên thiết bị dùng khi quay nằm ở Chưa phân bổ. */
+   (GET /marketing/costs), chỉ tài khoản quản trị xem được. Thiết bị dùng khi quay chia cho các buổi Đã quay xong đã chọn thiết bị đó. */
 import { useEffect, useState } from 'react'
 import { getMktCosts } from '../api'
 import { CK, TEAMN, fmt, fmtM } from '../lib/mktEngine'
@@ -171,7 +171,7 @@ function Body({ d, mode, page }) {
             })}
             {rest > 0 && (
               <tr>
-                <td data-l="Page / nguồn"><div className="mk-tt">Chưa phân bổ<small>người chưa có task được duyệt, thiết bị quay chưa gắn buổi quay</small></div></td>
+                <td data-l="Page / nguồn"><div className="mk-tt">Chưa phân bổ<small>người chưa có task được duyệt, thiết bị quay không có buổi Đã quay xong nào chọn trong kỳ</small></div></td>
                 <td />
                 {keys.map(k => <td key={k.f} data-l={k.name} className="n">{un[k.f] ? fmt(un[k.f]) : ''}</td>)}
                 <td data-l="Tổng" className="n"><b>{fmt(rest)}</b></td>
@@ -203,7 +203,8 @@ function Rules() {
         <li>Lương: chia theo ngày trong kỳ, rồi chia cho page theo điểm task mỗi người đã hoàn thành (được duyệt) trong kỳ. Content được tính mọi task của team mình.</li>
         <li>Head MKT: chia đôi cho 2 team, trong mỗi team chia theo điểm của từng page.</li>
         <li>Nhân sự Ads: lương cứng và thưởng KPI lũy tiến theo lead (tự tính), chia cho các page mình phụ trách theo chi tiêu ads.</li>
-        <li>Thiết bị quay: khấu hao tháng của từng thiết bị chia đều cho các buổi quay đã chọn thiết bị đó (chưa tạo được buổi quay nên đang nằm ở dòng Chưa phân bổ). Máy dựng, ổ cứng và phần mềm chia theo điểm.</li>
+        <li>Thiết bị quay: khấu hao của cả kỳ chia đều cho các buổi Đã quay xong có ngày quay trong kỳ và đã chọn thiết bị đó, tính cho page của buổi. Kỳ không có buổi nào chọn thì nằm ở dòng Chưa phân bổ. Máy dựng, ổ cứng và phần mềm chia theo điểm (gồm điểm buổi quay).</li>
+        <li>Chi phí / post, video, podcast: phần chi phí theo điểm buổi quay của page dồn vào video và podcast; page không có cả hai thì dồn vào post.</li>
         <li>Ads và lead tính theo nguồn: mỗi page chỉ nhận chi tiêu và lead từ kênh Facebook của chính nó. Google Ads, Zalo và Hotline là các nguồn riêng ở cuối bảng. Chi tiêu lấy từ tab Chi tiêu quảng cáo.</li>
         <li>Phát sinh (booking diễn viên, CTV, thuê địa điểm…) nhập trong task hoặc buổi quay và tính thẳng cho page đó. CTV trả theo job tự cộng theo giá job.</li>
       </ul>

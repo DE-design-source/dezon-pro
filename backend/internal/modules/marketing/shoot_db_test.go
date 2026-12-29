@@ -2,6 +2,7 @@ package marketing
 
 import (
 	"context"
+	"math"
 	"os"
 	"regexp"
 	"testing"
@@ -118,7 +119,15 @@ func TestBuoiQuay_DB(t *testing.T) {
 	}
 	// công ty B có 1 buổi quay xong, cùng mã page: Hiệu suất của A không thấy
 	headB, bctx := &actor.Actor{UID: uidB, R: "admin", CT: ctB}, tenant.With(bg, tenant.Ctx{UID: uidB, Role: "admin", CongTyID: ctB})
-	xb, err := s.CreateTask(bctx, headB, omap.Of("title", "Quay B", "page", "zz", "type", "quay", "assignees", []any{uidB}, "deadline", "2026-12-29"))
+	if _, err := s.AddItem(bctx, headB, omap.Of("kind", "equipment", "month", "2026-12", "name", "Mic B", "qty", 1.0, "price", 6e6, "years", 3.0, "shoot", true)); err != nil {
+		t.Fatal(err)
+	}
+	itemsB, err := s.repo.Items(bctx)
+	if err != nil || len(itemsB) != 1 {
+		t.Fatalf("thiết bị B: %v %v", itemsB, err)
+	}
+	xb, err := s.CreateTask(bctx, headB, omap.Of("title", "Quay B", "page", "zz", "type", "quay", "assignees", []any{uidB}, "deadline", "2026-12-29",
+		"shootEquipment", []any{itemsB[0].Val("id")}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +154,18 @@ func TestBuoiQuay_DB(t *testing.T) {
 		}
 		if due, err := s.repo.ShootsDue(c.ctx, "2026-12-01", "2026-12-31"); err != nil || len(due) != 1 {
 			t.Errorf("%s: ShootsDue %d buổi, %v", c.name, len(due), err)
+		}
+		// Chi phí: thiết bị quay của mỗi công ty chỉ chia cho buổi quay của chính nó (khấu hao tháng làm tròn: A 3 triệu / 36, B 6 triệu / 36)
+		cost, err := s.CostReport(c.ctx, c.who, "2026-12-01", "2026-12-31")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]float64{"ZZ My": 83333, "ZZ Head B": 166667}[c.name]
+		row := jsval.AsMap(jsval.AsArray(cost.Val("rows"))[0])
+		if row.Val("id") != "zz" || math.Abs(jsval.ToNumber(row.Val("equipment"))-want) > 0.01 ||
+			jsval.ToNumber(jsval.AsMap(cost.Val("unallocated")).Val("equipment")) != 0 {
+			got, _ := omap.MarshalString(cost)
+			t.Errorf("%s: chi phí thiết bị quay lẫn công ty: %s", c.name, got)
 		}
 	}
 	// thiết bị đã chọn bị xoá khỏi danh sách quay: mã lạ bị từ chối

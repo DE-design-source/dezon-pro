@@ -16,7 +16,8 @@ import (
 //   - Lương: theo ngày trong kỳ, chia theo điểm việc hoàn thành của từng người; content tính mọi việc của team mình; Head chia đôi hai team rồi
 //     chia theo điểm của page; Ads (lương cứng + thưởng) chia theo chi tiêu của các page phụ trách.
 //   - CTV trả theo job và khoản ghi trong việc: phát sinh, tính thẳng cho page của việc.
-//   - Thiết bị dùng khi quay phải chia cho buổi quay; chưa có buổi quay ở máy chủ nên nằm ở Chưa phân bổ. Thiết bị khác, phần mềm chia theo điểm.
+//   - Thiết bị dùng khi quay: khấu hao cả kỳ chia đều cho các buổi Đã quay xong có Ngày quay trong kỳ đã chọn thiết bị (addItems). Thiết bị khác,
+//     phần mềm chia theo điểm.
 //   - Ads, lead: theo kênh; kênh không phải page là dòng nguồn riêng.
 
 // pageCost: 1 dòng của bảng (page hoặc nguồn riêng).
@@ -225,10 +226,14 @@ func (c *costSheet) addStaff(r *omap.Map, key string, jobs []*job, in *costInput
 	return short
 }
 
-func (c *costSheet) addItems(in *costInput, p period) {
+// addItems: thiết bị, phần mềm theo khấu hao từng tháng trong kỳ. Tháng thiết bị đánh dấu dùng khi quay: khấu hao cộng cả kỳ rồi chia đều cho
+// các buổi Đã quay xong có Ngày quay trong kỳ (shoots) đã chọn thiết bị; không buổi nào chọn, hoặc page của buổi không còn thì vào Chưa phân bổ.
+func (c *costSheet) addItems(in *costInput, p period, shoots []*omap.Map) {
 	byPoints := func(r *pageCost) float64 { return r.points }
 	for _, x := range in.items {
-		vs := only(in.versions, func(v *omap.Map) bool { return jsval.ToNumber(v.Val("vat_dung_id")) == jsval.ToNumber(x.Val("id")) })
+		id := jsval.ToNumber(x.Val("id"))
+		vs := only(in.versions, func(v *omap.Map) bool { return jsval.ToNumber(v.Val("vat_dung_id")) == id })
+		pool := 0.0
 		for _, m := range p.shares() {
 			v := lastPay(vs, m.month)
 			if v == nil || goneItem(x, m.month) {
@@ -239,9 +244,23 @@ func (c *costSheet) addItems(in *costInput, p period) {
 			case jsval.Str(x.Val("loai")) == itemSoft:
 				c.split(amount, colSoftware, byPoints)
 			case v.Val("dung_quay") == true:
-				c.rest.equipment += amount
+				pool += amount
 			default:
 				c.split(amount, colEquipment, byPoints)
+			}
+		}
+		used := only(shoots, func(t *omap.Map) bool {
+			return jsval.Str(t.Val("trang_thai")) == "approved" &&
+				slices.ContainsFunc(jsval.AsArray(t.Val("thiet_bi_quay")), func(e any) bool { return jsval.ToNumber(e) == id })
+		})
+		if len(used) == 0 {
+			c.rest.equipment += pool
+		}
+		for _, t := range used {
+			if r := c.at[jsval.Str(t.Val("trang"))]; r != nil && !r.source {
+				r.equipment += pool / float64(len(used))
+			} else {
+				c.rest.equipment += pool / float64(len(used))
 			}
 		}
 	}
@@ -284,19 +303,34 @@ func (c *costSheet) addExtras(in *costInput, p period) error {
 }
 
 // out: kinds = {loại việc: {count, cost}}, cost = phần chi phí nội bộ của page chia cho loại đó theo điểm (việc 0 điểm: chia đều theo số việc).
+// Phần của buổi quay dồn vào Video ngắn, Video dài theo tỷ lệ chi phí hai loại; không có video thì vào Post, không có cả hai thì vào Video ngắn.
 func (r *pageCost) out() *omap.Map {
-	kinds, n := omap.New(), 0.0
-	for _, v := range r.count {
-		n += v
-	}
-	for _, k := range kpiTypes {
-		cost := 0.0
-		if r.points > 0 {
-			cost = r.inner() * r.kindPoints[k] / r.points
-		} else if n > 0 {
-			cost = r.inner() * r.count[k] / n
+	weight, sum := r.kindPoints, r.points
+	if sum <= 0 {
+		weight, sum = r.count, 0
+		for _, v := range r.count {
+			sum += v
 		}
-		kinds.Set(k, omap.Of("count", r.count[k], "cost", cost))
+	}
+	cost := map[string]float64{}
+	if sum > 0 {
+		for _, k := range pointTypes {
+			cost[k] = r.inner() * weight[k] / sum
+		}
+	}
+	if q, vids := cost[typeShoot], cost["video"]+cost["long"]; q > 0 {
+		switch {
+		case vids > 0:
+			cost["video"], cost["long"] = cost["video"]+q*cost["video"]/vids, cost["long"]+q*cost["long"]/vids
+		case cost["post"] > 0:
+			cost["post"] += q
+		default:
+			cost["video"] += q
+		}
+	}
+	kinds := omap.New()
+	for _, k := range kpiTypes {
+		kinds.Set(k, omap.Of("count", r.count[k], "cost", cost[k]))
 	}
 	return omap.Of("id", r.id, "name", r.name, "team", r.team, "source", r.source, "staff", r.staff, "equipment", r.equipment,
 		"software", r.software, "extra", r.extra, "ads", r.ads, "leads", r.leads, "won", r.won, "points", r.points, "kinds", kinds)
@@ -394,7 +428,7 @@ func (s *Service) CostReport(ctx context.Context, a *actor.Actor, from, to strin
 			noPay = append(noPay, name)
 		}
 	}
-	c.addItems(in, p)
+	c.addItems(in, p, d.shoots)
 	if err := c.addExtras(in, p); err != nil {
 		return nil, err
 	}
