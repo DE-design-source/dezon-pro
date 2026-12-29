@@ -1,10 +1,10 @@
-/* Hộp hỏi khi Head chuyển việc sang Cần sửa (lý do), Đã duyệt (số sao, chỉ khi có bản nộp), Đã đăng (link bài), hoặc đưa việc nhập từ Lark
+/* Hộp hỏi khi Head chuyển việc sang Cần sửa (lý do), Đã duyệt / Đã quay xong (số sao, chỉ khi có bản nộp), Đã đăng (link bài), hoặc đưa việc nhập từ Lark
    (đã đăng, không có link) ra khỏi Đã đăng.
    ask = {task, next, url} của lib/useMktStatus; onConfirm(phần thêm) -> Promise, lỗi thì hộp vẫn mở và giữ chữ đang gõ. */
 import { useEffect, useRef, useState } from 'react'
 import { getMktTask } from '../api'
 import { ST } from '../lib/mktEngine'
-import { starsOf } from '../lib/taskModel'
+import { SHOOT_ST, isShoot, starsOf } from '../lib/taskModel'
 import { leavesLark } from '../lib/useMktStatus'
 import { Stars } from './MktTaskExtras'
 
@@ -12,6 +12,7 @@ const OK = { fix: 'Trả lại sửa', approved: 'Duyệt', posted: 'Đã đăng
 
 export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
   const { task, next } = ask
+  const to = (isShoot(task) ? SHOOT_ST : ST)[next]
   const [text, setText] = useState(next === 'posted' ? ask.url : '')
   const [detail, setDetail] = useState(task.submissions ? task : null)   // null = chưa biết các bản nộp (kéo thẻ ở bảng)
   const versions = detail ? detail.submissions.length : null
@@ -75,8 +76,8 @@ export default function MktStatusDialog({ ask, onCancel, onConfirm }) {
   return (
     <>
       <div className="mk-backdrop on top" onClick={close} />
-      <div ref={typed ? undefined : ref} tabIndex={-1} className="mk-dlg on" role="dialog" aria-modal="true" aria-label={`Chuyển sang ${ST[next]}`}>
-        <h2>Chuyển sang {ST[next]}</h2>
+      <div ref={typed ? undefined : ref} tabIndex={-1} className="mk-dlg on" role="dialog" aria-modal="true" aria-label={`Chuyển sang ${to}`}>
+        <h2>Chuyển sang {to}</h2>
         <p style={{ margin: '0 0 8px' }}><b>{task.title}</b></p>
         <form onSubmit={submit}>
           {leavesLark(task) && (

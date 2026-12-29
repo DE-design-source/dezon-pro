@@ -51,7 +51,10 @@ export function useMktStatus({ me /* mã tài khoản */, openId, taskBox, box, 
   }
   const move = (task, next, url = '') => {
     if (task.status === next || busy.current[task.id] || ask) return
-    if (!isShoot(task) && (ASKS.includes(next) || leavesLark(task))) { setAsk({ task, next, url }); show(task.id, next); return }
+    // buổi quay: hỏi lý do khi trả lại, hỏi sao khi duyệt buổi đã nộp video; Đã quay xong từ Sắp quay / Đang quay thì gửi luôn
+    const asks = isShoot(task) ? next === 'fix' || (next === 'approved' && ['review', 'fix'].includes(task.status))
+      : ASKS.includes(next) || leavesLark(task)
+    if (asks) { setAsk({ task, next, url }); show(task.id, next); return }
     send(task, { status: next }).catch(e => say(e.message || 'Không đổi được trạng thái'))
   }
   const cancel = () => { if (ask) show(ask.task.id); setAsk(null) }

@@ -39,7 +39,7 @@ Việc vận hành, chưa phải thiếu code:
 - Chuông thông báo (được giao, nộp, duyệt, trả lại, xong content), bấm vào mở đúng việc.
 - Trao đổi và gọi @tên, xoá / hoàn tác trong 10 giây, lịch sử hoạt động, thêm page và loại việc riêng của từng công ty.
 - Chi phí phát sinh trong việc: người của việc, người giao việc hoặc Head ghi, không cần duyệt.
-- Loại việc Buổi quay: giờ quay, địa điểm, thiết bị mang theo (thiết bị đánh dấu dùng khi quay ở Nhân sự & thiết lập); đi qua Sắp quay, Đang quay, Đã quay xong; người của việc, người giao hoặc Head hủy (có lý do) và khôi phục lịch quay. Không có sản phẩm gửi duyệt, duyệt, đăng bài. Hiện trong danh sách và bảng của tab Nhiệm vụ.
+- Loại việc Buổi quay: giờ quay, địa điểm, thiết bị mang theo (thiết bị đánh dấu dùng khi quay ở Nhân sự & thiết lập); đi qua Sắp quay, Đang quay, Đã quay xong; người của việc, người giao hoặc Head hủy (có lý do) và khôi phục lịch quay. Nộp video được như việc khác: sang Chờ duyệt, Head duyệt có chấm sao (sang Đã quay xong) hoặc trả lại (Cần sửa); đã nộp thì không bấm Đã quay xong (2026-12-29). Không đăng bài. Hiện trong danh sách và bảng của tab Nhiệm vụ.
 
 **Còn thiếu**
 
@@ -55,7 +55,7 @@ Việc vận hành, chưa phải thiếu code:
 - Số lead theo page và theo tuần, đếm từ khách ở Kinh doanh (ai xem được tab đều thấy, chỉ số lượng).
 - Head chọn người viết content cho mỗi team, việc mới tự gắn.
 - Lệnh nhập 361 việc cũ từ Lark (đã thử trên database thử).
-- Buổi Đã quay xong tính như việc hoàn thành vào ngày bấm xong: cột Buổi quay, điểm (theo điểm quy đổi của tháng đó), giờ làm, Đúng hạn (so với Ngày quay), Duyệt lần đầu (luôn đạt). Ô Buổi quay đếm buổi đã quay và buổi hủy có Ngày quay trong kỳ; KPI buổi theo team đếm theo team của page.
+- Buổi Đã quay xong tính như việc hoàn thành vào ngày bấm xong (buổi nộp video: ngày nộp bản được duyệt): cột Buổi quay, điểm (theo điểm quy đổi của tháng đó), giờ làm, Đúng hạn (so với Ngày quay), Duyệt lần đầu (đạt khi không có bản nộp bị trả lại), sao như việc khác. Ô Buổi quay đếm buổi đã quay và buổi hủy có Ngày quay trong kỳ; KPI buổi theo team đếm theo team của page.
 
 **Còn thiếu**
 

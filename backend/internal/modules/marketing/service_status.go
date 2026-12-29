@@ -88,12 +88,20 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 		if !head && !staffStatus(was) && was != "fix" {
 			return errOnlyHead
 		}
+		names := statusNames
 		if isShoot(task) {
-			name, err := s.myName(ctx, a)
+			own, err := s.shootMove(ctx, id, was, next)
 			if err != nil {
 				return err
 			}
-			return s.moveShoot(ctx, a, id, task, next, name)
+			if own {
+				name, err := s.myName(ctx, a)
+				if err != nil {
+					return err
+				}
+				return s.moveShoot(ctx, a, id, task, next, name)
+			}
+			names = shootStatus
 		}
 		if was == next {
 			return nil
@@ -110,7 +118,7 @@ func (s *Service) SetTaskStatus(ctx context.Context, a *actor.Actor, rawID strin
 				return err
 			}
 		}
-		line := "đổi trạng thái từ " + statusNames[was] + " thành " + statusNames[next]
+		line := "đổi trạng thái từ " + names[was] + " thành " + names[next]
 		if link := jsval.Str(task.Val("link_bai")); was == "posted" && link != "" {
 			line += ", gỡ link bài " + link
 		}

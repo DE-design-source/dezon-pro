@@ -134,9 +134,6 @@ func (s *Service) SubmitTask(ctx context.Context, a *actor.Actor, rawID string, 
 		if err != nil {
 			return err
 		}
-		if isShoot(task) {
-			return errShootNoReview
-		}
 		if ok, err := s.maySubmit(ctx, a, people); err != nil {
 			return err
 		} else if !ok {

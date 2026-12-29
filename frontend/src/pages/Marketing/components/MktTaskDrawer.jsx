@@ -2,8 +2,8 @@
    task = dòng trong danh sách (hiện ngay), box = chi tiết tải riêng (lib/useMktTask), asking = đang hỏi bỏ phần chưa lưu ('nop' / 'duyet' / 'sua'),
    head = được giao / sửa việc, approve = được duyệt, trả lại (tài khoản quản trị), onMove(việc, trạng thái, link đang gõ) = bấm bước
    (nhân viên chỉ tới Chờ duyệt), moving = đang đổi trạng thái,
-   onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. Loại Buổi quay: ba bước Sắp quay / Đang quay / Đã quay xong, khối Buổi quay, hủy và
-   khôi phục lịch quay, không có sản phẩm gửi duyệt, duyệt và đăng bài (MktShoot). */
+   onSay = báo nhanh. Bố cục giữ theo bản mẫu, không đổi. Loại Buổi quay: bước Sắp quay / Đang quay / Chờ duyệt / Đã quay xong, khối Buổi quay,
+   hủy và khôi phục lịch quay (MktShoot); nộp video, duyệt, trả lại như việc khác (nộp xong thì không bấm Đã quay xong), không đăng bài. */
 import { useEffect, useRef, useState } from 'react'
 import { isAbort } from '../../QS/api/http'
 import { listMktMembers } from '../api'
@@ -186,7 +186,7 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
           return (
             <button
               key={s} type="button" className={cls} aria-current={i === cur ? 'step' : undefined}
-              title={here ? undefined : no ? (shoot ? 'Bấm nút Đã quay xong' : ONLY_ADMIN) : `Chuyển sang ${stName(s)}`}
+              title={here ? undefined : no ? (!shoot ? ONLY_ADMIN : s === 'review' ? 'Nộp video để gửi duyệt' : 'Bấm nút Đã quay xong') : `Chuyển sang ${stName(s)}`}
               disabled={here || no || !detail || moving || box.acting} onClick={() => onMove(task, s, link.trim())}
             >
               {fix ? ST.fix : stName(s)}
@@ -208,7 +208,7 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
         )}
         {mayCancel && <button type="button" className="mk-btn bad" disabled={acting || chatBusy || moving || !detail} onClick={() => setCancelAsk(true)}>Hủy buổi quay</button>}
         {mayRestore && <button type="button" className="mk-btn" disabled={acting || chatBusy || moving || !detail} onClick={restoreShoot}>Khôi phục lịch quay</button>}
-        {!shoot && approve && task.status === 'review' && (
+        {approve && task.status === 'review' && (
           <ReviewButtons busy={acting || chatBusy || moving || !detail} noStars={!!detail && !lastVersion} was={starsOf(detail)} onApprove={stars => judge('approve', { stars })} onReturn={giveBack} />
         )}
         {!shoot && task.status === 'approved' && (mine || head) && <PostButtons busy={acting || chatBusy || moving} link={link} setLink={setLink} onPost={url => act('post', { url })} />}
@@ -216,11 +216,11 @@ function Detail({ row, box, pages, types, username, userId, head, approve, askin
       </div>
       <div className="mk-dr-cols">
         <div className="mk-dr-col">
-          {detail && !shoot && <MktSubmit detail={detail} onAct={box.act} onDirty={v => onDirty('nop', v)} />}
-          {!detail && !box.error && <div className="mk-box mk-muted" role="status">{shoot ? 'Đang tải giờ làm…' : 'Đang tải giờ làm và sản phẩm…'}</div>}
+          {detail && <MktSubmit detail={detail} onAct={box.act} onDirty={v => onDirty('nop', v)} />}
+          {!detail && !box.error && <div className="mk-box mk-muted" role="status">Đang tải giờ làm và sản phẩm…</div>}
           {!detail && box.error && (
             <div className="mk-box mk-row" role="alert">
-              <span className="mk-late">{shoot ? 'Không tải được giờ làm' : 'Không tải được giờ làm và sản phẩm'}: {box.error}</span>
+              <span className="mk-late">Không tải được giờ làm và sản phẩm: {box.error}</span>
               <button type="button" className="mk-btn sm" onClick={() => box.reload(false)}>Thử lại</button>
             </div>
           )}

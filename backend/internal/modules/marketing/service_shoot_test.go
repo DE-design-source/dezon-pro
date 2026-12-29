@@ -74,21 +74,13 @@ func TestBuoiQuayTaoVaThietBi(t *testing.T) {
 	}
 }
 
-// Đã quay xong, hủy, khôi phục: đúng người, đúng trạng thái; buổi quay không nộp duyệt, không đăng, không vào hiệu suất.
+// Đã quay xong, hủy, khôi phục: đúng người, đúng trạng thái; buổi quay không đăng bài, xong rồi thì không nộp video nữa.
 func TestBuoiQuayXongHuyKhoiPhuc(t *testing.T) {
 	s, repo := staffSvc()
 	head, hctx := as(uidHead, "head", "admin", "c1")
 	my, mctx := as(uidMy, "my", "staff", "c1")
 	qs, qctx := as(uidQS, "qs", "staff", "c1")
 	id := shootID(t, s)
-	if _, err := s.SubmitTask(mctx, my, id, omap.Of("lastVersion", 0.0, "caption", "x")); status(err) != 400 {
-		t.Errorf("nộp duyệt buổi quay: %v, muốn 400", err)
-	}
-	for _, to := range []string{"review", "fix"} {
-		if _, err := s.SetTaskStatus(hctx, head, id, omap.Of("status", to, "reason", "x", "updatedAt", jsval.Str(repo.tasks[0].Val("cap_nhat")))); status(err) != 400 {
-			t.Errorf("sang %s: %v, muốn 400", to, err)
-		}
-	}
 	if _, err := s.ShootDone(qctx, qs, id); status(err) != 403 {
 		t.Errorf("người ngoài bấm Đã quay xong: %v, muốn 403", err)
 	}
@@ -140,6 +132,83 @@ func TestBuoiQuayXongHuyKhoiPhuc(t *testing.T) {
 		if !strings.Contains(h, want) {
 			t.Errorf("lịch sử thiếu %q: %s", want, h)
 		}
+	}
+}
+
+// Nộp video: buổi quay sang Chờ duyệt như việc khác, Head trả lại (Cần sửa) hoặc duyệt có chấm sao (Đã quay xong, ngày hoàn thành = ngày nộp);
+// đã nộp thì không bấm Đã quay xong; chưa có bản nộp thì Head vẫn chuyển thẳng sang Đã quay xong không chấm sao; buổi đã hủy không đổi được.
+func TestBuoiQuayNopVideo(t *testing.T) {
+	s, repo := staffSvc()
+	head, hctx := as(uidHead, "head", "admin", "c1")
+	my, mctx := as(uidMy, "my", "staff", "c1")
+	id := shootID(t, s)
+	video := func(last float64) *omap.Map {
+		return omap.Of("lastVersion", last, "items", []any{omap.Of("kind", "link", "url", "https://drive.google.com/quay")})
+	}
+	seen := func() string { return jsval.Str(repo.tasks[0].Val("cap_nhat")) }
+	if d, err := s.GetTask(mctx, my, id); err != nil || d.Val("canSubmit") != true {
+		t.Fatalf("người đi quay nộp được video: %v %v", d, err)
+	}
+	x, err := s.SubmitTask(mctx, my, id, video(0))
+	if err != nil || x.Val("status") != "review" {
+		t.Fatalf("nộp video: %v %v", x, err)
+	}
+	if _, err := s.ShootDone(mctx, my, id); status(err) != 400 {
+		t.Errorf("bấm Đã quay xong khi chờ duyệt: %v, muốn 400", err)
+	}
+	if x, err = s.ReturnTask(hctx, head, id, omap.Of("lastVersion", 1.0, "reason", "Thiếu cảnh toàn")); err != nil || x.Val("status") != "fix" {
+		t.Fatalf("trả lại: %v %v", x, err)
+	}
+	if _, err := s.ShootDone(mctx, my, id); status(err) != 400 {
+		t.Errorf("bấm Đã quay xong khi cần sửa: %v, muốn 400", err)
+	}
+	if _, err = s.SubmitTask(mctx, my, id, video(1)); err != nil {
+		t.Fatal(err)
+	}
+	sent := repo.submissions[len(repo.submissions)-1].Val("ngay_nop")
+	if _, err := s.SetTaskStatus(hctx, head, id, omap.Of("status", "approved", "updatedAt", seen())); status(err) != 400 {
+		t.Errorf("duyệt bản nộp không chấm sao: %v, muốn 400", err)
+	}
+	if _, err := s.SetTaskStatus(hctx, head, id, omap.Of("status", "posted", "url", "https://fb.com/p", "updatedAt", seen())); status(err) != 400 {
+		t.Errorf("buổi quay sang Đã đăng: %v, muốn 400", err)
+	}
+	if x, err = s.ApproveTask(hctx, head, id, omap.Of("lastVersion", 2.0, "stars", 4.0)); err != nil || x.Val("status") != "approved" {
+		t.Fatalf("duyệt: %v %v", x, err)
+	}
+	if got := repo.tasks[0].Val("hoan_thanh_luc"); got != sent {
+		t.Errorf("ngày hoàn thành %v, muốn ngày nộp %v", got, sent)
+	}
+	if x.Val("canSubmit") != false {
+		t.Error("buổi đã quay xong không nộp thêm được")
+	}
+	h := str(t, x.Val("history"))
+	for _, want := range []string{"gửi duyệt bản v1", "trả lại bản v1: Thiếu cảnh toàn", "duyệt bản v2, 4 sao"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("lịch sử thiếu %q: %s", want, h)
+		}
+	}
+
+	plain := shootID(t, s)
+	at := func() string { return jsval.Str(repo.tasks[len(repo.tasks)-1].Val("cap_nhat")) }
+	if x, err = s.SetTaskStatus(hctx, head, plain, omap.Of("status", "review", "updatedAt", at())); err != nil || x.Val("status") != "review" {
+		t.Fatalf("Head chuyển sang Chờ duyệt: %v %v", x, err)
+	}
+	if x, err = s.SetTaskStatus(hctx, head, plain, omap.Of("status", "approved", "updatedAt", at())); err != nil || x.Val("status") != "approved" {
+		t.Fatalf("chưa có bản nộp, Head chuyển sang Đã quay xong: %v %v", x, err)
+	}
+	if h := str(t, x.Val("history")); !strings.Contains(h, "đổi trạng thái từ Sắp quay thành Chờ duyệt") || !strings.Contains(h, "bấm Đã quay xong") {
+		t.Errorf("lịch sử: %s", h)
+	}
+
+	gone := shootID(t, s)
+	if _, err = s.CancelShoot(hctx, head, gone, omap.Of("reason", "Mưa")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SubmitTask(mctx, my, gone, video(0)); status(err) != 409 {
+		t.Errorf("nộp video buổi đã hủy: %v, muốn 409", err)
+	}
+	if _, err := s.SetTaskStatus(hctx, head, gone, omap.Of("status", "review", "updatedAt", at())); status(err) != 400 {
+		t.Errorf("buổi đã hủy sang Chờ duyệt: %v, muốn 400", err)
 	}
 }
 

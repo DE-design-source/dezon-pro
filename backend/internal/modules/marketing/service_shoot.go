@@ -13,7 +13,8 @@ import (
 )
 
 // Loại việc Buổi quay (migration 0125): giờ quay, địa điểm, thiết bị mang theo; đi qua Cần làm -> Đang làm -> Đã quay xong (approved),
-// hủy được (cancel, có lý do) và khôi phục. Không có sản phẩm gửi duyệt, không có lịch đăng; Đã quay xong tính vào hiệu suất như việc hoàn thành.
+// hủy được (cancel, có lý do) và khôi phục. Nộp video được như việc khác: sang Chờ duyệt, Head duyệt (-> Đã quay xong) hoặc trả lại (Cần sửa).
+// Không có lịch đăng, không đăng bài; Đã quay xong tính vào hiệu suất như việc hoàn thành.
 
 const (
 	typeShoot     = "quay"
@@ -174,7 +175,7 @@ func shootLine(r *omap.Map) string {
 func (s *Service) moveShoot(ctx context.Context, a *actor.Actor, id float64, task *omap.Map, next, name string) error {
 	was := jsval.Str(task.Val("trang_thai"))
 	if was == statusCancel {
-		return apperr.BadRequest("Buổi quay đã hủy, khôi phục lịch quay trước")
+		return errShootCancelled
 	}
 	if next != "todo" && next != "doing" && next != "approved" {
 		return apperr.BadRequest("Buổi quay chỉ có Cần làm, Đang làm, Đã quay xong")
@@ -205,17 +206,35 @@ func (s *Service) moveShoot(ctx context.Context, a *actor.Actor, id float64, tas
 	return s.record(ctx, a, name, task.Val("id"), line)
 }
 
+// shootMove: đổi trạng thái buổi quay đi đường riêng (moveShoot: Cần làm, Đang làm, Đã quay xong khi chưa có bản nộp) hay đường duyệt
+// như việc khác (Chờ duyệt, Cần sửa, Đã quay xong khi có bản nộp: chấm sao bản mới nhất). Đã hủy, Đã đăng -> lỗi.
+func (s *Service) shootMove(ctx context.Context, id float64, was, next string) (bool, error) {
+	if was == statusCancel {
+		return false, errShootCancelled
+	}
+	switch next {
+	case "posted":
+		return false, errShootNoPost
+	case "approved":
+		subs, err := s.repo.Submissions(ctx, id)
+		return len(subs) == 0, err
+	}
+	return next == "todo" || next == "doing", nil
+}
+
 // shootStatus: tên trạng thái của buổi quay hiện cho người dùng.
 var shootStatus = map[string]string{"todo": "Sắp quay", "doing": "Đang quay", "approved": "Đã quay xong", statusCancel: "Đã hủy",
 	"review": "Chờ duyệt", "fix": "Cần sửa", "posted": "Đã đăng"}
 
 var (
-	errShootNoReview = apperr.BadRequest("Buổi quay không có sản phẩm gửi duyệt, duyệt hay đăng bài")
-	errNotShoot      = apperr.BadRequest("Chỉ buổi quay mới có thao tác này")
-	errNoReason      = apperr.BadRequest("Cần ghi lý do hủy")
+	errShootNoPost    = apperr.BadRequest("Buổi quay không có lịch đăng, không đăng bài")
+	errShootCancelled = apperr.BadRequest("Buổi quay đã hủy, khôi phục lịch quay trước")
+	errShootSent      = apperr.BadRequest("Buổi quay đã nộp video: nộp bản sửa hoặc chờ Head duyệt")
+	errNotShoot       = apperr.BadRequest("Chỉ buổi quay mới có thao tác này")
+	errNoReason       = apperr.BadRequest("Cần ghi lý do hủy")
 )
 
-// ShootDone: người của việc (hoặc Head) bấm Đã quay xong. body = {updatedAt} tuỳ chọn.
+// ShootDone: người của việc (hoặc Head) bấm Đã quay xong khi chưa nộp video; đã nộp (Chờ duyệt, Cần sửa) thì đi đường duyệt.
 func (s *Service) ShootDone(ctx context.Context, a *actor.Actor, rawID string) (*omap.Map, error) {
 	if err := s.allowView(ctx, a); err != nil {
 		return nil, err
@@ -231,8 +250,11 @@ func (s *Service) ShootDone(ctx context.Context, a *actor.Actor, rawID string) (
 		if err := s.mineOrHead(ctx, a, task, head); err != nil {
 			return err
 		}
-		if jsval.Str(task.Val("trang_thai")) == "approved" {
+		switch jsval.Str(task.Val("trang_thai")) {
+		case "approved":
 			return nil
+		case "review", "fix":
+			return errShootSent
 		}
 		name, err := s.myName(ctx, a)
 		if err != nil {
@@ -422,8 +444,8 @@ func equalIDs(a, b []any) bool {
 	return true
 }
 
-// shootTypeChange: đổi sang hoặc khỏi loại Buổi quay chỉ khi việc đang Cần làm / Đang làm (hai loại không chung các trạng thái: Chờ duyệt,
-// Cần sửa, Đã đăng, Đã hủy chỉ có ở một bên).
+// shootTypeChange: đổi sang hoặc khỏi loại Buổi quay chỉ khi việc đang Cần làm / Đang làm (Đã đăng, Đã hủy chỉ có ở một bên; bản nộp,
+// kết quả duyệt của loại cũ không mang sang loại mới).
 func shootTypeChange(task, row *omap.Map) error {
 	if isShoot(task) == (jsval.Str(row.Val("loai")) == typeShoot) {
 		return nil

@@ -96,16 +96,18 @@ export const pausedOf = (tasks, username, runningId) => tasks
 /* Đổi trạng thái được không: approve = tài khoản quản trị (canApprove ở máy chủ) thì mọi trạng thái; người của việc / người giao việc chỉ
    qua lại tới Chờ duyệt, việc đã duyệt thì không. Khớp SetTaskStatus ở máy chủ. */
 const STAFF_TO = ['todo', 'doing', 'review']
-/* Buổi quay chỉ có Sắp quay, Đang quay, Đã quay xong; Đã hủy đổi bằng nút Hủy / Khôi phục lịch quay */
+/* Buổi quay: Sắp quay, Đang quay, Chờ duyệt (nộp video), Cần sửa, Đã quay xong; nhân viên tới Chờ duyệt bằng nộp video, Head đổi được mọi bước
+   trừ Đã đăng; Đã hủy đổi bằng nút Hủy / Khôi phục lịch quay */
 export const isShoot = t => t.type === 'quay'
 const SHOOT_TO = ['todo', 'doing']
+const SHOOT_HEAD = [...SHOOT_TO, 'review', 'fix', 'approved']
 export const canMove = (t, username, { create, approve }) => (isShoot(t) && t.status === 'cancel' ? false
   : approve || ((create || isMine(t, username)) && [...STAFF_TO, 'fix'].includes(t.status)))
 export const canMoveTo = (t, next, username, can) => next !== 'cancel' && canMove(t, username, can)
-  && (isShoot(t) ? SHOOT_TO.includes(next) || (can.approve && next === 'approved') : can.approve || STAFF_TO.includes(next))
+  && (isShoot(t) ? (can.approve ? SHOOT_HEAD : SHOOT_TO).includes(next) : can.approve || STAFF_TO.includes(next))
 /* Các bước và tên bước của buổi quay (khớp shootStatus ở máy chủ) */
-export const SHOOT_FLOW = ['todo', 'doing', 'approved']
-export const SHOOT_ST = { todo: 'Sắp quay', doing: 'Đang quay', approved: 'Đã quay xong', cancel: 'Đã hủy' }
+export const SHOOT_FLOW = ['todo', 'doing', 'review', 'approved']
+export const SHOOT_ST = { todo: 'Sắp quay', doing: 'Đang quay', review: 'Chờ duyệt', fix: 'Cần sửa', approved: 'Đã quay xong', cancel: 'Đã hủy' }
 export const ONLY_ADMIN = 'Chỉ tài khoản quản trị được duyệt. Bạn chuyển được tới Chờ duyệt'
 
 /* Trễ hạn: qua deadline mà chưa gửi duyệt */

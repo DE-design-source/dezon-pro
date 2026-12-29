@@ -124,7 +124,7 @@ func (s *Service) detail(ctx context.Context, a *actor.Actor, id float64) (*omap
 	able := workable(row.Val("trang_thai"))
 	member := isMember(people, jsval.Str(a.UID))
 	submit := false
-	if able && !isShoot(row) { // buổi quay không có sản phẩm gửi duyệt
+	if able {
 		if submit, err = s.maySubmit(ctx, a, people); err != nil {
 			return nil, err
 		}
