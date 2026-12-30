@@ -18,7 +18,7 @@ import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import NccUsed from './NccUsed'
-import { kvChips_, kvOf_ } from './khuVuc.js'
+import { kvChips_, kvOf_, kvRows_ } from './khuVuc.js'
 import { spPageNums_ } from '../products/list/spModel.js'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
@@ -132,6 +132,7 @@ export default function DesignerPage() {
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
   const [q, setQ] = useState('')
   const [kv0, setKv] = useState('')       // khoá khu vực đang lọc ('' = tất cả khu vực)
+  const [kvMo, setKvMo] = useState(false) // chip khu vực: false = thu gọn 2 hàng, true = hiện hết
   const [pg0, setPg] = useState(1)        // trang đang xem của lưới thẻ; đổi loại / khu vực / ô tìm thì về trang 1
   useEffect(() => { setPg(1) }, [sub, kv0, q])
   const gridRef = useRef(null)
@@ -214,7 +215,9 @@ export default function DesignerPage() {
     const nNcc = n < o.projs.length ? (nErr ? '?' : '…') : Object.keys(ncc).length
     return { tong, counted: n, nNcc, ncc: Object.keys(ncc).sort((a, b) => ncc[b] - ncc[a] || a.localeCompare(b, 'vi')), nccN: ncc }
   }
-  const byRank = (a, b) => b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi')
+  // có ảnh đại diện / logo lên trước, rồi nhiều dự án trước, rồi theo tên
+  const coAnh = o => (o.hs && s_(o.hs.anh) ? 1 : 0)
+  const byRank = (a, b) => coAnh(b) - coAnh(a) || b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi')
 
   /* Lưu hồ sơ: trùng tên (không phân biệt hoa thường / dấu) cùng loại với hồ sơ khác thì báo; đổi tên thì trang chi tiết theo tên mới */
   async function saveHs(f) {
@@ -296,6 +299,8 @@ export default function DesignerPage() {
   // chip đếm theo loại đang chọn, không theo ô tìm; đổi loại thì bỏ lọc khu vực; khoá không còn trong chip (dữ liệu đổi) thì coi như tất cả
   const chips = kvChips_(pool)
   const kvC = chips.find(c => c.k === kv0) || null
+  const kvR = kvRows_(chips, kvC && kvC.k, kvMo)
+  const kvBtn = c => <button type="button" key={c.k} aria-pressed={kvC === c} className={kvC === c ? 'on' : ''} onClick={() => setKv(kvC === c ? '' : c.k)}>{c.ten}<small>{c.n}</small></button>
   const shown = pool.filter(o => (!kvC || kvOf_(o).some(x => x.k === kvC.k))
     && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))).sort(byRank)
   const pages = Math.max(1, Math.ceil(shown.length / NTK_PER))
@@ -312,16 +317,28 @@ export default function DesignerPage() {
         {subs.length > 1 && (
           <div className="qs-ntk-seg" role="tablist" aria-label="Loại đơn vị thiết kế">
             {LOAI.map(([k, lb]) => (
-              <button type="button" key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => { setSub(k); setKv(''); setDetail(null) }}>{lb}</button>
+              <button type="button" key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => { setSub(k); setKv(''); setKvMo(false); setDetail(null) }}>{lb}</button>
             ))}
           </div>
         )}
+        {/* chip khu vực xếp theo số đơn vị: hàng trên "Tất cả khu vực" + 11 chip, hàng dưới 7 chip + nút mở rộng; mở rộng thì hiện hết + dòng "Ẩn tất cả" */}
         {chips.length > 0 && (
-          <div className="qs-ntk-seg qs-ntk-kv" role="group" aria-label="Lọc theo khu vực">
-            <button type="button" aria-pressed={!kvC} className={kvC ? '' : 'on'} onClick={() => setKv('')}>Tất cả khu vực</button>
-            {chips.map(c => (
-              <button type="button" key={c.k} aria-pressed={kvC === c} className={kvC === c ? 'on' : ''} onClick={() => setKv(kvC === c ? '' : c.k)}>{c.ten}<small>{c.n}</small></button>
-            ))}
+          <div className="qs-ntk-kvbox" role="group" aria-label="Lọc theo khu vực">
+            <div className="qs-ntk-seg qs-ntk-kv">
+              <button type="button" aria-pressed={!kvC} className={kvC ? '' : 'on'} onClick={() => setKv('')}>Tất cả khu vực</button>
+              {kvR.r1.map(kvBtn)}
+            </div>
+            {(kvR.r2.length > 0 || kvR.more > 0) && (
+              <div className="qs-ntk-seg qs-ntk-kv">
+                {kvR.r2.map(kvBtn)}
+                {kvR.more > 0 && (
+                  <button type="button" className="qs-ntk-kvmore" aria-expanded={false} title={'Hiện thêm ' + kvR.more + ' khu vực'} onClick={() => setKvMo(true)}>+{kvR.more} khu vực</button>
+                )}
+              </div>
+            )}
+            {kvMo && kvRows_(chips, '', false).more > 0 && (
+              <button type="button" className="qs-ntk-kvan" aria-expanded onClick={() => setKvMo(false)}>Ẩn tất cả</button>
+            )}
           </div>
         )}
         {/* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá */}
@@ -776,17 +793,16 @@ const cuonToi_ = el => { if (el) el.scrollIntoView({ block: 'start', behavior: w
    Quyền N21 cấp 4: tabHs = phần hồ sơ (giới thiệu, nhóm thông tin, chuyên môn, quá trình làm việc, dự án đã ghi danh); tab con, lienHe, danhGia, tong như cũ */
 const DTAB_ITEM = { hs: 'tabHs', tv: 'tabTv', pj: 'tabPj', ncc: 'tabNcc', tin: 'tabTin' }
 const PJ_PER = 12   // dự án mỗi trang ở hồ sơ: chia hết cho 2 / 3 cột
-const PJ_PER_KTS = 13   // hồ sơ KTS: 1 thẻ lớn + 12 thẻ lưới (kín hàng khi 2 / 3 cột)
 const fld_ = (g, k) => g.drafts.map(x => s_(x[k])).filter(Boolean).pop() || ''   // giá trị của bản nháp mới nhất có ghi
-const loaiHinh_ = g => fld_(g, 'loaiHinh')
-const TAB_ICON = { pj: 'folder', tv: 'users', tt: 'fileText', kn: 'briefcase', gd: 'flag', ncc: 'building', tin: 'award' }
+// loại dự án: ô "Loại hình dự án" (loaiHinh); trống thì lấy ô ghi nhãn "Loại dự án" ở form dự án (phanKhuc)
+const loaiHinh_ = g => fld_(g, 'loaiHinh') || fld_(g, 'phanKhuc')
 /* thẻ dự án ở hồ sơ KTS: ảnh, loại hình, tên, giới thiệu dự án, diện tích · địa điểm; trường trống thì bỏ dòng */
-function PjCard({ g, st, big, i }) {
+function PjCard({ g, st, i }) {
   const d = g.drafts[g.drafts.length - 1]
   const lh = loaiHinh_(g), mt = fld_(g, 'gioiThieu')
   const ft = [m2Text(fld_(g, 'tongDT')), s_(g.diaChi)].filter(Boolean).join(' · ')
   return (
-    <button type="button" className={'qs-ntk-pjc' + (big ? ' big' : '')} style={{ '--h': hue_(g.name), '--i': i }} title={'Mở trang dự án ' + g.name} onClick={() => showTab('dsduan', { detail: d.maDA })}>
+    <button type="button" className="qs-ntk-pjc" style={{ '--h': hue_(g.name), '--i': i }} title={'Mở trang dự án ' + g.name} onClick={() => showTab('dsduan', { detail: d.maDA })}>
       <span className="qs-pg-cover bia">{st && st.cover ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{ini_(g.name) || '?'}</span>}</span>
       <span className="bd">
         {lh && <span className="ey">{lh}</span>}
@@ -826,14 +842,13 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
   const lhs = Object.keys(lhN).sort((a, b) => lhN[b] - lhN[a] || a.localeCompare(b, 'vi'))
   const lhC = lhs.indexOf(lh) >= 0 ? lh : ''
   const pjs = lhC ? o.projs.filter(g => loaiHinh_(g) === lhC) : o.projs
-  const per = studio ? PJ_PER : PJ_PER_KTS
+  const per = PJ_PER
   const pages = Math.max(1, Math.ceil(pjs.length / per))
   const pg = Math.min(pg0, pages)
   const chonLh = v => { setLh(v); setPg(1) }
   const goPg = n => { setPg(n); cuonToi_(mainRef.current) }
-  const nccOn = !off('dsntk', DTAB_ITEM.ncc)
   const saoOn = hsOn && !off('dsntk', 'danhGia') && Number(h.danhGia) > 0
-  /* KTS: bố cục v2 (ảnh bìa, thẻ hồ sơ ngang, tab gạch chân, thẻ dự án lớn); studio giữ bố cục 2 cột */
+  /* KTS: bố cục v2 (ảnh bìa, thẻ hồ sơ ngang, tab và chip lọc như studio, lưới thẻ dự án); studio giữ bố cục 2 cột */
   const v2 = !studio
   const cover = (o.projs.map(statOf).find(st => st && st.cover) || {}).cover
   const link = o.link ? (/^https?:/i.test(o.link) ? o.link : 'https://' + o.link) : ''
@@ -845,7 +860,6 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
       : kieu === 'tel' ? <a href={'tel:' + v.replace(/\s/g, '')}>{v}</a> : v)
   const xemThem = () => { setTab('tt'); cuonToi_(mainRef.current) }
   const cur = pjs.slice((pg - 1) * per, pg * per)
-  const nccCard = nccOn   // luôn giữ chỗ cạnh thẻ dự án lớn, kể cả khi chưa có nhà cung cấp
   const avatar = (
     <div className="qs-ntk-avw">
       <span className={'qs-ntk-dav pav' + (studio ? ' lg' : '')}>{h.anh ? <img src={mediaUrl(h.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
@@ -882,9 +896,9 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
       {onDel && <button type="button" className="qs-pd-btn" onClick={onDel}><Icon name="trash" size={14} /> Xoá hồ sơ</button>}
     </div>
   )
-  const lhChips = lhs.length > 1 && (
+  const lhChips = o.projs.length > 0 && (   // luôn hiện khi có dự án, kể cả chỉ 1 loại hình
     <div className="qs-ntk-seg qs-ntk-kv qs-ntk-lh" role="group" aria-label="Lọc theo loại hình dự án">
-      <button type="button" aria-pressed={!lhC} className={lhC ? '' : 'on'} onClick={() => chonLh('')}>Tất cả mẫu thiết kế</button>
+      <button type="button" aria-pressed={!lhC} className={lhC ? '' : 'on'} onClick={() => chonLh('')}>Tất cả loại dự án</button>
       {lhs.map(v => <button type="button" key={v} aria-pressed={lhC === v} className={lhC === v ? 'on' : ''} onClick={() => chonLh(lhC === v ? '' : v)}>{v}<small>{lhN[v]}</small></button>)}
     </div>
   )
@@ -940,27 +954,15 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
           {TABS.length > 0 && (
             <div className="qs-ntk-tbar">
               <div className="qs-ntk-ptabs" role="tablist" aria-label={'Mục trong hồ sơ ' + o.ten}>
-                {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{v2 && <Icon name={TAB_ICON[t[0]]} size={15} />}{t[1]}{t[2] ? ' (' + t[2] + ')' : ''}</button>)}
+                {TABS.map(t => <button type="button" role="tab" key={t[0]} aria-selected={tab === t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]}{t[2] ? ' (' + t[2] + ')' : ''}</button>)}
               </div>
-              {v2 && tab === 'pj' && lhChips}
             </div>
           )}
           {!TABS.length && <div className="qs-pd-empty">Tài khoản chưa được cấp quyền xem mục nào của hồ sơ.</div>}
           {tab === 'pj' && (o.projs.length ? (v2 ? (
             <>
-              <div className={'qs-ntk-pj2' + (nccCard ? '' : ' full')}>
-                {cur[0] && <PjCard g={cur[0]} st={statOf(cur[0])} big i={0} />}
-                {nccCard && (
-                  <button type="button" className="qs-ntk-dtc" title="Mở tab Nhà cung cấp đã dùng" onClick={() => { setTab('ncc'); cuonToi_(mainRef.current) }}>
-                    <span className="hd"><b>Mạng lưới đối tác</b><small>{sum.nNcc} đối tác</small></span>
-                    {sum.ncc.length > 0
-                      ? <span className="ls">{sum.ncc.slice(0, 5).map(b => <i key={b}>{b}</i>)}{sum.ncc.length > 5 && <i className="more">+{sum.ncc.length - 5}</i>}</span>
-                      : <span className="nil">{sum.counted < o.projs.length ? chuaTxt : 'Chưa có nhà cung cấp nào trong các dự án.'}</span>}
-                    <span className="go">Nhà cung cấp đã dùng<Icon name="arrowRight" size={14} /></span>
-                  </button>
-                )}
-              </div>
-              {cur.length > 1 && <div className="qs-ntk-pjg v2">{cur.slice(1).map((g, i) => <PjCard key={g.drafts[g.drafts.length - 1].maDA} g={g} st={statOf(g)} i={i + 1} />)}</div>}
+              {lhChips}
+              <div className="qs-ntk-pjg v2">{cur.map((g, i) => <PjCard key={g.drafts[g.drafts.length - 1].maDA} g={g} st={statOf(g)} i={i} />)}</div>
               <NtkPager pg={pg} pages={pages} onGo={goPg} />
             </>
           ) : (

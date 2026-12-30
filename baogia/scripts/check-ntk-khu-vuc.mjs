@@ -1,6 +1,6 @@
 // Kiểm khuVuc.js (danh sách Đơn vị thiết kế): chuẩn hoá tên khu vực, khu vực của một hồ sơ, chip đếm theo khu vực.
 // Chạy: node baogia/scripts/check-ntk-khu-vuc.mjs
-import { kvChips_, kvNorm_, kvOf_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
+import { kvChips_, kvNorm_, kvOf_, kvRows_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
 
 let loi = 0
 const eq = (ten, got, want) => {
@@ -29,6 +29,16 @@ eq('không khu vực nào', kvOf_({ hs: null, projs: [p(''), {}] }), [])
 const pool = [hs('TP.HCM'), hs('Hồ Chí Minh, Hà Nội'), hs('Da Nang'), hs('Đà Nẵng'), hs('Huế'), hs('An Giang'), hs('')]
 eq('chip: số giảm dần rồi tên, tên có dấu', kvChips_(pool).map(c => c.ten + ' ' + c.n), ['Đà Nẵng 2', 'Hồ Chí Minh 2', 'An Giang 1', 'Hà Nội 1', 'Huế 1'])
 eq('chip: tập rỗng', kvChips_([]), [])
+
+const cs = n => Array.from({ length: n }, (_, i) => ({ k: 'k' + i, ten: 'K' + i, n: 100 - i }))
+const sz = r => [r.r1.length, r.r2.length, r.more]
+eq('hàng: 18 chip vừa 2 hàng, không nút mở rộng', sz(kvRows_(cs(18), '', false)), [11, 7, 0])
+eq('hàng: 19 chip thì có nút mở rộng (ẩn 1)', sz(kvRows_(cs(19), '', false)), [11, 7, 1])
+eq('hàng: 5 chip một hàng', sz(kvRows_(cs(5), '', false)), [5, 0, 0])
+eq('hàng: 25 chip thu gọn 11 + 7 + nút (ẩn 7)', sz(kvRows_(cs(25), '', false)), [11, 7, 7])
+eq('hàng: 25 chip mở rộng hiện hết', sz(kvRows_(cs(25), '', true)), [11, 14, 0])
+eq('hàng: chip đang chọn bị ẩn thì vào ô cuối', kvRows_(cs(25), 'k22', false).r2.map(c => c.k), ['k11', 'k12', 'k13', 'k14', 'k15', 'k16', 'k22'])
+eq('hàng: chip đang chọn đã hiện thì giữ nguyên', kvRows_(cs(25), 'k3', false).r2.map(c => c.k), ['k11', 'k12', 'k13', 'k14', 'k15', 'k16', 'k17'])
 
 if (loi) { console.log('\n' + loi + ' chỗ sai'); process.exit(1) }
 console.log('\nĐạt hết')

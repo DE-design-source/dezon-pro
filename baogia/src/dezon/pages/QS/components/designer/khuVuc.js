@@ -37,3 +37,14 @@ export function kvChips_(pool) {
   }))
   return Object.values(m).sort((a, b) => b.n - a.n || a.ten.localeCompare(b.ten, 'vi'))
 }
+
+/* Chia chip khu vực thành 2 hàng {r1, r2, more}: hàng trên 11 chip (sau "Tất cả khu vực"), hàng dưới 7 chip + nút mở rộng (more = số chip đang ẩn).
+   Không quá 18 chip hoặc đang mở rộng thì hiện hết. Thu gọn mà chip đang chọn bị ẩn thì đưa nó vào ô cuối hàng dưới */
+export const KV_R1 = 11, KV_R2 = 7
+export function kvRows_(chips, sel, mo) {
+  if (mo || chips.length <= KV_R1 + KV_R2) return { r1: chips.slice(0, KV_R1), r2: chips.slice(KV_R1), more: 0 }
+  const vis = chips.slice(0, KV_R1 + KV_R2)
+  const c = sel && chips.find(x => x.k === sel)
+  if (c && !vis.includes(c)) vis[vis.length - 1] = c
+  return { r1: vis.slice(0, KV_R1), r2: vis.slice(KV_R1), more: chips.length - vis.length }
+}
