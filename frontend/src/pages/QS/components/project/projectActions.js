@@ -167,7 +167,7 @@ export async function createFromForm(form) {
 }
 
 /* Hỏi form "Tạo dự án mới" (#mCreate, doCreate app.js:450-461) rồi tạo + mở luôn dự án. Trả Project, huỷ / lỗi -> null.
-   Dùng ở ô chọn dự án của Danh sách sản phẩm (ProjPanel) và khối Ghi danh vào dự án của Nhập dữ liệu. */
+   Dùng ở khối Ghi danh vào dự án của Nhập dữ liệu. */
 export async function askCreateProject() {
   if (noDuan('create')) return
   const r = await qsAsk({

@@ -15,7 +15,7 @@ const SPEC_MAX = 6
 export default function SpCards({ layout, cols, rows, sel, hitKey = '', skuCount, canDuyet, on }) {
   useSpItems()
   const items = rows.filter(r => !r.m.k)
-  const hDuyet = spHideCol('duyet'), hAnh = spHideCol('thumb'), hMa = spHideCol('ma_sp'), hTH = spHideCol('thuong_hieu'), hSku = spHideCol('sku'), hCb = spDeny('combo')
+  const hAnh = spHideCol('thumb'), hMa = spHideCol('ma_sp'), hTH = spHideCol('thuong_hieu'), hSku = spHideCol('sku'), hCb = spDeny('combo')
   const dl = spCardDl(), le = spCardLe()   // giá đại lý, giá bán lẻ trên thẻ
   if (!items.length) return <div className={`qspl-cards ${layout}`} data-sp-wrap="1"><div className="qspl-empty">Không có sản phẩm khớp bộ lọc.</div></div>
   const specCols = cols.filter(c => c.e && !c.e.money && c.e.col !== 'link_datasheet').slice(0, SPEC_MAX)
@@ -27,8 +27,7 @@ export default function SpCards({ layout, cols, rows, sel, hitKey = '', skuCount
         return (
           <div key={key} data-sp-key={key} className={`qspl-pc${isSel ? ' sel' : ''}${isHit ? ' qspl-hit' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
             <div className="qspl-pc-img">
-              {!hDuyet && <span className={`qspl-pc-badge${p.daDuyet ? ' ok' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
-              <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} src={hAnh ? '' : img1(p.hinhAnh)} title={hAnh ? undefined : 'Bấm để xem ảnh lớn'}
+              <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} fill src={hAnh ? '' : img1(p.hinhAnh)} title={hAnh ? undefined : 'Bấm để xem ảnh lớn'}
                 onClick={p.hinhAnh && on.img ? e => { e.stopPropagation(); on.img(p) } : undefined} />
               <input type="checkbox" className="qspl-ck qspl-pc-ck" checked={isSel} title="Chọn"
                 onClick={e => e.stopPropagation()} onChange={e => on.selToggle(key, e.target.checked)} />

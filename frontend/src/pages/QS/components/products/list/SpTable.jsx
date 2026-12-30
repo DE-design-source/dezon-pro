@@ -17,7 +17,7 @@ import { useSpItems, spDeny, spHideCol, spLockCol, spCardDl, spRowHid, spRowKhoa
      rows       dòng của trang (spPageRows_): {p, m, kid, bt}
      w          độ rộng đã lưu, sel (khoá đã tick), edit (chế độ sửa nhanh), sort {k, dir}
      skuCount(p), canEdit, canDuyet, isAdmin
-     on: {sort(k), move(from, to, before), resize(k, w, done), selAll(on), selToggle(k, on), open(p), dragStart(e, p), dragEnd(),
+     on: {sort(k), move(from, to, before), resize(k, w, done), selAll(on), selToggle(k, on), open(p),
           fav(p), add(p), duyet(p), editP(p), copy(e, p), del(p), cbToggle(p), cbIsOpen(p), btToggle(key), colMenu(c, anchorEl)?} */
 const SEL = 38
 const SP_FRZ = 3   // số cột dữ liệu đóng băng (STT · Ảnh · Sản phẩm), chưa kể cột chọn
@@ -176,9 +176,6 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey 
               <tr key={(m.k === 'cb' ? 'c' + i + '_' : 'r') + key}
                 data-sp-key={m.k === 'cb' ? undefined : key}
                 className={`qspl-row${isSel ? ' selrow' : ''}${isHit ? ' qspl-hit' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
-                draggable={!edit}
-                onDragStart={!edit ? e => on.dragStart(e, p) : undefined}
-                onDragEnd={!edit ? () => on.dragEnd() : undefined}
                 onClick={edit || !on.open ? undefined : () => on.open(p)}>
                 <td className="qspl-selcol qspl-frz" style={{ left: 0 }} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="qspl-ck" checked={isSel} onChange={e => on.selToggle(key, e.target.checked)} />

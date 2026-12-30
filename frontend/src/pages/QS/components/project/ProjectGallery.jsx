@@ -236,7 +236,6 @@ export default function ProjectGallery() {
         <div className={'qs-pg-grid ' + pgv} style={pgv !== 'list' ? { '--cols': nCol } : undefined}>
           {page.map(x => {
             const link = String(x.linkDezon || '').trim()
-            const isCur = cur && cur.maDA === x.maDA
             const st0 = statCache[x.maDA]
             const loi = !!(st0 && st0.err)
             const st = loi ? null : st0
@@ -246,8 +245,6 @@ export default function ProjectGallery() {
               <div key={x.maDA} className="qs-pg-card" onClick={() => showDetail(x.maDA)} title={'Xem chi tiết dự án ' + x.ten}>
                 <div className="qs-pg-cover" style={{ '--h': hue_(x.ten) }}>
                   {st && st.cover && anhOk ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{initials_(x.ten)}</span>}
-                  {!peer && <span className="st">{x.trangThai || 'Bản nháp'}</span>}
-                  {isCur && <span className="cur">Đang mở</span>}
                   {sh && <span className="sh" title={peer ? 'Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem' : 'Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem'}><Icon name="lock" size={11} /><span className={peer ? 't' : undefined}>{peer ? 'Dự án chung' : 'Dezon'}</span></span>}
                   {link && !peer && (
                     <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
