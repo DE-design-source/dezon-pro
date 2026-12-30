@@ -27,16 +27,19 @@ export default function SpCards({ layout, cols, rows, sel, hitKey = '', skuCount
         return (
           <div key={key} data-sp-key={key} className={`qspl-pc${isSel ? ' sel' : ''}${isHit ? ' qspl-hit' : ''}${r.kid ? ' kid' : ''}`} onClick={on.open ? () => on.open(p) : undefined}>
             <div className="qspl-pc-img">
+              {!hDuyet && <span className={`qspl-pc-badge${p.daDuyet ? ' ok' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
               <ProductThumb product={p} size={layout === 'grid' ? 160 : 96} src={hAnh ? '' : img1(p.hinhAnh)} title={hAnh ? undefined : 'Bấm để xem ảnh lớn'}
                 onClick={p.hinhAnh && on.img ? e => { e.stopPropagation(); on.img(p) } : undefined} />
               <input type="checkbox" className="qspl-ck qspl-pc-ck" checked={isSel} title="Chọn"
                 onClick={e => e.stopPropagation()} onChange={e => on.selToggle(key, e.target.checked)} />
-              <button type="button" className={`qspl-pc-fav${p.yeuThich ? ' on' : ''}`} title={p.yeuThich ? 'Bỏ khỏi sản phẩm yêu thích' : 'Thêm vào sản phẩm yêu thích'}
-                onClick={e => { e.stopPropagation(); on.fav(p) }}><QsIcon name="star" size={15} /></button>
+              <div className="qspl-pc-imgacts">
+                {canDuyet && !p.spChung && <button type="button" className={`qspl-pc-fav ${p.daDuyet ? 'undo' : 'ok'}`} title={p.daDuyet ? 'Bỏ duyệt' : 'Duyệt sản phẩm này'} onClick={e => { e.stopPropagation(); on.duyet(p) }}><QsIcon name="check" size={15} /></button>}
+                <button type="button" className={`qspl-pc-fav${p.yeuThich ? ' on' : ''}`} title={p.yeuThich ? 'Bỏ khỏi sản phẩm yêu thích' : 'Thêm vào sản phẩm yêu thích'}
+                  onClick={e => { e.stopPropagation(); on.fav(p) }}><QsIcon name="star" size={15} /></button>
+              </div>
             </div>
             <div className="qspl-pc-body">
               <div className="qspl-pc-top">
-                {!hDuyet && <span className={`qspl-duyet${p.daDuyet ? ' on' : ''}`}>{p.daDuyet ? 'Đã duyệt' : 'Chưa duyệt'}</span>}
                 {n > 1 && !hSku && <span className="qspl-sku multi" title={n + ' biến thể cùng mã ' + (p.ma || '')}>{n} SKU</span>}
               </div>
               <b className="qspl-pc-name" title={p.ten || ''}>{p.ten || ''}</b>
@@ -52,17 +55,21 @@ export default function SpCards({ layout, cols, rows, sel, hitKey = '', skuCount
                   {specs.map(s => <div key={s[0]}><dt>{s[0]}</dt><dd>{s[1]}</dd></div>)}
                 </dl>
               )}
-            </div>
-            <div className="qspl-pc-foot">
               <div className="qspl-pc-price">
                 {dl && !an && <b>{money(p.donGiaBan)}<span className="unit">đ</span></b>}
                 {dl && le && !an && Number(p.giaBanLe) > Number(p.donGiaBan) && <s>{money(p.giaBanLe)}đ</s>}
                 {!dl && le && !an && <b>{money(p.giaBanLe)}<span className="unit">đ</span></b>}
               </div>
+            </div>
+            <div className="qspl-pc-foot">
               <div className="qspl-pc-acts" onClick={e => e.stopPropagation()}>
-                {canDuyet && !p.spChung && <button type="button" className={`qspl-act ${p.daDuyet ? 'undo' : 'ok'}`} title={p.daDuyet ? 'Bỏ duyệt' : 'Duyệt sản phẩm này'} onClick={() => on.duyet(p)}><QsIcon name="check" size={15} /></button>}
-                {!p.spChung && <button type="button" className="qspl-act edit" title="Cập nhật sản phẩm" onClick={() => on.editP(p)}><QsIcon name="edit" size={15} /></button>}
-                <button type="button" className={`qspl-pc-add${p.daDuyet ? '' : ' off'}`} aria-disabled={!p.daDuyet} title={p.daDuyet ? 'Ghi danh vào dự án' : 'Sản phẩm chưa duyệt'} onClick={() => on.add(p)}><QsIcon name="plus" size={14} />Thêm</button>
+                <button type="button" className="qspl-pc-view" onClick={() => on.open(p)}><QsIcon name="eye" size={14} />Xem sản phẩm</button>
+                {!p.spChung && <button type="button" className="qspl-pc-cfg" title="Cập nhật sản phẩm" onClick={() => on.editP(p)}><QsIcon name="sliders" size={14} />Định cấu hình</button>}
+              </div>
+              <div className="qspl-pc-links" onClick={e => e.stopPropagation()}>
+                <button type="button" className={p.daDuyet ? '' : 'off'} aria-disabled={!p.daDuyet} title={p.daDuyet ? 'Ghi danh vào dự án' : 'Sản phẩm chưa duyệt'} onClick={() => on.add(p)}>Thêm vào dự án</button>
+                <span>|</span>
+                <button type="button" onClick={() => on.fav(p)}>{p.yeuThich ? 'Bỏ yêu thích' : 'Yêu thích'}</button>
               </div>
             </div>
           </div>

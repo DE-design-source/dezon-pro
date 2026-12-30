@@ -254,16 +254,9 @@ export default function ProjectGallery() {
                       onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>
                   )}
                 </div>
-                {/* khung thông tin: tên · nhà cung cấp · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}
+                {/* khung thông tin: tên · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}
                 <div className="qs-pg-info">
                 <div className="qs-pg-name">{x.ten}</div>
-                {/* luôn đủ 3 dòng (tên · [n] nhà cung cấp · [n SKU] tiền) để mọi thẻ cao bằng nhau */}
-                {nccOn && <div className="qs-pg-ncc" title={st && st.ncc && st.ncc.length ? 'Nhà cung cấp tham gia: ' + st.ncc.join(', ') : undefined}>
-                  <b className="lb" title="Số nhà cung cấp tham gia">[{st ? (st.ncc || []).length : loi ? '?' : '…'}]</b>
-                  {st && st.ncc && st.ncc.length
-                    ? <>{st.ncc.slice(0, 4).map(n => <span key={n}>{n}</span>)}{st.ncc.length > 4 && <span className="more">+{st.ncc.length - 4}</span>}</>
-                    : <i className="nil">{st ? 'Chưa có nhà cung cấp' : loi ? 'Chưa tải được' : 'Đang đếm…'}</i>}
-                </div>}
                 <div className="qs-pg-bg">
                   <b>[{st ? st.n : loi ? '?' : '…'} SKU]</b>
                   {!tienOk || (st && st.n && st.an) ? null : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}
