@@ -25,11 +25,7 @@
   background:linear-gradient(135deg, hsl(var(--h) 38% 30%), hsl(calc(var(--h) + 30) 42% 52%)); transition:transform .18s, box-shadow .18s;}
 .qs-pg-card:hover .qs-pg-cover{transform:translateY(-2px); box-shadow:0 14px 30px rgba(15,23,42,.18);}
 .qs-pg-cover .ini{font-size:56px; font-weight:800; letter-spacing:2px; color:rgba(255,255,255,.88);}
-.qs-pg-cover .st{position:absolute; left:14px; bottom:14px; padding:3px 10px; border-radius:12px; background:rgba(0,0,0,.45); color:#fff; font-size:12px; font-weight:600;}
-.qs-pg-cover .cur{position:absolute; left:14px; top:14px; padding:3px 10px; border-radius:12px; background:#22C55E; color:#fff; font-size:12px; font-weight:600;}
-.qs-pg-cover .dz{position:absolute; right:14px; bottom:14px; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:12px; background:#fff; color:#0B2545; font-size:12px; font-weight:700; text-decoration:none;}
-.qs-pg-cover .dz:hover{background:var(--dash-accent); color:#fff;}
-/* Dự án của Dezon được chia sẻ (chỉ xem): nhãn góc trên phải ảnh bìa */
+/* Dự án chung của công ty khác (chỉ xem): nhãn góc trên phải ảnh bìa */
 .qs-pg-cover .sh{position:absolute; right:14px; top:14px; display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:12px; background:var(--dash-navy); color:#fff; font-size:12px; font-weight:600;}
 .qs-pg-name{font-size:16px; font-weight:600; color:var(--text); line-height:1.35; margin-top:6px;}
 .qs-pg-meta{font-size:13px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
@@ -46,6 +42,11 @@
 .qs-pg-bg{font-size:13px; color:var(--text-muted);}
 .qs-pg-bg b{color:var(--text); font-weight:700;}
 
+/* Trang chi tiết dự án: tên dự án thẳng mép ảnh; dải tab và tab Thông tin rộng hết trang */
+.qs-pd{--pd-w:calc(110vh / var(--qs-vz, .75));}
+.qs-pd > .qs-pd-ten{box-sizing:border-box; width:100%; max-width:var(--pd-w); margin-left:auto; margin-right:auto;}
+.qs-pd > .qs-pd-ten{margin-top:12px; margin-bottom:0; font-size:28px; font-weight:600; line-height:1.3; color:var(--text); overflow-wrap:anywhere;}
+@media (max-width:760px){ .qs-pd > .qs-pd-ten{font-size:22px;} }
 /* ---------- Trang chi tiết dự án (ProjectDetail, tham khảo trang dự án dezon.vn). Tiền tố qs-pd- ---------- */
 .qs-pd{flex:1; min-width:0; display:flex; flex-direction:column; gap:20px; padding:4px 8px 32px;}
 .qs-pd-top{display:flex; align-items:center; gap:10px;}
@@ -166,38 +167,37 @@
 .qs-pd-btn{display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); font-size:13.5px; font-weight:600; text-decoration:none; cursor:pointer;}
 .qs-pd-btn.primary{border-color:var(--dash-accent); background:var(--dash-accent); color:#fff;}
 .qs-pd-btn:hover{filter:brightness(1.06);}
-/* Ảnh dự án đầu trang chi tiết: lưới 1-5 ô, ô đầu là ảnh bìa, ô cuối phủ "+N ảnh", nút "Xem tất cả" góc dưới phải */
-.qs-pd-hero{position:relative; display:grid; gap:4px; height:clamp(260px, calc(40vh / var(--qs-vz, .75)), 460px); border-radius:12px; overflow:hidden; background:var(--surface);}
-.qs-pd-hero.n1{grid-template-columns:1fr;}
-.qs-pd-hero.n2{grid-template-columns:1fr 1fr;}
-.qs-pd-hero.n3{grid-template-columns:2fr 1fr; grid-template-rows:1fr 1fr;}
-.qs-pd-hero.n3 .qs-pd-hi:first-child{grid-row:1 / 3;}
-.qs-pd-hero.n4{grid-template-columns:2fr 1fr 1fr; grid-template-rows:1fr 1fr;}
-.qs-pd-hero.n4 .qs-pd-hi:first-child{grid-row:1 / 3;}
-.qs-pd-hero.n4 .qs-pd-hi:nth-child(4){grid-column:2 / 4;}
-.qs-pd-hero.n5{grid-template-columns:2fr 1fr 1fr; grid-template-rows:1fr 1fr;}
-.qs-pd-hero.n5 .qs-pd-hi:first-child{grid-row:1 / 3;}
-.qs-pd-hi{position:relative; display:block; width:100%; height:100%; min-width:0; min-height:0; padding:0; border:none; background:var(--surface-alt); overflow:hidden; cursor:pointer;}
-.qs-pd-hi .anh{position:relative; display:block; width:100%; height:100%; object-fit:contain;}
-.qs-pd-hi .nen{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:blur(18px) brightness(.8); transform:scale(1.15); transition:transform .3s ease;}
-.qs-pd-hi:hover .nen{transform:scale(1.25);}
-.qs-pd-hi:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+/* Ảnh dự án đầu trang chi tiết: 1 ảnh lớn phủ kín khung 5:3 bo góc ở giữa trang, không nền mờ hai bên; khung cao tối đa 69% màn hình để chấm không tụt khỏi màn 730;
+   mũi tên tròn mờ trong ảnh, chấm tròn nằm dưới ảnh */
+.qs-pd-hero{width:100%; max-width:var(--pd-w); margin:0 auto;}
+.qs-pd-hbox{position:relative; aspect-ratio:5 / 3; border-radius:12px; overflow:hidden; background:var(--surface-alt);}
+.qs-pd-hslide{display:block; width:100%; height:100%; padding:0; border:none; background:none; cursor:pointer;}
+.qs-pd-hslide img{display:block; width:100%; height:100%; object-fit:cover; animation:qs-pd-hin .3s ease;}
+@keyframes qs-pd-hin{ from{opacity:.4;} }
+.qs-pd-hslide:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
 .qs-pd-hbad{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%; padding:8px; color:var(--text-muted); font-size:12px; font-weight:500; text-align:center;}
-.qs-pd-hcv{position:absolute; top:10px; left:10px; z-index:2; padding:3px 10px; border-radius:99px; background:rgba(15,23,42,.55); color:#fff; font-size:11px; font-weight:600; pointer-events:none;}
-.qs-pd-hi .more{position:absolute; inset:0; z-index:1; display:grid; place-items:center; background:rgba(15,23,42,.5); color:#fff; font-size:18px; font-weight:700; pointer-events:none;}
-.qs-pd-hi:has(.more) .qs-pd-hbad{visibility:hidden;}
-.qs-pd-hall{position:absolute; right:12px; bottom:12px; z-index:3; display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-family:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer; box-shadow:0 14px 40px rgba(15,23,42,.14);}
-.qs-pd-hall:hover{background:var(--surface-alt);}
-.qs-pd-hall:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.qs-pd-hnav{position:absolute; top:50%; z-index:3; display:grid; place-items:center; width:52px; height:52px; padding:0; border:1px solid rgba(255,255,255,.4); border-radius:50%; background:rgba(15,23,42,.3); color:#fff; cursor:pointer; transform:translateY(-50%); backdrop-filter:blur(4px); transition:background-color .15s;}
+.qs-pd-hnav:hover{background:rgba(15,23,42,.55);}
+.qs-pd-hnav svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));}
+.qs-pd-hnav:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.qs-pd-hnav.prev{left:16px;}
+.qs-pd-hnav.next{right:16px;}
+.qs-pd-hflip{transform:scaleX(-1);}
+.qs-pd-hdots{display:flex; justify-content:center; gap:8px; padding-top:10px;}
+.qs-pd-hdots button{display:grid; place-items:center; width:16px; height:16px; padding:0; border:none; border-radius:50%; background:none; cursor:pointer;}
+.qs-pd-hdots button::before{content:''; width:8px; height:8px; border-radius:50%; background:color-mix(in srgb, var(--text-muted) 45%, transparent);}
+.qs-pd-hdots button:hover::before{background:var(--text-muted);}
+.qs-pd-hdots button.on::before{background:var(--text);}
+.qs-pd-hdots button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
 /* Chưa có ảnh (nút thêm ảnh) / đang tải (div ở ProjectDetail) */
-.qs-pd-hero.empty{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; padding:16px; border:2px dashed var(--border); background:var(--dash-soft); color:var(--text-muted); font-family:inherit; font-size:12.5px; text-align:center; cursor:pointer;}
+.qs-pd-hero.empty{max-width:none; height:clamp(260px, calc(40vh / var(--qs-vz, .75)), 460px); border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; padding:16px; border:2px dashed var(--border); background:var(--dash-soft); color:var(--text-muted); font-family:inherit; font-size:12.5px; text-align:center; cursor:pointer;}
 .qs-pd-hero.empty:not(button){cursor:default;}
 button.qs-pd-hero.empty:hover{border-color:var(--dash-accent); color:var(--dash-accent);}
 button.qs-pd-hero.empty:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
 .qs-pd-hero.empty .ic{display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:var(--surface); color:var(--dash-accent);}
 .qs-pd-hero.empty b{font-size:17px; font-weight:700; color:var(--text);}
-@media (max-width:1000px){ .qs-pd-hero{height:clamp(200px, calc(32vh / var(--qs-vz, .75)), 300px);} }
-@media (prefers-reduced-motion:reduce){ .qs-pd-hi .nen{transition:none;} .qs-pd-hi:hover .nen{transform:scale(1.15);} }
+@media (max-width:1000px){ .qs-pd-hero.empty{height:clamp(200px, calc(32vh / var(--qs-vz, .75)), 300px);} .qs-pd-hnav{width:40px; height:40px;} }
+@media (prefers-reduced-motion:reduce){ .qs-pd-hslide img{animation:none;} }
 .qs-pd-title{display:flex; align-items:center; flex-wrap:wrap; gap:12px;}
 .qs-pd-title h1{margin:0; font-size:28px; font-weight:700; color:var(--text);}
 .qs-pd-title .st{padding:3px 12px; border-radius:14px; background:var(--surface-alt); color:var(--text-muted); font-size:12.5px; font-weight:600;}
@@ -542,19 +542,11 @@ html[data-theme="dark"] .qs-pd-bbtn.primary, html[data-theme="dark"] .qs-pd-bbtn
 /* Ít cột thì lưới thu hẹp vào giữa (3 cột = 85% bề ngang, 2 cột = 77,5%, từ 5 cột trở lên = đủ bề ngang); ảnh bìa thấp hơn (16:9) */
 .qs-pg-grid.big, .qs-pg-grid.small{width:100%; margin:0;}
 .qs-pg-grid.big .qs-pg-cover, .qs-pg-grid.small .qs-pg-cover{aspect-ratio:16 / 9;}
-/* Nhãn trên ảnh bìa (trạng thái · Đang mở · Dezon.vn) nhỏ dần theo số cột, không đè nhau; ảnh quá hẹp thì chip Dezon chỉ còn biểu tượng (phiếu IT #80) */
+/* Nhãn "Dự án chung" trên ảnh bìa nhỏ dần theo số cột; ảnh quá hẹp thì chỉ còn biểu tượng (phiếu IT #80) */
 .qs-pg-cover{container-type:inline-size;}
-.qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.big .qs-pg-cover .cur, .qs-pg-grid.big .qs-pg-cover .dz,
-.qs-pg-grid.small .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .cur, .qs-pg-grid.small .qs-pg-cover .dz{
-  --pg-in:calc(4px + 40px / var(--cols, 4)); font-size:calc(9px + 18px / var(--cols, 4)); padding:2px calc(3px + 24px / var(--cols, 4)); line-height:1.4;}
-.qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .st{left:var(--pg-in); bottom:var(--pg-in); max-width:calc(55% - var(--pg-in)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; box-sizing:border-box;}
-.qs-pg-grid.big .qs-pg-cover .cur, .qs-pg-grid.small .qs-pg-cover .cur{left:var(--pg-in); top:var(--pg-in);}
 .qs-pg-grid.big .qs-pg-cover .sh, .qs-pg-grid.small .qs-pg-cover .sh{--pg-in:calc(4px + 40px / var(--cols, 4)); right:var(--pg-in); top:var(--pg-in); font-size:calc(9px + 18px / var(--cols, 4)); padding:2px calc(3px + 24px / var(--cols, 4)); line-height:1.4;}
-.qs-pg-grid.big .qs-pg-cover .dz, .qs-pg-grid.small .qs-pg-cover .dz{right:var(--pg-in); bottom:var(--pg-in); gap:3px; box-sizing:border-box; white-space:nowrap;}
-.qs-pg-cover .dz svg{flex:none;}
 @container (max-width:260px){
-  .qs-pg-cover .dz .t, .qs-pg-cover .sh .t{display:none;}
-  .qs-pg-grid.big .qs-pg-cover .st, .qs-pg-grid.small .qs-pg-cover .st{max-width:calc(100% - 3 * var(--pg-in) - 22px);}
+  .qs-pg-cover .sh .t{display:none;}
 }
 /* Khoảng cách đều: khe dưới thanh đầu trang = khe giữa các thẻ (--pg-gap); nhãn "Nhà cung cấp (n):" trước chip */
 .qs-pg-grid.big, .qs-pg-grid.small{--pg-gap:calc(36px - var(--cols, 4) * 2.5px); gap:var(--pg-gap); margin-top:calc(var(--pg-gap) - 16px);}

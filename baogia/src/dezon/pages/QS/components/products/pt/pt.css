@@ -35,7 +35,24 @@ html[data-theme="dark"] .qsppt-table td.qsppt-von{color:#FB923C;}
 .qsppt-fsel{width:100%;}
 /* Bộ lọc công tác: ô Dòng sản phẩm dưới dải Loại báo giá; dạng Danh sách: ô thông số rộng hơn để "Loại báo giá" không bị cắt */
 .qsppt-fnhom{margin:4px 2px 12px;}
-.qsppt-cards .qspl-pc-specs{grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));}
+/* thẻ công tác giữ bố cục riêng (ảnh gọn, giá trái, nút phải), không theo thẻ sản phẩm kiểu mới của list.css.
+   list.css nạp SAU file này (styles.js): chỗ trùng độ ưu tiên phải ghép thêm .qspl-cards mới thắng */
+.qspl-cards.qsppt-cards.grid{grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px;}
+.qsppt-cards .qspl-pc-img{aspect-ratio:auto; background:var(--surface-alt); padding:12px;}
+.qsppt-cards .qspl-pc-img .qsc-thumb img{object-fit:contain;}
+.qsppt-cards .qspl-pc-fav{position:absolute; top:6px; right:6px;}
+.qsppt-cards .qspl-pc-name{font-size:13.5px; font-weight:600;}
+.qsppt-cards .qspl-pc-price{flex-flow:column nowrap; align-items:normal; gap:normal; margin-top:0;}
+.qsppt-cards.list .qspl-pc-price{align-items:flex-end;}
+.qspl-cards.qsppt-cards.list .qspl-pc-img{width:128px; aspect-ratio:auto; justify-content:center; padding:10px;}
+.qspl-cards.qsppt-cards.list .qspl-pc-specs{grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));}
+.qsppt-cards .qspl-pc-foot{flex-direction:row; align-items:center; justify-content:space-between; padding:8px 12px 12px;}
+.qspl-cards.qsppt-cards.list .qspl-pc-foot{align-items:flex-end; width:auto;}
+@media (min-width:640.02px){ .qspl-cards.qsppt-cards.list .qspl-pc-foot{min-width:170px;} }
+@media (max-width:640px){ .qspl-cards.qsppt-cards.list .qspl-pc-img{width:96px;} }
+.qsppt-cards .qspl-pc-acts{flex-direction:row; align-items:center; gap:2px; flex:none;}
+.qspl-pc-add{height:30px; padding:0 10px; border:none; border-radius:8px; background:var(--dash-accent); color:#fff; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;}
+.qspl-pc-add:hover{filter:brightness(1.08);}
 
 /* ---------- Popup Thông tin công tác ---------- */
 .qsppt-pd-loai{font-size:11px; font-weight:600; color:var(--text-muted); background:var(--surface-alt); border-radius:999px; padding:3px 10px;}

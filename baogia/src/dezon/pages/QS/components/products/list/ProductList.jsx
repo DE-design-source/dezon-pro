@@ -54,10 +54,10 @@ const EDIT_IC = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const DONE_IC = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
 const XLS_IC = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="m7 10 5 5 5-5" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></svg>
 const NEXT_IC = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
-/* Chế độ xem: Bảng (mặc định) · Lưới thẻ · Danh sách — nhớ trong máy (qs_splayout) */
+/* Chế độ xem: Lưới thẻ · Bảng (mặc định) · Danh sách, cùng thứ tự với Danh sách dự án — nhớ trong máy (qs_splayout) */
 const LAYOUTS = [
-  ['table', 'Bảng', <svg key="t" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 10v10" /></svg>],
   ['grid', 'Lưới', <svg key="g" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>],
+  ['table', 'Bảng', <svg key="t" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 10v10" /></svg>],
   ['list', 'Danh sách', <QsIcon key="l" name="list" size={15} />],
 ]
 const FILTER_IC = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
@@ -135,7 +135,7 @@ export default function ProductList() {
   /* Nút bộ cột (như Bóc tách): mở cùng lúc bảng Chọn nhanh cột + dải chip cột; đóng một bên là đóng cả hai.
      stripByPreset = dải chip do nút bộ cột mở (trước đó đang đóng) -> đóng bảng thì gập dải lại */
   const stripByPreset = useRef(false)
-  useFitLevel(tbRef, 3, '.qspl-mod', [PT])
+  useFitLevel(tbRef, 3, '.qspl-mod', [PT, layout, U.edit])
   const dragList = useRef(null)
   const ghost = useRef(null)
   const wsRef = useRef(null)
@@ -628,7 +628,7 @@ export default function ProductList() {
   }
   function panelToggle() {
     const on = !panelHidden
-    lsSet('qs_spPanelHide', on ? '1' : '0')
+    lsSet('qs_spPanelMo', on ? '0' : '1')
     setPanelHidden(on)
     toast(on ? 'Đã thu gọn panel — bấm nút bên trái để hiện lại' : 'Đã hiện panel Sản phẩm trong dự án')
   }
@@ -725,7 +725,7 @@ export default function ProductList() {
   }
   function bulkToProject() {
     const list = selProds(); if (!list.length) return
-    if (!cur) { toast('Chưa chọn dự án — chọn ở ô "Sản phẩm trong dự án" bên trái'); return }
+    if (!cur) { toast('Chưa chọn dự án — bấm nút "Sản phẩm trong dự án" ở đầu băng để chọn'); return }
     spAddManyToProject_(list); clearSel()
   }
   // thanh tiến độ sửa / xoá hàng loạt: {t, i, n}; xong (kể cả lỗi) thì tắt
@@ -744,7 +744,7 @@ export default function ProductList() {
     selAll, selToggle,
     open: hideInfo ? null : p => setDlg({ kind: 'detail', p }),
     img: spHideCol('thumb') ? null : p => setXemAnh(spKey_(p)),
-    dragStart, dragEnd,
+    dragStart: panelHidden || hidePanel ? null : dragStart, dragEnd,   // panel đang đóng thì không có chỗ thả
     fav: p => spFav(p, !p.yeuThich),
     add: p => spAddToProject(p),
     multi: p => setMultiP(p),
@@ -843,7 +843,7 @@ export default function ProductList() {
               <div className="qspl-toolbar" ref={tbRef}>
                 {/* panel "Sản phẩm trong dự án" đang thu gọn: nút mở lại đứng đầu băng (biểu tượng + số sản phẩm) */}
                 {panelHidden && !hidePanel && (
-                  <button type="button" className="qspl-ppbtn" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
+                  <button type="button" className="qspl-ppbtn" title={'Sản phẩm trong dự án' + (cur ? ' "' + cur.ten + '"' : '') + ' - bấm để mở'} onClick={panelToggle}>
                     <QsIcon name="layers" size={16} /><b>{(cur ? lines : []).length}</b>
                   </button>
                 )}
@@ -871,24 +871,23 @@ export default function ProductList() {
                     <QsIcon name="star" size={15} />{favN > 0 && <span className="n">{favN}</span>}
                   </button>
                 </div>
-                <div className="qspl-lay qspl-mod" role="group" aria-label="Chế độ xem">
+                <div className="qspl-lay qspl-viewmod qspl-mod" role="group" aria-label="Chế độ xem">
                   {LAYOUTS.map(l => (
-                    <button type="button" key={l[0]} className={showLayout === l[0] ? 'on' : ''} disabled={editOn && l[0] !== 'table'}
-                      title={editOn && l[0] !== 'table' ? 'Đang sửa nhanh — chỉ xem được dạng Bảng' : 'Xem dạng ' + l[1]} onClick={() => setLayout(l[0])}>
-                      {l[2]}<span>{l[1]}</span>
+                    <button type="button" key={l[0]} className={showLayout === l[0] ? 'on' : ''} aria-label={'Xem dạng ' + l[1]} aria-pressed={showLayout === l[0]} disabled={editOn && l[0] !== 'table'}
+                      title={editOn && l[0] !== 'table' ? 'Đang sửa nhanh — chỉ xem được dạng Bảng' : 'Xem dạng ' + l[1]} onClick={() => { if (l[0] === 'grid' && pop && pop.kind === 'preset') closeColTools(); setLayout(l[0]) }}>
+                      {l[2]}
                     </button>
                   ))}
-                </div>
-                {!hideBt && <div className="qspl-lay qspl-mod" role="group" aria-label="Gộp biến thể">
-                  <button type="button" className={gopBT ? 'on' : ''} aria-pressed={gopBT} disabled={U.view === 'trung'}
+                  {!hideBt && <button type="button" className={`qspl-gop${gopBT ? ' on' : ''}`} aria-pressed={gopBT} disabled={U.view === 'trung'}
                     title={U.view === 'trung' ? 'Xem trùng luôn hiện mỗi sản phẩm 1 dòng'
                       : gopBT ? 'Đang gộp: sản phẩm cùng mã / nhóm biến thể thành 1 dòng (bấm chip Biến thể để xổ ra). Bấm để hiện mỗi sản phẩm 1 dòng'
                         : 'Đang hiện mỗi sản phẩm 1 dòng. Bấm để gộp sản phẩm cùng mã / nhóm biến thể thành 1 dòng'}
                     onClick={() => setGopBT(!gopBT)}>
                     <QsIcon name="layers" size={15} /><span>Gộp biến thể</span>
-                  </button>
-                </div>}
-                <div className="qspl-lay qspl-colmod qspl-mod" role="group" aria-label="Cột hiển thị">
+                  </button>}
+                </div>
+                {/* Lưới không dùng cột nên không hiện cụm chọn cột */}
+                {showLayout !== 'grid' && <div className="qspl-lay qspl-colmod qspl-mod" role="group" aria-label="Cột hiển thị">
                   <button type="button" className={`qspl-colbtn${folded ? '' : ' on'}`} title="Ẩn / hiện các chip cột" onClick={() => (folded ? setFolded(foldColsToggle_()) : closeStrip())}>
                     <span>Cột hiển thị</span><b>{visCols.length}/{stripCols.length}</b><i className="fold-ic" />
                   </button>
@@ -911,7 +910,7 @@ export default function ProductList() {
                     })}
                   </span>
                 )}
-                </div>
+                </div>}
                 <span className="qspl-flex" />
                 {(tags.length > 0 || spAnyFilter_(f)) && (
                 <div className="qspl-bar qspl-mod">
@@ -976,7 +975,7 @@ export default function ProductList() {
           {PT ? (
             <ProductsPtMode catBtn={catBtn} bandEl={ptTb} onAdd={canAdd ? () => navigate('import') : null} onDock={setPtDock}
               lead={panelHidden && !hidePanel ? (
-                <button type="button" className="qspl-ppbtn" title="Hiện panel Sản phẩm trong dự án" onClick={panelToggle}>
+                <button type="button" className="qspl-ppbtn" title={'Sản phẩm trong dự án' + (cur ? ' "' + cur.ten + '"' : '') + ' - bấm để mở'} onClick={panelToggle}>
                   <QsIcon name="layers" size={16} /><b>{(cur ? lines : []).length}</b>
                 </button>
               ) : null} />
@@ -984,7 +983,7 @@ export default function ProductList() {
             <>
               {!canDuyet && <div className="qspl-vt-note">Bạn chỉ được sửa — sản phẩm sửa xong sẽ chờ người có quyền duyệt</div>}
               {/* dải chip cột (mở / đóng bằng nút Cột hiển thị trên thanh công cụ), cuối dải: Hiện tất cả · Cột cơ bản; nút đóng góc phải */}
-              {!folded && (
+              {!folded && showLayout !== 'grid' && (
                 <div className="qs-bd-strip qs-bd-colmod qspl-colbox">
                   {(() => {
                     const ds = stripCols.filter(c => c.k !== 'stt' && c.k !== 'ten'), khop = colQ.trim() ? ds.filter(colKhop_) : ds

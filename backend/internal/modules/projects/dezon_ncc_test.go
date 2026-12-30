@@ -183,3 +183,33 @@ func TestNccDezonKhongLuuBanGhep(t *testing.T) {
 		}
 	}
 }
+
+// Ảnh + khu vực KTS / studio của công ty chính: chỉ gửi tên + ảnh + khu vực, không gửi liên hệ; ntkInfo của công ty không bị trộn. Công ty không dùng
+// kho chung thì không có khoá này.
+func TestNtkAnhDezon(t *testing.T) {
+	const info = `{"khoa":"ntkInfo","gia_tri":[{"loai":"studio","ten":" Decox ","anh":"/files/a.png","khuVuc":"Hà Nội, Huế","dienThoai":"0900"},` +
+		`{"loai":"kts","ten":"An","anh":"/files/b.png","email":"a@b"},{"loai":"kts","ten":"Không ảnh"},{"loai":"la","ten":"X","anh":"x"}]}`
+	row, err := omap.DecodeString(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dung := range []bool{true, false} {
+		r := nccFixture(t, dung)
+		r.dz = append(r.dz, jsval.AsMap(row))
+		out, err := New(Deps{Repo: r, Share: &nccShare{sh: nccSh}}).GetProjData(nccCtx("c1"), "__cty")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, co := out.Get("ntkInfo"); co {
+			t.Error("lộ hồ sơ ntkInfo của công ty chính")
+		}
+		got, co := out.Get("ntkAnh")
+		if co != dung || (dung && njs(got) != `{"studio":{"Decox":"/files/a.png"},"kts":{"An":"/files/b.png"}}`) {
+			t.Errorf("dung=%v: %s", dung, njs(got))
+		}
+		kv, co := out.Get("ntkKhuVuc")
+		if co != dung || (dung && njs(kv) != `{"studio":{"Decox":"Hà Nội, Huế"},"kts":{}}`) {
+			t.Errorf("khu vực, dung=%v: %s", dung, njs(kv))
+		}
+	}
+}

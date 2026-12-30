@@ -18,17 +18,36 @@ import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import NccUsed from './NccUsed'
-import { kvChips_, kvOf_, kvRows_ } from './khuVuc.js'
+import LogoImg from '../supplier/LogoImg'
+import { ganKvCty_, kvChips_, kvOf_, kvRows_ } from './khuVuc.js'
 import { spPageNums_ } from '../products/list/spModel.js'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
    các trường của HS_GROUPS, phongCach[], loaiCT[], phanKhuc[], danhGia (1-5), gioiThieu}] (api.getProjData / setProjData với mã '__cty', như nccInfo) */
 let ntkCache = null
+/* Ảnh, khu vực KTS / studio của kho Dezon (máy chủ gửi khoá chỉ đọc 'ntkAnh', 'ntkKhuVuc' = {studio: {tên: giá trị}, kts: {...}}),
+   dùng khi hồ sơ của công ty chưa có */
+let anhCache = null, kvCache = null
+const kho_ = v0 => {
+  const out = { kts: {}, studio: {} }
+  const v = v0 || {}
+  Object.keys(out).forEach(t => Object.keys(v[t] || {}).forEach(ten => { out[t][qbNorm_(s_(ten))] = s_(v[t][ten]) }))
+  return out
+}
+const docKho_ = d => { anhCache = kho_(d && d.ntkAnh); kvCache = kho_(d && d.ntkKhuVuc) }
+/* ảnh của 1 mục {t, key, hs}: hồ sơ công ty trước, rồi kho Dezon */
+const anhOf_ = o => (o ? s_(o.hs && o.hs.anh) || (anhCache && anhCache[o.t][o.key]) || '' : '')
+/* Ruột khung tròn: logo studio phủ tròn khung, nền khung liền màu logo (LogoImg tron, như trang Nhà cung cấp); ảnh KTS phủ kín khung */
+const avTron_ = o => {
+  const anh = anhOf_(o), ini = ini_(o.ten) || '?'
+  if (!anh) return ini
+  return o.t === 'studio' ? <LogoImg src={mediaUrl(anh)} alt="" lazy tron="anh" ini={ini} /> : <img src={mediaUrl(anh)} alt="" />
+}
 function useNtkInfo() {
   const [list, setList] = useState(ntkCache || [])
   useEffect(() => {
     if (ntkCache) return
-    api.getCtyData().then(d => { ntkCache = Array.isArray(d && d.ntkInfo) ? d.ntkInfo : []; setList(ntkCache) }, () => {})
+    api.getCtyData().then(d => { docKho_(d); ntkCache = Array.isArray(d && d.ntkInfo) ? d.ntkInfo : []; setList(ntkCache) }, () => {})
   }, [])
   async function save(next) {
     if (denyQs('dsntk', 'edit')) return false   // N21: Đơn vị thiết kế dùng quyền QS > Dự án
@@ -39,6 +58,7 @@ function useNtkInfo() {
   /* đọc lại sau khi máy chủ ghi ntkInfo (Lấy ảnh từ dezon.vn) */
   async function reload() {
     const d = await api.getProjData('__cty')
+    docKho_(d)
     ntkCache = Array.isArray(d && d.ntkInfo) ? d.ntkInfo : []
     setList(ntkCache)
   }
@@ -159,12 +179,13 @@ export default function DesignerPage() {
 
   /* Gom theo loại: {kts: Map, studio: Map}; mỗi mục {ten, projs[], brands{tên thương hiệu: 1}} */
   const all = { kts: {}, studio: {} }
-  const get = (t, ten) => { const k = qbNorm_(ten); return all[t][k] || (all[t][k] = { key: k, t, ten, projs: [], brands: {}, link: '', hs: null, members: [] }) }
+  const truong_ = (g, field) => s_((g.drafts.slice().reverse().find(d => s_(d[field])) || {})[field])   // giá trị ở bản nháp mới nhất có ghi
+  const get = (t, ten) => { const k = qbNorm_(ten); return all[t][k] || (all[t][k] = { key: k, t, ten, projs: [], brands: {}, link: '', hs: null, members: [], kvKho: (kvCache && kvCache[t][k]) || '' }) }
   // hồ sơ tạo tay đứng đầu: tên hiển thị theo hồ sơ
   HS.list.forEach(h => { if (all[h.loai] && s_(h.ten)) { const o = get(h.loai, s_(h.ten)); o.hs = h; o.ten = s_(h.ten); if (s_(h.website)) o.link = s_(h.website) } })
   groups.forEach(g => {
     SUBS.forEach(([t, , field]) => {
-      const v = s_((g.drafts.slice().reverse().find(d => s_(d[field])) || {})[field])
+      const v = truong_(g, field)
       if (v) get(t, v).projs.push(g)
     })
   })
@@ -194,6 +215,7 @@ export default function DesignerPage() {
       ;(e.duAn || []).forEach(d => { const g = d.maDA && byMa[d.maDA]; if (g) [o, st].forEach(t => { if (t && t.projs.indexOf(g) < 0) t.projs.push(g) }) })
     })
   })
+  ganKvCty_(all.kts, all.studio, g => qbNorm_(truong_(g, 'studio')))
   Object.keys(info || {}).forEach(brand => {
     ;((info[brand] && info[brand].doiTac) || []).forEach(x => {
       const t = loaiOf_(x.loai)
@@ -216,7 +238,7 @@ export default function DesignerPage() {
     return { tong, counted: n, nNcc, ncc: Object.keys(ncc).sort((a, b) => ncc[b] - ncc[a] || a.localeCompare(b, 'vi')), nccN: ncc }
   }
   // có ảnh đại diện / logo lên trước, rồi nhiều dự án trước, rồi theo tên
-  const coAnh = o => (o.hs && s_(o.hs.anh) ? 1 : 0)
+  const coAnh = o => (anhOf_(o) ? 1 : 0)
   const byRank = (a, b) => coAnh(b) - coAnh(a) || b.projs.length - a.projs.length || a.ten.localeCompare(b.ten, 'vi')
 
   /* Lưu hồ sơ: trùng tên (không phân biệt hoa thường / dấu) cùng loại với hồ sơ khác thì báo; đổi tên thì trang chi tiết theo tên mới */
@@ -429,7 +451,7 @@ function NtkCard({ o, i: idx, statOf, onOpen }) {
           </>
         )}
       </div>
-      <span className={'av' + (o.t === 'studio' ? ' lg' : '')}>{o.hs && o.hs.anh ? <img src={mediaUrl(o.hs.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
+      <span className={'av' + (o.t === 'studio' ? ' lg' : '')}>{avTron_(o)}</span>
       <b className="nm">{o.ten}</b>
       <span className="kv">{kv && <><Icon name="mapPin" size={16} />{kv}</>}</span>
       <span className="ct"><b>{o.projs.length}</b> công trình</span>
@@ -591,7 +613,7 @@ function KinhNghiem({ list, ktsTen, lk, onChange }) {
         const st = lk.studioOf(e.cty)
         return (
           <div key={e.id} className={'qs-ntk-kne' + (e.hienTai ? ' cur' : '')}>
-            <span className="lg" style={{ '--h': hue_(e.cty) }}>{st && st.hs && st.hs.anh ? <img src={mediaUrl(st.hs.anh)} alt="" /> : (ini_(e.cty) || <Icon name="building" size={16} />)}</span>
+            <span className="lg" style={{ '--h': hue_(e.cty) }}>{anhOf_(st) ? <img src={mediaUrl(anhOf_(st))} alt="" /> : (ini_(e.cty) || <Icon name="building" size={16} />)}</span>
             <div className="qs-ntk-fg">
               <div className="lbl"><span>Công ty / studio</span>
                 <input list="qs-ntk-studios" value={e.cty} onChange={ev => upd(e.id, { cty: ev.target.value })} placeholder="Gõ để chọn studio đã có trang, hoặc nhập tên mới" />
@@ -747,7 +769,7 @@ function KnTimeline({ list, lk, onOpen }) {
         const ds = Array.isArray(e.duAn) ? e.duAn : []
         return (
           <div key={e.id} className={'it' + (e.hienTai ? ' cur' : '')}>
-            <span className="lg" style={{ '--h': hue_(e.cty) }}>{st && st.hs && st.hs.anh ? <img src={mediaUrl(st.hs.anh)} alt="" /> : (ini_(e.cty) || '?')}</span>
+            <span className="lg" style={{ '--h': hue_(e.cty) }}>{anhOf_(st) ? <img src={mediaUrl(anhOf_(st))} alt="" /> : (ini_(e.cty) || '?')}</span>
             <div>
               <b>{s_(e.chucDanh) || '(chưa ghi chức danh)'}</b>
               <span className="ct">
@@ -862,7 +884,7 @@ function DesignerDetail({ o, sub, sum, statOf, chuaTxt, lk, onOpen, onBack, onEd
   const cur = pjs.slice((pg - 1) * per, pg * per)
   const avatar = (
     <div className="qs-ntk-avw">
-      <span className={'qs-ntk-dav pav' + (studio ? ' lg' : '')}>{h.anh ? <img src={mediaUrl(h.anh)} alt="" /> : (ini_(o.ten) || '?')}</span>
+      <span className={'qs-ntk-dav pav' + (studio ? ' lg' : '')}>{avTron_(o)}</span>
       <TimBtn k={o.t + ':' + o.key} ten={o.ten} />
     </div>
   )

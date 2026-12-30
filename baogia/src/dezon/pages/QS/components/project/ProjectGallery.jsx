@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useQs } from '../../state/QsData'
 import { showTab, isSharedProj, isPeerProj, onList, sharedPart } from '../../state/store'
-import { safeUrl_, money, qbNorm_ } from '../../lib/format.js'
+import { money, qbNorm_ } from '../../lib/format.js'
 import { mediaUrl } from '../../api/files'
-import { dezonUrl_, nenTangOf } from '../../lib/dashModel.js'
+import { nenTangOf } from '../../lib/dashModel.js'
 import ProjectDetail from './ProjectDetail'
 import { statCache, loadStats_, onStatsReset, dropStat_, statErr_ } from './projectStats'
 import StatFail from './StatFail'
@@ -13,17 +13,15 @@ import { useFitLevel } from '../common/useFitLevel'
 import { useItemOff } from './itemAccess'
 import { qsCanOwn } from '../../state/qsAccess'
 import ProjectCreate from './ProjectCreate'
-import DezonImportButton from './DezonImport'
-import ExcelImportButton from './ExcelImport'
 import './gallery.css'
 
 /* Trang "Danh sách dự án" (tham khảo dezon.vn/du-an): ô tìm lớn, hàng lọc (Nền tảng · Trạng thái · Khu vực · Phân khúc),
    lưới thẻ dự án 3 cột. Bấm thẻ = trang chi tiết dự án (ProjectDetail). Dự án chưa có ảnh bìa nên thẻ dùng nền màu theo tên + chữ cái đầu.
    Khu vực = đoạn cuối của địa chỉ; Nền tảng: nenTangOf (giá trị đã chọn, chưa chọn thì theo link dezon.vn).
-   Dự án của Dezon được chia sẻ cho công ty (dungChung): nhãn "Dezon" trên ảnh bìa, chip lọc "Dự án Dezon", chỉ xem
+   Dự án của Dezon được chia sẻ cho công ty (dungChung): chip lọc "Dự án Dezon", chỉ xem
    (trang chi tiết không sửa được; phần không được chia sẻ như ảnh / giá thì không hiện).
    N63: chỉ hiện dự án đã duyệt (onList). Dự án của công ty chưa duyệt chỉ nằm ở Bảng điều khiển, nhưng trang chi tiết vẫn mở được
-   (vừa nhập xong, bấm từ trang khác). Dự án chung của công ty khác (duAnChung): nhãn "Dự án chung", không có trạng thái, giá, link Dezon. */
+   (vừa nhập xong, bấm từ trang khác). Dự án chung của công ty khác (duAnChung): nhãn "Dự án chung", không có trạng thái, giá. */
 const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()).filter(Boolean); return a.length ? a[a.length - 1] : '' }
 const nenTang_ = x => (isPeerProj(x) ? '' : nenTangOf(x))
 /* nhãn ngắn của ô lọc khi băng thiếu chỗ (data-fit >= 4) */
@@ -44,6 +42,8 @@ const pgvGet = () => { try { const v = localStorage.getItem(PGV_LS); return PG_V
 const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const hue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
 const initials_ = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
+
+const coAnh_ = x => (statCache[x.maDA] && statCache[x.maDA].cover && sharedPart(x, 'anh') ? 1 : 0)
 
 export default function ProjectGallery() {
   const { projects: tatCa, cur, selectProject, visibleSeq, consumeIntent, panelVisible } = useQs()
@@ -95,7 +95,8 @@ export default function ProjectGallery() {
   const sel_ = k => (FLT_GROUPS.some(g => g[0] === k) ? Object.keys(flt[k] || {}) : [])
   const pass = (x, skip) => FLT_GROUPS.every(g => { if (g[0] === skip) return true; const m = flt[g[0]]; if (!m || !Object.keys(m).length) return true; return val_(g, x).some(v => m[v]) })
   const passQ = x => !qq || [x.ten, x.kienTrucSu, x.khachHang, x.diaChi, x.phanKhuc, x.nhuCau, x.quyMo, x.trangThai].some(v => String(v || '').toLowerCase().indexOf(qq) >= 0)
-  const shown = useMemo(() => projects.filter(x => passQ(x) && pass(x) && (!dzOnly || (isSharedProj(x) && !isPeerProj(x))) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))), [projects, qq, flt, coBG, dzOnly, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
+  // dự án có ảnh bìa lên trước, giữ thứ tự cũ trong từng nhóm (sort ổn định)
+  const shown = useMemo(() => projects.filter(x => passQ(x) && pass(x) && (!dzOnly || (isSharedProj(x) && !isPeerProj(x))) && (!coBG || (statCache[x.maDA] && statCache[x.maDA].n > 0))).sort((x, y) => coAnh_(y) - coAnh_(x)), [projects, qq, flt, coBG, dzOnly, statVer, FLT_GROUPS])   // eslint-disable-line react-hooks/exhaustive-deps
   const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0) + (coBG ? 1 : 0) + (dzOnly ? 1 : 0)
   const togVal = (k, v) => setFlt(f => { const m = { ...(f[k] || {}) }; if (m[v]) delete m[v]; else m[v] = 1; return { ...f, [k]: m } })
   const setAll = (k, vals) => setFlt(f => { const m = { ...(f[k] || {}) }; vals.forEach(v => { m[v] = 1 }); return { ...f, [k]: m } })
@@ -220,11 +221,8 @@ export default function ProjectGallery() {
           <b>{nCol}</b>
         </label>
       )}
-      {/* cụm nút nhập: không tách dòng giữa "Nhập dự án" và "Dezon.vn" */}
       <div className="qs-pg-acts">
         <button type="button" className="qs-pg-new" title="Nhập dự án: nhập thông tin một dự án vào danh sách" aria-label="Nhập dự án" onClick={() => { setCreating(true); const sc = document.querySelector('.qs-scroll'); if (sc) sc.scrollTop = 0 }}><Icon name="plus" size={15} stroke={3} /><span className="t">Nhập dự án</span></button>
-        <ExcelImportButton />
-        <DezonImportButton />
       </div>
       <div className="qs-pg-search qs-pg-mod">
         <Icon name="search" size={16} />
@@ -236,35 +234,20 @@ export default function ProjectGallery() {
       {shown.length ? (
         <div className={'qs-pg-grid ' + pgv} style={pgv !== 'list' ? { '--cols': nCol } : undefined}>
           {page.map(x => {
-            const link = String(x.linkDezon || '').trim()
-            const isCur = cur && cur.maDA === x.maDA
             const st0 = statCache[x.maDA]
             const loi = !!(st0 && st0.err)
             const st = loi ? null : st0
-            const sh = isSharedProj(x), peer = isPeerProj(x)
+            const peer = isPeerProj(x)
             const anhOk = sharedPart(x, 'anh'), tienOk = tongOn && sharedPart(x, 'gia')
             return (
               <div key={x.maDA} className="qs-pg-card" onClick={() => showDetail(x.maDA)} title={'Xem chi tiết dự án ' + x.ten}>
                 <div className="qs-pg-cover" style={{ '--h': hue_(x.ten) }}>
                   {st && st.cover && anhOk ? <img className="cv" src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <span className="ini">{initials_(x.ten)}</span>}
-                  {!peer && <span className="st">{x.trangThai || 'Bản nháp'}</span>}
-                  {isCur && <span className="cur">Đang mở</span>}
-                  {sh && <span className="sh" title={peer ? 'Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem' : 'Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem'}><Icon name="lock" size={11} /><span className={peer ? 't' : undefined}>{peer ? 'Dự án chung' : 'Dezon'}</span></span>}
-                  {link && !peer && (
-                    <a className="dz" href={safeUrl_(dezonUrl_(link))} target="_blank" rel="noopener noreferrer" title="Mở bài dự án trên dezon.vn"
-                      onClick={e => e.stopPropagation()}><Icon name="link" size={13} /><span className="t">Dezon.vn</span></a>
-                  )}
+                  {peer && <span className="sh" title="Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem"><Icon name="lock" size={11} /><span className="t">Dự án chung</span></span>}
                 </div>
-                {/* khung thông tin: tên · nhà cung cấp · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}
+                {/* khung thông tin: tên · SKU + tiền (bỏ dòng khách hàng / khu vực cho gọn; xem ở trang chi tiết) */}
                 <div className="qs-pg-info">
                 <div className="qs-pg-name">{x.ten}</div>
-                {/* luôn đủ 3 dòng (tên · [n] nhà cung cấp · [n SKU] tiền) để mọi thẻ cao bằng nhau */}
-                {nccOn && <div className="qs-pg-ncc" title={st && st.ncc && st.ncc.length ? 'Nhà cung cấp tham gia: ' + st.ncc.join(', ') : undefined}>
-                  <b className="lb" title="Số nhà cung cấp tham gia">[{st ? (st.ncc || []).length : loi ? '?' : '…'}]</b>
-                  {st && st.ncc && st.ncc.length
-                    ? <>{st.ncc.slice(0, 4).map(n => <span key={n}>{n}</span>)}{st.ncc.length > 4 && <span className="more">+{st.ncc.length - 4}</span>}</>
-                    : <i className="nil">{st ? 'Chưa có nhà cung cấp' : loi ? 'Chưa tải được' : 'Đang đếm…'}</i>}
-                </div>}
                 <div className="qs-pg-bg">
                   <b>[{st ? st.n : loi ? '?' : '…'} SKU]</b>
                   {!tienOk || (st && st.n && st.an) ? null : st && st.n && st.tong > 0 ? <> · <b>{money(st.tong)} VND</b></> : st ? <i className="nil"> · Chưa có báo giá</i> : null}

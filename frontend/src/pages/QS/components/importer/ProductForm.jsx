@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import QsIcon from '../common/QsIcon'
 import StatusView from '../common/StatusView'
+import SuggestInput from '../common/SuggestInput'
 import { useQs } from '../../state/QsData'
 import { useQsStore } from '../../state/store'
 import { coSpec_, ngUI_, giaErr_ } from '../../lib/productFields'
@@ -32,7 +33,7 @@ const Star = () => <> <span className="qsi-req">*</span></>
    thì tự đổi về đúng chính tả đó khi rời ô (đồng bộ chính tả); chưa có thì giữ nguyên = tạo mới. */
 const GOI_Y = { 'THƯƠNG HIỆU': 'thuongHieu', 'NHÀ CUNG CẤP': 'ncc' }
 const khoaTen_ = v => String(v || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
-function DbField({ f, idx, vals, vs, goiY, maCo }) {
+function DbField({ f, vals, vs, goiY, maCo }) {
   const lark = f[0], label = f[1], type = f[2], opts = f[4] || [], ph = f[5] || label
   const val = vals[lark] == null ? '' : vals[lark]
   const set = v => impForm(F => ({ vals: { ...F.vals, [lark]: typeof v === 'function' ? v(F.vals[lark] || '') : v } }))
@@ -62,20 +63,14 @@ function DbField({ f, idx, vals, vs, goiY, maCo }) {
   } else if (type === 'sel') {
     // ô thông số theo hạng mục: danh sách chọn đổi theo hạng mục (vsApplyHM_)
     const list = isVs ? (vs.SPEC && vs.hm ? vs.SPEC.optsOf(vs.hm, lark) : []) : opts
-    inner = (
-      <>
-        <input list={'qsi-dl-' + idx} placeholder={isVs ? (ph || label) : label} value={val} onChange={e => set(e.target.value)} />
-        <datalist id={'qsi-dl-' + idx}>{list.map(o => <option key={o} value={o} />)}</datalist>
-      </>
-    )
+    inner = <SuggestInput options={list} placeholder={isVs ? (ph || label) : label} value={val} onChange={set} />
   } else if (goiY && goiY[lark]) {
     // ds = gợi ý hiện ra (Thương hiệu: chỉ của ngành đang chọn); all = mọi giá trị đã có (đồng bộ chính tả, báo "Mới")
     const { ds, all } = goiY[lark], k = khoaTen_(val), co = k && all.some(x => khoaTen_(x) === k && x === val.trim())
     inner = (
       <>
-        <input list={'qsi-gy-' + idx} placeholder={ph} value={val} onChange={e => set(e.target.value)}
+        <SuggestInput options={ds} placeholder={ph} value={val} onChange={set}
           onBlur={() => { const m = all.filter(x => khoaTen_(x) === khoaTen_(val))[0]; if (m && m !== val) set(m) }} />
-        <datalist id={'qsi-gy-' + idx}>{ds.map(o => <option key={o} value={o} />)}</datalist>
         {val.trim() && !co && !all.some(x => khoaTen_(x) === k) ? <small className="qsi-gy-new">Mới — chưa có trong danh mục, sẽ tạo thêm</small> : null}
       </>
     )
@@ -222,7 +217,6 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
     const r = await tdSave_(specs, setBtn)
     if (r === 'focusProj' && projSelRef.current) projSelRef.current.focus()
   }
-  let idx = 0
   return (
     <div className="qsi-dbwrap" ref={rootRef}>
       <ImgUpBlock key={form.seq} acc={acc} active={onTab} />
@@ -233,16 +227,15 @@ export default function ProductForm({ specs, specErr, onRetrySpecs }) {
         </div></div>
       )}
       {groups.map(gr => {
-        const base = idx; idx += gr.f.length
-        let fs = gr.f.map((f, k) => [f, base + k]).filter(x => (x[0][2] === 'calc' ? !impHideDl() : !impHideLabel(x[0][0])))
+        let fs = gr.f.filter(f => (f[2] === 'calc' ? !impHideDl() : !impHideLabel(f[0])))
         if (!fs.length) return null
-        if (gr.vs) fs = fs.filter(x => vs.cho.indexOf(x[0][0]) >= 0).sort((a, b) => vs.cho.indexOf(a[0][0]) - vs.cho.indexOf(b[0][0]))
+        if (gr.vs) fs = fs.filter(f => vs.cho.indexOf(f[0]) >= 0).sort((a, b) => vs.cho.indexOf(a[0]) - vs.cho.indexOf(b[0]))
         return (
           <DbCard key={gr.g} title={gr.g} ic={DB_GICON[gr.g] || 'doc'} note={/Giá đại lý/.test(gr.note || '') && impHideDl() ? undefined : gr.note}>
             {gr.vs && !vs.hm ? <div className="qsi-vs-empty qsi-dbnote">{String(form.vals['HẠNG MỤC'] || '').trim()
               ? <>Hạng mục tự điền <b>{form.vals['HẠNG MỤC']}</b> chưa có bộ thông số riêng — ghi thông số vào <b>Tính năng</b> / <b>Ghi chú</b>.</>
               : <>Chọn <b>Hạng mục</b> ở phần Thông tin cơ bản để hiện đúng thông số của hạng mục đó.</>}</div> : null}
-            <div className="qsi-dbgrid">{fs.map(([f, i]) => <DbField key={f[0]} f={f} idx={i} vals={form.vals} vs={vs} goiY={goiY} maCo={maCo} />)}</div>
+            <div className="qsi-dbgrid">{fs.map(f => <DbField key={f[0]} f={f} vals={form.vals} vs={vs} goiY={goiY} maCo={maCo} />)}</div>
           </DbCard>
         )
       })}

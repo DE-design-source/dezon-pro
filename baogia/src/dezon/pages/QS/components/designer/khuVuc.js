@@ -13,9 +13,10 @@ export function kvNorm_(s) {
   return ALIAS[kk_(t)] || t
 }
 
-/* Khu vực của một hồ sơ [{k, ten}]: ô Khu vực hoạt động (tách dấu phẩy); trống thì đoạn cuối Địa điểm các dự án. Không trùng, giữ thứ tự gặp */
+/* Khu vực của một hồ sơ [{k, ten}], lấy nguồn đầu tiên có dữ liệu: ô Khu vực hoạt động (tách dấu phẩy), khu vực ở kho Dezon (kvKho),
+   khu vực của studio đang làm cùng (kvCty, chỉ KTS), đoạn cuối Địa điểm các dự án. Không trùng, giữ thứ tự gặp */
 export function kvOf_(o) {
-  const own = s_(o.hs && o.hs.khuVuc).split(',')
+  const own = (s_(o.hs && o.hs.khuVuc) || s_(o.kvKho) || s_(o.kvCty)).split(',')
   const src = own.some(s_) ? own : o.projs.map(g => s_(g.diaChi).split(',').pop())
   const out = [], seen = {}
   src.forEach(x => {
@@ -25,6 +26,20 @@ export function kvOf_(o) {
     out.push({ k, ten })
   })
   return out
+}
+
+/* Gắn kvCty cho từng KTS: khu vực đã khai của các studio KTS là thành viên hoặc ghi chung dự án, studio chung nhiều dự án đứng trước.
+   studioCua(g) = khoá studio của nhóm dự án g ('' = không ghi) */
+export function ganKvCty_(kts, studio, studioCua) {
+  const tv = {}
+  Object.values(studio).forEach(st => (st.members || []).forEach(m => { (tv[m.key] || (tv[m.key] = [])).push(st.key) }))
+  Object.values(kts).forEach(o => {
+    const n = {}
+    ;(tv[o.key] || []).forEach(k => { n[k] = 1e6 })   // thành viên: trước studio chỉ chung dự án
+    o.projs.forEach(g => { const k = studioCua(g); if (k) n[k] = (n[k] || 0) + 1 })
+    o.kvCty = Object.keys(n).sort((a, b) => n[b] - n[a])
+      .map(k => studio[k] && (s_(studio[k].hs && studio[k].hs.khuVuc) || s_(studio[k].kvKho))).filter(Boolean).join(', ')
+  })
 }
 
 /* Chip khu vực của tập hồ sơ [{k, ten, n}]: n = số hồ sơ thuộc khu vực; xếp số giảm dần rồi tên; tên ưu tiên cách viết có dấu */

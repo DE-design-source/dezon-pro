@@ -1,6 +1,6 @@
 // Kiểm khuVuc.js (danh sách Đơn vị thiết kế): chuẩn hoá tên khu vực, khu vực của một hồ sơ, chip đếm theo khu vực.
 // Chạy: node baogia/scripts/check-ntk-khu-vuc.mjs
-import { kvChips_, kvNorm_, kvOf_, kvRows_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
+import { ganKvCty_, kvChips_, kvNorm_, kvOf_, kvRows_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
 
 let loi = 0
 const eq = (ten, got, want) => {
@@ -29,6 +29,19 @@ eq('không khu vực nào', kvOf_({ hs: null, projs: [p(''), {}] }), [])
 const pool = [hs('TP.HCM'), hs('Hồ Chí Minh, Hà Nội'), hs('Da Nang'), hs('Đà Nẵng'), hs('Huế'), hs('An Giang'), hs('')]
 eq('chip: số giảm dần rồi tên, tên có dấu', kvChips_(pool).map(c => c.ten + ' ' + c.n), ['Đà Nẵng 2', 'Hồ Chí Minh 2', 'An Giang 1', 'Hà Nội 1', 'Huế 1'])
 eq('chip: tập rỗng', kvChips_([]), [])
+
+// KTS chưa ghi khu vực: lấy theo studio làm cùng
+const da = (studio, diaChi = '') => ({ studio, diaChi })
+const st = (key, khuVuc, members = [], kvKho = '') => ({ key, hs: { khuVuc }, kvKho, members, projs: [] })
+const S = { a: st('a', '', [], 'Hà Nội'), b: st('b', 'TP.HCM'), c: st('c', ''), d: st('d', 'Huế', [{ key: 'k4' }]) }
+const K = { k1: { key: 'k1', projs: [da('b'), da('a'), da('a')] }, k2: { key: 'k2', projs: [da('c', 'Quận 1, Đà Nẵng')] }, k3: { key: 'k3', hs: { khuVuc: 'Cần Thơ' }, projs: [da('a')] },
+  k4: { key: 'k4', projs: [da('a', 'Phú Quốc'), da('a')] }, k5: { key: 'k5', projs: [da('')] } }
+ganKvCty_(K, S, g => g.studio)
+eq('KTS: theo studio, studio chung nhiều dự án đứng trước', ten(K.k1), ['Hà Nội', 'Hồ Chí Minh'])
+eq('KTS: studio chưa có khu vực thì theo dự án', ten(K.k2), ['Đà Nẵng'])
+eq('KTS: hồ sơ đã ghi khu vực thì không lấy của studio', ten(K.k3), ['Cần Thơ'])
+eq('KTS: studio là thành viên đứng trước, hơn địa điểm dự án', ten(K.k4), ['Huế', 'Hà Nội'])
+eq('KTS: không studio, không địa điểm', ten(K.k5), [])
 
 const cs = n => Array.from({ length: n }, (_, i) => ({ k: 'k' + i, ten: 'K' + i, n: 100 - i }))
 const sz = r => [r.r1.length, r.r2.length, r.more]

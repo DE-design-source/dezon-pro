@@ -176,9 +176,9 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey 
               <tr key={(m.k === 'cb' ? 'c' + i + '_' : 'r') + key}
                 data-sp-key={m.k === 'cb' ? undefined : key}
                 className={`qspl-row${isSel ? ' selrow' : ''}${isHit ? ' qspl-hit' : ''}${edit ? ' editrow' : ''}${m.k === 'cb' ? ' cbkid' : (r.kid ? ' btkid' : '')}`}
-                draggable={!edit}
-                onDragStart={!edit ? e => on.dragStart(e, p) : undefined}
-                onDragEnd={!edit ? () => on.dragEnd() : undefined}
+                draggable={!edit && !!on.dragStart}
+                onDragStart={!edit && on.dragStart ? e => on.dragStart(e, p) : undefined}
+                onDragEnd={!edit && on.dragStart ? () => on.dragEnd() : undefined}
                 onClick={edit || !on.open ? undefined : () => on.open(p)}>
                 <td className="qspl-selcol qspl-frz" style={{ left: 0 }} onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="qspl-ck" checked={isSel} onChange={e => on.selToggle(key, e.target.checked)} />

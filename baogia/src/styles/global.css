@@ -15,7 +15,7 @@
   --success: #1E8E5A;
   --success-tint: #E7F6EE;
   --scrollbar-thumb: #cbd1da;
-  --app-font: 'Montserrat';
+  --app-font: 'Inter Tight';
 }
 html[data-theme="dark"] {
   --bg: #12151C;

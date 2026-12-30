@@ -43,13 +43,15 @@ export function logoBg_(img) {
 
 /* Đặt logo vào khung tròn: tìm phần nét (điểm ảnh khác màu nền), phóng / thu và dời ảnh để vòng tròn bao phần nét vừa trong khung,
    chỉ phần nền bị khung che. Ảnh chụp / nền loang (viền không đều màu) gần vuông: phủ kín khung.
+   phuAnh: ảnh chụp chữ nhật (cạnh dài tới 1,85 lần cạnh ngắn, viền loang) cũng phủ kín khung - dùng cho logo studio.
    Trả style theo % của khung; không đọc được điểm ảnh -> {} (giữ cỡ mặc định trong CSS: nằm trọn trong vòng tròn) */
 const M = 96, VUA = 43   // cạnh ảnh đo · bán kính phần nét (% bề ngang khung)
 const tronCache = new Map()
-export function logoTron_(img) {
+export function logoTron_(img, phuAnh) {
   const src = img && (img.currentSrc || img.src)
   if (!src) return {}
-  if (tronCache.has(src)) return tronCache.get(src)
+  const khoa = (phuAnh ? 'anh|' : '') + src
+  if (tronCache.has(khoa)) return tronCache.get(khoa)
   let out = {}
   try {
     const w0 = img.naturalWidth || 1, h0 = img.naturalHeight || 1, z = M / Math.max(w0, h0)
@@ -74,7 +76,8 @@ export function logoTron_(img) {
       }
     }
     const dat = (k, cx, cy) => ({ width: w * k + '%', height: h * k + '%', left: 50 - cx * k + '%', top: 50 - cy * k + '%', objectFit: 'fill' })
-    if (vienNet > vien * 0.4 && Math.abs(w / h - 1) <= 0.3) out = dat(100 / Math.min(w, h), w / 2, h / 2)
+    const vuong = Math.abs(w / h - 1) <= 0.3
+    if (vuong ? vienNet > vien * 0.4 : phuAnh && vienNet > vien * 0.33 && Math.max(w, h) <= Math.min(w, h) * 1.85) out = dat(100 / Math.min(w, h), w / 2, h / 2)
     else if (pts.length) {
       const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2
       let r = 0
@@ -84,6 +87,6 @@ export function logoTron_(img) {
   } catch (e) {
     out = {}
   }
-  tronCache.set(src, out)
+  tronCache.set(khoa, out)
   return out
 }

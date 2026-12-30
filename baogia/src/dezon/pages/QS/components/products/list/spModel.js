@@ -18,8 +18,8 @@ export function lsJson(k, def) { try { const v = JSON.parse(localStorage.getItem
 
 /* sanpham.js:356 / 1476 */
 export const spKey_ = p => String((p && (p.recordId || p.ma)) || '')
-/* sanpham.js:81 */
-export const spPanelHidden_ = () => lsGet('qs_spPanelHide') === '1'
+/* sanpham.js:81; app Báo giá: panel "Sản phẩm trong dự án" mặc định thu gọn, chỉ mở khi người dùng đã bấm nút mở */
+export const spPanelHidden_ = () => lsGet('qs_spPanelMo') !== '1'
 /* qs_fold.cols của boc.js:1221-1223: mặc định gập hàng chip cột */
 export function foldCols_() { const v = lsJson('qs_fold', null); return v && typeof v === 'object' ? !!v.cols : true }
 export function foldColsToggle_() {

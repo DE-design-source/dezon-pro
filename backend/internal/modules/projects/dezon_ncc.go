@@ -21,6 +21,30 @@ import (
 // dzNccKeys: khoá cài đặt công ty được ghép từ công ty chính.
 var dzNccKeys = []string{"nccLogo", "nccInfo"}
 
+// ntkChung: khoá CHỈ ĐỌC thêm vào getProjData('__cty') -> trường lấy từ ntkInfo của công ty chính (ảnh đại diện KTS / logo studio,
+// khu vực hoạt động), dạng {studio: {tên: giá trị}, kts: {...}}. Không gửi trường nào khác của hồ sơ (liên hệ, ghi chú...).
+var ntkChung = [][2]string{{"ntkAnh", "anh"}, {"ntkKhuVuc", "khuVuc"}}
+
+// ntkTruongOf: gom trường f theo loại + tên từ mảng hồ sơ ntkInfo; không hồ sơ nào có -> nil.
+func ntkTruongOf(info any, f string) *omap.Map {
+	var out *omap.Map
+	for _, x := range jsval.AsArray(info) {
+		h := jsval.AsMap(x)
+		if h == nil {
+			continue
+		}
+		loai, ten, v := jsval.S(h.Val("loai")), jsval.Trim(jsval.S(h.Val("ten"))), jsval.Trim(jsval.S(h.Val(f)))
+		if (loai != "studio" && loai != "kts") || ten == "" || v == "" {
+			continue
+		}
+		if out == nil {
+			out = omap.Of("studio", omap.New(), "kts", omap.New())
+		}
+		jsval.AsMap(out.Val(loai)).Set(ten, v)
+	}
+	return out
+}
+
 // dzNccRepo: đọc thêm cho phần ghép (cài trên pgRepo; kho giả trong test cài khi cần).
 type dzNccRepo interface {
 	// CompanyDungSpDezon: cờ dung_sp_dezon của công ty id.
@@ -68,7 +92,7 @@ func (s *Service) ghepNccDezon(ctx context.Context, out *omap.Map) error {
 	if err != nil || !dung {
 		return err
 	}
-	rows, err := repo.MainCompanyNccSettings(ctx, sh.MainID, dzNccKeys)
+	rows, err := repo.MainCompanyNccSettings(ctx, sh.MainID, append([]string{"ntkInfo"}, dzNccKeys...))
 	if err != nil {
 		return err
 	}
@@ -111,6 +135,15 @@ func (s *Service) ghepNccDezon(ctx context.Context, out *omap.Map) error {
 		}
 		if moi != nil {
 			out.Set(k, moi)
+		}
+	}
+	for _, r := range rows {
+		if jsval.S(r.Val("khoa")) == "ntkInfo" {
+			for _, k := range ntkChung {
+				if v := ntkTruongOf(r.Val("gia_tri"), k[1]); v != nil {
+					out.Set(k[0], v)
+				}
+			}
 		}
 	}
 	return nil

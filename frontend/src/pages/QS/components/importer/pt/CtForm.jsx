@@ -1,4 +1,5 @@
 import QsIcon from '../../common/QsIcon'
+import SuggestInput from '../../common/SuggestInput'
 import { money, ptN, ptR0, ptQty, ptMoneyN_ } from '../../../lib/format.js'
 import { PT_LOAI, ptNccList_, ptDgCK_ } from '../../../lib/phantho.js'
 import { nodeName } from '../../../lib/tree.js'
@@ -15,14 +16,13 @@ import { impDeny } from '../../products/list/spItems'
 const MODES = [['item', 'Khối lượng × đơn giá'], ['area', 'Diện tích × hệ số'], ['area0', 'Chỉ tính khối lượng'], ['none', 'Chỉ liệt kê']]
 const DVT_LIST = ['m', 'm2', 'm3', 'md', 'tim', 'cái', 'bộ', 'gói', 'tấn', 'ngày', 'tháng', 'tầng', 'hệ', 'điểm', 'công', 'ca']
 const PLUS = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
-const DL = { hm: 'qsip-dl-hm', ncc: 'qsip-dl-ncc', dvt: 'qsip-dl-dvt' }
 const empRow = () => ({ k: '', v: '' })
 const pctTx = x => (Math.round(x * 10) / 10).toLocaleString('vi-VN') + '%'
 
 /* nút ＋ trong ô có danh sách gợi ý: mở danh sách chọn */
 function listOpen(e) {
   const inp = e.currentTarget.parentNode.querySelector('input'); if (!inp) return
-  inp.focus(); try { if (inp.showPicker) inp.showPicker() } catch (x) { /* trình duyệt không hỗ trợ */ }
+  inp.focus(); inp.click()
 }
 const Lbl = ({ t, req, von }) => <label className={von ? 'qsip-von' : undefined}>{t}{req ? <> <span className="qsip-req">*</span></> : null}</label>
 const Note = ({ children }) => <p className="qsi-dbnote qsip-note">{children}</p>
@@ -61,7 +61,8 @@ export default function CtForm({ form, set, hmList, congTac, img }) {
     <div className="qsip-f">
       <Lbl t={t} req={req} />
       <div className="qsip-i">
-        <input value={d[k]} placeholder={ph || ''} list={list || undefined} onChange={e => upd({ [k]: e.target.value })} />
+        {list ? <SuggestInput options={list} value={d[k]} placeholder={ph || ''} onChange={v => upd({ [k]: v })} />
+          : <input value={d[k]} placeholder={ph || ''} onChange={e => upd({ [k]: e.target.value })} />}
         {list ? <button type="button" className="qsip-ib" tabIndex={-1} title="Chọn từ danh sách" aria-label={'Chọn ' + t.toLowerCase() + ' từ danh sách'} onClick={listOpen}>{PLUS}</button> : null}
       </div>
     </div>
@@ -86,11 +87,11 @@ export default function CtForm({ form, set, hmList, congTac, img }) {
       <section className="qsip-s">
         <Head ic="tag" t="Thông tin sản phẩm" />
         <div className="qsip-g">
-          {inp('hangMuc', 'Dòng sản phẩm', 'VD: Công tác ép cọc', 1, DL.hm)}
+          {inp('hangMuc', 'Dòng sản phẩm', 'VD: Công tác ép cọc', 1, hmList || [])}
           {inp('maSP', 'Mã sản phẩm', 'VD: KSHT')}
           {inp('ten', 'Tên sản phẩm', 'VD: Giàn tải, máy ép cọc Pmax 90T', 1)}
-          {inp('ncc', 'Nhà cung cấp / nhà thầu', 'VD: H77', 0, DL.ncc)}
-          {inp('dvt', 'Đơn vị tính', 'VD: gói · m · m2 · tim', 1, DL.dvt)}
+          {inp('ncc', 'Nhà cung cấp / nhà thầu', 'VD: H77', 0, ptNccList_(congTac).map(v => v.ten))}
+          {inp('dvt', 'Đơn vị tính', 'VD: gói · m · m2 · tim', 1, DVT_LIST)}
           {show.kl && num('kl', 'Khối lượng', '1')}
           {show.dt && num('dt', 'Diện tích (m²)', '0')}
           {show.dt && num('hs', 'Hệ số', '1')}
@@ -185,9 +186,6 @@ export default function CtForm({ form, set, hmList, congTac, img }) {
           {inp('linkTaiLieu', 'Link tài liệu kỹ thuật', 'https://…')}
         </div>
       </section>
-      <datalist id={DL.hm}>{(hmList || []).map(v => <option key={v} value={v} />)}</datalist>
-      <datalist id={DL.ncc}>{ptNccList_(congTac).map(v => <option key={v.ten} value={v.ten} />)}</datalist>
-      <datalist id={DL.dvt}>{DVT_LIST.map(v => <option key={v} value={v} />)}</datalist>
     </div>
   )
 }

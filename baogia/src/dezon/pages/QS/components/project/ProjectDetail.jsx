@@ -65,7 +65,7 @@ function SpRow({ l, onView, noGia }) {
   )
 }
 const nganh_ = l => { if (l.dz) return '__dz'; const c = s_(l.nhom); if (!c) return ''; const a = c.split('.'); return a.length > 3 ? a.slice(0, 3).join('.') : c }
-/* Thu gọn module (ảnh / thông tin) nhớ trong máy */
+/* Thu gọn Thông tin nâng cao, nhớ trong máy */
 const FOLD_LS = 'qs_pd_fold'
 const foldGet = () => { try { return JSON.parse(localStorage.getItem(FOLD_LS) || '{}') || {} } catch (e) { return {} } }
 const foldSet = v => { try { localStorage.setItem(FOLD_LS, JSON.stringify(v)) } catch (e) { /* bỏ qua */ } }
@@ -503,7 +503,7 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
       <header className="qs-pd-band">
         <button type="button" className="qs-pd-back" onClick={onBack} title="Quay lại Danh sách dự án"><Icon name="arrowLeft" size={15} /><span className="lb">Danh sách dự án</span></button>
         <div className="qs-pd-bt">
-          <div className="nm"><h1 title={p.ten}>{p.ten}</h1>{!peer && <span className={'st' + (tt === 'Hoàn thành' ? ' ok' : tt === 'Đang thực hiện' ? ' run' : '')}>{tt}</span>}
+          <div className="nm">{!peer && <span className={'st' + (tt === 'Hoàn thành' ? ' ok' : tt === 'Đang thực hiện' ? ' run' : '')}>{tt}</span>}
             {ro && <span className="qs-pd-ro" title={peer ? 'Dự án của công ty khác đã được duyệt vào danh sách chung - chỉ xem, không sửa được' : 'Dự án của Dezon được chia sẻ cho công ty bạn - chỉ xem, không sửa được'}><Icon name="lock" size={12} />{peer ? 'Dự án chung' : 'Dezon'} · chỉ xem</span>}</div>
         </div>
         <div className="qs-pd-kpi">
@@ -566,13 +566,11 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
         </section>
       )}
 
-      {anhOn && (imgOn || pics.length > 0) && !(peer && anh && !pics.length) && <section className={`qs-pd-mod${fold.img ? ' folded' : ''}`}>
-        <button type="button" className="qs-pd-modh" aria-expanded={!fold.img} onClick={() => toggleFold('img')}>
-          <span>Hình ảnh dự án{pics.length ? <small>{pics.length} ảnh</small> : null}</span><Icon name="chevronUp" size={16} />
-        </button>
-        {!fold.img && (anh == null ? <div className="qs-pd-hero empty"><span>Đang tải ảnh dự án…</span></div>
-          : <HeroSlider list={pics} readOnly={ro} onAdd={addPics} onView={setView} onAll={() => (imgOn ? setTab('img') : setView(picUrls[0]))} />)}
-      </section>}
+      <h1 className="qs-pd-ten">{p.ten}</h1>
+      {anhOn && (imgOn || pics.length > 0) && !(peer && anh && !pics.length) && (
+        anh == null ? <div className="qs-pd-hero empty"><span>Đang tải ảnh dự án…</span></div>
+          : <HeroSlider list={pics} readOnly={ro} onAdd={addPics} onView={setView} />
+      )}
 
       <div className="qs-pd-tabs" role="tablist">
         {tabs.map(t => {
