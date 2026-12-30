@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:quote": "node scripts/check-supplier-quote.mjs"
+    "test:quote": "node scripts/check-supplier-quote.mjs",
+    "test:ntk": "node scripts/check-ntk-khu-vuc.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
