@@ -35,6 +35,7 @@ var (
 	_ contracts.Notifier         = (*Service)(nil)
 	_ contracts.AdminLister      = (*Service)(nil)
 	_ contracts.PurchaseNotifier = (*Service)(nil)
+	_ contracts.UnreadNotices    = (*Service)(nil)
 )
 
 // New tạo service.
@@ -145,6 +146,33 @@ func (s *Service) NotifReadAll(ctx context.Context, a *actor.Actor) (*omap.Map, 
 		return nil, err
 	}
 	return omap.Of("ok", true), nil
+}
+
+// UnreadRefs: ref_id khác nhau của thông báo loại kind mà userID chưa đọc.
+func (s *Service) UnreadRefs(ctx context.Context, userID any, kind string) ([]string, error) {
+	if !jsval.Truthy(userID) {
+		return nil, nil
+	}
+	rows, err := s.repo.UnreadOfKind(ctx, userID, kind)
+	if err != nil {
+		return nil, err
+	}
+	seen, out := map[string]bool{}, []string{}
+	for _, r := range rows {
+		if ref := jsval.Str(r.Val("ref_id")); ref != "" && !seen[ref] {
+			seen[ref] = true
+			out = append(out, ref)
+		}
+	}
+	return out, nil
+}
+
+// ReadByRef: đánh dấu đã đọc mọi thông báo loại kind trỏ tới ref của userID.
+func (s *Service) ReadByRef(ctx context.Context, userID any, kind, ref string) error {
+	if !jsval.Truthy(userID) || ref == "" {
+		return nil
+	}
+	return s.repo.MarkRefRead(ctx, userID, kind, ref)
 }
 
 // whoOf: tên người gửi = me ? (me.ho_ten || me.username) : (actor.u || "") đã đổi sang chuỗi như phép nối chuỗi của JS.

@@ -1,134 +1,93 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import Icon from '../ui/Icon'
-import ProductThumb from '../ui/ProductThumb'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ImgViewer from '../ui/ImgViewer'
-import SearchSelect from '../ui/SearchSelect'
-import { qsAlert, qsToast } from '../ui/dialogs'
-import { downloadPost, imgUrl } from '../api/files'
+import { qsAlert, qsAsk, qsToast } from '../ui/dialogs'
+import { downloadPost } from '../api/files'
 import { isAbort } from '../api/http'
-import { fmtDate, money, ptQty } from '../lib/format'
-import { listQuotes } from '../api/quotes'
-import { priceText, readPrice, statusOf } from './quoteModel'
-import { ROW_FILTERS, cellOf, exportBody, exportName, fillDown, findCols, pasteLines, sheetCols, visibleIds } from './sheetModel'
+import { money } from '../lib/format'
+import { allCols, colOn, exportName, exportSheet, footRows, toggleCol } from './sheetModel'
+import { useSheetPrefs } from './useSheetPrefs'
+import { ALL_KEY, MAX_ADDED, groupField } from './takeoff/quoteForm'
+import { askedFirst, codeOf, typeCodes } from './takeoff/CatalogModel'
+import { NO_TYPE, inNode, isTree, nodeNamed, titleOf } from './takeoff/nodeModel'
+import { lineKey, productToLine, useSupplierProducts } from './takeoff/useSupplierProducts'
+import QuoteBand from './takeoff/QuoteBand'
+import QuoteCatalogPane from './takeoff/QuoteCatalogPane'
+import QuoteGrid from './takeoff/QuoteGrid'
 
-/* Lớp vị trí (dùng cho cả đầu bảng, ô, dòng tổng): pin dính trái, pinr dính phải khi bảng rộng hơn khung */
-const POS = { stt: 'pin c-stt', productName: 'pin c-name', unitPrice: 'pinr c-price', amount: 'pinr c-amount' }
-const CENTER = { stt: ' ct', image: ' ct' }
-const TD = { stt: ' mut', unit: ' unit', quantity: ' qty', amount: ' b' }
-const clsOf = c => (POS[c.key] || '') + (CENTER[c.key] || (c.num ? ' num' : ''))
-const img1 = v => (v ? imgUrl(String(v).split('\n')[0].trim()) : '')
-
-/* Khung bảng có scroll-padding nên ô được chọn không nằm dưới đầu bảng, dòng tổng, cột dính */
-function focusPrice(n) {
-  n.focus({ preventScroll: true })
-  n.select()
-  n.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-}
-
-/* Enter ở ô đơn giá: xuống ô đơn giá của dòng dưới */
-function nextPrice(e) {
-  if (e.key !== 'Enter') return
-  e.preventDefault()
-  const all = [...e.currentTarget.closest('table').querySelectorAll('input.price')]
-  const n = all[all.indexOf(e.currentTarget) + 1]
-  if (!n) { e.currentTarget.blur(); return }
-  focusPrice(n)
-}
-
-/* Ô đơn giá trống đầu tiên đang hiện; đã đủ giá thì ô đầu tiên */
-function firstPrice(card) {
-  const all = [...card.querySelectorAll('input.price')]
-  const n = all.find(x => !x.value.trim()) || all[0]
-  if (n) focusPrice(n)
-}
-
-/* 1 dòng của bảng. memo: bảng nhiều cột, gõ 1 ô chỉ vẽ lại dòng đó. acts: ref tới các hàm mới nhất của QuoteSheet.
-   Props: x (dòng hàng), stt, cols, raw (đơn giá đang nhập), itemNote, amount, ro, acts */
-const Row = memo(function Row({ x, stt, cols, raw, itemNote, amount, ro, acts }) {
-  const src = img1(x.image), p = readPrice(raw), name = x.productName || 'dòng ' + stt
-  const text = v => (v ? <span className="clip" title={v}>{v}</span> : '—')
-  const own = {
-    stt,
-    image: <ProductThumb product={{ ten: x.productName }} size={44} src={src} onClick={src ? () => acts.current.setView(src) : undefined} />,
-    quantity: ptQty(x.quantity),
-    unitPrice: ro ? (p.v == null ? '—' : money(p.v)) : (
-      <>
-        <input className={'bgn-in price' + (p.err ? ' bad' : '')} inputMode="decimal" value={raw} placeholder="Nhập giá" aria-label={'Đơn giá ' + name}
-          aria-invalid={!!p.err} onChange={e => acts.current.setPrice(x.id, e.target.value)} onKeyDown={nextPrice} onPaste={e => acts.current.paste(e, x.id)}
-          onBlur={() => { if (!p.err && priceText(p.v) !== raw) acts.current.setPrice(x.id, priceText(p.v)) }} />
-        {p.err && <small className="err">{p.err}</small>}
-      </>
-    ),
-    amount: amount == null ? '—' : money(amount),
-    note: ro ? text(itemNote) : (
-      <input className="bgn-in" value={itemNote} maxLength={500} placeholder="Ghi chú" aria-label={'Ghi chú ' + name} onChange={e => acts.current.setNote(x.id, e.target.value)} />
-    ),
-  }
-  return <tr>{cols.map(c => <td key={c.key} className={clsOf(c) + (TD[c.key] || '')}>{c.key in own ? own[c.key] : text(cellOf(x, c))}</td>)}</tr>
-})
-
-/* Ô chuyển nhanh sang yêu cầu khác. Danh sách lỗi thì vẫn hiện yêu cầu đang mở, kèm nút tải lại */
-function QuotePicker({ d, onPick }) {
-  const [rows, setRows] = useState([])
-  const [err, setErr] = useState('')
-  const [seq, setSeq] = useState(0)
-  useEffect(() => {
-    const ac = new AbortController()
-    setErr('')
-    listQuotes(ac.signal).then(
-      r => { if (!ac.signal.aborted) setRows((r && r.requests) || []) },
-      e => { if (!isAbort(e)) setErr(e.message) })
-    return () => ac.abort()
-  }, [d.id, d.status, seq])
-  const cur = String(d.id)
-  const all = rows.some(r => String(r.id) === cur) ? rows : [d, ...rows]
-  const note = {}   // ngày gửi + số dòng: phân biệt nhiều yêu cầu của cùng dự án
-  all.forEach(r => { note[r.id] = [fmtDate(r.createdAt), (r.itemCount || (r.items || []).length) + ' dòng', statusOf(r)[0]].filter(Boolean).join(' · ') })
-  return (
-    <div className="bgn-sh-pickbox" role="group" aria-label="Chọn yêu cầu báo giá" title={d.projectName}>
-      <SearchSelect className="qs-pc-ss bgn-sh-pick" value={cur} noteOf={v => note[v]}
-        options={all.map(r => [String(r.id), [r.projectName, r.senderCompany].filter(Boolean).join(' · ') || 'Yêu cầu báo giá'])}
-        onChange={v => { if (v && v !== cur) onPick(v) }} />
-      {err && (
-        <button type="button" className="bgn-sh-retry" title={'Chưa tải được danh sách yêu cầu: ' + err + ' Bấm để tải lại.'} onClick={() => setSeq(n => n + 1)}>Tải lại danh sách</button>
-      )}
-    </div>
-  )
-}
-
-/* Tab "Bảng báo giá": bảng nhập giá cao hết màn hình cho 1 yêu cầu. Dữ liệu và biểu mẫu do QuoteDetail giữ.
-   Props: d, form, sum (totals), ro (chỉ xem), busy, dirty, label + tone (statusOf), missing (số dòng chưa có giá), canExport,
-   setPrice(id, v), setNote(id, v), setPrices({id: v}), onPick(id), back / terms / note (JSX từ QuoteDetail) */
-export default function QuoteSheet({ d, form, sum, ro, busy, dirty, label, tone, missing, canExport, setPrice, setNote, setPrices, onPick, back, terms, note }) {
-  const [filter, setFilter] = useState('')
-  const [q, setQ] = useState('')
-  const [again, setAgain] = useState(0)   // tăng = lọc lại theo giá đang nhập
-  const [view, setView] = useState('')
+/* Tab "Bảng báo giá", bố cục như tab Bóc tách: băng navy, danh mục sản phẩm của nhà cung cấp bên trái, thanh công cụ + bảng bên phải.
+   Props: d (yêu cầu), q (useQuoteForm), sum (totals), grid ([view, setView] của useGridView), ro (chỉ xem), busy (đang gửi), moved + wrong (xem QuoteGrid), lockNote, notes, acts (nút
+   Lưu / Gửi), canExport, onPick(id), onBack() */
+export default function QuoteSheet({ d, q, sum, grid, ro, busy, moved, wrong, lockNote, notes, acts, canExport, onPick, onBack }) {
+  const [view, setView] = grid
+  const [pref, setPref] = useSheetPrefs()
+  const [picked, setPicked] = useState(null)   // nhóm người dùng chọn để thêm sản phẩm vào; null = chưa chọn
+  const [image, setImage] = useState('')
   const [saving, setSaving] = useState(false)
-  const dl = useRef(null)
-  const card = useRef(null)
+  const [want, setWant] = useState(null)   // {sel, block}: chỗ cần cuộn tới sau khi bảng vẽ lại
+  const [node, setNode] = useState('')   // hạng mục đang xem (nodeModel), '' = tất cả
+  const [held, setHeld] = useState(null)   // sản phẩm đang kéo từ danh mục
+  const dl = useRef(null), body = useRef(null)
   useEffect(() => () => { if (dl.current) dl.current.abort() }, [])
+  const cat = useSupplierProducts()
 
-  const cols = useMemo(() => sheetCols(d), [d])
-  const finds = useMemo(() => findCols(cols, d.items), [cols, d.items])
-  const hint = 'Tìm ' + [...new Set(finds.map(c => c.find))].join(', ')
-  const flex = cols.filter(c => !c.px && c.key !== 'productName').length
-  const size = { '--sh-fix': cols.reduce((n, c) => n + (c.px || 0), 0), '--sh-flex': flex }
+  const { form, sheet } = q, { rows, groups } = sheet
+  const cols = useMemo(() => allCols(d), [d])
+  const isOn = c => colOn(c, view)
+  const gridCols = useMemo(() => cols.filter(c => c.sent || (view.show || []).includes(c.key)), [cols, view.show])
 
-  /* Cố ý không tính lại khi form đổi: đang lọc "Chưa có giá" mà gõ giá thì dòng đó vẫn phải ở yên */
-  const ids = useMemo(() => visibleIds(d.items, form, filter, q, finds), [d.items, finds, filter, q, again])   // eslint-disable-line react-hooks/exhaustive-deps
-  const byId = useMemo(() => new Map(d.items.map((x, i) => [x.id, [x, i + 1]])), [d.items])
-  const counts = { '': d.items.length, missing, priced: sum.priced }
-  const pickFilter = k => { setFilter(k); setAgain(n => n + 1) }
+  /* Theo tầng thì luôn có nơi nhận (nhóm đầu); theo loại thì sản phẩm vào đúng loại của nó, không chọn nơi nhận */
+  const byType = groupField(form.rows, form.groups) === 'productType'
+  const active = byType ? null : groups.some(g => g.key === picked) ? picked : groups.length ? groups[0].key : null
+  const goGroup = key => { setPicked(key); setWant({ sel: '[data-group="' + CSS.escape(key) + '"]', block: 'center' }) }
+  useEffect(() => {
+    const el = want && body.current && body.current.querySelector(want.sel)
+    if (el) el.scrollIntoView({ block: want.block, inline: 'nearest' })
+  }, [want])
 
-  function paste(e, id) {
-    const lines = pasteLines(e.clipboardData.getData('text'))
-    if (!lines) return
-    e.preventDefault()
-    const r = fillDown(ids, id, lines)
-    if (r.filled) setPrices(r.prices)
-    qsToast((r.filled ? 'Đã điền ' + r.filled + ' đơn giá' : 'Không có đơn giá nào để điền')
-      + (r.bad ? ', ' + r.bad + ' ô chưa đúng số tiền' : '') + (r.extra ? ', ' + r.extra + ' dòng dư không có chỗ' : ''))
+  const catalog = useMemo(() => askedFirst(cat.products, d.items), [cat.products, d.items])
+  const kinds = useMemo(() => typeCodes(cat.products), [cat.products])
+  const listed = useMemo(() => (isTree(node) ? catalog.filter(p => inNode(codeOf(p), node)) : catalog), [catalog, node])
+  const used = useMemo(() => {
+    const m = new Map()
+    rows.forEach(r => { if (!r.excluded) { const k = lineKey(r); m.set(k, (m.get(k) || 0) + 1) } })
+    return m
+  }, [rows])
+
+  const full = () => { if (!busy) qsAlert({ title: 'Chưa thêm được', note: 'Mỗi báo giá thêm tối đa ' + MAX_ADDED + ' dòng ngoài yêu cầu.' }) }
+  /* Hạng mục tự thêm, hoặc dòng chưa có loại: ghi theo hạng mục đang xem */
+  const typed = line => (node && node !== NO_TYPE && (!line.productType || !isTree(node)) ? { ...line, productType: titleOf(node) } : line)
+  function addTo(raw, join, after, into = active) {
+    const line = typed(raw), r = q.add(line, into, join, after)
+    if (!r.key) { full(); return }
+    const g = groups.find(x => (after ? x.rows.some(y => y.key === after) : x.key === into))
+    qsToast(r.merged ? 'Đã cộng số lượng ' + line.productName : 'Đã thêm ' + line.productName + (g && g.key && g.key !== ALL_KEY ? ' vào ' + g.name : ''))
+    if (r.merged) setWant({ sel: '[data-row="' + CSS.escape(r.key) + '"]', block: 'center' })   // dòng mới thì bảng tự cuộn tới
+  }
+  const onDropProduct = g => { const p = held; setHeld(null); if (p) addTo({ ...productToLine(p), quantity: 1 }, true, undefined, g === undefined ? active : g) }
+  const onAdd = (p, qty) => addTo({ ...productToLine(p), quantity: qty || 1 }, true)
+  async function onAddManual(after) {
+    const at = typeof after === 'string' ? rows.find(r => r.key === after) : null
+    const name = await qsAsk({ title: at ? 'Chèn dòng dưới dòng ' + at.stt : 'Thêm dòng tự nhập', label: 'Tên sản phẩm', placeholder: 'VD: Đèn âm trần 10W', note: 'Các ô khác sửa ngay trên bảng.', confirmText: 'Thêm dòng', check: v => (String(v || '').trim() ? '' : 'Nhập tên sản phẩm') })
+    if (name && name.trim()) addTo({ productName: name.trim(), quantity: 1 }, false, at ? at.key : undefined)
+  }
+  function onDuplicate(keys) {
+    const n = q.copy(keys)
+    if (n) qsToast('Đã nhân bản ' + n + ' dòng'); else full()
+  }
+  const onMoveRow = (key, to) => { const err = q.move(key, to); if (err) qsToast(err) }
+  const onMoveGroup = (key, to) => { const err = q.moveGroup(key, to); if (err) qsToast(err) }
+  async function onAddNode() {
+    const name = await qsAsk({ title: 'Thêm hạng mục', label: 'Tên hạng mục', placeholder: 'VD: Cây xanh', note: 'Hạng mục mới được lưu cùng báo giá khi đã có dòng sản phẩm.', confirmText: 'Thêm', check: v => { const n = String(v || '').trim(); return !n ? 'Nhập tên hạng mục' : n.length > 200 ? 'Tối đa 200 ký tự' : '' } })
+    if (name && name.trim()) setNode(nodeNamed(name, rows, kinds))
+  }
+  const onAddGroup = name => { const key = q.addGroup(name); if (key) goGroup(key) }
+
+  /* Bảng đã hỏi trước khi gọi. Dòng tự thêm xoá thật, dòng của bên gửi chuyển thành không báo giá; cả hai hoàn tác được */
+  function onRemove(keys) {
+    const on = new Set(keys), hit = rows.filter(r => on.has(r.key) && !r.excluded), own = hit.filter(r => r.added).length
+    if (!hit.length) return
+    q.remove(keys)
+    qsToast([hit.length > own && (hit.length - own) + ' dòng không báo giá', own && 'đã xoá ' + own + ' dòng'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + '. Bấm Hoàn tác để lấy lại')
   }
 
   async function exportXlsx() {
@@ -137,7 +96,7 @@ export default function QuoteSheet({ d, form, sum, ro, busy, dirty, label, tone,
     dl.current = ac
     setSaving(true)
     try {
-      await downloadPost('/export/bang', exportBody(d, form, sum), exportName(d), ac.signal)
+      await downloadPost('/export/bang', exportSheet(d, groups, sum, cols.filter(c => c.sent || isOn(c))), exportName(d), ac.signal)
     } catch (e) {
       if (!isAbort(e)) qsAlert({ title: 'Chưa tải được Excel', note: e.message })
     } finally {
@@ -146,82 +105,22 @@ export default function QuoteSheet({ d, form, sum, ro, busy, dirty, label, tone,
     }
   }
 
-  const acts = useRef(null)
-  acts.current = { setPrice, setNote, paste, setView }
-
-  const none = !d.items.length ? 'Yêu cầu này không có dòng sản phẩm nào.'
-    : q.trim() ? 'Không tìm thấy dòng phù hợp.'
-      : filter === 'missing' ? 'Mọi dòng đã có giá.' : 'Chưa có dòng nào có giá.'
-
   return (
-    <div className="qs-pd bgn-detail bgn-sheet">
-      <header className="qs-pd-band">
-        {back}
-        <QuotePicker d={d} onPick={onPick} />
-        <div className="qs-pd-bt"><div className="nm"><span className={'st' + (tone === 'ok' ? ' ok' : tone === 'wait' ? ' run' : '')}>{label}</span></div></div>
-        <div className="qs-pd-kpi">
-          <div><span>Dòng đã có giá</span><b>{sum.priced}/{d.items.length}</b></div>
-          <div><span>Hạn báo giá</span><b>{d.deadline ? fmtDate(d.deadline) : '—'}</b></div>
-          <div><span>Tổng báo giá</span><b>{sum.priced ? money(sum.total) + ' đ' : '—'}</b></div>
+    <div className="qs-pd bgn-detail bgt-wrap">
+      <QuoteBand d={d} form={form} sum={sum} rows={rows} node={node} kinds={kinds} onNode={setNode} onAddNode={ro ? undefined : onAddNode} ro={ro} lockNote={lockNote} notes={notes} pref={pref} setPref={setPref}
+        dense={view.compact} setDense={v => setView(w => ({ ...w, compact: v }))} cols={cols} isOn={isOn} onToggleCol={c => setView(v => toggleCol(c, v))}
+        onResetCols={() => setView(v => ({ ...v, hide: [], show: [] }))} set={q.setField} acts={acts} onPick={onPick} onBack={onBack} />
+      <fieldset className="bgt-fs" disabled={busy}>
+        <div className="qs-bd-body bgt-body" ref={body}>
+          <QuoteCatalogPane products={listed} node={isTree(node) ? titleOf(node) : ''} onAllNodes={() => setNode('')} onDrag={setHeld} busy={busy} loading={cat.loading} error={cat.error} onRetry={cat.retry} used={used} ro={ro} onAdd={onAdd} onAddManual={onAddManual}
+            collapsed={!pref.cat} setCollapsed={v => setPref({ cat: !v })} onOpenImage={setImage} />
+          <QuoteGrid rows={rows} groups={groups} cols={gridCols} ro={ro} activeGroup={active} setActiveGroup={byType ? null : setPicked} moved={moved} wrong={wrong} onEdit={q.edit} onEditMany={q.editMany}
+            onRemove={onRemove} onRestore={q.restore} onAddGroup={onAddGroup} onAddRow={onAddManual} onDuplicate={onDuplicate} onMoveRow={onMoveRow} onMoveGroup={onMoveGroup} node={node} kinds={kinds} busy={busy} onAllNodes={() => setNode('')} dropping={!!held} onDropProduct={onDropProduct} canUndo={q.canUndo} canRedo={q.canRedo} onUndo={q.undo} onRedo={q.redo}
+            view={view} setView={setView} onOpenImage={setImage} onExport={canExport ? exportXlsx : null} exporting={saving} title={'Bảng báo giá' + (d.projectName ? ' - ' + d.projectName : '')}
+            foot={footRows(sum).map(([name, v]) => [name, v === '' ? '' : money(v)])} />
         </div>
-      </header>
-
-      {note}
-
-      <section className="bgn-sh-card" style={size} ref={card} aria-label="Bảng báo giá">
-        <div className="bgn-sh-bar">
-          <div className="qs-bd-seg bgn-sh-seg" role="group" aria-label="Lọc dòng theo đơn giá">
-            {ROW_FILTERS.map(([k, t]) => (
-              <button type="button" key={k} className={filter === k ? 'on' : ''} aria-pressed={filter === k}
-                title={k && filter === k ? 'Bấm lại để lọc lại theo giá vừa nhập' : undefined} onClick={() => pickFilter(k)}>{t}<b>{counts[k]}</b></button>
-            ))}
-          </div>
-          <label className="bgn-sh-find">
-            <Icon name="search" size={14} />
-            <input value={q} size={hint.length} placeholder={hint} title={hint} aria-label="Tìm dòng trong bảng báo giá" onChange={e => setQ(e.target.value)} />
-            {q && <button type="button" title="Xoá từ khoá tìm" aria-label="Xoá từ khoá tìm" onClick={() => setQ('')}><Icon name="x" size={12} /></button>}
-          </label>
-          <div className="bgn-sh-end">
-            {!ro && <button type="button" className="qsc-btn bgn-sh-go" disabled={!!busy || !ids.length} onClick={() => firstPrice(card.current)}>Tới ô đơn giá</button>}
-            {dirty && <span className="bgn-tag wait">Chưa lưu</span>}
-            {canExport && <button type="button" className="qsc-btn" disabled={saving || !d.items.length} onClick={exportXlsx}><Icon name="download" size={14} />{saving ? 'Đang tải…' : 'Tải Excel'}</button>}
-          </div>
-        </div>
-
-        <fieldset className="bgn-sh-fs" disabled={!!busy}>
-          <div className="bgn-frame bgn-sh-frame">
-            <table className="bgn-tbl items bgn-sh-tbl">
-              <colgroup>
-                {cols.map(c => <col key={c.key} className={POS[c.key]} style={c.px ? { width: 'calc(' + c.px + 'px * var(--fs, 1))' } : undefined} />)}
-              </colgroup>
-              <thead>
-                <tr>{cols.map(c => <th key={c.key} className={clsOf(c)}>{c.spec ? <span className="clip" title={c.label}>{c.label}</span> : c.label}</th>)}</tr>
-              </thead>
-              <tbody>
-                {ids.filter(id => byId.has(id)).map(id => (
-                  <Row key={id} x={byId.get(id)[0]} stt={byId.get(id)[1]} cols={cols} raw={form.prices[id]} itemNote={form.notes[id]} amount={sum.amount[id]} ro={ro} acts={acts} />
-                ))}
-                {!ids.length && (
-                  <tr className="none"><td colSpan={cols.length}><div>{none}
-                    {(filter || q) && <button type="button" className="bgn-link" onClick={() => { setQ(''); pickFilter('') }}>Xem tất cả các dòng</button>}</div></td></tr>
-                )}
-              </tbody>
-              <tfoot>
-                <tr>
-                  {cols.map(c => (
-                    <td key={c.key} className={clsOf(c)}>
-                      {c.key === 'productName' && <>Cộng tiền hàng{ids.length < d.items.length && <small>Tính cả các dòng đang ẩn</small>}</>}
-                      {c.key === 'amount' && (sum.priced ? money(sum.subtotal) : '—')}
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <div className="bgn-sh-terms">{terms}</div>
-        </fieldset>
-      </section>
-      {view && <ImgViewer src={view} onClose={() => setView('')} />}
+      </fieldset>
+      {image && <ImgViewer src={image} onClose={() => setImage('')} />}
     </div>
   )
 }

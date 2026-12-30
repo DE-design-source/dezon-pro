@@ -102,6 +102,14 @@ type Notifier interface {
 	Notify(ctx context.Context, userID any, kind, title, body string, refID any)
 }
 
+// UnreadNotices - chủ: notifications. Thông báo chưa đọc của CHÍNH người nhận theo loại, để tab đếm việc mới và tự hết khi đã xem.
+type UnreadNotices interface {
+	// UnreadRefs: ref_id khác nhau của các thông báo loại kind mà userID chưa đọc.
+	UnreadRefs(ctx context.Context, userID any, kind string) ([]string, error)
+	// ReadByRef: đánh dấu đã đọc mọi thông báo loại kind trỏ tới ref của userID.
+	ReadByRef(ctx context.Context, userID any, kind, ref string) error
+}
+
 // AdminLister - chủ: notifications. getAdmins_ (A:450).
 //
 // Đọc users có role = admin THEO phạm vi công ty của ctx, không limit, rồi bỏ dòng active === false.
@@ -474,14 +482,15 @@ type LineViewer interface {
 
 // SnapshotRule: phần bị ẩn của 1 bản chụp dòng bóc tách. Hidden = không tab có dòng nào cho xem hạng mục của dòng; NoCost = không
 // được xem giá của nhà cung cấp trên dòng (giá NCC bị bỏ ở hạng mục, hoặc giá sản phẩm / công tác nguồn bị ẩn theo thương hiệu, người tạo).
+// NoSale = không được xem đơn giá bán của dòng (theo thương hiệu, người tạo của sản phẩm / công tác nguồn; giá bán bị bỏ ở hạng mục nằm trong Blank).
 // Blank = khoá của dòng (như lineToObj: maSP, moTa, hinhAnh, soLuong...) mà GetLinesFor đặt rỗng ở hạng mục của dòng.
 type SnapshotRule struct {
-	Hidden, NoCost bool
-	Blank          []string
+	Hidden, NoCost, NoSale bool
+	Blank                  []string
 }
 
 // SnapshotViewer - chủ: takeoff. SnapshotRules: luật theo hạng mục, thương hiệu và người tạo của a trên các bản chụp dòng (khoá lineId,
-// nhom, maSP, ten, dvt như lineToObj), cùng thứ tự với lines; nil = a không bị giới hạn gì. Dòng và dự án gốc có thể đã xoá. Lỗi đọc
+// nhom, maSP, ten, dvt, thuongHieu như lineToObj; lineId rỗng = dòng không có dòng bóc tách gốc), cùng thứ tự với lines; nil = a không bị giới hạn gì. Dòng và dự án gốc có thể đã xoá. Lỗi đọc
 // quyền trả nguyên. Chỉ đọc (quoterequests).
 type SnapshotViewer interface {
 	SnapshotRules(ctx context.Context, a *actor.Actor, lines []*omap.Map) ([]SnapshotRule, error)

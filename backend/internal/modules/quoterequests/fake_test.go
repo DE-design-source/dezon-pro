@@ -140,7 +140,8 @@ func (f *fakeScope) SnapshotRules(_ context.Context, a *actor.Actor, lines []*om
 	}
 	out := make([]contracts.SnapshotRule, len(lines))
 	for i, l := range lines {
-		if l.Val("lineId") == "" || l.Val("nhom") != "3.2.6.1" {
+		// dòng nhà cung cấp thêm (mã thử "NCC...") không có dòng gốc và hạng mục
+		if added := strings.HasPrefix(jsval.Str(l.Val("maSP")), "NCC"); added != (l.Val("lineId") == "") || (!added && l.Val("nhom") != "3.2.6.1") {
 			return nil, errors.New("bản chụp thiếu mã dòng hoặc hạng mục")
 		}
 		out[i] = by[jsval.Str(l.Val("maSP"))]
@@ -234,6 +235,22 @@ func (f *fakeRepo) SupplierUpdate(_ context.Context, ncc, id string, p *omap.Map
 func (f *fakeRepo) SupplierUpdateItem(_ context.Context, _, req string, item any, p *omap.Map) error {
 	_, err := apply(pick(f.items, func(x *omap.Map) bool { return x.Val("id") == item && jsval.Str(x.Val("yeu_cau_id")) == req }), p)
 	return err
+}
+func (f *fakeRepo) SupplierInsertItems(ctx context.Context, ncc, req string, rows []*omap.Map) error {
+	own := f.ofNcc(ncc, req)
+	if len(own) != 1 {
+		return errNotFound
+	}
+	for _, r := range rows {
+		r.Set("yeu_cau_id", own[0].Val("id"))
+	}
+	return f.InsertItems(ctx, rows)
+}
+func (f *fakeRepo) SupplierRemoveItems(_ context.Context, _, req string, ids []any) error {
+	f.items = pick(f.items, func(x *omap.Map) bool {
+		return !(slices.Contains(ids, x.Val("id")) && jsval.Str(x.Val("yeu_cau_id")) == req && isAdded(x))
+	})
+	return nil
 }
 func (f *fakeRepo) MarkViewed(_ context.Context, ncc, id, at string) error {
 	_, err := apply(pick(f.ofNcc(ncc, id), func(r *omap.Map) bool { return jsval.IsNullish(r.Val("xem_luc")) }), omap.Of("xem_luc", at))

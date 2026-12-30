@@ -2,7 +2,8 @@
 // Bên gửi (tab guibaogia của QS, /api/v1/quote-requests): chọn dòng bóc tách của một dự án của công ty mình, gửi cho từng nhà cung cấp, theo dõi
 // theo trạng thái. Bên nhận (/api/v1/supplier-quotes): tài khoản của công ty loại nhà cung cấp xem yêu cầu gửi cho mình và điền đơn giá.
 // Bảng yeu_cau_bao_gia (1 dòng = 1 yêu cầu gửi 1 nhà cung cấp, thuộc công ty GỬI) và yeu_cau_bao_gia_dong (bản chụp dòng hàng + giá báo).
-// Quyền cả hai bên: module qs, tab guibaogia. Giá nhà cung cấp đang nhập nháp (chưa gửi lần nào) không trả cho bên gửi.
+// Nhà cung cấp còn thêm dòng, đổi số lượng, bỏ dòng không báo giá (supplier_lines.go, migration 0128): chỉ trong báo giá, dòng bóc tách của bên gửi không đổi.
+// Quyền cả hai bên: module qs, tab guibaogia. Giá và mọi thay đổi dòng nhà cung cấp đang nhập nháp (chưa gửi lần nào) không trả cho bên gửi.
 package quoterequests
 
 import (
@@ -33,6 +34,7 @@ type Deps struct {
 	Visible      contracts.ProjectVisibility   // tài khoản chỉ thấy một số dự án: cắt yêu cầu của dự án khác; nil = không cắt
 	Shared       contracts.SharedProjectOpener // dự án được chia sẻ (chỉ xem) -> 403; nil = không kiểm
 	Notifier     contracts.Notifier            // chuông; nil = không báo
+	Notices      contracts.UnreadNotices       // thông báo chưa đọc, nguồn số đếm trên tab; nil = không đếm
 	Auditor      contracts.Auditor             // nhật ký; nil = không ghi
 	Now          func() time.Time              // nil -> time.Now
 }
@@ -51,6 +53,7 @@ type Service struct {
 	visible  contracts.ProjectVisibility
 	shared   contracts.SharedProjectOpener
 	notifier contracts.Notifier
+	notices  contracts.UnreadNotices
 	auditor  contracts.Auditor
 	now      func() time.Time
 }
@@ -66,7 +69,7 @@ func New(d Deps) *Service {
 		now = time.Now
 	}
 	return &Service{repo: repo, db: d.DB, access: d.Access, ctypes: d.CompanyTypes, lines: d.Lines, own: d.Own, projects: d.Projects, products: d.Products,
-		scope: d.Scope, visible: d.Visible, shared: d.Shared, notifier: d.Notifier, auditor: d.Auditor, now: now}
+		scope: d.Scope, visible: d.Visible, shared: d.Shared, notifier: d.Notifier, notices: d.Notices, auditor: d.Auditor, now: now}
 }
 
 // tx: ghi trong 1 transaction. Repo giả trong test không có DB -> chạy thẳng.

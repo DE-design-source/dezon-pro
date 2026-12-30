@@ -1,11 +1,9 @@
 /* Cột gửi cho nhà cung cấp: cột cơ bản (rfqModel.SEND_COLS) + cột thông số của danh mục sản phẩm (khoá "sp." + tên cột, máy chủ quyết định
    danh sách). Giá trị ở đây chỉ để xem trước; lúc gửi máy chủ tự đọc lại từ danh mục. Cột: {key, label, group ('' = cơ bản), field} */
-import { storage } from '../../../../services/storageService'
-import * as api from '../../api/qsApi'
-import { getState, setState } from '../../state/store'
+import { giaDaiLy_ } from '../../lib/calc.js'
 import { itemDeny_ } from '../products/list/spItems'
 import { spColVal_ } from '../products/list/spModel'
-import { SEND_COLS, SEND_COLS_DEF } from './rfqModel'
+import { SEND_COLS } from './rfqModel'
 
 export const COLS_MAX = 40   // máy chủ: "Mỗi yêu cầu gửi tối đa 40 cột", không tính Sản phẩm và Số lượng
 export const NAME = 'productName'
@@ -29,6 +27,10 @@ export function headsOf(cols) {
   return [...dau, { key: NAME, label: 'Sản phẩm', field: 'ten' }, ...truoc.filter(c => dau.indexOf(c) < 0), ...cols.filter(c => c.group),
     ...base.filter(c => BASE_COLS.indexOf(c) > at), { key: QTY, label: 'Số lượng', field: 'soLuong' }]
 }
+
+/* Giá gửi kèm để xem trước (máy chủ tự tính lại lúc gửi, sent_price.go). Dòng chưa có giá hoặc bị ẩn giá -> null */
+const GIA = { retail: l => Math.round(Number(l.donGiaVon) || 0), dealer: giaDaiLy_, sale: l => Math.round(Number(l.donGia) || 0) }
+export const priceOf = (l, kind) => { const v = GIA[kind] ? GIA[kind](l) : 0; return v > 0 ? v : null }
 
 /* Giá trị từng cột của từng dòng: Map(lineId -> {khoá: chữ}), ô trống không có khoá. Tìm sản phẩm như máy chủ (fillSpecs):
    có extra.spId thì đúng sản phẩm đó, không thấy thì trống; không có thì theo mã SP và chỉ lấy khi mọi SP cùng mã cho cùng giá trị */
@@ -67,22 +69,9 @@ export function countOf(lines, values) {
   return n
 }
 
-/* Cột đã chọn ở lần gửi trước: theo tài khoản (users.ui_prefs.rfqCols), dự phòng trên máy này */
-const PREF = 'rfqCols'
-const userOf = me => String((me || {}).username || '').toLowerCase()
-const localKey = me => 'rfq-send-cols-' + userOf(me)
-export function savedCols() {
-  const me = getState().me, pref = me && me.uiPrefs && me.uiPrefs[PREF]
-  const v = Array.isArray(pref) ? pref : storage.get(localKey(me))
-  if (!Array.isArray(v)) return SEND_COLS_DEF
-  const r = v.filter(k => isSpec(k) || BASE_COLS.some(c => c.key === k)).slice(0, COLS_MAX)
-  return r.length || !v.length ? r : SEND_COLS_DEF
-}
-export async function saveCols(keys) {
-  const me = getState().me
-  storage.set(localKey(me), keys)
-  try {
-    const r = await api.setMyPref(PREF, keys), cur = getState().me
-    if (cur && userOf(cur) === userOf(me)) setState({ me: { ...cur, uiPrefs: (r && r.uiPrefs) || { ...(cur.uiPrefs || {}), [PREF]: keys } } })
-  } catch { /* chưa lưu được theo tài khoản: đã có bản trên máy này */ }
+/* Cột bật sẵn khi mở hộp gửi: đủ cột cơ bản như bảng Bóc tách + mọi cột thông số có dữ liệu trong dự án; quá COLS_MAX thì giữ cột có ở nhiều dòng nhất */
+export function fullCols(lines, catalog, values) {
+  const n = countOf(lines, values), base = catalog.filter(c => !c.group)
+  const sp = catalog.filter(c => c.group && n[c.key]).sort((a, b) => n[b.key] - n[a.key]).slice(0, COLS_MAX - base.length)
+  return base.concat(sp).map(c => c.key)
 }

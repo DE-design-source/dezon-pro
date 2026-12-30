@@ -2,7 +2,6 @@ package quoterequests
 
 import (
 	"context"
-	"math"
 
 	"qspro-backend/internal/shared/actor"
 	apperr "qspro-backend/internal/shared/errors"
@@ -104,46 +103,6 @@ func (s *Service) SupplierView(ctx context.Context, a *actor.Actor, rawID string
 	return omap.Of("viewedAt", strOrNil(r.Val("xem_luc"))), nil
 }
 
-// itemsIn: các dòng gửi lên, đã kiểm -> mã dòng -> các cột cần ghi. Đơn giá: số nguyên đồng từ 0, null = bỏ giá, không gửi = giữ nguyên.
-func itemsIn(body *omap.Map) (map[string]*omap.Map, error) {
-	out := map[string]*omap.Map{}
-	v := body.Val("items")
-	if jsval.IsNullish(v) {
-		return out, nil
-	}
-	list, ok := v.([]any)
-	if !ok {
-		return nil, apperr.BadRequest("Danh sách dòng báo giá không hợp lệ")
-	}
-	for _, x := range list {
-		m := jsval.AsMap(x)
-		id := ""
-		if m != nil {
-			id = jsval.Str(m.Val("id"))
-		}
-		if !reID.MatchString(id) || out[id] != nil {
-			return nil, apperr.BadRequest("Dòng báo giá không hợp lệ")
-		}
-		p := omap.New()
-		if m.Has("unitPrice") {
-			price := m.Val("unitPrice")
-			if n, ok := price.(float64); price != nil && (!ok || n < 0 || n > maxPrice || n != math.Trunc(n)) {
-				return nil, apperr.BadRequest("Đơn giá phải là số nguyên từ 0 đến 1.000 tỷ")
-			}
-			p.Set("don_gia", price)
-		}
-		if m.Has("note") {
-			n, err := textIn(m, "note", "Ghi chú dòng", maxItemNote)
-			if err != nil {
-				return nil, err
-			}
-			p.Set("ghi_chu_ncc", n)
-		}
-		out[id] = p
-	}
-	return out, nil
-}
-
 // answerIn: phần chung của báo giá (VAT, giao hàng, hiệu lực, ghi chú), chỉ khoá được gửi.
 func answerIn(body *omap.Map) (*omap.Map, error) {
 	p := omap.New()
@@ -181,7 +140,7 @@ func answerIn(body *omap.Map) (*omap.Map, error) {
 }
 
 // SupplierSave: lưu nháp (submit = false, chỉ khi Đã gửi) hoặc gửi báo giá (submit = true, Đã gửi / Đã báo giá -> Đã báo giá) -> chi tiết.
-// Tạm tính do máy chủ cộng lại từ mọi dòng.
+// Dòng hàng: editsIn, saveLines. Tạm tính do máy chủ cộng lại từ mọi dòng còn báo giá.
 func (s *Service) SupplierSave(ctx context.Context, a *actor.Actor, rawID string, body *omap.Map) (*omap.Map, error) {
 	ncc, id, err := s.supplierAt(ctx, a, "edit", rawID)
 	if err != nil {
@@ -195,7 +154,7 @@ func (s *Service) SupplierSave(ctx context.Context, a *actor.Actor, rawID string
 	if !ok {
 		return nil, apperr.BadRequest("Thiếu submit (true = gửi báo giá, false = lưu nháp)")
 	}
-	edits, err := itemsIn(body)
+	edits, err := editsIn(body)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +184,7 @@ func (s *Service) SupplierSave(ctx context.Context, a *actor.Actor, rawID string
 			return apperr.E(409, "Yêu cầu đã đóng, không báo giá được nữa")
 		}
 		revised = !draftHidden(cur)
-		if err := s.saveItems(ctx, ncc, id, cur.Val("id"), edits, submit, patch); err != nil {
+		if err := s.saveLines(ctx, ncc, id, cur.Val("id"), edits, submit, patch); err != nil {
 			return err
 		}
 		now := s.nowISO()
@@ -250,50 +209,6 @@ func (s *Service) SupplierSave(ctx context.Context, a *actor.Actor, rawID string
 		s.toSender(ctx, r, kindQuoted, title, "đã gửi báo giá cho dự án "+jsval.Str(r.Val("ten_du_an")))
 	}
 	return s.supplierDetail(ctx, ncc, id)
-}
-
-// saveItems: ghi các dòng thay đổi và đặt tạm tính vào patch. Mã dòng không thuộc yêu cầu -> 400; gửi mà chưa dòng nào có giá -> 400.
-func (s *Service) saveItems(ctx context.Context, ncc, id string, reqID any, edits map[string]*omap.Map, submit bool, patch *omap.Map) error {
-	items, err := s.repo.SupplierItems(ctx, ncc, []any{reqID}, true)
-	if err != nil {
-		return err
-	}
-	found, priced, sub := 0, false, 0.0
-	for _, it := range items {
-		if e := edits[jsval.Str(it.Val("id"))]; e != nil {
-			found++
-			change := omap.New()
-			for _, k := range e.Keys() {
-				if !jsval.StrictEquals(jsval.Coalesce(it.Val(k), nil), e.Val(k)) {
-					change.Set(k, e.Val(k))
-					it.Set(k, e.Val(k))
-				}
-			}
-			if len(change.Keys()) > 0 {
-				if err := s.repo.SupplierUpdateItem(ctx, ncc, id, it.Val("id"), change); err != nil {
-					return err
-				}
-			}
-		}
-		if am := amountOf(it); am != nil {
-			priced = true
-			sub += am.(float64)
-		}
-	}
-	if found != len(edits) {
-		return apperr.BadRequest("Có dòng không thuộc yêu cầu báo giá này, tải lại rồi nhập lại")
-	}
-	if submit && !priced {
-		return apperr.BadRequest("Nhập đơn giá ít nhất 1 dòng trước khi gửi báo giá")
-	}
-	if !(sub >= 0 && sub <= maxSubtotal) {
-		return apperr.BadRequest("Tổng tiền báo giá vượt giới hạn, kiểm tra lại đơn giá")
-	}
-	patch.Set("tam_tinh", nil)
-	if priced {
-		patch.Set("tam_tinh", sub)
-	}
-	return nil
 }
 
 // SupplierDecline: nhà cung cấp từ chối báo giá (Đã gửi / Đã báo giá), lý do bắt buộc -> chi tiết.

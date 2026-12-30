@@ -40,3 +40,50 @@ export function logoBg_(img) {
   cache.set(src, out)
   return out
 }
+
+/* Đặt logo vào khung tròn: tìm phần nét (điểm ảnh khác màu nền), phóng / thu và dời ảnh để vòng tròn bao phần nét vừa trong khung,
+   chỉ phần nền bị khung che. Ảnh chụp / nền loang (viền không đều màu) gần vuông: phủ kín khung.
+   Trả style theo % của khung; không đọc được điểm ảnh -> {} (giữ cỡ mặc định trong CSS: nằm trọn trong vòng tròn) */
+const M = 96, VUA = 43   // cạnh ảnh đo · bán kính phần nét (% bề ngang khung)
+const tronCache = new Map()
+export function logoTron_(img) {
+  const src = img && (img.currentSrc || img.src)
+  if (!src) return {}
+  if (tronCache.has(src)) return tronCache.get(src)
+  let out = {}
+  try {
+    const w0 = img.naturalWidth || 1, h0 = img.naturalHeight || 1, z = M / Math.max(w0, h0)
+    const w = Math.max(1, Math.round(w0 * z)), h = Math.max(1, Math.round(h0 * z))
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })
+    const bg = logoBg_(img)
+    g.fillStyle = bg || '#fff'; g.fillRect(0, 0, w, h)
+    const b = g.getImageData(0, 0, 1, 1).data
+    g.drawImage(img, 0, 0, w, h)
+    const d = g.getImageData(0, 0, w, h).data
+    const pts = []
+    let x0 = w, x1 = -1, y0 = h, y1 = -1, vien = 0, vienNet = 0
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        const net = Math.abs(d[i] - b[0]) + Math.abs(d[i + 1] - b[1]) + Math.abs(d[i + 2] - b[2]) > 60
+        if (!x || !y || x === w - 1 || y === h - 1) { vien++; if (net) vienNet++ }
+        if (!net) continue
+        pts.push(x, y)
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+      }
+    }
+    const dat = (k, cx, cy) => ({ width: w * k + '%', height: h * k + '%', left: 50 - cx * k + '%', top: 50 - cy * k + '%', objectFit: 'fill' })
+    if (vienNet > vien * 0.4 && Math.abs(w / h - 1) <= 0.3) out = dat(100 / Math.min(w, h), w / 2, h / 2)
+    else if (pts.length) {
+      const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2
+      let r = 0
+      for (let i = 0; i < pts.length; i += 2) r = Math.max(r, Math.hypot(pts[i] + 0.5 - cx, pts[i + 1] + 0.5 - cy))
+      out = dat(Math.min(VUA / Math.max(r, 1), 300 / Math.max(w, h)), cx, cy)
+    }
+  } catch (e) {
+    out = {}
+  }
+  tronCache.set(src, out)
+  return out
+}

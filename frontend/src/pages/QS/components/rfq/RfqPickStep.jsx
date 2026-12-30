@@ -1,12 +1,12 @@
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
-import { ptQty, qbNorm_ } from '../../lib/format.js'
+import { money, ptQty, qbNorm_ } from '../../lib/format.js'
 import { nodeName } from '../../lib/tree.js'
 import { useQsStore } from '../../state/store'
 import { hmSpText } from '../breakdown/sheet/son2Cols.js'
 import ProductThumb from '../common/ProductThumb'
 import RfqColBar from './RfqColBar'
-import { NAME, QTY, countOf, groupsOf, headsOf, valuesOf } from './rfqCols'
+import { NAME, QTY, countOf, groupsOf, headsOf, priceOf } from './rfqCols'
 import { firstImg, groupByCode, groupBySub, has } from './rfqModel'
 
 /* Bước 1 của hộp gửi: chọn dòng cho nhà cung cấp đang mở ở cột trái theo Hạng mục, Sub, từng dòng, và chọn cột nhà cung cấp được thấy.
@@ -14,7 +14,8 @@ import { firstImg, groupByCode, groupBySub, has } from './rfqModel'
    Props: lines, target {id, name} | null (chưa mở ai: khoá mọi ô đánh dấu), isOn(dòng), setOn(dòng[], bật) (của target),
    who {mã dòng: 'Tên A, Tên B'} (dòng đã chia cho ai),
    view {q, cat, sub, free: chỉ hiện dòng chưa chia} + setView(phần đổi) (hộp gửi giữ để quay lại bước 1 vẫn còn),
-   catalog (danh mục cột, rfqCols.js), cols (các cột đang bật) + setKeys(khoá[]), colsState ('loading' | câu lỗi | '') + onRetryCols,
+   catalog (danh mục cột, rfqCols.js), values (giá trị từng cột của từng dòng), cols (các cột đang bật) + setKeys(khoá[]), colsState ('loading' | câu lỗi | '') + onRetryCols,
+   prices [{key, label}] (loại giá được gửi kèm), price (khoá đang chọn, '' = không gửi giá) + setPrice,
    colsOpen + setColsOpen (hộp gửi giữ để bấm ra nền chỉ đóng dải chọn cột) */
 
 /* Dòng chưa có số lượng (hoặc cột Số lượng bị ẩn): máy chủ không nhận nên không cho chọn */
@@ -25,7 +26,7 @@ const subOf = l => hmSpText(l) || (l.loai && l.loai !== nodeName(l.nhom) ? l.loa
 const CLS = { image: 'im', [NAME]: 'nm', description: 'lg', dimensions: 'lg', floor: 'md', room: 'md', unit: 'c dv', [QTY]: 'r sl' }
 const clsOf = c => (c.group ? 'spc' : CLS[c.key])
 
-export default function RfqPickStep({ lines, target, who, isOn, setOn, view, setView, catalog, cols, setKeys, colsState, onRetryCols, colsOpen, setColsOpen }) {
+export default function RfqPickStep({ lines, target, who, isOn, setOn, view, setView, catalog, values, cols, setKeys, colsState, onRetryCols, colsOpen, setColsOpen, prices, price, setPrice }) {
   const products = useQsStore(s => s.products)
   const colBtn = useRef(null)
   const { q, cat, sub } = view
@@ -59,7 +60,6 @@ export default function RfqPickStep({ lines, target, who, isOn, setOn, view, set
   const mark = locked ? l => !!who[l.lineId] : isOn   // chưa mở ai: số đếm là số dòng đã chia cho bất kỳ ai
   const heads = useDeferredValue(useMemo(() => headsOf(cols), [cols]))   // bảng 200 dòng x 40 cột vẽ sau, chip bấm là đổi ngay
   const keys = useMemo(() => cols.map(c => c.key), [cols])
-  const values = useMemo(() => valuesOf(lines, catalog, products), [lines, catalog, products])
   const nganh = useMemo(() => { const n = countOf(lines, values), r = groupsOf(lines); catalog.forEach(c => { if (c.group && n[c.key]) r.add(c.group) }); return r }, [lines, values, catalog])
   const given = colsOpen ? lines.filter(l => who[l.lineId]) : []   // cột dùng chung cho mọi nhà cung cấp
   const picked = given.length || !colsOpen ? given : lines.filter(l => !noQty(l))
@@ -74,7 +74,9 @@ export default function RfqPickStep({ lines, target, who, isOn, setOn, view, set
         <button type="button" className={'qsc-btn qsrq-cbtn' + (free ? ' on' : '')} aria-pressed={free} disabled={!free && !nFree}
           title={free ? 'Hiện lại mọi dòng' : 'Chỉ hiện dòng chưa chia cho nhà cung cấp nào'} onClick={() => setView({ free: !free })}>Chưa chia ({nFree})</button>
         <button type="button" ref={colBtn} className={'qsc-btn qsrq-cbtn' + (colsOpen ? ' on' : '')} aria-expanded={colsOpen}
-          title="Chọn cột nhà cung cấp được thấy" onClick={() => setColsOpen(!colsOpen)}><Icon name="table" size={15} />Cột ({cols.length + 2})</button>
+          title="Chọn cột nhà cung cấp được thấy" onClick={() => setColsOpen(!colsOpen)}><Icon name="table" size={15} />Cột ({cols.length + (price ? 4 : 2)})</button>
+        {prices.length > 0 && <label className={'qsrq-gia' + (price ? ' on' : '')} title="Gửi kèm giá thì nhà cung cấp thấy đơn giá điền sẵn và sửa được"><span>Gửi kèm giá</span>
+          <select value={price} onChange={e => setPrice(e.target.value)}><option value="">Không gửi</option>{prices.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>}
       </div>
       {colsState && colsState !== 'loading' && <div className="qsrq-cerr" role="status">Không tải được các cột thông số, chỉ gửi được các cột cơ bản. {colsState}<button type="button" onClick={onRetryCols}>Thử lại</button></div>}
       <div className="qsrq-pick">
@@ -88,11 +90,12 @@ export default function RfqPickStep({ lines, target, who, isOn, setOn, view, set
         <div className="qsrq-sc">
           <table className={'qsrq-tbl pick' + (locked ? ' lock' : '')}>
             <thead><tr><th className="ck" aria-label="Chọn" />{heads.map(c => <Fragment key={c.key}><th className={clsOf(c)}>{c.label}</th>
-              {c.key === NAME && <th className="to" title="Chỉ bạn thấy cột này, nhà cung cấp không thấy">Gửi cho</th>}</Fragment>)}</tr></thead>
+              {c.key === NAME && <th className="to" title="Chỉ bạn thấy cột này, nhà cung cấp không thấy">Gửi cho</th>}</Fragment>)}
+              {price && <><th className="r sl">Đơn giá</th><th className="r sl">Thành tiền</th></>}</tr></thead>
             <tbody>
               {seen.map(g => [
-                <tr key={'g' + g.name} className="grp"><td colSpan={heads.length + 2}><span>{g.name}<small>{g.list.filter(mark).length} / {g.list.length} dòng</small></span></td></tr>,
-              ].concat(g.list.map(l => <Row key={l.lineId} line={l} on={!locked && isOn(l)} to={who[l.lineId] || ''} locked={locked} heads={heads} val={values.get(l.lineId)} setOn={put} />)))}
+                <tr key={'g' + g.name} className="grp"><td colSpan={heads.length + (price ? 4 : 2)}><span>{g.name}<small>{g.list.filter(mark).length} / {g.list.length} dòng</small></span></td></tr>,
+              ].concat(g.list.map(l => <Row key={l.lineId} line={l} on={!locked && isOn(l)} to={who[l.lineId] || ''} locked={locked} heads={heads} price={price} val={values.get(l.lineId)} setOn={put} />)))}
             </tbody>
           </table>
           {nNoQty > 0 && <div className="qsrq-none">{nNoQty} dòng chưa có số lượng nên không gửi được. Nhập số lượng ở tab Bóc tách nếu cần báo giá các dòng này.</div>}
@@ -104,13 +107,14 @@ export default function RfqPickStep({ lines, target, who, isOn, setOn, view, set
 }
 
 /* 1 dòng của bảng. to = chữ cột Gửi cho (chuỗi). memo: bật / tắt 1 dòng không vẽ lại các dòng khác */
-const Row = memo(function Row({ line, on, to, locked, heads, val, setOn }) {
-  const no = noQty(line), off = no || locked
+const Row = memo(function Row({ line, on, to, locked, heads, price, val, setOn }) {
+  const no = noQty(line), off = no || locked, gia = price ? priceOf(line, price) : null
   return (
     <tr className={on || (locked && to) ? '' : 'off'} title={no ? 'Dòng chưa có số lượng, nhập ở tab Bóc tách rồi gửi' : locked ? 'Bấm một nhà cung cấp ở cột trái trước' : undefined} onClick={() => { if (!off) setOn([line], !on) }}>
       <td className="ck" onClick={e => e.stopPropagation()}><Tick on={on} off={off} label={'Chọn ' + (line.ten || val.productCode || 'dòng chưa có tên')} onChange={v => setOn([line], v)} /></td>
       {heads.map(c => <Fragment key={c.key}><td className={clsOf(c)}><Cell col={c.key} line={line} val={val} /></td>
         {c.key === NAME && <td className="to"><span className="qsrq-kt" title={to || undefined}>{to || '—'}</span></td>}</Fragment>)}
+      {price && <><td className="r">{gia == null ? '—' : money(gia)}</td><td className="r">{gia == null ? '—' : money(Math.round((Number(line.soLuong) || 0) * gia))}</td></>}
     </tr>
   )
 })

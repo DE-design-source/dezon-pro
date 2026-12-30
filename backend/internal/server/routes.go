@@ -219,7 +219,7 @@ func (s *Server) modules() []Module {
 	// Gửi yêu cầu báo giá cho nhà cung cấp (N73): dòng bóc tách đã cắt theo quyền người gửi (Lines), chỉ dự án của công ty mình (Own, Projects, Shared);
 	// nhà cung cấp trả lời bằng tài khoản công ty loại ncc (CompanyTypes)
 	quoteReqSvc := quoterequests.New(quoterequests.Deps{DB: d.DB, Access: accessSvc, CompanyTypes: accessSvc, Lines: takeoffSvc, Own: projSvc, Projects: projSvc,
-		Products: matSvc.CachedViewer(), Scope: takeoffSvc, Visible: projSvc, Shared: projSvc, Notifier: notifSvc, Auditor: usersSvc})
+		Products: matSvc.CachedViewer(), Scope: takeoffSvc, Visible: projSvc, Shared: projSvc, Notifier: notifSvc, Notices: notifSvc, Auditor: usersSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})

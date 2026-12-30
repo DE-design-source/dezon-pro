@@ -19,10 +19,10 @@ const (
 	// supplierReqCols: cột bên nhận cần, không có mã dự án và lô gửi.
 	supplierReqCols = "id,cong_ty_id,ten_du_an,ncc_id,ten_ncc,loi_nhan,han,trang_thai,dong_boi,ly_do,nguoi_tao,ten_nguoi_tao,ngay_tao,xem_luc," +
 		"bao_gia_luc,vat_pct,giao_hang,hieu_luc,ghi_chu_ncc,tam_tinh,phien_ban,cot_gui"
-	itemCols         = "id,yeu_cau_id,thu_tu,dong_id,hang_muc,ma_sp,ten_sp,thuong_hieu,mo_ta,kich_thuoc,hinh_anh,dvt,so_luong,loai,tang,phong,ma_so_ban_ve,thong_so,don_gia,ghi_chu_ncc"
-	supplierItemCols = "id,yeu_cau_id,thu_tu,ma_sp,ten_sp,thuong_hieu,mo_ta,kich_thuoc,hinh_anh,dvt,so_luong,loai,tang,phong,ma_so_ban_ve,thong_so,don_gia,ghi_chu_ncc"
-	senderCountCols  = "id,yeu_cau_id,don_gia,dong_id,hang_muc,ma_sp,ten_sp,dvt"
-	countCols        = "id,yeu_cau_id,don_gia"
+	itemCols         = "id,yeu_cau_id,thu_tu,dong_id,hang_muc,ma_sp,ten_sp,thuong_hieu,mo_ta,kich_thuoc,hinh_anh,dvt,so_luong,loai,tang,phong,ma_so_ban_ve,thong_so,don_gia,ghi_chu_ncc,gia_gui,ncc_them,so_luong_ncc,khong_bao_gia"
+	supplierItemCols = "id,yeu_cau_id,thu_tu,hang_muc,ma_sp,ten_sp,thuong_hieu,mo_ta,kich_thuoc,hinh_anh,dvt,so_luong,loai,tang,phong,ma_so_ban_ve,thong_so,don_gia,ghi_chu_ncc,gia_gui,ncc_them,so_luong_ncc,khong_bao_gia"
+	senderCountCols  = "id,yeu_cau_id,don_gia,dong_id,hang_muc,ma_sp,ten_sp,dvt,thuong_hieu,ncc_them,khong_bao_gia"
+	countCols        = "id,yeu_cau_id,don_gia,khong_bao_gia"
 
 	newestFirst = "ngay_tao.desc,id.desc"
 	itemOrder   = "yeu_cau_id.asc,thu_tu.asc,id.asc"
@@ -162,6 +162,34 @@ func (r *pgRepo) SupplierUpdateItem(ctx context.Context, ncc, reqID string, item
 	}
 	// NoScope: như SupplierItems; yêu cầu reqID đã khoá theo ncc_id của phiên, dòng phải thuộc đúng yêu cầu đó
 	_, err := r.db.Update(ctx, tblItem, database.Eq("id", itemID)+"&"+database.Eq("yeu_cau_id", reqID), patch, database.Opt{NoScope: true})
+	return err
+}
+
+func (r *pgRepo) SupplierInsertItems(ctx context.Context, ncc, reqID string, rows []*omap.Map) error {
+	own, err := r.SupplierRequest(ctx, ncc, reqID, false)
+	if err != nil {
+		return err
+	}
+	if own == nil {
+		return errNotFound
+	}
+	for _, x := range rows {
+		x.Set("yeu_cau_id", own.Val("id"))
+	}
+	// NoScope: như SupplierItems; dòng mới gắn vào yêu cầu vừa đọc theo ncc_id của phiên
+	_, err = r.db.Insert(ctx, tblItem, rows, database.Opt{NoScope: true})
+	return err
+}
+
+func (r *pgRepo) SupplierRemoveItems(ctx context.Context, ncc, reqID string, itemIDs []any) error {
+	if ncc == "" {
+		return errNoSupplier
+	}
+	if len(itemIDs) == 0 {
+		return nil
+	}
+	// NoScope: như SupplierUpdateItem; chỉ dòng do nhà cung cấp thêm
+	_, err := r.db.Remove(ctx, tblItem, inList("id", strs(itemIDs))+"&"+database.Eq("yeu_cau_id", reqID)+"&ncc_them=eq.true", database.Opt{NoScope: true})
 	return err
 }
 

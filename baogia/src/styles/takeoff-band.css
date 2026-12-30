@@ -1,0 +1,108 @@
+/* Bảng báo giá (QuoteDetail.jsx): bố cục trang, băng navy và các bảng nhỏ mở từ băng. Băng dùng lại .qs-pc-* / .qs-bd-* của băng dự án Bóc tách
+   (project.css, QS.css); ở đây chỉ có phần riêng của nhà cung cấp */
+.bgn-page .bgt-wrap{flex:1 1 0; min-height:0; gap:12px;}
+.bgt-body{flex:1 1 0; min-height:0; display:flex; gap:12px;}
+/* fieldset chỉ để khoá mọi ô khi đang gửi, không tham gia bố cục */
+.bgt-fs{display:contents;}
+
+.bgt-band .qs-pc-main.has-node .qs-pc-top{flex:1 1 auto; min-width:0;}
+.bgt-band .bgt-pick{flex:1 1 auto; min-width:120px;}
+.bgt-band .bgt-pick .qs-pc-ss{width:100%;}
+@media (min-width:1101px){
+  .bgt-band .qs-pc-main:not([style]) .bgt-pick .qs-pc-ss{width:clamp(220px, calc(var(--pc-ss-ch, 0) * 1.1ch + 64px), 440px);}
+}
+.qs-pc.bgt-band[data-fit="1"]{gap:12px;}
+.qs-pc[data-fit]:not([data-fit="0"]) .bgt-pick{flex:0 1 261px;}
+.qs-pc:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) .bgt-pick{flex-basis:170px;}
+.bgt-band .bgt-pick .qsc-ss-pop{width:max(100%, 480px); max-width:calc(90vw / var(--qs-vz, .75));}
+.bgt-st{flex:none;}
+.bgt-st.wait{border-color:#fcd38a; color:#fcd38a;}
+.bgt-st.ok{border-color:#7be3a4; color:#7be3a4;}
+.bgt-st.no{border-color:#fca5a5; color:#fca5a5;}
+.bgt-ib{position:relative; flex:none; display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid rgba(255,255,255,.2); border-radius:8px; background:rgba(255,255,255,.08); color:#cfe0f3; cursor:pointer;}
+.bgt-ib:hover, .bgt-ib.on{border-color:rgba(255,255,255,.55); background:rgba(255,255,255,.14); color:#fff;}
+.bgt-ib.warn{color:#fcd38a;}
+.bgt-band .dot{position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#fcd38a;}
+.bgt-acts{flex:none; display:flex; align-items:center; gap:8px;}
+.bgt-btn{position:relative; flex:none; height:32px; display:inline-flex; align-items:center; gap:6px; padding:0 12px; border:1px solid rgba(255,255,255,.25); border-radius:8px; background:rgba(255,255,255,.08); color:#fff; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer;}
+.bgt-btn:hover, .bgt-btn.on{border-color:rgba(255,255,255,.55); background:rgba(255,255,255,.14);}
+.bgt-btn.bad{border-color:#fca5a5; color:#fca5a5;}
+.bgt-btn.main{border-color:#fff; background:#fff; color:var(--dash-navy);}
+.bgt-btn.main:hover{background:rgba(255,255,255,.9);}
+.bgt-btn:disabled{opacity:.55; cursor:not-allowed;}
+.bgt-band :is(.bgt-ib, .bgt-btn, .qs-pc-fold, .qs-bd-bar-toggle, .qs-bd-icon-btn, .qs-bd-category, .qs-bd-cols-label, .qs-bd-seg button):focus-visible{outline:2px solid #fff; outline-offset:1px;}
+.bgt-band .qs-bd-vathm.bad .qs-bd-vatin{border-color:#fca5a5; color:#fca5a5;}
+.bgt-band .qs-bd-vatin{text-align:right;}
+.bgt-band .qs-bd-vatin::placeholder{color:rgba(255,255,255,.75);}
+/* Nút Điều khoản gọn trước tiên (mức 1) để Bảng tính / Bảng thường / Cột hiển thị giữ chữ lâu nhất, như băng Bóc tách */
+.qs-pc[data-fit]:not([data-fit="0"]) .bgt-btn:not(.main) .t{display:none;}
+.qs-pc[data-fit]:not([data-fit="0"]) .bgt-btn{padding:0 9px;}
+/* Băng thu gọn: một hàng thấp, vẫn đủ Lưu / Gửi */
+.qs-bd-bar.bgt-band{height:36px;}
+.bgt-band.qs-pc-folded .sp{flex:1 1 auto;}
+.bgt-band.qs-pc-folded .bgt-pick{flex:0 1 360px;}
+.bgt-band.qs-pc-folded :is(.bgt-ib, .bgt-btn){height:24px; border-radius:6px; font-size:11.5px;}
+.bgt-band.qs-pc-folded .bgt-ib{width:24px;}
+.bgt-ft{flex:none; color:#a9c2dd; font-size:11.5px;}
+.bgt-ft b{margin-left:4px; color:#fff; font-weight:700; font-variant-numeric:tabular-nums;}
+
+/* Bảng nhỏ mở từ băng */
+.qsc-pop.bgt-bp{max-width:calc(94vw / var(--qs-vz, .75)); max-height:calc(76vh / var(--qs-vz, .75)); padding:0 14px 14px;}
+.bgt-bp-h{align-items:center; margin-bottom:10px; padding:12px 0 10px;}
+/* Chọn hạng mục: cây như ô Hạng mục của Bóc tách, danh sách cao tới gần đáy màn hình */
+.qsc-pop.bgt-bp.bgt-tree{max-height:calc((100vh - 140px) / var(--qs-vz, .75)); display:flex; flex-direction:column; overflow:hidden;}
+.bgt-tree-l{position:relative; flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:1px;}
+.bgt-tree-l button{flex:none; display:flex; align-items:center; gap:10px; min-height:30px; padding:4px 10px; border:0; border-radius:8px; background:none; color:var(--text); font-size:12.5px; font-weight:500; text-align:left; cursor:pointer;}
+.bgt-tree-l button.l1{font-size:13px; font-weight:700;}
+.bgt-tree-l button.l2{padding-left:22px;}
+.bgt-tree-l button.l3{padding-left:36px;}
+.bgt-tree-l button.l4{padding-left:40px; font-size:12px;}
+.bgt-tree-l button.l4 .rd{margin-left:10px;}
+.bgt-tree-l button:hover{background:var(--surface-alt);}
+.bgt-tree-l button.on{background:var(--dash-accent-tint);}
+.bgt-tree-l .rd{flex:none; width:12px; height:12px; border:1.5px solid var(--border); border-radius:50%;}
+.bgt-tree-l .on .rd{border:4px solid var(--dash-accent);}
+.bgt-tree-l .t{flex:1 1 auto; min-width:0; overflow-wrap:anywhere;}
+.bgt-tree-l .n{flex:none; color:var(--text-muted); font-size:11.5px; font-weight:500;}
+.bgt-tree-l .n.has{color:var(--dash-accent); font-weight:700;}
+.bgt-tree-add{flex:none; display:flex; align-items:center; justify-content:center; gap:6px; height:32px; margin-top:8px; border:1px dashed var(--border); border-radius:8px; background:none; color:var(--dash-accent); font-size:12.5px; font-weight:600; cursor:pointer;}
+.bgt-tree-add:hover{background:var(--dash-accent-tint);}
+.bgt-bp-f{display:flex; justify-content:flex-end; margin-top:12px;}
+.bgt-bp :is(button, input, textarea):focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.bgt-cp + .bgt-cp{margin-top:14px;}
+.bgt-cp .h{display:block; margin-bottom:8px; color:var(--text-muted); font-size:12px; font-weight:500;}
+.bgt-cp .l{display:flex; flex-wrap:wrap; gap:6px;}
+.bgt-cp .l button{display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 11px; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--text-muted); font-size:12px; font-weight:600; cursor:pointer;}
+.bgt-cp .l button:hover{border-color:var(--dash-accent-border);}
+.bgt-cp .l button.on{border-color:var(--dash-accent); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.bgt-cp .l button:disabled{opacity:.55; cursor:not-allowed;}
+.bgt-np{display:flex; flex-direction:column; gap:8px;}
+.bgt-np .bgn-note{align-items:flex-start;}
+.bgt-np .bgn-note span{min-width:0; white-space:pre-wrap; overflow-wrap:anywhere;}
+.bgt-np .bgn-note b{display:block; color:var(--text);}
+.bgt-tg{display:grid; grid-template-columns:120px minmax(0, 1fr); gap:12px;}
+.bgt-tf{display:flex; flex-direction:column; gap:6px; margin-bottom:12px; font-size:12px; font-weight:500; color:var(--text);}
+.bgt-tf :is(input, textarea){width:100%; min-width:0; height:34px; padding:0 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px; outline:none;}
+.bgt-tf textarea{height:auto; padding:8px 10px; resize:vertical;}
+.bgt-tf :is(input, textarea):focus{border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
+.bgt-tf :is(input, textarea)[readonly]{background:var(--surface-alt);}
+.bgt-tf input[aria-invalid="true"]{border-color:var(--danger);}
+.bgt-tf .dp-trigger{height:34px; font-weight:400;}
+/* Màn hẹp: băng xuống hàng, danh mục và bảng xếp chồng, trang cuộn */
+@media (max-width:1100px){
+  .bgn-page .bgt-wrap{flex:1 0 auto;}
+  .bgt-body{flex:none; flex-direction:column;}
+  .bgt-main:not(.full){flex:none; height:640px;}
+  .qs-pc.bgt-band{flex-wrap:wrap; gap:10px; padding-right:42px;}
+  .qs-pc.bgt-band .qs-pc-main.has-node, .qs-pc.bgt-band .qs-pc-main.has-node ~ :is(.qs-pc-node, .qs-pc-money){flex:1 1 100%; width:100%;}
+  .qs-pc.bgt-band[data-fit] .bgt-pick{flex:1 1 0; min-width:0; max-width:440px;}
+  .bgt-band .qs-bd-node{flex-wrap:wrap;}
+  .bgt-band .qs-pc-totals .qs-bd-totals, .bgt-band .qs-pc-kpi{min-width:0;}
+  .qs-pc.bgt-band .qs-pc-fold{top:22px; transform:none;}
+  .bgt-acts{margin-left:auto;}
+}
+@media (max-width:600px){
+  .bgt-band .qs-bd-seg-t{display:none;}
+  .qs-pc.bgt-band .qs-pc-money, .bgt-band .qs-pc-totals .qs-bd-totals{flex-wrap:wrap; height:auto;}
+  .bgt-band .qs-bd-totals .qs-bd-tg{flex:1 1 auto; min-width:max-content;}
+}

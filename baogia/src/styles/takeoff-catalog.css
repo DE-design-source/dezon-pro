@@ -1,0 +1,41 @@
+/* Cột danh mục của Bảng báo giá (quote/takeoff/QuoteCatalogPane): khung, thẻ, bộ lọc dùng class qs-bd- / qs-bdc- của QS.css và catalog.css,
+   ở đây chỉ có phần riêng. */
+.bgt-cat .qs-bd-product.bgt-cat-card, .bgt-cat .bgt-cat-kid{cursor:default;}
+.bgt-cat-card .qs-bd-product-price{display:block;}
+.bgt-cat .bgt-cat-noprice{color:var(--text-muted); font-weight:500;}
+.bgt-cat :is(button, a):focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.bgt-cat .qs-bd-pill-btn:disabled{opacity:.55; cursor:default;}
+
+/* Số dòng đã thêm: chấm số ở góc nút + */
+.bgt-cat-add{position:relative;}
+.bgt-cat-add i{position:absolute; top:-12px; right:-12px; min-width:10px; height:16px; padding:0 3px; border:1px solid var(--surface); border-radius:99px; box-sizing:content-box; background:var(--success); color:#fff; font-size:9px; font-style:normal; font-weight:700; line-height:16px; text-align:center;}
+.qs-bdc-ccr-add.bgt-cat-add i{right:-8px;}
+html[data-theme="dark"] .bgt-cat-add i{color:var(--dash-navy);}
+
+.bgt-cat .bgt-cat-qx{display:flex; align-items:center; justify-content:center;}
+.bgt-cat .bgt-cat-qx svg{position:static; transform:none;}
+.bgt-cat-acts{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:14px;}
+.bgt-cat-acts a.qsc-btn{text-decoration:none;}
+.bgt-cat .qsc-state{padding:36px 16px;}
+.bgt-cat-end{padding:14px; color:var(--text-muted); font-size:12px; text-align:center;}
+.bgt-cat .qs-bd-pop-filters .bgt-cat-chips{padding:12px 0; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr));}
+
+.bgt-cat-spin svg{animation:bgtCatSpin 1s linear infinite;}
+@keyframes bgtCatSpin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){ .bgt-cat-spin svg{animation:none;} }
+
+/* Thu gọn: dải hẹp, bấm vào đâu cũng mở lại */
+.bgt-cat.gon{width:44px;}
+.bgt-cat-rail{flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; gap:12px; padding:14px 0; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text-muted); font-family:inherit; cursor:pointer;}
+.bgt-cat-rail:hover{background:var(--dash-soft); color:var(--dash-accent);}
+.bgt-cat-rail span{writing-mode:vertical-rl; font-size:13px; font-weight:600;}
+
+@media (max-width:1100px){
+  /* Một cột: danh mục nằm trên bảng, bộ lọc phủ lên chính cột này */
+  .bgt-cat.qs-bd-catalog{width:100%; height:420px; margin-right:0;}
+  .bgt-cat.gon{height:auto;}
+  .bgt-cat .qs-bd-pop{left:0; width:100%;}
+  .bgt-cat-rail{flex-direction:row; padding:10px 14px;}
+  .bgt-cat-rail span{writing-mode:horizontal-tb;}
+}
+.bgt-cat [draggable="true"]{cursor:grab;}

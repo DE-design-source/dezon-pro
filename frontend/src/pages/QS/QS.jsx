@@ -13,6 +13,7 @@ import CostTab from './components/CostTab'
 import QuoteTab from './components/QuoteTab'
 import PurchaseTab from './components/PurchaseTab'
 import QuoteRequestTab from './components/rfq/QuoteRequestTab'
+import RfqTabBadge from './components/rfq/RfqTabBadge'
 import { nccSession_ } from './components/products/list/spActions'
 import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import ImportTab from './components/importer/ImportTab'
@@ -273,7 +274,7 @@ function QsRoot() {
         <div className="qs-tabs-row">
           {me && TABS.filter(t => can(t.key) && tabHidden.indexOf(t.key) < 0).map(t => (
             <button key={t.key} className={`qs-tab${tab === t.key ? ' active' : ''}`} title={t.label} onClick={() => showTab(t.key)}>
-              <Icon name={t.icon} size={18} className="qs-tab-ic" /><span className="qs-tab-t">{t.label}</span>
+              <Icon name={t.icon} size={18} className="qs-tab-ic" /><span className="qs-tab-t">{t.label}</span>{ready && t.key === 'guibaogia' && <RfqTabBadge />}
             </button>
           ))}
         </div>

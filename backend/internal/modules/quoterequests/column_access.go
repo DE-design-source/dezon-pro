@@ -123,7 +123,7 @@ func blankItem(it *omap.Map, blank []string) *omap.Map {
 		}
 	}
 	if slices.Contains(blank, "soLuong") {
-		out.Set("so_luong", nil)
+		out.Set("so_luong", nil).Set("so_luong_ncc", nil)
 	}
 	if specsBlank(blank) {
 		out.Set("thong_so", omap.New())

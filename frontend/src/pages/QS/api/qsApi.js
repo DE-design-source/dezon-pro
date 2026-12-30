@@ -109,9 +109,11 @@ export const paintColors = (brand, signal) => get(PAINT_COLORS_PATH, { brand }, 
    version lệch (người khác vừa đổi) hoặc trạng thái không đổi được -> 409 */
 export const listQuoteRequests = signal => get('/quote-requests', null, signal)
 export const listQuoteSuppliers = signal => get('/quote-requests/suppliers', null, signal)
-export const listQuoteColumns = signal => get('/quote-requests/columns', null, signal)   // {columns: [{key, label, group}]}: cột gửi được, group '' = cơ bản
-export const sendQuoteRequests = (d, signal) => post('/quote-requests', d || {}, signal)   // {projectCode, groups: [{supplierId, lineIds, message?: lời nhắn riêng, có thì thay message chung}] (dạng cũ: lineIds + supplierIds, không gửi kèm groups), message, deadline, columns?: [khoá của listQuoteColumns, tối đa 40], thiếu = các cột bật sẵn}
+export const listQuoteColumns = signal => get('/quote-requests/columns', null, signal)   // {columns: [{key, label, group}]}: cột gửi được, group '' = cơ bản; prices: [{key, label}]: loại giá được gửi kèm
+export const sendQuoteRequests = (d, signal) => post('/quote-requests', d || {}, signal)   // {projectCode, groups: [{supplierId, lineIds, message?: lời nhắn riêng, có thì thay message chung}] (dạng cũ: lineIds + supplierIds, không gửi kèm groups), message, deadline, columns?: [khoá của listQuoteColumns, tối đa 40], thiếu = các cột bật sẵn, priceKind?: loại giá gửi kèm (prices), thiếu = không gửi giá}
 export const getQuoteRequest = (id, signal) => get('/quote-requests/' + enc(id), null, signal)
+export const unreadQuoteRequests = signal => get('/quote-requests/unread', null, signal)   // {ids}: yêu cầu có báo giá mới mình chưa mở xem
+export const viewQuoteRequest = id => post('/quote-requests/' + enc(id) + '/view', {})
 export const patchQuoteRequest = (id, d, signal) => patch('/quote-requests/' + enc(id), d || {}, signal)   // {version, status?, reason?, deadline?, message?}
 export const deleteQuoteRequest = (id, version, signal) => del('/quote-requests/' + enc(id) + '?version=' + enc(version), signal)
 

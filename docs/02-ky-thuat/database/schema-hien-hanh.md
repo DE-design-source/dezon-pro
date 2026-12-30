@@ -140,6 +140,9 @@
 > yêu cầu báo giá gửi cho công ty nhà cung cấp và đơn giá họ báo lại. Mục 3 viết theo file migration, chưa đối chiếu với catalog của database đã chạy 0125.
 > Cập nhật 2026-12-29 (0126, N73): `quote_requests.sent_columns` (`cot_gui`, cột bên gửi cho nhà cung cấp thấy) và `quote_request_items.product_type` (`loai`), `floor` (`tang`),
 > `room` (`phong`), `drawing_code` (`ma_so_ban_ve`), `specs` (`thong_so`, jsonb, thông số sản phẩm đã chọn gửi). Mục 3 viết theo file migration, chưa đối chiếu với catalog.
+> Cập nhật 2026-12-29 (0127, N73): `quote_requests.sent_price_kind` (`loai_gia_gui`) và `quote_request_items.sent_price_vnd` (`gia_gui`): giá bên gửi chọn gửi kèm.
+> Cập nhật 2026-12-29 (0128, N73): `quote_request_items.is_added` (`ncc_them`), `supplier_quantity` (`so_luong_ncc`), `is_excluded` (`khong_bao_gia`): nhà cung cấp thêm dòng,
+> đổi số lượng, không báo giá một dòng; `line_id` cho phép trống, chỉ ở dòng nhà cung cấp thêm.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -1017,6 +1020,8 @@ Yêu cầu báo giá gửi cho nhà cung cấp (migration 0125, N73, module `quo
 
 Dòng hàng của yêu cầu báo giá: bản chụp dòng bóc tách lúc gửi (luôn đủ cột cơ bản, nhà cung cấp chỉ nhận cột trong `quote_requests.sent_columns`; `specs` chỉ có cột thông số đã chọn) + đơn giá, ghi chú của nhà cung cấp. Bảng con, công ty lấy qua `quote_requests`. `line_id` là tham chiếu mềm, không trả cho nhà cung cấp.
 
+- CHECK `ck_quote_request_items_line_id`: `CHECK (is_added = (line_id is null))`
+- CHECK `ck_quote_request_items_supplier_quantity`: `CHECK (supplier_quantity is null or (supplier_quantity > 0 and not is_added))`
 - CHECK `ck_quote_request_items_specs`: `CHECK (jsonb_typeof(specs) = 'object')`
 - CHECK `ck_quote_request_items_unit_price_vnd`: `CHECK (unit_price_vnd >= 0)`
 - FK `fk_quote_request_items_quote_request_id`: `FOREIGN KEY (quote_request_id) REFERENCES quote_requests (id) ON DELETE CASCADE`
@@ -1028,7 +1033,7 @@ Dòng hàng của yêu cầu báo giá: bản chụp dòng bóc tách lúc gửi
 | `id` | bigint | không | generated always as identity |
 | `quote_request_id` | bigint | không |  |
 | `sort_no` | integer | không |  |
-| `line_id` | bigint | không |  |
+| `line_id` | bigint | có |  |
 | `category_code` | text | không | ''::text |
 | `product_code` | text | không | ''::text |
 | `product_name` | text | không | ''::text |
@@ -1045,6 +1050,10 @@ Dòng hàng của yêu cầu báo giá: bản chụp dòng bóc tách lúc gửi
 | `room` | text | không | ''::text |
 | `drawing_code` | text | không | ''::text |
 | `specs` | jsonb | không | '{}'::jsonb |
+| `sent_price_vnd` | numeric(18,0) | có |  |
+| `is_added` | boolean | không | false |
+| `supplier_quantity` | numeric | có |  |
+| `is_excluded` | boolean | không | false |
 
 ### `quotation_lines` (`db_bao_gia`)
 

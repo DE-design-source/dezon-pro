@@ -3,13 +3,15 @@ import DatePicker from '../../../../components/ui/DatePicker'
 import Icon from '../../../../components/ui/Icon'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
-import { fmtDate, money, ptQty } from '../../lib/format.js'
+import { fmtDate, money } from '../../lib/format.js'
+import { refreshNotifCount, useQsStore } from '../../state/store'
 import { fmtDateTime_ } from '../admin/adminUtil'
 import { MrootPortal } from '../common/Mroot'
 import ProductThumb from '../common/ProductThumb'
 import StatusView from '../common/StatusView'
 import { qsConfirm, qsToast } from '../common/dialogs'
 import RfqCompare from './RfqCompare'
+import { addedLast, askedQty, diffText, isAdded, isExcluded, missingOf, priceOf, qty, qtyChanged } from './rfqAnswer'
 import { MSG_MAX, SEND_COLS, SEND_COLS_DEF, bySupplier, canDelete as canDel_, colOf, errMsg, firstImg, movesOf, todayIso, vnd } from './rfqModel'
 import { useDlgClose } from './useDlgClose'
 
@@ -34,14 +36,16 @@ function rebase(ed, r) {
 }
 
 /* Các cột bên gửi đã chọn, đúng thứ tự gửi: cột thông số của danh mục (specColumns, nhãn máy chủ) đứng sau Thông số thiết kế.
-   Yêu cầu cũ không có columns: theo các cột bật sẵn */
-function sentCols(d) {
-  const sent = d.columns || SEND_COLS_DEF
+   Yêu cầu cũ không có columns: theo các cột bật sẵn. more = cột cơ bản hiện thêm */
+function sentCols(d, more = []) {
+  const sent = (d.columns || SEND_COLS_DEF).concat(more)
   const at = SEND_COLS.findIndex(c => c[0] === 'dimensions') + 1
   const base = list => list.filter(c => sent.indexOf(c[0]) >= 0).map(c => ({ key: c[0], label: c[1], get: x => x[c[0]] }))
   const specs = (d.specColumns || []).map(c => ({ key: c.key, label: c.label, spec: true, get: x => (x.specs || {})[c.key] }))
   return [...base(SEND_COLS.slice(0, at)), ...specs, ...base(SEND_COLS.slice(at))]
 }
+/* Cột bên gửi không chọn nhưng dòng nhà cung cấp thêm có ghi: phải hiện, nếu không bên gửi không biết họ ghi gì */
+const addedCols = items => SEND_COLS.map(c => c[0]).filter(k => items.some(x => isAdded(x) && x[k]))
 /* Tên cột nhà cung cấp thấy: Sản phẩm (sau Mã SP) và Số lượng (cuối) luôn gửi */
 function sentNames(all) {
   const names = inSp => all.filter(c => (IN_SP.indexOf(c.key) >= 0) === inSp).map(c => c.label)
@@ -73,6 +77,11 @@ export default function RfqDetailDialog({ id, rows, canPrice, canEdit, canDelete
     api.getQuoteRequest(id, ac.signal).then(r => { if (!ac.signal.aborted) { setD(r); setEd(x => rebase(x, r)) } }, e => { if (!isAbort(e) && !ac.signal.aborted) setErr(e) })
     return () => ac.abort()
   }, [id, ver, again])
+
+  /* Báo giá mới đã hiện ra: đánh dấu đã xem, số trên tab và trên chuông giảm theo */
+  const moi = useQsStore(s => s.rfqUnread.indexOf(String(id)) >= 0)
+  const loaded = !!d && String(d.id) === String(id)
+  useEffect(() => { if (moi && loaded) api.viewQuoteRequest(id).then(refreshNotifCount, () => {}) }, [id, moi, loaded])
 
   const dirty = () => INFO.some(([k]) => changed(ed, k))
   const drop = { title: 'Bỏ phần đang sửa?', note: 'Hạn trả lời và lời nhắn vừa sửa chưa được lưu.' }
@@ -119,12 +128,14 @@ export default function RfqDetailDialog({ id, rows, canPrice, canEdit, canDelete
   const batch = d ? rows.filter(x => x.batchId === d.batchId) : []
   const canCompare = canPrice && batch.length > 1
   const moves = d && canEdit ? movesOf(d) : []
-  const items = (d && d.items) || []
-  const priced = items.filter(x => x.unitPrice != null).length
-  const all = d ? sentCols(d) : []
+  const items = addedLast((d && d.items) || [])
+  const missing = missingOf(items)
+  const diff = d && d.quotedAt ? diffText(items) : ''
+  const all = d ? sentCols(d, addedCols(items)) : []
   const shown = key => all.some(c => c.key === key)
+  const gia = !!(d && d.sentPriceLabel)   // đã gửi kèm giá và người xem được xem loại giá đó
   const cols = all.filter(c => IN_SP.indexOf(c.key) < 0)
-  const names = sentNames(all), rest = names.length - NAMES_MAX
+  const names = d ? sentNames(sentCols(d)) : [], rest = names.length - NAMES_MAX
   const open = d && (d.status === 'sent' || d.status === 'quoted')
   return (
     <MrootPortal>
@@ -154,6 +165,7 @@ export default function RfqDetailDialog({ id, rows, canPrice, canEdit, canDelete
                   {!ed && <Row k="Hạn trả lời" v={d.deadline ? fmtDate(d.deadline) : 'Không đặt hạn'} />}
                   {!ed && <Row k="Lời nhắn" v={d.message} pre />}
                   <Row k="Cột nhà cung cấp thấy" title={names.join(', ')} v={rest > 1 ? names.slice(0, NAMES_MAX).join(', ') + ' và ' + rest + ' cột khác' : names.join(', ')} />
+                  {gia && <Row k="Giá gửi kèm" v={d.sentPriceLabel} />}
                   {d.status === 'rejected' && <Row k={bySupplier(d) ? 'Nhà cung cấp từ chối' : 'Bên mình đóng'} v={d.closeReason || 'Không ghi lý do'} pre />}
                 </dl>
                 {ed ? (
@@ -181,28 +193,30 @@ export default function RfqDetailDialog({ id, rows, canPrice, canEdit, canDelete
                     <button type="button" className={tab === 'cmp' ? 'on' : ''} aria-pressed={tab === 'cmp'} onClick={() => setTab('cmp')}>So sánh cùng lần gửi</button>
                   </div>
                 )}
+                {diff && !(canCompare && tab === 'cmp') && <div className="qsrq-diff"><Icon name="edit" size={14} />Nhà cung cấp {diff}. Bóc tách không đổi theo.</div>}
                 {canCompare && tab === 'cmp' ? <RfqCompare list={batch} current={d.id} onOpen={openOther} onStale={onStale} /> : (
                   <div className="qsrq-sc">
                     <table className="qsrq-tbl wide">
-                      <thead><tr><th className="stt">STT</th><th className="sp">Sản phẩm</th>{cols.map(c => <th key={c.key} className={c.key === 'unit' ? 'c' : undefined}>{c.label}</th>)}<th className="r">Số lượng</th>
+                      <thead><tr><th className="stt">STT</th><th className="sp">Sản phẩm</th>{cols.map(c => <th key={c.key} className={c.key === 'unit' ? 'c' : undefined}>{c.label}</th>)}<th className="r">Số lượng</th>{gia && <th className="r">Giá gửi kèm</th>}
                         {canPrice && <><th className="r">Đơn giá</th><th className="r">Thành tiền</th><th>Ghi chú</th></>}</tr></thead>
                       <tbody>
                         {items.map((x, i) => (
-                          <tr key={x.id}>
+                          <tr key={x.id} className={isExcluded(x) ? 'off' : undefined}>
                             <td className="stt">{i + 1}</td>
-                            <td className="sp"><div className="qsrq-sp">{shown('image') && <ProductThumb product={{ ten: x.productName }} src={firstImg(x.image)} size={40} />}<span><b>{x.productName || '(chưa có tên)'}</b>{shown('productCode') && x.productCode && <small>{x.productCode}</small>}</span></div></td>
+                            <td className="sp"><div className="qsrq-sp">{shown('image') && <ProductThumb product={{ ten: x.productName }} src={firstImg(x.image)} size={40} />}<span><b>{x.productName || '(chưa có tên)'}</b>{shown('productCode') && x.productCode && <small>{x.productCode}</small>}
+                              {(isAdded(x) || isExcluded(x)) && <span className="qsrq-tags">{isAdded(x) && <i className="qsrq-tag sent" title="Dòng nhà cung cấp thêm, không có trong yêu cầu đã gửi">Thêm</i>}{isExcluded(x) && <i className="qsrq-tag">Không báo giá</i>}</span>}</span></div></td>
                             {cols.map(c => c.spec || LONG.indexOf(c.key) >= 0
                               ? <td key={c.key} className={c.spec ? 'md' : 'lg'} title={c.get(x) || undefined}><span className="qsrq-kt">{c.get(x) || '—'}</span></td>
                               : <td key={c.key} className={c.key === 'unit' ? 'c dv' : undefined}>{c.get(x) || '—'}</td>)}
-                            <td className="r sl">{ptQty(x.quantity)}</td>
-                            {canPrice && <><td className="r">{x.unitPrice == null ? '—' : money(x.unitPrice)}</td><td className="r nm">{x.amount == null ? '—' : money(x.amount)}</td><td>{x.supplierNote || ''}</td></>}
+                            <td className="r sl">{qty(x.quantity)}{qtyChanged(x) && <small>Yêu cầu: {qty(askedQty(x))}</small>}</td>{gia && <td className="r">{x.sentPrice == null ? '—' : money(x.sentPrice)}</td>}
+                            {canPrice && <><td className="r">{priceOf(x) == null ? '—' : money(x.unitPrice)}</td><td className="r nm">{isExcluded(x) || x.amount == null ? '—' : money(x.amount)}</td><td>{x.supplierNote || ''}</td></>}
                           </tr>
                         ))}
                       </tbody>
                       {canPrice && d.subtotal != null && (
                         <tfoot>
-                          <tr><td colSpan={cols.length + 4}><span>Cộng chưa VAT{priced < items.length ? ' (thiếu giá ' + (items.length - priced) + ' dòng)' : ''}</span></td><td className="r">{money(d.subtotal)}</td><td /></tr>
-                          <tr><td colSpan={cols.length + 4}><span>Tổng gồm VAT {Number(d.vatPct) ? Number(d.vatPct).toLocaleString('vi-VN') + '%' : '0%'}</span></td><td className="r">{vnd(d.total)}</td><td /></tr>
+                          <tr><td colSpan={cols.length + (gia ? 5 : 4)}><span>Cộng chưa VAT{missing ? ' (thiếu giá ' + missing + ' dòng)' : ''}</span></td><td className="r">{money(d.subtotal)}</td><td /></tr>
+                          <tr><td colSpan={cols.length + (gia ? 5 : 4)}><span>Tổng gồm VAT {Number(d.vatPct) ? Number(d.vatPct).toLocaleString('vi-VN') + '%' : '0%'}</span></td><td className="r">{vnd(d.total)}</td><td /></tr>
                         </tfoot>
                       )}
                     </table>

@@ -113,6 +113,45 @@ func TestSnapshotRulesOTrong(t *testing.T) {
 	}
 }
 
+// Đơn giá bán ẩn theo chủ (NoSale) phải khớp với donGia mà GetLinesFor đặt 0 trên chính dòng đó.
+func TestSnapshotRulesGiaBan(t *testing.T) {
+	ctx, a := context.Background(), scopeActor()
+	const row = `[{"id":7,"ma_du_an":"DA","nhom":"3","ma_sp":"M5","ten_sp":"Ống","so_luong":1,"gia_ban_le":100,"gia_ban":120,"don_gia":120,"thanh_tien":120}]`
+	const rowCt = `[{"id":7,"ma_du_an":"DA","nhom":"3","ma_sp":"","ten_sp":"Tủ","so_luong":1,"gia_ban_le":100,"gia_ban":120,"don_gia":120,"thanh_tien":120,"extra":{"ctId":"c1"}}]`
+	for _, c := range []struct {
+		name         string
+		rules        contracts.OwnerRules
+		row          string
+		line         *omap.Map
+		cost, noSale bool
+	}{
+		{"thương hiệu ẩn giá", nccOpen("th-a"), row, snap("7", "3", "M5", "Ống"), true, true},
+		{"thương hiệu có giá", nccOpen("th-a", "th-b"), row, snap("7", "3", "M5", "Ống"), false, false},
+		{"công tác bỏ đơn giá", fakeOwner{"dung": "ptDg:view"}, rowCt, snap("7", "3", "", "Tủ"), false, true},
+		{"công tác bỏ giá nhà thầu", fakeOwner{"dung": "ptDgnt:view"}, rowCt, snap("7", "3", "", "Tủ"), true, false},
+	} {
+		s, f := nccSvc(t, nccOpen(), c.row)
+		s.access = nccAccess{itemAccess: itemAccess{tabs: "*"}, rules: c.rules}
+		cur, err := omap.DecodeString(c.row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.ret.Set("FindLines", cur)
+		r, err := s.SnapshotRules(ctx, a, []*omap.Map{c.line})
+		if err != nil || len(r) != 1 || r[0].NoCost != c.cost || r[0].NoSale != c.noSale {
+			t.Errorf("%s: %+v %v", c.name, r, err)
+			continue
+		}
+		lines, err := s.GetLinesFor(ctx, a, "DA")
+		if err != nil || len(lines) != 1 {
+			t.Fatalf("%s: %v %v", c.name, lines, err)
+		}
+		if got := jsval.Num0(jsval.AsMap(lines[0]).Val("donGia")) == 0; got != c.noSale {
+			t.Errorf("%s: Bóc tách ẩn giá bán = %v, bản chụp = %v", c.name, got, c.noSale)
+		}
+	}
+}
+
 // Thương hiệu / người tạo: giá ẩn theo sản phẩm nguồn như dòng bóc tách; không tìm được nguồn thì hỏi dòng gốc, dòng gốc đã mất -> ẩn.
 func TestSnapshotRulesThuongHieu(t *testing.T) {
 	ctx, a := context.Background(), scopeActor()
@@ -134,6 +173,11 @@ func TestSnapshotRulesThuongHieu(t *testing.T) {
 		{"mã còn thấy giá, công tác nguồn bị ẩn giá", fakeOwner{"dung": "ptDgnt:view ptDg:view"}, snap("7", "3", "M3", "Tủ"), `[{"id":7,"ma_sp":"M3","ten_sp":"Tủ","extra":{"ctId":"c1"}}]`, true},
 		{"không rõ nguồn, dòng gốc đã xoá", nccOpen(), snap("7", "3", "ZZ", "Đèn"), "[]", true},
 		{"không rõ nguồn, dòng gốc đã đổi mã", nccOpen(), snap("7", "3", "ZZ", "Đèn"), `[{"id":7,"ma_sp":"YY","ten_sp":"Đèn"}]`, true},
+		{"nhà cung cấp thêm, mã có trong danh mục, thương hiệu ẩn giá", nccOpen("th-a"), snap("", "", "M5", "Ống"), "[]", true},
+		{"nhà cung cấp thêm, mã có trong danh mục, có giá", nccOpen("th-a", "th-b"), snap("", "", "M5", "Ống"), "[]", false},
+		{"nhà cung cấp thêm, mã lạ, thương hiệu ẩn giá", nccOpen("th-a"), snap("", "", "ZZ", "Đèn").Set("thuongHieu", "TH-B"), "[]", true},
+		{"nhà cung cấp thêm, mã lạ, thương hiệu có giá", nccOpen("th-a"), snap("", "", "ZZ", "Đèn").Set("thuongHieu", "TH-A"), "[]", false},
+		{"nhà cung cấp thêm, không mã không thương hiệu", nccOpen("th-a"), snap("", "", "", "Đèn"), "[]", true},
 	} {
 		s, f := nccSvc(t, nccOpen(), lineRow)
 		s.access = nccAccess{itemAccess: itemAccess{tabs: "*"}, rules: c.rules}

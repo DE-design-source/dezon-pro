@@ -13782,7 +13782,7 @@ CREATE TABLE public.quote_request_items (
     id bigint NOT NULL,
     quote_request_id bigint NOT NULL,
     sort_no integer NOT NULL,
-    line_id bigint NOT NULL,
+    line_id bigint,
     category_code text DEFAULT ''::text NOT NULL,
     product_code text DEFAULT ''::text NOT NULL,
     product_name text DEFAULT ''::text NOT NULL,
@@ -13799,7 +13799,14 @@ CREATE TABLE public.quote_request_items (
     room text DEFAULT ''::text NOT NULL,
     drawing_code text DEFAULT ''::text NOT NULL,
     specs jsonb DEFAULT '{}'::jsonb NOT NULL,
+    sent_price_vnd numeric(18,0),
+    is_added boolean DEFAULT false NOT NULL,
+    supplier_quantity numeric,
+    is_excluded boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_quote_request_items_line_id CHECK ((is_added = (line_id IS NULL))),
+    CONSTRAINT ck_quote_request_items_sent_price_vnd CHECK ((sent_price_vnd > (0)::numeric)),
     CONSTRAINT ck_quote_request_items_specs CHECK ((jsonb_typeof(specs) = 'object'::text)),
+    CONSTRAINT ck_quote_request_items_supplier_quantity CHECK (((supplier_quantity IS NULL) OR ((supplier_quantity > (0)::numeric) AND (NOT is_added)))),
     CONSTRAINT ck_quote_request_items_unit_price_vnd CHECK ((unit_price_vnd >= (0)::numeric))
 );
 
@@ -13836,7 +13843,7 @@ COMMENT ON COLUMN public.quote_request_items.sort_no IS 'Display order inside th
 -- Name: COLUMN quote_request_items.line_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.quote_request_items.line_id IS 'Source takeoff line (quotation_lines.id). Soft reference, never returned to the supplier.';
+COMMENT ON COLUMN public.quote_request_items.line_id IS 'Source takeoff line (quotation_lines.id). Soft reference, never returned to the supplier. NULL only for lines added by the supplier (is_added).';
 
 
 --
@@ -13899,7 +13906,7 @@ COMMENT ON COLUMN public.quote_request_items.unit IS 'Unit of measure when sent 
 -- Name: COLUMN quote_request_items.quantity; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.quote_request_items.quantity IS 'Quantity asked for (snapshot).';
+COMMENT ON COLUMN public.quote_request_items.quantity IS 'Quantity asked for (snapshot), never changed by the supplier; for lines added by the supplier (is_added): their own quantity.';
 
 
 --
@@ -13952,6 +13959,34 @@ COMMENT ON COLUMN public.quote_request_items.specs IS 'Product specs the sender 
 
 
 --
+-- Name: COLUMN quote_request_items.sent_price_vnd; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.quote_request_items.sent_price_vnd IS 'Unit price (VND) the sender attached, kept unchanged; null = none. Copied into unit_price_vnd when sent so the supplier can edit it.';
+
+
+--
+-- Name: COLUMN quote_request_items.is_added; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.quote_request_items.is_added IS 'Line added by the supplier in the quote; it has no source takeoff line and is never written back to the takeoff.';
+
+
+--
+-- Name: COLUMN quote_request_items.supplier_quantity; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.quote_request_items.supplier_quantity IS 'Quantity changed by the supplier on a line of the sender; NULL = the quantity asked for. Used for the amount when present.';
+
+
+--
+-- Name: COLUMN quote_request_items.is_excluded; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.quote_request_items.is_excluded IS 'The supplier does not quote this line: no amount, not counted.';
+
+
+--
 -- Name: quote_request_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -13996,10 +14031,12 @@ CREATE TABLE public.quote_requests (
     version integer DEFAULT 1 NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     sent_columns jsonb DEFAULT '["image", "productCode", "brand", "description", "dimensions", "unit"]'::jsonb NOT NULL,
+    sent_price_kind text DEFAULT ''::text NOT NULL,
     CONSTRAINT ck_quote_requests_closed CHECK (((status = 'rejected'::text) = (closed_by IS NOT NULL))),
     CONSTRAINT ck_quote_requests_closed_by CHECK ((closed_by = ANY (ARRAY['sender'::text, 'supplier'::text]))),
     CONSTRAINT ck_quote_requests_quoted_at CHECK (((status <> ALL (ARRAY['quoted'::text, 'chosen'::text])) OR (quoted_at IS NOT NULL))),
     CONSTRAINT ck_quote_requests_sent_columns CHECK ((jsonb_typeof(sent_columns) = 'array'::text)),
+    CONSTRAINT ck_quote_requests_sent_price_kind CHECK ((sent_price_kind = ANY (ARRAY[''::text, 'retail'::text, 'dealer'::text, 'sale'::text]))),
     CONSTRAINT ck_quote_requests_status CHECK ((status = ANY (ARRAY['sent'::text, 'quoted'::text, 'chosen'::text, 'rejected'::text]))),
     CONSTRAINT ck_quote_requests_subtotal_vnd CHECK ((subtotal_vnd >= (0)::numeric)),
     CONSTRAINT ck_quote_requests_supplier_company_id CHECK ((supplier_company_id <> company_id)),
@@ -14195,6 +14232,13 @@ COMMENT ON COLUMN public.quote_requests.updated_at IS 'Last change time.';
 --
 
 COMMENT ON COLUMN public.quote_requests.sent_columns IS 'Item columns the sender chose to show to the supplier, JSON array of keys in display order: image, productCode, brand, productType, description, dimensions, floor, room, drawingCode, unit, then sp.<column> for product specs. Product name and quantity are always shown. Other columns are blanked by the server.';
+
+
+--
+-- Name: COLUMN quote_requests.sent_price_kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.quote_requests.sent_price_kind IS 'Which project price the sender attached: retail, dealer or sale; empty = no price sent. Never shown to the supplier.';
 
 
 --

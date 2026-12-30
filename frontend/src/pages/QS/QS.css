@@ -72,6 +72,9 @@ html[data-theme="dark"][data-accent="teal"] .qs-page{--primary:#3FC2B6; --primar
 .qs-hdr-icon{width:40px; height:40px; flex:none; margin-right:8px; border-radius:10.67px; background:var(--dash-accent-tint); color:var(--dash-accent); display:flex; align-items:center; justify-content:center;}
 .qs-hdr-title{flex:none; font-size:14.5px; font-weight:700; white-space:nowrap; color:var(--text);}
 .qs-tabs-row{flex:1; min-width:0; display:flex; align-items:center; gap:5.33px; margin-left:10.67px; padding-left:21.33px; border-left:1.33px solid var(--border); overflow-x:auto;}
+.qs-tabs-row{padding-top:6px; padding-bottom:6px;}   /* chừa chỗ cho số đếm nhô lên góc tab */
+.qs-tab{position:relative;}
+.qs-top-badge.qs-tab-badge{top:-4px; right:0;}
 .qs-tabs-row::-webkit-scrollbar{display:none;}
 .qs-tab{border:none; cursor:pointer; white-space:nowrap; display:flex; align-items:center; padding:10.67px 21.33px; border-radius:10.67px; background:none; color:var(--text-muted); font-size:13px; font-weight:600; line-height:1.5;}
 .qs-tab:hover{color:var(--text);}

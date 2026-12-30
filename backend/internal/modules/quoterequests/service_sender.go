@@ -27,12 +27,13 @@ func (s *Service) noPrice(ctx context.Context, a *actor.Actor) (bool, error) {
 // viewItems: dòng hàng a được thấy theo luật của Bóc tách (hạng mục, thương hiệu, người tạo) + mã các yêu cầu có dòng bị ẩn hoặc bị ẩn giá
 // (thẻ của chúng không được có tổng: tổng trừ các dòng còn thấy là ra giá đang ẩn). Dòng bị ẩn giá: don_gia trống trên bản sao; ô Bóc tách
 // để rỗng ở hạng mục của dòng cũng trống (blankItem).
-func (s *Service) viewItems(ctx context.Context, a *actor.Actor, items []*omap.Map) ([]*omap.Map, map[string]bool, error) {
+func (s *Service) viewItems(ctx context.Context, a *actor.Actor, items []*omap.Map, k *priceKind) ([]*omap.Map, map[string]bool, error) {
 	rules, err := s.itemRules(ctx, a, items)
 	if err != nil || rules == nil {
 		return items, nil, err
 	}
 	out, cut := []*omap.Map{}, map[string]bool{}
+	addedRules(items, rules)
 	for i, it := range items {
 		if rules[i].Hidden || rules[i].NoCost || slices.Contains(rules[i].Blank, "soLuong") {
 			cut[jsval.Str(it.Val("yeu_cau_id"))] = true
@@ -42,6 +43,9 @@ func (s *Service) viewItems(ctx context.Context, a *actor.Actor, items []*omap.M
 		}
 		if rules[i].NoCost {
 			it = it.Clone().Set("don_gia", nil)
+		}
+		if k != nil && k.ruleHides(rules[i]) {
+			it = it.Clone().Set("gia_gui", nil)
 		}
 		out = append(out, blankItem(it, rules[i].Blank))
 	}
@@ -56,9 +60,32 @@ func (s *Service) itemRules(ctx context.Context, a *actor.Actor, items []*omap.M
 	lines := make([]*omap.Map, len(items))
 	for i, it := range items {
 		lines[i] = omap.Of("lineId", jsval.Str(it.Val("dong_id")), "nhom", jsval.Str(it.Val("hang_muc")), "maSP", jsval.Str(it.Val("ma_sp")),
-			"ten", jsval.Str(it.Val("ten_sp")), "dvt", jsval.Str(it.Val("dvt")))
+			"ten", jsval.Str(it.Val("ten_sp")), "dvt", jsval.Str(it.Val("dvt")), "thuongHieu", jsval.Str(it.Val("thuong_hieu")))
 	}
 	return s.scope.SnapshotRules(ctx, a, lines)
+}
+
+// addedRules: dòng nhà cung cấp thêm không có hạng mục nên luật theo hạng mục không chạm tới: theo các dòng khác của cùng yêu cầu: có dòng bị ẩn
+// hoặc bị ẩn giá thì dòng thêm cũng không có giá, ô nào bị để trống ở dòng khác thì dòng thêm cũng trống. Luật riêng của dòng (thương hiệu, người tạo) vẫn giữ.
+func addedRules(items []*omap.Map, rules []contracts.SnapshotRule) {
+	by := map[string]contracts.SnapshotRule{}
+	for i, it := range items {
+		if isAdded(it) {
+			continue
+		}
+		k := jsval.Str(it.Val("yeu_cau_id"))
+		sum := by[k]
+		sum.NoCost = sum.NoCost || rules[i].NoCost || rules[i].Hidden
+		sum.Blank = append(sum.Blank, rules[i].Blank...)
+		by[k] = sum
+	}
+	for i, it := range items {
+		if isAdded(it) {
+			sum := by[jsval.Str(it.Val("yeu_cau_id"))]
+			rules[i].NoCost = rules[i].NoCost || sum.NoCost
+			rules[i].Blank = slices.Concat(rules[i].Blank, sum.Blank)
+		}
+	}
 }
 
 // requestFilter: tài khoản chỉ thấy một số dự án -> hàm lọc yêu cầu theo dự án; yêu cầu do chính họ gửi luôn thấy (dự án có thể đã xoá).
@@ -91,7 +118,7 @@ func (s *Service) cardsOut(ctx context.Context, a *actor.Actor, rows []*omap.Map
 	if err != nil {
 		return nil, err
 	}
-	items, cut, err := s.viewItems(ctx, a, items)
+	items, cut, err := s.viewItems(ctx, a, hideDraft(rows, items), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +231,7 @@ func (s *Service) projectOf(ctx context.Context, a *actor.Actor, code string) (s
 	return jsval.StrOr(jsval.Trim(jsval.Str(p.Val("ten"))), "Dự án chưa đặt tên"), nil
 }
 
-// snapshot: bản chụp các dòng bóc tách đã chọn, theo thứ tự trong dự án. CHỈ các cột liệt kê ở đây được gửi cho nhà cung cấp: không giá,
+// snapshot: bản chụp các dòng bóc tách đã chọn, theo thứ tự trong dự án. CHỈ các cột liệt kê ở đây (và giá gửi kèm, fillPrices) được gửi cho nhà cung cấp: không giá,
 // chiết khấu, lợi nhuận, tên nhà cung cấp, ghi chú nội bộ, extra. Luôn lưu đủ, kể cả cột bên gửi không chọn (onlySent cắt khi trả ra),
 // trừ cột người gửi bị bỏ xem (Create): luật ẩn dòng, ẩn giá của bên gửi (viewItems) cần mã sản phẩm. Dòng không có / bị ẩn với người gửi, hoặc chưa có số lượng -> 400.
 func snapshot(lines []any, ids []string) ([]*omap.Map, error) {
@@ -290,6 +317,10 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	if columns, err = allowedColumns(columns, hidden, jsval.IsNullish(body.Val("columns"))); err != nil {
 		return nil, err
 	}
+	price, err := priceKindIn(body)
+	if err != nil {
+		return nil, err
+	}
 	projectName, err := s.projectOf(ctx, a, code)
 	if err != nil {
 		return nil, err
@@ -309,6 +340,9 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	if err := s.fillSpecs(ctx, a, lines, items, columns, hidden); err != nil {
 		return nil, err
 	}
+	if err := s.fillPrices(ctx, a, lines, items, price); err != nil {
+		return nil, err
+	}
 	items = blankCols(items, hidden) // sau fillSpecs: tìm sản phẩm cần mã
 	parts := make([][]*omap.Map, len(groups))
 	for i, g := range groups {
@@ -322,7 +356,10 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 	if err != nil {
 		return nil, err
 	}
-	now := s.nowISO()
+	now, kind := s.nowISO(), ""
+	if price != nil {
+		kind = price.key
+	}
 	var rows []*omap.Map
 	err = s.tx(ctx, func(ctx context.Context) error {
 		rows = nil
@@ -332,7 +369,7 @@ func (s *Service) Create(ctx context.Context, a *actor.Actor, body *omap.Map) (*
 				msg = *groups[i].message
 			}
 			r, err := s.repo.InsertRequest(ctx, omap.Of("lo_gui", batch, "ma_du_an", code, "ten_du_an", projectName, "ncc_id", sup.Val("id"),
-				"ten_ncc", jsval.Str(sup.Val("ten")), "loi_nhan", msg, "han", deadline, "cot_gui", columns, "trang_thai", stSent, "nguoi_tao", jsval.Or(a.UID, nil),
+				"ten_ncc", jsval.Str(sup.Val("ten")), "loi_nhan", msg, "han", deadline, "cot_gui", columns, "loai_gia_gui", kind, "trang_thai", stSent, "nguoi_tao", jsval.Or(a.UID, nil),
 				"ten_nguoi_tao", name, "ngay_tao", now, "cap_nhat", now))
 			if err != nil {
 				return err
@@ -403,12 +440,22 @@ func (s *Service) Get(ctx context.Context, a *actor.Actor, rawID string) (*omap.
 	if err != nil {
 		return nil, err
 	}
-	items, cut, err := s.viewItems(ctx, a, items)
+	k := kindOf(jsval.Str(r.Val("loai_gia_gui")))
+	items, cut, err := s.viewItems(ctx, a, hideDraft([]*omap.Map{r}, items), k)
 	if err != nil {
 		return nil, err
 	}
+	if k != nil {
+		deny, err := s.priceDenied(ctx, a, k)
+		if err != nil {
+			return nil, err
+		}
+		if deny {
+			k = nil
+		}
+	}
 	items = blankCols(items, s.hiddenCols(ctx, a))
-	return s.detailOut(r, items, noPrice, cut[jsval.Str(r.Val("id"))]), nil
+	return s.detailOut(r, items, noPrice, cut[jsval.Str(r.Val("id"))], k), nil
 }
 
 // senderMove: đổi trạng thái của bên gửi -> các cột đổi theo. Bước không được phép -> 409.

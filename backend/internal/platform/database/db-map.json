@@ -2332,7 +2332,8 @@
    "tam_tinh": "subtotal_vnd",
    "phien_ban": "version",
    "cap_nhat": "updated_at",
-   "cot_gui": "sent_columns"
+   "cot_gui": "sent_columns",
+   "loai_gia_gui": "sent_price_kind"
   }
  },
  "yeu_cau_bao_gia_dong": {
@@ -2357,7 +2358,11 @@
    "tang": "floor",
    "phong": "room",
    "ma_so_ban_ve": "drawing_code",
-   "thong_so": "specs"
+   "thong_so": "specs",
+   "gia_gui": "sent_price_vnd",
+   "ncc_them": "is_added",
+   "so_luong_ncc": "supplier_quantity",
+   "khong_bao_gia": "is_excluded"
   },
   "tenant": {
    "via": "quote_request_id",

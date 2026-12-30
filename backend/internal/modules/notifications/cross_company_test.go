@@ -205,3 +205,52 @@ func TestCrossCompanyNotifDB(t *testing.T) {
 		t.Errorf("super đánh dấu tất cả không ăn: chưa đọc = %v", got)
 	}
 }
+
+// Đếm và đánh dấu theo loại + ref_id: chỉ dòng của chính người nhận, đúng loại, đúng ref.
+func TestUnreadByRefDB(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("chưa đặt TEST_DATABASE_URL")
+	}
+	if !strings.Contains(url, "/qspro_gotest") {
+		t.Fatal("TEST_DATABASE_URL phải trỏ tới database thử qspro_gotest")
+	}
+	db := database.New(database.Config{URL: url})
+	t.Cleanup(func() { db.Close() })
+	pool, err := db.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const u1, u2 = "00000000-0000-4000-8000-0000000a7101", "00000000-0000-4000-8000-0000000a7102"
+	bg := context.Background()
+	sweep := func() {
+		for _, q := range []string{"delete from notifications where user_id in ('" + u1 + "','" + u2 + "')", "delete from users where id in ('" + u1 + "','" + u2 + "')"} {
+			if _, err := pool.Exec(bg, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	sweep()
+	t.Cleanup(sweep)
+	if _, err := pool.Exec(bg, "insert into users (id, username, password_hash, role) values ($1, 'zz_unread1', 'x', 'super'), ($2, 'zz_unread2', 'x', 'super')", u1, u2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(bg, `insert into notifications (user_id, kind, ref_id) values
+		($1,'k1','7'), ($1,'k1','7'), ($1,'k1','8'), ($1,'k2','9'), ($2,'k1','7')`, u1, u2); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{DB: db})
+	want := func(uid, kind string, n int) {
+		t.Helper()
+		if refs, err := s.UnreadRefs(bg, uid, kind); err != nil || len(refs) != n {
+			t.Errorf("%s %s: %v %v, muốn %d", uid, kind, refs, err, n)
+		}
+	}
+	want(u1, "k1", 2)
+	if err := s.ReadByRef(bg, u1, "k1", "7"); err != nil {
+		t.Fatal(err)
+	}
+	want(u1, "k1", 1)
+	want(u1, "k2", 1)
+	want(u2, "k1", 1)
+}

@@ -28,6 +28,7 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 			Summary: "Công ty nhà cung cấp đang hoạt động để chọn người nhận -> {suppliers: [{id, name, accounts}]}"},
 		{Name: "qrColumns", Method: "GET", Path: "/quote-requests/columns", Tag: tagSender,
 			Summary: "Cột chọn được khi gửi: của dòng bóc tách (group rỗng) và thông số sản phẩm (group = ngành) -> {columns: [{key, label, group}]}"},
+		{Name: "qrUnread", Method: "GET", Path: "/quote-requests/unread", Tag: tagSender, Summary: "Yêu cầu có báo giá mới mà người đang đăng nhập chưa mở xem -> {ids}"},
 		{Name: "qrCreate", Method: "POST", Path: "/quote-requests", Tag: tagSender, Summary: "Gửi dòng bóc tách của 1 dự án cho các nhà cung cấp, mỗi nhà cung cấp một danh sách riêng (groups) hoặc chung danh sách (lineIds + supplierIds) -> {requests}",
 			Fields: []rpc.GoField{{Name: "projectCode", In: "body", Type: "string", Required: true, Desc: "Mã dự án của công ty"},
 				{Name: "groups", In: "body", Type: "array", Desc: "[{supplierId, lineIds, message}] dòng riêng của từng nhà cung cấp, tối đa 50 nhà cung cấp và 1000 dòng khác nhau; " +
@@ -38,8 +39,11 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 				{Name: "message", In: "body", Type: "string", Desc: "Lời nhắn chung, tối đa 2000 ký tự"},
 				{Name: "deadline", In: "body", Type: "string", Desc: "Hạn báo giá YYYY-MM-DD, trống = không hạn"},
 				{Name: "columns", In: "body", Type: "array", Desc: "Cột nhà cung cấp thấy ngoài tên và số lượng, tối đa 40, khoá theo GET /quote-requests/columns " +
-					"(sp.* = thông số sản phẩm, máy chủ tự đọc từ danh mục). Không gửi = image, productCode, brand, description, dimensions, unit; [] = chỉ tên và số lượng"}}},
+					"(sp.* = thông số sản phẩm, máy chủ tự đọc từ danh mục). Không gửi = image, productCode, brand, description, dimensions, unit; [] = chỉ tên và số lượng"},
+				{Name: "priceKind", In: "body", Type: "string", Desc: "Gửi kèm đơn giá của dự án để nhà cung cấp sửa: retail (giá bán lẻ), dealer (giá đại lý), sale (đơn giá bán). Không gửi / null / rỗng = không gửi giá"}}},
 		{Name: "qrGet", Method: "GET", Path: "/quote-requests/:id", Tag: tagSender, Summary: "Chi tiết 1 yêu cầu kèm dòng hàng và giá đã báo", Fields: []rpc.GoField{id}},
+		{Name: "qrView", Method: "POST", Path: "/quote-requests/:id/view", Tag: tagSender, Summary: "Đã mở xem yêu cầu: thông báo báo giá của nó thành đã đọc -> {id}",
+			Fields: []rpc.GoField{id}},
 		{Name: "qrUpdate", Method: "PATCH", Path: "/quote-requests/:id", Tag: tagSender, Summary: "Chọn, từ chối, mở lại hoặc sửa hạn / lời nhắn -> thẻ",
 			Fields: []rpc.GoField{id, ver, {Name: "status", In: "body", Type: "string", Desc: "sent / quoted / chosen / rejected"},
 				{Name: "reason", In: "body", Type: "string", Desc: "Lý do từ chối, tối đa 500 ký tự"},
@@ -49,9 +53,13 @@ func (s *Service) RegisterRPC(reg *rpc.Registry) {
 		{Name: "sqList", Method: "GET", Path: "/supplier-quotes", Tag: tagSupplier, Summary: "Yêu cầu báo giá gửi cho công ty nhà cung cấp của phiên -> {requests}"},
 		{Name: "sqGet", Method: "GET", Path: "/supplier-quotes/:id", Tag: tagSupplier, Summary: "Chi tiết 1 yêu cầu kèm dòng hàng", Fields: []rpc.GoField{id}},
 		{Name: "sqView", Method: "POST", Path: "/supplier-quotes/:id/view", Tag: tagSupplier, Summary: "Ghi giờ mở yêu cầu lần đầu -> {viewedAt}", Fields: []rpc.GoField{id}},
-		{Name: "sqSave", Method: "PUT", Path: "/supplier-quotes/:id", Tag: tagSupplier, Summary: "Lưu nháp hoặc gửi báo giá -> chi tiết",
+		{Name: "sqSave", Method: "PUT", Path: "/supplier-quotes/:id", Tag: tagSupplier, Summary: "Lưu nháp hoặc gửi báo giá: đơn giá, số lượng, thêm / bỏ dòng (dòng bóc tách của bên gửi không đổi) -> chi tiết",
 			Fields: []rpc.GoField{id, ver, {Name: "submit", In: "body", Type: "boolean", Required: true, Desc: "true = gửi báo giá, false = lưu nháp"},
-				{Name: "items", In: "body", Type: "array", Desc: "[{id, unitPrice (số nguyên đồng hoặc null), note}]"},
+				{Name: "items", In: "body", Type: "array", Desc: "Dòng đang có: [{id, unitPrice (số nguyên đồng hoặc null), note, quantity (> 0, tối đa 3 số lẻ; null = số bên gửi yêu cầu), excluded (true = không báo giá dòng này)}]; " +
+					"khoá không gửi giữ nguyên. Dòng do nhà cung cấp thêm sửa được cả các khoá nội dung như addedItems"},
+				{Name: "addedItems", In: "body", Type: "array", Desc: "Dòng nhà cung cấp thêm, xếp sau các dòng đang có, tối đa 500 dòng mỗi yêu cầu: [{productName (bắt buộc), productCode, brand, description, dimensions, " +
+					"image (/files/... hoặc http, https), unit, productType, floor, room, drawingCode, quantity (> 0), unitPrice, note}]"},
+				{Name: "removedItems", In: "body", Type: "array", Desc: "Mã dòng do nhà cung cấp thêm cần xoá; mã dòng của bên gửi -> 400"},
 				{Name: "vatPct", In: "body", Type: "number", Desc: "0-100 hoặc null"}, {Name: "deliveryNote", In: "body", Type: "string"},
 				{Name: "validUntil", In: "body", Type: "string", Desc: "YYYY-MM-DD hoặc null"}, {Name: "note", In: "body", Type: "string"}}},
 		{Name: "sqDecline", Method: "POST", Path: "/supplier-quotes/:id/decline", Tag: tagSupplier, Summary: "Từ chối báo giá -> chi tiết",
@@ -97,10 +105,12 @@ func (s *Service) RegisterRoutes(v1 *gin.RouterGroup) {
 	g.GET("", list(s.List))
 	g.GET("/suppliers", list(s.Suppliers))
 	g.GET("/columns", list(s.Columns))
+	g.GET("/unread", list(s.Unread))
 	g.POST("", write(func(ctx context.Context, a *actor.Actor, _ string, b *omap.Map) (*omap.Map, error) {
 		return s.Create(ctx, a, b)
 	}))
 	g.GET("/:id", one(s.Get))
+	g.POST("/:id/view", one(s.View))
 	g.PATCH("/:id", write(s.Update))
 	g.DELETE("/:id", func(c *gin.Context) {
 		r, err := s.Delete(c.Request.Context(), actor.FromGin(c), c.Param("id"), c.Query("version"))

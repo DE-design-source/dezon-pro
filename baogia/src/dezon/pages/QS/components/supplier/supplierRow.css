@@ -1,0 +1,52 @@
+/* Chế độ xem "Hồ sơ" của trang Nhà cung cấp (SupplierRow.jsx). Tiền tố qs-sup-r-. */
+/* --o = cạnh ô ảnh: chiều cao màn hình trừ phần đầu trang (184), chia cho --hang nhà cung cấp, trừ phần còn lại của 1 hàng (khoảng cách, lề, tên: 104) */
+.qs-sup-rows{--o:clamp(96px, calc((100vh / var(--qs-vz, .75) - 184px) / var(--hang, 3) - 104px), 420px); display:flex; flex-direction:column; gap:12px;}
+.qs-sup-r{--gap:12px; display:flex; flex-direction:column; gap:10px; min-width:0; padding:12px 16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); cursor:pointer; transition:border-color .15s;}
+.qs-sup-r:hover{border-color:var(--dash-accent-border);}
+.qs-sup-r-hd{display:flex; align-items:center; gap:14px; min-width:0;}
+.qs-sup-r-lg{position:relative; flex:none; width:52px; height:52px;}
+.qs-sup-r-av{position:relative; display:grid; place-items:center; width:100%; height:100%; border:1px solid var(--border); border-radius:50%; background:#fff; overflow:hidden;}
+.qs-sup-r-av.chu img{opacity:0;}
+.qs-sup-r-av img{position:absolute; inset:0; width:100%; height:100%; object-fit:contain;}
+.qs-sup-r-av.chu{border-color:transparent; background:var(--dash-chip-bg);}
+.qs-sup-r-av .ini{color:#fff; font-size:16px; font-weight:700;}
+.qs-sup-r-lgb{position:absolute; right:-4px; bottom:-4px; display:grid; place-items:center; width:26px; height:26px; padding:0; border:2px solid var(--surface); border-radius:50%; background:var(--dash-accent); color:#fff; cursor:pointer; opacity:0; transition:opacity .12s;}
+.qs-sup-r:hover .qs-sup-r-lgb, .qs-sup-r-lgb:focus-visible{opacity:1;}
+@media (hover:none){ .qs-sup-r-lgb{opacity:1;} }
+.qs-sup-r-tt{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.qs-sup-r-tt .l1{display:flex; align-items:center; gap:10px; min-width:0;}
+.qs-sup-r-tt .ten{min-width:0; padding:0; border:0; background:none; color:var(--text); font-family:inherit; font-size:15px; font-weight:700; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;}
+.qs-sup-r-tt .ten:hover{color:var(--dash-accent);}
+.qs-sup-r-tt .ten:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px; border-radius:4px;}
+.qs-sup-r-tt .l2{display:flex; flex-wrap:wrap; gap:2px 14px; min-width:0; color:var(--text-muted); font-size:12px;}
+.qs-sup-r-tt .l2 b{color:var(--text); font-weight:700;}
+.qs-sup-r-tt .dc{display:inline-flex; align-items:center; gap:4px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.qs-sup-r-tt .dc svg{flex:none;}
+.qs-sup-r-nav{flex:none; display:flex; gap:8px;}
+.qs-sup-r-nav button{display:grid; place-items:center; width:40px; height:30px; padding:0; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--text); cursor:pointer;}
+.qs-sup-r-nav .lat{transform:scaleX(-1);}
+.qs-sup-r-nav button:hover{border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qs-sup-r-nav button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
+.qs-sup-r-imgs{min-width:0; overflow-x:auto; scrollbar-width:none;}
+.qs-sup-r-day{display:flex; gap:var(--gap); width:max-content; min-width:100%;}
+.qs-sup-r-imgs::-webkit-scrollbar{display:none;}
+.qs-sup-r-im{position:relative; flex:none; width:var(--o); height:var(--o); border-radius:10px; background:var(--surface-alt); overflow:hidden;}
+.qs-sup-r-im img{position:absolute; inset:0; width:100%; height:100%;}
+.qs-sup-r-im.pj{width:calc(var(--o) * 1.5);}
+.qs-sup-r-im .anh{object-fit:cover;}
+.qs-sup-r-im.lech .anh{object-fit:contain;}
+.qs-sup-r-im .nen{object-fit:cover; filter:blur(18px); transform:scale(1.15);}
+.qs-sup-r-im.sp{background:#fff;}
+.qs-sup-r-im.sp::after{content:""; position:absolute; inset:0; border:1px solid var(--border); border-radius:inherit; pointer-events:none;}
+.qs-sup-r-none{flex:1; padding:18px; border:1px dashed var(--border); border-radius:10px; color:var(--text-muted); font-size:12px; text-align:center;}
+.qs-sup-r-moc{height:1px;}
+/* Danh sách: logo + tên cố định bên trái, dải ảnh giữa, ‹ › bên phải */
+.qs-sup-rows.gon{--o:96px; gap:8px;}
+.gon .qs-sup-r{flex-direction:row; align-items:center; gap:14px; padding:10px 16px;}
+.gon .qs-sup-r-hd{display:contents;}
+.gon .qs-sup-r-lg{width:60px; height:60px;}
+.gon .qs-sup-r-tt{flex:0 0 240px;}
+.gon .qs-sup-r-tt .dc{flex:1 1 100%;}
+.gon .qs-sup-r-imgs{flex:1; order:1;}
+.gon .qs-sup-r-nav{order:2;}
+@media (max-width:900px){ .gon .qs-sup-r-tt{flex-basis:150px;} .qs-sup-r{padding:12px;} }

@@ -37,11 +37,15 @@ func (s *Service) SnapshotRules(ctx context.Context, a *actor.Actor, lines []*om
 			code := jsval.S(l.Val("nhom"))
 			out[i] = cv.snapshot(code)
 		}
-		if out[i].NoCost || ow == nil {
+		if ow == nil {
 			continue
 		}
-		if out[i].NoCost = costHidden(ow.hideOf(l)); !out[i].NoCost {
-			ask = append(ask, jsval.S(l.Val("lineId")))
+		h, id := ow.hideOf(l), jsval.S(l.Val("lineId"))
+		if id == "" && !ow.sourced(l) { // không có dòng gốc (nhà cung cấp thêm): không thấy nguồn theo mã thì theo thương hiệu ghi trên dòng
+			h = h.or(ow.prodHide(prodKey(l)))
+		}
+		if hidePrices(&out[i], h); id != "" && !(out[i].NoCost && out[i].NoSale) {
+			ask = append(ask, id)
 		}
 	}
 	if len(ask) == 0 {
@@ -52,14 +56,17 @@ func (s *Service) SnapshotRules(ctx context.Context, a *actor.Actor, lines []*om
 		return nil, err
 	}
 	for i, l := range lines {
-		if !out[i].NoCost {
-			out[i].NoCost = ow.originHidden(l, cur[jsval.S(l.Val("lineId"))])
+		if id := jsval.S(l.Val("lineId")); id != "" && !(out[i].NoCost && out[i].NoSale) {
+			hidePrices(&out[i], ow.originHide(l, cur[id]))
 		}
 	}
 	return out, nil
 }
 
-func costHidden(h lineHide) bool { return h.von || h.gia }
+// hidePrices: thêm các nhóm giá bị ẩn theo chủ (h) vào luật r.
+func hidePrices(r *contracts.SnapshotRule, h lineHide) {
+	r.NoCost, r.NoSale = r.NoCost || h.von || h.gia, r.NoSale || h.ban
+}
 
 // snapshot: luật hạng mục cho bản chụp ở hạng mục code. Người xem không có tab nào có bảng dòng (chỉ có Gửi yêu cầu báo giá): of() coi
 // mọi dòng là ẩn, nên chỉ xét hạng mục bị bỏ đích danh.
@@ -102,13 +109,16 @@ func (v *ownerView) sourced(l *omap.Map) bool {
 	return found || len(v.ctCands(l)) > 0
 }
 
-// originHidden: bản chụp chưa cho thấy phải ẩn giá: hỏi thêm dòng gốc cur (biết công tác / sản phẩm nguồn qua ctId, spId, kể cả đã xoá).
+// originHide: nhóm giá bị ẩn khi bản chụp chưa cho thấy phải ẩn đủ: hỏi thêm dòng gốc cur (biết công tác / sản phẩm nguồn qua ctId, spId, kể cả đã xoá).
 // Dòng gốc đã xoá hoặc đã đổi sang mã khác: chỉ còn bản chụp, không tìm được nguồn theo mã thì đóng (như spLost, ctLost).
-func (v *ownerView) originHidden(l, cur *omap.Map) bool {
-	if cur == nil || normCode(l.Val("maSP")) != normCode(cur.Val("maSP")) {
-		return !v.sourced(l)
+func (v *ownerView) originHide(l, cur *omap.Map) lineHide {
+	if cur != nil && normCode(l.Val("maSP")) == normCode(cur.Val("maSP")) {
+		return v.hideOf(cur)
 	}
-	return costHidden(v.hideOf(cur))
+	if v.sourced(l) {
+		return lineHide{}
+	}
+	return ownerAll
 }
 
 // linesByID: dòng đang lưu (lineToObj) theo id.

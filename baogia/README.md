@@ -38,6 +38,19 @@ Bảng trên màn hình và file Excel cùng dựng từ `SEND_COLS` ở `src/qu
 Thêm cột cơ bản thì sửa ở đó và `SEND_COLS` của
 `frontend/src/pages/QS/components/rfq/rfqModel.js`.
 
+## Bóc tách ngay trong Bảng báo giá
+
+Bảng báo giá dựng lại theo tab Bóc tách của QS (code riêng ở `src/quote/takeoff/`, class `bgt-`, CSS `src/styles/takeoff-*.css`), không mở hay import trang Bóc tách.
+Nhà cung cấp thêm sản phẩm của mình, đổi số lượng, sửa đơn giá, chọn không báo giá một dòng:
+
+- Chỉ áp dụng cho báo giá đang mở: không đổi giá trong danh mục, không đụng Bóc tách của bên gửi. Bên gửi thấy sau khi bấm Gửi báo giá, có đánh dấu dòng thêm / dòng đổi.
+- Dòng của bên gửi chỉ sửa đơn giá, số lượng, ghi chú và không xoá được (chọn không báo giá); dòng tự thêm sửa và xoá được.
+- Cột trái gồm sản phẩm của nhà cung cấp và kho chung Dezon đã duyệt, theo mức chia sẻ của mục Bóc tách (`placeCfg(noi, 'boc')`); mức ẩn thì chỉ còn sản phẩm của họ. Hạng mục có trong yêu cầu xếp trước, lọc được theo hạng mục.
+- Ô hạng mục trên băng mở cây hạng mục (`takeoff/nodeModel.js`, dùng `TREE`), chọn thì bảng và danh mục chỉ còn hạng mục đó. Hạng mục của dòng suy từ Loại sản phẩm; máy chủ điền tên hạng mục khi ô này trống và cột được gửi.
+- Kéo thẻ sản phẩm / biến thể thả vào bảng: vào tầng đang rê tới, cuối tầng. Kéo ô STT để đổi chỗ dòng hoặc cả nhóm; thứ tự chỉ nhớ ở máy người xem.
+- Gửi qua `PUT /supplier-quotes/:id`: `items[].quantity`, `items[].excluded`, `addedItems`, `removedItems` (QT-21 mục 8 và 15). Tối đa 500 dòng thêm mỗi yêu cầu.
+- Định dạng (cỡ chữ, màu, căn lề...) là của riêng người xem, nhớ ở trình duyệt theo mã yêu cầu.
+
 ## Năm trang chép từ QS
 
 Đơn vị thiết kế, Nhà cung cấp, Danh sách dự án, Danh sách sản phẩm, Nhập dữ liệu chạy ngay trong app này, không mở Dezon Pro.

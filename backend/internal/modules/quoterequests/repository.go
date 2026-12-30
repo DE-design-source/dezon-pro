@@ -26,6 +26,10 @@ type Repository interface {
 	SupplierItems(ctx context.Context, ncc string, reqIDs []any, full bool) ([]*omap.Map, error)
 	SupplierUpdate(ctx context.Context, ncc, id string, patch *omap.Map) (*omap.Map, error)
 	SupplierUpdateItem(ctx context.Context, ncc, reqID string, itemID any, patch *omap.Map) error
+	// SupplierInsertItems: thêm dòng của nhà cung cấp vào yêu cầu reqID gửi cho ncc.
+	SupplierInsertItems(ctx context.Context, ncc, reqID string, rows []*omap.Map) error
+	// SupplierRemoveItems: xoá dòng do nhà cung cấp thêm; dòng của bên gửi không bao giờ bị xoá ở đây.
+	SupplierRemoveItems(ctx context.Context, ncc, reqID string, itemIDs []any) error
 	// MarkViewed: ghi giờ xem lần đầu, đã có thì giữ nguyên.
 	MarkViewed(ctx context.Context, ncc, id, at string) error
 

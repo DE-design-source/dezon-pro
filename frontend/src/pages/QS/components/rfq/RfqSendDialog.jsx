@@ -4,11 +4,12 @@ import Icon from '../../../../components/ui/Icon'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { fmtDate } from '../../lib/format.js'
+import { useQsStore } from '../../state/store'
 import { MrootPortal } from '../common/Mroot'
 import StatusView from '../common/StatusView'
 import RfqPickStep, { noQty } from './RfqPickStep'
 import RfqSupplierCol from './RfqSupplierCol'
-import { COLS_MAX, baseByRight, catalogOf, headsOf, isSpec, saveCols, savedCols } from './rfqCols'
+import { COLS_MAX, baseByRight, catalogOf, fullCols, headsOf, isSpec, priceOf, valuesOf } from './rfqCols'
 import { LINES_MAX, MSG_MAX, SUPS_MAX, errMsg, groupByCode, todayIso } from './rfqModel'
 import { namesByLine, setSplit, splitGroups } from './rfqSplit'
 import { useDlgClose } from './useDlgClose'
@@ -18,7 +19,6 @@ import { useDlgClose } from './useDlgClose'
    Props: project, rows (yêu cầu đã có, để nhắc nhà cung cấp đã gửi), onClose(), onSent(list), onUnsure() (mất kết nối giữa chừng: tải lại bảng) */
 const STEPS = ['Chia dòng cho nhà cung cấp', 'Lời nhắn và hạn']
 const canSend = l => !noQty(l)
-const sameSet = (a, b) => a.length === b.length && a.every(k => b.indexOf(k) >= 0)
 
 export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure }) {
   const uid = useId()
@@ -35,8 +35,10 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
   const [catalog, setCatalog] = useState(null)   // null = chưa có danh mục cột; tải lỗi thì tạm dùng cột cơ bản theo quyền ở client
   const [colsErr, setColsErr] = useState('')
   const [tryC, setTryC] = useState(0)
-  const [keys0] = useState(savedCols)
-  const [keys, setKeys] = useState(keys0)
+  const [chon, setChon] = useState(null)   // {keys, du} người gửi tự đổi cột; null = bật sẵn đủ cột. du = đã có danh mục cột lúc đổi
+  const [prices, setPrices] = useState([])   // loại giá được gửi kèm (máy chủ trả theo quyền)
+  const [price, setPrice] = useState('')   // '' = không gửi giá
+  const products = useQsStore(s => s.products)
   const [colsOpen, setColsOpen] = useState(false)
   const [sq, setSq] = useState('')
   const [message, setMessage] = useState('')
@@ -67,15 +69,21 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
   useEffect(() => {
     const ac = new AbortController()
     setColsErr('')
-    api.listQuoteColumns(ac.signal).then(r => { if (!ac.signal.aborted) setCatalog(catalogOf(r && r.columns)) },
+    api.listQuoteColumns(ac.signal).then(r => { if (!ac.signal.aborted) { setCatalog(catalogOf(r && r.columns)); setPrices((r && r.prices) || []) } },
       e => { if (!isAbort(e) && !ac.signal.aborted) setColsErr(errMsg(e)) })
     return () => ac.abort()
   }, [tryC])
   const avail = useMemo(() => catalog || baseByRight(), [catalog])
   const colsWait = !catalog && !colsErr
-  /* Cột thật sự gửi, theo thứ tự danh mục. Khoá thông số đã nhớ mà danh mục chưa tải được thì giữ trong keys nhưng không gửi */
+  const values = useMemo(() => valuesOf(lines || [], avail, products), [lines, avail, products])
+  /* Đổi cột lúc chưa tải được danh mục: tải được rồi thì thêm các cột thông số bật sẵn */
+  const keys = useMemo(() => {
+    const full = fullCols(lines || [], avail, values)
+    return !chon ? full : chon.du ? chon.keys : chon.keys.concat(full.filter(isSpec))
+  }, [chon, lines, avail, values])
+  /* Cột thật sự gửi, theo thứ tự danh mục */
   const cols = useMemo(() => avail.filter(c => keys.indexOf(c.key) >= 0).slice(0, COLS_MAX), [avail, keys])
-  const putKeys = ks => setKeys(old => (catalog ? ks : ks.concat(old.filter(isSpec))))
+  const putKeys = ks => setChon({ keys: ks, du: !!catalog })
 
   const target = (sups || []).find(s => s.id === active) || null
   const tid = target ? target.id : null
@@ -99,8 +107,11 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
   const clearSup = id => { setErr(''); setSplitAll(o => setSplit(o, id, Object.keys(o[id] || {}), false)) }
   const copyFrom = id => { const g = groups.find(x => x.sup.id === id); if (g) setOn(g.lines, true) }
 
+  const giaTen = (prices.find(p => p.key === price) || {}).label || ''
+  const nNoGia = price ? (lines || []).filter(l => who[l.lineId] && priceOf(l, price) == null).length : 0
+
   const close = useDlgClose({
-    busy, onClose, dirty: () => !!Object.keys(split).length || !sameSet(keys, keys0) || !!message.trim() || Object.values(msgs).some(t => t.trim()) || !!deadline,
+    busy, onClose, dirty: () => !!Object.keys(split).length || !!chon || !!price || !!message.trim() || Object.values(msgs).some(t => t.trim()) || !!deadline,
     title: 'Bỏ yêu cầu đang soạn?', note: 'Chưa gửi cho nhà cung cấp nào. Phần vừa chọn sẽ mất.',
   })
 
@@ -129,8 +140,7 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
       const r = await api.sendQuoteRequests({ projectCode: project.maDA, groups: groups.map(g => {
         const own = (msgs[g.sup.id] || '').trim()
         return { supplierId: g.sup.id, lineIds: g.lines.map(l => l.lineId), ...(own ? { message: own } : {}) }
-      }), message: message.trim(), deadline: deadline || null, columns: cols.map(c => c.key) })
-      saveCols(catalog ? cols.map(c => c.key) : keys)
+      }), message: message.trim(), deadline: deadline || null, columns: cols.map(c => c.key), ...(price ? { priceKind: price } : {}) })
       onSent((r && r.requests) || [])
     } catch (e) {
       sending.current = false
@@ -181,8 +191,8 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
                         : !lines.length ? <StatusView kind="empty" title="Dự án chưa có dòng bóc tách bạn được xem" message="Thêm sản phẩm ở tab Bóc tách rồi gửi yêu cầu." />
                           : colsWait && !tryC ? <StatusView kind="loading" message="Đang tải danh sách cột…" />
                             : <RfqPickStep lines={lines} isOn={isOn} setOn={setOn} view={view} setView={p => setView(v => ({ ...v, ...p }))} target={target} who={who}
-                              catalog={avail} cols={cols} setKeys={putKeys} colsState={colsErr || (colsWait ? 'loading' : '')} onRetryCols={() => setTryC(n => n + 1)}
-                              colsOpen={colsOpen} setColsOpen={setColsOpen} />}
+                              catalog={avail} values={values} cols={cols} setKeys={putKeys} colsState={colsErr || (colsWait ? 'loading' : '')} onRetryCols={() => setTryC(n => n + 1)}
+                              colsOpen={colsOpen} setColsOpen={setColsOpen} prices={prices} price={price} setPrice={v => { setErr(''); setPrice(v) }} />}
                   </div>
                 </div>
               )}
@@ -208,7 +218,8 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
                     </ul>
                     {nFree > 0 && <p className="qsrq-left">Còn {nFree} dòng chưa gửi cho ai</p>}
                     {nNoQty > 0 && <small>{nNoQty} dòng chưa có số lượng nên không gửi được</small>}
-                    <small>Mỗi nhà cung cấp chỉ thấy các dòng của mình, gồm {cols.length + 2} cột: {headsOf(cols).map(c => c.label).join(', ')}</small>
+                    <small>Mỗi nhà cung cấp chỉ thấy các dòng của mình, gồm {cols.length + (price ? 4 : 2)} cột: {headsOf(cols).map(c => c.label).concat(price ? ['Đơn giá', 'Thành tiền'] : []).join(', ')}</small>
+                    {price && <p className="qsrq-left">Gửi kèm {giaTen}: nhà cung cấp thấy đơn giá điền sẵn và sửa được{nNoGia > 0 ? '. ' + nNoGia + ' dòng chưa có giá sẽ để trống' : ''}</p>}
                   </div>
                 </div>
               )}
@@ -216,7 +227,7 @@ export default function RfqSendDialog({ project, rows, onClose, onSent, onUnsure
           </div>
           <div className="qsrq-df">
             {err ? <span className="err" role="alert">{err}</span>
-              : <span className="nt">Nhà cung cấp chỉ thấy tên dự án, lời nhắn và các cột đã chọn của những dòng được gửi. Giá, chiết khấu, khách hàng và nhà cung cấp khác không được gửi đi.</span>}
+              : <span className="nt">Nhà cung cấp chỉ thấy tên dự án, lời nhắn và các cột đã chọn của những dòng được gửi. {price ? 'Đơn giá gửi kèm là ' + giaTen + ', không ghi tên loại giá. Chiết khấu, khách hàng' : 'Giá, chiết khấu, khách hàng'} và nhà cung cấp khác không được gửi đi.</span>}
             <button type="button" className="qsc-btn" disabled={busy} onClick={step ? () => go(step - 1) : close}>{step ? 'Quay lại' : 'Huỷ'}</button>
             {step < STEPS.length - 1
               ? <button type="button" className="qsc-btn blue" onClick={() => go(step + 1)}>Tiếp tục<Icon name="arrowRight" size={14} /></button>

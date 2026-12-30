@@ -1347,6 +1347,7 @@ Khi `quoted_at` còn null, giá và ghi chú của nhà cung cấp là nháp ri�
 | `version` | `phien_ban` | integer | không | 1 | CHECK >= 1 | Increased on every change; a write must send the version it saw (optimistic locking). |  |
 | `updated_at` | `cap_nhat` | timestamp with time zone | không | now() |  | Last change time. |  |
 | `sent_columns` | `cot_gui` | jsonb | không | '["image","productCode","brand","description","dimensions","unit"]' | CHECK là mảng | Item columns the sender chose to show to the supplier, JSON array of keys in display order: line columns, then sp.<column> for product specs. Product name and quantity are always shown. Other columns are blanked by the server. | Migration 0126. Tối đa 40 khoá (máy chủ kiểm). Yêu cầu gửi trước 0126 nhận giá trị mặc định. |
+| `sent_price_kind` | `loai_gia_gui` | text | không | '' | CHECK trong '', retail, dealer, sale | Which project price the sender attached: retail, dealer or sale; empty = no price sent. Never shown to the supplier. | Migration 0127 |
 
 Index: `idx_quote_requests_company_id_status_created_at (company_id, status, created_at)` (bảng Kanban / danh sách bên gửi), `idx_quote_requests_supplier_company_id_status_created_at (supplier_company_id, status, created_at)` (hộp yêu cầu của nhà cung cấp),
 `idx_quote_requests_created_by (created_by)` (khoá ngoại).
@@ -1362,7 +1363,7 @@ Luôn lưu đủ mọi cột cơ bản (`specs` chỉ lưu cột thông số đ�
 | `id` | `id` | bigint | không | identity | PK | Primary key (identity). |  |
 | `quote_request_id` | `yeu_cau_id` | bigint | không |  | FK CASCADE | Parent request (quote_requests.id); deleting the request deletes its lines. |  |
 | `sort_no` | `thu_tu` | integer | không |  |  | Display order inside the request, from 1. |  |
-| `line_id` | `dong_id` | bigint | không |  |  | Source takeoff line (quotation_lines.id). Soft reference, never returned to the supplier. | **Tham chiếu mềm** |
+| `line_id` | `dong_id` | bigint | có |  | CHECK trống khi và chỉ khi `is_added` | Source takeoff line (quotation_lines.id). Soft reference, never returned to the supplier. NULL only for lines added by the supplier (is_added). | **Tham chiếu mềm**; cho phép trống từ migration 0128 |
 | `category_code` | `hang_muc` | text | không | '' |  | Category tree code of the source line (TREE). | B |
 | `product_code` | `ma_sp` | text | không | '' |  | Product code when sent (snapshot). | B |
 | `product_name` | `ten_sp` | text | không | '' |  | Product name when sent (snapshot). | B |
@@ -1371,7 +1372,7 @@ Luôn lưu đủ mọi cột cơ bản (`specs` chỉ lưu cột thông số đ�
 | `dimensions` | `kich_thuoc` | text | không | '' |  | Dimensions when sent (snapshot). | B |
 | `image_url` | `hinh_anh` | text | không | '' |  | Product image when sent (snapshot). | B |
 | `unit` | `dvt` | text | không | '' |  | Unit of measure when sent (snapshot). | B |
-| `quantity` | `so_luong` | numeric | không |  |  | Quantity asked for (snapshot). | B |
+| `quantity` | `so_luong` | numeric | không |  |  | Quantity asked for (snapshot), never changed by the supplier; for lines added by the supplier (is_added): their own quantity. | B |
 | `unit_price_vnd` | `don_gia` | numeric(18,0) | có |  | CHECK >= 0 | Unit price before VAT entered by the supplier, whole VND. NULL = not priced. |  |
 | `supplier_note` | `ghi_chu_ncc` | text | không | '' |  | Note of the supplier for this line. |  |
 | `product_type` | `loai` | text | không | '' |  | Product type when sent (snapshot). | B, migration 0126 |
@@ -1379,6 +1380,10 @@ Luôn lưu đủ mọi cột cơ bản (`specs` chỉ lưu cột thông số đ�
 | `room` | `phong` | text | không | '' |  | Room when sent (snapshot). | B, migration 0126 |
 | `drawing_code` | `ma_so_ban_ve` | text | không | '' |  | Drawing code when sent (snapshot). | B, migration 0126 |
 | `specs` | `thong_so` | jsonb | không | '{}' | CHECK là object | Product specs the sender chose, copied from the catalog when sent: JSON object {sp.<column>: text}. | B, migration 0126. Máy chủ chép từ danh mục người gửi được xem; `<column>` là tên cột trong code. |
+| `sent_price_vnd` | `gia_gui` | numeric(18,0) | có |  | CHECK > 0 | Unit price (VND) the sender attached, kept unchanged; null = none. Copied into unit_price_vnd when sent so the supplier can edit it. | Migration 0127 |
+| `is_added` | `ncc_them` | boolean | không | false |  | Line added by the supplier in the quote; it has no source takeoff line and is never written back to the takeoff. | Migration 0128. Tối đa 500 dòng mỗi yêu cầu (máy chủ kiểm) |
+| `supplier_quantity` | `so_luong_ncc` | numeric | có |  | CHECK > 0, trống khi `is_added` | Quantity changed by the supplier on a line of the sender; NULL = the quantity asked for. Used for the amount when present. | Migration 0128 |
+| `is_excluded` | `khong_bao_gia` | boolean | không | false |  | The supplier does not quote this line: no amount, not counted. | Migration 0128 |
 
 Index: `idx_quote_request_items_quote_request_id_sort_no (quote_request_id, sort_no)` (đọc dòng theo thứ tự, khoá ngoại).
 

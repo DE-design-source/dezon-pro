@@ -20,8 +20,9 @@ import { MrootPortal } from '../common/Mroot'
 import { spAddToProject } from '../products/list/spActions'
 import { useNccInfo, nccKey_, IntroTab, PartnerTab, CatalogueTab, DeleteSupplierButton } from './SupplierInfo'
 import SupplierCreateDlg from './SupplierCreateDlg'
+import { SupplierRow, SupplierRows, ANH_MAX } from './SupplierRow'
 import SupplierAccountPickDlg from '../congty/SupplierAccountPickDlg'
-import { logoBg_ } from './logoBg'
+import { logoBg_, logoTron_ } from './logoBg'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import { useAccess } from '../../../../services/accessService'
@@ -45,11 +46,32 @@ function SpCell({ src, Tag = 'span' }) {
   return <Tag className={ok ? '' : 'emp'}>{ok ? <img src={src} alt="" loading="lazy" onError={() => setBad(src)} /> : null}</Tag>
 }
 const s_ = v => String(v == null ? '' : v).trim()
-/* Chế độ xem: Lưới lớn (ảnh 2x2) · Lưới nhỏ (1 ảnh) · Logo (chỉ tên + số liệu) · Danh sách (1 hàng / nhà cung cấp) */
-const VIEWS = [['grid', 'Lưới lớn', 'grid'], ['small', 'Lưới nhỏ', 'table'], ['logo', 'Thẻ gọn', 'tag'], ['list', 'Danh sách', 'listLines']]
-const COLS_DEF = { grid: 5, small: 7, logo: 6 }
+/* Ảnh sản phẩm của 1 hãng cho dải ảnh (tối đa ANH_MAX, nhớ theo đối tượng hãng): lấy lần lượt mỗi nhóm (hạng mục + dòng sản phẩm) 1 ảnh
+   để các ảnh đầu là những sản phẩm khác loại, không phải cùng một mẫu */
+const anhSpNho = new WeakMap()
+function anhSp_(o) {
+  let r = anhSpNho.get(o)
+  if (!r) {
+    r = []
+    const co = new Set(), nhom = new Map()
+    o.sp.forEach(p => {
+      const src = img1(p.hinhAnh); if (!src || co.has(src)) return
+      co.add(src)
+      const k = s_(p.hangMuc) + '|' + s_(p.dongSanPham)
+      if (!nhom.has(k)) nhom.set(k, [])
+      nhom.get(k).push({ src, ten: s_(p.ten) || o.ten, kind: 'sp' })
+    })
+    const ds = [...nhom.values()]
+    for (let i = 0; r.length < ANH_MAX && ds.some(g => i < g.length); i++) ds.forEach(g => { if (i < g.length && r.length < ANH_MAX) r.push(g[i]) })
+    anhSpNho.set(o, r)
+  }
+  return r.slice()
+}
+/* Chế độ xem: Hồ sơ (mỗi hãng 1 hàng: logo, tên, dải ảnh sản phẩm - SupplierRow.jsx) · Lưới nhỏ (logo tròn, tên, số liệu) · Logo (chỉ tên + số liệu) · Danh sách (như Hồ sơ nhưng logo, tên và dải ảnh nằm trên cùng 1 hàng) */
+const VIEWS = [['row', 'Hồ sơ', 'grid'], ['small', 'Lưới nhỏ', 'table'], ['logo', 'Thẻ gọn', 'tag'], ['list', 'Danh sách', 'listLines']]
+const COLS_DEF = { hang: 3, small: 7, logo: 6 }
 const V_LS = 'qs_sup_view'
-const vGet = () => { try { const v = localStorage.getItem(V_LS); return VIEWS.some(x => x[0] === v) ? v : 'grid' } catch (e) { return 'grid' } }
+const vGet = () => { try { const v = localStorage.getItem(V_LS); return VIEWS.some(x => x[0] === v) ? v : 'row' } catch (e) { return 'row' } }
 const HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const hue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length] }
 
@@ -194,8 +216,9 @@ function droppedUrl_(dt) {
   return /^(https?:|data:)/i.test(t) ? t : ''
 }
 /* Ảnh logo phủ kín khung (contain); tải xong thì nền khung lấy màu nền của logo để phần dư liền màu.
+   tron = khung tròn: đặt ảnh sao cho phần nét của logo nằm trọn trong vòng tròn (logoTron_).
    Ảnh lỗi -> hiện ini (chữ viết tắt), khung thêm lớp 'none' (nền màu như chưa có logo) */
-function LogoImg({ src, alt, ini, lazy }) {
+function LogoImg({ src, alt, ini, lazy, tron }) {
   const [bad, setBad] = useState('')
   const ref = useRef(null)
   const noneRef = useRef(false)
@@ -205,14 +228,15 @@ function LogoImg({ src, alt, ini, lazy }) {
     return () => {
       if (!p) return
       p.style.background = ''
-      if (ref.current) ref.current.style.objectFit = ''
+      if (ref.current) ref.current.style.cssText = ''
       if (noneRef.current) { p.classList.remove('none'); noneRef.current = false }
     }
   }, [src])
   if (bad === src) return ini
   return (
-    <img ref={ref} src={src} alt={alt} loading={lazy ? 'lazy' : undefined} crossOrigin={/\/files\//.test(src) ? 'anonymous' : undefined}
-      onLoad={e => { const im = e.currentTarget, p = im.parentElement; if (p) { p.style.background = logoBg_(im); im.style.objectFit = fitCover_(im, p) ? 'cover' : '' } }}
+    // ?cors: tách khỏi bản <img> thường của cùng file trong bộ nhớ đệm trình duyệt (bản đó không có header CORS, dùng lại sẽ báo lỗi ảnh)
+    <img ref={ref} src={/\/files\/[^?]*$/.test(src) ? src + '?cors=1' : src} alt={alt} loading={lazy ? 'lazy' : undefined} crossOrigin={/\/files\//.test(src) ? 'anonymous' : undefined}
+      onLoad={e => { const im = e.currentTarget, p = im.parentElement; if (!p) return; p.style.background = logoBg_(im); if (tron) Object.assign(im.style, logoTron_(im)); else im.style.objectFit = fitCover_(im, p) ? 'cover' : '' }}
       onError={e => {
         const p = e.currentTarget.parentElement
         if (p) { p.style.background = ''; if (!p.classList.contains('none')) { p.classList.add('none'); noneRef.current = true } }
@@ -239,7 +263,10 @@ function LogoPick({ onFile, children, className, title }) {
 const nccRvKey_ = s => String(s || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 export default function SupplierPage() {
-  const giaOn = !useItemOff()('dsncc', 'price')   // N21 cấp 4: Giá và khoảng giá
+  const off = useItemOff()
+  const giaOn = !off('dsncc', 'price')   // N21 cấp 4: Giá và khoảng giá
+  const anhDaOn = !off('dsncc', 'tabPj') && !off('dsduan', 'tabImg')   // ảnh dự án ở chế độ Hồ sơ (chỉ khi hãng chưa có ảnh sản phẩm)
+  const gtOn = !off('dsncc', 'tabIntro'), lhOn = !off('dsncc', 'lienHe')
   const L = useLogos()
   const NI = useNccInfo()
   const canEdit = useQsCan()('dsncc', 'edit')
@@ -262,8 +289,9 @@ export default function SupplierPage() {
   const setView = v => { setViewSt(v); try { localStorage.setItem(V_LS, v) } catch (e) { /* bỏ qua */ } }
   const [detail, setDetail] = useState('')
   const [cols, setColsSt] = useState(() => { try { return { ...COLS_DEF, ...JSON.parse(localStorage.getItem('qs_sup_cols') || '{}') } } catch (e) { return COLS_DEF } })
-  const setCols = n => setColsSt(c => { const x = { ...c, [view]: n }; try { localStorage.setItem('qs_sup_cols', JSON.stringify(x)) } catch (e) { /* bỏ qua */ } return x })
-  const nCol = cols[view] || COLS_DEF[view] || 5
+  const colK = view === 'row' ? 'hang' : view   // chế độ Hồ sơ: số nhà cung cấp trên 1 trang
+  const setCols = n => setColsSt(c => { const x = { ...c, [colK]: n }; try { localStorage.setItem('qs_sup_cols', JSON.stringify(x)) } catch (e) { /* bỏ qua */ } return x })
+  const nCol = cols[colK] || COLS_DEF[colK] || 5
   const [statVer, setStatVer] = useState(0)
   const ddRef = useRef(null)
   /* "Dự án đang dùng" cần thương hiệu của mọi dự án: chỉ đếm khi trang Nhà cung cấp đang hiện (các tab luôn được mount,
@@ -341,10 +369,45 @@ export default function SupplierPage() {
   const nErr = statErr_(projects)   // đọc lỗi: chưa biết dự án dùng hãng nào, không coi là 0
   const statDone = !nErr && (projects || []).every(x => statCache[x.maDA])
 
+  /* 1 hàng của chế độ Hồ sơ / Danh sách */
+  const infoOf = useMemo(() => { const m = {}; Object.keys(NI.info || {}).forEach(k => { m[nccKey_(k)] = NI.info[k] }); return m }, [NI.info])
+  function hang(o, thu) {
+    const pj = projOf[qbNorm_(o.ten)] || []
+    const imgs = anhSp_(o)
+    const cho = !imgs.length && anhDaOn && !statDone && !nErr
+    // hãng chưa có ảnh sản phẩm nào: dùng ảnh bìa các dự án đang dùng hãng
+    if (!imgs.length && anhDaOn) pj.forEach(x => { const st = statCache[x.maDA]; if (st && st.cover && imgs.length < ANH_MAX) imgs.push({ src: mediaUrl(st.cover), ten: 'Dự án ' + (x.ten || x.maDA), kind: 'pj' }) })
+    const h = infoOf[nccKey_(o.ten)] || {}
+    const logo = L.logos[o.ten]
+    const ini = <b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>
+    const rvo = ncRv[nccRvKey_(o.ten)]
+    const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
+    return (
+      <SupplierRow key={o.ten} ten={o.ten} nguoc={thu % 2 === 1} cho={cho} imgs={imgs} onOpen={() => setDetail(o.ten)}
+        ini={ini} logo={logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} ini={null} /> : null} dropProps={canEdit ? L.dropProps(o.ten) : {}}
+        logoBtn={canEdit && <LogoPick className="qs-sup-r-lgb" title={(logo ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={12} /></LogoPick>}
+        tag={rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
+          title={tuChoi ? ('Dezon Pro từ chối' + (rvo.lyDo ? ': ' + rvo.lyDo : '') + '. Sửa lại thông tin để gửi duyệt lại.') : 'Đang chờ Dezon Pro duyệt lên kho Dezon'}>{tuChoi ? 'Từ chối' : 'Chờ duyệt'}</span> : null}
+        diaChi={gtOn && lhOn ? s_(h.diaChi) : ''}
+        meta={<>
+          {o.sp.length ? <span><b>{o.sp.length}</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}
+          <span><b>{statDone ? pj.length : nErr ? '?' : '…'}</b> dự án</span>
+        </>} />
+    )
+  }
+
   const qq = q.trim().toLowerCase()
   const nSel = Object.keys(nganhF)
+  /* Hãng có ảnh lên trước (cùng bậc thì nhiều sản phẩm trước). Hồ sơ / Danh sách: ảnh sản phẩm, rồi ảnh dự án, rồi logo; Lưới nhỏ / Thẻ gọn chỉ hiện logo nên xét logo trước */
+  const bacAnh = o => {
+    const lg = L.logos[o.ten] ? 1 : 0, sp = o.sp.some(p => img1(p.hinhAnh)) ? 1 : 0
+    if (view === 'small' || view === 'logo') return lg * 2 + sp
+    const da = !sp && anhDaOn && statDone && (projOf[qbNorm_(o.ten)] || []).some(x => (statCache[x.maDA] || {}).cover) ? 1 : 0
+    return sp * 4 + da * 2 + lg
+  }
   const shown = sups.filter(o => (!qq || o.ten.toLowerCase().indexOf(qq) >= 0 || Object.keys(o.dist).some(d => d.toLowerCase().indexOf(qq) >= 0))
     && (!nSel.length || nSel.some(n => o.nganh[n] != null)))
+    .map(o => ({ o, b: bacAnh(o) })).sort((x, y) => y.b - x.b).map(x => x.o)
   const nganhCnt = {}
   sups.forEach(o => Object.keys(o.nganh).forEach(n => { nganhCnt[n] = (nganhCnt[n] || 0) + 1 }))
 
@@ -401,9 +464,9 @@ export default function SupplierPage() {
           {VIEWS.map(v => <button type="button" key={v[0]} className={view === v[0] ? 'on' : ''} onClick={() => setView(v[0])}><Icon name={v[2]} size={15} /><span>{v[1]}</span></button>)}
         </div>
         {view !== 'list' && (
-          <label className="qs-pg-mod qs-pg-cols" title="Kéo để đổi số cột">
-            <span>Cột</span>
-            <input type="range" min="2" max="10" step="1" value={nCol} onChange={e => setCols(Number(e.target.value))} />
+          <label className="qs-pg-mod qs-pg-cols" title={view === 'row' ? 'Kéo để đổi số nhà cung cấp trên một trang' : 'Kéo để đổi số cột'}>
+            <span>{view === 'row' ? 'Hàng' : 'Cột'}</span>
+            <input type="range" min="2" max={view === 'row' ? 5 : 10} step="1" value={nCol} onChange={e => setCols(Number(e.target.value))} />
             <b>{nCol}</b>
           </label>
         )}
@@ -423,42 +486,34 @@ export default function SupplierPage() {
       </div>
 
       <StatFail n={nErr} />
-      {shown.length ? (
-        <div className={'qs-sup-grid ' + view} style={view !== 'list' ? { '--cols': nCol } : undefined}>
+      {shown.length && (view === 'row' || view === 'list') ? <SupplierRows key={view} items={shown} gon={view === 'list'} hang={nCol} vis={vis} render={hang} /> : shown.length ? (
+        <div className={'qs-sup-grid ' + view} style={{ '--cols': nCol }}>
           {shown.map(o => {
-            const all = [...new Set(o.sp.map(p => img1(p.hinhAnh)).filter(Boolean))]
-            const imgs = all.slice(0, 3)
             const pj = projOf[qbNorm_(o.ten)] || []
             const ngs = Object.keys(o.nganh).sort((a, b) => o.nganh[b] - o.nganh[a])
-            const nTag = view === 'list' ? 5 : nCol <= 3 ? 2 : 1   // số nhãn ngành hàng vừa hàng đầu của thẻ, còn lại gom "+N"
+            const nTag = nCol <= 3 ? 2 : 1   // số nhãn ngành hàng vừa hàng đầu của thẻ, còn lại gom "+N"
             const logo = L.logos[o.ten]
             const rvo = ncRv[nccRvKey_(o.ten)]
             const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
             return (
               <div key={o.ten} className="qs-sup-card" style={{ '--h': hue_(o.ten) }} onClick={() => setDetail(o.ten)} title={'Xem nhà cung cấp ' + o.ten}>
-                {/* Module 1: logo thương hiệu (chưa có -> chữ viết tắt + nút Thêm logo) */}
+                {/* Module 1: logo thương hiệu trong khung tròn (chưa có -> chữ viết tắt + nút Thêm logo) */}
                 {view !== 'logo' && (
-                  <div className={'qs-sup-m1' + (logo ? '' : ' none')} {...L.dropProps(o.ten)}>
-                    {logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} lazy ini={<b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>} /> : <b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>}
+                  <div className="qs-sup-m1" {...L.dropProps(o.ten)}>
+                    <span className={'qs-sup-tron' + (logo ? '' : ' none')}>{logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} lazy tron ini={<b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>} /> : <b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>}</span>
                     <LogoPick className="qs-sup-logobtn" title={logo ? 'Đổi logo' : 'Thêm logo'} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={13} /><span>{logo ? 'Đổi logo' : 'Thêm logo'}</span></LogoPick>
                   </div>
                 )}
-                {/* Module 2: 3 hình ảnh sản phẩm tiêu biểu (thiếu ảnh -> ô trống) */}
-                {(view === 'grid' || view === 'list') && (
-                  <div className="qs-sup-m2">
-                    {[0, 1, 2].map(j => <SpCell key={j} src={imgs[j]} />)}
-                  </div>
-                )}
-                {/* Module 3: thông tin (tên, gạch ngang, ngành hàng, số liệu, giá) */}
+                {/* Module 2: thông tin (tên, số liệu; Thẻ gọn thêm ngành hàng, giá) */}
                 <div className="qs-sup-body">
                   <div className="qs-sup-name">{view === 'logo' && logo && <img className="mini" src={mediaUrl(logo)} alt="" />}<span className="t" title={o.ten}>{o.ten}</span></div>
-                  <hr className="qs-sup-hr" />
-                  <div className="qs-sup-tags">{ngs.length ? ngs.slice(0, nTag).map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}
-                    {ngs.length > nTag ? <span className="more" title={ngs.slice(nTag).map(n => n + '. ' + nodeName(n)).join('\n')}>+{ngs.length - nTag}</span> : null}</div>
+                  {view === 'logo' && <hr className="qs-sup-hr" />}
+                  {view === 'logo' && <div className="qs-sup-tags">{ngs.length ? ngs.slice(0, nTag).map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}
+                    {ngs.length > nTag ? <span className="more" title={ngs.slice(nTag).map(n => n + '. ' + nodeName(n)).join('\n')}>+{ngs.length - nTag}</span> : null}</div>}
                   <div className="qs-sup-meta">{rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
                     title={tuChoi ? ('Dezon Pro từ chối' + (rvo.lyDo ? ': ' + rvo.lyDo : '') + '. Sửa lại thông tin để gửi duyệt lại.') : 'Đang chờ Dezon Pro duyệt lên kho Dezon'}>
                     {tuChoi ? 'Từ chối' : 'Chờ duyệt'}</span> : null}{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{statDone ? pj.length : nErr ? '?' : '…'}]</b> dự án</span></div>
-                  {giaOn && o.sp.length > 0 && (o.max > 0 || !o.an) && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
+                  {view === 'logo' && giaOn && o.sp.length > 0 && (o.max > 0 || !o.an) && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
                 </div>
               </div>
             )

@@ -125,7 +125,11 @@ func (s *Service) Columns(ctx context.Context, a *actor.Actor) (*omap.Map, error
 			out = append(out, omap.Of("key", c.key, "label", c.label, "group", c.group))
 		}
 	}
-	return omap.Of("columns", out), nil
+	prices, err := s.priceKindsOut(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return omap.Of("columns", out, "prices", prices), nil
 }
 
 // sentSpecs: các cột thông số trong columns, giữ thứ tự gửi.

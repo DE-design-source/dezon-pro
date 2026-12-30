@@ -19,4 +19,7 @@ type Repository interface {
 	ListByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error)
 	MarkRead(ctx context.Context, id, uid any) error
 	MarkAllRead(ctx context.Context, uid any) error
+	// UnreadOfKind: {ref_id} các thông báo chưa đọc loại kind của uid, limit 500.
+	UnreadOfKind(ctx context.Context, uid any, kind string) ([]*omap.Map, error)
+	MarkRefRead(ctx context.Context, uid any, kind, ref string) error
 }

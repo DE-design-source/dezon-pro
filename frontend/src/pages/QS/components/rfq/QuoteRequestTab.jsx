@@ -77,6 +77,15 @@ export default function QuoteRequestTab() {
     return () => { done(); ac.abort() }
   }, [vis, seq, again, ses])
 
+  /* Nhà cung cấp vừa gửi báo giá trong lúc đang xem: tải lại để thẻ sang đúng cột */
+  const unread = useQsStore(s => s.rfqUnread)
+  const unreadOld = useRef(unread)
+  useEffect(() => {
+    const old = unreadOld.current
+    unreadOld.current = unread
+    if (unread.some(x => old.indexOf(x) < 0)) reload()
+  }, [unread, reload])
+
   /* Số dòng bóc tách của từng dự án: bản đếm dùng chung với Danh sách dự án */
   useEffect(() => onStatsReset(() => { setStatVer(v => v + 1); setStatSeq(v => v + 1) }), [])
   const own = useMemo(() => (projects || []).filter(p => !isSharedProj(p)), [projects])

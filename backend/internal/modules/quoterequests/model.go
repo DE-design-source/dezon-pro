@@ -179,8 +179,11 @@ func columnsIn(body *omap.Map) ([]any, error) {
 	return out, nil
 }
 
-// onlySent: bản sao dòng hàng cho nhà cung cấp: cột bên gửi không chọn thành chữ rỗng.
+// onlySent: bản sao dòng hàng cho nhà cung cấp: cột bên gửi không chọn thành chữ rỗng. Dòng họ tự thêm thì đủ nội dung.
 func onlySent(it *omap.Map, columns []any) *omap.Map {
+	if isAdded(it) {
+		return it
+	}
 	out := it.Clone()
 	for _, c := range sentCols {
 		if !slices.Contains(columns, any(c.key)) {
@@ -200,13 +203,14 @@ func numOrNil(v any) any {
 	return jsval.ToNumber(v)
 }
 
-// amountOf: thành tiền 1 dòng = round(số lượng x đơn giá); chưa có giá, hoặc số lượng bị ẩn (viewItems) -> nil.
+// amountOf: thành tiền 1 dòng = round(số lượng đang dùng x đơn giá); không báo giá, chưa có giá, hoặc số lượng bị ẩn (viewItems) -> nil.
 func amountOf(it *omap.Map) any {
 	p := numOrNil(it.Val("don_gia"))
-	if p == nil || jsval.IsNullish(it.Val("so_luong")) {
+	qty := qtyOf(it)
+	if p == nil || qty == nil || isExcluded(it) {
 		return nil
 	}
-	return jsval.Round(jsval.Num0(it.Val("so_luong")) * p.(float64))
+	return jsval.Round(jsval.Num0(qty) * p.(float64))
 }
 
 // totalOf: tổng sau VAT = round(tạm tính x (1 + VAT%)); chưa có tạm tính -> nil.
@@ -234,12 +238,15 @@ func (s *Service) isLate(r *omap.Map) bool {
 	return jsval.Str(r.Val("trang_thai")) == stSent && vnDay(s.now()) > han
 }
 
-// counts: số dòng và số dòng đã có giá theo mã yêu cầu.
+// counts: số dòng cần báo giá (trừ dòng nhà cung cấp không báo giá) và số dòng đã có giá theo mã yêu cầu.
 type counts struct{ items, priced float64 }
 
 func countItems(items []*omap.Map) map[string]counts {
 	out := map[string]counts{}
 	for _, it := range items {
+		if isExcluded(it) {
+			continue
+		}
 		k := jsval.Str(it.Val("yeu_cau_id"))
 		c := out[k]
 		c.items++
@@ -276,8 +283,9 @@ func (s *Service) cardOut(r *omap.Map, c counts, noPrice bool) *omap.Map {
 		"late", s.isLate(r), "version", r.Val("phien_ban"))
 }
 
-// detailOut: chi tiết của bên gửi; lineId của dòng hàng là mã dòng bóc tách, chỉ bên gửi có. noPrice = ẩn mọi giá; noTotal = chỉ ẩn tổng (có dòng bị ẩn hoặc bị ẩn giá).
-func (s *Service) detailOut(r *omap.Map, items []*omap.Map, noPrice, noTotal bool) *omap.Map {
+// detailOut: chi tiết của bên gửi; items đã qua hideDraft. lineId của dòng hàng là mã dòng bóc tách (null = dòng nhà cung cấp thêm), chỉ bên gửi có. noPrice = ẩn mọi giá; noTotal = chỉ ẩn tổng (có dòng bị ẩn hoặc bị ẩn giá).
+// Dòng nhà cung cấp không báo giá: không trả giá họ từng nhập. sent = loại giá đã gửi kèm, nil = không gửi hoặc người xem không được xem loại giá đó.
+func (s *Service) detailOut(r *omap.Map, items []*omap.Map, noPrice, noTotal bool, sent *priceKind) *omap.Map {
 	draft := draftHidden(r)
 	o := s.cardOut(r, countItems(items)[jsval.Str(r.Val("id"))], noPrice || noTotal)
 	if draft {
@@ -293,43 +301,60 @@ func (s *Service) detailOut(r *omap.Map, items []*omap.Map, noPrice, noTotal boo
 		note := ""
 		if !draft {
 			note = jsval.Str(it.Val("ghi_chu_ncc"))
-			if !noPrice {
+			if !noPrice && !isExcluded(it) {
 				price, amount = numOrNil(it.Val("don_gia")), amountOf(it)
 			}
 		}
 		x := omap.Of("id", it.Val("id"), "categoryCode", jsval.Str(it.Val("hang_muc")))
 		goodsOut(x, it, specs)
-		list[i] = x.Set("unitPrice", price).Set("amount", amount).Set("supplierNote", note).Set("lineId", it.Val("dong_id"))
+		var given any
+		if sent != nil {
+			given = numOrNil(it.Val("gia_gui"))
+		}
+		list[i] = x.Set("unitPrice", price).Set("amount", amount).Set("supplierNote", note).Set("sentPrice", given).
+			Set("added", isAdded(it)).Set("excluded", isExcluded(it)).Set("sentQuantity", sentQty(it)).Set("lineId", jsval.Coalesce(it.Val("dong_id"), nil))
 	}
-	return o.Set("items", list).Set("columns", columns).Set("specColumns", specColumnsOut(specs))
+	label := ""
+	if sent != nil {
+		label = sent.label
+	}
+	return o.Set("items", list).Set("columns", columns).Set("specColumns", specColumnsOut(specs)).Set("sentPriceLabel", label)
 }
 
 // goodsOut: phần mô tả hàng, giống nhau ở hai bên. specs = các cột thông số đã chọn.
 func goodsOut(x, it *omap.Map, specs []specCol) {
 	x.Set("productCode", jsval.Str(it.Val("ma_sp"))).Set("productName", jsval.Str(it.Val("ten_sp"))).Set("brand", jsval.Str(it.Val("thuong_hieu"))).
 		Set("description", jsval.Str(it.Val("mo_ta"))).Set("dimensions", jsval.Str(it.Val("kich_thuoc"))).Set("image", jsval.Str(it.Val("hinh_anh"))).
-		Set("unit", jsval.Str(it.Val("dvt"))).Set("quantity", jsval.Num0(it.Val("so_luong"))).
+		Set("unit", jsval.Str(it.Val("dvt"))).Set("quantity", jsval.Num0(qtyOf(it))).
 		Set("productType", jsval.Str(it.Val("loai"))).Set("floor", jsval.Str(it.Val("tang"))).Set("room", jsval.Str(it.Val("phong"))).
 		Set("drawingCode", jsval.Str(it.Val("ma_so_ban_ve"))).Set("specs", specsOut(it, specs))
 }
 
 // supplierCardOut: thẻ của bên nhận: không mã dự án, lô gửi, mã công ty hay nhà cung cấp khác.
+// Chưa lưu lần nào có giá (chưa có tạm tính) thì giá đang có là giá bên gửi điền sẵn, không tính là đã báo giá.
 func (s *Service) supplierCardOut(r *omap.Map, c counts, sender string) *omap.Map {
 	sub, vat := numOrNil(r.Val("tam_tinh")), numOrNil(r.Val("vat_pct"))
+	if sub == nil {
+		c.priced = 0
+	}
 	return omap.Of("id", r.Val("id"), "projectName", jsval.Str(r.Val("ten_du_an")), "senderCompany", sender, "senderName", jsval.Str(r.Val("ten_nguoi_tao")),
 		"message", jsval.Str(r.Val("loi_nhan")), "deadline", strOrNil(r.Val("han")), "status", r.Val("trang_thai"), "closedBy", strOrNil(r.Val("dong_boi")),
 		"closeReason", jsval.Str(r.Val("ly_do")), "createdAt", r.Val("ngay_tao"), "viewedAt", strOrNil(r.Val("xem_luc")), "quotedAt", strOrNil(r.Val("bao_gia_luc")),
 		"itemCount", c.items, "pricedCount", c.priced, "subtotal", sub, "vatPct", vat, "total", totalOf(sub, vat), "late", s.isLate(r), "version", r.Val("phien_ban"))
 }
 
-// supplierDetailOut: chi tiết của bên nhận; dòng hàng chỉ có nội dung các cột bên gửi đã chọn.
+// supplierDetailOut: chi tiết của bên nhận; dòng của bên gửi chỉ có nội dung các cột đã chọn.
 func (s *Service) supplierDetailOut(r *omap.Map, items []*omap.Map, sender string) *omap.Map {
 	list, columns := make([]any, len(items)), jsval.AsArray(r.Val("cot_gui"))
 	specs := sentSpecs(columns)
 	for i, it := range items {
 		x := omap.Of("id", it.Val("id"))
 		goodsOut(x, onlySent(it, columns), specs)
-		list[i] = x.Set("unitPrice", numOrNil(it.Val("don_gia"))).Set("amount", amountOf(it)).Set("note", jsval.Str(it.Val("ghi_chu_ncc")))
+		if slices.Contains(columns, any("productType")) {
+			x.Set("productType", typeOrCategory(it))
+		}
+		list[i] = x.Set("unitPrice", numOrNil(it.Val("don_gia"))).Set("amount", amountOf(it)).Set("note", jsval.Str(it.Val("ghi_chu_ncc"))).
+			Set("sentPrice", numOrNil(it.Val("gia_gui"))).Set("added", isAdded(it)).Set("excluded", isExcluded(it)).Set("sentQuantity", sentQty(it))
 	}
 	return s.supplierCardOut(r, countItems(items)[jsval.Str(r.Val("id"))], sender).Set("deliveryNote", jsval.Str(r.Val("giao_hang"))).
 		Set("validUntil", strOrNil(r.Val("hieu_luc"))).Set("note", jsval.Str(r.Val("ghi_chu_ncc"))).Set("items", list).

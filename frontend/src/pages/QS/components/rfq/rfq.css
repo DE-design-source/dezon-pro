@@ -64,6 +64,7 @@
 .qsrq-tag{display:inline-flex; align-items:center; padding:2px 9px; border-radius:99px; background:var(--surface-alt); color:var(--text-muted); font-size:10.5px; font-weight:600; white-space:nowrap;}
 .qsrq-tag.sent{background:var(--dash-accent-tint); color:var(--dash-accent);}
 .qsrq-tag.ok{background:var(--success-tint); color:var(--success);}
+.qsrq-tag.moi{background:var(--danger); color:#fff;}
 .qsrq-tag.late{background:var(--danger-tint); color:var(--danger);}
 .qsrq-st{display:inline-flex; align-items:center; padding:3px 11px; border-radius:99px; background:color-mix(in srgb, var(--lane) 16%, var(--surface)); color:var(--lane); font-size:11px; font-weight:600; white-space:nowrap;}
 
@@ -100,6 +101,12 @@
 .qsrq-tbl td.low{background:var(--success-tint); color:var(--success); font-weight:700;}
 .qsrq-tbl tbody tr:hover td.low{background:var(--success-tint);}
 .qsrq-tbl td.out{color:var(--text-muted); font-weight:500;}
+.qsrq-tbl td.sl small, .qsrq-tbl td .dif{display:block; font-size:11px; font-weight:600; color:var(--finance);}
+.qsrq-tbl tr.off img{opacity:.55;}
+.qsrq-tbl .qsrq-tag{font-style:normal;}
+.qsrq-sp span.qsrq-tags:last-child{flex-direction:row; margin-top:4px;}
+.qsrq-tbl.cmp tfoot small{min-width:160px; margin-left:auto; white-space:normal;}
+.qsrq-diff{flex:none; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:8px; background:var(--finance-tint); color:var(--finance); font-size:12.5px; font-weight:600;}
 .qsrq-tbl .ck{width:44px; text-align:center;}
 .qsrq-tbl.pick tbody tr:not(.grp){cursor:pointer;}
 .qsrq-tbl tr.off td{color:var(--text-muted);}
@@ -191,6 +198,10 @@ html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) .qsrq-tbl.pick t
 .qsrq-sc > .qsrq-none{position:sticky; left:0;}
 html:is([data-ui-theme="glass"], [data-ui-theme="super-glass"]) .qsrq-tbl.wide td.sp{background:var(--dash-soft);}
 .qsrq-cbtn.on{border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsrq-gia{display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 4px 0 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:13px; font-weight:600; white-space:nowrap;}
+.qsrq-gia.on{border-color:var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent);}
+.qsrq-gia:focus-within{border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
+.qsrq-gia select{height:26px; border:none; outline:none; background:var(--surface); color:inherit; font:inherit; border-radius:8px; cursor:pointer;}
 /* Dải chọn cột: chip theo dải "Cột hiển thị" (.qs-colchip, QS.css); phần chip tự cuộn để bảng luôn còn thấy */
 .qsrq-cbar{flex:none; display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px; background:var(--surface); overflow:hidden;}
 .qsrq-cbar .hd{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 8px 8px 12px; border-bottom:1px solid var(--border); background:var(--dash-soft);}

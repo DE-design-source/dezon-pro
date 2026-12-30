@@ -43,6 +43,8 @@ const dataInit = () => ({
   projData: {}, pdOk: null, pdErr: null, pdSeq: 0,
   congTac: [], ctStatus: 'idle', ctError: '',
   notifUnread: 0,
+  notifSeq: 0,      // tăng mỗi lần đọc lại số chưa đọc (30 s, sau khi xem): số trên tab Yêu cầu báo giá đọc theo
+  rfqUnread: [],    // mã các yêu cầu có báo giá mới chưa mở xem (rfq/RfqTabBadge)
   syncing: false,   // đang vẽ từ bản đệm, chờ bản mới (khoá ghi) - boot()
   bootOld: null,    // {at, busy}: đang xem bản đệm lưu lúc at mà tải bản mới lỗi (vẫn khoá ghi); busy = đang thử lại
   hist: {}, histVer: 0,
@@ -1020,7 +1022,7 @@ export async function refreshNotifCount() {
   try {
     const c = await api.notifCount(), n = (c && c.unread) || 0
     const them = n > S.notifUnread
-    setState({ notifUnread: n })
+    setState({ notifUnread: n, notifSeq: S.notifSeq + 1 })
     if (them && S.projects.some(p => dsState(p) === 'cho')) reloadDuyetDS()   // có thông báo mới: có thể là kết quả duyệt dự án
   } catch (e) { /* như bản gốc: im lặng */ }
 }

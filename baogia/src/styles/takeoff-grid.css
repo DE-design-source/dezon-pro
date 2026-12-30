@@ -1,0 +1,123 @@
+/* Bảng và thanh công cụ của Bảng báo giá (quote/takeoff/QuoteGrid.jsx). Khung, đầu bảng, dòng nhóm, thanh công cụ dùng lại .qs-bd-* của QS.css
+   để giống hệt tab Bóc tách; phần thêm có tiền tố bgt- */
+.bgt-main{min-width:0; max-width:100%; min-height:0;}
+@media (max-width:1100px){ .bgt-main:not(.full){width:100%;} }
+.bgt-main.full{position:fixed; inset:0; z-index:85; padding:12px; background:var(--bg);}
+.bgt-sheet{overflow:hidden;}
+.qs-bd-toolmod .qs-bd-tb.bgt-tb{overflow-x:auto; overflow-y:hidden; scrollbar-width:none;}
+.bgt-tb-gap{flex:1 0 8px;}
+.bgt-tb .bgt-stats{margin-left:10px; gap:12px; font-size:13px; font-variant-numeric:tabular-nums;}
+/* Thiếu chỗ nhất: giữ cụm Hoàn tác ... Dán, chuyển thống kê vùng chọn xuống đáy bảng */
+.bgt-tb.qs-bd-tb-one[data-fit="3"] .qs-bd-tb-kb{display:contents;}
+.bgt-tb[data-fit="3"] .bgt-stats{display:none;}
+.bgt-tbl .bgt-selstats b{color:var(--text); font-weight:700;}
+.bgt-tb :is(.qs-bd-tb-btn, .qs-bd-add-row, .qs-bd-add-group, select):focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+
+/* ---------- Bảng ---------- */
+.bgt-grid:focus-visible{box-shadow:inset 0 0 0 2px var(--dash-accent-border);}
+.bgt-tbl td{font-variant-numeric:tabular-nums;}
+.bgt-tbl .qs-bd-row td{overflow-wrap:anywhere; background-clip:padding-box;}
+.bgt-tbl .qs-bd-row td.a-right{word-break:normal; overflow-wrap:break-word;}
+.bgt-tbl tbody .qs-bd-row td:not(.can){cursor:default;}
+.bgt-grid.compact .qs-bd-row td{white-space:nowrap; text-overflow:ellipsis;}
+.bgt-tbl td.c-stt{padding-left:6px; padding-right:6px; color:var(--text-muted);}
+.bgt-tbl td.c-unit{font-style:italic;}
+.bgt-tbl td.c-quantity{color:var(--dash-accent);}
+.bgt-tbl td.c-image .qsc-thumb{margin:0 auto; display:flex;}
+.bgt-tbl .qs-bd-row td:focus-within{overflow:visible;}
+.bgt-stt{display:inline-flex; align-items:center; gap:3px; font-size:12px; white-space:nowrap;}
+.bgt-stt input{width:15px; height:15px; margin:0; accent-color:var(--dash-accent); cursor:pointer;}
+.bgt-grip{color:var(--text-muted); opacity:.55; font-size:12px; line-height:1; cursor:grab; user-select:none;}
+.bgt-grip:hover{color:var(--dash-accent); opacity:1;}
+.bgt-tbl tr.bgt-moving td{background-color:var(--dash-accent-tint); color:var(--text-muted);}
+.bgt-tbl .bgt-picked td{background-color:var(--dash-accent-tint);}
+.bgt-ph{color:var(--text-muted); opacity:.8;}
+.bgt-from, .bgt-err{display:block; margin-top:2px; font-size:11px; line-height:1.35; white-space:normal;}
+.bgt-from{color:var(--text-muted);}
+.bgt-err{color:var(--danger);}
+.bgt-tag{display:inline-block; margin-left:8px; padding:1px 8px; border-radius:99px; background:var(--success-tint); color:var(--success); font-size:10.5px; font-weight:600; line-height:1.5; white-space:nowrap; vertical-align:middle;}
+.bgt-tbl .bgt-excluded td:not(.c-unitPrice){color:var(--text-muted);}
+.bgt-tbl .bgt-excluded :is(.qsc-thumb, .bgt-from){opacity:.45;}
+.bgt-tbl .bgt-excluded td:is(.c-productName, .c-quantity){text-decoration:line-through;}
+.bgt-off{display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:var(--text-muted); font-size:12px; white-space:nowrap;}
+.bgt-off button{display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 8px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--dash-accent); font-size:11.5px; font-weight:600; cursor:pointer;}
+.bgt-off button:hover{border-color:var(--dash-accent);}
+.bgt-grid.compact .bgt-off{flex-direction:row; justify-content:flex-end; gap:8px;}
+.bgt-grid.compact .bgt-off button{font-size:0; gap:0;}
+.bgt-tbl button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+
+/* Tiêu đề cột: nút phễu góc phải, tay kéo đổi rộng ở mép phải */
+.qs-bd-grid .bgt-tbl .qs-bd-labels th{padding-right:30px; cursor:pointer;}
+.bgt-tbl .qs-tk-thlbl{overflow-wrap:break-word;}
+.bgt-thf{position:absolute; right:7px; top:50%; width:20px; height:20px; padding:0; transform:translateY(-50%); display:grid; place-items:center; border:0; border-radius:5px; background:none; color:inherit; opacity:.6; cursor:pointer;}
+.bgt-thf:hover{opacity:1; background:rgba(255,255,255,.18);}
+.bgt-tbl .bgt-thf:focus-visible{outline-color:#fff; opacity:1;}
+.bgt-tbl th.bgt-mark{box-shadow:inset 0 -3px 0 #fcd38a;}
+.bgt-tbl th.bgt-mark .bgt-thf{opacity:1; color:#fcd38a;}
+.bgt-rsz{position:absolute; top:0; right:0; bottom:0; width:7px; cursor:col-resize;}
+.bgt-rsz:hover{background:rgba(255,255,255,.35);}
+.bgt-tbl th.bgt-moving{opacity:.55;}
+.bgt-tbl th.bgt-dropl{box-shadow:inset 3px 0 0 #fcd38a;}
+.bgt-tbl th.bgt-dropr{box-shadow:inset -3px 0 0 #fcd38a;}
+
+/* Dòng nhóm: tên nhóm đứng yên khi cuộn ngang */
+.bgt-tbl td.bgt-gname{padding:0 9px; overflow:visible; white-space:nowrap;}
+.bgt-tbl .bgt-gname > span{position:sticky; left:calc(var(--bgt-ws) + 9px); display:inline-flex; align-items:center;}
+.bgt-tbl .qs-bd-group .bgt-gname{text-transform:uppercase;}
+.bgt-tbl .qs-bd-group td{cursor:default;}
+.bgt-tbl .qs-bd-group td.a-right{direction:ltr;}
+.bgt-tbl .bgt-gsel{margin-left:10px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text-muted); line-height:1.25; cursor:pointer;}
+.bgt-tbl .bgt-gsel:not(.on):hover{border-color:var(--dash-accent); color:var(--dash-accent);}
+.bgt-tbl .bgt-gsel.on{border-color:var(--dash-accent); background:var(--dash-accent); color:#fff;}
+
+/* Cột ghim bên trái (gridModel.pinPlan), chỗ dừng ghi ở style. Nền phủ cả viền để chữ cuộn bên dưới không lộ */
+.bgt-tbl :is(td, th).bgt-pin{position:sticky; z-index:2;}
+.bgt-tbl .qs-bd-row td.bgt-pin{background-clip:border-box;}
+.bgt-tbl td.bgt-pin.last{box-shadow:2px 0 0 var(--border);}
+.bgt-tbl thead th.bgt-pin{z-index:5;}
+
+/* Chỗ sẽ đặt dòng đang kéo */
+.bgt-tbl tr.bgt-dropt td:is(td, .c-stt){box-shadow:inset 0 3px 0 var(--dash-accent);}
+.bgt-tbl tr.bgt-dropb td:is(td, .c-stt){box-shadow:inset 0 -3px 0 var(--dash-accent);}
+
+/* Dòng thống kê vùng chọn ở đáy: chỉ hiện khi thanh công cụ hết chỗ (đầu file) */
+.bgt-tbl tfoot{display:none;}
+.bgt-main:has(.bgt-tb[data-fit="3"]) .bgt-tbl tfoot.on{display:table-footer-group;}
+.qs-bd-grid .bgt-tbl tfoot td{position:sticky; bottom:0; z-index:3; height:36px; padding-top:4px; padding-bottom:4px; white-space:nowrap;}
+.bgt-selstats{position:sticky; left:9px; display:inline-flex; gap:10px; color:var(--text-muted); font-size:11.5px; font-weight:400;}
+.bgt-tbl .bgt-none td{padding:0; border-right:0;}
+.bgt-tbl .bgt-none div{position:sticky; left:0; padding:56px 16px; display:flex; align-items:center; justify-content:center; gap:12px; color:var(--text-muted); text-align:center; white-space:normal;}
+
+/* ---------- Dải lọc, tìm ---------- */
+.bgt-end{margin-left:auto;}
+.bgt-wrong{color:var(--danger); font-size:12.5px; font-weight:600;}
+.bgt-wrong svg{flex:none;}
+.qs-bd-strip-btn:disabled{opacity:.55; cursor:default;}
+.qs-bd-strip-btn.bgt-red{border-color:var(--danger); color:var(--danger);}
+.bgt-chip{max-width:320px; height:26px; padding:0 8px 0 10px; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--dash-accent-border); border-radius:99px; background:var(--surface); color:var(--dash-accent); font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer;}
+.bgt-chip span{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.bgt-chip svg{flex:none;}
+.bgt-chip:hover{border-color:var(--dash-accent);}
+
+/* ---------- Hộp lọc cột, hộp thêm tầng ---------- */
+.qsc-pop.bgt-pop{padding:6px 0;}
+.qsc-pop.bgt-adder{padding:12px;}
+.bgt-fhdr{padding:6px 12px; font-size:13px; font-weight:700;}
+.bgt-fhdr.sm{padding-bottom:4px; color:var(--text-muted); font-size:11px; letter-spacing:.04em; text-transform:uppercase;}
+.bgt-fpa, .bgt-fi{width:100%; padding:6px 12px; border:0; background:none; color:var(--text); font-family:inherit; font-size:12.5px; text-align:left; cursor:pointer;}
+.bgt-fpa{display:flex; align-items:center; gap:9px;}
+.bgt-fpa svg{flex:none; color:var(--text-muted);}
+.bgt-fpa:hover, .bgt-fi:hover{background:var(--surface-alt);}
+.bgt-fi{overflow-wrap:anywhere;}
+.bgt-fi span, .bgt-fi.all{color:var(--text-muted);}
+.bgt-fi.on{background:var(--dash-accent-tint); color:var(--dash-accent); font-weight:600;}
+:is(.bgt-fpa, .bgt-fi):focus-visible{outline:2px solid var(--dash-accent); outline-offset:-2px;}
+.bgt-fsep{height:1px; margin:4px 0; background:var(--border);}
+.bgt-fsearch{display:block; width:calc(100% - 24px); height:30px; margin:2px 12px 6px; padding:0 9px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font-family:inherit; font-size:12.5px; outline:none;}
+.bgt-fsearch:focus{border-color:var(--dash-accent); box-shadow:0 0 0 3px var(--dash-accent-tint);}
+.bgt-fitems{max-height:260px; overflow:auto;}
+.bgt-fnone{padding:10px 12px; color:var(--text-muted); font-size:12.5px;}
+
+/* Điện thoại: nút Tầng, Dòng luôn thấy ở mép phải thanh công cụ */
+@media (max-width:600px){ .bgt-tb .qs-tk-addgrp{position:sticky; right:0; z-index:1; padding-left:8px; background:var(--surface);} }
+.bgt-tbl tbody tr td.bgt-grab.c-stt{cursor:grab;}

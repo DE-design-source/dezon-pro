@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { fmtDate } from '../../lib/format.js'
+import { useQsStore } from '../../state/store'
 import { COLS, bySupplier, canMove, vnd } from './rfqModel'
 
 /* Bảng Kanban theo trạng thái (dáng bảng Pipeline của Kinh doanh, màu theo QS).
@@ -80,10 +81,12 @@ function RfqCard({ c, canPrice, canDrag, dragging, onDragStart, onDragEnd, onOpe
   )
 }
 
-/* Nhãn phụ của yêu cầu: trễ hạn, đã xem / chưa xem, ngày trả lời */
+/* Nhãn phụ của yêu cầu: báo giá mới chưa xem, trễ hạn, đã xem / chưa xem, ngày trả lời */
 export function RfqTags({ c }) {
+  const moi = useQsStore(s => s.rfqUnread.indexOf(String(c.id)) >= 0)
   return (
     <span className="qsrq-tags">
+      {moi && <span className="qsrq-tag moi" title="Báo giá mới, chưa mở xem">Mới</span>}
       {c.late && <span className="qsrq-tag late">Trễ hạn</span>}
       {c.quotedAt ? <span className="qsrq-tag ok">Báo giá {fmtDate(c.quotedAt)}</span>
         : c.status === 'sent' ? <span className={'qsrq-tag' + (c.viewedAt ? ' sent' : '')}>{c.viewedAt ? 'Đã xem ' + fmtDate(c.viewedAt) : 'Chưa xem'}</span> : null}
