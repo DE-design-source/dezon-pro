@@ -10,11 +10,11 @@
 
 do $$ begin
   if to_regclass('public.it_tickets') is null then
-    raise exception '0105: thiếu bảng it_tickets (chạy 0048 trước)';
+    raise exception '0125: thiếu bảng it_tickets (chạy 0048 trước)';
   end if;
   if exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'it_tickets' and column_name = 'creator_name') then
-    raise exception '0105: cột it_tickets.creator_name đã có';
+    raise exception '0125: cột it_tickets.creator_name đã có';
   end if;
 end $$;
 
@@ -39,10 +39,10 @@ do $$ begin
   if (select count(*) from information_schema.columns
        where table_schema = 'public' and table_name = 'it_tickets'
          and column_name in ('creator_name', 'creator_username', 'creator_department')) <> 3 then
-    raise exception '0105: thiếu cột snapshot người tạo của it_tickets';
+    raise exception '0125: thiếu cột snapshot người tạo của it_tickets';
   end if;
   if exists (select 1 from it_tickets t join users u on u.id = t.created_by
               where t.creator_username <> coalesce(u.username, '')) then
-    raise exception '0105: còn yêu cầu chưa điền creator_username từ users';
+    raise exception '0125: còn yêu cầu chưa điền creator_username từ users';
   end if;
 end $$;

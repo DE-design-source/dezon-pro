@@ -6,6 +6,7 @@ import { PRIO_COLOR, PRIO_LABEL, TICKET_CATEGORIES } from '../../data/itData'
 import { addReport, loadReports, loadAssigned, loadStaff, subscribeReports, isLoggedIn, reportErrorText, dataUrlBytes, MAX_IMAGE_BYTES } from '../../services/itTicketService'
 import { useWorkSession } from '../../services/workSession'
 import { useAccess } from '../../services/accessService'
+import { linkPath } from '../../services/companyPath'
 import { viewAsPending_ } from '../../pages/QS/state/store'
 import { mediaUrl } from '../../pages/QS/api/files'
 import TicketComments from '../../pages/IT/components/TicketComments'
@@ -984,7 +985,7 @@ function parseReportPage(page) {
   const m = /(\/[^\s·]*)\s*$/.exec(s)
   const path = m ? m[1] : ''
   const label = (path ? s.slice(0, m.index) : s).replace(/[\s·]+$/, '').trim()
-  return { label: label || path, path }
+  return { label: label || path, path, to: linkPath(path) }
 }
 
 /* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" + tab "Được giao cho tôi"): bố cục 2 cột giống tab Yêu cầu trang IT —
@@ -1083,7 +1084,7 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
                 <div className="bgr-tile wide">
                   <span>Trang báo lỗi</span>
                   <b>{page.path
-                    ? <Link className="bgr-tile-link" to={page.path} title={`Mở trang ${page.label}`}>{page.label}{page.path !== page.label && <small>{page.path}</small>}</Link>
+                    ? <Link className="bgr-tile-link" to={page.to} title={`Mở trang ${page.label}`}>{page.label}{page.path !== page.label && <small>{page.path}</small>}</Link>
                     : page.label}</b>
                 </div>
               )}

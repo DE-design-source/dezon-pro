@@ -49,5 +49,11 @@ export function withBase(path) {
   return base + s
 }
 
+/* Đường dẫn lưu trong dữ liệu (vd '/decox/qs', '/qs') -> path cho <Link> (bỏ tiền tố công ty vì router tự thêm basename) */
+export function linkPath(path) {
+  const s = String(path || '')
+  return s ? (splitPath(s).rest || '/') : ''
+}
+
 /* URL đầy đủ để sao chép / gửi đi: origin + withBase(path) */
 export function fullUrl(path) { return window.location.origin + withBase(path) }

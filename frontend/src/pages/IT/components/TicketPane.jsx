@@ -5,6 +5,7 @@ import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/
 import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials, norm } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
+import { linkPath } from '../../../services/companyPath'
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g
 const Ic = ({ d, size = 16 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -27,7 +28,7 @@ function pageOf(page) {
   const m = /(\/[^\s·]*)\s*$/.exec(s)
   const path = m ? m[1] : ''
   const label = (path ? s.slice(0, m.index) : s).replace(/[\s·]+$/, '').trim()
-  return { label: label || path, path }
+  return { label: label || path, path, to: linkPath(path) }
 }
 
 /* yyyy-mm-dd hoặc dd/mm/yyyy -> Date (0h giờ máy), không đọc được -> null */
@@ -277,7 +278,7 @@ export function TicketInfo({ ticket: t, canAssign = false, staff = [], onAssign 
               <div className="it-rq-tile wide">
                 <span>Trang báo lỗi</span>
                 <b>{page.path
-                  ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
+                  ? <Link className="it-td-page" to={page.to} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
                   : page.label}</b>
               </div>
             )}
