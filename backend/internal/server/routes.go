@@ -32,11 +32,13 @@ import (
 	"qspro-backend/internal/modules/purchasing"
 	"qspro-backend/internal/modules/quotations"
 	"qspro-backend/internal/modules/reports"
+	"qspro-backend/internal/modules/requests"
 	"qspro-backend/internal/modules/sales"
 	"qspro-backend/internal/modules/settings"
 	"qspro-backend/internal/modules/system"
 	"qspro-backend/internal/modules/takeoff"
 	"qspro-backend/internal/modules/users"
+	"qspro-backend/internal/modules/workbench"
 	"qspro-backend/internal/platform/gemini"
 	"qspro-backend/internal/platform/logger"
 	"qspro-backend/internal/platform/mailer"
@@ -135,7 +137,7 @@ func (s *Server) modules() []Module {
 
 	usersSvc := users.New(users.Deps{DB: d.DB, Cfg: d.Cfg, Access: accessSvc, HR: hrSvc})
 	// notifications dựng trước companies: nhắc gia hạn (M17.3) lấy admin đang hoạt động qua Admins
-	notifSvc := notifications.New(notifications.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, Auditor: usersSvc})
+	notifSvc := notifications.New(notifications.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, Auditor: usersSvc, Access: accessSvc})
 	// Ceiling, DezonShare: đăng ký tự phục vụ đặt trần quyền + chia sẻ dữ liệu Dezon theo gói hạng mục (Quản trị Dezon Pro) qua module access
 	compSvc := companies.New(companies.Deps{DB: d.DB, Cfg: d.Cfg, UserCreator: usersSvc, UserFormatter: usersSvc, Auditor: usersSvc,
 		Admins: notifSvc, Ceiling: accessSvc, DezonShare: accessSvc, SupplierAssigner: accessSvc})
@@ -232,6 +234,19 @@ func (s *Server) modules() []Module {
 	usersSvc.SetUserAccessDropper(accessSvc)
 	usersSvc.SetStaffRoleChecker(accessSvc)
 	usersSvc.SetRoleCompanyChecker(accessSvc) // vai trò chỉ gắn được ở công ty có loại thuộc loại công ty của vai trò
+	// Bàn làm việc đọc qua module sở hữu; quyền cùng tenant/phạm vi được kiểm tại từng nguồn.
+	wbSvc := workbench.New(workbench.Deps{
+		DB: d.DB, Cfg: d.Cfg, Access: accessSvc, Companies: compSvc, HRRequestWriter: hrSvc, HRRequests: hrSvc, Departments: hrSvc, PreferencesReady: true,
+		Providers: map[string]contracts.WorkbenchReadFunc{
+			"sales":    salesSvc.WorkbenchTasks,
+			"delivery": delivSvc.WorkbenchTasks, "it": itSvc.WorkbenchTasks,
+			"marketing": mktSvc.WorkbenchTasks, "marketingReview": mktSvc.WorkbenchReview,
+			"purchasing": purchSvc.WorkbenchApprovals, "qs": projSvc.WorkbenchApprovals,
+			"notifications": notifSvc.WorkbenchNotifications, "hrAttendance": hrSvc.WorkbenchAttendance,
+			"hrRequests": hrSvc.WorkbenchRequests, "hrApprovals": hrSvc.WorkbenchApprovals,
+		},
+	})
+	reqSvc := requests.New(requests.Deps{DB: d.DB, Cfg: d.Cfg, Access: accessSvc, Companies: compSvc, Auditor: usersSvc})
 	// job nền (cmd/api/main.go) lấy qua Server.Reports() / Server.Expiry() / Server.Lark()
 	s.reports = reportsSvc
 	s.expiry = compSvc
@@ -239,7 +254,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc, wbSvc, reqSvc,
 	}
 }
 

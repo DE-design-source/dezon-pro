@@ -296,29 +296,49 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
     setSaving(false)
     if (r) { setEditing(false); loadYc() }
   }
-  const [yc, setYc] = useState({ canApprove: false, items: [], err: '' })
+  const [yc, setYc] = useState({ canApprove: false, items: [], err: '', loaded: false })
   const [ycBusy, setYcBusy] = useState(0)
+  const [hitYcId, setHitYcId] = useState('')
+  const [focusYcId, setFocusYcId] = useState('')
+  const missingYcRef = useRef('')
+  const prevMaRef = useRef(p.maDA)
   const loadYc = () => api.listProjectEditRequests(p.maDA, 'pending').then(
-    r => setYc({ canApprove: !!(r && r.canApprove), items: (r && r.items) || [], err: '' }),
-    e => setYc(y => ({ ...y, items: [], err: String((e && e.message) || e) })))
-  useEffect(() => { setEditing(false); setF(null); if (!ro) loadYc(); else setYc({ canApprove: false, items: [], err: '' }) }, [p.maDA, ro])   // eslint-disable-line react-hooks/exhaustive-deps
+    r => setYc({ canApprove: !!(r && r.canApprove), items: (r && r.items) || [], err: '', loaded: true }),
+    e => setYc(y => ({ ...y, items: [], err: String((e && e.message) || e), loaded: true })))
+  useEffect(() => { setEditing(false); setF(null); if (!ro) loadYc(); else setYc({ canApprove: false, items: [], err: '', loaded: true }) }, [p.maDA, ro])   // eslint-disable-line react-hooks/exhaustive-deps
+  /* Link /qs?da=...&tab=dsduan&yc=<id>: yêu cầu đã được người khác xử lý thì báo rõ, không đoán là còn chờ. */
+  useEffect(() => {
+    if (!focusYcId || !yc.loaded || yc.err) return
+    if (yc.items.some(r => String(r.id) === focusYcId)) { missingYcRef.current = ''; return }
+    const key = p.maDA + '|' + focusYcId
+    if (missingYcRef.current === key) return
+    missingYcRef.current = key
+    toast('Không tìm thấy yêu cầu sửa #' + focusYcId + ' (có thể đã được xử lý hoặc bạn không có quyền xem)')
+  }, [focusYcId, yc.loaded, yc.err, yc.items, p.maDA]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!locate || !locate.seq) return
     const fields = Array.isArray(locate.fields) ? locate.fields : []
+    const ycId = locate.ycId ? String(locate.ycId) : ''
     setTab('info')
-    if (locate.pending && !ro) loadYc()
+    if ((locate.pending || ycId) && !ro) loadYc()
     if (advOn && !fold.advOpen && INFO_ROWS.some(r => r[1] && fields.includes(r[1]))) {
       setFoldSt(prev => { const n = { ...prev, advOpen: true }; foldSet(n); return n })
     }
     setHitFields(new Set(fields))
-    setHitYc(!!locate.pending)
+    setHitYc(!!(locate.pending || ycId))
+    setFocusYcId(ycId)
+    setHitYcId(ycId)
     if (hitTimerRef.current) clearTimeout(hitTimerRef.current)
-    hitTimerRef.current = setTimeout(() => { setHitFields(new Set()); setHitYc(false) }, 3600)
+    hitTimerRef.current = setTimeout(() => { setHitFields(new Set()); setHitYc(false); setHitYcId('') }, 3600)
     let raf2 = 0
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         let el = null
-        if (locate.pending && ycRef.current) el = ycRef.current
+        if (ycId && pdRef.current) {
+          const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(ycId) : ycId.replace(/"/g, '\\"')
+          el = pdRef.current.querySelector('[data-yc-id="' + esc + '"]')
+        }
+        if (!el && (locate.pending || ycId) && ycRef.current) el = ycRef.current
         if (!el && pdRef.current) {
           for (const fk of fields) {
             const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(fk) : String(fk).replace(/"/g, '\\"')
@@ -348,6 +368,10 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
   useEffect(() => {
     let alive = true
     setLines(null); setErr(''); setTab('info')
+    if (prevMaRef.current !== p.maDA) {
+      prevMaRef.current = p.maDA
+      setFocusYcId(''); setHitYcId(''); missingYcRef.current = ''
+    }
     setAnh(null); setBoq(null); setNccDz(null); setSpDz(null); setNganh(''); setNccThem([]); setNccPick(false)
     api.getProjData(p.maDA).then(d => {
       if (!alive) return
@@ -547,7 +571,7 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
           <div className="h"><Icon name="clock" size={15} /><b>{yc.items.length} yêu cầu sửa đang chờ duyệt</b>
             {!yc.canApprove && <span>Thông tin bên dưới vẫn là bản cũ cho tới khi được duyệt</span>}</div>
           {yc.items.map(r => (
-            <div key={r.id} className="qs-pd-yci">
+            <div key={r.id} data-yc-id={r.id} className={'qs-pd-yci' + (hitYcId && String(r.id) === hitYcId ? ' qs-pd-hit' : '')}>
               <div className="who"><b>{r.requester || 'Không rõ'}</b><small>{r.at ? new Date(r.at).toLocaleString('vi-VN') : ''}</small>
                 {r.lyDo ? <i>"{r.lyDo}"</i> : null}</div>
               <dl>

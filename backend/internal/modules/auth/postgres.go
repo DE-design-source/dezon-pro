@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"qspro-backend/internal/platform/database"
+	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
 )
@@ -64,6 +65,28 @@ func (r *pgRepo) UsersByEmail(ctx context.Context, pattern string) ([]*omap.Map,
 func (r *pgRepo) UpdateUser(ctx context.Context, id any, patch *omap.Map) error {
 	_, err := r.db.Update(ctx, "users", database.Eq("id", id), patch, database.Opt{NoScope: true})
 	return err
+}
+
+func (r *pgRepo) SetPref(ctx context.Context, id any, key string, value any) (*omap.Map, error) {
+	var prefs *omap.Map
+	err := r.db.Tx(ctx, func(ctx context.Context) error {
+		rows, err := r.db.Select(ctx, "users", database.SelectOpt{Select: "id,ui_prefs", Filter: database.Eq("id", id), Limit: 1, Lock: true, NoScope: true}) // Chính tài khoản đã xác thực.
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return apperr.New(msgBadSession)
+		}
+		prefs = prefsOf(rows[0]).Clone()
+		if jsval.IsNullish(value) {
+			prefs.Delete(key)
+		} else {
+			prefs.Set(key, value)
+		}
+		_, err = r.db.Update(ctx, "users", database.Eq("id", id), omap.Of("ui_prefs", prefs), database.Opt{NoScope: true})
+		return err
+	})
+	return prefs, err
 }
 
 // tblPhien: bảng phiên đăng nhập. Mọi truy vấn noScope: kiểm phiên chạy trước khi biết công ty (như đăng nhập),

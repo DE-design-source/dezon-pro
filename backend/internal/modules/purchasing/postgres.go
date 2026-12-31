@@ -214,3 +214,44 @@ func (r *pgRepo) LinesOfProjects(ctx context.Context, maDAs []string) ([]*omap.M
 	return r.docHet(ctx, "db_bao_gia", "id,ma_du_an,ma_sp,ten_sp,dvt,nha_cung_cap,thuong_hieu,extra",
 		"ma_du_an=in.("+strings.Join(parts, ",")+")")
 }
+
+// wbQuotedIn: danh sách giá trị chữ cho bộ lọc in.(...) (cùng cách LinesOfProjects).
+func wbQuotedIn(vals []string) string {
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		v = strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `"`, `\"`)
+		parts[i] = jsval.EncodeURIComponent(`"` + v + `"`)
+	}
+	return strings.Join(parts, ",")
+}
+
+// WorkbenchPendingOrders: đơn đang Chờ duyệt, chỉ cột tối thiểu cho hàng chờ Workbench (không giá/chứng từ/ghi chú).
+// projects nil = mọi dự án của công ty; projects khác nil = chỉ các mã dự án đó.
+func (r *pgRepo) WorkbenchPendingOrders(ctx context.Context, projects []string, limit int) ([]*omap.Map, error) {
+	if projects != nil && len(projects) == 0 {
+		return []*omap.Map{}, nil
+	}
+	filter := database.Eq("trang_thai", ttChoDuyet)
+	if projects != nil {
+		filter += "&ma_du_an=in.(" + wbQuotedIn(projects) + ")"
+	}
+	return r.db.Select(ctx, tblDon, database.SelectOpt{
+		Select: "id,ma_don,ma_du_an,trang_thai,ngay_gui", TextCols: []string{"id"}, Filter: filter,
+		Order: "ngay_gui.asc.nullslast,id.asc", Limit: limit,
+	})
+}
+
+// WorkbenchPendingProposals: phiếu đề xuất đang Chờ duyệt, chỉ cột tối thiểu cho hàng chờ Workbench.
+func (r *pgRepo) WorkbenchPendingProposals(ctx context.Context, projects []string, limit int) ([]*omap.Map, error) {
+	if projects != nil && len(projects) == 0 {
+		return []*omap.Map{}, nil
+	}
+	filter := database.Eq("trang_thai", ttChoDuyet)
+	if projects != nil {
+		filter += "&ma_du_an=in.(" + wbQuotedIn(projects) + ")"
+	}
+	return r.db.Select(ctx, tblDeXuat, database.SelectOpt{
+		Select: "id,ma_de_xuat,loai,ma_du_an,trang_thai,ngay_gui", TextCols: []string{"id"}, Filter: filter,
+		Order: "ngay_gui.asc.nullslast,id.asc", Limit: limit,
+	})
+}

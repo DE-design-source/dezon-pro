@@ -94,6 +94,12 @@ type Config struct {
 	GeminiLiveModel string
 	// GEMINI_VOICE_MODEL: model nói chuyện bằng giọng (Live API) cho huấn luyện tư vấn, mặc định gemini-3.8-live
 	GeminiVoiceModel string
+
+	// WORKBENCH_DISABLED: chỉ "1" mới tắt toàn bộ Workbench (mặc định bật); giá trị khác coi như chưa đặt.
+	WorkbenchDisabled bool
+	// WORKBENCH_DISABLED_SOURCES: CSV SourceKey cố định của Workbench (trừ todos) tạm tắt theo nguồn.
+	// Giá trị lạ / todos bị bỏ qua (không nhận), trùng thì gộp; rỗng = không tắt nguồn nào.
+	WorkbenchDisabledSources []string
 }
 
 // Giá trị mặc định lấy từ server Node.
@@ -182,7 +188,45 @@ func Load() *Config {
 	c.GeminiModel = strings.TrimSpace(env("GEMINI_MODEL", DefaultGeminiModel))
 	c.GeminiLiveModel = strings.TrimSpace(env("GEMINI_LIVE_MODEL", DefaultGeminiLiveModel))
 	c.GeminiVoiceModel = strings.TrimSpace(env("GEMINI_VOICE_MODEL", DefaultGeminiVoiceModel))
+	c.WorkbenchDisabled = strings.TrimSpace(os.Getenv("WORKBENCH_DISABLED")) == "1"
+	c.WorkbenchDisabledSources = workbenchSources(os.Getenv("WORKBENCH_DISABLED_SOURCES"))
 	return c
+}
+
+var workbenchDisableableSources = map[string]bool{
+	"sales": true, "delivery": true, "marketing": true, "it": true,
+	"calendar": true, "salesAppointments": true, "hrRequests": true, "hrAttendance": true, "hrApprovals": true,
+	"marketingReview": true, "purchasing": true, "qs": true, "notifications": true,
+}
+
+// workbenchSources: CSV SourceKey cố định (trừ todos). Giá trị không thuộc danh sách bị từ chối (bỏ qua) và ghi 1 dòng
+// cảnh báo không kèm giá trị thô; trùng thì gộp, giữ thứ tự xuất hiện.
+func workbenchSources(v string) []string {
+	raw := list(v)
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	rejected := false
+	for _, k := range raw {
+		if !workbenchDisableableSources[k] {
+			rejected = true
+			continue
+		}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	if rejected {
+		logger.Error("config", "WORKBENCH_DISABLED_SOURCES: bỏ qua giá trị không hợp lệ (chỉ nhận SourceKey cố định, trừ todos)")
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // MaxMediaMB: trần cứng kích thước một tệp chat (giới hạn băm SHA-256 ở trình duyệt, khớp ck_chat_media_size_bytes).

@@ -13,9 +13,9 @@ export const rvItems = x => (x && Array.isArray(x.items) ? x.items : [])
 export const rvPend = x => rvItems(x).filter(r => r.trangThai === 'cho').length
 
 /* Một dòng yêu cầu (rqItem_, PUB/admin.js:27-34); lead (tuỳ chọn) thay ô icon đầu dòng (ô chọn + ảnh sản phẩm) */
-export function RqItem({ cls, clickable, drq, icon, lead, title, meta, badgeCls, badgeText, actions, time, onClick }) {
+export function RqItem({ cls, clickable, drq, purchase, icon, lead, title, meta, badgeCls, badgeText, actions, time, onClick }) {
   return (
-    <div className={`qsa-rq ${cls}${clickable ? ' clickable' : ''}`} data-drq={drq} onClick={onClick}>
+    <div className={`qsa-rq ${cls}${clickable ? ' clickable' : ''}`} data-drq={drq} data-purchase={purchase} onClick={onClick}>
       {lead ? <span className="qsa-rv-lead">{lead}</span> : <span className={`qsa-rq-ic ${cls}`}><QsIcon name={icon} size={16} /></span>}
       <div className="qsa-rq-main">
         <div className="qsa-rq-title">{title}</div>

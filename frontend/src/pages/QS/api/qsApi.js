@@ -185,7 +185,7 @@ export const listDeleteRequests = (signal, ct) => request('GET', '/product-delet
 export const resolveDeleteRequest = (id, approve, lyDo, signal, ct) =>
   request('POST', '/product-delete-requests/' + enc(id) + '/resolve', { body: withLyDo({ approve: truthy(approve) }, approve ? '' : lyDo), signal, viewAs: ct })
 export const listPurchaseRequests = (signal, ct) => request('GET', '/purchase-orders', { signal, viewAs: ct })
-export const getPurchaseOrder = (code, signal) => get('/purchase-orders/' + enc(code), null, signal)
+export const getPurchaseOrder = (code, signal, ct) => get('/purchase-orders/' + enc(code), null, signal, ct)
 export const resolvePurchaseRequest = (code, approve, signal, ct) => request('POST', '/purchase-orders/' + enc(code) + '/resolve', { body: { approve: truthy(approve) }, signal, viewAs: ct })
 
 /* ---- Công ty (super) ---- */

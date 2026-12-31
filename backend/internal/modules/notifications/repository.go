@@ -17,6 +17,7 @@ type Repository interface {
 	UnreadIDs(ctx context.Context, uid any) ([]*omap.Map, error)
 	// ListByUser: order created_at.desc (A:460).
 	ListByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error)
+	WorkbenchByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error)
 	MarkRead(ctx context.Context, id, uid any) error
 	MarkAllRead(ctx context.Context, uid any) error
 }

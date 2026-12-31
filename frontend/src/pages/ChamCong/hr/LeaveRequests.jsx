@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from '../../../components/ui/Icon'
 import { REQUEST_TYPES, HR_TODAY } from '../../../data/hrData'
 import { Avatar, Pill, Seg, Empty } from './shared'
@@ -14,7 +14,7 @@ const STATUS = { pending: { label: 'Chờ duyệt', tone: 'finance' }, approved:
 const nowLabel = () => HR_TODAY.split('-').reverse().join('/') + ' · ' + new Date().toTimeString().slice(0, 5)
 
 /* Đơn từ (nghỉ phép / đi muộn – về sớm / OT) với luồng duyệt nhiều cấp — góc nhìn HR / quản lý */
-export default function LeaveRequests({ employees, requests: allRequests, setRequests, toast }) {
+export default function LeaveRequests({ employees, requests: allRequests, setRequests, toast, focusRequestId = null, ready = true }) {
   const { can, log, user } = useAccess()
   // Chỉ thấy đơn của nhân sự trong phạm vi được phân quyền
   const requests = allRequests.filter(r => employees.some(e => e.id === r.empId))
@@ -22,6 +22,22 @@ export default function LeaveRequests({ employees, requests: allRequests, setReq
   const [status, setStatus] = useState('pending')
   const [open, setOpen] = useState(() => new Set(requests.filter(r => reqStatus(r) === 'pending').slice(0, 1).map(r => r.id))) // mở sẵn đơn chờ duyệt đầu tiên (id thật từ máy chủ)
   const [notes, setNotes] = useState({})
+  const [focusMissing, setFocusMissing] = useState('')
+
+  useEffect(() => {
+    if (focusRequestId == null || focusRequestId === '') { setFocusMissing(''); return undefined }
+    if (!ready) return undefined
+    const hit = requests.find(r => String(r.id) === String(focusRequestId))
+    if (!hit) { setFocusMissing(`Không tìm thấy đơn #${focusRequestId} trong phạm vi bạn được xem.`); return undefined }
+    setFocusMissing('')
+    setType('all'); setStatus('all')
+    setOpen(prev => { const n = new Set(prev); n.add(hit.id); return n })
+    const t = setTimeout(() => {
+      const el = document.getElementById('cc-req-' + hit.id)
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
+    }, 0)
+    return () => clearTimeout(t)
+  }, [focusRequestId, ready, allRequests.length, employees.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const emp = id => employees.find(e => e.id === id)
   const cnt = s => requests.filter(r => (type === 'all' || r.type === type) && (s === 'all' || reqStatus(r) === s)).length
@@ -60,6 +76,7 @@ export default function LeaveRequests({ employees, requests: allRequests, setReq
           { value: 'rejected', label: 'Từ chối', count: cnt('rejected') }, { value: 'all', label: 'Tất cả', count: cnt('all') },
         ]} />
 
+        {focusMissing ? <div className="cc-sub cc-warn" role="alert" style={{ marginBottom: 8 }}>{focusMissing}</div> : null}
         {shown.length === 0 && <Empty icon="checkCircle" text={status === 'pending' ? 'Không còn đơn nào chờ duyệt' : 'Không có đơn trong mục này'} />}
         <div className="cc-reqs">
           {shown.map(r => {
@@ -69,7 +86,7 @@ export default function LeaveRequests({ employees, requests: allRequests, setReq
             const active = r.steps.find(s => s.state === 'active')
             const isOpen = open.has(r.id)
             return (
-              <div key={r.id} className={`cc-req${isOpen ? ' open' : ''}`}>
+              <div key={r.id} id={'cc-req-' + r.id} className={`cc-req${isOpen ? ' open' : ''}`}>
                 <button className="cc-req-head" onClick={() => toggle(r.id)} aria-expanded={isOpen}>
                   <span className={`cc-ico cc-tone-${t.tone}`}><Icon name={t.icon} size={15} /></span>
                   <span className="cc-grow cc-req-main">

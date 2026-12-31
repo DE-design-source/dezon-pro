@@ -16,7 +16,8 @@ var bienCauHinh = []string{"PORT", "DATABASE_URL", "DB_POOL_MAX", "DB_SORT_COLLA
 	"CHAT_VAPID_PUBLIC_KEY", "CHAT_VAPID_PRIVATE_KEY", "CHAT_VAPID_SUBJECT", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME",
 	"SMTP_PASSWORD", "SMTP_FROM", "CHAT_S3_ENDPOINT", "CHAT_S3_PUBLIC_URL", "CHAT_S3_ACCESS_KEY", "CHAT_S3_SECRET_KEY",
 	"CHAT_S3_BUCKET", "CHAT_S3_REGION", "CHAT_MEDIA_MAX_IMAGE_MB", "CHAT_MEDIA_MAX_FILE_MB", "CHAT_MEDIA_DAILY_MB", "CHAT_MEDIA_URL_TTL_MIN",
-	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL", "APP_URL", "BID_SYNC_KEY", "BID_SHEET"}
+	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL", "APP_URL", "BID_SYNC_KEY", "BID_SHEET",
+	"WORKBENCH_DISABLED", "WORKBENCH_DISABLED_SOURCES"}
 
 // xoaEnv bỏ mọi biến cấu hình trong lúc test (t.Setenv trước để hết test được trả lại giá trị cũ).
 func xoaEnv(t *testing.T) {
@@ -297,5 +298,40 @@ func TestLoadDotenvSwitch(t *testing.T) {
 	LoadDotenv(f)
 	if v := os.Getenv("QS_T_D"); v != "file" {
 		t.Errorf("DOTENV=1 phải đọc file, được %q", v)
+	}
+}
+
+func TestLoadWorkbenchDisable(t *testing.T) {
+	xoaEnv(t)
+	if c := Load(); c.WorkbenchDisabled || c.WorkbenchDisabledSources != nil {
+		t.Fatalf("mặc định phải bật Workbench, không tắt nguồn: %+v", c)
+	}
+	for v, want := range map[string]bool{"1": true, " 1 ": true, "": false, "0": false, "true": false, "yes": false, "2": false} {
+		t.Setenv("WORKBENCH_DISABLED", v)
+		if got := Load().WorkbenchDisabled; got != want {
+			t.Errorf("WORKBENCH_DISABLED=%q: %v, muốn %v", v, got, want)
+		}
+	}
+	t.Setenv("WORKBENCH_DISABLED", "")
+	for v, want := range map[string][]string{
+		"":                                    nil,
+		"sales,hrRequests":                    {"sales", "hrRequests"},
+		" it , notifications ,it ":            {"it", "notifications"},
+		"todos":                               nil,
+		"sales,todos,khong-co,Sales,it,todos": {"sales", "it"},
+		",,sales,,":                           {"sales"},
+	} {
+		t.Setenv("WORKBENCH_DISABLED_SOURCES", v)
+		got := Load().WorkbenchDisabledSources
+		if len(got) != len(want) {
+			t.Errorf("WORKBENCH_DISABLED_SOURCES=%q: %v, muốn %v", v, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("WORKBENCH_DISABLED_SOURCES=%q: %v, muốn %v", v, got, want)
+				break
+			}
+		}
 	}
 }

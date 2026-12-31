@@ -1,0 +1,335 @@
+{
+  "overview": {
+    "today": "2026-12-29",
+    "range": {
+      "from": "2026-12-29",
+      "to": "2027-01-05"
+    },
+    "sources": {
+      "sales": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "delivery": {
+        "state": "ok",
+        "coverage": "truncated"
+      },
+      "marketing": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "it": {
+        "state": "forbidden"
+      },
+      "todos": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "calendar": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "salesAppointments": {
+        "state": "error",
+        "code": "PROVIDER_UNAVAILABLE",
+        "retryable": true
+      },
+      "hrRequests": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "hrAttendance": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "hrApprovals": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "marketingReview": {
+        "state": "forbidden"
+      },
+      "purchasing": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "qs": {
+        "state": "ok",
+        "coverage": "complete"
+      },
+      "notifications": {
+        "state": "ok",
+        "coverage": "complete"
+      }
+    },
+    "capabilities": {
+      "todoCreate": true,
+      "todoEdit": true,
+      "todoDelete": true,
+      "hrRequestCreate": true,
+      "workbenchPrefs": true
+    },
+    "tasks": [
+      {
+        "source": "sales",
+        "sourceId": "12",
+        "title": "Gửi báo giá khách Minh Anh",
+        "status": "open",
+        "statusLabel": "Đang theo đuổi",
+        "destination": {
+          "kind": "record",
+          "path": "/kinh-doanh?lead=12",
+          "label": "Mở khách hàng"
+        },
+        "relation": "assigned",
+        "dueDate": "2026-12-30",
+        "done": false,
+        "canComplete": false
+      },
+      {
+        "source": "sales",
+        "sourceId": "14",
+        "title": "Chăm sóc khách Hà Thành",
+        "status": "doing",
+        "statusLabel": "Đang xử lý",
+        "destination": {
+          "kind": "record",
+          "path": "/kinh-doanh?lead=14",
+          "label": "Mở khách hàng"
+        },
+        "relation": "created",
+        "dueDate": "2027-01-01",
+        "done": false,
+        "canComplete": false
+      },
+      {
+        "source": "delivery",
+        "sourceId": "3",
+        "title": "Thiết kế nội thất căn hộ 2PN",
+        "status": "in_progress",
+        "statusLabel": "Đang thiết kế",
+        "destination": {
+          "kind": "record",
+          "path": "/quan-ly-thiet-ke?da=DA-01&cv=3",
+          "label": "Mở công việc ở Tiến độ"
+        },
+        "relation": "assigned",
+        "dueDate": "2026-12-28",
+        "done": false,
+        "canComplete": false
+      },
+      {
+        "source": "marketing",
+        "sourceId": "8",
+        "title": "Bài fanpage ưu đãi tháng 12",
+        "status": "todo",
+        "statusLabel": "Việc mới",
+        "destination": {
+          "kind": "record",
+          "path": "/marketing?task=8",
+          "label": "Mở việc Marketing"
+        },
+        "relation": "assigned",
+        "dueDate": null,
+        "done": null,
+        "canComplete": false
+      }
+    ],
+    "todos": [
+      {
+        "id": "9007199254740993",
+        "title": "Gọi lại khách Lô B12",
+        "note": "Sau 14h",
+        "dueDate": "2026-12-29",
+        "priority": "high",
+        "done": false,
+        "doneAt": null,
+        "version": 3,
+        "createdAt": "2026-12-29T01:00:00Z",
+        "updatedAt": "2026-12-29T01:00:00Z"
+      }
+    ],
+    "agenda": [
+      {
+        "source": "calendar",
+        "sourceId": "77",
+        "title": "Họp giao ban tuần",
+        "status": "scheduled",
+        "statusLabel": "Đã lên lịch",
+        "destination": {
+          "kind": "page",
+          "path": "/lich",
+          "label": "Mở Lịch"
+        },
+        "occurrence": "2026-12-29",
+        "allDay": false,
+        "startsAt": "2026-12-29T01:00:00Z",
+        "endsAt": "2026-12-29T02:00:00Z",
+        "response": "pending",
+        "canRespond": true
+      },
+      {
+        "source": "calendar",
+        "sourceId": "77",
+        "title": "Họp giao ban tuần",
+        "status": "scheduled",
+        "statusLabel": "Đã lên lịch",
+        "destination": {
+          "kind": "page",
+          "path": "/lich",
+          "label": "Mở Lịch"
+        },
+        "occurrence": "2027-01-05",
+        "allDay": false,
+        "startsAt": "2027-01-05T01:00:00Z",
+        "endsAt": "2027-01-05T02:00:00Z",
+        "response": "pending",
+        "canRespond": true
+      }
+    ],
+    "approvals": [
+      {
+        "source": "hrApprovals",
+        "sourceId": "5",
+        "kind": "hrRequest",
+        "title": "Đơn nghỉ phép của Lan",
+        "status": "pending",
+        "statusLabel": "Chờ xử lý",
+        "destination": {
+          "kind": "page",
+          "path": "/cham-cong?request=5#attendance",
+          "label": "Mở đơn HR"
+        }
+      },
+      {
+        "source": "marketingReview",
+        "sourceId": "99",
+        "kind": "marketingTask",
+        "title": "Bài chờ duyệt (không được xem)",
+        "status": "pending",
+        "statusLabel": "Chờ duyệt",
+        "destination": {
+          "kind": "record",
+          "path": "/marketing?task=99",
+          "label": "Mở việc Marketing"
+        }
+      }
+    ],
+    "hrRequests": [
+      {
+        "id": "5",
+        "type": "leave",
+        "title": "Nghỉ phép năm",
+        "from": "2026-12-30",
+        "to": "2026-12-31",
+        "leaveKind": "annual",
+        "days": 2,
+        "hours": null,
+        "reason": "Việc gia đình",
+        "status": "pending",
+        "createdAt": "2026-12-28T03:00:00Z",
+        "destination": null
+      }
+    ],
+    "attendance": {
+      "from": "2026-12-28",
+      "to": "2027-01-03",
+      "days": [
+        {
+          "date": "2026-12-28",
+          "firstInAt": "2026-12-28T00:55:00Z",
+          "lastOutAt": "2026-12-28T09:05:00Z"
+        },
+        {
+          "date": "2026-12-29",
+          "firstInAt": "2026-12-29T01:02:00Z",
+          "lastOutAt": null
+        }
+      ]
+    },
+    "notifications": [
+      {
+        "id": "1",
+        "title": "Đơn HR của bạn đã được duyệt",
+        "createdAt": "2026-12-29T02:00:00Z",
+        "isRead": false,
+        "destination": {
+          "kind": "page",
+          "path": "/cham-cong#attendance",
+          "label": "Mở HR"
+        }
+      }
+    ],
+    "sourceDestinations": {
+      "sales": {
+        "kind": "page",
+        "path": "/kinh-doanh",
+        "label": "Mở Kinh doanh"
+      },
+      "delivery": {
+        "kind": "page",
+        "path": "/du-an",
+        "label": "Mở Quản lý dự án"
+      },
+      "notifications": {
+        "kind": "page",
+        "path": "/ban-lam-viec?tab=overview",
+        "label": "Mở Bàn làm việc"
+      }
+    },
+    "summary": {
+      "assignedShown": 2,
+      "overdueShown": 1,
+      "invitationsShown": 1,
+      "approvalsShown": 1
+    }
+  },
+  "todosPage": {
+    "items": [
+      {
+        "id": "9007199254740993",
+        "title": "Gọi lại khách Lô B12",
+        "note": "Sau 14h",
+        "dueDate": "2026-12-29",
+        "priority": "high",
+        "done": false,
+        "doneAt": null,
+        "version": 3,
+        "createdAt": "2026-12-29T01:00:00Z",
+        "updatedAt": "2026-12-29T01:00:00Z"
+      },
+      {
+        "id": "9007199254740992",
+        "title": "Chuẩn bị biên bản nghiệm thu",
+        "note": "",
+        "dueDate": null,
+        "priority": "med",
+        "done": false,
+        "doneAt": null,
+        "version": 1,
+        "createdAt": "2026-12-28T07:00:00Z",
+        "updatedAt": "2026-12-28T07:00:00Z"
+      }
+    ],
+    "nextCursor": "page-2"
+  },
+  "hrPage": {
+    "items": [
+      {
+        "id": "5",
+        "type": "leave",
+        "title": "Nghỉ phép năm",
+        "from": "2026-12-30",
+        "to": "2026-12-31",
+        "leaveKind": "annual",
+        "days": 2,
+        "hours": null,
+        "reason": "Việc gia đình",
+        "status": "pending",
+        "createdAt": "2026-12-28T03:00:00Z",
+        "destination": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

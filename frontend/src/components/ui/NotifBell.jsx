@@ -40,7 +40,9 @@ export default function NotifBell({ onOpen }) {
   useEffect(() => {
     refresh()
     const t = setInterval(refresh, POLL_MS)
-    return () => clearInterval(t)
+    const onSync = () => { refresh(); setSeq(s => s + 1) }
+    window.addEventListener('dezon:notifications-changed', onSync)
+    return () => { clearInterval(t); window.removeEventListener('dezon:notifications-changed', onSync) }
   }, [])
 
   useEffect(() => {
@@ -61,12 +63,19 @@ export default function NotifBell({ onOpen }) {
 
   function click(n) {
     setOpen(false)
-    if (!n.read) notifRead(n.id).then(refresh, () => {})
+    if (!n.read) notifRead(n.id).then(() => {
+      refresh()
+      window.dispatchEvent(new CustomEvent('dezon:notifications-changed', { detail: { source: 'bell' } }))
+    }, () => {})
     if (onOpen && onOpen(n) === true) return
     navigate(notifPath(n))
   }
   function markAll() {
-    notifReadAll().then(() => { refresh(); setSeq(s => s + 1) }, e => alert('Lỗi: ' + e.message))
+    notifReadAll().then(() => {
+      refresh()
+      setSeq(s => s + 1)
+      window.dispatchEvent(new CustomEvent('dezon:notifications-changed', { detail: { source: 'bell' } }))
+    }, e => setList({ st: 'error', items: [], err: (e && e.message) || 'Không đánh dấu đọc được' }))
   }
 
   return (

@@ -1,0 +1,57 @@
+{
+  "overview": {
+    "today": "2026-12-30",
+    "range": { "from": "2026-12-30", "to": "2027-01-06" },
+    "sources": {
+      "sales": { "state": "forbidden" },
+      "delivery": { "state": "forbidden" },
+      "marketing": { "state": "forbidden" },
+      "it": { "state": "ok", "coverage": "complete" },
+      "todos": { "state": "ok", "coverage": "complete" },
+      "calendar": { "state": "forbidden" },
+      "salesAppointments": { "state": "forbidden" },
+      "hrRequests": { "state": "forbidden" },
+      "hrAttendance": { "state": "forbidden" },
+      "hrApprovals": { "state": "forbidden" },
+      "marketingReview": { "state": "forbidden" },
+      "purchasing": { "state": "ok", "coverage": "truncated" },
+      "qs": { "state": "ok", "coverage": "unknown" },
+      "notifications": { "state": "ok", "coverage": "complete" }
+    },
+    "capabilities": { "todoCreate": false, "todoEdit": false, "todoDelete": false, "hrRequestCreate": false, "workbenchPrefs": true },
+    "tasks": [
+      {
+        "source": "it", "sourceId": "101", "title": "Yêu cầu IT tôi gửi", "status": "moi", "statusLabel": "Mới",
+        "destination": { "kind": "record", "path": "/it?ticket=101", "label": "Mở yêu cầu IT" },
+        "relation": "created", "dueDate": "2026-12-29", "done": false, "canComplete": false
+      },
+      {
+        "source": "it", "sourceId": "102", "title": "Yêu cầu IT được giao", "status": "dangxuly", "statusLabel": "Đang xử lý",
+        "destination": { "kind": "record", "path": "/it?ticket=102", "label": "Mở yêu cầu IT" },
+        "relation": "assigned", "dueDate": null, "done": null, "canComplete": false
+      }
+    ],
+    "approvals": [
+      {
+        "source": "purchasing", "kind": "purchaseOrder", "sourceId": "MH-260101", "title": "Đơn mua hàng MH-260101",
+        "status": "Chờ duyệt", "statusLabel": "Chờ duyệt",
+        "destination": { "kind": "record", "path": "/cai-dat?tab=qs-yeucau&po=MH-260101", "label": "Mở đơn mua hàng" }
+      },
+      {
+        "source": "purchasing", "kind": "purchaseProposal", "sourceId": "CK-260101", "title": "Đề xuất chiết khấu CK-260101",
+        "status": "Chờ duyệt", "statusLabel": "Chờ duyệt",
+        "destination": { "kind": "record", "path": "/qs?da=DA-260101&tab=muahang&dx=CK-260101", "label": "Mở đề xuất mua hàng" }
+      },
+      {
+        "source": "qs", "kind": "projectEdit", "sourceId": "55", "title": "Yêu cầu sửa thông tin dự án DA-260101",
+        "status": "pending", "statusLabel": "Chờ duyệt",
+        "destination": { "kind": "record", "path": "/qs?da=DA-260101&tab=dsduan&yc=55", "label": "Mở yêu cầu sửa dự án" }
+      }
+    ],
+    "sourceDestinations": {
+      "it": { "kind": "page", "path": "/it", "label": "Mở IT" },
+      "purchasing": { "kind": "page", "path": "/mua-hang", "label": "Mở Mua hàng" },
+      "qs": { "kind": "page", "path": "/qs", "label": "Mở QS" }
+    }
+  }
+}

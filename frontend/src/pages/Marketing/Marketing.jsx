@@ -9,7 +9,7 @@ import Dezbot, { loadAiPanelWidth } from './components/Dezbot'
 import { useAccess } from '../../services/accessService'
 import { useWorkSession } from '../../services/workSession'
 import { readViewAs } from '../QS/api/http'
-import { isMktAdmin, listMktAccounts, restoreMktTask, workMktTask } from './api'
+import { getMktTask, isMktAdmin, listMktAccounts, restoreMktTask, workMktTask } from './api'
 import SidebarToggle from '../../components/ui/SidebarToggle'
 import { notifPath } from '../../components/ui/NotifBell'
 import {
@@ -190,8 +190,13 @@ export default function Marketing() {
   const box = useMktTasks(canTasks ? `${acct.id}|${coId}` : '')
   const canCreate = canTasks && !!box.data && box.data.canCreate
   const canApprove = canTasks && !!box.data && box.data.canApprove   // duyệt, trả lại: chỉ tài khoản quản trị
-  const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || null
-  const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => box.reload(true))
+  /* Việc mở từ deep link có thể nằm ngoài danh sách đã tải (cap 2000): giữ bản chi tiết đã xác thực theo ID. */
+  const [extraTask, setExtraTask] = useState(null)
+  const openTask = (openId && box.data && box.data.tasks.find(t => t.id === openId)) || (openId && extraTask && extraTask.id === openId ? extraTask : null)
+  const taskBox = useMktTask(openTask ? openTask.id : null, openTask ? openTask.updatedAt : '', box.changed, () => {
+    if (extraTask && extraTask.id === openId) { setExtraTask(null); say(GONE) }
+    box.reload(true)
+  })
   const loginName = myId.slice(2)
   const status = useMktStatus({ me: acct ? acct.id : '', openId: openTask ? openTask.id : null, taskBox, box, say })
   const running = (canTasks && box.data && box.data.running) || null
@@ -273,23 +278,46 @@ export default function Marketing() {
   const showing = useRef(0)
   const showTask = async raw => {
     const id = Number(raw)
+    const valid = /^[1-9][0-9]{0,14}$/.test(String(raw || ''))
     const my = ++showing.current
-    const has = d => d.tasks.some(t => t.id === id)
+    const has = d => !!d && d.tasks.some(t => t.id === id)
     let error = ''
-    if (!box.data || !has(box.data)) {
+    let loaded = null
+    if (tabOk('tasks')) goToTab('tasks')
+    if (!canTasks) {
+      say(needCompany ? 'Chọn công ty (Xem như công ty) để xem việc Marketing.' : 'Bạn không có quyền xem việc Marketing')
+      return
+    }
+    if (!valid) error = NO_TASK
+    else if (box.data && has(box.data)) {
+      box.reload(true)
+      if (openId === id) taskBox.reload(true)
+    } else {
       const r = await box.reload(!!box.data)
       // trong lúc chờ đã bấm thông báo khác hoặc tự mở / đóng việc: theo lần bấm sau
       if (my !== showing.current || openRef.current !== openId) return
-      if (!r.data) error = r.error ? `Không mở được việc: ${r.error}` : NO_TASK
-      else if (!has(r.data)) error = NO_TASK
-    } else {
-      box.reload(true)
-      if (openId === id) taskBox.reload(true)
+      if (r.data && has(r.data)) {
+        // vừa tải lại danh sách và có việc
+      } else {
+        /* Ngoài danh sách giới hạn hoặc danh sách lỗi: xác thực qua API nguồn tra theo ID. */
+        try {
+          const detail = await getMktTask(id)
+          if (my !== showing.current || openRef.current !== openId) return
+          if (detail && detail.id === id) loaded = detail
+          else error = NO_TASK
+        } catch (e) {
+          if (my !== showing.current || openRef.current !== openId) return
+          error = e.status === 404 ? NO_TASK : e.status === 403 ? 'Bạn không có quyền xem việc này' : `Không mở được việc: ${e.message || 'lỗi kết nối'}`
+        }
+      }
     }
-    if (tabOk('tasks')) goToTab('tasks')
+    if (my !== showing.current || openRef.current !== openId) return
     if (error) say(error)
-    else if (openId && openId !== id && Object.values(dirty.current).some(Boolean)) closeTask(id)
-    else setOpenId(id)
+    else {
+      setExtraTask(loaded && loaded.id === id ? loaded : null)
+      if (openId && openId !== id && Object.values(dirty.current).some(Boolean)) closeTask(id)
+      else setOpenId(id)
+    }
   }
   const pickNotif = n => {
     setPopOpen(false)

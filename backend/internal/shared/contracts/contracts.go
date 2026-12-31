@@ -304,6 +304,13 @@ type AccessChecker interface {
 	LegacyAny(ctx context.Context, a *actor.Actor, module string) (bool, error)
 }
 
+// UserAccessChecker (tuỳ chọn của AccessChecker): quyền thực của MỘT tài khoản khác (dòng users đã có id, role, perms,
+// cong_ty_id, vai_tro_id) theo module/tab/action. Dùng cho danh sách người được phép nằm trong quy trình duyệt của Workbench.
+// a nil / tài khoản lạ -> false; lỗi database trả nguyên.
+type UserAccessChecker interface {
+	UserCan(ctx context.Context, user *omap.Map, module, tab, action string) (bool, error)
+}
+
 // ItemChecker - chủ: access (chỉ bản Go, N21 cấp 4: mục nhỏ trong tab). Phần TUỲ CHỌN của AccessChecker: gọi qua hai hàm
 // ItemDenied / SecureHidden dưới đây (tự ép kiểu; AccessChecker nil hoặc không cài phần này = không bị bỏ gì).
 //

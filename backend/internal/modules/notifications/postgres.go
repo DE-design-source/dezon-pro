@@ -37,6 +37,14 @@ func (r *pgRepo) ListByUser(ctx context.Context, uid any, limit int) ([]*omap.Ma
 		NoScope: true}) // thông báo của riêng người nhận, xuyên công ty; điều kiện user_id tường minh
 }
 
+func (r *pgRepo) WorkbenchByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "notifications", database.SelectOpt{
+		Select: "id,title,kind,ref_id,cong_ty_id,created_at,is_read", TextCols: []string{"id", "cong_ty_id"},
+		Filter: database.Eq("user_id", uid), Order: "created_at.desc,id.desc", Limit: limit,
+		NoScope: true, // chỉ đọc theo UID người nhận, như chuông thông báo
+	})
+}
+
 func (r *pgRepo) MarkRead(ctx context.Context, id, uid any) error {
 	_, err := r.db.Update(ctx, "notifications", database.Eq("id", id)+"&"+database.Eq("user_id", uid), omap.Of("is_read", true),
 		database.Opt{NoScope: true}) // chỉ dòng của chính người nhận (điều kiện user_id tường minh), xuyên công ty

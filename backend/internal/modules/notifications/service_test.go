@@ -522,3 +522,7 @@ func TestDiffDB(t *testing.T) {
 		}
 	}
 }
+
+func (r *fakeRepo) WorkbenchByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error) {
+	return r.ListByUser(ctx, uid, limit)
+}

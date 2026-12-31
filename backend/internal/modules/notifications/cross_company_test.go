@@ -205,3 +205,7 @@ func TestCrossCompanyNotifDB(t *testing.T) {
 		t.Errorf("super đánh dấu tất cả không ăn: chưa đọc = %v", got)
 	}
 }
+
+func (r *uidRepo) WorkbenchByUser(ctx context.Context, uid any, limit int) ([]*omap.Map, error) {
+	return r.ListByUser(ctx, uid, limit)
+}

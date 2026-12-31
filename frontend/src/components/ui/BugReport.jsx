@@ -283,7 +283,8 @@ const IC_CLEAR = ico(<><path d="m7 20.5-3.8-3.8a2.2 2.2 0 0 1 0-3.1l9.4-9.4a2.2 
 export default function BugReport({ open, onClose, pageName = '', initial = null }) {
   const nav = useNavigate()
   const { me, canPage } = useWorkSession()
-  const itPage = canPage('it')                   // vào được trang IT: mới hiện nút "Mở Bảng điều khiển IT"
+  const access = useAccess()
+  const itPage = canPage('it') && access.can('it', 'main')   // vào được tab chính IT: mới hiện nút "Mở Bảng điều khiển IT"
   const acctName = (me && (me.hoTen || me.username)) || ''
   const initTicket = (initial && initial.ticket) || ''
   const [view, setView] = useState('new')       // new | done | mine | assigned
@@ -304,6 +305,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   const [asg, setAsg] = useState({ list: [], loading: false, error: '', loaded: false })   // phiếu được giao cho tôi
   const asgSeq = useRef(0)
   const [openId, setOpenId] = useState('')       // phiếu đang mở chi tiết trong tab "Được giao cho tôi"
+  const [initResolved, setInitResolved] = useState(true)   // đã đối chiếu mã phiếu mở từ link với danh sách đã tải
   const scrollTo = useCallback(el => { if (el) el.scrollIntoView({ block: 'nearest' }) }, [])
   const canvasRef = useRef(null)
   const imgEl = useRef(null)
@@ -363,7 +365,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
     if (!open) return undefined
     refreshMine()
     return subscribeReports(refreshMine)
-  }, [open, refreshMine])
+  }, [open, initTicket, refreshMine])
   /* "Được giao cho tôi": tải khi hộp mở và khi bấm sang tab (không hỏi lại định kỳ: người có quyền IT tải cả danh sách công ty) */
   const refreshAsg = useCallback(() => {
     if (!isLoggedIn()) { setAsg({ list: [], loading: false, error: '', loaded: true }); return }
@@ -377,7 +379,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   useEffect(() => {
     if (!open) { asgSeq.current++; return }
     refreshAsg()
-  }, [open, refreshAsg])
+  }, [open, initTicket, refreshAsg])
   // phiên nạp xong sau khi hộp mở: điền tên người báo nếu ô còn trống
   useEffect(() => { if (acctName) setForm(f => (f.requester ? f : { ...f, requester: acctName })) }, [acctName])
   const keepSel = ok => setSelSet(a => { const b = a.filter(ok); return b.length === a.length ? a : b })
@@ -423,10 +425,27 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
   useEffect(() => {
     if (!open) { setPhase('idle'); return }
     reset()
-    if (initTicket) { setView('assigned'); setOpenId(String(initTicket)); setPhase('edit'); return }
+    if (initTicket) {
+      setView('assigned'); setOpenId(String(initTicket)); setPhase('edit')
+      setInitResolved(false)
+      setMine(m => ({ ...m, loaded: false }))
+      setAsg(a => ({ ...a, loaded: false }))
+      return
+    }
+    setInitResolved(true)
     setView('new'); setOpenId('')
     if (navigator.mediaDevices?.getDisplayMedia) doCapture(); else setPhase('edit')
   }, [open, initTicket, doCapture]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* /it?ticket=<id> mở bề mặt cá nhân: chọn đúng tab theo quan hệ thực của phiếu (được giao trước, nếu không có thì Đã gửi). */
+  useEffect(() => {
+    if (!open || !initTicket || initResolved) return
+    if (!asg.loaded || !mine.loaded || asg.loading || mine.loading) return
+    const id = String(initTicket)
+    if (asg.list.some(t => String(t.id) === id)) { setView('assigned'); setOpenId(id) }
+    else if (mine.list.some(t => String(t.id) === id)) { setView('mine'); setOpenId(id) }
+    else { setView('assigned'); setOpenId(id) }
+    setInitResolved(true)
+  }, [open, initTicket, initResolved, asg.loaded, asg.loading, asg.list, mine.loaded, mine.loading, mine.list])
 
   /* Dán ảnh (Ctrl+V) khi hộp đang mở */
   useEffect(() => {
@@ -798,16 +817,19 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             {!logged && <div className="bgr-none">Cần đăng nhập để xem các lỗi đã gửi.</div>}
             {logged && mine.error && <div className="bgr-err">{mine.error} <button className="ghost" onClick={refreshMine}>Thử lại</button></div>}
             {logged && !mine.list.length && !mine.error && <div className="bgr-none">{mine.loading || !mine.loaded ? 'Đang tải…' : 'Bạn chưa gửi lỗi nào.'}</div>}
-            {mine.list.map(t => (
-              <div key={t.id} className="bgr-mi">
-                {t.images?.[0] ? <a href={mediaUrl(t.images[0].url)} target="_blank" rel="noreferrer"><img src={mediaUrl(t.images[0].url)} alt="" /></a> : <span className="bgr-noimg">#{t.id}</span>}
-                <div className="bgr-mt">
-                  <b>#{t.id} · {t.issue}</b>
-                  <small>{t.date} · {PRIO_LABEL[t.priority]} · {t.page || ''}</small>
-                  <Steps t={t} small />
+            {mine.list.map(t => {
+              const on = !!initTicket && String(t.id) === openId
+              return (
+                <div key={t.id} className={`bgr-mi${on ? ' on' : ''}`} ref={on ? scrollTo : undefined} data-ticket-id={t.id}>
+                  {t.images?.[0] ? <a href={mediaUrl(t.images[0].url)} target="_blank" rel="noreferrer"><img src={mediaUrl(t.images[0].url)} alt="" /></a> : <span className="bgr-noimg">#{t.id}</span>}
+                  <div className="bgr-mt">
+                    <b>#{t.id} · {t.issue}</b>
+                    <small>{t.date} · {PRIO_LABEL[t.priority]} · {t.page || ''}</small>
+                    <Steps t={t} small />
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
             <div className="bgr-acts">
               <span className="bgr-meta">{mine.loading && mine.list.length ? 'Đang cập nhật…' : 'Phòng IT cập nhật trạng thái trên trang IT; danh sách tự làm mới mỗi 30 giây.'}</span>
               {itPage && <button className="ghost" onClick={() => { onClose(); nav('/it') }}>Mở Bảng điều khiển IT</button>}
@@ -820,7 +842,7 @@ export default function BugReport({ open, onClose, pageName = '', initial = null
             {!logged && <div className="bgr-none">Cần đăng nhập để xem yêu cầu được giao.</div>}
             {logged && asg.error && <div className="bgr-err" role="alert">Không tải được yêu cầu được giao. {asg.error} <button className="ghost" onClick={refreshAsg}>Thử lại</button></div>}
             {logged && !asg.list.length && !asg.error && <div className="bgr-none">{asg.loading || !asg.loaded ? 'Đang tải…' : 'Chưa có yêu cầu nào giao cho bạn.'}</div>}
-            {logged && openId && asg.loaded && !asg.loading && !asg.error && !asg.list.some(t => String(t.id) === openId) && (
+            {logged && openId && asg.loaded && !asg.loading && !asg.error && (!initTicket || initResolved) && !asg.list.some(t => String(t.id) === openId) && (
               <div className="bgr-err" role="alert">Không tìm thấy yêu cầu #{openId}, hoặc bạn không còn được giao yêu cầu này.</div>
             )}
             {asg.list.map(t => {
@@ -881,7 +903,7 @@ export function BugReportHost() {
   const [goTicket, setGoTicket] = useState('')
   useEffect(() => { if (tq) setGoTicket(tq) }, [tq])
   const permReady = !!s.me && (s.me.role === 'super' || access.ready || !!access.error) && !viewAsPending_(s.me)
-  const itPage = permReady && s.canPage('it')
+  const itPage = permReady && s.canPage('it') && access.can('it', 'main')
   useEffect(() => {
     if (!goTicket || !permReady) return
     if (!itPage) setSt({ pageName: '', initial: { ticket: goTicket } })

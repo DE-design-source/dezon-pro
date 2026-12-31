@@ -10,10 +10,11 @@ var tenantTablesOrder = []string{
 	"de_xuat", "chi_tiet_de_xuat_ck", "chi_tiet_de_xuat_tt", "cong_tac_history",
 	"du_an_data", "cai_dat_cong_ty", "kd_goi_y_live", "kd_dang_ky_thau", "kd_ghi_am", "kd_cham_soc", "kd_cham_diem", "kd_lich_hen", "kd_nhiem_vu_kh", "kd_goi_y", "kd_khach_hang",
 	"tk_binh_luan", "tk_cong_viec", "tk_giai_doan", "tk_thau_phu", "tk_thanh_vien", "tk_du_an",
-	"hr_kiem_nhiem", "hr_lich_ngay", "hr_lich_tuan", "hr_cham_cong", "hr_don_tu", "hr_dieu_chinh_luong", "hr_dinh_phi", "hr_danh_gia", "hr_ghi_danh", "hr_ung_vien", "hr_tin_tuyen", "hr_jd", "hr_muc_tieu", "hr_nhan_vien", "hr_ca", "hr_don_vi",
+	"hr_kiem_nhiem", "hr_lich_ngay", "hr_lich_tuan", "hr_cham_cong", "hr_don_tu", "hr_request_idempotency", "hr_dieu_chinh_luong", "hr_dinh_phi", "hr_danh_gia", "hr_ghi_danh", "hr_ung_vien", "hr_tin_tuyen", "hr_jd", "hr_muc_tieu", "hr_nhan_vien", "hr_ca", "hr_don_vi",
 	"hr_cau_hinh_luong", "hr_ky_luong", "hr_bao_mat", "hr_khoa_hoc", "hr_lo_trinh", "hr_dia_diem",
 	"yeu_cau_sua_du_an", "it_binh_luan", "it_yeu_cau", "it_thiet_bi", "phan_quyen", "phan_quyen_chu", "quyen_ncc", "kd_pham_vi_khach", "kenh_lark", "mb_thu_vien", "mb_mau", "nhap_cho", "mau_son", "du_an_history",
-	"lich_khach_moi", "lich_su_kien", "mod_cong_ty", "chia_se_dezon", "pham_vi_san_pham", "duyet_dezon", "chi_dinh_ncc", "yeu_cau_ghi_danh", "mk_lich_su", "mk_phat_sinh", "mk_trao_doi", "mk_ban_nop", "mk_phien_lam", "mk_cong_viec_nguoi", "mk_cong_viec", "mk_trang", "mk_loai_viec", "mk_luong", "mk_kpi_ads", "mk_nhan_su", "mk_chi_tieu", "mk_content_nhom", "mk_vat_dung_thang", "mk_vat_dung", "mk_gio_chuan",
+	"lich_khach_moi", "lich_su_kien", "mod_cong_ty", "chia_se_dezon", "pham_vi_san_pham", "duyet_dezon", "chi_dinh_ncc", "yeu_cau_ghi_danh", "mk_lich_su", "mk_phat_sinh", "mk_trao_doi", "mk_ban_nop", "mk_phien_lam", "mk_cong_viec_nguoi", "mk_cong_viec", "mk_trang", "mk_loai_viec", "mk_luong", "mk_kpi_ads", "mk_nhan_su", "mk_chi_tieu", "mk_content_nhom", "mk_vat_dung_thang", "mk_vat_dung", "mk_gio_chuan", "wb_viec_ca_nhan",
+	"yc_cham_cong", "yc_cong_tac", "yc_tam_ung", "yc_hoan_ung", "yc_thanh_toan", "yc_mua_sam", "yc_cap_phat", "yc_thoi_viec", "yc_buoc", "yc_su_kien", "yc_khoa_gui", "yc_don", "yc_chinh_sach",
 	"users",
 }
 

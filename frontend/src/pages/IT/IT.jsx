@@ -186,9 +186,10 @@ export default function IT() {
   const cancelClose = useCallback(() => setCloseAsk(null), [])
 
   /* Mở hộp chi tiết yêu cầu = IT đã tiếp nhận; bảng xử lý mở từ nút "Mở bảng xử lý" trong hộp */
-  const openTicket = useCallback(t => {
+  const openTicket = useCallback((t, readOnly) => {
     setBoardId(null)
     setDetailId(t.id)
+    if (readOnly) return
     if (canManage && !t.received) {
       patchLocal(t.id, { received: true })
       updateTicket(t.id, { received: true }).catch(() => patchLocal(t.id, { received: false }))
@@ -197,15 +198,17 @@ export default function IT() {
   const closeDetail = useCallback(() => setDetailId(null), [])
   const openBoard = useCallback(t => setBoardId(t.id), [])
 
-  /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số */
+  /* /it?ticket=<id> (từ thông báo): mở yêu cầu khi danh sách đã tải, rồi xoá tham số.
+     from=workbench: mở chỉ đọc, không đánh dấu đã tiếp nhận. */
   const ticketParam = params.get('ticket')
+  const fromWorkbench = params.get('from') === 'workbench'
   useEffect(() => {
     if (!ticketParam || load.state !== 'ready') return
     const t = ticketsRef.current.find(x => String(x.id) === ticketParam)
-    if (t) openTicket(t)
+    if (t) openTicket(t, fromWorkbench)
     else showToast(`Không tìm thấy yêu cầu #${ticketParam} hoặc bạn không có quyền xem`)
-    setParams(p => { const n = new URLSearchParams(p); n.delete('ticket'); return n }, { replace: true })
-  }, [ticketParam, load.state, openTicket, setParams, showToast])
+    setParams(p => { const n = new URLSearchParams(p); n.delete('ticket'); if (fromWorkbench) n.delete('from'); return n }, { replace: true })
+  }, [ticketParam, fromWorkbench, load.state, openTicket, setParams, showToast])
 
   /* Thông báo it_* trên chuông: mở yêu cầu ngay trên trang, không điều hướng */
   function onNotif(n) {

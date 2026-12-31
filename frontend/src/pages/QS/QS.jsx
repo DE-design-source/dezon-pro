@@ -171,7 +171,7 @@ function QsRoot() {
   }, [])
   const dataReady = boot === 'ready' && !syncing
   useEffect(() => {
-    const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver', 'po', 'dx']
+    const LINK_KEYS = ['da', 'sp', 'spid', 'ncc', 'tab', 'cf', 'ct', 'ver', 'po', 'dx', 'yc']
     const keyOf = q => LINK_KEYS.map(x => q.get(x) || '').join('\u0001')
     const k = keyOf(params)
     if (!params.get('da') && !params.get('sp') && !params.get('spid') && !params.get('ncc')) { linkDone.current = ''; return }
