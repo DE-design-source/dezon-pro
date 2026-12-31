@@ -14,7 +14,8 @@ import (
 
 // Config: toàn bộ cấu hình của backend.
 type Config struct {
-	Port int // PORT, mặc định 3000
+	Port     int    // PORT, mặc định 3000
+	BindHost string // BIND_HOST: địa chỉ lắng nghe (rỗng = mọi interface như cũ; vd 127.0.0.1 cho local)
 
 	DatabaseURL     string // DATABASE_URL
 	DBPoolMax       int    // DB_POOL_MAX, mặc định 10
@@ -58,14 +59,21 @@ type Config struct {
 	// cho RATE_LIMIT_RPS. Rỗng = không tin proxy nào, IP là địa chỉ kết nối trực tiếp.
 	TrustedProxies []string
 
+	// NEWSFEED_TENANTS: id công ty (cách nhau dấu phẩy) được bật Newsfeed; "*" = mọi công ty; rỗng = TẮT (mặc định).
+	NewsfeedTenants         []string
+	NewsfeedMediaMaxImageMB float64 // NEWSFEED_MEDIA_MAX_IMAGE_MB: ảnh tối đa (MB); trống/sai/<=0 = 25; kẹp 200
+	NewsfeedMediaMaxVideoMB float64 // NEWSFEED_MEDIA_MAX_VIDEO_MB: video tối đa (MB); trống/sai/<=0 = 100; kẹp 200
+	NewsfeedMediaTokenMin   float64 // NEWSFEED_MEDIA_TOKEN_TTL_MIN: hạn URL media gateway (phút); trống/sai/<=0 = 10; kẹp 1..60
+
 	// Chat (module internal/modules/chat, tài khoản theo số điện thoại, không dùng phiên QS)
-	ChatJWTSecret      string  // CHAT_JWT_SECRET: khoá ký access token chat; rỗng = suy ra từ AUTH_SECRET
-	ChatAccessTTLMin   float64 // CHAT_ACCESS_TTL_MIN: hạn access token (phút); trống / sai / <= 0 = 15
-	ChatRefreshTTLDays float64 // CHAT_REFRESH_TTL_DAYS: hạn refresh token (ngày); trống / sai / <= 0 = 30
-	ChatOTPDev         bool    // CHAT_OTP_DEV: chỉ "1" mới bật - API trả luôn mã OTP (dev_code), CHỈ dùng khi thử ở máy
-	ChatVAPIDPublic    string  // CHAT_VAPID_PUBLIC_KEY: khoá công khai VAPID (Web Push); rỗng = tắt push
-	ChatVAPIDPrivate   string  // CHAT_VAPID_PRIVATE_KEY
-	ChatVAPIDSubject   string  // CHAT_VAPID_SUBJECT: mailto:... hoặc https://... của bên gửi push
+	ChatRelationProvision bool    // CHAT_RELATION_PROVISION: chỉ "1"/"true"/"on" mới cho Newsfeed tạo chat_users chờ onboarding (mặc định TẮT, fail closed)
+	ChatJWTSecret         string  // CHAT_JWT_SECRET: khoá ký access token chat; rỗng = suy ra từ AUTH_SECRET
+	ChatAccessTTLMin      float64 // CHAT_ACCESS_TTL_MIN: hạn access token (phút); trống / sai / <= 0 = 15
+	ChatRefreshTTLDays    float64 // CHAT_REFRESH_TTL_DAYS: hạn refresh token (ngày); trống / sai / <= 0 = 30
+	ChatOTPDev            bool    // CHAT_OTP_DEV: chỉ "1" mới bật - API trả luôn mã OTP (dev_code), CHỈ dùng khi thử ở máy
+	ChatVAPIDPublic       string  // CHAT_VAPID_PUBLIC_KEY: khoá công khai VAPID (Web Push); rỗng = tắt push
+	ChatVAPIDPrivate      string  // CHAT_VAPID_PRIVATE_KEY
+	ChatVAPIDSubject      string  // CHAT_VAPID_SUBJECT: mailto:... hoặc https://... của bên gửi push
 
 	// Email (SMTP, internal/platform/mailer): gửi mã OTP khi đăng nhập chat bằng email; SMTP_HOST rỗng = mã ghi vào log
 	SMTPHost     string // SMTP_HOST: máy chủ SMTP; rỗng = không gửi email
@@ -122,6 +130,7 @@ func env(k, def string) string {
 func Load() *Config {
 	c := &Config{
 		Port:            int(jsval.NumOr(os.Getenv("PORT"), 3000)),
+		BindHost:        strings.TrimSpace(os.Getenv("BIND_HOST")),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		DBPoolMax:       int(jsval.NumOr(os.Getenv("DB_POOL_MAX"), 10)),
 		DBSortCollation: env("DB_SORT_COLLATION", DefaultSortCollation),
@@ -153,6 +162,15 @@ func Load() *Config {
 	c.BidSyncKey = strings.TrimSpace(os.Getenv("BID_SYNC_KEY"))
 	c.BidSheet = strings.TrimSpace(os.Getenv("BID_SHEET"))
 	c.TrustedProxies = list(os.Getenv("TRUSTED_PROXIES"))
+	c.NewsfeedTenants = list(os.Getenv("NEWSFEED_TENANTS"))
+	c.NewsfeedMediaMaxImageMB = mediaMB("NEWSFEED_MEDIA_MAX_IMAGE_MB", 25)
+	c.NewsfeedMediaMaxVideoMB = mediaMB("NEWSFEED_MEDIA_MAX_VIDEO_MB", 100)
+	c.NewsfeedMediaTokenMin = min(max(positive(os.Getenv("NEWSFEED_MEDIA_TOKEN_TTL_MIN"), 10), 1), 60)
+	// Chat: CHAT_RELATION_PROVISION mặc định TẮT (fail closed); chỉ 1/true/on mới bật provisioning identity cho Newsfeed.
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CHAT_RELATION_PROVISION"))) {
+	case "1", "true", "on":
+		c.ChatRelationProvision = true
+	}
 	c.ChatJWTSecret = os.Getenv("CHAT_JWT_SECRET")
 	c.ChatAccessTTLMin = positive(os.Getenv("CHAT_ACCESS_TTL_MIN"), 15)
 	c.ChatRefreshTTLDays = positive(os.Getenv("CHAT_REFRESH_TTL_DAYS"), 30)

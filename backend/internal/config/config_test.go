@@ -9,14 +9,15 @@ import (
 	"time"
 )
 
-var bienCauHinh = []string{"PORT", "DATABASE_URL", "DB_POOL_MAX", "DB_SORT_COLLATION", "AUTH_SECRET", "LARK_DOMAIN",
+var bienCauHinh = []string{"PORT", "BIND_HOST", "DATABASE_URL", "DB_POOL_MAX", "DB_SORT_COLLATION", "AUTH_SECRET", "LARK_DOMAIN",
 	"LARK_APP_ID", "LARK_APP_SECRET", "PURCHASE_WEBHOOK", "REPORT_WEBHOOK", "RENDER_GIT_COMMIT", "SWAGGER_DOCS",
 	"NODE_ENV", "STATIC_DIR", "VENDOR_DIR", "CORS_ORIGINS", "RATE_LIMIT_RPS", "REDIS_URL", "DEBUG", "REPORT_JOB",
-	"TRUSTED_PROXIES", "UPLOAD_DIR", "CHAT_JWT_SECRET", "CHAT_ACCESS_TTL_MIN", "CHAT_REFRESH_TTL_DAYS", "CHAT_OTP_DEV",
+	"TRUSTED_PROXIES", "UPLOAD_DIR", "CHAT_RELATION_PROVISION", "CHAT_JWT_SECRET", "CHAT_ACCESS_TTL_MIN", "CHAT_REFRESH_TTL_DAYS", "CHAT_OTP_DEV",
 	"CHAT_VAPID_PUBLIC_KEY", "CHAT_VAPID_PRIVATE_KEY", "CHAT_VAPID_SUBJECT", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME",
 	"SMTP_PASSWORD", "SMTP_FROM", "CHAT_S3_ENDPOINT", "CHAT_S3_PUBLIC_URL", "CHAT_S3_ACCESS_KEY", "CHAT_S3_SECRET_KEY",
 	"CHAT_S3_BUCKET", "CHAT_S3_REGION", "CHAT_MEDIA_MAX_IMAGE_MB", "CHAT_MEDIA_MAX_FILE_MB", "CHAT_MEDIA_DAILY_MB", "CHAT_MEDIA_URL_TTL_MIN",
-	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL", "APP_URL", "BID_SYNC_KEY", "BID_SHEET"}
+	"GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_LIVE_MODEL", "GEMINI_VOICE_MODEL", "APP_URL", "BID_SYNC_KEY", "BID_SHEET",
+	"NEWSFEED_TENANTS", "NEWSFEED_MEDIA_MAX_IMAGE_MB", "NEWSFEED_MEDIA_MAX_VIDEO_MB", "NEWSFEED_MEDIA_TOKEN_TTL_MIN"}
 
 // xoaEnv bỏ mọi biến cấu hình trong lúc test (t.Setenv trước để hết test được trả lại giá trị cũ).
 func xoaEnv(t *testing.T) {
@@ -51,6 +52,8 @@ func TestLoadDefaults(t *testing.T) {
 		ReportJob:       true,
 		UploadDir:       "uploads",
 		AppURL:          "https://pro.dezon.vn", // link trên thẻ Lark
+
+		NewsfeedMediaMaxImageMB: 25, NewsfeedMediaMaxVideoMB: 100, NewsfeedMediaTokenMin: 10,
 		// chat: access 15 phút, refresh 30 ngày, không trả mã OTP, không có push
 		ChatAccessTTLMin:   15,
 		ChatRefreshTTLDays: 30,
@@ -251,6 +254,8 @@ func TestLoadValues(t *testing.T) {
 		GeminiLiveModel:    "gemini-3.5-flash-lite",
 		GeminiVoiceModel:   "gemini-3.8-live",
 		GeminiModel:        "gemini-3.8-flash", // chưa đặt GEMINI_API_KEY = phân tích khách hàng theo quy tắc
+
+		NewsfeedMediaMaxImageMB: 25, NewsfeedMediaMaxVideoMB: 100, NewsfeedMediaTokenMin: 10,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("đặt đủ:\n got %+v\nwant %+v", got, want)
@@ -297,5 +302,34 @@ func TestLoadDotenvSwitch(t *testing.T) {
 	LoadDotenv(f)
 	if v := os.Getenv("QS_T_D"); v != "file" {
 		t.Errorf("DOTENV=1 phải đọc file, được %q", v)
+	}
+}
+
+// BIND_HOST: cắt khoảng trắng; rỗng thì giữ nguyên mặc định lắng nghe mọi interface.
+func TestLoadBindHost(t *testing.T) {
+	xoaEnv(t)
+	t.Setenv("BIND_HOST", " 127.0.0.1 ")
+	if c := Load(); c.BindHost != "127.0.0.1" {
+		t.Errorf("BIND_HOST=%q", c.BindHost)
+	}
+}
+
+// CHAT_RELATION_PROVISION: mặc định TẮT (fail closed); chỉ 1/true/on mới bật provisioning identity Newsfeed.
+func TestLoadChatRelationProvision(t *testing.T) {
+	xoaEnv(t)
+	if c := Load(); c.ChatRelationProvision {
+		t.Error("mặc định phải tắt")
+	}
+	for _, v := range []string{"0", "false", "off", "yes", "2", " true x ", ""} {
+		t.Setenv("CHAT_RELATION_PROVISION", v)
+		if c := Load(); c.ChatRelationProvision {
+			t.Errorf("CHAT_RELATION_PROVISION=%q phải tắt (fail closed)", v)
+		}
+	}
+	for _, v := range []string{"1", "true", "TRUE", " on ", "On"} {
+		t.Setenv("CHAT_RELATION_PROVISION", v)
+		if c := Load(); !c.ChatRelationProvision {
+			t.Errorf("CHAT_RELATION_PROVISION=%q phải bật", v)
+		}
 	}
 }

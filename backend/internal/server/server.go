@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -53,11 +54,12 @@ type Server struct {
 	stop   []func(context.Context) // việc cần làm khi tắt (dừng job nền...)
 	drain  []func(context.Context) // việc chạy TRƯỚC http.Server.Shutdown (kết nối đã hijack: WebSocket chat)
 
-	reports   contracts.ReportRunner   // module reports, cho job nền
-	expiry    contracts.ExpiryReminder // module companies: nhắc gia hạn trong ứng dụng (M17.3), cho job nền
-	lark      contracts.LarkScheduler  // module larkreport: kênh Lark theo lịch (N26), cho job nền
-	chatSched func()                   // module chat: bật worker gửi tin hẹn giờ (dừng trong chat Shutdown)
-	swaggerOn bool                     // /api-docs có bật không
+	reports   contracts.ReportRunner               // module reports, cho job nền
+	expiry    contracts.ExpiryReminder             // module companies: nhắc gia hạn trong ứng dụng (M17.3), cho job nền
+	lark      contracts.LarkScheduler              // module larkreport: kênh Lark theo lịch (N26), cho job nền
+	chatSched func()                               // module chat: bật worker gửi tin hẹn giờ (dừng trong chat Shutdown)
+	nfOutbox  func(context.Context, time.Duration) // module newsfeed: worker retry outbox thông báo
+	swaggerOn bool                                 // /api-docs có bật không
 
 	routesOnce sync.Once
 	routeList  [][2]string // {method, path} của các route đã đăng ký, cho looseMatch
@@ -145,7 +147,11 @@ func New(d *Deps) *Server {
 	}
 	// Giới hạn thời gian như mặc định của Node 22: headersTimeout 60 giây, requestTimeout 300 giây (nhận xong cả
 	// request). Kết nối keep-alive rảnh đóng sau 120 giây (Node: 5 giây).
-	s.http = &http.Server{Addr: ":" + strconv.Itoa(cfg.Port), Handler: e,
+	addr := ":" + strconv.Itoa(cfg.Port)
+	if cfg.BindHost != "" {
+		addr = net.JoinHostPort(cfg.BindHost, strconv.Itoa(cfg.Port))
+	}
+	s.http = &http.Server{Addr: addr, Handler: e,
 		ReadHeaderTimeout: 60 * time.Second, ReadTimeout: 300 * time.Second, IdleTimeout: 120 * time.Second}
 	return s
 }
@@ -294,6 +300,13 @@ func (s *Server) Lark() contracts.LarkScheduler { return s.lark }
 func (s *Server) StartChatScheduler() {
 	if s.chatSched != nil {
 		s.chatSched()
+	}
+}
+
+// StartNewsfeedOutbox bật worker retry outbox thông báo Newsfeed (cmd/api gọi; dừng khi ctx huỷ).
+func (s *Server) StartNewsfeedOutbox(ctx context.Context) {
+	if s.nfOutbox != nil {
+		s.nfOutbox(ctx, 15*time.Second)
 	}
 }
 

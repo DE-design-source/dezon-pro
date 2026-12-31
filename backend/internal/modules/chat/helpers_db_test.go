@@ -95,7 +95,7 @@ func newEnv(t *testing.T, o envOpt) *env {
 	db := testDB(t)
 	p, _ := db.Pool()
 	e := &env{t: t, pool: p, sms: &fakeSMS{}, mail: &fakeMail{}, clk: newClock()}
-	d := Deps{DB: db, Cfg: &config.Config{AuthSecret: "bi-mat-test", ChatOTPDev: o.otpDev}, SMS: e.sms, Mail: e.mail, Now: e.clk.now}
+	d := Deps{DB: db, Cfg: &config.Config{AuthSecret: "bi-mat-test", ChatOTPDev: o.otpDev, ChatRelationProvision: true}, SMS: e.sms, Mail: e.mail, Now: e.clk.now}
 	if o.push {
 		e.push = newFakePush()
 		d.Push = e.push

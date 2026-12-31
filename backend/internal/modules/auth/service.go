@@ -50,6 +50,7 @@ type Service struct {
 
 var (
 	_ contracts.SessionInvalidator = (*Service)(nil)
+	_ contracts.SessionChecker     = (*Service)(nil)
 	_ middleware.SessionResolver   = (*Service)(nil)
 )
 

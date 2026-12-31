@@ -25,6 +25,11 @@ export function notifPath(n) {
   if (/^kd_/.test(kind)) return refId ? '/kinh-doanh?lead=' + encodeURIComponent(refId) : '/kinh-doanh'
   if (/^it_/.test(kind)) return refId ? '/it?ticket=' + encodeURIComponent(refId) : '/it'
   if (/^mk_/.test(kind)) return refId ? '/marketing?task=' + encodeURIComponent(refId) : '/marketing'
+  if (/^nf_/.test(kind)) {
+    if (refId.startsWith('p:')) return '/#news-' + encodeURIComponent(refId.slice(2).split(':')[0])
+    if (refId.startsWith('g:')) return '/#news-group-' + encodeURIComponent(refId.slice(2).split(':')[0])
+    return '/'
+  }
   return '/qs'
 }
 

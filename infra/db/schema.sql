@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict kk1rSC3XAldKD5ThDNRamuNKxvcvfx1Laf2Okd46IH6WKuO3jRrbA86OYbmVFVq
+\restrict 6oDqxE4YEiojdQLSbUkCgh32BsjjRc3tsujEOuIdnVNydZvX6uUop6HD5TFV16m
 
 -- Dumped from database version 17.11
 -- Dumped by pg_dump version 17.11
@@ -1212,6 +1212,25 @@ COMMENT ON COLUMN public.chat_direct_pairs.conversation_id IS 'The direct conver
 
 
 --
+-- Name: chat_friend_suppressions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chat_friend_suppressions (
+    user_low bigint NOT NULL,
+    user_high bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_chat_friend_suppressions_order CHECK ((user_low < user_high))
+);
+
+
+--
+-- Name: TABLE chat_friend_suppressions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.chat_friend_suppressions IS 'Canonical pairs that must not be auto-friended when a Newsfeed-provisioned chat_users identity completes Chat onboarding; set when a pair is rejected/cancelled/unfriended/blocked.';
+
+
+--
 -- Name: chat_friendships; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1492,7 +1511,7 @@ CREATE TABLE public.chat_media (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_chat_media_blurhash CHECK (((blurhash IS NULL) OR ((media_type = ANY (ARRAY['image'::text, 'video'::text])) AND ((char_length(blurhash) >= 6) AND (char_length(blurhash) <= 100))))),
     CONSTRAINT ck_chat_media_duration_ms CHECK (((duration_ms IS NULL) OR ((duration_ms >= 1) AND (duration_ms <= 86400000)))),
-    CONSTRAINT ck_chat_media_file_name CHECK (((file_name IS NULL) OR (((char_length(file_name) >= 1) AND (char_length(file_name) <= 255)) AND (file_name !~ '[/\\[:cntrl:]]'::text)))),
+    CONSTRAINT ck_chat_media_file_name CHECK (((file_name IS NULL) OR ((char_length(file_name) >= 1) AND (char_length(file_name) <= 255) AND (file_name !~ '[/\\[:cntrl:]]'::text)))),
     CONSTRAINT ck_chat_media_media_type CHECK ((media_type = ANY (ARRAY['image'::text, 'video'::text, 'file'::text, 'voice'::text]))),
     CONSTRAINT ck_chat_media_mime_type CHECK (((char_length(mime_type) <= 100) AND (mime_type ~ '^[a-z0-9.+-]+/[a-z0-9.+-]+$'::text) AND ((media_type = 'file'::text) OR ((media_type = 'image'::text) AND (mime_type ~~ 'image/%'::text)) OR ((media_type = 'video'::text) AND (mime_type ~~ 'video/%'::text)) OR ((media_type = 'voice'::text) AND (mime_type ~~ 'audio/%'::text))))),
     CONSTRAINT ck_chat_media_object_key CHECK ((object_key ~~ 'chat/m/%'::text)),
@@ -1502,7 +1521,7 @@ CREATE TABLE public.chat_media (
     CONSTRAINT ck_chat_media_thumb_key CHECK (((thumb_key IS NULL) OR (media_type = ANY (ARRAY['image'::text, 'video'::text])))),
     CONSTRAINT ck_chat_media_voice CHECK (((media_type <> 'voice'::text) OR ((duration_ms IS NOT NULL) AND (waveform IS NOT NULL)))),
     CONSTRAINT ck_chat_media_waveform CHECK (((waveform IS NULL) OR ((media_type = 'voice'::text) AND ((cardinality(waveform) >= 1) AND (cardinality(waveform) <= 128)) AND (array_position(waveform, NULL::smallint) IS NULL) AND (0 <= ALL (waveform)) AND (255 >= ALL (waveform))))),
-    CONSTRAINT ck_chat_media_width_height CHECK ((((width IS NULL) = (height IS NULL)) AND ((width IS NULL) OR (((width >= 1) AND (width <= 100000)) AND ((height >= 1) AND (height <= 100000))))))
+    CONSTRAINT ck_chat_media_width_height CHECK ((((width IS NULL) = (height IS NULL)) AND ((width IS NULL) OR ((width >= 1) AND (width <= 100000) AND ((height >= 1) AND (height <= 100000))))))
 );
 
 
@@ -2424,6 +2443,7 @@ CREATE TABLE public.chat_users (
     email text,
     qs_user_id uuid,
     qs_company_id uuid,
+    onboarding_pending boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_chat_users_display_name CHECK (((btrim(display_name) <> ''::text) AND (char_length(display_name) <= 100))),
     CONSTRAINT ck_chat_users_email CHECK (((email IS NULL) OR ((email = lower(email)) AND (char_length(email) <= 254) AND (email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'::text)))),
     CONSTRAINT ck_chat_users_phone CHECK ((phone ~ '^\+[1-9][0-9]{7,14}$'::text)),
@@ -2513,6 +2533,13 @@ COMMENT ON COLUMN public.chat_users.qs_user_id IS 'users.id of the Dezon Pro acc
 --
 
 COMMENT ON COLUMN public.chat_users.qs_company_id IS 'companies.id of the linked Dezon Pro account at its last Dezon Pro sign-in; a different users.company_id on the next sign-in means the person moved company (colleague friendships are redone). Null = OTP / QR account or a Dezon Pro account without a company. No FK.';
+
+
+--
+-- Name: COLUMN chat_users.onboarding_pending; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chat_users.onboarding_pending IS 'True = identity provisioned by Newsfeed before first Chat login; first DezonLogin runs colleague auto-friend once (respecting existing block/pending/accepted and chat_friend_suppressions) then clears it. False = legacy or already onboarded identity.';
 
 
 --
@@ -6725,7 +6752,7 @@ CREATE TABLE public.hr_work_sites (
     is_field_site boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_hr_work_sites_coords CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) OR (((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric)) AND ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric)))))),
+    CONSTRAINT ck_hr_work_sites_coords CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) OR ((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric) AND ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric)))))),
     CONSTRAINT ck_hr_work_sites_radius_m CHECK (((radius_m >= 10) AND (radius_m <= 100000))),
     CONSTRAINT ck_hr_work_sites_site_name CHECK ((site_name <> ''::text))
 );
@@ -7470,9 +7497,9 @@ CREATE TABLE public.marketing_ads_kpis (
     page_keys jsonb DEFAULT '[]'::jsonb NOT NULL,
     updated_by uuid,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_marketing_ads_kpis_amounts CHECK ((((target_bonus >= (0)::numeric) AND (target_bonus <= ('10000000000'::bigint)::numeric)) AND ((linear_rate >= (0)::numeric) AND (linear_rate <= ('10000000000'::bigint)::numeric)) AND ((quadratic_rate >= (0)::numeric) AND (quadratic_rate <= ('10000000000'::bigint)::numeric)))),
+    CONSTRAINT ck_marketing_ads_kpis_amounts CHECK (((target_bonus >= (0)::numeric) AND (target_bonus <= ('10000000000'::bigint)::numeric) AND ((linear_rate >= (0)::numeric) AND (linear_rate <= ('10000000000'::bigint)::numeric)) AND ((quadratic_rate >= (0)::numeric) AND (quadratic_rate <= ('10000000000'::bigint)::numeric)))),
     CONSTRAINT ck_marketing_ads_kpis_effective_month CHECK ((EXTRACT(day FROM effective_month) = (1)::numeric)),
-    CONSTRAINT ck_marketing_ads_kpis_leads CHECK ((((min_leads >= 0) AND (min_leads <= 100000)) AND ((target_leads >= 0) AND (target_leads <= 100000)) AND ((progressive_from >= 0) AND (progressive_from <= 100000)))),
+    CONSTRAINT ck_marketing_ads_kpis_leads CHECK (((min_leads >= 0) AND (min_leads <= 100000) AND ((target_leads >= 0) AND (target_leads <= 100000)) AND ((progressive_from >= 0) AND (progressive_from <= 100000)))),
     CONSTRAINT ck_marketing_ads_kpis_page_keys CHECK ((jsonb_typeof(page_keys) = 'array'::text))
 );
 
@@ -7597,7 +7624,7 @@ CREATE TABLE public.marketing_item_versions (
     is_used_in_shoot boolean,
     billing_cycle text,
     CONSTRAINT ck_marketing_item_versions_billing_cycle CHECK ((billing_cycle = ANY (ARRAY['month'::text, 'year'::text]))),
-    CONSTRAINT ck_marketing_item_versions_depreciation_years CHECK ((((depreciation_years >= 0.5) AND (depreciation_years <= (50)::numeric)) AND ((depreciation_years * (2)::numeric) = trunc((depreciation_years * (2)::numeric))))),
+    CONSTRAINT ck_marketing_item_versions_depreciation_years CHECK (((depreciation_years >= 0.5) AND (depreciation_years <= (50)::numeric) AND ((depreciation_years * (2)::numeric) = trunc((depreciation_years * (2)::numeric))))),
     CONSTRAINT ck_marketing_item_versions_effective_month CHECK ((EXTRACT(day FROM effective_month) = (1)::numeric)),
     CONSTRAINT ck_marketing_item_versions_item_name CHECK (((item_name <> ''::text) AND (char_length(item_name) <= 100))),
     CONSTRAINT ck_marketing_item_versions_kind_columns CHECK ((((billing_cycle IS NULL) AND (quantity IS NOT NULL) AND (depreciation_years IS NOT NULL) AND (is_used_in_shoot IS NOT NULL)) OR ((billing_cycle IS NOT NULL) AND (quantity IS NULL) AND (depreciation_years IS NULL) AND (is_used_in_shoot IS NULL)))),
@@ -8121,7 +8148,7 @@ CREATE TABLE public.marketing_standard_hours (
     standard_hours numeric(5,1) NOT NULL,
     updated_by uuid,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_marketing_standard_hours_standard_hours CHECK ((((standard_hours >= (0)::numeric) AND (standard_hours <= (1000)::numeric)) AND ((standard_hours * (2)::numeric) = trunc((standard_hours * (2)::numeric))))),
+    CONSTRAINT ck_marketing_standard_hours_standard_hours CHECK (((standard_hours >= (0)::numeric) AND (standard_hours <= (1000)::numeric) AND ((standard_hours * (2)::numeric) = trunc((standard_hours * (2)::numeric))))),
     CONSTRAINT ck_marketing_standard_hours_type_key CHECK ((type_key = ANY (ARRAY['post'::text, 'video'::text, 'long'::text, 'quay'::text])))
 );
 
@@ -8206,7 +8233,7 @@ CREATE TABLE public.marketing_targets (
     CONSTRAINT ck_marketing_targets_effective_month CHECK ((EXTRACT(day FROM effective_month) = (1)::numeric)),
     CONSTRAINT ck_marketing_targets_keys CHECK ((((subject_key <> ''::text) = (target_kind = ANY (ARRAY['page_kpi'::text, 'team_shoot'::text]))) AND ((type_key <> ''::text) = (target_kind = ANY (ARRAY['page_kpi'::text, 'points'::text]))))),
     CONSTRAINT ck_marketing_targets_target_kind CHECK ((target_kind = ANY (ARRAY['page_kpi'::text, 'team_shoot'::text, 'points'::text]))),
-    CONSTRAINT ck_marketing_targets_target_value CHECK ((((target_value >= (0)::numeric) AND (target_value <= (1000)::numeric)) AND
+    CONSTRAINT ck_marketing_targets_target_value CHECK (((target_value >= (0)::numeric) AND (target_value <= (1000)::numeric) AND
 CASE
     WHEN (target_kind = 'points'::text) THEN ((target_value * (2)::numeric) = trunc((target_value * (2)::numeric)))
     ELSE (target_value = trunc(target_value))
@@ -9281,7 +9308,8 @@ CREATE TABLE public.notifications (
     ref_id text,
     is_read boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    company_id uuid
+    company_id uuid,
+    dedupe_key text
 );
 
 
@@ -9349,6 +9377,13 @@ COMMENT ON COLUMN public.notifications.company_id IS 'Company the notification b
 
 
 --
+-- Name: COLUMN notifications.dedupe_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.notifications.dedupe_key IS 'Optional idempotency key for outbox-created notifications; unique per recipient when not null.';
+
+
+--
 -- Name: notifications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -9385,10 +9420,10 @@ CREATE TABLE public.paint_colors (
     status text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_paint_colors_brand CHECK ((brand <> ''::text)),
-    CONSTRAINT ck_paint_colors_cmyk CHECK ((((c >= (0)::numeric) AND (c <= (1)::numeric)) AND ((m >= (0)::numeric) AND (m <= (1)::numeric)) AND ((y >= (0)::numeric) AND (y <= (1)::numeric)) AND ((k >= (0)::numeric) AND (k <= (1)::numeric)))),
+    CONSTRAINT ck_paint_colors_cmyk CHECK (((c >= (0)::numeric) AND (c <= (1)::numeric) AND ((m >= (0)::numeric) AND (m <= (1)::numeric)) AND ((y >= (0)::numeric) AND (y <= (1)::numeric)) AND ((k >= (0)::numeric) AND (k <= (1)::numeric)))),
     CONSTRAINT ck_paint_colors_code CHECK ((code <> ''::text)),
     CONSTRAINT ck_paint_colors_hex CHECK ((hex ~ '^[0-9A-F]{6}$'::text)),
-    CONSTRAINT ck_paint_colors_rgb CHECK ((((r >= 0) AND (r <= 255)) AND ((g >= 0) AND (g <= 255)) AND ((b >= 0) AND (b <= 255)))),
+    CONSTRAINT ck_paint_colors_rgb CHECK (((r >= 0) AND (r <= 255) AND ((g >= 0) AND (g <= 255)) AND ((b >= 0) AND (b <= 255)))),
     CONSTRAINT ck_paint_colors_rgb_hex CHECK ((((hex IS NULL) = (r IS NULL)) AND ((hex IS NULL) = (g IS NULL)) AND ((hex IS NULL) = (b IS NULL))))
 );
 
@@ -15165,6 +15200,1740 @@ CREATE TABLE public.schema_migrations (
 
 
 --
+-- Name: social_comment_media; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_comment_media (
+    id bigint NOT NULL,
+    comment_id bigint NOT NULL,
+    media_id bigint NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_comment_media_position CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: TABLE social_comment_media; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_comment_media IS 'Ordered media attached to a comment; company = company of the parent comment.';
+
+
+--
+-- Name: COLUMN social_comment_media.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_media.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_comment_media.comment_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_media.comment_id IS 'Parent comment (social_comments.id).';
+
+
+--
+-- Name: COLUMN social_comment_media.media_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_media.media_id IS 'Attached media (social_media.id).';
+
+
+--
+-- Name: COLUMN social_comment_media."position"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_media."position" IS 'Display order, unique per comment.';
+
+
+--
+-- Name: COLUMN social_comment_media.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_media.created_at IS 'Attach time.';
+
+
+--
+-- Name: social_comment_media_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_comment_media ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_comment_media_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_comment_reactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_comment_reactions (
+    id bigint NOT NULL,
+    comment_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_comment_reactions_kind CHECK ((kind = ANY (ARRAY['like'::text, 'dislike'::text, 'love'::text, 'haha'::text, 'yay'::text, 'wow'::text, 'sad'::text, 'angry'::text])))
+);
+
+
+--
+-- Name: TABLE social_comment_reactions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_comment_reactions IS 'One reaction per account per comment; company = company of the parent comment.';
+
+
+--
+-- Name: COLUMN social_comment_reactions.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_comment_reactions.comment_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.comment_id IS 'Target comment (social_comments.id).';
+
+
+--
+-- Name: COLUMN social_comment_reactions.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.user_id IS 'Account that reacted (users.id).';
+
+
+--
+-- Name: COLUMN social_comment_reactions.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.kind IS 'like | dislike | love | haha | yay | wow | sad | angry.';
+
+
+--
+-- Name: COLUMN social_comment_reactions.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.created_at IS 'First reaction time.';
+
+
+--
+-- Name: COLUMN social_comment_reactions.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comment_reactions.updated_at IS 'Last change time.';
+
+
+--
+-- Name: social_comment_reactions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_comment_reactions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_comment_reactions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_comments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_comments (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    post_id bigint NOT NULL,
+    parent_id bigint,
+    author_id uuid,
+    author_name text DEFAULT ''::text NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    deleted_by uuid,
+    CONSTRAINT ck_social_comments_body CHECK ((char_length(body) <= 2000)),
+    CONSTRAINT ck_social_comments_deleted CHECK ((((status = 'deleted'::text) = (deleted_at IS NOT NULL)) AND ((deleted_by IS NULL) OR (deleted_at IS NOT NULL)))),
+    CONSTRAINT ck_social_comments_status CHECK ((status = ANY (ARRAY['active'::text, 'deleted'::text]))),
+    CONSTRAINT ck_social_comments_version CHECK ((version >= 1))
+);
+
+
+--
+-- Name: TABLE social_comments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_comments IS 'Comments and replies of Newsfeed posts; soft-deleted parent keeps tombstone and children.';
+
+
+--
+-- Name: COLUMN social_comments.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_comments.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.company_id IS 'Owning company (tenant); same as parent post enforced by composite FK.';
+
+
+--
+-- Name: COLUMN social_comments.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.post_id IS 'Parent post (social_posts.id).';
+
+
+--
+-- Name: COLUMN social_comments.parent_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.parent_id IS 'Parent comment (social_comments.id) in the same post; NULL for root comments.';
+
+
+--
+-- Name: COLUMN social_comments.author_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.author_id IS 'Author account (users.id); NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN social_comments.author_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.author_name IS 'Display name snapshot of the author.';
+
+
+--
+-- Name: COLUMN social_comments.body; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.body IS 'Plain text body (at most 2000 UTF-16 code units enforced by service; DB bound is code points).';
+
+
+--
+-- Name: COLUMN social_comments.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.status IS 'active | deleted (tombstone when it has children).';
+
+
+--
+-- Name: COLUMN social_comments.version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.version IS 'Optimistic concurrency version; incremented on each change.';
+
+
+--
+-- Name: COLUMN social_comments.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_comments.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN social_comments.deleted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.deleted_at IS 'Soft delete time; NULL when active.';
+
+
+--
+-- Name: COLUMN social_comments.deleted_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_comments.deleted_by IS 'Account that deleted the comment; NULL when active.';
+
+
+--
+-- Name: social_comments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_comments ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_comments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_follows; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_follows (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    follower_id uuid NOT NULL,
+    following_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_follows_not_self CHECK ((follower_id <> following_id))
+);
+
+
+--
+-- Name: TABLE social_follows; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_follows IS 'Newsfeed follow relation (user follows author) inside one company.';
+
+
+--
+-- Name: COLUMN social_follows.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_follows.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_follows.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_follows.company_id IS 'Owning company (tenant); both accounts must belong to it (checked by service).';
+
+
+--
+-- Name: COLUMN social_follows.follower_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_follows.follower_id IS 'Account doing the follow (users.id).';
+
+
+--
+-- Name: COLUMN social_follows.following_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_follows.following_id IS 'Account being followed (users.id); cannot equal follower_id.';
+
+
+--
+-- Name: COLUMN social_follows.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_follows.created_at IS 'Follow time.';
+
+
+--
+-- Name: social_follows_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_follows ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_follows_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_group_join_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_group_join_requests (
+    id bigint NOT NULL,
+    group_id bigint NOT NULL,
+    requester_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_group_join_requests_reviewed CHECK (((status = 'pending'::text) = (reviewed_at IS NULL))),
+    CONSTRAINT ck_social_group_join_requests_reviewer CHECK (((reviewed_at IS NOT NULL) OR (reviewed_by IS NULL))),
+    CONSTRAINT ck_social_group_join_requests_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text])))
+);
+
+
+--
+-- Name: TABLE social_group_join_requests; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_group_join_requests IS 'Join requests of approval-policy Newsfeed groups; company = company of the parent group.';
+
+
+--
+-- Name: COLUMN social_group_join_requests.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_group_join_requests.group_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.group_id IS 'Parent group (social_groups.id).';
+
+
+--
+-- Name: COLUMN social_group_join_requests.requester_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.requester_id IS 'Account asking to join (users.id).';
+
+
+--
+-- Name: COLUMN social_group_join_requests.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.status IS 'pending | approved | rejected | cancelled; at most one pending per group/requester.';
+
+
+--
+-- Name: COLUMN social_group_join_requests.reviewed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.reviewed_by IS 'Account that approved/rejected the request; NULL when pending.';
+
+
+--
+-- Name: COLUMN social_group_join_requests.reviewed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.reviewed_at IS 'Review time; NULL when pending.';
+
+
+--
+-- Name: COLUMN social_group_join_requests.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_group_join_requests.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_join_requests.updated_at IS 'Last change time.';
+
+
+--
+-- Name: social_group_join_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_group_join_requests ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_group_join_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_group_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_group_members (
+    id bigint NOT NULL,
+    group_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    role text DEFAULT 'member'::text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    joined_at timestamp with time zone DEFAULT now() NOT NULL,
+    left_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_group_members_left CHECK (((status = 'active'::text) = (left_at IS NULL))),
+    CONSTRAINT ck_social_group_members_role CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text]))),
+    CONSTRAINT ck_social_group_members_status CHECK ((status = ANY (ARRAY['active'::text, 'left'::text, 'removed'::text]))),
+    CONSTRAINT ck_social_group_members_version CHECK ((version >= 1))
+);
+
+
+--
+-- Name: TABLE social_group_members; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_group_members IS 'Current and historical membership of a Newsfeed group; company = company of the parent group.';
+
+
+--
+-- Name: COLUMN social_group_members.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_group_members.group_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.group_id IS 'Parent group (social_groups.id).';
+
+
+--
+-- Name: COLUMN social_group_members.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.user_id IS 'Member account (users.id).';
+
+
+--
+-- Name: COLUMN social_group_members.role; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.role IS 'owner | admin | member.';
+
+
+--
+-- Name: COLUMN social_group_members.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.status IS 'active | left | removed.';
+
+
+--
+-- Name: COLUMN social_group_members.version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.version IS 'Optimistic concurrency version; incremented on each change.';
+
+
+--
+-- Name: COLUMN social_group_members.joined_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.joined_at IS 'When the account became an active member.';
+
+
+--
+-- Name: COLUMN social_group_members.left_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.left_at IS 'When the account left or was removed; NULL while active.';
+
+
+--
+-- Name: COLUMN social_group_members.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_group_members.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_group_members.updated_at IS 'Last change time.';
+
+
+--
+-- Name: social_group_members_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_group_members ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_group_members_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_groups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_groups (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    name text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    join_policy text DEFAULT 'open'::text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    chat_conversation_id bigint,
+    created_by uuid,
+    created_by_name text DEFAULT ''::text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT ck_social_groups_deleted CHECK (((status <> 'deleted'::text) OR (deleted_at IS NOT NULL))),
+    CONSTRAINT ck_social_groups_description CHECK ((char_length(description) <= 5000)),
+    CONSTRAINT ck_social_groups_join_policy CHECK ((join_policy = ANY (ARRAY['open'::text, 'approval'::text]))),
+    CONSTRAINT ck_social_groups_name CHECK (((btrim(name) <> ''::text) AND (char_length(name) <= 200))),
+    CONSTRAINT ck_social_groups_status CHECK ((status = ANY (ARRAY['active'::text, 'archived'::text, 'deleted'::text]))),
+    CONSTRAINT ck_social_groups_version CHECK ((version >= 1))
+);
+
+
+--
+-- Name: TABLE social_groups; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_groups IS 'Newsfeed groups of a company (independent of Chat groups).';
+
+
+--
+-- Name: COLUMN social_groups.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_groups.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.company_id IS 'Owning company (tenant); set from server context, never from client.';
+
+
+--
+-- Name: COLUMN social_groups.name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.name IS 'Group name, 1-200 characters.';
+
+
+--
+-- Name: COLUMN social_groups.description; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.description IS 'Group description ('''' when empty, at most 5000 characters).';
+
+
+--
+-- Name: COLUMN social_groups.join_policy; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.join_policy IS 'open = join directly | approval = join request must be approved.';
+
+
+--
+-- Name: COLUMN social_groups.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.status IS 'active | archived | deleted.';
+
+
+--
+-- Name: COLUMN social_groups.chat_conversation_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.chat_conversation_id IS 'Soft reference to chat_conversations.id when linked to a Chat group; no FK because Chat owns the row.';
+
+
+--
+-- Name: COLUMN social_groups.created_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.created_by IS 'users.id of the creator; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN social_groups.created_by_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.created_by_name IS 'Display name snapshot of the creator.';
+
+
+--
+-- Name: COLUMN social_groups.version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.version IS 'Optimistic concurrency version; incremented on each change.';
+
+
+--
+-- Name: COLUMN social_groups.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_groups.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN social_groups.deleted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_groups.deleted_at IS 'Soft delete time; NULL when not deleted.';
+
+
+--
+-- Name: social_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_groups ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_groups_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_idempotency; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_idempotency (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    operation text NOT NULL,
+    client_request_id text NOT NULL,
+    request_hash text NOT NULL,
+    result_id bigint,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone,
+    CONSTRAINT ck_social_idempotency_hash CHECK ((btrim(request_hash) <> ''::text)),
+    CONSTRAINT ck_social_idempotency_operation CHECK ((btrim(operation) <> ''::text)),
+    CONSTRAINT ck_social_idempotency_request_id CHECK (((btrim(client_request_id) <> ''::text) AND (char_length(client_request_id) <= 200)))
+);
+
+
+--
+-- Name: TABLE social_idempotency; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_idempotency IS 'Idempotency records for Newsfeed create operations (tenant + actor + operation + clientRequestId).';
+
+
+--
+-- Name: COLUMN social_idempotency.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_idempotency.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.company_id IS 'Owning company (tenant); set from server context.';
+
+
+--
+-- Name: COLUMN social_idempotency.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.actor_id IS 'Account that made the request (users.id).';
+
+
+--
+-- Name: COLUMN social_idempotency.operation; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.operation IS 'Operation key, e.g. post.create, comment.create.';
+
+
+--
+-- Name: COLUMN social_idempotency.client_request_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.client_request_id IS 'Client generated request id; same key with different request_hash -> 409.';
+
+
+--
+-- Name: COLUMN social_idempotency.request_hash; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.request_hash IS 'Hash of canonical request payload; compared on retry.';
+
+
+--
+-- Name: COLUMN social_idempotency.result_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.result_id IS 'Id of the created resource (post/comment id); NULL until the transaction inserts it.';
+
+
+--
+-- Name: COLUMN social_idempotency.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_idempotency.expires_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_idempotency.expires_at IS 'Optional expiry for cleanup policy; NULL means no expiry configured yet.';
+
+
+--
+-- Name: social_idempotency_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_idempotency ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_idempotency_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_media; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_media (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    owner_id uuid,
+    storage_key text NOT NULL,
+    mime_type text DEFAULT ''::text NOT NULL,
+    size_bytes bigint DEFAULT 0 NOT NULL,
+    width integer,
+    height integer,
+    duration_ms integer,
+    checksum_sha256 text,
+    state text DEFAULT 'staged'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    ready_at timestamp with time zone,
+    deleted_at timestamp with time zone,
+    file_name text DEFAULT ''::text NOT NULL,
+    CONSTRAINT ck_social_media_deleted CHECK (((state <> 'deleted'::text) OR (deleted_at IS NOT NULL))),
+    CONSTRAINT ck_social_media_duration_ms CHECK (((duration_ms IS NULL) OR (duration_ms >= 0))),
+    CONSTRAINT ck_social_media_file_name CHECK ((char_length(file_name) <= 255)),
+    CONSTRAINT ck_social_media_height CHECK (((height IS NULL) OR (height > 0))),
+    CONSTRAINT ck_social_media_size_bytes CHECK ((size_bytes >= 0)),
+    CONSTRAINT ck_social_media_state CHECK ((state = ANY (ARRAY['staged'::text, 'scanning'::text, 'ready'::text, 'rejected'::text, 'attached'::text, 'deleted'::text, 'expired'::text]))),
+    CONSTRAINT ck_social_media_storage_key CHECK ((btrim(storage_key) <> ''::text)),
+    CONSTRAINT ck_social_media_width CHECK (((width IS NULL) OR (width > 0)))
+);
+
+
+--
+-- Name: TABLE social_media; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_media IS 'Private Newsfeed uploads; bytes live in private storage, never in public /files/.';
+
+
+--
+-- Name: COLUMN social_media.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_media.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.company_id IS 'Owning company (tenant); set from server context, never from client.';
+
+
+--
+-- Name: COLUMN social_media.owner_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.owner_id IS 'Uploader account (users.id); NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN social_media.storage_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.storage_key IS 'Private object storage key; never exposed to clients or logs.';
+
+
+--
+-- Name: COLUMN social_media.mime_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.mime_type IS 'MIME type verified by the server (not trusted from client).';
+
+
+--
+-- Name: COLUMN social_media.size_bytes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.size_bytes IS 'File size in bytes.';
+
+
+--
+-- Name: COLUMN social_media.width; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.width IS 'Image/video width in pixels when known.';
+
+
+--
+-- Name: COLUMN social_media.height; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.height IS 'Image/video height in pixels when known.';
+
+
+--
+-- Name: COLUMN social_media.duration_ms; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.duration_ms IS 'Video duration in milliseconds when known.';
+
+
+--
+-- Name: COLUMN social_media.checksum_sha256; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.checksum_sha256 IS 'Optional SHA-256 hex checksum of the file.';
+
+
+--
+-- Name: COLUMN social_media.state; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.state IS 'staged | scanning | ready | rejected | attached | deleted | expired.';
+
+
+--
+-- Name: COLUMN social_media.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_media.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN social_media.ready_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.ready_at IS 'When the file passed validation/scan and became attachable.';
+
+
+--
+-- Name: COLUMN social_media.deleted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.deleted_at IS 'Soft delete time; NULL when not deleted.';
+
+
+--
+-- Name: COLUMN social_media.file_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_media.file_name IS 'Original client file name for display/download (sanitized; never a storage path).';
+
+
+--
+-- Name: social_media_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_media ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_media_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_outbox (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    event_type text NOT NULL,
+    dedupe_key text NOT NULL,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    available_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    processed_at timestamp with time zone,
+    last_error text DEFAULT ''::text NOT NULL,
+    CONSTRAINT ck_social_outbox_attempts CHECK ((attempts >= 0)),
+    CONSTRAINT ck_social_outbox_dedupe_key CHECK ((btrim(dedupe_key) <> ''::text)),
+    CONSTRAINT ck_social_outbox_event_type CHECK ((btrim(event_type) <> ''::text)),
+    CONSTRAINT ck_social_outbox_payload CHECK ((jsonb_typeof(payload) = 'object'::text)),
+    CONSTRAINT ck_social_outbox_status CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'done'::text, 'failed'::text])))
+);
+
+
+--
+-- Name: TABLE social_outbox; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_outbox IS 'Outbox events written in the same transaction as Newsfeed mutations; worker delivers idempotently.';
+
+
+--
+-- Name: COLUMN social_outbox.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_outbox.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.company_id IS 'Owning company (tenant).';
+
+
+--
+-- Name: COLUMN social_outbox.event_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.event_type IS 'Event type, e.g. notification.create.';
+
+
+--
+-- Name: COLUMN social_outbox.dedupe_key; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.dedupe_key IS 'Unique per company; prevents duplicate events on retry.';
+
+
+--
+-- Name: COLUMN social_outbox.payload; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.payload IS 'Minimal JSON object payload; never contains private content or tokens.';
+
+
+--
+-- Name: COLUMN social_outbox.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.status IS 'pending | processing | done | failed.';
+
+
+--
+-- Name: COLUMN social_outbox.attempts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.attempts IS 'Delivery attempts so far.';
+
+
+--
+-- Name: COLUMN social_outbox.available_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.available_at IS 'Earliest time the worker may process the event.';
+
+
+--
+-- Name: COLUMN social_outbox.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_outbox.processed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.processed_at IS 'Completion time; NULL until done.';
+
+
+--
+-- Name: COLUMN social_outbox.last_error; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_outbox.last_error IS 'Last error message (safe, no private content).';
+
+
+--
+-- Name: social_outbox_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_outbox ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_outbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_post_hides; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_post_hides (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE social_post_hides; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_post_hides IS 'Personal hidden posts per account; company = company of the parent post.';
+
+
+--
+-- Name: COLUMN social_post_hides.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_hides.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_post_hides.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_hides.post_id IS 'Hidden post (social_posts.id).';
+
+
+--
+-- Name: COLUMN social_post_hides.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_hides.user_id IS 'Account that hid the post (users.id).';
+
+
+--
+-- Name: COLUMN social_post_hides.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_hides.created_at IS 'Hide time.';
+
+
+--
+-- Name: social_post_hides_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_post_hides ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_post_hides_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_post_media; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_post_media (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    media_id bigint NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    role text DEFAULT 'attachment'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_post_media_position CHECK (("position" >= 0)),
+    CONSTRAINT ck_social_post_media_role CHECK ((role = ANY (ARRAY['attachment'::text, 'before'::text, 'after'::text, 'cover'::text])))
+);
+
+
+--
+-- Name: TABLE social_post_media; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_post_media IS 'Ordered media attached to a post; company = company of the parent post.';
+
+
+--
+-- Name: COLUMN social_post_media.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_post_media.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media.post_id IS 'Parent post (social_posts.id).';
+
+
+--
+-- Name: COLUMN social_post_media.media_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media.media_id IS 'Attached media (social_media.id); service checks same company and ready state.';
+
+
+--
+-- Name: COLUMN social_post_media."position"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media."position" IS 'Display order, unique per post.';
+
+
+--
+-- Name: COLUMN social_post_media.role; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media.role IS 'attachment | before | after | cover.';
+
+
+--
+-- Name: COLUMN social_post_media.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_media.created_at IS 'Attach time.';
+
+
+--
+-- Name: social_post_media_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_post_media ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_post_media_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_post_reactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_post_reactions (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_post_reactions_kind CHECK ((kind = ANY (ARRAY['like'::text, 'dislike'::text, 'love'::text, 'haha'::text, 'yay'::text, 'wow'::text, 'sad'::text, 'angry'::text])))
+);
+
+
+--
+-- Name: TABLE social_post_reactions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_post_reactions IS 'One reaction per account per post; company = company of the parent post.';
+
+
+--
+-- Name: COLUMN social_post_reactions.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_post_reactions.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.post_id IS 'Target post (social_posts.id).';
+
+
+--
+-- Name: COLUMN social_post_reactions.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.user_id IS 'Account that reacted (users.id).';
+
+
+--
+-- Name: COLUMN social_post_reactions.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.kind IS 'like | dislike | love | haha | yay | wow | sad | angry.';
+
+
+--
+-- Name: COLUMN social_post_reactions.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.created_at IS 'First reaction time.';
+
+
+--
+-- Name: COLUMN social_post_reactions.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_reactions.updated_at IS 'Last change time.';
+
+
+--
+-- Name: social_post_reactions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_post_reactions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_post_reactions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_post_saves; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_post_saves (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE social_post_saves; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_post_saves IS 'Saved posts per account; company = company of the parent post.';
+
+
+--
+-- Name: COLUMN social_post_saves.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_saves.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_post_saves.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_saves.post_id IS 'Saved post (social_posts.id).';
+
+
+--
+-- Name: COLUMN social_post_saves.user_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_saves.user_id IS 'Account that saved (users.id).';
+
+
+--
+-- Name: COLUMN social_post_saves.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_post_saves.created_at IS 'Save time.';
+
+
+--
+-- Name: social_post_saves_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_post_saves ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_post_saves_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_posts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_posts (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    author_id uuid,
+    author_name text DEFAULT ''::text NOT NULL,
+    kind text DEFAULT 'post'::text NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    audience_type text,
+    audience_ref bigint,
+    status text DEFAULT 'published'::text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    published_at timestamp with time zone,
+    edited_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    deleted_by uuid,
+    title text DEFAULT ''::text NOT NULL,
+    background text DEFAULT ''::text NOT NULL,
+    location text DEFAULT ''::text NOT NULL,
+    feeling text DEFAULT ''::text NOT NULL,
+    pinned boolean DEFAULT false NOT NULL,
+    featured boolean DEFAULT false NOT NULL,
+    answer_comment_id bigint,
+    CONSTRAINT ck_social_posts_audience CHECK (COALESCE((((status = ANY (ARRAY['draft'::text, 'deleted'::text])) AND (audience_type IS NULL) AND (audience_ref IS NULL)) OR ((audience_type = 'company'::text) AND (audience_ref IS NULL)) OR ((audience_type = 'group'::text) AND (audience_ref IS NOT NULL))), false)),
+    CONSTRAINT ck_social_posts_background CHECK ((char_length(background) <= 40)),
+    CONSTRAINT ck_social_posts_body CHECK ((char_length(body) <= 5000)),
+    CONSTRAINT ck_social_posts_deleted CHECK ((((status = 'deleted'::text) = (deleted_at IS NOT NULL)) AND ((deleted_by IS NULL) OR (deleted_at IS NOT NULL)))),
+    CONSTRAINT ck_social_posts_feeling CHECK ((char_length(feeling) <= 60)),
+    CONSTRAINT ck_social_posts_kind CHECK ((kind = ANY (ARRAY['post'::text, 'question'::text, 'comparison'::text, 'story'::text, 'video'::text]))),
+    CONSTRAINT ck_social_posts_location CHECK ((char_length(location) <= 120)),
+    CONSTRAINT ck_social_posts_status CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'hidden'::text, 'deleted'::text]))),
+    CONSTRAINT ck_social_posts_title CHECK ((char_length(title) <= 300)),
+    CONSTRAINT ck_social_posts_version CHECK ((version >= 1))
+);
+
+
+--
+-- Name: TABLE social_posts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_posts IS 'Newsfeed posts of a company; V1 audience is company or a Newsfeed group; soft-deleted without cascading comments.';
+
+
+--
+-- Name: COLUMN social_posts.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_posts.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.company_id IS 'Owning company (tenant); set from server context, never from client.';
+
+
+--
+-- Name: COLUMN social_posts.author_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.author_id IS 'Author account (users.id); NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN social_posts.author_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.author_name IS 'Display name snapshot of the author at publish time.';
+
+
+--
+-- Name: COLUMN social_posts.kind; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.kind IS 'post | question | comparison | story | video.';
+
+
+--
+-- Name: COLUMN social_posts.body; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.body IS 'Plain text body (at most 5000 UTF-16 code units enforced by service; DB bound is code points).';
+
+
+--
+-- Name: COLUMN social_posts.audience_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.audience_type IS 'V1: company | group; NULL only for personal drafts.';
+
+
+--
+-- Name: COLUMN social_posts.audience_ref; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.audience_ref IS 'social_groups.id for group audience; NULL for company audience and drafts; same company enforced by composite FK.';
+
+
+--
+-- Name: COLUMN social_posts.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.status IS 'draft | published | hidden | deleted.';
+
+
+--
+-- Name: COLUMN social_posts.version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.version IS 'Optimistic concurrency version; incremented on each change.';
+
+
+--
+-- Name: COLUMN social_posts.published_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.published_at IS 'Publish time; NULL for drafts.';
+
+
+--
+-- Name: COLUMN social_posts.edited_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.edited_at IS 'Last edit time after publish; NULL if never edited.';
+
+
+--
+-- Name: COLUMN social_posts.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_posts.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN social_posts.deleted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.deleted_at IS 'Soft delete time; NULL when not deleted.';
+
+
+--
+-- Name: COLUMN social_posts.deleted_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.deleted_by IS 'Account that deleted the post; NULL when not deleted.';
+
+
+--
+-- Name: COLUMN social_posts.title; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.title IS 'Optional title (at most 300 characters).';
+
+
+--
+-- Name: COLUMN social_posts.background; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.background IS 'Post background key for text-only posts (at most 40 characters; empty when none).';
+
+
+--
+-- Name: COLUMN social_posts.location; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.location IS 'Optional location text (at most 120 characters).';
+
+
+--
+-- Name: COLUMN social_posts.feeling; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.feeling IS 'Optional feeling text (at most 60 characters).';
+
+
+--
+-- Name: COLUMN social_posts.pinned; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.pinned IS 'Pinned to top/highlights; always subject to current ACL.';
+
+
+--
+-- Name: COLUMN social_posts.featured; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.featured IS 'Editorial highlight; always subject to current ACL.';
+
+
+--
+-- Name: COLUMN social_posts.answer_comment_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_posts.answer_comment_id IS 'Chosen answer comment (social_comments.id) for a question post; service verifies same post/company; NULL when none.';
+
+
+--
+-- Name: social_posts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_posts ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_posts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: social_reports; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_reports (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    reporter_id uuid,
+    post_id bigint,
+    comment_id bigint,
+    reason text NOT NULL,
+    detail text DEFAULT ''::text NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone,
+    resolution_note text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_social_reports_detail CHECK ((char_length(detail) <= 2000)),
+    CONSTRAINT ck_social_reports_reason CHECK (((btrim(reason) <> ''::text) AND (char_length(reason) <= 200))),
+    CONSTRAINT ck_social_reports_reviewed CHECK (((status = ANY (ARRAY['resolved'::text, 'dismissed'::text])) = (reviewed_at IS NOT NULL))),
+    CONSTRAINT ck_social_reports_status CHECK ((status = ANY (ARRAY['open'::text, 'reviewing'::text, 'resolved'::text, 'dismissed'::text]))),
+    CONSTRAINT ck_social_reports_target CHECK (((post_id IS NOT NULL) <> (comment_id IS NOT NULL)))
+);
+
+
+--
+-- Name: TABLE social_reports; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.social_reports IS 'User reports on a Newsfeed post or comment; moderation policy is separate.';
+
+
+--
+-- Name: COLUMN social_reports.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.id IS 'Primary key (identity).';
+
+
+--
+-- Name: COLUMN social_reports.company_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.company_id IS 'Owning company (tenant); target must belong to the same company (composite FK).';
+
+
+--
+-- Name: COLUMN social_reports.reporter_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.reporter_id IS 'Account that reported; NULL when the account was deleted.';
+
+
+--
+-- Name: COLUMN social_reports.post_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.post_id IS 'Reported post (social_posts.id); exactly one of post_id/comment_id is set.';
+
+
+--
+-- Name: COLUMN social_reports.comment_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.comment_id IS 'Reported comment (social_comments.id); exactly one of post_id/comment_id is set.';
+
+
+--
+-- Name: COLUMN social_reports.reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.reason IS 'Short reason, 1-200 characters.';
+
+
+--
+-- Name: COLUMN social_reports.detail; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.detail IS 'Optional detail (at most 2000 characters).';
+
+
+--
+-- Name: COLUMN social_reports.status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.status IS 'open | reviewing | resolved | dismissed.';
+
+
+--
+-- Name: COLUMN social_reports.reviewed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.reviewed_by IS 'Moderator account; NULL until resolved/dismissed.';
+
+
+--
+-- Name: COLUMN social_reports.reviewed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.reviewed_at IS 'Review time; set when resolved/dismissed.';
+
+
+--
+-- Name: COLUMN social_reports.resolution_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.resolution_note IS 'Internal resolution note ('''' when empty).';
+
+
+--
+-- Name: COLUMN social_reports.created_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.created_at IS 'Creation time.';
+
+
+--
+-- Name: COLUMN social_reports.updated_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.social_reports.updated_at IS 'Last change time.';
+
+
+--
+-- Name: social_reports_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.social_reports ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.social_reports_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: system_settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16387,6 +18156,14 @@ ALTER TABLE ONLY public.chat_direct_pairs
 
 
 --
+-- Name: chat_friend_suppressions pk_chat_friend_suppressions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chat_friend_suppressions
+    ADD CONSTRAINT pk_chat_friend_suppressions PRIMARY KEY (user_low, user_high);
+
+
+--
 -- Name: chat_friendships pk_chat_friendships; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17227,6 +19004,134 @@ ALTER TABLE ONLY public.sales_live_suggestions
 
 
 --
+-- Name: social_comment_media pk_social_comment_media; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_media
+    ADD CONSTRAINT pk_social_comment_media PRIMARY KEY (id);
+
+
+--
+-- Name: social_comment_reactions pk_social_comment_reactions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_reactions
+    ADD CONSTRAINT pk_social_comment_reactions PRIMARY KEY (id);
+
+
+--
+-- Name: social_comments pk_social_comments; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT pk_social_comments PRIMARY KEY (id);
+
+
+--
+-- Name: social_follows pk_social_follows; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_follows
+    ADD CONSTRAINT pk_social_follows PRIMARY KEY (id);
+
+
+--
+-- Name: social_group_join_requests pk_social_group_join_requests; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_join_requests
+    ADD CONSTRAINT pk_social_group_join_requests PRIMARY KEY (id);
+
+
+--
+-- Name: social_group_members pk_social_group_members; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_members
+    ADD CONSTRAINT pk_social_group_members PRIMARY KEY (id);
+
+
+--
+-- Name: social_groups pk_social_groups; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_groups
+    ADD CONSTRAINT pk_social_groups PRIMARY KEY (id);
+
+
+--
+-- Name: social_idempotency pk_social_idempotency; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_idempotency
+    ADD CONSTRAINT pk_social_idempotency PRIMARY KEY (id);
+
+
+--
+-- Name: social_media pk_social_media; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_media
+    ADD CONSTRAINT pk_social_media PRIMARY KEY (id);
+
+
+--
+-- Name: social_outbox pk_social_outbox; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_outbox
+    ADD CONSTRAINT pk_social_outbox PRIMARY KEY (id);
+
+
+--
+-- Name: social_post_hides pk_social_post_hides; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_hides
+    ADD CONSTRAINT pk_social_post_hides PRIMARY KEY (id);
+
+
+--
+-- Name: social_post_media pk_social_post_media; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_media
+    ADD CONSTRAINT pk_social_post_media PRIMARY KEY (id);
+
+
+--
+-- Name: social_post_reactions pk_social_post_reactions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_reactions
+    ADD CONSTRAINT pk_social_post_reactions PRIMARY KEY (id);
+
+
+--
+-- Name: social_post_saves pk_social_post_saves; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_saves
+    ADD CONSTRAINT pk_social_post_saves PRIMARY KEY (id);
+
+
+--
+-- Name: social_posts pk_social_posts; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT pk_social_posts PRIMARY KEY (id);
+
+
+--
+-- Name: social_reports pk_social_reports; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT pk_social_reports PRIMARY KEY (id);
+
+
+--
 -- Name: system_settings pk_system_settings; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17720,6 +19625,150 @@ ALTER TABLE ONLY public.purchase_proposals
 
 ALTER TABLE ONLY public.sales_lead_scopes
     ADD CONSTRAINT uq_sales_lead_scopes_company_id_user_id UNIQUE (company_id, user_id);
+
+
+--
+-- Name: social_comment_media uq_social_comment_media_comment_id_media_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_media
+    ADD CONSTRAINT uq_social_comment_media_comment_id_media_id UNIQUE (comment_id, media_id);
+
+
+--
+-- Name: social_comment_media uq_social_comment_media_comment_id_position; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_media
+    ADD CONSTRAINT uq_social_comment_media_comment_id_position UNIQUE (comment_id, "position");
+
+
+--
+-- Name: social_comment_reactions uq_social_comment_reactions_comment_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_reactions
+    ADD CONSTRAINT uq_social_comment_reactions_comment_id_user_id UNIQUE (comment_id, user_id);
+
+
+--
+-- Name: social_comments uq_social_comments_id_company_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT uq_social_comments_id_company_id UNIQUE (id, company_id);
+
+
+--
+-- Name: social_comments uq_social_comments_id_post_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT uq_social_comments_id_post_id UNIQUE (id, post_id);
+
+
+--
+-- Name: social_follows uq_social_follows_company_id_follower_id_following_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_follows
+    ADD CONSTRAINT uq_social_follows_company_id_follower_id_following_id UNIQUE (company_id, follower_id, following_id);
+
+
+--
+-- Name: social_group_members uq_social_group_members_group_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_members
+    ADD CONSTRAINT uq_social_group_members_group_id_user_id UNIQUE (group_id, user_id);
+
+
+--
+-- Name: social_groups uq_social_groups_id_company_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_groups
+    ADD CONSTRAINT uq_social_groups_id_company_id UNIQUE (id, company_id);
+
+
+--
+-- Name: social_idempotency uq_social_idempotency_company_actor_operation_request; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_idempotency
+    ADD CONSTRAINT uq_social_idempotency_company_actor_operation_request UNIQUE (company_id, actor_id, operation, client_request_id);
+
+
+--
+-- Name: social_media uq_social_media_id_company_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_media
+    ADD CONSTRAINT uq_social_media_id_company_id UNIQUE (id, company_id);
+
+
+--
+-- Name: social_media uq_social_media_storage_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_media
+    ADD CONSTRAINT uq_social_media_storage_key UNIQUE (storage_key);
+
+
+--
+-- Name: social_outbox uq_social_outbox_company_id_dedupe_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_outbox
+    ADD CONSTRAINT uq_social_outbox_company_id_dedupe_key UNIQUE (company_id, dedupe_key);
+
+
+--
+-- Name: social_post_hides uq_social_post_hides_post_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_hides
+    ADD CONSTRAINT uq_social_post_hides_post_id_user_id UNIQUE (post_id, user_id);
+
+
+--
+-- Name: social_post_media uq_social_post_media_post_id_media_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_media
+    ADD CONSTRAINT uq_social_post_media_post_id_media_id UNIQUE (post_id, media_id);
+
+
+--
+-- Name: social_post_media uq_social_post_media_post_id_position; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_media
+    ADD CONSTRAINT uq_social_post_media_post_id_position UNIQUE (post_id, "position");
+
+
+--
+-- Name: social_post_reactions uq_social_post_reactions_post_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_reactions
+    ADD CONSTRAINT uq_social_post_reactions_post_id_user_id UNIQUE (post_id, user_id);
+
+
+--
+-- Name: social_post_saves uq_social_post_saves_post_id_user_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_saves
+    ADD CONSTRAINT uq_social_post_saves_post_id_user_id UNIQUE (post_id, user_id);
+
+
+--
+-- Name: social_posts uq_social_posts_id_company_id; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT uq_social_posts_id_company_id UNIQUE (id, company_id);
 
 
 --
@@ -18813,6 +20862,244 @@ CREATE INDEX idx_sales_live_suggestions_lead_id_created_at ON public.sales_live_
 
 
 --
+-- Name: idx_social_comment_media_media_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comment_media_media_id ON public.social_comment_media USING btree (media_id);
+
+
+--
+-- Name: idx_social_comment_reactions_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comment_reactions_user_id ON public.social_comment_reactions USING btree (user_id);
+
+
+--
+-- Name: idx_social_comments_author_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comments_author_id ON public.social_comments USING btree (author_id);
+
+
+--
+-- Name: idx_social_comments_deleted_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comments_deleted_by ON public.social_comments USING btree (deleted_by);
+
+
+--
+-- Name: idx_social_comments_parent_id_post_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comments_parent_id_post_id ON public.social_comments USING btree (parent_id, post_id);
+
+
+--
+-- Name: idx_social_comments_post_id_parent_id_created_at_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_comments_post_id_parent_id_created_at_id ON public.social_comments USING btree (post_id, parent_id, created_at, id);
+
+
+--
+-- Name: idx_social_follows_following_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_follows_following_id ON public.social_follows USING btree (following_id);
+
+
+--
+-- Name: idx_social_group_join_requests_group_id_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_group_join_requests_group_id_status ON public.social_group_join_requests USING btree (group_id, status);
+
+
+--
+-- Name: idx_social_group_join_requests_requester_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_group_join_requests_requester_id ON public.social_group_join_requests USING btree (requester_id);
+
+
+--
+-- Name: idx_social_group_join_requests_reviewed_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_group_join_requests_reviewed_by ON public.social_group_join_requests USING btree (reviewed_by);
+
+
+--
+-- Name: idx_social_group_members_group_id_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_group_members_group_id_status ON public.social_group_members USING btree (group_id, status);
+
+
+--
+-- Name: idx_social_group_members_user_id_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_group_members_user_id_status ON public.social_group_members USING btree (user_id, status);
+
+
+--
+-- Name: idx_social_groups_company_id_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_groups_company_id_status ON public.social_groups USING btree (company_id, status);
+
+
+--
+-- Name: idx_social_groups_created_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_groups_created_by ON public.social_groups USING btree (created_by);
+
+
+--
+-- Name: idx_social_idempotency_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_idempotency_expires_at ON public.social_idempotency USING btree (expires_at) WHERE (expires_at IS NOT NULL);
+
+
+--
+-- Name: idx_social_media_company_id_owner_id_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_media_company_id_owner_id_state ON public.social_media USING btree (company_id, owner_id, state);
+
+
+--
+-- Name: idx_social_media_company_id_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_media_company_id_state ON public.social_media USING btree (company_id, state);
+
+
+--
+-- Name: idx_social_media_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_media_owner_id ON public.social_media USING btree (owner_id);
+
+
+--
+-- Name: idx_social_outbox_status_available_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_outbox_status_available_at ON public.social_outbox USING btree (status, available_at);
+
+
+--
+-- Name: idx_social_post_hides_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_post_hides_user_id ON public.social_post_hides USING btree (user_id);
+
+
+--
+-- Name: idx_social_post_media_media_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_post_media_media_id ON public.social_post_media USING btree (media_id);
+
+
+--
+-- Name: idx_social_post_reactions_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_post_reactions_user_id ON public.social_post_reactions USING btree (user_id);
+
+
+--
+-- Name: idx_social_post_saves_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_post_saves_user_id ON public.social_post_saves USING btree (user_id);
+
+
+--
+-- Name: idx_social_posts_answer_comment_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_answer_comment_id ON public.social_posts USING btree (answer_comment_id);
+
+
+--
+-- Name: idx_social_posts_audience_ref_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_audience_ref_company_id ON public.social_posts USING btree (audience_ref, company_id);
+
+
+--
+-- Name: idx_social_posts_author_id_created_at_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_author_id_created_at_id ON public.social_posts USING btree (author_id, created_at DESC, id DESC) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: idx_social_posts_company_id_audience_created_at_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_company_id_audience_created_at_id ON public.social_posts USING btree (company_id, audience_type, audience_ref, created_at, id) WHERE ((status = 'published'::text) AND (deleted_at IS NULL));
+
+
+--
+-- Name: idx_social_posts_deleted_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_deleted_by ON public.social_posts USING btree (deleted_by);
+
+
+--
+-- Name: idx_social_posts_highlights; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_posts_highlights ON public.social_posts USING btree (company_id, created_at DESC, id DESC) WHERE ((status = 'published'::text) AND (deleted_at IS NULL) AND (pinned OR featured));
+
+
+--
+-- Name: idx_social_reports_comment_id_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_reports_comment_id_company_id ON public.social_reports USING btree (comment_id, company_id);
+
+
+--
+-- Name: idx_social_reports_company_id_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_reports_company_id_status ON public.social_reports USING btree (company_id, status);
+
+
+--
+-- Name: idx_social_reports_post_id_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_reports_post_id_company_id ON public.social_reports USING btree (post_id, company_id);
+
+
+--
+-- Name: idx_social_reports_reporter_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_reports_reporter_id ON public.social_reports USING btree (reporter_id);
+
+
+--
+-- Name: idx_social_reports_reviewed_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_social_reports_reviewed_by ON public.social_reports USING btree (reviewed_by);
+
+
+--
 -- Name: idx_user_dezon_suppliers_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18953,6 +21240,13 @@ CREATE UNIQUE INDEX uq_marketing_task_types_company_id_type_name ON public.marke
 
 
 --
+-- Name: uq_notifications_user_id_dedupe_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_notifications_user_id_dedupe_key ON public.notifications USING btree (user_id, dedupe_key) WHERE (dedupe_key IS NOT NULL);
+
+
+--
 -- Name: uq_paint_colors_company_id_brand_code_effect_name_hex; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18978,6 +21272,13 @@ CREATE UNIQUE INDEX uq_products_company_code_variant_brand_supplier_sector ON pu
 --
 
 CREATE UNIQUE INDEX uq_project_enroll_requests_pending ON public.project_enroll_requests USING btree (company_id, kind, project_code, product_code) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: uq_social_group_join_requests_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_social_group_join_requests_pending ON public.social_group_join_requests USING btree (group_id, requester_id) WHERE (status = 'pending'::text);
 
 
 --
@@ -19152,6 +21453,22 @@ ALTER TABLE ONLY public.chat_direct_pairs
 
 ALTER TABLE ONLY public.chat_direct_pairs
     ADD CONSTRAINT fk_chat_direct_pairs_user_low FOREIGN KEY (user_low) REFERENCES public.chat_users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: chat_friend_suppressions fk_chat_friend_suppressions_user_high; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chat_friend_suppressions
+    ADD CONSTRAINT fk_chat_friend_suppressions_user_high FOREIGN KEY (user_high) REFERENCES public.chat_users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: chat_friend_suppressions fk_chat_friend_suppressions_user_low; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chat_friend_suppressions
+    ADD CONSTRAINT fk_chat_friend_suppressions_user_low FOREIGN KEY (user_low) REFERENCES public.chat_users(id) ON DELETE CASCADE;
 
 
 --
@@ -20707,6 +23024,342 @@ ALTER TABLE ONLY public.sales_live_suggestions
 
 
 --
+-- Name: social_comment_media fk_social_comment_media_comment_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_media
+    ADD CONSTRAINT fk_social_comment_media_comment_id FOREIGN KEY (comment_id) REFERENCES public.social_comments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_comment_media fk_social_comment_media_media_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_media
+    ADD CONSTRAINT fk_social_comment_media_media_id FOREIGN KEY (media_id) REFERENCES public.social_media(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: social_comment_reactions fk_social_comment_reactions_comment_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_reactions
+    ADD CONSTRAINT fk_social_comment_reactions_comment_id FOREIGN KEY (comment_id) REFERENCES public.social_comments(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_comment_reactions fk_social_comment_reactions_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comment_reactions
+    ADD CONSTRAINT fk_social_comment_reactions_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_comments fk_social_comments_author_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT fk_social_comments_author_id FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_comments fk_social_comments_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT fk_social_comments_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_comments fk_social_comments_deleted_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT fk_social_comments_deleted_by FOREIGN KEY (deleted_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_comments fk_social_comments_parent_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT fk_social_comments_parent_id FOREIGN KEY (parent_id, post_id) REFERENCES public.social_comments(id, post_id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_comments fk_social_comments_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_comments
+    ADD CONSTRAINT fk_social_comments_post_id FOREIGN KEY (post_id, company_id) REFERENCES public.social_posts(id, company_id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_follows fk_social_follows_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_follows
+    ADD CONSTRAINT fk_social_follows_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_follows fk_social_follows_follower_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_follows
+    ADD CONSTRAINT fk_social_follows_follower_id FOREIGN KEY (follower_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_follows fk_social_follows_following_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_follows
+    ADD CONSTRAINT fk_social_follows_following_id FOREIGN KEY (following_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_group_join_requests fk_social_group_join_requests_group_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_join_requests
+    ADD CONSTRAINT fk_social_group_join_requests_group_id FOREIGN KEY (group_id) REFERENCES public.social_groups(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_group_join_requests fk_social_group_join_requests_requester_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_join_requests
+    ADD CONSTRAINT fk_social_group_join_requests_requester_id FOREIGN KEY (requester_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_group_join_requests fk_social_group_join_requests_reviewed_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_join_requests
+    ADD CONSTRAINT fk_social_group_join_requests_reviewed_by FOREIGN KEY (reviewed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_group_members fk_social_group_members_group_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_members
+    ADD CONSTRAINT fk_social_group_members_group_id FOREIGN KEY (group_id) REFERENCES public.social_groups(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_group_members fk_social_group_members_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_group_members
+    ADD CONSTRAINT fk_social_group_members_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_groups fk_social_groups_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_groups
+    ADD CONSTRAINT fk_social_groups_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_groups fk_social_groups_created_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_groups
+    ADD CONSTRAINT fk_social_groups_created_by FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_idempotency fk_social_idempotency_actor_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_idempotency
+    ADD CONSTRAINT fk_social_idempotency_actor_id FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_idempotency fk_social_idempotency_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_idempotency
+    ADD CONSTRAINT fk_social_idempotency_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_media fk_social_media_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_media
+    ADD CONSTRAINT fk_social_media_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_media fk_social_media_owner_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_media
+    ADD CONSTRAINT fk_social_media_owner_id FOREIGN KEY (owner_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_outbox fk_social_outbox_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_outbox
+    ADD CONSTRAINT fk_social_outbox_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_hides fk_social_post_hides_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_hides
+    ADD CONSTRAINT fk_social_post_hides_post_id FOREIGN KEY (post_id) REFERENCES public.social_posts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_hides fk_social_post_hides_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_hides
+    ADD CONSTRAINT fk_social_post_hides_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_media fk_social_post_media_media_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_media
+    ADD CONSTRAINT fk_social_post_media_media_id FOREIGN KEY (media_id) REFERENCES public.social_media(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: social_post_media fk_social_post_media_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_media
+    ADD CONSTRAINT fk_social_post_media_post_id FOREIGN KEY (post_id) REFERENCES public.social_posts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_reactions fk_social_post_reactions_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_reactions
+    ADD CONSTRAINT fk_social_post_reactions_post_id FOREIGN KEY (post_id) REFERENCES public.social_posts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_reactions fk_social_post_reactions_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_reactions
+    ADD CONSTRAINT fk_social_post_reactions_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_saves fk_social_post_saves_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_saves
+    ADD CONSTRAINT fk_social_post_saves_post_id FOREIGN KEY (post_id) REFERENCES public.social_posts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_post_saves fk_social_post_saves_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_post_saves
+    ADD CONSTRAINT fk_social_post_saves_user_id FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_posts fk_social_posts_answer_comment_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT fk_social_posts_answer_comment_id FOREIGN KEY (answer_comment_id) REFERENCES public.social_comments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_posts fk_social_posts_audience_group; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT fk_social_posts_audience_group FOREIGN KEY (audience_ref, company_id) REFERENCES public.social_groups(id, company_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: social_posts fk_social_posts_author_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT fk_social_posts_author_id FOREIGN KEY (author_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_posts fk_social_posts_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT fk_social_posts_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_posts fk_social_posts_deleted_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_posts
+    ADD CONSTRAINT fk_social_posts_deleted_by FOREIGN KEY (deleted_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_reports fk_social_reports_comment_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT fk_social_reports_comment_id FOREIGN KEY (comment_id, company_id) REFERENCES public.social_comments(id, company_id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_reports fk_social_reports_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT fk_social_reports_company_id FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_reports fk_social_reports_post_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT fk_social_reports_post_id FOREIGN KEY (post_id, company_id) REFERENCES public.social_posts(id, company_id) ON DELETE CASCADE;
+
+
+--
+-- Name: social_reports fk_social_reports_reporter_id; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT fk_social_reports_reporter_id FOREIGN KEY (reporter_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: social_reports fk_social_reports_reviewed_by; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reports
+    ADD CONSTRAINT fk_social_reports_reviewed_by FOREIGN KEY (reviewed_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: user_dezon_suppliers fk_user_dezon_suppliers_company_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20790,5 +23443,5 @@ ALTER TABLE ONLY public.work_items
 -- PostgreSQL database dump complete
 --
 
-\unrestrict kk1rSC3XAldKD5ThDNRamuNKxvcvfx1Laf2Okd46IH6WKuO3jRrbA86OYbmVFVq
+\unrestrict 6oDqxE4YEiojdQLSbUkCgh32BsjjRc3tsujEOuIdnVNydZvX6uUop6HD5TFV16m
 

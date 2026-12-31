@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Mẫu ván gỗ óc chó tự nhiên với đường ghép mộng và chỉ đồng">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a2a20"/><stop offset="1" stop-color="#1f1610"/>
+    </linearGradient>
+    <linearGradient id="w1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a6754f"/><stop offset=".4" stop-color="#c4946a"/><stop offset=".75" stop-color="#956544"/><stop offset="1" stop-color="#b78661"/>
+    </linearGradient>
+    <linearGradient id="w2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8e5f41"/><stop offset=".35" stop-color="#b0825d"/><stop offset=".65" stop-color="#c99c73"/><stop offset="1" stop-color="#8c5e40"/>
+    </linearGradient>
+    <linearGradient id="w3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b5855f"/><stop offset=".3" stop-color="#986a49"/><stop offset=".7" stop-color="#c59a72"/><stop offset="1" stop-color="#a47652"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity=".4"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".6 .9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".08"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <ellipse cx="260" cy="140" rx="360" ry="220" fill="#ffd8a8" opacity=".12"/>
+  <g filter="url(#shadow)">
+    <rect x="92" y="96" width="460" height="608" rx="10" fill="url(#w1)"/>
+    <rect x="576" y="96" width="460" height="608" rx="10" fill="url(#w2)"/>
+  </g>
+  <!-- wood grain curves -->
+  <g fill="none" stroke-linecap="round" opacity=".36">
+    <g stroke="#5e3d28" stroke-width="3">
+      <path d="M124 160c90-20 142 24 236 2 52-12 96 6 150-4"/>
+      <path d="M126 250c84-22 130 26 214 8 72-16 126 18 196 2"/>
+      <path d="M128 360c96-30 150 20 232 4 62-14 102 4 156-2"/>
+      <path d="M126 470c80 14 150-22 236-4 58 12 108-8 158 4"/>
+      <path d="M128 590c92-18 148 22 230 4 70-14 106 12 162 0"/>
+      <path d="M128 666c82-14 138 12 226 2 58-6 102 10 166-4"/>
+    </g>
+    <g stroke="#e3b68e" stroke-width="2">
+      <path d="M610 150c84-18 140 22 226 4 58-12 102 10 168-2"/>
+      <path d="M612 270c78-20 128 22 206 8 72-14 124 14 190-2"/>
+      <path d="M610 402c90-24 144 20 222 2 64-16 112 8 166-2"/>
+      <path d="M612 532c78 12 140-20 224-4 58 12 108-6 162 4"/>
+      <path d="M614 646c88-16 142 20 220 4 62-12 108 10 166-2"/>
+    </g>
+  </g>
+  <!-- seam between panels with brass inlay -->
+  <rect x="552" y="96" width="24" height="608" fill="#1c130e"/>
+  <rect x="561" y="108" width="6" height="584" fill="#c8a35c" opacity=".9"/>
+  <!-- corner detail inset circle -->
+  <g transform="translate(300 566)">
+    <circle r="92" fill="#241811" stroke="#d9b270" stroke-width="3"/>
+    <clipPath id="clip"><circle r="82"/></clipPath>
+    <g clip-path="url(#clip)">
+      <rect x="-100" y="-100" width="200" height="200" fill="#a17451"/>
+      <path d="M-100 22c60-18 98 10 200-8" fill="none" stroke="#7f5739" stroke-width="3" opacity=".5"/>
+      <path d="M-100 -30c70-16 120 12 200-4" fill="none" stroke="#d0a47c" stroke-width="2" opacity=".5"/>
+      <rect x="-100" y="-4" width="200" height="8" fill="#c9a35c"/>
+      <path d="M-76 22h40v28h-40z" fill="#8b5f3f" stroke="#d9b270" stroke-width="2"/>
+    </g>
+  </g>
+  <text x="636" y="742" fill="#f0ddc4" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700">VÁN ÓC CHÓ · MỘNG ÂM + CHỈ ĐỒNG 3 MM</text>
+  <g stroke="#d9b270" stroke-width="1.4" opacity=".65">
+    <line x1="690" y1="676" x2="1040" y2="676"/><circle cx="690" cy="676" r="4" fill="#d9b270"/><circle cx="1040" cy="676" r="4" fill="#d9b270"/>
+  </g>
+  <rect width="1200" height="800" filter="url(#grain)" opacity=".8"/>
+</svg>

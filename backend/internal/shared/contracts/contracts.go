@@ -79,6 +79,13 @@ type SessionInvalidator interface {
 	RevokeUserSessions(ctx context.Context, uid any, keep string) error
 }
 
+// SessionChecker - chủ: auth. Kiểm một phiên đăng nhập (sid) còn hiệu lực cho đúng uid hay không, gồm cả thu hồi
+// trong bộ nhớ (logout / reset mật khẩu / khóa tài khoản). Dùng cho các gateway cấp quyền bằng token riêng (vd media
+// Newsfeed) cần kiểm lại phiên trên mỗi request. Lỗi database trả nguyên để nơi gọi fail closed.
+type SessionChecker interface {
+	SessionAlive(ctx context.Context, uid, sid string) (bool, error)
+}
+
 // CompanyReader - chủ: companies. getCongTy (A:107-111), hetHan_ (A:42, dùng todayVN_ A:41).
 //
 // GetCongTy: id falsy -> (nil, nil) KHÔNG đọc database; ngược lại đọc cong_ty noScope, limit 1 và trả ctOut_

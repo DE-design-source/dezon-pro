@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Bản vẽ chi tiết nẹp T tiếp giáp trần thạch cao và tường">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#6da8d8" stroke-width="1" opacity=".22"/>
+    </pattern>
+    <pattern id="gridBig" width="200" height="200" patternUnits="userSpaceOnUse">
+      <path d="M200 0H0V200" fill="none" stroke="#8cc5ee" stroke-width="1.4" opacity=".32"/>
+    </pattern>
+    <linearGradient id="bp" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e3459"/><stop offset=".55" stop-color="#0b2c4e"/><stop offset="1" stop-color="#082542"/>
+    </linearGradient>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".08"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bp)"/>
+  <rect width="1200" height="800" fill="url(#grid)"/>
+  <rect width="1200" height="800" fill="url(#gridBig)"/>
+  <!-- ceiling and wall section -->
+  <g fill="none" stroke="#e6f3ff" stroke-width="2.2" stroke-linecap="round">
+    <path d="M96 196H820"/>
+    <path d="M96 210H820"/>
+    <path d="M96 338H820"/>
+    <path d="M196 196V640"/>
+    <path d="M210 196V640"/>
+    <path d="M820 210V640"/>
+    <path d="M834 210V640"/>
+    <!-- gypsum board hatch -->
+    <g stroke-width="1.2" opacity=".65">
+      <path d="M250 210l-40 128M330 210l-40 128M410 210l-40 128M490 210l-40 128M570 210l-40 128M650 210l-40 128M730 210l-40 128"/>
+    </g>
+    <!-- T profile -->
+    <path d="M150 338H862v30H150z" fill="#f5d58b" fill-opacity=".14" stroke="#ffd98c"/>
+    <path d="M286 368v72h28v-72" stroke="#ffd98c"/>
+    <path d="M258 338v-50h84v50" stroke="#ffd98c"/>
+    <!-- dimension lines -->
+    <g stroke="#8ed3ff" stroke-width="1.4">
+      <path d="M920 338v30"/><path d="M906 338h28"/><path d="M906 368h28"/>
+      <path d="M1000 196v338"/><path d="M986 196h28"/><path d="M986 534h28"/>
+      <path d="M300 520v74"/>
+    </g>
+  </g>
+  <!-- callout circle -->
+  <circle cx="300" cy="368" r="118" fill="none" stroke="#8ed3ff" stroke-width="1.6" stroke-dasharray="10 8"/>
+  <path d="M402 286L540 226" stroke="#8ed3ff" stroke-width="1.6"/>
+  <circle cx="540" cy="226" r="4" fill="#8ed3ff"/>
+  <!-- dimension labels -->
+  <g fill="#d8efff" font-family="Arial, Helvetica, sans-serif" font-size="24">
+    <text x="946" y="362">2 mm</text>
+    <text x="1014" y="372" transform="rotate(90 1014 372)">300 mm</text>
+    <text x="344" y="566" font-size="20" fill="#8ed3ff">Nẹp T nhôm 12 mm</text>
+  </g>
+  <!-- title block -->
+  <g transform="translate(846 626)">
+    <rect x="0" y="0" width="270" height="112" rx="4" fill="#0a2847" fill-opacity=".8" stroke="#6da8d8" stroke-width="1.4"/>
+    <line x1="0" y1="38" x2="270" y2="38" stroke="#6da8d8" stroke-width="1.2"/>
+    <line x1="0" y1="76" x2="270" y2="76" stroke="#6da8d8" stroke-width="1.2"/>
+    <text x="14" y="26" fill="#eaf6ff" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700">CHI TIẾT NẸP T · TRẦN–TƯỜNG</text>
+    <text x="14" y="62" fill="#b8dcf5" font-family="Arial, Helvetica, sans-serif" font-size="13">DỰ ÁN AN PHÚ · TỶ LỆ 1:5</text>
+    <text x="14" y="100" fill="#8ed3ff" font-family="Arial, Helvetica, sans-serif" font-size="13">REV 02 · 28.12.2026</text>
+  </g>
+  <!-- corner crosses -->
+  <g stroke="#6da8d8" stroke-width="1.2" opacity=".7">
+    <path d="M44 44h26M44 44v26M1156 44h-26M1156 44v26M44 756h26M44 756v-26M1156 756h-26M1156 756v-26"/>
+  </g>
+  <rect width="1200" height="800" filter="url(#grain)" opacity=".5"/>
+</svg>

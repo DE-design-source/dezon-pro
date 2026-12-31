@@ -56,6 +56,10 @@ var TenantTables = map[string]bool{
 	"mk_phien_lam": true, "mk_ban_nop": true, "mk_trao_doi": true, "mk_lich_su": true, "mk_trang": true, "mk_loai_viec": true,
 	"mk_nhan_su": true, "mk_luong": true, "mk_chi_tieu": true, "mk_content_nhom": true,
 	"mk_vat_dung": true, "mk_vat_dung_thang": true, "mk_gio_chuan": true, "mk_kpi_ads": true, "mk_phat_sinh": true,
+	"nf_nhom": true, "nf_thanh_vien_nhom": true, "nf_yeu_cau_nhom": true, "nf_media": true, "nf_bai_viet": true,
+	"nf_bai_viet_media": true, "nf_an_bai": true, "nf_binh_luan": true, "nf_binh_luan_media": true, "nf_cam_xuc_bai": true,
+	"nf_cam_xuc_binh_luan": true, "nf_luu_bai": true, "nf_theo_doi": true, "nf_bao_cao": true, "nf_idempotency": true,
+	"nf_outbox": true,
 }
 
 // Config: cấu hình kết nối.
@@ -484,6 +488,56 @@ func (d *DB) Select(ctx context.Context, tbl string, opt ...SelectOpt) (rows []*
 	}
 	sql += ") x"
 	return d.run(ctx, "GET", t, sql, params)
+}
+
+// CountBy: đếm số dòng theo một cột nhóm, trả map[giá trị nhóm]số dòng. Tự lọc công ty với TenantTables;
+// bảng thuộc công ty mà thiếu ngữ cảnh công ty thì fail closed (lỗi), trừ khi truyền Opt{NoScope:true} có chủ ý.
+// Chạy qua d.run nên nếu ctx đang trong DB.Tx sẽ dùng đúng transaction đó (thấy dữ liệu chưa commit của cùng tx).
+func (d *DB) CountBy(ctx context.Context, tbl, groupCol, filter string, opt ...Opt) (out map[string]int, err error) {
+	noScope := hasNoScope(opt)
+	t, err := d.table(ctx, "GET", tbl)
+	if err != nil {
+		return nil, err
+	}
+	if t.v2e[groupCol] == "" || t.isVirt(groupCol) {
+		return nil, dbError("GET", tbl, 400, "42703", "column "+tbl+"."+groupCol+" does not exist", "", "")
+	}
+	scopedFilter := filter
+	if !noScope && TenantTables[tbl] {
+		if err := assertTenant(ctx); err != nil {
+			return nil, err
+		}
+		if !tenant.Scoped(ctx) {
+			return nil, errors.New("Thiếu ngữ cảnh công ty cho truy vấn tổng hợp trên bảng " + tbl)
+		}
+		tf := "cong_ty_id=eq." + jsval.EncodeURIComponent(tenant.TenantID(ctx))
+		if scopedFilter != "" {
+			scopedFilter += "&" + tf
+		} else {
+			scopedFilter = tf
+		}
+	}
+	defer catch(&err)
+	params := []any{}
+	where := makeWhere("GET", t, scopedFilter, &params)
+	ge := q(t.v2e[groupCol])
+	cond := "_t." + ge + " is not null"
+	if where != "" {
+		cond = where + " and " + cond
+	} else {
+		cond = " where " + cond
+	}
+	sql := "select coalesce(json_agg(json_build_object('k', g.k::text, 'n', g.n)), '[]'::json)::text as j from (" +
+		"select _t." + ge + " as k, count(*)::bigint as n from " + q(t.en) + " _t" + cond + " group by _t." + ge + ") g"
+	rows, err := d.run(ctx, "GET", t, sql, params)
+	if err != nil {
+		return nil, err
+	}
+	out = make(map[string]int, len(rows))
+	for _, row := range rows {
+		out[jsval.Str(row.Val("k"))] = int(jsval.ToNumber(row.Val("n")))
+	}
+	return out, nil
 }
 
 func hasNoScope(opt []Opt) bool { return len(opt) > 0 && opt[0].NoScope }

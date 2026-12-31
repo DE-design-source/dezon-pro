@@ -288,21 +288,20 @@ func (s *Service) AcceptFriendRequest(ctx context.Context, uid, other int64) err
 	})
 }
 
-// RejectFriendRequest: từ chối lời mời của other (không có thì thôi).
+// RejectFriendRequest: từ chối lời mời của other (không có thì thôi); ghi suppression để onboarding sau không auto-friend lại.
 func (s *Service) RejectFriendRequest(ctx context.Context, uid, other int64) error {
-	return s.exec(ctx, `delete from chat_friendships where user_id = $1 and friend_id = $2 and status = 'pending'`, other, uid)
+	return s.removePendingWithSuppress(ctx, other, uid)
 }
 
-// CancelFriendRequest: rút lời mời tôi đã gửi.
+// CancelFriendRequest: rút lời mời tôi đã gửi; ghi suppression nếu có dòng bị xóa.
 func (s *Service) CancelFriendRequest(ctx context.Context, uid, other int64) error {
-	return s.exec(ctx, `delete from chat_friendships where user_id = $1 and friend_id = $2 and status = 'pending'`, uid, other)
+	return s.removePendingWithSuppress(ctx, uid, other)
 }
 
 // Unfriend: huỷ kết bạn (xoá cả hai chiều accepted; dòng chặn giữ nguyên). Không còn hội thoại chung nào cho phép
-// -> thôi xem online của nhau.
+// -> thôi xem online của nhau. Ghi suppression để onboarding sau không auto-friend lại.
 func (s *Service) Unfriend(ctx context.Context, uid, other int64) error {
-	if err := s.exec(ctx, `delete from chat_friendships where status = 'accepted'
-		and ((user_id = $1 and friend_id = $2) or (user_id = $2 and friend_id = $1))`, uid, other); err != nil {
+	if err := s.unfriendPair(ctx, uid, other); err != nil {
 		return err
 	}
 	s.recheckPresence(ctx, uid, []int64{other})
@@ -343,8 +342,10 @@ func (s *Service) Block(ctx context.Context, uid, other int64) error {
 		if err := upsertFriend(ctx, tx, uid, other, "blocked"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `delete from chat_friendships where user_id = $1 and friend_id = $2 and status <> 'blocked'`, other, uid)
-		return err
+		if _, err := tx.Exec(ctx, `delete from chat_friendships where user_id = $1 and friend_id = $2 and status <> 'blocked'`, other, uid); err != nil {
+			return err
+		}
+		return recordFriendSuppression(ctx, tx, uid, other)
 	})
 	if err != nil {
 		return err
@@ -356,9 +357,9 @@ func (s *Service) Block(ctx context.Context, uid, other int64) error {
 	return nil
 }
 
-// Unblock: bỏ chặn.
+// Unblock: bỏ chặn; giữ suppression để onboarding sau không tự kết bạn lại người vừa bỏ chặn trước login.
 func (s *Service) Unblock(ctx context.Context, uid, other int64) error {
-	if err := s.exec(ctx, `delete from chat_friendships where user_id = $1 and friend_id = $2 and status = 'blocked'`, uid, other); err != nil {
+	if err := s.unblockPair(ctx, uid, other); err != nil {
 		return err
 	}
 	s.forgetDirect(ctx, uid, other)

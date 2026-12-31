@@ -1,130 +1,256 @@
-import { useState } from 'react'
-import { statsSummary } from '../../../data/dashboardData'
-import { useAccess } from '../../../services/accessService'
+/* Adapted from OSSN wall item, reactions and comments; see ../ossn-license/NOTICE.txt. */
+import { useRef, useState } from 'react'
+import { audiences, threadComments } from '../newsfeedModel'
+import { NewsPostEditor } from './NewsComposer'
+import NewsDialog from './NewsDialog'
+import NewsIcon from './NewsIcon'
+import NewsCommentForm from './NewsCommentForm'
+import NewsComparison from './NewsComparison'
+import NewsMedia from './NewsMedia'
 
-/* Các icon SVG dùng trong bài viết (giống NEWS_ICONS / ICON_* của bản HTML) */
-const NEWS_ICONS = {
-  building: <><path d="M3 21h18" /><path d="M5 21V7l8-4v18" /><path d="M19 21V11l-6-4" /></>,
-  award: <><circle cx="12" cy="8" r="6" /><path d="M15.5 13.5 17 22l-5-3-5 3 1.5-8.5" /></>,
-}
-const ICON_THUMB = <><path d="M7 10v12" /><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z" /></>
-const ICON_COMMENT = <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-const ICON_SHARE = <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></>
-const ICON_DOTS = <><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>
-const ICON_GLOBE = <><circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></>
-const ICON_PIN = <><line x1="12" y1="17" x2="12" y2="22" /><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" /></>
-const ICON_SMILE = <><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></>
-const ICON_CAMERA = <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></>
+import { backgroundStyle } from '../newsBackgrounds'
+import NewsReactions, { ReactionFace } from './NewsReactions'
 
-const lineIcon = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
+export default function PostCard({ post, person, canEdit, canDelete, preview, following, onFollow, onChange, onDelete, inDialog, onOpenGroup, onOpenPerson, onLoadComments, groupOptions = [] }) {
+  const [picker, setPicker] = useState('')
+  const [dialog, setDialog] = useState('')
+  const [reply, setReply] = useState(null)
+  const [shareStatus, setShareStatus] = useState('')
+  const [editComment, setEditComment] = useState(null)
+  const [editText, setEditText] = useState('')
+  const [deleteComment, setDeleteComment] = useState(null)
+  const [reason, setReason] = useState('')
+  const [reportComment, setReportComment] = useState(null)
+  const [commentReason, setCommentReason] = useState('')
+  const [operationError, setOperationError] = useState('')
+  const [pending, setPending] = useState(false)
+  const inFlight = useRef(false)
+  const replyTrigger = useRef(null)
+  const input = useRef(null)
+  const shareInput = useRef(null)
+  const likes = (post.likes || 0) + Number(!!post.reaction) - Number(!!post.liked)
+  const comments = threadComments(post.comment ? [{ ...post.comment, id: 'original' }, ...post.replies] : post.replies)
+  const commentCount = post.commentCount ?? ((post.comments || 0) + post.replies.length)
+  const group = groupOptions.find(item => item.key === post.scope)
+  const audience = [...audiences, ...groupOptions].find(item => item.key === post.scope)?.label || 'Trên thiết bị này'
+  const date = post.createdAt ? new Date(post.createdAt) : null
+  const postLabel = post.title || `Bài viết của ${post.author}`
+  const close = () => setDialog('')
+  const open = name => { setPicker(''); setDialog(name) }
 
-function PostComment({ c }) {
+  async function run(action) {
+    if (inFlight.current) return false
+    inFlight.current = true
+    setPending(true)
+    setOperationError('')
+    try {
+      await action()
+      return true
+    } catch (error) {
+      setOperationError(error?.name === 'QuotaExceededError' ? 'Thiết bị đã hết chỗ lưu.' : 'Không lưu được thay đổi. Hãy thử lại.')
+      return false
+    } finally {
+      inFlight.current = false
+      setPending(false)
+    }
+  }
+
+  function closeReply() {
+    replyTrigger.current?.focus({ preventScroll: true })
+    setReply(null)
+  }
+
+  async function addComment(comment, parent) {
+    await onChange({ newComment: parent ? { ...comment, parentId: parent.id, replyTo: parent.author } : comment })
+    if (parent) closeReply()
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(shareInput.current.value)
+      setShareStatus('Đã sao chép liên kết.')
+    } catch {
+      shareInput.current?.select()
+      setShareStatus('Hãy sao chép liên kết đã chọn.')
+    }
+  }
+
   return (
-    <>
-      <div className="db-post-comments-link">Xem thêm bình luận</div>
-      <div className="db-post-comment">
-        <div className="db-post-comment-avatar" style={{ background: `var(--${c.color}-tint)`, color: `var(--${c.color})` }}>{c.initials}</div>
-        <div className="db-post-comment-body">
-          <div className="db-post-comment-bubble">
-            <div className="db-post-comment-author">{c.author}{c.isAuthor && <span className="db-post-comment-author-badge">Tác giả</span>}</div>
-            <div className="db-post-comment-text">{c.text}</div>
-          </div>
-          <div className="db-post-comment-meta"><span>{c.time}</span><span className="db-reply-action">Thích</span><span className="db-reply-action">Phản hồi</span></div>
+    <article className="db-post-card" id={inDialog ? undefined : `news-${post.id}`} aria-label={postLabel}>
+      {post.pinned && <div className="db-ossn-pin">Bài viết đã ghim</div>}
+      <div className="db-post-head">
+        <button type="button" className="db-social-avatar db-person-avatar" aria-label={`Xem hồ sơ ${post.author}`} onClick={() => onOpenPerson?.({ id: post.authorId, name: post.author, initials: post.initials })}>{post.initials}</button>
+        <div className="db-post-head-text">
+          <div className="db-post-author"><button type="button" className="db-person-name" onClick={() => onOpenPerson?.({ id: post.authorId, name: post.author, initials: post.initials })}>{post.author}</button>{post.department && <span className="db-post-department">{post.department}</span>}{group && <><NewsIcon name="chevron" size={16} />{onOpenGroup ? <button type="button" className="db-post-group" onClick={() => onOpenGroup(post.scope)}>{group.label}</button> : <span>{group.label}</span>}</>}{post.feeling && <span className="db-feeling-text"> · đang cảm thấy {post.feeling.toLowerCase()}</span>}</div>
+          <div className="db-post-meta">{post.role && <><span>{post.role}</span><span>·</span></>}<span>{date ? date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : post.time}</span><span>·</span><span className="db-post-audience" role="img" aria-label={`Phạm vi: ${audience}`} title={`Phạm vi: ${audience}`}><NewsIcon name={post.scope === 'company' ? 'company' : post.scope === 'private' ? 'lock' : 'groups'} size={14} /></span>{post.location && <><span>·</span><span>{post.location}</span></>}{post.edited && <span>· Đã sửa</span>}</div>
         </div>
-      </div>
-      <div className="db-post-comment-input-row">
-        <div className="db-post-avatar" style={{ width: 30, height: 30, fontSize: 11, background: '#2A3040', color: '#fff', borderColor: '#2A3040' }}>TA</div>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', background: 'var(--surface-alt)', borderRadius: 20, padding: '7px 12px', gap: 8 }}>
-          <span style={{ flex: 1, minWidth: 0, color: 'var(--text-muted)', fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Bình luận dưới tên Trần Anh...</span>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" style={{ flex: 'none', cursor: 'pointer' }}>{ICON_SMILE}</svg>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" style={{ flex: 'none', cursor: 'pointer' }}>{ICON_CAMERA}</svg>
-        </div>
-      </div>
-    </>
-  )
-}
-
-/* Một bài viết trong bảng tin (giống renderPost). Nhãn "Bài viết đã ghim" nằm ngoài thẻ, như bản HTML */
-export default function PostCard({ post: p }) {
-  const { can } = useAccess()
-  // Giữ logic cũ của trang React: bấm "Xem thêm" thì ẩn liên kết đi
-  const [expanded, setExpanded] = useState(false)
-  const accent = `var(--${p.color})`
-  const tint = `var(--${p.color}-tint)`
-  const summary = statsSummary(p)
-
-  return (
-    <>
-      {p.pinned && (
-        <div className="db-post-pinned-label">
-          <svg width="13" height="13" {...lineIcon}>{ICON_PIN}</svg>Bài viết đã ghim
-        </div>
-      )}
-      <div className="db-post-card">
-        <div className="db-post-head">
-          <div className="db-post-avatar" style={{ background: tint, color: accent, borderColor: accent }}>{p.initials}</div>
-          <div className="db-post-head-text">
-            <div className="db-post-author">{p.author}</div>
-            <div className="db-post-meta">
-              <span className="db-time">{p.time}</span>
-              {p.pinned
-                ? <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flex: 'none' }}>{ICON_GLOBE}</svg>
-                : <><span>·</span><span className="db-post-badge" style={{ background: tint, color: accent }}>{p.badge}</span></>}
+        <div className="db-options-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPicker(current => current === 'options' ? '' : current) }}>
+          <button type="button" className="db-post-menu-btn" aria-label="Tùy chọn bài viết" aria-expanded={picker === 'options'} onClick={() => setPicker(picker === 'options' ? '' : 'options')}><NewsIcon name="more" /></button>
+          {picker === 'options' && (
+            <div className="db-post-options">
+              <button type="button" onClick={() => { run(() => onChange({ saved: !post.saved })); setPicker('') }}>{post.saved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}</button>
+              <button type="button" onClick={() => { setShareStatus(''); open('share') }}>Chia sẻ bài viết</button>
+              {post.own ? (
+                <>
+                  {canEdit && <button type="button" onClick={() => open('edit')}>Sửa bài viết</button>}
+                  {canEdit && <button type="button" onClick={() => { run(() => onChange({ pinned: !post.pinned })); setPicker('') }}>{post.pinned ? 'Bỏ ghim bài viết' : 'Ghim bài viết'}</button>}
+                  {canEdit && <button type="button" onClick={() => { run(() => onChange({ featured: !post.featured })); setPicker('') }}>{post.featured ? 'Bỏ tiêu điểm' : 'Chọn tiêu điểm'}</button>}
+                  {canDelete && <button type="button" onClick={() => open('delete')}>Xóa bài viết</button>}
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => { run(onFollow); setPicker('') }}>{following ? 'Bỏ theo dõi tác giả' : 'Theo dõi tác giả'}</button>
+                  <button type="button" onClick={() => { run(() => onChange({ hidden: true })); setPicker('') }}>Ẩn bài viết</button>
+                  <button type="button" onClick={() => { setReason(post.reported || ''); open('report') }}>{post.reported ? 'Xem báo cáo' : 'Báo cáo bài viết'}</button>
+                </>
+              )}
             </div>
-          </div>
-          {(can('newsfeed', 'tintuc', 'edit') || can('newsfeed', 'tintuc', 'delete')) && (
-            <button className="db-post-menu-btn">
-              <svg width="18" height="18" {...lineIcon} strokeWidth="1.75">{ICON_DOTS}</svg>
-            </button>
           )}
         </div>
+      </div>
 
+      {(post.title || post.text) && (
         <div className="db-post-body">
-          <div className="db-post-title">{p.title}</div>
-          <div className="db-post-text">
-            {p.text}
-            {p.readMore && !expanded && <> <span className="db-post-readmore" onClick={() => setExpanded(true)}>Xem thêm</span></>}
-          </div>
+          {post.title && <h3 className="db-post-title">{post.title}</h3>}
+          {post.text && <div className={post.background ? 'db-post-background' : 'db-post-text'} style={backgroundStyle(post.background)}>{post.text}</div>}
         </div>
-
-        {p.media && (
-          <div className="db-post-media" style={{ background: p.media.gradient, aspectRatio: p.media.ratio || '4 / 3' }}>
-            <svg width="20%" height="20%" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ minWidth: 36, minHeight: 36, maxWidth: 64, maxHeight: 64 }}>
-              {NEWS_ICONS[p.media.icon]}
-            </svg>
-          </div>
-        )}
-
-        {(p.likes || p.comments || p.shares) ? (
-          <div className="db-post-stats">
-            <div className="db-post-stats-left">
-              {p.likes > 0 && (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill={accent} stroke={accent} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{ICON_THUMB}</svg>
-                  {p.likes}
-                </span>
-              )}
-              {summary && <span>{summary}</span>}
-            </div>
-            {p.liked && (
-              <div className="db-post-liked-badge">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{ICON_THUMB}</svg>
+      )}
+      {post.kind === 'question' && <div className="db-ossn-pin">Hỏi đáp</div>}
+      {post.media && (
+        <button type="button" className="db-post-media" onClick={() => open('media')} aria-label={`Xem tệp bài viết ${postLabel}`}>
+          <NewsMedia media={post.media} />
+          {post.media.video && <span className="db-video-play"><NewsIcon name="video" /> Xem video</span>}
+        </button>
+      )}
+      {(likes > 0 || commentCount > 0 || post.saved) && <div className="db-post-stats">
+        <span className="db-post-count">{likes > 0 && <><ReactionFace kind={post.reaction || 'like'} /> {likes}</>}</span>
+        <span>{commentCount || ''}{commentCount > 0 && ' bình luận'}{post.saved && ' · Đã lưu'}</span>
+      </div>}
+      <div className="db-post-actions">
+        <NewsReactions value={post.reaction} onChange={reaction => run(() => onChange({ reaction }))} />
+        <button type="button" className="db-fb-action" onClick={() => { if (!preview && !post.commentsLoaded) run(() => onLoadComments?.(false)); input.current?.focus() }}><NewsIcon name="comment" size={18} />Bình luận</button>
+      </div>
+      {!preview && commentCount > 0 && !post.commentsLoaded && <button type="button" className="db-post-comments-link" disabled={pending} onClick={() => run(() => onLoadComments?.(false))}>Xem bình luận</button>}
+      {comments.length > 0 && (
+        <div className="db-ossn-comments">
+          {comments.map(({ comment, depth }) => (
+            <div className="db-post-comment" data-depth={Math.min(2, depth)} key={comment.id}>
+              <button type="button" className="db-social-avatar db-person-avatar" aria-label={`Xem hồ sơ ${comment.author}`} onClick={() => onOpenPerson?.({ id: comment.authorId, name: comment.author, initials: comment.initials })}>{comment.initials}</button>
+              <div className="db-comment-content">
+                <div className="db-post-comment-bubble">
+                  <div className="db-post-comment-author"><button type="button" className="db-person-name" onClick={() => onOpenPerson?.({ id: comment.authorId, name: comment.author, initials: comment.initials })}>{comment.author}</button></div>
+                  <div className="db-post-comment-text">{comment.replyTo && <strong>{comment.replyTo} </strong>}{comment.deleted ? 'Bình luận đã được xóa' : comment.text}{comment.edited && !comment.deleted && ' · Đã sửa'}</div>
+                  {post.answerId === comment.id && <strong>Người hỏi đã chọn</strong>}
+                  {!comment.deleted && comment.attachment && <div className="db-comment-photo"><NewsMedia media={comment.attachment} /></div>}
+                </div>
+                <div className="db-comment-actions">
+                {!comment.deleted && <NewsReactions compact value={comment.reaction ?? (comment.liked ? 'like' : '')}
+                  onChange={reaction => run(() => onChange({ updateComment: { id: comment.id, patch: { reaction, liked: false } } }))} />}
+                {!comment.deleted && (comment.canEdit !== undefined ? comment.canEdit : comment.author === person.name && canEdit) && <button type="button" className="db-reply-button"
+                  onClick={() => { setEditText(comment.text); setEditComment(comment) }}>Sửa</button>}
+                {!comment.deleted && (comment.canDelete !== undefined ? comment.canDelete : comment.author === person.name && canDelete) && <button type="button" className="db-reply-button"
+                  onClick={() => setDeleteComment(comment)}>Xóa</button>}
+                {!comment.deleted && post.kind === 'question' && post.own && canEdit && <button type="button" className="db-reply-button"
+                  onClick={() => run(() => onChange({ answerId: post.answerId === comment.id ? null : comment.id }))}>
+                  {post.answerId === comment.id ? 'Bỏ chọn câu trả lời' : 'Chọn câu trả lời'}
+                </button>}
+                <button type="button" className="db-reply-button" aria-expanded={reply?.id === comment.id} onClick={event => {
+                  replyTrigger.current = event.currentTarget
+                  setReply(reply?.id === comment.id ? null : comment)
+                }}>Phản hồi</button>
+                {(comment.authorId ? comment.authorId !== person.id : comment.author !== person.name) && <button type="button" className="db-reply-button"
+                  onClick={() => { setCommentReason(''); setReportComment(comment) }}>Báo cáo</button>}
+                </div>
+                {reply?.id === comment.id && <NewsCommentForm person={person} replyTo={comment.author}
+                  onSubmit={draft => addComment(draft, comment)} onCancel={closeReply} />}
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!preview && post.commentsLoaded && post.commentCursor && <button type="button" className="db-post-comments-link" disabled={pending} onClick={() => run(() => onLoadComments?.(true))}>Xem thêm bình luận</button>}
+      <NewsCommentForm input={input} person={person} label={`Bình luận bài viết của ${post.author}`} onSubmit={addComment} />
+
+      {editComment && <NewsDialog title="Sửa bình luận" onClose={() => setEditComment(null)}>
+        <form className="db-dialog-content" onSubmit={async event => {
+          event.preventDefault()
+          const updated = await run(() => onChange({ updateComment: { id: editComment.id, patch: { text: editText.trim(), edited: true } } }))
+          if (updated) setEditComment(null)
+        }}>
+          <label htmlFor={`edit-comment-${post.id}`}>Nội dung bình luận</label>
+          <textarea id={`edit-comment-${post.id}`} value={editText} onChange={event => setEditText(event.target.value)} maxLength={2000} required />
+          {operationError && <p role="alert">{operationError}</p>}
+          <button type="submit" disabled={pending || !editText.trim()}>Lưu thay đổi</button>
+        </form>
+      </NewsDialog>}
+      {deleteComment && <NewsDialog title="Xóa bình luận" onClose={() => setDeleteComment(null)}>
+        <div className="db-dialog-content">
+          <p>Bình luận được xóa, các phản hồi vẫn được giữ trong cuộc trao đổi.</p>
+          {operationError && <p role="alert">{operationError}</p>}
+          <div className="db-dialog-buttons"><button type="button" onClick={() => setDeleteComment(null)}>Hủy</button>
+            <button type="button" disabled={pending} onClick={async () => {
+              const removed = await run(() => onChange({ updateComment: { id: deleteComment.id, patch: { text: '', attachment: null, deleted: true } } }))
+              if (removed) setDeleteComment(null)
+            }}>Xóa bình luận</button></div>
+        </div>
+      </NewsDialog>}
+      {operationError && <div className="db-feed-notice" role="alert">{operationError}</div>}
+      {dialog === 'edit' && <NewsPostEditor person={person} post={post} preview={preview} audienceOptions={[...audiences.filter(item => !groupOptions.some(group => group.key === item.key)), ...groupOptions]} onSave={draft => onChange({ ...draft, edited: true })} onClose={close} />}
+      {dialog === 'delete' && (
+        <NewsDialog title="Xóa bài viết" onClose={close}>
+          <div className="db-dialog-content"><p>Bài viết sẽ bị xóa khỏi bảng tin; bình luận được giữ theo chính sách.</p>{operationError && <p role="alert">{operationError}</p>}
+            <div className="db-dialog-buttons"><button type="button" onClick={close}>Hủy</button><button type="button" className="db-danger-action" disabled={pending} onClick={async () => { if (await run(onDelete)) close() }}>Xóa bài viết</button></div>
+          </div>
+        </NewsDialog>
+      )}
+      {dialog === 'media' && (
+        <NewsDialog title={post.afterMedia ? 'So sánh trước–sau' : post.media.name} onClose={close} wide>
+          <div className="db-preview-media">{post.afterMedia ? <NewsComparison before={post.media} after={post.afterMedia} /> : <NewsMedia media={post.media} controls />}</div>
+        </NewsDialog>
+      )}
+      {dialog === 'share' && (
+        <NewsDialog title="Chia sẻ bài viết" onClose={close}>
+          <div className="db-dialog-content">
+            <strong>{postLabel}</strong>
+            {(preview && post.own) ? <p>Bài viết mới chỉ tồn tại trong phiên minh họa, chưa thể chia sẻ bằng liên kết.</p> : (
+              <>
+                {!preview && <p>Người có quyền xem bài viết mới mở được liên kết này.</p>}
+                <input ref={shareInput} aria-label="Liên kết bài viết" readOnly value={new URL(`#news-${post.id}`, window.location.href).href} />
+                <button type="button" onClick={copyLink}>Sao chép liên kết</button>
+                {shareStatus && <p role="status">{shareStatus}</p>}
+              </>
             )}
           </div>
-        ) : null}
-
-        <div className="db-post-actions">
-          <button className={`db-fb-action${p.liked ? ' liked' : ''}`}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill={p.liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={p.liked ? 1.5 : 2} strokeLinecap="round" strokeLinejoin="round">{ICON_THUMB}</svg>
-            Thích
-          </button>
-          <button className="db-fb-action"><svg width="15" height="15" {...lineIcon}>{ICON_COMMENT}</svg>Bình luận</button>
-          <button className="db-fb-action"><svg width="15" height="15" {...lineIcon}>{ICON_SHARE}</svg>Chia sẻ</button>
+        </NewsDialog>
+      )}
+      {dialog === 'report' && (
+        <NewsDialog title="Báo cáo bài viết" onClose={close}>
+          <div className="db-dialog-content">
+            <label htmlFor={`report-${post.id}`}>Lý do báo cáo</label>
+            <select id={`report-${post.id}`} value={reason} onChange={event => setReason(event.target.value)}>
+              <option value="" disabled>Chọn lý do</option>
+              <option>Nội dung không phù hợp</option><option>Thông tin nhạy cảm</option><option>Nội dung không chính xác</option><option>Khác</option>
+            </select>
+            <p>{preview ? 'Báo cáo được ghi nhận trong bản xem trước.' : 'Báo cáo sẽ được gửi để xem xét.'}</p>{operationError && <p role="alert">{operationError}</p>}
+            <button type="button" disabled={!reason} onClick={async () => { if (await run(() => onChange({ reported: reason }))) close() }}>{preview ? 'Ghi nhận báo cáo' : 'Gửi báo cáo'}</button>
+          </div>
+        </NewsDialog>
+      )}
+      {reportComment && <NewsDialog title="Báo cáo bình luận" onClose={() => setReportComment(null)}>
+        <div className="db-dialog-content">
+          <label htmlFor={`report-comment-${reportComment.id}`}>Lý do báo cáo</label>
+          <select id={`report-comment-${reportComment.id}`} value={commentReason} onChange={event => setCommentReason(event.target.value)}>
+            <option value="" disabled>Chọn lý do</option>
+            <option>Nội dung không phù hợp</option><option>Thông tin nhạy cảm</option><option>Nội dung không chính xác</option><option>Khác</option>
+          </select>
+          <p>{preview ? 'Báo cáo được ghi nhận trong bản xem trước.' : 'Báo cáo sẽ được gửi để xem xét.'}</p>
+          {operationError && <p role="alert">{operationError}</p>}
+          <button type="button" disabled={!commentReason || pending} onClick={async () => {
+            const ok = await run(() => onChange({ reportComment: { id: reportComment.id, reason: commentReason } }))
+            if (ok) setReportComment(null)
+          }}>{preview ? 'Ghi nhận báo cáo' : 'Gửi báo cáo'}</button>
         </div>
-
-        {p.comment && <PostComment c={p.comment} />}
-      </div>
-    </>
+      </NewsDialog>}
+    </article>
   )
 }

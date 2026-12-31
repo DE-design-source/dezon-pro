@@ -126,8 +126,9 @@ func (s *Service) DezonLogin(ctx context.Context, a *actor.Actor, in DezonInput)
 			return err
 		}
 		var oldCo string
-		err := tx.QueryRow(ctx, `select id, coalesce(qs_company_id::text, '') from chat_users where qs_user_id = $1::uuid`,
-			qsID).Scan(&uid, &oldCo)
+		var onboardingPending bool
+		err := tx.QueryRow(ctx, `select id, coalesce(qs_company_id::text, ''), onboarding_pending from chat_users where qs_user_id = $1::uuid`,
+			qsID).Scan(&uid, &oldCo, &onboardingPending)
 		switch {
 		case err == nil:
 			if _, err := tx.Exec(ctx, `update chat_users set display_name = $2, updated_at = now()
@@ -135,7 +136,21 @@ func (s *Service) DezonLogin(ctx context.Context, a *actor.Actor, in DezonInput)
 				return err
 			}
 			if oldCo != company {
-				if unfriended, err = s.dezonMoveTx(ctx, tx, uid, oldCo, company); err != nil {
+				if unfriended, err = s.dezonMoveTx(ctx, tx, uid, oldCo, company, onboardingPending); err != nil {
+					return err
+				}
+			} else if onboardingPending {
+				if company != "" {
+					if err := xactLock(ctx, tx, "qsco:"+company); err != nil {
+						return err
+					}
+				}
+				if err := dezonFriendMatesTx(ctx, tx, uid, company, true); err != nil {
+					return err
+				}
+			}
+			if onboardingPending {
+				if _, err := tx.Exec(ctx, `update chat_users set onboarding_pending = false, updated_at = now() where id = $1`, uid); err != nil {
 					return err
 				}
 			}
@@ -176,14 +191,14 @@ func (s *Service) dezonCreateTx(ctx context.Context, tx pgx.Tx, qsID, company, n
 		values ($1::uuid, nullif($2, '')::uuid, $3) returning id`, qsID, company, name).Scan(uid); err != nil {
 		return err
 	}
-	return dezonFriendMatesTx(ctx, tx, *uid, company)
+	return dezonFriendMatesTx(ctx, tx, *uid, company, false)
 }
 
 // dezonMoveTx: tài khoản chat uid đã gắn Dezon Pro, công ty Dezon Pro đổi oldCo -> company. oldCo "" = tài khoản chat tạo
 // khi users.company_id còn được rỗng (super trước migration 0086); company luôn có từ 0086 ("" chỉ là phòng hờ). Bỏ kết bạn
 // (chỉ dòng accepted) với tài khoản gắn Dezon Pro đang thuộc công ty cũ, kết bạn với đồng nghiệp công ty mới, ghi công ty
 // mới. Không đụng tài khoản OTP / QR, dòng blocked / pending, bạn ở công ty thứ ba. Trả id những người vừa bỏ kết bạn.
-func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, company string) ([]int64, error) {
+func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, company string, suppress bool) ([]int64, error) {
 	if company != "" {
 		if err := xactLock(ctx, tx, "qsco:"+company); err != nil {
 			return nil, err
@@ -205,7 +220,7 @@ func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, 
 			return nil, err
 		}
 	}
-	if err := dezonFriendMatesTx(ctx, tx, uid, company); err != nil {
+	if err := dezonFriendMatesTx(ctx, tx, uid, company, suppress); err != nil {
 		return nil, err
 	}
 	_, err := tx.Exec(ctx, `update chat_users set qs_company_id = nullif($2, '')::uuid, updated_at = now() where id = $1`, uid, company)
@@ -215,21 +230,25 @@ func (s *Service) dezonMoveTx(ctx context.Context, tx pgx.Tx, uid int64, oldCo, 
 // dezonFriendMatesTx: kết bạn (accepted hai chiều) uid với tài khoản chat gắn Dezon Pro của mọi người đang hoạt động trong
 // company, kể cả super (từ 0086 super là người của công ty mình, vd Decox). Bỏ qua người đã có dòng quan hệ bất kỳ với uid (blocked / pending / accepted, chiều nào cũng vậy). Người gọi giữ
 // khoá qsco:company.
-func dezonFriendMatesTx(ctx context.Context, tx pgx.Tx, uid int64, company string) error {
+func dezonFriendMatesTx(ctx context.Context, tx pgx.Tx, uid int64, company string, suppress bool) error {
 	if company == "" {
 		return nil // phòng hờ: users.company_id đã NOT NULL (migration 0086, kể cả super) nên thực tế luôn có công ty
 	}
+	// suppress = true (onboarding lần đầu của identity do Newsfeed tạo trước): bỏ qua cặp đã từ chối/hủy/chặn trước login.
+	// Đổi công ty của tài khoản đã onboarding giữ hành vi cũ (suppress = false).
 	_, err := tx.Exec(ctx, `with mates as (
 			select c.id from chat_users c join users u on u.id = c.qs_user_id
-			where u.company_id = $2::uuid and u.is_active and c.id <> $1
+			where u.company_id = $2::uuid and u.is_active and c.id <> $1 and not c.onboarding_pending
 			and not exists (select 1 from chat_friendships x
 				where (x.user_id = $1 and x.friend_id = c.id) or (x.user_id = c.id and x.friend_id = $1))
+			and (not $3::boolean or not exists (select 1 from chat_friend_suppressions s
+				where s.user_low = least($1, c.id) and s.user_high = greatest($1, c.id)))
 		)
 		insert into chat_friendships (user_id, friend_id, status)
 		select $1, id, 'accepted' from mates
 		union all
 		select id, $1, 'accepted' from mates
-		on conflict (user_id, friend_id) do nothing`, uid, company)
+		on conflict (user_id, friend_id) do nothing`, uid, company, suppress)
 	return err
 }
 

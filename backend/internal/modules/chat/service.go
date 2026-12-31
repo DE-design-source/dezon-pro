@@ -84,8 +84,9 @@ type Service struct {
 	push PushSender
 	now  func() time.Time
 
-	users  contracts.UserReader    // đăng nhập bằng tài khoản Dezon Pro (service_dezon.go)
-	access contracts.AccessChecker // quyền vào Chat (service_dezon.go)
+	users             contracts.UserReader    // đăng nhập bằng tài khoản Dezon Pro (service_dezon.go)
+	access            contracts.AccessChecker // quyền vào Chat (service_dezon.go)
+	relationProvision bool                    // CHAT_RELATION_PROVISION: cho Newsfeed tạo identity chờ onboarding
 
 	media         MediaStore   // nil = tắt tệp
 	scan          MediaScanner // không nil khi media != nil
@@ -182,13 +183,14 @@ func New(d Deps) *Service {
 	}
 	s := &Service{
 		db: d.DB, sms: d.SMS, mail: d.Mail, push: d.Push, now: now, users: d.Users, access: d.Access,
-		jwtKey:     []byte(secret),
-		otpKey:     []byte(hmacHex([]byte(secret), "qspro-chat-otp")),
-		accessTTL:  time.Duration(accessMin * float64(time.Minute)),
-		refreshTTL: time.Duration(refreshDays * 24 * float64(time.Hour)),
-		otpDev:     cfg.ChatOTPDev,
-		devHit:     map[int64]devEntry{},
-		members:    map[int64]memberEntry{},
+		relationProvision: cfg.ChatRelationProvision,
+		jwtKey:            []byte(secret),
+		otpKey:            []byte(hmacHex([]byte(secret), "qspro-chat-otp")),
+		accessTTL:         time.Duration(accessMin * float64(time.Minute)),
+		refreshTTL:        time.Duration(refreshDays * 24 * float64(time.Hour)),
+		otpDev:            cfg.ChatOTPDev,
+		devHit:            map[int64]devEntry{},
+		members:           map[int64]memberEntry{},
 
 		friendLimit: newLimiter(30, time.Hour, now),
 		sendLimit:   newLimiter(20, time.Second, now),

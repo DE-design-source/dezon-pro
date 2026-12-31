@@ -81,7 +81,8 @@
    "ref_id": "ref_id",
    "is_read": "is_read",
    "created_at": "created_at",
-   "cong_ty_id": "company_id"
+   "cong_ty_id": "company_id",
+   "khoa_chong_trung": "dedupe_key"
   }
  },
  "delete_requests": {
@@ -430,7 +431,10 @@
    "nhiep_anh_gia": "photographer",
    "nha_thau_thi_cong": "contractor",
    "nam_hoan_thien": "completion_year",
-   "nen_tang": "platform", "loai_hinh": "project_type", "nguoi_tao": "created_by", "nguoi_sua": "updated_by",
+   "nen_tang": "platform",
+   "loai_hinh": "project_type",
+   "nguoi_tao": "created_by",
+   "nguoi_sua": "updated_by",
    "gioi_thieu": "introduction"
   }
  },
@@ -1073,7 +1077,8 @@
    "hien_da_xem": "show_read_receipts",
    "truy_cap_cuoi": "last_seen_at",
    "ngay_tao": "created_at",
-   "cap_nhat": "updated_at"
+   "cap_nhat": "updated_at",
+   "dang_onboarding": "onboarding_pending"
   }
  },
  "chat_thiet_bi": {
@@ -1126,6 +1131,14 @@
    "trang_thai": "status",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
+  }
+ },
+ "chat_chan_ket_ban": {
+  "table": "chat_friend_suppressions",
+  "columns": {
+   "nguoi_thap_id": "user_low",
+   "nguoi_cao_id": "user_high",
+   "ngay_tao": "created_at"
   }
  },
  "chat_hoi_thoai": {
@@ -2302,6 +2315,278 @@
    "so_gio": "standard_hours",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
+  }
+ },
+ "nf_nhom": {
+  "table": "social_groups",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ten": "name",
+   "mo_ta": "description",
+   "che_do_vao": "join_policy",
+   "trang_thai": "status",
+   "hoi_thoai_chat_id": "chat_conversation_id",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "phien_ban": "version",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "xoa_luc": "deleted_at"
+  }
+ },
+ "nf_thanh_vien_nhom": {
+  "table": "social_group_members",
+  "columns": {
+   "id": "id",
+   "nhom_id": "group_id",
+   "tai_khoan_id": "user_id",
+   "vai_tro": "role",
+   "trang_thai": "status",
+   "phien_ban": "version",
+   "tham_gia_luc": "joined_at",
+   "roi_luc": "left_at",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "group_id",
+   "parent": "social_groups",
+   "key": "id"
+  }
+ },
+ "nf_yeu_cau_nhom": {
+  "table": "social_group_join_requests",
+  "columns": {
+   "id": "id",
+   "nhom_id": "group_id",
+   "nguoi_xin_id": "requester_id",
+   "trang_thai": "status",
+   "nguoi_duyet_id": "reviewed_by",
+   "duyet_luc": "reviewed_at",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "group_id",
+   "parent": "social_groups",
+   "key": "id"
+  }
+ },
+ "nf_media": {
+  "table": "social_media",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "chu_so_huu_id": "owner_id",
+   "khoa_luu_tru": "storage_key",
+   "loai_mime": "mime_type",
+   "kich_thuoc_byte": "size_bytes",
+   "rong": "width",
+   "cao": "height",
+   "thoi_luong_ms": "duration_ms",
+   "ma_bam_sha256": "checksum_sha256",
+   "trang_thai": "state",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "san_sang_luc": "ready_at",
+   "xoa_luc": "deleted_at",
+   "ten_tep": "file_name"
+  }
+ },
+ "nf_bai_viet": {
+  "table": "social_posts",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_tao_id": "author_id",
+   "ten_nguoi_tao": "author_name",
+   "loai": "kind",
+   "noi_dung": "body",
+   "loai_pham_vi": "audience_type",
+   "pham_vi_id": "audience_ref",
+   "trang_thai": "status",
+   "phien_ban": "version",
+   "dang_luc": "published_at",
+   "sua_luc": "edited_at",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "xoa_luc": "deleted_at",
+   "nguoi_xoa": "deleted_by",
+   "tieu_de": "title",
+   "nen": "background",
+   "dia_diem": "location",
+   "cam_xuc": "feeling",
+   "ghim": "pinned",
+   "tieu_diem": "featured",
+   "binh_luan_tra_loi_id": "answer_comment_id"
+  }
+ },
+ "nf_bai_viet_media": {
+  "table": "social_post_media",
+  "columns": {
+   "id": "id",
+   "bai_viet_id": "post_id",
+   "media_id": "media_id",
+   "vi_tri": "position",
+   "vai_tro": "role",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "post_id",
+   "parent": "social_posts",
+   "key": "id"
+  }
+ },
+ "nf_binh_luan": {
+  "table": "social_comments",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "bai_viet_id": "post_id",
+   "binh_luan_cha_id": "parent_id",
+   "nguoi_tao_id": "author_id",
+   "ten_nguoi_tao": "author_name",
+   "noi_dung": "body",
+   "trang_thai": "status",
+   "phien_ban": "version",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "xoa_luc": "deleted_at",
+   "nguoi_xoa": "deleted_by"
+  }
+ },
+ "nf_binh_luan_media": {
+  "table": "social_comment_media",
+  "columns": {
+   "id": "id",
+   "binh_luan_id": "comment_id",
+   "media_id": "media_id",
+   "vi_tri": "position",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "comment_id",
+   "parent": "social_comments",
+   "key": "id"
+  }
+ },
+ "nf_cam_xuc_bai": {
+  "table": "social_post_reactions",
+  "columns": {
+   "id": "id",
+   "bai_viet_id": "post_id",
+   "tai_khoan_id": "user_id",
+   "loai": "kind",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "post_id",
+   "parent": "social_posts",
+   "key": "id"
+  }
+ },
+ "nf_cam_xuc_binh_luan": {
+  "table": "social_comment_reactions",
+  "columns": {
+   "id": "id",
+   "binh_luan_id": "comment_id",
+   "tai_khoan_id": "user_id",
+   "loai": "kind",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "comment_id",
+   "parent": "social_comments",
+   "key": "id"
+  }
+ },
+ "nf_luu_bai": {
+  "table": "social_post_saves",
+  "columns": {
+   "id": "id",
+   "bai_viet_id": "post_id",
+   "tai_khoan_id": "user_id",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "post_id",
+   "parent": "social_posts",
+   "key": "id"
+  }
+ },
+ "nf_theo_doi": {
+  "table": "social_follows",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_theo_doi_id": "follower_id",
+   "nguoi_duoc_theo_doi_id": "following_id",
+   "ngay_tao": "created_at"
+  }
+ },
+ "nf_bao_cao": {
+  "table": "social_reports",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_bao_cao_id": "reporter_id",
+   "bai_viet_id": "post_id",
+   "binh_luan_id": "comment_id",
+   "ly_do": "reason",
+   "chi_tiet": "detail",
+   "trang_thai": "status",
+   "nguoi_xu_ly_id": "reviewed_by",
+   "xu_ly_luc": "reviewed_at",
+   "ghi_chu_xu_ly": "resolution_note",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "nf_idempotency": {
+  "table": "social_idempotency",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "actor_id",
+   "thao_tac": "operation",
+   "ma_yeu_cau": "client_request_id",
+   "ma_bam": "request_hash",
+   "ket_qua_id": "result_id",
+   "ngay_tao": "created_at",
+   "het_han": "expires_at"
+  }
+ },
+ "nf_outbox": {
+  "table": "social_outbox",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai_su_kien": "event_type",
+   "khoa_chong_trung": "dedupe_key",
+   "du_lieu": "payload",
+   "trang_thai": "status",
+   "so_lan": "attempts",
+   "chay_luc": "available_at",
+   "ngay_tao": "created_at",
+   "xu_ly_luc": "processed_at",
+   "loi_cuoi": "last_error"
+  }
+ },
+ "nf_an_bai": {
+  "table": "social_post_hides",
+  "columns": {
+   "id": "id",
+   "bai_viet_id": "post_id",
+   "tai_khoan_id": "user_id",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "post_id",
+   "parent": "social_posts",
+   "key": "id"
   }
  }
 }

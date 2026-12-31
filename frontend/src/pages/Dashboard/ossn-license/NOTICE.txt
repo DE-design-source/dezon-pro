@@ -1,0 +1,5 @@
+This directory contains license notices for interface code adapted from Open Source Social Network (OSSN), https://github.com/opensource-socialnetwork/opensource-socialnetwork, revision 6c495cea6832e303f311ed459eff12ae38470315.
+
+Sources: themes/fbui/plugins/default/forms/OssnWall/home/container.php, themes/fbui/plugins/default/css/wall.php, components/OssnWall/plugins/default/wall/templates/wall/user/item.php, components/OssnComments/plugins/default/comments/templates/comment.php and themes/fbui/plugins/default/css/likes.php.
+
+Original copyright: OSSN Core Team, OpenTeknik LLC and other copyright holders identified in COPYRIGHT.txt and LICENSE.txt. The upstream project identifies its license as OSSNL 4.0 / Cryptographic Autonomy License version 1.0 (CAL-1.0). Adaptations use React and Dezon theme tokens.

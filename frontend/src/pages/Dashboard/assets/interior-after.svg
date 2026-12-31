@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Góc bếp sau cải tạo với nẹp đá âm 2mm và tường ốp gỗ">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4ede2"/><stop offset=".58" stop-color="#e9dfd1"/><stop offset="1" stop-color="#d8ccbb"/>
+    </linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eaf4f4"/><stop offset=".55" stop-color="#cfe3e3"/><stop offset="1" stop-color="#f6e2b8"/>
+    </linearGradient>
+    <linearGradient id="cab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#758579"/><stop offset="1" stop-color="#56655b"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fbfaf6"/><stop offset=".5" stop-color="#efede7"/><stop offset="1" stop-color="#dedbd3"/>
+    </linearGradient>
+    <linearGradient id="oak" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d1a575"/><stop offset=".5" stop-color="#b8875a"/><stop offset="1" stop-color="#966940"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff4d7" stop-opacity=".62"/><stop offset="1" stop-color="#fff4d7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="woodslat" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d4aa7d"/><stop offset=".55" stop-color="#c19365"/><stop offset="1" stop-color="#a97a4e"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".05"/></feComponentTransfer>
+    </filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#35261a" flood-opacity=".25"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="800" fill="url(#wall)"/>
+  <rect width="1200" height="54" fill="#e5dacb"/>
+  <rect y="54" width="1200" height="7" fill="#cbbba8"/>
+  <!-- window -->
+  <rect x="838" y="105" width="286" height="404" rx="6" fill="#f3ede2"/>
+  <rect x="850" y="117" width="262" height="380" rx="3" fill="url(#win)"/>
+  <rect x="976" y="117" width="9" height="380" fill="#f3ede2"/>
+  <rect x="850" y="300" width="262" height="9" fill="#f3ede2"/>
+  <polygon points="850,117 1112,117 1004,548 624,610 624,492" fill="url(#light)"/>
+  <!-- oak slat wall -->
+  <rect x="0" y="62" width="286" height="738" fill="#a97a4e"/>
+  <g>
+    <rect x="10" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="46" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="82" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="118" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="154" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="190" y="62" width="22" height="738" fill="url(#woodslat)"/>
+    <rect x="226" y="62" width="22" height="738" fill="url(#woodslat)"/>
+  </g>
+  <rect x="262" y="62" width="24" height="738" fill="#8d633e"/>
+  <!-- backsplash stone -->
+  <polygon points="286,508 1200,508 1200,560 286,560" fill="#e6e0d6"/>
+  <polygon points="286,508 1200,508 1200,521 286,521" fill="#f5f1ea"/>
+  <!-- lower cabinet -->
+  <rect y="574" width="1200" height="226" fill="url(#cab)"/>
+  <!-- stone countertop with mitred edge -->
+  <rect x="270" y="528" width="930" height="40" rx="6" fill="url(#stone)" filter="url(#shadow)"/>
+  <rect x="270" y="553" width="930" height="14" fill="#d6d2c9"/>
+  <path d="M270 553h930" stroke="#b9b4a8" stroke-width="2"/>
+  <path d="M270 567h930" stroke="#2e2b27" stroke-width="3" opacity=".55"/>
+  <rect y="567" width="1200" height="9" fill="#6a5c48" opacity=".22"/>
+  <!-- cabinet doors + brass pulls -->
+  <g stroke="#405048" stroke-width="2" opacity=".6">
+    <line x1="308" y1="580" x2="308" y2="800"/><line x1="586" y1="580" x2="586" y2="800"/><line x1="864" y1="580" x2="864" y2="800"/>
+  </g>
+  <g fill="#d8b36d">
+    <rect x="176" y="640" width="70" height="7" rx="3.5"/><rect x="440" y="640" width="70" height="7" rx="3.5"/><rect x="718" y="640" width="70" height="7" rx="3.5"/>
+  </g>
+  <!-- objects on counter -->
+  <g filter="url(#shadow)">
+    <path d="M760 464c36-68 96-90 150-74-8 24-30 44-56 54 32 4 54 18 66 40-28 14-58 18-88 8-28-10-50-16-72-28z" fill="#557463"/>
+    <path d="M912 490c20-30 44-48 74-52" fill="none" stroke="#7c9b83" stroke-width="5" stroke-linecap="round"/>
+    <rect x="826" y="500" width="64" height="30" rx="8" fill="#c9c2b6"/>
+    <rect x="838" y="484" width="40" height="18" rx="6" fill="#e7e1d7"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="454" y="472" width="86" height="58" rx="10" fill="#2f4a3f"/>
+    <path d="M474 472c0-24 12-38 32-40" fill="none" stroke="#c9a35e" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <rect width="1200" height="800" filter="url(#grain)" opacity=".7"/>
+  <rect width="1200" height="800" fill="#5b3e25" opacity=".04"/>
+</svg>

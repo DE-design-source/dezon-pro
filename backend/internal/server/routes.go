@@ -26,6 +26,7 @@ import (
 	"qspro-backend/internal/modules/larkreport"
 	"qspro-backend/internal/modules/marketing"
 	"qspro-backend/internal/modules/materials"
+	"qspro-backend/internal/modules/newsfeed"
 	"qspro-backend/internal/modules/notifications"
 	"qspro-backend/internal/modules/paintcolors"
 	"qspro-backend/internal/modules/projects"
@@ -215,6 +216,12 @@ func (s *Server) modules() []Module {
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
 	// Marketing: lead giao việc làm nội dung cho thành viên (tab Nhiệm vụ của trang Marketing), báo chuông qua Notifier
 	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc, Notifier: notifSvc, Leads: salesSvc, Auditor: usersSvc})
+	// Newsfeed: mạng xã hội nội bộ đa công ty (feature flag theo công ty NEWSFEED_TENANTS, mặc định tắt)
+	chatPort := chatSvc.RelationPort()
+	nfSvc := newsfeed.New(newsfeed.Deps{DB: d.DB, Cfg: d.Cfg, Access: accessSvc, Users: usersSvc, Sessions: authSvc, Directory: usersSvc,
+		HRDirectory: hrSvc, Friends: chatPort, ChatGroups: chatPort, Notifier: notifSvc})
+	notifSvc.SetGate(nfSvc)
+	s.nfOutbox = nfSvc.StartOutboxWorker
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})
@@ -239,7 +246,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc, nfSvc,
 	}
 }
 

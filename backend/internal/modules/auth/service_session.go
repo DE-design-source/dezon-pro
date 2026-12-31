@@ -76,6 +76,21 @@ func (s *Service) revokeCache(match func(sid string, e sessEntry) bool, extra ..
 	}
 }
 
+// SessionAlive (contracts.SessionChecker): kiểm phiên sid còn dòng, chưa hết hạn, đúng uid và không nằm trong
+// danh sách vừa thu hồi (cache trong tiến trình). Dùng cho gateway media của Newsfeed; không thay đổi cache sess.
+func (s *Service) SessionAlive(ctx context.Context, uid, sid string) (bool, error) {
+	if !reSid.MatchString(sid) {
+		return false, nil
+	}
+	s.mu.Lock()
+	_, gone := s.revoked[sid]
+	s.mu.Unlock()
+	if gone {
+		return false, nil
+	}
+	return s.repo.SessionAlive(ctx, sid, uid, isoMs(s.now()))
+}
+
 // closeSession: đăng xuất - xoá đúng phiên sid.
 func (s *Service) closeSession(ctx context.Context, sid string) error {
 	if sid == "" {

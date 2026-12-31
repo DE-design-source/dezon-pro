@@ -14,6 +14,7 @@ var tenantTablesOrder = []string{
 	"hr_cau_hinh_luong", "hr_ky_luong", "hr_bao_mat", "hr_khoa_hoc", "hr_lo_trinh", "hr_dia_diem",
 	"yeu_cau_sua_du_an", "it_binh_luan", "it_yeu_cau", "it_thiet_bi", "phan_quyen", "phan_quyen_chu", "quyen_ncc", "kd_pham_vi_khach", "kenh_lark", "mb_thu_vien", "mb_mau", "nhap_cho", "mau_son", "du_an_history",
 	"lich_khach_moi", "lich_su_kien", "mod_cong_ty", "chia_se_dezon", "pham_vi_san_pham", "duyet_dezon", "chi_dinh_ncc", "yeu_cau_ghi_danh", "mk_lich_su", "mk_phat_sinh", "mk_trao_doi", "mk_ban_nop", "mk_phien_lam", "mk_cong_viec_nguoi", "mk_cong_viec", "mk_trang", "mk_loai_viec", "mk_luong", "mk_kpi_ads", "mk_nhan_su", "mk_chi_tieu", "mk_content_nhom", "mk_vat_dung_thang", "mk_vat_dung", "mk_gio_chuan",
+	"nf_thanh_vien_nhom", "nf_yeu_cau_nhom", "nf_bai_viet_media", "nf_an_bai", "nf_binh_luan_media", "nf_cam_xuc_binh_luan", "nf_cam_xuc_bai", "nf_luu_bai", "nf_theo_doi", "nf_bao_cao", "nf_idempotency", "nf_outbox", "nf_binh_luan", "nf_bai_viet", "nf_media", "nf_nhom",
 	"users",
 }
 

@@ -27,7 +27,7 @@ func (r *pgRepo) Insert(ctx context.Context, row *omap.Map) error {
 
 func (r *pgRepo) UnreadIDs(ctx context.Context, uid any) ([]*omap.Map, error) {
 	return r.db.Select(ctx, "notifications", database.SelectOpt{
-		Select: "id", Filter: database.Eq("user_id", uid) + "&" + database.Eq("is_read", false), Limit: 500,
+		Select: "id,kind,ref_id,cong_ty_id,user_id", Filter: database.Eq("user_id", uid) + "&" + database.Eq("is_read", false), Limit: 500,
 		NoScope: true}) // thông báo của riêng người nhận, xuyên công ty; điều kiện user_id tường minh
 }
 

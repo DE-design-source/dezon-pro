@@ -42,7 +42,7 @@ func (s *Service) Colleagues(ctx context.Context, uid int64) ([]ColleagueDTO, []
 		)
 		select c.id, u.id::text, coalesce(nullif(trim(u.full_name), ''), u.username), coalesce(trim(u.department), '')
 		from users u join me on u.company_id = me.company_id and u.id <> me.id
-		left join chat_users c on c.qs_user_id = u.id
+		left join chat_users c on c.qs_user_id = u.id and not c.onboarding_pending
 		where u.is_active
 		order by lower(coalesce(nullif(trim(u.full_name), ''), u.username)), u.username`, uid)
 	if err != nil {

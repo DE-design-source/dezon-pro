@@ -34,6 +34,7 @@ func main() {
 	srv.OnShutdown(worker.Stop)
 	// worker gửi tin hẹn giờ của chat (mỗi 15 giây; không phụ thuộc REPORT_JOB), dừng trong chat Shutdown khi server tắt
 	srv.StartChatScheduler()
+	srv.StartNewsfeedOutbox(ctx)
 
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server", err.Error())

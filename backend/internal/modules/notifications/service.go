@@ -29,12 +29,29 @@ type Service struct {
 	cfg     *config.Config
 	users   contracts.UserReader
 	auditor contracts.Auditor
+	gate    contracts.NotificationGate
+}
+
+// SetGate: nối bộ lọc ACL/tenant theo module (vd Newsfeed) sau khi module đó dựng xong (routes.go).
+func (s *Service) SetGate(g contracts.NotificationGate) { s.gate = g }
+
+// CreateOnce: ghi 1 thông báo idempotent theo (user_id, dedupe_key); lỗi trùng dedupe coi như đã giao, lỗi khác trả thật.
+func (s *Service) CreateOnce(ctx context.Context, row *omap.Map) error {
+	if row == nil || !jsval.Truthy(row.Val("user_id")) {
+		return apperr.BadRequest("Thiếu người nhận thông báo")
+	}
+	err := s.repo.Insert(ctx, row)
+	if database.CodeOf(err) == "23505" {
+		return nil
+	}
+	return err
 }
 
 var (
-	_ contracts.Notifier         = (*Service)(nil)
-	_ contracts.AdminLister      = (*Service)(nil)
-	_ contracts.PurchaseNotifier = (*Service)(nil)
+	_ contracts.Notifier             = (*Service)(nil)
+	_ contracts.AdminLister          = (*Service)(nil)
+	_ contracts.PurchaseNotifier     = (*Service)(nil)
+	_ contracts.NotificationInserter = (*Service)(nil)
 )
 
 // New tạo service.
@@ -93,6 +110,12 @@ func (s *Service) NotifCount(ctx context.Context, a *actor.Actor) (*omap.Map, er
 	if err != nil {
 		return nil, err
 	}
+	if s.gate != nil {
+		rows, err = s.filterVisible(ctx, a, rows)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return omap.Of("unread", float64(len(rows))), nil
 }
 
@@ -109,12 +132,32 @@ func (s *Service) NotifList(ctx context.Context, a *actor.Actor, limit any) ([]a
 	if err != nil {
 		return nil, err
 	}
+	if s.gate != nil {
+		rows, err = s.filterVisible(ctx, a, rows)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if zero {
 		rows = nil
 	}
 	out := make([]any, len(rows))
 	for i, r := range rows {
 		out[i] = notifOut(r)
+	}
+	return out, nil
+}
+
+func (s *Service) filterVisible(ctx context.Context, a *actor.Actor, rows []*omap.Map) ([]*omap.Map, error) {
+	out := make([]*omap.Map, 0, len(rows))
+	for _, r := range rows {
+		ok, err := s.gate.NotificationVisible(ctx, a, r)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, r)
+		}
 	}
 	return out, nil
 }

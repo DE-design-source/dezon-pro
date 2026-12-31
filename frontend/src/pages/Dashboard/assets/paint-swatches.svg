@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Bảng bốn mã màu sơn chống ẩm cho công trình ven sông">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1ede5"/><stop offset="1" stop-color="#e2dbcf"/>
+    </linearGradient>
+    <linearGradient id="s1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6d1b2"/><stop offset="1" stop-color="#d4b995"/></linearGradient>
+    <linearGradient id="s2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b7c9b2"/><stop offset="1" stop-color="#9fb49b"/></linearGradient>
+    <linearGradient id="s3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5c0d2"/><stop offset="1" stop-color="#88a9bf"/></linearGradient>
+    <linearGradient id="s4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3a086"/><stop offset="1" stop-color="#bd876b"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#2f2417" flood-opacity=".2"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".07"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <!-- soft light -->
+  <ellipse cx="1060" cy="120" rx="360" ry="260" fill="#fff9ea" opacity=".8"/>
+  <g filter="url(#shadow)">
+    <g transform="translate(74 124)">
+      <rect width="244" height="512" rx="22" fill="url(#s1)"/>
+      <rect x="18" y="18" width="208" height="360" rx="14" fill="#fff" opacity=".14"/>
+    </g>
+    <g transform="translate(342 94)">
+      <rect width="244" height="542" rx="22" fill="url(#s2)"/>
+      <rect x="18" y="18" width="208" height="380" rx="14" fill="#fff" opacity=".14"/>
+    </g>
+    <g transform="translate(610 104)">
+      <rect width="244" height="532" rx="22" fill="url(#s3)"/>
+      <rect x="18" y="18" width="208" height="370" rx="14" fill="#fff" opacity=".14"/>
+    </g>
+    <g transform="translate(878 132)">
+      <rect width="244" height="504" rx="22" fill="url(#s4)"/>
+      <rect x="18" y="18" width="208" height="350" rx="14" fill="#fff" opacity=".14"/>
+    </g>
+  </g>
+  <!-- paint brush strokes -->
+  <g fill="none" stroke-linecap="round" opacity=".24">
+    <path d="M102 418c52-26 118-30 188-8" stroke="#fff" stroke-width="16"/>
+    <path d="M370 396c52-26 118-30 188-8" stroke="#fff" stroke-width="16"/>
+    <path d="M638 406c52-26 118-30 188-8" stroke="#fff" stroke-width="16"/>
+    <path d="M906 432c52-26 118-30 188-8" stroke="#fff" stroke-width="16"/>
+  </g>
+  <!-- labels -->
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="94" y="676" font-size="24" font-weight="700" fill="#3a3026">Cát ấm</text>
+    <text x="94" y="706" font-size="17" fill="#6d6154">DP-01 · #D4B995</text>
+    <text x="362" y="676" font-size="24" font-weight="700" fill="#2d392c">Sương rêu</text>
+    <text x="362" y="706" font-size="17" fill="#576655">DP-02 · #9FB49B</text>
+    <text x="630" y="676" font-size="24" font-weight="700" fill="#263a4a">Sông chiều</text>
+    <text x="630" y="706" font-size="17" fill="#586e7f">DP-03 · #88A9BF</text>
+    <text x="898" y="676" font-size="24" font-weight="700" fill="#4a2d20">Đất nung</text>
+    <text x="898" y="706" font-size="17" fill="#7d5f50">DP-04 · #BD876B</text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#6d6154">
+    <text x="74" y="64" font-size="16" letter-spacing="3">DEZON PAINT · BẢNG MÀU VEN SÔNG 2026</text>
+  </g>
+  <rect width="1200" height="800" filter="url(#grain)" opacity=".8"/>
+</svg>
