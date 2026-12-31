@@ -1,0 +1,259 @@
+/* Giao diện website: các phần ngoài .wb-page - trang chi tiết (.qs-pd), Nhập dữ liệu (.p-import), hộp thoại / popover (.qs-mroot), đăng nhập (.bgl-).
+   Vùng này vẫn bị thu nhỏ .75: khung 48 = 36px thật; cỡ chữ đã được bù nên ghi đúng số hiện ra */
+
+/* Giao diện tối: màu nhấn thành trắng thay cho xanh dương. Nền --dash-navy giữ tối vì chữ trên đó luôn trắng */
+html[data-theme="dark"] .qs-page :is(.qs-pd, .p-import, .qs-mroot, .qsc-state){
+  color-scheme:dark;
+  --primary:#f2f3f5; --primary-tint:#262b36; --blue:#f2f3f5;
+  --dash-accent:#f2f3f5; --dash-accent-tint:#262b36; --dash-accent-border:#4a5162; --dash-navy:#3a4150; --dash-navy-2:#2b303c; --dash-soft:#1e222c;
+  --dash-bar:#d5d8df; --dash-bar-2:#98a0b3; --dash-chip-bg:#3a4150; --dash-chip-bd:#4a5162;
+}
+/* chữ trắng trên nền nhấn: nền nhấn nay là trắng nên chữ đổi thành đen */
+html[data-theme="dark"] .qs-page :is(.qs-pd, .p-import, .qs-mroot, .qsc-state) :is(
+  .qsc-btn.blue, .qsc-ss-in .cnt, .qsc-ss-foot button.ok, .qsc-ss-list button.on .bx, .qs-modal-btn.primary,
+  .qs-pd-btn.primary, .qs-pd-tabs button.on small, .qs-pim-spg button.on i, .qs-pim-it .cover, .qs-pd-boqcard .ic, .qs-pn-anh span, .qs-pg-ddf button.ok,
+  .qs-dzi-btn.pri, .qs-sup-acts button.add:not(.has), .qs-sup-r-lgb, .qs-sui-cc.on .ck, .ty.lnk,
+  .qs-ntk-chips button.on, .qs-ntk-pp-qk.on, .qs-ntk-pp-row.on .bx, .qs-ntk-pp-foot button.ok,
+  .qspl-fbadge, .qspl-pgn.on, .qspl-bb-b.primary, .qspl-pc-view, .qspl-qslot.on, .qspl-mp-gt em, .qspl-mp-gal:hover, .qspl-pc-add,
+  .qspe-btn.blue, .qspe-upnum.main, .qspe-upurl-btn:hover, .qspe-upzoom:hover,
+  .qsi-btn.qsi-blue, .qsi-upnum.qsi-main, .qsi-upurl-btn:hover, .qsi-upzoom:hover, .qsi-recent-tabs button.on, .qsip-rb:hover,
+  .qs-bdc-badge, .qs-bdc-chk.on .bx, .qs-bdc-fnn, .qs-bdc-tag b:hover, .qs-bdc-ccr-add, .qs-bdc-ghost-add, .qspt-fpmore em,
+  .qsa-btn.blue, .qsa-cs-u.on, .qsa-am-ck.on, .qsco-step.on .qsco-step-n, .qsco-upurl-btn:hover, .qsco-fchk.on .qsco-fchk-box, .qsco-open.pri,
+  .qspt-btn.blue, .qspt-dt-tag, .qspt-dt-btn, .qspt-it-add:hover, .qspt-ghost-add, .qspt-no, .qspt-secadd.on
+){color:var(--wb-on);}
+
+/* ---------- Trang chi tiết: rộng bằng trang danh sách (--wb-w), lề 20px thật ---------- */
+.wb-scroll > .wb-panel:has(> .qs-pd:not(.qs-ntk-d)){padding:32px calc(20px / var(--qs-zoom, .75)) 85px;}
+.qs-page .qs-pd:not(.qs-ntk-d){width:100%; max-width:calc(var(--wb-w) / var(--qs-zoom, .75)); margin:0 auto; padding:0; gap:24px;}
+/* nút */
+.qs-page .qs-pd :is(.qs-pd-btn, .qs-pd-back, .qs-sup-ngmore, .qs-sup-distf){height:48px; padding:0 19px; border:0; border-radius:999px; background:var(--wb-soft); color:var(--wb-ink); font-size:14px; font-weight:500;}
+.qs-page .qs-pd :is(.qs-pd-btn, .qs-pd-back, .qs-sup-ngmore):hover{opacity:.8; filter:none;}
+.qs-page .qs-pd .qs-pd-btn.primary{background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-pd-btn.danger:not(:disabled), .qs-page .qs-pd .qs-pd-btn.qs-sup-del{color:var(--danger);}
+.qs-page .qs-pd :is(.qs-pd-btn, .qs-pd-back).ic{width:48px; height:48px; padding:0; justify-content:center; border-radius:50%;}
+.qs-page .qs-pd .qs-pd-btn.qs-sup-asgbtn{height:48px; padding:0 19px; border-radius:999px; font-size:14px;}
+.qs-page .qs-pd :is(button, a):focus-visible{outline:2px solid var(--wb-ink); outline-offset:2px;}
+/* tab + dải kiểu xem */
+.qs-page .qs-pd :is(.qs-pd-tabs, .qs-pd-spv){height:auto; gap:5px; padding:5px; border:0; border-radius:999px; background:var(--wb-field);}
+.qs-page .qs-pd :is(.qs-pd-tabs, .qs-pd-spv) button{height:46px; padding:0 18px; border-radius:999px; color:var(--wb-ink); font-size:14px;}
+.qs-page .qs-pd :is(.qs-pd-tabs, .qs-pd-spv) button:hover{background:var(--wb-soft); color:var(--wb-ink);}
+.qs-page .qs-pd :is(.qs-pd-tabs, .qs-pd-spv) button.on{background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-pd-tabs button small{padding:0; background:none; color:var(--wb-mut); font-size:13px;}
+.qs-page .qs-pd .qs-pd-tabs button.on small{background:none; color:inherit; opacity:.75;}
+/* chip hạng mục */
+.qs-page .qs-pd .qs-pd-nganh{gap:10px;}
+.qs-page .qs-pd .qs-pd-nganh button{height:44px; padding:0 18px; border-color:var(--wb-line2); border-radius:999px; font-size:14px;}
+.qs-page .qs-pd .qs-pd-nganh button small{font-size:13px; font-weight:500;}
+.qs-page .qs-pd .qs-pd-nganh button.on{border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-pd-nganh button.on small{color:inherit; opacity:.75;}
+.qs-page .qs-pd .qs-pd-nganh.fold{max-height:44px;}
+.qs-page .qs-pd .qs-sup-ngmore{height:44px;}
+/* ô nhập */
+.qs-page .qs-pd :is(.qs-pd-kv dd, .qs-pd-editbar, .qs-pim-ph, .qs-sui-fld, .qs-sui-catcard, .qs-field) input:not([type="range"], [type="checkbox"], [type="radio"]),
+.qs-page .qs-pd :is(.qs-pd-kv dd, .qs-field) select, .qs-page .qs-pd .qs-sui-padd :is(input, select){height:48px; padding:0 16px; border-radius:14px;}
+.qs-page .qs-pd :is(.qs-pd-introedit, .qs-sui-fld, .qs-field) textarea{padding:14px 16px; border-radius:14px;}
+.qs-page .qs-pd .qs-sup-spq{height:56px; max-width:none; padding:0 28px; gap:10px; border:0; border-radius:999px; background:var(--wb-field);}
+.qs-page .qs-pd .qs-sup-spq input{font-size:14px;}
+.qs-page .qs-pd .qs-sup-spq:focus-within{box-shadow:0 0 0 2px var(--wb-ink);}
+.qs-page :is(.qs-pd, .qs-mroot) .qsc-ss-in{height:46px; padding:0 16px; border-radius:14px;}
+.qs-page :is(.qs-pd, .qs-mroot) .qsc-ss-in input{height:100%; padding:0; border-radius:0;}
+.qs-page :is(.qs-pd, .qs-mroot) .qsc-ss-pop{border-radius:16px;}
+.qs-page :is(.qs-pd, .qs-mroot) .qsc-ss-list button{border-radius:10px;}
+/* thẻ, bảng, ô trống */
+.qs-page .qs-pd :is(.qs-pd-card, .qs-pd-intro, .qs-pd-yc, .qs-pd-boqcard, .qs-pd-boql, .qs-pd-sp, .qs-pd-nccc, .qs-pd-spcard, .qs-sup-spli, .qs-pd-empty, .qs-pd-editbar, .qs-sui-side, .qs-sui-pc, .qs-sui-cc, .qs-sui-catcard, .qs-sui-catpick, .qs-sui-catq, .qs-sui-catsel, .qs-sui-padd, .qs-pim-up, .qs-pim-drop, .qs-pn-sec){border-radius:20px;}
+.qs-page .qs-pd :is(.qs-pd-spcard .img, .qs-sup-spli .im, .qs-sui-cc .cv, .qs-pim-it, .qs-pim-ways button, .qs-sup-pjc .cv, .qs-pd-yci){border-radius:14px;}
+.qs-page .qs-pd :is(.qs-pd-spcard, .qs-pd-nccc, .qs-sup-spli):hover{border-color:var(--dash-accent-border); box-shadow:none;}
+.qs-page .qs-pd :is(.qs-pd-empty, .qs-sui-catempty){padding:56px 24px; font-size:14px;}
+.qs-page .qs-pd .qs-pd-sprow{padding:12px 20px;}
+.qs-page .qs-pd .qs-pd-sprow.head{background:var(--wb-field); color:var(--wb-mut); font-weight:600; text-transform:none;}
+.qs-page .qs-pd .qs-pd-spgrid:not(.small){grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:21px;}
+.qs-page .qs-pd .qs-pd-spgrid:not(.small) .qs-pd-spcard{gap:7px; padding:16px;}
+.qs-page .qs-pd .qs-pd-spcard > b{font-size:14px;}
+.qs-page .qs-pd .qs-sup-acts button{height:44px; border-radius:999px; font-size:13px;}
+.qs-page .qs-pd .qs-sup-acts:not(.compact) button{height:44px; font-size:13px;}
+.qs-page .qs-pd .qs-sup-acts button:not(.add){border-color:transparent; background:var(--wb-soft); color:var(--wb-ink);}
+.qs-page .qs-pd .qs-sup-acts.compact button{width:44px; border-radius:50%;}
+.qs-page .qs-pd .qs-pd-cardh .ic, .qs-page .qs-pd .qs-sui-catcard .hd .ic, .qs-page .qs-pd .qs-pim-ways .wi{border-radius:50%;}
+.qs-page .qs-pd .qs-pd-cardsec{padding:24px 28px;}
+.qs-page .qs-pd .qs-pd-cardsec.adv{padding-top:10px; padding-bottom:10px;}
+.qs-page .qs-pd .qs-pd-cardh h3{font-size:16px; font-weight:600;}
+.qs-page .qs-pd .qs-sup-pjc .cv .n{color:#141414;}
+
+.qs-page .qs-pd .qs-sui-catcard input{flex:1 1 auto; min-height:48px;}
+.qs-page .qs-pd .qs-sup-spli .qs-sup-acts{width:240px;}
+.qs-page .qs-pd .qs-sup-spli .qs-sup-acts button{flex:none;}
+.qs-page .qs-pd :is(.qs-sup-m1, .qs-sup-card .qs-sup-body){border-radius:16px;}
+.qs-page .qs-pd .qs-sup-pjc .cv .st.ok{background:#14713a;}
+
+/* Dự án: băng đầu trang bỏ nền đen, thành một hàng nút + số liệu trên nền trang */
+.qs-page .qs-pd .qs-pd-band{gap:12px; padding:0; border-radius:0; background:none; color:var(--wb-ink);}
+.qs-page .qs-pd .qs-pd-band .qs-pd-back, .qs-page .qs-pd .qs-pd-bbtn{height:48px; padding:0 19px; border:0; border-radius:999px; background:var(--wb-soft); color:var(--wb-ink); font-size:14px;}
+.qs-page .qs-pd .qs-pd-band .qs-pd-back:hover, .qs-page .qs-pd .qs-pd-bbtn:hover:not(:disabled){background:var(--wb-soft); color:var(--wb-ink); opacity:.8; filter:none;}
+.qs-page .qs-pd .qs-pd-bbtn.primary, .qs-page .qs-pd .qs-pd-bbtn.primary:hover:not(:disabled){background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-pd-band :is(.qs-pd-back, .qs-pd-bbtn):focus-visible{outline-color:var(--wb-ink);}
+.qs-page .qs-pd .qs-pd-band :is(.st, .qs-pd-ro){padding:4px 14px; border:1px solid var(--wb-line2); background:none; color:var(--wb-text2); font-size:13px;}
+.qs-page .qs-pd .qs-pd-band .st.ok{color:var(--wb-ok);}
+.qs-page .qs-pd .qs-pd-band .st.run{color:var(--wb-wait);}
+.qs-page .qs-pd .qs-pd-bt h1{color:var(--wb-ink);}
+.qs-page .qs-pd .qs-pd-kpi{justify-content:flex-end; gap:32px; padding:0 12px;}
+.qs-page .qs-pd .qs-pd-kpi > div{flex:0 1 auto; height:auto; padding:0; border:0; background:none;}
+.qs-page .qs-pd .qs-pd-kpi span{color:var(--wb-mut); font-size:13px; text-transform:none;}
+.qs-page .qs-pd .qs-pd-kpi b{color:var(--wb-ink); font-size:15px; font-weight:700;}
+.qs-page .qs-pd > .qs-pd-ten{max-width:none; margin:8px 0 0; font-size:28px; letter-spacing:-.025em;}
+.qs-page .qs-pd .qs-pd-hero:not(.empty){max-width:none;}
+.qs-page .qs-pd .qs-pd-hbox{aspect-ratio:2 / 1; border-radius:20px;}
+.qs-page .qs-pd .qs-pd-hero.empty{border-width:1px; border-radius:20px;}
+
+/* Nhà cung cấp: dòng tên */
+.qs-page .qs-pd.qs-sup-d .qs-pd-title{gap:14px;}
+.qs-page .qs-pd.qs-sup-d .qs-pd-title h1{font-size:28px; font-weight:600; letter-spacing:-.025em;}
+.qs-page .qs-pd.qs-sup-d .qs-pd-title .sum{font-size:14px;}
+.qs-page .qs-pd.qs-sup-d .qs-sup-dlogo{width:64px; height:64px; border-radius:14px;}
+.qs-page .qs-pd.qs-sup-d .qs-sup-dlogo:has(img){width:96px;}
+.qs-page .qs-pd .qs-sup-dbar{gap:16px;}
+.qs-page .qs-pd .qs-sup-tools{flex:1 1 100%; gap:12px;}
+.qs-page .qs-pd .qs-pd-spbar{gap:12px; margin-bottom:21px;}
+
+/* Đơn vị thiết kế: hồ sơ */
+.qs-page .qs-pd .qs-ntk-pl{box-sizing:border-box; width:100%; max-width:1644px; margin-left:auto; margin-right:auto;}
+.qs-page .qs-pd .qs-ntk-ptabs{gap:5px; width:fit-content; max-width:100%; box-sizing:border-box; padding:5px; margin-bottom:28px; border:0; border-radius:32px; background:var(--wb-field);}
+.qs-page .qs-pd .qs-ntk-ptabs button{height:46px; padding:0 18px; border:0; border-radius:999px; background:transparent; font-size:14px; font-weight:500;}
+.qs-page .qs-pd .qs-ntk-ptabs button:hover{background:var(--wb-soft);}
+.qs-page .qs-pd .qs-ntk-ptabs button.on{background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-ntk-seg.qs-ntk-lh{justify-content:flex-start; gap:10px;}
+.qs-page .qs-pd .qs-ntk-seg button{height:46px; padding:0 18px; border-color:var(--wb-line2); border-radius:999px; font-size:14px; font-weight:500;}
+.qs-page .qs-pd .qs-ntk-seg button.on{border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-pd .qs-ntk-pjk .bia{border-radius:16px;}
+.qs-page .qs-pd :is(.qs-ntk-hc, .qs-ntk-pjc, .qs-ntk-memc){border-radius:20px;}
+.qs-page .qs-pd .qs-ntk-pjc .ey{color:var(--wb-mut);}
+.qs-page .qs-pd :is(.qs-ntk-back, .qs-ntk-tim:not(.on)){color:#141414;}
+.qs-page .qs-pd .qs-ntk-soc a{height:44px; padding:0 18px; border-color:var(--wb-line2);}
+.qs-page .qs-pd .qs-ntk-pg button{border-radius:999px;}
+
+/* ---------- Nhập dữ liệu ---------- */
+.wb-scroll > .wb-panel.p-import{gap:10px; padding:24px 42px 16px;}
+.qs-page .p-import .qsi-root{width:100%; max-width:1866px; margin:0 auto;}
+.qs-page .p-import :is(.qsi-btn, .qsi-docf-b, .qsi-gon-btn){border-radius:999px;}
+/* bảng Biểu đồ: nội dung không đẩy rộng quá khung làm cắt mép phải */
+.qs-page .p-import .qsi-sf-b > *{min-width:0; max-width:100%; box-sizing:border-box;}
+.qs-page .p-import .qsi-btn:not(.qsi-blue){border-color:transparent; background:var(--wb-soft);}
+.qs-page .p-import .qsi-btn.qsi-block, .qs-page .p-import .qsi-savebar .qsi-btn.qsi-sm{border-radius:999px; font-weight:500;}
+.qs-page .p-import :is(.qsi-statbar, .qsi-ncc-note, .qsi-dbcard, .qsi-recent){border-radius:20px; box-shadow:none;}
+.qs-page .p-import .qsi-statbar{padding:14px 20px; background:var(--wb-field); border-color:transparent;}
+.qs-page .p-import .qsi-dbcard-h{padding:14px 20px; border-radius:20px 20px 0 0; background:none;}
+.qs-page .p-import .qsi-dbcard-h h3{font-size:15px; font-weight:600;}
+.qs-page .p-import .qsi-dbcard-ic{border-radius:50%;}
+.qs-page .p-import .qsi-dbcard-b{padding:20px;}
+.qs-page .p-import .qsi-dbcard{margin-top:16px;}
+.qs-page .p-import .qsi-field :is(input, select, textarea), .qs-page .p-import .qsi-cb-find input{border-radius:14px;}
+.qs-page .p-import .qsi-field :is(input, textarea)::placeholder{color:var(--wb-mut);}
+.qs-page .p-import .qsi-field :is(input, select, textarea):focus{box-shadow:0 0 0 2px var(--wb-soft);}
+.qs-page .p-import .qsi-field input.qsi-calc{color:var(--wb-ink); font-weight:700;}
+.qs-page .p-import :is(.qsi-upzone, .qsi-fltpop, .qsi-cb-sug-box){border-radius:16px;}
+.qs-page .p-import :is(.qsi-upurl, .qsi-tree-btn){border-radius:14px;}
+.qs-page .p-import :is(.qsi-upic, .qsi-up-paste){color:var(--wb-mut);}
+.qs-page .p-import :is(.qsi-stats, .qsip-s){border-radius:20px;}
+.qs-page .p-import .qsip-h{border-radius:20px 20px 0 0; background:none;}
+.qs-page .p-import .qsi-stats{padding:16px;}
+.qs-page .p-import :is(.qsi-stats-mod, .qsi-stats-chartbox, .qsi-stats-top, .qsi-stats-b, .qsi-pv-wrap, .qsi-pc){border-radius:16px;}
+.qs-page .p-import :is(.qsi-stats-kpi, .qsi-sf-kpi) div{border-radius:14px;}
+.qs-page .p-import :is(.qsi-stats-per .seg, .qsi-tsw){padding:3px; border:0; border-radius:999px;}
+.qs-page .p-import :is(.qsi-stats-per button, .qsi-tsw button, .qsi-stats-zoom, .qsi-recent-tabs button, .qsi-pc-selbar button, .qsip-lk, .qsc-vt-add){border-radius:999px;}
+.qs-page .p-import :is(.qsi-stats-per button.on, .qsi-tsw button.on){background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .p-import :is(.qsi-stats-top > button, .qsi-sf-list > button, .qsi-rk-list button){border-radius:10px;}
+.qs-page .p-import :is(.qsi-stats-range, .qsi-stats-range input, .qsi-stats-flt select, .qsi-hist-who select, .qsc-ss-in){border-radius:12px;}
+.qs-page .p-import .qsc-ss-pop{border-radius:16px;}
+.qs-page .p-import :is(.qsip-i, .qsip-row) :is(input, select, textarea){border-radius:14px;}
+.qs-page .p-import .qsi-recent-tg .ic{border-radius:50%;}
+.qs-page .p-import :is(.qsi-stats-fly, .qsi-recent-fly){border-radius:20px;}
+.qs-page .p-import .qsi-pvtbl th{background:var(--wb-field); border-color:var(--wb-line2); color:var(--wb-mut);}
+
+/* ---------- Hộp thoại, popover, toast ---------- */
+.qs-page .qs-mroot :is(.qsc-dlg, .qsa-dlg, .qspl-pd, .qspl-mp, .qspe-dlg){border-radius:22px;}
+.qs-page .qs-mroot .qsc-pop{border-radius:18px;}
+.qs-page .qs-mroot :is(.qsc-btn, .qsa-btn, .qspe-btn, .qspt-btn, .qsi-btn, .qs-modal-btn), .qs-page .qsc-state .qsc-btn{height:46px; padding:0 20px; border-color:transparent; border-radius:999px; background:var(--wb-soft); font-size:14px;}
+.qs-page .qs-mroot :is(.qsc-btn, .qsa-btn, .qspe-btn, .qspt-btn, .qsi-btn, .qs-modal-btn):hover:not(:disabled), .qs-page .qsc-state .qsc-btn:hover{opacity:.8; filter:none;}
+.qs-page .qs-mroot :is(.qsc-btn.blue, .qsa-btn.blue, .qspe-btn.blue, .qspt-btn.blue, .qsi-btn.qsi-blue, .qs-modal-btn.primary), .qs-page .qsc-state .qsc-btn.blue{background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-mroot .qsc-btn.red{background:#dc2626; color:#fff;}
+.qs-page .qs-mroot :is(.qsc-btn.qspl-xs, .qsa-btn.sm, .qsa-btn.xs, .qs-ntk-knh .qsc-btn){height:38px; padding:0 16px; font-size:13px;}
+.qs-page .qs-mroot :is(.qsc-xn-f, .qs-sup-cd-ft, .qspl-mp-f, .qs-ntk-dfoot){background:var(--surface);}
+.qs-page .qs-mroot .qsc-xn-f{padding:14px 22px 18px;}
+.qs-page .qs-mroot .qsc-xn-h{padding:20px 22px 12px;}
+.qs-page .qs-mroot .qsc-xn-note{padding:0 22px 16px; font-size:13px;}
+.qs-page .qs-mroot .qsc-xn-b{margin:0 22px 16px; border-radius:14px;}
+.qs-page .qs-mroot :is(.qsc-ask-in, .qsa-in){height:48px; padding:0 16px; border-radius:14px;}
+.qs-page .qs-mroot :is(.qs-sup-cd-f, .qs-ntk-fg) :is(input, textarea){border-radius:14px;}
+.qs-page .qs-mroot .qs-sup-cd-f input, .qs-page .qs-mroot .qs-ntk-fg > label input{height:46px; padding:0 16px;}
+.qs-page .qs-mroot :is(.qs-sup-cd-lbox, .qs-ntk-loai button, .qs-ntk-dmain section, .qs-ntk-kne, .qs-ntk-knempty, .qs-ntk-pp, .qspl-pd-imgbox, .qspl-pcb, .qspl-mp-mod){border-radius:16px;}
+.qs-page .qs-mroot .qs-sup-cd-h .ic{border-radius:50%;}
+.qs-page .qs-mroot :is(.qspl-mp-chip, .qspl-mp-gal, .qs-ntk-pp-foot button, .qs-ntk-daadd button, .qs-ntk-chips button.qs-colchip, .qs-ntk-dmain .qs-ntk-chipin, .qspl-multi-q){border-radius:999px;}
+.qs-page .qs-mroot .qs-ntk-chips button.qs-colchip.on{background:var(--wb-ink); color:var(--wb-on);}
+.qs-page .qs-mroot .qspl-mp-row.head{background:var(--wb-field); color:var(--wb-mut); font-weight:600; text-transform:none;}
+.qs-page .qs-mroot .qsc-toast{border-radius:999px; background:#141414;}
+html[data-theme="dark"] .qs-page .qs-mroot .qsc-toast{background:#f2f3f5; color:#141414;}
+.qs-page .qs-mroot .qspl-pd-head h3{font-size:18px; font-weight:600;}
+.qs-page .qs-mroot .qspl-pd-name{font-size:18px;}
+.qs-page .qs-mroot .qspl-pd-price b{font-size:20px;}
+.qs-page .qs-mroot :is(.qspl-duyet, .qspl-mp-duyet){color:var(--wb-wait);}
+.qs-page .wb-panel.p-import .qsi-ghi-duyet{color:var(--wb-wait);}
+.qs-page .qs-mroot :is(.qspl-duyet.on, .qspl-mp-row .cur){color:var(--wb-ok);}
+.qs-page .qs-mroot :is(.qspl-pd-nav, .qspl-pd-count){background:rgba(0,0,0,.65);}
+.qs-page .qs-mroot .qspl-multi-sl input{border-radius:12px;}
+.qs-page .qs-mroot .qspl-pd-thumb{border-radius:12px;}
+.qs-page .qs-mroot :is(.qspl-pd-dl, .qspl-pcb-bo){border-radius:999px;}
+
+/* Bảng của nút Tài khoản (UserMenu.jsx), không bị thu phóng */
+.qs-page .bgn-user-dd{padding:8px; border-radius:16px;}
+.qs-page .bgn-user-dd > button{height:40px; border-radius:10px;}
+
+/* ---------- Đăng nhập ---------- */
+.bgl-gate{--dash-accent:#141414; --dash-accent-tint:#f2f2f2; --wb-on:#fff; --bg:#fff; --surface:#fff; --border:#e6e6e6; --text:#141414; --text-muted:#666; background:#f4f4f4;}
+html[data-theme="dark"] .bgl-gate{--dash-accent:#f2f3f5; --dash-accent-tint:#262b36; --wb-on:#141414; --bg:#12151c; --surface:#1a1e27; --border:#343a48; --text:#e7e9ee; --text-muted:#98a0b3; background:#12151c;}
+.bgl-gate .bgl-card, .bgl-gate .bgl-status{border:1px solid var(--border); border-radius:16px; box-shadow:none;}
+.bgl-gate .bgl-card{width:420px;}
+.bgl-gate .bgl-brand{padding:36px 32px 0; background:none; color:var(--text);}
+.bgl-gate .bgl-brand img{filter:brightness(0);}
+html[data-theme="dark"] .bgl-gate .bgl-brand img{filter:none;}
+.bgl-gate .bgl-tag{color:var(--text-muted); font-size:13px;}
+.bgl-gate .bgl-body{padding:28px 32px 28px;}
+.bgl-gate .bgl-h{font-size:24px; font-weight:600; letter-spacing:-.025em;}
+.bgl-gate .bgl-sub{font-size:14px;}
+.bgl-gate .bgl-msg{border-radius:12px;}
+.bgl-gate .bgl-field input{height:48px; padding:0 44px; border-radius:999px; font-size:14px;}
+.bgl-gate .bgl-ic{left:16px;}
+.bgl-gate .bgl-eye{right:10px; border-radius:50%;}
+.bgl-gate .bgl-btn{height:48px; padding:0 20px; border-radius:999px; color:var(--wb-on); font-size:14px; font-weight:500;}
+.bgl-gate .bgl-btn.sm{height:36px; padding:0 16px; border-radius:999px;}
+
+@media (max-width:760px){
+  .wb-scroll > .wb-panel:has(> .qs-pd:not(.qs-ntk-d)), .wb-scroll > .wb-panel.p-import{padding:20px 21px 53px;}
+  .qs-page .qs-pd > .qs-pd-ten{font-size:24px;}
+  .qs-page .qs-pd.qs-sup-d .qs-pd-title{flex-wrap:wrap;}
+  .qs-page .qs-pd.qs-sup-d .qs-pd-title h1{flex:1 1 60%; font-size:22px; white-space:normal;}
+  .qs-page .qs-pd .qs-pd-kpi{justify-content:flex-start; padding:0;}
+  .qs-page .qs-pd .qs-ntk-ptabs{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;}
+  .qs-page .qs-pd .qs-ntk-ptabs button{flex:none;}
+  .qs-page .qs-pd .qs-sup-tools{flex-wrap:wrap; justify-content:flex-start;}
+  .qs-page .qs-pd .qs-sup-spq{flex:1 1 100%;}
+  .qs-page .qs-pd.qs-sup-d .qs-pd-title .sum{flex:1 1 100%; margin-left:0; white-space:normal;}
+  .qs-page .qs-pd .qs-pd-spv{max-width:100%; overflow-x:auto; scrollbar-width:none;}
+  .qs-page .qs-pd .qs-pd-spv button{flex:none;}
+  .qs-page .qs-pd .qs-pd-spbar{flex-wrap:wrap;}
+  .qs-page .qs-pd .qs-pd-sp{overflow-x:auto;}
+  .qs-page .qs-pd .qs-pd-sprow{min-width:640px;}
+  .qs-page .qs-pd .qs-sup-spli{flex-wrap:wrap;}
+  .qs-page .qs-pd .qs-sup-spli .tx{flex:1 1 50%;}
+  .qs-page .qs-pd .qs-sup-spli .qs-sup-acts{flex:1 1 100%; width:auto;}
+}
+/* Hộp thoại trên màn hẹp: một cột, nút xuống hàng */
+@media (max-width:820px){
+  .qs-page .qs-mroot .qspl-pd .qspl-pdm-grid, .qs-page .qs-mroot .qspl-mp .qspl-mp-body, .qs-page .qs-mroot .qs-ntk-dlg .qs-ntk-dbody{grid-template-columns:minmax(0, 1fr);}
+  .qs-page .qs-mroot .qs-ntk-dlg .qs-ntk-dbody{overflow-y:auto;}
+  .qs-page .qs-mroot .qs-ntk-dlg :is(.qs-ntk-dside, .qs-ntk-dmain){overflow:visible;}
+  .qs-page .qs-mroot .qs-ntk-dlg .qs-ntk-dmain{padding:16px;}
+  .qs-page .qs-mroot .qspl-pdm-right{columns:1;}
+  .qs-page .qs-mroot .qspl-pd-actions{flex-wrap:wrap;}
+  .qs-page .qs-mroot .qspl-mp .qspl-mp-body{grid-template-rows:minmax(0, 2fr) minmax(0, 3fr);}
+  .qs-page .qs-mroot .qspl-mp .qspl-mp-flt{max-height:none; border-right:0;}
+  .qs-page .qs-mroot .qspl-mp-f{flex-wrap:wrap;}
+}

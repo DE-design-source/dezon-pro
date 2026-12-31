@@ -1,0 +1,131 @@
+/* Giao diện website (đen trắng, nút viên): biến màu + khối dùng chung của bốn trang. Nạp sau mọi CSS chép từ QS.
+   Vùng .qs-scroll bị thu nhỏ .75 (QS.css). .wb-page phóng lại 1/.75 nên trong .wb-page: 1px CSS = 1px thật, cỡ chữ = đúng số ghi */
+.qs-page{
+  --wb-ink:#141414; --wb-on:#fff; --wb-soft:#f2f2f2; --wb-field:#f4f4f4; --wb-line:#ececec; --wb-line2:#e6e6e6;
+  --wb-w:1324px; --wb-text2:#333; --wb-mut:#666; --wb-ph:#efefef; --wb-ph-text:#5c5c5c; --wb-ok:#14713a; --wb-wait:#a23b12;
+}
+html:not([data-theme="dark"]) .qs-page{
+  --bg:#fff; --surface:#fff; --surface-alt:#f4f4f4; --border:#e6e6e6; --text:#141414; --text-muted:#666;
+  --primary:#141414; --primary-tint:#f2f2f2; --blue:#141414;
+  --dash-accent:#141414; --dash-accent-tint:#f2f2f2; --dash-accent-border:#bdbdbd; --dash-navy:#141414; --dash-navy-2:#141414; --dash-soft:#fafafa;
+  --dash-bar:#141414; --dash-bar-2:#8a8a8a; --dash-chip-bg:#141414; --dash-chip-bd:#141414;
+}
+/* khung rộng dần theo màn hình, hai bên không trống nhiều */
+@media (min-width:1650px){ .qs-page{--wb-w:1490px;} }
+@media (min-width:1850px){ .qs-page{--wb-w:1660px;} }
+@media (min-width:2150px){ .qs-page{--wb-w:1980px;} }
+html[data-theme="dark"] .qs-page{
+  --wb-ink:#f2f3f5; --wb-on:#141414; --wb-soft:#262b36; --wb-field:#20242f; --wb-line:#2b303c; --wb-line2:#343a48;
+  --wb-text2:#d5d8df; --wb-mut:#98a0b3; --wb-ph:#20242f; --wb-ph-text:#98a0b3; --wb-ok:#4fc585; --wb-wait:#e79a6f;
+}
+
+/* Giao diện tối: màu nhấn của class QS còn dùng trong trang danh sách thành trắng thay cho xanh dương (trang chi tiết: detail.css) */
+html[data-theme="dark"] .qs-page .wb-page{
+  --primary:#f2f3f5; --primary-tint:#262b36; --blue:#f2f3f5;
+  --dash-accent:#f2f3f5; --dash-accent-tint:#262b36; --dash-accent-border:#4a5162; --dash-navy:#3a4150; --dash-navy-2:#2b303c; --dash-soft:#1e222c;
+  --dash-bar:#d5d8df; --dash-bar-2:#98a0b3; --dash-chip-bg:#3a4150; --dash-chip-bd:#4a5162;
+}
+html[data-theme="dark"] .qs-page .wb-page :is(.qsc-btn.blue, .qsc-ss-in .cnt, .qsc-ss-foot button.ok, .qsc-ss-list button.on .bx,
+  .qspl-fbadge, .qspl-pgn.on, .qspl-bb-count b, .qspl-bb-b.primary, .qspl-ghost .badge, .qspl-pc-view, .qspl-pc-add, .qspl-qslot.on,
+  .qs-bd-pop-chip.on .qs-fc-tick, .qs-bd-pop-chip em, .qs-bd-strip-btn.qs-colchip-act.on, .qs-bd-strip-btn.qs-colchip-save:not(.alt),
+  .qs-bdc-badge, .qs-bdc-chk.on .bx, .qs-bdc-fnn, .qs-bdc-tag b:hover, .qs-bdc-ccr-add, .qs-bdc-ghost-add){color:var(--wb-on);}
+
+/* Lề của vùng cuộn chuyển vào từng trang: trang danh sách (.wb-page) tràn hết khung, trang chi tiết giữ lề cũ */
+.qs-page .qs-scroll.wb-scroll{padding:0;}
+.wb-scroll > .wb-panel{display:flex; flex-direction:column; padding:8px 10px 10px;}
+.wb-scroll > .wb-panel:has(> :is(.wb-page, .qs-ntk)){padding:0;}
+/* Trang đã mở nhưng đang ẩn: giữ nguyên bản đã dựng (content-visibility), không dùng display:none vì lúc hiện lại trình duyệt
+   phải dàn trang từ đầu và chạy lại hiệu ứng hiện của từng thẻ. Trình duyệt cũ chưa hỗ trợ thì ẩn như thường */
+.wb-scroll{position:relative;}
+.wb-scroll > .wb-panel.wb-panel.an.an.an{position:absolute; top:0; left:0; right:0; height:0; min-height:0; padding-top:0; padding-bottom:0; overflow:hidden; content-visibility:hidden; animation:none;}
+@supports not (content-visibility:hidden){ .wb-scroll > .wb-panel.an{display:none;} }
+/* Trang danh sách (cả bốn trang): đầu trang trắng, phần thẻ trên nền xám, nội dung rộng tối đa --wb-w */
+.wb-scroll > .wb-panel:has(> :is(.wb-page, .qs-ntk)){flex:1 0 auto; box-sizing:border-box; min-height:100%; background:var(--bg);}
+html:not([data-theme="dark"]) .wb-scroll > .wb-panel:has(> :is(.wb-page, .qs-ntk)){--bg:#f3f4f7; --surface-alt:#edeff4;}
+
+/* ---------- Thanh đầu trang (SitePage.jsx), không bị thu phóng ---------- */
+.wb-top{flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 24px; padding:12px 32px; border-bottom:1px solid var(--wb-line); background:var(--surface);}
+.wb-logo{font-size:20px; font-weight:700; letter-spacing:-.03em; color:var(--wb-ink); text-decoration:none;}
+.wb-nav{display:flex; flex-wrap:wrap; gap:4px;}
+.wb-nav a{display:flex; align-items:center; gap:8px; height:40px; padding:0 8px 0 16px; border-radius:999px; font-size:14px; font-weight:500; color:var(--wb-text2); text-decoration:none; white-space:nowrap;}
+.wb-nav a:hover{background:var(--wb-field);}
+.wb-nav a.on{background:var(--wb-ink); color:var(--wb-on);}
+.wb-nav a span{min-width:32px; padding:3px 9px; border-radius:999px; font-size:13px; line-height:1.3; font-weight:600; text-align:center; background:var(--wb-soft); color:var(--wb-ink);}
+.wb-nav a.on span{background:var(--wb-on); color:var(--wb-ink);}
+.wb-top-r{display:flex; align-items:center; gap:8px;}
+
+/* ---------- Khối dùng chung trong trang ---------- */
+.wb-page{zoom:calc(1 / var(--qs-zoom, .75)); --fs:var(--fs-user, 1); flex:1 0 auto; width:100%; min-width:0; background:var(--bg); color:var(--text); font-size:14px; line-height:1.5;}
+.wb-head{padding:36px max(20px, calc((100% - var(--wb-w)) / 2)) 24px; display:flex; flex-direction:column; gap:12px; background:var(--surface);}
+.wb-main{box-sizing:border-box; max-width:calc(var(--wb-w) + 40px); margin:0 auto; padding:32px 20px 64px; display:flex; flex-direction:column; gap:16px;}
+.wb-row{display:flex; flex-wrap:wrap; align-items:center; gap:8px;}
+.wb-title{position:relative; display:flex; flex-direction:column; align-items:center; gap:14px; margin-bottom:10px;}
+.wb-title h1{margin:0; font-size:32px; line-height:1.2; font-weight:600; letter-spacing:-.02em; text-align:center;}
+/* màn rộng: nút thêm nằm góc phải, ngang tiêu đề */
+@media (min-width:1100px){ .wb-title > .wb-btn{position:absolute; right:0; top:50%; transform:translateY(-50%);} }
+/* nút viên: mặc định xám, .ink = đen (nút chính / đang bật) */
+.wb-btn{height:36px; padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; border:0; border-radius:999px; background:var(--wb-soft); color:var(--wb-ink); font-size:14px; font-weight:500; white-space:nowrap; cursor:pointer;}
+.wb-btn:hover{opacity:.8;}
+.wb-btn.ink, .wb-btn.on{background:var(--wb-ink); color:var(--wb-on);}
+.wb-btn.h44{height:44px;}
+.wb-btn.ic{width:36px; padding:0;}
+.wb-btn:disabled{opacity:.45; cursor:not-allowed;}
+/* dải chọn */
+.wb-seg{display:flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:999px; background:var(--wb-field);}
+.wb-seg button{height:36px; padding:0 14px; display:inline-flex; align-items:center; gap:6px; border:0; border-radius:999px; background:transparent; color:var(--wb-ink); font-size:14px; font-weight:500; white-space:nowrap; cursor:pointer;}
+.wb-seg button.on{background:var(--wb-ink); color:var(--wb-on);}
+.wb-seg button:disabled{opacity:.45; cursor:not-allowed;}
+/* ô tìm */
+.wb-search{flex:1; min-width:260px; height:44px; display:flex; align-items:center; gap:10px; padding:0 24px; border-radius:999px; background:var(--wb-field); color:var(--wb-mut);}
+.wb-search input{flex:1; min-width:0; height:100%; padding:0; border:0; outline:none; background:transparent; color:var(--wb-ink); font-size:14px;}
+.wb-search input::placeholder{color:var(--wb-mut);}
+.wb-search button{display:inline-flex; padding:4px; border:0; background:none; color:var(--wb-mut); cursor:pointer;}
+.wb-search:focus-within{box-shadow:0 0 0 2px var(--wb-ink);}
+/* nút lọc, kiểu xem ở đầu trang: ô viền bo 6 giữa trang; ô tìm hết bề ngang, nền xám (giống trang Đơn vị thiết kế) */
+.wb-head .wb-row{justify-content:center; gap:4px;}
+.wb-head .wb-seg{justify-content:center; padding:0; border-radius:0; background:none;}
+.wb-head :is(.wb-seg > button, .wb-row > .wb-btn, .wb-row > div > .wb-btn){height:36px; padding:0 14px; border:1px solid var(--wb-line2); border-radius:6px; background:var(--surface); color:var(--wb-ink); font-size:14px; font-weight:500;}
+.wb-head :is(.wb-seg > button, .wb-row > .wb-btn, .wb-row > div > .wb-btn):hover{opacity:1; background:var(--surface-alt);}
+.wb-head :is(.wb-seg > button, .wb-row > .wb-btn, .wb-row > div > .wb-btn):is(.on, .ink){border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
+.wb-head .wb-row > .wb-btn.ic{padding:0;}
+.wb-head > .wb-search{flex:none; min-width:0; margin-top:10px; padding:0 20px; gap:12px; border:1px solid var(--wb-line2); background:var(--bg);}
+.wb-search > svg{flex:none; color:var(--wb-ink);}
+/* phân trang (WbPager.jsx) */
+.wb-pager{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding-top:24px;}
+.wb-pager .wb-btn{min-width:36px; padding:0 8px; border:1px solid var(--wb-line2); background:var(--surface);}
+.wb-pager .wb-btn.ink{border-color:var(--wb-ink); background:var(--wb-ink);}
+.wb-pager .gap{align-self:center; min-width:20px; text-align:center; color:var(--wb-mut);}
+/* ô ảnh giữ chỗ khi chưa có ảnh */
+.wb-ph{display:flex; align-items:center; justify-content:center; background:var(--wb-ph); color:var(--wb-ph-text); font-size:12px; text-align:center; overflow:hidden;}
+.wb-ph img{width:100%; height:100%; object-fit:cover; display:block;}
+.wb-ph.contain img{object-fit:contain;}
+.wb-empty{padding:48px 16px; text-align:center; color:var(--wb-mut); font-size:14px;}
+:is(.wb-page, .wb-top) :is(button, a, [role="button"]):focus-visible{outline:2px solid var(--wb-ink); outline-offset:2px;}
+
+@media (max-width:760px){
+  .wb-top{padding:10px 16px;}
+  .wb-nav{order:9; flex:1 0 100%; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;}
+  .wb-nav a{flex:none; height:36px; padding:0 6px 0 12px;}
+  .wb-head{padding:28px 16px 20px;}
+  .wb-main{padding:20px 16px 40px;}
+  .wb-title h1{font-size:26px;}
+  .wb-search{min-width:0; padding:0 16px;}
+}
+
+/* ---------- Chuyển động ---------- */
+:is(.wb-page, .wb-top, .qs-ntk-top, .qs-pd) :is(button, .wb-nav a, .wb-nav a span){transition:background-color .22s ease, border-color .22s ease, color .22s ease, opacity .22s ease, transform .15s ease;}
+.wb-nav a, .wb-nav a span{transition:background-color .22s ease, color .22s ease, transform .15s ease;}
+:is(.wb-btn, .wb-seg button, .wb-nav a):active{transform:scale(.97);}
+/* khối đen trượt sang nút vừa chọn (ui/truotNut.js) */
+.qs-page [data-truot][data-truot]{position:relative; z-index:1; isolation:isolate; border-color:transparent; background:none; transition:color .22s ease;}
+[data-truot]::before{content:""; position:absolute; z-index:-1; left:-1px; top:-1px; box-sizing:border-box; border-radius:inherit; background:var(--wb-ink); transform-origin:0 0;}
+.wb-nav [data-truot]::before{left:0; top:0;}
+/* đổi trang thì hiện dần; thẻ mới của danh sách nhấc nhẹ lên. Không giữ transform sau khi xong để bảng thả xuống, ảnh lớn không lệch chỗ */
+.wb-scroll > .wb-panel{animation:wb-hien .2s ease-out;}
+.wb-main :is(article, tbody tr){animation:wb-len .35s cubic-bezier(.2, .8, .2, 1) backwards;}
+@keyframes wb-hien{ from{opacity:0;} }
+@keyframes wb-len{ from{opacity:0; transform:translateY(10px);} }
+@media (prefers-reduced-motion:reduce){
+  .wb-scroll > .wb-panel, .wb-main :is(article, tbody tr){animation:none;}
+  :is(.wb-page, .wb-top, .qs-ntk-top, .qs-pd) :is(button, a, span){transition:none;}
+}

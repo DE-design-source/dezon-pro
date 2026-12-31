@@ -1,0 +1,119 @@
+/* Danh sách SP · Phần thô (components/products/pt). Khung bảng / thanh công cụ / phân trang / thanh chọn nhiều dùng lớp qspl-* của
+   products/list/list.css; ở đây chỉ port phần riêng của bảng công tác và popup Thông tin công tác
+   (PUB/index.html:3638-3727 .ptl-* / .ptrow / .pd.ptdetail, 3844-3846 .spduyet.mau / .pd-grp, 4233-4320 .sp-modal.ptdetail / .pt-hero).
+   Mọi lớp có tiền tố qsppt-, màu lấy từ biến của .qs-page nên đổi theo giao diện sáng / tối. */
+.qsppt-flex{flex:1;}
+
+/* ---------- Bảng công tác ---------- */
+.qsppt-row td{vertical-align:middle;}
+.qsppt-row.da td{background:color-mix(in srgb, var(--success-tint) 45%, var(--surface));}
+.qsppt-row.da:hover td{background:var(--dash-soft);}
+.qsppt-row.selrow td{background:var(--dash-accent-tint);}
+.qsppt-table td.sp-name .qsppt-code{white-space:normal; font-size:10.5px; line-height:1.5;}
+.qsppt-da{display:inline-block; margin-left:8px; padding:1px 6px; border-radius:999px; border:1px solid color-mix(in srgb, var(--success) 30%, transparent); background:var(--success-tint); color:var(--success); font-size:10px; font-weight:600; white-space:nowrap; vertical-align:1px;}
+.qspl-table.qsppt-table td.sp-name b{display:inline;}
+.qsppt-sua{margin-left:6px; padding:0 5px; border-radius:999px; border:1px solid color-mix(in srgb, var(--finance) 30%, transparent); background:var(--finance-tint); color:var(--finance); font-size:9.5px; font-weight:600; text-transform:none; letter-spacing:0;}
+.qsppt-tag{display:inline-block; max-width:100%; padding:2px 8px; border-radius:999px; border:1px solid var(--dash-accent-border); background:var(--dash-accent-tint); color:var(--dash-accent); font-size:10.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; vertical-align:middle;}
+.qsppt-tag.kt_sobo{background:var(--finance-tint); color:var(--finance); border-color:color-mix(in srgb, var(--finance) 25%, transparent);}
+.qsppt-tag.dt_nhancong, .qsppt-tag.dt_vattu{background:var(--success-tint); color:var(--success); border-color:color-mix(in srgb, var(--success) 25%, transparent);}
+.qsppt-nhom{display:block; font-size:11.5px; color:var(--text-muted); line-height:1.5; white-space:normal; cursor:pointer;}
+.qsppt-nhom:hover{color:var(--dash-accent); text-decoration:underline;}
+.qsppt-gc{display:block; font-size:11.5px; color:var(--text-muted); line-height:1.5; white-space:normal;}
+.qsppt-table td.num{font-variant-numeric:tabular-nums;}
+/* Cột giá vốn (Giá cost · CK nhà thầu · Giá đại lý) màu cam như Bóc tách; lợi nhuận: lãi --dash-profit, lỗ --danger */
+.qsppt-table td.qsppt-von{color:#C2410C;}
+html[data-theme="dark"] .qsppt-table td.qsppt-von{color:#FB923C;}
+.qsppt-table td.qsppt-von.sp-price{font-style:italic; font-weight:700;}
+.qsppt-lai{color:var(--dash-profit); font-weight:600;}
+.qsppt-lo{color:var(--danger); font-weight:600;}
+.qsppt-txt{display:block; white-space:normal; word-break:break-word; line-height:1.5;}
+.qsppt-mota{display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; font-size:11.5px; line-height:1.5; color:var(--text);}
+.qsppt-clamp{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line;}
+.qspl-duyet.qsppt-mau{background:var(--surface-alt); color:var(--text-muted);}
+.qsc-btn.qspl-xs.qsppt-sua{margin:0; height:26px; padding:0 9px; font-size:12px; border-color:color-mix(in srgb, var(--finance) 35%, transparent);}
+.qsppt-ctnote{display:flex; align-items:center; gap:10px; padding:6px 14px;}
+.qsppt-fsel{width:100%;}
+/* Bộ lọc công tác: ô Dòng sản phẩm dưới dải Loại báo giá; dạng Danh sách: ô thông số rộng hơn để "Loại báo giá" không bị cắt */
+.qsppt-fnhom{margin:4px 2px 12px;}
+/* thẻ công tác giữ bố cục riêng (ảnh gọn, giá trái, nút phải), không theo thẻ sản phẩm kiểu mới của list.css.
+   list.css nạp SAU file này (styles.js): chỗ trùng độ ưu tiên phải ghép thêm .qspl-cards mới thắng */
+.qspl-cards.qsppt-cards.grid{grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px;}
+.qsppt-cards .qspl-pc-img{aspect-ratio:auto; background:var(--surface-alt); padding:12px;}
+.qsppt-cards .qspl-pc-img .qsc-thumb img{object-fit:contain;}
+.qsppt-cards .qspl-pc-fav{position:absolute; top:6px; right:6px;}
+.qsppt-cards .qspl-pc-name{font-size:13.5px; font-weight:600;}
+.qsppt-cards .qspl-pc-price{flex-flow:column nowrap; align-items:normal; gap:normal; margin-top:0;}
+.qsppt-cards.list .qspl-pc-price{align-items:flex-end;}
+.qspl-cards.qsppt-cards.list .qspl-pc-img{width:128px; aspect-ratio:auto; justify-content:center; padding:10px;}
+.qspl-cards.qsppt-cards.list .qspl-pc-specs{grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));}
+.qsppt-cards .qspl-pc-foot{flex-direction:row; align-items:center; justify-content:space-between; padding:8px 12px 12px;}
+.qspl-cards.qsppt-cards.list .qspl-pc-foot{align-items:flex-end; width:auto;}
+@media (min-width:640.02px){ .qspl-cards.qsppt-cards.list .qspl-pc-foot{min-width:170px;} }
+@media (max-width:640px){ .qspl-cards.qsppt-cards.list .qspl-pc-img{width:96px;} }
+.qsppt-cards .qspl-pc-acts{flex-direction:row; align-items:center; gap:2px; flex:none;}
+.qspl-pc-add{height:30px; padding:0 10px; border:none; border-radius:8px; background:var(--dash-accent); color:#fff; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;}
+.qspl-pc-add:hover{filter:brightness(1.08);}
+
+/* ---------- Popup Thông tin công tác ---------- */
+.qsppt-pd-loai{font-size:11px; font-weight:600; color:var(--text-muted); background:var(--surface-alt); border-radius:999px; padding:3px 10px;}
+.qspl-pd.qsppt-detail{width:min(1280px, calc(92vw / var(--qs-vz, .75)));}
+.qspl-pdm-grid.qsppt-pdm-grid{grid-template-columns:minmax(0,380px) minmax(0,1fr);}
+.qspl-pdm-right.qsppt-pdm-right{columns:auto; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:0 32px; align-items:start;}
+.qsppt-col{min-width:0;}
+.qsppt-col > .qspl-pd-block{margin-bottom:0;}
+.qsppt-col > .qspl-pd-block + .qspl-pd-block{margin-top:20px;}
+.qsppt-col > .qspl-pd-block:first-child > .qsppt-sec{margin-top:0;}
+.qsppt-detail .qspl-pd-imgbox{height:280px;}
+.qsppt-pcode{display:flex; align-items:flex-start; gap:8px; font-size:11.5px; line-height:1.5; color:var(--text-muted);}
+.qsppt-pcode b{flex:none; padding:1px 8px; border-radius:99px; background:var(--dash-accent-tint); color:var(--dash-accent); font-size:11px; font-weight:600; font-variant-numeric:tabular-nums;}
+.qsppt-detail .qspl-pd-gal + .qsppt-pcode{margin-top:12px;}
+.qspl-pd-name.qsppt-pname{margin-top:8px; font-size:16px; font-weight:700; line-height:1.4;}
+.qsppt-hero{margin:14px 0 4px; padding:14px 16px; border-radius:12px; border:1px solid var(--dash-accent-border); background:linear-gradient(150deg, var(--dash-soft) 0%, var(--dash-accent-tint) 100%);}
+.qsppt-hero-t{font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--text-muted);}
+.qsppt-hero-v{margin-top:4px; font-size:26px; font-weight:600; color:var(--dash-navy); line-height:1.05; font-variant-numeric:tabular-nums;}
+html[data-theme="dark"] .qsppt-hero-v{color:var(--text);}
+.qsppt-hero-v i{margin-left:5px; font-style:normal; font-size:12px; font-weight:500; color:var(--text-muted); letter-spacing:0;}
+.qsppt-hero-r{display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:12px; padding-top:11px; border-top:1px solid var(--dash-accent-border);}
+.qsppt-hero-r span{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.qsppt-hero-r em{font-style:normal; font-size:10px; color:var(--text-muted); font-weight:500;}
+.qsppt-hero-r b{font-size:12.5px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums;}
+.qsppt-hero-r b.ok{color:var(--success);}
+.qsppt-hero-r b.neg{color:var(--danger);}
+.qsppt-foot2{display:flex; gap:8px; margin-top:12px;}
+.qsppt-fbtn{flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); font-size:12px; font-weight:500; text-decoration:none;}
+.qsppt-fbtn:hover{border-color:var(--dash-accent); color:var(--dash-accent); background:var(--dash-accent-tint);}
+.qspl-pd-sec.qsppt-sec{display:flex; align-items:center; gap:7px; margin-top:18px;}
+.qspl-pd-sec.qsppt-sec::before{content:''; flex:none; width:3px; height:11px; border-radius:2px; background:var(--dash-accent);}
+.qsppt-spec{display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12.5px;}
+.qsppt-spec .k{color:var(--text-muted); font-weight:500;}
+.qsppt-spec .v{color:var(--text); font-weight:600; text-align:right;}
+.qsppt-spec .v.von{color:#C2410C;}
+html[data-theme="dark"] .qsppt-spec .v.von{color:#FB923C;}
+.qsppt-spec .v.ok{color:var(--dash-profit);}
+.qsppt-spec .v.neg{color:var(--danger);}
+.qsppt-spec .v{font-variant-numeric:tabular-nums;}
+.qsppt-spec.stack{display:block;}
+.qsppt-spec.stack .k{display:block; margin-bottom:3px; font-size:11px; line-height:1.5;}
+.qsppt-spec.stack .v{display:block; max-width:100%; text-align:left; line-height:1.5; white-space:normal;}
+.qsppt-grp{margin:12px 0 4px; font-size:11.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; color:var(--text-muted);}
+.qsppt-grp:first-child{margin-top:2px;}
+.qsppt-notes{display:flex; flex-direction:column; gap:7px; margin-top:9px;}
+.qsppt-note{padding:8px 12px; border-left:3px solid var(--dash-accent); border-radius:0 8px 8px 0; background:var(--dash-soft); color:var(--text); font-size:12.5px; line-height:1.5;}
+.qsppt-goc{margin-top:7px; font-size:11px; line-height:1.5; color:var(--text-muted); font-style:italic;}
+.qsppt-mota-l{margin-top:9px; font-size:12px; line-height:1.6; color:var(--text); white-space:pre-line;}
+.qsppt-uls{list-style:none; margin:9px 0 0; padding:0; display:flex; flex-direction:column; gap:7px;}
+.qsppt-uls li{position:relative; padding-left:15px; font-size:12px; line-height:1.5; color:var(--text);}
+.qsppt-uls li::before{content:''; position:absolute; left:3px; top:6px; width:5px; height:5px; border-radius:50%; background:var(--dash-accent); opacity:.55;}
+.qsppt-thieu{display:flex; align-items:center; gap:8px; margin-top:12px; padding:8px 12px; border:1px dashed var(--border); border-radius:10px; font-size:11.5px; line-height:1.5; color:var(--text-muted);}
+.qsppt-thieu svg{flex:none; opacity:.7;}
+.qsppt-inf-form{padding:2px 0 4px;}
+.qsppt-inf-f{margin:10px 0;}
+.qsppt-inf-f label{display:block; margin-bottom:4px; font-size:11.5px; font-weight:600; color:var(--text-muted);}
+.qsppt-inf-f textarea{width:100%; box-sizing:border-box; padding:7px 9px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; resize:vertical;}
+.qsppt-inf-f textarea:focus{outline:none; border-color:var(--dash-accent); box-shadow:0 0 0 2px var(--dash-accent-tint);}
+.qsppt-inf-h{display:block; margin-top:4px; font-size:11px; line-height:1.5; color:var(--text-muted); font-style:normal;}
+.qsppt-inf-act{display:flex; gap:8px; justify-content:flex-end; margin-top:12px;}
+@media (max-width:1000px){
+  .qspl-pdm-grid.qsppt-pdm-grid{grid-template-columns:1fr;}
+  .qspl-pdm-right.qsppt-pdm-right{grid-template-columns:minmax(0,1fr); gap:16px 0;}
+}

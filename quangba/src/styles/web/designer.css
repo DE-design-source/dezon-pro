@@ -1,0 +1,31 @@
+/* Giao diện website: danh sách Đơn vị thiết kế (DesignerPage.jsx), bố cục ở dezon/.../designer/designer.css. Vùng này bị thu .75 x --ntk-z,
+   nên số ở đây = px thật / .75, chia --ntk-z; các cỡ khớp .wb-head / .wb-main của ba trang kia (base.css). Nền xám: base.css */
+.qs-page .qs-ntk{--khung:calc(var(--wb-w) / .75 / var(--ntk-z)); gap:calc(35px / var(--ntk-z)); padding-bottom:calc(64px / var(--ntk-z));}
+.qs-page .qs-ntk-top{margin:0; padding:calc(48px / var(--ntk-z)) calc(27px / var(--ntk-z)) calc(32px / var(--ntk-z));}
+.qs-page .qs-ntk-top h1{font-size:calc(32px / var(--ntk-z)); letter-spacing:-.02em;}
+.qs-page .qs-ntk-top > :is(.qs-ntk-seg, .qs-ntk-kvbox, .qs-ntk-q){margin-top:calc(29px / var(--ntk-z));}
+.qs-page .qs-ntk-top > .qs-ntk-kvbox{margin-top:calc(16px / var(--ntk-z));}
+.qs-page .qs-ntk-top :is(.qs-ntk-seg, .qs-ntk-kvbox){gap:calc(5.4px / var(--ntk-z));}
+.qs-page .qs-ntk-q{height:calc(58.7px / var(--ntk-z)); padding:0 calc(27px / var(--ntk-z)); gap:calc(16px / var(--ntk-z));}
+.qs-page .qs-ntk-q input{font-size:calc(14px / var(--ntk-z));}
+.qs-page .qs-ntk-q > svg{width:calc(21.4px / var(--ntk-z)); height:calc(21.4px / var(--ntk-z));}
+.qs-page .qs-ntk-grid{gap:calc(21.4px / var(--ntk-z)); max-width:calc(var(--khung) + 54px / var(--ntk-z)); padding:calc(8px / var(--ntk-z)) calc(27px / var(--ntk-z)) 0;}
+/* thẻ: tên 16, chữ còn lại 14 */
+.qs-page .qs-ntk-card{border-radius:calc(16px / var(--ntk-z)); border-color:var(--wb-line);}
+.qs-page .qs-ntk-card .nm{font-size:calc(16px / var(--ntk-z));}
+.qs-page .qs-ntk-card :is(.kv, .ct, .go){font-size:calc(14px / var(--ntk-z));}
+.qs-page .qs-ntk-card .go{font-weight:500;}
+/* số trang: như .wb-pager */
+.qs-page .qs-ntk .qs-ntk-pg{gap:calc(10.7px / var(--ntk-z));}
+.qs-page .qs-ntk .qs-ntk-pg button{min-width:calc(48px / var(--ntk-z)); width:auto; height:calc(48px / var(--ntk-z)); border:1px solid var(--wb-line2); border-radius:999px; background:var(--surface); color:var(--wb-ink); font-size:calc(14px / var(--ntk-z)); font-weight:500;}
+.qs-page .qs-ntk .qs-ntk-pg button.on{border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
+@media (max-width:760px){
+  .qs-page .qs-ntk{gap:27px;}
+  .qs-page .qs-ntk-top{padding:37px 21.3px 27px;}
+  .qs-page .qs-ntk-top h1{font-size:26px;}
+  .qs-page .qs-ntk-grid{padding:0 21.3px;}
+}
+/* Nút loại, nút khu vực: chữ và số cùng cỡ với thanh đầu trang (14 / 500, số 13 / 600), cao 36. Chia --ntk-z để không bị thu theo bề rộng màn hình; 48 x .75 = 36 */
+.qs-page .qs-ntk-top .qs-ntk-seg button{height:calc(48px / var(--ntk-z)); padding:0 calc(18.7px / var(--ntk-z)); border-color:var(--wb-line2); border-radius:calc(8px / var(--ntk-z)); font-size:calc(14px / var(--ntk-z)); font-weight:500;}
+.qs-page .qs-ntk-top .qs-ntk-kv small{margin-left:calc(8px / var(--ntk-z)); font-size:calc(13px / var(--ntk-z)); font-weight:600;}
+.qs-page .qs-ntk-top .qs-ntk-kvan{font-size:calc(14px / var(--ntk-z));}

@@ -1,0 +1,9 @@
+/* Nút tài khoản + bảng Đăng xuất (ui/UserMenu.jsx) */
+.bgn-user{position:relative; flex:none;}
+.bgn-user button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:1px;}
+.bgn-user-dd{position:absolute; top:calc(100% + 8px); right:0; z-index:60; min-width:240px; max-width:320px; padding:6px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 14px 40px rgba(15,23,42,.14);}
+.bgn-user-dd .who{padding:8px 10px 10px; margin-bottom:6px; border-bottom:1px solid var(--border);}
+.bgn-user-dd b{display:block; font-size:13px; font-weight:700; color:var(--text); overflow-wrap:anywhere;}
+.bgn-user-dd small{display:block; margin-top:2px; font-size:11.5px; color:var(--text-muted);}
+.bgn-user-dd > button{width:100%; height:34px; display:flex; align-items:center; gap:8px; padding:0 10px; border:none; border-radius:8px; background:none; color:var(--danger); font-size:13px; font-weight:500; cursor:pointer;}
+.bgn-user-dd > button:hover{background:var(--danger-tint);}

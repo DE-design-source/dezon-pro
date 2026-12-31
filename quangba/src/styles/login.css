@@ -1,0 +1,64 @@
+/* Màn đăng nhập (LoginPage.jsx) và thẻ trạng thái của cổng vào (App.jsx). Hình dáng theo AppGate.css của Dezon Pro.
+   Hai màn này nằm ngoài .qs-page nên khai lại biến --dash-* đúng giá trị trong QS.css. */
+.bgl-gate {
+  --dash-accent: #13406E; --dash-accent-tint: #E8EEF5; --dash-navy: #0B2545; --dash-navy-2: #13406E;
+  position: fixed; inset: 0; overflow: auto; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+  background: radial-gradient(circle at 20% 10%, var(--dash-navy-2), var(--dash-navy) 60%);
+  color: var(--text);
+}
+html[data-theme="dark"] .bgl-gate { --dash-accent: #0088FF; --dash-accent-tint: #0B2238; }
+.bgl-gate.plain { background: var(--bg); }
+
+.bgl-card {
+  width: 380px; max-width: 100%; margin: auto; overflow: hidden;
+  background: var(--surface); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+}
+.bgl-brand { padding: 28px 30px 22px; text-align: center; color: #fff; background: linear-gradient(90deg, var(--dash-navy), var(--dash-navy-2)); }
+.bgl-brand img { display: block; height: 34px; max-width: 80%; margin: 0 auto; }
+.bgl-tag { margin-top: 10px; font-size: 12px; color: #cfe0f3; }
+.bgl-body { padding: 24px 30px 26px; display: flex; flex-direction: column; }
+.bgl-h { margin: 0; font-size: 20px; font-weight: 700; }
+.bgl-sub { margin: 2px 0 16px; font-size: 12.5px; color: var(--text-muted); }
+.bgl-msg {
+  margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--danger); border-radius: 8px;
+  background: var(--danger-tint); color: var(--danger); font-size: 12.5px; overflow-wrap: anywhere;
+}
+.bgl-field { position: relative; margin-bottom: 12px; }
+.bgl-ic { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.bgl-field input {
+  width: 100%; box-sizing: border-box; padding: 12px 40px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 15px;
+}
+.bgl-field input:focus { outline: none; border-color: var(--dash-accent); box-shadow: 0 0 0 3px var(--dash-accent-tint); }
+.bgl-eye {
+  position: absolute; right: 8px; top: 50%; width: 30px; height: 30px; transform: translateY(-50%); padding: 0;
+  display: flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: transparent;
+  color: var(--text-muted); cursor: pointer;
+}
+.bgl-eye svg { width: 18px; height: 18px; }
+.bgl-eye:hover, .bgl-eye.on { color: var(--dash-accent); }
+.bgl-btn {
+  width: 100%; margin-top: 8px; padding: 12px; border: none; border-radius: 10px;
+  background: var(--dash-accent); color: #fff; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+}
+.bgl-btn.sm { width: auto; align-self: flex-start; margin-top: 0; padding: 8px 14px; border-radius: 8px; font-size: 13px; }
+.bgl-btn:hover { filter: brightness(1.08); }
+.bgl-btn:disabled { opacity: .55; cursor: default; filter: none; }
+.bgl-btn:focus-visible, .bgl-eye:focus-visible { outline: 2px solid var(--dash-accent); outline-offset: 2px; }
+.bgl-foot { margin-top: 16px; text-align: center; font-size: 11px; color: var(--text-muted); }
+
+.bgl-status {
+  width: 380px; max-width: 100%; box-sizing: border-box; margin: auto; padding: 24px;
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 14px 40px rgba(15, 23, 42, .14);
+}
+.bgl-status-t { font-size: 16px; font-weight: 700; }
+.bgl-status-x { font-size: 13px; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
+.bgl-late .bgl-status { animation: bgl-late .15s .6s both; }
+@keyframes bgl-late { from { opacity: 0; } }
+
+@media (max-width: 480px) {
+  .bgl-brand { padding: 22px 20px 18px; }
+  .bgl-body { padding: 20px 18px 22px; }
+}

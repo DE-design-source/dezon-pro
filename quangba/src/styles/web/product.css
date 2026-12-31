@@ -1,0 +1,165 @@
+/* Giao diện website: trang Sản phẩm (class mới tiền tố wb-sp-). Phần bảng, panel dự án, bộ lọc vẫn dùng class qspl- của
+   products/list/list.css, ở đây chỉ đổi cho khớp website; vùng .wb-page không bị thu nhỏ nên kích thước ghi đúng px thật */
+
+/* ---------- Đầu trang ---------- */
+.wb-sp-r2{display:flex; flex-wrap:wrap; justify-content:center; gap:12px;}
+.wb-caret{flex:none; box-sizing:border-box; width:6px; height:6px; margin:-3px 2px 0 3px; border:solid currentColor; border-width:0 1.3px 1.3px 0; transform:rotate(45deg);}
+.wb-sp .wb-sp-cat{max-width:320px;}
+.wb-sp-cat > span{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.wb-sp-tag{display:inline-flex; align-items:center; gap:4px; height:32px; padding:0 6px 0 14px; border-radius:999px; background:var(--wb-soft); color:var(--wb-mut); font-size:13px; white-space:nowrap;}
+.wb-sp-tag b{font-weight:600; color:var(--wb-ink);}
+.wb-sp-tag button{display:inline-flex; padding:5px; border:0; border-radius:50%; background:none; color:var(--wb-mut); cursor:pointer;}
+.wb-sp-tag button:hover{color:var(--wb-ink);}
+.wb-sp-link{padding:4px 8px; border:0; background:none; color:var(--wb-ink); font-size:13px; font-weight:600; text-decoration:underline; cursor:pointer;}
+
+/* ---------- Thân trang: lưới 4 thẻ một hàng; bảng hoặc có cột bên thì nới rộng ---------- */
+.wb-sp .wb-main.rong{max-width:1680px;}
+.wb-sp .wb-main.bang{padding-top:16px; padding-bottom:16px;}
+.wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:repeat(4, minmax(0, 1fr));}
+@media (max-width:1199.98px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:repeat(3, minmax(0, 1fr));} }
+@media (max-width:900px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:repeat(2, minmax(0, 1fr));} }
+@media (max-width:560px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:minmax(0, 1fr);} }
+.wb-sp .qspl-ws{--qspl-pp-w:340px; flex:none; gap:16px; scroll-margin-top:12px;}
+.wb-sp:not(.pt) .qspl-main.has-dock{display:grid; grid-template-columns:340px minmax(0, 1fr); gap:16px; align-items:start; padding-left:0;}
+.wb-sp .qspl-tblcard{border:0; border-radius:0; background:none; overflow:visible;}
+.wb-sp .qspl-card:not(.ptmode) > .qspl-vt-note{margin:0; color:var(--wb-mut); font-size:13px; font-style:normal;}
+
+/* Thẻ sản phẩm dạng Lưới */
+.wb-sp-cards.grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px;}
+.wb-sp-card{position:relative; min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px 12px 16px; border:1px solid var(--wb-line); border-radius:12px; background:var(--surface);}
+.wb-sp-card.go{cursor:pointer;}
+.wb-sp-card:hover{border-color:var(--wb-mut);}
+.wb-sp-card.kid{border-style:dashed; border-color:var(--wb-mut);}
+.wb-sp-card.sel{border-color:var(--wb-ink); box-shadow:0 0 0 1px var(--wb-ink);}
+.wb-sp-card.qspl-hit{border-color:var(--wb-ink); box-shadow:0 0 0 3px var(--wb-soft);}
+.wb-sp-img{position:relative; width:100%; aspect-ratio:4 / 3; border-radius:10px;}
+.wb-sp-img:has(img){background:#fff;}
+.wb-sp-img .qsc-thumb{position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:0; background:none;}
+.wb-sp-ck{position:absolute; top:10px; left:10px; width:18px; height:18px; margin:0; accent-color:#141414; cursor:pointer; opacity:0;}
+.wb-sp-ok{position:absolute; top:8px; right:8px; width:32px; height:32px; padding:0; display:grid; place-items:center; border:0; border-radius:50%; background:var(--wb-soft); color:var(--wb-ink); cursor:pointer; opacity:0;}
+.wb-sp-ok:hover, .wb-sp-ok.on{background:var(--wb-ink); color:var(--wb-on);}
+.wb-sp-card:hover :is(.wb-sp-ck, .wb-sp-ok), .wb-sp-card.sel .wb-sp-ck, :is(.wb-sp-ck, .wb-sp-ok):focus-visible{opacity:1;}
+@media (hover:none){ .wb-sp-ck, .wb-sp-ok{opacity:1;} }
+.wb-sp-body{flex:1; min-width:0; display:flex; flex-direction:column; gap:8px;}
+.wb-sp-top{display:flex; justify-content:space-between; gap:8px; font-size:13px;}
+.wb-sp-st{font-weight:600; color:var(--wb-wait); white-space:nowrap;}
+.wb-sp-st.ok{color:var(--wb-ok);}
+.wb-sp-bt{display:flex; gap:8px; color:var(--wb-mut); white-space:nowrap;}
+.wb-sp-bt button{padding:0; border:0; background:none; color:inherit; font-size:13px; cursor:pointer;}
+.wb-sp-bt button:hover, .wb-sp-bt button[aria-expanded="true"]{color:var(--wb-ink); text-decoration:underline;}
+.wb-sp-name{font-size:16px; line-height:1.3; font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere;}
+.wb-sp-code{font-size:14px; color:var(--wb-mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.wb-sp-foot{display:flex; flex-direction:column; gap:8px; cursor:default;}
+.wb-sp-price b{font-size:16px; font-weight:600;}
+.wb-sp-price s, .wb-sp-price span{font-size:14px; color:var(--wb-mut);}
+.wb-sp-acts{display:flex; gap:8px;}
+.wb-sp-acts .wb-btn{flex:1; min-width:0; padding:0 8px;}
+.wb-sp-acts .wb-btn.ink + .cfg{flex:none; padding:0 14px;}
+.wb-sp-acts .wb-btn.off{color:var(--wb-mut); cursor:not-allowed;}
+
+/* Dạng Danh sách: ảnh trái, thông tin giữa, giá + nút phải */
+.wb-sp-cards.list{display:flex; flex-direction:column; gap:12px;}
+.list > .wb-sp-card{flex-direction:row; align-items:center; gap:20px; padding:16px 20px;}
+.list > .wb-sp-card .wb-sp-img{flex:none; width:128px;}
+.list > .wb-sp-card .wb-sp-body{gap:4px;}
+.list > .wb-sp-card .wb-sp-top{justify-content:flex-start; gap:12px;}
+.list > .wb-sp-card .wb-sp-name{font-size:16px; -webkit-line-clamp:1;}
+.list > .wb-sp-card .wb-sp-foot{flex:none; width:270px;}
+.list > .wb-sp-card .wb-sp-ok{width:28px; height:28px; top:6px; right:6px;}
+.wb-sp-specs{margin:4px 0 0; display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:2px 16px; font-size:13px;}
+.wb-sp-specs div{display:flex; gap:6px; min-width:0;}
+.wb-sp-specs dt{flex:none; color:var(--wb-mut);}
+.wb-sp-specs dd{margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+/* Dòng "Hiện 1-50 / N" + số sản phẩm mỗi trang, dưới phân trang */
+.wb-sp-info{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 12px; padding-top:12px; color:var(--wb-mut); font-size:13px; font-variant-numeric:tabular-nums;}
+.wb-sp-info select{height:32px; padding:0 10px; border:0; border-radius:999px; background:var(--surface); color:var(--wb-ink); font-size:13px; font-weight:500; cursor:pointer;}
+.wb-sp .wb-main.bang .wb-pager{padding-top:12px;}
+.wb-sp .wb-main.bang .wb-sp-info{padding-top:8px;}
+
+/* ---------- Bảng: khung bo 16, đầu bảng xám ---------- */
+.wb-sp .qspl-tblwrap{border:1px solid var(--wb-line); border-radius:12px; background:var(--surface);}
+.wb-sp .qspl-table{font-variant-numeric:tabular-nums;}
+.wb-sp .qspl-table th, .wb-sp .qspl-table th.sortOn, .wb-sp .qspl-table th.qspl-actcol{height:48px; background:var(--wb-field); color:var(--wb-text2); font-size:13px; font-weight:600; text-transform:none; border-bottom:1px solid var(--wb-line);}
+.wb-sp .qspl-table th.qspl-th{padding:6px 18px 6px 4px; word-break:normal;}
+.wb-sp .qspl-table th.qspl-th .qspl-thmenu{right:2px;}
+.wb-sp .qspl-table th.sortOn{color:var(--wb-ink); font-weight:700;}
+.wb-sp .qspl-table th:not(.dropL):not(.dropR), .wb-sp .qspl-tblwrap.yscroll th:not(.dropL):not(.dropR){box-shadow:none;}
+.wb-sp .qspl-table th.sortOn .qspl-thmenu{color:var(--wb-ink);}
+.wb-sp :is(.qspl-thrsz, .qspl-thmenu):hover{background:var(--wb-line2);}
+.wb-sp .qspl-table td{border-bottom-color:var(--wb-line);}
+.wb-page.wb-sp .qspl-table :is(td.sp-hl, td.sp-hl input, td.sp-hl2){color:var(--wb-ink);}
+.wb-page.wb-sp .qspl-table td.sp-hl .qspl-spin-wrap i{color:var(--wb-mut);}
+.wb-sp .qspl-table td.sp-hl.sp-price{font-style:normal; font-weight:600;}
+.wb-sp .qspl-duyet{padding:0; background:none; color:var(--wb-wait); font-size:13px;}
+.wb-sp .qspl-duyet.on{color:var(--wb-ok);}
+.wb-sp :is(.qspl-cbn, .qspl-cbn.bt){border-color:transparent; border-radius:999px; padding:0 8px; background:var(--wb-soft); color:var(--wb-ink);}
+.wb-sp .qspl-actgrp{border-color:transparent; background:none;}
+.wb-sp .qspl-act, .wb-sp .qspl-act.fav.on{border-radius:50%; color:var(--wb-ink);}
+.wb-sp .qspl-act.del:hover{color:var(--danger);}
+.wb-sp .qspl-spin{border-radius:8px;}
+.wb-sp .qspl-imgc-bar{gap:2px;}
+.wb-sp .qspl-imgc-bar button{width:22px; height:24px;}
+
+/* Dải chip cột */
+.wb-sp .qspl-card:not(.ptmode) > .qspl-colbox.qs-bd-strip{margin:0; border:1px solid var(--wb-line); border-radius:16px; box-shadow:none; max-height:260px; overflow-y:auto; padding:12px 14px; background:var(--surface);}
+.wb-sp .qspl-colbox .qs-colchip{height:30px; padding:0 12px; border:1px solid var(--wb-line2); border-radius:999px; background:none; color:var(--wb-mut); font-size:13px; font-weight:500; letter-spacing:0; text-transform:none;}
+.wb-page.wb-sp .qspl-colbox .qs-colchip.on, .wb-page.wb-sp .qspl-colbox .qs-colchip.on:hover{border-color:transparent; background:var(--wb-ink); color:var(--wb-on);}
+.wb-sp .qspl-colbox .qs-bd-strip-btn{height:30px; border-radius:999px; font-size:13px;}
+.wb-sp .qspl-colfind .in{height:36px; padding:0 14px; border:0; border-radius:999px; background:var(--wb-field);}
+
+.wb-page.wb-sp .qspl-colbox .qs-colchip:is(.sp-hl, .sp-hl2):not(.on){border-color:var(--wb-line2); background:none; color:var(--wb-mut);}
+
+html .wb-page.wb-sp .qspl-colbox .qs-bd-strip-chip.qs-colchip.on:is(.sp-hl, .sp-hl2){border-color:transparent; background:var(--wb-ink); color:var(--wb-on);}
+
+/* ---------- Cột bên: Bộ lọc / Chọn nhanh cột, panel "Sản phẩm trong dự án", Thông tin sản phẩm (dính khi cuộn trang) ---------- */
+.wb-sp:not(.pt) .qspl-fdock, .wb-sp .qspl-pp, .wb-sp .qspl-ws > .qs-bd-info{position:sticky; top:12px; width:340px; height:auto; max-height:calc(100vh / var(--z-app, 1) - 90px); border:1px solid var(--wb-line); border-radius:12px; box-shadow:none; background:var(--surface); overflow:hidden;}
+.wb-sp:not(.pt) .qspl-fdock{left:auto; bottom:auto; z-index:5;}
+.wb-sp .qspl-fdock-foot{border-radius:0;}
+.wb-sp .qspl-fdock .qsc-btn{height:36px; border:0; border-radius:999px; padding:0 16px; background:var(--wb-soft); color:var(--wb-ink);}
+.wb-sp .qspl-fdock .qsc-btn.blue{background:var(--wb-ink); color:var(--wb-on);}
+
+/* ---------- Danh sách thả xuống nằm trong .qs-mroot (vùng thu nhỏ .75: px ở đây = px thật / .75) ---------- */
+.qspl-fpop.wb-sp-catpop{width:480px; max-width:calc(94vw / var(--qs-vz, .75)); max-height:calc(64vh / var(--qs-vz, .75)); padding:10px; border-radius:20px;}
+.wb-sp-catpop .qspl-tn{padding:9px 14px; border-radius:12px; font-size:14px;}
+.wb-sp-catpop .qspl-tn.lvl2{padding-left:32px;}
+.wb-sp-catpop .qspl-tn.lvl3{padding-left:50px;}
+.wb-sp-catpop .qspl-tn.lvl4{padding-left:68px;}
+.wb-sp-catpop .qspl-tn .rd{display:none;}
+.wb-sp-catpop .qspl-tn .cn{font-size:13px;}
+.qspl-fpop.wb-sp-tool{width:360px; padding:10px; border-radius:20px;}
+.wb-sp-tool button{height:46px; font-size:14px;}
+
+/* ---------- 3.1 Phần thô: băng công cụ riêng (products/pt), cùng kiểu nút của .wb-head, ô tìm xuống dòng cuối ---------- */
+.wb-sp.pt .qspl-toolbar{justify-content:center; padding:0; border:0; gap:12px 8px;}
+.wb-sp.pt .qspl-toolbar :is(.qspl-mod, .qspl-lay, .qspl-acts){height:auto; padding:0; gap:4px; border:0; border-radius:0; background:none;}
+.wb-sp.pt .qspl-toolbar :is(.qspl-vt, .qspl-lay button, .qspl-fltbtn, .qspl-ppbtn, .wb-sp-cat, .qspl-acts .qsc-btn){height:36px; padding:0 14px; border:1px solid var(--wb-line2); border-radius:6px; background:var(--surface); color:var(--wb-ink); font-size:14px; font-weight:500;}
+.wb-sp.pt .qspl-toolbar :is(.qspl-fltbtn, .qspl-lay .qspl-presetbtn, .qspl-acts .qsc-btn){width:36px; padding:0;}
+.wb-sp.pt .qspl-toolbar :is(.qspl-vt, .qspl-lay button, .qspl-fltbtn, .qspl-ppbtn).on{border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
+.wb-sp.pt .qspl-toolbar .qspl-vt .n{background:none; color:inherit; padding:0; min-width:0; font-size:14px;}
+.wb-sp.pt .qspl-toolbar .qspl-colbtn b{color:inherit;}
+.wb-sp.pt .qspl-toolbar .qspl-search{order:9; flex:1 0 100%; width:auto; height:44px; padding:0 20px; border:1px solid var(--wb-line2); border-radius:999px; background:var(--bg); color:var(--wb-ink);}
+.wb-sp.pt .qspl-toolbar .qspl-search:focus-within{box-shadow:0 0 0 2px var(--wb-ink);}
+.wb-sp.pt .qspl-catmod{flex:0 1 auto; min-width:0;}
+.wb-sp.pt .qspl-pgbar{padding:12px 0; border:0; background:none;}
+.wb-sp.pt :is(.qspl-pgb, .qspl-pgn, .qspl-per){height:36px; min-width:36px; border:0; border-radius:999px; background:var(--wb-soft); color:var(--wb-ink); font-size:14px;}
+.wb-sp.pt .qspl-pgn.on{background:var(--wb-ink); color:var(--wb-on);}
+.wb-sp.pt .qspl-cards{padding:0;}
+
+@media (max-width:1000px){
+  .wb-sp .qspl-ws{flex-direction:column; align-items:stretch;}
+  .wb-sp .qspl-main{width:100%; flex:none;}
+  .wb-sp .qspl-pp, .wb-sp .qspl-ws > .qs-bd-info{position:static; width:100%; max-height:420px;}
+}
+@media (max-width:900px){
+  /* màn hẹp: Bộ lọc / Chọn nhanh cột mở kín màn hình */
+  .wb-sp:not(.pt) .qspl-main.has-dock{display:block;}
+  .wb-sp:not(.pt) .qspl-fdock{position:fixed; inset:0; z-index:90; width:auto; max-height:none; border:0; border-radius:0;}
+}
+@media (max-width:760px){
+  .wb-sp .wb-sp-cat{max-width:100%;}
+  .list > .wb-sp-card{flex-wrap:wrap; gap:12px; padding:12px 12px 16px;}
+  .list > .wb-sp-card .wb-sp-img{width:96px;}
+  .list > .wb-sp-card .wb-sp-body{flex:1 1 0;}
+  .list > .wb-sp-card .wb-sp-foot{width:100%;}
+}

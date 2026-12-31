@@ -67,7 +67,7 @@ function anhSp_(o) {
   }
   return r.slice()
 }
-/* Chế độ xem: Hồ sơ (mỗi hãng 1 hàng: logo, tên, dải ảnh sản phẩm - SupplierRow.jsx) · Lưới nhỏ (logo tròn, tên, số liệu) · Logo (chỉ tên + số liệu) · Danh sách (như Hồ sơ nhưng logo, tên và dải ảnh nằm trên cùng 1 hàng) */
+/* Chế độ xem: Hồ sơ (mỗi hãng 1 hàng: logo, tên, dải ảnh sản phẩm - SupplierRow.jsx) · Lưới nhỏ (thẻ canh giữa: logo tròn, tên, khu vực, số liệu, nút Xem) · Logo (chỉ tên + số liệu) · Danh sách (như Hồ sơ nhưng logo, tên và dải ảnh nằm trên cùng 1 hàng) */
 const VIEWS = [['row', 'Hồ sơ', 'grid'], ['small', 'Lưới nhỏ', 'table'], ['logo', 'Thẻ gọn', 'tag'], ['list', 'Danh sách', 'listLines']]
 const COLS_DEF = { hang: 3, small: 7, logo: 6 }
 const V_LS = 'qs_sup_view'
@@ -307,7 +307,8 @@ export default function SupplierPage() {
 
   /* 1 hàng của chế độ Hồ sơ / Danh sách */
   const infoOf = useMemo(() => { const m = {}; Object.keys(NI.info || {}).forEach(k => { m[nccKey_(k)] = NI.info[k] }); return m }, [NI.info])
-  function hang(o, thu) {
+  const coKv = gtOn && lhOn && Object.keys(infoOf).length > 0   // hồ sơ chưa nạp: chưa hiện dòng khu vực
+  function hang(o) {
     const pj = projOf[qbNorm_(o.ten)] || []
     const imgs = anhSp_(o)
     const cho = !imgs.length && anhDaOn && !statDone && !nErr
@@ -319,7 +320,7 @@ export default function SupplierPage() {
     const rvo = ncRv[nccRvKey_(o.ten)]
     const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
     return (
-      <SupplierRow key={o.ten} ten={o.ten} nguoc={thu % 2 === 1} cho={cho} imgs={imgs} onOpen={() => setDetail(o.ten)}
+      <SupplierRow key={o.ten} ten={o.ten} cho={cho} imgs={imgs} onOpen={() => setDetail(o.ten)}
         ini={ini} logo={logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} ini={null} /> : null} dropProps={canEdit ? L.dropProps(o.ten) : {}}
         logoBtn={canEdit && <LogoPick className="qs-sup-r-lgb" title={(logo ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={12} /></LogoPick>}
         tag={rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
@@ -430,25 +431,36 @@ export default function SupplierPage() {
             const logo = L.logos[o.ten]
             const rvo = ncRv[nccRvKey_(o.ten)]
             const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
+            const nhan = rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
+              title={tuChoi ? ('Dezon Pro từ chối' + (rvo.lyDo ? ': ' + rvo.lyDo : '') + '. Sửa lại thông tin để gửi duyệt lại.') : 'Đang chờ Dezon Pro duyệt lên kho Dezon'}>{tuChoi ? 'Từ chối' : 'Chờ duyệt'}</span> : null
+            const nDa = statDone ? pj.length : nErr ? '?' : '…'
+            /* Lưới nhỏ: 1 thẻ canh giữa - logo tròn, tên, khu vực, số liệu, nút Xem (cùng kiểu Lưới của trang quảng bá) */
+            if (view === 'small') {
+              const ini = <b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>
+              const kv = s_((infoOf[nccKey_(o.ten)] || {}).diaChi)
+              return (
+                <div key={o.ten} className="qs-sup-o" onClick={() => setDetail(o.ten)}>
+                  <div className="qs-sup-o-lg" {...(canEdit ? L.dropProps(o.ten) : {})}>
+                    <span className={'qs-sup-tron' + (logo ? '' : ' none')}>{logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} lazy tron ini={ini} /> : ini}</span>
+                    {canEdit && <LogoPick className="qs-sup-o-lgb" title={(logo ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={14} /></LogoPick>}
+                  </div>
+                  <div className="qs-sup-o-ten"><b title={o.ten}>{o.ten}</b>{nhan}</div>
+                  {coKv && <div className="qs-sup-o-kv" title={kv || undefined}>{kv || 'Chưa có khu vực'}</div>}
+                  <div className="qs-sup-o-so">{o.sp.length ? <><b>{o.sp.length}</b> sản phẩm</> : 'Chưa có sản phẩm'} · <b>{nDa}</b> dự án</div>
+                  <button type="button" className="qs-sup-o-xem" aria-label={'Xem nhà cung cấp ' + o.ten} onClick={e => { e.stopPropagation(); setDetail(o.ten) }}>Xem <Icon name="arrowRight" size={18} stroke={2.4} /></button>
+                </div>
+              )
+            }
             return (
               <div key={o.ten} className="qs-sup-card" style={{ '--h': hue_(o.ten) }} onClick={() => setDetail(o.ten)} title={'Xem nhà cung cấp ' + o.ten}>
-                {/* Module 1: logo thương hiệu trong khung tròn (chưa có -> chữ viết tắt + nút Thêm logo) */}
-                {view !== 'logo' && (
-                  <div className="qs-sup-m1" {...L.dropProps(o.ten)}>
-                    <span className={'qs-sup-tron' + (logo ? '' : ' none')}>{logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} lazy tron ini={<b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>} /> : <b className="ini">{o.ten.slice(0, 2).toUpperCase()}</b>}</span>
-                    <LogoPick className="qs-sup-logobtn" title={logo ? 'Đổi logo' : 'Thêm logo'} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={13} /><span>{logo ? 'Đổi logo' : 'Thêm logo'}</span></LogoPick>
-                  </div>
-                )}
-                {/* Module 2: thông tin (tên, số liệu; Thẻ gọn thêm ngành hàng, giá) */}
+                {/* Thẻ gọn: tên, ngành hàng, số liệu, giá */}
                 <div className="qs-sup-body">
-                  <div className="qs-sup-name">{view === 'logo' && logo && <img className="mini" src={mediaUrl(logo)} alt="" />}<span className="t" title={o.ten}>{o.ten}</span></div>
-                  {view === 'logo' && <hr className="qs-sup-hr" />}
-                  {view === 'logo' && <div className="qs-sup-tags">{ngs.length ? ngs.slice(0, nTag).map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}
-                    {ngs.length > nTag ? <span className="more" title={ngs.slice(nTag).map(n => n + '. ' + nodeName(n)).join('\n')}>+{ngs.length - nTag}</span> : null}</div>}
-                  <div className="qs-sup-meta">{rvo ? <span className={'qs-sup-rv' + (tuChoi ? ' no' : '')}
-                    title={tuChoi ? ('Dezon Pro từ chối' + (rvo.lyDo ? ': ' + rvo.lyDo : '') + '. Sửa lại thông tin để gửi duyệt lại.') : 'Đang chờ Dezon Pro duyệt lên kho Dezon'}>
-                    {tuChoi ? 'Từ chối' : 'Chờ duyệt'}</span> : null}{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{statDone ? pj.length : nErr ? '?' : '…'}]</b> dự án</span></div>
-                  {view === 'logo' && giaOn && o.sp.length > 0 && (o.max > 0 || !o.an) && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
+                  <div className="qs-sup-name">{logo && <img className="mini" src={mediaUrl(logo)} alt="" />}<span className="t" title={o.ten}>{o.ten}</span></div>
+                  <hr className="qs-sup-hr" />
+                  <div className="qs-sup-tags">{ngs.length ? ngs.slice(0, nTag).map(n => <span key={n} title={n + '. ' + nodeName(n)}>{nodeName(n)}</span>) : <i>Chưa rõ ngành hàng</i>}
+                    {ngs.length > nTag ? <span className="more" title={ngs.slice(nTag).map(n => n + '. ' + nodeName(n)).join('\n')}>+{ngs.length - nTag}</span> : null}</div>
+                  <div className="qs-sup-meta">{nhan}{o.sp.length ? <span><b>[{o.sp.length}]</b> sản phẩm</span> : <span>Chưa có sản phẩm</span>}<span><b>[{nDa}]</b> dự án</span></div>
+                  {giaOn && o.sp.length > 0 && (o.max > 0 || !o.an) && <div className="qs-sup-price">{o.max > 0 ? (o.min === o.max ? money(o.min) + ' đ' : money(o.min) + ' – ' + money(o.max) + ' đ') : 'Chưa có giá'}</div>}
                 </div>
               </div>
             )
