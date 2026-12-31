@@ -68,6 +68,18 @@ func (f *fakeRepo) ListAssignedTickets(ctx context.Context, username string) ([]
 	}
 	return out, nil
 }
+func (f *fakeRepo) ListTicketsByRequester(ctx context.Context, username string) ([]*omap.Map, error) {
+	out := []*omap.Map{}
+	if username == "" {
+		return out, nil
+	}
+	for i := f.nextID; i >= 1; i-- {
+		if r, ok := f.tickets[i]; ok && jsval.Str(r.Val("nguoi_yeu_cau_tk")) == username {
+			out = append(out, r.Clone())
+		}
+	}
+	return out, nil
+}
 func (f *fakeRepo) GetTicket(ctx context.Context, id float64) (*omap.Map, error) {
 	if r := f.tickets[id]; r != nil {
 		return r.Clone(), nil
@@ -662,19 +674,108 @@ func TestThongBaoKhongConNguoiNhan(t *testing.T) {
 
 func TestTicketOut(t *testing.T) {
 	row := omap.Of("id", 5.0, "tieu_de", "x", "nguon", "report", "nguoi_tao", "u1", "ngay_tao", "2026-10-28T17:30:00Z",
-		"han_xu_ly", nil, "vai_tro", nil, "tien_do", 40.0, "da_tiep_nhan", true)
-	o := ticketOut(row, &actor.Actor{UID: "u1"})
+		"han_xu_ly", nil, "vai_tro", nil, "tien_do", 40.0, "da_tiep_nhan", true,
+		"ten_nguoi_tao", "Nguyễn Văn A", "tk_nguoi_tao", "vana", "phong_ban_nguoi_tao", "Kế toán",
+		"nguoi_yeu_cau_tk", "vana", "nguoi_yeu_cau", "Nguyễn Văn A")
+	o := ticketOut(row, &actor.Actor{UID: "u1", U: "vana"})
 	if o.Val("date") != "29/10/2026" || o.Val("reported") != true || o.Val("mine") != true || o.Val("deadline") != "" ||
-		mustJSON(t, o.Val("roles")) != "[]" || o.Val("progress") != 40.0 || o.Val("received") != true {
+		mustJSON(t, o.Val("roles")) != "[]" || o.Val("progress") != 40.0 || o.Val("received") != true ||
+		o.Val("createdByName") != "Nguyễn Văn A" || o.Val("createdByUsername") != "vana" ||
+		o.Val("createdByDepartment") != "Kế toán" || o.Val("requested") != true {
 		t.Errorf("ticketOut = %s", mustJSON(t, o))
 	}
 	row.Set("ngay_tao", "2026-10-28T16:59:00Z").Set("nguon", "manual")
-	o = ticketOut(row, &actor.Actor{UID: "u2"})
-	if o.Val("date") != "28/10/2026" || o.Val("reported") != false || o.Val("mine") != false {
+	o = ticketOut(row, &actor.Actor{UID: "u2", U: "khac"})
+	if o.Val("date") != "28/10/2026" || o.Val("reported") != false || o.Val("mine") != false || o.Val("requested") != false {
 		t.Errorf("ticketOut người khác = %s", mustJSON(t, o))
 	}
-	if o := ticketOut(row, &actor.Actor{}); o.Val("mine") != false {
-		t.Error("không có UID thì mine phải false")
+	if o := ticketOut(row, &actor.Actor{}); o.Val("mine") != false || o.Val("requested") != false {
+		t.Error("không có UID thì mine / requested phải false")
+	}
+}
+
+// Tài khoản có phòng ban khác fakeUsers mặc định (kiểm snapshot creator_department).
+type deptUsers struct{ fakeUsers }
+
+func (u deptUsers) GetByID(ctx context.Context, id any) (*omap.Map, error) {
+	return omap.Of("perms", u.perms, "ho_ten", "Nguyễn Văn A", "username", "vana", "phong_ban", "Kế toán"), nil
+}
+
+// Chỉ chủ tài khoản được tạo: requester client gửi lên bị bỏ qua, snapshot người tạo được ghi; PATCH không đổi requester.
+// Yêu cầu cũ có requester_username khác người tạo: người yêu cầu thấy trong danh sách (requested=true) và vẫn xem bình luận được.
+func TestNguoiTaoSnapshotVaNguoiYeuCau(t *testing.T) {
+	f := newFake()
+	s := newSvc(f, "")
+	s.users = deptUsers{fakeUsers{}}
+	ctx, a := ctxAs("u1", "user", "ct-1")
+	a.U = "vana"
+	r, err := s.CreateTicket(ctx, a, omap.Of("title", "Máy in", "requester", "Người Khác", "requesterUsername", "khac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := r.(*omap.Map)
+	if o.Val("createdByName") != "Nguyễn Văn A" || o.Val("createdByUsername") != "vana" || o.Val("createdByDepartment") != "Kế toán" ||
+		o.Val("requester") != "Nguyễn Văn A" || o.Val("requesterUsername") != "vana" || o.Val("mine") != true || o.Val("requested") != true {
+		t.Fatalf("tạo yêu cầu phải lấy người tạo theo phiên: %s", mustJSON(t, o))
+	}
+	row := f.tickets[1]
+	if row.Val("nguoi_yeu_cau") != "Nguyễn Văn A" || row.Val("nguoi_yeu_cau_tk") != "vana" ||
+		row.Val("ten_nguoi_tao") != "Nguyễn Văn A" || row.Val("tk_nguoi_tao") != "vana" || row.Val("phong_ban_nguoi_tao") != "Kế toán" {
+		t.Fatalf("cột lưu sai: %s", mustJSON(t, row))
+	}
+	// PATCH không đổi được người yêu cầu
+	itSvc := newSvc(f, "it")
+	if _, err := itSvc.UpdateTicket(ctx, a, 1, omap.Of("status", "dangxuly", "requester", "Người Khác", "requesterUsername", "khac")); err != nil {
+		t.Fatal(err)
+	}
+	if f.tickets[1].Val("nguoi_yeu_cau") != "Nguyễn Văn A" || f.tickets[1].Val("nguoi_yeu_cau_tk") != "vana" {
+		t.Fatalf("PATCH không được đổi người yêu cầu: %s", mustJSON(t, f.tickets[1]))
+	}
+
+	// Yêu cầu cũ: người tạo u1, người yêu cầu là tài khoản chi-b (không nằm trong vai trò)
+	f.InsertTicket(ctx, omap.Of("tieu_de", "Cũ", "nguoi_tao", "u1", "nguoi_yeu_cau_tk", "chi-b", "nguoi_yeu_cau", "Chị B",
+		"ten_nguoi_tao", "An", "tk_nguoi_tao", "vana", "phong_ban_nguoi_tao", "IT", "vai_tro", []any{}))
+	ctxB, b := ctxAs("u2", "user", "ct-1")
+	b.U = "chi-b"
+	list, err := s.ListTickets(ctxB, b, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tickets := list.(*omap.Map).Val("tickets").([]any)
+	if len(tickets) != 1 || tickets[0].(*omap.Map).Val("id") != 2.0 ||
+		tickets[0].(*omap.Map).Val("requested") != true || tickets[0].(*omap.Map).Val("mine") != false {
+		t.Fatalf("người yêu cầu cũ phải thấy yêu cầu: %s", mustJSON(t, list))
+	}
+	if r, err := s.ListTickets(ctxB, b, true); err != nil || len(r.(*omap.Map).Val("tickets").([]any)) != 0 {
+		t.Fatalf("mine=1 của người yêu cầu chỉ còn yêu cầu mình tạo: %v %v", r, err)
+	}
+	// Người yêu cầu xem + viết bình luận được (đã có từ trước)
+	if _, err := s.ListComments(ctxB, b, 2); err != nil {
+		t.Fatalf("người yêu cầu cũ đọc bình luận: %v", err)
+	}
+	if _, err := s.AddComment(ctxB, b, 2, omap.Of("body", "Trả lời")); err != nil {
+		t.Fatalf("người yêu cầu cũ viết bình luận: %v", err)
+	}
+}
+
+// Bình luận báo cả người tạo (snapshot tk_nguoi_tao) kể cả khi nguoi_yeu_cau_tk rỗng / khác.
+func TestBinhLuanBaoNguoiTao(t *testing.T) {
+	f := newFake()
+	f.staff = []*omap.Map{
+		omap.Of("id", 1.0, "username", "user-tao", "role", "staff"),
+		omap.Of("id", 2.0, "username", "user-it", "role", "staff", "perms", "it"),
+	}
+	ctx, a := ctxAs("u-it", "user", "ct-1")
+	a.U = "user-it"
+	f.InsertTicket(ctx, omap.Of("tieu_de", "Cũ", "nguoi_tao", "u-tao", "tk_nguoi_tao", "user-tao", "nguoi_yeu_cau_tk", "", "nguoi_yeu_cau", "Ai đó", "vai_tro", []any{}))
+	n := &fakeNotifier{}
+	s := newSvc(f, "it")
+	s.notifier = n
+	if _, err := s.AddComment(ctx, a, 1, omap.Of("body", "IT đã xem")); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.got) != 1 || !strings.HasPrefix(n.got[0], "1|it_comment|") {
+		t.Fatalf("phải báo người tạo theo snapshot: %v", n.got)
 	}
 }
 

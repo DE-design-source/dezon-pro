@@ -15,7 +15,7 @@ const QUEUES = [
   ['unread', 'Chưa tiếp nhận', t => isOpenTicket(t) && !t.received, true],
   ['late', 'Quá hạn', isLateTicket],
   ['urgent', 'Khẩn cấp', t => isOpenTicket(t) && t.priority === 'urgent'],
-  ['sent', 'Tôi đã gửi', (t, u) => !!u && t.requesterUsername === u],
+  ['sent', 'Tôi đã gửi', t => t.mine === true],
 ]
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
 const STATUS_Q = ST_ORDER.map(k => TICKET_GROUPS.find(g => g[0] === k)).filter(Boolean)
@@ -31,9 +31,9 @@ const SORTS = [
 const VIEW_KEY = 'dezon.it.ticketView:'
 const readView = u => { try { return localStorage.getItem(VIEW_KEY + u) === 'board' ? 'board' : 'list' } catch { return 'list' } }
 
-/* Bàn xử lý yêu cầu IT: cột trái hàng đợi (số đếm) → cột giữa danh sách / bảng theo trạng thái → cột phải khung chi tiết (pane).
-   Chọn yêu cầu không rời danh sách; ↑ ↓ trong danh sách chuyển sang yêu cầu trước / sau. */
-export default function TicketDesk({ tickets, canManage, selectedId, highlightId, pane, onOpen, onMove, onCreate }) {
+/* Bàn xử lý yêu cầu IT: cột trái hàng đợi (số đếm) → cột giữa danh sách / bảng theo trạng thái.
+   Bấm yêu cầu là mở thẳng bảng xử lý (kanban) của yêu cầu đó. ↑ ↓ trong danh sách chuyển sang yêu cầu trước / sau. */
+export default function TicketDesk({ tickets, canManage, selectedId, highlightId, onOpen, onMove, onCreate }) {
   const me = getSession().me?.username || ''
   const [queue, setQueue] = useState(canManage ? 'open' : 'sent')
   const [q, setQ] = useState('')
@@ -70,7 +70,7 @@ export default function TicketDesk({ tickets, canManage, selectedId, highlightId
   return (
     <>
     <DeskStats tickets={tickets} counts={counts} queue={queue} onQueue={setQueue} canManage={canManage} />
-    <div className={`it-dk${pane ? ' has-pane' : ''}${view === 'board' ? ' board' : ''}`}>
+    <div className={`it-dk${view === 'board' ? ' board' : ''}`}>
       <nav className="it-dk-rail" aria-label="Hàng đợi yêu cầu">
         {onCreate && (
           <button type="button" className="it-btn primary it-dk-new" onClick={onCreate}>
@@ -135,16 +135,6 @@ export default function TicketDesk({ tickets, canManage, selectedId, highlightId
           </div>
         )}
       </section>
-
-      {pane ? (
-        <div className="it-dk-pane">{pane}</div>
-      ) : view === 'list' && tickets.length > 0 && (
-        <div className="it-dk-pane it-dk-empty">
-          <span className="it-state-ic"><Svg size={22}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M9 13h6M9 17h4" /></Svg></span>
-          <b>Chọn một yêu cầu để xem và xử lý</b>
-          <span>Dùng phím ↑ ↓ trong danh sách để chuyển nhanh giữa các yêu cầu.</span>
-        </div>
-      )}
     </div>
     </>
   )

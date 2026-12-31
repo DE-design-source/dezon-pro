@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './TicketPane.css'
-import { PRIO_LABEL, PRIO_COLOR, IT_STAGES, categoryOf, isOpenTicket } from '../../../data/itData'
-import { CATEGORY, GROUP, ageText, dueInfo } from './ticketView'
+import { PRIO_LABEL, PRIO_COLOR, categoryOf, isOpenTicket } from '../../../data/itData'
+import { CATEGORY, GROUP, dueInfo, ageText, avColor, initials, norm } from './ticketView'
 import { mediaUrl } from '../../QS/api/files'
 import { safeUrl_ } from '../../QS/lib/format'
-import TicketComments from './TicketComments'
+import { linkPath } from '../../../services/companyPath'
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g
 const Ic = ({ d, size = 16 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -28,7 +28,7 @@ function pageOf(page) {
   const m = /(\/[^\s·]*)\s*$/.exec(s)
   const path = m ? m[1] : ''
   const label = (path ? s.slice(0, m.index) : s).replace(/[\s·]+$/, '').trim()
-  return { label: label || path, path }
+  return { label: label || path, path, to: linkPath(path) }
 }
 
 /* yyyy-mm-dd hoặc dd/mm/yyyy -> Date (0h giờ máy), không đọc được -> null */
@@ -108,144 +108,184 @@ export function TicketGallery({ images, onView }) {
   )
 }
 
-/* Khung chi tiết yêu cầu (cột phải bàn xử lý IT, kiểu helpdesk): đầu khung (mã, nhãn, tiêu đề, đổi trạng thái, Mở bảng xử lý),
-   bảng thuộc tính (mức độ, hạn, người yêu cầu, người phụ trách, tiến độ), rồi mô tả, ảnh, trang báo lỗi, công việc theo công đoạn, bình luận.
-   onTasksChange(fn): fn(tasks) -> tasks mới (trang IT tính lại trạng thái / tiến độ và lưu)
-   onMove(trạng thái): đổi trạng thái như kéo thẻ sang cột (chỉ người sửa được yêu cầu IT; sang Đóng trang IT hỏi lại)
-   inBoard: nằm ở cột trái trang bảng xử lý (bỏ tiêu đề, nút đóng, nút Mở bảng xử lý, danh sách công việc: bảng đã có) */
+/* Bộ chọn trạng thái yêu cầu (đặt 1 lần ở header bảng xử lý, không lặp trong khối thông tin) */
 const ST_ORDER = ['moi', 'dangxuly', 'chodoi', 'hoanthanh', 'dong']
-export default function TicketPane({ ticket: t, canManage, onClose, onOpenBoard, onTasksChange, onMove, commentRev, inBoard }) {
-  const [view, setView] = useState(-1)
+export function StatusSwitch({ ticket: t, onMove }) {
   const g = GROUP[t.status]
+  if (!onMove) return g ? <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span> : null
+  const statuses = ST_ORDER.filter(k => GROUP[k])
+  return (
+    <div className="it-td-sts" role="group" aria-label={`Đổi trạng thái yêu cầu #${t.id}`}>
+      {statuses.map(k => (
+        <button type="button" key={k} className={k === t.status ? 'on' : ''} style={{ '--c': GROUP[k].color }} aria-pressed={k === t.status}
+          disabled={k === t.status} title={k === t.status ? 'Trạng thái hiện tại' : `Chuyển #${t.id} sang ${GROUP[k].label}`}
+          onClick={() => onMove(k)}><i />{GROUP[k].label}</button>
+      ))}
+    </div>
+  )
+}
+
+/* Cột thông tin yêu cầu (tab Yêu cầu - phương án A): mô tả, ảnh, người liên quan, thuộc tính.
+   Không lặp trạng thái / tiến độ / tiêu đề của header; thẻ người có avatar, thuộc tính dạng ô gọn. */
+export function TicketInfo({ ticket: t, canAssign = false, staff = [], onAssign }) {
+  const [view, setView] = useState(-1)
+  const [descOpen, setDescOpen] = useState(false)
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [assignQ, setAssignQ] = useState('')
+  const [assignSel, setAssignSel] = useState([])
   const desc = cleanDesc(t).trim()
   const images = t.images || []
   const page = t.page ? pageOf(t.page) : null
-  const stages = t.stages || IT_STAGES
-  const byKey = Object.fromEntries(stages.map(s => [s.key, s]))
-  const tasks = t.tasks || []
-  const live = tasks.filter(x => !byKey[x.stage]?.closed)
-  const doneN = live.filter(x => byKey[x.stage]?.done).length
-  const doneStage = stages.find(s => s.done)
-  const backStage = [...stages].reverse().find(s => !s.done && !s.closed)
-  const groups = stages.map(s => ({ s, items: tasks.filter(x => x.stage === s.key) })).filter(x => x.items.length)
-  const orphans = tasks.filter(x => !byKey[x.stage])
-  const progress = Math.max(0, Math.min(100, Math.round(t.progress || 0)))
   const due = dueInfo(t)
   const fromReport = t.reported || t.source === 'report'
-  const statuses = ST_ORDER.filter(k => GROUP[k])
-
-  const toggle = it => {
-    const to = byKey[it.stage]?.done ? backStage : doneStage
-    if (!to) return
-    onTasksChange(list => list.map(x => (x.id === it.id ? { ...x, stage: to.key } : x)))
-  }
-  const taskRow = (it, s) => {
-    const closed = !!s?.closed
-    const done = !!s?.done
-    return (
-      <li key={it.id} className={`it-td-task${done ? ' done' : ''}${closed ? ' closed' : ''}`}>
-        <input type="checkbox" checked={done} disabled={!canManage || closed || !s}
-          title={!canManage ? 'Chỉ phòng IT cập nhật được tiến độ' : closed ? 'Công việc đã huỷ' : done ? `Bỏ đánh dấu xong ${it.code}` : `Đánh dấu xong ${it.code}`}
-          aria-label={`${done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'} ${it.code} ${it.title}`}
-          onChange={() => toggle(it)} />
-        <span className="it-td-code">{it.code}</span>
-        <span className="it-td-ttl">{it.title}</span>
-        {(it.assignees || []).length > 0 && <span className="it-td-who" title={it.assignees.join(', ')}>{it.assignees.join(', ')}</span>}
-        {it.due && <span className={`it-td-due${isLate(it.due, done || closed ? 'hoanthanh' : '') ? ' late' : ''}`}>{it.due}</span>}
-      </li>
-    )
-  }
+  const creatorDisplay = t.createdByName || 'Không rõ'
+  const creatorExtra = t.createdByDepartment || ''
+  const oldRequester = t.requester && t.requester.trim().toLowerCase() !== creatorDisplay.trim().toLowerCase() ? t.requester.trim() : ''
   const roles = t.roles?.length ? t.roles : [{ label: 'Phụ trách', people: [t.assignee].filter(Boolean) }]
-  const row = (label, value, cls) => <div className="it-td-row"><span>{label}</span><b className={cls}>{value}</b></div>
+  const longDesc = desc.length > 320 || desc.split('\n').length > 5
+  /* Danh sách người liên quan: mỗi người 1 dòng (avatar + vai trò + tên), giống mẫu demo */
+  const personRows = [{ key: 'creator', avatar: creatorDisplay, label: 'Người tạo / Người báo', name: `${creatorDisplay}${t.mine ? ' (bạn)' : ''}`, meta: creatorExtra }]
+  if (oldRequester) personRows.push({ key: 'old-requester', avatar: oldRequester, label: 'Người yêu cầu (cũ)', name: oldRequester })
+  roles.forEach((r, i) => {
+    if (r.people?.length) r.people.forEach((p, j) => personRows.push({ key: `role-${i}-${j}`, avatar: p, label: r.label, name: p }))
+    else personRows.push({ key: `role-${i}`, label: r.label, name: 'Chưa giao', nil: true })
+  })
+  const execRole = (t.roles || []).find(r => /thực thi/i.test(r.label))
+  const execUsers = execRole?.peopleUsers?.map(p => p.username).filter(Boolean) || []
+  const openAssign = () => { setAssignQ(''); setAssignSel(execUsers); setAssignOpen(true) }
+  const toggleAssign = u => setAssignSel(s => (s.includes(u) ? s.filter(x => x !== u) : [...s, u]))
+  const assignList = staff.filter(e => {
+    const q = norm(assignQ.trim())
+    return !q || norm(`${e.name || ''} ${e.username || ''} ${e.department || ''}`).includes(q)
+  })
 
   return (
-    <aside className={`it-td${inBoard ? ' board' : ''}`} aria-label={`Chi tiết yêu cầu #${t.id}`}>
-      <div className="it-td-head">
-        <div className="it-td-kicker">
-          <span className="it-td-id">#{t.id}</span>
-          {fromReport && <em className="it-tag bug">Báo lỗi</em>}
-          {!t.received && isOpenTicket(t) && <em className="it-tag new">Chưa tiếp nhận</em>}
-          <span className="it-td-age">{t.requester || '—'} · {ageText(t.createdAt) || t.date}</span>
-          {!inBoard && <button type="button" className="it-x" title="Đóng khung chi tiết" aria-label={`Đóng chi tiết yêu cầu #${t.id}`} onClick={onClose}><Ic d="M18 6 6 18M6 6l12 12" size={18} /></button>}
+    <>
+      <div className="it-rq-info">
+        <div className="it-rq-top">
+          <div className="it-rq-tags">
+            {fromReport && <em className="it-tag bug">Báo lỗi</em>}
+            {!t.received && isOpenTicket(t) && <em className="it-tag new">Chưa tiếp nhận</em>}
+          </div>
+          <span className="it-rq-when">{ageText(t.createdAt) || t.date}</span>
         </div>
-        {!inBoard && <h3>{t.issue}</h3>}
-        <div className="it-td-acts">
-          {onMove ? (
-            <div className="it-td-sts" role="group" aria-label={`Đổi trạng thái yêu cầu #${t.id}`}>
-              {statuses.map(k => (
-                <button type="button" key={k} className={k === t.status ? 'on' : ''} style={{ '--c': GROUP[k].color }} aria-pressed={k === t.status}
-                  disabled={k === t.status} title={k === t.status ? 'Trạng thái hiện tại' : `Chuyển #${t.id} sang ${GROUP[k].label}`}
-                  onClick={() => onMove(k)}><i />{GROUP[k].label}</button>
-              ))}
-            </div>
-          ) : g && <span className="it-pill dot" style={{ '--c': g.color }}>{g.label}</span>}
-          {!inBoard && <button type="button" className="it-btn primary" onClick={() => onOpenBoard(t)} title="Chia việc theo công đoạn, giao người, đặt hạn">
-            <Ic d="M3 3h7v18H3zM14 3h7v10h-7z" size={14} />Mở bảng xử lý
-          </button>}
-        </div>
-      </div>
 
-      <div className="it-td-body">
         {images.length > 0 && (
-          <section className="it-td-sec">
-            <h4>Ảnh đính kèm <small>{images.length}</small></h4>
-            <TicketGallery images={images} onView={setView} />
+          <section className="it-rq-sec">
+            <h4>{fromReport ? 'Ảnh báo lỗi' : 'Ảnh đính kèm'} <small>({images.length})</small></h4>
+            <div className="it-rq-gal">
+              <TicketGallery images={images} onView={i => setView(i)} />
+            </div>
           </section>
         )}
 
-        <section className="it-td-sec">
+        <section className="it-rq-sec">
           <h4>Mô tả</h4>
-          {desc ? <DescText className="it-td-desc" text={desc} /> : <div className="it-td-nil">Không có mô tả.</div>}
+          {desc
+            ? (
+              <>
+                <div className={longDesc && !descOpen ? 'it-rq-clamp' : ''}>
+                  <DescText className="it-rq-desc" text={desc} />
+                </div>
+                {longDesc && <button type="button" className="it-rq-more" onClick={() => setDescOpen(v => !v)}>{descOpen ? 'Thu gọn' : 'Xem thêm'}</button>}
+              </>
+            )
+            : <div className="it-rq-desc it-rq-desc-empty">Không có mô tả.</div>}
         </section>
 
-        <div className="it-td-props">
-          {row('Mức độ', <><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</>)}
-          {row('Hạng mục', CATEGORY[categoryOf(t)])}
-          {row('Hạn xử lý', due?.cls ? due.text + ' · ' + t.deadline : t.deadline || 'Chưa đặt', due?.cls)}
-          {row('Ngày tạo', t.date || '—')}
-          {row('Người yêu cầu', t.requester || '—')}
-          {roles.map((r, i) => <div key={r.label + i} className="it-td-row"><span>{r.label}</span><b>{r.people?.length ? r.people.join(', ') : <em className="it-td-nil">Chưa giao</em>}</b></div>)}
-          {row('Nguồn', fromReport ? 'Nút Báo lỗi' : 'Tạo tay')}
-          <div className="it-td-row">
-            <span>Tiến độ</span>
-            <b className="it-td-prog"><span className={`it-td-bar${progress >= 100 ? ' full' : ''}`}><i style={{ width: `${progress}%` }} /></span>{progress}%</b>
+        <section className="it-rq-sec">
+          <div className="it-rq-sechead">
+            <h4>Người liên quan</h4>
+            {canAssign && (
+              <button type="button" className="it-rq-assignbtn" onClick={() => (assignOpen ? setAssignOpen(false) : openAssign())}>
+                {assignOpen ? 'Thu gọn' : execUsers.length ? 'Đổi phân công' : 'Phân công'}
+              </button>
+            )}
           </div>
-        </div>
+          <div className="it-rq-people">
+            {personRows.map(p => (
+              <div key={p.key} className="it-rq-person">
+                <i className={`it-av it-rq-pav${p.nil ? ' nil' : ''}`} style={p.nil ? undefined : { background: avColor(p.avatar) }}>
+                  {p.nil ? '—' : initials(p.avatar)}
+                </i>
+                <div className="it-rq-pbody">
+                  <span>{p.label}</span>
+                  <b>{p.name}</b>
+                  {p.meta && <em>{p.meta}</em>}
+                </div>
+              </div>
+            ))}
+          </div>
+          {canAssign && assignOpen && (
+            <div className="it-asg-box">
+              <div className="it-asg-h">
+                <b>Phân công người xử lý</b>
+                <span>Chọn nhân sự thực thi — người được chọn nhận thông báo ngay.</span>
+              </div>
+              {assignSel.length > 0 && (
+                <div className="it-asg-chips">
+                  {assignSel.map(u => {
+                    const e = staff.find(x => x.username === u)
+                    const nm = e?.name || u
+                    return (
+                      <span key={u} className="it-asg-chip">
+                        <i className="it-av" style={{ background: avColor(nm) }}>{initials(nm)}</i>
+                        {nm}
+                        <button type="button" title={`Bỏ ${nm}`} aria-label={`Bỏ ${nm}`} onClick={() => toggleAssign(u)}>✕</button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+              <input className="it-asg-q" value={assignQ} onChange={e => setAssignQ(e.target.value)} placeholder="Tìm nhân sự theo tên / phòng ban…" aria-label="Tìm nhân sự phân công" />
+              <div className="it-asg-list" role="listbox" aria-multiselectable="true" aria-label="Chọn người xử lý">
+                {!staff.length && <div className="it-asg-note">Đang tải danh sách nhân sự…</div>}
+                {staff.length > 0 && !assignList.length && <div className="it-asg-note">Không tìm thấy nhân sự phù hợp.</div>}
+                {assignList.map(e => {
+                  const on = assignSel.includes(e.username)
+                  return (
+                    <button type="button" key={e.username} role="option" aria-selected={on} className={`it-asg-item${on ? ' on' : ''}`} onClick={() => toggleAssign(e.username)}>
+                      <i className="it-av" style={{ background: avColor(e.name || e.username) }}>{initials(e.name || e.username)}</i>
+                      <span>
+                        <b>{e.name || e.username}{e.it ? ' · IT' : ''}</b>
+                        <em>{e.department || 'Chưa có phòng ban'} · {e.username}</em>
+                      </span>
+                      <i className="it-asg-check" aria-hidden="true">{on ? '✓' : '+'}</i>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="it-asg-foot">
+                <button type="button" className="it-btn" onClick={() => setAssignOpen(false)}>Huỷ</button>
+                <button type="button" className="it-btn primary" onClick={() => { onAssign?.(t, assignSel); setAssignOpen(false) }}>Lưu phân công</button>
+              </div>
+            </div>
+          )}
+        </section>
 
-        {page && (
-          <section className="it-td-sec">
-            <h4>Trang báo lỗi</h4>
-            {page.path
-              ? <Link className="it-td-page" to={page.path} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
-              : <span className="it-td-pagetxt">{page.label}</span>}
-          </section>
-        )}
-
-        {!inBoard && <section className="it-td-sec">
-          <h4>Công việc <small>{live.length ? `${doneN}/${live.length} xong` : ''}</small></h4>
-          {tasks.length === 0
-            ? <div className="it-td-nil">Chưa có công việc nào.{canManage ? ' Bấm "Mở bảng xử lý" để chia việc theo công đoạn.' : ''}</div>
-            : (
-              <div className="it-td-tasks">
-                {groups.map(({ s, items }) => (
-                  <div key={s.key} className="it-td-stage">
-                    <div className="it-td-stage-h" style={{ '--c': s.color }}><i />{s.label}<small>{items.length}</small></div>
-                    <ul>{items.map(it => taskRow(it, s))}</ul>
-                  </div>
-                ))}
-                {orphans.length > 0 && (
-                  <div className="it-td-stage">
-                    <div className="it-td-stage-h"><i />Chưa xếp công đoạn<small>{orphans.length}</small></div>
-                    <ul>{orphans.map(it => taskRow(it, null))}</ul>
-                  </div>
-                )}
+        <section className="it-rq-sec">
+          <h4>Thông tin</h4>
+          <div className="it-rq-tiles">
+            <div className="it-rq-tile">
+              <span>Mức độ</span>
+              <b><i className="it-td-dot" style={{ '--c': PRIO_COLOR[t.priority] }} />{PRIO_LABEL[t.priority] || '—'}</b>
+            </div>
+            <div className="it-rq-tile"><span>Hạng mục</span><b>{CATEGORY[categoryOf(t)] || 'Khác'}</b></div>
+            <div className="it-rq-tile"><span>Hạn xử lý</span><b className={due?.cls}>{due?.cls ? `${due.text} · ${t.deadline}` : (t.deadline || 'Chưa đặt')}</b></div>
+            <div className="it-rq-tile"><span>Ngày tạo</span><b>{t.date || '—'}</b></div>
+            <div className="it-rq-tile"><span>Nguồn</span><b>{fromReport ? 'Nút Báo lỗi' : 'Tạo tay'}</b></div>
+            {page && (
+              <div className="it-rq-tile wide">
+                <span>Trang báo lỗi</span>
+                <b>{page.path
+                  ? <Link className="it-td-page" to={page.to} title={`Mở trang ${page.label}`}><Ic d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" size={14} />{page.label}{page.label !== page.path && <small>{page.path}</small>}</Link>
+                  : page.label}</b>
               </div>
             )}
-        </section>}
-
-        <TicketComments ticketId={t.id} rev={commentRev} />
+          </div>
+        </section>
       </div>
       {view >= 0 && <TicketImageViewer images={images} index={view} onIndex={setView} onClose={() => setView(-1)} />}
-    </aside>
+    </>
   )
 }

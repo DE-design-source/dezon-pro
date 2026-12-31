@@ -166,7 +166,7 @@ func (s *Service) ListTickets(ctx context.Context, a *actor.Actor, mine bool) (a
 	}
 	out := make([]any, 0, len(rows))
 	for _, r := range rows {
-		if own && !mine && !createdBy(r, a) && !assignedTo(r, a) {
+		if own && !mine && !createdBy(r, a) && !assignedTo(r, a) && !requestedBy(r, a) {
 			continue
 		}
 		out = append(out, ticketOut(r, a))
@@ -187,6 +187,11 @@ func (s *Service) ownAndAssigned(ctx context.Context, a *actor.Actor) ([]*omap.M
 	}
 	if a.U != "" {
 		r, err := s.repo.ListAssignedTickets(ctx, a.U)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+		r, err = s.repo.ListTicketsByRequester(ctx, a.U)
 		if err != nil {
 			return nil, err
 		}
@@ -223,6 +228,11 @@ func assignedTo(r *omap.Map, a *actor.Actor) bool {
 	return false
 }
 
+// requestedBy: người đang xem là người yêu cầu theo tài khoản (yêu cầu cũ chọn từ danh sách nhân sự).
+func requestedBy(r *omap.Map, a *actor.Actor) bool {
+	return a != nil && a.U != "" && str(r, "nguoi_yeu_cau_tk") == a.U
+}
+
 // CreateTicket: tạo yêu cầu (trang IT hoặc nút Báo lỗi). Ảnh dạng data:image/...;base64 được lưu vào kho file.
 func (s *Service) CreateTicket(ctx context.Context, a *actor.Actor, body *omap.Map) (any, error) {
 	if err := member(ctx, a); err != nil {
@@ -238,9 +248,11 @@ func (s *Service) CreateTicket(ctx context.Context, a *actor.Actor, body *omap.M
 	if err := s.companyRoleUsers(ctx, row, nil); err != nil {
 		return nil, err
 	}
-	if !row.Has("nguoi_yeu_cau") || row.Val("nguoi_yeu_cau") == "" {
-		row.Set("nguoi_yeu_cau", s.displayName(ctx, a)).Set("nguoi_yeu_cau_tk", a.U)
-	}
+	// Chỉ chính chủ tài khoản được tạo yêu cầu / báo lỗi: luôn lấy người tạo + người yêu cầu theo phiên,
+	// bỏ qua requester / requesterUsername client gửi lên (kể cả khi gọi API trực tiếp).
+	creatorName, creatorUser, creatorDept := s.creatorInfo(ctx, a)
+	row.Set("nguoi_yeu_cau", creatorName).Set("nguoi_yeu_cau_tk", creatorUser)
+	row.Set("ten_nguoi_tao", creatorName).Set("tk_nguoi_tao", creatorUser).Set("phong_ban_nguoi_tao", creatorDept)
 	src := "manual"
 	if str(body, "source") == "report" {
 		src = "report"
@@ -394,9 +406,8 @@ func (s *Service) ticketFields(ctx context.Context, b *omap.Map, create bool) (*
 			p.Set("han_xu_ly", d)
 		}
 	}
-	if b.Has("requester") {
-		p.Set("nguoi_yeu_cau", cut(str(b, "requester"), 120)).Set("nguoi_yeu_cau_tk", cut(str(b, "requesterUsername"), 120))
-	}
+	// requester / requesterUsername: không nhận từ client nữa — CreateTicket luôn đặt theo tài khoản phiên (chủ tài khoản);
+	// UpdateTicket không cho đổi người yêu cầu.
 	if b.Has("roles") || create {
 		roles, err := rolesIn(b.Val("roles"))
 		if err != nil {
@@ -700,14 +711,48 @@ func (s *Service) perms(r *omap.Map) []any {
 
 // displayName: họ tên của tài khoản đang đăng nhập (thiếu thì tên đăng nhập).
 func (s *Service) displayName(ctx context.Context, a *actor.Actor) string {
+	name, _, _ := s.creatorInfo(ctx, a)
+	return name
+}
+
+// creatorInfo: snapshot người tạo tại thời điểm tạo yêu cầu: họ tên hiển thị, username, phòng ban.
+// Thiếu ho_ten -> username; không đọc được user -> username từ actor (a.U).
+func (s *Service) creatorInfo(ctx context.Context, a *actor.Actor) (name, username, dept string) {
+	if a == nil {
+		return "", "", ""
+	}
+	username = jsval.Trim(a.U)
 	if s.users != nil && jsval.Truthy(a.UID) {
 		if u, err := s.users.GetByID(ctx, a.UID); err == nil && u != nil {
 			if n := jsval.Trim(jsval.Str(u.Val("ho_ten"))); n != "" {
-				return n
+				name = n
 			}
+			if un := jsval.Trim(jsval.Str(u.Val("username"))); un != "" {
+				username = un
+			}
+			dept = jsval.Trim(jsval.Str(u.Val("phong_ban")))
 		}
 	}
-	return a.U
+	if name == "" {
+		name = username
+	}
+	return name, username, dept
+}
+
+// creatorUsernameOf: username người tạo để gửi thông báo bình luận (ưu tiên snapshot tk_nguoi_tao; yêu cầu cũ fallback theo UUID).
+func (s *Service) creatorUsernameOf(ctx context.Context, t *omap.Map) string {
+	if t == nil {
+		return ""
+	}
+	if u := str(t, "tk_nguoi_tao"); u != "" {
+		return u
+	}
+	if s.users != nil && jsval.Truthy(t.Val("nguoi_tao")) {
+		if row, err := s.users.GetByID(ctx, t.Val("nguoi_tao")); err == nil && row != nil {
+			return jsval.Trim(jsval.Str(row.Val("username")))
+		}
+	}
+	return ""
 }
 
 /* ---------------- Tài khoản để chọn người ---------------- */
@@ -865,6 +910,11 @@ func ngayVN(v any) string {
 func ticketOut(r *omap.Map, a *actor.Actor) *omap.Map {
 	src := jsval.Str(r.Val("nguon"))
 	mine := createdBy(r, a)
+	creatorName := jsval.Str(r.Val("ten_nguoi_tao"))
+	creatorUser := jsval.Str(r.Val("tk_nguoi_tao"))
+	if creatorName == "" {
+		creatorName = creatorUser
+	}
 	return omap.Of(
 		"id", r.Val("id"), "issue", r.Val("tieu_de"), "desc", r.Val("mo_ta"), "priority", r.Val("muc_do"),
 		"category", r.Val("hang_muc"), "status", r.Val("trang_thai"), "deadline", jsval.Or(r.Val("han_xu_ly"), ""),
@@ -875,6 +925,8 @@ func ticketOut(r *omap.Map, a *actor.Actor) *omap.Map {
 		"received", jsval.Truthy(r.Val("da_tiep_nhan")), "progress", jsval.ToNumber(r.Val("tien_do")),
 		"mine", mine, "date", ngayVN(r.Val("ngay_tao")), "createdAt", r.Val("ngay_tao"), "updatedAt", r.Val("cap_nhat"),
 		"assigned", assignedTo(r, a),
+		"createdByName", creatorName, "createdByUsername", creatorUser,
+		"createdByDepartment", jsval.Str(r.Val("phong_ban_nguoi_tao")), "requested", requestedBy(r, a),
 	)
 }
 

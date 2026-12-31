@@ -10,9 +10,10 @@ import (
 )
 
 // RenameUsername (contracts.UsernameRenamer): đổi mọi chỗ trang IT lưu tên đăng nhập oldName -> newName trong dữ liệu của
-// công ty companyID: người yêu cầu (it_yeu_cau.nguoi_yeu_cau_tk), người liên quan (it_yeu_cau.vai_tro[].people[].username),
-// người viết bình luận (it_binh_luan.tk_nguoi_viet). Chạy trong transaction của ctx (nếu có); lỗi trả lên để nơi gọi huỷ cả
-// transaction. Không đổi cap_nhat (đổi tên tài khoản không phải là sửa yêu cầu). Cột nguoi_tao lưu id tài khoản, không đổi.
+// công ty companyID: người tạo snapshot (it_yeu_cau.tk_nguoi_tao), người yêu cầu (it_yeu_cau.nguoi_yeu_cau_tk), người liên quan
+// (it_yeu_cau.vai_tro[].people[].username), người viết bình luận (it_binh_luan.tk_nguoi_viet). Chạy trong transaction của ctx
+// (nếu có); lỗi trả lên để nơi gọi huỷ cả transaction. Không đổi cap_nhat (đổi tên tài khoản không phải là sửa yêu cầu).
+// Cột nguoi_tao lưu id tài khoản, không đổi.
 func (s *Service) RenameUsername(ctx context.Context, companyID any, oldName, newName string) error {
 	oldName, newName = jsval.Trim(oldName), jsval.Trim(newName)
 	if !jsval.Truthy(companyID) || oldName == "" || newName == "" || oldName == newName {
@@ -21,6 +22,9 @@ func (s *Service) RenameUsername(ctx context.Context, companyID any, oldName, ne
 	// ngữ cảnh của công ty tài khoản (không phải của người sửa): it_yeu_cau / it_binh_luan thuộc TenantTables nên chỉ đọc / ghi công ty đó
 	ctx = tenant.With(ctx, tenant.Ctx{UID: tenant.UID(ctx), Role: "super", CongTyID: companyID, ViewAs: companyID})
 	if err := s.repo.RenameRequester(ctx, oldName, newName); err != nil {
+		return err
+	}
+	if err := s.repo.RenameCreator(ctx, oldName, newName); err != nil {
 		return err
 	}
 	if err := s.repo.RenameCommentAuthor(ctx, oldName, newName); err != nil {
@@ -90,6 +94,11 @@ func (r *pgRepo) ScanTicketUsers(ctx context.Context) ([]*omap.Map, error) {
 
 func (r *pgRepo) RenameRequester(ctx context.Context, oldName, newName string) error {
 	_, err := r.db.Update(ctx, "it_yeu_cau", database.Eq("nguoi_yeu_cau_tk", oldName), omap.Of("nguoi_yeu_cau_tk", newName))
+	return err
+}
+
+func (r *pgRepo) RenameCreator(ctx context.Context, oldName, newName string) error {
+	_, err := r.db.Update(ctx, "it_yeu_cau", database.Eq("tk_nguoi_tao", oldName), omap.Of("tk_nguoi_tao", newName))
 	return err
 }
 

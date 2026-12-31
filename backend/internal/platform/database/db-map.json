@@ -1700,6 +1700,9 @@
    "da_tiep_nhan": "is_received",
    "tien_do": "progress_pct",
    "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "creator_name",
+   "tk_nguoi_tao": "creator_username",
+   "phong_ban_nguoi_tao": "creator_department",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
   }

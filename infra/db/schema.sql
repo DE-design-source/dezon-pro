@@ -7128,6 +7128,9 @@ CREATE TABLE public.it_tickets (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    creator_name text DEFAULT ''::text NOT NULL,
+    creator_username text DEFAULT ''::text NOT NULL,
+    creator_department text DEFAULT ''::text NOT NULL,
     CONSTRAINT ck_it_tickets_category CHECK ((category = ANY (ARRAY['hardware'::text, 'software'::text, 'network'::text, 'account'::text, 'other'::text]))),
     CONSTRAINT ck_it_tickets_images CHECK ((jsonb_typeof(images) = 'array'::text)),
     CONSTRAINT ck_it_tickets_priority CHECK ((priority = ANY (ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text]))),
@@ -7293,6 +7296,28 @@ COMMENT ON COLUMN public.it_tickets.created_at IS 'Creation time.';
 --
 
 COMMENT ON COLUMN public.it_tickets.updated_at IS 'Last change time.';
+
+
+--
+-- Name: COLUMN it_tickets.creator_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.it_tickets.creator_name IS 'Display name of the creating account at creation time (snapshot; fallback username); empty = unknown / deleted account for old rows.';
+
+
+--
+-- Name: COLUMN it_tickets.creator_username; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.it_tickets.creator_username IS 'Login name of the creating account at creation time (snapshot, updated on username rename); empty = unknown.';
+
+
+--
+-- Name: COLUMN it_tickets.creator_department; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.it_tickets.creator_department IS 'Department of the creating account at creation time (snapshot); may be empty.';
+
 
 
 --
