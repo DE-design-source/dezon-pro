@@ -27,7 +27,7 @@ const Dash = () => <span className="qspl-muted">—</span>
 const THUMB_MIN = 112   // ảnh 96px (khung vuông tối thiểu) + đệm 2 x 8px; đủ chỗ tiêu đề "ẢNH" + nút lọc
 const FUNNEL = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" /></svg>
 
-export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey = '', skuCount, canEdit, quickOk = true, canDuyet, isAdmin, on }) {
+export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey = '', skuCount, canEdit, quickOk = true, canDuyet, isAdmin, actOpen, onToggleAct, on }) {
   useSpItems()   // mục nhỏ bị bỏ quyền đổi -> vẽ lại ô
   const [dragCol, setDragCol] = useState(null)
   const [drop, setDrop] = useState(null)   // {k, left}
@@ -86,8 +86,8 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey 
   /* Ảnh sản phẩm to theo bề rộng cột Ảnh (trừ đệm 2 x 8px), 40-96px, luôn nằm gọn trong ô (ảnh object-fit: contain) */
   const ts = Math.max(40, Math.min(cw('thumb') - 16, 96))
   let daCot = SEL; cols.forEach(c => { daCot += cw(c.k) })
-  // cột thao tác nhận phần bề ngang còn dư để bảng vừa khít khung (tối thiểu đủ 7 nút)
-  const ACT = Math.max(240, (wrapW || 0) - daCot - 2)
+  // cột thao tác: thu gọn (chỉ nút "Thu gọn") hoặc mở ra nhận phần bề ngang còn dư để đủ 7 nút
+  const ACT = actOpen ? Math.max(240, (wrapW || 0) - daCot - 2) : 42
   const total = daCot + ACT
   // left của cột đóng băng: cột chọn + SP_FRZ cột đầu
   const nFrz = Math.min(SP_FRZ, cols.length)
@@ -159,7 +159,15 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey 
                 </th>
               )
             })}
-            <th className="qspl-actcol" />
+            <th className="qspl-actcol">
+              {onToggleAct && (
+                <button type="button" className={`qspl-acttg${actOpen ? ' on' : ''}`} onClick={onToggleAct}
+                  title={actOpen ? 'Thu gọn cột thao tác' : 'Mở cột thao tác cho từng dòng'}
+                  aria-label={actOpen ? 'Thu gọn cột thao tác' : 'Mở cột thao tác cho từng dòng'}>
+                  <QsIcon name="left" size={13} className={actOpen ? '' : 'rot'} />
+                </button>
+              )}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -189,7 +197,7 @@ export default function SpTable({ cols, rows, w, sel, edit, sort, wrapW, hitKey 
                   </td>
                 ))}
                 <td className="qspl-actcol" onClick={e => e.stopPropagation()}>
-                  <RowActions p={p} canEdit={canEdit} canDuyet={canDuyet} isAdmin={isAdmin} on={on} />
+                  {actOpen && <RowActions p={p} canEdit={canEdit} canDuyet={canDuyet} isAdmin={isAdmin} on={on} />}
                 </td>
               </tr>
             )

@@ -50,9 +50,12 @@ if (!token) throw new Error('Đăng nhập không trả token')
 /* = createSamplePhases của frontend/src/pages/QuanLyThietKe/delivery.jsx ("Khởi tạo… > Dùng tiến độ mẫu"); trả map id mẫu -> id máy chủ */
 async function samplePhases(pid) {
   const ids = {}
+  // Đề mục lõi ("Mua hàng & cung ứng", "Tài chính — dòng tiền") đã tự có khi tạo dự án: dùng lại, không tạo mới
+  const existing = (await call('GET', `/api/v1/delivery/projects/${pid}`)).phases || []
   for (let i = 0; i < INITIAL_PHASES.length; i++) {
     const src = INITIAL_PHASES[i]
-    const ph = await call('POST', `/api/v1/delivery/projects/${pid}/phases`, { name: src.name, sortOrder: i, members: src.members || [] })
+    const found = existing.find(p => p.name === src.name)
+    const ph = found || await call('POST', `/api/v1/delivery/projects/${pid}/phases`, { name: src.name, sortOrder: i, members: src.members || [] })
     for (let k = 0; k < src.tasks.length; k++) {
       const s = src.tasks[k]
       const t = await call('POST', `/api/v1/delivery/projects/${pid}/tasks`, {

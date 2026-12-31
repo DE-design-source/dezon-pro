@@ -6,6 +6,21 @@
 .qs-page .qs-ntk-top > :is(.qs-ntk-seg, .qs-ntk-kvbox, .qs-ntk-q){margin-top:calc(29px / var(--ntk-z));}
 .qs-page .qs-ntk-top > .qs-ntk-kvbox{margin-top:calc(16px / var(--ntk-z));}
 .qs-page .qs-ntk-top :is(.qs-ntk-seg, .qs-ntk-kvbox){gap:calc(5.4px / var(--ntk-z));}
+/* Chip khu vực: 1 hàng cuộn ngang (vuốt chuột / trackpad), không xuống hàng, không nút "+N khu vực" / "Ẩn tất cả".
+   Thu ngắn lại ở giữa (không kéo hết --khung): rộng vừa nội dung, tối đa 70% khung, tự canh giữa (margin auto, parent align-items:center). */
+.qs-page .qs-ntk-kvbox{width:auto; max-width:calc(var(--khung) * .7); margin-inline:auto; flex-direction:row; flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; position:relative; scrollbar-width:none;}
+.qs-page .qs-ntk-kvbox::-webkit-scrollbar{display:none; height:0;}
+.qs-page .qs-ntk-kvbox .qs-ntk-seg.qs-ntk-kv{display:flex; flex-wrap:nowrap; flex-shrink:0;}
+.qs-page .qs-ntk-kvbox .qs-ntk-seg.qs-ntk-kv button{flex-shrink:0; white-space:nowrap;}
+.qs-page .qs-ntk-kvbox .qs-ntk-kvmore, .qs-page .qs-ntk-kvbox .qs-ntk-kvan{display:none;}
+/* Không còn thanh cuộn: 2 mũi tên mờ dính 2 đầu (gợi ý còn khu vực để vuốt tiếp), không chặn bấm chip */
+.qs-page .qs-ntk-kvbox::before, .qs-page .qs-ntk-kvbox::after{
+  content:''; position:sticky; top:0; z-index:1; flex:none; align-self:stretch;
+  width:calc(22px / var(--ntk-z)); display:flex; align-items:center; pointer-events:none;
+  color:var(--wb-ink); opacity:.32; font-size:calc(18px / var(--ntk-z)); line-height:1;
+}
+.qs-page .qs-ntk-kvbox::before{content:'‹'; left:0; justify-content:flex-start; background:linear-gradient(90deg, var(--surface) calc(40% / var(--ntk-z)), transparent);}
+.qs-page .qs-ntk-kvbox::after{content:'›'; right:0; justify-content:flex-end; background:linear-gradient(270deg, var(--surface) calc(40% / var(--ntk-z)), transparent);}
 .qs-page .qs-ntk-q{height:calc(58.7px / var(--ntk-z)); padding:0 calc(27px / var(--ntk-z)); gap:calc(16px / var(--ntk-z));}
 .qs-page .qs-ntk-q input{font-size:calc(14px / var(--ntk-z));}
 .qs-page .qs-ntk-q > svg{width:calc(21.4px / var(--ntk-z)); height:calc(21.4px / var(--ntk-z));}

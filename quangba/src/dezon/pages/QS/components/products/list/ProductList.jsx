@@ -112,6 +112,9 @@ export default function ProductList() {
   const [xlsBusy, setXlsBusy] = useState(false)
   const [dragOn, setDragOn] = useState(false)
   const [wrapW, setWrapW] = useState(0)
+  /* Cột thao tác (icon ⭐➕⧉✓✎⧉👁 cuối bảng): mặc định thu gọn cho bảng gọn gàng, bấm "Thu gọn" để mở icon cho từng dòng. Nhớ trong máy (wb_spactopen) */
+  const [actOpen, setActOpenSt] = useState(() => lsJson('wb_spactopen', false) === true)
+  const setActOpen = v => { setActOpenSt(v); lsSet('wb_spactopen', JSON.stringify(v)) }
   const [layout, setLayoutSt] = useState(() => { const v = lsJson('wb_splayout', 'grid'); return LAYOUTS.some(l => l[0] === v) ? v : 'grid' })
   const setLayout = v => { setLayoutSt(v); lsSet('wb_splayout', JSON.stringify(v)) }
   /* Gộp biến thể (mặc định bật): các SP cùng nhóm biến thể / cùng mã thành 1 dòng có chip "Biến thể N"; tắt = mỗi SP 1 dòng. Nhớ trong máy (qs_spgroup) */
@@ -815,7 +818,8 @@ export default function ProductList() {
   if (visible || !tblEl.current) {
     tblEl.current = showLayout === 'table' ? (
       <SpTable cols={visCols} rows={pr.rows} w={w} sel={U.sel} edit={editOn} sort={sortU} wrapW={wrapW} hitKey={hitSp ? hitSp.key : ''}
-        skuCount={p => spSkuCount_(skuMap, p)} canEdit={canEdit} quickOk={!spDeny('quickEdit')} canDuyet={canDuyet} isAdmin={isAdmin && canDel} on={tableOn} />
+        skuCount={p => spSkuCount_(skuMap, p)} canEdit={canEdit} quickOk={!spDeny('quickEdit')} canDuyet={canDuyet} isAdmin={isAdmin && canDel}
+        actOpen={actOpen} onToggleAct={() => setActOpen(!actOpen)} on={tableOn} />
     ) : (
       <SpCards layout={showLayout} cols={visCols} rows={pr.rows} sel={U.sel} hitKey={hitSp ? hitSp.key : ''}
         skuCount={p => spSkuCount_(skuMap, p)} canDuyet={canDuyet} on={tableOn}
@@ -871,9 +875,6 @@ export default function ProductList() {
                   <button type="button" className={`wb-btn qspl-colbtn${folded ? '' : ' on'}`} title="Ẩn / hiện các chip cột" aria-expanded={!folded} onClick={() => (folded ? setFolded(foldColsToggle_()) : closeStrip())}>
                     Cột {visCols.length}/{stripCols.length}<i className="wb-caret" />
                   </button>
-                  <button type="button" className={`wb-btn ic qspl-presetbtn${dock === 'preset' ? ' on' : ''}`} aria-label="Chọn nhanh bộ cột"
-                    title={'Chọn nhanh bộ cột — đang dùng: ' + quick.nhan + ' ' + quick.on + '/' + quick.total}
-                    onClick={e => { if (pop && pop.kind === 'preset') closeColTools(); else openColTools(e.currentTarget) }}><QsIcon name="sliders" size={15} /></button>
                   {(quickSlots || []).map((id, i) => {
                     const q = quickPreset(id)
                     if (!q) return null
@@ -885,7 +886,6 @@ export default function ProductList() {
                 {undoSt.length > 0 && <button type="button" className="wb-btn ic" aria-label="Hoàn tác" onClick={() => spUndo_()}
                   title={'Hoàn tác: ' + undoSt[undoSt.length - 1].label + ' (Ctrl+Z) — còn ' + undoSt.length + ' bước'}>{UNDO_IC}</button>}
                 {editOn && <button type="button" className="wb-btn ink" onClick={editToggle}><QsIcon name="check" size={14} />Xong sửa nhanh</button>}
-                {(!hidePanel || quickOk || trungN > 0) && <button type="button" className="wb-btn ic" title="Thao tác khác" aria-label="Thao tác khác" aria-haspopup="true" aria-expanded={!!(pop && pop.kind === 'tool')} onClick={e => togPop('tool', e.currentTarget)}><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>}
               </div>
             </div>
             <label className="wb-search">

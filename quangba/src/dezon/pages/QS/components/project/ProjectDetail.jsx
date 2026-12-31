@@ -609,7 +609,7 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
       )}
       {tab === 'img' && (
         <div className="qs-pd-sec">
-          {anh == null ? <div className="qs-pd-empty">Đang tải…</div> : <ImageManager list={pics} readOnly={ro} onSave={saveAnh} onView={setView} inputRef={fileRef} spImgs={ls.map(l => l.hinhAnh)} />}
+          {anh == null ? <div className="qs-pd-empty">Đang tải…</div> : <ImageManager list={pics} readOnly={ro} onSave={saveAnh} onView={setView} inputRef={fileRef} />}
         </div>
       )}
       {tab === 'sp' && (
@@ -764,13 +764,11 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
             <div className="qs-sup-pj">
               {relShown.map(x => {
                 const st = statCache[x.maDA] || {}
-                const tt = isPeerProj(x) ? 'Dự án chung' : x.trangThai || 'Bản nháp'
                 const sub = [x.diaChi, x.phanKhuc, x.namHoanThien].filter(v => s_(v)).join(' · ')
                 return (
                   <button type="button" key={x.maDA} className="qs-sup-pjc" title={'Xem chi tiết dự án ' + x.ten} onClick={() => onOpen(x)}>
                     <span className="cv" style={{ '--h': relHue_(x.ten) }}>
                       {st.cover ? <img src={mediaUrl(st.cover)} alt="" loading="lazy" /> : <b className="ini">{s_(x.ten).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'}</b>}
-                      <span className={'st' + (tt === 'Hoàn thành' ? ' ok' : '')}>{tt}</span>
                       {st.n > 0 && <span className="n">{st.n} sản phẩm</span>}
                       {st.nAnh > 1 && <span className="na"><Icon name="grid" size={12} /> {st.nAnh}</span>}
                     </span>

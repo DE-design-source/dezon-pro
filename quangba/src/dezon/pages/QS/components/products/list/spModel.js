@@ -210,9 +210,9 @@ export function fmtDateTime_(v) {
 }
 
 /* ---------- Bộ cột hiện / thứ tự / độ rộng (sanpham.js:711-767) ---------- */
-export const SP_DEFW = { stt: 52, thumb: 56, ten: 215, ma_sp: 140, duyet: 124, sku: 78, giaDaiLy: 122, nguoiTao: 126, ngayTao: 104, nguoiSua: 130, gia_ban_bo_nguon: 130,
+export const SP_DEFW = { stt: 52, thumb: 56, ten: 215, ma_sp: 140, duyet: 124, sku: 78, giaDaiLy: 134, nguoiTao: 126, ngayTao: 104, nguoiSua: 130, gia_ban_bo_nguon: 130,
   thuong_hieu: 126, nha_cung_cap: 170, hang_muc: 130, dong_sp: 130, nhom_sp: 130,
-  gia_ban_le: 118, ck_dai_ly_pct: 106, cong_suat_w: 96, nhiet_do_mau_k: 112, goc_chieu_deg: 96,
+  gia_ban_le: 130, ck_dai_ly_pct: 114, cong_suat_w: 96, nhiet_do_mau_k: 112, goc_chieu_deg: 96,
   goc_nghieng_deg: 106, mau_sac: 106, chat_lieu: 126, chieu_cao_mm: 98, duong_kinh_mm: 104,
   quang_thong_lm: 110, chi_so_ip: 98, cri: 88, hieu_suat_lm_w: 126, ugr: 80, sdcm: 80, coi: 80,
   tuoi_tho: 104, ten_chip_led: 126, loai_chip_led: 110, lap_nguon_roi: 108, ten_bo_nguon: 134,

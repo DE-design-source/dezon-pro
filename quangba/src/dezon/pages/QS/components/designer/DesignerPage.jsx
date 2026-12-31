@@ -291,7 +291,8 @@ export default function DesignerPage() {
   const chips = useMemo(() => kvChips_(pool), [pool])
   const kvC = chips.find(c => c.k === kv0) || null
   const shown = useMemo(() => pool.filter(o => (!kvC || kvOf_(o).some(x => x.k === kvC.k))
-    && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))).sort(byRank),
+    && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0)
+      || kvOf_(o).some(x => qbNorm_(x.ten).indexOf(nq) >= 0))).sort(byRank),
   [pool, kvC, nq, HS.d.anh])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!subs.length) return <div className="wb-page"><div className="wb-empty">Tài khoản chưa được cấp quyền xem Kiến trúc sư / Studio.</div></div>
@@ -362,7 +363,7 @@ export default function DesignerPage() {
         )}
         <div className="qs-ntk-q">
           <Icon name="search" size={24} />
-          <input placeholder="Khám phá..." aria-label="Tìm theo tên đơn vị thiết kế hoặc tên dự án" value={q} onChange={e => setQ(e.target.value)} />
+          <input placeholder="Khám phá..." aria-label="Tìm theo tên đơn vị thiết kế, tên dự án hoặc tỉnh thành" value={q} onChange={e => setQ(e.target.value)} />
           {q && <button type="button" title="Xoá tìm kiếm" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}
         </div>
       </div>

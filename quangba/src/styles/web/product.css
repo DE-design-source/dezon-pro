@@ -19,9 +19,10 @@
 @media (max-width:1199.98px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:repeat(3, minmax(0, 1fr));} }
 @media (max-width:900px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:repeat(2, minmax(0, 1fr));} }
 @media (max-width:560px){ .wb-main:not(.rong) .wb-sp-cards.grid{grid-template-columns:minmax(0, 1fr);} }
-.wb-sp .qspl-ws{--qspl-pp-w:340px; flex:none; gap:16px; scroll-margin-top:12px;}
+.wb-sp .qspl-ws{--qspl-pp-w:340px; flex:none; gap:16px; scroll-margin-top:12px; max-width:100%;}
 .wb-sp:not(.pt) .qspl-main.has-dock{display:grid; grid-template-columns:340px minmax(0, 1fr); gap:16px; align-items:start; padding-left:0;}
-.wb-sp .qspl-tblcard{border:0; border-radius:0; background:none; overflow:visible;}
+.wb-sp .qspl-main{max-width:100%; min-width:0;}
+.wb-sp .qspl-tblcard{border:0; border-radius:0; background:none; overflow:visible; max-width:100%; min-width:0;}
 .wb-sp .qspl-card:not(.ptmode) > .qspl-vt-note{margin:0; color:var(--wb-mut); font-size:13px; font-style:normal;}
 
 /* Thẻ sản phẩm dạng Lưới */
@@ -78,12 +79,21 @@
 .wb-sp .wb-main.bang .wb-sp-info{padding-top:8px;}
 
 /* ---------- Bảng: khung bo 16, đầu bảng xám ---------- */
-.wb-sp .qspl-tblwrap{border:1px solid var(--wb-line); border-radius:12px; background:var(--surface);}
+.wb-sp .qspl-tblwrap{border:1px solid var(--wb-line); border-radius:12px; background:var(--surface); max-width:100%;}
 .wb-sp .qspl-table{font-variant-numeric:tabular-nums;}
-.wb-sp .qspl-table th, .wb-sp .qspl-table th.sortOn, .wb-sp .qspl-table th.qspl-actcol{height:48px; background:var(--wb-field); color:var(--wb-text2); font-size:13px; font-weight:600; text-transform:none; border-bottom:1px solid var(--wb-line);}
-.wb-sp .qspl-table th.qspl-th{padding:6px 18px 6px 4px; word-break:normal;}
+.wb-sp .qspl-table th, .wb-sp .qspl-table th.sortOn, .wb-sp .qspl-table th.qspl-actcol{height:auto; min-height:48px; background:var(--wb-field); color:var(--wb-text2); font-size:13px; font-weight:600; text-transform:none; border-bottom:1px solid var(--wb-line); vertical-align:middle;}
+/* Tiêu đề cột hẹp: xuống 2 dòng thay vì cắt "…", như mẫu bảng gọn của website */
+.wb-sp .qspl-table th.qspl-th{padding:8px 18px 8px 4px; white-space:normal; line-height:1.25; overflow:visible; text-overflow:clip; word-break:normal;}
+.wb-sp .qspl-table th.qspl-th .thl{white-space:normal;}
 .wb-sp .qspl-table th.qspl-th .qspl-thmenu{right:2px;}
 .wb-sp .qspl-table th.sortOn{color:var(--wb-ink); font-weight:700;}
+/* nút "Thu gọn" ở đầu cột thao tác: thu gọn = ẩn icon từng dòng cho bảng gọn (ảnh mẫu), bấm mở ra để thao tác nhanh trên dòng */
+.wb-sp .qspl-table th.qspl-actcol{text-align:right; padding:0 10px 0 4px;}
+.wb-sp .qspl-acttg{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border:1px solid var(--wb-line); border-radius:99px;
+  background:var(--surface); color:var(--wb-mut); cursor:pointer;}
+.wb-sp .qspl-acttg:hover{background:var(--wb-field); color:var(--wb-ink);}
+.wb-sp .qspl-acttg.on{color:var(--dash-accent); border-color:var(--dash-accent-border); background:var(--dash-accent-tint);}
+.wb-sp .qspl-acttg svg.rot{transform:rotate(180deg);}
 .wb-sp .qspl-table th:not(.dropL):not(.dropR), .wb-sp .qspl-tblwrap.yscroll th:not(.dropL):not(.dropR){box-shadow:none;}
 .wb-sp .qspl-table th.sortOn .qspl-thmenu{color:var(--wb-ink);}
 .wb-sp :is(.qspl-thrsz, .qspl-thmenu):hover{background:var(--wb-line2);}
