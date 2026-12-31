@@ -52,7 +52,10 @@ var TenantTables = map[string]bool{
 	"kd_pham_vi_khach": true, "kenh_lark": true, "mb_thu_vien": true, "mb_mau": true, "nhap_cho": true, "mau_son": true,
 	"phan_quyen_chu": true, "quyen_ncc": true, "du_an_history": true, "kd_dang_ky_thau": true,
 	"lich_su_kien": true, "lich_khach_moi": true, "mod_cong_ty": true, "chia_se_dezon": true, "pham_vi_san_pham": true, "duyet_dezon": true,
-	"chi_dinh_ncc": true,
+	"chi_dinh_ncc": true, "yeu_cau_ghi_danh": true, "mk_cong_viec": true, "mk_cong_viec_nguoi": true,
+	"mk_phien_lam": true, "mk_ban_nop": true, "mk_trao_doi": true, "mk_lich_su": true, "mk_trang": true, "mk_loai_viec": true,
+	"mk_nhan_su": true, "mk_luong": true, "mk_chi_tieu": true, "mk_content_nhom": true,
+	"mk_vat_dung": true, "mk_vat_dung_thang": true, "mk_gio_chuan": true, "mk_kpi_ads": true, "mk_phat_sinh": true,
 }
 
 // Config: cấu hình kết nối.

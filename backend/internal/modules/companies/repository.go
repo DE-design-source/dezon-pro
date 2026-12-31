@@ -38,7 +38,7 @@ type Repository interface {
 	TaiKhoanCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error)
 	// SanPhamCuaCacCongTy (chỉ bản Go): cong_ty_id, da_duyet của mọi sản phẩm riêng của các công ty ids, không giới hạn số dòng.
 	SanPhamCuaCacCongTy(ctx context.Context, ids []any) ([]*omap.Map, error)
-	// BanChepDezon (chỉ bản Go): cong_ty_id, nha_cung_cap của mỗi sản phẩm ở kho công ty chính là bản chép (duyet_dezon.ma_dezon) sản phẩm do
+	// BanChepDezon (chỉ bản Go): cong_ty_id, nha_cung_cap, thuong_hieu của mỗi sản phẩm ở kho công ty chính là bản chép (duyet_dezon.ma_dezon) sản phẩm do
 	// chính một trong các công ty ids tạo; mỗi (công ty, bản chép) một dòng.
 	BanChepDezon(ctx context.Context, ids []any) ([]*omap.Map, error)
 	InsertCongTy(ctx context.Context, row *omap.Map) ([]*omap.Map, error)

@@ -24,6 +24,7 @@ import (
 	"qspro-backend/internal/modules/hr"
 	"qspro-backend/internal/modules/it"
 	"qspro-backend/internal/modules/larkreport"
+	"qspro-backend/internal/modules/marketing"
 	"qspro-backend/internal/modules/materials"
 	"qspro-backend/internal/modules/notifications"
 	"qspro-backend/internal/modules/paintcolors"
@@ -152,11 +153,14 @@ func (s *Server) modules() []Module {
 	// nguồn của dòng bóc tách (quyền theo người tạo)
 	estSvc := estimates.New(estimates.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Auditor: usersSvc, Access: accessSvc})
 	takeoffSvc := takeoff.New(takeoff.Deps{DB: d.DB, Cfg: d.Cfg, Perms: matSvc, Saver: matSvc.Saver(), Approval: matSvc, Access: accessSvc,
-		WorkItems: estSvc, Share: accessSvc})
+		WorkItems: estSvc, Share: accessSvc, CompanyTypes: accessSvc, Notifier: notifSvc,
+		OwnSuppliers: matSvc}) // N67: phiếu ghi danh của nhà cung cấp; N68: nhà cung cấp của chính công ty
 	// projects đọc thư viện công tác (WorkItems) để cắt / điền giá Phần thô theo người tạo
 	projSvc := projects.New(projects.Deps{DB: d.DB, Cfg: d.Cfg, Catalog: matSvc, Lines: takeoffSvc, Users: usersSvc, UserFmt: usersSvc,
 		Notifier: notifSvc, Admins: notifSvc, Files: d.Storage, Access: accessSvc, WorkItems: estSvc, Share: accessSvc})
 	takeoffSvc.SetSharedOpener(projSvc) // dự án Dezon được chia sẻ: chỉ xem (projects dựng sau takeoff)
+	// N68: duyệt phiếu thêm nhà cung cấp -> ghi nccThem của dự án đích
+	takeoffSvc.SetProjectSuppliers(projSvc)
 	quoteSvc := quotations.New(quotations.Deps{DB: d.DB, Cfg: d.Cfg, Lines: takeoffSvc, Projects: projSvc, Media: filesSvc,
 		Files: d.Storage, Access: accessSvc, Share: accessSvc, Shared: projSvc})
 	// purchasing đọc danh mục (Catalog) + thư viện công tác (WorkItems) để tìm người tạo nguồn của dòng mua hàng (quyền theo người
@@ -171,8 +175,8 @@ func (s *Server) modules() []Module {
 	salesSvc := sales.New(sales.Deps{DB: d.DB, Cfg: d.Cfg, Users: usersSvc, UserFmt: usersSvc, Lines: takeoffSvc, Projects: projSvc,
 		Delivery: delivSvc, Notifier: notifSvc, AI: salesAI(gc), Files: d.Storage, Access: accessSvc})
 	// Dezbot QS (N54, CHỈ ĐỌC): đọc dữ liệu mọi tab QS qua hàm "...For" / cổng xem đã cắt theo quyền của người hỏi
-	asstSvc := assistant.New(assistant.Deps{Access: accessSvc, Projects: projSvc, ProjectList: projSvc, ProjectData: projSvc,
-		EditRequests: projSvc, Lines: takeoffSvc, Cover: quoteSvc, Purchases: purchSvc, Products: matSvc, ProductInfo: matSvc,
+	asstSvc := assistant.New(assistant.Deps{Access: accessSvc, Share: accessSvc, Projects: projSvc, ProjectList: projSvc, ProjectData: projSvc,
+		EditRequests: projSvc, Lines: takeoffSvc, Cover: quoteSvc, Purchases: purchSvc, Products: matSvc.CachedViewer(), ProductInfo: matSvc,
 		ImportDrafts: matSvc, WorkItems: estSvc, WorkHistory: estSvc, Company: compSvc, AI: assistantAI(gc)})
 	// đổi họ tên tài khoản -> tên người phụ trách đã lưu ở Kinh doanh đổi theo (users dựng trước sales nên nối bằng setter)
 	usersSvc.SetRenameListener(salesSvc)
@@ -209,6 +213,8 @@ func (s *Server) modules() []Module {
 	// tab Nhiệm vụ gom việc của Kinh doanh + Dự án triển khai (Tasks: contracts.CalendarTaskSource)
 	calSvc := calendar.New(calendar.Deps{DB: d.DB, Access: accessSvc, Sales: salesSvc,
 		Tasks: []contracts.CalendarTaskSource{salesSvc, delivSvc}})
+	// Marketing: lead giao việc làm nội dung cho thành viên (tab Nhiệm vụ của trang Marketing), báo chuông qua Notifier
+	mktSvc := marketing.New(marketing.Deps{DB: d.DB, Access: accessSvc, Notifier: notifSvc, Leads: salesSvc, Auditor: usersSvc})
 	// Kênh thông báo Lark theo lịch (N26, chỉ super): tự đọc dự án / sản phẩm / nhà cung ứng / báo giá của từng công ty
 	// qua database (ContentRepo), không gọi module khác
 	larkSvc := larkreport.New(larkreport.Deps{DB: d.DB, AppURL: d.Cfg.AppURL, Access: accessSvc, Share: accessSvc})
@@ -233,7 +239,7 @@ func (s *Server) modules() []Module {
 
 	return []Module{
 		sys,
-		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc,
+		usersSvc, compSvc, authSvc, notifSvc, catSvc, filesSvc, matSvc, takeoffSvc, projSvc, quoteSvc, estSvc, purchSvc, reportsSvc, salesSvc, delivSvc, chatSvc, hrSvc, settingsSvc, itSvc, accessSvc, larkSvc, fpSvc, paintSvc, calSvc, asstSvc, mktSvc,
 	}
 }
 

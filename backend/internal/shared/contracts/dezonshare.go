@@ -27,6 +27,10 @@ type DezonShare struct {
 	// OwnNcc không được nhớ theo công ty. Sản phẩm của các tên này luôn ở mức "price" tại mọi nơi, không theo trần / mức thương hiệu /
 	// nơi tắt. Rỗng = không chỉ định.
 	OwnNcc []string
+	// OwnNccBrands: thương hiệu được chỉ định của từng nhà cung cấp trong OwnNcc (N65, cột user_dezon_suppliers.supplier_brands): khoá =
+	// tên nhà cung cấp, so như OwnNcc; nhà cung cấp không có khoá hoặc danh sách rỗng = mọi thương hiệu của nhà cung cấp đó. Sản phẩm
+	// không ghi thương hiệu của nhà cung cấp có giới hạn thì không thuộc phần được chỉ định.
+	OwnNccBrands map[string][]string
 	// OwnBrands: thương hiệu có trên các sản phẩm đó; chỉ để hiện tên, logo, hồ sơ, bảng màu. KHÔNG dùng để lọc sản phẩm: cùng
 	// thương hiệu có thể còn hàng của nhà cung cấp khác.
 	OwnBrands []string
@@ -96,20 +100,38 @@ func (s *DezonShare) ProductLevel(brand string) string {
 	return lv
 }
 
-// OwnProduct: sản phẩm kho chung ghi nhà cung cấp ncc có thuộc phần được chỉ định cho người gọi không (so tên như BrandLevel).
+// OwnProduct: nhà cung cấp ncc có trong phần được chỉ định cho người gọi không (mọi thương hiệu hoặc chỉ một số, so tên như
+// BrandLevel). Quyết định cho MỘT sản phẩm phải dùng OwnProductOf.
 func (s *DezonShare) OwnProduct(ncc string) bool {
 	return s != nil && hasKey(s.OwnNcc, ncc)
 }
 
-// OwnBrand: brand là thương hiệu (hoặc tên nhà cung cấp) của phần được chỉ định: được hiện tên, logo, hồ sơ.
+// OwnProductOf: sản phẩm kho chung (thương hiệu brand, nhà cung cấp ncc) thuộc phần được chỉ định cho người gọi: ncc có trong OwnNcc
+// và nhà cung cấp đó không giới hạn thương hiệu (OwnNccBrands) hoặc brand nằm trong danh sách.
+func (s *DezonShare) OwnProductOf(brand, ncc string) bool {
+	if !s.OwnProduct(ncc) {
+		return false
+	}
+	k := brandKey(ncc)
+	for name, list := range s.OwnNccBrands {
+		if brandKey(name) == k && len(list) > 0 {
+			return hasKey(list, brand)
+		}
+	}
+	return true
+}
+
+// OwnBrand: brand là thương hiệu của phần được chỉ định: được hiện tên, logo, hồ sơ, bảng màu. Có trong OwnBrands, hoặc trùng tên
+// một nhà cung cấp trong OwnNcc mà nhà cung cấp đó không giới hạn thương hiệu hoặc giới hạn có brand (= OwnProductOf(brand, brand)):
+// nhà cung cấp "Lyk" chỉ được giới hạn ["Laman"] thì thương hiệu "Lyk" không thuộc phần chỉ định.
 func (s *DezonShare) OwnBrand(brand string) bool {
-	return s != nil && (hasKey(s.OwnBrands, brand) || hasKey(s.OwnNcc, brand))
+	return s != nil && (hasKey(s.OwnBrands, brand) || s.OwnProductOf(brand, brand))
 }
 
 // LevelAtOf: mức của MỘT SẢN PHẨM kho chung (thương hiệu brand, nhà cung cấp ncc) ở nơi place: phần được chỉ định -> "price",
 // còn lại như LevelAt.
 func (s *DezonShare) LevelAtOf(place, brand, ncc string) string {
-	if s.OwnProduct(ncc) {
+	if s.OwnProductOf(brand, ncc) {
 		return "price"
 	}
 	return s.LevelAt(place, brand)
@@ -117,7 +139,7 @@ func (s *DezonShare) LevelAtOf(place, brand, ncc string) string {
 
 // ProductLevelOf: như ProductLevel nhưng cho một sản phẩm cụ thể (tính cả phần được chỉ định). Lọc sản phẩm phải dùng hàm này.
 func (s *DezonShare) ProductLevelOf(brand, ncc string) string {
-	if s.OwnProduct(ncc) {
+	if s.OwnProductOf(brand, ncc) {
 		return "price"
 	}
 	return s.ProductLevel(brand)

@@ -90,8 +90,8 @@ func TestOwnSuppliers_DB(t *testing.T) {
 			zz = append(zz, m)
 		}
 	}
-	if !reflect.DeepEqual(zz, []contracts.MainSupplier{{Ten: "ZZ_NCC", SoSp: 3, ThuongHieu: []string{"ZZ_Lyk", "ZZ_Mân"}},
-		{Ten: "ZZ_NCC 2", SoSp: 1, ThuongHieu: []string{"ZZ_Lyk"}}}) {
+	if !reflect.DeepEqual(zz, []contracts.MainSupplier{{Ten: "ZZ_NCC", SoSp: 3, ThuongHieu: []string{"ZZ_Lyk", "ZZ_Mân"},
+		SoSpHieu: map[string]int{"ZZ_Lyk": 2, "ZZ_Mân": 1}}, {Ten: "ZZ_NCC 2", SoSp: 1, ThuongHieu: []string{"ZZ_Lyk"}, SoSpHieu: map[string]int{"ZZ_Lyk": 1}}}) {
 		t.Fatalf("MainSuppliers (không tính tên trống / kho công ty khác): %+v", zz)
 	}
 	s.SetNewCompanyDefaulter(&ncFake{chiaSe: map[string]any{"ncc": omap.Of("projects", "all", "brandDefault", "view")}})

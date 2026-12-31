@@ -148,3 +148,78 @@ func TestDezonShareLevelAt(t *testing.T) {
 		t.Errorf("ProductLevel không có BrandNoi: %q", old.ProductLevel("Inax"))
 	}
 }
+
+// N65: nhà cung cấp được chỉ định có giới hạn thương hiệu chỉ gồm sản phẩm có thương hiệu trong danh sách (so như brandKey); sản phẩm không
+// ghi thương hiệu của nhà cung cấp đó không thuộc phần chỉ định; nhà cung cấp không giới hạn (không khoá / danh sách rỗng) = mọi thương hiệu.
+func TestDezonShareOwnProductOf(t *testing.T) {
+	var nilShare *DezonShare
+	if nilShare.OwnProductOf("Lyk", "Lyk") {
+		t.Fatal("nil -> không chỉ định")
+	}
+	s := &DezonShare{BrandDefault: "hidden", OwnNcc: []string{"Lyk", "Đại lý B", "Đại lý C"},
+		OwnNccBrands: map[string][]string{" lyk ": {"Lyk"}, "Đại lý C": {}, "Không chỉ định": {"Toto"}}}
+	cases := []struct {
+		brand, ncc string
+		want       bool
+	}{
+		{"Lyk", "Lyk", true},
+		{" LYK ", "LYK", true}, // so không phân biệt hoa thường / khoảng trắng
+		{"Laman", "Lyk", false},
+		{"", "Lyk", false}, // không ghi thương hiệu
+		{"Laman", "Đại lý B", true},
+		{"", "Đại lý B", true}, // không giới hạn: cả sản phẩm không ghi thương hiệu
+		{"Toto", "Đại lý C", true},
+		{"Toto", "Không chỉ định", false}, // khoá không có trong OwnNcc
+		{"Lyk", "Đại lý D", false},
+	}
+	for _, c := range cases {
+		if got := s.OwnProductOf(c.brand, c.ncc); got != c.want {
+			t.Errorf("OwnProductOf(%q, %q) = %v, muốn %v", c.brand, c.ncc, got, c.want)
+		}
+		want := map[bool]string{true: "price", false: "hidden"}[c.want]
+		if got := s.ProductLevelOf(c.brand, c.ncc); got != want {
+			t.Errorf("ProductLevelOf(%q, %q) = %q, muốn %q", c.brand, c.ncc, got, want)
+		}
+		if got := s.LevelAtOf("boc", c.brand, c.ncc); got != want {
+			t.Errorf("LevelAtOf(boc, %q, %q) = %q, muốn %q", c.brand, c.ncc, got, want)
+		}
+	}
+	if !s.OwnProduct("lyk") {
+		t.Error("OwnProduct: nhà cung cấp có giới hạn vẫn nằm trong phần chỉ định")
+	}
+}
+
+// N65: tên thương hiệu trùng tên nhà cung cấp được chỉ định chỉ thuộc phần chỉ định khi nhà cung cấp đó không giới hạn thương hiệu
+// hoặc giới hạn có chính tên đó; thương hiệu trong OwnBrands luôn thuộc.
+func TestDezonShareOwnBrand(t *testing.T) {
+	var nilShare *DezonShare
+	if nilShare.OwnBrand("Lyk") {
+		t.Fatal("nil -> không chỉ định")
+	}
+	s := &DezonShare{BrandDefault: "hidden", OwnNcc: []string{"Lyk", "Đại lý B", "Toto", "Đại lý C"},
+		OwnNccBrands: map[string][]string{"Lyk": {"Laman"}, " toto ": {"Toto", "Inax"}, "Đại lý C": {}},
+		OwnBrands:    []string{"Laman", "Inax"}}
+	cases := []struct {
+		brand string
+		want  bool
+	}{
+		{"Lyk", false},     // nhà cung cấp Lyk chỉ được giới hạn Laman
+		{" LYK ", false},   // so không phân biệt hoa thường / khoảng trắng
+		{"Laman", true},    // có trong OwnBrands
+		{"Đại lý B", true}, // nhà cung cấp không giới hạn (không khoá)
+		{"đại lý c", true}, // nhà cung cấp không giới hạn (danh sách rỗng)
+		{"Toto", true},     // giới hạn có chính tên nhà cung cấp
+		{"Inax", true},
+		{"Viglacera", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := s.OwnBrand(c.brand); got != c.want {
+			t.Errorf("OwnBrand(%q) = %v, muốn %v", c.brand, got, c.want)
+		}
+	}
+	old := &DezonShare{OwnNcc: []string{"Lyk"}}
+	if !old.OwnBrand("lyk") {
+		t.Error("không có OwnNccBrands: tên nhà cung cấp được chỉ định vẫn là thương hiệu của phần chỉ định")
+	}
+}

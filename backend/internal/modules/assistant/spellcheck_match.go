@@ -454,6 +454,18 @@ func classifyWarrantyDiff(dbVal, exVal string) (bool, string) {
 	return classifySpecDiff(db, ex)
 }
 
+func classifyNumericSpecDiff(col, dbVal, exVal string) (bool, string) {
+	if vDB, okDB := parseExcelNumberForCol(col, dbVal); okDB {
+		if vEx, okEx := parseExcelNumberForCol(col, exVal); okEx && math.Abs(vDB-vEx) < 1e-6 {
+			return false, ""
+		}
+	}
+	if compactSpec(trimSpecPunct(dbVal)) == compactSpec(trimSpecPunct(exVal)) {
+		return false, ""
+	}
+	return classifySpecDiff(dbVal, exVal)
+}
+
 func classifySpecDiff(dbVal, exVal string) (bool, string) {
 	ex := strings.TrimSpace(exVal)
 	if ex == "" {
@@ -692,10 +704,14 @@ func diffProduct(ctx context.Context, t *turn, ex excelProduct, dv dbView, dn sp
 				case "bao_hanh_nam":
 					diff, kind = classifyWarrantyDiff(dbVal, exVal)
 				default:
-					if !def.Editable && compactSpec(trimSpecPunct(dbVal)) == compactSpec(trimSpecPunct(exVal)) {
-						continue
+					if def.Numeric {
+						diff, kind = classifyNumericSpecDiff(col, dbVal, exVal)
+					} else {
+						if !def.Editable && compactSpec(trimSpecPunct(dbVal)) == compactSpec(trimSpecPunct(exVal)) {
+							continue
+						}
+						diff, kind = classifySpecDiff(dbVal, exVal)
 					}
-					diff, kind = classifySpecDiff(dbVal, exVal)
 				}
 			} else {
 				diff, kind = classifyFieldDiff(dbVal, exVal)

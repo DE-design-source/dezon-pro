@@ -6,9 +6,13 @@ package assistant
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"qspro-backend/internal/platform/gemini"
 	"qspro-backend/internal/platform/logger"
@@ -17,6 +21,7 @@ import (
 	apperr "qspro-backend/internal/shared/errors"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 	"qspro-backend/internal/shared/tenant"
 )
 
@@ -74,6 +79,176 @@ func spFieldByKey(key string) (spField, bool) {
 		}
 	}
 	return spField{}, false
+}
+
+func spFieldByKeyOrCol(key, col string) (spField, bool) {
+	if f, ok := spFieldByKey(key); ok {
+		return f, true
+	}
+	if col != "" {
+		for _, f := range spFields {
+			if f.col == col {
+				return f, true
+			}
+		}
+	}
+	return spField{}, false
+}
+
+// parseExcelNumber trích xuất đúng 1 token số không âm từ chuỗi Excel (vd "850 lm" -> 850,
+// "1.200 lm" -> 1200, "12,5 mm." -> 12.5, "Ø114mm" -> 114). Trả (0, false) nếu có 0 hoặc >=2 token số,
+// hoặc có dấu âm ngay trước số.
+func parseExcelNumber(s string) (float64, bool) {
+	v, _, _, ok := parseExcelNumberParts(s)
+	return v, ok
+}
+
+func parseExcelNumberParts(s string) (float64, string, string, bool) {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return 0, "", "", false
+	}
+	var token string
+	startIdx, endIdx := 0, 0
+	count := 0
+	for i := 0; i < len(t); {
+		c := t[i]
+		if c >= '0' && c <= '9' {
+			if i > 0 && t[i-1] == '-' {
+				return 0, "", "", false
+			}
+			start := i
+			i++
+			for i < len(t) {
+				ch := t[i]
+				if ch >= '0' && ch <= '9' {
+					i++
+					continue
+				}
+				if (ch == '.' || ch == ',') && i+1 < len(t) && t[i+1] >= '0' && t[i+1] <= '9' {
+					i++
+					continue
+				}
+				break
+			}
+			count++
+			if count > 1 {
+				return 0, "", "", false
+			}
+			token = t[start:i]
+			startIdx, endIdx = start, i
+			continue
+		}
+		i++
+	}
+	if count != 1 {
+		return 0, "", "", false
+	}
+	v := qscore.ToNumber(token)
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, "", "", false
+	}
+	prefix := strings.TrimSpace(t[:startIdx])
+	unit := strings.TrimRight(strings.TrimSpace(t[endIdx:]), ".,;:!")
+	return v, prefix, unit, true
+}
+
+func normSpecUnit(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(normNFC(s)) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if r == 'đ' || r == 'Đ' {
+			b.WriteByte('d')
+			continue
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	out := collapseSpace(b.String())
+	out = strings.ReplaceAll(out, " / ", "/")
+	out = strings.ReplaceAll(out, " /", "/")
+	out = strings.ReplaceAll(out, "/ ", "/")
+	return out
+}
+
+func validNumPrefix(col, prefix string) bool {
+	p := strings.TrimRight(normSpecUnit(prefix), ":= ")
+	switch p {
+	case "", "~", "≈", "=", ":", "≤", "≥", "<=", ">=", "<", ">", "±", "max", "min", "toi da", "khoang":
+		return true
+	}
+	if col == "chieu_cao_mm" || col == "duong_kinh_mm" {
+		switch p {
+		case "ø", "φ", "ϕ", "d", "h", "l", "w", "phi", "duong kinh", "chieu cao":
+			return true
+		}
+	}
+	return false
+}
+
+func parseExcelNumberForCol(col, s string) (float64, bool) {
+	if col == "bao_hanh_nam" {
+		m, ok := warrantyMonths(s)
+		if !ok || m < 0 {
+			return 0, false
+		}
+		return math.Round((m/12)*100) / 100, true
+	}
+	val, prefix, rawUnit, ok := parseExcelNumberParts(s)
+	if !ok || !validNumPrefix(col, prefix) {
+		return 0, false
+	}
+	u := normSpecUnit(rawUnit)
+	factor := 0.0
+	switch col {
+	case "chieu_cao_mm", "duong_kinh_mm":
+		switch u {
+		case "", "mm", "milimet", "millimeter", "millimeters", "millimetre", "millimetres":
+			factor = 1
+		case "cm", "centimet", "centimeter", "centimeters", "centimetre", "centimetres":
+			factor = 10
+		case "dm", "decimet":
+			factor = 100
+		case "m", "met", "meter", "meters", "metre", "metres":
+			factor = 1000
+		case "in", "inch", "inches", "\"":
+			factor = 25.4
+		default:
+			return 0, false
+		}
+	case "quang_thong_lm":
+		switch u {
+		case "", "lm", "lumen", "lumens":
+			factor = 1
+		case "klm", "kilolumen", "kilolumens":
+			factor = 1000
+		default:
+			return 0, false
+		}
+	case "hieu_suat_lm_w":
+		switch u {
+		case "", "lm/w", "lumen/w", "lumens/w":
+			factor = 1
+		default:
+			return 0, false
+		}
+	case "dong_ra_max_ma":
+		switch u {
+		case "", "ma", "milliamp", "milliamps", "milliampere", "milliamperes":
+			factor = 1
+		case "a", "amp", "amps", "ampere", "amperes":
+			factor = 1000
+		default:
+			return 0, false
+		}
+	default:
+		if u != "" {
+			return 0, false
+		}
+		factor = 1
+	}
+	return math.Round(val*factor*1e4) / 1e4, true
 }
 
 func sourcesToAny(list []string) []any {
@@ -260,9 +435,17 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 		}
 	}
 	if canEditTab && canEditSp {
-		if totalEdit := buildSpellcheckProposals(tctx, t, outcome.Errors, dn); totalEdit > maxPropRows*maxProps {
+		errEntries := collectSpellcheckEntries(tctx, t, outcome.Errors, dn, false)
+		refEntries := collectSpellcheckEntries(tctx, t, outcome.Reference, dn, true)
+		errMax := maxProps
+		if len(errEntries) > 0 && len(refEntries) > 0 {
+			errMax = maxProps - 1
+		}
+		offered := offerSpellcheckEntries(tctx, t, errEntries, dn, "errors", "Sửa lỗi theo Excel", errMax)
+		offered += offerSpellcheckEntries(tctx, t, refEntries, dn, "reference", "Sửa thông số tham khảo theo Excel", maxProps-len(t.props))
+		if totalEdit := len(errEntries) + len(refEntries); totalEdit > offered {
 			warnings = append(warnings, "Có "+strconv.Itoa(totalEdit)+" sản phẩm sửa được, đợt này tạo đề xuất cho "+
-				strconv.Itoa(maxPropRows*maxProps)+" sản phẩm đầu — áp dụng xong hãy quét lại để sửa tiếp")
+				strconv.Itoa(offered)+" sản phẩm đầu — áp dụng xong hãy quét lại để sửa tiếp")
 		}
 	}
 
@@ -382,14 +565,15 @@ func (s *Service) SpellcheckExcel(ctx context.Context, a *actor.Actor, in Spellc
 	), nil
 }
 
-func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorItem, dn spDeny) int {
-	type editEntry struct {
-		it        spellErrorItem
-		fs        []any
-		chs       []spChange
-		isApprove bool
-	}
-	var entries []editEntry
+type spellEditEntry struct {
+	it        spellErrorItem
+	fs        []any
+	chs       []spChange
+	isApprove bool
+}
+
+func collectSpellcheckEntries(ctx context.Context, t *turn, items []spellErrorItem, dn spDeny, includeRef bool) []spellEditEntry {
+	var entries []spellEditEntry
 	for _, it := range items {
 		if it.SpChung || it.DB == nil {
 			continue
@@ -401,19 +585,22 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 		var fs []any
 		var chs []spChange
 		for _, d := range it.Diffs {
-			if !d.Editable {
+			if !includeRef && !d.Editable {
 				continue
 			}
 			var f spField
-			if sf, ok := spFieldByKey(d.Key); ok {
+			if sf, ok := spFieldByKeyOrCol(d.Key, d.Col); ok {
 				f = sf
 			} else if d.Lark != "" && d.Col != "" {
 				def, dok := productColByCol(d.Col)
 				if !dok {
 					continue
 				}
-				f = spField{key: d.Key, nhan: d.Label, lark: d.Lark, col: d.Col, prop: def.Prop, item: def.Item}
+				f = spField{key: d.Key, nhan: d.Label, lark: d.Lark, col: d.Col, prop: def.Prop, item: def.Item, num: def.Numeric}
 			} else {
+				continue
+			}
+			if f.secure != "" || excludedProductCols[f.col] {
 				continue
 			}
 			if spFieldLocked(ctx, t, f) {
@@ -423,9 +610,35 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 				continue
 			}
 			cur := spVal(p, f)
-			sau := clip(strings.TrimSpace(d.ExcelVal), spellcheckMaxCellRunes)
-			if sau == "" || cur == sau {
-				continue
+			var sau any
+			if f.num {
+				v, ok := parseExcelNumberForCol(f.col, d.ExcelVal)
+				if !ok || math.Abs(qscore.N(cur)-v) < 1e-6 {
+					continue
+				}
+				sau = v
+			} else {
+				sVal := clip(strings.TrimSpace(d.ExcelVal), spellcheckMaxCellRunes)
+				if sVal == "" {
+					continue
+				}
+				if len(f.opt) > 0 {
+					matched := ""
+					for _, o := range f.opt {
+						if qscore.Normalize(o) == qscore.Normalize(sVal) {
+							matched = o
+							break
+						}
+					}
+					if matched == "" {
+						continue
+					}
+					sVal = matched
+				}
+				if cur == sVal {
+					continue
+				}
+				sau = sVal
 			}
 			chs = append(chs, spChange{f, cur, sau})
 			fs = append(fs, omap.Of("truong", f.key, "lark", f.lark, "col", f.col, "money", f.money, "num", f.num,
@@ -434,18 +647,24 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 		if len(fs) == 0 {
 			continue
 		}
-		entries = append(entries, editEntry{it: it, fs: fs, chs: chs, isApprove: p.Val("daDuyet") == true})
+		entries = append(entries, spellEditEntry{it: it, fs: fs, chs: chs, isApprove: p.Val("daDuyet") == true})
 	}
-	if len(entries) == 0 {
+	return entries
+}
+
+func offerSpellcheckEntries(ctx context.Context, t *turn, entries []spellEditEntry, dn spDeny, scope, titlePrefix string, maxCards int) int {
+	if len(entries) == 0 || maxCards <= 0 {
 		return 0
 	}
-	for start := 0; start < len(entries) && len(t.props) < maxProps; start += maxPropRows {
+	offered := 0
+	created := 0
+	for start := 0; start < len(entries) && created < maxCards && len(t.props) < maxProps; start += maxPropRows {
 		end := start + maxPropRows
 		if end > len(entries) {
 			end = len(entries)
 		}
 		batch := entries[start:end]
-		pr := newProposal("sp", "sua", "Sửa lỗi theo Excel ("+strconv.Itoa(len(batch))+" sản phẩm)")
+		pr := newProposal("sp", "sua", titlePrefix+" ("+strconv.Itoa(len(batch))+" sản phẩm)")
 		var edits []any
 		hasApproved := false
 		for _, e := range batch {
@@ -466,9 +685,11 @@ func buildSpellcheckProposals(ctx context.Context, t *turn, items []spellErrorIt
 		if hasApproved {
 			pr.warn("Sản phẩm đang duyệt khi sửa nội dung sẽ chuyển về Chưa duyệt")
 		}
-		_, _ = t.offer(pr.exec(omap.Of("edits", edits)))
+		_, _ = t.offer(pr.exec(omap.Of("scope", scope, "edits", edits)))
+		offered += len(batch)
+		created++
 	}
-	return len(entries)
+	return offered
 }
 
 func buildSpellcheckReply(fileName string, out *spellcheckOutcome, nSpell, nFmt, nContent, nProps, nHidden int) string {

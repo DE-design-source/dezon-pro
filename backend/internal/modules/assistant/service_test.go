@@ -149,6 +149,9 @@ func (f *fakeData) read() {
 }
 
 func (f *fakeData) GetProjects(ctx context.Context) ([]any, error) { f.read(); return f.projects, nil }
+func (f *fakeData) GetProjectsFor(ctx context.Context, a *actor.Actor) ([]any, error) {
+	return f.GetProjects(ctx)
+}
 func (f *fakeData) GetProject(ctx context.Context, maDA any) (*omap.Map, error) {
 	f.read()
 	for _, p := range f.projects {
@@ -157,6 +160,9 @@ func (f *fakeData) GetProject(ctx context.Context, maDA any) (*omap.Map, error) 
 		}
 	}
 	return nil, nil
+}
+func (f *fakeData) GetProjectFor(ctx context.Context, a *actor.Actor, maDA any) (*omap.Map, error) {
+	return f.GetProject(ctx, maDA)
 }
 func (f *fakeData) GetLinesFor(ctx context.Context, a *actor.Actor, maDA any) ([]any, error) {
 	f.read()
@@ -414,7 +420,7 @@ func TestChatToolLoop(t *testing.T) {
 		t.Errorf("history lần 2 thiếu kết quả công cụ: %s", ai.hist[1])
 	}
 	for _, o := range ai.opts {
-		if o.NoTools || o.Thinking != "low" || o.MaxOutputTokens != 2048 {
+		if o.NoTools || o.Thinking != "medium" || o.MaxOutputTokens != 4096 {
 			t.Errorf("tuỳ chọn: %+v", o)
 		}
 	}
@@ -435,11 +441,11 @@ func TestChatMaxRounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ai.calls != 5 {
-		t.Fatalf("phải gọi Gemini 5 lần, gọi %d", ai.calls)
+	if ai.calls != 7 {
+		t.Fatalf("phải gọi Gemini 7 lần, gọi %d", ai.calls)
 	}
 	for i, o := range ai.opts {
-		if o.NoTools != (i == 4) {
+		if o.NoTools != (i == 6) {
 			t.Errorf("lần %d NoTools = %v", i+1, o.NoTools)
 		}
 	}
@@ -473,7 +479,7 @@ func TestChatNoTabPermission(t *testing.T) {
 		say("Bạn không có quyền xem phần này."),
 	}}
 	d := newData()
-	s := newSvc(ai, &fakeAccess{noTab: map[string]bool{"boc": true, "sanpham": true, "duan": true, "dsduan": true, "dash": true}}, d)
+	s := newSvc(ai, &fakeAccess{noTab: map[string]bool{"boc": true, "chiphi": true, "export": true, "muahang": true, "sanpham": true, "duan": true, "dsduan": true, "dash": true}}, d)
 	r, err := s.Chat(ctxCo(), staff, ask("tổng?"))
 	if err != nil {
 		t.Fatal(err)

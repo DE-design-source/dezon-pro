@@ -1,4 +1,4 @@
-import { getState, showTab, canTab, reloadProducts } from '../../state/store'
+import { getState, showTab, canTab, reloadProducts, setNode, setHmNode } from '../../state/store'
 import { qsCan, qsItem } from '../../state/qsAccess'
 import { lineVisible } from '../../lib/itemCols.js'
 import { spBocOk_ } from '../../lib/catalogFilters.js'
@@ -7,13 +7,15 @@ import { qsToast } from '../common/dialogs'
 import { spKey_ } from '../products/list/spModel'
 import { spOpenNode_ } from '../products/list/spOpen'
 
-/* Điều hướng khi người dùng bấm vào sản phẩm trong khung chat Dezbot:
-   - Đang ở tab Bóc tách và sản phẩm xem được ở cột danh mục Bóc tách -> cuộn & highlight ngay tại Bóc tách.
-   - Các trường hợp khác -> chuyển sang tab Danh sách sản phẩm, chuyển đúng hạng mục / trang / xổ biến thể, cuộn & highlight.
+/* Điều hướng khi người dùng bấm vào sản phẩm trong khung chat Dezbot, theo tab đang mở:
+   - Bóc tách: di chuyển cột danh mục bên trái tới sản phẩm (không xem được ở đó thì mở Danh sách sản phẩm và báo lý do).
+   - Danh sách sản phẩm và các tab khác: chuyển đúng hạng mục / trang / xổ biến thể trong Danh sách sản phẩm, cuộn & highlight.
+   Công tác: ở Danh sách sản phẩm chỉ có bảng Phần thô (3.1); công tác hạng mục khác nằm ở cột danh mục Bóc tách.
    Trả true khi đã phát lệnh điều hướng, false khi không tìm thấy hoặc không có quyền xem. */
 const norm = v => String(v == null ? '' : v).trim().toLowerCase()
 
-function findLive(products, card) {
+export function findLiveProductCard(products, card) {
+  if (!card) return null
   const ds = products || []
   const id = norm(card.recordId)
   if (id) {
@@ -47,16 +49,35 @@ function canOpenInBoc(live, st) {
 }
 
 export async function locateProduct(card) {
-  if (!card || (!card.key && !card.recordId && !card.ma)) return false
+  if (!card || (!card.key && !card.recordId && !card.ma && !card.ctId)) return false
+  if (card.loai === 'congTac' || card.ctId) {
+    const nd = String(card.maHangMuc || '3.1')
+    const isPt = nd === '3.1' || nd.startsWith('3.1.')
+    const canSpCt = canTab('sanpham') && qsCan('sanpham', 'view')
+    const stayInSp = getState().tab === 'sanpham' && isPt && canSpCt
+    if (!stayInSp && canTab('boc') && qsCan('boc', 'view') && lineVisible('boc', nd)) {
+      setNode(nd)
+      setHmNode(nd, 'boc')
+      showTab('boc', { openCatalog: true })
+      return true
+    }
+    if (canSpCt) {
+      setHmNode('3.1', 'sp')
+      showTab('sanpham')
+      return true
+    }
+    qsToast('Bạn không có quyền xem công tác này')
+    return false
+  }
   const st0 = getState()
   if (st0.boot !== 'ready') {
     qsToast('Danh mục sản phẩm đang tải, thử lại sau giây lát')
     return false
   }
-  let live = findLive(st0.products, card)
+  let live = findLiveProductCard(st0.products, card)
   if (!live && !st0.syncing) {
     await reloadProducts()
-    live = findLive(getState().products, card)
+    live = findLiveProductCard(getState().products, card)
   }
   if (!live) {
     qsToast('Không tìm thấy sản phẩm trong danh mục hiện tại (có thể đã bị xoá hoặc bạn không có quyền xem)')
@@ -91,6 +112,7 @@ export async function locateProduct(card) {
     return false
   }
 
+  if (st.tab === 'boc') qsToast('Sản phẩm này không có trong cột danh mục Bóc tách nên mở ở Danh sách sản phẩm')
   showTab('sanpham', {
     locateSp: true,
     spId: live.recordId != null ? String(live.recordId) : '',

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useSidebar } from '../../hooks/useSidebar'
 import { NAV_MAIN, NAV_BOTTOM } from '../../data/navigation'
-import SidebarDock from './SidebarDock'
 import { useNavHidden } from '../../hooks/useNavHidden'
 import { DezonWordmark } from '../ui/DezonLogo'
 import { useChatUnreadTotal } from '../../pages/Chat/state/chatStore'
@@ -110,7 +109,10 @@ export default function Sidebar() {
   const { toggleTheme } = useTheme()
   // Lấy các hàm điều khiển từ hook (có hỗ trợ expand nếu hook của bạn có)
   const sidebarControls = useSidebar()
-  const { level, cycle, collapse } = sidebarControls
+  const { level: savedLevel, cycle, collapse } = sidebarControls
+  // Trang không có icon đầu trang (SidebarToggle): ẩn hẳn là hết lối mở menu, nên giữ thanh icon
+  const { pathname } = useLocation()
+  const level = savedLevel === 'logo' && pathname === '/cham-cong-mobile' ? 'icons' : savedLevel
   const expand = sidebarControls.expand || cycle // Sử dụng expand nếu có, không thì cycle về trạng thái mở
 
   const isCollapsed = level === 'icons'
@@ -123,8 +125,8 @@ export default function Sidebar() {
   const navMain = NAV_MAIN.filter(it => canPage(it.perm) && shown(it))
   const navBottom = NAV_BOTTOM.filter(it => canPage(it.perm) && shown(it))
 
-  /* Thu gọn tối đa: sidebar không chiếm chỗ, chỉ còn nút tròn nổi (SidebarDock) để mở menu */
-  /* Báo mức thu gọn cho CSS (global.css chừa chỗ cho cụm nổi ở các trang có lề hẹp) */
+  /* Thu gọn tối đa: sidebar không chiếm chỗ, mở lại bằng icon đầu trang (SidebarToggle) */
+  /* Báo mức thu gọn cho CSS */
   useEffect(() => {
     document.documentElement.setAttribute('data-sidebar-level', level)
   }, [level])
@@ -213,7 +215,7 @@ export default function Sidebar() {
               <div style={{ display: 'flex', gap: 4 }}>
                 <button
                   onClick={collapse}
-                  title="Thu gọn tối đa (chỉ còn logo)"
+                  title="Ẩn thanh menu (bấm icon cạnh tên trang để mở lại)"
                   style={{
                     width: 24, height: 24, borderRadius: 6,
                     border: '1px solid var(--sb-border)', background: 'transparent',
@@ -283,8 +285,6 @@ export default function Sidebar() {
 
         {!isUltra && <SidebarUser collapsed={isCollapsed} />}
       </div>
-
-      {isUltra && <SidebarDock onExpand={expand} />}
     </>
   )
 }

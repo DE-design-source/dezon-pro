@@ -102,7 +102,7 @@ func (v *peerView) share(owner string, codes ...string) *contracts.DezonShare {
 		Parts: map[string]bool{"gia": false, "von": false, "khach": false, "boc": true, "anh": true, "taiLieu": false}}
 	if w := v.view; w != nil {
 		sh.BrandDefault, sh.BrandLevels, sh.BrandNoi, sh.SpNoi = w.BrandDefault, w.BrandLevels, w.BrandNoi, w.SpNoi
-		sh.OwnNcc, sh.OwnBrands = w.OwnNcc, w.OwnBrands
+		sh.OwnNcc, sh.OwnNccBrands, sh.OwnBrands = w.OwnNcc, w.OwnNccBrands, w.OwnBrands
 	}
 	return sh
 }

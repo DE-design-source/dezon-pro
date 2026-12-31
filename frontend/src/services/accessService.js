@@ -25,15 +25,15 @@ const uidOf = me => (me && me.id != null ? String(me.id) : '')
 /* Mức xem theo thương hiệu của người xem (GET /access/me brandScope: {defaultLevel, brands: {"<tên>": "<mức>"}}); null = không giới hạn */
 const bsSig = v => (v ? JSON.stringify(v) : '')
 function set(patch) {
-  const was = A.ready && A.grants, wasNcc = !!A.supplierAccount, wasBs = bsSig(A.brandScope)
+  const was = A.ready && A.grants, wasNcc = !!A.supplierAccount, wasBs = bsSig(A.brandScope), wasCt = A.companyType
   A = { ...A, ...patch }
   subs.forEach(f => f())
-  if ((A.ready && A.grants) !== was || (A.ready && (!!A.supplierAccount !== wasNcc || bsSig(A.brandScope) !== wasBs))) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
+  if ((A.ready && A.grants) !== was || (A.ready && (!!A.supplierAccount !== wasNcc || bsSig(A.brandScope) !== wasBs || A.companyType !== wasCt))) qsStore.accessChanged()   // tab QS đang mở không còn quyền xem -> sang tab được phép
 }
 function reset() {
   seq++
   loading = null
-  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false, brandScope: null })
+  if (A.ready || A.error || A.uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid: '', supplierAccount: false, brandScope: null, companyType: null })
 }
 
 /* Mở trang có sẵn token: workSession gửi GET /access/me cùng lúc với /auth/me (bớt 1 lượt chờ). Chỉ là lời gọi đi trước: kết quả
@@ -56,13 +56,14 @@ export function reloadAccess() {
   if (s.auth !== 'ready' || !s.me) { reset(); return Promise.resolve(A) }
   const my = ++seq
   const uid = uidOf(s.me)
-  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false, brandScope: null })
+  if (A.uid !== uid) set({ ready: false, grants: EMPTY, grantable: EMPTY, error: '', uid, supplierAccount: false, brandScope: null, companyType: null })
   loading = askAccess().then(r => {
     if (my !== seq) return A
     // quyền không đổi: giữ object cũ để không báo đổi quyền (vẽ lại / nạp lại) vô ích
     const keep = (old, v) => (A.ready && JSON.stringify(old) === JSON.stringify(v) ? old : v)
     set({ ready: true, grants: keep(A.grants, (r && r.grants) || EMPTY), grantable: keep(A.grantable, (r && r.grantable) || EMPTY), error: '', uid,
       supplierAccount: !!(r && r.supplierAccount),
+      companyType: r && typeof r.companyType === 'string' ? r.companyType : null,   // loại công ty của phiên (phanLoai, '' = chưa phân loại); null = máy chủ không gửi
       brandScope: keep(A.brandScope, (r && r.brandScope && typeof r.brandScope === 'object') ? r.brandScope : null) })
     return A
   }, e => {

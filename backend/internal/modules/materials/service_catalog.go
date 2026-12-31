@@ -136,6 +136,7 @@ func (s *Service) GetProducts(ctx context.Context) ([]any, error) {
 
 // getProducts: phần đọc database của GetProducts (chưa áp mức thương hiệu Dezon), ghi đè cache.
 func (s *Service) getProducts(ctx context.Context) ([]any, error) {
+	ctx = context.WithoutCancel(ctx) // người hỏi ngắt giữa chừng thì cache chung của công ty vẫn đủ dấu yêu thích / combo
 	rows, err := s.repo.Select(ctx, "db_san_pham", database.SelectOpt{Select: "*", Order: "ten_sp.asc", Limit: qscore.LIM})
 	if err != nil {
 		return nil, err

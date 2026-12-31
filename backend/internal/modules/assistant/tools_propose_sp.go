@@ -12,6 +12,8 @@ package assistant
 import (
 	"context"
 	"math"
+	"regexp"
+	"slices"
 	"strings"
 
 	"qspro-backend/internal/platform/gemini"
@@ -20,6 +22,8 @@ import (
 	"qspro-backend/internal/shared/omap"
 	"qspro-backend/internal/shared/qscore"
 )
+
+var reSpNum = regexp.MustCompile(`(?i)^-?\d[\d.,\s]*(%|đ|vnd)?$`)
 
 // spEditRights / spApproveRights: quyền sửa / duyệt sản phẩm theo tài khoản; materials.Service (nguồn của Deps.Products) cài
 // cả hai. Nguồn sản phẩm không cài -> coi như KHÔNG có quyền (không đề xuất), máy chủ vẫn là nơi quyết định khi ghi.
@@ -80,17 +84,17 @@ func init() {
 			props[f.key] = str(d)
 		}
 	}
-	register(toolSpec{Name: "proposeProductUpdate", Tabs: []string{"sanpham"}, Show: []string{"sanpham"}, Act: "edit",
+	register(toolSpec{Name: "proposeProductUpdate", Tabs: []string{"sanpham"}, Act: "edit",
 		Desc: "ĐỀ XUẤT (chưa ghi) sửa thông tin / giá tối đa 20 sản phẩm trong danh mục (cùng 1 giá trị mới cho mọi sản phẩm). " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận trên thẻ mới ghi.",
 		Params: obj([]string{"maSP"}, props), Allow: spAllowEdit, Run: spProposeUpdate})
-	register(toolSpec{Name: "proposeProductApprove", Tabs: []string{"sanpham"}, Show: []string{"sanpham"},
+	register(toolSpec{Name: "proposeProductApprove", Tabs: []string{"sanpham"},
 		Desc: "ĐỀ XUẤT (chưa ghi) duyệt hoặc bỏ duyệt tối đa 20 sản phẩm (cả nhóm biến thể). Chỉ dùng khi người dùng yêu cầu rõ; " +
 			"người dùng phải bấm Xác nhận.",
 		Params: obj([]string{"maSP"}, map[string]*gemini.Schema{"maSP": spKeysSchema(),
 			"duyet": {Type: gemini.TypeBoolean, Description: "true = duyệt (mặc định), false = bỏ duyệt"}}),
 		Allow: spAllowApprove, Run: spProposeApprove})
-	register(toolSpec{Name: "proposeProductDelete", Tabs: []string{"sanpham"}, Show: []string{"sanpham"}, Act: "delete",
+	register(toolSpec{Name: "proposeProductDelete", Tabs: []string{"sanpham"}, Act: "delete",
 		Desc: "ĐỀ XUẤT (chưa ghi) xoá tối đa 20 sản phẩm khỏi danh mục (Admin xoá thật, tài khoản khác gửi yêu cầu xoá cho Admin). " +
 			"Chỉ dùng khi người dùng yêu cầu rõ; người dùng phải bấm Xác nhận.",
 		Params: obj([]string{"maSP"}, map[string]*gemini.Schema{"maSP": spKeysSchema(),
@@ -220,6 +224,12 @@ func spPick(ctx context.Context, t *turn, args map[string]any) (out []*omap.Map,
 			continue
 		}
 		found := pdFind(rows, q, dn)
+		if n := len(found); n > 0 {
+			if found = slices.DeleteFunc(found, func(p *omap.Map) bool { return !t.timDuoc(p) }); len(found) == 0 {
+				warns = append(warns, "Sản phẩm "+q+" chưa được duyệt. "+ghiChuDuyet)
+				continue
+			}
+		}
 		switch {
 		case len(found) == 0:
 			warns = append(warns, "Không tìm thấy sản phẩm "+q)
@@ -333,12 +343,25 @@ func spNew(args map[string]any, f spField) (v any, has bool, msg string) {
 		return nil, false, ""
 	}
 	if f.num {
-		n, ok := x.(float64)
-		if !ok {
-			n = qscore.ToNumber(x)
-			if s := strings.TrimSpace(jsval.S(x)); s == "" {
+		var n float64
+		switch val := x.(type) {
+		case float64:
+			n = val
+		case int:
+			n = float64(val)
+		case int64:
+			n = float64(val)
+		case string:
+			s := strings.TrimSpace(val)
+			if s == "" {
 				return nil, false, ""
 			}
+			if !reSpNum.MatchString(s) {
+				return nil, true, f.nhan + " phải là số hợp lệ"
+			}
+			n = qscore.ToNumber(s)
+		default:
+			return nil, true, f.nhan + " phải là số hợp lệ"
 		}
 		switch {
 		case math.IsNaN(n) || math.IsInf(n, 0) || n < 0:
@@ -351,8 +374,14 @@ func spNew(args map[string]any, f spField) (v any, has bool, msg string) {
 		return n, true, ""
 	}
 	s := strings.TrimSpace(clip(jsval.S(x), maxPropStr))
-	if s == "" { // chuỗi rỗng = không đổi (model hay gửi "" cho tham số không dùng)
+	if s == "" {
+		if f.key == "ghiChu" {
+			return "", true, ""
+		}
 		return nil, false, ""
+	}
+	if (f.key == "ghiChu" || f.key == "dongSanPham" || f.key == "nhomSanPham") && qscore.Normalize(s) == "XOA" {
+		return "", true, ""
 	}
 	if len(f.opt) > 0 {
 		for _, o := range f.opt {
@@ -421,6 +450,7 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		pr.warn(w)
 	}
 	var edits []any
+	hasApproved := false
 	for _, p := range ps {
 		ten, ma := spLabel(p, dn)
 		lb := ma
@@ -449,6 +479,9 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		if len(fs) == 0 {
 			continue
 		}
+		if p.Val("daDuyet") == true {
+			hasApproved = true
+		}
 		pr.target(ten, ma, spAttrs(ctx, t, p, dn)...)
 		for _, c := range chs {
 			pr.change(lb, c.f.key, c.f.nhan, c.truoc, c.sau)
@@ -463,8 +496,8 @@ func spProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 		names[i] = strings.ToLower(w.f.nhan)
 	}
 	pr.tieuDe = "Sửa " + strings.Join(names, ", ") + " của " + jsval.ToString(float64(len(edits))) + " sản phẩm"
-	if pr.hasPrice() {
-		pr.warn("Sửa giá: sản phẩm đang duyệt sẽ phải duyệt lại")
+	if hasApproved || pr.hasPrice() {
+		pr.warn("Sửa thông tin / giá: sản phẩm đang duyệt sẽ phải duyệt lại")
 	}
 	return spOffer(t, pr.exec(omap.Of("edits", edits)), amb)
 }
@@ -552,6 +585,14 @@ func spProposeDelete(ctx context.Context, t *turn, args map[string]any) (any, er
 	var items []any
 	for _, p := range ps {
 		ten, ma := spLabel(p, dn)
+		lb := ma
+		if lb == "" {
+			lb = ten
+		}
+		if len(anSet(p)) > 0 || len(strSet(jsval.AsMap(p.Val("raw")), "_an")) > 0 {
+			pr.warn(lb + " có thông tin bị ẩn theo người tạo / thương hiệu nên không xoá được")
+			continue
+		}
 		pr.target(ten, ma, spAttrs(ctx, t, p, dn)...)
 		items = append(items, pr.item(omap.Of("key", spKeyOf(p), "ma", ma, "ten", ten)))
 	}

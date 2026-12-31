@@ -9,12 +9,14 @@ package assistant
 
 import (
 	"context"
+	"math"
 	"strings"
 	"unicode/utf8"
 
 	"qspro-backend/internal/platform/gemini"
 	"qspro-backend/internal/shared/jsval"
 	"qspro-backend/internal/shared/omap"
+	"qspro-backend/internal/shared/qscore"
 )
 
 // daField: 1 trường dự án được đề xuất sửa: khoá client (projects/model.go projMap), nhãn (ProjectDetail.jsx), kiểu
@@ -123,7 +125,7 @@ func daArg(f daField, args map[string]any) (v any, ok bool, msg string) {
 	}
 	if f.kind == "pct" {
 		n, isNum := raw.(float64)
-		if !isNum || n < 0 || n > 100 {
+		if !isNum || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > 100 {
 			return nil, true, f.label + " phải là số từ 0 đến 100"
 		}
 		return n, true, ""
@@ -140,11 +142,17 @@ func daArg(f daField, args map[string]any) (v any, ok bool, msg string) {
 	if utf8.RuneCountInString(s) > daMaxStr {
 		return nil, true, f.label + " tối đa 500 ký tự"
 	}
+	if s == "" {
+		if f.key == "ten" {
+			return nil, true, "Tên dự án không được để trống"
+		}
+		return nil, false, ""
+	}
+	if f.kind == "s" && f.key != "ten" && qscore.Normalize(s) == "XOA" {
+		return "", true, ""
+	}
 	if f.kind == "tt" && !contains(daTrangThai, s) {
 		return nil, true, "Trạng thái chỉ nhận: " + strings.Join(daTrangThai, ", ")
-	}
-	if f.key == "ten" && s == "" {
-		return nil, true, "Tên dự án không được để trống"
 	}
 	return s, true, ""
 }
@@ -160,6 +168,9 @@ func daProposeUpdate(ctx context.Context, t *turn, args map[string]any) (any, er
 	p, msg, err := projectOf(ctx, t, code)
 	if err != nil || msg != "" {
 		return errRes(msg), err
+	}
+	if m := projectWritable(p); m != "" {
+		return errRes(m), nil
 	}
 	adv := fieldLocked(ctx, t, "dsduan", "infoAdv", "")
 	fields, truoc := omap.New(), omap.New()
@@ -267,7 +278,7 @@ func daNameClash(ctx context.Context, t *turn, p *omap.Map, nt string) (string, 
 	if t.s.projList == nil {
 		return "", nil
 	}
-	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjects(ctx) })
+	rows, err := memo(t, "ms|projects", func() ([]any, error) { return t.s.projList.GetProjectsFor(ctx, t.a) })
 	if err != nil {
 		return "", err
 	}

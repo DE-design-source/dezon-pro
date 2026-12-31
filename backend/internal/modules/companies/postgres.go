@@ -168,14 +168,14 @@ func (r *pgRepo) BanChepDezon(ctx context.Context, ids []any) ([]*omap.Map, erro
 		return out, err
 	}
 	for nhom := range slices.Chunk(sps, tenInChunk) {
-		rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,nha_cung_cap",
+		rows, err := r.db.Select(ctx, "db_san_pham", database.SelectOpt{Select: "id,nha_cung_cap,thuong_hieu",
 			Filter: database.Eq("cong_ty_id", main[0].Val("id")) + "&id=in.(" + strings.Join(nhom, ",") + ")", NoScope: true})
 		if err != nil {
 			return nil, err
 		}
 		for _, p := range rows {
 			for _, ct := range cua[jsval.ToString(p.Val("id"))] {
-				out = append(out, omap.Of("cong_ty_id", ct, "nha_cung_cap", p.Val("nha_cung_cap")))
+				out = append(out, omap.Of("cong_ty_id", ct, "nha_cung_cap", p.Val("nha_cung_cap"), "thuong_hieu", p.Val("thuong_hieu")))
 			}
 		}
 	}

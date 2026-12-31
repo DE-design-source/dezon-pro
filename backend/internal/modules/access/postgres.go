@@ -18,6 +18,8 @@ const (
 	tblRoles  = "phan_quyen_vai_tro"
 	tblShare  = "chia_se_dezon"
 	tblAssign = "chi_dinh_ncc"
+
+	msgCmodsMax = "Quá nhiều công ty để đếm phân hệ trong một lần"
 )
 
 type pgRepo struct {
@@ -33,6 +35,9 @@ type pgRepo struct {
 	noShareMucNoi atomic.Bool
 	// noShareDash: database chưa migrate 0101 (dezon_shares chưa có cột is_on_dashboard): đọc / ghi chia sẻ không kèm hien_bang_dk.
 	noShareDash atomic.Bool
+	// noAssignBrands: database chưa migrate 0105 (user_dezon_suppliers chưa có cột supplier_brands): đọc / ghi chỉ định không kèm
+	// thuong_hieu_ncc (mọi nhà cung cấp không giới hạn thương hiệu, như trước).
+	noAssignBrands atomic.Bool
 }
 
 // NewRepository: Repository trên tầng dữ liệu chung.
@@ -635,12 +640,30 @@ func (r *pgRepo) AssignRows(ctx context.Context, congTyIDs []string, uid string)
 	if uid != "" {
 		f += "&" + database.Eq("nguoi_dung_id", uid)
 	}
-	// NoScope: super đọc cho nhiều công ty, job đọc theo công ty; công ty ghi rõ trong filter
-	rows, err := r.db.Select(ctx, tblAssign, database.SelectOpt{Select: "cong_ty_id,nguoi_dung_id,nha_cung_cap", Filter: f, NoScope: true})
-	if uid != "" && database.CodeOf(err) == "22P02" { // id không phải uuid = không có
-		return nil, nil
+	for {
+		cols := "cong_ty_id,nguoi_dung_id,nha_cung_cap"
+		if !r.noAssignBrands.Load() {
+			cols += ",thuong_hieu_ncc"
+		}
+		// NoScope: super đọc cho nhiều công ty, job đọc theo công ty; công ty ghi rõ trong filter
+		rows, err := r.db.Select(ctx, tblAssign, database.SelectOpt{Select: cols, Filter: f, NoScope: true})
+		if r.assignColMissing(err) {
+			continue
+		}
+		if uid != "" && database.CodeOf(err) == "22P02" { // id không phải uuid = không có
+			return nil, nil
+		}
+		return rows, err
 	}
-	return rows, err
+}
+
+// assignColMissing: lỗi do thiếu cột thuong_hieu_ncc (chưa migrate 0105) -> nhớ lại và báo true để đọc / ghi lại không kèm cột.
+func (r *pgRepo) assignColMissing(err error) bool {
+	if !thieuCotThuongHieuNcc(err) || r.noAssignBrands.Load() {
+		return false
+	}
+	r.noAssignBrands.Store(true)
+	return true
 }
 
 func (r *pgRepo) AssignUsers(ctx context.Context, uids []string) ([]*omap.Map, error) {
@@ -651,8 +674,26 @@ func (r *pgRepo) AssignUsers(ctx context.Context, uids []string) ([]*omap.Map, e
 	return r.db.Select(ctx, "users", database.SelectOpt{Select: "id,cong_ty_id,role", Filter: inFilter("id", uids), NoScope: true})
 }
 
-func (r *pgRepo) SaveAssign(ctx context.Context, congTyID, uid string, names []string, by, at string) error {
-	row := omap.Of("cong_ty_id", congTyID, "nha_cung_cap", strsOut(names), "cap_nhat_boi", by, "cap_nhat_luc", at)
+func (r *pgRepo) SaveAssign(ctx context.Context, congTyID, uid string, names []string, brands map[string][]string, by, at string) error {
+	row := omap.Of("cong_ty_id", congTyID, "nha_cung_cap", strsOut(names), "cap_nhat_boi", by, "cap_nhat_luc", at,
+		"thuong_hieu_ncc", brandsOut(names, brands))
+	for {
+		if r.noAssignBrands.Load() {
+			if len(brands) > 0 {
+				return apperr.New(msgAssignBrandMig + apperr.HDMig) // không lưu im lặng mất giới hạn thương hiệu
+			}
+			row = row.Clone()
+			row.Delete("thuong_hieu_ncc")
+		}
+		err := r.saveAssign(ctx, uid, row)
+		if r.assignColMissing(err) {
+			continue
+		}
+		return err
+	}
+}
+
+func (r *pgRepo) saveAssign(ctx context.Context, uid string, row *omap.Map) error {
 	f := database.Eq("nguoi_dung_id", uid)
 	// NoScope: super lưu cho công ty bất kỳ; mỗi tài khoản 1 dòng (unique user_id), công ty ghi rõ trong dòng
 	up, err := r.db.Update(ctx, tblAssign, f, row, database.Opt{NoScope: true})
@@ -670,6 +711,19 @@ func (r *pgRepo) DeleteAssign(ctx context.Context, uid string) error {
 	// NoScope: super xoá cho công ty bất kỳ; tài khoản đích đã được kiểm thuộc công ty ở service
 	_, err := r.db.Remove(ctx, tblAssign, database.Eq("nguoi_dung_id", uid), database.Opt{NoScope: true})
 	return err
+}
+
+// thieuCotThuongHieuNcc: database chưa chạy migration 0105 (cột user_dezon_suppliers.supplier_brands chưa có).
+func thieuCotThuongHieuNcc(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	switch database.CodeOf(err) {
+	case "PGRST204", "42703":
+		return strings.Contains(m, "supplier_brands") || strings.Contains(m, "thuong_hieu_ncc")
+	}
+	return (strings.Contains(m, "supplier_brands") || strings.Contains(m, "thuong_hieu_ncc")) && strings.Contains(m, "does not exist")
 }
 
 // thieuBangChiDinh: database chưa chạy migration 0104 (bảng user_dezon_suppliers chưa có).
@@ -711,4 +765,30 @@ func (r *pgRepo) DeleteProductScope(ctx context.Context, uid string) error {
 		return nil
 	}
 	return err
+}
+
+func (r *pgRepo) AllCompanies(ctx context.Context) ([]*omap.Map, error) {
+	// NoScope: super xem mọi công ty (bảng công ty không thuộc công ty)
+	rows, err := r.db.Select(ctx, "cong_ty", database.SelectOpt{Select: "id,tinh_nang", Order: "ngay_tao.desc", Limit: cmodsMax, NoScope: true})
+	return cmodsFull(rows, err)
+}
+
+// cmodsMax: trần số dòng đọc lô cho GET /access/company-modules; chạm trần thì báo lỗi thay vì cắt im lặng (đếm sai phân hệ).
+const cmodsMax = 5000
+
+func cmodsFull(rows []*omap.Map, err error) ([]*omap.Map, error) {
+	if err == nil && len(rows) >= cmodsMax {
+		return nil, apperr.New(msgCmodsMax)
+	}
+	return rows, err
+}
+
+func (r *pgRepo) CompanyCeilingRows(ctx context.Context) ([]*omap.Map, error) {
+	// NoScope: trần quyền của mọi công ty (chỉ super gọi); chỉ dòng trần công ty (tai_khoan_id null)
+	rows, err := r.db.Select(ctx, tblGrants, database.SelectOpt{Select: "cong_ty_id,quyen", Filter: "tai_khoan_id=is.null",
+		Order: "id.asc", Limit: cmodsMax, NoScope: true})
+	if err != nil && thieuBang(err) {
+		return nil, nil // chưa migrate 0052: mọi công ty theo cách cũ
+	}
+	return cmodsFull(rows, err)
 }

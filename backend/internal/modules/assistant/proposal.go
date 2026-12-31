@@ -21,17 +21,33 @@ import (
 )
 
 const (
-	maxPropRows = 20  // đối tượng (dòng / sản phẩm / đơn...) tối đa mỗi đề xuất
-	maxProps    = 5   // đề xuất tối đa mỗi câu hỏi
-	maxPropStr  = 500 // ký tự mỗi giá trị chữ trên thẻ
-	propTTLms   = 10 * 60 * 1000
+	maxPropRows    = 20  // đối tượng (dòng / sản phẩm / đơn...) tối đa mỗi đề xuất
+	maxBatchRows   = 50  // dòng tối đa cho đề xuất thêm lô bóc tách (boc.themLo)
+	maxProps       = 5   // đề xuất tối đa mỗi câu hỏi
+	maxPropStr     = 500 // ký tự mỗi giá trị chữ trên thẻ
+	propTTLms      = 10 * 60 * 1000
+	batchPropTTLms = 60 * 60 * 1000
 )
 
 // propNhom: nhóm dữ liệu -> tên hiện; propOps: thao tác hợp lệ.
 var (
 	propNhom = map[string]string{"boc": "Bóc tách", "sp": "Sản phẩm", "da": "Dự án", "mh": "Mua hàng"}
-	propOps  = map[string]bool{"sua": true, "them": true, "xoa": true, "duyet": true, "doiTrangThai": true}
+	propOps  = map[string]bool{"sua": true, "them": true, "themLo": true, "thayThe": true, "xoa": true, "duyet": true, "doiTrangThai": true}
 )
+
+func maxRowsOf(op string) int {
+	if op == "themLo" {
+		return maxBatchRows
+	}
+	return maxPropRows
+}
+
+func propTTLOf(p *proposal) int64 {
+	if p != nil && p.thaoTac == "themLo" {
+		return batchPropTTLms
+	}
+	return propTTLms
+}
 
 // actVN: thao tác quyền -> chữ hiện trong câu báo.
 var actVN = map[string]string{"view": "Xem", "create": "Thêm", "edit": "Sửa", "delete": "Xoá", "approve": "Duyệt", "export": "Xuất"}
@@ -197,8 +213,9 @@ func (t *turn) offer(p *proposal) (any, error) {
 	if n < 1 {
 		return errRes("Không có dòng nào để đề xuất"), nil
 	}
-	if n > maxPropRows || len(p.doiTuong) > maxPropRows {
-		return errRes("Mỗi đề xuất tối đa 20 dòng: hãy chia nhỏ hoặc lọc hẹp hơn"), nil
+	lim := maxRowsOf(p.thaoTac)
+	if n > lim || len(p.doiTuong) > lim {
+		return errRes("Mỗi đề xuất tối đa " + jsval.ToString(float64(lim)) + " dòng: hãy chia nhỏ hoặc lọc hẹp hơn"), nil
 	}
 	if !p.tidsOK() {
 		return errRes("Đề xuất không hợp lệ"), nil
@@ -215,6 +232,26 @@ func (t *turn) offer(p *proposal) (any, error) {
 // offerView: gán id rồi trả bản cho model (chữ đã che liên hệ, không có thucThi).
 func (t *turn) offerView(p *proposal, id string) *omap.Map {
 	t.propIDs = append(t.propIDs, id)
+	if p.thaoTac == "themLo" {
+		hmSet := map[string]bool{}
+		for _, x := range jsval.AsArray(p.thucThi.Val("items")) {
+			if m := jsval.AsMap(x); m != nil {
+				if nh := strings.TrimSpace(jsval.S(m.Val("nhom"))); nh != "" {
+					hmSet[nh] = true
+				}
+			}
+		}
+		o := omap.Of("deXuat", id, "trangThai", "Đã hiện thẻ đề xuất cho người dùng, CHƯA ghi gì. Chỉ ghi khi người dùng bấm Xác nhận trên thẻ.",
+			"tieuDe", redactFree(clean(p.tieuDe, maxStr)), "soDong", float64(p.soDong), "soHangMuc", float64(len(hmSet)))
+		if len(p.canhBao) > 0 {
+			cb := make([]any, len(p.canhBao))
+			for i, s := range p.canhBao {
+				cb[i] = redactFree(clean(s, maxStr))
+			}
+			o.Set("canhBao", cb)
+		}
+		return o
+	}
 	ch := make([]any, 0, len(p.thayDoi))
 	for _, c := range p.thayDoi {
 		o := omap.New()
@@ -246,8 +283,9 @@ func (t *turn) offerView(p *proposal, id string) *omap.Map {
 // propCards: thẻ đề xuất của lượt gửi giao diện (khoá "proposals"); luôn là mảng.
 func (t *turn) propCards() []any {
 	out := make([]any, len(t.props))
-	hetHan := float64(t.s.now().UnixMilli() + propTTLms)
+	nowMs := t.s.now().UnixMilli()
 	for i, p := range t.props {
+		hetHan := float64(nowMs + propTTLOf(p))
 		dt := make([]any, len(p.doiTuong))
 		for j, x := range p.doiTuong {
 			dt[j] = x

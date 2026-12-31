@@ -64,7 +64,8 @@ const pageOf = path => PAGE_TABS.find(p => p.path === path)
 export function viewablePageTabKeys(path) {
   const pg = pageOf(path)
   if (!pg) return []
-  return pg.tabs.map(t => t[0]).filter(k => !pg.module || (pg.free && pg.free.indexOf(k) >= 0) || can(pg.module, k, 'view'))
+  const also = k => { const x = pg.also && pg.also[k]; return !!x && can(pg.module, x[0], 'view') && can(pg.module, x[0], x[1]) }
+  return pg.tabs.map(t => t[0]).filter(k => !pg.module || (pg.free && pg.free.indexOf(k) >= 0) || can(pg.module, k, 'view') || also(k))
 }
 /* Vẽ lại khi quyền thực / phiên đổi; trả khoá phụ thuộc cho useMemo */
 function useAccessKey() {

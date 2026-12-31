@@ -1,5 +1,5 @@
 /* Điều hướng thống nhất từ thẻ sau khi chỉnh sửa trong Dezbot tới đúng đối tượng trên QS. */
-import { getState, showTab, canTab, selectProject, lineOf_, reloadProjects } from '../../state/store'
+import { getState, showTab, canTab, selectProject, lineOf_, reloadProjects, setNode, setHmNode } from '../../state/store'
 import { qsCan } from '../../state/qsAccess'
 import { lineVisible } from '../../lib/itemCols.js'
 import { qsToast } from '../common/dialogs'
@@ -105,6 +105,18 @@ export async function locateTarget(target) {
     }
     showTab('muahang', { lineMo: target.lineId, maDA: target.maDA, seq: Date.now() })
     return true
+  }
+
+  if (target.kind === 'pt') {
+    if (!(await ensureProject(target.maDA))) return false
+    if (canTab('boc') && qsCan('boc', 'view') && lineVisible('boc', '3.1')) {
+      setNode('3.1')
+      setHmNode('3.1', 'boc')
+      showTab('boc')
+      return true
+    }
+    qsToast('Bạn không có quyền xem hạng mục 3.1 Phần thô')
+    return false
   }
 
   return false

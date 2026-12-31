@@ -247,7 +247,6 @@
 
 /* ---------- Bảng nổi (FloatPop) ---------- */
 .qspl-fpop{position:fixed; z-index:95; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; box-shadow:0 14px 40px rgba(18,50,76,.18); padding:6px; font-size:13px; max-height:70vh; overflow:auto;}
-.qspl-tree{width:320px; max-height:440px;}
 .qspl-tn{display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px; cursor:pointer;}
 .qspl-tn:hover{background:var(--surface-alt);}
 .qspl-tn.on{background:var(--dash-accent-tint); color:var(--dash-accent); font-weight:600;}
@@ -833,6 +832,7 @@
 .qspl-mp-row input{width:16px; height:16px; accent-color:var(--dash-accent);}
 .qspl-mp-row .nm{font-weight:600; display:flex; align-items:center; gap:8px;}
 .qspl-mp-row .cur{flex:none; font-style:normal; padding:1px 7px; border-radius:9px; background:var(--success-tint); color:var(--success); font-size:11px; font-weight:600;}
+.qspl-mp-row .qspl-mp-duyet{flex:none; font-style:normal; padding:1px 7px; border-radius:9px; background:var(--finance-tint); color:var(--finance); font-size:11px; font-weight:600;}
 .qspl-mp-f{flex:none; display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--dash-soft);}
 .qspl-mp-n{font-size:13px; color:var(--text-muted);}
 .qspl-mp-n b{color:var(--text);}

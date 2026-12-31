@@ -23,6 +23,8 @@ type Repository interface {
 	GetActivity(ctx context.Context, id float64) (*omap.Map, error)
 	DeleteActivity(ctx context.Context, id float64) (int, error)
 	ListStaff(ctx context.Context) ([]*omap.Map, error)
+	// LeadsCreated: {nguon, ngay_tao, giai_doan} của mọi khách tạo trong [from, to), không giới hạn số dòng.
+	LeadsCreated(ctx context.Context, from, to string) ([]*omap.Map, error)
 
 	// trang khách hàng dạng dashboard (migration 0053): kd_cham_diem, kd_lich_hen, kd_nhiem_vu_kh, kd_goi_y - bảng con,
 	// công ty xét qua dòng cha kd_khach_hang nên đọc / sửa theo id cũng không ra khỏi công ty
@@ -311,6 +313,11 @@ func peopleOpt(cols string, ids []float64) database.SelectOpt {
 		o.Filter, o.Lock = "id=in.("+strings.Join(s, ",")+")", true
 	}
 	return o
+}
+
+func (r *pgRepo) LeadsCreated(ctx context.Context, from, to string) ([]*omap.Map, error) {
+	return r.db.Select(ctx, "kd_khach_hang", database.SelectOpt{Select: "nguon,ngay_tao,giai_doan",
+		Filter: "ngay_tao=gte." + from + "&ngay_tao=lt." + to})
 }
 
 func (r *pgRepo) Accounts(ctx context.Context) ([]*omap.Map, error) {

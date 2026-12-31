@@ -2,6 +2,8 @@
 .qs-ntk{display:flex; flex-direction:column; gap:16px;}
 .qs-pg-head .qs-pg-views .qs-ntk-n{font-size:12px; font-weight:600; color:#9fc0e3;}
 .qs-pg-head .qs-pg-views button.on .qs-ntk-n{color:#4b6584;}
+/* Kiến trúc sư / Studio luôn hiện chữ (gallery.css chỉ để icon cho nút kiểu xem) */
+.qs-ntk .qs-pg-head .qs-pg-views button span{display:inline;}
 .qs-ntk-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px;}
 .qs-ntk-card{display:flex; flex-direction:column; gap:10px; padding:16px; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer; transition:border-color .12s, box-shadow .12s, transform .12s;}
 .qs-ntk-card:hover{border-color:var(--dash-accent-border); box-shadow:0 6px 20px rgba(15, 23, 42, .08); transform:translateY(-1px);}

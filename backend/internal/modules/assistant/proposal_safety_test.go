@@ -172,7 +172,7 @@ func propLeaks(n string) (es []string, nc int) {
 			for _, c := range tn.propCards() {
 				nc++
 				m := c.(*omap.Map)
-				if jsval.ToNumber(m.Val("soDong")) > maxPropRows || m.Val("thucThi") == nil ||
+				if jsval.ToNumber(m.Val("soDong")) > float64(maxRowsOf(jsval.S(m.Val("thaoTac")))) || m.Val("thucThi") == nil ||
 					(m.Val("thaoTac") == "xoa" && m.Val("nguyHiem") != true) {
 					es = append(es, n+": thẻ không hợp lệ "+mustJSON(m))
 				}
@@ -238,6 +238,13 @@ func propArgSets(sc *gemini.Schema) []map[string]any {
 			}
 			m[k] = e
 			sets = append(sets, m)
+			mOnly := map[string]any{k: e}
+			for kk, pp := range sc.Properties {
+				if pp.Type == gemini.TypeArray || contains(sc.Required, kk) {
+					mOnly[kk] = full[kk]
+				}
+			}
+			sets = append(sets, mOnly)
 		}
 	}
 	return sets

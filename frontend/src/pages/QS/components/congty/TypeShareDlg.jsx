@@ -3,12 +3,11 @@ import { qsConfirm } from '../common/dialogs'
 import AdmDlg from '../admin/AdmDlg'
 import QsIcon from '../common/QsIcon'
 import { saveSysDefault, getSysDefaults, useSysDefaults } from '../../../../services/systemDefaultsService'
-import { CT_GROUPS, ctType, ctTypeTen, useCompanyTypes } from '../../lib/companyTypes'
+import { CT_GROUPS, ctTypeTen, useCompanyTypes } from '../../lib/companyTypes'
 import { newCompanyShare, newCompanySp, hasTypeShare, patchTypeNc } from './platformUtil'
 import DezonShareSection, { useDezonShareDef } from './DezonShareSection'
 import SpDezonSwitch from './SpDezonSwitch'
 import TypePicker from './TypePicker'
-import TypeAddDlg from './TypeAddDlg'
 
 const LOAI_DAU = CT_GROUPS[0].items[0][0]
 
@@ -28,8 +27,6 @@ export default function TypeShareDlg({ onClose, onSaved }) {
   const [sp, setSp] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [add, setAdd] = useState(null)
-  const [edit, setEdit] = useState(null)
   const load = loai => {
     const d = getSysDefaults(), body = newCompanyShare(d, loai), sp0 = newCompanySp(d, loai)
     setBase({ own: !!body, sp: sp0 }); setOwn(!!body); setSp(sp0); dz.reset(body)
@@ -49,11 +46,6 @@ export default function TypeShareDlg({ onClose, onSaved }) {
     if (busy || k === sel) return
     if (dirty && !(await askDrop())) return
     setSel(k); setErr(''); load(k)
-  }
-  function editType(key) {
-    const t = ctType(key)
-    if (busy || !t) return
-    setErr(''); setEdit({ key: t.key, ten: t.ten, nhom: t.group, custom: t.custom })
   }
   async function save() {
     if (busy || !dirty) return
@@ -75,8 +67,7 @@ export default function TypeShareDlg({ onClose, onSaved }) {
       <div className="qsco-ad-bar">
         <div className="qsco-f">
           <label><span>Áp cho</span><i className="qsco-fhint">Loại chưa đặt riêng dùng mặc định chung</i></label>
-          <TypePicker value={sel} disabled={busy} onPick={pick} note={k => (hasTypeShare(sys, k) ? 'chia sẻ riêng' : '')}
-            onAdd={nhom => { setErr(''); setAdd(nhom) }} onEdit={editType} />
+          <TypePicker value={sel} disabled={busy} onPick={pick} note={k => (hasTypeShare(sys, k) ? 'chia sẻ riêng' : '')} />
         </div>
         {own ? <>
             <span className="qsco-fnote">Chia sẻ riêng cho <b>{tenSel}</b>{base.own ? '' : ' (chưa lưu)'}. Áp ngay cho mọi công ty loại này, kể cả công ty đang có. Từng công ty chỉ chỉnh hẹp hơn ở bước Chia sẻ Dezon.</span>
@@ -103,10 +94,6 @@ export default function TypeShareDlg({ onClose, onSaved }) {
         <button type="button" className="qsa-btn sm" disabled={busy} onClick={close}>{dirty ? 'Huỷ' : 'Đóng'}</button>
         <button type="button" className="qsa-btn sm blue" disabled={busy || !dirty} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu chia sẻ'}</button>
       </div>
-      {add ? <TypeAddDlg nhom={add} onClose={() => setAdd(null)}
-        onSaved={(key, ten) => { setAdd(null); onSaved('Đã thêm loại "' + ten + '": hiện ở trang Đăng ký và form Tạo công ty'); pick(key) }} /> : null}
-      {edit ? <TypeAddDlg type={edit} onClose={() => setEdit(null)}
-        onSaved={(key, ten) => { setEdit(null); onSaved('Đã lưu loại "' + ten + '"') }} /> : null}
     </AdmDlg>
   )
 }

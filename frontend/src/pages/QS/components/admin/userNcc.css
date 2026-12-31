@@ -1,0 +1,17 @@
+/* Khối "Sản phẩm kho Dezon được chỉ định" trong Chi tiết tài khoản (UserNccAssign.jsx) */
+.qsa-unc{margin-top:20px;}
+.qsa-unc .qsco-sec-h{margin-bottom:12px; padding-bottom:10px;}
+.qsa-unc .qsco-sec-h h4{display:flex; flex-wrap:wrap; align-items:center; gap:8px;}
+.qsa-unc-cnt{font-size:11px; font-weight:600; color:var(--dash-accent); background:var(--dash-accent-tint); border-radius:99px; padding:1px 9px; font-variant-numeric:tabular-nums;}
+.qsa-unc-mode{font-size:10.5px; font-weight:600; color:var(--text-muted); background:var(--surface-alt); border-radius:99px; padding:1px 8px;}
+.qsa-unc-warn{margin-bottom:10px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--finance-tint); color:var(--finance); font-size:12px; font-weight:500; overflow-wrap:anywhere;}
+.qsa-unc-list{display:flex; flex-direction:column; border:1px solid var(--border); border-radius:10px; overflow:hidden;}
+.qsa-unc-row{display:grid; grid-template-columns:minmax(120px, 220px) minmax(0, 1fr); gap:12px; align-items:start; padding:8px 12px; border-bottom:1px solid var(--border); background:var(--surface);}
+.qsa-unc-row:last-child{border-bottom:0;}
+.qsa-unc-ncc{font-size:12.5px; font-weight:600; color:var(--text); overflow-wrap:anywhere;}
+.qsa-unc-th{font-size:12px; color:var(--text); overflow-wrap:anywhere;}
+.qsa-unc-th i{font-style:normal; color:var(--text-muted);}
+.qsa-unc-empty{padding:10px 12px; border:1px dashed var(--border); border-radius:10px; font-size:12px; color:var(--text-muted); overflow-wrap:anywhere;}
+@media (max-width: 640px){
+  .qsa-unc-row{grid-template-columns:1fr; gap:4px;}
+}

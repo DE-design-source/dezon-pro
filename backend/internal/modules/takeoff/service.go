@@ -30,6 +30,13 @@ type Deps struct {
 	WorkItems contracts.WorkItemLister
 	// Share: dữ liệu công ty chính (Dezon) được chia sẻ cho công ty của phiên (access, contracts.DezonShareReader); nil = không chia sẻ.
 	Share contracts.DezonShareReader
+	// N67 (service_enroll_requests.go): loại công ty của phiên (access; nil = không phải nhà cung cấp), thông báo người duyệt /
+	// người gửi (notifications; nil = không báo), kho phiếu (để trống: Repo nếu cài EnrollRepository, không thì DB; không có = 503).
+	CompanyTypes contracts.CompanyTyper
+	Notifier     contracts.Notifier
+	// OwnSuppliers: nhà cung cấp của công ty của phiên (materials, N68); nil = không có
+	OwnSuppliers contracts.OwnSupplierNamer
+	EnrollRepo   EnrollRepository
 }
 
 // Service: nghiệp vụ dòng bóc tách.
@@ -44,6 +51,12 @@ type Service struct {
 	deleted  delMemory                     // dòng vừa xoá bởi người không thấy giá (item_scope.go)
 	share    contracts.DezonShareReader    // dữ liệu Dezon được chia sẻ (access); nil = không chia sẻ
 	opener   contracts.SharedProjectOpener // dự án Dezon được chia sẻ (projects, shared.go); nil = không có
+	ctypes   contracts.CompanyTyper        // loại công ty (N67); nil = không phải nhà cung cấp
+	notifier contracts.Notifier            // thông báo (N67); nil = không báo
+	enroll   EnrollRepository              // phiếu ghi danh chờ duyệt (N67); nil = chưa nối database
+	ownSup   contracts.OwnSupplierNamer    // nhà cung cấp của công ty của phiên (materials, N68); nil = không có
+	// nhà cung cấp của dự án (projects, N68, service_supplier_requests.go); nil = chưa nối (duyệt phiếu thêm nhà cung cấp 503)
+	suppliers contracts.ProjectSupplierWriter
 }
 
 var _ contracts.LineReader = (*Service)(nil)
@@ -54,8 +67,17 @@ func New(d Deps) *Service {
 	if repo == nil {
 		repo = NewRepository(d.DB)
 	}
+	enroll := d.EnrollRepo
+	if enroll == nil {
+		if e, ok := repo.(EnrollRepository); ok {
+			enroll = e
+		} else if d.DB != nil {
+			enroll = &pgRepo{db: d.DB}
+		}
+	}
 	return &Service{access: d.Access, repo: repo, cfg: d.Cfg, perms: d.Perms, saver: d.Saver, approval: d.Approval,
-		works: d.WorkItems, share: d.Share}
+		works: d.WorkItems, share: d.Share, ctypes: d.CompanyTypes, notifier: d.Notifier, enroll: enroll,
+		ownSup: d.OwnSuppliers}
 }
 
 func bit(v any) float64 {

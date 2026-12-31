@@ -2,6 +2,7 @@
    <DatePicker value="2026-11-04" onChange={iso => ...} min max clearable ariaLabel /> — giá trị dạng YYYY-MM-DD như input type=date.
    Lịch vẽ trong cây DOM của ô (position:fixed) nên ăn font / màu của trang chứa nó.
    Bấm tiêu đề: bảng ngày -> bảng tháng -> bảng 12 năm (chọn năm bất kỳ, ‹ › lùi / tiến 12 năm).
+   month: chọn tháng thay vì ngày, giá trị (cả min, max) dạng YYYY-MM như input type=month; mở ra là bảng tháng.
    variant="card": lịch dạng thẻ (số ngày lớn + tháng, biểu tượng lịch, thanh tiến độ trong tháng, ngày chọn ô vuông đỏ). */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icon from './Icon'
@@ -14,14 +15,15 @@ const parse = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return
 const today = () => { const n = new Date(); return toIso(n.getFullYear(), n.getMonth(), n.getDate()) }
 const POP_W = 312, POP_H = 380
 
-export default function DatePicker({ value, onChange, min, max, clearable, ariaLabel, className, placeholder = 'dd/mm/yyyy', variant }) {
+export default function DatePicker({ value, onChange, min, max, clearable, ariaLabel, className, placeholder = 'dd/mm/yyyy', variant, month }) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState(null)    // {y, m}: tháng đang xem
   const [mode, setMode] = useState('day')   // 'day' | 'month' (bảng tháng) | 'year' (bảng 12 năm)
   const [pos, setPos] = useState(null)
   const btnRef = useRef(null)
   const popRef = useRef(null)
-  const v = parse(value)
+  const v = parse(month && value ? value + '-01' : value)
+  const now = month ? today().slice(0, 7) : today()
 
   function place() {
     const el = btnRef.current
@@ -37,7 +39,7 @@ export default function DatePicker({ value, onChange, min, max, clearable, ariaL
   }
   function show() {
     const base = v || parse(today())
-    setView({ y: base.y, m: base.m }); setMode('day'); setOpen(true)
+    setView({ y: base.y, m: base.m }); setMode(month ? 'month' : 'day'); setOpen(true)
   }
   useLayoutEffect(() => { if (open) place() }, [open])
   useEffect(() => {
@@ -96,9 +98,11 @@ export default function DatePicker({ value, onChange, min, max, clearable, ariaL
     } else {
       body = (
         <div className="dp-months">
-          {Array.from({ length: 12 }, (_, i) => (
-            <button type="button" key={i} className={i === view.m ? 'on' : ''} onClick={() => { setView({ ...view, m: i }); setMode('day') }}>Th {i + 1}</button>
-          ))}
+          {Array.from({ length: 12 }, (_, i) => {
+            if (!month) return <button type="button" key={i} className={i === view.m ? 'on' : ''} onClick={() => { setView({ ...view, m: i }); setMode('day') }}>Th {i + 1}</button>
+            const ym = view.y + '-' + pad(i + 1)
+            return <button type="button" key={i} className={(ym === value ? 'on' : '') + (ym === now ? ' dp-cur' : '')} disabled={off(ym)} aria-pressed={ym === value} onClick={() => pick(ym)}>Th {i + 1}</button>
+          })}
         </div>
       )
     }
@@ -108,7 +112,7 @@ export default function DatePicker({ value, onChange, min, max, clearable, ariaL
     <span className={'dp' + (className ? ' ' + className : '')}>
       <button type="button" ref={btnRef} className={'dp-trigger' + (open ? ' open' : '')} aria-label={ariaLabel} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}>
-        <span className={v ? '' : 'dp-ph'}>{v ? pad(v.d) + '/' + pad(v.m + 1) + '/' + v.y : placeholder}</span>
+        <span className={v ? '' : 'dp-ph'}>{v ? (month ? 'Tháng ' : pad(v.d) + '/') + pad(v.m + 1) + '/' + v.y : placeholder}</span>
         <Icon name="calendar" size={15} />
       </button>
       {open && view && (
@@ -151,7 +155,7 @@ export default function DatePicker({ value, onChange, min, max, clearable, ariaL
           )}
           {body}
           <div className="dp-foot">
-            <button type="button" disabled={off(today())} onClick={() => pick(today())}>Hôm nay</button>
+            <button type="button" disabled={off(now)} onClick={() => pick(now)}>{month ? 'Tháng này' : 'Hôm nay'}</button>
             {clearable && value ? <button type="button" onClick={() => { onChange(''); setOpen(false) }}>Xoá</button> : null}
           </div>
         </div>

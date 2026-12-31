@@ -167,7 +167,7 @@ func (s *Service) CopySharedProduct(ctx context.Context, a *actor.Actor, key any
 	if lv == "hidden" || anDong(chu, chuDong(src[0])) || !pv.thay(src[0].Val("nguoi_tao"), true) { // thương hiệu mức "Ẩn": như không có trong kho (bản chép sẽ thành của a, lộ cả dòng)
 		return nil, apperr.New(loiKhongCoTrongKho)
 	}
-	if dongChung(ctx, src[0]) && sh.OwnProduct(jsval.S(src[0].Val("nha_cung_cap"))) {
+	if dongChung(ctx, src[0]) && sh.OwnProductOf(jsval.S(src[0].Val("thuong_hieu")), jsval.S(src[0].Val("nha_cung_cap"))) {
 		if lv = sh.ProductLevel(jsval.S(src[0].Val("thuong_hieu"))); lv == "hidden" {
 			return nil, apperr.Forbidden(loiChiDinhChiXem)
 		}

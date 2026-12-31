@@ -21,8 +21,9 @@ const itemTip = x => [x.hidden ? 'Đang ẩn: ' + x.hiddenLabels.join(', ') : ''
    - ceiling: tập quyền tối đa được tích (quyền người cấp / trần công ty); null = không giới hạn
    - fallback: tập quyền đang áp dụng khi value = null (chỉ hiển thị; chọn "Tuỳ chỉnh" bắt đầu từ quyền tab của nó, không chép mục bị trần ẩn)
    - allowDefault: cho chọn "Theo mặc định cũ"; defaultText: mô tả chế độ đó
+   - autoCustom: đang "Theo mặc định cũ" mà bấm một ô thì tự chuyển sang Tuỳ chỉnh (bắt đầu từ fallback như nút Tuỳ chỉnh) và áp luôn ô vừa bấm
    - readOnly */
-export default function AccessMatrix({ catalog, value, onChange, ceiling = null, fallback = null, allowDefault = true, defaultText = '', readOnly = false }) {
+export default function AccessMatrix({ catalog, value, onChange, ceiling = null, fallback = null, allowDefault = true, defaultText = '', readOnly = false, autoCustom = false }) {
   const [open, setOpen] = useState({})
   const [openT, setOpenT] = useState({})   // tab đang mở mục nhỏ, khoá 'module/tab'
   // Mục riêng bị bỏ khi ẩn hạng mục (AccessCats), khoá 'module/tab' -> {mã: {mã: mục}}: giữ khi thu gọn tab, mất khi đóng hộp
@@ -31,7 +32,9 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
   if (!catalog) return null
   const custom = value != null
   const shown = custom ? value : (fallback || {})
-  const edit = custom && !readOnly
+  const edit = (custom || autoCustom) && !readOnly
+  // Tập gốc để sửa: chưa tuỳ chỉnh (autoCustom) thì bắt đầu từ fallback, giống nút "Tuỳ chỉnh"
+  const base = custom ? value : autoCustom ? clipOwn(tabsOnly(fallback), ceiling, catalog) : null
   const acts = catalog.actions
   const sup = (t, a) => t.actions.indexOf(a) >= 0
   const inCeil = (m, t, a) => !ceiling || setHas(ceiling, m, t, a)
@@ -55,7 +58,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
   /* Bật / tắt nhiều ô: bật thao tác khác "Xem" thì bật luôn "Xem" của tab; tắt "Xem" thì bỏ hết tab đó */
   function apply(cells, on) {
     if (!edit) return
-    const next = JSON.parse(JSON.stringify(value || {}))
+    const next = JSON.parse(JSON.stringify(base || {}))
     const add = (m, t, a) => {
       next[m] = next[m] || {}
       const l = next[m][t] = next[m][t] || []
@@ -87,7 +90,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
     const n = l.filter(it => !itemDenied(shown, m, t, it.key, a)).length
     return { list: l, st: !l.length ? 'dis' : n === l.length ? 'on' : n ? 'mixed' : 'off', part: n + '/' + l.length }
   }
-  const setItems = (m, t, its, a, on) => { if (edit) onChange(setItem(value || {}, catalog, m, t, its.map(it => it.key), a, on, ceiling)) }
+  const setItems = (m, t, its, a, on) => { if (edit) onChange(setItem(base || {}, catalog, m, t, its.map(it => it.key), a, on, ceiling)) }
   const whyDis = (m, t, it, a) => (!itemInCeil(m, t, it, a) ? ' — ngoài phạm vi được cấp' : !setHas(shown, m, t, a) ? ' — tab chưa được cấp thao tác này' : '')
   // Tập để đếm mục: cả phần bị trần chặn
   const eff = ceiling ? clipSet(shown, ceiling, catalog) : shown
@@ -120,7 +123,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
         {edit ? <button type="button" className="qsco-all qsa-am-all" onClick={() => apply(all, allSt !== 'on')}>{allSt === 'on' ? 'Bỏ hết' : 'Chọn hết'}</button> : null}
       </div>
       {!custom && defaultText ? (
-        <div className="qsa-am-note"><QsIcon name="lock" size={13} /><span>{defaultText}</span></div>
+        <div className="qsa-am-note"><QsIcon name={autoCustom ? 'sliders' : 'lock'} size={13} /><span>{defaultText}</span></div>
       ) : null}
       {over > 0 ? <div className="qsa-am-note warn"><QsIcon name="lock" size={13} /><span>{over} quyền vượt phạm vi được cấp (ô viền cam) — sẽ bị bỏ khi lưu.</span></div> : null}
 
@@ -215,7 +218,7 @@ export default function AccessMatrix({ catalog, value, onChange, ceiling = null,
                     </div>
                   )
                   if (!tOpen) return row
-                  const cats = t.cats ? [<AccessCats key={tk + '/^'} catalog={catalog} m={m} t={t} acts={acts} shown={catShown} value={value}
+                  const cats = t.cats ? [<AccessCats key={tk + '/^'} catalog={catalog} m={m} t={t} acts={acts} shown={catShown} value={edit ? base : value}
                     ceiling={ceiling} ceilMerge={!!ceiling && !isSuper} edit={edit} onChange={onChange}
                     stash={catStash[tk]} onStash={fn => setCatStash(o => ({ ...o, [tk]: fn(o[tk] || {}) }))} />] : []
                   return [row].concat(itemGroups(t).map(g => (

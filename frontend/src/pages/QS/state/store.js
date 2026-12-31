@@ -38,7 +38,7 @@ function writeSs(k, v) { try { if (v) sessionStorage.setItem(k, v); else session
 const dataInit = () => ({
   boot: 'idle', bootStep: '', bootError: '', bootErrorKind: '',
   projects: [], products: [], cur: null, lines: [],
-  dezonNoi: NOI_ALL,   // sản phẩm Dezon (dòng spChung) của công ty phiên theo nơi (lib/dezonPlace.js): {sanpham, boc, brand, own}; chưa nạp, lỗi = không cắt
+  dezonNoi: NOI_ALL,   // sản phẩm Dezon (dòng spChung) của công ty phiên theo nơi (lib/dezonPlace.js): {sanpham, boc, brand, own, ownTh}; chưa nạp, lỗi = không cắt
   selFloor: null,   // S.selFloor: tầng đang chọn ở Bóc tách (null = chưa chọn); Bóc tách ghi, Danh sách SP đọc (requests/2-fixer-2C.txt)
   projData: {}, pdOk: null, pdErr: null, pdSeq: 0,
   congTac: [], ctStatus: 'idle', ctError: '',

@@ -138,7 +138,6 @@ html[data-theme="dark"] .cd .cd-av.lead{background:var(--cd-orange-bg); color:va
 .cd-row > span:first-child{color:var(--cd-muted);}
 .cd-row-v{display:flex; align-items:center; gap:8px; min-width:0; font-weight:500; overflow-wrap:anywhere; flex-wrap:wrap;}
 .cd-row-v b{font-weight:500;}
-.cd-reveal{flex:none; background:none; border:0; padding:0; color:var(--cd-orange); font-size:12px; font-weight:500; cursor:pointer;}
 .cd-ngay{display:inline-flex; align-items:center; gap:6px;}
 .cd-fold-h{display:flex; align-items:center; justify-content:space-between; width:100%; background:none; border:0; padding:0; cursor:pointer; color:var(--cd-text); font-size:13.5px; font-weight:600;}
 .cd-fold-h i{display:inline-flex; color:var(--cd-muted); transition:transform .15s;}

@@ -12,6 +12,7 @@ package assistant
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,8 @@ func init() {
 		Params: obj(nil, map[string]*gemini.Schema{
 			"projectCode": str("Mã dự án; trống = dự án đang mở"),
 			"lineIds":     {Type: gemini.TypeArray, Items: str("lineId lấy từ lineSummary"), Description: "Các dòng cần sửa (tuỳ chọn)"},
+			"stt":         {Type: gemini.TypeArray, Items: &gemini.Schema{Type: gemini.TypeNumber}, Description: "STT các dòng (lấy từ lineSummary, tuỳ chọn)"},
+			"q":           str("Lọc theo từ khoá trong tên / mã SP / thương hiệu / phòng / NCC (tuỳ chọn)"),
 			"ncc":         str("Tên nhà cung cấp: mọi dòng của nhà cung cấp này (tuỳ chọn)"),
 			"dxGiam":      {Type: gemini.TypeNumber, Description: "% đề xuất giảm với nhà cung cấp, 0 đến 100 (0 = bỏ đề xuất)"},
 			"giamGiaNcc":  {Type: gemini.TypeNumber, Description: "% giảm giá nhà cung cấp đã chốt, 0 đến 100"},
@@ -85,7 +88,7 @@ func muaPct(args map[string]any, k, nhan string) (v float64, co bool, msg string
 		return 0, false, ""
 	}
 	f, ok := x.(float64)
-	if !ok || f < 0 || f > 100 {
+	if !ok || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > 100 {
 		return 0, false, nhan + " phải là số từ 0 đến 100"
 	}
 	return f, true, ""
@@ -107,8 +110,12 @@ func toolProposePurchaseProposal(ctx context.Context, t *turn, args map[string]a
 	if msg := muaOpenOnly(t, code); msg != "" {
 		return errRes(msg), nil
 	}
-	if _, msg, err := projectOf(ctx, t, code); err != nil || msg != "" {
+	proj, msg, err := projectOf(ctx, t, code)
+	if err != nil || msg != "" {
 		return errRes(msg), err
+	}
+	if m := projectWritable(proj); m != "" {
+		return errRes(m), nil
 	}
 	var fs []muaField
 	for _, c := range []struct{ k, nhan string }{{"dxGiam", "Đề xuất giảm (%)"}, {"giamGiaNcc", "Giảm giá NCC (%)"}} {
@@ -156,9 +163,16 @@ func toolProposePurchaseProposal(ctx context.Context, t *turn, args map[string]a
 			want[id] = true
 		}
 	}
+	stts := map[string]bool{}
+	for _, x := range jsval.AsArray(args["stt"]) {
+		if f, ok := num(x); ok {
+			stts[jsval.ToString(f)] = true
+		}
+	}
 	ncc := argStr(args, "ncc")
-	if len(want) == 0 && ncc == "" {
-		return errRes("Cần lineIds hoặc tên nhà cung cấp để chọn dòng"), nil
+	ws := words(argStr(args, "q"))
+	if len(want) == 0 && len(stts) == 0 && ncc == "" && len(ws) == 0 {
+		return errRes("Cần lineIds, stt, từ khoá hoặc tên nhà cung cấp để chọn dòng"), nil
 	}
 	ls, err := linesOf(ctx, t, code)
 	if err != nil {
@@ -166,17 +180,29 @@ func toolProposePurchaseProposal(ctx context.Context, t *turn, args map[string]a
 	}
 	p := newProposal("mh", "sua", "")
 	var edits []any
+	same := 0
 	for _, x := range ls {
 		l := jsval.AsMap(x)
 		if l == nil {
 			continue
 		}
 		id := jsval.ToString(l.Val("lineId"))
-		if id == "" || strings.HasPrefix(id, "tmp_") || (len(want) > 0 && !want[id]) || (ncc != "" && !muaHas(muaNcc(l), ncc)) {
+		stt := jsval.ToString(l.Val("stt"))
+		if id == "" || strings.HasPrefix(id, "tmp_") {
 			continue
 		}
-		ma := "Dòng " + jsval.ToString(l.Val("stt"))
+		if (len(want) > 0 || len(stts) > 0) && !want[id] && !stts[stt] {
+			continue
+		}
+		if ncc != "" && !muaHas(muaNcc(l), ncc) {
+			continue
+		}
+		if len(ws) > 0 && !matchAll(ws, hayOf(l, "ten", "maSP", "thuongHieu", "khuVuc", "ncc", "ghiChu")) {
+			continue
+		}
+		ma := "Dòng " + stt
 		truoc, set := omap.New(), omap.New()
+		var changed []muaField
 		bo := false
 		for _, f := range fs {
 			if f.pct && muaAn(l) {
@@ -195,24 +221,35 @@ func toolProposePurchaseProposal(ctx context.Context, t *turn, args map[string]a
 			} else {
 				cu = jsval.Trim(jsval.S(cu))
 			}
+			if jsval.StrictEquals(cu, f.sau) {
+				continue
+			}
 			truoc.Set(f.key, cu)
 			set.Set(f.key, f.sau)
+			changed = append(changed, f)
 		}
 		if bo {
 			p.warn(ma + " bị ẩn giá theo người tạo nên bỏ qua")
 			continue
 		}
+		if len(changed) == 0 {
+			same++
+			continue
+		}
 		p.target(jsval.S(l.Val("ten")), ma, bocAttrs(ctx, t, muaTab, l)...)
-		for _, f := range fs {
+		for _, f := range changed {
 			p.change(ma, f.key, f.nhan, truoc.Val(f.key), f.sau)
 		}
 		edits = append(edits, p.item(omap.Of("lineId", id, "truoc", truoc, "set", set)))
 	}
+	if same > 0 {
+		p.warn(jsval.ToString(float64(same)) + " dòng đã đúng giá trị này nên bỏ qua")
+	}
 	if len(edits) == 0 {
 		if len(p.canhBao) > 0 {
-			return errRes(strings.Join(p.canhBao, "; ")), nil
+			return errRes("Không có dòng nào cần sửa: " + strings.Join(p.canhBao, "; ")), nil
 		}
-		return errRes("Không tìm thấy dòng nào trong dự án " + code + " theo lineIds / nhà cung cấp đã cho"), nil
+		return errRes("Không tìm thấy dòng nào trong dự án " + code + " theo điều kiện đã cho"), nil
 	}
 	p.tieuDe = "Sửa thông tin mua hàng " + jsval.ToString(float64(len(edits))) + " dòng"
 	if ncc != "" {
@@ -246,6 +283,11 @@ func toolProposeOrderStatus(ctx context.Context, t *turn, args map[string]any) (
 	code, msg, err := muaProject(ctx, t, args)
 	if err != nil || msg != "" {
 		return errRes(msg), err
+	}
+	if proj, _, perr := projectOf(ctx, t, code); perr == nil {
+		if m := projectWritable(proj); m != "" {
+			return errRes(m), nil
+		}
 	}
 	rows, err := muaOrders(ctx, t, code)
 	if err != nil {

@@ -127,6 +127,14 @@ type statSuppliers struct {
 }
 
 func (r statSuppliers) LineSuppliers(context.Context) ([]*omap.Map, error) { return r.lines.rows, nil }
+func (r statSuppliers) FindProject(_ context.Context, maDA any) ([]*omap.Map, error) {
+	for _, p := range r.projects {
+		if jsval.S(p.Val("ma_da")) == jsval.S(maDA) {
+			return []*omap.Map{p}, nil
+		}
+	}
+	return nil, nil
+}
 
 func statPhanTho(t *testing.T) any {
 	return mustDecode(t, `[{"t":"Móng","mode":"item","items":[{"n":"Xây","dvt":"m2","ctId":"wb","kl":2,"dg":100,"dgnt":60,"lnPct":40,"giaNCC":70,`+

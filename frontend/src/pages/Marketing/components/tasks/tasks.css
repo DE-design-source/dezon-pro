@@ -1,0 +1,37 @@
+/* Tab Nhiệm vụ: chế độ Danh sách và Kanban. Chỉ áp trong .mk-tasks; đầu thẻ, đầu bảng theo tab QS */
+
+/* ---------- Danh sách ---------- */
+.mk-tasks .mk-tgrp { margin-bottom: 12px; overflow: hidden; }
+.mk-tasks .mk-tgrp h2 { margin: 0; }
+.mk-tasks .mk-tgrp-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--dash-soft); color: var(--text); font-size: 14.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.mk-tasks .mk-tgrp.folded .mk-tgrp-h { border-bottom: 0; }
+.mk-tgrp-ic { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; background: var(--surface-alt); color: var(--text-muted); }
+.mk-tgrp-t { min-width: 0; }
+.mk-tgrp-h small { font-size: 11px; font-weight: 700; color: var(--dash-accent); background: var(--dash-accent-tint); border-radius: 99px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+.mk-tgrp-fold { display: flex; margin-left: auto; color: var(--text-muted); }
+.mk-tgrp.folded .mk-tgrp-fold { transform: rotate(-90deg); }
+
+.mk-tasks .mk-task-tbl thead th { position: relative; border-bottom: 0; background: var(--dash-navy-2); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.mk-tasks .mk-task-tbl thead th:not(:last-child)::after { content: ''; position: absolute; top: 8px; right: 0; bottom: 8px; width: 1px; background: rgba(255,255,255,.16); }
+.mk-tasks .mk-task-tbl tbody tr:last-child td { border-bottom: 0; }
+.mk-tasks .mk-task-tbl tbody tr.click:hover td { background: var(--dash-soft); }
+@media (min-width: 601px) {
+  .mk-tasks .mk-task-tbl th,
+  .mk-tasks .mk-task-tbl td { padding: 8px 12px; font-size: 13px; }
+  .mk-tasks .mk-task-tbl thead th { font-size: 11px; }
+}
+@media (max-width: 600px) {
+  .mk-tasks .mk-task-tbl tbody tr { padding: 10px 12px; }
+  .mk-tasks .mk-task-tbl td::before { text-align: left; font-weight: 400; }
+}
+.mk-tasks-none { padding: 32px 16px; text-align: center; }
+
+/* ---------- Kanban ---------- */
+.mk-tasks .mk-kb > div { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-alt); }
+/* đầu cột: một màu navy như đầu bảng bên Danh sách */
+.mk-tasks .mk-kb h3 { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0 -8px; padding: 10px 12px; background: var(--dash-navy-2); color: #fff; font-size: 12.5px; font-weight: 700; }
+.mk-tasks .mk-kb h3 small { padding: 0 8px; border-radius: 99px; background: rgba(255,255,255,.16); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
+.mk-tasks .mk-kc { margin: 0; padding: 10px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.mk-tasks .mk-kc .mk-row { flex-wrap: nowrap; }
+.mk-tasks .mk-kc .mk-late { font-weight: 700; }
+.mk-kb-more { margin: 0; text-align: center; font-size: 12px; color: var(--text-muted); }

@@ -20,6 +20,9 @@ import { itemOff, useItemOff } from './itemAccess'
 import { ListReviewBar } from './listReview'
 import { useQs } from '../../state/QsData'
 import SearchSelect from '../common/SearchSelect'
+import { nccSession_ } from '../products/list/spActions'
+import { useAccess } from '../../../../services/accessService'
+import { useQsSession } from '../../session/QsSession'
 import '../supplier/supplier.css'
 const REL_HUES = [212, 196, 168, 28, 262, 340, 145, 18]
 const relHue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return REL_HUES[h % REL_HUES.length] }
@@ -31,6 +34,7 @@ const relHue_ = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 +
 const kv_ = x => { const a = String(x.diaChi || '').split(',').map(t => t.trim()).filter(Boolean); return a.length ? a[a.length - 1] : '' }
 const img1 = v => (v ? mediaUrl(String(v).split('\n')[0].trim()) : '')
 const s_ = v => String(v == null ? '' : v).trim()
+const nccKey_ = v => s_(v).replace(/\s+/g, ' ').toLowerCase()   // so tên nhà cung cấp như nccKey máy chủ
 const TABS = [['info', 'Thông tin'], ['img', 'Hình ảnh'], ['ncc', 'Nhà cung cấp'], ['sp', 'Sản phẩm'], ['rel', 'Dự án liên quan'], ['boq', 'BOQ']]
 const TAB_ITEM = { img: 'tabImg', sp: 'tabSp', ncc: 'tabNcc', rel: 'tabRel', boq: 'tabBoq' }
 /* Ngành hàng của 1 dòng = đề mục cấp 3 của cây hạng mục (3.2.5 Thiết bị vệ sinh, 3.2.6 Thiết bị điện…); đề mục ngắn hơn giữ nguyên */
@@ -167,6 +171,8 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
   const [spDz, setSpDz] = useState(null)        // sản phẩm ghi trên dezon.vn (khoá spDezon): [{ten, link, anh, thuongHieu, nhom}]
   const [nccThem, setNccThem] = useState([])    // nhà cung cấp thêm tay (khoá nccThem, phiếu IT #52 #83): [{ten, at}]
   const { products } = useQs()
+  const { isSuper, isMod } = useQsSession()
+  const nccChinh = isSuper || isMod   // Super Admin, Dev (super có cờ dev), Mod: nút ghi "Thêm nhà cung cấp"; tài khoản khác ghi "Ghi danh"
   /* Gợi ý tên nhà cung cấp: nhà cung cấp + thương hiệu của danh mục sản phẩm, xếp A-Z */
   const nccGoiY = useMemo(() => {
     const m = {}
@@ -176,22 +182,91 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
   const [nccPick, setNccPick] = useState(false)
   const nccInRef = useRef(null)
   useEffect(() => { if (nccPick && nccInRef.current) nccInRef.current.focus() }, [nccPick])
-  async function saveNccThem(list) {
-    const old = nccThem
-    setNccThem(list)
-    try { await api.setProjData(p.maDA, 'nccThem', list) } catch (e) { setNccThem(old); toast('Lỗi lưu nhà cung cấp: ' + ((e && e.message) || e)) }
+  const maRef = useRef(p.maDA)
+  maRef.current = p.maDA
+  /* Ghi nccThem: đọc lại bản đang lưu trên máy chủ (Super có thể vừa duyệt thêm tên) rồi chỉ thêm / bỏ đúng 1 tên.
+     add = true: thêm ten; false: bỏ ten. Trả 'ok' | 'co' (đã có sẵn) | '' (lỗi, đã báo) */
+  async function saveNccThem(ten, add) {
+    const ma = p.maDA
+    let cur
+    try {
+      const d = await api.getProjData(ma)
+      cur = Array.isArray(d && d.nccThem) ? d.nccThem.filter(x => x && s_(x.ten)) : []
+    } catch (e) { toast('Lỗi đọc nhà cung cấp của dự án: ' + ((e && e.message) || e)); return '' }
+    const k = nccKey_(ten)
+    const had = cur.some(x => nccKey_(x.ten) === k)
+    if (add && had) { if (maRef.current === ma) setNccThem(cur); return 'co' }
+    const list = add ? [...cur, { ten: s_(ten), at: new Date().toISOString() }] : cur.filter(x => nccKey_(x.ten) !== k)
+    try { await api.setProjData(ma, 'nccThem', list) } catch (e) {
+      if (maRef.current === ma) setNccThem(cur)
+      toast('Lỗi lưu nhà cung cấp: ' + ((e && e.message) || e)); return ''
+    }
+    if (maRef.current === ma) setNccThem(list)
+    return 'ok'
   }
+  /* N68: tài khoản nhà cung cấp xem dự án Dezon / dự án chung (ro) thêm nhà cung cấp = gửi phiếu chờ Super Admin duyệt;
+     phiếu đang chờ của công ty cho dự án này hiện thành thẻ mờ "Chờ duyệt" (lỗi tải phiếu thì bỏ qua) */
+  useAccess()
+  const nccDuyet = ro && nccSession_()
+  const [nccWait, setNccWait] = useState([])
+  const [nccWaitVer, setNccWaitVer] = useState(0)
+  const [nccSending, setNccSending] = useState(false)
+  const nccSendRef = useRef(false)
+  useEffect(() => {
+    setNccWait([])
+    if (!nccDuyet) return undefined
+    const ac = new AbortController()
+    api.listEnrollRequests('pending', ac.signal, 'ncc').then(r => {
+      if (ac.signal.aborted) return
+      setNccWait(((r && r.requests) || []).filter(x => x && x.kind === 'ncc' && x.projectCode === p.maDA && s_(x.productName)))
+    }, () => { /* bỏ qua: không chặn trang */ })
+    return () => ac.abort()
+  }, [p.maDA, nccDuyet, nccWaitVer])
+  /* Chỉ thêm được nhà cung cấp của chính tài khoản (máy chủ cũng chặn): nhà cung cấp ở tab Nhà cung cấp của công ty (thương hiệu
+     sản phẩm; không gồm kho Dezon chia sẻ) + nhà cung cấp Dezon được chỉ định; không có tên công ty;
+     null = đang tải, {err} = lỗi tải */
+  const [nccOwn, setNccOwn] = useState(null)
+  const [nccOwnVer, setNccOwnVer] = useState(0)
+  useEffect(() => {
+    setNccOwn(null)
+    if (!nccDuyet) return undefined
+    const ac = new AbortController()
+    api.supplierRequestOptions(ac.signal).then(r => {
+      if (!ac.signal.aborted) setNccOwn({ names: ((r && r.names) || []).map(s_).filter(Boolean) })
+    }, e => { if (!ac.signal.aborted) setNccOwn({ err: (e && e.message) || String(e) }) })
+    return () => ac.abort()
+  }, [p.maDA, nccDuyet, nccOwnVer])
+  const nccOwnOk = !!(nccOwn && nccOwn.names)
+  useEffect(() => { if (nccPick && nccOwnOk && nccInRef.current) nccInRef.current.focus() }, [nccPick, nccOwnOk])
   async function addNcc(v) {
     let t = s_(v)
     if (v === '__go__') {
-      const r = await qsAsk({ title: 'Thêm nhà cung cấp cho dự án', label: 'Tên nhà cung cấp / thương hiệu', placeholder: 'VD: LYK Lighting', ok: 'Thêm' })
+      const r = await qsAsk(nccDuyet
+        ? { title: 'Gửi duyệt thêm nhà cung cấp', label: 'Tên nhà cung cấp / thương hiệu', placeholder: 'VD: LYK Lighting', ok: 'Gửi duyệt' }
+        : { title: 'Thêm nhà cung cấp cho dự án', label: 'Tên nhà cung cấp / thương hiệu', placeholder: 'VD: LYK Lighting', ok: 'Thêm' })
       t = s_(r && r.v != null ? r.v : r)
     }
     setNccPick(false)
     if (!t) return
-    if (ncc.some(o => o.ten.toLowerCase() === t.toLowerCase())) { toast('"' + t + '" đã có trong nhà cung cấp của dự án'); return }
-    await saveNccThem([...nccThem, { ten: t, at: new Date().toISOString() }])
-    toast('Đã thêm nhà cung cấp "' + t + '"')
+    const tk = nccKey_(t)
+    if (ncc.some(o => nccKey_(o.ten) === tk)) { toast('"' + t + '" đã có trong nhà cung cấp của dự án'); return }
+    if (nccDuyet) {
+      if (nccWait.some(x => nccKey_(x.productName) === tk)) { toast('Nhà cung cấp "' + t + '" đã gửi duyệt, đang chờ duyệt'); return }
+      if (nccSendRef.current) return
+      nccSendRef.current = true; setNccSending(true)
+      try {
+        await api.requestProjectSupplier(p.maDA, t)
+        toast('Đã gửi duyệt thêm nhà cung cấp "' + t + '"')
+        setNccWaitVer(x => x + 1)
+      } catch (e) {
+        toast((e && e.message) || String(e))
+        if (e && e.status === 409) setNccWaitVer(x => x + 1)   // đồng nghiệp đã gửi: nạp lại để hiện thẻ Chờ duyệt
+      } finally { nccSendRef.current = false; setNccSending(false) }
+      return
+    }
+    const r = await saveNccThem(t, true)
+    if (r === 'co') toast('"' + t + '" đã có trong nhà cung cấp của dự án')
+    else if (r) toast('Đã thêm nhà cung cấp "' + t + '"')
   }
   const [boqBusy, setBoqBusy] = useState(0)
   const boqRef = useRef(null)
@@ -313,6 +388,11 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
     })
     return out
   }, [spL, nccDz, nccThem])
+  const nccWaitL = nccWait.filter(r => !ncc.some(o => nccKey_(o.ten) === nccKey_(r.productName)))   // phiếu chờ, bỏ tên đã có
+  /* Gợi ý của tài khoản NCC: nhà cung cấp của tài khoản, bỏ tên đã có trong dự án hoặc đang chờ duyệt */
+  const nccOwnL = nccOwn && nccOwn.names
+    ? nccOwn.names.filter(t => { const k = nccKey_(t); return !ncc.some(o => nccKey_(o.ten) === k) && !nccWait.some(r => nccKey_(r.productName) === k) })
+    : null
   const related = (projects || []).filter(x => x.maDA !== p.maDA && onList(x) && ((s_(p.khachHang) && s_(x.khachHang) === s_(p.khachHang)) || (kv_(p) && kv_(x) === kv_(p))))
   /* Tab Dự án liên quan: đếm ảnh bìa / số ảnh / số dòng của các dự án liên quan (dùng chung statCache với Danh sách dự án) */
   const [, setRelVer] = useState(0)
@@ -601,19 +681,35 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
       {tab === 'ncc' && (
         <div className="qs-pd-sec">
           {/* thêm nhà cung cấp cho dự án (phiếu IT #52 #83): chọn từ nhà cung cấp / thương hiệu đã có trong danh mục, hoặc gõ tên mới */}
-          {!ro && <div className="qs-pd-nccbar">
+          {(!ro || nccDuyet) && <div className="qs-pd-nccbar">
             {nccPick ? (
               <>
-                <SearchSelect className="sm qs-pd-nccss" inRef={nccInRef} value="" allLabel={null} placeholder="Gõ tên nhà cung cấp để tìm"
-                  options={nccGoiY.map(x => [x, x]).concat([['__go__', '＋ Nhập tên khác…']])} onChange={addNcc} />
+                {!nccDuyet ? (
+                  <SearchSelect className="sm qs-pd-nccss" inRef={nccInRef} value="" allLabel={null} placeholder="Gõ tên nhà cung cấp để tìm"
+                    options={nccGoiY.map(x => [x, x]).concat([['__go__', '＋ Nhập tên khác…']])} onChange={addNcc} />
+                ) : nccOwn && nccOwn.err ? (
+                  <span className="qs-pd-nccnote">Không tải được nhà cung cấp của bạn: {nccOwn.err}
+                    {' '}<button type="button" className="qs-pd-btn" onClick={() => setNccOwnVer(x => x + 1)}>Thử lại</button></span>
+                ) : nccOwn && !nccOwn.names.length ? (
+                  <span className="qs-pd-nccnote">Công ty bạn chưa có nhà cung cấp nào - nhập sản phẩm có thương hiệu trước</span>
+                ) : nccOwnL && !nccOwnL.length ? (
+                  <span className="qs-pd-nccnote">Nhà cung cấp của bạn đã có trong dự án hoặc đang chờ duyệt</span>
+                ) : (
+                  <SearchSelect className="sm qs-pd-nccss" inRef={nccInRef} value="" allLabel={null}
+                    placeholder={nccOwnL ? 'Chọn nhà cung cấp của bạn' : 'Đang tải…'}
+                    options={(nccOwnL || []).map(x => [x, x])} onChange={addNcc} />
+                )}
                 <button type="button" className="qs-pd-btn" onClick={() => setNccPick(false)}>Huỷ</button>
               </>
             ) : (
-              <button type="button" className="qs-pd-btn primary" onClick={() => setNccPick(true)}><Icon name="plus" size={14} /> Thêm nhà cung cấp</button>
+              <button type="button" className="qs-pd-btn primary" disabled={nccSending} onClick={() => setNccPick(true)}
+                title={nccDuyet ? 'Gửi yêu cầu thêm nhà cung cấp - Super Admin duyệt rồi mới thêm vào dự án' : undefined}>
+                <Icon name="plus" size={14} /> {nccSending ? 'Đang gửi…' : nccChinh ? 'Thêm nhà cung cấp' : 'Ghi danh'}</button>
             )}
-            <button type="button" className="qs-pd-btn" onClick={() => onOpenBoc(p)} title="Mở dự án ở Bóc tách để thêm sản phẩm của nhà cung cấp"><Icon name="table" size={14} /> Thêm sản phẩm ở Bóc tách</button>
+            {!ro && <button type="button" className="qs-pd-btn" onClick={() => onOpenBoc(p)} title="Mở dự án ở Bóc tách để thêm sản phẩm của nhà cung cấp"><Icon name="table" size={14} /> Thêm sản phẩm ở Bóc tách</button>}
+            {nccDuyet && <span className="qs-pd-nccnote">Dự án chỉ xem: nhà cung cấp gửi thêm cần Super Admin duyệt</span>}
           </div>}
-          {ncc.length ? (
+          {ncc.length || nccWaitL.length ? (
             <div className="qs-pd-ncc">
               {ncc.map(o => {
                 const href = o.link ? safeUrl_(o.link) : '#'
@@ -624,7 +720,7 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
                     {o.tay && <span>Thêm tay · chưa có sản phẩm trong dự án</span>}
                     {o.moTa && <span className="mt">{o.moTa}</span>}{lk}
                     {o.tay && !ro && <button type="button" className="qs-pd-nccx" title={'Bỏ ' + o.ten + ' khỏi dự án'}
-                      onClick={() => saveNccThem(nccThem.filter(x => s_(x.ten).toLowerCase() !== o.ten.toLowerCase()))}><Icon name="x" size={13} /></button>}
+                      onClick={() => saveNccThem(o.ten, false)}><Icon name="x" size={13} /></button>}
                   </div>
                 )
                 return (
@@ -640,6 +736,13 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
                 </div>
                 )
               })}
+              {nccWaitL.map(r => (
+                <div key={'w' + r.id} className="qs-pd-nccc dz qs-pd-nccw" title="Đang chờ Super Admin duyệt" aria-label={'Nhà cung cấp ' + s_(r.productName) + ' đang chờ duyệt'}>
+                  <em className="qs-pd-nccwt">Chờ duyệt</em>
+                  <b>{r.productName}</b>
+                  <span>{r.requesterName ? 'Gửi bởi ' + r.requesterName + ' · ' : ''}chưa thêm vào dự án</span>
+                </div>
+              ))}
             </div>
           ) : null}
           {/* Sản phẩm theo nhà cung cấp: mặc định hiện tất cả, gom theo từng nhà; bấm thẻ = chỉ xem nhà đó */}
@@ -654,7 +757,7 @@ export default function ProjectDetail({ p, projects, locate, onLocateDone, onBac
                 ))}
               </div>
             </div>
-          )) : ncc.length ? null : <div className="qs-pd-empty">{lines == null || nccDz == null || spDz == null ? 'Đang tải…' : 'Chưa có nhà cung cấp.'}</div>}
+          )) : ncc.length || nccWaitL.length ? null : <div className="qs-pd-empty">{lines == null || nccDz == null || spDz == null ? 'Đang tải…' : 'Chưa có nhà cung cấp.'}</div>}
         </div>
       )}
       {tab === 'rel' && (

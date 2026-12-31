@@ -289,6 +289,63 @@ func TestLegacyStaff(t *testing.T) {
 	}
 }
 
+// Marketing > Nhiệm vụ: "create" = lead giao việc. Quyền kiểu cũ có Marketing chỉ được xem tab này và không
+// vào được Nhân sự & thiết lập, các tab khác của module giữ nguyên.
+func TestLegacyStaffMarketing(t *testing.T) {
+	mk := legacyStaff("marketing")
+	if got := js(t, mk.Out().Val("marketing").(*omap.Map).Val("tasks")); got != `["view"]` {
+		t.Errorf("tasks = %s", got)
+	}
+	if mk.get("marketing", "staff") != 0 {
+		t.Errorf("staff = %v, muốn không có quyền nào", mk["marketing"]["staff"])
+	}
+	full := Set{}
+	grantModule(full, "marketing")
+	for tab, m := range full["marketing"] {
+		if tab != "tasks" && tab != "staff" && mk["marketing"][tab] != m {
+			t.Errorf("tab %s đổi quyền: %v, muốn %v", tab, mk["marketing"][tab], m)
+		}
+	}
+	if len(mk["marketing"]) != len(full["marketing"]) {
+		t.Errorf("số tab = %d, muốn %d", len(mk["marketing"]), len(full["marketing"]))
+	}
+	if legacyStaff("chat").Out().Has("marketing") {
+		t.Error("không có Marketing thì không được thêm")
+	}
+}
+
+// Quản trị tick / bỏ tick "Tạo" ở Marketing > Nhiệm vụ thì quyền lead đổi theo; công ty không được mở Tạo thì ô Tạo hết tác dụng.
+func TestMarketingLeadTheoOTao(t *testing.T) {
+	lead := func(f *fakeRepo, a *actor.Actor) bool {
+		t.Helper()
+		ok, err := newSvc(f).Can(context.Background(), a, "marketing", "tasks", "create")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	base := func(perms string) *fakeRepo {
+		return newFake().company("c1", "marketing").user("a1", "admin", "", "c1").user("u1", "staff", perms, "c1").user("sub", "subadmin", "marketing", "c1")
+	}
+	sub := &actor.Actor{UID: "sub", U: "sub", R: "subadmin", CT: "c1"}
+	if !lead(base(""), adminA) {
+		t.Error("quản trị công ty phải là lead")
+	}
+	if lead(base("marketing"), staffA) || lead(base("marketing"), sub) {
+		t.Error("quyền kiểu cũ không được tự thành lead")
+	}
+	if !lead(base("").grant("c1", "u1", g("marketing.tasks:view,create"), "a1"), staffA) {
+		t.Error("tick Tạo phải thành lead")
+	}
+	if lead(base("marketing").grant("c1", "u1", g("marketing.tasks:view"), "a1"), staffA) {
+		t.Error("bỏ tick Tạo phải hết lead")
+	}
+	off := base("").grant("c1", "u1", g("marketing.tasks:view,create"), "a1").grant("c1", "", g("marketing.tasks:view"), "s1")
+	if lead(off, staffA) || lead(off, adminA) {
+		t.Error("công ty không được Tạo thì không còn lead")
+	}
+}
+
 // ---------- quyền thực ----------
 
 func eff(t *testing.T, s *Service, id string) string {
@@ -413,16 +470,16 @@ func TestMe(t *testing.T) {
 	s := newSvc(f)
 	ctx := context.Background()
 	r, err := s.Me(ctx, adminA)
-	if err != nil || js(t, r) != `{"grants":{"qs":{"boc":["view"]}},"grantable":{"qs":{"boc":["view"]}}}` {
+	if err != nil || js(t, r) != `{"grants":{"qs":{"boc":["view"]}},"grantable":{"qs":{"boc":["view"]}},"companyType":""}` {
 		t.Errorf("admin = %v %v", js(t, r), err)
 	}
 	r, err = s.Me(ctx, staffA)
-	if err != nil || js(t, r) != `{"grants":{"chat":{"main":["view","create","delete"]}},"grantable":{}}` {
+	if err != nil || js(t, r) != `{"grants":{"chat":{"main":["view","create","delete"]}},"grantable":{},"companyType":""}` {
 		t.Errorf("nhân viên = %v %v", js(t, r), err)
 	}
 	r, err = s.Me(ctx, superA)
 	full := js(t, fullSet().Out())
-	if err != nil || js(t, r) != `{"grants":`+full+`,"grantable":`+full+`}` {
+	if err != nil || js(t, r) != `{"grants":`+full+`,"grantable":`+full+`,"companyType":""}` {
 		t.Errorf("super = %v", err)
 	}
 	if _, err := s.Me(ctx, nil); status(err) != 401 {
@@ -765,7 +822,7 @@ func TestSubAdminMe(t *testing.T) {
 	s := newSvc(subFake())
 	r, err := s.Me(context.Background(), subA)
 	want := `{"hr":{"employees":["view"]},"qs":{"boc":["view","edit"]}}`
-	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`}` {
+	if err != nil || js(t, r) != `{"grants":`+want+`,"grantable":`+want+`,"companyType":""}` {
 		t.Errorf("subadmin = %v %v", js(t, r), err)
 	}
 	if subA.IsAdmin() {

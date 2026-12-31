@@ -2,12 +2,13 @@
    ("sanpham") và khung chọn sản phẩm của Bóc tách ("boc"). Máy chủ gửi dòng theo mức cao nhất của các nơi (ProductLevel); ở đây
    cắt tiếp theo đúng nơi: hidden = bỏ dòng, view = bản sao đã ẩn giá như máy chủ (catSP với giaChiaSe: số -> 0, chuỗi -> "",
    khoá "_an" liệt kê khoá đã ẩn), price = giữ nguyên. Nơi "ncc" (tab Nhà cung cấp): thương hiệu mức hidden không gom dòng kho chung
-   vào thẻ nhà cung cấp, mức view thì ẩn giá. Dòng kho chung ghi nhà cung cấp được chỉ định cho tài khoản đang đăng nhập (ownNcc, N62) luôn giữ nguyên, có giá ở cả ba nơi.
+   vào thẻ nhà cung cấp, mức view thì ẩn giá. Dòng kho chung ghi nhà cung cấp được chỉ định cho tài khoản đang đăng nhập (ownNcc, N62) luôn giữ nguyên, có giá ở cả ba nơi;
+   nhà cung cấp có giới hạn thương hiệu (ownNccBrands, N65) thì chỉ dòng ghi thương hiệu trong giới hạn.
    Chỉ là cách hiện; máy chủ là nơi quyết định. */
 import { brandNorm, lvOk } from './brandScope.js'
 
 const NOI_KEYS = ['sanpham', 'boc', 'ncc']
-export const NOI_ALL = Object.freeze({ sanpham: true, boc: true, brand: null, own: null })
+export const NOI_ALL = Object.freeze({ sanpham: true, boc: true, brand: null, own: null, ownTh: null })
 const HIDE_ALL = Object.freeze({ default: 'hidden', levels: Object.freeze({}) })
 
 /* {default, levels: {"<tên>": mức}} của máy chủ -> {default, levels: {brandNorm: mức}}; lặp tên giữ mục sau cùng */
@@ -25,12 +26,31 @@ function ownNorm(x) {
   return ks.length ? ks : null
 }
 
-/* Thân GET /dezon-share/mine -> store.dezonNoi {sanpham, boc, brand: {sanpham, boc, ncc} | null, own: [khoá nhà cung cấp] | null};
-   máy chủ cũ (chưa có brandNoi / ownNcc) -> null */
+/* {"<tên nhà cung cấp>": [thương hiệu]} -> {khoá brandNorm nhà cung cấp: [khoá brandNorm thương hiệu đã sắp, bỏ trùng]}, khoá sắp theo
+   thứ tự (so JSON ổn định); chỉ nhà cung cấp có trong own và danh sách khác rỗng (rỗng = mọi thương hiệu); không có -> null */
+function ownThNorm(x, own) {
+  if (!own || !x || typeof x !== 'object' || Array.isArray(x)) return null
+  const m = {}
+  Object.keys(x).forEach(k => {
+    const nk = brandNorm(k)
+    if (!nk || own.indexOf(nk) < 0 || !Array.isArray(x[k])) return
+    const l = x[k].map(brandNorm).filter(Boolean)
+    if (l.length) m[nk] = (m[nk] || []).concat(l)
+  })
+  const ks = Object.keys(m).sort()
+  if (!ks.length) return null
+  const out = {}
+  ks.forEach(k => { out[k] = [...new Set(m[k])].sort() })
+  return out
+}
+
+/* Thân GET /dezon-share/mine -> store.dezonNoi {sanpham, boc, brand: {sanpham, boc, ncc} | null, own: [khoá nhà cung cấp] | null,
+   ownTh: {khoá nhà cung cấp: [khoá thương hiệu]} | null}; máy chủ cũ (chưa có brandNoi / ownNcc / ownNccBrands) -> null */
 export function dezonNoiOf(r) {
   const n = r && r.spNoi && typeof r.spNoi === 'object' ? r.spNoi : {}
   const b = r && r.brandNoi && typeof r.brandNoi === 'object' ? r.brandNoi : null
-  const out = { sanpham: n.sanpham !== false, boc: n.boc !== false, brand: null, own: ownNorm(r && r.ownNcc) }
+  const own = ownNorm(r && r.ownNcc)
+  const out = { sanpham: n.sanpham !== false, boc: n.boc !== false, brand: null, own, ownTh: ownThNorm(r && r.ownNccBrands, own) }
   if (b) {
     const brand = {}
     NOI_KEYS.forEach(p => { const v = placeNorm(b[p]); if (v) brand[p] = v })
@@ -43,10 +63,10 @@ export function dezonNoiOf(r) {
 export const dezonNoiSame = (a, b) => JSON.stringify(a || NOI_ALL) === JSON.stringify(b || NOI_ALL)
 
 /* Cấu hình của 1 nơi để cắt; null = không cắt gì (chưa nạp, lỗi, mọi thương hiệu có giá). Nơi bị tắt hẳn = mọi thương hiệu Ẩn.
-   own (Set khoá) = nhà cung cấp được chỉ định, không bị cắt */
+   own (Set khoá) = nhà cung cấp được chỉ định, không bị cắt (ownTh = giới hạn thương hiệu của họ, như dezonNoi.ownTh) */
 export function placeCfg(noi, place) {
   const c = baseCfg(noi, place)
-  return c && noi.own ? { ...c, own: new Set(noi.own) } : c
+  return c && noi.own ? { ...c, own: new Set(noi.own), ownTh: noi.ownTh || null } : c
 }
 
 function baseCfg(noi, place) {
@@ -64,8 +84,17 @@ const brandOf = p => {
 }
 export const nccOf = p => (p.ncc != null && p.ncc !== '' ? p.ncc : (p.raw && p.raw.nha_cung_cap))
 
-/* Dòng kho chung ghi nhà cung cấp được chỉ định cho tài khoản đang đăng nhập */
-export const isOwnRow = (p, noi) => !!(noi && noi.own && p && p.spChung === true && noi.own.indexOf(brandNorm(nccOf(p))) >= 0)
+/* Dòng p thuộc phần được chỉ định: nhà cung cấp có trong own (hasNcc) và không giới hạn thương hiệu hoặc thương hiệu của dòng trong
+   giới hạn (dòng không ghi thương hiệu của nhà cung cấp có giới hạn thì không thuộc), như máy chủ OwnProductOf */
+function ownHit(p, hasNcc, ownTh) {
+  const k = brandNorm(nccOf(p))
+  if (!hasNcc(k)) return false
+  const lim = ownTh && has(ownTh, k) ? ownTh[k] : null
+  return !lim || lim.indexOf(brandNorm(brandOf(p))) >= 0
+}
+
+/* Dòng kho chung thuộc phần được chỉ định cho tài khoản đang đăng nhập */
+export const isOwnRow = (p, noi) => !!(noi && noi.own && p && p.spChung === true && ownHit(p, k => noi.own.indexOf(k) >= 0, noi.ownTh))
 
 /* Dòng được chỉ định mà công ty không được thấy thương hiệu ở nơi nào: chỉ xem, không "Tạo bản sao riêng" (máy chủ trả 403, CopySharedProduct) */
 export const isCopyOff = (p, noi) => isOwnRow(p, noi) && NOI_KEYS.every(k => rowLevel(p, baseCfg(noi, k)) === 'hidden')
@@ -73,7 +102,7 @@ export const isCopyOff = (p, noi) => isOwnRow(p, noi) && NOI_KEYS.every(k => row
 /* Mức của dòng p theo cấu hình nơi cfg: không cắt, dòng của công ty mình, dòng được chỉ định = "price"; còn lại theo thương hiệu */
 export function rowLevel(p, cfg) {
   if (!cfg || !p || p.spChung !== true) return 'price'
-  if (cfg.own && cfg.own.has(brandNorm(nccOf(p)))) return 'price'
+  if (cfg.own && ownHit(p, k => cfg.own.has(k), cfg.ownTh)) return 'price'
   const k = brandNorm(brandOf(p))
   return has(cfg.levels, k) ? cfg.levels[k] : cfg.default
 }

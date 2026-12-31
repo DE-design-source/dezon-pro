@@ -123,6 +123,19 @@
 > được chỉ định cho TỪNG TÀI KHOẢN của công ty nhà cung cấp, thay `dezon_shares.own_suppliers` (0102, theo cả công ty). Migration chép danh sách đang có
 > của mỗi công ty sang mọi tài khoản của công ty đó (trừ super); cột `own_suppliers` giữ nguyên dữ liệu nhưng server không đọc, không ghi nữa, bỏ ở lần
 > phát hành sau. Tối đa 1 dòng / tài khoản, xoá công ty / tài khoản thì xoá theo (CASCADE); không có dòng = không được chỉ định. Production chưa chạy.
+> Cập nhật 2026-12-22 (0105, N65): cột mới `user_dezon_suppliers.supplier_brands` (`thuong_hieu_ncc`) jsonb not null mặc định `'{}'`, CHECK
+> `ck_user_dezon_suppliers_supplier_brands` (`jsonb_typeof = 'object'`) - giới hạn thương hiệu theo từng nhà cung cấp được chỉ định. Dữ liệu cũ `{}` =
+> không giới hạn (như trước). Đã chạy trên `qspro_en2`, `qspro_gotest`; production chưa chạy.
+> Cập nhật 2026-12-23 (0108, N67): bảng mới `project_enroll_requests` (`yeu_cau_ghi_danh`, thuộc công ty NHÀ CUNG CẤP gửi phiếu, có trong `TenantTables`) -
+> phiếu ghi danh 1 sản phẩm của công ty nhà cung cấp vào 1 dự án được chia sẻ (dự án Dezon / dự án chung của công ty khác), chỉ super duyệt; duyệt xong
+> mới thêm dòng vào `quotation_lines` của dự án đích. Tối đa 1 phiếu chờ duyệt / (công ty, dự án, mã sản phẩm) (`uq_project_enroll_requests_pending`,
+> unique một phần `WHERE status = 'pending'`). Đã chạy trên database thử tạm `qspro_tmp_n67` (dựng từ `schema.sql` + `--baseline` tới 0105, đã xoá sau khi thử);
+> `qspro_gotest`, `qspro_en2`, production chưa chạy. `infra/db/schema.sql`: chèn phần bảng mới từ `pg_dump --schema-only` của `qspro_tmp_n67`.
+> Cập nhật 2026-12-23 (0109, N68): cột mới `project_enroll_requests.kind` (`loai`) text not null mặc định `'sp'`, CHECK `ck_project_enroll_requests_kind`
+> (`sp` = ghi danh sản phẩm, `ncc` = thêm nhà cung cấp vào khoá `nccThem` của dự án được chia sẻ). Phiếu `ncc`: `product_code` = tên nhà cung cấp viết thường,
+> gọn khoảng trắng; `product_name` = tên như gõ; `product` = `{"ten": tên}`; `line_id` luôn null. `uq_project_enroll_requests_pending` đổi thành
+> `(company_id, kind, project_code, product_code) WHERE status = 'pending'`. Phiếu cũ nhận `sp`. Đã thử trên database tạm `qspro_tmp_n68` (dựng từ `qspro_gotest`
+> + 0108, 0109, đã xoá); `qspro_gotest`, `qspro_en2`, production chưa chạy. `infra/db/schema.sql`: sửa tay đúng phần `pg_dump` của `qspro_tmp_n68`.
 > Ý nghĩa từng cột: chú thích cột trong [infra/db/schema.sql](../../../infra/db/schema.sql).
 > Đây là tài liệu mô tả cấu trúc ĐANG CHẠY. Bối cảnh và lý do: [ket-qua-trien-khai.md](ket-qua-trien-khai.md), [decisions.md](decisions.md).
 
@@ -138,6 +151,7 @@
 | Công ty, tài khoản | `user_product_scopes` (`pham_vi_san_pham`) | Phạm vi Danh sách sản phẩm của tài khoản nhân viên (0097, N60) | 0 | trực tiếp: `company_id` -> `companies` |
 | Công ty, tài khoản | `user_dezon_suppliers` (`chi_dinh_ncc`) | Nhà cung cấp trong kho công ty chính được chỉ định cho tài khoản nhà cung cấp (0104, N62) | 0 | trực tiếp: `company_id` -> `companies` |
 | Công ty, tài khoản | `dezon_reviews` (`duyet_dezon`) | Duyệt sản phẩm / nhà cung cấp của công ty con lên kho Dezon (0100), duyệt dự án lên Danh sách dự án (0103) | 0 | trực tiếp: `company_id` -> `companies` (công ty tạo) |
+| Công ty, tài khoản | `project_enroll_requests` (`yeu_cau_ghi_danh`) | Phiếu ghi danh sản phẩm (0108, N67) / thêm nhà cung cấp (0109, N68) của nhà cung cấp vào dự án được chia sẻ, chờ super duyệt | 0 | trực tiếp: `company_id` -> `companies` (công ty nhà cung cấp gửi) |
 | Công ty, tài khoản | `user_sessions` (`phien_dang_nhap`) | Phiên đăng nhập: 1 dòng / lần đăng nhập, token mang id (M1.2) | 0 | xuyên công ty (chỉ truy cập `NoScope`); công ty = công ty của `users` |
 | Nhật ký, thông báo | `audit_logs` (`audit_log`) | Nhật ký thao tác (chỉ thêm) | 2933 | `company_id` (tham chiếu mềm, không khoá ngoại) |
 | Nhật ký, thông báo | `notifications` (`notifications`) | Thông báo cho từng user | 24 | trực tiếp: `company_id` -> `companies` |
@@ -220,6 +234,10 @@ erDiagram
     companies ||--o{ user_product_scopes : "company_id CASCADE"
     companies ||--o{ user_dezon_suppliers : "company_id CASCADE"
     companies ||--o{ dezon_reviews : "company_id CASCADE"
+    companies ||--o{ project_enroll_requests : "company_id CASCADE"
+    companies ||--o{ project_enroll_requests : "project_company_id CASCADE"
+    users ||--o{ project_enroll_requests : "requester_id SET NULL"
+    users ||--o{ project_enroll_requests : "resolver_id SET NULL"
     users ||--o| user_product_scopes : "user_id CASCADE"
     users ||--o| user_dezon_suppliers : "user_id CASCADE"
     users ||--o{ work_item_histories : "changed_by_id SET NULL"
@@ -245,7 +263,7 @@ erDiagram
     users ||--o{ calendar_event_guests : "user_id CASCADE"
 ```
 
-Tham chiếu mềm (cố ý không có khoá ngoại): `purchase_orders.project_code`, `purchase_proposals.project_code`, mọi `product_code` trên dòng báo giá / mua hàng / lịch sử, `audit_logs.user_id`, `audit_logs.company_id`, `work_item_histories.work_item_id`, `notifications.ref_id`, `chat_otp_codes.phone`, `chat_otp_codes.email`. Lý do ghi trong chú thích cột và ở [decisions.md](decisions.md) D-04 (`chat_otp_codes.phone` / `email`: tài khoản chat có thể chưa có khi xin mã).
+Tham chiếu mềm (cố ý không có khoá ngoại): `purchase_orders.project_code`, `purchase_proposals.project_code`, `project_enroll_requests.project_code`, `project_enroll_requests.line_id`, mọi `product_code` trên dòng báo giá / mua hàng / lịch sử, `audit_logs.user_id`, `audit_logs.company_id`, `work_item_histories.work_item_id`, `notifications.ref_id`, `chat_otp_codes.phone`, `chat_otp_codes.email`. Lý do ghi trong chú thích cột và ở [decisions.md](decisions.md) D-04 (`chat_otp_codes.phone` / `email`: tài khoản chat có thể chưa có khi xin mã).
 
 ## 3. Chi tiết từng bảng
 
@@ -419,6 +437,12 @@ Nhà cung cấp trong kho công ty chính được chỉ định cho 1 tài kho�
 `products.supplier_name` thuộc `supplier_names`, tài khoản khác cùng công ty không thấy theo. Chỉ super đặt
 (`PUT /api/v1/supplier-accounts/:id/accounts/:userId/suppliers`, module companies gọi `contracts.SupplierAssigner` của access); module khác đọc qua
 `contracts.DezonShareReader` (`OwnNcc`). Không có dòng = không được chỉ định; dòng của công ty cũ (tài khoản đã chuyển công ty) bị bỏ qua.
+`supplier_brands` (migration 0105, N65): `{"<tên nhà cung cấp như trong supplier_names>": ["<thương hiệu>", ...]}`. Nhà cung cấp không có khoá
+(hoặc danh sách rỗng) = mọi thương hiệu của nhà cung cấp đó, kể cả thương hiệu mới sau này; có khoá = chỉ sản phẩm có `products.brand` trong danh sách
+(so không phân biệt hoa thường / khoảng trắng), sản phẩm không ghi thương hiệu của nhà cung cấp đó không thuộc phần chỉ định. Module khác đọc qua
+`contracts.DezonShare.OwnNccBrands` / `OwnProductOf`. Chọn đủ mọi thương hiệu thì server không lưu khoá.
+
+- CHECK `ck_user_dezon_suppliers_supplier_brands`: `jsonb_typeof(supplier_brands) = 'object'`
 
 - FK `fk_user_dezon_suppliers_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
 - FK `fk_user_dezon_suppliers_user_id`: `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -434,6 +458,7 @@ Nhà cung cấp trong kho công ty chính được chỉ định cho 1 tài kho�
 | `supplier_names` | text[] | không | '{}'::text[] |
 | `updated_by` | text | có |  |
 | `updated_at` | timestamp with time zone | không | now() |
+| `supplier_brands` | jsonb | không | '{}'::jsonb |
 
 ### `dezon_reviews` (`duyet_dezon`)
 
@@ -467,6 +492,55 @@ Dự án (`da`, migration 0103, N63): `ref_key` = mã dự án, `ref_name` = tê
 | `reviewed_by` | text | có |  |
 | `reviewed_at` | timestamp with time zone | có |  |
 | `main_ref` | text | có |  |
+| `created_at` | timestamp with time zone | không | now() |
+| `updated_at` | timestamp with time zone | không | now() |
+
+### `project_enroll_requests` (`yeu_cau_ghi_danh`)
+
+Ghi danh sản phẩm vào dự án được chia sẻ (migration 0108, N67): tài khoản thuộc công ty loại nhà cung cấp (`companies.company_type = 'ncc'`) ghi danh
+1 sản phẩm vào 1 dự án Dezon được chia sẻ cho công ty mình, hoặc dự án chung đã duyệt của công ty khác (N63) = 1 phiếu `pending`. Chỉ super (gồm Dev)
+duyệt / từ chối (kèm lý do) ở Cài đặt > QS PRO > Yêu cầu; duyệt xong máy chủ thêm dòng vào `quotation_lines` của dự án đích dưới ngữ cảnh công ty sở hữu
+(`project_company_id`), ghi `line_id`. Dự án của chính công ty nhà cung cấp vẫn ghi thẳng, không qua bảng này. `company_id` = công ty nhà cung cấp gửi phiếu.
+`project_code` và `line_id` là tham chiếu mềm (dự án / dòng thuộc công ty khác, có thể bị xoá; phiếu giữ lại làm lịch sử). `product`: bản chụp các khoá
+sản phẩm AddLine đọc (`ma, ten, thuongHieu, ncc, moTa, kichThuoc, hinhAnh, dvt, nhom, hangMuc, loai, donGiaVon, chietKhau, donGiaBan, lnPct, ckKhach, extra`),
+nhóm số bị ẩn với người gửi đặt 0 / bỏ. Route: `POST /api/v1/projects/:id/enroll-requests`, `GET /api/v1/enroll-requests`,
+`POST /api/v1/enroll-requests/:rid/resolve` (takeoff).
+Cột `kind` (0109, N68): `sp` = ghi danh sản phẩm (như trên), `ncc` = thêm 1 tên nhà cung cấp vào khoá `nccThem` (`project_data`) của dự án đích khi duyệt
+(`product_code` = tên viết thường gọn khoảng trắng, `product_name` = tên như gõ, `brand` = '', `quantity` = 1, `product` = `{"ten": tên}`, `line_id` null).
+Route thêm: `POST /api/v1/projects/:id/supplier-requests`; `GET /api/v1/enroll-requests?kind=sp|ncc|all`.
+
+- CHECK `ck_project_enroll_requests_kind`: `CHECK ((kind = ANY (ARRAY['sp'::text, 'ncc'::text])))`
+- CHECK `ck_project_enroll_requests_product`: `CHECK ((jsonb_typeof(product) = 'object'::text))`
+- CHECK `ck_project_enroll_requests_quantity`: `CHECK ((quantity > (0)::numeric))`
+- CHECK `ck_project_enroll_requests_status`: `CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))`
+- FK `fk_project_enroll_requests_company_id`: `FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_project_enroll_requests_project_company_id`: `FOREIGN KEY (project_company_id) REFERENCES companies(id) ON DELETE CASCADE`
+- FK `fk_project_enroll_requests_requester_id`: `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE SET NULL`
+- FK `fk_project_enroll_requests_resolver_id`: `FOREIGN KEY (resolver_id) REFERENCES users(id) ON DELETE SET NULL`
+- PK `pk_project_enroll_requests`: `PRIMARY KEY (id)`
+- UNIQUE INDEX `uq_project_enroll_requests_pending`: `(company_id, kind, project_code, product_code) WHERE (status = 'pending'::text)`
+- INDEX `idx_project_enroll_requests_company_id_status`: `(company_id, status)`
+- INDEX `idx_project_enroll_requests_status_created_at`: `(status, created_at)`
+
+| Cột | Kiểu | NULL | Mặc định |
+|---|---|---|---|
+| `id` | bigint | không | generated by default as identity |
+| `company_id` | uuid | không |  |
+| `project_code` | text | không |  |
+| `project_company_id` | uuid | không |  |
+| `product_code` | text | không |  |
+| `product_name` | text | không | ''::text |
+| `brand` | text | không | ''::text |
+| `quantity` | numeric | không | 1 |
+| `product` | jsonb | không | '{}'::jsonb |
+| `requester_id` | uuid | có |  |
+| `requester_name` | text | có |  |
+| `status` | text | không | 'pending'::text |
+| `resolution_note` | text | không | ''::text |
+| `resolver_id` | uuid | có |  |
+| `resolver_name` | text | không | ''::text |
+| `resolved_at` | timestamp with time zone | có |  |
+| `line_id` | bigint | có |  |
 | `created_at` | timestamp with time zone | không | now() |
 | `updated_at` | timestamp with time zone | không | now() |
 

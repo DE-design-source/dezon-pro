@@ -49,7 +49,8 @@ export async function addProdObj(p, opts = {}) {
   let same = opts.noMerge || lineFieldsDenied(['soLuong']).length ? null : addProdSame_(S.lines, p, floor, nd, sheet, node)
   if (same && lineFieldsDenied(['soLuong'], undefined, same.nhom == null ? '' : same.nhom).length) same = null   // quyền theo hạng mục của dòng cũ
   if (same) {
-    updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
+    const updated = await updateLine(same.lineId, { soLuong: (Number(same.soLuong) || 0) + sl })
+    if (!updated) return null
     toast('+' + sl + ' số lượng: ' + p.ten)
     return { lineId: same.lineId, merged: true }
   }

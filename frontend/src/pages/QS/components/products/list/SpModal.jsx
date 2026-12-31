@@ -14,7 +14,7 @@ import { pdImgs_, pdKeyItems_, pdSpecBlocks_ } from '../../breakdown/catalog/cat
 import { putCombo } from '../../breakdown/catalog/comboCache'
 import { spKey_ } from './spModel'
 import { useSpItems, spDeny, spHideCol, spCardDl, spCardLe, spGiaHid } from './spItems'
-import { spAddToProject, spAddCombo, spPrivateCopy, spAddToProjects } from './spActions'
+import { spAddToProject, spAddCombo, spPrivateCopy, spAddToProjects, nccSession_, ghiProjs_, ENROLL_TAG } from './spActions'
 import { isCopyOff } from '../../../lib/dezonPlace.js'
 import { getState, isSharedProj, showTab, useQsStore } from '../../../state/store'
 import { getDialogs, qsToast } from '../../common/dialogs'
@@ -276,8 +276,11 @@ const MP_GROUPS = [
    để nơi gọi tự ghi danh sau (sau khi lưu SP vào Database); initPick / initSl = dự án + số lượng đang chọn sẵn */
 export function MultiProjPop({ p, onClose, onGallery, onPick, initPick, initSl }) {
   const tatCa = getState().projects
-  const projects = useMemo(() => (tatCa || []).filter(x => !isSharedProj(x)), [tatCa])   // dự án chỉ xem không ghi được
-  const cur = getState().cur, curMa = cur && !isSharedProj(cur) ? cur.maDA : ''
+  // dự án chỉ xem không ghi được; tài khoản nhà cung cấp thấy thêm dự án chung (gửi phiếu chờ Super Admin duyệt, N67)
+  const ncc = nccSession_()
+  const projects = useMemo(() => ghiProjs_(tatCa, ncc), [tatCa, ncc])
+  const cur = getState().cur, curMa = cur && ghiProjs_([cur], ncc).length ? cur.maDA : ''
+  const duyet = x => ncc && isSharedProj(x)
   const [q, setQ] = useState('')
   const [flt, setFlt] = useState({})            // {nhóm: {giá trị: 1}}
   const [pick, setPick] = useState(() => new Set(initPick || []))
@@ -310,6 +313,7 @@ export function MultiProjPop({ p, onClose, onGallery, onPick, initPick, initSl }
   const nFlt = Object.values(flt).reduce((n, m) => n + Object.keys(m || {}).length, 0)
   const toggle = ma => setPick(s0 => { const n = new Set(s0); if (n.has(ma)) n.delete(ma); else n.add(ma); return n })
   const allOn = shown.length > 0 && shown.every(x => pick.has(x.maDA))
+  const nDuyet = ncc ? projects.filter(x => pick.has(x.maDA) && isSharedProj(x)).length : 0
   const toggleAll = () => setPick(s0 => { const n = new Set(s0); shown.forEach(x => (allOn ? n.delete(x.maDA) : n.add(x.maDA))); return n })
   async function save() {
     if (onPick) { onPick([...pick], sl); onClose(); return }
@@ -388,7 +392,7 @@ export function MultiProjPop({ p, onClose, onGallery, onPick, initPick, initSl }
             {shown.map(x => (
               <label key={x.maDA} className={`qspl-mp-row${pick.has(x.maDA) ? ' on' : ''}`}>
                 <input type="checkbox" checked={pick.has(x.maDA)} onChange={() => toggle(x.maDA)} />
-                <span className="nm">{x.ten}{x.maDA === curMa && <i className="cur">Đang mở</i>}</span>
+                <span className="nm">{x.ten}{x.maDA === curMa && <i className="cur">Đang mở</i>}{duyet(x) && <i className="qspl-mp-duyet" title="Dự án chung: Super Admin duyệt xong mới thêm vào bóc tách">{ENROLL_TAG}</i>}</span>
                 <span>{x.khachHang || '—'}</span>
                 <span title={x.diaChi || ''}>{kv_(x) || '—'}</span>
                 <span>{x.trangThai || 'Bản nháp'}</span>
@@ -399,7 +403,7 @@ export function MultiProjPop({ p, onClose, onGallery, onPick, initPick, initSl }
         </section>
       </div>
       <div className="qspl-mp-f">
-        <span className="qspl-mp-n">Đã chọn <b>{pick.size}</b> dự án</span>
+        <span className="qspl-mp-n">Đã chọn <b>{pick.size}</b> dự án{nDuyet > 0 && <> · <b>{nDuyet}</b> dự án cần duyệt</>}</span>
         <span style={{ flex: 1 }} />
         <label className="qspl-multi-sl">Số lượng <input type="number" min="1" value={sl} onChange={e => setSl(Math.max(1, Number(e.target.value) || 1))} /></label>
         <button type="button" className="qsc-btn" onClick={onClose}>Huỷ</button>

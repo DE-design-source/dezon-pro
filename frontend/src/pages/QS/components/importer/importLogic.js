@@ -10,6 +10,7 @@ import { tkNum_ } from '../../lib/format'
 import { varCols_, varRowCo_, varRowLb_ } from '../../lib/variants'
 import { nodeName, ctNodeOf_, spNodeCodeOf_, ctCbHm_, CT_CB_NODE, CUA_NG, CUA_NODE } from '../../lib/tree'
 import { impDeny, impHideLabel, impStrip_, impStripProd_ } from '../products/list/spItems'
+import { enrollMa_, ghiProjs_ } from '../products/list/spActions'
 import { impGet, impSet, emptyForm_, pendingAdd_, pendUid_, sessionAdd_, waitUploads_, nowIsoClient_, bulkCleared_ } from './importStore'
 
 const toast = qsToast
@@ -80,8 +81,8 @@ export function pendFormOf_(it, loai, specs) {
 /* Đề mục ghi danh theo NGÀNH: sơn nước (son2, mã cũ son) 3.2.2, công tắc 3.2.6.2 (hạng mục CB / tủ điện 3.2.6.3), CB - tủ điện 3.2.6.3,
    điện lạnh 3.2.7, gạch 3.2.4, cửa nội thất (cửa + phụ kiện cửa) 3.2.8.2, vệ sinh 3.2.5, đèn 3.2.6.1 */
 export function ndOfNganh_(ng, hm) { return ng === CB_NG ? CT_CB_NODE : chuanNganh_(ng) === 'son2' ? '3.2.2' : (ng === 'ct' ? ctNodeOf_(hm) : (ng === 'dl' ? '3.2.7' : (ng === 'gach' ? '3.2.4' : (ng === CUA_NG ? CUA_NODE : (ng === 'vs' ? '3.2.5' : '3.2.6.1'))))) }
-/* Dự án ghi danh của form: ghi.ds; chưa chọn lần nào (null) = dự án đang mở */
-export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA && !cur.dungChung ? [cur.maDA] : []) : g.ds).filter(Boolean) }
+/* Dự án ghi danh của form: ghi.ds; chưa chọn lần nào (null) = dự án đang mở (dự án chung chỉ khi là nhà cung cấp: gửi duyệt, N67) */
+export function ghiDs_(g, cur) { return (g.ds == null ? (cur && cur.maDA && ghiProjs_([cur]).length ? [cur.maDA] : []) : g.ds).filter(Boolean) }
 
 /* ===== tdSave (nhap.js:1332-1401): form -> danh sách chờ ===== */
 export async function tdSave_(specs, setBtn) {
@@ -256,7 +257,8 @@ async function pendingCommitRun_(ds) {
     note: 'Trùng mã + thông số với sản phẩm đã có trong Database — lưu sẽ CẬP NHẬT ĐÈ lên sản phẩm cũ. Muốn tạo sản phẩm riêng thì đổi mã, hoặc đổi màu / kích thước / công suất để thành biến thể.',
     dong: trung })) return
   impSet({ commitText: '⏳ Đang lưu 0/' + ds.length + '…' })
-  let ok = 0, loi = 0, ghiN = 0
+  let ok = 0, loi = 0, ghiN = 0, guiN = 0
+  const guiDA = new Set()   // dự án đã gửi duyệt ghi danh (khác nhau); guiN = số lượt SP x dự án
   const conLai = [], ghiDs = [], cbDs = [], fileXong = [], idCua = {}   // idCua: uid dòng chờ -> id SP đã lưu (combo trỏ dòng chờ)
   const form = ds.filter(x => x.kind === 'form'), file = ds.filter(x => x.kind === 'file')
   for (let k = 0; k < form.length; k++) {
@@ -302,9 +304,14 @@ async function pendingCommitRun_(ds) {
     const nd = (real && real.nganh === 'ct' && spNodeCodeOf_(real)) || String(pr.nhom || '3.2.6.1')
     if (!g.rid && !real) { toast('Lưu "' + g.ten + '" OK nhưng chưa tìm thấy SP để ghi danh dự án — thêm tay ở Danh sách sản phẩm'); continue }
     if (real) pr = Object.assign({}, real, { nhom: nd, hangMuc: nodeName(nd), loai: nodeName(nd), tang: '', extra: { nganh: real.nhom || '' } })
-    // ghi danh vào từng dự án đã chọn (chọn nhiều ở bảng Ghi danh vào nhiều dự án); bản cũ chỉ có maDA
+    // ghi danh vào từng dự án đã chọn (chọn nhiều ở bảng Ghi danh vào nhiều dự án); bản cũ chỉ có maDA.
+    // Tài khoản nhà cung cấp + dự án chung (N67): gửi phiếu chờ Super Admin duyệt (cùng object sản phẩm), không ghi thẳng
     const dsDA = g.ghi.maDAs && g.ghi.maDAs.length ? g.ghi.maDAs : [g.ghi.maDA]
     for (const ma of dsDA) {
+      if (enrollMa_(ma)) {
+        try { await api.requestEnroll(ma, pr, g.ghi.qty); guiN++; guiDA.add(ma) } catch (e5) { toast('Lưu "' + g.ten + '" OK nhưng gửi duyệt ghi danh lỗi: ' + e5.message) }
+        continue
+      }
       try {
         await api.addLine(ma, pr, g.ghi.qty); ghiN++
         const cur = getState().cur
@@ -312,7 +319,7 @@ async function pendingCommitRun_(ds) {
       } catch (e3) { toast('Lưu "' + g.ten + '" OK nhưng ghi danh dự án lỗi: ' + e3.message) }
     }
   }
-  const msg = 'Đã lưu ' + ok + ' sản phẩm vào Database' + (ghiN ? (' · ghi danh ' + ghiN + ' vào dự án') : '')
+  const msg = 'Đã lưu ' + ok + ' sản phẩm vào Database' + (ghiN ? (' · ghi danh ' + ghiN + ' vào dự án') : '') + (guiN ? (' · đã gửi duyệt ghi danh vào ' + guiDA.size + ' dự án' + (guiN > guiDA.size ? ' (' + guiN + ' lượt)' : '')) : '')
   const baoLoi = () => qsAlert({ title: loi + ' sản phẩm chưa lưu được', ok: 'Đã hiểu',
     note: msg + '.\nCác dòng dưới đây vẫn nằm trong danh sách chờ (nhãn "Lỗi") — sửa rồi bấm Thêm sản phẩm lại.',
     dong: conLai.map(x => (x.ten || '(không tên)') + ' — ' + x.loi) })

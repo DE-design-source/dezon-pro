@@ -237,11 +237,11 @@ func TestListSupplierAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"suppliers":[{"id":"B","ten":"Hãng B","ma":"b","active":false,"trangThaiDk":"pending","dungSpDezon":true,"soSp":1,"choDuyet":0,` +
-		`"taiKhoan":[{"id":"3","username":"chu.b","hoTen":"","role":"staff","active":false,"nhaCungCap":[],"soChiDinh":0}],"nhaCungCap":[],"soChiDinh":0},` +
+		`"taiKhoan":[{"id":"3","username":"chu.b","hoTen":"","role":"staff","active":false,"nhaCungCap":[],"soChiDinh":0,"thuongHieuNcc":{}}],"nhaCungCap":[],"soChiDinh":0,"thuongHieuNcc":{}},` +
 		`{"id":"A","ten":"Hãng A","ma":"a","active":true,"trangThaiDk":"","dungSpDezon":false,"soSp":3,"choDuyet":2,` +
-		`"taiKhoan":[{"id":"2","username":"chu.a","hoTen":"Chủ A","role":"admin","active":true,"nhaCungCap":["Laman","Lyk"],"soChiDinh":42},` +
-		`{"id":"4","username":"nv.a","hoTen":"NV","role":"staff","active":true,"nhaCungCap":["Lyk"],"soChiDinh":24}],"nhaCungCap":["Laman","Lyk"],"soChiDinh":42},` +
-		`{"id":"C","ten":"Hãng C","ma":"c","active":true,"trangThaiDk":"","dungSpDezon":false,"soSp":0,"choDuyet":0,"taiKhoan":[],"nhaCungCap":[],"soChiDinh":0}]}`
+		`"taiKhoan":[{"id":"2","username":"chu.a","hoTen":"Chủ A","role":"admin","active":true,"nhaCungCap":["Laman","Lyk"],"soChiDinh":42,"thuongHieuNcc":{}},` +
+		`{"id":"4","username":"nv.a","hoTen":"NV","role":"staff","active":true,"nhaCungCap":["Lyk"],"soChiDinh":24,"thuongHieuNcc":{}}],"nhaCungCap":["Laman","Lyk"],"soChiDinh":42,"thuongHieuNcc":{}},` +
+		`{"id":"C","ten":"Hãng C","ma":"c","active":true,"trangThaiDk":"","dungSpDezon":false,"soSp":0,"choDuyet":0,"taiKhoan":[],"nhaCungCap":[],"soChiDinh":0,"thuongHieuNcc":{}}]}`
 	if got := js(t, out); got != want {
 		t.Errorf("danh sách\n Go:  %s\n cần: %s", got, want)
 	}

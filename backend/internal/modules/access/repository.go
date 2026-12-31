@@ -104,12 +104,24 @@ type ShareRepository interface {
 // SupplierAssignRepository: nhà cung cấp được chỉ định cho từng tài khoản (bảng chi_dinh_ncc, migration 0104; dezon_share_own.go).
 // Service dùng ShareRepo nếu nó cài interface này. Database chưa migrate 0104 -> lỗi (thieuBangChiDinh nhận ra).
 type SupplierAssignRepository interface {
-	// AssignRows: dòng {cong_ty_id, nguoi_dung_id, nha_cung_cap} lưu cho các công ty congTyIDs; uid khác rỗng = chỉ của tài khoản đó.
+	// AssignRows: dòng {cong_ty_id, nguoi_dung_id, nha_cung_cap, thuong_hieu_ncc} lưu cho các công ty congTyIDs; uid khác rỗng = chỉ của
+	// tài khoản đó. thuong_hieu_ncc (0105, N65): *omap.Map tên nhà cung cấp -> [thương hiệu]; chưa migrate 0105 thì không có khoá.
 	AssignRows(ctx context.Context, congTyIDs []string, uid string) ([]*omap.Map, error)
 	// AssignUsers: {id, cong_ty_id, role} hiện tại của các tài khoản uids.
 	AssignUsers(ctx context.Context, uids []string) ([]*omap.Map, error)
-	// SaveAssign: ghi đè (chưa có thì thêm) dòng của tài khoản uid (mỗi tài khoản 1 dòng, kể cả dòng còn ở công ty cũ).
-	SaveAssign(ctx context.Context, congTyID, uid string, names []string, by, at string) error
+	// SaveAssign: ghi đè (chưa có thì thêm) dòng của tài khoản uid (mỗi tài khoản 1 dòng, kể cả dòng còn ở công ty cũ). brands: giới hạn
+	// thương hiệu theo tên nhà cung cấp trong names (nil = không giới hạn, ghi {}); chưa migrate 0105 mà có giới hạn -> lỗi msgAssignBrandMig.
+	SaveAssign(ctx context.Context, congTyID, uid string, names []string, brands map[string][]string, by, at string) error
 	// DeleteAssign: xoá dòng của tài khoản uid.
 	DeleteAssign(ctx context.Context, uid string) error
+}
+
+// CompanyModulesRepository: đọc theo lô cho cột Phân hệ ở Quản lý công ty (service_company_modules.go). Tách như OwnerRepository;
+// Service dùng Repo nếu nó cài interface này, không thì Postgres khi có DB.
+type CompanyModulesRepository interface {
+	// AllCompanies: mọi công ty {id, tinh_nang} (như listCongTy: mới tạo trước).
+	AllCompanies(ctx context.Context) ([]*omap.Map, error)
+	// CompanyCeilingRows: dòng trần công ty {cong_ty_id, quyen} (phan_quyen.tai_khoan_id null) của mọi công ty;
+	// database chưa migrate 0052 -> rỗng.
+	CompanyCeilingRows(ctx context.Context) ([]*omap.Map, error)
 }

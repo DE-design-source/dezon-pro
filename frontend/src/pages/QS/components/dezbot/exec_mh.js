@@ -30,15 +30,18 @@ registerExecutor('mh.sua', async (t, c) => {
     if (!ks.length || ks.some(k => !FIELDS[k])) return fail('Đề xuất có trường giao diện không hỗ trợ nên chưa ghi gì')
     const l = lineOf_(e.lineId)
     if (!l) return staleRes('Dòng đã bị xoá kể từ lúc đề xuất nên chưa ghi gì')
+    if (l._pending) return staleRes('Có dòng vừa thêm đang lưu nên chưa ghi gì, thử lại sau 1-2 giây')
     const ex = l.extra || {}
     if (Object.keys(e.truoc || {}).some(k => !FIELDS[k] || !sameVal(FIELDS[k].extra ? ex[k] : l[k], e.truoc[k]))) return staleRes()
     if (mhAn_(l) && ks.some(k => FIELDS[k].pct)) return fail('Dòng ' + (l.ten || '') + ' bị ẩn giá theo người tạo nên không sửa được % (chưa ghi gì)')
   }
   let n = 0
+  const okTids = [], failedTids = []
   const { toasts } = await withToasts(async () => {
     for (const e of edits) {
       const l = lineOf_(e.lineId)
-      if (!l) continue
+      const tid = e.tid != null ? String(e.tid) : ''
+      if (!l) { if (tid) failedTids.push(tid); continue }
       const set = e.set, fields = {}
       let ex = null
       Object.keys(set).forEach(k => {
@@ -48,10 +51,12 @@ registerExecutor('mh.sua', async (t, c) => {
         if (v) ex[k] = v; else delete ex[k]   // 0 / rỗng = bỏ khoá (như mhDxExtra_ / setMh)
       })
       if (ex) fields.extra = ex
-      if (await updateLine(e.lineId, fields)) n++
+      if (await updateLine(e.lineId, fields)) { n++; if (tid) okTids.push(tid) } else if (tid) failedTids.push(tid)
     }
   })
-  return n === edits.length ? { ok: true, n } : { ok: false, n, error: withToastErr('Ghi được ' + n + '/' + edits.length + ' dòng', toasts) }
+  return n === edits.length
+    ? { ok: true, n }
+    : { ok: false, n, error: withToastErr('Ghi được ' + n + '/' + edits.length + ' dòng', toasts), okTids, failedTids }
 })
 
 registerExecutor('mh.doiTrangThai', async t => {
@@ -66,14 +71,24 @@ registerExecutor('mh.doiTrangThai', async t => {
     if (d.trangThai !== o.truoc) return staleRes('Đơn ' + o.maDon + ' đã ở "' + (d.trangThai || '') + '" kể từ lúc đề xuất nên chưa ghi gì')
   }
   let n = 0
+  const okTids = [], failedTids = [], rowErrors = {}
   const bump = () => { if (n) setState(s => ({ poSeq: (s.poSeq || 0) + 1 })) }
-  for (const o of orders) {
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i]
+    const tid = o.tid != null ? String(o.tid) : ''
     try {
       await api.setPurchaseStatus(o.maDon, o.sau)
       n++
+      if (tid) okTids.push(tid)
     } catch (e) {
+      const msg = 'Đơn ' + o.maDon + ': ' + ((e && e.message) || 'không chuyển được')
+      if (tid) { failedTids.push(tid); rowErrors[tid] = msg }
+      for (let j = i + 1; j < orders.length; j++) {
+        const jt = orders[j] && orders[j].tid != null ? String(orders[j].tid) : ''
+        if (jt) failedTids.push(jt)
+      }
       bump()
-      return { ok: false, n, error: (n ? 'Đã chuyển ' + n + '/' + orders.length + ' đơn. ' : '') + 'Đơn ' + o.maDon + ': ' + ((e && e.message) || 'không chuyển được') }
+      return { ok: false, n, error: (n ? 'Đã chuyển ' + n + '/' + orders.length + ' đơn. ' : '') + msg, okTids, failedTids, rowErrors }
     }
   }
   bump()

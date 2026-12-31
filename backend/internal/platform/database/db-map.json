@@ -1975,7 +1975,8 @@
    "nguoi_dung_id": "user_id",
    "nha_cung_cap": "supplier_names",
    "cap_nhat_boi": "updated_by",
-   "cap_nhat_luc": "updated_at"
+   "cap_nhat_luc": "updated_at",
+   "thuong_hieu_ncc": "supplier_brands"
   }
  },
  "duyet_dezon": {
@@ -1994,6 +1995,316 @@
    "ma_dezon": "main_ref",
    "created_at": "created_at",
    "updated_at": "updated_at"
+  }
+ },
+ "yeu_cau_ghi_danh": {
+  "table": "project_enroll_requests",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "ma_du_an": "project_code",
+   "cong_ty_du_an_id": "project_company_id",
+   "ma_sp": "product_code",
+   "ten_sp": "product_name",
+   "thuong_hieu": "brand",
+   "so_luong": "quantity",
+   "san_pham": "product",
+   "nguoi_gui_id": "requester_id",
+   "nguoi_gui_ten": "requester_name",
+   "trang_thai": "status",
+   "ly_do": "resolution_note",
+   "nguoi_duyet_id": "resolver_id",
+   "nguoi_duyet_ten": "resolver_name",
+   "duyet_luc": "resolved_at",
+   "dong_id": "line_id",
+   "created_at": "created_at",
+   "updated_at": "updated_at",
+   "loai": "kind"
+  }
+ },
+ "mk_cong_viec": {
+  "table": "marketing_tasks",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tieu_de": "title",
+   "trang": "page_key",
+   "loai": "type_key",
+   "trang_thai": "status",
+   "han": "deadline",
+   "ngay_dang": "publish_date",
+   "gio_dang": "publish_time",
+   "mo_ta": "description",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "link_bai": "post_url",
+   "nguoi_dang": "posted_by",
+   "ten_nguoi_dang": "posted_by_name",
+   "dang_luc": "posted_at",
+   "xoa_luc": "deleted_at",
+   "nguoi_xoa": "deleted_by",
+   "hoan_thanh_luc": "completed_at",
+   "ma_nguon": "source_ref"
+  }
+ },
+ "mk_cong_viec_nguoi": {
+  "table": "marketing_task_members",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "tai_khoan_id": "user_id",
+   "nhan_su_id": "staff_id",
+   "ten": "user_name",
+   "vai_tro": "member_role",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_phien_lam": {
+  "table": "marketing_task_sessions",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "tai_khoan_id": "user_id",
+   "ten": "user_name",
+   "bat_dau": "started_at",
+   "ket_thuc": "ended_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_ban_nop": {
+  "table": "marketing_task_submissions",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "ban": "version_no",
+   "noi_dung": "caption",
+   "ghi_chu": "note",
+   "tep": "attachments",
+   "nguoi_nop": "submitted_by",
+   "ten_nguoi_nop": "submitted_by_name",
+   "ngay_nop": "submitted_at",
+   "ket_qua": "decision",
+   "sao": "stars",
+   "ly_do_tra": "return_reason",
+   "nguoi_duyet": "reviewed_by",
+   "ten_nguoi_duyet": "reviewed_by_name",
+   "ngay_duyet": "reviewed_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_trao_doi": {
+  "table": "marketing_task_comments",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "nguoi_gui": "author_id",
+   "ten_nguoi_gui": "author_name",
+   "noi_dung": "body",
+   "goi_ten": "mention_labels",
+   "ngay_gui": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_phat_sinh": {
+  "table": "marketing_task_costs",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "khoan": "cost_label",
+   "so_tien": "amount",
+   "nguoi_tao": "created_by",
+   "ten_nguoi_tao": "created_by_name",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_lich_su": {
+  "table": "marketing_task_events",
+  "columns": {
+   "id": "id",
+   "cong_viec_id": "task_id",
+   "nguoi": "actor_id",
+   "ten_nguoi": "actor_name",
+   "noi_dung": "summary",
+   "ngay": "created_at"
+  },
+  "tenant": {
+   "via": "task_id",
+   "parent": "marketing_tasks",
+   "key": "id"
+  }
+ },
+ "mk_trang": {
+  "table": "marketing_pages",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "khoa": "page_key",
+   "ten": "page_name",
+   "nhom": "team_key",
+   "ma": "page_code",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  }
+ },
+ "mk_loai_viec": {
+  "table": "marketing_task_types",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "khoa": "type_key",
+   "ten": "type_name",
+   "diem": "points",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  }
+ },
+ "mk_luong": {
+  "table": "marketing_salaries",
+  "columns": {
+   "id": "id",
+   "nhan_su_id": "staff_id",
+   "thang": "effective_month",
+   "loai": "pay_kind",
+   "so_tien": "amount",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at"
+  },
+  "tenant": {
+   "via": "staff_id",
+   "parent": "marketing_staff",
+   "key": "id"
+  }
+ },
+ "mk_nhan_su": {
+  "table": "marketing_staff",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "ten": "staff_name",
+   "vi_tri": "position_key",
+   "nhom": "team_key",
+   "trang_thai": "status",
+   "het_thu_viec": "trial_end_date",
+   "ngay_nghi": "left_date",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_chi_tieu": {
+  "table": "marketing_targets",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "target_kind",
+   "doi_tuong": "subject_key",
+   "loai_viec": "type_key",
+   "thang": "effective_month",
+   "gia_tri": "target_value",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_content_nhom": {
+  "table": "marketing_team_writers",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nhom": "team_key",
+   "tai_khoan_id": "user_id",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_kpi_ads": {
+  "table": "marketing_ads_kpis",
+  "columns": {
+   "id": "id",
+   "nhan_su_id": "staff_id",
+   "thang": "effective_month",
+   "lead_toi_thieu": "min_leads",
+   "lead_moc": "target_leads",
+   "thuong_moc": "target_bonus",
+   "luy_tien_tu": "progressive_from",
+   "he_so_1": "linear_rate",
+   "he_so_2": "quadratic_rate",
+   "trang": "page_keys",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  },
+  "tenant": {
+   "via": "staff_id",
+   "parent": "marketing_staff",
+   "key": "id"
+  }
+ },
+ "mk_vat_dung": {
+  "table": "marketing_items",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "item_kind",
+   "bo_tu_thang": "removed_month",
+   "nguoi_tao": "created_by",
+   "ngay_tao": "created_at",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "mk_vat_dung_thang": {
+  "table": "marketing_item_versions",
+  "columns": {
+   "id": "id",
+   "vat_dung_id": "item_id",
+   "thang": "effective_month",
+   "ten": "item_name",
+   "gia": "price",
+   "so_luong": "quantity",
+   "so_nam": "depreciation_years",
+   "dung_quay": "is_used_in_shoot",
+   "chu_ky": "billing_cycle"
+  },
+  "tenant": {
+   "via": "item_id",
+   "parent": "marketing_items",
+   "key": "id"
+  }
+ },
+ "mk_gio_chuan": {
+  "table": "marketing_standard_hours",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai_viec": "type_key",
+   "so_gio": "standard_hours",
+   "nguoi_sua": "updated_by",
+   "cap_nhat": "updated_at"
   }
  }
 }
