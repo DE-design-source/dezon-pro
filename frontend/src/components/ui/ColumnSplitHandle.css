@@ -1,0 +1,8 @@
+/* Tay kéo chia 2 cột (ColumnSplitHandle.jsx) */
+.col-split-h{position:relative; width:8px; align-self:stretch; flex:none; cursor:col-resize; touch-action:none; user-select:none; background:transparent;}
+.col-split-h::before{content:''; position:absolute; top:0; bottom:0; left:3.5px; width:1px; background:var(--border); transition:background .12s ease;}
+.col-split-h::after{content:''; position:absolute; left:2px; top:50%; width:4px; height:36px; transform:translateY(-50%); border-radius:99px; background:var(--border); transition:background .12s ease, height .12s ease;}
+.col-split-h:hover::before, .col-split-h:focus-visible::before, body.split-dragging .col-split-h::before{background:var(--it);}
+.col-split-h:hover::after, .col-split-h:focus-visible::after, body.split-dragging .col-split-h::after{background:var(--it); height:52px;}
+.col-split-h:focus-visible{outline:2px solid var(--it); outline-offset:-2px; border-radius:4px;}
+body.split-dragging{cursor:col-resize; user-select:none;}

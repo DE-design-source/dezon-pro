@@ -171,9 +171,8 @@
 
 /* ---------- Tab Yêu cầu (phương án A): cột Thông tin | cột Bình luận ---------- */
 .it-rq{flex:1; min-height:0; display:flex; flex-direction:column;}
-.it-rq-split{display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);}
+.it-rq-split{display:grid; grid-template-columns:var(--split-cols, minmax(0, 1.3fr) 8px minmax(0, 1fr)); grid-template-rows:minmax(0, 1fr);}
 .it-rq-split .it-rq-scroll{min-height:0; overflow-y:auto; padding:16px 20px 28px; background:var(--surface);}
-.it-rq-split .it-rq-cm{border-left:1px solid var(--border);}
 .it-rq-cm{flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:16px;}
 .it-rq-cm .it-cm{flex:1; min-height:0; display:flex; flex-direction:column; border:0; padding:0;}
 .it-rq-cm .it-cm > h4{flex:none; display:flex; align-items:baseline; gap:6px; margin:0 0 10px; padding-left:8px; border-left:3px solid var(--dash-accent); font-size:14px; line-height:1.4; font-weight:700; color:var(--text);}
@@ -255,7 +254,8 @@
 }
 @media (max-width:980px){
   .it-rq-split{grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1fr) minmax(300px, 42%);}
-  .it-rq-split .it-rq-cm{border-left:none; border-top:1px solid var(--border);}
+  .it-rq-h{display:none;}
+  .it-rq-split .it-rq-cm{border-top:1px solid var(--border);}
 }
 @media (max-width:760px){
   .it-rq-tiles{grid-template-columns:minmax(0, 1fr);}

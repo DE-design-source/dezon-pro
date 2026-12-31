@@ -192,7 +192,7 @@ html[data-theme="dark"] .bgr-ask{box-shadow:0 14px 40px rgba(0,0,0,.45);}
 .bgr-det{flex:1; min-height:0; display:flex; flex-direction:column; background:var(--surface); overflow:hidden;}
 .bgr-det-top{flex:none; display:flex; flex-direction:column; gap:7px; padding:9px 20px 8px; border-bottom:1px solid var(--border); background:var(--surface);}
 /* Giống tab Yêu cầu trang IT: 2 cột — trái ảnh + mô tả + người liên quan + thông tin (tự cuộn), phải bình luận (tự cuộn) + ô viết dưới cột */
-.bgr-det-mid{flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows:minmax(0, 1fr); overflow:hidden;}
+.bgr-det-mid{flex:1; min-height:0; display:grid; grid-template-columns:var(--split-cols, minmax(0, 1.3fr) 8px minmax(0, 1fr)); grid-template-rows:minmax(0, 1fr); overflow:hidden;}
 .bgr-det-left{min-width:0; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; display:flex; flex-direction:column; gap:12px; padding:10px 18px 16px;}
 .bgr-det-left > *{flex:none;}
 .bgr-det-head{flex:none; display:flex; flex-direction:column; gap:1px; min-width:0;}
@@ -242,7 +242,7 @@ html[data-theme="dark"] .bgr-ask{box-shadow:0 14px 40px rgba(0,0,0,.45);}
 a.bgr-tile-link:hover, a.bgr-tile-link:hover small{color:var(--it);}
 
 /* Cột phải: bình luận & trả lời — cấu trúc/hiển thị giống cột Bình luận trang IT (it-cm) */
-.bgr-det-cm{min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:10px 16px 12px; border-left:1px solid var(--border); background:var(--surface);}
+.bgr-det-cm{min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:10px 16px 12px; background:var(--surface);}
 .bgr-det-cm > .it-cm{flex:1; min-height:0; display:flex; flex-direction:column; gap:0; padding:0; border:0;}
 .bgr-det-cm .it-cm > h4{flex:none; display:flex; align-items:baseline; gap:6px; margin:0 0 8px; padding-left:8px; border-left:3px solid var(--it); font-size:13.5px; line-height:1.35; font-weight:700; color:var(--text);}
 .bgr-det-cm .it-cm > h4 small{font-size:12.5px; font-weight:500; color:var(--text-muted);}
@@ -287,6 +287,7 @@ a.bgr-tile-link:hover, a.bgr-tile-link:hover small{color:var(--it);}
 @media (max-width:900px){
   .bgr-det-top{padding:9px 16px 8px;}
   .bgr-det-mid{display:flex; flex-direction:column; overflow-y:auto; grid-template-columns:none; grid-template-rows:none;}
+  .bgr-split{display:none;}
   .bgr-det-left{overflow:visible; scrollbar-gutter:auto; padding:10px 16px 14px;}
   .bgr-det-cm{overflow:visible; padding:10px 16px 14px; border-left:none; border-top:1px solid var(--border);}
   .bgr-det-cm .it-cm-scroll{overflow:visible;}

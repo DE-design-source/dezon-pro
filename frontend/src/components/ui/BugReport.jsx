@@ -13,6 +13,7 @@ import TicketComments from '../../pages/IT/components/TicketComments'
 import { DescText, TicketGallery, TicketImageViewer, cleanDesc } from '../../pages/IT/components/TicketPane'
 import { avColor, initials } from '../../pages/IT/components/ticketView'
 import BugAssignee from './BugAssignee'
+import { SplitHandle, useColumnSplit } from './ColumnSplitHandle'
 import './BugReport.css'
 
 /* Báo lỗi gửi phòng IT (mở từ Dezbot): chụp màn hình -> vẽ đánh dấu -> viết lỗi + mô tả -> gửi (POST /api/v1/it/tickets).
@@ -991,6 +992,7 @@ function parseReportPage(page) {
 /* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" + tab "Được giao cho tôi"): bố cục giống tab Yêu cầu trang IT —
    trái: ảnh báo lỗi, mô tả, người liên quan, thông tin (tự cuộn); phải: bình luận & trả lời (TicketComments, ô viết dưới cột). Ảnh bấm mở lightbox. */
 function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onViewImage }) {
+  const split = useColumnSplit()
   const cat = (TICKET_CATEGORIES.find(c => c[0] === t.category) || [])[1] || ''
   const roles = (t.roles || []).filter(r => r.people && r.people.length)
   const desc = cleanDesc(t).trim()
@@ -1032,7 +1034,7 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
         <ReportProgress t={t} />
       </div>
 
-      <div className="bgr-det-mid">
+      <div className="bgr-det-mid" ref={split.ref} style={split.style}>
         <div className="bgr-det-left">
           <section className="bgr-dsec">
             <h4>Ảnh báo lỗi <small>({images.length})</small></h4>
@@ -1083,6 +1085,7 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
             </div>
           </section>
         </div>
+        <SplitHandle split={split} className="bgr-split" />
 
         <aside className="bgr-det-cm" aria-label={`Bình luận yêu cầu #${t.id}`}>
           <TicketComments ticketId={t.id} />
