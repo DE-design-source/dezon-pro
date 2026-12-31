@@ -255,7 +255,8 @@
 .qs-sui-cc .nm{color:var(--text); font-size:13.5px; font-weight:600; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .qs-sui-cc .nm:hover{color:var(--dash-accent); text-decoration:underline;}
 .qs-sui-cc small{font-size:12px; color:var(--text-muted);}
-.qs-sui-cc .del{background:rgba(255,255,255,.92);}
+.qs-sui-cc .cv .sr svg{flex:none;} .qs-sui-cc .cv .sr span{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.qs-sui-cc .del{background:var(--surface);}
 .qs-sui-selbtn{margin-left:auto;}
 .qs-sui-catsel{position:sticky; top:0; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:14px; padding:10px 14px; border:1px solid var(--dash-accent); border-radius:12px; background:var(--dash-accent-tint); font-size:13.5px; color:var(--text);}
 .qs-sui-catsel label{display:flex; align-items:center; gap:8px; font-weight:600; cursor:pointer;}

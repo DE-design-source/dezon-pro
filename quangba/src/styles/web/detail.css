@@ -212,12 +212,9 @@ html[data-theme="dark"] .bgl-gate{--dash-accent:#f2f3f5; --dash-accent-tint:#262
 .bgl-gate .bgl-card, .bgl-gate .bgl-status{border:1px solid var(--border); border-radius:16px; box-shadow:none;}
 .bgl-gate .bgl-card{width:420px;}
 .bgl-gate .bgl-brand{padding:36px 32px 0; background:none; color:var(--text);}
-.bgl-gate .bgl-brand img{filter:brightness(0);}
-html[data-theme="dark"] .bgl-gate .bgl-brand img{filter:none;}
-.bgl-gate .bgl-tag{color:var(--text-muted); font-size:13px;}
+html[data-theme="dark"] .bgl-gate .bgl-brand{--dz-logo-pro:currentColor;}
 .bgl-gate .bgl-body{padding:28px 32px 28px;}
 .bgl-gate .bgl-h{font-size:24px; font-weight:600; letter-spacing:-.025em;}
-.bgl-gate .bgl-sub{font-size:14px;}
 .bgl-gate .bgl-msg{border-radius:12px;}
 .bgl-gate .bgl-field input{height:48px; padding:0 44px; border-radius:999px; font-size:14px;}
 .bgl-gate .bgl-ic{left:16px;}

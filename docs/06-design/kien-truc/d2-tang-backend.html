@@ -3,281 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Các tầng backend Go - Kiến trúc QS Pro</title>
+<title>Các tầng trong máy chủ Go - Kiến trúc Dezon Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
-main{max-width:1200px;margin:0 auto;padding:48px 24px 32px}
-.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
 h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
-.sub{color:#6B7280;margin:0 0 24px;max-width:760px}
-.fig{overflow-x:auto;margin:0 0 24px}
-.fig svg{display:block;width:100%;min-width:720px;height:auto}
-.cards{display:grid;grid-template-columns:1.4fr 1fr 1.2fr;gap:12px;margin:0 0 32px}
-.card{background:#FFFFFF;border:1px solid #E2E5EC;border-radius:8px;padding:16px}
-.card h2{font-size:13px;font-weight:700;margin:0 0 4px}
-.card p{font-size:12.5px;color:#6B7280;margin:0}
-.card code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#161A22}
-footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#6B7280}
-footer a{color:#2E6BC6;text-decoration:none}
-footer a:hover{text-decoration:underline}
-@media (max-width:760px){.cards{grid-template-columns:1fr}}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
 </style>
 </head>
 <body>
 <main>
-<p class="eyebrow">Kiến trúc QS Pro · D2</p>
-<h1>Các tầng backend</h1>
-<p class="sub">Một request đi xuống qua cổng vào, middleware, module nghiệp vụ, gói dùng chung và platform tới hạ tầng; kết quả trả lên bằng JSON omap giữ thứ tự khoá.</p>
-
-<div class="fig">
-<svg viewBox="0 0 1160 640" role="img" aria-labelledby="d2-title d2-desc" xmlns="http://www.w3.org/2000/svg">
-<title id="d2-title">Các tầng backend Go của QS Pro</title>
-<desc id="d2-desc">Sáu tầng của server Go: cổng vào, middleware, 26 module nghiệp vụ, gói shared, platform với database tự lọc theo công ty, và hạ tầng; request đi xuống, JSON omap trả lên.</desc>
-<defs>
-<style>
-.d2-n{font-family:'Montserrat',sans-serif;font-size:12px;font-weight:600;fill:#161A22}
-.d2-s{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#6B7280}
-.d2-t{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#98A0B3;letter-spacing:.14em}
-.d2-a{font-family:ui-monospace,Consolas,monospace;font-size:8px;fill:#98A0B3;letter-spacing:.06em}
-.d2-m{font-family:'Montserrat',sans-serif;font-size:12px;font-weight:400;fill:#6B7280}
+<p class="eyebrow">Kiến trúc Dezon Pro · D2</p>
+<h1>Các tầng trong máy chủ Go</h1>
+<p class="sub">Một request đi qua tối đa bảy tầng, từ lúc vào máy chủ tới lúc chạm dữ liệu. Tầng database là chốt giữ dữ liệu của các công ty tách nhau.</p>
+<!--fig-->
+<div class="fig"><svg viewBox="0 0 1200 972" role="img" aria-labelledby="d2-title d2-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d2-title">Các tầng trong máy chủ Go</title>
+<desc id="d2-desc">Một request đi từ middleware chung, qua cổng vào, bước nhận diện người dùng, module nghiệp vụ, gói dùng chung, tầng database rồi tới kho dữ liệu; chat và /files đi đường riêng.</desc>
+<defs><style>
+.d2-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d2-s{font:11px ui-monospace,Consolas,monospace;fill:#4B5563}
+.d2-t{font:10px ui-monospace,Consolas,monospace;fill:#6B7280;letter-spacing:.06em}
+.d2-c{font:500 12px 'Montserrat',sans-serif;fill:#4B5563}
+.d2-b{font:700 10px 'Montserrat',sans-serif;fill:#fff}
+.d2-w,.d2-wa,.d2-wd{fill:none;stroke:#6B7280;stroke-width:1.2}
+.d2-wa{stroke:#13406E;stroke-width:1.6}
+.d2-wd{stroke-dasharray:5,4}
 </style>
-<marker id="d2-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
-<marker id="d2-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
-<marker id="d2-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
+<marker id="d2-arw" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+<marker id="d2-arw-acc" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
 </defs>
 <rect width="100%" height="100%" fill="#F3F4F7"/>
-
-<!-- Dải tầng (khung chứa) -->
-<rect x="32" y="24" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
-<rect x="32" y="104" width="888" height="100" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
-<rect x="32" y="220" width="888" height="96" rx="8" fill="#F3F4F7"/>
-<rect x="32" y="220" width="888" height="96" rx="8" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<rect x="32" y="332" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
-<rect x="32" y="412" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
-<rect x="32" y="492" width="888" height="64" rx="8" fill="#FFFFFF" stroke="#E2E5EC"/>
-<g stroke="#E2E5EC">
-<line x1="200" y1="36" x2="200" y2="76"/>
-<line x1="200" y1="116" x2="200" y2="192"/>
-<line x1="200" y1="344" x2="200" y2="384"/>
-<line x1="200" y1="424" x2="200" y2="464"/>
-<line x1="200" y1="504" x2="200" y2="544"/>
-</g>
-<line x1="200" y1="232" x2="200" y2="304" stroke="#13406E" stroke-opacity="0.25"/>
-
-<!-- Mũi tên (trước hộp) -->
-<g fill="none" stroke="#6B7280" stroke-width="1">
-<path d="M920 40 H1032 Q1040 40 1040 48 V516 Q1040 524 1032 524 H920" marker-end="url(#d2-arw)"/>
-<path d="M920 268 H944 Q952 268 952 260 V80 Q952 72 944 72 H920" stroke-dasharray="5,4" marker-end="url(#d2-arw)"/>
-<path d="M288 176 H312" marker-end="url(#d2-arw)"/>
-<path d="M368 176 H392" marker-end="url(#d2-arw)"/>
-<path d="M464 176 H488" marker-end="url(#d2-arw)"/>
-<path d="M304 248 H328" marker-end="url(#d2-arw)"/>
-<path d="M416 248 H440" marker-end="url(#d2-arw)"/>
-<path d="M552 248 H576" marker-end="url(#d2-arw)"/>
-</g>
-<rect x="960" y="160" width="56" height="16" rx="2" fill="#F3F4F7"/>
-<text x="988" y="172" class="d2-a" text-anchor="middle">JSON OMAP</text>
-<rect x="1048" y="272" width="48" height="16" rx="2" fill="#F3F4F7"/>
-<text x="1072" y="284" class="d2-a" text-anchor="middle">REQUEST</text>
-
-<!-- Nhãn tầng bên trái -->
-<text x="48" y="40" class="d2-t">TẦNG 01</text>
-<text x="48" y="60" class="d2-n">Cổng vào</text>
-<text x="48" y="76" class="d2-s">Gin · backend :3000</text>
-
-<text x="48" y="136" class="d2-t">TẦNG 02</text>
-<text x="48" y="156" class="d2-n">Middleware</text>
-<text x="48" y="172" class="d2-s">hàng trên: mọi request</text>
-<text x="48" y="184" class="d2-s">hàng dưới: nhóm /api/v1</text>
-
-<text x="48" y="252" class="d2-t" style="fill:#13406E">TẦNG 03</text>
-<text x="48" y="272" class="d2-n">Module nghiệp vụ</text>
-<text x="48" y="288" class="d2-s">26 module · internal/modules</text>
-
-<text x="48" y="348" class="d2-t">TẦNG 04</text>
-<text x="48" y="368" class="d2-n">Gói dùng chung</text>
-<text x="48" y="384" class="d2-s">internal/shared · 13 gói</text>
-
-<text x="48" y="428" class="d2-t">TẦNG 05</text>
-<text x="48" y="448" class="d2-n">Platform</text>
-<text x="48" y="464" class="d2-s">internal/platform</text>
-
-<text x="48" y="508" class="d2-t">TẦNG 06</text>
-<text x="48" y="528" class="d2-n">Hạ tầng</text>
-<text x="48" y="544" class="d2-s">ngoài tiến trình Go</text>
-
-<!-- Tầng 01: cổng vào -->
-<g fill="#FFFFFF" stroke="#161A22">
-<rect x="216" y="36" width="136" height="40" rx="6"/>
-<rect x="368" y="36" width="136" height="40" rx="6"/>
-<rect x="520" y="36" width="200" height="40" rx="6"/>
-<rect x="736" y="36" width="168" height="40" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="284" y="56" class="d2-n">POST /api/:fn</text>
-<text x="284" y="68" class="d2-s">80 hàm · đóng băng</text>
-<text x="436" y="56" class="d2-n">REST /api/v1</text>
-<text x="436" y="68" class="d2-s">319 route (80 + 239)</text>
-<text x="620" y="56" class="d2-n">9 route gốc</text>
-<text x="620" y="68" class="d2-s">/export /upload /media /healthz</text>
-<text x="820" y="56" class="d2-n">WebSocket chat</text>
-<text x="820" y="68" class="d2-s">WS /api/v1/chat/ws</text>
-</g>
-
-<!-- Tầng 02: middleware -->
-<g fill="#FFFFFF" stroke="#161A22">
-<rect x="216" y="116" width="72" height="32" rx="6"/>
-<rect x="300" y="116" width="56" height="32" rx="6"/>
-<rect x="368" y="116" width="80" height="32" rx="6"/>
-<rect x="460" y="116" width="88" height="32" rx="6"/>
-<rect x="560" y="116" width="120" height="32" rx="6"/>
-<rect x="692" y="116" width="56" height="32" rx="6"/>
-<rect x="760" y="116" width="64" height="32" rx="6"/>
-<rect x="216" y="160" width="72" height="32" rx="6"/>
-<rect x="312" y="160" width="56" height="32" rx="6"/>
-<rect x="392" y="160" width="72" height="32" rx="6"/>
-<rect x="488" y="160" width="88" height="32" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="252" y="136" class="d2-n">recovery</text>
-<text x="328" y="136" class="d2-n">CORS</text>
-<text x="408" y="136" class="d2-n">RateLimit</text>
-<text x="504" y="136" class="d2-n">DrainBody</text>
-<text x="620" y="136" class="d2-n">JSONBody 30MB</text>
-<text x="720" y="136" class="d2-n">/files</text>
-<text x="792" y="136" class="d2-n">assets</text>
-<text x="252" y="180" class="d2-n">AppVer</text>
-<text x="340" y="180" class="d2-n">Auth</text>
-<text x="428" y="180" class="d2-n">Tenant</text>
-<text x="532" y="180" class="d2-n">Require*</text>
-</g>
-<text x="592" y="180" class="d2-s">Login · Admin · Super · AdminSuper · StaffManager</text>
-
-<!-- Tầng 03: module nghiệp vụ (trọng tâm) -->
-<g fill="#FFFFFF" stroke="#161A22">
-<rect x="216" y="232" width="88" height="32" rx="6"/>
-<rect x="328" y="232" width="88" height="32" rx="6"/>
-<rect x="440" y="232" width="112" height="32" rx="6"/>
-<rect x="576" y="232" width="96" height="32" rx="6"/>
-<rect x="696" y="232" width="208" height="40" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="260" y="252" class="d2-n">handler.go</text>
-<text x="372" y="252" class="d2-n">service.go</text>
-<text x="496" y="252" class="d2-n">repository.go</text>
-<text x="624" y="252" class="d2-n">postgres.go</text>
-<text x="800" y="252" class="d2-n">routes.go</text>
-<text x="800" y="264" class="d2-s">MODULE WIRING · modules()</text>
-</g>
-<text x="216" y="300" class="d2-m">Module không import nhau, gọi chéo qua contracts (ngoại lệ: categories).</text>
-
-<!-- Tầng 04: shared -->
-<g fill="#FFFFFF" stroke="#161A22">
-<rect x="216" y="344" width="120" height="40" rx="6"/>
-<rect x="348" y="344" width="144" height="40" rx="6"/>
-<rect x="504" y="344" width="128" height="40" rx="6"/>
-<rect x="644" y="344" width="144" height="40" rx="6"/>
-<rect x="800" y="344" width="104" height="40" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="276" y="364" class="d2-n">contracts</text>
-<text x="276" y="376" class="d2-s">54 interface</text>
-<text x="420" y="364" class="d2-n">response · omap</text>
-<text x="420" y="376" class="d2-s">giữ thứ tự khoá</text>
-<text x="568" y="364" class="d2-n">jsval · qscore</text>
-<text x="568" y="376" class="d2-s">ép kiểu · ToNumber</text>
-<text x="716" y="364" class="d2-n">tenant · reqcache</text>
-<text x="716" y="376" class="d2-s">công ty · đệm request</text>
-<text x="852" y="364" class="d2-n">6 gói khác</text>
-<text x="852" y="376" class="d2-s">actor, specs, ...</text>
-</g>
-
-<!-- Tầng 05: platform -->
-<rect x="216" y="424" width="168" height="40" rx="6" fill="#FFFFFF"/>
-<rect x="216" y="424" width="168" height="40" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<g fill="#FFFFFF" stroke="#161A22">
-<rect x="392" y="424" width="72" height="40" rx="6"/>
-<rect x="472" y="424" width="80" height="40" rx="6"/>
-<rect x="560" y="424" width="56" height="40" rx="6"/>
-<rect x="624" y="424" width="64" height="40" rx="6"/>
-<rect x="696" y="424" width="56" height="40" rx="6"/>
-<rect x="760" y="424" width="72" height="40" rx="6"/>
-<rect x="840" y="424" width="64" height="40" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="300" y="444" class="d2-n">database</text>
-<text x="300" y="456" class="d2-s">db-map.json · TenantTables 72</text>
-<text x="428" y="444" class="d2-n">storage</text>
-<text x="428" y="456" class="d2-s">UPLOAD_DIR</text>
-<text x="512" y="444" class="d2-n">objstore</text>
-<text x="512" y="456" class="d2-s">MinIO / S3</text>
-<text x="588" y="444" class="d2-n">redis</text>
-<text x="588" y="456" class="d2-s">tuỳ chọn</text>
-<text x="656" y="444" class="d2-n">gemini</text>
-<text x="656" y="456" class="d2-s">REST/Live</text>
-<text x="724" y="444" class="d2-n">mailer</text>
-<text x="724" y="456" class="d2-s">SMTP</text>
-<text x="796" y="444" class="d2-n">webpush</text>
-<text x="796" y="456" class="d2-s">VAPID</text>
-<text x="872" y="444" class="d2-n">logger</text>
-<text x="872" y="456" class="d2-s">nhật ký</text>
-</g>
-
-<!-- Tầng 06: hạ tầng -->
-<g fill="#161A22" fill-opacity="0.05" stroke="#6B7280">
-<rect x="216" y="504" width="104" height="40" rx="6"/>
-<rect x="328" y="504" width="104" height="40" rx="6"/>
-<rect x="440" y="504" width="112" height="40" rx="6"/>
-</g>
-<rect x="560" y="504" width="96" height="40" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-<g fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28">
-<rect x="664" y="504" width="112" height="40" rx="6"/>
-<rect x="784" y="504" width="120" height="40" rx="6"/>
-</g>
-<g text-anchor="middle">
-<text x="268" y="524" class="d2-n">PostgreSQL</text>
-<text x="268" y="536" class="d2-s">17 · 98 bảng</text>
-<text x="380" y="524" class="d2-n">Ổ đĩa</text>
-<text x="380" y="536" class="d2-s">UPLOAD_DIR</text>
-<text x="496" y="524" class="d2-n">MinIO</text>
-<text x="496" y="536" class="d2-s">CHAT_S3_*</text>
-<text x="608" y="524" class="d2-n">Redis</text>
-<text x="608" y="536" class="d2-s">REDIS_URL</text>
-<text x="720" y="524" class="d2-n">Gemini</text>
-<text x="720" y="536" class="d2-s">GEMINI_API_KEY</text>
-<text x="844" y="524" class="d2-n">Lark</text>
-<text x="844" y="536" class="d2-s">webhook · Drive</text>
-</g>
-
-<!-- Chú giải -->
-<line x1="32" y1="584" x2="1128" y2="584" stroke="#E2E5EC" stroke-width="0.8"/>
-<text x="32" y="612" class="d2-t" style="fill:#6B7280">CHÚ GIẢI</text>
-<rect x="112" y="600" width="16" height="16" rx="4" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<text x="136" y="612" class="d2-m">trọng tâm</text>
-<rect x="220" y="600" width="16" height="16" rx="4" fill="#FFFFFF" stroke="#161A22"/>
-<text x="244" y="612" class="d2-m">xử lý</text>
-<rect x="300" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-<text x="324" y="612" class="d2-m">kho dữ liệu</text>
-<rect x="420" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-<text x="444" y="612" class="d2-m">dịch vụ ngoài</text>
-<rect x="552" y="600" width="16" height="16" rx="4" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-<text x="576" y="612" class="d2-m">tuỳ chọn</text>
-<path d="M652 608 H676" fill="none" stroke="#6B7280" marker-end="url(#d2-arw)"/>
-<text x="688" y="612" class="d2-m">chiều request</text>
-<path d="M796 608 H820" fill="none" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d2-arw)"/>
-<text x="832" y="612" class="d2-m">trả về JSON</text>
-</svg>
+<rect x="32" y="88" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="100" x2="232" y2="156" stroke="#E2E5EC"/><text x="48" y="112" class="d2-t" text-anchor="start">TẦNG 1</text><text x="48" y="132" class="d2-n" text-anchor="start">Middleware chung</text><text x="48" y="150" class="d2-s" text-anchor="start">mọi request đều qua</text>
+<rect x="32" y="208" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="220" x2="232" y2="276" stroke="#E2E5EC"/><text x="48" y="232" class="d2-t" text-anchor="start">TẦNG 2</text><text x="48" y="252" class="d2-n" text-anchor="start">Cổng vào</text><text x="48" y="270" class="d2-s" text-anchor="start">định tuyến theo địa chỉ</text>
+<rect x="32" y="328" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="340" x2="232" y2="396" stroke="#E2E5EC"/><text x="48" y="352" class="d2-t" text-anchor="start">TẦNG 3</text><text x="48" y="372" class="d2-n" text-anchor="start">Ai đang gọi?</text><text x="48" y="390" class="d2-s" text-anchor="start">phiên, công ty, vai trò</text>
+<rect x="32" y="448" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="460" x2="232" y2="516" stroke="#E2E5EC"/><text x="48" y="472" class="d2-t" text-anchor="start">TẦNG 4</text><text x="48" y="492" class="d2-n" text-anchor="start">Module nghiệp vụ</text><text x="48" y="510" class="d2-s" text-anchor="start">28 module</text>
+<rect x="32" y="568" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="580" x2="232" y2="636" stroke="#E2E5EC"/><text x="48" y="592" class="d2-t" text-anchor="start">TẦNG 5</text><text x="48" y="612" class="d2-n" text-anchor="start">Gói dùng chung</text><text x="48" y="630" class="d2-s" text-anchor="start">internal/shared</text>
+<rect x="32" y="688" width="1088" height="112" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="700" x2="232" y2="788" stroke="#E2E5EC"/><text x="48" y="728" class="d2-t" text-anchor="start">TẦNG 6</text><text x="48" y="748" class="d2-n" text-anchor="start">Hạ tầng trong code</text><text x="48" y="766" class="d2-s" text-anchor="start">internal/platform</text>
+<rect x="32" y="840" width="1088" height="80" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="232" y1="852" x2="232" y2="908" stroke="#E2E5EC"/><text x="48" y="864" class="d2-t" text-anchor="start">TẦNG 7</text><text x="48" y="884" class="d2-n" text-anchor="start">Kho dữ liệu</text><text x="48" y="902" class="d2-s" text-anchor="start">và dịch vụ bên ngoài</text>
+<rect x="424" y="700" width="444" height="88" rx="8" fill="#E7ECF1" stroke="#13406E" stroke-width="1.4"/><text x="646" y="720" class="d2-n" text-anchor="middle" style="fill:#13406E">platform/database</text>
+<path d="M324 64 V100" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M400 128 H424" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M576 128 H600" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M752 128 H776" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M928 128 H952" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M852 100 V48 Q852 40 860 40 H1140 Q1148 40 1148 48 V736 Q1148 744 1140 744 H1104" class="d2-wd" marker-end="url(#d2-arw)"/>
+<path d="M676 168 V208" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M324 276 V340" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M480 276 V340" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M764 276 V300 Q764 308 756 308 H528 Q520 308 520 316 V340" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M1028 276 V340" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M576 368 H600" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M752 368 H776" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M304 396 V460" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M852 396 V420 Q852 428 844 428 H352 Q344 428 344 436 V460" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M1028 396 V460" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M400 488 H424" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M752 488 H776" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M588 516 V568" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M824 516 V700" class="d2-wa" marker-end="url(#d2-arw-acc)"/>
+<path d="M646 788 V852" class="d2-wa" marker-end="url(#d2-arw-acc)"/>
+<path d="M440 516 V532 Q440 540 432 540 H420 Q412 540 412 548 V660 Q412 668 404 668 H332 Q324 668 324 676 V712" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M976 516 V532 Q976 540 968 540 H892 Q884 540 884 548 V852" class="d2-wd" marker-end="url(#d2-arw)"/>
+<path d="M324 776 V852" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M1040 516 V652 Q1040 660 1032 660 H962 Q954 660 954 668 V712" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M954 776 V852" class="d2-w" marker-end="url(#d2-arw)"/>
+<path d="M1058 772 V852" class="d2-w" marker-end="url(#d2-arw)"/>
+<text x="1000" y="28" class="d2-t" text-anchor="middle">GET /files/*: TRẢ NGAY, KHÔNG HỎI ĐĂNG NHẬP</text><text x="688" y="192" class="d2-t" text-anchor="start">CHƯA AI TRẢ LỜI THÌ ĐI TIẾP</text><text x="600" y="552" class="d2-t" text-anchor="start">GỌI HÀM CHUNG</text><text x="812" y="672" class="d2-t" text-anchor="end">GỌI BẰNG TÊN BẢNG TIẾNG VIỆT</text><text x="896" y="604" class="d2-t" text-anchor="start">SQL THÔ,</text><text x="896" y="620" class="d2-t" text-anchor="start">KHÔNG LỌC CÔNG TY</text><text x="658" y="824" class="d2-t" text-anchor="start">SQL TÊN TIẾNG ANH, ĐÃ LỌC CÔNG TY</text>
+<rect data-node x="248" y="16" width="152" height="48" rx="6" fill="#E6E8EC" stroke="#98A0B3"/><text x="324" y="36" class="d2-n" text-anchor="middle">Trình duyệt</text><text x="324" y="54" class="d2-s" text-anchor="middle">3 trang web</text>
+<rect data-node x="248" y="100" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="324" y="124" class="d2-n" text-anchor="middle">recovery</text><text x="324" y="142" class="d2-s" text-anchor="middle">lỗi bất ngờ: trả 500</text>
+<rect data-node x="424" y="100" width="152" height="56" rx="6" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="500" y="124" class="d2-n" text-anchor="middle">CORS, RateLimit</text><text x="500" y="142" class="d2-s" text-anchor="middle">bật khi có cấu hình</text>
+<rect data-node x="600" y="100" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="676" y="124" class="d2-n" text-anchor="middle">JSONBody</text><text x="676" y="142" class="d2-s" text-anchor="middle">đọc thân, tối đa 30 MB</text>
+<rect data-node x="776" y="100" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="852" y="124" class="d2-n" text-anchor="middle">/files/*</text><text x="852" y="142" class="d2-s" text-anchor="middle">ảnh, file, công khai</text>
+<rect data-node x="952" y="100" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="1028" y="124" class="d2-n" text-anchor="middle">File nhúng</text><text x="1028" y="142" class="d2-s" text-anchor="middle">spec ngành, logo, xlsx</text>
+<rect data-node x="248" y="220" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="324" y="244" class="d2-n" text-anchor="middle">/api/:fn</text><text x="324" y="262" class="d2-s" text-anchor="middle">80 hàm, đã đóng băng</text>
+<rect data-node x="424" y="220" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="500" y="244" class="d2-n" text-anchor="middle">Route gốc</text><text x="500" y="262" class="d2-s" text-anchor="middle">9 route: export, media</text>
+<rect data-node x="600" y="220" width="328" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="764" y="244" class="d2-n" text-anchor="middle">REST /api/v1</text><text x="764" y="262" class="d2-s" text-anchor="middle">426 route: 80 bản REST của hàm cũ + 346 mới</text>
+<rect data-node x="952" y="220" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="1028" y="244" class="d2-n" text-anchor="middle">Chat</text><text x="1028" y="262" class="d2-s" text-anchor="middle">HTTP và WebSocket</text>
+<rect data-node x="248" y="340" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="324" y="364" class="d2-n" text-anchor="middle">Registry.Handle</text><text x="324" y="382" class="d2-s" text-anchor="middle">tự tra phiên và quyền</text>
+<rect data-node x="424" y="340" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="500" y="364" class="d2-n" text-anchor="middle">Auth</text><text x="500" y="382" class="d2-s" text-anchor="middle">token ra người dùng</text>
+<rect data-node x="600" y="340" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="676" y="364" class="d2-n" text-anchor="middle">Tenant</text><text x="676" y="382" class="d2-s" text-anchor="middle">gắn công ty vào ctx</text>
+<rect data-node x="776" y="340" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="852" y="364" class="d2-n" text-anchor="middle">Require*</text><text x="852" y="382" class="d2-s" text-anchor="middle">thiếu quyền: 401, 403</text>
+<rect data-node x="952" y="340" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="1028" y="364" class="d2-n" text-anchor="middle">requireChat</text><text x="1028" y="382" class="d2-s" text-anchor="middle">phiên chat riêng, JWT</text>
+<rect data-node x="248" y="460" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="324" y="484" class="d2-n" text-anchor="middle">handler.go</text><text x="324" y="502" class="d2-s" text-anchor="middle">đọc tham số</text>
+<rect data-node x="424" y="460" width="328" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="588" y="484" class="d2-n" text-anchor="middle">service.go</text><text x="588" y="502" class="d2-s" text-anchor="middle">nghiệp vụ, hỏi quyền chi tiết</text>
+<rect data-node x="776" y="460" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="852" y="484" class="d2-n" text-anchor="middle">postgres.go</text><text x="852" y="502" class="d2-s" text-anchor="middle">đọc, ghi của module</text>
+<rect data-node x="952" y="460" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="1028" y="484" class="d2-n" text-anchor="middle">module chat</text><text x="1028" y="502" class="d2-s" text-anchor="middle">bảng chat_*</text>
+<rect data-node x="248" y="580" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="324" y="604" class="d2-n" text-anchor="middle">contracts</text><text x="324" y="622" class="d2-s" text-anchor="middle">81 interface gọi chéo</text>
+<rect data-node x="424" y="580" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="500" y="604" class="d2-n" text-anchor="middle">qscore</text><text x="500" y="622" class="d2-s" text-anchor="middle">đọc số, làm tròn</text>
+<rect data-node x="600" y="580" width="152" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="676" y="604" class="d2-n" text-anchor="middle">response, omap</text><text x="676" y="622" class="d2-s" text-anchor="middle">JSON giữ thứ tự khoá</text>
+<rect data-node x="248" y="712" width="152" height="64" rx="6" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="324" y="732" class="d2-n" text-anchor="middle">gemini</text><text x="324" y="750" class="d2-s" text-anchor="middle">gợi ý bằng AI,</text><text x="324" y="766" class="d2-s" text-anchor="middle">Kinh doanh, Dezbot</text>
+<rect data-node x="440" y="732" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#98A0B3"/><text x="540" y="752" class="d2-n" text-anchor="middle">Dịch tên Việt, Anh</text><text x="540" y="770" class="d2-s" text-anchor="middle">db-map.json</text>
+<rect data-node x="652" y="732" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#98A0B3"/><text x="752" y="752" class="d2-n" text-anchor="middle">Lọc theo công ty</text><text x="752" y="770" class="d2-s" text-anchor="middle">TenantTables: 98 bảng</text>
+<rect data-node x="908" y="712" width="92" height="64" rx="6" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="954" y="732" class="d2-n" text-anchor="middle">objstore</text><text x="954" y="750" class="d2-s" text-anchor="middle">mailer,</text><text x="954" y="766" class="d2-s" text-anchor="middle">webpush</text>
+<rect data-node x="1012" y="716" width="92" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="1058" y="740" class="d2-n" text-anchor="middle">storage</text><text x="1058" y="758" class="d2-s" text-anchor="middle">kho file</text>
+<rect data-node x="248" y="852" width="152" height="56" rx="6" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="324" y="876" class="d2-n" text-anchor="middle">Gemini</text><text x="324" y="894" class="d2-s" text-anchor="middle">API của Google</text>
+<rect data-node x="424" y="852" width="472" height="56" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="660" y="876" class="d2-n" text-anchor="middle">PostgreSQL</text><text x="660" y="894" class="d2-s" text-anchor="middle">126 bảng + 1 view</text>
+<rect data-node x="908" y="852" width="92" height="56" rx="6" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="954" y="876" class="d2-n" text-anchor="middle">MinIO</text><text x="954" y="894" class="d2-s" text-anchor="middle">email, push</text>
+<rect data-node x="1012" y="852" width="92" height="56" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="1058" y="876" class="d2-n" text-anchor="middle">Ổ đĩa</text><text x="1058" y="894" class="d2-s" text-anchor="middle">UPLOAD_DIR</text>
+<line x1="32" y1="936" x2="1168" y2="936" stroke="#E2E5EC"/><text x="32" y="957" class="d2-t" text-anchor="start">CHÚ GIẢI</text><path d="M120 953 H148" class="d2-w" marker-end="url(#d2-arw)"/><text x="156" y="957" class="d2-s" text-anchor="start">đường thường</text><path d="M264 953 H292" class="d2-wa" marker-end="url(#d2-arw-acc)"/><text x="300" y="957" class="d2-s" text-anchor="start">đường xuống database</text><path d="M456 953 H484" class="d2-wd" marker-end="url(#d2-arw)"/><text x="492" y="957" class="d2-s" text-anchor="start">đường ngoại lệ</text><rect x="612" y="945" width="28" height="16" rx="4" fill="#E7ECF1" stroke="#13406E"/><text x="648" y="957" class="d2-s" text-anchor="start">tầng trọng tâm</text><rect x="764" y="945" width="28" height="16" rx="4" fill="#EBECEF" stroke="#6B7280"/><text x="800" y="957" class="d2-s" text-anchor="start">kho dữ liệu</text><rect x="896" y="945" width="28" height="16" rx="4" fill="#F8F9FA" stroke="#98A0B3" stroke-dasharray="4,3"/><text x="932" y="957" class="d2-s" text-anchor="start">tuỳ chọn, thiếu cấu hình thì tắt</text>
+</svg></div>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Đọc hình thế nào</h3>
+<ol>
+<li>Request đi từ trên xuống. Tầng nào trả lời được thì dừng ở đó.</li>
+<li>Đường chính: <code>handler.go</code> đọc tham số, <code>service.go</code> xử lý, <code>postgres.go</code> gọi tầng database. Các module được nối với nhau ở một chỗ: khối MODULE WIRING trong <code>backend/internal/server/routes.go</code>.</li>
+<li>Tầng database là chốt quan trọng nhất. Nó dịch tên bảng, tên cột tiếng Việt sang tiếng Anh, và tự thêm điều kiện công ty cho 98 bảng: 57 bảng có cột <code>company_id</code>, 41 bảng con tra công ty qua bảng cha. File: <code>backend/internal/platform/database/postgres.go:38</code>, <code>db-map.json</code>.</li>
+<li>Mọi tài khoản đều thuộc một công ty, kể cả super, nên đều bị lọc. Super muốn làm việc ở công ty khác thì chọn "xem như" (header <code>x-view-company</code>). Vài chỗ cần đọc xuyên công ty, như đăng nhập, phải ghi rõ <code>NoScope</code>. File: <code>backend/internal/middleware/tenant.go:31</code></li>
+</ol>
+<h3>Ngoại lệ</h3>
+<ul>
+<li><strong>/files/*</strong> là công khai: ai có đường dẫn đều mở được. Máy chủ trả file ngay ở tầng 1, trước bước nhận diện. <code>backend/internal/server/uploads.go:54</code></li>
+<li><strong>Chat</strong> viết SQL thô qua <code>DB.Pool()</code>, không dịch tên và không tự lọc công ty, vì bảng <code>chat_*</code> không thuộc công ty nào. <code>backend/internal/modules/chat/postgres.go:27</code></li>
+<li><strong>Route chat</strong> vẫn đi qua Auth và Tenant của /api/v1, rồi mới tới <code>requireChat</code>. Riêng WebSocket nhận token ở gói tin đầu tiên, không qua <code>requireChat</code>. <code>backend/internal/modules/chat/handler.go:410</code></li>
+<li><strong>Dịch vụ của chat</strong>: tệp chat lưu ở MinIO (<code>objstore</code>), mã OTP gửi qua email (<code>mailer</code>), thông báo đẩy qua Web Push (<code>webpush</code>). Chỉ module chat dùng, thiếu cấu hình thì tắt. <code>backend/internal/server/routes.go:255</code></li>
+<li><strong>/api/:fn</strong> không dùng Auth, Tenant, Require*. <code>Registry.Handle</code> tự làm cả ba việc. <code>backend/internal/server/rpc/rpc.go:272</code></li>
+<li><strong>Module users</strong> có đúng một câu SQL thô, chỉ để lấy lỗi giới hạn số dòng. <code>backend/internal/modules/users/postgres.go:129</code></li>
+</ul>
+<h3>Thứ tự middleware</h3>
+<div class="tw"><table><thead><tr><th>Thứ tự</th><th>Lớp</th><th>Việc làm</th><th>Áp dụng cho</th></tr></thead><tbody>
+<tr><td>1</td><td><code>recovery</code></td><td>Bắt lỗi bất ngờ, trả 500</td><td>Mọi request</td></tr>
+<tr><td>2</td><td><code>CORS</code></td><td>Cho phép website ở địa chỉ khác gọi vào</td><td>Chỉ khi đặt <code>CORS_ORIGINS</code></td></tr>
+<tr><td>3</td><td><code>RateLimit</code></td><td>Giới hạn số lần gọi theo IP, quá thì trả 429</td><td>Chỉ khi <code>RATE_LIMIT_RPS</code> lớn hơn 0</td></tr>
+<tr><td>4</td><td><code>DrainBody</code></td><td>Đọc bỏ phần thân còn thừa để trình duyệt vẫn nhận được lỗi 413</td><td>Mọi request</td></tr>
+<tr><td>5</td><td><code>JSONBody</code></td><td>Đọc thân JSON, quá 30 MB thì trả 413</td><td>Mọi request</td></tr>
+<tr><td>6</td><td><code>uploads</code></td><td>Trả file ở /files/*, cho trình duyệt nhớ 1 ngày</td><td>GET, HEAD /files/*</td></tr>
+<tr><td>7</td><td><code>embeddedAssets</code></td><td>Trả file nhúng sẵn: spec ngành, logo, file Excel mẫu</td><td>10 file nhúng</td></tr>
+<tr><td>8</td><td><code>AppVer</code></td><td>Gắn mã phiên bản để trang đang mở biết có bản mới</td><td>/api/v1</td></tr>
+<tr><td>9</td><td><code>Auth</code></td><td>Nhận ra người gọi từ token. Không chặn người chưa đăng nhập</td><td>/api/v1; route gốc, trừ /media và 3 file mẫu</td></tr>
+<tr><td>10</td><td><code>Tenant</code></td><td>Gắn công ty và bộ nhớ riêng của request</td><td>/api/v1, route gốc</td></tr>
+<tr><td>11</td><td><code>Require*</code></td><td>Chặn theo vai trò: 401 nếu chưa đăng nhập, 403 nếu thiếu quyền</td><td>Từng route</td></tr>
+</tbody></table></div>
+<p>Lớp 1 đến 7: <code>backend/internal/server/server.go:104</code>. Lớp 8 đến 10: <code>backend/internal/server/routes.go:88</code>. Lớp 11: <code>backend/internal/middleware/rbac.go:43</code>. Giao diện cũ (<code>STATIC_DIR</code>) và Swagger không vẽ.</p>
+<h3>Bộ nhớ tạm chính trong tiến trình</h3>
+<div class="tw"><table><thead><tr><th>Bộ nhớ</th><th>Giữ gì</th><th>Bao lâu</th><th>File</th></tr></thead><tbody>
+<tr><td>reqcache</td><td>Quyền và phạm vi dữ liệu của người gọi</td><td>Một request</td><td><code>backend/internal/shared/reqcache/reqcache.go</code></td></tr>
+<tr><td>Phiên đăng nhập</td><td>Vai trò, công ty, tên đăng nhập theo phiên</td><td>30 giây</td><td><code>backend/internal/modules/auth/service_session.go:173</code></td></tr>
+<tr><td>Danh mục sản phẩm</td><td>Toàn bộ sản phẩm của từng công ty</td><td>5 phút; xoá hết khi có sản phẩm thay đổi</td><td><code>backend/internal/modules/materials/service_catalog.go:184</code></td></tr>
+<tr><td>Danh mục bảng, cột</td><td>Bảng dịch tên và cột thật trong database</td><td>Tới khi gặp bảng hoặc cột lạ thì nạp lại</td><td><code>backend/internal/platform/database/catalog.go:291</code></td></tr>
+<tr><td>Nhà cung cấp kho Dezon</td><td>Danh sách nhà cung cấp của kho chính</td><td>1 phút</td><td><code>backend/internal/modules/access/dezon_share_own.go:33</code></td></tr>
+<tr><td>Thiết bị, thành viên chat</td><td>Chủ thiết bị, thành viên đang hoạt động</td><td>30 giây</td><td><code>backend/internal/modules/chat/service.go:111</code></td></tr>
+<tr><td>Kết nối chat</td><td>Kết nối đang mở, ai đang trực tuyến</td><td>Theo kết nối</td><td><code>backend/internal/modules/chat/realtime/hub.go:21</code></td></tr>
+<tr><td>Dezbot</td><td>Thẻ đề xuất và bản nháp bóc tách chờ người dùng xác nhận</td><td>10 hoặc 60 phút</td><td><code>backend/internal/modules/assistant/proposal.go:28</code></td></tr>
+<tr><td>Token Lark</td><td>Token gọi Lark</td><td>Tới khi hết hạn</td><td><code>backend/internal/modules/files/service.go:139</code></td></tr>
+<tr><td>Danh sách model Gemini</td><td>Tên các model</td><td>1 giờ (1 phút nếu lỗi)</td><td><code>backend/internal/platform/gemini/gemini.go:32</code></td></tr>
+</tbody></table></div>
+<p>Các bộ nhớ này nằm trong một tiến trình Go, nên hệ thống đang được thiết kế cho một máy chủ API. Redis là tuỳ chọn, chỉ lớp <code>RateLimit</code> dùng để đếm số lần gọi, không giữ phiên hay dữ liệu nghiệp vụ.</p>
+<p>Không vẽ: Redis, job nền, việc module gọi thẳng webhook Lark, và việc các module cũng ghi file qua <code>storage</code>.</p>
 </div>
-
-<section class="cards">
-<div class="card"><h2>Số đóng băng</h2><p>80 hàm <code>/api/:fn</code>, 80 dòng <code>RestRoutes</code>, 9 route gốc; <code>wiring_test.go</code> kiểm. Tính năng mới là route <code>/api/v1</code> chỉ bản Go: 239 route.</p></div>
-<div class="card"><h2>Quyền theo route</h2><p><code>Auth</code> không chặn; mỗi route tự gắn <code>Require*</code>. 239 route Go: Login 138, SelfAuth 66, Admin 14, Public 10, Super 10, Admin|Super 1.</p></div>
-<div class="card"><h2>Lọc theo công ty</h2><p><code>TenantTables</code> gồm 72 tên: 41 bảng có <code>company_id</code> và 31 bảng con lấy công ty qua bảng cha (khoá <code>tenant</code> trong <code>db-map.json</code>).</p></div>
-</section>
-
-<footer>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture · <a href="index.html">Tất cả sơ đồ</a> · <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc</a></footer>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
 </main>
 </body>
 </html>

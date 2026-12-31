@@ -6,7 +6,7 @@ Mục lục mọi tài liệu trong `docs/`. Cập nhật file này mỗi khi th
 
 | Tài liệu | Nội dung | Loại |
 |---|---|---|
-| [kien-truc-he-thong.md](02-ky-thuat/kien-truc/kien-truc-he-thong.md) | Ảnh chụp kiến trúc hiện tại: khối hệ thống, tầng backend, 26 module, trang gọi server, dữ liệu, triển khai, điểm đáng chú ý. Sinh bằng lệnh `/architecture`, chạy lại để cập nhật | **Hiện hành** |
+| [kien-truc-he-thong.md](02-ky-thuat/kien-truc/kien-truc-he-thong.md) | Ảnh chụp kiến trúc hiện tại: 3 website dùng chung server Go, tầng backend, 28 module, trang gọi server, dữ liệu, triển khai, điểm đáng chú ý. Sinh bằng lệnh `/architecture`, chạy lại để cập nhật | **Hiện hành** |
 | [phan-quyen.md](02-ky-thuat/kien-truc/phan-quyen.md) | Phân quyền: vai trò super / admin / staff, luồng một request, tách dữ liệu theo công ty, quản lý tài khoản, quyền theo tab, lớp quyền HR, quyền riêng từng module, điểm cần lưu ý (sơ đồ Mermaid) | **Hiện hành** |
 
 ## 02-ky-thuat / database
@@ -74,4 +74,4 @@ Yêu cầu ghi `docs/database/<TÊN>.md`; quy tắc của repo (`.claude/rules/d
 
 | Tài liệu | Nội dung | Loại |
 |---|---|---|
-| [index.html](06-design/kien-truc/index.html) | 5 sơ đồ kiến trúc HTML/SVG (tổng quan, tầng backend, bản đồ module, frontend gọi backend, triển khai), mở bằng trình duyệt. Sinh bằng lệnh `/architecture` | **Hiện hành** |
+| [index.html](06-design/kien-truc/index.html) | 8 sơ đồ luồng hệ thống HTML/SVG (tổng quan các tầng, 3 website gọi backend, tầng backend, một lần đọc và ghi, luồng báo giá, vòng đời dữ liệu, bản đồ module, triển khai), mở bằng trình duyệt. Sinh bằng lệnh `/architecture` | **Hiện hành** |

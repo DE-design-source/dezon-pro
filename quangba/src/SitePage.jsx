@@ -4,6 +4,7 @@ import { useTheme } from './theme'
 import { can, logout, retry, useSession } from './session'
 import { reportClientError } from './api/http'
 import Icon from './ui/Icon'
+import DezonLogo from './ui/DezonLogo'
 import UserMenu from './ui/UserMenu'
 import StatusView from './ui/StatusView'
 import ErrorBoundary from './ui/ErrorBoundary'
@@ -50,7 +51,7 @@ export default function SitePage() {
   return (
     <div className="qs-page">
       <header className="wb-top">
-        <Link to="/" className="wb-logo">Dezon</Link>
+        <Link to="/" className="wb-logo" title="Trang chủ"><DezonLogo /></Link>
         <nav ref={navRef} className="wb-nav" aria-label="Danh mục dữ liệu">
           {PAGES.filter(p => !p.hidden && known && can(p.key)).map(p => (
             <Link key={p.key} to={p.path} className={page === p ? 'on' : ''} aria-current={page === p ? 'page' : undefined}>

@@ -3,172 +3,299 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bản đồ module - Kiến trúc QS Pro</title>
+<title>28 module nghiệp vụ - Kiến trúc Dezon Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:1120px;margin:0 auto;padding:48px 24px 32px}
-.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:11px;letter-spacing:.14em;color:#6B7280;text-transform:uppercase}
-h1{font-weight:700;font-size:28px;margin:8px 0 4px}
-.sub{color:#6B7280;font-size:14px;margin:0 0 24px}
-.fig{overflow-x:auto}
-.fig svg{display:block;width:100%;min-width:720px;height:auto}
-.cards{display:grid;grid-template-columns:1.2fr 1fr 1.6fr;gap:12px;margin-top:24px}
-.card{background:#FFFFFF;border:1px solid #E2E5EC;border-radius:8px;padding:16px}
-.card .k{font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:.14em;color:#6B7280;text-transform:uppercase}
-.card .v{font-weight:700;font-size:20px;margin:8px 0 4px}
-.card p{margin:0;font-size:13px;color:#6B7280;line-height:1.5}
-.card code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#161A22}
-footer{margin-top:40px;padding-top:12px;border-top:1px solid #E2E5EC;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#6B7280}
-footer a{color:#2E6BC6;text-decoration:none;margin-left:16px}
-@media (max-width:720px){.cards{grid-template-columns:1fr}}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
 </style>
 </head>
 <body>
 <main>
-<div class="eyebrow">Kiến trúc QS Pro · D3</div>
-<h1>Bản đồ module</h1>
-<p class="sub">26 module backend gom thành 5 nhóm; hình chỉ vẽ phụ thuộc giữa các nhóm, phụ thuộc trong nhóm xem bảng mục 4 của tài liệu.</p>
+<p class="eyebrow">Kiến trúc Dezon Pro · D3</p>
+<h1>28 module nghiệp vụ</h1>
+<p class="sub">Máy chủ Go chia thành 28 module, xếp ở đây theo 6 nhóm việc. Mũi tên chỉ nhóm nào cần dữ liệu hoặc quyền từ nhóm nào.</p>
+<!--fig-->
 <div class="fig">
-<svg viewBox="0 0 1120 448" role="img" aria-labelledby="d3-title d3-desc" xmlns="http://www.w3.org/2000/svg">
-<title id="d3-title">Bản đồ module backend QS Pro</title>
-<desc id="d3-desc">26 module gom thành 5 nhóm; QS, Kinh doanh, Nội bộ và Giao tiếp phụ thuộc nhóm Nền tảng và quyền, Kinh doanh và Dezbot đọc dữ liệu QS, users trong Nền tảng dùng HR của Nội bộ, còn setter gắn sau cắt các vòng phụ thuộc ngược từ Nền tảng và QS về Kinh doanh.</desc>
-<defs>
-<marker id="d3-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
-<marker id="d3-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
-<marker id="d3-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
-</defs>
+<svg viewBox="0 0 1200 632" role="img" aria-labelledby="d3-title d3-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d3-title">28 module nghiệp vụ theo 6 nhóm</title>
+<desc id="d3-desc">28 module của máy chủ Go chia 6 nhóm; mọi nhóm dựa vào nhóm Nền tảng và quyền, nhóm QS và sản phẩm được nhiều nhóm khác đọc nhất.</desc>
+<defs><style>
+.d3-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d3-m{font:400 11px ui-monospace,Consolas,monospace;fill:#6B7280}
+.d3-c{font:600 11px ui-monospace,Consolas,monospace;fill:#13406E}
+.d3-t{font:400 10px ui-monospace,Consolas,monospace;fill:#6B7280;letter-spacing:.06em}
+.d3-b{font:600 10px ui-monospace,Consolas,monospace;fill:#13406E;text-anchor:middle}
+.d3-l{font:500 12px 'Montserrat',sans-serif;fill:#6B7280}
+</style><marker id="d3-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker><marker id="d3-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker><marker id="d3-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker></defs>
 <rect width="100%" height="100%" fill="#F3F4F7"/>
-
-<!-- mũi tên (vẽ trước hộp) -->
-<g fill="none" stroke="#6B7280" stroke-width="1.2">
-<path d="M 136 184 L 136 280" marker-end="url(#d3-arw)"/>
-<path d="M 468 184 L 468 280" marker-end="url(#d3-arw)"/>
-<path d="M 792 184 L 792 280" marker-end="url(#d3-arw)"/>
-<path d="M 1048 184 L 1048 280" marker-end="url(#d3-arw)"/>
-<path d="M 240 112 L 320 112" marker-end="url(#d3-arw)"/>
-<path d="M 724 100 L 620 100" marker-end="url(#d3-arw)"/>
-<path d="M 620 132 L 724 132" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
-<path d="M 864 280 L 864 184" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
-<path d="M 1008 280 L 1008 184" marker-end="url(#d3-arw)"/>
+<g>
+<path d="M 56 356 L 56 444" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 260 356 L 260 444" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 512 356 L 512 444" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 816 356 L 816 444" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 1044 356 L 1044 444" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 392 216 L 432 216" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 784 176 L 744 176" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 744 256 L 784 256" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<path d="M 1012 216 L 968 216" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 188 216 L 228 216" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 104 76 L 104 48 Q 104 40 112 40 L 580 40 Q 588 40 588 48 L 588 76" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 1092 444 L 1092 356" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<path d="M 664 444 L 664 356" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<path d="M 920 444 L 920 356" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<path d="M 1140 444 L 1140 356" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
 </g>
-
-<!-- nhóm: Giao tiếp, AI và báo cáo -->
-<rect x="32" y="40" width="208" height="144" rx="8" fill="#F3F4F7"/>
-<rect x="32" y="40" width="208" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
-<text x="48" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Giao tiếp, AI và báo cáo</text>
-<text x="48" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">4 module · 2 mới</text>
-
-<!-- nhóm: QS và sản phẩm -->
-<rect x="320" y="40" width="300" height="144" rx="8" fill="#F3F4F7"/>
-<rect x="320" y="40" width="300" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
-<text x="336" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">QS và sản phẩm</text>
-<text x="336" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">9 module · 1 mới</text>
-
-<!-- nhóm: Kinh doanh và triển khai -->
-<rect x="724" y="40" width="208" height="144" rx="8" fill="#F3F4F7"/>
-<rect x="724" y="40" width="208" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
-<text x="740" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Kinh doanh và triển khai</text>
-<text x="740" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">4 module · 2 mới</text>
-
-<!-- nhóm: Nội bộ -->
-<rect x="972" y="40" width="116" height="144" rx="8" fill="#F3F4F7"/>
-<rect x="972" y="40" width="116" height="144" rx="8" fill="#FFFFFF" stroke="#161A22"/>
-<text x="988" y="64" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Nội bộ</text>
-<text x="988" y="80" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">2 module</text>
-
-<!-- nhóm trọng tâm: Nền tảng và quyền -->
-<rect x="32" y="280" width="1056" height="88" rx="8" fill="#F3F4F7"/>
-<rect x="32" y="280" width="1056" height="88" rx="8" fill="rgba(19,64,110,0.10)" stroke="#13406E"/>
-<text x="48" y="304" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif">Nền tảng và quyền</text>
-<text x="48" y="320" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace">7 module · 1 mới · access truyền vào 16 module</text>
-
-<!-- chip module (không phải node) -->
-<g font-size="9" font-family="ui-monospace,Consolas,monospace" fill="#161A22">
-<g stroke="rgba(22,26,34,0.18)" fill="#F3F4F7">
-<rect x="48" y="88" width="84" height="24" rx="4"/><rect x="140" y="88" width="84" height="24" rx="4"/>
-<rect x="48" y="120" width="84" height="24" rx="4"/><rect x="140" y="120" width="84" height="24" rx="4"/>
-<rect x="336" y="88" width="84" height="24" rx="4"/><rect x="428" y="88" width="84" height="24" rx="4"/><rect x="520" y="88" width="84" height="24" rx="4"/>
-<rect x="336" y="120" width="84" height="24" rx="4"/><rect x="428" y="120" width="84" height="24" rx="4"/><rect x="520" y="120" width="84" height="24" rx="4"/>
-<rect x="336" y="152" width="84" height="24" rx="4"/><rect x="428" y="152" width="84" height="24" rx="4"/><rect x="520" y="152" width="84" height="24" rx="4"/>
-<rect x="740" y="88" width="84" height="24" rx="4"/><rect x="832" y="88" width="84" height="24" rx="4"/>
-<rect x="740" y="120" width="84" height="24" rx="4"/><rect x="832" y="120" width="84" height="24" rx="4"/>
-<rect x="988" y="88" width="84" height="24" rx="4"/>
-<rect x="988" y="120" width="84" height="24" rx="4"/>
-</g>
-<g stroke="rgba(19,64,110,0.28)" fill="#FFFFFF">
-<rect x="48" y="328" width="84" height="24" rx="4"/><rect x="204" y="328" width="84" height="24" rx="4"/><rect x="360" y="328" width="84" height="24" rx="4"/>
-<rect x="672" y="328" width="84" height="24" rx="4"/><rect x="828" y="328" width="84" height="24" rx="4"/><rect x="984" y="328" width="84" height="24" rx="4"/>
-</g>
-<rect x="516" y="328" width="84" height="24" rx="4" fill="#FFFFFF" stroke="#13406E" stroke-width="1.2"/>
-
-<text x="56" y="104">chat</text><text x="148" y="104">assistant</text>
-<text x="56" y="136">larkreport</text><text x="148" y="136">reports</text>
-<text x="344" y="104">categories</text><text x="436" y="104">materials</text><text x="528" y="104">takeoff</text>
-<text x="344" y="136">estimates</text><text x="436" y="136">projects</text><text x="528" y="136">quotations</text>
-<text x="344" y="168">files</text><text x="436" y="168">paintcolors</text><text x="528" y="168">purchasing</text>
-<text x="748" y="104">sales</text><text x="840" y="104">delivery</text>
-<text x="748" y="136">floorplan</text><text x="840" y="136">calendar</text>
-<text x="996" y="104">hr</text>
-<text x="996" y="136">it</text>
-<text x="56" y="344">auth</text><text x="212" y="344">users</text><text x="368" y="344">companies</text>
-<text x="524" y="344" fill="#13406E" font-weight="600">access</text>
-<text x="680" y="344">notifications</text><text x="836" y="344">settings</text><text x="992" y="344">system</text>
-
-<!-- chấm: module mới so với lần quét trước -->
-<circle cx="216" cy="100" r="2"/>
-<circle cx="124" cy="132" r="2"/>
-<circle cx="504" cy="164" r="2"/>
-<circle cx="908" cy="132" r="2"/>
-<circle cx="816" cy="132" r="2"/>
-<circle cx="592" cy="340" r="2" fill="#13406E"/>
-</g>
-
-<!-- nhãn mũi tên -->
-<g font-size="8" font-family="ui-monospace,Consolas,monospace" fill="#98A0B3" letter-spacing="0.06em">
-<rect x="252" y="92" width="56" height="12" rx="2" fill="#F3F4F7"/>
-<text x="280" y="100" text-anchor="middle">DEZBOT ĐỌC</text>
-<rect x="648" y="68" width="48" height="24" rx="2" fill="#F3F4F7"/>
-<text x="672" y="76" text-anchor="middle">DỰ ÁN,</text>
-<text x="672" y="88" text-anchor="middle">BÓC TÁCH</text>
-<rect x="636" y="140" width="72" height="12" rx="2" fill="#F3F4F7"/>
-<text x="672" y="148" text-anchor="middle">SETLEADSCOPER</text>
-<rect x="476" y="228" width="76" height="12" rx="2" fill="#F3F4F7"/>
-<text x="480" y="236">ACCESS, USERS</text>
-<rect x="872" y="212" width="40" height="12" rx="2" fill="#F3F4F7"/>
-<text x="876" y="220">SETTER</text>
-<rect x="928" y="244" width="72" height="12" rx="2" fill="#F3F4F7"/>
-<text x="996" y="252" text-anchor="end">USERS DÙNG HR</text>
-</g>
-
-<!-- chú giải -->
-<line x1="32" y1="392" x2="1088" y2="392" stroke="#E2E5EC" stroke-width="0.8"/>
-<text x="32" y="420" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
-<g font-size="9" font-family="'Montserrat',sans-serif" fill="#6B7280">
-<rect x="112" y="408" width="24" height="16" rx="4" fill="#FFFFFF" stroke="#161A22"/>
-<text x="144" y="420">Nhóm module</text>
-<rect x="232" y="408" width="24" height="16" rx="4" fill="rgba(19,64,110,0.10)" stroke="#13406E"/>
-<text x="264" y="420">Trọng tâm</text>
-<rect x="336" y="408" width="24" height="16" rx="4" fill="#F3F4F7" stroke="rgba(22,26,34,0.18)"/>
-<text x="368" y="420">Module (tên gói)</text>
-<circle cx="480" cy="416" r="2" fill="#161A22"/>
-<text x="488" y="420">Module mới so với lần quét trước</text>
-<line x1="680" y1="416" x2="704" y2="416" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d3-arw)"/>
-<text x="716" y="420">Phụ thuộc qua contracts</text>
-<line x1="860" y1="416" x2="884" y2="416" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
-<text x="896" y="420">Setter gắn sau, cắt vòng</text>
-</g>
+<rect x="24" y="76" width="164" height="280" rx="8" fill="#F3F4F7"/><rect x="24" y="76" width="164" height="280" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="36" y="100">Chat, AI, báo cáo</text>
+<text class="d3-m" x="36" y="118">4 module, 17 bảng</text>
+<rect x="36" y="128" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="36" y="128" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="44" y="148">chat</text>
+<text class="d3-m" x="44" y="166">Nhắn tin</text>
+<text class="d3-c" x="168" y="148" text-anchor="end">16</text>
+<rect x="36" y="184" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="36" y="184" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="44" y="204">assistant</text>
+<text class="d3-m" x="44" y="222">Dezbot của QS</text>
+<text class="d3-c" x="168" y="204" text-anchor="end">0</text>
+<rect x="36" y="240" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="36" y="240" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="44" y="260">larkreport</text>
+<text class="d3-m" x="44" y="278">Tin vào Lark</text>
+<text class="d3-c" x="168" y="260" text-anchor="end">1</text>
+<rect x="36" y="296" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="36" y="296" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="44" y="316">reports</text>
+<text class="d3-m" x="44" y="334">Báo SP mới</text>
+<text class="d3-c" x="168" y="316" text-anchor="end">0</text>
+<rect x="228" y="76" width="164" height="280" rx="8" fill="#F3F4F7"/><rect x="228" y="76" width="164" height="280" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="240" y="100">Mua và báo giá</text>
+<text class="d3-m" x="240" y="118">3 module, 8 bảng</text>
+<rect x="240" y="128" width="140" height="68" rx="6" fill="#F3F4F7"/><rect x="240" y="128" width="140" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="248" y="148">quotations</text>
+<text class="d3-m" x="248" y="166">Tờ bìa, xuất</text>
+<text class="d3-m" x="248" y="182">file báo giá</text>
+<text class="d3-c" x="372" y="148" text-anchor="end">1</text>
+<rect x="240" y="202" width="140" height="68" rx="6" fill="#F3F4F7"/><rect x="240" y="202" width="140" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="248" y="222">quoterequests</text>
+<text class="d3-m" x="248" y="240">Hỏi giá</text>
+<text class="d3-m" x="248" y="256">nhà cung cấp</text>
+<text class="d3-c" x="372" y="222" text-anchor="end">2</text>
+<rect x="240" y="276" width="140" height="68" rx="6" fill="#F3F4F7"/><rect x="240" y="276" width="140" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="248" y="296">purchasing</text>
+<text class="d3-m" x="248" y="314">Đơn mua hàng,</text>
+<text class="d3-m" x="248" y="330">đề xuất</text>
+<text class="d3-c" x="372" y="296" text-anchor="end">5</text>
+<rect x="432" y="76" width="312" height="280" rx="8" fill="#F3F4F7"/><rect x="432" y="76" width="312" height="280" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="444" y="100">QS và sản phẩm</text>
+<text class="d3-m" x="444" y="118">7 module, 23 bảng</text>
+<rect x="444" y="128" width="288" height="48" rx="6" fill="#F3F4F7"/><rect x="444" y="128" width="288" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="452" y="148">projects</text>
+<text class="d3-m" x="452" y="166">Dự án, dữ liệu của dự án, nhập từ dezon.vn</text>
+<text class="d3-c" x="724" y="148" text-anchor="end">4</text>
+<rect x="444" y="184" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="444" y="184" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="452" y="204">takeoff</text>
+<text class="d3-m" x="452" y="222">Dòng bóc tách</text>
+<text class="d3-c" x="576" y="204" text-anchor="end">2</text>
+<rect x="592" y="184" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="592" y="184" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="600" y="204">materials</text>
+<text class="d3-m" x="600" y="222">Kho sản phẩm</text>
+<text class="d3-c" x="724" y="204" text-anchor="end">14</text>
+<rect x="444" y="240" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="444" y="240" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="452" y="260">estimates</text>
+<text class="d3-m" x="452" y="278">Thư viện công tác</text>
+<text class="d3-c" x="576" y="260" text-anchor="end">2</text>
+<rect x="592" y="240" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="592" y="240" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="600" y="260">paintcolors</text>
+<text class="d3-m" x="600" y="278">Bảng màu sơn</text>
+<text class="d3-c" x="724" y="260" text-anchor="end">1</text>
+<rect x="444" y="296" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="444" y="296" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="452" y="316">categories</text>
+<text class="d3-m" x="452" y="334">Danh mục, mẫu</text>
+<text class="d3-c" x="576" y="316" text-anchor="end">0</text>
+<rect x="592" y="296" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="592" y="296" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="600" y="316">files</text>
+<text class="d3-m" x="600" y="334">Ảnh cũ ở Lark</text>
+<text class="d3-c" x="724" y="316" text-anchor="end">0</text>
+<rect x="784" y="76" width="184" height="280" rx="8" fill="#F3F4F7"/><rect x="784" y="76" width="184" height="280" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="796" y="100">Kinh doanh và dự án</text>
+<text class="d3-m" x="796" y="118">3 module, 18 bảng</text>
+<rect x="796" y="128" width="160" height="68" rx="6" fill="#F3F4F7"/><rect x="796" y="128" width="160" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="804" y="148">sales</text>
+<text class="d3-m" x="804" y="166">Khách hàng, lịch hẹn,</text>
+<text class="d3-m" x="804" y="182">ghi âm, gợi ý AI</text>
+<text class="d3-c" x="948" y="148" text-anchor="end">10</text>
+<rect x="796" y="202" width="160" height="68" rx="6" fill="#F3F4F7"/><rect x="796" y="202" width="160" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="804" y="222">delivery</text>
+<text class="d3-m" x="804" y="240">Dự án thiết kế,</text>
+<text class="d3-m" x="804" y="256">thi công</text>
+<text class="d3-c" x="948" y="222" text-anchor="end">6</text>
+<rect x="796" y="276" width="160" height="68" rx="6" fill="#F3F4F7"/><rect x="796" y="276" width="160" height="68" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="804" y="296">floorplan</text>
+<text class="d3-m" x="804" y="314">Thư viện nội thất,</text>
+<text class="d3-m" x="804" y="330">mặt bằng mẫu</text>
+<text class="d3-c" x="948" y="296" text-anchor="end">2</text>
+<rect x="1012" y="76" width="164" height="280" rx="8" fill="#F3F4F7"/><rect x="1012" y="76" width="164" height="280" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="1024" y="100">Nội bộ</text>
+<text class="d3-m" x="1024" y="118">4 module, 44 bảng</text>
+<rect x="1024" y="128" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="1024" y="128" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="1032" y="148">hr</text>
+<text class="d3-m" x="1032" y="166">Nhân sự, công</text>
+<text class="d3-c" x="1156" y="148" text-anchor="end">22</text>
+<rect x="1024" y="184" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="1024" y="184" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="1032" y="204">marketing</text>
+<text class="d3-m" x="1032" y="222">Việc nội dung</text>
+<text class="d3-c" x="1156" y="204" text-anchor="end">17</text>
+<rect x="1024" y="240" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="1024" y="240" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="1032" y="260">it</text>
+<text class="d3-m" x="1032" y="278">Hỗ trợ, thiết bị</text>
+<text class="d3-c" x="1156" y="260" text-anchor="end">3</text>
+<rect x="1024" y="296" width="140" height="48" rx="6" fill="#F3F4F7"/><rect x="1024" y="296" width="140" height="48" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="1032" y="316">calendar</text>
+<text class="d3-m" x="1032" y="334">Lịch, khách mời</text>
+<text class="d3-c" x="1156" y="316" text-anchor="end">2</text>
+<rect x="24" y="444" width="1152" height="116" rx="8" fill="#F3F4F7"/><rect x="24" y="444" width="1152" height="116" rx="8" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d3-n" x="36" y="468">Nền tảng và quyền</text>
+<text class="d3-m" x="36" y="486">7 module, 14 bảng. access được 21 module khác dùng</text>
+<rect x="36" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="36" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="44" y="516">auth</text>
+<text class="d3-m" x="44" y="534">Đăng nhập, phiên</text>
+<text class="d3-c" x="184" y="516" text-anchor="end">1</text>
+<rect x="198" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="198" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="206" y="516">users</text>
+<text class="d3-m" x="206" y="534">Tài khoản</text>
+<text class="d3-c" x="346" y="516" text-anchor="end">3</text>
+<rect x="360" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="360" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="368" y="516">companies</text>
+<text class="d3-m" x="368" y="534">Công ty</text>
+<text class="d3-c" x="508" y="516" text-anchor="end">1</text>
+<rect x="522" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="522" y="496" width="156" height="52" rx="6" fill="#E7ECF0" stroke="#13406E" data-node="1"/>
+<text class="d3-n" x="530" y="516">access</text>
+<text class="d3-m" x="530" y="534">Phân quyền</text>
+<text class="d3-c" x="670" y="516" text-anchor="end">7</text>
+<rect x="684" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="684" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="692" y="516">notifications</text>
+<text class="d3-m" x="692" y="534">Chuông báo</text>
+<text class="d3-c" x="832" y="516" text-anchor="end">1</text>
+<rect x="846" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="846" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="854" y="516">settings</text>
+<text class="d3-m" x="854" y="534">Mặc định chung</text>
+<text class="d3-c" x="994" y="516" text-anchor="end">1</text>
+<rect x="1008" y="496" width="156" height="52" rx="6" fill="#F3F4F7"/><rect x="1008" y="496" width="156" height="52" rx="6" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)" data-node="1"/>
+<text class="d3-n" x="1016" y="516">system</text>
+<text class="d3-m" x="1016" y="534">Khuôn mẫu</text>
+<text class="d3-c" x="1156" y="516" text-anchor="end">0</text>
+<circle cx="72" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="72" y="395.5">1</text>
+<circle cx="276" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="276" y="395.5">1</text>
+<circle cx="528" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="528" y="395.5">1</text>
+<circle cx="832" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="832" y="395.5">1</text>
+<text class="d3-t" x="88" y="396">HỎI QUYỀN</text>
+<text class="d3-t" x="292" y="396">HỎI QUYỀN</text>
+<text class="d3-t" x="544" y="396">HỎI QUYỀN</text>
+<text class="d3-t" x="848" y="396">HỎI QUYỀN</text>
+<text class="d3-t" x="696" y="396">BÁO NGƯỢC</text>
+<circle cx="1060" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="1060" y="395.5">1</text>
+<circle cx="410" cy="198" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="410" y="201.5">2</text>
+<circle cx="766" cy="158" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="766" y="161.5">3</text>
+<circle cx="762" cy="238" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="762" y="241.5">7</text>
+<circle cx="992" cy="198" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="992" y="201.5">4</text>
+<circle cx="206" cy="198" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="206" y="201.5">5</text>
+<circle cx="272" cy="22" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="272" y="25.5">6</text>
+<text class="d3-t" x="288" y="26">DEZBOT ĐỌC SỐ LIỆU QS</text>
+<circle cx="1108" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="1108" y="395.5">8</text>
+<circle cx="680" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="680" y="395.5">9</text>
+<circle cx="936" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="936" y="395.5">9</text>
+<circle cx="1156" cy="392" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="1156" y="395.5">9</text>
+<line x1="24" y1="584" x2="1176" y2="584" stroke="#E2E5EC"/>
+<text class="d3-t" x="24" y="610">CHÚ GIẢI</text>
+<rect x="104" y="598" width="24" height="16" rx="4" fill="#FFFFFF" stroke="rgba(22,26,34,0.28)"/>
+<text class="d3-l" x="136" y="610">Module</text>
+<text class="d3-c" x="204" y="610">14</text>
+<text class="d3-l" x="224" y="610">Số bảng module quản lý</text>
+<rect x="400" y="598" width="24" height="16" rx="4" fill="#E7ECF0" stroke="#13406E"/>
+<text class="d3-l" x="432" y="610">Module trọng tâm</text>
+<path d="M 568 606 L 600 606" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d3-arw)"/>
+<text class="d3-l" x="608" y="610">Dùng nhóm kia</text>
+<path d="M 724 606 L 756 606" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d3-arw)"/>
+<text class="d3-l" x="764" y="610">Gọi ngược, nối sau cùng</text>
+<circle cx="937" cy="606" r="9" fill="#FFFFFF" stroke="#13406E"/><text class="d3-b" x="937" y="609.5">1</text>
+<text class="d3-l" x="954" y="610">Xem giải thích bên dưới</text>
 </svg>
 </div>
-
-<div class="cards">
-<div class="card"><div class="k">Quy mô</div><div class="v">26 module</div><p>80 hàm Reg · 239 route Go · khoảng 79.5k dòng Go.</p></div>
-<div class="card"><div class="k">Lớn nhất</div><div class="v">chat 13.5k</div><p>Tiếp theo sales 8.6k, assistant 7.4k dòng.</p></div>
-<div class="card"><div class="k">Cách nối</div><div class="v">Qua contracts</div><p>Chỉ <code>categories</code> được import trực tiếp, bởi <code>materials</code>, <code>reports</code>, <code>larkreport</code>. Còn lại gọi qua <code>shared/contracts</code>, nối ở <code>routes.go</code>; 7 setter cắt vòng phụ thuộc.</p></div>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Đọc các mũi tên</h3>
+<ol>
+<li>Cả 5 nhóm trên đều dùng nhóm Nền tảng: chủ yếu <code>access</code> để hỏi quyền, <code>users</code> để đọc tài khoản và ghi nhật ký, <code>notifications</code> để báo chuông. Riêng <code>assistant</code> còn đọc <code>companies</code>.</li>
+<li>Báo giá, hỏi giá và mua hàng đều đọc dòng bóc tách và dự án. Hỏi giá và mua hàng còn đọc kho sản phẩm. Mua hàng đọc thêm thư viện công tác, báo giá lấy ảnh cũ qua <code>files</code>.</li>
+<li><code>sales</code> đọc dự án và dòng bóc tách. <code>delivery</code> đọc dự án.</li>
+<li><code>calendar</code> lấy lịch hẹn và việc từ <code>sales</code>, việc từ <code>delivery</code>. <code>marketing</code> lấy số khách theo từng nguồn từ <code>sales</code>.</li>
+<li>Dezbot (<code>assistant</code>) đọc <code>quotations</code> và <code>purchasing</code>.</li>
+<li>Dezbot đọc <code>projects</code>, <code>takeoff</code>, <code>materials</code>, <code>estimates</code>. Phần Dezbot trên máy chủ chỉ đọc: việc sửa dữ liệu là đề xuất, người dùng bấm xác nhận mới ghi. <code>larkreport</code> và <code>reports</code> dùng danh mục của <code>categories</code>.</li>
+<li><code>projects</code> hỏi lại <code>sales</code> để chỉ trả các khách mà người dùng được xem.</li>
+<li><code>users</code> hỏi <code>hr</code> vai trò nhân sự: quản trị cấp dưới không sửa được tài khoản có vai trò HR cao hơn mình.</li>
+<li>Khi đổi tên đăng nhập, <code>users</code> báo cho <code>materials</code>, <code>estimates</code>, <code>projects</code>, <code>it</code>, <code>sales</code> đổi theo. <code>users</code> và <code>access</code> cũng hỏi <code>sales</code> về phạm vi khách. <code>companies</code> báo <code>materials</code> xoá bộ nhớ đệm.</li>
+</ol>
+<h3>Cách nối</h3>
+<ul>
+<li>Module không gọi thẳng nhau, trừ <code>categories</code> là gói dữ liệu thuần nên được dùng trực tiếp. Còn lại gọi qua 81 interface trong <code>backend/internal/shared/contracts</code> và được nối ở một chỗ: khối MODULE WIRING trong <code>backend/internal/server/routes.go</code>.</li>
+<li>Nét đứt và chữ "Gọi ngược" là chiều ngược lại của một quan hệ đã có. Hai module không thể cùng chờ nhau khi khởi động, nên chiều này được nối sau cùng.</li>
+<li>Hình không vẽ mũi tên giữa hai module cùng nhóm, kho file và dịch vụ ngoài (Gemini, Lark, MinIO, SMTP). Cột cuối của bảng có đủ các module được dùng.</li>
+<li>Tổng số bảng trong hình là 124, tính theo module chính ghi vào bảng. Còn 2 bảng không thuộc riêng module nào: <code>company_settings</code> (<code>projects</code> và <code>sales</code> cùng ghi) và <code>schema_migrations</code> (của lệnh migrate). Cộng lại là 126.</li>
+</ul>
+<h3>Bảng 28 module</h3>
+<p>RPC là hàm kiểu cũ <code>POST /api/:fn</code>, mỗi hàm có thêm một route REST tương ứng. REST là route mới chỉ có ở bản Go.</p>
+<div class="tw"><table>
+<thead><tr><th>Module</th><th>Việc</th><th>RPC / REST</th><th>Bảng chính</th><th>Dùng module nào</th></tr></thead>
+<tbody>
+<tr><td><code style="white-space:nowrap">access</code></td><td>Phân quyền, vai trò, chia sẻ dữ liệu Dezon</td><td>0 / 22</td><td><code>access_grants</code>, <code>access_roles</code>, <code>dezon_shares</code></td><td>Gọi ngược: <code>sales</code>, <code>settings</code></td></tr>
+<tr><td><code style="white-space:nowrap">auth</code></td><td>Đăng nhập, phiên, tuỳ chọn giao diện</td><td>6 / 0</td><td><code>user_sessions</code></td><td><code>users</code>, <code>companies</code></td></tr>
+<tr><td><code style="white-space:nowrap">users</code></td><td>Tài khoản, nhật ký</td><td>7 / 10</td><td><code>users</code>, <code>audit_logs</code>, <code>platform_mod_companies</code></td><td><code>access</code>, <code>hr</code><br>Gọi ngược: <code>auth</code>, <code>companies</code>, <code>sales</code>, <code>materials</code>, <code>estimates</code>, <code>projects</code>, <code>it</code></td></tr>
+<tr><td><code style="white-space:nowrap">companies</code></td><td>Công ty, đăng ký, hạn dùng</td><td>6 / 8</td><td><code>companies</code></td><td><code>users</code>, <code>notifications</code>, <code>access</code><br>Gọi ngược: <code>settings</code>, <code>materials</code></td></tr>
+<tr><td><code style="white-space:nowrap">notifications</code></td><td>Chuông báo trong app</td><td>4 / 0</td><td><code>notifications</code></td><td><code>users</code></td></tr>
+<tr><td><code style="white-space:nowrap">settings</code></td><td>Cài đặt mặc định toàn hệ thống</td><td>0 / 3</td><td><code>system_settings</code></td><td><code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">system</code></td><td>Khuôn mẫu để viết module mới, không mở API</td><td>0 / 0</td><td>-</td><td>-</td></tr>
+<tr><td><code style="white-space:nowrap">projects</code></td><td>Dự án, dữ liệu dự án, nhập từ dezon.vn</td><td>8 / 14</td><td><code>projects</code>, <code>project_data_entries</code>, <code>project_histories</code>, <code>project_edit_requests</code></td><td><code>materials</code>, <code>takeoff</code>, <code>estimates</code>, <code>users</code>, <code>notifications</code>, <code>access</code><br>Gọi ngược: <code>sales</code></td></tr>
+<tr><td><code style="white-space:nowrap">takeoff</code></td><td>Dòng bóc tách, phiếu ghi danh</td><td>6 / 5</td><td><code>quotation_lines</code>, <code>project_enroll_requests</code></td><td><code>materials</code>, <code>estimates</code>, <code>access</code>, <code>notifications</code><br>Gọi ngược: <code>projects</code></td></tr>
+<tr><td><code style="white-space:nowrap">materials</code></td><td>Kho sản phẩm, duyệt, combo, tải ảnh và tài liệu</td><td>20 / 6</td><td><code>products</code>, <code>product_histories</code>, <code>product_combos</code>, <code>import_drafts</code></td><td><code>users</code>, <code>notifications</code>, <code>access</code>, <code>categories</code></td></tr>
+<tr><td><code style="white-space:nowrap">estimates</code></td><td>Thư viện công tác (Phần thô)</td><td>7 / 2</td><td><code>work_items</code>, <code>work_item_histories</code></td><td><code>materials</code>, <code>users</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">categories</code></td><td>Danh mục, nhãn, file mẫu nhập</td><td>0 / 5</td><td>-</td><td>-</td></tr>
+<tr><td><code style="white-space:nowrap">paintcolors</code></td><td>Bảng màu sơn theo hãng</td><td>0 / 2</td><td><code>paint_colors</code></td><td><code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">files</code></td><td>Đọc ảnh cũ trên Lark Drive (<code>/media</code>)</td><td>0 / 0</td><td>-</td><td>-</td></tr>
+<tr><td><code style="white-space:nowrap">quotations</code></td><td>Tờ bìa, xuất báo giá Excel</td><td>4 / 0</td><td><code>cost_estimate_lines</code></td><td><code>takeoff</code>, <code>projects</code>, <code>files</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">quoterequests</code></td><td>Gửi yêu cầu báo giá cho nhà cung cấp, nhận giá</td><td>0 / 14</td><td><code>quote_requests</code>, <code>quote_request_items</code></td><td><code>takeoff</code>, <code>projects</code>, <code>materials</code>, <code>users</code>, <code>notifications</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">purchasing</code></td><td>Đơn mua hàng, đề xuất chiết khấu và thanh toán</td><td>11 / 2</td><td><code>purchase_orders</code>, <code>purchase_order_items</code>, <code>purchase_proposals</code></td><td><code>materials</code>, <code>estimates</code>, <code>takeoff</code>, <code>projects</code>, <code>users</code>, <code>notifications</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">sales</code></td><td>Khách hàng, lịch hẹn, ghi âm, gợi ý AI, mời thầu</td><td>0 / 46</td><td><code>sales_leads</code>, <code>sales_lead_activities</code>, <code>sales_lead_appointments</code></td><td><code>takeoff</code>, <code>projects</code>, <code>delivery</code>, <code>users</code>, <code>notifications</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">delivery</code></td><td>Dự án thiết kế và thi công sau khi chốt khách</td><td>0 / 18</td><td><code>delivery_projects</code>, <code>delivery_phases</code>, <code>delivery_tasks</code></td><td><code>projects</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">floorplan</code></td><td>Thư viện nội thất, mặt bằng mẫu</td><td>0 / 8</td><td><code>floorplan_libraries</code>, <code>floorplan_samples</code></td><td><code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">hr</code></td><td>Nhân sự, chấm công, lương, tuyển dụng</td><td>0 / 35</td><td><code>hr_employees</code>, <code>hr_attendance_logs</code>, <code>hr_payroll_runs</code></td><td><code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">it</code></td><td>Yêu cầu hỗ trợ, thiết bị</td><td>0 / 11</td><td><code>it_tickets</code>, <code>it_ticket_comments</code>, <code>it_assets</code></td><td><code>users</code>, <code>notifications</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">calendar</code></td><td>Lịch, khách mời, gom việc cần làm</td><td>0 / 9</td><td><code>calendar_events</code>, <code>calendar_event_guests</code></td><td><code>sales</code>, <code>delivery</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">marketing</code></td><td>Việc nội dung, nhân sự, lương, chỉ tiêu</td><td>0 / 40</td><td><code>marketing_tasks</code>, <code>marketing_staff</code>, <code>marketing_items</code></td><td><code>sales</code>, <code>users</code>, <code>notifications</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">chat</code></td><td>Nhắn tin 1-1 và nhóm, có WebSocket</td><td>0 / 74</td><td><code>chat_users</code>, <code>chat_conversations</code>, <code>chat_messages</code></td><td><code>users</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">assistant</code></td><td>Dezbot của QS, chỉ đọc</td><td>0 / 4</td><td>-</td><td><code>projects</code>, <code>takeoff</code>, <code>materials</code>, <code>estimates</code>, <code>quotations</code>, <code>purchasing</code>, <code>companies</code>, <code>access</code></td></tr>
+<tr><td><code style="white-space:nowrap">larkreport</code></td><td>Gửi thông báo Lark theo lịch</td><td>0 / 8</td><td><code>lark_report_channels</code></td><td><code>access</code>, <code>categories</code></td></tr>
+<tr><td><code style="white-space:nowrap">reports</code></td><td>Báo cáo sản phẩm nhập mới vào Lark</td><td>1 / 0</td><td>-</td><td><code>categories</code></td></tr>
+</tbody></table></div>
 </div>
-
-<footer>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture<a href="index.html">Tất cả sơ đồ</a><a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc</a></footer>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
 </main>
 </body>
 </html>

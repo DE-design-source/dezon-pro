@@ -17,12 +17,12 @@
 .qs-ntk-seg button.on{border-color:var(--text); background:var(--text); color:var(--surface);}
 .qs-ntk-seg button:focus-visible, .qs-ntk-card:focus-visible, .qs-ntk-card .dots button:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
 /* hàng chip khu vực: kiểu nút như dải loại, số đếm chữ nhỏ muted */
-.qs-ntk-kvbox{width:100%; max-width:var(--khung); display:flex; flex-direction:column; align-items:center; gap:8px; margin-top:32px;}
+.qs-ntk-kvbox{scroll-margin:24px; position:relative; width:100%; max-width:var(--khung); display:flex; flex-direction:column; align-items:center; gap:8px; margin-top:32px;}
 .qs-ntk-top .qs-ntk-seg{margin-top:44px;}
 .qs-ntk-top .qs-ntk-seg button{height:52px; font-size:17px;}
 .qs-ntk-seg + .qs-ntk-kvbox{margin-top:52px;}
 .qs-ntk-kvbox .qs-ntk-seg{align-self:stretch; margin-top:0;}
-/* nút mở rộng chip khu vực: cùng dáng chip, viền nét đứt; dòng "Ẩn tất cả" chữ xám gạch chân */
+/* nút mở rộng chip khu vực: cùng dáng chip, viền nét đứt; dòng "Thu gọn" chữ xám gạch chân */
 .qs-ntk-seg button.qs-ntk-kvmore{border-style:dashed; color:var(--text-muted);}
 .qs-ntk-seg button.qs-ntk-kvmore:hover{color:var(--text);}
 .qs-ntk-kvan{margin-top:4px; padding:4px 8px; border:0; border-radius:8px; background:none; color:var(--text-muted); font:inherit; font-size:14px; text-decoration:underline; text-underline-offset:3px; cursor:pointer;}
@@ -30,6 +30,12 @@
 .qs-ntk-kvan:focus-visible{outline:2px solid var(--dash-accent); outline-offset:2px;}
 .qs-ntk-kv small{margin-left:6px; font-size:15px; font-weight:400; color:var(--text-muted);}
 .qs-ntk-kv button.on small{color:inherit; opacity:.7;}
+/* thu gọn: đúng một hàng; .do = hàng ẩn để đo bề rộng từng chip (KhuVucChips.jsx) */
+.qs-ntk-kv.gon{flex-wrap:nowrap;}
+.qs-ntk-kv.gon button{flex:none; white-space:nowrap;}
+.qs-ntk-kv.gon.hep button.on{display:block; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.qs-ntk-kvbox > .do{position:absolute; top:0; left:0; right:0; height:0; overflow:hidden; visibility:hidden;}
+.qs-ntk-kvbox > .do .gon{width:max-content;}
 .qs-ntk-act{display:flex; gap:8px; margin-top:16px;}
 .qs-ntk-q{width:100%; max-width:var(--khung); display:flex; align-items:center; gap:24px; height:72px; margin-top:52px; padding:0 32px; border:1px solid var(--border); border-radius:99px; background:var(--bg); color:var(--text); transition:border-color .2s, background-color .2s, box-shadow .2s;}
 .qs-ntk-q:focus-within{border-color:var(--dash-accent); background:var(--surface); box-shadow:0 0 0 3px var(--dash-accent-tint), 0 14px 40px rgba(15,23,42,.14);}
@@ -41,9 +47,7 @@
 /* lưới: khung giữa trang rộng tối đa --khung (~1483px thật, như dezon.vn), 3 cột; dưới ~900px thật 2 cột; dưới ~420px thật 1 cột.
    Lề trái phải 30 + padding 10 của .qs-scroll-dash = 40, thẳng mép ô tìm; padding trên 6 chừa chỗ thẻ nổi lên khi rê chuột */
 .qs-ntk-grid{display:grid; box-sizing:border-box; width:100%; max-width:calc(var(--khung) + 60px); margin:0 auto; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:28px; padding:6px 30px 0; scroll-margin-top:24px;}
-/* khung hẹp hơn hàng chip 1: hai hàng chip khu vực chảy liền nhau, không rớt lẻ vài ô */
 @container (max-width:2200px){ .qs-ntk-grid{grid-template-columns:repeat(3, minmax(0, 1fr));} }
-@container (max-width:2000px){ .qs-ntk-kvbox{flex-flow:row wrap; justify-content:center;} .qs-ntk-kvbox .qs-ntk-seg{display:contents;} }
 @container (max-width:1200px){ .qs-ntk-grid{grid-template-columns:repeat(2, minmax(0, 1fr)); gap:24px;} .qs-ntk-top{padding-top:44px;} .qs-ntk-top h1{font-size:26px;} .qs-ntk-top .qs-ntk-seg button{height:44px; padding:0 14px; font-size:15px;} .qs-ntk-top .qs-ntk-seg, .qs-ntk-top .qs-ntk-kvbox, .qs-ntk-q{margin-top:30px;} .qs-ntk-kvbox .qs-ntk-seg{margin-top:0;} }
 @container (max-width:560px){ .qs-ntk-grid{grid-template-columns:minmax(0, 1fr); padding:6px 0 0;} .qs-ntk-top{padding:30px 20px;} }
 /* nổi: thẻ hiện dần từ dưới lên theo thứ tự (--i, tối đa 8 bậc); rê chuột thì thẻ nhấc lên + bóng popover, ảnh bìa phóng nhẹ,
@@ -500,3 +504,20 @@ html[data-theme="dark"] .qs-ntk-pjc:hover{box-shadow:0 14px 40px rgba(0,0,0,.45)
 /* Tab Nhà cung cấp đã dùng: thẻ không có nhãn ngành hàng -> tên dùng hết bề ngang, bỏ vạch ngăn */
 .qs-ntk-supg.qs-sup-grid .qs-sup-name{max-width:100%;}
 .qs-ntk-supg.qs-sup-grid .qs-sup-name::after{content:none;}
+
+/* Tab Profile của KTS: hàng nút thêm file / link, dưới là thẻ file (.qs-sui-cc của trang Nhà cung cấp) */
+.qs-ntk-pf{min-height:260px; border-radius:16px;}
+.qs-ntk-pf.over{outline:2px dashed var(--dash-accent); outline-offset:8px;}
+.qs-ntk-pf .add{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:20px;}
+.qs-ntk-pf .add form{display:flex; flex:0 1 560px; align-items:center; gap:8px; min-width:0;}
+.qs-ntk-pf .add input{flex:1; min-width:0; height:48px; padding:0 18px; box-sizing:border-box; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--text); font-family:inherit; font-size:14px; outline:none;}
+.qs-ntk-pf .add input:focus{border-color:var(--dash-accent);}
+.qs-ntk-pf .add form .qs-pd-btn{flex:none;}
+.qs-ntk-pf .add .hint{min-width:0; font-size:13px; color:var(--text-muted); overflow-wrap:anywhere;}
+.qs-ntk-pf .del:focus-visible{opacity:1;}
+.qs-ntk-pf :is(.add, .loi) .qs-pd-btn:disabled{opacity:.55; cursor:default;}
+.qs-ntk-pf .qs-sui-cc .del:disabled{opacity:0; pointer-events:none;}
+.qs-ntk-pf .loi{display:flex; align-items:center; gap:10px; margin-bottom:20px; padding:14px 18px; border-radius:16px; background:var(--danger-tint); font-size:13.5px; color:var(--text);}
+.qs-ntk-pf .loi > div{flex:1; min-width:0; overflow-wrap:anywhere;}
+.qs-ntk-pf .loi p{margin:2px 0 0;}
+.qs-ntk-pf .loi .qs-pd-btn{flex:none;}

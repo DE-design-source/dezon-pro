@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from './session'
 import { isAbort } from './api/http'
-import logo from './assets/dezon-pro-logo-white.svg'
+import DezonLogo from './ui/DezonLogo'
 
 /* Màn đăng nhập (tài khoản Dezon Pro). Class đều có tiền tố bgl-, CSS ở styles/login.css. */
 const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
@@ -40,12 +40,10 @@ export default function LoginPage() {
     <div className="bgl-gate">
       <form className="bgl-card" onSubmit={submit}>
         <div className="bgl-brand">
-          <img src={logo} alt="Dezon Pro" />
-          <div className="bgl-tag">Đơn vị thiết kế, nhà cung cấp, dự án, sản phẩm</div>
+          <DezonLogo />
         </div>
         <div className="bgl-body">
           <h1 className="bgl-h">Đăng nhập</h1>
-          <div className="bgl-sub">Dùng tài khoản Dezon Pro do quản trị viên cấp</div>
           {err ? <div className="bgl-msg" role="alert">{err}</div> : null}
           <div className="bgl-field">
             <svg className="bgl-ic" {...svg}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>

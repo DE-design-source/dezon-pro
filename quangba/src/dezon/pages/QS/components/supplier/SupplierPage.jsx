@@ -25,6 +25,7 @@ import SupplierAccountPickDlg from '../congty/SupplierAccountPickDlg'
 import LogoImg from './LogoImg'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
+import { useChoDanhSach } from '../common/useChoDanhSach'
 import { ctyLanDau, useSuppliers } from './useSupplierCount'
 
 // giá bị ẩn theo người tạo / NCC / chia sẻ Dezon: máy chủ trả số 0 giả -> bỏ hẳn, không hiện dấu gạch
@@ -215,6 +216,8 @@ export default function SupplierPage() {
   const [view, setViewSt] = useState(vGet)
   const setView = v => { setViewSt(v); try { localStorage.setItem(V_LS, v) } catch (e) { /* bỏ qua */ } }
   const [detail, setDetail] = useState('')
+  const nhoCho = useChoDanhSach(detail)
+  const daVe = useRef({})   // số thẻ danh sách đã vẽ (SupplierMore)
   const [cols, setColsSt] = useState(() => { try { return JSON.parse(localStorage.getItem('qs_sup_cols') || '{}') || {} } catch (e) { return {} } })
   const setCols = n => setColsSt(c => { const x = { ...c, [view]: n }; try { localStorage.setItem('qs_sup_cols', JSON.stringify(x)) } catch (e) { /* bỏ qua */ } return x })
   const cot = COT[view]
@@ -277,7 +280,7 @@ export default function SupplierPage() {
     const rvo = ncRv[nccRvKey_(o.ten)]
     const tuChoi = !!rvo && rvo.trangThai === 'tuChoi'
     return {
-      ten: o.ten, imgs, cho, onOpen: () => setDetail(o.ten),
+      ten: o.ten, imgs, cho, onOpen: () => { nhoCho(); setDetail(o.ten) },
       logo: logo ? <LogoImg src={mediaUrl(logo)} alt={'Logo ' + o.ten} lazy tron ini={ini} /> : ini,
       dropProps: canEdit ? L.dropProps(o.ten) : {},
       logoBtn: canEdit && <LogoPick className="wb-ncc-lgb" title={(logo ? 'Đổi logo ' : 'Thêm logo ') + o.ten} onFile={f => L.upload(o.ten, f)}><Icon name={logo ? 'edit' : 'upload'} size={11} /></LogoPick>,
@@ -318,7 +321,7 @@ export default function SupplierPage() {
     if (!key) return false
     const logoOk = logoFile ? await L.upload(key, logoFile) : true
     toast(logoOk ? 'Đã tạo nhà cung cấp ' + key : 'Đã tạo nhà cung cấp ' + key + ', nhưng chưa lưu được logo - thêm lại ở trang chi tiết')
-    setCreating(false); setQ(''); setNganhF({}); setDetail(key)
+    setCreating(false); setQ(''); setNganhF({}); nhoCho(); setDetail(key)
     return true
   }
   const createDlg = <SupplierCreateDlg open={creating} onClose={() => setCreating(false)} onSave={taoNcc} exists={trung} />
@@ -379,7 +382,7 @@ export default function SupplierPage() {
         <div className="wb-main">
           <StatFail n={nErr} />
           {!shown.length ? <div className="wb-empty">{sups.length ? 'Không có nhà cung cấp khớp tìm kiếm / bộ lọc.' : du ? 'Chưa có nhà cung cấp nào.' : 'Đang tải…'}</div> : (
-            <SupplierMore key={view} items={shown} vis={vis}>
+            <SupplierMore key={view} khoa={view} nho={daVe} items={shown} vis={vis}>
               {ds_ => {
                 const xs = ds_.map(muc)
                 if (view === 'row') return <SupplierTable items={xs} kv={kvOn} gia={giaOn} />

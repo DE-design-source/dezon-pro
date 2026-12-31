@@ -3,188 +3,286 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Frontend gọi backend - Kiến trúc QS Pro</title>
+<title>Website nào gọi phần nào của máy chủ - Kiến trúc Dezon Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:1040px;margin:0 auto;padding:48px 24px 32px}
-.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:11px;letter-spacing:.14em;color:#6B7280;text-transform:uppercase}
-h1{font-family:'Montserrat',sans-serif;font-weight:700;font-size:28px;line-height:1.25;margin:8px 0 4px}
-.sub{color:#6B7280;font-size:14px;line-height:1.5;margin:0 0 24px}
-.fig{overflow-x:auto}
-.fig svg{display:block;width:100%;min-width:720px;height:auto}
-.cards{display:grid;grid-template-columns:1.1fr 1.5fr 1.4fr;gap:12px;margin-top:24px}
-.card{background:#FFFFFF;border:1px solid #E2E5EC;border-radius:8px;padding:16px}
-.card h2{font-size:13px;font-weight:600;margin:0 0 8px}
-.card p{font-size:12px;line-height:1.6;margin:0 0 6px;color:#161A22}
-.card p:last-child{margin-bottom:0}
-.card .muted{color:#6B7280}
-code{font-family:ui-monospace,Consolas,monospace;font-size:11px}
-footer{margin-top:32px;padding-top:12px;border-top:1px solid #E2E5EC;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#6B7280}
-a{color:#2E6BC6;text-decoration:none}
-a:hover{text-decoration:underline}
-@media (max-width:720px){.cards{grid-template-columns:1fr}}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
 </style>
 </head>
 <body>
 <main>
-<div class="eyebrow">KIẾN TRÚC QS PRO · D4</div>
-<h1>Frontend gọi backend</h1>
-<p class="sub">Mỗi nhóm trang React gọi nhóm module Go nào qua REST /api/v1, và kênh nào trình duyệt nối thẳng ra dịch vụ ngoài.</p>
+<p class="eyebrow">Kiến trúc Dezon Pro · D4</p>
+<h1>Website nào gọi phần nào của máy chủ</h1>
+<p class="sub">Ba website dùng chung một máy chủ Go. Bảng chấm cho thấy mỗi nhóm trang lấy dữ liệu từ nhóm module nào.</p>
+<!--fig-->
 <div class="fig">
-<svg viewBox="0 0 960 696" role="img" aria-labelledby="d4-title d4-desc" xmlns="http://www.w3.org/2000/svg">
-<title id="d4-title">Frontend gọi backend</title>
-<desc id="d4-desc">Trang thật và trang trộn của frontend React gọi các nhóm module backend Go qua REST /api/v1; PageGuard của mọi trang hỏi quyền ở nhóm Nền tảng và quyền; Chat tải tệp thẳng lên MinIO, Kinh doanh nối thẳng Gemini Live; 10 trang mẫu không gọi máy chủ.</desc>
-<defs>
-<marker id="d4-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
-<marker id="d4-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
-<marker id="d4-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
-</defs>
+<svg viewBox="0 0 1200 928" role="img" aria-labelledby="d4-title d4-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d4-title">Website nào gọi phần nào của máy chủ</title>
+<desc id="d4-desc">Ma trận ba website và các nhóm trang ở bên trái, các nhóm module của máy chủ Go ở trên; chấm xanh là nhóm trang có gọi nhóm module đó.</desc>
+<defs><style>
+.d4-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d4-m{font:400 11px ui-monospace,Consolas,monospace;fill:#6B7280}
+.d4-c{font:600 11px ui-monospace,Consolas,monospace;fill:#13406E}
+.d4-t{font:400 10px ui-monospace,Consolas,monospace;fill:#6B7280;letter-spacing:.06em}
+.d4-b{font:600 10px ui-monospace,Consolas,monospace;fill:#13406E;text-anchor:middle}
+.d4-l{font:500 12px 'Montserrat',sans-serif;fill:#6B7280}
+</style><marker id="d4-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker><marker id="d4-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker><marker id="d4-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker></defs>
 <rect width="100%" height="100%" fill="#F3F4F7"/>
-
-<!-- ranh giới -->
-<rect x="24" y="96" width="264" height="432" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-<text x="40" y="116" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">FRONTEND REACT · 22 TRANG</text>
-<text x="280" y="504" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="end" letter-spacing="0.06em">PageGuard</text>
-<rect x="448" y="96" width="480" height="432" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-<text x="464" y="116" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">BACKEND GO · /api/v1</text>
-
-<!-- mũi tên (vẽ trước hộp) -->
-<path d="M 272 216 H 304 Q 312 216 312 208 V 56 Q 312 48 320 48 H 640" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d4-arw-link)"/>
-<path d="M 272 232 H 328 Q 336 232 336 224 V 176 Q 336 168 344 168 H 480" fill="none" stroke="#13406E" stroke-width="1.2" marker-end="url(#d4-arw-acc)"/>
-<path d="M 272 248 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 272 308 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 272 340 H 352 Q 360 340 360 348 V 376 Q 360 384 368 384 H 392 A 8 8 0 0 1 408 384 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 272 400 H 392 Q 400 400 400 392 V 340 Q 400 332 408 332 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 272 416 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 272 468 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 288 500 H 480" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<path d="M 156 488 V 560" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d4-arw-link)"/>
-
-<!-- nhãn mũi tên -->
-<rect x="448" y="28" width="64" height="12" rx="2" fill="#F3F4F7"/>
-<text x="480" y="36" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">PUT KÝ SẴN</text>
-<rect x="372" y="148" width="72" height="12" rx="2" fill="#F3F4F7"/>
-<text x="408" y="156" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">QS, MUA HÀNG</text>
-<rect x="360" y="228" width="80" height="12" rx="2" fill="#F3F4F7"/>
-<text x="400" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CHAT, QS, LỊCH</text>
-<rect x="360" y="288" width="80" height="12" rx="2" fill="#F3F4F7"/>
-<text x="400" y="296" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">LỊCH, MUA HÀNG</text>
-<rect x="416" y="364" width="24" height="12" rx="2" fill="#F3F4F7"/>
-<text x="428" y="372" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">IT</text>
-<rect x="352" y="424" width="56" height="12" rx="2" fill="#F3F4F7"/>
-<text x="380" y="432" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CHẤM CÔNG</text>
-<rect x="356" y="448" width="48" height="12" rx="2" fill="#F3F4F7"/>
-<text x="380" y="456" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">CÀI ĐẶT</text>
-<rect x="308" y="508" width="64" height="12" rx="2" fill="#F3F4F7"/>
-<text x="340" y="516" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.06em">/access/me</text>
-<rect x="164" y="536" width="76" height="12" rx="2" fill="#F3F4F7"/>
-<text x="168" y="544" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em">WSS TOKEN TẠM</text>
-
-<!-- cột trái: nhóm trang -->
-<rect x="40" y="128" width="232" height="48" rx="6" fill="#F3F4F7"/>
-<rect x="40" y="128" width="232" height="48" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-<rect x="48" y="136" width="32" height="12" rx="2" fill="none" stroke="#98A0B3" stroke-width="0.8"/>
-<text x="64" y="144" fill="#98A0B3" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">MẪU</text>
-<text x="156" y="148" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang mẫu (10)</text>
-<text x="156" y="164" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">data/*Data.js</text>
-
-<rect x="40" y="200" width="232" height="160" rx="6" fill="#F3F4F7"/>
-<rect x="40" y="200" width="232" height="160" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<rect x="48" y="208" width="48" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
-<text x="72" y="216" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">5 TRANG</text>
-<text x="156" y="276" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang thật</text>
-<text x="156" y="292" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">QS · Mua hàng · IT · Lịch · Chat</text>
-
-<rect x="40" y="384" width="232" height="104" rx="6" fill="#F3F4F7"/>
-<rect x="40" y="384" width="232" height="104" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-<rect x="48" y="392" width="48" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
-<text x="72" y="400" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">6 TRANG</text>
-<text x="156" y="424" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Trang trộn</text>
-<text x="156" y="444" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">Chấm công · Kinh doanh · QL thiết kế</text>
-<text x="156" y="460" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif" text-anchor="middle">Dự án · Marketing · Cài đặt</text>
-
-<!-- cột phải: nhóm module backend -->
-<rect x="480" y="140" width="416" height="56" rx="6" fill="#F3F4F7"/>
-<rect x="480" y="140" width="416" height="56" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<text x="688" y="164" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">QS và sản phẩm</text>
-<text x="688" y="180" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">projects · takeoff · materials · estimates · quotations · purchasing …</text>
-
-<rect x="480" y="216" width="416" height="56" rx="6" fill="#F3F4F7"/>
-<rect x="480" y="216" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-<text x="688" y="240" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Giao tiếp, AI và báo cáo</text>
-<text x="688" y="256" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">chat (REST + WS) · assistant (Dezbot) · larkreport · reports</text>
-
-<rect x="480" y="292" width="416" height="56" rx="6" fill="#F3F4F7"/>
-<rect x="480" y="292" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-<text x="688" y="316" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Kinh doanh và triển khai</text>
-<text x="688" y="332" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">sales · delivery · floorplan · calendar</text>
-
-<rect x="480" y="368" width="416" height="64" rx="6" fill="#F3F4F7"/>
-<rect x="480" y="368" width="416" height="64" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-<text x="688" y="396" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Nội bộ</text>
-<text x="688" y="412" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">hr · it</text>
-
-<rect x="480" y="452" width="416" height="56" rx="6" fill="#F3F4F7"/>
-<rect x="480" y="452" width="416" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-<text x="688" y="476" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Nền tảng và quyền</text>
-<text x="688" y="492" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">auth · users · companies · access · settings · notifications</text>
-
-<!-- dịch vụ ngoài -->
-<rect x="640" y="24" width="256" height="48" rx="6" fill="#F3F4F7"/>
-<rect x="640" y="24" width="256" height="48" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-<text x="768" y="44" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">MinIO</text>
-<text x="768" y="60" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">tệp chat · S3_DOMAIN</text>
-
-<rect x="40" y="560" width="232" height="48" rx="6" fill="#F3F4F7"/>
-<rect x="40" y="560" width="232" height="48" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-<text x="156" y="580" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Gemini Live</text>
-<text x="156" y="596" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">Live API · wss</text>
-
-<!-- chú giải -->
-<line x1="32" y1="628" x2="928" y2="628" stroke="#E2E5EC" stroke-width="0.8"/>
-<text x="32" y="652" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
-<rect x="112" y="644" width="24" height="12" rx="3" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-<text x="144" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trọng tâm</text>
-<rect x="216" y="644" width="24" height="12" rx="3" fill="#FFFFFF" stroke="#161A22"/>
-<text x="248" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Nhóm trang / module</text>
-<rect x="376" y="644" width="24" height="12" rx="3" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-<text x="408" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Dịch vụ ngoài</text>
-<rect x="504" y="644" width="24" height="12" rx="3" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-<text x="536" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trang mẫu, không gọi máy chủ</text>
-<rect x="728" y="644" width="24" height="12" rx="3" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-<text x="760" y="652" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Ranh giới</text>
-<line x1="112" y1="672" x2="136" y2="672" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d4-arw)"/>
-<text x="144" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Gọi REST /api/v1</text>
-<line x1="256" y1="672" x2="280" y2="672" stroke="#13406E" stroke-width="1.2" marker-end="url(#d4-arw-acc)"/>
-<text x="288" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Luồng chính</text>
-<line x1="372" y1="672" x2="396" y2="672" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d4-arw-link)"/>
-<text x="404" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Trình duyệt nối thẳng dịch vụ ngoài</text>
-<line x1="640" y1="672" x2="664" y2="672" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d4-arw-link)"/>
-<text x="672" y="676" fill="#6B7280" font-size="10" font-family="'Montserrat',sans-serif">Kênh tạm (wss, token tạm)</text>
+<path d="M 184 48 L 256 48" fill="none" stroke="#2E6BC6" stroke-width="1.4" marker-end="url(#d4-link)"/>
+<rect x="24" y="24" width="160" height="48" rx="6" fill="#F3F4F7"/><rect x="24" y="24" width="160" height="48" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="44">3 website</text>
+<text class="d4-m" x="36" y="62">React + Vite</text>
+<text class="d4-t" x="216" y="38" text-anchor="middle">/api/v1</text>
+<rect x="256" y="24" width="920" height="48" rx="6" fill="#F3F4F7"/><rect x="256" y="24" width="920" height="48" rx="6" fill="#E7ECF0" stroke="#13406E" data-node="1"/>
+<text class="d4-n" x="716.0" y="44" text-anchor="middle">Một máy chủ Go, một database, một bảng tài khoản</text>
+<text class="d4-m" x="716.0" y="62" text-anchor="middle">cả 3 website gọi chung, mỗi website tự đăng nhập</text>
+<rect x="256" y="84" width="164" height="144" rx="6" fill="#F3F4F7"/><rect x="256" y="84" width="164" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="338.0" y="104" text-anchor="middle">QS và sản phẩm</text>
+<text class="d4-m" x="296.0" y="146.0" text-anchor="middle">projects</text>
+<text class="d4-m" x="296.0" y="160.5" text-anchor="middle">takeoff</text>
+<text class="d4-m" x="296.0" y="175.0" text-anchor="middle">estimates</text>
+<line x1="336" y1="132" x2="336" y2="228" stroke="#E2E5EC"/>
+<text class="d4-m" x="378.0" y="146.0" text-anchor="middle">materials</text>
+<text class="d4-m" x="378.0" y="160.5" text-anchor="middle">paintcolors</text>
+<text class="d4-m" x="378.0" y="175.0" text-anchor="middle">categories</text>
+<text class="d4-m" x="378.0" y="189.5" text-anchor="middle">files</text>
+<rect x="428" y="84" width="244" height="144" rx="6" fill="#F3F4F7"/><rect x="428" y="84" width="244" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="550.0" y="104" text-anchor="middle">Mua và báo giá</text>
+<text class="d4-m" x="466.0" y="146.0" text-anchor="middle">quotations</text>
+<line x1="504" y1="132" x2="504" y2="228" stroke="#E2E5EC"/>
+<text class="d4-m" x="550.0" y="146.0" text-anchor="middle">quoterequests</text>
+<line x1="596" y1="132" x2="596" y2="228" stroke="#E2E5EC"/>
+<text class="d4-m" x="634.0" y="146.0" text-anchor="middle">purchasing</text>
+<rect x="680" y="84" width="160" height="144" rx="6" fill="#F3F4F7"/><rect x="680" y="84" width="160" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="760.0" y="104" text-anchor="middle">Kinh doanh</text>
+<text class="d4-n" x="760.0" y="120" text-anchor="middle">và dự án</text>
+<text class="d4-m" x="720.0" y="146.0" text-anchor="middle">sales</text>
+<text class="d4-m" x="720.0" y="160.5" text-anchor="middle">floorplan</text>
+<line x1="760" y1="132" x2="760" y2="228" stroke="#E2E5EC"/>
+<text class="d4-m" x="800.0" y="146.0" text-anchor="middle">delivery</text>
+<rect x="848" y="84" width="80" height="144" rx="6" fill="#F3F4F7"/><rect x="848" y="84" width="80" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="888.0" y="104" text-anchor="middle">Nội bộ</text>
+<text class="d4-m" x="888.0" y="146.0" text-anchor="middle">hr</text>
+<text class="d4-m" x="888.0" y="160.5" text-anchor="middle">it</text>
+<text class="d4-m" x="888.0" y="175.0" text-anchor="middle">calendar</text>
+<text class="d4-m" x="888.0" y="189.5" text-anchor="middle">marketing</text>
+<rect x="936" y="84" width="136" height="144" rx="6" fill="#F3F4F7"/><rect x="936" y="84" width="136" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="1004.0" y="104" text-anchor="middle">Chat, AI,</text>
+<text class="d4-n" x="1004.0" y="120" text-anchor="middle">báo cáo</text>
+<text class="d4-m" x="962.0" y="146.0" text-anchor="middle">chat</text>
+<line x1="988" y1="132" x2="988" y2="228" stroke="#E2E5EC"/>
+<text class="d4-m" x="1030.0" y="146.0" text-anchor="middle">assistant</text>
+<text class="d4-m" x="1030.0" y="160.5" text-anchor="middle">larkreport</text>
+<text class="d4-m" x="1030.0" y="175.0" text-anchor="middle">reports</text>
+<rect x="1080" y="84" width="96" height="144" rx="6" fill="#F3F4F7"/><rect x="1080" y="84" width="96" height="144" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="1128.0" y="104" text-anchor="middle">Nền tảng</text>
+<text class="d4-n" x="1128.0" y="120" text-anchor="middle">và quyền</text>
+<text class="d4-m" x="1128.0" y="146.0" text-anchor="middle">auth</text>
+<text class="d4-m" x="1128.0" y="160.5" text-anchor="middle">users</text>
+<text class="d4-m" x="1128.0" y="175.0" text-anchor="middle">companies</text>
+<text class="d4-m" x="1128.0" y="189.5" text-anchor="middle">access</text>
+<text class="d4-m" x="1128.0" y="204.0" text-anchor="middle">settings</text>
+<text class="d4-m" x="1128.0" y="218.5" text-anchor="middle">notifications</text>
+<text class="d4-l" x="24" y="196">Hàng: nhóm trang</text>
+<text class="d4-l" x="24" y="216">Cột: nhóm module máy chủ</text>
+<rect x="24" y="244" width="1152" height="32" rx="6" fill="#F3F4F7"/><rect x="24" y="244" width="1152" height="32" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="265">Dezon Pro</text>
+<text class="d4-m" x="268" y="264">https://pro.dezon.vn, cùng địa chỉ với máy chủ</text>
+<text class="d4-c" x="236" y="264" text-anchor="end">frontend/</text>
+<rect x="256" y="284" width="164" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="428" y="284" width="244" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="680" y="284" width="160" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="848" y="284" width="80" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="936" y="284" width="136" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="1080" y="284" width="96" height="260" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="24" y="284" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="284" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="301">QS</text>
+<text class="d4-m" x="36" y="316">12 tab, từ bóc tách đến báo giá</text>
+<circle cx="296.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="466.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="550.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="634.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="720.0" cy="304" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1030.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="304" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="328" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="328" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="345">Kinh doanh, Thiết kế, Dự án</text>
+<text class="d4-m" x="36" y="360">3 trang, còn vài tab mẫu</text>
+<line x1="256" y1="326" x2="1176" y2="326" stroke="#E2E5EC"/>
+<circle cx="296.0" cy="348" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="348" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="720.0" cy="348" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="800.0" cy="348" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="348" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="372" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="372" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="389">Mua hàng</text>
+<text class="d4-m" x="36" y="404">trang tổng quan, chỉ đọc</text>
+<line x1="256" y1="370" x2="1176" y2="370" stroke="#E2E5EC"/>
+<circle cx="634.0" cy="392" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="800.0" cy="392" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="392" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="416" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="416" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="433">Chấm công, IT, Lịch</text>
+<text class="d4-m" x="36" y="448">và trang Marketing</text>
+<line x1="256" y1="414" x2="1176" y2="414" stroke="#E2E5EC"/>
+<circle cx="296.0" cy="436" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="436" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="720.0" cy="436" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="888.0" cy="436" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="962.0" cy="436" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="436" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="460" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="460" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="477">Chat</text>
+<text class="d4-m" x="36" y="492">có thêm WebSocket</text>
+<line x1="256" y1="458" x2="1176" y2="458" stroke="#E2E5EC"/>
+<circle cx="962.0" cy="480" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="480" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="504" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="504" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="521">Cài đặt, Đăng ký</text>
+<text class="d4-m" x="36" y="536">cả phần quản trị công ty</text>
+<line x1="256" y1="502" x2="1176" y2="502" stroke="#E2E5EC"/>
+<circle cx="296.0" cy="524" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="524" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="634.0" cy="524" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="720.0" cy="524" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="888.0" cy="524" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1030.0" cy="524" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="524" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="548" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="548" width="224" height="40" rx="6" fill="#F3F4F7" stroke="rgba(22,26,34,0.4)" stroke-dasharray="4,3" data-node="1"/>
+<text class="d4-n" x="36" y="565">10 trang mẫu</text>
+<text class="d4-m" x="36" y="580">Newsfeed, BIM, Tài chính, Wiki...</text>
+<rect x="256" y="548" width="920" height="40" rx="6" fill="none" stroke="rgba(22,26,34,0.28)" stroke-dasharray="4,3"/><text class="d4-l" x="272" y="572">Số liệu mẫu ghi sẵn trong giao diện, các trang này không lấy số liệu từ máy chủ</text>
+<rect x="24" y="592" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="592" width="224" height="40" rx="6" fill="#F3F4F7" stroke="rgba(22,26,34,0.4)" stroke-dasharray="4,3" data-node="1"/>
+<text class="d4-n" x="36" y="609">QS Pro</text>
+<text class="d4-m" x="36" y="624">khung nhúng web ngoài</text>
+<rect x="256" y="592" width="920" height="40" rx="6" fill="none" stroke="rgba(22,26,34,0.28)" stroke-dasharray="4,3"/><text class="d4-l" x="272" y="616">Mở một website khác trong khung, không gọi máy chủ này</text>
+<rect x="24" y="644" width="1152" height="32" rx="6" fill="#F3F4F7"/><rect x="24" y="644" width="1152" height="32" rx="6" fill="#F3F4F7" stroke="#6B7280" stroke-dasharray="5,4" data-node="1"/>
+<text class="d4-n" x="36" y="665">Báo giá NCC</text>
+<text class="d4-m" x="268" y="664">dev :5174, khác địa chỉ máy chủ nên cần CORS_ORIGINS, chưa triển khai theo infra/</text>
+<text class="d4-c" x="236" y="664" text-anchor="end">baogia/</text>
+<rect x="256" y="684" width="164" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="428" y="684" width="244" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="680" y="684" width="160" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="848" y="684" width="80" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="936" y="684" width="136" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="1080" y="684" width="96" height="84" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="24" y="684" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="684" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="701">Bảng báo giá</text>
+<text class="d4-m" x="36" y="716">chỉ tài khoản nhà cung cấp</text>
+<circle cx="378.0" cy="704" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="466.0" cy="704" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="550.0" cy="704" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="704" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="728" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="728" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="745">5 trang chép từ QS</text>
+<text class="d4-m" x="36" y="760">giống 5 trang của Website Dezon</text>
+<line x1="256" y1="726" x2="1176" y2="726" stroke="#E2E5EC"/>
+<circle cx="296.0" cy="748" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="748" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="748" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<rect x="24" y="780" width="1152" height="32" rx="6" fill="#F3F4F7"/><rect x="24" y="780" width="1152" height="32" rx="6" fill="#F3F4F7" stroke="#6B7280" stroke-dasharray="5,4" data-node="1"/>
+<text class="d4-n" x="36" y="801">Website Dezon</text>
+<text class="d4-m" x="268" y="800">dev :5175, cùng địa chỉ nhờ proxy của Vite, chưa triển khai theo infra/</text>
+<text class="d4-c" x="236" y="800" text-anchor="end">quangba/</text>
+<rect x="256" y="820" width="164" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="428" y="820" width="244" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="680" y="820" width="160" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="848" y="820" width="80" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="936" y="820" width="136" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="1080" y="820" width="96" height="40" rx="6" fill="#FFFFFF" stroke="#E2E5EC"/>
+<rect x="24" y="820" width="224" height="40" rx="6" fill="#F3F4F7"/><rect x="24" y="820" width="224" height="40" rx="6" fill="#FFFFFF" stroke="#161A22" data-node="1"/>
+<text class="d4-n" x="36" y="837">5 trang chép từ QS</text>
+<text class="d4-m" x="36" y="852">đơn vị thiết kế, NCC, dự án...</text>
+<circle cx="296.0" cy="840" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="378.0" cy="840" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<circle cx="1128.0" cy="840" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<line x1="24" y1="880" x2="1176" y2="880" stroke="#E2E5EC"/>
+<text class="d4-t" x="24" y="906">CHÚ GIẢI</text>
+<circle cx="112" cy="902" r="7" fill="#2E6BC6" stroke="#2E6BC6" stroke-width="1.6"/>
+<text class="d4-l" x="126" y="906">Dữ liệu chính của trang</text>
+<circle cx="304" cy="902" r="7" fill="#FFFFFF" stroke="#2E6BC6" stroke-width="1.6"/>
+<text class="d4-l" x="318" y="906">Chỉ dùng thêm một phần</text>
+<rect x="500" y="894" width="24" height="16" rx="4" fill="#F3F4F7" stroke="#6B7280" stroke-dasharray="4,3"/>
+<text class="d4-l" x="532" y="906">Dữ liệu mẫu hoặc website chưa triển khai</text>
+<rect x="808" y="894" width="24" height="16" rx="4" fill="#E7ECF0" stroke="#13406E"/>
+<text class="d4-l" x="840" y="906">Trọng tâm</text>
+<path d="M 920 902 L 952 902" fill="none" stroke="#2E6BC6" stroke-width="1.4" marker-end="url(#d4-link)"/><text class="d4-l" x="960" y="906">Gọi qua HTTP</text>
 </svg>
 </div>
-
-<section class="cards">
-<div class="card">
-<h2>Trang và route</h2>
-<p>25 route React dẫn tới 22 trang: 5 thật · 6 trộn · 10 mẫu · 1 nhúng ngoài.</p>
-<p class="muted"><code>/qs-pro</code> là iframe tới <code>qs-pro-srgx.onrender.com</code>, không qua backend. QL thiết kế và Marketing còn đọc <code>projects</code>, Marketing đọc thêm <code>users</code> (không vẽ).</p>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Đọc hình</h3>
+<ul>
+<li>Mỗi hàng là một nhóm trang. Mỗi cột là một nhóm module trên máy chủ. Có chấm nghĩa là nhóm trang gọi nhóm module đó.</li>
+<li>Cả 3 website gửi token đăng nhập trong mỗi lần gọi. Tài khoản dùng chung, nhưng mỗi website lưu token riêng nên phải đăng nhập riêng.</li>
+<li>Menu Báo giá của Dezon Pro (<code>/bao-gia</code>) chỉ chuyển người dùng sang website Báo giá NCC, không gửi kèm token. Địa chỉ lấy từ biến <code>VITE_BAOGIA_URL</code>; <code>infra/</code> chưa đặt biến này.</li>
+<li>Gửi yêu cầu báo giá nằm ở tab QS (<code>/quote-requests</code>). Nhà cung cấp trả lời ở Báo giá NCC (<code>/supplier-quotes</code>). Hai bên dùng chung module <code>quoterequests</code>.</li>
+<li>10 trang mẫu vẫn cần đăng nhập và kiểm quyền, nhưng số liệu trên trang là mẫu.</li>
+<li>Hình không vẽ các lần gọi chung: hộp Báo lỗi của hầu hết các trang gửi về <code>/it/tickets</code>. Chat còn gửi tệp thẳng từ trình duyệt lên kho MinIO. Phần tập gọi với AI của Kinh doanh nối thẳng từ trình duyệt tới dịch vụ giọng nói bên ngoài. Module <code>system</code> không mở API nên không có trong hình.</li>
+</ul>
+<h3>Dezon Pro: 23 trang</h3>
+<p>8 trang thật, 4 trang trộn (có tab thật, có tab mẫu), 10 trang mẫu, 1 trang nhúng website ngoài. API ghi dưới <code>/api/v1</code>, trừ <code>/upload/*</code> và <code>/export/*</code> nằm ở gốc. Mọi trang sau đăng nhập đều dùng thêm <code>auth</code>, <code>users</code>, <code>access</code>; cột Module không nhắc lại.</p>
+<div class="tw"><table>
+<thead><tr><th>Trang</th><th>Đường dẫn</th><th>Dữ liệu</th><th>API</th><th>Module</th></tr></thead>
+<tbody>
+<tr><td>Newsfeed</td><td><code style="white-space:nowrap">/</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Chat</td><td><code style="white-space:nowrap">/chat</code></td><td>Thật</td><td><code>/chat/*</code>, <code>/chat/ws</code></td><td><code>chat</code></td></tr>
+<tr><td>Marketing</td><td><code style="white-space:nowrap">/marketing</code></td><td>Thật</td><td><code>/marketing/*</code>, <code>/it/staff</code>, <code>/sales/leads</code>, <code>/projects/__cty/data</code>, <code>/upload/file</code></td><td><code>marketing</code>, <code>it</code>, <code>sales</code>, <code>projects</code>, <code>materials</code></td></tr>
+<tr><td>Kinh doanh</td><td><code style="white-space:nowrap">/kinh-doanh</code></td><td>Trộn</td><td><code>/sales/*</code>, <code>/floorplan*</code>, <code>/projects/__cty/data</code>, <code>/upload/file</code></td><td><code>sales</code>, <code>floorplan</code>, <code>projects</code>, <code>materials</code></td></tr>
+<tr><td>Quản lý thiết kế</td><td><code style="white-space:nowrap">/quan-ly-thiet-ke</code></td><td>Trộn</td><td><code>/delivery/projects?kind=design</code>, <code>/projects/:id/data</code>, <code>/upload/file</code></td><td><code>delivery</code>, <code>projects</code>, <code>materials</code></td></tr>
+<tr><td>Quản lý dự án</td><td><code style="white-space:nowrap">/du-an</code></td><td>Trộn</td><td><code>/delivery/projects?kind=construction</code>, <code>/projects/:id/data</code>, <code>/upload/file</code></td><td><code>delivery</code>, <code>projects</code>, <code>materials</code></td></tr>
+<tr><td>Gantt</td><td><code style="white-space:nowrap">/gantt</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Nhiệm vụ</td><td><code style="white-space:nowrap">/nhiem-vu</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Chấm công (HR)</td><td><code style="white-space:nowrap">/cham-cong</code></td><td>Thật</td><td><code>/hr/*</code>, <code>/upload/file</code></td><td><code>hr</code>, <code>materials</code></td></tr>
+<tr><td>Chấm công di động</td><td><code style="white-space:nowrap">/cham-cong-mobile</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Tài chính</td><td><code style="white-space:nowrap">/tai-chinh</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>QS</td><td><code style="white-space:nowrap">/qs</code></td><td>Thật</td><td><code>/bootstrap</code>, <code>/projects*</code>, <code>/lines*</code>, <code>/products*</code>, <code>/work-items*</code>, <code>/quote-requests*</code>, <code>/purchase-orders*</code>, <code>/proposals*</code>, <code>/paint-colors</code>, <code>/assistant/qs/*</code>, <code>/lark-reports/*</code>, <code>/sales/leads</code>, <code>/export/*</code></td><td><code>projects</code>, <code>takeoff</code>, <code>materials</code>, <code>estimates</code>, <code>categories</code>, <code>paintcolors</code>, <code>files</code>, <code>quotations</code>, <code>quoterequests</code>, <code>purchasing</code>, <code>assistant</code>, <code>larkreport</code>, <code>sales</code></td></tr>
+<tr><td>QS Pro</td><td><code style="white-space:nowrap">/qs-pro</code></td><td>Nhúng ngoài</td><td>-</td><td>-</td></tr>
+<tr><td>BIM</td><td><code style="white-space:nowrap">/bim</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Mua hàng</td><td><code style="white-space:nowrap">/mua-hang</code></td><td>Thật, chỉ đọc</td><td><code>/purchase-overview</code>, <code>/delivery/purchase-items</code></td><td><code>purchasing</code>, <code>delivery</code></td></tr>
+<tr><td>Wiki</td><td><code style="white-space:nowrap">/wiki</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Lịch</td><td><code style="white-space:nowrap">/lich</code></td><td>Thật</td><td><code>/calendar/*</code>, <code>/upload/file</code>, <code>/chat/*</code></td><td><code>calendar</code>, <code>materials</code>, <code>chat</code></td></tr>
+<tr><td>Bàn làm việc</td><td><code style="white-space:nowrap">/ban-lam-viec</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Sản xuất</td><td><code style="white-space:nowrap">/san-xuat</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>IT</td><td><code style="white-space:nowrap">/it</code></td><td>Thật</td><td><code>/it/tickets*</code>, <code>/it/staff</code>, <code>/it/assets</code></td><td><code>it</code></td></tr>
+<tr><td>R&amp;D</td><td><code style="white-space:nowrap">/rd</code></td><td>Mẫu</td><td>-</td><td>-</td></tr>
+<tr><td>Cài đặt</td><td><code style="white-space:nowrap">/cai-dat</code></td><td>Trộn</td><td><code>/auth/me</code>, <code>/system-defaults*</code>, <code>/companies*</code>, <code>/users*</code>, <code>/access/*</code>, <code>/audit-log</code>, <code>/product-reviews</code>, <code>/project-reviews</code>, <code>/enroll-requests</code>, <code>/purchase-orders</code>, <code>/proposals</code>, <code>/sales/ai-config</code>, <code>/hr*</code>, <code>/lark-channels*</code>, <code>/reports/new-products</code></td><td><code>auth</code>, <code>users</code>, <code>companies</code>, <code>access</code>, <code>settings</code>, <code>materials</code>, <code>projects</code>, <code>takeoff</code>, <code>purchasing</code>, <code>sales</code>, <code>hr</code>, <code>larkreport</code>, <code>reports</code></td></tr>
+<tr><td>Đăng ký</td><td><code style="white-space:nowrap">/dang-ky</code></td><td>Thật</td><td><code>/auth/register</code></td><td><code>companies</code></td></tr>
+</tbody></table></div>
+<p>Phần mẫu trong các trang trộn và trang thật: tab Nhiệm vụ của Kinh doanh, Quản lý thiết kế, Quản lý dự án; tab Cơ cấu phòng ban ở mọi trang có tab này; tab Hành chính của Chấm công; mục Workspace, Đổi thưởng, Phân quyền của Cài đặt. Trang Marketing còn nạp kèm một bộ dữ liệu mẫu ở trình duyệt (<code>frontend/src/pages/Marketing/data/mktRealData.js</code>). Khai báo đường dẫn ở <code>frontend/src/App.jsx</code>.</p>
+<h3>Hai website còn lại</h3>
+<div class="tw"><table>
+<thead><tr><th>Website</th><th>Trang</th><th>Đường dẫn</th><th>API</th><th>Module</th></tr></thead>
+<tbody>
+<tr><td>Báo giá NCC</td><td>Bảng điều khiển, Bảng báo giá</td><td><code>/</code>, <code>/?tab=bang</code>, <code>/?id=...</code></td><td><code>/supplier-quotes*</code>, <code>/notifications</code>, <code>/products</code>, <code>/dezon-share/mine</code>, <code>/product-favorites</code>, <code>/export/bang</code></td><td><code>quoterequests</code>, <code>notifications</code>, <code>materials</code>, <code>access</code>, <code>quotations</code></td></tr>
+<tr><td>Báo giá NCC</td><td>5 trang chép từ QS: Đơn vị thiết kế, Nhà cung cấp, Danh sách dự án, Danh sách sản phẩm, Nhập dữ liệu</td><td><code>/?tab=dsntk</code>, <code>/?tab=dsncc</code>, <code>/?tab=dsduan</code>, <code>/?tab=sanpham</code>, <code>/?tab=import</code></td><td><code>/bootstrap</code>, <code>/projects*</code>, <code>/lines*</code>, <code>/enroll-requests</code>, <code>/products*</code>, <code>/product-imports/*</code>, <code>/import-drafts</code>, <code>/work-items*</code>, <code>/companies</code>, <code>/supplier-accounts*</code>, <code>/upload/file</code>, <code>/export/san-pham</code></td><td><code>projects</code>, <code>takeoff</code>, <code>materials</code>, <code>estimates</code>, <code>companies</code>, <code>access</code>, <code>settings</code>, <code>categories</code>, <code>files</code></td></tr>
+<tr><td>Website Dezon</td><td>5 trang chép từ QS: Đơn vị thiết kế, Nhà cung cấp, Dự án, Sản phẩm, Nhập dữ liệu</td><td><code>/</code>, <code>/nha-cung-cap</code>, <code>/du-an</code>, <code>/san-pham</code>, <code>/nhap-du-lieu</code></td><td>Như 5 trang chép của Báo giá NCC</td><td>Như 5 trang chép của Báo giá NCC</td></tr>
+</tbody></table></div>
+<p>Báo giá NCC gọi từ địa chỉ khác, nên máy chủ phải ghi địa chỉ của nó trong <code>CORS_ORIGINS</code>. Website Dezon gọi cùng địa chỉ nhờ proxy trong <code>quangba/vite.config.js</code>; khi đưa lên máy chủ thật cần cấu hình chuyển tiếp tương tự.</p>
 </div>
-<div class="card">
-<h2>Phiên gọi API</h2>
-<p>Mọi lời gọi đi qua <code>pages/QS/api/http.js</code>: <code>Authorization: Bearer qs_token</code>, thêm <code>x-view-company</code> khi super xem như một công ty.</p>
-<p class="muted"><code>PageGuard</code> chờ <code>GET /access/me</code> rồi mới mở trang. Chat đổi sang JWT riêng qua <code>/chat/auth/dezon</code>.</p>
-</div>
-<div class="card">
-<h2>Realtime</h2>
-<p>WebSocket chat, ping 25 giây · stream NDJSON <code>requestStream</code> (gợi ý Live Kinh doanh) · polling 30 giây.</p>
-<p class="muted">Polling 30 giây: thông báo QS, chuông trang thường, IT, BugReport. Không dùng SSE.</p>
-</div>
-</section>
-
-<footer>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture · <a href="index.html">Tất cả sơ đồ</a> · <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc</a></footer>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
 </main>
 </body>
 </html>

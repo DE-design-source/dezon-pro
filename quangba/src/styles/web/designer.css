@@ -1,10 +1,9 @@
 /* Giao diện website: danh sách Đơn vị thiết kế (DesignerPage.jsx), bố cục ở dezon/.../designer/designer.css. Vùng này bị thu .75 x --ntk-z,
    nên số ở đây = px thật / .75, chia --ntk-z; các cỡ khớp .wb-head / .wb-main của ba trang kia (base.css). Nền xám: base.css */
 .qs-page .qs-ntk{--khung:calc(var(--wb-w) / .75 / var(--ntk-z)); gap:calc(35px / var(--ntk-z)); padding-bottom:calc(64px / var(--ntk-z));}
-.qs-page .qs-ntk-top{margin:0; padding:calc(48px / var(--ntk-z)) calc(27px / var(--ntk-z)) calc(32px / var(--ntk-z));}
-.qs-page .qs-ntk-top h1{font-size:calc(32px / var(--ntk-z)); letter-spacing:-.02em;}
-.qs-page .qs-ntk-top > :is(.qs-ntk-seg, .qs-ntk-kvbox, .qs-ntk-q){margin-top:calc(29px / var(--ntk-z));}
-.qs-page .qs-ntk-top > .qs-ntk-kvbox{margin-top:calc(16px / var(--ntk-z));}
+.qs-page .qs-ntk-top{margin:0; --cach:calc(21.3px / var(--ntk-z)); padding:var(--cach) calc(27px / var(--ntk-z));}   /* --cach: năm khoảng trên dưới của đầu trang bằng nhau, 16px thật */
+.qs-page .qs-ntk-top h1{margin-block:calc(-5.3px / var(--ntk-z)); font-size:calc(32px / var(--ntk-z)); letter-spacing:-.02em;}
+.qs-page .qs-ntk-top > :is(.qs-ntk-seg, .qs-ntk-kvbox, .qs-ntk-q){margin-top:var(--cach);}
 .qs-page .qs-ntk-top :is(.qs-ntk-seg, .qs-ntk-kvbox){gap:calc(5.4px / var(--ntk-z));}
 .qs-page .qs-ntk-q{height:calc(58.7px / var(--ntk-z)); padding:0 calc(27px / var(--ntk-z)); gap:calc(16px / var(--ntk-z));}
 .qs-page .qs-ntk-q input{font-size:calc(14px / var(--ntk-z));}
@@ -21,7 +20,7 @@
 .qs-page .qs-ntk .qs-ntk-pg button.on{border-color:var(--wb-ink); background:var(--wb-ink); color:var(--wb-on);}
 @media (max-width:760px){
   .qs-page .qs-ntk{gap:27px;}
-  .qs-page .qs-ntk-top{padding:37px 21.3px 27px;}
+  .qs-page .qs-ntk-top{padding-inline:21.3px;}
   .qs-page .qs-ntk-top h1{font-size:26px;}
   .qs-page .qs-ntk-grid{padding:0 21.3px;}
 }

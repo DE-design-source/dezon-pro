@@ -305,19 +305,19 @@ export function PartnerTab({ ten, d, onSave, projs }) {
 /* ---- Catalogue: nhiều cách thêm - kéo thả vào bất kỳ đâu trong tab (cả thư mục), chọn file / thư mục, chụp ảnh (điện thoại),
    dán Ctrl+V (file, ảnh chụp màn hình, link), dán link (nhận biết Google Drive, OneDrive, Dropbox, flipbook…),
    lấy từ tài liệu kỹ thuật của sản phẩm cùng thương hiệu ---- */
-const CAT_ACCEPT = '.pdf,.xlsx,.xls,.ppt,.pptx,.doc,.docx,image/*'
+export const CAT_ACCEPT = '.pdf,.xlsx,.xls,.ppt,.pptx,.doc,.docx,image/*'
 const CAT_RE = /\.(pdf|xlsx?|pptx?|docx?|png|jpe?g|webp|gif|svg)$/i
-const isHttp_ = u => /^https?:/i.test(s_(u))
+export const isHttp_ = u => /^https?:/i.test(s_(u))
 const normUrl_ = u => (isHttp_(u) ? s_(u) : 'https://' + s_(u))
 const urlExt_ = u => (s_(u).split(/[?#]/)[0].match(/\.(\w{2,4})$/) || [])[1]
-const ext_ = f => ((String(f.name).match(/\.(\w{2,4})$/) || [])[1] || urlExt_(f.url) || (isHttp_(f.url) ? 'link' : 'file')).toLowerCase()
-const TY = { pdf: ['PDF', 'pdf'], xlsx: ['XLS', 'xls'], xls: ['XLS', 'xls'], ppt: ['PPT', 'ppt'], pptx: ['PPT', 'ppt'], doc: ['DOC', 'doc'], docx: ['DOC', 'doc'], link: ['LINK', 'lnk'] }
+export const ext_ = f => ((String(f.name).match(/\.(\w{2,4})$/) || [])[1] || urlExt_(f.url) || (isHttp_(f.url) ? 'link' : 'file')).toLowerCase()
+export const TY = { pdf: ['PDF', 'pdf'], xlsx: ['XLS', 'xls'], xls: ['XLS', 'xls'], ppt: ['PPT', 'ppt'], pptx: ['PPT', 'ppt'], doc: ['DOC', 'doc'], docx: ['DOC', 'doc'], link: ['LINK', 'lnk'] }
 const KIND = [['pdf', 'PDF', /^pdf$/], ['img', 'Ảnh', /^(png|jpe?g|webp|gif|svg)$/], ['xls', 'Excel', /^xlsx?$/], ['ppt', 'PowerPoint', /^pptx?$/],
   ['doc', 'Word', /^docx?$/], ['link', 'Link', /^link$/]]
-const kind_ = f => { const e = ext_(f); const k = KIND.find(r => r[2].test(e)); return k ? k[0] : 'other' }
+export const kind_ = f => { const e = ext_(f); const k = KIND.find(r => r[2].test(e)); return k ? k[0] : 'other' }
 const SRC = [[/drive\.google|docs\.google/i, 'Google Drive'], [/onedrive\.live|1drv\.ms|sharepoint\.com/i, 'OneDrive'], [/dropbox\.com/i, 'Dropbox'],
   [/issuu\.com|fliphtml5|anyflip|flipbuilder|heyzine/i, 'Flipbook'], [/youtube\.com|youtu\.be|vimeo\.com/i, 'Video']]
-const src_ = u => {
+export const src_ = u => {
   if (!isHttp_(u)) return ''
   const h = SRC.find(r => r[0].test(u))
   if (h) return h[1]
@@ -332,7 +332,7 @@ const linkName_ = (u, ten) => {
 const fsize_ = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')
 /* Kéo thả cả thư mục: duyệt cây thư mục (webkitGetAsEntry), chỉ giữ file đúng loại catalogue.
    Phải lấy entry NGAY trong sự kiện drop (sau await thì dataTransfer rỗng). */
-function dropFiles_(dt) {
+export function dropFiles_(dt) {
   const ens = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean)
   if (!ens.some(en => en.isDirectory)) return Promise.resolve([...dt.files])
   const out = []
@@ -597,7 +597,7 @@ export function CatalogueTab({ ten, d, onSave, sp }) {
                   </button>
                   <a className="cv" href={href} target="_blank" rel="noopener noreferrer" title={sel ? 'Chọn / bỏ chọn' : 'Mở / tải catalogue'} onClick={pickMe}>
                     {img ? <img src={mediaUrl(f.url)} alt="" loading="lazy" /> : <span className={'ty ' + ty[1]}>{ty[0]}</span>}
-                    {src && <span className="sr"><Icon name="link" size={11} /> {src}</span>}
+                    {src && <span className="sr"><Icon name="link" size={11} /><span>{src}</span></span>}
                   </a>
                   <a className="nm" href={href} target="_blank" rel="noopener noreferrer" title={f.name} onClick={pickMe}>{f.name}</a>
                   <small>{f.at ? new Date(f.at).toLocaleDateString('vi-VN') : ''}</small>

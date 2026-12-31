@@ -86,7 +86,12 @@ function Panels({ tab, onTab }) {
   const ghiCho = useCallback(e => { if (e.target === e.currentTarget) cho.current[dangMo.current] = e.target.scrollTop }, [])
   useLayoutEffect(() => {
     dangMo.current = tab
-    if (cuonRef.current) cuonRef.current.scrollTop = cho.current[tab] || 0
+    const sc = cuonRef.current; if (!sc) return
+    const y = cho.current[tab] || 0
+    const trang = sc.querySelector(':scope > .wb-panel:not(.an)')
+    if (!y && trang && trang.boGiu) trang.boGiu()   // về đầu trang thì bỏ phần giữ chỗ còn sót (ui/truotNut.js)
+    sc.style.overflowAnchor = trang && trang.boGiu ? 'none' : ''   // khung cuộn dùng chung, theo trang đang hiện
+    sc.scrollTop = y
   }, [tab])
 
   /* Đang vẽ từ bản đệm, chờ bản mới: chặn gõ phím trên vùng nội dung như trang QS của Dezon Pro */

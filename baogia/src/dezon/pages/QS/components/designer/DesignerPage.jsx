@@ -18,8 +18,9 @@ import './designer.css'
 import { denyQs, useQsCan } from '../../state/qsAccess'
 import { useItemOff } from '../project/itemAccess'
 import NccUsed from './NccUsed'
+import KhuVucChips from './KhuVucChips'
 import LogoImg from '../supplier/LogoImg'
-import { ganKvCty_, kvChips_, kvOf_, kvRows_ } from './khuVuc.js'
+import { ganKvCty_, kvChips_, kvOf_ } from './khuVuc.js'
 import { spPageNums_ } from '../products/list/spModel.js'
 
 /* Hồ sơ nhà thiết kế tạo tay (nút "Tạo hồ sơ"): dữ liệu công ty 'ntkInfo' = [{id, loai: 'kts'|'studio', ten, anh (ảnh đại diện / logo),
@@ -152,7 +153,7 @@ export default function DesignerPage() {
   const setSub = v => { setSubSt(v); try { localStorage.setItem(SUB_LS, v) } catch (e) { /* bỏ qua */ } }
   const [q, setQ] = useState('')
   const [kv0, setKv] = useState('')       // khoá khu vực đang lọc ('' = tất cả khu vực)
-  const [kvMo, setKvMo] = useState(false) // chip khu vực: false = thu gọn 2 hàng, true = hiện hết
+  const [kvMo, setKvMo] = useState(false) // chip khu vực: false = thu gọn 1 hàng, true = hiện hết
   const [pg0, setPg] = useState(1)        // trang đang xem của lưới thẻ; đổi loại / khu vực / ô tìm thì về trang 1
   useEffect(() => { setPg(1) }, [sub, kv0, q])
   const gridRef = useRef(null)
@@ -321,8 +322,6 @@ export default function DesignerPage() {
   // chip đếm theo loại đang chọn, không theo ô tìm; đổi loại thì bỏ lọc khu vực; khoá không còn trong chip (dữ liệu đổi) thì coi như tất cả
   const chips = kvChips_(pool)
   const kvC = chips.find(c => c.k === kv0) || null
-  const kvR = kvRows_(chips, kvC && kvC.k, kvMo)
-  const kvBtn = c => <button type="button" key={c.k} aria-pressed={kvC === c} className={kvC === c ? 'on' : ''} onClick={() => setKv(kvC === c ? '' : c.k)}>{c.ten}<small>{c.n}</small></button>
   const shown = pool.filter(o => (!kvC || kvOf_(o).some(x => x.k === kvC.k))
     && (!nq || qbNorm_(o.ten).indexOf(nq) >= 0 || o.projs.some(g => qbNorm_(g.name).indexOf(nq) >= 0))).sort(byRank)
   const pages = Math.max(1, Math.ceil(shown.length / NTK_PER))
@@ -343,26 +342,7 @@ export default function DesignerPage() {
             ))}
           </div>
         )}
-        {/* chip khu vực xếp theo số đơn vị: hàng trên "Tất cả khu vực" + 11 chip, hàng dưới 7 chip + nút mở rộng; mở rộng thì hiện hết + dòng "Ẩn tất cả" */}
-        {chips.length > 0 && (
-          <div className="qs-ntk-kvbox" role="group" aria-label="Lọc theo khu vực">
-            <div className="qs-ntk-seg qs-ntk-kv">
-              <button type="button" aria-pressed={!kvC} className={kvC ? '' : 'on'} onClick={() => setKv('')}>Tất cả khu vực</button>
-              {kvR.r1.map(kvBtn)}
-            </div>
-            {(kvR.r2.length > 0 || kvR.more > 0) && (
-              <div className="qs-ntk-seg qs-ntk-kv">
-                {kvR.r2.map(kvBtn)}
-                {kvR.more > 0 && (
-                  <button type="button" className="qs-ntk-kvmore" aria-expanded={false} title={'Hiện thêm ' + kvR.more + ' khu vực'} onClick={() => setKvMo(true)}>+{kvR.more} khu vực</button>
-                )}
-              </div>
-            )}
-            {kvMo && kvRows_(chips, '', false).more > 0 && (
-              <button type="button" className="qs-ntk-kvan" aria-expanded onClick={() => setKvMo(false)}>Ẩn tất cả</button>
-            )}
-          </div>
-        )}
+        {chips.length > 0 && <KhuVucChips chips={chips} sel={kvC ? kvC.k : ''} onSel={setKv} mo={kvMo} setMo={setKvMo} />}
         {/* Tạm ẩn theo yêu cầu 2026-12-29; nếu không cần nữa thì xoá */}
         {!AN_TAO_HS && (
           <div className="qs-ntk-act">

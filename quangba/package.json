@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:ntk": "node scripts/check-ntk-khu-vuc.mjs"
+    "test:ntk": "node scripts/check-ntk-khu-vuc.mjs && node scripts/check-ntk-profile.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

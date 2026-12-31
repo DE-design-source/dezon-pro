@@ -1,219 +1,142 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>D5 - Triển khai QS Pro trên VPS CloudFly</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triển khai trên VPS - Kiến trúc Dezon Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  *{box-sizing:border-box}
-  html,body{margin:0;background:#F3F4F7;color:#161A22}
-  body{font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.5}
-  .wrap{max-width:1040px;margin:0 auto;padding:40px 24px 32px}
-  .mono{font-family:ui-monospace,Consolas,monospace}
-  .eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:#6B7280;margin:0 0 8px}
-  h1{font-family:'Montserrat',sans-serif;font-weight:700;font-size:28px;line-height:1.25;margin:0 0 8px}
-  .sub{color:#6B7280;font-size:14px;margin:0 0 24px;max-width:760px}
-  .fig{overflow-x:auto;margin:0 0 24px}
-  .fig svg{display:block;width:100%;min-width:720px;height:auto}
-  .cards{display:grid;grid-template-columns:1.3fr 0.9fr 1.2fr;gap:12px;margin:0 0 32px}
-  .card{background:#FFFFFF;border:1px solid #E2E5EC;border-radius:10px;padding:16px 20px}
-  .card h2{font-size:14px;font-weight:700;margin:0 0 8px}
-  .card p,.card li{font-size:13px;margin:0}
-  .card ol,.card ul{margin:0;padding-left:20px}
-  .card li+li{margin-top:4px}
-  .card code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#13406E}
-  .card .muted{color:#6B7280;font-size:12px;margin-top:8px}
-  .card.warn h2{color:#C0392B}
-  footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280;display:flex;flex-wrap:wrap;gap:8px 20px}
-  footer a{color:#13406E;text-decoration:none}
-  footer a:hover{text-decoration:underline}
-  @media (max-width:760px){.cards{grid-template-columns:1fr}}
+*{box-sizing:border-box}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <p class="eyebrow">KIẾN TRÚC QS PRO · D5</p>
-  <h1>Triển khai trên VPS CloudFly</h1>
-  <p class="sub">Docker Compose qspro chạy sáu dịch vụ trên một VPS: chỉ Caddy nhận kết nối từ Internet, database và console MinIO chỉ mở trên 127.0.0.1.</p>
-
-  <div class="fig">
-<svg viewBox="0 0 960 632" role="img" aria-labelledby="d5-title d5-desc" xmlns="http://www.w3.org/2000/svg">
-  <title id="d5-title">Triển khai QS Pro bằng Docker Compose trên VPS</title>
-  <desc id="d5-desc">Người dùng vào qua HTTPS tới Caddy, Caddy chuyển yêu cầu API tới backend Go và tên miền S3 tới MinIO; backend dùng PostgreSQL và MinIO; migrate và minio-init chạy một lần, cron sao lưu database lúc 02:30.</desc>
-  <defs>
-    <marker id="d5-arw" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
-      <polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
-    <marker id="d5-arw-acc" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
-      <polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
-    <marker id="d5-arw-link" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
-      <polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
-  </defs>
-
-  <rect width="100%" height="100%" fill="#F3F4F7"/>
-
-  <!-- Ranh giới VPS -->
-  <rect x="168" y="40" width="776" height="504" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,4"/>
-  <text x="184" y="64" fill="#13406E" font-size="9" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em">VPS CloudFly · Docker Compose qspro · 172.30.0.0/24</text>
-
-  <!-- Mũi tên (vẽ trước hộp) -->
-  <g fill="none" stroke-width="1.2">
-    <path d="M128 220 H224" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
-    <path d="M416 220 H480" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
-    <path d="M320 256 V364 Q320 372 328 372 H480" stroke="#2E6BC6" marker-end="url(#d5-arw-link)"/>
-    <path d="M680 220 H744" stroke="#6B7280" marker-end="url(#d5-arw)"/>
-    <path d="M580 256 V336" stroke="#6B7280" marker-end="url(#d5-arw)"/>
-    <path d="M832 144 V184" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
-    <path d="M580 456 V408" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
-    <path d="M832 336 V256" stroke="#6B7280" stroke-dasharray="5,4" marker-end="url(#d5-arw)"/>
-  </g>
-
-  <!-- Nhãn mũi tên -->
-  <g font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.06em" fill="#98A0B3">
-    <rect x="176" y="200" width="40" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="196" y="208" text-anchor="middle">HTTPS</text>
-    <rect x="424" y="200" width="48" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="448" y="208" text-anchor="middle">@BACKEND</text>
-    <rect x="372" y="352" width="56" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="400" y="360" text-anchor="middle">S3_DOMAIN</text>
-    <rect x="588" y="288" width="48" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="612" y="296" text-anchor="middle">TỆP CHAT</text>
-    <rect x="840" y="156" width="48" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="864" y="164" text-anchor="middle">MIGRATE</text>
-    <rect x="840" y="288" width="48" height="12" rx="2" fill="#E8EBF0"/>
-    <text x="864" y="296" text-anchor="middle">PG_DUMP</text>
-  </g>
-
-  <!-- Internet / người dùng (input, ngoài ranh giới) -->
-  <rect x="24" y="184" width="104" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="24" y="184" width="104" height="72" rx="6" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
-  <text x="76" y="216" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">Internet</text>
-  <text x="76" y="232" fill="#6B7280" font-size="9" font-family="'Montserrat',sans-serif" text-anchor="middle">người dùng</text>
-
-  <!-- web: Caddy + React (xử lý) -->
-  <rect x="224" y="184" width="192" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="224" y="184" width="192" height="72" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-  <rect x="232" y="192" width="32" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="248" y="200" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">PROXY</text>
-  <text x="320" y="224" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">web · Caddy 2.10 + React</text>
-  <text x="320" y="240" fill="#6B7280" font-size="9" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">80 · 443 · 443/udp</text>
-
-  <!-- api: Backend Go (trọng tâm) -->
-  <rect x="480" y="184" width="200" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="480" y="184" width="200" height="72" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-  <rect x="488" y="192" width="24" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="500" y="200" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
-  <text x="580" y="220" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">api · Backend Go</text>
-  <text x="580" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">:3000 · không mở ra host</text>
-  <text x="580" y="248" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">volume uploads</text>
-
-  <!-- db: PostgreSQL (kho) -->
-  <rect x="744" y="184" width="176" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="744" y="184" width="176" height="72" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-  <rect x="752" y="192" width="24" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="764" y="200" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">SQL</text>
-  <text x="832" y="220" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">db · PostgreSQL 17</text>
-  <text x="832" y="236" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">postgres:17-alpine</text>
-  <text x="832" y="248" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">127.0.0.1:5432 · pgdata</text>
-
-  <!-- migrate (chạy 1 lần) -->
-  <rect x="744" y="80" width="176" height="64" rx="6" fill="#F3F4F7"/>
-  <rect x="744" y="80" width="176" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-  <rect x="752" y="88" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="768" y="96" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">1 LẦN</text>
-  <text x="832" y="116" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">migrate</text>
-  <text x="832" y="132" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">/app/qspro-migrate</text>
-
-  <!-- minio (kho) -->
-  <rect x="480" y="336" width="200" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="480" y="336" width="200" height="72" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-  <rect x="488" y="344" width="24" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="500" y="352" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">S3</text>
-  <text x="580" y="372" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">minio</text>
-  <text x="580" y="388" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">:9000 qua S3_DOMAIN</text>
-  <text x="580" y="400" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">console 127.0.0.1:9001 · minio_data</text>
-
-  <!-- backup-db.sh (cron) -->
-  <rect x="744" y="336" width="176" height="72" rx="6" fill="#F3F4F7"/>
-  <rect x="744" y="336" width="176" height="72" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-  <rect x="752" y="344" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="768" y="352" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">CRON</text>
-  <text x="832" y="372" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">backup-db.sh</text>
-  <text x="832" y="388" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">02:30 · pg_dump giữ 14 ngày</text>
-  <text x="832" y="400" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">uploads 7 ngày · mirror chat</text>
-
-  <!-- minio-init (chạy 1 lần) -->
-  <rect x="480" y="456" width="200" height="64" rx="6" fill="#F3F4F7"/>
-  <rect x="480" y="456" width="200" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-  <rect x="488" y="464" width="32" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-  <text x="504" y="472" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">1 LẦN</text>
-  <text x="580" y="492" fill="#161A22" font-size="12" font-weight="600" font-family="'Montserrat',sans-serif" text-anchor="middle">minio-init</text>
-  <text x="580" y="508" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">bucket riêng tư · user ứng dụng</text>
-
-  <!-- Chú giải: dải ngang dưới cùng -->
-  <line x1="24" y1="564" x2="936" y2="564" stroke="#E2E5EC" stroke-width="0.8"/>
-  <text x="24" y="588" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
-  <g font-size="10" font-family="'Montserrat',sans-serif" fill="#6B7280">
-    <rect x="104" y="580" width="20" height="12" rx="2" fill="#13406E" fill-opacity="0.10" stroke="#13406E"/>
-    <text x="132" y="588">trọng tâm</text>
-    <rect x="212" y="580" width="20" height="12" rx="2" fill="#FFFFFF" stroke="#161A22"/>
-    <text x="240" y="588">xử lý</text>
-    <rect x="296" y="580" width="20" height="12" rx="2" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-    <text x="324" y="588">kho dữ liệu</text>
-    <rect x="412" y="580" width="20" height="12" rx="2" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
-    <text x="440" y="588">người dùng</text>
-    <rect x="528" y="580" width="20" height="12" rx="2" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-    <text x="556" y="588">chạy 1 lần / cron</text>
-    <rect x="676" y="580" width="20" height="12" rx="2" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-    <text x="704" y="588">ranh giới VPS</text>
-
-    <path d="M104 612 H128" stroke="#2E6BC6" stroke-width="1.2" fill="none" marker-end="url(#d5-arw-link)"/>
-    <text x="140" y="616">HTTP từ Internet</text>
-    <path d="M296 612 H320" stroke="#6B7280" stroke-width="1.2" fill="none" marker-end="url(#d5-arw)"/>
-    <text x="332" y="616">gọi nội bộ</text>
-    <path d="M412 612 H436" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" fill="none" marker-end="url(#d5-arw)"/>
-    <text x="448" y="616">chạy 1 lần / định kỳ</text>
-  </g>
-</svg>
-  </div>
-
-  <div class="cards">
-    <section class="card">
-      <h2>Quy trình <span class="mono">deploy.sh</span></h2>
-      <ol>
-        <li>Kiểm <code>.env</code></li>
-        <li><code>git pull</code></li>
-        <li>Build image</li>
-        <li>Chỉ sao lưu database (<code>BACKUP_ONLY_DB=1</code>)</li>
-        <li>Chạy migrate; lỗi thì dừng, bản cũ vẫn chạy</li>
-        <li><code>up -d</code></li>
-        <li>Chờ api healthy (<code>/healthz</code>)</li>
-      </ol>
-    </section>
-    <section class="card">
-      <h2>5 volume</h2>
-      <ul>
-        <li><code>pgdata</code> - db</li>
-        <li><code>uploads</code> - api</li>
-        <li><code>minio_data</code> - minio</li>
-        <li><code>caddy_data</code> - web</li>
-        <li><code>caddy_config</code> - web</li>
-      </ul>
-    </section>
-    <section class="card warn">
-      <h2>Cảnh báo: VPS mới dừng ở bước migrate</h2>
-      <p>Volume trống thì compose nạp <code>infra/db/schema.sql</code>, nhưng bảng <code>schema_migrations</code> không có dòng nào. Service migrate chạy không có <code>--baseline</code> nên chạy lại 0001-0082 và lỗi vì bảng đã có.</p>
-      <p class="muted">Suy từ code, chưa chạy thử. Xem mục 10 của tài liệu.</p>
-    </section>
-  </div>
-
-  <footer>
-    <span>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture</span>
-    <a href="index.html">Tất cả sơ đồ</a>
-    <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc hệ thống</a>
-  </footer>
+<main>
+<p class="eyebrow">Kiến trúc Dezon Pro · D5</p>
+<h1>Triển khai trên VPS</h1>
+<p class="sub">Một máy chủ chạy sáu dịch vụ Docker. Người dùng chỉ vào được qua Caddy. Hai website mới chưa nằm trong bộ triển khai này.</p>
+<!--fig-->
+<div class="fig"><svg viewBox="0 0 1200 1116" role="img" aria-labelledby="d5-title d5-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d5-title">Triển khai Dezon Pro trên VPS</title>
+<desc id="d5-desc">Caddy nhận HTTPS rồi chuyển tới máy chủ Go hoặc MinIO; dữ liệu nằm trong ba volume và được sao lưu mỗi đêm; hai website mới còn thiếu cấu hình để đưa lên.</desc>
+<defs>
+<marker id="d5-m-mut" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#6B7280"/></marker>
+<marker id="d5-m-acc" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#13406E"/></marker>
+<marker id="d5-m-link" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2E6BC6"/></marker>
+<style>
+.d5-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d5-s{font:11px ui-monospace,Consolas,monospace;fill:#6B7280}
+.d5-l{font:10px ui-monospace,Consolas,monospace;letter-spacing:.06em;fill:#6B7280}
+.d5-g{font:500 11px 'Montserrat',sans-serif;fill:#6B7280}
+.d5-h{font:700 13px 'Montserrat',sans-serif;fill:#13406E}
+.d5-b{font:700 11px 'Montserrat',sans-serif;fill:#fff}
+</style>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+<rect x="24" y="120" width="1152" height="584" rx="10" fill="#13406E" fill-opacity=".03" stroke="#13406E" stroke-opacity=".45" stroke-dasharray="4,4"/>
+<text class="d5-l" x="40" y="144" text-anchor="start">VPS CLOUDFLY</text><rect x="40" y="160" width="1120" height="416" rx="10" fill="#FFFFFF" fill-opacity=".6" stroke="#E2E5EC" stroke-opacity="1"/>
+<text class="d5-l" x="56" y="184" text-anchor="start">DOCKER COMPOSE, MẠNG 172.30.0.0/24</text>
+<path d="M600 80V208" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d5-m-link)"/>
+<circle cx="580" cy="104" r="10" fill="#13406E"/><text x="580" y="108" text-anchor="middle" class="d5-b">1</text>
+<text class="d5-l" x="616" y="108" text-anchor="start">HTTPS 443 (80 TỰ CHUYỂN)</text><path d="M600 288V352" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d5-m-link)"/>
+<circle cx="580" cy="320" r="10" fill="#13406E"/><text x="580" y="324" text-anchor="middle" class="d5-b">2</text>
+<text class="d5-l" x="616" y="316" text-anchor="start">/API, /FILES, /EXPORT, /UPLOAD</text><text class="d5-l" x="616" y="332" text-anchor="start">VÀ FILE LẺ Ở GỐC</text><path d="M728 248H856Q864 248 864 256V352" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d5-m-link)"/>
+<circle cx="796" cy="228" r="10" fill="#13406E"/><text x="796" y="232" text-anchor="middle" class="d5-b">3</text>
+<text class="d5-l" x="796" y="268" text-anchor="middle">TỆP CHAT, QUA</text><text class="d5-l" x="796" y="284" text-anchor="middle">S3_DOMAIN</text><path d="M472 384H320" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<circle cx="396" cy="364" r="10" fill="#13406E"/><text x="396" y="368" text-anchor="middle" class="d5-b">4</text>
+<text class="d5-l" x="396" y="404" text-anchor="middle">DB:5432</text><path d="M728 384H832" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<circle cx="780" cy="364" r="10" fill="#13406E"/><text x="780" y="368" text-anchor="middle" class="d5-b">5</text>
+<text class="d5-l" x="780" y="404" text-anchor="middle">MINIO:9000</text><path d="M192 288V352" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<path d="M1032 288V352" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<text class="d5-l" x="204" y="324" text-anchor="start">CẬP NHẬT BẢNG</text><text class="d5-l" x="1044" y="324" text-anchor="start">TẠO BUCKET</text><path d="M144 416V488" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<path d="M600 416V488" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<path d="M912 416V488" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d5-m-mut)"/>
+<path d="M280 416V624" fill="none" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-mut)"/>
+<path d="M600 552V624" fill="none" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-mut)"/>
+<path d="M1104 416V624" fill="none" stroke="#6B7280" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-mut)"/>
+<circle cx="260" cy="600" r="10" fill="#13406E"/><text x="260" y="604" text-anchor="middle" class="d5-b">6</text>
+<text class="d5-l" x="292" y="604" text-anchor="start">PG_DUMP</text><circle cx="580" cy="600" r="10" fill="#13406E"/><text x="580" y="604" text-anchor="middle" class="d5-b">6</text>
+<text class="d5-l" x="612" y="604" text-anchor="start">TAR.GZ</text><circle cx="1084" cy="600" r="10" fill="#13406E"/><text x="1084" y="604" text-anchor="middle" class="d5-b">6</text>
+<text class="d5-l" x="1060" y="604" text-anchor="end">MC MIRROR</text><rect x="472" y="24" width="256" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="472" y="24" width="256" height="56" rx="8" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d5-n" x="600" y="49" text-anchor="middle">Trình duyệt</text><text class="d5-s" x="600" y="67" text-anchor="middle">pro.dezon.vn và S3_DOMAIN</text>
+<rect x="64" y="208" width="256" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="208" width="256" height="80" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="192" y="237" text-anchor="middle">migrate</text><text class="d5-s" x="192" y="255" text-anchor="middle">chạy một lần rồi thoát</text><text class="d5-s" x="192" y="271" text-anchor="middle">xong thì api mới chạy</text>
+<rect x="472" y="208" width="256" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="472" y="208" width="256" height="80" rx="8" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d5-n" x="600" y="237" text-anchor="middle">web: Caddy + app React</text><text class="d5-s" x="600" y="255" text-anchor="middle">cổng 80, 443</text><text class="d5-s" x="600" y="271" text-anchor="middle">còn lại: app React trong /srv</text>
+<rect x="904" y="208" width="232" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="904" y="208" width="232" height="80" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="1020" y="237" text-anchor="middle">minio-init</text><text class="d5-s" x="1020" y="255" text-anchor="middle">chạy một lần rồi thoát</text><text class="d5-s" x="1020" y="271" text-anchor="middle">xong thì api mới chạy</text>
+<rect x="64" y="352" width="256" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="352" width="256" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-n" x="192" y="381" text-anchor="middle">db: PostgreSQL 17</text><text class="d5-s" x="192" y="399" text-anchor="middle">chỉ mở 127.0.0.1:5432</text>
+<rect x="472" y="352" width="256" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="472" y="352" width="256" height="64" rx="8" fill="#13406E" fill-opacity=".10" stroke="#13406E" stroke-width="1.5"/><text class="d5-n" x="600" y="381" text-anchor="middle">api: máy chủ Go</text><text class="d5-s" x="600" y="399" text-anchor="middle">cổng 3000, không mở ra ngoài</text>
+<rect x="832" y="352" width="304" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="832" y="352" width="304" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-n" x="984" y="381" text-anchor="middle">minio: tệp chat</text><text class="d5-s" x="984" y="399" text-anchor="middle">cổng 9000, console 127.0.0.1:9001</text>
+<rect x="64" y="488" width="160" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="488" width="160" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-n" x="144" y="517" text-anchor="middle">pgdata</text><text class="d5-s" x="144" y="535" text-anchor="middle">volume</text>
+<rect x="496" y="488" width="208" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="496" y="488" width="208" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-n" x="600" y="517" text-anchor="middle">uploads</text><text class="d5-s" x="600" y="535" text-anchor="middle">volume, /app/uploads</text>
+<rect x="832" y="488" width="160" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="832" y="488" width="160" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-n" x="912" y="517" text-anchor="middle">minio_data</text><text class="d5-s" x="912" y="535" text-anchor="middle">volume</text>
+<rect x="64" y="624" width="1072" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="624" width="1072" height="56" rx="8" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d5-n" x="600" y="649" text-anchor="middle">Sao lưu 02:30 mỗi ngày</text><text class="d5-s" x="600" y="667" text-anchor="middle">cron của máy chủ, lưu ở /opt/qspro-backups trên cùng VPS</text>
+<rect x="24" y="736" width="1152" height="316" rx="10" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/>
+<text class="d5-l" x="40" y="760" text-anchor="start">CHƯA CÓ TRONG INFRA/</text><text class="d5-l" x="704" y="760" text-anchor="start">CÒN THIẾU</text><path d="M320 808H704" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-link)"/>
+<path d="M320 868H704" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-link)"/>
+<path d="M320 920H704" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-link)"/>
+<path d="M320 960H704" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-link)"/>
+<path d="M320 1012H704" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d5-m-link)"/>
+<text class="d5-l" x="344" y="798" text-anchor="start">ĐỂ GỌI API TỪ TÊN MIỀN KHÁC</text><text class="d5-l" x="344" y="858" text-anchor="start">ĐỂ MỞ TỪ MENU DEZON PRO</text><text class="d5-l" x="344" y="944" text-anchor="start">CẢ HAI ĐỀU CẦN</text><text class="d5-l" x="344" y="1002" text-anchor="start">ĐỂ GỌI API CÙNG TÊN MIỀN</text><rect x="64" y="784" width="256" height="152" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="784" width="256" height="152" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="192" y="857" text-anchor="middle">Báo giá NCC</text><text class="d5-s" x="192" y="875" text-anchor="middle">baogia/ · dev :5174</text>
+<rect x="64" y="948" width="256" height="88" rx="8" fill="#F3F4F7"/><rect data-node x="64" y="948" width="256" height="88" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="192" y="989" text-anchor="middle">Website Dezon</text><text class="d5-s" x="192" y="1007" text-anchor="middle">quangba/ · dev :5175</text>
+<rect x="704" y="784" width="432" height="48" rx="8" fill="#F3F4F7"/><rect data-node x="704" y="784" width="432" height="48" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="920" y="805" text-anchor="middle">CORS_ORIGINS</text><text class="d5-s" x="920" y="823" text-anchor="middle">compose chưa truyền biến này vào api</text>
+<rect x="704" y="844" width="432" height="48" rx="8" fill="#F3F4F7"/><rect data-node x="704" y="844" width="432" height="48" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="920" y="865" text-anchor="middle">VITE_BAOGIA_URL</text><text class="d5-s" x="920" y="883" text-anchor="middle">chưa truyền vào bước build của web</text>
+<rect x="704" y="904" width="432" height="72" rx="8" fill="#F3F4F7"/><rect data-node x="704" y="904" width="432" height="72" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="920" y="937" text-anchor="middle">Dockerfile, dịch vụ, tên miền</text><text class="d5-s" x="920" y="955" text-anchor="middle">infra/ chưa có gì để build và phục vụ hai website</text>
+<rect x="704" y="988" width="432" height="48" rx="8" fill="#F3F4F7"/><rect data-node x="704" y="988" width="432" height="48" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-n" x="920" y="1009" text-anchor="middle">Cổng chuyển tiếp /api</text><text class="d5-s" x="920" y="1027" text-anchor="middle">Vite proxy chỉ có khi dev, Caddy chưa có mục này</text>
+<line x1="24" y1="1072" x2="1176" y2="1072" stroke="#E2E5EC"/><text class="d5-l" x="24" y="1096" text-anchor="start">CHÚ GIẢI</text><rect x="116" y="1084" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="116" y="1084" width="24" height="16" rx="4" fill="#13406E" fill-opacity=".10" stroke="#13406E" stroke-width="1.5"/><text class="d5-g" x="150" y="1096" text-anchor="start">Trọng tâm</text><rect x="232" y="1084" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="232" y="1084" width="24" height="16" rx="4" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d5-g" x="266" y="1096" text-anchor="start">Đang chạy</text><rect x="352" y="1084" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="352" y="1084" width="24" height="16" rx="4" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d5-g" x="386" y="1096" text-anchor="start">Nơi lưu</text><rect x="460" y="1084" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="460" y="1084" width="24" height="16" rx="4" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d5-g" x="494" y="1096" text-anchor="start">Người dùng</text><rect x="584" y="1084" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="584" y="1084" width="24" height="16" rx="4" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d5-g" x="618" y="1096" text-anchor="start">Chạy một lần, còn thiếu</text><path d="M788 1092H814" fill="none" stroke="#2E6BC6" stroke-width="1.4" marker-end="url(#d5-m-link)"/><text class="d5-g" x="822" y="1096" text-anchor="start">Từ trình duyệt</text><path d="M924 1092H950" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d5-m-mut)"/><text class="d5-g" x="958" y="1096" text-anchor="start">Nội bộ</text><path d="M1020 1092H1046" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d5-m-mut)"/><text class="d5-g" x="1054" y="1096" text-anchor="start">Sao lưu</text>
+</svg></div>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Luồng chạy</h3>
+<ol>
+<li>Người dùng vào <code>https://pro.dezon.vn</code>. Caddy tự xin và gia hạn chứng chỉ HTTPS.</li>
+<li>Đường dẫn của máy chủ (<code>/api/*</code>, <code>/files/*</code>, <code>/export/*</code>, <code>/upload/*</code>, <code>/media</code>, <code>/healthz</code>, file lẻ ở gốc) chuyển tới <code>api:3000</code>. Đường dẫn khác trả app React, web phục vụ ngay tại chỗ.</li>
+<li>Tệp chat vào bằng tên miền riêng <code>S3_DOMAIN</code>, chuyển thẳng tới <code>minio:9000</code>, không qua Go.</li>
+<li>Go đọc ghi database trong mạng nội bộ. Ảnh và tài liệu ghi vào volume <code>uploads</code>.</li>
+<li>Go ký đường dẫn và kiểm tệp chat với MinIO.</li>
+<li>02:30 mỗi ngày cron sao lưu database, kho file (trừ <code>dezonvn/</code>) và tệp chat. <code>deploy.sh</code> cũng sao lưu database trước khi chạy migration.</li>
+</ol>
+<h3>Sáu dịch vụ</h3>
+<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Làm gì</th><th>Cổng mở trên VPS</th><th>Lưu ở volume</th></tr></thead><tbody>
+<tr><td><code>web</code></td><td>Caddy + app React đã build</td><td>80, 443 (Internet)</td><td><code>caddy_data</code>, <code>caddy_config</code></td></tr>
+<tr><td><code>api</code></td><td>Máy chủ Go</td><td>Không mở</td><td><code>uploads</code></td></tr>
+<tr><td><code>db</code></td><td>PostgreSQL 17</td><td><code>127.0.0.1:5432</code>, vào bằng SSH tunnel</td><td><code>pgdata</code></td></tr>
+<tr><td><code>minio</code></td><td>Kho tệp chat</td><td><code>127.0.0.1:9001</code>, trang quản trị</td><td><code>minio_data</code></td></tr>
+<tr><td><code>migrate</code></td><td>Chạy migration chưa áp dụng rồi thoát</td><td>Không mở</td><td>Không</td></tr>
+<tr><td><code>minio-init</code></td><td>Tạo bucket, tài khoản ứng dụng, luật xoá tệp tạm sau 1 ngày</td><td>Không mở</td><td>Không</td></tr>
+</tbody></table></div>
+<h3>Còn thiếu để đưa 2 website lên</h3>
+<ul>
+<li>Cả hai: chưa có Dockerfile, dịch vụ trong <code>infra/deploy/docker-compose.yml</code> và tên miền trong <code>infra/deploy/Caddyfile</code>.</li>
+<li>Báo giá NCC: <code>docker-compose.yml</code> chưa truyền <code>CORS_ORIGINS</code> vào <code>api</code>. Chạy ở tên miền khác thì trình duyệt chặn mọi lời gọi API.</li>
+<li>Báo giá NCC: <code>infra/docker/frontend.Dockerfile</code> chỉ nhận <code>VITE_API_URL</code>. Thiếu <code>VITE_BAOGIA_URL</code> nên link <code>/bao-gia</code> của Dezon Pro báo "Chưa cấu hình địa chỉ trang Báo giá".</li>
+<li>Website Dezon: cần một mục Caddy chuyển tiếp các đường dẫn máy chủ tới <code>api:3000</code>, giống Vite proxy khi dev. Hoặc đặt <code>VITE_API_URL</code> và khai <code>CORS_ORIGINS</code>.</li>
+</ul>
+<h3>Lưu ý</h3>
+<ul>
+<li>Bản sao lưu nằm trên cùng VPS. Script chưa chép ra nơi khác, nên hỏng cả máy là mất cả bản sao lưu.</li>
+<li>Mặc định giữ database 14 ngày, kho file 7 ngày. Tệp chat chép dồn vào một thư mục, không có bản theo ngày.</li>
+</ul>
+<p style="margin:12px 0 0;color:#6B7280">Đã lược khỏi hình: volume của Caddy và các kết nối từ Go ra hệ thống ngoài (xem D1). Hình vẽ theo file trong <code>infra/</code>, chưa đối chiếu với máy chủ đang chạy.</p>
 </div>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
+</main>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../../../components/ui/Icon'
 import { useMoreOnScroll } from '../common/useMoreOnScroll'
 import { useDaiAnh } from './useDaiAnh'
@@ -114,8 +114,10 @@ export function SupplierTable({ items, kv, gia }) {
 }
 
 /* Danh sách dài: vẽ dần khi kéo gần tới cuối. children(phần đang vẽ) */
-export function SupplierMore({ items, vis, children }) {
-  const [n, setN] = useState(BUOC)
+/* nho: ref {khoa, n} của trang, mở chi tiết rồi quay lại thì vẽ đủ số thẻ cũ để về đúng chỗ đang xem */
+export function SupplierMore({ items, vis, nho, khoa, children }) {
+  const [n, setN] = useState(() => (nho.current.khoa === khoa ? nho.current.n : BUOC))
+  useEffect(() => { nho.current = { khoa, n } }, [nho, khoa, n])
   const moc = useRef(null)
   useMoreOnScroll(moc, () => setN(x => x + BUOC), [n, items.length, vis])
   return <>{children(items.slice(0, n))}{n < items.length && <div ref={moc} className="wb-ncc-moc" />}</>

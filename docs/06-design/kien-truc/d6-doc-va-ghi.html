@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đường đi của một lần đọc và một lần ghi - Kiến trúc Dezon Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Kiến trúc Dezon Pro · D6</p>
+<h1>Đường đi của một lần đọc và một lần ghi</h1>
+<p class="sub">Ví dụ thật ở tab Bóc tách của QS. Làn là nơi xử lý, số là thứ tự các bước.</p>
+<!--fig-->
+<div class="fig"><svg viewBox="0 0 1200 972" role="img" aria-labelledby="d6-title d6-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d6-title">Đường đi của một lần đọc và một lần ghi</title>
+<desc id="d6-desc">Hai luồng qua năm làn: đọc dòng bóc tách của một dự án và sửa một dòng, từ trình duyệt qua middleware, module takeoff, tầng database tới PostgreSQL rồi quay về.</desc>
+<defs><style>
+.d6-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d6-s{font:11px ui-monospace,Consolas,monospace;fill:#4B5563}
+.d6-t{font:10px ui-monospace,Consolas,monospace;fill:#6B7280;letter-spacing:.06em}
+.d6-c{font:500 12px 'Montserrat',sans-serif;fill:#4B5563}
+.d6-b{font:700 10px 'Montserrat',sans-serif;fill:#fff}
+.d6-w,.d6-wa,.d6-wd{fill:none;stroke:#6B7280;stroke-width:1.2}
+.d6-wa{stroke:#13406E;stroke-width:1.6}
+.d6-wd{stroke-dasharray:5,4}
+</style>
+<marker id="d6-arw" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
+<marker id="d6-arw-acc" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+<rect x="32" y="80" width="1136" height="320" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="264" y1="120" x2="264" y2="392" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="488" y1="120" x2="488" y2="392" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="712" y1="120" x2="712" y2="392" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="936" y1="120" x2="936" y2="392" stroke="#D5DAE3" stroke-dasharray="2,4"/><text x="56" y="105" class="d6-n" style="fill:#13406E">ĐỌC</text><text x="104" y="105" class="d6-c">Mở Bóc tách của một dự án: GET /api/v1/projects/:id/lines</text>
+<rect x="32" y="416" width="1136" height="496" rx="8" fill="#FAFBFD" stroke="#E2E5EC"/><line x1="264" y1="456" x2="264" y2="904" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="488" y1="456" x2="488" y2="904" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="712" y1="456" x2="712" y2="904" stroke="#D5DAE3" stroke-dasharray="2,4"/><line x1="936" y1="456" x2="936" y2="904" stroke="#D5DAE3" stroke-dasharray="2,4"/><text x="56" y="441" class="d6-n" style="fill:#13406E">GHI</text><text x="104" y="441" class="d6-c">Sửa một dòng: PATCH /api/v1/lines/:id</text>
+<rect x="284" y="144" width="856" height="56" rx="6" fill="#F0F2F6"/><text x="300" y="167" class="d6-c" text-anchor="start">Vẽ tạm bản lưu trong trình duyệt để thấy bảng ngay, rồi vẫn tải bản mới. Lúc này lệnh ghi bị khoá.</text><text x="300" y="185" class="d6-c" text-anchor="start">Đổi sang dự án khác khi trang đang mở thì không có bước 1, đi thẳng từ bước 2.</text>
+<path d="M152 116 V144" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="172" cy="130" r="9" fill="#13406E"/><text x="172" y="134" class="d6-b" text-anchor="middle">1</text>
+<path d="M152 200 V232" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="172" cy="216" r="9" fill="#13406E"/><text x="172" y="220" class="d6-b" text-anchor="middle">2</text>
+<path d="M244 260 H284" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="264" cy="244" r="9" fill="#13406E"/><text x="264" y="248" class="d6-b" text-anchor="middle">3</text>
+<path d="M468 260 H508" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="488" cy="244" r="9" fill="#13406E"/><text x="488" y="248" class="d6-b" text-anchor="middle">4</text>
+<path d="M692 260 H732" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="712" cy="244" r="9" fill="#13406E"/><text x="712" y="248" class="d6-b" text-anchor="middle">5</text>
+<path d="M916 260 H956" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="936" cy="244" r="9" fill="#13406E"/><text x="936" y="248" class="d6-b" text-anchor="middle">6</text>
+<path d="M1048 288 V352 Q1048 360 1040 360 H692" class="d6-wd" marker-end="url(#d6-arw)"/>
+<circle cx="738" cy="344" r="9" fill="#13406E"/><text x="738" y="348" class="d6-b" text-anchor="middle">7</text>
+<text x="754" y="348" class="d6-t" text-anchor="start">DÒNG, TÊN CỘT TIẾNG VIỆT</text><path d="M508 360 H244" class="d6-wd" marker-end="url(#d6-arw)"/>
+<circle cx="290" cy="344" r="9" fill="#13406E"/><text x="290" y="348" class="d6-b" text-anchor="middle">8</text>
+<text x="306" y="348" class="d6-t" text-anchor="start">TRẢ KẾT QUẢ</text><rect data-node x="60" y="144" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="168" class="d6-n" text-anchor="middle">Vẽ bản đệm</text><text x="152" y="186" class="d6-s" text-anchor="middle">IndexedDB, lúc mở trang</text>
+<rect data-node x="60" y="232" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="256" class="d6-n" text-anchor="middle">Xin dòng</text><text x="152" y="274" class="d6-s" text-anchor="middle">getLines</text>
+<rect data-node x="284" y="232" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="376" y="256" class="d6-n" text-anchor="middle">Kiểm phiên</text><text x="376" y="274" class="d6-s" text-anchor="middle">nhớ trong RAM 30 giây</text>
+<rect data-node x="508" y="232" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="600" y="256" class="d6-n" text-anchor="middle">Đọc dòng</text><text x="600" y="274" class="d6-s" text-anchor="middle">không kiểm quyền tab</text>
+<rect data-node x="732" y="232" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="824" y="256" class="d6-n" text-anchor="middle">Dịch tên, lọc</text><text x="824" y="274" class="d6-s" text-anchor="middle">chỉ dòng của công ty</text>
+<rect data-node x="956" y="232" width="184" height="56" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="1048" y="256" class="d6-n" text-anchor="middle">SELECT</text><text x="1048" y="274" class="d6-s" text-anchor="middle">quotation_lines</text>
+<rect data-node x="508" y="332" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="600" y="356" class="d6-n" text-anchor="middle">Ẩn số theo quyền</text><text x="600" y="374" class="d6-s" text-anchor="middle">giá vốn, giá NCC về 0</text>
+<rect data-node x="60" y="332" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="356" class="d6-n" text-anchor="middle">Vẽ bảng mới</text><text x="152" y="374" class="d6-s" text-anchor="middle">thay bản đệm</text>
+<rect x="284" y="480" width="856" height="56" rx="6" fill="#F0F2F6"/><text x="300" y="503" class="d6-c" text-anchor="start">Người dùng thấy số mới ngay, chưa chờ máy chủ. Số này chỉ để hiện tạm.</text><text x="300" y="521" class="d6-c" text-anchor="start">Giao diện chặn trước nếu tài khoản không được sửa, nhưng máy chủ mới là nơi quyết định.</text>
+<path d="M152 452 V480" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="172" cy="466" r="9" fill="#13406E"/><text x="172" y="470" class="d6-b" text-anchor="middle">1</text>
+<path d="M152 536 V568" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="172" cy="552" r="9" fill="#13406E"/><text x="172" y="556" class="d6-b" text-anchor="middle">2</text>
+<path d="M244 596 H284" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="264" cy="580" r="9" fill="#13406E"/><text x="264" y="584" class="d6-b" text-anchor="middle">3</text>
+<path d="M468 596 H508" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="488" cy="580" r="9" fill="#13406E"/><text x="488" y="584" class="d6-b" text-anchor="middle">4</text>
+<path d="M692 596 H732" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="712" cy="580" r="9" fill="#13406E"/><text x="712" y="584" class="d6-b" text-anchor="middle">5</text>
+<path d="M916 596 H956" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="936" cy="580" r="9" fill="#13406E"/><text x="936" y="584" class="d6-b" text-anchor="middle">6</text>
+<path d="M1048 624 V688 Q1048 696 1040 696 H692" class="d6-wd" marker-end="url(#d6-arw)"/>
+<circle cx="738" cy="680" r="9" fill="#13406E"/><text x="738" y="684" class="d6-b" text-anchor="middle">7</text>
+<text x="754" y="684" class="d6-t" text-anchor="start">DÒNG ĐANG LƯU</text><path d="M600 724 V768 Q600 776 608 776 H732" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="664" cy="760" r="9" fill="#13406E"/><text x="664" y="764" class="d6-b" text-anchor="middle">8</text>
+<path d="M916 776 H956" class="d6-w" marker-end="url(#d6-arw)"/>
+<circle cx="936" cy="760" r="9" fill="#13406E"/><text x="936" y="764" class="d6-b" text-anchor="middle">9</text>
+<path d="M1048 804 V868 Q1048 876 1040 876 H692" class="d6-wd" marker-end="url(#d6-arw)"/>
+<circle cx="738" cy="860" r="9" fill="#13406E"/><text x="738" y="864" class="d6-b" text-anchor="middle">10</text>
+<text x="754" y="864" class="d6-t" text-anchor="start">DÒNG VỪA LƯU</text><path d="M508 876 H244" class="d6-wd" marker-end="url(#d6-arw)"/>
+<circle cx="290" cy="860" r="9" fill="#13406E"/><text x="290" y="864" class="d6-b" text-anchor="middle">11</text>
+<text x="306" y="864" class="d6-t" text-anchor="start">DÒNG ĐÃ TÍNH LẠI</text><rect x="60" y="668" width="428" height="88" rx="6" fill="#F0F2F6"/><text x="76" y="698" class="d6-c" text-anchor="start">Máy chủ tự tính lại đơn giá, thành tiền, lợi nhuận.</text><text x="76" y="716" class="d6-c" text-anchor="start">Số được lưu là số của máy chủ.</text><text x="76" y="734" class="d6-c" text-anchor="start">Hai công thức (Go và JavaScript) phải khớp nhau.</text>
+<rect data-node x="60" y="480" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="504" class="d6-n" text-anchor="middle">Vẽ ngay số mới</text><text x="152" y="522" class="d6-s" text-anchor="middle">recalcLine_</text>
+<rect data-node x="60" y="568" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="592" class="d6-n" text-anchor="middle">Gửi phần vừa sửa</text><text x="152" y="610" class="d6-s" text-anchor="middle">updateLine</text>
+<rect data-node x="284" y="568" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="376" y="592" class="d6-n" text-anchor="middle">Kiểm phiên</text><text x="376" y="610" class="d6-s" text-anchor="middle">giống lúc đọc</text>
+<rect data-node x="508" y="568" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="600" y="592" class="d6-n" text-anchor="middle">Kiểm quyền sửa</text><text x="600" y="610" class="d6-s" text-anchor="middle">thiếu quyền: trả 403</text>
+<rect data-node x="732" y="568" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="824" y="592" class="d6-n" text-anchor="middle">Dịch tên, lọc</text><text x="824" y="610" class="d6-s" text-anchor="middle">tìm dòng theo id</text>
+<rect data-node x="956" y="568" width="184" height="56" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="1048" y="592" class="d6-n" text-anchor="middle">SELECT</text><text x="1048" y="610" class="d6-s" text-anchor="middle">lấy dòng đang lưu</text>
+<rect data-node x="508" y="668" width="184" height="56" rx="6" fill="#E7ECF1" stroke="#13406E"/><text x="600" y="692" class="d6-n" text-anchor="middle">Tính lại giá</text><text x="600" y="710" class="d6-s" text-anchor="middle">calc</text>
+<rect data-node x="732" y="748" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="824" y="772" class="d6-n" text-anchor="middle">Dịch tên, lọc</text><text x="824" y="790" class="d6-s" text-anchor="middle">chỉ dòng của công ty</text>
+<rect data-node x="956" y="748" width="184" height="56" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="1048" y="772" class="d6-n" text-anchor="middle">UPDATE</text><text x="1048" y="790" class="d6-s" text-anchor="middle">trả luôn dòng đã sửa</text>
+<rect data-node x="508" y="848" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="600" y="872" class="d6-n" text-anchor="middle">Ẩn số theo quyền</text><text x="600" y="890" class="d6-s" text-anchor="middle">giống lúc đọc</text>
+<rect data-node x="60" y="848" width="184" height="56" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="152" y="872" class="d6-n" text-anchor="middle">Thay bằng dòng thật</text><text x="152" y="890" class="d6-s" text-anchor="middle">dòng máy chủ trả về</text>
+<rect data-node x="60" y="24" width="184" height="40" rx="6" fill="#E6E8EC" stroke="#98A0B3"/><text x="152" y="49" class="d6-n" text-anchor="middle">Trình duyệt</text>
+<rect data-node x="284" y="24" width="184" height="40" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="376" y="49" class="d6-n" text-anchor="middle">Middleware</text>
+<rect data-node x="508" y="24" width="184" height="40" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="600" y="49" class="d6-n" text-anchor="middle">Module takeoff</text>
+<rect data-node x="732" y="24" width="184" height="40" rx="6" fill="#FFFFFF" stroke="#161A22"/><text x="824" y="49" class="d6-n" text-anchor="middle">Tầng database</text>
+<rect data-node x="956" y="24" width="184" height="40" rx="6" fill="#EBECEF" stroke="#6B7280"/><text x="1048" y="49" class="d6-n" text-anchor="middle">PostgreSQL</text>
+<line x1="32" y1="936" x2="1168" y2="936" stroke="#E2E5EC"/><text x="32" y="957" class="d6-t" text-anchor="start">CHÚ GIẢI</text><path d="M120 953 H148" class="d6-w" marker-end="url(#d6-arw)"/><text x="156" y="957" class="d6-s" text-anchor="start">gọi đi</text><path d="M232 953 H260" class="d6-wd" marker-end="url(#d6-arw)"/><text x="268" y="957" class="d6-s" text-anchor="start">trả về</text><circle cx="356" cy="953" r="9" fill="#13406E"/><text x="356" y="957" class="d6-b" text-anchor="middle">1</text><text x="372" y="957" class="d6-s" text-anchor="start">số bước, xem bảng dưới</text><rect x="548" y="945" width="28" height="16" rx="4" fill="#E7ECF1" stroke="#13406E"/><text x="584" y="957" class="d6-s" text-anchor="start">bước trọng tâm</text><rect x="708" y="945" width="28" height="16" rx="4" fill="#EBECEF" stroke="#6B7280"/><text x="744" y="957" class="d6-s" text-anchor="start">kho dữ liệu</text>
+</svg></div>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Luồng ĐỌC: mở Bóc tách của một dự án</h3>
+<div class="tw"><table><thead><tr><th>Bước</th><th>Việc xảy ra</th><th>Hàm</th><th>Vị trí</th></tr></thead><tbody>
+<tr><td>1</td><td>Lúc mở trang, lấy bản lưu trong IndexedDB ra vẽ trước. Bản lưu giữ tối đa 7 ngày, xoá khi đăng xuất. Trong lúc chờ bản mới, mọi lệnh ghi dữ liệu QS bị khoá.</td><td><code>boot, cacheGet, setWriteLock</code></td><td><code>frontend/src/pages/QS/state/store.js:476</code>, <code>frontend/src/pages/QS/state/bootCache.js:62</code></td></tr>
+<tr><td>2</td><td>Gửi yêu cầu lấy dòng. Khi người dùng chọn dự án khác, chỉ lần bấm cuối được áp dụng.</td><td><code>boot, selectProject, getLines</code></td><td><code>frontend/src/pages/QS/state/store.js:495</code> (lúc mở trang), <code>frontend/src/pages/QS/state/store.js:623</code> (đổi dự án), <code>frontend/src/pages/QS/api/qsApi.js:81</code></td></tr>
+<tr><td>3</td><td>Kiểm token và phiên. Kết quả nhớ trong RAM 30 giây; quá hạn mới đọc lại tài khoản, công ty và phiên trong PostgreSQL. Sau đó gắn công ty vào request.</td><td><code>ActorOf, SessionActor, Tenant</code></td><td><code>backend/internal/middleware/auth.go:75</code>, <code>backend/internal/modules/auth/service_session.go:164</code>, <code>backend/internal/middleware/tenant.go:47</code></td></tr>
+<tr><td>4</td><td><code>RequireLogin</code> chặn người chưa đăng nhập. Không kiểm quyền theo tab, đây là chủ ý. Nếu là dự án Dezon được chia sẻ thì đọc theo đường riêng (không vẽ).</td><td><code>GetLinesFor, GetLines</code></td><td><code>backend/internal/modules/takeoff/handler.go:66</code>, <code>backend/internal/modules/takeoff/item_scope.go:114</code>, <code>backend/internal/modules/takeoff/access_gate.go:19</code></td></tr>
+<tr><td>5</td><td>Đổi <code>db_bao_gia</code> thành <code>quotation_lines</code>, thêm điều kiện công ty. Bảng này không có cột công ty nên tra qua bảng <code>projects</code>.</td><td><code>Select, table, withScope, virt</code></td><td><code>backend/internal/platform/database/postgres.go:448</code>, <code>backend/internal/platform/database/catalog.go:90</code></td></tr>
+<tr><td>6</td><td>Chạy một câu SELECT, xếp theo thứ tự dòng.</td><td><code>ListLines, run</code></td><td><code>backend/internal/modules/takeoff/postgres.go:18</code>, <code>backend/internal/platform/database/postgres.go:362</code></td></tr>
+<tr><td>7</td><td>Đổi sang tên trường của giao diện, rồi ẩn số theo quyền. Số bị ẩn trả về là 0. Nếu đọc quyền bị lỗi thì trả lỗi, không trả số 0.</td><td><code>lineToObj, VisibleLines, stripLine</code></td><td><code>backend/internal/modules/takeoff/service.go:91</code>, <code>backend/internal/modules/takeoff/item_scope.go:82</code></td></tr>
+<tr><td>8</td><td>Trả <code>{"ok":true,"result":[...]}</code>. Dữ liệu không đổi so với lần trước thì máy chủ chỉ báo "không đổi" (mã 304), không gửi lại. Giao diện thay bản đệm bằng dữ liệu mới và mở khoá ghi.</td><td><code>response.Result, setState</code></td><td><code>backend/internal/shared/response/response.go:111</code>, <code>frontend/src/pages/QS/state/store.js:527</code> (lúc mở trang), <code>frontend/src/pages/QS/state/store.js:633</code> (đổi dự án)</td></tr>
+</tbody></table></div>
+<h3>Luồng GHI: sửa một dòng</h3>
+<div class="tw"><table><thead><tr><th>Bước</th><th>Việc xảy ra</th><th>Hàm</th><th>Vị trí</th></tr></thead><tbody>
+<tr><td>1</td><td>Kiểm quyền ở giao diện, tính lại dòng và vẽ ngay.</td><td><code>updateLine, recalcLine_</code></td><td><code>frontend/src/pages/QS/state/qsGuard.js:74</code>, <code>frontend/src/pages/QS/state/store.js:753</code>, <code>frontend/src/pages/QS/lib/calc.js:30</code></td></tr>
+<tr><td>2</td><td>Gửi PATCH, chỉ kèm các trường vừa sửa.</td><td><code>api.updateLine</code></td><td><code>frontend/src/pages/QS/api/qsApi.js:84</code></td></tr>
+<tr><td>3</td><td>Kiểm phiên và gắn công ty, giống bước 3 của luồng đọc.</td><td><code>ActorOf, Tenant</code></td><td><code>backend/internal/middleware/auth.go:75</code></td></tr>
+<tr><td>4</td><td>Kiểm quyền sửa: cần quyền ở ít nhất một trong 5 tab QS có dòng bóc tách. Sau đó bỏ trường đang bị ẩn và từ chối trường không được sửa.</td><td><code>accMW, accGate, UpdateLineFor</code></td><td><code>backend/internal/modules/takeoff/access_gate.go:35</code>, <code>backend/internal/modules/takeoff/item_scope.go:204</code></td></tr>
+<tr><td>5, 6</td><td>Tìm dòng đang lưu, vẫn qua dịch tên và lọc công ty. Không thấy dòng thì trả <code>null</code>.</td><td><code>UpdateLine, FindLine</code></td><td><code>backend/internal/modules/takeoff/service.go:232</code>, <code>backend/internal/modules/takeoff/postgres.go:40</code></td></tr>
+<tr><td>7</td><td>Tính lại giá đại lý, đơn giá, thành tiền, lợi nhuận, markup, margin.</td><td><code>calc</code></td><td><code>backend/internal/modules/takeoff/service.go:129</code></td></tr>
+<tr><td>8</td><td>Đổi tên cột sang tiếng Anh, thêm điều kiện công ty. Câu sửa không có điều kiện lọc bị từ chối.</td><td><code>Update, toEn, withScope</code></td><td><code>backend/internal/platform/database/postgres.go:596</code>, <code>backend/internal/platform/database/filter.go:286</code></td></tr>
+<tr><td>9</td><td>Chạy một câu UPDATE, trả luôn dòng sau khi sửa.</td><td><code>run</code></td><td><code>backend/internal/platform/database/postgres.go:362</code></td></tr>
+<tr><td>10</td><td>Ẩn số theo quyền trên dòng vừa lưu.</td><td><code>stripLine</code></td><td><code>backend/internal/modules/takeoff/item_scope.go:51</code></td></tr>
+<tr><td>11</td><td>Thay dòng đang vẽ bằng dòng của máy chủ, nếu đây là lần sửa mới nhất. Nhận <code>null</code> thì bỏ dòng khỏi bảng. Lỗi thì báo và tải lại các dòng.</td><td><code>updateLine, resyncLines</code></td><td><code>frontend/src/pages/QS/state/store.js:766</code>, <code>frontend/src/pages/QS/state/store.js:744</code></td></tr>
+</tbody></table></div>
+<h3>Cần biết</h3>
+<ul>
+<li>Sửa dòng hiện không ghi nhật ký, không gửi thông báo và không so phiên bản. Hai người sửa cùng một dòng cùng lúc thì lần lưu sau có thể đè lần trước.</li>
+<li>Không vẽ: dữ liệu dự án tải kèm (<code>GET /projects/:id/data</code>), <code>GET /bootstrap</code>, sửa nhiều dòng một lúc, dòng mới chưa có id thật.</li>
+</ul>
+</div>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
+</main>
+</body>
+</html>

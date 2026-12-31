@@ -1,6 +1,6 @@
 // Kiểm khuVuc.js (danh sách Đơn vị thiết kế): chuẩn hoá tên khu vực, khu vực của một hồ sơ, chip đếm theo khu vực.
 // Chạy: node baogia/scripts/check-ntk-khu-vuc.mjs
-import { ganKvCty_, kvChips_, kvNorm_, kvOf_, kvRows_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
+import { ganKvCty_, kvChips_, kvHang_, kvNorm_, kvOf_ } from '../src/dezon/pages/QS/components/designer/khuVuc.js'
 
 let loi = 0
 const eq = (ten, got, want) => {
@@ -43,15 +43,20 @@ eq('KTS: hồ sơ đã ghi khu vực thì không lấy của studio', ten(K.k3),
 eq('KTS: studio là thành viên đứng trước, hơn địa điểm dự án', ten(K.k4), ['Huế', 'Hà Nội'])
 eq('KTS: không studio, không địa điểm', ten(K.k5), [])
 
+// một hàng: chip rộng 90 + khe 10, "Tất cả" 90, nút mở rộng 90
 const cs = n => Array.from({ length: n }, (_, i) => ({ k: 'k' + i, ten: 'K' + i, n: 100 - i }))
-const sz = r => [r.r1.length, r.r2.length, r.more]
-eq('hàng: 18 chip vừa 2 hàng, không nút mở rộng', sz(kvRows_(cs(18), '', false)), [11, 7, 0])
-eq('hàng: 19 chip thì có nút mở rộng (ẩn 1)', sz(kvRows_(cs(19), '', false)), [11, 7, 1])
-eq('hàng: 5 chip một hàng', sz(kvRows_(cs(5), '', false)), [5, 0, 0])
-eq('hàng: 25 chip thu gọn 11 + 7 + nút (ẩn 7)', sz(kvRows_(cs(25), '', false)), [11, 7, 7])
-eq('hàng: 25 chip mở rộng hiện hết', sz(kvRows_(cs(25), '', true)), [11, 14, 0])
-eq('hàng: chip đang chọn bị ẩn thì vào ô cuối', kvRows_(cs(25), 'k22', false).r2.map(c => c.k), ['k11', 'k12', 'k13', 'k14', 'k15', 'k16', 'k22'])
-eq('hàng: chip đang chọn đã hiện thì giữ nguyên', kvRows_(cs(25), 'k3', false).r2.map(c => c.k), ['k11', 'k12', 'k13', 'k14', 'k15', 'k16', 'k17'])
+const d = (rong, doi = {}) => ({ rong, gap: 10, dau: 90, them: 90, o: { ...Object.fromEntries(cs(30).map(c => [c.k, 90])), ...doi } })
+const hang = (n, sel, x) => { const r = kvHang_(cs(n), sel, x); return [r.vis.map(c => c.k.slice(1)).join(' '), r.more] }
+eq('hàng: vừa khít thì hiện hết, không nút mở rộng', hang(5, '', d(590)), ['0 1 2 3 4', 0])
+eq('hàng: thiếu 1px thì chừa chỗ cho nút mở rộng', hang(5, '', d(589)), ['0 1 2', 2])
+eq('hàng: đang chọn mà không đủ chỗ thì báo hẹp', kvHang_(cs(5), 'k4', d(250)).hep, true)
+eq('hàng: đang chọn mà đủ chỗ thì không hẹp', kvHang_(cs(25), 'k9', d(790)).hep, false)
+eq('hàng: 25 chip', hang(25, '', d(790)), ['0 1 2 3 4 5', 19])
+eq('hàng: chip đang chọn bị ẩn thì đứng cuối', hang(25, 'k22', d(790)), ['0 1 2 3 4 22', 19])
+eq('hàng: chip đang chọn rất rộng thì bỏ bớt chip khác', hang(25, 'k22', d(790, { k22: 250 })), ['0 1 2 22', 21])
+eq('hàng: chip đang chọn đã hiện thì giữ nguyên', hang(25, 'k3', d(790)), ['0 1 2 3 4 5', 19])
+eq('hàng: màn rất hẹp vẫn còn nút mở rộng', hang(25, '', d(200)), ['', 25])
+eq('hàng: chưa đo', hang(25, '', null), ['', 25])
 
 if (loi) { console.log('\n' + loi + ' chỗ sai'); process.exit(1) }
 console.log('\nĐạt hết')

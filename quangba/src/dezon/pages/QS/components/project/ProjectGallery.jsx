@@ -13,6 +13,7 @@ import { useItemOff } from './itemAccess'
 import { qsCanOwn } from '../../state/qsAccess'
 import ProjectCreate from './ProjectCreate'
 import './gallery.css'
+import { useChoDanhSach } from '../common/useChoDanhSach'
 
 /* Trang "Dự án": tiêu đề + số tổng, ô tìm, dải Lưới / Bảng / Danh sách, hàng lọc, phân trang số.
    Bấm dự án = trang chi tiết (ProjectDetail), quay lại vẫn ở trang số và chỗ cuộn cũ. Class wb-pj- ở styles/web/project.css.
@@ -140,16 +141,14 @@ export default function ProjectGallery() {
   const [detail, setDetail] = useState('')
   const [detailLocate, setDetailLocate] = useState(null)
   const dp = detail ? (tatCa || []).find(x => x.maDA === detail) : null
-  const cuonCu = useRef(0)   // chỗ cuộn của danh sách trước khi mở chi tiết
-  const moThe = ma => { const sc = cuon_(); cuonCu.current = sc ? sc.scrollTop : 0; showDetail(ma) }
-  useLayoutEffect(() => { const sc = cuon_(); if (!detail && cuonCu.current && sc) { sc.scrollTop = cuonCu.current; cuonCu.current = 0 } }, [detail])
+  const nhoCho = useChoDanhSach(detail)
+  const moThe = ma => { nhoCho(); showDetail(ma) }
   const showDetail = ma => { setDetail(ma); const sc = cuon_(); if (sc) sc.scrollTop = 0 }
   // Trang khác (Nhà cung cấp > Dự án đang dùng) / Dezbot mở thẳng chi tiết 1 dự án: showTab('dsduan', { detail: maDA, locateFields?, pending?, seq? })
   const dsVis = visibleSeq('dsduan')
   useEffect(() => {
     const it = consumeIntent('dsduan')
     if (it && it.detail) {
-      cuonCu.current = 0
       showDetail(String(it.detail))
       if ((it.locateFields && it.locateFields.length) || it.pending) {
         setDetailLocate({ fields: it.locateFields || [], pending: !!it.pending, seq: it.seq || Date.now() })

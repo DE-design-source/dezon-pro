@@ -53,13 +53,17 @@ export function kvChips_(pool) {
   return Object.values(m).sort((a, b) => b.n - a.n || a.ten.localeCompare(b.ten, 'vi'))
 }
 
-/* Chia chip khu vực thành 2 hàng {r1, r2, more}: hàng trên 11 chip (sau "Tất cả khu vực"), hàng dưới 7 chip + nút mở rộng (more = số chip đang ẩn).
-   Không quá 18 chip hoặc đang mở rộng thì hiện hết. Thu gọn mà chip đang chọn bị ẩn thì đưa nó vào ô cuối hàng dưới */
-export const KV_R1 = 11, KV_R2 = 7
-export function kvRows_(chips, sel, mo) {
-  if (mo || chips.length <= KV_R1 + KV_R2) return { r1: chips.slice(0, KV_R1), r2: chips.slice(KV_R1), more: 0 }
-  const vis = chips.slice(0, KV_R1 + KV_R2)
+/* Chip khu vực vừa đúng một hàng khi thu gọn: {vis, more} (more = số chip đang ẩn sau nút "+N khu vực").
+   d = bề rộng đo được {rong: cả hàng, gap, dau: chip "Tất cả khu vực", them: nút mở rộng, o: {khoá: chip}}; null = chưa đo.
+   Chip đang chọn mà bị ẩn thì đứng cuối hàng; màn hẹp không đủ chỗ cho cả chip đó thì hep = true (CSS cắt tên bằng dấu ba chấm) */
+export function kvHang_(chips, sel, d) {
+  if (!d) return { vis: [], more: chips.length }
+  const w = c => d.gap + (d.o[c.k] || 0)
+  if (d.dau + chips.reduce((t, c) => t + w(c), 0) <= d.rong + .5) return { vis: chips, more: 0 }
+  const lay = cho => { let n = 0; while (n < chips.length && w(chips[n]) <= cho) cho -= w(chips[n++]); return chips.slice(0, n) }
+  const cho = d.rong + .5 - d.dau - d.gap - d.them
   const c = sel && chips.find(x => x.k === sel)
-  if (c && !vis.includes(c)) vis[vis.length - 1] = c
-  return { r1: vis.slice(0, KV_R1), r2: vis.slice(KV_R1), more: chips.length - vis.length }
+  let vis = lay(cho)
+  if (c && !vis.includes(c)) vis = lay(cho - w(c)).concat(c)
+  return { vis, more: chips.length - vis.length, hep: !!c && w(c) > cho }
 }

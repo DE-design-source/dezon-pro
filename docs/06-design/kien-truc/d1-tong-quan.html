@@ -3,230 +3,136 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tổng quan hệ thống QS Pro - D1</title>
+<title>Tổng quan: ba website, một máy chủ, một kho dữ liệu - Kiến trúc Dezon Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
-main{max-width:1120px;margin:0 auto;padding:48px 24px 32px}
-.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:#6B7280;text-transform:uppercase;margin:0 0 8px}
-h1{font-size:28px;font-weight:700;line-height:1.2;margin:0 0 8px}
-.sub{color:#6B7280;margin:0 0 24px;max-width:760px}
-.fig{overflow-x:auto;margin:0 0 24px}
-.fig svg{display:block;width:100%;min-width:720px;height:auto}
-.cards{display:grid;grid-template-columns:1.4fr 1fr 1.2fr;gap:12px;margin:0 0 32px}
-.card{background:#FFFFFF;border:1px solid #E2E5EC;border-radius:8px;padding:16px 20px}
-.card h2{font-size:13px;font-weight:700;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
-.card ul{margin:0;padding-left:16px;color:#161A22;font-size:13px}
-.card li{margin:0 0 4px}
-.card code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#13406E}
-footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280;display:flex;flex-wrap:wrap;gap:8px 20px}
-footer a{color:#2E6BC6;text-decoration:none}
-footer a:hover{text-decoration:underline}
-@media (max-width:820px){.cards{grid-template-columns:1fr}}
+body{margin:0;background:#F3F4F7;color:#161A22;font-family:'Montserrat',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:1248px;margin:0 auto;padding:40px 24px 32px}
+.eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+h1{font-size:28px;font-weight:700;line-height:1.25;margin:0 0 8px}
+.sub{color:#6B7280;margin:0 0 20px;max-width:800px}
+.fig{overflow-x:auto;margin:0 0 20px}
+.fig svg{display:block;width:100%;min-width:960px;height:auto}
+.notes{background:#fff;border:1px solid #E2E5EC;border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.notes h3{font-size:14px;font-weight:700;margin:0 0 8px}
+.notes h3:not(:first-child){margin-top:16px}
+.notes ol,.notes ul{margin:0;padding-left:20px}
+.notes li{margin:0 0 4px}
+.notes code{font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.notes .tw{overflow-x:auto}
+.notes table{border-collapse:collapse;width:100%;font-size:13px}
+.notes th{background:#13406E;color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+.notes td{border-bottom:1px solid #E2E5EC;padding:8px 10px;vertical-align:top}
+footer{border-top:1px solid #E2E5EC;padding-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#6B7280}
+footer a{color:#2E6BC6}
 </style>
 </head>
 <body>
 <main>
-<p class="eyebrow">Kiến trúc QS Pro · D1</p>
-<h1>Tổng quan hệ thống</h1>
-<p class="sub">Trình duyệt đi qua Caddy tới server Go; server giữ dữ liệu ở PostgreSQL, ổ đĩa và MinIO trong VPS, gọi Lark, Gemini, SMTP khi được bật.</p>
-
-<div class="fig">
-<svg viewBox="0 0 1056 496" role="img" aria-labelledby="d1-title d1-desc" xmlns="http://www.w3.org/2000/svg">
-  <title id="d1-title">Tổng quan hệ thống QS Pro</title>
-  <desc id="d1-desc">Người dùng vào qua Caddy tới server Go; server ghi dữ liệu vào PostgreSQL và ổ đĩa UPLOAD_DIR, cấp URL ký sẵn cho MinIO trong VPS, gửi webhook Lark và gọi Gemini, SMTP, Web Push khi được bật; trình duyệt tải tệp chat thẳng lên MinIO bằng URL ký sẵn và nối Gemini Live bằng token tạm.</desc>
-  <defs>
-    <marker id="d1-arw" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B7280"/></marker>
-    <marker id="d1-arw-acc" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#13406E"/></marker>
-    <marker id="d1-arw-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2E6BC6"/></marker>
-  </defs>
-  <rect width="100%" height="100%" fill="#F3F4F7"/>
-
-  <!-- Ranh giới VPS -->
-  <rect x="232" y="88" width="576" height="312" rx="8" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-  <text x="248" y="108" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" letter-spacing="0.14em">VPS · DOCKER COMPOSE</text>
-
-  <!-- Mũi tên (vẽ trước hộp) -->
-  <g fill="none" stroke-width="1.2">
-    <path d="M176 200 H272" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
-    <path d="M432 200 H512" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
-    <path d="M552 248 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
-    <path d="M672 248 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
-    <path d="M528 248 V272 A8 8 0 0 1 520 280 H360 A8 8 0 0 0 352 288 V312" stroke="#6B7280" marker-end="url(#d1-arw)"/>
-    <path d="M104 232 V336 A8 8 0 0 0 112 344 H272" stroke="#2E6BC6" marker-end="url(#d1-arw-link)"/>
-    <path d="M696 200 H864" stroke="#2E6BC6" marker-end="url(#d1-arw-link)"/>
-    <path d="M696 168 H824 A8 8 0 0 0 832 160 V120 A8 8 0 0 1 840 112 H864" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
-    <path d="M696 232 H824 A8 8 0 0 1 832 240 V280 A8 8 0 0 0 840 288 H864" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
-    <path d="M104 168 V56 A8 8 0 0 1 112 48 H936 A8 8 0 0 1 944 56 V80" stroke="#2E6BC6" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
-  </g>
-
-  <!-- Nhãn mũi tên: rect che + khe 8px -->
-  <g font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="0.06em" fill="#6B7280">
-    <rect x="184" y="180" width="40" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="204" y="188" text-anchor="middle">HTTPS</text>
-    <rect x="440" y="180" width="64" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="472" y="188" text-anchor="middle">/API /FILES</text>
-    <rect x="560" y="272" width="24" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="564" y="280">SQL</text>
-    <rect x="680" y="272" width="48" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="684" y="280">GHI FILE</text>
-    <rect x="412" y="260" width="48" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="436" y="268" text-anchor="middle">PRESIGN</text>
-    <rect x="136" y="324" width="64" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="168" y="332" text-anchor="middle" fill="#2E6BC6">PUT KÝ SẴN</text>
-    <rect x="736" y="180" width="48" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="760" y="188" text-anchor="middle" fill="#2E6BC6">WEBHOOK</text>
-    <rect x="488" y="28" width="80" height="12" rx="2" fill="#F3F4F7"/>
-    <text x="528" y="36" text-anchor="middle" fill="#2E6BC6">WSS TOKEN TẠM</text>
-  </g>
-
-  <!-- Hộp -->
-  <g font-family="'Montserrat',sans-serif">
-    <!-- Người dùng -->
-    <rect x="32" y="168" width="144" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="32" y="168" width="144" height="64" rx="6" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
-    <rect x="40" y="176" width="40" height="12" rx="2" fill="none" stroke="#98A0B3" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="60" y="184" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">VÀO</text>
-    <text x="104" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Người dùng</text>
-    <text x="104" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">trình duyệt / PWA</text>
-
-    <!-- Caddy -->
-    <rect x="272" y="168" width="160" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="272" y="168" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#161A22"/>
-    <rect x="280" y="176" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="300" y="184" fill="#161A22" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
-    <text x="352" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Caddy + React tĩnh</text>
-    <text x="352" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">web · 80/443</text>
-
-    <!-- Backend Go (trọng tâm) -->
-    <rect x="512" y="152" width="184" height="96" rx="6" fill="#F3F4F7"/>
-    <rect x="512" y="152" width="184" height="96" rx="6" fill="#13406E" fill-opacity="0.10" stroke="#13406E" stroke-width="1.5"/>
-    <rect x="520" y="160" width="40" height="12" rx="2" fill="none" stroke="#13406E" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="540" y="168" fill="#13406E" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
-    <text x="604" y="200" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Backend Go</text>
-    <text x="604" y="216" fill="#13406E" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">api :3000 · 26 module</text>
-    <text x="604" y="232" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">Go 1.25 · Gin</text>
-
-    <!-- MinIO -->
-    <rect x="272" y="312" width="160" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="272" y="312" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-    <rect x="280" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="300" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
-    <text x="352" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">MinIO</text>
-    <text x="352" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">tệp chat · S3_DOMAIN</text>
-
-    <!-- PostgreSQL -->
-    <rect x="480" y="312" width="144" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="480" y="312" width="144" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-    <rect x="488" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="508" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
-    <text x="552" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">PostgreSQL 17</text>
-    <text x="552" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">98 bảng</text>
-
-    <!-- Ổ đĩa -->
-    <rect x="648" y="312" width="144" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="648" y="312" width="144" height="64" rx="6" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-    <rect x="656" y="320" width="40" height="12" rx="2" fill="none" stroke="#6B7280" stroke-opacity="0.4" stroke-width="0.8"/>
-    <text x="676" y="328" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">KHO</text>
-    <text x="720" y="352" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Ổ đĩa UPLOAD_DIR</text>
-    <text x="720" y="368" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">/files/*</text>
-
-    <!-- Gemini (tuỳ chọn) -->
-    <rect x="864" y="80" width="160" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="864" y="80" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-    <rect x="872" y="88" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
-    <text x="892" y="96" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
-    <text x="944" y="120" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Gemini</text>
-    <text x="944" y="136" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">REST + Live</text>
-
-    <!-- Lark -->
-    <rect x="864" y="168" width="160" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="864" y="168" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-    <rect x="872" y="176" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
-    <text x="892" y="184" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
-    <text x="944" y="208" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">Lark</text>
-    <text x="944" y="224" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">webhook · Drive · Sheets</text>
-
-    <!-- SMTP + Web Push (tuỳ chọn) -->
-    <rect x="864" y="256" width="160" height="64" rx="6" fill="#F3F4F7"/>
-    <rect x="864" y="256" width="160" height="64" rx="6" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-    <rect x="872" y="264" width="40" height="12" rx="2" fill="none" stroke="#161A22" stroke-opacity="0.28" stroke-width="0.8"/>
-    <text x="892" y="272" fill="#6B7280" font-size="7" font-family="ui-monospace,Consolas,monospace" text-anchor="middle" letter-spacing="0.08em">NGOÀI</text>
-    <text x="944" y="296" fill="#161A22" font-size="12" font-weight="600" text-anchor="middle">SMTP + Web Push</text>
-    <text x="944" y="312" fill="#6B7280" font-size="8" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">OTP email · push chat</text>
-  </g>
-
-  <!-- Chú giải: dải ngang dưới cùng -->
-  <line x1="32" y1="424" x2="1024" y2="424" stroke="#E2E5EC" stroke-width="0.8"/>
-  <g font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="0.14em" fill="#6B7280">
-    <text x="32" y="452">HỘP</text>
-    <text x="32" y="480">MŨI TÊN</text>
-  </g>
-  <g font-family="'Montserrat',sans-serif" font-size="12" font-weight="500" fill="#6B7280">
-    <rect x="128" y="440" width="16" height="12" rx="2" fill="#6B7280" fill-opacity="0.10" stroke="#98A0B3"/>
-    <text x="152" y="452">Người dùng</text>
-    <rect x="256" y="440" width="16" height="12" rx="2" fill="#FFFFFF" stroke="#161A22"/>
-    <text x="280" y="452">Xử lý</text>
-    <rect x="384" y="440" width="16" height="12" rx="2" fill="#13406E" fill-opacity="0.10" stroke="#13406E" stroke-width="1.5"/>
-    <text x="408" y="452">Trọng tâm</text>
-    <rect x="512" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.05" stroke="#6B7280"/>
-    <text x="536" y="452">Kho dữ liệu</text>
-    <rect x="640" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.03" stroke="#161A22" stroke-opacity="0.28"/>
-    <text x="664" y="452">Bên ngoài</text>
-    <rect x="768" y="440" width="16" height="12" rx="2" fill="#161A22" fill-opacity="0.02" stroke="#161A22" stroke-opacity="0.18" stroke-dasharray="4,3"/>
-    <text x="792" y="452">Tuỳ chọn</text>
-    <rect x="896" y="440" width="16" height="12" rx="2" fill="#13406E" fill-opacity="0.05" stroke="#13406E" stroke-opacity="0.45" stroke-dasharray="4,4"/>
-    <text x="920" y="452">Ranh giới VPS</text>
-
-    <path d="M128 476 H152" fill="none" stroke="#13406E" stroke-width="1.5" marker-end="url(#d1-arw-acc)"/>
-    <text x="164" y="480">Luồng chính</text>
-    <path d="M320 476 H344" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-arw)"/>
-    <text x="356" y="480">Nội bộ</text>
-    <path d="M512 476 H536" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-arw-link)"/>
-    <text x="548" y="480">HTTP, hệ thống ngoài</text>
-    <path d="M736 476 H760" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-arw-link)"/>
-    <text x="772" y="480">Tuỳ chọn (bật bằng biến môi trường)</text>
-  </g>
-</svg>
+<p class="eyebrow">Kiến trúc Dezon Pro · D1</p>
+<h1>Tổng quan: ba website, một máy chủ, một kho dữ liệu</h1>
+<p class="sub">Ba website cùng gọi một máy chủ Go, dùng chung một database và một bảng tài khoản. Bộ triển khai trong infra/ hiện chỉ có Dezon Pro.</p>
+<!--fig-->
+<div class="fig"><svg viewBox="0 0 1200 816" role="img" aria-labelledby="d1-title d1-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="d1-title">Tổng quan hệ thống Dezon Pro</title>
+<desc id="d1-desc">Người dùng vào ba website, cả ba gọi một máy chủ Go, máy chủ đọc ghi PostgreSQL, ổ đĩa và MinIO; trình duyệt chỉ đi thẳng tới MinIO và Gemini ở hai trường hợp.</desc>
+<defs>
+<marker id="d1-m-mut" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#6B7280"/></marker>
+<marker id="d1-m-acc" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#13406E"/></marker>
+<marker id="d1-m-link" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2E6BC6"/></marker>
+<style>
+.d1-n{font:600 14px 'Montserrat',sans-serif;fill:#161A22}
+.d1-s{font:11px ui-monospace,Consolas,monospace;fill:#6B7280}
+.d1-l{font:10px ui-monospace,Consolas,monospace;letter-spacing:.06em;fill:#6B7280}
+.d1-g{font:500 11px 'Montserrat',sans-serif;fill:#6B7280}
+.d1-h{font:700 13px 'Montserrat',sans-serif;fill:#13406E}
+.d1-b{font:700 11px 'Montserrat',sans-serif;fill:#fff}
+</style>
+</defs>
+<rect width="100%" height="100%" fill="#F3F4F7"/>
+<rect x="24" y="24" width="864" height="88" rx="10" fill="#161A22" fill-opacity=".025"/>
+<text class="d1-l" x="40" y="64" text-anchor="start">TẦNG 1</text><text class="d1-h" x="40" y="82" text-anchor="start">Người dùng</text>
+<rect x="24" y="144" width="864" height="112" rx="10" fill="#161A22" fill-opacity=".025"/>
+<text class="d1-l" x="40" y="196" text-anchor="start">TẦNG 2</text><text class="d1-h" x="40" y="214" text-anchor="start">Website</text>
+<rect x="24" y="288" width="864" height="96" rx="10" fill="#161A22" fill-opacity=".025"/>
+<text class="d1-l" x="40" y="332" text-anchor="start">TẦNG 3</text><text class="d1-h" x="40" y="350" text-anchor="start">Cổng vào</text>
+<rect x="24" y="416" width="864" height="192" rx="10" fill="#161A22" fill-opacity=".025"/>
+<text class="d1-l" x="40" y="508" text-anchor="start">TẦNG 4</text><text class="d1-h" x="40" y="526" text-anchor="start">Máy chủ</text>
+<rect x="24" y="656" width="864" height="96" rx="10" fill="#161A22" fill-opacity=".025"/>
+<text class="d1-l" x="40" y="700" text-anchor="start">TẦNG 5</text><text class="d1-h" x="40" y="718" text-anchor="start">Dữ liệu</text>
+<rect x="932" y="240" width="232" height="380" rx="10" fill="#161A22" fill-opacity=".025"/><text class="d1-h" x="1048" y="268" text-anchor="middle">Hệ thống ngoài</text>
+<path d="M264 96V160" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<path d="M264 240V304" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M264 368V432" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M512 96V160" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<path d="M512 240V304" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M512 368V432" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M760 96V160" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<path d="M760 240V304" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-m-link)"/>
+<path d="M760 368V432" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-m-link)"/>
+<text class="d1-l" x="274" y="276" text-anchor="start">CÙNG ĐỊA CHỈ</text><text class="d1-l" x="522" y="276" text-anchor="start">KHÁC ĐỊA CHỈ</text><text class="d1-l" x="770" y="276" text-anchor="start">HTTPS, WSS</text><text class="d1-l" x="770" y="404" text-anchor="start">API:3000</text><path d="M264 592V672" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<path d="M512 592V672" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<path d="M760 592V672" fill="none" stroke="#6B7280" stroke-width="1.2" marker-end="url(#d1-m-mut)"/>
+<text class="d1-l" x="274" y="640" text-anchor="start">SQL</text><text class="d1-l" x="522" y="640" text-anchor="start">GHI, ĐỌC FILE</text><text class="d1-l" x="770" y="640" text-anchor="start">KÝ LINK, KIỂM TỆP</text><path d="M872 176H1168Q1176 176 1176 184V696Q1176 704 1168 704H872" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-m-link)"/>
+<path d="M872 216H904Q912 216 912 224V296Q912 304 920 304H944" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M872 444H904Q912 444 912 436V336Q912 328 920 328H944" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M872 460H944" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-m-link)"/>
+<path d="M872 508H944" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M944 572H872" fill="none" stroke="#2E6BC6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/>
+<path d="M872 584H944" fill="none" stroke="#2E6BC6" stroke-width="1.2" marker-end="url(#d1-m-link)"/>
+<text class="d1-l" x="1040" y="164" text-anchor="middle">TỆP CHAT, LINK KÝ SẴN</text><text class="d1-l" x="1032" y="692" text-anchor="middle">TRÌNH DUYỆT GỬI, TẢI THẲNG</text><text class="d1-l" x="924" y="224" text-anchor="start">GIỌNG NÓI, TRÌNH DUYỆT GỌI THẲNG</text><text class="d1-l" x="944" y="388" text-anchor="start">PHÂN TÍCH KHÁCH,</text><text class="d1-l" x="944" y="404" text-anchor="start">TRỢ LÝ DEZBOT</text>
+<rect x="152" y="40" width="224" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="152" y="40" width="224" height="56" rx="8" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d1-n" x="264" y="65" text-anchor="middle">Người xem website</text><text class="d1-s" x="264" y="83" text-anchor="middle">cần tài khoản</text>
+<rect x="400" y="40" width="224" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="400" y="40" width="224" height="56" rx="8" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d1-n" x="512" y="65" text-anchor="middle">Nhà cung cấp</text><text class="d1-s" x="512" y="83" text-anchor="middle">tài khoản loại ncc</text>
+<rect x="648" y="40" width="224" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="648" y="40" width="224" height="56" rx="8" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d1-n" x="760" y="65" text-anchor="middle">Nhân viên công ty</text><text class="d1-s" x="760" y="83" text-anchor="middle">Dezon và công ty khác</text>
+<rect x="152" y="160" width="224" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="152" y="160" width="224" height="80" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="264" y="189" text-anchor="middle">Website Dezon</text><text class="d1-s" x="264" y="207" text-anchor="middle">quangba/ · dev :5175</text><text class="d1-s" x="264" y="223" text-anchor="middle">chưa triển khai theo infra/</text>
+<rect x="400" y="160" width="224" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="400" y="160" width="224" height="80" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="512" y="189" text-anchor="middle">Báo giá NCC</text><text class="d1-s" x="512" y="207" text-anchor="middle">baogia/ · dev :5174</text><text class="d1-s" x="512" y="223" text-anchor="middle">chưa triển khai theo infra/</text>
+<rect x="648" y="160" width="224" height="80" rx="8" fill="#F3F4F7"/><rect data-node x="648" y="160" width="224" height="80" rx="8" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d1-n" x="760" y="189" text-anchor="middle">Dezon Pro</text><text class="d1-s" x="760" y="207" text-anchor="middle">frontend/ · 23 trang</text><text class="d1-s" x="760" y="223" text-anchor="middle">https://pro.dezon.vn</text>
+<rect x="152" y="304" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="152" y="304" width="224" height="64" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="264" y="333" text-anchor="middle">Vite proxy</text><text class="d1-s" x="264" y="351" text-anchor="middle">chỉ có khi chạy dev</text>
+<rect x="400" y="304" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="400" y="304" width="224" height="64" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="512" y="333" text-anchor="middle">Kiểm CORS</text><text class="d1-s" x="512" y="351" text-anchor="middle">CORS_ORIGINS, nằm trong Go</text>
+<rect x="648" y="304" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="648" y="304" width="224" height="64" rx="8" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d1-n" x="760" y="333" text-anchor="middle">Caddy</text><text class="d1-s" x="760" y="351" text-anchor="middle">cổng 80/443, production</text>
+<rect x="152" y="432" width="720" height="160" rx="8" fill="#F3F4F7"/><rect data-node x="152" y="432" width="720" height="160" rx="8" fill="#13406E" fill-opacity=".10" stroke="#13406E" stroke-width="1.5"/><text class="d1-n" x="512" y="464" text-anchor="middle">Máy chủ Go</text><text class="d1-s" x="512" y="484" text-anchor="middle">backend/ · Gin · 426 route /api/v1 · dùng chung cho cả ba website</text>
+<rect x="168" y="512" width="166" height="56" rx="6" fill="#fff" stroke="#13406E" stroke-opacity=".3"/><text x="251" y="536" text-anchor="middle" style="font:600 12px Montserrat,sans-serif;fill:#161A22">Phiên và quyền</text><text class="d1-s" x="251" y="554" text-anchor="middle">middleware, access</text>
+<rect x="342" y="512" width="166" height="56" rx="6" fill="#fff" stroke="#13406E" stroke-opacity=".3"/><text x="425" y="536" text-anchor="middle" style="font:600 12px Montserrat,sans-serif;fill:#161A22">28 module</text><text class="d1-s" x="425" y="554" text-anchor="middle">nghiệp vụ</text>
+<rect x="516" y="512" width="166" height="56" rx="6" fill="#fff" stroke="#13406E" stroke-opacity=".3"/><text x="599" y="536" text-anchor="middle" style="font:600 12px Montserrat,sans-serif;fill:#161A22">Lọc theo công ty</text><text class="d1-s" x="599" y="554" text-anchor="middle">áp cho 98 bảng</text>
+<rect x="690" y="512" width="166" height="56" rx="6" fill="#fff" stroke="#13406E" stroke-opacity=".3"/><text x="773" y="536" text-anchor="middle" style="font:600 12px Montserrat,sans-serif;fill:#161A22">Việc chạy nền</text><text class="d1-s" x="773" y="554" text-anchor="middle">internal/jobs</text>
+<rect x="152" y="672" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="152" y="672" width="224" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d1-n" x="264" y="701" text-anchor="middle">PostgreSQL</text><text class="d1-s" x="264" y="719" text-anchor="middle">126 bảng, 1 view</text>
+<rect x="400" y="672" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="400" y="672" width="224" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d1-n" x="512" y="701" text-anchor="middle">Ổ đĩa</text><text class="d1-s" x="512" y="719" text-anchor="middle">UPLOAD_DIR, xem ở /files/</text>
+<rect x="648" y="672" width="224" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="648" y="672" width="224" height="64" rx="8" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d1-n" x="760" y="701" text-anchor="middle">MinIO</text><text class="d1-s" x="760" y="719" text-anchor="middle">tệp chat, bucket riêng tư</text>
+<rect x="944" y="288" width="208" height="56" rx="8" fill="#F3F4F7"/><rect data-node x="944" y="288" width="208" height="56" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="1048" y="313" text-anchor="middle">Google Gemini</text><text class="d1-s" x="1048" y="331" text-anchor="middle">chữ và giọng nói</text>
+<rect x="944" y="432" width="208" height="48" rx="8" fill="#F3F4F7"/><rect data-node x="944" y="432" width="208" height="48" rx="8" fill="#161A22" fill-opacity=".03" stroke="#161A22" stroke-opacity=".28"/><text class="d1-n" x="1048" y="453" text-anchor="middle">Lark</text><text class="d1-s" x="1048" y="471" text-anchor="middle">tin nhóm, ảnh cũ, bảng tính</text>
+<rect x="944" y="488" width="208" height="48" rx="8" fill="#F3F4F7"/><rect data-node x="944" y="488" width="208" height="48" rx="8" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-n" x="1048" y="509" text-anchor="middle">Email và Web Push</text><text class="d1-s" x="1048" y="527" text-anchor="middle">chỉ dùng cho chat</text>
+<rect x="944" y="544" width="208" height="64" rx="8" fill="#F3F4F7"/><rect data-node x="944" y="544" width="208" height="64" rx="8" fill="#161A22" fill-opacity=".03" stroke="#161A22" stroke-opacity=".28"/><text class="d1-n" x="1048" y="565" text-anchor="middle">Vua Thầu, dezon.vn</text><text class="d1-s" x="1048" y="583" text-anchor="middle">Vua Thầu gọi vào Go</text><text class="d1-s" x="1048" y="599" text-anchor="middle">Go lấy dự án từ dezon.vn</text>
+<line x1="24" y1="772" x2="1176" y2="772" stroke="#E2E5EC"/><text class="d1-l" x="24" y="796" text-anchor="start">CHÚ GIẢI</text><rect x="116" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="116" y="784" width="24" height="16" rx="4" fill="#13406E" fill-opacity=".10" stroke="#13406E" stroke-width="1.5"/><text class="d1-g" x="150" y="796" text-anchor="start">Trọng tâm</text><rect x="232" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="232" y="784" width="24" height="16" rx="4" fill="#FFFFFF" fill-opacity="1" stroke="#161A22"/><text class="d1-g" x="266" y="796" text-anchor="start">Đang chạy</text><rect x="348" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="348" y="784" width="24" height="16" rx="4" fill="#161A22" fill-opacity=".05" stroke="#6B7280"/><text class="d1-g" x="382" y="796" text-anchor="start">Nơi lưu</text><rect x="452" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="452" y="784" width="24" height="16" rx="4" fill="#6B7280" fill-opacity=".10" stroke="#98A0B3"/><text class="d1-g" x="486" y="796" text-anchor="start">Người dùng</text><rect x="572" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="572" y="784" width="24" height="16" rx="4" fill="#161A22" fill-opacity=".03" stroke="#161A22" stroke-opacity=".28"/><text class="d1-g" x="606" y="796" text-anchor="start">Hệ thống ngoài</text><rect x="716" y="784" width="24" height="16" rx="4" fill="#F3F4F7"/><rect x="716" y="784" width="24" height="16" rx="4" fill="#161A22" fill-opacity=".02" stroke="#161A22" stroke-opacity=".36" stroke-dasharray="4,3"/><text class="d1-g" x="750" y="796" text-anchor="start">Tuỳ chọn, chưa lên VPS</text><path d="M908 792H934" fill="none" stroke="#2E6BC6" stroke-width="1.4" marker-end="url(#d1-m-link)"/><text class="d1-g" x="942" y="796" text-anchor="start">Qua mạng</text><path d="M1016 792H1042" fill="none" stroke="#2E6BC6" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#d1-m-link)"/><text class="d1-g" x="1050" y="796" text-anchor="start">Tuỳ chọn</text><path d="M1116 792H1136" fill="none" stroke="#6B7280" stroke-width="1.4" marker-end="url(#d1-m-mut)"/><text class="d1-g" x="1142" y="796" text-anchor="start">Nội bộ</text>
+</svg></div>
+<!--/fig-->
+<!--notes-->
+<div class="notes">
+<h3>Năm tầng</h3>
+<div class="tw"><table><thead><tr><th>Tầng</th><th>Có gì</th><th>Vào ra bằng gì</th></tr></thead><tbody>
+<tr><td>1. Người dùng</td><td>Nhân viên các công ty, nhà cung cấp, người xem website. Cả ba nhóm đều phải đăng nhập.</td><td>Trình duyệt</td></tr>
+<tr><td>2. Website</td><td>Ba app React + Vite riêng: <code>frontend/</code>, <code>baogia/</code>, <code>quangba/</code>. Không app nào có máy chủ riêng.</td><td>REST <code>/api/v1</code>. Riêng chat dùng thêm WebSocket <code>/api/v1/chat/ws</code>.</td></tr>
+<tr><td>3. Cổng vào</td><td>Production: Caddy. Khi dev: Website Dezon đi qua Vite proxy; Báo giá NCC gọi khác địa chỉ nên trình duyệt chỉ cho qua khi Go khai địa chỉ đó (CORS).</td><td><code>infra/deploy/Caddyfile</code>, <code>quangba/vite.config.js</code>, <code>backend/internal/middleware/cors.go</code></td></tr>
+<tr><td>4. Máy chủ Go</td><td>28 module nghiệp vụ, kiểm phiên, kiểm quyền, tự lọc dữ liệu theo công ty, việc chạy nền.</td><td>Nối module ở <code>backend/internal/server/routes.go</code></td></tr>
+<tr><td>5. Dữ liệu</td><td>PostgreSQL giữ dữ liệu nghiệp vụ. Ổ đĩa giữ ảnh, tài liệu, bản ghi âm. MinIO chỉ giữ tệp chat.</td><td>SQL, đọc ghi file, giao thức S3</td></tr>
+</tbody></table></div>
+<h3>So sánh ba website</h3>
+<div class="tw"><table><thead><tr><th></th><th>Dezon Pro</th><th>Báo giá NCC</th><th>Website Dezon</th></tr></thead><tbody>
+<tr><td><b>Cho ai</b></td><td>Nhân viên các công ty, theo quyền từng trang</td><td>Nhà cung cấp (công ty loại <code>ncc</code>)</td><td>Mọi tài khoản, mỗi trang theo quyền xem</td></tr>
+<tr><td><b>Địa chỉ dev</b></td><td><code>http://localhost:5173</code> (cổng mặc định của Vite)</td><td><code>http://localhost:5174</code></td><td><code>http://localhost:5175</code></td></tr>
+<tr><td><b>Cách gọi máy chủ</b></td><td>Theo <code>VITE_API_URL</code>. Production: cùng tên miền, qua Caddy. Khi dev: khác địa chỉ, cũng cần <code>CORS_ORIGINS</code></td><td>Theo <code>VITE_API_URL</code>, khác địa chỉ, máy chủ phải khai địa chỉ này trong <code>CORS_ORIGINS</code></td><td>Mặc định cùng địa chỉ, Vite chuyển tiếp tới <code>API_PROXY</code></td></tr>
+<tr><td><b>Đăng nhập</b></td><td colspan="3">Chung một bảng tài khoản, nhưng mỗi website phải đăng nhập riêng vì trình duyệt lưu phiên theo từng địa chỉ</td></tr>
+<tr><td><b>Triển khai</b></td><td>Đang chạy ở <code>https://pro.dezon.vn</code></td><td>Chưa triển khai theo <code>infra/</code></td><td>Chưa triển khai theo <code>infra/</code></td></tr>
+</tbody></table></div>
+<h3>Hai đường không đi qua máy chủ Go</h3>
+<ul>
+<li>Tệp chat: Go ký một đường dẫn có hạn, trình duyệt gửi và tải tệp thẳng với MinIO. Trên production đường này đi qua Caddy bằng tên miền riêng <code>S3_DOMAIN</code>.</li>
+<li>Huấn luyện tư vấn bằng giọng nói: Go xin mã dùng một lần, trình duyệt mở kết nối thẳng tới Gemini Live. Code: <code>backend/internal/platform/gemini/live_token.go</code>.</li>
+</ul>
+<p style="margin:12px 0 0;color:#6B7280">Hình vẽ đường chính của mỗi website: khi dev, Dezon Pro không qua Caddy mà gọi thẳng Go. Vua Thầu gọi vào qua Caddy, hình vẽ gộp thẳng tới Go; phải có khoá API mới gọi được. Đã lược khỏi hình: Redis (tuỳ chọn, chỉ để giới hạn số lần gọi), trang <code>/qs-pro</code> nhúng một website ngoài, font tải từ Google Fonts, và ảnh tải từ link người dùng dán khi xuất báo giá.</p>
 </div>
-
-<section class="cards" aria-label="Tóm tắt">
-  <div class="card">
-    <h2>Đường đi</h2>
-    <ul>
-      <li>Caddy khớp <code>@backend</code> (15 mẫu) và chuyển <code>/api</code>, <code>/files</code>, <code>/export</code>, <code>/upload</code>, <code>/media</code> sang <code>api:3000</code>; còn lại là React tĩnh.</li>
-      <li>Tệp chat: server cấp presigned URL, trình duyệt PUT thẳng lên MinIO qua <code>S3_DOMAIN</code>.</li>
-      <li>Gemini Live: máy chủ cấp token tạm, trình duyệt nối <code>wss</code> thẳng tới Gemini.</li>
-      <li><code>/files/*</code> công khai, không kiểm phiên.</li>
-    </ul>
-  </div>
-  <div class="card">
-    <h2>Số liệu</h2>
-    <ul>
-      <li>26 module nghiệp vụ.</li>
-      <li>80 hàm <code>/api/:fn</code> (đóng băng) + 239 route Go.</li>
-      <li>98 bảng + 1 view <code>product_catalog</code>.</li>
-      <li>72 tên trong <code>TenantTables</code>.</li>
-      <li>78 file migration, 0001 đến 0082.</li>
-    </ul>
-  </div>
-  <div class="card">
-    <h2>Lược khỏi hình</h2>
-    <ul>
-      <li>Redis: tuỳ chọn (<code>REDIS_URL</code>), production không có, rate limit đếm trong bộ nhớ.</li>
-      <li>Vua Thầu gọi vào <code>GET /public/bids</code> với header <code>X-Bid-Key</code>.</li>
-      <li>dezon.vn: nhập dự án và ảnh, <code>https://dezon.vn</code> ghi cứng.</li>
-      <li>iframe <code>/qs-pro</code> tới <code>qs-pro-srgx.onrender.com</code> (bản cũ).</li>
-    </ul>
-  </div>
-</section>
-
-<footer>
-  <span>QS Pro · commit 61cdc03 · 2026-12-09 · /architecture</span>
-  <a href="index.html">Tất cả sơ đồ</a>
-  <a href="../../02-ky-thuat/kien-truc/kien-truc-he-thong.md">Tài liệu kiến trúc</a>
-</footer>
+<!--/notes-->
+<footer>QS Pro · commit 7f05f16 · 2026-12-31 · /architecture · <a href="index.html">Tất cả sơ đồ</a></footer>
 </main>
 </body>
 </html>
