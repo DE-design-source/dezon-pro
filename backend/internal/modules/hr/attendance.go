@@ -548,6 +548,67 @@ func (s *Service) saveLog(ctx context.Context, x *access, b *omap.Map) error {
 	return err
 }
 
+// buildAttendanceRequest: dựng row + bước duyệt theo đúng chính sách HR hiện hành. Không ghi DB.
+// Dùng chung cho CreateRequest cũ và adapter Workbench để không lệch luồng quản lý trực tiếp -> Nhân sự.
+func (s *Service) buildAttendanceRequest(ctx context.Context, x *access, emp *omap.Map, kind, from, to, leaveKind string, days, hours float64, reason string) (*omap.Map, error) {
+	if !reqKinds[kind] {
+		return nil, apperr.BadRequest("Loại đơn không hợp lệ")
+	}
+	if to == "" || kind != "leave" {
+		to = from
+	}
+	if !isoDate.MatchString(from) || !isoDate.MatchString(to) || to < from {
+		return nil, apperr.BadRequest("Ngày của đơn không hợp lệ")
+	}
+	row := omap.Of("nhan_vien_id", emp.Val("id"), "loai", kind, "tu_ngay", from, "den_ngay", to, "ly_do", reason,
+		"nguoi_tao", x.a.UID, "ngay_tao", s.nowISO(), "cap_nhat", s.nowISO())
+	span := dmy(from)
+	if to != from {
+		span += " đến " + dmy(to)
+	}
+	switch kind {
+	case "leave":
+		if leaveKinds[leaveKind] == "" {
+			return nil, apperr.BadRequest("Loại nghỉ không hợp lệ")
+		}
+		if days != days || days <= 0 || days > 366 || days*2 != float64(int(days*2)) {
+			return nil, apperr.BadRequest("Số ngày nghỉ phải > 0, bước 0,5 ngày")
+		}
+		row.Set("loai_nghi", leaveKind).Set("so_ngay", days).Set("tieu_de", leaveKinds[leaveKind]+" — "+span)
+	case "late":
+		row.Set("tieu_de", "Đi muộn / về sớm — "+span)
+	case "ot":
+		if hours != hours || hours <= 0 || hours > 24 {
+			return nil, apperr.BadRequest("Số giờ OT phải từ 0 đến 24")
+		}
+		row.Set("so_gio", hours).Set("tieu_de", "OT — "+span+" ("+jsval.NumberToString(hours)+" giờ)")
+	}
+	steps := []any{}
+	if m := emp.Val("quan_ly_id"); !jsval.IsNullish(m) {
+		if mg, err := s.getEmp(ctx, m); err != nil {
+			return nil, err
+		} else if mg != nil && jsval.Str(mg.Val("trang_thai")) != "left" {
+			steps = append(steps, omap.Of("name", mg.Val("ho_ten"), "role", "Quản lý trực tiếp", "empId", mg.Val("id"), "state", "waiting"))
+		}
+	}
+	hrName := any("Phòng nhân sự")
+	if u, err := s.unitByKey(ctx, "hcns"); err != nil {
+		return nil, err
+	} else if u != nil && !jsval.IsNullish(u.Val("truong_don_vi")) {
+		if h, err := s.getEmp(ctx, u.Val("truong_don_vi")); err != nil {
+			return nil, err
+		} else if h != nil {
+			hrName = h.Val("ho_ten")
+		}
+	}
+	// đi muộn / về sớm: chỉ quản lý trực tiếp duyệt (không có quản lý -> Nhân sự)
+	if kind != "late" || len(steps) == 0 {
+		steps = append(steps, omap.Of("name", hrName, "role", "Nhân sự (HR)", "state", "waiting"))
+	}
+	steps[0].(*omap.Map).Set("state", "active")
+	return row.Set("cac_buoc", steps), nil
+}
+
 // CreateRequest: tạo đơn {empId, type, leaveKind?, from, to?, days?, hours?, reason}. Luồng duyệt: quản lý trực tiếp
 // (nếu có) rồi Nhân sự (trưởng đơn vị hcns nếu có), đơn đi muộn / về sớm chỉ quản lý trực tiếp; bước đầu ở trạng thái active.
 func (s *Service) CreateRequest(ctx context.Context, a *actor.Actor, b *omap.Map) (any, error) {
@@ -573,31 +634,16 @@ func (s *Service) CreateRequest(ctx context.Context, a *actor.Actor, b *omap.Map
 	if err := s.attClosedRange(ctx, from, to); err != nil {
 		return nil, err
 	}
-	row := omap.Of("nhan_vien_id", emp.Val("id"), "loai", kind, "tu_ngay", from, "den_ngay", to, "ly_do", str(b, "reason"),
-		"nguoi_tao", a.UID, "ngay_tao", s.nowISO(), "cap_nhat", s.nowISO())
-	span := dmy(from)
-	if to != from {
-		span += " đến " + dmy(to)
+	days, hours := 0.0, 0.0
+	if kind == "leave" {
+		days = jsval.ToNumber(b.Val("days"))
 	}
-	switch kind {
-	case "leave":
-		lk := str(b, "leaveKind")
-		if leaveKinds[lk] == "" {
-			return nil, apperr.BadRequest("Loại nghỉ không hợp lệ")
-		}
-		d := jsval.ToNumber(b.Val("days"))
-		if d != d || d <= 0 || d > 366 || d*2 != float64(int(d*2)) {
-			return nil, apperr.BadRequest("Số ngày nghỉ phải > 0, bước 0,5 ngày")
-		}
-		row.Set("loai_nghi", lk).Set("so_ngay", d).Set("tieu_de", leaveKinds[lk]+" — "+span)
-	case "late":
-		row.Set("tieu_de", "Đi muộn / về sớm — "+span)
-	case "ot":
-		h := jsval.ToNumber(b.Val("hours"))
-		if h != h || h <= 0 || h > 24 {
-			return nil, apperr.BadRequest("Số giờ OT phải từ 0 đến 24")
-		}
-		row.Set("so_gio", h).Set("tieu_de", "OT — "+span+" ("+jsval.NumberToString(h)+" giờ)")
+	if kind == "ot" {
+		hours = jsval.ToNumber(b.Val("hours"))
+	}
+	row, err := s.buildAttendanceRequest(ctx, x, emp, kind, from, to, str(b, "leaveKind"), days, hours, str(b, "reason"))
+	if err != nil {
+		return nil, err
 	}
 	// tiêu đề / thời điểm tạo do người gửi ghi (dữ liệu mẫu, nhập lại đơn giấy); thời điểm tạo không sau hiện tại
 	if t := str(b, "title"); t != "" && len([]rune(t)) <= 200 {
@@ -610,35 +656,19 @@ func (s *Service) CreateRequest(ctx context.Context, a *actor.Actor, b *omap.Map
 		}
 		row.Set("ngay_tao", t.UTC().Format(time.RFC3339Nano))
 	}
-	steps := []any{}
-	if m := emp.Val("quan_ly_id"); !jsval.IsNullish(m) {
-		if mg, err := s.getEmp(ctx, m); err != nil {
-			return nil, err
-		} else if mg != nil && jsval.Str(mg.Val("trang_thai")) != "left" {
-			steps = append(steps, omap.Of("name", mg.Val("ho_ten"), "role", "Quản lý trực tiếp", "empId", mg.Val("id"), "state", "waiting"))
-		}
-	}
-	hrName := any("Phòng nhân sự")
-	if u, err := s.unitByKey(ctx, "hcns"); err != nil {
-		return nil, err
-	} else if u != nil && !jsval.IsNullish(u.Val("truong_don_vi")) {
-		if h, err := s.getEmp(ctx, u.Val("truong_don_vi")); err != nil {
-			return nil, err
-		} else if h != nil {
-			hrName = h.Val("ho_ten")
-		}
-	}
-	// đi muộn / về sớm: chỉ quản lý trực tiếp duyệt (không có quản lý -> Nhân sự)
-	if kind != "late" || len(steps) == 0 {
-		steps = append(steps, omap.Of("name", hrName, "role", "Nhân sự (HR)", "state", "waiting"))
-	}
-	steps[0].(*omap.Map).Set("state", "active")
-	out, err := s.db.InsertOne(ctx, "hr_don_tu", row.Set("cac_buoc", steps))
+	out, err := s.db.InsertOne(ctx, "hr_don_tu", row)
 	if err != nil {
 		return nil, err
 	}
 	s.audit(ctx, x, "attendance", "create", jsval.Str(row.Val("tieu_de"))+" — "+jsval.Str(emp.Val("ho_ten")))
 	return reqOut(out[0]), nil
+}
+
+// hrStepAllowsActor: bước do Workbench chỉ định người duyệt (có uid) chỉ người đó được quyết định;
+// bước legacy không có uid giữ hành vi HR theo vai trò/phạm vi.
+func hrStepAllowsActor(st *omap.Map, uid string) bool {
+	want := strings.ToLower(strings.TrimSpace(jsval.Str(st.Val("uid"))))
+	return want == "" || want == strings.ToLower(strings.TrimSpace(uid))
 }
 
 // DecideRequest: duyệt / từ chối bước đang chờ {approve, note}; từ chối bắt buộc ghi chú. Người duyệt ghi theo tài khoản đăng nhập.
@@ -689,6 +719,9 @@ func (s *Service) DecideRequest(ctx context.Context, a *actor.Actor, id float64,
 			return apperr.BadRequest("Đơn đã xử lý xong")
 		}
 		st := steps[cur].(*omap.Map)
+		if !hrStepAllowsActor(st, jsval.Str(a.UID)) {
+			return apperr.Forbidden("Bạn không phải người duyệt được phân công cho bước này")
+		}
 		st.Set("state", map[bool]string{true: "done", false: "rejected"}[approve]).Set("time", s.stamp()).Set("by", a.U)
 		if note != "" {
 			st.Set("note", note)

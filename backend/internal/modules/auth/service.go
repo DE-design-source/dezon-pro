@@ -353,12 +353,27 @@ func (s *Service) SetMyPref(ctx context.Context, a *actor.Actor, key, value any)
 	if !jsval.IsNullish(value) && k == "bgBiaMau" && !biaMauOK(value) {
 		return nil, apperr.New(msgPrefCols)
 	}
+	if k == "workbench" && !jsval.IsNullish(value) && !workbenchPrefOK(value) {
+		return nil, apperr.New(msgPrefCols)
+	}
 	u, err := s.users.GetByID(ctx, a.UID)
 	if err != nil {
 		return nil, err
 	}
 	if u == nil {
 		return nil, apperr.New(msgBadSession)
+	}
+	if repo, ok := s.repo.(interface {
+		SetPref(context.Context, any, string, any) (*omap.Map, error)
+	}); ok {
+		prefs, err := repo.SetPref(ctx, u.Val("id"), k, value)
+		if err != nil {
+			if isPrefColErr(err) {
+				return nil, apperr.New(msgPrefsCol)
+			}
+			return nil, err
+		}
+		return omap.Of("ok", true, "uiPrefs", prefs), nil
 	}
 	prefs := prefsOf(u).Clone()
 	if jsval.IsNullish(value) {
@@ -367,7 +382,7 @@ func (s *Service) SetMyPref(ctx context.Context, a *actor.Actor, key, value any)
 		prefs.Set(k, value)
 	}
 	if err := s.repo.UpdateUser(ctx, u.Val("id"), omap.Of("ui_prefs", prefs)); err != nil {
-		if m := err.Error(); strings.Contains(m, "ui_prefs") && reColErr.MatchString(m) {
+		if isPrefColErr(err) {
 			return nil, apperr.New(msgPrefsCol)
 		}
 		return nil, err
@@ -459,4 +474,36 @@ func sliceCut(s string, n int) (out string, cut bool) {
 		cut = true
 	}
 	return out, cut
+}
+
+func isPrefColErr(err error) bool {
+	m := err.Error()
+	return strings.Contains(m, "ui_pref") && reColErr.MatchString(m)
+}
+
+func workbenchPrefOK(v any) bool {
+	m := jsval.AsMap(v)
+	if m == nil || len(m.Keys()) != 3 {
+		return false
+	}
+	version, ok := m.Val("version").(float64)
+	if !ok || version != 1 {
+		return false
+	}
+	allowed := map[string]bool{"tasks": true, "todos": true, "agenda": true, "approvals": true, "hrRequests": true, "hrAttendance": true, "notifications": true, "missions": true, "leave": true, "otherStats": true}
+	for _, key := range []string{"hidden", "order"} {
+		arr, ok := m.Val(key).([]any)
+		if !ok || len(arr) > 10 {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, item := range arr {
+			x, ok := item.(string)
+			if !ok || !allowed[x] || seen[x] {
+				return false
+			}
+			seen[x] = true
+		}
+	}
+	return true
 }

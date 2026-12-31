@@ -1428,6 +1428,7 @@
    "so_gio": "hours",
    "ly_do": "reason",
    "cac_buoc": "approval_steps",
+   "trang_thai_workbench": "workbench_status",
    "nguoi_tao": "created_by",
    "ngay_tao": "created_at",
    "cap_nhat": "updated_at"
@@ -1436,6 +1437,20 @@
    "via": "employee_id",
    "parent": "hr_employees",
    "key": "id"
+  }
+ },
+ "hr_request_idempotency": {
+  "table": "hr_request_idempotency",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "actor_id",
+   "khoa": "idempotency_key",
+   "dau_van_tay": "fingerprint",
+   "don_id": "request_id",
+   "nhan_vien_id": "employee_id",
+   "ngay_tao": "created_at",
+   "het_han": "expires_at"
   }
  },
  "hr_cau_hinh_luong": {
@@ -2305,6 +2320,220 @@
    "so_gio": "standard_hours",
    "nguoi_sua": "updated_by",
    "cap_nhat": "updated_at"
+  }
+ },
+ "wb_viec_ca_nhan": {
+  "table": "workbench_personal_tasks",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "tai_khoan_id": "user_id",
+   "tieu_de": "title",
+   "ghi_chu": "note",
+   "ngay_den_han": "due_date",
+   "uu_tien": "priority",
+   "da_xong": "is_done",
+   "xong_luc": "done_at",
+   "phien_ban": "version",
+   "phong_ban_id": "department_id",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "yc_chinh_sach": {
+  "table": "request_policies",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "request_type",
+   "bat": "enabled",
+   "cac_buoc": "steps",
+   "phien_ban": "version",
+   "nguoi_cap_nhat": "updated_by",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at"
+  }
+ },
+ "yc_don": {
+  "table": "request_submissions",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "loai": "request_type",
+   "nguoi_gui": "requester_id",
+   "ten_nguoi_gui": "requester_name",
+   "tieu_de": "title",
+   "ly_do": "reason",
+   "trang_thai": "status",
+   "phien_ban": "version",
+   "phien_ban_chinh_sach": "policy_version",
+   "ngay_tao": "created_at",
+   "cap_nhat": "updated_at",
+   "xu_ly_luc": "resolved_at"
+  }
+ },
+ "yc_khoa_gui": {
+  "table": "request_idempotency",
+  "columns": {
+   "id": "id",
+   "cong_ty_id": "company_id",
+   "nguoi_gui": "actor_id",
+   "khoa": "idempotency_key",
+   "dau_van_tay": "fingerprint",
+   "don_id": "request_id",
+   "ngay_tao": "created_at"
+  }
+ },
+ "yc_cham_cong": {
+  "table": "request_attendance_corrections",
+  "columns": {
+   "don_id": "request_id",
+   "ngay": "work_date",
+   "gio_vao": "check_in",
+   "gio_ra": "check_out"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_cong_tac": {
+  "table": "request_trips",
+  "columns": {
+   "don_id": "request_id",
+   "dia_diem": "place",
+   "tu_ngay": "from_date",
+   "den_ngay": "to_date",
+   "du_tru": "estimated_amount_vnd"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_tam_ung": {
+  "table": "request_advances",
+  "columns": {
+   "don_id": "request_id",
+   "ngay_can_nhan": "needed_date",
+   "so_tien": "amount_vnd"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_hoan_ung": {
+  "table": "request_reimbursements",
+  "columns": {
+   "don_id": "request_id",
+   "ngay_hoan": "event_date",
+   "so_tien": "amount_vnd",
+   "don_tam_ung_id": "related_advance_id"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_thanh_toan": {
+  "table": "request_payments",
+  "columns": {
+   "don_id": "request_id",
+   "nguoi_nhan": "payee",
+   "so_tien": "amount_vnd",
+   "han_thanh_toan": "due_date"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_mua_sam": {
+  "table": "request_purchase_details",
+  "columns": {
+   "don_id": "request_id",
+   "hang_hoa": "item",
+   "so_luong": "quantity_text",
+   "du_toan": "estimated_amount_vnd",
+   "can_truoc_ngay": "need_by_date"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_cap_phat": {
+  "table": "request_asset_details",
+  "columns": {
+   "don_id": "request_id",
+   "loai_thiet_bi": "asset_kind",
+   "mo_ta": "description",
+   "can_truoc_ngay": "need_by_date"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_thoi_viec": {
+  "table": "request_resignations",
+  "columns": {
+   "don_id": "request_id",
+   "ngay_nghi": "requested_last_day",
+   "ghi_chu_ban_giao": "handover_note"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_buoc": {
+  "table": "request_approval_steps",
+  "columns": {
+   "id": "id",
+   "don_id": "request_id",
+   "buoc_so": "step_no",
+   "nhan": "label",
+   "trang_thai": "state",
+   "nguoi_duyet": "approvers",
+   "nguoi_gui": "requester_id",
+   "ngay_tao_don": "request_created_at",
+   "nguoi_quyet_dinh": "decided_by",
+   "ten_nguoi_quyet_dinh": "decided_by_name",
+   "quyet_dinh_luc": "decided_at",
+   "ghi_chu": "note"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
+  }
+ },
+ "yc_su_kien": {
+  "table": "request_events",
+  "columns": {
+   "id": "id",
+   "don_id": "request_id",
+   "su_kien": "event",
+   "buoc_so": "step_no",
+   "nguoi_thuc_hien": "actor_id",
+   "ten_nguoi_thuc_hien": "actor_name",
+   "ghi_chu": "note",
+   "thoi_diem": "created_at"
+  },
+  "tenant": {
+   "via": "request_id",
+   "parent": "request_submissions",
+   "key": "id"
   }
  }
 }

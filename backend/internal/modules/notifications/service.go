@@ -21,6 +21,7 @@ type Deps struct {
 	Cfg     *config.Config
 	Users   contracts.UserReader
 	Auditor contracts.Auditor
+	Access  contracts.AccessChecker
 }
 
 // Service: nghiệp vụ thông báo.
@@ -29,6 +30,7 @@ type Service struct {
 	cfg     *config.Config
 	users   contracts.UserReader
 	auditor contracts.Auditor
+	access  contracts.AccessChecker
 }
 
 var (
@@ -39,7 +41,7 @@ var (
 
 // New tạo service.
 func New(d Deps) *Service {
-	return &Service{repo: newPgRepo(d.DB), cfg: d.Cfg, users: d.Users, auditor: d.Auditor}
+	return &Service{repo: newPgRepo(d.DB), cfg: d.Cfg, users: d.Users, auditor: d.Auditor, access: d.Access}
 }
 
 func uidOf(a *actor.Actor) any {

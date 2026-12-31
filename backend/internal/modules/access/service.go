@@ -351,6 +351,29 @@ func (s *Service) Can(ctx context.Context, a *actor.Actor, module, tab, action s
 	return eff.get(module, tab)&bit != 0, nil
 }
 
+// UserCan: quyền thực của một tài khoản khác theo dòng users {id, role, perms, cong_ty_id, vai_tro_id} (contracts.UserAccessChecker).
+// Dùng cho danh sách người được phép duyệt của Workbench; không ghi, lỗi database trả nguyên.
+func (s *Service) UserCan(ctx context.Context, u *omap.Map, module, tab, action string) (bool, error) {
+	if u == nil {
+		return false, nil
+	}
+	if action == "" {
+		action = "view"
+	}
+	bit := actionBit[action]
+	if bit == 0 || modIdx[module] == nil {
+		return false, nil
+	}
+	st, err := s.userState(ctx, u)
+	if err != nil {
+		return false, err
+	}
+	if tab == "" || tab == TabAll {
+		return st.eff.any(module, bit), nil
+	}
+	return st.eff.get(module, tab)&bit != 0, nil
+}
+
 // LegacyAny: tài khoản chưa phân quyền theo N21 (không có dòng riêng, công ty không có dòng trần) và xem được ít nhất 1 tab
 // của module -> true (contracts.AccessChecker). Cổng ghi của QS (accGate) chỉ dùng cho admin / subadmin để giữ cách cũ (vào được
 // QS là ghi được); nhân viên cũ ghi theo Can (tab trong users.perms, legacyStaff).

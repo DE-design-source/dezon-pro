@@ -145,6 +145,10 @@ func makeWhere(method string, t *table, filter string, params *[]any) string {
 				*params = append(*params, pgArray(list))
 				sql = col(name) + " = any($" + strconv.Itoa(len(*params)) + ")"
 			}
+		case op == "cs":
+			// JSONB containment (vd tìm đơn HR có bước active). Dữ liệu luôn là tham số truy vấn.
+			*params = append(*params, val)
+			sql = col(name) + " @> $" + strconv.Itoa(len(*params)) + "::jsonb"
 		case cmpOps[op] != "":
 			if quoted {
 				val = unquote(val)
@@ -257,7 +261,7 @@ func makeOrder(method string, t *table, order, collate string) string {
 }
 
 // outList: danh sách cột trả về, đặt bí danh về tên tiếng Việt: src."name" as "ten".
-func outList(method string, t *table, sel, src string) string {
+func outList(method string, t *table, sel, src string, textCols ...string) string {
 	var names []string
 	if sel == "" || sel == "*" {
 		names = t.cols
@@ -267,6 +271,10 @@ func outList(method string, t *table, sel, src string) string {
 	} else {
 		names = splitNames(sel)
 	}
+	asText := map[string]bool{}
+	for _, c := range textCols {
+		asText[c] = true
+	}
 	out := make([]string, len(names))
 	for i, n := range names {
 		if t.isVirt(n) {
@@ -275,6 +283,10 @@ func outList(method string, t *table, sel, src string) string {
 		}
 		if t.v2e[n] == "" {
 			panic(dbError(method, t.vi, 400, "42703", "column "+t.vi+"."+n+" does not exist", "", ""))
+		}
+		if asText[n] {
+			out[i] = src + "." + q(t.v2e[n]) + "::text as " + q(n)
+			continue
 		}
 		out[i] = src + "." + q(t.v2e[n]) + " as " + q(n)
 	}

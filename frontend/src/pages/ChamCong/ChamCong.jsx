@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import './ChamCong.css'
 import './hr/hr.css'
 import { useTheme } from '../../hooks/useTheme'
@@ -81,6 +81,8 @@ export default function ChamCong() {
 function ChamCongPage() {
   const { theme, toggleTheme } = useTheme()
   const session = useWorkSession()
+  const [params] = useSearchParams()
+  const requestParam = params.get('request')
   const [module, setModule] = useState(initialModule)
   const [attTab, setAttTab] = useState('today')
   const [toastNode, toast] = useToast()
@@ -346,7 +348,13 @@ function ChamCongPage() {
   const [aiWidth, setAiWidth] = useState(loadAiPanelWidth)
   const [aiResizing, setAiResizing] = useState(false)
 
-  useEffect(() => { history.replaceState(null, '', '#' + module) }, [module])
+  useEffect(() => { history.replaceState(null, '', window.location.pathname + window.location.search + '#' + module) }, [module])
+  /* /cham-cong?request=<id>#attendance: mở "Đơn từ & phê duyệt" để tra đơn theo phạm vi HR */
+  useEffect(() => {
+    if (!requestParam) return
+    setModule('attendance')
+    setAttTab('requests')
+  }, [requestParam])
 
   /* ---------- Phân quyền (mô phỏng vai trò như bản gốc) ---------- */
   // người dùng của từng vai trò: đã lưu (roleUsers), hoặc người đầu tiên có vai trò đó
@@ -653,7 +661,7 @@ function ChamCongPage() {
                 <Seg value={attTab} onChange={setAttTab} options={ATT_TABS.map(t => (t.value === 'requests' ? { ...t, count: pending || undefined } : t))} />
                 {attTab === 'today' && <AttendanceToday employees={scoped} logs={att.today} setLogs={setLogs} shifts={att.shifts} schedule={att.schedule} toast={toast} meId={user.id} />}
                 {attTab === 'shifts' && <ShiftSchedule employees={scoped} shifts={att.shifts} setShifts={setShifts} schedule={att.schedule} setSchedule={setSchedule} toast={toast} />}
-                {attTab === 'requests' && <LeaveRequests employees={scoped} requests={att.requests} setRequests={setRequests} toast={toast} />}
+                {attTab === 'requests' && <LeaveRequests employees={scoped} requests={att.requests} setRequests={setRequests} toast={toast} focusRequestId={requestParam} ready={loadState === 'ok'} />}
                 {attTab === 'monthly' && <MonthlySummary employees={scoped} toast={toast} locked={locked} setLocked={setLocked} />}
               </div>
             )}

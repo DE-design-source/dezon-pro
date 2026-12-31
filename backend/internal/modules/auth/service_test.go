@@ -680,3 +680,19 @@ func TestTokenTTLDays(t *testing.T) {
 		t.Errorf("không đặt: ttlMs = %v, mong %v", got, float64(tokenTTLMs))
 	}
 }
+
+func TestWorkbenchPreferenceShape(t *testing.T) {
+	valid := omap.Of("version", float64(1), "hidden", []any{"tasks"}, "order", []any{"tasks", "agenda"})
+	if !workbenchPrefOK(valid) {
+		t.Fatal("valid preference rejected")
+	}
+	for _, v := range []any{
+		omap.Of("version", float64(1), "hidden", []any{"tasks", "tasks"}, "order", []any{}),
+		omap.Of("version", float64(1), "hidden", []any{"unknown"}, "order", []any{}),
+		omap.Of("version", float64(2), "hidden", []any{}, "order", []any{}),
+	} {
+		if workbenchPrefOK(v) {
+			t.Fatalf("invalid preference accepted: %v", v)
+		}
+	}
+}

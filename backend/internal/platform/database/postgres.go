@@ -44,7 +44,7 @@ var TenantTables = map[string]bool{
 	"kd_cham_diem": true, "kd_lich_hen": true, "kd_nhiem_vu_kh": true, "kd_goi_y": true, "kd_ghi_am": true, "kd_goi_y_live": true,
 	"tk_du_an": true, "tk_thanh_vien": true, "tk_thau_phu": true, "tk_giai_doan": true, "tk_cong_viec": true, "tk_binh_luan": true,
 	"hr_don_vi": true, "hr_nhan_vien": true, "hr_kiem_nhiem": true,
-	"hr_ca": true, "hr_lich_tuan": true, "hr_cham_cong": true, "hr_don_tu": true,
+	"hr_ca": true, "hr_lich_tuan": true, "hr_cham_cong": true, "hr_don_tu": true, "hr_request_idempotency": true,
 	"hr_cau_hinh_luong": true, "hr_dieu_chinh_luong": true, "hr_ky_luong": true, "hr_dinh_phi": true,
 	"hr_jd": true, "hr_tin_tuyen": true, "hr_ung_vien": true, "hr_muc_tieu": true, "hr_danh_gia": true, "hr_ghi_danh": true, "hr_bao_mat": true,
 	"hr_khoa_hoc": true, "hr_lo_trinh": true, "hr_lich_ngay": true, "hr_dia_diem": true,
@@ -56,6 +56,10 @@ var TenantTables = map[string]bool{
 	"mk_phien_lam": true, "mk_ban_nop": true, "mk_trao_doi": true, "mk_lich_su": true, "mk_trang": true, "mk_loai_viec": true,
 	"mk_nhan_su": true, "mk_luong": true, "mk_chi_tieu": true, "mk_content_nhom": true,
 	"mk_vat_dung": true, "mk_vat_dung_thang": true, "mk_gio_chuan": true, "mk_kpi_ads": true, "mk_phat_sinh": true,
+	"wb_viec_ca_nhan": true,
+	"yc_chinh_sach":   true, "yc_don": true, "yc_khoa_gui": true, "yc_buoc": true, "yc_su_kien": true,
+	"yc_cham_cong": true, "yc_cong_tac": true, "yc_tam_ung": true, "yc_hoan_ung": true,
+	"yc_thanh_toan": true, "yc_mua_sam": true, "yc_cap_phat": true, "yc_thoi_viec": true,
 }
 
 // Config: cấu hình kết nối.
@@ -67,17 +71,19 @@ type Config struct {
 
 // SelectOpt: tuỳ chọn của Select - {select, filter, order, limit, noScope} bên Node.
 type SelectOpt struct {
-	Select  string // "cot1,cot2" hoặc "" / "*" = mọi cột
-	Filter  string // chuỗi PostgREST, vd "ma_du_an=eq.X&id=in.(1,2)"
-	Order   string // "cot.desc,cot2.asc.nullslast"
-	Limit   int    // 0 = không giới hạn
-	NoScope bool   // true = KHÔNG tự lọc theo công ty
-	Lock    bool   // true = khoá các dòng đọc được (FOR UPDATE) tới hết DB.Tx đang chạy; không dùng cho bảng tách lõi + vệ tinh
+	Select   string   // "cot1,cot2" hoặc "" / "*" = mọi cột
+	Filter   string   // chuỗi PostgREST, vd "ma_du_an=eq.X&id=in.(1,2)"
+	Order    string   // "cot.desc,cot2.asc.nullslast"
+	Limit    int      // 0 = không giới hạn
+	NoScope  bool     // true = KHÔNG tự lọc theo công ty
+	Lock     bool     // true = khoá các dòng đọc được (FOR UPDATE) tới hết DB.Tx đang chạy; không dùng cho bảng tách lõi + vệ tinh
+	TextCols []string // tên cột code trả dạng chuỗi (::text), giữ chính xác số lớn hơn giới hạn Number của JS
 }
 
 // Opt: tuỳ chọn của Insert / Update / Remove.
 type Opt struct {
-	NoScope bool
+	NoScope  bool
+	TextCols []string // như SelectOpt.TextCols
 }
 
 // Error: lỗi database, giữ dạng thông báo của PostgREST vì code phía trên nhận biết lỗi theo mã / chuỗi:
@@ -472,7 +478,7 @@ func (d *DB) Select(ctx context.Context, tbl string, opt ...SelectOpt) (rows []*
 	if order != "" && t.v2e["id"] != "" && !reHasID.MatchString(order) {
 		order += ",id.asc"
 	}
-	sql := jagg + "(select " + outList("GET", t, o.Select, "_t") + " from " + q(t.en) + " _t" + where + makeOrder("GET", t, order, d.collation())
+	sql := jagg + "(select " + outList("GET", t, o.Select, "_t", o.TextCols...) + " from " + q(t.en) + " _t" + where + makeOrder("GET", t, order, d.collation())
 	if o.Limit != 0 {
 		sql += " limit " + strconv.Itoa(o.Limit)
 	}
@@ -488,6 +494,13 @@ func (d *DB) Select(ctx context.Context, tbl string, opt ...SelectOpt) (rows []*
 
 func hasNoScope(opt []Opt) bool { return len(opt) > 0 && opt[0].NoScope }
 
+func optTextCols(opt []Opt) []string {
+	if len(opt) > 0 {
+		return opt[0].TextCols
+	}
+	return nil
+}
+
 // InsertOne: chèn 1 dòng (supa.insert(table, row)).
 func (d *DB) InsertOne(ctx context.Context, tbl string, row *omap.Map, opt ...Opt) ([]*omap.Map, error) {
 	return d.Insert(ctx, tbl, []*omap.Map{row}, opt...)
@@ -499,6 +512,7 @@ func (d *DB) Insert(ctx context.Context, tbl string, arr []*omap.Map, opt ...Opt
 		return []*omap.Map{}, nil
 	}
 	noScope := hasNoScope(opt)
+	textCols := optTextCols(opt)
 	t, err := d.table(ctx, "POST", tbl)
 	if err != nil {
 		return nil, err
@@ -562,7 +576,7 @@ func (d *DB) Insert(ctx context.Context, tbl string, arr []*omap.Map, opt ...Opt
 		out := []*omap.Map{}
 		for range arr {
 			r, err := d.run(ctx, "POST", t, "with w as (insert into "+q(t.en)+" default values returning *) "+
-				jagg+"(select "+outList("POST", t, "*", "w")+" from w) x", nil)
+				jagg+"(select "+outList("POST", t, "*", "w", textCols...)+" from w) x", nil)
 			if err != nil {
 				return nil, err
 			}
@@ -575,7 +589,7 @@ func (d *DB) Insert(ctx context.Context, tbl string, arr []*omap.Map, opt ...Opt
 		sqlV := "with src as (select * from json_populate_recordset(null::" + q(t.en) + ", $1::json)), " +
 			"w as (insert into " + q(t.en) + " (" + cols + ") select " + cols + " from src where not exists (select 1 from src s where not exists " +
 			"(select 1 from " + q(t.vt.parent) + " p where p." + q(t.vt.key) + " = s." + q(t.vt.via) + ` and p."company_id" = $2)) returning *) ` +
-			jagg + "(select " + outList("POST", t, "*", "w") + " from w) x"
+			jagg + "(select " + outList("POST", t, "*", "w", textCols...) + " from w) x"
 		out, err := d.run(ctx, "POST", t, sqlV, []any{bodyJSON, jsval.ToString(tenant.TenantID(ctx))})
 		if err != nil {
 			return nil, err
@@ -587,7 +601,7 @@ func (d *DB) Insert(ctx context.Context, tbl string, arr []*omap.Map, opt ...Opt
 		return out, nil
 	}
 	sql := "with w as (insert into " + q(t.en) + " (" + cols + ") select " + cols + " from json_populate_recordset(null::" + q(t.en) + ", $1::json) returning *) " +
-		jagg + "(select " + outList("POST", t, "*", "w") + " from w) x"
+		jagg + "(select " + outList("POST", t, "*", "w", textCols...) + " from w) x"
 	return d.run(ctx, "POST", t, sql, []any{bodyJSON})
 }
 
@@ -639,7 +653,7 @@ func (d *DB) Update(ctx context.Context, tbl, filter string, patch *omap.Map, op
 	}
 	sql := "with w as (update " + q(t.en) + " _t set " + strings.Join(sets, ", ") +
 		" from json_populate_record(null::" + q(t.en) + ", $1::json) _p" + where + " returning _t.*) " +
-		jagg + "(select " + outList("PATCH", t, "*", "w") + " from w) x"
+		jagg + "(select " + outList("PATCH", t, "*", "w", optTextCols(opt)...) + " from w) x"
 	return d.run(ctx, "PATCH", t, sql, params)
 }
 
@@ -663,7 +677,7 @@ func (d *DB) Remove(ctx context.Context, tbl, filter string, opt ...Opt) (rows [
 		return d.runLocked(ctx, "DELETE", t, where, params, removeSplitSQL(t, where), params)
 	}
 	sql := "with w as (delete from " + q(t.en) + " _t" + where + " returning _t.*) " +
-		jagg + "(select " + outList("DELETE", t, "*", "w") + " from w) x"
+		jagg + "(select " + outList("DELETE", t, "*", "w", optTextCols(opt)...) + " from w) x"
 	return d.run(ctx, "DELETE", t, sql, params)
 }
 

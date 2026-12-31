@@ -161,6 +161,7 @@ export async function request(method, path, opts = {}) {
   else if (!res.ok) err = new QsApiError('HTTP ' + res.status, res.status)
   if (err) {
     err.src = method + ' ' + path
+    if (d && typeof d.code === 'string' && d.code) err.code = d.code
     if (noLog) err.noLog = true
     throw err
   }
@@ -206,6 +207,7 @@ export async function requestForm(path, formData, opts = {}) {
   else if (!res.ok) err = new QsApiError('HTTP ' + res.status, res.status)
   if (err) {
     err.src = 'POST ' + path
+    if (d && typeof d.code === 'string' && d.code) err.code = d.code
     if (noLog) err.noLog = true
     throw err
   }
@@ -221,7 +223,11 @@ export async function requestStream(path, body, { signal, onPart } = {}) {
   const done = d => {
     if (d && d.code === 'NOAUTH') throw noAuth()
     if (!d || typeof d !== 'object') throw fail('HTTP ' + res.status, res.status)
-    if (d.error) throw fail(String(d.error), res.status)
+    if (d.error) {
+      const e = fail(String(d.error), res.status)
+      if (typeof d.code === 'string' && d.code) e.code = d.code
+      throw e
+    }
     if (!res.ok) throw fail('HTTP ' + res.status, res.status)
     return d.result === undefined ? null : d.result
   }

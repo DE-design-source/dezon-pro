@@ -26,7 +26,7 @@ const (
 // + tkLastCols: cột đang hiện của bảng Bóc tách, tự lưu mỗi lần đổi (kiểm như *Cols)
 // + bgBiaMau: mẫu tờ bìa báo giá tự lưu [{id, ten, mau, cfg}] (tối đa 10)
 // + ptCols / ptPresets / ptOrder: bộ "Của tôi", bộ tự đặt tên, thứ tự bộ của bảng Phần thô (kiểm như tkCols / tkPresets / tkOrder).
-var prefKeys = []string{"tkCols", "cpCols", "daCols", "spCols", "tkPresets", "tkQuick", "tkOrder", "tkLastCols", "bgBiaMau", "ptCols", "ptPresets", "ptOrder"}
+var prefKeys = []string{"tkCols", "cpCols", "daCols", "spCols", "tkPresets", "tkQuick", "tkOrder", "tkLastCols", "bgBiaMau", "ptCols", "ptPresets", "ptOrder", "workbench"}
 
 // Thông báo lỗi - nguyên văn của server/auth.js.
 const (

@@ -139,6 +139,7 @@ html[data-theme="dark"] .bgr{--it:#6FA8E8; --it-tint:#1E2E42;}
 /* Không cho các dòng co lại khi 1 yêu cầu bung chi tiết: chi tiết đổ xuống đẩy các dòng sau xuống, danh sách tự cuộn */
 .bgr-mine > *{flex:none;}
 .bgr-mi{display:flex; gap:12px; padding:10px; border:1px solid var(--border); border-radius:12px;}
+.bgr-mi.on{border-color:var(--it);}
 .bgr-mi img, .bgr-noimg{width:120px; height:72px; flex:none; border-radius:8px; object-fit:cover; border:1px solid var(--border); background:var(--surface-alt);}
 .bgr-noimg{display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--text-muted);}
 .bgr-mt{min-width:0; display:flex; flex-direction:column; gap:2px;}

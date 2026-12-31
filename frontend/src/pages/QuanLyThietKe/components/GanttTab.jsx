@@ -300,6 +300,7 @@ export default function GanttTab({ active, data = QLTK_DATA }) {
     else {
       const t = phases.flatMap(x => x.tasks).find(x => String(x.id) === cv)
       if (!t) setLinkMsg('Không tìm thấy công việc của phiếu này (có thể đã bị xoá)')
+      else if (!don) openTask(t)
       else {
         const it = (t.purchaseItems || []).find(x => String(x.id) === don)
         setSelectedTaskId(t.id)

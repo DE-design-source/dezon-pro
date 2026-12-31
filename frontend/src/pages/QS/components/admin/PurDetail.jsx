@@ -9,15 +9,15 @@ import { PUR_CLS, fmtDateTime_, imgSrc1_, larkLbl_, larkCls_ } from './adminUtil
 
 /* Chi tiết đơn mua hàng khi Admin bấm vào 1 đơn (port purDetail / purDetailHtml_, PUB/admin.js:66-113).
    Props: code (maDon), onClose(), onResolve(maDon, approve) — Duyệt / Từ chối rồi đóng như bản gốc. */
-export default function PurDetail({ code, onClose, onResolve }) {
+export default function PurDetail({ code, onClose, onResolve, scopeCt }) {
   const [o, setO] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => {
     const ac = new AbortController()
     setO(null); setErr('')
-    api.getPurchaseOrder(code, ac.signal).then(setO, e => { if (!isAbort(e)) setErr(e.message) })
+    api.getPurchaseOrder(code, ac.signal, scopeCt).then(setO, e => { if (!isAbort(e)) setErr(e.message) })
     return () => ac.abort()
-  }, [code])
+  }, [code, scopeCt])
 
   return (
     <AdmDlg icon="cart" title="Chi tiết đơn mua hàng" wide onClose={onClose}>

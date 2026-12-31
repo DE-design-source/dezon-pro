@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import * as api from '../../api/qsApi'
 import { isAbort } from '../../api/http'
 import { money } from '../../lib/format'
@@ -142,9 +143,41 @@ export default function AdminTab({ view = 'admin' }) {
   }, [vis, isAdmin, reloadN, viewAs, congTy && congTy.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const [purCode, setPurCode] = useState('')
   const [dxMa, setDxMa] = useState('')
+  /* Link record từ Workbench: /cai-dat?tab=qs-yeucau&po=<mã đơn> | &dx=<mã phiếu> (nhận thêm tên ý định cũ purDetail/dxDetail). */
+  const [sp, setSp] = useSearchParams()
+  const qPo = sp.get('po') || sp.get('don') || sp.get('purDetail') || ''
+  const qDx = sp.get('dx') || sp.get('phieu') || sp.get('de-xuat') || sp.get('dxDetail') || ''
+  const urlIntentRef = useRef('')
   const pendingHl = useRef(null)
   const pendingCard = useRef(null)   // khối cần mở + cuộn tới khi đến từ thông báo ('sprv' | 'nccrv' | 'darv' | 'gdrv')
+  const pendingOrder = useRef(null)
+  const qReview = sp.get('review')
+  const qOrder = sp.get('order')
+  useEffect(() => {
+    if (!['sprv', 'pur'].includes(qReview) || !vis || !canManageUsers || view !== 'yeucau') return
+    const currentCompany = (congTy && congTy.id) || (me && me.congTyId)
+    if (isSuper && !viewAs && !currentCompany) return
+    if (isSuper && !viewAs) setSelCo(String(currentCompany))
+    pendingCard.current = qReview
+    pendingOrder.current = qReview === 'pur' ? qOrder : null
+    setSp(prev => { const next = new URLSearchParams(prev); next.delete('review'); next.delete('order'); return next }, { replace: true })
+  }, [qReview, qOrder, vis, canManageUsers, view, setSp, isSuper, viewAs, congTy, me])
   const bodyRef = useRef(null)
+
+  useEffect(() => {
+    if (!qPo && !qDx) { urlIntentRef.current = ''; return }
+    if (!vis || !canManageUsers || view !== 'yeucau') return
+    const key = qPo + '|' + qDx
+    if (urlIntentRef.current === key) return
+    urlIntentRef.current = key
+    if (qPo) setPurCode(String(qPo))
+    if (qDx) setDxMa(String(qDx))
+    setSp(prev => {
+      const n = new URLSearchParams(prev)
+      ;['po', 'don', 'purDetail', 'dx', 'phieu', 'de-xuat', 'dxDetail'].forEach(k => n.delete(k))
+      return n
+    }, { replace: true })
+  }, [qPo, qDx, vis, canManageUsers, view, setSp])
 
   useEffect(() => {
     if (!vis || !canManageUsers) return undefined
@@ -220,7 +253,13 @@ export default function AdminTab({ view = 'admin' }) {
     const card = pendingCard.current
     pendingCard.current = null
     window.dispatchEvent(new CustomEvent(QSA_EXPAND, { detail: card }))
-    const t0 = setTimeout(() => el.scrollIntoView({ block: 'start' }), 30)
+    const order = pendingOrder.current
+    pendingOrder.current = null
+    const t0 = setTimeout(() => {
+      const target = order ? el.querySelector('[data-purchase="' + CSS.escape(order) + '"]') : null
+      ;(target || el).scrollIntoView({ block: 'start' })
+      if (target) target.classList.add('qsa-flash')
+    }, 30)
     return () => clearTimeout(t0)
   }, [st, sc])
 
@@ -464,7 +503,7 @@ export default function AdminTab({ view = 'admin' }) {
       {aptUser ? (
         <AppointModal user={aptUser} onClose={() => setAptUser(null)} onSaved={msg => { qsToast(msg); setAptUser(null); reload() }} />
       ) : null}
-      {purCode ? <PurDetail code={purCode} onClose={() => setPurCode('')} onResolve={purResolve} /> : null}
+      {purCode ? <PurDetail code={purCode} scopeCt={scopeCt} onClose={() => setPurCode('')} onResolve={purResolve} /> : null}
       {dxMa ? <DxDetail ma={dxMa} onClose={() => setDxMa('')} onResolve={dxResolve} /> : null}
     </div>
   )
@@ -509,9 +548,9 @@ function PurCard({ purs, onOpen, onResolve }) {
       {purs.length ? purs.map(r => {
         const scls = PUR_CLS[r.status] || 'pending'
         return (
-          <RqItem key={r.maDon} cls={scls} clickable icon="cart" onClick={() => onOpen(r.maDon)}
+          <RqItem key={r.maDon} purchase={r.maDon} cls={scls} clickable icon="cart" onClick={() => onOpen(r.maDon)}
             title={<><b>{r.maDon}</b> · {r.supplier || '—'}{anTong_(r) ? null : <> · <span className="qsa-rq-amt">{money(r.total)}đ</span></>}
-              <span className="qsa-rq-view"><QsIcon name="eye" size={12} /> Xem chi tiết</span></>}
+              <button type="button" className="qsa-btn ghost xs" onClick={e => { e.stopPropagation(); onOpen(r.maDon) }} aria-label={`Xem chi tiết đơn ${r.maDon}`}><QsIcon name="eye" size={12} /> Xem chi tiết</button></>}
             meta={<>Người gửi <b>{r.requester || '—'}</b>{r.phongBan ? (' · ' + r.phongBan) : ''} · Dự án {r.project || '—'} · {r.soSp || 0} SP
               {r.resolver ? <span className="qsa-rq-by">Xử lý bởi {r.resolver}{r.resolvedAt ? ' · ' + fmtDateTime_(r.resolvedAt) : ''}</span> : null}</>}
             badgeCls={scls} badgeText={r.status || ''}
@@ -538,7 +577,7 @@ function DxCard({ dxs, onOpen, onResolve }) {
         return (
           <RqItem key={r.ma} cls={scls} clickable icon={DX_ICO_[r.loai] || 'gauge'} onClick={() => onOpen(r.ma)}
             title={<><b>{r.ma}</b> · {DX_TEN_[r.loai] || 'Đề xuất'} · {r.supplier || '—'}
-              <span className="qsa-rq-view"><QsIcon name="eye" size={12} /> Xem chi tiết</span></>}
+              <button type="button" className="qsa-btn ghost xs" onClick={e => { e.stopPropagation(); onOpen(r.ma) }} aria-label={`Xem chi tiết đề xuất ${r.ma}`}><QsIcon name="eye" size={12} /> Xem chi tiết</button></>}
             meta={<>Người gửi <b>{r.requester || '—'}</b>{r.phongBan ? (' · ' + r.phongBan) : ''} · Dự án {r.project || '—'}{anTong_(r) ? null : <> · {tien}</>}</>}
             badgeCls={scls} badgeText={r.status || ''}
             actions={scls === 'pending' ? <>

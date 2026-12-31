@@ -225,9 +225,11 @@ export default function IT() {
       patchLocal(t.id, { received: false })
     })
   }, [canManage]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* from=workbench: mở chỉ đọc, không đánh dấu đã tiếp nhận. */
+  const fromWorkbench = params.get('from') === 'workbench'
   useEffect(() => {
-    if (boardTicket) markReceived(boardTicket)
-  }, [boardTicket && boardTicket.id, markReceived]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (boardTicket && !fromWorkbench) markReceived(boardTicket)
+  }, [boardTicket && boardTicket.id, markReceived, fromWorkbench]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* URL ticket không hợp lệ / không tìm thấy / yêu cầu bị xoá khi đang mở: toast + về lại danh sách */
   useEffect(() => {

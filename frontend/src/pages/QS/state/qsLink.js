@@ -110,8 +110,10 @@ async function openKind(kind, p, live) {
   const tab = PROJECT_TABS[t] || t === 'dsduan' ? t : 'duan'
   if (denied(tab)) return
   if (!getState().projects.some(x => x.maDA === da)) { projectMissing(da); return }
-  if (tab === 'dsduan') showTab('dsduan', { detail: da })
-  else {
+  if (tab === 'dsduan') {
+    const ycRaw = (p.get('yc') || '').trim(), yc = /^[1-9][0-9]{0,14}$/.test(ycRaw) ? ycRaw : ''
+    showTab('dsduan', { detail: da, ...(yc ? { pending: true, ycId: yc, seq: Date.now() } : {}) })
+  } else {
     if (!(await selectProject(da)) || !live()) return
     const ver = (p.get('ver') || '').trim()
     const po = (p.get('po') || '').trim(), dx = (p.get('dx') || '').trim()

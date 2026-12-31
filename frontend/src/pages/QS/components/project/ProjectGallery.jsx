@@ -125,8 +125,8 @@ export default function ProjectGallery() {
     const it = consumeIntent('dsduan')
     if (it && it.detail) {
       showDetail(String(it.detail))
-      if ((it.locateFields && it.locateFields.length) || it.pending) {
-        setDetailLocate({ fields: it.locateFields || [], pending: !!it.pending, seq: it.seq || Date.now() })
+      if ((it.locateFields && it.locateFields.length) || it.pending || it.ycId) {
+        setDetailLocate({ fields: it.locateFields || [], pending: !!(it.pending || it.ycId), ycId: it.ycId ? String(it.ycId) : '', seq: it.seq || Date.now() })
       } else {
         setDetailLocate(null)
       }
