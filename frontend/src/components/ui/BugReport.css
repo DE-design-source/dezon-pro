@@ -249,22 +249,14 @@ a.bgr-tile-link:hover, a.bgr-tile-link:hover small{color:var(--it);}
 .bgr-det-side .bgr-dsec h4{font-size:14px;}
 /* Bình luận nằm dưới mô tả ở cột trái (avatar tròn 36, tên + thời gian, nội dung 15px) */
 .bgr-det-cm{display:flex; flex-direction:column; min-height:0;}
-.bgr-det-cm > .it-cm{display:flex; flex-direction:column; gap:14px; padding:0; border:0;}
-.bgr-det-cm .it-cm > h4{flex:none; margin:0 0 2px; font-size:15px; font-weight:700; color:var(--text); display:flex; align-items:baseline; gap:6px;}
-.bgr-det-cm .it-cm > h4 small{font-size:15px; font-weight:600; color:var(--text-muted);}
-.bgr-det-cm .it-td-nil{flex:none; padding:6px 0; font-size:13px;}
+.bgr-det-cm > .it-cm{display:flex; flex-direction:column; gap:12px; padding:0; border:0;}
+.bgr-det-cm .it-cm > h4{flex:none; display:flex; align-items:baseline; gap:6px; margin:0; padding-left:8px; border-left:3px solid var(--it); font-size:14px; line-height:1.4; font-weight:700; color:var(--text);}
+.bgr-det-cm .it-cm > h4 small{font-size:12.5px; font-weight:500; color:var(--text-muted);}
 .bgr-det-cm .it-cm-scroll{overflow:visible; padding-right:0;}
-.bgr-det-cm .it-cm-list{display:flex; flex-direction:column; gap:18px; margin:0; padding:0; list-style:none;}
-.bgr-det-cm .it-cm-list li{align-items:flex-start; gap:12px;}
-.bgr-det-cm .it-cm-list li > div{flex:1; min-width:0; padding:0; border:0; border-radius:0; background:none;}
-.bgr-det-cm .it-cm-list .it-av{width:36px; height:36px; flex:none; border:0; font-size:12px;}
-.bgr-det-cm .it-cm-h{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:3px;}
-.bgr-det-cm .it-cm-h b{font-size:14px; font-weight:700;}
-.bgr-det-cm .it-cm-h span{font-size:13px; color:var(--text-muted);}
-.bgr-det-cm .it-cm-body{margin:0; font-size:15px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;}
+.bgr-det-cm .it-cm-list{margin:0;}
+.bgr-det-cm .it-cm-list li > div{background:color-mix(in srgb, var(--surface-alt) 45%, var(--surface));}
+.bgr-det-cm .it-cm-list li.mine > div{border-color:color-mix(in srgb, var(--it) 45%, var(--surface)); background:color-mix(in srgb, var(--it) 10%, var(--surface));}
 .bgr-det-cm .it-cm-body a{color:var(--it); text-decoration:underline;}
-.bgr-det-cm .it-cm-imgs{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;}
-.bgr-det-cm .it-cm-imgs .it-td-img{flex:none; width:180px; height:100px; border-radius:10px;}
 .bgr-det-cm .it-cm-err{font-size:13px;}
 /* Ô nhập ghim đáy (mẫu B): toàn ngang, [Ảnh] [textarea] [Gửi] */
 .bgr-det-footer{flex:none; display:flex; flex-direction:column; padding:10px 14px; border-top:1px solid var(--border); background:var(--surface); min-height:66px;}
