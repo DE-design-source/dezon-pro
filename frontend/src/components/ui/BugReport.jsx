@@ -988,9 +988,8 @@ function parseReportPage(page) {
   return { label: label || path, path, to: linkPath(path) }
 }
 
-/* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" + tab "Được giao cho tôi"): bố cục 2 cột giống tab Yêu cầu trang IT —
-   trái: mã + tiêu đề, thanh tiến độ 4 bước, mô tả, người liên quan, thuộc tính, ảnh chụp màn hình;
-   phải: bình luận & trả lời (TicketComments, ô viết cố định dưới). Ảnh bấm mở lightbox. */
+/* Chi tiết 1 phiếu (dùng chung tab "Đã gửi" + tab "Được giao cho tôi"): bố cục giống tab Yêu cầu trang IT —
+   trái: ảnh báo lỗi, mô tả, người liên quan, thông tin (tự cuộn); phải: bình luận & trả lời (TicketComments, ô viết dưới cột). Ảnh bấm mở lightbox. */
 function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onViewImage }) {
   const cat = (TICKET_CATEGORIES.find(c => c[0] === t.category) || [])[1] || ''
   const roles = (t.roles || []).filter(r => r.people && r.people.length)
@@ -1016,7 +1015,6 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
     if (r.people?.length) r.people.forEach((p, j) => personRows.push({ key: `role-${i}-${j}`, avatar: p, label: r.label, name: p }))
     else personRows.push({ key: `role-${i}`, label: r.label, name: 'Chưa giao', nil: true })
   })
-  const [footerEl, setFooterEl] = useState(null)
   return (
     <div className="bgr-det">
       <div className="bgr-det-top">
@@ -1046,12 +1044,6 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
             <h4>Mô tả</h4>
             <div className="bgr-det-desc">{desc ? <DescText text={desc} /> : <em>Không có mô tả.</em>}</div>
           </section>
-          <div className="bgr-det-cm">
-            <TicketComments ticketId={t.id} footerEl={footerEl} />
-          </div>
-        </div>
-
-        <aside className="bgr-det-side" aria-label={`Thông tin yêu cầu #${t.id}`}>
           <section className="bgr-dsec">
             <h4>Người liên quan</h4>
             <div className="bgr-people">
@@ -1090,10 +1082,12 @@ function TicketDetail({ t, acctName = '', backLabel = 'Danh sách', onBack, onVi
               )}
             </div>
           </section>
+        </div>
+
+        <aside className="bgr-det-cm" aria-label={`Bình luận yêu cầu #${t.id}`}>
+          <TicketComments ticketId={t.id} />
         </aside>
       </div>
-
-      <div className="bgr-det-footer" ref={setFooterEl} />
     </div>
   )
 }
